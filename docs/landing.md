@@ -643,7 +643,8 @@ The rule generalises: keep the prose out of the command string and inside a file
 ## The merge wait
 
 `--await-merge` polls the PR's state every 30s until it is merged and only then starts the
-landing. It reads the state, never the checks, so it is not hand-polling. Without it the session
+landing. While the landing holds the landing turn, it polls every 10s instead
+(`docs/landing-architecture.md`, *The holder polls every 10 s*). It reads the state, never the checks, so it is not hand-polling. Without it the session
 has to notice the merge itself, which every landing on 2026-09-01 did with a hand-written
 `until MERGED` loop. A PR still open after 92 minutes exits `LAND_GAVE_UP`: it is not being merged, and the
 reason is on the PR. A landing that updates the branch waits 92 minutes more from the update,

@@ -412,7 +412,11 @@ def _on_stuck(s: LandingState, a: Observation) -> Step:
 
 
 def _timeout_or_sleep(s: LandingState) -> Step:
-    """End the wait once its budget is spent; otherwise sleep until the next poll."""
+    """End the wait once its budget is spent; otherwise sleep until the next poll.
+
+    A landing that holds the turn sleeps `turn_poll`, because every landing behind it waits
+    on its polls. A rate-limited read waits out the quota for at least `merge_poll` either way.
+    """
     p = s.poll
     if s.waited >= s.wait_ends_at:
         # A run skipped as a draft names its own remedy in await_ci's line, because a re-run
@@ -427,10 +431,10 @@ def _timeout_or_sleep(s: LandingState) -> Step:
             end, detail = End.TIMEOUT, ""
         die = Die(end, detail=detail, waited=s.waited, pr_state=p.pr_state)
         return replace(s, awaiting=Point.DONE), [die]
-    poll = s.setup.merge_poll
     if p.pause:
-        seconds = max(poll, min(p.pause, s.wait_ends_at - s.waited))
+        seconds = max(s.setup.merge_poll, min(p.pause, s.wait_ends_at - s.waited))
         return _wait(s, WaitOutRateLimit(p.quota, seconds), Point.SLEEP)
+    poll = s.setup.turn_poll if s.in_turn else s.setup.merge_poll
     return _wait(s, Sleep(poll), Point.SLEEP)
 
 

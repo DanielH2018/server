@@ -504,6 +504,7 @@ def await_merge(ln: Landing, take_turn: TakeTurn = _no_turn) -> None:
         pr=o.pr,
         merge_timeout=o.merge_timeout,
         merge_poll=o.merge_poll,
+        turn_poll=o.turn_poll,
         direct=bool(ln.direct_merge_subject),
         stuck_after_s=stuck_checks.AFTER_S,
     )

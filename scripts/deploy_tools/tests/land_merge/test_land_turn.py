@@ -40,6 +40,18 @@ def test_a_landing_waits_while_another_holds_the_turn(landing, capsys):
     assert "merged after 14s, 14s of it waiting for the landing turn" in out
 
 
+def test_a_landing_polls_faster_while_it_holds_the_turn_than_while_it_waits(landing):
+    ln, calls = turn_landing(
+        landing,
+        polls=(OPEN, OPEN, MERGED),
+        turn=[False, False, True],
+        await_ci=[(75, "pending"), (0, "green")],
+    )
+    land_in_turn(ln)
+    sleeps = [args[0] for name, args, _ in calls if name == "sleep"]
+    assert sleeps == [30, 30, 10]
+
+
 def test_a_turn_that_never_comes_leaves_a_merge_of_a_ready_pr(landing, capsys):
     ln, calls = turn_landing(landing, turn=[False], merge_timeout=2, merge_poll=1)
     land_in_turn(ln)

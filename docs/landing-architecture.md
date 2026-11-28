@@ -512,6 +512,36 @@ green batches of 2026-11-26 and 2026-11-27 whose logs are clean show where they 
   took 510 s, and about 150 s of it was the gap between a check finishing and the next poll.
 - **A batch merged 2.5 PRs on average**, against a limit of 4.
 
+### The holder polls every 10 s
+
+A landing that holds the turn sleeps `options.TURN_POLL_S` (10 s) between polls, and a
+landing that waits for it sleeps `LAND_MERGE_POLL` (30 s by default). The holder's polls
+cover the wait on the batch's run (`batch._await_run`), the wait on its own PR's run, and
+each member's merge. `landing_machine._timeout_or_sleep` picks the interval from
+`LandingState.in_turn`. `Options.turn_poll` caps the holder's interval at `LAND_MERGE_POLL`,
+so holding the turn never slows a landing. A rate-limited read still waits out the quota for
+at least `LAND_MERGE_POLL`.
+
+One landing holds the turn at a time, so only one landing spends this rate. The calls one
+poll makes in the turn, counted through the merge wait's fakes, are below. A head with up to
+100 check-runs reads them in one page. A PR head and a master commit read on 2026-11-28 had
+42 and 47.
+
+- **The wait on the batch's run** reads the tip's check-runs: 1 core REST call a poll, or
+  360 an hour.
+- **A pending head** reads the PR (`pulls/<n>`) and its check-runs: 2 core calls a poll, or
+  720 an hour, against 240 at 30 s. That is 14% of the 5,000-call core quota.
+- **A green head whose merge GitHub refuses** reads the PR, its check-runs, the compare
+  against master and the merge `PUT`. An aggregate refusal adds the branch rules and the
+  check-runs again. That is up to 6 core calls and 1 GraphQL call (the commits) a poll, or
+  2,160 core calls an hour. That loop lasts while GitHub's checks lag the green read, which
+  took a median of one 30 s poll. A member's wait ends at `batch.MEMBER_TIMEOUT_S`, so one
+  member spends at most 360 such calls. The holder's own merge wait runs to `merge_timeout`
+  instead, unless a check GitHub never finishes ends it after `stuck_checks.AFTER_S`.
+- **The merge `PUT`s of that loop** are 6 a minute and 360 an hour, against 120 an hour at
+  30 s. GitHub's secondary limits allow 80 content-creating requests a minute and 500 an
+  hour, shared with every other write the identity makes (`docs/github-quota.md`).
+
 ### The run waits on one job, not on runners
 
 Two batch runs, read job by job from GitHub:

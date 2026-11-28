@@ -108,7 +108,8 @@ class Setup:
     Attributes:
         pr: The PR's number.
         merge_timeout: The seconds of one merge budget.
-        merge_poll: The seconds between two polls.
+        merge_poll: The seconds between two polls while the landing does not hold the turn.
+        turn_poll: The seconds between two polls while it holds the turn.
         direct: Whether this landing merges the PR itself, once its head reads green.
         stuck_after_s: How long a green head waits before its checks are read for one
             GitHub never finishes, and between two such reads.
@@ -117,6 +118,7 @@ class Setup:
     pr: str
     merge_timeout: int
     merge_poll: int
+    turn_poll: int
     direct: bool
     stuck_after_s: int
 
