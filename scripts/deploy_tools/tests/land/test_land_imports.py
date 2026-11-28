@@ -70,6 +70,7 @@ MODULES = frozenset(
         "pin_reads",
         "verdict_log",
         "transitions",
+        "verdict_map",
         *CORE,
     }
 )
@@ -161,6 +162,8 @@ ALLOWED = {
     "line": {"serial_lock", "core/queue_state"},
     # The writer of a landing's state record and transition line, light for the deploy UI.
     "transitions": {"line", "outcome", "core/landing_state"},
+    # The verdicts each state may end with; the pipeline checks a landing's end against it.
+    "verdict_map": {"outcome", "core/landing_state"},
     # The drafts in the line, tested with the turn holder's own in one run, then merged.
     "batch": {
         "landing",
@@ -248,6 +251,7 @@ ALLOWED = {
         "deploy",
         "health_verdict",
         "host_wait",
+        "verdict_map",
         "core/landing_state",
     },
     # The turn's ordering decisions: pure, so the queue's state machine drives them as is.
