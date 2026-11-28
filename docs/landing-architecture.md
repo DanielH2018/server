@@ -77,9 +77,9 @@ Each fact names the symbol that holds it.
     - `line._op` lists places with `sorted(os.listdir)`. That is the order of the file names
       as strings, which is PR-number order only while every number has the same count of
       digits. It is not arrival order.
-    - `slots._bar` reads `DEPLOY_HOLD`, the no-promotion window, the slots and the serial
-      lock. For a serial PR it also takes the serial lock (`slots._keep_serial`), so a
-      function named as a read holds a lock until the process ends. Slice 5 split it:
+    - One function in `slots` read `DEPLOY_HOLD`, the no-promotion window, the slots and
+      the serial lock, and decided on them. For a serial PR it also took the serial lock,
+      so a function named as a read held a lock until the process ended. Slice 5 split it:
       `slots._read` reads, `schedule` decides, and `slots._take_serial` takes the lock when
       `schedule` returns `TakeSerialLock`.
 - **The turn is not a safety gate, by its own docstring.** A landing that waits
@@ -665,8 +665,9 @@ exercise. Order is middle-out: the contract and the model first, then the code b
    ([#10571](https://github.com/DanielH2018/server/issues/10571)), built. Batch formation,
    the serial rule and the rules that bar a merge move from `turn`, `batch` and `slots` into
    `schedule`. #10284 becomes a ruling and a one-line change. One read changes: a rule reads
-   the no-promotion window and the slots once for each decision, where `slots._bar` read
-   them twice for a stacked k8s draft and for a serial PR inside the window.
+   the no-promotion window and the slots once for each decision. Before this slice a
+   stacked k8s draft read the window twice, and a serial PR inside the window read the
+   slots twice.
 1. **Replay simulator** ([#10576](https://github.com/DanielH2018/server/issues/10576)). It
    compares batch size, serial-last and pipelining on recorded days, and reports the peak of
    concurrent CI jobs.
