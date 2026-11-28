@@ -425,7 +425,7 @@ jobs. Every landing that merges its PR directly takes the turn.
   again`, and forms its batch on master as any holder does. `LAND_BATCH=0` turns this off
   with batches. To see who holds the grant, read
   `/run/lock/homelab-land-line/tip.<uid>` and `/proc/locks` on daniel-box; the deploy UI
-  does not show it ([#10763](https://github.com/DanielH2018/server/issues/10763)).
+  does not show it ([#10743](https://github.com/DanielH2018/server/issues/10743)).
 - A holder tells a draft in the line that it conflicts with master. A draft that GitHub
   reads as `CONFLICTING`, or that does not stack and then does not merge onto master by
   itself on a throwaway branch, gets `conflict` in its place (`batch._stack`). Its landing

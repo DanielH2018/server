@@ -341,7 +341,7 @@ overlaps the holder's run and merges. This is the pipelining of slice 7.
   tree (`next_grant.publish`). For a batch the commit is the tip of `queue/<pr>`. For a
   holder with no batch it is the PR's head, once the turn updated the branch from master. A
   holder whose branch needed no update publishes none
-  ([#10762](https://github.com/DanielH2018/server/issues/10762)). The holder publishes no
+  ([#10742](https://github.com/DanielH2018/server/issues/10742)). The holder publishes no
   commit when it takes the turn, when its batch is red and when it gives the turn up.
 - **`schedule` grants `next`** to a draft when the holder published a tip, no fresh place
   outside the holder's batch holds an older ticket, the PR is not serial, and the jobs in
