@@ -25,7 +25,6 @@ from _land_turn_fakes import (
     turn_landing,
 )
 from deploy_tools.land_lib import line, stale_base, turn
-from deploy_tools.land_lib.options import MERGE_POLL_S, TURN_POLL_S
 from deploy_tools.land_lib.outcome import Outcome, Verdict
 from lib.exit_codes import CI_RED
 from lib.proc_testing import fake_bin, path_with
@@ -50,7 +49,7 @@ def test_a_landing_polls_faster_while_it_holds_the_turn_than_while_it_waits(land
     )
     land_in_turn(ln)
     sleeps = [args[0] for name, args, _ in calls if name == "sleep"]
-    assert sleeps == [MERGE_POLL_S, MERGE_POLL_S, TURN_POLL_S]
+    assert sleeps == [30, 30, 10]
 
 
 def test_a_turn_that_never_comes_leaves_a_merge_of_a_ready_pr(landing, capsys):
