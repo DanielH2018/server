@@ -378,6 +378,11 @@ the seed installed them instead. The bus was then running when daniel-server's `
 installed, and `polkitd` exited with `Lost the name org.freedesktop.PolicyKit1` until systemd
 stopped restarting it.
 
+The split adds one runner's setup to each job. A run with no host change gains one job and
+about 35 runner-seconds. A run with a host change gains two jobs and about 120
+runner-seconds. Both figures are projected from the runs above, so the runs after the merge
+are the measurement.
+
 **The cluster-bundle render and its scan run in `flux_roundtrip`, not the build job.** Three
 runs with a host change after the node case's cut took 308 to 334 s: 46188422375,
 46176669844 and 46185526643. Their `host_packages_build` job ended 116 to 121 s in, and
@@ -386,11 +391,6 @@ to 23 s of it. The cases legs read nothing from either step, yet they started on
 `flux_roundtrip` ended 84 s in on run 46185526643, ahead of every `pytest` leg, so the two
 steps moved there. `.github/actions/gitleaks` fetches the release prek.toml pins for both jobs.
 Projected from those three runs, a run with a host change lasts 290 to 313 s.
-
-The split adds one runner's setup to each job. A run with no host change gains one job and
-about 35 runner-seconds. A run with a host change gains two jobs and about 120
-runner-seconds. Both figures are projected from the runs above, so the runs after the merge
-are the measurement.
 
 ## The plan
 
