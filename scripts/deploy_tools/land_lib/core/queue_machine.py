@@ -174,7 +174,7 @@ def schedule(queue: QueueState, max_stacked: int = MAX_STACKED) -> list[Grant]:
     Args:
         queue: The queue as the landing has read it.
         max_stacked: How many PRs a batch holds, the holder's own included. The replay
-            simulator (`sim/replay.py`) sets it to compare batch sizes.
+            simulator (`sim/simulator.py`) sets it to compare batch sizes.
 
     Returns:
         For `Asks.TURN`, a `Turn` or nothing. For `Asks.MEMBERS`, a `Stack` for each draft

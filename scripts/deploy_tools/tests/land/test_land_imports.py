@@ -72,7 +72,7 @@ MODULES = frozenset(
         "transitions",
         "verdict_map",
         "sim/records",
-        "sim/replay",
+        "sim/simulator",
         *CORE,
     }
 )
@@ -266,7 +266,12 @@ ALLOWED = {
     "core/landing_machine": {"core/landing_actions", "core/landing_state"},
     # The replay simulator: recorded transitions in, `schedule` deciding, no landing run.
     "sim/records": {"core/landing_state"},
-    "sim/replay": {"options", "sim/records", "core/queue_machine", "core/queue_state"},
+    "sim/simulator": {
+        "options",
+        "sim/records",
+        "core/queue_machine",
+        "core/queue_state",
+    },
 }
 
 

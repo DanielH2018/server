@@ -423,7 +423,7 @@ every one after every step.
   A fresh Hypothesis scenario has no recorded trace, so there the test holds the driver to
   `step` alone.
 - **Replay simulation.** `scripts/deploy_tools/land_replay.py` reads a window's transition
-  records from Loki, both hosts' at once, and `land_lib/sim/replay.py` replays them through
+  records from Loki, both hosts' at once, and `land_lib/sim/simulator.py` replays them through
   `schedule` under each policy in its `POLICIES`. The policies are tickets with batches of 6
   and of 4, the race, grants a daemon pushes, and pipelining. Each row reports the total turn
   wait, its percentiles, the merges an hour, the peak of concurrent CI jobs and the poll gap.

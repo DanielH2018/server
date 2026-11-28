@@ -2,7 +2,7 @@
 
 `transitions.py` writes one `event=land_transition` line at each state change, and syslog
 carries it from both hosts into Loki. `landings` reads those lines back into one `Landing`
-for each land.sh process, each holding the asks for the landing turn it made. `sim/replay.py`
+for each land.sh process, each holding the asks for the landing turn it made. `sim/simulator.py`
 replays the asks through `queue_machine.schedule`.
 
 What the replay takes as given, because no policy of the queue changes it:

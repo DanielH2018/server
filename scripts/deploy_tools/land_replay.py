@@ -4,9 +4,9 @@
 Run: uv run python scripts/deploy_tools/land_replay.py [--since T] [--until T] [--ran P] [--json]
 
 It reads the window's transition records from Loki, both hosts' in one query, and replays
-them under every policy in `land_lib/sim/replay.py:POLICIES`. The first line says whether
+them under every policy in `land_lib/sim/simulator.py:POLICIES`. The first line says whether
 the replay under `--ran`, the policy that served that window, reproduces the window's
-recorded total turn wait within `replay.TOLERANCE`. Then it prints one row for the record
+recorded total turn wait within `simulator.TOLERANCE`. Then it prints one row for the record
 and one for each policy: the total turn wait, its percentiles over the landings, the merges
 an hour, the peak of concurrent CI jobs and the poll gap a pushed grant would remove.
 
@@ -27,7 +27,7 @@ import sys
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
-from deploy_tools.land_lib.sim import records, replay
+from deploy_tools.land_lib.sim import records, simulator
 from diagnostics.probe_lib.core import fetch_parsed, loki_endpoint
 from diagnostics.probe_lib.obs_api import loki_query_url
 from lib.cli_help import ArgumentParser
@@ -37,7 +37,7 @@ LOGQL = '{job="syslog", program="landing-annotation"} |= "event=land_transition"
 # A day of both hosts' landings writes about 700 lines; Loki caps a query at 5000.
 LIMIT = 5000
 TAIL_S = 6 * 3600
-_POLICIES = {policy.name: policy for policy in replay.POLICIES}
+_POLICIES = {policy.name: policy for policy in simulator.POLICIES}
 
 
 def _when(text: str) -> datetime:
@@ -79,7 +79,7 @@ def read_lines(
     return lines
 
 
-def _row(f: replay.Figures) -> str:
+def _row(f: simulator.Figures) -> str:
     return (
         f"{f.policy:<10} {f.turn_wait_s:>9} {f.wait_p50_s:>5} {f.wait_p90_s:>5} "
         f"{f.wait_max_s:>5} {f.merges:>6} {f.merges_per_h:>8} {f.peak_jobs:>9} "
@@ -102,7 +102,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--ran",
         choices=sorted(_POLICIES),
-        default=replay.POLICIES[0].name,
+        default=simulator.POLICIES[0].name,
         help="the policy that served the window, which the record is held to",
     )
     parser.add_argument(
@@ -118,9 +118,9 @@ def main(argv: list[str] | None = None) -> int:
             f"no landing started from {args.since:%Y-%m-%d %H:%M} to {until:%Y-%m-%d %H:%M} UTC"
         )
         return FAILED
-    record = replay.figures(replay.recorded(landings))
+    record = simulator.figures(simulator.recorded(landings))
     rows = [record] + [
-        replay.figures(replay.replay(landings, p)) for p in replay.POLICIES
+        simulator.figures(simulator.replay(landings, p)) for p in simulator.POLICIES
     ]
     mine = next(r for r in rows if r.policy == args.ran)
     ok = mine.reproduces(record)
@@ -140,7 +140,7 @@ def main(argv: list[str] | None = None) -> int:
     print(
         f"{len(landings)} landings, {asks} asks, {args.since:%Y-%m-%d %H:%M} to "
         f"{until:%Y-%m-%d %H:%M} UTC: {args.ran} {verdict} the recorded turn wait within "
-        f"{replay.TOLERANCE:.0%} ({mine.turn_wait_s} s against {record.turn_wait_s} s)"
+        f"{simulator.TOLERANCE:.0%} ({mine.turn_wait_s} s against {record.turn_wait_s} s)"
     )
     print(
         f"{'policy':<10} {'turn_wait':>9} {'p50':>5} {'p90':>5} {'max':>5} {'merges':>6} "

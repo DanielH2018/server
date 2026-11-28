@@ -10,11 +10,11 @@ from itertools import pairwise
 import pytest
 
 from deploy_tools import land_replay
-from deploy_tools.land_lib.sim import records, replay
+from deploy_tools.land_lib.sim import records, simulator
 from lib.exit_codes import TEMP_FAIL
 
-TICKETS = replay.POLICIES[0]
-RACE = next(p for p in replay.POLICIES if not p.tickets)
+TICKETS = simulator.POLICIES[0]
+RACE = next(p for p in simulator.POLICIES if not p.tickets)
 
 
 def _landing(pr: str, *steps: tuple[str, float], host: str = "daniel-box") -> list[str]:
@@ -62,9 +62,9 @@ THREE = [
 
 
 def _takes(
-    lines: list[str], policy: replay.Policy
+    lines: list[str], policy: simulator.Policy
 ) -> list[tuple[str, float, tuple[str, ...]]]:
-    day = replay.replay(records.landings(lines, -10, 10_000), policy)
+    day = simulator.replay(records.landings(lines, -10, 10_000), policy)
     return [(t.pr, t.taken, t.stacked) for t in day.takes]
 
 
@@ -85,7 +85,7 @@ def test_the_race_grants_the_turn_to_the_first_poll_after_a_release():
 
 
 def test_a_pushed_grant_takes_the_turn_at_the_release_itself():
-    pushed = next(p for p in replay.POLICIES if p.pushed)
+    pushed = next(p for p in simulator.POLICIES if p.pushed)
     assert _takes(THREE, pushed) == [
         ("10001", 0, ()),
         ("10002", 300, ()),
@@ -94,8 +94,8 @@ def test_a_pushed_grant_takes_the_turn_at_the_release_itself():
 
 
 def test_a_pipelined_holder_takes_the_turn_during_a_run_and_merges_after_it():
-    pipelined = next(p for p in replay.POLICIES if p.depth > 1)
-    day = replay.replay(records.landings(THREE, -10, 10_000), pipelined)
+    pipelined = next(p for p in simulator.POLICIES if p.depth > 1)
+    day = simulator.replay(records.landings(THREE, -10, 10_000), pipelined)
     assert [(t.pr, t.taken, t.released) for t in day.takes] == [
         ("10001", 0, 300),
         ("10002", 20, 310),
@@ -105,15 +105,15 @@ def test_a_pipelined_holder_takes_the_turn_during_a_run_and_merges_after_it():
 
 def test_a_replay_under_the_policy_that_ran_reproduces_the_recorded_turn_wait():
     landings = records.landings(THREE, -10, 10_000)
-    record = replay.figures(replay.recorded(landings))
-    again = replay.figures(replay.replay(landings, TICKETS))
+    record = simulator.figures(simulator.recorded(landings))
+    again = simulator.figures(simulator.replay(landings, TICKETS))
     assert (record.turn_wait_s, again.turn_wait_s) == (600, 600)
     assert again.reproduces(record)
 
 
 def test_a_turn_wait_past_the_tolerance_does_not_reproduce():
     landings = records.landings(THREE, -10, 10_000)
-    record = replay.figures(replay.recorded(landings))
+    record = simulator.figures(simulator.recorded(landings))
     off = replace(record, turn_wait_s=700)
     assert not off.reproduces(record)
 
@@ -128,7 +128,7 @@ DRAFTS = [
 
 
 def test_a_holder_stacks_the_waiting_drafts_up_to_the_policys_batch():
-    two = replay.Policy("tickets-2", max_stacked=2)
+    two = simulator.Policy("tickets-2", max_stacked=2)
     assert _takes(DRAFTS, TICKETS)[1] == ("10011", 100, ("10012", "10013"))
     assert _takes(DRAFTS, two)[1:] == [("10011", 100, ("10012",)), ("10013", 420, ())]
 
