@@ -336,7 +336,7 @@ shard ends on a group near 200 s, and on shard 1/2 a second group runs within 10
 - shard 2/2: `bootstrap_age_case` 189 to 194 s, `node_package_case-daniel-box` 174 to 181 s.
 
 A perfect split of the chain therefore leaves a run with a host change near 376 s. The
-cluster-bundle render could leave the build job, but that saves only 14 to 23 s.
+cluster-bundle render's move out of the build job, below, saves 18 to 23 s.
 
 **Two of the three groups waited on retries of a dead source.** `case_groups._run_one`
 names a chained group's three slowest cases on its `[DONE]` line. On run 46135097191 that
@@ -377,6 +377,15 @@ onto daniel-box, so `BUS_PACKAGES` adds both to the package's own apt call. On r
 the seed installed them instead. The bus was then running when daniel-server's `polkitd`
 installed, and `polkitd` exited with `Lost the name org.freedesktop.PolicyKit1` until systemd
 stopped restarting it.
+
+**The cluster-bundle render and its scan run in `flux_roundtrip`, not the build job.** Three
+runs with a host change after the node case's cut took 308 to 334 s: 46188422375,
+46176669844 and 46185526643. Their `host_packages_build` job ended 116 to 121 s in, and
+`Render the cluster bundle as promote does` and `Scan the cluster bundle for secrets` took 18
+to 23 s of it. The cases legs read nothing from either step, yet they started only after it.
+`flux_roundtrip` ended 84 s in on run 46185526643, ahead of every `pytest` leg, so the two
+steps moved there. `.github/actions/gitleaks` fetches the release prek.toml pins for both jobs.
+Projected from those three runs, a run with a host change lasts 290 to 313 s.
 
 The split adds one runner's setup to each job. A run with no host change gains one job and
 about 35 runner-seconds. A run with a host change gains two jobs and about 120
