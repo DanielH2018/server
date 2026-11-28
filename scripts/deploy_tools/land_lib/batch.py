@@ -418,7 +418,7 @@ def _merges_onto(ln: Landing, branch: str, base: str, member: Member) -> bool:
 
 
 def _await_run(ln: Landing, tip: str) -> tuple[int, str]:
-    """Wait for the batch's run on `tip`.
+    """Wait for the batch's run on `tip`, at the poll of a landing that holds the turn.
 
     Returns:
         The seconds waited, and why the run is no green one, or "" when it is green.
@@ -437,8 +437,8 @@ def _await_run(ln: Landing, tip: str) -> tuple[int, str]:
             return waited, said
         if waited >= RUN_TIMEOUT_S:
             return waited, f"its run gave no verdict in {waited}s ({said})"
-        ln.tools.sleep(ln.opts.merge_poll)
-        waited += ln.opts.merge_poll
+        ln.tools.sleep(ln.opts.turn_poll)
+        waited += ln.opts.turn_poll
 
 
 def _label(ln: Landing, pr: str) -> None:

@@ -364,10 +364,9 @@ def test_the_batchs_run_counts_as_waited(batch_of, capsys):
     ln, _, _ = batch_of(
         drafts=("7",),
         run=[(CI_PENDING, "pending")] * 2 + [GREEN],
-        opts={"merge_poll": 20},
     )
     land(ln)
-    assert "merged after 40s, 40s of it on its batch's run" in capsys.readouterr().out
+    assert "merged after 20s, 20s of it on its batch's run" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(

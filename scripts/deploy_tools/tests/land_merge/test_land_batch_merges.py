@@ -132,20 +132,21 @@ def test_a_member_that_was_marked_ready_and_did_not_merge_gets_a_full_run(
 
 
 @pytest.mark.parametrize(
-    ("poll", "merged"),
+    ("pending", "merged"),
     [
-        pytest.param(20, [OWN, "7"], id="room-left"),
-        # They leave 1100 s, which is less than that.
-        pytest.param(100, [OWN], id="budgets-spent"),
+        pytest.param(3, [OWN, "7"], id="room-left"),
+        # Twelve polls of 10 s leave 1180 s of the two 650 s budgets, less than the 1200 s a
+        # member needs.
+        pytest.param(12, [OWN], id="budgets-spent"),
     ],
 )
 def test_the_members_merge_inside_the_landings_two_merge_budgets(
-    batch_of, poll, merged
+    batch_of, pending, merged
 ):
     ln, hub, _ = batch_of(
         drafts=("7",),
-        run=[(CI_PENDING, "pending")] * 3 + [GREEN],
-        opts={"merge_timeout": 700, "merge_poll": poll},
+        run=[(CI_PENDING, "pending")] * pending + [GREEN],
+        opts={"merge_timeout": 650},
     )
     land(ln)
     assert hub.merged == merged
@@ -167,11 +168,10 @@ def test_only_the_holder_writes_a_state_record_counting_the_members_it_merged(
 
 
 def test_a_slow_member_leaves_no_budget_for_the_one_behind_it(batch_of):
-    ln, hub, the_line = batch_of(
-        drafts=("7", "9"), opts={"merge_timeout": 850, "merge_poll": 110}
-    )
-    # PR 7's short run takes five polls, 550 s of the 1700 s the two budgets hold.
-    pending = [CiVerdict(CI_PENDING, "pending")] * 5
+    ln, hub, the_line = batch_of(drafts=("7", "9"), opts={"merge_timeout": 610})
+    # PR 7's short run takes three polls of 10 s, which leaves 1190 s of the 1220 s the two
+    # budgets hold, less than the 1200 s PR 9 needs.
+    pending = [CiVerdict(CI_PENDING, "pending")] * 3
     its_ci = ln.tools.await_ci
 
     def await_ci(sha, timeout, on_checks):

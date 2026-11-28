@@ -33,7 +33,14 @@ from deploy_tools.land_lib.core.landing_state import (
     State,
 )
 
-_SETUP = Setup(pr="1", merge_timeout=300, merge_poll=30, direct=True, stuck_after_s=600)
+_SETUP = Setup(
+    pr="1",
+    merge_timeout=300,
+    merge_poll=30,
+    turn_poll=10,
+    direct=True,
+    stuck_after_s=600,
+)
 
 
 def _first_difference(want: list, got: list) -> str:

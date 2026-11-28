@@ -2,8 +2,9 @@
 
 Two of those budgets also read the environment, the way land.sh did before the port
 (`land.sh:108-109` at f319437c^): `LAND_PRIMARY` names the checkout every git
-call runs in, and `LAND_MERGE_POLL` is the merge wait's poll interval. A test that runs the
-shim as a process has no other way to aim a landing away from the live checkout.
+call runs in, and `LAND_MERGE_POLL` is the poll interval of a landing that waits for the
+landing turn. A test that runs the shim as a process has no other way to aim a landing away
+from the live checkout. A landing that holds the turn polls at `Options.turn_poll` instead.
 """
 
 import argparse
@@ -16,6 +17,8 @@ from lib.cli_help import ArgumentParser
 from lib.repo_paths import PRIMARY_CHECKOUT
 
 MERGE_POLL_S = 30
+# Every landing behind the turn's holder waits on its polls, and one landing holds it at a time.
+TURN_POLL_S = 10
 # ci.yml's longest `timeout-minutes` chain into the `prek` gate (82 min) plus 10 min of runner
 # queueing; test_land_ci_budget.py holds it to the workflow.
 CI_TIMEOUT_S = 5520
@@ -143,6 +146,15 @@ class Options:
     regate: bool = False
     # `--fresh`: land from a checkout of origin/master made for this run (`land_lib/fresh.py`).
     fresh: bool = False
+
+    @property
+    def turn_poll(self) -> int:
+        """The seconds between two polls of a landing that holds the turn.
+
+        `TURN_POLL_S`, or `merge_poll` when that is shorter, so holding the turn never slows a
+        landing's polls.
+        """
+        return min(TURN_POLL_S, self.merge_poll)
 
     @property
     def policy_active(self) -> bool:
