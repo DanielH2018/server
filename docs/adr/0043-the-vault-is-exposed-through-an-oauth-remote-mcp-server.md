@@ -87,9 +87,24 @@ pod vault-mcp --+-- livesync-cli daemon --> /vault (plaintext, no backup)
   `secrets/secrets.yml`, so git cannot merge two such edits even when their keys differ.
 - **The plaintext lives in a PVC without a backup.** A lost `vault-mcp-vault` claim rebuilds
   from CouchDB, and a lost CouchDB rebuilds from an Obsidian device.
-- **claude.ai posts the client secret in the form body.** It sends `client_secret_post` and
-  never falls back to Basic
-  ([anthropics/claude-ai-mcp#667](https://github.com/anthropics/claude-ai-mcp/issues/667)).
+- **The static client is public, with no secret.** As a confidential client, claude.ai's token
+  calls failed, although the stored secret validated against its digest. Authelia answered "The
+  provided client secret did not match the registered client secret." The operator ruled on
+  2026-11-28 to make the client public. A dynamic-registration proxy would be no stronger.
+  `k8s/roles/authelia/CLAUDE.md` (*OIDC clients*) holds the evidence.
+- **The consent click guards against an attacker-started sign-in.** S256 PKCE protects only a
+  flow the real client started, because in a flow an attacker starts, the attacker holds the
+  verifier. An approved attacker-started flow, plus a leak of the callback URL within the
+  code's 1-minute lifespan, yields a token at Authelia's public token endpoint. With a
+  remembered 2FA session, the consent click is the only guard, so the consent page's client
+  name tells the operator to approve only a sign-in they started just now. Follow-ups
+  [#10721](https://github.com/DanielH2018/server/issues/10721) (pin the operator's `sub`) and
+  [#10722](https://github.com/DanielH2018/server/issues/10722) (limit approvals to known
+  networks) add guards.
+- **A stolen grant is bounded and visible.** A refresh token idles out after 7 days. The
+  provider rotates it on every refresh and revokes the whole grant on reuse, so a theft shows up
+  as the connector suddenly needing a fresh sign-in. The `authelia_k8s_vault_mcp_client` switch
+  only suspends grants. Rotating `authelia_oidc_hmac_secret` revokes them for good.
 
 The remaining traps the build hit are in `k8s/roles/vault-mcp/CLAUDE.md`.
 
