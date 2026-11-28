@@ -18,8 +18,9 @@ one, and both make the same tree.
 What a member is. A draft from the line, written there by a landing of this landing's own
 user, that this landing would have been allowed to land: `merge.arm_merge` runs on it with
 this landing's options, the landing policy included. Its own landing ran the same checks
-with its own options before it stood in the line. A fork's branch and a serial PR
-(`live_limit.kind`) are left in the line. A member merges
+with its own options before it stood in the line. `queue_machine.schedule` names the drafts
+to stack, oldest first, and leaves a serial PR (`live_limit.kind`) in the line. A fork's
+branch is left there too. A member merges
 under its PR's title, whatever `--subject` its own landing was given.
 
 What the label must never do. A labelled run on a head that carries a record skips every
@@ -82,7 +83,15 @@ from deploy_tools.land_lib import (
     stale_base,
     turn,
 )
-from deploy_tools.land_lib.core import queue_machine, queue_state
+from deploy_tools.land_lib.core import queue_machine
+from deploy_tools.land_lib.core.queue_state import (
+    Asks,
+    Kind,
+    Place,
+    QueueState,
+    ReadKind,
+    Stack,
+)
 from deploy_tools.land_lib.landing import BRANCH, Landing
 from deploy_tools.land_lib.outcome import Outcome, Verdict, say
 from deploy_tools.land_lib.core.landing_state import State
@@ -92,11 +101,6 @@ from lib.json_types import JsonValue, as_object
 
 # The label a member carries while its own run stands in for the batch's (`ci.yml`'s `prove`).
 LABEL = "landing-batch"
-# How many PRs one batch holds, the holder's own included; the batch's gate reads no more.
-# DECIDED: 6. The operator raised it from 4 on 2026-11-27 (docs/landing-speed.md): every batch
-# in that day's burst was full while 10 or more PRs stood in line. A larger batch is red more
-# often, and a red batch splits; lower it from the red-batch rate.
-MAX_STACKED = 6
 # The seconds the batch's one full run may take. A run can take 993 s under a saturated pool.
 RUN_TIMEOUT_S = 2700
 MEMBER_TIMEOUT_S = 600
@@ -155,15 +159,14 @@ def _api(ln: Landing, method: str, path: str, *fields: str, jq: str = "") -> Jso
     return ln.tools.gh_json(*args, *(["--jq", jq] if jq else []))
 
 
-def _alone(ln: Landing, head: str) -> str:
-    """Why `ln`'s PR must land alone, by the files it changes at `head`; "" when it may stack."""
+def _kind(ln: Landing, head: str) -> tuple[Kind, str]:
+    """What `ln`'s PR changes at `head`, and why that kind lands alone; "" when it stacks."""
     try:
-        paths = ln.changed_paths(head)
+        kind = live_limit.kind(ln.changed_paths(head))
     except (gh_read.GhReadFailed, ValueError) as exc:
-        return f"its files could not be read ({exc})"
-    if live_limit.kind(paths) == live_limit.SERIAL:
-        return f"it changes {live_limit.SERIAL_WHAT}"
-    return ""
+        return Kind.UNREAD, f"its files could not be read ({exc})"
+    serial = kind is Kind.SERIAL
+    return kind, f"it changes {live_limit.SERIAL_WHAT}" if serial else ""
 
 
 def _unfit(member: Landing, head: str) -> str:
@@ -195,8 +198,8 @@ def _member(ln: Landing, pr: str) -> Landing:
     return member
 
 
-def _why_not(check: Callable[[], str]) -> str:
-    """What `check` returns, or the error of the `Outcome` it raises.
+def _why_not[T](check: Callable[[], T], failed: Callable[[str], T]) -> T:
+    """What `check` returns, or `failed` of the error of the `Outcome` it raises.
 
     Raises:
         _TurnGivenBack: from `check`, which ends the batch.
@@ -206,7 +209,7 @@ def _why_not(check: Callable[[], str]) -> str:
     except _TurnGivenBack:
         raise
     except Outcome as exc:
-        return exc.error
+        return failed(exc.error)
 
 
 def _left_out(ln: Landing, member: Member, why: str) -> bool:
@@ -222,7 +225,7 @@ def _left_out(ln: Landing, member: Member, why: str) -> bool:
 def _bars(member: Landing, head: str) -> str:
     """Why `member`'s draft may not be stacked at `head`; "" when it may.
 
-    `_members` has already found that it need not land alone (`_alone`).
+    `schedule` has already granted its place in the batch.
     """
     why = _unfit(member, head) or slots.bar_member(member, head)
     if not why:
@@ -235,8 +238,9 @@ def _bars(member: Landing, head: str) -> str:
 def _members(ln: Landing, head: str) -> list[Member]:
     """The drafts in the line this landing may stack behind its own `head`, oldest first.
 
-    `queue_machine.stackable` decides the order and skips a PR that must land alone. The
-    other checks run here, one draft at a time, until the batch holds `MAX_STACKED` PRs.
+    `queue_machine.schedule` names them: it decides the order and the cap, and leaves out a
+    PR that must land alone. This reads each draft's files as `schedule` asks for them, and
+    runs the checks outside the queue's rules (`_bars`) on each draft it grants.
     """
     try:
         waiting = turn.waiting(ln)
@@ -253,11 +257,12 @@ def _members(ln: Landing, head: str) -> list[Member]:
             f"{MEMBER_TIMEOUT_S}s one member's merge may take"
         )
         return []
+    kind, why = _kind(ln, head)
+    queue = QueueState(Place(ln.opts.pr, head, kind=kind), Asks.MEMBERS, tuple(waiting))
     # DECIDED: the landing's code is compared with master here, once, and not again before a
     # member's merge. Until the last member merges, master moves only by this batch's own
     # merges, so a member merges under the code and the policy that admitted it.
-    why = _alone(ln, head)
-    if not why:
+    if queue_machine.schedule(queue):
         why = classify.code_lags_master(ln)
         if why and ln.hand_over_turn:
             ln.hand_over_turn(
@@ -269,28 +274,42 @@ def _members(ln: Landing, head: str) -> list[Member]:
         say(f"no batch: PR #{ln.opts.pr} lands alone, because {why}")
         return []
     checked: dict[str, Member] = {}
-
-    def lands_alone(place: queue_state.Place) -> bool:
-        member = checked[place.pr] = Member(_member(ln, place.pr), place.head)
-        say(
-            f"checking PR #{place.pr} from the line, as this landing checked its own PR"
-        )
-        return _left_out(ln, member, _why_not(partial(_alone, member.ln, place.head)))
-
     members: list[Member] = []
-    for place in queue_machine.stackable(
-        queue_state.Queue(tuple(waiting), lands_alone)
-    ):
-        member = checked[place.pr]
-        if _left_out(ln, member, _why_not(partial(_bars, member.ln, member.head))):
-            continue
-        # The merge wait ends, and merges nothing, if the head moves from the one stacked.
-        member.ln.pinned_head = member.ln.tested_head = member.head
-        members.append(member)
-        # Before the next place, so `stackable` reads no PR's files past the cap.
-        if len(members) == MAX_STACKED - 1:
-            break
-    return members
+    while True:
+        stacked = {member.ln.opts.pr for member in members}
+        grant = next(
+            (
+                g
+                for g in queue_machine.schedule(queue)
+                if not (isinstance(g, Stack) and g.place.pr in stacked)
+            ),
+            None,
+        )
+        if isinstance(grant, ReadKind):
+            place = grant.place
+            member = checked[place.pr] = Member(_member(ln, place.pr), place.head)
+            say(
+                f"checking PR #{place.pr} from the line, as this landing checked its own PR"
+            )
+            kind, why = _why_not(
+                partial(_kind, member.ln, place.head), lambda why: (Kind.UNREAD, why)
+            )
+            _left_out(ln, member, why)
+            places = tuple(
+                replace(p, kind=kind) if p == place else p for p in queue.places or ()
+            )
+            queue = replace(queue, places=places)
+        elif isinstance(grant, Stack):
+            member = checked[grant.place.pr]
+            why = _why_not(partial(_bars, member.ln, member.head), str)
+            if _left_out(ln, member, why):
+                queue = replace(queue, unfit=queue.unfit | {grant.place.pr})
+                continue
+            # The merge wait ends, and merges nothing, if the head moves from the one stacked.
+            member.ln.pinned_head = member.ln.tested_head = member.head
+            members.append(member)
+        else:
+            return members
 
 
 def _merge_into(ln: Landing, branch: str, head: str, subject: str) -> str:

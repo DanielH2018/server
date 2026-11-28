@@ -4,7 +4,7 @@ Every landing that waits for the turn holds a place: one file per PR on `turn.TU
 place holds the landing's ticket, the time on the turn host's clock when the landing first
 asked for the turn. A landing writes the same ticket back each time it stands again, after a
 step out of the turn too, so it keeps its order. As it stands it reads the other fresh
-tickets, and `queue_machine.may_take` defers it to an older one. A place that a landing on
+tickets, and `queue_machine.schedule` defers it to an older one. A place that a landing on
 older code wrote holds no ticket and reads as older than every ticket.
 
 A landing that waits with a draft that has had no CI run also names the head it would test.

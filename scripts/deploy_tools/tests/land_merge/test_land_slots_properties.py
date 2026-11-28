@@ -1,6 +1,6 @@
 """The landing slots over real flock files: a take succeeds exactly while fewer than its cap are held.
 
-Each take is one landing. It asks for a slot under a cap of 1 or `slots.COUNT`, among every
+Each take is one landing. It asks for a slot under a cap of 1 or `queue_machine.SLOTS`, among every
 slot name or the first `slots.FALLBACK_COUNT` that a host counts alone, through `slots.try_take`
 or `turn.lock_below`. A release frees one slot a take returned. Every take opens its own file
 descriptions, so two takes in one process conflict the way two landings do. After every step
@@ -30,6 +30,7 @@ from hypothesis.stateful import (
 )
 
 from deploy_tools.land_lib import slots, turn
+from deploy_tools.land_lib.core import queue_machine
 
 STEPS = settings(stateful_step_count=25)
 CAP_1_REFUSED = "cap 1 refused a take"
@@ -84,8 +85,8 @@ class SlotHolders(RuleBasedStateMachine):
 
     @rule(
         target=held,
-        cap=st.sampled_from([1, slots.COUNT]),
-        count=st.sampled_from([slots.COUNT, slots.FALLBACK_COUNT]),
+        cap=st.sampled_from([1, queue_machine.SLOTS]),
+        count=st.sampled_from([queue_machine.SLOTS, slots.FALLBACK_COUNT]),
         via=st.sampled_from(["try_take", "lock_below"]),
     )
     def take(self, cap, count, via):

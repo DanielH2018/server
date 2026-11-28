@@ -86,7 +86,8 @@ A live serial landing is not a reason to stop. The probe names it but does not c
 so run `land.sh` and let it wait. A `refused` verdict that names a live serial landing means
 the budgets ran out: re-run `land.sh`, which waits in line again. Inside the weekly reboot's
 no-promotion window a k8s PR is refused at once instead
-(`scripts/deploy_tools/land_lib/slots.py:_bar`), so re-run it after the window.
+(`scripts/deploy_tools/land_lib/core/queue_machine.py:schedule`), so re-run it after the
+window.
 
 To resume after a red master CI or a set hold, wait with `cc-wait landing-clear`
 (`.claude/wait-sources/landing-clear`), then re-run `land.sh`. The source ends 0 once neither

@@ -38,7 +38,7 @@ Every fact comes from a reader that already exists; this module only joins them:
 - **The serial landing.** `land_lib.serial_lock.serial_landing`: whether a landing holds the
   serial lock on daniel-box, and which PR's. On daniel-box it reads `/proc/locks`; on
   daniel-server it is one ssh call. The text view names it and marks its run in flight, but
-  it is no blocker: `land.sh` waits in line behind it (`land_lib/slots.py:_bar`), as it
+  it is no blocker: `land.sh` waits in line behind it (`land_lib/slots.py:refuse_before_merge`), as it
   waits on a pending master CI.
 
 `blockers` is the list a landing would stop on: a `DEPLOY_HOLD` other than `none` or a red

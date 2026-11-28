@@ -1,38 +1,184 @@
-"""Who takes a free landing turn, and which drafts its holder stacks, as pure functions.
+"""Who takes the landing turn, which drafts its holder stacks, and when a PR may merge.
 
-`turn._wait` asks `may_take` before each try of the lock, and `batch._members` stacks what
-`stackable` yields. Both serve the landings first come, first served, by the ticket each holds
-(`line.py`): a landing tries the lock only when no fresh place holds an older ticket, and a
-holder stacks the oldest drafts first. The `flock` stays the only mutual exclusion. Two
-landings that both read themselves as oldest both try it, and it admits one.
+`schedule` is one pure function over what a landing has read of the queue
+(`queue_state.QueueState`). `turn._wait` asks it before each try of the lock,
+`batch._members` asks it for the drafts to stack, and `slots._ask` asks it whether a PR may
+merge. It asks for each fact it needs with a `Read` or a `ReadKind`, in the order the rules
+need them, so a landing reads nothing a rule did not ask for. The landing fails each read
+open (`live_limit.fail_open`): a read that fails bars nothing.
+
+The landings are served first come, first served, by the ticket each holds (`line.py`): a
+landing tries the lock only when no fresh place holds an older ticket, and a holder stacks
+the oldest drafts first. The `flock` stays the only mutual exclusion. Two landings that both
+read themselves as oldest both try it, and it admits one.
+
+The rules for a merge, by the kind of the PR (`queue_state.Kind`):
+
+- a k8s or serial PR is barred while `DEPLOY_HOLD` holds;
+- every PR but a quiet one is barred while another landing holds the serial lock. A quiet PR
+  waits on no promotion, so the serial landing's cannot fail it;
+- outside the no-promotion window, a serial PR yields the turn while drafts stand in the
+  line, before it takes the serial lock and while the first of its two merge budgets lasts;
+- a serial PR takes the serial lock, and is barred while another landing is past its merge;
+- inside the no-promotion window a k8s or serial PR is barred while another landing is past
+  its merge, so one at a time waits out the window, and no holder stacks one.
+
+Inside the window no landing reaches its verdict, so no bar clears there.
 """
 
-from collections.abc import Iterator
+from deploy_tools.land_lib.core.queue_state import (
+    Asks,
+    Barred,
+    Clears,
+    Fact,
+    Grant,
+    Kind,
+    Merge,
+    Place,
+    QueueState,
+    Read,
+    ReadKind,
+    Rule,
+    SerialLock,
+    Stack,
+    TakeSerialLock,
+    Turn,
+)
 
-from deploy_tools.land_lib.core.queue_state import Place, Queue
+# DECIDED: 6. The operator set it on 2026-11-15 (D10 in docs/ci-throughput.md): on 2026-11-14,
+# 6 to 7 live landings spent about 1,700 of the 5,000 core calls an hour and 2,250 of the 5,000
+# GraphQL calls. Lower it from data.
+SLOTS = 6
+# DECIDED: 2400 s, the longest a serial PR in the turn waits for the landings past their merge
+# (`Clears.VERDICTS`). On 2026-11-18 and 2026-11-19 every landing that settled took 7 to
+# 2209 s from its merge to its verdict (the `landing-annotation` records' wait_ci plus
+# deploy). A landing stuck on a soak for longer would otherwise hold the turn for two merge
+# budgets.
+DRAIN_S = 2400
+# How many PRs one batch holds, the holder's own included; the batch's gate reads no more.
+# DECIDED: 6. The operator raised it from 4 on 2026-11-27 (docs/landing-speed.md): every batch
+# in that day's burst was full while 10 or more PRs stood in line. A larger batch is red more
+# often, and a red batch splits; lower it from the red-batch rate.
+MAX_STACKED = 6
+
+# The kinds of PR that change a k8s role, which a hold and the no-promotion window bar.
+_RENDERS = (Kind.K8S, Kind.SERIAL)
+# The kinds no batch holds. A serial PR lands alone (`invariants.serial_lands_alone`).
+_ALONE = (Kind.SERIAL, Kind.UNREAD)
 
 
 def _order(place: Place) -> tuple[int, str]:
     return place.ticket, place.pr
 
 
-def may_take(queue: Queue, me: Place) -> bool:
-    """Whether the landing at `me` may try the lock of the turn now.
+def _turn(queue: QueueState) -> list[Grant]:
+    """The turn, when no other place holds an older ticket than the landing's own.
 
-    It may when no place in `queue` holds an older ticket than its own. Equal tickets go in
-    PR order. A place with no ticket is older than every ticket, so a landing on older code,
-    which holds none, is never kept waiting by one that does.
+    Equal tickets go in PR order. A place with no ticket is older than every ticket, so a
+    landing on older code, which holds none, is never kept waiting by one that does.
     """
-    return all(_order(me) <= _order(place) for place in queue.places)
+    first = all(_order(queue.me) <= _order(place) for place in queue.places or ())
+    return [Turn()] if first else []
 
 
-def stackable(queue: Queue) -> Iterator[Place]:
-    """The drafts a holder may stack behind its own PR, in the order it stacks them.
+def _members(queue: QueueState) -> list[Grant]:
+    """The drafts the holder stacks, oldest ticket first, up to the batch's cap.
 
-    Each place with a head, oldest ticket first, and only those `queue.lands_alone` refuses.
-    It asks `lands_alone` of one place as the caller takes it, so a caller that stops at a
-    batch's cap asks no further.
+    It asks for the kind of one place at a time, in stacking order, and of no place past
+    the cap, so the holder reads no PR's files it will not stack.
     """
-    for place in sorted((p for p in queue.places if p.head), key=_order):
-        if not queue.lands_alone(place):
-            yield place
+    if queue.me.kind in _ALONE:
+        return []
+    grants: list[Grant] = []
+    for place in sorted((p for p in queue.places or () if p.head), key=_order):
+        if place.pr in queue.unfit or place.kind in _ALONE:
+            continue
+        if place.kind is None:
+            return [*grants, ReadKind(place)]
+        grants.append(Stack(place))
+        if len(grants) == MAX_STACKED - 1:
+            break
+    return grants
+
+
+def _unless(in_window: bool, clears: Clears) -> Clears:
+    return Clears.NEVER if in_window else clears
+
+
+# DECIDED: 2026-11-27, the operator ruled that a serial PR yields the turn while landings
+# stand in the line, for at most the first of its two merge budgets.
+def _yields(queue: QueueState) -> Grant | None:
+    """The read or the bar of a serial PR's yield to the line; None when it does not yield.
+
+    It yields only before it takes the serial lock, so the landings it yields to never wait
+    for it, and only while the first of its two merge budgets lasts. It then takes the turn
+    whoever stands in the line.
+    """
+    if queue.serial_lock is SerialLock.MINE:
+        return None
+    if queue.first_budget_left is None:
+        return Read(Fact.BUDGET)
+    if queue.first_budget_left <= 0:
+        return None
+    if queue.places is None:
+        return Read(Fact.LINE)
+    if any(place.head for place in queue.places):
+        return Barred(Rule.YIELDS, Clears.LINE_EMPTIES)
+    return None
+
+
+def _merge(queue: QueueState) -> Grant:
+    kind = queue.me.kind
+    renders = kind in _RENDERS
+    if renders and queue.stacked:
+        if queue.in_window is None:
+            return Read(Fact.WINDOW)
+        if queue.in_window:
+            return Barred(Rule.WINDOW_STACKED, Clears.NEVER)
+    if renders:
+        if queue.hold is None:
+            return Read(Fact.HOLD)
+        if queue.hold:
+            return Barred(Rule.HOLD, Clears.NEVER)
+        if queue.in_window is None:
+            return Read(Fact.WINDOW)
+    in_window = renders and bool(queue.in_window)
+    if kind is Kind.SERIAL:
+        yields = None if in_window else _yields(queue)
+        if yields:
+            return yields
+        if queue.serial_lock is None:
+            return TakeSerialLock()
+        if queue.serial_lock is SerialLock.ANOTHERS:
+            return Barred(Rule.SERIAL_LIVE, _unless(in_window, Clears.SERIAL_ENDS))
+        if queue.past_merge is None:
+            return Read(Fact.PAST_MERGE)
+        if queue.past_merge:
+            return Barred(Rule.PAST_MERGE, _unless(in_window, Clears.VERDICTS))
+    elif kind is not Kind.QUIET:
+        if queue.serial_lock is None:
+            return Read(Fact.SERIAL_LOCK)
+        if queue.serial_lock is SerialLock.ANOTHERS:
+            return Barred(Rule.SERIAL_LIVE, _unless(in_window, Clears.SERIAL_ENDS))
+    if in_window:
+        if queue.past_merge is None:
+            return Read(Fact.PAST_MERGE)
+        if queue.past_merge:
+            return Barred(Rule.WINDOW, Clears.NEVER)
+    return Merge()
+
+
+def schedule(queue: QueueState) -> list[Grant]:
+    """What the landing at `queue.me` may do now, by what it asks for.
+
+    Returns:
+        For `Asks.TURN`, a `Turn` or nothing. For `Asks.MEMBERS`, a `Stack` for each draft
+        to stack, in order, then a `ReadKind` when the next draft's kind is not read. For
+        `Asks.MERGE`, one grant: a `Merge`, the `Barred` of the first rule that bars it, the
+        `Read` the next rule needs, or a `TakeSerialLock`.
+    """
+    if queue.asks is Asks.TURN:
+        return _turn(queue)
+    if queue.asks is Asks.MEMBERS:
+        return _members(queue)
+    return [_merge(queue)]

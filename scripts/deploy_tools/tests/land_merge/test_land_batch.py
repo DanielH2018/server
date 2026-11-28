@@ -15,6 +15,7 @@ from dev import tested_tree
 from _land_batch_fakes import GREEN, OWN, answers, head_of, land, standing, ticket_of
 from _land_fakes import Fakes
 from deploy_tools.land_lib import batch, line, live_limit, turn
+from deploy_tools.land_lib.core import queue_machine
 from deploy_tools.land_lib.outcome import Outcome, Verdict
 from lib.exit_codes import CI_PENDING, CI_RED
 
@@ -83,7 +84,7 @@ def test_another_landing_of_the_holders_own_pr_is_not_stacked_behind_it(batch_of
 
 
 def test_a_batch_holds_as_many_prs_as_its_gate_reads():
-    assert batch.MAX_STACKED == tested_tree.MAX_MEMBERS
+    assert queue_machine.MAX_STACKED == tested_tree.MAX_MEMBERS
 
 
 def test_a_line_longer_than_a_batch_leaves_the_rest_waiting(batch_of):

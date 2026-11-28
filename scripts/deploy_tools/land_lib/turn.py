@@ -30,7 +30,7 @@ stack it.
 
 The turn is served first come, first served. Every landing that waits stands in the line
 beside the lock (`line.py`) with its ticket, and tries a free turn only when no fresh place
-holds an older one (`core/queue_machine.py`'s `may_take`). A waiter that dies stops deferring
+holds an older one (`core/queue_machine.py`'s `schedule`). A waiter that dies stops deferring
 others once its place goes stale, after `line.FRESH_S`. The `flock` stays the only mutual
 exclusion: no lock guards the tickets.
 
@@ -426,7 +426,7 @@ def _wait(
     """Poll for the turn for up to `merge_timeout`, standing in the line at `place`.
 
     Each poll stands first, which refreshes the place and reads the other tickets, and tries
-    the lock only when `queue_machine.may_take` finds no older one. Each poll adds its seconds
+    the lock only when `queue_machine.schedule` grants the turn. Each poll adds its seconds
     to `ln.ledger.turn_wait` as it passes, so a landing that ends during the wait, or after
     it, still records the wait.
 
@@ -458,7 +458,9 @@ def _wait(
                 draft = ""
                 _, others = place.stand(draft)
             me = queue_state.Place(o.pr, draft, place.ticket)
-            first = queue_machine.may_take(queue_state.Queue((*others, me)), me)
+            first = queue_machine.schedule(
+                queue_state.QueueState(me, queue_state.Asks.TURN, tuple(others))
+            )
             try:
                 release = try_turn() if first else None
             except OSError as exc:

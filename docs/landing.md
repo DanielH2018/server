@@ -178,7 +178,8 @@ name is taken. Two landings that go on without the lock therefore still write tw
 takes the turn, before its CI run, and again just before the merge. A bar a wait can clear
 is waited out first, as the bullets below say. A refused landing exits 75 with
 `VERDICT: refused` and merges nothing; re-run the same command once the rule clears.
-`slots._bar` owns the rules, and each read that fails bars nothing.
+`queue_machine.schedule` owns the rules, as one pure function. `slots._ask` reads what it
+asks for and takes the serial lock when it says to, and each read that fails bars nothing.
 
 - A PR that changes a k8s role, and every serial PR, is refused while `DEPLOY_HOLD` reads
   anything but `none`.
@@ -236,11 +237,11 @@ is waited out first, as the bullets below say. A refused landing exits 75 with
   serial PR does not yield. The serial PR still lands alone and still drains, as the next
   bullet says. The operator ruled this on 2026-11-27
   ([#10284](https://github.com/DanielH2018/server/issues/10284),
-  `scripts/deploy_tools/land_lib/slots.py:DECIDED: 2026-11-27, the operator ruled that a serial PR yields`).
+  `scripts/deploy_tools/land_lib/core/queue_machine.py:DECIDED: 2026-11-27, the operator ruled that a serial PR yields`).
   On 2026-11-26 the waits behind serial landings totalled 6.3 hours across 17 waits.
 - A serial PR that holds the turn waits for those landings instead of refusing. At the
   draft's turn its CI run starts anyway. Just before the merge it waits in the turn, up to
-  `slots.DRAIN_S`, for the landings past their merge to reach their verdicts. Its log prints
+  `queue_machine.DRAIN_S`, for the landings past their merge to reach their verdicts. Its log prints
   `waiting in the landing turn for the landings past their merge to reach their verdicts`.
   No other landing merges while it holds the turn, so those landings only finish. The drain
   reads the landing slots, so it waits only for the landings that still hold one. A landing
@@ -259,7 +260,7 @@ is waited out first, as the bullets below say. A refused landing exits 75 with
   Inside the no-promotion window, under `DEPLOY_HOLD`, and in a landing that went on without
   the turn, a serial PR is still refused at once.
 - A PR of documents and tests alone passes a live serial landing without waiting
-  (`live_limit.QUIET`). It moves no bundle, so it waits on no promotion
+  (`queue_state.Kind.QUIET`). It moves no bundle, so it waits on no promotion
   (`lib/path_kinds.py:moves_the_bundle`), and a promotion the serial landing fails cannot reach
   it. On 2026-11-26, 2 of the 15 landings that waited behind a serial landing were such PRs,
   and the waits behind serial landings that day totalled 6.3 hours.
@@ -269,7 +270,7 @@ is waited out first, as the bullets below say. A refused landing exits 75 with
   end`. It asks for the turn again once the lock is free, and reads the rules once more in
   the turn. A ready head that master moved past meanwhile rejoins the line as a draft, as
   after a rate-limit wait. The wait runs until the landing's two merge budgets run out,
-  which `LAND_DEADLINE` counts, then refuses. It is not capped at `slots.DRAIN_S`, which
+  which `LAND_DEADLINE` counts, then refuses. It is not capped at `queue_machine.DRAIN_S`, which
   measures merge to verdict: the serial lock is held from the serial draft's turn, through
   its CI run, its merge and its deploy. A draft waits before its run, so it spends no run beside
   the serial landing. Inside the no-promotion window the serial landing cannot reach its
@@ -394,7 +395,7 @@ jobs. Every landing that merges its PR directly takes the turn.
   landing's ticket, the time on daniel-box's clock when the landing first asked for the
   turn. A draft that has had no CI run also names the head it would test.
 - The turn is served first come, first served. A landing tries the lock only when no fresh
-  place holds an older ticket (`land_lib/core/queue_machine.py:may_take`), and its log
+  place holds an older ticket (`land_lib/core/queue_machine.py:schedule`), and its log
   prints `a landing that asked for it before this one goes first` while it defers. A
   landing keeps its ticket through a wait out of the turn. A waiter that dies stops
   deferring others once its place goes stale, after `line.FRESH_S`, 120 s. The `flock`
