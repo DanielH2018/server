@@ -79,16 +79,25 @@ def test_the_named_rows_sit_below_the_links():
     assert not [i for i in ids[:-8] if i.startswith("calendar-named-")]
 
 
-def test_the_tiles_below_the_calendar_fill_rows_of_four():
-    """Four full tile rows fill the four tracks below the calendar.
+def test_the_tiles_below_the_calendar_fill_the_tracks_it_leaves():
+    """Each full row of tiles under the calendar takes one of the tracks the calendar leaves.
 
-    A partial row leaves a hole, and a fifth row has no track to sit in.
+    A partial row leaves a hole, and a row with no track left overruns the column.
     """
     [top_row] = [entry["Top Row"] for entry in services_yaml() if "Top Row" in entry]
     [calendar] = [group["Calendar"] for group in top_row if "Calendar" in group]
     columns = settings_yaml()["layout"]["Top Row"]["Calendar"]["columns"]
-    assert columns == 4
-    assert len(calendar) - 1 == 4 * columns
+    css = custom_css()
+    tracks, span = TRACKS.search(css), SPAN.search(css)
+    assert tracks and span, (
+        "custom.css no longer carries the calendar's track count and span"
+    )
+    free_tracks = int(tracks.group(1)) - int(span.group(1))
+    tiles = len(calendar) - 1
+    assert tiles % columns == 0, (
+        f"{tiles} tiles at {columns} columns leaves a partial row"
+    )
+    assert tiles // columns == free_tracks
 
 
 def test_a_tile_added_without_rederiving_the_css_is_flagged():
