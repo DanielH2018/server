@@ -21,13 +21,14 @@ import re
 from dataclasses import dataclass, field
 
 from deploy_tools.land_lib.core.landing_state import State
+from deploy_tools.land_lib.transitions import EVENT
 
-# The syslog line of a transition, from journald (`<host> landing-annotation[pid]: …`) or from
-# Loki, whose line keeps the host but not the pid.
-_LINE = re.compile(
-    r"(?P<host>\S+) landing-annotation(?:\[\d+\])?: (?P<msg>event=land_transition .*)$"
-)
-_FIELD = re.compile(r"(\w+)=(\S*)")
+from lib import host_modules  # noqa: F401
+from host_lib import parse_logfmt
+
+# A syslog line under the transition writer's tag, from journald (`<host> landing-annotation[pid]:
+# …`) or from Loki, whose line keeps the host but not the pid.
+_LINE = re.compile(r"(?P<host>\S+) landing-annotation(?:\[\d+\])?: (?P<msg>.*)$")
 # The states in which a landing holds the turn.
 _IN_TURN = frozenset(
     {State.HOLDING, State.TESTING, State.SPLIT, State.PROVING, State.MERGING}
@@ -92,7 +93,9 @@ def transitions(lines: list[str]) -> list[Transition]:
         m = _LINE.search(line.rstrip("\n"))
         if not m:
             continue
-        fields = dict(_FIELD.findall(m["msg"]))
+        fields = parse_logfmt(m["msg"])
+        if fields.get("event") != EVENT:
+            continue
         try:
             at = float(fields["at"])
         except KeyError, ValueError:

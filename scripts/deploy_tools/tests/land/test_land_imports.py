@@ -265,7 +265,7 @@ ALLOWED = {
     "core/landing_actions": {"core/landing_state"},
     "core/landing_machine": {"core/landing_actions", "core/landing_state"},
     # The replay simulator: recorded transitions in, `schedule` deciding, no landing run.
-    "sim/records": {"core/landing_state"},
+    "sim/records": {"core/landing_state", "transitions"},
     "sim/simulator": {
         "options",
         "sim/records",

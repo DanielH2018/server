@@ -96,25 +96,26 @@ class Day:
     Attributes:
         takes: Every take of the turn, in the order taken.
         waits: The turn wait of each landing that asked for the turn, in seconds of whole polls.
-        merges: When each PR merged.
+        merged: For each landing that merged its PR, when it first asked for the turn and when
+            the PR merged.
         runs: The start and end of each CI run, in the turn and outside it.
     """
 
     name: str
     takes: tuple[Take, ...]
     waits: tuple[int, ...]
-    merges: tuple[float, ...]
+    merged: tuple[tuple[float, float], ...]
     runs: tuple[tuple[float, float], ...]
 
 
-def counted(seconds: float, poll: int = MERGE_POLL_S) -> int:
+def counted(seconds: float) -> int:
     """`seconds` of waiting as `turn._wait` counts them: whole polls slept."""
-    return poll * int((seconds + 0.001) // poll)
+    return MERGE_POLL_S * int((seconds + 0.001) // MERGE_POLL_S)
 
 
 def recorded(landings: list[Landing]) -> Day:
     """The window as its records show it."""
-    takes, merges, runs = [], [], []
+    takes, merged, runs = [], [], []
     for landing in landings:
         runs.extend(landing.own_runs)
         for ask in landing.asks:
@@ -124,12 +125,12 @@ def recorded(landings: list[Landing]) -> Day:
                 if ask.testing:
                     runs.append((taken + ask.lead, taken + ask.lead + ask.testing))
             if ask.merged:
-                merges.append(taken + (ask.held or 0.0))
+                merged.append((landing.asks[0].asked, taken + (ask.held or 0.0)))
     return Day(
         "recorded",
         tuple(sorted(takes, key=lambda t: t.taken)),
         tuple(sum(counted(a.queued) for a in la.asks) for la in landings if la.asks),
-        tuple(sorted(merges)),
+        tuple(merged),
         tuple(runs),
     )
 
@@ -179,7 +180,7 @@ class _Replay:
     line: list[_Waiter] = field(default_factory=list)
     holders: list[_Waiter] = field(default_factory=list)
     takes: list[Take] = field(default_factory=list)
-    merges: list[float] = field(default_factory=list)
+    merged: list[tuple[float, float]] = field(default_factory=list)
     runs: list[tuple[float, float]] = field(default_factory=list)
     _seq: itertools.count = field(default_factory=itertools.count)
 
@@ -304,9 +305,11 @@ class _Replay:
         if batch is not None:
             batch.settled = True
             if batch.green:
-                self.merges.extend(now for _ in batch.members)
+                self.merged.extend(
+                    (m.landing.asks[0].asked, now) for m in batch.members
+                )
         if waiter.ask.merged:
-            self.merges.append(now)
+            self.merged.append((waiter.landing.asks[0].asked, now))
         elif waiter.index + 1 < len(waiter.landing.asks):
             waiter.index += 1
             self.at(now + waiter.ask.gap, "ask", waiter)
@@ -338,7 +341,7 @@ def replay(landings: list[Landing], policy: Policy) -> Day:
         policy.name,
         tuple(sim.takes),
         tuple(w.waited for w in waiters),
-        tuple(sorted(sim.merges)),
+        tuple(sim.merged),
         tuple(runs),
     )
 
@@ -364,6 +367,9 @@ class Figures:
 
     Attributes:
         turn_wait_s: Every landing's turn wait, summed.
+        to_merge_p50_s: The median of each merged landing's seconds from its first ask for
+            the turn to its merge. A policy that lets a landing take the turn sooner without
+            merging it sooner cuts the turn wait and leaves this alone.
         poll_gap_s: The seconds the turn stood free while the landing that took it next
             waited, which a pushed grant removes.
         peak_jobs: The most CI runs in flight at one moment, times `JOBS_PER_RUN`.
@@ -374,6 +380,8 @@ class Figures:
     wait_p50_s: int
     wait_p90_s: int
     wait_max_s: int
+    to_merge_p50_s: int
+    to_merge_p90_s: int
     merges: int
     merges_per_h: float
     peak_jobs: int
@@ -393,16 +401,19 @@ def figures(day: Day) -> Figures:
         gaps.append(max(0.0, take.taken - max(free, take.asked)))
         free = max(free, take.released)
     first = min((t.asked for t in day.takes), default=0.0)
-    span_h = (max(day.merges, default=first) - first) / 3600
+    span_h = (max((m for _, m in day.merged), default=first) - first) / 3600
     waits = list(day.waits)
+    to_merge = [int(merged - asked) for asked, merged in day.merged]
     return Figures(
         policy=day.name,
         turn_wait_s=sum(waits),
         wait_p50_s=_rank(waits, 0.5),
         wait_p90_s=_rank(waits, 0.9),
         wait_max_s=max(waits, default=0),
-        merges=len(day.merges),
-        merges_per_h=round(len(day.merges) / span_h, 2) if span_h > 0 else 0.0,
+        to_merge_p50_s=_rank(to_merge, 0.5),
+        to_merge_p90_s=_rank(to_merge, 0.9),
+        merges=len(day.merged),
+        merges_per_h=round(len(day.merged) / span_h, 2) if span_h > 0 else 0.0,
         peak_jobs=peak(day.runs) * JOBS_PER_RUN,
         poll_gap_s=int(sum(gaps)),
     )

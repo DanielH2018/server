@@ -7,8 +7,10 @@ It reads the window's transition records from Loki, both hosts' in one query, an
 them under every policy in `land_lib/sim/simulator.py:POLICIES`. The first line says whether
 the replay under `--ran`, the policy that served that window, reproduces the window's
 recorded total turn wait within `simulator.TOLERANCE`. Then it prints one row for the record
-and one for each policy: the total turn wait, its percentiles over the landings, the merges
-an hour, the peak of concurrent CI jobs and the poll gap a pushed grant would remove.
+and one for each policy: the total turn wait and its percentiles over the landings, the
+percentiles of each landing's time from its first ask to its merge, the merges an hour, the
+peak of concurrent CI jobs and the poll gap a pushed grant would remove. A policy that only
+moves a take earlier cuts the turn wait without moving the merge.
 
 A landing belongs to the window it started in. The query reads `TAIL_S` past `--until`, so
 a landing that started just before it still finishes.
@@ -81,9 +83,9 @@ def read_lines(
 
 def _row(f: simulator.Figures) -> str:
     return (
-        f"{f.policy:<10} {f.turn_wait_s:>9} {f.wait_p50_s:>5} {f.wait_p90_s:>5} "
-        f"{f.wait_max_s:>5} {f.merges:>6} {f.merges_per_h:>8} {f.peak_jobs:>9} "
-        f"{f.poll_gap_s:>8}"
+        f"{f.policy:<11} {f.turn_wait_s:>9} {f.wait_p50_s:>5} {f.wait_p90_s:>5} "
+        f"{f.wait_max_s:>5} {f.to_merge_p50_s:>8} {f.to_merge_p90_s:>8} {f.merges:>6} "
+        f"{f.merges_per_h:>8} {f.peak_jobs:>9} {f.poll_gap_s:>8}"
     )
 
 
@@ -143,8 +145,9 @@ def main(argv: list[str] | None = None) -> int:
         f"{simulator.TOLERANCE:.0%} ({mine.turn_wait_s} s against {record.turn_wait_s} s)"
     )
     print(
-        f"{'policy':<10} {'turn_wait':>9} {'p50':>5} {'p90':>5} {'max':>5} {'merges':>6} "
-        f"{'merges/h':>8} {'peak_jobs':>9} {'poll_gap':>8}"
+        f"{'policy':<11} {'turn_wait':>9} {'p50':>5} {'p90':>5} {'max':>5} "
+        f"{'merge_p50':>8} {'merge_p90':>8} {'merges':>6} {'merges/h':>8} "
+        f"{'peak_jobs':>9} {'poll_gap':>8}"
     )
     for row in rows:
         print(_row(row))

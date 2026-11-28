@@ -11,6 +11,7 @@ import pytest
 
 from deploy_tools import land_replay
 from deploy_tools.land_lib.sim import records, simulator
+from deploy_tools.land_lib.transitions import transition_line
 from lib.exit_codes import TEMP_FAIL
 
 TICKETS = simulator.POLICIES[0]
@@ -21,8 +22,8 @@ def _landing(pr: str, *steps: tuple[str, float], host: str = "daniel-box") -> li
     """The journal lines of one landing that moves through `steps`, each a state and its time."""
     moves = pairwise([("", steps[0][1]), *steps])
     return [
-        f"{at:.6f} {host} landing-annotation[1]: event=land_transition pr={pr} "
-        f"from={before} to={after} at={at:.3f} verdict="
+        f"{at:.6f} {host} landing-annotation[1]: "
+        + transition_line(pr, before, after, at, "")
         for (before, _), (after, at) in moves
     ]
 
@@ -101,6 +102,7 @@ def test_a_pipelined_holder_takes_the_turn_during_a_run_and_merges_after_it():
         ("10002", 20, 310),
         ("10003", 305, 320),
     ]
+    assert [merged for _, merged in day.merged] == [300, 310, 320]
 
 
 def test_a_replay_under_the_policy_that_ran_reproduces_the_recorded_turn_wait():
