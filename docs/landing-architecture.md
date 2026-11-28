@@ -43,9 +43,11 @@ action `step` returns (`merge._perform`) and holds no decision. The characteriza
 in `scripts/deploy_tools/tests/land_merge/merge_wait_traces.txt` were recorded from the
 polling loop the driver replaced, and the driver reproduces each one. Slice 5 is built:
 `queue_machine.schedule` is the one function that decides who takes the turn, which drafts a
-holder stacks and when a PR may merge, under *What `schedule` decides* below. Nothing else
-here is built. The validation below read the code at master `ce5c3abfa`, so it names
-functions that slices 2 to 5 replaced. The milestone is `Landing pipeline state machine`.
+holder stacks and when a PR may merge, under *What `schedule` decides* below. Slice 8 is
+built: `land_lib/verdict_map.py` lists the verdicts each state may end with, and each
+place a landing ends checks its verdict against it. Nothing else here is built. The
+validation below read the code at master `ce5c3abfa`, so it names functions that slices 2 to
+5 replaced. The milestone is `Landing pipeline state machine`.
 
 ## What the pipeline is, validated against the code
 
@@ -158,7 +160,11 @@ modules in `PURE_STDLIB`.
 ## The landing state machine
 
 One landing moves through these states. A verdict is reachable only from the states that list
-it, and the test suite checks that list.
+it. `verdict_map.ENDS` is that list, with one row for each state. `verdict_map.check` warns
+`UnlistedVerdict` when a landing ends with a verdict its state does not list, and the landing
+keeps its verdict. Three places call it: `pipeline.run` for an end a phase raises, and
+`land._refuse_unstarted` and `handoff._stopped` for the two ends in HandedOff. The test suite turns the warning into a failure, so each test that runs a
+landing checks the list.
 
 ```text
 Armed ─► OwnRun ─► Queued ◄────────┐
@@ -207,7 +213,11 @@ Each state, and the code that implements it:
 - **Resolving.** Step 1: `classify.resolve`, the stale-code check, `classify.classify` and
   `classify.shortcut_if_nothing`, which ends a PR that reaches nothing `nothing-to-deploy`.
 - **MasterCI, Promoting, HostWait, Grading.** Steps 2 to 5 of `pipeline._STEPS`.
-  `slots.held` holds a landing slot from step 2 to the verdict.
+  `slots.held` holds a landing slot from step 2 to the verdict. MasterCI ends `ci-red`,
+  `ci-timeout` or `ci-unproven`. Promoting ends `deploy-failed`, `deferred`,
+  `needs-manual-apply` or `nothing-to-deploy`. HostWait ends `deploy-failed`, `deferred` or
+  `unbuilt`. Grading ends `settled`, `unhealthy`, `deferred` or `needs-manual-apply`.
+  `refused` ends any state, because a read that fails ends the landing wherever it runs.
 - **Verdict.** Terminal. Exactly one for each landing, from `outcome.Verdict`, recorded once.
 
 The target changes four things in this machine:
@@ -705,9 +715,9 @@ exercise. Order is middle-out: the contract and the model first, then the code b
    simulator shows the gain. A batch run peaks at 9 to 12 concurrent jobs. In the 16:50 to
    18:00 burst a median of 4.5 jobs ran against the cap of 20, so a second run fits.
 1. **Post-merge phases as states**
-   ([#10572](https://github.com/DanielH2018/server/issues/10572)). Resolving, master CI,
-   promotion, hosts and health join the machine for the transition records and the verdict
-   map, with little code change.
+   ([#10572](https://github.com/DanielH2018/server/issues/10572)), built. Resolving, master
+   CI, promotion, hosts and health are states of the machine. Slice 1 wrote their transition
+   records, and this slice adds the verdict map. No behaviour change.
 
 Eight more slices stand beside those eight. None waits for the landing machine.
 

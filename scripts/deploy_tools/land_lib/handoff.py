@@ -28,6 +28,8 @@ import time
 from collections.abc import Callable, Generator, Iterable
 from pathlib import Path as _Path
 
+from deploy_tools.land_lib import verdict_map
+from deploy_tools.land_lib.core.landing_state import State
 from deploy_tools.land_lib.options import Options
 from deploy_tools.land_lib.outcome import Outcome, Verdict
 from lib.exit_codes import LAND_FAILED, LAND_GAVE_UP
@@ -188,5 +190,7 @@ def _stopped(pr: str, rc: int, msg: str, verdict: str | None = None) -> tuple[in
     # A STOPPED line from the unit names the PR already.
     detail = msg if msg.startswith(f"PR #{pr} ") else f"PR #{pr} — {msg}"
     outcome = Outcome(rc, detail, verdict, error=msg)
+    # This process has no `Landing`: the unit's landing writes the PR's states.
+    verdict_map.check(State.HANDED_OFF, outcome.verdict)
     outcome.emit()
     return rc, outcome.file_line()

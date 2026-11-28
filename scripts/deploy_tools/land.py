@@ -162,6 +162,7 @@ from deploy_tools.land_lib import (
     pipeline,
     pr_lock,
     turn,
+    verdict_map,
 )
 from deploy_tools.land_lib.landing import Landing
 from deploy_tools.land_lib.ledger import Ledger, annotation_line, result_line
@@ -446,6 +447,7 @@ def _refuse_unstarted(ln: Landing, why: str) -> tuple[int, str]:
       The exit code and the verdict-file line.
     """
     refused = Outcome(1, f"PR #{ln.opts.pr} — {why}")
+    verdict_map.check(ln.transitions.state, refused.verdict)
     ln.ledger.verdict = refused.verdict or ""
     print(result_line(ln.ledger, refused))
     refused.emit()

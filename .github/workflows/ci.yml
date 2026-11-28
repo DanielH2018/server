@@ -708,6 +708,38 @@ jobs:
 
       - uses: $/.github/actions/setup
 
+      - uses: $/.github/actions/gitleaks
+
+      # The cluster bundle promote publishes, scanned the way promote's `Scan the bundle for
+      # secrets` step scans it. The renderer drops YAML comments, so a template line's
+      # `# gitleaks:allow` satisfies the prek hook and not this scan. Without it such a line
+      # merges green and fails every promotion after it. The gitleaks release is the one
+      # promote's GITLEAKS_URL names, because one Renovate group moves both pins. The render
+      # writes `out/` at the workspace root, the layout `.gitleaks.toml`'s bundle allowlists
+      # name, and no later step here writes under `out/`. The two steps sit in this job, not
+      # `host_packages_build`, because the host-package cases legs wait for that job and read
+      # nothing from them. The ci-bundle-scan-matches-promote row of
+      # tests/repo/_ci_bundle_scan_row.py holds the build script and the scan's arguments
+      # equal to promote's.
+      - name: Render the cluster bundle as promote does
+        id: bundle
+        run: |
+          set -euo pipefail
+          # A command substitution, so set -e stops the step when the read fails.
+          listed="$(uv run python scripts/deploy_tools/promote.py published-tags)"
+          if [ -z "$listed" ]; then
+            uv run python scripts/renderer/homelab_render.py cluster --out out --shared-only --all-images
+          else
+            roles=()
+            while read -r tag; do roles+=(--role "$tag"); done <<< "$listed"
+            uv run python scripts/renderer/homelab_render.py cluster --out out --all-images "${roles[@]}"
+          fi
+
+      - name: Scan the cluster bundle for secrets
+        id: bundle-gitleaks
+        run: |
+          "$RUNNER_TEMP/leaks/gitleaks" dir out --config .gitleaks.toml --no-banner --redact
+
       # The same FLUX_* pin as promote.yml's, so the CLI that checks the round trip is the CLI
       # that publishes and the controllers' release. scripts/tests/test_renovate_flux_cli.py
       # fails a drift.
@@ -1114,46 +1146,13 @@ jobs:
       # step has an `if:`: a PR that changes only .gitleaks.toml or the gitleaks pin renders no
       # package differently, and it still runs them (the host-package-scans-run-on-every-pr
       # row of tests/repo/_ci_sweep_workflow_rows.py).
-      # The scan runs the gitleaks release that prek.toml pins, checked against the release's own
-      # checksums file, so the version has one home and Renovate's prek.toml manager moves it.
       # `prove-scan` runs first: it shows the binary exempts a token at a package's ciphertext
       # path and flags the same token anywhere else.
-      - name: Read the gitleaks pin
-        id: gitleaks
-        run: |
-          set -euo pipefail
-          version=$(sed -n '/repo = "https:\/\/github.com\/gitleaks\/gitleaks"/{n;s/^rev = "v\(.*\)"$/\1/p}' prek.toml)
-          [ -n "$version" ] || { echo "::error::prek.toml pins no gitleaks rev"; exit 1; }
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-
-      - name: Cache the gitleaks release
-        uses: actions/cache@v6.1.0
-        with:
-          path: ${{ runner.temp }}/pinned/gitleaks
-          key: gitleaks-${{ runner.os }}-${{ steps.gitleaks.outputs.version }}
+      - uses: $/.github/actions/gitleaks
 
       - name: Scan the named package roots for secrets
-        env:
-          GITLEAKS_VERSION: ${{ steps.gitleaks.outputs.version }}
         run: |
           set -euo pipefail
-          version="$GITLEAKS_VERSION"
-          dl="$RUNNER_TEMP/pinned/gitleaks"
-          archive="gitleaks_${version}_linux_x64.tar.gz"
-          if [[ -f "$dl/$archive" && -f "$dl/checksums.txt" ]]; then
-            echo "gitleaks $version: cached"
-          else
-            mkdir -p "$dl"
-            base="https://github.com/gitleaks/gitleaks/releases/download/v$version"
-            curl --retry 12 --retry-all-errors --retry-delay 30 -fsSLo "$dl/$archive" "$base/$archive"
-            curl --retry 12 --retry-all-errors --retry-delay 30 -fsSLo "$dl/checksums.txt" "$base/gitleaks_${version}_checksums.txt"
-          fi
-          mkdir -p "$RUNNER_TEMP/leaks"
-          cd "$dl"
-          # --ignore-missing skips the other platforms' lines; a run that verifies no file fails.
-          sha256sum -c --ignore-missing --strict checksums.txt
-          tar -xzf "$archive" -C "$RUNNER_TEMP/leaks" gitleaks
-          cd "$GITHUB_WORKSPACE"
           uv run python scripts/validate/host_packages.py prove-scan \
             --gitleaks "$RUNNER_TEMP/leaks/gitleaks" --config .gitleaks.toml
           uv run python scripts/validate/host_packages.py scan-roots "$RUNNER_TEMP/render/head" \
@@ -1161,34 +1160,6 @@ jobs:
 
       - name: Check the named package roots' placeholders against their SOPS keys
         run: uv run python scripts/validate/host_packages.py placeholders "$RUNNER_TEMP/render/head"
-
-      # The cluster bundle promote publishes, scanned the way promote's `Scan the bundle for
-      # secrets` step scans it. The renderer drops YAML comments, so a template line's
-      # `# gitleaks:allow` satisfies the prek hook and not this scan. Without it such a line
-      # merges green and fails every promotion after it. It reuses the gitleaks binary
-      # the step above verified, which is the release promote's GITLEAKS_URL names, because one
-      # Renovate group moves both pins. The render writes `out/` at the workspace root, the
-      # layout `.gitleaks.toml`'s bundle allowlists name. The
-      # host-package-bundle-scan-matches-promote row of tests/repo/_ci_sweep_workflow_rows.py
-      # holds the build script and the scan's arguments equal to promote's.
-      - name: Render the cluster bundle as promote does
-        id: bundle
-        run: |
-          set -euo pipefail
-          # A command substitution, so set -e stops the step when the read fails.
-          listed="$(uv run python scripts/deploy_tools/promote.py published-tags)"
-          if [ -z "$listed" ]; then
-            uv run python scripts/renderer/homelab_render.py cluster --out out --shared-only --all-images
-          else
-            roles=()
-            while read -r tag; do roles+=(--role "$tag"); done <<< "$listed"
-            uv run python scripts/renderer/homelab_render.py cluster --out out --all-images "${roles[@]}"
-          fi
-
-      - name: Scan the cluster bundle for secrets
-        id: bundle-gitleaks
-        run: |
-          "$RUNNER_TEMP/leaks/gitleaks" dir out --config .gitleaks.toml --no-banner --redact
 
       # homelab-tools renders pins and no bytes. The builder's own `install_tools`
       # fetches each pinned file, checks its sha256 and places it under the tree's root/, so a

@@ -34,6 +34,7 @@ and frozen; `plane` is a read-only property over it:
 | `health_verdict.health` | `resolved_tags`, `host_targets`, `flux_tags`, `suspended_tags`, `deployed_at`, `plane`, `classification` | `ledger.cause` |
 
 Every phase may end the landing by raising an `Outcome`, and the last one always does.
+`run` holds that end to `verdict_map.ENDS`, which lists the verdicts each state may end with.
 """
 
 import contextlib
@@ -51,6 +52,7 @@ from deploy_tools.land_lib import (
     merge,
     slots,
     turn,
+    verdict_map,
 )
 from deploy_tools.land_lib.landing import Landing
 from deploy_tools.land_lib.outcome import Outcome, Verdict, say
@@ -114,6 +116,7 @@ def run(ln: Landing) -> Outcome:
     try:
         _phases(ln)
     except Outcome as outcome:
+        verdict_map.check(ln.transitions.state, outcome.verdict)
         ln.ledger.verdict = outcome.verdict or ""
         outcome.add_notes(ln.warnings)
         return outcome
