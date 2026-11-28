@@ -43,11 +43,13 @@ action `step` returns (`merge._perform`) and holds no decision. The characteriza
 in `scripts/deploy_tools/tests/land_merge/merge_wait_traces.txt` were recorded from the
 polling loop the driver replaced, and the driver reproduces each one. Slice 5 is built:
 `queue_machine.schedule` is the one function that decides who takes the turn, which drafts a
-holder stacks and when a PR may merge, under *What `schedule` decides* below. Slice 8 is
-built: `land_lib/verdict_map.py` lists the verdicts each state may end with, and each
-place a landing ends checks its verdict against it. Nothing else here is built. The
-validation below read the code at master `ce5c3abfa`, so it names functions that slices 2 to
-5 replaced. The milestone is `Landing pipeline state machine`.
+holder stacks and when a PR may merge, under *What `schedule` decides* below. Slice 6 is
+built: `scripts/deploy_tools/land_replay.py` replays a window of transition records through
+`schedule` to compare policies, under *How it is tested* below. Slice 8 is built:
+`land_lib/verdict_map.py` lists the verdicts each state may end with, and each place a
+landing ends checks its verdict against it. Nothing else here is built. The validation below
+read the code at master `ce5c3abfa`, so it names functions that slices 2 to 5 replaced. The
+milestone is `Landing pipeline state machine`.
 
 ## What the pipeline is, validated against the code
 
@@ -357,7 +359,10 @@ Three designs can own the queue. The invariants hold under each.
 mutual exclusion.** That is the hybrid's fallback, built first and used always. A daemon can
 be added later as an adviser on order, and adding it changes who calls `schedule`, not what
 `schedule` decides. The replay simulator (slice 6) measures whether the poll gap and
-pipelining are worth a daemon before one is built.
+pipelining are worth a daemon before one is built. Over 2026-11-28 from 14:52 to 21:00 UTC,
+pushed grants cut the median time from a landing's first ask to its merge from 541 s to
+411 s, by removing a poll gap of 344 s. Pipelining cut it to 367 s. Neither moved the
+ninetieth percentile by more than 3%.
 
 ## Invariants
 
@@ -418,10 +423,18 @@ every one after every step.
   It fails on a changed transition and on a driver that skips, adds or reorders an action.
   A fresh Hypothesis scenario has no recorded trace, so there the test holds the driver to
   `step` alone.
-- **Replay simulation.** `sim/` replays a day's recorded arrivals, CI durations and outcomes
-  through `schedule` under different policies, such as batch size 4 against 6, tickets
-  against the race, serial-last, or pipelining. It reports the merges an hour and the wait
-  percentiles. A policy change is compared before it is built.
+- **Replay simulation.** `scripts/deploy_tools/land_replay.py` reads a window's transition
+  records from Loki, both hosts' at once, and `land_lib/sim/simulator.py` replays them through
+  `schedule` under each policy in its `POLICIES`. The policies are tickets with batches of 6
+  and of 4, the race, grants a daemon pushes, and pipelining. Each row reports the total turn
+  wait and its percentiles, the percentiles of each landing's time from its first ask to its
+  merge, the merges an hour, the peak of concurrent CI jobs and the poll gap. The time to the
+  merge is the figure to compare. A policy that only lets a landing take the turn sooner, as
+  pipelining does, cuts the turn wait without moving the merge.
+  The first line says whether the policy that ran reproduces the `turn_wait` the Landings
+  ledger recorded for the window's landings, within 10%. A policy change is compared before
+  it is built. Serial-last needs each landing's `Kind`, which the records do not carry
+  ([#10734](https://github.com/DanielH2018/server/issues/10734)).
   [#10522](https://github.com/DanielH2018/server/issues/10522) and
   [#10521](https://github.com/DanielH2018/server/issues/10521) can be evaluated the same way.
 
@@ -573,6 +586,8 @@ figures above agree with them:
 
 The question reopens on one measurement: two batch runs at once, under pipelining, would
 need 18 to 24 hosted jobs against the cap of 20. The simulator of slice 6 reports the peak.
+Replayed under pipelining, 2026-11-28 from 14:52 to 21:00 UTC peaks at three runs at once:
+two batch runs and a PR's own run. Counted at 12 jobs a run, that is 36 against the cap of 20.
 
 Local work does help in one place, before the queue. A draft's first CI verdict comes at its
 turn, and eleven landings ended `pr-ci-red` on 2026-11-27. A pre-flight on the session's own
@@ -708,9 +723,26 @@ exercise. Order is middle-out: the contract and the model first, then the code b
    the no-promotion window and the slots once for each decision. Before this slice a
    stacked k8s draft read the window twice, and a serial PR inside the window read the
    slots twice.
-1. **Replay simulator** ([#10576](https://github.com/DanielH2018/server/issues/10576)). It
-   compares batch size, serial-last and pipelining on recorded days, and reports the peak of
-   concurrent CI jobs.
+1. **Replay simulator** ([#10576](https://github.com/DanielH2018/server/issues/10576)), built.
+   It compares batch size, tickets against the race, pushed grants and pipelining on a
+   recorded window, and reports the peak of concurrent CI jobs. Tickets merged at 14:52 UTC
+   on 2026-11-28, so that day replays as two windows:
+    - Before 14:52 the race ran, and `race-6` replays 1710 s of turn wait against the
+      ledger's 1620 s, over 20 landings.
+    - From 14:52 to 21:00 tickets ran, and `tickets-6` replays 12090 s against the ledger's
+      11580 s, over 35 landings. Both are within the tool's 10% tolerance. The ledger holds
+      no wait for a landing that handed its turn over
+      ([#10735](https://github.com/DanielH2018/server/issues/10735)), so the transition
+      records' total for the window is 13830 s.
+    - In that window, batches of 4 replay as batches of 6 do, because almost no holder
+      stacked a draft that day.
+    - The median time from a first ask to a merge is 541 s under `tickets-6`. Pushed grants
+      cut it to 411 s and pipelining to 367 s. The ninetieth percentile stays between 1893 s
+      and 1959 s under every policy.
+    - Pipelining cuts the turn wait from 14550 s to 5940 s, but most of that cut is a take
+      that comes sooner while the merge still waits for the batch ahead.
+    - The merges an hour do not move under any policy. The day's arrivals set them, not the
+      turn.
 1. **Pipelining** ([#10578](https://github.com/DanielH2018/server/issues/10578)), if the
    simulator shows the gain. A batch run peaks at 9 to 12 concurrent jobs. In the 16:50 to
    18:00 burst a median of 4.5 jobs ran against the cap of 20, so a second run fits.
