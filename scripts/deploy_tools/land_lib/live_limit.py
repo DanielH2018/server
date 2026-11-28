@@ -1,8 +1,9 @@
 """What kind of PR a landing carries, and the quota floor with the GitHub read it needs.
 
-`slots.py` reads both: the kind decides which of its rules bar a merge, and the floor lowers
-the count of landing slots. `batch.py` reads the kind to keep a serial PR out of a batch. The
-kind is a function of the PR's file list, which `Landing.changed_paths` reads.
+`slots.py` reads both: the kind decides which of the queue's rules bar a merge
+(`core/queue_machine.py`), and the floor lowers the count of landing slots. `batch.py` reads
+the kind of each draft it would stack. The kind is a function of the PR's file list, which
+`Landing.changed_paths` reads.
 Every landing polls GitHub on one shared token, whose core quota is 5000 calls an hour, and
 on 2026-11-11 thirteen live landings spent it.
 
@@ -17,7 +18,9 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 
 
+from deploy_tools.land_lib.core.queue_state import Kind
 from lib.json_types import JsonValue, as_object
+from lib.path_kinds import moves_the_bundle
 from lib.role_paths import CLUSTER_VARS_PREFIX, is_test_path, role_for
 from validate.cluster_pins import PINS
 
@@ -25,10 +28,6 @@ QUOTA_FLOOR = 1500
 QUOTA_RESET_FAR_S = 15 * 60
 
 
-K8S = "k8s"
-SERIAL = "serial"
-# A PR of documents and tests alone: it moves no bundle, so no promotion it shares can fail it.
-QUIET = "quiet"
 # The role holding each forward-only pin is named for it: `k3s_longhorn_version` in `longhorn`.
 SERIAL_ROLES = frozenset(
     {key.removeprefix("k3s_").removesuffix("_version") for key in PINS} | {"flux"}
@@ -43,15 +42,21 @@ SERIAL_WHAT = "a forward-only pin, the flux role, cluster-vars or " + " or ".joi
 )
 
 
-def kind(paths: Iterable[str]) -> str:
-    """`SERIAL`, `K8S`, or "" for a PR changing `paths`."""
+def kind(paths: Iterable[str]) -> Kind:
+    """What a PR changing `paths` is to the queue's rules.
+
+    `Kind.QUIET` for documents and tests alone (`lib.path_kinds.moves_the_bundle`), and
+    `Kind.OTHER` for a PR that changes no k8s role, or no path at all.
+    """
     paths = list(paths)
+    if paths and not moves_the_bundle(paths):
+        return Kind.QUIET
     roles = {role_for(p) for p in paths if not is_test_path(p)}
     if roles & SERIAL_ROLES or any(
         p in SERIAL_PATHS or p.startswith(CLUSTER_VARS_PREFIX) for p in paths
     ):
-        return SERIAL
-    return K8S if roles - {None} else ""
+        return Kind.SERIAL
+    return Kind.K8S if roles - {None} else Kind.OTHER
 
 
 @dataclass(frozen=True)

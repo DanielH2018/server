@@ -1,13 +1,13 @@
-"""The invariants of `docs/landing-architecture.md` that the turn's ordering decisions bear on.
+"""The invariants of `docs/landing-architecture.md` that the queue's decisions bear on.
 
 Each is a predicate over plain values, and the Hypothesis state machine in
 `scripts/deploy_tools/tests/land_merge/test_land_queue_machine.py` checks every one after every
-step it drives through `queue_machine`.
+step it drives through `queue_machine.schedule`.
 """
 
 from collections.abc import Collection, Iterable, Sequence
 
-from deploy_tools.land_lib.core.queue_state import Place
+from deploy_tools.land_lib.core.queue_state import Kind, Place
 
 
 def serial_lands_alone(batch: Sequence[str], serial: Collection[str]) -> bool:
@@ -16,6 +16,22 @@ def serial_lands_alone(batch: Sequence[str], serial: Collection[str]) -> bool:
     The batch half of the *Serial alone* invariant.
     """
     return len(batch) == 1 or not set(batch) & set(serial)
+
+
+def serial_merges_alone(kind: Kind, serial_live: bool, past_merge: int) -> bool:
+    """A serial PR merges only when no other landing is past its merge.
+
+    The merge half of the *Serial alone* invariant, with its other clause: no PR that moves
+    a bundle merges while another landing holds the serial lock.
+
+    Args:
+        kind: What the merging PR changes.
+        serial_live: Whether another landing holds the serial lock.
+        past_merge: How many other landings hold a landing slot.
+    """
+    if kind is Kind.SERIAL:
+        return not serial_live and not past_merge
+    return kind is Kind.QUIET or not serial_live
 
 
 def free_turn_is_taken(

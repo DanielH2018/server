@@ -1050,7 +1050,7 @@ where the resume does not apply.
   a serial landing.
 
 **Five planned measures were not read.** The plan asked how long a landing waits for the
-landing turn, how often a serial PR reaches `slots.DRAIN_S`, how long a unit's land phase
+landing turn, how often a serial PR reaches `queue_machine.DRAIN_S`, how long a unit's land phase
 runs, each session's GitHub quota, and whether the root's view goes stale. The run
 recorded none of them.
 

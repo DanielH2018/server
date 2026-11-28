@@ -1,20 +1,21 @@
-"""Who takes the landing turn, and which drafts its holder stacks, over generated landings.
+"""Who takes the landing turn, which drafts its holder stacks and when it merges.
 
-The machine drives `queue_machine.may_take` and `queue_machine.stackable`, the functions
-`turn._wait` and `batch._members` call, through arrivals, polls, releases, step-outs and
-deaths, and checks the predicates in `core/invariants.py` after every step. It stands in for
-the I/O around those functions: one holder slot for the `flock`, a poll every `MERGE_POLL_S`,
-a ticket from the machine's clock at each arrival, and a place that stays in the line for
-`line.FRESH_S` after its landing dies. Each call builds its `Queue` the way its caller in
-`land_lib` does. The seed and the example count come
-from `tests/hypothesis_profiles.py`; only the sequence length is set here.
+The machine drives `queue_machine.schedule`, the function `turn._wait`, `batch._members` and
+`slots._ask` call, through arrivals, polls, merges, verdicts, step-outs and deaths, and
+checks the predicates in `core/invariants.py` after every step. It stands in for the I/O
+around that function: one holder slot for the `flock`, a poll every `MERGE_POLL_S`, a ticket
+from the machine's clock at each arrival, a place that stays in the line for `line.FRESH_S`
+after its landing dies, one owner of the serial lock, and a landing slot for each landing
+between its merge and its verdict. Each call builds its `QueueState` the way its caller in
+`land_lib` does, and answers each read `schedule` asks for from the machine's own state. The
+seed and the example count come from `tests/hypothesis_profiles.py`; only the sequence
+length is set here.
 
 Run: uv run pytest scripts/deploy_tools/tests/land_merge/test_land_queue_machine.py
 """
 
-from collections.abc import Callable, Iterator
-from dataclasses import dataclass
-from itertools import islice
+from collections.abc import Callable
+from dataclasses import dataclass, replace
 
 import pytest
 from hypothesis import settings
@@ -27,8 +28,27 @@ from hypothesis.stateful import (
     run_state_machine_as_test,
 )
 
-from deploy_tools.land_lib import batch, line
-from deploy_tools.land_lib.core import invariants, queue_machine, queue_state
+from deploy_tools.land_lib import line
+from deploy_tools.land_lib.core import invariants, queue_machine
+from deploy_tools.land_lib.core.queue_machine import MAX_STACKED
+from deploy_tools.land_lib.core.queue_state import (
+    Asks,
+    Barred,
+    Clears,
+    Fact,
+    Grant,
+    Kind,
+    Merge,
+    Place,
+    QueueState,
+    Read,
+    ReadKind,
+    Rule,
+    SerialLock,
+    Stack,
+    TakeSerialLock,
+    Turn,
+)
 from deploy_tools.land_lib.options import MERGE_POLL_S
 
 STEPS = settings(stateful_step_count=40)
@@ -37,6 +57,15 @@ SERIAL_LEFT = "a holder left a serial draft in the line"
 DEAD_STACKED = "a holder stacked a dead landing's fresh place"
 STEPPED_OUT = "a holder stepped out of the turn"
 DEFERRED_TO_DEAD = "a landing left a free turn to a dead landing's ticket"
+SERIAL_MERGED = "a serial PR merged"
+SERIAL_DRAINED = "a serial PR waited in the turn for the landings past their merge"
+SERIAL_YIELDED = "a serial PR yielded the turn to the line"
+WAITED_FOR_SERIAL = "a landing waited in line for the serial landing to end"
+QUIET_PASSED = "a quiet PR merged beside a live serial landing"
+STACK_BARRED = "a holder left a draft the serial landing bars in the line"
+WINDOW_REFUSED = "a landing was refused inside the no-promotion window"
+
+Schedule = Callable[[QueueState], list[Grant]]
 
 
 @dataclass
@@ -49,25 +78,22 @@ class Waiter:
             outside the turn. Later than the machine's clock during that wait, while the
             landing stands nowhere.
         died_at: When its process ended without leaving the line, or None while it lives.
+        yielded: Whether it spent the first of its merge budgets yielding the turn.
     """
 
-    place: queue_state.Place
-    serial: bool
+    place: Place
+    kind: Kind
     next_poll: int
     ready_since: int
     died_at: int | None = None
+    yielded: bool = False
 
 
 class Landings:
-    """The turn, the landings that wait for it, and the batches its holders formed."""
+    """The turn, the landings that wait for it, their batches, and the landings past a merge."""
 
-    def __init__(
-        self,
-        record: Callable[[str], None],
-        may_take: Callable[[queue_state.Queue, queue_state.Place], bool],
-        stackable: Callable[[queue_state.Queue], Iterator[queue_state.Place]],
-    ) -> None:
-        self.record, self.may_take, self.stackable = record, may_take, stackable
+    def __init__(self, record: Callable[[str], None], schedule: Schedule) -> None:
+        self.record, self.schedule = record, schedule
         self.now = 0
         self.holder: Waiter | None = None
         self.free_since = 0
@@ -75,6 +101,12 @@ class Landings:
         self.waiting: dict[str, Waiter] = {}
         self.batches: list[list[str]] = []
         self.overtakes = 0
+        self.in_window = False
+        # The PR whose landing holds the serial lock, from its take to its process's end.
+        self.serial_owner = ""
+        # The PR of each landing that holds a slot, between its merge and its verdict.
+        self.past_merge: list[str] = []
+        self.unsafe_merges = 0
 
     def _fresh(self, w: Waiter) -> bool:
         return w.died_at is None or self.now - w.died_at < line.FRESH_S
@@ -87,7 +119,7 @@ class Landings:
             if w.died_at is None and w.ready_since <= self.now
         ]
 
-    def _places(self) -> tuple[queue_state.Place, ...]:
+    def _places(self) -> tuple[Place, ...]:
         """The fresh places in the line: every waiter's but one out of the turn for a wait."""
         return tuple(
             w.place
@@ -95,10 +127,78 @@ class Landings:
             if w.ready_since <= self.now and self._fresh(w)
         )
 
-    def _line(self) -> queue_state.Queue:
-        """The queue `batch._members` builds from the drafts' places the line lists."""
-        places = tuple(p for p in self._places() if p.head)
-        return queue_state.Queue(places, lambda p: self.waiting[p.pr].serial)
+    def _drafts(self) -> tuple[Place, ...]:
+        """The drafts' places the line lists, as `turn.waiting` reads them."""
+        return tuple(p for p in self._places() if p.head)
+
+    def _bar(self, w: Waiter, stacked: bool = False) -> Barred | None:
+        """What bars `w`'s merge, as `slots._ask` asks: each read answered, the lock taken."""
+        pr = w.place.pr
+        queue = QueueState(
+            Place(pr, kind=w.kind),
+            Asks.MERGE,
+            stacked=stacked,
+            serial_lock=SerialLock.MINE if self.serial_owner == pr else None,
+        )
+        anothers = self.serial_owner not in ("", pr)
+        while True:
+            (grant,) = self.schedule(queue)
+            match grant:
+                case Read(Fact.HOLD):
+                    queue = replace(queue, hold="")
+                case Read(Fact.WINDOW):
+                    queue = replace(queue, in_window=self.in_window)
+                case Read(Fact.BUDGET):
+                    queue = replace(queue, first_budget_left=0 if w.yielded else 1)
+                case Read(Fact.LINE):
+                    queue = replace(queue, places=self._drafts())
+                case Read(Fact.SERIAL_LOCK):
+                    lock = SerialLock.ANOTHERS if anothers else SerialLock.FREE
+                    queue = replace(queue, serial_lock=lock)
+                case Read(Fact.PAST_MERGE):
+                    queue = replace(queue, past_merge=bool(self.past_merge))
+                case TakeSerialLock():
+                    if not anothers:
+                        self.serial_owner = pr
+                    lock = SerialLock.ANOTHERS if anothers else SerialLock.MINE
+                    queue = replace(queue, serial_lock=lock)
+                case Barred():
+                    return grant
+                case _:
+                    assert grant == Merge()
+                    return None
+
+    def _members(self, w: Waiter) -> list[Place]:
+        """The drafts the holder stacks, as `batch._members` asks: one kind read at a time."""
+        queue = QueueState(replace(w.place, kind=w.kind), Asks.MEMBERS, self._drafts())
+        members: list[Place] = []
+        while True:
+            stacked = {p.pr for p in members}
+            grant = next(
+                (
+                    g
+                    for g in self.schedule(queue)
+                    if not (isinstance(g, Stack) and g.place.pr in stacked)
+                ),
+                None,
+            )
+            if isinstance(grant, ReadKind):
+                kind = self.waiting[grant.place.pr].kind
+                places = tuple(
+                    replace(p, kind=kind) if p == grant.place else p
+                    for p in queue.places or ()
+                )
+                queue = replace(queue, places=places)
+            elif isinstance(grant, Stack):
+                bar = self._bar(self.waiting[grant.place.pr], stacked=True)
+                if bar:
+                    if bar.rule is Rule.SERIAL_LIVE:
+                        self.record(STACK_BARRED)
+                    queue = replace(queue, unfit=queue.unfit | {grant.place.pr})
+                else:
+                    members.append(grant.place)
+            else:
+                return members
 
     def _grant(self, w: Waiter) -> None:
         others = [o.place for o in self.ready() if o is not w]
@@ -106,50 +206,82 @@ class Landings:
             self.overtakes += 1
         del self.waiting[w.place.pr]
         self.holder = w
-        members: list[queue_state.Place] = []
-        if w.place.head and not w.serial:
-            queue = self._line()
-            members = list(islice(self.stackable(queue), batch.MAX_STACKED - 1))
-            if any(self.waiting[p.pr].serial for p in queue.places):
+        members: list[Place] = []
+        if w.place.head:
+            drafts = self._drafts()
+            members = self._members(w)
+            if any(self.waiting[p.pr].kind is Kind.SERIAL for p in drafts):
                 self.record(SERIAL_LEFT)
             if any(self.waiting[p.pr].died_at is not None for p in members):
                 self.record(DEAD_STACKED)
             for member in members:
                 del self.waiting[member.pr]
-        if len(members) == batch.MAX_STACKED - 1:
+        if len(members) == MAX_STACKED - 1:
             self.record(BATCH_FULL)
         self.batches.append([w.place.pr, *(p.pr for p in members)])
 
+    def _may_take(self, me: Place, others: tuple[Place, ...]) -> bool:
+        # As `turn._wait` asks: with the other fresh places its stand reads.
+        return self.schedule(QueueState(me, Asks.TURN, others)) == [Turn()]
+
     def _poll(self, w: Waiter) -> None:
-        # As `turn._wait` asks: with the fresh places its stand reads, its own among them.
-        queue = queue_state.Queue(self._places())
-        if self.holder is None and self.may_take(queue, w.place):
+        others = tuple(p for p in self._places() if p != w.place)
+        if self.holder is None and self._may_take(w.place, others):
             self._grant(w)
             return
         if self.holder is None:
-            older = [
-                p
-                for p in queue.places
-                if not self.may_take(queue_state.Queue((p,)), w.place)
-            ]
+            older = [p for p in others if not self._may_take(w.place, (p,))]
             if older and all(self.waiting[p.pr].died_at is not None for p in older):
                 self.record(DEFERRED_TO_DEAD)
         w.next_poll = self.now + MERGE_POLL_S
 
-    def arrive(self, pr: str, draft: bool, serial: bool) -> None:
+    def arrive(self, pr: str, draft: bool, kind: Kind) -> None:
         """A landing asks for the turn, and takes it at once if it may."""
         w = Waiter(
-            queue_state.Place(pr, f"head-{pr}" if draft else "", self.now),
-            serial,
-            self.now,
-            self.now,
+            Place(pr, f"head-{pr}" if draft else "", self.now), kind, self.now, self.now
         )
         self.waiting[pr] = w
         self._poll(w)
 
     def release(self) -> None:
-        """The holder merges, or ends, and gives the turn up."""
+        """The holder ends without a merge, and gives the turn and the serial lock up."""
+        w = self.holder
+        assert w is not None
+        if self.serial_owner == w.place.pr:
+            self.serial_owner = ""
         self.holder, self.free_since = None, self.now
+
+    def merge(self) -> None:
+        """The holder asks to merge, and merges, waits or ends as `slots` would on the answer."""
+        w = self.holder
+        assert w is not None
+        pr = w.place.pr
+        bar = self._bar(w)
+        if bar is None:
+            live = self.serial_owner not in ("", pr)
+            if not invariants.serial_merges_alone(w.kind, live, len(self.past_merge)):
+                self.unsafe_merges += 1
+            if w.kind is Kind.SERIAL:
+                self.record(SERIAL_MERGED)
+            if w.kind is Kind.QUIET and live:
+                self.record(QUIET_PASSED)
+            self.past_merge += self.batches[-1]
+            self.holder, self.free_since = None, self.now
+        elif bar.clears is Clears.VERDICTS:
+            self.record(SERIAL_DRAINED)
+        elif bar.clears is Clears.NEVER:
+            self.record(WINDOW_REFUSED)
+            self.release()
+        else:
+            w.yielded = bar.rule is Rule.YIELDS
+            self.record(SERIAL_YIELDED if w.yielded else WAITED_FOR_SERIAL)
+            self.step_out(MERGE_POLL_S)
+
+    def verdict(self, which: int) -> None:
+        """A landing past its merge reaches its verdict, and its process ends."""
+        pr = self.past_merge.pop(which % len(self.past_merge))
+        if self.serial_owner == pr:
+            self.serial_owner = ""
 
     def step_out(self, wait_s: int) -> None:
         """The holder gives the turn back for a wait of `wait_s`, then asks with its head."""
@@ -182,12 +314,11 @@ class Landings:
 class TurnQueue(RuleBasedStateMachine):
     """Landings that arrive, poll, hold the turn, step out of it and die."""
 
-    may_take = staticmethod(queue_machine.may_take)
-    stackable = staticmethod(queue_machine.stackable)
+    schedule = staticmethod(queue_machine.schedule)
 
     def __init__(self):
         super().__init__()
-        self.landings = Landings(self.record, self.may_take, self.stackable)
+        self.landings = Landings(self.record, self.schedule)
         self.seen: set[str] = set()
         self.serial: set[str] = set()
 
@@ -198,20 +329,28 @@ class TurnQueue(RuleBasedStateMachine):
     @rule(
         pr=st.integers(9990, 10030).map(str),
         draft=st.sampled_from([True, True, True, False]),
-        serial=st.sampled_from([False, False, False, False, True]),
+        kind=st.sampled_from(
+            [Kind.K8S, Kind.OTHER, Kind.QUIET, Kind.QUIET, Kind.SERIAL, Kind.SERIAL]
+        ),
     )
-    def arrive(self, pr, draft, serial):
+    def arrive(self, pr, draft, kind):
         if pr not in self.seen:
             self.seen.add(pr)
-            if serial:
+            if kind is Kind.SERIAL:
                 self.serial.add(pr)
-            self.landings.arrive(pr, draft, serial)
+            self.landings.arrive(pr, draft, kind)
 
-    @rule(first=st.sampled_from(range(10500, 10700, batch.MAX_STACKED)))
+    @rule(first=st.sampled_from(range(10500, 10700, MAX_STACKED)))
     def a_fan_out_arrives(self, first):
         """As many drafts as one batch holds, started together."""
-        for pr in range(first, first + batch.MAX_STACKED):
-            self.arrive(str(pr), True, False)
+        for pr in range(first, first + MAX_STACKED):
+            self.arrive(str(pr), True, Kind.K8S)
+
+    @rule(pr=st.integers(9000, 9040).map(str))
+    def a_serial_pr_asks_to_merge_as_it_arrives(self, pr):
+        """A serial PR with a green head, which merges at once when the turn is free."""
+        self.arrive(pr, False, Kind.SERIAL)
+        self.merge()
 
     @rule(seconds=st.sampled_from([7, 30, 45, 300]))
     def tick(self, seconds):
@@ -221,6 +360,23 @@ class TurnQueue(RuleBasedStateMachine):
     @rule()
     def release(self):
         self.landings.release()
+
+    @rule()
+    def merge(self):
+        """The holder asks to merge, after a poll that gives a free turn its next holder."""
+        if self.landings.holder is None:
+            self.landings.tick(MERGE_POLL_S)
+        if self.landings.holder is not None:
+            self.landings.merge()
+
+    @precondition(lambda self: self.landings.past_merge)
+    @rule(which=st.integers(0, 40))
+    def verdict(self, which):
+        self.landings.verdict(which)
+
+    @rule(opens=st.sampled_from([False, False, False, True]))
+    def the_no_promotion_window_moves(self, opens):
+        self.landings.in_window = opens
 
     @precondition(lambda self: self.landings.holder is not None)
     @rule(wait_s=st.sampled_from([60, 600]))
@@ -250,6 +406,10 @@ class TurnQueue(RuleBasedStateMachine):
         assert self.landings.overtakes == 0
 
     @invariant()
+    def a_serial_pr_merges_only_when_no_other_landing_is_past_its_merge(self):
+        assert self.landings.unsafe_merges == 0
+
+    @invariant()
     def a_batch_holds_no_serial_pr(self):
         for stacked in self.landings.batches[-1:]:
             assert invariants.serial_lands_alone(stacked, self.serial)
@@ -259,26 +419,60 @@ TestTurnQueue = TurnQueue.TestCase
 TestTurnQueue.settings = STEPS
 
 
-def _ignores_lands_alone(queue: queue_state.Queue) -> Iterator[queue_state.Place]:
-    return iter(sorted((p for p in queue.places if p.head), key=lambda p: p.pr))
+def _breaks(asks: Asks, broken: Schedule) -> Schedule:
+    """`schedule`, but for a landing that asks for `asks`, which `broken` answers."""
+    return staticmethod(
+        lambda queue: (broken if queue.asks is asks else queue_machine.schedule)(queue)
+    )
+
+
+def _every_kind_stacks(queue: QueueState) -> list[Grant]:
+    places = tuple(replace(p, kind=Kind.K8S) for p in queue.places or ())
+    me = replace(queue.me, kind=Kind.K8S)
+    return queue_machine.schedule(replace(queue, me=me, places=places))
+
+
+def _reads_no_slot(queue: QueueState) -> list[Grant]:
+    return queue_machine.schedule(replace(queue, past_merge=False))
+
+
+def _reads_no_serial_lock(queue: QueueState) -> list[Grant]:
+    if queue.me.kind is Kind.SERIAL:
+        return queue_machine.schedule(queue)
+    return queue_machine.schedule(replace(queue, serial_lock=SerialLock.FREE))
 
 
 class StacksASerialPr(TurnQueue):
-    stackable = staticmethod(_ignores_lands_alone)
+    schedule = _breaks(Asks.MEMBERS, _every_kind_stacks)
 
 
 class NeverTakesTheTurn(TurnQueue):
-    may_take = staticmethod(lambda queue, me: False)
+    schedule = _breaks(Asks.TURN, lambda queue: [])
 
 
 class RacesForTheTurn(TurnQueue):
     """Every landing tries a free turn, so the first poll after a release takes it."""
 
-    may_take = staticmethod(lambda queue, me: True)
+    schedule = _breaks(Asks.TURN, lambda queue: [Turn()])
+
+
+class MergesASerialPrBesideALandingPastItsMerge(TurnQueue):
+    schedule = _breaks(Asks.MERGE, _reads_no_slot)
+
+
+class MergesBesideALiveSerialLanding(TurnQueue):
+    schedule = _breaks(Asks.MERGE, _reads_no_serial_lock)
 
 
 @pytest.mark.parametrize(
-    "machine", [StacksASerialPr, NeverTakesTheTurn, RacesForTheTurn]
+    "machine",
+    [
+        StacksASerialPr,
+        NeverTakesTheTurn,
+        RacesForTheTurn,
+        MergesASerialPrBesideALandingPastItsMerge,
+        MergesBesideALiveSerialLanding,
+    ],
 )
 def test_the_machine_fails_a_rule_that_breaks_an_invariant(machine):
     with pytest.raises(AssertionError):
@@ -300,89 +494,11 @@ def test_the_generated_queues_reach_every_event():
         DEAD_STACKED,
         STEPPED_OUT,
         DEFERRED_TO_DEAD,
+        SERIAL_MERGED,
+        SERIAL_DRAINED,
+        SERIAL_YIELDED,
+        WAITED_FOR_SERIAL,
+        QUIET_PASSED,
+        STACK_BARRED,
+        WINDOW_REFUSED,
     }
-
-
-def test_a_holder_stacks_the_oldest_ticket_first_and_a_place_with_none_before_it(
-    tmp_path,
-):
-    places = line.here(tmp_path / "line")
-    for pr, ticket in (("10465", "3"), ("9998", "1"), ("10458", "2")):
-        places("join", pr, f"head-{pr}", ticket)
-    # A place a landing on older code wrote, with no ticket.
-    (tmp_path / "line" / "10470").write_text("head-10470\n")
-    listed = [
-        queue_state.Place(pr, head, int(ticket))
-        for pr, head, ticket in (
-            row.split() for row in places("waiting", str(line.FRESH_S)).splitlines()
-        )
-    ]
-    stacked = queue_machine.stackable(queue_state.Queue(tuple(listed)))
-    assert [p.pr for p in stacked] == ["10470", "9998", "10458", "10465"]
-
-
-@pytest.mark.parametrize(
-    ("mine", "other", "takes"),
-    [
-        pytest.param(5, None, True, id="no-other-place-is_clean"),
-        pytest.param(5, ("8", 6), True, id="a-younger-ticket-is_clean"),
-        pytest.param(5, ("8", 5), True, id="an-equal-ticket-of-a-later-pr-is_clean"),
-        pytest.param(0, ("6", 1), True, id="no-ticket-of-its-own-is_clean"),
-        pytest.param(
-            5, ("6", 5), False, id="an-equal-ticket-of-an-earlier-pr-is_flagged"
-        ),
-        pytest.param(5, ("8", 4), False, id="an-older-ticket-is_flagged"),
-        pytest.param(5, ("8", 0), False, id="a-place-with-no-ticket-is_flagged"),
-    ],
-)
-def test_may_take(mine, other, takes):
-    me = queue_state.Place("7", ticket=mine)
-    places = (
-        (me,) if other is None else (queue_state.Place(other[0], ticket=other[1]), me)
-    )
-    assert queue_machine.may_take(queue_state.Queue(places), me) is takes
-
-
-def test_stackable_asks_lands_alone_of_no_place_past_what_its_caller_takes():
-    asked: list[str] = []
-
-    def lands_alone(place: queue_state.Place) -> bool:
-        asked.append(place.pr)
-        return place.pr == "2"
-
-    places = tuple(queue_state.Place(pr, f"head-{pr}") for pr in "54321")
-    stacked = islice(queue_machine.stackable(queue_state.Queue(places, lands_alone)), 2)
-    assert [p.pr for p in stacked] == ["1", "3"]
-    assert asked == ["1", "2", "3"]
-
-
-def test_stackable_leaves_out_a_place_with_no_head():
-    queue = queue_state.Queue(
-        (queue_state.Place("1"), queue_state.Place("2", "head-2"))
-    )
-    assert [p.pr for p in queue_machine.stackable(queue)] == ["2"]
-
-
-@pytest.mark.parametrize(
-    ("stacked", "holds"),
-    [
-        pytest.param(["1", "2"], True, id="no-serial-pr-is_clean"),
-        pytest.param(["9"], True, id="a-serial-pr-alone-is_clean"),
-        pytest.param(["1", "9"], False, id="a-serial-member-is_flagged"),
-        pytest.param(["9", "1"], False, id="a-serial-holder-with-members-is_flagged"),
-    ],
-)
-def test_serial_lands_alone(stacked, holds):
-    assert invariants.serial_lands_alone(stacked, {"9"}) is holds
-
-
-@pytest.mark.parametrize(
-    ("now", "holds"),
-    [
-        pytest.param(130, True, id="taken-within-the-bound-is_clean"),
-        pytest.param(131, False, id="free-past-the-bound-is_flagged"),
-    ],
-)
-def test_free_turn_is_taken(now, holds):
-    # Freed at 100, by a landing ready since 50: the bound runs from the release.
-    assert invariants.free_turn_is_taken(100, now, [50], 30) is holds

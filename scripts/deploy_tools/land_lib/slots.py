@@ -7,13 +7,14 @@ holds it polls its PR's CI. So a landing takes a slot after its merge and its st
 it to its verdict. A landing whose step 1 ends it, such as a docs-only PR or one whose grading
 moves to a fresh checkout, takes none. A landing whose promotion gates no tag gives its slot up
 before its verdict (`Landing.give_up_slot`, `promotion.wait_on_promotion`) and polls on
-without one, so a serial PR's drain, which reads the slots (`_bar`), does not wait for it.
+without one, so a serial PR's drain, which reads the slots (`_read`), does not wait for it.
 
-A slot is one of `COUNT` lock files on `turn.TURN_HOST`, locked the way the turn is: a landing
-there locks a file itself, and a landing on another host locks one through an ssh session that
-lasts as long as it holds the slot. A landing takes a free file only while other landings hold
-fewer than the cap of them (`turn.lock_below`), so a cap below `COUNT` counts every holder. The lock ends with the landing's process, so a landing that
-dies frees its slot, and a slot held over ssh ends when its host stops writing the heartbeat
+A slot is one of `queue_machine.SLOTS` lock files on `turn.TURN_HOST`, locked the way the turn
+is: a landing there locks a file itself, and a landing on another host locks one through an
+ssh session that lasts as long as it holds the slot. A landing takes a free file only while
+other landings hold fewer than the cap of them (`turn.lock_below`), so a cap below that count
+counts every holder. The lock ends with the landing's process, so a landing that dies frees
+its slot, and a slot held over ssh ends when its host stops writing the heartbeat
 (`turn.HEARTBEAT_S`).
 
 The count drops to 1 while the core quota runs low (`live_limit.low_quota`). It bounds only the
@@ -28,51 +29,57 @@ that cannot open the lock files goes on without one at once.
 
 `turn.TURN_DIR_ENV` moves the slots with the turn into a directory on this host, so a test that
 runs a whole landing never takes a real slot.
+
+The rules that bar a merge are `queue_machine.schedule`'s. `_ask` reads what `schedule` asks
+for, takes the serial lock when it says to, and `refuse_before_run` and `refuse_before_merge`
+wait out or refuse the bar it names.
 """
 
 import contextlib
 import os
 from collections.abc import Callable, Generator, Sequence
-from dataclasses import dataclass
-from enum import Enum
+from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
 from typing import NoReturn
 
 
 from deploy_tools.land_lib import live_limit, pin_gate, turn
+from deploy_tools.land_lib.core import queue_machine
+from deploy_tools.land_lib.core.queue_state import (
+    Asks,
+    Barred,
+    Clears,
+    Fact,
+    Grant,
+    Kind,
+    Place,
+    QueueState,
+    Read,
+    Rule,
+    SerialLock,
+    TakeSerialLock,
+)
 from deploy_tools.land_lib.landing import BRANCH, Landing
 from deploy_tools.land_lib.outcome import Verdict, say
 from deploy_tools.land_lib.serial_lock import SERIAL_NAME, record_holder
-from lib.path_kinds import moves_the_bundle
 from lib.progress import OnChange
 
-# DECIDED: 6. The operator set it on 2026-11-15 (D10 in docs/ci-throughput.md): on 2026-11-14,
-# 6 to 7 live landings spent about 1,700 of the 5,000 core calls an hour and 2,250 of the 5,000
-# GraphQL calls. Lower it from data.
-COUNT = 6
 # Per-host limit `live_limit` set before the slots existed.
 FALLBACK_COUNT = 3
 _LOCK_DIR = turn.LOCK.parent
-SLOT_NAMES = tuple(f"homelab-land-slot-{n}.lock" for n in range(COUNT))
-# DECIDED: 2400 s, the longest a serial PR in the turn waits for the landings past their merge
-# (`_wait_out`). On 2026-11-18 and 2026-11-19 every landing that settled took 7 to 2209 s from its
-# merge to its verdict (the `landing-annotation` records' wait_ci plus deploy). A landing stuck
-# on a soak for longer would otherwise hold the turn for two merge budgets.
-DRAIN_S = 2400
+SLOT_NAMES = tuple(f"homelab-land-slot-{n}.lock" for n in range(queue_machine.SLOTS))
 # DECIDED: 300 s, how often a landing waiting for the serial landing reads whether its PR
 # conflicts. One REST read each: 15 waiting landings spend 180 core calls an hour, where a read
 # every poll would spend 1,800.
 CONFLICT_READ_S = 300
 _SERIAL_LIVE = f"landing of a PR that changes {live_limit.SERIAL_WHAT} is live"
-# The kinds of PR that change a k8s role, which a hold and the no-promotion window bar.
-_RENDERS = (live_limit.K8S, live_limit.SERIAL)
 
 Release = Callable[[], None]
 Locker = Callable[[Sequence[str], int], Release | None]
 
 
-def _paths(directory: Path, count: int = COUNT) -> list[Path]:
+def _paths(directory: Path, count: int = queue_machine.SLOTS) -> list[Path]:
     return [directory / name for name in SLOT_NAMES[:count]]
 
 
@@ -116,7 +123,11 @@ def _locker(hostname: str, directory: Path = _LOCK_DIR) -> Locker:
 
 def _cap(ln: Landing) -> tuple[int, str]:
     low = live_limit.low_quota(live_limit.github_reads(ln.tools.gh_json))
-    return (1, low) if low else (COUNT, f"the count of {COUNT}")
+    return (
+        (1, low)
+        if low
+        else (queue_machine.SLOTS, f"the count of {queue_machine.SLOTS}")
+    )
 
 
 def _budget_left(ln: Landing) -> int:
@@ -196,35 +207,18 @@ def _held_by_another(lock: Locker, names: Sequence[str]) -> bool:
     return release is None
 
 
-def _keep_serial(ln: Landing, lock: Locker) -> bool:
-    """Take the serial lock for the rest of the landing; whether another landing holds it."""
-    if ln.serial_lock:
-        return False
+def _take_serial(ln: Landing, lock: Locker) -> SerialLock:
+    """Take the serial lock for the rest of the landing; who holds it after the try."""
     try:
         ln.serial_lock = lock([SERIAL_NAME], 1)
     except OSError:
-        return False
-    if ln.serial_lock:
-        # Only `probe.py landing` and `cc-wait landing-clear` read the name.
-        with contextlib.suppress(OSError):
-            record_holder(ln.tools.hostname(), ln.opts.pr)
-    return ln.serial_lock is None
-
-
-class Clears(Enum):
-    """What clears a bar `_bar` names, which decides how a landing waits for it."""
-
-    # Nothing a wait can see: the landing is refused at once.
-    NEVER = "never"
-    # Landings past their merge wait for their verdicts holding the turn, so no other landing merges
-    # meanwhile.
-    VERDICTS = "verdicts"
-    # A landing waits for the serial landing's process end with the turn given back, because the
-    # serial landing may need the turn before its merge.
-    SERIAL_ENDS = "serial-ends"
-    # A serial PR gives the turn to the landings in the line, and waits with it given back
-    # until the line empties or its merge budgets leave one `merge_timeout` (`_yields`).
-    LINE_EMPTIES = "line-empties"
+        return SerialLock.FREE
+    if not ln.serial_lock:
+        return SerialLock.ANOTHERS
+    # Only `probe.py landing` and `cc-wait landing-clear` read the name.
+    with contextlib.suppress(OSError):
+        record_holder(ln.tools.hostname(), ln.opts.pr)
+    return SerialLock.MINE
 
 
 # The bars a landing waits out with the turn given back (`Landing.without_turn`).
@@ -233,10 +227,17 @@ _OUT_OF_TURN = (Clears.SERIAL_ENDS, Clears.LINE_EMPTIES)
 
 @dataclass(frozen=True)
 class Bar:
-    """A rule that keeps a PR from merging now: the reason, and what clears it."""
+    """A rule that keeps a PR from merging now.
+
+    Attributes:
+        why: The reason, as the landing says it.
+        clears: What clears it.
+        asked: The queue as the landing had read it when `schedule` named the bar.
+    """
 
     why: str
     clears: Clears
+    asked: QueueState
 
 
 _WAITING = {
@@ -259,75 +260,110 @@ _REASONS = {
 }
 
 
-# DECIDED: 2026-11-27, the operator ruled that a serial PR yields the turn while landings
-# stand in the line, for at most the first of its two merge budgets.
-def _yields(ln: Landing) -> str:
-    """Why `ln`'s serial PR gives the turn to the landings in the line; "" when it does not.
-
-    It yields only before it takes the serial lock, so the landings it yields to never wait
-    for it. It stops once its merge budgets leave one `merge_timeout`, the length the merge
-    wait gets after the turn, and then takes the turn whoever stands in the line. It reads
-    only the drafts' places (`turn.waiting`): a green head waiting for the turn stands with no
-    head, and a landing out of the turn for a wait stands nowhere. A line that cannot be read
-    yields nothing.
-    """
-    if ln.serial_lock or _budget_left(ln) <= ln.opts.merge_timeout:
-        return ""
-    try:
-        prs = [place.pr for place in turn.waiting(ln)]
-    except OSError:
-        return ""
-    if not prs:
-        return ""
-    return (
-        f"this PR changes {live_limit.SERIAL_WHAT}, and other landings stand in the line "
-        f"(#{', #'.join(prs)})"
-    )
-
-
-def _bar(ln: Landing, kind: str, lock: Locker) -> Bar | None:
-    """Why `ln`'s PR, of `kind`, may not merge now, and what clears that.
-
-    Returns:
-        The bar, or None when nothing bars the PR. Inside the no-promotion window no landing
-        reaches its verdict, so no bar clears there.
-    """
-    if kind in _RENDERS:
-        hold = live_limit.fail_open(
-            lambda: pin_gate.hold_problem(ln.tools.flux.pins.hold())
-        )
-        if hold:
-            return Bar(f"{hold}, and this PR changes a k8s role", Clears.NEVER)
-    in_window = bool(
-        kind in _RENDERS and live_limit.fail_open(ln.tools.in_reboot_window)
-    )
-    if kind == live_limit.SERIAL:
-        yields = "" if in_window else _yields(ln)
-        if yields:
-            return Bar(yields, Clears.LINE_EMPTIES)
-        if _keep_serial(ln, lock):
-            return Bar(
-                f"another {_SERIAL_LIVE}", _unless(in_window, Clears.SERIAL_ENDS)
+def _why(rule: Rule, asked: QueueState) -> str:
+    """The reason a landing gives for the bar `rule` names, over the state it was read on."""
+    match rule:
+        case Rule.HOLD:
+            return f"{asked.hold}, and this PR changes a k8s role"
+        case Rule.YIELDS:
+            prs = [place.pr for place in asked.places or () if place.head]
+            return (
+                f"this PR changes {live_limit.SERIAL_WHAT}, and other landings stand in "
+                f"the line (#{', #'.join(prs)})"
             )
-        if _held_by_another(lock, SLOT_NAMES):
-            return Bar(
+        case Rule.SERIAL_LIVE:
+            a = "another" if asked.me.kind is Kind.SERIAL else "a"
+            return f"{a} {_SERIAL_LIVE}"
+        case Rule.PAST_MERGE:
+            return (
                 f"this PR changes {live_limit.SERIAL_WHAT}, and another landing is past "
-                "its merge",
-                _unless(in_window, Clears.VERDICTS),
+                "its merge"
             )
-    elif kind != live_limit.QUIET and _held_by_another(lock, [SERIAL_NAME]):
-        return Bar(f"a {_SERIAL_LIVE}", _unless(in_window, Clears.SERIAL_ENDS))
-    if in_window and _held_by_another(lock, SLOT_NAMES):
-        return Bar(
-            "inside the weekly reboot's no-promotion window, another landing is past its "
-            "merge, and this PR changes a k8s role",
-            Clears.NEVER,
-        )
+        case Rule.WINDOW:
+            return (
+                "inside the weekly reboot's no-promotion window, another landing is past "
+                "its merge, and this PR changes a k8s role"
+            )
+        case Rule.WINDOW_STACKED:
+            return (
+                "it changes a k8s role inside the weekly reboot's no-promotion window"
+            )
+
+
+def _read(ln: Landing, lock: Locker, asked: QueueState, fact: Fact) -> QueueState:
+    """`asked` with `fact` read. A read that fails reads as the value that bars nothing."""
+    match fact:
+        case Fact.HOLD:
+            hold = live_limit.fail_open(
+                lambda: pin_gate.hold_problem(ln.tools.flux.pins.hold())
+            )
+            return replace(asked, hold=hold or "")
+        case Fact.WINDOW:
+            in_window = live_limit.fail_open(ln.tools.in_reboot_window)
+            return replace(asked, in_window=bool(in_window))
+        case Fact.BUDGET:
+            first = _budget_left(ln) - ln.opts.merge_timeout
+            return replace(asked, first_budget_left=first)
+        case Fact.LINE:
+            try:
+                return replace(asked, places=tuple(turn.waiting(ln)))
+            except OSError:
+                return replace(asked, places=())
+        case Fact.SERIAL_LOCK:
+            held = _held_by_another(lock, [SERIAL_NAME])
+            return replace(
+                asked, serial_lock=SerialLock.ANOTHERS if held else SerialLock.FREE
+            )
+        case Fact.PAST_MERGE:
+            return replace(asked, past_merge=_held_by_another(lock, SLOT_NAMES))
+
+
+def _decided(ln: Landing, lock: Locker, asked: QueueState) -> tuple[QueueState, Grant]:
+    """Read each fact `schedule` asks for; the state then, and the grant that is no read."""
+    while True:
+        (grant,) = queue_machine.schedule(asked)
+        if not isinstance(grant, Read):
+            return asked, grant
+        asked = _read(ln, lock, asked, grant.fact)
+
+
+def _ask(ln: Landing, kind: Kind, lock: Locker, stacked: bool = False) -> Bar | None:
+    """Why `ln`'s PR, of `kind`, may not merge now; None when nothing bars it.
+
+    It takes the serial lock when `schedule` says to, and keeps it until the process ends.
+
+    Args:
+        stacked: Whether a holder would stack the PR, and so merge it before it holds a slot.
+    """
+    asked = QueueState(
+        Place(ln.opts.pr, kind=kind),
+        Asks.MERGE,
+        stacked=stacked,
+        serial_lock=SerialLock.MINE if ln.serial_lock else None,
+    )
+    while True:
+        asked, grant = _decided(ln, lock, asked)
+        if isinstance(grant, TakeSerialLock):
+            asked = replace(asked, serial_lock=_take_serial(ln, lock))
+        elif isinstance(grant, Barred):
+            return Bar(_why(grant.rule, asked), grant.clears, asked)
+        else:
+            return None
+
+
+def _still_yields(ln: Landing, lock: Locker, bar: Bar) -> Bar | None:
+    """The bar of a serial PR's yield to the line, read again; None once it yields no more.
+
+    It reads the merge budget and the line again and keeps every other fact the yield
+    began on. It takes no lock: the line empties when the next landing takes the turn, and
+    a serial lock taken then would bar that landing's merge.
+    """
+    asked, grant = _decided(
+        ln, lock, replace(bar.asked, places=None, first_budget_left=None)
+    )
+    if grant == Barred(Rule.YIELDS, Clears.LINE_EMPTIES):
+        return Bar(_why(Rule.YIELDS, asked), Clears.LINE_EMPTIES, asked)
     return None
-
-
-def _unless(in_window: bool, clears: Clears) -> Clears:
-    return Clears.NEVER if in_window else clears
 
 
 def _conflict_reads(ln: Landing) -> Callable[[int], None]:
@@ -358,19 +394,18 @@ def _conflict_reads(ln: Landing) -> Callable[[int], None]:
     return read
 
 
-def _wait_out(ln: Landing, kind: str, lock: Locker, bar: Bar) -> Bar | None:
+def _wait_out(ln: Landing, kind: Kind, lock: Locker, bar: Bar) -> Bar | None:
     """Wait while the bar on `ln`'s PR stays one that `bar.clears` clears.
 
-    The wait ends when the merge budgets run out. A wait in the turn ends after `DRAIN_S` at
-    the latest, because no other landing merges while it lasts. A wait for the serial landing
-    gives the turn back, so it holds nothing another landing needs, and only the budgets
-    bound it: the serial lock is held from the serial draft's turn, through its CI run, its
-    merge and its deploy, which is longer than `DRAIN_S` measures. A serial PR's yield to the
-    line gives the turn back too, and ends once `_yields` names no reason. It reads no other
-    rule, because the line empties when the next landing takes the turn, and a serial lock
-    taken then would bar that landing's merge. The rules run again once the turn is taken
-    back. No holder of the
-    turn reads the head of a landing in either wait, so both read its own PR's mergeability
+    The wait ends when the merge budgets run out. A wait in the turn ends after
+    `queue_machine.DRAIN_S` at the latest, because no other landing merges while it lasts. A
+    wait for the serial landing gives the turn back, so it holds nothing another landing
+    needs, and only the budgets bound it: the serial lock is held from the serial draft's
+    turn, through its CI run, its merge and its deploy, which is longer than `DRAIN_S`
+    measures. A serial PR's yield to the line gives the turn back too, and ends once it
+    yields no more (`_still_yields`). The rules run again once the turn is taken back. No
+    holder of the turn reads the head of a landing in either wait, so both read its own PR's
+    mergeability
     (`_conflict_reads`). Each poll of a wait for the serial landing adds its seconds to
     `ln.ledger.serial_wait` as it passes, so a landing that ends during the wait records it.
 
@@ -385,7 +420,7 @@ def _wait_out(ln: Landing, kind: str, lock: Locker, bar: Bar) -> Bar | None:
     o = ln.opts
     budget = _budget_left(ln)
     if bar.clears is Clears.VERDICTS:
-        budget = min(DRAIN_S, budget)
+        budget = min(queue_machine.DRAIN_S, budget)
     serial = bar.clears is Clears.SERIAL_ENDS
     conflicts = _conflict_reads(ln) if bar.clears in _OUT_OF_TURN else None
     waiting = OnChange(say)
@@ -399,24 +434,25 @@ def _wait_out(ln: Landing, kind: str, lock: Locker, bar: Bar) -> Bar | None:
         if serial:
             ln.ledger.serial_wait += o.merge_poll
         if bar.clears is Clears.LINE_EMPTIES:
-            why = _yields(ln)
-            now = Bar(why, bar.clears) if why else None
+            now = _still_yields(ln, lock, bar)
         else:
-            now = _bar(ln, kind, lock)
+            now = _ask(ln, kind, lock)
         if now is None:
             say(f"{_CLEARED[bar.clears]} after {waited}s")
             return None
         if now.clears is not bar.clears:
             return now
         bar = now
-    return Bar(f"{bar.why}, after {waited}s of {_WAITING[bar.clears]}", Clears.NEVER)
+    return Bar(
+        f"{bar.why}, after {waited}s of {_WAITING[bar.clears]}", Clears.NEVER, bar.asked
+    )
 
 
 def _bar_after_waits(ln: Landing, head: str, in_turn_waits: bool) -> Bar | None:
     """The bar on `ln`'s PR at `head` once every wait that can clear it has run.
 
     A live serial landing, and a serial PR's yield to the line, are waited out with the turn
-    given back, which is asked for again before the bar is read once more
+    given back, which is asked for again before `schedule` is asked once more
     (`Landing.without_turn`). With `in_turn_waits`, a landing that
     holds the turn waits there for the landings past their merge to reach their verdicts.
 
@@ -424,12 +460,12 @@ def _bar_after_waits(ln: Landing, head: str, in_turn_waits: bool) -> Bar | None:
         The bar the PR still has, or None when nothing bars it.
     """
     kind, lock = _kind(ln, head), _lock_of(ln)
-    bar = _bar(ln, kind, lock)
+    bar = _ask(ln, kind, lock)
     while bar is not None:
         if bar.clears in _OUT_OF_TURN:
             bar = ln.without_turn(
                 partial(_wait_out, ln, kind, lock, bar), _REASONS[bar.clears]
-            ) or _bar(ln, kind, lock)
+            ) or _ask(ln, kind, lock)
         elif bar.clears is Clears.VERDICTS and in_turn_waits and ln.give_back_turn:
             bar = _wait_out(ln, kind, lock, bar)
         else:
@@ -437,18 +473,10 @@ def _bar_after_waits(ln: Landing, head: str, in_turn_waits: bool) -> Bar | None:
     return bar
 
 
-def _kind(ln: Landing, head: str) -> str:
-    """The kind of the PR's files at `head`; "" when they cannot be read.
-
-    `live_limit.QUIET` for a PR that moves no bundle (`lib.path_kinds.moves_the_bundle`), else
-    `live_limit.kind`.
-    """
+def _kind(ln: Landing, head: str) -> Kind:
+    """The kind of the PR's files at `head`; `Kind.UNREAD` when they cannot be read."""
     paths = live_limit.fail_open(lambda: ln.changed_paths(head))
-    if not paths:
-        return ""
-    if not moves_the_bundle(paths):
-        return live_limit.QUIET
-    return live_limit.kind(paths)
+    return Kind.UNREAD if paths is None else live_limit.kind(paths)
 
 
 def _lock_of(ln: Landing) -> Locker:
@@ -461,10 +489,7 @@ def bar_member(member: Landing, head: str) -> str:
     The holder merges its members before any of them holds a slot, so inside the weekly
     reboot's no-promotion window a k8s PR joins no batch: it waits out the window alone.
     """
-    kind = _kind(member, head)
-    if kind in _RENDERS and live_limit.fail_open(member.tools.in_reboot_window):
-        return "it changes a k8s role inside the weekly reboot's no-promotion window"
-    bar = _bar(member, kind, _lock_of(member))
+    bar = _ask(member, _kind(member, head), _lock_of(member), stacked=True)
     return bar.why if bar else ""
 
 
@@ -481,7 +506,7 @@ def refuse_before_run(ln: Landing, head: str) -> None:
 
     A live serial landing is waited out first, so the draft spends no run beside it, and so
     is a serial draft's yield to the line, so the drafts in the line run before it. A bar
-    that the landings past their merge clear (`_bar`) lets the run start: the turn keeps
+    that the landings past their merge clear (`Clears.VERDICTS`) lets the run start: the turn keeps
     other merges out during the run, and `refuse_before_merge` waits out the rest.
     """
     bar = _bar_after_waits(ln, head, in_turn_waits=False)
@@ -495,10 +520,11 @@ def refuse_before_merge(ln: Landing, head: str) -> None:
     """End the landing with exit 75, merging nothing, while a rule bars its PR from merging.
 
     It runs just before the merge, and `refuse_before_run` runs the same rules when a draft
-    takes the turn. The rules, for a PR of `live_limit.kind`:
+    takes the turn. `queue_machine.schedule` owns the rules, and this is how a landing waits on
+    each, for a PR of `live_limit.kind`:
 
     - a k8s or serial PR waits while `DEPLOY_HOLD` holds;
-    - every PR but a `live_limit.QUIET` one waits while another landing holds the serial
+    - every PR but a `Kind.QUIET` one waits while another landing holds the serial
       lock. Outside the no-promotion window it waits in line, with the landing turn given
       back, for that landing to end, and refuses only once its merge budgets run out. A PR
       that conflicts with master during that wait ends `merge-conflict` there. A
@@ -506,12 +532,12 @@ def refuse_before_merge(ln: Landing, head: str) -> None:
     - outside the no-promotion window, a serial PR yields the landing turn while other
       landings stand in the line, before it takes the serial lock. It waits with the turn
       given back until the line empties or its merge budgets leave one `merge_timeout`,
-      then takes the turn whoever stands there (`_yields`);
+      then takes the turn whoever stands there;
     - a serial PR waits while another landing holds a slot, and keeps the serial lock until
       its process ends, a fresh grading included, so every other PR waits for it. While it
-      holds the landing turn (`ln.give_back_turn`), it waits up to `DRAIN_S` for those
-      landings to reach their verdicts before it refuses, because no other landing merges
-      meanwhile;
+      holds the landing turn (`ln.give_back_turn`), it waits up to `queue_machine.DRAIN_S`
+      for those landings to reach their verdicts before it refuses, because no other landing
+      merges meanwhile;
     - a k8s or serial PR waits inside the weekly reboot's no-promotion window while another
       landing holds a slot, so one at a time waits out the window.
 

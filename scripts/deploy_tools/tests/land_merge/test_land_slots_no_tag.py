@@ -2,7 +2,7 @@
 
 Each case runs one landing's real promotion wait (`promotion.wait_on_promotion` over
 `promote_wait.land_wait` and a `Sim`) inside a real slot, and reads a serial PR's drain bar
-(`slots._bar`) at every poll of that wait. The slots are lock files in the test's own turn
+(`slots._ask`) at every poll of that wait. The slots are lock files in the test's own turn
 directory (`turn.TURN_DIR_ENV`).
 
 Run: uv run pytest scripts/deploy_tools/tests/land_merge/test_land_slots_no_tag.py
@@ -14,7 +14,8 @@ import pytest
 
 from _land_fakes import Fakes, make_landing
 from _land_wait_fakes import M, P, Sim, at, digests
-from deploy_tools.land_lib import live_limit, promotion, slots
+from deploy_tools.land_lib import promotion, slots
+from deploy_tools.land_lib.core.queue_state import Clears, Kind
 from deploy_tools.land_lib.outcome import Outcome, Verdict
 from deploy_tools.promote_lib import wait as promote_wait
 
@@ -34,7 +35,7 @@ def _wait_beside_a_serial_pr(sim: Sim, bars: list) -> None:
     ln.merge_sha = M
 
     def sleep(_seconds):
-        bars.append(slots._bar(serial, live_limit.SERIAL, slots._lock_of(serial)))
+        bars.append(slots._ask(serial, Kind.SERIAL, slots._lock_of(serial)))
         sim.sleeps += 1
 
     def land_wait(
@@ -73,7 +74,7 @@ def test_a_serial_drain_waits_for_a_landing_that_may_gate_a_tag(sim):
     bars = []
     _wait_beside_a_serial_pr(sim, bars)
     (bar,) = bars
-    assert bar and bar.clears is slots.Clears.VERDICTS
+    assert bar and bar.clears is Clears.VERDICTS
 
 
 def test_a_homelab_only_landing_without_its_slot_still_ends_deploy_failed_on_a_hold():

@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 import pytest
 
 from deploy_tools.land_lib import live_limit
+from deploy_tools.land_lib.core.queue_state import Kind
 from lib.repo_paths import REPO
 
 NOW = datetime(2026, 11, 12, 12, 0, tzinfo=UTC)
@@ -43,14 +44,15 @@ def test_a_failed_read_lowers_nothing():
 @pytest.mark.parametrize(
     ("path", "kind"),
     [
-        ("k8s/roles/longhorn/defaults/main.yml", live_limit.SERIAL),
-        ("k8s/roles/metallb/defaults/main.yml", live_limit.SERIAL),
-        ("k8s/roles/flux/templates/sync.yaml.j2", live_limit.SERIAL),
-        ("secrets/cluster-vars.sops.env", live_limit.SERIAL),
-        ("k8s/services.yml", live_limit.SERIAL),
-        (K8S_PATH, live_limit.K8S),
-        ("k8s/roles/sonarr/defaults/main.yml", live_limit.K8S),
-        ("docs/landing.md", ""),
+        ("k8s/roles/longhorn/defaults/main.yml", Kind.SERIAL),
+        ("k8s/roles/metallb/defaults/main.yml", Kind.SERIAL),
+        ("k8s/roles/flux/templates/sync.yaml.j2", Kind.SERIAL),
+        ("secrets/cluster-vars.sops.env", Kind.SERIAL),
+        ("k8s/services.yml", Kind.SERIAL),
+        (K8S_PATH, Kind.K8S),
+        ("k8s/roles/sonarr/defaults/main.yml", Kind.K8S),
+        ("docs/landing.md", Kind.QUIET),
+        ("scripts/lib/git.py", Kind.OTHER),
     ],
 )
 def test_a_prs_paths_decide_its_kind(path, kind):

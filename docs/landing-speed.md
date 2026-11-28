@@ -74,7 +74,7 @@ minutes, for up to 4 PRs. Five things held the turn or the serial lock without a
    and from about 19:16, so one PR held it three times in four and a half hours. Every PR
    with a path other than documents and tests waits in line while the serial lock is held.
 2. **A serial PR's drain inside the turn.** A serial PR that holds the turn waits there, up to
-   `slots.DRAIN_S` (2400 s), for the landings past their merge to reach their verdicts. #10458
+   `queue_machine.DRAIN_S` (2400 s), for the landings past their merge to reach their verdicts. #10458
    waited 1170 s this way, and [#10381](https://github.com/DanielH2018/server/pull/10381)
    waited 1350 s at 01:30. No other landing merges meanwhile. A `settled` landing's deploy has
    a median of 962 s, so a drain behind one or two of them lasts about 20 minutes.
@@ -184,7 +184,7 @@ What each stage is, and whether it can get faster without changing the soak or t
   largest job, and its `Build the bundle` step has a median of 17 s.
 
 The deploy runs after the merge, so a faster deploy frees no landing-turn time except inside
-a serial PR's drain (`slots.DRAIN_S`). There, a drain waits out the W of each landing past
+a serial PR's drain (`queue_machine.DRAIN_S`). There, a drain waits out the W of each landing past
 its merge.
 
 ## Changes built and landed
@@ -230,7 +230,7 @@ hold.
    deploy, about 23 minutes plus the drain. With 11 PRs in line, those 23 minutes cost 11
    waits of 23 minutes. The serial PR gives the turn back while the line holds a draft,
    so the drafts in line take the turn first. It takes the serial lock once the line is empty
-   and it holds the turn again (`slots._yields`). PRs that arrive during the serial window
+   and it holds the turn again (`queue_machine._yields`). PRs that arrive during the serial window
    still wait behind it, so the
    saving depends on how quiet the line is when the serial PR goes. The 3.9 h of
    `serial_wait` measured on 2026-11-27 is the upper bound. The yield lasts at most until

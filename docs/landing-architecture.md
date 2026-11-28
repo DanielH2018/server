@@ -30,21 +30,22 @@ becomes a named invariant with a test.
   within a state. *The deploy UI reads the machine's state* holds the design.
 - **Ruled, 2026-11-27: a serial PR yields the turn** while other landings stand in the
   line, for at most the first of its two merge budgets
-  ([#10284](https://github.com/DanielH2018/server/issues/10284)). `slots._yields` holds the
-  rule in one function, so slice 5 can move it into `schedule` unchanged.
+  ([#10284](https://github.com/DanielH2018/server/issues/10284)). `queue_machine._yields`
+  holds the rule, inside `schedule`.
 
 Slice 1 is built: `land_lib/transitions.py` writes the state and transition records.
-Slice 2 is built: `land_lib/core/queue_machine.py` holds `may_take` and `stackable`, which
-`turn._wait` and `batch._members` call. Slice 3 is built: those two functions serve the
+Slice 2 is built: `land_lib/core/queue_machine.py` holds the turn's ordering decisions, which
+`turn._wait` and `batch._members` call. Slice 3 is built: those decisions serve the
 turn by ticket, under *The ticket protocol* below. Slice 4 is built:
 `land_lib/core/landing_state.py` holds `LandingState`, and `land_lib/core/landing_machine.py`
 holds `step` for the merge wait. `merge.await_merge` is the driver: it carries out each
 action `step` returns (`merge._perform`) and holds no decision. The characterization traces
 in `scripts/deploy_tools/tests/land_merge/merge_wait_traces.txt` were recorded from the
-polling loop the driver replaced, and the driver reproduces each one. Nothing else here is
-built. The
-validation below read the code at master `ce5c3abfa`. The
-milestone is `Landing pipeline state machine`.
+polling loop the driver replaced, and the driver reproduces each one. Slice 5 is built:
+`queue_machine.schedule` is the one function that decides who takes the turn, which drafts a
+holder stacks and when a PR may merge, under *What `schedule` decides* below. Nothing else
+here is built. The validation below read the code at master `ce5c3abfa`, so it names
+functions that slices 2 to 5 replaced. The milestone is `Landing pipeline state machine`.
 
 ## What the pipeline is, validated against the code
 
@@ -76,15 +77,18 @@ Each fact names the symbol that holds it.
     - `line._op` lists places with `sorted(os.listdir)`. That is the order of the file names
       as strings, which is PR-number order only while every number has the same count of
       digits. It is not arrival order.
-    - `slots._bar` reads `DEPLOY_HOLD`, the no-promotion window, the slots and the serial
-      lock. For a serial PR it also takes the serial lock (`slots._keep_serial`), so a
-      function named as a read holds a lock until the process ends.
+    - One function in `slots` read `DEPLOY_HOLD`, the no-promotion window, the slots and
+      the serial lock, and decided on them. For a serial PR it also took the serial lock,
+      so a function named as a read held a lock until the process ended. Slice 5 split it:
+      `slots._read` reads, `schedule` decides, and `slots._take_serial` takes the lock when
+      `schedule` returns `TakeSerialLock`.
 - **The turn is not a safety gate, by its own docstring.** A landing that waits
   `merge_timeout` (5520 s) for the turn, or cannot reach `TURN_HOST`, goes on without it. It
   then merges under `stale_base.refuse_stale_overlap` alone. So "one landing between its CI
   run and its merge" is a goal the code approximates, not an invariant it holds.
-- **Every rule in `slots._bar` fails open.** `live_limit.fail_open` carries the `DECIDED:`
-  marker: a read that fails bars nothing.
+- **Every rule that bars a merge fails open.** `live_limit.fail_open` carries the `DECIDED:`
+  marker: a read that fails bars nothing. Since slice 5 `slots._read` gives a failed read
+  the value that bars nothing.
 - **Tests assert call order on fakes.** The `land`, `land_merge` and `land_deploy` suites hold
   64 test modules and 691 tests. Most build a `Fakes` object of scripted answers and assert
   the order of recorded calls. Two state machines exist, `SlotHolders`
@@ -131,7 +135,7 @@ and no batch may carry it.
 land_lib/
   core/                      pure: no I/O, no clock, no sleep
     landing_state.py         LandingState: one frozen record of the merge wait
-    queue_state.py           Place, Queue: the queue as its decisions read it
+    queue_state.py           Place, QueueState, Grant: the queue as one landing reads it
     landing_machine.py       step(LandingState, Observation) -> (LandingState, [Action])
     queue_machine.py         schedule(QueueState) -> [Grant]: order, batches, serial rule
     invariants.py            each named invariant as a predicate over states
@@ -186,7 +190,7 @@ Each state, and the code that implements it:
 - **Holding.** `turn._wait` returned the lock. `slots.refuse_before_run` runs, then
   `batch.form`.
 - **Yielded.** `Landing.without_turn` gives the turn back for a rate-limit wait, for a live
-  serial landing, or for a serial PR's yield to the line (`slots._yields`), and asks for it
+  serial landing, or for a serial PR's yield to the line (`Rule.YIELDS`), and asks for it
   again afterwards.
 - **Testing.** One CI run covers a tree stacked on a known base: the batch's run on
   `queue/<pr>` (`batch._await_run`), or the PR's own run.
@@ -230,7 +234,7 @@ the only mutual exclusion, because a dead process still releases its lock.
   with no draft to stack holds a place too, marked so that no holder stacks it.
 - **A landing tries the lock only when no fresh ticket is older than its own.** The stand that
   refreshes a landing's place also returns every other fresh ticket, of either UNIX user, and
-  `may_take` reads them. A landing on another host runs one ssh command for a poll that
+  `schedule` reads them. A landing on another host runs one ssh command for a poll that
   defers, and a second, the try of the `flock`, only for a poll that may take the turn.
 - **A holder stacks the oldest drafts**, in ticket order.
 - **A landing that steps out keeps its ticket.** It leaves its place for the wait, so no
@@ -283,7 +287,31 @@ there up to `DRAIN_S` for the landings past their merge. Under the race it wins 
 rarely. Under tickets it wins in its order, and every landing behind it waits. The operator
 ruled on 2026-11-27 that the serial PR yields the turn while the line holds a landing
 ([#10284](https://github.com/DanielH2018/server/issues/10284)), which removes that wait for
-the drafts in the line. `slots._yields` owns the rule.
+the drafts in the line. `queue_machine._yields` owns the rule.
+
+### What `schedule` decides
+
+`schedule(QueueState) -> [Grant]` is pure. A `QueueState` is the queue as one landing has
+read it, and a fact the landing has not read is `None` there. `schedule` answers by what
+the landing asks for:
+
+- **The turn** (`Asks.TURN`, from `turn._wait`). A `Turn` when no fresh place holds an older
+  ticket.
+- **The members of a batch** (`Asks.MEMBERS`, from `batch._members`). A `Stack` for each
+  draft to stack, oldest ticket first, up to `MAX_STACKED` PRs with the holder's own. A
+  serial PR stacks nothing and is stacked by nobody.
+- **The merge** (`Asks.MERGE`, from `slots._ask`). A `Merge`, or the `Barred` of the first
+  rule that bars it: the hold, a serial PR's yield to the line, a live serial landing, a
+  landing past its merge, or the no-promotion window. A `Barred` names what clears it, and
+  `slots` waits or refuses by that.
+
+`schedule` asks for a fact it needs with a `Read`, or a `ReadKind` for one draft's files,
+and the landing reads it and asks again. A landing therefore reads only what a rule needs,
+in the order the rules need it. A serial PR that may go on gets a `TakeSerialLock`: the
+landing takes the lock, records who holds it, and asks again. `MAX_STACKED`, `SLOTS` (D10)
+and `DRAIN_S` stand beside `schedule`, each with its `DECIDED:` marker. The serial ruling of
+2026-11-19 is `live_limit.SERIAL_PATHS`, which decides a PR's `Kind`; its marker stays there,
+because the pure core cannot import the pins the rule reads.
 
 ### Who runs `schedule`
 
@@ -333,11 +361,12 @@ every one after every step.
 - **One holder.** At most one landing that holds the turn is in Holding, Testing, Proving or
   Merging. Held by the `flock` in `turn._lock`. A landing in NoTurn is outside it by design.
 - **Serial alone.** A serial landing merges only when no other landing is past its merge, and
-  no landing that moves a bundle merges while it is live. Held by `slots._bar`, unless one of
-  its reads fails.
+  no landing that moves a bundle merges while it is live. Held by `schedule`, unless one of
+  the reads behind it fails. `invariants.serial_merges_alone` is the predicate, and the
+  queue's state machine checks it at every merge.
 - **Holder progress.** Holding never waits on a condition only a push or a re-run can change.
   No single check holds it. Five bounds approximate it: `stall.step`, `stuck_checks`,
-  `failing_checks.find`, `batch.RUN_TIMEOUT_S` and `slots.DRAIN_S`. It would have caught
+  `failing_checks.find`, `batch.RUN_TIMEOUT_S` and `queue_machine.DRAIN_S`. It would have caught
   #10525 and #10288.
 - **No discarded proof.** A green Testing whose base is still master's tip ends in Merging,
   never Rejoining. Held, since #10507, by the `batch_tested` read before
@@ -618,8 +647,8 @@ exercise. Order is middle-out: the contract and the model first, then the code b
    then leaves its history, and the deploy UI and `pipeline_timeline.py` can read it. No
    behaviour change.
 1. **The turn's ordering decisions as pure functions**
-   ([#10562](https://github.com/DanielH2018/server/issues/10562)). `may_take` and `stackable`
-   move into `core/`, with the rules the code follows at master, and `turn._wait` and
+   ([#10562](https://github.com/DanielH2018/server/issues/10562)), built. `may_take` and
+   `stackable` move into `core/`, with the rules the code follows at master, and `turn._wait` and
    `batch._members` call them. The prototype's state machine checks the functions the code
    calls. No behaviour change.
 1. **Tickets** ([#10564](https://github.com/DanielH2018/server/issues/10564)), built. The fix
@@ -633,9 +662,12 @@ exercise. Order is middle-out: the contract and the model first, then the code b
     1. One PR replaces the loop in `merge.await_merge` with the driver and deletes the loop.
        The differential test and the traces guard it.
 1. **The queue machine owns scheduling**
-   ([#10571](https://github.com/DanielH2018/server/issues/10571)). Batch formation, the
-   serial rule and slot grants move from `turn`, `line`, `batch` and `slots` into `schedule`.
-   #10284 becomes a ruling and a one-line change.
+   ([#10571](https://github.com/DanielH2018/server/issues/10571)), built. Batch formation,
+   the serial rule and the rules that bar a merge move from `turn`, `batch` and `slots` into
+   `schedule`. #10284 becomes a ruling and a one-line change. One read changes: a rule reads
+   the no-promotion window and the slots once for each decision. Before this slice a
+   stacked k8s draft read the window twice, and a serial PR inside the window read the
+   slots twice.
 1. **Replay simulator** ([#10576](https://github.com/DanielH2018/server/issues/10576)). It
    compares batch size, serial-last and pipelining on recorded days, and reports the peak of
    concurrent CI jobs.

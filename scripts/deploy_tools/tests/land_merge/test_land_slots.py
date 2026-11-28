@@ -13,6 +13,7 @@ import pytest
 from _land_fakes import Fakes
 from _land_turn_fakes import HEAD, MERGED, OPEN, START_VIEW, UPDATED, call_order
 from deploy_tools.land_lib import batch, line, serial_lock, slots, turn
+from deploy_tools.land_lib.core import queue_machine
 from deploy_tools.land_lib.outcome import Outcome, Verdict
 from deploy_tools.promote_lib.wait import WaitResult, WaitVerdict
 from lib.proc_testing import fake_bin, path_with
@@ -98,8 +99,10 @@ def test_a_turn_host_that_does_not_answer_leaves_this_host_its_own_slots(
     monkeypatch.setenv("PATH", path_with(stubs))
     monkeypatch.delenv(turn.TURN_DIR_ENV)
     take = slots._locker("daniel-server", tmp_path)
-    held = [take(slots.SLOT_NAMES, slots.COUNT) for _ in range(slots.FALLBACK_COUNT)]
-    assert None not in held and take(slots.SLOT_NAMES, slots.COUNT) is None
+    held = [
+        take(slots.SLOT_NAMES, queue_machine.SLOTS) for _ in range(slots.FALLBACK_COUNT)
+    ]
+    assert None not in held and take(slots.SLOT_NAMES, queue_machine.SLOTS) is None
     assert capsys.readouterr().out.count("daniel-box did not answer") == 1
     for release in held:
         if release:
@@ -109,7 +112,7 @@ def test_a_turn_host_that_does_not_answer_leaves_this_host_its_own_slots(
 def test_a_slot_file_that_cannot_be_opened_leaves_the_others_free(tmp_path):
     free = tmp_path / "free.lock"
     with pytest.raises(FileNotFoundError):
-        slots.try_take([free, tmp_path / "missing" / "slot.lock"], slots.COUNT)
+        slots.try_take([free, tmp_path / "missing" / "slot.lock"], queue_machine.SLOTS)
     release = slots.try_take([free], 1)
     assert release
     release()
@@ -279,7 +282,7 @@ def test_a_landing_waits_for_the_serial_landing_past_drain_s_while_its_budgets_l
     # fact: CLAUDE.md#When to wait
     ln, calls = _merging(landing, _SCRIPT, serial=[False] * 100 + [True])
     _land(ln)
-    assert _names(calls).count("sleep") * ln.opts.merge_poll > slots.DRAIN_S
+    assert _names(calls).count("sleep") * ln.opts.merge_poll > queue_machine.DRAIN_S
     assert "merge" in call_order(calls)
 
 
@@ -366,6 +369,27 @@ def test_a_serial_pr_the_drain_cannot_clear_is_refused_without_waiting(
 def test_a_pr_no_rule_bars_merges(landing, paths, draft, fakes):
     ln, calls = _merging(landing, paths, draft, **fakes)
     _land(ln)
+    assert "merge" in call_order(calls)
+
+
+def test_a_serial_pr_merges_when_every_read_of_the_queue_fails(landing):
+    refused = OSError("ssh daniel-box: no route")
+
+    def no_window():
+        raise refused
+
+    ln, calls = _merging(
+        landing,
+        _SERIAL,
+        draft=True,
+        deploy_hold=refused,
+        line=[refused],
+        serial=[refused],
+        slot=[refused],
+    )
+    ln.tools = replace(ln.tools, in_reboot_window=no_window)
+    _land(ln)
+    assert {"hold", "try_serial", "try_slot"} <= set(_names(calls))
     assert "merge" in call_order(calls)
 
 

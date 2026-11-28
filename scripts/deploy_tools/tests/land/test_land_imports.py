@@ -147,7 +147,16 @@ ALLOWED = {
     # The stdlib-only read of the serial lock, which `cc-wait landing-clear` runs without the venv.
     "serial_lock": set(),
     # The lock files that bound the landings polling GitHub after their merge, beside the turn.
-    "slots": {"landing", "outcome", "live_limit", "pin_gate", "turn", "serial_lock"},
+    "slots": {
+        "landing",
+        "outcome",
+        "live_limit",
+        "pin_gate",
+        "turn",
+        "serial_lock",
+        "core/queue_machine",
+        "core/queue_state",
+    },
     # The drafts whose landings wait for the turn, which its holder reads; boundaries only.
     "line": {"serial_lock", "core/queue_state"},
     # The writer of a landing's state record and transition line, light for the deploy UI.
@@ -202,7 +211,7 @@ ALLOWED = {
     # `fresh.dies_on_a_signal`, so a stopped landing unwinds and records its code.
     "detach": {"fresh"},
     # A PR's kind and the quota floor: GitHub reads only, nothing that drives a landing.
-    "live_limit": set(),
+    "live_limit": {"core/queue_state"},
     "handoff": {"options", "outcome"},
     # The tag derivation and what it reads. None of them knows what a landing is.
     "land_tags": set(),
