@@ -432,8 +432,8 @@ every one after every step.
   merge is the figure to compare. A policy that only lets a landing take the turn sooner, as
   pipelining does, cuts the turn wait without moving the merge.
   The first line says whether the policy that ran reproduces the `turn_wait` the Landings
-  ledger recorded for the window's landings, within 10%. A policy change is compared before it is built. Serial-last needs each landing's
-  `Kind`, which the records do not carry
+  ledger recorded for the window's landings, within 10%. A policy change is compared before
+  it is built. Serial-last needs each landing's `Kind`, which the records do not carry
   ([#10734](https://github.com/DanielH2018/server/issues/10734)).
   [#10522](https://github.com/DanielH2018/server/issues/10522) and
   [#10521](https://github.com/DanielH2018/server/issues/10521) can be evaluated the same way.
@@ -586,8 +586,8 @@ figures above agree with them:
 
 The question reopens on one measurement: two batch runs at once, under pipelining, would
 need 18 to 24 hosted jobs against the cap of 20. The simulator of slice 6 reports the peak.
-Replayed under pipelining, 2026-11-28 from 14:52 to 21:00 UTC peaks at three runs at once: two batch
-runs and a PR's own run. Counted at 12 jobs a run, that is 36 against the cap of 20.
+Replayed under pipelining, 2026-11-28 from 14:52 to 21:00 UTC peaks at three runs at once:
+two batch runs and a PR's own run. Counted at 12 jobs a run, that is 36 against the cap of 20.
 
 Local work does help in one place, before the queue. A draft's first CI verdict comes at its
 turn, and eleven landings ended `pr-ci-red` on 2026-11-27. A pre-flight on the session's own
@@ -737,8 +737,8 @@ exercise. Order is middle-out: the contract and the model first, then the code b
     - In that window, batches of 4 replay as batches of 6 do, because almost no holder
       stacked a draft that day.
     - The median time from a first ask to a merge is 541 s under `tickets-6`. Pushed grants
-      cut it to 411 s and pipelining to 367 s. The ninetieth percentile stays between 1893 s and
-      1959 s under every policy.
+      cut it to 411 s and pipelining to 367 s. The ninetieth percentile stays between 1893 s
+      and 1959 s under every policy.
     - Pipelining cuts the turn wait from 14550 s to 5940 s, but most of that cut is a take
       that comes sooner while the merge still waits for the batch ahead.
     - The merges an hour do not move under any policy. The day's arrivals set them, not the
