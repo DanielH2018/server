@@ -28,7 +28,7 @@ class ChangeView:
     Args:
         config: the daemon's `Config`.
         out: `App._out`, which runs an argv in the repo and raises `Unavailable`.
-        prs: `App.prs`, the cached open PR list.
+        prs: `App.open_prs`, the cached open PR list.
         landing_index: `App._landing_index`, the landing logs the daemon may read by name.
         titles: the PR titles `App` has fetched, read and never fetched here.
         now: the clock.
@@ -38,7 +38,7 @@ class ChangeView:
         self,
         config,
         out: Callable[..., str],
-        prs: Callable[[], dict],
+        prs: Callable[[], tuple[list[reads.PrRow], bool]],
         landing_index: Callable[[], dict[str, Path]],
         titles: dict[str, str],
         now: Callable[[], float],
@@ -60,8 +60,8 @@ class ChangeView:
         """
         now = self.now()
         try:
-            prs, prs_unavailable = self._prs()["prs"], ""
-            self._branch_prs.update({p["branch"]: str(p["number"]) for p in prs})
+            (prs, _cached), prs_unavailable = self._prs(), ""
+            self._branch_prs.update({p.branch: str(p.number) for p in prs})
         except Unavailable as exc:
             prs, prs_unavailable = None, str(exc)
         try:
