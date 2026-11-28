@@ -56,7 +56,7 @@ server.** The server accepts only an RS256 access token whose `aud` holds
 authorization policy admits the operator alone, at `two_factor`, and every sign-in shows the
 consent page (`consent_mode: 'explicit'`).
 `tests/services/authelia/test_authelia_vault_mcp_client.py` holds the public client type, the
-policy, PKCE, the redirect URI, grant types and consent.
+policy, PKCE, grant types, consent, the consent page's client name and the 7d lifespan.
 `k8s/roles/vault-mcp/tests/test_oauth_resource.py::test_authelia_grants_the_audience_and_issuer_the_rendered_server_requires`
 holds the client and the server to the same URL and issuer.
 
@@ -71,19 +71,37 @@ a connector added with the secret left blank uses the client ID as a public clie
 **Without a secret, consent and 2FA are the only guards against a tricked approval.** Anyone can
 add a claude.ai connector with the client ID `vault-mcp`. It shares the one redirect URI, so the
 consent page looks the same whoever started the sign-in. The operator must approve only a
-sign-in they started themselves. A browser that holds a live `two_factor` session, which
-`remember_me: '1M'` keeps for a month, asks for no 2FA, so there the consent page is the only
-guard. S256 PKCE binds each code to the client that started its flow.
-A dynamic-registration proxy would be no stronger, because it would register any caller too.
+sign-in they started themselves, and the client name on the consent page says so. A browser that
+holds a live `two_factor` session, which `remember_me: '1M'` keeps for a month, asks for no 2FA,
+so there the consent click is the only guard. S256 PKCE protects only a flow the real client
+started, because in a flow an attacker starts, the attacker holds the verifier. An approved
+attacker-started flow, plus a leak of the callback URL within the code's 1m lifespan, therefore
+yields a token at Authelia's public token endpoint. A dynamic-registration proxy would be no
+stronger, because it would register any caller too. Two further guards are filed:
+[#10721](https://github.com/DanielH2018/server/issues/10721) pins the operator's `sub` in the
+vault-mcp server, and [#10722](https://github.com/DanielH2018/server/issues/10722) limits consent
+approvals to known networks.
 
-**A refreshing connector never asks for 2FA again.** The `vault_mcp` lifespan gives a refresh
-token 30 days, and Authelia 4.39.28's provider (authelia.com/provider/oauth2 v0.3.2) gives each
-refreshed token a fresh 30 days from the refresh. The 30 days are therefore an idle limit, not a
-login limit, and the provider has no cap on a grant's total age. A stolen refresh token works
-without a secret until it idles out. To cut the connector off, set
-`authelia_k8s_vault_mcp_client: false`. That stops new sign-ins and refreshes once it lands. An
-access token already issued stays valid for up to its 1h lifespan, because the vault-mcp server
-does not introspect.
+**A connector in use never asks for 2FA again.** The `vault_mcp` lifespan gives a refresh token
+7 days, and Authelia 4.39.28's provider (authelia.com/provider/oauth2 v0.3.2) gives each
+refreshed token a fresh 7 days from the refresh. The 7 days are therefore an idle limit, not a
+login limit, and the provider has no cap on a grant's total age. A connector in use refreshes
+hourly, so the limit bounds only an unused or stolen grant. The provider rotates the refresh
+token on every refresh, and a reused one revokes its whole grant
+(`handler/oauth2/flow_refresh.go:handleRefreshTokenReuse`). A theft therefore shows up as the
+connector suddenly needing a fresh sign-in, not as silent access for the whole lifespan.
+
+**Two switches end the connector's access, and only one is permanent.**
+
+- `authelia_k8s_vault_mcp_client: false` suspends every grant once it lands. The OAuth2 sessions
+  stay in Authelia's storage, so they work again when the switch is turned back on. Leaving it
+  off past the 7d idle lifespan also revokes them.
+- Rotating `authelia_oidc_hmac_secret` (`docs/secret-rotation.md`) revokes permanently: every
+  refresh token stops verifying. It costs little, because grafana and headlamp hold no refresh
+  token: each lists only the `authorization_code` grant, and neither requests `offline_access`.
+
+Either way, an access token already issued stays valid for up to its 1h lifespan, because the
+vault-mcp server checks the RS256 token offline and does not introspect.
 
 The signing key has a Secret of its own, `authelia-oidc-jwk` from
 `templates/oidc-jwk-secret.yaml.j2`, because Flux strips the newlines from a placeholder's value

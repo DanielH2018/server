@@ -373,19 +373,25 @@ before deciding what is due. Examples:
   `.source` digest. The key's `kid` changes with it: each relying party re-fetches the JWKS, and tokens signed with the old key stop
   verifying, so users sign in again. Rotate in an SSO window.
 - `authelia_secret` / `authelia_jwt`: rotating forces all users to re-login (not breaking).
-- `authelia_oidc_hmac_secret` / `*_password_hash`: re-issues OIDC — re-pair jellyfin (the
-  live OIDC client; beszel's client is provisioned but parked in `archive/`, re-pair only
-  if reactivated).
+- `authelia_oidc_hmac_secret`: Authelia signs its opaque OIDC tokens with it, so a rotation
+  invalidates every refresh token, authorization code and opaque access token. Store a new
+  random value with `sops set`, run `cluster_vars.py write`, and land the PR. The only refresh
+  tokens are the vault connector's: the `grafana` and `headlamp` clients each list only the
+  `authorization_code` grant and request no `offline_access`, so their users at most redo a
+  sign-in that was in flight. Jellyfin has no OIDC client.
 - `vault_mcp_oidc_client_secret` / `vault_mcp_oidc_client_secret_hash`: no rotation. The
   claude.ai vault connector's Authelia client is public, with no secret, by the operator's
   ruling of 2026-11-28, and no template reads either key (`k8s/roles/authelia/CLAUDE.md`,
   *OIDC clients*). Both keys wait for removal from `secrets/secrets.yml`.
-- To cut claude.ai off from the vault, set
-  `k8s/roles/authelia/defaults/main.yml:authelia_k8s_vault_mcp_client` to `false`. No secret
-  rotation can revoke a public client. The change takes effect once its PR lands, and the
-  connector's sign-ins and refreshes then fail. An access token Authelia already issued stays
-  valid for up to its 1h lifespan, because the vault-mcp server checks tokens offline against
-  the JWKS and does not introspect. Setting the switch back to `true` restores the client.
+- To cut claude.ai off from the vault for good, rotate `authelia_oidc_hmac_secret` as above.
+  The connector's refresh tokens stop verifying, and it must sign in again with 2FA and
+  consent.
+- To suspend it, set `k8s/roles/authelia/defaults/main.yml:authelia_k8s_vault_mcp_client` to
+  `false`. Its sign-ins and refreshes fail once the PR lands. The OAuth2 sessions stay in
+  Authelia's storage, so setting the switch back to `true` revives every grant still inside
+  its 7d idle lifespan. Leaving the switch off past that lifespan revokes them too.
+- Either way, an access token Authelia already issued stays valid for up to its 1h lifespan,
+  because the vault-mcp server checks tokens offline against the JWKS and does not introspect.
 
 ### Authelia user passwords — mint the digest, then store both
 
