@@ -3,13 +3,14 @@
 
 Run: uv run python scripts/deploy_tools/land_replay.py [--since T] [--until T] [--ran P] [--json]
 
-It reads the window's transition records from Loki, both hosts' in one query, and replays
-them under every policy in `land_lib/sim/simulator.py:POLICIES`. The first line says whether
-the replay under `--ran`, the policy that served that window, reproduces the window's
-recorded total turn wait within `simulator.TOLERANCE`. Then it prints one row for the record
-and one for each policy: the total turn wait and its percentiles over the landings, the
-percentiles of each landing's time from its first ask to its merge, the merges an hour, the
-peak of concurrent CI jobs and the poll gap a pushed grant would remove. A policy that only
+It reads the window's transition records and Landings ledger lines from Loki, both hosts'
+in one query, and replays them under every policy in `land_lib/sim/simulator.py:POLICIES`.
+The first line says whether the replay under `--ran`, the policy that served that window,
+reproduces the `turn_wait` the window's ledger lines recorded, within `simulator.TOLERANCE`.
+A landing whose ledger line holds no `turn_wait`, such as one that handed its turn over,
+counts on neither side. Then it prints one row for the record and one for each policy: the
+total turn wait and its percentiles over the landings, the percentiles of each landing's time
+from its first ask to its merge, the merges an hour, the peak of concurrent CI jobs and the poll gap a pushed grant would remove. A policy that only
 moves a take earlier cuts the turn wait without moving the merge.
 
 A landing belongs to the window it started in. The query reads `TAIL_S` past `--until`, so
@@ -19,7 +20,7 @@ The policy that ran is the queue's code at the time: the race before tickets mer
 2026-11-28 14:52 UTC (`race-6`), and tickets with batches of six since (`tickets-6`). A
 window across that time reproduces neither.
 
-Exits 0 when the replay reproduces the record, 1 when it does not or the window holds no
+Exits 0 when the replay reproduces the ledger, 1 when it does not or the window holds no
 landing, and 75 when Loki cannot be read or returns as many lines as the query's limit.
 """
 
@@ -35,7 +36,10 @@ from diagnostics.probe_lib.obs_api import loki_query_url
 from lib.cli_help import ArgumentParser
 from lib.exit_codes import FAILED, OK, TEMP_FAIL
 
-LOGQL = '{job="syslog", program="landing-annotation"} |= "event=land_transition"'
+# The transition lines and the Landings ledger lines, which both writers log under one tag.
+LOGQL = (
+    '{job="syslog", program="landing-annotation"} |~ "event=(land_transition|landing) "'
+)
 # A day of both hosts' landings writes about 700 lines; Loki caps a query at 5000.
 LIMIT = 5000
 TAIL_S = 6 * 3600
@@ -89,7 +93,9 @@ def _row(f: simulator.Figures) -> str:
     )
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(
+    argv: list[str] | None = None, query: Callable[[int, int], list[str]] = _loki
+) -> int:
     parser = ArgumentParser(description=(__doc__ or "").splitlines()[0])
     today = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
     parser.add_argument(
@@ -113,25 +119,24 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     until = args.until or args.since + timedelta(days=1)
     landings = records.landings(
-        read_lines(args.since, until), args.since.timestamp(), until.timestamp()
+        read_lines(args.since, until, query), args.since.timestamp(), until.timestamp()
     )
     if not landings:
         print(
             f"no landing started from {args.since:%Y-%m-%d %H:%M} to {until:%Y-%m-%d %H:%M} UTC"
         )
         return FAILED
-    record = simulator.figures(simulator.recorded(landings))
-    rows = [record] + [
-        simulator.figures(simulator.replay(landings, p)) for p in simulator.POLICIES
-    ]
-    mine = next(r for r in rows if r.policy == args.ran)
-    ok = mine.reproduces(record)
+    days = [simulator.replay(landings, p) for p in simulator.POLICIES]
+    held = simulator.check(landings, next(d for d in days if d.name == args.ran))
+    rows = [simulator.figures(d) for d in [simulator.recorded(landings), *days]]
+    ok = held.reproduces
     if args.json:
         print(
             json.dumps(
                 {
                     "reproduces": ok,
                     "ran": args.ran,
+                    "check": dataclasses.asdict(held),
                     "rows": [dataclasses.asdict(r) for r in rows],
                 }
             )
@@ -141,8 +146,9 @@ def main(argv: list[str] | None = None) -> int:
     verdict = "reproduces" if ok else "does not reproduce"
     print(
         f"{len(landings)} landings, {asks} asks, {args.since:%Y-%m-%d %H:%M} to "
-        f"{until:%Y-%m-%d %H:%M} UTC: {args.ran} {verdict} the recorded turn wait within "
-        f"{simulator.TOLERANCE:.0%} ({mine.turn_wait_s} s against {record.turn_wait_s} s)"
+        f"{until:%Y-%m-%d %H:%M} UTC: {args.ran} {verdict} the ledger's turn_wait within "
+        f"{simulator.TOLERANCE:.0%} ({held.replayed_s} s against {held.ledger_s} s over "
+        f"{held.landings} landings)"
     )
     print(
         f"{'policy':<11} {'turn_wait':>9} {'p50':>5} {'p90':>5} {'max':>5} "

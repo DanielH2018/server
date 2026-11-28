@@ -431,8 +431,8 @@ every one after every step.
   merge, the merges an hour, the peak of concurrent CI jobs and the poll gap. The time to the
   merge is the figure to compare. A policy that only lets a landing take the turn sooner, as
   pipelining does, cuts the turn wait without moving the merge.
-  The first line says whether the policy that ran reproduces the recorded turn wait within
-  10%. A policy change is compared before it is built. Serial-last needs each landing's
+  The first line says whether the policy that ran reproduces the `turn_wait` the Landings
+  ledger recorded for the window's landings, within 10%. A policy change is compared before it is built. Serial-last needs each landing's
   `Kind`, which the records do not carry
   ([#10734](https://github.com/DanielH2018/server/issues/10734)).
   [#10522](https://github.com/DanielH2018/server/issues/10522) and
@@ -727,10 +727,13 @@ exercise. Order is middle-out: the contract and the model first, then the code b
    It compares batch size, tickets against the race, pushed grants and pipelining on a
    recorded window, and reports the peak of concurrent CI jobs. Tickets merged at 14:52 UTC
    on 2026-11-28, so that day replays as two windows:
-    - Before 14:52 the race ran, and `race-6` replays 1710 s of turn wait against 1620 s
-      recorded.
-    - From 14:52 to 21:00 tickets ran, and `tickets-6` replays 14550 s against 13830 s
-      recorded. Both are within the tool's 10% tolerance.
+    - Before 14:52 the race ran, and `race-6` replays 1710 s of turn wait against the
+      ledger's 1620 s, over 20 landings.
+    - From 14:52 to 21:00 tickets ran, and `tickets-6` replays 12090 s against the ledger's
+      11580 s, over 35 landings. Both are within the tool's 10% tolerance. The ledger holds
+      no wait for a landing that handed its turn over
+      ([#10735](https://github.com/DanielH2018/server/issues/10735)), so the transition
+      records' total for the window is 13830 s.
     - In that window, batches of 4 replay as batches of 6 do, because almost no holder
       stacked a draft that day.
     - The median time from a first ask to a merge is 541 s under `tickets-6`. Pushed grants

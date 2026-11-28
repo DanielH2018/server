@@ -13,22 +13,32 @@ What the replay takes as given, because no policy of the queue changes it:
 - how long it stayed out of the turn between two asks (Yielded, Rejoining);
 - each own CI run outside the turn (OwnRun), at its recorded time.
 
+Each landing also carries the `turn_wait` its Landings ledger line (`ledger.py`) recorded,
+which a replay is held to. The ledger line names no state, so it is matched to the landing
+of its host and PR whose Verdict transition it follows within `LEDGER_S`.
+
 A record names no PR's files, so the replay knows no landing's `Kind`.
 """
 
 import itertools
 import re
 from dataclasses import dataclass, field
+from datetime import datetime
 
+from deploy_tools.land_lib import ledger
 from deploy_tools.land_lib.core.landing_state import State
 from deploy_tools.land_lib.transitions import EVENT
 
 from lib import host_modules  # noqa: F401
 from host_lib import parse_logfmt
 
-# A syslog line under the transition writer's tag, from journald (`<host> landing-annotation[pid]:
-# …`) or from Loki, whose line keeps the host but not the pid.
-_LINE = re.compile(r"(?P<host>\S+) landing-annotation(?:\[\d+\])?: (?P<msg>.*)$")
+# A syslog line under the writers' tag: from journald's short-unix output (`<epoch> <host>
+# landing-annotation[pid]: …`), or from Loki (`<ISO time> <host> landing-annotation: …`).
+_LINE = re.compile(
+    r"^(?P<ts>\S+) (?P<host>\S+) landing-annotation(?:\[\d+\])?: (?P<msg>.*)$"
+)
+# How long after a landing's Verdict transition its ledger line may be logged.
+LEDGER_S = 5.0
 # The states in which a landing holds the turn.
 _IN_TURN = frozenset(
     {State.HOLDING, State.TESTING, State.SPLIT, State.PROVING, State.MERGING}
@@ -84,33 +94,69 @@ class Landing:
     pr: str
     asks: tuple[Ask, ...]
     own_runs: tuple[tuple[float, float], ...] = field(default=())
+    ledger_wait: int | None = None
 
 
-def transitions(lines: list[str]) -> list[Transition]:
-    """Every transition line among `lines`, in the order of its `at`; other lines are skipped."""
-    found = []
+@dataclass(frozen=True)
+class _Ledgered:
+    """One landing's ledger line: where and when it was logged, and its `turn_wait`."""
+
+    host: str
+    pr: str
+    at: float
+    turn_wait: int | None
+
+
+def _epoch(stamp: str) -> float | None:
+    try:
+        return float(stamp)
+    except ValueError:
+        pass
+    try:
+        return datetime.fromisoformat(stamp).timestamp()
+    except ValueError:
+        return None
+
+
+def _read(lines: list[str]) -> tuple[list[Transition], list[_Ledgered]]:
+    """The transitions among `lines` in the order of their `at`, and the ledger lines."""
+    moves, ledgered = [], []
     for line in lines:
-        m = _LINE.search(line.rstrip("\n"))
+        m = _LINE.match(line.rstrip("\n"))
         if not m:
             continue
         fields = parse_logfmt(m["msg"])
-        if fields.get("event") != EVENT:
-            continue
-        try:
-            at = float(fields["at"])
-        except KeyError, ValueError:
-            continue
-        found.append(
-            Transition(
-                m["host"],
-                fields.get("pr", ""),
-                fields.get("from", ""),
-                fields.get("to", ""),
-                at,
+        event, pr = fields.get("event"), fields.get("pr", "")
+        if event == EVENT:
+            try:
+                at = float(fields["at"])
+            except KeyError, ValueError:
+                continue
+            moves.append(
+                Transition(
+                    m["host"], pr, fields.get("from", ""), fields.get("to", ""), at
+                )
             )
-        )
-    found.sort(key=lambda t: t.at)
-    return found
+        elif event == ledger.EVENT and (logged := _epoch(m["ts"])) is not None:
+            wait = fields.get("turn_wait", "")
+            turn_wait = int(wait) if wait.isdigit() else None
+            ledgered.append(_Ledgered(m["host"], pr, logged, turn_wait))
+    moves.sort(key=lambda t: t.at)
+    return moves, ledgered
+
+
+def _ledger_wait(steps: list[Transition], ledgered: list[_Ledgered]) -> int | None:
+    """The `turn_wait` of the ledger line logged within `LEDGER_S` of the landing's verdict."""
+    last = steps[-1]
+    if last.after != State.VERDICT:
+        return None
+    for line in ledgered:
+        if (line.host, line.pr) == (
+            last.host,
+            last.pr,
+        ) and 0 <= line.at - last.at <= LEDGER_S:
+            return line.turn_wait
+    return None
 
 
 @dataclass
@@ -177,9 +223,10 @@ def landings(lines: list[str], since: float, until: float) -> list[Landing]:
     landing, from Resolving, made no ask and is left out with every other landing that made
     none and ran no CI of its own.
     """
+    moves, ledgered = _read(lines)
     started: dict[tuple[str, str], list[Transition]] = {}
     runs: list[list[Transition]] = []
-    for step in transitions(lines):
+    for step in moves:
         key = (step.host, step.pr)
         if not step.before:
             if not since <= step.at < until:
@@ -198,5 +245,6 @@ def landings(lines: list[str], since: float, until: float) -> list[Landing]:
         )
         asks = _asks(steps)
         if asks or own:
-            found.append(Landing(steps[0].host, steps[0].pr, asks, own))
+            wait = _ledger_wait(steps, ledgered)
+            found.append(Landing(steps[0].host, steps[0].pr, asks, own, wait))
     return found

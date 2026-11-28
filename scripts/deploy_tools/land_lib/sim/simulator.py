@@ -49,7 +49,7 @@ from deploy_tools.land_lib.sim.records import Ask, Landing
 # The hosted jobs one CI run keeps busy at its peak: 9 to 12 for a batch run
 # (docs/landing-architecture.md, *The plan, in slices*), so the replay counts the top of that.
 JOBS_PER_RUN = 12
-# How far the replayed total turn wait may fall from the recorded one, under the policy that
+# How far the replayed turn wait may fall from the ledger's `turn_wait`, under the policy that
 # ran, before the replay reads as not reproducing its window.
 TOLERANCE = 0.10
 
@@ -95,7 +95,8 @@ class Day:
 
     Attributes:
         takes: Every take of the turn, in the order taken.
-        waits: The turn wait of each landing that asked for the turn, in seconds of whole polls.
+        waits: The turn wait of each landing that asked for the turn, in seconds of whole polls,
+            in the order of the landings.
         merged: For each landing that merged its PR, when it first asked for the turn and when
             the PR merged.
         runs: The start and end of each CI run, in the turn and outside it.
@@ -214,7 +215,7 @@ class _Replay:
             self.at(now + MERGE_POLL_S, "poll", waiter)
 
     def _heard(self, now: float, waiter: _Waiter) -> bool:
-        """Whether the waiter's batch has settled; it then leaves the line merged, or stays alone."""
+        """Whether the waiter's batch has settled: it then leaves merged, or lands alone."""
         batch = waiter.batch
         if batch is None or not batch.settled:
             return False
@@ -387,11 +388,35 @@ class Figures:
     peak_jobs: int
     poll_gap_s: int
 
-    def reproduces(self, record: "Figures") -> bool:
-        """Whether this replay's total turn wait is within `TOLERANCE` of `record`'s."""
-        return (
-            abs(self.turn_wait_s - record.turn_wait_s) <= TOLERANCE * record.turn_wait_s
-        )
+
+@dataclass(frozen=True)
+class Check:
+    """A replay's turn wait against the ledger's, over the landings whose ledger line has one."""
+
+    landings: int
+    replayed_s: int
+    ledger_s: int
+
+    @property
+    def reproduces(self) -> bool:
+        """Whether the replayed wait is within `TOLERANCE` of the ledger's; never over none."""
+        within = abs(self.replayed_s - self.ledger_s) <= TOLERANCE * self.ledger_s
+        return self.landings > 0 and within
+
+
+def check(landings: list[Landing], day: Day) -> Check:
+    """`day`'s turn wait, replayed from `landings`, against the `turn_wait` their ledger recorded.
+
+    A landing with no ledger value, such as one that handed its turn over, counts on neither
+    side.
+    """
+    asked = [la for la in landings if la.asks]
+    pairs = [
+        (wait, la.ledger_wait)
+        for la, wait in zip(asked, day.waits, strict=True)
+        if la.ledger_wait is not None
+    ]
+    return Check(len(pairs), sum(w for w, _ in pairs), sum(led for _, led in pairs))
 
 
 def figures(day: Day) -> Figures:

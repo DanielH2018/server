@@ -1,8 +1,9 @@
-"""The replay simulator, over journal lines written the way `transitions.py` writes them.
+"""The replay simulator, over journal lines as `transitions.py` and `ledger.py` write them.
 
 Run: uv run pytest scripts/deploy_tools/tests/land/test_land_replay.py
 """
 
+import json
 from dataclasses import replace
 from datetime import UTC, datetime
 from itertools import pairwise
@@ -10,9 +11,10 @@ from itertools import pairwise
 import pytest
 
 from deploy_tools import land_replay
+from deploy_tools.land_lib.ledger import Ledger, annotation_line
 from deploy_tools.land_lib.sim import records, simulator
 from deploy_tools.land_lib.transitions import transition_line
-from lib.exit_codes import TEMP_FAIL
+from lib.exit_codes import FAILED, OK, TEMP_FAIL
 
 TICKETS = simulator.POLICIES[0]
 RACE = next(p for p in simulator.POLICIES if not p.tickets)
@@ -37,6 +39,7 @@ def _held(pr: str, asked: float, taken: float, released: float) -> list[str]:
         ("holding", taken),
         ("merging", released - 5),
         ("merged", released),
+        ("verdict", released + 60),
     )
 
 
@@ -50,7 +53,14 @@ def _draft(pr: str, asked: float, taken: float, released: float) -> list[str]:
         ("testing", taken + 5),
         ("merging", released - 10),
         ("merged", released),
+        ("verdict", released + 60),
     )
+
+
+def _ledger(pr: str, released: float, turn_wait: int) -> str:
+    """The Landings ledger line of a landing above, logged a second after its verdict."""
+    line = annotation_line(Ledger(pr=pr, t_start=0.0, turn_wait=turn_wait), 0, 100.0)
+    return f"{released + 61:.6f} daniel-box landing-annotation[2]: {line}"
 
 
 # 10001 holds the turn until 300. 10002 asked first of the other two, and 10003's poll comes
@@ -59,6 +69,13 @@ THREE = [
     *_draft("10001", 0, 0, 300),
     *_held("10002", 20, 320, 330),
     *_held("10003", 35, 335, 345),
+]
+# What each of THREE's ledger lines recorded: the polls 10002 and 10003 each waited.
+LEDGERED = [
+    *THREE,
+    _ledger("10001", 300, 0),
+    _ledger("10002", 330, 300),
+    _ledger("10003", 345, 300),
 ]
 
 
@@ -105,19 +122,48 @@ def test_a_pipelined_holder_takes_the_turn_during_a_run_and_merges_after_it():
     assert [merged for _, merged in day.merged] == [300, 310, 320]
 
 
-def test_a_replay_under_the_policy_that_ran_reproduces_the_recorded_turn_wait():
-    landings = records.landings(THREE, -10, 10_000)
-    record = simulator.figures(simulator.recorded(landings))
-    again = simulator.figures(simulator.replay(landings, TICKETS))
-    assert (record.turn_wait_s, again.turn_wait_s) == (600, 600)
-    assert again.reproduces(record)
+def _check(lines: list[str]) -> simulator.Check:
+    landings = records.landings(lines, -10, 10_000)
+    return simulator.check(landings, simulator.replay(landings, TICKETS))
 
 
-def test_a_turn_wait_past_the_tolerance_does_not_reproduce():
+def test_a_replay_under_the_policy_that_ran_reproduces_the_ledgers_turn_wait():
+    held = _check(LEDGERED)
+    assert held == simulator.Check(landings=3, replayed_s=600, ledger_s=600)
+    assert held.reproduces
+
+
+def test_a_ledger_past_the_tolerance_does_not_reproduce():
+    lines = [*THREE, _ledger("10002", 330, 600), _ledger("10003", 345, 600)]
+    held = _check(lines)
+    assert held == simulator.Check(landings=2, replayed_s=600, ledger_s=1200)
+    assert not held.reproduces
+
+
+def test_a_landing_with_no_ledger_line_counts_on_neither_side():
+    assert _check(LEDGERED[:-1]) == simulator.Check(2, 300, 300)
+    assert not _check(THREE).reproduces
+
+
+def test_the_figures_of_a_replay_and_of_its_record():
     landings = records.landings(THREE, -10, 10_000)
-    record = simulator.figures(simulator.recorded(landings))
-    off = replace(record, turn_wait_s=700)
-    assert not off.reproduces(record)
+    want = simulator.Figures(
+        policy=TICKETS.name,
+        turn_wait_s=600,
+        wait_p50_s=300,
+        wait_p90_s=300,
+        wait_max_s=300,
+        to_merge_p50_s=310,
+        to_merge_p90_s=310,
+        merges=3,
+        merges_per_h=31.3,
+        peak_jobs=simulator.JOBS_PER_RUN,
+        poll_gap_s=25,
+    )
+    assert simulator.figures(simulator.replay(landings, TICKETS)) == want
+    assert simulator.figures(simulator.recorded(landings)) == replace(
+        want, policy="recorded"
+    )
 
 
 # 10010 holds until 100 with a green head; three drafts wait behind it.
@@ -133,6 +179,29 @@ def test_a_holder_stacks_the_waiting_drafts_up_to_the_policys_batch():
     two = simulator.Policy("tickets-2", max_stacked=2)
     assert _takes(DRAFTS, TICKETS)[1] == ("10011", 100, ("10012", "10013"))
     assert _takes(DRAFTS, two)[1:] == [("10011", 100, ("10012",)), ("10013", 420, ())]
+
+
+WINDOW = ["--since", "1969-12-31T23:00", "--until", "1970-01-01T01:00"]
+
+
+def test_the_tool_prints_the_check_and_every_policys_figures_as_json(capsys):
+    assert land_replay.main([*WINDOW, "--json"], lambda start, end: LEDGERED) == OK
+    printed = json.loads(capsys.readouterr().out)
+    assert printed["reproduces"] is True
+    assert printed["check"] == {"landings": 3, "replayed_s": 600, "ledger_s": 600}
+    assert [row["policy"] for row in printed["rows"]] == [
+        "recorded",
+        *(p.name for p in simulator.POLICIES),
+    ]
+
+
+def test_the_tool_leads_with_the_check_and_exits_1_when_the_ledger_disagrees(capsys):
+    lines = [*THREE, _ledger("10002", 330, 900), _ledger("10003", 345, 900)]
+    assert land_replay.main(WINDOW, lambda start, end: lines) == FAILED
+    out = capsys.readouterr().out.splitlines()
+    assert "tickets-6 does not reproduce the ledger's turn_wait" in out[0]
+    assert "(600 s against 1800 s over 2 landings)" in out[0]
+    assert out[2].split() == "recorded 600 300 300 300 310 310 3 31.3 12 25".split()
 
 
 def test_a_query_that_fills_lokis_limit_is_refused():
