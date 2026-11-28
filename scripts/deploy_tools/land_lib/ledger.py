@@ -67,6 +67,8 @@ class Ledger:
         super().__setattr__(name, value)
 
 
+# The event of the annotation line, which the Landings board selects with `|= "event=landing"`.
+EVENT = "landing"
 # The machine line land.sh prints just above its `VERDICT:` line. `detach.result_in` reads it.
 RESULT_PREFIX = "LAND-RESULT:"
 
@@ -107,7 +109,7 @@ def annotation_line(ledger: Ledger, rc: int, total: float) -> str:
     """The logfmt record, quoted by `host_lib.logfmt`; an unreached stamp leaves its field empty."""
     return logfmt(
         {
-            "event": "landing",
+            "event": EVENT,
             "pr": ledger.pr or "unknown",
             "sha": ledger.merge_sha[:8],
             "verdict": ledger.verdict or "aborted",
