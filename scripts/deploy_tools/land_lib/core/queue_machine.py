@@ -81,8 +81,8 @@ def _turn(queue: QueueState) -> list[Grant]:
     return [Turn()] if first else []
 
 
-def _members(queue: QueueState) -> list[Grant]:
-    """The drafts the holder stacks, oldest ticket first, up to the batch's cap.
+def _members(queue: QueueState, max_stacked: int) -> list[Grant]:
+    """The drafts the holder stacks, oldest ticket first, up to `max_stacked` PRs a batch.
 
     It asks for the kind of one place at a time, in stacking order, and of no place past
     the cap, so the holder reads no PR's files it will not stack.
@@ -96,7 +96,7 @@ def _members(queue: QueueState) -> list[Grant]:
         if place.kind is None:
             return [*grants, ReadKind(place)]
         grants.append(Stack(place))
-        if len(grants) == MAX_STACKED - 1:
+        if len(grants) == max_stacked - 1:
             break
     return grants
 
@@ -168,8 +168,13 @@ def _merge(queue: QueueState) -> Grant:
     return Merge()
 
 
-def schedule(queue: QueueState) -> list[Grant]:
+def schedule(queue: QueueState, max_stacked: int = MAX_STACKED) -> list[Grant]:
     """What the landing at `queue.me` may do now, by what it asks for.
+
+    Args:
+        queue: The queue as the landing has read it.
+        max_stacked: How many PRs a batch holds, the holder's own included. The replay
+            simulator (`sim/replay.py`) sets it to compare batch sizes.
 
     Returns:
         For `Asks.TURN`, a `Turn` or nothing. For `Asks.MEMBERS`, a `Stack` for each draft
@@ -180,5 +185,5 @@ def schedule(queue: QueueState) -> list[Grant]:
     if queue.asks is Asks.TURN:
         return _turn(queue)
     if queue.asks is Asks.MEMBERS:
-        return _members(queue)
+        return _members(queue, max_stacked)
     return [_merge(queue)]

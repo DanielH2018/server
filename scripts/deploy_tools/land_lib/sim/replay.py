@@ -1,0 +1,408 @@
+"""Replay a window's landings through `queue_machine.schedule` under a policy, to compare policies.
+
+The replay holds no rule of the queue. Each poll of a waiting landing asks `schedule` for the
+turn, as `turn._wait` does, and each holder with a draft asks it for the drafts to stack, as
+`batch._members` does. A `Policy` changes only what a landing reads, how it hears of a grant,
+and the batch size `schedule` is given:
+
+- `tickets` reads every other fresh ticket, as the queue has done since 2026-11-28 14:52 UTC;
+- `race` reads none, so every poll that finds the turn free takes it, as before then;
+- `pushed` hears of its grant the moment the turn frees, as a coordinator daemon would push
+  it, so no poll gap passes between a release and the next take;
+- `pipelined` lets a second holder take the turn while the first one's run is in flight. Its
+  run tests on top of the first batch, it merges no sooner than the first one gives the
+  turn back, and a red first batch makes it run again from that moment. `schedule` holds no
+  such rule yet: this is the candidate policy of slice 7.
+
+What the replay takes from the record (`sim/records.py`) and what it decides:
+
+- Each landing asks first at its recorded time, and asks again its recorded gap after the
+  ask before it ended. Its polls fall every `MERGE_POLL_S` from its ask.
+- A holder holds the turn as long as the record shows. An ask that the record shows stacked
+  holds it for the median of the window's draft holds when the replay leaves it to hold the
+  turn itself, and an ask that never held and never merged gives the turn back at once.
+- A batch is green when every PR in it merged in the record. A red batch sends its members
+  back to the line to land alone, and a green holder runs its own draft once more.
+- The records name no PR's files, so every draft is stackable, no merge is asked for, and a
+  yield for a serial landing or a rate limit replays as its recorded gap.
+
+The turn wait counts whole polls, as `turn._wait` counts it into the ledger's `turn_wait`.
+"""
+
+import heapq
+import itertools
+import math
+from dataclasses import dataclass, field
+
+from deploy_tools.land_lib.core import queue_machine
+from deploy_tools.land_lib.core.queue_state import (
+    Asks,
+    Kind,
+    Place,
+    QueueState,
+    Stack,
+    Turn,
+)
+from deploy_tools.land_lib.options import MERGE_POLL_S
+from deploy_tools.land_lib.sim.records import Ask, Landing
+
+# The hosted jobs one CI run keeps busy at its peak: 9 to 12 for a batch run
+# (docs/landing-architecture.md, *The plan, in slices*), so the replay counts the top of that.
+JOBS_PER_RUN = 12
+# How far the replayed total turn wait may fall from the recorded one, under the policy that
+# ran, before the replay reads as not reproducing its window.
+TOLERANCE = 0.10
+
+
+@dataclass(frozen=True)
+class Policy:
+    """One way of serving the turn: what a landing reads, how a grant reaches it, the batch.
+
+    Attributes:
+        depth: How many holders may hold the turn at once, each with its run in flight.
+    """
+
+    name: str
+    tickets: bool = True
+    pushed: bool = False
+    max_stacked: int = queue_machine.MAX_STACKED
+    depth: int = 1
+
+
+POLICIES = (
+    Policy(f"tickets-{queue_machine.MAX_STACKED}"),
+    Policy("tickets-4", max_stacked=4),
+    Policy(f"race-{queue_machine.MAX_STACKED}", tickets=False),
+    Policy(f"pushed-{queue_machine.MAX_STACKED}", pushed=True),
+    Policy(f"pipelined-{queue_machine.MAX_STACKED}", depth=2),
+)
+
+
+@dataclass(frozen=True)
+class Take:
+    """One take of the turn: who took it, when it asked, and the drafts it stacked."""
+
+    pr: str
+    asked: float
+    taken: float
+    released: float
+    stacked: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class Day:
+    """What a window of landings came to, recorded or replayed.
+
+    Attributes:
+        takes: Every take of the turn, in the order taken.
+        waits: The turn wait of each landing that asked for the turn, in seconds of whole polls.
+        merges: When each PR merged.
+        runs: The start and end of each CI run, in the turn and outside it.
+    """
+
+    name: str
+    takes: tuple[Take, ...]
+    waits: tuple[int, ...]
+    merges: tuple[float, ...]
+    runs: tuple[tuple[float, float], ...]
+
+
+def counted(seconds: float, poll: int = MERGE_POLL_S) -> int:
+    """`seconds` of waiting as `turn._wait` counts them: whole polls slept."""
+    return poll * int((seconds + 0.001) // poll)
+
+
+def recorded(landings: list[Landing]) -> Day:
+    """The window as its records show it."""
+    takes, merges, runs = [], [], []
+    for landing in landings:
+        runs.extend(landing.own_runs)
+        for ask in landing.asks:
+            taken = ask.asked + ask.queued
+            if ask.held is not None:
+                takes.append(Take(landing.pr, ask.asked, taken, taken + ask.held))
+                if ask.testing:
+                    runs.append((taken + ask.lead, taken + ask.lead + ask.testing))
+            if ask.merged:
+                merges.append(taken + (ask.held or 0.0))
+    return Day(
+        "recorded",
+        tuple(sorted(takes, key=lambda t: t.taken)),
+        tuple(sum(counted(a.queued) for a in la.asks) for la in landings if la.asks),
+        tuple(sorted(merges)),
+        tuple(runs),
+    )
+
+
+# A release at the same moment as a poll goes first, so the poll can find the turn free.
+_ORDER = {"release": 0, "ask": 1, "poll": 2}
+
+
+@dataclass(eq=False)
+class _Waiter:
+    """One landing as the replay moves it: the ask it is in and what it has waited."""
+
+    landing: Landing
+    ticket: int
+    index: int = 0
+    asked: float = 0.0
+    waited: int = 0
+    draft: bool = False
+    batch: "_Batch | None" = None
+
+    @property
+    def ask(self) -> Ask:
+        return self.landing.asks[self.index]
+
+    def place(self, policy: Policy) -> Place:
+        head = self.landing.pr if self.draft else ""
+        return Place(
+            self.landing.pr, head, self.ticket if policy.tickets else 0, Kind.OTHER
+        )
+
+
+@dataclass(eq=False)
+class _Batch:
+    """The drafts one holder stacked, when it gives the turn back, and whether it has."""
+
+    members: list[_Waiter]
+    green: bool
+    released: float = 0.0
+    settled: bool = False
+
+
+@dataclass
+class _Replay:
+    policy: Policy
+    hold_for_stacked: float
+    events: list[tuple[float, int, int, str, _Waiter]] = field(default_factory=list)
+    line: list[_Waiter] = field(default_factory=list)
+    holders: list[_Waiter] = field(default_factory=list)
+    takes: list[Take] = field(default_factory=list)
+    merges: list[float] = field(default_factory=list)
+    runs: list[tuple[float, float]] = field(default_factory=list)
+    _seq: itertools.count = field(default_factory=itertools.count)
+
+    def at(self, when: float, what: str, waiter: _Waiter) -> None:
+        heapq.heappush(self.events, (when, _ORDER[what], next(self._seq), what, waiter))
+
+    def run(self) -> None:
+        while self.events:
+            when, _, _, what, waiter = heapq.heappop(self.events)
+            handle = {
+                "ask": self._on_ask,
+                "poll": self._on_poll,
+                "release": self._on_release,
+            }
+            handle[what](when, waiter)
+
+    def _on_ask(self, now: float, waiter: _Waiter) -> None:
+        waiter.asked, waiter.draft = now, waiter.ask.draft or waiter.ask.held is None
+        self.line.append(waiter)
+        if self.policy.pushed:
+            self._push(now)
+        else:
+            self._on_poll(now, waiter)
+
+    def _on_poll(self, now: float, waiter: _Waiter) -> None:
+        if self._heard(now, waiter):
+            return
+        if self._free() and waiter.batch is None and self._first(waiter):
+            self._take(now, waiter)
+        else:
+            self.at(now + MERGE_POLL_S, "poll", waiter)
+
+    def _heard(self, now: float, waiter: _Waiter) -> bool:
+        """Whether the waiter's batch has settled; it then leaves the line merged, or stays alone."""
+        batch = waiter.batch
+        if batch is None or not batch.settled:
+            return False
+        waiter.batch = None
+        if not batch.green:
+            waiter.draft = False
+            return False
+        self._leave(now, waiter)
+        return True
+
+    def _first(self, waiter: _Waiter) -> bool:
+        others = tuple(
+            w.place(self.policy)
+            for w in self.line
+            if w is not waiter and not (w.batch and w.batch.settled and w.batch.green)
+        )
+        state = QueueState(
+            waiter.place(self.policy), Asks.TURN, others if self.policy.tickets else ()
+        )
+        return any(isinstance(g, Turn) for g in queue_machine.schedule(state))
+
+    def _free(self) -> bool:
+        return len(self.holders) < self.policy.depth
+
+    def _push(self, now: float) -> None:
+        if not self._free():
+            return
+        for waiter in list(self.line):
+            self._heard(now, waiter)
+        for waiter in sorted(self.line, key=lambda w: (w.ticket, w.landing.pr)):
+            if waiter.batch is None and self._first(waiter):
+                self._take(now, waiter)
+                return
+
+    def _leave(self, now: float, waiter: _Waiter) -> None:
+        self.line.remove(waiter)
+        waiter.waited += (
+            int(now - waiter.asked)
+            if self.policy.pushed
+            else counted(now - waiter.asked)
+        )
+
+    def _take(self, now: float, waiter: _Waiter) -> None:
+        self._leave(now, waiter)
+        ahead = self.holders[-1].batch if self.holders else None
+        self.holders.append(waiter)
+        ask = waiter.ask
+        hold, lead, testing = ask.held, ask.lead, ask.testing
+        if hold is None:
+            hold = self.hold_for_stacked if ask.merged else 0.0
+            lead, testing = 0.0, hold
+        members = self._stack(waiter) if waiter.draft else []
+        if testing:
+            self.runs.append((now + lead, now + lead + testing))
+        batch = _Batch(members, ask.merged and all(m.ask.merged for m in members))
+        if members and not batch.green and ask.merged:
+            self.runs.append((now + hold, now + hold + testing))
+            hold += testing
+        batch.released = now + hold
+        if ahead and ahead.green:
+            batch.released = max(batch.released, ahead.released + hold - lead - testing)
+        elif ahead:
+            self.runs.append((ahead.released + lead, ahead.released + lead + testing))
+            batch.released = ahead.released + hold
+        for member in members:
+            member.batch = batch
+        waiter.batch = batch
+        stacked = tuple(m.landing.pr for m in members)
+        self.takes.append(
+            Take(waiter.landing.pr, waiter.asked, now, batch.released, stacked)
+        )
+        self.at(batch.released, "release", waiter)
+
+    def _stack(self, holder: _Waiter) -> list[_Waiter]:
+        drafts = {w.landing.pr: w for w in self.line if w.draft and w.batch is None}
+        state = QueueState(
+            holder.place(self.policy),
+            Asks.MEMBERS,
+            tuple(w.place(self.policy) for w in drafts.values()),
+        )
+        grants = queue_machine.schedule(state, max_stacked=self.policy.max_stacked)
+        return [drafts[g.place.pr] for g in grants if isinstance(g, Stack)]
+
+    def _on_release(self, now: float, waiter: _Waiter) -> None:
+        self.holders.remove(waiter)
+        batch = waiter.batch
+        waiter.batch = None
+        if batch is not None:
+            batch.settled = True
+            if batch.green:
+                self.merges.extend(now for _ in batch.members)
+        if waiter.ask.merged:
+            self.merges.append(now)
+        elif waiter.index + 1 < len(waiter.landing.asks):
+            waiter.index += 1
+            self.at(now + waiter.ask.gap, "ask", waiter)
+        if self.policy.pushed:
+            self._push(now)
+
+
+def _median(values: list[float]) -> float:
+    ordered = sorted(values)
+    return ordered[len(ordered) // 2] if ordered else 0.0
+
+
+def replay(landings: list[Landing], policy: Policy) -> Day:
+    """The window's landings served by `policy`, from their recorded asks."""
+    holds = [
+        a.held for la in landings for a in la.asks if a.draft and a.held is not None
+    ]
+    sim = _Replay(policy, _median(holds))
+    waiters = []
+    for landing in landings:
+        if not landing.asks:
+            continue
+        waiter = _Waiter(landing, ticket=int(landing.asks[0].asked * 1000))
+        waiters.append(waiter)
+        sim.at(landing.asks[0].asked, "ask", waiter)
+    sim.run()
+    runs = [run for la in landings for run in la.own_runs] + sim.runs
+    return Day(
+        policy.name,
+        tuple(sim.takes),
+        tuple(w.waited for w in waiters),
+        tuple(sorted(sim.merges)),
+        tuple(runs),
+    )
+
+
+def peak(runs: tuple[tuple[float, float], ...]) -> int:
+    """The most runs in flight at one moment."""
+    edges = sorted([(start, 1) for start, _ in runs] + [(end, -1) for _, end in runs])
+    best = live = 0
+    for _, step in edges:
+        live += step
+        best = max(best, live)
+    return best
+
+
+def _rank(values: list[int], q: float) -> int:
+    ordered = sorted(values)
+    return ordered[max(0, math.ceil(q * len(ordered)) - 1)] if ordered else 0
+
+
+@dataclass(frozen=True)
+class Figures:
+    """The figures that compare policies over one window.
+
+    Attributes:
+        turn_wait_s: Every landing's turn wait, summed.
+        poll_gap_s: The seconds the turn stood free while the landing that took it next
+            waited, which a pushed grant removes.
+        peak_jobs: The most CI runs in flight at one moment, times `JOBS_PER_RUN`.
+    """
+
+    policy: str
+    turn_wait_s: int
+    wait_p50_s: int
+    wait_p90_s: int
+    wait_max_s: int
+    merges: int
+    merges_per_h: float
+    peak_jobs: int
+    poll_gap_s: int
+
+    def reproduces(self, record: "Figures") -> bool:
+        """Whether this replay's total turn wait is within `TOLERANCE` of `record`'s."""
+        return (
+            abs(self.turn_wait_s - record.turn_wait_s) <= TOLERANCE * record.turn_wait_s
+        )
+
+
+def figures(day: Day) -> Figures:
+    """What `day` came to, by the figures that compare policies."""
+    gaps, free = [], -math.inf
+    for take in day.takes:
+        gaps.append(max(0.0, take.taken - max(free, take.asked)))
+        free = max(free, take.released)
+    first = min((t.asked for t in day.takes), default=0.0)
+    span_h = (max(day.merges, default=first) - first) / 3600
+    waits = list(day.waits)
+    return Figures(
+        policy=day.name,
+        turn_wait_s=sum(waits),
+        wait_p50_s=_rank(waits, 0.5),
+        wait_p90_s=_rank(waits, 0.9),
+        wait_max_s=max(waits, default=0),
+        merges=len(day.merges),
+        merges_per_h=round(len(day.merges) / span_h, 2) if span_h > 0 else 0.0,
+        peak_jobs=peak(day.runs) * JOBS_PER_RUN,
+        poll_gap_s=int(sum(gaps)),
+    )
