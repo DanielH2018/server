@@ -526,9 +526,11 @@ poll makes in the turn, counted through the merge wait's fakes, are below. A hea
   check-runs again. That is up to 6 core calls and 1 GraphQL call (the commits) a poll, or
   2,160 core calls an hour. That loop lasts while GitHub's checks lag the green read, which
   took a median of one 30 s poll. A member's wait ends at `batch.MEMBER_TIMEOUT_S`, so one
-  member spends at most 360 such calls. The loop makes 6 merge calls a minute and at most
-  60 in a member's wait. GitHub's secondary limits allow 80 content-creating requests a
-  minute and 500 an hour (`docs/github-quota.md`).
+  member spends at most 360 such calls. The holder's own merge wait runs to `merge_timeout`
+  instead, unless a check GitHub never finishes ends it after `stuck_checks.AFTER_S`.
+- **The merge `PUT`s of that loop** are 6 a minute and 360 an hour, against 120 an hour at
+  30 s. GitHub's secondary limits allow 80 content-creating requests a minute and 500 an
+  hour, shared with every other write the identity makes (`docs/github-quota.md`).
 
 ### The run waits on one job, not on runners
 
