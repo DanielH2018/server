@@ -316,6 +316,8 @@ def _read(ln: Landing, lock: Locker, asked: QueueState, fact: Fact) -> QueueStat
             )
         case Fact.PAST_MERGE:
             return replace(asked, past_merge=_held_by_another(lock, SLOT_NAMES))
+        case Fact.AHEAD | Fact.JOBS | Fact.MASTER:
+            raise ValueError(f"no rule for a merge reads {fact}")
 
 
 def _decided(ln: Landing, lock: Locker, asked: QueueState) -> tuple[QueueState, Grant]:
@@ -459,7 +461,7 @@ def _bar_after_waits(ln: Landing, head: str, in_turn_waits: bool) -> Bar | None:
     Returns:
         The bar the PR still has, or None when nothing bars it.
     """
-    kind, lock = _kind(ln, head), _lock_of(ln)
+    kind, lock = _kind(ln, head), lock_of(ln)
     bar = _ask(ln, kind, lock)
     while bar is not None:
         if bar.clears in _OUT_OF_TURN:
@@ -479,7 +481,8 @@ def _kind(ln: Landing, head: str) -> Kind:
     return Kind.UNREAD if paths is None else live_limit.kind(paths)
 
 
-def _lock_of(ln: Landing) -> Locker:
+def lock_of(ln: Landing) -> Locker:
+    """The call that locks one of the named files beside the turn's lock, as `ln` reaches them."""
     return ln.tools.try_slot or _locker(ln.tools.hostname())
 
 
@@ -489,7 +492,7 @@ def bar_member(member: Landing, head: str) -> str:
     The holder merges its members before any of them holds a slot, so inside the weekly
     reboot's no-promotion window a k8s PR joins no batch: it waits out the window alone.
     """
-    bar = _ask(member, _kind(member, head), _lock_of(member), stacked=True)
+    bar = _ask(member, _kind(member, head), lock_of(member), stacked=True)
     return bar.why if bar else ""
 
 

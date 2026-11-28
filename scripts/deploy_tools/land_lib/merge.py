@@ -322,11 +322,13 @@ def _start_run(
         if draft:
             _mark_ready(ln)
         return "", in_turn, queued
-    updated = stale_base.update_for_run(ln, head, draft)
+    updated, made = stale_base.update_for_run(ln, head, draft)
     # Marked ready only after the update, so the one run starts on the updated head, not one the
     # update's push cancels.
     if draft:
         _mark_ready(ln)
+    if made:
+        ln.announce_run(made)
     return (head if updated else ""), in_turn, queued
 
 

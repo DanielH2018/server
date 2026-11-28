@@ -364,7 +364,7 @@ that master moved past gives the turn back and rejoins the line as a draft. A ba
 member's rate-limit wait gives the holder's turn back too, and ends the batch: while it forms,
 the holder lands its PR alone, and while it merges, that member and the ones after it land
 alone. A holder that cannot take the turn back after its own wait ends its batch the same way
-(`scripts/deploy_tools/land_lib/batch.py:_wait_without_turn`).
+(`scripts/deploy_tools/land_lib/batch_members.py:_wait_without_turn`).
 
 **A rate-limit wait ends at the quota's reset**, not at the wait computed when the call
 failed. It re-reads the quota every `RECHECK_S`
@@ -414,6 +414,18 @@ jobs. Every landing that merges its PR directly takes the turn.
   drafts wait in the line for the next holder to stack. Otherwise each of them prints `a
   batch that tested PR #N was not green; it lands alone`, leaves the line and gets a run of
   its own.
+- One waiting draft at a time starts its batch's run before its turn, under the `next`
+  grant (`land_lib/core/queue_machine.py:schedule`, `land_lib/next_grant.py`). The holder
+  of the turn writes the commit its run tests beside the line, and the oldest draft outside
+  the holder's batch stacks its own batch on that commit, while the run fits under GitHub's
+  20-job cap. Its log prints `holding the next grant: started the run of #N ... before the
+  turn`. It merges nothing until it holds the turn. Then it prints `keeping the run` when
+  master holds the tree the run was stacked on, and merges its batch. Otherwise it prints
+  `the run PR #N started before its turn stands for nothing: ...; the batch is stacked
+  again`, and forms its batch on master as any holder does. `LAND_BATCH=0` turns this off
+  with batches. To see who holds the grant, read
+  `/run/lock/homelab-land-line/tip.<uid>` and `/proc/locks` on daniel-box; the deploy UI
+  does not show it ([#10763](https://github.com/DanielH2018/server/issues/10763)).
 - A holder tells a draft in the line that it conflicts with master. A draft that GitHub
   reads as `CONFLICTING`, or that does not stack and then does not merge onto master by
   itself on a throwaway branch, gets `conflict` in its place (`batch._stack`). Its landing

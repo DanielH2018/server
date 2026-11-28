@@ -2,7 +2,8 @@
 
 Each is a predicate over plain values, and the Hypothesis state machine in
 `scripts/deploy_tools/tests/land_merge/test_land_queue_machine.py` checks every one after every
-step it drives through `queue_machine.schedule`.
+step it drives through `queue_machine.schedule`. The machine in `test_land_next_grant.py`
+checks the three that the `next` grant bears on.
 """
 
 from collections.abc import Collection, Iterable, Sequence
@@ -60,3 +61,37 @@ def no_overtaking(taker: Place, ready: Iterable[Place]) -> bool:
         ready: The places of the other live landings that could use the turn now.
     """
     return all((taker.ticket, taker.pr) < (p.ticket, p.pr) for p in ready)
+
+
+def next_holder_merges_nothing(merging: str, next_holder: str) -> bool:
+    """The landing that holds the `next` grant is not the one that merges.
+
+    Args:
+        merging: The PR of the landing that makes the merge.
+        next_holder: The PR of the landing that holds the grant, or "" when none does.
+    """
+    return merging != next_holder
+
+
+def merge_makes_a_tested_tree[Tree](made: Tree, tested: Collection[Tree]) -> bool:
+    """The *Tested-tree merge* invariant, for a merge under the batch's label.
+
+    A PR its batch's run stands for merges with no run of its own, so the tree its merge
+    makes must be one a green run recorded.
+
+    Args:
+        made: The tree master holds after the merge.
+        tested: Every tree a green run recorded.
+    """
+    return made in tested
+
+
+def run_fits_under_the_cap(jobs: int, run_peak: int, cap: int) -> bool:
+    """A run that starts under the `next` grant fits beside the jobs in flight.
+
+    Args:
+        jobs: The CI jobs queued or running when the run starts.
+        run_peak: The most jobs one run keeps in flight.
+        cap: The concurrent jobs GitHub runs.
+    """
+    return jobs + run_peak <= cap

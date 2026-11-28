@@ -306,6 +306,8 @@ def _failed(queue: QueueState, fact: Fact) -> QueueState:
             return replace(queue, serial_lock=_FAILED.serial_lock)
         case Fact.PAST_MERGE:
             return replace(queue, past_merge=_FAILED.past_merge)
+        case Fact.AHEAD | Fact.JOBS | Fact.MASTER:
+            raise ValueError(f"no rule for a merge reads {fact}")
 
 
 def _asked_in_order(kind: Kind, queue: QueueState) -> list[Grant]:

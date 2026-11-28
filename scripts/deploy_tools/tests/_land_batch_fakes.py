@@ -33,6 +33,10 @@ def head_of(pr: str) -> str:
     return f"{int(pr):040x}"
 
 
+def _tree_id(tree: frozenset[str]) -> str:
+    return ",".join(sorted(tree))
+
+
 def _refused(status: int, message: str) -> subprocess.CalledProcessError:
     return subprocess.CalledProcessError(
         1, "gh", stderr=f"gh: {message} (HTTP {status})"
@@ -99,12 +103,35 @@ class GitHub:
         # The PRs whose own run, on their head alone, is red.
         self._own_red = set(own_red)
         self._commits = 0
+        # Each commit's tree, as the heads merged into it. A commit not made here is a PR's
+        # head, whose tree is that head.
+        self.trees: dict[str, frozenset[str]] = {MASTER: frozenset()}
+        # The jobs not finished in each run that is queued or in progress, by the run's id.
+        self.live_jobs: dict[int, int] = {}
         # The shared fakes' record of every call the model handed on to them.
         self.calls: list = []
 
-    def _commit(self) -> str:
+    def _commit(self, parent: str, head: str) -> str:
         self._commits += 1
-        return f"{self._commits:x}".rjust(40, "c")
+        commit = f"{self._commits:x}".rjust(40, "c")
+        self.trees[commit] = self.tree(parent) | {head}
+        return commit
+
+    def tree(self, commit: str) -> frozenset[str]:
+        return self.trees.get(commit, frozenset({commit}))
+
+    def tip_of(self, *prs: str) -> str:
+        """The tip of a batch of `prs` that another landing stacked on master."""
+        tip = self.master
+        for pr in prs:
+            tip = self._commit(tip, head_of(pr))
+        return tip
+
+    def merge_outside(self, *prs: str) -> None:
+        """Another landing merges `prs` into master."""
+        self.master = self.tip_of(*prs)
+        for pr in set(prs) & set(self.prs):
+            self.prs[pr]["state"] = "MERGED"
 
     def _pr_of(self, head: str) -> str | None:
         return next((n for n, p in self.prs.items() if p["headRefOid"] == head), None)
@@ -138,6 +165,14 @@ class GitHub:
             }
         if path == "git/ref/heads/master":
             return {"sha": self.master}
+        if path == "commits/master":
+            return {"sha": self.master, "tree": _tree_id(self.tree(self.master))}
+        if path.startswith("git/commits/"):
+            return {"tree": _tree_id(self.tree(path.removeprefix("git/commits/")))}
+        if path.startswith("actions/runs?status="):
+            return list(self.live_jobs) if "status=in_progress" in path else []
+        if path.startswith("actions/runs/"):
+            return self.live_jobs[int(path.split("/")[2])]
         if (method, path) == ("POST", "git/refs"):
             name = sent["ref"].removeprefix("refs/heads/")
             self.branches[name] = sent["sha"]
@@ -153,8 +188,9 @@ class GitHub:
             ):
                 raise _refused(409, "Merge conflict")
             self.stacked[sent["base"]].append(sent["head"])
-            self.branches[sent["base"]] = self._commit()
-            return {"sha": self.branches[sent["base"]]}
+            tip = self._commit(self.branches[sent["base"]], sent["head"])
+            self.branches[sent["base"]] = tip
+            return {"sha": tip}
         if (method, path) == ("POST", "pulls"):
             self.batch_prs.append(sent)
             return {"number": 5000}
@@ -185,7 +221,7 @@ class GitHub:
                 raise _refused(405, "Pull Request is not mergeable")
             if sent["sha"] != self.prs[pr]["headRefOid"]:
                 raise _refused(409, "Head branch was modified")
-            self.master = self._commit()
+            self.master = self._commit(self.master, sent["sha"])
             self.prs[pr].update(state="MERGED", mergeCommit={"oid": self.master})
             self.merged.append(pr)
         else:

@@ -427,6 +427,31 @@ def test_main_records_the_batch_its_body_names_and_exits_zero(
     assert "recorded #1" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("ahead_merged", [True, False])
+def test_a_batch_stacked_on_another_records_its_own_members_once_that_one_merged(
+    tmp_path, monkeypatch, capsys, ahead_merged
+):
+    """#2's batch was stacked on #1's, so its run tested the tree that holds both."""
+    checkout, base, heads, trees = _batch(tmp_path)
+    monkeypatch.chdir(checkout)
+    monkeypatch.setenv(tested_tree.BODY_ENV, "Members: #2\nStacked on: #1\n")
+    posted = []
+    argv = ["record-batch", "--repo", REPO_NAME, "--base", base]
+    argv += ["--tested-tree", trees[-1], "--run-url", RUN_URL]
+    ahead = {**_pull(heads[0], state="closed"), "merged": ahead_merged}
+
+    def get(path: str) -> JsonValue:
+        return [ahead, _pull(heads[1])][int(path.rsplit("/", 1)[1]) - 1]
+
+    assert tested_tree.main(argv, get, lambda *call: posted.append(call)) == 0
+    told = capsys.readouterr().out
+    if ahead_merged:
+        assert posted == _statuses(heads[1:], trees[1:])
+        assert told.startswith(f"recorded #2 {heads[1][:8]}")
+    else:
+        assert posted == [] and "nothing: #1 is not an open pull request" in told
+
+
 @pytest.mark.parametrize("body", [None, {"state": "success"}])
 def test_a_request_with_a_body_is_a_post_of_that_body_as_json(body):
     request = tested_tree._request("the-token", "repos/o/r/statuses/abc", body)

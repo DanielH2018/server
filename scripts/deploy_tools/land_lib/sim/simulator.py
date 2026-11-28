@@ -9,10 +9,12 @@ and the batch size `schedule` is given:
 - `race` reads none, so every poll that finds the turn free takes it, as before then;
 - `pushed` hears of its grant the moment the turn frees, as a coordinator daemon would push
   it, so no poll gap passes between a release and the next take;
-- `pipelined` lets a second holder take the turn while the first one's run is in flight. Its
-  run tests on top of the first batch, it merges no sooner than the first one gives the
-  turn back, and a red first batch makes it run again from that moment. `schedule` holds no
-  such rule yet: this is the candidate policy of slice 7.
+- `pipelined` gives a second landing the `next` grant, as `schedule` grants it, once the
+  holder's run has started. Its run tests on top of the holder's batch, it merges no sooner
+  than the holder gives the turn back, and a red batch ahead makes it run again from that
+  moment. It counts no job, so it is the gain with no cap on concurrent jobs;
+- `pipelined-capped` is the same, with the jobs in flight counted against
+  `queue_machine.JOB_CAP`, as the landing counts them before it starts a run under the grant.
 
 What the replay takes from the record (`sim/records.py`) and what it decides:
 
@@ -32,12 +34,14 @@ The turn wait counts whole polls, as `turn._wait` counts it into the ledger's `t
 import heapq
 import itertools
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from deploy_tools.land_lib.core import queue_machine
 from deploy_tools.land_lib.core.queue_state import (
     Asks,
     Kind,
+    Next,
     Place,
     QueueState,
     Stack,
@@ -46,9 +50,10 @@ from deploy_tools.land_lib.core.queue_state import (
 from deploy_tools.land_lib.options import MERGE_POLL_S
 from deploy_tools.land_lib.sim.records import Ask, Landing
 
-# The hosted jobs one CI run keeps busy at its peak: 9 to 12 for a batch run
-# (docs/landing-architecture.md, *The plan, in slices*), so the replay counts the top of that.
-JOBS_PER_RUN = 12
+# The jobs one CI run keeps queued or running, by the seconds since it started. It is the
+# slowest of the full runs measured to shed its jobs, a run with a host change
+# (docs/landing-speed.md, *A run's jobs in flight*), so the replay overcounts a lighter run.
+RUN_JOBS = ((0, queue_machine.RUN_PEAK_JOBS), (200, 8), (220, 5), (260, 2))
 # How far the replayed turn wait may fall from the ledger's `turn_wait`, under the policy that
 # ran, before the replay reads as not reproducing its window.
 TOLERANCE = 0.10
@@ -59,7 +64,9 @@ class Policy:
     """One way of serving the turn: what a landing reads, how a grant reaches it, the batch.
 
     Attributes:
-        depth: How many holders may hold the turn at once, each with its run in flight.
+        depth: How many landings may have a batch's run in flight at once: the turn's
+            holder, and past 1 the landing that holds the `next` grant.
+        capped: Whether the `next` grant counts the jobs in flight against the job cap.
     """
 
     name: str
@@ -67,6 +74,7 @@ class Policy:
     pushed: bool = False
     max_stacked: int = queue_machine.MAX_STACKED
     depth: int = 1
+    capped: bool = False
 
 
 POLICIES = (
@@ -75,6 +83,7 @@ POLICIES = (
     Policy(f"race-{queue_machine.MAX_STACKED}", tickets=False),
     Policy(f"pushed-{queue_machine.MAX_STACKED}", pushed=True),
     Policy(f"pipelined-{queue_machine.MAX_STACKED}", depth=2),
+    Policy(f"pipelined-capped-{queue_machine.MAX_STACKED}", depth=2, capped=True),
 )
 
 
@@ -165,18 +174,25 @@ class _Waiter:
 
 @dataclass(eq=False)
 class _Batch:
-    """The drafts one holder stacked, when it gives the turn back, and whether it has."""
+    """The drafts one holder stacked, when it gives the turn back, and whether it has.
+
+    Attributes:
+        tip_at: When the holder publishes the tip its run tests: once the run has started
+            and the holder holds the turn. Never, for a holder that starts no run.
+    """
 
     members: list[_Waiter]
     green: bool
     released: float = 0.0
     settled: bool = False
+    tip_at: float = math.inf
 
 
 @dataclass
 class _Replay:
     policy: Policy
     hold_for_stacked: float
+    own_runs: tuple[tuple[float, float], ...]
     events: list[tuple[float, int, int, str, _Waiter]] = field(default_factory=list)
     line: list[_Waiter] = field(default_factory=list)
     holders: list[_Waiter] = field(default_factory=list)
@@ -209,7 +225,7 @@ class _Replay:
     def _on_poll(self, now: float, waiter: _Waiter) -> None:
         if self._heard(now, waiter):
             return
-        if self._free() and waiter.batch is None and self._first(waiter):
+        if self._free() and waiter.batch is None and self._granted(now, waiter):
             self._take(now, waiter)
         else:
             self.at(now + MERGE_POLL_S, "poll", waiter)
@@ -226,16 +242,35 @@ class _Replay:
         self._leave(now, waiter)
         return True
 
-    def _first(self, waiter: _Waiter) -> bool:
-        others = tuple(
+    def _others(self, waiter: _Waiter) -> tuple[Place, ...]:
+        return tuple(
             w.place(self.policy)
             for w in self.line
             if w is not waiter and not (w.batch and w.batch.settled and w.batch.green)
         )
-        state = QueueState(
-            waiter.place(self.policy), Asks.TURN, others if self.policy.tickets else ()
-        )
+
+    def _first(self, waiter: _Waiter) -> bool:
+        others = self._others(waiter) if self.policy.tickets else ()
+        state = QueueState(waiter.place(self.policy), Asks.TURN, others)
         return any(isinstance(g, Turn) for g in queue_machine.schedule(state))
+
+    def _granted(self, now: float, waiter: _Waiter) -> bool:
+        """Whether `waiter` may take the turn, or the `next` grant while a holder has it."""
+        if not self.holders:
+            return self._first(waiter)
+        ahead = self.holders[-1].batch
+        if ahead is None or now < ahead.tip_at:
+            return False
+        prs = (self.holders[-1].landing.pr, *(m.landing.pr for m in ahead.members))
+        runs = (*self.own_runs, *self.runs)
+        state = QueueState(
+            waiter.place(self.policy),
+            Asks.NEXT,
+            self._others(waiter),
+            ahead=prs,
+            jobs=jobs_at(runs, now) if self.policy.capped else 0,
+        )
+        return queue_machine.schedule(state) == [Next()]
 
     def _free(self) -> bool:
         return len(self.holders) < self.policy.depth
@@ -246,7 +281,7 @@ class _Replay:
         for waiter in list(self.line):
             self._heard(now, waiter)
         for waiter in sorted(self.line, key=lambda w: (w.ticket, w.landing.pr)):
-            if waiter.batch is None and self._first(waiter):
+            if waiter.batch is None and self._granted(now, waiter):
                 self._take(now, waiter)
                 return
 
@@ -275,6 +310,8 @@ class _Replay:
             self.runs.append((now + hold, now + hold + testing))
             hold += testing
         batch.released = now + hold
+        if testing:
+            batch.tip_at = max(now + lead, ahead.released if ahead else now)
         if ahead and ahead.green:
             batch.released = max(batch.released, ahead.released + hold - lead - testing)
         elif ahead:
@@ -328,7 +365,8 @@ def replay(landings: list[Landing], policy: Policy) -> Day:
     holds = [
         a.held for la in landings for a in la.asks if a.draft and a.held is not None
     ]
-    sim = _Replay(policy, _median(holds))
+    own_runs = tuple(run for la in landings for run in la.own_runs)
+    sim = _Replay(policy, _median(holds), own_runs)
     waiters = []
     for landing in landings:
         if not landing.asks:
@@ -337,7 +375,7 @@ def replay(landings: list[Landing], policy: Policy) -> Day:
         waiters.append(waiter)
         sim.at(landing.asks[0].asked, "ask", waiter)
     sim.run()
-    runs = [run for la in landings for run in la.own_runs] + sim.runs
+    runs = [*own_runs, *sim.runs]
     return Day(
         policy.name,
         tuple(sim.takes),
@@ -347,14 +385,18 @@ def replay(landings: list[Landing], policy: Policy) -> Day:
     )
 
 
-def peak(runs: tuple[tuple[float, float], ...]) -> int:
-    """The most runs in flight at one moment."""
-    edges = sorted([(start, 1) for start, _ in runs] + [(end, -1) for _, end in runs])
-    best = live = 0
-    for _, step in edges:
-        live += step
-        best = max(best, live)
-    return best
+def jobs_at(runs: Sequence[tuple[float, float]], now: float) -> int:
+    """The jobs the `runs` in flight at `now` keep queued or running, by `RUN_JOBS`."""
+    jobs = 0
+    for start, end in runs:
+        if start <= now < end:
+            jobs += next(n for age, n in reversed(RUN_JOBS) if now - start >= age)
+    return jobs
+
+
+def peak_jobs(runs: Sequence[tuple[float, float]]) -> int:
+    """The most jobs in flight at one moment. A run sheds jobs, so that is at a run's start."""
+    return max((jobs_at(runs, start) for start, _ in runs), default=0)
 
 
 def _rank(values: list[int], q: float) -> int:
@@ -373,7 +415,7 @@ class Figures:
             merging it sooner cuts the turn wait and leaves this alone.
         poll_gap_s: The seconds the turn stood free while the landing that took it next
             waited, which a pushed grant removes.
-        peak_jobs: The most CI runs in flight at one moment, times `JOBS_PER_RUN`.
+        peak_jobs: The most CI jobs in flight at one moment, each run counted by `RUN_JOBS`.
     """
 
     policy: str
@@ -439,6 +481,6 @@ def figures(day: Day) -> Figures:
         to_merge_p90_s=_rank(to_merge, 0.9),
         merges=len(day.merged),
         merges_per_h=round(len(day.merged) / span_h, 2) if span_h > 0 else 0.0,
-        peak_jobs=peak(day.runs) * JOBS_PER_RUN,
+        peak_jobs=peak_jobs(day.runs),
         poll_gap_s=int(sum(gaps)),
     )

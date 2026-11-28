@@ -63,7 +63,10 @@ in order (`land_lib/batch.py`). Your landing then prints `the landing that holds
 merged PR #N with its own` and goes on to the deploy and its verdict as usual. If that
 batch's run was red and the holder's own PR then passed alone, it prints `a batch that
 tested PR #N was not green; it lands alone` and gets a run of its own. When the holder's own
-PR was the red one, your landing waits on in the line. Neither is a fault. `LAND_BATCH=0` stops one landing forming a
+PR was the red one, your landing waits on in the line. Neither is a fault. A waiting
+landing may also print `holding the next grant: started the run of #N ... before the turn`:
+it started its batch's CI run early, stacked on the holder's, and merges nothing until its
+own turn (`land_lib/next_grant.py`). `LAND_BATCH=0` stops one landing forming a
 batch.
 
 `cc-wait` waits at most 570s per run. Exit 75 means the landing is still running: re-run only

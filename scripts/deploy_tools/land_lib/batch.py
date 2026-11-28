@@ -11,23 +11,30 @@ carries the `landing-batch` label when it is marked ready, so its own run asks w
 head has that record and skips every other job. Each squash merge makes the tree the batch
 tested, so master's run for it skips too (`docs/ci-throughput.md`, slice B3).
 
-The stack is built on GitHub, one `merges` call a head, so the landing pushes nothing and
-the same code serves both hosts. A merge commit there has two parents and a squash merge has
-one, and both make the same tree.
+The stack is built on GitHub, one `merges` call a head (`batch_github.py`), so the landing
+pushes nothing and the same code serves both hosts. A merge commit there has two parents and
+a squash merge has one, and both make the same tree.
 
-What a member is. A draft from the line, written there by a landing of this landing's own
-user, that this landing would have been allowed to land: `merge.arm_merge` runs on it with
-this landing's options, the landing policy included. Its own landing ran the same checks
-with its own options before it stood in the line. `queue_machine.schedule` names the drafts
-to stack, oldest first, and leaves a serial PR (`live_limit.kind`) in the line. A fork's
-branch is left there too. A member merges
-under its PR's title, whatever `--subject` its own landing was given.
+`batch_members.py` says what a member is and chooses the members. A member merges under its
+PR's title, whatever `--subject` its own landing was given.
+
+A run can start before the turn. The landing that holds the turn publishes the commit its
+run tests beside the line (`next_grant.py`): its batch's tip, or its own PR's head once the
+turn updated that branch from master. One waiting draft at a time holds the `next` grant
+(`start_ahead`), stacks its own batch on that commit and opens its pull request, so its run
+overlaps the holder's run and merges. It merges nothing under the grant. Once it holds the
+turn, `queue_machine.schedule` keeps that run only while master's tip holds the tree the run
+was stacked on, which is so once every PR of the batch ahead has merged and nothing else
+has (`_kept`). The batch then merges on that master commit as any batch does. Otherwise the
+run stands for nothing: a red batch ahead, a member of it that did not merge and a merge
+from outside the turn each leave master with another tree, and the landing stacks its batch
+again on the master of its turn.
 
 What the label must never do. A labelled run on a head that carries a record skips every
 job, and it compares no tree. So a PR is labelled only by the landing that is about to merge
 it, only at the head the batch stacked, and only while master is the commit that head was
 stacked on (`stale_base.batch_tested`). A PR that was labelled and marked ready and then did
-not merge gets a full run before anything else lands it (`_full_run`).
+not merge gets a full run before anything else lands it (`batch_github.full_run`).
 
 `LAND_BATCH=0` turns batches off for one landing. Such a landing forms none, and it can
 still be a member of another landing's batch.
@@ -62,421 +69,219 @@ When the turn cannot be handed over, the holder lands its PR alone.
 
 The time a batch takes. Its run counts in the holder's merge wait, which still ends inside
 two merge budgets. The members' merges come out of what that wait left of those two budgets,
-up to `MEMBER_TIMEOUT_S` each, so a batch adds nothing to what `LAND_DEADLINE` counts. A
+up to `batch_members.MEMBER_TIMEOUT_S` each, so a batch adds nothing to what `LAND_DEADLINE` counts. A
 member that would not fit lands alone.
 """
 
-import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from functools import partial
 
 
-from deploy_tools import await_ci
+from deploy_tools.land_lib import batch_github as hub
 from deploy_tools.land_lib import (
     classify,
     gh_read,
     line,
-    live_limit,
     merge,
+    next_grant,
     slots,
     stale_base,
     turn,
 )
+from deploy_tools.land_lib.batch_members import (
+    CONFLICTS_WITH_MASTER,
+    MEMBER_TIMEOUT_S,
+    Member,
+    TurnGivenBack,
+    answer,
+    choose,
+    kind_of,
+)
 from deploy_tools.land_lib.core import queue_machine
 from deploy_tools.land_lib.core.queue_state import (
     Asks,
-    Kind,
+    Fact,
+    Keep,
+    Next,
     Place,
     QueueState,
+    Read,
     ReadKind,
-    Stack,
 )
 from deploy_tools.land_lib.landing import BRANCH, Landing
 from deploy_tools.land_lib.outcome import Outcome, Verdict, say
 from deploy_tools.land_lib.core.landing_state import State
-from deploy_tools.land_lib.transitions import CHECKS, Transitions
-from lib.exit_codes import CI_GREEN, CI_PENDING, CI_RED
-from lib.json_types import JsonValue, as_object
-
-# The label a member carries while its own run stands in for the batch's (`ci.yml`'s `prove`).
-LABEL = "landing-batch"
-# The seconds the batch's one full run may take. A run can take 993 s under a saturated pool.
-RUN_TIMEOUT_S = 2700
-MEMBER_TIMEOUT_S = 600
-
-# What GitHub failing to answer looks like, for a call the batch makes.
-_GH_FAILED = (subprocess.CalledProcessError, subprocess.TimeoutExpired, ValueError)
 
 
 @dataclass
-class Member:
-    """A draft from the line that the batch tests after the holder's own PR.
+class Run:
+    """A batch's CI run: the branch it tests, and the wait on it so far.
 
     Attributes:
-        ln: A landing of the member's PR, armed with the holder's options.
-        head: The head its own landing stood in the line with.
+        tip: The branch's tip, which the run tests.
+        members: The drafts the branch stacks behind the holder's own.
+        on_tree: For a run started under the `next` grant, the tree of the commit the
+            branch was created on. "" for a run stacked on master's tip.
+        waited: The seconds the holder has waited on the run inside its turn.
     """
 
-    ln: Landing
-    head: str
+    branch: str
+    tip: str
+    members: list[Member]
+    on_tree: str = ""
+    waited: int = 0
 
-
-_CONFLICTS_WITH_MASTER = f"it conflicts with {BRANCH}"
 
 # Why a holder stops its batch once its own rate-limit wait could not take the turn back.
 _TURN_LOST = "this landing could not take the landing turn back after a rate-limit wait"
 
 
-class _TurnGivenBack(Outcome):
-    """A member's rate-limit wait gave the holder's landing turn back, which ends the batch."""
+def _named(numbers: Sequence[str]) -> str:
+    return " ".join(f"#{number}" for number in numbers)
 
 
-def _wait_without_turn[T](
-    holder: Landing, member: Landing, wait: Callable[[], T], reason: str
-) -> T:
-    """`wait()` for the PR `member` lands, with the turn `holder` holds given back meanwhile.
-
-    Raises:
-        _TurnGivenBack: always, once the wait returns.
-    """
-    holder.without_turn(wait, reason)
-    pr = member.opts.pr
-    why = f"PR #{pr}'s merge gave the landing turn back {reason}"
-    raise _TurnGivenBack(1, f"PR #{pr} — {why}", error=why)
-
-
-def members_line(numbers: list[str]) -> str:
+def members_line(numbers: Sequence[str]) -> str:
     """The line of the batch PR's body that names its PRs, as the batch's gate reads it."""
-    return "Members: " + " ".join(f"#{number}" for number in numbers)
+    return f"Members: {_named(numbers)}"
 
 
-def _api(ln: Landing, method: str, path: str, *fields: str, jq: str = "") -> JsonValue:
-    """One call to this repository's REST API; the decoded answer, or None for no body."""
-    args = ["api", "-X", method, f"repos/{{owner}}/{{repo}}/{path}"]
-    for field in fields:
-        args += ["-f", field]
-    return ln.tools.gh_json(*args, *(["--jq", jq] if jq else []))
-
-
-def _kind(ln: Landing, head: str) -> tuple[Kind, str]:
-    """What `ln`'s PR changes at `head`, and why that kind lands alone; "" when it stacks."""
-    try:
-        kind = live_limit.kind(ln.changed_paths(head))
-    except (gh_read.GhReadFailed, ValueError) as exc:
-        return Kind.UNREAD, f"its files could not be read ({exc})"
-    serial = kind is Kind.SERIAL
-    return kind, f"it changes {live_limit.SERIAL_WHAT}" if serial else ""
-
-
-def _unfit(member: Landing, head: str) -> str:
-    """Why the PR `member` lands cannot be stacked at `head`; "" when it can."""
-    view = member.view("isDraft,state,mergeable,headRefOid")
-    if view.get("state") != "OPEN" or view.get("isDraft") is not True:
-        return "it is no longer an open draft"
-    if view.get("headRefOid") != head:
-        return "its head moved after its landing stood in the line"
-    if view.get("mergeable") == "CONFLICTING":
-        return _CONFLICTS_WITH_MASTER
-    where = member.view("baseRefName,isCrossRepository")
-    if (
-        where.get("isCrossRepository") is not False
-        or where.get("baseRefName") != BRANCH
-    ):
-        return f"it is not a branch of this repository into {BRANCH}"
-    return ""
-
-
-def _member(ln: Landing, pr: str) -> Landing:
-    """A landing of the draft `pr` with `ln`'s options, to check and merge it in `ln`'s batch."""
-    opts = replace(ln.opts, pr=pr, subject="", merge_timeout=MEMBER_TIMEOUT_S)
-    member = Landing(opts, ln.tools, ln.classifier)
-    member.transitions = Transitions(pr, None)
-    member.step_out_of_turn = partial(_wait_without_turn, ln, member)
-    member.turn_lost = ln.turn_lost
-    member.holds_turn = ln.holds_turn
-    return member
-
-
-def _why_not[T](check: Callable[[], T], failed: Callable[[str], T]) -> T:
-    """What `check` returns, or `failed` of the error of the `Outcome` it raises.
-
-    Raises:
-        _TurnGivenBack: from `check`, which ends the batch.
-    """
-    try:
-        return check()
-    except _TurnGivenBack:
-        raise
-    except Outcome as exc:
-        return failed(exc.error)
-
-
-def _left_out(ln: Landing, member: Member, why: str) -> bool:
-    """Whether `why` leaves `member` out of `ln`'s batch; it says so, and answers a conflict."""
-    if not why:
-        return False
-    say(f"leaving PR #{member.ln.opts.pr} out of the batch: {why}")
-    if why == _CONFLICTS_WITH_MASTER:
-        _answer(ln, member, line.CONFLICT)
-    return True
-
-
-def _bars(member: Landing, head: str) -> str:
-    """Why `member`'s draft may not be stacked at `head`; "" when it may.
-
-    `schedule` has already granted its place in the batch.
-    """
-    why = _unfit(member, head) or slots.bar_member(member, head)
-    if not why:
-        merge.arm_merge(member)
-    if not why and member.pinned_head not in ("", head):
-        why = "the landing policy checked another head"
-    return why
-
-
-def _members(ln: Landing, head: str) -> list[Member]:
-    """The drafts in the line this landing may stack behind its own `head`, oldest first.
-
-    `queue_machine.schedule` names them: it decides the order and the cap, and leaves out a
-    PR that must land alone. This reads each draft's files as `schedule` asks for them, and
-    runs the checks outside the queue's rules (`_bars`) on each draft it grants.
-    """
-    try:
-        waiting = turn.waiting(ln)
-    except OSError as exc:
-        say(f"could not read the line for the landing turn ({exc}); no batch")
-        return []
-    if not waiting:
-        say(f"no batch: no other draft stands in the line behind PR #{ln.opts.pr}")
-        return []
-    # `_merge_members` merges a member only inside this landing's two merge budgets.
-    if ln.opts.merge_timeout < MEMBER_TIMEOUT_S:
-        say(
-            f"no batch: merge_timeout={ln.opts.merge_timeout}s is under the "
-            f"{MEMBER_TIMEOUT_S}s one member's merge may take"
-        )
-        return []
-    kind, why = _kind(ln, head)
-    queue = QueueState(Place(ln.opts.pr, head, kind=kind), Asks.MEMBERS, tuple(waiting))
-    # DECIDED: the landing's code is compared with master here, once, and not again before a
-    # member's merge. Until the last member merges, master moves only by this batch's own
-    # merges, so a member merges under the code and the policy that admitted it.
-    if queue_machine.schedule(queue):
-        why = classify.code_lags_master(ln)
-        if why and ln.hand_over_turn:
-            ln.hand_over_turn(
-                f"this landing holds the landing turn, and {why}; a landing of PR "
-                f"#{ln.opts.pr} from a checkout of origin/{BRANCH} takes the turn over to "
-                "test the drafts in the line"
-            )
-    if why:
-        say(f"no batch: PR #{ln.opts.pr} lands alone, because {why}")
-        return []
-    checked: dict[str, Member] = {}
-    members: list[Member] = []
-    while True:
-        stacked = {member.ln.opts.pr for member in members}
-        grant = next(
-            (
-                g
-                for g in queue_machine.schedule(queue)
-                if not (isinstance(g, Stack) and g.place.pr in stacked)
-            ),
-            None,
-        )
-        if isinstance(grant, ReadKind):
-            place = grant.place
-            member = checked[place.pr] = Member(_member(ln, place.pr), place.head)
-            say(
-                f"checking PR #{place.pr} from the line, as this landing checked its own PR"
-            )
-            kind, why = _why_not(
-                partial(_kind, member.ln, place.head), lambda why: (Kind.UNREAD, why)
-            )
-            _left_out(ln, member, why)
-            places = tuple(
-                replace(p, kind=kind) if p == place else p for p in queue.places or ()
-            )
-            queue = replace(queue, places=places)
-        elif isinstance(grant, Stack):
-            member = checked[grant.place.pr]
-            why = _why_not(partial(_bars, member.ln, member.head), str)
-            if _left_out(ln, member, why):
-                queue = replace(queue, unfit=queue.unfit | {grant.place.pr})
-                continue
-            # The merge wait ends, and merges nothing, if the head moves from the one stacked.
-            member.ln.pinned_head = member.ln.tested_head = member.head
-            members.append(member)
-        else:
-            return members
-
-
-def _merge_into(ln: Landing, branch: str, head: str, subject: str) -> str:
-    """Merge `head` into `branch` on GitHub; the new tip, or "" when it does not merge."""
-    try:
-        merged = _api(
-            ln,
-            "POST",
-            "merges",
-            f"base={branch}",
-            f"head={head}",
-            f"commit_message={subject}",
-            jq="{sha}",
-        )
-    except subprocess.CalledProcessError as exc:
-        if "HTTP 409" in (exc.stderr or ""):
-            return ""
-        raise
-    # GitHub answers a head the branch already holds with no body.
-    return str(as_object(merged, "a merge").get("sha") or "") if merged else ""
-
-
-def _drop_branch(ln: Landing, branch: str, may_be_gone: bool = False) -> None:
-    """Delete `branch`, which closes its pull request.
-
-    A failure is said, with the branch's name, unless `may_be_gone` allows for a branch that
-    was never there.
-    """
-    try:
-        _api(ln, "DELETE", f"git/refs/heads/{branch}")
-    except _GH_FAILED as exc:
-        if not may_be_gone:
-            say(
-                f"could not delete the batch's branch {branch} ({exc}); its pull request "
-                "stays open until the branch is deleted"
-            )
-
-
-def _master_tip(ln: Landing) -> str:
-    ref = ln.read(
-        lambda: _api(ln, "GET", f"git/ref/heads/{BRANCH}", jq="{sha: .object.sha}"),
-        "gh api git/ref",
-    )
-    return str(as_object(ref, BRANCH).get("sha") or "")
+def stacked_on_line(numbers: Sequence[str]) -> str:
+    """The line of the batch PR's body that names the PRs of the batch it is stacked on."""
+    return f"Stacked on: {_named(numbers)}"
 
 
 def _stack(
-    ln: Landing, branch: str, base: str, head: str, members: list[Member]
+    ln: Landing,
+    branch: str,
+    base: str,
+    head: str,
+    members: list[Member],
+    on_master: bool,
 ) -> str:
-    """Build `branch`: the master commit `base`, then `head`, then each member that merges.
+    """Build `branch`: the commit `base`, then `head`, then each member that merges.
 
     A member that conflicts with the PRs before it is removed from `members` and said.
+
+    Args:
+        on_master: Whether `base` is master's tip. A member that does not merge onto it by
+            itself then conflicts with master, and its place is answered `conflict`.
 
     Returns:
         The branch's tip, or "" when the holder's own head does not merge.
     """
     # An earlier landing of this PR may have left its branch behind.
-    _drop_branch(ln, branch, may_be_gone=True)
-    _api(ln, "POST", "git/refs", f"ref=refs/heads/{branch}", f"sha={base}")
-    tip = _merge_into(ln, branch, head, ln.direct_merge_subject)
+    hub.drop_branch(ln, branch, may_be_gone=True)
+    hub.api(ln, "POST", "git/refs", f"ref=refs/heads/{branch}", f"sha={base}")
+    tip = hub.merge_into(ln, branch, head, ln.direct_merge_subject)
     if not tip:
         return ""
     for member in list(members):
-        merged = _merge_into(ln, branch, member.head, member.ln.direct_merge_subject)
+        merged = hub.merge_into(ln, branch, member.head, member.ln.direct_merge_subject)
         if merged:
             tip = merged
             continue
         members.remove(member)
-        if _merges_onto(ln, f"{branch}-{member.ln.opts.pr}", base, member):
+        pr = member.ln.opts.pr
+        if not on_master or hub.merges_onto(ln, f"{branch}-{pr}", base, member.head):
             say(
-                f"leaving PR #{member.ln.opts.pr} out of the batch: it does not merge "
-                "onto the PRs stacked before it"
+                f"leaving PR #{pr} out of the batch: it does not merge onto the PRs "
+                "stacked before it"
             )
         else:
-            say(
-                f"leaving PR #{member.ln.opts.pr} out of the batch: {_CONFLICTS_WITH_MASTER}"
-            )
-            _answer(ln, member, line.CONFLICT)
+            say(f"leaving PR #{pr} out of the batch: {CONFLICTS_WITH_MASTER}")
+            answer(ln, member, line.CONFLICT)
     return tip
 
 
-def _merges_onto(ln: Landing, branch: str, base: str, member: Member) -> bool:
-    """Whether `member`'s head merges onto the master commit `base` by itself.
+def _open(
+    ln: Landing,
+    head: str,
+    base: str,
+    members: list[Member],
+    ahead: tuple[str, ...] = (),
+) -> Run | None:
+    """Stack `head` and `members` on the commit `base`, and open the batch's pull request.
 
-    Builds `branch` for the one merge and deletes it. A failed call reads as merging, so the
-    member waits on as it did before rather than ending on a guess.
-    """
-    try:
-        _api(ln, "POST", "git/refs", f"ref=refs/heads/{branch}", f"sha={base}")
-        try:
-            _api(
-                ln,
-                "POST",
-                "merges",
-                f"base={branch}",
-                f"head={member.head}",
-                "commit_message=conflict check",
-            )
-        finally:
-            _drop_branch(ln, branch, may_be_gone=True)
-    except subprocess.CalledProcessError as exc:
-        return "HTTP 409" not in (exc.stderr or "")
-    except _GH_FAILED:
-        return True
-    return True
-
-
-def _await_run(ln: Landing, tip: str) -> tuple[int, str]:
-    """Wait for the batch's run on `tip`, at the poll of a landing that holds the turn.
+    The pull request starts the batch's run. Its body names the PRs of the batch `ahead`,
+    whose tip `base` then is, so the run's gate can stack them first
+    (`scripts/dev/tested_tree.py`).
 
     Returns:
-        The seconds waited, and why the run is no green one, or "" when it is green.
+        The run, or None when nothing was opened: the landing's own head does not merge
+        onto `base`, or no member is left and `base` is master's tip, where the PR's own
+        run tests the same tree.
     """
-    waited = 0
-    while True:
-        try:
-            rc, said = ln.tools.await_ci(tip, 0, ln.transitions.counter(CHECKS))
-        except await_ci.RateLimitedError as exc:
-            rc, said = CI_PENDING, str(exc)
-        if rc == CI_GREEN:
-            return waited, ""
-        if rc == CI_RED:
-            return waited, f"its run is red ({said})"
-        if rc != CI_PENDING:
-            return waited, said
-        if waited >= RUN_TIMEOUT_S:
-            return waited, f"its run gave no verdict in {waited}s ({said})"
-        ln.tools.sleep(ln.opts.turn_poll)
-        waited += ln.opts.turn_poll
+    pr = ln.opts.pr
+    branch = f"queue/{pr}"
+    tip = _stack(ln, branch, base, head, members, on_master=not ahead)
+    if not tip:
+        onto = f"the batch of {_named(ahead)}" if ahead else BRANCH
+        say(f"no batch: PR #{pr}'s own head does not merge onto {onto}")
+    if not tip or not (members or ahead):
+        return None
+    numbers = [pr, *(member.ln.opts.pr for member in members)]
+    body = (
+        f"The landing of #{pr} tests these pull requests in one CI run, stacked in this "
+        "order. Each one is then squash-merged by itself, once that landing holds the "
+        "landing turn, and this pull request is closed unmerged.\n\n"
+        f"{members_line(numbers)}\n"
+    )
+    if ahead:
+        body += f"{stacked_on_line(ahead)}\n"
+    hub.api(
+        ln,
+        "POST",
+        "pulls",
+        f"title=Landing batch: {_named(numbers)}",
+        f"head={branch}",
+        f"base={BRANCH}",
+        f"body={body}",
+        jq="{number}",
+    )
+    return Run(branch, tip, members)
 
 
-def _label(ln: Landing, pr: str) -> None:
-    _api(ln, "POST", f"issues/{pr}/labels", f"labels[]={LABEL}")
+def _test(ln: Landing, run: Run, base: str, head: str) -> None:
+    """Wait for `run` in the turn, and settle the batch by its verdict.
 
-
-def _full_run(ln: Landing, pr: str) -> None:
-    """Take the label off `pr`, and give it a full CI run if it was marked ready.
-
-    A PR that was marked ready under the label has a run that skipped every job. Converting
-    it to draft and back starts a run with no label, which runs them all, so no later
-    landing merges the PR on the skipped one.
+    The landing publishes the run's tip first, so the landing that holds the `next` grant
+    can stack on it. On a green run the landing's `tested_on` and `tested_head` name the
+    master commit `base` and the head the batch stacked, its `batch` holds the members, and
+    its own PR carries the label for the run its ready flip starts. A run that is not green
+    splits the batch.
     """
-    try:
-        _api(ln, "DELETE", f"issues/{pr}/labels/{LABEL}")
-        now = _api(ln, "GET", f"pulls/{pr}", jq="{state, draft}")
-        seen = as_object(now, "a pull request")
-        if seen.get("state") != "open" or seen.get("draft") is not False:
-            return
-        ln.tools.gh("pr", "ready", "--undo", pr)
-        ln.tools.gh("pr", "ready", pr)
+    pr = ln.opts.pr
+    numbers = [pr, *(member.ln.opts.pr for member in run.members)]
+    the_line = turn.line_of(ln)
+    next_grant.publish(ln, the_line, next_grant.Tip(run.tip, tuple(numbers)))
+    say(f"testing {_named(numbers)} in one run, stacked on {base[:8]} as {run.branch}")
+    ln.ledger.batch = len(numbers)
+    ln.transitions.enter(State.TESTING)
+    run.waited, why = hub.await_run(ln, run.tip)
+    if why:
+        next_grant.publish(ln, the_line, None)
         say(
-            f"PR #{pr} gets a full run: converted it to draft and back without the label"
+            f"the batch is not green: {why}; PR #{pr}'s own run says whether "
+            "the red PR is its own or one of the others"
         )
-    except _GH_FAILED as exc:
-        say(
-            f"could not give PR #{pr} a full run ({exc}); remove its {LABEL} label and "
-            f"convert it to draft and back before it lands"
-        )
+        ln.transitions.enter(State.SPLIT)
+        ln.lands_alone, ln.split_members = True, run.members
+        for member in run.members:
+            answer(ln, member, line.SPLIT)
+        return
+    hub.label(ln, pr)
+    ln.tested_on, ln.tested_head, ln.batch = base, head, run.members
+    say(
+        f"the batch is green after {run.waited}s; merging {_named(numbers)} in that order"
+    )
 
 
 def form(ln: Landing, head: str) -> int:
     """Test the drafts in the line with this landing's own draft, in one CI run.
 
     The caller holds the landing turn, and `head` is the head of its draft, which has had no
-    CI run. On a green run the landing's `tested_on` and `tested_head` name the master commit
-    and the head the batch stacked, its `batch` holds the members, and its own PR carries the
-    label for the run its ready flip starts.
+    CI run. `_test` says what a green run leaves on the landing.
 
     Returns:
         The seconds the batch's run took; 0 when no run was started.
@@ -484,75 +289,156 @@ def form(ln: Landing, head: str) -> int:
     pr = ln.opts.pr
     ln.ledger.batch = 1
     try:
-        members = _members(ln, head)
-    except _TurnGivenBack as exc:
+        members = choose(ln, head)
+    except TurnGivenBack as exc:
         say(f"no batch: {exc.error}; PR #{pr} lands alone")
         return 0
     if not members:
         return 0
-    branch = f"queue/{pr}"
-    waited = 0
+    run = None
     try:
         try:
-            base = _master_tip(ln)
+            base = hub.master_tip(ln)
             if not ln.holds_turn():
                 say(f"no batch: {_TURN_LOST}; PR #{pr} lands alone")
                 return 0
-            tip = _stack(ln, branch, base, head, members)
-            if not tip:
-                say(f"no batch: PR #{pr}'s own head does not merge onto {BRANCH}")
-            if not tip or not members:
-                return 0
-            numbers = [pr, *(member.ln.opts.pr for member in members)]
-            named = " ".join(f"#{number}" for number in numbers)
-            body = (
-                f"The landing of #{pr} holds the landing turn and tests these pull "
-                "requests in one CI run, stacked in this order. Each one is then "
-                "squash-merged by itself, and this pull request is closed unmerged.\n\n"
-                f"{members_line(numbers)}\n"
-            )
-            _api(
-                ln,
-                "POST",
-                "pulls",
-                f"title=Landing batch: {named}",
-                f"head={branch}",
-                f"base={BRANCH}",
-                f"body={body}",
-                jq="{number}",
-            )
-            say(f"testing {named} in one run, stacked on {base[:8]} as {branch}")
-            ln.ledger.batch = len(numbers)
-            ln.transitions.enter(State.TESTING)
-            waited, why = _await_run(ln, tip)
+            run = _open(ln, head, base, members)
+            if run:
+                _test(ln, run, base, head)
+        finally:
+            hub.drop_branch(ln, f"queue/{pr}", may_be_gone=True)
+    except (*hub.GH_FAILED, gh_read.GhReadFailed) as exc:
+        say(f"could not form a landing batch ({exc}); PR #{pr} lands alone")
+    return run.waited if run else 0
+
+
+def _start(ln: Landing, head: str, tip: next_grant.Tip) -> Run | None:
+    """Start this landing's batch on the holder's `tip`; None when no run was started.
+
+    The landing does not hold the turn. It checks its own draft and each member as a holder
+    does before a run, and a rule that bars one starts no run for it.
+    """
+    pr = ln.opts.pr
+    run = None
+    try:
+        why = slots.bar_member(ln, head)
+        if why:
+            say(f"starting no run for PR #{pr} before its turn: {why}")
+            return None
+        on_tree = hub.tree_of(ln, tip.sha)
+        run = _open(ln, head, tip.sha, choose(ln, head, tip.prs), tip.prs)
+        if run:
+            run.on_tree = on_tree
+    except Exception as exc:
+        # DECIDED: a batch never fails the landing that forms it.
+        say(f"could not start PR #{pr}'s run before its turn ({exc!r})")
+    if run is None:
+        hub.drop_branch(ln, f"queue/{pr}", may_be_gone=True)
+        return None
+    numbers = [pr, *(member.ln.opts.pr for member in run.members)]
+    say(
+        f"holding the next grant: started the run of {_named(numbers)} before the turn, "
+        f"stacked on {tip.sha[:8]}, which holds {_named(tip.prs)}"
+    )
+    return run
+
+
+def start_ahead(
+    ln: Landing, me: Place, others: tuple[Place, ...]
+) -> Callable[[], None] | None:
+    """Ask for the `next` grant, and under it start this landing's batch before its turn.
+
+    `turn._wait` calls this on each poll that leaves a draft waiting, until it returns the
+    grant. `queue_machine.schedule` decides, and this reads each fact it asks for. A read
+    that fails grants nothing: the landing waits for the turn as it did. The run it starts
+    is left in `ln.ahead_run` for `_kept`.
+
+    Args:
+        me: This landing's place, with its draft's head and its ticket.
+        others: The other fresh places, as the landing's stand read them.
+
+    Returns:
+        The call that gives the grant up, or None while the landing is not granted.
+    """
+    queue = QueueState(me, Asks.NEXT, others)
+    tip = None
+    try:
+        while True:
+            grants = queue_machine.schedule(queue)
+            if grants == [Read(Fact.AHEAD)]:
+                tip = next_grant.read(turn.line_of(ln))
+                queue = replace(queue, ahead=tip.prs if tip else ())
+            elif grants == [ReadKind(queue.me)]:
+                kind, _ = kind_of(ln, me.head)
+                queue = replace(queue, me=replace(queue.me, kind=kind))
+            elif grants == [Read(Fact.JOBS)]:
+                queue = replace(queue, jobs=next_grant.jobs_in_flight(ln))
+            else:
+                break
+        if tip is None or grants != [Next()]:
+            return None
+        release = slots.lock_of(ln)([next_grant.LOCK_NAME], 1)
+    except (OSError, *hub.GH_FAILED):
+        return None
+    if release:
+        ln.ahead_run = _start(ln, me.head, tip)
+    return release
+
+
+def _discard_ahead(ln: Landing) -> None:
+    """Delete the branch of the run this landing started under the `next` grant, if any."""
+    run, ln.ahead_run = ln.ahead_run, None
+    if run:
+        hub.drop_branch(ln, run.branch, may_be_gone=True)
+
+
+def _kept(ln: Landing, head: str) -> int | None:
+    """Settle the run this landing started under the `next` grant, now that it holds the turn.
+
+    `queue_machine.schedule` keeps the run only while master's tip holds the tree the run
+    was stacked on: every PR of the batch ahead has merged and nothing else has. The batch
+    then merges on that master commit, as one stacked on it would. A run with members is
+    dropped when the landing's code lags master, which the batch ahead may have moved:
+    `batch_members.choose` then hands the turn to a fresh checkout, as for any batch.
+
+    Returns:
+        The seconds the landing waited on the run in its turn, or None when it started no
+        run or the run does not stand, and the landing stacks its batch again.
+    """
+    run: Run | None = ln.ahead_run
+    if run is None:
+        return None
+    pr = ln.opts.pr
+    queue = QueueState(Place(pr, head), Asks.MEMBERS, stacked_on=run.on_tree)
+    base = ""
+    try:
+        try:
+            while (grants := queue_machine.schedule(queue)) == [Read(Fact.MASTER)]:
+                base, tree = hub.master_tree(ln)
+                queue = replace(queue, master=tree)
+            why = ""
+            if grants != [Keep()]:
+                why = f"{BRANCH} does not hold the tree it was stacked on"
+            elif not ln.holds_turn():
+                why = _TURN_LOST
+            elif run.members:
+                why = classify.code_lags_master(ln)
             if why:
                 say(
-                    f"the batch is not green: {why}; PR #{pr}'s own run says whether "
-                    "the red PR is its own or one of the others"
+                    f"the run PR #{pr} started before its turn stands for nothing: {why}; "
+                    "the batch is stacked again"
                 )
-                ln.transitions.enter(State.SPLIT)
-                ln.lands_alone, ln.split_members = True, members
-                for member in members:
-                    _answer(ln, member, line.SPLIT)
-                return waited
-            _label(ln, pr)
+                return None
+            say(
+                f"{BRANCH} holds the tree PR #{pr}'s run was stacked on; keeping the run"
+            )
+            _test(ln, run, base, head)
         finally:
-            _drop_branch(ln, branch, may_be_gone=True)
-    except (*_GH_FAILED, gh_read.GhReadFailed) as exc:
-        say(f"could not form a landing batch ({exc}); PR #{pr} lands alone")
-        return waited
-    ln.tested_on, ln.tested_head, ln.batch = base, head, members
-    say(f"the batch is green after {waited}s; merging {named} in that order")
-    return waited
-
-
-def _answer(ln: Landing, member: Member, what: str) -> None:
-    """Write `what` into the member's place in the line, for its own landing to read."""
-    pr = member.ln.opts.pr
-    try:
-        turn.line_of(ln)("answer", pr, member.head, what)
-    except OSError as exc:
-        say(f"could not write {what or 'no answer'} into PR #{pr}'s place ({exc})")
+            _discard_ahead(ln)
+    except (*hub.GH_FAILED, gh_read.GhReadFailed) as exc:
+        say(f"could not keep the run PR #{pr} started before its turn ({exc})")
+        return run.waited if base else None
+    return run.waited
 
 
 def _settle(ln: Landing, own_red: bool) -> None:
@@ -571,19 +457,7 @@ def _settle(ln: Landing, own_red: bool) -> None:
     else:
         say(f"PR #{ln.opts.pr}'s own run was not red, so {named} each land alone")
     for member in members:
-        _answer(ln, member, "" if own_red else line.ALONE)
-
-
-def _merge_commit(ln: Landing) -> str:
-    """The commit `ln`'s PR merged as; "" when GitHub does not read it as merged."""
-    got = ln.read(
-        lambda: _api(
-            ln, "GET", f"pulls/{ln.opts.pr}", jq="{merged, sha: .merge_commit_sha}"
-        ),
-        f"gh api pulls/{ln.opts.pr}",
-    )
-    pull = as_object(got, "a pull request")
-    return str(pull.get("sha") or "") if pull.get("merged") is True else ""
+        answer(ln, member, "" if own_red else line.ALONE)
 
 
 def _merge_member(ln: Landing, member: Member, before: Landing) -> str:
@@ -595,7 +469,7 @@ def _merge_member(ln: Landing, member: Member, before: Landing) -> str:
     pr = member.ln.opts.pr
     labelled = False
     try:
-        member.ln.tested_on = _merge_commit(before)
+        member.ln.tested_on = hub.merge_commit(before)
         if not ln.holds_turn():
             return _TURN_LOST
         if not member.ln.tested_on:
@@ -605,17 +479,17 @@ def _merge_member(ln: Landing, member: Member, before: Landing) -> str:
         head = member.ln.view("headRefOid").get("headRefOid") or ""
         if not stale_base.batch_tested(member.ln, head):
             return "the batch's run no longer stands for it"
-        _label(ln, pr)
+        hub.label(ln, pr)
         labelled = True
         say(f"merging PR #{pr}, which the batch tested after #{before.opts.pr}")
         merge.await_merge(member.ln, lambda _draft: (True, 0))
         return ""
     except Outcome as exc:
         why = exc.error
-    except (*_GH_FAILED, gh_read.GhReadFailed, OSError) as exc:
+    except (*hub.GH_FAILED, gh_read.GhReadFailed, OSError) as exc:
         why = str(exc)
     if labelled:
-        _full_run(ln, pr)
+        hub.full_run(ln, pr)
     return why
 
 
@@ -639,7 +513,7 @@ def _merge_members(ln: Landing) -> None:
         if why:
             say(f"PR #{pr} is not merged ({why}); it and the PRs after it land alone")
             return
-        _answer(ln, member, line.MERGED)
+        answer(ln, member, line.MERGED)
         ln.transitions.progress(merged, len(ln.batch), "batch members merged")
         left -= member.ln.merge_wait_s
         before = member.ln
@@ -651,44 +525,79 @@ def forming(ln: Landing, take_turn: merge.TakeTurn) -> merge.TakeTurn:
     The batch is formed as soon as the landing takes the turn with a draft that has had no
     CI run, which is the one case `merge.await_merge` asks for the turn with a head. The
     seconds of the batch's run count as seconds in line.
+
+    While that draft waits for the turn, the landing asks for the `next` grant
+    (`start_ahead`). Once it holds the turn it keeps the run it started under the grant, or
+    forms its batch then (`_kept`), and a run it does not keep loses its branch.
     """
 
     def take(draft: str) -> tuple[bool, int]:
-        in_turn, waited = take_turn(draft)
-        if in_turn and draft:
-            # Before the draft's run, so a PR its merge would be refused spends no run.
-            slots.refuse_before_run(ln, draft)
-            # A rate-limit wait in those rules can end without the turn (`turn.held`).
-            in_turn = ln.holds_turn()
-        if in_turn and draft and ln.opts.batch and not ln.lands_alone:
-            try:
-                ln.batched_s = form(ln, draft)
-            except turn.HandOver:
-                raise
-            except Exception as exc:
-                # DECIDED: a batch never fails the landing that forms it.
-                say(f"the landing batch failed ({exc!r}); PR #{ln.opts.pr} lands alone")
-                ln.tested_on, ln.batch = "", []
-            in_turn = ln.holds_turn()
+        batches = bool(draft) and ln.opts.batch and not ln.lands_alone
+        ln.start_ahead = partial(start_ahead, ln) if batches else None
+        try:
+            in_turn, waited = take_turn(draft)
+        finally:
+            # A later wait for the turn, after a step out of it, starts no run.
+            ln.start_ahead = None
+        try:
+            if in_turn and draft:
+                # The tip the last holder published is not this landing's.
+                next_grant.publish(ln, turn.line_of(ln), None)
+                # Before the draft's run, so a PR its merge would be refused spends no run.
+                slots.refuse_before_run(ln, draft)
+                # A rate-limit wait in those rules can end without the turn (`turn.held`).
+                in_turn = ln.holds_turn()
+            if in_turn and batches and not ln.lands_alone:
+                try:
+                    kept = _kept(ln, draft)
+                    ln.batched_s = form(ln, draft) if kept is None else kept
+                except turn.HandOver:
+                    raise
+                except Exception as exc:
+                    # DECIDED: a batch never fails the landing that forms it.
+                    say(
+                        f"the landing batch failed ({exc!r}); PR #{ln.opts.pr} lands alone"
+                    )
+                    ln.tested_on, ln.batch = "", []
+                in_turn = ln.holds_turn()
+        finally:
+            _discard_ahead(ln)
         return in_turn, waited + ln.batched_s
 
+    ln.announce_run = partial(_announce, ln)
     return take
+
+
+def _announce(ln: Landing, head: str) -> None:
+    """Publish `head` as the commit this landing's own run tests, while it holds the turn.
+
+    `head` is the PR's head just after its branch was updated from master, so its tree is
+    the tree master holds once the PR has merged.
+    """
+    if ln.holds_turn():
+        tip = next_grant.Tip(head, (ln.opts.pr,))
+        next_grant.publish(ln, turn.line_of(ln), tip)
 
 
 def land(ln: Landing, take_turn: merge.TakeTurn) -> None:
     """Merge this landing's PR, and the members of the batch it formed, if it formed one."""
     own_red = False
     try:
-        merge.await_merge(ln, forming(ln, take_turn))
-    except Outcome as exc:
-        own_red = exc.verdict == Verdict.PR_CI_RED
-        if ln.tested_head:
-            _full_run(ln, ln.opts.pr)
-        raise
+        try:
+            merge.await_merge(ln, forming(ln, take_turn))
+        except Outcome as exc:
+            own_red = exc.verdict == Verdict.PR_CI_RED
+            if ln.tested_head:
+                hub.full_run(ln, ln.opts.pr)
+            raise
+        finally:
+            _settle(ln, own_red)
+        try:
+            _merge_members(ln)
+        except Exception as exc:
+            # DECIDED: the same. This landing's own PR has merged, and its deploy comes next.
+            say(f"the landing batch ended early ({exc!r}); its other PRs land alone")
     finally:
-        _settle(ln, own_red)
-    try:
-        _merge_members(ln)
-    except Exception as exc:
-        # DECIDED: the same. This landing's own PR has merged, and its deploy comes next.
-        say(f"the landing batch ended early ({exc!r}); its other PRs land alone")
+        # Whatever this landing published stands for nothing once it gives the turn up.
+        if ln.holds_turn():
+            next_grant.publish(ln, turn.line_of(ln), None)

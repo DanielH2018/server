@@ -1,0 +1,213 @@
+"""A batch whose run starts before its landing's turn, under the `next` grant.
+
+Run: uv run pytest scripts/deploy_tools/tests/land_merge/test_land_batch_ahead.py
+
+The landing that holds the turn publishes the commit its run tests beside the line, and one
+waiting draft stacks its batch on that commit. `test_land_next_grant.py` has who is granted;
+`test_land_batch.py` has how a batch forms, and the same fixture and model.
+"""
+
+import subprocess
+from dataclasses import replace
+
+import pytest
+
+from _land_batch_fakes import OWN, head_of, land, ticket_of
+from _land_fakes import Fakes
+from deploy_tools.land_lib import batch, line, next_grant
+from deploy_tools.land_lib.core import queue_machine
+from deploy_tools.land_lib.core.queue_state import Place
+
+# The other landing's batch, which holds the turn while this landing's own PR waits.
+AHEAD = ("5", "6")
+
+
+def _waiting(batch_of, turns=(False, True), **build):
+    """PR 999 waiting for a turn that `AHEAD`'s landing holds, with 7 in the line behind it.
+
+    Returns the landing, the repository model, the line and the tip the holder published.
+    """
+    ln, hub, the_line = batch_of(
+        drafts=("7",), fakes=Fakes(turn=list(turns)), over={"6": {}}, **build
+    )
+    # 6 still stands in the line: its holder merges it, so no other landing stacks it.
+    the_line("join", "6", head_of("6"), ticket_of("6"))
+    tip = hub.tip_of(*AHEAD)
+    the_line("publish", AHEAD[0], tip, *AHEAD)
+    return ln, hub, the_line, tip
+
+
+def _ask(ln):
+    me = Place(OWN, head_of(OWN), 1)
+    others = tuple(Place(pr, ticket=int(ticket_of(pr))) for pr in ("6", "7"))
+    return batch.start_ahead(ln, me, others)
+
+
+def _names(hub) -> list[str]:
+    return [c[0] for c in hub.calls]
+
+
+def test_a_waiting_draft_stacks_its_batch_on_the_tip_the_holder_published(batch_of):
+    ln, hub, _, tip = _waiting(batch_of)
+    release = _ask(ln)
+
+    assert release is not None and "try_next" in _names(hub)
+    # Stacked on the holder's tip, with the draft behind it, and without the holder's own 6.
+    assert hub.tree(hub.branches[f"queue/{OWN}"]) == hub.tree(tip) | {
+        head_of(OWN),
+        head_of("7"),
+    }
+    assert hub.stacked[f"queue/{OWN}"] == [head_of(OWN), head_of("7")]
+    (opened,) = hub.batch_prs
+    assert batch.members_line([OWN, "7"]) in opened["body"].splitlines()
+    assert batch.stacked_on_line(AHEAD) in opened["body"].splitlines()
+    assert hub.merged == [] and hub.ever_labelled == set()
+
+
+def _busy(hub, the_line) -> None:
+    hub.live_jobs[1] = queue_machine.JOB_CAP - queue_machine.RUN_PEAK_JOBS + 1
+
+
+def _unreadable(hub, the_line) -> None:
+    hub.live_jobs[1] = "not a count"
+
+
+def _no_tip(hub, the_line) -> None:
+    the_line("publish", AHEAD[0], line.NO_HEAD)
+
+
+@pytest.mark.parametrize("state", [_busy, _unreadable, _no_tip])
+def test_a_draft_starts_no_run_past_the_job_cap_or_with_no_tip_to_stack_on(
+    batch_of, state
+):
+    ln, hub, the_line, _ = _waiting(batch_of)
+    state(hub, the_line)
+    assert _ask(ln) is None
+    assert hub.stacked == {} and hub.batch_prs == [] and "try_next" not in _names(hub)
+
+
+def test_a_draft_starts_no_run_while_another_landing_holds_the_next_grant(batch_of):
+    ln, hub, *_ = _waiting(batch_of)
+    ln.tools = replace(ln.tools, try_slot=lambda names, cap: None)
+    assert _ask(ln) is None
+    assert hub.stacked == {} and ln.ahead_run is None
+
+
+def _merging(hub, ln, *merged: str):
+    """`ln.tools`, with the holder's batch merging `merged` during the landing's first sleep."""
+    slept = []
+
+    def sleep(seconds):
+        if not slept:
+            hub.merge_outside(*merged)
+        slept.append(seconds)
+
+    return replace(ln.tools, sleep=sleep)
+
+
+def test_a_holder_keeps_the_run_it_started_once_master_holds_the_tip_it_stacked_on(
+    batch_of, capsys
+):
+    ln, hub, _, tip = _waiting(batch_of)
+    merged_at_release = []
+    ln.tools = replace(
+        _merging(hub, ln, *AHEAD),
+        try_slot=lambda names, cap: lambda: merged_at_release.append(list(hub.merged)),
+    )
+    land(ln)
+
+    # One batch, opened before the turn, and its PRs merge onto the holder's merged batch.
+    assert len(hub.batch_prs) == 1 and hub.merged == [OWN, "7"]
+    assert hub.tree(hub.master) == hub.tree(tip) | {head_of(OWN), head_of("7")}
+    assert "keeping the run" in capsys.readouterr().out
+    # The grant ended, with the wait for the turn, before this landing merged anything.
+    assert merged_at_release == [[]]
+    assert f"queue/{OWN}" not in hub.branches
+
+
+def test_a_holder_stacks_again_when_the_batch_ahead_did_not_all_merge(batch_of, capsys):
+    ln, hub, *_ = _waiting(batch_of)
+    ln.tools = _merging(hub, ln, AHEAD[0])
+    land(ln)
+
+    assert "is stacked again" in capsys.readouterr().out
+    first, second = hub.batch_prs
+    assert batch.stacked_on_line(AHEAD) in first["body"]
+    assert "Stacked on:" not in second["body"]
+    # The second stack is on master, with the PR of the batch ahead that did not merge.
+    assert hub.merged == [OWN, "6", "7"]
+    assert hub.tree(hub.master) == {head_of(p) for p in (*AHEAD, OWN, "7")}
+
+
+def test_a_holder_whose_code_the_batch_ahead_outdated_drops_its_run_with_members(
+    batch_of, capsys
+):
+    ln, hub, *_ = _waiting(batch_of)
+    # The landing's code is master's until the batch ahead merges.
+    ln.tools = replace(
+        _merging(hub, ln, *AHEAD),
+        stale_code=lambda base: ["land.py"] if hub.tree(hub.master) else [],
+    )
+    land(ln)
+    assert "stands for nothing: its landing code is older" in capsys.readouterr().out
+    # Its members merge under no code but master's, so it lands its own PR alone.
+    assert hub.merged == [OWN] and hub.ever_labelled == set()
+
+
+def test_a_landing_that_goes_on_without_the_turn_drops_the_run_it_started(batch_of):
+    ln, hub, *_ = _waiting(
+        batch_of, turns=(False,), opts={"merge_timeout": 600, "merge_poll": 600}
+    )
+    land(ln)
+    assert len(hub.batch_prs) == 1 and f"queue/{OWN}" not in hub.branches
+    # Its PR merges on its own run, with no label from a batch.
+    assert hub.merged == [OWN] and hub.ever_labelled == set()
+
+
+def test_a_holder_publishes_its_batchs_tip_for_its_run_and_none_once_it_ends(batch_of):
+    ln, hub, the_line = batch_of(drafts=("7",))
+    during = []
+
+    def await_ci(sha, timeout, on_checks):
+        during.append((sha, the_line("tip")))
+        return hub.await_ci(sha, timeout, on_checks)
+
+    ln.tools = replace(ln.tools, await_ci=await_ci)
+    land(ln)
+    tip, published = during[0]
+    assert published.split() == [OWN, tip, OWN, "7"]
+    assert next_grant.read(the_line) is None
+
+
+def test_a_holder_with_no_batch_publishes_the_head_its_branch_update_made(batch_of):
+    updated = "d" * 40
+    ln, hub, the_line = batch_of(fakes=Fakes(compare=[["docs/other.md"]]))
+    during = []
+
+    def gh(*args, **kwargs):
+        if args[-3].endswith("/update-branch"):
+            hub.prs[OWN]["headRefOid"] = updated
+            return subprocess.CompletedProcess(args, 0, "", "")
+        if "PUT" in args and args[3].endswith("/merge"):
+            during.append(next_grant.read(the_line))
+        return hub.gh(*args, **kwargs)
+
+    ln.tools = replace(ln.tools, gh=gh)
+    land(ln)
+    assert during == [next_grant.Tip(updated, (OWN,))]
+    assert next_grant.read(the_line) is None
+
+
+def test_the_jobs_in_flight_are_the_unfinished_jobs_of_every_live_run(batch_of):
+    ln, hub, _ = batch_of()
+    hub.live_jobs.update({11: 4, 12: 0, 13: 9})
+    assert next_grant.jobs_in_flight(ln) == 13
+
+
+@pytest.mark.parametrize(
+    "record",
+    ["5 -", "5 not-a-commit 5", f"5 {'a' * 40}", f"5 {'a' * 40} five", ""],
+)
+def test_a_record_that_names_no_commit_and_its_prs_is_no_tip(tmp_path, record):
+    (tmp_path / "tip.0").write_text(record)
+    assert next_grant.read(line.here(tmp_path)) is None

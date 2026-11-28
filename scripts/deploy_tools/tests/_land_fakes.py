@@ -21,7 +21,7 @@ from typing import Any
 
 from deploy_tools.land_lib.health_gate import GateResult
 from deploy_tools.land_lib import fresh, landing as landing_mod
-from deploy_tools.land_lib import pr_json, slots, turn
+from deploy_tools.land_lib import next_grant, pr_json, slots, turn
 from _land_host_fakes import host_fakes
 from deploy_tools.land_lib.options import Options
 from deploy_tools.land_lib.land_flux import FluxReads
@@ -417,6 +417,9 @@ def build_tools(f: Fakes) -> tuple[Tools, list]:
     serial_seq = _seq(f.serial, calls, "try_serial")
 
     def try_slot(names, cap):
+        if list(names) == [next_grant.LOCK_NAME]:
+            calls.append(("try_next", (), {}))
+            return lambda: calls.append(("release_next", (), {}))
         serial = list(names) == [slots.SERIAL_NAME]
         answer = (serial_seq if serial else slot_seq)(cap)
         if isinstance(answer, Exception):
@@ -441,9 +444,10 @@ def build_tools(f: Fakes) -> tuple[Tools, list]:
     line_seq = _seq(f.line, calls, "line")
 
     def line(op, *args):
-        # A state record is no move in the line, so it takes no answer from `f.line`.
-        if op == "record":
-            calls.append(("record", args, {}))
+        # A state record is no move in the line, so it takes no answer from `f.line`. Neither
+        # is the holder's tip, which this line never holds.
+        if op in ("record", "publish", "tip"):
+            calls.append((op, args, {}))
             return ""
         answer = line_seq(op, *args)
         if isinstance(answer, Exception):

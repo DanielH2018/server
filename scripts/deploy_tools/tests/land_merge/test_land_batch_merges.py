@@ -11,7 +11,7 @@ from dataclasses import replace
 import pytest
 
 from _land_batch_fakes import GREEN, OWN, answers, head_of, land
-from deploy_tools.land_lib import batch, line
+from deploy_tools.land_lib import batch_members, line
 from deploy_tools.land_lib.outcome import Outcome
 from deploy_tools.land_lib.tools import CiVerdict
 from lib.exit_codes import CI_PENDING
@@ -200,7 +200,7 @@ def test_a_holder_that_does_not_merge_after_its_batch_gets_a_full_run(batch_of):
     ln, hub, the_line = batch_of(
         drafts=("7",),
         unmergeable=[OWN],
-        opts={"merge_timeout": batch.MEMBER_TIMEOUT_S},
+        opts={"merge_timeout": batch_members.MEMBER_TIMEOUT_S},
     )
     with pytest.raises(Outcome) as ended:
         land(ln)

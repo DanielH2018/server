@@ -229,7 +229,7 @@ NEW_HEAD_WAIT_S = 60
 NEW_HEAD_POLL_S = 3
 
 
-def update_for_run(ln: Landing, head: str, draft: bool) -> bool:
+def update_for_run(ln: Landing, head: str, draft: bool) -> tuple[bool, str]:
     """Update the PR's branch at `head` from master, for the run its turn is about to start.
 
     For a draft, waits up to `NEW_HEAD_WAIT_S` for GitHub to show the new head, so the ready
@@ -237,7 +237,8 @@ def update_for_run(ln: Landing, head: str, draft: bool) -> bool:
     has.
 
     Returns:
-        Whether the branch was updated.
+        Whether the branch was updated, and the head the update made, or "" when GitHub
+        did not show one. That head's tree is master's with the PR merged.
 
     Raises:
         Outcome: `merge-conflict`, when GitHub refuses the update as a conflict.
@@ -245,20 +246,21 @@ def update_for_run(ln: Landing, head: str, draft: bool) -> bool:
     try:
         moved = master_paths_since(ln, head)
         if not moved:
-            return False
+            return False, ""
         update_branch(ln, head, moved)
     except Outcome as exc:
         if exc.verdict == Verdict.MERGE_CONFLICT:
             raise
         say(f"{exc.error}; going on with the run the PR has")
-        return False
+        return False, ""
     waited = 0
     while draft and waited < NEW_HEAD_WAIT_S:
-        if (ln.view("state,mergeable,headRefOid").get("headRefOid") or head) != head:
-            break
+        seen = ln.view("state,mergeable,headRefOid").get("headRefOid") or head
+        if seen != head:
+            return True, seen
         ln.tools.sleep(NEW_HEAD_POLL_S)
         waited += NEW_HEAD_POLL_S
-    return True
+    return True, ""
 
 
 def _why(exc: subprocess.CalledProcessError | subprocess.TimeoutExpired) -> str:

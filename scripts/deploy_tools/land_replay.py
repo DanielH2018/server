@@ -10,7 +10,7 @@ reproduces the `turn_wait` the window's ledger lines recorded, within `simulator
 A landing whose ledger line holds no `turn_wait`, such as one that handed its turn over,
 counts on neither side. Then it prints one row for the record and one for each policy: the
 total turn wait and its percentiles over the landings, the percentiles of each landing's time
-from its first ask to its merge, the merges an hour, the peak of concurrent CI jobs and the poll gap a pushed grant would remove. A policy that only
+from its first ask to its merge, the merges an hour, the peak of concurrent CI jobs and the poll gap a pushed grant would remove. The jobs are counted by `simulator.RUN_JOBS`. A policy that only
 moves a take earlier cuts the turn wait without moving the merge.
 
 A landing belongs to the window it started in. The query reads `TAIL_S` past `--until`, so
@@ -87,7 +87,7 @@ def read_lines(
 
 def _row(f: simulator.Figures) -> str:
     return (
-        f"{f.policy:<11} {f.turn_wait_s:>9} {f.wait_p50_s:>5} {f.wait_p90_s:>5} "
+        f"{f.policy:<18} {f.turn_wait_s:>9} {f.wait_p50_s:>5} {f.wait_p90_s:>5} "
         f"{f.wait_max_s:>5} {f.to_merge_p50_s:>8} {f.to_merge_p90_s:>8} {f.merges:>6} "
         f"{f.merges_per_h:>8} {f.peak_jobs:>9} {f.poll_gap_s:>8}"
     )
@@ -151,7 +151,7 @@ def main(
         f"{held.landings} landings)"
     )
     print(
-        f"{'policy':<11} {'turn_wait':>9} {'p50':>5} {'p90':>5} {'max':>5} "
+        f"{'policy':<18} {'turn_wait':>9} {'p50':>5} {'p90':>5} {'max':>5} "
         f"{'merge_p50':>8} {'merge_p90':>8} {'merges':>6} {'merges/h':>8} "
         f"{'peak_jobs':>9} {'poll_gap':>8}"
     )
