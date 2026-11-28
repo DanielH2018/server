@@ -138,7 +138,7 @@ def test_waiting_landings_rank_by_when_they_queued_then_the_stepped_out_is_clean
     rows = states.landing_rows(
         states.read_records(tmp_path, NOW).records, NOW, "daniel-box", tmp_path, {}
     )
-    assert [(r["pr"], r["queue"], r["position"]) for r in rows] == [
+    assert [(r.pr, r.queue, r.position) for r in rows] == [
         ("10", "waiting", 1),
         ("20", "waiting", 2),
         ("30", "waiting", 3),
@@ -153,9 +153,9 @@ def test_a_landing_whose_process_is_gone_here_leaves_the_queue_is_flagged(tmp_pa
     proc = tmp_path / "proc"
     proc.mkdir()
     [dead] = states.landing_rows(records, NOW, "daniel-box", tmp_path, {}, proc)
-    assert (dead["alive"], dead["queue"], dead["position"]) == (False, "", None)
+    assert (dead.alive, dead.queue, dead.position) == (False, "", None)
     [live] = states.landing_rows(records, NOW, "daniel-box", tmp_path, {})
-    assert (live["alive"], live["queue"], live["position"]) == (True, "waiting", 1)
+    assert (live.alive, live.queue, live.position) == (True, "waiting", 1)
 
 
 def test_a_landing_on_another_host_without_its_pr_lock_is_unknown_not_dead_is_flagged(
@@ -168,13 +168,13 @@ def test_a_landing_on_another_host_without_its_pr_lock_is_unknown_not_dead_is_fl
     proc = tmp_path / "proc"
     (proc / str(os.getpid())).mkdir(parents=True)
     rows = states.landing_rows(records, NOW, "daniel-box", tmp_path, {}, proc)
-    assert [(r["pr"], r["alive"], r["queue"], r["position"]) for r in rows] == [
+    assert [(r.pr, r.alive, r.queue, r.position) for r in rows] == [
         ("56", True, "waiting", 1),
         ("55", None, "", None),
     ]
     table = _held_table(tmp_path, [states.PR_LOCK.format(pr="55")])
     rows = states.landing_rows(records, NOW, "daniel-box", tmp_path, table, proc)
-    assert [(r["pr"], r["alive"], r["queue"]) for r in rows] == [
+    assert [(r.pr, r.alive, r.queue) for r in rows] == [
         ("55", True, "turn"),
         ("56", True, "waiting"),
     ]
