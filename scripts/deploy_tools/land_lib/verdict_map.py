@@ -36,7 +36,8 @@ ENDS: dict[State, frozenset[Verdict]] = {
     State.REJOINING: _MERGE_WAIT,
     State.NO_TURN: _MERGE_WAIT,
     State.MERGED: _REFUSED,
-    # The landing in the fresh checkout or the lander unit names every other verdict.
+    # The landing in the fresh checkout or the lander unit names every other verdict. These
+    # ends are outside `pipeline.run`: `land._refuse_unstarted` and `handoff._stopped`.
     State.HANDED_OFF: _REFUSED | {Verdict.HANDOFF_TIMEOUT},
     State.RESOLVING: _REFUSED | {Verdict.NOTHING_TO_DEPLOY},
     State.MASTER_CI: _REFUSED
@@ -79,7 +80,8 @@ def check(state: State | None, verdict: str | None) -> None:
 
     Args:
         state: The landing's state as it ended. None is a landing that entered no state: it
-            polls for a merge made elsewhere, which is the merge wait.
+            polls for a merge made elsewhere, which is the merge wait. A client of a lander
+            unit passes `State.HANDED_OFF`.
         verdict: The verdict it ended with. None is an end that names none, a usage error.
     """
     if verdict is None:

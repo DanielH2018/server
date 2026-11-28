@@ -44,8 +44,8 @@ in `scripts/deploy_tools/tests/land_merge/merge_wait_traces.txt` were recorded f
 polling loop the driver replaced, and the driver reproduces each one. Slice 5 is built:
 `queue_machine.schedule` is the one function that decides who takes the turn, which drafts a
 holder stacks and when a PR may merge, under *What `schedule` decides* below. Slice 8 is
-built: `land_lib/verdict_map.py` lists the verdicts each state may end with, and
-`pipeline.run` checks each landing's end against it. Nothing else here is built. The
+built: `land_lib/verdict_map.py` lists the verdicts each state may end with, and each
+place a landing ends checks its verdict against it. Nothing else here is built. The
 validation below read the code at master `ce5c3abfa`, so it names functions that slices 2 to
 5 replaced. The milestone is `Landing pipeline state machine`.
 
@@ -160,9 +160,10 @@ modules in `PURE_STDLIB`.
 ## The landing state machine
 
 One landing moves through these states. A verdict is reachable only from the states that list
-it. `verdict_map.ENDS` is that list, with one row for each state. `pipeline.run` warns
+it. `verdict_map.ENDS` is that list, with one row for each state. `verdict_map.check` warns
 `UnlistedVerdict` when a landing ends with a verdict its state does not list, and the landing
-keeps its verdict. The test suite turns the warning into a failure, so each test that runs a
+keeps its verdict. Three places call it: `pipeline.run` for an end a phase raises, and
+`land._refuse_unstarted` and `handoff._stopped` for the two ends in HandedOff. The test suite turns the warning into a failure, so each test that runs a
 landing checks the list.
 
 ```text

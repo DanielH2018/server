@@ -215,7 +215,7 @@ ALLOWED = {
     "detach": {"fresh"},
     # A PR's kind and the quota floor: GitHub reads only, nothing that drives a landing.
     "live_limit": {"core/queue_state"},
-    "handoff": {"options", "outcome"},
+    "handoff": {"options", "outcome", "verdict_map", "core/landing_state"},
     # The tag derivation and what it reads. None of them knows what a landing is.
     "land_tags": set(),
     # `probe.py health` per tag; it imports no phase.

@@ -6,10 +6,11 @@ Run: uv run pytest scripts/deploy_tools/tests/land/test_land_verdict_map.py
 import pytest
 
 from _land_fakes import Fakes
-from deploy_tools.land_lib import pipeline
+from deploy_tools.land_lib import handoff, pipeline
 from deploy_tools.land_lib.core.landing_state import State
 from deploy_tools.land_lib.outcome import Verdict
 from deploy_tools.land_lib.verdict_map import ENDS, UnlistedVerdict
+from lib.exit_codes import LAND_GAVE_UP
 
 
 def test_every_verdict_is_listed_by_some_state():
@@ -36,3 +37,8 @@ def test_a_landing_that_ends_with_a_verdict_its_state_does_not_list_is_flagged(l
     ln.tools.await_ci = settles
     with pytest.raises(UnlistedVerdict, match="`settled` in state `master-ci`"):
         pipeline.run(ln)
+
+
+def test_a_handoff_that_ends_with_a_verdict_handed_off_does_not_list_is_flagged():
+    with pytest.raises(UnlistedVerdict, match="`merge-timeout` in state `handed-off`"):
+        handoff._stopped("999", LAND_GAVE_UP, "the unit gave up", Verdict.MERGE_TIMEOUT)
