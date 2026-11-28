@@ -8,6 +8,7 @@ import threading
 import time
 import urllib.request
 from dataclasses import replace
+from typing import NoReturn
 
 import jwt
 import pytest
@@ -72,7 +73,7 @@ def _fetched(fetch=lambda: {KID: AUTHELIA_KEY.public_key()}, clock=time.monotoni
     return keys
 
 
-def _unreachable():
+def _unreachable() -> NoReturn:
     raise jwt.PyJWKClientConnectionError("connection refused")
 
 

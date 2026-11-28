@@ -1,4 +1,5 @@
-"""The internet-facing gate: which requests vault_server.py's real ASGI app answers without a token.
+"""vault_server.py's real ASGI app: which requests it answers without a token, and that its
+tools leave the event loop free while they read the vault.
 
 The requests are raw ASGI scopes rather than an HTTP client's, because a client normalises
 `/health/../mcp` and `//mcp` before they leave it, and uvicorn hands the app the path as sent.
@@ -7,6 +8,7 @@ The requests are raw ASGI scopes rather than an HTTP client's, because a client 
 import asyncio
 import importlib
 import sys
+import threading
 
 import pytest
 
@@ -100,3 +102,34 @@ def test_the_jwks_health_answers_without_a_token_by_whether_the_keys_are_fetched
 def test_every_other_request_without_a_token_gets_the_challenge(app, method, path):
     status, headers = _request(app, method, path)
     assert (status, headers.get("www-authenticate")) == (401, BARE_CHALLENGE)
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments", "result"),
+    [
+        ("search", {}, []),
+        ("read_note", {"path": "x"}, {}),
+        ("list_folder", {}, []),
+        ("recent_notes", {}, []),
+        ("backlinks", {"path": "x"}, []),
+    ],
+)
+def test_a_tool_reads_the_vault_off_the_event_loop(
+    app, monkeypatch, tool, arguments, result
+):
+    server = sys.modules["vault_server"]
+    loop_ran = threading.Event()
+    seen_during_read = []
+
+    def slow_read(*args, **kwargs):
+        seen_during_read.append(loop_ran.wait(timeout=2))
+        return result
+
+    monkeypatch.setattr(server.VAULT, tool, slow_read)
+
+    async def call_while_the_loop_ticks():
+        asyncio.get_running_loop().call_soon(loop_ran.set)
+        await server.mcp.call_tool(tool, arguments)
+
+    asyncio.run(call_while_the_loop_ticks())
+    assert seen_during_read == [True]
