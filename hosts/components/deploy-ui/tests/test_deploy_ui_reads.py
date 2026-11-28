@@ -141,13 +141,13 @@ PRS = """[{"number": 1550, "title": "T", "headRefName": "b", "isDraft": false,
 
 
 def test_parse_prs_rollup_is_clean():
-    got = {p["number"]: p["ci"] for p in reads.parse_prs(PRS)}
+    got = {p.number: p.ci for p in reads.parse_prs(PRS)}
     assert got == {1550: "pass", 1551: "fail", 1552: "none", 1553: "fail"}
 
 
 def test_parse_prs_pending_without_failure_is_flagged():
     raw = '[{"number": 1, "title": "", "headRefName": "", "isDraft": false, "statusCheckRollup": [{"status": "IN_PROGRESS"}]}]'
-    assert reads.parse_prs(raw)[0]["ci"] == "pending"
+    assert reads.parse_prs(raw)[0].ci == "pending"
 
 
 TWO_PRS_PS = """\

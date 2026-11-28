@@ -211,11 +211,25 @@ def log_path_of(pid: int) -> str:
 PR_FIELDS = "number,title,headRefName,isDraft,statusCheckRollup,createdAt"
 
 
-def parse_prs(raw: str) -> list[dict]:
-    """`gh pr list --json` with `PR_FIELDS` to rows.
+@dataclass(frozen=True)
+class PrRow:
+    """One open PR, as `/api/prs` serializes it.
 
-    A row's `ci` is `none` for a PR with no check, and otherwise the `CIVerdict` word.
-    `created` is the epoch second the PR was opened, or None when GitHub gave no time.
+    Attributes:
+        ci: `none` for a PR with no check, and otherwise the `CIVerdict` word.
+        created: the epoch second the PR was opened, or None when GitHub gave no time.
+    """
+
+    number: int
+    title: str
+    branch: str
+    draft: bool
+    ci: str
+    created: float | None
+
+
+def parse_prs(raw: str) -> list[PrRow]:
+    """`gh pr list --json` with `PR_FIELDS` to rows.
 
     Raises:
         ValueError: the text is not JSON, or a rollup or one of its nodes is malformed.
@@ -225,16 +239,16 @@ def parse_prs(raw: str) -> list[dict]:
         checks = parse_rollup(p.get("statusCheckRollup"))
         created = p.get("createdAt")
         rows.append(
-            {
-                "number": p["number"],
-                "title": p.get("title", ""),
-                "branch": p.get("headRefName", ""),
-                "draft": bool(p.get("isDraft")),
-                "ci": str(checks_verdict(checks)) if checks else "none",
-                "created": datetime.fromisoformat(created).timestamp()
+            PrRow(
+                number=p["number"],
+                title=p.get("title", ""),
+                branch=p.get("headRefName", ""),
+                draft=bool(p.get("isDraft")),
+                ci=str(checks_verdict(checks)) if checks else "none",
+                created=datetime.fromisoformat(created).timestamp()
                 if created
                 else None,
-            }
+            )
         )
     return rows
 
