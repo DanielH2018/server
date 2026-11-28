@@ -23,6 +23,7 @@ from homelab_tool_fetch import TOOL_RETRY_WINDOW_S
 from lib import yaml_fast
 
 ACTION = ".github/actions/pinned-tool/action.yml"
+GITLEAKS_ACTION = ".github/actions/gitleaks/action.yml"
 USES = "$/.github/actions/pinned-tool"
 FETCH = re.compile(r"(?:^|[\s;&|(`])(?:curl|wget)\s|\bgh release download\b", re.M)
 RETRY = re.compile(r"--retry (\d+)\b.*--retry-delay (\d+)\b")
@@ -46,14 +47,15 @@ EXEMPT = {
     ("promote.yml", "settle", FLUX): NO_CHECKOUT,
     ("promote.yml", "reconcile", FLUX): NO_CHECKOUT,
     ("promote.yml", "reset-move", FLUX): NO_CHECKOUT,
-    ("ci.yml", "host_packages_build", GITLEAKS_REPO): GITLEAKS,
+    ("gitleaks", "gitleaks", GITLEAKS_REPO): GITLEAKS,
     ("promote.yml", "render", GITLEAKS_REPO): GITLEAKS,
 }
 # release repo -> the tool name an inline fetch's `pinned/<tool>` path and `<TOOL>_*` pins use.
 INLINE_TOOLS = {FLUX: "flux", COSIGN: "cosign", GITLEAKS_REPO: "gitleaks"}
-# file -> the pin the gitleaks cache key reads: prek.toml's rev in ci.yml, the URL in promote.yml.
+# file -> the pin the gitleaks cache key reads: prek.toml's rev in the gitleaks action, the URL
+# in promote.yml.
 GITLEAKS_PINS = {
-    "ci.yml": "steps.gitleaks.outputs.version",
+    "gitleaks": "steps.gitleaks.outputs.version",
     "promote.yml": "env.GITLEAKS_URL",
 }
 GITLEAKS_DIGEST = r"sha256sum -c --ignore-missing --strict checksums\.txt"
@@ -450,12 +452,10 @@ def test_a_weakened_inline_fetch_is_flagged(old, new, problem):
     ],
 )
 def test_a_weakened_gitleaks_fetch_is_flagged(old, new, problem):
-    text = (REPO / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    text = (REPO / GITLEAKS_ACTION).read_text(encoding="utf-8")
     assert old in text, old
+    steps = yaml_fast.safe_load(text.replace(old, new))["runs"]["steps"]
     found = inline_problems(
-        yaml_fast.safe_load(text.replace(old, new)),
-        "ci.yml",
-        "host_packages_build",
-        GITLEAKS_REPO,
+        {"jobs": {"gitleaks": {"steps": steps}}}, "gitleaks", "gitleaks", GITLEAKS_REPO
     )
     assert any(problem in p for p in found), found
