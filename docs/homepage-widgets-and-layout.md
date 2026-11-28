@@ -15,21 +15,26 @@ grid chain all failed.
 
 `custom.css.j2` instead makes the group a flex column, lets the wrapper grow as a block, then
 gives the list `height: calc(100% - 0.75rem)` and splits it into ten equal `minmax(0, 1fr)`
-tracks with the same `0.75rem` gap the Services grid uses. The calendar spans six tracks, each
-link row below it takes one, and the Deploy, Artifacts and Docs row at the bottom spans two.
-With track
-`t = (r - g) / 2`, six tracks and five gaps are three Services rows (`3r + 2g`), and two tracks
-plus a gap are one (`2t + g = r`). Nothing is a pixel constant, so it holds for wrapped titles
-and every width. A Services group that renders a different row count needs twice that many
-tracks and a calendar `span` four fewer.
+tracks with the same `0.75rem` gap the Services grid uses. The calendar spans six tracks, and
+each of the four tile rows below it takes one. With track `t = (r - g) / 2`, six tracks and
+five gaps are three Services rows (`3r + 2g`). Nothing is a pixel constant, so it holds for
+wrapped titles and every width. A Services group that renders a different row count needs
+twice that many tracks and a calendar `span` four fewer.
 
-From 1024px the Calendar group's grid is fifteen columns rather than five. A link spans three,
-so five still fill a row, and a Deploy, Artifacts or Docs tile spans five, so three fill the
-row. Those three tiles carry an `id:` starting `calendar-tool-`, which keeps them out of the
-icon-only rules, so they show a name and a description. At the same width each one is drawn
-as one large link centred in its card: a 48px icon, a larger name and description, and the
-whole card clickable. With no stats, a widget tile's top-aligned header left the card half
-empty.
+The Calendar group is four columns wide, and its sixteen tiles fill four rows:
+
+1. Gmail, YouTube, Reddit, Twitter, drawn icon-only.
+1. Jellyfin, GitHub, AniList, TFT Assistant, drawn icon-only.
+1. Grafana, Longhorn, n8n, code-server.
+1. Deploy, Artifacts, Docs, Texbrain.
+
+The tiles of the last two rows carry an `id:` starting `calendar-named-`, which keeps them out
+of the icon-only rules. They show an icon and a name; the description is hidden in CSS and
+stays in `services.yaml.j2`, because homepage's `quicklaunch` search reads it. Deploy, Artifacts and Docs start
+`calendar-named-tool-`, and
+`tests/services/homepage/test_homepage_tool_tile_favicons.py` holds each one's icon colour
+against its UI's favicon. Texbrain's image builds from a fork, so it has no favicon in this
+repo to compare.
 
 `Top Row` is ITSELF a `div.services-group` wrapping the two column groups, so a
 `:has(#my-calendar)` selector matches the outer group too and reaches the Services list — which
@@ -55,8 +60,8 @@ silently ignored: gethomepage v1.13.2 drops the group out of `Top Row` and rende
 full width, exactly as an unlaid-out group does (#1488, #1490). Nothing logs it and every
 repo-side check stays green. The personal links therefore live in the `Calendar` group of
 `services.yaml.j2` as SERVICE tiles, `bookmarks.yaml.j2` is an empty list, and there is no
-`Bookmarks:` layout entry. That group is five columns wide so the links fill one row, with
-`#my-calendar { grid-column: 1 / -1 }` spanning the calendar back across all five.
+`Bookmarks:` layout entry. That group is four columns wide so the tiles fill rows of four, with
+`#my-calendar { grid-column: 1 / -1 }` spanning the calendar back across all four.
 
 ## A group's `columns:` is derived from its tile count
 
@@ -70,14 +75,11 @@ the column height.
 
 The groups split by WIDGET, not by topic. A widget-carrying tile is several lines tall and a
 link-only tile is one line, so a group holding both leaves ragged holes. `Services` holds every
-widget-carrying tile bar the calendar; `Admin & Tools` holds the link-only ones, four per row.
-The exception is the music row: the Navidrome and `slskd` tiles are link-only tiles in
-`Services`. They share a row with the Lidarr widget, and that row takes the widget's height.
-Two groups became four on 2026-09-10: the `Media` group's three surviving tiles moved into
-`Services` to make that column four rows deep, and `Admin` and `Tools` merged into one group of
-eight, which still divides by four. On 2026-11-13 Deploy, Artifacts and Docs moved under the
-calendar and the texbrain tile was dropped, leaving `Admin & Tools` one row of four. Jellyfin
-was dropped rather than moved, its widget having erred since #1457.
+widget-carrying tile bar the calendar; the link-only ones sit under the calendar in the
+`Calendar` group. The exception is the music row: the Navidrome and `slskd` tiles are link-only
+tiles in `Services`. They share a row with the Lidarr widget, and that row takes the widget's
+height. On 2026-11-28 the `Admin & Tools` group's four tiles moved under the calendar as its
+third tile row, and the group was removed.
 
 ### An icon-only tile stretches its name anchor, rather than hiding it
 

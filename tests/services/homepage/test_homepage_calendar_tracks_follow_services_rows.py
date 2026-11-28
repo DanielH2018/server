@@ -2,7 +2,7 @@
 
 The two Top Row columns are separate grids, and `custom.css` squares their bottom edges by
 cutting the calendar column into two tracks per Services row: the calendar spans all but the
-last four, the two link rows take one of those each and the Deploy/Artifacts/Docs row the last two. A Services tile added without re-deriving the CSS
+last four, and the four tile rows below it take one each. A Services tile added without re-deriving the CSS
 leaves an orphan on the last row and the calendar column a row short. Nothing logs it, and the
 pod stays 1/1, so only this check or a look at the page catches it.
 
@@ -56,22 +56,39 @@ def test_the_deployed_layout_squares_the_two_columns():
     assert layout_problems(_services_tiles(), columns, custom_css()) == []
 
 
-def test_the_tool_tiles_sit_below_the_links():
-    """The CSS spans the tool tiles over the column's bottom row, matched by id prefix.
+def test_the_named_rows_sit_below_the_links():
+    """The admin row then the tool row close the column, named by id prefix.
 
-    A tool tile without the prefix renders icon-only in a link cell, and one placed before a link
-    splits the link rows around the tool row.
+    A named tile without the prefix renders icon-only, and one placed before a link splits the
+    link rows around it.
     """
     [top_row] = [entry["Top Row"] for entry in services_yaml() if "Top Row" in entry]
     [calendar] = [group["Calendar"] for group in top_row if "Calendar" in group]
     ids = [next(iter(tile.values())).get("id", "") for tile in calendar]
     assert ids[0] == "my-calendar"
-    assert ids[-3:] == [
-        "calendar-tool-deploy",
-        "calendar-tool-artifacts",
-        "calendar-tool-docs",
+    assert ids[-8:] == [
+        "calendar-named-grafana",
+        "calendar-named-longhorn",
+        "calendar-named-n8n",
+        "calendar-named-code-server",
+        "calendar-named-tool-deploy",
+        "calendar-named-tool-artifacts",
+        "calendar-named-tool-docs",
+        "calendar-named-texbrain",
     ]
-    assert not [i for i in ids[:-3] if i.startswith("calendar-tool-")]
+    assert not [i for i in ids[:-8] if i.startswith("calendar-named-")]
+
+
+def test_the_tiles_below_the_calendar_fill_rows_of_four():
+    """Four full tile rows fill the four tracks below the calendar.
+
+    A partial row leaves a hole, and a fifth row has no track to sit in.
+    """
+    [top_row] = [entry["Top Row"] for entry in services_yaml() if "Top Row" in entry]
+    [calendar] = [group["Calendar"] for group in top_row if "Calendar" in group]
+    columns = settings_yaml()["layout"]["Top Row"]["Calendar"]["columns"]
+    assert columns == 4
+    assert len(calendar) - 1 == 4 * columns
 
 
 def test_a_tile_added_without_rederiving_the_css_is_flagged():
