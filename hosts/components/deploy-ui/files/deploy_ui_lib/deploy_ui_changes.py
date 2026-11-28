@@ -22,6 +22,7 @@ from enum import StrEnum
 from ci_verdict import CIVerdict
 
 from deploy_ui_lib import deploy_ui_states as states
+from deploy_ui_lib.deploy_ui_reads import PrRow
 
 
 class Stage(StrEnum):
@@ -205,21 +206,20 @@ def _change(
     )
 
 
-def _landing_place(landing: dict) -> Place:
-    """A live landing's place, from its `deploy_ui_states.landing_rows` row."""
-    state, progress = landing["state"], landing["progress"]
-    if landing["alive"] is False:
+def _landing_place(landing: states.LandingRow) -> Place:
+    """A live landing's place."""
+    state, progress = landing.state, landing.progress
+    if landing.alive is False:
         waits = "nothing: its landing process is gone; re-run land.sh"
-    elif landing["queue"] == "waiting":
-        waits = f"the turn, place {landing['position']} in the queue"
-    elif landing["queue"] == "stepped-out":
+    elif landing.queue == "waiting":
+        waits = f"the turn, place {landing.position} in the queue"
+    elif landing.queue == "stepped-out":
         waits = "the turn, which it stepped out of"
     elif progress:
-        waits = f"{progress['done']}/{progress['total']} {progress['what']}"
+        waits = f"{progress.done}/{progress.total} {progress.what}"
     else:
-        waits = f"its {states.label(state)} step"
-    label = states.label(state)
-    return Place(landing_stage(state), state, label, landing["since"], waits)
+        waits = f"its {landing.label} step"
+    return Place(landing_stage(state), state, landing.label, landing.since, waits)
 
 
 def _ended_place(record: states.Record, next_action: str) -> Place:
@@ -241,24 +241,24 @@ def _batch_place(b: BatchRow) -> Place:
     return Place(Stage.ENDED, b.state, b.state, b.ended_at, waits)
 
 
-def _waiting_place(pr: dict, batch: BatchRow | None) -> Place:
-    """An open PR's place, from its `deploy_ui_reads.parse_prs` row."""
-    ready = "draft" if pr["draft"] else "ready"
-    if pr["ci"] == CIVerdict.FAIL:
+def _waiting_place(pr: PrRow, batch: BatchRow | None) -> Place:
+    """An open PR's place."""
+    ready = "draft" if pr.draft else "ready"
+    if pr.ci == CIVerdict.FAIL:
         waits = "a fix for its red CI"
-    elif pr["draft"]:
+    elif pr.draft:
         waits = "a land.sh run; a draft's CI runs at its turn"
-    elif pr["ci"] == CIVerdict.PENDING:
+    elif pr.ci == CIVerdict.PENDING:
         waits = "its CI"
     else:
         waits = "a land.sh run"
-    since = batch.ended_at if batch and batch.ended_at else pr.get("created")
-    return Place(Stage.WAITING, ready, f"{ready}, CI {pr['ci']}", since, waits)
+    since = batch.ended_at if batch and batch.ended_at else pr.created
+    return Place(Stage.WAITING, ready, f"{ready}, CI {pr.ci}", since, waits)
 
 
 def change_rows(
-    prs: Sequence[dict] | None,
-    landings: Sequence[dict],
+    prs: Sequence[PrRow] | None,
+    landings: Sequence[states.LandingRow],
     ended: Sequence[states.Record],
     batches: Sequence[BatchRow] | None,
     branch_prs: Mapping[str, str],
@@ -269,8 +269,7 @@ def change_rows(
     """One row per open change, ordered by stage, then by how long it has been in its state.
 
     Args:
-        prs: the cached open PR list (`deploy_ui_reads.parse_prs` rows), or None when it
-            could not be read.
+        prs: the cached open PR list, or None when it could not be read.
         landings: the live landings, as `deploy_ui_states.landing_rows` gives them.
         ended: each PR's newest record that names its verdict, within the records' window.
         batches: the fan-out batches, or None when no host's board could be read.
@@ -285,8 +284,8 @@ def change_rows(
         A change's newest source decides its stage: a live landing beats a running batch,
         which beats a verdict older than its phase.
     """
-    open_prs = {str(p["number"]): p for p in prs or ()}
-    live = {r["pr"]: r for r in landings}
+    open_prs = {str(p.number): p for p in prs or ()}
+    live = {r.pr: r for r in landings}
     verdicts = {r.pr: r for r in ended}
     by_pr: dict[str, BatchRow] = {}
     lone: list[BatchRow] = []
@@ -316,7 +315,8 @@ def change_rows(
             place = _batch_place(b)
         else:
             continue
-        title = (open_prs.get(pr) or {}).get("title") or titles.get(pr, "")
+        listed = open_prs.get(pr)
+        title = (listed.title if listed else "") or titles.get(pr, "")
         rows.append(_change(f"pr:{pr}", pr, title, place, b, now))
     for b in lone:
         # A batch whose host did not answer has no stage to show until it does.

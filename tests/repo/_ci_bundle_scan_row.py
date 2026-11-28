@@ -15,7 +15,7 @@ from _workflow_rows import (
     steps,
 )
 
-BUILD_JOB = "host_packages_build"
+JOB = "flux_roundtrip"
 BUNDLE = "bundle"
 BUNDLE_SCAN = "bundle-gitleaks"
 SCAN_ARGS = " dir out "
@@ -34,20 +34,23 @@ def _scan_args(script: str) -> str:
 def _bundle_problems(wf: Workflow) -> list[str]:
     promote = load(PROMOTE)
     found = []
-    if runs(_step(wf, BUILD_JOB, BUNDLE)) != build_script(promote):
+    if runs(_step(wf, JOB, BUNDLE)) != build_script(promote):
         found.append(f"step `{BUNDLE}` does not run promote's `build` script verbatim")
     want = _scan_args(runs(_step(promote, "render", "gitleaks")))
-    got = _scan_args(runs(_step(wf, BUILD_JOB, BUNDLE_SCAN)))
+    got = _scan_args(runs(_step(wf, JOB, BUNDLE_SCAN)))
     if not want:
         found.append("promote's `gitleaks` step has no `dir out` scan line")
     elif got != want:
         found.append(f"step `{BUNDLE_SCAN}` scans with {got!r}, promote with {want!r}")
+    for step_id in (BUNDLE, BUNDLE_SCAN):
+        if "if" in _step(wf, JOB, step_id):
+            found.append(f"step `{step_id}` has an `if:`, so it can skip")
     return found
 
 
 def _edit_run(step_id: str, old: str, new: str):
     def mutate(wf: Workflow) -> None:
-        step = _step(wf, BUILD_JOB, step_id)
+        step = _step(wf, JOB, step_id)
         step["run"] = runs(step).replace(old, new)
 
     return mutate
@@ -55,12 +58,13 @@ def _edit_run(step_id: str, old: str, new: str):
 
 BUNDLE_SCAN_MATCHES_PROMOTE = Census(
     **ci_row(
-        name="host-package-bundle-scan-matches-promote",
+        name="ci-bundle-scan-matches-promote",
         reason=(
             "The renderer drops YAML comments, so a template line's `# gitleaks:allow` passes the "
-            "prek hook and trips promote's bundle scan after the merge. `host_packages_build` "
-            "scans the same bundle on every PR, and it catches that line only while it renders "
-            "with promote's build script and scans with promote's gitleaks arguments."
+            "prek hook and trips promote's bundle scan after the merge. `flux_roundtrip` "
+            "scans the same bundle on every PR, and it catches that line only while both steps "
+            "run unconditionally, render with promote's build script and scan with promote's "
+            "gitleaks arguments."
         ),
         offence=judge(_bundle_problems),
         red=mutants(
@@ -74,8 +78,11 @@ BUNDLE_SCAN_MATCHES_PROMOTE = Census(
             a_scan_of_another_tree=_edit_run(
                 BUNDLE_SCAN, " dir out ", " dir out/cluster "
             ),
-            no_scan_step=lambda wf: steps(jobs(wf)[BUILD_JOB]).remove(
-                _step(wf, BUILD_JOB, BUNDLE_SCAN)
+            a_gated_scan=lambda wf: _step(wf, JOB, BUNDLE_SCAN).update(
+                {"if": "github.event_name == 'workflow_dispatch'"}
+            ),
+            no_scan_step=lambda wf: steps(jobs(wf)[JOB]).remove(
+                _step(wf, JOB, BUNDLE_SCAN)
             ),
         ),
     )

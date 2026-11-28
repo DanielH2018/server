@@ -41,7 +41,7 @@ import threading
 import time
 import urllib.parse
 
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import ClassVar, override
@@ -125,13 +125,13 @@ class App:
         self.games = GameControl(config, self._out, sleep=sleep)
         # A concurrent cache miss collapses to a single `gh` fetch.
         self._prs_lock = threading.Lock()
-        self._prs_cache: tuple[float, list] | None = None
+        self._prs_cache: tuple[float, list[reads.PrRow]] | None = None
         self._pr_titles: dict[str, str] = {}
         # Landing logs seen on an in-flight row or spawned here, by name; see `_landing_index`.
         self._seen_lock = threading.Lock()
         self._seen: dict[str, Path] = {}
         self.change_view = ChangeView(
-            config, self._out, self.prs, self._landing_index, self._pr_titles, now
+            config, self._out, self.open_prs, self._landing_index, self._pr_titles, now
         )
 
     # ---- subprocess edge ----
@@ -231,10 +231,8 @@ class App:
         rows = states.landing_rows(
             found.records, now, self.cfg.hostname, self.cfg.land_locks, table
         )
-        for row in rows:
-            row["title"] = self._pr_title(row["pr"])
         return {
-            "landings": rows,
+            "landings": [{**asdict(r), "title": self._pr_title(r.pr)} for r in rows],
             "landings_unavailable": found.unavailable,
             "turn": states.turn_locks(self.cfg.land_locks, table),
         }
@@ -257,11 +255,16 @@ class App:
         return self._pr_titles.get(pr, "")
 
     def prs(self) -> dict:
+        rows, cached = self.open_prs()
+        return {"prs": [asdict(r) for r in rows], "cached": cached}
+
+    def open_prs(self) -> tuple[list[reads.PrRow], bool]:
+        """The open PRs, and whether they came from the cache of the last `pr_cache_s`."""
         with self._prs_lock:
             if self._prs_cache is not None:
                 at, cached = self._prs_cache
                 if time.monotonic() - at < self.cfg.pr_cache_s:
-                    return {"prs": cached, "cached": True}
+                    return cached, True
             raw = self._out(
                 [
                     "gh",
@@ -274,7 +277,7 @@ class App:
             )
             rows = reads.parse_prs(raw)
             self._prs_cache = (time.monotonic(), rows)
-            return {"prs": rows, "cached": False}
+            return rows, False
 
     def _remember(self, log: Path) -> None:
         """Index a landing's log, wherever it lives, if it is a regular landing log file."""

@@ -220,6 +220,40 @@ def _held(lock_dir: Path, name: str, table: dict[LockKey, FileLock]) -> bool:
     return bool(lock and lock.held)
 
 
+@dataclass(frozen=True)
+class Passed:
+    """A state a landing passed through, and the epoch second it began."""
+
+    state: str
+    label: str
+    since: float
+
+
+@dataclass(frozen=True)
+class LandingRow:
+    """One landing, as `/api/inflight` serializes it under `landings`.
+
+    Attributes:
+        alive: True while the landing runs, False once its process is gone here, None when
+            no source can tell.
+        queue: `turn`, `waiting`, `stepped-out`, or "" for a landing out of the queue.
+        position: the waiting landing's rank from 1, or None.
+    """
+
+    pr: str
+    host: str
+    pid: int
+    state: str
+    label: str
+    since: float
+    in_state_s: int
+    history: tuple[Passed, ...]
+    progress: Progress | None
+    alive: bool | None
+    queue: str
+    position: int | None
+
+
 def landing_rows(
     records: list[Record],
     now: float,
@@ -227,7 +261,7 @@ def landing_rows(
     lock_dir: Path,
     table: dict[LockKey, FileLock],
     proc: Path = Path("/proc"),
-) -> list[dict]:
+) -> list[LandingRow]:
     """One row per landing: the turn's holder, the waiting in order, then the rest.
 
     The waiting landings rank by the time each entered `queued`, and `position` numbers them
@@ -258,22 +292,20 @@ def landing_rows(
     for _, r, alive, where in placed:
         waiting += where == "waiting"
         rows.append(
-            {
-                "pr": r.pr,
-                "host": r.host,
-                "pid": r.pid,
-                "state": r.state,
-                "label": label(r.state),
-                "since": r.since,
-                "in_state_s": max(0, int(now - r.since)),
-                "history": [
-                    {"state": s, "label": label(s), "since": t} for s, t in r.history
-                ],
-                "progress": r.progress.__dict__ if r.progress else None,
-                "alive": alive,
-                "queue": where,
-                "position": waiting if where == "waiting" else None,
-            }
+            LandingRow(
+                pr=r.pr,
+                host=r.host,
+                pid=r.pid,
+                state=r.state,
+                label=label(r.state),
+                since=r.since,
+                in_state_s=max(0, int(now - r.since)),
+                history=tuple(Passed(s, label(s), t) for s, t in r.history),
+                progress=r.progress,
+                alive=alive,
+                queue=where,
+                position=waiting if where == "waiting" else None,
+            )
         )
     return rows
 

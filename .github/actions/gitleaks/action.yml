@@ -1,0 +1,54 @@
+name: Fetch the gitleaks release prek.toml pins
+description: >-
+  Reads the gitleaks rev prek.toml pins, restores that release from an actions/cache keyed on
+  it, downloads it only on a cache miss, checks it against the release's own checksums file on
+  every run, and unpacks the binary to $RUNNER_TEMP/leaks/gitleaks. The one copy of that fetch
+  in ci.yml, so the version has one home and Renovate's prek.toml manager moves it.
+
+# The caller checks the repository out first, because a `$/` action resolves from the checkout
+# and the pin is read from prek.toml. promote.yml's render job keeps its URL-pinned fetch inline.
+#
+# DECIDED: the step below names actions/cache by version tag with `zizmor: ignore[unpinned-uses]`,
+# for the reason .github/actions/setup/action.yml gives.
+
+runs:
+  using: composite
+  steps:
+    - name: Read the gitleaks pin
+      id: gitleaks
+      shell: bash
+      run: |
+        set -euo pipefail
+        version=$(sed -n '/repo = "https:\/\/github.com\/gitleaks\/gitleaks"/{n;s/^rev = "v\(.*\)"$/\1/p}' prek.toml)
+        [ -n "$version" ] || { echo "::error::prek.toml pins no gitleaks rev"; exit 1; }
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+
+    - name: Cache the gitleaks release
+      uses: actions/cache@v6.1.0  # zizmor: ignore[unpinned-uses]
+      with:
+        path: ${{ runner.temp }}/pinned/gitleaks
+        key: gitleaks-${{ runner.os }}-${{ steps.gitleaks.outputs.version }}
+
+    # 12 retries 30s apart outlast a release-host outage, as pinned-tool's do.
+    - name: Fetch the gitleaks release and check it against its checksums
+      shell: bash
+      env:
+        GITLEAKS_VERSION: ${{ steps.gitleaks.outputs.version }}
+      run: |
+        set -euo pipefail
+        version="$GITLEAKS_VERSION"
+        dl="$RUNNER_TEMP/pinned/gitleaks"
+        archive="gitleaks_${version}_linux_x64.tar.gz"
+        if [[ -f "$dl/$archive" && -f "$dl/checksums.txt" ]]; then
+          echo "gitleaks $version: cached"
+        else
+          mkdir -p "$dl"
+          base="https://github.com/gitleaks/gitleaks/releases/download/v$version"
+          curl --retry 12 --retry-all-errors --retry-delay 30 -fsSLo "$dl/$archive" "$base/$archive"
+          curl --retry 12 --retry-all-errors --retry-delay 30 -fsSLo "$dl/checksums.txt" "$base/gitleaks_${version}_checksums.txt"
+        fi
+        mkdir -p "$RUNNER_TEMP/leaks"
+        cd "$dl"
+        # --ignore-missing skips the other platforms' lines; a run that verifies no file fails.
+        sha256sum -c --ignore-missing --strict checksums.txt
+        tar -xzf "$archive" -C "$RUNNER_TEMP/leaks" gitleaks
