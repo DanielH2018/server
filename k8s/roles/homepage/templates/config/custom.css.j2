@@ -26,13 +26,11 @@
  * clipping happens on the `div.service-card` inside it. Checking the `<li>` is what let this
  * ship in the first place.
  */
-/* THE PERSONAL LINKS RENDER AS ICON ONLY.
+/* THE BOOKMARKS RENDER AS ICON ONLY.
  *
  * `#my-calendar ~ li.service` is every tile AFTER the calendar in its own group. A
  * general-sibling selector is what scopes this, so a tile added to any other group is
- * unaffected. `:not([id^="calendar-named-"])` then leaves out the admin and tool rows, which
- * share the group but keep their name, so the rules below reach the personal links and nothing
- * else on the page.
+ * unaffected.
  *
  * `a:has(> .service-name)` rather than `a:last-child`: `.service-title` holds THREE children —
  * the icon anchor, the name anchor, and a status-dot div that is last. Targeting `:last-child`
@@ -53,40 +51,18 @@
  * again after this change, with `document.elementFromPoint` at each tile's centre and its four
  * edges returning the right href at every point on all ten tiles.
  */
-#my-calendar ~ li.service:not([id^="calendar-named-"]) .service-title > a:has(> .service-name) {
+#my-calendar ~ li.service .service-title > a:has(> .service-name) {
   display: flex;
   position: absolute;
   inset: 0;
 }
 
-#my-calendar ~ li.service:not([id^="calendar-named-"]) .service-name {
+#my-calendar ~ li.service .service-name {
   display: none;
 }
 
 #my-calendar ~ li.service .service-title {
   justify-content: center;
-}
-
-/* THE ADMIN AND TOOL ROWS SHOW AN ICON AND A NAME, WITH NO DESCRIPTION.
- *
- * Their tiles carry an `id:` starting `calendar-named-`. The description is hidden rather than
- * deleted from services.yaml.j2, because quicklaunch searches it. The name anchor stops growing
- * (`flex-1` upstream) so the header centres, and its `::after` covers the card, which is
- * `position: relative`, so the whole tile is the link, as it is for the personal links.
- */
-#my-calendar ~ li.service[id^="calendar-named-"] .service-description {
-  display: none;
-}
-
-#my-calendar ~ li.service[id^="calendar-named-"] .service-title-text,
-#my-calendar ~ li.service[id^="calendar-named-"] .service-name {
-  flex: 0 1 auto;
-}
-
-#my-calendar ~ li.service[id^="calendar-named-"] .service-title-text::after {
-  content: "";
-  position: absolute;
-  inset: 0;
 }
 
 /* A TILE'S NAME AND DESCRIPTION WRAP RATHER THAN CLIP.
@@ -290,9 +266,9 @@ li.service:has(a[href*="qbittorrent."]) .service-block:nth-child(2) > .font-bold
 
 /* THE CALENDAR SPANS ITS WHOLE GROUP.
  *
- * The `Calendar` group is four columns wide (settings.yaml.j2) so the tiles beneath the calendar
- * fill rows of four. `columns` is uniform across a group, so without this the calendar itself
- * would render a quarter of the width.
+ * The `Calendar` group is five columns wide (settings.yaml.j2) so the bookmarks beneath the
+ * calendar fill rows of five. `columns` is uniform across a group, so without this the calendar
+ * itself would render a fifth of the width.
  */
 #my-calendar {
   grid-column: 1 / -1;
@@ -345,12 +321,12 @@ li.service > div.service-card {
  * block of definite height once the group is a flex column. The `- 0.75rem` is the list's own
  * `mt-3`.
  *
- * HOW THE HEIGHT IS SPLIT: the calendar spans THREE Services rows, and the four tile rows below
- * it (two of personal links, the admin row and the tool row) take one track each. The Services
- * column is five rows of height r with four gaps of g, so the list is 5r + 4g tall. Cut that into
- * ten equal tracks with the same gap g: 10t + 9g = 5r + 4g gives t = (r - g) / 2. Six tracks plus
- * their five gaps are then 6t + 5g = 3r + 2g — exactly three Services rows — and the four tile
- * rows fill the last four tracks. Every size is derived from the list height, so it holds at any
+ * HOW THE HEIGHT IS SPLIT: the list is cut into ten equal tracks, the calendar spans seven, and
+ * the three bookmark rows below it take one each. The Services column is five rows of height r
+ * with four gaps of g, so the list is 5r + 4g tall. Ten tracks with the same gap g give
+ * 10t + 9g = 5r + 4g, so t = (r - g) / 2: a bookmark row is half a Services row less half a gap,
+ * and the calendar ends halfway down the fourth Services row. Every size is derived from the list
+ * height, so it holds at any
  * width and for any tile height; nothing here is a pixel constant. The previous version pinned
  * the calendar at a 22.5rem cap and the link cards at 50px, which matched the Services rows
  * only at 1920px with unwrapped titles.
@@ -368,7 +344,7 @@ li.service > div.service-card {
  *
  * The five-row count of the Services group is what the 10 encodes. A Services group that renders
  * four or six rows needs 8 or 12 tracks here and a matching `span` on the calendar. The calendar
- * spans four tracks fewer than the total, because the four tile rows take one each.
+ * spans three tracks fewer than the total, because the three bookmark rows take one each.
  *
  * Verified on the deployed page 2026-09-10 at 900, 1024, 1280, 1920 and 2560px — both columns end
  * on the same y at every one, including 900px where the grid collapses to two columns and six
@@ -390,21 +366,30 @@ ul.services-list:has(> #my-calendar) {
   grid-template-rows: repeat(10, minmax(0, 1fr));
 }
 
-/* Six of the ten tracks: three Services rows and the two gaps between them. The operator wants
- * the calendar at three rows. */
+/* Seven of the ten tracks, leaving one track for each of the three bookmark rows. */
 #my-calendar {
-  grid-row: 1 / span 6;
+  grid-row: 1 / span 7;
   min-height: 0;
   /* Zero intrinsic height, so the calendar's natural 412px cannot set the row height. Without
    * this the calendar column's intrinsic size (412px of calendar plus two 40px link rows) beat
    * the 484px Services column at 1280px and above, the Top Row row took the larger, and the
-   * link rows ended 69px below the Services block. The `<li>` is still stretched to its six
+   * link rows ended 69px below the Services block. The `<li>` is still stretched to its seven
    * tracks in the final layout, so the card's `height: 100%` resolves as before. */
   contain: size;
 }
 
-/* The tile cards fill their track, so each of the four rows is half a Services row less half a
- * gap. The icon stays 32px and centred — this adds padding, not size. */
+/* NO TILE UNDER THE CALENDAR SETS THE ROW HEIGHT, for the reason the calendar carries
+ * `contain: size`. The ten tracks are `1fr`, and the column's intrinsic height makes every track
+ * as tall as the tallest tile: at 1280px a tile with a two-line name made each track 64px, and
+ * the column ended 124px below the Services widgets (measured 2026-11-29). With zero intrinsic
+ * height the tracks come from the Services column alone, 50px at 1920px and 52px at 1280px. */
+#my-calendar ~ li.service {
+  min-height: 0;
+  contain: size;
+}
+
+/* The tile cards fill their track. The icon stays 32px and centred — this adds padding, not
+ * size. */
 #my-calendar ~ li.service > div.service-card {
   height: 100%;
   /* `justify-content`, NOT `align-items`, because the card above is `flex-direction: column` —

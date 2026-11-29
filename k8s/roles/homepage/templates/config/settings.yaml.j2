@@ -23,13 +23,13 @@ layout:
     Services:
       style: row
       columns: 3
-    # FOUR columns: the sixteen tiles under the calendar fill four rows of four
+    # FIVE columns: the fifteen bookmarks under the calendar fill three rows of five
     # (`#my-calendar { grid-column: 1 / -1 }` in custom.css.j2 spans the calendar across them).
     # `style: row` is load-bearing: `column` renders flex-col, where grid-template-columns does
     # nothing.
     Calendar:
       style: row
-      columns: 4
+      columns: 5
     # Do not put `Bookmarks:` here: a bookmark group cannot live inside `Top Row`; use a SERVICE
     # tile in `Calendar`.
   # No `Bookmarks:` entry: the personal links are SERVICE tiles in the `Calendar` group.
