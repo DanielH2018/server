@@ -1,6 +1,6 @@
 """Each homepage tool tile's UI uses the tile's icon colour for its browser-tab favicon.
 
-The tiles (`calendar-named-tool-*` ids) draw a coloured `mdi-<name>-#rrggbb` icon. Each UI carries
+The tiles (`calendar-tool-*` ids) draw a coloured `mdi-<name>-#rrggbb` icon. Each UI carries
 its own copy of that glyph as an SVG, so a recoloured tile leaves the tab icon behind unless
 something compares the two.
 
@@ -41,11 +41,11 @@ def _tiles(node):
 
 
 def tool_tile_colours() -> dict[str, str]:
-    """Tile name -> the `#rrggbb` suffix of its mdi icon, for every `calendar-named-tool-*` tile."""
+    """Tile name -> the `#rrggbb` suffix of its mdi icon, for every `calendar-tool-*` tile."""
     return {
         name: conf["icon"].rsplit("-", 1)[1].lower()
         for name, conf in _tiles(services_yaml())
-        if conf["id"].startswith("calendar-named-tool-")
+        if conf["id"].startswith("calendar-tool-")
     }
 
 

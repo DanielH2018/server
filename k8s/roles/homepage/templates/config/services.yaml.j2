@@ -342,47 +342,41 @@
             icon: /icons/tft-assistant.svg
             href: {{ services | homepage_href('tft-assistant', domain) }}
             description: Comp reference
-        # custom.css.j2 shows the icon and name of a tile whose `id:` starts `calendar-named-`, and
-        # hides its description. A `calendar-named-tool-` tile's UI carries the icon colour as its
-        # favicon. Link-only: a widget needs `homepage_widget: true` to open the target's
-        # NetworkPolicy.
+        # Link-only: a widget needs `homepage_widget: true` to open the target's NetworkPolicy.
         - Grafana:
-            id: calendar-named-grafana
             icon: grafana.png
             href: {{ services | homepage_href('observability', domain) }}
             description: Metrics and dashboards
         - Longhorn:
-            id: calendar-named-longhorn
             icon: longhorn.png
             # LAN-only: Authelia is the entire access control on a UI that can delete volumes and
             # their B2 backups.
             href: {{ services | homepage_href('longhorn-ui', domain, lan=true) }}
             description: Cluster storage
         - n8n:
-            id: calendar-named-n8n
             icon: n8n.png
             href: {{ services | homepage_href('n8n', domain) }}
             description: Workflow automation
         - code-server:
-            id: calendar-named-code-server
             icon: code-server.png
             href: {{ services | homepage_href('code-server', domain) }}
             description: Browser IDE
-        # The `-#rrggbb` suffix colours an `mdi-` icon.
+        # The `-#rrggbb` suffix colours an `mdi-` icon, and a `calendar-tool-` tile's UI carries
+        # that colour as its favicon.
         - Deploy:
-            id: calendar-named-tool-deploy
+            id: calendar-tool-deploy
             icon: mdi-rocket-launch-#fb923c
             # The queue page starts landings with land.sh, so Authelia two_factor gates both its
             # names.
             href: {{ services | homepage_href('deploy-ui', domain) }}
             description: Deploy queue
         - Artifacts:
-            id: calendar-named-tool-artifacts
+            id: calendar-tool-artifacts
             icon: mdi-file-document-multiple-#38bdf8
             href: {{ services | homepage_href('artifacts', domain) }}
             description: Generated reports
         - Docs:
-            id: calendar-named-tool-docs
+            id: calendar-tool-docs
             icon: mdi-book-open-variant-#34d399
             href: {{ services | homepage_href('docs', domain) }}
             description: Homelab reference

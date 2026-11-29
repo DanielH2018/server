@@ -15,34 +15,28 @@ grid chain all failed.
 
 `custom.css.j2` instead makes the group a flex column, lets the wrapper grow as a block, then
 gives the list `height: calc(100% - 0.75rem)` and splits it into ten equal `minmax(0, 1fr)`
-tracks with the same `0.75rem` gap the Services grid uses. The calendar spans six tracks, and
-each of the four tile rows below it takes one. With track `t = (r - g) / 2`, six tracks and
-five gaps are three Services rows (`3r + 2g`). Nothing is a pixel constant, so it holds for
+tracks with the same `0.75rem` gap the Services grid uses. The calendar spans seven tracks, and
+each of the three bookmark rows below it takes one. With track `t = (r - g) / 2`, a bookmark
+row is half a Services row less half a gap. Nothing is a pixel constant, so it holds for
 wrapped titles and every width. A Services group that renders a different row count needs
-twice that many tracks and a calendar `span` four fewer.
+twice that many tracks, and the calendar spans all but one track per bookmark row.
 
-Every tile under the calendar carries `contain: size`, as the calendar does. The tracks are
+Every bookmark under the calendar carries `contain: size`, as the calendar does. The tracks are
 `1fr`, so the column's intrinsic height makes every track as tall as its tallest tile. Without
-the containment, a name that wrapped to two lines at 1280px made each track 64px, and the
-column ended 124px below the Services widgets. A named tile's name is therefore kept to one
-line and cut with an ellipsis; at 1024px Grafana, Longhorn and code-server are cut.
+the containment, a tile whose name wrapped to two lines at 1280px made each track 64px, and the
+column ended 124px below the Services widgets.
 
-The Calendar group's tiles fill four rows:
+The Calendar group is five columns wide, and its fifteen bookmarks fill three rows, every one
+drawn icon-only:
 
-1. Gmail, YouTube, Reddit, Twitter, drawn icon-only.
-1. Jellyfin, GitHub, AniList, TFT Assistant, drawn icon-only.
-1. Grafana, Longhorn, n8n, code-server.
-1. Deploy, Artifacts, Docs, each a third of the row.
+1. Gmail, YouTube, Reddit, Twitter, Jellyfin.
+1. GitHub, AniList, TFT Assistant, Grafana, Longhorn.
+1. n8n, code-server, Deploy, Artifacts, Docs.
 
-The group is four columns wide. From 1024px its grid is twelve columns: a tile in the rows of
-four spans three, and a tool tile spans four.
-
-The tiles of the last two rows carry an `id:` starting `calendar-named-`, which keeps them out
-of the icon-only rules. They show an icon and a name; the description is hidden in CSS and
-stays in `services.yaml.j2`, because homepage's `quicklaunch` search reads it. Deploy,
-Artifacts and Docs start `calendar-named-tool-`, and
-`tests/services/homepage/test_homepage_tool_tile_favicons.py` holds each one's icon colour
-against its UI's favicon.
+Each name and description is hidden in CSS and stays in `services.yaml.j2`, because homepage's
+`quicklaunch` search reads both. Deploy, Artifacts and Docs carry an `id:` starting
+`calendar-tool-`, and `tests/services/homepage/test_homepage_tool_tile_favicons.py` holds each
+one's icon colour against its UI's favicon.
 
 `Top Row` is ITSELF a `div.services-group` wrapping the two column groups, so a
 `:has(#my-calendar)` selector matches the outer group too and reaches the Services list — which
