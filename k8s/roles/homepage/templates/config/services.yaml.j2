@@ -332,20 +332,9 @@
             icon: github.png
             href: https://github.com/
             description: github.com
-        - Google Maps:
-            icon: google-maps.png
-            href: https://www.google.com/maps
-            description: maps.google.com
-        - Monarch:
-            # /icons/ is the homepage-icons ConfigMap; templates/icons-configmap.yaml.j2 must carry
-            # any file named this way.
-            icon: /icons/monarch.png
-            href: https://app.monarch.com/dashboard
-            # `monarch.com`, not `app.monarch.com`: the longer form needs 170px and clips a 165px
-            # tile.
-            description: monarch.com
         - AniList:
-            # /icons/, not the CDN: dashboard-icons has no entry for it.
+            # /icons/ is the homepage-icons ConfigMap; templates/icons-configmap.yaml.j2 must carry
+            # any file named this way. Not the CDN: dashboard-icons has no entry for it.
             icon: /icons/anilist.png
             href: https://anilist.co/
             description: anilist.co
@@ -353,9 +342,27 @@
             icon: /icons/tft-assistant.svg
             href: {{ services | homepage_href('tft-assistant', domain) }}
             description: Comp reference
-        # custom.css.j2 excludes these from the icon-only rules by their `id:` prefix. The
-        # `-#rrggbb`
-        # suffix colours an `mdi-` icon.
+        # Link-only: a widget needs `homepage_widget: true` to open the target's NetworkPolicy.
+        - Grafana:
+            icon: grafana.png
+            href: {{ services | homepage_href('observability', domain) }}
+            description: Metrics and dashboards
+        - Longhorn:
+            icon: longhorn.png
+            # LAN-only: Authelia is the entire access control on a UI that can delete volumes and
+            # their B2 backups.
+            href: {{ services | homepage_href('longhorn-ui', domain, lan=true) }}
+            description: Cluster storage
+        - n8n:
+            icon: n8n.png
+            href: {{ services | homepage_href('n8n', domain) }}
+            description: Workflow automation
+        - code-server:
+            icon: code-server.png
+            href: {{ services | homepage_href('code-server', domain) }}
+            description: Browser IDE
+        # The `-#rrggbb` suffix colours an `mdi-` icon, and a `calendar-tool-` tile's UI carries
+        # that colour as its favicon.
         - Deploy:
             id: calendar-tool-deploy
             icon: mdi-rocket-launch-#fb923c
@@ -373,25 +380,3 @@
             icon: mdi-book-open-variant-#34d399
             href: {{ services | homepage_href('docs', domain) }}
             description: Homelab reference
-
-# Link-only on purpose: a widget needs `homepage_widget: true` to open the target's NetworkPolicy; a
-# bare `href:` reaches nothing.
-- Admin & Tools:
-    - Grafana:
-        icon: grafana.png
-        href: {{ services | homepage_href('observability', domain) }}
-        description: Metrics and dashboards
-    - Longhorn:
-        icon: longhorn.png
-        # LAN-only: Authelia is the entire access control on a UI that can delete volumes and their
-        # B2 backups.
-        href: {{ services | homepage_href('longhorn-ui', domain, lan=true) }}
-        description: Cluster storage
-    - n8n:
-        icon: n8n.png
-        href: {{ services | homepage_href('n8n', domain) }}
-        description: Workflow automation
-    - code-server:
-        icon: code-server.png
-        href: {{ services | homepage_href('code-server', domain) }}
-        description: Browser IDE

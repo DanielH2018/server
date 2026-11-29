@@ -26,13 +26,11 @@
  * clipping happens on the `div.service-card` inside it. Checking the `<li>` is what let this
  * ship in the first place.
  */
-/* THE PERSONAL LINKS RENDER AS ICON ONLY.
+/* THE BOOKMARKS RENDER AS ICON ONLY.
  *
  * `#my-calendar ~ li.service` is every tile AFTER the calendar in its own group. A
  * general-sibling selector is what scopes this, so a tile added to any other group is
- * unaffected. `:not([id^="calendar-tool-"])` then leaves out the Deploy, Artifacts and Docs
- * tiles, which share the group but keep their name and description, so the rules below reach
- * the personal links and nothing else on the page.
+ * unaffected.
  *
  * `a:has(> .service-name)` rather than `a:last-child`: `.service-title` holds THREE children —
  * the icon anchor, the name anchor, and a status-dot div that is last. Targeting `:last-child`
@@ -53,29 +51,29 @@
  * again after this change, with `document.elementFromPoint` at each tile's centre and its four
  * edges returning the right href at every point on all ten tiles.
  */
-#my-calendar ~ li.service:not([id^="calendar-tool-"]) .service-title > a:has(> .service-name) {
+#my-calendar ~ li.service .service-title > a:has(> .service-name) {
   display: flex;
   position: absolute;
   inset: 0;
 }
 
-#my-calendar ~ li.service:not([id^="calendar-tool-"]) .service-name {
+#my-calendar ~ li.service .service-name {
   display: none;
 }
 
-#my-calendar ~ li.service:not([id^="calendar-tool-"]) .service-title {
+#my-calendar ~ li.service .service-title {
   justify-content: center;
 }
 
 /* A TILE'S NAME AND DESCRIPTION WRAP RATHER THAN CLIP.
  *
  * Same trap as the stat blocks below: the card carries Tailwind's `overflow-clip`, so a title
- * row wider than the tile is cut off on the right with nothing logged. It bit the Monarch link
- * at five columns — `app.monarch.com` wanted 170px in a 165px tile and lost 5px.
+ * row wider than the tile is cut off on the right with nothing logged. A link description of
+ * 170px once lost 5px in a 165px tile.
  *
- * This is a guard, not the fix for that one tile: the description there was shortened instead,
- * because wrapping costs the whole grid row 16px of height. The rule only engages when a name
- * or description genuinely does not fit, which is what makes it safe to leave in place for the
+ * This is a guard, not a fix: a description that overruns is shortened instead, because
+ * wrapping costs the whole grid row 16px of height. The rule only engages when a name or
+ * description genuinely does not fit, which is what makes it safe to leave in place for the
  * next tile someone adds.
  */
 li.service .service-title .service-name {
@@ -268,10 +266,9 @@ li.service:has(a[href*="qbittorrent."]) .service-block:nth-child(2) > .font-bold
 
 /* THE CALENDAR SPANS ITS WHOLE GROUP.
  *
- * The `Calendar` group is five columns wide (settings.yaml.j2) so the five personal links fill
- * one row beneath the calendar. `columns` is uniform across a group, so without this the
- * calendar itself would render a fifth of the width. Measured 2026-09-09 at 1920px: 856px wide
- * with this rule, five links at 171px each on the row below, column total 456px.
+ * The `Calendar` group is five columns wide (settings.yaml.j2) so the bookmarks beneath the
+ * calendar fill rows of five. `columns` is uniform across a group, so without this the calendar
+ * itself would render a fifth of the width.
  */
 #my-calendar {
   grid-column: 1 / -1;
@@ -324,13 +321,12 @@ li.service > div.service-card {
  * block of definite height once the group is a flex column. The `- 0.75rem` is the list's own
  * `mt-3`.
  *
- * HOW THE HEIGHT IS SPLIT: the calendar spans THREE Services rows, the two link rows together
- * span the FOURTH, and the Deploy/Artifacts/Docs row spans the FIFTH. The Services column is five
- * rows of height r with four gaps of g, so the list is 5r + 4g tall. Cut that into ten equal
- * tracks with the same gap g: 10t + 9g = 5r + 4g gives t = (r - g) / 2. Six tracks plus their
- * five gaps are then 6t + 5g = 3r + 2g — exactly three Services rows. Two tracks plus their gap
- * make 2t + g = r, one Services row, which the tool row takes whole and the two link rows split
- * one track each. Every size is derived from the list height, so it holds at any
+ * HOW THE HEIGHT IS SPLIT: the list is cut into ten equal tracks, the calendar spans seven, and
+ * the three bookmark rows below it take one each. The Services column is five rows of height r
+ * with four gaps of g, so the list is 5r + 4g tall. Ten tracks with the same gap g give
+ * 10t + 9g = 5r + 4g, so t = (r - g) / 2: a bookmark row is half a Services row less half a gap,
+ * and the calendar ends halfway down the fourth Services row. Every size is derived from the list
+ * height, so it holds at any
  * width and for any tile height; nothing here is a pixel constant. The previous version pinned
  * the calendar at a 22.5rem cap and the link cards at 50px, which matched the Services rows
  * only at 1920px with unwrapped titles.
@@ -348,7 +344,7 @@ li.service > div.service-card {
  *
  * The five-row count of the Services group is what the 10 encodes. A Services group that renders
  * four or six rows needs 8 or 12 tracks here and a matching `span` on the calendar. The calendar
- * spans four tracks fewer than the total, because the tool row and the link rows take four.
+ * spans three tracks fewer than the total, because the three bookmark rows take one each.
  *
  * Verified on the deployed page 2026-09-10 at 900, 1024, 1280, 1920 and 2560px — both columns end
  * on the same y at every one, including 900px where the grid collapses to two columns and six
@@ -370,23 +366,30 @@ ul.services-list:has(> #my-calendar) {
   grid-template-rows: repeat(10, minmax(0, 1fr));
 }
 
-/* Six of the ten tracks: three Services rows and the two gaps between them. Eight tracks, four
- * rows, from 2026-11-13 when the music tiles made Services five rows deep, until the same day:
- * the operator wanted the calendar back at three rows and the tool tiles in the row it freed. */
+/* Seven of the ten tracks, leaving one track for each of the three bookmark rows. */
 #my-calendar {
-  grid-row: 1 / span 6;
+  grid-row: 1 / span 7;
   min-height: 0;
   /* Zero intrinsic height, so the calendar's natural 412px cannot set the row height. Without
    * this the calendar column's intrinsic size (412px of calendar plus two 40px link rows) beat
    * the 484px Services column at 1280px and above, the Top Row row took the larger, and the
-   * link rows ended 69px below the Services block. The `<li>` is still stretched to its six
+   * link rows ended 69px below the Services block. The `<li>` is still stretched to its seven
    * tracks in the final layout, so the card's `height: 100%` resolves as before. */
   contain: size;
 }
 
-/* The link cards fill their track, so each link row is half a Services row less half a gap and
- * the pair plus their gap is exactly one Services row. The icon stays 32px and centred — this
- * adds padding, not size. */
+/* NO TILE UNDER THE CALENDAR SETS THE ROW HEIGHT, for the reason the calendar carries
+ * `contain: size`. The ten tracks are `1fr`, and the column's intrinsic height makes every track
+ * as tall as the tallest tile: at 1280px a tile with a two-line name made each track 64px, and
+ * the column ended 124px below the Services widgets (measured 2026-11-29). With zero intrinsic
+ * height the tracks come from the Services column alone, 50px at 1920px and 52px at 1280px. */
+#my-calendar ~ li.service {
+  min-height: 0;
+  contain: size;
+}
+
+/* The tile cards fill their track. The icon stays 32px and centred — this adds padding, not
+ * size. */
 #my-calendar ~ li.service > div.service-card {
   height: 100%;
   /* `justify-content`, NOT `align-items`, because the card above is `flex-direction: column` —
@@ -394,80 +397,6 @@ ul.services-list:has(> #my-calendar) {
    * Tried the other one first on the deployed page: the icon stayed 4px from the top with 14px
    * below it. Centred, the icon sits 9px from each edge. */
   justify-content: center;
-}
-
-/* THE TOOL ROW: DEPLOY, ARTIFACTS AND DOCS, ONE SERVICES ROW TALL AND A THIRD OF THE WIDTH EACH.
- *
- * `columns` is uniform across a group, and the Calendar group's five columns fit the links, not
- * three tiles: at a span of one each the tool row would leave two empty cells. Fifteen columns
- * hold both shapes, so a link spans three (five to a row, as before) and a tool tile spans five
- * (three to a row). `grid-row: span 2` gives the tool row two tracks and the gap between them,
- * which is one Services row (`2t + g = r` above), so the tiles fit a name and a description.
- *
- * Only from Tailwind's `lg` breakpoint, 1024px, where homepage's `lg:grid-cols-5` applies.
- * Below it the group is two columns or one, and the links and tool tiles flow at one cell each,
- * as the links did before.
- */
-@media (min-width: 1024px) {
-  ul.services-list:has(> #my-calendar) {
-    grid-template-columns: repeat(15, minmax(0, 1fr));
-  }
-
-  #my-calendar ~ li.service {
-    grid-column: span 3;
-  }
-
-  #my-calendar ~ li.service[id^="calendar-tool-"] {
-    grid-column: span 5;
-    grid-row: span 2;
-  }
-
-  /* A TOOL TILE IS ONE LARGE, CENTRED LINK. It has no stats to fill a Services-row card, so
-   * its header is scaled up and centred on both axes instead: a 48px icon in a 4rem slot, a
-   * text-lg name and a text-sm description. The card already centres its content vertically
-   * (the link-card rule above); `justify-content` on the header row centres it horizontally,
-   * once the name anchor stops growing (`flex-1` upstream) to fill the row.
-   *
-   * The icon's size is an inline style from resolvedicon.jsx, so only `!important` reaches it.
-   * The mdi mask is `contain`, so the glyph scales with the box.
-   *
-   * `::after` on the name anchor covers the card, which is `position: relative`, so the whole
-   * tile is the link, as it is for the personal links.
-   *
-   * Only at `lg` and up, where a tool tile is a full Services row tall. */
-  #my-calendar ~ li.service[id^="calendar-tool-"] .service-title {
-    justify-content: center;
-  }
-
-  #my-calendar ~ li.service[id^="calendar-tool-"] .service-icon {
-    width: 4rem;
-  }
-
-  #my-calendar ~ li.service[id^="calendar-tool-"] .service-icon > * {
-    width: 3rem !important;
-    height: 3rem !important;
-  }
-
-  #my-calendar ~ li.service[id^="calendar-tool-"] .service-title-text {
-    flex: 0 1 auto;
-  }
-
-  #my-calendar ~ li.service[id^="calendar-tool-"] .service-title-text::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-  }
-
-  #my-calendar ~ li.service[id^="calendar-tool-"] .service-name {
-    flex: 0 1 auto;
-    font-size: 1.125rem;
-    line-height: 1.75rem;
-  }
-
-  #my-calendar ~ li.service[id^="calendar-tool-"] .service-description {
-    font-size: 0.875rem;
-    line-height: 1.25rem;
-  }
 }
 
 /* THE CARD FILLS ITS `<li>`, AND THE `<li>` IS SIZED BY ITS TRACKS. A grid item stretched to its

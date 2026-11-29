@@ -23,8 +23,8 @@ layout:
     Services:
       style: row
       columns: 3
-    # FIVE columns because the links sit under the calendar (`#my-calendar { grid-column: 1 / -1 }`
-    # in custom.css.j2).
+    # FIVE columns: the fifteen bookmarks under the calendar fill three rows of five
+    # (`#my-calendar { grid-column: 1 / -1 }` in custom.css.j2 spans the calendar across them).
     # `style: row` is load-bearing: `column` renders flex-col, where grid-template-columns does
     # nothing.
     Calendar:
@@ -32,9 +32,6 @@ layout:
       columns: 5
     # Do not put `Bookmarks:` here: a bookmark group cannot live inside `Top Row`; use a SERVICE
     # tile in `Calendar`.
-  Admin & Tools:
-    style: row
-    columns: 4
   # No `Bookmarks:` entry: the personal links are SERVICE tiles in the `Calendar` group.
   # quicklaunch: searchDescriptions also matches the `description:` line.
 quicklaunch:
