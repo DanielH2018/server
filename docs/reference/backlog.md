@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/backlog.py
-generated_at: 2026-11-28 18:17 UTC
-generated_sha: 23c576cd4
+generated_at: 2026-11-29 06:17 UTC
+generated_sha: fa36f5d40
 ---
 
 !!! warning "Generated file — do not edit"
@@ -28,9 +28,8 @@ Findings Claude confirmed and did not fix in the session that found them, filed 
 | [#10338](https://github.com/DanielH2018/server/issues/10338) | medium | gap | - | daniel-pi still resets near 06:00 after the watchdog load limits rose to 24 | 2026-11-26 | 0 | - | ✓ |
 | [#10519](https://github.com/DanielH2018/server/issues/10519) | medium | gap | backup-observability | No alert fires when k3s on daniel-box exits on its own and systemd restarts it | 2026-11-27 | 0 | - | ✓ |
 | [#10531](https://github.com/DanielH2018/server/issues/10531) | medium | gap | - | Check that Claude Duet can call a claude.ai custom connector | 2026-11-27 | 0 | - | - |
-| [#10571](https://github.com/DanielH2018/server/issues/10571) | medium | feature | cicd | Landing slice 5: one schedule function owns batch formation, the serial rule and slot grants | 2026-11-27 | 0 | - | ✓ |
-| [#10574](https://github.com/DanielH2018/server/issues/10574) | medium | improvement | cicd | The landing that holds the turn polls faster than a landing that waits | 2026-11-27 | 0 | - | ✓ |
 | [#10694](https://github.com/DanielH2018/server/issues/10694) | medium | gap | container | Terraria 1.4.5.8 still crashes on a connect-and-drop, and the gates that say "past 1.4.5.7" now read as met | 2026-11-28 | 0 | - | ✓ |
+| [#10727](https://github.com/DanielH2018/server/issues/10727) | medium | gap | container | homelab-mcp's sync tools block its event loop on network I/O | 2026-11-28 | 1 | - | ✓ |
 | [#7220](https://github.com/DanielH2018/server/issues/7220) | low | improvement | docs | Delete the lock-retired lint rule once no branch predates the G2 flip | 2026-11-05 | 0 | - | ✓ |
 | [#8080](https://github.com/DanielH2018/server/issues/8080) | low | gap | cicd | Confirm hosted Renovate regenerates actions.lock on its first Actions bump | 2026-11-12 | 0 | - | ✓ |
 | [#8193](https://github.com/DanielH2018/server/issues/8193) | low | feature | container | Turn on navidrome scrobbling and Lidarr import lists for music discovery | 2026-11-12 | 0 | - | - |
@@ -68,9 +67,7 @@ Findings Claude confirmed and did not fix in the session that found them, filed 
 | [#10219](https://github.com/DanielH2018/server/issues/10219) | low | gap | docs | Find which issue changes move updated_at | 2026-11-26 | 0 | - | ✓ |
 | [#10226](https://github.com/DanielH2018/server/issues/10226) | low | improvement | cicd | affected_tests.json: measure 30 days of packed growth, and whether missing can be stored as import names — *no vetted remediation* | 2026-11-26 | 0 | - | ✓ |
 | [#10240](https://github.com/DanielH2018/server/issues/10240) | low | improvement | cicd | Eight modules still test a flag by membership in argv | 2026-11-26 | 0 | - | ✓ |
-| [#10312](https://github.com/DanielH2018/server/issues/10312) | low | improvement | container | Drop the Z replacement from four role payloads, one role per PR | 2026-11-26 | 0 | - | ✓ |
 | [#10323](https://github.com/DanielH2018/server/issues/10323) | low | gap | cicd | A test run on daniel-box wrote 2,601 phantom core calls into the real gh-quota ledger directory | 2026-11-26 | 0 | - | ✓ |
-| [#10371](https://github.com/DanielH2018/server/issues/10371) | low | improvement | security | Give the crowdsec allowlist scripts one CalledProcessError handler | 2026-11-27 | 0 | - | - |
 | [#10374](https://github.com/DanielH2018/server/issues/10374) | low | improvement | cicd | Decide whether a duplicated-block check joins CI, and whether the two Prometheus envelope parsers stay split | 2026-11-27 | 0 | - | - |
 | [#10386](https://github.com/DanielH2018/server/issues/10386) | low | improvement | cicd | Move prowlarr's verify Job onto flux_job_verify | 2026-11-27 | 0 | - | - |
 | [#10388](https://github.com/DanielH2018/server/issues/10388) | low | improvement | cicd | Move n8n's verify Job onto flux_job_verify | 2026-11-27 | 0 | - | - |
@@ -81,17 +78,10 @@ Findings Claude confirmed and did not fix in the session that found them, filed 
 | [#10470](https://github.com/DanielH2018/server/issues/10470) | low | improvement | cicd | A landing without the turn marks its draft ready with no branch update, so its one run tests a stale master | 2026-11-27 | 0 | - | ✓ |
 | [#10511](https://github.com/DanielH2018/server/issues/10511) | low | gap | container | ical-proxy's series cap can extend a series that already ended | 2026-11-27 | 0 | - | ✓ |
 | [#10535](https://github.com/DanielH2018/server/issues/10535) | low | feature | - | Let Claude edit vault notes through the connector, with no delete (vault connector slice 4) | 2026-11-27 | 0 | - | - |
-| [#10537](https://github.com/DanielH2018/server/issues/10537) | low | improvement | docs | Record the vault connector's design in an ADR and archive its plan (vault connector slice 5) | 2026-11-27 | 0 | - | - |
 | [#10539](https://github.com/DanielH2018/server/issues/10539) | low | improvement | - | Confirm alert_tools.sh removed the six superseded tool versions after 2026-12-03 | 2026-11-27 | 0 | - | ✓ |
 | [#10554](https://github.com/DanielH2018/server/issues/10554) | low | improvement | cicd | Annotate the production function signatures outside tests | 2026-11-27 | 0 | - | - |
-| [#10555](https://github.com/DanielH2018/server/issues/10555) | low | gap | cicd | Gate pyright 1.1.414 standard mode in prek and CI once the count reaches zero | 2026-11-27 | 0 | - | - |
 | [#10556](https://github.com/DanielH2018/server/issues/10556) | low | improvement | cicd | Remove the type and lint exclusions a fix at the cause makes unnecessary | 2026-11-27 | 0 | - | - |
 | [#10563](https://github.com/DanielH2018/server/issues/10563) | low | gap | - | The infra map places a service on every node where a workload its name prefixes runs | 2026-11-27 | 0 | - | ✓ |
-| [#10572](https://github.com/DanielH2018/server/issues/10572) | low | feature | cicd | Landing slice 8: the post-merge phases as states, with the verdicts each may end in | 2026-11-27 | 0 | - | ✓ |
-| [#10576](https://github.com/DanielH2018/server/issues/10576) | low | feature | cicd | Landing slice 6: replay a recorded day through schedule to compare policies | 2026-11-27 | 0 | - | ✓ |
-| [#10577](https://github.com/DanielH2018/server/issues/10577) | low | feature | cicd | The deploy UI follows a change through the stages before and after its landing | 2026-11-27 | 0 | claude/deploy-ui-change-view-8fc263 | ✓ |
-| [#10578](https://github.com/DanielH2018/server/issues/10578) | low | feature | cicd | Landing slice 7: start the next batch's CI run before the turn frees, if the simulator shows the gain | 2026-11-27 | 0 | - | ✓ |
-| [#10591](https://github.com/DanielH2018/server/issues/10591) | low | improvement | cicd | A host-change batch run still lasts about 400 s: the host build and upgrade_path's serial chain | 2026-11-28 | 0 | claude/landing-machine-coordinator-0cd9e6 | ✓ |
 | [#10593](https://github.com/DanielH2018/server/issues/10593) | low | improvement | cicd | A stopped landing does not record who sent the signal | 2026-11-28 | 0 | - | - |
 | [#10603](https://github.com/DanielH2018/server/issues/10603) | low | improvement | cicd | Decide whether one 15-minute Alertmanager rule should hold every observability deploy's soak at 1020 s | 2026-11-28 | 0 | - | ✓ |
 | [#10609](https://github.com/DanielH2018/server/issues/10609) | low | improvement | cicd | repo_guards.py misses the renderer size ceiling and the mkdocs nav tests that failed five pr-ci-red landings | 2026-11-28 | 1 | - | ✓ |
@@ -108,14 +98,18 @@ Findings Claude confirmed and did not fix in the session that found them, filed 
 | [#10663](https://github.com/DanielH2018/server/issues/10663) | low | gap | backup-observability | vault-mcp's LAN route has no edge probe | 2026-11-28 | 0 | - | ✓ |
 | [#10664](https://github.com/DanielH2018/server/issues/10664) | low | gap | cicd | Landing state records are written with the writer's umask, so another user's record can be unreadable to the deploy UI | 2026-11-28 | 0 | - | ✓ |
 | [#10668](https://github.com/DanielH2018/server/issues/10668) | low | improvement | cicd | Type flux_job_connect.open_url's return so Job scripts can annotate a response | 2026-11-28 | 0 | - | - |
-| [#10672](https://github.com/DanielH2018/server/issues/10672) | low | improvement | container | vault-mcp walks the whole vault on every tool call and may block its event loop | 2026-11-28 | 0 | - | - |
-| [#10673](https://github.com/DanielH2018/server/issues/10673) | low | gap | backup-observability | vault-mcp has no edge probe, so a broken router turns no monitor red | 2026-11-28 | 0 | - | - |
 | [#10679](https://github.com/DanielH2018/server/issues/10679) | low | improvement | cicd | A remote landing runs two ssh commands on a poll that may take the turn | 2026-11-28 | 0 | - | ✓ |
-| [#10688](https://github.com/DanielH2018/server/issues/10688) | low | gap | backup-observability | vault-mcp's JWKS fetch serialises requests during an Authelia outage, and no probe sees a broken fetch | 2026-11-28 | 0 | - | - |
 | [#10689](https://github.com/DanielH2018/server/issues/10689) | low | improvement | security | vault-mcp's issuer is a literal, and Claude Code cannot sign in to the connector | 2026-11-28 | 0 | - | - |
-| [#10692](https://github.com/DanielH2018/server/issues/10692) | low | gap | - | The merge wait keeps in_turn after a step-out whose re-take of the turn failed | 2026-11-28 | 0 | - | ✓ |
-| [#10695](https://github.com/DanielH2018/server/issues/10695) | low | gap | - | The merge-wait corpus's batch coverage check reads the scenario draw, not whether a batch formed | 2026-11-28 | 0 | - | ✓ |
-| [#10699](https://github.com/DanielH2018/server/issues/10699) | low | improvement | cicd | Drop vault-mcp's explicit traefik edge and its over-derived exemption once its route renders | 2026-11-28 | 0 | - | - |
+| [#10719](https://github.com/DanielH2018/server/issues/10719) | low | improvement | security | Retire the vault-mcp OIDC client secret keys once the client is public | 2026-11-28 | 0 | - | ✓ |
+| [#10721](https://github.com/DanielH2018/server/issues/10721) | low | improvement | security | Pin the operator's Authelia sub in the vault-mcp token check | 2026-11-28 | 0 | - | - |
+| [#10722](https://github.com/DanielH2018/server/issues/10722) | low | improvement | security | Limit vault-mcp consent approvals to known networks | 2026-11-28 | 0 | - | - |
+| [#10729](https://github.com/DanielH2018/server/issues/10729) | low | improvement | docs | The deploy UI's queue docstring names a removed function and the polling race | 2026-11-28 | 0 | - | ✓ |
+| [#10731](https://github.com/DanielH2018/server/issues/10731) | low | gap | container | vault-mcp answers some claude.ai MCP requests with 400 and drops the new session | 2026-11-28 | 0 | - | - |
+| [#10734](https://github.com/DanielH2018/server/issues/10734) | low | feature | cicd | Landing replay: compare serial-last, which needs each landing's Kind in its transition records | 2026-11-28 | 0 | - | ✓ |
+| [#10735](https://github.com/DanielH2018/server/issues/10735) | low | gap | cicd | A handed-off landing's turn wait is missing from the Landings ledger's turn_wait | 2026-11-28 | 0 | - | ✓ |
+| [#10741](https://github.com/DanielH2018/server/issues/10741) | low | feature | cicd | The deploy UI shows the landing pipeline as a table of state names, so pipelined landings read as one row each | 2026-11-28 | 0 | - | ✓ |
+| [#10742](https://github.com/DanielH2018/server/issues/10742) | low | improvement | cicd | Pipelining starts no run behind a holder whose branch needed no update | 2026-11-28 | 0 | - | ✓ |
+| [#10743](https://github.com/DanielH2018/server/issues/10743) | low | gap | cicd | The deploy UI does not show which landing holds the next grant | 2026-11-28 | 0 | - | ✓ |
 
 ## Deferred, by date
 
@@ -147,9 +141,6 @@ Open findings with an open "blocked by" issue. `findings.py next` withholds each
 |---|---|---|
 | [#8539](https://github.com/DanielH2018/server/issues/8539) | #8193 | Add Explo: ListenBrainz discovery playlists in Navidrome |
 | [#10554](https://github.com/DanielH2018/server/issues/10554) | #10642 | Annotate the production function signatures outside tests |
-| [#10556](https://github.com/DanielH2018/server/issues/10556) | #10555 | Remove the type and lint exclusions a fix at the cause makes unnecessary |
-| [#10576](https://github.com/DanielH2018/server/issues/10576) | #10571 | Landing slice 6: replay a recorded day through schedule to compare policies |
-| [#10578](https://github.com/DanielH2018/server/issues/10578) | #10576 | Landing slice 7: start the next batch's CI run before the turn frees, if the simulator shows the gain |
 | [#10639](https://github.com/DanielH2018/server/issues/10639) | #10556 | Annotate the production signatures in scripts/deploy_tools and scripts/dev |
 | [#10640](https://github.com/DanielH2018/server/issues/10640) | #10639 | Annotate the production signatures in scripts/diagnostics |
 | [#10641](https://github.com/DanielH2018/server/issues/10641) | #10640 | Annotate the production signatures in the rest of scripts/ and .claude/ |
