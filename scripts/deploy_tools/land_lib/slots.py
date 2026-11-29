@@ -288,6 +288,8 @@ def _why(rule: Rule, asked: QueueState) -> str:
             return (
                 "it changes a k8s role inside the weekly reboot's no-promotion window"
             )
+        case Rule.NEXT:
+            return "this landing holds the next grant, under which a landing merges nothing"
 
 
 def _read(ln: Landing, lock: Locker, asked: QueueState, fact: Fact) -> QueueState:
@@ -342,6 +344,7 @@ def _ask(ln: Landing, kind: Kind, lock: Locker, stacked: bool = False) -> Bar | 
         Asks.MERGE,
         stacked=stacked,
         serial_lock=SerialLock.MINE if ln.serial_lock else None,
+        holds_next=ln.give_up_next is not None,
     )
     while True:
         asked, grant = _decided(ln, lock, asked)

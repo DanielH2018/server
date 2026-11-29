@@ -450,7 +450,6 @@ def _wait(
     try_turn = ln.tools.try_turn or _taker(ln.tools.hostname())
     waiting = OnChange(say)
     waited = 0
-    give_up_next: Callable[[], None] | None = None
     before = ln.ledger.turn_wait = ln.ledger.turn_wait or 0
     ln.transitions.enter(State.QUEUED)
     try:
@@ -506,8 +505,8 @@ def _wait(
                 )
                 ln.transitions.enter(State.NO_TURN)
                 return None, waited
-            if draft and ln.start_ahead and not give_up_next:
-                give_up_next = ln.start_ahead(me, others)
+            if draft and ln.start_ahead and not ln.give_up_next:
+                ln.give_up_next = ln.start_ahead(me, others)
             waiting(
                 "waiting for the landing turn: "
                 + (
@@ -522,8 +521,9 @@ def _wait(
             ln.ledger.turn_wait = before + waited
     finally:
         # The `next` grant ends with the wait, so the landing that holds it merges nothing.
-        if give_up_next:
-            give_up_next()
+        if ln.give_up_next:
+            ln.give_up_next()
+            ln.give_up_next = None
         place.leave()
 
 

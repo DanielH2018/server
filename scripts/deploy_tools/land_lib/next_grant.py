@@ -18,11 +18,13 @@ waits for the turn as it did before.
 
 import re
 from dataclasses import dataclass
+from datetime import datetime
 
 from deploy_tools.land_lib import line
+from deploy_tools.land_lib.core import queue_machine
 from deploy_tools.land_lib.landing import Landing
 from deploy_tools.land_lib.outcome import say
-from lib.json_types import as_list
+from lib.json_types import JsonObject, as_object_list
 
 LOCK_NAME = "homelab-land-next.lock"
 
@@ -72,34 +74,43 @@ def read(the_line: line.Line) -> Tip | None:
     return Tip(words[0], prs)
 
 
-def jobs_in_flight(ln: Landing) -> int:
-    """The CI jobs GitHub has queued or running in this repository, in every workflow.
+def _runs(ln: Landing, query: str) -> list[JsonObject]:
+    got = ln.tools.gh_json(
+        "api",
+        f"repos/{{owner}}/{{repo}}/actions/runs?{query}&per_page=100",
+        "--jq",
+        "[.workflow_runs[] | {id, started: .run_started_at}]",
+    )
+    return as_object_list(got, "gh api actions/runs")
 
-    It lists the runs that are queued or in progress, then counts each one's jobs that have
-    not finished: two calls and one more for each run. A job its run has not created yet,
-    such as a leg that waits on a build, is not counted.
+
+def jobs_in_flight(ln: Landing, tip: Tip) -> int:
+    """The CI jobs to count as queued or running in this repository, in every workflow.
+
+    GitHub lists a job only once its run has created it, so the count is
+    `queue_machine.run_jobs` of each live run: a run that may still create jobs counts as
+    one run's peak. The run that tests `tip` counts as a peak too while GitHub lists no run
+    for that commit, because the holder publishes the tip as it opens the pull request.
+
+    It reads the runs of the tip's commit, then the runs that are queued or in progress,
+    then each live run's jobs: three calls and one more for each live run.
 
     Raises:
         subprocess.CalledProcessError, subprocess.TimeoutExpired, ValueError: GitHub did not
             answer, or answered with something that is not a list of runs or a count.
     """
-    gh_json = ln.tools.gh_json
-    jobs = 0
+    jobs = 0 if _runs(ln, f"head_sha={tip.sha}") else queue_machine.run_jobs(0, 0)
+    now = ln.tools.now()
     for status in _LIVE:
-        runs = gh_json(
-            "api",
-            f"repos/{{owner}}/{{repo}}/actions/runs?status={status}&per_page=100",
-            "--jq",
-            "[.workflow_runs[].id]",
-        )
-        for run in as_list(runs, "gh api actions/runs"):
-            count = gh_json(
+        for run in _runs(ln, f"status={status}"):
+            unfinished = ln.tools.gh_json(
                 "api",
-                f"repos/{{owner}}/{{repo}}/actions/runs/{run}/jobs?per_page=100",
+                f"repos/{{owner}}/{{repo}}/actions/runs/{run['id']}/jobs?per_page=100",
                 "--jq",
                 '[.jobs[] | select(.status != "completed")] | length',
             )
-            if not isinstance(count, int):
-                raise ValueError(f"run {run}'s jobs: expected a count, got {count!r}")
-            jobs += count
+            if not isinstance(unfinished, int):
+                raise ValueError(f"a run's jobs: expected a count, got {unfinished!r}")
+            started = datetime.fromisoformat(str(run["started"])).timestamp()
+            jobs += queue_machine.run_jobs(now - started, unfinished)
     return jobs

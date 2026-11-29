@@ -14,7 +14,8 @@ and the batch size `schedule` is given:
   than the holder gives the turn back, and a red batch ahead makes it run again from that
   moment. It counts no job, so it is the gain with no cap on concurrent jobs;
 - `pipelined-capped` is the same, with the jobs in flight counted against
-  `queue_machine.JOB_CAP`, as the landing counts them before it starts a run under the grant.
+  `queue_machine.JOB_CAP` by `queue_machine.run_jobs`, the function the landing counts them
+  with before it starts a run under the grant.
 
 What the replay takes from the record (`sim/records.py`) and what it decides:
 
@@ -50,10 +51,21 @@ from deploy_tools.land_lib.core.queue_state import (
 from deploy_tools.land_lib.options import MERGE_POLL_S
 from deploy_tools.land_lib.sim.records import Ask, Landing
 
-# The jobs one CI run keeps queued or running, by the seconds since it started. It is the
-# slowest of the full runs measured to shed its jobs, a run with a host change
-# (docs/landing-speed.md, *A run's jobs in flight*), so the replay overcounts a lighter run.
-RUN_JOBS = ((0, queue_machine.RUN_PEAK_JOBS), (200, 8), (220, 5), (260, 2))
+# The jobs GitHub lists as queued or running for one CI run, by the seconds since it started.
+# It is the shape of a run with a host change, the slowest of the full runs measured to shed
+# its jobs (docs/landing-speed.md, *A run's jobs in flight*): its second wave of legs starts
+# 130 s in. The replay overcounts a lighter run.
+RUN_JOBS = (
+    (0, 9),
+    (10, 13),
+    (60, 11),
+    (90, 9),
+    (130, queue_machine.RUN_PEAK_JOBS),
+    (180, 12),
+    (200, 8),
+    (220, 5),
+    (260, 2),
+)
 # How far the replayed turn wait may fall from the ledger's `turn_wait`, under the policy that
 # ran, before the replay reads as not reproducing its window.
 TOLERANCE = 0.10
@@ -268,7 +280,7 @@ class _Replay:
             Asks.NEXT,
             self._others(waiter),
             ahead=prs,
-            jobs=jobs_at(runs, now) if self.policy.capped else 0,
+            jobs=jobs_at(runs, now, counted=True) if self.policy.capped else 0,
         )
         return queue_machine.schedule(state) == [Next()]
 
@@ -385,18 +397,29 @@ def replay(landings: list[Landing], policy: Policy) -> Day:
     )
 
 
-def jobs_at(runs: Sequence[tuple[float, float]], now: float) -> int:
-    """The jobs the `runs` in flight at `now` keep queued or running, by `RUN_JOBS`."""
+def jobs_at(
+    runs: Sequence[tuple[float, float]], now: float, counted: bool = False
+) -> int:
+    """The jobs the `runs` in flight at `now` keep queued or running, by `RUN_JOBS`.
+
+    Args:
+        counted: Whether to count each run as the landing counts it before it starts a run
+            under the `next` grant (`queue_machine.run_jobs`): a run that may still create
+            jobs as its peak.
+    """
     jobs = 0
     for start, end in runs:
         if start <= now < end:
-            jobs += next(n for age, n in reversed(RUN_JOBS) if now - start >= age)
+            age = now - start
+            listed = next(n for since, n in reversed(RUN_JOBS) if age >= since)
+            jobs += queue_machine.run_jobs(age, listed) if counted else listed
     return jobs
 
 
 def peak_jobs(runs: Sequence[tuple[float, float]]) -> int:
-    """The most jobs in flight at one moment. A run sheds jobs, so that is at a run's start."""
-    return max((jobs_at(runs, start) for start, _ in runs), default=0)
+    """The most jobs in flight at one moment, which falls where some run's count steps up."""
+    steps = (start + since for start, _ in runs for since, _ in RUN_JOBS)
+    return max((jobs_at(runs, at) for at in steps), default=0)
 
 
 def _rank(values: list[int], q: float) -> int:

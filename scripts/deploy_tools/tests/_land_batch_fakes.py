@@ -6,6 +6,7 @@ fakes in `_land_fakes.py`.
 """
 
 import subprocess
+from datetime import UTC, datetime
 from itertools import pairwise
 from typing import Any
 
@@ -31,6 +32,10 @@ _REST = {
 
 def head_of(pr: str) -> str:
     return f"{int(pr):040x}"
+
+
+def _iso(epoch: float) -> str:
+    return datetime.fromtimestamp(epoch, UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _tree_id(tree: frozenset[str]) -> str:
@@ -106,8 +111,10 @@ class GitHub:
         # Each commit's tree, as the heads merged into it. A commit not made here is a PR's
         # head, whose tree is that head.
         self.trees: dict[str, frozenset[str]] = {MASTER: frozenset()}
-        # The jobs not finished in each run that is queued or in progress, by the run's id.
-        self.live_jobs: dict[int, int] = {}
+        # Each run in progress, by its id: the seconds since it started and its unfinished jobs.
+        self.live_runs: dict[int, tuple[int, Any]] = {}
+        # Whether GitHub lists a run for a commit it is asked about.
+        self.lists_the_tips_run = True
         # The shared fakes' record of every call the model handed on to them.
         self.calls: list = []
 
@@ -169,10 +176,18 @@ class GitHub:
             return {"sha": self.master, "tree": _tree_id(self.tree(self.master))}
         if path.startswith("git/commits/"):
             return {"tree": _tree_id(self.tree(path.removeprefix("git/commits/")))}
+        if path.startswith("actions/runs?head_sha="):
+            return [{"id": 1, "started": _iso(0)}] if self.lists_the_tips_run else []
+        if path.startswith("actions/runs?status=in_progress"):
+            now = self._tools.now()
+            return [
+                {"id": run, "started": _iso(now - age)}
+                for run, (age, _) in self.live_runs.items()
+            ]
         if path.startswith("actions/runs?status="):
-            return list(self.live_jobs) if "status=in_progress" in path else []
+            return []
         if path.startswith("actions/runs/"):
-            return self.live_jobs[int(path.split("/")[2])]
+            return self.live_runs[int(path.split("/")[2])][1]
         if (method, path) == ("POST", "git/refs"):
             name = sent["ref"].removeprefix("refs/heads/")
             self.branches[name] = sent["sha"]

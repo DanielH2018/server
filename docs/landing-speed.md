@@ -319,8 +319,13 @@ Six full `ci.yml` runs of 2026-11-28 were read job by job, at the request that s
 So two full runs that start together need up to 30 jobs, and a second run fits under the
 cap once the first has shed its short jobs. `queue_machine.RUN_PEAK_JOBS` is the peak of
 15, and the `next` grant starts a run only while the jobs in flight plus that peak fit
-under `queue_machine.JOB_CAP`. `simulator.RUN_JOBS` is the slower of the two shapes, so the
-replay counts every run as one with a host change.
+under `queue_machine.JOB_CAP`.
+
+A count of the jobs GitHub lists is too low early in a run. Run 46185526643 listed 9 jobs
+from 90 to 120 s in and 14 at 130 s, when its host-package legs were created. So
+`queue_machine.run_jobs` counts a run younger than `RUN_FANOUT_S`, 150 s, as a full peak.
+`simulator.RUN_JOBS` is that run's shape, the slower of the two, so the replay counts
+every run as one with a host change.
 
 ## A check on drafts before the landing
 

@@ -131,6 +131,9 @@ class Landing:
         # Asks for the `next` grant on a poll that leaves a draft waiting for the turn, and
         # returns the call that gives the grant up; `batch.forming` sets it for that wait.
         self.start_ahead: Callable[[Any, Any], Callable[[], None] | None] | None = None
+        # Gives the `next` grant up; set only while this landing holds it, and `schedule`
+        # bars its merge for as long.
+        self.give_up_next: Callable[[], None] | None = None
         # The run this landing started under the `next` grant (`batch.Run`), until it holds
         # the turn and keeps or discards it.
         self.ahead_run: Any = None

@@ -205,7 +205,7 @@ ALLOWED = {
         "core/queue_state",
     },
     # The holder's tip beside the line and the jobs in flight, which the `next` grant reads.
-    "next_grant": {"landing", "line", "outcome"},
+    "next_grant": {"landing", "line", "outcome", "core/queue_machine"},
     # The read that ends --await-merge on a check GitHub never finishes.
     "stuck_checks": {"landing", "gh_read"},
     # The read that ends --await-merge on a merge refused while a required check has failed.

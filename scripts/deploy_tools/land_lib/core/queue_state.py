@@ -93,6 +93,8 @@ class Rule(Enum):
     WINDOW = "window"
     # A k8s draft inside the no-promotion window, which no holder stacks.
     WINDOW_STACKED = "window-stacked"
+    # A landing that holds the `next` grant, which ends before any merge.
+    NEXT = "next"
 
 
 @dataclass(frozen=True)
@@ -133,7 +135,8 @@ class QueueState:
         past_merge: Whether another landing holds a landing slot.
         ahead: The PRs whose merges make the tip the turn's holder published, in order, or
             () when it published none. No other landing stacks one of them.
-        jobs: The CI jobs GitHub has queued or running, in every workflow.
+        jobs: The CI jobs to count as in flight: `queue_machine.run_jobs` of each live run.
+        holds_next: Whether `me` holds the `next` grant.
         stacked_on: The tree of the tip the landing's own batch was stacked on under the
             `next` grant, or "" for a landing that started no such run.
         master: The tree of master's tip.
@@ -151,6 +154,7 @@ class QueueState:
     past_merge: bool | None = None
     ahead: tuple[str, ...] | None = None
     jobs: int | None = None
+    holds_next: bool = False
     stacked_on: str = ""
     master: str | None = None
 

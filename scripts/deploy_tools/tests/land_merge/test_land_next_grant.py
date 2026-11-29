@@ -3,7 +3,8 @@
 A table for the grant, a table for the run a holder keeps, and a state machine. The machine
 stands in for the I/O around `schedule`: one holder of the turn, one holder of the grant,
 master as the PRs merged into it, and each run as the tree it tested. It asks `schedule` for
-the grant and for the run to keep, as `batch.start_ahead` and `batch._kept` do, and checks
+the grant, for the run to keep and for the merge, as `batch.start_ahead`, `batch._kept` and
+`slots._ask` do, and checks
 the predicates in `core/invariants.py` at every start and every merge.
 
 Run: uv run pytest scripts/deploy_tools/tests/land_merge/test_land_next_grant.py
@@ -27,15 +28,19 @@ from deploy_tools.land_lib.core import invariants, queue_machine
 from deploy_tools.land_lib.core.queue_machine import JOB_CAP, RUN_PEAK_JOBS
 from deploy_tools.land_lib.core.queue_state import (
     Asks,
+    Barred,
+    Clears,
     Fact,
     Grant,
     Keep,
     Kind,
+    Merge,
     Next,
     Place,
     QueueState,
     Read,
     ReadKind,
+    Rule,
     Stack,
 )
 
@@ -106,6 +111,14 @@ def test_a_holder_keeps_its_run_only_while_master_holds_the_tree_it_stacked_on()
     assert moved == [Stack(draft)]
 
 
+def test_a_landing_that_holds_next_is_barred_from_merging_whatever_its_pr_changes():
+    for kind in Kind:
+        asked = QueueState(Place("20", kind=kind), Asks.MERGE, holds_next=True)
+        assert queue_machine.schedule(asked) == [Barred(Rule.NEXT, Clears.NEVER)]
+    free = QueueState(Place("20", kind=Kind.QUIET), Asks.MERGE)
+    assert queue_machine.schedule(free) == [Merge()]
+
+
 def test_a_holder_stacks_no_draft_of_the_batch_ahead():
     drafts = (
         Place("11", "head-11", 11, Kind.K8S),
@@ -121,6 +134,7 @@ KEPT = "a holder kept the run it started before its turn"
 RESTACKED = "a holder stacked again, because master had moved off its run's tip"
 OVER_CAP = "a draft waited for the jobs in flight to fit under the cap"
 RED_AHEAD = "the batch ahead of a started run was red"
+NEXT_BARRED = "the landing that holds the next grant asked to merge, and was barred"
 
 Schedule = Callable[[QueueState], list[Grant]]
 Tree = frozenset[str]
@@ -235,12 +249,25 @@ class Pipeline:
         elif self.ahead_run:
             self.record(RED_AHEAD)
 
-    def merge(self, merging: Place, count: int) -> None:
-        """`merging`'s landing merges the first `count` PRs of the holder's green batch."""
-        assert self.batch is not None
-        holder = self.next_holder.pr if self.next_holder else ""
-        if not invariants.next_holder_merges_nothing(merging.pr, holder):
+    def next_holder_asks_to_merge(self) -> None:
+        """The landing that holds the grant asks whether its PR may merge, as `slots._ask` does.
+
+        A landing asks before every merge, with the grant read from its own state. One that
+        `schedule` lets through merges its PR on a run of its own.
+        """
+        me = self.next_holder
+        assert me is not None
+        asked = QueueState(Place(me.pr, kind=Kind.QUIET), Asks.MERGE, holds_next=True)
+        if self.schedule(asked) != [Merge()]:
+            self.record(NEXT_BARRED)
+            return
+        if not invariants.next_holder_merges_nothing(me.pr, me.pr):
             self.next_merges += 1
+        self.merge_outside_the_turn(me.pr)
+
+    def merge(self, count: int) -> None:
+        """The holder merges the first `count` PRs of its green batch."""
+        assert self.batch is not None
         labelled = self.master == self.batch.merges_on
         for pr in self.batch.prs[:count]:
             self.master = self.master | {pr}
@@ -270,16 +297,14 @@ class NextGrant(RuleBasedStateMachine):
     def record(self, event: str) -> None:
         """A hook for the coverage test."""
 
-    def merging(self) -> Place:
-        """The landing that merges the holder's batch."""
-        assert self.queue.holder is not None
-        return self.queue.holder
-
-    @rule()
-    def a_draft_arrives(self):
+    @rule(polls=st.booleans())
+    def a_draft_arrives(self, polls):
+        """A draft asks for the turn, and with `polls` the whole line polls at once."""
         self.arrived += 1
         pr = str(100 + self.arrived)
         self.queue.waiting.append(Place(pr, f"head-{pr}", self.arrived, Kind.K8S))
+        if polls:
+            self.every_waiting_draft_polls()
 
     @rule(jobs=st.sampled_from([0, ROOM, ROOM + 1, JOB_CAP]))
     def the_jobs_in_flight_change(self, jobs):
@@ -300,20 +325,30 @@ class NextGrant(RuleBasedStateMachine):
         self.queue.run_ends(True)
 
     @precondition(lambda self: self.queue.batch and self.queue.batch.green is not False)
-    @rule(count=st.sampled_from([1, queue_machine.MAX_STACKED]))
-    def the_holder_merges_its_batch(self, count):
-        """Every PR of the green batch, or the first of them when a member's merge fails."""
+    @rule(whole=st.booleans())
+    def the_holder_merges_its_batch(self, whole):
+        """Every PR of the green batch, or only its own when a member's merge fails.
+
+        The line polls as the turn frees, so the next landing takes it.
+        """
         batch = self.queue.batch
         assert batch is not None
         if batch.green is None:
             self.queue.run_ends(True)
-        self.queue.merge(self.merging(), count)
+        self.queue.merge(len(batch.prs) if whole else 1)
+        if self.queue.waiting:
+            self.every_waiting_draft_polls()
 
     @precondition(lambda self: self.queue.batch and self.queue.batch.green is None)
     @rule()
     def the_holders_run_ends_red_and_it_gives_the_turn_up(self):
         self.queue.run_ends(False)
         self.queue.holder = self.queue.batch = None
+
+    @precondition(lambda self: self.queue.next_holder is not None)
+    @rule()
+    def the_landing_that_holds_next_asks_to_merge(self):
+        self.queue.next_holder_asks_to_merge()
 
     @rule()
     def a_pr_merges_outside_the_turn(self):
@@ -357,16 +392,16 @@ class StartsARunPastTheJobCap(NextGrant):
     )
 
 
-class TheHolderOfNextMerges(NextGrant):
-    """The landing that holds the grant merges the batch it stacked on, without the turn."""
-
-    def merging(self) -> Place:
-        return self.queue.next_holder or super().merging()
+class MergesWhileItHoldsNext(NextGrant):
+    schedule = _breaks(
+        Asks.MERGE,
+        lambda queue: queue_machine.schedule(replace(queue, holds_next=False)),
+    )
 
 
 @pytest.mark.parametrize(
     "machine",
-    [KeepsARunWhoseTipMasterMovedOff, StartsARunPastTheJobCap, TheHolderOfNextMerges],
+    [KeepsARunWhoseTipMasterMovedOff, StartsARunPastTheJobCap, MergesWhileItHoldsNext],
 )
 def test_the_machine_fails_a_rule_that_breaks_an_invariant(machine):
     with pytest.raises(AssertionError):
@@ -382,4 +417,4 @@ def test_the_generated_queues_reach_every_event():
             seen.add(event)
 
     run_state_machine_as_test(Recording, settings=STEPS)
-    assert seen == {STARTED, KEPT, RESTACKED, OVER_CAP, RED_AHEAD}
+    assert seen == {STARTED, KEPT, RESTACKED, OVER_CAP, RED_AHEAD, NEXT_BARRED}

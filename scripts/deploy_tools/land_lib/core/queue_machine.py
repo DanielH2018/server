@@ -14,6 +14,7 @@ read themselves as oldest both try it, and it admits one.
 
 The rules for a merge, by the kind of the PR (`queue_state.Kind`):
 
+- a landing that holds the `next` grant is barred, whatever its PR changes;
 - a k8s or serial PR is barred while `DEPLOY_HOLD` holds;
 - every PR but a quiet one is barred while another landing holds the serial lock. A quiet PR
   waits on no promotion, so the serial landing's cannot fail it;
@@ -75,11 +76,26 @@ JOB_CAP = 20
 # The most jobs one CI run keeps queued or running at once. The full runs measured peaked at
 # 9 to 15 (docs/landing-speed.md, *A run's jobs in flight*).
 RUN_PEAK_JOBS = 15
+# The seconds after its start in which a CI run may still create jobs. The legs that wait on
+# a build started 100 to 130 s into the runs measured.
+RUN_FANOUT_S = 150
 
 # The kinds of PR that change a k8s role, which a hold and the no-promotion window bar.
 _RENDERS = (Kind.K8S, Kind.SERIAL)
 # The kinds no batch holds. A serial PR lands alone (`invariants.serial_lands_alone`).
 _ALONE = (Kind.SERIAL, Kind.UNREAD)
+
+
+def run_jobs(age_s: float, unfinished: int) -> int:
+    """The jobs to count for one CI run in flight, `age_s` after it started.
+
+    GitHub lists a job only once the run has created it. A run younger than `RUN_FANOUT_S`
+    therefore counts as its peak, however few jobs it lists, and an older one as the jobs
+    it has not finished.
+    """
+    if age_s < RUN_FANOUT_S:
+        return max(unfinished, RUN_PEAK_JOBS)
+    return unfinished
 
 
 def _order(place: Place) -> tuple[int, str]:
@@ -183,6 +199,8 @@ def _yields(queue: QueueState) -> Grant | None:
 
 
 def _merge(queue: QueueState) -> Grant:
+    if queue.holds_next:
+        return Barred(Rule.NEXT, Clears.NEVER)
     kind = queue.me.kind
     renders = kind in _RENDERS
     if renders and queue.stacked:

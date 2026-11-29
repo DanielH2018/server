@@ -66,6 +66,9 @@ def no_overtaking(taker: Place, ready: Iterable[Place]) -> bool:
 def next_holder_merges_nothing(merging: str, next_holder: str) -> bool:
     """The landing that holds the `next` grant is not the one that merges.
 
+    `schedule` bars the merge of a landing that asks while it holds the grant
+    (`Rule.NEXT`), and the landing gives the grant up when its wait for the turn ends.
+
     Args:
         merging: The PR of the landing that makes the merge.
         next_holder: The PR of the landing that holds the grant, or "" when none does.

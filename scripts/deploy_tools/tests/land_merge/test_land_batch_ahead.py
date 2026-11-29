@@ -14,7 +14,8 @@ import pytest
 
 from _land_batch_fakes import OWN, head_of, land, ticket_of
 from _land_fakes import Fakes
-from deploy_tools.land_lib import batch, line, next_grant
+from deploy_tools.land_lib import batch, line, next_grant, slots
+from deploy_tools.land_lib.outcome import Outcome
 from deploy_tools.land_lib.core import queue_machine
 from deploy_tools.land_lib.core.queue_state import Place
 
@@ -64,19 +65,32 @@ def test_a_waiting_draft_stacks_its_batch_on_the_tip_the_holder_published(batch_
     assert hub.merged == [] and hub.ever_labelled == set()
 
 
+ROOM = queue_machine.JOB_CAP - queue_machine.RUN_PEAK_JOBS
+OLD = queue_machine.RUN_FANOUT_S
+
+
 def _busy(hub, the_line) -> None:
-    hub.live_jobs[1] = queue_machine.JOB_CAP - queue_machine.RUN_PEAK_JOBS + 1
+    hub.live_runs[1] = (OLD, ROOM + 1)
+
+
+def _young(hub, the_line) -> None:
+    # A run that lists two jobs so far, and may still create the rest of its peak.
+    hub.live_runs[1] = (OLD - 1, 2)
+
+
+def _unlisted(hub, the_line) -> None:
+    hub.lists_the_tips_run = False
 
 
 def _unreadable(hub, the_line) -> None:
-    hub.live_jobs[1] = "not a count"
+    hub.live_runs[1] = (OLD, "not a count")
 
 
 def _no_tip(hub, the_line) -> None:
     the_line("publish", AHEAD[0], line.NO_HEAD)
 
 
-@pytest.mark.parametrize("state", [_busy, _unreadable, _no_tip])
+@pytest.mark.parametrize("state", [_busy, _young, _unlisted, _unreadable, _no_tip])
 def test_a_draft_starts_no_run_past_the_job_cap_or_with_no_tip_to_stack_on(
     batch_of, state
 ):
@@ -164,6 +178,16 @@ def test_a_landing_that_goes_on_without_the_turn_drops_the_run_it_started(batch_
     assert hub.merged == [OWN] and hub.ever_labelled == set()
 
 
+def test_a_landing_that_still_holds_next_is_refused_before_its_merge(landing):
+    ln, _ = landing(Fakes())
+    ln.give_up_next = lambda: None
+    with pytest.raises(Outcome) as refused:
+        slots.refuse_before_merge(ln, head_of(OWN))
+    assert "holds the next grant" in refused.value.error
+    ln.give_up_next = None
+    slots.refuse_before_merge(ln, head_of(OWN))
+
+
 def test_a_holder_publishes_its_batchs_tip_for_its_run_and_none_once_it_ends(batch_of):
     ln, hub, the_line = batch_of(drafts=("7",))
     during = []
@@ -200,8 +224,15 @@ def test_a_holder_with_no_batch_publishes_the_head_its_branch_update_made(batch_
 
 def test_the_jobs_in_flight_are_the_unfinished_jobs_of_every_live_run(batch_of):
     ln, hub, _ = batch_of()
-    hub.live_jobs.update({11: 4, 12: 0, 13: 9})
-    assert next_grant.jobs_in_flight(ln) == 13
+    tip = next_grant.Tip("a" * 40, ("5",))
+    hub.live_runs.update({11: (OLD, 4), 12: (OLD, 0), 13: (2 * OLD, 9)})
+    assert next_grant.jobs_in_flight(ln, tip) == 13
+    # A run that may still create jobs counts as a run's peak, and so does the tip's own
+    # run while GitHub lists none for it.
+    hub.live_runs[14] = (OLD - 1, 3)
+    assert next_grant.jobs_in_flight(ln, tip) == 13 + queue_machine.RUN_PEAK_JOBS
+    hub.lists_the_tips_run = False
+    assert next_grant.jobs_in_flight(ln, tip) == 13 + 2 * queue_machine.RUN_PEAK_JOBS
 
 
 @pytest.mark.parametrize(

@@ -371,14 +371,14 @@ def start_ahead(
             elif grants == [ReadKind(queue.me)]:
                 kind, _ = kind_of(ln, me.head)
                 queue = replace(queue, me=replace(queue.me, kind=kind))
-            elif grants == [Read(Fact.JOBS)]:
-                queue = replace(queue, jobs=next_grant.jobs_in_flight(ln))
+            elif grants == [Read(Fact.JOBS)] and tip:
+                queue = replace(queue, jobs=next_grant.jobs_in_flight(ln, tip))
             else:
                 break
         if tip is None or grants != [Next()]:
             return None
         release = slots.lock_of(ln)([next_grant.LOCK_NAME], 1)
-    except (OSError, *hub.GH_FAILED):
+    except (OSError, KeyError, *hub.GH_FAILED):
         return None
     if release:
         ln.ahead_run = _start(ln, me.head, tip)
