@@ -23,8 +23,9 @@ layout:
     Services:
       style: row
       columns: 3
-    # FOUR columns: the sixteen tiles under the calendar fill four rows of four
-    # (`#my-calendar { grid-column: 1 / -1 }` in custom.css.j2 spans the calendar across them).
+    # FOUR columns: three rows of four tiles under the calendar, then the three tool tiles, which
+    # custom.css.j2 widens to a third each (`#my-calendar { grid-column: 1 / -1 }` there spans
+    # the calendar across them).
     # `style: row` is load-bearing: `column` renders flex-col, where grid-template-columns does
     # nothing.
     Calendar:

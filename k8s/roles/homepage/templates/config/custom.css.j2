@@ -89,6 +89,19 @@
   inset: 0;
 }
 
+/* One line, cut with an ellipsis: a wrapped name makes its tile taller than a track (see the
+ * tile `contain: size` rule below). At 1024px Grafana, Longhorn and code-server are cut. */
+#my-calendar ~ li.service[id^="calendar-named-"] .service-title-text {
+  min-width: 0;
+}
+
+#my-calendar ~ li.service[id^="calendar-named-"] .service-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  overflow-wrap: normal;
+}
+
 /* A TILE'S NAME AND DESCRIPTION WRAP RATHER THAN CLIP.
  *
  * Same trap as the stat blocks below: the card carries Tailwind's `overflow-clip`, so a title
@@ -403,6 +416,16 @@ ul.services-list:has(> #my-calendar) {
   contain: size;
 }
 
+/* NO TILE UNDER THE CALENDAR SETS THE ROW HEIGHT, for the reason the calendar carries
+ * `contain: size`. The ten tracks are `1fr`, and the column's intrinsic height makes every track
+ * as tall as the tallest tile: at 1280px a two-line name made each track 64px, and the column
+ * ended 124px below the Services widgets (measured 2026-11-29). With zero intrinsic height the
+ * tracks come from the Services column alone, 50px at 1920px and 52px at 1280px. */
+#my-calendar ~ li.service {
+  min-height: 0;
+  contain: size;
+}
+
 /* The tile cards fill their track, so each of the four rows is half a Services row less half a
  * gap. The icon stays 32px and centred — this adds padding, not size. */
 #my-calendar ~ li.service > div.service-card {
@@ -412,6 +435,24 @@ ul.services-list:has(> #my-calendar) {
    * Tried the other one first on the deployed page: the icon stayed 4px from the top with 14px
    * below it. Centred, the icon sits 9px from each edge. */
   justify-content: center;
+}
+
+/* THE TOOL ROW'S THREE TILES SPLIT THE ROW IN THIRDS. Twelve columns hold both shapes: a tile in
+ * the rows of four spans three, a `calendar-named-tool-` tile spans four. Only from Tailwind's
+ * `lg` breakpoint, where homepage's `lg:grid-cols-4` applies; below it every tile takes one
+ * cell. */
+@media (min-width: 1024px) {
+  ul.services-list:has(> #my-calendar) {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+
+  #my-calendar ~ li.service {
+    grid-column: span 3;
+  }
+
+  #my-calendar ~ li.service[id^="calendar-named-tool-"] {
+    grid-column: span 4;
+  }
 }
 
 /* THE CARD FILLS ITS `<li>`, AND THE `<li>` IS SIZED BY ITS TRACKS. A grid item stretched to its
