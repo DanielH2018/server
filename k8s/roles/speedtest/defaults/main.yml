@@ -1,7 +1,7 @@
 ---
 # The tag stays alongside the digest (repo:latest@sha256) so Renovate's k8s-defaults manager
 # tracks it for digest-bump PRs — a bare repo@sha256 would freeze it with zero update signal.
-speedtest_k8s_image: lscr.io/linuxserver/speedtest-tracker:latest@sha256:132d35a355474be17822e2ff3df4866407187ca978a768935fea06f52ae24493
+speedtest_k8s_image: lscr.io/linuxserver/speedtest-tracker:latest@sha256:5b9532220c558055a999bee20b190adc5a17c6fdbdc81b7af44538773899ae59
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 # Auto-deploy is on although strategy is Recreate and speedtest_k8s_claim below is seeded
