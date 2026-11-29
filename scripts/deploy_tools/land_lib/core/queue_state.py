@@ -4,7 +4,8 @@
 not read is None there, and `schedule` asks for it with a `Read` or a `ReadKind`. The landing
 builds the state from what it reads: `turn._wait` from its own place and the fresh tickets
 its stand reads, `batch._members` from the drafts' places the line lists (`line.py`), and
-`slots._ask` from the hold, the no-promotion window, the serial lock and the slots.
+`slots._ask` from the hold, the no-promotion window, the serial lock and the slots, and
+`batch.start_ahead` from the tip the turn's holder published and the CI jobs in flight.
 """
 
 from dataclasses import dataclass
@@ -33,6 +34,9 @@ class Asks(Enum):
     MEMBERS = "members"
     # Whether its PR may merge now. A draft asks before its run too.
     MERGE = "merge"
+    # Whether it may start its batch's run on the tip the turn's holder tests, before the
+    # turn frees. A draft asks on each poll that leaves it waiting for the turn.
+    NEXT = "next"
 
 
 class SerialLock(Enum):
@@ -53,6 +57,11 @@ class Fact(Enum):
     LINE = "line"
     SERIAL_LOCK = "serial-lock"
     PAST_MERGE = "past-merge"
+    # The PRs of the batch the turn's holder tests (`QueueState.ahead`).
+    AHEAD = "ahead"
+    JOBS = "jobs"
+    # The tree of master's tip (`QueueState.master`).
+    MASTER = "master"
 
 
 class Clears(Enum):
@@ -84,6 +93,8 @@ class Rule(Enum):
     WINDOW = "window"
     # A k8s draft inside the no-promotion window, which no holder stacks.
     WINDOW_STACKED = "window-stacked"
+    # A landing that holds the `next` grant, which ends before any merge.
+    NEXT = "next"
 
 
 @dataclass(frozen=True)
@@ -122,6 +133,13 @@ class QueueState:
         first_budget_left: The seconds left of the first of the landing's two merge budgets.
         serial_lock: Who holds the serial lock.
         past_merge: Whether another landing holds a landing slot.
+        ahead: The PRs whose merges make the tip the turn's holder published, in order, or
+            () when it published none. No other landing stacks one of them.
+        jobs: The CI jobs to count as in flight: `queue_machine.run_jobs` of each live run.
+        holds_next: Whether `me` holds the `next` grant.
+        stacked_on: The tree of the tip the landing's own batch was stacked on under the
+            `next` grant, or "" for a landing that started no such run.
+        master: The tree of master's tip.
     """
 
     me: Place
@@ -134,6 +152,11 @@ class QueueState:
     first_budget_left: int | None = None
     serial_lock: SerialLock | None = None
     past_merge: bool | None = None
+    ahead: tuple[str, ...] | None = None
+    jobs: int | None = None
+    holds_next: bool = False
+    stacked_on: str = ""
+    master: str | None = None
 
 
 @dataclass(frozen=True)
@@ -146,6 +169,24 @@ class Stack:
     """The holder may stack the draft at `place` behind the grants before this one."""
 
     place: Place
+
+
+@dataclass(frozen=True)
+class Next:
+    """The landing may start its batch's run stacked on the tip the turn's holder tests.
+
+    It takes the lock of the `next` grant first, and starts nothing while another landing
+    holds that lock. The grant ends with the landing's wait for the turn, and a landing
+    merges nothing while it holds the grant.
+    """
+
+
+@dataclass(frozen=True)
+class Keep:
+    """The run the holder started under the `next` grant stands for its batch.
+
+    Master's tip holds the tree the run was stacked on, so the holder stacks nothing again.
+    """
 
 
 @dataclass(frozen=True)
@@ -184,4 +225,4 @@ class Barred:
     clears: Clears
 
 
-Grant = Turn | Stack | Merge | TakeSerialLock | Read | ReadKind | Barred
+Grant = Turn | Stack | Next | Keep | Merge | TakeSerialLock | Read | ReadKind | Barred

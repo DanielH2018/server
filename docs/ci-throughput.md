@@ -590,7 +590,10 @@ B3 lands in four steps, each one exercised before the next:
 1. **The batch's gate records each member's tree (#8721).** On a PR from a `queue/` branch
    of this repository, the gate reads the member numbers from the PR's body, rebuilds each stacked
    tree from the run's base and the members' heads, and records a tree on a head only when
-   the last rebuilt tree is the tree the run tested (`tested_tree.py record-batch`). The
+   the last rebuilt tree is the tree the run tested (`tested_tree.py record-batch`). A
+   batch whose landing started its run before its turn names the batch it is stacked on in
+   a `Stacked on:` line, and the gate stacks those heads first and records nothing on
+   them. The
    run tested only that last tree, and the record on an earlier member names a tree the
    run never checked out: the decision under *What a batch proves* accepts that. A batch
    the gate cannot rebuild is not red: its members land one at a time. A batch's run

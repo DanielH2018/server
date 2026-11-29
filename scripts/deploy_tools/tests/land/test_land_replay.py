@@ -11,6 +11,7 @@ from itertools import pairwise
 import pytest
 
 from deploy_tools import land_replay
+from deploy_tools.land_lib.core import queue_machine
 from deploy_tools.land_lib.ledger import Ledger, annotation_line
 from deploy_tools.land_lib.sim import records, simulator
 from deploy_tools.land_lib.transitions import transition_line
@@ -111,15 +112,30 @@ def test_a_pushed_grant_takes_the_turn_at_the_release_itself():
     ]
 
 
-def test_a_pipelined_holder_takes_the_turn_during_a_run_and_merges_after_it():
-    pipelined = next(p for p in simulator.POLICIES if p.depth > 1)
-    day = simulator.replay(records.landings(THREE, -10, 10_000), pipelined)
-    assert [(t.pr, t.taken, t.released) for t in day.takes] == [
-        ("10001", 0, 300),
-        ("10002", 20, 310),
-        ("10003", 305, 320),
-    ]
-    assert [merged for _, merged in day.merged] == [300, 310, 320]
+PIPELINED = next(p for p in simulator.POLICIES if p.depth > 1 and not p.capped)
+CAPPED = next(p for p in simulator.POLICIES if p.capped)
+# 10001's run starts at 5 and it merges at 300. The draft 10002 asks at 20 and holds for 300 s.
+TWO_DRAFTS = [*_draft("10001", 0, 0, 300), *_draft("10002", 20, 320, 620)]
+
+
+def _held_from(lines: list[str], policy: simulator.Policy) -> list[tuple]:
+    day = simulator.replay(records.landings(lines, -10, 10_000), policy)
+    return [(t.pr, t.taken, t.released) for t in day.takes]
+
+
+def test_a_draft_starts_its_run_under_the_next_grant_and_merges_after_the_holder():
+    assert _held_from(TWO_DRAFTS, TICKETS)[1] == ("10002", 320, 620)
+    assert _held_from(TWO_DRAFTS, PIPELINED) == [("10001", 0, 300), ("10002", 20, 320)]
+
+
+def test_under_the_job_cap_the_next_grant_waits_for_the_holders_run_to_shed_its_jobs():
+    # 10002 polls every 30 s from 20. At 230 the run ahead is 225 s old and holds 5 jobs,
+    # the first poll at which a run's peak fits beside it under the cap.
+    assert _held_from(TWO_DRAFTS, CAPPED)[1] == ("10002", 230, 530)
+
+
+def test_a_green_head_is_granted_no_run_before_its_turn():
+    assert _held_from(THREE, PIPELINED) == _held_from(THREE, TICKETS)
 
 
 def _check(lines: list[str]) -> simulator.Check:
@@ -157,7 +173,7 @@ def test_the_figures_of_a_replay_and_of_its_record():
         to_merge_p90_s=310,
         merges=3,
         merges_per_h=31.3,
-        peak_jobs=simulator.JOBS_PER_RUN,
+        peak_jobs=queue_machine.RUN_PEAK_JOBS,
         poll_gap_s=25,
     )
     assert simulator.figures(simulator.replay(landings, TICKETS)) == want
@@ -201,7 +217,7 @@ def test_the_tool_leads_with_the_check_and_exits_1_when_the_ledger_disagrees(cap
     out = capsys.readouterr().out.splitlines()
     assert "tickets-6 does not reproduce the ledger's turn_wait" in out[0]
     assert "(600 s against 1800 s over 2 landings)" in out[0]
-    assert out[2].split() == "recorded 600 300 300 300 310 310 3 31.3 12 25".split()
+    assert out[2].split() == "recorded 600 300 300 300 310 310 3 31.3 15 25".split()
 
 
 def test_a_query_that_fills_lokis_limit_is_refused():

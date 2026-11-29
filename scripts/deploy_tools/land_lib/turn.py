@@ -41,6 +41,12 @@ waits for the turn: a batch that tested its PR was not green and the holder's ow
 red, and it forms no batch of its own (`batch.py`). One whose place reads `split` waits on in
 the line until the holder's own run settles it, and lands alone if it takes the turn first.
 
+One waiting draft at a time holds the `next` grant, a second lock beside the turn's
+(`next_grant.py`). It starts its batch's CI run stacked on the commit the turn's holder
+tests, so the run overlaps the holder's run and merges. It merges nothing under the grant.
+Once it holds the turn it keeps that run only while master's tip holds the tree the run was
+stacked on, and stacks again otherwise (`batch._kept`).
+
 The turn is not a safety gate. A landing that cannot take it within `merge_timeout`, or
 cannot reach `TURN_HOST`, goes on without it and merges as a landing without the turn does.
 
@@ -426,7 +432,9 @@ def _wait(
     """Poll for the turn for up to `merge_timeout`, standing in the line at `place`.
 
     Each poll stands first, which refreshes the place and reads the other tickets, and tries
-    the lock only when `queue_machine.schedule` grants the turn. Each poll adds its seconds
+    the lock only when `queue_machine.schedule` grants the turn. A poll that leaves a draft
+    waiting asks for the `next` grant (`ln.start_ahead`), under which the landing starts its
+    batch's run on the tip the holder tests. The grant ends with this wait. Each poll adds its seconds
     to `ln.ledger.turn_wait` as it passes, so a landing that ends during the wait, or after
     it, still records the wait.
 
@@ -497,6 +505,8 @@ def _wait(
                 )
                 ln.transitions.enter(State.NO_TURN)
                 return None, waited
+            if draft and ln.start_ahead and not ln.give_up_next:
+                ln.give_up_next = ln.start_ahead(me, others)
             waiting(
                 "waiting for the landing turn: "
                 + (
@@ -510,6 +520,10 @@ def _wait(
             waited += o.merge_poll
             ln.ledger.turn_wait = before + waited
     finally:
+        # The `next` grant ends with the wait, so the landing that holds it merges nothing.
+        if ln.give_up_next:
+            ln.give_up_next()
+            ln.give_up_next = None
         place.leave()
 
 

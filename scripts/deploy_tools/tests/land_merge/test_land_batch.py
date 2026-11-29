@@ -14,7 +14,13 @@ import pytest
 from dev import tested_tree
 from _land_batch_fakes import GREEN, OWN, answers, head_of, land, standing, ticket_of
 from _land_fakes import Fakes
-from deploy_tools.land_lib import batch, line, live_limit, turn
+from deploy_tools.land_lib import (
+    batch_github,
+    batch_members,
+    line,
+    live_limit,
+    turn,
+)
 from deploy_tools.land_lib.core import queue_machine
 from deploy_tools.land_lib.outcome import Outcome, Verdict
 from lib.exit_codes import CI_PENDING, CI_RED
@@ -34,7 +40,7 @@ def test_the_drafts_in_the_line_are_tested_in_one_run_and_merged_in_order(
     assert tested_tree.batch_members(opened["body"]) == [999, 7, 9]
     assert hub.merged == [OWN, "7", "9"]
     # Each PR carried the label when its own run started, and the branch is gone.
-    assert hub.labels_at_ready == {pr: {batch.LABEL} for pr in (OWN, "7", "9")}
+    assert hub.labels_at_ready == {pr: {batch_github.LABEL} for pr in (OWN, "7", "9")}
     assert hub.branches == {}
     # Each member's own landing reads that its PR merged.
     assert answers(the_line, "7", "9") == [line.MERGED, line.MERGED]
@@ -231,7 +237,8 @@ def test_a_draft_that_conflicts_with_master_is_told_its_landing_ends(
         pytest.param({"batch": False}, id="land-batch-0"),
         # Two budgets of 599 s hold no member's twice ten minutes.
         pytest.param(
-            {"merge_timeout": batch.MEMBER_TIMEOUT_S - 1}, id="no-room-for-a-member"
+            {"merge_timeout": batch_members.MEMBER_TIMEOUT_S - 1},
+            id="no-room-for-a-member",
         ),
     ],
 )
@@ -270,7 +277,7 @@ NO_VERDICT = [(CI_PENDING, "pending")]
         pytest.param(RED_BATCH, {}, {}, None, [OWN], line.ALONE, id="red-own-green"),
         pytest.param(
             NO_VERDICT,
-            {"merge_poll": batch.RUN_TIMEOUT_S},
+            {"merge_poll": batch_github.RUN_TIMEOUT_S},
             {},
             None,
             [OWN],

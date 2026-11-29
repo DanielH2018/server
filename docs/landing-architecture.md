@@ -47,9 +47,11 @@ holder stacks and when a PR may merge, under *What `schedule` decides* below. Sl
 built: `scripts/deploy_tools/land_replay.py` replays a window of transition records through
 `schedule` to compare policies, under *How it is tested* below. Slice 8 is built:
 `land_lib/verdict_map.py` lists the verdicts each state may end with, and each place a
-landing ends checks its verdict against it. Nothing else here is built. The validation below
-read the code at master `ce5c3abfa`, so it names functions that slices 2 to 5 replaced. The
-milestone is `Landing pipeline state machine`.
+landing ends checks its verdict against it. Slice 7 is built: `schedule` grants `next`, and
+the landing that holds it starts its batch's run before its turn, under *The `next` grant*
+below. Nothing else here is built. The validation below read the code at master
+`ce5c3abfa`, so it names functions that slices 2 to 7 replaced or moved. The milestone is
+`Landing pipeline state machine`.
 
 ## What the pipeline is, validated against the code
 
@@ -201,7 +203,7 @@ Each state, and the code that implements it:
   serial landing, or for a serial PR's yield to the line (`Rule.YIELDS`), and asks for it
   again afterwards.
 - **Testing.** One CI run covers a tree stacked on a known base: the batch's run on
-  `queue/<pr>` (`batch._await_run`), or the PR's own run.
+  `queue/<pr>` (`batch_github.await_run`), or the PR's own run.
 - **Split.** A batch that is not green. The holder's own run decides whether the members go
   back to the line or land alone (`batch._settle`).
 - **Proving.** After a green batch each PR is labelled and marked ready, and its own run skips
@@ -309,9 +311,13 @@ the landing asks for:
 
 - **The turn** (`Asks.TURN`, from `turn._wait`). A `Turn` when no fresh place holds an older
   ticket.
-- **The members of a batch** (`Asks.MEMBERS`, from `batch._members`). A `Stack` for each
-  draft to stack, oldest ticket first, up to `MAX_STACKED` PRs with the holder's own. A
-  serial PR stacks nothing and is stacked by nobody.
+- **The members of a batch** (`Asks.MEMBERS`, from `batch_members.choose`). A `Stack` for
+  each draft to stack, oldest ticket first, up to `MAX_STACKED` PRs with the holder's own. A
+  serial PR stacks nothing and is stacked by nobody. A holder that started its run under
+  the `next` grant gets a `Keep` instead, while master's tip holds the tree that run was
+  stacked on.
+- **The `next` grant** (`Asks.NEXT`, from `batch.start_ahead`). A `Next` for the oldest
+  draft outside the holder's batch, while a run fits under the cap on concurrent jobs.
 - **The merge** (`Asks.MERGE`, from `slots._ask`). A `Merge`, or the `Barred` of the first
   rule that bars it: the hold, a serial PR's yield to the line, a live serial landing, a
   landing past its merge, or the no-promotion window. A `Barred` names what clears it, and
@@ -324,6 +330,53 @@ landing takes the lock, records who holds it, and asks again. `MAX_STACKED`, `SL
 and `DRAIN_S` stand beside `schedule`, each with its `DECIDED:` marker. The serial ruling of
 2026-11-19 is `live_limit.SERIAL_PATHS`, which decides a PR's `Kind`; its marker stays there,
 because the pure core cannot import the pins the rule reads.
+
+### The `next` grant
+
+One waiting draft at a time starts its batch's CI run before the turn frees, so the run
+overlaps the holder's run and merges. This is the pipelining of slice 7.
+
+- **The holder publishes its tip.** The landing that holds the turn writes the commit its
+  run tests into `tip.<uid>` beside the line, with the PRs whose merges make that commit's
+  tree (`next_grant.publish`). For a batch the commit is the tip of `queue/<pr>`. For a
+  holder with no batch it is the PR's head, once the turn updated the branch from master. A
+  holder whose branch needed no update publishes none
+  ([#10742](https://github.com/DanielH2018/server/issues/10742)). The holder publishes no
+  commit when it takes the turn, when its batch is red and when it gives the turn up.
+- **`schedule` grants `next`** to a draft when the holder published a tip, no fresh place
+  outside the holder's batch holds an older ticket, the PR is not serial, and the jobs in
+  flight plus one run's peak fit under `queue_machine.JOB_CAP`. The landing reads the tip
+  with one operation on the line, and counts the jobs with three GitHub calls and one more
+  for each live run (`next_grant.jobs_in_flight`). A read that fails grants nothing.
+- **A run that may still create jobs counts as its peak.** GitHub lists a job only once its
+  run has created it, and a run's second wave of legs starts 100 to 130 s in. So
+  `queue_machine.run_jobs` counts a run younger than `RUN_FANOUT_S` as `RUN_PEAK_JOBS`, and
+  an older one as the jobs it has not finished. The holder's own run counts as a peak too
+  while GitHub lists no run for the tip, because the holder publishes the tip as it opens
+  the pull request.
+- **The grant is a second `flock`,** `homelab-land-next.lock` beside the turn's. The granted
+  landing takes it, stacks its own head and the drafts behind it on the holder's tip, and
+  opens the batch's pull request. The body names the batch it is stacked on, so the run's
+  gate stacks those heads first (`tested_tree.py record-batch`).
+- **The landing that holds `next` merges nothing.** The grant ends with its wait for the
+  turn (`turn._wait`), before any merge call. `schedule` also bars the merge of a landing
+  that asks while it holds the grant (`Rule.NEXT`), and `slots.refuse_before_merge` refuses
+  it.
+- **With the turn, it keeps the run or stacks again.** `schedule` answers `Keep` only while
+  master's tip holds the tree the run was stacked on: every PR ahead merged, and nothing
+  else did. The batch then merges on that master commit as any batch does. A red batch
+  ahead, a member of it that did not merge, and a merge from outside the turn each leave
+  another tree. The landing then deletes the run's branch and forms its batch on the
+  master of its turn. A run with members is also dropped when the landing's code lags
+  master, so a member still merges under the code that admitted it.
+- **A stale tip costs a run, never a merge.** A holder that dies leaves its record behind
+  until the next holder takes the turn. A run stacked on it fails the `Keep` rule.
+
+The deliberate changes of behaviour are these. A draft's batch run can start while another
+landing holds the turn. Every draft holder writes its record beside the line at its take,
+at its run's start and at its end. A batch's pull request no longer says its landing holds
+the turn. Nothing about the turn, the hold, the soak or the verify step changes: every merge
+still happens in the turn, behind `slots.refuse_before_merge` and `stale_base.batch_tested`.
 
 ### Who runs `schedule`
 
@@ -361,8 +414,8 @@ be added later as an adviser on order, and adding it changes who calls `schedule
 `schedule` decides. The replay simulator (slice 6) measures whether the poll gap and
 pipelining are worth a daemon before one is built. Over 2026-11-28 from 14:52 to 21:00 UTC,
 pushed grants cut the median time from a landing's first ask to its merge from 541 s to
-411 s, by removing a poll gap of 344 s. Pipelining cut it to 367 s. Neither moved the
-ninetieth percentile by more than 3%.
+411 s, by removing a poll gap of 344 s. Slice 7 has the figures for pipelining. Neither
+moved the ninetieth percentile by more than 4%.
 
 ## Invariants
 
@@ -371,8 +424,14 @@ every one after every step.
 
 - **Tested-tree merge.** The tree a merge makes equals a tree a green run tested, or master's
   own run tests it. Held by `merge._merge_directly`'s `sha` pin, `stale_base.batch_tested`,
-  `stale_base.refuse_stale_overlap` and `scripts/dev/tested_tree.py`. It would have caught
-  #10368.
+  `stale_base.refuse_stale_overlap` and `scripts/dev/tested_tree.py`, and for a run started
+  under `next` by `schedule`'s `Keep`. It would have caught #10368.
+  `invariants.merge_makes_a_tested_tree` is the predicate for a batch's merges.
+- **Next merges nothing.** The landing that holds the `next` grant makes no merge, and
+  starts a run only while it fits under the job cap. Held by `schedule`'s `Rule.NEXT` and
+  by the grant's end in `turn._wait`. `invariants.next_holder_merges_nothing`
+  and `invariants.run_fits_under_the_cap` are the predicates, and the machine in
+  `scripts/deploy_tools/tests/land_merge/test_land_next_grant.py` checks all three.
 - **One holder.** At most one landing that holds the turn is in Holding, Testing, Proving or
   Merging. Held by the `flock` in `turn._lock`. A landing in NoTurn is outside it by design.
 - **Serial alone.** A serial landing merges only when no other landing is past its merge, and
@@ -381,7 +440,7 @@ every one after every step.
   queue's state machine checks it at every merge.
 - **Holder progress.** Holding never waits on a condition only a push or a re-run can change.
   No single check holds it. Five bounds approximate it: `stall.step`, `stuck_checks`,
-  `failing_checks.find`, `batch.RUN_TIMEOUT_S` and `queue_machine.DRAIN_S`. It would have caught
+  `failing_checks.find`, `batch_github.RUN_TIMEOUT_S` and `queue_machine.DRAIN_S`. It would have caught
   #10525 and #10288.
 - **No discarded proof.** A green Testing whose base is still master's tip ends in Merging,
   never Rejoining. Held, since #10507, by the `batch_tested` read before
@@ -426,7 +485,8 @@ every one after every step.
 - **Replay simulation.** `scripts/deploy_tools/land_replay.py` reads a window's transition
   records from Loki, both hosts' at once, and `land_lib/sim/simulator.py` replays them through
   `schedule` under each policy in its `POLICIES`. The policies are tickets with batches of 6
-  and of 4, the race, grants a daemon pushes, and pipelining. Each row reports the total turn
+  and of 4, the race, grants a daemon pushes, and pipelining with and without the cap on
+  concurrent jobs. Each row reports the total turn
   wait and its percentiles, the percentiles of each landing's time from its first ask to its
   merge, the merges an hour, the peak of concurrent CI jobs and the poll gap. The time to the
   merge is the figure to compare. A policy that only lets a landing take the turn sooner, as
@@ -529,7 +589,7 @@ green batches of 2026-11-26 and 2026-11-27 whose logs are clean show where they 
 
 A landing that holds the turn sleeps `options.TURN_POLL_S` (10 s) between polls, and a
 landing that waits for it sleeps `LAND_MERGE_POLL` (30 s by default). The holder's polls
-cover the wait on the batch's run (`batch._await_run`), the wait on its own PR's run, and
+cover the wait on the batch's run (`batch_github.await_run`), the wait on its own PR's run, and
 each member's merge. `landing_machine._timeout_or_sleep` picks the interval from
 `LandingState.in_turn`. `Options.turn_poll` caps the holder's interval at `LAND_MERGE_POLL`,
 so holding the turn never slows a landing. A rate-limited read still waits out the quota for
@@ -548,7 +608,7 @@ poll makes in the turn, counted through the merge wait's fakes, are below. A hea
   against master and the merge `PUT`. An aggregate refusal adds the branch rules and the
   check-runs again. That is up to 6 core calls and 1 GraphQL call (the commits) a poll, or
   2,160 core calls an hour. That loop lasts while GitHub's checks lag the green read, which
-  took a median of one 30 s poll. A member's wait ends at `batch.MEMBER_TIMEOUT_S`, so one
+  took a median of one 30 s poll. A member's wait ends at `batch_members.MEMBER_TIMEOUT_S`, so one
   member spends at most 360 such calls. The holder's own merge wait runs to `merge_timeout`
   instead, unless a check GitHub never finishes ends it after `stuck_checks.AFTER_S`.
 - **The merge `PUT`s of that loop** are 6 a minute and 360 an hour, against 120 an hour at
@@ -584,10 +644,11 @@ figures above agree with them:
 - **The hosts are loaded when landings burst**, and both fell below the 8 GiB memory floor in
   the fortnight measured.
 
-The question reopens on one measurement: two batch runs at once, under pipelining, would
-need 18 to 24 hosted jobs against the cap of 20. The simulator of slice 6 reports the peak.
-Replayed under pipelining, 2026-11-28 from 14:52 to 21:00 UTC peaks at three runs at once:
-two batch runs and a PR's own run. Counted at 12 jobs a run, that is 36 against the cap of 20.
+The question reopens on one measurement: two full runs at once would need up to 30 hosted
+jobs against the cap of 20 (`docs/landing-speed.md`, *A run's jobs in flight*). Slice 7
+therefore starts a run under the `next` grant only while the jobs in flight leave room for
+one run's peak, so pipelining adds no demand past the cap. Replayed without that rule,
+2026-11-28 from 14:52 to 21:00 UTC peaks at 41 jobs.
 
 Local work does help in one place, before the queue. A draft's first CI verdict comes at its
 turn, and eleven landings ended `pr-ci-red` on 2026-11-27. A pre-flight on the session's own
@@ -610,8 +671,8 @@ costs a turn. Its result is advisory, by ADR-0032.
    ([#10591](https://github.com/DanielH2018/server/issues/10591)).
 1. **Stop spending turns on landings that cannot merge.** The pre-flight, and the `next=`
    field that tells a session what a failed landing needs.
-1. **Overlap the next batch's run with this batch's merges** (slice 7), and let a batch run
-   its CI while a serial landing deploys.
+1. **Overlap the next batch's run with this batch's run and merges** (slice 7, built), and
+   let a batch run its CI while a serial landing deploys.
 
 ## The deploy UI reads the machine's state
 
@@ -704,7 +765,7 @@ exercise. Order is middle-out: the contract and the model first, then the code b
 1. **The turn's ordering decisions as pure functions**
    ([#10562](https://github.com/DanielH2018/server/issues/10562)), built. `may_take` and
    `stackable` move into `core/`, with the rules the code follows at master, and `turn._wait` and
-   `batch._members` call them. The prototype's state machine checks the functions the code
+   `batch_members.choose` call them. The prototype's state machine checks the functions the code
    calls. No behaviour change.
 1. **Tickets** ([#10564](https://github.com/DanielH2018/server/issues/10564)), built. The fix
    for #10559 landed first: a draft that steps out keeps its place. Then the ticket in each
@@ -736,16 +797,27 @@ exercise. Order is middle-out: the contract and the model first, then the code b
       records' total for the window is 13830 s.
     - In that window, batches of 4 replay as batches of 6 do, because almost no holder
       stacked a draft that day.
-    - The median time from a first ask to a merge is 541 s under `tickets-6`. Pushed grants
-      cut it to 411 s and pipelining to 367 s. The ninetieth percentile stays between 1893 s
-      and 1959 s under every policy.
-    - Pipelining cuts the turn wait from 14550 s to 5940 s, but most of that cut is a take
-      that comes sooner while the merge still waits for the batch ahead.
+    - The median time from a first ask to a merge is 541 s under `tickets-6`, and pushed
+      grants cut it to 411 s. The ninetieth percentile stays between 1893 s and 1959 s under
+      every policy.
     - The merges an hour do not move under any policy. The day's arrivals set them, not the
       turn.
-1. **Pipelining** ([#10578](https://github.com/DanielH2018/server/issues/10578)), if the
-   simulator shows the gain. A batch run peaks at 9 to 12 concurrent jobs. In the 16:50 to
-   18:00 burst a median of 4.5 jobs ran against the cap of 20, so a second run fits.
+1. **Pipelining** ([#10578](https://github.com/DanielH2018/server/issues/10578)), built on
+   the operator's go-ahead of 2026-11-28. *The `next` grant* above has the design. The
+   replay of 2026-11-28 from 14:52 to 21:00 UTC, with each run's jobs counted by
+   `simulator.RUN_JOBS`:
+    - With the job cap applied (`pipelined-capped-6`), 10 of 47 takes started their run
+      before the turn. The mean time from a first ask to a merge falls from 919 s to 877 s,
+      and the median from 541 s to 457 s. The turn wait falls from 14550 s to 9510 s. The
+      peak stays at the 28 jobs the window reaches without pipelining, when a PR's own run
+      overlaps a batch's. The replay counts the jobs with `queue_machine.run_jobs`, as the
+      landing does, so a grant waits about 220 s into a run with a host change.
+    - With no cap (`pipelined-6`), 15 takes start early, the mean falls to 824 s and the
+      peak rises to 41 jobs. The median rises to 569 s, because a batch that starts early
+      stacks fewer drafts. The median moves by one landing's place among 33 merges, so the
+      mean is the steadier figure.
+    - The replay lets every holder with a run publish a tip. The code publishes none for a
+      holder whose branch needed no update, so the real gain is at most the replay's.
 1. **Post-merge phases as states**
    ([#10572](https://github.com/DanielH2018/server/issues/10572)), built. Resolving, master
    CI, promotion, hosts and health are states of the machine. Slice 1 wrote their transition

@@ -303,6 +303,30 @@ of those waits comes from the ordering: #10482 is serial, so no batch can carry 
 wait includes a serial wait. A proposed architecture, on branch `claude/landing-architecture`,
 models the queue so the effect of the ordering is measured before a change is built.
 
+## A run's jobs in flight
+
+Six full `ci.yml` runs of 2026-11-28 were read job by job, at the request that slice 7 of
+[the landing architecture](landing-architecture.md) keep a second run under GitHub's cap of
+20 concurrent jobs. A job counts from its creation to its end, queued or running.
+
+- Three runs with no host change, 46198967388, 46189269477 and 46183978263, have 12 jobs.
+  They peak at 9 to 10 in flight, hold 8 or fewer from 20 to 40 s in, and 5 or fewer from
+  60 to 70 s in. They end after 249 to 273 s.
+- Three runs with a host change, 46193520631, 46185526643 and 46188422375, have 22 jobs.
+  They peak at 14 to 15, because the host-package legs start 100 to 130 s in. They hold 8
+  or fewer from 190 to 210 s in, and end after 308 to 334 s.
+
+So two full runs that start together need up to 30 jobs, and a second run fits under the
+cap once the first has shed its short jobs. `queue_machine.RUN_PEAK_JOBS` is the peak of
+15, and the `next` grant starts a run only while the jobs in flight plus that peak fit
+under `queue_machine.JOB_CAP`.
+
+A count of the jobs GitHub lists is too low early in a run. Run 46185526643 listed 9 jobs
+from 90 to 120 s in and 14 at 130 s, when its host-package legs were created. So
+`queue_machine.run_jobs` counts a run younger than `RUN_FANOUT_S`, 150 s, as a full peak.
+`simulator.RUN_JOBS` is that run's shape, the slower of the two, so the replay counts
+every run as one with a host change.
+
 ## A check on drafts before the landing
 
 [#10521](https://github.com/DanielH2018/server/issues/10521) asked whether a cheap check on a

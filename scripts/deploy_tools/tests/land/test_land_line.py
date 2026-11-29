@@ -202,6 +202,24 @@ def test_a_state_record_replaces_this_users_last_one_and_takes_no_place(
     )
 
 
+def test_the_tip_is_the_newest_holders_record_of_any_user_and_takes_no_place(
+    the_line, tmp_path, ssh_here
+):
+    the_line("join", "7", HEAD, "1")
+    assert the_line("tip") == ""
+    # Another user's landing held the turn before this one, and left its record behind.
+    theirs = tmp_path / "line" / f"tip.{os.getuid() + 1}"
+    theirs.write_text(f"5 {MOVED} 5 6\n")
+    os.utime(theirs, (1, 1))
+    over_ssh = line.over_ssh("turn-host", tmp_path / "line")
+    assert over_ssh("tip") == f"5 {MOVED} 5 6"
+    over_ssh("publish", "7", HEAD, "7", "9")
+    assert the_line("tip") == f"7 {HEAD} 7 9"
+    the_line("publish", "7", line.NO_HEAD)
+    assert the_line("tip") == f"7 {line.NO_HEAD}"
+    assert _waiting(the_line) == [f"7 {HEAD} 1"]
+
+
 def test_a_turn_host_that_does_not_answer_the_line_raises_oserror(
     tmp_path, monkeypatch
 ):

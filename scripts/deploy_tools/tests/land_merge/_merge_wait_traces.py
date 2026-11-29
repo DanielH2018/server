@@ -19,7 +19,7 @@ from unittest import mock
 
 from _land_fakes import PRIMARY
 from _merge_wait_scenarios import Scenario, TurnBy, arm_member, landing, scenario
-from deploy_tools.land_lib import batch, merge, turn
+from deploy_tools.land_lib import batch, batch_members, merge, turn
 from deploy_tools.land_lib.core import landing_actions as a
 from deploy_tools.land_lib.core import landing_machine
 from deploy_tools.land_lib.core.landing_state import LandingState
@@ -69,7 +69,7 @@ def _offered(ln: Landing, sc: Scenario) -> None:
             merge.await_merge(ln, batch.forming(ln, take_turn))
         else:
             take_turn("")
-            member = batch._member(ln, MEMBER_PR)
+            member = batch_members.landing_of(ln, MEMBER_PR)
             arm_member(member, sc)
             merge.await_merge(member, lambda _draft: (True, 0))
 

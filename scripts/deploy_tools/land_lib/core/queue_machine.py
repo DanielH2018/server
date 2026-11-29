@@ -2,8 +2,8 @@
 
 `schedule` is one pure function over what a landing has read of the queue
 (`queue_state.QueueState`). `turn._wait` asks it before each try of the lock,
-`batch._members` asks it for the drafts to stack, and `slots._ask` asks it whether a PR may
-merge. It asks for each fact it needs with a `Read` or a `ReadKind`, in the order the rules
+`batch._members` asks it for the drafts to stack, `slots._ask` asks it whether a PR may
+merge, and `batch.start_ahead` asks it for the `next` grant. It asks for each fact it needs with a `Read` or a `ReadKind`, in the order the rules
 need them, so a landing reads nothing a rule did not ask for. The landing fails each read
 open (`live_limit.fail_open`): a read that fails bars nothing.
 
@@ -14,6 +14,7 @@ read themselves as oldest both try it, and it admits one.
 
 The rules for a merge, by the kind of the PR (`queue_state.Kind`):
 
+- a landing that holds the `next` grant is barred, whatever its PR changes;
 - a k8s or serial PR is barred while `DEPLOY_HOLD` holds;
 - every PR but a quiet one is barred while another landing holds the serial lock. A quiet PR
   waits on no promotion, so the serial landing's cannot fail it;
@@ -24,6 +25,12 @@ The rules for a merge, by the kind of the PR (`queue_state.Kind`):
   its merge, so one at a time waits out the window, and no holder stacks one.
 
 Inside the window no landing reaches its verdict, so no bar clears there.
+
+The `next` grant lets one waiting draft start its batch's CI run before the turn frees,
+stacked on the tip the turn's holder tests. It goes to the oldest ticket outside the
+holder's batch, and only while the run fits under GitHub's cap on concurrent jobs. The
+landing that holds it merges nothing. Once it holds the turn, it keeps that run only while
+master's tip holds the tree the run was stacked on (`Keep`), and stacks again otherwise.
 """
 
 from deploy_tools.land_lib.core.queue_state import (
@@ -32,8 +39,10 @@ from deploy_tools.land_lib.core.queue_state import (
     Clears,
     Fact,
     Grant,
+    Keep,
     Kind,
     Merge,
+    Next,
     Place,
     QueueState,
     Read,
@@ -60,11 +69,33 @@ DRAIN_S = 2400
 # in that day's burst was full while 10 or more PRs stood in line. A larger batch is red more
 # often, and a red batch splits; lower it from the red-batch rate.
 MAX_STACKED = 6
+# DECIDED: 20, the concurrent jobs GitHub's free plan runs. The operator ruled out a paid plan
+# and self-hosted runners on 2026-11-20, so a run under the `next` grant starts only while it
+# fits under the cap beside the jobs in flight.
+JOB_CAP = 20
+# The most jobs one CI run keeps queued or running at once. The full runs measured peaked at
+# 9 to 15 (docs/landing-speed.md, *A run's jobs in flight*).
+RUN_PEAK_JOBS = 15
+# The seconds after its start in which a CI run may still create jobs. The legs that wait on
+# a build started 100 to 130 s into the runs measured.
+RUN_FANOUT_S = 150
 
 # The kinds of PR that change a k8s role, which a hold and the no-promotion window bar.
 _RENDERS = (Kind.K8S, Kind.SERIAL)
 # The kinds no batch holds. A serial PR lands alone (`invariants.serial_lands_alone`).
 _ALONE = (Kind.SERIAL, Kind.UNREAD)
+
+
+def run_jobs(age_s: float, unfinished: int) -> int:
+    """The jobs to count for one CI run in flight, `age_s` after it started.
+
+    GitHub lists a job only once the run has created it. A run younger than `RUN_FANOUT_S`
+    therefore counts as its peak, however few jobs it lists, and an older one as the jobs
+    it has not finished.
+    """
+    if age_s < RUN_FANOUT_S:
+        return max(unfinished, RUN_PEAK_JOBS)
+    return unfinished
 
 
 def _order(place: Place) -> tuple[int, str]:
@@ -85,13 +116,23 @@ def _members(queue: QueueState, max_stacked: int) -> list[Grant]:
     """The drafts the holder stacks, oldest ticket first, up to `max_stacked` PRs a batch.
 
     It asks for the kind of one place at a time, in stacking order, and of no place past
-    the cap, so the holder reads no PR's files it will not stack.
+    the cap, so the holder reads no PR's files it will not stack. A draft in the batch
+    ahead is that batch's holder's to merge, so no other landing stacks it.
+
+    A holder that started its batch's run under the `next` grant gets a `Keep` instead,
+    while master's tip holds the tree that run was stacked on.
     """
+    if queue.stacked_on:
+        if queue.master is None:
+            return [Read(Fact.MASTER)]
+        if queue.master == queue.stacked_on:
+            return [Keep()]
     if queue.me.kind in _ALONE:
         return []
+    left_out = queue.unfit | set(queue.ahead or ())
     grants: list[Grant] = []
     for place in sorted((p for p in queue.places or () if p.head), key=_order):
-        if place.pr in queue.unfit or place.kind in _ALONE:
+        if place.pr in left_out or place.kind in _ALONE:
             continue
         if place.kind is None:
             return [*grants, ReadKind(place)]
@@ -99,6 +140,36 @@ def _members(queue: QueueState, max_stacked: int) -> list[Grant]:
         if len(grants) == max_stacked - 1:
             break
     return grants
+
+
+def _next(queue: QueueState) -> list[Grant]:
+    """The `next` grant, for the oldest draft outside the batch the turn's holder tests.
+
+    The draft's run would test a tree that holds the holder's batch, so the grant needs a
+    tip the holder published. A place with an older ticket takes the turn first, and its
+    merge would move master off that tip, so only the oldest ticket outside the holder's
+    batch is granted. A serial PR lands alone, with a run on the master of its own turn.
+    The cheapest read comes first: the tip, then the PR's files, then the jobs in flight.
+    """
+    me = queue.me
+    if not me.head:
+        return []
+    if queue.ahead is None:
+        return [Read(Fact.AHEAD)]
+    if not queue.ahead or me.pr in queue.ahead:
+        return []
+    others = (p for p in queue.places or () if p.pr not in queue.ahead)
+    if any(_order(place) < _order(me) for place in others):
+        return []
+    if me.kind is None:
+        return [ReadKind(me)]
+    if me.kind in _ALONE:
+        return []
+    if queue.jobs is None:
+        return [Read(Fact.JOBS)]
+    if queue.jobs + RUN_PEAK_JOBS > JOB_CAP:
+        return []
+    return [Next()]
 
 
 def _unless(in_window: bool, clears: Clears) -> Clears:
@@ -128,6 +199,8 @@ def _yields(queue: QueueState) -> Grant | None:
 
 
 def _merge(queue: QueueState) -> Grant:
+    if queue.holds_next:
+        return Barred(Rule.NEXT, Clears.NEVER)
     kind = queue.me.kind
     renders = kind in _RENDERS
     if renders and queue.stacked:
@@ -178,7 +251,9 @@ def schedule(queue: QueueState, max_stacked: int = MAX_STACKED) -> list[Grant]:
 
     Returns:
         For `Asks.TURN`, a `Turn` or nothing. For `Asks.MEMBERS`, a `Stack` for each draft
-        to stack, in order, then a `ReadKind` when the next draft's kind is not read. For
+        to stack, in order, then a `ReadKind` when the next draft's kind is not read; or a
+        `Keep`, or the `Read` of master's tree, for a holder whose run started under the
+        `next` grant. For `Asks.NEXT`, a `Next`, the read the next rule needs, or nothing. For
         `Asks.MERGE`, one grant: a `Merge`, the `Barred` of the first rule that bars it, the
         `Read` the next rule needs, or a `TakeSerialLock`.
     """
@@ -186,4 +261,6 @@ def schedule(queue: QueueState, max_stacked: int = MAX_STACKED) -> list[Grant]:
         return _turn(queue)
     if queue.asks is Asks.MEMBERS:
         return _members(queue, max_stacked)
+    if queue.asks is Asks.NEXT:
+        return _next(queue)
     return [_merge(queue)]

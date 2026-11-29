@@ -25,6 +25,12 @@ PR therefore closes the line to that landing.
 
 The line is not a safety gate. A landing that cannot use it waits for the turn without it.
 
+The directory also holds the holder's record, `tip.<uid>`: the commit the landing that holds
+the turn tests, and the PRs whose merges make that commit's tree. The landing that holds the
+`next` grant stacks its batch on that commit (`next_grant.py`). Each user's landings write
+their own file, because the sticky bit refuses a rename over another user's, and a reader
+takes the newest.
+
 The directory also holds each landing's state record (`transitions.py`), `<pr>.<uid>.state`,
 written through the same operations and the same ssh session as a place. The uid in the name
 keeps a landing from ever replacing another user's record, which the sticky bit refuses.
@@ -83,19 +89,25 @@ def _op(directory: str, op: str, *args: str) -> str:
       and holds no answer yet or `split`. An empty `what` leaves the place unanswered.
     - `record <pr> <text>` replaces this user's state record for the PR, `<pr>.<uid>.state`,
       with `text`.
+    - `publish <pr> <sha> <pr>...` replaces this user's holder record, `tip.<uid>`, with its
+      arguments: the PR whose landing holds the turn, the commit it tests, and the PRs whose
+      merges make that commit's tree. `NO_HEAD` for the commit, with no PR after it, says the
+      holder tests none.
+    - `tip` returns the newest holder record of any user, as `publish` wrote it.
 
     Raises:
         ValueError: The PR is not a number, or the operation has no such name.
         OSError: The directory or a place cannot be written.
     """
-    if op not in ("join", "stand", "leave", "waiting", "answer", "record"):
+    ops = ("join", "stand", "leave", "waiting", "answer", "record", "publish", "tip")
+    if op not in ops:
         raise ValueError(f"no such operation on the line: {op}")
 
     def number(text: str) -> bool:
         """Whether `text` is a number `int()` reads; `str.isdigit` also passes digits it refuses."""
         return text.isascii() and text.isdigit()
 
-    if op != "waiting" and not number(args[0]):
+    if op not in ("waiting", "tip") and not number(args[0]):
         raise ValueError(f"not a pull request number: {args[0]}")
     try:
         os.mkdir(directory)
@@ -154,6 +166,21 @@ def _op(directory: str, op: str, *args: str) -> str:
     if op == "record":
         replace(f"{args[0]}.{os.getuid()}.state", args[1])
         return ""
+    if op == "publish":
+        replace(f"tip.{os.getuid()}", " ".join(args) + "\n")
+        return ""
+    if op == "tip":
+        newest, found = -1, ""
+        for name in os.listdir(directory):
+            if not (name.startswith("tip.") and number(name[4:])):
+                continue
+            try:
+                written = os.lstat(f"{directory}/{name}").st_mtime_ns
+            except OSError:
+                continue
+            if written > newest:
+                newest, found = written, " ".join(words(name, anyone=True))
+        return found
     if op in ("join", "stand"):
         pr, head, ticket = args
         ticket = ticket or str(time.time_ns())

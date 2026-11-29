@@ -35,7 +35,7 @@ def _wait_beside_a_serial_pr(sim: Sim, bars: list) -> None:
     ln.merge_sha = M
 
     def sleep(_seconds):
-        bars.append(slots._ask(serial, Kind.SERIAL, slots._lock_of(serial)))
+        bars.append(slots._ask(serial, Kind.SERIAL, slots.lock_of(serial)))
         sim.sleeps += 1
 
     def land_wait(
