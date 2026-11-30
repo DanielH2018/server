@@ -12,7 +12,7 @@
 
 services:
   docker-proxy:
-    image: lscr.io/linuxserver/socket-proxy:latest@sha256:b345bc46664acbabec2086875fa3b2d8cb248a06786dd55806f597055b27b201
+    image: lscr.io/linuxserver/socket-proxy:latest@sha256:0d164a964d46a6981b97fd82809175f7348720f43db7b54856aebbfbfb3c35f2
     container_name: docker-proxy
     environment:
       - CONTAINERS=1  # Allow access to viewing containers
@@ -70,7 +70,7 @@ services:
   # restarts (ALLOW_RESTARTS) and polls, so the other verbs stay off. POST=1 stays: a restart is a
   # POST.
   docker-proxy-lifecycle:
-    image: lscr.io/linuxserver/socket-proxy:latest@sha256:b345bc46664acbabec2086875fa3b2d8cb248a06786dd55806f597055b27b201
+    image: lscr.io/linuxserver/socket-proxy:latest@sha256:0d164a964d46a6981b97fd82809175f7348720f43db7b54856aebbfbfb3c35f2
     container_name: docker-proxy-lifecycle
     environment:
       - CONTAINERS=1
