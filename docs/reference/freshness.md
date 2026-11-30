@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/freshness.py
-generated_at: 2026-11-29 18:17 UTC
-generated_sha: 292b6c7fa
+generated_at: 2026-11-30 18:17 UTC
+generated_sha: c8cbaa5c4
 ---
 
 !!! warning "Generated file — do not edit"
@@ -20,10 +20,10 @@ generated_sha: 292b6c7fa
 | [target-architecture/docs-guard/g5-shrink-root-claude-md.md](../target-architecture/docs-guard/g5-shrink-root-claude-md.md) | 2026-11-26 | 53 | 24 | `docs/landing.md` (2026-11-29) |
 | [claude-agent-user.md](../claude-agent-user.md) | 2026-11-26 | 60 | 22 | `scripts/dev/tested_tree.py` (2026-11-29) |
 | [github-label-audit.md](../github-label-audit.md) | 2026-11-22 | 24 | 21 | `scripts/deploy_tools/land_lib/batch.py` (2026-11-29) |
-| [longhorn-disaster-recovery.md](../longhorn-disaster-recovery.md) | 2026-11-21 | 21 | 15 | `docs/reference/state.md` (2026-11-29) |
+| [longhorn-disaster-recovery.md](../longhorn-disaster-recovery.md) | 2026-11-21 | 21 | 15 | `docs/reference/state.md` (2026-11-30) |
 | [longhorn-upgrade.md](../longhorn-upgrade.md) | 2026-11-14 | 18 | 14 | `scripts/deploy_tools/runbook_gates.py` (2026-11-28) |
-| [target-architecture/docs-guard/g2-retire-lock.md](../target-architecture/docs-guard/g2-retire-lock.md) | 2026-11-26 | 38 | 13 | `docs/reference/decisions.md` (2026-11-29) |
-| [break-glass.md](../break-glass.md) | 2026-11-26 | 50 | 12 | `docs/reference/secrets.md` (2026-11-29) |
+| [target-architecture/docs-guard/g2-retire-lock.md](../target-architecture/docs-guard/g2-retire-lock.md) | 2026-11-26 | 38 | 13 | `scripts/dev/pytest_shard_runner_weights.json` (2026-11-30) |
+| [break-glass.md](../break-glass.md) | 2026-11-26 | 50 | 12 | `docs/reference/secrets.md` (2026-11-30) |
 | [monitor-bridge-checks.md](../monitor-bridge-checks.md) | 2026-11-26 | 47 | 12 | `k8s/roles/monitor-bridge/files/checks/domain_registration.py` (2026-11-28) |
 | [monitor-bridge-internals.md](../monitor-bridge-internals.md) | 2026-11-26 | 38 | 12 | `CLAUDE.md` (2026-11-28) |
 | [flux-deploy-plane.md](../flux-deploy-plane.md) | 2026-11-27 | 97 | 12 | `docs/landing.md` (2026-11-29) |
@@ -32,9 +32,9 @@ generated_sha: 292b6c7fa
 | [target-architecture/docs-guard/handoff.md](../target-architecture/docs-guard/handoff.md) | 2026-11-25 | 14 | 10 | `CLAUDE.md` (2026-11-28) |
 | [host-packages.md](../host-packages.md) | 2026-11-26 | 63 | 10 | `scripts/diagnostics/probe.py` (2026-11-28) |
 | [target-architecture/docs-guard/g1-diff-notice.md](../target-architecture/docs-guard/g1-diff-notice.md) | 2026-11-26 | 27 | 10 | `scripts/deploy_tools/land_lib/merge.py` (2026-11-29) |
-| [target-architecture/docs-guard/g4-drop-size-test.md](../target-architecture/docs-guard/g4-drop-size-test.md) | 2026-11-26 | 29 | 10 | `docs/reference/backlog.md` (2026-11-29) |
-| [variable-layout-migration.md](../variable-layout-migration.md) | 2026-11-26 | 35 | 10 | `scripts/dev/affected_tests.json` (2026-11-29) |
-| [host-baseline-record.md](../host-baseline-record.md) | 2026-11-26 | 32 | 9 | `scripts/dev/affected_tests.json` (2026-11-29) |
+| [target-architecture/docs-guard/g4-drop-size-test.md](../target-architecture/docs-guard/g4-drop-size-test.md) | 2026-11-26 | 29 | 10 | `docs/reference/backlog.md` (2026-11-30) |
+| [variable-layout-migration.md](../variable-layout-migration.md) | 2026-11-26 | 35 | 10 | `scripts/dev/affected_tests.json` (2026-11-30) |
+| [host-baseline-record.md](../host-baseline-record.md) | 2026-11-26 | 32 | 9 | `scripts/dev/affected_tests.json` (2026-11-30) |
 | [k3s-node-plane-crons-and-incidents.md](../k3s-node-plane-crons-and-incidents.md) | 2026-11-26 | 20 | 9 | `CLAUDE.md` (2026-11-28) |
 | [renovate-agent-bounds-and-digest.md](../renovate-agent-bounds-and-digest.md) | 2026-11-26 | 37 | 9 | `hosts/components/renovate-agent/files/renovate_session.py` (2026-11-28) |
 | [claude-shell-permissions.md](../claude-shell-permissions.md) | 2026-11-21 | 10 | 8 | `CLAUDE.md` (2026-11-28) |
@@ -56,9 +56,9 @@ generated_sha: 292b6c7fa
 | [registry-push-store-gc.md](../registry-push-store-gc.md) | 2026-11-21 | 5 | 5 | `scripts/diagnostics/probe.py` (2026-11-28) |
 | [adr/0027-fanout-batches-stay-on-host-cgroups.md](../adr/0027-fanout-batches-stay-on-host-cgroups.md) | 2026-11-25 | 7 | 5 | `scripts/dev/fanout.py` (2026-11-28) |
 | [adr/0020-flux-applies-the-cluster-from-a-promoted-artifact.md](../adr/0020-flux-applies-the-cluster-from-a-promoted-artifact.md) | 2026-11-26 | 13 | 5 | `docs/landing.md` (2026-11-29) |
-| [adr/0036-a-selected-run-proves-its-tree-and-a-nightly-sweep-is-the-net.md](../adr/0036-a-selected-run-proves-its-tree-and-a-nightly-sweep-is-the-net.md) | 2026-11-26 | 8 | 5 | `scripts/dev/affected_tests.json` (2026-11-29) |
+| [adr/0036-a-selected-run-proves-its-tree-and-a-nightly-sweep-is-the-net.md](../adr/0036-a-selected-run-proves-its-tree-and-a-nightly-sweep-is-the-net.md) | 2026-11-26 | 8 | 5 | `scripts/dev/affected_tests.json` (2026-11-30) |
 | [authelia-sessions-and-crowdsec-init.md](../authelia-sessions-and-crowdsec-init.md) | 2026-11-26 | 13 | 5 | `k8s/roles/authelia/CLAUDE.md` (2026-11-28) |
-| [failure-classes.md](../failure-classes.md) | 2026-11-26 | 21 | 5 | `docs/reference/backlog.md` (2026-11-29) |
+| [failure-classes.md](../failure-classes.md) | 2026-11-26 | 21 | 5 | `docs/reference/backlog.md` (2026-11-30) |
 | [uptime-robot-monitors.md](../uptime-robot-monitors.md) | 2026-11-26 | 11 | 5 | `scripts/diagnostics/probe.py` (2026-11-28) |
 | [volume-snapshot-drills.md](../volume-snapshot-drills.md) | 2026-11-26 | 12 | 5 | `k8s/roles/crowdsec/files/crowdsec_verify.py` (2026-11-28) |
 | [adr/0001-mkdocs-site-with-generated-reference.md](../adr/0001-mkdocs-site-with-generated-reference.md) | 2026-11-12 | 4 | 4 | `CLAUDE.md` (2026-11-28) |
@@ -121,6 +121,7 @@ generated_sha: 292b6c7fa
 | [alert-runbooks.md](../alert-runbooks.md) | 2026-11-27 | 23 | 1 | `scripts/diagnostics/probe.py` (2026-11-28) |
 | [claude-code-rc-caps.md](../claude-code-rc-caps.md) | 2026-11-27 | 7 | 1 | `tests/xdist_width.py` (2026-11-28) |
 | [pi-host-tuning-record.md](../pi-host-tuning-record.md) | 2026-11-27 | 31 | 1 | `CLAUDE.md` (2026-11-28) |
+| [ci-throughput.md](../ci-throughput.md) | 2026-11-29 | 35 | 1 | `scripts/dev/affected_tests.json` (2026-11-30) |
 | [adr/0004-authelia-is-the-single-sign-on-layer.md](../adr/0004-authelia-is-the-single-sign-on-layer.md) | 2026-09-02 | 0 | 0 | — |
 | [jellyfin-attachment-latency.md](../jellyfin-attachment-latency.md) | 2026-10-30 | 0 | 0 | — |
 | [adr/0013-daniel-pi-stays-on-docker.md](../adr/0013-daniel-pi-stays-on-docker.md) | 2026-11-19 | 1 | 0 | — |
@@ -135,7 +136,6 @@ generated_sha: 292b6c7fa
 | [adr/index.md](../adr/index.md) | 2026-11-28 | 1 | 0 | — |
 | [longhorn-backup-tiering.md](../longhorn-backup-tiering.md) | 2026-11-28 | 16 | 0 | — |
 | [secret-rotation.md](../secret-rotation.md) | 2026-11-28 | 37 | 0 | — |
-| [ci-throughput.md](../ci-throughput.md) | 2026-11-29 | 35 | 0 | — |
 | [homepage-widgets-and-layout.md](../homepage-widgets-and-layout.md) | 2026-11-29 | 13 | 0 | — |
 | [landing-architecture.md](../landing-architecture.md) | 2026-11-29 | 32 | 0 | — |
 | [landing-speed.md](../landing-speed.md) | 2026-11-29 | 20 | 0 | — |
