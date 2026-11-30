@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/backlog.py
-generated_at: 2026-11-29 06:17 UTC
-generated_sha: fa36f5d40
+generated_at: 2026-11-30 06:17 UTC
+generated_sha: 74acbd02d
 ---
 
 !!! warning "Generated file — do not edit"
@@ -120,8 +120,8 @@ Open findings carrying a Not Before date, soonest first. `findings.py next` with
 | 2026-11-28 | date passed | [#8567](https://github.com/DanielH2018/server/issues/8567) | The restore drill's 300-second probe bound may not fit a large SQLite integrity check |
 | 2026-11-28 | date passed | [#8931](https://github.com/DanielH2018/server/issues/8931) | Read the dotfiles mirror's first week of status lines after 2026-11-21 |
 | 2026-11-28 | date passed | [#10171](https://github.com/DanielH2018/server/issues/10171) | Retire the pre-move cluster/services.yml fallbacks in the render-diff gate and k8s_tags_in |
-| 2026-11-30 | withheld | [#9667](https://github.com/DanielH2018/server/issues/9667) | The landing turn takes 80% of a landing's time from arm to merge under load |
-| 2026-11-30 | withheld | [#9725](https://github.com/DanielH2018/server/issues/9725) | Roll out the kubelet's default seccomp profile to daniel-box, then census explicit Unconfined |
+| 2026-11-30 | date passed | [#9667](https://github.com/DanielH2018/server/issues/9667) | The landing turn takes 80% of a landing's time from arm to merge under load |
+| 2026-11-30 | date passed | [#9725](https://github.com/DanielH2018/server/issues/9725) | Roll out the kubelet's default seccomp profile to daniel-box, then census explicit Unconfined |
 | 2026-12-03 | withheld | [#9120](https://github.com/DanielH2018/server/issues/9120) | Delete the not-before and severity label fallback once pre-merge findings.py sessions retire |
 | 2026-12-04 | withheld | [#8193](https://github.com/DanielH2018/server/issues/8193) | Turn on navidrome scrobbling and Lidarr import lists for music discovery |
 | 2026-12-04 | withheld | [#10539](https://github.com/DanielH2018/server/issues/10539) | Confirm alert_tools.sh removed the six superseded tool versions after 2026-12-03 |
