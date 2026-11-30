@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/size.py
-generated_at: 2026-11-29 06:17 UTC
-generated_sha: fa36f5d40
+generated_at: 2026-11-30 06:17 UTC
+generated_sha: 74acbd02d
 ---
 
 !!! warning "Generated file — do not edit"
@@ -18,21 +18,21 @@ Tracked files and lines at the last commit before 00:00 UTC on the day in `gener
 
 | Tree | Files today | Lines today | Files 30 days earlier | Lines 30 days earlier | Files 90 days earlier | Lines 90 days earlier |
 |---|---:|---:|---:|---:|---:|---:|
-| `scripts/` | 1,298 | 283,909 | 1,186 | 276,129 | 144 | 37,494 |
-| `k8s/` | 1,093 | 185,147 | 0 | 0 | 0 | 0 |
-| `docs/` | 215 | 127,168 | 452 | 111,408 | 81 | 23,865 |
-| `hosts/` | 955 | 112,709 | 265 | 30,288 | 0 | 0 |
-| `tests/` | 477 | 83,976 | 0 | 0 | 0 | 0 |
-| `.claude/` | 112 | 20,501 | 116 | 20,948 | 74 | 8,542 |
-| `evals/` | 56 | 7,245 | 53 | 4,901 | 37 | 1,051 |
-| `.github/` | 22 | 5,640 | 14 | 4,253 | 4 | 627 |
-| (root files) | 15 | 5,416 | 20 | 5,357 | 20 | 3,033 |
+| `scripts/` | 1,303 | 285,502 | 1,189 | 277,677 | 144 | 37,632 |
+| `k8s/` | 1,093 | 185,119 | 0 | 0 | 0 | 0 |
+| `docs/` | 215 | 127,281 | 483 | 111,933 | 81 | 23,896 |
+| `hosts/` | 955 | 112,709 | 288 | 32,514 | 0 | 0 |
+| `tests/` | 477 | 83,967 | 0 | 0 | 0 | 0 |
+| `.claude/` | 112 | 20,504 | 116 | 20,948 | 74 | 8,542 |
+| `evals/` | 56 | 7,681 | 53 | 4,901 | 37 | 1,051 |
+| `.github/` | 22 | 5,640 | 14 | 4,256 | 4 | 627 |
+| (root files) | 15 | 5,416 | 20 | 5,365 | 20 | 3,064 |
 | `secrets/` | 15 | 1,253 | 0 | 0 | 0 | 0 |
 | `styles/` | 3 | 690 | 3 | 674 | 3 | 370 |
 | `estate/` | 2 | 187 | 0 | 0 | 0 | 0 |
 | `.vscode/` | 1 | 15 | 1 | 18 | 1 | 18 |
-| `ansible/` | 0 | 0 | 2,252 | 406,763 | 1,255 | 165,528 |
-| **Total** | 4,264 | 833,856 | 4,362 | 860,739 | 1,619 | 240,528 |
+| `ansible/` | 0 | 0 | 2,246 | 404,905 | 1,258 | 166,701 |
+| **Total** | 4,269 | 835,964 | 4,413 | 863,191 | 1,622 | 241,901 |
 
 ## Tests and instructions
 
@@ -40,8 +40,8 @@ A test file is a `test_*.py` anywhere in the tree. Instruction lines are the lin
 
 | Measure | today | 30 days earlier | 90 days earlier |
 |---|---:|---:|---:|
-| Test files | 1,519 | 1,583 | 274 |
-| Instruction lines (every `CLAUDE.md` plus `.claude/`) | 32,270 | 31,348 | 16,191 |
+| Test files | 1,521 | 1,587 | 275 |
+| Instruction lines (every `CLAUDE.md` plus `.claude/`) | 32,273 | 31,341 | 16,209 |
 | Rules (`.claude/rules/*.md`) | 7 | 7 | 3 |
 | Skills (`.claude/skills/*/SKILL.md`) | 15 | 13 | 16 |
 | Agents (`.claude/agents/*.md`) | 8 | 8 | 8 |
