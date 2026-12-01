@@ -37,14 +37,14 @@ tools:
   chezmoi:
     amd64:
       # renovate: datasource=github-release-attachments depName=twpayne/chezmoi
-      version: v2.74.1
-      sha256: ae01c66b1a6dbf563667c63fbbd9986b3cfa3c98dd266ddee732f63e8af2e9d1
+      version: v2.74.2
+      sha256: 5f2024119a1860f18f2243b892dd43a79f0fefe2ebef9786ee143f4d5fd69ccb
       url: https://github.com/twpayne/chezmoi/releases/download/{version}/chezmoi_{bare}_linux_amd64.tar.gz
       member: chezmoi
     arm64:
       # renovate: datasource=github-release-attachments depName=twpayne/chezmoi
-      version: v2.74.1
-      sha256: 8c62619c4303770342e7c7e75d168b6cc6efee4ad5e4b994980de7cf794d68e2
+      version: v2.74.2
+      sha256: bb1521dd02aff3967d61937213110e79ddd6e181e0856cf51e80dba01fda245f
       url: https://github.com/twpayne/chezmoi/releases/download/{version}/chezmoi_{bare}_linux_arm64.tar.gz
       member: chezmoi
   # `member` carries {bare}: the tarball names its directory after the release. Digests come from
