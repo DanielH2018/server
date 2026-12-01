@@ -20,17 +20,17 @@
     "homelab/mosquitto/mosquitto": 16,
     "homelab/nut/nut": 16,
     "homelab/pihole-2/pihole": 272,
-    "homelab/pihole-2/unbound": 32,
+    "homelab/pihole-2/unbound": 48,
     "homelab/pihole/pihole": 288,
     "homelab/pihole/unbound": 48,
-    "homelab/registry/registry": 48,
+    "homelab/registry/registry": 32,
     "homelab/traefik/access-log-rotate": 16,
     "homelab/traefik/crowdsec-agent": 96,
     "homelab/traefik/traefik": 176,
     "homelab/wg-easy/wg-easy": 64,
     "homelab/zigbee2mqtt/zigbee2mqtt": 160,
     "observability/alertmanager/alertmanager": 48,
-    "observability/prometheus/prometheus": 1728,
+    "observability/prometheus/prometheus": 1696,
     "system-upgrade/system-upgrade-controller/system-upgrade-controller": 32
   }
 }
