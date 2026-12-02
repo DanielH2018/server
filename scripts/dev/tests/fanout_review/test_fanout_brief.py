@@ -16,6 +16,8 @@ from dev.fanout_lib.brief import (
     CONTINUING_HEADING,
     DESIGN_HEADING,
     DESIGN_RULES,
+    PROPERTY_HEADING,
+    PROPERTY_RULE,
     relevant_health,
     render_brief,
 )
@@ -312,6 +314,16 @@ def test_the_reviewer_gets_the_briefs_list_and_a_schema_for_every_kind_it_is_tol
     told_of = set(re.findall(r"`(\w+)` finding", system_prompt()))
     assert "design" in told_of
     assert told_of <= {*finding["category"]["enum"], *finding["subkind"]["enum"]}
+
+
+def test_the_brief_and_the_reviewer_read_one_property_test_rule():
+    for target in (None, DOTFILES):
+        args = (ISSUES, "daniel-box", "1345-1386", "worktree-orch", [])
+        brief = render_brief(*args) if target is None else render_brief(*args, target)
+        assert f"## {PROPERTY_HEADING}\n" in brief and PROPERTY_RULE in brief
+        assert brief.index(PROPERTY_RULE) < brief.index("## Landing")
+    assert PROPERTY_RULE in system_prompt()
+    assert f'"{PROPERTY_HEADING}' in system_prompt()
 
 
 def test_every_brief_asks_for_proof_that_new_tests_fail_and_names_the_pr_body_section():

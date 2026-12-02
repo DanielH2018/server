@@ -10,7 +10,14 @@ from collections.abc import Sequence
 from pathlib import Path
 
 
-from dev.fanout_lib.brief import APPLY_OWED, DESIGN_HEADING, DESIGN_RULES, fence_for
+from dev.fanout_lib.brief import (
+    APPLY_OWED,
+    DESIGN_HEADING,
+    DESIGN_RULES,
+    PROPERTY_HEADING,
+    PROPERTY_RULE,
+    fence_for,
+)
 from dev.fanout_lib.review.review_land import LAND_SH, Landing
 from dev.fanout_lib.review.review_record import Record, is_held
 
@@ -21,8 +28,11 @@ PROMPT_FILE = Path(__file__).resolve().parent / "review_system_prompt.md"
 
 
 def system_prompt() -> str:
-    """The reviewer's system prompt: the prompt file, then the brief's design list."""
-    return f"{PROMPT_FILE.read_text()}\n# {DESIGN_HEADING}\n\n{DESIGN_RULES}"
+    """The reviewer's system prompt: the prompt file, then the brief's design and property rules."""
+    return (
+        f"{PROMPT_FILE.read_text()}\n# {DESIGN_HEADING}\n\n{DESIGN_RULES}"
+        f"\n# {PROPERTY_HEADING}\n\n{PROPERTY_RULE}"
+    )
 
 
 def anti_patterns(skill: Path = HYGIENE_SKILL) -> str:

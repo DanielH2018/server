@@ -27,6 +27,10 @@ Judge the change against the issue text, not against the PR's own description. L
   pattern, such as dead code, copied tests or stale names, the change adds a check that fails
   on the next instance, or a commit message says why no check can tell the pattern from sound
   code. Report a cleanup with neither as a `convention` finding.
+- A pure-logic fix with only example tests. The section below,
+  "A pure-logic fix gets a property test", says which fixes need a Hypothesis property test.
+  Report one that has none as a `test` finding with subkind `missing-coverage`, naming the
+  property in `detail`.
 
 A `design` finding only takes code out. Its fix deletes, merges or inlines something the
 change added, so do not report one whose fix adds a layer, an option or a test. Code the
