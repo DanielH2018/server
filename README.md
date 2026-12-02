@@ -111,7 +111,7 @@ workload by hand.
 - **The render** — `homelab_render.py` orders `k8s/roles/<name>` with `build_k8s_dep_map` /
   `toposort_containers` (`scripts/renderer/template_filters/toposort.py`, unit-tested in
   `tests/deploy/test_toposort.py`). A role rendering a Traefik CRD gets an edge onto
-  `traefik`, which installs the CRDs every later `IngressRoute` depends on; `use_authelia: true` gets one onto
+  `traefik`, which installs the CRDs every later `IngressRoute` depends on; a gated entry (`scripts/lib/container_entry.py:gated`) gets one onto
   `authelia`, which creates the middleware other routes reference. Both are derived from the
   role's own templates/entry, not hand-listed; an edge no template carries (crowdsec before
   traefik, for the LAPI machine credential) is declared as `depends_on:` on the entry instead.

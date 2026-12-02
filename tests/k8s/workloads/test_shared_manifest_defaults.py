@@ -228,13 +228,13 @@ def test_a_default_route_carries_the_authelia_middleware_for_a_gated_entry():
         f"the entry's hostname no longer reaches the Host rule — rendered:\n{rendered}"
     )
     assert "- name: authelia\n" in rendered, (
-        "use_authelia on the containers_list entry no longer reaches the rendered route — "
+        "a gated containers_list entry no longer reaches the rendered route — "
         f"rendered:\n{rendered}"
     )
 
 
 def test_a_default_route_omits_the_authelia_middleware_for_an_open_entry():
-    """jellyfin is `use_authelia: false`: the reject half of the pair above."""
+    """jellyfin carries `auth_exempt`: the reject half of the pair above."""
     rendered = render_role_template("jellyfin", "ingressroute-default.yaml.j2")
     assert "  name: jellyfin\n" in rendered
     assert "- name: authelia\n" not in rendered, (

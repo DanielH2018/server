@@ -21,7 +21,7 @@ dashboard and the dashboard findings.
   change reaches the cluster when `promote` publishes and verifies the next bundle.
 - **Traefik's entry declares `depends_on: [crowdsec]`**, so the LAPI is up before the bouncer
   that needs its credential.
-- **`use_authelia: false`** — bouncers authenticate with their own API keys, and `crowdsec-db`
+- **`auth_exempt`** — bouncers authenticate with their own API keys, and `crowdsec-db`
   is on the no-backup tier because decisions expire and re-derive from logs.
 - **The `crowdsec-prepull` Kustomization pulls the engine pod's three images before the
   `Recreate`**, so the LAPI serves through a 510 MB Docker Hub pull (`flux_prepull_timeout` in

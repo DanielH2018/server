@@ -134,7 +134,12 @@ def test_the_generated_container_pulls_if_not_present(args, tmp_path):
 def _entry(args) -> dict:
     return yaml_fast.safe_load(
         scaffold.entry_lines(
-            args.name, args.port, args.hostname, args.authelia, args.route
+            args.name,
+            args.port,
+            args.hostname,
+            args.route,
+            auth_tier=args.authelia,
+            auth_exempt=args.auth_exempt,
         )
     )[0]
 
@@ -173,20 +178,30 @@ def test_an_unrouted_service_gets_no_ingressroute_and_no_hostname(tmp_path):
     files = resolved_manifest_files("widget", tmp_path, entry)
     assert files == {"deployment.yaml", "service.yaml"}
     assert "hostname" not in entry
-    assert "use_authelia" not in entry
+    assert "auth_tier" not in entry
 
 
-def test_authelia_writes_the_tier_beside_the_flag(args):
-    entry = yaml_fast.safe_load(
-        scaffold.entry_lines(args.name, args.port, args.hostname, args.authelia, True)
-    )[0]
-    assert entry == {
+def test_authelia_writes_the_named_tier(args):
+    assert _entry(args) == {
         "name": "widget",
         "hostname": "widget",
         "port": 8080,
-        "use_authelia": True,
         "auth_tier": "one_factor",
     }
+
+
+def test_a_routed_service_is_gated_at_two_factor_by_default():
+    args = scaffold.parse_args(["widget", "--image", "img:1", "--port", "1"])
+    assert _entry(args)["auth_tier"] == "two_factor"
+
+
+def test_auth_exempt_writes_the_reason_and_no_tier():
+    args = scaffold.parse_args(
+        ["widget", "--image", "img:1", "--port", "1", "--auth-exempt", "apps: no SSO"]
+    )
+    entry = _entry(args)
+    assert entry["auth_exempt"] == "apps: no SSO"
+    assert "auth_tier" not in entry
 
 
 def test_the_entry_lands_inside_containers_list(tmp_path):

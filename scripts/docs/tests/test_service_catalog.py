@@ -15,20 +15,20 @@ from docs.catalog_lib.catalog_model import ServiceRow
 from docs.catalog_lib.catalog_render import render_html, render_markdown
 
 
-def test_auth_tier_true_false_and_missing(tmp_path):
+def test_auth_tier_gated_exempt_and_unrouted(tmp_path):
     paths = make_repo(tmp_path)
-    # Add an entry with no use_authelia key at all.
+    # `mystery` has no hostname, so it has no route to gate.
     write(
         paths["services"],
         """\
         containers_list:
           - name: jellyfin
             hostname: jellyfin
-            use_authelia: false
+            auth_exempt: apps cannot pass SSO
           - name: authelia
-            use_authelia: true
+            auth_exempt: the portal itself
           - name: shell
-            use_authelia: true
+            hostname: shell
             auth_tier: two_factor
           - name: mystery
         """,
@@ -37,10 +37,9 @@ def test_auth_tier_true_false_and_missing(tmp_path):
         write(paths["k8s_roles"] / role / "defaults" / "main.yml", "---\n")
     rows = service_catalog.build_rows(**catalog_args(paths))
     by_name = {r.name: r for r in rows}
-    assert by_name["authelia"].auth_tier == "Authelia"
     assert by_name["shell"].auth_tier == "Authelia two_factor"
     assert by_name["jellyfin"].auth_tier == "none (public/no-auth)"
-    assert by_name["mystery"].auth_tier.startswith("unknown")
+    assert by_name["mystery"].auth_tier == "none (no route)"
 
 
 def test_k8s_route_uses_hostname_default_name_when_ingressroute_exists(tmp_path):

@@ -1,7 +1,7 @@
 ---
 id: "0004"
 title: Authelia is the single sign-on layer, enforced at the edge
-status: Accepted
+status: Superseded by ADR-0045
 date: 2026-08-01
 governs: []
 ---
@@ -10,7 +10,11 @@ governs: []
 
 ## Status
 
-Accepted.
+Superseded by [ADR-0045](0045-a-routed-service-is-gated-unless-it-records-why-not.md).
+The decision was accepted on 2026-08-01.
+
+ADR-0045 keeps Authelia as the SSO layer at the edge and makes the gate the default: a routed
+entry opts out with `auth_exempt: <reason>` instead of opting in with `use_authelia: true`.
 
 ## Context
 

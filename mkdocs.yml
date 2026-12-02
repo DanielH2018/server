@@ -166,6 +166,7 @@ nav:
       - "ADR-0042 Each variable lives with what it describes": adr/0042-each-variable-lives-with-what-it-describes.md
       - "ADR-0043 The vault is exposed through an OAuth remote MCP server": adr/0043-the-vault-is-exposed-through-an-oauth-remote-mcp-server.md
       - "ADR-0044 Docs pages live in directories that mirror the nav": adr/0044-docs-pages-live-in-directories-that-mirror-the-nav.md
+      - "ADR-0045 A routed service is gated unless it records why not": adr/0045-a-routed-service-is-gated-unless-it-records-why-not.md
       # Each is the working-out behind a single ADR, so a reader arrives from the record.
       - Background:
           - "Longhorn backup tiering (ADR-0007)": longhorn-backup-tiering.md

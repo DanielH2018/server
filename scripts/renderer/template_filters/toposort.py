@@ -9,6 +9,8 @@ import heapq
 import os
 from graphlib import CycleError, TopologicalSorter
 
+from lib.container_entry import gated
+
 
 class DependencyCycle(ValueError):
     """Entries whose dependencies form a cycle, so no order exists."""
@@ -125,7 +127,7 @@ def build_k8s_dep_map(containers_list, k8s_roles, applies_last=None):
 
       * every routed role depends on traefik, except K8S_CRD_EDGE_EXEMPT -- routed meaning the
         entry declares a `hostname`, or the role's own templates render a Traefik CRD
-      * every entry with `use_authelia: true` depends on authelia
+      * every gated entry (`lib.container_entry.gated`) depends on authelia
       * each K8S_APPLIES_LAST role (netpol-baseline) depends on every other entry outside
         that set, so it applies last wherever the list puts it
 
@@ -152,7 +154,7 @@ def build_k8s_dep_map(containers_list, k8s_roles, applies_last=None):
         deps = set(c.get("depends_on", []))
         if name in applies_last:
             deps.update(n for n in names if n not in applies_last)
-        if c.get("use_authelia") and name != "authelia":
+        if gated(c) and name != "authelia":
             deps.add("authelia")
         if name != "traefik" and name not in K8S_CRD_EDGE_EXEMPT:
             role_templates = os.path.join(k8s_roles, name, "templates")

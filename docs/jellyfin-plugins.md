@@ -149,7 +149,7 @@ removal are not obvious from the diff:
 It was the only auth layer in front of the public route beyond Jellyfin's own local accounts. #1674
 identified it as a blocker on the Jellyfin 12 image line: upstream `9p4/jellyfin-plugin-sso`
 publishes no 12 build, and its newest release (`4.0.0.4`) still declares `targetAbi 10.11.0.0`. The
-operator's call was to remove it and accept local accounts on the route, with `use_authelia: true` —
+operator's call was to remove it and accept local accounts on the route, with the route gated —
 which protects the route but breaks native clients that cannot complete Authelia's browser login —
 declined explicitly. Re-raising that is a decision, not a fix.
 

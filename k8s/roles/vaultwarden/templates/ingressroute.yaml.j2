@@ -5,7 +5,6 @@
     container_item.name,
     container_item.hostname | default(container_item.name),
     container_item.port,
-    container_item.use_authelia,
     extra_middlewares=['vaultwarden-lan-only'],
     public=container_item.public_route | default(true),
   )

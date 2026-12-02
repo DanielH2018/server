@@ -24,9 +24,9 @@ the Trakt and SSO-Auth decisions, and why the snapshot cap is the number it is.
   the `jellyfin-*` rows of `tests/repo/_config_file_rows.py:CONFIG_FILE_ROWS` derive it from
   `defaults/main.yml` and covers a plugin added without its own guard. **Ask what blocks the next
   Jellyfin line before planning a bump**; the docs page has that survey.
-- **`use_authelia: false` — no forward-auth middleware on a public route**, so **nothing but
+- **`auth_exempt` — no forward-auth middleware on a public route**, so **nothing but
   Jellyfin's own local accounts authenticates it** since SSO-Auth was removed (#1674).
-  `use_authelia: true` protects the route but breaks native clients, so re-raising it is a
+  Removing `auth_exempt` protects the route but breaks native clients, so re-raising it is a
   decision, not a fix.
 - **Persists:** `jellyfin-config` (`longhorn`, backed up, 8Gi) — the library database, artwork
   and trickplay data. `media-data` (from `k8s/media-volume`) is mounted read-only, twice.

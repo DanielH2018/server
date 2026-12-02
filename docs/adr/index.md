@@ -48,7 +48,7 @@ wrong is worth more than the record of one that did not.
 | [0001](0001-mkdocs-site-with-generated-reference.md) | A MkDocs site whose reference pages are generated from the Ansible tree | Accepted, superseded in part by ADR-0044 | 2026-08-24 |
 | [0002](0002-k3s-over-docker-compose-for-the-cluster-nodes.md) | k3s replaces Docker Compose on the two cluster nodes | Accepted | 2026-08-01 |
 | [0003](0003-sops-with-age-for-secrets-at-rest.md) | Secrets are encrypted at rest with SOPS and age, in the repo | Accepted | 2026-08-01 |
-| [0004](0004-authelia-is-the-single-sign-on-layer.md) | Authelia is the single sign-on layer, enforced at the edge | Accepted | 2026-08-01 |
+| [0004](0004-authelia-is-the-single-sign-on-layer.md) | Authelia is the single sign-on layer, enforced at the edge | Superseded by ADR-0045 | 2026-08-01 |
 | [0005](0005-traefik-is-the-edge-with-ingressroute-crds.md) | Traefik is the cluster edge, routed by IngressRoute CRDs | Accepted | 2026-08-01 |
 | [0006](0006-longhorn-for-cluster-storage.md) | Longhorn provides replicated block storage for the cluster | Accepted | 2026-08-01 |
 | [0007](0007-backup-tiering-r2-daily-b2-weekly.md) | Backups are tiered — R2 daily, B2 weekly and sharded across the week | Accepted | 2026-08-16 |
@@ -89,6 +89,7 @@ wrong is worth more than the record of one that did not.
 | [0042](0042-each-variable-lives-with-what-it-describes.md) | Each variable lives with what it describes, and inventory/ is dissolved | Accepted | 2026-11-25 |
 | [0043](0043-the-vault-is-exposed-through-an-oauth-remote-mcp-server.md) | The vault is exposed to Claude through an OAuth-protected remote MCP server, read-only | Accepted | 2026-11-28 |
 | [0044](0044-docs-pages-live-in-directories-that-mirror-the-nav.md) | Docs pages live in directories that mirror the site navigation | Accepted | 2026-12-02 |
+| [0045](0045-a-routed-service-is-gated-unless-it-records-why-not.md) | A routed service sits behind Authelia unless its entry records why it does not | Accepted | 2026-12-02 |
 
 ## The long-form behind a record
 

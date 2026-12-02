@@ -1,11 +1,10 @@
 {% from 'ingressroute.yml.j2' import ingressroute with context %}
 ---
-{# use_authelia is false for the portal itself: gating the login page behind login is a redirect
-   loop. rate-limit still applies. #}
+{# The entry's auth_exempt keeps the portal ungated: gating the login page behind login is a
+   redirect loop. rate-limit still applies. #}
 {{ ingressroute(
     container_item.name,
     container_item.hostname | default(container_item.name),
     container_item.port,
-    false,
   )
 }}
