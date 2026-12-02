@@ -52,9 +52,7 @@ KNOWN_FENCES = {
 
 
 # Named so the key's derivation cannot quietly stop reaching either renderer.
-HOMEPAGE_WIDGET_FENCES = frozenset(
-    {"sonarr", "qbittorrent", "scrutiny-web", "ical-proxy"}
-)
+HOMEPAGE_WIDGET_FENCES = frozenset({"sonarr", "qbittorrent", "ical-proxy"})
 
 
 def fence_name(entry: dict) -> str:
