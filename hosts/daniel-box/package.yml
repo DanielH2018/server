@@ -79,6 +79,7 @@ components:
   - ssh-firewall
   - docs-refresh
   - board-sync
+  - backprop
   - infra-map
   - eval-sweep
   - worktree-sweep

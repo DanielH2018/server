@@ -1,0 +1,61 @@
+"""`backprop.decide` over generated finding titles.
+
+The example tests hold the titles that misled the first version: a fixed finding that names
+the alert in passing (#8252) and a ruling whose title names only the host (#8234). These draw
+titles with the alert name and the service at any position. The oracle reads the drawn title's
+structure, never the matcher under test.
+
+Run: uv run pytest scripts/dev/tests/repo_tools/test_backprop_properties.py
+"""
+
+from datetime import UTC, datetime
+
+from hypothesis import given
+from hypothesis import strategies as st
+
+from dev import backprop
+from dev.backprop import Gap, Issue
+
+ALERT = "FooDown"
+SERVICE = "daniel-pi"
+NOW = datetime(2026, 12, 2, tzinfo=UTC).timestamp()
+GAP = Gap(ALERT, SERVICE, "warning", tuple(NOW - 3600 * i for i in range(8)), 5, 600.0)
+
+_WORD = st.sampled_from(
+    ["the", "flaps", "with", "load", "a", "unit", "fires", "queue", "wg-easy's", "SD"]
+)
+_WORDS = st.lists(_WORD, max_size=6).map(" ".join)
+
+
+@given(before=_WORDS.filter(bool), after=_WORDS)
+def test_a_fixed_finding_whose_title_does_not_open_with_the_alert_is_never_judged(
+    before, after
+):
+    title = f"{before} {ALERT} {after}".strip()
+    issue = Issue(1, title, "fixed", "2026-11-20")
+    assert backprop.decide(GAP, [issue]).kind == "open"
+
+
+@given(
+    before=_WORDS,
+    after=_WORDS,
+    outcome=st.sampled_from(["not planned", "accepted", "refuted"]),
+)
+def test_a_ruling_that_names_the_service_anywhere_in_its_title_silences_the_alert(
+    before, after, outcome
+):
+    title = f"{before} {SERVICE} {after}".strip()
+    action = backprop.decide(GAP, [Issue(1, title, outcome, "2026-11-20")])
+    assert action.kind == "skip"
+
+
+@given(
+    words=_WORDS,
+    outcome=st.sampled_from(["not planned", "accepted", "refuted", "fixed"]),
+)
+def test_an_open_finding_that_names_the_alert_is_touched_whatever_else_is_closed(
+    words, outcome
+):
+    closed = Issue(1, f"{SERVICE} {words}", outcome, "2026-11-20")
+    open_ = Issue(2, f"{ALERT} ({SERVICE}) {words}", "open", None)
+    assert backprop.decide(GAP, [closed, open_]).issue == open_

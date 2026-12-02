@@ -126,6 +126,8 @@ class Fakes:
     # A head absent here has an unreadable run log, so the merge base stands.
     tested_base: dict[str, str] = field(default_factory=dict)
     compare: list[list[str] | Exception] = field(default_factory=lambda: [[]])
+    # What compare from master's tip to the head answers: the commits the head is behind.
+    behind_by: int = 1
     # What `closing_refs`' GraphQL read answers, one entry per call.
     closing_refs: list[dict | Exception] = field(default_factory=lambda: [{}])
     # What each try for the turn answers; a process is a turn held over that ssh session.
@@ -261,6 +263,9 @@ def build_tools(f: Fakes) -> tuple[Tools, list]:
         if args[0] == "api" and args[-1].endswith("/reviews"):
             calls.append(("gh:reviews", args, kwargs))
             return _page(f.pr_reviews)
+        if args[0] == "api" and "/compare/master..." in args[1]:
+            calls.append(("gh:behind", args, kwargs))
+            return f.behind_by
         if args[0] == "api" and "/compare/" in args[1]:
             answer = compare_seq(*args, **kwargs)
             if isinstance(answer, Exception):

@@ -343,10 +343,10 @@ overlaps the holder's run and merges. This is the pipelining of slice 7.
 - **The holder publishes its tip.** The landing that holds the turn writes the commit its
   run tests into `tip.<uid>` beside the line, with the PRs whose merges make that commit's
   tree (`next_grant.publish`). For a batch the commit is the tip of `queue/<pr>`. For a
-  holder with no batch it is the PR's head, once the turn updated the branch from master. A
-  holder whose branch needed no update publishes none
-  ([#10742](https://github.com/DanielH2018/server/issues/10742)). The holder publishes no
-  commit when it takes the turn, when its batch is red and when it gives the turn up.
+  holder with no batch it is the PR's head, once the turn updated the branch from master.
+  A holder whose branch needed no update publishes its head when master's tip is that
+  head's ancestor (`stale_base.update_for_run`). The holder publishes no commit when it
+  takes the turn, when its batch is red and when it gives the turn up.
 - **`schedule` grants `next`** to a draft when the holder published a tip, no fresh place
   outside the holder's batch holds an older ticket, the PR is not serial, and the jobs in
   flight plus one run's peak fit under `queue_machine.JOB_CAP`. The landing reads the tip
@@ -827,7 +827,8 @@ exercise. Order is middle-out: the contract and the model first, then the code b
       stacks fewer drafts. The median moves by one landing's place among 33 merges, so the
       mean is the steadier figure.
     - The replay lets every holder with a run publish a tip. The code publishes none for a
-      holder whose branch needed no update, so the real gain is at most the replay's.
+      holder whose branch update failed or did not show in time, or whose head is behind
+      master with no path moved, so the real gain is at most the replay's.
 1. **Post-merge phases as states**
    ([#10572](https://github.com/DanielH2018/server/issues/10572)), built. Resolving, master
    CI, promotion, hosts and health are states of the machine. Slice 1 wrote their transition
