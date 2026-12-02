@@ -12,6 +12,8 @@ from pathlib import Path
 
 import pytest
 
+from deploy_ui_lib import deploy_ui_states as states
+
 PAGE = Path(__file__).resolve().parents[1] / "files" / "deploy_ui.html"
 
 pytestmark = pytest.mark.skipif(
@@ -67,13 +69,17 @@ def test_process_names_the_script_not_its_interpreter_is_clean():
 
 
 def _row(
-    pr: str, queue: str, position: int | None = None, alive: bool | None = True
+    pr: str,
+    queue: str,
+    position: int | None = None,
+    alive: bool | None = True,
+    state: str = "queued",
 ) -> dict:
     return {
         "pr": pr,
         "host": "daniel-server",
-        "state": "queued",
-        "label": "Queued",
+        "state": state,
+        "label": states.label(state),
         "in_state_s": 65,
         "history": [{"state": "armed", "label": "Armed", "since": 0}],
         "progress": {"done": 2, "total": 3, "what": "checks finished"},
@@ -84,26 +90,39 @@ def _row(
     }
 
 
+def _inflight(landings: list[dict], **turn) -> dict:
+    return {
+        "runs": [],
+        "landings": landings,
+        "landings_unavailable": "",
+        "turn": {
+            "turn_held": True,
+            "serial": {"held": False, "pr": ""},
+            "slots": {"used": 2, "of": 6},
+            "next": {"held": False, "pr": ""},
+            "batch": None,
+        }
+        | turn,
+        "ended": [],
+        "stages": states.stages(),
+    }
+
+
 def test_queue_renders_the_daemons_order_with_each_landings_place_is_clean():
     # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
-    inflight = {
-        "runs": [],
-        "landings": [
+    inflight = _inflight(
+        [
             _row("1", "turn"),
             _row("2", "waiting", 1),
             _row("3", "stepped-out"),
             _row("4", "", alive=False),
             _row("5", "", alive=None),
         ],
-        "landings_unavailable": "",
-        "turn": {
-            "turn_held": True,
-            "serial": {"held": True, "pr": "9"},
-            "slots": {"used": 2, "of": 6},
-        },
-    }
+        serial={"held": True, "pr": "9"},
+    )
     html = page_eval(f"queue({json.dumps(inflight)})")
-    assert re.findall(r"/pull/(\d+)", html) == ["9", "1", "2", "3", "4", "5"]
+    table = html[html.index("<table>") :]
+    assert re.findall(r"/pull/(\d+)", table) == ["1", "2", "3", "4", "5"]
     for text in (
         "holds the turn",
         "waiting #1",
@@ -112,5 +131,54 @@ def test_queue_renders_the_daemons_order_with_each_landings_place_is_clean():
         "liveness unknown",
         "Queued",
     ):
-        assert text in html
-    assert "2/3 checks finished" in html and "slots 2/6 in use" in html
+        assert text in table
+    assert "2/3 checks finished" in table and "2/6 in use" in html
+
+
+def _lanes(html: str) -> dict[str, list[str]]:
+    """Each lane's name and the PR numbers its cards link, in order."""
+    found = re.findall(
+        r'<div class="lane"><h3>([^<]*)</h3>(.*?)(?=<div class="lane">|$)', html
+    )
+    return {name: re.findall(r"/pull/(\d+)", body) for name, body in found}
+
+
+def test_the_pipeline_shows_each_landing_in_its_stage_with_the_pair_overlapping_is_clean():
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    inflight = _inflight(
+        [
+            _row("1", "turn", state="testing"),
+            _row("7", "waiting", 1),
+            _row("2", "waiting", 2, state="ahead"),
+            _row("3", "waiting", 3),
+            _row("4", "", state="a-newer-state"),
+        ],
+        next={"held": True, "pr": "2"},
+        batch={"pr": "1", "prs": ["1", "7"]},
+    )
+    inflight["ended"] = [
+        {
+            "pr": "8",
+            "host": "daniel-box",
+            "state": "verdict",
+            "verdict": "settled",
+            "tone": "ok",
+            "ended_s": 120,
+            "title": "",
+        }
+    ]
+    html = page_eval(f"pipeline({json.dumps(inflight)})")
+    lanes = _lanes(html)
+    assert lanes == {
+        "before the turn": ["3", "2", "1"],
+        "in the turn": ["1", "7", "1", "7"],
+        "after the merge": [],
+        "ended": ["8"],
+        "other": ["4"],
+    }
+    assert 'class="card ahead"' in html and "run in flight behind" in html
+    assert (
+        '<span class="mute">next grant</span><b><a href="https://github.com/DanielH2018/server/pull/2"'
+        in html
+    )
+    assert 'class="chip tone-ok">settled' in html and "a-newer-state" in html
