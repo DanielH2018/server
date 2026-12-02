@@ -14,7 +14,7 @@ from deploy_tools.runbook_gates_lib import longhorn_dr as gates
 from lib.repo_paths import REPO as _REPO
 from lib.proc_testing import run
 
-_RUNBOOK = _REPO / "docs" / "longhorn-disaster-recovery.md"
+_RUNBOOK = _REPO / "docs" / "recovery/longhorn-disaster-recovery.md"
 
 
 def _target(name: str, url: str, available) -> dict:

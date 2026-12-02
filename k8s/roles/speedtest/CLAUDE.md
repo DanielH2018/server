@@ -24,11 +24,11 @@ repo-root `CLAUDE.md` for shared conventions.
   service down briefly.
 - **The `speedtest-snapshot` Job snapshots `speedtest-config` before each revision applies**.
   The speedtest Kustomization depends on `speedtest-snapshot`, so a revision applies
-  only after the snapshot is ready; `docs/flux-deploy-plane.md` lists the Job's checks. The
+  only after the snapshot is ready; `docs/deploy/flux-deploy-plane.md` lists the Job's checks. The
   snapshot is Longhorn-local, because the claim is `longhorn-nobackup`. A failed revision that
   changes speedtest writes the stateful hold, and `promote` does not reset `prod`. Nothing
   reverts the claim on its own: the operator follows the revert runbook in
-  `docs/volume-snapshot-drills.md`. `k8s_autodeploy: true` still lets Renovate automerge the
+  `docs/recovery/drills/volume-snapshot-drills.md`. `k8s_autodeploy: true` still lets Renovate automerge the
   digest bump. speedtest is the role D5's Wave B revert drill breaks on purpose.
 - **The APP_KEY Secret substitutes from `homelab-cluster-vars`.** `speedtest_app_key` is a
   `${<key>}` placeholder in the published render. Flux substitutes the value from the

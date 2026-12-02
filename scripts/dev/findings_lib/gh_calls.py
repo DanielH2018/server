@@ -430,7 +430,7 @@ def open_pr_refs(tools: FindingsTools) -> set[int]:
 
 # The REST reads below serve the `findings` cc-wait source, which polls for hours. `gh issue
 # list` and `gh pr list` spend the GraphQL quota, the one sessions exhaust
-# (`docs/github-quota.md`); REST is a separate 5,000-request bucket. A whole read must fit
+# (`docs/deploy/ci/github-quota.md`); REST is a separate 5,000-request bucket. A whole read must fit
 # inside cc-wait's 60s per-read limit, hence the short per-call timeout.
 REST_TIMEOUT = 20.0
 

@@ -63,7 +63,7 @@ flux_controller_resources:
       memory: 192Mi
 
 # The OCIRepository follows the tag with no pull secret, so the package must stay public
-# (docs/flux-deploy-plane.md).
+# (docs/deploy/flux-deploy-plane.md).
 flux_artifact_url: oci://ghcr.io/danielh2018/homelab-manifests
 flux_artifact_tag: prod
 
@@ -72,7 +72,7 @@ flux_artifact_tag: prod
 flux_signer_subject: '^https://github\.com/DanielH2018/server/\.github/workflows/promote\.yml@refs/heads/master$'
 flux_signer_issuer: '^https://token\.actions\.githubusercontent\.com$'
 
-# Break-glass promotion (docs/break-glass.md): True renders the in-cluster registry over plain HTTP,
+# Break-glass promotion (docs/recovery/break-glass.md): True renders the in-cluster registry over plain HTTP,
 # verified against the public key below.
 # The operator flips it in an emergency commit and reverts it afterwards.
 flux_break_glass: false
@@ -97,7 +97,7 @@ flux_github_repository_url: https://github.com/DanielH2018/server
 # the OCIRepository `homelab` would stop the source that has to fetch the commit clearing it,
 # and the renderer fails the render instead (scripts/renderer/renderer_lib/suspension.py). To
 # stop everything, suspend that OCIRepository by hand, with its resume beside it:
-# docs/flux-deploy-plane.md, *Recovering Flux by hand*. sync.yaml.j2 renders no suspend.
+# docs/deploy/flux-deploy-plane.md, *Recovering Flux by hand*. sync.yaml.j2 renders no suspend.
 flux_sync_suspend: false
 
 # True renders `verify-drill`, which follows an unsigned tag and must read Ready=False. False drops

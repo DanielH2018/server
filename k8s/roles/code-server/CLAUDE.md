@@ -27,10 +27,10 @@ its `containers_list` entry is in `k8s/services.yml`.
   `k8s_autodeploy_snapshot_pvcs`, so the render adds the `code-server-snapshot` Kustomization,
   and `code-server` depends on it. Its Job, `snapshot-code-server-<digest8>`, snapshots
   `code-server-config` and `code-server-workspace` and must pass before `code-server` applies
-  (`docs/flux-deploy-plane.md`, *The snapshot Job*). It is the first live snapshot role, so it
+  (`docs/deploy/flux-deploy-plane.md`, *The snapshot Job*). It is the first live snapshot role, so it
   is also the first tag the stateful hold covers: a failed revision that changes code-server
   holds `DEPLOY_HOLD` without a reset, and the way out is the operator's revert runbook in
-  `docs/volume-snapshot-drills.md`.
+  `docs/recovery/drills/volume-snapshot-drills.md`.
 - **The password Secret substitutes from `homelab-cluster-vars`.** `code_server_password` and
   `code_server_sudo_password` are `${<key>}` placeholders in the published render. Flux
   substitutes the values from the `homelab-cluster-vars` Secret, which it decrypts from the
@@ -98,7 +98,7 @@ its `containers_list` entry is in `k8s/services.yml`.
   once the kubelet holds the image. A cordoned daniel-box leaves the pod unschedulable
   instead of moving it to daniel-server. The
   `Recreate` rollout then pays only the container start, not the 20-50 minute GHCR pull.
-  `docs/flux-deploy-plane.md`, *The pre-pull Job*, has the mechanism.
+  `docs/deploy/flux-deploy-plane.md`, *The pre-pull Job*, has the mechanism.
 - **Two claims, and only the small one is backed up** (2026-08-16). `code-server-config`
   (10 Gi) holds derived state and is in this role's `containers_list` entry's
   `no_backup_claims`, so in `k3s_longhorn_nobackup_volumes`;

@@ -24,7 +24,7 @@ the server, so the rule was deliberate.
 
 The rule has two costs. Each bump of `k3s_version` makes the tick write a `manual_plane`
 line that pages six hours later, and the operator then runs the upgrade by hand from
-`docs/k3s-upgrade.md`. About 56 of the 74 line edits to the 12 most-edited keys in the role's
+`docs/recovery/upgrades/k3s-upgrade.md`. About 56 of the 74 line edits to the 12 most-edited keys in the role's
 defaults are cluster configuration, which ships only through the same hand-run playbook.
 
 The [target architecture](../archive/design.md) (*Host plane*) fixes

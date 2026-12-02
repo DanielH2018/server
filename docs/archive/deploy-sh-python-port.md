@@ -262,7 +262,7 @@ comma test stays, because a comma in the snapshot path still breaks ansible.
 
 ## Docs that change with the code
 
-`.claude/skills/deploy/SKILL.md`, `docs/deploying.md`, the root `CLAUDE.md` (the
+`.claude/skills/deploy/SKILL.md`, `docs/deploy/deploying.md`, the root `CLAUDE.md` (the
 `DEPLOY_SH_NO_VERDICT` paragraph stays true), ADR-0017, `docs/gitops-pipeline.md`,
 `ansible/roles/setup/gitops_deploy/CLAUDE.md` (the "exit 79 without the plan" sentence
 changes meaning), and `ansible/roles/setup/deploy_ui/CLAUDE.md`. Each changes in the slice

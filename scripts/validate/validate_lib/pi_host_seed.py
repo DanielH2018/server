@@ -16,7 +16,7 @@ the container lacks, so a drop-in swaps its `ExecStart=` for `sleep`; the unit's
 H7.30 adds two. The Pi's package declares ufw rules, so reconcile's ufw arm runs. The live Pi's
 firewall is active, so the seed installs an active stand-in `ufw`, and an `iptables` that shows the
 loopback accept the arm's last step reads. The stand-in keeps its rules in a JSON file and replays
-the ufw 0.36.2-6 behaviour docs/host-packages.md records. The real ufw would not do here: enabling
+the ufw 0.36.2-6 behaviour docs/deploy/host-packages.md records. The real ufw would not do here: enabling
 it in the container broke the container's DNS, and every later apt fetch failed to resolve (run
 41147933421). The package also edits /etc/postfix/main.cf and restarts postfix, which the
 container lacks, so a stub unit and an empty main.cf stand in.

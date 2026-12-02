@@ -250,7 +250,7 @@ git add mkdocs.yml docs/index.md pyproject.toml uv.lock .gitignore scripts/test_
 git commit -m "Add MkDocs Material scaffold over the existing docs
 
 The nav points at docs/*.md where they already are. Moving them to fit a
-navigation tree would break every reference to docs/secret-rotation.md and
+navigation tree would break every reference to docs/deploy/secret-rotation.md and
 its siblings across CLAUDE.md, the role docs and the skills.
 
 test_mkdocs_config.py asserts both directions: every nav entry resolves to
@@ -1851,7 +1851,7 @@ def test_allows_edit_to_a_hand_written_doc():
     A hook that denied all of docs/ would block every runbook edit, which is how
     a guard gets switched off.
     """
-    assert not _hook_denies("docs/secret-rotation.md")
+    assert not _hook_denies("docs/deploy/secret-rotation.md")
 
 
 def test_allows_edit_to_the_generator_itself():
@@ -1939,7 +1939,7 @@ Source: `ansible/secret_rotation.yml`, which is the plaintext registry — names
 
 **Read only that file.** Never `ansible/vars/secrets.yml`, and never anything that shells out to `sops`. A generator that decrypts secrets writes plaintext into a committed, browsable page.
 
-Per secret: name, tier, last rotated, next due. Flag the `pinned` DANGER entries explicitly and link to `docs/secret-rotation.md` for their procedures.
+Per secret: name, tier, last rotated, next due. Flag the `pinned` DANGER entries explicitly and link to `docs/deploy/secret-rotation.md` for their procedures.
 
 Add this assertion to the test file, because the failure it prevents is unrecoverable:
 

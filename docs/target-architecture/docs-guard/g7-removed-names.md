@@ -111,7 +111,7 @@ hook, and the hook names both lines.
    The 30-day replay shows 98 moved rows over it, against 93 over `CLAUDE.md` alone.
 2. The heading pointer guard. Done: at `4356e0993` the live docs and instruction files
    held 85 pointers. 2 were stale and both were real: a skill named a heading that
-   `docs/landing.md` had renamed, and a runbook named a doc by its path from before the
+   `docs/deploy/landing/landing.md` had renamed, and a runbook named a doc by its path from before the
    tree rename. The PR fixes both.
 3. The two new target classes, as advice. Done: *Step 3 result* below has the replay and
    the graded samples.

@@ -58,5 +58,7 @@ LIVE_DOCS_NAME_NO_ANSIBLE = Census(
         Subject("docs/a.md", "The subprocess makes `import ansible` raise.\n"),
     ),
     min_matches=80,
-    must_find=frozenset({"docs/break-glass.md", "docs/k3s-etcd-restore.md"}),
+    must_find=frozenset(
+        {"docs/recovery/break-glass.md", "docs/recovery/k3s-etcd-restore.md"}
+    ),
 )

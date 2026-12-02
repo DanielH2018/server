@@ -27,12 +27,12 @@ See repo-root `CLAUDE.md` for shared conventions.
   the new pod connects.
 - **The `zigbee2mqtt-snapshot` Job snapshots `zigbee2mqtt-data` before each revision applies**.
   The zigbee2mqtt Kustomization depends on `zigbee2mqtt-snapshot`, so a revision
-  applies only after the snapshot is ready; `docs/flux-deploy-plane.md` lists the Job's checks.
+  applies only after the snapshot is ready; `docs/deploy/flux-deploy-plane.md` lists the Job's checks.
   A failed revision that changes zigbee2mqtt writes the stateful hold, and `promote` does not
   reset `prod`. A volume revert is not the default answer to that hold here: the coordinator's
   NVRAM holds the network key and frame counters, so a reverted volume can silence paired
   devices, which is why `k8s_autodeploy` is false. Weigh a forward fix before the revert runbook in
-  `docs/volume-snapshot-drills.md`. `k8s_autodeploy: false` still stops Renovate automerging
+  `docs/recovery/drills/volume-snapshot-drills.md`. `k8s_autodeploy: false` still stops Renovate automerging
   the image bump.
 - **The network key and MQTT credentials substitute from `homelab-cluster-vars`.**
   `zigbee_network_key`, `mqtt_username` and `mqtt_password` are `${<key>}` placeholders in the
@@ -195,7 +195,7 @@ If that happens, stop and read the log before trying again.
 
 1. **Keep the backup.** Copy `coordinator_backup.json` and `database.db` off the
    `zigbee2mqtt-data` volume before anything starts the pod against the new radio. If the
-   volume is also gone, restore it from its R2 backup first (`docs/longhorn-disaster-recovery.md`).
+   volume is also gone, restore it from its R2 backup first (`docs/recovery/longhorn-disaster-recovery.md`).
 2. **Raise the frame counter in the copy you restore from.** Add an offset to
    `network_key.frame_counter` in `coordinator_backup.json`, then put the file back on the
    volume. To size the offset, compare that field with the same field in an older backup of

@@ -3,7 +3,7 @@
 
 DRY RUN BY DEFAULT. Without --apply it resolves each claim's volume and prints the snapshot a
 real run would revert to, and it changes nothing. Every apply is operator-only, and is a step
-of *The revert runbook* in docs/volume-snapshot-drills.md, which starts from the stateful hold's
+of *The revert runbook* in docs/recovery/drills/volume-snapshot-drills.md, which starts from the stateful hold's
 Discord post. The post prints this command once per claim namespace.
 
 WHAT IT LEAVES BEHIND. It scales the Deployment to zero and does not scale it back. The
@@ -13,7 +13,7 @@ THE ORDER. Every claim's snapshot is found before anything moves, so a missing s
 claim leaves the service up. Then, per claim: wait for `detached`, attach with
 `disableFrontend`, wait for `attached`, check the flag, revert, detach, wait for `detached`.
 Longhorn v1.12.1 answers 500 to a revert on a volume with its frontend enabled and on a plainly
-detached one. docs/volume-revert-drill-and-sizing.md has those measurements, the timeouts and
+detached one. docs/recovery/drills/volume-revert-drill-and-sizing.md has those measurements, the timeouts and
 the hand recovery for a run that stops partway. A multi-claim revert is not atomic.
 
 Run from the repo root on daniel-box. A dry run reads through your own kubeconfig, and an apply
@@ -48,7 +48,9 @@ STATE_TIMEOUT_S = 90
 POLL_INTERVAL_S = 2
 API_TIMEOUT_S = 30
 _SHA = re.compile(r"[0-9a-f]{8,}")
-_RECOVERY = "docs/volume-revert-drill-and-sizing.md has the hand recovery."
+_RECOVERY = (
+    "docs/recovery/drills/volume-revert-drill-and-sizing.md has the hand recovery."
+)
 
 
 class RevertError(Exception):

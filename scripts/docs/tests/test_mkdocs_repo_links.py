@@ -106,7 +106,10 @@ def test_a_line_reference_resolves_to_the_page(
 
 
 def test_a_docs_page_resolves_to_itself(index: dict[str, tuple[str, str]]) -> None:
-    assert hook.lookup(index, "docs/secret-rotation.md") == ("secret-rotation.md", "")
+    assert hook.lookup(index, "docs/deploy/secret-rotation.md") == (
+        "deploy/secret-rotation.md",
+        "",
+    )
     assert hook.lookup(index, "docs/reference/services.md") == (
         "reference/services.md",
         "",

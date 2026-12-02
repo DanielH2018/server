@@ -255,7 +255,7 @@ def successor_refusals(values: dict, placed: frozenset[str]) -> list[str]:
         if not ARGON2_DIGEST.fullmatch(value):
             out.append(
                 f"{key}: not an argon2id digest with R3's parameters and lengths; mint it "
-                "again with the procedure in docs/secret-rotation.md"
+                "again with the procedure in docs/deploy/secret-rotation.md"
             )
         same = [k for k, v in digests.items() if v == value and k != key]
         if same:
@@ -354,7 +354,7 @@ def write(
     # DECIDED: `.source` digests the ciphertext, so `check` proves freshness without a key, and
     # a plaintext-neutral `sops rotate` of secrets.yml rolls every pod and re-runs every verify
     # Job. The operator kept the full roll over a keyed plaintext hash; the runbook is
-    # docs/secret-rotation.md, "Changing secrets.yml's recipients".
+    # docs/deploy/secret-rotation.md, "Changing secrets.yml's recipients".
     lines = {key: SourceLine(digest(held[key])) for key in desired}
     for entry in expected.manifests:
         for key in entry.keys:

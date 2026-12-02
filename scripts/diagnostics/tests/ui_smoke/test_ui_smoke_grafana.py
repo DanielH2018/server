@@ -22,7 +22,7 @@ that claims to exercise OIDC while exercising nothing.
 
 That command is also how a Claude session verifies a Grafana board it changed — driving the
 browser by hand still lands on Grafana's own login page, because the admin form stays on as
-break-glass. See `docs/claude-tooling.md` -> *The Grafana panel tier*.
+break-glass. See `docs/claude/claude-tooling.md` -> *The Grafana panel tier*.
 """
 
 import time

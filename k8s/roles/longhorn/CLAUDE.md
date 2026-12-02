@@ -15,7 +15,7 @@ A bad apply here detaches volumes under every stateful service while host probes
 <!-- /generated_from -->
 
 - **Flux applies it.** Its `containers_list` entry is in `k8s/services.yml`. A rebuilt cluster
-  gets it from the `longhorn` Kustomization at step 6 of `docs/flux-deploy-plane.md`'s
+  gets it from the `longhorn` Kustomization at step 6 of `docs/deploy/flux-deploy-plane.md`'s
   *Bootstrapping Flux on a rebuilt cluster*. The `longhorn-backup` Kustomization depends on it and
   creates the backup targets once it reads `Ready`.
 - **The workloads are `files/upstream/longhorn.yaml`**, upstream's file byte for byte, pinned by
@@ -24,7 +24,7 @@ A bad apply here detaches volumes under every stateful service while host probes
   sits above the pin. No render may fetch a URL.
 - **Merging a bump of `k3s_longhorn_version` is the upgrade.** `land.sh`
   runs the `longhorn-upgrade` gates before it merges, Longhorn supports no downgrade and one
-  minor per hop, so read `docs/longhorn-upgrade.md` before you bump the pin.
+  minor per hop, so read `docs/recovery/upgrades/longhorn-upgrade.md` before you bump the pin.
 - **Nine patches change upstream objects**, all under `files/patches/`. The renderer lists them
   as the Kustomization's `patches:`, and each names its target by kind, name and namespace.
   - `longhorn-manager.yaml` adds a memory request and no limit to the manager container.
@@ -119,7 +119,7 @@ A bad apply here detaches volumes under every stateful service while host probes
 - **The engine-upgrade limit stays above 0.** Upstream ships `0`, which leaves engines on the old
   image after an upgrade, and this repo sets `3`.
   `tests/longhorn/test_engine_upgrade_limit_is_positive.py::test_a_zero_limit_is_flagged`
-  fails a render that sets `0`, and `docs/longhorn-upgrade.md` step 4 relies on it.
+  fails a render that sets `0`, and `docs/recovery/upgrades/longhorn-upgrade.md` step 4 relies on it.
 - **A change to a Setting is a change to the live value once the tag promotes.** A hand patch is
   reverted at the next reconcile. To fire the integrity check early, land a one-shot schedule
   and then its revert (the comment on `k3s_longhorn_snapshot_data_integrity_cronjob` has the
@@ -157,5 +157,5 @@ requests among them (#5958), `longhorn-reconcile` the labels, and `longhorn-back
 credentials, the backup targets and the RecurringJobs. `homelab-reconcile` removed
 the manifests once staged under /etc/rancher/k3s, these and the CoreDNS, MetalLB and RBAC
 ones, so no file remains for a hand `kubectl apply -f` to write a Flux-owned object from.
-The first bring-up run skips only `kubeconfig`. `docs/flux-deploy-plane.md`, *Bootstrapping Flux on a
+The first bring-up run skips only `kubeconfig`. `docs/deploy/flux-deploy-plane.md`, *Bootstrapping Flux on a
 rebuilt cluster*, has the steps.

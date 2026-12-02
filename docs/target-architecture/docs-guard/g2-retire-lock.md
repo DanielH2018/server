@@ -146,7 +146,7 @@ Two shared helpers live inside modules G2 deletes:
       the lock pays for itself.
 - The root `CLAUDE.md` *Where to Look* row that starts *CI fails on
   `test_every_recorded_atom_hashes_as_recorded`*.
-- `docs/claude-tooling.md`: one paragraph on the `_facts_line` injection line.
+- `docs/claude/claude-tooling.md`: one paragraph on the `_facts_line` injection line.
 - `mkdocs.yml` lists every ADR in its nav by hand.
   `tests/repo/docs/test_adr_links.py:test_the_nav_lists_every_adr` fails an ADR the nav
   leaves out.
@@ -496,7 +496,7 @@ The pre-flip PR therefore takes the label PR 2b.
       `DECIDED` marker on the facts line, and the docstring paragraph.
     - Keep `facts.md` in `READ_RULES`, because it still governs the citations a
       `CLAUDE.md` read leans on.
-    - Delete the paragraph in `docs/claude-tooling.md`.
+    - Delete the paragraph in `docs/claude/claude-tooling.md`.
     - Regenerate `docs/reference/decisions.md` with
       `uv run python scripts/docs/reference/decisions.py --out docs/reference/decisions.md`.
 - **PR 5 — dead library code** (about 40 lines added, about 1,500 deleted).
@@ -660,7 +660,7 @@ restore an import of, so a revert reaches back only through the PRs after it.
 
 ## Risks
 
-Each risk is checked against `docs/failure-classes.md`.
+Each risk is checked against `docs/claude/review/failure-classes.md`.
 
 - **Failure class 8, prose that nothing re-derives, loses blocking coverage for content
   atoms.** A moved symbol no longer forces a re-read.
@@ -780,7 +780,7 @@ Each risk is checked against `docs/failure-classes.md`.
     - the root `CLAUDE.md` row;
     - the module docstrings of `fact_status.py` and `pins.py`, and the docstrings of
       `lint.lint_sections` and `citations.sections`.
-- **PR 4:** `docs/claude-tooling.md`, `inject-nested-docs.py`'s docstring, and the
+- **PR 4:** `docs/claude/claude-tooling.md`, `inject-nested-docs.py`'s docstring, and the
   regenerated `docs/reference/decisions.md`.
 - **PR 5:**
     - ADR-0019's *Governs* sentence and the census `must_find`;

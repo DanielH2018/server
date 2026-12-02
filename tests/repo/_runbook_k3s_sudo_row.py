@@ -60,5 +60,7 @@ RUNBOOK_K3S_COMMANDS_CARRY_SUDO = Census(
         Subject("a.md", "```bash\nsudo -i\nk3s etcd-snapshot save\n```\n"),
         Subject("a.md", "k3s etcd-snapshot save runs on the host.\n"),
     ),
-    must_find=frozenset({"docs/k3s-etcd-restore.md", "docs/host-packages.md"}),
+    must_find=frozenset(
+        {"docs/recovery/k3s-etcd-restore.md", "docs/deploy/host-packages.md"}
+    ),
 )

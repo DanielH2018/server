@@ -16,7 +16,7 @@ PR H4.2, daniel-server's age key, SOPS file and bring-up: [#6069](https://github
 PR H4.3a, daniel-server's `upsmon.conf`, rendered and read by nothing: [#6082](https://github.com/DanielH2018/server/pull/6082). The operator's `host_secrets.py sync` added `nut_monitor_password`. It added the `nut-secondary` component and a `role:` key in component.yml, which names a `host_sources.ROLE_SOURCES` role whose defaults sit beneath the component's and whose template a `role:<name>.j2` `src` renders in place. `HOST_INPUTS` gained that role's defaults and the one template.
 PR H4.3b1, the `kuma-push` component and reconcile's udev arm: [#6089](https://github.com/DanielH2018/server/pull/6089). It republishes `homelab-daniel-pi` and `homelab-daniel-server`. The arm hashes `/usr/lib/udev/rules.d/NN-homelab-*.rules` from disk instead of reading a manifest field, so no renderer change was needed, and it lives in `reconcile_lib/udev.py`. The Pi's `kuma-push-lib.sh` kept its sha256, path and package.
 PR H4.3c, NUT on daniel-server: [#6096](https://github.com/DanielH2018/server/pull/6096). It republishes `homelab-daniel-server` and ends the `nut_host` role on `ups_host`. A component file entry now takes `src: role:<template>`, as an output does, and `HOST_INPUTS` gained the watchdog template. The rollout text's step 2 is inexact: the output's new dependent changes `secrets.json`, so `secrets_inputs_sha256` moves and reconcile restarts `homelab-secrets` once before it restarts `nut-monitor`. The NUT container cases of *Verification* have no PR, so the environ read stands in for them.
-PR H4.4, the Pi's SOPS creation rule: [#6092](https://github.com/DanielH2018/server/pull/6092). It carries only the rule and `docs/break-glass.md` item 12. The Pi's file, `credentials:`, `LIVE_HOST_FILES` entry and `check` member moved to H4.5, because `host_outputs.py:finish` refuses a credential without a `secrets-unit`. The Pi's bootstrap step 3 ran on 2026-10-24.
+PR H4.4, the Pi's SOPS creation rule: [#6092](https://github.com/DanielH2018/server/pull/6092). It carries only the rule and `docs/recovery/break-glass.md` item 12. The Pi's file, `credentials:`, `LIVE_HOST_FILES` entry and `check` member moved to H4.5, because `host_outputs.py:finish` refuses a credential without a `secrets-unit`. The Pi's bootstrap step 3 ran on 2026-10-24.
 PR H4.5, the Pi switches to `/run/credstore`: [#6107](https://github.com/DanielH2018/server/pull/6107). It adds the `secrets-unit` component, the two `credentials:` and the `LIVE_HOST_FILES` entry to the Pi, and repoints both token heartbeats at `/run/credstore`. The Pi's file came from the operator's `host_secrets.py sync daniel-pi` commit on the PR's branch. `HOST_INPUTS` gained `secrets/hosts/`, because a host render opens that file. It keeps the interim files, which H4.6 retires.
 PR H4.6, the interim files retired: the two token files left with H7.25 ([#6242](https://github.com/DanielH2018/server/pull/6242)), which deleted `optimize_pi`'s interim tasks and listed both files as legacy entries. Reconcile removed them on the Pi at 18:10 UTC on 2026-10-25, after both Pi heartbeat tiles had read UP for a day on the H4.5 version and `homelab-secrets` read `active`. The empty `/etc/homelab/interim/` stayed, because reconcile only unlinked. The closing PR teaches reconcile to `rmdir` an empty legacy directory and lists the directory after its files.
 
@@ -227,7 +227,7 @@ The exit criterion has five parts, all observed together:
   last published one. H3.9's land host wait renders every host package at the merge base and
   at the merge, and waits on each host whose tree differs.
 - **Who can read what.** The agent has a restricted ssh login on daniel-server and none on
-  the Pi (`docs/claude-agent-user.md`). `probe.py monitors` decrypts:
+  the Pi (`docs/claude/sessions/claude-agent-user.md`). `probe.py monitors` decrypts:
   `scripts/diagnostics/probe_lib/monitors.py` imports `core.py:prom_endpoint`, which calls
   `core.py:k8s_endpoint`, which calls `core.py:sops_extract('domain')`. The age-key blocker
   that call causes goes away once domain PR 1 of R2's *Publish `domain`* item lands
@@ -494,7 +494,7 @@ rendered tree names, as placeholders or as credentials.
   off-box recovery key. A creation rule for each path goes ahead of the general rule in
   `secrets/.sops.yaml`, whose pattern `.*(vars|secrets)\/.*\.ya?ml$` also matches
   `secrets/hosts/`. The Pi stays off `secrets.yml`'s recipient list, which keeps the
-  2026-10-03 removal that `docs/break-glass.md` records.
+  2026-10-03 removal that `docs/recovery/break-glass.md` records.
 - **Contents in this slice.**
     - daniel-server: `ups_secondary_daniel_server_push_token` from H4.2,
       `nut_monitor_password` from H4.3a.
@@ -829,7 +829,7 @@ meaning.
     - Make the unattended path of `secret_rotation.py:cmd_rotate` skip every key a host file
       carries.
     - Extend `.gitleaks.toml`'s SOPS path allowlist to `secrets/hosts/.*\.sops\.yaml`.
-    - `docs/secret-rotation.md` gains the host-file copy rule and the **operator-only** `sync`
+    - `docs/deploy/secret-rotation.md` gains the host-file copy rule and the **operator-only** `sync`
       step in its hand-rotation and `assisted` runbooks.
     - No host file exists yet, so the check's live-tree members start at H4.2. Its fixtures
       prove each failure mode here.
@@ -837,7 +837,7 @@ meaning.
 7. **H4.2 daniel-server's age key, SOPS file and bring-up (about 120 lines).**
     - Add step 3 to `hosts/bootstrap-host.sh`: it creates `/etc/homelab/age.key` if missing
       and prints the public key.
-    - `docs/break-glass.md` gains daniel-server's `/etc/homelab/age.key`, its restore, and
+    - `docs/recovery/break-glass.md` gains daniel-server's `/etc/homelab/age.key`, its restore, and
       the loss rule. A lost or exposed host key means rotating every value that host held,
       not only re-keying the host. The rotation list is derived, not remembered: every
       value in every SOPS file whose creation rule in `secrets/.sops.yaml` lists that host's
@@ -958,7 +958,7 @@ meaning.
     - **Operator-only:** run step 3 of `bootstrap-host.sh` on the Pi. Done on 2026-10-24.
     - Add the creation rule for `secrets/hosts/daniel-pi.sops.yaml` ahead of the
       general rule, with the Pi's printed key, daniel-box's key and the recovery key.
-    - `docs/break-glass.md` gains the Pi's `/etc/homelab/age.key`, that the Pi is a
+    - `docs/recovery/break-glass.md` gains the Pi's `/etc/homelab/age.key`, that the Pi is a
       recipient of its own file only, and H4.2's loss rule. A lost SD card is a lost host
       key, so the derived rotation list covers every value in the files the Pi's key
       decrypts.
@@ -1261,7 +1261,7 @@ and before the slice closes.
   `homelab-daniel-pi` with H3's reconcile, and H3.9's host wait waits on the Pi. The agent
   reads `homelab_host_reconcile_ok{host="daniel-pi"}` back at 1 (*Verification*). If the Pi
   already holds, it installs nothing newer until `--clear-hold` succeeds (H3), so the
-  operator follows H3's hold runbook in `docs/host-packages.md` (**operator-only**).
+  operator follows H3's hold runbook in `docs/deploy/host-packages.md` (**operator-only**).
 - **H4.1d:** revert. No host file exists yet. The ADR stays as the record; if H4 is
   abandoned, a later ADR supersedes it.
 - **H4.2:** revert, then the operator runs
@@ -1449,7 +1449,7 @@ and before the slice closes.
     - H3's reconcile test that expects a changed service to be try-restarted expects
       `reset-failed` and `restart` instead, and its step 2 test expects `reset-failed`
       before `start`;
-    - `docs/host-packages.md` (H3) states the restart contract, the hand path
+    - `docs/deploy/host-packages.md` (H3) states the restart contract, the hand path
       `systemctl start homelab-reconcile`, and that reconcile neither starts nor restarts a
       `windowed` unit. The two restarters of such a unit do not exist yet, so H6.3b adds
       them and their mutual exclusion to that page.
@@ -1459,9 +1459,9 @@ and before the slice closes.
     - the ADR amending ADR-0003;
     - `scripts/secrets_mgmt/tests/` covers `host_secrets.py`, the commit-returning walk and
       the unattended skip;
-    - `docs/secret-rotation.md` gains the host-file copy rule and the `sync` step;
+    - `docs/deploy/secret-rotation.md` gains the host-file copy rule and the `sync` step;
     - `.gitleaks.toml` gains the per-host path.
-- **H4.2:** `docs/break-glass.md` gains daniel-server's `/etc/homelab/age.key` and the loss
+- **H4.2:** `docs/recovery/break-glass.md` gains daniel-server's `/etc/homelab/age.key` and the loss
   rule; the
   `host_secrets.py check` test gains daniel-server as a member it must find.
 - **H4.3a:** a component test asserts the output's mode, owner and `persist` flag; the
@@ -1495,7 +1495,7 @@ and before the slice closes.
     - `scripts/secrets_mgmt/secret_bearing_host_paths.py` and its test stay unchanged,
       because the task that installs `/usr/local/bin/ups-secondary-health.sh` still applies
       to daniel-box.
-- **H4.4:** `docs/break-glass.md` gains the Pi's key and the loss rule.
+- **H4.4:** `docs/recovery/break-glass.md` gains the Pi's key and the loss rule.
 - **H4.5:**
     - H3's heartbeat component tests change their three `LoadCredential=` assertions;
     - the `host_secrets.py check` test gains daniel-pi, with its two keys, as members it
@@ -1861,7 +1861,7 @@ How each was fixed, with the evidence measured at `70591c307`:
   loopback, with `observability_prometheus_cluster_ip` as the fallback. The age-key blocker
   goes away once domain PR 1 of R2's *Publish `domain`* item lands (operator ruling of
   2026-10-14). The Pi ssh block
-  and the H4.6 precondition are the operator's. `docs/claude-agent-user.md` gives the agent
+  and the H4.6 precondition are the operator's. `docs/claude/sessions/claude-agent-user.md` gives the agent
   a restricted login on daniel-server, so that block stays the agent's. The credential-store
   check uses `sudo find`, because the old `sudo stat /run/credstore/*` glob expands in an
   unprivileged shell that cannot list the directory.
@@ -2012,7 +2012,7 @@ How each was handled, with the evidence:
     - The owed-restart property and *Open questions* 5's H5 item cite H5's derived
       `TimeoutStartSec`, 1390 s or about 23 minutes, which fits inside reconcile's 30.
     - *Open questions* 5 gains an H3 item for the step-2 skip and an H6 list. H6's text is
-      amended before H6.3b merges, and `docs/host-packages.md` gains the two restarters in
+      amended before H6.3b merges, and `docs/deploy/host-packages.md` gains the two restarters in
       H6.3b, because they do not exist at H4.1b.
 
 ### Pillar review fold (2026-10-12)
@@ -2026,7 +2026,7 @@ Folded from the 2026-10-12 pillar review; not adversarially reviewed. The pre-st
   rule. H5's conditional file route for alloy's password would persist one on the Pi and
   fails the rule, so H4 sets it to `persist: false` (a cross-slice note to H5). H4.3a
   adds a persisted-output census with two red fixtures (*Verification*), and *Risks* cites
-  the rule. H4.2's and H4.4's `docs/break-glass.md` entries gain the loss rule. A lost
+  the rule. H4.2's and H4.4's `docs/recovery/break-glass.md` entries gain the loss rule. A lost
   host key means rotating every value in every SOPS file whose creation rule lists that
   key. *Open questions* 4 is resolved by the pillar fold, and H4.1a1's gate reads as met.
   *Complexity delta* gains the census.

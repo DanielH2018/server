@@ -39,7 +39,7 @@ overstated their freshness by three months. It is not a *real* rotation, though:
 plaintext is untouched, so nothing in B2 or the cluster moves. Recording the old spelling in
 `RENAMED_FROM` (`scripts/secrets_mgmt/git_dates.py`) makes the derivation ignore that one
 commit, and the registry rows carry the pre-rename dates over by hand. The procedure is in
-[`docs/secret-rotation.md`](../secret-rotation.md).
+[`docs/deploy/secret-rotation.md`](../deploy/secret-rotation.md).
 
 Kopia's ignore rules were not discarded. They were translated into Longhorn's vocabulary
 before the retirement — see
@@ -54,7 +54,7 @@ is still called `daniel-server-kopia`, which no rename touches.
 **A SOPS rename is not free.** It re-encrypts, so it needs a `RENAMED_FROM` entry and a
 hand-carried `last_rotated` or it silently resets the secret's rotation clock. That cost
 generalises to every secret in the store, which is why the procedure landed in
-[`docs/secret-rotation.md`](../secret-rotation.md) rather than staying here.
+[`docs/deploy/secret-rotation.md`](../deploy/secret-rotation.md) rather than staying here.
 
 **`docs/archive/kopia-disaster-recovery.md` describes a retired tool.** It is kept because the
 account, the bucket and the recovery vocabulary are still real, but the tool in its title is

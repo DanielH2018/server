@@ -1,4 +1,4 @@
-"""The Uptime Robot console against the monitors docs/uptime-robot-monitors.md names.
+"""The Uptime Robot console against the monitors docs/monitoring/alerting/uptime-robot-monitors.md names.
 
 The monitors were created by hand in the console, and nothing in the repo can set them. A
 monitor deleted or paused there leaves no trace in git, so the off-premises backstop two
@@ -75,7 +75,7 @@ def uptime_robot_verdict(
     if problems:
         return CheckResult(
             False,
-            "docs/uptime-robot-monitors.md names a monitor the Uptime Robot console no "
+            "docs/monitoring/alerting/uptime-robot-monitors.md names a monitor the Uptime Robot console no "
             "longer runs — %s — restore it at https://dashboard.uptimerobot.com, or change "
             "the doc and monitor_bridge_uptime_robot_monitors together"
             % "; ".join(problems),

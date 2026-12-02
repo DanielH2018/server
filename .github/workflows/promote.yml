@@ -4,7 +4,7 @@ name: promote
 # that Flux follows to the newest published master commit. The plan and the reasons for every
 # guard below are in docs/archive/deploy/d1-flux-installed.md (*Decisions*), and
 # docs/archive/contracts.md C2 is the contract. The operator's view is
-# docs/flux-deploy-plane.md.
+# docs/deploy/flux-deploy-plane.md.
 #
 # Thirteen jobs, so code that runs during a render or a decision never holds a token that can
 # sign, push, move a tag or post a status:

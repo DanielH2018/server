@@ -247,7 +247,7 @@ gh run list --workflow ci.yml --event workflow_dispatch --limit 1
 ```
 
 The branch is read and pasted in two commands because a command substitution never
-auto-approves (`docs/claude-shell-permissions.md`).
+auto-approves (`docs/claude/claude-shell-permissions.md`).
 
 A CI-toolchain pin inherits `minimumReleaseAge` from the catch-all rule in `renovate.json`,
 because the `{{depName}}` rule sets no age of its own. The first line therefore exits 3 while

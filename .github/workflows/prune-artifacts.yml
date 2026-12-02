@@ -6,7 +6,7 @@ name: prune-artifacts
 # deletes. It then runs `cosign verify` on `prod`'s digest, and on `last-good`'s, so a wrong
 # selection shows as a red run on the day it happens. The plan is
 # docs/archive/deploy/d1-flux-installed.md (*Decisions*, *Old artifact versions are
-# pruned daily*), and the operator's view is docs/flux-deploy-plane.md.
+# pruned daily*), and the operator's view is docs/deploy/flux-deploy-plane.md.
 #
 # A red run reaches the operator through one GitHub issue, which `scripts/dev/scheduled_report.py`
 # opens on a red run on master and closes on the next green one.

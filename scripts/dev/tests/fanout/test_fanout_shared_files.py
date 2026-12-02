@@ -126,7 +126,7 @@ def test_launch_proceeds_when_the_shared_script_is_grouped_into_one_batch(tmp_pa
 
 def test_allow_shared_file_excuses_the_named_file_only(tmp_path, capsys, monkeypatch):
     monkeypatch.setattr("sys.argv", ["fanout.py"])
-    doc = "docs/claude-tooling.md"
+    doc = "docs/claude/claude-tooling.md"
     issues = [
         Issue(
             1780,

@@ -112,7 +112,7 @@ def tag_move_problem(stage: list[str]) -> str | None:
     """A command that moves an OCI tag (`flux tag artifact`, `crane tag`, `oras tag`), or None.
 
     A `flux push artifact` straight to `:prod` passes this textual check. The boundary is that
-    no agent token carries `write:packages` (`docs/flux-deploy-plane.md`); this rule is the
+    no agent token carries `write:packages` (`docs/deploy/flux-deploy-plane.md`); this rule is the
     second layer.
     """
     words = strip_shell_keywords(stage)

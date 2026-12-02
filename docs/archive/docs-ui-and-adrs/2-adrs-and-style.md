@@ -353,13 +353,13 @@ The target set, in a sensible reading order. Each names its primary source:
 | ADR | Subject | Source |
 |---|---|---|
 | 0002 | k3s over Docker Compose for the two cluster nodes | `docs/archive/k3s-migration/` |
-| 0003 | SOPS with age for secrets at rest | `ansible/.sops.yaml`, `docs/secret-rotation.md` |
+| 0003 | SOPS with age for secrets at rest | `ansible/.sops.yaml`, `docs/deploy/secret-rotation.md` |
 | 0004 | Authelia as the single sign-on layer | `ansible/roles/k8s/authelia/CLAUDE.md` |
 | 0005 | Traefik as the edge, with IngressRoute CRDs | `ansible/roles/k8s/traefik/` |
-| 0006 | Longhorn for cluster storage | `docs/longhorn-disaster-recovery.md` |
-| 0007 | Backup tiering: R2 daily, B2 weekly shards | `docs/longhorn-backup-tiering.md` |
-| 0008 | 16 MiB Longhorn blocks, and why the field is immutable | `docs/longhorn-backup-tiering.md` |
-| 0009 | NetworkPolicy default-deny, and why egress is not enforced | `docs/networkpolicy-default-deny.md`, `docs/archive/networkpolicy-slice*.md` |
+| 0006 | Longhorn for cluster storage | `docs/recovery/longhorn-disaster-recovery.md` |
+| 0007 | Backup tiering: R2 daily, B2 weekly shards | `docs/adr/background/longhorn-backup-tiering.md` |
+| 0008 | 16 MiB Longhorn blocks, and why the field is immutable | `docs/adr/background/longhorn-backup-tiering.md` |
+| 0009 | NetworkPolicy default-deny, and why egress is not enforced | `docs/adr/background/networkpolicy-default-deny.md`, `docs/archive/networkpolicy-slice*.md` |
 | 0010 | Pull-based GitOps over Argo CD and Flux | `docs/archive/gitops-argo-flux-evaluation.md` |
 | 0011 | One git-tree lock serializing every deploy path | `scripts/deploy.sh`, `ansible/roles/setup/gitops_deploy/CLAUDE.md` |
 | 0012 | Zero-downtime deploys: the rollout gate design | `docs/archive/zero-downtime/design.md` |
@@ -549,13 +549,13 @@ The last slice. Nothing else depends on it, which is why it is last.
 
 - [ ] **Step 1: Install D2 and render one diagram**
 
-Install the D2 binary and note the version. Then write the first real diagram — the backup chain from `docs/longhorn-backup-tiering.md` is a good first subject, because it has containers, two tiers, and edges that mermaid routes badly.
+Install the D2 binary and note the version. Then write the first real diagram — the backup chain from `docs/adr/background/longhorn-backup-tiering.md` is a good first subject, because it has containers, two tiers, and edges that mermaid routes badly.
 
 ```bash
 d2 --theme 0 docs/diagrams/backup-chain.d2 docs/assets/generated/backup-chain.svg
 ```
 
-Embed it in `docs/longhorn-backup-tiering.md` and check it renders in the built site.
+Embed it in `docs/adr/background/longhorn-backup-tiering.md` and check it renders in the built site.
 
 - [ ] **Step 2: Write the render script and its test**
 

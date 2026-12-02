@@ -9,7 +9,7 @@ prowlarr_k8s_image: lscr.io/linuxserver/prowlarr:3.1.0.5799-ls170@sha256:2806c9b
 # hides a breaking bump as a routine patch bump.
 # Flux's prowlarr-snapshot Job snapshots the claim below before each revision applies. A failed
 # revision that changes prowlarr writes the stateful hold without a reset, and the operator
-# reverts the claim through docs/volume-snapshot-drills.md, so a bad swap can be
+# reverts the claim through docs/recovery/drills/volume-snapshot-drills.md, so a bad swap can be
 # reverted instead of leaving the indexer definitions and API keys unreadable by the old image.
 k8s_autodeploy: true
 k8s_autodeploy_reason: "migrating state — Recreate + RWO PVC, protected by the prowlarr-snapshot Job before each revision and an operator revert to it after a failed one; -lsNN versioning still hides a breaking bump. NOT about gatedness: both rendered Deployments (prowlarr + flaresolverr) gate correctly. WEIGHED: prowlarr pushes indexer config to the *arr apps, which store Prowlarr-assigned indexer IDs back; a revert desyncs those IDs until the next reconciliation or a manual re-sync. UNATTENDED RECOVERY DOES NOT APPLY HERE: sonarr, radarr, bazarr and jellyfin all self-heal a revert (rescan / re-download / existence check), so an operator reading the rollback alert for prowlarr should expect to re-sync indexers by hand"

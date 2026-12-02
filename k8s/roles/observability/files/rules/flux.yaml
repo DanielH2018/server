@@ -24,7 +24,7 @@ groups:
             {{ $labels.pod }} has failed its scrape for 5 minutes, so {{ $labels.app }} is down
             or unreachable from Prometheus. Read its pod's events and log in the flux-system
             namespace.
-          runbook_url: https://docs.daniel-hunter.com/flux-deploy-plane/#recovering-flux-by-hand
+          runbook_url: https://docs.daniel-hunter.com/deploy/flux-deploy-plane/#recovering-flux-by-hand
       # The family's zero-series alert, and what ScrapeTargetDown cannot see. Pod discovery finds no
       # target for a controller with no pod, so a Deployment at 0 replicas or a pod that never
       # schedules leaves no up series at all. One absent() per controller, because a job-wide
@@ -52,7 +52,7 @@ groups:
             gone or the flux scrape job is missing from prometheus.yml, or it has been scraped
             with no controller_runtime_reconcile_total series. Read the Deployment in the
             flux-system namespace.
-          runbook_url: https://docs.daniel-hunter.com/flux-deploy-plane/#recovering-flux-by-hand
+          runbook_url: https://docs.daniel-hunter.com/deploy/flux-deploy-plane/#recovering-flux-by-hand
       # The max by() drops the labels that change while an object stays unhealthy. A failing
       # Kustomization's Ready flips between False and Unknown on every retry, and a label change
       # starts a new series, which would restart the 15-minute hold each time. The
@@ -107,7 +107,7 @@ groups:
             in {{ $labels.exported_namespace }} is not Ready after 15 minutes; read its conditions.
             {{- else }}kube-state-metrics exports no gotk_resource_info for {{ $labels.name }}; read
             its log.{{ end }}
-          runbook_url: https://docs.daniel-hunter.com/flux-deploy-plane/#alerts
+          runbook_url: https://docs.daniel-hunter.com/deploy/flux-deploy-plane/#alerts
       # kube-state-metrics drops a label whose field is absent, and the renderer writes
       # spec.suspend only when it is true, so suspension matches suspended="true". A role's
       # flux_suspend and a hand suspend both count; the renderer refuses
@@ -142,8 +142,8 @@ groups:
             The Kustomization {{ $labels.name }} in {{ $labels.exported_namespace }} has been
             suspended for 24 hours, so Flux applies nothing it owns. If its role sets
             flux_suspend, land the PR that removes it; otherwise the suspend was made by hand,
-            and its resume is in docs/flux-deploy-plane.md.
-          runbook_url: https://docs.daniel-hunter.com/flux-deploy-plane/
+            and its resume is in docs/deploy/flux-deploy-plane.md.
+          runbook_url: https://docs.daniel-hunter.com/deploy/flux-deploy-plane/
       # Every kustomize-controller worker is busy and more work is waiting, so applies queue,
       # the fix for a failing one included. An unchanged Kustomization that is unhealthy holds a
       # worker for its whole `timeout` on every retry, and `verify`'s timeout leaves those out.

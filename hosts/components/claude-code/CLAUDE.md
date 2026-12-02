@@ -6,7 +6,7 @@ This component ships Claude Code's host setup. Its `templates/`, `files/` and
 the component's templates and defaults with `component: claude-code`. This file holds the rules
 for what they render.
 
-`docs/claude-code-rc-caps.md` holds the record behind the rules below.
+`docs/claude/sessions/claude-code-rc-caps.md` holds the record behind the rules below.
 
 ## The host packages own it
 
@@ -115,7 +115,7 @@ shell** spawns sessions **on demand** up to `--capacity`, so only it lets the ph
 `claude_code_rc_enabled: true` enables and starts the host; back to `false` stops **and** disables
 it and its restart timer, which is the rollback. `hosts/tests/claude_code/test_claude_rc_unit.py` pins both directions.
 
-One prerequisite Ansible cannot check, the trust dialog, is in `docs/claude-code-rc-caps.md`. **Re-run that check after a Claude Code upgrade or spawn-mode change.**
+One prerequisite Ansible cannot check, the trust dialog, is in `docs/claude/sessions/claude-code-rc-caps.md`. **Re-run that check after a Claude Code upgrade or spawn-mode change.**
 
 **Stop any hand-run host before deploying**: it and the service compete for one account and
 directory.
@@ -129,7 +129,7 @@ directory.
   `no_log: true` hides an undefined-variable failure, so if the task fails
   opaquely, check `discord_alert_webhook` is in scope.
 - **It pages a login dead at start, not one that dies mid-run**, which leaves the host
-  `active`. `docs/claude-code-rc-caps.md` has why (#4618).
+  `active`. `docs/claude/sessions/claude-code-rc-caps.md` has why (#4618).
 - **A session that ends on an API error pages through `claude-stop-alert@<cause>.service`**
   (#6021), which the package ships with `templates/50-claude-stop-alert.rules.j2`, which
   lets the operator and each agent user start. The StopFailure hook in the dotfiles repo runs as
@@ -192,7 +192,7 @@ The same drop-in sets
 `hosts/components/claude-code/defaults/main.yml:claude_code_fleet_cpu_weight`, which ranks the
 fleet below `system.slice`, where k3s runs, while the CPU is contended. A weight on
 `user-1000.slice` would rank it only against its siblings under `user.slice`, never against k3s.
-`docs/claude-code-rc-caps.md` has the derivation. **The `Slice=` line takes effect at the next
+`docs/claude/sessions/claude-code-rc-caps.md` has the derivation. **The `Slice=` line takes effect at the next
 start**, so the deploy that changes it drops the RC host's sessions.
 
 `claude_code_fleet_oom_score_adjust` (1000) makes a global OOM kill a fleet process before a
@@ -255,14 +255,14 @@ What it does not restore:
 
 `homelab-claude-agent.service` builds the agent user each host's `package.yml` declares, from the
 `claude_code_agent_*` values `defaults/main.yml` and the host's host_vars give.
-`docs/claude-agent-user.md` has the rest. `claude` lands a PR through
+`docs/claude/sessions/claude-agent-user.md` has the rest. `claude` lands a PR through
 `homelab-claude-land@<n>.service`.
 
 `claude-triage@<episode>.service` runs as `claude-triage-ctl` and leaves a report of one
 unattended, diagnose-only session that runs as `claude-triage` (shipped off behind `claude_code_triage_enabled`, and in daniel-box's package).
 It starts the session in `homelab-claude-triage-session.service` and waits for it.
 `homelab-claude-triage-poll.timer` starts one when an alert starts firing, and ships in `shadow`
-mode, which only logs. The templates, runner and poller are on the lander's approval list, and the caps and the poll mode are pinned in `templates/claude-triage-pins.j2`. `docs/claude-agent-user.md`,
+mode, which only logs. The templates, runner and poller are on the lander's approval list, and the caps and the poll mode are pinned in `templates/claude-triage-pins.j2`. `docs/claude/sessions/claude-agent-user.md`,
 *Alert-triggered triage*, has the design.
 
 `claude_code_user` (default `sys_user`) is the account `claude-rc.service` runs as; its home and
@@ -527,7 +527,7 @@ Applying it: a new version of daniel-box's host package, which its updater insta
   `claude_code_memory_sync_target_dir` (the operator's store)
   on `claude_code_memory_sync_target`, one-way, by the operator's decision (#3123). The copy
   strips every write bit from the target (`--chmod=a-w`), so a memory a daniel-server session
-  tries to write fails at once; `docs/claude-memory-sync.md` has why.
+  tries to write fails at once; `docs/claude/sessions/claude-memory-sync.md` has why.
 - **Mode:** `claude_code_memory_sync_enabled`, true only in daniel-box's host_vars; false
   drops the timer and its units from the next package version.
 - **Abort valve:** the unit skips unless the source `MEMORY.md` is non-empty.
@@ -616,7 +616,7 @@ Applying it: a new version of daniel-box's host package, which its updater insta
 
 Triage slice 3 (#9387). `homelab-claude-restart@<name>.service` runs
 `hosts/components/claude-code/files/claude_restart.py` as root on daniel-box.
-`docs/claude-agent-user.md`, *The restart allowlist*, has the design and the operator's rulings.
+`docs/claude/sessions/claude-agent-user.md`, *The restart allowlist*, has the design and the operator's rulings.
 
 - **Scope:** one `kubectl rollout restart` of the Deployment the allowlist entry `<name>`
   names, under the field manager `claude-restart`, which Flux's takeover leaves alone. The
@@ -728,7 +728,7 @@ worktree-sweep component's script, as the agent user in its clone an hour after 
 ## Autonomous-role contract (`claude-fanout-server-lander`, a landing with no session behind it)
 
 Issue #5496. A daniel-server fan-out batch stops at its PR, and this timer lands the PRs that
-qualify. The operator approved it on 2026-10-18. Since option B of `docs/ci-throughput.md`
+qualify. The operator approved it on 2026-10-18. Since option B of `docs/deploy/ci/ci-throughput.md`
 (2026-11-15), a daniel-server review batch lands its own draft when
 `scripts/dev/fanout_lib/own_surface.py:pr_problems` passes it, so this timer sees only the PRs
 that rule holds, which stay drafts with no CI gate and which it leaves for a person, and plain
@@ -841,7 +841,7 @@ Applying it: a new version of daniel-box's host package, which its updater insta
 
 ## The root helpers: the takeover check and rootq
 
-`docs/claude-code-root-helpers.md` holds both grants. The takeover check
+`docs/claude/claude-code-root-helpers.md` holds both grants. The takeover check
 (`claude_code_takeover_check_enabled`) runs a D5 flip PR's dry runs as root on daniel-box.
 rootq reads root-only host state through a sudo line, and the
 agent user reaches it through `homelab-rootq.socket`. Read that page before you change a

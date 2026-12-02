@@ -19,7 +19,7 @@ THE STATE.
     clear               0       DEPLOY_HOLD reads `none` or is absent, and master CI is not red
     gh-unauthenticated  1       `gh` has no login configured, so no read can succeed
 
-A pending or cancelled master run is not red (`docs/landing.md`), so it reads `clear`:
+A pending or cancelled master run is not red (`docs/deploy/landing/landing.md`), so it reads `clear`:
 `land.sh` waits on a pending run itself.
 
 A FAILED READ IS NEVER CLEAR. `collect` leaves a failed source `null` and `blockers` reads
@@ -34,7 +34,7 @@ a failed read. The CI read goes first because it sees `gh`'s exit code; the hold
 only text.
 
 THE COST. Each read is two REST calls through `lib.gh`, so the quota ledger counts them
-(docs/github-quota.md): `gh variable get DEPLOY_HOLD` and one page of master `ci.yml` runs
+(docs/deploy/ci/github-quota.md): `gh variable get DEPLOY_HOLD` and one page of master `ci.yml` runs
 through `gh api`. At a 180s interval that is 40 calls an hour.
 """
 

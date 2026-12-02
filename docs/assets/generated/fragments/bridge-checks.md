@@ -5,19 +5,19 @@
 | `arr_queue` | none |  |  |
 | `bazarr` | `startup_grace` |  |  |
 | `prowlarr_indexers` | `startup_grace` |  |  |
-| `host_packages` | `prometheus` |  | `host-packages` |
-| `etcd_restore_drill` | none |  | `k3s-etcd-restore` |
-| `scrutiny` | `startup_grace` | yes | `alert-runbooks` |
+| `host_packages` | `prometheus` |  | `deploy/host-packages` |
+| `etcd_restore_drill` | none |  | `recovery/k3s-etcd-restore` |
+| `scrutiny` | `startup_grace` | yes | `monitoring/alerting/alert-runbooks` |
 | `ha_heartbeat` | none |  |  |
 | `speedtest` | `startup_grace` |  |  |
-| `discord` | `wan_reachable` | yes | `alert-runbooks` |
-| `r2_usage` | `wan_reachable` | yes | `longhorn-backup-tiering` |
-| `r2_etcd_lock` | `wan_reachable` |  | `longhorn-backup-tiering` |
+| `discord` | `wan_reachable` | yes | `monitoring/alerting/alert-runbooks` |
+| `r2_usage` | `wan_reachable` | yes | `adr/background/longhorn-backup-tiering` |
+| `r2_etcd_lock` | `wan_reachable` |  | `adr/background/longhorn-backup-tiering` |
 | `cloudflare_ips_drift` | `wan_reachable` |  |  |
-| `healthchecks_drift` | `wan_reachable` |  | `healthchecks-io-deadman` |
+| `healthchecks_drift` | `wan_reachable` |  | `monitoring/alerting/healthchecks-io-deadman` |
 | `domain_registration` | `wan_reachable` |  |  |
-| `uptime_robot_monitors` | `wan_reachable` |  | `uptime-robot-monitors` |
-| `b2_storage` | `b2_reachable` | yes | `longhorn-backup-tiering` |
-| `b2_object_lock` | `b2_reachable` |  | `longhorn-backup-tiering` |
-| `b2_reachable` | is a gate | yes | `longhorn-backup-tiering` |
-| `wan_reachable` | is a gate | yes | `alert-runbooks` |
+| `uptime_robot_monitors` | `wan_reachable` |  | `monitoring/alerting/uptime-robot-monitors` |
+| `b2_storage` | `b2_reachable` | yes | `adr/background/longhorn-backup-tiering` |
+| `b2_object_lock` | `b2_reachable` |  | `adr/background/longhorn-backup-tiering` |
+| `b2_reachable` | is a gate | yes | `adr/background/longhorn-backup-tiering` |
+| `wan_reachable` | is a gate | yes | `monitoring/alerting/alert-runbooks` |

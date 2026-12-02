@@ -61,7 +61,7 @@ reads for its native etcd snapshot uploads to R2.
   tag that is suspended at the PR's base.
 - **Three cases defeat the normal path.** A disarm cannot promote while `DEPLOY_HOLD` holds
   anything but `none`, a spiral can outrun a merge, and a promoted disarm does not apply while
-  `longhorn` is not Ready. `docs/break-glass.md` carries the **operator-only** BackupTarget
+  `longhorn` is not Ready. `docs/recovery/break-glass.md` carries the **operator-only** BackupTarget
   break-glass for all three: annotate both targets with
   `kustomize.toolkit.fluxcd.io/reconcile=disabled`, patch each URL blank, land the disarm PR and
   clear the hold, then wait until `status.lastAppliedOriginRevision` names the disarm commit or a
@@ -85,7 +85,7 @@ reads for its native etcd snapshot uploads to R2.
   carries an **operator-only** delete.
 - **On a new cluster, bootstrap step 6 applies this tag.** It creates both targets and their
   Secrets, and step 1 confirms that `prod`'s render arms both. Step 7 then forces the
-  backupstore sync (`docs/flux-deploy-plane.md`, *Bootstrapping Flux on a rebuilt cluster*).
+  backupstore sync (`docs/deploy/flux-deploy-plane.md`, *Bootstrapping Flux on a rebuilt cluster*).
 
 ## What it writes (the autonomous-role contract)
 
@@ -108,7 +108,7 @@ in the loop, and the contract is written here so a later edit cannot quietly wid
   retired flag existed for a cluster with no real credentials. No host set it, and staging, the
   one such cluster, was retired on 2026-09-29.
 - **Abort valve.** The weekly tier is sharded across weekdays, so no day's deletions reach the
-  B2 transaction cap (`docs/longhorn-backup-tiering.md`).
+  B2 transaction cap (`docs/adr/background/longhorn-backup-tiering.md`).
 - **Next-run review.** `probe.py b2-budget` recomputes the projected spend from the live
   bucket. Run it after adding a volume. Its daily timer's `OVER BUDGET:` line turns
   `k3s-host-checks` backup health DOWN (checks 9 and 10).

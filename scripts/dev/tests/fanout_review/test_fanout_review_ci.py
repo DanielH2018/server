@@ -348,7 +348,7 @@ LANDABLE = {
     "baseRefName": "master",
     "isCrossRepository": False,
     "author": {"login": "DanielH2018"},
-    "files": [{"path": "docs/landing.md"}],
+    "files": [{"path": "docs/deploy/landing/landing.md"}],
     "body": "",
 }
 OWN_SURFACE = {**LANDABLE, "files": [{"path": "scripts/deploy_tools/land.sh"}]}

@@ -9,7 +9,7 @@ older code wrote holds no ticket and reads as older than every ticket.
 
 A landing that waits with a draft that has had no CI run also names the head it would test.
 The landing that holds the turn can then test those heads with its own, stacked in one CI run,
-and merge them (`docs/ci-throughput.md`, slice B3). It writes what became of a PR into that
+and merge them (`docs/deploy/ci/ci-throughput.md`, slice B3). It writes what became of a PR into that
 PR's file, and the landing that stands there reads it on its next poll. A place with no draft
 names `NO_HEAD`, and no holder stacks it.
 

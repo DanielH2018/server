@@ -3,7 +3,7 @@
 Jellyfin, transcoding on the AMD GPU the `dri-device-plugin` role advertises. It reads the
 shared `media-data` library and owns its own config volume.
 
-This file holds the rules. `docs/jellyfin-plugins.md` holds the per-plugin record — what each of the
+This file holds the rules. `docs/services/media/jellyfin-plugins.md` holds the per-plugin record — what each of the
 five installed plugins is, what a move to a new Jellyfin line needs, the census of what the pod loads,
 the Trakt and SSO-Auth decisions, and why the snapshot cap is the number it is.
 
@@ -58,7 +58,7 @@ the Trakt and SSO-Auth decisions, and why the snapshot cap is the number it is.
   fourth segment — where **picking the wrong asset installs cleanly and never loads**.
 - **The 12 image line migrated the database one way.** An image revert alone cannot take the
   pod back to 10.11: the rollback also restores `jellyfin-config` from the snapshot taken before
-  the 12 revision. `docs/jellyfin-plugins.md`, *Moving to a new Jellyfin line*, has the steps.
+  the 12 revision. `docs/services/media/jellyfin-plugins.md`, *Moving to a new Jellyfin line*, has the steps.
 - **An installer's shape follows its zip.** A zip carrying its own `meta.json` (Webhook, Media
   Cleaner) is unpacked as-is; a DLL-only zip (Intro Skipper, Merge Versions) needs the init container
   to write `meta.json`, or Jellyfin invents one from the directory name.
@@ -125,7 +125,7 @@ behind a PVC that is itself capped.
 - **A reached cap refuses, it does not prune**, and `k8s/volume-snapshot` snapshots before it
   prunes — so a cap tight enough to be hit would latch the deploy and the weekly Longhorn backup
   together (#1560). That is why the cap is deliberately loose rather than tuned to usage; the docs
-  page has the headroom measurement (`docs/jellyfin-plugins.md`).
+  page has the headroom measurement (`docs/services/media/jellyfin-plugins.md`).
 - **The pre-apply snapshot stays armed.** `k8s_autodeploy: true` is justified *by* that snapshot in
   `k8s/roles/jellyfin/defaults/main.yml:k8s_autodeploy_reason`, so disarming it means turning Renovate's automerge off for the fleet's
   only GPU workload — a much larger trade than bounding backend growth.

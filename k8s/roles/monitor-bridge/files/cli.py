@@ -6,7 +6,7 @@ seconds. Everything below the loop is a leaf: `registry.build_checks()` says whi
 exist and which gate each one names, `bridge.sources.Sources` is what every check queries,
 and `check.run_once` runs one cycle over them. Nothing here holds env-derived state after import.
 
-Design: docs/monitor-bridge-internals.md.
+Design: docs/monitoring/observability/monitor-bridge-internals.md.
 """
 
 import argparse

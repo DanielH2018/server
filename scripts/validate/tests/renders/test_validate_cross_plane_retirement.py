@@ -1,4 +1,4 @@
-"""The first PR of *Retiring a flux-owned service* in docs/flux-deploy-plane.md, rendered.
+"""The first PR of *Retiring a flux-owned service* in docs/deploy/flux-deploy-plane.md, rendered.
 
 headlamp stands in for a retiring service with a deferred file. `<tag>-deferred` keeps
 `deletionPolicy: Orphan`, so only its inventory prune deletes its objects, and that needs the

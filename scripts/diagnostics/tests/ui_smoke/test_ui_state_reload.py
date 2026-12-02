@@ -1,6 +1,6 @@
 """Does `browser_close` make the next navigation re-read the storage-state file?
 
-`docs/claude-tooling.md` → *Recovering a stale browser session* tells an agent that a browser
+`docs/claude/claude-tooling.md` → *Recovering a stale browser session* tells an agent that a browser
 bouncing to the Authelia portal is recovered by re-minting the session and calling
 `browser_close`, because the MCP server builds a browser context — and reads `storageState` —
 once per context rather than once per navigation. That was measured against `@playwright/mcp`
@@ -143,7 +143,7 @@ def test_browser_close_makes_the_next_navigation_re_read_the_state_file(
         assert not is_error, f"the post-close navigation reported an error:\n{report}"
         assert "auth.local." not in report, (
             "the context built after `browser_close` did not pick up the state file that "
-            "was swapped in — the recovery procedure in docs/claude-tooling.md no longer "
+            "was swapped in — the recovery procedure in docs/claude/claude-tooling.md no longer "
             f"works. Report:\n{report}"
         )
         assert page_title(report) is not None, (

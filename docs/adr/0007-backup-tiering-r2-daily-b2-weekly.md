@@ -105,7 +105,7 @@ behind a green light.
 **A target held by the break-glass annotation reads red until the break-glass ends.** When a
 disarm PR cannot reach the cluster, the operator annotates both BackupTargets with
 `kustomize.toolkit.fluxcd.io/reconcile=disabled` and blanks their URLs by hand
-(`docs/break-glass.md`). Flux skips an annotated target, so its blank URL no longer reflects
+(`docs/recovery/break-glass.md`). Flux skips an annotated target, so its blank URL no longer reflects
 git. The reader reports an annotated target as a problem even when its URL is blank, and never
 as a disarm. The monitor stays red until step 4 of the break-glass removes the annotation, which
 the operator does only once `longhorn-backup`'s `status.lastAppliedOriginRevision` names the

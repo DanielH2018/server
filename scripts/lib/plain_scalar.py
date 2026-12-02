@@ -26,7 +26,7 @@ CLI changes. `FLUX_KEEPS_BUT_REFUSED` in `renderer/renderer_lib/flux_probe.py` n
 corpus value, and CI's flux probe holds both readers to the pinned CLI.
 
 D3's `cluster_vars.py write` imports this module, and the flux probe holds it to the pinned
-CLI. It imports the standard library and PyYAML only. `docs/homelab-render.md` is the
+CLI. It imports the standard library and PyYAML only. `docs/deploy/homelab-render.md` is the
 operator's page.
 """
 

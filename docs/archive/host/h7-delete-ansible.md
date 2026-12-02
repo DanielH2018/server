@@ -61,7 +61,7 @@ The exit criterion is seven observations:
    `k8s/templates/`, `tests/`, and the `templates/`, `defaults/` and `files/` of
    each `k8s/roles/` role that C1's renderer reads. The Pi's `compose_services`
    stays in `inventory/host_vars/daniel-pi.yml` as renderer data.
-2. **The Pi rebuild.** The operator follows the Pi runbook in `docs/break-glass.md` on a
+2. **The Pi rebuild.** The operator follows the Pi runbook in `docs/recovery/break-glass.md` on a
    blank SD card flashed with stock Ubuntu 24.04. The Pi installs `homelab-daniel-pi` at the
    version the builder last published, runs the Compose project healthy with the restored
    wg-easy peers, and pushes its heartbeats. Prometheus reads
@@ -81,7 +81,7 @@ The exit criterion is seven observations:
       homelab repo reachable. Exactly one k3s unit exists, `k3s.service`, and
       `k3s kubectl get node daniel-box` reads Ready. The guest runs the new-cluster CoreDNS
       marker steps, Deployment `coredns` reads Available, and the four server reads in
-      `docs/host-packages.md` answer. `k3s --version` reports the script's
+      `docs/deploy/host-packages.md` answer. `k3s --version` reports the script's
       embedded `k3s_version`, which the *Bootstrap pins* test holds equal to H6's
       `system-upgrade` key. The guest holds no production
       credential: k3s generates a guest-only server token, and the guest's age key is no
@@ -92,7 +92,7 @@ The exit criterion is seven observations:
       Kustomization reads Ready and produced `homelab-cluster-vars`.
 
    The token sources are named, not implied. daniel-box's server token returns from
-   `docs/break-glass.md` item 2. daniel-server's `K3S_URL` and `K3S_TOKEN` reach the
+   `docs/recovery/break-glass.md` item 2. daniel-server's `K3S_URL` and `K3S_TOKEN` reach the
    installer from the operator, and the installer writes them to the agent's env file.
 5. **No deployer.** On daniel-box, `systemctl list-unit-files 'gitops-deploy*'` lists
    nothing, `/opt/gitops-deploy` is absent, and `homelab-checkout-sync.timer` is active. The
@@ -453,7 +453,7 @@ waived, so the status is DONE. Each reading uses the commands its observation na
   `Restart SSH`, `Restart Postfix` and `Reload Postfix`, among others. H3's reconcile step 3
   restarts a service only when its unit file or drop-in hash changes. `Weekly system
   restart` in `initial_setup/tasks/crons.yml` reboots every host on Sunday at 07:30.
-- **The Docker engine is held.** `docs/docker-engine-pins-and-runtime.md` records the
+- **The Docker engine is held.** `docs/hosts/docker-engine-pins-and-runtime.md` records the
   2026-09-18 dist-upgrade that replaced the engine "with every container running (#1961)".
   autoheal's shim died and ssh refused connections for about 20 minutes.
   `ansible/roles/setup/docker_install/CLAUDE.md` says the hold prevents "an engine swapped
@@ -480,7 +480,7 @@ waived, so the status is DONE. Each reading uses the commands its observation na
   defined" and touches "never the live cluster".
 - **The agent's token is the server token.** H6's Baseline says k3s writes one value to
   `token` and `node-token` when no `--agent-token` is set, and `k3s_server_args` sets none.
-  `docs/break-glass.md` item 2 keeps that token out of band. H6 *Open questions* 4 moves no
+  `docs/recovery/break-glass.md` item 2 keeps that token out of band. H6 *Open questions* 4 moves no
   token and hands H7 the choice of an agent-scoped token: "Whether an already-joined agent
   accepts the switch is undocumented."
 - **The server's k3s config names its LAN address.** `k3s_server_args` in
@@ -493,7 +493,7 @@ waived, so the status is DONE. Each reading uses the commands its observation na
   apply the PriorityClasses from the render of `cluster-base`, because D1 sets
   `priorityClassName: homelab-critical` on Flux's controllers; apply the Flux components
   and sync objects; create `sops-age`; then apply the `OCIRepository` and the root
-  Kustomization. R4 PR 7b writes it into `docs/flux-deploy-plane.md` as *Bootstrapping Flux
+  Kustomization. R4 PR 7b writes it into `docs/deploy/flux-deploy-plane.md` as *Bootstrapping Flux
   on a rebuilt cluster* and proves it on kind with `bootstrap-drill.yml`, a fixture
   bundle and a throwaway key.
 - **Users.** `ansible/roles/setup/common/tasks/agent_user.yml` creates each Claude agent's
@@ -524,10 +524,10 @@ waived, so the status is DONE. Each reading uses the commands its observation na
 - **Docs that name the playbooks.** `git grep -l 'ansible-playbook' -- ':!docs/archive'`
   prints 144 files. Outside `docs/archive/`, `docs/target-architecture/` and
   `docs/reference/`, 22 pages under `docs/` name a bring-up playbook or `ansible-playbook`,
-  among them `docs/longhorn-disaster-recovery.md` (step 2, "Cluster bring-up") and
-  `docs/k3s-etcd-restore.md`. Root `CLAUDE.md`, four skills (`add-secret`, `deploy`,
+  among them `docs/recovery/longhorn-disaster-recovery.md` (step 2, "Cluster bring-up") and
+  `docs/recovery/k3s-etcd-restore.md`. Root `CLAUDE.md`, four skills (`add-secret`, `deploy`,
   `ha-edit-automation`, `new-k8s-service`) and the `CLAUDE.md` files of `k8s/deploy-ui`,
-  `k8s/headlamp` and `k8s/nut` name them too. `docs/failure-classes.md` cites no test under
+  `k8s/headlamp` and `k8s/nut` name them too. `docs/claude/review/failure-classes.md` cites no test under
   `hosts/tests/`.
 - **The NUT drill powers off both nodes.** `k8s/roles/nut/CLAUDE.md` says the
   manual drill "actually powers BOTH nodes off now that daniel-box is armed".
@@ -1396,7 +1396,7 @@ steps are:
       reads both from its own environment, passed with `sudo --preserve-env`, and refuses
       when either is unset. `install.sh` writes them to
       `/etc/systemd/system/k3s-agent.service.env`, which H6 leaves as the agent's credential
-      and which the etcd drill reads. The token is the one `docs/break-glass.md` item 2
+      and which the etcd drill reads. The token is the one `docs/recovery/break-glass.md` item 2
       holds, so supplying it is **operator-only**. The guard skips the installer when the
       binary is at `k3s_version` and the unit exists, so a rerun never rewrites the env
       file.
@@ -1405,7 +1405,7 @@ steps are:
       hosts, and the removal of the LXD snaps on daniel-server.
     - The script creates no LVM volume. The Ubuntu installer creates daniel-server's one
       volume, `ubuntu-vg/ubuntu-lv`, which holds `/`, and nothing else in the tree or on the
-      host uses LVM. `docs/host-packages.md`, *Preparing the installer on either node*, holds
+      host uses LVM. `docs/deploy/host-packages.md`, *Preparing the installer on either node*, holds
       the operator's step that grows it to fill the disk.
 5. Install `chezmoi` from `homelab-tools`, then run `apt-get install homelab-updater
    homelab-<hostname>`, then `systemd-tmpfiles --create`, as boot does. That creates each
@@ -1485,7 +1485,7 @@ for a wrong hostname, a missing host var and a missing key.
 
 ### The Pi rebuild runbook
 
-`docs/break-glass.md` gains the Pi runbook in H7.15b, and that page is the procedure to
+`docs/recovery/break-glass.md` gains the Pi runbook in H7.15b, and that page is the procedure to
 follow. It adds the step a stock image needs (the updater's hand start), and it moves the recipient commit ahead of the package install, because
 `compose-run` refuses to start without the file `homelab-secrets` decrypts. The plan's
 steps are:
@@ -1512,7 +1512,7 @@ steps are:
    reboot the Pi, because `log2ram` mounts only at boot. Then `findmnt /var/log` shows a tmpfs.
    *Note, 2026-11-12:* #8084 and #8085 removed AIDE from the Pi, so step 7 writes only the
    rkhunter baseline there, and no `aide.db` or `dailyaidecheck.timer` mask appears.
-   `docs/break-glass.md` holds the current check.
+   `docs/recovery/break-glass.md` holds the current check.
 7. If step 3 created a key, the operator adds it as a recipient **without removing the old
    one** (**operator-only**). The old key leaves the recipient list only after the rebuild
    is accepted.
@@ -1530,8 +1530,8 @@ card's key.
 
 ### The cluster-node bring-up
 
-`docs/host-packages.md` gains the cluster-node procedure in H7.15c (#7508), and
-`docs/break-glass.md`, `docs/longhorn-disaster-recovery.md` and `docs/k3s-etcd-restore.md`
+`docs/deploy/host-packages.md` gains the cluster-node procedure in H7.15c (#7508), and
+`docs/recovery/break-glass.md`, `docs/recovery/longhorn-disaster-recovery.md` and `docs/recovery/k3s-etcd-restore.md`
 point at it in the same PR. The procedure takes the archive signing key after step 3, because
 the package creates the user that imports it, and it starts k3s by hand, because no package
 enable link names the unit.
@@ -1548,11 +1548,11 @@ Its steps are:
 
 1. Run `bootstrap-host.sh` with `--until 4`, which installs k3s in the declared mode. On
    daniel-server the operator supplies `K3S_URL` and `K3S_TOKEN`, the token from
-   `docs/break-glass.md` item 2 (**operator-only**), and the installer writes the agent's
+   `docs/recovery/break-glass.md` item 2 (**operator-only**), and the installer writes the agent's
    env file.
 2. On daniel-box, restore two things before step 3 starts any service, each
    **operator-only**:
-    - the server token and, for a restore, etcd, as `docs/k3s-etcd-restore.md` describes.
+    - the server token and, for a restore, etcd, as `docs/recovery/k3s-etcd-restore.md` describes.
       H6 keeps the server token out of the package, and this step is where it returns;
     - the archive signing key, from the break-glass kit into the signer's GnuPG home,
       because every host's keyring pins its fingerprint. H3.4b put the key in the kit. The
@@ -1564,10 +1564,10 @@ Its steps are:
    GitHub or from the kit's repo bundle (item 8). Then run `systemctl enable --now` on the
    node's unit. On daniel-server the agent starts from its env file and joins.
 4. Bootstrap Flux by following *Bootstrapping Flux on a rebuilt cluster* in
-   `docs/flux-deploy-plane.md`, which R4 PR 7b writes. H7 does not restate its steps or
+   `docs/deploy/flux-deploy-plane.md`, which R4 PR 7b writes. H7 does not restate its steps or
    their order. That section applies the PriorityClasses Flux's own controllers need, then
    the components and sync objects, creates `sops-age` (**operator-only**), and applies the
-   `OCIRepository` and the root Kustomization. `docs/break-glass.md` links the section and
+   `OCIRepository` and the root Kustomization. `docs/recovery/break-glass.md` links the section and
    adds nothing to it.
 
 **The offline branch.** When GitHub or GHCR cannot be reached, the procedure takes every
@@ -1587,7 +1587,7 @@ fetch from the break-glass kit instead, and each step stays **operator-only**:
 checks it against the same sha256 pin the download path checks, and refuses on a missing
 file or a mismatch, naming the file. `homelab-daniel-box` ships the GitHub CLI apt source (the `apt-github-cli` component), which
 is a GitHub host, so in step 5 `--offline` runs `apt-get update` without that one source.
-The next online updater run reads it again. `docs/break-glass.md` lists the kit's offline files,
+The next online updater run reads it again. `docs/recovery/break-glass.md` lists the kit's offline files,
 and the *Bootstrap pins* test holds each listed pin equal to the script's.
 
 Nobody creates `homelab-cluster-vars` by hand. In D3's design, the `cluster-vars`
@@ -1687,7 +1687,7 @@ One host moves at a time, in H3's canary order, and each step is **operator-only
 1. The PR that adds the target release to the container suite's matrix merges first, with
    the suite green. The host's package at master's version is then one the suite tested on
    that release.
-2. Hold the updater with H3's hold runbook in `docs/host-packages.md`, so no package
+2. Hold the updater with H3's hold runbook in `docs/deploy/host-packages.md`, so no package
    installs during the upgrade.
 3. On a cluster node, label it `homelab/k3s-upgrade-paused=true`, so no promoted k3s bump
    starts a SUC Job during the upgrade. Run H6's gate script in `host` mode, and pick a
@@ -1707,7 +1707,7 @@ A host that fails step 4 stays held. Its rollback is a rebuild on the previous r
 ### Adding a host
 
 The tree must be able to take another host before H7.20a deletes the bring-up playbooks,
-which are the old way to add one. `docs/host-packages.md` gains the walkthrough, modelled
+which are the old way to add one. `docs/deploy/host-packages.md` gains the walkthrough, modelled
 on H4.2's and H6.2's step lists. Steps 1 and 3 to 5 go in the host's first PR:
 
 1. Add `hosts/<host>/package.yml` with the `reconcile` component, the updater's enable
@@ -1963,7 +1963,7 @@ files or that it reads, from the file lists of the PRs H2's Status line names:
   [#5678](https://github.com/DanielH2018/server/pull/5678)) edit.
 
 All of these PRs have merged. **H2.8c ([#7175](https://github.com/DanielH2018/server/issues/7175))
-constrains none of the three rows.** It edits `docs/k3s-etcd-restore.md` and no task file, and
+constrains none of the three rows.** It edits `docs/recovery/k3s-etcd-restore.md` and no task file, and
 it places no absent arm. Its conditional operator step deletes only the script's old `offbox-*`
 objects. Native snapshots keep the `offbox-` name (H2, *etcd-s3*), and
 `scripts/backup/etcd_restore_drill.sh` picks the newest `offbox-*` object, so both drills read
@@ -1997,7 +1997,7 @@ runbook too, and H2.8c's step follows the runbook.
 | H7.41a daniel-box: the builder's tooling | H7.14, first half | yes | H3, H6.2, H7.24a |
 | H7.41b daniel-box: the builder hosts itself | H7.14, second half | no: it waits for H7.41a live on daniel-box | H7.41a live, H3, H6.2, H7.24a |
 | H7.42 `bootstrap-host.sh`, complete | H7.15a | yes | H7.24a, H6.1b, H6.2 |
-| H7.43 The Pi runbook and the Pi rebuild | H7.15b | done: the runbook landed in `docs/break-glass.md` ([#7518](https://github.com/DanielH2018/server/pull/7518)); the operator waived the rebuild on 2026-11-08 ([#7505](https://github.com/DanielH2018/server/issues/7505)), so H7.43 counts as done for H7.55 | H7.25, H7.26, H7.27, H7.30, H7.42, H7.58, H5, all live |
+| H7.43 The Pi runbook and the Pi rebuild | H7.15b | done: the runbook landed in `docs/recovery/break-glass.md` ([#7518](https://github.com/DanielH2018/server/pull/7518)); the operator waived the rebuild on 2026-11-08 ([#7505](https://github.com/DanielH2018/server/issues/7505)), so H7.43 counts as done for H7.55 | H7.25, H7.26, H7.27, H7.30, H7.42, H7.58, H5, all live |
 | H7.44 The cluster-node procedure, adding a host and release upgrades | H7.15c, H7.15d, H7.15e | yes; the guest drill needs H6 live | H7.42, R4 PR 7b, H6, H7.34, H7.35, H7.60, H7.62 |
 | H7.45 Scripts for the operator playbooks | H7.16a, H7.16b | landed as [#7524](https://github.com/DanielH2018/server/pull/7524); the drill passed on 2026-11-08 (item 21) | R4 |
 | H7.46 The last Ansible imports | H7.17 | landed as [#7756](https://github.com/DanielH2018/server/pull/7756) (item 22) | R4, D6.13 |
@@ -2094,7 +2094,7 @@ the `manual_plane` clearing, and *Rollback*'s
     - **H7.24b** retires `sops_setup` and lists `/usr/local/bin/sops` as a legacy entry in all
       three host packages. It waits on H7.15a, which is H7.42 in the table. Its body quotes
       `command -v sops` on each host. It also carries the age-key decision in
-      `docs/break-glass.md`. The removal of daniel-server's user-home age key waits for the
+      `docs/recovery/break-glass.md`. The removal of daniel-server's user-home age key waits for the
       operator's confirmation that nothing reads it (**operator-only**).
     - **Amended 2026-10-30, as H7.24b was built.** Nothing had moved the callers to the
       packaged `sops`, so H7.24b does it. A host component, `hosts/components/sops/`, ships
@@ -2126,7 +2126,7 @@ the `manual_plane` clearing, and *Rollback*'s
    Each host's live check then proves one of them before the other lands, and a revert drops
    only one. Each carries the live-state probe, the host's `/etc/sysctl.conf` keys marked as
    declared or as host history for the operator, the config-validity proof and
-   `docs/host-baseline-record.md`'s sshd sections. H7.29 deletes the subjects' tasks.
+   `docs/hosts/host-baseline-record.md`'s sshd sections. H7.29 deletes the subjects' tasks.
 8. **H7.30 to H7.32.** One host's fail2ban group, maintenance timers and ufw land in one PR.
    Each carries the rules listed by exact spec and comment, the `Status: active` and rule-
    order reads, and the ufw rollback: removing a `keep` rule or disabling ufw is the
@@ -2165,7 +2165,7 @@ the `manual_plane` clearing, and *Rollback*'s
     step 6 also stops `systemd-resolved` there, once the forwarder answers. The kubeconfig
     oneshot takes the token from the `k3s/readonly-token` output, whose dependent it is, and the CA
     from k3s's admin kubeconfig, so it reads no cluster. On a new cluster the operator refreshes the
-    token in SOPS (`docs/host-packages.md`). The drill stays in place in the checkout, as old H7.13's
+    token in SOPS (`docs/deploy/host-packages.md`). The drill stays in place in the checkout, as old H7.13's
     daniel-server half does not.
 12. **H7.36.** All three steps move daniel-box timers that read the primary checkout, and
     each keeps its `## Autonomous-role contract` in its component. It carries the docs site
@@ -2335,7 +2335,7 @@ the `manual_plane` clearing, and *Rollback*'s
     2026-11-08 not to run the rebuild ([#7505](https://github.com/DanielH2018/server/issues/7505)),
     so H7.43 is done and H7.55 does not wait on the rebuild.
 20. **H7.44.** All three steps are procedures built on H7.42's script, in
-    `docs/break-glass.md` and `docs/host-packages.md`, and H7.15d's host census is their one
+    `docs/recovery/break-glass.md` and `docs/deploy/host-packages.md`, and H7.15d's host census is their one
     test. It carries R4 PR 7b's kind drill run on this PR, the guest drill with its blast
     radius (**operator-only**, exit observation 4), and the D6 case that Open question 14
     asks for. The guest drill's runner is the orchestrator's `--rehearse-bootstrap` mode
@@ -2354,7 +2354,7 @@ the `manual_plane` clearing, and *Rollback*'s
     `scripts/backup/volume_revert.py` and `scripts/diagnostics/storage_smoke.py`. The
     operator drilled `volume_revert.py` on 2026-11-08, and
     [#7642](https://github.com/DanielH2018/server/pull/7642) records the drill in
-    `docs/volume-snapshot-drills.md`. The operator ruled on 2026-11-08
+    `docs/recovery/drills/volume-snapshot-drills.md`. The operator ruled on 2026-11-08
     ([#7509](https://github.com/DanielH2018/server/issues/7509)) that `preflight.yml` gets
     no script. H7.55 deletes it with the other playbooks, and its volume-group warning
     moves into `bootstrap-host.sh` under
@@ -2671,7 +2671,7 @@ the `manual_plane` clearing, and *Rollback*'s
       `/usr/local/bin/vale` becomes a legacy entry, and `test_vale_matches_the_ci_pin.py`
       and Renovate's Vale manager read the new pin.
     - **`Install Git hooks`** leaves no live state to manage, because its `creates:` guard
-      makes it a once-per-clone step. `docs/break-glass.md`'s cluster-node procedure runs `prek
+      makes it a once-per-clone step. `docs/recovery/break-glass.md`'s cluster-node procedure runs `prek
       install` after the clone.
     - **The worktree holder scan** gets its own `worktree-holders` component, which H7.61
       lists on daniel-server and H7.62 on daniel-box. The `worktree-sweep` component header
@@ -2763,7 +2763,7 @@ the `manual_plane` clearing, and *Rollback*'s
       directory comes first on `PATH`, and a stale binary there would shadow every Renovate
       bump of the package pin. The PR body quotes `command -v sops` on each host reading
       the packaged path.
-    - Record the age-key decision in `docs/break-glass.md`. daniel-box keeps the operator's
+    - Record the age-key decision in `docs/recovery/break-glass.md`. daniel-box keeps the operator's
       `~/.config/sops/age/keys.txt`, because the operator's `sops` edits, the `add-secret`
       skill and the secret rotation cron (`when: has_gitops`, as `sys_user`) read it.
       daniel-server's user-home copy, which H4.2 duplicated, is removed only after the
@@ -3034,8 +3034,8 @@ the `manual_plane` clearing, and *Rollback*'s
       still exempts them once H7.18a points it at the packages. Restarting the renamed host drops the phone's sessions, so the PR
       lands in a window the operator picks. Every caller of `claude-land@` changes in the
       same PR. `git grep -l 'claude-land@'` finds them, among them
-      `scripts/dev/fanout_lib/review/review_land.py`, `docs/landing.md`,
-      `docs/claude-agent-user.md`, the polkit rule template `50-claude-land.rules.j2` and the
+      `scripts/dev/fanout_lib/review/review_land.py`, `docs/deploy/landing/landing.md`,
+      `docs/claude/sessions/claude-agent-user.md`, the polkit rule template `50-claude-land.rules.j2` and the
       agent's profile and `CLAUDE.md` templates.
 13. **H7.13 daniel-server: `hypervisor`.**
     - Move the role, with the SUC rehearsal mode that H6.1b2 adds to the drill's
@@ -3129,7 +3129,7 @@ the `manual_plane` clearing, and *Rollback*'s
       `--local-build` up to `apt-get install --simulate` of the four packages. The script's
       nfpm, uv and k3s pins arrive with their equality test, and the k3s Renovate manager
       gains the script as a second file. It also adds `--offline <kit-dir>` and the kit's
-      file list in `docs/break-glass.md`, with the offline container case, about 100 more
+      file list in `docs/recovery/break-glass.md`, with the offline container case, about 100 more
       lines (*The cluster-node bring-up*).
       **Amended 2026-10-25 (H7.42):** the script landed with fake-root tests, written against the
       live tree. Nine premises did not hold:
@@ -3206,7 +3206,7 @@ the `manual_plane` clearing, and *Rollback*'s
       proofs, which are exit observation
       4: R4 PR 7b's kind drill, run on this PR, and the **operator-only** guest drill, whose
       blast radius the PR body states as *The proofs* gives it.
-    - **H7.15d** The host-addition walkthrough in `docs/host-packages.md`, the host census and
+    - **H7.15d** The host-addition walkthrough in `docs/deploy/host-packages.md`, the host census and
       a fixture-host container case (about 150 lines). It merges before H7.20a (*Adding a
       host*).
       **Amended 2026-11-07 ([#7515](https://github.com/DanielH2018/server/issues/7515)):** the
@@ -3216,7 +3216,7 @@ the `manual_plane` clearing, and *Rollback*'s
       host. It reads the package spec from the walkthrough's own YAML block, so a walkthrough
       whose file list stops building fails the case. Steps 3 to 5 stay with the census,
       because nothing reads those sets while a host builds.
-    - **H7.15e** The release-upgrade procedure in `docs/host-packages.md` (docs only, about
+    - **H7.15e** The release-upgrade procedure in `docs/deploy/host-packages.md` (docs only, about
       60 lines) (*Ubuntu release upgrades*).
 16. **H7.16 Scripts for the operator playbooks.**
     - **H7.16a** Convert `prune_backups.yml`, `seed_volume_backup.yml` and
@@ -3283,7 +3283,7 @@ the `manual_plane` clearing, and *Rollback*'s
           lists, with the red-half test, and `brief.py:APPLY_OWED` drops its reads. It
           deletes about 1,040 lines of whole files at `70591c307` (`gitops_tick.sh` 329,
           `tick.py` 135, and the three tick test modules 574), and changes or adds about 150
-          more at the call sites and in the new test. `docs/landing.md` and the
+          more at the call sites and in the new test. `docs/deploy/landing/landing.md` and the
           `land-after-merge` skill change with it, because they describe land.sh.
         - The fourth ships `homelab-checkout-sync` beside the running deployer, with its CI
           gate, its empty-set and bound refusals, its token credential and its ancestor
@@ -3397,7 +3397,7 @@ the `manual_plane` clearing, and *Rollback*'s
       still resolves another host's templated inline variable against that host, over the
       fixture in `_dialect_tree.py`. Four passages use the Pi's `ansible_host` as their
       worked example and are rewritten to name a fixture host instead:
-      `docs/homelab-render.md`'s `hostvars` bullet, the `hostvars` bullet in
+      `docs/deploy/homelab-render.md`'s `hostvars` bullet, the `hostvars` bullet in
       `scripts/renderer/renderer_lib/context.py`'s module docstring, the `_HOSTVARS_KEYS`
       docstring in `scripts/lib/render_context.py`, and the `Host.settings` docstring in
       `scripts/lib/inventory_lists.py`;
@@ -3988,7 +3988,7 @@ progress.
       emptied role keeps a stub `CLAUDE.md` that points at the component;
     - `gen_role_glance.py` stops listing it;
     - its `pyproject.toml` `extra-paths` entry goes.
-- **H7.1:** `docs/break-glass.md` records the age-key decision.
+- **H7.1:** `docs/recovery/break-glass.md` records the age-key decision.
 - **H7.2e:** `pyproject.toml`, root `CLAUDE.md`'s `_CI_NO_VERDICT_CONCLUSIONS` citation,
   `tests/deploy/test_ci_cancelled_is_not_a_verdict.py`,
   `tests/repo/test_ci_contexts_match_workflows.py` and
@@ -4014,31 +4014,31 @@ progress.
     - the container test for the Pi's textfile directory, and `optimize_pi/CLAUDE.md`'s
       `node-exporter-host` rows, which move into the component's `CLAUDE.md` with the
       directory's owner contract.
-- **H7.5:** `docs/docker-engine-pins-and-runtime.md` replaces the `docker-engine-upgrade`
+- **H7.5:** `docs/hosts/docker-engine-pins-and-runtime.md` replaces the `docker-engine-upgrade`
   play with `homelab-docker-engine.service` and keeps the hold.
   `scripts/tests/test_renovate_docker_engine_pins.py` follows the pins' path. H5's
   `pi-compose` component `CLAUDE.md` names the `ExecStartPre=` that creates the external
   networks, and the CI fixture records Compose's behaviour with an unlabelled network.
-- **H7.6d–f:** `docs/host-baseline-record.md`'s sshd sections.
+- **H7.6d–f:** `docs/hosts/host-baseline-record.md`'s sshd sections.
 - **H7.8:** `k8s/roles/nut/CLAUDE.md` records the pinned ClusterIP.
 - **H7.10a:** `k8s/roles/docs/CLAUDE.md`, which says "The role's own task creates
   the directory", names the docs-refresh component's `tmpfiles.d` line.
-- **H7.12c:** `docs/claude-agent-user.md`, `docs/claude-code-rc-caps.md` and
-  `docs/landing.md` for the `claude-land@` rename, and the tests that name the unit, such
+- **H7.12c:** `docs/claude/sessions/claude-agent-user.md`, `docs/claude/sessions/claude-code-rc-caps.md` and
+  `docs/deploy/landing/landing.md` for the `claude-land@` rename, and the tests that name the unit, such
   as `scripts/deploy_tools/tests/test_land_handoff.py`.
-- **H7.13:** `docs/hypervisor-libvirt-internals.md`, which keeps the agent's env file as the
+- **H7.13:** `docs/hosts/hypervisor-libvirt-internals.md`, which keeps the agent's env file as the
   drill's token source.
-- **H7.14:** `docs/break-glass.md` gains the builder procedure. The builder's tests follow
+- **H7.14:** `docs/recovery/break-glass.md` gains the builder procedure. The builder's tests follow
   it into the component: the keyring check, `publish-textfile`'s prefix filter and the
-  once-per-condition record, plus the fingerprint script's two cases. `docs/host-packages.md`
+  once-per-condition record, plus the fingerprint script's two cases. `docs/deploy/host-packages.md`
   names the `ExecStartPre=` script as the fingerprint file's writer.
 - **H7.15b and H7.15c:**
-    - `docs/break-glass.md` gains the Pi runbook, `docs/host-packages.md` gains the cluster-node
+    - `docs/recovery/break-glass.md` gains the Pi runbook, `docs/deploy/host-packages.md` gains the cluster-node
       procedure, and item 2
       names the agent's env file as where the token goes on a daniel-server rebuild;
     - the cluster-node procedure links R4 PR 7b's *Bootstrapping Flux on a rebuilt
       cluster* and restates none of its steps;
-    - `docs/longhorn-disaster-recovery.md` step 2 and `docs/k3s-etcd-restore.md` point at
+    - `docs/recovery/longhorn-disaster-recovery.md` step 2 and `docs/recovery/k3s-etcd-restore.md` point at
       the cluster-node procedure;
     - `ansible/README.md`'s bring-up section points at `bootstrap-host.sh`;
     - `CLAUDE.md`'s host list loses `-e target=daniel-pi`;
@@ -4053,9 +4053,9 @@ progress.
 - **H7.18c:** `k8s_host_files`' `CLAUDE.md` becomes a stub, and D5's render test leaves.
 - **H7.19a**, by PR:
     - the first edits monitor-bridge's `CLAUDE.md`, whose *Host* line names the gitops state
-      as the pin's reason, and `docs/monitor-bridge-checks.md`'s rows for the two checks;
+      as the pin's reason, and `docs/monitoring/observability/monitor-bridge-checks.md`'s rows for the two checks;
     - the second turns deploy_ui's `CLAUDE.md` into a stub and deletes its tests;
-    - the third cuts `land-after-merge` to C6's waits, updates `docs/landing.md`, and
+    - the third cuts `land-after-merge` to C6's waits, updates `docs/deploy/landing/landing.md`, and
       deletes or rewrites the land tests whose subject is the tick, among them
       `test_gitops_tick_wrapper.py` and `test_land_abandoned_tick_watch.py`;
     - the fourth adds the checkout-sync component's `CLAUDE.md`, which carries its
@@ -4080,13 +4080,13 @@ progress.
   copies; the deployer-import census row in `tests/repo/test_census_rows_python.py`;
   the doc that transcludes the gitops fragment, and the fragment file;
   `.claude/hooks/session-health.py` and its tests in `.claude/hooks/tests/`; the `deploy`
-  skill; `docs/landing.md` again, for the setup and Pi arms; `docs/deploying.md`; root
+  skill; `docs/deploy/landing/landing.md` again, for the setup and Pi arms; `docs/deploy/deploying.md`; root
   `CLAUDE.md`'s *Common Commands*.
 - **H7.20:**
     - the ADR, which records the package-per-host design, checkout-sync's narrowing to the
       CI gate without `DEPLOY_HOLD`, and the decision to keep the agent on the server
       token, and amends ADR-0003 and ADR-0013 where it touches them;
-    - `docs/claude-shell-permissions.md`'s ansible-playbook rows;
+    - `docs/claude/claude-shell-permissions.md`'s ansible-playbook rows;
     - `pyproject.toml`, `uv.lock`, `prek.toml` and `.gitignore`;
     - in H7.20d, H5's service-list census, `_example.yml`'s comment, the `pi-heartbeats`
       component header whose contract scope names both keys, and each doc that the two
@@ -4099,14 +4099,14 @@ progress.
       lock.
 - **Added by the pillar review fold:**
     - H7.2a: the reconcile-size census and its ceiling constant, in `hosts/lib/tests/`;
-    - H7.13: `docs/hypervisor-libvirt-internals.md` names the rehearsal mode that moves
+    - H7.13: `docs/hosts/hypervisor-libvirt-internals.md` names the rehearsal mode that moves
       with the role;
     - H7.15a: the offline container case and its two red fixtures, and the kit's offline
-      file list in `docs/break-glass.md`;
-    - H7.15c: the cluster-node procedure in `docs/host-packages.md` gains the offline branch;
-    - H7.15d: `docs/host-packages.md` gains the host-addition walkthrough, and the host census
+      file list in `docs/recovery/break-glass.md`;
+    - H7.15c: the cluster-node procedure in `docs/deploy/host-packages.md` gains the offline branch;
+    - H7.15d: `docs/deploy/host-packages.md` gains the host-addition walkthrough, and the host census
       joins `hosts/lib/tests/`;
-    - H7.15e: `docs/host-packages.md` gains the release-upgrade procedure.
+    - H7.15e: `docs/deploy/host-packages.md` gains the release-upgrade procedure.
 
 ## Complexity delta
 
@@ -4633,7 +4633,7 @@ confirmed against the tree at `70591c307` before it was fixed.
       H7.19a's second PR. H7-C3-06 later split H7.19a into five PRs, and the third PR owns
       them (*Steps*, #4609).
     - Root `CLAUDE.md`'s *After a PR Merges* and *When to wait*, the `gitops-tick` and
-      `land-after-merge` skills and `docs/landing.md` move from H7.19b into H7.19a. H7-C3-06
+      `land-after-merge` skills and `docs/deploy/landing/landing.md` move from H7.19b into H7.19a. H7-C3-06
       puts the first two with the fifth PR and the last two with the third.
     - The start-checkout-sync option was rejected. `tick.py:rearm_tick`'s `DECIDED` note
       records that the polkit rule admits `start` on `gitops-deploy.service` alone, so that
@@ -4777,7 +4777,7 @@ confirmed against the tree at `70591c307` before it was fixed.
     - The third and fourth precede the fifth. The *Overlap* bullet now states why running
       both actors is safe after H7.14 and D6.
     - Each doc moves with the PR whose behaviour it describes. `land-after-merge` and
-      `docs/landing.md` go with the third, and root `CLAUDE.md` and the `gitops-tick` skill
+      `docs/deploy/landing/landing.md` go with the third, and root `CLAUDE.md` and the `gitops-tick` skill
       go with the fifth.
 
 ### Round integration-2 (cross-slice review)

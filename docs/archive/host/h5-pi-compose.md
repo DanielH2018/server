@@ -886,7 +886,7 @@ adds one service to the package. The PR body records the output of
       return nothing.
     - **A query that returns no sample fails the step.** An empty result is never read as
       "below the threshold" (failure class 3).
-    - The figures go in `docs/pi-host-tuning-record.md`, with the swap-in rate beside the
+    - The figures go in `docs/hosts/pi-host-tuning-record.md`, with the swap-in rate beside the
       136-181/s daily rate that alloy's compose template records.
     - Threshold: a 5-minute memory PSI `full` at or above 20%, or a run minimum of
       `MemAvailable` below the lowest value of the 24 hours before the run. 20% is a starting
@@ -920,7 +920,7 @@ adds one service to the package. The PR body records the output of
     - Legacy entry: `/home/ubuntu/server/containers/autoheal/docker-compose.yml`.
     - **Operator-only:** run `host_secrets.py sync` and commit the Pi file with
       `monitor_discord_webhook_url`.
-    - `docs/secret-rotation.md`'s external-tier procedure gains the operator-only `sync` step
+    - `docs/deploy/secret-rotation.md`'s external-tier procedure gains the operator-only `sync` step
       for a key the Pi file carries.
     - **The rotation consumer census.** This PR moves the first secret consumer out of
       `ansible/`. `consumers.py:_census_corpus` gains a second walk root, `hosts/components/`,
@@ -944,7 +944,7 @@ adds one service to the package. The PR body records the output of
       `/home/ubuntu/server/containers/alloy/config/config.alloy`.
     - **Operator-only:** run `host_secrets.py sync` and commit the Pi file with
       `alloy_pi_http_password`.
-    - `docs/secret-rotation.md`'s assisted-tier procedure gains the same `sync` step.
+    - `docs/deploy/secret-rotation.md`'s assisted-tier procedure gains the same `sync` step.
     - The consumer census test gains `tree_consumers('alloy_pi_http_password')`, which must
       name the Pi package.
     - **Ordering against D5's crowdsec conversion.** If D5's PR has added the Alloy metrics
@@ -1446,12 +1446,12 @@ upstream, revert its downstreams before it.
     - the engine-upgrade test, with its mask, wait-limit and release cases, and the
       land-wait tests;
     - `ansible/roles/setup/docker_install/CLAUDE.md`'s engine-upgrade paragraph and
-      `docs/docker-engine-pins-and-runtime.md`, which name the `homelab` project and the
+      `docs/hosts/docker-engine-pins-and-runtime.md`, which name the `homelab` project and the
       updater-timer mask;
-    - `docs/host-packages.md`, which lists the engine play as a user of H3's mask lever.
+    - `docs/deploy/host-packages.md`, which lists the engine play as a user of H3's mask lever.
     - The renovate.json group name stays as it is, because "it stops every Compose project"
       remains true.
-- **H5.4:** `docs/pi-host-tuning-record.md` gains the measured run.
+- **H5.4:** `docs/hosts/pi-host-tuning-record.md` gains the measured run.
 - **H5.6 to H5.9:**
     - each deleted role's `CLAUDE.md` content moves into its service directory as comments,
       or into `docs/`;
@@ -1459,9 +1459,9 @@ upstream, revert its downstreams before it.
     - H5.6 replaces the `PI_ORDERING` test;
     - H5.7 extends `scripts/secrets_mgmt/consumers.py` and its tests, and H5.8 adds the alloy
       member;
-    - H5.7 and H5.8 change `docs/secret-rotation.md`;
+    - H5.7 and H5.8 change `docs/deploy/secret-rotation.md`;
     - H5.9 adds the access-path proof and the project move to
-      `docs/wireguard-private-homelab-access.md`.
+      `docs/edge/wireguard-private-homelab-access.md`.
 - **H5.11:** the Renovate rule tests in `scripts/tests/test_renovate_managers.py`, and the
   Pi template's round-trip test beside
   `scripts/validate/renovate_extract.py:broken_templates`.
@@ -1484,7 +1484,7 @@ upstream, revert its downstreams before it.
     - the two-writer census's `delegate_to` rule, with its named member and fixtures;
     - the `LogsDirectory` census and its fixture probe unit with no `User=`;
     - `k8s_host_files`' `CLAUDE.md`, whose contract scope drops the Pi timer;
-    - `docs/host-packages.md`, which lists the Pi package's timers.
+    - `docs/deploy/host-packages.md`, which lists the Pi package's timers.
 
 ## Complexity delta
 
@@ -1561,7 +1561,7 @@ upstream, revert its downstreams before it.
           census text should say so.
         - The engine-upgrade play uses H3's per-host lever, `systemctl mask --now
           homelab-updater.timer`, from H5.3. *Host-plane holds and stop levers* and the
-          runbook in `docs/host-packages.md` should name that use.
+          runbook in `docs/deploy/host-packages.md` should name that use.
     - **H4.**
         - Its routing rule exempts `/usr/lib/homelab/compose/`.
         - `host_secrets.py check` could scope its date failure to PRs that touch the Pi file
@@ -1623,7 +1623,7 @@ upstream, revert its downstreams before it.
 6. **Does alloy's password sit in its container environment?** H5.8 moves it from a 0640
    file into the `Env` that the read-only proxy returns (*Secrets*).
     - Resolution: the operator approves or declines before H5.8 merges (**operator-only**).
-      An approval is recorded in the H5.8 PR body, and in `docs/secret-rotation.md`'s entry
+      An approval is recorded in the H5.8 PR body, and in `docs/deploy/secret-rotation.md`'s entry
       for the key.
     - If the operator declines, H5.8 waits for the file route that *Secrets* describes. That
       route first needs a fix for the rotation recreate and a CI proof that Alloy's `http`
@@ -1731,7 +1731,7 @@ refuted. Two design changes go beyond the findings:
   *Fixed:* H5.11 adds per-service rules after the catch-all, a required manual group for
   wg-easy, an alloy lockstep group, and red and green tests.
 - **H5-R1-16 (medium)** A rotation of a non-auto key turns `check` red. *Fixed:*
-    - H5.7 and H5.8 add the operator-only `sync` to `docs/secret-rotation.md`.
+    - H5.7 and H5.8 add the operator-only `sync` to `docs/deploy/secret-rotation.md`.
     - `domain` is tier `ignore`.
     - *Open questions* 5 asks H4 to scope the failure.
 - **H5-R1-17 (medium)** Tooling keyed on `roles/containers` stopped covering moved templates.

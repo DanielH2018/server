@@ -13,7 +13,7 @@ from deploy_tools.runbook_gates_lib import etcd_restore as gates
 from lib.repo_paths import REPO as _REPO
 from lib.proc_testing import fake_bin, run
 
-_RUNBOOK = _REPO / "docs" / "k3s-etcd-restore.md"
+_RUNBOOK = _REPO / "docs" / "recovery/k3s-etcd-restore.md"
 
 NOW = 1_800_000_000.0
 DAY = 86400.0

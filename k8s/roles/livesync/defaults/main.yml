@@ -23,7 +23,7 @@ livesync_k8s_mem_request: 128Mi
 # `longhorn` is the class the claim's weekly B2 shard in k8s/services.yml needs. The vault is
 # LiveSync E2EE ciphertext, so B2 holds nothing readable. The class is immutable on a bound
 # claim, so moving it again means recreating the claim, as the cutover runbook in
-# docs/longhorn-backup-tiering.md (Moving `livesync-data` onto the weekly tier) did.
+# docs/adr/background/longhorn-backup-tiering.md (Moving `livesync-data` onto the weekly tier) did.
 livesync_k8s_claim: livesync-data
 livesync_k8s_storage_class: longhorn
 livesync_k8s_size: 2Gi

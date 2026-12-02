@@ -64,7 +64,7 @@ metadata) — it survives an in-place upgrade, but that is what a backup must pr
 
 2. Safety net — do both if possible:
    - Confirm a fresh **Longhorn volume backup to B2** completed (Kopia is retired — see
-     `docs/longhorn-backup-tiering.md`). On `daniel-pi`, confirm `pi-peer-backup` ran.
+     `docs/adr/background/longhorn-backup-tiering.md`). On `daniel-pi`, confirm `pi-peer-backup` ran.
    - LVM rollback point (only if the VG has free space):
      ```bash
      sudo vgs                       # look at the VFree column
@@ -160,7 +160,7 @@ metadata) — it survives an in-place upgrade, but that is what a backup must pr
   filled up.)
 - **No snapshot:** reinstall 24.04 (or 22.04) clean, then rebuild. On a cluster node that
   means restoring Longhorn volumes from their B2 backups
-  (`docs/longhorn-disaster-recovery.md`) and re-running `ansible/k3s-bringup.yml` +
+  (`docs/recovery/longhorn-disaster-recovery.md`) and re-running `ansible/k3s-bringup.yml` +
   `ansible/deploy.yml`; on the Pi, `ansible/deploy.yml -e target=daniel-pi`.
 
 ## Follow-ups

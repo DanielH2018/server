@@ -87,7 +87,7 @@ def refuse_stale_code_before_merge(ln: Landing) -> None:
     2026-11-20, against the earlier rule that a landing merges only from the release it ships
     with unless the caller passes `--fresh`: a session's worktree does not follow master, so
     on 2026-11-19 and 2026-11-20 every landing from one paid a refused attempt per PR, and
-    the answer was always the same command with `--fresh`. `docs/landing.md` has the record.
+    the answer was always the same command with `--fresh`. `docs/deploy/landing/landing.md` has the record.
     The re-run happens once. The landing a fresh checkout runs (`CHILD_ENV`) refuses when
     master has moved again, so no landing loops. A lander unit runs a fixed command line, and
     a comparison git could not make proves nothing, so both still refuse.

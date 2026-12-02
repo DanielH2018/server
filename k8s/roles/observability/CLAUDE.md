@@ -23,7 +23,7 @@ It lives in `templates/verify/` and runs `files/observability_verify.py` with `g
 `k8s/roles/observability/tests/test_observability_verify.py` renders it through the
 Job census and fails it on the collector render with its `hostIP` removed.
 
-The working-out lives in `docs/observability-dashboards.md`.
+The working-out lives in `docs/monitoring/observability/observability-dashboards.md`.
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
@@ -132,7 +132,7 @@ narrowed by name, and no collector exports ConfigMap `data`.
 Prometheus sends alerts to the role's Alertmanager and scrapes it as job `alertmanager`, which
 carries no `origin` label, and `ScrapeTargetDown` pages a failed scrape.
 An Alertmanager that crash-loops on `invalid state` after a Longhorn fault has a corrupt
-`nflog` or `silences` file, and `docs/healthchecks-io-deadman.md`, *When Alertmanager fails to
+`nflog` or `silences` file, and `docs/monitoring/alerting/healthchecks-io-deadman.md`, *When Alertmanager fails to
 start*, has the recovery.
 Its config, credentials included, is the `alertmanager-config` Secret, and every Go template
 expression in it sits in a Jinja raw block. Each rule group is a plain-YAML file in
@@ -206,7 +206,7 @@ entry, run the generator, and commit the table and the rule file together. The
 `gen-host-rules` prek hook and
 `scripts/dev/tests/repo_tools/test_gen_host_rules.py::test_the_committed_rule_files_are_the_render_of_their_tables_is_clean`
 fail a rule file that differs from its table. The generator refuses to render while an
-inventory host has no host-table entry, so every host pages for its reconcile and its updates. `docs/host-packages.md` is the
+inventory host has no host-table entry, so every host pages for its reconcile and its updates. `docs/deploy/host-packages.md` is the
 runbook for both pages. `WiredLinkDown` takes one copy per node whose host_vars set
 `k3s_node_static_link`, reading that link's carrier and operstate (#5124).
 `WiredGatewayUnreachable` takes the same nodes and reads the `wired-gateway` check, which pings
@@ -327,7 +327,7 @@ That config travels as the `--custom-resource-state-config` argument, not a Conf
 change to it rolls kube-state-metrics through the apply and adds no key for the rolls-one-workload
 guard to track. A kind added to the config needs `list` and `watch` in the ClusterRole beside it;
 `tests/services/scraping/test_ksm_flux_resource_state.py` fails a kind with no grant.
-`docs/flux-deploy-plane.md` has the labels, and why `suspended` is absent rather than `"false"`.
+`docs/deploy/flux-deploy-plane.md` has the labels, and why `suspended` is absent rather than `"false"`.
 A Kustomization's `content_digest` label is the tag's own rendered-content digest. It is what
 `probe.py health` matches a flux-owned tag's reference time on, because `revision` moves on
 every master commit (#5338).
@@ -343,7 +343,7 @@ OIDC login, keeping the admin form on as the break-glass path; the Authelia clie
 `with_groups` claims policy, or an `admins` user logs in as Viewer behind a green health gate;
 and the client secret is one credential in two SOPS keys, rotated together.
 `tests/services/dashboards/test_grafana_authelia_oidc.py` holds both roles to the three settings
-that are written twice. `docs/observability-dashboards.md` has each rule in full.
+that are written twice. `docs/monitoring/observability/observability-dashboards.md` has each rule in full.
 
 ## Dashboards
 

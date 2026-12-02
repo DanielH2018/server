@@ -60,7 +60,7 @@ Ansible tree by cron and never hand-edited, `docs/adr/` written once and amended
 supersession, and the existing hand-written documents left where they are.
 
 The existing 19 documents do not move. The navigation names them in place, because
-relocating them would break every reference to `docs/secret-rotation.md` and its siblings
+relocating them would break every reference to `docs/deploy/secret-rotation.md` and its siblings
 across `CLAUDE.md`, the role documentation and the skills.
 
 ## Consequences

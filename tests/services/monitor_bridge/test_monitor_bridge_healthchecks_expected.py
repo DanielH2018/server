@@ -5,7 +5,7 @@ It is a literal because the cron variables live in three other roles' defaults, 
 the deploy play cannot read from monitor-bridge's templates. This guard is what stops the
 literal drifting from its sources: each slug's period or cron expression must equal what the
 deadman-cadences fragment assembles from the cron variables. The deadman-graces fragment of
-docs/healthchecks-io-deadman.md renders each slug's schedule type and grace from the same
+docs/monitoring/alerting/healthchecks-io-deadman.md renders each slug's schedule type and grace from the same
 literal, so the doc cannot differ from it.
 
 Run: uv run pytest tests/services/monitor_bridge/test_monitor_bridge_healthchecks_expected.py

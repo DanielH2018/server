@@ -31,7 +31,7 @@ State keys:
     commands: command -> stderr. `sysctl`, `systemd-tmpfiles`, `locale-gen`, `sshd`,
         `fail2ban-client`, `squid` and `rsyslogd` exit 1 with that text.
     ufw: {"active": bool, "rules": [[spec, comment], ...], "fail": ["<argv joined>", ...]}. The
-        stub replays what `ufw` 0.36.2-6 did when measured (docs/host-packages.md, *The ufw
+        stub replays what `ufw` 0.36.2-6 did when measured (docs/deploy/host-packages.md, *The ufw
         arm*): appending a spec that exists relabels it in place, `insert` of one skips, a delete
         with no comment matches any comment, and a delete with another comment matches none.
         "reorder_on_enable" reverses the rules when ufw is enabled. `ufw status` prints only

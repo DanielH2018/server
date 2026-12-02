@@ -33,7 +33,7 @@ LENGTHS = Ratchet(
     path=HERE / "module_length_allowlist.txt",
     unit="code lines",
     remedy=(
-        "Split it where each piece reads alone (docs/python-code-organization.md says "
+        "Split it where each piece reads alone (docs/deploy/ci/python-code-organization.md says "
         "where the pieces go). If every split would leave a piece conjoined with its "
         "parent, list it with a `# conjoined: <why>` reason instead."
     ),

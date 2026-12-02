@@ -13,7 +13,7 @@ a binding or an `is defined` test. A container alias also passes through a part 
 a constant name, and a set-bound literal one is accepted at an `{% if %}`. Every other
 enclosing node refuses it, so each use yields at most one refusal.
 
-`docs/homelab-render.md` is the operator's page, and
+`docs/deploy/homelab-render.md` is the operator's page, and
 `docs/archive/render/r2-secret-placeholders.md` the plan.
 """
 

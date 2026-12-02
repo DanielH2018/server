@@ -1,7 +1,7 @@
 """The review pipeline a `launch --review` batch runs in place of a single `claude -p`.
 
 WHY. Without this module a fan-out batch implements, tests, opens its PR and lands it in one
-context, and no other context reads the change (`docs/failure-classes.md` class 1, "Findings get an
+context, and no other context reads the change (`docs/claude/review/failure-classes.md` class 1, "Findings get an
 adversarial pass; fixes get none"). This module puts a separate review between the PR and the
 landing. The lint and test checks that finish in seconds stay with the implementer; only the
 slow model review moves here.

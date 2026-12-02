@@ -38,7 +38,7 @@ NO_FUTURE_ANNOTATIONS = Census(
     reason=(
         "On the repo's uv interpreter (3.14) PEP 649 already defers annotation evaluation, "
         "so `from __future__ import annotations` is dead weight, and half a directory "
-        "carrying it is how the convention drifts (docs/python-code-organization.md). "
+        "carrying it is how the convention drifts (docs/deploy/ci/python-code-organization.md). "
         "Code that runs on a pod image's python is exempt: see the DECIDED marker."
     ),
     files=_uv_run_modules,

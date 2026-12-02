@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Copy each finding's `domain/<name>` label into its Domain issue field.
 
-Slice 1 of `docs/github-label-audit.md`. It reads what the backlog page renders, the open
+Slice 1 of `docs/claude/review/github-label-audit.md`. It reads what the backlog page renders, the open
 findings and the closed ones it lists, and sets Domain on each issue that carries a `domain/`
 label and holds no Domain value yet. A run that stops partway is repaired by running it again,
 because a filled issue is skipped, and a failed write exits non-zero with gh's error.

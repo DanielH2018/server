@@ -1,6 +1,6 @@
 """The AST detector behind the census row that sends every read of the inventory through `lib.estate`.
 
-ADR-0042 moves the inventory's files (`docs/variable-layout-migration.md`), so a module that
+ADR-0042 moves the inventory's files (`docs/adr/background/variable-layout-migration.md`), so a module that
 opens one by path breaks at the move and reads nothing after it. A read is a call that takes an
 inventory path, or a path under it, as its receiver or an argument: `load_yaml(ESTATE_VARS)`,
 `HOST_VARS.glob("*.yml")`, `vars_of(HOST_VARS / "daniel-pi" / "vars.yml")`. A call that only names the path,

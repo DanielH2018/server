@@ -1,5 +1,5 @@
 # daniel-box's daily secret-rotation audit as a packaged timer, gated on `has_gitops`, which is
-# true on daniel-box alone. It loads no credential. Nothing here rotates a secret: docs/secret-rotation.md
+# true on daniel-box alone. It loads no credential. Nothing here rotates a secret: docs/deploy/secret-rotation.md
 # has the tiers and each one's runbook.
 #
 # - homelab-secret-rotation-audit, daily 08:30: scripts/secrets_mgmt/secret_rotation.py audit

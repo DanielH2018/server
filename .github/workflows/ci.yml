@@ -102,7 +102,7 @@ jobs:
   # push-only except this job, so there is no push-only job to keep running.
   #
   # A landing batch tests up to four PRs stacked on master in one run, and that run records a
-  # tested tree on each PR's head (`docs/ci-throughput.md`, slice B3). The landing then labels
+  # tested tree on each PR's head (`docs/deploy/ci/ci-throughput.md`, slice B3). The landing then labels
   # each PR and marks it ready. The run that starts asks `tested_tree.py prove-head` whether
   # the head carries a record, and skips as a proven push does. The label only decides
   # whether this job takes a runner: an unlabelled PR run pays nothing for the proof, and a
@@ -1088,7 +1088,7 @@ jobs:
           EVENT: ${{ github.event_name }}  # via env, never interpolated into the shell
           CASE_INPUTS: |
             hosts/_example/vars.yml
-            docs/host-packages.md
+            docs/deploy/host-packages.md
             hosts/bootstrap-host.sh
             hosts/lib/tests/container/
             scripts/validate/host_package_cases.py
@@ -1491,7 +1491,7 @@ jobs:
   #
   # The job skips when the build has no work for it (`run-cases`), so it takes no runner on a PR
   # that touches no host input. A full run is more jobs than the account's 20-job cap, and a
-  # job that only skips its steps still waits for a slot (docs/ci-throughput.md).
+  # job that only skips its steps still waits for a slot (docs/deploy/ci/ci-throughput.md).
   #
   # The budget matches the legs', because a Dockerfile PR builds the image here too.
   k3s_download:
@@ -1694,7 +1694,7 @@ jobs:
 
       # A landing batch is a pull request from a `queue/` branch of this repository that holds
       # up to four PRs stacked on master, and this run is the one run they share
-      # (`docs/ci-throughput.md`, slice B3). `tested_tree.py record-batch` reads the members'
+      # (`docs/deploy/ci/ci-throughput.md`, slice B3). `tested_tree.py record-batch` reads the members'
       # numbers from the PR's body, stacks their heads on this run's base itself, and records a
       # tree on each head only when the last stacked tree is the tree this run tested. The
       # body travels in the environment, because it is free text.

@@ -1,4 +1,4 @@
-"""Run the stop conditions of `docs/longhorn-upgrade.md` in order, exit code naming the first failure.
+"""Run the stop conditions of `docs/recovery/upgrades/longhorn-upgrade.md` in order, exit code naming the first failure.
 
 Longhorn supports no downgrade, so the backup is the whole safety net and the runbook's gate section
 is what proves the net is there. Each is a verdict over what the cluster or the drill answered, the
@@ -69,7 +69,7 @@ from lib.longhorn_lib import longhorn_backups
 from lib.longhorn_lib import longhorn_restore_drill_stamps as drill_stamps
 
 CLUSTER = "prod"
-RUNBOOK = "docs/longhorn-upgrade.md"
+RUNBOOK = "docs/recovery/upgrades/longhorn-upgrade.md"
 
 MAX_AGE_KEY = "k3s_longhorn_restore_drill_max_age_days"
 NAMESPACE_KEY = "k3s_longhorn_restore_drill_namespace"

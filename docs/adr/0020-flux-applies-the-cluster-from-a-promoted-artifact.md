@@ -116,7 +116,7 @@ their objects carry the tag's name and no emptied template reaches them at a ret
 
 - A promotion that fails its verification makes `promote`'s `settle` job write `DEPLOY_HOLD`,
   and `land.sh` ends `deploy-failed` with cause `promote-held`. Clearing the hold is the
-  operator's decision (`docs/landing.md`).
+  operator's decision (`docs/deploy/landing/landing.md`).
 - `promote.py` refuses a bundle that loses an object no `Removes-Object` trailer declares
   (`scripts/deploy_tools/object_loss.py`).
 - `promote` defers a promotion that the weekly reboot window would cut short
@@ -164,14 +164,14 @@ it re-reads `homelab`. A move to a descendant of R may be a supersession, so the
 on.
 
 **Deploys depend on GitHub and GHCR.** The artifact lives in GHCR and `promote` runs in GitHub
-Actions. Break-glass promotion covers an outage of either (`docs/break-glass.md`). It needs an
+Actions. Break-glass promotion covers an outage of either (`docs/recovery/break-glass.md`). It needs an
 operator-held key pair and keeps the in-cluster registry in service. The `flux-deletion-drill`
-workflow runs a break-glass case with a throwaway key, and `docs/break-glass.md` states which steps the
+workflow runs a break-glass case with a throwaway key, and `docs/recovery/break-glass.md` states which steps the
 drill never runs.
 
 **Flux's controllers and CRDs are something to upgrade.** Renovate opens a manual pull request
 for each `fluxcd/flux2` release, because the vendored install needs regenerating
-(`docs/flux-deploy-plane.md`, *Upgrading Flux*). At the time of this decision the Flux release
+(`docs/deploy/flux-deploy-plane.md`, *Upgrading Flux*). At the time of this decision the Flux release
 in use listed Kubernetes up to 1.36 while the cluster ran 1.37. The operator accepted that gap
 on 2026-10-12.
 

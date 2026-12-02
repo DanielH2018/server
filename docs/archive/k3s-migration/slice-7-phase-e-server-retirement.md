@@ -79,5 +79,5 @@ terraria-stats, unbound (pihole's upstream, retires with it), homelab-mcp (Phase
 everything on the Pi.
 
 Interleaved in the same window but tracked separately: the B2 tiering rework, kopia B2
-deletion, and Longhorn re-arm (`docs/longhorn-backup-tiering.md`,
-`docs/longhorn-disaster-recovery.md`, `backup-consolidation-longhorn.md`).
+deletion, and Longhorn re-arm (`docs/adr/background/longhorn-backup-tiering.md`,
+`docs/recovery/longhorn-disaster-recovery.md`, `backup-consolidation-longhorn.md`).
