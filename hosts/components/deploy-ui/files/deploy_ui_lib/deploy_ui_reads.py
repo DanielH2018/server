@@ -27,6 +27,8 @@ _PR_RE = re.compile(r"--pr\s+(\d+)")
 _TAGS_RE = re.compile(r"--tags[= ]+(\S+)")
 # `grep` is whoever is looking for a run, not a run.
 _NOT_A_RUN = re.compile(r"^grep\b")
+# `land.sh --status` lands nothing: it is the daemon's own read of the landing queue.
+_STATUS_READ = re.compile(r"\s--status\b")
 
 
 @dataclass(frozen=True)
@@ -133,7 +135,11 @@ def parse_fuser(text: str) -> dict[str, set[int]]:
 
 
 def _is_run(args: str) -> bool:
-    return bool(_RUN_RE.search(args)) and not _NOT_A_RUN.search(args)
+    return (
+        bool(_RUN_RE.search(args))
+        and not _NOT_A_RUN.search(args)
+        and not _STATUS_READ.search(args)
+    )
 
 
 def runs(

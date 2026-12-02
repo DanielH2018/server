@@ -63,7 +63,9 @@ descriptor, so the holder comes from fuser and only the waiter from `/proc/locks
 row (`hosts/components/deploy-ui/tests/test_deploy_ui_reads.py::test_runs_fold_each_family_to_its_root_is_clean`).
 A holder that is not a landing, such as `homelab-checkout-sync` on the tree lock, is a `lock`
 row rather than nothing (`hosts/components/deploy-ui/tests/test_deploy_ui_reads.py::test_runs_bare_lock_holder_is_a_row_is_clean`).
-A `grep` for a run is not a run (`hosts/components/deploy-ui/tests/test_deploy_ui_reads.py::test_runs_ignore_grep_shells_is_flagged`). fuser lists only processes whose `/proc/<pid>/fd` this
+A `grep` for a run is not a run (`hosts/components/deploy-ui/tests/test_deploy_ui_reads.py::test_runs_ignore_grep_shells_is_flagged`).
+Neither is the daemon's own `land.sh --status` read, which lands nothing
+(`hosts/components/deploy-ui/tests/test_deploy_ui_reads.py::test_runs_ignore_the_daemons_own_status_read_is_flagged`). fuser lists only processes whose `/proc/<pid>/fd` this
 user can read; every landing here runs as `{{ sys_user }}`, the daemon's own user.
 
 A landing row carries its PR's title. A landing merges its PR mid-run, which drops it from

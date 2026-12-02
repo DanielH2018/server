@@ -88,6 +88,15 @@ def test_runs_ignore_grep_shells_is_flagged():
     assert not {412, 7000} & set(_rows())
 
 
+def test_runs_ignore_the_daemons_own_status_read_is_flagged():
+    # fact: hosts/components/deploy-ui/CLAUDE.md#In flight
+    ps = (
+        " 8000     1     1 uv run python scripts/deploy_tools/land.py --status\n"
+        " 8001  8000     1 /x/python3 scripts/deploy_tools/land.py --status\n"
+    )
+    assert reads.runs(reads.parse_ps(ps), {}, {}) == []
+
+
 def test_parse_fuser_pairs_each_held_path_with_its_pids_is_clean():
     text = "/var/lock/a.lock: 10 11\n/var/lock/c.lock:  12\n"
     assert reads.parse_fuser(text) == {

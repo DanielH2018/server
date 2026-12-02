@@ -54,12 +54,15 @@ class StatusRun:
     Attributes:
         calls: how many `--status` reads ran.
         fails: an exit code to answer the read with instead, or 0.
+        ps: what `ps` prints.
     """
 
     def __init__(self, lock_dir) -> None:
-        self.lock_dir, self.calls, self.fails = lock_dir, 0, 0
+        self.lock_dir, self.calls, self.fails, self.ps = lock_dir, 0, 0, ""
 
     def __call__(self, argv, **_kw) -> subprocess.CompletedProcess:
+        if argv[0] == "ps":
+            return subprocess.CompletedProcess(argv, 0, self.ps, "")
         if tuple(argv) != states.STATUS:
             return subprocess.CompletedProcess(
                 argv, 0, "[]" if argv[0] == "gh" else "", ""
@@ -163,10 +166,13 @@ def test_a_cached_read_still_counts_each_landings_time_in_state_is_clean(
 def test_a_failed_status_read_is_named_and_leaves_the_runs_up_is_flagged(app):
     # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
     app.run.fails = 1
+    app.run.ps = " 4321     1   125 /x/python3 scripts/deploy_tools/land.py --pr 1543\n"
     got = _inflight(app)
     assert "land.sh exited 1: no /proc/locks" in got["landings_unavailable"]
     assert (got["landings"], got["turn"], got["stages"]) == ([], None, [])
-    assert got["runs"] == []
+    assert [(r["pid"], r["kind"], r["pr"]) for r in got["runs"]] == [
+        (4321, "land", "1543")
+    ]
 
 
 def test_output_that_is_not_a_status_is_named_not_shown_empty_is_flagged():
