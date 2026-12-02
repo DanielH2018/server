@@ -772,6 +772,18 @@ wheels = [
 ]
 
 [[package]]
+name = "mkdocs-redirects"
+version = "1.2.2"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "mkdocs" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/f1/a8/6d44a6cf07e969c7420cb36ab287b0669da636a2044de38a7d2208d5a758/mkdocs_redirects-1.2.2.tar.gz", hash = "sha256:3094981b42ffab29313c2c1b8ac3969861109f58b2dd58c45fc81cd44bfa0095", size = 7162, upload-time = "2024-11-07T14:57:21.109Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/c4/ec/38443b1f2a3821bbcb24e46cd8ba979154417794d54baf949fefde1c2146/mkdocs_redirects-1.2.2-py3-none-any.whl", hash = "sha256:7dbfa5647b79a3589da4401403d69494bd1f4ad03b9c15136720367e1f340ed5", size = 6142, upload-time = "2024-11-07T14:57:19.143Z" },
+]
+
+[[package]]
 name = "nodeenv"
 version = "1.12.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1248,6 +1260,7 @@ lint = [
     { name = "actionlint-py" },
     { name = "claude-worktree" },
     { name = "mkdocs-material" },
+    { name = "mkdocs-redirects" },
     { name = "pyright", extra = ["nodejs"] },
     { name = "ruff" },
     { name = "rumdl" },
@@ -1290,6 +1303,7 @@ lint = [
     { name = "actionlint-py" },
     { name = "claude-worktree", git = "https://github.com/DanielH2018/dotfiles?subdirectory=home%2Fdot_local%2Fshare%2Fclaude-worktree&rev=c3208ec44ef0c582635ac6c888dc4e0388e1aac6" },
     { name = "mkdocs-material", specifier = ">=9.5" },
+    { name = "mkdocs-redirects", specifier = "==1.2.2" },
     { name = "pyright", extras = ["nodejs"], specifier = "==1.1.414" },
     { name = "ruff", specifier = ">=0.16" },
     { name = "rumdl", specifier = "==0.3.10" },

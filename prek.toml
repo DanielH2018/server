@@ -753,8 +753,8 @@ id = "vale"
 name = "Prose style (Vale, scoped to ADRs, top-level docs pages and generated fragments)"
 entry = "scripts/validate/vale.sh"
 language = "system"
-# docs/[^/]+\.md is every top-level page and nothing below it, which is what keeps
-# docs/archive/ and docs/reference/ out. See .vale.ini for why each is excluded.
+# Every hand-written page at any depth. The lookahead keeps out docs/archive/ and docs/reference/
+# (see .vale.ini for why), the slice plans, and docs/assets/ except its fragments.
 #
 # DECIDED: the generated fragments under docs/assets/generated/fragments/ are linted here,
 # although the docs-refresh cron commits them with hooks running. The operator chose this so
@@ -762,7 +762,7 @@ language = "system"
 # `vale docs` run. The cost is accepted: a Vale error in a fragment
 # aborts the cron's commit, and its commit-failure stamp reports DOWN on every run until the
 # generator in scripts/docs/gen_doc_fragments.py is fixed. docs/reference/ stays out.
-files = "^(docs/adr/.*\\.md|docs/[^/]+\\.md|docs/assets/generated/fragments/[^/]+\\.md)$"
+files = "^(docs/(?!(?:archive|reference|assets|target-architecture)/).+\\.md|docs/assets/generated/fragments/[^/]+\\.md)$"
 
 # A broken include, a nav entry pointing at a deleted page or a dead link is otherwise caught only
 # by the docs-refresh cron.
