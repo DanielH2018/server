@@ -96,7 +96,6 @@ from deploy_tools.land_lib.batch_members import (
     TurnGivenBack,
     answer,
     choose,
-    kind_of,
 )
 from deploy_tools.land_lib.core import queue_machine
 from deploy_tools.land_lib.core.queue_state import (
@@ -369,7 +368,7 @@ def start_ahead(
                 tip = next_grant.read(turn.line_of(ln))
                 queue = replace(queue, ahead=tip.prs if tip else ())
             elif grants == [ReadKind(queue.me)]:
-                kind, _ = kind_of(ln, me.head)
+                kind, _ = slots.kind_of(ln, me.head)
                 queue = replace(queue, me=replace(queue.me, kind=kind))
             elif grants == [Read(Fact.JOBS)] and tip:
                 queue = replace(queue, jobs=next_grant.jobs_in_flight(ln, tip))

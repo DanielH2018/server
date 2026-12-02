@@ -17,6 +17,8 @@ Each state change writes two records:
 - **A transition line**, logfmt through `Tools.logger`:
   `event=land_transition pr=<n> from=<state> to=<state> at=<epoch seconds> verdict=<v>`.
   `from` is empty for the first state, and only the line into `verdict` names a verdict.
+  A line into `queued` ends with `kind=<k>`, the PR's `queue_state.Kind` at the head that
+  asks, once the merge wait has read it (`merge.take`). The replay simulator reads it.
   The event is not named `landing...`, because the Landings board selects its lines with
   `|= "event=landing"`, which would count each transition as a landing.
 
@@ -36,6 +38,7 @@ from typing import Protocol
 
 from deploy_tools.land_lib import line
 from deploy_tools.land_lib.core.landing_state import State
+from deploy_tools.land_lib.core.queue_state import Kind
 from deploy_tools.land_lib.outcome import say
 
 from lib import host_modules
@@ -47,8 +50,13 @@ CHECKS = "checks finished"
 KUSTOMIZATIONS = "Kustomizations ready"
 
 
-def transition_line(pr: str, before: str, after: str, at: float, verdict: str) -> str:
-    """The logfmt line for a move from `before` ("" for none) to `after` at `at` epoch seconds."""
+def transition_line(
+    pr: str, before: str, after: str, at: float, verdict: str, kind: Kind | None = None
+) -> str:
+    """The logfmt line for a move from `before` ("" for none) to `after` at `at` epoch seconds.
+
+    `kind`, when given, ends the line as `kind=<value>`.
+    """
     fields = {
         "event": EVENT,
         "pr": pr or "unknown",
@@ -57,6 +65,8 @@ def transition_line(pr: str, before: str, after: str, at: float, verdict: str) -
         "at": f"{at:.3f}",
         "verdict": verdict,
     }
+    if kind is not None:
+        fields["kind"] = kind.value
     return logfmt(fields)
 
 
@@ -81,6 +91,10 @@ class Boundaries(Protocol):
 class Transitions:
     """The states one landing has entered, and the writer of both records at each change.
 
+    Attributes:
+        kind: What the PR changes at the head that asks for the turn next, which the line
+            into `queued` names; None until the merge wait reads it.
+
     Args:
         pr: The PR the landing lands.
         tools: The landing's `Tools`. None writes nothing, for a batch member, whose own
@@ -100,6 +114,7 @@ class Transitions:
         self._progress: Progress | None = None
         self._verdict = ""
         self._reason = ""
+        self.kind: Kind | None = None
 
     def enter(self, state: State, reason: str = "") -> None:
         """Move into `state`, unless the landing is already in it or has its verdict.
@@ -134,7 +149,10 @@ class Transitions:
             self._history.append((before, self._since))
         self.state, self._since = state, tools.now()
         self._progress, self._verdict, self._reason = None, verdict, reason
-        text = transition_line(self._pr, before or "", state, self._since, verdict)
+        kind = self.kind if state is State.QUEUED else None
+        text = transition_line(
+            self._pr, before or "", state, self._since, verdict, kind
+        )
         with contextlib.suppress(Exception):
             tools.logger(text)
         self._write()

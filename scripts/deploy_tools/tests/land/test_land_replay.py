@@ -12,6 +12,7 @@ import pytest
 
 from deploy_tools import land_replay
 from deploy_tools.land_lib.core import queue_machine
+from deploy_tools.land_lib.core.queue_state import Kind
 from deploy_tools.land_lib.ledger import Ledger, annotation_line
 from deploy_tools.land_lib.sim import records, simulator
 from deploy_tools.land_lib.transitions import transition_line
@@ -19,19 +20,32 @@ from lib.exit_codes import FAILED, OK, TEMP_FAIL
 
 TICKETS = simulator.POLICIES[0]
 RACE = next(p for p in simulator.POLICIES if not p.tickets)
+SERIAL_LAST = next(p for p in simulator.POLICIES if p.serial_last)
 
 
-def _landing(pr: str, *steps: tuple[str, float], host: str = "daniel-box") -> list[str]:
-    """The journal lines of one landing that moves through `steps`, each a state and its time."""
+def _landing(
+    pr: str,
+    *steps: tuple[str, float],
+    host: str = "daniel-box",
+    kind: Kind | None = None,
+) -> list[str]:
+    """The journal lines of one landing that moves through `steps`, each a state and its time.
+
+    `kind` goes on each line into Queued, as a landing names it.
+    """
     moves = pairwise([("", steps[0][1]), *steps])
     return [
         f"{at:.6f} {host} landing-annotation[1]: "
-        + transition_line(pr, before, after, at, "")
+        + transition_line(
+            pr, before, after, at, "", kind if after == "queued" else None
+        )
         for (before, _), (after, at) in moves
     ]
 
 
-def _held(pr: str, asked: float, taken: float, released: float) -> list[str]:
+def _held(
+    pr: str, asked: float, taken: float, released: float, kind: Kind | None = None
+) -> list[str]:
     """A landing with a green head: it waits, takes the turn and merges, with no run in it."""
     return _landing(
         pr,
@@ -41,10 +55,13 @@ def _held(pr: str, asked: float, taken: float, released: float) -> list[str]:
         ("merging", released - 5),
         ("merged", released),
         ("verdict", released + 60),
+        kind=kind,
     )
 
 
-def _draft(pr: str, asked: float, taken: float, released: float) -> list[str]:
+def _draft(
+    pr: str, asked: float, taken: float, released: float, kind: Kind | None = None
+) -> list[str]:
     """A landing that runs its draft's CI in the turn, then merges."""
     return _landing(
         pr,
@@ -55,6 +72,7 @@ def _draft(pr: str, asked: float, taken: float, released: float) -> list[str]:
         ("merging", released - 10),
         ("merged", released),
         ("verdict", released + 60),
+        kind=kind,
     )
 
 
@@ -211,6 +229,71 @@ def test_a_holder_stacks_the_waiting_drafts_up_to_the_policys_batch():
     two = simulator.Policy("tickets-2", max_stacked=2)
     assert _takes(DRAFTS, TICKETS)[1] == ("10011", 100, ("10012", "10013"))
     assert _takes(DRAFTS, two)[1:] == [("10011", 100, ("10012",)), ("10013", 420, ())]
+
+
+def test_a_landing_has_the_kind_its_queued_line_names_and_other_when_none_does():
+    lines = [*_held("10010", 0, 0, 100, Kind.K8S), *_held("10011", 10, 100, 130)]
+    assert [la.kind for la in records.landings(lines, -10, 10_000)] == [
+        Kind.K8S,
+        Kind.OTHER,
+    ]
+
+
+def test_a_holder_stacks_no_serial_draft():
+    lines = [
+        *_held("10010", 0, 0, 100),
+        *_draft("10011", 10, 100, 400),
+        *_draft("10012", 20, 410, 700, Kind.SERIAL),
+        *_draft("10013", 30, 710, 1000),
+    ]
+    assert _takes(lines, TICKETS)[1] == ("10011", 100, ("10013",))
+
+
+# 10010 holds until 100. The serial 10021 asks before the green head 10022 does.
+SERIAL_FIRST = [
+    *_held("10010", 0, 0, 100),
+    *_held("10021", 10, 100, 130, Kind.SERIAL),
+    *_held("10022", 20, 130, 160),
+]
+
+
+def test_serial_last_takes_a_serial_pr_after_the_landings_that_asked_behind_it():
+    assert [pr for pr, _, _ in _takes(SERIAL_FIRST, TICKETS)] == [
+        "10010",
+        "10021",
+        "10022",
+    ]
+    assert _takes(SERIAL_FIRST, SERIAL_LAST)[1:] == [
+        ("10022", 110, ()),
+        ("10021", 160, ()),
+    ]
+
+
+def test_a_serial_pr_yields_to_a_draft_where_schedule_bars_its_merge():
+    # 10021 yielded to the draft 10022 at 105 and asked again at 400: the replay drops that
+    # ask, gives the turn back at its own take at 100, and asks again once the line is empty.
+    lines = [
+        *_held("10010", 0, 0, 100),
+        *_landing(
+            "10021",
+            ("armed", 9),
+            ("queued", 10),
+            ("holding", 100),
+            ("yielded", 105),
+            ("queued", 400),
+            ("holding", 400),
+            ("merging", 425),
+            ("merged", 430),
+            ("verdict", 490),
+            kind=Kind.SERIAL,
+        ),
+        *_draft("10022", 20, 105, 400),
+    ]
+    assert [(pr, taken) for pr, taken, _ in _takes(lines, TICKETS)] == [
+        ("10010", 0),
+        ("10022", 110),
+        ("10021", 430),
+    ]
 
 
 WINDOW = ["--since", "1969-12-31T23:00", "--until", "1970-01-01T01:00"]

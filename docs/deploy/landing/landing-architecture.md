@@ -491,8 +491,11 @@ every one after every step.
 - **Replay simulation.** `scripts/deploy_tools/land_replay.py` reads a window's transition
   records from Loki, both hosts' at once, and `land_lib/sim/simulator.py` replays them through
   `schedule` under each policy in its `POLICIES`. The policies are tickets with batches of 6
-  and of 4, the race, grants a daemon pushes, and pipelining with and without the cap on
-  concurrent jobs. Each row reports the total turn
+  and of 4, the race, grants a daemon pushes, pipelining with and without the cap on
+  concurrent jobs, and serial-last, which orders a serial PR behind every other landing in
+  the line. Each landing carries the `Kind` its line into `queued` names, so a holder stacks
+  no serial draft, and the replay asks `schedule` for each holder's merge to decide a serial
+  PR's yield to the line. Each row reports the total turn
   wait and its percentiles, the percentiles of each landing's time from its first ask to its
   merge, the merges an hour, the peak of concurrent CI jobs and the poll gap. The time to the
   merge is the figure to compare. A policy that only lets a landing take the turn sooner, as
@@ -713,7 +716,8 @@ The transition writer of slice 1, `land_lib/transitions.py`, has two outputs.
   `ubuntu` and `claude` has one record from each. The reader takes the newest `since`.
   Removing old records is the reader's job.
 - **A transition record in syslog**, one logfmt line under the `landing-annotation` tag:
-  `event=land_transition pr from to at verdict`. Loki keeps it, and `pipeline_timeline.py`
+  `event=land_transition pr from to at verdict`, and `kind` on a line into `queued`. Loki
+  keeps it, and `pipeline_timeline.py`
   can read it. The event is not named `landing...`, because every Landings board query
   selects `|= "event=landing"`.
 
@@ -796,8 +800,11 @@ exercise. Order is middle-out: the contract and the model first, then the code b
    stacked k8s draft read the window twice, and a serial PR inside the window read the
    slots twice.
 1. **Replay simulator** ([#10576](https://github.com/DanielH2018/server/issues/10576)), built.
-   It compares batch size, tickets against the race, pushed grants and pipelining on a
-   recorded window, and reports the peak of concurrent CI jobs. Tickets merged at 14:52 UTC
+   It compares batch size, tickets against the race, pushed grants, pipelining and
+   serial-last on a recorded window, and reports the peak of concurrent CI jobs. A record
+   written before the line into `queued` named the PR's kind reads every landing as
+   `Kind.OTHER`, so on such a window serial-last replays as tickets do
+   ([#10734](https://github.com/DanielH2018/server/issues/10734)). Tickets merged at 14:52 UTC
    on 2026-11-28, so that day replays as two windows:
     - Before 14:52 the race ran, and `race-6` replays 1710 s of turn wait against the
       ledger's 1620 s, over 20 landings.
