@@ -55,6 +55,7 @@ its `containers_list` entry is in `k8s/services.yml`.
   net dissolved with the Docker copy.
 
 ## Notable
+
 - Extensions are downloaded at build time (Open VSX + MS Marketplace) into `/opt/vsix`;
   `extensions.sh` installs them into /config on container start. **Every build input is
   pinned** (2026-09-21, #2149): the base image by digest, each extension by version + sha256
@@ -129,4 +130,5 @@ its `containers_list` entry is in `k8s/services.yml`.
   the context (`k8s/roles/image-builder/CLAUDE.md`).
 
 ## Editing
+
 - Image: `templates/Dockerfile.j2`, `files/extensions.sh` · Workload: `k8s/roles/code-server/`

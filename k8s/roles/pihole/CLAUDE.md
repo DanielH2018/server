@@ -28,6 +28,7 @@ continuity (`tests/services/network/test_pihole_redundancy.py::test_two_instance
   `gravity.db` from `pihole_k8s_adlists`, `pihole.toml` from the `FTLCONF` env, `pihole-FTL.db` is query history, not state.
 
 ## Notable
+
 - **Blocklist state is declared, not volume-seeded.** `pihole_k8s_adlists` and
   `pihole_k8s_regex_deny` are the declaration, and `templates/verify/gravity.yaml.j2` reconciles
   them into each FTL. `pihole-FTL.db` moves on every DNS query, so a coexistence seed could never
@@ -136,4 +137,5 @@ continuity (`tests/services/network/test_pihole_redundancy.py::test_two_instance
   pin both renders.
 
 ## Editing
+
 Adlists/regex: `k8s/roles/pihole/defaults/main.yml`.

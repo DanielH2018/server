@@ -34,6 +34,7 @@ conventions.
   checksum the renderer stamps on each `manifests_extra_rollouts` entry (below) rolls the pods.
 
 ## Notable
+
 - Renders **two** Deployments (`cloudflare-ddns-direct`, `cloudflare-ddns-proxied`), neither
   named after the service.
   `k8s/roles/cloudflare-ddns/defaults/main.yml:manifests_extra_rollouts` names both explicitly,
@@ -43,7 +44,6 @@ conventions.
   `manifests_extra_rollouts` leaves both pods running on the stale token (found 2026-08-30,
   both monitors DOWN behind a green deploy).
 - Neither Deployment pushes a heartbeat, so the rules below are the only watch on them.
-
 - favonia's image serves no metrics, so two rule families watch it and page since M6 batch B7's Cutover-1b.
   `CloudflareDdnsUnavailable` in observability's `pods` group
   (`k8s/roles/observability/files/rules/pods.yaml`) reads each Deployment's available
@@ -53,6 +53,7 @@ conventions.
   because both containers are named `cloudflare-ddns`.
 
 ## Editing
+
 - Manifests: `k8s/roles/cloudflare-ddns/templates/deployment-direct.yaml.j2`,
   `k8s/roles/cloudflare-ddns/templates/deployment-proxied.yaml.j2`, and the Secret in
   `k8s/roles/cloudflare-ddns/defaults/main.yml:render_secrets`.

@@ -64,6 +64,7 @@ gone, and only git history has it; `containers/n8n/data` is on disk.
   carries deploy metadata only.
 
 ## Notable
+
 - **`n8n-runners` executes arbitrary workflow code** — the resource cap on it is the main DoS
   guard. It reaches the broker at `n8n:5679` over the pod network, using
   `n8n_runner_auth_token` behind the `n8n-broker` NetworkPolicy.
@@ -115,5 +116,6 @@ carries the registry commands for resolving one.
 if a version decreases with no `DOWNGRADE-ACK:` note; what it forbids is a SILENT decrease.
 
 ## Editing
+
 - Images: `k8s/roles/n8n/templates/Dockerfile.j2`, `k8s/roles/n8n/templates/Dockerfile-runners.j2`
-  + `k8s/roles/n8n/templates/config/n8n-task-runners.json.j2`
+  - `k8s/roles/n8n/templates/config/n8n-task-runners.json.j2`

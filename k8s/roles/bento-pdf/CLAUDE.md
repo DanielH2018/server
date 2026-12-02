@@ -23,6 +23,7 @@ conventions.
   `*.local.<domain>` wildcard cert covers it; a nested label would not.
 
 ## Notable
+
 - `k8s/roles/bento-pdf/defaults/main.yml:bento_pdf_k8s_uid`, 101, matches the upstream
   nginx-unprivileged image's own UID, and is also used as `fsGroup` for nginx's `emptyDir`
   scratch dirs (`k8s/roles/bento-pdf/templates/deployment.yaml.j2`). An `emptyDir` has no mode
@@ -32,6 +33,7 @@ conventions.
   difference between the two was never the image. #2385 deleted that role from the tree.
 
 ## Editing
+
 - Manifests: `templates/deployment.yaml.j2`. The Service and the IngressRoute come from the
   shared `k8s/templates/service-default.yaml.j2` and
   `k8s/templates/ingressroute-default.yaml.j2`, which this role ships no template for —

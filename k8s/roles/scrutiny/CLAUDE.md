@@ -56,6 +56,7 @@ SMART trend history (`k8s/roles/scrutiny/templates/web.yaml.j2`,
   its credentials only at first-run setup.
 
 ## Notable
+
 - **`networkpolicy-influxdb.yaml.j2` ships in THIS role, not in netpol-baseline** (#1620).
   scrutiny-web EXITS rather than degrades when InfluxDB is unreachable: it calls
   `/api/v2/setup` during AppEngine.Setup and `panic(err)`s on a connection error instead of

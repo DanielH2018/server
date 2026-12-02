@@ -42,6 +42,7 @@ conventions.
   <key>` names every role that reads it.
 
 ## Where the config lives
+
 All of it renders into one Secret (`k8s/roles/homepage/templates/config-secret.yaml.j2`). The
 `seed-config` initContainer mounts it read-only and copies it into the writable emptyDir the app
 reads as `/app/config` (`k8s/roles/homepage/templates/deployment.yaml.j2`):

@@ -37,8 +37,10 @@ and contract unchanged.
   renderer stamps on the Deployment rolls the pod.
 
 ## Autonomous-role contract (it changes state with no human in the loop)
+
 This is a **change-producing autonomous role**, so its authority is written down and a change
 here must satisfy this summary.
+
 - **Scope / exclusions:** *arr queue remediation and fake-remux replacement, and nothing else.
   **Never** a delete before the replacement is ffprobe-verified genuine
   (`hosts/components/fake-remux/tests/test_fake_remux_replace_logic.py::test_advance_fake_replacement_blocklists_and_retries_original_untouched`),
@@ -69,6 +71,7 @@ here must satisfy this summary.
   run's outcomes (`outcomes.jsonl`, the Discord log).
 
 ## Two actuator planes (the load-bearing design point — don't merge them)
+
 1. **Containerized HTTP-API plane** — the zero-privilege sidecar (`files/autofix.py`), which
    polls the *arr queues and auto-blocklists stuck or poisoned items. **LIVE
    (`DRY_RUN=false`)** since 2026-07-06, bounded by `GRACE_CYCLES=3`,
@@ -93,6 +96,7 @@ here must satisfy this summary.
 `CLIENT_ERROR_PATTERNS`, the tunables and the policy file's selection knobs.
 
 ## Notable
+
 - **The cycle's verdict is exported** (M6 batch B7). `files/autofix.py` serves
   `homelab_check_success`, `homelab_check_last_run_timestamp_seconds` and
   `homelab_check_deadline_seconds`, labelled `check="arr-autoblock"`, on
@@ -111,6 +115,7 @@ here must satisfy this summary.
   and targets were surveyed and refused (`docs/autofix-bridge-actuators.md`).
 
 ## Editing & testing
+
 - Sidecar: `files/autofix.py`, mounted from a ConfigMap along with monitor-bridge's
   `bridge/common.py` and crowdsec's `jobs_metrics.py`, the check exporter
   (`defaults/main.yml`'s `autofix_bridge_modules` names all three). **Never fork a second copy of any of them here** —

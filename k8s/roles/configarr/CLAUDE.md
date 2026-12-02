@@ -7,6 +7,7 @@ profiles the retired `recyclarr` role synced, plus Sonarr's "Anime" profile
 (`k8s/roles/configarr/templates/config/config.yml.j2`).
 
 ## Why the Anime local CFs exist
+
 Sonarr parses quality and codec from the release **title** at grab time, so no codec custom
 format can catch a title that lies, and the only pre-grab lever is **release-group
 reputation**.
@@ -78,14 +79,17 @@ x265 re-encode instead, which made Jellyfin buffer and seek slowly.
   the Jobs labelled `app=configarr`, so that label would make it judge its own runs.
 
 ## Scope — what configarr manages
+
 `delete_unmanaged_custom_formats` is **OFF** everywhere
 (`k8s/roles/configarr/templates/config/config.yml.j2`): Configarr never deletes a CF it did
 not create.
 
 - **Sonarr `WEB-1080p` profile** — guide-backed, via recyclarr `include:` templates
   (`sonarr-v4-quality-profile-web-1080p` / `sonarr-v4-custom-formats-web-1080p`).
+
 - **Radarr `HD Bluray + WEB` profile** — guide-backed, via recyclarr `include:` templates
   (`radarr-quality-profile-hd-bluray-web` / `radarr-custom-formats-hd-bluray-web`).
+
 - **Sonarr `Anime` profile** — the operator's own scheme: **52 scored bespoke
   `Anime Profile N_N_N` custom formats**, plus TRaSH-style CFs (WEB tiers, streaming tags,
   `Bad Dual Groups`, …). Configarr manages **only** these four local CFs and their scores here:
@@ -127,23 +131,31 @@ profile would make Configarr authoritative over it and revert UI edits, so weigh
 the bespoke scheme first.
 
 ## Editing
+
 - Sync config: `templates/config/config.yml.j2`
+
 - Refresh the Anime baseline snapshot:
+
   ```bash
   uv run python scripts/diagnostics/probe.py arr sonarr "/api/v3/qualityprofile" --json \
     | jq '.[]|select(.name=="Anime")' > k8s/roles/configarr/files/baseline/anime-profile.json
   ```
+
 - Health evaluator: `k8s/roles/configarr/files/configarr_lib/configarr_status.py:evaluate`
   (exit-code/output verdict logic, tested in `k8s/roles/configarr/tests/test_configarr_status.py`)
   — staged into the `configarr-health` ConfigMap and mounted at `configarr_lib/`, beside
   `configarr_lib/configarr_health_logic.py`, under the `configarr_health.py` reader
   (`k8s/roles/configarr/tests/test_configarr_health.py::test_the_reader_imports_from_the_pods_mounted_layout`).
+
 - Verify the health reader: `kubectl -n homelab logs -l app=configarr-health --tail=5` — its
   `configarr-health: status=up` line is the verdict
   (`k8s/roles/configarr/tests/test_configarr_health.py::test_a_clean_run_logs_status_up_in_the_syslog_shape`).
   No `pushed` line follows it since Cutover-2.
+
 - Deploy: merge the change. `promote` publishes the revision, and Flux runs the gate Job
   `configarr-deploy-gate-<spec digest8>` in `configarr-verify`, so the edit syncs immediately.
+
 - Verify a sync: `kubectl -n homelab get jobs -l app=configarr`, then `kubectl -n homelab logs
   job/<newest>` — a healthy run lists the managed CFs and reports no errors.
+
 - Unit tests: `uv run pytest k8s/roles/configarr/tests`.

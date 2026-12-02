@@ -681,6 +681,27 @@ language = "system"
 pass_filenames = false
 files = "(\\.py$|^(pyproject\\.toml|uv\\.lock)$)"
 
+# markdownlint's rule set over the instruction files Claude sessions load; [tool.rumdl] in
+# pyproject.toml holds the config. rumdl rather than markdownlint-cli2 because it ships as a
+# locked wheel: the CI hooks job installs no Node.
+# DECIDED: scoped to CLAUDE.md and .claude/rules/; widening it to docs/ is the operator's call.
+[[repos.hooks]]
+id = "rumdl"
+name = "Markdown lint for CLAUDE.md and .claude/rules (rumdl)"
+entry = "uv run --frozen rumdl check --config pyproject.toml"
+language = "system"
+files = "((^|/)CLAUDE\\.md|^\\.claude/rules/[^/]+\\.md)$"
+
+# rumdl is in the `lint` group, which CI's pytest shards skip; this hook runs its red proof in
+# the hooks job, which has it.
+[[repos.hooks]]
+id = "rumdl-red-proof"
+name = "The rumdl hook reads every CLAUDE.md and fails on a lint error"
+entry = "uv run --frozen pytest -q -n0 -p no:cacheprovider tests/repo/ci_workflows/test_rumdl_hook.py"
+language = "system"
+pass_filenames = false
+files = "^(tests/repo/ci_workflows/test_rumdl_hook\\.py|scripts/lib/repo_paths\\.py|prek\\.toml|pyproject\\.toml|uv\\.lock)$"
+
 # Fast syntax-only gate: `bash -n` parses (doesn't run) every shell script. Catches the bug
 # class of an apostrophe inside a single-quoted `python3 -c '...'` block, which breaks bash's
 # own quote parsing. shellcheck

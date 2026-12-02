@@ -34,6 +34,7 @@ serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_sub
   downloads land under `/data/torrents/lidarr`, so an import is a hardlink.
 
 ## Notable
+
 - **`templates/verify/` holds arr-notification's seed Job.** The renderer emits it into
   `lidarr-verify`, which declares the `Discord (health)` Connect notification over `/api/v1`
   (the script picks the version per app). The Job's pod carries `app: lidarr-verify`, which
@@ -113,6 +114,7 @@ The `lidarr-stall-sweep` CronJob removes Lidarr queue records with no human in t
   anything.
 
 ## Editing
+
 - Manifest: `templates/deployment.yaml.j2`, a single call to
   `k8s/templates/arr-deployment.yml.j2`, the macro radarr and sonarr render from.
 - Image pin, Renovate stance, resources and log bounds: `defaults/main.yml`.

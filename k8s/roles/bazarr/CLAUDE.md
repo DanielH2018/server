@@ -38,6 +38,7 @@ shared conventions.
   Kustomization's `wait` holds the rollout.
 
 ## Notable
+
 - `-lsNN` linuxserver tagging hides a breaking bump as a routine patch bump — the reason the
   `k8s/roles/bazarr/defaults/main.yml:k8s_autodeploy_reason` calls this out explicitly even
   after promotion.
@@ -95,6 +96,7 @@ non-zero** — that is the measurement that would change the answer, not a judge
 library.
 
 ## Editing
+
 - Manifests: `templates/deployment.yaml.j2`, `templates/networkpolicy-bazarr.yaml.j2`. The
   Service and the IngressRoute come from the shared
   `k8s/templates/service-default.yaml.j2` and

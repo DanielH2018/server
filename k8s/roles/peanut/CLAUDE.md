@@ -38,6 +38,7 @@ UPS state of its own; the physical UPS is USB-attached to daniel-server via the 
   halves.
 
 ## Notable
+
 - **`alpine` init container, not the app image**, seeds `/config/settings.yml` from the
   Secret (`k8s/roles/peanut/templates/deployment.yaml.j2`) — PeaNUT's own image has no `cp`
   binary (`StartError` at first deploy, 2026-08-12).
@@ -50,5 +51,6 @@ UPS state of its own; the physical UPS is USB-attached to daniel-server via the 
   from the image, not part of the seeded mount.
 
 ## Editing
+
 - Manifest: `k8s/roles/peanut/templates/deployment.yaml.j2` · Secret:
   `k8s/roles/peanut/templates/secret.yaml.j2`

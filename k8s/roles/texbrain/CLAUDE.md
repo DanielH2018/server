@@ -19,6 +19,7 @@ the File System Access API. See repo-root `CLAUDE.md` for shared conventions.
   so nothing applies it by hand, and a merged change reaches
   the cluster when `promote` publishes and verifies the next bundle. Its digest-bump PRs
   therefore draw no `land-wait` and no `probe.py health` run.
+
 ## The image comes from a fork, and why
 
 [`DanielH2018/texbrain`](https://github.com/DanielH2018/texbrain) forks
@@ -63,6 +64,7 @@ symptom shows up in this cluster, not in that repo:
   since the app cache is keyed by build version, and on a hard reload.
 
 ## Editing
+
 - Manifests: `k8s/roles/texbrain/templates/` · Image pin and resources:
   `k8s/roles/texbrain/defaults/main.yml`
 - Verify: `uv run python scripts/diagnostics/probe.py health texbrain`, then open the page and

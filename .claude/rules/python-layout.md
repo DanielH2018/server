@@ -91,6 +91,7 @@ host packages and their components under `hosts/` goes in `hosts/tests/`. The sh
 `tests/`, which `pythonpath` puts in reach of `hosts/tests/` too. A new guard keeps a unique basename, since pytest names modules by basename alone.
 
 **A one-selector, one-predicate check is a row, not a file.**
+
 - A property of the rendered k8s manifests goes in `tests/k8s/rendered_properties/test_rendered_properties.py`,
   or in one of the `_*_property_rows.py` files beside it once that file nears the line cap.
   Extra reject and accept cases go in `more_red` and `more_green`.

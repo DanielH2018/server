@@ -42,4 +42,5 @@ Zigbee device event crosses on its way to Home Assistant. No web UI, no route â€
   broker state before the gate observes a fault.
 
 ## Editing
+
 - Broker/password config: `k8s/roles/mosquitto/templates/config-secret.yaml.j2`.

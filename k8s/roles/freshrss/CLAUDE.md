@@ -39,6 +39,7 @@ FreshRSS with a small nginx feed-cache Deployment beside it
   so an edit to `files/nginx-feed-cache.conf` reaches it.
 
 ## Notable
+
 - Keeps the zips of three FreshRSS extensions in `files/`: Karakeep button, Wallabag button,
   ToggleSidebar. No template ships them; the installed copies live on `freshrss-config`.
 - The nginx feed cache (`files/nginx-feed-cache.conf`) proxies a **fixed set of upstreams**, one
@@ -62,6 +63,7 @@ FreshRSS with a small nginx feed-cache Deployment beside it
   `scripts/freshrss/scrape_feed.py`. The rules live only in FreshRSS's config volume.
 
 ## Editing
+
 - Cache: `k8s/roles/freshrss/files/nginx-feed-cache.conf`, embedded into this role's ConfigMap
   (`k8s/roles/freshrss/templates/configmap.yaml.j2`). The extension zips beside it in
   `k8s/roles/freshrss/files/` reach no pod; the installed copies live on `freshrss-config`.
