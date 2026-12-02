@@ -79,6 +79,8 @@ ROLES_WITH_A_DEFAULT_INGRESSROUTE = frozenset(
         "bazarr",
         "bento-pdf",
         "code-server",
+        "headlamp",
+        "home-assistant",
         "homepage",
         "jellyfin",
         "lidarr",
