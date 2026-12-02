@@ -53,7 +53,7 @@ from lib.k8s_conditions import NO_CONDITION, ConditionStatus, parse_conditions
 from lib.kubectl import CLUSTER_NODES, DEFAULT_TOOLS, Tools
 
 # The Backup CR reader the backup-health cron ships; it imports host_lib.
-from lib import host_modules  # noqa: F401
+from lib import host_modules
 
 from lib.longhorn_lib import longhorn_backups
 

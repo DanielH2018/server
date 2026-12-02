@@ -3,7 +3,7 @@
 import json
 import subprocess
 
-from lib import host_modules  # noqa: F401
+from lib import host_modules
 from ci_verdict import WorkflowRun
 from dev.pipeline_timeline import (
     ci_by_branch,

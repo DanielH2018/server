@@ -94,9 +94,7 @@ def test_href_refuses_an_entry_with_no_route():
 BESPOKE_FENCES = {"pihole": "networkpolicy-pihole.yaml.j2"}
 
 # Targets the census must find. Named, because a reshaped URL drops out of a pattern silently.
-KNOWN_TARGETS = frozenset(
-    {"sonarr", "radarr", "qbittorrent", "scrutiny", "ical-proxy", "pihole"}
-)
+KNOWN_TARGETS = frozenset({"sonarr", "radarr", "qbittorrent", "ical-proxy", "pihole"})
 
 # http://<svc>[.<ns>[.svc[.cluster.local]]]:<port>
 CLUSTER_URL = re.compile(

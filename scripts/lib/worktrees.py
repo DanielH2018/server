@@ -19,7 +19,7 @@ from typing import NamedTuple
 from pathlib import Path
 
 
-from lib import _claude_worktree  # noqa: F401
+from lib import _claude_worktree
 from lib import fanout_lock
 from lib.git import git, git_dirty
 from lib.repo_paths import REPO

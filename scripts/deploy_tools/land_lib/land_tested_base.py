@@ -13,7 +13,7 @@ import subprocess
 from lib.gh import gh as run_gh, gh_json as run_gh_json
 from lib.json_types import as_list, as_object
 
-from lib import host_modules  # noqa: F401
+from lib import host_modules
 from ci_verdict import WorkflowRun
 
 # The line `actions/checkout` logs for `refs/pull/N/merge`; <base> is the master commit the run

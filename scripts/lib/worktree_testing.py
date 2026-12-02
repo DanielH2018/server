@@ -22,7 +22,7 @@ environment instead.
 from pathlib import Path as _Path
 
 
-from lib import _claude_worktree  # noqa: F401
+from lib import _claude_worktree
 import claude_worktree
 
 # The dotfiles package this process imported: deployed on a host, a pinned checkout in CI.

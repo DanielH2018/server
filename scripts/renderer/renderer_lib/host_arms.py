@@ -60,7 +60,7 @@ from pathlib import Path
 from typing import Protocol
 from xml.etree import ElementTree
 
-from lib import host_modules  # noqa: F401
+from lib import host_modules
 from reconcile_lib.activate import ACTION, KINDS, UNIT_KINDS
 from reconcile_lib.lines import KEYS as LINE_KEYS
 from reconcile_lib.lines import valid_edit

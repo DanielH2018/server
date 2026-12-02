@@ -19,12 +19,13 @@ import urllib.request
 from collections.abc import Callable
 from pathlib import Path
 
+import yaml
+
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-import yaml  # noqa: E402
-from builder_ci_grade import read_check_pages  # noqa: E402
-from ci_verdict import CheckRun, CIVerdict, ci_verdict, parse_check_runs  # noqa: E402
+from builder_ci_grade import read_check_pages  # noqa: E402  (a flat sibling, found through HERE)
+from ci_verdict import CheckRun, CIVerdict, ci_verdict, parse_check_runs  # noqa: E402  (the same)
 
 
 def master_chain(clone: Path, repo: str) -> list[str]:

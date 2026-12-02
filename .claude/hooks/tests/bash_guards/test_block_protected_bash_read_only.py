@@ -30,7 +30,7 @@ _mod = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_mod)
 
 from hooklib import read_only_commands  # noqa: E402  (after the path insert)
-from hooklib.read_only_agents import read_only_agents, read_only_reason  # noqa: E402
+from hooklib.read_only_agents import read_only_agents, read_only_reason  # noqa: E402  (the same)
 
 MUST_BE_READ_ONLY = {
     "homelab-backup-observability-reviewer",

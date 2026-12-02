@@ -146,18 +146,6 @@ class FixtureBuilder(hb.Builder):
         FixtureBuilder.built_inodes.add(deb.stat().st_ino)
 
 
-@pytest.fixture
-def lab(tmp_path):
-    origin = Origin(tmp_path / "origin")
-    state = tmp_path / "state"
-    (state / "staged").mkdir(parents=True)
-    etc = tmp_path / "etc"
-    etc.mkdir()
-    (etc / "archive-key.fpr").write_text(FPR + "\n")
-    github = FakeGitHub()
-    return origin, state, etc, github
-
-
 def config(etc: Path, **overrides: str) -> Path:
     values = {
         "GITHUB_TOKEN": "t0ken",
