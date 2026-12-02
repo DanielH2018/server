@@ -11,11 +11,8 @@ and rendering without them raises `UndefinedError` rather than reproducing what 
 """
 
 import re
-import sys
-from pathlib import Path
 
 import pytest
-import yaml
 
 from lib import yaml_fast
 from lib.render_guard import k8s_services
@@ -96,79 +93,6 @@ def test_k8s_authelia_database_is_on_its_own_volume():
     assert "persistentVolumeClaim" in volume, (
         f"{db_path} is backed by {volume} — an emptyDir loses every TOTP enrolment on restart"
     )
-
-
-AUTHELIA_BYPASS_ROUTES = {
-    # Native public bypasses on the unsuffixed names.
-    "n8n-public-webhook": (
-        "External services POST /webhook/ with no session; gating it silently breaks every "
-        "registered webhook while the callers keep reporting success."
-    ),
-    # karakeep's session-less callers are Bearer API-key clients that cannot pass 2FA. Four
-    # prefixes, not `/api/`: that width would reach next-auth's /api/auth/* and cookie-authenticated
-    # children, where the app password is the only gate.
-    "karakeep-public-api-v1": (
-        "The REST API; every /api/v1 route sits behind the app's authMiddleware, which 401s "
-        "without a valid Bearer key or session."
-    ),
-    "karakeep-public-api-trpc": (
-        "What the extension and the mobile app actually speak; protected procedures 401 "
-        "without a key. The public procedures are the account flows (apiKeys.exchange — the "
-        "extension's password login — signup, invite, email verify, password reset) and the "
-        "public-list reads; every account flow carries the app's own rate limit (3-10 per "
-        "window, live only with RATE_LIMITING_ENABLED) and signup is closed by "
-        "DISABLE_SIGNUPS. test_karakeep_public_bypass.py requires both."
-    ),
-    "karakeep-public-api-assets": (
-        "Asset upload and download for the mobile app, behind the app's authMiddleware. No "
-        "trailing slash: the upload POSTs to exactly /api/assets, and nothing else under "
-        "/api/ starts with `assets`."
-    ),
-    "karakeep-public-api-health": (
-        "The mobile app's connection test and online indicator GET exactly /api/health. It "
-        "has no gate and needs none: the handler returns a constant body and reads no data. "
-        "/api/version stays gated, because it tells the internet which release runs."
-    ),
-    # navidrome's session-less callers are Subsonic apps, which send credentials on every
-    # request and cannot follow an Authelia redirect.
-    "navidrome-public-rest": (
-        "The Subsonic API; navidrome rejects every /rest/ call without a valid username and "
-        "token or password. Its reverse-proxy auth stays off, so no header can stand in for "
-        "those credentials (test_navidrome_parked_route.py requires it)."
-    ),
-}
-
-
-def test_every_authed_service_carries_forward_auth_and_rate_limit():
-    """The check that has to scale.
-
-    IngressRoutes are hand-authored, and a missing middleware is an ungated service that
-    returns 200 and looks fine.
-
-    Iterates every document, not just the first: a role may ship more than one IngressRoute
-    (healthchecks ships its ping bypass alongside the UI route), and reading only the first would
-    leave the extra ones unchecked — exactly where an ungated route would hide.
-    """
-    for entry in _k8s_entries():
-        route_tpl = _route_template(entry["name"])
-        if route_tpl is None:
-            continue
-        rendered = _render(
-            route_tpl,
-            **_role_context(entry["name"], container_item=entry, domain="example.com"),
-        )
-        for doc in (d for d in yaml_fast.safe_load_all(rendered) if d):
-            name = doc["metadata"]["name"]
-            for route in doc["spec"]["routes"]:
-                middlewares = [m["name"] for m in route["middlewares"]]
-                # rate-limit is unconditional, including on bypass routes: it is the brute-force
-                # protection.
-                assert any(m.startswith("rate-limit") for m in middlewares), name
-                # A `-monitoring` document is a LAN-host, ClientIP-confined read door.
-                if name.endswith("-monitoring"):
-                    continue
-                if entry.get("use_authelia") and name not in AUTHELIA_BYPASS_ROUTES:
-                    assert "authelia" in middlewares, name
 
 
 def test_every_https_route_carries_tls():
@@ -479,53 +403,3 @@ def test_scrutiny_bypass_guard_rejects_the_old_wildcard():
     assert SCRUTINY_MUTATING_PATHS
     for path in sorted(SCRUTINY_MUTATING_PATHS):
         assert _bypass_permits_mutation(old, path), path
-
-
-def _authelia_check_against(monkeypatch, name: str, match: str) -> None:
-    """Run the forward-auth test over one authed fixture route that carries no `authelia`."""
-    module = sys.modules[__name__]
-    entry = {"name": "fixture", "use_authelia": True}
-    doc = {
-        "apiVersion": "traefik.io/v1alpha1",
-        "kind": "IngressRoute",
-        "metadata": {"name": name},
-        "spec": {
-            "entryPoints": ["https"],
-            "routes": [
-                {
-                    "kind": "Rule",
-                    "match": match,
-                    "middlewares": [{"name": "rate-limit"}],
-                    "services": [{"name": "fixture", "port": 80}],
-                }
-            ],
-            "tls": {"options": {"name": "modern"}},
-        },
-    }
-    rendered = yaml.safe_dump(doc)
-    monkeypatch.setattr(module, "_k8s_entries", lambda: [entry])
-    monkeypatch.setattr(module, "_route_template", lambda role: Path("fixture.j2"))
-    monkeypatch.setattr(module, "_route_templates", lambda role: [Path("fixture.j2")])
-    monkeypatch.setattr(module, "_role_context", lambda role, **overrides: overrides)
-    monkeypatch.setattr(module, "_render", lambda path, **ctx: rendered)
-    test_every_authed_service_carries_forward_auth_and_rate_limit()
-
-
-def test_a_clientip_clause_joined_by_or_to_a_public_host_needs_authelia(monkeypatch):
-    """`||` makes the ClientIP clause optional, so the public Host alone reaches the backend."""
-    with pytest.raises(AssertionError, match="fixture-public"):
-        _authelia_check_against(
-            monkeypatch,
-            "fixture-public",
-            "Host(`fixture.example.com`) || ClientIP(`10.0.0.0/8`)",
-        )
-
-
-def test_a_wide_clientip_cidr_outside_a_monitoring_route_needs_authelia(monkeypatch):
-    """A ClientIP clause admitting every address guards nothing, so it exempts nothing."""
-    with pytest.raises(AssertionError, match="fixture-wide"):
-        _authelia_check_against(
-            monkeypatch,
-            "fixture-wide",
-            "Host(`fixture.example.com`) && ClientIP(`0.0.0.0/0`)",
-        )

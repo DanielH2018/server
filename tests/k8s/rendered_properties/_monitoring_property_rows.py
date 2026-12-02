@@ -87,7 +87,7 @@ MONITORING_PROPERTIES = (
     Property(
         name="monitoring-route-is-lan-host-and-clientip-confined",
         reason=(
-            "test_every_authed_service_carries_forward_auth_and_rate_limit exempts every "
+            "test_every_served_route_carries_forward_auth_or_a_reason exempts every "
             "`-monitoring` IngressRoute from Authelia. That holds only while each one answers a "
             ".local. host and ANDs a narrow ClientIP clause; a public Host, a top-level ||, or a "
             "0.0.0.0/0 grant would leave an unauthenticated route open."
