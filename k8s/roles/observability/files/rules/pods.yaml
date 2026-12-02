@@ -59,7 +59,7 @@ groups:
             up{job="autofix-bridge"} has been 0 or missing for 10 minutes, so either the
             autofix-bridge pod is down or the autofix-bridge scrape job is gone from
             prometheus.yml. Read the pod's events and log in the homelab namespace.
-          runbook_url: https://docs.local.daniel-hunter.com/alert-runbooks/#autofixbridgedown
+          runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#autofixbridgedown
       # Class-3 guard: a loop hanging behind a live HTTP thread keeps `up` at 1 and serves stale
       # gauges. The deadline is three cycles from the exporter's start.
       # `for: 10m` covers the first cycle after a restart, which has set the timestamp and not yet
@@ -85,7 +85,7 @@ groups:
             Read the autofix-bridge pod's log in the homelab namespace. The scrape works, but for 10
             minutes the cycle's verdict has aged past its deadline or the exporter serves no
             homelab_check_success, so the loop is hung or never completes a cycle.
-          runbook_url: https://docs.local.daniel-hunter.com/alert-runbooks/#autofixbridgestale
+          runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#autofixbridgestale
       # favonia's image serves no metrics and has no readiness probe, so Deployment availability is
       # the only evidence the updater runs.
       # `verify: "true"` makes the rule gate `probe.py health cloudflare-ddns`, which a warning
@@ -129,7 +129,7 @@ groups:
             longer matches the committed pin, or fewer than two files came back. The WireGuard peer
             keys are un-rebuildable. Read the annotation `homelab/check-message` on the
             pi-peer-backup-verdict ConfigMap.
-          runbook_url: https://docs.local.daniel-hunter.com/alert-runbooks/#pipeerbackupfailed
+          runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#pipeerbackupfailed
       # 259200s is three periods of the daily schedule. The second arm is a CronJob that never
       # succeeded or is gone;
       # `unless` leaves a dead kube-state-metrics to ScrapeTargetDown.

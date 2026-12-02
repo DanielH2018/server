@@ -33,7 +33,7 @@ from lib import yaml_fast
 from lib.repo_paths import K8S_ROLES
 
 RULES = K8S_ROLES / "observability" / "files" / "rules" / "bridge-exporter.yaml"
-DOCS = "https://docs.local.daniel-hunter.com"
+DOCS = "https://docs.daniel-hunter.com"
 GRACE = "startup_grace"
 # Two bridge cycles (operator ruling): a one-cycle blip must not fire.
 GRACE_FOR = "10m"

@@ -35,7 +35,7 @@ tests:
                 is gone or the flux scrape job is missing from prometheus.yml, or it has been
                 scraped with no controller_runtime_reconcile_total series. Read the Deployment
                 in the flux-system namespace.
-              runbook_url: https://docs.local.daniel-hunter.com/flux-deploy-plane/#recovering-flux-by-hand
+              runbook_url: https://docs.daniel-hunter.com/flux-deploy-plane/#recovering-flux-by-hand
           - exp_labels:
               job: flux
               app: kustomize-controller
@@ -48,7 +48,7 @@ tests:
                 is gone or the flux scrape job is missing from prometheus.yml, or it has been
                 scraped with no controller_runtime_reconcile_total series. Read the Deployment
                 in the flux-system namespace.
-              runbook_url: https://docs.local.daniel-hunter.com/flux-deploy-plane/#recovering-flux-by-hand
+              runbook_url: https://docs.daniel-hunter.com/flux-deploy-plane/#recovering-flux-by-hand
           - exp_labels:
               job: flux
               app: notification-controller
@@ -61,7 +61,7 @@ tests:
                 pod is gone or the flux scrape job is missing from prometheus.yml, or it has
                 been scraped with no controller_runtime_reconcile_total series. Read the
                 Deployment in the flux-system namespace.
-              runbook_url: https://docs.local.daniel-hunter.com/flux-deploy-plane/#recovering-flux-by-hand
+              runbook_url: https://docs.daniel-hunter.com/flux-deploy-plane/#recovering-flux-by-hand
       - eval_time: 16m
         alertname: FluxNotReady
         exp_alerts: []
@@ -110,7 +110,7 @@ tests:
                 source-controller-579bc67689-2rrfs has failed its scrape for 5 minutes, so
                 source-controller is down or unreachable from Prometheus. Read its pod's
                 events and log in the flux-system namespace.
-              runbook_url: https://docs.local.daniel-hunter.com/flux-deploy-plane/#recovering-flux-by-hand
+              runbook_url: https://docs.daniel-hunter.com/flux-deploy-plane/#recovering-flux-by-hand
       - eval_time: 16m
         alertname: FluxControllerDown
         exp_alerts:
@@ -127,7 +127,7 @@ tests:
                 source-controller-579bc67689-2rrfs has failed its scrape for 5 minutes, so
                 source-controller is down or unreachable from Prometheus. Read its pod's
                 events and log in the flux-system namespace.
-              runbook_url: https://docs.local.daniel-hunter.com/flux-deploy-plane/#recovering-flux-by-hand
+              runbook_url: https://docs.daniel-hunter.com/flux-deploy-plane/#recovering-flux-by-hand
 
   # A controller with no pod, and one scraped with no controller-runtime series. Both fire the
   # absent() rule after 5m and not at 4m, one alert each. source-controller is healthy and
@@ -186,7 +186,7 @@ tests:
               description: >-
                 The Kustomization homelab in flux-system is not Ready after 15 minutes; read its
                 conditions.
-              runbook_url: https://docs.local.daniel-hunter.com/flux-deploy-plane/#alerts
+              runbook_url: https://docs.daniel-hunter.com/flux-deploy-plane/#alerts
 
   # Each Ready flip ends one series and starts another; without the max by() the hold restarts each
   # time.
@@ -271,7 +271,7 @@ tests:
               description: >-
                 The Kustomization soak in flux-system is not Ready after 15 minutes; read its
                 conditions.
-              runbook_url: https://docs.local.daniel-hunter.com/flux-deploy-plane/#alerts
+              runbook_url: https://docs.daniel-hunter.com/flux-deploy-plane/#alerts
 
   - interval: 1m
     input_series:
@@ -305,7 +305,7 @@ tests:
               description: >-
                 The OCIRepository homelab in flux-system is not Ready after 15 minutes; read its
                 conditions.
-              runbook_url: https://docs.local.daniel-hunter.com/flux-deploy-plane/#alerts
+              runbook_url: https://docs.daniel-hunter.com/flux-deploy-plane/#alerts
 
   # kube-state-metrics scraped with no gotk_resource_info at all, as after an upgrade that
   # changed its custom-resource-state format or a ClusterRole that lost list/watch on the Flux
@@ -333,7 +333,7 @@ tests:
                 Kustomization for 15 minutes.
               description: >-
                 kube-state-metrics exports no gotk_resource_info for homelab; read its log.
-              runbook_url: https://docs.local.daniel-hunter.com/flux-deploy-plane/#alerts
+              runbook_url: https://docs.daniel-hunter.com/flux-deploy-plane/#alerts
 
   - interval: 1m
     input_series:
@@ -373,7 +373,7 @@ tests:
                 Flux applies nothing it owns. If its role sets flux_suspend, land the PR that
                 removes it; otherwise the suspend was made by hand, and its resume is in
                 docs/flux-deploy-plane.md.
-              runbook_url: https://docs.local.daniel-hunter.com/flux-deploy-plane/
+              runbook_url: https://docs.daniel-hunter.com/flux-deploy-plane/
 
   # Resumed: suspended for 23h56m, then resumed, which drops the `suspended` label. The 10m
   # window still holds the suspended series at 24h, so only the `unless` on the resumed
