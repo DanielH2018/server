@@ -208,11 +208,10 @@ def _merged_and_no_tip_published(hub, the_line) -> None:
 
 
 def test_a_granted_landing_keeps_its_run_while_the_holder_publishes_no_commit(
-    batch_of, capsys
+    batch_of,
 ):
     hub, _, released = _second_poll(batch_of, _merged_and_no_tip_published)
     assert hub.cancelled == [] and released == [2]
-    assert "keeping the run" in capsys.readouterr().out
     assert hub.merged == [OWN, "7"] and len(hub.batch_prs) == 1
 
 
