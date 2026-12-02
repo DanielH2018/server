@@ -36,6 +36,13 @@ into `media/music`.
 - **Why Soularr and not Tubifarry.** Tubifarry 2.3.1 builds against Lidarr 3.2, which is
   nightly-only, and Lidarr cannot return from nightly to stable without a database restore
   (#8192 has the evidence). Revisit once a stable Lidarr 3.2 ships.
+- **slskd deletes a finished search after a day**
+  (`k8s/roles/slskd/defaults/main.yml:slskd_k8s_search_retention_minutes`). slskd keeps
+  searches forever by default, and each one stores every file every peer returned, so Soularr's
+  searching fills `slskd-config` within days. A full claim fails every search with SQLite's
+  "database or disk is full", which Soularr logs as an HTTP 500. The key has no environment variable,
+  so it reaches slskd in the `slskd-options` ConfigMap at `SLSKD_CONFIG`. Deleting rows does
+  not shrink the SQLite file, so a database that filled the claim once keeps its size.
 - **`k8s_autodeploy: false`**, as qbittorrent's: a bump that breaks the tunnel gate fails the
   first revision and sets `DEPLOY_HOLD` for the fleet.
 
