@@ -229,6 +229,36 @@ of its rows.
 A batch that stopped more than a day ago with no open PR and no landing is not shown. A merge
 drops a PR from the PR list, so the daemon remembers each branch's PR for its life.
 
+### Filtering and sorting the Changes table
+
+The page filters and sorts the rows it already has, so the controls add no poll and no GitHub
+call. `/api/changes` carries the stage names in the order of
+`hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_changes.py:Stage` as `stages`, and
+the page draws one toggle per stage from them
+(`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_the_changes_payload_names_every_stage_in_the_pipelines_order_is_clean`).
+`viewChanges` in `files/deploy_ui.html` is the one pure function of the rows and the
+selection:
+
+- A stage toggle keeps the rows in that stage
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_stage_filter_keeps_only_that_stages_rows_is_clean`).
+  A host toggle keeps the rows whose batch ran on that host, or the rows with no batch
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_host_filter_keeps_that_hosts_batches_or_the_rows_with_none_is_clean`).
+- The text box matches the PR number, the title and the batch id, ignoring case
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_text_filter_matches_pr_number_title_and_batch_id_is_clean`).
+- A click on the *change*, *stage* or *in state* header sorts by it, and a second click
+  reverses it. The stage sort follows `Stage`'s order
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_the_stage_sort_follows_the_pipeline_not_the_alphabet_is_clean`).
+  A row with no value for the key, such as no time in its state, sorts last in either
+  direction
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_the_in_state_sort_puts_a_row_with_no_time_last_both_ways_is_clean`).
+- The page keeps the selection in `localStorage` under `deploy-ui:changes` and applies it at
+  every render, so it survives the 10 s poll and a reload. A saved stage the server no longer
+  sends is ignored, and a malformed saved value falls back to the default
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_saved_stage_the_server_no_longer_sends_is_ignored_is_flagged`).
+- A line above the table says how many rows are shown of how many. While any filter or sort
+  is set, it carries one control that clears them all and restores the server's order
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_the_table_says_how_many_rows_it_shows_and_offers_one_clear_is_clean`).
+
 ## Writes
 
 Land spawns `land.sh` detached and logs to `~/.local/state/deploy-ui/`

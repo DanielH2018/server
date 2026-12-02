@@ -47,13 +47,15 @@ button.link{background:none;color:var(--blue);font-size:12px;font-weight:500;pad
 .card.turn{border-left-color:var(--green)}.card.ahead{border-left-color:var(--yellow)}.card.dead,.card.unknown{opacity:.7}.card.dead{border-left-color:var(--red)}
 .card.tone-ok{border-left-color:var(--green)}.card.tone-warn{border-left-color:var(--yellow)}.card.tone-bad{border-left-color:var(--red)}.card.tone-none{border-left-color:var(--mute)}
 .batch{border:1px dashed var(--sub);padding:2px 6px;margin:2px 0 6px}
+input.filter{background:var(--surface0);color:var(--text);border:1px solid var(--surface1);border-radius:3px;padding:3px 6px;width:260px;margin:4px 0}
+th.sort{cursor:pointer}th.sort:hover{color:var(--text)}.tabs .mute{align-self:center;font-size:12px}
 td.t{white-space:nowrap}td.at{max-width:560px}.latest{font:12px/1.5 ui-monospace,monospace;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 </style></head><body><main>
 <h1>Deploy queue</h1><div id="msg"></div>
 <h2>Landing queue</h2><div id="inflight"></div>
 <section id="viewer" hidden><h2>Landing log <span class="mute" style="font-size:12px;font-weight:400">[ and ] switch</span></h2><div id="vtabs" class="tabs"></div><div id="vhead" class="vhead"></div><div id="vsteps" class="steps"></div>
 <div id="logbody"></div><div id="vverdict"></div><div id="vbar" class="bar"></div></section>
-<h2>Changes</h2><div id="changes"></div>
+<h2>Changes</h2><input id="chgText" class="filter" placeholder="filter by PR, title or batch" oninput="setChg({text:this.value})"><div id="changes"></div>
 <h2>Recently finished landings <button id="finToggle" class="link" onclick="setFin({hidden:!fin.hidden})"></button></h2><div id="landings"></div>
 <h2>Open pull requests</h2><div id="prs"></div>
 <h2>Game servers</h2><div id="games"></div>
@@ -122,9 +124,37 @@ function landings(b){lastLandings=b;const done=b.landings.filter(l=>!running.has
   const more=done.length>FIN_SHOWN?`<tr><td colspan="4"><button class="link" onclick="setFin({all:${!fin.all}})">${fin.all?'show the latest '+FIN_SHOWN:'show all '+done.length}</button></td></tr>`:'';
   return '<table><tr><th>PR</th><th>ended</th><th>verdict</th><th></th></tr>'+shown.map(l=>`<tr><td>${l.pr?prLink(l.pr):'<span class="mute">no PR</span>'}${l.title?`<br><span class="mute">${esc(l.title)}</span>`:''}</td><td>${ago(l.mtime)}</td><td>${l.verdict?`<span class="chip tone-${esc(l.verdict.tone)}">${esc(l.verdict.verdict)}</span>`:'<span class="mute">ended without a verdict</span>'}</td><td><button onclick="openLog('${esc(l.name)}')">log</button></td></tr>`).join('')+more+'</table>';}
 // Every stage and state name comes from the daemon; the page copies no list of them.
-function changes(b){const notes=['prs','landings','batches'].map(k=>b[k+'_unavailable']?`<p class="unavail">${k} unavailable: ${esc(b[k+'_unavailable'])}</p>`:'').join('');
+// The Changes table's filter and sort are a per-browser preference, kept and guarded like FIN_KEY's.
+// A sort key of null places the row last in either direction.
+const CHG_KEY='deploy-ui:changes';
+const CHG_SORTS={stage:(c,stages)=>stages.includes(c.stage)?stages.indexOf(c.stage):null,in_state:c=>c.in_state_s,change:c=>c.pr?Number(c.pr):null};
+const hostOf=c=>c.batch?c.batch.host:'';
+const strings=v=>Array.isArray(v)?v.filter(x=>typeof x==='string'):[];
+function readChg(raw){let s={};try{s=JSON.parse(raw||'{}')||{};}catch(e){}
+  return {stages:strings(s.stages),hosts:strings(s.hosts),text:typeof s.text==='string'?s.text:'',sort:Object.hasOwn(CHG_SORTS,s.sort)?s.sort:'',desc:s.desc===true};}
+let chg=readChg(null),lastChanges=null;
+try{chg=readChg(localStorage.getItem(CHG_KEY));}catch(e){}
+document.getElementById('chgText').value=chg.text;
+// A stage the server no longer sends is dropped from the filter; with no filter and no sort the rows keep the server's order.
+function viewChanges(rows,stages,sel){const want=sel.stages.filter(s=>stages.includes(s)),q=sel.text.trim().toLowerCase();
+  const shown=rows.filter(c=>(!want.length||want.includes(c.stage))&&(!sel.hosts.length||sel.hosts.includes(hostOf(c)))
+    &&(!q||[c.pr,c.title,c.batch?c.batch.id:''].some(v=>String(v).toLowerCase().includes(q))));
+  const key=CHG_SORTS[sel.sort];if(!key)return shown;const dir=sel.desc?-1:1;
+  return shown.map(c=>[c,key(c,stages)]).sort(([,a],[,b])=>a==null||b==null?(a==null)-(b==null):dir*(a<b?-1:a>b?1:0)).map(([c])=>c);}
+function setChg(change){Object.assign(chg,change);try{localStorage.setItem(CHG_KEY,JSON.stringify(chg));}catch(e){}
+  if(lastChanges)document.getElementById('changes').innerHTML=changes(lastChanges);}
+function toggleChg(field,v){const s=chg[field];setChg({[field]:s.includes(v)?s.filter(x=>x!==v):[...s,v]});}
+function sortChg(k){setChg(chg.sort===k?{desc:!chg.desc}:{sort:k,desc:false});}
+function clearChg(){document.getElementById('chgText').value='';setChg(readChg(null));}
+function changes(b){lastChanges=b;const notes=['prs','landings','batches'].map(k=>b[k+'_unavailable']?`<p class="unavail">${k} unavailable: ${esc(b[k+'_unavailable'])}</p>`:'').join('');
   if(!b.changes.length)return notes+'<p class="mute">no open changes</p>';
-  return notes+'<table><tr><th>change</th><th>stage</th><th>state</th><th>in state</th><th>waits on</th><th>batch</th></tr>'+b.changes.map(c=>`<tr><td>${c.pr?prLink(c.pr):'batch '+esc(c.batch.id)}${c.title?`<br><span class="mute">${esc(c.title)}</span>`:''}</td><td class="t">${esc(c.stage)}</td><td><b>${esc(c.label)}</b></td><td class="t">${c.in_state_s==null?'':dur(c.in_state_s)}</td><td>${esc(c.waits_on)}</td><td>${c.batch?`${esc(c.batch.id)}<br><span class="mute">${esc(c.batch.host)}${c.batch.state?' · '+esc(c.batch.state):''}</span>`:''}</td></tr>`).join('')+'</table>';}
+  const rows=viewChanges(b.changes,b.stages,chg),hosts=[...new Set([...b.changes.map(hostOf),...chg.hosts])].sort();
+  const toggle=(field,v,label)=>`<button class="tab${chg[field].includes(v)?' on':''}" data-v="${esc(v)}" onclick="toggleChg('${field}',this.dataset.v)">${esc(label)}</button>`;
+  const th=(k,label)=>`<th class="sort" onclick="sortChg('${k}')">${label}${chg.sort===k?(chg.desc?' &#9660;':' &#9650;'):''}</th>`;
+  const set=chg.stages.length||chg.hosts.length||chg.text||chg.sort;
+  const bar=`<div class="tabs"><span class="mute">stage</span>${b.stages.map(s=>toggle('stages',s,s)).join('')}<span class="mute">host</span>${hosts.map(h=>toggle('hosts',h,h||'no batch')).join('')}</div>`
+    +`<p class="mute">${rows.length} of ${b.changes.length} shown${set?' <button class="link" onclick="clearChg()">clear filters and sort</button>':''}</p>`;
+  return notes+bar+`<table><tr>${th('change','change')}${th('stage','stage')}<th>state</th>${th('in_state','in state')}<th>waits on</th><th>batch</th></tr>`+rows.map(c=>`<tr><td>${c.pr?prLink(c.pr):'batch '+esc(c.batch.id)}${c.title?`<br><span class="mute">${esc(c.title)}</span>`:''}</td><td class="t">${esc(c.stage)}</td><td><b>${esc(c.label)}</b></td><td class="t">${c.in_state_s==null?'':dur(c.in_state_s)}</td><td>${esc(c.waits_on)}</td><td>${c.batch?`${esc(c.batch.id)}<br><span class="mute">${esc(c.batch.host)}${c.batch.state?' · '+esc(c.batch.state):''}</span>`:''}</td></tr>`).join('')+'</table>';}
 function prs(b){if(!b.prs.length)return '<p class="mute">no open PRs</p>';
   return '<table><tr><th>#</th><th>title</th><th>CI</th><th></th></tr>'+b.prs.map(p=>`<tr><td>${prLink(p.number)}</td><td>${esc(p.title)}${p.draft?' <span class="mute">draft</span>':''}<br><span class="mute">${esc(p.branch)}</span></td><td>${p.ci}</td><td><button onclick="{const s=prompt('--since SHA (master before the merge)');if(s)post('/api/land',{pr:'${p.number}',since:s})}">land</button></td></tr>`).join('')+'</table>';}
 
