@@ -7,7 +7,7 @@ budget and the output; this answers one question per call: where is this landing
     land_probe.py --describe <pr> [--log PATH | --log-dir DIR]   # terminal states, as JSON
     land_probe.py <pr> [--log PATH | --log-dir DIR]              # the state now, one JSON line
 
-The contract is the dotfiles repo's docs/specs/2026-10-04-cc-wait-design.md.
+The contract is https://github.com/DanielH2018/dotfiles/blob/main/docs/specs/2026-10-04-cc-wait-design.md.
 
 WHICH LANDING. `--log` names it exactly, and `land.sh --detach` prints the command with it.
 Without `--log`, the newest `land<pr>-*.log` in `--log-dir` (default: where `land.sh --detach`

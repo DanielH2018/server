@@ -8,7 +8,7 @@ in the two weeks to 2026-10-04 (`while true; do fanout.py place status <id> | gr
     fanout.py probe --describe <run-id>...   # terminal states, as JSON
     fanout.py probe <run-id>...              # the state now, one JSON line
 
-The contract is the dotfiles repo's docs/specs/2026-10-04-cc-wait-design.md.
+The contract is https://github.com/DanielH2018/dotfiles/blob/main/docs/specs/2026-10-04-cc-wait-design.md.
 
 ONE DEFINITION OF A BATCH'S STATE. This runs `fanout_lib.place.main(["status", <run-id>,
 "--json"])` and reads the `state` field of each row it prints, so `status` stays the only code

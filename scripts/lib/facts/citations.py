@@ -141,6 +141,22 @@ def guard_path_citations(text: str) -> list[str]:
     return _GUARD_PATH.findall(text)
 
 
+# The mention must start a path, so a role page such as `k8s/roles/x/docs/a.md` is not read as a root page,
+# and a glob (`docs/*.md`) or a placeholder (`docs/<page>.md`) holds a character the path cannot.
+_DOCS_MENTION = re.compile(
+    r"(?<![\w./<>{}*$-])(docs/[\w-]+(?:/[\w.-]+)*\.md)\b(?!\.\w)"
+)
+
+
+def docs_path_mentions(text: str) -> list[str]:
+    """Every ``docs/...md`` path ``text`` names, backticked or bare, in order of appearance.
+
+    Unlike the line-numbered grammar this needs no line number: a doc page is moved far
+    more often than it is planned, so a bare mention of one is a claim about this tree.
+    """
+    return _DOCS_MENTION.findall(text)
+
+
 # Needs no backticks: it guards a `{% from '<macro>.yml.j2' import ... %}` line inside a fence.
 _MACRO = re.compile(r"\b((?:[a-z0-9_-]+/)?[a-z0-9_-]+\.yml\.j2)\b")
 

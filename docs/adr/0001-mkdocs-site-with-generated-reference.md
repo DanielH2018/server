@@ -18,6 +18,11 @@ no longer read it: since H7.18a they read `hosts/*/package.yml`, the component u
 timers, because no playbook or setup role is left to read. The decision, a MkDocs site with
 generated reference pages, stands, and the title stays as the record's name.
 
+Superseded in part by [ADR-0044](0044-docs-pages-live-in-directories-that-mirror-the-nav.md)
+on 2026-12-02. The *Decision* kept the hand-written documents where they were. ADR-0044 moves
+each one into the directory of its nav section, and a redirect keeps each old URL working.
+The rest of this record stands.
+
 ## Context
 
 Three facts about the repo set the scope.
