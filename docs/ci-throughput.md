@@ -408,8 +408,8 @@ push. The cases step of the slowest leg ran 158 to 163 s on both events.
 runners over all their jobs, and the pull-request runs 220 to 1,527 s. On the critical path,
 the build job and the slowest leg together waited 45 to 143 s on a pull request. On push they
 waited 12 to 14 s, and about 9 s of that was the `prove` job the build needs. All four
-pull-request runs were the first run of a new Renovate pull request. Renovate opens up to
-`prHourlyLimit` pull requests, 4, within about 40 s. In each of the three windows, the hosted
+pull-request runs were the first run of a new Renovate pull request. Renovate opened up to
+`prHourlyLimit` pull requests, then 4, within about 40 s. In each of the three windows, the hosted
 jobs of every workflow sat at 20 for 93 to 186 s. The build job and the slowest leg of each
 run were queued while 18 to 20 jobs ran. The Renovate `ci.yml` runs held 85 to 93% of the
 slot-seconds at the cap. image-smoke, the flux deletion drill, session-milestone, render-diff,
@@ -428,8 +428,7 @@ should therefore last about as long as the push runs, 280 to 318 s. That figure 
 projection, because no batch pull-request run in the window had a host change. The 336 s
 left on run 46556565495 shows that a slow test-image build alone can still miss the target
 ([#10801](https://github.com/DanielH2018/server/issues/10801)). Three changes would shorten
-the burst's runs, and each weakens something. The choice is the operator's
-([#10783](https://github.com/DanielH2018/server/issues/10783)).
+the burst's runs, and each weakens something.
 
 - **A lower `prHourlyLimit` slows dependency updates.** At 4 an hour, the dependency dashboard
   ([#3](https://github.com/DanielH2018/server/issues/3)) held 24 rate-limited updates on
@@ -437,6 +436,18 @@ the burst's runs, and each weakens something. The choice is the operator's
   shrinks a burst below it, and either lengthens that backlog.
 - **A wider Renovate schedule moves the runs into the hours when batches land.**
 - **More runners or a paid plan are ruled out** above.
+
+DECIDED: 2026-12-02, the operator ruled that `prHourlyLimit` in `renovate.json` drops from 4
+to 2, and the `before 6am` schedule stays
+([#10783](https://github.com/DanielH2018/server/issues/10783)). The first `ci.yml` runs of
+two Renovate pull requests take about 10 of the 20 hosted runner slots, which leaves room
+for a batch run beside them. The accepted cost is a slower drain of the rate-limited
+backlog, 24 updates on 2026-12-02. The automerge rules hold an update for a 3 to 7 day soak
+before it merges, so a day's delay in opening its pull request changes little.
+
+CVE bumps do not queue behind the limit. Renovate 45.12.1 skips `prHourlyLimit` for a
+vulnerability alert (`lib/workers/global/limits.ts`), and `vulnerabilityAlerts` in
+`renovate.json` sets their schedule to `at any time`.
 
 ## The plan
 
