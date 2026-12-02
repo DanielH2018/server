@@ -27,6 +27,7 @@ ENDS: dict[State, frozenset[Verdict]] = {
     State.ARMED: _MERGE_WAIT,
     State.OWN_RUN: _MERGE_WAIT,
     State.QUEUED: _MERGE_WAIT,
+    State.AHEAD: _MERGE_WAIT,
     State.HOLDING: _MERGE_WAIT,
     State.YIELDED: _MERGE_WAIT,
     State.TESTING: _MERGE_WAIT,

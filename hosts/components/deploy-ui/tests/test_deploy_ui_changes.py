@@ -173,7 +173,5 @@ def test_an_ended_landing_names_the_next_action_its_land_result_gives_is_clean(
 
 def test_every_stage_and_state_name_the_page_shows_is_its_owners_is_clean():
     # fact: hosts/components/deploy-ui/CLAUDE.md#Changes
-    landing, deploying = changes.LANDING_STATES, changes.DEPLOYING_STATES
-    assert not landing & deploying
-    assert landing | deploying | {states.VERDICT} == set(State)
+    assert changes.landing_stage(State.MERGED) == changes.Stage.DEPLOYING
     assert set(changes.NEXT_LABELS) == set(Next)

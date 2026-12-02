@@ -36,26 +36,8 @@ class Stage(StrEnum):
 
 _STAGE_RANK = {s: n for n, s in enumerate(Stage)}
 
-# The landing states before the merge, and those from the merge to the verdict.
-LANDING_STATES = frozenset(
-    {
-        "armed",
-        "handed-off",
-        "own-run",
-        "queued",
-        "holding",
-        "yielded",
-        "testing",
-        "split",
-        "proving",
-        "merging",
-        "rejoining",
-        "no-turn",
-    }
-)
-DEPLOYING_STATES = frozenset(
-    {"merged", "resolving", "master-ci", "promoting", "host-wait", "grading"}
-)
+# The landing states from the merge to the verdict; every state before them is landing.
+DEPLOYING_STATES = frozenset(dict(states.STAGES)[states.DEPLOYING_STAGE])
 # What `review/batch_run.py` writes to `.fanout/phase` while a reviewer session runs.
 REVIEW_PHASE = "review"
 

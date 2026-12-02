@@ -7,6 +7,7 @@ waiting draft stacks its batch on that commit. `test_land_next_grant.py` has who
 `test_land_batch.py` has how a batch forms, and the same fixture and model.
 """
 
+import json
 import subprocess
 from dataclasses import replace
 
@@ -17,6 +18,7 @@ from _land_fakes import Fakes
 from deploy_tools.land_lib import batch, line, next_grant, slots
 from deploy_tools.land_lib.outcome import Outcome
 from deploy_tools.land_lib.core import queue_machine
+from deploy_tools.land_lib.core.landing_state import State
 from deploy_tools.land_lib.core.queue_state import Place
 
 # The other landing's batch, which holds the turn while this landing's own PR waits.
@@ -137,6 +139,24 @@ def test_a_holder_keeps_the_run_it_started_once_master_holds_the_tip_it_stacked_
     # The grant ended, with the wait for the turn, before this landing merged anything.
     assert merged_at_release == [[]]
     assert f"queue/{OWN}" not in hub.branches
+
+
+def test_a_draft_that_started_its_run_under_next_waits_in_ahead_until_its_turn(
+    batch_of,
+):
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    ln, hub, *_ = _waiting(batch_of)
+    ln.tools = _merging(hub, ln, *AHEAD)
+    land(ln)
+    *_, record = (
+        json.loads(args[1]) for name, args, _ in hub.calls if name == "record"
+    )
+    passed = [h["state"] for h in record["history"]]
+    assert passed[passed.index(State.QUEUED) :][:3] == [
+        State.QUEUED,
+        State.AHEAD,
+        State.HOLDING,
+    ]
 
 
 def test_a_holder_stacks_again_when_the_batch_ahead_did_not_all_merge(batch_of, capsys):

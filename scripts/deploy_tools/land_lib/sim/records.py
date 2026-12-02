@@ -43,6 +43,8 @@ LEDGER_S = 5.0
 _IN_TURN = frozenset(
     {State.HOLDING, State.TESTING, State.SPLIT, State.PROVING, State.MERGING}
 )
+# The states of one wait for the turn: Ahead is that wait under the `next` grant.
+_WAITING = frozenset({State.QUEUED, State.AHEAD})
 
 
 @dataclass(frozen=True)
@@ -62,11 +64,11 @@ class Ask:
 
     Attributes:
         asked: When the landing entered Queued, in epoch seconds.
-        queued: The seconds it stood in Queued.
+        queued: The seconds it stood in Queued and Ahead.
         gap: The seconds from the end of the ask before it to this one; 0 for the first.
         held: The seconds it held the turn, or None when it never took it.
         draft: Whether it stood with a draft a holder could stack: it ran the draft's CI in
-            the turn, or a holder merged it.
+            the turn or ahead of it (Ahead), or a holder merged it.
         merged: Whether the ask ended with the PR merged, by this landing or by a holder.
         lead: The seconds from taking the turn to the start of its CI run in the turn.
         testing: The seconds that run took, in Testing; 0 when it ran none.
@@ -196,7 +198,10 @@ def _asks(steps: list[Transition]) -> tuple[Ask, ...]:
             continue
         if ask is None:
             continue
-        if step.before == State.QUEUED:
+        if step.after == State.AHEAD:
+            ask.draft = True
+            continue
+        if step.before in _WAITING:
             ask.queued = step.at - ask.asked
             if step.after == State.HOLDING:
                 ask.taken = step.at

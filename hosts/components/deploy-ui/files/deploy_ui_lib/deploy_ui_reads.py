@@ -328,6 +328,11 @@ VERDICT_HINTS: dict[str, tuple[str, str]] = {
 }
 
 
+def verdict_hint(verdict: str) -> tuple[str, str]:
+    """The tone and next step `VERDICT_HINTS` gives `verdict`; a verdict it lacks warns."""
+    return VERDICT_HINTS.get(verdict, ("warn", ""))
+
+
 _RESULT_LINE = re.compile(r"^LAND-RESULT: (.*)$", re.MULTILINE)
 
 
@@ -396,7 +401,7 @@ def parse_landing(text: str) -> dict:
         if not pr and (m := _PR_IN_LOG.search(line)):
             pr = m.group(1)
         if v := _VERDICT_LINE.match(line):
-            tone, hint = VERDICT_HINTS.get(v.group(1), ("warn", ""))
+            tone, hint = verdict_hint(v.group(1))
             verdict = {
                 "verdict": v.group(1),
                 "detail": v.group(2) or "",
