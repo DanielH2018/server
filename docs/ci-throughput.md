@@ -423,8 +423,10 @@ to 197 s on push, because `Build the test image for this release` took 46 s agai
 
 **A pull-request run that never queues is a push run without `prove`.** The pull-request run adds
 `renovate config validator`, which no other job waits on, and skips `prove`, which every push
-job waits on for about 10 s. A batch's pull-request run with a host change therefore makes the
-330 s target whenever it does not start inside a Renovate burst. Three changes would shorten
+job waits on for about 10 s. A batch's pull-request run with a host change outside a burst
+should therefore last about as long as the push runs, 280 to 318 s. That figure is a
+projection, because no batch pull-request run in the window had a host change. The 336 s
+left on run 46556565495 shows that a slow test-image build alone can still miss the target. Three changes would shorten
 the burst's runs, and each weakens something. The choice is the operator's
 ([#10783](https://github.com/DanielH2018/server/issues/10783)).
 
