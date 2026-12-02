@@ -96,10 +96,11 @@ only reads, and off the turn host it refuses rather than print an empty queue
 (`scripts/deploy_tools/tests/land/test_land_status.py::test_status_off_the_turn_host_refuses_rather_than_read_an_empty_line_is_flagged`).
 
 `hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_states.py:StatusReader` runs the verb in the primary checkout
-and caches one read for `status_cache_s`, 5 s, so the in-flight panel, the Changes table and
+and caches one read for `hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_states.py:CACHE_S`, 5 s, so the in-flight panel, the Changes table and
 the landing viewer share it
 (`hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_one_status_read_answers_every_panel_within_its_cache_is_clean`).
-On daniel-box the verb takes 0.3 to 0.5 s, nearly all of it Python's start-up.
+On daniel-box the verb takes 0.22 to 0.35 s, nearly all of it spent importing land.py's
+modules.
 The read carries each state's `since`, and the daemon counts the time in a state from its own
 clock, so a cached read does not stop the page's counters
 (`hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_a_cached_read_still_counts_each_landings_time_in_state_is_clean`).

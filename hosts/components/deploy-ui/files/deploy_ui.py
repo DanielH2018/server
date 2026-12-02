@@ -79,8 +79,6 @@ class Config:
     credentials_dir: Path | None = None
     # A restart waits this long for the game's pods to go before it gives up, stopped.
     restart_wait_s: int = 300
-    # One `land.sh --status` read answers every panel for this long; it takes 0.3-0.5 s.
-    status_cache_s: int = 5
     hostname: str = field(default_factory=socket.gethostname)
     # Hosts whose own run manifests hold fan-out batches too; this host's are read locally.
     fanout_remotes: tuple[str, ...] = ()
@@ -130,7 +128,7 @@ class App:
         # Landing logs seen on an in-flight row or spawned here, by name; see `_landing_index`.
         self._seen_lock = threading.Lock()
         self._seen: dict[str, Path] = {}
-        self.land_status = states.StatusReader(self._out, config.status_cache_s)
+        self.land_status = states.StatusReader(self._out)
         self.change_view = ChangeView(
             config,
             self._out,

@@ -3,7 +3,7 @@
 land_lib owns the landing states, the queue, the locks and the words for each verdict, and
 `land.sh --status` prints them as one JSON object (`scripts/deploy_tools/land_lib/land_status.py`).
 The daemon cannot import land_lib, so it runs that verb in the primary checkout and parses
-what it prints. `StatusReader` caches one read for `Config.status_cache_s`, so the in-flight
+what it prints. `StatusReader` caches one read for `CACHE_S`, so the in-flight
 panel and the Changes table share it.
 """
 
@@ -17,6 +17,8 @@ from deploy_ui_lib.deploy_ui_reads import Unavailable
 
 STATUS = ("scripts/deploy_tools/land.sh", "--status")
 STATUS_TIMEOUT_S = 20
+# One read answers every panel for this long; on daniel-box the verb takes 0.22-0.35 s.
+CACHE_S = 5
 # A landing that ended this long ago leaves the pipeline's verdict column.
 ENDED_SHOWN_S = 3600
 _NO_HINT = ("warn", "")
@@ -181,7 +183,7 @@ class StatusReader:
         cache_s: how long one read answers for.
     """
 
-    def __init__(self, out: Callable[..., str], cache_s: float) -> None:
+    def __init__(self, out: Callable[..., str], cache_s: float = CACHE_S) -> None:
         self._out, self._cache_s = out, cache_s
         self._lock = threading.Lock()
         self._cache: tuple[float, Status] | None = None
