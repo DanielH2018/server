@@ -121,7 +121,7 @@ of use:
 | Control | Press / Rotate | Hold |
 |---------|----------------|------|
 | **Button 1 — Power** | toggle: on → natural (Adaptive Lighting, ungated); off → off + stay-off | reset to auto (clear overrides, re-sync lights lux-gated + fan) |
-| **Button 2 — Sleep** | sleep toggle: in sleep mode + lights on → all off (room dark, fan stays quiet); otherwise → nightlight (warm ~3%) | Bedtime routine (30-min fade to nightlight) |
+| **Button 2 — Sleep** | sleep toggle: in sleep mode + lights on → all off (room dark, fan stays quiet); otherwise → nightlight (warm ~3%) | Bedtime routine (30-min fade to nightlight if the lights are on) |
 | **Button 3 — Fan character** | toggle oscillation (sweep ↔ fixed) | stop the fan and hold it off (sets fan-manual; exits fan-dial mode) |
 | **Button 4 — Fan** | fan → auto (clear sleep mode's fan cap and the manual override, re-apply curve; exits fan-dial mode) | toggle **fan-dial mode** (5-min window: the dial then steps the fan ±1 level; max fan still reachable by dialing to L9) |
 | **Dial** | brightness ±12%; in fan-dial mode, fan ±1 level | — |
@@ -157,7 +157,7 @@ All set per-category in `bedroom_threshold_alert`'s `cfg` map or per-call to `be
 | Nightlight window | `bedroom_apply_natural` first exception (`sleep_mode` or 00:00–05:00) |
 | Bedtime fade length (30 min) | `transition:` on the `scene.turn_on` in `bedroom_bedtime` (`scripts/wake-and-sleep.yaml`) |
 | Away timings (10 / 30 min) | `bedroom_away` trigger `for:` |
-| Bedtime prompt time (wind-down: alarm − 8h / 22:30 fallback) | `sensor.bedroom_winddown_start` (`templates.yaml`), consumed by `bedroom_bedtime_prompt` |
+| Bedtime prompt time (wind-down: alarm − 9h / 20:00 fallback) | `sensor.bedroom_winddown_start` (`templates.yaml`), consumed by `bedroom_bedtime_prompt` |
 | FP300 presence drop-out (desk-sitting) | Z2M **device settings** (not git): `motion_sensitivity`, `absence_delay_timer`, `presence_detection_options` — set via `mosquitto_pub -t 'zigbee2mqtt/Aqara FP300/set'` (current: mmwave / high / 60 s) |
 | Which alerts are critical / watch | `cfg` map in `bedroom_threshold_alert`; flags on `bedroom_notify` calls |
 

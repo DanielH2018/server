@@ -332,7 +332,7 @@
     # Not the deep-night warmth window (00:00-05:00).
     - condition: template
       value_template: "{{ now().hour >= 5 }}"
-    # Not during the wake ramp (it owns a fixed warm 2200K), on the alarm or the 06:00 fallback.
+    # Not during the wake ramp (it owns a fixed warm 2200K), on the alarm or the 05:00 fallback.
     - condition: template
       value_template: "{{ not is_state('binary_sensor.bedroom_in_wake_window', 'on') }}"
     # Only when the bulb is in color-temp mode (a manual RGB pick switches color_mode to xy -> skip).
