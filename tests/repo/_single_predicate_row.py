@@ -241,10 +241,6 @@ SINGLE_PREDICATE_CHECK_IS_A_ROW = Census(
             "a join of the Vale version and sha256 CI installs against the "
             "homelab-tools package pin"
         ),
-        "tests/services/network/test_ha_trusted_proxies_cover_cloudflare.py": (
-            "a join of Home Assistant's trusted_proxies against the pod CIDR and the "
-            "Cloudflare ranges in the group vars"
-        ),
         "tests/services/alert_rules/test_scrape_target_flap_rule.py": (
             "a join of the flap rules against the promtool cases that exercise them"
         ),
