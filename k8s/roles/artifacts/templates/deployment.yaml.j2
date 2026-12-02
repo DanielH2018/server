@@ -33,22 +33,21 @@ spec:
         - name: artifacts
           image: {{ artifacts_k8s_image }}
           imagePullPolicy: IfNotPresent
-          command: ["python3", "/app/artifact_server.py"]
           env:
             - name: ARTIFACTS_ROOT
               value: /srv/artifacts
             - name: ARTIFACTS_PORT
               value: "{{ container_item.port }}"
+            - name: ARTIFACTS_ALLOWED_ORIGINS
+              value: "{{ artifacts_allowed_origins | join(',') }}"
             - name: ARTIFACTS_SERVICES_FILE
-              value: /app/known_services.json
+              value: /config/known_services.json
             - name: ARTIFACTS_STARS_FILE
               value: /srv/stars/{{ artifacts_stars_name }}
             - name: ARTIFACTS_RETENTION_DAYS
               value: "{{ artifacts_retention_days }}"
             - name: ARTIFACTS_SWEPT_HOSTS
               value: "{{ artifacts_swept_hosts | join(',') }}"
-            - name: PYTHONUNBUFFERED
-              value: "1"
             - name: TZ
               value: {{ tz }}
 {{ hardened_security_context(read_only=true) }}
@@ -58,18 +57,26 @@ spec:
             httpGet:
               path: /healthz
               port: {{ container_item.port }}
+              # kubelet probes carry the pod IP as Host, which the server's host guard refuses.
+              httpHeaders:
+                - name: Host
+                  value: "{{ container_item.hostname }}.local.{{ domain }}"
             initialDelaySeconds: 3
             periodSeconds: 10
           livenessProbe:
             httpGet:
               path: /healthz
               port: {{ container_item.port }}
+              # kubelet probes carry the pod IP as Host, which the server's host guard refuses.
+              httpHeaders:
+                - name: Host
+                  value: "{{ container_item.hostname }}.local.{{ domain }}"
             initialDelaySeconds: 10
             periodSeconds: 30
             failureThreshold: 3
           volumeMounts:
-            - name: artifacts-script
-              mountPath: /app
+            - name: artifacts-config
+              mountPath: /config
               readOnly: true
             - name: artifacts-{{ artifacts_k8s_node }}
               mountPath: /srv/artifacts/{{ artifacts_k8s_node }}
@@ -95,7 +102,7 @@ spec:
               mountPath: /srv/stars
 {{ container_resources(cpu_limit=artifacts_k8s_cpu_limit, mem_limit=artifacts_k8s_mem_limit, cpu_request=artifacts_k8s_cpu_request, mem_request=artifacts_k8s_mem_request) }}
       volumes:
-        - name: artifacts-script
+        - name: artifacts-config
           configMap:
             name: artifacts-server
         # type: Directory, not DirectoryOrCreate: kubelet would create it as root and the sync could

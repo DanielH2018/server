@@ -449,3 +449,20 @@ def test_the_landing_queue_from_deploy_ui_reaches_the_snapshot_and_the_text_is_c
         "  PR 202 Queued (waiting #1) 60s\n"
         "  PR 303 Queued (liveness unknown) 60s"
     ) in landing.format_text(snap)
+
+
+def test_a_stepped_out_landings_line_ends_with_what_it_waits_for():
+    row = {
+        "pr": "404",
+        "label": "Yielded",
+        "alive": True,
+        "queue": "stepped-out",
+        "position": None,
+        "in_state_s": 30,
+        "progress": None,
+        "reason": "to wait in line for PR #77's serial landing to end",
+    }
+    assert landing.queue_line(row) == (
+        "PR 404 Yielded (stepped out) 30s "
+        "to wait in line for PR #77's serial landing to end"
+    )

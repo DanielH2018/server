@@ -16,11 +16,8 @@ result while leaving the source line untouched, so it fails this and nothing els
 rendered keys are fine.
 
 A key written by a `{% for %}` loop carries no literal name in the source, so this scan cannot
-see it. Three templates are covered only in part for that reason:
-`homepage/icons-configmap.yaml.j2` builds all six of its keys in a loop and is covered not at
-all, and `artifacts/configmap.yaml.j2` writes `known_services.json` literally but loops its
-three `.py` keys over `artifacts_modules`. Those `.py` keys are pinned by
-`test_artifacts_configmap.py` instead, which compares them against the files on disk.
+see it. `homepage/icons-configmap.yaml.j2` builds all six of its keys in a loop, so it is not
+covered at all.
 
 Two narrowings, both because the source is a template and not YAML:
 
@@ -32,10 +29,6 @@ Two narrowings, both because the source is a template and not YAML:
 * Counting `<name>: |` block-scalar openers instead was tried first and rejected. It splits on
   the same conditionals, and it misses the plain-string keys that sit next to block scalars in
   the same `data:` map, so the two counts disagree for honest reasons.
-
-`test_artifacts_configmap.py` stays as the specific case for the ConfigMap that actually broke:
-it also asserts the embedded script still parses as Python, which is the symptom absorption
-produced there and is not generalisable.
 
 Run: uv run pytest tests/k8s/workloads/test_configmap_keys_not_absorbed.py
 """

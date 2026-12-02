@@ -195,6 +195,8 @@ def _landing_place(landing: states.LandingRow) -> Place:
         waits = "nothing: its landing process is gone; re-run land.sh"
     elif landing.queue == "waiting":
         waits = f"the turn, place {landing.position} in the queue"
+    elif landing.queue == "stepped-out" and landing.reason:
+        waits = f"the turn, which it gave back {landing.reason}"
     elif landing.queue == "stepped-out":
         waits = "the turn, which it stepped out of"
     elif progress:

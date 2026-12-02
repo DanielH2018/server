@@ -2984,7 +2984,7 @@ sleep 10
 gh:state,mergeable,headRefOid
 say "  aaaaaaaa: GitHub rate limit; the quota frees in 900s; the merge wait backs off until it does"
 release_turn
-say "  gave the landing turn back to wait out GitHub's rate limit"
+say "  gave the landing turn back to wait out GitHub's secondary rate limit for 570s"
 logger "event=land_transition pr=999 from=holding to=yielded at=1764000032.000 verdict="
 sleep 570
 logger "event=land_transition pr=999 from=yielded to=queued at=1764000602.000 verdict="
@@ -2995,7 +2995,7 @@ say "  took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000602.000 verdict="
 line "leave" "999"
 release_turn
-outcome rc=1 verdict=refused error=PR #1000's merge gave the landing turn back to wait out GitHub's rate limit
+outcome rc=1 verdict=refused error=PR #1000's merge gave the landing turn back to wait out GitHub's secondary rate limit for 570s
 # seed 36
 {"polls": [["OPEN", "MERGEABLE", "aaaaaaaaaa"], ["OPEN", "MERGEABLE", "aaaaaaaaaa"], ["OPEN", "UNKNOWN", "aaaaaaaaaa"], ["OPEN", "MERGEABLE", "aaaaaaaaaa"], ["OPEN", "MERGEABLE", "aaaaaaaaaa"], ["OPEN", "MERGEABLE", "bbbbbbbbbb"], ["CLOSED", "UNKNOWN", "aaaaaaaaaa"]], "start_draft": false, "ci": [[9, "pending: every CI run on it skipped the gate because the PR was a draft, or was cancelled"]], "turn": [true, true], "merge_rc": [0, 0], "refusal": "Required status check \"renovate config validator\" is failing.", "compare": [false], "runs": 3, "check_runs": 2, "turn_lost": [true, false, false, false], "merge_timeout": 60, "merge_poll": 300, "direct": true, "turn_by": "batch", "pinned": false, "tested": false, "batched_s": 0, "interrupted": false, "drafts": [], "batch_red": false, "batch_breaks": false, "proving": 0}
 gh:isDraft,state,mergeable,headRefOid
@@ -5422,7 +5422,7 @@ say "  merged directly at the checked head: Land it"
 gh:state,mergeable,headRefOid
 say "  aaaaaaaa: GitHub rate limit; the quota frees in 900s; the merge wait backs off until it does"
 release_turn
-say "  gave the landing turn back to wait out GitHub's rate limit"
+say "  gave the landing turn back to wait out GitHub's secondary rate limit for 600s"
 logger "event=land_transition pr=999 from=holding to=yielded at=1764000002.000 verdict="
 sleep 600
 logger "event=land_transition pr=999 from=yielded to=queued at=1764000602.000 verdict="
@@ -5433,7 +5433,7 @@ say "  took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000602.000 verdict="
 line "leave" "999"
 release_turn
-outcome rc=1 verdict=refused error=PR #1000's merge gave the landing turn back to wait out GitHub's rate limit
+outcome rc=1 verdict=refused error=PR #1000's merge gave the landing turn back to wait out GitHub's secondary rate limit for 600s
 # seed 80
 {"polls": [["OPEN", "MERGEABLE", "aaaaaaaaaa"]], "start_draft": false, "ci": [[0, "CI green"]], "turn": [true], "merge_rc": [1], "refusal": "boom", "compare": [true, false], "runs": 1, "check_runs": 1, "turn_lost": [true, false], "merge_timeout": 1800, "merge_poll": 300, "direct": true, "turn_by": "held", "pinned": false, "tested": false, "batched_s": 0, "interrupted": false, "drafts": [], "batch_red": false, "batch_breaks": false, "proving": 0}
 gh:isDraft,state,mergeable,headRefOid
@@ -6136,7 +6136,7 @@ sleep 10
 gh:state,mergeable,headRefOid
 say "  aaaaaaaa: GitHub rate limit; the quota frees in 900s; the merge wait backs off until it does"
 release_turn
-say "  gave the landing turn back to wait out GitHub's rate limit"
+say "  gave the landing turn back to wait out GitHub's secondary rate limit for 580s"
 logger "event=land_transition pr=999 from=holding to=yielded at=1764000022.000 verdict="
 sleep 580
 logger "event=land_transition pr=999 from=yielded to=queued at=1764000602.000 verdict="
@@ -6147,7 +6147,7 @@ say "  took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000602.000 verdict="
 line "leave" "999"
 release_turn
-outcome rc=1 verdict=refused error=PR #1000's merge gave the landing turn back to wait out GitHub's rate limit
+outcome rc=1 verdict=refused error=PR #1000's merge gave the landing turn back to wait out GitHub's secondary rate limit for 580s
 # seed 95
 {"polls": [["OPEN", "MERGEABLE", "aaaaaaaaaa"], ["OPEN", "MERGEABLE", "bbbbbbbbbb"], ["OPEN", "CONFLICTING", "aaaaaaaaaa"], ["OPEN", "MERGEABLE", "aaaaaaaaaa"], ["OPEN", "MERGEABLE", "aaaaaaaaaa"], ["MERGED", "UNKNOWN", "aaaaaaaaaa"]], "start_draft": true, "ci": [[75, "prek failed"]], "turn": [true], "merge_rc": [0, 1], "refusal": "Required status check \"renovate config validator\" is failing.", "compare": [true], "runs": 0, "check_runs": 1, "turn_lost": [true, false], "merge_timeout": 300, "merge_poll": 300, "direct": true, "turn_by": "held", "pinned": true, "tested": false, "batched_s": 120, "interrupted": false, "drafts": [], "batch_red": false, "batch_breaks": false, "proving": 0}
 gh:isDraft,state,mergeable,headRefOid
@@ -6417,7 +6417,7 @@ say "  PR #999 was a draft; marked it ready"
 gh:state,mergeable,headRefOid
 say "  bbbbbbbb: GitHub rate limit; the quota frees in 30s; the merge wait backs off until it does"
 release_turn
-say "  gave the landing turn back to wait out GitHub's rate limit"
+say "  gave the landing turn back to wait out GitHub's secondary rate limit for 300s"
 logger "event=land_transition pr=999 from=holding to=yielded at=1764000004.000 verdict="
 sleep 300
 logger "event=land_transition pr=999 from=yielded to=queued at=1764000304.000 verdict="
@@ -7018,7 +7018,7 @@ sleep 10
 gh:state,mergeable,headRefOid
 say "  aaaaaaaa: GitHub rate limit; the quota frees in 900s; the merge wait backs off until it does"
 release_turn
-say "  gave the landing turn back to wait out GitHub's rate limit"
+say "  gave the landing turn back to wait out GitHub's secondary rate limit for 280s"
 logger "event=land_transition pr=999 from=testing to=yielded at=1764000021.000 verdict="
 sleep 280
 logger "event=land_transition pr=999 from=yielded to=queued at=1764000301.000 verdict="
@@ -7055,7 +7055,7 @@ gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=
 gh:state,mergeable,headRefOid
 say "  aaaaaaaa: GitHub rate limit; the quota frees in 900s; the merge wait backs off until it does"
 release_turn
-say "  gave the landing turn back to wait out GitHub's rate limit"
+say "  gave the landing turn back to wait out GitHub's secondary rate limit for 600s"
 logger "event=land_transition pr=999 from=holding to=yielded at=1764000002.000 verdict="
 sleep 600
 logger "event=land_transition pr=999 from=yielded to=queued at=1764000602.000 verdict="
@@ -7066,7 +7066,7 @@ say "  took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000602.000 verdict="
 line "leave" "999"
 release_turn
-outcome rc=1 verdict=refused error=PR #1000's merge gave the landing turn back to wait out GitHub's rate limit
+outcome rc=1 verdict=refused error=PR #1000's merge gave the landing turn back to wait out GitHub's secondary rate limit for 600s
 # seed 132
 {"polls": [["OPEN", "MERGEABLE", "aaaaaaaaaa"], ["OPEN", "CONFLICTING", "aaaaaaaaaa"], ["OPEN", "MERGEABLE", "aaaaaaaaaa"], ["OPEN", "MERGEABLE", "aaaaaaaaaa"], ["OPEN", "MERGEABLE", "aaaaaaaaaa"], ["OPEN", "UNKNOWN", "aaaaaaaaaa"], ["OPEN", "MERGEABLE", "aaaaaaaaaa"]], "start_draft": true, "ci": [[9, "CI pending"], [-1, "900"]], "turn": [true, true, false], "merge_rc": [0, 1], "refusal": "boom", "compare": [false, true, false], "runs": 1, "check_runs": 1, "turn_lost": [false, false, false], "merge_timeout": 60, "merge_poll": 30, "direct": true, "turn_by": "held", "pinned": false, "tested": false, "batched_s": 120, "interrupted": false, "drafts": [], "batch_red": false, "batch_breaks": false, "proving": 0}
 gh:isDraft,state,mergeable,headRefOid
@@ -7820,7 +7820,7 @@ sleep 10
 gh:state,mergeable,headRefOid
 say "  bbbbbbbb: GitHub rate limit; the quota frees in 900s; the merge wait backs off until it does"
 release_turn
-say "  gave the landing turn back to wait out GitHub's rate limit"
+say "  gave the landing turn back to wait out GitHub's secondary rate limit for 30s"
 logger "event=land_transition pr=999 from=holding to=yielded at=1764000054.000 verdict="
 sleep 30
 logger "event=land_transition pr=999 from=yielded to=queued at=1764000084.000 verdict="
@@ -9511,7 +9511,7 @@ sleep 10
 gh:state,mergeable,headRefOid
 say "  aaaaaaaa: GitHub rate limit; the quota frees in 30s; the merge wait backs off until it does"
 release_turn
-say "  gave the landing turn back to wait out GitHub's rate limit"
+say "  gave the landing turn back to wait out GitHub's secondary rate limit for 30s"
 logger "event=land_transition pr=999 from=merging to=yielded at=1764000041.000 verdict="
 sleep 30
 logger "event=land_transition pr=999 from=yielded to=queued at=1764000071.000 verdict="

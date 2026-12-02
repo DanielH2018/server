@@ -95,6 +95,11 @@ poll, so it adds no request, and it makes no GitHub call beyond the cached PR ti
 
 - **Each row** is one PR's newest record: its state, by the label `STATE_LABELS` gives it, the
   time in that state, the states it passed through, and its progress (`done`/`total` `what`).
+  A landing in `yielded` also shows the record's `reason`, what it gave the turn back to wait
+  for, such as the serial landing's PR or the seconds to a quota's reset
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_stepped_out_landing_shows_what_it_waits_for_in_its_row_and_card_is_clean`).
+  The *Changes* row and `probe.py landing` name it too. A record without the field reads as
+  no reason.
   `STATE_LABELS` holds a label for every member of `scripts/deploy_tools/land_lib/core/landing_state.py:State`
   (`hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_every_landing_state_has_a_label_is_clean`),
   and a state it does not know renders by its raw name

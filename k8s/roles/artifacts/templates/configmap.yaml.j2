@@ -1,44 +1,8 @@
 {#
-  The server's Python files live in files/, not templates/: scripts/validate/render_lib/k8s.py renders
-  every *.j2 under templates/ and parses it as YAML, and a Python script is not a manifest.
-  Carrying them via lookup('file') also means this rendered ConfigMap changes whenever any of
-  them does, so the renderer's `checksum/restart` picks the change up — no
-  checksum/ pod annotation of its own is needed.
-
-  Which files those are is artifacts_modules in defaults/main.yml, looped over below. A new
-  module is added THERE and nowhere else, so that adding one is not an edit to this document.
-  Editing this document by hand risks the two crash-loops below.
-
-  Two rules for comments in this file, each of which crash-loops the pod when broken.
-
-  ONE: never write a comment closing tag inside a comment. Quoting it does not escape it —
-  Jinja ends the comment at the first one it sees, and every remaining line of prose renders
-  into the document as YAML. That is why this block describes the tags in words instead of
-  showing them.
-
-  TWO: keep comments at column 0, above the document, never indented between two keys. An
-  indented comment above known_services.json pushes that key inside the script's block
-  scalar, and the pod crash-loops on `SyntaxError: invalid syntax` with YAML appended to the
-  Python. Rendering strips the comment but keeps the two spaces that preceded it, and
-  trim_blocks removes the newline after its closing tag, so those two spaces join the next
-  line's two and the key lands at FOUR spaces: inside the block rather than beside it.
-  Chaining keys after an embedded file is fine on its own — home-assistant's ConfigMap does
-  it five times over.
-
-  Why the local validator does not catch it: an absorbed key still parses as VALID YAML. It is one
-  key whose value carries some extra lines, so a guard that only checks "does this parse"
-  cannot see it — the flags match Ansible's (scripts/lib/render_guard.py), the check simply is
-  not looking for this. test_artifacts_configmap.py asserts every key survives and that each
-  embedded module is parseable Python, which is what actually pins it.
-
-  The names the indexer tags documents with are built from the live inventory rather than
-  hand-listed, so a service added to either host starts being recognised on the next deploy.
-  BOTH hosts, the Pi's being its compose_services: daniel-box
-  alone would miss the Pi's Docker services, and artifacts discussing
-  wg-easy or glances are exactly the ones a daniel-box-only list cannot tag. Platform
-  components (Longhorn, k3s) carry no services entry at all, and retired names are
-  added on top — the oldest artifacts are about kopia, portainer and watchtower, which no
-  inventory lists any more, and those are the documents that most need a way in.
+  The service names the indexer tags documents with, built from the live inventory of both hosts
+  (the Pi's being its compose_services) plus the platform and retired names in this role's
+  defaults. Keep comments at column 0 above the document: an indented comment between keys
+  shifts the next key into the previous block scalar.
 #}
 ---
 apiVersion: v1
@@ -54,7 +18,3 @@ data:
          + artifacts_platform_services
          + artifacts_retired_services
        ) | unique | sort | tojson }}
-{% for module in artifacts_modules %}
-  {{ module }}: |
-{{ lookup('file', role_file('files/' + module)) | indent(4, true) }}
-{% endfor %}

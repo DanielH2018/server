@@ -62,7 +62,11 @@ from deploy_tools.land_lib.core.queue_state import (
 )
 from deploy_tools.land_lib.landing import BRANCH, Landing
 from deploy_tools.land_lib.outcome import Verdict, say
-from deploy_tools.land_lib.serial_lock import SERIAL_NAME, record_holder
+from deploy_tools.land_lib.serial_lock import (
+    SERIAL_NAME,
+    record_holder,
+    serial_landing,
+)
 from lib.progress import OnChange
 
 # Per-host limit `live_limit` set before the slots existed.
@@ -258,6 +262,18 @@ _REASONS = {
     Clears.SERIAL_ENDS: "to wait in line for the serial landing to end",
     Clears.LINE_EMPTIES: "to the landings in the line before this serial PR",
 }
+
+
+def _step_out_reason(ln: Landing, bar: Bar) -> str:
+    """Why `ln` gives the turn back to wait out `bar`, naming the serial landing's PR.
+
+    A read of the serial lock's holder that fails or names no PR leaves the reason unnamed.
+    """
+    if bar.clears is Clears.SERIAL_ENDS:
+        pr = live_limit.fail_open(lambda: serial_landing(ln.tools.hostname()))
+        if pr:
+            return f"to wait in line for PR #{pr}'s serial landing to end"
+    return _REASONS[bar.clears]
 
 
 def _why(rule: Rule, asked: QueueState) -> str:
@@ -472,7 +488,7 @@ def _bar_after_waits(ln: Landing, head: str, in_turn_waits: bool) -> Bar | None:
     while bar is not None:
         if bar.clears in _OUT_OF_TURN:
             bar = ln.without_turn(
-                partial(_wait_out, ln, kind, lock, bar), _REASONS[bar.clears]
+                partial(_wait_out, ln, kind, lock, bar), _step_out_reason(ln, bar)
             ) or _ask(ln, kind, lock)
         elif bar.clears is Clears.VERDICTS and in_turn_waits and ln.give_back_turn:
             bar = _wait_out(ln, kind, lock, bar)

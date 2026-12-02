@@ -578,7 +578,7 @@ def held(ln: Landing) -> Generator[Callable[[str], tuple[bool, int]]]:
     def step_out[T](wait: Callable[[], T], reason: str) -> T:
         give_back()
         say(f"gave the landing turn back {reason}")
-        ln.transitions.enter(State.YIELDED)
+        ln.transitions.enter(State.YIELDED, reason)
         got = wait()
         take("" if ln.lands_alone else ln.line_head)
         ln.turn_interrupted = True
