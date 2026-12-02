@@ -23,7 +23,8 @@ slskd_k8s_share_library: true
 # qbittorrent's do. Nothing here is hard to rebuild: transfer history and the mod cache.
 slskd_k8s_claim: slskd-config
 slskd_k8s_storage_class: longhorn-nobackup
-slskd_k8s_size: 1Gi
+# slskd's SQLite files never shrink after a delete, so the claim holds their high-water mark.
+slskd_k8s_size: 2Gi
 
 slskd_k8s_media_claim: media-data
 # Downloads land in torrents/slskd, which Lidarr reads at the same /data/torrents/slskd path.

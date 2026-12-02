@@ -51,3 +51,12 @@ into `media/music`.
   whatever `k8s_public_route` says. The operator ruled it on 2026-11-15 (#8514): WireGuard
   covers remote use.
 - Pins, the share switch, Soularr's interval and file types: `k8s/roles/slskd/defaults/main.yml`.
+
+## Traps
+- **Soularr deletes each search once it has read the results.** slskd keeps every search in
+  its SQLite database until something deletes it, and Soularr searches up to 10 albums every
+  5 minutes. With `delete_searches = False` the `slskd-config` claim filled in five days, and
+  then slskd answered every search with a 500 (`SQLite Error 10: 'disk I/O error'`).
+  `tests/services/media/test_slskd_soularr_config.py::test_soularr_deletes_each_search_it_reads`
+  holds the setting. slskd's own `retention.search` has no environment variable, only the YAML
+  file on the claim, so Soularr's setting is the one this role controls.
