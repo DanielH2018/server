@@ -360,7 +360,11 @@ def test_a_head_with_no_ci_run_is_updated_from_master_before_its_run(landing, ca
         pytest.param({"approved_head": HEAD}, id="an-approved-head"),
     ],
 )
-def test_the_branch_is_left_alone_and_the_head_merges_as_it_stands(landing, case):
+@pytest.mark.parametrize(
+    "turn", [pytest.param({}, id="in-turn"), pytest.param(NO_TURN, id="no-turn")]
+)
+def test_the_branch_is_left_alone_and_the_head_merges_as_it_stands(landing, case, turn):
+    case = {**case, **turn}
     approved = case.pop("approved_head", "")
     ln, calls = turn_landing(landing, compare=MASTER_MOVED, **case)
     ln.approved_head = approved
