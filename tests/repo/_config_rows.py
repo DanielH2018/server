@@ -49,7 +49,7 @@ def _skeptic_offence(subject: Subject) -> list[str]:
 FIX_SKEPTIC_PASS_INSTRUCTED = Census(
     name="fix-skeptic-pass-is-still-instructed",
     reason=(
-        "Recurring-failure class 1 (docs/failure-classes.md) is that findings get an adversarial "
+        "Recurring-failure class 1 (docs/claude/review/failure-classes.md) is that findings get an adversarial "
         "pass and fixes get none. Its remedy is a review procedure, a reviewer dispatching a "
         "`skeptic` agent against every recommended remediation per "
         "`.claude/skills/homelab-review/SKILL.md` step 7, and no test can verify that a session "

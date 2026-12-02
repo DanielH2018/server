@@ -41,7 +41,7 @@ tests:
                 homelab-claude-triage-poll.timer` and `journalctl -u
                 homelab-claude-triage-poll`. If you disabled the timer on purpose, delete this
                 rule.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#claudetriagepollnotreporting
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudetriagepollnotreporting
       - eval_time: 26m
         alertname: DiskHealthNotReporting
         exp_alerts:
@@ -57,7 +57,7 @@ tests:
                 textfile collector, so nothing is watching the root disk. Read the `daniel-box
                 disk health` cron and the `disk-health` syslog tag, then
                 /var/lib/node-exporter-textfile/disk-health.prom on the host.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#diskhealthnotreporting
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#diskhealthnotreporting
       - eval_time: 26m
         alertname: DiskHealthFailed
         exp_alerts: []
@@ -132,7 +132,7 @@ tests:
                 df failed. Longhorn stops scheduling replicas on the node at 75%.
                 homelab_disk_root_used_ratio{check="disk-health"} holds the share it read, and
                 the `disk-health` syslog tag holds the run's message.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#diskhealthfailed
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#diskhealthfailed
       - eval_time: 4m
         alertname: DiskHealthNotReporting
         exp_alerts: []
@@ -164,7 +164,7 @@ tests:
                 textfile collector, so nothing is watching the root disk. Read the `daniel-box
                 disk health` cron and the `disk-health` syslog tag, then
                 /var/lib/node-exporter-textfile/disk-health.prom on the host.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#diskhealthnotreporting
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#diskhealthnotreporting
 
   # The file is gone from minute 6, so the series goes stale while the exporter stays up. The
   # absent_over_time arm fires once 1500s pass with no sample, after minute 30 and not
@@ -195,7 +195,7 @@ tests:
                 textfile collector, so nothing is watching the root disk. Read the `daniel-box
                 disk health` cron and the `disk-health` syslog tag, then
                 /var/lib/node-exporter-textfile/disk-health.prom on the host.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#diskhealthnotreporting
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#diskhealthnotreporting
 
   # The exporter is down from minute 6: `up` reads 0 and the series is gone, as in the
   # control above. The bridge's `targets` check pages the dead exporter, so the `unless`
@@ -231,7 +231,7 @@ tests:
                 Read the `longhorn-backup-health` syslog tag on daniel-box, then
                 /var/lib/node-exporter-textfile/longhorn-backup-health.prom. No verdict newer than
                 25 minutes reached Prometheus, so nothing watches the Longhorn backup plane.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#longhornbackuphealthnotreporting
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#longhornbackuphealthnotreporting
       - eval_time: 26h
         alertname: LonghornBackupHealthFailed
         exp_alerts: []
@@ -250,7 +250,7 @@ tests:
                 /var/lib/node-exporter-textfile/etcd-snapshot-offbox.prom. No verdict newer than 25
                 hours reached Prometheus, so nothing compares the cluster token with its off-box
                 stamp.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#etcdsnapshotoffboxnotreporting
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#etcdsnapshotoffboxnotreporting
       - eval_time: 26h
         alertname: EtcdSnapshotOffboxFailed
         exp_alerts: []
@@ -287,8 +287,8 @@ tests:
                 longhorn_backup_health.py on daniel-box reported a failing backup-plane check: an
                 unavailable backup target, a stale or errored backup, a failed job, or a restore
                 drill that is overdue. `journalctl -t longhorn-backup-health` names the check. Read
-                docs/longhorn-disaster-recovery.md after it.
-              runbook_url: https://docs.daniel-hunter.com/longhorn-disaster-recovery/
+                docs/recovery/longhorn-disaster-recovery.md after it.
+              runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/
       - eval_time: 4m
         alertname: LonghornBackupHealthNotReporting
         exp_alerts: []
@@ -310,8 +310,8 @@ tests:
               description: >-
                 etcd-token-drift.sh on daniel-box found the cluster token changed since the off-box
                 copy was stamped, or could not compare the two. `journalctl -t etcd-snapshot-offbox`
-                names which. Read docs/k3s-etcd-restore.md after it.
-              runbook_url: https://docs.daniel-hunter.com/k3s-etcd-restore/
+                names which. Read docs/recovery/k3s-etcd-restore.md after it.
+              runbook_url: https://docs.daniel-hunter.com/recovery/k3s-etcd-restore/
       - eval_time: 4m
         alertname: EtcdSnapshotOffboxNotReporting
         exp_alerts: []
@@ -349,8 +349,8 @@ tests:
                 longhorn_backup_health.py on daniel-box reported a failing backup-plane check: an
                 unavailable backup target, a stale or errored backup, a failed job, or a restore
                 drill that is overdue. `journalctl -t longhorn-backup-health` names the check. Read
-                docs/longhorn-disaster-recovery.md after it.
-              runbook_url: https://docs.daniel-hunter.com/longhorn-disaster-recovery/
+                docs/recovery/longhorn-disaster-recovery.md after it.
+              runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/
       - eval_time: 5m
         alertname: LonghornBackupHealthFailed
         exp_alerts:
@@ -368,8 +368,8 @@ tests:
                 longhorn_backup_health.py on daniel-box reported a failing backup-plane check: an
                 unavailable backup target, a stale or errored backup, a failed job, or a restore
                 drill that is overdue. `journalctl -t longhorn-backup-health` names the check. Read
-                docs/longhorn-disaster-recovery.md after it.
-              runbook_url: https://docs.daniel-hunter.com/longhorn-disaster-recovery/
+                docs/recovery/longhorn-disaster-recovery.md after it.
+              runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/
           - exp_labels:
               check: longhorn-backup-health
               detail: etcd-s3
@@ -384,8 +384,8 @@ tests:
                 longhorn_backup_health.py on daniel-box reported a failing backup-plane check: an
                 unavailable backup target, a stale or errored backup, a failed job, or a restore
                 drill that is overdue. `journalctl -t longhorn-backup-health` names the check. Read
-                docs/longhorn-disaster-recovery.md after it.
-              runbook_url: https://docs.daniel-hunter.com/longhorn-disaster-recovery/
+                docs/recovery/longhorn-disaster-recovery.md after it.
+              runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/
 
   # The file stops being refreshed: node_exporter keeps serving the timestamp
   # written at 0. The first arm fires once the timestamp is more than the deadline old, so
@@ -416,7 +416,7 @@ tests:
                 Read the `longhorn-backup-health` syslog tag on daniel-box, then
                 /var/lib/node-exporter-textfile/longhorn-backup-health.prom. No verdict newer than
                 25 minutes reached Prometheus, so nothing watches the Longhorn backup plane.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#longhornbackuphealthnotreporting
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#longhornbackuphealthnotreporting
 
   # The exporter is down from minute 0 and every file is gone, so the bridge's
   # `targets` check pages the dead exporter and the `unless` clause keeps both
@@ -485,7 +485,7 @@ tests:
                 /var/lib/node-exporter-textfile is malformed or unreadable, so every series in it is
                 gone. The summary lists candidates, and the runbook says which files the list
                 misses.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#textfilecollectorerror
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#textfilecollectorerror
 
   # The same failure on daniel-server fires its own rule, with daniel-server as `service`.
   - interval: 1m
@@ -513,7 +513,7 @@ tests:
                 /var/lib/node-exporter-textfile is malformed or unreadable, so every series in it is
                 gone. The summary lists candidates, and the runbook says which files the list
                 misses.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#textfilecollectorerror
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#textfilecollectorerror
 
   - interval: 1m
     input_series:
@@ -540,7 +540,7 @@ tests:
                 cause, then run `sudo /usr/lib/homelab/homelab-updater --clear-hold`.
                 homelab_host_reconcile_ok has read 0 for 15 minutes, so daniel-pi installs no newer
                 homelab package.
-              runbook_url: https://docs.daniel-hunter.com/host-packages/
+              runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
 
   # daniel-pi's engine pins moved, and no run applied them. The pending series reads 0 for 2h,
   # then 1 with missed scrapes in it, as the Pi's weekly reboot leaves. The rule is quiet
@@ -574,9 +574,9 @@ tests:
               description: >-
                 The Docker engine on daniel-pi has sat off its pins for 26 hours, so the 00:30
                 UTC homelab-docker-engine.timer did not apply them. Read `systemctl status
-                homelab-docker-engine.timer homelab-updater.timer` and `journalctl -u
-                homelab-docker-engine`, and docs/host-packages.md, "Host-plane pages".
-              runbook_url: https://docs.daniel-hunter.com/host-packages/
+                homelab-docker-engine.timer homelab-updater.timer`, `journalctl -u
+                homelab-docker-engine` and docs/deploy/host-packages.md, "Host-plane pages".
+              runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
 
   - interval: 5m
     input_series:
@@ -601,9 +601,9 @@ tests:
               description: >-
                 The Docker engine on daniel-pi has sat off its pins for 26 hours, so the 00:30
                 UTC homelab-docker-engine.timer did not apply them. Read `systemctl status
-                homelab-docker-engine.timer homelab-updater.timer` and `journalctl -u
-                homelab-docker-engine`, and docs/host-packages.md, "Host-plane pages".
-              runbook_url: https://docs.daniel-hunter.com/host-packages/
+                homelab-docker-engine.timer homelab-updater.timer`, `journalctl -u
+                homelab-docker-engine` and docs/deploy/host-packages.md, "Host-plane pages".
+              runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
 
   - interval: 5m
     input_series:
@@ -649,7 +649,7 @@ tests:
                 cause, then run `sudo /usr/lib/homelab/homelab-updater --clear-hold`.
                 homelab_host_reconcile_ok has read 0 for 15 minutes, so daniel-box installs no newer
                 homelab package.
-              runbook_url: https://docs.daniel-hunter.com/host-packages/
+              runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
   - interval: 1m
     input_series:
       - series: 'homelab_host_update_success_timestamp_seconds{instance="daniel-box", job="node", origin="daniel-box"}'
@@ -676,7 +676,7 @@ tests:
                 daniel-box. No homelab-updater run there has succeeded in 60 minutes, or
                 its exporter is up and serves no success timestamp. The runbook lists what leaves it
                 stale.
-              runbook_url: https://docs.daniel-hunter.com/host-packages/
+              runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
 
   # A success timestamp that follows the clock keeps HostUpdateStale quiet.
   - interval: 1m
@@ -710,7 +710,7 @@ tests:
                 daniel-box. No homelab-updater run there has succeeded in 60 minutes, or
                 its exporter is up and serves no success timestamp. The runbook lists what leaves it
                 stale.
-              runbook_url: https://docs.daniel-hunter.com/host-packages/
+              runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
 
   - interval: 1m
     input_series:
@@ -750,7 +750,7 @@ tests:
                 Read `systemctl status homelab-updater.timer` and `journalctl -u homelab-updater` on
                 daniel-pi. No homelab-updater run there has succeeded in 25 hours, or its exporter
                 is up and serves no success timestamp. The runbook lists what leaves it stale.
-              runbook_url: https://docs.daniel-hunter.com/host-packages/
+              runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
 
   - interval: 1m
     input_series:
@@ -783,7 +783,7 @@ tests:
                 Read `systemctl status homelab-updater.timer` and `journalctl -u homelab-updater` on
                 daniel-pi. No homelab-updater run there has succeeded in 25 hours, or its exporter
                 is up and serves no success timestamp. The runbook lists what leaves it stale.
-              runbook_url: https://docs.daniel-hunter.com/host-packages/
+              runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
 
   - interval: 1m
     input_series:
@@ -832,7 +832,7 @@ tests:
                 daniel-box serves Longhorn replicas over WiFi, and volumes on the other node get
                 I/O errors. Restore the wire first: check the cable and the switch port, then run
                 `ip -br link` on daniel-box.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#wiredlinkdown
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#wiredlinkdown
 
   # daniel-server's enp88s0 is set administratively down from minute 3, so node_exporter
   # serves no carrier series for it and only node_network_up reads 0. The `up` arm fires
@@ -864,7 +864,7 @@ tests:
                 daniel-server serves Longhorn replicas over WiFi, and volumes on the other node
                 get I/O errors. Restore the wire first: check the cable and the switch port, then
                 run `ip -br link` on daniel-server.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#wiredlinkdown
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#wiredlinkdown
 
   # A three-minute flap, as a switch reboot leaves, reads carrier 0 at minutes 3 to 5 and
   # ends inside the 5-minute hold. The 5m evaluation sits inside the flap, so it fails if
@@ -925,7 +925,7 @@ tests:
                 The gateway has not answered a ping over eno1 for 3 minutes while the link
                 keeps carrier, and the wired route still wins, so daniel-box is offline. Read
                 `journalctl -k -g eno1` on daniel-box.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#wiredgatewayunreachable
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#wiredgatewayunreachable
 
   # The cable to daniel-box's eno1 is pulled, so the gateway check fails beside carrier 0, and
   # daniel-server's enp88s0 is set administratively down, so it serves no carrier series and
@@ -980,7 +980,7 @@ tests:
                 No wired-gateway verdict newer than 180s reached Prometheus from daniel-box, so
                 nothing reads whether the gateway answers over eno1. Read `systemctl status
                 homelab-wired-gateway.timer` and `journalctl -t wired-gateway` on daniel-box.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#wiredgatewaychecknotreporting
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#wiredgatewaychecknotreporting
 
   # A FREE session on daniel-server, beside a logged-in one on daniel-box. IscsiSessionStale
   # fires for the FREE one after its 15m `for:` and never for the logged-in one. Both nodes'
@@ -1024,8 +1024,8 @@ tests:
                 session2 on daniel-server has read FREE for 15 minutes (target
                 iqn.2019-10.io.longhorn:pvc-1). The next attach of that volume fails, and
                 Longhorn deletes the pod every ~30s. Clean it up with
-                docs/longhorn-disaster-recovery.md, "A stale iSCSI session blocks an attach".
-              runbook_url: https://docs.daniel-hunter.com/longhorn-disaster-recovery/
+                docs/recovery/longhorn-disaster-recovery.md, "A stale iSCSI session blocks an attach".
+              runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/
       - eval_time: 16m
         alertname: IscsiSessionsNotReporting
         exp_alerts: []
@@ -1243,7 +1243,7 @@ tests:
                 AIDE error, or a held lock. Run `journalctl -t aide-check` on daniel-box. Once
                 every path is reviewed, run `sudo /usr/lib/homelab/aide-check --accept`, then
                 `sudo systemctl start homelab-aide-check.service`.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#aidecheckfailed
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#aidecheckfailed
   - interval: 1m
     input_series:
       - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
@@ -1399,7 +1399,7 @@ tests:
                 /var/lib/node-exporter-textfile is malformed or unreadable, so every series in it is
                 gone. The summary lists candidates, and the runbook says which files the list
                 misses.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#textfilecollectorerror
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#textfilecollectorerror
 
   # The Pi's compose run reads 1, then 0 from minute 3. ComposeUpFailed fires with no hold.
   - interval: 1m
@@ -1457,7 +1457,7 @@ tests:
                 still predates that boot or is missing, so the boot's compose-run wrote no
                 result. Read `systemctl status homelab-compose` and `journalctl -b -u
                 homelab-compose` on daniel-pi.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#composeupstale
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#composeupstale
 
   - interval: 1m
     input_series:
@@ -1493,7 +1493,7 @@ tests:
                 still predates that boot or is missing, so the boot's compose-run wrote no
                 result. Read `systemctl status homelab-compose` and `journalctl -b -u
                 homelab-compose` on daniel-pi.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#composeupstale
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#composeupstale
 
   - interval: 1m
     input_series:
@@ -1519,7 +1519,7 @@ tests:
                 still predates that boot or is missing, so the boot's compose-run wrote no
                 result. Read `systemctl status homelab-compose` and `journalctl -b -u
                 homelab-compose` on daniel-pi.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#composeupstale
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#composeupstale
       - eval_time: 30m
         alertname: ComposeUpStale
         exp_alerts: []
@@ -1558,7 +1558,7 @@ tests:
                 homelab_compose_up_timestamp_seconds still predates that call, so compose-run
                 wrote no result for it. Read `journalctl -u homelab-compose -u
                 homelab-reconcile` on daniel-pi.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#composerestartunreported
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#composerestartunreported
 
   # The same restart, and compose-run wrote its result at 1040, after the call. Quiet.
   - interval: 1m
@@ -1608,9 +1608,9 @@ tests:
               description: >-
                 Reconcile recorded a reboot-class package change on daniel-box more than 8 days
                 ago, and the host has not booted since. Read `journalctl -t weekly-restart` on
-                daniel-box and docs/host-packages.md, "Reboot-pending and activation-pending",
+                daniel-box and docs/deploy/host-packages.md, "Reboot-pending and activation-pending",
                 then reboot the host.
-              runbook_url: https://docs.daniel-hunter.com/host-packages/
+              runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
 
   # daniel-box's rkhunter scan writes a fresh red verdict, and RkhunterScanFailed fires for it.
   - interval: 1m
@@ -1636,7 +1636,7 @@ tests:
                 warning, a suspect file or a possible rootkit, or the scan wrote no summary.
                 Read /var/log/rkhunter.log and `journalctl -t rkhunter-check` on daniel-box,
                 then run `sudo systemctl start homelab-rkhunter-check.service`.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#rkhunterscanfailed
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#rkhunterscanfailed
 
   # The claude_code timers. Every check file stopped being refreshed at 0 while both
   # exporters stay up. Each NotReporting rule stays quiet at its deadline and fires in the next
@@ -1693,7 +1693,7 @@ tests:
                 agent's weekly worktree sweep has not completed a clean run. Read `journalctl -u
                 homelab-claude-worktree-sweep`. If you disabled the timer on purpose, delete
                 this rule.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#claudeworktreesweepnotreporting
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudeworktreesweepnotreporting
       - eval_time: 55m
         alertname: ClaudePipelineTimelineNotReporting
         exp_alerts: []
@@ -1715,7 +1715,7 @@ tests:
                 after about ten days. Read `systemctl status
                 homelab-claude-pipeline-timeline.timer` and `journalctl -u
                 homelab-claude-pipeline-timeline`.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#claudepipelinetimelinenotreporting
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudepipelinetimelinenotreporting
       - eval_time: 18m
         alertname: ClaudeTriagePollNotReporting
         exp_alerts: []
@@ -1737,7 +1737,7 @@ tests:
                 homelab-claude-triage-poll.timer` and `journalctl -u
                 homelab-claude-triage-poll`. If you disabled the timer on purpose, delete this
                 rule.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#claudetriagepollnotreporting
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudetriagepollnotreporting
       - eval_time: 35m
         alertname: ClaudeCloneSyncNotReporting
         exp_alerts: []
@@ -1758,7 +1758,7 @@ tests:
                 clone fast-forward has not completed a clean run. Read `systemctl status
                 claude-clone-sync.timer` and `journalctl -u claude-clone-sync`. If you disabled
                 the timer on purpose, delete this rule.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#claudeclonesyncnotreporting
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudeclonesyncnotreporting
           - exp_labels:
               check: claude-clone-sync
               instance: daniel-server
@@ -1773,7 +1773,7 @@ tests:
                 clone fast-forward has not completed a clean run. Read `systemctl status
                 claude-clone-sync.timer` and `journalctl -u claude-clone-sync`. If you disabled
                 the timer on purpose, delete this rule.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#claudeclonesyncnotreporting
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudeclonesyncnotreporting
       - eval_time: 35m
         alertname: ClaudeDotfilesSyncNotReporting
         exp_alerts: []
@@ -1794,7 +1794,7 @@ tests:
                 dotfiles apply has not completed a clean run. Read `systemctl status
                 claude-dotfiles-sync.timer` and `journalctl -u claude-dotfiles-sync`. If you
                 disabled the timer on purpose, delete this rule.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#claudedotfilessyncnotreporting
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudedotfilessyncnotreporting
           - exp_labels:
               check: claude-dotfiles-sync
               instance: daniel-server
@@ -1809,7 +1809,7 @@ tests:
                 agent's dotfiles apply has not completed a clean run. Read `systemctl status
                 claude-dotfiles-sync.timer` and `journalctl -u claude-dotfiles-sync`. If you
                 disabled the timer on purpose, delete this rule.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#claudedotfilessyncnotreporting
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudedotfilessyncnotreporting
       - eval_time: 35m
         alertname: ClaudeMemorySyncNotReporting
         exp_alerts: []
@@ -1830,7 +1830,7 @@ tests:
                 store copy to daniel-server has not completed a clean run. Read `systemctl
                 status homelab-claude-memory-sync.timer` and `journalctl -u
                 homelab-claude-memory-sync`. An empty MEMORY.md also skips the run.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#claudememorysyncnotreporting
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudememorysyncnotreporting
       - eval_time: 55m
         alertname: ClaudeFanoutLanderNotReporting
         exp_alerts: []
@@ -1852,7 +1852,7 @@ tests:
                 homelab-claude-fanout-server-lander.timer` and `journalctl -u
                 homelab-claude-fanout-server-lander`. If you disabled the timer on purpose,
                 delete this rule.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#claudefanoutlandernotreporting
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudefanoutlandernotreporting
 
   # The triage poll's timer stopped after its clean run at 0, so the unit never fails. Its
   # pair is pending from 12m to 19m, and HostCheckOverdue skips the check while it is, so the
@@ -1891,7 +1891,7 @@ tests:
                 homelab-claude-triage-poll.timer` and `journalctl -u
                 homelab-claude-triage-poll`. If you disabled the timer on purpose, delete this
                 rule.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#claudetriagepollnotreporting
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudetriagepollnotreporting
 
   # The triage poll fails on every tick from 2m, after its clean run at 0, and its hook pages.
   # The systemd-units check first sees the failure at 3m and writes paged_by, so
@@ -1928,7 +1928,7 @@ tests:
                 cause, then run `systemctl reset-failed <unit>`; the next check resolves this alert.
                 A summary that names no unit means the check named none, so run `systemctl --failed`
                 on daniel-box.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#systemdunitsfailed
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#systemdunitsfailed
       - eval_time: 18m
         alertname: ClaudeTriagePollNotReporting
         exp_alerts: []
@@ -1968,7 +1968,7 @@ tests:
                 cause, then run `systemctl reset-failed <unit>`; the next check resolves this alert.
                 A summary that names no unit means the check named none, so run `systemctl --failed`
                 on daniel-box.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#systemdunitsfailed
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#systemdunitsfailed
       - eval_time: 18m
         alertname: ClaudeTriagePollNotReporting
         exp_alerts: []
@@ -2029,7 +2029,7 @@ tests:
                 so nothing confirms the weekly apt autoremove still runs. Read the `Weekly apt
                 autoremove` cron and `journalctl -t apt-autoremove`, then
                 /var/lib/node-exporter-textfile/apt-autoremove.prom on the host.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#aptautoremovenotreporting
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#aptautoremovenotreporting
       - eval_time: 20m
         alertname: DpkgPurgeNotReporting
         exp_alerts:
@@ -2167,7 +2167,7 @@ tests:
                 running, kernel auditing is off, or a guardrail path has no watch, so guardrail
                 writes leave no audit record. Run `journalctl -t claude-guardrail-audit` on
                 daniel-box, then `systemctl status auditd`.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#claudeguardrailauditfailed
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudeguardrailauditfailed
           - exp_labels:
               check: claude-guardrail-audit
               instance: daniel-server
@@ -2184,7 +2184,7 @@ tests:
                 running, kernel auditing is off, or a guardrail path has no watch, so guardrail
                 writes leave no audit record. Run `journalctl -t claude-guardrail-audit` on
                 daniel-server, then `systemctl status auditd`.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#claudeguardrailauditfailed
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudeguardrailauditfailed
       - eval_time: 10m
         alertname: ClaudeGuardrailAuditNotReporting
         exp_alerts: []
@@ -2205,7 +2205,7 @@ tests:
                 daniel-box, so nothing reloads a watch an auditd restart dropped. Read
                 `systemctl status homelab-claude-guardrail-audit.timer` and `journalctl -t
                 claude-guardrail-audit`.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#claudeguardrailauditnotreporting
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudeguardrailauditnotreporting
           - exp_labels:
               check: claude-guardrail-audit
               instance: daniel-server
@@ -2220,7 +2220,7 @@ tests:
                 daniel-server, so nothing reloads a watch an auditd restart dropped. Read
                 `systemctl status homelab-claude-guardrail-audit.timer` and `journalctl -t
                 claude-guardrail-audit`.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#claudeguardrailauditnotreporting
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudeguardrailauditnotreporting
 
   - interval: 1m
     input_series:
@@ -2357,7 +2357,7 @@ tests:
                 cause, then run `systemctl reset-failed <unit>`; the next check resolves this alert.
                 A summary that names no unit means the check named none, so run `systemctl --failed`
                 on daniel-box.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#systemdunitsfailed
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#systemdunitsfailed
           - exp_labels:
               check: systemd-units
               instance: daniel-box
@@ -2373,7 +2373,7 @@ tests:
                 cause, then run `systemctl reset-failed <unit>`; the next check resolves this alert.
                 A summary that names no unit means the check named none, so run `systemctl --failed`
                 on daniel-box.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#systemdunitsfailed
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#systemdunitsfailed
           - exp_labels:
               check: systemd-units
               instance: daniel-server
@@ -2389,7 +2389,7 @@ tests:
                 the cause, then run `systemctl reset-failed <unit>`; the next check resolves this
                 alert. A summary that names no unit means the check named none, so run `systemctl
                 --failed` on daniel-server.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#systemdunitsfailed
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#systemdunitsfailed
           - exp_labels:
               check: systemd-units
               instance: daniel-pi
@@ -2404,7 +2404,7 @@ tests:
                 cause, then run `systemctl reset-failed <unit>`; the next check resolves this alert.
                 A summary that names no unit means the check named none, so run `systemctl --failed`
                 on daniel-pi.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#systemdunitsfailed
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#systemdunitsfailed
   - interval: 1m
     input_series:
       - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
@@ -2466,7 +2466,7 @@ tests:
                 An upgrade kept a locally edited config file and left the package's new version
                 beside it. Run `journalctl -t ucf-dist` on daniel-box for the paths, then merge
                 or replace each file and delete its dist copy; the runbook has the steps.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#ucfdistpending
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#ucfdistpending
   - interval: 10m
     input_series:
       - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
@@ -2561,7 +2561,7 @@ tests:
                 the repo, or the newest tag is unsigned, signed by another key, or does not
                 descend from the last verified tag. T2's config stays at the last verified tag.
                 Run `journalctl -t claude-dotfiles-mirror` on daniel-box.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#claudedotfilesmirrorfailed
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudedotfilesmirrorfailed
           - exp_labels:
               check: claude-dotfiles-mirror
               instance: daniel-server
@@ -2576,7 +2576,7 @@ tests:
                 fetch the repo, or the newest tag is unsigned, signed by another key, or does
                 not descend from the last verified tag. T2's config stays at the last verified
                 tag. Run `journalctl -t claude-dotfiles-mirror` on daniel-server.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#claudedotfilesmirrorfailed
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudedotfilesmirrorfailed
       - eval_time: 30m
         alertname: ClaudeDotfilesMirrorNotReporting
         exp_alerts: []
@@ -2597,7 +2597,7 @@ tests:
                 daniel-box, so no new dotfiles tag is being verified. Read `systemctl status
                 homelab-claude-dotfiles-mirror.timer` and `journalctl -t
                 claude-dotfiles-mirror`.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#claudedotfilesmirrornotreporting
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudedotfilesmirrornotreporting
           - exp_labels:
               check: claude-dotfiles-mirror
               instance: daniel-server
@@ -2612,7 +2612,7 @@ tests:
                 daniel-server, so no new dotfiles tag is being verified. Read `systemctl status
                 homelab-claude-dotfiles-mirror.timer` and `journalctl -t
                 claude-dotfiles-mirror`.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#claudedotfilesmirrornotreporting
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudedotfilesmirrornotreporting
   # KubeletShutdownLockMissing: the lock is missing from minute 0 and kubelet takes it at minute
   # 20. The 15m `for` holds the page through the 14th minute, and the next verdict of 1 resolves
   # it with no silence. The check keeps writing, so NotReporting stays quiet.
@@ -2647,7 +2647,7 @@ tests:
                 journals. Read {job="k3s"} in loki-homelab for "Failed to start node shutdown
                 manager" and the logind value it names, then restart the node's k3s unit
                 (k3s or k3s-agent).
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#kubeletshutdownlockmissing
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#kubeletshutdownlockmissing
       - eval_time: 21m
         alertname: KubeletShutdownLockMissing
         exp_alerts: []
@@ -2681,7 +2681,7 @@ tests:
                 daniel-server, so nothing reads kubelet's shutdown lock. Read `systemctl status
                 homelab-kubelet-shutdown-lock.timer` and `journalctl -t kubelet-shutdown-lock`
                 on daniel-server.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#kubeletshutdownlocknotreporting
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#kubeletshutdownlocknotreporting
 
   - interval: 1h
     input_series:
@@ -2704,7 +2704,7 @@ tests:
                 checkout is not following master. The homelab_checkout_sync_refused metric names
                 the reason; a dirty tree, an untracked file included, is the usual one. Read
                 `journalctl -t homelab-checkout-sync` on daniel-server.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#checkoutsyncfailed
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkoutsyncfailed
 
   - interval: 1h
     input_series:
@@ -2729,7 +2729,7 @@ tests:
                 daniel-server, so nothing confirms the primary checkout follows master. A fetch
                 that keeps failing writes no verdict. Read `journalctl -t homelab-checkout-sync`
                 on daniel-server.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#checkoutsyncnotreporting
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkoutsyncnotreporting
 
   - interval: 1h
     input_series: []
@@ -2745,7 +2745,7 @@ tests:
                 so nothing confirms the primary checkout follows master. A fetch that keeps
                 failing writes no verdict. Read `journalctl -t homelab-checkout-sync` on
                 daniel-box.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#checkoutsyncnotreporting
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkoutsyncnotreporting
           - exp_labels: {check: checkout-sync, origin: daniel-server, severity: warning, service: daniel-server}
             exp_annotations:
               summary: 'daniel-server: the primary checkout sync has stopped reporting.'
@@ -2754,4 +2754,4 @@ tests:
                 daniel-server, so nothing confirms the primary checkout follows master. A fetch
                 that keeps failing writes no verdict. Read `journalctl -t homelab-checkout-sync`
                 on daniel-server.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#checkoutsyncnotreporting
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkoutsyncnotreporting

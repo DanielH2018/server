@@ -36,7 +36,7 @@ WorkingDirectory={{ claude_code_rc_workdir }}
 # DECIDED: hardening only for a non-operator user. ProtectHome= hides /home, which holds
 # the operator's own home, so the operator's unit would lose its own files. NoNewPrivileges=yes
 # blocks setuid, which the operator's phone sessions need for sudo. The agent's home sits
-# under /var/lib and stays visible. Slice 4 of docs/claude-agent-user.md.
+# under /var/lib and stays visible. Slice 4 of docs/claude/sessions/claude-agent-user.md.
 #
 # DECIDED: ProtectHome=tmpfs plus one BindPaths=, not ProtectHome=yes. ProtectHome=yes hides
 # /run/user as well as /home and /root (systemd.exec(5)), so a session could not reach its own

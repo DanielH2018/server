@@ -392,9 +392,9 @@ def test_repo_path_pointer_resolves_against_the_tree_root(tmp_path):
     _write(
         tmp_path,
         "scripts/foo.py",
-        "# DECIDED: restore etcd first. docs/k3s-etcd-restore.md has the procedure.\n",
+        "# DECIDED: restore etcd first. docs/recovery/k3s-etcd-restore.md has the procedure.\n",
     )
-    _write(tmp_path, "docs/k3s-etcd-restore.md", "# restore\n")
+    _write(tmp_path, "docs/recovery/k3s-etcd-restore.md", "# restore\n")
     assert g.find_unresolved_pointers(_rows(tmp_path), tmp_path) == []
 
 
@@ -402,11 +402,11 @@ def test_repo_path_pointer_with_no_file_is_flagged(tmp_path):
     _write(
         tmp_path,
         "scripts/foo.py",
-        "# DECIDED: restore etcd first. docs/k3s-etcd-restore.md has the procedure.\n",
+        "# DECIDED: restore etcd first. docs/recovery/k3s-etcd-restore.md has the procedure.\n",
     )
     (tmp_path / "docs").mkdir()
     unresolved = g.find_unresolved_pointers(_rows(tmp_path), tmp_path)
-    assert [p for _r, p in unresolved] == ["docs/k3s-etcd-restore.md"]
+    assert [p for _r, p in unresolved] == ["docs/recovery/k3s-etcd-restore.md"]
 
 
 def test_repo_path_pointer_resolves_relative_to_the_markers_own_directory(tmp_path):

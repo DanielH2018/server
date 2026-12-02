@@ -5,7 +5,7 @@ each file is read once. The rules stay separate tests with separate non-vacuity 
 separate red-proof pairs: merging the walk must not merge the evidence that each rule can fail.
 
 1. No file walks from repo root with `.rglob(`.
-   Recurring-failure class 7 (docs/failure-classes.md): "the execution context is not the
+   Recurring-failure class 7 (docs/claude/review/failure-classes.md): "the execution context is not the
    shell you developed in." A root-anchored `rglob` descends into `.claude/worktrees/<name>/` —
    a full checkout per live session, holding OLDER copies of the same docs — so a guard judges
    this commit against another session's history. `git ls-files` answers with what the commit

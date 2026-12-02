@@ -157,7 +157,7 @@ def remedy(why: str, read: Callable[[str], object] | None = None) -> str | None:
     if remaining > 0:
         return (
             f"GitHub's secondary rate limit refused it, with {remaining} {name} calls left "
-            f"in the hourly quota (`docs/github-quota.md`); {wait}"
+            f"in the hourly quota (`docs/deploy/ci/github-quota.md`); {wait}"
         )
     at = datetime.fromtimestamp(reset, UTC).strftime("%H:%M")
     return (

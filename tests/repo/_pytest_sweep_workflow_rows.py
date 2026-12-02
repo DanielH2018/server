@@ -407,7 +407,7 @@ PYTEST_SWEEP_ROWS = (
             name="pytest-tools-runs-no-sudo",
             reason=(
                 "No step runs `sudo`, so the action runs unchanged in a runner pod with no "
-                "root, which `restricted` Pod Security admits (docs/ci-throughput.md, Phase C)."
+                "root, which `restricted` Pod Security admits (docs/deploy/ci/ci-throughput.md, Phase C)."
             ),
             offence=judge(_sudo_problems),
             red=mutants(

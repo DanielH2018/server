@@ -223,7 +223,7 @@ SINGLE_PREDICATE_CHECK_IS_A_ROW = Census(
             "rows name and the paths the docs-refresh cron stages"
         ),
         "tests/repo/docs/test_failure_class_detectors.py": (
-            "a join of docs/failure-classes.md against the detector tests it cites"
+            "a join of docs/claude/review/failure-classes.md against the detector tests it cites"
         ),
         "tests/repo/ci_workflows/test_host_package_case_inputs_census.py": (
             "a join of the render step's CASE_INPUTS against the modules the cases "
@@ -295,7 +295,7 @@ SINGLE_PREDICATE_CHECK_IS_A_ROW = Census(
         ),
         "tests/deploy/test_ci_cancelled_is_not_a_verdict.py": (
             "runs ci_verdict over built check-runs, and joins its no-verdict constant "
-            "against CLAUDE.md and docs/landing.md"
+            "against CLAUDE.md and docs/deploy/landing/landing.md"
         ),
         "tests/deploy/test_land_help_names_every_verdict.py": (
             "a join of land.py's --help verdict line against the Verdict enum"

@@ -21,7 +21,7 @@ same pinned binary, and a bump of the pin that changes one fails here first:
 
 `--red-proof` adds one expected output that no fixture yields, and reads
 `FLUX_KEEPS_BUT_REFUSED` as empty, so a working probe must fail twice.
-The values are fixture strings, never a secret. `docs/homelab-render.md` records the measured
+The values are fixture strings, never a secret. `docs/deploy/homelab-render.md` records the measured
 behaviours.
 """
 

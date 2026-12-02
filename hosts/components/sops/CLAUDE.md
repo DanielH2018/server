@@ -13,7 +13,7 @@ package depend on `age`. All three host packages list it. `homelab-reconcile` re
   Longhorn volume is. The operator backed them up out-of-band on 2026-06-06. Since 2026-06-11
   `secrets/.sops.yaml` also lists an off-box recovery recipient, whose private half is only in
   the operator's password manager, so the secrets survive losing every host key.
-  `docs/break-glass.md` records which hosts keep a user-home key.
+  `docs/recovery/break-glass.md` records which hosts keep a user-home key.
 - **Three creation rules, four kinds of file.** `secrets/.sops.yaml` holds two cluster rules
   ahead of the generic rule, because SOPS takes the first rule that matches and the generic
   rule also matches every cluster manifest. The cluster file (the `cluster-vars` dotenv under

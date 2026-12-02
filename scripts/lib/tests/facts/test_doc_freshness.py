@@ -5,7 +5,7 @@ import textwrap
 from lib import doc_freshness as f
 
 TRACKED = {
-    "docs/deploying.md",
+    "docs/deploy/deploying.md",
     "docs/adr/0011-x.md",
     "scripts/deploy.sh",
     "hosts/components/k3s-server/defaults/main.yml",
@@ -71,28 +71,28 @@ def test_a_doc_relative_name_resolves_first():
 
 def test_a_repo_relative_name_resolves():
     assert (
-        f.resolve("scripts/deploy.sh", "docs/deploying.md", TRACKED)
+        f.resolve("scripts/deploy.sh", "docs/deploy/deploying.md", TRACKED)
         == "scripts/deploy.sh"
     )
 
 
 def test_a_unique_suffix_resolves_without_its_prefix():
-    got = f.resolve("k3s-server/defaults/main.yml", "docs/deploying.md", TRACKED)
+    got = f.resolve("k3s-server/defaults/main.yml", "docs/deploy/deploying.md", TRACKED)
     assert got == "hosts/components/k3s-server/defaults/main.yml"
 
 
 def test_an_ambiguous_suffix_resolves_to_nothing():
-    assert f.resolve("dup.py", "docs/deploying.md", TRACKED) is None
+    assert f.resolve("dup.py", "docs/deploy/deploying.md", TRACKED) is None
 
 
 def test_a_basename_alone_is_a_suffix_only_when_unique():
-    assert f.resolve("land_tags.py", "docs/deploying.md", TRACKED) == (
+    assert f.resolve("land_tags.py", "docs/deploy/deploying.md", TRACKED) == (
         "scripts/deploy_tools/land_lib/land_tags.py"
     )
 
 
 def test_a_name_nothing_tracks_resolves_to_nothing():
-    assert f.resolve("scripts/gone.py", "docs/deploying.md", TRACKED) is None
+    assert f.resolve("scripts/gone.py", "docs/deploy/deploying.md", TRACKED) is None
 
 
 # --- page_freshness: the moved rule ---------------------------------------------------
@@ -100,12 +100,12 @@ def test_a_name_nothing_tracks_resolves_to_nothing():
 
 def test_a_source_changed_after_the_page_is_moved():
     dates = {
-        "docs/deploying.md": "2026-08-01",
+        "docs/deploy/deploying.md": "2026-08-01",
         "scripts/deploy.sh": "2026-09-01",
         "hosts/components/k3s-server/defaults/main.yml": "2026-07-01",
     }
     text = "`scripts/deploy.sh` reads `k3s-server/defaults/main.yml`"
-    got = f.page_freshness("docs/deploying.md", text, dates, TRACKED)
+    got = f.page_freshness("docs/deploy/deploying.md", text, dates, TRACKED)
     assert got.changed == "2026-08-01"
     assert [p for p, _ in got.sources] == [
         "scripts/deploy.sh",
@@ -115,19 +115,28 @@ def test_a_source_changed_after_the_page_is_moved():
 
 
 def test_a_source_changed_the_same_day_is_not_moved():
-    dates = {"docs/deploying.md": "2026-08-01", "scripts/deploy.sh": "2026-08-01"}
-    got = f.page_freshness("docs/deploying.md", "`scripts/deploy.sh`", dates, TRACKED)
+    dates = {
+        "docs/deploy/deploying.md": "2026-08-01",
+        "scripts/deploy.sh": "2026-08-01",
+    }
+    got = f.page_freshness(
+        "docs/deploy/deploying.md", "`scripts/deploy.sh`", dates, TRACKED
+    )
     assert got.moved == []
 
 
 def test_a_page_naming_itself_does_not_count_itself():
-    dates = {"docs/deploying.md": "2026-08-01"}
-    got = f.page_freshness("docs/deploying.md", "`docs/deploying.md`", dates, TRACKED)
+    dates = {"docs/deploy/deploying.md": "2026-08-01"}
+    got = f.page_freshness(
+        "docs/deploy/deploying.md", "`docs/deploy/deploying.md`", dates, TRACKED
+    )
     assert got.sources == []
 
 
 def test_a_source_git_has_no_date_for_is_never_moved():
-    got = f.page_freshness("docs/deploying.md", "`scripts/deploy.sh`", {}, TRACKED)
+    got = f.page_freshness(
+        "docs/deploy/deploying.md", "`scripts/deploy.sh`", {}, TRACKED
+    )
     assert got.sources == [("scripts/deploy.sh", "")]
     assert got.moved == []
 
@@ -166,7 +175,7 @@ def test_the_survey_finds_the_live_pages():
 
     pages = f.survey(REPO)
     names = {p.page for p in pages}
-    assert "docs/deploying.md" in names
+    assert "docs/deploy/deploying.md" in names
     assert "docs/index.md" in names
     assert not any(
         n.startswith("docs/reference/") and n != "docs/reference/topology.md"

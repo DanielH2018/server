@@ -18,7 +18,7 @@ It prints names rather than `kubectl scale` commands because plain kubectl is re
 Flux applies every k8s service (`lib.k8s_roles.k8s_tags`), and Flux's
 drift correction restores a service's rendered replicas. So for each deploy tag of a scalable
 service the output also prints the suspend that must come before the scale and the resume that
-comes after it, both with the field manager `homelab-operator` (D5.1b, docs/break-glass.md's
+comes after it, both with the field manager `homelab-operator` (D5.1b, docs/recovery/break-glass.md's
 *one node is down and the survivor runs short of memory*). Both are operator-only, since they
 need the k3s admin kubeconfig.
 """
@@ -81,10 +81,10 @@ def format_shed_set(targets_by_service, tags_by_service=None):
     lines += [
         "",
         "Suspend each tag before scaling it, or Flux restores its replicas "
-        "(operator-only, docs/break-glass.md):",
+        "(operator-only, docs/recovery/break-glass.md):",
         *(f"  {suspend_command(tag)}" for tag in tags),
         "Resume each once the node is back, after reading DEPLOY_HOLD "
-        "(operator-only, docs/break-glass.md step 4):",
+        "(operator-only, docs/recovery/break-glass.md step 4):",
         *(f"  {suspend_command(tag, suspend=False)}" for tag in tags),
     ]
     idle = [svc for svc, t in targets_by_service.items() if not t]

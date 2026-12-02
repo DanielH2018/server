@@ -3,7 +3,7 @@
 Impersonation needs more than the read-only ServiceAccount holds, so the operator runs
 `kubectl auth can-i --as=...:k3s-plan` before the Plan first selects a node. The
 commands are derived from the script's own API path constants, so a read added to the script
-without a row here fails, and `docs/k3s-upgrade.md` must print each command verbatim.
+without a row here fails, and `docs/recovery/upgrades/k3s-upgrade.md` must print each command verbatim.
 
 Run: uv run pytest hosts/lib/tests/k3s/test_k3s_gates_operator_reads.py
 """
@@ -76,4 +76,4 @@ def test_the_commands_the_check_must_find_are_present():
 
 @pytest.mark.parametrize("command", commands())
 def test_the_runbook_prints_each_command(command):
-    assert command in (REPO / "docs" / "k3s-upgrade.md").read_text()
+    assert command in (REPO / "docs" / "recovery/upgrades/k3s-upgrade.md").read_text()

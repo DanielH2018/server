@@ -1,6 +1,6 @@
 # Target architecture — design
 
-Status: ARCHIVED on 2026-11-13. The migration finished on 2026-11-12, and [what the migration built](../what-the-migration-built.md) describes the result.
+Status: ARCHIVED on 2026-11-13. The migration finished on 2026-11-12, and [what the migration built](../overview.md) describes the result.
 
 This page is the durable overview of the homelab target-architecture migration. It says why
 the migration exists, where each area ends up, and the order the slices run in. It records the
@@ -58,7 +58,7 @@ heartbeats, and the lock stores a hash. Each feeds that computed delta into stat
 and reads completion from its own markers. The host plane fails by omission: Ansible applies
 what a role declares and never removes what the role stopped declaring. The target replaces
 all four with declarative reconciliation against git, and removes Ansible. Each slice checks
-its risks against [the recurring failure classes](../failure-classes.md). The survey excluded
+its risks against [the recurring failure classes](../claude/review/failure-classes.md). The survey excluded
 `scripts/dev` on purpose: most of its 268 commits in 30 days are moves or folds.
 
 ## Target end state by area
@@ -145,7 +145,7 @@ RecurringJobs leave `setup/k3s` for Flux (H1), so a Longhorn bump stops being a 
 Most cluster-reading crons become CronJobs, one family per PR, and a few stay on the host by
 decision (H2). Two native features replace hand-written ones: Longhorn's `filesystem-trim`
 RecurringJob and k3s `etcd-s3` snapshots to R2. Those snapshots exclude the server token. The
-token stays out of band, as `docs/break-glass.md` item 2 records, and a daily comparison on
+token stays out of band, as `docs/recovery/break-glass.md` item 2 records, and a daily comparison on
 daniel-box reports drift (H2). The agent keeps the server token, and H7 adds no agent-scoped
 token (H6 Open question 4).
 
@@ -457,7 +457,7 @@ a tag that is not flux-owned (M6 Open question 4), so that flip waits on the dri
 1. **The host census.** A research agent counted 595 files, about 25.2k lines, 114 setup tests
    and about 48 schedules, and nobody validated them. H2 and H7 re-measure them.
 1. **k3s upgrade order.** Settled: H6 upgrades the server first, as the version skew policy
-   and `docs/k3s-upgrade.md` require. The survey's H6 summary said the agent first, and H7
+   and `docs/recovery/upgrades/k3s-upgrade.md` require. The survey's H6 summary said the agent first, and H7
    corrects that text when the host design moves into `docs/adr/`.
 1. **When the deploy direction is approved.** D1 installs Flux, which ADR-0010 deferred,
    although ADR-0010's own evaluation recommended adding Flux in narrow slices. The operator
@@ -497,7 +497,7 @@ Raised against this page: X-08 and X-20. Both are fixed, and no part is refuted.
     deploy-plane *Remains* paragraph, the ADR-0012 bullet, the sequencing paragraph and the D5
     row now say so.
   - *Server token.* H6 Open question 4 rejects putting the server token in SOPS, because
-    `docs/break-glass.md` item 2 keeps it out of band. The host-plane paragraph now says the
+    `docs/recovery/break-glass.md` item 2 keeps it out of band. The host-plane paragraph now says the
     token stays out of band, and H7's fresh join decides on an agent-scoped token.
   - *D6 row.* D6's goal keeps the deployer's setup arm until H7. The row now says the k8s
     arms go and the host-plane arm stays.

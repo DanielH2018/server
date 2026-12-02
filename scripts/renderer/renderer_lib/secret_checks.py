@@ -30,7 +30,7 @@ ratchet, so any violation fails the render. Admitting one means changing the rul
 `sops_entries.py` and is importable from here. `check` runs its third clause, which reads
 rule 5's result over the whole tree.
 
-`docs/homelab-render.md` is the operator's page, and
+`docs/deploy/homelab-render.md` is the operator's page, and
 `docs/archive/render/r2-secret-placeholders.md` the plan.
 """
 

@@ -88,7 +88,7 @@ and H6.7, not H6.6 (step H6.7 says what running it first asks of H6.6's record):
 - **A pin change is a hand apply.** k3s routes through `k3s-bringup.yml`, so
   `deploy_setup_roles.py:tick_applies_setup_role` is false for it. The comment in
   `scripts/deploy_tools/land_lib/land_tags.py` says "k3s lives in k3s-bringup.yml … the tick
-  defers". `docs/k3s-upgrade.md` (*After merging the pin*) says the tick writes a
+  defers". `docs/recovery/upgrades/k3s-upgrade.md` (*After merging the pin*) says the tick writes a
   `manual_plane` line that pages six hours later. That section cites
   `_SETUP_ROLES_OUTSIDE_INITIAL_SETUP`, which no longer exists in the tree.
 
@@ -146,10 +146,10 @@ and H6.7, not H6.6 (step H6.7 says what running it first asks of H6.6's record):
 
 - `ansible/k3s-bringup.yml`'s play `Read the join credentials on the server node` slurps
   daniel-box's `/var/lib/rancher/k3s/server/node-token`.
-- `docs/k3s-etcd-restore.md` says k3s writes the same value to `token` and `node-token`
+- `docs/recovery/k3s-etcd-restore.md` says k3s writes the same value to `token` and `node-token`
   when no `--agent-token` is set. `k3s_server_args` sets none, so the agent joins with the
   server token.
-- `docs/break-glass.md` item 2 keeps that token out of band. The k3s role's
+- `docs/recovery/break-glass.md` item 2 keeps that token out of band. The k3s role's
   `CLAUDE.md` contract says the off-box snapshot "never [uploads] the cluster token".
 - The installer writes `K3S_TOKEN` into `/etc/systemd/system/k3s-agent.service.env`.
   `ansible/roles/setup/hypervisor/templates/etcd-restore-drill-vm.sh.j2` (`AGENT_ENV`) reads
@@ -232,9 +232,9 @@ exists. M2 plans to add `replicasets` to the same flag, and M6's B7 plans to add
 
 **The runbook and its gates.**
 
-- `docs/k3s-upgrade.md` upgrades the server, verifies it, then upgrades the agent. Its
+- `docs/recovery/upgrades/k3s-upgrade.md` upgrades the server, verifies it, then upgrades the agent. Its
   *Rollback* section says a same-minor downgrade works "exactly like an upgrade" through the
-  installer's version guard, and a cross-minor one needs `docs/k3s-etcd-restore.md`.
+  installer's version guard, and a cross-minor one needs `docs/recovery/k3s-etcd-restore.md`.
 - `scripts/deploy_tools/runbook_gates.py k3s-upgrade` runs four gates:
     - `scripts/deploy_tools/runbook_gates_lib/gate_runner.py:unsafe_volumes` (no degraded or
       faulted volume);
@@ -424,7 +424,7 @@ A k8s role, `system-upgrade`, is born Flux-owned. Its `containers_list` entry ca
       without a promotion. That is the immediate pause, and it is an operator write.
 
 The order is server first, then agent. Kubernetes' version-skew policy forbids a kubelet
-newer than its apiserver, and `docs/k3s-upgrade.md` already orders it that way. See *Open
+newer than its apiserver, and `docs/recovery/upgrades/k3s-upgrade.md` already orders it that way. See *Open
 questions* 1.
 
 ### The Plans' outcome reaches `flux/system-upgrade`
@@ -810,7 +810,7 @@ Step 2 sets it to the time it records the first hash.
 | The windowed restart, one host | `sudo systemctl mask --now homelab-k3s-restart.timer` | `sudo systemctl unmask homelab-k3s-restart.timer`, then `start` it |
 | Every package change, one host | `sudo systemctl mask --now homelab-updater.timer` (H3) | `unmask`, then `start` |
 
-Reconcile never starts a masked unit (H3, step 2). `docs/k3s-etcd-restore.md` gains a step
+Reconcile never starts a masked unit (H3, step 2). `docs/recovery/k3s-etcd-restore.md` gains a step
 that masks both timers on daniel-box before k3s stops, and unmasks them after the restore is
 verified.
 
@@ -940,7 +940,7 @@ PR H6.1a records the operator's approval.
   ansible/roles/setup/k3s/tasks/coredns.yml              (.skip task removed)
   ansible/roles/setup/hypervisor/                        (+ the SUC rehearsal mode, H6.1b2)
   scripts/validate/                                      (+ the sum co-change check, H6.3e)
-  docs/k3s-upgrade.md                                    (rewritten for SUC)
+  docs/recovery/upgrades/k3s-upgrade.md                                    (rewritten for SUC)
 ```
 
 ## Steps, as PRs
@@ -1015,7 +1015,7 @@ running node, so its verification ends with `gitops_state.py clear-owed manual_p
       is, because its other importers read keys that do not move (Baseline).
     - Update `renovate.json`'s rule text and prose notes. `asset_pins.py:KNOWN_PINS` must
       still find `k3s_install_script` in its new file, and the pin census proves it.
-    - Fix the stale symbol and the pin path in `docs/k3s-upgrade.md`.
+    - Fix the stale symbol and the pin path in `docs/recovery/upgrades/k3s-upgrade.md`.
     - Add the `default-deny-ingress` NetworkPolicy and the controller's digest pin, each
       with its render test (*SUC through Flux*). Quote the vendored controller manifest's
       container ports in the PR body (*Open questions* 13).
@@ -1238,7 +1238,7 @@ running node, so its verification ends with `gitops_state.py clear-owed manual_p
       changes therefore still reach daniel-box until H6.4b.
     - Drop `k3s_version` from `_K3S_CONTROL_PLANE_GATES`.
     - Add the no-downgrade check.
-    - Rewrite the server half of `docs/k3s-upgrade.md`.
+    - Rewrite the server half of `docs/recovery/upgrades/k3s-upgrade.md`.
     - Two-writer check: the server's version has one writer, SUC.
 9. **H6.3d Agent Plan to daniel-server (about 80 lines).**
     - Before merging, read `sha256sum /usr/local/bin/k3s` on daniel-server in one batched
@@ -1729,7 +1729,7 @@ The results:
     5. **Operator-only:** remove both labels. SUC finds the binary already at the Plan's
        version, and `upgrade.sh` exits 0 without a restart.
     - Across a minor release, the binary downgrade and the etcd restore follow
-      `docs/k3s-etcd-restore.md`. The pin decrease lands before the restore, so the restored
+      `docs/recovery/k3s-etcd-restore.md`. The pin decrease lands before the restore, so the restored
       cluster's Flux applies the older Plan rather than re-upgrading.
 - **H6.7:** revert. That is one more restart in the next window.
 
@@ -1880,13 +1880,13 @@ The results:
       `scripts/validate/tests/test_k8s_schema.py` and H1's CoreDNS image test read the new
       pin home through the new `repo_paths` constant;
     - the cross-role files census (deleted by H7.53) admits the `include_vars`;
-    - `docs/k3s-upgrade.md` (pin path, stale symbol);
+    - `docs/recovery/upgrades/k3s-upgrade.md` (pin path, stale symbol);
     - `ansible/roles/setup/k3s/CLAUDE.md`, whose `## At a glance` block regenerates;
     - the digest and default-deny render tests, each with its red fixture.
 - **H6.1b2:** the orchestrator's rehearsal-mode tests, and
-  `docs/hypervisor-libvirt-internals.md` names the mode.
+  `docs/hosts/hypervisor-libvirt-internals.md` names the mode.
 - **H6.1c:** the expression test records the observed reason.
-- **H6.2:** `docs/host-packages.md` lists daniel-box; `secrets/.sops.yaml` gains its
+- **H6.2:** `docs/deploy/host-packages.md` lists daniel-box; `secrets/.sops.yaml` gains its
   creation rule; both CI scans' named sets gain `homelab-daniel-box`.
 - **H6.3a:** the gate tests, including the *Server-restart guard* red fixture, the parity
   test, the *Host reads under `/host`* test, the *Restart marker* test and the *Lock
@@ -1900,18 +1900,18 @@ The results:
       RoleBinding's subject and `upgrade.cattle.io` in the ClusterRole's groups;
     - both host SOPS files, `host_secrets.py check`'s host set, and the credential in both
       `package.yml` files;
-    - `docs/secret-rotation.md` registers `k3s_readonly_token` as `assisted`;
-    - `docs/k3s-etcd-restore.md` gains the mask and unmask steps.
+    - `docs/deploy/secret-rotation.md` registers `k3s_readonly_token` as `assisted`;
+    - `docs/recovery/k3s-etcd-restore.md` gains the mask and unmask steps.
 - **H6.3c:**
     - `test_k3s_version_guard.py` asserts the version clause is gone and
       the args branch sets `INSTALL_K3S_SKIP_DOWNLOAD`;
     - `ansible/roles/setup/gitops_deploy/tests/test_deploy_remediation.py` follows
       `_K3S_CONTROL_PLANE_GATES`;
     - the no-downgrade check's tests;
-    - the server half of `docs/k3s-upgrade.md`, its *Rollback* section, and the rehearsal
+    - the server half of `docs/recovery/upgrades/k3s-upgrade.md`, its *Rollback* section, and the rehearsal
       that every minor bump takes;
     - the k3s role `CLAUDE.md` loses the server upgrade path.
-- **H6.3d:** the agent half of `docs/k3s-upgrade.md`.
+- **H6.3d:** the agent half of `docs/recovery/upgrades/k3s-upgrade.md`.
 - **H6.3e:** the comparison's tests in
   `k8s/roles/system-upgrade/tests/test_system_upgrade_verify.py`, the co-change
   check's tests in
@@ -1924,11 +1924,11 @@ The results:
     - H1's *Mirrored identity keys* test gains the component's pair, and the host-render
       test is new;
     - `K3sConfigRestartMetricsAbsent` and its promtool test;
-    - `docs/headlamp-oidc-and-plugins.md`, `k8s/roles/headlamp/CLAUDE.md` and the
+    - `docs/services/headlamp-oidc-and-plugins.md`, `k8s/roles/headlamp/CLAUDE.md` and the
       comments in `k8s/roles/headlamp/defaults/main.yml` name the component as the
       home of the `k3s_oidc_*` keys;
     - the shipped-paths test;
-    - `docs/k3s-node-plane-crons-and-incidents.md` (the log drop-in, the gated restart
+    - `docs/hosts/k3s-node-plane-crons-and-incidents.md` (the log drop-in, the gated restart
       task and the home of `k3s_oidc_issuer_urls`);
     - the `## Notable` paragraph of the k3s role `CLAUDE.md`;
     - `_K3S_GATED_TASKS` in `deploy_remediation.py` drops the log restart.
@@ -1938,12 +1938,12 @@ The results:
     - the migration test and its fixtures;
     - the test holding `secrets-encryption` equal to `k3s_secrets_encryption`;
     - `_K3S_CONTROL_PLANE_GATES` drops `k3s_server_args`;
-    - `docs/k3s-node-plane-crons-and-incidents.md` (the control-plane gates).
+    - `docs/hosts/k3s-node-plane-crons-and-incidents.md` (the control-plane gates).
 - **H6.5a:** `test_k3s_unit_logging.py` loses its Ansible half.
 - **H6.5b:**
     - `hosts/tests/test_k3s_join_port_symmetry.py` keeps the agent's server URL in
       step with the env file the installer wrote;
-    - `docs/hypervisor-libvirt-internals.md` and `ansible/roles/setup/hypervisor/CLAUDE.md`
+    - `docs/hosts/hypervisor-libvirt-internals.md` and `ansible/roles/setup/hypervisor/CLAUDE.md`
       say the env file is no longer rewritten. A deliberate server-token rotation therefore
       makes the drill fail loudly until the operator updates the file.
 
@@ -1982,7 +1982,7 @@ The results:
 ## Open questions
 
 1. **Upgrade order.** The design's H6 text says "upgrades the agent, then the server". Its
-   data-flow box says "server first, then agent". The skew policy and `docs/k3s-upgrade.md`
+   data-flow box says "server first, then agent". The skew policy and `docs/recovery/upgrades/k3s-upgrade.md`
    require server first. Resolution: this plan upgrades server first. The design text needs
    correcting when it moves into `docs/adr/` (H7).
 2. **Dependency edges.** Closed in round c2. The contracts.md row reads `D2, H1.1a to
@@ -2004,7 +2004,7 @@ The results:
    A collision needs a k3s config change in the same window, and each job reruns within its
    own period.
 4. **The join token.** H6 moves no token, because the agent's token is the server token
-   (Baseline). Putting it in SOPS would hold the credential that `docs/break-glass.md` item 2
+   (Baseline). Putting it in SOPS would hold the credential that `docs/recovery/break-glass.md` item 2
    keeps out of band. Resolution: H7's fresh join decides. The k3s docs allow adding an
    agent-scoped token to a running server, and the server token still joins agents, so H7
    can add `agent-token` to the server drop-in and give only that value to SOPS. Whether an
@@ -2155,12 +2155,12 @@ How each was fixed, with the evidence measured at `70591c307`:
     - The `windowed` mark moved into `package.yml`, so a component revert cannot drop it.
     - A new test asserts that every path a flag names is shipped. H6.2's `apt-get remove` is
       valid only before H6.4a.
-- **R1-02.** Confirmed by `docs/k3s-etcd-restore.md` and `etcd-restore-drill-vm.sh.j2`
+- **R1-02.** Confirmed by `docs/recovery/k3s-etcd-restore.md` and `etcd-restore-drill-vm.sh.j2`
   (`AGENT_ENV`). Fixed by a third path: H6 moves no token.
     - Not option (a): the k3s docs allow an agent token on a running server, but say nothing
       about an already-joined agent switching to it. That belongs in H7's fresh-join design,
       where the switch is tested with the operator present.
-    - Not option (b): `docs/break-glass.md` item 2 keeps the server token out of band, and
+    - Not option (b): `docs/recovery/break-glass.md` item 2 keeps the server token out of band, and
       putting it in SOPS reverses that.
     - No drill repoint is needed. The agent's drop-in leaves `EnvironmentFile=` alone, so
       the installer's env file stays the agent's live credential and the drill's source,
@@ -2212,7 +2212,7 @@ How each was fixed, with the evidence measured at `70591c307`:
   one attempt per hash, a failed metric and two alerts.
 - **R1-17.** H6.1a is an ADR for **operator-only** approval. The role carries an
   autonomous-role contract, *Pause and resume* lists four levers with their reverse, and
-  `docs/k3s-etcd-restore.md` gains the mask steps.
+  `docs/recovery/k3s-etcd-restore.md` gains the mask steps.
 - **R1-18.** The components ship both logrotate files at the same path, and a `tmpfiles.d`
   entry creates the log file on a fresh host.
 - **R1-19.** The mappings in the components are the single source. Lists, quoting and the

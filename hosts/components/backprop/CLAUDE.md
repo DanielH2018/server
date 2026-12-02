@@ -6,7 +6,7 @@
   regression finding for an alert that fired and cleared past its weekly episode budget, through
   `scripts/dev/findings.py`. It writes no code, closes no issue, changes no label it did not
   file, and writes nothing under the checkout. A finding about `authelia` or `crowdsec` is
-  filed `--manual`, so fan-out never claims it. `docs/production-backprop.md` has the budgets
+  filed `--manual`, so fan-out never claims it. `docs/claude/review/production-backprop.md` has the budgets
   and the decision table.
 - **Mode (explicit and reversible):** the timer's enable link in this package arms it.
   Dropping the link from a package version, or reverting this component, stops the timer on the

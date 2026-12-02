@@ -83,7 +83,7 @@ k8s_autodeploy_reason: "observability — this IS the alert pipeline; a broken d
 # defaults do not cross the deploy play's include_role loop. tests/services/monitor_bridge/test_monitor_bridge_healthchecks_expected.py holds
 # this list to those variables (through the deadman-cadences fragment's reader), so a cron
 # cannot move in one place alone. The period-and-grace table in
-# docs/healthchecks-io-deadman.md is the deadman-graces fragment, rendered from this list.
+# docs/monitoring/alerting/healthchecks-io-deadman.md is the deadman-graces fragment, rendered from this list.
 #
 # pi-peer-backup alone runs in `tz`: it is a k8s CronJob with `timeZone: {{ tz }}`, and every
 # other slug is a daniel-box host cron, which runs in UTC.
@@ -108,7 +108,7 @@ monitor_bridge_healthchecks_expected:
   - {slug: airflow-warehouse-fresh, kind: cron, schedule: "0 6 * * *", tz: UTC, grace: 3600}
 
 # The Uptime Robot monitors checks/uptime_robot.py requires to exist and not be paused. `id` is
-# a string, as the doc's table writes it. The table in docs/uptime-robot-monitors.md is the
+# a string, as the doc's table writes it. The table in docs/monitoring/alerting/uptime-robot-monitors.md is the
 # record; k8s/roles/monitor-bridge/tests/check_bodies/test_check_uptime_robot.py holds this list to it.
 monitor_bridge_uptime_robot_monitors:
   - {id: "803868101", name: Auth Health}

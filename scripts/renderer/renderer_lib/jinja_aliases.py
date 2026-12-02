@@ -22,7 +22,7 @@ stop growing.
 `var_aliases.py` holds the vars-file clause, which refuses a key named in role defaults or
 inventory, so no template sees an alias it did not bind itself.
 
-`docs/homelab-render.md` is the operator's page, and
+`docs/deploy/homelab-render.md` is the operator's page, and
 `docs/archive/render/r2-secret-placeholders.md` the plan.
 """
 

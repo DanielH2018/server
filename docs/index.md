@@ -13,12 +13,12 @@ agent), and `daniel-pi` (the one remaining Docker host). The
   A decision still in force lives there; the state it produced lives in the reference pages.
   Its *Background* pages are the long-form working-out behind three of those records.
 - **Operations** are the hand-written procedures and records. Its first page,
-  [How the lab is built](what-the-migration-built.md), describes the three planes that each
+  [How the lab is built](overview.md), describes the three planes that each
   have one write path from git, and links the page that documents each. The groups after it
   are ordered day-to-day first and recovery last: deploying, CI, monitoring, access, Claude
   tooling and each role's record, then upgrading or restoring a subsystem after something
   broke.
-  [Break glass](break-glass.md) is the last one — the single entry point for rebuilding or
+  [Break glass](recovery/break-glass.md) is the last one — the single entry point for rebuilding or
   recovering the lab when the author is unavailable or daniel-box is gone.
 - **The archive** is not in the navigation. It is the record of work that shipped, spikes
   that concluded and workloads that retired, and none of it is instructions. The

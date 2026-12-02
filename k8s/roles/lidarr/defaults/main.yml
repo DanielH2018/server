@@ -4,7 +4,7 @@ lidarr_k8s_image: lscr.io/linuxserver/lidarr:3.1.6.5079-ls50@sha256:c4285344c994
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 # Flux's lidarr-snapshot Job snapshots the claim below before each revision applies, so a bad
-# swap that migrates lidarr.db can be reverted (docs/volume-snapshot-drills.md).
+# swap that migrates lidarr.db can be reverted (docs/recovery/drills/volume-snapshot-drills.md).
 k8s_autodeploy: true
 k8s_autodeploy_reason: "migrating state — Recreate + RWO PVC, protected by the lidarr-snapshot Job before each revision and an operator revert to it after a failed one; -lsNN versioning still hides a breaking bump. WEIGHED: lidarr also mounts media-data (shared, not reverted); a revert rewinds import history while the files stay, recoverable by a library rescan"
 k8s_autodeploy_snapshot_pvcs: [lidarr-config]

@@ -53,7 +53,7 @@ claims are unchanged.
   Prometheus exposition carries `{…}`, and the lookup's text is never templated again.
 - **A script edit rolls the pods with no annotation of the role's own.** The edit changes the
   render, and the renderer's restart checksum hashes the ConfigMap each pod
-  mounts (`docs/flux-deploy-plane.md`, *Restart triggers*).
+  mounts (`docs/deploy/flux-deploy-plane.md`, *Restart triggers*).
   `scripts/renderer/tests/manifests/test_renderer_game_stats_restart.py` holds both ConfigMaps to that.
 
 ## terraria-stats
@@ -83,7 +83,7 @@ Added 2026-08-13 with the Valheim reactivation, the same shape as terraria-stats
 - **What is Valheim's own** is `parse_line`, `StatsState`, and `Store`'s schema half — the
   `players` + `steam_names` schemas, `load_state` and `write_state`, over a `stats_lib.SqliteStore`
   subclass.
-- **Read `docs/game-stats-internals.md` before editing the parser.** It carries the
+- **Read `docs/services/games/game-stats-internals.md` before editing the parser.** It carries the
   console lifecycle, the three traps in reading it (patterns are searched, never anchored at
   `^`; a spawn during an open session is a respawn; the SteamID→name map is built by adjacency
   and can cross-bind), and the two metrics that make a mismatch visible.
@@ -108,7 +108,7 @@ tunables from a `RunConfig` (`k8s/roles/game-stats/files/stats_lib.py:RunConfig`
 Both exporters run as stock `python` pods with `stats_lib.py` mounted alongside their
 own entry script by a ConfigMap, because a directly-invoked script gets only its own
 directory on `sys.path`. Each game's ConfigMap template carries the copy as a second key.
-`docs/game-stats-internals.md` has the mechanism and the guard that holds it,
+`docs/services/games/game-stats-internals.md` has the mechanism and the guard that holds it,
 `scripts/renderer/tests/manifests/test_renderer_game_stats_restart.py`.
 
 ## Editing

@@ -115,7 +115,7 @@ def test_the_step_reports_whether_an_arm64_deb_exists(
 def test_the_arm64_job_takes_a_runner_only_for_a_build_or_a_dispatch(
     workflow, event: str, built: str, runs: bool
 ):
-    """With no build the job skips, and holds none of the 20 runner slots (docs/ci-throughput.md)."""
+    """With no build the job skips, and holds none of the 20 runner slots (docs/deploy/ci/ci-throughput.md)."""
     context = {
         "github": {"event_name": event},
         "needs": {

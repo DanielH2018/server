@@ -122,7 +122,7 @@ def open_pr_argv(branch: str, repo: str) -> list[str]:
     ]
 
 
-# A cancelled run is no verdict on its head (`docs/landing.md`), so it is not listed as failing.
+# A cancelled run is no verdict on its head (`docs/deploy/landing/landing.md`), so it is not listed as failing.
 _FAILED_CONCLUSIONS = frozenset(
     {"FAILURE", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE"}
 )

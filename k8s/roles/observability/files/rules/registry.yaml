@@ -32,7 +32,7 @@ groups:
             unscraped. A registry-gc.sh run probably died before its restore.
             Check `journalctl -t registry-gc` on daniel-box and that no run is active, then
             `kubectl -n homelab scale deploy/ghcr-mirror --replicas=1`.
-          runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#ghcrmirrorscaledtozero
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#ghcrmirrorscaledtozero
       - alert: DockerhubMirrorScaledToZero
         expr: >-
           absent(up{job="kube-state-metrics"})
@@ -50,7 +50,7 @@ groups:
             unscraped. A registry-gc.sh run probably died before its restore.
             Check `journalctl -t registry-gc` on daniel-box and that no run is active, then
             `kubectl -n homelab scale deploy/dockerhub-mirror --replicas=1`.
-          runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#dockerhubmirrorscaledtozero
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#dockerhubmirrorscaledtozero
       # containerd falls back to ghcr.io past a broken mirror, so nothing else sees one while the
       # WAN is up.
       # 45m outlasts the weekly GC's longest zero-replica window (1620s) plus the 600s write
@@ -70,7 +70,7 @@ groups:
             manifest GET via the node's ghcr.io mirror failed, or the probe ConfigMap has
             no tag. Read the `ghcr-mirror-pull` log of the node-exporter pod on
             {{ $labels.origin }}, then the ghcr-mirror pod and registries.yaml.
-          runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#ghcrmirrorpullfailed
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#ghcrmirrorpullfailed
       # Per node, because the absent arm cannot name a node it never saw. The 3000s literals equal
       # DEADLINE_S in ghcr-mirror-pull.sh (test_ghcr_mirror_pull.py); `unless` leaves a dead
       # exporter to ScrapeTargetDown.
@@ -126,7 +126,7 @@ groups:
             a manifest GET via the node's docker.io mirror failed. Read the
             `dockerhub-mirror-pull` log of the node-exporter pod on {{ $labels.origin }}, then
             the dockerhub-mirror pod and registries.yaml.
-          runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#dockerhubmirrorpullfailed
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#dockerhubmirrorpullfailed
       # The 3000s literals equal DEADLINE_S in ghcr-mirror-pull.sh, which this sidecar also runs
       # (test_dockerhub_mirror_pull.py).
       - alert: DockerhubMirrorPullNotReporting

@@ -180,7 +180,7 @@ the other. The second adds an edge in the same commit as a change to the depende
       `new_k8s_service.py:append_entry`, which say that position in the list does not matter.
 - **Three constraints rest on list position only.**
     - **netpol-baseline** is the last entry in `containers_list` and has no edge.
-      `docs/networkpolicy-slice-answers.md` requires every workload role to finish before
+      `docs/adr/background/networkpolicy-slice-answers.md` requires every workload role to finish before
       netpol-baseline applies. An aborted run that broke that order returned 5xx on four
       routes for about 17 minutes
       ([ADR-0012](../../adr/0012-zero-downtime-deploys-gate-on-rollout-and-restarts.md)).
@@ -246,7 +246,7 @@ the other. The second adds an edge in the same commit as a change to the depende
   `deploy.yml`)". Per `docs/gitops-pipeline.md`, a refusal fast-forwards and records a
   `k8s_unapplied` line for each service it may reach. `land.sh` then reports
   `needs-manual-apply`. A change to one k8s role's `tasks/` is different: `land.sh` scopes
-  the deploy to the PR's own files and deploys that role's tag (`docs/landing.md`).
+  the deploy to the PR's own files and deploys that role's tag (`docs/deploy/landing/landing.md`).
 - **No template reads `depends_on`, and D2's census row names only `owner`.**
   `narrow_lib/containers.py` holds no `depends_on` at `70591c307`. Six role templates
   mention `depends_on` (`grep -rln depends_on k8s/roles/*/templates k8s/templates`),
@@ -664,7 +664,7 @@ C7 gives D4 the rule for saturated reconcile workers (P2).
   worker on bento-pdf's failing health check, which gives the first live reading of worker
   occupancy. D5 repeats the reading on its first Wave D revisions, and the PR that tunes
   the window quotes both readings.
-- **The shed frees workers within one timeout.** D5.1b's shed steps in `docs/break-glass.md`
+- **The shed frees workers within one timeout.** D5.1b's shed steps in `docs/recovery/break-glass.md`
   suspend each flux-owned tag on a down node by hand. A suspend is an API write and needs no
   worker. Nothing in this plan shows that a suspend ends a health-check wait already in
   progress, so the bound is one `timeout`: each held worker frees when its current wait
@@ -734,7 +734,7 @@ Flux half after CI. Usually that costs a hold and a retry. In the policies-first
 - **No bypass.** The gate offers no bypass trailer, because a bypass would become the default
   route.
 - **What it does not see.** Two PRs that merge back to back each pass alone. The gate's
-  message and `docs/landing.md` state the `settled` rule for them. The gate also passes an
+  message and `docs/deploy/landing/landing.md` state the `settled` rule for them. The gate also passes an
   image bump that does need ordering.
 
 CI runs it in the `hooks` job for pull requests only, with the PR's base SHA, because a full
@@ -909,7 +909,7 @@ conditions of dispatch runs.
     - **Before merge**, the session replays the gate over every PR merged in the 30 days
       before, at each PR's base and head, with D4.4's ownership. The PR body quotes the
       command, the number of PRs refused and the number refused for a shared template, and
-      `docs/landing.md` states the measured cost (Open question 9).
+      `docs/deploy/landing/landing.md` states the measured cost (Open question 9).
 6. **D4.5 — texbrain moves to Flux** (about 20 lines).
     - texbrain has the same shape as bento-pdf: one task, `RollingUpdate`, no Secret, no PVC.
     - Run D2.7's preconditions and two-writer check, adapted to texbrain.
@@ -1166,8 +1166,8 @@ Each bound below says how long a PR can be reverted alone.
   an unrelated failure to be fixed or held.
 - **The gate is a heuristic.** Two PRs that merge back to back each pass alone, and an image
   bump that does need ordering passes it. The handback exit drops a role's edges while it is
-  handed back. Mitigation: the gate's message and `docs/landing.md` state the `settled` rule,
-  and `docs/flux-deploy-plane.md` says what the gate does not see.
+  handed back. Mitigation: the gate's message and `docs/deploy/landing/landing.md` state the `settled` rule,
+  and `docs/deploy/flux-deploy-plane.md` says what the gate does not see.
 - **The gate refuses shared-template changes often.** A macro that both planes import moves
   both renders, and *Baseline* counts up to 23 such commits in 30 days. Each refused change
   becomes about three PRs until D5 ends. Mitigation: copy and migrate is the documented exit,
@@ -1235,19 +1235,19 @@ Each bound below says how long a PR can be reverted alone.
       it;
     - the `entry_lines` and `append_entry` docstrings in `scripts/dev/new_k8s_service.py`;
     - the netpol-baseline role's `CLAUDE.md`, which names `K8S_APPLIES_LAST` in place of
-      "netpol-baseline last", and one line in `docs/networkpolicy-slice-answers.md` pointing
+      "netpol-baseline last", and one line in `docs/adr/background/networkpolicy-slice-answers.md` pointing
       at it;
     - configarr's tasks comment, which names the second drain.
 - D4.2: tests in `scripts/renderer/tests/` and the `Census` row.
-  `docs/flux-deploy-plane.md` gains the ordering section, including the edge rule and the
+  `docs/deploy/flux-deploy-plane.md` gains the ordering section, including the edge rule and the
   reserved `-deferred` suffix.
-- D4.3: tests in `scripts/deploy_tools/tests/`. `docs/flux-deploy-plane.md` gains the
+- D4.3: tests in `scripts/deploy_tools/tests/`. `docs/deploy/flux-deploy-plane.md` gains the
   per-file rule, the timeout derivation with its queueing term and cap, and its size.
-- D4.4: tests in `scripts/validate/tests/`. `docs/landing.md` says what the gate refuses, how
+- D4.4: tests in `scripts/validate/tests/`. `docs/deploy/landing/landing.md` says what the gate refuses, how
   to split the PR, the copy-and-migrate exit with its measured cost, the `settled` rule, and
   the handback exit.
 - D4.5: `k8s/roles/texbrain/CLAUDE.md`.
-- D4.9: the promtool test beside the rule. `docs/flux-deploy-plane.md` gains the rule, the
+- D4.9: the promtool test beside the rule. `docs/deploy/flux-deploy-plane.md` gains the rule, the
   gap the ceiling cannot see, and the shed bound.
 
 ## Complexity delta
@@ -1328,7 +1328,7 @@ Each bound below says how long a PR can be reverted alone.
    mechanical edits across many roles. The operator ruled that a `tasks/` change counts only
    for an Ansible-owned role, because a flux-owned role's tasks run nowhere. That leaves two
    refusals in 30 days, under the bar, so the copy-and-migrate cost needs no acceptance.
-   `docs/landing.md` states the measured cost.
+   `docs/deploy/landing/landing.md` states the measured cost.
 10. **D5's queueing term for the verify timeout.** D5 *Controller concurrency* asked D4 to
     add the `-snapshot` and `soak` timeouts and a queueing term. Resolved in D4.3: the
     longest-path walk already counts every Kustomization on the path, and the queueing term
@@ -1522,7 +1522,7 @@ documents, or against GitHub's Actions limits page before the fix was written.
   `workload-shell.yml.j2` and `container-resources.yml.j2`. The finding counted 18 over
   seven files. Copy and migrate is the standard exit for a shared template. The handback
   stays for a one-field inventory edit. D4.4 replays the gate over 30 days of merged PRs
-  before merging, and the cost appears in *Complexity delta*, *Risks*, `docs/landing.md`
+  before merging, and the cost appears in *Complexity delta*, *Risks*, `docs/deploy/landing/landing.md`
   and Open question 9.
 - **D4-R10-07 (medium). Arm 2 failed every flip.** Fixed. D3's ownership-dependent
   `checksum/restart` stamp confirmed. Arm 2 judges only a tag that is flux-owned at both

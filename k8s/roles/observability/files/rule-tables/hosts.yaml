@@ -78,7 +78,7 @@ groups:
           description: >-
             {{ $labels.origin }} has its {{ $labels.mountpoint }} filesystem over 90% full. Longhorn
             stops scheduling replicas on a node at 75%. Read `df -h` on the host.
-          runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#hostdiskfull
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#hostdiskfull
       # The bridge's check_mem host arm: MemAvailable under 100 - 90 percent of
       # MemTotal.
       # DECIDED: 90% used, the bridge's value kept as is, and a warning.
@@ -117,7 +117,7 @@ groups:
             {{ $labels.origin }} has had under 8 GiB of memory available for 10 minutes. The fleet's
             anon memory is past what MemoryLow can protect against. Read `free -h` and the top
             memory cgroups on the host.
-          runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#hostmemoryavailablelow
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#hostmemoryavailablelow
       # `for: 5m`, not CLAUDE_CGROUP_CONSECUTIVE x 300s: the 10m window holds one event for only two
       # bridge cycles, so `for: 10m` would never complete.
       - alert: ClaudeCgroupMemoryEvent
@@ -625,7 +625,7 @@ groups:
           description: >-
             NUT reports ups.status OB for 10 minutes: mains power is gone and the UPS is carrying
             the load. Read the UPS on the NUT host.
-          runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#upsonbattery
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#upsonbattery
       # Charge under UPS_CHARGE_MIN_PCT (50), strict as the bridge's `<`.
       # DECIDED: under 50% charge on mains, the bridge's value kept as is.
       # DECIDED: `for: 10m`, the bridge's 2-cycle UPS streak kept as is.
@@ -643,7 +643,7 @@ groups:
           description: >-
             The UPS battery charge is under 50% (UPS_CHARGE_MIN_PCT) while mains power is on, for 10
             minutes. Read the UPS on the NUT host.
-          runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#upsbatterylow
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#upsbatterylow
       # Estimated runtime under UPS_RUNTIME_MIN_S (300).
       # DECIDED: under 300s of runtime, the bridge's value kept as is.
       # DECIDED: `for: 10m`, the bridge's 2-cycle UPS streak kept as is.
@@ -661,7 +661,7 @@ groups:
           description: >-
             The UPS estimates under 5 minutes of runtime (UPS_RUNTIME_MIN_S) on a full charge, for
             10 minutes. The battery has aged. Read the UPS on the NUT host.
-          runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#upsruntimelow
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#upsruntimelow
       # The UPS's own replace-battery verdict (the NUT RB flag).
       # DECIDED: `for: 10m`, the bridge's 2-cycle UPS streak kept as is.
       - alert: UPSReplaceBattery
@@ -678,7 +678,7 @@ groups:
           description: >-
             NUT reports ups.status RB for 10 minutes: the UPS's own self-test says the battery needs
             replacing. This trips before charge or runtime read low.
-          runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#upsreplacebattery
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#upsreplacebattery
       # While the nut scrape is down the arms stay silent and ScrapeTargetDown owns the outage.
       - alert: UPSSensorAbsent
         expr: |
@@ -715,4 +715,4 @@ groups:
             The NUT exporter answers its scrape but publishes no {{ $labels.arm }} series for 10
             minutes, so the UPS is unmonitored on that arm. A renamed or removed series is the usual
             cause. Read nut-exporter's /ups_metrics.
-          runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#upssensorabsent
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#upssensorabsent

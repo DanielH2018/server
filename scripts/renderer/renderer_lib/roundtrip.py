@@ -33,7 +33,7 @@ tags it built, so an entry that hides more than its one Secret cannot read as cl
 requested tag is built in both passes: placeholder mode skips none.
 
 `roundtrip` needs the pinned flux CLI. Where `flux` is not on `PATH`, it refuses and never
-reports a pass. `docs/homelab-render.md` is the operator's page.
+reports a pass. `docs/deploy/homelab-render.md` is the operator's page.
 """
 
 import shutil
@@ -179,7 +179,7 @@ def first_difference(placeholder: str, stub: str) -> str | None:
 # The value every key takes in the second pass. The pinned CLI substitutes into a resource it
 # has already serialised, and it drops the template's quotes: measured on CI, a `stringData`
 # value written `"${n}"` came back as the integer 83 for n=0123 and as a boolean for n=true
-# (docs/homelab-render.md, *What the pinned flux CLI does*). An all-digit stub with a leading
+# (docs/deploy/homelab-render.md, *What the pinned flux CLI does*). An all-digit stub with a leading
 # zero therefore shows every site where substitution would change a value's type.
 TYPE_HOSTILE_STUB = "0123"
 

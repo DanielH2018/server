@@ -82,7 +82,7 @@ def due_date(
     cadence, so it is re-derived after every rotation however `last_rotated` was set.
 
     The stagger only ever SUBTRACTS. `days` is the cadence published in
-    `docs/secret-rotation.md` and the `secret-tiers` fragment, so a secret must never come
+    `docs/deploy/secret-rotation.md` and the `secret-tiers` fragment, so a secret must never come
     due later than `last_rotated + days`; pulling it earlier stays inside that promise.
     """
     days = tier_days.get(entry.tier)

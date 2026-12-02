@@ -36,7 +36,7 @@ after D6*).
 Arm 3 reads the trailers from the PR's own commits, and the CI step runs on pull requests
 only, where `HEAD^1..HEAD` is those commits and the merge.
 
-There is no bypass for arm 2. Two PRs that merge back to back each pass alone; `docs/landing.md`
+There is no bypass for arm 2. Two PRs that merge back to back each pass alone; `docs/deploy/landing/landing.md`
 states how to split a refused PR. The plan is docs/archive/deploy/d4-ordering.md,
 *The cross-plane gate*.
 
@@ -179,7 +179,7 @@ def removal_problems(
                 f"arm 3: {tag} no longer renders {ident}, so Flux prunes it while its "
                 f"Kustomization reads Ready. If the removal is meant, add the line "
                 f"`Removes-Object: {ident}` to one of the PR's commits "
-                f"(docs/flux-deploy-plane.md, *Removing an object on purpose*)."
+                f"(docs/deploy/flux-deploy-plane.md, *Removing an object on purpose*)."
             )
     return found
 
@@ -190,7 +190,7 @@ def suspended_problems(base: Snapshot, head: Snapshot) -> list[str]:
         f"arm 5: {tag} is suspended (flux_suspend) at the base and at the head, and this PR "
         f"changes its render. A suspended tag applies nothing until its resume, so the change "
         f"would sit merged and unapplied. Land it in the PR that resumes {tag}, or after it "
-        f"(docs/flux-deploy-plane.md, *Stopping one service: `flux_suspend`*)."
+        f"(docs/deploy/flux-deploy-plane.md, *Stopping one service: `flux_suspend`*)."
         for tag in suspended_changed(base.digests, head.digests)
     ]
 

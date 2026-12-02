@@ -16,7 +16,7 @@ def check_host_packages(
     """Pages when the host-package builder stops fetching, or master stays unbuilt.
 
     Reads the builder's two textfile series off daniel-box's node exporter, the `node` job
-    (`docs/host-packages.md`, *The builder's pages*). The row is gated on Prometheus and sits
+    (`docs/deploy/host-packages.md`, *The builder's pages*). The row is gated on Prometheus and sits
     under `EXPORTER_DEPENDENT["node"]`: a dead exporter then pages once through Scrape Targets
     instead of also as an absent builder series. With Prometheus and the exporter both up, an
     absent series pages, because it means the builder's metric file never reached the exporter.

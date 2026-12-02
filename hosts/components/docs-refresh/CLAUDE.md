@@ -29,7 +29,7 @@ the diff through a PR that a detached landing merges.
 - **Required evidence:** `status=<up|down> <msg>` in the log, and `docs-refresh.prom` in the
   node_exporter textfile directory, which DocsRefreshFailed and DocsRefreshNotReporting read.
 - **Next-run review:** before adding a fifth staged path, check no prek hook matching it can fail
-  on generator output. `docs/host-baseline-record.md`'s *The generated-docs refresh cron, in
+  on generator output. `docs/hosts/host-baseline-record.md`'s *The generated-docs refresh cron, in
   detail* has why, the `PUSH_STATUS` default and the `vale` exception.
 
 ENFORCED: hosts/lib/tests/components/test_docs_refresh_component.py, and the failure-path tests in

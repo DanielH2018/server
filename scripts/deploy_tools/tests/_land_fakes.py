@@ -114,7 +114,9 @@ class Fakes:
     repo: dict[str, Any] = field(default_factory=lambda: {"visibility": "public"})
     # What the REST `pulls/<n>/files` listing answers, as one page: the landing policy's input.
     pr_files: list[dict[str, Any]] = field(
-        default_factory=lambda: [{"status": "modified", "filename": "docs/landing.md"}]
+        default_factory=lambda: [
+            {"status": "modified", "filename": "docs/deploy/landing/landing.md"}
+        ]
     )
     # None answers every listed path but a removed one as a regular file.
     head_tree: dict[str, str] | None = None

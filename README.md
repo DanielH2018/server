@@ -122,8 +122,8 @@ workload by hand.
   before autoheal and alloy, is each service file's `depends_on`, and
   `tests/deploy/test_platform_filter_real_inventory.py` pins it.
 
-No playbook brings a host up. `hosts/bootstrap-host.sh` does, and `docs/host-packages.md`
-(*Rebuilding daniel-box*, *Rebuilding daniel-server*) and `docs/break-glass.md` (the Pi runbook)
+No playbook brings a host up. `hosts/bootstrap-host.sh` does, and `docs/deploy/host-packages.md`
+(*Rebuilding daniel-box*, *Rebuilding daniel-server*) and `docs/recovery/break-glass.md` (the Pi runbook)
 order the steps. A host's setup plane ships in its host package. The manual post-deploy setup
 that no package can do is verified by
 `uv run python scripts/diagnostics/postflight.py`.
@@ -146,8 +146,8 @@ that no package can do is verified by
   gauges that page through Alertmanager.
 - **Backups** — Longhorn takes scheduled volume backups to **Backblaze B2**; the per-volume
   tier (daily / weekly / no-backup) and its rationale are in
-  [`docs/longhorn-backup-tiering.md`](docs/longhorn-backup-tiering.md). Recovery procedure:
-  [`docs/longhorn-disaster-recovery.md`](docs/longhorn-disaster-recovery.md). The Pi's own
+  [`docs/adr/background/longhorn-backup-tiering.md`](docs/adr/background/longhorn-backup-tiering.md). Recovery procedure:
+  [`docs/recovery/longhorn-disaster-recovery.md`](docs/recovery/longhorn-disaster-recovery.md). The Pi's own
   data is covered by `pi-peer-backup`. **Kopia is retired** (2026-08-13; repo deleted
   2026-08-14) — [`docs/archive/kopia-disaster-recovery.md`](docs/archive/kopia-disaster-recovery.md) is kept
   only as history.
@@ -157,7 +157,7 @@ that no package can do is verified by
   PR-driven, not automatic.
 - **Security** — Authelia SSO + TOTP + OIDC, CrowdSec (cluster engine + per-node agents),
   fail2ban, UFW (default-deny inbound), source-route rejection. See
-  [`docs/security-tools.md`](docs/security-tools.md).
+  [`docs/edge/security-tools.md`](docs/edge/security-tools.md).
 
 ## Quality gates (pre-commit)
 

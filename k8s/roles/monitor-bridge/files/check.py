@@ -18,7 +18,7 @@ and the queries through `src`, so a test states them instead of patching them. E
 tests/services/monitor_bridge/test_bridge_patch_boundary.py; the census of what is patched where is
 tests/services/monitor_bridge/test_monitor_bridge_modules.py.
 
-Design: docs/monitor-bridge-internals.md.
+Design: docs/monitoring/observability/monitor-bridge-internals.md.
 
 Usage:
 

@@ -9,7 +9,7 @@ one-to-one:
 
   * a script -- `scripts/docs/build_docs.py`, or the bare `build_docs.py` when no other file
     in the tree carries that name -- links to its own row on the Scripts reference page.
-  * a docs page -- `docs/secret-rotation.md` -- links to that page.
+  * a docs page -- `docs/deploy/secret-rotation.md` -- links to that page.
 
 A role path such as `k8s/roles/netpol-baseline/tasks/main.yml` is deliberately NOT
 linked. The Services page documents *netpol-baseline*: its route, auth, backup tier and

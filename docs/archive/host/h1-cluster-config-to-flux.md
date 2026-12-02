@@ -172,7 +172,7 @@ The exit criterion has two parts:
     - `tasks/cluster-addons.yml` (task `Install MetalLB`) does the same for
       `metallb-native.yaml`, with the pin `k3s_metallb_version` at `v0.16.0`.
     - C1 forbids the renderer from reading anything outside the git tree.
-    - `docs/longhorn-upgrade.md` says Longhorn supports no downgrade, and its bump step says
+    - `docs/recovery/upgrades/longhorn-upgrade.md` says Longhorn supports no downgrade, and its bump step says
       "Never skip a minor". The setup/k3s defaults file header says Longhorn "does not
       support arbitrary version skips".
 - **Host prerequisites share `longhorn.yml`.** It opens with three host tasks:
@@ -203,7 +203,7 @@ The exit criterion has two parts:
 - **The B2 URL derives its region by regex over a SOPS value.** The task `Derive the B2 region
   from the Kopia endpoint` runs `regex_search` over `longhorn_b2_endpoint`, and the task after
   it fails the play when the result is empty. That task's message already names the way out:
-  "Set k3s_longhorn_b2_region explicitly in host_vars". `docs/break-glass.md` publishes the
+  "Set k3s_longhorn_b2_region explicitly in host_vars". `docs/recovery/break-glass.md` publishes the
   B2 target URL, region included. `grep -c '^<key>:' secrets/secrets.yml` prints 1 for
   each of `longhorn_b2_endpoint`, `longhorn_b2_bucket` and `r2_bucket`. Both credential
   templates, `longhorn-b2-secret.yaml.j2` and `longhorn-r2-secret.yaml.j2`, put their values
@@ -211,7 +211,7 @@ The exit criterion has two parts:
 - **Two flags govern the backup plane.**
     - `k3s_longhorn_backup_armed` is the containment lever for a B2 transaction-cap spiral.
       Its comment says "DO NOT RE-ARM ON A TIMER". `k3s_longhorn_r2_armed` arms R2 on its
-      own. `docs/longhorn-disaster-recovery.md` documents the disarm as the flag plus a
+      own. `docs/recovery/longhorn-disaster-recovery.md` documents the disarm as the flag plus a
       deploy.
     - `tasks/main.yml` imports `longhorn-backup.yml` only `when: k3s_manage_backup_targets`.
       That file also applies the RecurringJobs (tasks `Apply the Longhorn recurring backup
@@ -359,7 +359,7 @@ The exit criterion has two parts:
       The live Deployment can therefore differ from any excerpt.
 - **The land policy is switched on by environment.** The module docstring of
   `scripts/deploy_tools/land_lib/policy.py` says a landing that sets neither of its variables
-  "runs exactly as before, which is every interactive session". `docs/longhorn-upgrade.md`
+  "runs exactly as before, which is every interactive session". `docs/recovery/upgrades/longhorn-upgrade.md`
   says gate 2 reads the restore drill's stamp, which exists only on daniel-box.
 - **Renovate.** In `renovate.json`:
     - the `# renovate:` annotation manager covers `k8s/roles/*/defaults/main.yml` and
@@ -465,7 +465,7 @@ writer.
   it is not one of the plumbing tags below.
 - **Each tag's shed disposition.** `probe.py shed-set` lists every untiered entry
   (`scripts/renderer/template_filters/service_tier.py:shed_entries`), and
-  [Break-glass](../../break-glass.md) scales that list to zero when a node is lost. None of
+  [Break-glass](../../recovery/break-glass.md) scales that list to zero when a node is lost. None of
   the six tags declares a `tier:`, so each one takes an explicit disposition in the PR that
   adds its entry:
     - **The five plumbing tags are never shed.** `service_tier.py` gains `NEVER_SHED`, a
@@ -588,7 +588,7 @@ B2.
 - **The way out.** The operator diagnoses, fixes forward through a PR, and clears the hold
   with the command above.
   For a failed Longhorn bump, the recovery is the restore-from-backup procedure in
-  `docs/longhorn-disaster-recovery.md`, never a revert.
+  `docs/recovery/longhorn-disaster-recovery.md`, never a revert.
 - **A pin changes when its value changes.** The CI checks and `promote` both read the pin's
   value from whichever file holds the key at each SHA. H1.3 and H1.5a move the keys into k8s
   role defaults at the same version. Such a move is neither a bump nor a decrease, and
@@ -928,7 +928,7 @@ stance and no host-visible state. H1.7b found this when the row first ran over t
 
   `r2` keeps its template and the same arm semantics under `k3s_longhorn_r2_armed`.
 - **Placeholders only.** The B2 region becomes a plain variable, `k3s_longhorn_b2_region`, in the
-  `longhorn-backup` role's defaults. The region is not a secret: `docs/break-glass.md`
+  `longhorn-backup` role's defaults. The region is not a secret: `docs/recovery/break-glass.md`
   already publishes the B2 target URL, and the region assert's message already names this
   key as the override. Writing it needs no decryption.
     - The URL then holds one placeholder, `${longhorn_b2_bucket}`, and no Jinja filter runs
@@ -1047,7 +1047,7 @@ refreshes the templates by hand, and the test below ties them to the version.
       upstream` did. It catches a Corefile that loads but resolves wrongly.
     - `coredns` is forward-only, so a failed revision holds rather than reset `prod` into a
       fetch that needs the DNS that just failed.
-    - `docs/k3s-upgrade.md` gains an **operator-only** break-glass. Annotate the CoreDNS
+    - `docs/recovery/upgrades/k3s-upgrade.md` gains an **operator-only** break-glass. Annotate the CoreDNS
       objects in the cluster with `kustomize.toolkit.fluxcd.io/reconcile=disabled`, the skip
       H1.2 proves. Then re-apply the `coredns` tag rendered at the `last-good` SHA with
       `sudo k3s kubectl apply -k`. Then fix forward through a PR and remove the annotations.
@@ -1092,13 +1092,13 @@ installing Flux.
 
 **Who owns the order.** The order below governs from H1.2 until D5's flux PR, while D1's
 Ansible-owned `flux` role still installs Flux. From the flux PR on, D5's *Bootstrapping Flux
-on a rebuilt cluster* in `docs/flux-deploy-plane.md` is the single owner. It carries this
+on a rebuilt cluster* in `docs/deploy/flux-deploy-plane.md` is the single owner. It carries this
 order with its own install in place of steps 4 and 11, and its kind drill covers it. R4's
 PR 7b and PR 8 cite that section and write no order of their own. Cross-slice notes ask D5
 and R4 for those changes.
 
 On a new cluster, after H1.2, the order is below. The rule of
-`docs/longhorn-disaster-recovery.md` stays: restore volumes before any deploy. Once the root
+`docs/recovery/longhorn-disaster-recovery.md` stays: restore volumes before any deploy. Once the root
 `homelab` Kustomization runs, every Flux-owned stateful tag at `prod` provisions fresh empty
 PVCs under the backed-up names, and Flux re-applies any PVC the operator deletes. So the root
 stays suspended until the restores finish. Steps 1, 3, 4, 7a and 12 run playbooks that need
@@ -1258,8 +1258,8 @@ therefore removes step 7a and step 1's two extra skips.
 
 **Which PR edits each runbook.**
 
-- H1.2 writes this order into `docs/longhorn-disaster-recovery.md`'s *Procedure (fresh
-  host, total loss)*, into `docs/break-glass.md` and into the header of `storage_smoke.yml`.
+- H1.2 writes this order into `docs/recovery/longhorn-disaster-recovery.md`'s *Procedure (fresh
+  host, total loss)*, into `docs/recovery/break-glass.md` and into the header of `storage_smoke.yml`.
   Each later H1 PR that removes an install updates the same three places. For the Longhorn
   window:
     - H1.5a writes step 1's two extra skips and step 7a, with the list of what step 7a
@@ -1267,7 +1267,7 @@ therefore removes step 7a and step 1's two extra skips.
     - H1.5b and H1.6 each rewrite that list;
     - H1.7b removes step 7a and the two skips, and says that step 7 creates the targets.
 - D5's flux PR replaces the order in the two documents with a pointer to its section, which
-  carries the order from then on. It also rewrites `docs/k3s-etcd-restore.md`'s *After the
+  carries the order from then on. It also rewrites `docs/recovery/k3s-etcd-restore.md`'s *After the
   restore*, which no H1 PR touches.
 - R4's PRs edit none of the three runbooks.
 
@@ -1491,7 +1491,7 @@ follow.
 - `land.sh` and the banner print `k3s-bringup.yml --tags k3s`. That is the maximal apply.
   It makes `Install or reconfigure the k3s server` reachable, which restarts k3s when
   `k3s_server_args` gained an argument or `k3s_version` moved
-  (`docs/k3s-node-plane-crons-and-incidents.md`, *What opens the three control-plane gates
+  (`docs/hosts/k3s-node-plane-crons-and-incidents.md`, *What opens the three control-plane gates
   under `--tags k3s`*). It would also ship any other session's merged, unapplied `k3s`
   change.
 - A narrowed clear keeps the line. `scripts/deploy_tools/gitops_state.py:clear_manual_plane`
@@ -1617,7 +1617,7 @@ gates on it. Each estimate counts hand-written lines, tests included.
     - `renovate.json`: split the grouped rule into a `k3s` rule, a `metallb` rule and a
       `longhorn` rule, none automerged. Each description names the merge gate or, for k3s,
       the hand apply that H6 replaces. Add the packageRule that disables `coredns_image`.
-    - The gate section of `docs/longhorn-upgrade.md` says that `land.sh` runs the
+    - The gate section of `docs/recovery/upgrades/longhorn-upgrade.md` says that `land.sh` runs the
       `runbook_gates.py longhorn-upgrade` gates at the merge and posts
       `homelab/upgrade-gates`.
 - **H1.1h The stale-checkout guard and the write-verb census** (about 220 lines). Its change
@@ -1653,7 +1653,7 @@ gates on it. Each estimate counts hand-written lines, tests included.
       start, the API refuses connections. An instance at the top of `main.yml` would fail its
       read there and stop the play before `server.yml` could reinstall a version. After
       `server.yml`, the instances read an API that `Wait for the node to report Ready` has
-      already brought up. The *Rollback* section of `docs/k3s-upgrade.md` re-runs
+      already brought up. The *Rollback* section of `docs/recovery/upgrades/k3s-upgrade.md` re-runs
       `--tags k3s_server`, which reaches no instance, so the rollback does not depend on the
       placement and needs no change to that document.
     - **Why that placement loses nothing.** At `70591c307`, `server.yml` runs `kubectl
@@ -1695,7 +1695,7 @@ gates on it. Each estimate counts hand-written lines, tests included.
       checkout still runs `Install or reconfigure the k3s server` at its own `k3s_version`
       before the guard stops the play. The k3s pin stays a hand apply outside the guard's
       scope, as it is at `70591c307`, and a downgrade across a minor stays the operator's
-      call under `docs/k3s-upgrade.md`'s *Rollback*.
+      call under `docs/recovery/upgrades/k3s-upgrade.md`'s *Rollback*.
     - The write-verb census is a `Census` row of `tests/repo/test_census_rows_roles.py`,
       starting with every task file allowlisted. Later PRs shrink the allowlist.
     - A test keeps the map honest. Every row names a task that exists in the role, and every
@@ -1734,7 +1734,7 @@ gates on it. Each estimate counts hand-written lines, tests included.
       `k3s_readonly_kubeconfig_server`, both read only under the `kubeconfig` tag. The test
       keeps a named member in the real tree, so the scan cannot go vacuous.
     - Write the bring-up order, with its hand steps, into
-      `docs/longhorn-disaster-recovery.md`, `docs/break-glass.md` and the header of
+      `docs/recovery/longhorn-disaster-recovery.md`, `docs/recovery/break-glass.md` and the header of
       `storage_smoke.yml` (*Bring-up and DR order after H1*).
     - Add the red proof for the PriorityClass order: every `priorityClassName` in the
       rendered `flux` tag names a PriorityClass in the `cluster-base` render.
@@ -1748,7 +1748,7 @@ gates on it. Each estimate counts hand-written lines, tests included.
       At `70591c307` that list holds no `scheduling` file, and the PriorityClasses are the
       first objects of that group in `rendered_docs()`. Without it the
       `rendered-kinds-have-vendored-schemas` row fails this PR.
-    - Rewrite the shed scenario of `docs/break-glass.md`. Step 1 says the shed set leaves out
+    - Rewrite the shed scenario of `docs/recovery/break-glass.md`. Step 1 says the shed set leaves out
       `NEVER_SHED` as well as every tiered service. For a service whose entry carries
       `owner: flux`, step 2 annotates each object with
       `kustomize.toolkit.fluxcd.io/reconcile=disabled` before it scales, because Flux's next
@@ -1795,7 +1795,7 @@ gates on it. Each estimate counts hand-written lines, tests included.
       temporary directory.
     - `test_coredns_image_follows_bundled_manifest.py` retargets the pin and the rendered
       Deployment.
-    - Add the break-glass to `docs/k3s-upgrade.md`, and the CoreDNS half of the
+    - Add the break-glass to `docs/recovery/upgrades/k3s-upgrade.md`, and the CoreDNS half of the
       `probe.py landing` annotation listing.
     - Meet the fleet guards as *CoreDNS without a host read* lists them: the two shell
       macros, the **operator-visible** `_SYSTEM_TIER` row, `enableServiceLinks: false` and
@@ -1836,7 +1836,7 @@ gates on it. Each estimate counts hand-written lines, tests included.
       delete measures the same shape. The takeover census before the flip confirms that no
       `restartedAt` exists.
     - Add `longhorn` to `NEVER_SHED`, and grep the vendored file as H1.3 does.
-    - Rewrite the per-hop procedure of `docs/longhorn-upgrade.md`. Step 1 bumps the pin in
+    - Rewrite the per-hop procedure of `docs/recovery/upgrades/longhorn-upgrade.md`. Step 1 bumps the pin in
       the `longhorn` role's defaults and runs the `vendor_manifest.py` refresh. Step 2
       re-syncs against the `longhorn` role's class file. Step 3 merges through `land.sh`,
       which is the apply, in place of `k3s-bringup.yml --tags longhorn`.
@@ -1851,7 +1851,7 @@ gates on it. Each estimate counts hand-written lines, tests included.
       engine to follow the manager, so a render test asserts that the value is greater than
       0. It is an `_is_clean` and `_is_flagged` pair, and that Setting is the named member it
       must find.
-    - Correct step 4 of `docs/longhorn-upgrade.md`, which says the limit is `0`. The key's
+    - Correct step 4 of `docs/recovery/upgrades/longhorn-upgrade.md`, which says the limit is `0`. The key's
       default is `3`, and a read-only `kubectl get settings.longhorn.io` printed `3` on
       2026-10-11. Engines follow the manager on their own, and step 4 waits until the old
       engine image holds zero references.
@@ -2317,14 +2317,14 @@ subject's tests.
   step 1 and step 7a into the three runbooks. A skipped step 7a fails loudly: step 9 finds
   no target to read available, and the restores cannot start. A step 7a run from a
   checkout older than `prod` fails the guard and applies nothing.
-- **A k3s rollback with the API down.** The re-pin in `docs/k3s-upgrade.md`'s *Rollback*
+- **A k3s rollback with the API down.** The re-pin in `docs/recovery/upgrades/k3s-upgrade.md`'s *Rollback*
   runs `--tags k3s_server`, which selects no guard instance, so it never reads the API. A
   whole-role `--tags k3s` run reaches the instances only after `server.yml` has reinstalled
   k3s and waited for the node. The placement test fails a guard import moved back to the
   top of `main.yml`.
 - **A host-only apply with the API down.** The documented remedy for a wrong LAN address pin
   is `k3s-bringup.yml --tags node-address` on daniel-box, and it runs while k3s cannot bind
-  (`docs/k3s-node-plane-crons-and-incidents.md`, *Both nodes pin their LAN address, because
+  (`docs/hosts/k3s-node-plane-crons-and-incidents.md`, *Both nodes pin their LAN address, because
   k3s binds it*). `static-address.yml` comes after the guard's import in `main.yml`, and
   `server.yml`'s tasks all carry `k3s_server`, so nothing brings the API up first. No guard
   instance carries `node-address`, `node-dns`, `longhorn_host`, `backup-health` or any other
@@ -2435,7 +2435,7 @@ subject's tests.
   `scripts/diagnostics/probe_lib/shed_set.py`, which says a service leaves the set only by
   gaining a `tier:`.
 - **H1.1g:** `renovate.json` and the tests under `scripts/tests/` that read its rules, and the
-  gate section of `docs/longhorn-upgrade.md`.
+  gate section of `docs/recovery/upgrades/longhorn-upgrade.md`.
 - **H1.1h:**
   `scripts/deploy_tools/tests/test_narrow_setup.py:test_the_real_k3s_roles_untagged_task_files_are_named_as_such`
   gains `tasks/stale-checkout-check.yml`.
@@ -2523,11 +2523,11 @@ subject's tests.
       `tests/k8s/_edge_property_rows.py`;
     - the comment above `headlamp_k8s_crd_api_groups` in
       `k8s/roles/headlamp/defaults/main.yml`, which names `cluster-base`'s defaults;
-    - `docs/longhorn-disaster-recovery.md`, `docs/break-glass.md` and the header of
+    - `docs/recovery/longhorn-disaster-recovery.md`, `docs/recovery/break-glass.md` and the header of
       `storage_smoke.yml`, which gain the bring-up order with its hand apply of
       `cluster-base`, its `--skip-tags kubeconfig` first run, its `sops-age` step, its
       suspended root and its restores before the root resumes;
-    - the shed scenario of `docs/break-glass.md`, steps 1 to 3, for `NEVER_SHED` and the
+    - the shed scenario of `docs/recovery/break-glass.md`, steps 1 to 3, for `NEVER_SHED` and the
       restore of a Flux-owned service.
 - **H1.2 to H1.7b:** each moved template's tests retarget the k8s role. The PR finds them with
   `git grep -l` on each moved basename, as *Rules for every PR from H1.2 on* requires, and
@@ -2572,15 +2572,15 @@ subject's tests.
     - `tests/k8s/test_pod_template_hygiene.py:_SYSTEM_TIER`, which gains the CoreDNS
       row, and `tests/k8s/test_container_security_context.py:_ROOT_ALLOWED` if the
       image runs as root;
-    - `docs/k3s-upgrade.md`, whose `--tags coredns` step becomes the CoreDNS pin move and
+    - `docs/recovery/upgrades/k3s-upgrade.md`, whose `--tags coredns` step becomes the CoreDNS pin move and
       gains the break-glass;
     - the tests of `scripts/diagnostics/probe_lib/landing_blockers.py`, for the annotation
       listing.
-- **H1.3 to H1.7b:** `docs/longhorn-disaster-recovery.md`, `docs/break-glass.md` and the
+- **H1.3 to H1.7b:** `docs/recovery/longhorn-disaster-recovery.md`, `docs/recovery/break-glass.md` and the
   header of `storage_smoke.yml`, for the bring-up step each PR changes. H1.5a, H1.5b, H1.6
   and H1.7b also open, narrow and close the Longhorn window's step 1 and step 7a there.
 - **H1.5a:** `k8s/roles/longhorn-ui/CLAUDE.md`, which says `roles/setup/k3s`
-  installs Longhorn, and the per-hop procedure of `docs/longhorn-upgrade.md`.
+  installs Longhorn, and the per-hop procedure of `docs/recovery/upgrades/longhorn-upgrade.md`.
 - **H1.2, H1.3, H1.5b and H1.7b:** `scripts/validate/refresh_vendored_schemas.py`, whose
   `CORE_GROUP_FILES` gains `scheduling.k8s.io` in H1.2 and whose `VENDORED` gains each CRD
   kind in the other three, and the schema files its refresh writes.
@@ -2595,8 +2595,8 @@ subject's tests.
       that.
     - The doc fragments must not change either. An unchanged `uv run python
       scripts/docs/gen_doc_fragments.py` proves that.
-- **H1.5b:** `docs/deploying.md`, which says to land an entry "before the next
-  `k3s-bringup.yml --tags longhorn` apply", and step 4 of `docs/longhorn-upgrade.md`.
+- **H1.5b:** `docs/deploy/deploying.md`, which says to land an entry "before the next
+  `k3s-bringup.yml --tags longhorn` apply", and step 4 of `docs/recovery/upgrades/longhorn-upgrade.md`.
 - **H1.6:** `ansible/roles/setup/k3s/CLAUDE.md` loses the reconcile actuator from its contract,
   and the `longhorn-reconcile` role `CLAUDE.md` gains it.
 - **H1.7a:**
@@ -2605,7 +2605,7 @@ subject's tests.
       `test_longhorn_backup_grace_cron.py` and `_longhorn_reader_stubs.py` beside them,
       which set the four exports the shim no longer bakes;
     - `scripts/diagnostics/tests/test_probe_longhorn.py`, for `b2-budget`'s live retain;
-    - `docs/longhorn-disaster-recovery.md`, whose disarm step (flag plus deploy) gains the
+    - `docs/recovery/longhorn-disaster-recovery.md`, whose disarm step (flag plus deploy) gains the
       fact that backup health follows the live URL, so a disarm no longer turns its monitor
       red;
     - the tests that read the tier lists from `setup/k3s`'s defaults, among them the label
@@ -2620,10 +2620,10 @@ subject's tests.
     - `test_k3s_stage_gates.py` (retired by H7.35), whose docstring names
       `longhorn-backup.yml` as one of the gated imports. `health-crons.yml` keeps its gate,
       so `test_some_imports_are_gated` still finds one;
-    - `docs/longhorn-backup-tiering.md`, `docs/longhorn-disaster-recovery.md` and
-      `docs/k3s-node-plane-crons-and-incidents.md` name the `longhorn-backup` tag and the
+    - `docs/adr/background/longhorn-backup-tiering.md`, `docs/recovery/longhorn-disaster-recovery.md` and
+      `docs/hosts/k3s-node-plane-crons-and-incidents.md` name the `longhorn-backup` tag and the
       break-glass in place of `k3s-bringup.yml --tags longhorn_backup`.
-- **H1.8b:** `docs/longhorn-upgrade.md` records what the exit proof measured. Its gate
+- **H1.8b:** `docs/recovery/upgrades/longhorn-upgrade.md` records what the exit proof measured. Its gate
   section and per-hop procedure already changed in H1.1g, H1.5a and H1.5b.
 - **H1.9:**
     - the loader tests in `scripts/lib/tests/`;
@@ -2773,7 +2773,7 @@ subject's tests.
    each BackupTarget URL holds a bucket name. *Resolved by R2's Open questions 10:* R2
    accepted a `(key, kind)` frozenset, `PLACEHOLDER_KIND_EXEMPT`, with the members
    `(longhorn_b2_bucket, BackupTarget)` and `(r2_bucket, BackupTarget)`. The reason is that
-   the live CR already shows them, and `docs/break-glass.md` already publishes the B2 one.
+   the live CR already shows them, and `docs/recovery/break-glass.md` already publishes the B2 one.
     - R2 makes H1 the owner. H1.7b adds the set, its rule pair and its named member to
       `secret_checks.py`, in the PR whose render first needs them.
     - No new index edge is needed. H1.7b waits on D3 and D3 on R2, so the file exists by
@@ -2863,7 +2863,7 @@ from the tree, as noted under H1-R1-16.
   PR. The publish census gains a floor of four named members, with a red proof.
 - **H1-R1-04 (high)** The B2 region came from a regex over a SOPS value. *Fixed:* the region
   becomes the plain variable `k3s_longhorn_b2_region`. It is not a secret, because
-  `docs/break-glass.md` already publishes the B2 target URL, and the region assert's message
+  `docs/recovery/break-glass.md` already publishes the B2 target URL, and the region assert's message
   already names that key. The URL holds only the bucket placeholder, the Secrets move to
   `stringData:`, and a test refuses unresolved Jinja. The R2 rule-3 gap for the bucket
   placeholder is Open question 5.
@@ -3134,7 +3134,7 @@ the finding's own proposal, as noted under H1-C1-01 and H1-C1-02.
 - **H1-C1-01 (high)** The land rule that keeps a second Longhorn bump from merging before the
   first promotes was assigned to no PR and had no test, so two minor hops could apply as one
   skip. *Confirmed:* H1.1g's scope named only the gate run, the daniel-box refusal and the
-  status post. `docs/longhorn-upgrade.md` says "Never skip a minor", and the header of
+  status post. `docs/recovery/upgrades/longhorn-upgrade.md` says "Never skip a minor", and the header of
   `ansible/roles/setup/k3s/defaults/main.yml` says Longhorn "does not support arbitrary
   version skips". *Fixed:*
     - H1.1g's land rule refuses a forward-only pin bump while (`last-good`, master tip]
@@ -3163,7 +3163,7 @@ the finding's own proposal, as noted under H1-C1-01 and H1-C1-02.
     - Risks names the two cases that still hold and the wider exposure from H6 and D5.
       Open question 3 carries the C2 amendment.
 - **H1-C1-03 (high)** The DR bring-up order let Flux deploy stateful workloads before any
-  restore. *Confirmed:* step 4 of `docs/longhorn-disaster-recovery.md` reads "Restore
+  restore. *Confirmed:* step 4 of `docs/recovery/longhorn-disaster-recovery.md` reads "Restore
   volumes BEFORE any deploy", and C3's root applies every Kustomization the bundle
   publishes. *Fixed:* the order has twelve steps.
     - Flux installs with only the root suspended.
@@ -3186,7 +3186,7 @@ the finding's own proposal, as noted under H1-C1-01 and H1-C1-02.
   H1.1f, H1.1g, H1.1b, H1.1i. H1.1b also waits until no pin change from before H1.1g is
   unverified.
 - **H1-C1-06 (medium)** The upgrade-gates status had no freshness bound. *Confirmed* against
-  gates 2 and 3 in `docs/longhorn-upgrade.md`. *Fixed:*
+  gates 2 and 3 in `docs/recovery/upgrades/longhorn-upgrade.md`. *Fixed:*
     - `decide` refuses a status older than six hours on a commit in (`prod`, T]. A commit
       at or below `prod` is exempt, so a cleared hold on a failed bump is not held again.
     - `land.sh --regate` re-runs the gates for a merged PR and re-posts the status. The
@@ -3276,7 +3276,7 @@ or against a read-only live read on 2026-10-11, before the fix.
 - **H1-C3-01 (high)** The six new entries carry no tier, so the node-down break-glass would
   scale CoreDNS to zero. *Confirmed:* `scripts/renderer/template_filters/service_tier.py:shed_entries`
   sheds every untiered entry, `scripts/lib/estate.py:Estate.k8s_entries` filters on
-  `platform` only, and `docs/break-glass.md` restores a shed service with
+  `platform` only, and `docs/recovery/break-glass.md` restores a shed service with
   `deploy.sh --tags`. *Fixed:*
     - The exclusion route, not a tier. `NEVER_SHED` in `service_tier.py` names the five
       plumbing tags, and `shed_entries` drops them, so the probe and the dependency test
@@ -3309,7 +3309,7 @@ or against a read-only live read on 2026-10-11, before the fix.
   test file. *Fixed:* H1.8a shrinks the census, and H1.8b lands the bump after it. Each has
   its own Rollback line, and *Verification* names which exit part follows which PR. "H1.1a
   to H1.8" covers both, so no dependency edge changes.
-- **H1-C3-04 (medium)** `docs/longhorn-upgrade.md` stays wrong until H1.8, and it states an
+- **H1-C3-04 (medium)** `docs/recovery/upgrades/longhorn-upgrade.md` stays wrong until H1.8, and it states an
   engine-upgrade limit of `0`. *Confirmed:*
   `ansible/roles/setup/k3s/defaults/main.yml:k3s_longhorn_concurrent_engine_upgrade` is `3`,
   the live Setting read `3`, and steps 1 and 3 name the file and the apply that H1.5a
@@ -3366,8 +3366,8 @@ slices. None was refuted.
       `prod`, and a mismatch on a forward-only tag is a version change right after the
       restores.
     - *Which PR edits each runbook* names H1.2 and the later H1 PRs for the DR document,
-      `docs/break-glass.md` and `storage_smoke.yml`'s header. It names D5's flux PR for the
-      pointer to its section and for `docs/k3s-etcd-restore.md`, and no R4 PR.
+      `docs/recovery/break-glass.md` and `storage_smoke.yml`'s header. It names D5's flux PR for the
+      pointer to its section and for `docs/recovery/k3s-etcd-restore.md`, and no R4 PR.
     - *Open questions* 12, *Risks* and *Complexity delta* follow. Cross-slice notes ask D5
       to carry the order, apply the root last and render at `prod`, and ask R4 to cite D5's
       section.
@@ -3497,7 +3497,7 @@ Findings raised: H1-I2-01 (high) and H1-I2-02 (high). Both were checked against 
     - *Risks*, *Tests and docs that change in the same PR* and *Complexity delta* follow.
 - **H1-I2-02 (high)** The stale-checkout guard blocked the k3s rollback while the API was
   down. *Confirmed:*
-    - `docs/k3s-upgrade.md`'s *Rollback* re-runs the `--tags k3s_server` apply.
+    - `docs/recovery/upgrades/k3s-upgrade.md`'s *Rollback* re-runs the `--tags k3s_server` apply.
     - The guard sat first in `tasks/main.yml` with `tags: [always]`, and it failed on any
       read error.
     - The `Load encrypted secrets and set the become password (shared preamble)` pre_task in
@@ -3515,7 +3515,7 @@ Findings raised: H1-I2-01 (high) and H1-I2-02 (high). Both were checked against 
       `k3s_server` on a fresh host.
     - A placement test, with `server.yml`'s import as its named member, fails a guard
       moved first and a `server.yml` that gains a writer. A retry stub pair joins the guard
-      cases. The rollback in `docs/k3s-upgrade.md` needs no change. An escape variable was
+      cases. The rollback in `docs/recovery/upgrades/k3s-upgrade.md` needs no change. An escape variable was
       not added, because the placement makes it unnecessary. *Round f1 found this last claim
       false for host-only tags such as `node-address` (H1-F1-01), and replaced the `always`
       tag with per-tag-set instances.*
@@ -3541,7 +3541,7 @@ entry below gives the evidence.
       `static-address.yml` eighth. All 24 `tags:` lines in `server.yml` read `[k3s_server]`,
       so `--tags node-address` runs no `server.yml` task.
     - An `always` guard after `server.yml` therefore read a refusing API under the remedy
-      that `docs/k3s-node-plane-crons-and-incidents.md` gives for a wrong address pin, and
+      that `docs/hosts/k3s-node-plane-crons-and-incidents.md` gives for a wrong address pin, and
       stopped the play before `static-address.yml`.
 
   *Fixed:*

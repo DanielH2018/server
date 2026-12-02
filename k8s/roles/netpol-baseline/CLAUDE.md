@@ -130,6 +130,6 @@ needs, decides which one.
 **A hand `--tags <svc>` deploy does not apply that service's policy when the policy lives
 here.** When a change needs a policy change and a workload change together, deploy both
 tags in one run, and `K8S_APPLIES_LAST` applies netpol-baseline after the workload role. In
-two separate runs, deploy the workload role first. `docs/networkpolicy-slice-answers.md`
+two separate runs, deploy the workload role first. `docs/adr/background/networkpolicy-slice-answers.md`
 records why that order matters. A new backend the pod waits on goes in the workload's role
 instead, so one tag carries both.

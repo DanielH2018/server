@@ -82,7 +82,11 @@ def rule_of(row: str, rule_groups: dict[str, list[dict]]) -> dict:
 def want_runbook_url(row, alert: str) -> str | None:
     if not row.runbook:
         return None
-    anchor = f"#{alert.lower()}" if row.runbook == "alert-runbooks" else ""
+    anchor = (
+        f"#{alert.lower()}"
+        if row.runbook == "monitoring/alerting/alert-runbooks"
+        else ""
+    )
     return f"{DOCS}/{row.runbook}/{anchor}"
 
 
@@ -276,11 +280,15 @@ MUTATIONS = {
     ),
     "runbook_url links another page": (
         "healthchecks_drift",
-        lambda rule: rule["annotations"].update(runbook_url=f"{DOCS}/alert-runbooks/"),
+        lambda rule: rule["annotations"].update(
+            runbook_url=f"{DOCS}/monitoring/alerting/alert-runbooks/"
+        ),
     ),
     "a rule without a runbook column gains a runbook_url": (
         "speedtest",
-        lambda rule: rule["annotations"].update(runbook_url=f"{DOCS}/alert-runbooks/"),
+        lambda rule: rule["annotations"].update(
+            runbook_url=f"{DOCS}/monitoring/alerting/alert-runbooks/"
+        ),
     ),
 }
 

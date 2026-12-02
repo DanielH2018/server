@@ -28,7 +28,7 @@ groups:
             Traefik serves a certificate for {{ $labels.cn }} that expires in
             {{ $value | humanize }} days. Read Traefik's ACME log for a failed renewal, and
             `probe.py cert <host>` for the chain it serves.
-          runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#certexpiringsoon
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#certexpiringsoon
       # `traefik5xx`: a backend's 5xx share over 5 minutes above 5%, behind the
       # volume floor.
       # DECIDED: 5% of requests over 5 minutes, held 5 minutes, only at 0.05 rps or more: the

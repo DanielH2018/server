@@ -8,7 +8,7 @@ Two readers share it. `land.sh`'s direct merge (`land_lib/merge.py`) copies ever
 from the PR's commits into the squash commit's body. `promote.py decide`
 (`deploy_tools/object_loss.py`) matches the line anywhere in a commit message, not only in
 git's final-paragraph trailer block, so a line reaches it however the squash body is
-assembled. docs/flux-deploy-plane.md, *Removing an object on purpose*, is the operator's page.
+assembled. docs/deploy/flux-deploy-plane.md, *Removing an object on purpose*, is the operator's page.
 """
 
 import re

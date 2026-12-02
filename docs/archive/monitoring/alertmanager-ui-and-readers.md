@@ -123,7 +123,7 @@ the tree, and the role's *At a glance* block lists routes from `templates/ingres
 only, so the second route needs a sentence in the observability role's `CLAUDE.md`.
 
 **`homelab-ui` coverage of (b) reaches the `claude-ui` tier only.** The `claude-agent` account
-has no groups and no TOTP (`docs/claude-tooling.md:485`), so it cannot pass a `two_factor`
+has no groups and no TOTP (`docs/claude/claude-tooling.md:485`), so it cannot pass a `two_factor`
 rule. The `claude-ui` user has a seeded TOTP and is in `admins`
 (`k8s/roles/authelia/defaults/main.yml:150`). A `-m ui` test can therefore load the
 Alertmanager UI. The same reach means a Claude-driven browser on that tier can create a

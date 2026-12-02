@@ -1,4 +1,4 @@
-# The GitHub spend ledger (docs/github-quota.md). `scripts/lib/gh.py` and `ghread` call
+# The GitHub spend ledger (docs/deploy/ci/github-quota.md). `scripts/lib/gh.py` and `ghread` call
 # `gh_quota.record` for each `gh` call they make, and `gh-quota status` reports the spend per
 # session beside GitHub's own count.
 #

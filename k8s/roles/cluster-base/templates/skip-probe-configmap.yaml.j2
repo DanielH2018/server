@@ -1,7 +1,7 @@
 # An inert ConfigMap that proves the break-glass annotation. Nothing reads it.
 #
 # The break-glass procedures rely on `kustomize.toolkit.fluxcd.io/reconcile=disabled` making
-# kustomize-controller skip an object while the operator edits it by hand (docs/break-glass.md,
+# kustomize-controller skip an object while the operator edits it by hand (docs/recovery/break-glass.md,
 # the shed scenario; the CoreDNS and BackupTarget procedures). The operator annotates this
 # object in the cluster, edits `data.value`, and reads the value surviving the next two
 # reconciles. Removing the annotation then shows Flux restoring `data.value` to what this file

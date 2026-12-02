@@ -28,12 +28,12 @@ Self-hosted LiveSync plugin. See repo-root `CLAUDE.md`.
   revert, not the snapshot.
 - **The `livesync-snapshot` Job snapshots `livesync-data` before each revision applies**.
   The livesync Kustomization depends on `livesync-snapshot`, so a revision applies
-  only after the snapshot is ready; `docs/flux-deploy-plane.md` lists the Job's checks. The
+  only after the snapshot is ready; `docs/deploy/flux-deploy-plane.md` lists the Job's checks. The
   snapshot is Longhorn-local; the weekly B2 backup below is the off-site copy. A
   failed revision that changes livesync writes the stateful hold, and `promote` does not reset
   `prod`. A volume revert is not the default answer to that hold here: reverting the B-tree
   desynchronises it from the clients' already-synced revisions, which is the denial reason
-  above. Weigh a forward fix before the revert runbook in `docs/volume-snapshot-drills.md`.
+  above. Weigh a forward fix before the revert runbook in `docs/recovery/drills/volume-snapshot-drills.md`.
 - **`livesync-data` is on the weekly B2 tier, shard 0 (Sunday).**
   The shard is its `weekly_backup_claims` entry in `k8s/services.yml`. longhorn-reconcile
   moves a volume into a shard only from the daily group, so the claim had to be on `longhorn`
@@ -44,7 +44,7 @@ Self-hosted LiveSync plugin. See repo-root `CLAUDE.md`.
   client holds a newer revision to replay, and it desynchronises nothing.
 - **The claim's StorageClass is immutable once bound.** The claim moved from `longhorn-nobackup`
   to `longhorn` by the operator runbook *Moving `livesync-data` onto the weekly tier* in
-  `docs/longhorn-backup-tiering.md`, which suspends Flux on the role while the
+  `docs/adr/background/longhorn-backup-tiering.md`, which suspends Flux on the role while the
   claim is recreated. Changing the class again means recreating the claim the same way, because
   a Flux apply of a new class to the bound claim fails as immutable and writes the stateful hold.
 - **The CouchDB credentials Secret substitutes from `homelab-cluster-vars`.**

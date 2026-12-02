@@ -62,7 +62,7 @@ def problems(
     if image not in digests:
         out.append(
             f"no digest is recorded for {image}: add the tag's index digest to _DIGESTS "
-            "(docs/k3s-upgrade.md has the command)"
+            "(docs/recovery/upgrades/k3s-upgrade.md has the command)"
         )
     elif pin != f"{image}@{digests[image]}":
         out.append(
