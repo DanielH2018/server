@@ -100,7 +100,7 @@ from dev.fanout_lib.stops import load_stops, stop_lines
 from lib.cli_help import ArgumentParser, answer_help
 from lib.gh import gh_json
 
-from lib import host_modules  # noqa: F401
+from lib import host_modules
 from ci_verdict import WorkflowRun
 
 REVIEW_DIR = Path.home() / ".local" / "state" / "fanout-review"

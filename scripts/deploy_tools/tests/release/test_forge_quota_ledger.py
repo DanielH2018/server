@@ -1,7 +1,7 @@
 import json
 import subprocess
 
-from lib import host_modules  # noqa: F401
+from lib import host_modules
 from lib.repo_paths import GH_QUOTA_FILES
 from gh_quota import Ledger
 

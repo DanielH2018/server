@@ -96,7 +96,7 @@ from validate.validate_lib.bootstrap_plan import (
     shard,
     submission_order,
 )
-from lib import host_modules  # noqa: F401
+from lib import host_modules
 from lib.repo_paths import REPO
 from renderer.renderer_lib import host as host_mode
 from validate.validate_lib.host_container import SYSUSERS, CaseFailed, Container, expect

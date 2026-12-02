@@ -29,7 +29,7 @@ row of `tests/repo/census_rows/test_census_rows_layout.py` flags one.
 
 A module that imports `host_lib`, `ci_verdict`, `builder_ci_grade`, `gh_quota` or a role module
 `scripts/lib/repo_paths.py:ROLE_MODULES` lists by bare name imports `lib.host_modules` first
-(`from lib import host_modules  # noqa: F401`). A module a host package copies (`shared:`)
+(`from lib import host_modules`, which ruff's `allowed-unused-imports` exempts). A module a host package copies (`shared:`)
 ships under the same `lib/` path it has in the checkout and imports dotted, but keeps its own
 insert of `hosts/lib/`, because the package does not ship `lib/host_modules.py`. The
 `no-sys-path-change-under-scripts` row refuses every other `sys.path` change under `scripts/`,

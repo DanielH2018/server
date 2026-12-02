@@ -19,7 +19,7 @@ from deploy_tools import forge
 from deploy_tools.promote_lib.prune import READ_ERRORS, ReadError
 
 # ci_verdict imports nothing first-party, so this pulls in no other host module.
-from lib import host_modules  # noqa: F401
+from lib import host_modules
 from ci_verdict import CIVerdict, ci_verdict
 
 CI_CONTEXTS_SOURCE = "estate/vars.yml"

@@ -38,11 +38,11 @@ from _restore_drill import DRILL_DEFAULTS, DRILL_TEMPLATE, harness, selected
 from _shell_render import rendered_shell_text
 from lib import yaml_fast
 from lib.repo_paths import K3S_HOST_CHECKS_DEFAULTS
+from lib.longhorn_lib import longhorn_backup_health_logic as logic
 
 
 DRILL = DRILL_TEMPLATE
 
-from lib.longhorn_lib import longhorn_backup_health_logic as logic  # noqa: E402
 
 NOW = 1_800_000_000.0  # 2027-01-15T08:00:00Z
 CRONJOB = ("longhorn-restore-drill", "cronjob.yaml.j2")

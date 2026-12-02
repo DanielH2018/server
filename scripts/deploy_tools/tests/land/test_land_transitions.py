@@ -16,7 +16,7 @@ from deploy_tools.land_lib.core.landing_state import State
 from deploy_tools.land_lib.transitions import EVENT
 from deploy_tools.promote_lib.wait import WaitResult, WaitVerdict
 
-from lib import host_modules  # noqa: F401
+from lib import host_modules
 from host_lib import parse_logfmt
 
 LAND = ["--arm-merge", "--await-merge"]

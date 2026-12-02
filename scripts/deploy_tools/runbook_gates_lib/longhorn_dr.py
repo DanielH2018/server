@@ -58,7 +58,7 @@ from deploy_tools.runbook_gates_lib.gate_runner import (
 from lib.kubectl import DEFAULT_TOOLS, Tools
 
 # The backup target names, shared with the backup-health cron; it imports host_lib.
-from lib import host_modules  # noqa: F401
+from lib import host_modules
 
 from lib.longhorn_lib import longhorn_backups
 

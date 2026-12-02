@@ -2,6 +2,7 @@
 
 from home_assistant import ha_state_model as hsm
 from diagnostics.probe_lib import ha
+from lib import yaml_fast
 
 
 def test_call_service_handles_service_and_action_keys():
@@ -340,6 +341,3 @@ def test_ha_state_rows_renders_cell_values_and_anomaly():
     out = ha.ha_state_rows(states, model)
     assert "input_boolean.bedroom_sleep_mode" in out
     assert "on" in out
-
-
-from lib import yaml_fast  # noqa: E402

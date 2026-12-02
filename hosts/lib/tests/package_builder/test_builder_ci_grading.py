@@ -14,7 +14,6 @@ from ci_verdict import (
     ci_verdict,
     parse_check_runs,
 )
-from test_host_package_builder import lab  # noqa: F401 (the fixture, found by name)
 from test_host_package_builder_ci_pages import armed, paged_builder
 
 
@@ -34,7 +33,7 @@ def test_every_reason_is_a_plan_value_and_none_is_trust():
     }
 
 
-def test_a_gate_whose_jobs_all_passed_grades_pass_as_checkout_sync_grades_it(lab):  # noqa: F811
+def test_a_gate_whose_jobs_all_passed_grades_pass_as_checkout_sync_grades_it(lab):
     origin, *_ = lab
     sha = origin.commit("a")
     run, github = paged_builder(lab)

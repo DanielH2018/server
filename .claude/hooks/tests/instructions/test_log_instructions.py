@@ -22,7 +22,7 @@ from lib.git_testing import git, init_repo
 _HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, _HERE)
 
-from _hook_common import (  # noqa: E402
+from _hook_common import (  # noqa: E402  (after the path insert)
     INSTRUCTIONS_LOG_ENV,
     INSTRUCTIONS_LOG_MAX_BYTES,
     append_instructions_row,

@@ -99,7 +99,7 @@ settled reasoning or suppress a live finding:
 
 | Where / what | What it means | What overturns it |
 |---|---|---|
-| `## Deliberate trade-offs`, `[operator]` | The operator ruled. | Only the operator. Report it as a settled decision, never as a finding. |
+| `## Deliberate trade-offs`, `[operator]` | The operator ruled. | Only the operator. Report it as a settled decision in the "refuted or settled" appendix, never as a finding. |
 | `## Deliberate trade-offs`, `[enforced]` | A test, hook or `# DECIDED:` marker makes the alternative fail. | **Run the named check.** Do not re-derive the reasoning — the row already names the thing that decides. |
 | `## Durable refutations` | An agent disproved it at a cited `file:line`. | New evidence at a cited `file:line`. This is the ordinary re-flaggable case. |
 | `## Open and recurring` (legacy rows only) | The finding is **live**. Some rows also bar a specific remediation. | Nothing — report it as a recurrence and record it with `findings.py touch <n>`, or `findings.py open` if it was never filed. A barred fix means *don't propose that fix*, never *don't report the finding*. |
@@ -266,8 +266,13 @@ touch the finding. A finding already fixed on an open branch is REFUTED-as-live 
 "fixed in PR #n, unmerged", not re-raised.
 
 Verdict per finding: **CONFIRMED** (refutation failed), **REFUTED** (cite the disproving
-evidence), or **UNCERTAIN**. Refuted findings drop to a one-line "refuted in verification"
+evidence), or **UNCERTAIN**. Refuted findings drop to the one-line "refuted or settled"
 appendix; UNCERTAIN ones stay but are marked unverified. Lows skip verification.
+
+**A finding that re-raises a settled decision goes in the same appendix**, one line each, naming
+the ruling, the `# DECIDED:` marker or the check that settles it. It is not refuted, but the
+appendix is still its only place in the report: never the findings, never a verification table,
+and never left out, because the appendix is how the operator sees it was raised and cleared.
 
 **Spot-check a REFUTED verdict's `file:line` against the file.** A refutation is a claim like any
 other, and this loop is armoured against false positives and not at all against false negatives:

@@ -60,10 +60,7 @@ from typing import Any
 
 from deploy_tools.land_lib.compose_wait import compose_settled, touches_compose
 from deploy_tools.land_lib.host_published import unbuilt_hosts
-from deploy_tools.land_lib.host_schedule import (  # noqa: F401
-    BOOT_ONLY,
-    DEADLINE_SLACK_S,
-    calendar_after,
+from deploy_tools.land_lib.host_schedule import (
     deadline,
     next_fire,
     utc,
