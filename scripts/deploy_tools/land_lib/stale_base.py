@@ -8,7 +8,8 @@ cannot be read).
 
 A landing gives a head one run on the master its merge lands on in two places, both in the
 landing turn. A head that has had no CI run gets its branch updated when the landing takes the
-turn (`merge._start_run`, `update_branch`). A green head of a ready PR that master moved past
+turn (`merge._start_run`, `update_branch`), and also when its wait for the turn ends without
+one. A green head of a ready PR that master moved past
 is converted to draft and updated before the landing asks for the turn, so it waits in the
 line like any draft (`rejoin_line`). One that master moved past while it waited for the turn is
 rejoined once it takes the turn, and gives the turn back (`rejoin_in_turn`), as is one that
@@ -17,8 +18,8 @@ master moved past while a rate-limit wait had the turn given up.
 A green head that reaches the merge with a stale base anyway merges as it stands when master
 changed no path the PR changes, and master's own run tests it. When master did change one,
 `refuse_stale_overlap` refuses the merge, whichever route brought the head there: a landing
-that went on without the turn marks its draft ready with no update, and that run tests the
-master of the PR's last push. An approved head gets a rebase remedy, because an update would
+without the turn whose run master moved past, or an update GitHub refused, which leaves the run
+testing the master of the PR's last push. An approved head gets a rebase remedy, because an update would
 void the approval; any other head gets a re-run, which updates its branch (`rejoin_line`).
 """
 

@@ -217,7 +217,8 @@ Each state, and the code that implements it:
 - **Rejoining.** `stale_base.rejoin_line` and `rejoin_in_turn` convert the PR to draft and
   update its branch, and `merge._start_run` stands it in the line again.
 - **NoTurn.** The wait for the turn timed out, or `TURN_HOST` did not answer. The landing
-  marks its draft ready with no update and merges under the stale-overlap rule.
+  updates the branch of a head with no CI run, marks its draft ready and merges under the stale-overlap
+  rule.
 - **Resolving.** Step 1: `classify.resolve`, the stale-code check, `classify.classify` and
   `classify.shortcut_if_nothing`, which ends a PR that reaches nothing `nothing-to-deploy`.
 - **MasterCI, Promoting, HostWait, Grading.** Steps 2 to 5 of `pipeline._STEPS`.

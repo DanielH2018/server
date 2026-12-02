@@ -54,11 +54,10 @@ def _compares(calls) -> list[str]:
     return [c[1][1] for c in calls if c[0] == "gh:compare"]
 
 
-def _stale_draft_without_the_turn(landing, pr_file: str):
-    """A draft whose run tested TESTED, landed by a landing that went on without the turn.
+def _stale_draft_whose_update_github_refused(landing, pr_file: str):
+    """A draft whose run tested TESTED, because GitHub refused the update before its ready flip.
 
-    No update comes before the ready flip, so the run tested the master of the PR's last push,
-    and master has since changed INCIDENT_2922.
+    The run tested the master of the PR's last push, and master has since changed INCIDENT_2922.
     """
     ln, calls = landing(
         Fakes(
@@ -76,6 +75,7 @@ def _stale_draft_without_the_turn(landing, pr_file: str):
             tested_base={OLD: TESTED},
             compare=[INCIDENT_2922],
             pr_files=[{"status": "modified", "filename": pr_file}],
+            gh_merge_rc=[1, 0],
         )
     )
     ln.direct_merge_subject = "probe.py arr: --timeout"
@@ -83,21 +83,27 @@ def _stale_draft_without_the_turn(landing, pr_file: str):
 
 
 def test_a_stale_head_is_refused_when_master_changed_one_of_its_paths(landing):
-    ln, calls = _stale_draft_without_the_turn(landing, INCIDENT_2922[1])
+    ln, calls = _stale_draft_whose_update_github_refused(landing, INCIDENT_2922[1])
     with pytest.raises(Outcome) as exc:
         merge.await_merge(ln)
     assert exc.value.rc == 1
     assert "1 path(s) PR #999 changes" in exc.value.error
-    assert _gh_writes(calls) == []
-    assert _compares(calls) == [f"repos/{{owner}}/{{repo}}/compare/{TESTED}...master"]
+    assert _gh_writes(calls) == ["update-branch aaaa"]
+    assert (
+        _compares(calls) == [f"repos/{{owner}}/{{repo}}/compare/{TESTED}...master"] * 2
+    )
 
 
 def test_a_stale_head_whose_paths_master_did_not_touch_merges_as_it_stands(landing):
     """Master's own run tests it: the accepted risk of the overlap ruling."""
-    ln, calls = _stale_draft_without_the_turn(landing, "docs/deploy/landing/landing.md")
+    ln, calls = _stale_draft_whose_update_github_refused(
+        landing, "docs/deploy/landing/landing.md"
+    )
     merge.await_merge(ln)
-    assert _gh_writes(calls) == ["merge aaaa"]
-    assert _compares(calls) == [f"repos/{{owner}}/{{repo}}/compare/{TESTED}...master"]
+    assert _gh_writes(calls) == ["update-branch aaaa", "merge aaaa"]
+    assert (
+        _compares(calls) == [f"repos/{{owner}}/{{repo}}/compare/{TESTED}...master"] * 2
+    )
 
 
 def test_the_head_the_landings_own_update_made_is_refused_when_master_moved_past_it_again(

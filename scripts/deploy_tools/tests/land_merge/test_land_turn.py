@@ -331,22 +331,25 @@ def test_a_whole_landing_takes_the_turn_with_nothing_set(land_run):
     assert call_order(calls)[:4] == ["try_turn", "pr ready", "merge", "release_turn"]
 
 
-def test_in_turn_a_head_with_no_ci_run_is_updated_from_master_before_its_run(landing):
+NO_TURN = {"turn": [False], "merge_timeout": 2, "merge_poll": 1}
+
+
+@pytest.mark.parametrize(
+    "case", [pytest.param({}, id="in-turn"), pytest.param(NO_TURN, id="no-turn")]
+)
+def test_a_head_with_no_ci_run_is_updated_from_master_before_its_run(landing, case):
     updated = {**OPEN, "headRefOid": UPDATED}
     ln, calls = turn_landing(
         landing,
         polls=(OPEN, updated, updated, {**MERGED, "headRefOid": UPDATED}),
         compare=MASTER_MOVED,
+        **case,
     )
     land_in_turn(ln)
     # Ready only once GitHub shows the updated head, so the one run starts there.
-    assert call_order(calls) == [
-        "try_turn",
-        "update",
-        "pr ready",
-        "merge",
-        "release_turn",
-    ]
+    released = [] if case else ["release_turn"]
+    order = [c for c in call_order(calls) if c != "try_turn"]
+    assert order == ["update", "pr ready", "merge", *released]
     assert merged_sha(calls) == UPDATED
 
 
@@ -355,14 +358,9 @@ def test_in_turn_a_head_with_no_ci_run_is_updated_from_master_before_its_run(lan
     [
         pytest.param({"start": {**OPEN, "mergeable": "CONFLICTING"}}, id="a-conflict"),
         pytest.param({"approved_head": HEAD}, id="an-approved-head"),
-        pytest.param(
-            {"turn": [False], "merge_timeout": 2, "merge_poll": 1}, id="no-turn"
-        ),
     ],
 )
-def test_the_branch_is_left_alone_and_the_head_merges_as_it_would_without_a_turn(
-    landing, case
-):
+def test_the_branch_is_left_alone_and_the_head_merges_as_it_stands(landing, case):
     approved = case.pop("approved_head", "")
     ln, calls = turn_landing(landing, compare=MASTER_MOVED, **case)
     ln.approved_head = approved

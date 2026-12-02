@@ -274,9 +274,10 @@ def _start_run(
     run it is about to get tests the master its merge lands on. A draft stands in the line
     for the turn while it waits (`line.py`), and again through a step out of the turn, so the
     PR is read again after either: a PR the holder merged from the line is left as it is.
-    With the turn, the PR's branch is updated from
+    Once the ask returns, with the turn or without it, the PR's branch is updated from
     master when master is ahead of it, and only then is a draft marked ready, because a
-    draft's run runs no job and a draft cannot merge. GitHub builds the tree a pull-request
+    draft's run runs no job and a draft cannot merge. Without the turn the run tests the
+    master of that moment, which another landing may still move before the merge. GitHub builds the tree a pull-request
     run tests when the PR's branch is pushed. A ready flip does not build it again, so a run
     the flip starts tests the master of the push. The update is a push, so the run the flip after it starts tests the master of the
     turn. A flip before the update started a run on the stale head, which the update's push
@@ -312,8 +313,10 @@ def _start_run(
         if not (queued or ln.turn_interrupted):
             break
     draft = view.get("isDraft") is True
+    # DECIDED: a landing that went on without the turn updates too: one push costs less than a
+    # run on the master of the PR's last push and the stale-overlap refusal at its merge.
     if (
-        not (in_turn and untested)
+        not untested
         or stale_base.batch_tested(ln, head)
         or view.get("mergeable") == "CONFLICTING"
         or head == ln.approved_head
