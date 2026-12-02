@@ -165,6 +165,16 @@ def test_a_stale_checkout_lets_the_fresh_landing_grade_and_record(
     assert not logline and not verdict_record.exists()
 
 
+def test_a_merged_pr_graded_fresh_passes_on_the_seconds_it_waited_for_the_turn(
+    land_run, monkeypatch
+):
+    monkeypatch.setenv(fresh.TURN_WAIT_ENV, "540")
+    fakes = Fakes(stale_code=["scripts/lib/render_guard.py"], fresh_rc=75)
+    _, _, _, calls, _ = land_run([], fakes)
+    [graded] = [c for c in calls if c[0] == "fresh_landing"]
+    assert graded[2]["turn_wait"] == 540
+
+
 def test_a_hand_off_whose_checkout_failed_ends_refused_and_records_it(
     land_run, verdict_record
 ):
@@ -329,7 +339,7 @@ def test_a_stale_landing_before_the_merge_reruns_from_a_fresh_checkout(land_run)
     rc, out, err, calls, logline = land_run(_BEFORE_MERGE, fakes)
     [rerun] = [c for c in calls if c[0] == "fresh_landing"]
     assert rerun[1][1] == [*_BEFORE_MERGE, "--pr", "999"]
-    assert rerun[2] == {"turn_fd": None}
+    assert rerun[2] == {"turn_fd": None, "turn_wait": None}
     assert rc == 75
     # The fresh checkout's landing merges, prints the verdict and writes the annotation.
     assert not _merges(calls) and "VERDICT:" not in out and logline == ""

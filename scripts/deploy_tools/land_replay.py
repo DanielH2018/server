@@ -7,7 +7,7 @@ It reads the window's transition records and Landings ledger lines from Loki, bo
 in one query, and replays them under every policy in `land_lib/sim/simulator.py:POLICIES`.
 The first line says whether the replay under `--ran`, the policy that served that window,
 reproduces the `turn_wait` the window's ledger lines recorded, within `simulator.TOLERANCE`.
-A landing whose ledger line holds no `turn_wait`, such as one that handed its turn over,
+A landing whose ledger line holds no `turn_wait`, such as one that never asked for the turn,
 counts on neither side. Then it prints one row for the record and one for each policy: the
 total turn wait and its percentiles over the landings, the percentiles of each landing's time
 from its first ask to its merge, the merges an hour, the peak of concurrent CI jobs and the poll gap a pushed grant would remove. The jobs are counted by `simulator.RUN_JOBS`. A policy that only
