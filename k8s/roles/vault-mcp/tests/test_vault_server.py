@@ -7,8 +7,10 @@ The requests are raw ASGI scopes rather than an HTTP client's, because a client 
 
 import asyncio
 import importlib
+import json
 import sys
 import threading
+import types
 
 import pytest
 
@@ -21,22 +23,25 @@ BARE_CHALLENGE = (
 )
 
 
+def _import_server(env, vault_dir, hosts=""):
+    env.setenv("VAULT_MCP_RESOURCE_URL", RESOURCE)
+    env.setenv("VAULT_MCP_ISSUER", ISSUER)
+    env.setenv("VAULT_MCP_JWKS_URL", "https://auth.local.example.com/jwks.json")
+    env.setenv("VAULT_MCP_ROOT", str(vault_dir))
+    env.setenv("VAULT_MCP_EXCLUDE_PATHS", "Private")
+    env.setenv("MCP_HOSTS", hosts)
+    sys.modules.pop("vault_server", None)
+    return importlib.import_module("vault_server")
+
+
 @pytest.fixture(scope="module")
 def app(tmp_path_factory):
     with pytest.MonkeyPatch.context() as env:
-        env.setenv("VAULT_MCP_RESOURCE_URL", RESOURCE)
-        env.setenv("VAULT_MCP_ISSUER", ISSUER)
-        env.setenv("VAULT_MCP_JWKS_URL", "https://auth.local.example.com/jwks.json")
-        env.setenv("VAULT_MCP_ROOT", str(tmp_path_factory.mktemp("vault")))
-        env.setenv("VAULT_MCP_EXCLUDE_PATHS", "Private")
-        env.delenv("MCP_HOSTS", raising=False)
-        sys.modules.pop("vault_server", None)
-        yield importlib.import_module("vault_server").build_app()
+        yield _import_server(env, tmp_path_factory.mktemp("vault")).build_app()
     sys.modules.pop("vault_server", None)
 
 
-def _request(app, method, path):
-    """The status and headers `app` answers a request for `path` with, no credentials sent."""
+async def _send(app, method, path, headers=(), body=b""):
     messages = []
     body_sent = False
 
@@ -45,7 +50,7 @@ def _request(app, method, path):
         if body_sent:
             return {"type": "http.disconnect"}
         body_sent = True
-        return {"type": "http.request", "body": b"", "more_body": False}
+        return {"type": "http.request", "body": body, "more_body": False}
 
     async def send(message):
         messages.append(message)
@@ -60,13 +65,18 @@ def _request(app, method, path):
         "raw_path": path.encode(),
         "query_string": b"",
         "root_path": "",
-        "headers": [(b"host", b"vault-mcp.example.com")],
+        "headers": [(b"host", b"vault-mcp.example.com"), *headers],
         "client": ("203.0.113.9", 40000),
         "server": ("vault-mcp.example.com", 443),
     }
-    asyncio.run(app(scope, receive, send))
+    await app(scope, receive, send)
     (start,) = [m for m in messages if m["type"] == "http.response.start"]
     return start["status"], {k.decode(): v.decode() for k, v in start["headers"]}
+
+
+def _request(app, method, path):
+    """The status and headers `app` answers a request for `path` with, no credentials sent."""
+    return asyncio.run(_send(app, method, path))
 
 
 @pytest.mark.parametrize("path", ["/health", f"{METADATA}/mcp", METADATA])
@@ -133,3 +143,68 @@ def test_a_tool_reads_the_vault_off_the_event_loop(
 
     asyncio.run(call_while_the_loop_ticks())
     assert seen_during_read == [True]
+
+
+@pytest.fixture
+def post_signed_in(tmp_path, monkeypatch, caplog):
+    """POSTs a body to `/mcp` of a server whose OAuth check passes every request."""
+    previous = sys.modules.get("vault_server")
+    server = _import_server(monkeypatch, tmp_path, hosts="vault-mcp.example.com")
+    app = server.build_app()
+    monkeypatch.setattr(
+        server, "OAUTH", types.SimpleNamespace(challenge=lambda authorization: None)
+    )
+    caplog.set_level("WARNING", logger=server.__name__)
+    headers = [
+        (b"authorization", b"Bearer not-a-real-token"),
+        (b"accept", b"application/json, text/event-stream"),
+        (b"content-type", b"application/json"),
+    ]
+
+    def post(body):
+        async def in_lifespan():
+            async with server.mcp.session_manager.run():
+                return await _send(app, "POST", "/mcp", headers, body)
+
+        return asyncio.run(in_lifespan())
+
+    yield post
+    sys.modules.pop("vault_server", None)
+    if previous is not None:
+        sys.modules["vault_server"] = previous
+
+
+def _logged_400s(caplog):
+    return [r.getMessage() for r in caplog.records if r.getMessage().startswith("400 ")]
+
+
+def test_a_400_logs_the_transport_headers_and_method_but_not_the_token(
+    post_signed_in, caplog
+):
+    status, _ = post_signed_in(
+        json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}).encode()
+    )
+    assert (status, _logged_400s(caplog)) == (
+        400,
+        [
+            "400 for POST /mcp: session id absent, method 'tools/list', "
+            "accept 'application/json, text/event-stream', "
+            "content-type 'application/json', mcp-protocol-version ''; "
+            "server said 'Bad Request: Missing session ID'"
+        ],
+    )
+    assert "not-a-real-token" not in caplog.text
+
+
+def test_a_400_for_an_unparseable_body_logs_the_parse_error(post_signed_in, caplog):
+    status, _ = post_signed_in(b"{not json")
+    assert (status, _logged_400s(caplog)) == (
+        400,
+        [
+            "400 for POST /mcp: session id absent, method 'unparseable', "
+            "accept 'application/json, text/event-stream', "
+            "content-type 'application/json', mcp-protocol-version ''; "
+            "server said 'Parse error: Expecting property name enclosed in double "
+            "quotes: line 1 column 2 (char 1)'"
+        ],
+    )
