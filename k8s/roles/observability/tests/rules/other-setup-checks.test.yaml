@@ -36,7 +36,7 @@ tests:
                 homelab-ups-watchdog.service` on daniel-box. No ups-secondary-health verdict newer
                 than 25 minutes reached Prometheus, so nothing confirms its secondary upsmon can
                 hear upsd.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#upssecondarynotreporting
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#upssecondarynotreporting
           - exp_labels:
               severity: critical
               service: daniel-server
@@ -49,7 +49,7 @@ tests:
                 homelab-ups-watchdog.service` on daniel-server. No ups-secondary-health verdict
                 newer than 25 minutes reached Prometheus, so nothing confirms its secondary upsmon
                 can hear upsd.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#upssecondarynotreporting
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#upssecondarynotreporting
       - eval_time: 900h
         alertname: FakeRemuxScanFailed
         exp_alerts: []
@@ -122,7 +122,7 @@ tests:
                 homelab-etcd-restore-drill.service on daniel-server. No etcd-restore-drill-vm
                 verdict newer than 35 days reached Prometheus, so no drill has run since the last
                 1st-of-month slot plus four days of slack.
-              runbook_url: https://docs.daniel-hunter.com/k3s-etcd-restore/#the-full-drill-runs-monthly-in-a-throwaway-guest
+              runbook_url: https://docs.daniel-hunter.com/recovery/k3s-etcd-restore/#the-full-drill-runs-monthly-in-a-throwaway-guest
       - eval_time: 900h
         alertname: EtcdRestoreDrillEgressFenceFailed
         exp_alerts: []
@@ -141,7 +141,7 @@ tests:
                 from daniel-server, so the fence went unmeasured this month. A run that dies
                 before the fence leg writes nothing. Read the newest run directory under
                 /var/log/etcd-restore-drill.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#etcdrestoredrillegressfencenotreporting
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#etcdrestoredrillegressfencenotreporting
       - eval_time: 900h
         alertname: RenovateNotifyNotReporting
         exp_alerts:
@@ -157,7 +157,7 @@ tests:
                 daniel-box: the daily 13:00 timer did not fire or the run failed. Read
                 `systemctl status homelab-renovate-notify.timer` and `journalctl -u
                 homelab-renovate-notify`. This says nothing about Renovate itself.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#renovatenotifynotreporting
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#renovatenotifynotreporting
       - eval_time: 900h
         alertname: RenovateAgentNotReporting
         exp_alerts:
@@ -196,7 +196,7 @@ tests:
                 Run `systemctl is-active nut-monitor` and `upsc <endpoint> ups.status` on
                 daniel-box. Its UPS secondary watchdog ended with status=down, so daniel-box would
                 not power off on FSD. The `ups-secondary-health` syslog tag holds the message.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#upssecondaryfailed
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#upssecondaryfailed
   - interval: 1h
     input_series:
       - series: homelab_check_last_run_timestamp_seconds{check="ups-secondary-health", instance="daniel-box",
@@ -234,7 +234,7 @@ tests:
                 homelab-ups-watchdog.service` on daniel-box. No ups-secondary-health verdict newer
                 than 25 minutes reached Prometheus, so nothing confirms its secondary upsmon can
                 hear upsd.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#upssecondarynotreporting
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#upssecondarynotreporting
   - interval: 1h
     input_series:
       - series: homelab_check_last_run_timestamp_seconds{check="ups-secondary-health", instance="daniel-box",
@@ -272,7 +272,7 @@ tests:
                 Run `systemctl is-active nut-monitor` and `upsc <endpoint> ups.status` on
                 daniel-server. Its UPS secondary watchdog ended with status=down, so daniel-server
                 would not power off on FSD. The `ups-secondary-health` syslog tag holds the message.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#upssecondaryfailed
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#upssecondaryfailed
   - interval: 1h
     input_series:
       - series: homelab_check_last_run_timestamp_seconds{check="ups-secondary-health", instance="daniel-server",
@@ -310,7 +310,7 @@ tests:
                 homelab-ups-watchdog.service` on daniel-server. No ups-secondary-health verdict
                 newer than 25 minutes reached Prometheus, so nothing confirms its secondary upsmon
                 can hear upsd.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#upssecondarynotreporting
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#upssecondarynotreporting
   - interval: 1h
     input_series:
       - series: homelab_check_last_run_timestamp_seconds{check="ups-secondary-health", instance="daniel-server",
@@ -547,7 +547,7 @@ tests:
                 failed, the egress fence leaked, or the restore in the throwaway guest did not pass. Read
                 the newest run directory under /var/log/etcd-restore-drill; the `etcd-restore-drill-vm`
                 syslog tag holds the message.'
-              runbook_url: https://docs.daniel-hunter.com/k3s-etcd-restore/#the-full-drill-runs-monthly-in-a-throwaway-guest
+              runbook_url: https://docs.daniel-hunter.com/recovery/k3s-etcd-restore/#the-full-drill-runs-monthly-in-a-throwaway-guest
   - interval: 1h
     input_series:
       - series: homelab_check_last_run_timestamp_seconds{check="etcd-restore-drill-vm", instance="daniel-server",
@@ -583,7 +583,7 @@ tests:
                 homelab-etcd-restore-drill.service on daniel-server. No etcd-restore-drill-vm
                 verdict newer than 35 days reached Prometheus, so no drill has run since the last
                 1st-of-month slot plus four days of slack.
-              runbook_url: https://docs.daniel-hunter.com/k3s-etcd-restore/#the-full-drill-runs-monthly-in-a-throwaway-guest
+              runbook_url: https://docs.daniel-hunter.com/recovery/k3s-etcd-restore/#the-full-drill-runs-monthly-in-a-throwaway-guest
   - interval: 1h
     input_series:
       - series: homelab_check_last_run_timestamp_seconds{check="etcd-restore-drill-vm", instance="daniel-server",
@@ -654,7 +654,7 @@ tests:
                 from daniel-server, so the fence went unmeasured this month. A run that dies
                 before the fence leg writes nothing. Read the newest run directory under
                 /var/log/etcd-restore-drill.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#etcdrestoredrillegressfencenotreporting
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#etcdrestoredrillegressfencenotreporting
   - interval: 1h
     input_series:
       - series: homelab_check_last_run_timestamp_seconds{check="etcd-restore-drill-egress-fence", instance="daniel-server",
@@ -701,7 +701,7 @@ tests:
                 daniel-box: the daily 13:00 timer did not fire or the run failed. Read
                 `systemctl status homelab-renovate-notify.timer` and `journalctl -u
                 homelab-renovate-notify`. This says nothing about Renovate itself.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#renovatenotifynotreporting
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#renovatenotifynotreporting
   - interval: 1h
     input_series:
       - series: homelab_check_last_run_timestamp_seconds{check="renovate-notify", instance="daniel-box",

@@ -2,7 +2,7 @@
 
 Airflow 3 with the KubernetesExecutor, plus one Postgres holding the metadata database and the
 `warehouse` database Grafana reads. See repo-root `CLAUDE.md` for shared conventions, and
-`docs/airflow-warehouse-plan.md` for the slices still to come.
+`docs/services/airflow-warehouse-plan.md` for the slices still to come.
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->

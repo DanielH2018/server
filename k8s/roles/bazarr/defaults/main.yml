@@ -9,7 +9,7 @@ bazarr_k8s_image: lscr.io/linuxserver/bazarr:v1.6.2-ls367@sha256:c1673816321156b
 # the linuxserver -lsNN scheme hides a breaking bump as a routine patch bump.
 # Flux's bazarr-snapshot Job snapshots the claim below before each revision applies. A failed
 # revision that changes bazarr writes the stateful hold without a reset, and the operator
-# reverts the claim through docs/volume-snapshot-drills.md.
+# reverts the claim through docs/recovery/drills/volume-snapshot-drills.md.
 k8s_autodeploy: true
 k8s_autodeploy_reason: "migrating state — Recreate + RWO PVC, protected by the bazarr-snapshot Job before each revision and an operator revert to it after a failed one; -lsNN versioning still hides a breaking bump as a patch bump. WEIGHED: bazarr also mounts media-data (shared RWX, not reverted); a revert forgets subtitle files it already wrote there, largely self-healing since bazarr checks existence before re-downloading"
 k8s_autodeploy_snapshot_pvcs: [bazarr-config]

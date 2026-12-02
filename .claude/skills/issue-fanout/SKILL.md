@@ -85,7 +85,7 @@ no PR yet holds its cited files only. Ask that coordinator, hold the issue for a
 run to clear the refusal. `launch` also runs one at a time for all coordinators on the host:
 exit 8 (`scripts/lib/exit_codes.py:FANOUT_PLACE_LOCK_TIMEOUT`) means another launch held the
 lock for the whole wait and this one did nothing, so run it again.
-`docs/issue-claiming-and-fanout.md`, *One launch at a time, and files held across runs*,
+`docs/claude/sessions/issue-claiming-and-fanout.md`, *One launch at a time, and files held across runs*,
 has both rules and their limits.
 
 **An issue that cites the fan-out tooling goes in no batch.** `next` marks it
@@ -116,7 +116,7 @@ Both were measured on the 2026-09-10 fan-outs:
   to hold. Hold the second secret issue until the first batch's PR has merged.
 - **A batch that touches a path every tag renders runs alone.** `land.sh` holds this
   itself for `k8s/services.yml`, where a `containers_list` entry lives: a PR that
-  changes the file lands as a serial PR (`docs/landing.md`, *Rules that refuse a merge*).
+  changes the file lands as a serial PR (`docs/deploy/landing/landing.md`, *Rules that refuse a merge*).
   For any other such path the rule is yours. `promote` publishes the whole bundle, so one
   crashlooping service anywhere fails that promotion and sets `DEPLOY_HOLD`, which reports
   `deploy-failed` to every other batch's landing. Wave 2's new `gpu-exporter` role did this while another session's
@@ -274,12 +274,12 @@ On daniel-server it does so only when the PR passes the server lander's PR rule
 draft for a person to land. A PR held only because it could not be read or its head moved is
 marked ready, and the pipeline waits for its CI with `cc-wait gh-ci --pr` (#4737).
 The landing marks the draft ready, or a landing batch tests it with other drafts, so the PR's
-first CI run is the one it merges on (`docs/ci-throughput.md`, D9). A landing that ends
+first CI run is the one it merges on (`docs/deploy/ci/ci-throughput.md`, D9). A landing that ends
 `pr-ci-red` resumes the agent once, and the pipeline lands the PR again. It also resumes the agent for an `unhealthy`,
 `deploy-failed`, `needs-manual-apply` or `blocked` verdict, with the verdict and the end of the
 landing's log. A landing that ends `merge-conflict` resumes the agent once to rebase the
 branch onto master, a fresh reviewer reads the resolution, and the pipeline lands the PR
-again (`docs/issue-claiming-and-fanout.md`, *A batch whose landing conflicts with master*).
+again (`docs/claude/sessions/issue-claiming-and-fanout.md`, *A batch whose landing conflicts with master*).
 Any other verdict ends the batch. A daniel-server PR the pipeline did not land is left to `homelab-claude-fanout-server-lander.timer` on daniel-box, which applies the same PR rule and so leaves a held PR for a person. It lands a PR within about
 ten minutes when the review record and the PR both pass `scripts/dev/fanout_lib/autoland.py:problems`:
 a reviewed batch with a passed CI gate and no leftover finding, whose PR is open, still at the reviewed
@@ -404,13 +404,13 @@ rebase, reviews the resolution and lands the PR again. Run the same command when
 Do not rebase or merge the branch
 by hand: nobody reviews that resolution. A batch that ends `needs-input: the conflict
 resolution of <PR> passed its review` is one the pipeline does not land: land it with the
-`land.sh` command its line names (`docs/issue-claiming-and-fanout.md`, *A conflict found
+`land.sh` command its line names (`docs/claude/sessions/issue-claiming-and-fanout.md`, *A conflict found
 after the batch has ended*).
 
 **`parked` is a batch whose landing another PR's `DEPLOY_HOLD`, or a merge rule, stopped.**
 Its line starts `parked:` and names the re-land. Run `cc-wait landing-clear`, then the
 `land.sh` command for its PR; `clean` keeps the batch until that PR merges.
-`docs/issue-claiming-and-fanout.md`, *A parked batch*, has the three forms.
+`docs/claude/sessions/issue-claiming-and-fanout.md`, *A parked batch*, has the three forms.
 
 **`no-verdict` is a daniel-box batch that opened its PR and never finished landing it.** On
 that host `done` needs a `VERDICT:` line too — in the final text, or in the batch's
@@ -552,7 +552,7 @@ exists to prevent, and the one thing the claim protocol assumes is not happening
 batch was sized at.
 
 The worktree is auto-named `agent-<hash>` and cannot be named otherwise — see *Measured: a
-subagent cannot own a named worktree* in `docs/issue-claiming-and-fanout.md`. That is why the
+subagent cannot own a named worktree* in `docs/claude/sessions/issue-claiming-and-fanout.md`. That is why the
 claim stays under the orchestrator's name and why the brief's first act below exists.
 
 No `launch` runs on this path, so take the claims before spawning anything, from the
@@ -611,7 +611,7 @@ Each agent starts with none of this conversation's context, so its brief must ca
   the `cc-wait` half on exit 75.
 
   Why the wait has to be in-turn, and what the hand-written `tail -f | grep` wait it replaced
-  cost (#1291), is in `docs/landing.md`.
+  cost (#1291), is in `docs/deploy/landing/landing.md`.
 - **What to do with a verdict that leaves a host apply owed.** `needs-manual-apply` means the
   PR merged and an apply is still owed by hand, such as a rotated secret. `land.sh` prints the
   exact command; nothing else records that it is owed.

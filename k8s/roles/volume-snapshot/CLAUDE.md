@@ -10,7 +10,7 @@ on an image bump, and the application may migrate its on-disk format before anyt
 fault, after which redeploying the previous image is not a rollback. Neither `rollout status` nor
 the stabilisation soak sees that, because a migration looks exactly like a healthy start.
 
-**This file carries the rules; `docs/volume-snapshot-drills.md` carries the measurements.** Read
+**This file carries the rules; `docs/recovery/drills/volume-snapshot-drills.md` carries the measurements.** Read
 it before editing the snapshot Job, `scripts/renderer/job_files/flux_snapshot.py`.
 
 **No standalone deploy tag.** `--tags volume-snapshot` selects nothing: the Job renders for each
@@ -83,5 +83,5 @@ runs in CI and cannot reach Longhorn, so a failed revision that changes a snapsh
 `<T> stateful=<names>` and leaves `prod` on T. The hold's Discord post carries each changed
 role's revert commands, and the operator reverts each changed snapshot role through
 `scripts/backup/volume_revert.py` before the reset. The runbook is *The revert runbook* in
-`docs/volume-snapshot-drills.md`, and `docs/flux-deploy-plane.md`'s *Snapshot roles hold without
+`docs/recovery/drills/volume-snapshot-drills.md`, and `docs/deploy/flux-deploy-plane.md`'s *Snapshot roles hold without
 a reset* has the rule.

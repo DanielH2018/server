@@ -15,7 +15,7 @@ plan. The same day, the operator accepted the four rulings listed at the end. No
 
 [ADR-0030](0030-the-ansible-tree-is-renamed-for-what-it-holds.md) named `inventory/`. Its other
 rows stay in force, so its status does not change. The order of work is in
-[the migration plan](../variable-layout-migration.md).
+[the migration plan](background/variable-layout-migration.md).
 
 ## Context
 

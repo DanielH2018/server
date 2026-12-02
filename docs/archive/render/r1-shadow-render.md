@@ -189,7 +189,7 @@ a shadow, and Ansible stays the only writer to the cluster.
 - **The Ansible half needs the operator.** `ansible/pre_tasks/load_secrets.yml`, task "Load
   encrypted secrets" (`community.sops.load_vars`), runs in both plays of `ansible/deploy.yml`
   whatever `-e` file is passed. The manifests role's create and render tasks use `become:
-  true`. [The agent-user page](../../claude-agent-user.md), *What the `claude` user cannot
+  true`. [The agent-user page](../../claude/sessions/claude-agent-user.md), *What the `claude` user cannot
   do*, lists `--dry-run` before a merge as decrypting SOPS, with no age key for the agent. Its
   *Rules the design follows* rule out a brokered `--dry-run` over the agent's clone. Its slice
   7, a pre-merge dry run without secrets, is optional and planned.
@@ -311,7 +311,7 @@ grep -rlF 'stub-' k8s/roles k8s/templates inventory | wc -l  # 0
 A new directory, `scripts/renderer/`, holds the CLI and its library. The directory is not
 named `render` because `scripts/infra_map/render.py` sits on `pythonpath`, and a regular
 module shadows a namespace package of the same name
-([python code organization](../../python-code-organization.md)). Like `scripts/validate/`,
+([python code organization](../../deploy/ci/python-code-organization.md)). Like `scripts/validate/`,
 the directory stays off `pythonpath`. Its modules import as `renderer.renderer_lib.<module>`
 after the usual `scripts/` bootstrap. pytest names test modules by basename, so every test
 module under `scripts/renderer/tests/` starts `test_renderer_`.
@@ -605,8 +605,8 @@ channels, and R1 records each one rather than rendering it:
 + scripts/renderer/tests/                       (library tests, four determinism modules)
 + scripts/renderer/template_filters/secret_stubs.py        (stub form, key list, comparison, NEVER_STUB)
 + tests/k8s/                            (+ the secret-key task census module)
-+ docs/homelab-render.md
-  mkdocs.yml                                    (+ nav entry for docs/homelab-render.md)
++ docs/deploy/homelab-render.md
+  mkdocs.yml                                    (+ nav entry for docs/deploy/homelab-render.md)
   scripts/lib/guard_jinja_env.py              (+ homelab_role_label, from_json, from_yaml)
   ansible/pre_tasks/load_secrets.yml            (stub refusal and stub content asserts)
   ansible/deploy.yml                            (load_secrets_stubs_allowed in both plays)
@@ -639,7 +639,7 @@ homelab_render.py cluster --out DIR --secret-stubs FILE
 
 No PR in R1 moves ownership of a live object, so the two-writer rule (C4) has nothing to
 check: Ansible stays the only writer, and the renderer writes only to `--out`. Each PR
-updates `docs/homelab-render.md` for what it adds.
+updates `docs/deploy/homelab-render.md` for what it adds.
 
 1. **PR 1, in two parts.** PR 1a lands the stub module, and PR 1b the first render, which
    needs PR 1a's stub file.
@@ -648,7 +648,7 @@ updates `docs/homelab-render.md` for what it adds.
    `scripts/renderer/template_filters/secret_stubs.py`, complete: `homelab_stub_keys`,
    `homelab_secret_stub` with the home-assistant shape, `homelab_unstubbed_keys` and
    `NEVER_STUB`. `renderer_lib/task_inputs.py` holding only `PINNED_LIVE_FACTS`.
-   `shadow_diff.py stubs`. `docs/homelab-render.md`, with its nav entry in `mkdocs.yml`
+   `shadow_diff.py stubs`. `docs/deploy/homelab-render.md`, with its nav entry in `mkdocs.yml`
    under *Operations*, *Deploy and land*, after *The GitOps pipeline*. Every stub shape that
    R1 knows of lands here, before PR 5 makes a plugin edit a deferral of every service.
    Tests in `scripts/renderer/tests/`:
@@ -863,7 +863,7 @@ updates `docs/homelab-render.md` for what it adds.
       `flux` (D1). The audit hook also allows `/dev/null` and an `ANSIBLE_LOCAL_TEMP` the
       test points into its own directory, because ansible-core opens the first and creates
       the second when the renderer imports it. That import also runs `ldconfig -p` and
-      `ip link` as child processes, which an `open` hook does not see. `docs/homelab-render.md`
+      `ip link` as child processes, which an `open` hook does not see. `docs/deploy/homelab-render.md`
       records both.
 
 ## Verification
@@ -934,7 +934,7 @@ Each per-directory line must equal the matching line in the job logs of the push
 master for the same commit. The four determinism modules may write their lines to several
 shards' logs, and together they hold every directory. `gh run view <run> --log` prints every
 job's log, each digest line as `render digest at <sha> (position <k> of 4): <line>`.
-`docs/homelab-render.md`, *The render is deterministic and reads only the repo*, has the
+`docs/deploy/homelab-render.md`, *The render is deterministic and reads only the repo*, has the
 commands that sort both sides and diff them. Replace `<run>` with the push run's id, which
 `gh run list --branch master --event push --commit <sha>` prints. The `total` line is for a
 whole-tree comparison, such as two full renders of one commit.
@@ -1081,7 +1081,7 @@ whole-tree comparison, such as two full renders of one commit.
 
 ## Tests and docs that change in the same PR
 
-- PR 1a adds `docs/homelab-render.md`: what the renderer reads, the C1 layout, and how to
+- PR 1a adds `docs/deploy/homelab-render.md`: what the renderer reads, the C1 layout, and how to
   run it. Each later PR extends it. The same PR adds its nav entry to `mkdocs.yml`, under
   *Operations*, *Deploy and land*, because
   `scripts/tests/test_mkdocs_config.py:test_every_doc_is_either_in_the_nav_or_explicitly_excluded`
@@ -1098,13 +1098,13 @@ whole-tree comparison, such as two full renders of one commit.
 - PR 6 adds a `manifests_shadow_dir` bullet to `k8s/roles/manifests/CLAUDE.md`, under
   *The caller's contract*. It adds a paragraph to `docs/k8s-manifest-cycle-record.md`, *What
   a green `--dry-run` does not cover*, on how the shadow run differs from a plain dry run.
-- PR 7 adds the shadow-pair procedure to `docs/homelab-render.md`, marked operator-only.
+- PR 7 adds the shadow-pair procedure to `docs/deploy/homelab-render.md`, marked operator-only.
 - PR 8 moves `_chunk_mutates` and its patterns from `test_k8s_dry_run.py` into
   `_k8s_guards.py`. `test_k8s_dry_run.py` imports them, and no assertion changes. It records
   the two determinism modules' weights in `scripts/dev/pytest_shard_weights.json` with
   `--record-files`.
 - PR 8b replaces those two modules with four, records their weights the same way, and
-  updates *The render is deterministic and reads only the repo* in `docs/homelab-render.md`.
+  updates *The render is deterministic and reads only the repo* in `docs/deploy/homelab-render.md`.
 - Every other test is listed with its PR above. `scripts/validate/` keeps its own render
   until R4.
 
@@ -1149,7 +1149,7 @@ whole-tree comparison, such as two full renders of one commit.
     - *C1 Entry point.* `shadow_diff.py` is a second entry point beside the one CLI.
       *Resolution:* contracts.md C1 states that comparison and stub tooling beside the
       renderer renders nothing and is not a second renderer.
-1. **When can an agent run the Ansible half?** [The agent-user page](../../claude-agent-user.md)
+1. **When can an agent run the Ansible half?** [The agent-user page](../../claude/sessions/claude-agent-user.md)
    slice 7, a pre-merge dry run without secrets, is optional, and parts of it are
    unverified. *Resolution:* R1 does not wait on it. If slice 7 lands, revisit the
    operator-only marking and the copy hand-off.
@@ -1379,7 +1379,7 @@ changed the suggested fix, the entry says so.
     - PR 5's landing text, PR 7 and *Risks* state the deferral for later plugin edits, and
       the fresh operator shadow run a stub-shape change needs. *Risks* and Open question 7
       name R2's and R3's plugin edits as inheriting it.
-- **R1-R10-M2 (medium): PR 1 adds `docs/homelab-render.md` without a mkdocs nav entry.**
+- **R1-R10-M2 (medium): PR 1 adds `docs/deploy/homelab-render.md` without a mkdocs nav entry.**
   Fixed. Confirmed in `mkdocs.yml`'s comment and in
   `scripts/tests/test_mkdocs_config.py:test_every_doc_is_either_in_the_nav_or_explicitly_excluded`.
   PR 1a adds the entry under *Operations*, *Deploy and land*. The file tree and the same-PR

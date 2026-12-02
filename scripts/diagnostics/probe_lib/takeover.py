@@ -14,7 +14,7 @@ render answers whether a path is declared. It prints paths and manager names onl
 names fields and never values.
 
 What it cannot see is the operator's: an apply that fails on an immutable field, or one that
-changes a value. `docs/flux-deploy-plane.md` (*What a takeover strips*) has the operator's
+changes a value. `docs/deploy/flux-deploy-plane.md` (*What a takeover strips*) has the operator's
 `flux diff kustomization` command for those.
 
 The pure half (`CLEANUP_MANAGERS`, `is_cleaned`, `leaf_paths`, `declares`, `stripped_paths`)

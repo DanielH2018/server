@@ -29,7 +29,7 @@ IMAGE_STEP = "Build the test image for this release"
 BOOTSTRAP_SCRIPT = "hosts/bootstrap-host.sh"
 # No real render reads the walkthrough or the example.
 FIXTURE_HOST_FILES = (
-    "docs/host-packages.md",
+    "docs/deploy/host-packages.md",
     "hosts/_example/vars.yml",
 )
 # The renderer is a render input the render diff already sees.

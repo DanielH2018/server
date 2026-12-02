@@ -67,7 +67,7 @@ KIND_PREFIX = "kind/"
 # boundary on purpose. They moved out of findings.py byte-for-byte, changing no behaviour;
 # renaming them would have turned that move into a rewrite. The underscore still carries what
 # it did before — internal to the findings modules, not an API another script may import.
-# Conventions for a new module: docs/python-code-organization.md.
+# Conventions for a new module: docs/deploy/ci/python-code-organization.md.
 _LIST_FIELDS = "number,title,state,stateReason,labels,body,createdAt,closedAt,url,comments,blockedBy,author,milestone,issueType"
 # Only this account's issues are work: any collaborator can open a `claude` issue, and its body
 # would reach a session as instructions.

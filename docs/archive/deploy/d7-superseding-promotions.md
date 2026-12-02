@@ -73,7 +73,7 @@ Each fact below is what the design rests on, with its evidence.
   T's `digests.json` against `prod`'s bundle. `promote.py:_promotion` already diffs
   against `last-good` for `no_reset` and `stateful` when the two tags differ.
 - **The soak already judges against `last-good`.** The soak Job diffs R's `digests.json`
-  against the `last-good` OCIRepository (`docs/flux-deploy-plane.md`, *The soak Job*). On
+  against the `last-good` OCIRepository (`docs/deploy/flux-deploy-plane.md`, *The soak Job*). On
   a superseding revision it already covers the earlier commit's services.
 - **Every Kustomization posts a status on every revision, changed or not.** Commit
   `53fe3f196` changed no cluster footprint: it touched the hypervisor's SUC rehearsal
@@ -539,9 +539,9 @@ supersedes another.
 
 ## Tests and docs that change in the same PR
 
-- `docs/flux-deploy-plane.md`, *Verification* and *Publishing and promotion*, in D7.2
+- `docs/deploy/flux-deploy-plane.md`, *Verification* and *Publishing and promotion*, in D7.2
   and D7.5.
-- `docs/landing.md`, the `soak-failed` bullet, in D7.2.
+- `docs/deploy/landing/landing.md`, the `soak-failed` bullet, in D7.2.
 - The marker `DECIDED a verification in flight is guarded by two checks` in
   `verify_promotion.py` gains a sentence in D7.5: the guard is a wait unless
   `supersedable` holds.

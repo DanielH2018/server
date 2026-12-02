@@ -19,15 +19,15 @@ CONFLICT = (
     "VERDICT: merge-conflict (PR #4000 conflicts with master — rebase it, push, "
     "then re-run this)"
 )
-FILES = ["docs/airflow-warehouse-plan.md", "scripts/x.py"]
-NAMED = "Conflicting files: docs/airflow-warehouse-plan.md, scripts/x.py."
+FILES = ["docs/services/airflow-warehouse-plan.md", "scripts/x.py"]
+NAMED = "Conflicting files: docs/services/airflow-warehouse-plan.md, scripts/x.py."
 CLEAN = _report(structured={"summary": "", "findings": []})
 LANDABLE = {
     "headRefName": "worktree-fanout-1345",
     "baseRefName": "master",
     "isCrossRepository": False,
     "author": {"login": "DanielH2018"},
-    "files": [{"path": "docs/landing.md"}],
+    "files": [{"path": "docs/deploy/landing/landing.md"}],
     "body": "",
 }
 

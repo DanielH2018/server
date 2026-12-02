@@ -95,7 +95,7 @@ def test_module_constant_rejects_a_name_that_is_not_assigned():
 
 
 def test_every_record_key_has_a_mechanism_bullet_and_no_other_key_does():
-    page = (DOCS / "secret-rotation.md").read_text()
+    page = (DOCS / "deploy" / "secret-rotation.md").read_text()
     section = page.split("### Record keys", 1)[1].split("\n## ", 1)[0]
     bullets = re.findall(r"^- `(\w+)` —", section, re.MULTILINE)
     assert bullets == record_names(load_registry(g.SECRET_REGISTRY))

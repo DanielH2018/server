@@ -315,7 +315,7 @@ reader that D6 does not delete.
       run --no-project` from `/opt/renovate-agent/`, so only the lander's own directory is
       on `sys.path`. The unit also sets `RENOVATE_AGENT_REPO_DIR`, the checkout from which
       the lander already runs `land.sh`.
-    - `docs/renovate-agent-bounds-and-digest.md` says "The denied roles come from the
+    - `docs/services/renovate/renovate-agent-bounds-and-digest.md` says "The denied roles come from the
       deployer's rendered `K8S_AUTODEPLOY_DENYLIST`, so the lander adds no parser of its
       own". `test_land_renovate_pr.py`'s `deployer_config` fixture and
       `test_an_empty_denylist_is_not_read_as_nothing_denied` pin that read.
@@ -493,7 +493,7 @@ These facts come from the D2, D4 and D5 plans, because their code does not exist
 
 ### Docs, facts and ADRs
 
-- **Failure classes.** In `docs/failure-classes.md`:
+- **Failure classes.** In `docs/claude/review/failure-classes.md`:
     - class 5, "Sequences treated as transactions", cites
       `test_the_reader_agrees_with_pyyaml_on_every_rendered_manifest`, "(feeds
       `manifest-prune-check.sh`)";
@@ -508,13 +508,13 @@ These facts come from the D2, D4 and D5 plans, because their code does not exist
     - `docs/gitops-pipeline.md` (1,534 lines), whose sections include *A deploy-plane change
       is narrowed before it is applied* and *The `k8s_deferred` and `k8s_unapplied` markers,
       in full*;
-    - `docs/landing.md` and `docs/deploying.md`;
-    - `docs/k3s-node-plane-crons-and-incidents.md`, which holds the drift and prune checks'
+    - `docs/deploy/landing/landing.md` and `docs/deploy/deploying.md`;
+    - `docs/hosts/k3s-node-plane-crons-and-incidents.md`, which holds the drift and prune checks'
       detail;
     - `docs/k8s-manifest-cycle-record.md`, which holds the release record's reader rules;
-    - `docs/monitor-bridge-checks.md`, `docs/monitor-bridge-internals.md` and
-      `docs/claude-tooling.md`, which name the k8s ledger markers;
-    - `docs/renovate-agent-bounds-and-digest.md`, which explains the denylist marker.
+    - `docs/monitoring/observability/monitor-bridge-checks.md`, `docs/monitoring/observability/monitor-bridge-internals.md` and
+      `docs/claude/claude-tooling.md`, which name the k8s ledger markers;
+    - `docs/services/renovate/renovate-agent-bounds-and-digest.md`, which explains the denylist marker.
 - **How ADRs work.**
     - `docs/adr/index.md` says an ADR is never rewritten. A superseding ADR sets the old one's
       status to `Superseded by ADR-NNNN`.
@@ -992,7 +992,7 @@ daniel-box to `setup_drift_check_hosts` before D6.5 disarms manifest-prune-check
 ### The deletion policy, and the end of the handback
 
 **The operator ruled on 2026-11-06 that services do not move back from Flux to Ansible.** A
-flux-owned service stays flux-owned or retires through `docs/flux-deploy-plane.md`, *Retiring a
+flux-owned service stays flux-owned or retires through `docs/deploy/flux-deploy-plane.md`, *Retiring a
 flux-owned service*. The ruling removes the handback as an option as well as a rollback, so
 `land_lib/handback.py`'s refusal went with it in the PR that recorded the ruling, ahead of H1.9.
 
@@ -1031,7 +1031,7 @@ play has no job left, and R4 deletes it with the play.
       ordering, and a deleted pihole Deployment is a DNS outage. Under `Orphan`, `<tag>` adopts
       them with no gap.
     - The cost: a retired tag with deferred files leaves its deferred objects behind.
-      `docs/flux-deploy-plane.md`'s retirement procedure removes them first, by emptying the
+      `docs/deploy/flux-deploy-plane.md`'s retirement procedure removes them first, by emptying the
       deferred templates in a PR of their own, so the `-deferred` inventory prune deletes
       them while its Kustomization still exists.
 - **Every shared kind: `cluster-vars`, `soak` and `homelab-namespace`.** C3 names them in
@@ -1042,7 +1042,7 @@ play has no job left, and R4 deletes it with the play.
   substituting tag would then fail to build. C3 gives Secrets no prune exemption.
 - **The root `homelab` and the per-tag kinds `<tag>-precheck` and `<tag>-verify`.** Their
   Jobs expire under D5.1a3's TTL census. The same directories can also hold ServiceAccounts,
-  RBAC and ConfigMaps, which `docs/flux-deploy-plane.md`'s retirement procedure removes in a
+  RBAC and ConfigMaps, which `docs/deploy/flux-deploy-plane.md`'s retirement procedure removes in a
   first PR that empties their templates.
 - **Amended by #7485: `<tag>-snapshot` and `<tag>-prepull` take the default policy.** The
   renderer derives both from the role's claims and defaults, so no emptied template reaches
@@ -1094,7 +1094,7 @@ deploy-tag set.
 - **A tag rename.** It is a retirement plus an addition. The old Kustomization's deletion
   removes the objects that the new one applies under the same names, and the new one
   re-creates them at its next reconcile, so the service is down in between. The prune-exempt
-  kinds are never deleted, and the new Kustomization adopts them. `docs/flux-deploy-plane.md`
+  kinds are never deleted, and the new Kustomization adopts them. `docs/deploy/flux-deploy-plane.md`
   states the rename procedure, and it refuses a rename of `flux`.
 
 **Two checks guard all three paths.**
@@ -1219,7 +1219,7 @@ Its drill script sits beside the renderer in `scripts/renderer/`.
   bump is when upstream deletion behaviour could change. The job also takes
   `workflow_dispatch`, and a dispatch always runs the drill. It never self-scopes, unlike
   image-smoke's dispatch, which skips when it names no images. From D6.7c the scope also
-  covers `docs/break-glass.md` and the flux role's OCIRepository template (*Break-glass
+  covers `docs/recovery/break-glass.md` and the flux role's OCIRepository template (*Break-glass
   promotion*).
 - **What it does not cover.** kind is not k3s, and its default class is not Longhorn. The
   Longhorn half follows from the PVC object. Both Longhorn classes set
@@ -1244,7 +1244,7 @@ which is **operator-only**, and drills it on kind.
   source settings: a registry URL and the break-glass Secret, in place of GHCR and the
   keyless identity. The default stays GHCR, and a renderer test pins the production render
   unchanged.
-- **The runbook** is a scenario in `docs/break-glass.md`, *GitHub, GHCR or Sigstore is
+- **The runbook** is a scenario in `docs/recovery/break-glass.md`, *GitHub, GHCR or Sigstore is
   unreachable*. The operator:
     1. clones item 8's repo bundle and commits the change to apply on top of it;
     1. commits the break-glass source form, which names the in-cluster registry;
@@ -1399,7 +1399,7 @@ than writing a second.
                                                     + two break-glass cases (D6.7c)
   k8s/roles/flux/                           + the break-glass public-key Secret and
                                                     source form (D6.7c)
-  docs/break-glass.md                               item 8; + the GitHub-unreachable
+  docs/recovery/break-glass.md                               item 8; + the GitHub-unreachable
                                                     scenario (D6.7c)
   k8s/roles/observability/defaults/main.yml the annotation comment names three
                                                     sources (D6.1); no new query (#5425)
@@ -1417,7 +1417,7 @@ Each deletion PR removes one coherent subject and states the census rows it remo
 - **Tests.** Each PR deletes the tests whose subject it removes. It drops their `ENFORCED`
   citations in the same PR (`.claude/rules/python-layout.md`, *A check retires when its
   subject does*).
-- **Failure classes.** A deleted test cited in `docs/failure-classes.md` forces an edit to
+- **Failure classes.** A deleted test cited in `docs/claude/review/failure-classes.md` forces an edit to
   that table, because `tests/repo/test_failure_class_detectors.py` fails until the
   edit is made.
 - **The two-writer rule (C4).** No PR here changes ownership of a live object, so the rule has
@@ -1891,7 +1891,7 @@ The steps merged in this order.
       with its tests and its use of `deploy_k8s.py:is_image_only_diff`. Arm 2, D5.1d's gate
       and D5.1f's two arms stay, with their fixtures, and the module becomes
       `scripts/validate/render_diff_gates.py` (*The render-diff gates after D6*). The CI step
-      follows the rename. `docs/landing.md` and `docs/flux-deploy-plane.md` name the new
+      follows the rename. `docs/deploy/landing/landing.md` and `docs/deploy/flux-deploy-plane.md` name the new
       module.
     - **`land.sh`'s k8s list becomes the changed set** (*`land.sh`'s k8s tags after D6*).
       This PR stops the tick's `deploy.yml` apply, so it also replaces what a broad landing
@@ -2001,7 +2001,7 @@ The steps merged in this order.
           read one list. Its red half is a fixture role whose stance flips to `false`: the
           printed list must then name it.
         - The renovate_agent role's `CLAUDE.md` *Scope / exclusions* bullet and
-          `docs/renovate-agent-bounds-and-digest.md`'s lander paragraph name the new source.
+          `docs/services/renovate/renovate-agent-bounds-and-digest.md`'s lander paragraph name the new source.
     - **The tick applies both roles.** The PR changes `renovate_agent/files/`, so the tick
       applies `initial_setup.yml --tags renovate_agent` beside `gitops_deploy`. The
       fast-forward runs before either apply, so the checkout holds `--denylist` before the
@@ -2356,8 +2356,8 @@ The steps merged in this order.
     - Add the public-key Secret to the flux role, and the break-glass source form to its
       OCIRepository template. A renderer test pins the production render unchanged.
     - Add the `break-glass` and `break-glass-red` cases to `flux-deletion-drill`, and widen
-      its path scope to `docs/break-glass.md` and the flux role's OCIRepository template.
-    - In `docs/break-glass.md`, update item 8: the repo bundle is also the render source for
+      its path scope to `docs/recovery/break-glass.md` and the flux role's OCIRepository template.
+    - In `docs/recovery/break-glass.md`, update item 8: the repo bundle is also the render source for
       break-glass promotion, and the kit holds the break-glass private half beside it. Add
       the scenario *GitHub, GHCR or Sigstore is unreachable*, with the runbook, its
       fresh-cluster steps and the way back to GHCR.
@@ -2421,7 +2421,7 @@ The steps merged in this order.
       `flux`. It iterates `SHARED_KINDS` rather than an enumerated list, with `flux`,
       `flux-deferred` and `cluster-vars` as named members. A second renderer test fails on a
       `<tag>` other than `flux` that still carries `Orphan`.
-    - `docs/flux-deploy-plane.md` replaces the two-step retirement with the one-step one,
+    - `docs/deploy/flux-deploy-plane.md` replaces the two-step retirement with the one-step one,
       adds the first step that removes a retired tag's deferred objects, and states the
       rename procedure. That procedure says the service is down between the deletion and the
       re-creation, that prune-exempt kinds stay and are adopted, and that `flux` is never
@@ -2652,7 +2652,7 @@ The deletions have red proofs of their own:
 
 ## Risks
 
-Each risk names the failure class from `docs/failure-classes.md` where one fits.
+Each risk names the failure class from `docs/claude/review/failure-classes.md` where one fits.
 
 - **A kept module still imports a deleted one** (class 2: a green suite stands in for "every
   entry point imports"). The lazy imports listed under *Design* fail only on the path that
@@ -2806,8 +2806,8 @@ Each risk names the failure class from `docs/failure-classes.md` where one fits.
       apply clears a hold*);
     - in `docs/gitops-pipeline.md`, *Broad changes* and *A deploy-plane change is narrowed
       before it is applied*;
-    - in `docs/landing.md`, the cross-plane gate, which now describes the render-diff gates
-      without arm 1, and in `docs/flux-deploy-plane.md`, the module's new name;
+    - in `docs/deploy/landing/landing.md`, the cross-plane gate, which now describes the render-diff gates
+      without arm 1, and in `docs/deploy/flux-deploy-plane.md`, the module's new name;
     - root `CLAUDE.md`'s *After a PR Merges — Pull, Deploy, Verify* and *When to wait*;
     - the deleted tests under `ansible/roles/setup/gitops_deploy/tests/` and
       `tests/deploy/`, arm 1's tests in `scripts/validate/tests/`, and the kept arms'
@@ -2828,16 +2828,16 @@ Each risk names the failure class from `docs/failure-classes.md` where one fits.
     - `test_land_renovate_pr.py`, for the lander's new source and its two refusals, and the
       agreement test in `test_renovate_automerge_follows_the_autodeploy_denylist.py`;
     - the renovate_agent role's `CLAUDE.md` *Scope / exclusions*,
-      and the lander paragraph of `docs/renovate-agent-bounds-and-digest.md`;
+      and the lander paragraph of `docs/services/renovate/renovate-agent-bounds-and-digest.md`;
     - the import lines of the Renovate tests and R4's gate tests;
     - `scripts/lib/tests/` for the moved functions;
     - the gitops_deploy role's `CLAUDE.md` *Safety*;
     - the regenerated monitor-bridge copy of `gitops_markers.py`.
 - **D6.2b:** the 62 defaults comments, the tests of the two generators' Ansible-owned
-  branch in `scripts/docs/tests/`, `docs/renovate-agent-bounds-and-digest.md`, and the two
+  branch in `scripts/docs/tests/`, `docs/services/renovate/renovate-agent-bounds-and-digest.md`, and the two
   skills. No glance block changes.
 - **D6.3:**
-    - `docs/landing.md` and `docs/deploying.md`;
+    - `docs/deploy/landing/landing.md` and `docs/deploy/deploying.md`;
     - the `land-after-merge`, `deploy` and `gitops-tick` skills;
     - the tests in `scripts/deploy_tools/tests/` for the deleted arms;
     - the census row's fixtures;
@@ -2846,18 +2846,18 @@ Each risk names the failure class from `docs/failure-classes.md` where one fits.
 - **D6.5a:**
     - the `group_vars` comment and `test_setup_drift_check.py`;
     - the initial_setup role's `CLAUDE.md` *Notable*;
-    - `docs/host-baseline-record.md`'s setup-drift section.
+    - `docs/hosts/host-baseline-record.md`'s setup-drift section.
 - **D6.5:**
     - the k3s role's `CLAUDE.md` (*Autonomous-role contract*, *Notable*, and its generated
       `## At a glance` block);
-    - `docs/k3s-node-plane-crons-and-incidents.md`, for the units it removes;
+    - `docs/hosts/k3s-node-plane-crons-and-incidents.md`, for the units it removes;
     - observability's `files/rules/host-checks.yaml` and `tests/rules/host-checks.test.yaml`,
       for B1's six rules;
     - observability's `files/rules/initial-setup-checks.yaml` and
       `tests/rules/initial-setup-checks.test.yaml`, for daniel-box's arm in B2's setup-drift
       rules;
     - `monitor_bridge_healthchecks_expected`, the deadman fragments and
-      `docs/healthchecks-io-deadman.md`, for the `manifest-prune-check` slug that the disarmed
+      `docs/monitoring/alerting/healthchecks-io-deadman.md`, for the `manifest-prune-check` slug that the disarmed
       timer stops pinging;
     - `scripts/secrets_mgmt/` tests for `CROSS_HOST_PUSH_TOKENS`, `secrets/secret_rotation.yml`
       and D3's cluster file.
@@ -2865,31 +2865,31 @@ Each risk names the failure class from `docs/failure-classes.md` where one fits.
     - the k3s role's `CLAUDE.md` *Layout*;
     - `docs/k8s-manifest-cycle-record.md`;
     - the render_records role's `CLAUDE.md`, which names `probe.py releases` as its reader;
-    - `docs/failure-classes.md`;
+    - `docs/claude/review/failure-classes.md`;
     - the tests in `ansible/roles/setup/k3s/tests/`, `tests/k8s/` and
       `scripts/diagnostics/tests/`.
 - **D6.4:** the tests in `scripts/deploy_tools/tests/` for the deleted modules,
   `test_setup_cross_role_files.py`, D2's `cs.flux` test rewritten as the routing test, and
   `ansible/roles/setup/common/CLAUDE.md`.
 - **D6.6:**
-    - `docs/monitor-bridge-checks.md`, `docs/monitor-bridge-internals.md` and
-      `docs/claude-tooling.md`;
+    - `docs/monitoring/observability/monitor-bridge-checks.md`, `docs/monitoring/observability/monitor-bridge-internals.md` and
+      `docs/claude/claude-tooling.md`;
     - in `docs/gitops-pipeline.md`, *The `k8s_deferred` and `k8s_unapplied` markers, in full*;
     - the monitor-bridge, deploy_ui, renovate_agent and `.claude/hooks/tests/` tests.
 - **D6.7a:** the workflow, the drill script and the three-tag fixture tree. In
-  `docs/flux-deploy-plane.md`, a paragraph that names the job, what it proves and its limit.
+  `docs/deploy/flux-deploy-plane.md`, a paragraph that names the job, what it proves and its limit.
 - **D6.7c:** the drill's two cases, the flux role's Secret and source form with their
-  renderer test, the flux role's `CLAUDE.md`, `docs/break-glass.md` item 8 and its
-  scenario, and the drill paragraph in `docs/flux-deploy-plane.md`.
+  renderer test, the flux role's `CLAUDE.md`, `docs/recovery/break-glass.md` item 8 and its
+  scenario, and the drill paragraph in `docs/deploy/flux-deploy-plane.md`.
 - **D6.7b:**
     - the tag rule's tests beside `promote.py` and beside `render_diff_gates.py`;
     - the object-loss check's fixture beside `promote.py`;
     - the dropped-object arm's fixtures;
     - the renderer tests for the PersistentVolume and StorageClass marker and for the CRD
       guard;
-    - `docs/landing.md`, for the tag rule's pull-request arm.
+    - `docs/deploy/landing/landing.md`, for the tag rule's pull-request arm.
 - **D6.7:**
-    - `docs/flux-deploy-plane.md`: the one-step retirement, the deferred objects' first step
+    - `docs/deploy/flux-deploy-plane.md`: the one-step retirement, the deferred objects' first step
       and the rename procedure;
     - D5.1a1's renderer test for `Orphan`, narrowed to the kept set over `SHARED_KINDS`
       with `flux`, `flux-deferred` and `cluster-vars` named, and the renderer test that no
@@ -3819,7 +3819,7 @@ Folded from the 2026-10-12 pillar review; not adversarially reviewed. The pre-st
   bundles, so its text stays as written and Open question 15 holds it. The index-file rule
   follows C1's `_unclassified` and widens.
 - **F-03 (no deploy path without GitHub).** *Break-glass promotion* and step D6.7c add the
-  operator-only runbook as a scenario in `docs/break-glass.md`, the key pair, the source
+  operator-only runbook as a scenario in `docs/recovery/break-glass.md`, the key pair, the source
   form, the item 8 update, the way back to GHCR, and two cases in the existing
   `flux-deletion-drill`. Open question 3 keeps the in-cluster registry. Open question 16
   holds the plain-HTTP verification question.

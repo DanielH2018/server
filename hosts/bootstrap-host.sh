@@ -34,7 +34,7 @@
 # install from. The script reads the clone with `git archive`, so it writes nothing under the
 # clone's working tree. Everything else goes under one mktemp directory. HEAD must be on
 # origin/master's first-parent chain with a green CI verdict (hosts/lib/bootstrap_anchor.py).
-# --offline <kit-dir> reads every fetch from the break-glass kit (docs/break-glass.md, item 8),
+# --offline <kit-dir> reads every fetch from the break-glass kit (docs/recovery/break-glass.md, item 8),
 # checks each file against the pin the download path checks, and makes neither GitHub read.
 # Ubuntu's archive stays a requirement, for age in step 3 and for the packages' Depends in step 5.
 # --tools-seed <dir> reads each pinned file <dir>/<sha256> holds instead of downloading it, and
@@ -241,7 +241,7 @@ vgs --noheadings --nosuffix --units g -o vg_name,vg_free 2> /dev/null |
     awk 'NF == 2 && $2 + 0 > 10 {
         print "bootstrap-host: warning: volume group " $1 " has " $2 "G unallocated, so" \
             " the root LV is probably still at the installer default. Extend it with" \
-            " lvextend -r -l +100%FREE, as docs/host-packages.md, Preparing the installer" \
+            " lvextend -r -l +100%FREE, as docs/deploy/host-packages.md, Preparing the installer" \
             " on either node, says"
     }' >&2 || true
 
@@ -663,7 +663,7 @@ systemd-sysusers || die "systemd-sysusers failed"
 systemd-tmpfiles --create || die "systemd-tmpfiles --create failed"
 echo "bootstrap-host: installed homelab-tools, homelab-updater and homelab-$host"
 if [ -n "$k3s_unit" ]; then
-    echo "bootstrap-host: $k3s_unit stays stopped until the operator starts it, as docs/host-packages.md, Rebuilding a cluster node, says"
+    echo "bootstrap-host: $k3s_unit stays stopped until the operator starts it, as docs/deploy/host-packages.md, Rebuilding a cluster node, says"
 fi
 stop_after 5
 

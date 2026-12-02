@@ -29,7 +29,7 @@ Stub values are never secrets, so a stub render needs no age key.
 
 `roundtrip` is the one subcommand that renders, through the renderer's own library, and it
 and `fluxprobe` need the pinned flux CLI on `PATH`. `digest` lives in `renderer_lib/shadow.py`.
-`docs/homelab-render.md` is the operator's page.
+`docs/deploy/homelab-render.md` is the operator's page.
 
 Exit codes: 0 done, with no difference; 1 a round-trip difference or a failed probe case;
 2 refused, for a tree with no `cluster/`, dyff missing or failing on a pair, an occupied

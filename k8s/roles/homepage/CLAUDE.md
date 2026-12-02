@@ -62,7 +62,7 @@ pod start, so a live edit is lost at the next restart.
 ## Notable
 
 The grid and stat-block derivations, the browser measurements behind them and the per-widget
-record are in `docs/homepage-widgets-and-layout.md`. Read that page before you change a
+record are in `docs/services/homepage-widgets-and-layout.md`. Read that page before you change a
 `columns:` count, a tile's stats or anything in `custom.css.j2`; the rules below are the ones
 that bite from a config edit alone.
 

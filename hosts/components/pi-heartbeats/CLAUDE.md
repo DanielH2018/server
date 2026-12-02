@@ -8,7 +8,7 @@ The other four heartbeats only read and report. This one acts: pi-recovery-healt
   compose_services entry in hosts/daniel-pi/vars.yml plus the
   docker-proxy's sub-proxies. One `docker start` per watched container per cycle and nothing else: never a
   restart, recreate, `docker rm` or pull, and nothing on the other two hosts.
-  docs/pi-host-tuning-record.md has why the watch set is the deploy list rather than
+  docs/hosts/pi-host-tuning-record.md has why the watch set is the deploy list rather than
   `docker ps -a --filter status=exited`.
 - **Compose read:** one read of homelab_compose.prom in node_exporter's textfile
   directory, the file homelab-compose.service's compose-run writes. A result of 0 makes the
@@ -21,7 +21,7 @@ The other four heartbeats only read and report. This one acts: pi-recovery-healt
 - **Mode (explicit and reversible):** optimize_pi_recovery_restart_enabled arms the timer and
   ships true. Setting it false in hosts/daniel-pi/vars.yml drops the timer's enable
   link from the next package version; reconcile stops the timer on the install that drops it
-  and leaves the script installed. docs/pi-host-tuning-record.md has the disarm walkthrough,
+  and leaves the script installed. docs/hosts/pi-host-tuning-record.md has the disarm walkthrough,
   including why disarming doubles as the heartbeat's own failure signal.
 - **Authoritative sources:** `docker ps` against the real socket, not docker-proxy, so it reports
   docker-proxy's own death too. `docker inspect` is read BEFORE the restart, which erases the

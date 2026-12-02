@@ -20,7 +20,7 @@ flux_prepull_timeout: 2700s
 # readinessProbe never sees.
 # Flux's jellyfin-snapshot Job snapshots the claim below before each revision applies. A failed
 # revision that changes jellyfin writes the stateful hold without a reset, and the operator
-# reverts the claim through docs/volume-snapshot-drills.md, so a bad swap can be
+# reverts the claim through docs/recovery/drills/volume-snapshot-drills.md, so a bad swap can be
 # reverted instead of leaving the library database, artwork and trickplay data unreadable by the
 # old image.
 k8s_autodeploy: true

@@ -4,7 +4,7 @@
 A Ready node and a longhorn-system pod count say the driver is running, which is not the same
 claim as a PVC reaching Bound. Prod's provisioning is proven by its live volumes, so nothing
 runs this on a schedule: it is step 6 of *Bootstrapping Flux on a rebuilt cluster* in
-docs/flux-deploy-plane.md.
+docs/deploy/flux-deploy-plane.md.
 
 The claim goes in `default`, because a new cluster has no workload namespace, and no backup
 carries its name. A failed bind still deletes the claim, because a Pending PVC would otherwise

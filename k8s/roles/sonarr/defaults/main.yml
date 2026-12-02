@@ -10,7 +10,7 @@ sonarr_k8s_image: lscr.io/linuxserver/sonarr:develop-5.0.0.3041-ls212@sha256:c8c
 # bump as a routine patch bump.
 # Flux's sonarr-snapshot Job snapshots the claim below before each revision applies. A failed
 # revision that changes sonarr writes the stateful hold without a reset, and the operator
-# reverts the claim through docs/volume-snapshot-drills.md, so a bad swap can be
+# reverts the claim through docs/recovery/drills/volume-snapshot-drills.md, so a bad swap can be
 # reverted instead of leaving the library database and root-folder paths unreadable by the old
 # image.
 k8s_autodeploy: true

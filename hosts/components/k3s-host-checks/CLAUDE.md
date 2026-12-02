@@ -22,7 +22,7 @@
   The retention sweep's valve is the key: a key without `writeFileRetentions` blocks it.
 - **Required evidence, every run:** a check textfile that a Prometheus rule reads, and a
   Healthchecks.io ping. The three B2 units are the exception: each only touches a fire stamp. Checks 9 and 10 read the B2 units' journal lines AS WRITTEN;
-  docs/k3s-node-plane-crons-and-incidents.md names the regex and the file to edit together.
+  docs/hosts/k3s-node-plane-crons-and-incidents.md names the regex and the file to edit together.
 - **Next-run review:** read the B2 ledger before widening scope.
 
 ENFORCED: hosts/lib/tests/host_baselines/test_box_k3s_host_half.py, and the tests in this component's `tests/`.

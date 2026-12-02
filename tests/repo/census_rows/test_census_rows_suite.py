@@ -90,7 +90,7 @@ ROWS = (
         reason=(
             "A census that globs for its subject returns an empty set the moment the subject "
             "renames or moves, and `all(...)` over nothing passes (failure class 4, "
-            "docs/failure-classes.md). Write it as a Census row, or add `assert len(found) >= N` "
+            "docs/claude/review/failure-classes.md). Write it as a Census row, or add `assert len(found) >= N` "
             "or a named-member set. This cannot see whether a census covers the right SET."
         ),
         files=_glob_using_test_files,

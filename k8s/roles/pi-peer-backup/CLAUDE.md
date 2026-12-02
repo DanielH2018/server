@@ -40,7 +40,7 @@ weekly shard (weekly-backup-d6) carries it to B2; the pi-peer-backup entry's
   `hosts/daniel-pi/vars.yml`, the same value the `pi-ssh-name` host component pins
   on daniel-box and daniel-server, so `pi-peer-backup-ssh` renders from git alone. The job
   runs `StrictHostKeyChecking=yes` — never TOFU. To re-pin after the Pi is re-keyed, follow
-  step 9 of `docs/break-glass.md`; `promote` applies the new `pi-peer-backup-ssh` Secret.
+  step 9 of `docs/recovery/break-glass.md`; `promote` applies the new `pi-peer-backup-ssh` Secret.
 - **The key is pinned to one operation.** sshd authorizes it with
   `restrict,command="/usr/local/bin/pi-peer-backup-shell <src dir>"`; the wrapper
   (`hosts/components/pi-peer-backup-target/pi-peer-backup-shell.sh`, root-owned on the Pi) re-derives one
@@ -66,7 +66,7 @@ weekly shard (weekly-backup-d6) carries it to B2; the pi-peer-backup entry's
   ConfigMap below, and the `pods` rules page it. The job also pings an off-premises
   Healthchecks.io check (`HC_PING_URL`, slug `pi-peer-backup`) when one is configured, because a
   cluster outage silences the CronJob and every rule that reads it. See
-  `docs/healthchecks-io-deadman.md`. The script writes its verdict to stdout as
+  `docs/monitoring/alerting/healthchecks-io-deadman.md`. The script writes its verdict to stdout as
   `<ts> <pod> pi-peer-backup: status=…`, and
   `probe.py loki-query '{container="pi-peer-backup"}'` reads it. **What the verdict means:** "the nightly 23:00 run happened," not "some
   run happened recently." The gate run below skips the ping and the export, so a routine

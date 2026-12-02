@@ -10,7 +10,7 @@ freshrss_k8s_cache_image: nginx:alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060
 # no version-scheme signal at all.
 # Auto-deploy is allowed because Flux's freshrss-snapshot Job snapshots the claim below before
 # each revision applies. A failed revision that changes freshrss writes the stateful hold without
-# a reset, and the operator reverts the claim through docs/volume-snapshot-drills.md.
+# a reset, and the operator reverts the claim through docs/recovery/drills/volume-snapshot-drills.md.
 k8s_autodeploy: true
 k8s_autodeploy_reason: "migrating state — Recreate + RWO PVC, protected by the freshrss-snapshot Job before each revision and an operator revert to it after a failed one; still tracks :latest by digest with no version signal to misread"
 k8s_autodeploy_snapshot_pvcs: [freshrss-config]

@@ -79,7 +79,7 @@ K8S_APPLIES_LAST = {
     "netpol-baseline": (
         "its first task drains the rollouts queued earlier in its batch, then fences the "
         "namespace and probes the fence. The drain cannot wait for a role deployed after it, "
-        "so every workload role must come before it (docs/networkpolicy-slice-answers.md)."
+        "so every workload role must come before it (docs/adr/background/networkpolicy-slice-answers.md)."
     ),
 }
 

@@ -14,7 +14,7 @@ from lib import yaml_fast
 from lib.repo_paths import REPO as _REPO
 from lib.proc_testing import run
 
-_RUNBOOK = _REPO / "docs" / "longhorn-upgrade.md"
+_RUNBOOK = _REPO / "docs" / "recovery/upgrades/longhorn-upgrade.md"
 
 NOW = 1_800_000_000.0
 DAY = 86400.0
@@ -278,7 +278,7 @@ def test_the_exit_codes_are_the_gate_positions():
 
 
 def test_the_runbook_calls_the_script_and_it_runs():
-    """`docs/longhorn-upgrade.md` must name this entry point, and the entry point must import.
+    """`docs/recovery/upgrades/longhorn-upgrade.md` must name this entry point, and the entry point must import.
 
     Running the script with a bad flag exercises its imports from the installed root, with
     nothing of pytest's `pythonpath`, which the in-process import above cannot.

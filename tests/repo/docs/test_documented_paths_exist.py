@@ -69,7 +69,7 @@ REPO_FILES = tracked_files(REPO)
 # Extensions this repo contains, so a language adopted later is covered without an edit here.
 # A citation in another extension is another repository's file. DECIDED: minus `go` -- the only
 # Go here is the traefik role's local plugin (files/cloudflare-realip/), while the docs cite
-# UPSTREAM Go by basename (`docs/longhorn-backup-tiering.md`: Longhorn's `deltablock.go:117`,
+# UPSTREAM Go by basename (`docs/adr/background/longhorn-backup-tiering.md`: Longhorn's `deltablock.go:117`,
 # `s3.go:88`), which counting the plugin would turn into missing-file failures.
 _REPO_EXTENSIONS = {Path(p).suffix.lstrip(".") for p in REPO_FILES} - {"go"}
 
@@ -404,7 +404,7 @@ def test_the_walk_still_finds_this_repos_own_docs():
     """
     names = {d.name for d in DOCS}
     assert "CLAUDE.md" in names
-    assert any(d.as_posix().endswith("docs/secret-rotation.md") for d in DOCS)
+    assert any(d.as_posix().endswith("docs/deploy/secret-rotation.md") for d in DOCS)
 
 
 # A renamed heading leaves the citing doc right about the file, so no path check sees it.

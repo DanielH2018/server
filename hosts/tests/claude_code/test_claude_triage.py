@@ -3,7 +3,7 @@
 may start it.
 
 The claude-code host component ships claude-triage@.service, its polkit rule and its two pages
-from `hosts/components/claude-code/templates/`. Each test pins one leg of the design in docs/claude-agent-user.md,
+from `hosts/components/claude-code/templates/`. Each test pins one leg of the design in docs/claude/sessions/claude-agent-user.md,
 "Alert-triggered triage". The runner's own behaviour is tested beside it, in
 hosts/components/claude-code/tests/test_claude_triage_run.py.
 

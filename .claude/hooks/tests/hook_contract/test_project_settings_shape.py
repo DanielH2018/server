@@ -11,7 +11,7 @@ line to the classifier. Neither protection is a property of this file. Manual mo
 classifier, and a widened credential is exactly the change that would make the grant live
 -- so the grant would start mattering at the moment it was most dangerous, with nothing
 here having changed. Ansible is the write path to this cluster; see
-docs/claude-shell-permissions.md.
+docs/claude/claude-shell-permissions.md.
 
 A `Bash()` rule here cannot narrow a verb by flag. `Bash(kubectl apply --prune*)` fired
 neither as an `ask` nor as a `deny` in the OTEL `tool_decision` stream. So a rule that
@@ -182,7 +182,7 @@ def test_no_plugin_is_disabled_here_without_a_reason_on_the_list():
     assert not unexplained, (
         f"{SETTINGS} disables {unexplained} for every session in this repo. For "
         f"{PERMISSION_AUDIT_PLUGIN} that removes the `/audit-permissions` reader "
-        "docs/claude-tooling.md names. Keep a disable only with its reason written in that "
+        "docs/claude/claude-tooling.md names. Keep a disable only with its reason written in that "
         "page's *Permission auditing* section, then name the plugin in "
         "PLUGINS_ALLOWED_TO_BE_DISABLED."
     )

@@ -26,7 +26,7 @@ ENFORCED: hosts/tests/k3s/test_k3s_server_component.py, hosts/tests/host_checks/
 - **Abort valves:** drop the enable link. The `MemoryLow` drop-ins still apply at the next
   reload any other package runs.
 - **Required evidence, every run:** `/sys/fs/cgroup/kubepods.slice/memory.low` reads
-  `k3s_kubepods_memory_low`. `docs/claude-code-rc-caps.md` has the derivation and the verify
+  `k3s_kubepods_memory_low`. `docs/claude/sessions/claude-code-rc-caps.md` has the derivation and the verify
   commands.
 
 ENFORCED: hosts/tests/k3s/test_k3s_server_component.py::test_kubelets_reset_of_kubepods_memory_low_is_overridden_and_reapplied.

@@ -178,7 +178,7 @@ uv run python scripts/deploy_tools/promote.py check-bundle out
 ```
 
 Once the PR merges, `promote` publishes the next bundle and Flux applies the tag. Its
-*Publishing and promotion* and *Verification* sections in `docs/flux-deploy-plane.md` say
+*Publishing and promotion* and *Verification* sections in `docs/deploy/flux-deploy-plane.md` say
 what gates the apply. Two limits specific to a *brand-new* service:
 
 - The render proves the manifests are well-formed, not that the cluster admits them. Nothing
@@ -202,4 +202,4 @@ lander derives its list from the checkout on each landing.
 `probe.py health` proves the Deployment rolled out and nothing restarted in 180s. It cannot
 see a broken UI behind a healthy pod, and an Authelia 302 fires in the middleware before the
 backend is reached. Exercise the thing you added — the `homelab-ui` MCP server drives a real
-browser against the LAN route, and `docs/claude-tooling.md` covers it.
+browser against the LAN route, and `docs/claude/claude-tooling.md` covers it.

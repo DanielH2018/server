@@ -52,7 +52,75 @@ plugins:
   # A moved page keeps its old URL: alert runbook_url annotations, sent notifications and
   # bookmarks name the path a page had when they were written (ADR-0044).
   - redirects:
-      redirect_maps: {}
+      redirect_maps:
+        what-the-migration-built.md: overview.md
+        longhorn-backup-tiering.md: adr/background/longhorn-backup-tiering.md
+        networkpolicy-default-deny.md: adr/background/networkpolicy-default-deny.md
+        networkpolicy-slice-answers.md: adr/background/networkpolicy-slice-answers.md
+        variable-layout-migration.md: adr/background/variable-layout-migration.md
+        deploying.md: deploy/deploying.md
+        flux-deploy-plane.md: deploy/flux-deploy-plane.md
+        homelab-render.md: deploy/homelab-render.md
+        host-packages.md: deploy/host-packages.md
+        secret-rotation.md: deploy/secret-rotation.md
+        landing.md: deploy/landing/landing.md
+        landing-architecture.md: deploy/landing/landing-architecture.md
+        landing-speed.md: deploy/landing/landing-speed.md
+        promote-failure-record.md: deploy/landing/promote-failure-record.md
+        ci-throughput.md: deploy/ci/ci-throughput.md
+        github-quota.md: deploy/ci/github-quota.md
+        python-code-organization.md: deploy/ci/python-code-organization.md
+        alert-runbooks.md: monitoring/alerting/alert-runbooks.md
+        healthchecks-io-deadman.md: monitoring/alerting/healthchecks-io-deadman.md
+        uptime-robot-monitors.md: monitoring/alerting/uptime-robot-monitors.md
+        autofix-bridge-actuators.md: monitoring/alerting/autofix-bridge-actuators.md
+        observability-dashboards.md: monitoring/observability/observability-dashboards.md
+        monitor-bridge-internals.md: monitoring/observability/monitor-bridge-internals.md
+        monitor-bridge-checks.md: monitoring/observability/monitor-bridge-checks.md
+        wireguard-private-homelab-access.md: edge/wireguard-private-homelab-access.md
+        security-tools.md: edge/security-tools.md
+        traefik-plugins-and-startup.md: edge/traefik-plugins-and-startup.md
+        crowdsec-waf-record.md: edge/crowdsec-waf-record.md
+        authelia-sessions-and-crowdsec-init.md: edge/authelia-sessions-and-crowdsec-init.md
+        pihole-dns-continuity-record.md: edge/pihole-dns-continuity-record.md
+        host-baseline-record.md: hosts/host-baseline-record.md
+        pi-host-tuning-record.md: hosts/pi-host-tuning-record.md
+        k3s-node-plane-crons-and-incidents.md: hosts/k3s-node-plane-crons-and-incidents.md
+        hypervisor-libvirt-internals.md: hosts/hypervisor-libvirt-internals.md
+        docker-engine-pins-and-runtime.md: hosts/docker-engine-pins-and-runtime.md
+        headlamp-oidc-and-plugins.md: services/headlamp-oidc-and-plugins.md
+        homepage-widgets-and-layout.md: services/homepage-widgets-and-layout.md
+        n8n-community-packages.md: services/n8n-community-packages.md
+        email-to-rss.md: services/email-to-rss.md
+        artifacts-star-list.md: services/artifacts-star-list.md
+        airflow-warehouse-plan.md: services/airflow-warehouse-plan.md
+        registry-push-store-gc.md: services/registry-push-store-gc.md
+        jellyfin-plugins.md: services/media/jellyfin-plugins.md
+        jellyfin-attachment-latency.md: services/media/jellyfin-attachment-latency.md
+        qbittorrent-vpn-and-prefs.md: services/media/qbittorrent-vpn-and-prefs.md
+        game-stats-internals.md: services/games/game-stats-internals.md
+        valheim-modding.md: services/games/valheim-modding.md
+        renovate-notify-internals.md: services/renovate/renovate-notify-internals.md
+        renovate-agent-bounds-and-digest.md: services/renovate/renovate-agent-bounds-and-digest.md
+        break-glass.md: recovery/break-glass.md
+        host-bring-up.md: recovery/host-bring-up.md
+        longhorn-disaster-recovery.md: recovery/longhorn-disaster-recovery.md
+        k3s-etcd-restore.md: recovery/k3s-etcd-restore.md
+        k3s-upgrade.md: recovery/upgrades/k3s-upgrade.md
+        longhorn-upgrade.md: recovery/upgrades/longhorn-upgrade.md
+        volume-snapshot-drills.md: recovery/drills/volume-snapshot-drills.md
+        volume-revert-drill-and-sizing.md: recovery/drills/volume-revert-drill-and-sizing.md
+        claude-tooling.md: claude/claude-tooling.md
+        claude-shell-permissions.md: claude/claude-shell-permissions.md
+        claude-code-root-helpers.md: claude/claude-code-root-helpers.md
+        issue-claiming-and-fanout.md: claude/sessions/issue-claiming-and-fanout.md
+        claude-agent-user.md: claude/sessions/claude-agent-user.md
+        claude-code-rc-caps.md: claude/sessions/claude-code-rc-caps.md
+        claude-memory-sync.md: claude/sessions/claude-memory-sync.md
+        worktree-storage.md: claude/sessions/worktree-storage.md
+        failure-classes.md: claude/review/failure-classes.md
+        github-label-audit.md: claude/review/github-label-audit.md
+        production-backprop.md: claude/review/production-backprop.md
 
 # The generators cannot bake an FQDN in: they parse the tree statically and `domain` is
 # SOPS-sourced.
@@ -89,13 +157,13 @@ exclude_docs: |
 # noticed", which is the distinction the nav coverage test now enforces.
 #
 # `target-architecture/` holds only the docs-guard slices, which are still in progress.
-# what-the-migration-built.md links the docs-guard handoff.
+# overview.md links the docs-guard handoff.
 #
 # DECIDED: docs/archive stays; size was never the concern, and a PR number is not greppable
 # offline the way the linked record is.
 #
 # `reference/backlog.md` is the same case for a different reason: `findings.py list` is the
-# open register, this page is only its rendering, and `issue-claiming-and-fanout.md` and
+# open register, this page is only its rendering, and `claude/sessions/issue-claiming-and-fanout.md` and
 # CLAUDE.md link INTO it directly — so it stays built and reachable, just off the nav.
 not_in_nav: |
   archive/
@@ -105,160 +173,162 @@ not_in_nav: |
 # A document absent from the nav is still built and served but nothing links to it.
 nav:
   - Home: index.md
+  - How the lab is built: overview.md
   # The host is a sentinel because `domain` is SOPS-sourced; fqdn-links.js rewrites the href.
   - Artifacts: https://artifacts.local.invalid/
   - Reference:
       - Services: reference/services.md
       - Hosts: reference/hosts.md
+      - Networking: reference/networking.md
+      - Topology: reference/topology.md
       - Secrets: reference/secrets.md
       - Scheduled jobs: reference/crons.md
       - State of the lab: reference/state.md
-      - Networking: reference/networking.md
       - Scripts: reference/scripts.md
-      - Repo size: reference/size.md
-      - Topology: reference/topology.md
-      - Doc freshness: reference/freshness.md
-      - Decision markers: reference/decisions.md
+      - Repo Health:
+          - Repo size: reference/size.md
+          - Doc freshness: reference/freshness.md
+          - Decision markers: reference/decisions.md
   # template.md is deliberately absent: it is a form, not a document.
   - Decisions:
       - Index: adr/index.md
-      - "ADR-0001 MkDocs site with generated reference": adr/0001-mkdocs-site-with-generated-reference.md
-      - "ADR-0002 k3s over Docker Compose": adr/0002-k3s-over-docker-compose-for-the-cluster-nodes.md
-      - "ADR-0003 SOPS with age for secrets": adr/0003-sops-with-age-for-secrets-at-rest.md
-      - "ADR-0004 Authelia as the SSO layer": adr/0004-authelia-is-the-single-sign-on-layer.md
-      - "ADR-0005 Traefik as the edge": adr/0005-traefik-is-the-edge-with-ingressroute-crds.md
-      - "ADR-0006 Longhorn for cluster storage": adr/0006-longhorn-for-cluster-storage.md
-      - "ADR-0007 Backup tiering: R2 daily, B2 weekly": adr/0007-backup-tiering-r2-daily-b2-weekly.md
-      - "ADR-0008 16 MiB Longhorn blocks": adr/0008-16-mib-longhorn-blocks.md
-      - "ADR-0009 NetworkPolicy default-deny": adr/0009-networkpolicy-default-deny-ingress.md
-      - "ADR-0010 Pull-based GitOps over Argo and Flux (superseded)": adr/0010-pull-based-gitops-over-argo-and-flux.md
-      - "ADR-0011 One lock serialises every path that writes the tree": adr/0011-one-lock-serialises-every-deploy-path.md
-      - "ADR-0012 Zero-downtime rollout gates": adr/0012-zero-downtime-deploys-gate-on-rollout-and-restarts.md
-      - "ADR-0013 daniel-pi stays on Docker": adr/0013-daniel-pi-stays-on-docker.md
-      - "ADR-0014 Kopia retired, Longhorn owns B2": adr/0014-kopia-retired-longhorn-owns-the-b2-credentials.md
-      - "ADR-0015 D2 for hand-authored diagrams": adr/0015-d2-for-hand-authored-diagrams.md
-      - "ADR-0016 Code scanning stays on default setup (superseded)": adr/0016-code-scanning-stays-on-default-setup.md
-      - "ADR-0017 The tree lock guards the tree (superseded)": adr/0017-the-tree-lock-guards-the-tree-not-the-cluster.md
-      - "ADR-0018 The repository stays public, CI stays hosted (superseded)": adr/0018-the-repository-stays-public-and-ci-stays-hosted.md
-      - "ADR-0019 Fact support stops at the repo store": adr/0019-fact-support-stops-at-the-repo-store.md
-      - "ADR-0020 Flux applies the cluster from a promoted artifact": adr/0020-flux-applies-the-cluster-from-a-promoted-artifact.md
-      - "ADR-0021 The host-package builder trusts master plus green CI": adr/0021-the-host-package-builder-trusts-master-plus-green-ci.md
-      - "ADR-0022 The cluster decrypts its own file with its own key": adr/0022-the-cluster-decrypts-its-own-file-with-its-own-key.md
-      - "ADR-0023 Fact support is a diff notice": adr/0023-fact-support-is-a-diff-notice.md
-      - "ADR-0024 Code scanning is off": adr/0024-code-scanning-is-off.md
-      - "ADR-0025 SUC upgrades k3s, and homelab-k3s-restart restarts it": adr/0025-suc-upgrades-k3s-and-homelab-k3s-restart-restarts-it.md
-      - "ADR-0026 One alert plane on Prometheus and Alertmanager; Uptime Kuma retired": adr/0026-one-alert-plane-on-prometheus-and-alertmanager.md
-      - "ADR-0027 Fan-out batches stay on host cgroups": adr/0027-fanout-batches-stay-on-host-cgroups.md
-      - "ADR-0028 The cluster render supports a closed Jinja subset": adr/0028-the-renderer-supports-a-closed-jinja-subset.md
-      - "ADR-0029 Each host is configured by its own package, and Ansible is gone": adr/0029-each-host-is-configured-by-its-own-package-not-ansible.md
-      - "ADR-0030 The ansible/ tree is renamed for what it holds": adr/0030-the-ansible-tree-is-renamed-for-what-it-holds.md
-      - "ADR-0031 One home and one stateless detector per kind of fact": adr/0031-each-kind-of-fact-has-one-stateless-detector.md
-      - "ADR-0032 CI's heavy jobs may run on runner pods": adr/0032-cis-heavy-jobs-may-run-on-runner-pods.md
-      - "ADR-0033 A game server's replica count is runtime state": adr/0033-game-server-replicas-are-runtime-state.md
-      - "ADR-0034 GitHub quota is budgeted per session, in the wrappers": adr/0034-github-quota-is-budgeted-per-session-in-the-wrappers.md
-      - "ADR-0035 The skeptic and implementer agents carry no turn cap": adr/0035-skeptic-and-implementer-carry-no-maxturns.md
-      - "ADR-0036 A selected run proves its tree, and a nightly sweep is the net": adr/0036-a-selected-run-proves-its-tree-and-a-nightly-sweep-is-the-net.md
-      - "ADR-0037 The renderer keeps Jinja after Ansible": adr/0037-the-renderer-keeps-jinja-after-ansible.md
-      - "ADR-0038 Design is checked where code is written": adr/0038-design-is-checked-where-code-is-written.md
-      - "ADR-0039 scripts/ is installed in place": adr/0039-scripts-is-installed-in-place.md
-      - "ADR-0040 Dead names, copied tests and unused parameters are gated": adr/0040-dead-names-copied-tests-and-unused-parameters-are-gated.md
-      - "ADR-0041 The B2 weekly bucket and the R2 etcd snapshots are locked": adr/0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md
-      - "ADR-0042 Each variable lives with what it describes": adr/0042-each-variable-lives-with-what-it-describes.md
-      - "ADR-0043 The vault is exposed through an OAuth remote MCP server": adr/0043-the-vault-is-exposed-through-an-oauth-remote-mcp-server.md
-      - "ADR-0044 Docs pages live in directories that mirror the nav": adr/0044-docs-pages-live-in-directories-that-mirror-the-nav.md
-      - "ADR-0045 A routed service is gated unless it records why not": adr/0045-a-routed-service-is-gated-unless-it-records-why-not.md
+      - Cluster and Edge:
+          - "ADR-0002 k3s over Docker Compose": adr/0002-k3s-over-docker-compose-for-the-cluster-nodes.md
+          - "ADR-0003 SOPS with age for secrets": adr/0003-sops-with-age-for-secrets-at-rest.md
+          - "ADR-0004 Authelia as the SSO layer": adr/0004-authelia-is-the-single-sign-on-layer.md
+          - "ADR-0005 Traefik as the edge": adr/0005-traefik-is-the-edge-with-ingressroute-crds.md
+          - "ADR-0009 NetworkPolicy default-deny": adr/0009-networkpolicy-default-deny-ingress.md
+          - "ADR-0013 daniel-pi stays on Docker": adr/0013-daniel-pi-stays-on-docker.md
+          - "ADR-0022 The cluster decrypts its own file with its own key": adr/0022-the-cluster-decrypts-its-own-file-with-its-own-key.md
+          - "ADR-0033 A game server's replica count is runtime state": adr/0033-game-server-replicas-are-runtime-state.md
+          - "ADR-0043 The vault is exposed through an OAuth remote MCP server": adr/0043-the-vault-is-exposed-through-an-oauth-remote-mcp-server.md
+      - Storage and Backup:
+          - "ADR-0006 Longhorn for cluster storage": adr/0006-longhorn-for-cluster-storage.md
+          - "ADR-0007 Backup tiering: R2 daily, B2 weekly": adr/0007-backup-tiering-r2-daily-b2-weekly.md
+          - "ADR-0008 16 MiB Longhorn blocks": adr/0008-16-mib-longhorn-blocks.md
+          - "ADR-0014 Kopia retired, Longhorn owns B2": adr/0014-kopia-retired-longhorn-owns-the-b2-credentials.md
+          - "ADR-0041 The B2 weekly bucket and the R2 etcd snapshots are locked": adr/0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md
+      - Deploy, Render and Hosts:
+          - "ADR-0011 One lock serialises every path that writes the tree": adr/0011-one-lock-serialises-every-deploy-path.md
+          - "ADR-0012 Zero-downtime rollout gates": adr/0012-zero-downtime-deploys-gate-on-rollout-and-restarts.md
+          - "ADR-0020 Flux applies the cluster from a promoted artifact": adr/0020-flux-applies-the-cluster-from-a-promoted-artifact.md
+          - "ADR-0021 The host-package builder trusts master plus green CI": adr/0021-the-host-package-builder-trusts-master-plus-green-ci.md
+          - "ADR-0025 SUC upgrades k3s, and homelab-k3s-restart restarts it": adr/0025-suc-upgrades-k3s-and-homelab-k3s-restart-restarts-it.md
+          - "ADR-0028 The cluster render supports a closed Jinja subset": adr/0028-the-renderer-supports-a-closed-jinja-subset.md
+          - "ADR-0029 Each host is configured by its own package, and Ansible is gone": adr/0029-each-host-is-configured-by-its-own-package-not-ansible.md
+          - "ADR-0030 The ansible/ tree is renamed for what it holds": adr/0030-the-ansible-tree-is-renamed-for-what-it-holds.md
+          - "ADR-0037 The renderer keeps Jinja after Ansible": adr/0037-the-renderer-keeps-jinja-after-ansible.md
+          - "ADR-0042 Each variable lives with what it describes": adr/0042-each-variable-lives-with-what-it-describes.md
+      - CI and the Repo:
+          - "ADR-0024 Code scanning is off": adr/0024-code-scanning-is-off.md
+          - "ADR-0032 CI's heavy jobs may run on runner pods": adr/0032-cis-heavy-jobs-may-run-on-runner-pods.md
+          - "ADR-0036 A selected run proves its tree, and a nightly sweep is the net": adr/0036-a-selected-run-proves-its-tree-and-a-nightly-sweep-is-the-net.md
+          - "ADR-0039 scripts/ is installed in place": adr/0039-scripts-is-installed-in-place.md
+          - "ADR-0040 Dead names, copied tests and unused parameters are gated": adr/0040-dead-names-copied-tests-and-unused-parameters-are-gated.md
+      - Docs and Facts:
+          - "ADR-0001 MkDocs site with generated reference": adr/0001-mkdocs-site-with-generated-reference.md
+          - "ADR-0015 D2 for hand-authored diagrams": adr/0015-d2-for-hand-authored-diagrams.md
+          - "ADR-0019 Fact support stops at the repo store": adr/0019-fact-support-stops-at-the-repo-store.md
+          - "ADR-0023 Fact support is a diff notice": adr/0023-fact-support-is-a-diff-notice.md
+          - "ADR-0031 One home and one stateless detector per kind of fact": adr/0031-each-kind-of-fact-has-one-stateless-detector.md
+          - "ADR-0044 Docs pages live in directories that mirror the nav": adr/0044-docs-pages-live-in-directories-that-mirror-the-nav.md
+          - "ADR-0045 A routed service is gated unless it records why not": adr/0045-a-routed-service-is-gated-unless-it-records-why-not.md
+      - Monitoring and Claude Tooling:
+          - "ADR-0026 One alert plane on Prometheus and Alertmanager; Uptime Kuma retired": adr/0026-one-alert-plane-on-prometheus-and-alertmanager.md
+          - "ADR-0027 Fan-out batches stay on host cgroups": adr/0027-fanout-batches-stay-on-host-cgroups.md
+          - "ADR-0034 GitHub quota is budgeted per session, in the wrappers": adr/0034-github-quota-is-budgeted-per-session-in-the-wrappers.md
+          - "ADR-0035 The skeptic and implementer agents carry no turn cap": adr/0035-skeptic-and-implementer-carry-no-maxturns.md
+          - "ADR-0038 Design is checked where code is written": adr/0038-design-is-checked-where-code-is-written.md
+      - Superseded:
+          - "ADR-0010 Pull-based GitOps over Argo and Flux (superseded)": adr/0010-pull-based-gitops-over-argo-and-flux.md
+          - "ADR-0016 Code scanning stays on default setup (superseded)": adr/0016-code-scanning-stays-on-default-setup.md
+          - "ADR-0017 The tree lock guards the tree (superseded)": adr/0017-the-tree-lock-guards-the-tree-not-the-cluster.md
+          - "ADR-0018 The repository stays public, CI stays hosted (superseded)": adr/0018-the-repository-stays-public-and-ci-stays-hosted.md
       # Each is the working-out behind a single ADR, so a reader arrives from the record.
       - Background:
-          - "Longhorn backup tiering (ADR-0007)": longhorn-backup-tiering.md
-          - "NetworkPolicy default-deny (ADR-0009)": networkpolicy-default-deny.md
-          # Live content, not archive material: it holds the answers each deploy settled, and slice
-          # 5's four decisions govern how the baseline selects pods.
-          - "NetworkPolicy — what each slice settled": networkpolicy-slice-answers.md
-          - "Variable layout migration (ADR-0042)": variable-layout-migration.md
-          - "Argo and Flux evaluation (ADR-0010)": archive/gitops-argo-flux-evaluation.md
-  # A group is a nav heading only: every page keeps its path, so moving one between groups breaks no
-  # link.
-  - Operations:
-      - How the lab is built: what-the-migration-built.md
-      - Deploy and land:
-          - Deploying a change: deploying.md
-          - Landing a merged PR: landing.md
-          - The Flux deploy plane: flux-deploy-plane.md
-          - promote failure record: promote-failure-record.md
-          - The homelab-render renderer: homelab-render.md
-          - Host packages: host-packages.md
-          - Secret rotation: secret-rotation.md
-      # The repository and the CI that gates it, rather than the lab it deploys.
-      - CI and the repo:
-          # What the 20-job runner cap costs a landing, and the phased plan to get under it.
-          - CI throughput: ci-throughput.md
-          # What exhausts the shared GitHub API quota, and the per-session budget ADR-0034 chose.
-          - GitHub API quota: github-quota.md
-          # Where a landing's time goes, and the options ranked against it.
-          - Landing speed: landing-speed.md
-          - Landing architecture: landing-architecture.md
-          - Python code organization: python-code-organization.md
-      - Monitoring and alerting:
-          # The runbook each critical alert's runbook_url links, one section per alert.
-          - Alert runbooks: alert-runbooks.md
-          - Healthchecks.io deadman: healthchecks-io-deadman.md
-          - Uptime Robot monitors: uptime-robot-monitors.md
-          - monitor-bridge internals: monitor-bridge-internals.md
-          - monitor-bridge check record: monitor-bridge-checks.md
-          - observability record: observability-dashboards.md
-          - autofix-bridge actuators: autofix-bridge-actuators.md
-      - Access and host security:
-          - WireGuard private access: wireguard-private-homelab-access.md
-          - Security tools: security-tools.md
-      - Claude tooling:
-          - Claude tooling reference: claude-tooling.md
-          - Claude shell permissions: claude-shell-permissions.md
-          - Claude as its own UNIX user: claude-agent-user.md
-          - claude-rc caps: claude-code-rc-caps.md
-          - Claude memory store copy: claude-memory-sync.md
-          - Claude Code root helpers: claude-code-root-helpers.md
-          - Issue claiming and fan-out: issue-claiming-and-fanout.md
-          - Worktree storage: worktree-storage.md
-          - GitHub label audit: github-label-audit.md
-          - Failure classes: failure-classes.md
-          - Production backprop: production-backprop.md
-      # The role doc keeps the operating rules within the inject hook's character budget; these
-      # pages hold the working-out.
-      - Role records:
-          - Edge:
-              - Traefik record: traefik-plugins-and-startup.md
-              - CrowdSec record: crowdsec-waf-record.md
-              - Authelia sessions record: authelia-sessions-and-crowdsec-init.md
-              - Pi-hole DNS continuity record: pihole-dns-continuity-record.md
-          - Hosts:
-              - Host baseline record: host-baseline-record.md
-              - Pi host tuning record: pi-host-tuning-record.md
-              - k3s node-plane crons and incidents: k3s-node-plane-crons-and-incidents.md
-              - hypervisor libvirt internals: hypervisor-libvirt-internals.md
-              - Docker engine pins and runtime: docker-engine-pins-and-runtime.md
-          - Storage:
-              - volume-snapshot drill record: volume-snapshot-drills.md
-              - volume-revert drill and sizing: volume-revert-drill-and-sizing.md
-          - Renovate:
-              - renovate_notify internals: renovate-notify-internals.md
-              - renovate_agent bounds and digest: renovate-agent-bounds-and-digest.md
-          - Services:
-              - headlamp plugins and OIDC record: headlamp-oidc-and-plugins.md
-              - homepage widgets and layout: homepage-widgets-and-layout.md
-              - Jellyfin plugins: jellyfin-plugins.md
-              - Jellyfin font attachment latency: jellyfin-attachment-latency.md
-              - qbittorrent VPN and prefs: qbittorrent-vpn-and-prefs.md
-              - n8n community node packages: n8n-community-packages.md
-              - game-stats internals: game-stats-internals.md
-              - Valheim modding: valheim-modding.md
-              - Email to RSS: email-to-rss.md
-              - artifacts star list: artifacts-star-list.md
-      - Recovery and upgrades:
-          - Host bring-up: host-bring-up.md
-          - k3s control-plane upgrade: k3s-upgrade.md
-          - Longhorn upgrade: longhorn-upgrade.md
-          - Airflow warehouse plan: airflow-warehouse-plan.md
-          - Longhorn disaster recovery: longhorn-disaster-recovery.md
-          - k3s etcd restore: k3s-etcd-restore.md
-          - Registry push store collection: registry-push-store-gc.md
-          - Break glass: break-glass.md
+          - Longhorn backup tiering (ADR-0007): adr/background/longhorn-backup-tiering.md
+          - NetworkPolicy default-deny (ADR-0009): adr/background/networkpolicy-default-deny.md
+          - NetworkPolicy — what each slice settled: adr/background/networkpolicy-slice-answers.md
+          - Variable layout migration (ADR-0042): adr/background/variable-layout-migration.md
+          - Argo and Flux evaluation (ADR-0010): archive/gitops-argo-flux-evaluation.md
+  - Deploy, Land and CI:
+      - Deploying a change: deploy/deploying.md
+      - The Flux deploy plane: deploy/flux-deploy-plane.md
+      - The homelab-render renderer: deploy/homelab-render.md
+      - Host packages: deploy/host-packages.md
+      - Secret rotation: deploy/secret-rotation.md
+      - Landing:
+          - Landing a merged PR: deploy/landing/landing.md
+          - Landing architecture: deploy/landing/landing-architecture.md
+          - Landing speed: deploy/landing/landing-speed.md
+          - promote failure record: deploy/landing/promote-failure-record.md
+      - The Repo and CI:
+          - CI throughput: deploy/ci/ci-throughput.md
+          - GitHub API quota: deploy/ci/github-quota.md
+          - Python code organization: deploy/ci/python-code-organization.md
+  - Monitoring and Alerting:
+      - Alerting:
+          - Alert runbooks: monitoring/alerting/alert-runbooks.md
+          - Healthchecks.io deadman: monitoring/alerting/healthchecks-io-deadman.md
+          - Uptime Robot monitors: monitoring/alerting/uptime-robot-monitors.md
+          - autofix-bridge actuators: monitoring/alerting/autofix-bridge-actuators.md
+      - Observability:
+          - observability record: monitoring/observability/observability-dashboards.md
+          - monitor-bridge internals: monitoring/observability/monitor-bridge-internals.md
+          - monitor-bridge check record: monitoring/observability/monitor-bridge-checks.md
+  - Edge and Access:
+      - WireGuard private access: edge/wireguard-private-homelab-access.md
+      - Security tools: edge/security-tools.md
+      - Traefik record: edge/traefik-plugins-and-startup.md
+      - CrowdSec record: edge/crowdsec-waf-record.md
+      - Authelia sessions record: edge/authelia-sessions-and-crowdsec-init.md
+      - Pi-hole DNS continuity record: edge/pihole-dns-continuity-record.md
+  - Hosts:
+      - Host baseline record: hosts/host-baseline-record.md
+      - Pi host tuning record: hosts/pi-host-tuning-record.md
+      - k3s node-plane crons and incidents: hosts/k3s-node-plane-crons-and-incidents.md
+      - hypervisor libvirt internals: hosts/hypervisor-libvirt-internals.md
+      - Docker engine pins and runtime: hosts/docker-engine-pins-and-runtime.md
+  - Services:
+      - headlamp plugins and OIDC record: services/headlamp-oidc-and-plugins.md
+      - homepage widgets and layout: services/homepage-widgets-and-layout.md
+      - n8n community node packages: services/n8n-community-packages.md
+      - Email to RSS: services/email-to-rss.md
+      - artifacts star list: services/artifacts-star-list.md
+      - Airflow warehouse plan: services/airflow-warehouse-plan.md
+      - Registry push store collection: services/registry-push-store-gc.md
+      - Media:
+          - Jellyfin plugins: services/media/jellyfin-plugins.md
+          - Jellyfin font attachment latency: services/media/jellyfin-attachment-latency.md
+          - qbittorrent VPN and prefs: services/media/qbittorrent-vpn-and-prefs.md
+      - Games:
+          - game-stats internals: services/games/game-stats-internals.md
+          - Valheim modding: services/games/valheim-modding.md
+      - Renovate:
+          - renovate_notify internals: services/renovate/renovate-notify-internals.md
+          - renovate_agent bounds and digest: services/renovate/renovate-agent-bounds-and-digest.md
+  - Recovery and Upgrades:
+      - Break glass: recovery/break-glass.md
+      - Host bring-up: recovery/host-bring-up.md
+      - Longhorn disaster recovery: recovery/longhorn-disaster-recovery.md
+      - k3s etcd restore: recovery/k3s-etcd-restore.md
+      - Upgrades:
+          - k3s control-plane upgrade: recovery/upgrades/k3s-upgrade.md
+          - Longhorn upgrade: recovery/upgrades/longhorn-upgrade.md
+      - Drills:
+          - volume-snapshot drill record: recovery/drills/volume-snapshot-drills.md
+          - volume-revert drill and sizing: recovery/drills/volume-revert-drill-and-sizing.md
+  - Claude Tooling:
+      - Claude tooling reference: claude/claude-tooling.md
+      - Claude shell permissions: claude/claude-shell-permissions.md
+      - Claude Code root helpers: claude/claude-code-root-helpers.md
+      - Sessions and Fan-out:
+          - Issue claiming and fan-out: claude/sessions/issue-claiming-and-fanout.md
+          - Claude as its own UNIX user: claude/sessions/claude-agent-user.md
+          - claude-rc caps: claude/sessions/claude-code-rc-caps.md
+          - Claude memory store copy: claude/sessions/claude-memory-sync.md
+          - Worktree storage: claude/sessions/worktree-storage.md
+      - Review:
+          - Failure classes: claude/review/failure-classes.md
+          - GitHub label audit: claude/review/github-label-audit.md
+          - Production backprop: claude/review/production-backprop.md

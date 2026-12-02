@@ -1,4 +1,4 @@
-"""Run the stop conditions of the pinned-secret procedure in `docs/secret-rotation.md`, exit code naming the first failure.
+"""Run the stop conditions of the pinned-secret procedure in `docs/deploy/secret-rotation.md`, exit code naming the first failure.
 
 A pinned secret anchors existing data: `authelia_storage` encrypts the TOTP secrets and WebAuthn credentials in Authelia's
 SQLite database, and `change-key` re-encrypts that database IN PLACE, so the instant it succeeds the old key opens nothing
@@ -64,7 +64,7 @@ from secrets_mgmt.secrets_lib.registry_model import Registry, RegistryError
 from secrets_mgmt.secrets_lib.secret_registry import is_record
 
 CLUSTER = "prod"
-RUNBOOK = "docs/secret-rotation.md"
+RUNBOOK = "docs/deploy/secret-rotation.md"
 
 SECRET = "authelia_storage"
 REGISTRY = SECRETS / "secret_rotation.yml"

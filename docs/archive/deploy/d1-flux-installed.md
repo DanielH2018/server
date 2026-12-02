@@ -330,7 +330,7 @@ and upstream facts through `gh`.
   `scripts/renderer/template_filters/service_tier.py:SERVICE_TIERS` maps `platform` to
   `homelab-critical`. `tests/k8s/test_priority_class_is_derived_from_tier.py:_CLASS_AT_DERIVATION`
   is compared with exact equality. `service_tier.py:shed_entries` sheds every untiered entry,
-  and [Break-glass](../../break-glass.md), scenario *one node is down and the survivor runs
+  and [Break-glass](../../recovery/break-glass.md), scenario *one node is down and the survivor runs
   short of memory*, scales `probe.py shed-set` to zero.
 - **The tiers sit below the system classes on purpose.**
   `ansible/roles/setup/k3s/templates/priorityclass.yaml.j2` keeps all four homelab classes
@@ -355,7 +355,7 @@ and upstream facts through `gh`.
   reconciles `secrets/secret_rotation.yml` against `secrets/secrets.yml`, and `sync`
   prints "stale" for any other name. The daily audit turns the "Secret Rotation" monitor down
   when a key passes its tier window. The `external` tier is 365 days, and
-  [Secret rotation](../../secret-rotation.md) defines `source: record` for a SOPS copy of a
+  [Secret rotation](../../deploy/secret-rotation.md) defines `source: record` for a SOPS copy of a
   credential that something else owns.
 - **ADRs are never rewritten.** [Architecture decisions](../../adr/index.md) says a reversed
   decision gets a new ADR, and the old one's status becomes `Superseded by ADR-NNNN`.
@@ -405,7 +405,7 @@ and upstream facts through `gh`.
                                     with histogram buckets dropped (D1.6); the flux rule
                                     group and its promtool tests (D1.6b)
   k8s/roles/netpol-baseline/defaults/main.yml   a flux-system plane, three refused rows
-+ docs/flux-deploy-plane.md
++ docs/deploy/flux-deploy-plane.md
 + docs/adr/<next free number>-…    Proposed: Flux applies the cluster from a promoted artifact
   docs/adr/0010-…                   a dated line in Status, linking the proposal
   docs/gitops-pipeline.md           one sentence: Flux runs and applies only flux-system
@@ -494,7 +494,7 @@ daniel-box:   source-controller polls :prod every minute and verifies the signat
       tiers sit below the system classes on purpose, and the `platform` tier already holds
       the image registry and the alert bridge. From D2 on, Flux is the deploy path, so it
       belongs with them. A tier also keeps the entry out of `probe.py shed-set`, which
-      [Break-glass](../../break-glass.md) scales to zero when a node is lost.
+      [Break-glass](../../recovery/break-glass.md) scales to zero when a node is lost.
       `scripts/renderer/template_filters/service_tier.py:tier_priority_class` takes the list as its
       first argument, so this mention makes the flux role a `containers_list` reader from
       D1.2 on (*Risks*, and *D1 adds no root-only suspend* below).
@@ -981,7 +981,7 @@ check. Flux owns no object outside `flux-system` until D2's flip PR.
       `_release_expectation.py`. A changed secret render with an unchanged
       apply expects none of the three controllers to roll. Its red half is the same render
       with `restart_on` removed from each entry, which expects all three.
-    - Create `docs/flux-deploy-plane.md` with its `mkdocs.yml` nav entry. Add a dated line
+    - Create `docs/deploy/flux-deploy-plane.md` with its `mkdocs.yml` nav entry. Add a dated line
       to ADR-0010's *Status* section that links the proposal and says Flux runs owning
       nothing. The line annotates the status and rewrites no decision.
     - Before the PR, check `gh release list -R fluxcd/flux2`. If a release lists Kubernetes
@@ -1045,7 +1045,7 @@ check. Flux owns no object outside `flux-system` until D2's flip PR.
       pass. Its red halves are a copy with a seventh group and a copy with `create`.
     - Correct the texts that said the identity reads no Flux group: the docstring of
       `tests/k8s/test_k8s_manifests_rbac.py:test_readonly_role_covers_the_crd_groups_this_homelab_deploys`
-      and `docs/flux-deploy-plane.md`, *Reading Flux objects*. The matching comment above
+      and `docs/deploy/flux-deploy-plane.md`, *Reading Flux objects*. The matching comment above
       `k3s_readonly_crd_api_groups` is filed as
       [#4749](https://github.com/DanielH2018/server/issues/4749), because any edit under
       `ansible/roles/setup/k3s/` is a hand apply.
@@ -1693,11 +1693,11 @@ fails. Exit 2 shows that the same object was read and reconciled.
       `test_renovate_automerge_follows_the_autodeploy_denylist.py` and
       `test_renovate_per_package_manual_rules_carry_the_denylist_marker.py` hold both.
     - The `regen-doc-fragments` hook rewrites the auto-deploy coverage fragment.
-    - `docs/flux-deploy-plane.md` and its `mkdocs.yml` nav entry. ADR-0010's dated line.
+    - `docs/deploy/flux-deploy-plane.md` and its `mkdocs.yml` nav entry. ADR-0010's dated line.
 - **D1.2b:** a new test module in `tests/k8s/` with the aggregation census, the
   grant pin and their red halves. The docstring of
   `test_readonly_role_covers_the_crd_groups_this_homelab_deploys` names the Flux groups
-  `view` aggregation covers. `docs/flux-deploy-plane.md` states that the read-only identity
+  `view` aggregation covers. `docs/deploy/flux-deploy-plane.md` states that the read-only identity
   reads the Flux kinds through `view`.
 - **D1.3:** tests in `scripts/deploy_tools/tests/`, the request-count test and the checkout
   test of the CI-context list among them. The comment above `gitops_deploy_ci_contexts` in
@@ -1707,7 +1707,7 @@ fails. Exit 2 shows that the same object was read and reconciled.
   for the `cosign-release` pin and the last four for the render and sign split. The hook
   rule's must-deny and must-pass cases in `.claude/hooks/tests/test_block_footguns.py`. The
   `external-90d` tier, whose fragment the `regen-doc-fragments` hook rewrites.
-  `docs/flux-deploy-plane.md` gains the render, publish, promote and tag section. It names
+  `docs/deploy/flux-deploy-plane.md` gains the render, publish, promote and tag section. It names
   `none` as the value of `DEPLOY_HOLD` with no hold, states the token requirement, and says
   that `tag` writes `PROD_DIGEST`. The rotation registry gains `promote_token` on the
   90-day tier.
@@ -1729,11 +1729,11 @@ fails. Exit 2 shows that the same object was read and reconciled.
   unchanged, because no ConfigMap is added. A render test holds the bucket drop on the
   `flux` job. netpol-baseline's probe-table comment covers the `flux-system` plane and the
   Service-port rows, and `k8s/roles/netpol-baseline/CLAUDE.md` names the plane.
-  `docs/flux-deploy-plane.md` records the measured series counts against M1's budget.
+  `docs/deploy/flux-deploy-plane.md` records the measured series counts against M1's budget.
 - **D1.6b:** the `flux` entry of `observability_rule_groups` and its promtool tests.
-  `docs/flux-deploy-plane.md` names the three rules and the Discord second channel.
+  `docs/deploy/flux-deploy-plane.md` names the three rules and the Discord second channel.
 - **D1.7:** tests in `scripts/deploy_tools/tests/`, the bundle cases among them, and the
-  prune-workflow case in the D1.4 workflow test. `docs/flux-deploy-plane.md` gains the
+  prune-workflow case in the D1.4 workflow test. `docs/deploy/flux-deploy-plane.md` gains the
   retention rule and the signature format it protects.
 
 ## Complexity delta
@@ -1946,7 +1946,7 @@ fixed. D1-R1-01, D1-R1-04 and D1-R1-06 each also carry one sub-claim refuted wit
   `flux-sync` and applied after an `Established` wait, following headlamp and
   netpol-baseline.
 - **D1-R1-11 (medium), docs lagged the PRs. Fixed.** D1.2 creates
-  `docs/flux-deploy-plane.md` and annotates ADR-0010. D1.1 adds the ADR in `Proposed`
+  `docs/deploy/flux-deploy-plane.md` and annotates ADR-0010. D1.1 adds the ADR in `Proposed`
   status, and D1.5 adds the sentence to `docs/gitops-pipeline.md`.
 - **D1-R1-12 (medium), Exit 3 checked a proxy. Fixed.** Exit 3 reads the root's inventory
   and lists every Kustomization, and an offline filter proof shows it going red.

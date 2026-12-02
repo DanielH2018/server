@@ -123,7 +123,7 @@ Link to `ansible/roles/setup/gitops_deploy/CLAUDE.md` for internals rather than 
 **Why separate from task 2.** GitOps is the pull-based automatic path. This is the path an operator drives by hand, and conflating them is what makes people reach for the wrong one.
 
 **Files:**
-- Create: `docs/deploying.md`
+- Create: `docs/deploy/deploying.md`
 - Modify: `mkdocs.yml` — add to the Operations nav section
 
 **What it must answer:**

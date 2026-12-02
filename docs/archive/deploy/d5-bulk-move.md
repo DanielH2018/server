@@ -41,7 +41,7 @@ flux-owned tag that no `Removes-Object:` trailer declares, and a flux-owned serv
 PR D5.1b, the suspend lever: [#5318](https://github.com/DanielH2018/server/pull/5318). It merged at
 `46784ff2f` and deployed nothing. `flux_suspend` renders `spec.suspend` only when true, the renderer
 drops every edge to a suspended tag into `homelab/suspended-deps`, `promote.py verify` leaves a
-suspended tag out, and the shed steps in `docs/break-glass.md` suspend a flux-owned service. Promote
+suspended tag out, and the shed steps in `docs/recovery/break-glass.md` suspend a flux-owned service. Promote
 run 38965987807 read `verify` `verdict=good failed=` on it and moved `last-good` to its revision.
 PR D5.3a, the Prometheus peer: [#5315](https://github.com/DanielH2018/server/pull/5315). It merged at
 `3f7494ef4`, and its landing deployed `netpol-baseline` and settled. The live `prometheus-callers`
@@ -788,7 +788,7 @@ own-window roles' (*Waves and windows*).
       `setup_roles={'k8s_host_files'}`, which the tick applies itself once the playbook
       entry exists.
     - `initial_setup.yml` loads its become password from SOPS, and the agent user never holds
-      the age key (`docs/claude-agent-user.md`), so a hand run of it decrypts.
+      the age key (`docs/claude/sessions/claude-agent-user.md`), so a hand run of it decrypts.
 - **The reset input shares `promote`'s concurrency group.** C2 gives `promote` the group
   `promote`. GitHub keeps one running and one pending run per group, and a newly queued run
   cancels the pending one. So a `workflow_dispatch` of the same workflow waits behind a
@@ -1141,7 +1141,7 @@ cross-slice note tells D4 that D5.1d and D5.1f extend it.
   moved into `k8s_retired_services` in one PR.
     - Prune never deletes the claim, which carries `prune: disabled`. Deleting a retired
       service's claim, and with it the Longhorn volume, is an **operator-only** hand step
-      after the second PR, named in `docs/flux-deploy-plane.md`. A cross-slice note asks D2 to
+      after the second PR, named in `docs/deploy/flux-deploy-plane.md`. A cross-slice note asks D2 to
       state it.
 
 ### What a takeover strips (D5.1g)
@@ -1420,7 +1420,7 @@ mirror's stays with its cron (Wave D's registry bullet).
       the same digest, because `promote` moves `prod` with `flux tag artifact` (D1).
       `promote` runs in CI and cannot read the cluster, so the post prints a block for every
       changed snapshot role and leaves the choice of which to revert to the classify step;
-    - whether `prod` was reset, and the runbook in `docs/volume-snapshot-drills.md`.
+    - whether `prod` was reset, and the runbook in `docs/recovery/drills/volume-snapshot-drills.md`.
 
   A failed post fails the `promote` run, so GitHub shows a red run. The webhook is a repository
   secret, `DEPLOY_DISCORD_WEBHOOK`, holding the value of `discord_alert_webhook`.
@@ -1612,7 +1612,7 @@ mirror's stays with its cron (Wave D's registry bullet).
 
 ### The revert runbook (D5.2c)
 
-The runbook lives in `docs/volume-snapshot-drills.md`. Every step that writes to the cluster
+The runbook lives in `docs/recovery/drills/volume-snapshot-drills.md`. Every step that writes to the cluster
 is **operator-only**, because the agent's permissions deny `sudo` and every `kubectl` write.
 The hold post lists every changed and failed tag, and the operator picks one of three
 branches from it.
@@ -2424,7 +2424,7 @@ sizes its batch of roles against that projection.
   cannot read Roles, RoleBindings, ClusterRoles or ClusterRoleBindings, so `probe.py takeover`
   names each as not checked on its last line. The operator runs H1.1j's
   `scripts/dev/takeover_census.py` with the admin kubeconfig over those objects
-  (`docs/flux-deploy-plane.md`, *What a takeover strips*), and the PR quotes its output.
+  (`docs/deploy/flux-deploy-plane.md`, *What a takeover strips*), and the PR quotes its output.
 - **Operator-only: what the takeover fails on or changes.** The output of `flux diff
   kustomization` over the role's substituted render (D5.1g), for immutable fields such as a
   PVC's spec and for changed values. It leaves Secrets out, because D3.5 covered their
@@ -2435,7 +2435,7 @@ sizes its batch of roles against that projection.
   does the `flux diff`, or the server-side `kubectl diff` stand-in, and the census for each
   tag, and prints object names, field paths and exit codes only. The operator no longer runs
   a script per flip batch. The wrapper's limits are in
-  `docs/claude-code-root-helpers.md`, *The takeover check*.
+  `docs/claude/claude-code-root-helpers.md`, *The takeover check*.
 - **To pipe or redirect the output, run `takeover-check` with the same flags.** claude-guard
   allows the sudo line only alone on its line, so `… 2>&1 | tail` or a `$PWD/<dir>` argument
   is refused. The dotfiles shim `takeover-check` (dotfiles #1007) runs exactly that line, takes
@@ -2472,7 +2472,7 @@ sizes its batch of roles against that projection.
       texbrain are flux-owned before D5 starts, and every wave adds more. Flux reverts a
       hand scale through drift correction of the rendered `replicas`, and
       `./scripts/deploy.sh --tags <svc>` exits 5
-      for a flux-owned tag. So the shed steps in `docs/break-glass.md` (*one node is down
+      for a flux-owned tag. So the shed steps in `docs/recovery/break-glass.md` (*one node is down
       and the survivor runs short of memory*) no longer free memory, or scale back up, for
       such a service. D5.1b rewrites them, all **operator-only** because they need `sudo
       k3s kubectl` and a `DEPLOY_HOLD` change:
@@ -2516,7 +2516,7 @@ sizes its batch of roles against that projection.
       each service's owner, read through `tag_owners`, and the suspend and resume commands
       for a flux-owned one. A test beside shed-set's existing tests, with one flux-owned and
       one Ansible-owned fixture service, finds the suspend command on the first only.
-      D5.2c's text test also reads `docs/break-glass.md`, so a shed step that patches
+      D5.2c's text test also reads `docs/recovery/break-glass.md`, so a shed step that patches
       without `--field-manager=homelab-operator` fails it from then on, and so does a shed
       clear of `DEPLOY_HOLD` that no `gh variable get DEPLOY_HOLD` read precedes.
 5. **D5.1c — Host-write census and concurrency** (about 140 lines). The two census rows, and
@@ -2539,10 +2539,10 @@ sizes its batch of roles against that projection.
 8. **D5.1f — Removal gates** (about 150 lines). Both checks in `cross_plane_order.py`, with
    their red and green fixtures beside it, the `Removes-Object:` grammar and its two
    exemptions, and the retirement order with its
-   **operator-only** claim delete in `docs/flux-deploy-plane.md`.
+   **operator-only** claim delete in `docs/deploy/flux-deploy-plane.md`.
 9. **D5.1g — The takeover census** (about 120 lines). `probe.py takeover <tag>`, its tests
    in `scripts/diagnostics/tests/` with speedtest's `restartedAt` as the red half, and the
-   operator's `flux diff kustomization` command in `docs/flux-deploy-plane.md`. Read-only,
+   operator's `flux diff kustomization` command in `docs/deploy/flux-deploy-plane.md`. Read-only,
    so it changes nothing live. It lands before the first Wave A PR, whose body quotes its
    output.
 10. **D5.1h — The `k8s_host_files` role, alone** (about 80 lines). The role with no task file
@@ -2598,11 +2598,11 @@ sizes its batch of roles against that projection.
     seven tests, as *The stateful hold* describes.
 14. **D5.2c — The revert entry point** (about 150 lines). `ansible/volume-revert.yml`, the
     runbook with its two branch-choosing reads and its three branches in
-    `docs/volume-snapshot-drills.md`, and the edits to
+    `docs/recovery/drills/volume-snapshot-drills.md`, and the edits to
     `k8s/roles/volume-revert/CLAUDE.md` and
     `k8s/roles/volume-snapshot/CLAUDE.md`. A test in `tests/deploy/` asserts
     that a change to the playbook applies nothing from a tick. A text test over the runbook,
-    and over D5.1b's shed steps in `docs/break-glass.md`, fails on a `kubectl patch` without
+    and over D5.1b's shed steps in `docs/recovery/break-glass.md`, fails on a `kubectl patch` without
     `--field-manager=homelab-operator`. In the shed scenario it also fails when the step
     that clears `DEPLOY_HOLD` with `--body none` comes before, or without, a `gh variable
     get DEPLOY_HOLD` read. Its red fixture for that clause is the shed scenario with that
@@ -2721,8 +2721,8 @@ sizes its batch of roles against that projection.
         - a `flux/soak` `failure` on R reads `deploy-failed` with the `Cause`
           `soak-failed`, before any `DEPLOY_HOLD` is set;
         - a `flux/soak` `success` on a commit other than R keeps waiting.
-    - `land.sh --help`, `docs/landing.md` and D2's `land-wait` section in
-      `docs/flux-deploy-plane.md` gain the `soak-failed` cause and the soak read in the
+    - `land.sh --help`, `docs/deploy/landing/landing.md` and D2's `land-wait` section in
+      `docs/deploy/flux-deploy-plane.md` gain the `soak-failed` cause and the soak read in the
       same PR.
 19. **D5.4a1 — Image contexts as a renderer output** (about 120 lines). `DIR/images/<name>/`,
     `DIR/images/tags.json`, and the test that a consumer's rendered ref equals `tags.json`.
@@ -2831,7 +2831,7 @@ sizes its batch of roles against that projection.
           the key and never the value, and each has a fixture test in D3. The flip PR body
           quotes the D3 PR that merged them.
         - **The rotation procedure moves to Flux.** R3's PR 4 writes a six-step rotation
-          procedure into `docs/secret-rotation.md`. Its step 4 lands a rotation PR with
+          procedure into `docs/deploy/secret-rotation.md`. Its step 4 lands a rotation PR with
           `land.sh --tags authelia`, because a secrets-only PR derives no deploy tag: at
           `70591c307`, `land_tags.py:plane_note` appends `_ROTATION_NOTE`, and
           `land_lib/deploy.py:no_tag_outcome` ends the landing with nothing deployed. The
@@ -3099,7 +3099,7 @@ sizes its batch of roles against that projection.
     applies `cluster/flux/` from its own task. Once `flux` is `owner: flux`, the Ansible k8s
     play, `deploy.sh`, the deployer's k8s arms and `land.sh` all skip it (C4), and
     `deploy.sh --tags flux` exits 5 (D2). This PR carries the procedure that the flux PR
-    writes into `docs/flux-deploy-plane.md` as *Bootstrapping Flux on a rebuilt cluster*.
+    writes into `docs/deploy/flux-deploy-plane.md` as *Bootstrapping Flux on a rebuilt cluster*.
     **That section is the single owner of the bring-up and DR order from the flux PR on.**
     H1's *Bring-up and DR order after H1* and R4's *Bootstrapping Flux without Ansible* cite
     it rather than keep their own copy. Until the flux PR merges, H1's order, with D1's
@@ -3168,7 +3168,7 @@ sizes its batch of roles against that projection.
            plumbing tag's `dependsOn` closure reaches either. Wait until each reads `Ready`. Then run the agent
            join and the storage smoke test, which both need Longhorn.
         7. Force the backupstore sync and wait for both targets to read available, as
-           `docs/longhorn-disaster-recovery.md`'s step 3 says.
+           `docs/recovery/longhorn-disaster-recovery.md`'s step 3 says.
         8. Run `uv run python scripts/deploy_tools/runbook_gates.py longhorn-dr`. Then
            restore each volume and create its PV and PVC, as that document's step 4 says.
         9. Apply the root Kustomization `homelab` from `cluster/flux-deferred/`. It applies
@@ -3272,7 +3272,7 @@ sizes its batch of roles against that projection.
       changes `inventory/host_vars/daniel-box.yml`, which routes to the deploy plane
       (`{'broad': True, 'broad_deploy': True}`), so the comment adds no apply. The PR body
       quotes the route for its changed paths.
-    - `docs/flux-deploy-plane.md` gains the recovery runbook, all **operator-only** because it
+    - `docs/deploy/flux-deploy-plane.md` gains the recovery runbook, all **operator-only** because it
       needs `sudo k3s kubectl`. Every suspend and resume in it uses
       `--field-manager=homelab-operator` (D5.1b):
         - a broken controller upgrade. The restored controller would re-apply the broken
@@ -3328,21 +3328,21 @@ sizes its batch of roles against that projection.
               an Apply owner would stay on every field, and a later commit that removed one
               would never take effect.
     - **A text test over the recovery runbook**, in `tests/repo/`, reads only that
-      runbook's section of `docs/flux-deploy-plane.md`, bounded by its heading, because the
+      runbook's section of `docs/deploy/flux-deploy-plane.md`, bounded by its heading, because the
       bootstrap section's applies carry no `--force-conflicts`. It fails on a suspend
       or a resume without `--field-manager=homelab-operator`, and on a `kubectl apply
       --server-side` without `--force-conflicts`. In each of the two hand-apply branches it
       also fails when the apply precedes the `DEPLOY_HOLD` step. Its red fixtures are each
       branch with the hold moved after the apply, and the sync-object branch with
       `--force-conflicts` removed.
-    - **The cold-start runbooks move to the bootstrap.** `docs/flux-deploy-plane.md` gains
+    - **The cold-start runbooks move to the bootstrap.** `docs/deploy/flux-deploy-plane.md` gains
       *Bootstrapping Flux on a rebuilt cluster*, the bootstrap drill PR's procedure, all
       **operator-only**. Three runbooks stop sending the operator to `./scripts/deploy.sh`
       for the cluster, because from this PR on it deploys no workload there:
-        - `docs/break-glass.md`, *daniel-box is dead*, step 4, *Deploy*;
-        - `docs/longhorn-disaster-recovery.md`, *Procedure (fresh host, total loss)*,
+        - `docs/recovery/break-glass.md`, *daniel-box is dead*, step 4, *Deploy*;
+        - `docs/recovery/longhorn-disaster-recovery.md`, *Procedure (fresh host, total loss)*,
           step 5, *Deploy*;
-        - `docs/k3s-etcd-restore.md`, *After the restore*, the step that redeploys from
+        - `docs/recovery/k3s-etcd-restore.md`, *After the restore*, the step that redeploys from
           Ansible.
 
       This PR edits all three, and it replaces whatever bring-up order each holds at its
@@ -3363,7 +3363,7 @@ sizes its batch of roles against that projection.
       for that clause is the section with the condition deleted from step 2.
     - **A text test over the three runbooks**, in `tests/repo/`, fails when a cold
       start step names `./scripts/deploy.sh` without the bootstrap section's link. Its red
-      fixture is `docs/break-glass.md`'s *daniel-box is dead* scenario as it stands at
+      fixture is `docs/recovery/break-glass.md`'s *daniel-box is dead* scenario as it stands at
       `70591c307`.
     - **After it lands**, the speedtest revert drill runs again, as D5.2c describes. That
       drill is exit criterion 6.
@@ -3373,7 +3373,7 @@ sizes its batch of roles against that projection.
       because `homelab-namespace` now creates the Namespace and its LimitRange once the
       root reconciles.
     - **The bootstrap section's text test gains R4's PR 7b check.** The test carries R4's
-      `awk` program verbatim, runs it over `docs/flux-deploy-plane.md`, and fails unless it
+      `awk` program verbatim, runs it over `docs/deploy/flux-deploy-plane.md`, and fails unless it
       exits 0 with empty output. The clause lands here, not in the flux PR, because the
       flux PR's section still holds the interim `./scripts/deploy.sh` step, which R4's red
       half relies on. Its red fixtures are the section as the flux PR writes it, and a copy
@@ -3587,8 +3587,8 @@ includes valheim's initContainer.
   `settled` only after R carries `flux/soak` `success`, read with `gh api
   repos/{owner}/{repo}/commits/<R>/status`.
 - **The cold start.** The bootstrap drill's green and red jobs pass on the flux PR. After it,
-  `grep -n 'deploy.sh' docs/break-glass.md docs/longhorn-disaster-recovery.md
-  docs/k3s-etcd-restore.md` prints no cluster step without the bootstrap section's link,
+  `grep -n 'deploy.sh' docs/recovery/break-glass.md docs/recovery/longhorn-disaster-recovery.md
+  docs/recovery/k3s-etcd-restore.md` prints no cluster step without the bootstrap section's link,
   and the three runbooks' text test holds that. The bootstrap section's text test fails on
   its red fixture with step 2's reset condition deleted. After the namespace PR, R4's
   PR 7b `awk` program exits 0 and prints nothing over the section, inside that test. The
@@ -3846,7 +3846,7 @@ includes valheim's initContainer.
   always settles first. Mitigation: D5.3b3 makes `settled` need `flux/soak` `success` on
   R, ends the wait on a `failure`, and tests the no-status fixture as the red half.
 - **A rebuilt cluster gets no Flux** (failure class 5). From the flux PR on, every path that
-  `docs/break-glass.md` and `docs/longhorn-disaster-recovery.md` name for the cluster
+  `docs/recovery/break-glass.md` and `docs/recovery/longhorn-disaster-recovery.md` name for the cluster
   skips the `flux` tag, so their `./scripts/deploy.sh` step deploys no workload. A hand
   scale-to-zero of a flux-owned service is reverted by drift correction, so the shed
   scenario frees no memory. Mitigation: the bootstrap drill PR proves the cold bootstrap on
@@ -3938,46 +3938,46 @@ includes valheim's initContainer.
 
 - D5.1 to D5.4: tests in `scripts/renderer/tests/`, `scripts/deploy_tools/tests/`,
   `tests/deploy/` and `tests/repo/test_census_rows_roles.py`.
-  `docs/flux-deploy-plane.md` gains snapshots, the soak, images and the stop lever.
+  `docs/deploy/flux-deploy-plane.md` gains snapshots, the soak, images and the stop lever.
     - D5.1b: `ansible/roles/setup/gitops_deploy/CLAUDE.md`'s sentence on stopping a role.
-      `docs/break-glass.md`'s shed scenario and the daniel-server-dead step that points at
+      `docs/recovery/break-glass.md`'s shed scenario and the daniel-server-dead step that points at
       it, with `probe.py shed-set`'s owner column and its test. The shed scenario's step 3
       reads `DEPLOY_HOLD` before any resume and clears only step 1's own reason.
     - D5.2b1 and D5.2c: `k8s/roles/volume-snapshot/CLAUDE.md`'s "A rollback is not a
       manual operation", `k8s/roles/volume-revert/CLAUDE.md`'s caller section, and
-      the runbook in `docs/volume-snapshot-drills.md`.
-    - D5.1d: D2's `land-wait` section in `docs/flux-deploy-plane.md` gains the `suspended`
+      the runbook in `docs/recovery/drills/volume-snapshot-drills.md`.
+    - D5.1d: D2's `land-wait` section in `docs/deploy/flux-deploy-plane.md` gains the `suspended`
       verdict, and `land.sh --help` lists it.
     - D5.1e: `k8s/roles/manifests/CLAUDE.md`'s rule that a pod mounting content
       outside the cycle needs its own trigger says that `checksum/restart` covers
       `manifests_self_rollouts` entries for flux-owned roles. D3's interim census and its
       test go in the same PR.
-    - D5.1g: `docs/flux-deploy-plane.md` states what a takeover strips, the
+    - D5.1g: `docs/deploy/flux-deploy-plane.md` states what a takeover strips, the
       `probe.py takeover` command and the operator's `flux diff kustomization` command, and
-      `docs/claude-tooling.md`'s probe list gains the subcommand.
+      `docs/claude/claude-tooling.md`'s probe list gains the subcommand.
     - D5.1h: the role's `CLAUDE.md` with the Autonomous-role contract, the `StrictUndefined`
       render test and the pair test in `hosts/tests/`. The **operator-only** clear
       stays in this plan's *The `k8s_host_files` role enters the setup plane once* section
       and in [#5337](https://github.com/DanielH2018/server/pull/5337)'s body.
       `docs/gitops-pipeline.md`'s *When a tick parks* holds the general procedure for a
       parked tick, and the park recurs only on a revert of D5.1h.
-    - D5.1f: `docs/flux-deploy-plane.md` states the `Removes-Object:` trailer, its
+    - D5.1f: `docs/deploy/flux-deploy-plane.md` states the `Removes-Object:` trailer, its
       cluster-scoped form, its two exemptions and the
       retirement order with its operator-only claim delete.
-    - D5.2b2: `docs/flux-deploy-plane.md` states the reset input's concurrency group, its
+    - D5.2b2: `docs/deploy/flux-deploy-plane.md` states the reset input's concurrency group, its
       refusal without a hold, its refusal while a verification is in flight, the `deferred`
       result, the derived `schedule:` run at the
       window's end, and which timeout `decide` reads.
-    - D5.2a: the snapshot section of `docs/flux-deploy-plane.md` states the new-claim skip.
+    - D5.2a: the snapshot section of `docs/deploy/flux-deploy-plane.md` states the new-claim skip.
       `k8s/roles/manifests/CLAUDE.md`'s claims rule says that under Flux a new claim
       on a snapshot role is skipped by the snapshot Job and created by `<tag>`.
     - D5.2c: the runbook's branch-choosing reads and its per-role Branch 1. Its text test
       gains the shed scenario's read-before-clear clause, with its red fixture.
-    - D5.3b2: `docs/flux-deploy-plane.md` states the observe-only set and that D5.3b3
+    - D5.3b2: `docs/deploy/flux-deploy-plane.md` states the observe-only set and that D5.3b3
       removes it.
     - D5.3b3: `renovate.json`'s two descriptions, the observe-only sentence in
-      `docs/flux-deploy-plane.md`, and the operator's ADR-0012 decision. `land.sh --help`,
-      `docs/landing.md` and D2's `land-wait` section in `docs/flux-deploy-plane.md` gain the
+      `docs/deploy/flux-deploy-plane.md`, and the operator's ADR-0012 decision. `land.sh --help`,
+      `docs/deploy/landing/landing.md` and D2's `land-wait` section in `docs/deploy/flux-deploy-plane.md` gain the
       `flux/soak` read and the `soak-failed` cause, with the land-wait tests in
       `scripts/deploy_tools/tests/`.
     - D5.4a1 and D5.4a2: `k8s/roles/image-builder/CLAUDE.md` says what replaced it for
@@ -3990,7 +3990,7 @@ includes valheim's initContainer.
   Its tests move from `tests/services/` or `k8s/roles/<role>/tests/` to
   wherever the converted code lives. A test whose subject is gone is deleted, and any
   `ENFORCED` citation of it goes in the same PR (`.claude/rules/python-layout.md`). A deleted
-  test that `docs/failure-classes.md` cites forces an edit to that table.
+  test that `docs/claude/review/failure-classes.md` cites forces an edit to that table.
 - Each `k8s_host_files` conversion PR: its sources and variables, a pair-test row and a
   comment at both copies for any shared variable, the role's row in `k8s_host_files`'
   `CLAUDE.md`, and the host-write census's `allow` and `must_find` entries for the role.
@@ -4024,8 +4024,8 @@ includes valheim's initContainer.
   reason. The recovery runbook gains its two hold-first hand-apply branches and the text
   test over them. The PR also edits the comment above `render_records_enabled` in
   `inventory/group_vars/all.yml`, and adds `flux` to the CRD census's members.
-  `docs/flux-deploy-plane.md` gains *Bootstrapping Flux on a rebuilt cluster*.
-  `docs/break-glass.md`, `docs/longhorn-disaster-recovery.md` and `docs/k3s-etcd-restore.md`
+  `docs/deploy/flux-deploy-plane.md` gains *Bootstrapping Flux on a rebuilt cluster*.
+  `docs/recovery/break-glass.md`, `docs/recovery/longhorn-disaster-recovery.md` and `docs/recovery/k3s-etcd-restore.md`
   link it in place of their cluster `./scripts/deploy.sh` step, with the text test over
   the three and the text test over the bootstrap section's order and step 2's reset
   condition.
@@ -4036,7 +4036,7 @@ includes valheim's initContainer.
 - D5.3b3: `test_deploy_annotations.py` and `test_loki_stream_labels.py` gain the soak's
   annotation line and the second annotation query.
 - The namespace PR: the tests that read the two deleted tasks (Baseline) move to the
-  rendered `homelab-namespace` or are deleted, and `docs/flux-deploy-plane.md` names
+  rendered `homelab-namespace` or are deleted, and `docs/deploy/flux-deploy-plane.md` names
   `homelab-namespace` as the namespace's only writer. The bootstrap section drops its
   `./scripts/deploy.sh` step, and its text test gains R4's PR 7b `awk` program.
 - `scripts/dev/new_k8s_service.py` writes `owner: flux` on a new entry from the first Wave A
@@ -4350,7 +4350,7 @@ includes valheim's initContainer.
     defaults, so tdarr's conversion PR sets that key rather than naming a kind. C3 carries the
     amendment and the reserved suffix. The Job copies the workload's placement rather than
     pinning a node, and it sets no deadline, so a slow pull delays the tag instead of wedging
-    it (`docs/flux-deploy-plane.md`, *The pre-pull Job*).
+    it (`docs/deploy/flux-deploy-plane.md`, *The pre-pull Job*).
 
 ## Review log
 
@@ -5008,16 +5008,16 @@ Fixed:
   `failure` ends the wait as `deploy-failed` with the new `Cause` `soak-failed`. Tests in
   `scripts/deploy_tools/tests/` take the no-status fixture as the red half, and cover
   `pending`, `success`, `failure` and a status on another commit. `land.sh --help`,
-  `docs/landing.md` and `docs/flux-deploy-plane.md` change in D5.3b3. The read lands with
+  `docs/deploy/landing/landing.md` and `docs/deploy/flux-deploy-plane.md` change in D5.3b3. The read lands with
   the observe-only set's deletion, because before then the soak gates nothing. Open
   question 18 records the C6 change, and Verification, Rollback and Risks follow.
-- D5-C2-02: confirmed. *Scenario: daniel-box is dead* in `docs/break-glass.md` ends at
-  `./scripts/deploy.sh`, as does step 5 of `docs/longhorn-disaster-recovery.md`. R4's PR 7b
+- D5-C2-02: confirmed. *Scenario: daniel-box is dead* in `docs/recovery/break-glass.md` ends at
+  `./scripts/deploy.sh`, as does step 5 of `docs/recovery/longhorn-disaster-recovery.md`. R4's PR 7b
   writes the bootstrap section "unless D5 wrote it", so D5 now writes it. A new bootstrap
   drill PR, before the flux PR, carries R4's procedure, its renderer test and its kind
   drill (C8's first substitute). The flux PR adds *Bootstrapping Flux on a rebuilt
-  cluster* to `docs/flux-deploy-plane.md` and points `docs/break-glass.md`,
-  `docs/longhorn-disaster-recovery.md` and `docs/k3s-etcd-restore.md` at it, with a text
+  cluster* to `docs/deploy/flux-deploy-plane.md` and points `docs/recovery/break-glass.md`,
+  `docs/recovery/longhorn-disaster-recovery.md` and `docs/recovery/k3s-etcd-restore.md` at it, with a text
   test. Until the namespace PR, the section keeps a `./scripts/deploy.sh` step for the
   Namespace, and the namespace PR removes it. The procedure renders at `last-good`, as the
   finding asks. D5.1b rewrites the shed scenario: set `DEPLOY_HOLD`, suspend each
@@ -5098,7 +5098,7 @@ Fixed:
   two commands. The finding's root-only suspend is therefore met by never applying the root
   early, so from the flux PR on no D1 role variable is needed. The window before the flux PR
   is a cross-slice note to H1. Step 6's closure excludes `flux-deferred` and the root, with a
-  renderer test, and the two text tests over `docs/flux-deploy-plane.md` each read only their
+  renderer test, and the two text tests over `docs/deploy/flux-deploy-plane.md` each read only their
   own section. The drill gains a stateful fixture tag and a
   third job that applies the root first and must fail the claim check. A text test over the
   section fails on a root apply before the restores. The flux PR edits all three runbooks,
@@ -5207,7 +5207,7 @@ Refuted: none.
 ### Cross-slice follow-up (2026-10-12)
 
 - Cross-slice note from R3: the authelia flip rewrites step 4 of R3's rotation procedure in
-  `docs/secret-rotation.md` to the Flux path and keeps step 5's order.
+  `docs/deploy/secret-rotation.md` to the Flux path and keeps step 5's order.
 - Cross-slice note from H1: the flux PR waits on H1.7b, in the header and in step 29, rather
   than carrying H1's step 1 variant and step 7a.
 - Cross-slice note from R4 on the flux PR: step 29 names the prune of `flux-deferred` as the

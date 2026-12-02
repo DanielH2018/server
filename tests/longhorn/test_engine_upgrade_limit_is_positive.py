@@ -4,7 +4,7 @@
 Exit part 1 of the H1 plan needs every volume's engine to follow the manager after a Longhorn
 upgrade. At `0` Longhorn never upgrades an engine on its own, so each hop leaves the previous
 engine image referenced and the lag compounds across the ladder
-(`docs/longhorn-upgrade.md`, step 4). Upstream ships `0`; this repo sets `3` through
+(`docs/recovery/upgrades/longhorn-upgrade.md`, step 4). Upstream ships `0`; this repo sets `3` through
 `k3s_longhorn_concurrent_engine_upgrade`, so a defaults edit back to `0` is the regression.
 
 `_limit_offences` is the check, over `(role, doc)` pairs. The clean and flagged tests below are

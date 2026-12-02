@@ -26,11 +26,11 @@ FreshRSS with a small nginx feed-cache Deployment beside it
   the service down briefly. The feed cache is a one-replica `RollingUpdate`.
 - **The `freshrss-snapshot` Job snapshots `freshrss-config` before each revision applies**.
   The freshrss Kustomization depends on `freshrss-snapshot`, so a revision applies
-  only after the snapshot is ready; `docs/flux-deploy-plane.md` lists the Job's checks. A
+  only after the snapshot is ready; `docs/deploy/flux-deploy-plane.md` lists the Job's checks. A
   failed revision that changes freshrss writes the stateful hold, and `promote` does not reset
   `prod`, because a `:latest` digest swap may already have migrated the config volume. Nothing
   reverts the claim on its own: the operator follows the revert runbook in
-  `docs/volume-snapshot-drills.md`. `k8s_autodeploy: true` still lets Renovate automerge the
+  `docs/recovery/drills/volume-snapshot-drills.md`. `k8s_autodeploy: true` still lets Renovate automerge the
   digest bump.
 - **Its snapshot and rollout.** The `freshrss-snapshot` Job takes the pre-apply snapshot, and
   the Kustomization's `wait` holds the rollout. The `freshrss-feed-cache` entry in

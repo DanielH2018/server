@@ -28,7 +28,7 @@ systemd loads that unit:
     simulation must refuse it. Without it the green cases prove only that today's Depends
     resolve, never that the simulation can fail.
   * The fixture host (H7.15d): a third scratch clone takes a new host by the file list of
-    `docs/host-packages.md`, *Adding a host* (`fixture_host_case.py`). The offline build then
+    `docs/deploy/host-packages.md`, *Adding a host* (`fixture_host_case.py`). The offline build then
     renders, builds and simulates the install of that host's package on a container of its name.
 
 `run` prepares the clones, the kit and the seed once, then runs the cases concurrently, at
@@ -44,7 +44,7 @@ its local build, so a CI log says where a slow build spent its time. A container
 diagnostics print as they happen, outside the group's block.
 
 The cases read `systemctl show` after the run: the installer leaves the node's k3s unit disabled
-and stopped, because the operator starts it by hand (`docs/host-packages.md`). The install is a
+and stopped, because the operator starts it by hand (`docs/deploy/host-packages.md`). The install is a
 simulation, so a package's enable link never lands here. `hosts/lib/tests/bootstrap/test_bootstrap_host_k3s.py`
 reads the rendered links instead.
 
@@ -215,7 +215,7 @@ def stock_pins(cases, script: str, kit: Path, download=_download) -> None:
 
 
 def stock_kit(cases, clone: Path, kit: Path) -> Path:
-    """The break-glass kit for amd64, as `docs/break-glass.md`, item 8, lists it."""
+    """The break-glass kit for amd64, as `docs/recovery/break-glass.md`, item 8, lists it."""
     shutil.rmtree(kit, ignore_errors=True)
     kit.mkdir(parents=True)
     script = SCRIPT.read_text()

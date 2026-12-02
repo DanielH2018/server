@@ -282,7 +282,7 @@ def test_a_launch_that_cannot_take_the_lock_exits_8_naming_the_holder(tmp_path, 
 
 
 ALERTS = "scripts/diagnostics/probe_lib/alerts.py"
-LANDING_DOC = "docs/landing.md"
+LANDING_DOC = "docs/deploy/landing/landing.md"
 SOPS = "secrets/secrets.yml"
 HELD_BRANCH = "worktree-fanout-91"
 

@@ -183,11 +183,11 @@ worked case in *Verification*.
 - **Four places tie the hook to the CI test.**
     - The hook's docstring says the head path retires only when the `over_ceiling` lists
       are empty.
-    - `docs/claude-tooling.md` names `_doc_size.py:MAX_CHARS` in the hook's section.
+    - `docs/claude/claude-tooling.md` names `_doc_size.py:MAX_CHARS` in the hook's section.
     - It names it again in the facts-line paragraph, which G2's PR 4 deletes.
     - A docstring in `.claude/hooks/tests/test_facts_line.py` names
       `_doc_size.MAX_CHARS`. G2's PR 4 deletes that file.
-- **`docs/claude-tooling.md` quotes the budget, and no check re-derives the quote.** Its
+- **`docs/claude/claude-tooling.md` quotes the budget, and no check re-derives the quote.** Its
   hook section says "The payload is 7,500 chars" and "the 7,272 the preamble leaves".
   `tests/repo/test_docs_quote_current_values.py:ROWS` has one row for that page,
   for `RECENT_RESTART_SECONDS`.
@@ -336,7 +336,7 @@ The owner of the arithmetic is the hook and its library, so the report and the d
 cannot disagree. That disagreement is what #3245 found between `_doc_size.py` and the hook.
 
 **The tooling doc stops quoting the budget.** PR 1b replaces "The payload is 7,500 chars"
-and "the 7,272 the preamble leaves" in `docs/claude-tooling.md` with a pointer to the
+and "the 7,272 the preamble leaves" in `docs/claude/claude-tooling.md` with a pointer to the
 report's first line, which computes both. A row in `test_docs_quote_current_values.py:ROWS`
 was the alternative. Its readers take a bare integer literal by regex, and 7,272 is
 `INLINE_MAX_CHARS - len(_PREAMBLE)`, which no regex reads. The same PR's report paragraph
@@ -408,7 +408,7 @@ who runs the `homelab-review` grep finds it before flagging the missing gate.
 +    a # DECIDED block: no CI size gate, by operator ruling
  pyproject.toml
 -  "always::_doc_size.RoleDocNearCeiling"
- docs/claude-tooling.md
+ docs/claude/claude-tooling.md
 -  the 7,500 and 7,272 figures; both _doc_size.py:MAX_CHARS sentences
 +  the report paragraph, and a pointer to its budget line
  (optional, after G2's PR 2)
@@ -455,7 +455,7 @@ budget, and the report reads the hook's own constants.
       `try`, beside `-h`. Name `--report` in the docstring's usage paragraph, and rewrite
       the docstring's two "exits 0" sentences to exclude it.
     - Add the report tests to `test_inject_nested_docs_report.py`.
-    - Add the report's paragraph to the hook's section of `docs/claude-tooling.md`. It
+    - Add the report's paragraph to the hook's section of `docs/claude/claude-tooling.md`. It
       states that two heads in one command defer the second. Replace the 7,500 and 7,272
       figures in that section with a pointer to the report's first line.
     - The size test still stands, so the report starts life beside it. Every role doc then
@@ -474,7 +474,7 @@ budget, and the report reads the hook's own constants.
     - Change `_notice` to state the doc's own budget. Add its paired tests to
       `.claude/hooks/tests/instructions/test_inject_nested_docs_head.py`.
     - Rewrite the hook docstring sentence that ties the head path to `over_ceiling`.
-    - Rewrite both `_doc_size.py:MAX_CHARS` sentences in `docs/claude-tooling.md`, whether
+    - Rewrite both `_doc_size.py:MAX_CHARS` sentences in `docs/claude/claude-tooling.md`, whether
       or not G2's PR 4 has landed:
         - In the hook's section, "A role doc is held under that effective budget by
           `tests/_doc_size.py:MAX_CHARS`" becomes a pointer to `--report`, which
@@ -517,7 +517,7 @@ Exit criterion:
 uv run --no-sync python .claude/hooks/inject-nested-docs.py --report; echo "exit=$?"
 git grep -n -e _doc_size -e RoleDocNearCeiling -e OVER_CEILING \
   -- ':!docs/archive/' ':!docs/reference/' ':!docs/target-architecture/'
-git grep -n -e '7,272' -e '7,500 chars' -- docs/claude-tooling.md
+git grep -n -e '7,272' -e '7,500 chars' -- docs/claude/claude-tooling.md
 uv run pytest -q -p no:cacheprovider tests/repo/docs/test_role_claude_md.py \
   tests/repo/ratchets/test_module_length_ratchet.py .claude/hooks/tests
 ```
@@ -584,7 +584,7 @@ injection does not, and the ranking orders two fixture docs by read count.
 - **PR 1a** is a revert, made after any revert of PR 1b, which imports from the library.
   It moves `rule_globs` and `_header` back into the hook, which returns to 593 lines.
 - **PR 1b** is a revert, made after any revert of PR 2. It removes the CLI mode, its tests
-  and the report paragraph, and it restores the two figures in `docs/claude-tooling.md`.
+  and the report paragraph, and it restores the two figures in `docs/claude/claude-tooling.md`.
 - **PR 2** is a revert, and its cost grows every week PR 2 is live.
     - The revert restores `test_every_role_doc_is_inlined_whole`. That test weighs each
       role doc at its longest tracked trigger and fails a doc that does not fit, whatever
@@ -609,7 +609,7 @@ injection does not, and the ranking orders two fixture docs by read count.
 
 ## Risks
 
-Each risk is checked against `docs/failure-classes.md`.
+Each risk is checked against `docs/claude/review/failure-classes.md`.
 
 - **The operator rejects the reversal.** Then PR 2 never opens, and the exit criterion is
   not reached. PRs 1a and 1b still add a report that reads the hook's own arithmetic. Step
@@ -642,7 +642,7 @@ Each risk is checked against `docs/failure-classes.md`.
   with `git ls-files` patterns, and a rule's trigger comes from its `paths:` globs. The
   non-vacuity test fails when a pattern stops matching. A rule whose globs stop matching
   any tracked path prints as `none` instead of disappearing.
-- **Failure class 8, prose that asserts facts nothing re-derives.** `docs/claude-tooling.md`
+- **Failure class 8, prose that asserts facts nothing re-derives.** `docs/claude/claude-tooling.md`
   states 7,500 and 7,272, and no check reads that page for them. PR 1b replaces both figures
   with a pointer to the report's first line, which computes them. PR 2 moves the pin on the
   hook's constants into the hook's own tests rather than dropping it.
@@ -675,7 +675,7 @@ Each risk is checked against `docs/failure-classes.md`.
     - the report and exit-status tests, in `test_inject_nested_docs_report.py`;
     - the usage paragraph and the two "exits 0" sentences of `inject-nested-docs.py`'s
       docstring;
-    - the report's paragraph in `docs/claude-tooling.md`, and the pointer that replaces the
+    - the report's paragraph in `docs/claude/claude-tooling.md`, and the pointer that replaces the
       7,500 and 7,272 figures.
 - **PR 2:**
     - `test_role_claude_md.py`, its docstring and its `# DECIDED` block;
@@ -683,14 +683,14 @@ Each risk is checked against `docs/failure-classes.md`.
     - `inject-nested-docs.py`'s `_notice` and docstring;
     - the notice pair in `test_inject_nested_docs_head.py`;
     - the budget pin in `test_inject_nested_docs.py`;
-    - `docs/claude-tooling.md`: the `_doc_size.py:MAX_CHARS` sentence in the hook's
+    - `docs/claude/claude-tooling.md`: the `_doc_size.py:MAX_CHARS` sentence in the hook's
       section, and the one in the facts-line paragraph;
     - the docstring in `.claude/hooks/tests/test_facts_line.py`, if G2 has not deleted it;
     - the `static-ratchet-tests` comment in `prek.toml`.
 - **PR 3:**
     - the log and ranking tests;
     - the `report` bullet in `.claude/rules/facts.md`;
-    - the instructions-log paragraph in `docs/claude-tooling.md`.
+    - the instructions-log paragraph in `docs/claude/claude-tooling.md`.
 
 ## Complexity delta
 
@@ -699,7 +699,7 @@ Each risk is checked against `docs/failure-classes.md`.
     - about 170 lines of `test_role_claude_md.py`;
     - one `filterwarnings` exception;
     - the `over_ceiling` recorded-count convention;
-    - two budget figures quoted in `docs/claude-tooling.md`.
+    - two budget figures quoted in `docs/claude/claude-tooling.md`.
 - **Added:**
     - one hook library module of about 140 lines, of which about 35 move from the hook.
       It holds `inline_margins` and the `--report` walk;
@@ -744,7 +744,7 @@ Findings raised, and what this revision did with each. All eight were fixed, and
 refuted. Each was checked against the tree at `70591c307` before the fix.
 
 - **G4-R1-01 (high): the exit criterion fails if G4 lands before G2's PR 4.** Fixed.
-  `git grep` printed `docs/claude-tooling.md`'s facts-line sentence naming
+  `git grep` printed `docs/claude/claude-tooling.md`'s facts-line sentence naming
   `_doc_size.py:MAX_CHARS`. PR 2 now rewrites that sentence whether or not G2 has landed.
   The conditional is gone from *Steps* and *Tests and docs*.
 - **G4-R1-02 (high): the plan reverses two operator rulings without naming them.** Fixed.
@@ -777,7 +777,7 @@ refuted. Each was checked against the tree at `70591c307` before the fix.
   the shape of the chosen pairs does not change. The edge is reported to G2 and to the
   contracts owner, since neither file is this slice's to edit.
 - **G4-R1-08 (medium): Risks miss failure classes 8 and 4.** Fixed.
-  `docs/failure-classes.md` confirms both class numbers. PR 2 moves the 7,500 and 7,272 pin
+  `docs/claude/review/failure-classes.md` confirms both class numbers. PR 2 moves the 7,500 and 7,272 pin
   into `test_inject_nested_docs.py`, and the report prints its computed budgets. *Risks*
   names both classes.
 
@@ -831,8 +831,8 @@ was refuted. Each was checked against the tree at `70591c307` before the fix.
     - PR 2 does not regenerate `docs/reference/decisions.md`. The docs-refresh cron stages
       `docs/reference/` (`.claude/rules/generated-docs.md`) and regenerates the page from
       the marker.
-- **G4-R2-06 (medium): nothing re-derives the 7,500 and 7,272 in `docs/claude-tooling.md`.**
-  Fixed. `test_docs_quote_current_values.py:ROWS` has a row for `docs/claude-tooling.md` only
+- **G4-R2-06 (medium): nothing re-derives the 7,500 and 7,272 in `docs/claude/claude-tooling.md`.**
+  Fixed. `test_docs_quote_current_values.py:ROWS` has a row for `docs/claude/claude-tooling.md` only
   for `RECENT_RESTART_SECONDS`. Its `_python_constant` reader takes a bare integer literal by
   regex, and 7,272 is computed from `_PREAMBLE`. PR 1b therefore replaces both figures with a
   pointer to the report's first line. *Design*, *Verification* and the failure-class-8 risk

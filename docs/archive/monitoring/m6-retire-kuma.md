@@ -3245,8 +3245,8 @@ nothing changed there. Their C-1a halves, `format_kuma` and the `KUMA_QUERY` arm
 `scripts/diagnostics/probe_lib/monitors.py`, wait for C-1a.
 
 **Files B-7 did not reword.** About 35 hand-written `docs/` pages still name Kuma, among them
-`docs/monitor-bridge-checks.md`, `docs/k3s-node-plane-crons-and-incidents.md` and
-`docs/healthchecks-io-deadman.md`. Item 8 does not list them, and no other M6 PR row does.
+`docs/monitoring/observability/monitor-bridge-checks.md`, `docs/hosts/k3s-node-plane-crons-and-incidents.md` and
+`docs/monitoring/alerting/healthchecks-io-deadman.md`. Item 8 does not list them, and no other M6 PR row does.
 [#7056](https://github.com/DanielH2018/server/issues/7056) tracks the sweep, after C-1 and C-3a.
 
 `k8s/roles/monitor-bridge/files/bridge/common.py` is one of the files #6821 names. Two of
@@ -3653,7 +3653,7 @@ push-token secret remains.
       `pi_publishers` in `templates/env-secret.yaml.j2`) under a down streak. Its marker reads
       `DECIDED TCP connect is the whole signal`. No PromQL rule expresses that arm.
       Its test `test_dead_port_is_named_with_the_recreate_hint`, in `test_check_pi.py`, is the
-      detector for row 6 of `docs/failure-classes.md`.
+      detector for row 6 of `docs/claude/review/failure-classes.md`.
     - **15 read other sources:**
         - 4 behind the WAN gate: `discord`, `r2_usage`, `cloudflare_ips_drift` and
           `healthchecks_drift`.
@@ -3800,7 +3800,7 @@ orders these steps inside Flux:
   role once the prune has reached the cluster. Two other forms were rejected:
     - The Ansible tombstone this plan used before #5821. The tombstone ConfigMap existed only
       to satisfy the `k8s/manifests` prune guard, which never runs for a flux-owned tag. A
-      flux-owned tag may render an empty directory (`docs/flux-deploy-plane.md`, *Retiring a
+      flux-owned tag may render an empty directory (`docs/deploy/flux-deploy-plane.md`, *Retiring a
       flux-owned service*).
     - A handback, `owner: released` and then Ansible's removal. `deletionPolicy: Orphan`
       leaves every object serving with no writer, and arm 4 refuses a flux-owned name in
@@ -3937,7 +3937,7 @@ PR follows a read that the tile is gone.
       `netpol-baseline/tasks/main.yml` also fails the play for an active row whose Service has
       no ready endpoint. That task is `when: not k8s_no_mutate`, so a `--dry-run` skips it.
 - **Healthchecks.io.** `uptime-kuma-alive` is pinged by `longhorn-backup-health.sh.j2` with its
-  Kuma push's status (`docs/healthchecks-io-deadman.md`, *Watching the spine itself*). Its
+  Kuma push's status (`docs/monitoring/alerting/healthchecks-io-deadman.md`, *Watching the spine itself*). Its
   consumers: `monitor-bridge/defaults/main.yml:monitor_bridge_healthchecks_expected` (read by
   the `healthchecks_drift` row), the deadman rows in `scripts/docs/fragment_renderers.py`, and
   the tests `scripts/docs/tests/test_fragments_storage.py`,
@@ -5066,7 +5066,7 @@ reach A6-7a, fail the bijection test and lose its only pager.
       `pi_plane.py` derives from `prometheus.yaml.j2`, or whose `service` is a Pi container
       (B8's `PiPortDead` targets). The flag's help text changes with it.
     - **The docs that point readers at `kuma-drift` change in B-2**, not B-7: the root
-      `CLAUDE.md` *Claude Tooling* bullet, `docs/claude-tooling.md`, and the `kuma-drift` steps
+      `CLAUDE.md` *Claude Tooling* bullet, `docs/claude/claude-tooling.md`, and the `kuma-drift` steps
       in `.claude/skills/add-secret/SKILL.md`. The facts lint's `vanished-identifier` rule
       flags a backticked `kuma-drift` once B-2 removes it from the code, so B-2 cannot land
       without them.
@@ -5112,7 +5112,7 @@ reach A6-7a, fail the bijection test and lose its only pager.
     - **The state.** The first poll on the new code drops every `kuma:` key from
       `poll-state.json` and opens no episode for it. Without that step, a Kuma key that
       was down stays down for good, because no source can recover it any more.
-    - **The docs.** *Slice 2: the poller* in `docs/claude-agent-user.md`, the poller's
+    - **The docs.** *Slice 2: the poller* in `docs/claude/sessions/claude-agent-user.md`, the poller's
       module docstring, and the component's `CLAUDE.md` describe one input.
     - **Order.** B-10 lands after Phase A, when every Kuma pager has an `ALERTS` rule, so the
       `ALERTS` path sees each fall the Kuma path saw. It lands before C-1a, which deletes
@@ -5198,7 +5198,7 @@ here. C-1 waits for the operator's acceptance.
    quoted `'uptime-kuma'`, because an unquoted YAML value such as `service: uptime-kuma` is a
    reader too. C-1b handles any other hit first.
 
-   C-1b is the first of D2's two retirement PRs (`docs/flux-deploy-plane.md`, *Retiring a
+   C-1b is the first of D2's two retirement PRs (`docs/deploy/flux-deploy-plane.md`, *Retiring a
    flux-owned service*). Its scope:
     - Delete the seven templates. The render of the `uptime-kuma` tag then holds only the
       two claims, and Flux prunes every other object the render drops. No tombstone is
@@ -6006,7 +6006,7 @@ M4's rules.
   that only adds `RETIRED` fails prek and CI. Mitigation: the four-part token commit in
   *Steps*, with `audit --check` quoted.
 - **Class 6, restart is not recreate.** Its one detector is `pi_pressure`'s port arm. B8
-  replaces it with `PiPortDead`, and `docs/failure-classes.md` row 6 moves to that rule's
+  replaces it with `PiPortDead`, and `docs/claude/review/failure-classes.md` row 6 moves to that rule's
   firing case in the same PR, so `tests/repo/test_failure_class_detectors.py` keeps
   resolving.
 - **The renderer refuses an emptied role.** C-1b empties a flux-owned role, and the renderer
@@ -6063,7 +6063,7 @@ timers or entry regenerates its glance block with `scripts/docs/gen_role_glance.
 - **Each Phase A batch.**
     - The shadow PR: its rule tests.
     - Cutover-a (A) or Cutover-1a (B): deletes `test_kuma_static_monitors.py`'s expectations
-      for its tiles, and its rows in `docs/monitor-bridge-checks.md`.
+      for its tiles, and its rows in `docs/monitoring/observability/monitor-bridge-checks.md`.
     - Cutover-b (A) or Cutover-1b (B): updates the promtool cases that assert `shadow`.
     - Cutover-a (A) or Cutover-2 (B): deletes the producer's tests for the push.
     - The token PR: `secrets/secret_rotation.yml`, `RETIRED`, and the regenerated rotation
@@ -6085,14 +6085,14 @@ timers or entry regenerates its glance block with `scripts/docs/gen_role_glance.
   each, A1's included, and loses `KumaDown`'s in C-1.
 - **A7.** The shadow PR: the census entry in `test_loki_stream_labels.py` and the moved
   `DECIDED stays at 20` marker. Cutover-a: `test_check_loki.py`'s `workload_log_errors` test
-  and the `LOG_ERROR_*` cases go with their subject, and `docs/monitor-bridge-checks.md` and
-  `docs/monitor-bridge-internals.md` lose the row.
+  and the `LOG_ERROR_*` cases go with their subject, and `docs/monitoring/observability/monitor-bridge-checks.md` and
+  `docs/monitoring/observability/monitor-bridge-internals.md` lose the row.
 - **A6-7a.** `scripts/docs/tests/test_fragments_bridge.py`,
   `k8s/roles/uptime-kuma/tests/test_status_page_groups.py`, the row-needs-a-tile check
   in `test_kuma_static_monitors.py`, the `CHECKS`-loop fixtures in
   `scripts/diagnostics/tests/test_probe_monitors.py`, and the bijection test. The monitor-bridge
   `CLAUDE.md` (*Gates and hysteresis*, `bridge/streaks.py`) and
-  `docs/monitor-bridge-internals.md` are rewritten for the exporter. The `bridge-gate-sets`
+  `docs/monitoring/observability/monitor-bridge-internals.md` are rewritten for the exporter. The `bridge-gate-sets`
   fragment regenerates.
 - **A6-7a, the readers.** The registry tests, such as `test_check_cli.py`, build `Check`
   without a token, and the config tests drop `KUMA_URL` and `GRACE_CYCLES`.
@@ -6100,14 +6100,14 @@ timers or entry regenerates its glance block with `scripts/docs/gen_role_glance.
   cases. The run-loop export test drops its push assertions.
 - **A6-7r.** *The run loop after `gates.py`* lists its tests. The monitor-bridge `CLAUDE.md`
   *Gates and hysteresis* section, its *Module layout* sentence on `gates.py`, and
-  `docs/monitor-bridge-internals.md` drop `gates.py` in the same PR. `docs/monitor-bridge-checks.md`
+  `docs/monitoring/observability/monitor-bridge-internals.md` drop `gates.py` in the same PR. `docs/monitoring/observability/monitor-bridge-checks.md`
   loses its `gates.py` references. The `bridge-gate-sets` fragment regenerates.
 - **A6-8.** `k8s/roles/monitor-bridge/tests/test_check_table.py` and
   `test_fragments_bridge.py`.
 - **B0.** A test of the shared library, in the existing setup tests, and the
   `always`-tagged copy task and stamp in `initial_setup/tasks/crons.yml` that install it, with
   the test that finds the copy task by name (*B0, B5, B7 and B8*).
-- **B1 Cutover-2.** The five `uptime-kuma-alive` tests, `docs/healthchecks-io-deadman.md`, and
+- **B1 Cutover-2.** The five `uptime-kuma-alive` tests, `docs/monitoring/alerting/healthchecks-io-deadman.md`, and
   the regenerated `deadman-cadences` and `deadman-graces` fragments. `longhorn-backup-health`
   leaves `HC_ROUTED_TAGS`, which keeps
   `test_hc_routed_tags_are_exactly_the_scripts_that_read_kuma_push_ok` green.
@@ -6126,16 +6126,16 @@ timers or entry regenerates its glance block with `scripts/docs/gen_role_glance.
   group and its `for:` from the row's `gate` column.
 - **B7.** The census entry in `test_loki_stream_labels.py` for the cloudflare-ddns selector.
   autofix-bridge's Cutover-2 drops the `kuma_push.py` staging entry and its `CLAUDE.md` line.
-- **B8.** `test_check_pi.py`'s port cases go with `with_pi_ports`. `docs/failure-classes.md`
+- **B8.** `test_check_pi.py`'s port cases go with `with_pi_ports`. `docs/claude/review/failure-classes.md`
   row 6 cites `PiPortDead`'s firing case in the `observability` rule tests.
 - **B-1.** The `health_alerts.py` fixtures in `scripts/diagnostics/tests/`.
 - **B-2.** `scripts/diagnostics/tests/test_probe_monitors.py` is rewritten, and
   `test_kuma_live.py` and `test_probe_monitors_gates.py` are deleted. `test_postflight.py`
-  changes with it. `docs/failure-classes.md` row 3 loses its `kuma-drift` detector
+  changes with it. `docs/claude/review/failure-classes.md` row 3 loses its `kuma-drift` detector
   (`test_kuma_drift_reports_a_declared_monitor_that_is_not_live`, in
   `test_probe_monitors.py`). Its replacement detector is `BridgeCheckStale`'s missing-row
   firing case. `test_probe_registry.py` and `test_probe_pi_plane.py` lose their `kuma-drift`
-  cases. The root `CLAUDE.md` *Claude Tooling* bullet, `docs/claude-tooling.md` and the
+  cases. The root `CLAUDE.md` *Claude Tooling* bullet, `docs/claude/claude-tooling.md` and the
   add-secret skill's `kuma-drift` steps change here.
 - **B-4.** `test_homepage_block_label_overrides.py`.
 - **B-6a.** The render test, in `tests/services/` beside
@@ -6169,7 +6169,7 @@ timers or entry regenerates its glance block with `scripts/docs/gen_role_glance.
       the old one.
     - C-4a: `test_kuma_ingress_monitors.py` (in `tests/services/`) is renamed with its
       filter, and `scripts/deploy_tools/tests/test_narrow_containers_fields.py` gains the row.
-    - `docs/healthchecks-io-deadman.md` keeps no `uptime-kuma-alive` row (B1 removed it).
+    - `docs/monitoring/alerting/healthchecks-io-deadman.md` keeps no `uptime-kuma-alive` row (B1 removed it).
     - `docs/uptime-kuma-autokuma-record.md` gains a `**HISTORY —` header paragraph and stays.
     - C-6: the census row in `tests/repo/test_census_rows_text.py`.
     - C-7: `test_loki_stream_labels.py` keeps its source and its named member. The
@@ -6543,7 +6543,7 @@ Raised: 4 high, 5 medium. Fixed: 9, two of them in part. Refuted in part: 2.
   `--tags k3s`.
 - **M6-C1-08 (medium)** B-2 deletes `kuma-drift`, but the docs that point readers to it change
   only in B-7. **Fixed in part, refuted in part.** The root `CLAUDE.md` bullet,
-  `docs/claude-tooling.md` and the add-secret skill's steps moved into B-2, with
+  `docs/claude/claude-tooling.md` and the add-secret skill's steps moved into B-2, with
   `fact_status.py verify`. G2's PR 3 has since retired the lock, and #7231 removed this step. The facts lint's `vanished-identifier` rule would block B-2
   without them. `cli_parser.py`, `subcommands.py` and `pi_plane.py` joined B-2's scope.
   Refuted: `monitors` carries no `--pi` at `70591c307`. `probe_lib/cli_parser.py` adds `--pi`

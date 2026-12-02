@@ -8,7 +8,7 @@
 
 **Tech Stack:** k3s + kube-router netpol controller, Ansible (`roles/k8s/manifests`), Jinja2 manifests, alpine probe Jobs.
 
-**Spec:** `docs/networkpolicy-default-deny.md` · **Prior slice:** `docs/archive/networkpolicy/default-deny-plan.md`
+**Spec:** `docs/adr/background/networkpolicy-default-deny.md` · **Prior slice:** `docs/archive/networkpolicy/default-deny-plan.md`
 
 ## Scope
 
@@ -505,7 +505,7 @@ If step 2 or 3 required adding the node ipBlocks, commit that separately with a 
 
 ### Task 5: Record what the deploy settled
 
-**Files:** Modify `docs/networkpolicy-default-deny.md`
+**Files:** Modify `docs/adr/background/networkpolicy-default-deny.md`
 
 - [ ] **Step 1: Record the host-origin answer**
 

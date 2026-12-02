@@ -27,10 +27,10 @@ conventions.
   it takes the service down briefly.
 - **The `sonarr-snapshot` Job snapshots `sonarr-config` before each revision applies**.
   The sonarr Kustomization depends on `sonarr-snapshot`, so a revision applies only
-  after the snapshot is ready; `docs/flux-deploy-plane.md` lists the Job's checks. A failed
+  after the snapshot is ready; `docs/deploy/flux-deploy-plane.md` lists the Job's checks. A failed
   revision that changes sonarr writes the stateful hold, and `promote` does not reset `prod`,
   because the failed image may already have migrated the database. Nothing reverts the claim
-  on its own: the operator follows the revert runbook in `docs/volume-snapshot-drills.md`.
+  on its own: the operator follows the revert runbook in `docs/recovery/drills/volume-snapshot-drills.md`.
 - **The Sonarr pin is the v5 beta, and its bumps are never automerged.** LinuxServer publishes
   v5 as `develop-5.0.0.N-lsNN`. A renovate.json rule matches only that channel and major, so a
   v4 tag is never offered, and a bump waits for a tick on the dependency dashboard.
@@ -110,7 +110,7 @@ profiles and drops their old columns. A rollback to v4 therefore puts back the v
 image together. Every step is operator-only.
 
 1. Suspend `sonarr-snapshot`, then `sonarr`, with the command in step 1 of
-   `docs/volume-snapshot-drills.md`, *Branch 1*. On a stateful hold, follow that runbook
+   `docs/recovery/drills/volume-snapshot-drills.md`, *Branch 1*. On a stateful hold, follow that runbook
    instead of the steps below.
 
 2. Take the digest8 from the pre-v5 snapshot's name. The move to v5 applied on 2026-11-25

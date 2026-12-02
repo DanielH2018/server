@@ -10,8 +10,8 @@ import re
 from docs.fragments_lib import fragments_bridge as fb
 from lib.repo_paths import REPO
 
-CHECKS_PAGE = REPO / "docs" / "monitor-bridge-checks.md"
-INTERNALS_PAGE = REPO / "docs" / "monitor-bridge-internals.md"
+CHECKS_PAGE = REPO / "docs" / "monitoring/observability/monitor-bridge-checks.md"
+INTERNALS_PAGE = REPO / "docs" / "monitoring/observability/monitor-bridge-internals.md"
 
 # --- renderers, against literals ------------------------------------------------------------
 

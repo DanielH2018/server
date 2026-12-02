@@ -179,7 +179,7 @@ def test_exactly_the_fenced_roles_carry_the_baseline_label() -> None:
         f"  missing (silently unfenced, and the probe would not notice): {missing}\n"
         f"  unexpected (fenced without a probe proving its callers still work): {extra}\n"
         "Update SLICE_1_ROLES/SLICE_2_ROLES/SLICE_3_WORKLOADS/SLICE_4_WORKLOADS together with "
-        "docs/networkpolicy-default-deny.md when the rollout moves to the next slice."
+        "docs/adr/background/networkpolicy-default-deny.md when the rollout moves to the next slice."
     )
 
 

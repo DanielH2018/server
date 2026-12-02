@@ -132,7 +132,7 @@ The exit criterion is four observations, in this order, all on the Pi:
    wait queries once before it applies its 45-minute rule, so that query settles it.
 
 The operator reads the on-host half of observations 1 to 3, because no agent has a login on
-the Pi (`docs/claude-agent-user.md`, *What the `claude` user cannot do*). An agent reads the
+the Pi (`docs/claude/sessions/claude-agent-user.md`, *What the `claude` user cannot do*). An agent reads the
 Prometheus half.
 
 Before any of those, one gate: a later package version adds a `Depends`, and the updater
@@ -176,7 +176,7 @@ installs it. Until that gate passes, the Pi's updater runs only when the operato
   and `*.socket.j2` under `k8s/roles/`. Its module docstring says it exists because a
   typo'd directive key otherwise reaches a live host. In `prek.toml`, the `files` selectors of
   `validate-unit-templates` and `validate-shell-templates` both start `^(k8s/roles/`.
-- **The Pi decrypts nothing.** `docs/break-glass.md` records that the Pi's age key was removed
+- **The Pi decrypts nothing.** `docs/recovery/break-glass.md` records that the Pi's age key was removed
   from `secrets/.sops.yaml` on 2026-10-03, because the Pi is driven over ssh and never decrypts.
   `secrets/.sops.yaml` lists three recipients: daniel-box, daniel-server and an off-box
   recovery key.
@@ -226,7 +226,7 @@ installs it. Until that gate passes, the Pi's updater runs only when the operato
   `has_gitops: false` in `inventory/host_vars/daniel-pi.yml`, and the `optimize_pi`
   docs give `uv run ansible-playbook ansible/initial_setup.yml --tags optimize_pi -e
   target=daniel-pi`. The play's `load_secrets` pre_task decrypts. The `claude` user has no age
-  key and no login on the Pi (`docs/claude-agent-user.md`).
+  key and no login on the Pi (`docs/claude/sessions/claude-agent-user.md`).
 - **`land.sh` finishes a PR that reaches no tag before it waits on anything.**
   `scripts/deploy_tools/land_lib/pipeline.py:_step_resolve` calls
   `classify.py:shortcut_if_nothing`. That function finishes `nothing-to-deploy` when the PR has
@@ -297,7 +297,7 @@ installs it. Until that gate passes, the Pi's updater runs only when the operato
   host's address instead of reading `server_ip`. Prose in `.md` files is exempt. Its
   `SCAN_ROOTS` holds no `hosts` and its `SCAN_SUFFIXES` holds no `.sh`. `git grep -lE` for
   the seven guarded addresses over `*.sh` and `*.sh.j2` printed nothing at `70591c307`.
-- **The Pi's disarm walkthrough is written for the cron.** `docs/pi-host-tuning-record.md`,
+- **The Pi's disarm walkthrough is written for the cron.** `docs/hosts/pi-host-tuning-record.md`,
   *Disarming it*, applies `--tags recovery-health` and reads the result with
   `crontab -l -u <sys_user>`. The same page calls each heartbeat a cron.
 - **No check holds a host script to Python 3.12.** Ubuntu 24.04's `/usr/bin/python3` is 3.12.
@@ -759,7 +759,7 @@ returns at once and the postinst ignores its result. The updater reads the recor
 
 ### Host-plane holds and stop levers
 
-Each lever stops promotion at a different scope. `docs/host-packages.md` is the runbook for
+Each lever stops promotion at a different scope. `docs/deploy/host-packages.md` is the runbook for
 all three. PR H3.4b creates it with the deployer-hold procedure, and H3.5b completes it.
 
 - **Per host, automatic.** A failed reconcile makes the updater write
@@ -829,7 +829,7 @@ Each run does these steps:
 4. Choose the commit to build. The fetched tip must descend, by first parent, from the last
    commit the builder built, which it reads from its own state. Otherwise nothing is built,
    and the run fails (step 8). A rewritten master is the usual cause, and
-   `docs/host-packages.md` has the reset. The builder then walks first-parent from the tip
+   `docs/deploy/host-packages.md` has the reset. The builder then walks first-parent from the tip
    back to that last built commit, at most the walk bound in `config.env`. The role renders
    that bound from `gitops_deploy_ci_ancestor_walk_max`, the bound
    `deploy_phases.py:_newest_green_ancestor` uses. It takes the newest commit in the walk
@@ -950,7 +950,7 @@ concentration.
 
 **Recovering from a revoked archive key.** `Valid-Until` bounds how long a host accepts an
 old index signed by a working key. It does not help once the key itself is revoked,
-because whoever holds the revoked key can sign a fresh `Release`. `docs/host-packages.md`
+because whoever holds the revoked key can sign a fresh `Release`. `docs/deploy/host-packages.md`
 carries this procedure from H3.5b. Each host step runs from a LAN session and is
 **operator-only**:
 
@@ -1217,7 +1217,7 @@ The reader fails later, often on a host the move did not touch.
       and asserts its absence. The fallback is a runbook step, in the same PR, that
       hand-applies `initial_setup.yml --tags homelab_builder` after any change to either
       key. That step is **operator-only**, because the apply decrypts.
-    - The same PR repoints the runbook procedure in `docs/host-packages.md` that matches
+    - The same PR repoints the runbook procedure in `docs/deploy/host-packages.md` that matches
       the context list to a renamed CI job (H3.5b) to `ci_required_contexts`, and names
       the replacement step there.
 - **The builder role's other pieces.** `homelab_builder` holds these until H7.14 moves the
@@ -1235,7 +1235,7 @@ The reader fails later, often on a host the move did not touch.
       signer's GnuPG home on every apply. With the file absent, builder step 6 refuses
       every `homelab-updater` build with `reason="keyring"`, so a rebuilt daniel-box whose
       package lacks the writer publishes nothing. A break-glass restore of the signing key
-      (`docs/break-glass.md`, H3.4b) ends with a run of that writer, so the file names the
+      (`docs/recovery/break-glass.md`, H3.4b) ends with a run of that writer, so the file names the
       restored key.
 - **The Pi's textfile directory.** H3.6's `optimize_pi` task is its only creator on the Pi,
   at owner root, group `sys_user`, mode 2775. The updater exits non-zero without it and
@@ -1319,9 +1319,9 @@ daniel-pi: homelab-updater.timer ─▶ apt-get install homelab-updater homelab-
   k8s/roles/monitor-bridge/files/gates.py                           (host_packages in EXPORTER_DEPENDENT)
   tests/repo/test_lan_facts_have_one_source.py (+ hosts, .sh, the bootstrap row)
   hosts/tests/test_setup_cron_roles_have_a_contract.py  (optimize_pi named member retired, H3.8b)
-+ docs/host-packages.md                                (the runbook, H3.4b and H3.5b)
++ docs/deploy/host-packages.md                                (the runbook, H3.4b and H3.5b)
   mkdocs.yml                                           (+ the runbook's nav entry, H3.4b)
-  docs/pi-host-tuning-record.md                        (heartbeats and disarm on the package path)
+  docs/hosts/pi-host-tuning-record.md                        (heartbeats and disarm on the package path)
   .gitignore                                           (+ !/hosts)
 ```
 
@@ -1445,7 +1445,7 @@ says otherwise.
         - Add the teardown arm. It stops and removes the role's units, the ufw rule and
           `/var/lib/homelab-builder/`. It never touches `/var/lib/homelab-signer/`, so the
           key every host trusts survives a disarm.
-        - Create `docs/host-packages.md` with its first procedure: clearing a deployer hold
+        - Create `docs/deploy/host-packages.md` with its first procedure: clearing a deployer hold
           that a failed `homelab_builder` or `gitops_deploy` apply wrote (*Rollback*, H3.4b
           to H3.5b). Add its `mkdocs.yml` nav entry beside `The GitOps pipeline:
           gitops-pipeline.md`.
@@ -1522,7 +1522,7 @@ says otherwise.
         - Add the signer's refusal rule, `Valid-Until`, the daily re-sign arm, and the
           signer unit's sandboxing directives, `PrivateNetwork=yes` included.
         - Extend the autonomous-role contract with the signer and the hold.
-        - Complete the runbook `docs/host-packages.md` (*Tests and docs*, H3.4b to H3.5c).
+        - Complete the runbook `docs/deploy/host-packages.md` (*Tests and docs*, H3.4b to H3.5c).
     - **H3.5c, page on the builder.** It carries the two builder arms. The host arms are
       H3.5d's rules. It takes one of two forms. The form depends on
       whether M6's A1 shadow PR is on master when H3.5c merges (*Open questions* 8). A
@@ -1849,7 +1849,7 @@ says otherwise.
     is the threshold in *Risks*, apt memory. **Verdict, 2026-11-02: the fallback applies.**
     [#5206](https://github.com/DanielH2018/server/issues/5206) measured the common path at a
     114 MB cgroup peak, above the 95 MB `apt-get -d dist-upgrade` baseline and far above a
-    quarter of it. `docs/pi-host-tuning-record.md` *Updater memory peaks (H3.6)* has the
+    quarter of it. `docs/hosts/pi-host-tuning-record.md` *Updater memory peaks (H3.6)* has the
     figures. [#6911](https://github.com/DanielH2018/server/issues/6911) took the fallback,
     and every change below lands in one PR, because each half alone leaves the rollout or
     the paging wrong:
@@ -2167,12 +2167,12 @@ follow-up and H3.8b each publish a new Pi version before H3.9b arms the timer.
   the keyring from `homelab-updater`'s render, and builder step 6 refuses every build with
   `reason="keyring"`. That fails closed: nothing is published, `OnFailure=` posts once, and
   the builder arm pages once the lag bound passes. Replace the key through the rotation in
-  `docs/break-glass.md` instead.
+  `docs/recovery/break-glass.md` instead.
 - **A failed tick apply of `homelab_builder` or `gitops_deploy` (H3.4b to H3.5b).** Every
   broad arm of the deployer is forward-only, so the failure writes `hold_sha` and a
   `hold_plane` entry and leaves the tree merged. `land.sh` then reports `deploy-failed` for
   every session's landing until the hold clears. The clear path, which
-  `docs/host-packages.md` carries from H3.4b:
+  `docs/deploy/host-packages.md` carries from H3.4b:
     1. Merge a fix, or the disarm below, as its own PR. The tick applies that role, and an
        apply covering every held plane clears `hold_sha` with no further step.
     2. If that apply fails too, read `hold_plane` and the host's `owed.jsonl` for every plane
@@ -2194,7 +2194,7 @@ follow-up and H3.8b each publish a new Pi version before H3.9b arms the timer.
   deployer once more. Hosts keep their installed packages, and apt reports the source as
   unreachable. Each host's updater then fails at step 3, so after H3.9c a disarm fires
   `HostUpdateStale` for the Pi once its limit passes. That page is the signal that no
-  host is updating, and it stays until the builder is re-armed. Rotating the key is a separate procedure in `docs/break-glass.md`.
+  host is updating, and it stays until the builder is re-armed. Rotating the key is a separate procedure in `docs/recovery/break-glass.md`.
   Reverting H3.5a's `deploy_cross_role.py` rows goes in the PR that removes the role's
   imports and its `config.env` read of the `gitops_deploy` defaults, so the table and the
   tree stay equal.
@@ -2274,7 +2274,7 @@ follow-up and H3.8b each publish a new Pi version before H3.9b arms the timer.
       its full `apt-get update` path.
     - On the Pi, systemd 255's summary under-reports the peak by two orders of magnitude.
       The measured figures come from the unit's own `memory.peak`, read inside the unit,
-      and `docs/pi-host-tuning-record.md` gives the command.
+      and `docs/hosts/pi-host-tuning-record.md` gives the command.
     - The baseline is re-measured this way because the recorded 57 MB is a process RSS. A
       cgroup peak can also count page cache, so the two figures are not comparable.
     - The fallback applies when the install or full-update path peaks above the re-measured
@@ -2311,7 +2311,7 @@ follow-up and H3.8b each publish a new Pi version before H3.9b arms the timer.
       without going through master, so the signing key adds nothing to its reach. While
       agent sessions still run as `ubuntu`, only the session hooks keep them from the key,
       as they do from root. Retiring those sessions is slice 6 of the move to the `claude`
-      user (`docs/claude-agent-user.md`).
+      user (`docs/claude/sessions/claude-agent-user.md`).
 - **daniel-box holds the builder, the signer and the repository.** A daniel-box outage
   stops publishing, every host keeps its installed version, and `HostUpdateStale` fires
   for each host once its limit passes. The break-glass copy of the key is the off-box
@@ -2407,7 +2407,7 @@ follow-up and H3.8b each publish a new Pi version before H3.9b arms the timer.
       literal, and the component defaults layer beneath `host_vars`;
     - a test of the `render_context` keyword in `scripts/lib/tests/`;
     - the `testpaths` entry;
-    - `docs/homelab-render.md` gains a host-mode section.
+    - `docs/deploy/homelab-render.md` gains a host-mode section.
 - **H3.2a:** `hosts/lib/tests/` covers the updater, its fetch-failure arm, both
   `--clear-hold` levers, the maintainer-script lint and the timeout inequality.
 - **H3.2b:** `hosts/lib/tests/` covers reconcile and the 3.12 syntax check.
@@ -2422,7 +2422,7 @@ follow-up and H3.8b each publish a new Pi version before H3.9b arms the timer.
     - `scripts/renderer/tests/test_renderer_host_manifest.py` holds the manifest cases, one
       parsed by reconcile's `parse_manifest`;
     - the two-writer census gains the legacy join and its red fixture;
-    - `docs/homelab-render.md`'s host-mode section documents `units:`, `legacy:` and the
+    - `docs/deploy/homelab-render.md`'s host-mode section documents `units:`, `legacy:` and the
       manifest.
 - **H3.3a:**
     - `KNOWN_JOBS` in `tests/repo/test_every_ci_job_is_gated.py` gains
@@ -2452,9 +2452,9 @@ follow-up and H3.8b each publish a new Pi version before H3.9b arms the timer.
     - the `gitops_deploy/defaults/main.yml` row naming `homelab_builder` in the same table,
       which that file's defaults-read census requires, and the `config.env` render test
       that holds `CI_CONTEXTS` equal to `gitops_deploy_ci_contexts` (H3.5a);
-    - `docs/break-glass.md` gains where the signing key lives, how to restore it, and how to
+    - `docs/recovery/break-glass.md` gains where the signing key lives, how to restore it, and how to
       rotate it (H3.4b);
-    - `docs/host-packages.md`, the runbook, and its `mkdocs.yml` nav entry, both created in
+    - `docs/deploy/host-packages.md`, the runbook, and its `mkdocs.yml` nav entry, both created in
       H3.4b with the clear path for a deployer hold that a failed `homelab_builder` or
       `gitops_deploy` apply wrote (*Rollback*);
     - the shared-package render test names the keyring path as a member of
@@ -2477,8 +2477,8 @@ follow-up and H3.8b each publish a new Pi version before H3.9b arms the timer.
     - the `host_packages` row's red and green pairs in
       `k8s/roles/monitor-bridge/tests/`, the builder arms and the `node` suppression
       pair included, the limit test beside the renderer's tests, the row's entry in
-      `docs/monitor-bridge-checks.md`, and `host_packages` under `node` in the
-      `EXPORTER_DEPENDENT` membership on `docs/monitor-bridge-internals.md` (H3.5c). In the
+      `docs/monitoring/observability/monitor-bridge-checks.md`, and `host_packages` under `node` in the
+      `EXPORTER_DEPENDENT` membership on `docs/monitoring/observability/monitor-bridge-internals.md` (H3.5c). In the
       rule form, the two rules' `promtool test rules` cases. The runbook's builder page
       section names the two alerts instead of the tile;
     - the two host rules' `promtool test rules` cases and the limit test, and the
@@ -2490,7 +2490,7 @@ follow-up and H3.8b each publish a new Pi version before H3.9b arms the timer.
     - `tests/repo/test_lan_facts_have_one_source.py` gains `hosts`, `.sh`, the
       bootstrap allowlist row and its URL test;
     - the bootstrap fingerprint-pin test, beside the URL test;
-    - `docs/pi-host-tuning-record.md` records the updater's measured memory peaks.
+    - `docs/hosts/pi-host-tuning-record.md` records the updater's measured memory peaks.
 - **H3.8b:**
     - `hosts/tests/test_pi_recovery_restarts_and_reports.py`,
       `hosts/tests/test_pi_gz_integrity_sweep.py`, the Pi log-line shape test (deleted
@@ -2516,7 +2516,7 @@ follow-up and H3.8b each publish a new Pi version before H3.9b arms the timer.
       would pass vacuously once the role installs no cron. It is replaced by a test beside
       the component tests that `hosts/components/pi-heartbeats/component.yml` carries the
       contract header;
-    - `docs/pi-host-tuning-record.md`: *Disarming it* is rewritten for the package path. Set
+    - `docs/hosts/pi-host-tuning-record.md`: *Disarming it* is rewritten for the package path. Set
       `optimize_pi_recovery_restart_enabled: false` in `inventory/host_vars/daniel-pi.yml`,
       merge, let the updater install the version without the timer's enable link (or start
       it by hand before H3.9b), then check that
@@ -2531,10 +2531,10 @@ follow-up and H3.8b each publish a new Pi version before H3.9b arms the timer.
     - land tests in `scripts/deploy_tools/tests/` for the candidate at resolve, the render
       after CI, the plane and self-applied routes through `deploy_phase`, and the verdict
       wording;
-    - `docs/landing.md` gains the host-wait paragraph and when it ends `deferred`;
+    - `docs/deploy/landing/landing.md` gains the host-wait paragraph and when it ends `deferred`;
     - `.claude/skills/land-after-merge/SKILL.md` and root `CLAUDE.md` (*After a PR Merges*)
       gain one line each: a PR touching a host package waits for that host;
-    - a land test for the first-parent enable-link rule, and `docs/landing.md` names the
+    - a land test for the first-parent enable-link rule, and `docs/deploy/landing/landing.md` names the
       operator's hand start for a PR that arms a host's timer.
 - **H3.9c:** the daniel-pi `promtool test rules` cases for `HostUpdateStale`, its
   `node-pi` `up` pair included, and the limit test's daniel-pi member.
@@ -2733,7 +2733,7 @@ reviewer's suggested remedy, the reason is given.
   the role's tag once `tick_applies_setup_role` accepts the role, so the tick runs the
   teardown arm. A `host_vars` flag was rejected: an inventory change is deploy-plane, and its
   route to a setup role is unverified.
-  The teardown keeps the signer's GnuPG home. Rotation is in `docs/break-glass.md`.
+  The teardown keeps the signer's GnuPG home. Rotation is in `docs/recovery/break-glass.md`.
 - **H3-R1-09 (medium) The host-package tests gate nothing.** Fixed. The checks are a `ci.yml`
   job that the `prek` gate reads. They inherit the SHA-keyed concurrency group and join
   `KNOWN_JOBS`. The job renders on every run instead of using a path filter.
@@ -2785,8 +2785,8 @@ reviewer's suggested remedy, the reason is given.
 - **H3-R1-24 (medium) A missing token falls back to the anonymous quota.** Fixed. The builder
   exits 1 before any request without a token, and caches final verdicts. A test covers both.
 - **H3-R1-25 (medium) Docs missing from the same-PR list.** Fixed. Added
-  `docs/homelab-render.md` (H3.1), the land skill and root `CLAUDE.md` (H3.9), the
-  `docs/host-packages.md` runbook (H3.5b) and the `docs/gitops-pipeline.md` note (H3.5b).
+  `docs/deploy/homelab-render.md` (H3.1), the land skill and root `CLAUDE.md` (H3.9), the
+  `docs/deploy/host-packages.md` runbook (H3.5b) and the `docs/gitops-pipeline.md` note (H3.5b).
 
 ### Round 2 (integration review)
 
@@ -2889,7 +2889,7 @@ reason is given.
   merges.** Fixed. Confirmed by the comment in `health_verdict.py:health`. The operator step
   now starts with `git log` and `git diff --name-only` over `HEAD..origin/master`, and either
   waits for a window with H3.4a alone or lists and applies each other change.
-  `docs/host-packages.md` carries the same check for a later park.
+  `docs/deploy/host-packages.md` carries the same check for a later park.
 - **H3-R10-07 (medium) A held host, a failing signer and a stale updater paged nobody.**
   Fixed. PR H3.5c adds a monitor-bridge row, `host_packages`, gated on Prometheus as
   `pi_pressure` is. It pages on `reconcile_ok` 0 and on a stale or absent success timestamp.
@@ -2919,7 +2919,7 @@ reason is given.
   to every unit and drop-in the host renderer emits, rather than a `.j2` glob, because a
   static unit file would escape a glob. It names `homelab-updater.timer` as a member. H3.8b
   widens the shell hook's selector. The failure-class-4 entry is corrected.
-- **H3-R10-12 (medium) The disarm walkthrough in `docs/pi-host-tuning-record.md` went wrong
+- **H3-R10-12 (medium) The disarm walkthrough in `docs/hosts/pi-host-tuning-record.md` went wrong
   at H3.8b.** Fixed. H3.8b's same-PR list gains that page: *Disarming it* moves to the
   package path and checks with `systemctl list-timers homelab-pi-recovery.timer`, and the
   heartbeat descriptions name the timers.
@@ -3057,7 +3057,7 @@ reason is given.
   with no metric, no hold and `last_success` unadvanced. A stub test (H3.2a) and a
   container case that stops the local server (H3.3b) are the red proofs. The other
   container cases are the green half. *Risks* names the path under failure class 3.
-- **H3-C2-03 (medium) `docs/host-packages.md` had no mkdocs nav entry.** Fixed. Confirmed
+- **H3-C2-03 (medium) `docs/deploy/host-packages.md` had no mkdocs nav entry.** Fixed. Confirmed
   by the `ENFORCED by scripts/tests/test_mkdocs_config.py` comment in `mkdocs.yml` and
   `scripts/tests/test_mkdocs_config.py:test_every_doc_is_either_in_the_nav_or_explicitly_excluded`.
   No `exclude_docs` pattern matches the page. The runbook is now created in H3.4b (see
@@ -3183,7 +3183,7 @@ the M6, H4 and H7 texts. Both held, and both are fixed. None was refuted.
     - H7.2e must ship a replacement with a red/green test. One option is a land or tick
       output that lists `homelab_builder` as owed on a change to either key. The fallback
       is an **operator-only** runbook step that hand-applies `homelab_builder`. The same PR
-      repoints the CI-context procedure in `docs/host-packages.md` to
+      repoints the CI-context procedure in `docs/deploy/host-packages.md` to
       `ci_required_contexts`. Builder step 4 now says the route lasts only until H7.2e.
 
 ### Pillar review fold (2026-10-12)

@@ -32,13 +32,13 @@ host and pinning in CI, the way Vale was in Task 4 of the archived plan.
 
 ## Step 1: Install D2 and render one diagram
 
-Install the D2 binary and note the version. Then write the first real diagram — the backup chain from `docs/longhorn-backup-tiering.md` is a good first subject, because it has containers, two tiers, and edges that mermaid routes badly.
+Install the D2 binary and note the version. Then write the first real diagram — the backup chain from `docs/adr/background/longhorn-backup-tiering.md` is a good first subject, because it has containers, two tiers, and edges that mermaid routes badly.
 
 ```bash
 d2 --theme 0 docs/diagrams/backup-chain.d2 docs/assets/generated/backup-chain.svg
 ```
 
-Embed it in `docs/longhorn-backup-tiering.md` and check it renders in the built site.
+Embed it in `docs/adr/background/longhorn-backup-tiering.md` and check it renders in the built site.
 
 ## Step 2: Write the render script and its test
 

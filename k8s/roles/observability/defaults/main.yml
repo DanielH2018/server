@@ -35,7 +35,7 @@ observability_k8s_kube_state_metrics_image: registry.k8s.io/kube-state-metrics/k
 
 # kube-state-metrics' custom-resource-state config for the Flux kinds. It produces
 # gotk_resource_info, one series per Kustomization and OCIRepository, which the Flux
-# controllers do not export themselves (docs/flux-deploy-plane.md).
+# controllers do not export themselves (docs/deploy/flux-deploy-plane.md).
 #
 # kube-state-metrics.yaml.j2 passes it inline as --custom-resource-state-config through
 # to_json, not as a ConfigMap. The config then lives in the pod template, so a change here

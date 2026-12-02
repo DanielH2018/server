@@ -188,8 +188,8 @@ The exit criterion has three parts:
       `_k3s_default_var("k3s_longhorn_restore_drill_cron")`. The docs-refresh cron runs it with
       `KUBECONFIG=~/.kube/config` (`docs-refresh.sh.j2`) to write the `longhorn-restore-drill`
       row of `docs/reference/state.md`;
-    - `docs/longhorn-disaster-recovery.md`, `docs/longhorn-upgrade.md` and
-      `docs/k3s-node-plane-crons-and-incidents.md`;
+    - `docs/recovery/longhorn-disaster-recovery.md`, `docs/recovery/upgrades/longhorn-upgrade.md` and
+      `docs/hosts/k3s-node-plane-crons-and-incidents.md`;
     - tests: eight drill test files under `tests/longhorn/` plus
       `tests/longhorn/_restore_drill.py`,
       `ansible/roles/setup/k3s/tests/test_longhorn_restore_drill_checks.py`,
@@ -215,8 +215,8 @@ The exit criterion has three parts:
   through `logger -t longhorn-restore-drill`. The operator pin is an argument or
   `RESTORE_DRILL_PIN`; a pinned run stamps `success/<pvc>` but not `last-success`, and
   `tests/longhorn/test_longhorn_restore_drill_operator_pin.py::test_argv_pin_drills_that_volume_not_the_rotations_pick`
-  holds the pin. `docs/longhorn-upgrade.md` gate 2 and
-  `docs/k3s-node-plane-crons-and-incidents.md` tell the operator to run
+  holds the pin. `docs/recovery/upgrades/longhorn-upgrade.md` gate 2 and
+  `docs/hosts/k3s-node-plane-crons-and-incidents.md` tell the operator to run
   `sudo /usr/local/bin/longhorn-restore-drill.sh`.
 - **The drill's keys.** Twelve `k3s_longhorn_restore_drill_*` keys sit in `setup/k3s`
   defaults. Outside the drill script, `setup/` reads four: the cron key in `health-crons.yml`,
@@ -254,7 +254,7 @@ The exit criterion has three parts:
   `ansible/roles/setup/hypervisor/files/etcd-drill-guest-run.sh`, lists the
   `etcd-snapshots/offbox-` prefix and dies with no match. Its credentials come from the
   hypervisor role's own `templates/etcd-drill-s3.env.j2` on daniel-server.
-  `docs/break-glass.md` item 3 and `docs/k3s-etcd-restore.md` name the `offbox-*` shape and the
+  `docs/recovery/break-glass.md` item 3 and `docs/recovery/k3s-etcd-restore.md` name the `offbox-*` shape and the
   env file.
 - **Live snapshots, 2026-10-11.** `kubectl get etcdsnapshotfiles.k3s.cattle.io` shows native
   local snapshots named `etcd-snapshot-daniel-box-<ts>` at 00:00 and 12:00, 83 to 87 MB each,
@@ -1103,7 +1103,7 @@ Secret's tag.
     - `etcd-s3: true` and `etcd-s3-config-secret: k3s-etcd-snapshot-s3-config`. Any other S3
       flag would make k3s ignore the Secret.
     - `etcd-snapshot-name: offbox`. Native snapshots then keep the `offbox-<node>-<ts>.zip`
-      shape that both drills, `docs/break-glass.md` and `docs/k3s-etcd-restore.md` match.
+      shape that both drills, `docs/recovery/break-glass.md` and `docs/recovery/k3s-etcd-restore.md` match.
     - `etcd-snapshot-compress: true`. Local snapshots shrink from 83–87 MB to about 15 MB.
     - `etcd-snapshot-schedule-cron: "0 */12 * * *"`, k3s's default written down on purpose.
       The local recovery point stays at 12 hours, and the off-box one improves from 24 hours
@@ -1186,8 +1186,8 @@ Secret's tag.
   `cannot use S3 config secret when restoring snapshot`. A restore from one of the 28 local
   snapshots therefore passes `--etcd-s3=false`. An S3 restore keeps its explicit
   `--etcd-s3-*` flags from the restore credential file above, which make k3s ignore the
-  Secret, as `docs/k3s-etcd-restore.md` documents. H2.8a writes both into
-  `docs/k3s-etcd-restore.md` and `docs/break-glass.md`.
+  Secret, as `docs/recovery/k3s-etcd-restore.md` documents. H2.8a writes both into
+  `docs/recovery/k3s-etcd-restore.md` and `docs/recovery/break-glass.md`.
 - **The token comparison stays on daniel-box.** H2.8b cuts `etcd-snapshot-offbox.sh` down to
   the token comparison and renames it `etcd-token-drift.sh`, under a root cron `etcd token
   drift` at the same 02:45 UTC, from the same `k3s_etcd_s3_cron_*` keys.
@@ -1515,7 +1515,7 @@ change at merge time*).
       namespace and on `cluster-base`'s missing `postBuild`, and the retention fragment's new
       source.
     - Keep the off-box cron. This PR touches no `setup/k3s` path.
-    - Add the restore flags to `docs/k3s-etcd-restore.md` and `docs/break-glass.md`: a local
+    - Add the restore flags to `docs/recovery/k3s-etcd-restore.md` and `docs/recovery/break-glass.md`: a local
       snapshot restore needs `--etcd-s3=false` (Design, *The drop-in reaches every restore on
       daniel-box*).
     - The next window restarts k3s once.
@@ -1542,14 +1542,14 @@ change at merge time*).
 19. **H2.8c The retention reading.** Fifteen days after H2.8b, read `kubectl get
     etcdsnapshotfiles.k3s.cattle.io` for any S3 entry created at 02:45 UTC.
     - If none remains, native retention prunes the script's objects. This docs-only PR records
-      that in `docs/k3s-etcd-restore.md`.
+      that in `docs/recovery/k3s-etcd-restore.md`.
     - If one remains, the same PR records that native retention does not prune them.
       **Operator-only**, root: delete those `offbox-*` objects with `k3s etcd-snapshot
       delete`, using the restore credentials that *Restores keep a host credential* names.
     - **Done, 2026-11-13.** The read came early: the bucket held 28 S3 entries on 2026-11-12,
       so the next native snapshot tested retention. At 00:00 UTC on 2026-11-13 the oldest script
       object (2026-10-25 02:45) was pruned and the count stayed 28. Native retention prunes the
-      script's objects, and no operator delete is owed. `docs/k3s-etcd-restore.md` records it.
+      script's objects, and no operator delete is owed. `docs/recovery/k3s-etcd-restore.md` records it.
 
 ## Verification
 
@@ -1931,10 +1931,10 @@ carries `prune: disabled`.
       `longhorn-trim-volumes.sh.j2`;
     - `ansible/roles/setup/k3s/CLAUDE.md`, whose contract restates the trim's abort valve and
       evidence;
-    - `docs/k3s-node-plane-crons-and-incidents.md`.
+    - `docs/hosts/k3s-node-plane-crons-and-incidents.md`.
 - **H2.3a:** the stamps module's tests, `ansible/roles/setup/k3s/tests/test_longhorn_restore_drill_checks.py`,
   `scripts/deploy_tools/tests/test_longhorn_upgrade_gates.py`,
-  `scripts/docs/tests/test_gen_reference_state.py`, and `docs/longhorn-disaster-recovery.md`,
+  `scripts/docs/tests/test_gen_reference_state.py`, and `docs/recovery/longhorn-disaster-recovery.md`,
   which names the ConfigMap keys beside the files.
 - **H2.3b:** the `longhorn-restore-drill` tag's rows in H1.1c's per-tag object census; the
   step-6 namespace test; the role's `CLAUDE.md`, whose generated glance block is written with
@@ -1942,7 +1942,7 @@ carries `prune: disabled`.
 - **H2.3c:** the drill script tests under `tests/longhorn/` and their helper
   `tests/longhorn/_restore_drill.py`, which gain the persisting fake API, the import
   cases, the NotFound case, the TERM case and a `mktemp` template with no suffix;
-  `docs/k3s-node-plane-crons-and-incidents.md`, which describes the state.
+  `docs/hosts/k3s-node-plane-crons-and-incidents.md`, which describes the state.
 - **H2.3d:**
     - the drill tests under `tests/longhorn/` retarget the `longhorn-restore-drill`
       render, the operator-pin test included, and gain the deadline render test;
@@ -1966,9 +1966,9 @@ carries `prune: disabled`.
     - the contract moves from `ansible/roles/setup/k3s/CLAUDE.md` to the
       `longhorn-restore-drill` role's page, and states that the evidence is the pod log, read with `probe.py loki-query
       '{container="longhorn-restore-drill"}'`;
-    - `docs/longhorn-upgrade.md` gate 2 and `docs/k3s-node-plane-crons-and-incidents.md` give
+    - `docs/recovery/upgrades/longhorn-upgrade.md` gate 2 and `docs/hosts/k3s-node-plane-crons-and-incidents.md` give
       the **operator-only** hand run and the pinned run (Design, *Hand runs*).
-- **H2.3f:** `docs/longhorn-disaster-recovery.md` drops the host paths;
+- **H2.3f:** `docs/recovery/longhorn-disaster-recovery.md` drops the host paths;
   `tests/repo/test_shared_render_accessors.py` drops its stamp-dir case; the readers'
   tests drop their directory cases.
 - **H2.4b and H2.4c:**
@@ -1994,12 +1994,12 @@ carries `prune: disabled`.
     - `test_host_lib_sibling_copies.py`, whose subject leaves with the
       last import;
     - the `configarr`, `janitorr` and `qbittorrent` `CLAUDE.md` files;
-    - `docs/qbittorrent-vpn-and-prefs.md`.
+    - `docs/services/media/qbittorrent-vpn-and-prefs.md`.
 - **H2.7:** the `artifacts`, `observability` and `claude_code` `CLAUDE.md` files, whose
   generated glance blocks regenerate, and the test that holds `claude_code_artifacts_node`
   equal to `artifacts_k8s_node`.
 - **H2.8a:**
-    - `docs/k3s-etcd-restore.md` and `docs/break-glass.md` item 3: local snapshots become
+    - `docs/recovery/k3s-etcd-restore.md` and `docs/recovery/break-glass.md` item 3: local snapshots become
       compressed `offbox-*` at 00:00 and 12:00, 28 of them kept, and a local snapshot restore
       passes `--etcd-s3=false` while an S3 restore keeps its explicit flags;
     - the region render test, and `longhorn_backup_etcd_s3_region` only if H1.7b has not
@@ -2018,11 +2018,11 @@ carries `prune: disabled`.
       that holds it;
     - the `setup/k3s` `CLAUDE.md` contract;
     - the `EtcdSnapshotOffbox*` annotations in `host-checks.yaml`;
-    - `docs/healthchecks-io-deadman.md`;
-    - `docs/k3s-etcd-restore.md`, which names `etcd-token-drift.sh` as the daily comparison
+    - `docs/monitoring/alerting/healthchecks-io-deadman.md`;
+    - `docs/recovery/k3s-etcd-restore.md`, which names `etcd-token-drift.sh` as the daily comparison
       and the drop-in's `etcd-s3` as the disarm lever;
     - `docs/assets/generated/fragments/deadman-cadences.md`, if its source moves.
-- **H2.8c:** `docs/k3s-etcd-restore.md`, which records whether native retention prunes the
+- **H2.8c:** `docs/recovery/k3s-etcd-restore.md`, which records whether native retention prunes the
   script's objects.
 
 ## Complexity delta
@@ -2266,7 +2266,7 @@ their `required_fix`, and each entry says why.
   merge gate still read.** Fixed. H2.3a changes checks 7 and 8 and
   `runbook_gates_lib/longhorn_upgrade.py` to read the stamp ConfigMap before the producer
   moves, with a host-directory fallback until H2.3d. `restore_drill_max_age_s` follows the
-  defaults. `docs/longhorn-disaster-recovery.md` changes in H2.3a and H2.3d. The B2 crons no
+  defaults. `docs/recovery/longhorn-disaster-recovery.md` changes in H2.3a and H2.3d. The B2 crons no
   longer move, so check 10's B2 arm keeps its inputs.
 - **H2-R1-06 (high): check 11 already exists, and the planned RBAC would fail it and the etcd
   check.** Fixed. The Baseline names check 11, and the etcd check is check 12. Backup health
@@ -2290,7 +2290,7 @@ their `required_fix`, and each entry says why.
   registries. The Baseline is corrected.
 - **H2-R1-10 (high): retiring the off-box snapshot broke both etcd drills and the restore
   runbook.** Fixed differently. With `etcd-snapshot-name: offbox`, native snapshots keep the
-  `offbox-<node>-<ts>.zip` shape, so the drills, `docs/break-glass.md` and the runbook still
+  `offbox-<node>-<ts>.zip` shape, so the drills, `docs/recovery/break-glass.md` and the runbook still
   match. `/etc/rancher/k3s/etcd-s3.env` stays as the restore credential. H2.8b deletes the
   orphaned local `etcd-snapshot-*` files, operator-only, and the stage proof decides whether
   stale `offbox-*` objects need deleting.
@@ -2301,7 +2301,7 @@ their `required_fix`, and each entry says why.
   compression.** Fixed. `etcd-snapshot-compress: true` is listed. The 12-hour schedule is
   kept, and the change from 5 to 28 local snapshots is stated as a decision, with the byte
   arithmetic from live sizes (14 to 15 MB, not the stale 7.85 MB). The defaults comment,
-  `docs/break-glass.md` and `docs/k3s-etcd-restore.md` change in H2.8a.
+  `docs/recovery/break-glass.md` and `docs/recovery/k3s-etcd-restore.md` change in H2.8a.
 - **H2-R1-13 (high): the plan never named the writer of the seven roles' CronJobs, and the
   rollback assumed a Flux prune.** Fixed. *Who writes each change at merge time* names
   Ansible for the seven and gives their secret source. Rollback uses the armed prune, after
@@ -2505,7 +2505,7 @@ handed over as cross-slice notes.
   and the moved contract names `probe.py loki-query '{container="longhorn-restore-drill"}'`.
 - **H2-R10-21 (medium): the hand-run drill disappeared.** Fixed. *Hand runs* gives the
   **operator-only** `create job --from` forms, with the pin added through the Job's `env`.
-  H2.3d updates `docs/longhorn-upgrade.md` and the incidents page.
+  H2.3d updates `docs/recovery/upgrades/longhorn-upgrade.md` and the incidents page.
 - **H2-R10-22 (medium): the reaper census read only the command.** Fixed. The CronJob arm also
   reads every mounted ConfigMap, with a red fixture there. The setup arm's named member moves
   to `longhorn-backup-health.sh`.

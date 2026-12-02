@@ -32,7 +32,7 @@ statements below history. They stay as written:
 - *Consequences*, "the *Notable* section of `ansible/roles/setup/sops_setup/CLAUDE.md`
   carries the runbook": H7.55 deleted the `sops_setup` role and its `CLAUDE.md`. The header
   of `secrets/.sops.yaml` and *Changing secrets.yml's recipients* in
-  [the secret-rotation runbook](../secret-rotation.md) carry it. H7.57 accepted ADR-0029,
+  [the secret-rotation runbook](../deploy/secret-rotation.md) carry it. H7.57 accepted ADR-0029,
   which records the result.
 
 ## Context
@@ -121,7 +121,7 @@ credentials of every other host.
 Three options existed:
 
 - **Give the host a recipient key for `secrets.yml`.** daniel-pi left that list on 2026-10-03,
-  and `docs/break-glass.md` records the removal. Adding it back would give a Raspberry Pi on an
+  and `docs/recovery/break-glass.md` records the removal. Adding it back would give a Raspberry Pi on an
   SD card the whole store.
 - **Ship a byte copy of `secrets.yml` in each package.** The copy changes with every commit to
   that file. The builder publishes a package whenever its rendered tree differs, so every
@@ -158,7 +158,7 @@ so a cron commit cannot leave a host file stale.
 
 **Losing a host's key exposes that host's file, not `secrets.yml`.** The rotation list for a
 lost or exposed host key is derived, not remembered: every value in every SOPS file whose
-creation rule lists that host's public key. `docs/break-glass.md` carries the procedure from
+creation rule lists that host's public key. `docs/recovery/break-glass.md` carries the procedure from
 PR H4.2.
 
 **The rule order is load-bearing here too.** A host rule moved below the generic rule stops

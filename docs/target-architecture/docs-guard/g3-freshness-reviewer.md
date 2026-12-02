@@ -332,7 +332,7 @@ check, and the arm and the reviewer only read it.
     - Run `uv run python scripts/dev/gen_hook_settings.py --check`. A library arm adds no
       `settings.json` entry, and the check confirms that.
     - Add the brief section to `brief.py:render_brief`, with its test.
-    - In `docs/claude-tooling.md`, add the arm to the list under `### bash-pretool`, and add a
+    - In `docs/claude/claude-tooling.md`, add the arm to the list under `### bash-pretool`, and add a
       `### freshness-notice (a bash-pretool arm)` subsection.
     - The PR body records the arm's measured time for `gh pr create` on a live branch.
 3. **Stacked and cross-repository PRs** (about 80 lines, most of them tests).
@@ -340,7 +340,7 @@ check, and the arm and the reviewer only read it.
     - Compare a `-R`/`--repo` value with the checkout's `origin`, read once with
       `git remote get-url origin` as `owner/name`, ignoring case. A match proceeds, and any
       other value returns None.
-    - Update the `docs/claude-tooling.md` subsection.
+    - Update the `docs/claude/claude-tooling.md` subsection.
 4. **The reviewer tier** (about 30 lines).
     - Add tier 1 to the agent file, and update its `description:` and the tier caps in
       *Input*.
@@ -443,7 +443,7 @@ points the arm misses, from *Risks*, because the replay counts every PR.
 
 ## Risks
 
-Each risk is checked against `docs/failure-classes.md`.
+Each risk is checked against `docs/claude/review/failure-classes.md`.
 
 - **The context pushes the payload past the remote cap.** The dispatcher caps the joined
   text at 7,900 characters and 198 newlines, and drops and names an arm that would pass
@@ -504,9 +504,9 @@ Each risk is checked against `docs/failure-classes.md`.
     - the arm tests in `.claude/hooks/tests/`, and the error-path and budget tests in
       `test_bash_pretool.py`, with `EXPECTED_ARMS`;
     - `scripts/dev/tests/fanout_review/test_fanout_brief.py`;
-    - `docs/claude-tooling.md`;
+    - `docs/claude/claude-tooling.md`;
     - a pytest shard-weight row, which the docs-refresh cron adds.
-- **PR 3:** the two arm test pairs, and the `docs/claude-tooling.md` subsection.
+- **PR 3:** the two arm test pairs, and the `docs/claude/claude-tooling.md` subsection.
 - **PR 4:** the agent file. No test reads its tiers.
 
 ## Complexity delta

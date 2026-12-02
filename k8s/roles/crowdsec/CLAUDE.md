@@ -3,7 +3,7 @@
 CrowdSec LAPI plus remote agents. The LAPI pod's `lapi-register` initContainer registers the
 agent machines and creates the two operator allowlists before the LAPI serves.
 
-This file holds the rules; `docs/crowdsec-waf-record.md` holds the record behind them — the
+This file holds the rules; `docs/edge/crowdsec-waf-record.md` holds the record behind them — the
 rollout race, the stalled bouncer pull, the partial-line measurements, the removed Metabase
 dashboard and the dashboard findings.
 
@@ -198,7 +198,7 @@ operator confirmed its evidence channel on 2026-10-18.
   Every probe 403 from 2026-10-19 to 2026-10-28 follows a ban on `10.0.0.139` in the LAPI log,
   issued by a verify run. The edge refused only the Pi while it was banned,
   and a LAPI restart with no ban produced no 403 for any client. `crowdsecAppsecFailureBlock`
-  therefore keeps its default of `true`. `docs/crowdsec-waf-record.md` has the measurements.
+  therefore keeps its default of `true`. `docs/edge/crowdsec-waf-record.md` has the measurements.
 - **The fence peers are in place.** netpol-baseline's LAPI fence admits `crowdsec-verify` on
   the LAPI port alone, and `prometheus-callers` admits it from `homelab`. The probe table's
   `crowdsec` and `prometheus` rows are their refused legs.
@@ -214,7 +214,7 @@ operator confirmed its evidence channel on 2026-10-18.
   `up{job="alloy-pi"}` is not 1, the script waits rather than bans, and a poll in the window
   that finds the scrape down does not count against it. `OUTAGE_GRACE_SECONDS` in
   `templates/verify/job.yaml.j2` bounds the waits. Past it the Job fails naming the channel
-  (#8060), and the way out is `docs/volume-snapshot-drills.md`, *A verify Job that failed for
+  (#8060), and the way out is `docs/recovery/drills/volume-snapshot-drills.md`, *A verify Job that failed for
   an environmental reason*: delete the Job, then clear the hold.
 - **A failed Job holds the revision.** Any non-zero exit, a home-ips run's included, fails
   `crowdsec-verify`, and the soak does not pass.
@@ -260,7 +260,7 @@ file datasource's tailer, and every release from v1.8.2 carries it. `CompleteLin
 `acquis.yaml` key, so nothing in this repo can set it. `crowdsec_k8s_image` (set in
 `k8s/vars.yml`) has pinned a release carrying the fix since #2124.
 A recurrence therefore means the pinned image lost the fix, not that a config changed.
-`docs/crowdsec-waf-record.md` has the measurements and the dates. To check, run
+`docs/edge/crowdsec-waf-record.md` has the measurements and the dates. To check, run
 `probe.py loki-query '{container="crowdsec-agent"} |= "UnmarshalJSON"' --since 24h`, which
 returns nothing while the fix holds.
 

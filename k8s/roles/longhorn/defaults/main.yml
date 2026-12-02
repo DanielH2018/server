@@ -1,7 +1,7 @@
 ---
 # Vendored byte for byte; refresh with `uv run python scripts/dev/vendor_manifest.py longhorn`.
 # A version bump is the upgrade: one minor per PR, refresh in the same PR, never automerged
-# (docs/longhorn-upgrade.md).
+# (docs/recovery/upgrades/longhorn-upgrade.md).
 # renovate: datasource=github-releases depName=longhorn/longhorn
 k3s_longhorn_version: v1.13.0
 longhorn_vendored_manifests:
@@ -140,7 +140,7 @@ k3s_longhorn_concurrent_engine_upgrade: 3
 # There is no fencing and no third node, so Longhorn cannot tell a dead daniel-server from one
 # cut off from daniel-box: an automatic delete on a partition would run a second copy of the
 # workload against the other replica. The survivor also lacks the memory for the lost node's
-# whole load until the shed set is scaled to zero (docs/break-glass.md, *daniel-server is
+# whole load until the shed set is scaled to zero (docs/recovery/break-glass.md, *daniel-server is
 # dead*), and that step is manual too. Stateless pods still reschedule on their own. Revisit
 # when a third node or a fencing mechanism exists.
 k3s_longhorn_node_down_pod_deletion_policy: do-nothing

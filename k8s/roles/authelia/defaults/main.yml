@@ -64,7 +64,7 @@ authelia_k8s_redis_mem_request: 16Mi
 # `maxmemory` sits under the container limit so redis evicts old sessions instead of OOM-killing.
 authelia_k8s_redis_maxmemory: 96mb
 # This role alone consumes the storage key (authelia_storage), so it rotates on its own:
-# docs/secret-rotation.md under `pinned`, not a `sops set`.
+# docs/deploy/secret-rotation.md under `pinned`, not a `sops set`.
 authelia_k8s_storage: 1Gi
 
 # Plain `longhorn` so the claim rides the daily R2 tier; the SQLite data is not regenerable.
@@ -138,7 +138,7 @@ authelia_k8s_manage_claude_user: true
 authelia_claude_password_argon2: ''
 authelia_claude_totp_secret: ''
 
-# The agent user's own identity for the homelab-ui MCP server (docs/claude-agent-user.md).
+# The agent user's own identity for the homelab-ui MCP server (docs/claude/sessions/claude-agent-user.md).
 # The Unix user `claude` logs in to the LAN portal as this account instead of
 # borrowing the operator's login. The username is plaintext on purpose, like the one above, and
 # the claude_code role mirrors it in `claude_code_homelab_ui_username`; a test holds the two

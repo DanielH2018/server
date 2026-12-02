@@ -46,7 +46,7 @@ tests:
                 Karma link lists it with its own description and runbook. This page resolves when
                 the warning does. A warning that holds by design takes the rule label escalate:
                 "false".
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#warningunresolved
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#warningunresolved
 
   - interval: 1h
     input_series:
@@ -79,7 +79,7 @@ tests:
                 Karma link lists it with its own description and runbook. This page resolves when
                 the warning does. A warning that holds by design takes the rule label escalate:
                 "false".
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#warningunresolved
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#warningunresolved
           - exp_labels:
               escalated_from: SystemdUnitsFailed
               escalated_service: daniel-box
@@ -97,7 +97,7 @@ tests:
                 Karma link lists it with its own description and runbook. This page resolves when
                 the warning does. A warning that holds by design takes the rule label escalate:
                 "false".
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#warningunresolved
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#warningunresolved
 
   - interval: 1h
     input_series:
@@ -128,7 +128,7 @@ tests:
                 Karma link lists it with its own description and runbook. This page resolves when
                 the warning does. A warning that holds by design takes the rule label escalate:
                 "false".
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#warningunresolved
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#warningunresolved
 
   - interval: 1h
     input_series:
@@ -156,7 +156,7 @@ tests:
                 Karma link lists it with its own description and runbook. This page resolves when
                 the warning does. A warning that holds by design takes the rule label escalate:
                 "false".
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#warningunresolved
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#warningunresolved
 
   # None of these escalate after 60 hours: a pending warning, a critical (it already emails),
   # an info, a shadow and a drill alert (they page nobody), and a rule that opts out with
