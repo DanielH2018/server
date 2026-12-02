@@ -289,6 +289,48 @@ tests:
               summary: 'homelab/node-exporter: the DaemonSet has unavailable pods.'
               description: node-exporter has had 1 unavailable pods for 5 minutes. The bridge paged this on one 300s sample, and the hold keeps that span.
 
+  # Three Failed pods: a ReplicaSet's the node shutdown left, which fires after the 1h hold; a
+  # Job's, which homelab keeps for its logs; and an Evicted one, kept as evidence of pressure.
+  - interval: 5m
+    input_series:
+      - series: 'kube_pod_status_phase{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", pod="homepage-6799bc955c-c2rvk", uid="u1", phase="Failed"}'
+        values: '1x20'
+      - series: 'kube_pod_owner{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", pod="homepage-6799bc955c-c2rvk", uid="u1", owner_kind="ReplicaSet", owner_name="homepage-6799bc955c", owner_is_controller="true"}'
+        values: '1x20'
+      - series: 'homelab:pod_service:info{namespace="homelab", pod="homepage-6799bc955c-c2rvk", service="homepage"}'
+        values: '1x20'
+      - series: 'kube_pod_status_phase{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", pod="gate-run-x7k2p", uid="u2", phase="Failed"}'
+        values: '1x20'
+      - series: 'kube_pod_owner{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", pod="gate-run-x7k2p", uid="u2", owner_kind="Job", owner_name="gate-run", owner_is_controller="true"}'
+        values: '1x20'
+      - series: 'kube_pod_status_phase{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", pod="sonarr-5d9c7b8f4-qz2lp", uid="u3", phase="Failed"}'
+        values: '1x20'
+      - series: 'kube_pod_owner{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", pod="sonarr-5d9c7b8f4-qz2lp", uid="u3", owner_kind="ReplicaSet", owner_name="sonarr-5d9c7b8f4", owner_is_controller="true"}'
+        values: '1x20'
+      - series: 'kube_pod_status_reason{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", pod="sonarr-5d9c7b8f4-qz2lp", uid="u3", reason="Evicted"}'
+        values: '1x20'
+      - series: 'homelab:pod_service:info{namespace="homelab", pod="sonarr-5d9c7b8f4-qz2lp", service="sonarr"}'
+        values: '1x20'
+    alert_rule_test:
+      - alertname: K8sFailedPodNotReaped
+        eval_time: 55m
+        exp_alerts: []
+      - alertname: K8sFailedPodNotReaped
+        eval_time: 65m
+        exp_alerts:
+          - exp_labels:
+              job: kube-state-metrics
+              instance: kube-state-metrics:8080
+              namespace: homelab
+              pod: homepage-6799bc955c-c2rvk
+              uid: u1
+              phase: Failed
+              service: homepage
+              severity: warning
+            exp_annotations:
+              summary: 'homelab/homepage-6799bc955c-c2rvk: a Failed ReplicaSet pod was not reaped.'
+              description: 'homepage-6799bc955c-c2rvk has been Failed for an hour beside its replacement. The dri-admission-reaper and addon-job-reaper CronJobs delete such pods every 15 minutes: read their last run, and check that their namespace lists name homelab.'
+
   # An unlabelled Deployment outside the override table: workload-service maps it to
   # service="unmapped", and the first clause fires. Its replicas are all available, so no
   # per-workload alert fires beside it.
