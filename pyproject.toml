@@ -551,10 +551,11 @@ exclude = ["site", ".claude/worktrees"]
 # - Mixins calling methods only their host class defines get a TYPE_CHECKING stub.
 #
 # The line suppressions that remain are each a `# ty: ignore[<rule>]`: tests that omit a
-# required argument to prove the call raises a TypeError, a test that writes to a frozen
-# dataclass to prove it raises, a read of an attribute ansible's `constants` module sets at
-# import time, and an import of a module that only the deployed layout or an image puts on the
-# path. The vendored karakeep script is exempted per file in [[tool.ty.overrides]] below.
+# required argument to prove the call raises a TypeError, tests that build an enum from a
+# misspelt value to prove it raises a ValueError, a test child that sets `sys.modules["ansible"]`
+# to None to make ansible unimportable, and an import of a module that only the deployed layout
+# or an image puts on the path. The vendored karakeep script is exempted per file in
+# [[tool.ty.overrides]] below.
 #
 # A per-file `ignore` beats a CLI `--error`, so a per-file exemption from any rule here hides it
 # from a re-measure too. There is no per-file exemption for invalid-argument-type — every file in
@@ -590,11 +591,19 @@ include = ["k8s/roles/karakeep/files/karakeep-time-tagger.py"]
 import-not-found = "ignore"
 missing-union-attribute = "ignore"
 
+[[tool.ty.overrides]]
+# Its one import beyond the stdlib is pychromecast, which only HA's image carries, so the
+# exemption hides no first-party import. Moving it to the import lines would restart HA.
+include = ["k8s/roles/home-assistant/files/cast_quit_app.py"]
+[tool.ty.overrides.rules]
+import-not-found = "ignore"
+
 # The `pyright` prek hook reads this table and fails on any error; a warning does not fail it.
 # CI's hooks job runs that hook, and the `pyright-red-proof` hook proves it can fail. Pylance in
 # VS Code reads this table too. An import that ty ignores at its line carries a
 # `# pyright: ignore[reportMissingImports]` beside it, unless it sits in a `try` that catches
-# ImportError, which pyright already accepts.
+# ImportError, which pyright already accepts. cast_quit_app.py, which ty exempts per file,
+# carries a `reportMissingImports=false` file comment instead.
 [tool.pyright]
 pythonVersion = "3.15"
 typeCheckingMode = "standard"

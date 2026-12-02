@@ -16,6 +16,8 @@ anything else. Exits 1, with the reason on stderr, when the device cannot be rea
 the quit. Each step waits at most TIMEOUT_S, so a run stays well inside shell_command's 60 s.
 """
 
+# pyright: reportMissingImports=false
+
 import argparse
 import sys
 import uuid
@@ -31,8 +33,8 @@ def quit_dashboard(host: str) -> str:
         Exception: whatever pychromecast raises when the device is unreachable or refuses.
     """
     # Imported here so --help answers in an environment without pychromecast; HA's image has it.
-    import pychromecast  # ty: ignore[import-not-found]  # pyright: ignore[reportMissingImports]
-    from pychromecast.config import APP_HOMEASSISTANT_LOVELACE  # ty: ignore[import-not-found]  # pyright: ignore[reportMissingImports]
+    import pychromecast
+    from pychromecast.config import APP_HOMEASSISTANT_LOVELACE
 
     cast = pychromecast.get_chromecast_from_host(
         (host, CAST_PORT, uuid.uuid4(), None, None),

@@ -47,8 +47,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
-# The soak Job mounts these two beside this file; scripts/renderer/tests/conftest.py binds them.
-from changed_set import ROOT, changed_set  # ty: ignore[import-not-found]  # pyright: ignore[reportMissingImports]
+from changed_set import ROOT, changed_set  # ty: ignore[import-not-found]  # pyright: ignore[reportMissingImports]  # the Job stages both beside this file
 from k8s_conditions import NO_CONDITION, ConditionStatus, parse_conditions  # ty: ignore[import-not-found]  # pyright: ignore[reportMissingImports]
 from soak_pods import (
     UNMAPPED,
