@@ -227,6 +227,7 @@ _PIPELINE_TIMELINE = (
     "hosts/components/claude-code/templates/claude-pipeline-timeline.service.j2"
 )
 _BOARD_SYNC = "hosts/components/board-sync/units/homelab-board-sync.service.j2"
+_BACKPROP = "hosts/components/backprop/units/homelab-backprop.service.j2"
 _WORKTREE_SWEEP = (
     "hosts/components/worktree-sweep/units/homelab-worktree-sweep.service.j2"
 )
@@ -295,6 +296,11 @@ UNITS_REACHING_THE_CLUSTER_SET_KUBECONFIG = Census(
             "findings.py sync-board reads and writes the Project board through gh and runs no "
             "kubectl. The row counts it because findings_lib/precomputed.py imports "
             "land_lib.land_tags, whose own imports reach kubectl"
+        ),
+        _BACKPROP: (
+            "backprop.py alerts reads Prometheus over HTTP and runs findings.py as a "
+            "subprocess, and runs no kubectl. The row counts it because it imports "
+            "probe_lib, whose subcommand modules reach lib.kubectl"
         ),
         _WORKTREE_SWEEP: (
             "findings.py reap judges claims against worktrees and fan-out manifests and runs "
