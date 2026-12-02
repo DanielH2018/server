@@ -434,8 +434,14 @@ def build_tools(f: Fakes) -> tuple[Tools, list]:
         freed = "release_serial" if serial else "release_slot"
         return (lambda: calls.append((freed, (), {}))) if answer else None
 
-    def fresh_landing(primary, argv, turn_fd=None):
-        calls.append(("fresh_landing", (primary, argv), {"turn_fd": turn_fd}))
+    def fresh_landing(primary, argv, turn_fd=None, turn_wait=None):
+        calls.append(
+            (
+                "fresh_landing",
+                (primary, argv),
+                {"turn_fd": turn_fd, "turn_wait": turn_wait},
+            )
+        )
         if f.fresh_fails:
             raise fresh.CheckoutFailed(f.fresh_fails)
         if f.during_fresh:

@@ -801,10 +801,13 @@ exercise. Order is middle-out: the contract and the model first, then the code b
     - Before 14:52 the race ran, and `race-6` replays 1710 s of turn wait against the
       ledger's 1620 s, over 20 landings.
     - From 14:52 to 21:00 tickets ran, and `tickets-6` replays 12090 s against the ledger's
-      11580 s, over 35 landings. Both are within the tool's 10% tolerance. The ledger holds
-      no wait for a landing that handed its turn over
-      ([#10735](https://github.com/DanielH2018/server/issues/10735)), so the transition
-      records' total for the window is 13830 s.
+      11580 s, over 35 landings. Both are within the tool's 10% tolerance. That day's
+      ledger held no wait for a landing that handed its turn over, so the transition
+      records' total for the window is 13830 s. Since
+      [#10735](https://github.com/DanielH2018/server/issues/10735) the fresh checkout's
+      landing starts its `turn_wait` at its parent's (`fresh.TURN_WAIT_ENV`). The replay
+      still pairs that line with no landing, so a hand-over counts on neither side of its
+      check ([#10861](https://github.com/DanielH2018/server/issues/10861)).
     - In that window, batches of 4 replay as batches of 6 do, because almost no holder
       stacked a draft that day.
     - The median time from a first ask to a merge is 541 s under `tickets-6`, and pushed
