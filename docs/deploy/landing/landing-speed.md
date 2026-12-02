@@ -235,9 +235,10 @@ hold.
    saving depends on how quiet the line is when the serial PR goes. The 3.9 h of
    `serial_wait` measured on 2026-11-27 is the upper bound. The yield lasts at most until
    the serial PR's merge budgets leave one `merge_timeout`, so the cost is the serial PR's
-   own latency. It reorders landings and weakens no check: the serial PR still lands alone
-   and still drains. The line holds only drafts that have had no CI run, so a green ready
-   head that waits for the turn is not yielded to.
+   own latency. The annotation records that cost in its `yield_wait` field. It reorders
+   landings and weakens no check: the serial PR still lands alone and still drains. The
+   line holds only drafts that have had no CI run, so a green ready head that waits for the
+   turn is not yielded to.
 
 ## Options that need the operator, ranked
 
