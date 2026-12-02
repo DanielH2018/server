@@ -13,7 +13,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from deploy_ui_lib.deploy_ui_changes import BatchRow, change_rows
+from deploy_ui_lib.deploy_ui_changes import BatchRow, Stage, change_rows
 from deploy_ui_lib import deploy_ui_reads as reads
 from deploy_ui_lib import deploy_ui_states as states
 from deploy_ui_lib.deploy_ui_reads import Unavailable
@@ -53,7 +53,7 @@ class ChangeView:
         self._results: dict[str, tuple[int, str, str]] = {}
 
     def changes(self) -> dict:
-        """The rows, and why each source that could not be read was not.
+        """The rows, the stage names in the pipeline's order, and why a source was not read.
 
         Each source that cannot be read is named in its own `*_unavailable` field and leaves
         the rows the others give: the PR list, the landing records, the fan-out batches.
@@ -85,6 +85,7 @@ class ChangeView:
         )
         return {
             "changes": [dataclasses.asdict(r) for r in rows],
+            "stages": [str(s) for s in Stage],
             "prs_unavailable": prs_unavailable,
             "landings_unavailable": found.unavailable,
             "batches_unavailable": batches_unavailable,
