@@ -487,7 +487,6 @@ containers_list:
       - monitor-bridge  # SCRUTINY_URL
       - homelab-mcp  # SCRUTINY_URL
       - airflow-task  # SCRUTINY_URL in homelab_warehouse/smart_history.py
-    homepage_widget: true
   - name: flux
     tier: platform
   - name: system-upgrade
@@ -529,7 +528,6 @@ containers_list:
     port: 5030
     use_authelia: true
     auth_tier: one_factor
-    homepage_widget: true
     no_backup_claims: [slskd-config]  # settings and transfer history; downloads live on media-data
   - name: vaultwarden
     # Credentials edited this week cannot be re-derived (ADR 0007).
