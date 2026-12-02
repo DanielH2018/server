@@ -6,9 +6,13 @@ rest. `--all` restores one line per batch.
 """
 
 from collections.abc import Callable, Iterable, Mapping
+from typing import TYPE_CHECKING
 
 
 from lib.progress import count_line
+
+if TYPE_CHECKING:
+    from dev.fanout_lib.manifest import Batch
 
 # Counted, never listed, unless `--all` asks: nothing is left for the orchestrator to do.
 SETTLED = frozenset({"landed", "cleaned"})
@@ -83,7 +87,7 @@ def runs_lines(
     """
     held = held or {}
 
-    def state(b) -> str:
+    def state(b: Batch) -> str:
         if b.removed_at:
             return "cleaned"
         if (b.host, b.batch) in held:

@@ -46,13 +46,13 @@ import statistics
 import subprocess
 import sys as _sys
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import datetime
 
 
 from lib.cli_help import ArgumentParser, answer_help
 from lib.gh import gh_json
-from lib.json_types import as_object, as_object_list
+from lib.json_types import JsonValue, as_object, as_object_list
 
 CI_WORKFLOW = "ci.yml"
 CI_BRANCH = "master"
@@ -102,6 +102,20 @@ def job_spans(jobs: list[dict]) -> list[dict]:
             }
         )
     return spans
+
+
+def job_times(jobs: list[dict]) -> dict:
+    """One run's longest runner wait and its span, in minutes, from its jobs' timestamps."""
+    spans = job_spans(jobs)
+    if not spans:
+        return {"ci_queue_min": None, "ci_wall_min": None}
+    return {
+        "ci_queue_min": round(max(s["started"] - s["queued"] for s in spans) / 60, 1),
+        "ci_wall_min": round(
+            (max(s["finished"] for s in spans) - min(s["queued"] for s in spans)) / 60,
+            1,
+        ),
+    }
 
 
 def p90(values: list[float]) -> float:
@@ -294,7 +308,12 @@ def _stderr_line(error: subprocess.CalledProcessError) -> str:
     return lines[-1].strip() if lines else f"gh exited {error.returncode}"
 
 
-def _fetch(what: str, args: Sequence[str], gh_json, retry_pause: float):
+def _fetch(
+    what: str,
+    args: Sequence[str],
+    gh_json: Callable[..., JsonValue],
+    retry_pause: float,
+) -> JsonValue:
     """Run `gh_json(*args)`, retrying once after `retry_pause` seconds.
 
     Raises:
@@ -312,7 +331,11 @@ def _fetch(what: str, args: Sequence[str], gh_json, retry_pause: float):
         ) from error
 
 
-def read_jobs(run_id: int, gh_json=gh_json, retry_pause: float = 5.0) -> list[dict]:
+def read_jobs(
+    run_id: int,
+    gh_json: Callable[..., JsonValue] = gh_json,
+    retry_pause: float = 5.0,
+) -> list[dict]:
     """The jobs of CI run `run_id`, from the Actions jobs API.
 
     Raises:
@@ -327,7 +350,7 @@ def read_jobs(run_id: int, gh_json=gh_json, retry_pause: float = 5.0) -> list[di
 def recent_runs(
     count: int,
     pull_requests: bool = False,
-    gh_json=gh_json,
+    gh_json: Callable[..., JsonValue] = gh_json,
     retry_pause: float = 5.0,
 ) -> dict[int, list[dict]]:
     """The jobs of the newest `count` green runs that ran a pytest leg.
@@ -369,7 +392,9 @@ def recent_runs(
 
 
 def main(
-    argv: list[str] | None = None, gh_json=gh_json, retry_pause: float = 5.0
+    argv: list[str] | None = None,
+    gh_json: Callable[..., JsonValue] = gh_json,
+    retry_pause: float = 5.0,
 ) -> int:
     answer_help(__doc__, argv)
     parser = ArgumentParser(description="Print what CI runs cost the runner pool")

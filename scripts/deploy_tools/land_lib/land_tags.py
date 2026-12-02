@@ -20,6 +20,7 @@ Run: uv run pytest scripts/deploy_tools/tests/land_deploy/test_land_tags.py
 
 import re
 import subprocess
+from collections.abc import Callable, Collection, Iterable, Mapping
 from enum import StrEnum
 from typing import NamedTuple
 
@@ -62,7 +63,12 @@ def declared_tags() -> set[str]:
 
 
 def plane_note(
-    files, range_: str = "", deployed: str = "", /, *, read_stale=unapplied_keys
+    files: Collection[str],
+    range_: str = "",
+    deployed: str = "",
+    /,
+    *,
+    read_stale: Callable[..., Mapping[str, str]] = unapplied_keys,
 ) -> str:
     """What this PR still needs a HUMAN to apply, or "" if nothing.
 
@@ -108,7 +114,10 @@ class Derivation(NamedTuple):
 
 
 def derive(
-    files, changed_files: int, declared: set[str] | None = None, quiet=()
+    files: Iterable[str],
+    changed_files: int,
+    declared: set[str] | None = None,
+    quiet: Iterable[str] = (),
 ) -> Derivation:
     """(sorted tags, 'pr'|'fallback').
 
@@ -128,7 +137,7 @@ def derive(
     return Derivation(sorted(tags), DeriveSource.PR)
 
 
-def doc_paths(paths) -> set[str]:
+def doc_paths(paths: Iterable[str]) -> set[str]:
     """The paths in `paths` that are documentation, which nothing renders: a `.md` only."""
     return {p for p in paths if p.endswith(".md")}
 
@@ -178,7 +187,12 @@ def _git_show(ref: str, path: str) -> str:
     return git("show", f"{ref}:{path}", cwd=REPO).stdout
 
 
-def comment_only_k8s_defaults(paths, old: str, new: str, show=_git_show) -> set[str]:
+def comment_only_k8s_defaults(
+    paths: Iterable[str],
+    old: str,
+    new: str,
+    show: Callable[[str, str], str] = _git_show,
+) -> set[str]:
     """The k8s role `defaults/` files whose change between two refs is comments only.
 
     A path is quiet when its content lines match and its loaded YAML values match too. A

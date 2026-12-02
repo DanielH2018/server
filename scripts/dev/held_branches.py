@@ -25,7 +25,7 @@ Usage:
 import json
 import subprocess
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from lib.cli_help import ArgumentParser
@@ -92,7 +92,10 @@ REGISTERS: tuple[tuple[str, Callable[[str], set[str] | None]], ...] = (
 )
 
 
-def main(argv: list[str] | None = None, registers=REGISTERS) -> int:
+def main(
+    argv: list[str] | None = None,
+    registers: Sequence[tuple[str, Callable[[str], set[str] | None]]] = REGISTERS,
+) -> int:
     """Print the held branches; exit 1 when a register could not be read.
 
     Args:

@@ -22,6 +22,7 @@ Usage:
     uv run python scripts/dev/affected_tests.py select --base HEAD^1 --list
 """
 
+import argparse
 import hashlib
 import random
 import shutil
@@ -67,7 +68,7 @@ def due(
     return stale + visit
 
 
-def _record(args) -> int:
+def _record(args: argparse.Namespace) -> int:
     if shutil.which("strace") is None:
         print(
             "affected_tests: error: strace is not installed, so no module can be traced",
@@ -103,7 +104,7 @@ def _record(args) -> int:
     return 0
 
 
-def _select(args) -> int:
+def _select(args: argparse.Namespace) -> int:
     selection = pytest_shard.affected(args.base)
     scope = "the whole census" if selection.full else "selected"
     print(f"{len(selection.modules)} module(s), {scope}: {selection.reason}")

@@ -3,6 +3,7 @@
 The reverse state of launch. Never removes a dirty or unmerged tree, and names what it keeps.
 """
 
+import argparse
 import dataclasses
 import shlex
 import subprocess
@@ -13,6 +14,7 @@ from pathlib import Path as _Path
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime
+from functools import partial
 
 from dev.fanout_lib import manifest as manifest_mod
 from dev.fanout_lib import status as status_mod
@@ -29,11 +31,15 @@ from lib.worktrees import (
     escape_holder,
     is_dirty,
     is_merged,
+    parse_worktree_list,
     remove,
 )
 
 
-def _first_line(proc, what: str) -> str:
+def _first_line(
+    proc: subprocess.CompletedProcess[str] | subprocess.CalledProcessError,
+    what: str,
+) -> str:
     """git's first non-empty stderr line, or `what` and its exit status.
 
     `git()` captures text, so `.stderr` is a str on both a `CompletedProcess` and a
@@ -60,7 +66,10 @@ def lock(repo: str, path: str, reason: str) -> None:
 
 
 def delete_origin_branch(
-    repo: str, branch: str, tip: str, landed=is_merged
+    repo: str,
+    branch: str,
+    tip: str,
+    landed: Callable[[str, str, str], bool] = is_merged,
 ) -> tuple[bool, str]:
     """Delete origin's copy of the landed `branch`, returning `(ok, why it stayed)`.
 
@@ -103,7 +112,11 @@ def delete_origin_branch(
     return True, ""
 
 
-def delete_branch(repo: str, branch: str, landed=is_merged) -> tuple[bool, str]:
+def delete_branch(
+    repo: str,
+    branch: str,
+    landed: Callable[[str, str, str], bool] = is_merged,
+) -> tuple[bool, str]:
     """Force-delete `branch` and its origin copy, returning `(ok, why it stayed)`.
 
     `-D`, not `-d`: a squash- or rebase-landed branch is never an ancestor of master, and
@@ -128,7 +141,12 @@ def delete_branch(repo: str, branch: str, landed=is_merged) -> tuple[bool, str]:
     return False, _first_line(deleted, "git branch -D")
 
 
-def _drop_merged_branch(repo: str, tree: Worktree, merged: bool, brancher) -> str:
+def _drop_merged_branch(
+    repo: str,
+    tree: Worktree,
+    merged: bool,
+    brancher: Callable[[str, str], tuple[bool, str]],
+) -> str:
     """Delete a removed tree's branch when it landed; return the `kept` reason, or `""`.
 
     Removing a worktree leaves its branch, so without this every cleaned batch left a
@@ -158,12 +176,12 @@ def is_parked(worktree: str) -> bool:
 def clean_one(
     repo: str,
     tree: Worktree,
-    ask=is_merged,
-    dirty=is_dirty,
-    remover=remove,
-    unlocker=unlock,
-    locker=lock,
-    brancher=delete_branch,
+    ask: Callable[[str, str, str], bool] = is_merged,
+    dirty: Callable[[str], bool] = is_dirty,
+    remover: Callable[[str, Worktree], tuple[bool, str]] = remove,
+    unlocker: Callable[[str, str], None] = unlock,
+    locker: Callable[[str, str, str], None] = lock,
+    brancher: Callable[[str, str], tuple[bool, str]] = delete_branch,
 ) -> tuple[str, str]:
     """Remove `tree` when its branch landed and it is clean; otherwise keep it and say why.
 
@@ -230,8 +248,75 @@ def clean_one(
     return "kept", err
 
 
+def cmd_clean_one(
+    args: argparse.Namespace,
+    _tools: Tools,
+    list_worktrees: Callable[[], str] | None = None,
+    ask: Callable[[str, str, str], bool] | None = None,
+    dirty: Callable[[str], bool] | None = None,
+    remover: Callable[[str, Worktree], tuple[bool, str]] | None = None,
+    unlocker: Callable[[str, str], None] | None = None,
+    locker: Callable[[str, str, str], None] | None = None,
+    brancher: Callable[[str, str], tuple[bool, str]] | None = None,
+    clean: Callable[..., tuple[str, str]] | None = None,
+) -> int:
+    """Hidden: runs ON the host holding the worktree. `clean` calls it over Tools.run.
+
+    `list_worktrees`, `ask`, `dirty`, `remover`, `unlocker`, `locker`, `brancher` and
+    `clean` are seams — parameters rather than patched module attributes, so a test can
+    drive this without pinning a first-party module name. Every default reaches the real
+    thing, and all six of `clean_one`'s own seams are forwarded so a REMOVABLE-with-lock case
+    run through this entry point stays hermetic too. `clean` replaces `clean_one` itself, so
+    a test can read the default `ask` this function builds.
+
+    An absent worktree reads `removed`, not `kept` — it is the goal state, not a failure. This
+    is not how `clean` handles a gone tree: the copy of this script that a remote leg runs
+    lives inside the worktree, so `remote_clean_command`'s shell chain answers the absent-tree
+    case before this interpreter could start (Ruling 30). The path below stays for a
+    `clean-one` run by hand against a tree that is already gone.
+    """
+    target = resolve(args.repo)
+    checkout = target.checkout
+
+    def default_list_worktrees() -> str:
+        return git("worktree", "list", "--porcelain", cwd=checkout).stdout
+
+    read_worktrees = list_worktrees or default_list_worktrees
+
+    # Resolved paths, not string equality: a worktree launched through a symlinked REPO is still the
+    # tree `git worktree list` names by its target.
+    wanted = _Path(args.worktree).resolve()
+    tree = next(
+        (
+            t
+            for t in parse_worktree_list(read_worktrees())
+            if _Path(t.path).resolve() == wanted
+        ),
+        None,
+    )
+    if tree is None:
+        print(f"removed: {args.worktree} (already gone)")
+        return 0
+    state, why = (clean if clean is not None else clean_one)(
+        checkout,
+        tree,
+        ask=ask if ask is not None else partial(is_merged, base=target.base),
+        dirty=dirty if dirty is not None else is_dirty,
+        remover=remover if remover is not None else remove,
+        unlocker=unlocker if unlocker is not None else unlock,
+        locker=locker if locker is not None else lock,
+        brancher=brancher if brancher is not None else delete_branch,
+    )
+    print(f"{state}: {args.worktree} {why}".rstrip())
+    return 0
+
+
 def _clean_missing_tree(
-    repo: str, tree: Worktree, merged: bool, remover, brancher
+    repo: str,
+    tree: Worktree,
+    merged: bool,
+    remover: Callable[[str, Worktree], tuple[bool, str]],
+    brancher: Callable[[str, str], tuple[bool, str]],
 ) -> tuple[str, str]:
     """Deregister a worktree whose directory is already gone from disk.
 

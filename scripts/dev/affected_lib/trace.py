@@ -18,6 +18,7 @@ this module tracks per process from `chdir`, `fchdir` and the `AT_FDCWD` annotat
 
 import os.path
 import re
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 
 # The fork family is traced only so a child inherits its parent's working directory.
@@ -92,7 +93,7 @@ class Touched:
     root_pid: int | None = None
 
 
-def _joined(lines):
+def _joined(lines: Iterable[str]) -> Iterator[tuple[int, str, bool]]:
     """Yield `(pid, call text)` for each finished syscall, joining a split one."""
     unfinished: dict[int, str] = {}
     for raw in lines:
@@ -109,7 +110,7 @@ def _joined(lines):
         yield pid, rest, True
 
 
-def parse(lines, start_dir: str) -> Touched:
+def parse(lines: Iterable[str], start_dir: str) -> Touched:
     """Collect every path the traced tree touched.
 
     Args:

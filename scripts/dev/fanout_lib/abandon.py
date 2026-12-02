@@ -9,6 +9,7 @@ agent committed and stops the batch's agent, which is why it names exactly one b
 which sit under the orchestrator's branch and so outlive any `reap`.
 """
 
+import argparse
 import dataclasses
 import shlex
 import subprocess
@@ -120,7 +121,7 @@ def release_batch(
     return True
 
 
-def cmd_abandon(args, tools: Tools) -> int:
+def cmd_abandon(args: argparse.Namespace, tools: Tools) -> int:
     """Discard one unmerged batch's tree and branch, record it, and release its claims.
 
     The removal is recorded in the manifest before the release runs: the tree is gone either
@@ -165,7 +166,7 @@ def cmd_abandon(args, tools: Tools) -> int:
     return 0 if release_batch(tools, run, b, target, "abandoned") else 1
 
 
-def cmd_stop(args, tools: Tools) -> int:
+def cmd_stop(args: argparse.Namespace, tools: Tools) -> int:
     """Stop each batch's unit, or the one named, and release the claims it held.
 
     Returns:
