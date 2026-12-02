@@ -22,7 +22,7 @@
       "annotations": {
         "summary": "longhorn: volume sonarr-config is degraded.",
         "description": "sonarr-config has fewer healthy replicas than it asks for. Read `kubectl -n longhorn-system get volumes.longhorn.io` for its robustness.",
-        "runbook_url": "https://docs.local.example.com/longhorn-disaster-recovery/"
+        "runbook_url": "https://docs.example.com/longhorn-disaster-recovery/"
       },
       "startsAt": "2026-10-24T14:05:30Z",
       "endsAt": "0001-01-01T00:00:00Z"
