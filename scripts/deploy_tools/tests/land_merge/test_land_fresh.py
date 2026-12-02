@@ -276,7 +276,21 @@ def test_land_runs_a_handed_over_turn_from_a_fresh_checkout_and_annotates_nothin
     assert turn.try_take(tmp_path / "turn.lock") is not None
 
 
-def test_a_landing_that_hands_its_turn_over_passes_on_the_seconds_it_waited(
+# A draft that waits one poll for the turn, then takes it and merges.
+_DRAFT_VIEWS = {
+    "state,title,body,reviewDecision": {"state": "OPEN", "title": "T", "body": ""},
+    "headRefOid": {"headRefOid": HEAD},
+    "state,mergeable,headRefOid": [OPEN, MERGED],
+    START_VIEW: {"isDraft": True, **OPEN},
+}
+
+
+def _is_merge(call) -> bool:
+    name, args, _ = call
+    return name == "gh" and "PUT" in args and args[3].endswith("/merge")
+
+
+def test_a_landing_that_waited_for_the_turn_hands_its_wait_over_with_it(
     tmp_path, monkeypatch
 ):
     from deploy_tools import land
@@ -284,35 +298,50 @@ def test_a_landing_that_hands_its_turn_over_passes_on_the_seconds_it_waited(
 
     held = turn.try_take(tmp_path / "turn.lock")
     assert held is not None
-
-    def hand_over(*args, **kwargs):
-        raise turn.HandOver(held.fd, "its code lags master")
-
     monkeypatch.setenv(fresh.TURN_WAIT_ENV, "540")
-    tools, calls = build_tools(Fakes(fresh_rc=0))
-    tools = dataclasses.replace(tools, gh_json=hand_over)
-    opts = Options(pr="999", primary=PRIMARY, arm_merge=True, await_merge=True)
+    tools, calls = build_tools(Fakes(gh_views=_DRAFT_VIEWS, turn=[False, True]))
+    real_gh = tools.gh
+
+    def gh(*args, **kwargs):
+        if "ready" in args:
+            raise turn.HandOver(held.fd, "its code lags master")
+        return real_gh(*args, **kwargs)
+
+    tools = dataclasses.replace(tools, gh=gh)
+    opts = Options(
+        pr="999", primary=PRIMARY, arm_merge=True, await_merge=True, merge_poll=7
+    )
     land._land(opts, tools, None, ["--pr", "999"])
     [handed] = [c for c in calls if c[0] == "fresh_landing"]
-    assert handed[2]["turn_wait"] == 540
+    assert handed[2]["turn_wait"] == 540 + 7
+
+
+def test_a_merged_pr_graded_fresh_passes_on_the_seconds_it_waited_for_the_turn(
+    tmp_path,
+):
+    from deploy_tools import land
+
+    tools, calls = build_tools(
+        Fakes(gh_views=_DRAFT_VIEWS, turn=[False, True], fresh_rc=75)
+    )
+
+    def stale_after_the_merge(base):
+        return ["scripts/lib/render_guard.py"] if any(map(_is_merge, calls)) else []
+
+    tools = dataclasses.replace(tools, stale_code=stale_after_the_merge)
+    opts = Options(
+        pr="999", primary=PRIMARY, arm_merge=True, await_merge=True, merge_poll=7
+    )
+    assert land._land(opts, tools, None, ["--pr", "999"]) == 75
+    [graded] = [c for c in calls if c[0] == "fresh_landing"]
+    assert graded[2]["turn_wait"] == 7
 
 
 def test_a_landing_handed_the_turn_writes_its_parents_wait_in_its_ledger_line(
     land_run, monkeypatch
 ):
     monkeypatch.setenv(fresh.TURN_WAIT_ENV, "540")
-    fakes = Fakes(
-        gh_views={
-            "state,title,body,reviewDecision": {
-                "state": "OPEN",
-                "title": "T",
-                "body": "",
-            },
-            "headRefOid": {"headRefOid": HEAD},
-            "state,mergeable,headRefOid": [OPEN, MERGED],
-            START_VIEW: {"isDraft": True, **OPEN},
-        },
-    )
+    fakes = Fakes(gh_views=_DRAFT_VIEWS)
     rc, out, _, _, logline = land_run(["--arm-merge", "--await-merge"], fakes)
     assert rc == 0, out
     assert "turn_wait=540" in logline

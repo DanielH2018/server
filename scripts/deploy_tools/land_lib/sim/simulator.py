@@ -472,8 +472,8 @@ class Check:
 def check(landings: list[Landing], day: Day) -> Check:
     """`day`'s turn wait, replayed from `landings`, against the `turn_wait` their ledger recorded.
 
-    A landing with no ledger value, such as one that never asked for the turn, counts on
-    neither side.
+    A landing with no ledger value, such as one that handed its turn over, counts on neither
+    side.
     """
     asked = [la for la in landings if la.asks]
     pairs = [

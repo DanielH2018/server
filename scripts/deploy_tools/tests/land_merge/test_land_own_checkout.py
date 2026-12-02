@@ -165,16 +165,6 @@ def test_a_stale_checkout_lets_the_fresh_landing_grade_and_record(
     assert not logline and not verdict_record.exists()
 
 
-def test_a_merged_pr_graded_fresh_passes_on_the_seconds_it_waited_for_the_turn(
-    land_run, monkeypatch
-):
-    monkeypatch.setenv(fresh.TURN_WAIT_ENV, "540")
-    fakes = Fakes(stale_code=["scripts/lib/render_guard.py"], fresh_rc=75)
-    _, _, _, calls, _ = land_run([], fakes)
-    [graded] = [c for c in calls if c[0] == "fresh_landing"]
-    assert graded[2]["turn_wait"] == 540
-
-
 def test_a_hand_off_whose_checkout_failed_ends_refused_and_records_it(
     land_run, verdict_record
 ):
