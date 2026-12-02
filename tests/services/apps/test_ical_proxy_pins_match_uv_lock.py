@@ -1,7 +1,7 @@
 """Guard: ical-proxy's Dockerfile pip pins must match uv.lock's dev-group versions.
 
 The ical-proxy test suite (`k8s/roles/ical-proxy/tests/test_app.py`) imports
-`ical_proxy.py`, which imports flask, requests and icalendar — so it validates the app against whatever
+`ical_proxy.py`, which imports flask, requests, icalendar and dateutil — so it validates the app against whatever
 versions uv.lock pins for the `dev` group. The runtime image installs them via `pip install flask==X ...`
 in `templates/Dockerfile.j2`. If those versions drift, the test certifies a flask the container
 never runs. Read off the RENDERED Dockerfile — the text k8s/image-builder stages for the
@@ -16,7 +16,7 @@ from _k8s_render import rendered_build_text
 
 UV_LOCK = REPO / "uv.lock"
 
-_TRACKED = ("flask", "requests", "icalendar")
+_TRACKED = ("flask", "requests", "icalendar", "python-dateutil")
 
 
 def _dockerfile_pins():
