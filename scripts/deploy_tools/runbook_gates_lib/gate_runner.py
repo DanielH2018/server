@@ -120,7 +120,7 @@ class Unreadable(RuntimeError):
     own message, which names the file.
     """
 
-    def __init__(self, message: str, *, cluster: bool = True):
+    def __init__(self, message: str, *, cluster: bool = True) -> None:
         super().__init__(message)
         self.cluster = cluster
 

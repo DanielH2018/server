@@ -100,7 +100,7 @@ def key(obj):
     )
 
 
-def label(obj_key):
+def label(obj_key) -> str:
     """`<Kind> <namespace>/<name>`, without a namespace when the object has none."""
     _, kind, namespace, name = obj_key
     return f"{kind} {namespace}/{name}" if namespace else f"{kind} {name}"
