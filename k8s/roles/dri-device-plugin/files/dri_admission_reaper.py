@@ -1,5 +1,13 @@
 #!/usr/bin/env python3
-"""Delete the Failed pods the kubelet rejected at admission, once their ReplicaSet replaced them.
+"""Delete the Failed pods the kubelet left behind a reboot, once their ReplicaSet replaced them.
+
+The kubelet fails a ReplicaSet's pod in two ways around a reboot, and neither deletes it.
+
+Kubelet's graceful node shutdown (`hosts/components/k3s-server`) stops every pod before the
+node powers off and marks each one `Failed` with reason `Terminated` ("Pod was terminated in
+response to imminent node shutdown"). After the boot the ReplicaSet creates a replacement, and
+the old pod stays beside it. The weekly reboot leaves one per running ReplicaSet pod in every
+namespace.
 
 After a node reboot the kubelet re-admits the pods already bound to it, and it can do that
 before this role's device plugin has re-registered `devic.es/dri`. A GPU pod admitted in that
@@ -10,20 +18,22 @@ once the plugin is back, but nothing deletes the rejected pod: the kube-controll
 it as Down.
 
 The `dri-admission-reaper` CronJob runs this in the workload namespace, and the
-`addon-job-reaper` CronJob runs it in kube-system against each add-on namespace. In the
-workload namespace a pod is deleted only when all three hold:
+`addon-job-reaper` CronJob runs it in kube-system against the other namespaces. A pod is a
+tombstone, and is deleted in every namespace this reaps, only when all three hold:
 
 - its phase is `Failed`;
-- its reason is `UnexpectedAdmissionError` or starts with `OutOf`, so the kubelet refused it
-  before any container started, and it has no logs to lose;
-- a `ReplicaSet` owns it, so its controller has already replaced it. A Job's failed pod is the
+- its reason is `Terminated`, so the node shutdown stopped it and its logs are in Loki, or
+  `UnexpectedAdmissionError` or a reason starting with `OutOf`, so the kubelet refused it
+  before any container started and it has no logs to lose;
+- a `ReplicaSet` owns it, so its controller has already replaced it. A DaemonSet or a
+  StatefulSet controller deletes its own failed pods. A Job's failed pod is the
   Job's record and ages out with the Job's `ttlSecondsAfterFinished`; an `Evicted` pod is
   evidence of memory or disk pressure. Neither is touched.
 
 The add-on namespaces, `kube-system` and `longhorn-system`, run Jobs this repo does not render:
 k3s's helm-install Jobs and Longhorn's backup Jobs. No `ttlSecondsAfterFinished` reaches them,
 so a run the weekly reboot interrupts stays Failed. There a pod is deleted when it is a
-workload-namespace tombstone, or when both of these hold:
+tombstone, or when both of these hold:
 
 - its phase is `Failed`;
 - a `Job` owns it. The Job object keeps its failure count and conditions, so the failure stays
@@ -45,9 +55,9 @@ Usage:
 
     python3 /jobs/dri_admission_reaper.py
 
-`REAPER_NAMESPACE` names the workload namespace, and `REAPER_JOB_NAMESPACES` names the add-on
-namespaces, separated by spaces. Each CronJob sets one of the two; an unset or empty variable
-means no namespace of that kind. Exit 0 means every matching pod is
+`REAPER_NAMESPACES` names the namespaces reaped for tombstones only, and
+`REAPER_JOB_NAMESPACES` names the add-on namespaces reaped for tombstones and Failed Job pods,
+each separated by spaces. An unset or empty variable means no namespace of that kind. Exit 0 means every matching pod is
 gone, and one stdout line per namespace counts them. Exit 1 means the list or a delete failed. `-h` and `--help` print this
 text and exit 0.
 """
@@ -69,6 +79,7 @@ TOKEN_FILE = "/var/run/secrets/kubernetes.io/serviceaccount/token"
 CALL_TIMEOUT = 10
 ADMISSION_REASON = "UnexpectedAdmissionError"
 OUT_OF_PREFIX = "OutOf"
+SHUTDOWN_REASON = "Terminated"
 
 
 def is_failed_job_pod(pod: Mapping) -> bool:
@@ -90,13 +101,16 @@ class Failed(Exception):
 
 
 def is_tombstone(pod: Mapping) -> bool:
-    """Whether `pod` is a ReplicaSet's pod that the kubelet rejected at admission."""
+    """Whether `pod` is a ReplicaSet's pod the kubelet stopped at shutdown or rejected at admission."""
     status = pod.get("status") or {}
     reason = status.get("reason") or ""
     owners = (pod.get("metadata") or {}).get("ownerReferences") or []
     return (
         status.get("phase") == "Failed"
-        and (reason == ADMISSION_REASON or reason.startswith(OUT_OF_PREFIX))
+        and (
+            reason in (SHUTDOWN_REASON, ADMISSION_REASON)
+            or reason.startswith(OUT_OF_PREFIX)
+        )
         and any(owner.get("kind") == "ReplicaSet" for owner in owners)
     )
 
@@ -200,8 +214,8 @@ def main(
     parser.parse_args(argv)
     environ = os.environ if env is None else env
     rules = {}
-    if environ.get("REAPER_NAMESPACE"):
-        rules[environ["REAPER_NAMESPACE"]] = is_tombstone
+    for namespace in environ.get("REAPER_NAMESPACES", "").split():
+        rules[namespace] = is_tombstone
     for namespace in environ.get("REAPER_JOB_NAMESPACES", "").split():
         rules[namespace] = is_addon_debris
     if kube is None:
