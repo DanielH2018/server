@@ -162,8 +162,8 @@ def test_a_draft_that_started_its_run_under_next_waits_in_ahead_until_its_turn(
 def _second_poll(batch_of, holder_after_first_sleep, **build):
     """Land PR 999 over three polls, the holder acting on the line after the first sleep.
 
-    Returns the landing's model, the tip of the run it started on the first poll, and the
-    sleeps behind each release of a grant.
+    Returns the landing's model, the tip of the run it started on the first poll, and for
+    each release of a grant, the sleeps behind it and whether that run's branch still stood.
     """
     ln, hub, the_line, _ = _waiting(batch_of, turns=(False, False, True), **build)
     slept, first_tip, released = [], [], []
@@ -174,11 +174,11 @@ def _second_poll(batch_of, holder_after_first_sleep, **build):
             holder_after_first_sleep(hub, the_line)
         slept.append(seconds)
 
-    ln.tools = replace(
-        ln.tools,
-        sleep=sleep,
-        try_slot=lambda names, cap: lambda: released.append(len(slept)),
-    )
+    def release():
+        first_stands = hub.branches.get(f"queue/{OWN}") in first_tip
+        released.append((len(slept), first_stands))
+
+    ln.tools = replace(ln.tools, sleep=sleep, try_slot=lambda names, cap: release)
     land(ln)
     return hub, first_tip[0], released
 
@@ -194,9 +194,9 @@ def test_a_granted_landing_cancels_its_run_once_the_holder_tests_another_commit(
     out = capsys.readouterr().out
     assert "cancelling the run and giving the next grant up" in out
     assert hub.cancelled == [first_tip]
-    # The first grant ended on the poll that read the new commit, and a second one was
-    # granted on that commit in the same poll, which ended with the wait.
-    assert released == [1, 2]
+    # The first grant ended, its branch gone, on the poll that read the new commit, and a
+    # second one was granted on that commit in the same poll, which ended with the wait.
+    assert released == [(1, False), (2, False)]
     first, second, *_ = hub.batch_prs
     assert batch.stacked_on_line(AHEAD) in first["body"]
     assert batch.stacked_on_line(AHEAD[:1]) in second["body"]
@@ -211,7 +211,7 @@ def test_a_cancel_that_crashes_still_gives_the_grant_up_and_lands_the_pr(
     assert (
         f"could not cancel PR #{OWN}'s run before its turn" in capsys.readouterr().out
     )
-    assert released == [1, 2] and OWN in hub.merged
+    assert released == [(1, False), (2, False)] and OWN in hub.merged
 
 
 def _merged_and_no_tip_published(hub, the_line) -> None:
@@ -223,7 +223,7 @@ def test_a_granted_landing_keeps_its_run_while_the_holder_publishes_no_commit(
     batch_of,
 ):
     hub, _, released = _second_poll(batch_of, _merged_and_no_tip_published)
-    assert hub.cancelled == [] and released == [2]
+    assert hub.cancelled == [] and released == [(2, True)]
     assert hub.merged == [OWN, "7"] and len(hub.batch_prs) == 1
 
 
@@ -231,8 +231,17 @@ def test_a_holder_whose_batch_is_green_publishes_its_batchs_tip_as_it_merges(
     batch_of,
 ):
     ln, hub, the_line = batch_of(drafts=("7",))
-    (published, *_) = _published_at_merge(ln, hub, the_line)
-    assert published is not None and published.prs == (OWN, "7")
+    tested = []
+
+    def await_ci(sha, timeout, on_checks):
+        tested.append(sha)
+        return hub.await_ci(sha, timeout, on_checks)
+
+    ln.tools = replace(ln.tools, await_ci=await_ci)
+    published = _published_at_merge(ln, hub, the_line)
+    batch_tip = next_grant.Tip(tested[0], (OWN, "7"))
+    # One record per merge: the holder's own, then its member's.
+    assert published == [batch_tip, batch_tip]
 
 
 def test_a_holder_stacks_again_when_the_batch_ahead_did_not_all_merge(batch_of, capsys):

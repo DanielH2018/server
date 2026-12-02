@@ -417,12 +417,13 @@ def _drop_ahead(ln: Landing, tip: str) -> None:
         "the run and giving the next grant up"
     )
     try:
-        hub.cancel_runs(ln, run.tip)
-        _discard_ahead(ln)
+        try:
+            hub.cancel_runs(ln, run.tip)
+        finally:
+            _discard_ahead(ln)
     except Exception as exc:
         # DECIDED: a batch never fails the landing that forms it.
         say(f"could not cancel PR #{ln.opts.pr}'s run before its turn ({exc!r})")
-        ln.ahead_run = None
     release, ln.give_up_next = ln.give_up_next, None
     if release:
         release()
