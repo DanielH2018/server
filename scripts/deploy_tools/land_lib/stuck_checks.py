@@ -13,7 +13,7 @@ reads the head green and the wait has sat on that head for `AFTER_S`, so the ord
 makes no extra read. A read that fails names nothing, so it never ends a wait on its own.
 """
 
-from lib import host_modules  # noqa: F401
+from lib import host_modules
 from lib.json_types import as_list
 
 from ci_verdict import CheckRun, CheckSuite, parse_check_runs, parse_check_suites

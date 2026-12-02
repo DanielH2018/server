@@ -29,7 +29,7 @@ from deploy_tools.land_lib import ledger
 from deploy_tools.land_lib.core.landing_state import State
 from deploy_tools.land_lib.transitions import EVENT
 
-from lib import host_modules  # noqa: F401
+from lib import host_modules
 from host_lib import parse_logfmt
 
 # A syslog line under the writers' tag: from journald's short-unix output (`<epoch> <host>

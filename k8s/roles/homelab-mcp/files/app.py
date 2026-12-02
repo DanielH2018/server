@@ -27,8 +27,6 @@ Environment:
     CERT_EXPIRY_DOMAINS, CERT_EXPIRY_PORTS   zone suffixes and ports the cert_expiry tool may dial
 """
 
-# pyright: reportMissingImports=false
-
 from __future__ import annotations
 
 import os
@@ -51,7 +49,9 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse, PlainTextResponse
 
 import k8s_reads
-import obs_api
+
+# The image copies scripts/diagnostics/probe_lib/obs_api.py flat beside this file.
+import obs_api  # ty: ignore[import-not-found]  # pyright: ignore[reportMissingImports]
 import safe_reads
 
 if TYPE_CHECKING:

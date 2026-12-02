@@ -2,9 +2,10 @@
 
 `hosts/lib` and the gh-quota component's `files/` ship to the hosts as flat files, so their
 modules import by bare name: `host_lib`, `ci_verdict`, `builder_ci_grade`, `gh_quota`. A module
-under `scripts/` that needs one imports this module first, for its effect:
+under `scripts/` that needs one imports this module first, for its effect. Ruff's
+`allowed-unused-imports` in `pyproject.toml` names it, so the import needs no `noqa`:
 
-    from lib import host_modules  # noqa: F401
+    from lib import host_modules
     from ci_verdict import CIVerdict
 
 The role modules `repo_paths.ROLE_MODULES` lists, such as monitor-bridge's
@@ -16,7 +17,7 @@ beside it, so it keeps its own insert (docs/adr/0039-scripts-is-installed-in-pla
 
 Typical usage example:
 
-    from lib import host_modules  # noqa: F401
+    from lib import host_modules
     import host_lib
 """
 

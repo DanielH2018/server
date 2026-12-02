@@ -18,7 +18,7 @@ from diagnostics.probe_lib.landing_verdicts import VERDICTS_HELP, add_verdicts_a
 from lib.cli_help import ArgumentParser
 from lib.exit_codes import PROBE_FAILED, PROBE_OK, PROBE_UNREADABLE, contract
 from lib.kubectl import CLUSTER_NODES, DEFAULT_CLUSTER
-from diagnostics.probe_lib.longhorn import LONGHORN_PREFIX
+from diagnostics.probe_lib.b2_api import LONGHORN_PREFIX
 
 # The key of probe.py's row in `lib.exit_codes.CONTRACTS`.
 ENTRY_POINT = "scripts/diagnostics/probe.py"

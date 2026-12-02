@@ -18,7 +18,7 @@ import pytest
 _HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, _HERE)
 
-from _hook_common import INSTRUCTIONS_LOG_ENV, parse_payload  # noqa: E402
+from _hook_common import INSTRUCTIONS_LOG_ENV, parse_payload  # noqa: E402  (after the path insert)
 
 _spec = importlib.util.spec_from_file_location(
     "inject_nested_docs", os.path.join(_HERE, "inject-nested-docs.py")

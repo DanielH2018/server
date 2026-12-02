@@ -14,8 +14,8 @@ flex container and the list can never be a flex item — that is why ten attempt
 grid chain all failed.
 
 `custom.css.j2` instead makes the group a flex column, lets the wrapper grow as a block, then
-gives the list `height: calc(100% - 0.75rem)` and splits it into ten equal `minmax(0, 1fr)`
-tracks with the same `0.75rem` gap the Services grid uses. The calendar spans seven tracks, and
+gives the list `height: calc(100% - 0.75rem)` and splits it into eight equal `minmax(0, 1fr)`
+tracks with the same `0.75rem` gap the Services grid uses. The calendar spans five tracks, and
 each of the three bookmark rows below it takes one. With track `t = (r - g) / 2`, a bookmark
 row is half a Services row less half a gap. Nothing is a pixel constant, so it holds for
 wrapped titles and every width. A Services group that renders a different row count needs
@@ -78,9 +78,7 @@ the column height.
 The groups split by WIDGET, not by topic. A widget-carrying tile is several lines tall and a
 link-only tile is one line, so a group holding both leaves ragged holes. `Services` holds every
 widget-carrying tile bar the calendar; the link-only ones sit under the calendar in the
-`Calendar` group. The exception is the music row: the Navidrome and `slskd` tiles are link-only
-tiles in `Services`. They share a row with the Lidarr widget, and that row takes the widget's
-height. On 2026-11-28 the `Admin & Tools` group's four tiles moved under the calendar as its
+`Calendar` group. On 2026-11-28 the `Admin & Tools` group's four tiles moved under the calendar as its
 third tile row, and the group was removed.
 
 ### An icon-only tile stretches its name anchor, rather than hiding it
@@ -108,8 +106,7 @@ height — every widget carries two to four stats, so all of them occupy two sta
 and three span the full width. Two and four divide evenly at a 50% basis; one and three do not,
 so `custom.css.j2` gives those their own basis via `:has(> :first-child:last-child)` and
 `:has(> :nth-child(3):last-child)` — an only child, and a third child that is also the last. A widget whose stat count changes moves between these automatically; nothing needs
-updating by hand. The Navidrome tile is the one three-stat widget; every other widget
-holds one or two.
+updating by hand. No widget holds three stats; every one holds one or two.
 
 **Reserve a stat row or a whole grid row shrinks.** `.services-list` sizes each grid row to its
 tallest member, so a row whose tiles all hold fewer stat rows than the rows below it drops on its
@@ -181,13 +178,40 @@ block and took its whole grid row from 120px to 136px.
   `version: 2` in the widget block selects the `SessionsV2`/`CountV2` mappings instead:
   `Sessions` and `Items/Counts`, with the key sent as an `Authorization` header and nothing
   credential-shaped in the URL. Restoring the tile is more than a `services.yaml.j2` edit — the
-  `Services` group is pinned at fifteen tiles over three columns, and the calendar column's
-  `grid-template-rows: repeat(10, …)` in `custom.css.j2` encodes that FIVE-row count (two tracks
-  per Services row), so a sixteenth tile means re-deriving both and re-measuring in the browser.
+  `Services` group is pinned at twelve tiles over three columns, and the calendar column's
+  `grid-template-rows: repeat(8, …)` in `custom.css.j2` encodes that FOUR-row count (two tracks
+  per Services row), so a thirteenth tile means re-deriving both and re-measuring in the browser.
 - The `docker.yaml` status dots have no k8s equivalent, so `docker.yaml.j2` renders empty and
   `services.yaml.j2` drops the matching `server:`/`container:` keys — tiles render without a dot
   rather than erroring on a `my-docker` host that does not exist here.
 - The calendar's own data comes from the internal `ical-proxy`.
+
+## The page fits the side monitor with no scroll
+
+The operator keeps the dashboard on a side monitor whose browser window measures 1536x779 CSS
+pixels at a 1.25 device pixel ratio and an 18px root font (measured 2026-12-02). Every height
+on the page is in `rem`, so the 18px root makes the page 1.125x taller than a default-font
+browser at the same width. At that size the page measured 1044px tall before this layout.
+Three changes bring it to 702px:
+
+- **Twelve Services tiles in four rows.** The Scrutiny, slskd and Navidrome tiles were removed
+  at the operator's request, and the `scrutiny` and `slskd` entries dropped `homepage_widget`.
+- **No group headings.** `custom.css.j2` hides the `Services` and `Calendar` collapse
+  buttons, 32px each.
+- **The footer is a fixed corner badge.** In the flow it took 120px. Fixed at the bottom
+  right, it sits below the last tile row and keeps its version, update notice and refresh
+  button.
+
+The calendar shows one week: the row of the month grid that holds the selected day. The month
+view draws its 42 days in one wrapping flex row with no element per week, so `custom.css.j2`
+carries one rule per possible week. Each rule matches when the selected day falls in that week
+and hides the other 35 days. The selected day is the only button without
+`calendar-day-hover`. A month with no selected day, reached by the arrows, keeps its first
+week.
+
+To check a change against the monitor, size a `homelab-ui` page to 1536x779, add
+`html { font-size: 18px }`, and compare `#inner_wrapper`'s `scrollHeight` against its
+`clientHeight`. The page itself never scrolls: `#inner_wrapper` does.
 
 ## A tab reading `Homepage` means the page rendered with no settings
 

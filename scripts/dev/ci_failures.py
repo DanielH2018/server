@@ -51,7 +51,7 @@ from lib.gh import gh
 from lib.gh_rate_limit import is_rate_limited
 from lib.repo_paths import REPO
 
-from lib import host_modules  # noqa: F401
+from lib import host_modules
 from ci_verdict import WorkflowRun
 
 ACTIONS = "repos/{owner}/{repo}/actions"

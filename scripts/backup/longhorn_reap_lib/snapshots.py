@@ -49,7 +49,7 @@ import sys
 import time
 import urllib.request
 
-from lib import host_modules  # noqa: F401
+from lib import host_modules
 import host_lib
 from renderer.template_filters.longhorn_manager import ready_manager_ip
 from lib.cli_help import ArgumentParser, answer_help

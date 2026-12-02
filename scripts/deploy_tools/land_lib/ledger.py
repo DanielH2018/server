@@ -24,7 +24,7 @@ import sys
 
 from deploy_tools.land_lib.outcome import CAUSES, Cause, Outcome, next_action
 
-from lib import host_modules  # noqa: F401
+from lib import host_modules
 from host_lib import logfmt
 
 

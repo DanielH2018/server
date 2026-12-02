@@ -156,7 +156,7 @@ from deploy_tools.promote_lib.reads import (
     prod_commit,
 )
 
-from lib import host_modules  # noqa: F401
+from lib import host_modules
 from ci_verdict import CIVerdict, ci_verdict
 
 # Only the operator rules on turning the revert rule on, in a one-line PR of its own.

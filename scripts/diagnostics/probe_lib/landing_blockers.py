@@ -83,7 +83,7 @@ from diagnostics.probe_lib.promote_state import (
 )
 
 # The host-side verdict logic, so the CI rule is the builder's and not a copy.
-from lib import host_modules  # noqa: F401
+from lib import host_modules
 from ci_verdict import WorkflowRun
 
 # Its ufw rules admit every node IP, so a session on daniel-server can read it.

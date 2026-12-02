@@ -143,8 +143,8 @@ li.service:not(#my-calendar):has(a[href*="karma."]) .service-container {
 /* A THREE-STAT WIDGET SPANS ITS THREE BOXES ACROSS THE FULL WIDTH.
  *
  * At two per row an odd count leaves the last box alone on a half-empty row. Two and four
- * divide evenly; three does not. The Navidrome tile is the one three-stat widget: Artists,
- * Albums and Songs on one row.
+ * divide evenly; three does not. No tile carries three stats; this holds the next one that does
+ * to one row.
  *
  * `:has(> :nth-child(3):last-child)` is "exactly three children": a third child that is also
  * the last. It matches nothing on a two- or four-stat widget, so those keep the 50% basis
@@ -321,18 +321,18 @@ li.service > div.service-card {
  * block of definite height once the group is a flex column. The `- 0.75rem` is the list's own
  * `mt-3`.
  *
- * HOW THE HEIGHT IS SPLIT: the list is cut into ten equal tracks, the calendar spans seven, and
- * the three bookmark rows below it take one each. The Services column is five rows of height r
- * with four gaps of g, so the list is 5r + 4g tall. Ten tracks with the same gap g give
- * 10t + 9g = 5r + 4g, so t = (r - g) / 2: a bookmark row is half a Services row less half a gap,
- * and the calendar ends halfway down the fourth Services row. Every size is derived from the list
+ * HOW THE HEIGHT IS SPLIT: the list is cut into eight equal tracks, the calendar spans five, and
+ * the three bookmark rows below it take one each. The Services column is four rows of height r
+ * with three gaps of g, so the list is 4r + 3g tall. Eight tracks with the same gap g give
+ * 8t + 7g = 4r + 3g, so t = (r - g) / 2: a bookmark row is half a Services row less half a gap,
+ * and the calendar ends halfway down the third Services row. Every size is derived from the list
  * height, so it holds at any
  * width and for any tile height; nothing here is a pixel constant. The previous version pinned
  * the calendar at a 22.5rem cap and the link cards at 50px, which matched the Services rows
  * only at 1920px with unwrapped titles.
  *
  * `minmax(0, 1fr)` and not `1fr`: a bare `1fr` track has a min-content floor, so a long event
- * list would grow the calendar's six tracks and push the link rows out of the group. With the
+ * list would grow the calendar's tracks and push the link rows out of the group. With the
  * floor at 0 the calendar card is clamped to its tracks and its event list scrolls.
  *
  * EVERY SELECTOR HERE IS SCOPED TO THE INNER GROUP. homepage nests `Top Row` as a
@@ -342,8 +342,8 @@ li.service > div.service-card {
  * match — measured on the deployed page 2026-09-10, every track exactly one card tall. The
  * `:has(> div > ul > #my-calendar)` and `:has(> #my-calendar)` forms match one element each.
  *
- * The five-row count of the Services group is what the 10 encodes. A Services group that renders
- * four or six rows needs 8 or 12 tracks here and a matching `span` on the calendar. The calendar
+ * The four-row count of the Services group is what the 8 encodes. A Services group that renders
+ * three or five rows needs 6 or 10 tracks here and a matching `span` on the calendar. The calendar
  * spans three tracks fewer than the total, because the three bookmark rows take one each.
  *
  * Verified on the deployed page 2026-09-10 at 900, 1024, 1280, 1920 and 2560px — both columns end
@@ -363,23 +363,23 @@ div.services-group:has(> div > ul > #my-calendar) > div {
 
 ul.services-list:has(> #my-calendar) {
   height: calc(100% - 0.75rem);
-  grid-template-rows: repeat(10, minmax(0, 1fr));
+  grid-template-rows: repeat(8, minmax(0, 1fr));
 }
 
-/* Seven of the ten tracks, leaving one track for each of the three bookmark rows. */
+/* Five of the eight tracks, leaving one track for each of the three bookmark rows. */
 #my-calendar {
-  grid-row: 1 / span 7;
+  grid-row: 1 / span 5;
   min-height: 0;
   /* Zero intrinsic height, so the calendar's natural 412px cannot set the row height. Without
    * this the calendar column's intrinsic size (412px of calendar plus two 40px link rows) beat
    * the 484px Services column at 1280px and above, the Top Row row took the larger, and the
-   * link rows ended 69px below the Services block. The `<li>` is still stretched to its seven
+   * link rows ended 69px below the Services block. The `<li>` is still stretched to its five
    * tracks in the final layout, so the card's `height: 100%` resolves as before. */
   contain: size;
 }
 
 /* NO TILE UNDER THE CALENDAR SETS THE ROW HEIGHT, for the reason the calendar carries
- * `contain: size`. The ten tracks are `1fr`, and the column's intrinsic height makes every track
+ * `contain: size`. The eight tracks are `1fr`, and the column's intrinsic height makes every track
  * as tall as the tallest tile: at 1280px a tile with a two-line name made each track 64px, and
  * the column ended 124px below the Services widgets (measured 2026-11-29). With zero intrinsic
  * height the tracks come from the Services column alone, 50px at 1920px and 52px at 1280px. */
@@ -447,3 +447,42 @@ ul.services-list:has(> #my-calendar) {
   background: rgba(255, 255, 255, 0.15);
   border-radius: 2px;
 }
+
+/* THE PAGE FITS THE SIDE MONITOR WITHOUT SCROLLING: 1536x779 CSS px at an 18px root font.
+ *
+ * The group headings and the in-flow footer cost 64px and 120px of height. The headings only
+ * collapse a group, which this dashboard never does. The footer keeps its version, update notice
+ * and refresh button as a badge in the bottom-right corner, below the last tile row.
+ */
+.services-group.subgroup > button {
+  display: none;
+}
+
+#footer {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  width: auto;
+  padding: 0.25rem 0.75rem;
+  z-index: 30;
+}
+
+/* THE CALENDAR SHOWS ONE WEEK: the selected day's row of the month grid.
+ *
+ * The month view lays its 42 day buttons out in one wrapping flex row, seven to a line, with no
+ * element per week. The selected day is the one button without `calendar-day-hover`, so each
+ * rule below finds which week holds it and hides the other 35 buttons. Clicking another day
+ * moves the strip to that day's week, and the list below shows that day's events. The month
+ * arrows show a month holding no selected day, which keeps its first week.
+ */
+#my-calendar div.flex-wrap.pb-1:not(:has(> button.h-9:not(.calendar-day-hover))) > button.h-9:nth-child(n+8) {
+  display: none;
+}
+{% for week in range(6) %}
+{% set first = week * 7 + 1 %}
+{% set last = week * 7 + 7 %}
+#my-calendar div.flex-wrap.pb-1:has(> button.h-9:not(.calendar-day-hover):nth-child(n+{{ first }}):nth-child(-n+{{ last }}))
+  > button.h-9:not(:nth-child(n+{{ first }}):nth-child(-n+{{ last }})) {
+  display: none;
+}
+{% endfor %}

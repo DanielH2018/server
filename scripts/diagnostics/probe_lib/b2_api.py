@@ -12,8 +12,6 @@ reads the live Volume/Backup/PV objects.
 
 from diagnostics.probe_lib.core import DEFAULT_TIMEOUT, Unreadable
 
-# Re-exported only: longhorn.py prints it in the `--dry-run` description of both subcommands.
-from lib.b2 import AUTHORIZE_URL as B2_AUTHORIZE_URL  # noqa: F401
 from lib.b2 import B2Error, B2Session, http_json
 
 LONGHORN_PREFIX = "longhorn"

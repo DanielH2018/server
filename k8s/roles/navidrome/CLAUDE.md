@@ -64,8 +64,7 @@ to its web UI and to Subsonic clients.
   ListenBrainz and Deezer are egress, which the baseline does not fence
   (`docs/adr/background/networkpolicy-default-deny.md`).
 - **`/metrics` is on, with no password.** `ND_PROMETHEUS_ENABLED` serves it on the UI port,
-  and the `navidrome` scrape job reads it. Homepage's Navidrome tile shows the artist, album
-  and song counts from `db_model_totals`, through Prometheus. The route keeps `/metrics` behind
+  and the `navidrome` scrape job reads it. The route keeps `/metrics` behind
   Authelia, because only `/rest/` bypasses it.
 - **The route is gated on the replica count.** `defaults/main.yml` lists `ingressroute.yaml` in
   `manifests_files` only while `navidrome_k8s_replicas` is above 0. Traefik re-reads every

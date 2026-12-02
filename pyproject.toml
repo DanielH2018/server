@@ -345,6 +345,10 @@ select = [
 "**/test_*.py" = ["D205", "D209", "ARG001", "ARG002"]
 "**/conftest.py" = ["D205", "D209", "ARG001", "ARG002"]
 
+[tool.ruff.lint.pyflakes]
+# Modules imported only to put an out-of-tree directory on `sys.path`; each docstring says which.
+allowed-unused-imports = ["lib.host_modules", "lib._claude_worktree", "_claude_guard"]
+
 # A test counts as a caller, because many library functions exist for a guard under tests/.
 [tool.vulture]
 paths = [".claude", "evals", "hosts", "k8s", "scripts", "tests"]
@@ -357,6 +361,8 @@ ignore_decorators = [
   "@initialize",  # Hypothesis state-machine first steps, run before any rule
 ]
 ignore_names = [
+  # The sys.path bootstraps ruff's `allowed-unused-imports` names, imported for their effect.
+  "host_modules", "_claude_worktree", "_claude_guard",
   # Hooks and handlers a framework calls by name.
   "do_*", "on_config", "on_files", "on_page_content", "pytest_*", "_missing_",
   # A Hypothesis state machine's TestCase, which pytest collects by name.
@@ -545,9 +551,11 @@ exclude = ["site", ".claude/worktrees"]
 # - Mixins calling methods only their host class defines get a TYPE_CHECKING stub.
 #
 # The line suppressions that remain are each a `# ty: ignore[<rule>]`: tests that omit a
-# required argument to prove the call raises a TypeError, a test that writes to a frozen
-# dataclass to prove it raises, and a read of an attribute ansible's `constants` module sets at
-# import time. The vendored karakeep script is exempted per file in [[tool.ty.overrides]] below.
+# required argument to prove the call raises a TypeError, tests that build an enum from a
+# misspelt value to prove it raises a ValueError, a test child that sets `sys.modules["ansible"]`
+# to None to make ansible unimportable, and an import of a module that only the deployed layout
+# or an image puts on the path. The vendored karakeep script is exempted per file in
+# [[tool.ty.overrides]] below.
 #
 # A per-file `ignore` beats a CLI `--error`, so a per-file exemption from any rule here hides it
 # from a re-measure too. There is no per-file exemption for invalid-argument-type — every file in
@@ -572,53 +580,35 @@ unsupported-operator = "error"
 # `import urllib` alone reaching `urllib.error` resolves only while something else imported the
 # submodule.
 possibly-missing-submodule = "error"
+# A suppression that suppresses nothing fails, so a fix at the cause also removes its ignore.
+unused-ignore-comment = "error"
+unused-type-ignore-comment = "error"
 
 [[tool.ty.overrides]]
-# Per-file, not per-module: these files also lose the check on first-party imports, so a typo in
-# `k8s_reads` surfaces as ModuleNotFoundError when the pod starts.
-include = [
-  "k8s/roles/homelab-mcp/files/app.py",
-  "k8s/roles/vault-mcp/files/vault_server.py",
-  "k8s/roles/karakeep/files/karakeep-time-tagger.py",
-  "k8s/roles/home-assistant/files/cast_quit_app.py",
-]
-[tool.ty.overrides.rules]
-import-not-found = "ignore"
-
-[[tool.ty.overrides]]
-# The soak Job mounts flux_soak.py beside `changed_set.py` and `k8s_conditions.py` and imports them
-# by bare name; same per-file collateral, covered by its own tests.
-include = ["scripts/renderer/job_files/flux_soak.py"]
-[tool.ty.overrides.rules]
-import-not-found = "ignore"
-
-[[tool.ty.overrides]]
-# The vendored script is byte-pinned, so its four `missing-union-attribute` diagnostics cannot be
-# fixed; `self.karakeep` is assigned before any caller reads it.
+# The vendored script is byte-pinned, so no diagnostic in it can be fixed.
 include = ["k8s/roles/karakeep/files/karakeep-time-tagger.py"]
 [tool.ty.overrides.rules]
+import-not-found = "ignore"
 missing-union-attribute = "ignore"
 
 [[tool.ty.overrides]]
-# `claude_guard` is deployed by the dotfiles repo outside this checkout, so no `extra-paths`
-# entry reaches it in CI.
-include = [
-  ".claude/hooks/_claude_guard.py",
-  ".claude/hooks/_hook_common.py",
-  ".claude/hooks/tests/bash_guards/test_claude_guard_import.py",
-]
+# Its one import beyond the stdlib is pychromecast, which only HA's image carries, so the
+# exemption hides no first-party import. Moving it to the import lines would restart HA.
+include = ["k8s/roles/home-assistant/files/cast_quit_app.py"]
 [tool.ty.overrides.rules]
 import-not-found = "ignore"
 
 # The `pyright` prek hook reads this table and fails on any error; a warning does not fail it.
 # CI's hooks job runs that hook, and the `pyright-red-proof` hook proves it can fail. Pylance in
-# VS Code reads this table too. Pyright has no per-file rule overrides, so each file a
-# [[tool.ty.overrides]] block above exempts from import-not-found carries a `# pyright:` comment
-# instead: a `reportMissingImports=false` file line, or a line ignore where the renderer's size
-# ceiling counts the file's lines.
+# VS Code reads this table too. An import that ty ignores at its line carries a
+# `# pyright: ignore[reportMissingImports]` beside it, unless it sits in a `try` that catches
+# ImportError, which pyright already accepts. cast_quit_app.py, which ty exempts per file,
+# carries a `reportMissingImports=false` file comment instead.
 [tool.pyright]
 pythonVersion = "3.15"
 typeCheckingMode = "standard"
+# A suppression that suppresses nothing fails, as ty's unused-ignore rules do.
+reportUnnecessaryTypeIgnoreComment = "error"
 venvPath = "."
 venv = ".venv"
 include = ["scripts", ".claude", "k8s", "tests", "evals", "hosts"]

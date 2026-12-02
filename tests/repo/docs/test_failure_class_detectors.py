@@ -1,16 +1,16 @@
 """Every detector `docs/claude/review/failure-classes.md` cites must exist, and every row must cite one.
 
-That page maps the eight recurring failure classes to an executable detector, or says why one
+That page maps the recurring failure classes to an executable detector, or says why one
 class-general detector cannot exist. A citation naming a test that has moved or was never
 written is worse than no citation — it reads as coverage that isn't there, which is class 8
 ("prose asserts facts nothing re-derives") happening inside the very page that catalogues class
 8. This guard is that page's own red-proof pair.
 
 Row-level non-vacuity matters as much as citation resolution. A page where every row's Detector
-cell reads "human judgment, see prose" would pass a naive `len(rows) >= 8` check while citing
+cell reads "human judgment, see prose" would pass a naive row-count check while citing
 nothing — which is class 3 ("empty is read as clean") happening in the same page. So this
-asserts on the citation COUNT, not the row count: at least 8 distinct cited node ids must
-resolve, one per class at minimum.
+asserts on the citation COUNT, not the row count: at least `CLASS_FLOOR` distinct cited node
+ids must resolve, one per class at minimum.
 
 Run: uv run pytest tests/repo/docs/test_failure_class_detectors.py
 """
@@ -21,6 +21,9 @@ from _helpers import REPO
 from lib.facts.citations import node_citations, tracked_files
 
 PAGE = REPO / "docs" / "claude/review/failure-classes.md"
+
+# The classes the page records; the table may grow past it, never shrink below it.
+CLASS_FLOOR = 10
 
 # One markdown table row: starts with `| <digit>` and is not the header/separator line.
 ROW = re.compile(r"^\|\s*\d+\s*\|.*\|\s*$", re.M)
@@ -53,7 +56,7 @@ def test_the_page_exists():
 
 def test_the_scan_finds_class_rows():
     """Without this, the parametrized checks below pass vacuously on an empty table."""
-    assert len(rows(PAGE.read_text())) >= 8
+    assert len(rows(PAGE.read_text())) >= CLASS_FLOOR
 
 
 def test_every_row_cites_at_least_one_detector():
@@ -67,13 +70,13 @@ def test_every_row_cites_at_least_one_detector():
     )
 
 
-def test_at_least_eight_distinct_citations_resolve():
+def test_at_least_one_distinct_citation_per_class_resolves():
     """The count that matters: distinct (path, test) pairs across the whole table."""
     all_citations = {c for r in rows(PAGE.read_text()) for c in citations(r)}
     resolved = {c for c in all_citations if citation_resolves(*c)}
-    assert len(resolved) >= 8, (
+    assert len(resolved) >= CLASS_FLOOR, (
         f"only {len(resolved)} of {len(all_citations)} cited detectors resolve to a real test "
-        f"in the tree; expected at least 8 (one per class)."
+        f"in the tree; expected at least {CLASS_FLOOR} (one per class)."
     )
 
 

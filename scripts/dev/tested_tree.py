@@ -67,7 +67,7 @@ from lib.git import git
 from lib.json_types import JsonValue, as_list, as_object, as_object_list
 from lib.tree_stack import Conflict, stack
 
-from lib import host_modules  # noqa: F401
+from lib import host_modules
 from ci_verdict import (
     CI_GATE_NAME,
     CIVerdict,

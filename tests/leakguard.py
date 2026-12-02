@@ -503,7 +503,7 @@ def pytest_configure(config: pytest.Config) -> None:
     # `pytest_runtest_setup` does. `shim_absolute_program` follows the same rule for a child
     # started by absolute path: only a program in a real PATH directory is swapped.
 
-    def carrying_popen_init(self, *args, **kwargs):  # type: ignore[no-untyped-def]
+    def carrying_popen_init(self, *args, **kwargs):
         # Every caller in this repo passes `env` by keyword; a positional one is not covered.
         if kwargs.get("env") is not None:
             kwargs["env"] = carry_vars(kwargs["env"], os.environ)
@@ -513,25 +513,25 @@ def pytest_configure(config: pytest.Config) -> None:
             args, kwargs = shim_absolute_program(args, kwargs)
         real_popen_init(self, *args, **kwargs)
 
-    subprocess.Popen.__init__ = carrying_popen_init  # type: ignore[method-assign]
+    subprocess.Popen.__init__ = carrying_popen_init
 
     real_connect = socket.socket.connect
     real_connect_ex = socket.socket.connect_ex
 
-    def guarded_connect(self, address):  # type: ignore[no-untyped-def]
+    def guarded_connect(self, address):
         if not _is_loopback(address) and not _is_exempt():
             _record(f"socket connect {address!r}")
             raise RuntimeError(f"LEAKGUARD: blocked a network connect to {address!r}")
         return real_connect(self, address)
 
-    def guarded_connect_ex(self, address):  # type: ignore[no-untyped-def]
+    def guarded_connect_ex(self, address):
         if not _is_loopback(address) and not _is_exempt():
             _record(f"socket connect_ex {address!r}")
             raise RuntimeError(f"LEAKGUARD: blocked a network connect to {address!r}")
         return real_connect_ex(self, address)
 
-    socket.socket.connect = guarded_connect  # type: ignore[method-assign]
-    socket.socket.connect_ex = guarded_connect_ex  # type: ignore[method-assign]
+    socket.socket.connect = guarded_connect
+    socket.socket.connect_ex = guarded_connect_ex
 
 
 def pytest_unconfigure(config: pytest.Config) -> None:

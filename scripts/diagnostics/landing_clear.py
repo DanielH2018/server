@@ -50,7 +50,7 @@ from lib.cli_help import ArgumentParser, refuse_help_under_describe
 from lib.exit_codes import FAILED, OK
 from lib.gh import gh
 
-from lib import host_modules  # noqa: F401
+from lib import host_modules
 from ci_verdict import WorkflowRun
 
 TERMINAL = {"clear": OK, "gh-unauthenticated": FAILED}
