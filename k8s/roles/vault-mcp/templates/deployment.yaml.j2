@@ -92,7 +92,7 @@ spec:
             - name: VAULT_MCP_RESOURCE_URL
               value: "{{ vault_mcp_connector_url }}"
             - name: VAULT_MCP_ISSUER
-              value: "https://auth.{{ domain }}"
+              value: "{{ authelia_public_url }}"
 {# The LAN name: the pod reaches Authelia through Traefik, as Grafana does. #}
             - name: VAULT_MCP_JWKS_URL
               value: "https://auth.local.{{ domain }}/jwks.json"
