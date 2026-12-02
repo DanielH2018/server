@@ -149,12 +149,9 @@ def place_on_nodes(
     mine = {(w["namespace"], w["name"]) for w in service.get("workloads") or []}
     nodes = set()
     for pod in pods:
-        owners = [
-            name
-            for ns, name in workloads.keys() | mine
-            if ns == pod["namespace"] and pod["name"].startswith(f"{name}-")
-        ]
-        if pod["node"] and owners and (pod["namespace"], max(owners, key=len)) in mine:
+        names = {n for ns, n in workloads.keys() | mine if ns == pod["namespace"]}
+        owner = _owning_service(pod["name"], names)
+        if pod["node"] and (pod["namespace"], owner) in mine:
             nodes.add(pod["node"])
     return {**service, "nodes": sorted(nodes)}
 
