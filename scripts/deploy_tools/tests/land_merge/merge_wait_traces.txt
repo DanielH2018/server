@@ -1374,6 +1374,7 @@ line "leave" "999"
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=bbbbbbbbbb&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:compare "api" "repos/{owner}/{repo}/compare/bbbbbbbbbb...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
+gh:behind "api" "repos/{owner}/{repo}/compare/master...bbbbbbbbbb" "--jq" ".behind_by"
 gh "pr" "ready" "999"
 release_turn
 outcome rc=1 verdict=refused error=PR #999 is a draft and could not be marked ready (Required status check "renovate config validator" is failing.); run `gh pr ready 999`, then re-run this
@@ -1427,6 +1428,7 @@ say "  took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
+gh:behind "api" "repos/{owner}/{repo}/compare/master...aaaaaaaaaa" "--jq" ".behind_by"
 gh:state,mergeable,headRefOid
 logger "event=land_transition pr=999 from=holding to=testing at=1764000001.000 verdict="
 say "  aaaaaaaa: pending: every CI run on it finished with no verdict, and none is running; waiting up to 180s for a run to start before re-running its cancelled one"
@@ -1486,6 +1488,8 @@ gh_json "api" "-X" "DELETE" "repos/{owner}/{repo}/git/refs/heads/queue/999"
 say "  the landing batch failed (RuntimeError('a bug in the batch')); PR #999 lands alone"
 gh_json "api" "repos/{owner}/{repo}/compare/00000000000000000000000000000000000003e7...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
 gh:compare "api" "repos/{owner}/{repo}/compare/00000000000000000000000000000000000003e7...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
+gh_json "api" "repos/{owner}/{repo}/compare/master...00000000000000000000000000000000000003e7" "--jq" ".behind_by"
+gh:behind "api" "repos/{owner}/{repo}/compare/master...00000000000000000000000000000000000003e7" "--jq" ".behind_by"
 gh_write "pr" "ready" "999"
 say "  PR #999 was a draft; marked it ready"
 gh_json "api" "repos/{owner}/{repo}/pulls/999" "--jq" "{state: (if .merged then \"MERGED\" elif .state == \"closed\" then \"CLOSED\" else \"OPEN\" end), mergeable: (if .mergeable == null then \"UNKNOWN\" elif .mergeable then \"MERGEABLE\" else \"CONFLICTING\" end), headRefOid: (.head.sha)}"
@@ -5219,6 +5223,7 @@ release_serial
 line "waiting" "120"
 say "  no batch: no other draft stands in the line behind PR #999"
 gh:compare "api" "repos/{owner}/{repo}/compare/bbbbbbbbbb...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
+gh:behind "api" "repos/{owner}/{repo}/compare/master...bbbbbbbbbb" "--jq" ".behind_by"
 gh "pr" "ready" "999"
 say "  PR #999 was a draft; marked it ready"
 gh:state,mergeable,headRefOid
@@ -5331,6 +5336,7 @@ say "  no batch: no other draft stands in the line behind PR #999"
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
+gh:behind "api" "repos/{owner}/{repo}/compare/master...aaaaaaaaaa" "--jq" ".behind_by"
 gh "pr" "ready" "999"
 say "  PR #999 was a draft; marked it ready"
 gh:state,mergeable,headRefOid
@@ -6105,6 +6111,7 @@ gh:files,headRefOid
 gh:master
 say "  the batch's run no longer stands for PR #1000: master is 01234567, not the ffffffff the batch stacked it on; the stale-base rules judge it"
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
+gh:behind "api" "repos/{owner}/{repo}/compare/master...aaaaaaaaaa" "--jq" ".behind_by"
 gh:state,mergeable,headRefOid
 try_serial 1
 release_serial
@@ -6441,6 +6448,7 @@ release_serial
 line "waiting" "120"
 say "  no batch: no other draft stands in the line behind PR #999"
 gh:compare "api" "repos/{owner}/{repo}/compare/bbbbbbbbbb...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
+gh:behind "api" "repos/{owner}/{repo}/compare/master...bbbbbbbbbb" "--jq" ".behind_by"
 gh "pr" "ready" "999"
 say "  PR #999 was a draft; marked it ready"
 gh:state,mergeable,headRefOid
@@ -6478,6 +6486,8 @@ logger "event=land_transition pr=999 from=testing to=split at=1764000002.000 ver
 gh_json "api" "-X" "DELETE" "repos/{owner}/{repo}/git/refs/heads/queue/999"
 gh_json "api" "repos/{owner}/{repo}/compare/00000000000000000000000000000000000003e7...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
 gh:compare "api" "repos/{owner}/{repo}/compare/00000000000000000000000000000000000003e7...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
+gh_json "api" "repos/{owner}/{repo}/compare/master...00000000000000000000000000000000000003e7" "--jq" ".behind_by"
+gh:behind "api" "repos/{owner}/{repo}/compare/master...00000000000000000000000000000000000003e7" "--jq" ".behind_by"
 gh_write "pr" "ready" "999"
 say "  PR #999 was a draft; marked it ready"
 gh_json "api" "repos/{owner}/{repo}/pulls/999" "--jq" "{state: (if .merged then \"MERGED\" elif .state == \"closed\" then \"CLOSED\" else \"OPEN\" end), mergeable: (if .mergeable == null then \"UNKNOWN\" elif .mergeable then \"MERGEABLE\" else \"CONFLICTING\" end), headRefOid: (.head.sha)}"
@@ -6999,6 +7009,7 @@ say "  took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
+gh:behind "api" "repos/{owner}/{repo}/compare/master...aaaaaaaaaa" "--jq" ".behind_by"
 gh:state,mergeable,headRefOid
 logger "event=land_transition pr=999 from=holding to=testing at=1764000001.000 verdict="
 sleep 10
@@ -7084,6 +7095,7 @@ gh:files,headRefOid
 gh:master
 say "  the batch's run no longer stands for PR #1000: master is 01234567, not the ffffffff the batch stacked it on; the stale-base rules judge it"
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
+gh:behind "api" "repos/{owner}/{repo}/compare/master...aaaaaaaaaa" "--jq" ".behind_by"
 gh "pr" "ready" "1000"
 release_turn
 outcome rc=1 verdict=refused error=PR #1000 is a draft and could not be marked ready (Required status check "renovate config validator" is failing.); run `gh pr ready 1000`, then re-run this
@@ -7287,6 +7299,8 @@ gh_json "api" "-X" "DELETE" "repos/{owner}/{repo}/git/refs/heads/queue/999"
 say "  the landing batch failed (RuntimeError('a bug in the batch')); PR #999 lands alone"
 gh_json "api" "repos/{owner}/{repo}/compare/00000000000000000000000000000000000003e7...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
 gh:compare "api" "repos/{owner}/{repo}/compare/00000000000000000000000000000000000003e7...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
+gh_json "api" "repos/{owner}/{repo}/compare/master...00000000000000000000000000000000000003e7" "--jq" ".behind_by"
+gh:behind "api" "repos/{owner}/{repo}/compare/master...00000000000000000000000000000000000003e7" "--jq" ".behind_by"
 gh_write "pr" "ready" "999"
 say "  PR #999 was a draft; marked it ready"
 gh_json "api" "repos/{owner}/{repo}/pulls/999" "--jq" "{state: (if .merged then \"MERGED\" elif .state == \"closed\" then \"CLOSED\" else \"OPEN\" end), mergeable: (if .mergeable == null then \"UNKNOWN\" elif .mergeable then \"MERGEABLE\" else \"CONFLICTING\" end), headRefOid: (.head.sha)}"
@@ -7501,6 +7515,7 @@ release_serial
 line "waiting" "120"
 say "  no batch: no other draft stands in the line behind PR #999"
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
+gh:behind "api" "repos/{owner}/{repo}/compare/master...aaaaaaaaaa" "--jq" ".behind_by"
 gh "pr" "ready" "999"
 say "  PR #999 was a draft; marked it ready"
 gh:state,mergeable,headRefOid
@@ -9367,6 +9382,7 @@ line "leave" "999"
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
+gh:behind "api" "repos/{owner}/{repo}/compare/master...aaaaaaaaaa" "--jq" ".behind_by"
 gh:state,mergeable,headRefOid
 logger "event=land_transition pr=999 from=holding to=merging at=1764000061.000 verdict="
 try_serial 1
@@ -9400,6 +9416,7 @@ say "  took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
+gh:behind "api" "repos/{owner}/{repo}/compare/master...aaaaaaaaaa" "--jq" ".behind_by"
 gh "pr" "ready" "999"
 say "  PR #999 was a draft; marked it ready"
 gh:state,mergeable,headRefOid
@@ -9440,6 +9457,8 @@ gh_json "api" "-X" "DELETE" "repos/{owner}/{repo}/git/refs/heads/queue/999"
 say "  the landing batch failed (RuntimeError('a bug in the batch')); PR #999 lands alone"
 gh_json "api" "repos/{owner}/{repo}/compare/00000000000000000000000000000000000003e7...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
 gh:compare "api" "repos/{owner}/{repo}/compare/00000000000000000000000000000000000003e7...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
+gh_json "api" "repos/{owner}/{repo}/compare/master...00000000000000000000000000000000000003e7" "--jq" ".behind_by"
+gh:behind "api" "repos/{owner}/{repo}/compare/master...00000000000000000000000000000000000003e7" "--jq" ".behind_by"
 gh_write "pr" "ready" "999"
 say "  PR #999 was a draft; marked it ready"
 gh_json "api" "repos/{owner}/{repo}/pulls/999" "--jq" "{state: (if .merged then \"MERGED\" elif .state == \"closed\" then \"CLOSED\" else \"OPEN\" end), mergeable: (if .mergeable == null then \"UNKNOWN\" elif .mergeable then \"MERGEABLE\" else \"CONFLICTING\" end), headRefOid: (.head.sha)}"
@@ -9758,6 +9777,7 @@ release_serial
 line "waiting" "120"
 say "  no batch: no other draft stands in the line behind PR #999"
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
+gh:behind "api" "repos/{owner}/{repo}/compare/master...aaaaaaaaaa" "--jq" ".behind_by"
 gh "pr" "ready" "999"
 say "  PR #999 was a draft; marked it ready"
 gh:state,mergeable,headRefOid
