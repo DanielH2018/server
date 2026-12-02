@@ -1,7 +1,11 @@
 ---
 name: homelab-review
 description: Run a multi-agent review of the homelab — dispatches per-domain reviewer agents in parallel, deduplicates their findings into one prioritized report, and recommends next steps. Read-only; does NOT implement, deploy, or commit. Use when the user asks to review the server/homelab for gaps, improvements, or additions, or to audit its state.
+argument-hint: "[area,area,...] [deep]"
 allowed-tools: Read, Grep, Glob, Bash, Agent
+context: fork
+agent: general-purpose
+background: false
 ---
 
 Run a fine-grained, multi-agent review of the homelab: dispatch one read-only reviewer agent per
@@ -9,15 +13,20 @@ domain **in parallel**, then synthesize their findings into a single deduplicate
 report. **READ-ONLY: this skill reviews and recommends — it does NOT implement, deploy, or commit.**
 Stop after the report; let the operator drive any changes.
 
+This skill runs as a forked subagent, so the reviewer and skeptic hand-backs stay out of the
+invoking session. The fork sees no conversation: its only input from the operator is
+`$ARGUMENTS`. It cannot ask the operator anything, and the invoking session sees only its final
+message, so step 7 ends the report with every decision the operator still owes.
+
 The steps run in the order they are numbered: scope → prime → dispatch → collect → **deduplicate →
 verify** → report. Deduplicating before verification is what keeps the skeptic pass from paying
 twice for one defect.
 
 ## 1. Resolve scope
-Default: all six areas. If the user named a subset (e.g. `homelab-review security,network`), run only
+Default: all six areas. If the arguments name a subset (e.g. `homelab-review security,network`), run only
 those. Home Assistant is NOT one of them — its review lives in the separate `/ha-review` skill; if the
-user asks for HA, point them there (or invoke it) rather than folding it in here. Map each area to its
-agent:
+arguments ask for HA, say in the report that `/ha-review` covers it rather than folding it in here.
+Map each area to its agent:
 
 | Area | Agent |
 |---|---|
@@ -34,8 +43,8 @@ run opus; pattern/consistency scans (container hygiene, docs-vs-config drift) an
 (network) run sonnet. **The three opus finders also pin `effort: medium`** — opus at a high effort
 inherited from the session turns a routine six-domain review into an expensive one, and these
 reviewers read templates and cite `file:line` rather than solving anything hard. The sonnet
-reviewers pin no effort and inherit the session's. Only when the operator asks for a **deep audit**
-should you override per-dispatch with a bigger `model` (e.g. the session model); raising effort
+reviewers pin no effort and inherit the session's. Only when the arguments ask for a **deep audit**
+(`deep`) should you override per-dispatch with a bigger `model` (e.g. the session model); raising effort
 needs an edit to the agent, since the Agent tool takes a `model` override but no effort override. The docs-freshness reviewer is
 report-only by nature — its findings are stale-doc edits for the operator, never infra changes.
 
@@ -322,11 +331,13 @@ control is the "fires on nothing" case the repo warns about, and it reads exactl
     tag, not add one.
 
   An unvetted remediation is not a recommendation. Report the finding without one.
+- Your final message is the **whole report, written out in full**: the invoking session receives
+  only that message, so a summary of the report loses it.
 - Present **one consolidated report** grouped by severity, with a top-priorities shortlist and a clear
   recommendation. Cite each finding's ansible `file:line`. Mark each remediation with its fix-skeptic
   verdict, and mark a finding whose only remediation was refuted as **no vetted remediation**.
 - **STOP.** Recommend next steps; do not implement, deploy, or commit.
-- **File every CONFIRMED finding the operator does not fix in this session** with
+- **File every CONFIRMED finding** with
   `uv run python scripts/dev/findings.py open --title "<one-line title>" --body-file <f> --severity
   <high|medium|low> --kind <gap|improvement|feature> --domain <step-1 name> --file <file:line>
   --source review-<date>`, adding `--no-vetted-remediation` when both remediations failed step 7.
@@ -352,13 +363,16 @@ control is the "fires on nothing" case the repo warns about, and it reads exactl
   `uv run python scripts/dev/findings.py verify --all` prints every stored description. It
   runs nothing and closes nothing — whoever follows the instructions closes the finding with
   `findings.py close <n> --fixed`.
-- Offer to record a new `review-<date>-state` memory — the run narrative step 2 reads. Give it a
+- **Every memory change below is a proposal in the report, never a write.** The operator approves
+  memory changes, and the fork cannot ask, so the invoking session offers them and applies each on
+  a yes.
+- Draft a new `review-<date>-state` memory — the run narrative step 2 reads. Give it a
   one-line headline; then, **tagged by area**, each confirmed finding as `#<n>` plus what happened
   to it (shipped / filed / touched), each **refuted** finding *with the evidence that disproved it*,
   and the **deliberate trade-offs** not to re-flag. Do not restate an issue's body in the ledger;
   the issue is the record and the ledger links it. If a ledger already exists for today, write the
   next letter suffix rather than overwriting.
-- **Then fold the durable half into `review-standing-decisions`** — a new deliberate
+- **Then draft the fold of the durable half into `review-standing-decisions`** — a new deliberate
   trade-off, a refutation of a finding that was never filed, or an entry this run proved stale.
   Open and recurring items belong in `findings.py`'s register, not there.
   - **A trade-off governed by one code line goes in a `# DECIDED:` marker at that line**, not in
@@ -369,7 +383,7 @@ control is the "fires on nothing" case the repo warns about, and it reads exactl
     `findings.py close <n> --refuted --reason`), so the register holds it and `open` refuses to
     re-file it. A finding held from the public tracker for disclosure reasons stays in the
     ledger only.
-  - **Delete the ledger two runs back once its durable rows are folded**, and say so in the
+  - **Propose deleting the ledger two runs back once its durable rows are folded**, and say so in the
     standing list's fold history. Step 2 reads only the newest two, so an older ledger is
     injected at session start, counted against the store, and never read — archiving it kept
     the cost and dropped the use. Check three things before you delete it: every durable row is
@@ -418,6 +432,18 @@ control is the "fires on nothing" case the repo warns about, and it reads exactl
   contract.** Until the tool prints the enum, the skill's copy is the only place an operator
   reads it, so the pin stays. Once the tool prints it, retire the pin and the copy in that PR.
   #3023 did this for the deploy and land skills.
+- **End the report with a `## For the invoking session` section.** The invoking session holds
+  none of this skill's text, so the section carries everything it must act on:
+  - the drafted `review-<date>-state` ledger, the drafted standing-list fold and the ledger
+    proposed for deletion, each ready to write on the operator's yes;
+  - the issue numbers this run filed, touched or closed;
+  - for each confirmed finding, the two commands the operator's ruling selects:
+    `findings.py remedy <n> --body-file <f>` once a remedy is chosen, and
+    `findings.py close <n> --accepted --reason "<why>"` if it is accepted as a trade-off, never
+    `--refuted` and never a hand close.
+
+  Done when the final message holds every finding with its verdicts, the themes, the
+  top-priorities shortlist and this section.
 
 ## Notes
 - All six reviewer agents are read-only investigators. `security-review` is the one without `Bash`
