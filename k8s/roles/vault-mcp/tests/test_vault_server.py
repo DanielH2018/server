@@ -147,7 +147,7 @@ def test_a_tool_reads_the_vault_off_the_event_loop(
 
 @pytest.fixture
 def post_signed_in(tmp_path, monkeypatch, caplog):
-    """POSTs a JSON-RPC message to `/mcp` of a server whose OAuth check passes every request."""
+    """POSTs a body to `/mcp` of a server whose OAuth check passes every request."""
     previous = sys.modules.get("vault_server")
     server = _import_server(monkeypatch, tmp_path, hosts="vault-mcp.example.com")
     app = server.build_app()
@@ -161,12 +161,10 @@ def post_signed_in(tmp_path, monkeypatch, caplog):
         (b"content-type", b"application/json"),
     ]
 
-    def post(message):
+    def post(body):
         async def in_lifespan():
             async with server.mcp.session_manager.run():
-                return await _send(
-                    app, "POST", "/mcp", headers, json.dumps(message).encode()
-                )
+                return await _send(app, "POST", "/mcp", headers, body)
 
         return asyncio.run(in_lifespan())
 
@@ -183,7 +181,9 @@ def _logged_400s(caplog):
 def test_a_400_logs_the_transport_headers_and_method_but_not_the_token(
     post_signed_in, caplog
 ):
-    status, _ = post_signed_in({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+    status, _ = post_signed_in(
+        json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}).encode()
+    )
     assert (status, _logged_400s(caplog)) == (
         400,
         [
@@ -196,21 +196,15 @@ def test_a_400_logs_the_transport_headers_and_method_but_not_the_token(
     assert "not-a-real-token" not in caplog.text
 
 
-def test_an_initialize_that_opens_a_session_logs_nothing(post_signed_in, caplog):
-    status, headers = post_signed_in(
-        {
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": "initialize",
-            "params": {
-                "protocolVersion": "2025-06-18",
-                "capabilities": {},
-                "clientInfo": {"name": "test", "version": "1"},
-            },
-        }
-    )
-    assert (status, "mcp-session-id" in headers, _logged_400s(caplog)) == (
-        200,
-        True,
-        [],
+def test_a_400_for_an_unparseable_body_logs_the_parse_error(post_signed_in, caplog):
+    status, _ = post_signed_in(b"{not json")
+    assert (status, _logged_400s(caplog)) == (
+        400,
+        [
+            "400 for POST /mcp: session id absent, method 'unparseable', "
+            "accept 'application/json, text/event-stream', "
+            "content-type 'application/json', mcp-protocol-version ''; "
+            "server said 'Parse error: Expecting property name enclosed in double "
+            "quotes: line 1 column 2 (char 1)'"
+        ],
     )
