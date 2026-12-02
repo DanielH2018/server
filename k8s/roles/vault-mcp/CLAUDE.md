@@ -77,6 +77,15 @@ See repo-root `CLAUDE.md` for shared conventions.
   metadata's `resource`, the `aud` every token must hold, and the Authelia client's only
   `audience`. claude.ai sends it as the RFC 8707 `resource`, and Authelia grants only an
   audience the client lists, so the URL the connector is added with must equal it exactly.
+- **`k8s/vars.yml:authelia_public_url` is the one copy of the issuer.** Authelia names it as
+  the public session cookie's `authelia_url`, which makes it the OIDC issuer, and the
+  deployment passes it as `VAULT_MCP_ISSUER`, every token's required `iss`.
+  `k8s/roles/vault-mcp/tests/test_oauth_resource.py::test_the_server_and_authelia_take_the_issuer_from_one_variable`
+  renders both with another value and fails when either stops reading it.
+- **Claude Code does not sign in to this connector, by the operator's ruling of
+  2026-11-28.** Claude Code redirects to a loopback address on a random port, and the
+  `vault-mcp` client registers only claude.ai's callback. Register no loopback redirect and
+  no second client for it.
 - **A background thread fetches the JWKS from `auth.local.<domain>`, through Traefik.**
   `k8s/roles/vault-mcp/files/oauth_resource.py:SigningKeys` fetches every 5 minutes, and early
   on an unknown `kid`, with 30 seconds after each fetch before the next. A token check reads
