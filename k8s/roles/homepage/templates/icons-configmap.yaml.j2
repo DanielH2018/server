@@ -5,10 +5,11 @@ metadata:
   name: homepage-icons
   namespace: {{ k8s_namespace }}
 binaryData:
-{# Only referenced icons: each is base64'd into the object. These three have no dashboard-icons entry
-   (404 at the CDN);
-   CDN-served icons are referenced by bare name and must NOT be added. A listed name missing from
-   files/ fails the RENDER. #}
-{% for icon in ['anilist.png', 'karma.png','tft-assistant.svg'] %}
+{# Only referenced icons: each is base64'd into the object. anilist, karma and tft-assistant have no
+   dashboard-icons entry (404 at the CDN). hass, mail and octocat are the CDN's home-assistant,
+   gmail and github SVGs, self-hosted under names without those words: the operator's work
+   machine fails to load a CDN URL that contains them. Every other icon is referenced by bare
+   name from the CDN. A listed name missing from files/ fails the RENDER. #}
+{% for icon in ['anilist.png', 'hass.svg', 'karma.png', 'mail.svg', 'octocat.svg', 'tft-assistant.svg'] %}
   {{ icon }}: {{ lookup('b64file', role_file('files/' ~ icon)) }}
 {% endfor %}
