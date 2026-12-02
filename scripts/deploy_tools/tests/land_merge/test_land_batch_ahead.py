@@ -223,13 +223,15 @@ def test_a_holder_publishes_its_batchs_tip_for_its_run_and_none_once_it_ends(bat
     assert next_grant.read(the_line) is None
 
 
-def test_a_holder_with_no_batch_publishes_the_head_its_branch_update_made(batch_of):
-    updated = "d" * 40
-    ln, hub, the_line = batch_of(fakes=Fakes(compare=[["docs/other.md"]]))
+def _published_at_merge(ln, hub, the_line, updated: str = "") -> list:
+    """Land `ln`, and return the tip its record names as it merges.
+
+    `updated` is the head the branch update makes, when the landing updates its branch.
+    """
     during = []
 
     def gh(*args, **kwargs):
-        if args[-3].endswith("/update-branch"):
+        if updated and args[-3].endswith("/update-branch"):
             hub.prs[OWN]["headRefOid"] = updated
             return subprocess.CompletedProcess(args, 0, "", "")
         if "PUT" in args and args[3].endswith("/merge"):
@@ -238,8 +240,32 @@ def test_a_holder_with_no_batch_publishes_the_head_its_branch_update_made(batch_
 
     ln.tools = replace(ln.tools, gh=gh)
     land(ln)
-    assert during == [next_grant.Tip(updated, (OWN,))]
+    return during
+
+
+def test_a_holder_with_no_batch_publishes_the_head_its_branch_update_made(batch_of):
+    updated = "d" * 40
+    ln, hub, the_line = batch_of(fakes=Fakes(compare=[["docs/other.md"]]))
+    assert _published_at_merge(ln, hub, the_line, updated) == [
+        next_grant.Tip(updated, (OWN,))
+    ]
     assert next_grant.read(the_line) is None
+
+
+def test_a_holder_with_no_batch_publishes_its_head_when_it_holds_masters_tip(
+    batch_of,
+):
+    ln, hub, the_line = batch_of(fakes=Fakes(behind_by=0))
+    assert _published_at_merge(ln, hub, the_line) == [
+        next_grant.Tip(head_of(OWN), (OWN,))
+    ]
+
+
+def test_a_holder_whose_head_is_behind_master_with_no_path_moved_publishes_none(
+    batch_of,
+):
+    ln, hub, the_line = batch_of(fakes=Fakes(behind_by=3))
+    assert _published_at_merge(ln, hub, the_line) == [None]
 
 
 def test_the_jobs_in_flight_are_the_unfinished_jobs_of_every_live_run(batch_of):
