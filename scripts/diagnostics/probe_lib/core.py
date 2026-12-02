@@ -29,7 +29,7 @@ from lib.render_guard import load_yaml
 from lib.exit_codes import PROBE_UNREADABLE, PROBE_USAGE_ERROR
 from lib.repo_paths import REPO
 
-from diagnostics.probe_lib.obs_api import (  # noqa: F401
+from diagnostics.probe_lib.obs_api import (  # noqa: F401  (probe_lib modules read these through core)
     loki_labels_url,
     loki_query_url,
     prom_query_url,

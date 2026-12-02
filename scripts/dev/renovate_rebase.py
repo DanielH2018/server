@@ -57,7 +57,7 @@ from lib.exit_codes import (
     RENOVATE_REBASE_SOAKING,
 )
 from lib.gh import gh as _gh
-from lib import host_modules  # noqa: F401
+from lib import host_modules
 
 from ci_verdict import CheckRun, RunState, parse_rollup
 

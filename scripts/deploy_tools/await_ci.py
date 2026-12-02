@@ -39,7 +39,7 @@ from lib.git import git, git_stdout
 from deploy_tools import ci_stall
 
 # The host-side verdict logic and GitHub request, which checkout-sync and the builder ship.
-from lib import host_modules  # noqa: F401
+from lib import host_modules
 
 from builder_ci_grade import read_check_pages
 from ci_verdict import (

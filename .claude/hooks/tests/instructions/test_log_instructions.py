@@ -18,16 +18,14 @@ import tempfile
 import pytest
 
 from lib.git_testing import git, init_repo
-
-_HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.path.insert(0, _HERE)
-
-from _hook_common import (  # noqa: E402
+from _hook_common import (
     INSTRUCTIONS_LOG_ENV,
     INSTRUCTIONS_LOG_MAX_BYTES,
     append_instructions_row,
     instructions_log_path,
 )
+
+_HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
 def test_a_worktree_session_logs_to_the_primary_checkout_is_flagged(

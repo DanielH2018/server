@@ -76,7 +76,7 @@ from lib.exit_codes import FAILED, LAND_GAVE_UP, OK
 from lib.progress import OnChange
 from lib.summary import grouped
 
-from lib import host_modules  # noqa: F401
+from lib import host_modules
 from host_lib import deploy_event
 
 from deploy_tools import forge

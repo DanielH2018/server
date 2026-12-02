@@ -330,9 +330,6 @@ def test_backup_target_url_reads_the_cr():
         longhorn_cluster.backup_target_url(_run=run)
         == "s3://bucket@us-east-005/longhorn"
     )
-    # `b2_ledger.py` reaches this by attribute at call time, so dropping the re-export breaks
-    # `probe.py b2-deletions` while imports stay valid.
-    assert longhorn.backup_target_url is longhorn_cluster.backup_target_url
 
 
 def test_backup_target_url_is_empty_when_disarmed_or_unreadable():

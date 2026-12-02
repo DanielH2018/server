@@ -10,15 +10,13 @@ Run: uv run pytest .claude/hooks/tests/instructions/test_inject_nested_docs_tran
 import importlib.util
 import json
 import os
-import sys
 import tempfile
 
 import pytest
+from _hook_common import INSTRUCTIONS_LOG_ENV, parse_payload
 
 _HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.path.insert(0, _HERE)
 
-from _hook_common import INSTRUCTIONS_LOG_ENV, parse_payload  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location(
     "inject_nested_docs", os.path.join(_HERE, "inject-nested-docs.py")

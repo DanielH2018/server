@@ -12,15 +12,15 @@ Run: uv run pytest .claude/hooks/tests/bash_guards/test_block_protected_bash_rea
 import importlib.util
 import os
 import re
-import sys
 
 import pytest
 from _hook_common import parse_payload
 from _row_table import Census, Subject, check, proof_problems, tracked
+from hooklib import read_only_commands
+from hooklib.read_only_agents import read_only_agents, read_only_reason
 
 _HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 _REPO = os.path.dirname(os.path.dirname(_HERE))
-sys.path.insert(0, _HERE)  # block-protected-bash.py imports _hook_common
 
 _spec = importlib.util.spec_from_file_location(
     "block_protected_bash", os.path.join(_HERE, "block-protected-bash.py")
@@ -29,8 +29,6 @@ assert _spec and _spec.loader, "spec_from_file_location found no loader"
 _mod = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_mod)
 
-from hooklib import read_only_commands  # noqa: E402  (after the path insert)
-from hooklib.read_only_agents import read_only_agents, read_only_reason  # noqa: E402
 
 MUST_BE_READ_ONLY = {
     "homelab-backup-observability-reviewer",
