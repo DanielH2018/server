@@ -46,6 +46,7 @@ loop to auto-tag bookmarks
   (as `OPENAI_API_KEY`), `karakeep_python_api_key` (the tagger's).
 
 ## Notable
+
 - **`AUTH_TRUSTED_ORIGINS` lists the two names the role routes, not upstream's `*`** (#5781).
   Since 0.34 the app signs in through better-auth, which accepts a sign-in only from
   `NEXTAUTH_URL` and the origins in this variable. Upstream defaults it to `*`, meaning
@@ -126,11 +127,11 @@ loop to auto-tag bookmarks
   `k8s/roles/karakeep/tests/test_archive_pruner.py::test_a_second_run_changes_nothing`.
   It keeps the CronJob's `app: karakeep-archive-pruner` label, which karakeep's `netpol_from`
   already admits. Two properties follow from the copy:
-    - **A failed run holds the revision.** Any non-zero exit fails `karakeep-verify`,
-      including the pruner's deliberate abort on a bookmark that comes back without its tags.
-    - **`Forbid` does not keep the 05:15 firing off a gate run.** The copy carries no
-      ownerReference to the CronJob. The rules key on age, so an overlapping run acts only on
-      what is already due.
+  - **A failed run holds the revision.** Any non-zero exit fails `karakeep-verify`,
+    including the pruner's deliberate abort on a bookmark that comes back without its tags.
+  - **`Forbid` does not keep the 05:15 firing off a gate run.** The copy carries no
+    ownerReference to the CronJob. The rules key on age, so an overlapping run acts only on
+    what is already due.
 - The snapshot/revert pair (`k8s/volume-snapshot` and `scripts/backup/volume_revert.py`) covers `karakeep-data`
   only — reverting it alone desyncs the search index until a manual reindex.
 - `karakeep-chrome` runs on a read-only root, so every path headless chromium writes needs its

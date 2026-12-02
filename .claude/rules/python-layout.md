@@ -91,6 +91,7 @@ host packages and their components under `hosts/` goes in `hosts/tests/`. The sh
 `tests/`, which `pythonpath` puts in reach of `hosts/tests/` too. A new guard keeps a unique basename, since pytest names modules by basename alone.
 
 **A one-selector, one-predicate check is a row, not a file.**
+
 - A property of the rendered k8s manifests goes in `tests/k8s/rendered_properties/test_rendered_properties.py`,
   or in one of the `_*_property_rows.py` files beside it once that file nears the line cap.
   Extra reject and accept cases go in `more_red` and `more_green`.
@@ -123,6 +124,16 @@ Any validator, guard, health check or probe lands with a paired test: one input 
 accept, one it must reject. Without the rejecting half there is no evidence it can fail.
 `scripts/validate/tests/renders/test_render_compose.py` is the worked example: name the
 pair `..._is_clean` / `..._is_flagged`.
+
+## A pure-logic fix gets a property test
+
+A fix to a function that decides its result from its inputs alone, such as a parser, a plan, a
+date window or a verdict, adds a Hypothesis property over the class of input the bug came
+from. `scripts/dev/fanout_lib/brief.py:PROPERTY_RULE` holds the wording that fan-out briefs
+and the reviewer read. The module is `test_<subject>_properties.py` beside the function's
+other tests. `tests/hypothesis_profiles.py` owns every setting: PR CI draws a fixed set of
+examples, and the nightly sweep a larger random one. The `property-tests-take-their-settings-from-the-profile`
+row of `scripts/tests/test_census_rows_test_modules.py` refuses `derandomize=` anywhere else.
 
 ## A check that finds its subject by pattern names a member it must find
 

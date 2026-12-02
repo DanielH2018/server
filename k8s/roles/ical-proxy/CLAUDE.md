@@ -46,6 +46,7 @@ calendars, one feed each, for the Homepage calendar widget. See repo-root `CLAUD
   change. It still decides whether Renovate automerges the image bump.
 
 ## Notable
+
 - Aggregates Google + Obsidian ICS URLs (`calendar_1/2/4` from secrets, rendered by
   `k8s/roles/ical-proxy/defaults/main.yml:render_secrets`), refreshing every 15 min
   (`REFRESH_INTERVAL` in `k8s/roles/ical-proxy/templates/deployment.yaml.j2`, read by
@@ -55,5 +56,6 @@ calendars, one feed each, for the Homepage calendar widget. See repo-root `CLAUD
   promotion builds the new content tag and rolls the pod.
 
 ## Editing
+
 - App: `k8s/roles/ical-proxy/files/ical_proxy.py` (tests in `k8s/roles/ical-proxy/tests/test_app.py`)
   · Image: `k8s/roles/ical-proxy/templates/Dockerfile.j2`

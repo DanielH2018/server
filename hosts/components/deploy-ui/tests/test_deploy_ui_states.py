@@ -7,7 +7,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 import pytest
-from deploy_tools.land_lib import line, serial_lock, slots, turn
+from deploy_tools.land_lib import line, next_grant, serial_lock, slots, turn
 from deploy_tools.land_lib.core.landing_state import State
 from deploy_tools.land_lib.transitions import CHECKS, Transitions
 
@@ -240,6 +240,12 @@ def test_every_landing_state_has_a_label_is_clean():
     assert set(states.STATE_LABELS) == {s.value for s in State}
 
 
+def test_every_landing_state_is_in_exactly_one_stage_is_clean():
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    staged = [s for _, members in states.STAGES for s in members]
+    assert sorted(staged) == sorted(s.value for s in State)
+
+
 def test_a_state_the_page_does_not_know_renders_by_its_raw_name_is_flagged():
     # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
     assert states.label("a-newer-state") == "a-newer-state"
@@ -256,6 +262,7 @@ def test_the_lock_names_are_land_libs_is_clean():
     )
     assert states.SLOT_LOCKS == slots.SLOT_NAMES
     assert states.PR_LOCK.format(pr="12") == serial_lock.lock_name("12")
+    assert states.NEXT_LOCK == next_grant.LOCK_NAME
 
 
 def _held_table(lock_dir, names):
@@ -273,15 +280,87 @@ def test_turn_locks_name_the_serial_holder_and_count_the_slots_is_clean(tmp_path
     held = [states.SERIAL_LOCK, states.PR_LOCK.format(pr="321"), *states.SLOT_LOCKS[:2]]
     table = _held_table(tmp_path, held)
     (tmp_path / states.SERIAL_HOLDER).write_text("321\n")
-    assert states.turn_locks(tmp_path, table) == {
+    assert states.turn_locks(tmp_path, table, []) == {
         "turn_held": False,
         "serial": {"held": True, "pr": "321"},
         "slots": {"used": 2, "of": len(states.SLOT_LOCKS)},
+        "next": {"held": False, "pr": ""},
+        "batch": None,
     }
 
 
 def test_a_serial_holder_whose_landing_is_gone_names_no_pr_is_flagged(tmp_path):
     table = _held_table(tmp_path, [states.TURN_LOCK, states.SERIAL_LOCK])
     (tmp_path / states.SERIAL_HOLDER).write_text("321\n")
-    got = states.turn_locks(tmp_path, table)
+    got = states.turn_locks(tmp_path, table, [])
     assert (got["turn_held"], got["serial"]) == (True, {"held": True, "pr": ""})
+
+
+def test_waiting_landings_rank_by_their_ticket_in_the_line_is_clean(lock_dir):
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    records = lock_dir / states.LINE_DIR_NAME
+    _landing(records, "10", "daniel-box", [(State.QUEUED, NOW - 50)])
+    _landing(records, "20", "daniel-box", [(State.QUEUED, NOW - 30)])
+    _landing(
+        records, "30", "daniel-box", [(State.QUEUED, NOW - 10), (State.AHEAD, NOW - 5)]
+    )
+    # 10 stepped out and came back, so it entered `queued` first but holds the newest ticket.
+    the_line = line.here(records)
+    for pr, asked in (("10", NOW - 20), ("20", NOW - 40), ("30", NOW - 60)):
+        the_line("join", pr, line.NO_HEAD, str(int(asked * 1e9)))
+    rows = states.landing_rows(
+        states.read_records(records, NOW).records, NOW, "daniel-box", lock_dir, {}
+    )
+    assert [(r.pr, r.state, r.position) for r in rows] == [
+        ("30", "ahead", 1),
+        ("20", "queued", 2),
+        ("10", "queued", 3),
+    ]
+
+
+def _pipeline(lock_dir, held_names, tip=("101", "a" * 40, "101", "7")):
+    """The holder 101 in the turn, 202 waiting in `ahead`, and the holder's record `tip`."""
+    records = lock_dir / states.LINE_DIR_NAME
+    _landing(records, "101", "daniel-box", [(State.HOLDING, NOW - 60)])
+    _landing(records, "202", "daniel-box", [(State.AHEAD, NOW - 30)])
+    _landing(records, "303", "daniel-box", [(State.QUEUED, NOW - 20)])
+    line.here(records)("publish", *tip)
+    table = _held_table(lock_dir, [states.TURN_LOCK, *held_names])
+    found = states.read_records(records, NOW).records
+    rows = states.landing_rows(found, NOW, "daniel-box", lock_dir, table)
+    return states.turn_locks(lock_dir, table, rows)
+
+
+def test_the_next_lock_names_the_landing_whose_run_started_ahead_is_clean(lock_dir):
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    got = _pipeline(lock_dir, [states.NEXT_LOCK])
+    assert got["next"] == {"held": True, "pr": "202"}
+    assert got["batch"] == {"pr": "101", "prs": ["101", "7"]}
+
+
+def test_a_free_next_lock_names_no_holder_and_a_stale_tip_no_batch_is_flagged(
+    lock_dir,
+):
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    got = _pipeline(lock_dir, [], tip=("99", "b" * 40, "99"))
+    assert (got["next"], got["batch"]) == ({"held": False, "pr": ""}, None)
+    assert _pipeline(lock_dir, [], tip=("101", line.NO_HEAD))["batch"] is None
+
+
+def test_a_landing_that_ended_in_the_last_hour_shows_toned_by_its_verdict_is_clean(
+    tmp_path,
+):
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    for pr, verdict, ended in (
+        ("1", "settled", NOW - 60),
+        ("2", "unhealthy", NOW - 30),
+        ("3", "settled", NOW - states.ENDED_SHOWN_S - 1),
+    ):
+        _landing(tmp_path, pr, "daniel-box", [(State.QUEUED, ended - 10)])
+        writer = Transitions(pr, _Tools("daniel-box", line.here(tmp_path), ended))
+        writer.end(verdict)
+    rows = states.ended_rows(states.read_records(tmp_path, NOW).ended, NOW)
+    assert [(r["pr"], r["verdict"], r["tone"], r["ended_s"]) for r in rows] == [
+        ("2", "unhealthy", "bad", 30),
+        ("1", "settled", "ok", 60),
+    ]

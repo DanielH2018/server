@@ -434,7 +434,8 @@ def _wait(
     Each poll stands first, which refreshes the place and reads the other tickets, and tries
     the lock only when `queue_machine.schedule` grants the turn. A poll that leaves a draft
     waiting asks for the `next` grant (`ln.start_ahead`), under which the landing starts its
-    batch's run on the tip the holder tests. The grant ends with this wait. Each poll adds its seconds
+    batch's run on the tip the holder tests, and enters Ahead once that run has started. The
+    grant ends with this wait. Each poll adds its seconds
     to `ln.ledger.turn_wait` as it passes, so a landing that ends during the wait, or after
     it, still records the wait.
 
@@ -507,6 +508,8 @@ def _wait(
                 return None, waited
             if draft and ln.start_ahead and not ln.give_up_next:
                 ln.give_up_next = ln.start_ahead(me, others)
+                if ln.give_up_next and ln.ahead_run:
+                    ln.transitions.enter(State.AHEAD)
             waiting(
                 "waiting for the landing turn: "
                 + (

@@ -36,7 +36,7 @@ class FakeApi(dri_admission_reaper.Kube):
 
 
 def run(api):
-    return dri_admission_reaper.main([], {"REAPER_NAMESPACE": "homelab"}, api)
+    return dri_admission_reaper.main([], {"REAPER_NAMESPACES": "homelab"}, api)
 
 
 def deleted(api):
@@ -58,6 +58,18 @@ def test_a_replicaset_pod_rejected_at_admission_is_deleted_with_a_uid_preconditi
     assert capsys.readouterr().out.splitlines()[-1] == (
         "dri-admission-reaper: deleted 2 of 2 Failed pods in homelab"
     )
+
+
+def test_a_replicaset_pod_the_node_shutdown_stopped_is_deleted_and_an_evicted_one_kept():
+    api = FakeApi(
+        [
+            pod("homepage-6799bc955c-c2rvk", reason="Terminated"),
+            pod("sonarr-evicted", reason="Evicted"),
+            pod("backup-run", reason="Terminated", owner="Job"),
+        ]
+    )
+    assert run(api) == 0
+    assert deleted(api) == ["homepage-6799bc955c-c2rvk"]
 
 
 def test_job_pods_evicted_pods_and_running_pods_are_left_alone():
@@ -109,7 +121,7 @@ class PerNamespaceApi(FakeApi):
 
 def run_with_addons(api):
     env = {
-        "REAPER_NAMESPACE": "homelab",
+        "REAPER_NAMESPACES": "homelab",
         "REAPER_JOB_NAMESPACES": "kube-system longhorn-system",
     }
     return dri_admission_reaper.main([], env, api)

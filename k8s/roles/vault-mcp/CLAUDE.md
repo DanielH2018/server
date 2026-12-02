@@ -13,6 +13,7 @@ See repo-root `CLAUDE.md` for shared conventions.
 <!-- /generated_from -->
 
 ## Notable
+
 - **`livesync-cli daemon` syncs both ways.** It mirrors livesync's `obsidian` database into
   `/vault` as decrypted markdown, and pushes any change made under `/vault` back to CouchDB
   and every Obsidian device. A file written there is a vault edit.
@@ -77,12 +78,28 @@ See repo-root `CLAUDE.md` for shared conventions.
   metadata's `resource`, the `aud` every token must hold, and the Authelia client's only
   `audience`. claude.ai sends it as the RFC 8707 `resource`, and Authelia grants only an
   audience the client lists, so the URL the connector is added with must equal it exactly.
+- **`k8s/vars.yml:authelia_public_url` is the one copy of the issuer.** Authelia names it as
+  the public session cookie's `authelia_url`, which makes it the OIDC issuer, and the
+  deployment passes it as `VAULT_MCP_ISSUER`, every token's required `iss`.
+  `k8s/roles/vault-mcp/tests/test_oauth_resource.py::test_the_server_and_authelia_take_the_issuer_from_one_variable`
+  renders both with another value and fails when either stops reading it.
+- **Claude Code does not sign in to this connector, by the operator's ruling of
+  2026-11-28.** Claude Code redirects to a loopback address on a random port, and the
+  `vault-mcp` client registers only claude.ai's callback. Register no loopback redirect and
+  no second client for it.
 - **A background thread fetches the JWKS from `auth.local.<domain>`, through Traefik.**
   `k8s/roles/vault-mcp/files/oauth_resource.py:SigningKeys` fetches every 5 minutes, and early
   on an unknown `kid`, with 30 seconds after each fetch before the next. A token check reads
   the last fetched keys and never waits on Authelia, so an outage leaves `/health` and request
   latency alone. A failed fetch keeps the old keys. The log names an unknown `kid` by length
   and hash only, because a caller writes it.
+- **An authenticated request answered 400 logs one warning.** The warning names whether the
+  request sent `Mcp-Session-Id`, its `Accept`, `Content-Type` and `MCP-Protocol-Version`, its
+  JSON-RPC method and the first line of FastMCP's reason. It never logs the body or the token
+  (`k8s/roles/vault-mcp/files/vault_server.py:_LogBadRequests`). FastMCP 1.30 answers a
+  non-`initialize` POST without `Mcp-Session-Id` with 400 "Missing session ID", after it
+  opened a session for it, so that 400 also logs "Created new transport" and "Terminating
+  session".
 - **The server refuses to start without `VAULT_MCP_RESOURCE_URL`, `VAULT_MCP_ISSUER` or
   `VAULT_MCP_JWKS_URL`**, because no token could pass.
 - **The daemon has no probes; the server has two, and blackbox probes its route.** The daemon
@@ -128,6 +145,7 @@ See repo-root `CLAUDE.md` for shared conventions.
   replication three times, then synced.
 
 ## Editing
+
 - Manifests: `templates/`. The Service renders from `k8s/templates/service-default.yaml.j2`,
   off the containers_list entry, and the IngressRoute from
   `k8s/templates/ingressroute-default.yaml.j2`.

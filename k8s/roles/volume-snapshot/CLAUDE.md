@@ -34,7 +34,7 @@ A role that declares nothing gets no Job.
 
 ## The snapshot name is deterministic, and the revert depends on that
 
-```
+```text
 autodeploy-<tag>-<digest8>-<claim>-<token>
 ```
 

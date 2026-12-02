@@ -83,9 +83,15 @@ that an unmeasured fence does not read as a held one, and at the monitor layer i
   being read at M6 batch B4's Cutover-2, which retired their env file on daniel-server with an
   `absent` task. B4's token PR retired both keys a week later.
 
-Two addresses are allocated rather than pinned in the inventory — Longhorn's frontend ClusterIP
-and a pod IP discovered from `ip neigh show dev cni0` — which is why each carries the host-side
-control leg. Without it a probe against an address production had moved off would pass forever.
+The two cluster targets carry a host-side control leg. Without it a probe against an address
+that no longer answers would pass forever. The pod IP is discovered from `ip neigh show dev cni0`,
+and the leg takes the first neighbour daniel-server pings, because a STALE entry can name a
+finished Job's pod. The Service-CIDR target is the `kubernetes` Service at the first address of
+`k3s_service_cidr`, which no NetworkPolicy reaches.
+
+**HISTORY —** the Service-CIDR target was Longhorn's frontend ClusterIP until 2026-12-02. The
+`longhorn-ui` NetworkPolicy of 2026-11-25 refused daniel-server as well, so the 2026-12-01 drill
+reported that target unproven, beside a pod IP that belonged to a finished configarr Job.
 
 ## Why the drill guest always starts fenced
 

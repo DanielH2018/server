@@ -25,7 +25,7 @@ groups:
             `kubectl -n system-upgrade get plans`, then the Job's pods. A refusing prepare gate that
             outlasts the Job deadline ends here too. docs/k3s-upgrade.md says how to clear the hold
             and retry.
-          runbook_url: https://docs.local.daniel-hunter.com/k3s-upgrade/
+          runbook_url: https://docs.daniel-hunter.com/k3s-upgrade/
       # A healthy bump holds two kubelet versions for well under the 2-hour hold. The `absent()` arm
       # covers a lost scrape hiding a node left on the old version, and kube_job_failed being absent
       # when no upgrade Job exists.
@@ -48,7 +48,7 @@ groups:
             left one node behind, or has been absent, so the skew cannot be judged. Read
             `kubectl get nodes`, then `kubectl -n system-upgrade get plans`. docs/k3s-upgrade.md says how to
             finish or retry the upgrade.
-          runbook_url: https://docs.local.daniel-hunter.com/k3s-upgrade/
+          runbook_url: https://docs.daniel-hunter.com/k3s-upgrade/
       # homelab-k3s-restart writes these series every run, so a clean host reads 0 and an absent
       # series is not a pass.
       # `failed` is 1 after an attempt that did not bring k3s back or was killed; the unit makes one
@@ -66,7 +66,7 @@ groups:
             Read `journalctl -u homelab-k3s-restart -p notice` on daniel-box and recover the node by
             hand if it is down. The last windowed restart of k3s.service did not end active, under a
             new MainPID, with the node Ready. The runbook says how to allow another attempt.
-          runbook_url: https://docs.local.daniel-hunter.com/alert-runbooks/#k3sconfigrestartfailed
+          runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#k3sconfigrestartfailed
       # `pending` is 1 while the shipped config differs from the applied hash and a gate refused
       # the window's restart. 72 hours spans a weekend plus a refused Monday, and still pages a
       # gate that refuses every window.
@@ -99,4 +99,4 @@ groups:
             textfile never reached Prometheus or the timer stopped. Read `systemctl list-timers
             homelab-k3s-restart.timer` and `journalctl -u homelab-k3s-restart -p notice` on
             daniel-box.
-          runbook_url: https://docs.local.daniel-hunter.com/alert-runbooks/#k3sconfigrestartmetricsabsent
+          runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#k3sconfigrestartmetricsabsent

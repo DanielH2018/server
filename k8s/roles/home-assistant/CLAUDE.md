@@ -52,6 +52,7 @@ See repo-root `CLAUDE.md` for shared conventions, and
   `k8s/roles/home-assistant/templates/deployment.yaml.j2:DECIDED: every Deployment of a home-critical`.
 
 ## Where things are documented
+
 This file holds the at-a-glance facts, the copy-not-template convention (the trap that
 breaks most edits), and the rules for testing and tooling. Everything else is split by topic,
 because a role doc is loaded on every task in this directory whether it is needed or not.
@@ -65,6 +66,7 @@ because a role doc is loaded on every task in this directory whether it is neede
 | The tested macros, the scenario harness, `probe.py ha`, the state model, the entity-snapshot trap | [`k8s/roles/home-assistant/docs/testing-and-tooling.md`](docs/testing-and-tooling.md) |
 
 ## The one convention that breaks edits
+
 - **Automations, scenes, scripts, template sensors and shared Jinja macros are COPIED, not
   templated** (since 2026-06-18).
   `k8s/roles/home-assistant/templates/configmap.yaml.j2` carries each with `lookup('file')`,
@@ -87,8 +89,8 @@ because a role doc is loaded on every task in this directory whether it is neede
   (`scripts/renderer/renderer_lib/restart.py:RESTART_ANNOTATION`) rolls the Deployment that
   `k8s/roles/home-assistant/defaults/main.yml:manifests_rollout` names (~120s).
 
-
 ## Testing
+
 - **Bedroom Jinja math is unit-tested** (`tests/`). The computed logic lives in pure
   `custom_templates/{fan,lighting}.jinja` macros — numbers in, numbers or a token out — and
   the YAML callers do the entity and time reads.
@@ -104,6 +106,7 @@ because a role doc is loaded on every task in this directory whether it is neede
   waiting for night or for leaving home — the dashboard's "🧪 Test scenarios" card.
 
 ## Claude tooling for this role
+
 - **The `home-assistant-engineer` agent** (`.claude/agents/home-assistant-engineer.md`) and the
   `ha-edit-automation` and `z2m-device-setting` skills
   (`.claude/skills/ha-edit-automation/SKILL.md`, `.claude/skills/z2m-device-setting/SKILL.md`)
@@ -121,6 +124,7 @@ because a role doc is loaded on every task in this directory whether it is neede
   (`scripts/home_assistant/tests/test_ha_state_checks.py::test_override_writer_errors_flags_undeclared_writer`).
 
 ## Editing
+
 - HA cfg: `files/` (shipped into the cluster by `k8s/roles/home-assistant/`; only
   `templates/config/secrets.yaml.j2` is rendered)
 - The Google service account JSON has a Secret of its own,
@@ -130,6 +134,7 @@ because a role doc is loaded on every task in this directory whether it is neede
   `/ha-edit-automation` (`probe.py ha verify-automations`).
 
 ## Traps
+
 - **The entity-reference check is blind to a DISAPPEARANCE.** It resolves against a snapshot
   (`state/external_entities.yml`) that only `ha_state_model.py refresh` rewrites, so a name
   that stopped existing reads like one that resolves. Three features sat inert behind clean

@@ -4,20 +4,21 @@
   Two CronJobs run files/dri_admission_reaper.py, which holds both rules and what they leave
   alone; this file schedules them.
 
-  `dri-admission-reaper`, in the workload namespace, deletes the Failed pods the kubelet
-  rejected at admission because this role's plugin had not re-registered `devic.es/dri` yet,
-  once their ReplicaSet has replaced them. It runs there rather than beside the
+  `dri-admission-reaper`, in the workload namespace, deletes the ReplicaSet pods the kubelet
+  failed at a node shutdown or rejected at admission because this role's plugin had not
+  re-registered `devic.es/dri` yet. It runs there rather than beside the
   DaemonSet in kube-system, because those pods are there and a Role grants only in its own
   namespace. The namespace baseline fences ingress only, and the job takes no connection, so
   it needs no `netpol_from` grant.
 
-  `addon-job-reaper`, in kube-system, deletes the Failed Job pods in the add-on namespaces
-  that `dri_device_plugin_reaper_job_namespaces` lists.
+  `addon-job-reaper`, in kube-system, deletes the same tombstones in every namespace the two
+  lists `dri_device_plugin_reaper_job_namespaces` and
+  `dri_device_plugin_reaper_tombstone_namespaces` name, and the Failed Job pods in the first.
   # DECIDED: the add-on sweep runs as its own ServiceAccount in kube-system, not as the
-  # workload namespace's reaper. Its grant reaches every pod in kube-system and
-  # longhorn-system, and RBAC cannot narrow a delete by phase or owner. Only a principal that
+  # workload namespace's reaper. Its grant reaches every pod in the namespaces both lists
+  # name, and RBAC cannot narrow a delete by phase or owner. Only a principal that
   # can already create pods in kube-system can run a pod as this account, so the grant adds no
-  # path from the workload namespace into those two. No baseline selects kube-system, so its
+  # path from the workload namespace into the others. No baseline selects kube-system, so its
   # pod carries no netpol label.
 #}
 {% macro reaper(name, namespace, env, labels={}) %}
@@ -101,5 +102,5 @@ spec:
               configMap:
                 name: {{ name }}
 {% endmacro %}
-{{ reaper('dri-admission-reaper', k8s_namespace, {'REAPER_NAMESPACE': k8s_namespace}, {'netpol-baseline': 'enforced'}) }}
-{{ reaper('addon-job-reaper', 'kube-system', {'REAPER_JOB_NAMESPACES': dri_device_plugin_reaper_job_namespaces | join(' ')}) }}
+{{ reaper('dri-admission-reaper', k8s_namespace, {'REAPER_NAMESPACES': k8s_namespace}, {'netpol-baseline': 'enforced'}) }}
+{{ reaper('addon-job-reaper', 'kube-system', {'REAPER_NAMESPACES': dri_device_plugin_reaper_tombstone_namespaces | join(' '), 'REAPER_JOB_NAMESPACES': dri_device_plugin_reaper_job_namespaces | join(' ')}) }}

@@ -22,7 +22,6 @@ finding and why the prefs plane is shaped this way.
 - **What "state coupled outside the volume" means:** a snapshot revert of `qbittorrent-config`
   cannot undo what the tracker and the `/data/torrents` tree already saw. `media-data` is the
   shared claim — mounted here, owned elsewhere.
-
 - **Flux applies it.** Its `containers_list` entry is
   in `k8s/services.yml`, so nothing applies it by hand. A merged change
   reaches the cluster when `promote` publishes and verifies the next bundle. `k8s_autodeploy: false`
@@ -36,6 +35,7 @@ finding and why the prefs plane is shaped this way.
 ## Traps
 
 ### A VPN kill-switch outlives the container it fenced
+
 The mod's iptables rules live in the **pod's** network namespace, which survives a container
 restart, and the sidecar's own mod fetch and Mullvad API call route through the dead `wg0` they
 fence — so a dropped tunnel sustains itself until someone deletes the pod (9 hours on 2026-08-16,
@@ -153,6 +153,7 @@ the docs page has why.
   daniel-box.
 
 ### The login trap
+
 qBittorrent 5.2.3 answers a successful `POST /api/v2/auth/login` with **HTTP 204 and an empty
 body**, where older builds answered `200 "Ok."` — so a client checking for that string rejects a
 login that succeeded. Check for the `QBT_SID` cookie instead, as
@@ -160,6 +161,7 @@ login that succeeded. Check for the `QBT_SID` cookie instead, as
 `web_ui_max_auth_fail_count` is 5, so don't debug a login by retrying it.
 
 ### Reading live state: `probe.py qbit`
+
 To read torrents, preferences or transfer state, run `probe.py qbit <api-path>`, for example
 `probe.py qbit 'torrents/info?category=lidarr' --json` or `probe.py qbit app/preferences`. It sends
 SOPS `qbittorrent_api_key` as a bearer header and never logs in, so it cannot trip the lockout

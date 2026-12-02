@@ -56,6 +56,7 @@ irreplaceable data kopia still uniquely protected; the Docker role is in git his
 - **Not Traefik-routed**: the `containers_list` entry carries no port or hostname.
 
 ## Notable
+
 - **Logs ship via the loki-homelab promtail DaemonSet** (`{container="terraria"}`,
   `job="k8s"`). That stream feeds `k8s/terraria-stats`, which reads it from the cluster
   Loki.
@@ -69,4 +70,5 @@ irreplaceable data kopia still uniquely protected; the Docker role is in git his
   kept a `DAC_OVERRIDE` grant looking necessary for three weeks after it had stopped being so.
 
 ## Editing
+
 - Manifests: `templates/*.yaml.j2` (`k8s/roles/terraria/templates/`) · Defaults: `k8s/roles/terraria/defaults/main.yml`

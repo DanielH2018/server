@@ -184,7 +184,7 @@ built commit. A pending or red commit on master therefore does not hold them bac
 `PROMETHEUS_URLS` renders from `builder_prom_urls` in `component.yml`. The component cannot read
 the observability role's `observability_prometheus_cluster_ip`, so the default repeats the address,
 and `hosts/lib/tests/package_builder/test_builder_component.py::test_the_settings_carry_the_shared_ci_contexts_and_the_prometheus_cluster_ip`
-holds the two equal.  The code is
+holds the two equal. The code is
 `hosts/lib/builder_rollout_gate.py`, and `docs/host-packages.md`
 has the override's runbook step.
 

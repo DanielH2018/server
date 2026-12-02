@@ -88,6 +88,8 @@ lint = [
   # The floor is the version the [tool.ruff] `*.md` exclusion was written against.
   "actionlint-py",                  # workflow lint gate (prek hook); its build fetches the actionlint binary
   "mkdocs-material>=9.5",           # the docs site; `uv run mkdocs build` renders docs/ into site/
+  "mkdocs-redirects==1.2.2",        # keeps a moved page's old URL answering (`redirect_maps` in mkdocs.yml).
+  # Exact: 1.2.3 depends on properdocs, a second MkDocs fork the site does not use.
   "zizmor>=1.0",
   "ty==0.0.112",                     # first-party Python type gate (prek hook). Pinned exactly, not
   # `>=`, because ty is pre-1.0: a 0.0.x bump can add a rule or
@@ -98,6 +100,9 @@ lint = [
   # ty's reason. The nodejs extra installs Node as a locked wheel,
   # so the hook downloads no Node at run time.
   "vulture>=2.16",                  # dead-name gate (prek hook); [tool.vulture] holds its ignore list
+  "rumdl==0.3.10",                  # markdownlint's rule set for CLAUDE.md (the `rumdl` prek hook);
+  # [tool.rumdl] holds its config. Pinned exactly for ty's reason: a
+  # release can add a rule and turn master red on an unrelated PR.
   "claude-worktree",                # signatures for ty and pyright only; scripts/lib/_claude_worktree.py
   # refuses this copy at runtime. Pinned in [tool.uv.sources] below.
 ]
@@ -225,6 +230,15 @@ type = "protected"
 protected_modules = ["dev.fanout_lib.review"]
 allowed_importers = ["**.tests.**"]
 ignore_imports = ["** -> dev.fanout_lib.review.api"]
+
+# The `rumdl` prek hook's config; prek.toml's `files` sets which Markdown it reads.
+[tool.rumdl]
+# MD013 (line length) is off. The files wrap at no single width, and a pipe table cannot wrap at
+# all. Enforcing a width would reflow instruction text in every file.
+disable = ["MD013"]
+# The default cache is a root-level `.rumdl_cache/`, and an untracked root file parks
+# homelab-checkout-sync. A run over these files takes milliseconds without it.
+cache = false
 
 [tool.ruff]
 # One minor behind `requires-python`: ruff supports py315 only in preview and warns on every run.

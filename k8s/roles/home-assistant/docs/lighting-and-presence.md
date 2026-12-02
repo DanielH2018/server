@@ -13,7 +13,7 @@ and the bedtime/wake routines that drive them.
   - **B2 (Sleep, moved from B3 on 2026-07-18):** a press toggles sleep — in sleep mode with the
     lights on, it turns the lights off (stays in sleep mode, fan quiet); otherwise it calls
     `scene.bedroom_nightlight` and clears manual-off. A hold runs `script.bedroom_bedtime` (a
-    30-min fade).
+    30-min fade when the lights are on; sleep mode alone when they are off).
   - **B3 (Fan character):** a press toggles fan oscillation (sweep↔fixed via `fan.oscillate`). A
     hold stops the fan — engages fan-manual, sets `bedroom_fan_set` off, and cancels fan-dial mode.
   - **B4 (Fan):** a press sets auto — clears fan-manual, calls `bedroom_apply_fan`, and cancels
@@ -75,7 +75,7 @@ and the bedtime/wake routines that drive them.
   (templates.yaml); `bedroom_presence_on`'s darkness condition and
   `bedroom_apply_natural_gated` both reference that sensor, so the 90-lux threshold gets tuned
   there, once. The window is `binary_sensor.bedroom_in_wake_window`, which counts the real alarm
-  and the 06:00 fallback wake alike (see *Manual override, bedtime and wake* below).
+  and the 05:00 fallback wake alike (see *Manual override, bedtime and wake* below).
 - **Why the gate moved off the FP300.** See *Aqara T1 ambient light sensor* below for the
   2026-09-01 move to `sensor.aqara_t1_illuminance` and the install-day measurements. An earlier
   estimate of the same bulb-dominance effect, used for the Tap Dial B4 rationale above, put the
@@ -303,8 +303,10 @@ and the bedtime/wake routines that drive them.
 - **Bedtime / sleep routine (since 2026-06-18).** `script.bedroom_bedtime` (the shared "going to
   sleep" action) engages `input_boolean.bedroom_sleep_mode` (a quiet fan cap), then — **critically
   reordered** — calls `adaptive_lighting.set_manual_control: true` BEFORE flipping AL into sleep
-  mode, so AL can't fire its own ~45s pre-dim before the fade begins; then fades to
-  `scene.bedroom_nightlight` (amber 3%) over 30 min; then enables AL sleep mode (warm/dim target for
+  mode, so AL can't fire its own ~45s pre-dim before the fade begins; then, only if
+  `light.bedroom_lights` is on, fades to `scene.bedroom_nightlight` (amber 3%) over 30 min.
+  A dark room stays dark: the watch's Bedtime mode usually fires after the Tap Dial has already
+  turned the lights off, and an unconditional fade relit the room to amber. It then enables AL sleep mode (warm/dim target for
   after morning reset). The fade is a per-call `transition: 1800` on `scene.turn_on` (NOT baked into
   the scene), so only bedtime ramps — the B2-press and overnight "got up" nightlight stay instant.
   (Lengthened 900 -> 1800 on 2026-06-23 — the 15-min descent felt too fast.)
@@ -350,7 +352,7 @@ and the bedtime/wake routines that drive them.
   reliable "you're here to be woken" signal and still won't ramp an empty bedroom while away (an FP300
   dog/false-positive can't trigger the wake either). **Uses the WATCH alarm** (`pixel_watch_3`), not the
   phone's (unreliable). Watch caveat moot now — set alarms anywhere; only morning ones wake.
-- **Fallback wake (no watch alarm).** `bedroom_fallback_wake` runs a weekday 06:00 wake ramp
+- **Fallback wake (no watch alarm).** `bedroom_fallback_wake` runs a weekday 05:00 wake ramp
   when `sensor.bedroom_wake_start` holds no alarm for today. Its START branch stamps
   `input_datetime.bedroom_last_wake`, clears the overnight overrides and applies the first frame.
   Per-minute ticks then drive the ramp from that stamp. START runs whatever

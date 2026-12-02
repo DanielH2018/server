@@ -67,6 +67,7 @@ longer exists.
   keeps its own ref. The Kustomization's `wait` holds the rollout.
 
 ## Notable
+
 - **The join password lives in SOPS as `valheim_server_pass`.** The value it replaced was
   hardcoded in this public repo, and the plaintext is still in the git log, so treat it as
   burned.
@@ -98,6 +99,7 @@ longer exists.
 `docs/valheim-modding.md` has each of these in full.
 
 ## Modding
+
 `BEPINEX=true` makes the image install BepInExPack beside the vanilla server and run through
 it; it is mutually exclusive with `VALHEIM_PLUS`, unused here.
 
@@ -123,5 +125,6 @@ it; it is mutually exclusive with `VALHEIM_PLUS`, unused here.
 deployment sets no `PRE_BEPINEX_CONFIG_HOOK`, and the three log lines that look like success.
 
 ## Editing
+
 - Manifests: `templates/*.yaml.j2` (`k8s/roles/valheim/templates/`) · Defaults: `k8s/roles/valheim/defaults/main.yml`
 - Deploy: merge, and `promote` applies it. Nothing applies it by hand.

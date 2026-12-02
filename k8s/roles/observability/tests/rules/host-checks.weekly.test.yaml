@@ -50,7 +50,7 @@ tests:
                 so nothing confirms the weekly apt autoremove still runs. Read the `Weekly apt
                 autoremove` cron and `journalctl -t apt-autoremove`, then
                 /var/lib/node-exporter-textfile/apt-autoremove.prom on the host.
-              runbook_url: https://docs.local.daniel-hunter.com/alert-runbooks/#aptautoremovenotreporting
+              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#aptautoremovenotreporting
 
   # claude-weekly-summary on daniel-box wrote status=down at hour 0 and never ran again: Failed
   # fires at once, and NotReporting stays quiet at 169h and fires at 170h.
@@ -99,4 +99,4 @@ tests:
                 week's unattended runs were not summarised. Read `systemctl status
                 homelab-claude-weekly-summary.timer` and `journalctl -t claude-weekly-summary`.
                 If you disabled the timer on purpose, delete this rule.
-              runbook_url: https://docs.local.daniel-hunter.com/alert-runbooks/#claudeweeklysummarynotreporting
+              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#claudeweeklysummarynotreporting

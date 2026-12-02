@@ -171,16 +171,20 @@ Airflow 3 with the KubernetesExecutor, plus one Postgres holding the metadata da
 
 - **To rerun a day**, clear its run in the UI. `catchup` already queues every day since
   `start_date` that the source still holds, at most four at once.
+
 - **A change to what a DAG loads reaches only the runs after it deploys.** Airflow never
   reruns a run that succeeded, so every day loaded before keeps the old values. To reload
   them, the operator runs `airflow tasks clear <dag_id> --yes` in the `airflow-scheduler`
   container once the new image is live. A cleared day the source no longer wholly holds
   skips its `load`, so its old rows stay as they were.
+
 - **A run's ID names the day after the one it loads.** `scheduled__2026-11-09T00:00:00+00:00`
   is the run whose `logical_date`, and so whose data day, is 2026-11-08.
+
 - **Read a task's state from Airflow, never from Loki.** The operator reads a run's task
   states with `airflow tasks states-for-dag-run <dag_id> <run_id>`, run by `kubectl exec`
   in the `airflow-scheduler` container, or in the UI's Runs tab.
+
 - **A task's log lives in loki-homelab, not in Airflow.** The task's supervisor writes every
   log line, the exception and its frames included, to the pod's stdout as JSON. The scheduler
   deletes the pod as soon as it exits, and the UI's log view reads only the pod's own file, so
@@ -188,6 +192,7 @@ Airflow 3 with the KubernetesExecutor, plus one Postgres holding the metadata da
   too. `AIRFLOW__KUBERNETES_EXECUTOR__DELETE_WORKER_PODS_ON_FAILURE` is `True`, so the
   scheduler also deletes a pod whose container crashed, such as an OOM kill. The provider's
   default would keep that pod.
+
 - **Every task pod lingers 15 seconds after its task exits.** Alloy publishes discovered pods
   at most once every 5 seconds and re-globs their log files every 10. Kubelet removes a
   pod's log file when the pod is deleted, so a pod gone before Alloy opens its file leaves
@@ -196,6 +201,7 @@ Airflow 3 with the KubernetesExecutor, plus one Postgres holding the metadata da
   then exits with the task's status
   (`tests/services/apps/test_airflow_task_log_linger.py::test_the_task_pod_outlives_alloys_file_sync_after_the_task_exits`,
   `tests/services/apps/test_airflow_task_log_linger.py::test_the_executors_args_reach_the_entrypoint_and_its_status_is_the_pods`).
+
 - **To read one task attempt's log in Grafana**, open Explore on the `loki-homelab`
   datasource. A task's pod is named for its DAG and task, with `_` written as `-`, and each
   attempt has its own pod. First find the attempt's pod: its `Executing workload` line names
@@ -211,18 +217,22 @@ Airflow 3 with the KubernetesExecutor, plus one Postgres holding the metadata da
   Loki keeps it for `loki_homelab_retention`
   (`k8s/roles/loki-homelab/defaults/main.yml:loki_homelab_retention`). A filter such as
   `| json | run_id="…"` drops the lines that carry no `run_id`.
+
 - **The Postgres init script runs only on an empty data directory.** To rotate
   `airflow_postgres_password`, `airflow_warehouse_writer_password` or
   `airflow_warehouse_reader_password`, the operator runs `ALTER ROLE … PASSWORD` in the pod
   after the new value deploys. Nothing else changes the stored hash.
+
 - **`airflow_ha_token` is a Home Assistant long-lived access token.** To rotate it, the
   operator makes a new one in HA's UI under their profile's Security tab, sets it with
   `sops set`, runs `cluster_vars.py write`, and deletes the old token in HA once the new one
   deploys.
+
 - **`airflow_github_token` is a fine-grained GitHub token** with read-only access to this
   repo's Actions, issues, metadata and pull requests. It expires; to rotate it, the operator
   makes a new one with the same access, sets it with `sops set`, runs `cluster_vars.py write`,
   and deletes the old one on GitHub once the new one deploys.
+
 - **A warehouse DAG that misses a day pages through Healthchecks.io.** Each DAG's `check`
   is `k8s/roles/airflow/files/dags/homelab_warehouse/warehouse.py:check_day`, which reads
   the day back, then fails the task on a problem or records the passed day in
@@ -233,6 +243,7 @@ Airflow 3 with the KubernetesExecutor, plus one Postgres holding the metadata da
   `k8s/roles/airflow/tests/test_freshness.py::test_every_dag_that_records_its_check_is_watched`
   fails until it does. To find what missed a day, read the ping's body in the Healthchecks.io
   console, then the DAG's runs in Airflow.
+
 - **A dead scheduler pages as `AirflowSchedulerDown`.** The `blackbox-extra` job probes the
   scheduler's own health server, which answers 503 when its heartbeat is stale or its job is not
   RUNNING, and the probe fails on it or when the server does not answer

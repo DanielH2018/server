@@ -49,6 +49,7 @@ conventions.
   mosquitto's and nut's policies and ical-proxy's `netpol_from` admit `blackbox-exporter`.
 
 ## Editing
+
 - Modules: `files/blackbox.yml`, carried by `templates/configmap.yaml.j2` with the domain placeholder
   in the `dns_a_homepage` query name replaced by the LAN domain, so an
   edit, a comment included, moves the restart checksum and rolls the pod. Check one with

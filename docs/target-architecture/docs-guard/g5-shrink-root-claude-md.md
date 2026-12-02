@@ -438,7 +438,7 @@ with high and low counts.
     - The tests join `test_fanout_review_red_green.py` in `scripts/dev/tests/`, beside its
       held-settings assertion. `test_fanout_review.py` is at 464 lines of the 500-line cap.
     - The red-proof pair: a range touching `secrets/x.yml` puts `secrets.md`'s text in
-      the reviewer's appended prompt, and a range touching only `docs/x.md` puts no rule
+      the reviewer's appended prompt, and a range touching only `docs/<page>.md` puts no rule
       text there.
     - A third test: the implement phase after a red phase carries every rule's text.
 1. **Secrets, Pre-commit Hooks, Python & Tests** (about 120 diff lines; the root loses about

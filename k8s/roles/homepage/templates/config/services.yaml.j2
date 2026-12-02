@@ -114,7 +114,7 @@
                 # Dropped: blocked_percent, gravity.
                 fields: [queries, blocked]
         - Home Assistant:
-            icon: home-assistant.png
+            icon: /icons/hass.svg
             href: {{ services | homepage_href('home-assistant', domain) }}
             description: Air Quality
             widget:
@@ -259,7 +259,7 @@
         # SERVICE tiles, not bookmarks: a bookmark group cannot be laid out inside `Top Row`. Order
         # here is the page order.
         - Gmail:
-            icon: gmail.png
+            icon: /icons/mail.svg
             href: https://mail.google.com/mail/u/0/#inbox
             description: mail.google.com
         - YouTube:
@@ -282,7 +282,7 @@
             # Not the bare domain: jellyfin.<domain> would overrun the 165px tile.
             description: Media server
         - GitHub:
-            icon: github.png
+            icon: /icons/octocat.svg
             href: https://github.com/
             description: github.com
         - AniList:

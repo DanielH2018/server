@@ -322,6 +322,22 @@ takes it out. Read your own diff for them before `gh pr create`:
 {DESIGN_RULES}"""
 
 
+PROPERTY_HEADING = "A pure-logic fix gets a property test"
+
+PROPERTY_RULE = """When the change fixes a bug in a function that decides its result from its inputs
+alone (a parser, a plan, a schedule or date window, a version or quota comparison, a verdict
+or a state transition), add a Hypothesis property test that generates the class of input the
+bug came from, not only the example that exposed it. Name the module
+`test_<subject>_properties.py`, put it beside the function's other tests, and take its
+settings from the repo's Hypothesis profile rather than an `@settings` of its own. A function
+that reads the clock, the network or the filesystem is out of scope; test its pure core.
+"""
+
+PROPERTY_STEP = f"""## {PROPERTY_HEADING}
+The reviewer reports a fix that lacks one as a `test` finding:
+{PROPERTY_RULE}"""
+
+
 TESTS_FAIL_HEADING = "Tests fail without the change"
 
 
@@ -475,6 +491,7 @@ dispatcher has posted the `Worked by` comment naming your branch on each of them
 
 {facts}
 {DESIGN_STEP}
+{PROPERTY_STEP}
 {_test_proof_step(target.base)}
 {guards}
 {_review_landing(target) if review else _landing(host, batch, target)}

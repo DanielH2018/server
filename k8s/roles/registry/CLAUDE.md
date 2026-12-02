@@ -33,6 +33,7 @@ karakeep, which no consumer pulls. See repo-root `CLAUDE.md` for shared conventi
   regenerates.
 
 ## Notable
+
 - **The role runs a second registry, `ghcr-mirror`, as a pull-through mirror of `ghcr.io`**
   (ruled 2026-10-16). Every node's `registries.yaml` names it as the
   `ghcr.io` mirror (`hosts/components/k3s-server/templates/registries.yaml.j2` and

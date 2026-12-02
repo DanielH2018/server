@@ -309,7 +309,7 @@ uid
 gamepad
 cours
 
-# Staging cluster (docs/staging-cluster.md). Virtualisation and kernel-networking terms —
+# Staging cluster (docs/archive/staging-cluster.md). Virtualisation and kernel-networking terms —
 # the spec argues substrate choice, so the hypervisors and the netfilter machinery a system
 # container would share with the host are named in prose rather than in backticks.
 [Aa]piVersions
@@ -349,7 +349,7 @@ argparse
 # Claude shell permissions (docs/claude-shell-permissions.md)
 dotfiles
 
-# Staging phase C (docs/staging-phase-c.md)
+# Staging phase C (docs/archive/staging-phase-c.md)
 [Rr]escoped
 [Ss]HAs
 venv
@@ -416,11 +416,11 @@ runc
 apiserver
 ORed
 
-# Narrowing a deploy-plane change (docs/gitops-pipeline.md)
+# Narrowing a deploy-plane change (docs/archive/gitops-pipeline.md)
 [Uu]nscoped
 
 # monitor-bridge check record and the retired deployer's record (docs/monitor-bridge-checks.md,
-# docs/gitops-pipeline.md). Hardware, exporter and shipper vocabulary the incident record uses
+# docs/archive/gitops-pipeline.md). Hardware, exporter and shipper vocabulary the incident record uses
 # in prose, plus the possessive forms that record needs.
 [Aa]utomations
 [Aa]utomerges
@@ -669,3 +669,4 @@ hardlink(s|ed)?
 overlayfs
 reflinks?
 rerere
+backprop

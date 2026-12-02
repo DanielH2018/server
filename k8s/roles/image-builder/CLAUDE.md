@@ -9,6 +9,7 @@ every caller, where it would drift. See repo-root `CLAUDE.md` for shared convent
 `containers_list` entry (`k8s/services.yml`), and no render applies its Job.
 
 ## At a glance
+
 - **Builder image:** `moby/buildkit` (`image_builder_k8s_image` in
   `k8s/roles/image-builder/defaults/main.yml`) — rootless
   BuildKit, not kaniko (archived upstream) or the daemonful BuildKit variant (wants a
@@ -25,6 +26,7 @@ every caller, where it would drift. See repo-root `CLAUDE.md` for shared convent
   upstream of all of them.
 
 ## Notable
+
 - **Every build has TWO names for one manifest:** the mutable `image_builder_tag` (`latest`) and
   an immutable `image_builder_content_tag` (`sha-<12 hex>`) derived from the build inputs.
   - The hash is taken over `context-configmap.yaml.j2`'s own render, `data` only. That mapping
@@ -37,6 +39,7 @@ every caller, where it would drift. See repo-root `CLAUDE.md` for shared convent
     guard, which would otherwise check `:latest` while production renders the hash.
 
 ## Flux-owned roles (target slice D5.4)
+
 - **The renderer writes every context this role builds.** `homelab-render cluster` writes
   each of the contexts to `DIR/images/<name>/` and each content tag to
   `DIR/images/tags.json` (`scripts/renderer/renderer_lib/images.py`). The tag is
@@ -56,6 +59,7 @@ every caller, where it would drift. See repo-root `CLAUDE.md` for shared convent
   The plan is `docs/archive/deploy/d5-bulk-move.md`, *Images built by CI (D5.4)*.
 
 ## Editing
+
 - Job shape: `k8s/roles/image-builder/templates/build-job.yaml.j2`. The renderer reads
   `k8s/roles/image-builder/templates/context-configmap.yaml.j2` for each content tag
   (`scripts/renderer/renderer_lib/images.py:render_images`).

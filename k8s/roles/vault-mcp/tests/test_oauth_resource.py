@@ -297,18 +297,27 @@ def test_the_server_fetches_authelias_keys_from_the_jwks_url_within_five_seconds
     assert fetches == [("https://auth.local.example.com/jwks.json", 5)]
 
 
-def test_authelia_grants_the_audience_and_issuer_the_rendered_server_requires():
-    # fact: k8s/roles/authelia/CLAUDE.md#OIDC clients
-    pod = yaml.safe_load(render_role_template("vault-mcp", "deployment.yaml.j2"))[
-        "spec"
-    ]["template"]
+def _rendered_server_and_authelia(overrides=None):
+    pod = yaml.safe_load(
+        render_role_template("vault-mcp", "deployment.yaml.j2", overrides)
+    )["spec"]["template"]
     (server,) = [c for c in pod["spec"]["containers"] if c["name"] == "vault-mcp"]
     oauth = ResourceServer.from_env({e["name"]: e.get("value") for e in server["env"]})
     config = yaml.safe_load(
-        yaml.safe_load(render_role_template("authelia", "config-secret.yaml.j2"))[
-            "stringData"
-        ]["configuration.yml"]
+        yaml.safe_load(
+            render_role_template("authelia", "config-secret.yaml.j2", overrides)
+        )["stringData"]["configuration.yml"]
     )
+    return oauth, config
+
+
+def _authelia_urls(config):
+    return {cookie["authelia_url"] for cookie in config["session"]["cookies"]}
+
+
+def test_authelia_grants_the_audience_and_issuer_the_rendered_server_requires():
+    # fact: k8s/roles/authelia/CLAUDE.md#OIDC clients
+    oauth, config = _rendered_server_and_authelia()
     (client,) = [
         c
         for c in config["identity_providers"]["oidc"]["clients"]
@@ -318,4 +327,12 @@ def test_authelia_grants_the_audience_and_issuer_the_rendered_server_requires():
     assert client["scopes"] == oauth.metadata()["scopes_supported"]
     assert client["access_token_signed_response_alg"] == "RS256"
     assert client["redirect_uris"] == ["https://claude.ai/api/mcp/auth_callback"]
-    assert config["session"]["cookies"][1]["authelia_url"] == oauth.issuer
+    assert oauth.issuer in _authelia_urls(config)
+
+
+def test_the_server_and_authelia_take_the_issuer_from_one_variable():
+    # fact: k8s/roles/vault-mcp/CLAUDE.md#Notable
+    issuer = "https://sso.example.test"
+    oauth, config = _rendered_server_and_authelia({"authelia_public_url": issuer})
+    assert oauth.issuer == issuer
+    assert issuer in _authelia_urls(config)

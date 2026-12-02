@@ -120,7 +120,7 @@
 # drive lights.
 - id: bedroom_fallback_wake
   alias: Bedroom fallback wake (no watch alarm)
-  description: Weekday 06:00 safety-net wake ramp (stateless per-minute) when the watch alarm didn't arm the real wake.
+  description: Weekday 05:00 safety-net wake ramp (stateless per-minute) when the watch alarm didn't arm the real wake.
   mode: single
   trace:
     stored_traces: 90
@@ -144,10 +144,10 @@
         lw: "{{ states('input_datetime.bedroom_last_wake') }}"
         wake_today: >-
           {{ lw not in ['unknown', 'unavailable', ''] and as_datetime(lw).date() == now().date() }}
-        # Clock window for the 06:00 fallback, [06:00, 06:45). Used ONLY to START the ramp (stamp the
+        # Clock window for the 05:00 fallback, [05:00, 05:45). Used ONLY to START the ramp (stamp the
         # anchor once); after that, elapsed since the anchor drives the frames so a late start / an HA
         # restart resumes cleanly regardless of the clock.
-        in_start_window: "{{ now().hour == 6 and now().minute < 45 }}"
+        in_start_window: "{{ now().hour == 5 and now().minute < 45 }}"
         # Epoch `timestamp` avoids mixing now()'s aware datetime with the naive state; -1 until an
         # anchor is stamped today.
         elapsed: >-
@@ -180,7 +180,7 @@
             - service: script.bedroom_notify
               data:
                 title: "☀️ Good morning"
-                message: "Wake ramp starting on the 06:00 fallback (no watch alarm detected)."
+                message: "Wake ramp starting on the 05:00 fallback (no watch alarm detected)."
                 tag: sleep_morning
                 alert_class: comfort
         # RAMP: inside the 45-min window on a stamped fallback morning -> apply ONE frame via the
@@ -266,20 +266,20 @@
   action:
     - service: script.bedroom_bedtime
 
-# Bedtime prompt: at wind-down time (alarm − 8h, or the 22:30 fallback on no-alarm nights — see
+# Bedtime prompt: at wind-down time (alarm − 9h, or the 20:00 fallback on no-alarm nights — see
 # sensor.bedroom_winddown_start), if you're in the bedroom and haven't started bedtime, send a nudge
 # with a "Start now" button (-> BEDROOM_START_BEDTIME -> script.bedroom_bedtime). Gated on present +
 # not already in sleep mode + home, so it only nudges when you're around and haven't gone to bed.
 - id: bedroom_bedtime_prompt
   alias: Bedroom bedtime prompt
-  description: At wind-down time (alarm − 8h, or 22:30 fallback on no-alarm nights), if present and not yet in sleep mode, prompt to start the bedtime routine.
+  description: At wind-down time (alarm − 9h, or 20:00 fallback on no-alarm nights), if present and not yet in sleep mode, prompt to start the bedtime routine.
   mode: single
   trigger:
     - platform: time
       at: sensor.bedroom_winddown_start
       id: dynamic
     - platform: time
-      at: "22:30:00"
+      at: "20:00:00"
       id: fallback
   condition:
     - condition: state
@@ -291,7 +291,7 @@
     - condition: state
       entity_id: person.daniel
       state: "home"
-    # The 22:30 fallback fires when no live dynamic prompt exists tonight (winddown unavailable or
+    # The 20:00 fallback fires when no live dynamic prompt exists tonight (winddown unavailable or
     # already past).
     - condition: template
       value_template: >-

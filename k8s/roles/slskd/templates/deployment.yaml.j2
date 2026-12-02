@@ -76,6 +76,9 @@ spec:
               value: "true"
             - name: SLSKD_REMOTE_CONFIGURATION
               value: "false"
+            # Search retention has no environment variable, only a YAML key.
+            - name: SLSKD_CONFIG
+              value: /etc/slskd/slskd.yml
             - name: SLSKD_DOWNLOADS_DIR
               value: "{{ slskd_k8s_downloads_dir }}"
             - name: SLSKD_INCOMPLETE_DIR
@@ -89,6 +92,9 @@ spec:
           volumeMounts:
             - name: slskd-config
               mountPath: /app
+            - name: slskd-options
+              mountPath: /etc/slskd
+              readOnly: true
             # torrents/ only, as qbittorrent mounts it: slskd needs no write access to the library.
             - name: media
               mountPath: /data/torrents
@@ -154,6 +160,9 @@ spec:
           configMap:
             name: slskd-netns-reset
             defaultMode: 0555
+        - name: slskd-options
+          configMap:
+            name: slskd-options
         - name: soularr-data
           emptyDir: {}
         - name: soularr-config

@@ -42,6 +42,7 @@ See repo-root `CLAUDE.md` for shared conventions.
   and the Kustomization's `wait` holds the rollout.
 
 ## Notable
+
 - **Network coordinator, not USB.** The SLZB-06M is reached as `serial.port: tcp://<ip>:6638`,
   `adapter: ember` (Silabs EFR32 EmberZNet). No `network_mode: host`, no `devices:`.
 - **`configuration.yaml` is templated** (`data/configuration.yaml`) and is the source
@@ -147,6 +148,7 @@ centre link key and the old coordinator's IEEE address. It does not carry these:
   `Coordinator address changed`. Zigbee2MQTT's FAQ says to copy the old adapter's IEEE address
   into the new one when moving to another adapter. Whether the paired devices keep working
   without that copy has not been tested here.
+
 - **A frame counter increment.** The restore passes the backup's `network_key.frame_counter`
   to `ezspSetNWKFrameCounter` unchanged, in `formNetwork` in zigbee-herdsman's
   [`emberAdapter.ts`][herdsman-ember]. A device drops a frame whose counter is not above the
@@ -165,6 +167,7 @@ centre link key and the old coordinator's IEEE address. It does not carry these:
 - **Device tables.** The backup holds no child or routing table, and its per-device link keys
   are empty with Zigbee2MQTT's defaults. Devices re-announce and routes rebuild on their own.
   A battery device that stays silent may need a button press or a power cycle.
+
 - **The SLZB's own settings.** Its IP address, coordinator mode and port 6638 live on the
   device, not in the backup.
 
@@ -224,4 +227,5 @@ Nobody has run this procedure onto a spare adapter. The first run should record 
 here, together with how many devices needed attention.
 
 ## Editing
+
 - Z2M cfg: `templates/config/configuration.yaml.j2` (rendered into the k8s Secret by `k8s/roles/zigbee2mqtt/`)

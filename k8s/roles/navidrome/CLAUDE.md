@@ -35,6 +35,7 @@ to its web UI and to Subsonic clients.
   (authelia, traefik, media-volume) in `dependsOn`, and its `wait` replaces the rollout wait.
 
 ## Notable
+
 - **The first account created in the web UI becomes the admin.** Authelia gates the UI, so
   only a signed-in user can reach that form, but create the admin right after a fresh
   `navidrome-data`.
@@ -77,6 +78,7 @@ to its web UI and to Subsonic clients.
   SQLite wants one writer. A change that rolls it takes the service down briefly.
 
 ## Parking it again
+
 Set `navidrome_k8s_replicas: 0`, drop `k8s_autodeploy_snapshot_pvcs` and turn
 `k8s_autodeploy` off (a snapshot-protected role must have a pod,
 `tests/longhorn/test_volume_revert_include.py::test_every_snapshot_role_restores_its_own_replicas`),

@@ -272,7 +272,7 @@ def test_the_longhorn_reconcile_role_without_the_pvc_list_is_flagged(
 def _reaper_calls(monkeypatch, env: dict[str, str]) -> list[tuple[str, str]]:
     """A reaper CronJob's calls on a run that finds one pod to delete per namespace.
 
-    The tombstone is served in homelab, and the failed Job pod everywhere else.
+    The tombstone is served in every namespace, and the failed Job pod beside it outside homelab.
     """
     monkeypatch.syspath_prepend(str(K8S_ROLES / "dri-device-plugin" / "files"))
     script = importlib.import_module("dri_admission_reaper")
@@ -301,7 +301,8 @@ def _reaper_calls(monkeypatch, env: dict[str, str]) -> list[tuple[str, str]]:
         def call(self, method: str, path: str, body=None) -> tuple[int, dict]:
             calls.append((method, path))
             namespace = path.split("/")[4]
-            return 200, {"items": [tombstone if namespace == "homelab" else job_pod]}
+            pods = [tombstone] if namespace == "homelab" else [tombstone, job_pod]
+            return 200, {"items": pods}
 
     assert script.main([], env, Recorder()) == 0
     return calls
@@ -361,12 +362,18 @@ def test_the_addon_job_reaper_roles_grant_every_call_its_script_makes(
     monkeypatch,
 ) -> None:
     """The kube-system CronJob's calls, against its own account's grants."""
-    needs = rest_needs(_reaper_calls(monkeypatch, _cronjob_env("addon-job-reaper")))
+    env = _cronjob_env("addon-job-reaper")
+    needs = rest_needs(_reaper_calls(monkeypatch, env))
+    job_namespaces = env["REAPER_JOB_NAMESPACES"].split()
+    namespaces = job_namespaces + env["REAPER_NAMESPACES"].split()
+    assert {"kube-system", "longhorn-system", "observability"} <= set(namespaces)
     assert needs == {
-        ("kube-system", "", "pods", "list", None),
-        ("kube-system", "", "pods", "delete", "helm-install-1"),
-        ("longhorn-system", "", "pods", "list", None),
-        ("longhorn-system", "", "pods", "delete", "helm-install-1"),
+        (namespace, "", "pods", verb, name)
+        for namespace in namespaces
+        for verb, name in (("list", None), ("delete", "tdarr-1"))
+    } | {
+        (namespace, "", "pods", "delete", "helm-install-1")
+        for namespace in job_namespaces
     }
     granted = grants(_reaper_rbac(), "kube-system", "addon-job-reaper")
     assert missing(needs, granted) == []

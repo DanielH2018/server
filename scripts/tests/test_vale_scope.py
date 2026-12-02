@@ -17,6 +17,7 @@ import re
 import tomllib
 
 from lib.repo_paths import REPO
+from test_mkdocs_config import _is_external, _load_config, _nav_paths
 
 VALE_INI = REPO / ".vale.ini"
 PREK_TOML = REPO / "prek.toml"
@@ -103,12 +104,17 @@ def test_the_hook_regex_matches_the_documents_on_disk():
     factually empty — a regex matching `docs/*.markdown`, say.
     """
     pattern = re.compile(vale_hook_regex())
-    top_level = sorted(p.name for p in (REPO / "docs").glob("*.md"))
-    assert len(top_level) >= 15, (
-        f"only {len(top_level)} top-level docs found: {top_level}"
+    hand_written = sorted(
+        f"docs/{rel}"
+        for rel in _nav_paths(_load_config()["nav"])
+        if not _is_external(rel) and not rel.startswith(("reference/", "archive/"))
     )
-    unmatched = [name for name in top_level if not pattern.match(f"docs/{name}")]
-    assert not unmatched, f"top-level docs the Vale hook would skip: {unmatched}"
+    assert len(hand_written) >= 15, (
+        f"only {len(hand_written)} hand-written docs found: {hand_written}"
+    )
+    unmatched = [rel for rel in hand_written if not pattern.match(rel)]
+    assert not unmatched, f"hand-written docs the Vale hook would skip: {unmatched}"
+    assert not pattern.match("docs/archive/README.md")
 
     adrs = sorted(p.name for p in (REPO / "docs" / "adr").glob("*.md"))
     assert len(adrs) >= 14, f"only {len(adrs)} ADRs found"

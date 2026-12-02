@@ -8,7 +8,7 @@ this commit to the Kustomization yet?
     flux_wait.py --describe <name> [--revision SHA]   # terminal states, as JSON
     flux_wait.py <name> [--revision SHA]              # the state now, one JSON line
 
-The contract is the dotfiles repo's docs/specs/2026-10-04-cc-wait-design.md. The read and the
+The contract is https://github.com/DanielH2018/dotfiles/blob/main/docs/specs/2026-10-04-cc-wait-design.md. The read and the
 judgement are `diagnostics/probe_lib/flux.py`'s `read_flux` and `wait_state`.
 
 WHICH COMMIT. `--revision` takes a commit or a prefix of one. Without it, the commit is the

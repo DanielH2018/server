@@ -27,61 +27,61 @@ A bad apply here detaches volumes under every stateful service while host probes
   minor per hop, so read `docs/longhorn-upgrade.md` before you bump the pin.
 - **Nine patches change upstream objects**, all under `files/patches/`. The renderer lists them
   as the Kustomization's `patches:`, and each names its target by kind, name and namespace.
-    - `longhorn-manager.yaml` adds a memory request and no limit to the manager container.
-      A kustomize patch is copied verbatim and cannot read a variable, so
-      `tests/longhorn/test_longhorn_control_plane_resources.py::test_manager_patch_holds_the_value_of_the_defaults_key`
-      holds the literal equal to `k3s_longhorn_manager_memory_request`.
-    - `longhorn-global-manager.yaml` gives the Deployment v1.13 added a memory request, no
-      limit, and two replicas instead of upstream's three (#5968). The replicas elect one
-      leader, so on two nodes a third adds no failover.
-      `tests/longhorn/test_longhorn_control_plane_resources.py::test_global_manager_patch_requests_the_defaults_value_and_no_limit`
-      and `::test_global_manager_patch_holds_the_replicas_of_the_defaults_key` hold the
-      literals equal to `k3s_longhorn_global_manager_memory_request` and
-      `k3s_longhorn_global_manager_replicas`.
-    - `longhorn-ui.yaml`, `longhorn-driver-deployer.yaml` and `longhorn-manager-pre-pull.yaml`
-      give requests and limits to the four containers upstream ships with no `resources`:
-      longhorn-ui, longhorn-driver-deployer, its `wait-longhorn-manager` init container, and the
-      manager DaemonSet's `pre-pull-share-manager-image` sidecar (#8326, #8543). None of them
-      sits in the storage data path, so unlike the manager they take a limit. The sidecar has
-      its own file because `longhorn-manager.yaml` names only the manager container.
-      `tests/longhorn/test_longhorn_control_plane_resources.py::test_unsized_upstream_containers_get_the_defaults_requests_and_limits`
-      holds each block equal to its `k3s_longhorn_*_resources` key in `defaults/main.yml`, and
-      `tests/longhorn/test_longhorn_control_plane_resources.py::test_no_vendored_longhorn_workload_runs_besteffort`
-      fails a render that leaves any upstream Deployment or DaemonSet without a request.
-    - `longhorn-manager-update-strategy.yaml` rolls the manager DaemonSet one pod at a time
-      instead of upstream's `maxUnavailable: 100%` (#6009). The manager pods serve the
-      admission webhook every claim's dry run calls, so one pod keeps serving it through a
-      roll. The patch header has why 100% is not load-bearing for an upgrade.
-      `tests/longhorn/test_longhorn_control_plane_resources.py::test_the_manager_daemonset_rolls_one_pod_at_a_time`
-      fails a render in which the DaemonSet keeps upstream's strategy.
-    - `longhorn-storageclass.yaml` replaces the class inside upstream's `longhorn-storageclass`
-      ConfigMap, which longhorn-manager reads to create the `longhorn` class. The class omits
-      `numberOfReplicas`, because a StorageClass parameter beats the `default-replica-count`
-      setting. `tests/longhorn/test_longhorn_storageclass.py::test_the_class_differs_from_upstreams_only_by_the_replica_count`
-      holds the class equal to upstream's minus that one parameter, so a release that adds a
-      parameter fails until the patch carries it.
-    - `longhorn-csi-secret-bind.yaml` and `longhorn-csi-secret-role.yaml` are `$patch: delete`
-      patches (#5969). They drop upstream's ClusterRoleBinding and ClusterRole that give
-      `longhorn-csi-service-account` cluster-wide `get` on every Secret. Upstream needs that
-      grant only for a StorageClass with a `csi.storage.k8s.io/*-secret-*` parameter, and no
-      class here has one. A class that adds one needs both patches removed first, and
-      `tests/longhorn/test_longhorn_csi_secret_grant.py::test_no_longhorn_class_needs_the_dropped_grant`
-      fails until they are.
-      `tests/longhorn/test_longhorn_csi_secret_grant.py::test_the_patched_render_is_clean`
-      fails a render in which the account still reads Secrets cluster-wide. Under
-      `prune: false` the live objects stay until the operator deletes them (**operator-only**).
+  - `longhorn-manager.yaml` adds a memory request and no limit to the manager container.
+    A kustomize patch is copied verbatim and cannot read a variable, so
+    `tests/longhorn/test_longhorn_control_plane_resources.py::test_manager_patch_holds_the_value_of_the_defaults_key`
+    holds the literal equal to `k3s_longhorn_manager_memory_request`.
+  - `longhorn-global-manager.yaml` gives the Deployment v1.13 added a memory request, no
+    limit, and two replicas instead of upstream's three (#5968). The replicas elect one
+    leader, so on two nodes a third adds no failover.
+    `tests/longhorn/test_longhorn_control_plane_resources.py::test_global_manager_patch_requests_the_defaults_value_and_no_limit`
+    and `::test_global_manager_patch_holds_the_replicas_of_the_defaults_key` hold the
+    literals equal to `k3s_longhorn_global_manager_memory_request` and
+    `k3s_longhorn_global_manager_replicas`.
+  - `longhorn-ui.yaml`, `longhorn-driver-deployer.yaml` and `longhorn-manager-pre-pull.yaml`
+    give requests and limits to the four containers upstream ships with no `resources`:
+    longhorn-ui, longhorn-driver-deployer, its `wait-longhorn-manager` init container, and the
+    manager DaemonSet's `pre-pull-share-manager-image` sidecar (#8326, #8543). None of them
+    sits in the storage data path, so unlike the manager they take a limit. The sidecar has
+    its own file because `longhorn-manager.yaml` names only the manager container.
+    `tests/longhorn/test_longhorn_control_plane_resources.py::test_unsized_upstream_containers_get_the_defaults_requests_and_limits`
+    holds each block equal to its `k3s_longhorn_*_resources` key in `defaults/main.yml`, and
+    `tests/longhorn/test_longhorn_control_plane_resources.py::test_no_vendored_longhorn_workload_runs_besteffort`
+    fails a render that leaves any upstream Deployment or DaemonSet without a request.
+  - `longhorn-manager-update-strategy.yaml` rolls the manager DaemonSet one pod at a time
+    instead of upstream's `maxUnavailable: 100%` (#6009). The manager pods serve the
+    admission webhook every claim's dry run calls, so one pod keeps serving it through a
+    roll. The patch header has why 100% is not load-bearing for an upgrade.
+    `tests/longhorn/test_longhorn_control_plane_resources.py::test_the_manager_daemonset_rolls_one_pod_at_a_time`
+    fails a render in which the DaemonSet keeps upstream's strategy.
+  - `longhorn-storageclass.yaml` replaces the class inside upstream's `longhorn-storageclass`
+    ConfigMap, which longhorn-manager reads to create the `longhorn` class. The class omits
+    `numberOfReplicas`, because a StorageClass parameter beats the `default-replica-count`
+    setting. `tests/longhorn/test_longhorn_storageclass.py::test_the_class_differs_from_upstreams_only_by_the_replica_count`
+    holds the class equal to upstream's minus that one parameter, so a release that adds a
+    parameter fails until the patch carries it.
+  - `longhorn-csi-secret-bind.yaml` and `longhorn-csi-secret-role.yaml` are `$patch: delete`
+    patches (#5969). They drop upstream's ClusterRoleBinding and ClusterRole that give
+    `longhorn-csi-service-account` cluster-wide `get` on every Secret. Upstream needs that
+    grant only for a StorageClass with a `csi.storage.k8s.io/*-secret-*` parameter, and no
+    class here has one. A class that adds one needs both patches removed first, and
+    `tests/longhorn/test_longhorn_csi_secret_grant.py::test_no_longhorn_class_needs_the_dropped_grant`
+    fails until they are.
+    `tests/longhorn/test_longhorn_csi_secret_grant.py::test_the_patched_render_is_clean`
+    fails a render in which the account still reads Secrets cluster-wide. Under
+    `prune: false` the live objects stay until the operator deletes them (**operator-only**).
 - **Three templates hold the Settings, the no-backup class and the metrics policy.**
-    - `templates/settings.yaml.j2` renders the eight `Setting` objects, each from one
-      `k3s_longhorn_*` key in `defaults/main.yml`. Flux owns each Setting's `value`. longhorn-manager keeps its own
-      annotation and status on the object, and the render declares neither, so Flux never takes
-      them.
-    - `templates/storageclass-nobackup.yaml.j2` renders the `longhorn-nobackup` class with
-      `kustomize.toolkit.fluxcd.io/force: enabled`, so Flux deletes and recreates the class when
-      an immutable parameter changes.
-    - `templates/networkpolicy-metrics.yaml.j2` renders the policy that admits Prometheus to
-      the manager's metrics port.
-    - `templates/networkpolicy-ui.yaml.j2` renders the policy that admits Traefik and homepage's
-      Longhorn widget to the UI, and nothing else.
+  - `templates/settings.yaml.j2` renders the eight `Setting` objects, each from one
+    `k3s_longhorn_*` key in `defaults/main.yml`. Flux owns each Setting's `value`. longhorn-manager keeps its own
+    annotation and status on the object, and the render declares neither, so Flux never takes
+    them.
+  - `templates/storageclass-nobackup.yaml.j2` renders the `longhorn-nobackup` class with
+    `kustomize.toolkit.fluxcd.io/force: enabled`, so Flux deletes and recreates the class when
+    an immutable parameter changes.
+  - `templates/networkpolicy-metrics.yaml.j2` renders the policy that admits Prometheus to
+    the manager's metrics port.
+  - `templates/networkpolicy-ui.yaml.j2` renders the policy that admits Traefik and homepage's
+    Longhorn widget to the UI, and nothing else.
 - **A DataEngineSpecific Setting's value is a JSON map serialised as a string.**
   `default-replica-count` and both `snapshot-data-integrity` Settings render
   `{"v1":"...","v2":"..."}` in the compact form the manager stores, so the render equals the
@@ -146,6 +146,7 @@ A bad apply here detaches volumes under every stateful service while host probes
   holds the set equal to the untiered roles that set `flux_prune: false`.
 
 ## Host tasks and the backup plane
+
 Two host components install Longhorn's host half on each node: `k3s-server`
 (`hosts/components/k3s-server/component.yml`) on daniel-box and `k3s-agent`
 (`hosts/components/k3s-agent/component.yml`) on daniel-server. Each installs the `open-iscsi`,

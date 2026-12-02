@@ -38,6 +38,7 @@ challenges for the indexers by rendering attacker-supplied pages in a headless b
   writes the Discord notification, and the app-keys seed's gate Job.
 
 ## Notable
+
 - **Prowlarr keeps its own copy of each app's API key.** Settings → Apps stores the Sonarr,
   Radarr and Lidarr keys in Prowlarr's database. A stale copy fails every indexer push with a
   401 while RSS through Prowlarr keeps working.
@@ -127,6 +128,7 @@ The `prowlarr-app-keys` CronJob writes Prowlarr's database with no human in the 
   else rewrites Prowlarr's entries; find it before widening the scope.
 
 ## Editing
+
 - Manifest: `k8s/roles/prowlarr/templates/deployment.yaml.j2`,
   `k8s/roles/prowlarr/templates/deployment-flaresolverr.yaml.j2`
 - **The route is LAN-only.** The entry in `k8s/services.yml` sets `public_route: false`,
