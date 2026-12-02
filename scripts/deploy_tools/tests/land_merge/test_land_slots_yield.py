@@ -1,16 +1,19 @@
-"""A serial PR's yield of the landing turn to the drafts standing in the line.
+"""A serial PR's yield of the turn to the line, and the reason a serial step-out records.
 
 Run: uv run pytest scripts/deploy_tools/tests/land_merge/test_land_slots_yield.py
 """
 
+import json
+import os
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
 from _land_batch_fakes import ticket_of
 from _land_turn_fakes import HEAD, UPDATED, call_order
-from deploy_tools.land_lib import line, slots
-from test_land_slots import _SERIAL, _land, _merging, _names
+from deploy_tools.land_lib import line, serial_lock, slots, turn
+from test_land_slots import _SCRIPT, _SERIAL, _land, _merging, _names
 
 _WAITER = "1001"
 
@@ -98,3 +101,42 @@ def test_a_serial_pr_holding_the_serial_lock_never_yields(landing, tmp_path):
     ln.give_back_turn = lambda: None
     slots.refuse_before_merge(ln, HEAD)
     assert "sleep" not in _names(calls)
+
+
+def _serial_landing_of(pr: str):
+    """Hold the locks a serial landing of `pr` holds in the turn's directory; the call that ends it."""
+    directory = Path(os.environ[turn.TURN_DIR_ENV])
+    held = [
+        turn.try_take(directory / name)
+        for name in (serial_lock.SERIAL_NAME, serial_lock.lock_name(pr))
+    ]
+    serial_lock.record_holder("anywhere", pr)
+
+    def end():
+        for release in held:
+            if release:
+                release()
+
+    return end
+
+
+@pytest.mark.parametrize(
+    ("holder", "reason"),
+    [
+        ("4242", "to wait in line for PR #4242's serial landing to end"),
+        ("", "to wait in line for the serial landing to end"),
+    ],
+    ids=["holder-named", "holder-unnamed"],
+)
+def test_a_landing_that_steps_out_for_a_serial_landing_records_what_it_waits_for(
+    landing, holder, reason
+):
+    end = _serial_landing_of(holder) if holder else lambda: None
+    ln, calls = _merging(landing, _SCRIPT, serial=[False, True])
+    _land(ln)
+    end()
+    records = [json.loads(c[1][1]) for c in calls if c[0] == "record"]
+    states = [r["state"] for r in records]
+    at = states.index("yielded")
+    assert records[at]["reason"] == reason
+    assert records[at + 1]["reason"] == ""

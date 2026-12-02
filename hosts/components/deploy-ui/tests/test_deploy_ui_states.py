@@ -122,6 +122,24 @@ def test_inflight_lists_both_hosts_landings_with_state_progress_and_queue_is_cle
     ]
 
 
+def test_a_stepped_out_landings_row_names_what_it_gave_the_turn_back_for_is_clean(
+    tmp_path,
+):
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    reason = "to wait in line for PR #77's serial landing to end"
+    _landing(tmp_path, "40", "daniel-box", [(State.HOLDING, NOW - 90)]).enter(
+        State.YIELDED, reason
+    )
+    _landing(tmp_path, "10", "daniel-box", [(State.QUEUED, NOW - 50)])
+    rows = states.landing_rows(
+        states.read_records(tmp_path, NOW).records, NOW, "daniel-box", tmp_path, {}
+    )
+    assert [(r.pr, r.queue, r.reason) for r in rows] == [
+        ("10", "waiting", ""),
+        ("40", "stepped-out", reason),
+    ]
+
+
 def test_waiting_landings_rank_by_when_they_queued_then_the_stepped_out_is_clean(
     tmp_path,
 ):

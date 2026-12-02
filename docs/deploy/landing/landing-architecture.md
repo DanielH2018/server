@@ -740,7 +740,8 @@ does not depend on Loki to show a landing that is deploying Loki.
     - Queued: the tickets ahead.
     - Testing, Proving and MasterCI: checks finished of checks expected.
     - Merging a batch: members merged of members.
-    - Yielded: the serial landing it waits for, or the seconds to the quota's reset.
+    - Yielded: the serial landing it waits for, or the seconds to the quota's reset. The
+      state record's `reason` carries it, not `progress`, because it counts nothing.
     - Promoting: Kustomizations ready of total, then the soak's status.
     - HostWait: hosts applied of hosts.
     - Grading: tags gated of tags.
