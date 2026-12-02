@@ -423,8 +423,7 @@ _QUEUE_WORDS = {"turn": "holds the turn", "stepped-out": "stepped out"}
 def queue_line(row: dict) -> str:
     """One landing of deploy-ui's queue: its PR, state, place in the queue and progress.
 
-    A landing that stepped out of the turn ends its line with what it waits for. A deploy-ui
-    whose package predates the record's `reason` sends no such field.
+    A landing that stepped out of the turn ends its line with what it waits for.
     """
     if row["alive"] is False:
         where = "died"
