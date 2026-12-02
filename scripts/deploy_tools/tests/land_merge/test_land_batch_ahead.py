@@ -159,6 +159,71 @@ def test_a_draft_that_started_its_run_under_next_waits_in_ahead_until_its_turn(
     ]
 
 
+def _second_poll(batch_of, holder_after_first_sleep):
+    """Land PR 999 over three polls, the holder acting on the line after the first sleep.
+
+    Returns the landing's model, the tip of the run it started on the first poll, and the
+    sleeps behind each release of a grant.
+    """
+    ln, hub, the_line, _ = _waiting(batch_of, turns=(False, False, True))
+    slept, first_tip, released = [], [], []
+
+    def sleep(seconds):
+        if not slept:
+            first_tip.append(hub.branches[f"queue/{OWN}"])
+            holder_after_first_sleep(hub, the_line)
+        slept.append(seconds)
+
+    ln.tools = replace(
+        ln.tools,
+        sleep=sleep,
+        try_slot=lambda names, cap: lambda: released.append(len(slept)),
+    )
+    land(ln)
+    return hub, first_tip[0], released
+
+
+def _red_and_own_head_published(hub, the_line) -> None:
+    the_line("publish", AHEAD[0], head_of(AHEAD[0]), AHEAD[0])
+
+
+def test_a_granted_landing_cancels_its_run_once_the_holder_tests_another_commit(
+    batch_of, capsys
+):
+    hub, first_tip, released = _second_poll(batch_of, _red_and_own_head_published)
+    out = capsys.readouterr().out
+    assert "cancelling the run and giving the next grant up" in out
+    assert hub.cancelled == [first_tip]
+    # The first grant ended on the poll that read the new commit, and a second one was
+    # granted on that commit in the same poll, which ended with the wait.
+    assert released == [1, 2]
+    first, second, *_ = hub.batch_prs
+    assert batch.stacked_on_line(AHEAD) in first["body"]
+    assert batch.stacked_on_line(AHEAD[:1]) in second["body"]
+
+
+def _merged_and_no_tip_published(hub, the_line) -> None:
+    hub.merge_outside(*AHEAD)
+    the_line("publish", AHEAD[0], line.NO_HEAD)
+
+
+def test_a_granted_landing_keeps_its_run_while_the_holder_publishes_no_commit(
+    batch_of, capsys
+):
+    hub, _, released = _second_poll(batch_of, _merged_and_no_tip_published)
+    assert hub.cancelled == [] and released == [2]
+    assert "keeping the run" in capsys.readouterr().out
+    assert hub.merged == [OWN, "7"] and len(hub.batch_prs) == 1
+
+
+def test_a_holder_whose_batch_is_green_publishes_its_batchs_tip_as_it_merges(
+    batch_of,
+):
+    ln, hub, the_line = batch_of(drafts=("7",))
+    (published, *_) = _published_at_merge(ln, hub, the_line)
+    assert published is not None and published.prs == (OWN, "7")
+
+
 def test_a_holder_stacks_again_when_the_batch_ahead_did_not_all_merge(batch_of, capsys):
     ln, hub, *_ = _waiting(batch_of)
     ln.tools = _merging(hub, ln, AHEAD[0])

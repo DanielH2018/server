@@ -135,10 +135,14 @@ class QueueState:
         past_merge: Whether another landing holds a landing slot.
         ahead: The PRs whose merges make the tip the turn's holder published, in order, or
             () when it published none. No other landing stacks one of them.
+        tip: The commit the turn's holder published, read with `ahead`, or "" when it
+            published none.
         jobs: The CI jobs to count as in flight: `queue_machine.run_jobs` of each live run.
         holds_next: Whether `me` holds the `next` grant.
         stacked_on: The tree of the tip the landing's own batch was stacked on under the
             `next` grant, or "" for a landing that started no such run.
+        run_on: For `Asks.NEXT`, the commit that the run `me` started under the `next` grant
+            was stacked on, or "" while it holds no such run.
         master: The tree of master's tip.
     """
 
@@ -153,9 +157,11 @@ class QueueState:
     serial_lock: SerialLock | None = None
     past_merge: bool | None = None
     ahead: tuple[str, ...] | None = None
+    tip: str = ""
     jobs: int | None = None
     holds_next: bool = False
     stacked_on: str = ""
+    run_on: str = ""
     master: str | None = None
 
 
@@ -186,6 +192,16 @@ class Keep:
     """The run the holder started under the `next` grant stands for its batch.
 
     Master's tip holds the tree the run was stacked on, so the holder stacks nothing again.
+    """
+
+
+@dataclass(frozen=True)
+class Drop:
+    """The run the landing started under the `next` grant stands for nothing.
+
+    The turn's holder published a commit other than the one the run was stacked on, so
+    master never holds the run's tree. The landing cancels the run, gives the grant up and
+    asks again.
     """
 
 
@@ -225,4 +241,15 @@ class Barred:
     clears: Clears
 
 
-Grant = Turn | Stack | Next | Keep | Merge | TakeSerialLock | Read | ReadKind | Barred
+Grant = (
+    Turn
+    | Stack
+    | Next
+    | Keep
+    | Drop
+    | Merge
+    | TakeSerialLock
+    | Read
+    | ReadKind
+    | Barred
+)

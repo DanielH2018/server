@@ -115,6 +115,10 @@ class GitHub:
         self.live_runs: dict[int, tuple[int, Any]] = {}
         # Whether GitHub lists a run for a commit it is asked about.
         self.lists_the_tips_run = True
+        # The commit of each run listed as live by its id, and each commit whose run was
+        # cancelled, in order.
+        self._live_on: dict[int, str] = {}
+        self.cancelled: list[str] = []
         # The shared fakes' record of every call the model handed on to them.
         self.calls: list = []
 
@@ -176,8 +180,15 @@ class GitHub:
             return {"sha": self.master, "tree": _tree_id(self.tree(self.master))}
         if path.startswith("git/commits/"):
             return {"tree": _tree_id(self.tree(path.removeprefix("git/commits/")))}
+        if path.startswith("actions/runs?head_sha=") and "select" in args[-1]:
+            run = 100 + len(self._live_on)
+            self._live_on[run] = path.split("=")[1].split("&")[0]
+            return [run]
         if path.startswith("actions/runs?head_sha="):
             return [{"id": 1, "started": _iso(0)}] if self.lists_the_tips_run else []
+        if (method, path.rsplit("/", 1)[-1]) == ("POST", "cancel"):
+            self.cancelled.append(self._live_on[int(path.split("/")[2])])
+            return None
         if path.startswith("actions/runs?status=in_progress"):
             now = self._tools.now()
             return [
