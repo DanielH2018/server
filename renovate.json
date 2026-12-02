@@ -27,7 +27,7 @@
   "rebaseWhen": "auto",
   "osvVulnerabilityAlerts": true,
   "vulnerabilityAlerts": {
-    "description": "CVE-driven bumps skip the before-6am window so security PRs open immediately. Renovate also exempts a vulnerability alert from prHourlyLimit (lib/workers/global/limits.ts, 45.12.1), so the limit of 2 never queues one. minimumReleaseAge cuts their automerge soak to 1 day. osvVulnerabilityAlerts adds OSV scanning for pinned Docker images, which Dependabot does not cover, and both need repo Dependabot alerts enabled.",
+    "description": "CVE-driven bumps skip the before-6am window so security PRs open immediately. Renovate exempts a vulnerability alert from prHourlyLimit, so the hourly limit never delays a CVE bump. minimumReleaseAge cuts their automerge soak to 1 day. osvVulnerabilityAlerts adds OSV scanning for pinned Docker images, which Dependabot does not cover, and both need repo Dependabot alerts enabled.",
     "enabled": true,
     "schedule": [
       "at any time"
