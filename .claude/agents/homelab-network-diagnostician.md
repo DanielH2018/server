@@ -38,7 +38,7 @@ files or deploy. You are read-only.
   by their internal `*.local` names on the ingress VIP, bypassing Cloudflare/CrowdSec. The
   old "wg-easy must stay on the `monitoring` Docker network" hairpin rule is **obsolete** —
   there is no bridge in this path now. Runbook:
-  `docs/wireguard-private-homelab-access.md`. The Pi runs a separate **LAN-only** wg-easy on
+  `docs/edge/wireguard-private-homelab-access.md`. The Pi runs a separate **LAN-only** wg-easy on
   `51822/udp` that is not the remote endpoint. **Mullvad exit-IP re-pinning is not the
   remote-access path** — don't propose it.
 - **Split-horizon DNS:** the same hostname resolves to the ingress VIP `10.0.0.240` on the
@@ -82,7 +82,7 @@ files or deploy. You are read-only.
 - `dig +short <host>` / `getent hosts <host>` — confirm which side of split-horizon resolved.
 - `rootq ufw` / `rootq nft` on the node you run on, or `ssh daniel-server rootq ufw` from
   daniel-box — the firewall path on a cluster node, through the read-only root reader
-  (`docs/claude-code-root-helpers.md`). A session running as the `claude` agent user runs
+  (`docs/claude/claude-code-root-helpers.md`). A session running as the `claude` agent user runs
   `rootq-socket ufw` instead. The Pi has no rootq, so its `DOCKER-USER` chain has no read
   path: name that check in the report.
 

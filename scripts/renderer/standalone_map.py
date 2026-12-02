@@ -11,7 +11,7 @@ such key is left out.
 
 `scripts/renderer/tests/bundle/test_renderer_standalone_map.py` holds the committed map
 equal to the render, so CI fails a template change that adds a standalone use until the map
-is regenerated. `docs/homelab-render.md` is the operator's page.
+is regenerated. `docs/deploy/homelab-render.md` is the operator's page.
 
 Exit codes: 0 the map was written, or under `--check` it equals the render; 1 under `--check`
 it differs, or the render failed and nothing was written; 64 a usage error.

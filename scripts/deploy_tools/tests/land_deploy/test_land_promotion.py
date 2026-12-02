@@ -109,7 +109,7 @@ def test_path_derived_tags_with_an_empty_changed_set_are_nothing_to_deploy(land_
 @pytest.mark.parametrize(
     "path",
     [
-        "docs/landing.md",
+        "docs/deploy/landing/landing.md",
         "k8s/roles/sonarr/CLAUDE.md",
         "scripts/lib/tests/test_x.py",
     ],

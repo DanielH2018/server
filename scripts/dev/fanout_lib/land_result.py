@@ -2,7 +2,7 @@
 
 `review_land` reads the landing its own pipeline ran, and `status` reads one the server
 lander ran, so the rule lives outside both. Every decision here comes from the fields of the
-`LAND-RESULT:` line (`docs/landing.md`, *The `LAND-RESULT:` line*), never from a sentence:
+`LAND-RESULT:` line (`docs/deploy/landing/landing.md`, *The `LAND-RESULT:` line*), never from a sentence:
 the `next` field where the line has one, which is `land_lib/outcome.py:NEXT`'s row.
 """
 

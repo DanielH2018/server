@@ -19,7 +19,7 @@ the result into `evals/history.json`, then publishes it.
 - **Required evidence:** `status=<up|down> <msg>` in the log, and `eval-run.prom` in the
   node_exporter textfile directory, which EvalSweepFailed and EvalSweepNotReporting read.
 - **Next-run review:** before widening scope, read the last few `evals-history/*` PRs this unit
-  opened for what regressed or flaked. `docs/host-baseline-record.md`'s *The eval sweep, in
+  opened for what regressed or flaked. `docs/hosts/host-baseline-record.md`'s *The eval sweep, in
   detail* has the REGRESSED-case commit rule and why there is no non-hermetic fallback.
 
 ENFORCED: hosts/lib/tests/components/test_eval_sweep_component.py, and the tests in

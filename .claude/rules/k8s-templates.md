@@ -14,7 +14,7 @@ a `lookup('template')` naming a `templates/` path outside `config/` (a `*.sh.j2`
 that renders a document with no `kind` — and `is_manifest_template` in
 `scripts/lib/k8s_roles.py` names the two shapes it exempts (`Dockerfile*`, `*.sh.j2`).
 
-`docs/homelab-render.md`, *The file rules*, has the render contract every k8s role meets.
+`docs/deploy/homelab-render.md`, *The file rules*, has the render contract every k8s role meets.
 
 ## Never print a secret value
 

@@ -2,7 +2,7 @@
 
 A runner that lacks such a binary passes the tests gated on it as skips, so its run reads green
 while those tests checked nothing. The action's last step fails a leg that lacks one, so a
-runner pod's run can be set beside a hosted run's (docs/ci-throughput.md, Phase C). This census
+runner pod's run can be set beside a hosted run's (docs/deploy/ci/ci-throughput.md, Phase C). This census
 keeps that step's `BASELINE` in step with the suite's skip gates.
 
 Run: uv run pytest tests/repo/ci_workflows/test_ci_baseline_binaries.py

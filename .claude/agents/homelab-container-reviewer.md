@@ -18,7 +18,7 @@ highest-signal findings.
   (Deployment / Service / IngressRoute / PVC / Secret) + `defaults/main.yml`. House conventions to
   audit there: `resources:` requests+limits, `readinessProbe` + `livenessProbe`, a
   `securityContext`, pinned image tags via a `<svc>_k8s_image` default, PVCs on Longhorn with a
-  backup tier that matches `docs/longhorn-backup-tiering.md`, and a `checksum/config` pod
+  backup tier that matches `docs/adr/background/longhorn-backup-tiering.md`, and a `checksum/config` pod
   annotation wherever a ConfigMap/Secret change must roll the pod. `k8s/roles/sonarr/` and
   `k8s/roles/freshrss/` are good reference shapes.
 - **One trap to respect:** for **stale Secret keys**, see `.claude/rules/k8s-templates.md`,

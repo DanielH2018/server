@@ -13,7 +13,7 @@ A workload with callers outside that set gets an additive per-workload policy in
 
 **Tech Stack:** k3s, kube-router (ingress only), Ansible, Jinja2 manifests.
 
-**Spec:** `docs/networkpolicy-default-deny.md` (see its "Slice 4.5" section).
+**Spec:** `docs/adr/background/networkpolicy-default-deny.md` (see its "Slice 4.5" section).
 
 ## Global Constraints
 
@@ -237,7 +237,7 @@ legitimate caller still works, because the probe pod carries its own labels.
       tiles stay green and a WireGuard client still handshakes.
 - [ ] **Step 5:** Run all five probes together; all must pass.
 - [ ] **Step 6:** Confirm the labelled-pod count matches the guard's list exactly.
-- [ ] **Step 7:** Add an "Answers from slice 4.5" section to `docs/networkpolicy-default-deny.md`,
+- [ ] **Step 7:** Add an "Answers from slice 4.5" section to `docs/adr/background/networkpolicy-default-deny.md`,
       correcting its Slice 4.5 table (headlamp/n8n/registry are born-fenced and out of scope;
       the count is 27, not 28) and recording what slice 5 inherits: the born-fenced widening
       problem, and the fact that transient Job pods (buildkit builds, the probes themselves,

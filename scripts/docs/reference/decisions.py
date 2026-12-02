@@ -46,7 +46,7 @@ usually means the same trade-off was re-decided in two places, or a marker was c
 never specialised — either way it is worth a human's second look, not a generator's verdict.
 
 UNRESOLVED POINTERS. A marker block is a pointer as often as it is an argument: "full analysis
-in this role's CLAUDE.md", "see ADR-0017", "docs/k3s-etcd-restore.md has the procedure". A
+in this role's CLAUDE.md", "see ADR-0017", "docs/recovery/k3s-etcd-restore.md has the procedure". A
 pointer at a file that does not exist sends the reviewer the marker is written for to a dead
 end, and nothing else in the tree reads a marker's prose. `find_unresolved_pointers` extracts
 three pointer shapes from each row's text — a repo-relative path with a source or doc

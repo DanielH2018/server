@@ -18,7 +18,7 @@ LONGHORN_PREFIX = "longhorn"
 
 
 # DECIDED: b2_list_file_names is never a billable-bytes source; it sums current objects and
-# under-reports what the cap measures. docs/observability-dashboards.md has the trap.
+# under-reports what the cap measures. docs/monitoring/observability/observability-dashboards.md has the trap.
 def b2_longhorn_lines(
     key_id,
     app_key,

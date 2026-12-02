@@ -8,7 +8,7 @@ anchor must be a heading on the page.
 
 Every critical rule links a runbook. Every alert's description fits DESCRIPTION_CAP, warnings
 included: a warning reaches Discord and, through `WarningUnresolved` after 48 hours, a phone.
-The notification says what to do first, and the runbook (most often `docs/alert-runbooks.md`)
+The notification says what to do first, and the runbook (most often `docs/monitoring/alerting/alert-runbooks.md`)
 holds the edge cases.
 
 Every alert's summary reads `<service or host>: <what is wrong>`. The notification prints one
@@ -54,7 +54,7 @@ DOCS = REPO / "docs"
 # Archived design docs explain why a rule exists; they are not where a paged reader goes.
 CITED_PAGE = re.compile(r"(?<![\w/.-])docs/((?!archive/)[\w/-]+)\.md\b")
 # Non-vacuity: an alert that must link its runbook, and the page it links.
-NAMED = ("HostReconcileFailed", "host-packages")
+NAMED = ("HostReconcileFailed", "deploy/host-packages")
 HEADING = re.compile(r"^#{1,6}\s+(.+?)\s*$", re.M)
 _LABEL = r"\{\{ \$labels\.\w+ \}\}"
 # A summary's subject and the `: ` that ends it: one name, or label values joined by `/`.
@@ -372,9 +372,9 @@ BASE = "https://docs.example.com/"
 
 
 def test_a_cited_page_with_no_runbook_url_is_flagged():
-    assert runbook_problems(_rule("Read docs/host-packages.md."), BASE) == [
-        "x.yaml/X: the description cites docs/host-packages.md but the alert sets no "
-        f"runbook_url; add {BASE}host-packages/"
+    assert runbook_problems(_rule("Read docs/deploy/host-packages.md."), BASE) == [
+        "x.yaml/X: the description cites docs/deploy/host-packages.md but the alert sets no "
+        f"runbook_url; add {BASE}deploy/host-packages/"
     ]
 
 
@@ -389,14 +389,14 @@ def test_a_role_docs_citation_with_no_runbook_url_is_clean():
 
 
 def test_a_runbook_url_on_another_host_is_flagged():
-    url = "https://docs.local.other.org/host-packages/"
+    url = "https://docs.local.other.org/deploy/host-packages/"
     assert runbook_problems(_rule("Read it.", url), BASE) == [
         f"x.yaml/X: runbook_url {url} is not {BASE}<page>/[#<anchor>]"
     ]
 
 
 def test_a_runbook_url_on_the_lan_only_docs_host_is_flagged():
-    url = BASE.replace("docs.", "docs.local.") + "host-packages/"
+    url = BASE.replace("docs.", "docs.local.") + "deploy/host-packages/"
     assert runbook_problems(_rule("Read it.", url), BASE) == [
         f"x.yaml/X: runbook_url {url} is not {BASE}<page>/[#<anchor>]"
     ]
@@ -410,22 +410,26 @@ def test_a_runbook_url_naming_no_page_is_flagged():
 
 
 def test_a_runbook_url_naming_an_existing_heading_is_clean():
-    url = f"{_base_url()}alert-runbooks/#wanunreachable"
+    url = f"{_base_url()}monitoring/alerting/alert-runbooks/#wanunreachable"
     assert runbook_problems(_rule("Read it.", url), _base_url()) == []
 
 
 def test_a_runbook_url_naming_no_heading_is_flagged():
-    url = f"{_base_url()}alert-runbooks/#no-such-alert"
+    url = f"{_base_url()}monitoring/alerting/alert-runbooks/#no-such-alert"
     assert runbook_problems(_rule("Read it.", url), _base_url()) == [
-        f"x.yaml/X: runbook_url {url} names no heading of docs/alert-runbooks.md"
+        f"x.yaml/X: runbook_url {url} names no heading of docs/monitoring/alerting/alert-runbooks.md"
     ]
 
 
 def test_a_runbook_url_linking_another_page_than_the_cited_one_is_flagged():
     problems = runbook_problems(
-        _rule("Read docs/k3s-upgrade.md.", f"{BASE}host-packages/"), BASE
+        _rule(
+            "Read docs/recovery/upgrades/k3s-upgrade.md.",
+            f"{BASE}deploy/host-packages/",
+        ),
+        BASE,
     )
     assert problems == [
-        "x.yaml/X: runbook_url links host-packages, but the description cites "
-        "['k3s-upgrade']"
+        "x.yaml/X: runbook_url links deploy/host-packages, but the description cites "
+        "['recovery/upgrades/k3s-upgrade']"
     ]

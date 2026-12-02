@@ -66,7 +66,7 @@ jobs:
               k8s/roles/flux/files/gotk-components.yaml \
               k8s/roles/registry/ \
               k8s/roles/cluster-base/templates/priorityclass.yaml.j2 \
-              docs/break-glass.md \
+              docs/recovery/break-glass.md \
               .github/actions/pinned-tool/action.yml \
               .github/workflows/flux-deletion-drill.yml; then
             echo "changed=false" >> "$GITHUB_OUTPUT"

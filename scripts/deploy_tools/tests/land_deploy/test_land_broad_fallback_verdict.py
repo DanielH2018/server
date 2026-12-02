@@ -15,7 +15,8 @@ def test_a_fallback_deriving_no_tag_still_names_a_verdict(landing):
     """`--since` bounds a range wider than this PR. It waits on the promotion, and a changed
     set naming no tag ends it with a `VERDICT:` line."""
     ln, calls = landing(
-        Fakes(changed="docs/landing.md\n", derived=([], "pr")), since="beefbeef"
+        Fakes(changed="docs/deploy/landing/landing.md\n", derived=([], "pr")),
+        since="beefbeef",
     )
     ln.merge_sha = MERGE_SHA
     ln.ledger.t_ci = 2.0

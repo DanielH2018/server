@@ -80,7 +80,7 @@ real, and tears everything down.
   `tests/k8s/rbac/test_rbac_against_script_drill.py::test_a_drill_role_without_the_volume_delete_wait_is_flagged`
   is its red half.
 - **The drill's three bounds** are an operator pin, an empty-restore waiver with a size ceiling and
-  one retry per failure. `docs/k3s-node-plane-crons-and-incidents.md` derives them, and a test
+  one retry per failure. `docs/hosts/k3s-node-plane-crons-and-incidents.md` derives them, and a test
   holds each. ENFORCED:
   `tests/longhorn/test_longhorn_restore_drill_operator_pin.py::test_argv_pin_drills_that_volume_not_the_rotations_pick`,
   `tests/longhorn/test_longhorn_restore_drill_byte_floor.py::test_an_undeclared_volume_still_fails_with_no_files`,
@@ -143,7 +143,7 @@ real, and tears everything down.
 - **Next-run review.** Before widening scope, read the last week of pod logs for the retries
   and the `FAIL:` lines.
 - **Hand runs are operator-only.** The agent's kubeconfig cannot create a Job. The plain and the
-  pinned form are in `docs/k3s-node-plane-crons-and-incidents.md`, and both run outside the
+  pinned form are in `docs/hosts/k3s-node-plane-crons-and-incidents.md`, and both run outside the
   04:10 UTC slot. A pinned run stamps `success.<pvc>` and not `last-success`.
 - **The drill's keys live here.** The eight `k3s_longhorn_restore_drill_*` keys are in
   `defaults/main.yml`. A host package renders without a k8s role's defaults, so no host file can

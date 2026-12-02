@@ -3,7 +3,7 @@ name: pytest-sweep
 # Runs every test module on master's head once a day, with no selection. ci.yml's pytest legs
 # run a pull request's selection from `scripts/dev/affected_tests.json`, and a row there can
 # be older than a dependency its module gained since. This run is the one that finds such a
-# module without being told where to look (`docs/ci-throughput.md`).
+# module without being told where to look (`docs/deploy/ci/ci-throughput.md`).
 #
 # It then runs the tests marked `image`, which addopts deselects from the suite and image-leg.yml
 # runs only on a pull request whose diff matches its `paths:`. They run `docker run`, so the

@@ -423,7 +423,9 @@ def test_a_pr_touching_only_unpinned_files_skips_the_extract() -> None:
     table = format_table(
         [Row("regex", ".vale.ini", "vale-cli/Google", "github-releases", "-", "-")]
     )
-    assert not needs_extract(["docs/landing.md", "scripts/dev/fanout.py"], table)
+    assert not needs_extract(
+        ["docs/deploy/landing/landing.md", "scripts/dev/fanout.py"], table
+    )
     assert not needs_extract(
         [], table, added=["docs/new.md", "scripts/dev/new_tool.py"]
     )

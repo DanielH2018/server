@@ -158,7 +158,7 @@ SUBCOMMANDS = [
     ),
     (
         "uptime-robot",
-        "assert every Uptime Robot monitor docs/uptime-robot-monitors.md names exists and is "
+        "assert every Uptime Robot monitor docs/monitoring/alerting/uptime-robot-monitors.md names exists and is "
         "not paused (exit 1 when one is missing or paused)",
         "uptime_robot",
         run_uptime_robot,

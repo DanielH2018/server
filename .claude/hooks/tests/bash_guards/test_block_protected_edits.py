@@ -224,9 +224,9 @@ def test_allows_edits_to_hand_written_docs():
     A guard that blocked every runbook edit is a guard that gets switched off.
     """
     for path in (
-        "docs/secret-rotation.md",
+        "docs/deploy/secret-rotation.md",
         "docs/index.md",
-        "docs/networkpolicy-default-deny.md",
+        "docs/adr/background/networkpolicy-default-deny.md",
         "docs/archive/README.md",
     ):
         assert classify(path, REPO) is None, f"should ALLOW: {path}"

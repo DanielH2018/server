@@ -5,7 +5,7 @@ inputs, and the inputs it can share without decrypting anything are stub values:
 secret key `K` renders as `stub-` plus `K` with underscores turned to hyphens. That shape is a
 valid DNS label, so a stubbed host name still passes `kubectl apply --dry-run=server`. This
 module is the one definition of the form, which the renderer and its render guards are
-built to share, so neither restates it. `docs/homelab-render.md` is the operator's page.
+built to share, so neither restates it. `docs/deploy/homelab-render.md` is the operator's page.
 """
 
 from collections.abc import Mapping

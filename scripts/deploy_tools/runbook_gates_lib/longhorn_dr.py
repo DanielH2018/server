@@ -1,4 +1,4 @@
-"""Run the stop conditions of `docs/longhorn-disaster-recovery.md` in order, exit code naming the first failure.
+"""Run the stop conditions of `docs/recovery/longhorn-disaster-recovery.md` in order, exit code naming the first failure.
 
 The recovery procedure's one ordering rule with teeth is step 4: restore the volumes BEFORE any `deploy.yml`,
 because a deploy first provisions fresh, empty PVCs under the very names the backups would have restored into.
@@ -24,7 +24,7 @@ The gates, in the order the runbook gives them:
      no `fromBackup`. The gate tells that volume apart by name: it is the `BackupVolume`'s
      `spec.volumeName`, where a deploy would have provisioned a new `pvc-<uid>`. That volume's
      data survives only if its replicas did, and a restore under its name needs it gone first.
-     No drill has run this path (`docs/longhorn-disaster-recovery.md`, step 4).
+     No drill has run this path (`docs/recovery/longhorn-disaster-recovery.md`, step 4).
 
 Every cluster read goes through `lib.kubectl` with the cluster named `prod`. The B2
 transaction cap is not scriptable from here: a cap denial surfaces as `cannot find volume.cfg
@@ -63,7 +63,7 @@ from lib import host_modules
 from lib.longhorn_lib import longhorn_backups
 
 CLUSTER = "prod"
-RUNBOOK = "docs/longhorn-disaster-recovery.md"
+RUNBOOK = "docs/recovery/longhorn-disaster-recovery.md"
 
 # Both targets must hold what they hold for a full recovery; the upgrade runbook needs only B2.
 REQUIRED_TARGETS = (longhorn_backups.B2_TARGET, longhorn_backups.R2_TARGET)

@@ -21,7 +21,7 @@ record restates it.
 **The cost that forced the question is a queue, not a bill.** ADR-0018 weighed a runner against
 the Actions bill, and a public repository has none. That is still true. What a landing waits on
 is GitHub's limit on concurrent hosted jobs: with several sessions landing at once, a run's jobs
-wait for a free runner. [CI throughput](../ci-throughput.md) holds the measurements. At the time
+wait for a free runner. [CI throughput](../deploy/ci/ci-throughput.md) holds the measurements. At the time
 of this record, `hooks` and the `pytest` shards were 1,243 of one full run's 1,424
 runner-seconds.
 
@@ -94,7 +94,7 @@ move to a job of their own before a pod's verdict gates anything.
 
 **The pods' memory is outside the agent fleet's bound.** A pod lives under `kubepods`, and the
 fleet cap ADR-0027 describes bounds `user.slice`. The runner role sets its own limit, and
-[CI throughput](../ci-throughput.md) records the measurement that sizes it.
+[CI throughput](../deploy/ci/ci-throughput.md) records the measurement that sizes it.
 
 **The cluster gets a second write path.** The launcher on daniel-box creates each runner pod
 through a ServiceAccount that can write Jobs in the runner namespace, `ci-runners`, and nothing

@@ -5,7 +5,7 @@ A local `registry` (`registry_k8s_image`), the push store, that holds the images
 (`scripts/deploy_tools/ci_images.py`) took the builds to GHCR. Every consumer pulls from GHCR
 (`scripts/renderer/renderer_lib/images.py:ghcr_text`), so the store serves only
 the verify Job's seed (`k8s/roles/registry/files/registry_verify.py:seed`), and break-glass
-pushes its artifact there (`docs/break-glass.md`). It also holds the old images
+pushes its artifact there (`docs/recovery/break-glass.md`). It also holds the old images
 of n8n, homelab-mcp, ical-proxy, nut, pi-peer-backup, code-server, terraria, valheim and
 karakeep, which no consumer pulls. See repo-root `CLAUDE.md` for shared conventions.
 
@@ -183,7 +183,7 @@ karakeep, which no consumer pulls. See repo-root `CLAUDE.md` for shared conventi
     85%, and `registry-data` is not in its `persistentvolumeclaim!~` exclusion. On 2026-10-24 the claim was 38% full
     (3.98 GB), so at about 1 GiB a year of pins it pages years before the claim fills.
     `tests/services/alert_rules/test_storage_rule_literals.py::test_no_uncollected_claim_is_excluded_from_the_fullness_page`
-    fails if the claim joins the exclusion. When it pages, `docs/registry-push-store-gc.md` is
+    fails if the claim joins the exclusion. When it pages, `docs/services/registry-push-store-gc.md` is
     the procedure. The operator untags what nothing runs while the registry serves, then
     suspends the `registry` Kustomization before scaling `deploy/registry` to zero, so Flux
     cannot restore the pod mid-GC. A plain `garbage-collect` Job runs, and the resume scales

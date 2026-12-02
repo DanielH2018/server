@@ -9,22 +9,25 @@ from lib.facts.citations import heading_pointers, names_a_part
     "text,expected",
     [
         (
-            "see `docs/landing.md`, *Reading the verdict*",
-            [("docs/landing.md", "Reading the verdict")],
+            "see `docs/deploy/landing/landing.md`, *Reading the verdict*",
+            [("docs/deploy/landing/landing.md", "Reading the verdict")],
         ),
         (
-            "`docs/break-glass.md`'s *The age keys* has it",
-            [("docs/break-glass.md", "The age keys")],
+            "`docs/recovery/break-glass.md`'s *The age keys* has it",
+            [("docs/recovery/break-glass.md", "The age keys")],
         ),
         (
-            "`docs/landing.md` → *After a PR Merges*",
-            [("docs/landing.md", "After a PR Merges")],
+            "`docs/deploy/landing/landing.md` → *After a PR Merges*",
+            [("docs/deploy/landing/landing.md", "After a PR Merges")],
         ),
         (
-            "the rule (`docs/landing.md`,\n  *A heading that\n  wraps*).",
-            [("docs/landing.md", "A heading that\n  wraps")],
+            "the rule (`docs/deploy/landing/landing.md`,\n  *A heading that\n  wraps*).",
+            [("docs/deploy/landing/landing.md", "A heading that\n  wraps")],
         ),
-        ("`docs/landing.md` (*Tiers*)", [("docs/landing.md", "Tiers")]),
+        (
+            "`docs/deploy/landing/landing.md` (*Tiers*)",
+            [("docs/deploy/landing/landing.md", "Tiers")],
+        ),
     ],
 )
 def test_a_heading_pointer_is_clean(text, expected):
@@ -35,9 +38,9 @@ def test_a_heading_pointer_is_clean(text, expected):
     "text",
     [
         "that role's `CLAUDE.md`, *Autonomous-role contract*",
-        "`docs/landing.md`, **a bold lead-in**",
-        "`docs/landing.md` holds the rule, and *this* is emphasis",
-        "```\n`docs/landing.md`, *Reading the verdict*\n```",
+        "`docs/deploy/landing/landing.md`, **a bold lead-in**",
+        "`docs/deploy/landing/landing.md` holds the rule, and *this* is emphasis",
+        "```\n`docs/deploy/landing/landing.md`, *Reading the verdict*\n```",
         "`scripts/lib/git.py`, *not a doc*",
     ],
 )

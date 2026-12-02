@@ -4,7 +4,7 @@
   determinism tests write the same lines with `digest_line` and `directory_digests`.
 - `stub_tokens` counts each stub token in a file, for the bundle gates.
 
-`docs/homelab-render.md` is the operator's page.
+`docs/deploy/homelab-render.md` is the operator's page.
 """
 
 import base64

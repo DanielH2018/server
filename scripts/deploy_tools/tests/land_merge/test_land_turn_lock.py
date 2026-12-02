@@ -282,7 +282,7 @@ def test_a_second_landing_of_a_live_pr_is_refused_naming_the_first(land_run):
 
 def test_a_landing_of_another_pr_is_not_refused(land_run):
     other = _live_landing("998")
-    files = {"files": [{"path": "docs/landing.md"}], "changedFiles": 1}
+    files = {"files": [{"path": "docs/deploy/landing/landing.md"}], "changedFiles": 1}
     try:
         rc, out, *_ = land_run(
             [], Fakes(gh_views={"files,changedFiles": files}, derived=([], "pr"))
@@ -296,7 +296,7 @@ def test_a_landing_run_by_the_landing_that_holds_the_lock_is_not_refused(land_ru
     """A landing that moves to a fresh checkout runs `land.sh` for its own PR as a child."""
     parent = pr_lock.take("999", "daniel-box")
     assert isinstance(parent, pr_lock.Held)
-    files = {"files": [{"path": "docs/landing.md"}], "changedFiles": 1}
+    files = {"files": [{"path": "docs/deploy/landing/landing.md"}], "changedFiles": 1}
     try:
         rc, out, *_ = land_run(
             [], Fakes(gh_views={"files,changedFiles": files}, derived=([], "pr"))

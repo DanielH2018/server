@@ -13,8 +13,8 @@ from _helpers import REPO
 
 REQUIRED = frozenset({"prek (lint + validate + tests + secrets)"})
 CLAUDE_MD = (REPO / "CLAUDE.md").read_text()
-# `docs/landing.md` owns the rule; the root CLAUDE.md keeps a pointer.
-LANDING_DOC = (REPO / "docs" / "landing.md").read_text()
+# `docs/deploy/landing/landing.md` owns the rule; the root CLAUDE.md keeps a pointer.
+LANDING_DOC = (REPO / "docs" / "deploy/landing/landing.md").read_text()
 
 
 def _run(conclusion, name="prek (lint + validate + tests + secrets)"):
@@ -47,23 +47,23 @@ def test_cancelled_is_declared_no_verdict():
 
 
 def test_the_operator_docs_name_the_constant():
-    """`docs/landing.md` owns the rule; the root doc keeps a pointer; both name the constant.
+    """`docs/deploy/landing/landing.md` owns the rule; the root doc keeps a pointer; both name the constant.
 
     Textual on purpose. The behavioural tests above cover `ci_verdict`, and this covers the
     half a reader acts on — the rule that a cancelled run is no verdict. A rename of the
     constant must break both docs rather than hide; a reword of either leaves this green.
     """
     assert "_CI_NO_VERDICT_CONCLUSIONS" in LANDING_DOC, (
-        "docs/landing.md owns the cancelled rule and must keep naming the constant that "
+        "docs/deploy/landing/landing.md owns the cancelled rule and must keep naming the constant that "
         "decides it, or the operator has no way to check the rule still holds"
     )
     assert "cancelled" in LANDING_DOC, (
-        "docs/landing.md must say what a cancelled conclusion means, or an operator polls a "
+        "docs/deploy/landing/landing.md must say what a cancelled conclusion means, or an operator polls a "
         "run that can never go green"
     )
     assert (
         "_CI_NO_VERDICT_CONCLUSIONS" in CLAUDE_MD
-        and "`docs/landing.md` owns the rule" in CLAUDE_MD
+        and "`docs/deploy/landing/landing.md` owns the rule" in CLAUDE_MD
     ), (
         "the root CLAUDE.md pointer must name the constant and the page that owns the rule"
     )

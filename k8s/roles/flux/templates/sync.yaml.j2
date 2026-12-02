@@ -7,7 +7,7 @@
   No object here renders `spec.suspend`. The renderer refuses `flux_sync_suspend: true`
   (renderer_lib/suspension.py), because Flux would suspend its own source and never fetch the
   commit that clears it, and an explicit `suspend: false` would take the field back from an
-  operator's hand suspend. docs/flux-deploy-plane.md, *Recovering Flux by hand*, stops
+  operator's hand suspend. docs/deploy/flux-deploy-plane.md, *Recovering Flux by hand*, stops
   everything by hand instead.
 #}
 ---

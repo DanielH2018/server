@@ -33,7 +33,7 @@ drops it before pass 2, so its key counts in no key set and no standalone set. S
 renders it. `PlaceholderRender.sops_manifests` keeps each dropped file's sentinel render for the
 `sops-manifest-entries` check in `sops_entries.py`.
 
-`docs/homelab-render.md` is the operator's page, and
+`docs/deploy/homelab-render.md` is the operator's page, and
 `docs/archive/render/r2-secret-placeholders.md` the plan.
 """
 

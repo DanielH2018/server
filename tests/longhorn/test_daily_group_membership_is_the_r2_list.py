@@ -6,7 +6,7 @@ reconcile job (`longhorn-reconcile`, H1.6) moves the weekly and no-backup lists 
 returns everything else to it, so daily membership is "every `longhorn`-class PVC in neither
 list". The r2 list, read by the `longhorn-reconcile` job, decides only which BackupTarget a
 volume points at. Today the two sets are identical: the daily tier is the R2 tier and the
-weekly tier is the B2 tier (`docs/longhorn-backup-tiering.md`). A PVC added to the tree and
+weekly tier is the B2 tier (`docs/adr/background/longhorn-backup-tiering.md`). A PVC added to the tree and
 routed into no list, or listed under r2 AND weekly, would split them — daily backups landing
 on B2's 2,500/day transaction cap is the sixth cap event again. The disjointness and
 every-PVC-is-routed halves are asserted by their siblings here; this asserts the identity

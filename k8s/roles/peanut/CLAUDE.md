@@ -29,7 +29,7 @@ UPS state of its own; the physical UPS is USB-attached to daniel-server via the 
   `cluster-vars`, so a rotated value is live before peanut reconciles.
 - **A changed value rolls the pod.** No template here carries the annotation that does it:
   the renderer stamps a restart checksum on the Deployment of every flux-owned role, a hash
-  of the ciphertext, never of a value (`docs/flux-deploy-plane.md`).
+  of the ciphertext, never of a value (`docs/deploy/flux-deploy-plane.md`).
 - **Rotating `peanut_password` or `peanut_username`** is operator-only at the source: `sops
   set`, then `cluster_vars.py write`, committed together. homepage's PeaNUT widget renders
   the same login. homepage substitutes it from the same

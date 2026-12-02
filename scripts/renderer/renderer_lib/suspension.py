@@ -97,5 +97,5 @@ def sync_suspend_refusal(tag: str, value: bool) -> str | None:
         f"{tag}: {SYNC_SUSPEND_KEY} is true, which the renderer refuses from D5 step 29 on. "
         "Flux applies its own sync objects, so it would suspend its own source and could "
         "never fetch the commit that clears the key. To stop everything, suspend the "
-        "OCIRepository homelab by hand (docs/flux-deploy-plane.md, *Recovering Flux by hand*)"
+        "OCIRepository homelab by hand (docs/deploy/flux-deploy-plane.md, *Recovering Flux by hand*)"
     )

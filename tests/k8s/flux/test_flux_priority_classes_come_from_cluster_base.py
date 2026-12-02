@@ -3,7 +3,7 @@
 The API server's Priority admission plugin refuses a pod that names a class that does not exist.
 Flux's controllers run at `homelab-critical`, and the `flux` role is the first to start on a
 rebuilt cluster, so the class has to exist by then. The operator applies the `cluster-base` tag
-by hand before the `flux` role (docs/longhorn-disaster-recovery.md, *Procedure (fresh host,
+by hand before the `flux` role (docs/recovery/longhorn-disaster-recovery.md, *Procedure (fresh host,
 total loss)*, step 2). That works only while `cluster-base` renders every class `flux` names.
 
 Run: uv run pytest tests/k8s/flux/test_flux_priority_classes_come_from_cluster_base.py

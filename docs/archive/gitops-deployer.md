@@ -189,7 +189,7 @@ Since D6.12 the tick runs no `ansible/deploy.yml`. A change under `ansible/templ
 does. It writes no ledger line and no receipt entry, because no apply is owed on this host: the
 renderer reads the change at the merge commit, `promote` publishes the bundle, and Flux applies
 it. `land.sh` waits on that promotion, and land-wait's changed set names the tags the landing
-gates (`docs/landing.md`).
+gates (`docs/deploy/landing/landing.md`).
 
 **HISTORY — until D6.12 the tick narrowed and applied the deploy plane.** The
 [archived page](gitops-deploy-plane-narrowing.md) has that path and the play-file rule it
@@ -336,7 +336,7 @@ unapplied with nothing durable naming it (#6411). After the ff-merge the tick ru
 derivation as the retired `land.sh` "also reaches" note (`land_reach.remaining_setup_hosts`). The tick
 then writes a `manual_plane` line for each role it names, with the other hosts in the line's
 `hosts` key. The script drops a host that already holds the changed file, as `land.sh` does
-(`docs/landing.md`), so a host that cannot be read inside 10 seconds stays named.
+(`docs/deploy/landing/landing.md`), so a host that cannot be read inside 10 seconds stays named.
 `clear_manual_plane_applied` never clears a line that carries `hosts`, so the
 tick's own apply of the role leaves it standing. Apply the role on each host as printed, then
 `clear-owed manual_plane <role>`. A later range reaching another host widens the line's `hosts`

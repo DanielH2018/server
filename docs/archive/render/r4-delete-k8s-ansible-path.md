@@ -310,9 +310,9 @@ again (*Steps, as PRs*, *The edge to D6, narrowed*).
 - **Licences.** `LICENSE` is the MIT License. ansible-core 2.21.5's package metadata reads
   `License-Expression: GPL-3.0-or-later`.
 - **Docs that send the operator to `deploy.sh` for the cluster.**
-  `docs/longhorn-disaster-recovery.md` (*Procedure (fresh host, total loss)*, step 5,
-  *Deploy*), `docs/k3s-etcd-restore.md` (*After the restore*, step 4, "Redeploy from
-  Ansible") and `docs/break-glass.md` in three places: *daniel-box is dead* step 4, the shed
+  `docs/recovery/longhorn-disaster-recovery.md` (*Procedure (fresh host, total loss)*, step 5,
+  *Deploy*), `docs/recovery/k3s-etcd-restore.md` (*After the restore*, step 4, "Redeploy from
+  Ansible") and `docs/recovery/break-glass.md` in three places: *daniel-box is dead* step 4, the shed
   scenario's step 3 and the laptop scenario's step 3. *Bootstrapping Flux without Ansible*
   names the slice whose PR edits each of them.
 - **What the runbook roles read from shared inventory.** The task files of `volume-revert` and
@@ -325,7 +325,7 @@ again (*Steps, as PRs*, *The edge to D6, narrowed*).
   holds `daniel-stage`. C8, *No stage cluster*, forbids gating on a stage run and names the
   three substitutes a proof may use.
 - **The agent cannot edit workflows, and only three contexts gate a merge.**
-  `docs/claude-agent-user.md`, *What the `claude` user cannot do*, says the agent's token has
+  `docs/claude/sessions/claude-agent-user.md`, *What the `claude` user cannot do*, says the agent's token has
   no `workflow` scope, so the operator pushes any change under `.github/workflows/`. The
   required contexts are `gitops_deploy_expected_ruleset_contexts` in
   `ansible/roles/setup/gitops_deploy/defaults/main.yml`: `prek (lint + validate + tests +
@@ -356,8 +356,8 @@ grep -rnE '^\s*(from|import) ansible' scripts/lib ansible/filter_plugins \
 grep -n "is_leftover_dir\|from k8s_autodeploy" scripts/lib/k8s_roles.py
 grep -rn "k8s/volume-revert" --include='*.yml' ansible | grep -v k8s/roles/volume-revert/
 grep -rln 'render_records\|k8s-renders.d' scripts ansible/roles/setup/gitops_deploy/files
-grep -n "deploy.sh" docs/longhorn-disaster-recovery.md docs/k3s-etcd-restore.md \
-  docs/break-glass.md
+grep -n "deploy.sh" docs/recovery/longhorn-disaster-recovery.md docs/recovery/k3s-etcd-restore.md \
+  docs/recovery/break-glass.md
 grep -ohE '\b(k8s|manifests)_[a-z_]+' k8s/roles/volume-revert/tasks/*.yml \
   k8s/roles/longhorn-api/tasks/*.yml | sort -u       # the three shared keys
 grep -n RETIRED_CLUSTER_NODES scripts/lib/kubectl.py
@@ -822,7 +822,7 @@ ones with no subject left, or files a finding for each one it keeps:
 
 **Readers of the `auto` tier outlive the commit, so it files a finding for them.** The weekly
 `homelab-secret-rotation` job in `hosts/components/secret-rotation/` selects only `auto` rows,
-so every run logs "nothing to rotate in the auto tier". `docs/secret-rotation.md` keeps its
+so every run logs "nothing to rotate in the auto tier". `docs/deploy/secret-rotation.md` keeps its
 `auto` section, its cron contract and its line about Uptime Kuma honouring a new push token.
 `test_every_auto_tier_token_resolves_a_consumer_or_is_known_manual` checks nothing until the
 tier has a row again. Retiring the job is a host package change with its own landing, so the
@@ -854,7 +854,7 @@ read still resolves.
 
 R4 owns no bootstrap procedure and no bootstrap drill. D5 owns both, in one place. D5's
 bootstrap drill PR writes the procedure and its kind drill, and D5's flux PR publishes the
-procedure in `docs/flux-deploy-plane.md` as *Bootstrapping Flux on a rebuilt cluster* (D5,
+procedure in `docs/deploy/flux-deploy-plane.md` as *Bootstrapping Flux on a rebuilt cluster* (D5,
 the bootstrap drill PR and the flux PR). This section states only what R4 relies on and
 what PR 7b checks. It restates no step of the procedure.
 
@@ -926,15 +926,15 @@ root is withheld, not suspended*).
   D5's bootstrap drill PR on.
 - **The runbooks, by owner.** Five steps name `./scripts/deploy.sh` for the cluster at
   `70591c307` (Baseline). R4 edits one of them:
-    - `docs/break-glass.md`, *daniel-box is dead*, step 4: D5's flux PR replaces it with a
-      link to the bootstrap section. H1.2 writes its bring-up order into `docs/break-glass.md`
+    - `docs/recovery/break-glass.md`, *daniel-box is dead*, step 4: D5's flux PR replaces it with a
+      link to the bootstrap section. H1.2 writes its bring-up order into `docs/recovery/break-glass.md`
       first when H1.2 lands before that PR.
-    - `docs/longhorn-disaster-recovery.md`, *Procedure (fresh host, total loss)*, step 5:
+    - `docs/recovery/longhorn-disaster-recovery.md`, *Procedure (fresh host, total loss)*, step 5:
       D5's flux PR, after H1.2 wrote the order there.
-    - `docs/k3s-etcd-restore.md`, *After the restore*, step 4: D5's flux PR.
-    - `docs/break-glass.md`, the shed scenario's step 3: H1, in its rewrite of that
+    - `docs/recovery/k3s-etcd-restore.md`, *After the restore*, step 4: D5's flux PR.
+    - `docs/recovery/break-glass.md`, the shed scenario's step 3: H1, in its rewrite of that
       scenario.
-    - `docs/break-glass.md`, the laptop scenario's step 3: R4 PR 8. After PR 8 the cluster
+    - `docs/recovery/break-glass.md`, the laptop scenario's step 3: R4 PR 8. After PR 8 the cluster
       changes only through Flux's promotion, so the step names that path for the cluster
       and keeps `./scripts/deploy.sh` for what Ansible still deploys.
 
@@ -995,7 +995,7 @@ root is withheld, not suspended*).
   .github/workflows/render-diff.yml                (PR 1 adds it, PR 11 deletes it)
   .github/pull_request_template.md                 (PR 1 adds Render-diff:, PR 11 removes it)
   ansible/roles/setup/gitops_deploy/defaults/main.yml  (render-diff context: PR 1 +, PR 11 -)
-  docs/break-glass.md                              (the laptop scenario's step 3, PR 8)
+  docs/recovery/break-glass.md                              (the laptop scenario's step 3, PR 8)
 + docs/adr/0028-the-renderer-supports-a-closed-jinja-subset.md   (PR 7d)
   scripts/renderer/tests/                          (+ dialect spec tests and census, PR 7d)
 ```
@@ -1397,7 +1397,7 @@ deployer route of its paths, measured with `services_from_changed_paths` at its 
           if (!f) { print "no section read" > "/dev/stderr"; exit 2 }
           if (n < 20 || !a) { print "section: " n " lines, DR gate anchor " (a ? "present" : "absent") > "/dev/stderr"; exit 3 }
           if (h) exit 1
-        }' docs/flux-deploy-plane.md
+        }' docs/deploy/flux-deploy-plane.md
       ````
 
       The program reads the section from its heading to the next heading of the same or a
@@ -1427,7 +1427,7 @@ deployer route of its paths, measured with `services_from_changed_paths` at its 
       rule it out still exits 1. That is the one exit 1 that does not stop R4: the
       description quotes each printed line and says why it rules the form out.
 
-      Its red half runs the same program over `git show <sha>:docs/flux-deploy-plane.md`
+      Its red half runs the same program over `git show <sha>:docs/deploy/flux-deploy-plane.md`
       at D5's flux PR merge commit, with awk reading standard input in place of the file.
       There the section still holds the `./scripts/deploy.sh` step that D5's namespace PR
       deletes, and the program prints it and exits 1. Four throwaway copies of that
@@ -1440,7 +1440,7 @@ deployer route of its paths, measured with `services_from_changed_paths` at its 
         - The line naming `runbook_gates.py longhorn-dr` deleted: exit 3.
         - A `kubectl patch kustomization homelab` line added: exit 1.
 
-      At `70591c307`, where `docs/flux-deploy-plane.md` does not exist, the program exits
+      At `70591c307`, where `docs/deploy/flux-deploy-plane.md` does not exist, the program exits
       2 with awk's `cannot open file` error. The earlier `awk | grep` pipeline printed
       nothing there and passed. The description quotes every output and exit code. A
       property that fails stops R4, and the gap goes back to D5.
@@ -1546,11 +1546,11 @@ deployer route of its paths, measured with `services_from_changed_paths` at its 
       PR 1's precondition exempted it by name until now, and this PR deletes that test with
       the file, so the exemption goes too. A
       rebuilt cluster gets Flux from D5's *Bootstrapping Flux on a rebuilt cluster* in
-      `docs/flux-deploy-plane.md`, which this PR cites and does not restate. PR 7b's four
+      `docs/deploy/flux-deploy-plane.md`, which this PR cites and does not restate. PR 7b's four
       properties must hold at this PR's merge base. The description quotes PR 7b's outputs
       and exit codes, and a green run of D5's drill on this PR's head, all three jobs.
     - **The runbooks.** This PR rewrites the laptop scenario's step 3 in
-      `docs/break-glass.md` and no other cold-start step. D5's flux PR owns the three steps
+      `docs/recovery/break-glass.md` and no other cold-start step. D5's flux PR owns the three steps
       that send the operator to `./scripts/deploy.sh` to rebuild the cluster, and H1 owns
       the shed scenario (*Bootstrapping Flux without Ansible*, *The runbooks, by owner*).
       The description quotes the Baseline's `grep -n "deploy.sh"` over the three runbooks
@@ -1596,7 +1596,7 @@ deployer route of its paths, measured with `services_from_changed_paths` at its 
     `gitops_deploy_expected_ruleset_contexts`, deletes `.github/workflows/render-diff.yml`,
     which the operator pushes, and removes the `Render-diff:` section from
     `.github/pull_request_template.md` and the gate's section from
-    `docs/homelab-render.md`. Its route is `gitops_deploy`'s setup arm, which the tick
+    `docs/deploy/homelab-render.md`. Its route is `gitops_deploy`'s setup arm, which the tick
     applies itself. The description lists every R4 PR with its `render-diff` run and
     conclusion, which is exit 3's evidence.
 
@@ -1898,53 +1898,53 @@ daniel-box. The operator produces them, because each needs the host:
 
 ## Tests and docs that change in the same PR
 
-- PR 1: `docs/homelab-render.md` (the render-diff gate, its pinned commit value and its
-  end at PR 11); `docs/landing.md` if it lists CI jobs;
+- PR 1: `docs/deploy/homelab-render.md` (the render-diff gate, its pinned commit value and its
+  end at PR 11); `docs/deploy/landing/landing.md` if it lists CI jobs;
   `gitops_deploy_expected_ruleset_contexts` and any test that pins that list;
   `.github/pull_request_template.md` (the `Render-diff:` section, naming the hazard paths
   and both forms of the line).
-- PRs 2 to 5: `docs/homelab-render.md` (where render metadata and task-made facts live);
+- PRs 2 to 5: `docs/deploy/homelab-render.md` (where render metadata and task-made facts live);
   `.claude/skills/new-k8s-service/SKILL.md` (no `tasks/main.yml`, from PR 5); root
   `CLAUDE.md`, *Adding a New Service*. `tests/k8s/test_derived_manifest_files.py`
   and every other test that reads the moved keys from `tasks/` change in the PR that moves
   them.
 - PR 6: `docs/k8s-manifest-cycle-record.md`, *The hourly render-record producer*, marked as
   history; `docs/gitops-pipeline.md`, which names `render_targets.py`;
-  `docs/claude-tooling.md` if it lists `probe.py releases`;
+  `docs/claude/claude-tooling.md` if it lists `probe.py releases`;
   the cross-role files census (deleted by H7.53)'s table equality, which holds the
   edited `_CHECK_TIMER`; the deleted tests listed under PR 6.
   `secrets/secret_rotation.yml`, `consumers.py`, `git_dates.py`, the `secret-tiers` fragment
   and the tests that name the key or require an `auto` row change in the operator's secrets
   commit after PR 6, not in PR 6.
-- PR 7a: `docs/volume-snapshot-drills.md`, the revert runbook's command.
+- PR 7a: `docs/recovery/drills/volume-snapshot-drills.md`, the revert runbook's command.
 - PR 7b changes no test and no doc. D5's bootstrap drill PR and flux PR write
   *Bootstrapping Flux on a rebuilt cluster*, its drill, its renderer test and the text
   test over its order.
 - PR 7c: `tests/_k8s_render.py` and the tests that read the play, retargeted;
-  `docs/homelab-render.md`, for the manifests-role defaults that became renderer constants.
+  `docs/deploy/homelab-render.md`, for the manifests-role defaults that became renderer constants.
 - PR 8:
     - `k8s/roles/manifests/CLAUDE.md` goes with the role, and
       `docs/k8s-manifest-cycle-record.md` moves to `docs/archive/`.
     - Root `CLAUDE.md`, *Where to Look*, loses the manifests-role row and the config-restart
       row. The `deploy` skill loses its k8s modes.
-    - `docs/break-glass.md`, the laptop scenario's step 3, names Flux's promotion for the
+    - `docs/recovery/break-glass.md`, the laptop scenario's step 3, names Flux's promotion for the
       cluster. PR 8 edits no other cold-start step: D5's flux PR owns *daniel-box is dead*
-      step 4, `docs/longhorn-disaster-recovery.md` step 5 and `docs/k3s-etcd-restore.md`
+      step 4, `docs/recovery/longhorn-disaster-recovery.md` step 5 and `docs/recovery/k3s-etcd-restore.md`
       *After the restore* step 4, and H1 owns the shed scenario. A line in those runbooks or
       in D5's bootstrap section that names a path PR 8 deletes changes its path only.
     - `tests/longhorn/` gains the runbook-resolution test.
     - Every k8s role's generated glance block, rewritten by the `regen-role-glance` hook.
     - The tests whose subject PR 8 deletes, and their citations in the docs.
-- PRs 6, 8 and 9: `docs/failure-classes.md` loses any detector citation whose test goes, as
+- PRs 6, 8 and 9: `docs/claude/review/failure-classes.md` loses any detector citation whose test goes, as
   that page's own meta-test requires.
 - PR 7d: the dialect ADR, `docs/adr/index.md` and the `mkdocs.yml` nav; the spec tests and
-  the construct census in `scripts/renderer/tests/`; `docs/homelab-render.md`, which links
+  the construct census in `scripts/renderer/tests/`; `docs/deploy/homelab-render.md`, which links
   the ADR.
 - PR 7e: the `render-diff` workflow's hazard list, its census test, and the template's
   `Render-diff:` section, which names the dependency pins.
-- PR 9: `docs/homelab-render.md` and any other doc that names `compare` or `stubcheck`.
-- PR 10: `docs/homelab-render.md` (no ansible-core import; reimplemented filters).
-- PR 11: `docs/homelab-render.md` loses the gate's section, and
+- PR 9: `docs/deploy/homelab-render.md` and any other doc that names `compare` or `stubcheck`.
+- PR 10: `docs/deploy/homelab-render.md` (no ansible-core import; reimplemented filters).
+- PR 11: `docs/deploy/homelab-render.md` loses the gate's section, and
   `.github/pull_request_template.md` loses the `Render-diff:` section.
 
 ## Complexity delta
@@ -2354,11 +2354,11 @@ The finding also targets D1, D5 and H1, and their shares go to them as cross-sli
       `last-good`. `contracts.md` C2 defines `prod` as "the revision Flux follows", so R4
       settles on `prod`.
     - `grep -n "deploy.sh"` over the three runbooks finds five cluster steps:
-      `docs/break-glass.md` *daniel-box is dead* step 4, the shed scenario's step 3 and the
-      laptop scenario's step 3; `docs/longhorn-disaster-recovery.md` *Procedure (fresh
-      host, total loss)* step 5; and `docs/k3s-etcd-restore.md` *After the restore* step 4.
+      `docs/recovery/break-glass.md` *daniel-box is dead* step 4, the shed scenario's step 3 and the
+      laptop scenario's step 3; `docs/recovery/longhorn-disaster-recovery.md` *Procedure (fresh
+      host, total loss)* step 5; and `docs/recovery/k3s-etcd-restore.md` *After the restore* step 4.
       R4's PR 8 claimed all five, while D5's flux PR claims three and H1 the shed scenario.
-    - `docs/flux-deploy-plane.md` does not exist at `70591c307`, so the section is future
+    - `docs/deploy/flux-deploy-plane.md` does not exist at `70591c307`, so the section is future
       text in every slice.
 
   The fix makes D5's *Bootstrapping Flux on a rebuilt cluster* the single owner, and R4
@@ -2407,11 +2407,11 @@ Raised against R4: one high and one medium. Both are fixed, and nothing was refu
       that suspending the root was the cure. It names D5's reason for withholding it.
 - **R4-i1-M1 (medium) PR 7b's mechanical pipeline passed when it read nothing** (failure
   class 3). *Fixed.* I reproduced each case on throwaway copies outside the tree before
-  the fix. `ls docs/flux-deploy-plane.md` fails at `70591c307`, and the old pipeline's
+  the fix. `ls docs/deploy/flux-deploy-plane.md` fails at `70591c307`, and the old pipeline's
   statuses there were `2 1`: awk's error went to stderr and grep printed nothing. On a copy
   with a fenced `# ` comment before a `./scripts/deploy.sh` line, the statuses were `0 1`
   and nothing printed, because `index($0, " ")` returned 2 and ended the read.
-  `grep -n '^# ' docs/longhorn-disaster-recovery.md` prints two such comment lines inside
+  `grep -n '^# ' docs/recovery/longhorn-disaster-recovery.md` prints two such comment lines inside
   a code block, so the DR runbooks use this style.
     - PR 7b's check is now one `awk` program with no `grep` stage. Its fence toggle keeps
       a fenced line from matching a heading, and it still scans fenced lines for the

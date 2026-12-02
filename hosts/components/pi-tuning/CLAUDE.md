@@ -15,7 +15,7 @@
   `apt-mark showhold` listing `log2ram`. An unplanned upgrade that got through still pages as
   `PiSdHealthFailed`, because `/var/log` stops being a tmpfs.
 - **Next-run review:** a failed run means `apt-mark` could not take the dpkg lock within 60
-  seconds. The next boot or 05:05 run retries it. `docs/pi-host-tuning-record.md` has the
+  seconds. The next boot or 05:05 run retries it. `docs/hosts/pi-host-tuning-record.md` has the
   planned-upgrade steps that lift the hold.
 
 ## Autonomous-role contract (log2ram syncs /var/log to the card before each unattended upgrade)

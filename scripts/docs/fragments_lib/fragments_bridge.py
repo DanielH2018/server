@@ -1,4 +1,4 @@
-"""Doc fragments for the monitor-bridge pages (docs/monitor-bridge-checks.md, docs/monitor-bridge-internals.md).
+"""Doc fragments for the monitor-bridge pages (docs/monitoring/observability/monitor-bridge-checks.md, docs/monitoring/observability/monitor-bridge-internals.md).
 
 Each entry in `FRAGMENTS` builds one fragment the way `gen_doc_fragments.py` builds its own:
 a reader that parses the tree statically, and a pure renderer from what it returned to

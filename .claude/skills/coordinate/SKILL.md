@@ -14,7 +14,7 @@ over that milestone's backlog. The workers are fan-out batches: headless units t
 You are a **sub-coordinator** when your brief names a milestone title. You are the **root**
 when the operator asks you to run projects. Read your role's section, then *Recap*.
 
-`docs/issue-claiming-and-fanout.md`, *The coordinator tree*, records why each rule here
+`docs/claude/sessions/issue-claiming-and-fanout.md`, *The coordinator tree*, records why each rule here
 exists. The `issue-fanout` skill owns triage, launch, status and clean. The
 `land-after-merge` skill owns the `land.sh` command. `findings.py <cmd> --help` owns every
 flag. This skill adds only what a coordinator does differently.
@@ -58,12 +58,12 @@ The root runs in the primary checkout and stays thin. It does eight things:
 - **Set project order.** When two projects want the same file or the same landing, say
   which goes first, and message both sub-coordinators.
 - **Sequence a serial PR across projects.** `land.sh` lands a serial PR alone and refuses
-  every other merge meanwhile (`docs/landing.md`, *Rules that refuse a merge*). When a
+  every other merge meanwhile (`docs/deploy/landing/landing.md`, *Rules that refuse a merge*). When a
   recap's `asks:` says a serial PR's landing has started, tell the other sub-coordinators
   to pause refills until it reports the verdict. A planned or in-review one pauses nothing.
 - **Triage a park flagged `unattributed`.** The hold named no failed service, so no
   sub-coordinator can say whose it is. Read `uv run python scripts/diagnostics/probe.py
-  landing` and the hold's `deploy-failed` line (`docs/landing.md`, *Reading a
+  landing` and the hold's `deploy-failed` line (`docs/deploy/landing/landing.md`, *Reading a
   `deploy-failed`*). Tell the operator which PR the evidence points at. Clearing
   `DEPLOY_HOLD` is the operator's decision.
 - **Archive a session you started once you have verified its result**, without asking, in
@@ -188,7 +188,7 @@ Land and re-land **only the PRs of your own runs**, without asking, inside `CLAU
 *When to wait*. A review batch lands its own draft on either host, so most PRs need nothing
 from you. `place status` names the ones that do.
 
-- **Never land a PR the server lander qualifies** (`docs/issue-claiming-and-fanout.md`,
+- **Never land a PR the server lander qualifies** (`docs/claude/sessions/issue-claiming-and-fanout.md`,
   *Who lands a daniel-server batch's PR*).
 - **A PR the lander's rule held** reads `needs-input: the server lander will not land #N`
   in `place status`, with the next step and the lander's ruling. An operator step goes
@@ -212,13 +212,13 @@ from you. `place status` names the ones that do.
   review`: land it with the `land.sh` command that line names. A refusal
   names its reason and the command that fits. Past
   `scripts/dev/fanout_lib/resume.py:MAX_RESUMES` resumes of one batch it names the
-  conflicting files: put the PR under `asks:` (`docs/issue-claiming-and-fanout.md`, *A
+  conflicting files: put the PR under `asks:` (`docs/claude/sessions/issue-claiming-and-fanout.md`, *A
   conflict found after the batch has ended*).
 - **A re-land of a merged PR starts no promotion, and neither does clearing the hold.** The
   re-land settles only if master took a later merge. Otherwise it ends `deferred`, cause
   `promote-timeout`, unless the operator dispatched `promote` for the tip. When nothing
   has merged since the hold, ask for that dispatch under `asks:` before re-landing
-  (`docs/landing.md`, *A PR that merged behind a hold*).
+  (`docs/deploy/landing/landing.md`, *A PR that merged behind a hold*).
 
 Done when: every PR of your runs is `landed`, waiting on the server lander, or named in the
 recap with its reason.

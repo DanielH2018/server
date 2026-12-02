@@ -33,7 +33,7 @@ changed) and `rotation_tools` (every process boundary, injectable).
 
 Secret NAMES are read straight from the encrypted secrets.yml — SOPS encrypts values but
 leaves keys in plaintext — so `sync` and `audit` run without an age key and are safe in CI.
-No subcommand writes a secret's value: a rotation is the runbook in docs/secret-rotation.md.
+No subcommand writes a secret's value: a rotation is the runbook in docs/deploy/secret-rotation.md.
 
 Tiers (and default rotation cadence):
   assisted 365d  app-issued / coupled (app password, API key, OIDC secret) — needs an

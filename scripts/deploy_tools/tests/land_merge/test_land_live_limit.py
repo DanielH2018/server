@@ -51,7 +51,7 @@ def test_a_failed_read_lowers_nothing():
         ("k8s/services.yml", Kind.SERIAL),
         (K8S_PATH, Kind.K8S),
         ("k8s/roles/sonarr/defaults/main.yml", Kind.K8S),
-        ("docs/landing.md", Kind.QUIET),
+        ("docs/deploy/landing/landing.md", Kind.QUIET),
         ("scripts/lib/git.py", Kind.OTHER),
     ],
 )

@@ -162,4 +162,4 @@ it ages out with the docs.
 **Starred artifacts are never pruned either.** The star on a GUI card and the star button on a
 served HTML artifact both write `stars.txt` in `artifacts_stars_dir`, the pod's only writable
 mount, and each host's prune reads its own copy.
-`docs/artifacts-star-list.md` covers how the list reaches each host, and the window before it does.
+`docs/services/artifacts-star-list.md` covers how the list reaches each host, and the window before it does.

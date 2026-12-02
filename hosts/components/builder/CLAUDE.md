@@ -66,12 +66,12 @@ only this render builds, so a render on the unit's pin would wait on the package
 that pin (#7023).
 
 **The package does not generate the signing key.**
-`docs/break-glass.md` item 9 holds the restore, and the rebuild procedure that generates a fresh key.
+`docs/recovery/break-glass.md` item 9 holds the restore, and the rebuild procedure that generates a fresh key.
 
 **A broken builder package.** The builder builds `homelab-daniel-box`, which carries the builder.
 When a new version fails to build, the builder publishes nothing, the host keeps the installed
 version, and the failure pages once. When a new version builds and installs but breaks the builder,
-nothing new publishes either. The way out is `docs/break-glass.md` item 9's by-hand build, or
+nothing new publishes either. The way out is `docs/recovery/break-glass.md` item 9's by-hand build, or
 `apt-get install homelab-daniel-box=<previous>`.
 
 The component reads two values other roles own. `ci_required_contexts` and `ci_ancestor_walk_max`
@@ -185,7 +185,7 @@ built commit. A pending or red commit on master therefore does not hold them bac
 the observability role's `observability_prometheus_cluster_ip`, so the default repeats the address,
 and `hosts/lib/tests/package_builder/test_builder_component.py::test_the_settings_carry_the_shared_ci_contexts_and_the_prometheus_cluster_ip`
 holds the two equal. The code is
-`hosts/lib/builder_rollout_gate.py`, and `docs/host-packages.md`
+`hosts/lib/builder_rollout_gate.py`, and `docs/deploy/host-packages.md`
 has the override's runbook step.
 
 ## The signer and the publish (H3.5b)
@@ -238,7 +238,7 @@ A failure other than a refusal exits 1 once per reason (`key`, `index`, `sign`, 
 A failure keeps `staged/`, and the next successful builder run starts the signer again. A
 publish that fails before its index goes live removes the pool files it added. Once the
 `dists` swap has happened, the live index lists those files, so a later failure keeps them.
-`docs/host-packages.md` has each page's clear.
+`docs/deploy/host-packages.md` has each page's clear.
 
 ## Autonomous-role contract (the builder and the signer publish host packages with no human in the loop)
 

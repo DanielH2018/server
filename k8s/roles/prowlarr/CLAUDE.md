@@ -31,7 +31,7 @@ challenges for the indexers by rendering attacker-supplied pages in a headless b
   (`k8s_autodeploy_snapshot_pvcs: [prowlarr-config]`). The prowlarr Kustomization depends on
   it, so a revision applies only after the snapshot is ready. The Deployment is `Recreate`. A
   failed revision writes the stateful hold, and nothing reverts the claim on its own: the
-  operator follows the revert runbook in `docs/volume-snapshot-drills.md`.
+  operator follows the revert runbook in `docs/recovery/drills/volume-snapshot-drills.md`.
   `k8s_autodeploy: true` still lets Renovate automerge the image bump.
 - **Its checks.** The Kustomization's `wait` holds both Deployments' rollout. The
   `prowlarr-verify` Kustomization runs the flaresolverr isolation probe, the seed Job that

@@ -8,7 +8,10 @@ from lib.facts.citations import docs_path_mentions
 @pytest.mark.parametrize(
     "line,expected",
     [
-        ("see `docs/landing.md` first", ["docs/landing.md"]),
+        (
+            "see `docs/deploy/landing/landing.md` first",
+            ["docs/deploy/landing/landing.md"],
+        ),
         ("# per docs/deploy/landing/landing.md.", ["docs/deploy/landing/landing.md"]),
         ("[ADR](docs/adr/0001-mkdocs.md#status)", ["docs/adr/0001-mkdocs.md"]),
     ],

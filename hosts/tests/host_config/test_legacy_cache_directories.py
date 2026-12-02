@@ -3,7 +3,7 @@
 Reconcile retires a legacy directory with `rmdir` and fails the run while it holds a file, which
 holds every update on the host. A tool's cache directory collects files with unpredictable names,
 such as the scratch tree a sweep leaves when reconcile stops its unit mid-run, and no `legacy:`
-entry can name those. `docs/host-packages.md`, *A legacy directory*, says what an author does
+entry can name those. `docs/deploy/host-packages.md`, *A legacy directory*, says what an author does
 instead.
 
 Run: uv run pytest hosts/tests/host_config/test_legacy_cache_directories.py

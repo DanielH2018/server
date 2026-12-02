@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The restart broker as the claude-code host component ships it.
 
-The design is docs/claude-agent-user.md, "The restart allowlist". The broker's own behaviour is
+The design is docs/claude/sessions/claude-agent-user.md, "The restart allowlist". The broker's own behaviour is
 tested beside it, in hosts/components/claude-code/tests/test_claude_restart.py.
 
 Run: uv run pytest hosts/tests/claude_code/test_claude_restart_broker.py

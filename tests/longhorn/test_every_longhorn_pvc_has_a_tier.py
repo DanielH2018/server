@@ -4,7 +4,7 @@
 A `longhorn`-class PVC in none of the three routing lists in
 `hosts/components/k3s-server/defaults/main.yml` is labelled by the `longhorn-reconcile` role's
 `files/longhorn_reconcile.py` into recurring group `default` — daily backups to B2, retain 14 — against the weekly-only policy in
-`docs/longhorn-backup-tiering.md:27-31`. This guard asserts that every bound `longhorn`-class
+`docs/adr/background/longhorn-backup-tiering.md:27-31`. This guard asserts that every bound `longhorn`-class
 PVC appears in one of the three lists;
 `test_longhorn_storageclass.py::test_every_routed_volume_is_a_real_pvc` only checks the
 list -> PVC direction, so a PVC a role declares and no list names is invisible to it.
@@ -104,7 +104,7 @@ def test_every_longhorn_pvc_has_a_tier():
         "these PVCs are on storageClassName: longhorn but appear in none of "
         f"{_ROUTING_LISTS} — an unrouted longhorn-class volume defaults to daily backups "
         "on B2 at retain 14 (the longhorn-reconcile role's files/longhorn_reconcile.py), against "
-        f"the weekly-only policy in docs/longhorn-backup-tiering.md: {sorted(uncovered)}"
+        f"the weekly-only policy in docs/adr/background/longhorn-backup-tiering.md: {sorted(uncovered)}"
     )
 
 
@@ -172,7 +172,7 @@ def test_every_backed_up_claim_is_on_longhorn_or_mid_cutover():
     assert not stranded, (
         f"{sorted(stranded)} sit on a backup tier list but not on storageClassName "
         "`longhorn`, so longhorn-reconcile never moves them into a backup group. Recreate "
-        "the claim on `longhorn` (docs/longhorn-backup-tiering.md, *Moving `livesync-data` "
+        "the claim on `longhorn` (docs/adr/background/longhorn-backup-tiering.md, *Moving `livesync-data` "
         "onto the weekly tier*), or suspend the role while the cutover runs"
     )
 

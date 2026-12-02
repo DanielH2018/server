@@ -3,7 +3,7 @@
 
 Every render guard under ``scripts/validate/`` builds its context here, so no validator layers
 the base stubs, the shared vars files, a host's own file and role defaults itself: a validator that
-renders with the wrong precedence checks a value no deploy produces (failure class 2 in ``docs/failure-classes.md``).
+renders with the wrong precedence checks a value no deploy produces (failure class 2 in ``docs/claude/review/failure-classes.md``).
 
 The layers, weakest first::
 

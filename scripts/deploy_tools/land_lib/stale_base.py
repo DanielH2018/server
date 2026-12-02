@@ -325,7 +325,7 @@ def rejoin_line(ln: Landing, head: str, conflicting: bool) -> bool:
 
     A PR opened ready got its run on the master of its last push. Merged as it stands, it
     makes a tree no run tested, and master's own run sweeps in full: 16 of 26 master runs on
-    2026-11-14 did (`docs/ci-throughput.md`). Converted to draft and updated from master, it
+    2026-11-14 did (`docs/deploy/ci/ci-throughput.md`). Converted to draft and updated from master, it
     has a head whose only run skipped, so it stands in the line, a holder of the turn can
     stack it, and its own turn gives it one run on the master its merge lands on.
 

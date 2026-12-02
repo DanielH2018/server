@@ -144,7 +144,7 @@ filtered by `citations.in_tree`, run section by section and over the whole file.
 **Tests that pin root text.**
 
 - `test_ci_cancelled_is_not_a_verdict.py` (`tests/deploy/`) asserts that the root
-  holds `_CI_NO_VERDICT_CONCLUSIONS` and the literal ``` `docs/landing.md` owns the rule ```.
+  holds `_CI_NO_VERDICT_CONCLUSIONS` and the literal ``` `docs/deploy/landing/landing.md` owns the rule ```.
   Its `test_cancelled_is_declared_no_verdict` carries `# fact: CLAUDE.md#The procedure`.
 - `test_claude_md_paragraphs_have_one_home.py` (`tests/repo/`):
     - `test_no_root_paragraph_is_also_in_a_skill_rule_or_docs_page` fails when a root
@@ -195,7 +195,7 @@ section says. The sweep command in *Verification* prints 125 such lines outside 
 
 - `test_setup_cron_roles_have_a_contract.py` (deleted, #8027) cites the *Where to Look*
   cron row in an assertion message.
-- `docs/break-glass.md` cites *Project Overview* for "Ansible runs from daniel-box".
+- `docs/recovery/break-glass.md` cites *Project Overview* for "Ansible runs from daniel-box".
 - `tests/k8s/workloads/test_uncovered_roles_justifications_resolve.py`,
   `scripts/diagnostics/tests/probe_landing/test_probe_registry.py` and `scripts/validate/asset_pins.py`
   cite the non-vacuity rule in *Python & Tests*.
@@ -217,11 +217,11 @@ section says. The sweep command in *Verification* prints 125 such lines outside 
   character payload, so it already arrives as a head, and G5 adds nothing to it. Its `paths:`
   cover `scripts/**`, `tests/**`, `scripts/renderer/template_filters/**`, role `tests/**` and
   `.claude/hooks/**`, but not alert-rule templates.
-- `docs/python-code-organization.md`, `docs/secret-rotation.md`, `docs/deploying.md`,
-  `docs/landing.md`, `docs/claude-tooling.md`, `docs/claude-shell-permissions.md` and
+- `docs/deploy/ci/python-code-organization.md`, `docs/deploy/secret-rotation.md`, `docs/deploy/deploying.md`,
+  `docs/deploy/landing/landing.md`, `docs/claude/claude-tooling.md`, `docs/claude/claude-shell-permissions.md` and
   `docs/adr/index.md` all exist.
 - The `deploy` skill already holds the lock mechanics and the three-mode table for `prek`,
-  `--check` and `--dry-run`. `docs/deploying.md` already lists the tree-lock holders.
+  `--check` and `--dry-run`. `docs/deploy/deploying.md` already lists the tree-lock holders.
 - The skills `deploy`, `new-k8s-service`, `land-after-merge`, `add-secret` and
   `worktree-cleanup` exist under `.claude/skills/`.
 
@@ -313,8 +313,8 @@ in the tree.
       a `templates/secret.yaml.j2` edit.
 - **Common Commands**: 18 → 10.
     - Stays: `uv run`, `deploy.sh`, deploys `HEAD`, and the exit-code pointer to
-      `docs/deploying.md`.
-    - Cut: lock interleaving. `docs/deploying.md`, *Who holds the tree lock*, owns it.
+      `docs/deploy/deploying.md`.
+    - Cut: lock interleaving. `docs/deploy/deploying.md`, *Who holds the tree lock*, owns it.
 - **Checking a k8s change**: 6 → 3.
     - Stays: one sentence on which mode reaches an API server.
     - Cut: the rest. The `deploy` skill's three-mode table owns it.
@@ -324,30 +324,30 @@ in the tree.
     - Cut: the plane explanation. That file's *Safety* section owns it.
 - **The procedure**: 16 → 8.
     - Stays: the `land-after-merge` pointer, the `_CI_NO_VERDICT_CONCLUSIONS` sentence, the
-      literal ``` `docs/landing.md` owns the rule ```, and the test node.
-    - Cut: the restated rules. `docs/landing.md` owns them.
+      literal ``` `docs/deploy/landing/landing.md` owns the rule ```, and the test node.
+    - Cut: the restated rules. `docs/deploy/landing/landing.md` owns them.
 - **Working alongside other sessions**: 7 → 4.
     - Cut: the exit codes. `land.sh --help` prints them.
 - **When to wait**: 24 → 20.
     - Stays: every condition and `_BROAD_MANUAL_PREFIXES`, compressed, and `probe.py landing`
       named as the check that reads them.
 - **Shell Commands**: 11 → 9, and **`kubectl`**: 7 → 5.
-    - Cut: the detail. `docs/claude-shell-permissions.md` owns it.
+    - Cut: the detail. `docs/claude/claude-shell-permissions.md` owns it.
 - **Claude Tooling**: 12 → 7.
-    - Moves: probe usage, to `docs/claude-tooling.md`.
+    - Moves: probe usage, to `docs/claude/claude-tooling.md`.
 - **Review & Memory Hygiene**: 29 → 11.
     - Stays: the `# DECIDED` directive with its `.claude/skills/homelab-review/SKILL.md`
       citation; the artifact rule as one line keeping `docs/adr/` and
-      `docs/claude-agent-user.md`; the file-a-finding rule.
+      `docs/claude/sessions/claude-agent-user.md`; the file-a-finding rule.
     - Moves: the marker form and the grep example, to `docs/adr/index.md`.
     - Moves: the closing flags, to `findings.py close --help`.
 - **Parallel Claude Sessions**: 16 → 11.
     - Stays: one worktree per session; the naming rule as one line; `discard_changes`.
-    - Moves: the banner derivation, to `docs/claude-tooling.md`.
+    - Moves: the banner derivation, to `docs/claude/claude-tooling.md`.
 - **Secrets Management**: 29 → 16.
     - Stays: the three safety rules word for word; the cannot-decrypt pointer; one line each
       for `secrets/.sops.yaml` and for rotation, keeping `secrets/secret_rotation.yml` and
-      `docs/secret-rotation.md`.
+      `docs/deploy/secret-rotation.md`.
     - Moves: the `.sops.yaml` mechanics and the `grep -c` key check, to
       `.claude/rules/secrets.md`.
 - **Pre-commit Hooks**: 15 → 6.
@@ -357,7 +357,7 @@ in the tree.
 - **Python & Tests**: 19 → 11.
     - Stays: the red-proof directive as one line, the `.claude/rules/python-layout.md`
       pointer, and the `.github/workflows/ci.yml` sentence.
-    - Moves: the uv virtual-project facts, to `docs/python-code-organization.md`.
+    - Moves: the uv virtual-project facts, to `docs/deploy/ci/python-code-organization.md`.
     - Cut: the suite list. The `testpaths` comment in `pyproject.toml` owns it.
 
 **Restated tool output moves to the tool.** Where a paragraph restates what a command
@@ -407,8 +407,8 @@ into two destinations.
  .claude/rules/secrets.md           ~ opening paragraph; + secrets/.sops.yaml glob
                                     + .sops.yaml scope, the grep -c key check
  docs/adr/index.md                  + the marker form and grep example
- docs/claude-tooling.md             + SessionStart banner derivation, probe usage
- docs/python-code-organization.md   + uv virtual-project facts, if not already there
+ docs/claude/claude-tooling.md             + SessionStart banner derivation, probe usage
+ docs/deploy/ci/python-code-organization.md   + uv virtual-project facts, if not already there
  scripts/dev/findings.py (help text, if missing)   + claim and close semantics
  scripts/dev/fanout_lib/review/held_hooks.py       + rules matching a held phase's range
  scripts/dev/fanout_lib/review/review.py           ~ appends them beside project_claude_md
@@ -443,7 +443,7 @@ with high and low counts.
     - A third test: the implement phase after a red phase carries every rule's text.
 1. **Secrets, Pre-commit Hooks, Python & Tests** (about 120 diff lines; the root loses about
    30 lines).
-    - Moves to `.claude/rules/secrets.md` and `docs/python-code-organization.md`.
+    - Moves to `.claude/rules/secrets.md` and `docs/deploy/ci/python-code-organization.md`.
     - Rewrites the opening paragraph of `.claude/rules/secrets.md`. It names the root as the
       home of the safety rules and this file as the home of the `.sops.yaml` and key-check
       mechanics.
@@ -454,10 +454,10 @@ with high and low counts.
 2. **Project Overview, Directory Structure, Adding a New Service, Common Commands, Checking a
    k8s change** (about 140 diff lines; the root loses about 32).
     - Moves to `.claude/rules/docker.md` and `.claude/rules/k8s-templates.md`. The rest is
-      cut to pointers at the `deploy` skill and `docs/deploying.md`.
+      cut to pointers at the `deploy` skill and `docs/deploy/deploying.md`.
 3. **Where to Look, Claude Tooling, Review & Memory Hygiene, Parallel Claude Sessions**
    (about 150 diff lines; the root loses about 29).
-    - Moves to `docs/claude-tooling.md`, `docs/adr/index.md`, and `findings.py` help text
+    - Moves to `docs/claude/claude-tooling.md`, `docs/adr/index.md`, and `findings.py` help text
       where it is missing.
     - `scripts/docs/reference/decisions.py` quotes the *Review & Memory Hygiene* heading, and
       the heading stays. If its rendered string says the root defines the marker form, the
@@ -465,9 +465,9 @@ with high and low counts.
       page.
 4. **After a PR Merges, The procedure, Working alongside, When to wait, Shell Commands,
    `kubectl`** (about 110 diff lines; the root loses about 26).
-    - Cuts to pointers at the `land-after-merge` skill, `docs/landing.md` and
-      `docs/claude-shell-permissions.md`.
-    - Keep `_CI_NO_VERDICT_CONCLUSIONS` and the literal ``` `docs/landing.md` owns the rule ```
+    - Cuts to pointers at the `land-after-merge` skill, `docs/deploy/landing/landing.md` and
+      `docs/claude/claude-shell-permissions.md`.
+    - Keep `_CI_NO_VERDICT_CONCLUSIONS` and the literal ``` `docs/deploy/landing/landing.md` owns the rule ```
       in *The procedure*.
     - PR 4 runs whether or not a D or H slice has work open on these sections. The
       *Ordering with other slices* rule in *Design* settles any overlap.
@@ -611,7 +611,7 @@ G5 adds no root line-count test, because G4 removes CI size gates on purpose.
 
 ## Risks
 
-Each risk is checked against `docs/failure-classes.md`.
+Each risk is checked against `docs/claude/review/failure-classes.md`.
 
 - **A directive moves behind a trigger that never fires.** This is failure class 7: the
   rule loads in the developer's context, not in the agent's.

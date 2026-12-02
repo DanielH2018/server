@@ -71,7 +71,7 @@ Each arm is a rule and the function that holds it; the record page has its incid
   `land.sh` waits on that promotion. `hold_sha` therefore covers the host plane only.
 - **CI gate — the tip must be green before anything is merged or deployed** (`REQUIRE_CI`,
   `hosts/lib/ci_verdict.py:ci_verdict`); this is the ONLY gate. `ci_verdict._CI_NO_VERDICT_CONCLUSIONS` are
-  **no verdict, not failure** (`docs/landing.md` owns that rule), and `CI_CONTEXTS` must match
+  **no verdict, not failure** (`docs/deploy/landing/landing.md` owns that rule), and `CI_CONTEXTS` must match
   `ci.yml`'s `name:` exactly. `docs/archive/gitops-deployer.md`'s *The safety arms, in full* has the
   ancestor-walk fallback and the rulesets that guard the merge itself.
 - **Broad changes split two ways** (`deploy_changes._BROAD_*_PREFIXES`): a setup-plane change
@@ -86,7 +86,7 @@ Each arm is a rule and the function that holds it; the record page has its incid
   `scripts/deploy_tools/setup_routing.py` fails or times out; any other the tick cannot apply
   merges into `manual_plane` (#4326, narrowing `deploy_defer`'s `DECIDED:` marker).
 - **No k8s role takes anything from this tick, so `flux_suspend: true` in its defaults is how
-  you stop one**: it suspends every Kustomization of the tag (`docs/flux-deploy-plane.md`,
+  you stop one**: it suspends every Kustomization of the tag (`docs/deploy/flux-deploy-plane.md`,
   *Stopping one service*). `k8s_autodeploy` is not this role's: it only says whether Renovate
   may automerge an image bump.
 - **An encrypted-vars-only push merges and alerts once per SHA.** It applies only the setup

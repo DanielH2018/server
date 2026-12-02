@@ -1,13 +1,13 @@
 # NetworkPolicy slice 5 — flip the baseline to namespace scope
 
-**Spec:** `docs/networkpolicy-default-deny.md`
+**Spec:** `docs/adr/background/networkpolicy-default-deny.md`
 
 **Goal:** switch `netpol_baseline_scope` from `label` to `namespace`, so the baseline fences every
 pod in `homelab` — including pods nobody labelled and pods that do not exist yet.
 
 **Deployed 2026-08-20.** 81 pods fenced, 4 exempt, both namespaces on the expression selector. All
 eight probes passed, no probe needed changing, and no route 5xx'd. Findings are in
-`docs/networkpolicy-default-deny.md`.
+`docs/adr/background/networkpolicy-default-deny.md`.
 
 **Architecture:** the flip is one variable read by one Jinja conditional in one template, applied
 atomically by a single `kubectl apply`. The work is not the flip; it is the exemption the flip
@@ -165,7 +165,7 @@ Before the manifest apply, query the live exempt set and assert it equals
 
 ### Task 4 — Docs
 
-**Files:** `docs/networkpolicy-default-deny.md`.
+**Files:** `docs/adr/background/networkpolicy-default-deny.md`.
 
 Correct the stale control-target bullet (line ~130) with the live traefik policy that refutes it.
 Correct "The probes in particular must stay unfenced to prove anything" (line ~691) — the spec

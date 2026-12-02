@@ -62,7 +62,7 @@ groups:
             Alertmanager's {{ $labels.integration }} integration failed at least one send in
             the last 30 minutes, for a reason other than a rate limit. Read
             alertmanager_notifications_failed_total by reason, and the alertmanager pod's log.
-          runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#alertmanagernotificationsfailing
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#alertmanagernotificationsfailing
       # The 7m window always holds one failed flush per 5m group_interval; one or two stay under the
       # 15m `for:` so a rollout's burst passes, three page.
       # 15m matches the fleet's longest critical `for:`.
@@ -83,7 +83,7 @@ groups:
             limited in every 7-minute window for 15 minutes, so its resends are not getting
             through. Read the alertmanager pod's log, and look for an alert group that floods
             the receiver.
-          runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#alertmanagernotificationsratelimited
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#alertmanagernotificationsratelimited
       # A FAILED SCRAPE IS NOT THIS RULE'S TO PAGE: ScrapeTargetDown owns it, so the second arm
       # requires up == 1.
       # An exemption there would leave the failed scrape with no pager.
@@ -141,4 +141,4 @@ groups:
             has fired for 48 hours; the Karma link lists it with its own description and runbook.
             This page resolves when the warning does. A warning that holds by design takes the rule
             label escalate: "false".
-          runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#warningunresolved
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#warningunresolved

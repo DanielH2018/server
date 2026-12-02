@@ -15,7 +15,7 @@ go live the moment the labels land** — unlike slice 3, there is no second flag
 
 **Tech Stack:** Kubernetes NetworkPolicy (kube-router), Ansible, Jinja2, pytest
 
-**Spec:** `docs/networkpolicy-default-deny.md` — read it, especially *Traefik's own ports stay
+**Spec:** `docs/adr/background/networkpolicy-default-deny.md` — read it, especially *Traefik's own ports stay
 open* and *Slice 4 specifics*.
 
 ## Global Constraints
@@ -140,7 +140,7 @@ slice 4.5 rather than letting the slice plan keep reading as complete coverage.
 | `roles/k8s/netpol-baseline/templates/netpol-probe-slice4-job.yaml.j2` | the slice-4 probe |
 | `roles/k8s/{traefik,authelia,crowdsec,pihole,mosquitto,nut,jellyfin,headlamp,n8n,registry}/templates/*.yaml.j2` | add the pod-template label |
 | `ansible/tests/k8s/test_netpol_baseline_labels.py` | extend the guard to slice 4 |
-| `docs/networkpolicy-default-deny.md` | slice 4 answers + slice 4.5 definition |
+| `docs/adr/background/networkpolicy-default-deny.md` | slice 4 answers + slice 4.5 definition |
 
 **Policies live in `netpol-baseline`, not in each workload's role.** Slice 3 established this
 (Ruling 2): a policy in the workload's own role would apply the instant that role deploys, outside
@@ -739,7 +739,7 @@ git commit -m "netpol slice 4: the infra-tier fence probe"
 ## Task 9: Deploy, then record what it settled
 
 **Files:**
-- Modify: `docs/networkpolicy-default-deny.md`
+- Modify: `docs/adr/background/networkpolicy-default-deny.md`
 
 **Deploy order matters and is not the slice-3 order.** Deploy `netpol-baseline` **before** the
 workload roles, so every policy exists before any pod carries the baseline label. The reverse
@@ -846,7 +846,7 @@ deferred since slice 1). State plainly that **slice 5 is blocked until slice 4.5
 slice 5's gate fails on any unlabelled pod.
 
 ```bash
-git add docs/networkpolicy-default-deny.md
+git add docs/adr/background/networkpolicy-default-deny.md
 git commit -m "netpol slice 4: record what the deploy settled, define slice 4.5"
 ```
 

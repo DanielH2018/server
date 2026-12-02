@@ -13,7 +13,7 @@
 #   shows it.
 # - /etc/modprobe.d/i915.conf is unowned on daniel-server, the one `has_igpu` host. i915 loads from
 #   the initramfs, so a change to it goes live only after `update-initramfs -u` and a reboot, which
-#   the rebuild procedure in docs/host-packages.md runs by hand.
+#   the rebuild procedure in docs/deploy/host-packages.md runs by hand.
 #
 # apport.service's start writes fs.suid_dumpable=2 and points kernel.core_pattern at apport, after
 # systemd-sysctl has applied host-tuning's 0. The apport drop-in gives the unit a condition that
