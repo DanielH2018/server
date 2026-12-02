@@ -4,6 +4,7 @@ import dataclasses
 import json
 import os
 import re
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, fields
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -271,7 +272,11 @@ def exists(run_id: str, root: Path = MANIFEST_DIR) -> bool:
     return path(run_id, root).exists() or retired_path(run_id, root).exists()
 
 
-def retire(run_id: str, root: Path = MANIFEST_DIR, replace=os.replace) -> None:
+def retire(
+    run_id: str,
+    root: Path = MANIFEST_DIR,
+    replace: Callable[[Path, Path], None] = os.replace,
+) -> None:
     """Move a run whose every batch carries `removed_at` out of the live set.
 
     `clean` and `abandon` call this instead of deleting the file. A deleted manifest made a
@@ -291,7 +296,11 @@ def retire(run_id: str, root: Path = MANIFEST_DIR, replace=os.replace) -> None:
         return
 
 
-def save(m: Manifest, root: Path = MANIFEST_DIR, replace=os.replace) -> Path:
+def save(
+    m: Manifest,
+    root: Path = MANIFEST_DIR,
+    replace: Callable[[Path, Path], None] = os.replace,
+) -> Path:
     """Write the manifest as `<root>/<run_id>.json`, creating `root` if needed.
 
     The write is atomic — a temporary file in the same directory, then `os.replace`. `clean`

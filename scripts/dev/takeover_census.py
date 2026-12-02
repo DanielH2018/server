@@ -54,6 +54,8 @@ from pathlib import Path as _Path
 
 import json
 import sys
+from collections.abc import Iterable, Sequence
+from typing import TextIO
 
 from diagnostics.probe_lib.takeover import (
     LAST_APPLIED_PATH,
@@ -65,52 +67,69 @@ from diagnostics.probe_lib.takeover import (
 )
 from lib.cli_help import ArgumentParser
 from lib.exit_codes import FAILED, OK
+from lib.json_types import JsonObject, JsonValue
 
 FLUX_MANAGER = "kustomize-controller"
 STATUS = ("f", "status")
+
+type ObjKey = tuple[str, str, str, str]
+type FieldPath = tuple[tuple[str, str | int], ...]
 
 
 class CensusError(Exception):
     """An input the census cannot trust, so it prints no result."""
 
 
-def is_flux_apply(entry):
+def is_flux_apply(entry: JsonObject) -> bool:
     """True for kustomize-controller's own Apply entry: the render, not a field to hand over."""
     return entry.get("manager") == FLUX_MANAGER and entry.get("operation") == "Apply"
 
 
-def objects(doc):
+def objects(doc: JsonValue) -> list[JsonObject]:
     """The objects in one parsed input: the items of a `List`, or the document itself."""
-    if isinstance(doc, dict) and isinstance(doc.get("items"), list):
-        return [item for item in doc["items"] if isinstance(item, dict)]
     if isinstance(doc, dict):
+        items = doc.get("items")
+        if isinstance(items, list):
+            return [item for item in items if isinstance(item, dict)]
         return [doc]
     raise CensusError("an input is neither a Kubernetes object nor a List")
 
 
-def key(obj):
+def _text(value: JsonValue) -> str:
+    return value if isinstance(value, str) else ""
+
+
+def _metadata(obj: JsonObject) -> JsonObject:
+    meta = obj.get("metadata")
+    return meta if isinstance(meta, dict) else {}
+
+
+def key(obj: JsonObject) -> ObjKey:
     """`(group, kind, namespace, name)`, which pairs a live object with its dry run."""
-    meta = obj.get("metadata") or {}
-    group = (obj.get("apiVersion") or "").rpartition("/")[0]
+    meta = _metadata(obj)
+    group = _text(obj.get("apiVersion")).rpartition("/")[0]
     return (
         group,
-        obj.get("kind") or "",
-        meta.get("namespace") or "",
-        meta.get("name") or "",
+        _text(obj.get("kind")),
+        _text(meta.get("namespace")),
+        _text(meta.get("name")),
     )
 
 
-def label(obj_key):
+def label(obj_key: ObjKey) -> str:
     """`<Kind> <namespace>/<name>`, without a namespace when the object has none."""
     _, kind, namespace, name = obj_key
     return f"{kind} {namespace}/{name}" if namespace else f"{kind} {name}"
 
 
-def _entries(obj):
-    return (obj.get("metadata") or {}).get("managedFields") or []
+def _entries(obj: JsonObject) -> list[JsonObject]:
+    fields = _metadata(obj).get("managedFields")
+    if not isinstance(fields, list):
+        return []
+    return [entry for entry in fields if isinstance(entry, dict)]
 
 
-def declared_paths(dryrun):
+def declared_paths(dryrun: JsonObject) -> set[FieldPath] | None:
     """The leaf paths the render declares: the dry run's kustomize-controller Apply entry.
 
     None when the dry run has no such entry, so the object declares nothing.
@@ -121,7 +140,7 @@ def declared_paths(dryrun):
     return set().union(*(leaf_paths(e.get("fieldsV1")) for e in applies))
 
 
-def owners(live):
+def owners(live: JsonObject) -> dict[str, tuple[bool, set[FieldPath]]]:
     """`{manager: (cleaned, paths)}` for the live entries a takeover could touch.
 
     Subresource entries and Flux's own last apply are skipped, as in `compare`.
@@ -130,15 +149,18 @@ def owners(live):
     for entry in _entries(live):
         if entry.get("subresource") or is_flux_apply(entry):
             continue
-        cleaned, paths = out.get(entry.get("manager"), (False, set()))
-        out[entry.get("manager")] = (
+        manager = _text(entry.get("manager"))
+        cleaned, paths = out.get(manager, (False, set()))
+        out[manager] = (
             cleaned or is_cleaned(entry),
             paths | leaf_paths(entry.get("fieldsV1")),
         )
     return out
 
 
-def declares_nothing(obj_key, live, dryrun):
+def declares_nothing(
+    obj_key: ObjKey, live: JsonObject, dryrun: JsonObject
+) -> tuple[list[str], bool]:
     """The report lines for an object the render declares nothing of, and whether it fails.
 
     It reads `removed` from `compare` with nothing declared, so a path another manager co-owns
@@ -171,7 +193,9 @@ def declares_nothing(obj_key, live, dryrun):
     return lines, any(p != LAST_APPLIED_PATH for p in removed)
 
 
-def compare(live, dryrun):
+def compare(
+    live: JsonObject, dryrun: JsonObject
+) -> tuple[dict[FieldPath, list[str]], set[FieldPath], set[FieldPath]]:
     """`(removed, kept, defaulted)` for one object pair.
 
     `removed` maps each path to the cleaned managers that own it. An entry on a subresource is
@@ -186,7 +210,7 @@ def compare(live, dryrun):
         paths = leaf_paths(entry.get("fieldsV1"))
         if is_cleaned(entry):
             for path in paths:
-                cleaned.setdefault(path, set()).add(entry.get("manager"))
+                cleaned.setdefault(path, set()).add(_text(entry.get("manager")))
         else:
             other |= paths
     removed = {
@@ -202,12 +226,14 @@ def compare(live, dryrun):
     return {p: m for p, m in removed.items() if p not in defaulted}, kept, defaulted
 
 
-def census(live_objs, dryrun_objs):
+def census(live_objs: Iterable[JsonObject], dryrun_objs: Iterable[JsonObject]) -> str:
     """The census text for two object lists."""
     return report(live_objs, dryrun_objs)[0]
 
 
-def report(live_objs, dryrun_objs):
+def report(
+    live_objs: Iterable[JsonObject], dryrun_objs: Iterable[JsonObject]
+) -> tuple[str, bool]:
     """`(text, failed)`: the census text, and whether it fails.
 
     It fails when a cleaned manager owns a field of an object that declares nothing, other
@@ -281,7 +307,7 @@ def report(live_objs, dryrun_objs):
     return "\n".join(lines), failed
 
 
-def _read(arg, stdin):
+def _read(arg: str, stdin: TextIO) -> list[JsonObject]:
     """One input's objects. The error never quotes the input, which can hold Secret data."""
     try:
         text = stdin.read() if arg == "-" else _Path(arg).read_text()
@@ -293,7 +319,7 @@ def _read(arg, stdin):
         ) from None
 
 
-def main(argv=None, stdin=None):
+def main(argv: Sequence[str] | None = None, stdin: TextIO | None = None) -> int:
     parser = ArgumentParser(
         description="List the fields a Flux takeover removes or leaves behind (H1.1j).",
     )

@@ -98,7 +98,7 @@ def split_k8s(ln: Landing) -> None:
     )
 
 
-def _flux_owned(ln: Landing, tags) -> list[str]:
+def _flux_owned(ln: Landing, tags: Sequence[str]) -> list[str]:
     """The k8s tags at the merge commit among `tags`, which the gate may ask about.
 
     A widened changed set names every Kustomization the cluster lists, so this keeps a name

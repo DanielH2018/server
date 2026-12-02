@@ -64,7 +64,8 @@ Like `promote.py`, it reaches GitHub, GHCR, the cluster and syslog only through 
 Run: uv run python scripts/deploy_tools/promote.py land-wait <sha> [--services <tag,...>]
 """
 
-from collections.abc import Callable
+import argparse
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
@@ -72,6 +73,7 @@ from pathlib import Path
 from typing import assert_never
 
 
+from lib.cli_help import ArgumentParser
 from lib.exit_codes import FAILED, LAND_GAVE_UP, OK
 from lib.progress import OnChange
 from lib.summary import grouped
@@ -241,7 +243,7 @@ class WaitResult:
 _NOT_A_TAG = SHARED_KINDS | {ROOT, FLUX_NAMESPACE}
 
 
-def changed_tags(names) -> set[str]:
+def changed_tags(names: Iterable[str]) -> set[str]:
     """The deploy tags a changed set's Kustomization names belong to."""
     return {tag for name in names if (tag := split_kind(name)[0]) not in _NOT_A_TAG}
 
@@ -671,7 +673,9 @@ def report_wait(merge: str, result: WaitResult) -> int:
             assert_never(unknown)
 
 
-def add_parser(commands, repo: Path) -> None:
+def add_parser(
+    commands: argparse._SubParsersAction[ArgumentParser], repo: Path
+) -> None:
     """Add the `land-wait` subcommand to `promote.py`'s subparsers, `repo` its default checkout."""
     waiter = commands.add_parser(
         "land-wait", help="wait until a promotion covers a merge commit (land.sh)"

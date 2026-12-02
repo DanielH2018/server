@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -154,8 +155,8 @@ def refresh(
     *,
     budget_seconds: float | None = None,
     jobs: int = 4,
-    record=record_module,
-    clock=time.monotonic,
+    record: Callable[[str, Path, frozenset[str], str], Row | str] = record_module,
+    clock: Callable[[], float] = time.monotonic,
 ) -> tuple[list[str], dict[str, str]]:
     """Record the modules of `queue` into `table`, in order, `jobs` at a time.
 

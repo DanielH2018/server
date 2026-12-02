@@ -132,3 +132,66 @@ def test_until_takes_the_value_type_of_the_series_dtstart(**draw):
     )
 
     assert re.fullmatch(shape, rule["UNTIL"])
+
+
+def ending_text(earlier, ends_on, kind):
+    if kind == "count":
+        return "COUNT=3"
+    if earlier[0] == "date":
+        return f"UNTIL={ends_on:%Y%m%d}"
+    if earlier[0] == "floating":
+        return f"UNTIL={ends_on:%Y%m%dT%H%M%S}"
+    return f"UNTIL={ends_on:%Y%m%d}T235959Z"
+
+
+def ended_feed(earlier, later, start, gap, freq, ending):
+    raw = feed(earlier, later, start, gap, freq)
+    return raw.replace(f"RRULE:FREQ={freq}", f"RRULE:FREQ={freq};{ending}")
+
+
+@given(
+    earlier=series,
+    later=series,
+    start=st.dates(date(2024, 1, 1), date(2027, 12, 31)),
+    gap=st.integers(30, 60),
+    freq=st.sampled_from(("DAILY", "WEEKLY")),
+    kind=st.sampled_from(("until", "count")),
+)
+@example(
+    earlier=("date", "UTC", 0),
+    later=("date", "UTC", 0),
+    start=date(2025, 1, 1),
+    gap=60,
+    freq="WEEKLY",
+    kind="until",
+)
+def test_a_series_that_already_ended_before_the_later_start_is_left_as_written(
+    earlier, later, start, gap, freq, kind
+):
+    ending = ending_text(earlier, start + timedelta(days=7), kind)
+    raw = ended_feed(earlier, later, start, gap, freq, ending)
+    after = {
+        str(e["UID"]): e
+        for e in icalendar.Calendar.from_ical(app.process_ics(raw)).walk("VEVENT")
+    }
+
+    assert app.wire_value(after["old"], "RRULE") == f"FREQ={freq};{ending}"
+
+
+@given(
+    earlier=series,
+    later=series,
+    start=st.dates(date(2024, 1, 1), date(2027, 12, 31)),
+    freq=st.sampled_from(("DAILY", "WEEKLY")),
+)
+def test_a_count_series_that_runs_past_the_later_start_swaps_count_for_until(
+    earlier, later, start, freq
+):
+    raw = ended_feed(earlier, later, start, 2, freq, "COUNT=100")
+    after = {
+        str(e["UID"]): e
+        for e in icalendar.Calendar.from_ical(app.process_ics(raw)).walk("VEVENT")
+    }
+    rrule = app.wire_value(after["old"], "RRULE")
+
+    assert "UNTIL=" in rrule and "COUNT" not in rrule

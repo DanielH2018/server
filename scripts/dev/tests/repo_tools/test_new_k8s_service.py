@@ -212,9 +212,7 @@ def test_the_entry_lands_inside_containers_list(tmp_path):
         "  - name: alpha\n    port: 1\n"
         "\n# A comment above the next key.\nrenovate_agent_enabled: true\n"
     )
-    scaffold.append_entry(
-        box, scaffold.entry_lines("widget", 8080, "widget", None, False)
-    )
+    scaffold.append_entry(box, scaffold.entry_lines("widget", 8080, "widget", False))
     loaded = yaml_fast.safe_load(box.read_text())
     assert [c["name"] for c in loaded["containers_list"]] == ["alpha", "widget"]
     assert loaded["renovate_agent_enabled"] is True
@@ -229,9 +227,7 @@ def test_the_entry_lands_ahead_of_a_sorts_last_role_and_its_comment(tmp_path):
         "  # Deploys LAST.\n  - name: netpol-baseline\n"
         "has_gitops: true\n"
     )
-    scaffold.append_entry(
-        box, scaffold.entry_lines("widget", 8080, "widget", None, False)
-    )
+    scaffold.append_entry(box, scaffold.entry_lines("widget", 8080, "widget", False))
     text = box.read_text()
     loaded = yaml_fast.safe_load(text)
     assert [c["name"] for c in loaded["containers_list"]] == [

@@ -6,6 +6,7 @@ draft run cancelled. On a no-run-left head every check-run finished and none dec
 """
 
 from collections.abc import Callable
+from collections.abc import Set as AbstractSet
 
 from lib import host_modules
 
@@ -25,7 +26,9 @@ NO_RUN_LEFT = "every CI run on it finished with no verdict, and none is running"
 
 
 def draft_skipped(
-    runs: list[CheckRun], required, read_suites: Callable[[], list[CheckSuite]]
+    runs: list[CheckRun],
+    required: AbstractSet[str],
+    read_suites: Callable[[], list[CheckSuite]],
 ) -> bool:
     """True when a gate run skipped and every other one failed only because it was cancelled.
 
@@ -56,7 +59,9 @@ def draft_skipped(
 
 
 def no_run_left(
-    runs: list[CheckRun], required, read_suites: Callable[[], list[CheckSuite]]
+    runs: list[CheckRun],
+    required: AbstractSet[str],
+    read_suites: Callable[[], list[CheckSuite]],
 ) -> bool:
     """True when every check-run on a SHA whose verdict reads pending has completed.
 
@@ -76,7 +81,9 @@ def no_run_left(
 
 
 def note(
-    runs: list[CheckRun], required, read_suites: Callable[[], list[CheckSuite]]
+    runs: list[CheckRun],
+    required: AbstractSet[str],
+    read_suites: Callable[[], list[CheckSuite]],
 ) -> str:
     """The pending answer's tail naming a head no CI moves on its own, with its remedy; or ""."""
     if draft_skipped(runs, required, read_suites):

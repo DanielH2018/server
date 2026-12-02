@@ -46,6 +46,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path as _Path
+from typing import TextIO
 
 
 from deploy_tools.runbook_gates_lib import gate_runner
@@ -100,7 +101,7 @@ def not_pinned(registry: Registry, secret: str = SECRET) -> list[str]:
     return found
 
 
-def volume_of(volumes_doc, pvc: tuple[str, str] = PVC) -> str | None:
+def volume_of(volumes_doc: dict | None, pvc: tuple[str, str] = PVC) -> str | None:
     """The Longhorn volume name bound to `namespace/pvc`, or None."""
     for item in items(volumes_doc):
         k8s = (item.get("status") or {}).get("kubernetesStatus") or {}
@@ -118,8 +119,8 @@ def _creation_epoch(snapshot: dict) -> float | None:
 
 
 def no_fresh_snapshot(
-    volumes_doc,
-    snapshots_doc,
+    volumes_doc: dict | None,
+    snapshots_doc: dict | None,
     pvc: tuple[str, str] = PVC,
     now: float | None = None,
     max_age_s: float = SNAPSHOT_MAX_AGE_S,
@@ -159,7 +160,7 @@ def no_fresh_snapshot(
     return []
 
 
-def authelia_unavailable(deployment_doc) -> list[str]:
+def authelia_unavailable(deployment_doc: dict | None) -> list[str]:
     """Why the Deployment has no available replica, else nothing."""
     if deployment_doc is None:
         return [f"<could not get deployment {WORKLOAD[0]}/{WORKLOAD[1]}>"]
@@ -187,7 +188,7 @@ def wrong_shell(environ: Mapping[str, str], server_kubeconfig: _Path) -> list[st
 # ── the runner ──────────────────────────────────────────────────────────────────────────────
 
 
-def _doc(tools: Tools, args: tuple[str, ...]):
+def _doc(tools: Tools, args: tuple[str, ...]) -> dict:
     return cluster_doc(CLUSTER, tools, args)
 
 
@@ -247,7 +248,7 @@ def run_gates(
     environ: Mapping[str, str] | None = None,
     server_kubeconfig: _Path = SERVER_KUBECONFIG,
     now: float | None = None,
-    out=sys.stdout,
+    out: TextIO = sys.stdout,
 ) -> int:
     """Run every gate in order, print one line per gate, and return the exit code."""
     env = Env(
