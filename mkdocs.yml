@@ -215,6 +215,7 @@ nav:
           - Worktree storage: worktree-storage.md
           - GitHub label audit: github-label-audit.md
           - Failure classes: failure-classes.md
+          - Production backprop: production-backprop.md
       # The role doc keeps the operating rules within the inject hook's character budget; these
       # pages hold the working-out.
       - Role records:
