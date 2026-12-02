@@ -10,6 +10,7 @@ Run: uv run pytest scripts/diagnostics/tests/probe_alerts/test_probe_unreadable_
 
 import json
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -18,6 +19,8 @@ from diagnostics import probe
 from diagnostics.probe_lib import core, health_docker, readonly_rbac, vip_placement
 from lib.exit_codes import TEMP_FAIL, contract
 from _probe_health_fixtures import current_checkout
+from diagnostics.probe_lib import health
+from lib import kubectl
 
 PROBE = "scripts/diagnostics/probe.py"
 CURL_ERROR = "curl: (6) Could not resolve host: prometheus.local.example.test"
@@ -200,10 +203,3 @@ def test_probe_help_renders_each_contract_row_as_value_and_meaning(capsys):
     for code in contract(PROBE):
         row = f"{code.value} = {code.meaning.rstrip('.')}"
         assert row in text, f"--help does not render {row!r}"
-
-
-# Appended rather than placed at the top, because nothing above may change.
-from pathlib import Path  # noqa: E402
-
-from diagnostics.probe_lib import health  # noqa: E402
-from lib import kubectl  # noqa: E402

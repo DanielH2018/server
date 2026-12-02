@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from typing import Protocol
 
 
-from lib import host_modules  # noqa: F401
+from lib import host_modules
 import host_lib
 
 from lib.k8s_objects import LonghornVolume, VolumeState

@@ -42,7 +42,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 
-from lib import host_modules  # noqa: F401
+from lib import host_modules
 from lib.exit_codes import FAILED, OK
 
 from ci_verdict import WorkflowRun

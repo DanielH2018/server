@@ -37,7 +37,7 @@ from deploy_tools.land_lib.core.landing_state import Stall, Watch
 from deploy_tools.land_lib.landing import Landing
 from deploy_tools.land_lib.outcome import Verdict, say
 
-from lib import host_modules  # noqa: F401
+from lib import host_modules
 from ci_verdict import WorkflowRun
 
 # GitHub registers the ready run seconds after the flip; the push-delivery grace await_ci allows is

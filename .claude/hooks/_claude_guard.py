@@ -33,7 +33,7 @@ if "claude_guard" not in sys.modules and _CLAUDE_GUARD_DIR.is_dir():
     sys.path.insert(0, str(_CLAUDE_GUARD_DIR))
 
 try:
-    import claude_guard
+    import claude_guard  # ty: ignore[import-not-found]  # the dotfiles repo deploys it outside this checkout
 except ImportError as exc:
     raise ImportError(
         f"claude_guard package not found at {_CLAUDE_GUARD_DIR} or on sys.path. "

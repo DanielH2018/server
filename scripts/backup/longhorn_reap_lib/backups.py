@@ -96,7 +96,7 @@ import os
 import sys
 from dataclasses import dataclass
 
-from lib import host_modules  # noqa: F401
+from lib import host_modules
 import host_lib
 from lib.cli_help import ArgumentParser, answer_help
 from lib.exit_codes import USAGE_ERROR

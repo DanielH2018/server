@@ -34,7 +34,7 @@ from lib.k8s_objects import BackupTarget
 from lib.kubectl import MissingKubectl, Tools, WrongCluster, kubectl_json
 
 # The robustness allow-list is monitor-bridge's, shared rather than restated.
-from lib import host_modules  # noqa: F401
+from lib import host_modules
 from longhorn_robustness import unsafe_volumes as _unsafe_states
 
 EX_UNAVAILABLE = 69

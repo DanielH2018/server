@@ -15,7 +15,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 
-from lib import host_modules  # noqa: F401
+from lib import host_modules
 from lib import removes_object
 from lib.git import git
 from validate import cluster_pins
