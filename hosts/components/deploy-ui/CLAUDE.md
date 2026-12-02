@@ -160,7 +160,7 @@ poll, so it adds no request, and it makes no GitHub call beyond the cached PR ti
   `VERDICT_HINTS` gives its verdict; `/api/inflight` carries them as `ended`
   (`hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_a_landing_that_ended_in_the_last_hour_shows_toned_by_its_verdict_is_clean`).
   The page has no gauge for the CI jobs in flight, because only a GitHub call can count
-  them.
+  them ([#10772](https://github.com/DanielH2018/server/issues/10772)).
 - A records directory or a record that cannot be read sets `landings_unavailable`, which the
   page shows in red, and leaves the rest of the panel up, because `cancel` reads the panel for
   its pids
