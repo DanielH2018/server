@@ -43,6 +43,7 @@ from dataclasses import dataclass
 
 
 from lib import host_modules
+from lib.cli_help import ArgumentParser
 from lib.exit_codes import FAILED, OK
 
 from ci_verdict import WorkflowRun
@@ -177,7 +178,9 @@ def report(result: Check, github_output: str | None) -> int:
     return FAILED if result.verdict == "refused" else OK
 
 
-def add_parser(commands) -> None:
+def add_parser(
+    commands: argparse._SubParsersAction[ArgumentParser],
+) -> None:
     """Add the `reset-check` subcommand to `promote.py`'s subparsers."""
     cmd = commands.add_parser(
         "reset-check",

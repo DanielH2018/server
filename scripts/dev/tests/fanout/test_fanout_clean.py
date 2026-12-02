@@ -3,18 +3,23 @@
 Run: uv run pytest scripts/dev/tests/fanout/test_fanout_clean.py
 """
 
+import argparse
 import dataclasses
 import json
 import re
 import shutil
 import sys
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
 from dev.fanout_lib import clean as clean_mod
-from dev.fanout_lib.clean import PARKED_KEPT, clean_one, remote_clean_command
+from dev.fanout_lib.clean import (
+    PARKED_KEPT,
+    clean_one,
+    cmd_clean_one,
+    remote_clean_command,
+)
 from dev.fanout_lib.manifest import (
     Batch,
     Manifest,
@@ -24,7 +29,7 @@ from dev.fanout_lib.manifest import (
 )
 from dev.fanout_lib.target import SERVER_CHECKOUT, Target
 from dev.fanout_lib.transport import Tools
-from dev.fanout_lib.place import cmd_clean_one, main
+from dev.fanout_lib.place import main
 from lib.git_testing import commit, git, init_repo, scrubbed_env
 from lib.proc_testing import fake_bin, path_with, run
 from lib.worktree_testing import ignore_foreign_slice_holds_env
@@ -335,7 +340,7 @@ def _porcelain(*paths: str, locked_reason: str | None = None) -> str:
 
 
 def test_cmd_clean_one_reaches_clean_one_for_a_registered_tree(capsys):
-    args = SimpleNamespace(worktree=B.worktree, repo="DanielH2018/server")
+    args = argparse.Namespace(worktree=B.worktree, repo="DanielH2018/server")
     code = cmd_clean_one(
         args,
         Tools(),
@@ -361,7 +366,7 @@ def test_cmd_clean_one_default_ask_merges_into_the_targets_base():
         seen["base"] = ask.keywords["base"]
         return "kept", "(fake)"
 
-    args = SimpleNamespace(worktree=B.worktree, repo="DanielH2018/server")
+    args = argparse.Namespace(worktree=B.worktree, repo="DanielH2018/server")
     code = cmd_clean_one(
         args,
         Tools(),
@@ -377,7 +382,7 @@ def test_cmd_clean_one_reports_removed_for_an_absent_tree(capsys):
     `removed`, or a re-run of `clean` after a partial first pass can never delete the
     manifest (Ruling C).
     """
-    args = SimpleNamespace(worktree=B.worktree, repo="DanielH2018/server")
+    args = argparse.Namespace(worktree=B.worktree, repo="DanielH2018/server")
     code = cmd_clean_one(args, Tools(), list_worktrees=lambda: "")
     assert code == 0
     out = capsys.readouterr().out
@@ -390,7 +395,7 @@ def test_cmd_clean_one_matches_a_symlinked_path_spelling(tmp_path, capsys):
     real.mkdir()
     link = tmp_path / "link"
     link.symlink_to(real)
-    args = SimpleNamespace(worktree=str(link), repo="DanielH2018/server")
+    args = argparse.Namespace(worktree=str(link), repo="DanielH2018/server")
     code = cmd_clean_one(
         args,
         Tools(),
@@ -414,7 +419,7 @@ def test_cmd_clean_one_forwards_unlocker_and_locker_seams(tmp_path):
     wt = tmp_path / "wt"
     wt.mkdir()
     calls = []
-    args = SimpleNamespace(worktree=str(wt), repo="DanielH2018/server")
+    args = argparse.Namespace(worktree=str(wt), repo="DanielH2018/server")
     code = cmd_clean_one(
         args,
         Tools(),

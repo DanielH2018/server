@@ -5,10 +5,10 @@ import subprocess
 
 from lib import host_modules
 from ci_verdict import WorkflowRun
+from dev.ci_slot_cost import job_times
 from dev.pipeline_timeline import (
     ci_by_branch,
     concurrency,
-    job_times,
     join,
     lander_journal,
     load_reviews,

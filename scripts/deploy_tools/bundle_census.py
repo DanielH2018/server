@@ -60,6 +60,7 @@ from pathlib import Path
 import yaml
 
 from lib import yaml_fast
+from lib.cli_help import ArgumentParser
 from lib.exit_codes import FAILED, OK
 from lib.k8s_roles import k8s_tags, role_defaults
 from lib.repo_paths import K8S_ROLES, K8S_SERVICES
@@ -490,7 +491,7 @@ def report(
 COMMANDS = ("check-bundle", "published-tags")
 
 
-def add_parsers(commands) -> None:
+def add_parsers(commands: argparse._SubParsersAction[ArgumentParser]) -> None:
     """Add the `check-bundle` and `published-tags` subcommands to `promote.py`'s subparsers."""
     checker = commands.add_parser(
         "check-bundle",

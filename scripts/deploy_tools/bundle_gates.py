@@ -120,7 +120,10 @@ def _generated_secrets(out: Path) -> set[str]:
 
 
 def source(
-    out: Path, published: Iterable[str], keys: frozenset[str], kinds=SHARED_KINDS
+    out: Path,
+    published: Iterable[str],
+    keys: frozenset[str],
+    kinds: Iterable[str] = SHARED_KINDS,
 ) -> list[str]:
     """The source gate: what substitutes is what each Kustomization document says substitutes."""
     found, generated = [], _generated_secrets(out)
@@ -224,7 +227,7 @@ def gates(
     published: Iterable[str],
     secrets: Path = SECRETS,
     inventory: Inventory = REPO_INVENTORY,
-    kinds=SHARED_KINDS,
+    kinds: Iterable[str] = SHARED_KINDS,
 ) -> list[str]:
     """Every problem the three gates find in the bundle at `out`, one line each."""
     published = list(published)

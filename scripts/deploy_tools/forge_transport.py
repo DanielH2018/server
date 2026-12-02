@@ -13,7 +13,10 @@ import urllib.error
 import urllib.request
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+from email.message import Message
 from typing import Protocol
+
+from lib.json_types import JsonValue
 
 # Seconds for one HTTP request or one subprocess. A timeout is an error, never an absence.
 TIMEOUT_S = 30
@@ -97,11 +100,11 @@ def urllib_post(
         raise ForgeError(f"POST to the webhook: {type(err).__name__}") from None
 
 
-def _lower(headers) -> dict[str, str]:
+def _lower(headers: Message | Mapping[str, str]) -> dict[str, str]:
     return {name.lower(): value for name, value in headers.items()}
 
 
-def _json(response: Response, what: str):
+def _json(response: Response, what: str) -> JsonValue:
     try:
         return json.loads(response.body)
     except ValueError as err:

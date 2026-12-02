@@ -17,6 +17,7 @@ import json
 import os
 import stat
 import sys
+from collections.abc import Sequence
 from typing import TextIO
 from pathlib import Path
 
@@ -30,7 +31,7 @@ from lib.cli_help import ArgumentParser
 from lib.exit_codes import FAILED, OK
 
 
-def main(argv=None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     """Run the batch's phases and write the last phase's report.
 
     Exits 1 when that report carries `is_error`, so the unit's own result agrees with the

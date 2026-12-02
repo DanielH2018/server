@@ -45,7 +45,8 @@ import json
 import re
 import subprocess
 import sys
-from collections.abc import Callable
+from typing import TextIO
+from collections.abc import Callable, Iterable
 
 
 from lib.cli_help import ArgumentParser
@@ -71,7 +72,9 @@ Gh = Callable[..., subprocess.CompletedProcess[str]]
 Git = Callable[..., subprocess.CompletedProcess[str]]
 
 
-def orphans(all_branches, open_pr_heads, dashboard_body: str) -> list[str]:
+def orphans(
+    all_branches: Iterable[str], open_pr_heads: Iterable[str], dashboard_body: str
+) -> list[str]:
     """The `renovate/*` names in `all_branches` that neither list nor the dashboard names."""
     live = set(open_pr_heads) | set(DASHBOARD_BRANCH.findall(dashboard_body or ""))
     return sorted(
@@ -145,8 +148,8 @@ def main(
     argv: list[str] | None = None,
     gh: Gh = _gh,
     git: Git = _git,
-    out=sys.stdout,
-    stderr=sys.stderr,
+    out: TextIO = sys.stdout,
+    stderr: TextIO = sys.stderr,
 ) -> int:
     parser = ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
     parser.add_argument(
