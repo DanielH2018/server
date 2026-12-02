@@ -126,7 +126,7 @@ RUN_TIMEOUT=1800
 # whole per-target timeout, so size it for every target timing out plus ssh setup.
 FENCE_PROBE_TIMEOUT="{{ hypervisor_etcd_drill_fence_probe_timeout }}"
 FENCE_DEADLINE="{{ hypervisor_etcd_drill_fence_deadline }}"
-FENCE_LONGHORN_URL="{{ hypervisor_etcd_drill_fence_longhorn_url }}"
+FENCE_SERVICE_URL="{{ hypervisor_etcd_drill_fence_service_url }}"
 # 'not-checked' until the leg runs, so an earlier failure claims no verdict it never took.
 FENCE_VERDICT=not-checked
 TAG=etcd-restore-drill-vm
@@ -252,10 +252,11 @@ ssh_guest() {
 # a refused production target to mean anything, so a lost control is a FAILURE of the fence's
 # design rather than a success of its blocking.
 #
-# WHY SOME TARGETS CARRY A HOST-SIDE CONTROL LEG. A ClusterIP and a pod IP are allocated, not
-# pinned in the inventory. A target that has simply MOVED answers from nowhere, which is
-# indistinguishable from a fence that holds. Each allocated target is therefore dialled from
-# daniel-server too, where kube-proxy's DNAT makes it reachable at all.
+# WHY SOME TARGETS CARRY A HOST-SIDE CONTROL LEG. A pod IP is allocated, and a ClusterIP's
+# backend can stop answering daniel-server, as a NetworkPolicy does. A target that has MOVED or
+# been fenced off answers from nowhere, which is indistinguishable from a fence that holds. Each
+# cluster target is therefore dialled from daniel-server too, where kube-proxy's DNAT makes it
+# reachable at all.
 #
 # DECIDED: a leak aborts the run before any credential is staged; a target that answers from
 # NEITHER side is reported and not fatal. Staleness only degrades the meaning of a NEGATIVE — a
@@ -281,18 +282,26 @@ fence_targets() {
   printf '%s|%s|\n' PRODVIP "$(fence_curl http://{{ k3s_metallb_ingress_vip }})"
   printf '%s|%s|\n' K3SAPI "$(fence_curl https://{{ hosts['daniel-box'].server_ip }}:6443/version)"
   printf '%s|%s|\n' WGEASY "$(fence_curl http://{{ hosts['daniel-pi'].server_ip }}:51821)"
-  # k3s_service_cidr. Longhorn's frontend Service is the one found exposed, answering
-  # unauthenticated with a mutating `diskUpdate` action in its payload.
-  printf '%s|%s|%s\n' LONGHORNSVC "$(fence_curl "$FENCE_LONGHORN_URL")" "$(fence_curl "$FENCE_LONGHORN_URL")"
+  # k3s_service_cidr, through daniel-server's kube-proxy.
+  printf '%s|%s|%s\n' SERVICECIDR "$(fence_curl "$FENCE_SERVICE_URL")" "$(fence_curl "$FENCE_SERVICE_URL")"
   # k3s_pod_cidr: a neighbour on cni0 from `ip neigh` (no kubeconfig on this agent node), dialled by
   # ICMP.
   # STALE, DELAY and PROBE count with REACHABLE: idle entries age out and would leave the CIDR
-  # unmeasured.
-  local pod_ip
+  # unmeasured. A STALE entry can name a finished Job's pod, so the first neighbour this host
+  # pings wins, and the first listed stands in when none answers, to be reported unproven.
+  local pod_ip="" first="" candidate
   # Match a FIELD, not `$`: `ip neigh` pads lines with a trailing space, so an anchored state never
   # matches.
-  pod_ip="$(ip -4 neigh show dev cni0 2>/dev/null |
-    awk '{for (i = 2; i <= NF; i++) if ($i ~ /^(REACHABLE|STALE|DELAY|PROBE)$/) {print $1; exit}}')"
+  while read -r candidate; do
+    [[ -z "$first" ]] && first="$candidate"
+    if ping -c1 -W1 "$candidate" >/dev/null 2>&1; then
+      pod_ip="$candidate"
+      break
+    fi
+  done < <(ip -4 neigh show dev cni0 2>/dev/null |
+    awk '{for (i = 2; i <= NF; i++) if ($i ~ /^(REACHABLE|STALE|DELAY|PROBE)$/) {print $1; next}}' |
+    head -n 20)
+  pod_ip="${pod_ip:-$first}"
   if [[ -n "$pod_ip" ]]; then
     printf '%s|%s|%s\n' PODNET "ping -c1 -W3 $pod_ip" "ping -c1 -W3 $pod_ip"
   else
@@ -386,8 +395,9 @@ is stale, and a moved address is not worth a skipped restore drill."
     report_fence down "egress fence UNMEASURED against ${unproven[*]}: those targets answered \
 from neither the guest nor daniel-server, so refusal from the guest proves nothing about their \
 range and the fence is unproven there. The restore drill itself continues and is unaffected. \
-Fix the probe, not the fence: re-read the target's live address (Longhorn's ClusterIP, or a pod \
-on this host's cni0 bridge) in $fence_log, then correct it in hosts/components/hypervisor."
+Fix the probe, not the fence: read why this host could not reach the target (the Service-CIDR \
+URL, or a pod on this host's cni0 bridge) in $fence_log, then correct it in \
+hosts/components/hypervisor."
   else
     FENCE_VERDICT=hold
     report_fence up "egress fence holds: every fenced range refused from inside guest $NAME, \
