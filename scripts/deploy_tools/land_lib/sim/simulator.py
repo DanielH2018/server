@@ -34,8 +34,9 @@ What the replay takes from the record (`sim/records.py`) and what it decides:
   line gives the turn back at once, and asks again once a poll finds the yield over. The
   replay therefore drops a serial landing's recorded asks that ended in a yield, and its
   next ask starts where the first of them did.
-- A yield for a rate limit, and any step out of the turn but a serial PR's, replays as its
-  recorded gap.
+- Any step out of the turn but a serial PR's, such as a wait for a rate limit, replays as its
+  recorded gap. A record names no reason for a move into Yielded, so a serial PR's wait for
+  a rate limit is dropped with its yields to the line.
 
 The turn wait counts whole polls, as `turn._wait` counts it into the ledger's `turn_wait`.
 """
@@ -187,13 +188,13 @@ def _replayed_asks(landing: Landing) -> tuple[Ask, ...]:
     if landing.kind is not Kind.SERIAL:
         return landing.asks
     asks, first = [], None
-    for ask in landing.asks:
-        if first:
-            ask = replace(ask, asked=first.asked, gap=first.gap)
-        if ask.yielded and not ask.merged and ask is not landing.asks[-1]:
+    last = len(landing.asks) - 1
+    for at, ask in enumerate(landing.asks):
+        if ask.yielded and not ask.merged and at < last:
             first = first or ask
             continue
-        first = None
+        if first:
+            ask, first = replace(ask, asked=first.asked, gap=first.gap), None
         asks.append(ask)
     return tuple(asks)
 
