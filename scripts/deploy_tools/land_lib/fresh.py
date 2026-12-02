@@ -18,6 +18,9 @@ A landing that holds the landing turn with landing code older than master's hand
 the same kind of checkout (`turn.HandOver`), so the turn's holder forms its batch with
 master's code. The child inherits the turn's locked descriptor, named in `TURN_FD_ENV`.
 
+Every child landing starts its ledger's `turn_wait` at the seconds its parent waited for the
+turn, named in `TURN_WAIT_ENV`, because only the child writes the landing's ledger line.
+
 The checkout's `land.sh` is a child process, not an exec, so this process outlives it and the
 `finally` removes the checkout whatever the child's exit code. Under `--detach`, land.py forks
 first and runs this inside the fork, so the checkout lives until the landing ends.
@@ -51,6 +54,8 @@ BASE = "origin/master"
 LAND_SH = "scripts/deploy_tools/land.sh"
 # The landing turn's locked descriptor, which a child landing inherits (`turn._adopt`).
 TURN_FD_ENV = "LAND_TURN_FD"
+# The seconds the parent landing waited for the turn, which the child's ledger starts from.
+TURN_WAIT_ENV = "LAND_TURN_WAIT"
 # Set for the landing `land_fresh` runs, which refuses where its parent re-ran.
 CHILD_ENV = "LAND_FRESH_CHILD"
 # Each git step is a fetch or a local worktree change; ten minutes bounds a hung remote.
@@ -114,6 +119,15 @@ class Stopped(KeyboardInterrupt):
         self.signum = signum
 
 
+def inherited_turn_wait() -> int | None:
+    """The turn wait a parent landing passed this one (`TURN_WAIT_ENV`), or None when none did.
+
+    Removes the variable, so no landing this one starts counts the wait again.
+    """
+    wait = os.environ.pop(TURN_WAIT_ENV, "")
+    return int(wait) if wait.isdigit() else None
+
+
 def grading_argv(opts: Options, since: str) -> list[str]:
     """`argv` that grades the merged PR `opts` names, with no flag that merges or forks.
 
@@ -132,6 +146,7 @@ def land_fresh(
     primary: Path,
     argv: list[str],
     turn_fd: int | None = None,
+    turn_wait: int | None = None,
     git: Callable[..., subprocess.CompletedProcess[str]] = _git,
     popen: Callable[..., subprocess.Popen] = subprocess.Popen,
     stop_wait_s: float = STOP_WAIT_S,
@@ -143,6 +158,8 @@ def land_fresh(
       argv: the arguments for the checkout's `land.sh`, already without `--fresh`.
       turn_fd: the landing turn's locked descriptor, which the child landing inherits; the
         caller closes its own copy once this returns.
+      turn_wait: the seconds the caller waited for the turn, which the child's ledger starts
+        from; None when it never asked.
       stop_wait_s: how long a stopped landing waits for its child before killing it.
 
     Returns:
@@ -180,6 +197,8 @@ def land_fresh(
         if turn_fd is not None:
             inherit["pass_fds"] = (lock_fd, turn_fd)
             inherit["env"][TURN_FD_ENV] = str(turn_fd)
+        if turn_wait is not None:
+            inherit["env"][TURN_WAIT_ENV] = str(turn_wait)
         with dies_on_a_signal():
             try:
                 child = popen([str(path / LAND_SH), *argv], **inherit)

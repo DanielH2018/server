@@ -44,7 +44,8 @@ class Ledger:
     # `tags_label` cannot give the owner, since it holds every tag the promotion carried.
     hold_sha: str = ""
     hold_owner: str = ""
-    # Seconds this landing stood waiting for the landing turn, every ask counted (`turn._wait`).
+    # Seconds this landing stood waiting for the landing turn, every ask counted (`turn._wait`),
+    # the parent's too when a fresh checkout continues it (`fresh.TURN_WAIT_ENV`).
     turn_wait: int | None = None
     # PRs the run this landing gave its draft in the turn tested, its own included (`batch.form`).
     batch: int | None = None
