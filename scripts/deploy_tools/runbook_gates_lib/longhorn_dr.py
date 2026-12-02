@@ -42,6 +42,8 @@ Usage:
 
 import json
 import sys
+from collections.abc import Iterable
+from typing import TextIO
 
 
 from deploy_tools.runbook_gates_lib import gate_runner
@@ -85,7 +87,9 @@ def _target_of(backup_volume: dict) -> str:
     return str((backup_volume.get("spec") or {}).get("backupTargetName") or "")
 
 
-def unsynced_targets(backup_volumes_doc, required=REQUIRED_TARGETS) -> list[str]:
+def unsynced_targets(
+    backup_volumes_doc: dict | None, required: Iterable[str] = REQUIRED_TARGETS
+) -> list[str]:
     """Required targets with no `BackupVolume` — the sync has not happened for them."""
     if backup_volumes_doc is None:
         return ["<could not list backupvolumes.longhorn.io>"]
@@ -118,7 +122,9 @@ def pvc_of_backup(backup_volume: dict) -> tuple[str, str] | None:
     return str(namespace), str(pvc)
 
 
-def provisioned_empty(backup_volumes_doc, volumes_doc) -> list[str]:
+def provisioned_empty(
+    backup_volumes_doc: dict | None, volumes_doc: dict | None
+) -> list[str]:
     """Live volumes bound to a backed-up PVC's name that were not created from a backup.
 
     A volume named as its `BackupVolume`'s `spec.volumeName` is the original volume, which only
@@ -161,7 +167,7 @@ def provisioned_empty(backup_volumes_doc, volumes_doc) -> list[str]:
 # ── the runner ──────────────────────────────────────────────────────────────────────────────
 
 
-def _doc(tools: Tools, args: tuple[str, ...]):
+def _doc(tools: Tools, args: tuple[str, ...]) -> dict:
     return cluster_doc(CLUSTER, tools, args)
 
 
@@ -187,7 +193,7 @@ GATES = (
 )
 
 
-def run_gates(tools: Tools = DEFAULT_TOOLS, out=sys.stdout) -> int:
+def run_gates(tools: Tools = DEFAULT_TOOLS, out: TextIO = sys.stdout) -> int:
     """Run every gate in order, print one line per gate, and return the exit code."""
     return gate_runner.run_gates(GATES, RUNBOOK, tools, out=out)
 

@@ -19,6 +19,7 @@ Typical usage example (`host_wait.py`'s, before it ends a landing `deferred`):
     unbuilt = unbuilt_hosts(["daniel-pi"], merge, primary, reads, covers, query, green_at)
 """
 
+from collections.abc import Callable
 from pathlib import Path
 
 from deploy_tools.land_lib.outcome import say
@@ -37,13 +38,13 @@ def package_of(host: str) -> str:
     return f"homelab-{host}"
 
 
-def unbuilt_hosts(
+def unbuilt_hosts[Reads](
     hosts: list[str],
     merge: str,
     primary: Path,
-    reads,
-    covers,
-    query,
+    reads: Reads,
+    covers: Callable[[str, str, Path, Reads], bool],
+    query: Callable[[str, Reads], list[dict]],
     fetched_after: float | None = None,
 ) -> list[str] | None:
     """One sentence for each of `hosts` whose package the builder has not published at `merge`.

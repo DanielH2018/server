@@ -86,13 +86,14 @@ import re
 import statistics
 import subprocess
 import sys as _sys
+from collections.abc import Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 
 from deploy_tools.land_lib.outcome import Verdict
-from dev.ci_slot_cost import job_spans
+from dev.ci_slot_cost import job_times
 from dev.fanout_lib import operator_waits
 from dev.fanout_lib.ci_reruns import NO_RERUN, rerun_fields, rerun_line
 from dev.fanout_lib.review.api import RECORD_NAME, SAVED_FORMAT
@@ -142,7 +143,7 @@ FAILED_VERDICTS = frozenset(
 )
 
 
-def _journal(lines):
+def _journal(lines: Iterable[str]) -> Iterator[tuple[float, str]]:
     """Yield (epoch seconds, message) for each `journalctl -o short-unix` line that parses."""
     for line in lines:
         m = _JOURNAL_LINE.match(line.rstrip("\n"))
@@ -150,7 +151,7 @@ def _journal(lines):
             yield float(m["ts"]), m["msg"]
 
 
-def parse_landings(lines) -> dict[int, dict]:
+def parse_landings(lines: Iterable[str]) -> dict[int, dict]:
     """Every land.sh attempt per PR: first start, last end, and each attempt's verdict and seconds.
 
     The ledger line is written when an attempt ends and carries its `total`, so an attempt's
@@ -181,7 +182,7 @@ def failed_seconds(landings: list[dict]) -> float:
     return sum(x["seconds"] for x in landings if x["verdict"] in FAILED_VERDICTS)
 
 
-def parse_holds(lines) -> dict[int, dict]:
+def parse_holds(lines: Iterable[str]) -> dict[int, dict]:
     """The autolander's longest-held reason per PR, with how long it repeated that reason.
 
     The lander prints one line per PR per pass, so the span from a reason's first line to
@@ -258,20 +259,6 @@ def ci_by_branch(runs: list[WorkflowRun]) -> dict[str, dict]:
     return out
 
 
-def job_times(jobs: list[dict]) -> dict:
-    """One run's longest runner wait and its span, in minutes, from its jobs' timestamps."""
-    spans = job_spans(jobs)
-    if not spans:
-        return {"ci_queue_min": None, "ci_wall_min": None}
-    return {
-        "ci_queue_min": round(max(s["started"] - s["queued"] for s in spans) / 60, 1),
-        "ci_wall_min": round(
-            (max(s["finished"] for s in spans) - min(s["queued"] for s in spans)) / 60,
-            1,
-        ),
-    }
-
-
 def read_job_times(run_id: int) -> dict:
     """`job_times` for one CI run, read from the Actions jobs API."""
     listed = gh_json(
@@ -331,7 +318,14 @@ def waited_hours(stamps: list[dict], merged: float | None) -> dict[str, float]:
 
 
 def join(
-    prs, issues, landings, holds, reviews, ci=None, jobs=None, waits=None
+    prs: list[dict],
+    issues: list[dict],
+    landings: dict[int, dict],
+    holds: dict[int, dict],
+    reviews: dict[int, dict],
+    ci: dict[str, dict] | None = None,
+    jobs: dict[int, dict] | None = None,
+    waits: list[dict] | None = None,
 ) -> list[dict]:
     """One row per merged PR, with every stamp found and the gaps between them.
 
@@ -351,7 +345,8 @@ def join(
         review = reviews.get(n, {})
         landing = landings.get(n, {})
         runs = (ci or {}).get(str(pr.get("headRefName")), {})
-        times = (jobs or {}).get(runs.get("last_run"), {})
+        last_run = runs.get("last_run")
+        times = jobs.get(last_run, {}) if jobs and last_run is not None else {}
         merged_at = _epoch(pr["mergedAt"])
         stamps = {
             "issue_created": created.get(review.get("issue")),
@@ -610,11 +605,11 @@ def main(argv: list[str] | None = None) -> int:
             ids = sorted(r for r in wanted if r)
             for run_id, times in zip(ids, pool.map(read_job_times, ids), strict=True):
                 jobs[run_id] = times
-    issues = gh_json(
+    issues = _objects(gh_json(
         "issue", "list", "--state", "all", "--limit", "2000",
         "--search", f"created:>={(since - ISSUE_LOOKBACK).date().isoformat()}",
         "--json", "number,createdAt",
-    ) or []  # fmt: skip
+    ))  # fmt: skip
     landings = parse_landings(_journal_lines("-t", LEDGER_TAG, since=args.since))
     holds = parse_holds(lander_journal(args.since))
     directories = list(args.review_dir or [REVIEW_DIR])

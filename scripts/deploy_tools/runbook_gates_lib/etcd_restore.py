@@ -57,6 +57,7 @@ import os
 import sys
 import time
 from pathlib import Path as _Path
+from typing import TextIO
 
 
 from deploy_tools.runbook_gates_lib import gate_runner
@@ -170,7 +171,7 @@ def unusable_snapshot_name(name: str) -> list[str]:
     return []
 
 
-def snapshot_not_restorable(name: str, doc) -> list[str]:
+def snapshot_not_restorable(name: str, doc: dict | None) -> list[str]:
     """Why the cluster's `ETCDSnapshotFile` for `name` does not clear a restore.
 
     Unknown and not-`readyToUse` are separate offenders. An unknown name lists what the
@@ -242,7 +243,7 @@ def run_gates(
     homelab_dir: str | None = None,
     now: float | None = None,
     tools: Tools = DEFAULT_TOOLS,
-    out=sys.stdout,
+    out: TextIO = sys.stdout,
     only: int | None = None,
 ) -> int:
     """Run the gates in order, print one line per gate, and return the exit code.

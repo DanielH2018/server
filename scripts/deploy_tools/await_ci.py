@@ -30,6 +30,8 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from collections.abc import Callable
+from collections.abc import Set as AbstractSet
 from functools import partial
 
 from lib import gh_rate_limit
@@ -112,10 +114,12 @@ class RateLimitedError(Exception):
         super().__init__(f"GitHub rate limit; the quota frees in {wait_s}s")
 
 
-def _unless_rate_limited(read):
+def _unless_rate_limited[T](
+    read: Callable[[str], list[T]],
+) -> Callable[[str], list[T]]:
     """`read`, raising `RateLimitedError` in place of a rate-limit `HTTPError`."""
 
-    def checked(sha: str) -> list:
+    def checked(sha: str) -> list[T]:
         try:
             return read(sha)
         except urllib.error.HTTPError as exc:
@@ -201,7 +205,10 @@ def _github_pages(path: str, key: str) -> list[dict]:
 
 
 def verdict_for(
-    sha: str, fetch=fetch_check_runs, required=None, suites=None
+    sha: str,
+    fetch: Callable[[str], list[CheckRun]] = fetch_check_runs,
+    required: frozenset[str] | set[str] | None = None,
+    suites: Callable[[str], list[CheckSuite]] | None = None,
 ) -> CIVerdict:
     """One SHA's verdict. An unreachable API reads as PENDING.
 
@@ -239,7 +246,11 @@ def _is_ancestor(a: str, b: str) -> bool:
     return git("merge-base", "--is-ancestor", a, b, check=False).returncode == 0
 
 
-def resolve_sha(sha: str, fetch_tip=_fetch_tip, is_ancestor=_is_ancestor) -> str:
+def resolve_sha(
+    sha: str,
+    fetch_tip: Callable[[], str] = _fetch_tip,
+    is_ancestor: Callable[[str, str], bool] = _is_ancestor,
+) -> str:
     """The SHA whose check-runs actually carry a verdict for `sha`.
 
     Two merges in quick succession cancel the first run, so a commit whose merge was
@@ -260,7 +271,9 @@ def resolve_sha(sha: str, fetch_tip=_fetch_tip, is_ancestor=_is_ancestor) -> str
     return sha
 
 
-def _has_only_no_verdict_conclusions(runs: list[CheckRun], required) -> bool:
+def _has_only_no_verdict_conclusions(
+    runs: list[CheckRun], required: AbstractSet[str]
+) -> bool:
     """True when every required run that exists finished with no verdict.
 
     This is the trigger for following the tip. It deliberately returns False when no
@@ -272,7 +285,7 @@ def _has_only_no_verdict_conclusions(runs: list[CheckRun], required) -> bool:
 
 
 def _cancelled_before_any_run_registered(
-    runs: list[CheckRun], suites: list[CheckSuite], required
+    runs: list[CheckRun], suites: list[CheckSuite], required: AbstractSet[str]
 ) -> bool:
     """True when no required run exists and CI already finished with no verdict.
 
@@ -291,7 +304,9 @@ def _cancelled_before_any_run_registered(
 
 
 def _no_verdict_will_ever_arrive(
-    target: str, runs: list[CheckRun], fetch_suites
+    target: str,
+    runs: list[CheckRun],
+    fetch_suites: Callable[[str], list[CheckSuite]],
 ) -> bool:
     required = required_contexts()
     if _has_only_no_verdict_conclusions(runs, required):
@@ -319,7 +334,9 @@ def _descendants(sha: str) -> list[str]:
     return out.split()
 
 
-def _push_was_dropped(runs: list[CheckRun], suites: list[CheckSuite], required) -> bool:
+def _push_was_dropped(
+    runs: list[CheckRun], suites: list[CheckSuite], required: AbstractSet[str]
+) -> bool:
     """True when GitHub Actions has registered nothing at all for the SHA.
 
     Only an Actions suite counts. Another app's suite (gitguardian, renovate) says nothing
@@ -332,7 +349,9 @@ def _push_was_dropped(runs: list[CheckRun], suites: list[CheckSuite], required) 
 
 
 def descendant_verdict(
-    sha: str, fetch=fetch_check_runs, descendants=_descendants
+    sha: str,
+    fetch: Callable[[str], list[CheckRun]] = fetch_check_runs,
+    descendants: Callable[[str], list[str]] = _descendants,
 ) -> tuple[str, CIVerdict]:
     """(descendant, verdict) for the nearest descendant of `sha` whose CI has finished.
 
@@ -363,9 +382,9 @@ def descendant_verdict(
 def green_after(
     sha: str,
     red: str,
-    fetch=fetch_check_runs,
-    descendants=_descendants,
-    fetch_suites=fetch_check_suites,
+    fetch: Callable[[str], list[CheckRun]] = fetch_check_runs,
+    descendants: Callable[[str], list[str]] = _descendants,
+    fetch_suites: Callable[[str], list[CheckSuite]] = fetch_check_suites,
 ) -> tuple[str, str]:
     """(green, pending) for the descendants of `sha` after its red one `red`.
 
@@ -408,7 +427,10 @@ def green_after(
 
 
 def _never_gets_a_verdict(
-    sha: str, runs: list[CheckRun], fetch_suites, newest: bool
+    sha: str,
+    runs: list[CheckRun],
+    fetch_suites: Callable[[str], list[CheckSuite]],
+    newest: bool,
 ) -> bool:
     """True when `sha`'s CI finished with no verdict, or, unless `newest`, never ran at all."""
     if _no_verdict_will_ever_arrive(sha, runs, fetch_suites):
@@ -423,10 +445,10 @@ def _never_gets_a_verdict(
 
 def run_less_tip(
     sha: str,
-    fetch=fetch_check_runs,
-    fetch_suites=fetch_check_suites,
-    descendants=_descendants,
-    fetch_tip=_fetch_tip,
+    fetch: Callable[[str], list[CheckRun]] = fetch_check_runs,
+    fetch_suites: Callable[[str], list[CheckSuite]] = fetch_check_suites,
+    descendants: Callable[[str], list[str]] = _descendants,
+    fetch_tip: Callable[[], str] = _fetch_tip,
 ) -> str:
     """The master tip, when GitHub registered no CI for `sha` or any commit after it; else "".
 
@@ -456,7 +478,11 @@ def run_less_tip(
     return chain[-1]
 
 
-def _is_run_less(sha: str, fetch, fetch_suites) -> bool:
+def _is_run_less(
+    sha: str,
+    fetch: Callable[[str], list[CheckRun]],
+    fetch_suites: Callable[[str], list[CheckSuite]],
+) -> bool:
     """True when GitHub Actions registered nothing for `sha`; False when a read fails."""
     try:
         return _push_was_dropped(fetch(sha), fetch_suites(sha), required_contexts())
@@ -471,17 +497,17 @@ def _promote_command(sha: str) -> str:
     )
 
 
-def _tip_of(sha: str, descendants) -> str:
+def _tip_of(sha: str, descendants: Callable[[str], list[str]]) -> str:
     """The newest commit in `sha`'s descendant chain, or `sha` when it has none."""
     chain = descendants(sha)
     return chain[-1] if chain else sha
 
 
-def _read_once(read):
+def _read_once[T](read: Callable[[str], list[T]]) -> Callable[[str], list[T]]:
     """`read`, remembering each SHA's answer. A read that raises is not remembered."""
-    answers: dict[str, list] = {}
+    answers: dict[str, list[T]] = {}
 
-    def once(sha: str) -> list:
+    def once(sha: str) -> list[T]:
         if sha not in answers:
             answers[sha] = read(sha)
         return answers[sha]
@@ -493,15 +519,15 @@ def wait(
     sha: str,
     timeout_s: int,
     interval_s: int,
-    sleep=time.sleep,
-    clock=time.monotonic,
-    fetch=fetch_check_runs,
-    fetch_suites=fetch_check_suites,
-    descendants=_descendants,
-    fetch_tip=_fetch_tip,
+    sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
+    fetch: Callable[[str], list[CheckRun]] = fetch_check_runs,
+    fetch_suites: Callable[[str], list[CheckSuite]] = fetch_check_suites,
+    descendants: Callable[[str], list[str]] = _descendants,
+    fetch_tip: Callable[[], str] = _fetch_tip,
     walk_descendants: bool = True,
-    read_quota=_read_quota,
-    on_runs=lambda runs: None,
+    read_quota: Callable[[str], object] = _read_quota,
+    on_runs: Callable[[list[CheckRun]], None] = lambda runs: None,
 ) -> tuple[int, str]:
     """(exit code, message). Polls until pass/fail or the budget elapses.
 
@@ -670,7 +696,11 @@ def wait(
             gh_rate_limit.sleep_until_reset(exc.quota, pause, sleep, read_quota)
 
 
-def main(argv: list[str] | None = None, wait=wait, token=lookup_token) -> int:
+def main(
+    argv: list[str] | None = None,
+    wait: Callable[..., tuple[int, str]] = wait,
+    token: Callable[[], str | None] = lookup_token,
+) -> int:
     """Parse args, wait for the SHA's CI verdict, and print it.
 
     Exits with the code `wait` returns (see the module docstring's Exit codes), or 2

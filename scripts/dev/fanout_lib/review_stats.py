@@ -18,6 +18,7 @@ Usage::
 import json
 import re
 from collections import Counter
+from collections.abc import Sequence
 from pathlib import Path
 
 
@@ -91,7 +92,7 @@ def _counts(counts: dict) -> str:
     return ", ".join(f"{k} {v}" for k, v in sorted(counts.items())) or "none"
 
 
-def main(argv=None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     p = ArgumentParser(
         prog="fanout.py stats",
         description=(__doc__ or "").partition("\n")[0],

@@ -8,8 +8,8 @@ mean not settled. A reconcile that passed without running the project, such as w
 masked, reads as an older SHA here, which `homelab_host_reconcile_ok` cannot see.
 """
 
+from collections.abc import Callable, Mapping
 from pathlib import Path
-
 
 from deploy_tools.land_lib.outcome import say
 
@@ -17,13 +17,20 @@ COMPOSE_ROOT = "root/usr/lib/homelab/compose/"
 UP_RESULT = "homelab_compose_up_result"
 
 
-def touches_compose(old, new) -> bool:
+def touches_compose(old: Mapping[str, object], new: Mapping[str, object]) -> bool:
     """Whether two rendered host trees differ under the compose project's directory."""
     keys = {k for k in (*old, *new) if k.startswith(COMPOSE_ROOT)}
     return any(old.get(k) != new.get(k) for k in keys)
 
 
-def compose_settled(host: str, merge: str, primary: Path, reads, covers, query) -> bool:
+def compose_settled[Reads](
+    host: str,
+    merge: str,
+    primary: Path,
+    reads: Reads,
+    covers: Callable[[str, str, Path, Reads], bool],
+    query: Callable[[str, Reads], list[dict]],
+) -> bool:
     """Whether `host`'s last compose run passed at `merge` or a descendant.
 
     Args:

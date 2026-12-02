@@ -49,6 +49,7 @@ the same bytes.
 """
 
 import json
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -92,7 +93,7 @@ class Row:
     tree: bool
 
 
-def parent_dirs(paths) -> set[str]:
+def parent_dirs(paths: Iterable[str]) -> set[str]:
     """Every directory that holds one of `paths`, the repository root included as `""`."""
     found = {""}
     for path in paths:
@@ -200,7 +201,7 @@ def dump(table: Table, path: Path = TABLE_PATH) -> None:
     """Write `table` to `path`, one pair per line so a refresh diffs by line."""
     names = sorted(table.rows)
 
-    def lines(items) -> str:
+    def lines(items: list[list]) -> str:
         body = ",\n".join(json.dumps(item, separators=(",", ":")) for item in items)
         return f"[\n{body}\n]" if items else "[]"
 

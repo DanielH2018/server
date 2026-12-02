@@ -294,6 +294,10 @@ extend-exclude = [
 #   signature must accept, such as a callback's or a table row's, takes a leading underscore,
 #   which the rule skips. Test paths are exempt below, because a fake mirrors the signature of
 #   what it replaces.
+# - ANN001 / ANN201 / ANN202 / ANN204: an unannotated parameter or return is one neither ty
+#   nor pyright checks a caller against. Production code only, and only in the directories the
+#   typing pass has annotated so far; the per-file-ignores below name the rest. A slice that
+#   annotates a directory takes it out of that list.
 #
 # DECIDED: BLE001 and ARG005 stay off. A lambda with an unused argument is a callback. The
 # blind excepts outside tests sit at boundaries built not to crash, which are the hooks, the
@@ -321,7 +325,7 @@ select = [
   "PT011", "PT012", "RUF043",
   "PLE", "T10", "PIE794", "PIE796", "PIE800", "PIE804",
   "RUF006", "RUF009", "RUF018", "RUF024", "RUF034",
-  "ANN401",
+  "ANN001", "ANN201", "ANN202", "ANN204", "ANN401",
   "ARG001", "ARG002",
   "D205", "D415", "D212", "D209", "D210",
 ]
@@ -341,9 +345,12 @@ select = [
 
 # The test-module exemption from two layout rules is load-bearing: removing it turns the gate into a
 # wall of errors.
-"**/tests/**" = ["D205", "D209", "ARG001", "ARG002"]
-"**/test_*.py" = ["D205", "D209", "ARG001", "ARG002"]
-"**/conftest.py" = ["D205", "D209", "ARG001", "ARG002"]
+"**/tests/**" = ["D205", "D209", "ARG001", "ARG002", "ANN001", "ANN201", "ANN202", "ANN204"]
+"**/test_*.py" = ["D205", "D209", "ARG001", "ARG002", "ANN001", "ANN201", "ANN202", "ANN204"]
+"**/conftest.py" = ["D205", "D209", "ARG001", "ARG002", "ANN001", "ANN201", "ANN202", "ANN204"]
+
+# The directories the typing pass has not reached yet.
+"!scripts/{deploy_tools,dev}/**" = ["ANN001", "ANN201", "ANN202", "ANN204"]
 
 [tool.ruff.lint.pyflakes]
 # Modules imported only to put an out-of-tree directory on `sys.path`; each docstring says which.
