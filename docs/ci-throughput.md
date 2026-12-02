@@ -426,7 +426,8 @@ to 197 s on push, because `Build the test image for this release` took 46 s agai
 job waits on for about 10 s. A batch's pull-request run with a host change outside a burst
 should therefore last about as long as the push runs, 280 to 318 s. That figure is a
 projection, because no batch pull-request run in the window had a host change. The 336 s
-left on run 46556565495 shows that a slow test-image build alone can still miss the target. Three changes would shorten
+left on run 46556565495 shows that a slow test-image build alone can still miss the target
+([#10801](https://github.com/DanielH2018/server/issues/10801)). Three changes would shorten
 the burst's runs, and each weakens something. The choice is the operator's
 ([#10783](https://github.com/DanielH2018/server/issues/10783)).
 
