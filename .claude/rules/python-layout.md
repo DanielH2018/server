@@ -124,6 +124,16 @@ accept, one it must reject. Without the rejecting half there is no evidence it c
 `scripts/validate/tests/renders/test_render_compose.py` is the worked example: name the
 pair `..._is_clean` / `..._is_flagged`.
 
+## A pure-logic fix gets a property test
+
+A fix to a function that decides its result from its inputs alone, such as a parser, a plan, a
+date window or a verdict, adds a Hypothesis property over the class of input the bug came
+from. `scripts/dev/fanout_lib/brief.py:PROPERTY_RULE` holds the wording that fan-out briefs
+and the reviewer read. The module is `test_<subject>_properties.py` beside the function's
+other tests. `tests/hypothesis_profiles.py` owns every setting: PR CI draws a fixed set of
+examples, and the nightly sweep a larger random one. The `property-tests-take-their-settings-from-the-profile`
+row of `scripts/tests/test_census_rows_test_modules.py` refuses `derandomize=` anywhere else.
+
 ## A check that finds its subject by pattern names a member it must find
 
 A guard that globs for its files returns an EMPTY set once they are renamed or moved, and an
