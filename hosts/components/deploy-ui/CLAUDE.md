@@ -85,75 +85,84 @@ The daemon runs outside the venv. The unit renders `DEPLOY_UI_TREE_LOCK` from
 
 ## Landing queue
 
-The *Landing queue* table opens the page. It reads each landing's state record, the file
-`scripts/deploy_tools/land_lib/transitions.py` rewrites at each change of state, and nothing on
-it comes from a log sentence. The records sit in `/run/lock/homelab-land-line/` on daniel-box,
-the turn host, and a landing on daniel-server writes its record there through ssh, so the
-table shows the landings of both hosts. `files/deploy_ui_lib/deploy_ui_states.py` reads them,
-and `/api/inflight` carries them as `landings`. The page renders the table from the in-flight
-poll, so it adds no request, and it makes no GitHub call beyond the cached PR title.
+The *Landing queue* table opens the page. land_lib owns every fact on it, and the daemon
+asks for them with one read verb, `land.sh --status`, which prints one compact JSON object
+(`scripts/deploy_tools/land_lib/status.py`). The verb reads each landing's state record, the
+file `scripts/deploy_tools/land_lib/transitions.py` rewrites at each change of state, and
+nothing on the table comes from a log sentence. The records sit in
+`/run/lock/homelab-land-line/` on daniel-box, the turn host, and a landing on daniel-server
+writes its record there through ssh, so the table shows the landings of both hosts. The verb
+only reads, and off the turn host it refuses rather than print an empty queue
+(`scripts/deploy_tools/tests/land/test_land_status.py::test_status_off_the_turn_host_refuses_rather_than_read_an_empty_line_is_flagged`).
 
-- **Each row** is one PR's newest record: its state, by the label `STATE_LABELS` gives it, the
-  time in that state, the states it passed through, and its progress (`done`/`total` `what`).
+`hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_states.py:StatusReader` runs the verb in the primary checkout
+and caches one read for `status_cache_s`, 5 s, so the in-flight panel, the Changes table and
+the landing viewer share it
+(`hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_one_status_read_answers_every_panel_within_its_cache_is_clean`).
+On daniel-box the verb takes 0.3 to 0.5 s, nearly all of it Python's start-up.
+The read carries each state's `since`, and the daemon counts the time in a state from its own
+clock, so a cached read does not stop the page's counters
+(`hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_a_cached_read_still_counts_each_landings_time_in_state_is_clean`).
+`/api/inflight` carries the read as `landings`, `turn`, `ended` and `stages`. The page renders
+the table from the in-flight poll, so it adds no request, and it makes no GitHub call beyond
+the cached PR title.
+
+- **Each row** is one PR's newest record: its state, by the label `scripts/deploy_tools/land_lib/status.py:LABELS` gives it,
+  the time in that state, the states it passed through, and its progress (`done`/`total`
+  `what`).
   A landing in `yielded` also shows the record's `reason`, what it gave the turn back to wait
   for, such as the serial landing's PR or the seconds to a quota's reset
   (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_stepped_out_landing_shows_what_it_waits_for_in_its_row_and_card_is_clean`).
   The *Changes* row and `probe.py landing` name it too. A record without the field reads as
   no reason.
-  `STATE_LABELS` holds a label for every member of `scripts/deploy_tools/land_lib/core/landing_state.py:State`
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_every_landing_state_has_a_label_is_clean`),
-  and a state it does not know renders by its raw name
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_a_state_the_page_does_not_know_renders_by_its_raw_name_is_flagged`).
+  `LABELS` holds a label for every member of
+  `scripts/deploy_tools/land_lib/core/landing_state.py:State`
+  (`scripts/deploy_tools/tests/land/test_land_status.py::test_every_landing_state_has_a_label_is_clean`), and a state it does not know reads
+  by its raw name (`scripts/deploy_tools/tests/land/test_land_status.py::test_a_state_this_code_does_not_know_reads_by_its_raw_name_is_flagged`).
   A record that names its verdict, or that is older than a day, is not shown, and a PR landed
   by two users shows the newer record
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_the_newest_record_of_a_pr_wins_and_a_verdict_leaves_the_queue_is_flagged`).
+  (`scripts/deploy_tools/tests/land/test_land_status.py::test_the_newest_record_of_a_pr_wins_and_a_verdict_leaves_the_queue_is_flagged`).
 - **The order** is the landing that holds the turn, then each waiting landing with its
   position, then the landings that stepped out, then the rest
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_inflight_lists_both_hosts_landings_with_state_progress_and_queue_is_clean`).
+  (`scripts/deploy_tools/tests/land/test_land_status.py::test_landings_of_both_hosts_carry_state_progress_and_queue_is_clean`).
   The newest of `queued`, `holding`, `yielded`, `no-turn`, `rejoining` and `merged` in a
   record's history places it: `holding` holds the turn, `queued` waits and `yielded` stepped
   out. A landing in `ahead` keeps the place its `queued` gave it. The waiting rank by the
   ticket of their place in the line, the time each first asked, because the turn goes to the
   oldest ticket (`scripts/deploy_tools/land_lib/core/queue_machine.py:schedule`). A landing
   back from a step-out keeps its ticket, so it ranks above landings that entered `queued`
-  before it
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_waiting_landings_rank_by_their_ticket_in_the_line_is_clean`).
+  before it (`scripts/deploy_tools/tests/land/test_land_status.py::test_waiting_landings_rank_by_their_ticket_in_the_line_is_clean`).
   A landing with no place, or a place the reader cannot read, ranks by the time it entered
-  `queued`
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_waiting_landings_rank_by_when_they_queued_then_the_stepped_out_is_clean`).
+  `queued` (`scripts/deploy_tools/tests/land/test_land_status.py::test_waiting_landings_rank_by_when_they_queued_then_the_stepped_out_is_clean`).
 - **A landing that died** shows `died`, leaves the queue and sorts last. A record's pid
   belongs to the host that wrote it. A daniel-box landing is alive while its pid is in
-  `/proc`
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_a_landing_whose_process_is_gone_here_leaves_the_queue_is_flagged`).
+  `/proc` (`scripts/deploy_tools/tests/land/test_land_status.py::test_a_landing_whose_process_is_gone_here_leaves_the_queue_is_flagged`).
   A daniel-server landing is alive while its `homelab-land-pr-<n>.lock` on daniel-box is
   held, because it holds that lock over ssh and daniel-box frees it once the heartbeat stops
   (`scripts/deploy_tools/land_lib/pr_lock.py`). A free PR lock does not prove it died: a
   landing goes on without the lock when it cannot take it or its ssh session ends. So that
   row shows `liveness unknown` (`alive: null`), leaves the numbered queue so it cannot push
   a live waiter down, and sorts between the live and the died
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_a_landing_on_another_host_without_its_pr_lock_is_unknown_not_dead_is_flagged`).
-- **Any user can create a file in the line's directory**, so the reader opens a record
+  (`scripts/deploy_tools/tests/land/test_land_status.py::test_a_landing_on_another_host_without_its_pr_lock_is_unknown_not_dead_is_flagged`).
+- **Any user can create a file in the line's directory**, so the verb opens a record
   without following a link or blocking, reads only a regular file of at most
   `MAX_RECORD_BYTES`, and skips one that does not decode
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_a_link_a_fifo_or_undecodable_bytes_at_a_records_name_is_skipped_is_flagged`).
+  (`scripts/deploy_tools/tests/land/test_land_status.py::test_a_link_a_fifo_or_undecodable_bytes_at_a_records_name_is_skipped_is_flagged`).
 - **The turn's locks** show above the table as gauges: the turn lock, the serial lock and the
   PR in `homelab-land-serial.holder` while that PR's own lock is held, and the slots in use,
-  all from `/proc/locks` (`turn`;
-  `hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_turn_locks_name_the_serial_holder_and_count_the_slots_is_clean`).
-  The daemon cannot import land_lib, so the file names are copies, held to land_lib's by
-  `hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_the_lock_names_are_land_libs_is_clean`.
+  all from `/proc/locks` through `serial_lock.lock_held` (`turn`;
+  `scripts/deploy_tools/tests/land/test_land_status.py::test_turn_locks_name_the_serial_holder_and_count_the_slots_is_clean`).
 - **The `next` grant** is the lock `homelab-land-next.lock`, and its holder is the live
   landing in `ahead`: a waiting draft whose batch's CI run started before its turn
   (`scripts/deploy_tools/land_lib/next_grant.py`). The lock's pid can be an ssh session's, so
   the state names the PR, and a held lock with no landing in `ahead` reads as held by no PR
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_the_next_lock_names_the_landing_whose_run_started_ahead_is_clean`).
+  (`scripts/deploy_tools/tests/land/test_land_status.py::test_the_next_lock_names_the_landing_whose_run_started_ahead_is_clean`).
   `turn.batch` is the holder's record `tip.<uid>`: the PRs its run tests. It counts only
   while the PR it names holds the turn, because a dead holder's record stays behind
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_a_free_next_lock_names_no_holder_and_a_stale_tip_no_batch_is_flagged`).
-- **The pipeline view** sits between the gauges and the table. `STAGES` in
-  `files/deploy_ui_lib/deploy_ui_states.py` groups every state into one of four stages,
-  before the turn, in the turn, after the merge and ended
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_every_landing_state_is_in_exactly_one_stage_is_clean`).
+  (`scripts/deploy_tools/tests/land/test_land_status.py::test_a_free_next_lock_names_no_holder_and_a_stale_tip_no_batch_is_flagged`).
+- **The pipeline view** sits between the gauges and the table. `scripts/deploy_tools/land_lib/status.py:STAGES` groups
+  every state into one of four stages, before the turn, in the turn, after the merge and
+  ended (`scripts/deploy_tools/tests/land/test_land_status.py::test_every_landing_state_is_in_exactly_one_stage_is_clean`).
   `/api/inflight` carries them as `stages`, and the page draws one lane per stage, one row
   per state and a card per landing. The `ahead` row comes before `queued`, because
   `queue_machine` grants `next` only to the oldest ticket outside the holder's batch, so that
@@ -162,14 +171,20 @@ poll, so it adds no request, and it makes no GitHub call beyond the cached PR ti
   state no stage names gets a lane of its own, by its raw name
   (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_the_pipeline_shows_each_landing_in_its_stage_with_the_pair_overlapping_is_clean`).
   A landing that ended within `ENDED_SHOWN_S` shows in the ended lane, coloured by the tone
-  `VERDICT_HINTS` gives its verdict; `/api/inflight` carries them as `ended`
+  `scripts/deploy_tools/land_lib/outcome.py:HINTS` gives its verdict; `/api/inflight` carries
+  them as `ended`
   (`hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_a_landing_that_ended_in_the_last_hour_shows_toned_by_its_verdict_is_clean`).
   The page has no gauge for the CI jobs in flight, because only a GitHub call can count
   them ([#10772](https://github.com/DanielH2018/server/issues/10772)).
-- A records directory or a record that cannot be read sets `landings_unavailable`, which the
-  page shows in red, and leaves the rest of the panel up, because `cancel` reads the panel for
-  its pids
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_an_unreadable_record_is_named_and_the_others_still_show_is_flagged`).
+- **A read that fails** sets `landings_unavailable`, which the page shows in red, with
+  `turn` null and no gauge, and leaves the rest of the panel up, because `cancel` reads the
+  panel for its pids
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_a_failed_status_read_is_named_and_leaves_the_runs_up_is_flagged`,
+  `hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_failed_status_read_shows_its_reason_and_no_lock_gauges_is_flagged`).
+  A primary checkout older than the host package's daemon has no `--status`, and its read
+  fails the same way. A record the verb cannot read is counted in `landings_unavailable`,
+  and the other rows still show
+  (`scripts/deploy_tools/tests/land/test_land_status.py::test_an_unreadable_record_is_named_and_the_others_still_show_is_flagged`).
   A landing writes its record with the writer's umask, so a record another user leaves at
   `0660` is one the daemon's user cannot read.
 - A daniel-box landing's row links its log, joined to its `land` row by PR number: the record's
@@ -211,13 +226,15 @@ The newest source decides a change's stage. A live landing beats a running batch
 review batch's unit stays active through its own landing. A running batch beats a verdict
 older than its phase, because the pipeline resumes the implementer after some verdicts.
 
-The daemon cannot import land_lib or fanout_lib, so the landing states and the `next` actions
-are copies. The deploying stage is the *after the merge* stage of the pipeline view's
-`STAGES`, and every state before it is landing. A test holds the `next` labels to
-`scripts/deploy_tools/land_lib/outcome.py:Next`
-(`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_every_stage_and_state_name_the_page_shows_is_its_owners_is_clean`).
-The review phase is the literal the review pipeline writes, which the fan-out's own tests
-assert
+The landing states and the `next` actions come from the `land.sh --status` read. A landing
+in the *after the merge* stage of the pipeline view's `STAGES` is deploying, which the read
+marks as `merged`, and every state before it is landing
+(`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_landing_past_its_merge_is_in_the_deploying_stage_is_clean`).
+The read names each `next` action's words, from
+`scripts/deploy_tools/land_lib/outcome.py:NEXT_LABELS`
+(`scripts/deploy_tools/tests/land/test_land_status.py::test_every_verdict_has_a_hint_and_every_next_action_a_label_is_clean`).
+The daemon cannot import fanout_lib, so the review phase is a copy: the literal the review
+pipeline writes, which the fan-out's own tests assert
 (`scripts/dev/tests/fanout_review/test_fanout_review_second_round.py::test_a_medium_leftover_gets_a_second_fix_and_delta_review_that_can_clear_it`).
 The batch states are shown as `fanout.py board` names them, and the daemon branches only on its
 `running` flag. The page renders the names the daemon sends and holds no list of its own.
@@ -309,10 +326,10 @@ named like a landing log, and regular files rather than symlinks:
   foreground landing's stdout is a terminal, which fails the regular-file check.
 
 A landing run as the `claude` user logs under that user's directories, which the daemon
-cannot read, so it does not appear. `VERDICT_HINTS` gives each verdict a tone and a next step,
-and a test pins its keys to `scripts/deploy_tools/land_lib/outcome.py:VERDICTS`, because the
-daemon cannot import land_lib
-(`hosts/components/deploy-ui/tests/test_deploy_ui_landings.py::test_every_land_verdict_has_a_hint_is_clean`).
+cannot read, so it does not appear. `scripts/deploy_tools/land_lib/outcome.py:HINTS` gives each
+verdict a tone and a next step, and the viewer takes them from the cached `land.sh --status`
+read (`scripts/deploy_tools/tests/land/test_land_status.py::test_every_verdict_has_a_hint_and_every_next_action_a_label_is_clean`). While
+that read fails, every verdict shows as a warning with no next step.
 
 ## Game servers
 

@@ -1,18 +1,20 @@
-"""The landing queue from the state records, written by land_lib's own record writer."""
+"""The landing queue the daemon serves, from what land_lib's own `--status` read prints.
+
+The stubbed `land.sh --status` runs `land_lib.status.read` over state records that land_lib's
+own record writer wrote, so the daemon parses its owner's real output.
+"""
 
 import json
-import os
 import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass
 
 import pytest
-from deploy_tools.land_lib import line, next_grant, serial_lock, slots, turn
+from deploy_tools.land_lib import line, status
 from deploy_tools.land_lib.core.landing_state import State
 from deploy_tools.land_lib.transitions import CHECKS, Transitions
 
 import deploy_ui
-from deploy_ui_lib import deploy_ui_reads as reads
 from deploy_ui_lib import deploy_ui_states as states
 
 NOW = 1_764_300_000.0
@@ -46,15 +48,48 @@ def _landing(directory, pr, host, entered):
     return writer
 
 
+class StatusRun:
+    """`subprocess.run` that answers `land.sh --status` from land_lib's read of `lock_dir`.
+
+    Attributes:
+        calls: how many `--status` reads ran.
+        fails: an exit code to answer the read with instead, or 0.
+    """
+
+    def __init__(self, lock_dir) -> None:
+        self.lock_dir, self.calls, self.fails = lock_dir, 0, 0
+
+    def __call__(self, argv, **_kw) -> subprocess.CompletedProcess:
+        if tuple(argv) != states.STATUS:
+            return subprocess.CompletedProcess(
+                argv, 0, "[]" if argv[0] == "gh" else "", ""
+            )
+        self.calls += 1
+        if self.fails:
+            return subprocess.CompletedProcess(argv, self.fails, "", "no /proc/locks")
+        found = status.read(self.lock_dir, "daniel-box", NOW)
+        return subprocess.CompletedProcess(argv, 0, json.dumps(found), "")
+
+
 @pytest.fixture
 def lock_dir(tmp_path):
-    (tmp_path / "proc_locks").write_text("")
     (tmp_path / "run_lock").mkdir()
     return tmp_path / "run_lock"
 
 
 @pytest.fixture
-def app(tmp_path, lock_dir):
+def records(lock_dir):
+    return lock_dir / line.DIR.name
+
+
+@pytest.fixture
+def clock():
+    return {"now": NOW}
+
+
+@pytest.fixture
+def app(tmp_path, lock_dir, clock):
+    (tmp_path / "proc_locks").write_text("")
     cfg = deploy_ui.Config(
         repo=tmp_path,
         log_dir=tmp_path / "logs",
@@ -63,310 +98,84 @@ def app(tmp_path, lock_dir):
         tree_lock=tmp_path / "tree.lock",
         proc_locks=tmp_path / "proc_locks",
         cli_log_dir=tmp_path / "cli",
-        land_locks=lock_dir,
-        hostname="daniel-box",
     )
-    ok = subprocess.CompletedProcess([], 0, "", "")
-    return deploy_ui.App(cfg, run=lambda argv, **kw: ok, now=lambda: NOW)
+    return deploy_ui.App(cfg, run=StatusRun(lock_dir), now=lambda: clock["now"])
 
 
-def test_inflight_lists_both_hosts_landings_with_state_progress_and_queue_is_clean(
-    app, lock_dir
+def _inflight(app) -> dict:
+    return json.loads(app.get("/api/inflight")[1])
+
+
+def test_inflight_serves_the_status_reads_landings_with_their_time_in_state_is_clean(
+    app, records
 ):
     # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
-    records = lock_dir / states.LINE_DIR_NAME
     holder = _landing(
         records,
         "101",
         "daniel-box",
-        [
-            (State.QUEUED, NOW - 300),
-            (State.HOLDING, NOW - 200),
-            (State.TESTING, NOW - 90),
-        ],
+        [(State.QUEUED, NOW - 300), (State.HOLDING, NOW - 200)],
     )
     holder.progress(4, 11, CHECKS)
-    _landing(records, "202", "daniel-server", [(State.QUEUED, NOW - 60)])
-    remote_lock = lock_dir / states.PR_LOCK.format(pr="202")
-    remote_lock.touch()
-    maj, mnr, ino = reads.lock_key(str(remote_lock))
-    (lock_dir.parent / "proc_locks").write_text(
-        f"9: FLOCK  ADVISORY  WRITE 4242 {maj:02x}:{mnr:02x}:{ino} 0 EOF\n"
-    )
-    got = [
-        {k: row[k] for k in ("pr", "host", "state", "in_state_s", "progress", "queue")}
-        | {"position": row["position"], "passed": [h["state"] for h in row["history"]]}
-        for row in json.loads(app.get("/api/inflight")[1])["landings"]
+    _landing(records, "202", "daniel-box", [(State.QUEUED, NOW - 60)])
+    got = _inflight(app)
+    assert [
+        (r["pr"], r["label"], r["queue"], r["position"], r["in_state_s"])
+        for r in got["landings"]
+    ] == [
+        ("101", "Holding the turn", "turn", None, 200),
+        ("202", "Queued", "waiting", 1, 60),
     ]
-    assert got == [
-        {
-            "pr": "101",
-            "host": "daniel-box",
-            "state": "testing",
-            "in_state_s": 90,
-            "progress": {"done": 4, "total": 11, "what": CHECKS},
-            "queue": "turn",
-            "position": None,
-            "passed": ["queued", "holding"],
-        },
-        {
-            "pr": "202",
-            "host": "daniel-server",
-            "state": "queued",
-            "in_state_s": 60,
-            "progress": None,
-            "queue": "waiting",
-            "position": 1,
-            "passed": [],
-        },
-    ]
+    assert got["landings"][0]["progress"] == {"done": 4, "total": 11, "what": CHECKS}
+    assert got["turn"]["slots"]["of"] == 6
+    assert [s["name"] for s in got["stages"]] == [name for name, _ in status.STAGES]
 
 
-def test_a_stepped_out_landings_row_names_what_it_gave_the_turn_back_for_is_clean(
-    tmp_path,
+def test_one_status_read_answers_every_panel_within_its_cache_is_clean(app):
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    _inflight(app)
+    app.change_view.changes()
+    app.get("/api/landings")
+    assert app.run.calls == 1
+
+
+def test_a_read_older_than_its_cache_runs_again_is_flagged():
+    calls = []
+    reader = states.StatusReader(lambda *_a, **_k: calls.append(1) or "{}", 0)
+    reader()
+    reader()
+    assert len(calls) == 2
+
+
+def test_a_cached_read_still_counts_each_landings_time_in_state_is_clean(
+    app, records, clock
 ):
     # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
-    reason = "to wait in line for PR #77's serial landing to end"
-    _landing(tmp_path, "40", "daniel-box", [(State.HOLDING, NOW - 90)]).enter(
-        State.YIELDED, reason
-    )
-    _landing(tmp_path, "10", "daniel-box", [(State.QUEUED, NOW - 50)])
-    rows = states.landing_rows(
-        states.read_records(tmp_path, NOW).records, NOW, "daniel-box", tmp_path, {}
-    )
-    assert [(r.pr, r.queue, r.reason) for r in rows] == [
-        ("10", "waiting", ""),
-        ("40", "stepped-out", reason),
-    ]
+    _landing(records, "7", "daniel-box", [(State.QUEUED, NOW - 10)])
+    assert _inflight(app)["landings"][0]["in_state_s"] == 10
+    clock["now"] = NOW + 3
+    assert _inflight(app)["landings"][0]["in_state_s"] == 13
+    assert app.run.calls == 1
 
 
-def test_waiting_landings_rank_by_when_they_queued_then_the_stepped_out_is_clean(
-    tmp_path,
-):
+def test_a_failed_status_read_is_named_and_leaves_the_runs_up_is_flagged(app):
     # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
-    _landing(tmp_path, "30", "daniel-box", [(State.QUEUED, NOW - 10)])
-    _landing(tmp_path, "10", "daniel-box", [(State.QUEUED, NOW - 50)])
-    _landing(
-        tmp_path,
-        "40",
-        "daniel-box",
-        [(State.HOLDING, NOW - 90), (State.YIELDED, NOW - 80)],
-    )
-    _landing(tmp_path, "20", "daniel-box", [(State.QUEUED, NOW - 30)])
-    rows = states.landing_rows(
-        states.read_records(tmp_path, NOW).records, NOW, "daniel-box", tmp_path, {}
-    )
-    assert [(r.pr, r.queue, r.position) for r in rows] == [
-        ("10", "waiting", 1),
-        ("20", "waiting", 2),
-        ("30", "waiting", 3),
-        ("40", "stepped-out", None),
-    ]
+    app.run.fails = 1
+    got = _inflight(app)
+    assert "land.sh exited 1: no /proc/locks" in got["landings_unavailable"]
+    assert (got["landings"], got["turn"], got["stages"]) == ([], None, [])
+    assert got["runs"] == []
 
 
-def test_a_landing_whose_process_is_gone_here_leaves_the_queue_is_flagged(tmp_path):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
-    _landing(tmp_path, "50", "daniel-box", [(State.QUEUED, NOW - 100)])
-    records = states.read_records(tmp_path, NOW).records
-    proc = tmp_path / "proc"
-    proc.mkdir()
-    [dead] = states.landing_rows(records, NOW, "daniel-box", tmp_path, {}, proc)
-    assert (dead.alive, dead.queue, dead.position) == (False, "", None)
-    [live] = states.landing_rows(records, NOW, "daniel-box", tmp_path, {})
-    assert (live.alive, live.queue, live.position) == (True, "waiting", 1)
-
-
-def test_a_landing_on_another_host_without_its_pr_lock_is_unknown_not_dead_is_flagged(
-    tmp_path,
-):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
-    _landing(tmp_path, "55", "daniel-server", [(State.HOLDING, NOW - 100)])
-    _landing(tmp_path, "56", "daniel-box", [(State.QUEUED, NOW - 50)])
-    records = states.read_records(tmp_path, NOW).records
-    proc = tmp_path / "proc"
-    (proc / str(os.getpid())).mkdir(parents=True)
-    rows = states.landing_rows(records, NOW, "daniel-box", tmp_path, {}, proc)
-    assert [(r.pr, r.alive, r.queue, r.position) for r in rows] == [
-        ("56", True, "waiting", 1),
-        ("55", None, "", None),
-    ]
-    table = _held_table(tmp_path, [states.PR_LOCK.format(pr="55")])
-    rows = states.landing_rows(records, NOW, "daniel-box", tmp_path, table, proc)
-    assert [(r.pr, r.alive, r.queue) for r in rows] == [
-        ("55", True, "turn"),
-        ("56", True, "waiting"),
-    ]
-
-
-def test_the_newest_record_of_a_pr_wins_and_a_verdict_leaves_the_queue_is_flagged(
-    tmp_path,
-):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
-    writer = _landing(tmp_path, "70", "daniel-server", [(State.QUEUED, NOW - 100)])
-    mine = tmp_path / f"70.{os.getuid()}.state"
-    older = json.loads(mine.read_text())
-    (tmp_path / f"70.{os.getuid() + 1}.state").write_text(
-        json.dumps({**older, "since": NOW - 500})
-    )
-    (tmp_path / "80.1000.state").write_text("{not json")
-    _landing(
-        tmp_path, "90", "daniel-server", [(State.QUEUED, NOW - 3 * states.WINDOW_S)]
-    )
-    assert [(r.pr, r.since) for r in states.read_records(tmp_path, NOW).records] == [
-        ("70", NOW - 100)
-    ]
-    writer.end("settled")
-    assert states.read_records(tmp_path, NOW).records == []
-
-
-def test_an_unreadable_record_is_named_and_the_others_still_show_is_flagged(
-    app, lock_dir
-):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
-    records = lock_dir / states.LINE_DIR_NAME
-    _landing(records, "11", "daniel-server", [(State.QUEUED, NOW - 30)])
-    hidden = records / "12.4242.state"
-    hidden.write_text("{}")
-    hidden.chmod(0)
-    got = json.loads(app.get("/api/inflight")[1])
-    assert [r["pr"] for r in got["landings"]] == ["11"]
-    assert got["landings_unavailable"] == (
-        f"1 state record(s) in {states.LINE_DIR_NAME} cannot be read"
-    )
-
-
-def test_a_link_a_fifo_or_undecodable_bytes_at_a_records_name_is_skipped_is_flagged(
-    app, lock_dir
-):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
-    records = lock_dir / states.LINE_DIR_NAME
-    _landing(records, "11", "daniel-box", [(State.QUEUED, NOW - 30)])
-    elsewhere = lock_dir / "elsewhere.json"
-    record = json.loads((records / f"11.{os.getuid()}.state").read_text())
-    elsewhere.write_text(json.dumps({**record, "pr": "12"}))
-    (records / "12.1000.state").symlink_to(elsewhere)
-    os.mkfifo(records / "13.1000.state")
-    (records / "14.1000.state").write_bytes(b"\xff\xfe")
-    (records / "15.1000.state").write_bytes(b" " * (states.MAX_RECORD_BYTES + 1))
-    got = json.loads(app.get("/api/inflight")[1])
-    assert [r["pr"] for r in got["landings"]] == ["11"]
-    assert got["landings_unavailable"] == ""
-
-
-def test_every_landing_state_has_a_label_is_clean():
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
-    assert set(states.STATE_LABELS) == {s.value for s in State}
-
-
-def test_every_landing_state_is_in_exactly_one_stage_is_clean():
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
-    staged = [s for _, members in states.STAGES for s in members]
-    assert sorted(staged) == sorted(s.value for s in State)
-
-
-def test_a_state_the_page_does_not_know_renders_by_its_raw_name_is_flagged():
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
-    assert states.label("a-newer-state") == "a-newer-state"
-
-
-def test_the_lock_names_are_land_libs_is_clean():
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
-    assert states.LOCK_DIR / states.LINE_DIR_NAME == line.DIR
-    assert states.LOCK_DIR == serial_lock.LOCK_DIR == turn.LOCK.parent
-    assert (states.TURN_LOCK, states.SERIAL_LOCK, states.SERIAL_HOLDER) == (
-        turn.LOCK.name,
-        serial_lock.SERIAL_NAME,
-        serial_lock.HOLDER_NAME,
-    )
-    assert states.SLOT_LOCKS == slots.SLOT_NAMES
-    assert states.PR_LOCK.format(pr="12") == serial_lock.lock_name("12")
-    assert states.NEXT_LOCK == next_grant.LOCK_NAME
-
-
-def _held_table(lock_dir, names):
-    lock_dir.mkdir(exist_ok=True)
-    for name in names:
-        (lock_dir / name).touch()
-    return {
-        reads.lock_key(str(lock_dir / n)): reads.FileLock(True, frozenset())
-        for n in names
-    }
-
-
-def test_turn_locks_name_the_serial_holder_and_count_the_slots_is_clean(tmp_path):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
-    held = [states.SERIAL_LOCK, states.PR_LOCK.format(pr="321"), *states.SLOT_LOCKS[:2]]
-    table = _held_table(tmp_path, held)
-    (tmp_path / states.SERIAL_HOLDER).write_text("321\n")
-    assert states.turn_locks(tmp_path, table, []) == {
-        "turn_held": False,
-        "serial": {"held": True, "pr": "321"},
-        "slots": {"used": 2, "of": len(states.SLOT_LOCKS)},
-        "next": {"held": False, "pr": ""},
-        "batch": None,
-    }
-
-
-def test_a_serial_holder_whose_landing_is_gone_names_no_pr_is_flagged(tmp_path):
-    table = _held_table(tmp_path, [states.TURN_LOCK, states.SERIAL_LOCK])
-    (tmp_path / states.SERIAL_HOLDER).write_text("321\n")
-    got = states.turn_locks(tmp_path, table, [])
-    assert (got["turn_held"], got["serial"]) == (True, {"held": True, "pr": ""})
-
-
-def test_waiting_landings_rank_by_their_ticket_in_the_line_is_clean(lock_dir):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
-    records = lock_dir / states.LINE_DIR_NAME
-    _landing(records, "10", "daniel-box", [(State.QUEUED, NOW - 50)])
-    _landing(records, "20", "daniel-box", [(State.QUEUED, NOW - 30)])
-    _landing(
-        records, "30", "daniel-box", [(State.QUEUED, NOW - 10), (State.AHEAD, NOW - 5)]
-    )
-    # 10 stepped out and came back, so it entered `queued` first but holds the newest ticket.
-    the_line = line.here(records)
-    for pr, asked in (("10", NOW - 20), ("20", NOW - 40), ("30", NOW - 60)):
-        the_line("join", pr, line.NO_HEAD, str(int(asked * 1e9)))
-    rows = states.landing_rows(
-        states.read_records(records, NOW).records, NOW, "daniel-box", lock_dir, {}
-    )
-    assert [(r.pr, r.state, r.position) for r in rows] == [
-        ("30", "ahead", 1),
-        ("20", "queued", 2),
-        ("10", "queued", 3),
-    ]
-
-
-def _pipeline(lock_dir, held_names, tip=("101", "a" * 40, "101", "7")):
-    """The holder 101 in the turn, 202 waiting in `ahead`, and the holder's record `tip`."""
-    records = lock_dir / states.LINE_DIR_NAME
-    _landing(records, "101", "daniel-box", [(State.HOLDING, NOW - 60)])
-    _landing(records, "202", "daniel-box", [(State.AHEAD, NOW - 30)])
-    _landing(records, "303", "daniel-box", [(State.QUEUED, NOW - 20)])
-    line.here(records)("publish", *tip)
-    table = _held_table(lock_dir, [states.TURN_LOCK, *held_names])
-    found = states.read_records(records, NOW).records
-    rows = states.landing_rows(found, NOW, "daniel-box", lock_dir, table)
-    return states.turn_locks(lock_dir, table, rows)
-
-
-def test_the_next_lock_names_the_landing_whose_run_started_ahead_is_clean(lock_dir):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
-    got = _pipeline(lock_dir, [states.NEXT_LOCK])
-    assert got["next"] == {"held": True, "pr": "202"}
-    assert got["batch"] == {"pr": "101", "prs": ["101", "7"]}
-
-
-def test_a_free_next_lock_names_no_holder_and_a_stale_tip_no_batch_is_flagged(
-    lock_dir,
-):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
-    got = _pipeline(lock_dir, [], tip=("99", "b" * 40, "99"))
-    assert (got["next"], got["batch"]) == ({"held": False, "pr": ""}, None)
-    assert _pipeline(lock_dir, [], tip=("101", line.NO_HEAD))["batch"] is None
+def test_output_that_is_not_a_status_is_named_not_shown_empty_is_flagged():
+    reader = states.StatusReader(lambda *_a, **_k: '{"landings": 3}', 5)
+    found = reader()
+    assert found.unavailable.startswith("land.sh --status printed no status")
+    assert found.turn is None
 
 
 def test_a_landing_that_ended_in_the_last_hour_shows_toned_by_its_verdict_is_clean(
-    tmp_path,
+    app, records
 ):
     # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
     for pr, verdict, ended in (
@@ -374,10 +183,9 @@ def test_a_landing_that_ended_in_the_last_hour_shows_toned_by_its_verdict_is_cle
         ("2", "unhealthy", NOW - 30),
         ("3", "settled", NOW - states.ENDED_SHOWN_S - 1),
     ):
-        _landing(tmp_path, pr, "daniel-box", [(State.QUEUED, ended - 10)])
-        writer = Transitions(pr, _Tools("daniel-box", line.here(tmp_path), ended))
-        writer.end(verdict)
-    rows = states.ended_rows(states.read_records(tmp_path, NOW).ended, NOW)
+        _landing(records, pr, "daniel-box", [(State.QUEUED, ended - 10)])
+        Transitions(pr, _Tools("daniel-box", line.here(records), ended)).end(verdict)
+    rows = _inflight(app)["ended"]
     assert [(r["pr"], r["verdict"], r["tone"], r["ended_s"]) for r in rows] == [
         ("2", "unhealthy", "bad", 30),
         ("1", "settled", "ok", 60),

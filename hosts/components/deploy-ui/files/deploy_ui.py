@@ -79,8 +79,8 @@ class Config:
     credentials_dir: Path | None = None
     # A restart waits this long for the game's pods to go before it gives up, stopped.
     restart_wait_s: int = 300
-    # Holds the turn, serial and slot locks, and the line's directory of state records.
-    land_locks: Path = states.LOCK_DIR
+    # One `land.sh --status` read answers every panel for this long; it takes 0.3-0.5 s.
+    status_cache_s: int = 5
     hostname: str = field(default_factory=socket.gethostname)
     # Hosts whose own run manifests hold fan-out batches too; this host's are read locally.
     fanout_remotes: tuple[str, ...] = ()
@@ -130,8 +130,15 @@ class App:
         # Landing logs seen on an in-flight row or spawned here, by name; see `_landing_index`.
         self._seen_lock = threading.Lock()
         self._seen: dict[str, Path] = {}
+        self.land_status = states.StatusReader(self._out, config.status_cache_s)
         self.change_view = ChangeView(
-            config, self._out, self.open_prs, self._landing_index, self._pr_titles, now
+            config,
+            self._out,
+            self.open_prs,
+            self.land_status,
+            self._landing_index,
+            self._pr_titles,
+            now,
         )
 
     # ---- subprocess edge ----
@@ -217,29 +224,28 @@ class App:
         return {
             "runs": runs,
             "locks_watched": [os.path.basename(p) for p in paths],
-            **self._landings(table),
+            **self._landings(),
         }
 
-    def _landings(self, table: dict[reads.LockKey, reads.FileLock]) -> dict:
-        """Each landing's state from its record, and the turn's locks.
+    def _landings(self) -> dict:
+        """Each landing's state and the turn's locks, from `land.sh --status`.
 
-        A failed read of the records is named in `landings_unavailable` rather than failing
-        the panel, because `cancel` reads this panel for its pids.
+        A failed read is named in `landings_unavailable`, with `turn` null, rather than
+        failing the panel, because `cancel` reads this panel for its pids.
         """
-        now = self.now()
-        found = states.read_records(self.cfg.land_locks / states.LINE_DIR_NAME, now)
-        rows = states.landing_rows(
-            found.records, now, self.cfg.hostname, self.cfg.land_locks, table
-        )
+        now, found = self.now(), self.land_status()
         return {
-            "landings": [{**asdict(r), "title": self._pr_title(r.pr)} for r in rows],
+            "landings": [
+                {**r, "title": self._pr_title(r["pr"])}
+                for r in states.landing_rows(found, now)
+            ],
             "landings_unavailable": found.unavailable,
-            "turn": states.turn_locks(self.cfg.land_locks, table, rows),
+            "turn": found.turn,
             "ended": [
                 {**e, "title": self._pr_title(e["pr"])}
-                for e in states.ended_rows(found.ended, now)
+                for e in states.ended_rows(found, now)
             ],
-            "stages": states.stages(),
+            "stages": found.stages,
         }
 
     def _pr_title(self, pr: str) -> str:
@@ -311,11 +317,11 @@ class App:
 
         The title comes from the cache `inflight` fills, never from a `gh` call per row.
         """
-        rows = []
+        rows, hint = [], self.land_status().hint
         for name, path in self._landing_index().items():
             try:
                 mtime = path.stat().st_mtime
-                parsed = reads.parse_landing(reads.read_log(path)[0])
+                parsed = reads.parse_landing(reads.read_log(path)[0], hint)
             except OSError:
                 continue
             rows.append(
@@ -346,7 +352,7 @@ class App:
             text, truncated = reads.read_log(path)
         except OSError as exc:
             raise Unavailable(f"{name}: {exc}") from exc
-        parsed = reads.parse_landing(text)
+        parsed = reads.parse_landing(text, self.land_status().hint)
         return {
             **parsed,
             "name": name,

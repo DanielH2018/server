@@ -65,6 +65,8 @@ Usage::
                                              # does this itself, so the flag is optional
     land.sh --regate 574                     # re-run a merged pin bump's gates and
                                              # re-post homelab/upgrade-gates; never merges
+    land.sh --status                         # every landing's state, the queue and the
+                                             # turn's locks as one JSON line; on daniel-box
 
 A READY PR WHOSE HEAD'S ONLY CI SKIPPED AS A DRAFT is converted to draft and back once per head
 (`gh pr ready --undo`, then `gh pr ready`) after a 180s grace, because GitHub starts no run on
@@ -161,6 +163,7 @@ from deploy_tools.land_lib import (
     pin_gate,
     pipeline,
     pr_lock,
+    status,
     turn,
     verdict_map,
 )
@@ -217,6 +220,8 @@ def main(
     # `pr=unknown verdict=aborted` -- a row meaning "you typed the command wrong" in the same
     # stream the Landings board counts.
     opts = parse_args(argv, help_text(__doc__ or ""))
+    if opts.status:
+        return status.main(tools.hostname())
     if opts.regate:
         return _regate(opts, tools)
     unit = os.environ.get(HANDOFF_ENV)

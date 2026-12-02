@@ -125,6 +125,90 @@ class Next(StrEnum):
     OPERATOR = "operator"
 
 
+# Each verdict's tone (`ok`, `none`, `warn` or `bad`) and the step it asks for, as the deploy UI
+# shows them beside a landing (`land.sh --status`).
+HINTS: dict[Verdict, tuple[str, str]] = {
+    Verdict.SETTLED: (
+        "ok",
+        "Deployed and settled. Exercise the change itself: the gate sees the workload, "
+        "not your change.",
+    ),
+    Verdict.NOTHING_TO_DEPLOY: (
+        "none",
+        "Nothing deployed: the PR changed no service and no host package. A PR that changes "
+        "a host package waits for that host to apply it and ends settled instead.",
+    ),
+    Verdict.UNHEALTHY: (
+        "bad",
+        "Deployed, but a changed workload failed its health gate. The lines above name it.",
+    ),
+    Verdict.DEPLOY_FAILED: (
+        "bad",
+        "The deploy failed. Cause promote-held is the operator's DEPLOY_HOLD to clear. "
+        "The verdict line names any other cause.",
+    ),
+    Verdict.NEEDS_MANUAL_APPLY: (
+        "warn",
+        "Landed but not live. Read every remediation line above, not only the first.",
+    ),
+    Verdict.DEFERRED: (
+        "warn",
+        "The landing stopped waiting. A host's updater applies its package on its own "
+        "timer; for anything else, re-run land.sh to grade the deploy.",
+    ),
+    Verdict.MERGE_CONFLICT: (
+        "bad",
+        "The PR conflicts with master. Rebase, push and re-run.",
+    ),
+    Verdict.PR_CI_RED: ("bad", "The PR's own CI is red. Fix it, push and re-run."),
+    Verdict.MERGE_TIMEOUT: (
+        "warn",
+        "The merge budget ran out. Nothing deployed; re-run the same command.",
+    ),
+    Verdict.CI_RED: (
+        "bad",
+        "Master CI is red on the merge commit. Nothing deployed; re-run once it is green.",
+    ),
+    Verdict.CI_TIMEOUT: (
+        "warn",
+        "Master CI did not finish in time. Nothing deployed; re-run the same command.",
+    ),
+    Verdict.CI_UNPROVEN: (
+        "bad",
+        "GitHub never ran CI for the merge commit, so a re-run alone never converges. "
+        "The detail names the way out.",
+    ),
+    Verdict.REFUSED: (
+        "bad",
+        "The landing stopped before deploying anything. The detail says why; fix that and "
+        "re-run.",
+    ),
+    Verdict.HANDOFF_TIMEOUT: (
+        "warn",
+        "The lander unit may still be running. Re-run the same command; it waits on the "
+        "unit again.",
+    ),
+    Verdict.UNBUILT: (
+        "bad",
+        "No package of a host at or after the merge, and the builder reports why. Fix the "
+        "builder (probe.py builder), then re-run.",
+    ),
+}
+
+# What a change waits on after a landing that names each `next` action, in the deploy UI's words.
+NEXT_LABELS: dict[Next, str] = {
+    Next.DONE: "nothing: the landing is done",
+    Next.RERUN: "a re-run of land.sh",
+    Next.WAIT_LANDING_CLEAR: "master CI or DEPLOY_HOLD to clear, then a re-run",
+    Next.FOLLOW_LAND: "the PR's other landing",
+    Next.FIX_AND_RERUN: "a fix to the PR, then a re-run",
+    Next.DISPATCH_AND_RERUN: "the workflow runs the verdict names, then a re-run",
+    Next.FIX_BUILDER_AND_RERUN: "a fix to the host package builder, then a re-run",
+    Next.APPLY_BY_HAND: "an apply by hand",
+    Next.OPERATOR: "the operator",
+}
+
+
 # Each verdict's next action, keyed `(verdict, None)`, and the causes or exit codes that change
 # it, keyed `(verdict, cause)` or `(verdict, exit code)`. The cause wins, then the exit code.
 # Taken from `.claude/skills/land-after-merge/SKILL.md` (*Reading the verdict*) and
