@@ -1,13 +1,21 @@
 ---
 name: ha-review
 description: Run a read-only review of the Home Assistant setup — automations, scenes, scripts, template sensors, lighting/fan logic, and HA config. Read-only; does NOT implement, deploy, or commit. Use when the user asks to review or audit Home Assistant for gaps, improvements, or additions.
+argument-hint: "[deep]"
 allowed-tools: Read, Grep, Glob, Bash, Agent
+context: fork
+agent: general-purpose
+background: false
 ---
 
 Run a read-only review of the Home Assistant domain: dispatch the `home-assistant-engineer` agent
 (`.claude/agents/home-assistant-engineer.md`) REVIEW-ONLY, adversarially verify its High/Medium findings, and present a prioritized report.
 **READ-ONLY: this skill reviews and recommends — it does NOT implement, deploy, or commit.**
 Stop after the report; let the operator drive any changes.
+
+This skill runs as a forked subagent, so the reviewer and skeptic hand-backs stay out of the
+invoking session. The fork sees no conversation: its only input from the operator is
+`$ARGUMENTS`. It cannot ask the operator anything, so step 5 hands the open question back.
 
 ## 1. Prime from memory FIRST (the signal-booster — do this before dispatching)
 This is a **mature** setup: a cold agent will re-flag dozens of settled decisions. Before dispatching,
@@ -25,8 +33,8 @@ the exact failure mode these reviews keep finding).
 ## 2. Dispatch the reviewer
 Dispatch `home-assistant-engineer` with `model: opus`. Its frontmatter keeps `model: inherit` for its
 real engineering work, so a review dispatch must pass `model: opus` explicitly — a routine review must
-never silently ride the session model. Only when the operator asks for a **deep audit** should you
-override with a bigger `model` (e.g. the session model).
+never silently ride the session model. Only when the arguments ask for a **deep audit** (`deep`)
+should you override with a bigger `model` (e.g. the session model).
 
 **The agent is read+write — explicitly instruct it to make NO changes, only review.** Its prompt must
 include:
@@ -61,10 +69,18 @@ to a one-line "refuted in verification" appendix; UNCERTAIN ones stay but are ma
 Lows skip verification.
 
 ## 5. Report
-Present the findings grouped by severity with a top-priorities shortlist, citing each finding's
-role-source `file:line`. **STOP.** Recommend next steps; do not implement, deploy, or commit. Offer to record a
-review-state memory capturing the run's verified-correct + deferred (don't-re-flag) outcomes — the
-established pattern that keeps the next review high-signal.
+Your final message is the whole report, written out in full: the invoking session receives only
+that message, so a summary of the report loses it. Present the findings grouped by severity with a
+top-priorities shortlist, citing each finding's role-source `file:line`. **STOP.** Recommend next
+steps; do not implement, deploy, or commit.
+
+End the report with a `## Proposed review-state memory` section: the run's verified-correct and
+deferred (don't-re-flag) outcomes, as the text a `review-<date>-state` memory would hold. That
+memory is the established pattern that keeps the next review high-signal. Do not write it
+yourself. The invoking session offers it to the operator and writes it on a yes.
+
+Done when the final message holds every finding, the refuted appendix, the top-priorities
+shortlist and the proposed memory section.
 
 ## Notes
 - `home-assistant-engineer` is a read+write agent — it MUST be told to review only.
