@@ -45,19 +45,29 @@ without either pod running privileged
   2026-11-18 k3s on daniel-box exited three times between 21:20 and 21:26 UTC, each after
   kube-controller-manager logged `leaderelection lost` (#9060), and the tdarr ReplicaSet
   created three pods before one ran.
-- **The `dri-admission-reaper` CronJob deletes the pods a reboot or a k3s restart rejects**
-  (#6367). After either, the kubelet can admit a GPU pod before this plugin re-registers. The
-  pod ends `Failed` with `UnexpectedAdmissionError`, its ReplicaSet replaces it, and nothing else
-  deletes it, because the controller-manager's `terminated-pod-gc-threshold` is 12500 pods.
-  Every 15 minutes the job deletes each `Failed` pod a ReplicaSet owns whose reason is
-  `UnexpectedAdmissionError` or `OutOf<resource>`, and nothing else; the rule is
-  `k8s/roles/dri-device-plugin/files/dri_admission_reaper.py:is_tombstone`. It runs
+- **The reaper CronJobs delete the ReplicaSet pods a reboot or a k3s restart leaves Failed**
+  (#6367). Two kubelet paths make one, and nothing else deletes it, because the
+  controller-manager's `terminated-pod-gc-threshold` is 12500 pods. Kubelet's graceful node
+  shutdown (`hosts/components/k3s-server/`) stops every running pod before a reboot and marks it
+  `Failed` with reason `Terminated`, so every weekly reboot leaves one beside each replacement,
+  in every namespace that runs a ReplicaSet. And the kubelet can admit a GPU pod before this
+  plugin re-registers, which ends it `Failed` with `UnexpectedAdmissionError`. Every 15
+  minutes the jobs delete each `Failed` pod a ReplicaSet owns whose reason is `Terminated`,
+  `UnexpectedAdmissionError` or `OutOf<resource>`; an `Evicted` pod stays as evidence of
+  pressure. The rule is `k8s/roles/dri-device-plugin/files/dri_admission_reaper.py:is_tombstone`.
+  `K8sFailedPodNotReaped` (`k8s/roles/observability/files/rules/k8s-workloads.yaml`) warns
+  when one outlives an hour, which names a namespace no list covers or a reaper that stopped.
+  `dri-admission-reaper` reaps the workload namespace. It runs
   in `homelab`, not `kube-system`, because a Role grants only in its own namespace. Its Role
   grants `list` and `delete` on every pod there: RBAC cannot name pods it has not seen.
   Lowering the GC threshold instead was rejected, because PodGC also deletes the Job pods
   whose logs the health readers read.
-- **The `addon-job-reaper` CronJob deletes every Failed Job pod in `kube-system` and
-  `longhorn-system`** (#6460). It runs the same script from `kube-system`.
+- **The `addon-job-reaper` CronJob reaps every other namespace that runs a ReplicaSet, and
+  deletes every Failed Job pod in `kube-system` and `longhorn-system`** (#6460). It runs the
+  same script from `kube-system`. `dri_device_plugin_reaper_tombstone_namespaces` lists the
+  namespaces it reaps for tombstones only, and
+  `tests/k8s/flux/test_failed_pods_outside_homelab_have_a_cleanup.py::test_every_namespace_that_runs_a_replicaset_has_a_tombstone_reaper`
+  fails a namespace with a Deployment that no list names.
   Those namespaces run Jobs this repo does not render, k3s's helm-install Jobs and Longhorn's
   backup Jobs, so no `ttlSecondsAfterFinished` ages a run the reboot interrupts. The Job object
   keeps the failure on record and Loki keeps the output; the rule is
@@ -65,8 +75,8 @@ without either pod running privileged
   `homelab` keeps its Job pods, because the health readers read their logs. The rule also
   takes the failed pods of the one rendered CronJob in those namespaces, `longhorn-reconcile`;
   its `failedJobsHistoryLimit` keeps the failed Jobs, and Loki keeps their output. Each listed
-  namespace (`dri_device_plugin_reaper_job_namespaces`) gets a Role and a RoleBinding to the
-  `addon-job-reaper` ServiceAccount in `kube-system`. That grant reaches every pod in both
+  namespace in either list gets a Role and a RoleBinding to the
+  `addon-job-reaper` ServiceAccount in `kube-system`. That grant reaches every pod in those
   namespaces, so it has its own account in `kube-system`: a pod in `homelab` cannot run as it,
   and the `homelab` reaper's account holds no grant outside `homelab`. `system-upgrade` is not listed: the SUC controller's
   `SYSTEM_UPGRADE_JOB_TTL_SECONDS_AFTER_FINISH` of 900 ages its Plan Jobs out. The sweep stays

@@ -11,9 +11,14 @@ Covered means the render holds a CronJob whose ServiceAccount may `list` and `de
 that namespace, through a Role, or through a ClusterRole bound there or cluster-wide. A grant no
 CronJob runs as deletes nothing, so it does not count.
 
-`system-upgrade` is left out on purpose: the vendored controller's `default-controller-env`
-sets `SYSTEM_UPGRADE_JOB_TTL_SECONDS_AFTER_FINISH` to 900, and no patch overrides it, so a SUC
-Plan Job ages out on its own.
+`system-upgrade` is left out of the Job check on purpose: the vendored controller's
+`default-controller-env` sets `SYSTEM_UPGRADE_JOB_TTL_SECONDS_AFTER_FINISH` to 900, and no
+patch overrides it, so a SUC Plan Job ages out on its own.
+
+Kubelet's graceful node shutdown fails every ReplicaSet pod a reboot stops, in every
+namespace, and the ReplicaSet replaces it beside the Failed one. So every namespace that runs
+a ReplicaSet needs a reaper CronJob that names it in `REAPER_NAMESPACES` or
+`REAPER_JOB_NAMESPACES` and may list and delete pods there.
 
 Run: uv run pytest tests/k8s/flux/test_failed_pods_outside_homelab_have_a_cleanup.py
 """
@@ -23,6 +28,11 @@ from _k8s_render import rendered_docs
 
 # The add-on namespaces whose Job pods no rendered TTL or grant reaches.
 UNREAPED_NAMESPACES = ("kube-system", "longhorn-system")
+
+# Namespaces whose Deployments come from a vendored add-on, so the render holds none.
+VENDORED_DEPLOYMENT_NAMESPACES = frozenset(
+    {"longhorn-system", "metallb-system", "system-upgrade"}
+)
 
 
 def _admits(values, wanted: str) -> bool:
@@ -88,3 +98,55 @@ def test_a_cronjob_may_delete_the_failed_pods_in_the_namespace(namespace: str) -
         f"no rendered CronJob runs as a ServiceAccount that may list and delete pods in "
         f"{namespace}, so a Job pod the reboot fails there stays Failed (#6460)"
     )
+
+
+def _reaped_namespaces(docs: list[dict]) -> set[str]:
+    """The namespaces a reaper CronJob deletes tombstones in, under a grant that allows it."""
+    reaped = set()
+    for doc in docs:
+        if doc.get("kind") != "CronJob":
+            continue
+        pod = doc["spec"]["jobTemplate"]["spec"]["template"]["spec"]
+        account = (doc["metadata"].get("namespace"), pod.get("serviceAccountName"))
+        for container in pod["containers"]:
+            env = {e["name"]: e.get("value", "") for e in container.get("env") or []}
+            named = (
+                env.get("REAPER_NAMESPACES", "")
+                + " "
+                + env.get("REAPER_JOB_NAMESPACES", "")
+            ).split()
+            reaped |= {ns for ns in named if account in reaper_accounts(docs, ns)}
+    return reaped
+
+
+def replicaset_namespaces(docs: list[dict]) -> set[str]:
+    """The namespaces that run a Deployment: the render's, and the vendored add-ons'."""
+    rendered = {
+        doc["metadata"].get("namespace")
+        for doc in docs
+        if doc.get("kind") == "Deployment"
+    }
+    return rendered | VENDORED_DEPLOYMENT_NAMESPACES
+
+
+def test_every_namespace_that_runs_a_replicaset_has_a_tombstone_reaper() -> None:
+    # fact: k8s/roles/dri-device-plugin/CLAUDE.md#Notable
+    docs = [doc for _, _, doc in rendered_docs()]
+    wanted = replicaset_namespaces(docs)
+    assert {"homelab", "observability", "flux-system"} <= wanted
+    assert sorted(wanted - _reaped_namespaces(docs)) == [], (
+        "no reaper CronJob names these namespaces with a grant there, so the ReplicaSet "
+        "pods the weekly reboot's graceful shutdown fails stay Failed"
+    )
+
+
+def test_a_namespace_missing_from_the_reaper_lists_is_flagged() -> None:
+    docs = [doc for _, _, doc in rendered_docs()]
+    for doc in docs:
+        if doc.get("kind") == "CronJob":
+            pod = doc["spec"]["jobTemplate"]["spec"]["template"]["spec"]
+            for container in pod["containers"]:
+                for e in container.get("env") or []:
+                    if e["name"] == "REAPER_NAMESPACES":
+                        e["value"] = e["value"].replace("observability", "")
+    assert "observability" not in _reaped_namespaces(docs)
