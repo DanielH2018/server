@@ -106,6 +106,7 @@ import posixpath
 import statistics
 import sys
 import tomllib
+from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path, PurePosixPath
 
 # Reach `render_share`, which decides which test modules read the fleet render.
@@ -155,7 +156,7 @@ def testpaths() -> list[str]:
     return paths
 
 
-def under_testpaths(rel: str, paths) -> bool:
+def under_testpaths(rel: str, paths: Iterable[str]) -> bool:
     """Whether `rel` lies under a `testpaths` entry, where an entry may be a glob.
 
     `full_match` against `<entry>/**` matches by path component, so a `scripts` entry does not
@@ -185,7 +186,9 @@ def census(repo: Path = REPO) -> list[str]:
     )
 
 
-def packing_seconds(files, weights: dict[str, float]) -> dict[str, float]:
+def packing_seconds(
+    files: Iterable[str], weights: dict[str, float]
+) -> dict[str, float]:
     """The test seconds each of `files` is packed at.
 
     A file `weights` lists takes its row. Any other takes the median of the rows in its own
@@ -201,7 +204,7 @@ def packing_seconds(files, weights: dict[str, float]) -> dict[str, float]:
     }
 
 
-def _costs(files, weights: dict[str, float]) -> dict[str, float]:
+def _costs(files: Iterable[str], weights: dict[str, float]) -> dict[str, float]:
     """What each of `files` costs a leg before any prebuild."""
     return {
         f: seconds + _PER_FILE_SECONDS
@@ -210,7 +213,10 @@ def _costs(files, weights: dict[str, float]) -> dict[str, float]:
 
 
 def assign(
-    files, shards: int, weights: dict[str, float] | None = None, repo: Path = REPO
+    files: Sequence[str],
+    shards: int,
+    weights: dict[str, float] | None = None,
+    repo: Path = REPO,
 ) -> dict[str, int]:
     """Map each file to a shard index in `range(shards)`, greedy longest-processing-time.
 
@@ -231,7 +237,7 @@ def assign(
     weights = load_runner_weights() if weights is None else weights
     file_cost = _costs(files, weights)
     census_files = tuple(sorted(f for f in files if f.startswith(CENSUS_FILE_PREFIX)))
-    units = [(f,) for f in files if f not in census_files]
+    units: list[tuple[str, ...]] = [(f,) for f in files if f not in census_files]
     units += [census_files] if census_files else []
     cost = {u: sum(file_cost[f] for f in u) for u in units}
     kinds = {u: frozenset().union(*(prebuild_kinds(f, repo) for f in u)) for u in units}
@@ -254,7 +260,12 @@ def assign(
     return placed
 
 
-def shard_files(shard: int, shards: int, files=None, weights=None) -> list[str]:
+def shard_files(
+    shard: int,
+    shards: int,
+    files: Sequence[str] | None = None,
+    weights: dict[str, float] | None = None,
+) -> list[str]:
     """The files for 1-based `shard` of `shards`."""
     if not 1 <= shard <= shards:
         raise ValueError(f"shard {shard} is outside 1..{shards}")
@@ -275,7 +286,12 @@ def affected(
     )
 
 
-def legs_for(selected, files, shards: int, weights: dict[str, float]) -> int:
+def legs_for(
+    selected: Sequence[str],
+    files: Iterable[str],
+    shards: int,
+    weights: dict[str, float],
+) -> int:
     """How many of `shards` legs carry `selected`, so none outweighs a leg of all of `files`."""
     if not selected:
         return 0
@@ -333,7 +349,10 @@ def _summary(shards: int) -> str:
     return "\n".join(lines)
 
 
-def main(argv=None, select=affected) -> int:
+def main(
+    argv: Sequence[str] | None = None,
+    select: Callable[[str], affected_table.Selection] = affected,
+) -> int:
     parser = ArgumentParser(description=(__doc__ or "").partition("\n")[0])
     parser.add_argument(
         "--of", type=int, default=CI_LEGS, help="how many shards in total"

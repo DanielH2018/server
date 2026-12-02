@@ -38,8 +38,10 @@ new tag with no hand edits; `scripts/dev/tests/repo_tools/test_new_k8s_service.p
 the repo's own manifest validator to hold that.
 """
 
+import argparse
 import subprocess
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 
 
@@ -176,7 +178,9 @@ See repo-root `CLAUDE.md` for shared conventions.
 """
 
 
-def entry_lines(name, port, hostname, auth_tier, route) -> str:
+def entry_lines(
+    name: str, port: int, hostname: str, auth_tier: str | None, route: bool
+) -> str:
     """The service entry, as the block this script appends to k8s/services.yml.
 
     Position in the list does not set the deploy order: `scripts/renderer/template_filters/toposort.py`
@@ -245,7 +249,7 @@ def append_entry(services: Path, entry: str) -> None:
     services.write_text("".join(lines[:end]) + entry + "".join(lines[end:]))
 
 
-def write_role(args, roles_dir: Path | None = None) -> list[Path]:
+def write_role(args: argparse.Namespace, roles_dir: Path | None = None) -> list[Path]:
     """Write every file the role needs. Returns the paths written, in write order.
 
     Args:
@@ -271,7 +275,7 @@ def write_role(args, roles_dir: Path | None = None) -> list[Path]:
     return written
 
 
-def parse_args(argv=None):
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = ArgumentParser(
         description="Scaffold a k3s service role and its containers_list entry.",
         epilog="Review the TODOs in the generated CLAUDE.md, then commit and land the PR with "
@@ -339,7 +343,7 @@ def parse_args(argv=None):
     return args
 
 
-def next_steps(args, role: Path) -> str:
+def next_steps(args: argparse.Namespace, role: Path) -> str:
     """The follow-up instructions `main` prints once the role and entry are written."""
     route_census = (
         ", and ROLES_WITH_A_DEFAULT_INGRESSROUTE beside it for its route"
@@ -376,7 +380,7 @@ def next_steps(args, role: Path) -> str:
     )
 
 
-def main(argv=None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
 
     role = K8S_ROLES / args.name

@@ -8,10 +8,10 @@ master, and the merge base alone would send it through a second CI run it did no
 
 import re
 import subprocess
-
+from collections.abc import Callable
 
 from lib.gh import gh as run_gh, gh_json as run_gh_json
-from lib.json_types import as_list, as_object
+from lib.json_types import JsonValue, as_list, as_object
 
 from lib import host_modules
 from ci_verdict import WorkflowRun
@@ -23,7 +23,11 @@ _MERGE_REF_LINE = re.compile(r"\bMerge ([0-9a-f]{40}) into ([0-9a-f]{40})\b")
 _JOBS_TRIED = 3
 
 
-def tested_base(head: str, gh_json=run_gh_json, gh=run_gh) -> str | None:
+def tested_base(
+    head: str,
+    gh_json: Callable[..., JsonValue] = run_gh_json,
+    gh: Callable[..., subprocess.CompletedProcess[str]] = run_gh,
+) -> str | None:
     """The master commit `head`'s green `ci.yml` PR run was tested against; None if unreadable.
 
     No API field of the run, its check suite or the PR names that merge commit's base: the

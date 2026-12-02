@@ -26,6 +26,7 @@ import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path as _Path
+from typing import TextIO
 
 
 from lib.cli_help import answer_help
@@ -45,7 +46,7 @@ VOLUMES_ARGS = ("-n", LONGHORN_NS, "get", "volumes.longhorn.io", "-o", "json")
 TARGETS_ARGS = ("-n", LONGHORN_NS, "get", "backuptargets.longhorn.io", "-o", "json")
 
 
-def items(doc) -> list[dict]:
+def items(doc: dict | None) -> list[dict]:
     """The `items` of a kubectl list document, tolerating None and a missing key."""
     return list((doc or {}).get("items") or [])
 
@@ -54,7 +55,7 @@ def name_of(item: dict) -> str:
     return str((item.get("metadata") or {}).get("name", "?"))
 
 
-def unsafe_volumes(doc) -> list[str]:
+def unsafe_volumes(doc: dict | None) -> list[str]:
     """`name (robustness)` for every volume that lost redundancy, or a placeholder if unlisted.
 
     `longhorn_robustness.SAFE_ROBUSTNESS` is an allow-list, so a state nobody has heard of (a
@@ -72,7 +73,7 @@ def unsafe_volumes(doc) -> list[str]:
     ]
 
 
-def unreachable_targets(doc, required: Sequence[str]) -> list[str]:
+def unreachable_targets(doc: dict | None, required: Sequence[str]) -> list[str]:
     """Backup targets in `required` that are absent or unarmed, and armed ones not `available`.
 
     An armed target that is not available means the backups it holds cannot be listed, let
@@ -120,12 +121,12 @@ class Unreadable(RuntimeError):
     own message, which names the file.
     """
 
-    def __init__(self, message: str, *, cluster: bool = True):
+    def __init__(self, message: str, *, cluster: bool = True) -> None:
         super().__init__(message)
         self.cluster = cluster
 
 
-def cluster_doc(cluster: str, tools: Tools, args: Sequence[str]):
+def cluster_doc(cluster: str, tools: Tools, args: Sequence[str]) -> dict:
     """`kubectl_json` that raises `Unreadable` instead of returning None."""
     doc = kubectl_json(cluster, *args, tools=tools)
     if doc is None:
@@ -133,7 +134,9 @@ def cluster_doc(cluster: str, tools: Tools, args: Sequence[str]):
     return doc
 
 
-def run_gates(gates: Sequence[Gate], runbook: str, *context, out=sys.stdout) -> int:
+def run_gates(
+    gates: Sequence[Gate], runbook: str, *context, out: TextIO = sys.stdout
+) -> int:
     """Run `gates` in order with `context` as each check's arguments; return the exit code.
 
     Prints one line per gate. The first failing gate's offenders are printed under it, and its

@@ -400,7 +400,12 @@ def add_resume_arguments(parser: argparse.ArgumentParser) -> None:
     )
 
 
-def cmd_resume(args, tools: Tools, readings: Callable, placement: Callable) -> int:
+def cmd_resume(
+    args: argparse.Namespace,
+    tools: Tools,
+    readings: Callable,
+    placement: Callable,
+) -> int:
     """Restart one finished batch for its PR's merge conflict with master.
 
     `readings` and `placement` are `place.candidate_readings` and `place.placement`, the
@@ -421,7 +426,12 @@ def cmd_resume(args, tools: Tools, readings: Callable, placement: Callable) -> i
         return FANOUT_PLACE_LOCK_TIMEOUT
 
 
-def _resume_locked(args, tools: Tools, readings: Callable, placement: Callable) -> int:
+def _resume_locked(
+    args: argparse.Namespace,
+    tools: Tools,
+    readings: Callable,
+    placement: Callable,
+) -> int:
     """Check, gate and start the resume; the caller holds the launch lock."""
     root = args.manifest_root
     run = manifest_mod.load(args.run_id, root=root)

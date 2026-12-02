@@ -3,6 +3,7 @@
 import subprocess
 
 import pytest
+from lib.json_types import JsonValue
 
 from dev.ci_slot_cost import (
     NO_STEP,
@@ -164,14 +165,16 @@ def test_the_head_line_carries_slot_seconds_and_both_quantiles():
 
 
 def _fake_gh(runs: dict[int, list[dict]], listed: list | None = None):
-    def gh_json(*args):
+    def gh_json(*args: str) -> JsonValue:
         if args[:2] == ("run", "list"):
             if listed is not None:
                 listed.append(args)
             limit = int(args[args.index("--limit") + 1])
-            return [{"databaseId": run_id} for run_id in runs][:limit]
+            listed_runs: list[JsonValue] = [{"databaseId": run_id} for run_id in runs]
+            return listed_runs[:limit]
         run_id = int(args[1].split("/runs/")[1].split("/")[0])
-        return {"jobs": runs[run_id]}
+        jobs: list[JsonValue] = list(runs[run_id])
+        return {"jobs": jobs}
 
     return gh_json
 
@@ -209,7 +212,7 @@ def test_recent_pull_request_runs_are_listed_on_any_branch():
 def _failing_gh(failures: int):
     calls: list = []
 
-    def gh_json(*args):
+    def gh_json(*args: str) -> JsonValue:
         calls.append(args)
         if len(calls) <= failures:
             raise subprocess.CalledProcessError(

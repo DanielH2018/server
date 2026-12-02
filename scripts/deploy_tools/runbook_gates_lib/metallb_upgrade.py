@@ -25,6 +25,7 @@ Usage:
 
 import sys
 from collections.abc import Callable
+from typing import TextIO
 
 
 from deploy_tools.runbook_gates_lib import gate_runner
@@ -60,7 +61,7 @@ GATES = (
 def run_gates(
     tools: Tools = DEFAULT_TOOLS,
     read_hold: Callable[[], str | None] = LIVE_HOLD,
-    out=sys.stdout,
+    out: TextIO = sys.stdout,
 ) -> int:
     """Run every gate in order, print one line per gate, and return the exit code."""
     return gate_runner.run_gates(GATES, RUNBOOK, tools, read_hold, out=out)

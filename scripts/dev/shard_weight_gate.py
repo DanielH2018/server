@@ -16,6 +16,8 @@ the table and `leg_spread` read.
 import json
 import re
 import statistics
+import subprocess
+from collections.abc import Callable
 from pathlib import Path
 
 from dev import tested_tree
@@ -387,7 +389,10 @@ PYTEST_JOB_PREFIX = "pytest (shard "
 RUN_WINDOW = 30
 
 
-def green_pytest_legs(run_id: int, gh=gh_mod.gh) -> dict[str, str]:
+Gh = Callable[..., subprocess.CompletedProcess[str]]
+
+
+def green_pytest_legs(run_id: int, gh: Gh = gh_mod.gh) -> dict[str, str]:
     """The raw log of every green pytest leg in CI run `run_id`, keyed by its job name.
 
     Each call goes through `lib.gh`, the invoking user's authenticated CLI with a 60s bound.
@@ -416,7 +421,7 @@ def green_pytest_legs(run_id: int, gh=gh_mod.gh) -> dict[str, str]:
     }
 
 
-def _tested_run(run: WorkflowRun, gh) -> int | None:
+def _tested_run(run: WorkflowRun, gh: Gh) -> int | None:
     """The id of the run that tested master run `run`'s tree before it merged, or None.
 
     A push to master runs no pytest leg when a pull-request run already tested its tree, so
@@ -432,7 +437,7 @@ def _tested_run(run: WorkflowRun, gh) -> int | None:
     return int(url.rsplit("/", 1)[1]) if url else None
 
 
-def fetch_runner_logs(runs: int, gh=gh_mod.gh) -> list[str]:
+def fetch_runner_logs(runs: int, gh: Gh = gh_mod.gh) -> list[str]:
     """The raw pytest leg logs of the newest `runs` runs that measured a green master tree.
 
     Each green master run is read through its own pytest legs, or through the run

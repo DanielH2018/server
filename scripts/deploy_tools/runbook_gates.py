@@ -19,6 +19,7 @@ Usage:
 """
 
 import importlib
+from collections.abc import Callable
 import sys
 
 
@@ -29,7 +30,7 @@ from lib.exit_codes import USAGE_ERROR
 LIB = "deploy_tools.runbook_gates_lib"
 
 
-def _runs(module: str):
+def _runs(module: str) -> Callable[[list[str]], int]:
     """A callable that imports `module` only when its runbook is chosen, then runs its `main`.
 
     Imported lazily on purpose. The weekly etcd restore drill runs `etcd-restore --gate 3` as

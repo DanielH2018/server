@@ -632,7 +632,7 @@ def _recording_writes(tools: FindingsTools) -> tuple[FindingsTools, set[int]]:
     written: set[int] = set()
     inner = tools.gh
 
-    def gh(*argv, **kwargs):
+    def gh(*argv: str, **kwargs) -> subprocess.CompletedProcess[str]:
         result = inner(*argv, **kwargs)
         if len(argv) > 2 and argv[0] == "issue" and argv[1] in _ISSUE_WRITES:
             number = created_number(

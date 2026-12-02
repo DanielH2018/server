@@ -31,7 +31,8 @@ Usage:
 """
 
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
+from typing import TextIO
 
 
 from deploy_tools.runbook_gates_lib import gate_runner
@@ -76,7 +77,7 @@ __all__ = ["EX_UNAVAILABLE", "Unreadable", "unsafe_volumes"]
 # failed read never passes.
 
 
-def in_flight_backups(doc) -> list[str]:
+def in_flight_backups(doc: dict | None) -> list[str]:
     """`name (state)` for every backup whose state is not in `SETTLED_BACKUP`."""
     if doc is None:
         return [f"<could not list {longhorn_backups.RESOURCE}>"]
@@ -104,7 +105,9 @@ def deploy_hold(read: Callable[[], str | None]) -> list[str]:
     return [problem] if problem else []
 
 
-def nodes_not_ready(doc, expected=CLUSTER_NODES[CLUSTER]) -> list[str]:
+def nodes_not_ready(
+    doc: dict | None, expected: Iterable[str] = CLUSTER_NODES[CLUSTER]
+) -> list[str]:
     """`name (reason)` for every expected node that is missing or whose Ready condition is not True."""
     if doc is None:
         return ["<could not list nodes>"]
@@ -124,7 +127,7 @@ def nodes_not_ready(doc, expected=CLUSTER_NODES[CLUSTER]) -> list[str]:
 # ── the runner ──────────────────────────────────────────────────────────────────────────────
 
 
-def _doc(tools: Tools, args: tuple[str, ...]):
+def _doc(tools: Tools, args: tuple[str, ...]) -> dict:
     return cluster_doc(CLUSTER, tools, args)
 
 
@@ -156,7 +159,7 @@ GATES = (
 def run_gates(
     tools: Tools = DEFAULT_TOOLS,
     read_hold: Callable[[], str | None] = LIVE_HOLD,
-    out=sys.stdout,
+    out: TextIO = sys.stdout,
 ) -> int:
     """Run every gate in order, print one line per gate, and return the exit code."""
     return gate_runner.run_gates(GATES, RUNBOOK, tools, read_hold, out=out)

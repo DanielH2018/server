@@ -35,6 +35,7 @@ from datetime import datetime
 
 
 from lib import gh_rate_limit
+from lib.json_types import JsonValue, as_object_list
 
 # The parsed check-run every CI grader reads. `ci_verdict` imports nothing first-party.
 from lib import host_modules
@@ -168,7 +169,7 @@ class GitHub:
                 an integer `total_count`, fewer runs than `total_count`, more than
                 CHECK_RUN_PAGES_MAX pages, an entry that is not an object, or no answer.
         """
-        runs: list[dict] = []
+        runs: list[JsonValue] = []
         for page in range(1, CHECK_RUN_PAGES_MAX + 1):
             url = (
                 f"https://api.github.com/repos/{self.repository}/commits/{sha}/check-runs"
@@ -232,7 +233,8 @@ class GitHub:
         A promote run has twelve jobs, so one page holds them all.
 
         Raises:
-            ForgeError: any status but 200, a body without a `jobs` list, or no answer.
+            ForgeError: any status but 200, a body without a `jobs` list, a job that is not an
+                object, or no answer.
         """
         url = (
             f"https://api.github.com/repos/{self.repository}/actions/runs/{run_id}/jobs"
@@ -245,7 +247,10 @@ class GitHub:
         jobs = jobs.get("jobs") if isinstance(jobs, dict) else None
         if not isinstance(jobs, list):
             raise ForgeError(f"run {run_id} jobs: the body has no jobs list")
-        return jobs
+        try:
+            return as_object_list(jobs, "jobs")
+        except ValueError as exc:
+            raise ForgeError(f"run {run_id} jobs: {exc}") from exc
 
     def statuses(self, sha: str, since: datetime | None = None) -> dict[str, str]:
         """The newest commit status per context on commit `sha`, as `{context: state}`.
@@ -316,7 +321,8 @@ class GitHub:
         """The pull requests GitHub associates with commit `sha`, up to a page of 100.
 
         Raises:
-            ForgeError: any status but 200, a body that is not a JSON list, or no answer.
+            ForgeError: any status but 200, a body that is not a JSON list of objects, or no
+                answer.
         """
         url = (
             f"https://api.github.com/repos/{self.repository}/commits/{sha}/pulls"
@@ -330,7 +336,10 @@ class GitHub:
         body = _json(response, f"pull requests for {sha}")
         if not isinstance(body, list):
             raise ForgeError(f"pull requests for {sha}: the body is not a list")
-        return body
+        try:
+            return as_object_list(body, "pulls")
+        except ValueError as exc:
+            raise ForgeError(f"pull requests for {sha}: {exc}") from exc
 
     def set_variable(self, name: str, value: str) -> None:
         """Set repository variable `name` to `value` through `gh`, which reads `GH_TOKEN`.
@@ -355,8 +364,8 @@ class GitHub:
         an error, never a prefix of it.
 
         Raises:
-            ForgeError: any status but 200 on any page, a page that is not a JSON list, more
-                than VERSION_PAGES_MAX pages, or no answer.
+            ForgeError: any status but 200 on any page, a page that is not a JSON list of
+                objects, more than VERSION_PAGES_MAX pages, or no answer.
         """
         versions = []
         for page in range(1, VERSION_PAGES_MAX + 1):
@@ -376,7 +385,10 @@ class GitHub:
                 )
             if not body:
                 return versions
-            versions.extend(body)
+            try:
+                versions.extend(as_object_list(body, "versions"))
+            except ValueError as exc:
+                raise ForgeError(f"package versions page {page}: {exc}") from exc
         raise ForgeError(
             f"package versions: more than {VERSION_PAGES_MAX} pages of "
             f"{self._versions_per_page}"

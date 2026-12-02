@@ -40,6 +40,8 @@ import sys
 import tempfile
 from collections.abc import Callable, Generator
 from pathlib import Path
+from types import FrameType
+from typing import Never
 
 from deploy_tools.land_lib.options import Options
 from lib.git import git as _git
@@ -279,7 +281,7 @@ def holds_off_signals() -> Generator[None]:
     """
     held: list[int] = []
 
-    def hold(signum, _frame):
+    def hold(signum: int, _frame: FrameType | None) -> None:
         held.append(signum)
 
     previous = {s: signal.getsignal(s) for s in (signal.SIGTERM, signal.SIGINT)}
@@ -307,7 +309,7 @@ def dies_on_a_signal() -> Generator[None]:
     the test suite runs this in pytest's main thread.
     """
 
-    def raise_it(signum, _frame):
+    def raise_it(signum: int, _frame: FrameType | None) -> Never:
         raise Stopped(signum)
 
     previous = {s: signal.getsignal(s) for s in (signal.SIGTERM, signal.SIGINT)}
