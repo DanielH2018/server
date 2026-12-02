@@ -23,7 +23,7 @@ groups:
       description: >-
         {{ $labels.origin }} has its {{ $labels.mountpoint }} filesystem over 90% full. Longhorn stops
         scheduling replicas on a node at 75%. Read `df -h` on the host.
-      runbook_url: https://docs.local.daniel-hunter.com/alert-runbooks/#hostdiskfull
+      runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#hostdiskfull
   - alert: HostDiskFull
     expr: |
       max by (origin, job, instance, mountpoint) (
@@ -44,7 +44,7 @@ groups:
       description: >-
         {{ $labels.origin }} has its {{ $labels.mountpoint }} filesystem over 90% full. Longhorn stops
         scheduling replicas on a node at 75%. Read `df -h` on the host.
-      runbook_url: https://docs.local.daniel-hunter.com/alert-runbooks/#hostdiskfull
+      runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#hostdiskfull
   - alert: HostMemoryHigh
     expr: |
       100 * (
@@ -92,7 +92,7 @@ groups:
         {{ $labels.origin }} has had under 8 GiB of memory available for 10 minutes. The fleet's anon
         memory is past what MemoryLow can protect against. Read `free -h` and the top memory cgroups on
         the host.
-      runbook_url: https://docs.local.daniel-hunter.com/alert-runbooks/#hostmemoryavailablelow
+      runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#hostmemoryavailablelow
   - alert: HostMemoryAvailableLow
     expr: |
       node_memory_MemAvailable_bytes{origin="daniel-server"} < 8 * 1024 * 1024 * 1024
@@ -106,7 +106,7 @@ groups:
         {{ $labels.origin }} has had under 8 GiB of memory available for 10 minutes. The fleet's anon
         memory is past what MemoryLow can protect against. Read `free -h` and the top memory cgroups on
         the host.
-      runbook_url: https://docs.local.daniel-hunter.com/alert-runbooks/#hostmemoryavailablelow
+      runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#hostmemoryavailablelow
   - alert: ClaudeCgroupMemoryEvent
     expr: |
       sum by (origin, job, instance, cgroup, event) (
@@ -701,7 +701,7 @@ groups:
       description: >-
         NUT reports ups.status OB for 10 minutes: mains power is gone and the UPS is carrying the load.
         Read the UPS on the NUT host.
-      runbook_url: https://docs.local.daniel-hunter.com/alert-runbooks/#upsonbattery
+      runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#upsonbattery
   - alert: UPSBatteryLow
     expr: |
       max by (job, instance) (network_ups_tools_battery_charge) < 50
@@ -716,7 +716,7 @@ groups:
       description: >-
         The UPS battery charge is under 50% (UPS_CHARGE_MIN_PCT) while mains power is on, for 10 minutes.
         Read the UPS on the NUT host.
-      runbook_url: https://docs.local.daniel-hunter.com/alert-runbooks/#upsbatterylow
+      runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#upsbatterylow
   - alert: UPSRuntimeLow
     expr: |
       max by (job, instance) (network_ups_tools_battery_runtime) < 300
@@ -731,7 +731,7 @@ groups:
       description: >-
         The UPS estimates under 5 minutes of runtime (UPS_RUNTIME_MIN_S) on a full charge, for 10 minutes.
         The battery has aged. Read the UPS on the NUT host.
-      runbook_url: https://docs.local.daniel-hunter.com/alert-runbooks/#upsruntimelow
+      runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#upsruntimelow
   - alert: UPSReplaceBattery
     expr: |
       max by (job, instance) (network_ups_tools_ups_status{flag="RB"}) > 0.5
@@ -746,7 +746,7 @@ groups:
       description: >-
         NUT reports ups.status RB for 10 minutes: the UPS's own self-test says the battery needs replacing.
         This trips before charge or runtime read low.
-      runbook_url: https://docs.local.daniel-hunter.com/alert-runbooks/#upsreplacebattery
+      runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#upsreplacebattery
   - alert: UPSSensorAbsent
     expr: |
       label_replace(
@@ -782,4 +782,4 @@ groups:
         The NUT exporter answers its scrape but publishes no {{ $labels.arm }} series for 10 minutes,
         so the UPS is unmonitored on that arm. A renamed or removed series is the usual cause. Read nut-exporter's
         /ups_metrics.
-      runbook_url: https://docs.local.daniel-hunter.com/alert-runbooks/#upssensorabsent
+      runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#upssensorabsent

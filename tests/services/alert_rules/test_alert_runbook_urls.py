@@ -21,7 +21,8 @@ render, because a `{{ with query ... }}` template runs to hundreds of characters
 renders one short line. A summary with no template, or one no test renders, is measured as
 its source.
 
-DECIDED: runbook_url is a literal URL in each rule, not a page slug that the Alertmanager
+DECIDED: runbook_url is a public URL (`docs.<domain>`, never `docs.local.<domain>`, which does not
+resolve off the LAN) and a literal one in each rule, not a page slug that the Alertmanager
 template expands. The rule files are plain YAML that Jinja never renders, so the domain is a
 literal there, and this module pins it to `domain` in `estate/vars.yml`. A slug would need
 a second Jinja-rendered template in the alertmanager-config Secret, and the same define in
@@ -61,7 +62,7 @@ SUBJECT = re.compile(rf"(?:(?P<name>[\w.-]+)|{_LABEL}(?:/{_LABEL})*): \S")
 
 
 def _base_url() -> str:
-    return f"https://docs.local.{shared_vars()['domain']}/"
+    return f"https://docs.{shared_vars()['domain']}/"
 
 
 def anchors(page: str) -> set[str]:
@@ -367,7 +368,7 @@ def _rule(description: str, url: str | None = None) -> list[tuple[str, dict]]:
     return [("x.yaml", {"alert": "X", "annotations": annotations})]
 
 
-BASE = "https://docs.local.example.com/"
+BASE = "https://docs.example.com/"
 
 
 def test_a_cited_page_with_no_runbook_url_is_flagged():
@@ -389,6 +390,13 @@ def test_a_role_docs_citation_with_no_runbook_url_is_clean():
 
 def test_a_runbook_url_on_another_host_is_flagged():
     url = "https://docs.local.other.org/host-packages/"
+    assert runbook_problems(_rule("Read it.", url), BASE) == [
+        f"x.yaml/X: runbook_url {url} is not {BASE}<page>/[#<anchor>]"
+    ]
+
+
+def test_a_runbook_url_on_the_lan_only_docs_host_is_flagged():
+    url = BASE.replace("docs.", "docs.local.") + "host-packages/"
     assert runbook_problems(_rule("Read it.", url), BASE) == [
         f"x.yaml/X: runbook_url {url} is not {BASE}<page>/[#<anchor>]"
     ]

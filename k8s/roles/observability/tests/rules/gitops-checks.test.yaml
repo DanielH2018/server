@@ -69,7 +69,7 @@ tests:
                 public, a ruleset differs from the github-checks defaults, or GitHub could not
                 be read. The `github-ruleset-drift` syslog tag names the ruleset and the
                 property. Revert an accidental change, otherwise update the defaults.
-              runbook_url: https://docs.local.daniel-hunter.com/alert-runbooks/#githubrulesetdrift
+              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#githubrulesetdrift
   - interval: 1h
     input_series:
       - series: 'homelab_check_success{check="github-interaction-limit", instance="daniel-box", job="node", origin="daniel-box"}'
@@ -89,7 +89,7 @@ tests:
                 logged in for the deploy user, the PUT failed, or the readback did not match the
                 declared limit. Run `gh auth status` as the deploy user, then check the limit
                 in the repo settings.
-              runbook_url: https://docs.local.daniel-hunter.com/alert-runbooks/#githubinteractionlimitnotarmed
+              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#githubinteractionlimitnotarmed
 
   - interval: 1h
     input_series:
