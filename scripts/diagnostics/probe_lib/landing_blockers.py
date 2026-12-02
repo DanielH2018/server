@@ -421,7 +421,10 @@ _QUEUE_WORDS = {"turn": "holds the turn", "stepped-out": "stepped out"}
 
 
 def queue_line(row: dict) -> str:
-    """One landing of deploy-ui's queue: its PR, state, place in the queue and progress."""
+    """One landing of deploy-ui's queue: its PR, state, place in the queue and progress.
+
+    A landing that stepped out of the turn ends its line with what it waits for.
+    """
     if row["alive"] is False:
         where = "died"
     elif row["alive"] is None:
@@ -439,6 +442,7 @@ def queue_line(row: dict) -> str:
         f"{progress['done']}/{progress['total']} {progress['what']}"
         if progress
         else "",
+        row.get("reason") or "",
     ]
     return " ".join(p for p in parts if p)
 

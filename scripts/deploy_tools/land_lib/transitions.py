@@ -9,8 +9,9 @@ Each state change writes two records:
   a rename (`line.py`'s `record` operation). A landing on another host writes it through ssh, as
   it writes its place in the line. It is one JSON object: `pr`, `host`, `pid`, `state`,
   `since` (epoch seconds), `history` (each state before it, with its `since`), `progress`
-  (`done`, `total` and `what`, or null) and `verdict`. The record stays after the verdict and
-  names it. A record whose `pid` is gone and whose state is not `verdict` is a landing that
+  (`done`, `total` and `what`, or null), `verdict` and `reason`. `reason` is "" in every state
+  but `yielded`, where it names what the landing gave the turn back to wait for, in the words
+  that complete "gave the landing turn back". The record stays after the verdict and names it. A record whose `pid` is gone and whose state is not `verdict` is a landing that
   died. A PR landed by two users has a record from each, and the newest `since` is the live
   one.
 - **A transition line**, logfmt through `Tools.logger`:
@@ -98,14 +99,19 @@ class Transitions:
         self._history: list[tuple[State, float]] = []
         self._progress: Progress | None = None
         self._verdict = ""
+        self._reason = ""
 
-    def enter(self, state: State) -> None:
-        """Move into `state`, unless the landing is already in it or has its verdict."""
-        self._move(state, "")
+    def enter(self, state: State, reason: str = "") -> None:
+        """Move into `state`, unless the landing is already in it or has its verdict.
+
+        Args:
+            reason: What the landing waits for in `state`; the next state clears it.
+        """
+        self._move(state, "", reason)
 
     def end(self, verdict: str) -> None:
         """Move into `State.VERDICT`, naming `verdict`. Later calls change nothing."""
-        self._move(State.VERDICT, verdict)
+        self._move(State.VERDICT, verdict, "")
 
     def progress(self, done: int, total: int, what: str) -> None:
         """Record how far the landing is through its state; a new state clears it."""
@@ -119,7 +125,7 @@ class Transitions:
         """`progress` for `what`, as the `(done, total)` callback a read takes."""
         return lambda done, total: self.progress(done, total, what)
 
-    def _move(self, state: State, verdict: str) -> None:
+    def _move(self, state: State, verdict: str, reason: str) -> None:
         tools = self._tools
         if tools is None or state is self.state or self.state is State.VERDICT:
             return
@@ -127,7 +133,7 @@ class Transitions:
         if before is not None:
             self._history.append((before, self._since))
         self.state, self._since = state, tools.now()
-        self._progress, self._verdict = None, verdict
+        self._progress, self._verdict, self._reason = None, verdict, reason
         text = transition_line(self._pr, before or "", state, self._since, verdict)
         with contextlib.suppress(Exception):
             tools.logger(text)
@@ -145,6 +151,7 @@ class Transitions:
             "history": [{"state": s, "since": t} for s, t in self._history],
             "progress": asdict(self._progress) if self._progress else None,
             "verdict": self._verdict,
+            "reason": self._reason,
         }
         try:
             self._line("record", self._pr, json.dumps(record))

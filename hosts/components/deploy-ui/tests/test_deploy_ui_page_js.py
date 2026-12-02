@@ -75,6 +75,7 @@ def _row(
     position: int | None = None,
     alive: bool | None = True,
     state: str = "queued",
+    reason: str = "",
 ) -> dict:
     return {
         "pr": pr,
@@ -84,6 +85,7 @@ def _row(
         "in_state_s": 65,
         "history": [{"state": "armed", "label": "Armed", "since": 0}],
         "progress": {"done": 2, "total": 3, "what": "checks finished"},
+        "reason": reason,
         "alive": alive,
         "queue": queue,
         "position": position,
@@ -134,6 +136,16 @@ def test_queue_renders_the_daemons_order_with_each_landings_place_is_clean():
     ):
         assert text in table
     assert "2/3 checks finished" in table and "2/6 in use" in html
+
+
+def test_a_stepped_out_landing_shows_what_it_waits_for_in_its_row_and_card_is_clean():
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    reason = "to wait in line for PR #77's serial landing to end"
+    row = _row("3", "stepped-out", state="yielded", reason=reason)
+    html = page_eval(f"queue({json.dumps(_inflight([row]))})")
+    shown = reason.replace("'", "&#39;")
+    table = html[html.index("<table>") :]
+    assert shown in table and shown in html[: html.index("<table>")]
 
 
 def _lanes(html: str) -> dict[str, list[str]]:

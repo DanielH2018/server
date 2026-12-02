@@ -8,6 +8,7 @@ Run: uv run pytest scripts/deploy_tools/tests/land_merge/test_land_merge_rate_li
 """
 
 import email.message
+import json
 import io
 import subprocess
 import urllib.error
@@ -215,3 +216,29 @@ def test_a_head_master_moved_past_during_the_wait_rejoins_the_line_unmerged(land
         "update",
         "release_turn",
     ]
+
+
+@pytest.mark.parametrize(
+    ("quota", "reason"),
+    [
+        ("core", "to wait up to 600s for GitHub's core quota to reset"),
+        ("", "to wait out GitHub's secondary rate limit for 600s"),
+    ],
+    ids=["named-quota", "secondary-limit"],
+)
+def test_a_landing_that_steps_out_for_a_rate_limit_records_the_quota_and_seconds(
+    landing, quota, reason
+):
+    ln, calls = turn_landing(landing, polls=(OPEN, OPEN, MERGED))
+    verdicts = iter([await_ci.RateLimitedError(600, quota)])
+
+    def ci(sha, timeout, on_checks):
+        refusal = next(verdicts, None)
+        if refusal:
+            raise refusal
+        return tools.CiVerdict(0, "CI green")
+
+    ln.tools = replace(ln.tools, await_ci=ci)
+    land_in_turn(ln)
+    records = [json.loads(c[1][1]) for c in calls if c[0] == "record"]
+    assert [r["reason"] for r in records if r["state"] == "yielded"] == [reason]

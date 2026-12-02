@@ -356,7 +356,9 @@ again only for a head that moved after it.
 **A landing gives the landing turn back while it waits out a rate limit**, so the landings
 behind it do not wait out the same limit
 (`scripts/deploy_tools/land_lib/landing.py:Landing.without_turn`). Its log prints `gave the
-landing turn back to wait out GitHub's rate limit`. Once the wait ends, it asks for the turn
+landing turn back to wait out GitHub's rate limit`. The wait that a refused merge starts names
+the quota and its seconds: `to wait up to 600s for GitHub's core quota to reset`. The state record's
+`reason` carries the same words while the landing is in `yielded`. Once the wait ends, it asks for the turn
 again before the work that waited goes on, so no branch update, ready flip, batch or merge
 runs without the turn. An ask that times out goes on without the turn, as any landing's
 does. Master may have moved during the wait, so before the merge a head

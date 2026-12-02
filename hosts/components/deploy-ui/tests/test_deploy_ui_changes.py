@@ -134,6 +134,21 @@ def test_a_batch_its_pr_and_its_landing_are_one_row_in_the_landing_stage_is_clea
     assert row["batch"] == {"id": "10577", "host": "daniel-box", "state": "running"}
 
 
+def test_a_stepped_out_landing_waits_on_what_it_gave_the_turn_back_for_is_clean(
+    tmp_path, make_app
+):
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Changes
+    reason = "to wait in line for PR #77's serial landing to end"
+    _landing(
+        _records(tmp_path), "4242", "daniel-box", [(State.HOLDING, NOW - 200)]
+    ).enter(State.YIELDED, reason)
+    (row,) = make_app().change_view.changes()["changes"]
+    assert (row["state"], row["waits_on"]) == (
+        "yielded",
+        f"the turn, which it gave back {reason}",
+    )
+
+
 def test_a_failed_batch_read_is_named_and_leaves_the_pr_row_is_flagged(
     make_app,
 ):
