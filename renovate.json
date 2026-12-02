@@ -967,14 +967,14 @@
       "automerge": false
     },
     {
-      "description": "k3s control plane (`k3s_version`, H6.1b). NEVER automerged, because merging this pin is the upgrade: the `system-upgrade` role's SUC Plans apply it to both nodes (H6.3c, H6.3d) and restart the only control-plane node. The operator chooses when, following docs/k3s-upgrade.md. The groupName keeps `k8s_autodeploy: false` because `system-upgrade` is denylisted.",
+      "description": "k3s control plane (`k3s_version`, H6.1b). NEVER automerged, because merging this pin is the upgrade: the `system-upgrade` role's SUC Plans apply it to both nodes (H6.3c, H6.3d) and restart the only control-plane node. The operator chooses when, following docs/recovery/upgrades/k3s-upgrade.md. The groupName keeps `k8s_autodeploy: false` because `system-upgrade` is denylisted.",
       "matchDatasources": [
         "github-releases"
       ],
       "matchPackageNames": [
         "k3s-io/k3s"
       ],
-      "groupName": "k3s control plane (manual — merging is the upgrade: docs/k3s-upgrade.md; k8s_autodeploy: false)",
+      "groupName": "k3s control plane (manual — merging is the upgrade: docs/recovery/upgrades/k3s-upgrade.md; k8s_autodeploy: false)",
       "rebaseWhen": "conflicted",
       "schedule": [
         "before 6am on monday"
@@ -1001,7 +1001,7 @@
       "automerge": false
     },
     {
-      "description": "Longhorn (`k3s_longhorn_version`). NEVER automerged, because merging this pin is the upgrade (H1 Open question 6): Longhorn rewrites the storage layer under every PVC and supports no downgrade. Merge only through `land.sh --arm-merge --await-merge` on daniel-box, whose pin gate runs `runbook_gates.py longhorn-upgrade` (docs/longhorn-upgrade.md) and posts `homelab/upgrade-gates`, which promote requires. A UI merge skips the gate, and `land.sh --regate <pr>` re-runs it. A PR that jumps more than one minor is red by design: take the next minor by hand.",
+      "description": "Longhorn (`k3s_longhorn_version`). NEVER automerged, because merging this pin is the upgrade (H1 Open question 6): Longhorn rewrites the storage layer under every PVC and supports no downgrade. Merge only through `land.sh --arm-merge --await-merge` on daniel-box, whose pin gate runs `runbook_gates.py longhorn-upgrade` (docs/recovery/upgrades/longhorn-upgrade.md) and posts `homelab/upgrade-gates`, which promote requires. A UI merge skips the gate, and `land.sh --regate <pr>` re-runs it. A PR that jumps more than one minor is red by design: take the next minor by hand.",
       "matchDatasources": [
         "github-releases"
       ],
@@ -1074,7 +1074,7 @@
       "automerge": false
     },
     {
-      "description": "k3s stays on the minor whose Kubernetes schemas are vendored under scripts/validate/schemas/kubernetes.io/ (#2367). Raising the cap starts a minor upgrade (docs/k3s-upgrade.md), and test_renovate_k3s_cap_follows_the_schema asserts it.",
+      "description": "k3s stays on the minor whose Kubernetes schemas are vendored under scripts/validate/schemas/kubernetes.io/ (#2367). Raising the cap starts a minor upgrade (docs/recovery/upgrades/k3s-upgrade.md), and test_renovate_k3s_cap_follows_the_schema asserts it.",
       "matchDatasources": [
         "github-releases"
       ],
@@ -1083,7 +1083,7 @@
       ],
       "allowedVersions": "<1.38",
       "prBodyNotes": [
-        "Merging this PR is the k3s upgrade: SUC applies the pin to both nodes and restarts daniel-box, the only control-plane node, so merge only when that restart is acceptable. Before merging, in this PR: set `k3s_install_script_sha256` beside `k3s_version` in `k8s/roles/system-upgrade/defaults/main.yml`, then run `uv run python scripts/validate/refresh_vendored_schemas.py` and commit the schemas it writes — even for a patch release, because `test_vendored_core_schemas_match_the_cluster` compares the full Kubernetes tag. For a new minor, also set `K8S_SCHEMA_VERSION` in `scripts/validate/validate_lib/k8s_schema.py`, raise this cap by one minor, and delete the previous `scripts/validate/schemas/kubernetes.io/v<old minor>/`. Then follow `docs/k3s-upgrade.md` before merging."
+        "Merging this PR is the k3s upgrade: SUC applies the pin to both nodes and restarts daniel-box, the only control-plane node, so merge only when that restart is acceptable. Before merging, in this PR: set `k3s_install_script_sha256` beside `k3s_version` in `k8s/roles/system-upgrade/defaults/main.yml`, then run `uv run python scripts/validate/refresh_vendored_schemas.py` and commit the schemas it writes — even for a patch release, because `test_vendored_core_schemas_match_the_cluster` compares the full Kubernetes tag. For a new minor, also set `K8S_SCHEMA_VERSION` in `scripts/validate/validate_lib/k8s_schema.py`, raise this cap by one minor, and delete the previous `scripts/validate/schemas/kubernetes.io/v<old minor>/`. Then follow `docs/recovery/upgrades/k3s-upgrade.md` before merging."
       ]
     },
     {

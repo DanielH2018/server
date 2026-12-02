@@ -2,7 +2,7 @@
 """The fresh-cluster case of the Flux deletion drill (`flux-deletion-drill.yml`).
 
 Break-glass promotion onto a rebuilt cluster that can reach neither GHCR nor a registry
-(`docs/break-glass.md`, *A fresh or rebuilt cluster*). The workflow runs it on a second kind
+(`docs/recovery/break-glass.md`, *A fresh or rebuilt cluster*). The workflow runs it on a second kind
 cluster whose node cannot resolve any name: the Flux controllers and the registry come from
 image archives, and the in-cluster registry is the registry role's own render. This module
 writes what the workflow applies and judges what the cluster reports, as `deletion_drill.py`

@@ -46,7 +46,9 @@ def test_the_gate_matches_every_doc_and_source_a_row_names():
 
 
 def test_a_row_the_gate_misses_is_flagged():
-    assert _unmatched({"docs/landing.md"}, _hook()["files"]) == ["docs/landing.md"]
+    assert _unmatched({"docs/deploy/landing/landing.md"}, _hook()["files"]) == [
+        "docs/deploy/landing/landing.md"
+    ]
 
 
 def test_the_gate_skips_every_path_the_docs_refresh_cron_stages():

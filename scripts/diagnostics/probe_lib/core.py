@@ -487,7 +487,7 @@ def sops_extract(key_name):
             raise Unreadable(
                 f"could not decrypt {key_name}: user {getpass.getuser()} holds no age key, "
                 f"so it cannot read {SECRETS_PATH}. Ask the operator to run this subcommand; "
-                "see docs/claude-agent-user.md#what-the-claude-user-cannot-do. "
+                "see docs/claude/sessions/claude-agent-user.md#what-the-claude-user-cannot-do. "
                 f"sops said: {out.stderr.strip()}"
             )
         raise Unreadable(

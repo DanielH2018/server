@@ -161,7 +161,7 @@ def test_sops_read_without_an_age_key_names_the_cause_and_the_operator(
     assert rc == PROBE_UNREADABLE
     assert "holds no age key" in err
     assert "operator" in err
-    assert "docs/claude-agent-user.md" in err
+    assert "docs/claude/sessions/claude-agent-user.md" in err
     assert SOPS_NO_KEY in err
 
 

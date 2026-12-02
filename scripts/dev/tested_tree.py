@@ -11,14 +11,14 @@ skips when it answers `proven=true`.
 
 A PR run whose `pytest` legs ran a selection of the test modules records the tree the same
 way. The push run would diff the same tree against the same base with the same table, so its
-own selection would be the one the PR run already ran (`docs/ci-throughput.md`).
+own selection would be the one the PR run already ran (`docs/deploy/ci/ci-throughput.md`).
 
 A pull-request run asks a second question, `prove-head`: whether the PR's head carries such a
 record at all, for any tree. The run of a landing batch records one on the head of each PR it
 tested stacked on master, and that PR's own run then skips as master's does. It does not
 compare trees, because the tree a pull-request run would check out is the one GitHub built at
 the PR's last push, not the one the batch tested. The landing compares them before it merges,
-and master's run compares them again after (`docs/ci-throughput.md`).
+and master's run compares them again after (`docs/deploy/ci/ci-throughput.md`).
 
 The run of a landing batch writes those records with `record-batch`. The batch's pull request
 names its members by number, and anyone who can open a pull request could name a head and a

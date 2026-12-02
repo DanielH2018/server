@@ -67,7 +67,7 @@ See repo-root `CLAUDE.md` for shared conventions.
   The match is exact, so `/health/`, `/HEALTH` and `/health/../mcp` get the 401 too.
   `k8s/roles/vault-mcp/tests/test_vault_server.py` drives the real ASGI app over these paths.
 - **To cut claude.ai off for good, rotate `authelia_oidc_hmac_secret`
-  (`docs/secret-rotation.md`).** Every refresh token then stops verifying. Setting
+  (`docs/deploy/secret-rotation.md`).** Every refresh token then stops verifying. Setting
   `authelia_k8s_vault_mcp_client: false` in `k8s/roles/authelia/defaults/main.yml` only
   suspends the grants: they work again when the switch is turned back on within their 7d idle
   lifespan. Either way, an access token already issued stays valid for up to its 1h lifespan,

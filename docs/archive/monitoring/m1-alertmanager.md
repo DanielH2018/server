@@ -72,7 +72,7 @@ else.
   `alerting:` block.
 - **Three pieces of prose state that no Alertmanager or rule exists, and M1 makes each false.**
   `git grep -il alertmanager 70591c307` returns four files. Two of them hold such prose:
-    - `docs/healthchecks-io-deadman.md`, *Watching the spine itself*: "there is no
+    - `docs/monitoring/alerting/healthchecks-io-deadman.md`, *Watching the spine itself*: "there is no
       Alertmanager, so nothing else pages", followed by "all six checks above". Its *What is
       wired* table already has nine rows, so the count is stale too.
     - `ansible/roles/setup/k3s/templates/longhorn-backup-health.sh.j2`, the comment above the
@@ -263,7 +263,7 @@ else.
   of sources, which becomes the fragment's `generated_from` header.
 - **The weekly reboot outage is about 10 minutes.** The reboot cron fires at 07:30 UTC on
   Sunday with a 5-minute shutdown delay (`weekly_reboot_*` in
-  `inventory/group_vars/all.yml`). `docs/healthchecks-io-deadman.md` records daniel-box
+  `inventory/group_vars/all.yml`). `docs/monitoring/alerting/healthchecks-io-deadman.md` records daniel-box
   back up at 07:39:48 and the last pod Ready at 07:45:06 on 2026-08-30.
 - **CI installs no Prometheus tooling.** The `hooks` job in `.github/workflows/ci.yml` installs
   Vale from a pinned tarball and nothing else of this kind.
@@ -569,7 +569,7 @@ cannot silence the off-site watcher. The healthchecks receiver sets `send_resolv
 When Prometheus stops sending the Watchdog, Alertmanager resolves it after `resolve_timeout`.
 A resolved notification would count as a ping and hide the outage. Its `payload` is
 `{"status": "{{ .Status }}"}`, so Healthchecks.io stores no labels and no URL.
-`docs/healthchecks-io-deadman.md`'s *What leaves the house* table gains that row.
+`docs/monitoring/alerting/healthchecks-io-deadman.md`'s *What leaves the house* table gains that row.
 
 ### Prometheus side
 
@@ -840,7 +840,7 @@ has no cron. The slug rests on five pieces. PR 2 adds the first, and PR 4 adds t
   `_EVERY_N_MINUTES` stays flagged, as a malformed cron is at `70591c307`. The pair is the live
   row (clean) and a fixture `every 600s` against `timeout: 600` (flagged).
 - **The rendered table.** The deadman-cadences fragment shows the row as `every 60s` in its
-  cron column. `docs/healthchecks-io-deadman.md` says that "a `*/10` minute cron is a Simple
+  cron column. `docs/monitoring/alerting/healthchecks-io-deadman.md` says that "a `*/10` minute cron is a Simple
   check with a 10-minute period, and every other slug is a Cron check carrying that
   expression". PR 4 rewrites that sentence: an `every <N>s` row is a Simple check too, and its
   period is the slug's `timeout`, not N.
@@ -965,7 +965,7 @@ and those edits must land with the workload.
 - Make room in the observability role's `CLAUDE.md` first. After PR 1 it is 7065 characters
   against the 7070-character ceiling that `tests/repo/test_role_claude_md.py` enforces.
   The new claim grows the generated *At a glance* block, and the *Alert plane* paragraph adds
-  more, so move text to `docs/observability-dashboards.md` before adding either.
+  more, so move text to `docs/monitoring/observability/observability-dashboards.md` before adding either.
 - Correct the one-register prose for the new Secret reader: the comment above
   `observability_stabilise_workloads` and the role `CLAUDE.md`'s *One config change, one
   restart* section, as *Tests and docs that change in the same PR* lists. The section's
@@ -1066,12 +1066,12 @@ and those edits must land with the workload.
   variable in *Healthchecks.io sizing for the Watchdog*: the `deadman_crons` row and its
   seventh argument, `deadman_inputs` and `_deadman`'s sources list, the `every <N>s` branch
   of `cron_mismatches` with its pair, and the rewritten sentence in
-  `docs/healthchecks-io-deadman.md`. The test's `WIRED_SLUGS` gains the slug.
+  `docs/monitoring/alerting/healthchecks-io-deadman.md`. The test's `WIRED_SLUGS` gains the slug.
 - Each of the three `render_deadman_cadences` calls in
   `scripts/docs/tests/test_gen_doc_fragments.py` gains the seventh argument, and the first
   one's assertions gain the `alertmanager-watchdog` row with the cadence `every 60s`. The
   `regen-doc-fragments` hook rewrites the deadman fragments, so stage them and commit again.
-- In `docs/healthchecks-io-deadman.md`, *Watching the spine itself*, replace "there is no
+- In `docs/monitoring/alerting/healthchecks-io-deadman.md`, *Watching the spine itself*, replace "there is no
   Alertmanager, so nothing else pages". Kuma remains the only pager for its tiles until M2
   cuts a family over, and Alertmanager pages only its own meta alerts. Replace "all six checks
   above" with wording that carries no count, because the table grows with every slug.
@@ -1323,7 +1323,7 @@ M2 depends on all of M1, so it runs before any family cuts over, while Kuma owns
 
 ## Risks
 
-Each risk names its class from `docs/failure-classes.md`.
+Each risk names its class from `docs/claude/review/failure-classes.md`.
 
 - **Class 3, empty read as clean.** A rule whose series vanish evaluates to nothing and stays
   quiet. Mitigation: convention 2's zero-series case, which `alert_rules.py` enforces per test
@@ -1418,7 +1418,7 @@ Each risk names its class from `docs/failure-classes.md`.
   `scripts/validate/tests/test_alert_tools_guard.py`.
   `tests/k8s/test_netpol_probe_targets.py` gains the `policy` test. The fixture of
   `test_a_reincluded_or_local_only_root_entry_is_clean` gains `.cache/`, beside the new
-  `LOCAL_ONLY` name and its reason comment. `docs/claude-tooling.md` gains a line naming the
+  `LOCAL_ONLY` name and its reason comment. `docs/claude/claude-tooling.md` gains a line naming the
   hook.
 - **PR 2.**
     - Tests, in `tests/services/test_observability_config_rolls_one_workload.py`:
@@ -1460,7 +1460,7 @@ Each risk names its class from `docs/failure-classes.md`.
       `render_deadman_cadences` calls in `scripts/docs/tests/test_gen_doc_fragments.py` gain
       the seventh argument, and the first one asserts the `alertmanager-watchdog` row. The
       validator's Watchdog uniqueness and constant-expression pairs.
-    - Docs: `docs/healthchecks-io-deadman.md` gains three things: its table row, its *What
+    - Docs: `docs/monitoring/alerting/healthchecks-io-deadman.md` gains three things: its table row, its *What
       leaves the house* row, and a *Watching the spine itself* paragraph naming the Watchdog
       as Alertmanager's watcher. The same section loses "there is no Alertmanager" and its
       "six checks" count. The sentence that maps every non-`*/10` slug to a Cron check
@@ -1614,7 +1614,7 @@ Each risk names its class from `docs/failure-classes.md`.
 
     **Resolved 2026-10-12:** the operator accepted the 30 minutes
     ([#4693](https://github.com/DanielH2018/server/issues/4693)). The check keeps its 600s
-    period and 1200s grace, and `docs/healthchecks-io-deadman.md`, *Alertmanager's watcher*,
+    period and 1200s grace, and `docs/monitoring/alerting/healthchecks-io-deadman.md`, *Alertmanager's watcher*,
     records the slower page.
 
 ## Review log

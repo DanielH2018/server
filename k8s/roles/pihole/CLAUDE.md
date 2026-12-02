@@ -40,7 +40,7 @@ continuity (`tests/services/network/test_pihole_redundancy.py::test_two_instance
   controller Recreate-cycled both instances (2026-09-28, #2884: 52s of LAN DNS downtime, and both
   new pods failed their image pull against the resolver they had just replaced).
   `manifests_deferred_files: [deployment-2.yaml]` with `manifests_deferred_dir_name:
-  pihole-instance-2` is the contract (#2899). `docs/pihole-dns-continuity-record.md` records
+  pihole-instance-2` is the contract (#2899). `docs/edge/pihole-dns-continuity-record.md` records
   why the two instances must roll in sequence.
 - **LAN reverse-DNS is forwarded to the router, with `server=` rather than `rev-server=`.**
   `templates/config/pihole-dnsmasq.conf.j2` forwards the zone `lan_subnet` implies to

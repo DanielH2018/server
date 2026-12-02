@@ -3,7 +3,7 @@
 The register lives only on GitHub, and the break-glass repo bundle is a `git bundle`, so it
 carries no issue history. Losing GitHub would lose every refuted and accepted ruling, and the
 next review would re-file them. `export` is the copy kept beside the bundle
-(`docs/longhorn-disaster-recovery.md`, *The off-site recovery kit*).
+(`docs/recovery/longhorn-disaster-recovery.md`, *The off-site recovery kit*).
 
 WHY DATE SLICES. A label-filtered `gh issue list` goes through GitHub's search API, which stops
 at 1000 issues whatever `--limit` says (`gh_calls.ISSUE_LIST_CAP`), and the register passed

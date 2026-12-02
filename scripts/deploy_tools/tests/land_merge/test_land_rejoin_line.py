@@ -64,7 +64,7 @@ def test_a_green_ready_head_master_moved_past_waits_in_the_line_as_a_draft(landi
 def test_a_ready_head_master_moved_past_while_it_waited_gives_the_turn_back(
     landing, capsys
 ):
-    # fact: docs/ci-throughput.md#What B4 measured, and D10
+    # fact: docs/deploy/ci/ci-throughput.md#What B4 measured, and D10
     updated = {**OPEN, "headRefOid": UPDATED}
     ln, calls = turn_landing(
         landing,

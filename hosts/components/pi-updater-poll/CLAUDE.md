@@ -19,7 +19,7 @@
   daily timer instead of repeating every 15 minutes, which the Pi's memory cannot bear. It skips, without
   recording, while homelab-updater.timer is masked or while homelab-docker-engine,
   homelab-updater, homelab-reconcile, homelab-reconcile-wait, apt-daily or apt-daily-upgrade is
-  running (a oneshot reads `activating` while it runs). The updater's own hold (docs/host-packages.md) still refuses an install. The poll does not avoid man-db's
+  running (a oneshot reads `activating` while it runs). The updater's own hold (docs/deploy/host-packages.md) still refuses an install. The poll does not avoid man-db's
   01:00 to 03:00 window, which the daily fire was placed after: it only fires the updater on a
   publish, and man-db holds no dpkg lock.
 - **Required evidence, every cycle:** a notice line in the journal for every start or skip, and the

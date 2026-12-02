@@ -344,7 +344,7 @@ def refuse_shared_files(
 
     Runs before the first ssh, like the label gate: a refusal here costs nothing. `allowed`
     is the `--allow-shared-file PATH` override, one path per use, for a citation that is
-    context rather than an edit target — `docs/claude-tooling.md` cited by three findings
+    context rather than an edit target — `docs/claude/claude-tooling.md` cited by three findings
     that each edit a different script. It names the file it excuses, so a wave that trips on
     a doc path cannot switch the check off for the script collision beside it; that collision
     still refuses. An excused collision still prints, so the override is on the record.

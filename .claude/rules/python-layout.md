@@ -10,7 +10,7 @@ paths:
 
 This file is what you need while placing a file, plus the rules every new check meets. The
 long form, with the measurements and the incidents behind each rule, is
-`docs/python-code-organization.md`.
+`docs/deploy/ci/python-code-organization.md`.
 
 ## Import dotted from the installed root
 

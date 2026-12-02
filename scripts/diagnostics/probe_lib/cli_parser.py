@@ -324,7 +324,7 @@ def _build_parser():
     ur = sub.add_parser(
         "uptime-robot",
         **_verdict_help(
-            "assert every Uptime Robot monitor docs/uptime-robot-monitors.md names exists and "
+            "assert every Uptime Robot monitor docs/monitoring/alerting/uptime-robot-monitors.md names exists and "
             "is not paused. Lists monitors through the API with the SOPS key "
             "uptimerobot_api_key, fed via stdin; changes nothing.",
             "every documented monitor runs",

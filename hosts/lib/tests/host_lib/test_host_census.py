@@ -1,6 +1,6 @@
 """Every directory under `hosts/` that is a host appears in each set naming hosts (H7.15d).
 
-The rest of `docs/host-packages.md`, *Adding a host*, is one edit per set, and a set missing a host
+The rest of `docs/deploy/host-packages.md`, *Adding a host*, is one edit per set, and a set missing a host
 fails nothing until that host's first rollout, or never. `census_problems` reads the sets from a
 tree's files, so the fixture below can add a host to every set but one.
 

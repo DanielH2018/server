@@ -150,7 +150,7 @@ _PR_617_FILES = [
     "k8s/roles/zigbee2mqtt/defaults/main.yml",
     "hosts/components/k3s-server/defaults/main.yml",
     "tests/k8s/test_base_images_digest_pinned.py",
-    "docs/claude-tooling.md",
+    "docs/claude/claude-tooling.md",
     "scripts/diagnostics/probe.py",
     "scripts/diagnostics/probe_lib/releases.py",
     "scripts/diagnostics/test_probe_releases.py",

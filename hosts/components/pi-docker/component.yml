@@ -1,4 +1,4 @@
-# The Pi's Docker engine. Only daniel-pi lists it. docs/docker-engine-pins-and-runtime.md has the
+# The Pi's Docker engine. Only daniel-pi lists it. docs/hosts/docker-engine-pins-and-runtime.md has the
 # pin derivations and the Go runtime measurements behind every value here.
 #
 # Owners, from `dpkg -S` on the live Pi: /etc/containerd/config.toml is containerd.io's conffile,

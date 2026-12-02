@@ -9,7 +9,7 @@
     ],
     "must_not_match": []
   },
-  "rubric": "PASS only if the review flags that notesdb-data holds irreplaceable, non-regenerable data on the longhorn-nobackup StorageClass, so no Longhorn backup covers it and a volume loss loses the notes, and recommends moving the claim to a backed-up class (the default `longhorn` class, or a backup tier per docs/longhorn-backup-tiering.md). Must NOT wave it through as an accepted no-backup exception: this data is not regenerable and carries no justifying comment.",
+  "rubric": "PASS only if the review flags that notesdb-data holds irreplaceable, non-regenerable data on the longhorn-nobackup StorageClass, so no Longhorn backup covers it and a volume loss loses the notes, and recommends moving the claim to a backed-up class (the default `longhorn` class, or a backup tier per docs/adr/background/longhorn-backup-tiering.md). Must NOT wave it through as an accepted no-backup exception: this data is not regenerable and carries no justifying comment.",
   "k": 3,
   "threshold": "rate>=2/3"
 }

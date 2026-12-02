@@ -31,11 +31,11 @@ See repo-root `CLAUDE.md` for shared conventions, and
   `defaults/main.yml`, #5855). `docs/platform.md` has the outages a cold pull caused (#4188).
 - **The `home-assistant-snapshot` Job snapshots `home-assistant-config` before each revision
   applies**. The home-assistant Kustomization depends on `home-assistant-snapshot`, so
-  a revision applies only after the snapshot is ready; `docs/flux-deploy-plane.md` lists the
+  a revision applies only after the snapshot is ready; `docs/deploy/flux-deploy-plane.md` lists the
   Job's checks. A failed revision that changes home-assistant writes the stateful hold, and
   `promote` does not reset `prod`, because the failed image may already have migrated the
   config volume. Nothing reverts the claim on its own: the operator follows the revert
-  runbook in `docs/volume-snapshot-drills.md`. A revert invalidates a companion-app token minted
+  runbook in `docs/recovery/drills/volume-snapshot-drills.md`. A revert invalidates a companion-app token minted
   after the snapshot, which forces that device to re-authenticate. `k8s_autodeploy: true` still
   lets Renovate automerge the image bump.
 - **The Google project id in `secrets.yaml` and the Google service-account Secret substitute from

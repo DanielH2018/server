@@ -279,7 +279,7 @@ def _root_failure(rows: dict[str, Row], dep: str) -> Row:
 # What a `suspended` row names as the way out; the doc's two sections say which applies.
 RESUME_HINT = (
     "resume: drop `flux_suspend` from the role's defaults, or the operator's hand resume "
-    "(docs/flux-deploy-plane.md, Stopping one service / Recovering Flux by hand)"
+    "(docs/deploy/flux-deploy-plane.md, Stopping one service / Recovering Flux by hand)"
 )
 
 

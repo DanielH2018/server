@@ -312,8 +312,8 @@ files = '''(?x)^(
   | \.claude/skills/renovate-prs/SKILL\.md
   | \.claude/skills/worktree-cleanup/SKILL\.md
   | k8s/services\.yml
-  | docs/claude-tooling\.md
-  | docs/deploying\.md
+  | docs/claude/claude-tooling\.md
+  | docs/deploy/deploying\.md
   | hosts/components/claude-code/CLAUDE\.md
   | hosts/components/claude-code/defaults/main\.yml
   | hosts/components/claude-code/templates/claude-triage-pins\.j2
@@ -750,7 +750,7 @@ types = ["shell"]
 # ENFORCED by scripts/validate/tests/repo_checks/test_vale_sync_guard.py.
 [[repos.hooks]]
 id = "vale"
-name = "Prose style (Vale, scoped to ADRs, top-level docs pages and generated fragments)"
+name = "Prose style (Vale, scoped to the hand-written docs pages, ADRs and generated fragments)"
 entry = "scripts/validate/vale.sh"
 language = "system"
 # Every hand-written page at any depth. The lookahead keeps out docs/archive/ and docs/reference/

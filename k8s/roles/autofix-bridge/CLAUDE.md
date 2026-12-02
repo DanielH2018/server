@@ -92,7 +92,7 @@ here must satisfy this summary.
      cluster nodes, so monitor-bridge's Root Disk pager is alerting without remediation —
      deliberately.
 
-`docs/autofix-bridge-actuators.md` has each actuator's mechanics, the evidence that retired
+`docs/monitoring/alerting/autofix-bridge-actuators.md` has each actuator's mechanics, the evidence that retired
 `CLIENT_ERROR_PATTERNS`, the tunables and the policy file's selection knobs.
 
 ## Notable
@@ -112,7 +112,7 @@ here must satisfy this summary.
   systemd merges drop-ins last-wins-by-filename, so a `60-` drop-in from anywhere else would
   silently override it.
 - **Don't re-propose the rejected auto-fix candidates** — prowlarr indexers, b2, recyclarr
-  and targets were surveyed and refused (`docs/autofix-bridge-actuators.md`).
+  and targets were surveyed and refused (`docs/monitoring/alerting/autofix-bridge-actuators.md`).
 
 ## Editing & testing
 
@@ -131,6 +131,6 @@ here must satisfy this summary.
   `templates/script-configmap.yaml.j2`. A setting never goes in the Secret: Flux's typed patch
   reads a Secret's quoted `"300"` back as a number and refuses it (#5574).
 - The two fake-remux crons live in `hosts/components/fake-remux/files/`;
-  `docs/autofix-bridge-actuators.md` carries the command that runs either by hand safely.
+  `docs/monitoring/alerting/autofix-bridge-actuators.md` carries the command that runs either by hand safely.
 - Tests: `uv run pytest k8s/roles/autofix-bridge/tests` and `uv run pytest
   hosts/components/fake-remux/tests`.

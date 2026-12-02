@@ -6,8 +6,8 @@ through the `bridge-exporter.yaml` rules in observability.
 
 **`files/check_table.py`'s `CHECKS` declares every check once**: body and gate, from which the
 registry and the gate sets derive. Each check's `verdicts/` function says what it evaluates.
-This file states what holds across every check. `docs/monitor-bridge-checks.md` has the
-measurement behind each number, and `docs/monitor-bridge-internals.md` the module table, the
+This file states what holds across every check. `docs/monitoring/observability/monitor-bridge-checks.md` has the
+measurement behind each number, and `docs/monitoring/observability/monitor-bridge-internals.md` the module table, the
 two exporters, prerequisites, gate-set membership and test-patching rules.
 
 ## At a glance

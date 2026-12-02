@@ -49,18 +49,22 @@ for _name, _module, _description in (
     (
         "etcd-restore",
         "etcd_restore",
-        "docs/k3s-etcd-restore.md, before `systemctl stop k3s`",
+        "docs/recovery/k3s-etcd-restore.md, before `systemctl stop k3s`",
     ),
-    ("k3s-upgrade", "k3s_upgrade", "docs/k3s-upgrade.md, before the k3s version bump"),
+    (
+        "k3s-upgrade",
+        "k3s_upgrade",
+        "docs/recovery/upgrades/k3s-upgrade.md, before the k3s version bump",
+    ),
     (
         "longhorn-dr",
         "longhorn_dr",
-        "docs/longhorn-disaster-recovery.md, before the first restore",
+        "docs/recovery/longhorn-disaster-recovery.md, before the first restore",
     ),
     (
         "longhorn-upgrade",
         "longhorn_upgrade",
-        "docs/longhorn-upgrade.md, before the Longhorn hop",
+        "docs/recovery/upgrades/longhorn-upgrade.md, before the Longhorn hop",
     ),
     (
         "metallb-upgrade",
@@ -70,7 +74,7 @@ for _name, _module, _description in (
     (
         "pinned-rotation",
         "pinned_rotation",
-        "docs/secret-rotation.md's pinned-secret procedure, before `change-key`",
+        "docs/deploy/secret-rotation.md's pinned-secret procedure, before `change-key`",
     ),
 ):
     REGISTRY.add(_name, _runs(_module), _description, module=_module)

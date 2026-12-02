@@ -1,7 +1,7 @@
 # Alert-triggered diagnostic agent — design note and no-go (#4616)
 
 > **Superseded 2026-10-15 — the no-go below no longer holds.** On 2026-10-15 the operator ruled
-> that the `claude` user handles a monitor alert end to end. `docs/claude-agent-user.md`,
+> that the `claude` user handles a monitor alert end to end. `docs/claude/sessions/claude-agent-user.md`,
 > *Alert-triggered triage*, holds that ruling and the design built from it. This page keeps
 > its measurement method (*The benefit, measured*) and its reopen figures (*When to reopen*),
 > which a review of the triage runs can still use.
@@ -21,7 +21,7 @@ Arming any such role is the operator's decision. This page decides nothing on it
 When this note was written, nothing started a Claude session from an event. Sessions started
 from the phone (`claude-rc.service`), the daily Renovate timer, the weekly eval sweep and fan-out
 launches, and a DOWN from Uptime Kuma or monitor-bridge started nothing.
-`docs/claude-agent-user.md`, *Slice 2: the poller*, has what reads alerts on a timer since. The
+`docs/claude/sessions/claude-agent-user.md`, *Slice 2: the poller*, has what reads alerts on a timer since. The
 proposal was an "outer loop"
 agent (12-factor-agents, factor 11): an alert starts a bounded, read-only session, which posts
 a first diagnosis to Discord before the operator opens a session.
@@ -177,7 +177,7 @@ The wrapper, not the session, posts the result to Discord, as the Renovate agent
 
 **Abort valves:** `--max-budget-usd` as a runaway catch, a wrapper timeout and a systemd
 `TimeoutStartSec` backstop, the same three the Renovate agent uses
-(`docs/renovate-agent-bounds-and-digest.md`).
+(`docs/services/renovate/renovate-agent-bounds-and-digest.md`).
 
 ## What it would retire
 

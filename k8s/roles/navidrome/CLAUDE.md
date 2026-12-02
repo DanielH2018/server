@@ -28,7 +28,7 @@ to its web UI and to Subsonic clients.
 - **The `navidrome-snapshot` Job snapshots `navidrome-data` before each revision applies**,
   so `k8s_autodeploy: true` lets Renovate automerge an image bump that migrates the
   index. A failed revision writes the stateful hold, and the operator reverts the claim
-  through `docs/volume-snapshot-drills.md`.
+  through `docs/recovery/drills/volume-snapshot-drills.md`.
 - **Flux applies it.** Its `containers_list` entry is
   in `k8s/services.yml`, so nothing applies it by hand, and a merged change reaches the cluster when
   `promote` publishes and verifies the next bundle. The Kustomization lists its dependencies
@@ -62,7 +62,7 @@ to its web UI and to Subsonic clients.
 - **It stays in `BORN_FENCED_ROLES`** (`tests/k8s/edge/test_netpol_baseline_labels.py`).
   Traefik and Prometheus are its only callers, and the baseline admits both. Its calls to
   ListenBrainz and Deezer are egress, which the baseline does not fence
-  (`docs/networkpolicy-default-deny.md`).
+  (`docs/adr/background/networkpolicy-default-deny.md`).
 - **`/metrics` is on, with no password.** `ND_PROMETHEUS_ENABLED` serves it on the UI port,
   and the `navidrome` scrape job reads it. Homepage's Navidrome tile shows the artist, album
   and song counts from `db_model_totals`, through Prometheus. The route keeps `/metrics` behind

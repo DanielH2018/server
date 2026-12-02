@@ -52,7 +52,9 @@ def test_a_host_input_path_makes_the_pr_a_candidate_without_running_a_renderer(
 
 def test_a_pr_touching_no_host_input_is_not_a_candidate(land_run):
     fakes = Fakes(
-        gh_views=_files("docs/landing.md"), derived=([], "pr"), host_targets=[PI]
+        gh_views=_files("docs/deploy/landing/landing.md"),
+        derived=([], "pr"),
+        host_targets=[PI],
     )
     rc, out, _, calls, _ = land_run([], fakes)
     assert rc == 0 and "VERDICT: nothing-to-deploy" in out

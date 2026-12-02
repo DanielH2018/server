@@ -20,7 +20,7 @@ A service's config lives in the tree that deploys it: if a k3s workload reads it
 its role.
 
 **A k8s service deploys through `promote` and Flux.** A host's setup plane ships in its host
-package. `docs/deploying.md` says which
+package. `docs/deploy/deploying.md` says which
 path applies a change. Run the repo's Python tools through `uv run`.
 
 ## Where to Look (task → start here)
@@ -29,10 +29,10 @@ A task a skill covers routes through the skill listing; this table holds the res
 
 | If you're… | Start here |
 |---|---|
-| Changing what a k8s role renders | `docs/homelab-render.md`, the render contract every role meets |
+| Changing what a k8s role renders | `docs/deploy/homelab-render.md`, the render contract every role meets |
 | Picking up an open issue | `findings.py next` names what is free. Claim first: `findings.py claim <n> --worktree <branch>`. |
 | Recording a finding you will not fix this session | `findings.py open`; `findings.py list` is the register. |
-| Starting focused work that spans several PRs or issues, or that the user asks to track | `findings.py milestone start "<title>" --worktree <branch>`, titled for the work (`scripts/dev/findings_lib/milestone_cli.py:cmd_milestone`). No other session gets a milestone. A sub-coordinator adds `--project`, for a milestone that holds a backlog (`docs/issue-claiming-and-fanout.md`). |
+| Starting focused work that spans several PRs or issues, or that the user asks to track | `findings.py milestone start "<title>" --worktree <branch>`, titled for the work (`scripts/dev/findings_lib/milestone_cli.py:cmd_milestone`). No other session gets a milestone. A sub-coordinator adds `--project`, for a milestone that holds a backlog (`docs/claude/sessions/issue-claiming-and-fanout.md`). |
 | Answering "what runs here / where / behind what" | `docs/reference/`. A page with a `generated_from:` banner is generated: change its generator (`scripts/docs/build_docs.py` lists them). |
 | Choosing where a new Python module or test goes | `.claude/rules/python-layout.md` |
 | Chasing a reliability / monitoring "gap" | The role's `CLAUDE.md` and `k8s/roles/monitor-bridge/files/registry.py` **first** — most gaps are handled. |
@@ -40,7 +40,7 @@ A task a skill covers routes through the skill listing; this table holds the res
 | A config edit won't restart the pod | `scripts/renderer/renderer_lib/restart.py` stamps the restart annotation; content that reaches the cluster another way needs a `checksum/<thing>` annotation from `k8s/templates/checksum-annotation.yml.j2`. |
 | Adding / changing a cron that changes state | That role's `CLAUDE.md` *Autonomous-role contract*; a host component's timer owes one too. |
 | Starting Claude Code sessions from a phone | `hosts/components/claude-code/CLAUDE.md` |
-| GitHub refuses a call for its rate, or asking which session spends the quota | `gh-quota status` prints each session's calls beside GitHub's own count, which `hosts/components/gh-quota/files/gh_quota.py:record` keeps, and each identity's writes in the last minute and hour against the secondary limits. `docs/github-quota.md` has the design. |
+| GitHub refuses a call for its rate, or asking which session spends the quota | `gh-quota status` prints each session's calls beside GitHub's own count, which `hosts/components/gh-quota/files/gh_quota.py:record` keeps, and each identity's writes in the last minute and hour against the secondary limits. `docs/deploy/ci/github-quota.md` has the design. |
 
 ## After a PR Merges — Pull, Deploy, Verify
 
@@ -59,10 +59,10 @@ that says not to merge, such as a fan-out batch with a review phase, wins over t
 
 Take the `land.sh` command from the `land-after-merge` skill. Do not hand-poll CI. Do not arm
 GitHub's auto-merge: master's update restriction leaves an armed PR `BLOCKED`
-(`docs/landing.md`).
+(`docs/deploy/landing/landing.md`).
 
 A `cancelled` CI run means *no verdict for this SHA*, never *this SHA is bad*.
-`docs/landing.md` owns the rule, and `hosts/lib/ci_verdict.py:_CI_NO_VERDICT_CONCLUSIONS` lists
+`docs/deploy/landing/landing.md` owns the rule, and `hosts/lib/ci_verdict.py:_CI_NO_VERDICT_CONCLUSIONS` lists
 the conclusions it covers
 (`tests/deploy/test_ci_cancelled_is_not_a_verdict.py::test_cancelled_is_declared_no_verdict`).
 
@@ -104,7 +104,7 @@ for the hold to clear.
 - **Forces a prompt:** command substitution (`$(…)`, backticks, `${…}`), control flow, and
   anything that writes or execs (`> file`, `tee`, `sed -i`, `(…)`, `&`). One `grep`/`find`/`awk`
   usually replaces a loop.
-- `docs/claude-shell-permissions.md` has the full tables.
+- `docs/claude/claude-shell-permissions.md` has the full tables.
 
 Plain `kubectl` runs as a **read-only ServiceAccount**, and `sudo` and `kubectl delete` are
 denied. **`promote` and Flux are the only write path to the cluster's workloads.** To read
@@ -139,7 +139,7 @@ unlanded work is lost. The `worktree-cleanup` skill retires a worktree.
 ## Secrets Management
 
 Secrets live in `secrets/secrets.yml`, encrypted with SOPS + age. Edit them with `sops` or
-the `add-secret` skill; `.claude/rules/secrets.md` and `docs/secret-rotation.md` hold the rest.
+the `add-secret` skill; `.claude/rules/secrets.md` and `docs/deploy/secret-rotation.md` hold the rest.
 
 - **`git diff secrets/secrets.yml` prints plaintext credentials.** `.gitattributes` sets
   `diff=sops`, so git decrypts before diffing, and an exposed value needs rotating. Use

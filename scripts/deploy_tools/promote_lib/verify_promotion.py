@@ -8,7 +8,7 @@ to `last-good`. When `decide` named forward-only tags T changes (its `no_reset` 
 failed one writes T's SHA alone in place of that value, tags T's digest `held` and leaves
 `prod` on T (H1.1b, `forward_only.py`). The plan is
 docs/archive/deploy/d2-first-leaf.md, *Publication and verification*, and the
-operator's view is docs/flux-deploy-plane.md.
+operator's view is docs/deploy/flux-deploy-plane.md.
 
 WHAT `verify` EXPECTS. `flux/homelab` plus `flux/<name>` for every name in T's changed set,
 which `changed_set.changed_set` computes from T's `digests.json` and `prod`'s, as it does for
@@ -147,7 +147,7 @@ POLL_S = 30
 # `prod`'s commit and digest (`Settled.lost_settle`). `decide` never moves `last-good` itself:
 # its job holds no write to the registry. promote.yml's `reconcile` job, which runs no
 # repository code, reads that run's `homelab/promote-verdict` status and moves `last-good` or
-# writes the hold. The long form is docs/flux-deploy-plane.md, *Verification*.
+# writes the hold. The long form is docs/deploy/flux-deploy-plane.md, *Verification*.
 #
 # Longer than the `verify` job's timeout-minutes plus `settle`'s, with ten minutes for runner
 # queueing, so the wait outlasts any run still verifying

@@ -8,7 +8,7 @@
 
 **Tech Stack:** k3s + kube-router, Ansible `roles/k8s/netpol-baseline` and `roles/k8s/claude-otel`, pytest label guard.
 
-**Spec:** `docs/networkpolicy-default-deny.md`
+**Spec:** `docs/adr/background/networkpolicy-default-deny.md`
 
 ## Global Constraints
 
@@ -444,13 +444,13 @@ only durable form; that is what this step means by "Set … in defaults, commit.
 - **The heartbeat:** confirm `telemetry-health.sh` succeeded. There is one pusher — daniel-box only — so check that cron's own exit there rather than trusting the monitor tile in isolation.
 - Grafana loads through Traefik and its panels render (that exercises grafana → prometheus, loki and tempo in one action).
 
-- [ ] **Step 6: Record what the deploy settled** in `docs/networkpolicy-default-deny.md` — in particular whether the hostPort DNAT source was in fact `cni0`, since that was inference.
+- [ ] **Step 6: Record what the deploy settled** in `docs/adr/background/networkpolicy-default-deny.md` — in particular whether the hostPort DNAT source was in fact `cni0`, since that was inference.
 
 ---
 
 ## Task 7: Spec amendment
 
-- [ ] Add a **Slice 3 specifics** section to `docs/networkpolicy-default-deny.md` mirroring the existing *Slice 4 specifics*, carrying: the two-Loki distinction, the no-unauthenticated-route consequence, the separate CIDR list and why the shared one was not widened, and the `podSelector: {}` intra-namespace decision.
+- [ ] Add a **Slice 3 specifics** section to `docs/adr/background/networkpolicy-default-deny.md` mirroring the existing *Slice 4 specifics*, carrying: the two-Loki distinction, the no-unauthenticated-route consequence, the separate CIDR list and why the shared one was not widened, and the `podSelector: {}` intra-namespace decision.
 - [ ] Mark slice 3 ✅ in the slice-plan table with its date.
 - [ ] Update the census-method note: this slice's near-miss was **two services with the same name in different namespaces**, which a name grep cannot tell apart. Slices 4–5 must resolve the *env value the manifest sets*, not the default in the code.
 - [ ] Commit.

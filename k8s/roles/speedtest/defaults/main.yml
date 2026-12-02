@@ -8,7 +8,7 @@ speedtest_k8s_image: lscr.io/linuxserver/speedtest-tracker:latest@sha256:7c5426f
 # from k8s_claims below, which hardcodes ReadWriteOnce — the migrating-state shape
 # (Recreate + RWO PVC) that once kept sonarr/radarr/prowlarr off the list. Flux's
 # speedtest-snapshot Job snapshots that claim before each revision applies, and after a failed
-# revision the operator reverts it through docs/volume-snapshot-drills.md. The data at risk is
+# revision the operator reverts it through docs/recovery/drills/volume-snapshot-drills.md. The data at risk is
 # regenerable speed-test history (see the storage-class comment below).
 k8s_autodeploy: true
 k8s_autodeploy_reason: "migrating state — Recreate + an RWO PVC, protected by the speedtest-snapshot Job before each revision and an operator revert to it after a failed one. Same shape as sonarr/prowlarr; the data at risk was already regenerable speed-test history"

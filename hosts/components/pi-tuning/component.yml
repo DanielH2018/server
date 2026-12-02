@@ -1,4 +1,4 @@
-# The Pi's hardware and memory tuning. Only daniel-pi lists it. docs/pi-host-tuning-record.md has
+# The Pi's hardware and memory tuning. Only daniel-pi lists it. docs/hosts/pi-host-tuning-record.md has
 # the measurements behind every number here.
 #
 # Owners, from `dpkg -S` and `dpkg-query -W -f='${Conffiles}'` on the live Pi. Each path takes the
@@ -22,7 +22,7 @@
 # /etc/watchdog.conf on start, so that file declares a restart of the daemon. Nothing here restarts
 # log2ram.service or zramswap.service live: a Log2Ram restart unmounts /var/log under whatever is
 # writing to it, and a zram restart swapoffs onto the SD swapfile and half-fails (see
-# docs/pi-host-tuning-record.md). log2ram.service carries `policy: manual` for that reason.
+# docs/hosts/pi-host-tuning-record.md). log2ram.service carries `policy: manual` for that reason.
 #
 # What the package does not carry, and why:
 #
@@ -52,7 +52,7 @@ enable:
   # DECIDED: log2ram stays held, and lifts only for a planned upgrade that ends in a reboot. The
   # package's prerm unmounts /var/log on upgrade and its postinst waits for a reboot, so an
   # unplanned upgrade leaves every log write on the SD card until the weekly reboot.
-  # docs/pi-host-tuning-record.md has the planned-upgrade steps.
+  # docs/hosts/pi-host-tuning-record.md has the planned-upgrade steps.
   homelab-log2ram-hold.service: multi-user.target
   homelab-log2ram-hold.timer: timers.target
 files:
@@ -136,7 +136,7 @@ lines:
   # for a disk: the tmpfs has under 73 MB free and can fall to 13 MB,
   # and a write below admin_space_left under the packaged SUSPEND stops all logging until auditd
   # restarts. ROTATE drops the oldest log file instead. auditd refuses to start unless
-  # admin_space_left is the smaller of the two. docs/pi-host-tuning-record.md has the measurement.
+  # admin_space_left is the smaller of the two. docs/hosts/pi-host-tuning-record.md has the measurement.
   - {path: /etc/audit/auditd.conf, line: "space_left = 10", regexp: '^space_left\s*=', activate: "try-restart:auditd.service"}
   - {path: /etc/audit/auditd.conf, line: "admin_space_left = 5", regexp: '^admin_space_left\s*=', activate: "try-restart:auditd.service"}
   - {path: /etc/audit/auditd.conf, line: "admin_space_left_action = ROTATE", regexp: '^admin_space_left_action\s*=', activate: "try-restart:auditd.service"}

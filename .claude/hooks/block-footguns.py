@@ -53,7 +53,7 @@ a gate the repo requires, so nothing downstream notices either way.
   8. A `probe.py` gate from a worktree behind `origin/master` (#5912); `_stale_probe_rule.py`.
 
   9. `gh pr create` without `--draft`. The PR opens ready, spends a CI run before its landing
-     and can never join a landing batch (D9 in `docs/ci-throughput.md`).
+     and can never join a landing batch (D9 in `docs/deploy/ci/ci-throughput.md`).
 
 Rules that key on a host tool or on GitHub rather than on this repo live in
 `claude_guard.footguns`, which every repo's PreToolUse hook runs.
@@ -131,7 +131,7 @@ def rollout_restart_problem(stage: list[str]) -> str | None:
         'rollout restart — and a Forbidden restart still prints "successfully rolled out", so '
         "the refusal and a real restart are indistinguishable. To roll a pod, merge the change "
         "it reads through `land.sh`: Flux applies it, and the renderer's `checksum/restart` "
-        "annotation rolls the pod (docs/flux-deploy-plane.md, *Restart triggers*)."
+        "annotation rolls the pod (docs/deploy/flux-deploy-plane.md, *Restart triggers*)."
     )
 
 
@@ -420,7 +420,7 @@ def pr_draft_problem(stage: list[str], cwd: Path) -> str | None:
 
     A ready PR gets a CI run of its own before its landing and can never join a landing
     batch. On 2026-11-15, 9 of 34 landings were ready PRs, three of them opened by sessions
-    (`docs/ci-throughput.md`). A stage aimed at another repo, or run in a checkout with no
+    (`docs/deploy/ci/ci-throughput.md`). A stage aimed at another repo, or run in a checkout with no
     `land.sh`, is left alone.
 
     Args:
@@ -437,7 +437,7 @@ def pr_draft_problem(stage: list[str], cwd: Path) -> str | None:
     return (
         "Open the PR as a draft: `gh pr create --draft ...`. A ready PR spends a CI run "
         "before its landing and can never join a landing batch; `land.sh` marks the draft "
-        "ready at its turn (D9 in docs/ci-throughput.md). A PR that must show CI before "
+        "ready at its turn (D9 in docs/deploy/ci/ci-throughput.md). A PR that must show CI before "
         "anyone lands it takes `gh pr ready <n>` after it opens."
     )
 

@@ -859,7 +859,7 @@ synthetic PR is needed. Check 3 repeats this proof for every such PR at day 30.
 
 ## Risks
 
-Each risk is checked against `docs/failure-classes.md`.
+Each risk is checked against `docs/claude/review/failure-classes.md`.
 
 - **The step fails quietly.** `continue-on-error` turns a crash into a green job. This is
   failure class 3, where an empty result reads as clean. Four things mitigate it:

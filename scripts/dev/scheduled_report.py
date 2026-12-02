@@ -45,14 +45,14 @@ REPORTS = {
         title="Nightly pytest sweep is red",
         note=(
             "A push to master runs only the modules its diff selects, so nothing else "
-            "reports these. `docs/ci-throughput.md` has what the sweep covers."
+            "reports these. `docs/deploy/ci/ci-throughput.md` has what the sweep covers."
         ),
     ),
     "prune-artifacts": Report(
         title="Scheduled prune-artifacts run is red",
         note=(
             "Old manifest artifact versions and their signatures stay in GHCR until a run "
-            "is green. `docs/flux-deploy-plane.md` has what the prune deletes."
+            "is green. `docs/deploy/flux-deploy-plane.md` has what the prune deletes."
         ),
     ),
 }

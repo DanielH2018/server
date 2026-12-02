@@ -1,4 +1,4 @@
-"""Every detector `docs/failure-classes.md` cites must exist, and every row must cite one.
+"""Every detector `docs/claude/review/failure-classes.md` cites must exist, and every row must cite one.
 
 That page maps the eight recurring failure classes to an executable detector, or says why one
 class-general detector cannot exist. A citation naming a test that has moved or was never
@@ -20,7 +20,7 @@ import re
 from _helpers import REPO
 from lib.facts.citations import node_citations, tracked_files
 
-PAGE = REPO / "docs" / "failure-classes.md"
+PAGE = REPO / "docs" / "claude/review/failure-classes.md"
 
 # One markdown table row: starts with `| <digit>` and is not the header/separator line.
 ROW = re.compile(r"^\|\s*\d+\s*\|.*\|\s*$", re.M)
@@ -81,7 +81,7 @@ def test_every_cited_detector_resolves():
     text = PAGE.read_text()
     broken = [c for r in rows(text) for c in citations(r) if not citation_resolves(*c)]
     assert not broken, (
-        f"docs/failure-classes.md cites a detector that does not exist: {broken}. Either the "
+        f"docs/claude/review/failure-classes.md cites a detector that does not exist: {broken}. Either the "
         f"test was renamed/removed, or the citation was never real — fix the page or the test."
     )
 

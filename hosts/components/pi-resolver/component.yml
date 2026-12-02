@@ -19,7 +19,7 @@
 # needs the stub to reach Ubuntu's archive. The live Pi already has resolved disabled. Docker pins its upstream resolvers when a container starts, so a later change to this
 # file leaves running containers on the old ones until they restart. The package does not
 # restart them, so the operator restarts the containers by hand after such a change
-# (docs/pi-host-tuning-record.md has the incident).
+# (docs/hosts/pi-host-tuning-record.md has the incident).
 defaults:
   common_resolver_nameservers:
     - "{{ dns_k8s_vip }}"

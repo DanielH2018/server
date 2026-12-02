@@ -94,7 +94,7 @@ def test_a_stale_head_is_refused_when_master_changed_one_of_its_paths(landing):
 
 def test_a_stale_head_whose_paths_master_did_not_touch_merges_as_it_stands(landing):
     """Master's own run tests it: the accepted risk of the overlap ruling."""
-    ln, calls = _stale_draft_without_the_turn(landing, "docs/landing.md")
+    ln, calls = _stale_draft_without_the_turn(landing, "docs/deploy/landing/landing.md")
     merge.await_merge(ln)
     assert _gh_writes(calls) == ["merge aaaa"]
     assert _compares(calls) == [f"repos/{{owner}}/{{repo}}/compare/{TESTED}...master"]

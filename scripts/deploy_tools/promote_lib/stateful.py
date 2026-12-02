@@ -86,7 +86,7 @@ SUSPENDED = "suspended-changed="
 # The environment variable the `post` job sets from the repository secret of the same name.
 WEBHOOK_ENV = "DEPLOY_DISCORD_WEBHOOK"
 SOAK = "soak"
-RUNBOOK = "docs/volume-snapshot-drills.md"
+RUNBOOK = "docs/recovery/drills/volume-snapshot-drills.md"
 # The revert entry point each block runs. The post says when the checkout lacks it.
 REVERT_SCRIPT = "scripts/backup/volume_revert.py"
 _LISTING_MAX = 1500
@@ -497,7 +497,7 @@ def suspended_message(target: str, hold: str, tags: list[str]) -> str:
         "it, so the change would apply nothing until the resume.\n"
         "The way out: merge a commit that reverts the change or resumes the tag, then clear "
         "DEPLOY_HOLD (operator-only). A clear without either holds again at the next "
-        "decide. docs/flux-deploy-plane.md, *Stopping one service: `flux_suspend`*, has the rule."
+        "decide. docs/deploy/flux-deploy-plane.md, *Stopping one service: `flux_suspend`*, has the rule."
     )
 
 

@@ -1,6 +1,6 @@
 """One landing's state through the merge wait, as `landing_machine.step` reads and returns it.
 
-`State` names the states of *The landing state machine* in `docs/landing-architecture.md`, as
+`State` names the states of *The landing state machine* in `docs/deploy/landing/landing-architecture.md`, as
 the state record and the transition line name them (`transitions.py`). `LandingState` is every
 fact the merge wait carries from one call to the next, in one frozen record. `step` returns a
 new one for each answer it is given, and nothing else holds a copy.

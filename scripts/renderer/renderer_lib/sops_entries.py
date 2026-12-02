@@ -16,7 +16,7 @@ result is there.
 `copy_sops_manifests` is the other half: a published tag's directory gets a byte copy of each
 manifest `cluster_vars.py write` keeps for those entries (D3.3c).
 
-`docs/homelab-render.md` is the operator's page, and
+`docs/deploy/homelab-render.md` is the operator's page, and
 `docs/archive/render/r2-secret-placeholders.md` the plan.
 """
 

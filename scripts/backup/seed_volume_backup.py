@@ -2,7 +2,7 @@
 """Give one Longhorn volume its first backup now, instead of waiting for its recurring job.
 
 DRY RUN BY DEFAULT. Without --apply it makes every read and refusal and prints what it would
-create. docs/longhorn-disaster-recovery.md names when to run it.
+create. docs/recovery/longhorn-disaster-recovery.md names when to run it.
 
 WHY IT EXISTS. A volume rebuilt by a block-size migration has no backup history, and a weekly
 shard runs on one weekday, so the replacement waits up to six days for a recovery point. The

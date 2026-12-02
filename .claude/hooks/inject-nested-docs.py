@@ -45,7 +45,7 @@ EDITING RULES ARRIVE WITH A WRITE. A rule outside `READ_RULES` is injected only 
 command writes (`block-protected-bash.written_paths`), or for every named path under an inline
 interpreter. Rules are mostly injected on reads, but 23% of rule-scoped writes go through
 Bash, so they are not dropped from Bash outright. The measurements are in
-`docs/claude-tooling.md`. A rule in `POINTER_RULES` gets one pointer line on a read, logged
+`docs/claude/claude-tooling.md`. A rule in `POINTER_RULES` gets one pointer line on a read, logged
 `form=pointer`, and still arrives whole with the first write.
 
 EACH SESSION HAS A BYTE BUDGET. Every byte the hook injects is charged to

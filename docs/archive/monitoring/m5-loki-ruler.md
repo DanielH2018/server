@@ -728,7 +728,7 @@ depends on which tags are flux-owned, and PR 4a states each case.
       names "Loki Log Ingestion" among the readers, and the role `CLAUDE.md`'s bullet on
       "every LogQL-backed monitor-bridge check". Both name the ruler's rules and the bridge's
       remaining LogQL checks.
-    - The entries in `docs/monitor-bridge-checks.md` that compare themselves with Loki Log
+    - The entries in `docs/monitoring/observability/monitor-bridge-checks.md` that compare themselves with Loki Log
       Ingestion, the shipper entry among them. They name the silence rules instead.
 - In `test_check_swallowed_verdicts.py`, the assertion that `swallowed_verdicts` is in
   `gates.LOKI_DEPENDENT` becomes one that it is in `gates.STARTUP_GRACE`.
@@ -1141,7 +1141,7 @@ restart: PR 2a and PR 3 restart Loki anyway.
       assertion to `gates.STARTUP_GRACE`.
     - The bridge fragments under `docs/assets/generated/fragments/`, which the
       `regen-doc-fragments` hook rewrites.
-    - `docs/monitor-bridge-checks.md` and `docs/monitor-bridge-internals.md` lose the three
+    - `docs/monitoring/observability/monitor-bridge-checks.md` and `docs/monitoring/observability/monitor-bridge-internals.md` lose the three
       rows and the Loki gate, and show `swallowed_verdicts` gated by `startup_grace`.
     - `k8s/roles/monitor-bridge/CLAUDE.md`'s *Gates and hysteresis* section drops
       "Loki". Its *Traps* bullet on Alloy stream labels also points at the census.
@@ -1151,7 +1151,7 @@ restart: PR 2a and PR 3 restart Loki anyway.
     - The comments and docs that name the deleted check as a reader: `static-monitors.yaml.j2`
       and `CLAUDE.md` in the uptime-kuma role, `defaults/main.yml` and `CLAUDE.md` in the
       loki-homelab role, `docs/uptime-kuma-autokuma-record.md`, and the other entries in
-      `docs/monitor-bridge-checks.md` that name Loki Log Ingestion.
+      `docs/monitoring/observability/monitor-bridge-checks.md` that name Loki Log Ingestion.
     - The token part: the three `RETIRED` entries in the agent's commit, then the three rows
       deleted from `secrets/secret_rotation.yml` and the rewritten `secret-tiers` fragment in
       the operator's commit. `test_secret_consumer_census.py` and
@@ -1540,7 +1540,7 @@ against the sibling pages before the fix.
 - **M5-i1-05 (medium). PR 4a left docs and comments naming the deleted check as the reader.**
   Fixed. Confirmed with `git grep` at `70591c307`: the five sites in the finding, plus two
   more lines in `docs/uptime-kuma-autokuma-record.md` (the `discord` id bullet and the closing
-  link) and the shipper entry in `docs/monitor-bridge-checks.md`. PR 4a rewrites each site
+  link) and the shipper entry in `docs/monitoring/observability/monitor-bridge-checks.md`. PR 4a rewrites each site
   to name `KumaNotificationDropped` on the ruler. It also says that the `Homelab Alerts` name
   no longer binds, because the rule's filter names no notification. *The tree* and *Tests and
   docs* list the files, and `docs/facts.lock` where a reworded `CLAUDE.md` citation moves. G2's PR 3 has since retired the lock, and #7231 removed this step.

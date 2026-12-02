@@ -121,7 +121,7 @@ def test_a_slot_file_that_cannot_be_opened_leaves_the_others_free(tmp_path):
 _K8S = ["k8s/roles/sonarr/defaults/main.yml"]
 _SERIAL = ["k8s/roles/longhorn/defaults/main.yml"]
 _SERVICES = ["k8s/services.yml"]
-_DOCS = ["docs/landing.md"]
+_DOCS = ["docs/deploy/landing/landing.md"]
 # A path outside documents and tests that changes no k8s role.
 _SCRIPT = ["scripts/lib/git.py"]
 # The record of `Landing.changed_paths` reading the PR's file list.

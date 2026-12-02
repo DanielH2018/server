@@ -128,7 +128,7 @@ class Next(StrEnum):
 # Each verdict's next action, keyed `(verdict, None)`, and the causes or exit codes that change
 # it, keyed `(verdict, cause)` or `(verdict, exit code)`. The cause wins, then the exit code.
 # Taken from `.claude/skills/land-after-merge/SKILL.md` (*Reading the verdict*) and
-# `docs/landing.md`, which say what each verdict needs.
+# `docs/deploy/landing/landing.md`, which say what each verdict needs.
 NEXT: dict[tuple[str, str | int | None], Next] = {
     (Verdict.SETTLED, None): Next.DONE,
     (Verdict.NOTHING_TO_DEPLOY, None): Next.DONE,

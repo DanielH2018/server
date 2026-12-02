@@ -3,7 +3,7 @@
 Makes daniel-server able to run VMs. What it runs is the monthly etcd restore drill's throwaway
 guest, plus the network and egress fence that guest attaches to.
 
-This file holds the rules. `docs/hypervisor-libvirt-internals.md` holds the working-out behind
+This file holds the rules. `docs/hosts/hypervisor-libvirt-internals.md` holds the working-out behind
 them — the staging reap, the subnet census, the inert UFW attempt, the fence's tiles, the UUID
 collisions, what ships into the drill guest, and why monitor-bridge never reads this drill's
 local stamp.
@@ -51,7 +51,7 @@ Three mechanics decide whether a change lands:
 - **Editing a rule inside the filter needs no restart**, because the template pins the filter's
   UUID. `net-define` collides the same way, so `hypervisor_staging_net_uuid` pins the live
   network's. The arm's define reaches only the persistent config, so a changed DHCP
-  reservation also needs a live update by hand; `docs/hypervisor-libvirt-internals.md` has why.
+  reservation also needs a live update by hand; `docs/hosts/hypervisor-libvirt-internals.md` has why.
 - **A referenced filter cannot be undefined** while a guest holds it. `virsh destroy` that
   domain first, then undefine, and the next reconcile defines it again.
 
@@ -78,7 +78,7 @@ against stub dials — one test per verdict.
 ## Autonomous-role contract (the monthly drill creates and destroys a guest)
 
 One timer here changes state: `homelab-etcd-restore-drill.timer`, the monthly root job that runs
-the FULL etcd restore drill (issue #1175, path 1; long form `docs/k3s-etcd-restore.md`) in the one
+the FULL etcd restore drill (issue #1175, path 1; long form `docs/recovery/k3s-etcd-restore.md`) in the one
 guest this host builds. `etcd-drill-prepare` prepares that guest, `etcd-drill`, and it is
 **transient, never defined**, so no restored etcd database, token copy or R2 credential outlives
 a run. Its host key is pinned, not accepted on first connect.

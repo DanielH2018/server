@@ -29,7 +29,7 @@ directory.
 - The rule exists for a reason. On 2026-08-29 the hook flagged paths under the gitignored
   `docs/superpowers/`, which the primary checkout holds and no branch tracks.
 - Three memory entries are out of date, and the index marks one retired check as enforced.
-- The check command in `docs/claude-memory-sync.md` compares the agent user's store, which
+- The check command in `docs/claude/sessions/claude-memory-sync.md` compares the agent user's store, which
   the sync does not read while `claude_code_user` is the operator.
 - The store's bodies hold 11 `file:line` spans, which rot with every edit above the line.
 

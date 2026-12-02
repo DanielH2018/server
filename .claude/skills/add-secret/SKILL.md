@@ -6,7 +6,7 @@ disable-model-invocation: false
 ---
 
 Add a new secret end-to-end, following the repo's documented flow (CLAUDE.md "Secrets
-Management" + `docs/secret-rotation.md`). Run everything from the repo root (your worktree).
+Management" + `docs/deploy/secret-rotation.md`). Run everything from the repo root (your worktree).
 
 **Never print or echo a secret value.** It must not land in the transcript, the shell
 history, or a log. When a value must be supplied by the user, hand them the command to run
@@ -48,10 +48,10 @@ which only the operator can write. Step 6 tells you which case you are in.
 2. **Classify the tier** (this changes how you add it):
    - **pinned** (`authelia_storage_encryption_key` and similar break-glass
      keys): **DO NOT** `sops set` these — rotating/altering them is a DANGER procedure with
-     data-loss risk. Stop and point the user at the `pinned` runbook in `docs/secret-rotation.md`.
+     data-loss risk. Stop and point the user at the `pinned` runbook in `docs/deploy/secret-rotation.md`.
    - **generated** — locally generated, no external coupling. Safe to generate. Register it
      `assisted`: the `auto` tier is retired, and no job rotates a secret unattended
-     (`docs/secret-rotation.md`, *Tiers*).
+     (`docs/deploy/secret-rotation.md`, *Tiers*).
    - **assisted / external** — value comes from a provider console or has an app-side step.
 
 3. **Add the secret** (`.sops.yaml` auto-encrypts anything under `vars/`, so the file stays
@@ -115,7 +115,7 @@ which only the operator can write. Step 6 tells you which case you are in.
 ## Onboarding a host that cannot decrypt yet
 
 A host with no age key of its own cannot decrypt `secrets/secrets.yml`. `hosts/bootstrap-host.sh`
-creates the host's key at its step 3 and prints the **public** key; `docs/host-bring-up.md` has the
+creates the host's key at its step 3 and prints the **public** key; `docs/recovery/host-bring-up.md` has the
 full flow.
 
 1. On the new host, as the operator, run `hosts/bootstrap-host.sh <hostname> --until 3`. It
@@ -126,4 +126,4 @@ full flow.
 
 Multi-recipient is **OR**: any listed key decrypts the whole file, so adding one grants the
 new host everything. The private key never leaves `~/.config/sops/age/keys.txt` on the host
-that generated it. `docs/break-glass.md`'s *The age keys* says which hosts hold one.
+that generated it. `docs/recovery/break-glass.md`'s *The age keys* says which hosts hold one.

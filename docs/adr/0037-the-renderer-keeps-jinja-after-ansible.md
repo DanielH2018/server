@@ -27,7 +27,7 @@ three things Ansible had brought with it, none of which Jinja forces:
   values in vars files, and ADR-0028 has to specify both.
 - **Secret values entering templates as variables.** Because a template can transform a
   variable, the renderer has to prove that no template does. Rule 5 of the secret checks
-  holds that proof (`docs/homelab-render.md`).
+  holds that proof (`docs/deploy/homelab-render.md`).
 - **Hand-indented file embeds.** A ConfigMap that embeds a file calls `lookup('file')` and
   then `| indent`.
 

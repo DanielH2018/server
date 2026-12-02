@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The off-site recovery kit's refresh date: record it, and check its age.
 
-The kit (`docs/break-glass.md`, item 8) is the only copy of the repo and the issue register
+The kit (`docs/recovery/break-glass.md`, item 8) is the only copy of the repo and the issue register
 outside GitHub, and the operator refreshes it by hand. Nothing else in the tree can date a
 refresh, so the operator records each one in `secrets/recovery_kit.yml`:
 
@@ -40,7 +40,7 @@ RECORD_COMMAND = "uv run python scripts/secrets_mgmt/recovery_kit.py record"
 HEADER = (
     "# The off-site recovery kit's last refresh — MANAGED by scripts/secrets_mgmt/recovery_kit.py.\n"
     "# Run `recovery_kit.py record` after each refresh and commit this file. The daily\n"
-    "# secret-rotation audit reads it (docs/longhorn-disaster-recovery.md, The off-site recovery kit).\n"
+    "# secret-rotation audit reads it (docs/recovery/longhorn-disaster-recovery.md, The off-site recovery kit).\n"
 )
 
 

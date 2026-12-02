@@ -34,7 +34,7 @@ the memory store on daniel-server fails at once, with the route in the session-s
   the hand-kept "now lives in" table of `archive/README.md` were gone.
 - The index's `[ENFORCED]` markers are hand-kept. One marked a check its own file's body
   called retired.
-- `docs/claude-memory-sync.md` says sessions on daniel-server read the store and do not
+- `docs/claude/sessions/claude-memory-sync.md` says sessions on daniel-server read the store and do not
   write it. Nothing enforces that. The sync deletes a memory written there at its next
   run, without a message.
 
@@ -85,7 +85,7 @@ the memory store on daniel-server fails at once, with the route in the session-s
 2. The `promoted_to:` keys on archived files and the generated archive table, in the
    dotfiles repo and the memory store on daniel-box. Done.
 3. The read-only target, in this repo's `claude-memory-sync` unit, with its
-   autonomous-role contract and `docs/claude-memory-sync.md` updated in the same PR.
+   autonomous-role contract and `docs/claude/sessions/claude-memory-sync.md` updated in the same PR.
    Done, with the hook's one-line message for a store it cannot write, in the dotfiles
    repo.
 
@@ -154,7 +154,7 @@ changed one file, deleted one and added two left no write bit anywhere, a run wi
 nothing to copy printed nothing, and a target left writable with a stray file was emptied
 of the file and locked by the next run.
 
-The way out is `chmod -R u+w` on the store, which `docs/claude-memory-sync.md` records.
+The way out is `chmod -R u+w` on the store, which `docs/claude/sessions/claude-memory-sync.md` records.
 With the sync turned off the store stays read-only until someone runs it.
 
 [#8687](https://github.com/DanielH2018/server/pull/8687) landed the unit on 2026-11-14,

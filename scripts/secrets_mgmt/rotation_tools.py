@@ -78,7 +78,7 @@ _HEADER = """\
 # `source: record` marks a key whose value SOPS only RECORDS — the app holds the credential and
 # nothing in the tree writes it there, so `sops set` alone rotates nothing and the deploy reads
 # green either way. Change the credential in the app first, then record it here.
-# docs/secret-rotation.md names each key's mechanism. sync preserves the field.
+# docs/deploy/secret-rotation.md names each key's mechanism. sync preserves the field.
 """
 
 

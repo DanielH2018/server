@@ -5,7 +5,7 @@ Flux's source-controller, kustomize-controller and notification-controller, in t
 too, as `flux bootstrap` would arrange (D5 step 29): the `flux` Kustomization applies the
 components, and `flux-deferred` applies the sync objects, the root among them. The root
 applies `flux-deferred` in turn. `sops-age` stays operator-created bootstrap material. A rebuilt
-cluster gets Flux from `docs/flux-deploy-plane.md`'s *Bootstrapping Flux on a rebuilt cluster*.
+cluster gets Flux from `docs/deploy/flux-deploy-plane.md`'s *Bootstrapping Flux on a rebuilt cluster*.
 That page is the
 operator's view; the slice plans are `docs/archive/deploy/d1-flux-installed.md`
 and `d5-bulk-move.md`.
@@ -83,7 +83,7 @@ controllers apply every service, and an exemption would be a lasting hole for th
 
 **This role reads `containers_list`.** The `tier_priority_class` call above makes it one, so
 an added, removed or reordered entry reaches `flux` through the GitOps broad plane, whatever
-`k8s_autodeploy` says. `docs/flux-deploy-plane.md` has what that means for a PR that changes
+`k8s_autodeploy` says. `docs/deploy/flux-deploy-plane.md` has what that means for a PR that changes
 an entry.
 
 ## The `flux-system` fence
@@ -148,7 +148,7 @@ percent headroom. The limit stays at 1Gi. source-controller and notification-con
 
 `templates/sync.yaml.j2` renders the OCIRepository `homelab` on `prod`, the OCIRepository
 `last-good`, the root Kustomization `homelab`, and the Providers and Alerts that post commit
-statuses and Discord errors. `docs/flux-deploy-plane.md` describes each object.
+statuses and Discord errors. `docs/deploy/flux-deploy-plane.md` describes each object.
 
 - **It is a deferred file, applied after the CRDs.** The renderer writes it into
   `cluster/flux-deferred/`, and the Kustomization `flux-deferred` depends on `flux`, so the
@@ -178,7 +178,7 @@ and `sync.yaml.j2` renders no `spec.suspend`. Flux applies these objects itself,
 from the render would stop the OCIRepository that has to fetch the commit clearing it. An
 explicit `false` would take the field back from a hand suspend at the next reconcile of
 `flux-deferred`. To stop everything, the operator suspends the OCIRepository `homelab` by hand,
-with its resume beside it: `docs/flux-deploy-plane.md`, *Recovering Flux by hand*.
+with its resume beside it: `docs/deploy/flux-deploy-plane.md`, *Recovering Flux by hand*.
 
 ## The verify drill
 
@@ -255,7 +255,7 @@ instead of GHCR. It reads the registry over plain HTTP and verifies against the 
 `flux-break-glass-key`, which holds the public half of the operator's break-glass cosign key and
 nothing else. The default is `false`, and `tests/k8s/flux/test_flux_sync.py` pins the
 production render. Normal operation reads the Secret nowhere, because the production source
-verifies keyless against the `promote` identity. The runbook is in `docs/break-glass.md`
+verifies keyless against the `promote` identity. The runbook is in `docs/recovery/break-glass.md`
 (*GitHub, GHCR or Sigstore is unreachable*), and operator-only to run. `flux-deletion-drill`
 renders this role's templates with the lever on and a throwaway key, so a change to
 `templates/sync.yaml.j2`, `templates/secret.yaml.j2` or

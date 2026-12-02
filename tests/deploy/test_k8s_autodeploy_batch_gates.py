@@ -85,7 +85,7 @@ def test_auto_deployable_roles_gate_every_batch_workload_they_render() -> None:
                 )
     assert not offenders, (
         "Auto-deployable role(s) rendering an ungated batch workload. Name the CronJob in "
-        "`flux_cronjob_gates` (docs/flux-deploy-plane.md). Or set "
+        "`flux_cronjob_gates` (docs/deploy/flux-deploy-plane.md). Or set "
         "k8s_autodeploy: false with a k8s_autodeploy_reason:\n  "
         + "\n  ".join(offenders)
     )

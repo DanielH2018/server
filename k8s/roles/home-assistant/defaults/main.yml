@@ -20,7 +20,7 @@ flux_prepull_timeout: 4500s
 # (2026.6.3 -> 2026.7.0), so semver-based auto-merge policy would not even flag it as risky.
 # Flux's home-assistant-snapshot Job snapshots the claim below before each revision applies. A failed
 # revision that changes home-assistant writes the stateful hold without a reset, and the operator
-# reverts the claim through docs/volume-snapshot-drills.md, so a bad swap can be
+# reverts the claim through docs/recovery/drills/volume-snapshot-drills.md, so a bad swap can be
 # reverted instead of leaving the .storage device/entity registries unreadable by the old image.
 k8s_autodeploy: true
 k8s_autodeploy_reason: "migrating state — Recreate + RWO PVC, protected by the home-assistant-snapshot Job before each revision and an operator revert to it after a failed one; -lsNN versioning still hides a breaking bump as a MINOR. WEIGHED: a companion-app long-lived token minted after the snapshot is invalidated by a revert, forcing that device to re-auth"

@@ -9,7 +9,7 @@ run, after the review and its fix round.
 
 WHERE THE RUN COMES FROM. A batch that lands its PR lands it as a draft (`land_draft`):
 `land.sh` marks it ready, or a landing batch tests it with other drafts, so no run is spent
-before the landing (`docs/ci-throughput.md`, D9). A landing that ends `pr-ci-red` is that
+before the landing (`docs/deploy/ci/ci-throughput.md`, D9). A landing that ends `pr-ci-red` is that
 batch's red run. Every daniel-box batch lands, and a daniel-server batch lands when
 `server_lands` passes it. A daniel-server batch the server lander's PR rule holds stays a
 draft with no run, and the server lander leaves it for a person, whose `land.sh` marks it ready
@@ -28,7 +28,7 @@ ends, and prints the state on its last `WAIT:` line. Exit 1 does not say which o
 cancelled, so the line decides.
 
 NO VERDICT. A `cancelled` conclusion means GitHub stopped the run, not that the change is bad
-(`docs/landing.md`; `ci_verdict._CI_NO_VERDICT_CONCLUSIONS` lists the conclusions). A cancelled
+(`docs/deploy/landing/landing.md`; `ci_verdict._CI_NO_VERDICT_CONCLUSIONS` lists the conclusions). A cancelled
 run, a failed read and a slice that ended all read the same here: wait again after
 `CI_RECHECK_S`, until `CI_WAIT_S` is spent. A wait that spends it without a verdict ends the
 batch `needs input:` with the last `WAIT:` line. It never reads as a pass or as red.
@@ -408,7 +408,7 @@ def server_lands(pipe: BatchRun, head: str) -> bool:
 
     A batch on a host that does not land, this repo's own, lands its draft as a daniel-box
     batch does, but only a PR the server lander would land unattended
-    (`own_surface.pr_problems`), still at `head` (option B in `docs/ci-throughput.md`). A PR
+    (`own_surface.pr_problems`), still at `head` (option B in `docs/deploy/ci/ci-throughput.md`). A PR
     that rule holds sets `person_lands`: it stays a draft, and the server lander leaves it
     for a person. A PR held because it could not be read or its head moved is marked ready
     and waits for its run.
@@ -470,7 +470,7 @@ def _again(record: Record) -> str:
     return again + (" and a re-run of the failed jobs" if record.ci_rerun else "")
 
 
-# DECIDED: a daniel-box batch spends no CI run before its landing (D9, `docs/ci-throughput.md`).
+# DECIDED: a daniel-box batch spends no CI run before its landing (D9, `docs/deploy/ci/ci-throughput.md`).
 # About 6.5% of first runs are red, and a draft can share a landing batch's run.
 def land_draft(pipe: BatchRun) -> tuple[Landing, dict | None]:
     """Land the PR the pipeline left a draft, resuming the implementer once on a red run.

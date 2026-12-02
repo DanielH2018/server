@@ -8,7 +8,7 @@
 # AN ENTRY HERE ALSO PINS ITS CASING, ACROSS THE WHOLE CORPUS. Vale builds `Vale.Terms` from
 # this file, so adding `[Uu]fw` does not merely permit `ufw` — it makes every existing `UFW`
 # an error ("Use '[Uu]fw' instead of 'UFW'"), in files the author never opened. Adding
-# `[Uu]fw` for one new sentence fails docs/security-tools.md:213, which the author never
+# `[Uu]fw` for one new sentence fails docs/edge/security-tools.md:213, which the author never
 # touched.
 #
 # Two consequences worth knowing before you add a term:
@@ -335,7 +335,7 @@ SIGTERMs
 pid
 [Pp]ytest
 
-# Claude tooling reference (docs/claude-tooling.md)
+# Claude tooling reference (docs/claude/claude-tooling.md)
 [Cc]rashlooping
 [Aa]uthed
 SNATs
@@ -346,7 +346,7 @@ rc
 argparse
 [Ss]ubcommand
 
-# Claude shell permissions (docs/claude-shell-permissions.md)
+# Claude shell permissions (docs/claude/claude-shell-permissions.md)
 dotfiles
 
 # Staging phase C (docs/archive/staging-phase-c.md)
@@ -360,7 +360,7 @@ cwd
 testid
 OOMKilled
 
-# B2 storage cap and Longhorn trim (docs/longhorn-backup-tiering.md)
+# B2 storage cap and Longhorn trim (docs/adr/background/longhorn-backup-tiering.md)
 [Rr]eapable
 [Uu]nmaps
 [Ff]ilesystem's
@@ -368,7 +368,7 @@ OOMKilled
 # The hash the Pi's wg-easy admin password is stored as
 bcrypt
 
-# Python layout and tooling terms (docs/python-code-organization.md)
+# Python layout and tooling terms (docs/deploy/ci/python-code-organization.md)
 conftest
 src
 basename
@@ -394,7 +394,7 @@ autouse
 unrepresentable
 monkeypatch
 
-# Issue claiming and fan-out (docs/issue-claiming-and-fanout.md)
+# Issue claiming and fan-out (docs/claude/sessions/issue-claiming-and-fanout.md)
 [Ss]ubagent
 [Ss]ubagents
 [Ss]ubagent's
@@ -408,7 +408,7 @@ monkeypatch
 sysfs
 amdgpu
 
-# k3s control-plane upgrade (docs/k3s-upgrade.md)
+# k3s control-plane upgrade (docs/recovery/upgrades/k3s-upgrade.md)
 [Rr]einstalls
 [Aa]utomerge
 [Uu]nparks
@@ -419,7 +419,7 @@ ORed
 # Narrowing a deploy-plane change (docs/archive/gitops-pipeline.md)
 [Uu]nscoped
 
-# monitor-bridge check record and the retired deployer's record (docs/monitor-bridge-checks.md,
+# monitor-bridge check record and the retired deployer's record (docs/monitoring/observability/monitor-bridge-checks.md,
 # docs/archive/gitops-pipeline.md). Hardware, exporter and shipper vocabulary the incident record uses
 # in prose, plus the possessive forms that record needs.
 [Aa]utomations
@@ -516,7 +516,7 @@ selfcheck
 Yaegi
 [Dd]atafiles?
 
-# Terms from docs/valheim-modding.md
+# Terms from docs/services/games/valheim-modding.md
 Thunderstore
 initContainers?
 eval'd
@@ -529,7 +529,7 @@ Jotunn
 Serverside_Simulations
 [Cc]rossplay
 
-# Terms from docs/autofix-bridge-actuators.md
+# Terms from docs/monitoring/alerting/autofix-bridge-actuators.md
 [Kk]eyframes?
 [Cc]odecs?
 ffprobes?
@@ -635,7 +635,7 @@ serde
 [Dd]eserializer
 mixin
 
-# Landing a merged PR (docs/landing.md)
+# Landing a merged PR (docs/deploy/landing/landing.md)
 [Ll]ogfile
 logfmt
 [Hh]eredocs
@@ -643,19 +643,19 @@ logfmt
 # Reviewer domain label (scripts/dev/findings_lib/issue_model.py DOMAINS)
 cicd
 
-# Renovate PR states (docs/renovate-notify-internals.md, the autoclosed arm)
+# Renovate PR states (docs/services/renovate/renovate-notify-internals.md, the autoclosed arm)
 [Aa]utoclosed?
 [Uu]nmerged
 
-# Flux break-glass promotion (docs/break-glass.md)
+# Flux break-glass promotion (docs/recovery/break-glass.md)
 Sigstore
 OCIRepository
 keyless
 
-# The read-only root inspector and its socket client (docs/claude-agent-user.md, #6350)
+# The read-only root inspector and its socket client (docs/claude/sessions/claude-agent-user.md, #6350)
 rootq('s)?
 
-# Returning a flux-owned service to Ansible (docs/flux-deploy-plane.md)
+# Returning a flux-owned service to Ansible (docs/deploy/flux-deploy-plane.md)
 handback
 
 # The music pipeline: its apps, navidrome scrobbling and its artist-image agent

@@ -13,7 +13,7 @@ governs:
 ## Status
 
 Accepted. It supersedes the "A virtual uv project, not a package" ruling in
-`docs/python-code-organization.md`, and the flat-layout ruling of #2809 once the bootstraps
+`docs/deploy/ci/python-code-organization.md`, and the flat-layout ruling of #2809 once the bootstraps
 are gone.
 
 ## Context

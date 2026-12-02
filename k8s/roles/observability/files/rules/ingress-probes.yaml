@@ -23,7 +23,7 @@ groups:
             blackbox_exporter's {{ $labels.module }} probe has failed for 2 minutes. A probe behind
             SSO expects Authelia's 302 and never reaches the backend, so read Traefik and Authelia
             first there.
-          runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#ingressprobefailedcritical
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#ingressprobefailedcritical
       # The same, for every service outside home-critical.
       - alert: IngressProbeFailed
         expr: probe_success{job="blackbox-ingress", page_tier="warning"} == 0
@@ -67,4 +67,4 @@ groups:
             is down or unreachable from Prometheus and no ingress probe runs. The per-service
             ingress alerts go quiet while it lasts. Read the blackbox-exporter pod's events and
             log in the homelab namespace.
-          runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#blackboxexporterdown
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#blackboxexporterdown

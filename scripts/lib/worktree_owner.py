@@ -1,7 +1,7 @@
 """Which Unix user's clone a worktree branch belongs to, read from the branch name alone.
 
 The operator (`ubuntu`) and the `claude` agent user each work from their own clone of this
-repo (`docs/claude-agent-user.md`), and neither lists the other's worktrees. A branch name
+repo (`docs/claude/sessions/claude-agent-user.md`), and neither lists the other's worktrees. A branch name
 still says whose it is. The agent user's login profile sets `CLAUDE_WORKTREE_PREFIX`, and
 EnterWorktree then names its branches `worktree-<prefix>+<slug>`; the operator's environment
 leaves it unset, and its branches carry no `+` prefix.

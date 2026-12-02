@@ -119,7 +119,7 @@ def render_markdown(rows: list[dict[str, str]]) -> str:
         "`uv run python scripts/secrets_mgmt/secret_rotation.py audit` reports what is due. Adding a "
         "secret means `sops secrets/secrets.yml`, then "
         "`secret_rotation.py sync`, then a commit — the `/add-secret` skill walks it. "
-        "The `pinned` procedures are in [secret rotation](../secret-rotation.md) and are "
+        "The `pinned` procedures are in [secret rotation](../deploy/secret-rotation.md) and are "
         "the ones to read before touching anything in that tier.\n"
     )
     return "\n".join(parts).rstrip("\n") + "\n"

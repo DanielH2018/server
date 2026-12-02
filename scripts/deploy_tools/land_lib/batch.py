@@ -9,7 +9,7 @@ gate records, on each head, the tree its squash merge makes (`scripts/dev/tested
 `land` then merges the holder's PR and each member's in the order they were stacked. Each
 carries the `landing-batch` label when it is marked ready, so its own run asks whether the
 head has that record and skips every other job. Each squash merge makes the tree the batch
-tested, so master's run for it skips too (`docs/ci-throughput.md`, slice B3).
+tested, so master's run for it skips too (`docs/deploy/ci/ci-throughput.md`, slice B3).
 
 The stack is built on GitHub, one `merges` call a head (`batch_github.py`), so the landing
 pushes nothing and the same code serves both hosts. A merge commit there has two parents and

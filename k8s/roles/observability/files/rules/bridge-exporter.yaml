@@ -36,7 +36,7 @@ groups:
             the house has no working link or no DNS, and the rows that need the internet are held.
             The probe's errors: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN
             wan_reachable '`.
-          runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#wanunreachable
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#wanunreachable
       - alert: DiscordDeliveryFailing
         expr: homelab_check_success{job="monitor-bridge", check="discord"} == 0
         labels:
@@ -53,7 +53,7 @@ groups:
             Rotate the named Discord webhook in SOPS and redeploy its consumer, or fix the Gmail
             SMTP backstop login. The monitor-bridge log names which: `kubectl -n homelab logs
             deploy/monitor-bridge | grep 'DOWN discord '`.
-          runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#discorddeliveryfailing
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#discorddeliveryfailing
       - alert: R2FreeTierHeadroomLow
         expr: homelab_check_success{job="monitor-bridge", check="r2_usage"} == 0
         labels:
@@ -70,7 +70,7 @@ groups:
             Month-to-date R2 storage, Class A operations, Class B operations or incomplete multipart
             uploads passed 80% of the free tier. Cloudflare offers no cap on R2, so this is the only
             boundary.
-          runbook_url: https://docs.daniel-hunter.com/longhorn-backup-tiering/
+          runbook_url: https://docs.daniel-hunter.com/adr/background/longhorn-backup-tiering/
       - alert: R2EtcdLockNotHolding
         expr: homelab_check_success{job="monitor-bridge", check="r2_etcd_lock"} == 0
         labels:
@@ -83,7 +83,7 @@ groups:
             R2 deleted a canary under etcd-snapshots/ inside the lock's 7 days, kept one past
             them, or refused the canary. The monitor-bridge log names which:
             `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN r2_etcd_lock '`.
-          runbook_url: https://docs.daniel-hunter.com/longhorn-backup-tiering/
+          runbook_url: https://docs.daniel-hunter.com/adr/background/longhorn-backup-tiering/
       - alert: CloudflareIPRangesDrifted
         expr: homelab_check_success{job="monitor-bridge", check="cloudflare_ips_drift"} == 0
         labels:
@@ -116,10 +116,10 @@ groups:
             documented schedule.{{ end }}
           description: >-
             The monitor-bridge log names each differing or missing slug. Fix the console, or
-            change docs/healthchecks-io-deadman.md and monitor_bridge_healthchecks_expected
+            change the runbook's slug table and monitor_bridge_healthchecks_expected
             together and redeploy monitor-bridge.
             Its DOWN line: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN healthchecks_drift '`.
-          runbook_url: https://docs.daniel-hunter.com/healthchecks-io-deadman/
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/healthchecks-io-deadman/
       - alert: UptimeRobotMonitorMissing
         expr: homelab_check_success{job="monitor-bridge", check="uptime_robot_monitors"} == 0
         labels:
@@ -137,7 +137,7 @@ groups:
             The Uptime Robot console no longer runs a monitor the doc names. Restore it there,
             or change the doc and monitor-bridge's list together.
             Its DOWN line: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN uptime_robot_monitors '`.
-          runbook_url: https://docs.daniel-hunter.com/uptime-robot-monitors/
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/uptime-robot-monitors/
       - alert: DomainRegistrationUnreadable
         expr: homelab_check_success{job="monitor-bridge", check="domain_registration"} == 0
         labels:
@@ -175,7 +175,7 @@ groups:
             The registry's RDAP record dates the domain's expiry {{ $value | printf "%.0f" }}
             days out. A lapse takes down ACME renewal, every public route, the WireGuard
             endpoint name and the alert plane's own notifications. Renew it at the registrar.
-          runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#domainregistrationexpiring
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#domainregistrationexpiring
       # The absent() arm covers what ScrapeTargetDown cannot see: a scrape job removed from
       # prometheus.yml.
       - alert: MonitorBridgeDown
@@ -190,7 +190,7 @@ groups:
             up{job="monitor-bridge"} has been 0 or missing for 10 minutes, so either the
             monitor-bridge pod is down or the monitor-bridge scrape job is gone from
             prometheus.yml. Read the pod's events and log in the homelab namespace.
-          runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#monitorbridgedown
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#monitorbridgedown
       # Class-3 guard: a run loop hanging behind a live HTTP thread keeps `up` at 1 and serves stale
       # gauges.
       # One aggregate alert; the row-count arm reads homelab_check_rows, so no literal goes stale. A
@@ -222,7 +222,7 @@ groups:
             Read the monitor-bridge pod's log in the homelab namespace. The scrape works, but for 10
             minutes a row has aged past its deadline or fewer rows export homelab_check_success than
             homelab_check_rows counts, so the run loop is hung or skipping rows.
-          runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#bridgecheckstale
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#bridgecheckstale
       # THE B2 FAMILY: the three rules share `for: 10m` so the weekly reboot's gate dip does not
       # page, and the dependent must not page before its inhibit source exists.
       # The gate row reports a cap denial as down, so a cap breach pages once, and the dependent's
@@ -240,7 +240,7 @@ groups:
             monitor-bridge authenticates against B2 at most every 30 minutes. A cap denial looks the
             same as data loss, so read the monitor-bridge log message before assuming either.
             Its DOWN line: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN b2_reachable '`.
-          runbook_url: https://docs.daniel-hunter.com/longhorn-backup-tiering/
+          runbook_url: https://docs.daniel-hunter.com/adr/background/longhorn-backup-tiering/
       - alert: B2FreeTierHeadroomLow
         expr: homelab_check_success{job="monitor-bridge", check="b2_storage"} == 0
         for: 10m
@@ -257,7 +257,7 @@ groups:
           description: >-
             A drain is nearly free, but a prune pays per deleted backup, so read
             longhorn-backup-tiering before deleting anything.
-          runbook_url: https://docs.daniel-hunter.com/longhorn-backup-tiering/
+          runbook_url: https://docs.daniel-hunter.com/adr/background/longhorn-backup-tiering/
       - alert: B2ObjectLockOff
         expr: homelab_check_success{job="monitor-bridge", check="b2_object_lock"} == 0
         for: 10m
@@ -271,7 +271,7 @@ groups:
             ADR-0041 requires Object Lock on with no default retention, because a default
             makes B2 refuse every Longhorn upload, and a writer key without bypassGovernance. The
             monitor-bridge log names which failed: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN b2_object_lock '`.
-          runbook_url: https://docs.daniel-hunter.com/longhorn-backup-tiering/
+          runbook_url: https://docs.daniel-hunter.com/adr/background/longhorn-backup-tiering/
       # THE UNGATED FAMILY: no `requires` label or `for:`, because `arr_queue` and `ha_heartbeat`
       # streak one arm in the body while other arms page at once, and a `for:` would hold the whole
       # row. A row with no series is BridgeCheckStale's.
@@ -302,7 +302,7 @@ groups:
             No list-only drill has ever passed, the last-success-list-only stamp on daniel-box is
             older than 8 days, or the pod cannot read the stamp. Run `journalctl -t
             etcd-restore-drill` on daniel-box and check the stamp's mode.
-          runbook_url: https://docs.daniel-hunter.com/k3s-etcd-restore/
+          runbook_url: https://docs.daniel-hunter.com/recovery/k3s-etcd-restore/
       - alert: HomeAssistantAutomationsStalled
         expr: homelab_check_success{job="monitor-bridge", check="ha_heartbeat"} == 0
         labels:
@@ -342,9 +342,9 @@ groups:
           description: >-
             The builder fetched master over 30 minutes ago, or a commit has waited over 7200
             seconds to be built. The monitor-bridge log names the reason and sha, and
-            docs/host-packages.md has the fix for each reason.
+            docs/deploy/host-packages.md has each reason's fix.
             Its DOWN line: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN host_packages '`.
-          runbook_url: https://docs.daniel-hunter.com/host-packages/
+          runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
       # `for: 10m` is the whole grace: a gauge at 0 for one 300s cycle spans 5-6 samples, so
       # `for: 5m`
       # fires on scrape alignment, while 10m needs two down cycles.
@@ -417,7 +417,7 @@ groups:
             80%, or its collector data is older than 26h. This is the only drive-failure page. The
             log names the drive: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN
             scrutiny '`.
-          runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#smarthealthfailing
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#smarthealthfailing
       - alert: SpeedtestDegraded
         expr: homelab_check_success{job="monitor-bridge", check="speedtest"} == 0
         for: 10m

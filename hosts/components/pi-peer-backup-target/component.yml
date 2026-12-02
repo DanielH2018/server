@@ -13,7 +13,7 @@
 #   arm keeps the file's owner and mode when it rewrites it, and creates a missing file 0600,
 #   because sshd's StrictModes rejects a key file with the wrong ones, and the same file holds the
 #   operator's own login key. The arm never removes a line, so a rotated key's old line stays
-#   until an operator removes it by hand (docs/secret-rotation.md).
+#   until an operator removes it by hand (docs/deploy/secret-rotation.md).
 #
 # The key is the tracked public half in pi-peer-backup.pub, so the package carries no secret. A
 # rotated `pi_peer_backup_ssh_key` reaches the Pi as a new homelab-daniel-pi version: the operator
