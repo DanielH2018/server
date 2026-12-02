@@ -59,14 +59,14 @@ bedroom_preview_wake:
 # Bedtime / sleep routine: the single "going to sleep" action, shared by the bedroom_bedtime
 # automation (phone Bedtime mode) and the Tap Dial button-2 (Sleep) hold. Engages sleep mode (which caps the
 # fan to Low via bedroom_apply_fan — quiet but still temperature-responsive, NOT frozen), flips
-# Adaptive Lighting into sleep mode (warm/dim), and fades to the warm nightlight scene over 30 min. The morning reset
+# Adaptive Lighting into sleep mode (warm/dim), and, if the lights are on, fades them to the warm nightlight scene over 30 min. The morning reset
 # unwinds sleep mode + AL sleep mode. NOT gated on presence (sets the room up for sleep even if you're
 # brushing teeth); the caller gates on person==home so it never runs while away.
 bedroom_bedtime:
   alias: "Bedroom — bedtime / sleep routine"
   description: >-
-    Engage sleep mode (quiet fan cap), Adaptive Lighting sleep mode, and fade to the warm nightlight
-    scene over 30 min. Keeps the fan temperature-responsive but quiet; does not freeze it.
+    Engage sleep mode (quiet fan cap), Adaptive Lighting sleep mode, and fade lights that are on to
+    the warm nightlight scene over 30 min; a dark room stays dark. Keeps the fan temperature-responsive but quiet; does not freeze it.
   mode: single
   fields:
     fade:
@@ -94,11 +94,15 @@ bedroom_bedtime:
     # bedroom_apply_wake, and bedroom_lights_set's wake_fallback branch — so the tracker is never
     # both stale and load-bearing, the same argument as the two `DECIDED: the release does NOT
     # arm ...` markers in files/automations/wake-and-sleep.yaml.
-    - service: scene.turn_on
-      target:
-        entity_id: scene.bedroom_nightlight
-      data:
-        transition: "{{ fade | default(1800) | int }}"
+    # Fade only a lit room: the watch's Bedtime mode often fires after the Tap Dial already turned
+    # the lights off, and an unconditional scene.turn_on relit the dark room to the nightlight.
+    - if: "{{ is_state('light.bedroom_lights', 'on') }}"
+      then:
+        - service: scene.turn_on
+          target:
+            entity_id: scene.bedroom_nightlight
+          data:
+            transition: "{{ fade | default(1800) | int }}"
     - service: switch.turn_on
       target:
         entity_id: switch.adaptive_lighting_bedroom_adaptive_lighting_sleep_mode_bedroom

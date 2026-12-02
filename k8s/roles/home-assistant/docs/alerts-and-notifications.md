@@ -87,7 +87,7 @@ that reports rather than actuates.
   doesn't lower CO2); away "Left on" → **Turn back on** (`BEDROOM_AWAY_TURN_ON`: apply_natural +
   apply_fan, ignores home-gates — undo a false-away); and a nightly **bedtime prompt**
   (`automation.bedroom_bedtime_prompt`, alarm-anchored: fires at `sensor.bedroom_winddown_start` =
-  next morning alarm − 8h, with a 22:30 no-alarm fallback; gated: present + not in sleep mode +
+  next morning alarm − 9h, with a 20:00 no-alarm fallback; gated: present + not in sleep mode +
   home) → **Start now** (`BEDROOM_START_BEDTIME` → `script.bedroom_bedtime`). Add a button = pass `actions` to
   `bedroom_notify` + a case in the dispatcher.
 - **Update-available digest (since 2026-06-18).** `automation.update_available_digest` (homelab-wide,
