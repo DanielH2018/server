@@ -380,6 +380,7 @@ def _land(
     """
     _prepare_stdio()
     ln = Landing(opts, tools, classifier)
+    ln.ledger.turn_wait = fresh.inherited_turn_wait()
     rc = 1
     graded_here = True
     # PENDING first, so a reader never takes an earlier landing's line for this one's.

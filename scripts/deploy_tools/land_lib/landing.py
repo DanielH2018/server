@@ -17,7 +17,6 @@ from dataclasses import dataclass
 from typing import Any, NoReturn
 
 
-from deploy_tools.land_lib import fresh
 from deploy_tools.land_lib.ledger import Ledger
 from deploy_tools.land_lib.options import Options
 from deploy_tools.land_lib.outcome import Outcome
@@ -72,9 +71,7 @@ class Landing:
         self.opts = opts
         self.tools = tools
         self.classifier = classifier or Classifier()
-        self.ledger = Ledger(
-            pr=opts.pr, t_start=tools.clock(), turn_wait=fresh.inherited_turn_wait()
-        )
+        self.ledger = Ledger(pr=opts.pr, t_start=tools.clock())
         self.transitions = Transitions(opts.pr, tools)
         self.merge_sha = ""
         self.resolved_tags = [t for t in opts.tags.split(",") if t]
