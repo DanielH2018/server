@@ -16,7 +16,6 @@ from test_host_package_builder import (
     GREEN,
     _Response,
     builder,
-    lab,  # noqa: F401 (the fixture, found by name)
     last_built,
 )
 
@@ -56,7 +55,7 @@ class PagedGitHub:
         return _Response(json.dumps(body).encode())
 
 
-def paged_builder(lab):  # noqa: F811
+def paged_builder(lab):
     origin, state, etc, _ = lab
     github = PagedGitHub()
     return builder((origin, state, etc, github)), github
@@ -70,7 +69,7 @@ def armed(run):
     return run
 
 
-def test_a_failing_rerun_only_on_page_two_grades_fail(lab):  # noqa: F811
+def test_a_failing_rerun_only_on_page_two_grades_fail(lab):
     origin, *_ = lab
     sha = origin.commit("a")
     run, github = paged_builder(lab)
@@ -80,7 +79,7 @@ def test_a_failing_rerun_only_on_page_two_grades_fail(lab):  # noqa: F811
     assert sha not in run.cache, "a red commit was cached as pass"
 
 
-def test_a_read_short_of_total_count_grades_pending(lab):  # noqa: F811
+def test_a_read_short_of_total_count_grades_pending(lab):
     origin, *_ = lab
     sha = origin.commit("a")
     run, github = paged_builder(lab)
@@ -92,7 +91,7 @@ def test_a_read_short_of_total_count_grades_pending(lab):  # noqa: F811
     assert sha not in run.cache, "an incomplete read was cached"
 
 
-def test_a_required_check_only_on_page_two_is_read(lab):  # noqa: F811
+def test_a_required_check_only_on_page_two_is_read(lab):
     origin, *_ = lab
     sha = origin.commit("a")
     run, github = paged_builder(lab)
@@ -105,7 +104,7 @@ def test_a_required_check_only_on_page_two_is_read(lab):  # noqa: F811
     assert run.verdict(sha, CONTEXTS) == "pass"
 
 
-def test_a_tip_red_on_page_two_is_never_built(lab):  # noqa: F811
+def test_a_tip_red_on_page_two_is_never_built(lab):
     origin, state, *_ = lab
     parent = origin.commit("a")
     tip = origin.commit("b")

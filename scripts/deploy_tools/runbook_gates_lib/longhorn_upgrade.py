@@ -63,7 +63,7 @@ from lib.kubectl import DEFAULT_TOOLS, Tools, kubectl
 from lib.repo_paths import K3S_HOST_CHECKS_DEFAULTS
 
 # The backup target names, shared with the backup-health cron; it imports host_lib.
-from lib import host_modules  # noqa: F401
+from lib import host_modules
 
 from lib.longhorn_lib import longhorn_backups
 from lib.longhorn_lib import longhorn_restore_drill_stamps as drill_stamps

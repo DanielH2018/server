@@ -22,7 +22,7 @@ from dev import tested_tree
 from lib import gh as gh_mod
 from lib.repo_paths import REPO
 
-from lib import host_modules  # noqa: F401
+from lib import host_modules
 from ci_verdict import WorkflowRun
 
 _DURATION_LINE = re.compile(

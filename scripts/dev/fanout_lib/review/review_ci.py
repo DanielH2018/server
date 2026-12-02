@@ -144,7 +144,7 @@ def failing_checks(run: Runner, pr: str, repo: str) -> list[Failure]:
     """The PR head's failed checks with each job's log tail; empty when the read fails."""
     # Imported here because `clean-one` imports this module from a `scripts/` snapshot that holds no
     # `hosts/lib`.
-    from lib import host_modules  # noqa: F401
+    from lib import host_modules
     from ci_verdict import RunState, parse_rollup
 
     out = run(["gh", "pr", "view", pr, "-R", repo, "--json", "statusCheckRollup"], None)

@@ -19,10 +19,10 @@ a squash merge has one, and both make the same tree.
 PR's title, whatever `--subject` its own landing was given.
 
 A run can start before the turn. The landing that holds the turn publishes the commit its
-run tests beside the line (`next_grant.py`): its batch's tip, or its own PR's head once the
-turn updated that branch from master. One waiting draft at a time holds the `next` grant
-(`start_ahead`), stacks its own batch on that commit and opens its pull request, so its run
-overlaps the holder's run and merges. It merges nothing under the grant. Once it holds the
+run tests beside the line (`next_grant.py`): its batch's tip, or its own PR's head once
+master's tip is that head's ancestor (`stale_base.update_for_run`). One waiting draft at a
+time holds the `next` grant (`start_ahead`), stacks its own batch on that commit and opens
+its pull request, so its run overlaps the holder's run and merges. It merges nothing under the grant. Once it holds the
 turn, `queue_machine.schedule` keeps that run only while master's tip holds the tree the run
 was stacked on, which is so once every PR of the batch ahead has merged and nothing else
 has (`_kept`). The batch then merges on that master commit as any batch does. Otherwise the
@@ -571,8 +571,8 @@ def forming(ln: Landing, take_turn: merge.TakeTurn) -> merge.TakeTurn:
 def _announce(ln: Landing, head: str) -> None:
     """Publish `head` as the commit this landing's own run tests, while it holds the turn.
 
-    `head` is the PR's head just after its branch was updated from master, so its tree is
-    the tree master holds once the PR has merged.
+    `head` is the PR's head once master's tip is its ancestor, by the turn's branch update
+    or without one, so its tree is the tree master holds once the PR has merged.
     """
     if ln.holds_turn():
         tip = next_grant.Tip(head, (ln.opts.pr,))

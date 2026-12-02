@@ -31,7 +31,6 @@ Run: uv run pytest tests/services/homepage/test_homepage_widget_urls_carry_no_cr
 import re
 
 from _homepage_config import config_urls, namespace
-from _k8s_render import host_context
 
 # `?query=` (the Headlamp tile's PromQL) is not a credential name and must stay unflagged.
 CREDENTIAL_PARAM = re.compile(
@@ -49,8 +48,8 @@ def known_urls() -> frozenset[str]:
     """
     return frozenset(
         {
-            f"http://prometheus.{host_context()['k8s_observability_namespace']}.svc.cluster.local:9090",
-            f"http://scrutiny.{namespace()}.svc.cluster.local:8080",
+            f"http://qbittorrent.{namespace()}.svc.cluster.local:8080",
+            f"http://radarr.{namespace()}.svc.cluster.local:7878",
             f"http://sonarr.{namespace()}.svc.cluster.local:8989",
         }
     )

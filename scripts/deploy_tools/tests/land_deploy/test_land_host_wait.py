@@ -21,7 +21,7 @@ from typing import Any
 import pytest
 
 from _land_fakes import make_landing
-from deploy_tools.land_lib import host_wait
+from deploy_tools.land_lib import host_schedule, host_wait
 from deploy_tools.land_lib.host_wait import HostReads, HostState, HostTarget
 from deploy_tools.land_lib.outcome import Outcome
 from lib.repo_paths import REPO
@@ -275,7 +275,7 @@ def test_an_armed_poll_adds_its_fires_to_the_schedule():
     assert (target.triggers or {}).get("OnUnitActiveSec") == ["15min"]
     # The 03:05 fire alone puts the deadline a day away; the poll's second fire wins.
     due = host_wait.deadline(target, _at(12, 0))
-    assert due == _at(12, 30) + 60 + host_wait.DEADLINE_SLACK_S
+    assert due == _at(12, 30) + 60 + host_schedule.DEADLINE_SLACK_S
 
 
 def test_a_poll_unit_without_its_enable_link_adds_nothing():

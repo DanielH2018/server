@@ -28,8 +28,8 @@ HOOKS_DIR = os.path.dirname(os.path.abspath(__file__))
 # `segments` raises `Unsplittable` when the dotfiles package is absent; each consumer picks `ask`
 # or no decision, never a silent "nothing here".
 try:
-    import _claude_guard  # noqa: F401  (bootstraps claude_guard onto sys.path)
-    from claude_guard.segment import parse as _parse
+    import _claude_guard
+    from claude_guard.segment import parse as _parse  # ty: ignore[import-not-found]  # on sys.path once _claude_guard runs
 
     _PARSE_UNAVAILABLE = ""
 except ImportError as _exc:
@@ -185,8 +185,8 @@ def git_invocation(argv: list[str]):
     Raises:
         ImportError: the `claude_guard` package is not deployed on this host.
     """
-    import _claude_guard  # noqa: F401  (bootstraps claude_guard onto sys.path)
-    from claude_guard.gitargv import invocation
+    import _claude_guard
+    from claude_guard.gitargv import invocation  # ty: ignore[import-not-found]  # on sys.path once _claude_guard runs
 
     return invocation(argv)
 

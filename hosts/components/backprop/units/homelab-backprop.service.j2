@@ -1,0 +1,17 @@
+# Shipped by homelab-daniel-box. Started by homelab-backprop.timer.
+[Unit]
+Description=File alerts that fire and clear past their weekly budget as findings
+After=network-online.target
+Wants=network-online.target
+# A daily run, so a lasting failure pages once a day.
+OnFailure=homelab-alert@%n.service
+
+[Service]
+SyslogLevel=notice
+Type=oneshot
+User={{ sys_user }}
+WorkingDirectory=/home/{{ sys_user }}/server
+ExecStart=/home/{{ sys_user }}/.local/bin/uv run --quiet python scripts/dev/backprop.py alerts --file-findings
+SyslogIdentifier=backprop
+# One Prometheus range query and at most ten register searches; a run takes about a minute.
+TimeoutStartSec=900

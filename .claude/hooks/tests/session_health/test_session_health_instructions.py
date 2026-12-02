@@ -26,7 +26,7 @@ from lib.git_testing import git, init_repo
 _HOOKS = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_HOOKS))
 
-from _hook_common import INSTRUCTIONS_LOG_ENV, parse_payload, primary_checkout  # noqa: E402
+from _hook_common import INSTRUCTIONS_LOG_ENV, parse_payload, primary_checkout  # noqa: E402  (after the path insert)
 
 _spec = importlib.util.spec_from_file_location(
     "session_health_instructions", _HOOKS / "session-health.py"

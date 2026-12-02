@@ -14,7 +14,7 @@ from pathlib import Path
 
 # The bootstrap, imported rather than read out of sys.modules, so a host or runner with no
 # deploy fails collection here with the bootstrap's own message.
-from lib import _claude_worktree  # noqa: F401
+from lib import _claude_worktree
 import claude_worktree
 from lib.proc_testing import run
 

@@ -20,7 +20,6 @@ from test_host_package_builder import (
     GREEN,
     FakeGitHub,
     builder,
-    lab,  # noqa: F401 (the fixture, found by name)
     metric,
     staged,
 )
@@ -55,7 +54,7 @@ def failure_reason(state) -> str:
 
 
 @pytest.mark.parametrize("status", [401, 403])
-def test_a_refused_token_reads_token_and_pages_once(lab, status):  # noqa: F811
+def test_a_refused_token_reads_token_and_pages_once(lab, status):
     origin, state, etc, _ = lab
     origin.commit("a")
     origin.commit("b")
@@ -86,7 +85,7 @@ def test_adr_0021_lists_exactly_the_builders_reasons():
     assert adr_reasons() == hb.REASONS
 
 
-def test_a_failed_worktree_cleanup_keeps_the_keyring_reason(lab):  # noqa: F811
+def test_a_failed_worktree_cleanup_keeps_the_keyring_reason(lab):
     # The `finally` cleanup must not raise over the in-flight keyring Failure.
     origin, state, _, github = lab
     tip = origin.commit("a")
@@ -125,7 +124,7 @@ def rate_limited_github(header: tuple[str, str], asked: list[str]):
 @pytest.mark.parametrize(
     "header", [("X-RateLimit-Remaining", "0"), ("Retry-After", "60")]
 )
-def test_a_spent_rate_limit_stays_pending(lab, header):  # noqa: F811
+def test_a_spent_rate_limit_stays_pending(lab, header):
     origin, state, etc, _ = lab
     origin.commit("a")
     asked: list[str] = []

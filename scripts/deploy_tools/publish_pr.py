@@ -95,7 +95,7 @@ from lib import detach_fork
 from lib import gh as gh_mod
 from lib import git as git_mod
 
-from lib import host_modules  # noqa: F401
+from lib import host_modules
 from ci_verdict import CI_GATE_NAME, CI_GATE_NEEDS_JOBS, RunState, parse_rollup
 
 FAILURE_TAIL = 400

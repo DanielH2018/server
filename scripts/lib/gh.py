@@ -16,7 +16,7 @@ the tree without the ledger module runs `gh` uncounted, because the ledger must 
 reason a GitHub call fails.
 """
 
-from lib import host_modules  # noqa: F401
+from lib import host_modules
 
 import json
 import os

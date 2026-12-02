@@ -1,10 +1,11 @@
-# The eight recurring failure classes
+# The recurring failure classes
 
-This page turns eight failure patterns the review corpus keeps rediscovering into one
+This page turns the failure patterns the review corpus keeps rediscovering into one
 record: a class, the incidents that named it, an executable detector where one exists, and
-what still needs a human. The classes themselves come from a 2026-08-27 survey of the whole
+what still needs a human. Classes 1 to 8 come from a 2026-08-27 survey of the whole
 memory store — every entry in `docs/reference/backlog.md`'s sibling ledgers is an instance of
-one of the eight. Read a class before filing a new finding as novel; if it belongs to one, the
+one of them. Classes 9 and 10 come from a 2026-12-02 read of 60 days of master history and
+the issue register. Read a class before filing a new finding as novel; if it belongs to one, the
 class's remedy is the thing to reach for, not another memory entry.
 
 **Deleting a detector is a remedy here, not a regression.** A detector retires when its subject
@@ -36,6 +37,8 @@ floor, so a row that quietly lost its detector cannot pass by going empty.
 | 6 | Restart is not recreate | Pi containers losing network across a reboot; the docker-proxy stale socket inode; the VPN sidecar's kill-switch rules; Longhorn's `markRemoved` snapshot CR | `tests/services/scraping/test_extra_probe_targets.py::test_pi_port_dead_fires_on_a_refused_connect_and_names_the_recreate_hint` | PARTIAL | Only the Pi-reboot instance has a detector, and it catches one shape (a published port that stopped listening). `PiPortDead` fires on the refused connect, and its `promtool` firing case in `k8s/roles/observability/tests/rules/extra-probes.test.yaml` runs the rule against a closed `wg-easy` port. The up-with-no-ports attribution went with glances (#2004), so the description carries the recreate hint and `docker ps` on the Pi settles which it is. The other three named instances have no detection: recognizing that a NEW restart re-enters the same broken state, rather than clearing it, needs a human who knows what state the restart does not touch. |
 | 7 | The execution context is not the shell you developed in | `ansible-target-selects-vars-not-the-machine`, `ssh-lands-in-home-not-repo`, the doc guards that walked into sibling worktrees, and CI gates that read the calendar or a release CDN (all three master reds from 2026-10-16 to 2026-10-25) | `scripts/dev/tests/repo_tools/test_run_as_cron.py::test_expect_output_fails_a_silent_success`; `tests/repo/ratchets/test_tracked_python_hazards.py::test_no_tracked_file_rglobs_from_repo_root`; `tests/repo/ratchets/test_tracked_python_hazards.py::test_no_test_file_reads_the_live_clock`; `tests/repo/census_rows/test_census_rows_workflows.py::test_census_row_holds_on_the_tree` (row `workflow-downloads-retry-every-error`) | FULL | Every recorded incident shape has a standing regression guard: a cron's stripped environment (`run_as_cron.sh --expect-output`), a root-anchored `rglob` walking into `.claude/worktrees/`, a test reading the live clock (an imported bare `today()` included), and a release download that does not retry a 403. A shell-context mismatch this repo has not hit yet — a new tool, a new host — still needs a person to notice the output looked too clean. |
 | 8 | Prose asserts facts nothing re-derives | `readonly-sa-forbidden-on-secrets` (docs said "get list watch"), `deploy-time-is-83-percent-waiting`, `autodeploy-counts-must-be-measured-not-computed` | `tests/repo/docs/test_documented_paths_exist.py::test_every_line_numbered_path_cited_in_the_docs_exists` | FULL | Covers every `file:line` citation across the operator docs. A prose CLAIM with no citable anchor — a stated count, a described behavior with no file reference — is not something this guard can check; the CLAUDE.md rule on "docs quote current values" and its own guard cover the counts, and a factual claim with no citation at all still needs a reader who knows the system to catch it. |
+| 9 | A transient refusal is read as a final answer | About 29 fixes from 2026-10-03 to 2026-12-02: a GitHub rate-limit 403 read as a pending CI verdict and fixed one caller at a time, a 503 during a k3s upgrade failing the soak (#7586), a CDN 403 that `curl --retry` does not retry, one failed fetch reported as a refused landing | `scripts/deploy_tools/tests/release/test_await_ci_rate_limit.py::test_a_rate_limit_403_is_not_read_as_a_pending_verdict` | PARTIAL | `scripts/lib/gh_rate_limit.py` owns the GitHub rate-limit wait, but only its callers get it. Other HTTP has no shared retry. Whether a given single attempt should retry is a call per site: a probe whose next run is the retry needs none. #10822 measures the callers that have none. |
+| 10 | A function's input space is untested | About 24 fixes in the same window, where a parser, plan or verdict crashed on or silently dropped an input its example tests never drew: a non-ASCII bearer token raising (#10098), a boolean YAML key dropped (#10316), a CRLF line appending a second block, an empty required set grading PASS | `k8s/roles/homelab-mcp/tests/test_safe_reads.py::test_bearer_token_valid_never_raises_and_accepts_only_the_exact_token`; `hosts/lib/tests/host_lib/test_ci_verdict_properties.py::test_a_cancelled_run_beside_a_decided_one_leaves_the_verdict_alone` | PARTIAL | Each Hypothesis property covers the one function it draws inputs for. `scripts/dev/fanout_lib/brief.py:PROPERTY_RULE` asks a pure-logic fix for one, and the fan-out reviewer reports a miss. No census selects the hazard by name: `def parse*` matched 3 of the 13 modules those fixes touched. Choosing the invariant to generate against stays a human call. |
 
 ## Reading the FULL/PARTIAL split
 
@@ -52,6 +55,18 @@ Three new detectors shipped with this page — `test_glob_census_non_vacuity.py`
 the `fix-skeptic-pass-is-still-instructed` row of `test_census_rows_text.py`. Each was measured against the live tree before being
 scoped, per the class-4 lesson this page itself documents: a detector that finds its subject
 by pattern is only as good as the census behind it.
+
+## How the classes moved over 60 days
+
+**HISTORY — the 2026-12-02 read of master from 2026-10-03 to 2026-12-02.** It counted fix
+commits by subject keyword, so the counts are approximate, and compared the first 30 days with
+the last 30. Classes 5, 3 and 1 grew, from 9 to 28, 4 to 10 and 5 to 10 fixes. Classes 7, 6
+and 4 held steady. Class 8 rose in November with the Kuma, Ansible and `deploy.sh` retirement
+sweeps. With those sweeps excluded, stale-prose fixes still fell from 4.3 a day (November 1 to
+18) to 0.9 a day after `scripts/dev/repo_guards.py` began printing removed names on
+2026-11-19. That is a correlation, not proof. Host baseline alerts (AIDE, rkhunter,
+logrotate) went from 1 fix to 19, nearly all from the Ubuntu 26.04 upgrade, which made them
+one event and not a class.
 
 ## Class 2 and the retired fan-out red phase
 

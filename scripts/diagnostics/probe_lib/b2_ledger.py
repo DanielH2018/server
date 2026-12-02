@@ -24,7 +24,7 @@ from datetime import datetime, timezone
 
 
 from diagnostics.probe_lib import core
-from diagnostics.probe_lib import longhorn
+from diagnostics.probe_lib import longhorn, longhorn_cluster
 from diagnostics.probe_lib.b2_spend import (
     SPEND_LOGQL,
     format_backup_spend,
@@ -404,7 +404,7 @@ def run_b2_deletions(ns):
     if ns.dry_run:
         return core.print_dry_run(url, resolve=pin)
 
-    target = ns.target_url or longhorn.backup_target_url(
+    target = ns.target_url or longhorn_cluster.backup_target_url(
         cluster=getattr(ns, "cluster", DEFAULT_CLUSTER)
     )
     if not target:

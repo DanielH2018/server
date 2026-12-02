@@ -28,7 +28,7 @@ _HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__
 _REPO = os.path.dirname(os.path.dirname(_HERE))
 sys.path.insert(0, _HERE)  # inject-nested-docs.py imports _hook_common
 
-from _hook_common import (  # noqa: E402
+from _hook_common import (  # noqa: E402  (after the path insert)
     INSTRUCTIONS_LOG_ENV,
     instructions_log_path,
     parse_payload,

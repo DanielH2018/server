@@ -85,7 +85,7 @@ from typing import assert_never
 import yaml
 
 
-from lib import host_modules  # noqa: F401
+from lib import host_modules
 from lib import yaml_fast
 from lib.cli_help import error
 from lib.exit_codes import FAILED, OK, USAGE_ERROR
