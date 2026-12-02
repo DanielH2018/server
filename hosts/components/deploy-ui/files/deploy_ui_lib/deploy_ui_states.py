@@ -115,6 +115,7 @@ class Record:
     Attributes:
         history: Each state before `state`, oldest first, with the epoch second it began.
         since: The epoch second the landing entered `state`.
+        reason: What a landing in `yielded` gave the turn back to wait for, or "".
     """
 
     pr: str
@@ -125,6 +126,7 @@ class Record:
     history: tuple[tuple[str, float], ...]
     progress: Progress | None
     verdict: str
+    reason: str
 
     @classmethod
     def parse(cls, raw: dict) -> "Record":
@@ -145,6 +147,7 @@ class Record:
             if p
             else None,
             verdict=str(raw.get("verdict") or ""),
+            reason=str(raw.get("reason") or ""),
         )
 
     def queue(self) -> tuple[str, float]:
@@ -326,6 +329,7 @@ class LandingRow:
             no source can tell.
         queue: `turn`, `waiting`, `stepped-out`, or "" for a landing out of the queue.
         position: the waiting landing's rank from 1, or None.
+        reason: The record's `reason`: what a stepped-out landing waits for, or "".
     """
 
     pr: str
@@ -337,6 +341,7 @@ class LandingRow:
     in_state_s: int
     history: tuple[Passed, ...]
     progress: Progress | None
+    reason: str
     alive: bool | None
     queue: str
     position: int | None
@@ -393,6 +398,7 @@ def landing_rows(
                 in_state_s=max(0, int(now - r.since)),
                 history=tuple(Passed(s, label(s), t) for s, t in r.history),
                 progress=r.progress,
+                reason=r.reason,
                 alive=alive,
                 queue=where,
                 position=waiting if where == "waiting" else None,

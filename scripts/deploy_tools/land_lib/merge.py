@@ -635,7 +635,12 @@ def _call(ln: Landing, take_turn: TakeTurn, action: act.Action) -> act.Observati
             sleep = partial(
                 gh_rate_limit.sleep_until_reset, quota, seconds, t.sleep, ln.read_quota
             )
-            return act.Slept(ln.without_turn(sleep))
+            reason = (
+                f"to wait up to {seconds}s for GitHub's {quota} quota to reset"
+                if quota
+                else f"to wait out GitHub's secondary rate limit for {seconds}s"
+            )
+            return act.Slept(ln.without_turn(sleep, reason))
         case act.Say(text=text):
             say(text)
         case act.Enter(state=state):
