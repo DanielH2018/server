@@ -177,23 +177,50 @@ def names_alert(title: str, gap: Gap) -> bool:
     return other is None or other.group(1) == gap.service
 
 
-def decide(gap: Gap, issues: list[Issue]) -> Action:
-    """The action for one gap, given the register's findings about its alert. Pure.
+def leads_with_alert(title: str, gap: Gap) -> bool:
+    """Whether a finding's title has this alert as its subject: the title opens with its name."""
+    return re.match(
+        rf"`?{re.escape(gap.alertname)}\b", title
+    ) is not None and names_alert(title, gap)
 
-    An open finding is touched. A finding the operator closed as not planned, accepted or
-    refuted silences the alert. Otherwise the newest finding closed as fixed is judged by the
-    episodes that began from the day after it closed: at or over budget is a regression, under
-    is a fix that held. With no finding at all, a new one is opened.
+
+def rules_on(title: str, gap: Gap) -> bool:
+    """Whether a ruling's title covers this alert: it names the alert or the alert's service.
+
+    `issues` are register search hits, which match the body too, so a ruling such as "daniel-pi
+    runs saturated" that names `PiLoadHigh` only in its body still reaches here.
     """
-    mine = [i for i in issues if names_alert(i.title, gap)]
-    open_ = [i for i in mine if i.outcome == "open"]
+    return (
+        names_alert(title, gap)
+        or re.search(rf"\b{re.escape(gap.service)}\b", title) is not None
+    )
+
+
+def decide(gap: Gap, issues: list[Issue]) -> Action:
+    """The action for one gap, given the register's search hits for its alert name. Pure.
+
+    An open finding whose title names the alert is touched. A finding the operator closed as
+    not planned, accepted or refuted silences the alert when its title names the alert or its
+    service, because the search found the alert in it. Otherwise the newest finding closed as
+    fixed whose title leads with the alert is judged by the episodes that began from the day
+    after it closed: at or over budget is a regression, under is a fix that held. A fixed
+    finding that only mentions the alert is no evidence about it. With none of these, a new
+    finding is opened.
+    """
+    open_ = [i for i in issues if i.outcome == "open" and names_alert(i.title, gap)]
     if open_:
         return Action("touch", gap, max(open_, key=lambda i: i.number))
-    ruled = [i for i in mine if i.outcome in _RULED]
+    ruled = [i for i in issues if i.outcome in _RULED and rules_on(i.title, gap)]
     if ruled:
         issue = max(ruled, key=lambda i: i.number)
         return Action("skip", gap, issue, f"closed {issue.outcome}")
-    fixed = [i for i in mine if i.outcome == "fixed" and i.fixed_from_s() is not None]
+    fixed = [
+        i
+        for i in issues
+        if i.outcome == "fixed"
+        and i.fixed_from_s() is not None
+        and leads_with_alert(i.title, gap)
+    ]
     if fixed:
         issue = max(fixed, key=lambda i: i.fixed_from_s() or 0)
         since = sum(1 for s in gap.starts if s >= (issue.fixed_from_s() or 0))

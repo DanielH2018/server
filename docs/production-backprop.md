@@ -36,16 +36,26 @@ host rule cites its table under `rule-tables/`.
 The finding's title names the alert and its service and carries no count.
 `findings.py open` fingerprints the title and the cited file, so a count in the title would
 file a new issue on every run. A finding a person wrote earlier never matches that
-fingerprint, so the tool also reads `findings.py history <AlertName> --json`. It keeps the
-findings whose title names the alert and not the same alert on another service.
+fingerprint, so the tool also reads `findings.py history <AlertName> --json`. That search
+matches an issue's body as well as its title, so each row below says how much of the hit's
+title must be about the alert.
 
 | What the register holds | Action |
 |---|---|
-| An open finding | `touch`. The third sighting escalates it. |
-| A finding closed as not planned, accepted or refuted | `skip`. The operator ruled on it. |
-| A finding closed as fixed, with episodes at or over budget from the day after its close | `regression`: a new finding that names the closed one. |
-| A finding closed as fixed, with episodes under budget from the day after its close | `held`. Nothing is filed. |
-| No finding | `open`, with `--file` set to the rule and `--source backprop`. |
+| An open finding whose title names the alert | `touch`. The third sighting escalates it. |
+| A finding closed as not planned, accepted or refuted, whose title names the alert or its service | `skip`. The operator ruled on it. |
+| A finding closed as fixed, whose title opens with the alert, with episodes at or over budget from the day after its close | `regression`: a new finding that names the closed one. |
+| The same, with episodes under budget from the day after its close | `held`. Nothing is filed. |
+| None of these | `open`, with `--file` set to the rule and `--source backprop`. |
+
+A title that names the alert with a service in parentheses, as the tool's own titles do,
+matches only that service. A fixed finding that mentions the alert in passing, such as
+#8252 ("wg-easy's ExtraProbeFailed flaps with PiLoadHigh"), is no evidence about the alert,
+because it fixed something else. A ruling counts when its title names the service, because
+the operator often rules on a host's state rather than on one alert: #8234 ("daniel-pi runs
+saturated") names `PiLoadHigh` only in its body, and it silences both `PiLoadHigh` and
+`SystemdUnitsFailed` on `daniel-pi`. This errs toward silence. To bring an alert back, reopen
+or retitle the ruling.
 
 The count starts the day after the close because `closed` is a date with no time, and the
 fix deploys after the issue closes.
@@ -58,6 +68,13 @@ fix deploys after the issue closes.
 - **Operator-approved:** each budget and each new signal, as a reviewed PR; arming a timer;
   the identity that files; and every finding about `authelia` or `crowdsec`, which is filed
   to the security domain with `--manual`.
+
+`hosts/components/backprop/` runs `alerts --file-findings` once a day at 23:53 UTC on
+daniel-box, as the checkout owner with that user's own gh login. Its `CLAUDE.md` holds the
+Autonomous-role contract.
+
+**HISTORY —** on 2026-12-02 the operator chose to file with their own token rather than make
+the register accept the agent's `claudemachineacct1` account as a second author.
 
 The tool writes findings, never code. Fan-out's review phase and `land.sh` stay between a
 finding and production.
@@ -82,10 +99,8 @@ uv run python scripts/dev/backprop.py alerts --file-findings
 
 ## Planned slices
 
-Each slice reads one more signal into the same decision table.
+Each slice reads one more signal into the same decision table. The daily timer is slice 2.
 
-1. A daily daniel-box timer runs `alerts --file-findings`, with an Autonomous-role contract.
-   It waits on the identity decision above.
 1. Closed `backprop` findings are measured again after their closing PR, and a fix that held
    gets a comment.
 1. A rule may carry its own episode budget as an annotation.

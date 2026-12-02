@@ -1,0 +1,10 @@
+# Shipped by homelab-daniel-box with its enable link. Once a day at 23:53 UTC.
+[Unit]
+Description=File recurring alerts as findings once a day
+
+[Timer]
+OnCalendar=*-*-* 23:53:00
+AccuracySec=60
+
+[Install]
+WantedBy=timers.target
