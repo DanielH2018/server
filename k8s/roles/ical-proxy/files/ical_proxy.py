@@ -33,9 +33,12 @@ import icalendar
 from icalendar.parser import Contentlines
 import requests, threading, time, os, re, hashlib
 
+from collections import deque
 from collections.abc import Callable, Iterator
 from datetime import UTC, date, datetime, timedelta
 from itertools import pairwise
+
+from dateutil.rrule import rrulestr
 
 app = Flask(__name__)
 
@@ -81,11 +84,35 @@ def series_end_before(dtstart: date | datetime, cut: date) -> date | datetime:
     return end if dtstart.tzinfo is None else end.astimezone(UTC)
 
 
+def last_local_day(event: icalendar.Event) -> date | None:
+    """Returns the local date a series' UNTIL or COUNT ends it on; None if it never ends."""
+    dtstart = event.decoded("DTSTART")
+    rrule = event.decoded("RRULE")
+    if "UNTIL" in rrule:
+        until = rrule["UNTIL"][0]
+        if not isinstance(until, datetime):
+            return until
+        if until.tzinfo is not None and isinstance(dtstart, datetime):
+            until = until.astimezone(dtstart.tzinfo or UTC)
+        return until.date()
+    if "COUNT" in rrule:
+        first = (
+            dtstart
+            if isinstance(dtstart, datetime)
+            else datetime.combine(dtstart, datetime.min.time())
+        )
+        occurrences = rrulestr(wire_value(event, "RRULE"), dtstart=first)
+        return deque(occurrences, maxlen=1)[0].date()
+    return None
+
+
 def cap_overlapping_series(calendar: icalendar.Calendar) -> None:
     """Caps the earlier of two recurring series that share the same SUMMARY and RRULE.
 
     Ends the earlier series on the day before the later series' local start date, so the
-    two don't overlap.
+    two don't overlap. A series whose UNTIL or COUNT already ends it before that day is
+    left as written. Capping a COUNT series replaces COUNT, which RFC 5545 forbids
+    beside UNTIL.
     """
     groups = {}
     for event in calendar.walk("VEVENT"):
@@ -100,6 +127,10 @@ def cap_overlapping_series(calendar: icalendar.Calendar) -> None:
             cut = (
                 later_start.date() if isinstance(later_start, datetime) else later_start
             )
+            ends = last_local_day(earlier)
+            if ends is not None and ends < cut:
+                continue
+            earlier["RRULE"].pop("COUNT", None)
             earlier["RRULE"]["UNTIL"] = [
                 series_end_before(earlier.decoded("DTSTART"), cut)
             ]
