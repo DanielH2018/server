@@ -92,7 +92,7 @@ wrong is worth more than the record of one that did not.
 
 ## The long-form behind a record
 
-Five decisions were worked out at length before they were compressed into a record. Two of
+Five decisions were worked out at length before they were compressed into a record. Three of
 those documents stay live under *Background* in the site navigation, and two sit in the
 archive, because the record states the decision and the document holds the evidence for it:
 
