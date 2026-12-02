@@ -170,7 +170,7 @@ def test_the_pipeline_shows_each_landing_in_its_stage_with_the_pair_overlapping_
     html = page_eval(f"pipeline({json.dumps(inflight)})")
     lanes = _lanes(html)
     assert lanes == {
-        "before the turn": ["3", "2", "1"],
+        "before the turn": ["2", "1", "3"],
         "in the turn": ["1", "7", "1", "7"],
         "after the merge": [],
         "ended": ["8"],

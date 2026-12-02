@@ -20,7 +20,7 @@ import stat
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from deploy_ui_lib.deploy_ui_reads import VERDICT_HINTS, FileLock, LockKey, lock_key
+from deploy_ui_lib.deploy_ui_reads import FileLock, LockKey, lock_key, verdict_hint
 
 LOCK_DIR = Path("/run/lock")
 LINE_DIR_NAME = "homelab-land-line"
@@ -48,7 +48,7 @@ STATE_LABELS: dict[str, str] = {
     "handed-off": "Handed off",
     "own-run": "Own CI run",
     "queued": "Queued",
-    "ahead": "Queued, run started",
+    "ahead": "Next grant, run started",
     "holding": "Holding the turn",
     "yielded": "Yielded",
     "testing": "Testing",
@@ -67,11 +67,13 @@ STATE_LABELS: dict[str, str] = {
 }
 
 DEPLOYING_STAGE = "after the merge"
-# The pipeline's stages, in order, each with its states in the order a landing passes them.
+# The pipeline's stages, in order, each with its states in the order the page lists them.
+# `ahead` precedes `queued`: `queue_machine` grants `next` only to the oldest ticket outside
+# the holder's batch, so that landing takes the turn next.
 STAGES: tuple[tuple[str, tuple[str, ...]], ...] = (
     (
         "before the turn",
-        ("armed", "handed-off", "own-run", "queued", "ahead", "yielded", "no-turn"),
+        ("armed", "handed-off", "own-run", "ahead", "queued", "yielded", "no-turn"),
     ),
     ("in the turn", ("holding", "testing", "split", "proving", "merging", "rejoining")),
     (
@@ -451,7 +453,7 @@ def ended_rows(ended: list[Record], now: float) -> list[dict]:
             "host": r.host,
             "state": r.state,
             "verdict": r.verdict,
-            "tone": VERDICT_HINTS.get(r.verdict, ("warn", ""))[0],
+            "tone": verdict_hint(r.verdict)[0],
             "ended_s": max(0, int(now - r.since)),
         }
         for r in recent

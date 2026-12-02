@@ -86,8 +86,8 @@ function pipeline(b){const live=b.landings,t=b.turn,holder=live.find(l=>l.alive&
   const staged=new Set(b.stages.flatMap(s=>s.states.map(x=>x.state)));
   const other=[...new Map(live.filter(l=>!staged.has(l.state)).map(l=>[l.state,{state:l.state,label:l.label}])).values()];
   const lanes=other.length?[...b.stages,{name:'other',states:other}]:b.stages;
-  const card=l=>{const cls=l.alive===false?'dead':l.alive===null?'unknown':l.queue==='turn'?'turn':l.state==='ahead'?'ahead':'';
-    const behind=l.state==='ahead'&&holder&&holder.pr!==l.pr?` · run in flight behind ${prLink(holder.pr)}`:'';
+  const card=l=>{const cls=l.alive===false?'dead':l.alive===null?'unknown':l.queue==='turn'?'turn':l.pr===t.next.pr?'ahead':'';
+    const behind=l.pr===t.next.pr&&holder&&holder.pr!==l.pr?` · run in flight behind ${prLink(holder.pr)}`:'';
     return `<div class="card ${cls}">${prLink(l.pr)}${l.title?` <span class="mute">${esc(l.title)}</span>`:''}<br><span class="mute">${esc(l.host)} · ${dur(l.in_state_s)}</span>${prog(l.progress)}<br>${inBatch(l)?esc(l.label)+' · ':''}${queueWord(l)}${behind}</div>`;};
   const ended=e=>`<div class="card tone-${esc(e.tone)}">${prLink(e.pr)}${e.title?` <span class="mute">${esc(e.title)}</span>`:''}<br><span class="chip tone-${esc(e.tone)}">${esc(e.verdict)}</span> <span class="mute">${esc(e.host)} · ${dur(e.ended_s)} ago</span></div>`;
   const group=l=>holder&&l.pr===holder.pr&&t.batch?`<div class="batch"><span class="mute">batch ${t.batch.prs.map(prLink).join(' ')}</span>${card(l)}${live.filter(inBatch).map(card).join('')}</div>`:card(l);

@@ -7,6 +7,7 @@ waiting draft stacks its batch on that commit. `test_land_next_grant.py` has who
 `test_land_batch.py` has how a batch forms, and the same fixture and model.
 """
 
+import json
 import subprocess
 from dataclasses import replace
 
@@ -146,11 +147,12 @@ def test_a_draft_that_started_its_run_under_next_waits_in_ahead_until_its_turn(
     # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
     ln, hub, *_ = _waiting(batch_of)
     ln.tools = _merging(hub, ln, *AHEAD)
-    entered = []
-    enter = ln.transitions.enter
-    ln.transitions.enter = lambda state: (entered.append(state), enter(state))
     land(ln)
-    assert entered[entered.index(State.QUEUED) :][:3] == [
+    *_, record = (
+        json.loads(args[1]) for name, args, _ in hub.calls if name == "record"
+    )
+    passed = [h["state"] for h in record["history"]]
+    assert passed[passed.index(State.QUEUED) :][:3] == [
         State.QUEUED,
         State.AHEAD,
         State.HOLDING,

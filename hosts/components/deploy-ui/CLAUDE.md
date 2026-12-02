@@ -150,8 +150,10 @@ poll, so it adds no request, and it makes no GitHub call beyond the cached PR ti
   before the turn, in the turn, after the merge and ended
   (`hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_every_landing_state_is_in_exactly_one_stage_is_clean`).
   `/api/inflight` carries them as `stages`, and the page draws one lane per stage, one row
-  per state and a card per landing. The holder's batch members show in a group with the
-  holder's card, and an `ahead` card names the landing whose run it is stacked behind. A
+  per state and a card per landing. The `ahead` row comes before `queued`, because
+  `queue_machine` grants `next` only to the oldest ticket outside the holder's batch, so that
+  landing takes the turn next. The holder's batch members show in a group with the holder's
+  card, and the card of the `next` holder names the landing whose run it is stacked behind. A
   state no stage names gets a lane of its own, by its raw name
   (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_the_pipeline_shows_each_landing_in_its_stage_with_the_pair_overlapping_is_clean`).
   A landing that ended within `ENDED_SHOWN_S` shows in the ended lane, coloured by the tone
