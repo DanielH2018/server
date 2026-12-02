@@ -9,21 +9,23 @@ Run: uv run pytest .claude/hooks
 
 import importlib.util
 import os
+import sys
 from pathlib import Path
 
 import pytest
 
 from lib.git_testing import commit, git, init_repo
-import _stale_probe_rule as _rule
 
 _HOOK = os.path.join(
     os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
     "block-footguns.py",
 )
+sys.path.insert(0, os.path.dirname(_HOOK))
 _spec = importlib.util.spec_from_file_location("block_footguns", _HOOK)
 assert _spec and _spec.loader, "spec_from_file_location found no loader"
 _mod = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_mod)
+import _stale_probe_rule as _rule  # noqa: E402  (needs the hooks directory on sys.path)
 
 _ROLE_FILE = "k8s/roles/metallb/defaults/main.yml"
 _GATE = "uv run python scripts/diagnostics/probe.py health metallb"

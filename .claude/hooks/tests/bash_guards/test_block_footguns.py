@@ -12,19 +12,22 @@ import importlib.util
 import io
 import json
 import os
+import sys
 
 import pytest
-from _hook_common import Unsplittable
 
 _HOOK = os.path.join(
     os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
     "block-footguns.py",
 )
 _REPO = os.path.dirname(os.path.dirname(os.path.dirname(_HOOK)))
+sys.path.insert(0, os.path.dirname(_HOOK))
 _spec = importlib.util.spec_from_file_location("block_footguns", _HOOK)
 assert _spec and _spec.loader, "spec_from_file_location found no loader"
 _mod = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_mod)
+
+from _hook_common import Unsplittable  # noqa: E402  (after the path insert)
 
 
 # --- 3. kubectl rollout restart ------------------------------------------------------------------
