@@ -159,13 +159,13 @@ def test_a_draft_that_started_its_run_under_next_waits_in_ahead_until_its_turn(
     ]
 
 
-def _second_poll(batch_of, holder_after_first_sleep):
+def _second_poll(batch_of, holder_after_first_sleep, **build):
     """Land PR 999 over three polls, the holder acting on the line after the first sleep.
 
     Returns the landing's model, the tip of the run it started on the first poll, and the
     sleeps behind each release of a grant.
     """
-    ln, hub, the_line, _ = _waiting(batch_of, turns=(False, False, True))
+    ln, hub, the_line, _ = _waiting(batch_of, turns=(False, False, True), **build)
     slept, first_tip, released = [], [], []
 
     def sleep(seconds):
@@ -200,6 +200,18 @@ def test_a_granted_landing_cancels_its_run_once_the_holder_tests_another_commit(
     first, second, *_ = hub.batch_prs
     assert batch.stacked_on_line(AHEAD) in first["body"]
     assert batch.stacked_on_line(AHEAD[:1]) in second["body"]
+
+
+def test_a_cancel_that_crashes_still_gives_the_grant_up_and_lands_the_pr(
+    batch_of, capsys
+):
+    hub, _, released = _second_poll(
+        batch_of, _red_and_own_head_published, crash="POST actions/runs/100/cancel"
+    )
+    assert (
+        f"could not cancel PR #{OWN}'s run before its turn" in capsys.readouterr().out
+    )
+    assert released == [1, 2] and OWN in hub.merged
 
 
 def _merged_and_no_tip_published(hub, the_line) -> None:

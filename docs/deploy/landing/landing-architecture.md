@@ -174,7 +174,7 @@ landing checks the list.
 Armed ─► OwnRun ─► Queued ◄────────┐
   │        │         │  ▲          │
   │        │         │  └ Yielded ◄┤   (rate limit, serial landing)
-  │        │         ├─► Ahead     │   (the `next` grant: its run starts early)
+  │        │         ├◄► Ahead     │   (the `next` grant: its run starts early)
   │        │         ▼     │       │
   │        │      Holding ─► Testing ─► Proving ─► Merging ─► Merged
   │        │         │          │                     │          │
