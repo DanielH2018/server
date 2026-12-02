@@ -1,14 +1,17 @@
 {#
   IngressRoute for a k8s-hosted service. It encodes the host rule, entrypoint, TLS resolver
-  and SAN set, service port, rate-limit and optional Authelia, written once so each service
-  is a one-line call rather than a hand-authored route that drifts from the others.
+  and SAN set, service port, rate-limit and Authelia, written once so each service is a
+  one-line call rather than a hand-authored route that drifts from the others.
+
+  Every host rule carries the Authelia forward-auth middleware unless the role's
+  containers_list entry carries `auth_exempt`, the reason it serves without it
+  (lib/container_entry.py:gated). No argument turns the gate off.
 
   Arguments:
     name               Service (and IngressRoute) name; matches the k8s Service
     hostname           Host label, WITHOUT the domain. ONE name per service, the
                        unsuffixed one.
     port               Service port to route to
-    authelia           attach the forward-auth Middleware (services use_authelia)
     extra_middlewares  additional Middleware names, applied after the standard two
     native_lb          route to the Service's cluster IP, so kube-proxy picks the endpoint.
                        Traefik picks the pod itself by default and skips one that is not
@@ -20,7 +23,7 @@
 #}
 {# DECIDED: no retry middleware in the default chain; the macro has no per-route opt-out, and a
    retry replays a POST body a terminating backend already consumed. #}
-{% macro ingressroute(name, hostname, port, authelia, extra_middlewares=[], namespace=none, public=true, bypass_prefixes=[], native_lb=false) -%}
+{% macro ingressroute(name, hostname, port, extra_middlewares=[], namespace=none, public=true, bypass_prefixes=[], native_lb=false) -%}
 {# One object per host: rate-limit keying and `spec.tls.options` differ, and each is per object.
    Public object only if k8s_public_route and not `public=false`: its absence is the guard, not DNS. #}
 {% for host, rate_limit, suffix, tls_option in [(hostname ~ '.local.' ~ domain, 'rate-limit', '', 'modern')] + ([(hostname ~ '.' ~ domain, 'rate-limit-proxied', '-public', 'cloudflare-origin-pull')] if k8s_public_route and public else []) %}
@@ -40,7 +43,7 @@ spec:
       match: "Host(`{{ host }}`)"
       middlewares:
         - name: {{ rate_limit }}
-{% if authelia %}
+{% if 'auth_exempt' not in container_item %}
         - name: authelia
 {% endif %}
 {% for middleware in extra_middlewares %}
@@ -73,7 +76,7 @@ spec:
 {% set slug = prefix | trim('/') | replace('/', '-') %}
 ---
 # Unauthenticated public path: callers are session-less, so an Authelia gate silently breaks them.
-# Its name must be in test_k8s_manifests.py's AUTHELIA_BYPASS_ROUTES with a written reason.
+{# Its name must be in test_route_gates.py's AUTHELIA_BYPASS_ROUTES with a written reason. #}
 apiVersion: traefik.io/v1alpha1
 kind: IngressRoute
 metadata:

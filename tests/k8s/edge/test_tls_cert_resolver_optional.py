@@ -32,10 +32,11 @@ _CONTEXT = {
     "k8s_namespace": "homelab",
     "k8s_public_route": True,
     "k8s_bridge_client_ip": "10.0.0.161",
+    "container_item": {"name": "freshrss", "hostname": "freshrss"},
 }
 
 _CALLS = {
-    "ingressroute": "{{ ingressroute('freshrss', 'freshrss', 8080, false) }}",
+    "ingressroute": "{{ ingressroute('freshrss', 'freshrss', 8080) }}",
     "monitoring_route": "{{ monitoring_route('freshrss', 'freshrss', 8080, '/api') }}",
 }
 

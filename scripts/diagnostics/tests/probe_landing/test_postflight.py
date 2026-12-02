@@ -352,7 +352,7 @@ def test_an_unanswered_clusterip_falls_back_to_the_traefik_route(monkeypatch):
 def test_a_forward_auth_redirect_skips_rather_than_blaming_the_key(monkeypatch):
     """An Authelia 302 fires in the middleware, so the app never saw the request.
 
-    The *arr routes carry `use_authelia: true` and their monitoring routes pin ClientIP to
+    The *arr routes are gated and their monitoring routes pin ClientIP to
     daniel-server, so both 302 for this host. Letting that reach the tail arm would read
     `HTTP 302 — prowlarr_api_key doesn't match`, sending someone to rotate a working
     credential: strictly worse than a SKIP.

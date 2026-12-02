@@ -18,7 +18,7 @@ TEMPLATE = (
     K8S / "observability" / "templates" / "alertmanager-read-ingressroute.yaml.j2"
 )
 KARMA_TEMPLATE = K8S / "karma" / "templates" / "ingressroute.yaml.j2"
-KARMA_ENTRY = {"name": "karma", "hostname": "karma", "port": 8080, "use_authelia": True}
+KARMA_ENTRY = {"name": "karma", "hostname": "karma", "port": 8080}
 
 
 def _route(role, template, name: str, middlewares: list[str], **overrides) -> dict:
@@ -84,7 +84,6 @@ def test_deploy_ui_names_authelia_on_both_its_lan_and_public_routes():
         "name": "deploy-ui",
         "hostname": "deploy",
         "port": 8790,
-        "use_authelia": True,
     }
     template = K8S / "deploy-ui" / "templates" / "ingressroute.yaml.j2"
     ctx = _role_context(

@@ -239,7 +239,7 @@ def answers(url: str, retry_seconds: float, failure: str) -> str:
 def liveness(url: str) -> str:
     """Fetch littlelink through traefik; only a 2xx after redirects passes.
 
-    littlelink has `use_authelia: false`, so the request reaches the app. An Authelia-gated
+    littlelink carries `auth_exempt`, so the request reaches the app. An Authelia-gated
     app would have forwardauth answer first, and the leg would pass without contacting it.
 
     Raises:

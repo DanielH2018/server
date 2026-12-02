@@ -110,11 +110,11 @@ def get_via_service(service, path, port, header=None):
 def _forward_auth_intercepted(app, status):
     """A 3xx from the route is Authelia, not the app — so it says nothing about the credential.
 
-    `use_authelia: true` puts the forward-auth middleware ahead of the backend, and the
+    A gated route puts the forward-auth middleware ahead of the backend, and the
     redirect fires there: the app never sees the request. Reporting it as `HTTP 302 — the key
     doesn't match` would send someone to rotate a key that is fine, which is strictly worse
     than the SKIP this replaces. Keyed on the response rather than on the inventory flag, so it
-    still holds if a service's `use_authelia` is flipped later.
+    still holds if a service gains or drops `auth_exempt` later.
 
     The *arr monitoring routes carry no forward-auth and admit daniel-box as well as
     daniel-server, so a 3xx from one of those three means the request missed that route's

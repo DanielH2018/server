@@ -17,7 +17,7 @@ the Pi, use the `new-container` skill instead.
 ```bash
 uv run python scripts/dev/new_k8s_service.py <name> \
     --image <repo:tag> --port <port> --uid <the image's own uid> \
-    [--authelia one_factor|two_factor] [--no-route] [--strategy Recreate]
+    [--authelia one_factor|two_factor | --auth-exempt REASON] [--no-route] [--strategy Recreate]
 ```
 
 That appends the `containers_list` entry and writes `templates/deployment.yaml.j2`, the one
@@ -47,7 +47,7 @@ writing the role its own `templates/service.yaml.j2`, which always wins over the
 
 **No `ingressroute.yaml.j2` is written either** (#3043). The renderer renders
 `k8s/templates/ingressroute-default.yaml.j2` the same way, reading the name, `hostname`,
-`port` and `use_authelia` off the entry. A route needing anything the entry does not carry —
+`port` and `auth_exempt` off the entry. A route needing anything the entry does not carry —
 an extra middleware, a second hostname, `public=false`, a bypass prefix, a render condition —
 means writing the role its own `templates/ingressroute.yaml.j2`; the macro header in
 `k8s/templates/ingressroute.yml.j2` lists every parameter.
@@ -141,16 +141,17 @@ three edges are derived automatically —
 
 - a routed entry — one carrying a `hostname` — gets an edge onto `traefik`, as does a role
   whose own templates render a Traefik CRD without declaring a host,
-- an entry with `use_authelia: true` gets one onto `authelia`, and
+- a gated entry, one with a `hostname` and no `auth_exempt`, gets one onto `authelia`, and
 - each `K8S_APPLIES_LAST` role gets one onto the new entry.
 
 If the new entry needs an ordering constraint no template carries — crowdsec before traefik,
 sonarr and radarr before configarr, dri-device-plugin before jellyfin and tdarr — declare it
 with `depends_on: [<name>]` on the entry rather than moving it in the list.
 
-`use_authelia: true` needs `auth_tier: one_factor | two_factor` beside it — the Authelia
+A routed entry is gated unless it carries `auth_exempt: <reason>`, and a gated entry needs
+`auth_tier: one_factor | two_factor` — the Authelia
 policy for the service's LAN name, which the authelia role renders into its access_control
-rules. An entry that attaches the middleware without a tier fails `validate/render_lib/k8s.py`
+rules. A gated entry without a tier fails `validate/render_lib/k8s.py`
 and the deploy. Pick `two_factor` for anything that acts on a stolen password alone (a shell,
 a deploy trigger, a volume delete) and say why in the comment above the entry.
 

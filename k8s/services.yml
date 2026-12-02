@@ -4,7 +4,9 @@
 # List order is only the toposort's tiebreak. scripts/renderer/template_filters/toposort.py
 # derives the CRD, authelia and applies-last edges; any other constraint is `depends_on:`.
 #
-# auth_tier: the Authelia policy of the LAN name, required beside `use_authelia: true`. The
+# auth_exempt: why a routed entry serves without Authelia's forward-auth. An entry with a
+#   hostname and no auth_exempt is gated (lib/container_entry.py:gated).
+# auth_tier: the Authelia policy of the LAN name, required on a gated entry. The
 #   public name is always two_factor.
 # tier: home-edge | home-automation | platform (template_filters/service_tier.py). An untiered
 #   service can be shed when a node is lost.
@@ -24,7 +26,7 @@ containers_list:
     hostname: "crowdsec-lapi"
     probe: false  # `ScrapeTargetDown` and the homelab_check_* gauges cover it
     port: 8080
-    use_authelia: false  # agents and bouncers authenticate with machine keys
+    auth_exempt: agents and bouncers authenticate with machine keys
     tier: home-edge
     metrics:
       - job: crowdsec
@@ -59,7 +61,7 @@ containers_list:
   - name: authelia
     hostname: "auth"
     port: 9091
-    use_authelia: false
+    auth_exempt: the SSO portal itself, which cannot sit behind its own forward-auth
     tier: home-edge
     backup_claims: [authelia-config]
     netpol_from:
@@ -72,18 +74,15 @@ containers_list:
   - name: bento-pdf
     hostname: "bento-pdf"
     port: 8080
-    use_authelia: true
     auth_tier: one_factor
   - name: texbrain
     hostname: "texbrain"
     port: 8080
-    use_authelia: true
     auth_tier: one_factor
   - name: headlamp
     hostname: "headlamp"
     port: 4466
     # The pod uses its ServiceAccount token unsafely, so this is the only gate on the dashboard.
-    use_authelia: true
     auth_tier: one_factor
     netpol_role_owned: true
     netpol_from:
@@ -92,13 +91,11 @@ containers_list:
     hostname: "deploy"
     port: 8790
     # The only access control.
-    use_authelia: true
     auth_tier: two_factor  # the page starts land.sh
   - name: longhorn-ui
     hostname: "longhorn"
     port: 80
     # The only access control: the UI has no login.
-    use_authelia: true
     auth_tier: two_factor  # the UI deletes volumes and their backup chain
   - name: dri-device-plugin
   - name: media-volume
@@ -107,7 +104,6 @@ containers_list:
     depends_on: [media-volume]
     hostname: "sonarr"
     port: 8989
-    use_authelia: true
     auth_tier: one_factor
     service_extra_ports:
       - name: metrics
@@ -129,7 +125,6 @@ containers_list:
     depends_on: [media-volume]
     hostname: "qbittorrent"
     port: 8080
-    use_authelia: true
     auth_tier: one_factor
     netpol_role_owned: true
     netpol_from:
@@ -146,7 +141,6 @@ containers_list:
     depends_on: [media-volume]
     hostname: "radarr"
     port: 7878
-    use_authelia: true
     auth_tier: one_factor
     service_extra_ports:
       - name: metrics
@@ -169,7 +163,6 @@ containers_list:
     # DECIDED: LAN-only by operator ruling 2026-11-15 (#8514); WireGuard covers remote use.
     public_route: false
     port: 9696
-    use_authelia: true
     auth_tier: one_factor
     service_extra_ports:
       - name: metrics
@@ -189,7 +182,6 @@ containers_list:
     # DECIDED: LAN-only by operator ruling 2026-11-15 (#8514); WireGuard covers remote use.
     public_route: false
     port: 6767
-    use_authelia: true
     auth_tier: one_factor
     netpol_role_owned: true
     netpol_from:
@@ -202,14 +194,13 @@ containers_list:
     hostname: "jellyfin"
     probe: false  # blackbox-extra's tcp_connect target covers it
     port: 8096
-    use_authelia: false  # TV and phone apps cannot complete a web SSO flow
+    auth_exempt: TV and phone apps cannot complete a web SSO flow
 
   - name: tdarr
     weekly_backup_claims: {tdarr-server: 1, tdarr-configs: 2}  # Mon, Tue
     depends_on: [media-volume, dri-device-plugin]
     hostname: "tdarr"
     port: 8265
-    use_authelia: true
     auth_tier: one_factor
 
   - name: configarr
@@ -222,7 +213,6 @@ containers_list:
     # Grafana only. The other workloads hold prompt content, so none gets an ingress route.
     hostname: "grafana"
     port: 3000
-    use_authelia: true
     auth_tier: one_factor
     # Must match the host the `prometheus-monitoring` IngressRoute hardcodes.
     extra_hostnames:
@@ -230,13 +220,12 @@ containers_list:
   - name: littlelink
     hostname: "www"
     port: 3000
-    use_authelia: false  # public landing page
+    auth_exempt: the public landing page
   - name: speedtest
     hostname: "speedtest"
     # DECIDED: LAN-only by operator ruling 2026-11-15 (#8514); WireGuard covers remote use.
     public_route: false
     port: 80
-    use_authelia: true
     auth_tier: one_factor
     # Reads `up == 0` until the app's `prometheus_enabled` setting is turned on by hand.
     metrics:
@@ -249,7 +238,6 @@ containers_list:
     weekly_backup_claims: {freshrss-config: 5}  # Fri
     hostname: "freshrss"
     port: 80
-    use_authelia: true
     auth_tier: one_factor
     netpol_fences:
       - app: freshrss-feed-cache
@@ -261,7 +249,6 @@ containers_list:
     depends_on: [media-volume]
     hostname: "navidrome"
     port: 4533
-    use_authelia: true
     auth_tier: one_factor
     # Subsonic clients cannot pass forward-auth; navidrome authenticates each request.
     bridge_bypass_prefixes:
@@ -274,41 +261,37 @@ containers_list:
     hostname: "livesync"
     probe: false  # blackbox-extra's http_401 target covers it
     port: 5984
-    # Clients use basic auth and cannot pass 2FA. Traefik's livesync-gate-secret serves the
-    # names; a bare `Host(livesync…)` router added beside it would bypass the token gate.
-    use_authelia: false
+    # A bare `Host(livesync…)` router added beside traefik's livesync-gate-secret would bypass
+    # the token gate.
+    auth_exempt: >-
+      clients send a sync token and basic auth and cannot pass 2FA; traefik's livesync-gate-secret
+      routes them
     netpol_from:
       - vault-mcp  # livesync-cli mirrors the vault for Claude's vault connector
   - name: homepage
     hostname: "homepage"
     port: 3000
-    use_authelia: true
     auth_tier: one_factor
   - name: peanut
     hostname: "peanut"
     port: 8080
-    use_authelia: true
     auth_tier: one_factor
   - name: artifacts
     hostname: "artifacts"
     port: 8080
-    use_authelia: true
     auth_tier: one_factor
   - name: docs
     hostname: "docs"
     port: 8080
-    use_authelia: true
     auth_tier: one_factor
   - name: homelab-mcp
     # No hostname: the bearer-token router in Traefik's livesync-gate-secret is the only route.
     port: 8000
-    use_authelia: false
     service_port_name: http
   - name: karakeep
     weekly_backup_claims: {karakeep-data: 3}  # Wed
     hostname: "karakeep"
     port: 3000
-    use_authelia: true
     auth_tier: one_factor
     # Public; all but /api/health need a Bearer key. Never `/api/`, which reaches next-auth at
     # /api/auth/*. The trailing slashes keep siblings such as /api-docs out; the app calls
@@ -338,7 +321,6 @@ containers_list:
     weekly_backup_claims: {n8n-data: 0, n8n-files: 5}  # Sun, Fri
     hostname: "n8n"
     port: 5678
-    use_authelia: true
     auth_tier: two_factor  # arbitrary workflow execution
     # Webhook callers have no session. The trailing slash keeps /webhook-test/ out.
     bridge_bypass_prefixes:
@@ -354,7 +336,6 @@ containers_list:
     depends_on: [mosquitto]
     hostname: "zigbee2mqtt"
     port: 8080
-    use_authelia: true
     auth_tier: one_factor
     service_port_name: http
     tier: home-automation
@@ -364,7 +345,7 @@ containers_list:
     hostname: "home-assistant"
     # Records HA's own listener; changing it moves the Service and route but not the listener.
     port: 8123
-    use_authelia: false  # forward-auth breaks the companion app; HA's login + TOTP gates
+    auth_exempt: forward-auth breaks the companion app; HA's login and TOTP gate
     service_port_name: http
     tier: home-automation
     backup_claims: [home-assistant-config]
@@ -377,7 +358,6 @@ containers_list:
     hostname: "pihole"
     probe: false  # blackbox-extra's dns_a_homepage target covers it
     port: 80
-    use_authelia: true
     auth_tier: one_factor
     tier: home-edge
   - name: pihole-exporter
@@ -397,7 +377,7 @@ containers_list:
     hostname: "ical-proxy"
     probe: false  # blackbox-extra's /calendar1.ics target covers it
     port: 5000
-    use_authelia: false
+    auth_exempt: its only route is a ClientIP-confined read door for homepage's calendar feeds
     # The feeds are private and unauthenticated, so in-cluster callers stay enumerated here.
     netpol_from:
       - blackbox-exporter  # the /calendar1.ics probe
@@ -409,7 +389,6 @@ containers_list:
     hostname: "wg-easy"
     port: 51821
     udp_port: 51820
-    use_authelia: true
     auth_tier: one_factor
     default_dns: "{{ dns_k8s_vip }}"
 
@@ -419,7 +398,6 @@ containers_list:
     no_backup_claims: [code-server-config]
     hostname: "code-server"
     port: 8443
-    use_authelia: true
     auth_tier: two_factor  # a shell as the repo user
 
   - name: terraria
@@ -432,7 +410,9 @@ containers_list:
     hostname: "loki-homelab"
     probe: false  # `ScrapeTargetDown` covers it
     port: 3100
-    use_authelia: false
+    auth_exempt: >-
+      its only routes are ClientIP-confined doors for probe.py on the nodes and the Pi's push; a
+      LogQL client cannot follow an Authelia redirect
     # Change `port` and the configmap's http_listen_port together.
     metrics:
       - job: loki-homelab
@@ -479,7 +459,6 @@ containers_list:
     hostname: "scrutiny"
     probe: false  # blackbox-extra's /api/health target covers it
     port: 8080
-    use_authelia: true
     auth_tier: one_factor
     netpol_app: scrutiny-web  # the pod label differs from the entry name
     netpol_from:
@@ -496,7 +475,6 @@ containers_list:
   - name: karma
     hostname: "karma"
     port: 8080
-    use_authelia: true
     auth_tier: two_factor
     # The Karma tile counts alerts through Karma's API. Karma proxies silence writes, so the
     # fence also gives homepage a path to silence an alert.
@@ -507,7 +485,6 @@ containers_list:
     depends_on: [media-volume]
     hostname: "lidarr"
     port: 8686
-    use_authelia: true
     auth_tier: one_factor
     service_extra_ports:
       - name: metrics
@@ -526,7 +503,6 @@ containers_list:
     # DECIDED: LAN-only by operator ruling 2026-11-15 (#8514); WireGuard covers remote use.
     public_route: false
     port: 5030
-    use_authelia: true
     auth_tier: one_factor
     no_backup_claims: [slskd-config]  # settings and transfer history; downloads live on media-data
   - name: vaultwarden
@@ -534,15 +510,14 @@ containers_list:
     r2_backup_claims: [vaultwarden-data]
     hostname: "vaultwarden"
     port: 8080
-    # Bitwarden clients cannot follow Authelia's 302; the role's source allowlist gates instead.
-    use_authelia: false
+    auth_exempt: >-
+      Bitwarden clients cannot follow Authelia's 302; the role's source allowlist gates instead
     public_route: false
   - name: airflow
     # Holds daily history that its sources discard within a week.
     r2_backup_claims: [airflow-postgres-data]
     hostname: "airflow"
     port: 8080
-    use_authelia: true
     auth_tier: two_factor  # the UI can clear and backfill runs, which write to the warehouse
     netpol_from: [airflow-task, airflow-dag-processor]  # the execution API
     netpol_role_owned: true
@@ -554,7 +529,6 @@ containers_list:
   - name: tft-assistant
     hostname: "tft"
     port: 8080
-    use_authelia: true
     auth_tier: one_factor
     weekly_backup_claims: {tft-assistant-keep: 3}  # Wed
   - name: vault-mcp
@@ -564,6 +538,6 @@ containers_list:
     port: 8000
     hostname: "vault-mcp"
     probe: false  # blackbox-extra's http_401 target covers it
-    # claude.ai's connector cannot pass forward-auth; the app checks Authelia's OAuth tokens.
-    use_authelia: false
+    auth_exempt: >-
+      claude.ai's connector cannot pass forward-auth; the app checks Authelia's OAuth tokens
   - name: netpol-baseline

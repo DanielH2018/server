@@ -11,7 +11,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from lib.inventory_lists import K8S_HOST, PI_HOST, pi_entries_in
-from lib.container_entry import ContainerEntry
+from lib.container_entry import ContainerEntry, gated
 from lib.estate import Inventory
 from lib.render_guard import host_layer, k8s_services
 
@@ -163,7 +163,9 @@ def declared_services(
                 "platform": platform,
                 "hostname": hostname if entry.get("port") else None,
                 "port": entry.get("port"),
-                "authelia": bool(entry.get("use_authelia")),
+                "authelia": gated(entry)
+                if platform == "k8s"
+                else bool(entry.get("use_authelia")),
                 "networks": list(entry.get("networks") or []),
                 "namespace": namespace,
                 "declared": True,
