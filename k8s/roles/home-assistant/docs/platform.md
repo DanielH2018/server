@@ -11,17 +11,15 @@ automations do.
   TLS + CrowdSec + per-router rate-limiting; harden the gate inside HA. If you ever want
   Authelia on the *web UI only*, you'd need per-path bypass rules for `/api/`, `/auth/`,
   and the webhook paths.
-  - **`ip_ban_enabled: true` + `login_attempts_threshold: 5`** (in `configuration.yaml`'s
-    `http:`) auto-ban an IP after 5 failed logins (→ `config/ip_bans.yaml`; delete a line to
-    unban). HA bans the client it resolves from X-Forwarded-For, which is the real client on
-    both routes. On the Cloudflare-proxied route Traefik's `cloudflare-realip` Middleware sets
-    XFF to CF-Connecting-IP and Traefik appends the Cloudflare edge, so HA receives
-    `client, edge`. HA skips the edge because `http.trusted_proxies` lists the Cloudflare ranges
-    beside the pod CIDR. Until 2026-09-28 it listed the pod CIDR alone, so HA resolved the EDGE
-    as the client and a ban could lock out everyone behind that edge.
-    `tests/services/network/test_ha_trusted_proxies_cover_cloudflare.py` keeps the literal list
-    equal to `cloudflare_ips`. Only failed PASSWORD logins count — tokens/app/webhooks
-    unaffected.
+  - **`ip_ban_enabled: true` + `login_attempts_threshold: 5`** (HA's HTTP settings; see
+    *HTTP settings live in HA's storage* below) auto-ban an IP after 5 failed logins
+    (→ `config/ip_bans.yaml`; delete a line to unban). HA bans the client it resolves from
+    X-Forwarded-For, which is the real client on both routes. On the Cloudflare-proxied route
+    Traefik's `cloudflare-realip` Middleware sets XFF to CF-Connecting-IP and Traefik appends the
+    Cloudflare edge, so HA receives `client, edge`. HA skips the edge only while its trusted
+    proxies list the Cloudflare ranges beside the pod CIDR. Without them HA resolves the EDGE as
+    the client, and a ban could lock out everyone behind that edge. Only failed PASSWORD logins
+    count — tokens/app/webhooks unaffected.
     **The ban applies to every request, not just logins, and that reaches infrastructure.** HA's
     ban middleware keys on the peer address, so an unauthenticated burst from inside the cluster
     bans an INTERNAL ip. On 2026-08-23 five ad-hoc `curl` calls from daniel-box banned
@@ -266,16 +264,35 @@ interactive. Rejected, and the reasons are worth keeping because the proposal re
   cannot render.
 - **`configuration.yaml` ships verbatim** from `files/configuration.yaml` — the ConfigMap
   (`k8s/roles/home-assistant/`) carries it with `lookup('file')`, and an init container
-  installs it into `/config` at pod start. It sets `use_x_forwarded_for: true` +
-  `trusted_proxies` holding the pod CIDR `10.42.0.0/16` and the Cloudflare ranges, so HA
-  honors Traefik's `X-Forwarded-For` (without the pod CIDR HA rejects the proxied request with
-  "400 Bad Request") and skips the Cloudflare edge in it. The whole pod CIDR stays trusted
-  because Traefik's pod IP changes on every restart; `configuration.yaml`'s `DECIDED: the whole
-  pod CIDR` comment has the trade-off. The manifests task rollout-restarts HA when the rendered config changes,
+  installs it into `/config` at pod start. The manifests task rollout-restarts HA when the rendered config changes,
   so an edit takes effect on the next deploy. **Note:** HA may rewrite parts of its
   own config via the UI, but this file is the source of truth and is
   overwritten on deploy — keep UI-managed config (integrations, etc.) in the areas HA
   stores separately (`.storage/`, the recorder DB…), which are NOT templated.
+- **HTTP settings live in HA's storage, not in `configuration.yaml`.** HA migrated the
+  `http:` block into its own store (Settings > System > Network) on 2026-09-24 and ignores the
+  YAML from then on, so the block is gone from `files/configuration.yaml`. Git no longer
+  holds these values; HA's backup of the `home-assistant-config` claim does. The store must hold:
+  - `use_x_forwarded_for: true`, so HA honors Traefik's `X-Forwarded-For`. HA refuses a
+    forwarded request from an untrusted peer with "400 Bad Request".
+  - `trusted_proxies`: the pod CIDR (`k3s_pod_cidr` in `k8s/vars.yml`, `10.42.0.0/16`) plus
+    every range in `cloudflare_ips` (`estate/vars.yml`). HA reads XFF only from a trusted peer,
+    then walks it right-to-left and takes the first entry it does not trust, so the list holds
+    every address that can appear to the RIGHT of the client. In-cluster callers
+    (monitor-bridge, homelab-mcp) and the exec probes send no XFF, so HA uses their peer
+    address. A WireGuard peer arrives as the Pi's LAN address, because wg-easy masquerades.
+  - `ip_ban_enabled: true`, `login_attempts_threshold: 5`.
+
+  DECIDED: the whole pod CIDR, not Traefik's pod IP. Traefik's connection to HA is pod-to-pod,
+  never SNAT'd to a node address, and its pod IP changes on every restart. The cost: a pod the
+  HA NetworkPolicy admits on 8123 could forge XFF to dodge `ip_ban` or misattribute a log line.
+  It cannot bypass auth, because there is no `trusted_networks` auth provider.
+
+  To read the live values, send the admin-only WebSocket command `http/config` and read its
+  `stable` slot. To change them, use the Network page, or send `http/config/configure` with the
+  whole config. HA stores it as `pending`, restarts, and reverts to `stable` after 5 minutes
+  unless `http/config/promote` confirms it. When `cloudflare_ips` changes, update this list
+  the same way. No check compares the live list to `cloudflare_ips` ([#10807](https://github.com/DanielH2018/server/issues/10807)).
   - **Smart-plug entity_id renames (2026-06-25, NOT templated — survives deploy, NOT a Z2M re-pair).**
     The 3 room plugs paired with raw Z2M IEEE entity_ids (e.g. `switch.0xffffb40e06088788`); renamed
     in the **HA entity registry** to `switch.air_purifier` / `switch.airgradient_lamp` /
