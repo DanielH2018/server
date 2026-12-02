@@ -112,18 +112,15 @@ hypervisor_etcd_drill_lock: /var/lock/etcd-restore-drill-vm.lock
 hypervisor_etcd_drill_fence_probe_timeout: 6
 # Whole-leg ceiling: all six timing out (6 x 6 s) plus ssh setup; the leg runs outside RUN_TIMEOUT.
 hypervisor_etcd_drill_fence_deadline: 90
-# The Service-CIDR target: Longhorn's frontend Service, the thing known to be exposed from
-# the guest — answering unauthenticated on this ClusterIP with a mutating
-# `diskUpdate` action in its payload.
+# The Service-CIDR target: the `kubernetes` Service, which k3s gives the first address of
+# k3s_service_cidr. It fronts the API server on the host network.
 #
-# DECIDED: an allocated address written here rather than a pinned one from the inventory.
-# k8s_registry_cluster_ip and dns_k8s_cluster_ip are pinned and already answer nothing from the
-# guest, so either would read as a held fence forever and could never go red. The cost of an
-# allocated address is that it can go stale, and the orchestrator's host-side control leg is
-# what turns a stale one into a named `unproven=LONGHORNSVC` instead of a silent pass. Nothing
-# deploys from this value. Re-read it with `kubectl -n longhorn-system get svc longhorn-frontend`
-# on daniel-box when the leg reports it stale.
-hypervisor_etcd_drill_fence_longhorn_url: http://10.43.152.244/v1/nodes
+# DECIDED: the kubernetes Service, not an app's ClusterIP. A target proves the fence only if
+# daniel-server's host leg reaches it, so the guest's refusal can be the fence's. An app's
+# Service sits behind a default-deny NetworkPolicy that also refuses the host: Longhorn's
+# frontend went that way when longhorn-ui got its policy, and registry and DNS already were.
+# No NetworkPolicy reaches the API server, and the address never moves.
+hypervisor_etcd_drill_fence_service_url: https://10.43.0.1/version
 
 # Plan deadline after the bundle is published: a ~10 minute server upgrade plus pulls and restart.
 hypervisor_suc_rehearsal_helper_path: "{{ hypervisor_etcd_drill_share_dir }}/suc_rehearsal.py"

@@ -61,8 +61,12 @@ Three mechanics decide whether a change lands:
 inside the guest, **before the guest is handed the cluster token or the R2 credentials**. A leak
 aborts the run with nothing staged.
 
-- **The control target is load-bearing**: the two allocated targets (Longhorn's ClusterIP, a pod
-  IP) carry a host-side control leg, and a refusal from BOTH sides means the target moved.
+- **The control target is load-bearing**: the two cluster targets (the `kubernetes` Service, a
+  pod IP) carry a host-side control leg, and a refusal from BOTH sides means the target moved or
+  a NetworkPolicy now refuses daniel-server too. A Service-CIDR target must be one daniel-server
+  reaches, per `hosts/components/hypervisor/defaults/main.yml:DECIDED: the kubernetes Service`.
+- **The pod target is the first `cni0` neighbour daniel-server pings**, because a STALE entry can
+  name a finished Job's pod.
 - **An unproven target does not fail the drill**, per the `# DECIDED: a leak aborts` marker. It
   alarms on the fence's OWN check, `etcd-restore-drill-egress-fence`: the drill's verdict reads
   `up` through an unproven range.

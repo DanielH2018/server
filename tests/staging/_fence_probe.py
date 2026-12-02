@@ -61,10 +61,11 @@ while read -r line; do [[ "$line" == "$target" ]] && exit 0; done < "$list"
 exit 7
 """
 
-# The real one would report this host's own neighbours, which is not a fixture.
+# The real one would report this host's own neighbours, which is not a fixture. STUB_POD_IP lists
+# them in table order, space-separated.
 IP_STUB = """\
 #!/bin/bash
-[[ -n "$STUB_POD_IP" ]] && echo "$STUB_POD_IP dev cni0 lladdr aa:bb:cc:dd:ee:ff REACHABLE"
+for ip in $STUB_POD_IP; do echo "$ip dev cni0 lladdr aa:bb:cc:dd:ee:ff STALE "; done
 exit 0
 """
 
@@ -100,7 +101,7 @@ def host_reaches():
     test that wants a clean hold has to say the host still reaches them.
     """
     return [
-        _hypervisor_defaults()["hypervisor_etcd_drill_fence_longhorn_url"],
+        _hypervisor_defaults()["hypervisor_etcd_drill_fence_service_url"],
         POD_IP,
     ]
 
@@ -142,13 +143,13 @@ def fence_targets_block():
 
 
 def dialled_addresses(block):
-    """Every literal IPv4 address the leg dials, including the one inside FENCE_LONGHORN_URL."""
+    """Every literal IPv4 address the leg dials, including the one inside FENCE_SERVICE_URL."""
     found = [
         ipaddress.ip_address(address)
         for address in re.findall(r"fence_curl [a-z]+://(\d+\.\d+\.\d+\.\d+)", block)
     ]
-    if "FENCE_LONGHORN_URL" in block:
-        url = _hypervisor_defaults()["hypervisor_etcd_drill_fence_longhorn_url"]
+    if "FENCE_SERVICE_URL" in block:
+        url = _hypervisor_defaults()["hypervisor_etcd_drill_fence_service_url"]
         found += [
             ipaddress.ip_address(a) for a in re.findall(r"//(\d+\.\d+\.\d+\.\d+)", url)
         ]

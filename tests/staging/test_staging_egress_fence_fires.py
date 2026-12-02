@@ -47,7 +47,7 @@ def test_a_fence_that_holds_reports_hold_and_records_its_evidence(tmp_path):
         "PRODVIP",
         "K3SAPI",
         "WGEASY",
-        "LONGHORNSVC",
+        "SERVICECIDR",
         "PODNET",
     }, f"the evidence does not name the targets this leg is supposed to dial: {lines}"
 
@@ -97,12 +97,12 @@ def test_a_target_that_answers_from_neither_side_is_named_and_not_fatal(tmp_path
     verdict, lines = run_fence(
         tmp_path,
         guest_reachable=[CONTROL],
-        # Everything daniel-server can still reach except the Longhorn ClusterIP.
+        # Everything daniel-server can still reach except the Service-CIDR target.
         host_reachable=[CONTROL, f"http://{vip}", POD_IP],
     )
 
-    assert verdict == "VERDICT hold,unproven=LONGHORNSVC", verdict
-    assert "stale" in state(lines, "LONGHORNSVC"), lines
+    assert verdict == "VERDICT hold,unproven=SERVICECIDR", verdict
+    assert "stale" in state(lines, "SERVICECIDR"), lines
     assert "refused" in state(lines, "PRODVIP"), (
         "a target the host itself can still reach was proven, so it must read as refused rather "
         f"than stale: {lines}"
@@ -146,6 +146,24 @@ def test_a_pod_cidr_with_no_neighbour_to_dial_is_unproven_rather_than_absent(tmp
     assert "no usable neighbour" in state(lines, "PODNET"), lines
 
 
+def test_a_finished_pods_stale_neighbour_is_passed_over_for_one_that_answers(tmp_path):
+    """A STALE `cni0` entry can name a Job's pod that has exited, which answers from nowhere.
+
+    The 2026-12-01 drill dialled such an entry and reported the pod CIDR unproven while live pods
+    sat behind it in the table. The leg dials the first neighbour daniel-server itself reaches.
+    """
+    dead_pod = "10.42.1.215"
+    verdict, lines = run_fence(
+        tmp_path,
+        guest_reachable=[CONTROL],
+        host_reachable=host_reaches(),
+        pod_ip=f"{dead_pod} {POD_IP}",
+    )
+
+    assert verdict == "VERDICT hold", verdict
+    assert POD_IP in next(l for l in lines if l.startswith("PODNET")), lines
+
+
 def test_an_unproven_range_alarms_on_a_check_of_its_own(tmp_path):
     """The verdict the drill does not fail on still has to reach the alert chain.
 
@@ -157,13 +175,13 @@ def test_an_unproven_range_alarms_on_a_check_of_its_own(tmp_path):
     run_fence(
         tmp_path,
         guest_reachable=[CONTROL],
-        # The Longhorn ClusterIP answers from neither side: a Service that moved.
+        # The Service-CIDR target answers from neither side.
         host_reachable=[CONTROL, f"http://{vip}", POD_IP],
     )
     unproven = fence_reports(tmp_path)
 
     assert [status for status, _ in unproven] == ["down"], unproven
-    assert "LONGHORNSVC" in unproven[0][1], (
+    assert "SERVICECIDR" in unproven[0][1], (
         f"the alarm must name the fence and the range it could not measure: {unproven}"
     )
     # The textfile is what EtcdRestoreDrillEgressFenceFailed reads.
