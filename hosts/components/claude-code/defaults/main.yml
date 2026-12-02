@@ -219,8 +219,8 @@ claude_code_agent_memory_dir: >-
 claude_code_agent_memory_seed: true
 # Set by each run as the operator, outside the agent's home so the agent cannot clear it.
 claude_code_agent_memory_seed_stale: /var/lib/homelab/claude-agent-memory-stale
-# Stripped from copied .md paths so `/home/ubuntu/server/docs/x.md` becomes the repo-relative
-# `docs/x.md`.
+# Stripped from copied .md paths so `/home/ubuntu/server/docs/<page>.md` becomes the repo-relative
+# `docs/<page>.md`.
 claude_code_agent_memory_seed_strip: "{{ claude_code_operator_checkout }}/"
 
 # The agent gets no hooks. The subset is copied from the deployed ~/.claude, not chezmoi's source;

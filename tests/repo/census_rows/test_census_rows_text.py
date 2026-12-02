@@ -30,6 +30,7 @@ from _review_ledger_glob_row import REVIEW_SKILLS_LIST_LEDGERS_FROM_ANY_USERS_ST
 from _archived_plan_citations_row import SHIPPED_FILES_CITE_NO_TARGET_ARCHITECTURE_STUB
 from _manifest_yaml_row import RENDERER_LIB_WRITES_YAML_THROUGH_MANIFEST_YAML
 from _ansible_mention_row import LIVE_DOCS_NAME_NO_ANSIBLE
+from _docs_mentions_row import DOCS_MENTIONS_RESOLVE
 from _helpers import REPO, discover_docs
 from deploy_tools.land_lib import policy
 from lib.facts.citations import macro_citations
@@ -357,6 +358,7 @@ ROWS += (
     RENDERER_LIB_WRITES_YAML_THROUGH_MANIFEST_YAML,
     HOST_KEYS_IN_GROUP_VARS_HAVE_A_READER,
     LIVE_DOCS_NAME_NO_ANSIBLE,
+    DOCS_MENTIONS_RESOLVE,
 )
 
 _IDS = [row.name for row in ROWS]

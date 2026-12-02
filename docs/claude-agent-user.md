@@ -362,7 +362,7 @@ daniel-box sets it to the agent. The variable routes the unit's `User=`, `Group=
   `claude_code_user` back to the agent never makes a stale store the `claude-memory-sync` source
   (#8074). Once the host runs as the agent, a later run never overwrites what the agent wrote.
   The copy gives the files to the agent with group `ubuntu` and mode `0640`, and it strips
-  `/home/ubuntu/server/` from every copied `.md` so a link reads `docs/x.md` and resolves in any
+  `/home/ubuntu/server/` from every copied `.md` so a link reads `docs/<page>.md` and resolves in any
   clone. The `ubuntu` store is not touched.
 - **`claude-memory-sync` reads the agent's store** and writes the operator's store on
   daniel-server, where sessions run as `ubuntu`. The target is
