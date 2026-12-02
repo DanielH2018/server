@@ -1271,7 +1271,8 @@ wait. A landing that ends before its merge, such as `merge-conflict` or `pr-ci-r
 records the waits it made. `batch` counts the PRs that one run tested for a landing that took
 the turn with a draft, its own included, so `1` means nobody stood in the line behind it.
 `turn_wait` and `batch` are empty for a landing that never reached them; `serial_wait` and
-`yield_wait` read `0`. The board's *Queueing over the range* panel sums `turn_wait` and `serial_wait`.
+`yield_wait` read `0`. The board's *Queueing over the range* panel sums `turn_wait` and
+`serial_wait`.
 
 **HISTORY — the GitOps tick's fields.** Lines written before H7.49a also carry `tick`, `lock`,
 `holder` and `kick`, which described the GitOps deployer run that `land.sh` no longer starts.
