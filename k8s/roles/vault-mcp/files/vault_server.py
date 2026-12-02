@@ -5,6 +5,9 @@ code path here can write a note. Every request except a GET of `/health`, `/heal
 the protected-resource metadata needs an Authelia access token, which oauth_resource.py checks;
 one without gets 401 and the challenge claude.ai's connector follows to sign in.
 `/health/jwks` answers 503 while Authelia's signing keys are stale, for blackbox to probe.
+An authenticated request answered 400 logs a warning naming its transport headers, its JSON-RPC
+method and the server's reason, never its body or token, so a refused MCP handshake explains
+itself.
 The hide rule and every read live in vault_notes.py; this file is the wiring.
 
 Usage:
@@ -33,6 +36,8 @@ Environment:
 
 from __future__ import annotations
 
+import json
+import logging
 import os
 import sys
 from pathlib import Path
@@ -46,6 +51,7 @@ if __name__ == "__main__":
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import Headers
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse, PlainTextResponse
 
@@ -58,6 +64,9 @@ if TYPE_CHECKING:
     from starlette.middleware.base import RequestResponseEndpoint
     from starlette.requests import Request
     from starlette.responses import Response
+    from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+_log = logging.getLogger(__name__)
 
 OAUTH = oauth_resource.ResourceServer.from_env()
 HOSTS = os.environ.get("MCP_HOSTS", "").split()
@@ -139,6 +148,76 @@ class _OAuth(BaseHTTPMiddleware):
         return await call_next(request)
 
 
+_LOGGED_HEADERS = ("accept", "content-type", "mcp-protocol-version")
+_LOGGED_LENGTH = 120
+
+
+def _jsonrpc_method(body: bytes) -> str:
+    try:
+        message = json.loads(body)
+    except ValueError:
+        return "unparseable"
+    if isinstance(message, list):
+        return "batch"
+    if isinstance(message, dict) and isinstance(message.get("method"), str):
+        return message["method"][:_LOGGED_LENGTH]
+    return "none"
+
+
+def _refusal_reason(body: bytes) -> str:
+    """The first line of the server's own 400 message, whose later lines can quote the body."""
+    text = body.decode(errors="replace")
+    try:
+        reason = json.loads(text)["error"]["message"]
+    except ValueError, KeyError, TypeError:
+        reason = text
+    return str(reason).partition("\n")[0][:_LOGGED_LENGTH]
+
+
+class _LogBadRequests:
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        body = bytearray()
+        refusal = bytearray()
+        status = None
+
+        async def tee_receive() -> Message:
+            message = await receive()
+            if message["type"] == "http.request":
+                body.extend(message.get("body", b""))
+            return message
+
+        async def watch_send(message: Message) -> None:
+            nonlocal status
+            if message["type"] == "http.response.start":
+                status = message["status"]
+            elif message["type"] == "http.response.body" and status == 400:
+                refusal.extend(message.get("body", b""))
+            await send(message)
+
+        await self.app(scope, tee_receive, watch_send)
+        if status != 400:
+            return
+        headers = Headers(scope=scope)
+        _log.warning(
+            "400 for %s %s: session id %s, method %r, %s; server said %r",
+            scope["method"],
+            scope["path"][:_LOGGED_LENGTH],
+            "sent" if "mcp-session-id" in headers else "absent",
+            _jsonrpc_method(bytes(body)),
+            ", ".join(
+                f"{name} {headers.get(name, '')[:_LOGGED_LENGTH]!r}"
+                for name in _LOGGED_HEADERS
+            ),
+            _refusal_reason(bytes(refusal)),
+        )
+
+
 def _jwks_health(_request: Request) -> Response:
     if OAUTH.keys.fresh():
         return PlainTextResponse("ok")
@@ -147,6 +226,7 @@ def _jwks_health(_request: Request) -> Response:
 
 def build_app() -> Starlette:
     app = mcp.streamable_http_app()
+    app.add_middleware(_LogBadRequests)
     app.add_middleware(_OAuth)
     app.add_route("/health", lambda request: PlainTextResponse("ok"), methods=["GET"])
     app.add_route("/health/jwks", _jwks_health, methods=["GET"])

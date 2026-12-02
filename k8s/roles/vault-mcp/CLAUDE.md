@@ -83,6 +83,13 @@ See repo-root `CLAUDE.md` for shared conventions.
   the last fetched keys and never waits on Authelia, so an outage leaves `/health` and request
   latency alone. A failed fetch keeps the old keys. The log names an unknown `kid` by length
   and hash only, because a caller writes it.
+- **An authenticated request answered 400 logs one warning.** The warning names whether the
+  request sent `Mcp-Session-Id`, its `Accept`, `Content-Type` and `MCP-Protocol-Version`, its
+  JSON-RPC method and the first line of FastMCP's reason. It never logs the body or the token
+  (`k8s/roles/vault-mcp/files/vault_server.py:_LogBadRequests`). FastMCP 1.30 answers a
+  non-`initialize` POST without `Mcp-Session-Id` with 400 "Missing session ID", after it
+  opened a session for it, so that 400 also logs "Created new transport" and "Terminating
+  session".
 - **The server refuses to start without `VAULT_MCP_RESOURCE_URL`, `VAULT_MCP_ISSUER` or
   `VAULT_MCP_JWKS_URL`**, because no token could pass.
 - **The daemon has no probes; the server has two, and blackbox probes its route.** The daemon
