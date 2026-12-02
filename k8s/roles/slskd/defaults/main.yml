@@ -23,7 +23,11 @@ slskd_k8s_share_library: true
 # qbittorrent's do. Nothing here is hard to rebuild: transfer history and the mod cache.
 slskd_k8s_claim: slskd-config
 slskd_k8s_storage_class: longhorn-nobackup
-slskd_k8s_size: 1Gi
+slskd_k8s_size: 2Gi
+
+# Minutes slskd keeps a finished search; each one stores every file every peer returned, so an
+# unbounded history fills the claim at Soularr's ~1,000 searches a day.
+slskd_k8s_search_retention_minutes: 1440
 
 slskd_k8s_media_claim: media-data
 # Downloads land in torrents/slskd, which Lidarr reads at the same /data/torrents/slskd path.
@@ -53,11 +57,11 @@ slskd_k8s_wg_mem_limit: 256Mi
 slskd_k8s_wg_cpu_request: "50m"
 slskd_k8s_wg_mem_request: 32Mi
 slskd_k8s_cpu_limit: "1"
-slskd_k8s_mem_limit: 1024Mi
+slskd_k8s_mem_limit: 1536Mi
 slskd_k8s_cpu_request: "100m"
 slskd_k8s_mem_request: 192Mi
 slskd_k8s_soularr_cpu_limit: "500m"
-slskd_k8s_soularr_mem_limit: 256Mi
+slskd_k8s_soularr_mem_limit: 512Mi
 slskd_k8s_soularr_cpu_request: "20m"
 slskd_k8s_soularr_mem_request: 64Mi
 

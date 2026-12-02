@@ -1,0 +1,10 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: slskd-options
+  namespace: {{ k8s_namespace }}
+data:
+  slskd.yml: |
+    retention:
+      search: {{ slskd_k8s_search_retention_minutes }}
