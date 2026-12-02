@@ -20,7 +20,7 @@
   The kit check writes recovery-kit.prom, which RecoveryKitStale reads, and logs a
   `status=down` line tagged recovery-kit when the stamp is missing or too old.
 - **Next-run review:** a `down` verdict names its cause on the summary line. An overdue secret is
-  rotated by the runbook in docs/secret-rotation.md, and the verdict clears within 30 minutes.
+  rotated by the runbook in docs/deploy/secret-rotation.md, and the verdict clears within 30 minutes.
   A stale recovery kit's verdict never fails the run, so Restart= does not rerun it. It
   clears at the next 08:30 run after the operator refreshes the kit and commits
   `scripts/secrets_mgmt/recovery_kit.py record`'s stamp.

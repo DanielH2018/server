@@ -350,7 +350,7 @@ HOST_ROWS = [
         K3S,
         "minor",
         "groupName",
-        Has("k3s control plane (manual —", "docs/k3s-upgrade.md"),
+        Has("k3s control plane (manual —", "docs/recovery/upgrades/k3s-upgrade.md"),
     ),
     *(
         Row(f"cluster-{d.name}-{field}", d, "minor", field, value)

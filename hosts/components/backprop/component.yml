@@ -1,7 +1,7 @@
 # The production-backprop run on daniel-box. homelab-backprop.timer starts
 # homelab-backprop.service once a day at 23:53 UTC, as sys_user, in the primary checkout. The
 # service runs `backprop.py alerts --file-findings`, which files, touches or skips a finding for
-# each alert that fired and cleared past its weekly episode budget (docs/production-backprop.md).
+# each alert that fired and cleared past its weekly episode budget (docs/claude/review/production-backprop.md).
 #
 # It uses sys_user's own gh login, as board-sync does, because findings.py reads only issues the
 # operator's account opened. It loads no credential.

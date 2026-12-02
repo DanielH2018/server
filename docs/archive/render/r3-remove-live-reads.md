@@ -123,8 +123,8 @@ no fact. Ansible stays the only writer to the cluster.
   user's home, and `tasks/agent_homelab_ui.yml` there asserts it is non-empty.
 - **Five files document the rehash flag as the rotation step.** `git grep -n rehash` finds it in
   `k8s/roles/authelia/CLAUDE.md`, `k8s/roles/authelia/defaults/main.yml`,
-  `docs/authelia-sessions-and-crowdsec-init.md`, `docs/claude-agent-user.md` and
-  `docs/secret-rotation.md`.
+  `docs/edge/authelia-sessions-and-crowdsec-init.md`, `docs/claude/sessions/claude-agent-user.md` and
+  `docs/deploy/secret-rotation.md`.
 - **D5 also plans this conversion.** `deploy/d5-bulk-move.md`, Open question 4, converts
   authelia's digest read in authelia's own D5 PR "unless R3 takes it". R3 takes it (Open
   question 2).
@@ -261,7 +261,7 @@ PR 3 lands the assert over today's facts, `authelia_password_hash` and its two s
 operator-only pre-merge dry run is not stubbed and reads the live digests. So it proves that
 the pattern, the character class and the lengths accept them before any value moves.
 
-**The rotation procedure** goes into `docs/secret-rotation.md` and replaces the rehash flag.
+**The rotation procedure** goes into `docs/deploy/secret-rotation.md` and replaces the rehash flag.
 Each step handles a plaintext password, so the whole procedure is **operator-only**. It runs in
 a worktree on a branch, never in the primary checkout. Below, `KEY` stands for the
 plaintext's SOPS name.
@@ -315,7 +315,7 @@ plaintext's SOPS name.
 
 Step 4 holds while Ansible deploys authelia. After D5 moves authelia to Flux, a merged
 cluster file reaches the live Secret through Flux, as D3's exit criterion 3 shows for peanut.
-D5's authelia PR rewrites step 4 in `docs/secret-rotation.md` (cross-slice note).
+D5's authelia PR rewrites step 4 in `docs/deploy/secret-rotation.md` (cross-slice note).
 
 **Rollback of a rotation.** Revert the rotation commit, which restores both ciphertexts
 together. The revert is a secrets-only PR too, so land it with `--tags authelia`, as in step
@@ -507,7 +507,7 @@ its own base. One that lands after R3's PR 4 ships no refusal (cross-slice note)
       `authelia/templates/config-secret.yaml.j2` for `authelia_password_hash`. No pinned fact
       is left to retarget it to.
     - If R2's PR 2 is at the base, R2's refusal, its test pair and its sentence in
-      `docs/homelab-render.md`. Its derived set is empty, so its `authelia` member and its
+      `docs/deploy/homelab-render.md`. Its derived set is empty, so its `authelia` member and its
       flagged case fail at this commit.
 
    R1's `stubs` test expects no pinned facts. The three `_argon2` keys take R1's ordinary stub
@@ -756,7 +756,7 @@ Then repeat R1's shadow pair with a fresh `shadow_diff.py stubs` file. `compare`
   operator's dry run.
 - **A plaintext and its digest drift apart.** A `sops set` of a plaintext alone changes no
   login, before R3 and after it. `authelia_password` stays `source: record`, and PR 4 rewrites
-  its mechanism bullet in `docs/secret-rotation.md` to name the procedure.
+  its mechanism bullet in `docs/deploy/secret-rotation.md` to name the procedure.
   `secret_rotation.py rotate` refuses any key outside the `auto` tier, which covers the other
   two plaintexts.
 - **Failure class 3 (empty read as clean).** A census over no templates passes. It names
@@ -817,7 +817,7 @@ Then repeat R1's shadow pair with a fresh `shadow_diff.py stubs` file. `compare`
       `_argon2` keys, and `test_the_hash_read_back_is_keyed_by_username` retires with its
       subject.
     - `tests/services/test_authelia_argon2_parameters_agree.py`: `HASH_TASK_PODS` and
-      the task-command parse go. The mint command in `docs/secret-rotation.md` becomes the
+      the task-command parse go. The mint command in `docs/deploy/secret-rotation.md` becomes the
       second named member. If D3.2d is at the base, its constant's member stays. If not,
       D3.2d adds it when it lands.
     - If D3.2d is at the base, its tests in `scripts/secrets_mgmt/tests/` gain the
@@ -836,19 +836,19 @@ Then repeat R1's shadow pair with a fresh `shadow_diff.py stubs` file. `compare`
       `authelia/templates/config-secret.yaml.j2` for `authelia_password_hash`. R1's `stubs`
       test expects no pinned facts.
     - If R2's PR 2 is at the base: R2's pinned-fact refusal, its test pair (`_is_flagged`
-      and `_is_clean`) and its sentence in `docs/homelab-render.md` go.
+      and `_is_clean`) and its sentence in `docs/deploy/homelab-render.md` go.
     - `scripts/renderer/template_filters/secret_stubs.py` does not change. R1's DNS-label test covers
       the three new keys unchanged, because their ordinary stubs are valid labels.
     - `k8s/roles/authelia/CLAUDE.md`, *The `claude-ui` user*: the rehash bullet
       becomes a pointer to the procedure. The `vanished-identifier` lint flags a section that
       still names the deleted toggle, so this edit is required.
     - `k8s/roles/authelia/defaults/main.yml`: the toggle's comment goes with it.
-    - `docs/authelia-sessions-and-crowdsec-init.md`: the paragraph "Rotating either password
+    - `docs/edge/authelia-sessions-and-crowdsec-init.md`: the paragraph "Rotating either password
       needs `-e authelia_k8s_rehash_passwords=true`", and the last sentence of "The hashing
       parameters are configured twice", which says the `authelia crypto hash generate argon2`
       task mints the digests.
-    - `docs/claude-agent-user.md`: the rotation sentence points at the procedure.
-    - `docs/secret-rotation.md`: the procedure, and the `authelia_password` record bullet.
+    - `docs/claude/sessions/claude-agent-user.md`: the rotation sentence points at the procedure.
+    - `docs/deploy/secret-rotation.md`: the procedure, and the `authelia_password` record bullet.
       The procedure carries step 4's `land.sh --tags authelia` with its reason, that a
       secrets-only PR derives no deploy tag, and step 5's order for the `claude_code`
       apply. D5's authelia PR rewrites step 4 for Flux (cross-slice note).
@@ -862,7 +862,7 @@ Then repeat R1's shadow pair with a fresh `shadow_diff.py stubs` file. `compare`
     - R1's `stubs` test drops its pinned-fact clause, and the stub-file key test replaces it.
     - If R2's PR 1 is at the base, placeholder mode's read of the constant goes, with any R2
       test that names a pinned value.
-    - `docs/homelab-render.md` states that the renderer pins nothing.
+    - `docs/deploy/homelab-render.md` states that the renderer pins nothing.
 
 ## Complexity delta
 
@@ -1168,7 +1168,7 @@ Fixed:
       command from `secret_rotation.py consumers`, and states that the agent's login fails
       between the two steps in either order.
     - The rotation rollback, the fix-forward recovery and *Tests and docs* for
-      `docs/secret-rotation.md` carry the same landing. *Risks* records a rotation landed
+      `docs/deploy/secret-rotation.md` carry the same landing. *Risks* records a rotation landed
       without the flag, including the `claude-ui` login that `ui_login.py` breaks by reading
       the new plaintext. A cross-slice note asks D5's authelia PR to rewrite step 4 for Flux.
 

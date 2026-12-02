@@ -22,7 +22,7 @@
 # Why: such a split adds an interface and hides nothing, and each one made here added a
 # module, often a copied literal, and a test comparing the copies. What is given up is that
 # every long module awaits a split; what is kept is that every long module states why it is long.
-# docs/python-code-organization.md has the long form.
+# docs/deploy/ci/python-code-organization.md has the long form.
 #
 # A code line holds a token that is neither a comment nor part of a docstring
 # (`code_lines` in tests/_ratchet.py). Blank lines, comments and docstrings are free.

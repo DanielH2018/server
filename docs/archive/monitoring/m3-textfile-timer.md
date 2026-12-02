@@ -109,7 +109,7 @@ cluster outage.
   `origin` and `instance` to the node name, at a 1m interval.
 - **Healthchecks.io's numbers mean something different from a rule's deadline.**
   `daniel-box-disk-health` in `monitor_bridge_healthchecks_expected` has `timeout: 600` and
-  `grace: 1500`. `docs/healthchecks-io-deadman.md` records that a check flips at the last ping
+  `grace: 1500`. `docs/monitoring/alerting/healthchecks-io-deadman.md` records that a check flips at the last ping
   plus the period plus the grace, 2100s for this slug, measured to the second on 2026-09-09.
   The same page derives a 20-minute floor for the grace, because the first run after a boot is
   skipped. The extra 5 minutes are the operator's choice, kept at the 2026-09-25
@@ -353,7 +353,7 @@ because the slice index does not order D5 after M3. Each order below holds under
 - Deploys `node-exporter`. `kubectl apply` reads a comment edit as `unchanged`, so nothing
   rolls (`k8s/roles/manifests/CLAUDE.md`, the restart rule).
 - Applies `claude_code` on both nodes. The tick applies `initial_setup.yml --tags claude_code`
-  on daniel-box itself. `land.sh` names daniel-server's apply (`docs/landing.md`, *A
+  on daniel-box itself. `land.sh` names daniel-server's apply (`docs/deploy/landing/landing.md`, *A
   self-applied setup role reaching a host beyond the tick's own*). The operator runs it on
   daniel-server in the same session, because the deployed-script record under
   `setup-deployed-manifest.d` reads as drift there until then.
@@ -680,9 +680,9 @@ Kuma is untouched, because no push is involved.
       count measured in this PR.
     - `test_kuma_static_monitors.py`: `EMAIL_TIER` loses `daniel-box Disk`.
     - `test_healthchecks_pings.py` keeps the script as its sender, because the ping stays.
-    - `docs/healthchecks-io-deadman.md`'s *Watching the spine itself* section stops saying
+    - `docs/monitoring/alerting/healthchecks-io-deadman.md`'s *Watching the spine itself* section stops saying
       that the disk script pushes to Kuma.
-    - `docs/k3s-node-plane-crons-and-incidents.md` records that the disk heartbeat is a
+    - `docs/hosts/k3s-node-plane-crons-and-incidents.md` records that the disk heartbeat is a
       textfile metric.
     - The comment in `ansible/roles/setup/nut_host/defaults/main.yml` that names `daniel-box
       Disk` keeps its ratio and drops the tile's name.

@@ -16,7 +16,7 @@ from secrets_mgmt.secrets_lib.registry_model import Entry, Registry
 from lib.repo_paths import REPO as _REPO
 from lib.proc_testing import run
 
-_RUNBOOK = _REPO / "docs" / "secret-rotation.md"
+_RUNBOOK = _REPO / "docs" / "deploy/secret-rotation.md"
 
 NOW = 1_800_000_000.0
 HOUR = 3600.0

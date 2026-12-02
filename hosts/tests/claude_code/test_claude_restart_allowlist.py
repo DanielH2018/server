@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Every workload on the restart broker's allowlist is one a restart cannot hurt or hide.
 
-docs/claude-agent-user.md, "The restart allowlist", states what an entry must satisfy. A failed
+docs/claude/sessions/claude-agent-user.md, "The restart allowlist", states what an entry must satisfy. A failed
 restart of a listed workload must cause no outage, must still page, and must open no triage
 episode. The first two come from the Deployment the role renders; the third from the poller,
 which routes a listed service nowhere, and from `poll_routes` naming no listed service.

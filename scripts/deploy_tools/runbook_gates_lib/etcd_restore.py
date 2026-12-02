@@ -1,4 +1,4 @@
-"""Run the stop conditions of `docs/k3s-etcd-restore.md` in order, exit code naming the first failure.
+"""Run the stop conditions of `docs/recovery/k3s-etcd-restore.md` in order, exit code naming the first failure.
 
 A `--cluster-reset` restore rolls the whole cluster back to the snapshot's moment, and two facts
 decide whether the snapshot it rolls back to is a backup at all. Each is a verdict over the stamps the
@@ -69,7 +69,7 @@ from deploy_tools.runbook_gates_lib.gate_runner import (
 from lib.kubectl import DEFAULT_TOOLS, Tools
 
 CLUSTER = "prod"
-RUNBOOK = "docs/k3s-etcd-restore.md"
+RUNBOOK = "docs/recovery/k3s-etcd-restore.md"
 
 SNAPSHOT_FILES_ARGS = ("get", "etcdsnapshotfiles.k3s.cattle.io", "-o", "json")
 

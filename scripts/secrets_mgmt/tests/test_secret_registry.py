@@ -113,7 +113,7 @@ def test_same_day_batch_without_the_stagger_piles_up_is_flagged():
 
 
 def test_stagger_only_ever_pulls_a_due_date_earlier():
-    """The cadence in docs/secret-rotation.md is a ceiling, so the stagger may only subtract.
+    """The cadence in docs/deploy/secret-rotation.md is a ceiling, so the stagger may only subtract.
 
     Adding to it would extend a published cadence and could flip an existing OVERDUE green.
     """

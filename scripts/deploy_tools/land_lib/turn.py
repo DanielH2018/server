@@ -4,7 +4,7 @@ A PR's CI run tests the tree of master with the PR merged in. Master's own run a
 skips its jobs only when the merge made that same tree (`scripts/dev/tested_tree.py`), so
 master must stay where the PR's run found it. A landing that holds the turn starts its PR's
 one run on the master of that moment (`merge._start_run`), waits for it and merges, and no
-other landing that takes turns merges in between. `docs/ci-throughput.md` has the
+other landing that takes turns merges in between. `docs/deploy/ci/ci-throughput.md` has the
 measurements: a merge cost 1.4 pull-request runs and 0.7 full master runs before the turn,
 against one run with it.
 

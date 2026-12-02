@@ -11,7 +11,7 @@ This is for the authenticated CLI on this machine. It does not take a token: `gh
 `~/.config/gh/hosts.yml` for the invoking user, which is how every cron here already works.
 
 Every call is counted against the session that made it, in the ledger `gh-quota status` reads
-(docs/github-quota.md). The count costs nothing on a host that does not record. A copy of
+(docs/deploy/ci/github-quota.md). The count costs nothing on a host that does not record. A copy of
 the tree without the ledger module runs `gh` uncounted, because the ledger must never be the
 reason a GitHub call fails.
 """

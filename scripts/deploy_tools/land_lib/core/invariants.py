@@ -1,4 +1,4 @@
-"""The invariants of `docs/landing-architecture.md` that the queue's decisions bear on.
+"""The invariants of `docs/deploy/landing/landing-architecture.md` that the queue's decisions bear on.
 
 Each is a predicate over plain values, and the Hypothesis state machine in
 `scripts/deploy_tools/tests/land_merge/test_land_queue_machine.py` checks every one after every

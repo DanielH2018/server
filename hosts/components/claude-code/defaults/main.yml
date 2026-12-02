@@ -85,7 +85,7 @@ claude_code_fleet_slice: user.slice
 # The 2026-11-18 episode fits this model. The fleet held 17.3 GiB, nearly all of it unreclaimable,
 # and MemAvailable fell to 2.7 GiB. The floor holds on an ordinary busy day only because much of
 # the fleet's memory is page cache: on 2026-11-20 the fleet peaked at 15.9 GiB and MemAvailable
-# stayed at or above 9.8 GiB. docs/claude-code-rc-caps.md has the full record.
+# stayed at or above 9.8 GiB. docs/claude/sessions/claude-code-rc-caps.md has the full record.
 # The cap stays, and the homelab plane is protected directly instead:
 # k3s_kubepods_memory_low in hosts/components/k3s-server makes reclaim take the fleet's pages first.
 #
@@ -108,7 +108,7 @@ claude_code_fleet_cpu_weight: 20
 # killer prefer a pod although the fleet caused the pressure. The bias is small: the kernel's
 # badness adds adj * totalpages / 1000 to a process's RSS, so one point is about 30 MiB here,
 # and a pod with a far larger RSS can still be the victim. A systemd-oomd kill on user.slice
-# was ruled out on 2026-11-22 (docs/claude-code-rc-caps.md).
+# was ruled out on 2026-11-22 (docs/claude/sessions/claude-code-rc-caps.md).
 claude_code_fleet_oom_score_adjust: 1000
 
 # Must be <= the fleet bound. Deliberately over half of 20G: the parent bounds the two planes

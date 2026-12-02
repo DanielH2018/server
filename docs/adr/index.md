@@ -98,8 +98,8 @@ archive, because the record states the decision and the document holds the evide
 
 | Document | Record |
 |---|---|
-| [Longhorn backup tiering](../longhorn-backup-tiering.md) | [ADR-0007](0007-backup-tiering-r2-daily-b2-weekly.md), [ADR-0008](0008-16-mib-longhorn-blocks.md), [ADR-0041](0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md) |
-| [NetworkPolicy default-deny](../networkpolicy-default-deny.md) | [ADR-0009](0009-networkpolicy-default-deny-ingress.md) |
-| [Variable layout migration](../variable-layout-migration.md) | [ADR-0042](0042-each-variable-lives-with-what-it-describes.md) |
+| [Longhorn backup tiering](background/longhorn-backup-tiering.md) | [ADR-0007](0007-backup-tiering-r2-daily-b2-weekly.md), [ADR-0008](0008-16-mib-longhorn-blocks.md), [ADR-0041](0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md) |
+| [NetworkPolicy default-deny](background/networkpolicy-default-deny.md) | [ADR-0009](0009-networkpolicy-default-deny-ingress.md) |
+| [Variable layout migration](background/variable-layout-migration.md) | [ADR-0042](0042-each-variable-lives-with-what-it-describes.md) |
 | [Argo and Flux evaluation](../archive/gitops-argo-flux-evaluation.md) | [ADR-0010](0010-pull-based-gitops-over-argo-and-flux.md) |
 | [Self-hosted runner spike](../archive/self-hosted-runner-spike.md) | [ADR-0018](0018-the-repository-stays-public-and-ci-stays-hosted.md) |

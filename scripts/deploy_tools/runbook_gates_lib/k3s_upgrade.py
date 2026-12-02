@@ -1,4 +1,4 @@
-"""Run the four stop conditions of `docs/k3s-upgrade.md` in order, exit code naming the first failure.
+"""Run the four stop conditions of `docs/recovery/upgrades/k3s-upgrade.md` in order, exit code naming the first failure.
 
 The runbook listed the gates as four shell blocks the operator ran by hand, each "a stop
 condition, not a checklist item". Nothing enforced the order or the stop: a skipped block was
@@ -58,7 +58,7 @@ from lib import host_modules
 from lib.longhorn_lib import longhorn_backups
 
 CLUSTER = "prod"
-RUNBOOK = "docs/k3s-upgrade.md"
+RUNBOOK = "docs/recovery/upgrades/k3s-upgrade.md"
 
 # In-flight backup states (`New`, `Pending`, `InProgress`) can be aborted by a restart; "" is a
 # Backup CR the controller has not picked up yet.

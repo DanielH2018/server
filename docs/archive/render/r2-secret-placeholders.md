@@ -269,7 +269,7 @@ writer to the cluster throughout.
   secret through `ansible/pre_tasks/load_secrets.yml` (`community.sops.load_vars`).
   `k8s/roles/manifests/tasks/render_record.yml` and `release_digest.yml` read the
   root-only `manifests_secret_digest_key` and write their records with `become: true`.
-  [The agent user](../../claude-agent-user.md) holds no age key and no sudo grant, so an
+  [The agent user](../../claude/sessions/claude-agent-user.md) holds no age key and no sudo grant, so an
   agent session cannot run that dry run. The records themselves are root-owned and mode
   `0644`, so any account can read them.
 - **No flux CLI on daniel-box.** `which flux` prints `flux not found`.
@@ -303,7 +303,7 @@ writer to the cluster throughout.
   `70591c307`, and each measured the pinned flux CLI v2.9.6.
     - CI run [38426501907](https://github.com/DanielH2018/server/actions/runs/38426501907),
       PR 1's flux probe: a `stringData` value written `"${probe_n}"` comes back as the
-      integer `83` for `0123` and as the boolean `true` for `true`. `docs/homelab-render.md`
+      integer `83` for `0123` and as the boolean `true` for `true`. `docs/deploy/homelab-render.md`
       records it.
     - CI run [38432848015](https://github.com/DanielH2018/server/actions/runs/38432848015),
       a throwaway probe that was not merged, measured four more source shapes.
@@ -512,7 +512,7 @@ flux-owned tag is published, so the renderer refuses that one combination itself
   publish job runs. A tag that Ansible owns renders as before, so the fleet render and the
   round trip keep their pinned values.
 - R3's PR 5 deletes `PINNED_LIVE_FACTS`. That PR deletes this refusal, its test pair and its
-  sentence in `docs/homelab-render.md`, because the check's subject is then gone (Open
+  sentence in `docs/deploy/homelab-render.md`, because the check's subject is then gone (Open
   question 11).
 
 **Deferred tags.** `home-assistant` cannot render in placeholder mode until PR 5, because
@@ -979,7 +979,7 @@ change.
   k8s/roles/mosquitto/templates/config-secret.yaml.j2
   k8s/roles/mosquitto/tasks/main.yml  (+ the colon-count assert before the include)
   k8s/roles/mosquitto/CLAUDE.md
-  docs/secret-rotation.md                     (+ the no-prefix rule for mqtt_password_hash)
+  docs/deploy/secret-rotation.md                     (+ the no-prefix rule for mqtt_password_hash)
   k8s/roles/pi-peer-backup/templates/{secret,cronjob}.yaml.j2
 + k8s/roles/pi-peer-backup/templates/ssh-key-secret.yaml.j2
   k8s/roles/home-assistant/templates/{config/secrets.yaml.j2,deployment.yaml.j2}
@@ -1072,7 +1072,7 @@ PR 4 deletes it.
           `n=true`. The step prints whether each result is still a string.
 
       The author of PR 1 runs the step on the branch first, records the two type results in
-      `docs/homelab-render.md`, and then makes the case assert the measured result before
+      `docs/deploy/homelab-render.md`, and then makes the case assert the measured result before
       PR 1 merges. A later bump of the flux CLI pin that changes the behaviour then fails
       CI. If either value comes back as a number or a boolean, Flux's substitution has
       dropped the template's quotes. The remedy is then a second `roundtrip` pass in which
@@ -1088,7 +1088,7 @@ PR 4 deletes it.
       PR 7b's move.
     - The step then runs `roundtrip --role configarr --role janitorr`.
     - This PR records the measured behaviours, the per-directory rule and the mode selection
-      in `docs/homelab-render.md`.
+      in `docs/deploy/homelab-render.md`.
     - D2's publish job needs this PR and PR 2 (Open question 8).
     - **PR 1b, the pass-through filters** (about 70 lines), after PR 1 and before PR 2. It
       creates `secret_checks.py` holding only `PASSTHROUGH_FILTERS`, with `homepage_href`
@@ -1180,7 +1180,7 @@ PR 4 deletes it.
       at tier `assisted`, so a person performs each rotation. A rotation that stored the
       whole line would render `user:user:$7$...`, and every MQTT client would fail auth on
       the next deploy.
-    - `docs/secret-rotation.md` gains a bullet in the `assisted` examples: store only the
+    - `docs/deploy/secret-rotation.md` gains a bullet in the `assisted` examples: store only the
       part after the first `:` of the `mosquitto_passwd` line.
     - `k8s/roles/mosquitto/tasks/main.yml` gains two tasks before the
       `k8s/manifests` include. The first, under `no_log`, sets as a fact only the number of
@@ -1376,7 +1376,7 @@ PR 4 deletes it.
           `scripts/secrets_mgmt/tests/test_departed_secrets_are_accounted_for.py` reads.
         - It drops `PUBLISHED`, because the key is gone. It updates the `ignore`-tier
           precedent prose in `scripts/secrets_mgmt/secret_bearing_host_paths.py` and
-          `docs/secret-rotation.md`.
+          `docs/deploy/secret-rotation.md`.
     - **Edges.** D2.7 waits on domain PR 2b, not on D3. If domain PR 2b lands before PR 8,
       PR 8's observability item is moot, and PR 9 closes the ratchet without it. If D3.2c
       writes `secrets/cluster-vars.sops.env` before domain PR 2b lands, the flip
@@ -1631,7 +1631,7 @@ remains the gate.
   templar test pins it under both lever states, the orphan test fails on a template no list
   names, and the operator's pre-window dry run reads `secret_manifests`.
 - **A prefixed MQTT hash after PR 4.** Without the split, a rotation that stores the whole
-  `mosquitto_passwd` line breaks every MQTT client. *Mitigation:* `docs/secret-rotation.md`
+  `mosquitto_passwd` line breaks every MQTT client. *Mitigation:* `docs/deploy/secret-rotation.md`
   states the rule where the rotation reads it, and the colon-count assert fails the deploy
   before the apply. The assert stops running at D5's flip PR for mosquitto. D3.2d's
   refusal of a `:` in that key is its successor. If the flip merged before D3.2d, nothing
@@ -1714,28 +1714,28 @@ remains the gate.
 
 ## Tests and docs that change in the same PR
 
-- PR 1 extends `docs/homelab-render.md` with the placeholder and escape rules, the
+- PR 1 extends `docs/deploy/homelab-render.md` with the placeholder and escape rules, the
   per-directory key set, the mode selection, `PLACEHOLDER_DEFERRED` and the measured CLI
   behaviours, the two type results among them. R1's shadow-pair procedure there needs no
   change, since it passes `--secret-stubs`.
-- PR 1b adds `PASSTHROUGH_FILTERS` and its membership test to `docs/homelab-render.md`.
-- PR 1c adds the standalone-value guard to `docs/homelab-render.md`: what counts as a
+- PR 1b adds `PASSTHROUGH_FILTERS` and its membership test to `docs/deploy/homelab-render.md`.
+- PR 1c adds the standalone-value guard to `docs/deploy/homelab-render.md`: what counts as a
   standalone use, the committed map and the command that regenerates it, `GUARD_DEFERRED`,
   the resolver and its corpus, and the narrowed second pass, which replaces the page's
   "Every key `0123`" item. `k8s/roles/manifests/CLAUDE.md` gains the guard's two
   tasks and what a refusal means for a deploy.
-- PR 2 adds the rule table and the pinned-fact refusal to `docs/homelab-render.md`.
+- PR 2 adds the rule table and the pinned-fact refusal to `docs/deploy/homelab-render.md`.
 - PR 2b adds rule 5's two alias clauses to the same page, with the residual that a part of
   a container alias is untyped.
 - PR 3 changes `k8s/roles/uptime-kuma/CLAUDE.md` if a sentence there names the
   `default('')` form.
 - PR 4 updates `k8s/roles/mosquitto/CLAUDE.md`, *Secrets*, and adds the
-  `mqtt_password_hash` bullet to the `assisted` examples in `docs/secret-rotation.md`. It
+  `mqtt_password_hash` bullet to the `assisted` examples in `docs/deploy/secret-rotation.md`. It
   adds the colon-count assert's test to `tests/services/`.
 - PR 4b changes no doc. Its whole diff is the two rendered template comments.
 - PR 5 updates `k8s/roles/home-assistant/CLAUDE.md` and
   `k8s/roles/home-assistant/docs/platform.md` on where the Google service account
-  lives. `secrets/secret_rotation.yml` gains the added key. `docs/homelab-render.md` gains
+  lives. `secrets/secret_rotation.yml` gains the added key. `docs/deploy/homelab-render.md` gains
   the `sops-manifest-entries` check and `roundtrip`'s excluded-count assert.
 - PR 6 updates `k8s/roles/pi-peer-backup/CLAUDE.md`, *Auth*.
 - PR 7 updates `k8s/roles/authelia/CLAUDE.md`, *OIDC clients* and *Traps*, the
@@ -1745,8 +1745,8 @@ remains the gate.
   `tests/k8s/`.
 - PR 7b rewrites the header comment of qbittorrent's `secret.yaml.j2` to name the one value
   it keeps, and gives the new template its own. It adds the projected-volume test to
-  `tests/services/`. `docs/homelab-render.md` drops `GUARD_DEFERRED`'s one member.
-- `docs/secret-rotation.md` gains a paragraph per dedicated Secret: rotating its key now means
+  `tests/services/`. `docs/deploy/homelab-render.md` drops `GUARD_DEFERRED`'s one member.
+- `docs/deploy/secret-rotation.md` gains a paragraph per dedicated Secret: rotating its key now means
   rendering that one Secret.
 
 ## Complexity delta
@@ -1932,10 +1932,10 @@ remains the gate.
       removed fact drops its tags from the refusal with no edit. The named-member check
       asserts equality with that set, not with a list of tags.
     - *PR 5* removes the refusal's subject. That PR deletes the refusal, its test pair and
-      its sentence in `docs/homelab-render.md`.
+      its sentence in `docs/deploy/homelab-render.md`.
     - *Landing order.* The index makes R2 and R3 each depend only on R1, so either can land
       first. If R3's PR 5 lands before R2's PR 2, R2's PR 2 ships no refusal and its
-      sentence in `docs/homelab-render.md` is not written. If R2's PR 2 lands first, R3's
+      sentence in `docs/deploy/homelab-render.md` is not written. If R2's PR 2 lands first, R3's
       PR 5 deletes them.
 
    *Owner:* R3. *Resolution:* R3's PR 5 names the refusal among the things it deletes. R2
@@ -2357,7 +2357,7 @@ Fixed, all six:
     - Risks, Rollback, Verification and the complexity delta follow.
 - **R2-c3-2.** Confirmed. The template comment, the `assisted` tier and the 2026-04-23 date
   are as the finding says.
-    - PR 4 adds the rule to the `assisted` examples in `docs/secret-rotation.md`.
+    - PR 4 adds the rule to the `assisted` examples in `docs/deploy/secret-rotation.md`.
     - PR 4 adds a guard before mosquitto's include, with a templar test.
     - One departure from the finding: the guard counts the `:` in `mqtt_password_hash`
       itself and asserts 0, rather than counting the rendered line and asserting 1. That

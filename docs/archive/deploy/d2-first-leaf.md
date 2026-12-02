@@ -362,7 +362,7 @@ The operator accepted it on 2026-10-14, and the session merges D2.8 itself (Open
 `owner` on an entry takes one value, `flux`: Flux applies the tag. The renderer publishes it,
 and every Ansible path skips it. Every reader raises on `released`, the second value this plan
 gave the first PR of a handback, because the operator ruled on 2026-11-06 that services do not
-move back from Flux to Ansible (`docs/flux-deploy-plane.md`, *A Flux-owned service stays
+move back from Flux to Ansible (`docs/deploy/flux-deploy-plane.md`, *A Flux-owned service stays
 Flux-owned*). The later mentions of `released` and the handback in this plan record what D2
 shipped.
 
@@ -1040,7 +1040,7 @@ that D2.6d adds.
       The contract-driven tests in `test_deploy_exit_codes.py` print exit 5's meaning, and
       the hook test that holds `_REFUSALS` equal to `DEPLOY_SH_NO_VERDICT` passes with 5 in
       both. Add the `deploy.sh` callers census row (*Risks*).
-    - Edit `docs/deploying.md` for exit 5, and `.claude/skills/deploy/SKILL.md`.
+    - Edit `docs/deploy/deploying.md` for exit 5, and `.claude/skills/deploy/SKILL.md`.
 3. **D2.1c — An added Flux-born entry reaches only the readers it can move** (about 120
    lines). It needs D2.1a.
     - Record an added or removed entry that is not Ansible-owned in `changed_fields`, as
@@ -1167,8 +1167,8 @@ that D2.6d adds.
     - `tests/deploy/test_deploy_annotations.py` gains `promote.py` as a third
       emitter, in the test that holds the query to what the emitters log and in the test
       that every deploy path annotates.
-    - Edit `docs/landing.md` and `.claude/skills/land-after-merge/SKILL.md`.
-      `docs/flux-deploy-plane.md` states the handback order (*Rollback*), which later
+    - Edit `docs/deploy/landing/landing.md` and `.claude/skills/land-after-merge/SKILL.md`.
+      `docs/deploy/flux-deploy-plane.md` states the handback order (*Rollback*), which later
       handbacks and retirements reuse.
 7. **D2.4a — The two drift checks** (about 90 lines).
     - Change `manifest-prune-check.sh.j2` and `live_drift_check.py:is_server_side_applied`
@@ -1318,7 +1318,7 @@ that D2.6d adds.
     - The D1.4 workflow test in `tests/repo/` gains two assertions: the render step
       passes no `--secret-stubs`, and `check-bundle` and gitleaks run before the push step.
       Each has a red fixture.
-    - Edit `docs/flux-deploy-plane.md` for the `Removes-Object` trailer and its grammar.
+    - Edit `docs/deploy/flux-deploy-plane.md` for the `Removes-Object` trailer and its grammar.
 12. **D2.6d — The deploy-pipeline exporter and its rules** (about 260 lines). It needs D2.5,
     which writes `PROD_DIGEST`, and M1, whose rules directory and routing it joins. It lands
     before D2.7, so the first flip pages.
@@ -1342,7 +1342,7 @@ that D2.6d adds.
         - `ProdMovedOutsidePromote` fires after 15 minutes at 0, and stays silent after 10;
         - `DeployPipelineExporterAbsent` fires with the input series absent.
     - The 24-hour repeat joins M1's routing test, with a red fixture whose route omits it.
-    - Edit monitor-bridge's role `CLAUDE.md` for the family and `docs/flux-deploy-plane.md`
+    - Edit monitor-bridge's role `CLAUDE.md` for the family and `docs/deploy/flux-deploy-plane.md`
       for the three alerts and what each one means.
     - Land with `land.sh`. monitor-bridge and observability are Ansible-owned and
       denylisted, so `land.sh` deploys both.
@@ -1573,13 +1573,13 @@ later slices size against:
   changes. The fleet's `k8s_unapplied` lines stay until they are discharged or cleared, and
   they write no `hold_sha`, so other landings continue. If the full-deploy alternative
   fails partway, the services it already applied stay applied. `deploy.sh`'s last two lines
-  say what its exit means, and `docs/deploying.md`'s *Exit codes are resume points* says
+  say what its exit means, and `docs/deploy/deploying.md`'s *Exit codes are resume points* says
   where the session resumes. The lines of the services it did not reach stay in the ledger.
 - **D2.1c** reverts on its own at any time, before or after D2.7. An added entry then
   reaches every reader again, which applies more and skips nothing.
 - **D2.3's annotation** reverts with no effect on a landing. Only the board's markers for
   Flux-applied changes go.
-- **D2.7, the handback.** Two PRs, in this order, which `docs/flux-deploy-plane.md` states
+- **D2.7, the handback.** Two PRs, in this order, which `docs/deploy/flux-deploy-plane.md` states
   for every later handback and retirement:
     1. **PR H1 sets `owner: released`.** Every Ansible path still skips bento-pdf. The next
        bundle omits `flux/bento-pdf.yaml`, the root prunes the `bento-pdf` Kustomization,
@@ -1654,7 +1654,7 @@ later slices size against:
   D5.
 - **Two holds exist until D6.** The deployer's `hold_sha` and `DEPLOY_HOLD` answer for
   different roles. Mitigation: `probe.py landing` prints a line for each on every run, even
-  when one reads `none`, and `docs/landing.md` names which role each one covers.
+  when one reads `none`, and `docs/deploy/landing/landing.md` names which role each one covers.
   `DeployHoldActive` pages a standing `DEPLOY_HOLD` daily.
 - **The drill puts a known-bad commit on master** (failure class 5). Mitigation: the revert is
   prepared before D2.8 merges, and at D2 only bento-pdf waits on the hold.
@@ -1663,7 +1663,7 @@ later slices size against:
   service's templates, which prunes its objects, and removes the entry in a second PR. The
   first PR carries a `Removes-Object` trailer for each object it empties. Prune never deletes
   the claim, so deleting it after the second PR is an operator-only hand step.
-  `docs/flux-deploy-plane.md`, *Retiring a flux-owned service*, states the order.
+  `docs/deploy/flux-deploy-plane.md`, *Retiring a flux-owned service*, states the order.
 - **`promote` sees only GitHub.** A status that notification-controller cannot post reads as
   a timeout and holds. That is the safe direction.
 - **A publish refusal reads as a timeout to `land.sh`.** When a gate refuses X and no later
@@ -1737,32 +1737,32 @@ later slices size against:
   `docs/gitops-pipeline.md`'s *Broad changes* says that an added Flux-born entry reaches only
   the readers it can move.
 - D2.1b: tests in `scripts/deploy_tools/tests/` and `.claude/hooks/tests/`.
-  `docs/deploying.md`, `.claude/skills/deploy/SKILL.md`.
+  `docs/deploy/deploying.md`, `.claude/skills/deploy/SKILL.md`.
 - D2.2: tests in `ansible/roles/setup/gitops_deploy/tests/`. `docs/gitops-pipeline.md`
   gains the `flux` bucket beside `cs.k8s`, and the gitops_deploy role `CLAUDE.md`'s
   *Safety* list gains it.
 - D2.3: tests in `scripts/deploy_tools/tests/`, and the third emitter in
-  `tests/deploy/test_deploy_annotations.py`. `docs/landing.md`,
+  `tests/deploy/test_deploy_annotations.py`. `docs/deploy/landing/landing.md`,
   `.claude/skills/land-after-merge/SKILL.md`. Root `CLAUDE.md`'s *After a PR Merges* gains
-  one sentence on flux-owned services. `docs/flux-deploy-plane.md` gains the handback order.
+  one sentence on flux-owned services. `docs/deploy/flux-deploy-plane.md` gains the handback order.
 - D2.4a: tests in `ansible/roles/setup/k3s/tests/`. The k3s role's `CLAUDE.md` names the
   prune check's skip and the drift check's handback rule.
 - D2.4b: tests in `scripts/deploy_tools/tests/`, `scripts/renderer/tests/`,
   `scripts/diagnostics/tests/` and `scripts/docs/tests/`. The render_records role's
   `CLAUDE.md` says the list leaves out flux-owned services.
 - D2.5: tests in `scripts/deploy_tools/tests/`, and the D1.4 workflow test in
-  `tests/repo/`. `docs/flux-deploy-plane.md` gains verification of T over its
+  `tests/repo/`. `docs/deploy/flux-deploy-plane.md` gains verification of T over its
   changed set, the `failed=` hold, its way out, the revert rule and its disabled flag,
-  `PROD_DIGEST`, and the sources `probe.py landing` reads. `docs/landing.md` shows both
+  `PROD_DIGEST`, and the sources `probe.py landing` reads. `docs/deploy/landing/landing.md` shows both
   hold lines.
 - D2.6b, D2.6c: tests in `scripts/renderer/tests/` and `scripts/deploy_tools/tests/`, and
-  the D1.4 workflow test in `tests/repo/`. `docs/flux-deploy-plane.md` gains the
+  the D1.4 workflow test in `tests/repo/`. `docs/deploy/flux-deploy-plane.md` gains the
   render mode, the bundle layout, `digests.json` and its footprint rules, `SHARED_KINDS`,
   the reserved names, the census, the three gates, the object-loss check and the
   `Removes-Object` trailer.
 - D2.6d: tests in monitor-bridge's `tests/`, the promtool test file beside M1's, and M1's
   routing test. monitor-bridge's role `CLAUDE.md` names the family and its token, and
-  `docs/flux-deploy-plane.md` names the three alerts. `secrets/secret_rotation.yml` gains
+  `docs/deploy/flux-deploy-plane.md` names the three alerts. `secrets/secret_rotation.yml` gains
   the token through `secret_rotation.py sync`.
 - D2.7: `k8s/roles/bento-pdf/CLAUDE.md` says Flux owns it. Its generated
   `## At a glance` block regenerates through the `regen-role-glance` hook, and D2.4b's
@@ -2074,7 +2074,7 @@ refuted, and only its citation is corrected.
   then the removal of `owner` once the Kustomization reads `NotFound`. `land_lib/merge.py`
   refuses to merge the second while the Kustomization exists, with a test that it never
   reaches `deploy.sh`. *Rollback* states plainly that a hand merge bypasses the refusal,
-  and why the play reads no Kustomization. `docs/flux-deploy-plane.md` carries the order.
+  and why the play reads no Kustomization. `docs/deploy/flux-deploy-plane.md` carries the order.
   Open question 7 requests the C4 wording.
 - **D2-R10-03 (high): an `owner`-only edit deployed pihole, uptime-kuma and
   monitor-bridge.** Confirmed: `containers.py:reader_paths` keeps every hit whose

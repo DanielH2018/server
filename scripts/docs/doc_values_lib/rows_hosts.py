@@ -29,12 +29,12 @@ VALUES = rows(
     {
         "scripts/diagnostics/probe_lib/health_rollout.py": [
             (
-                "docs/deploying.md",
+                "docs/deploy/deploying.md",
                 r"a (\d+)-second restart window",
                 constant("RECENT_RESTART_SECONDS"),
             ),
             (
-                "docs/claude-tooling.md",
+                "docs/claude/claude-tooling.md",
                 r"restarted in the last (\d+)s\.",
                 constant("RECENT_RESTART_SECONDS"),
             ),

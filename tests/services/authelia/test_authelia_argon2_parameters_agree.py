@@ -2,7 +2,7 @@
 
 `k8s/roles/authelia/templates/config-secret.yaml.j2` renders the parameters the running portal
 uses to MINT a digest (its own password reset). The rotation procedure in
-`docs/secret-rotation.md` mints the digests that actually land in the users database, in a
+`docs/deploy/secret-rotation.md` mints the digests that actually land in the users database, in a
 throwaway pod, with the same numbers spelled as CLI flags. Drift between them is invisible by construction: Authelia reads the
 algorithm and parameters back off each stored digest's own `$argon2id$` PHC prefix
 (`crypt.Decode`, `file_user_provider_database.go` at v4.39.21), so a login succeeds whatever
@@ -36,7 +36,7 @@ from _k8s_render import rendered_docs
 from lib import yaml_fast
 from secrets_mgmt.cluster_vars import ARGON2_DIGEST, ARGON2_PARAMETERS
 
-ROTATION_DOC = REPO / "docs" / "secret-rotation.md"
+ROTATION_DOC = REPO / "docs" / "deploy/secret-rotation.md"
 
 # The mapping is not identity: a reader could accept `--salt-size 32` against `key_length: 32`.
 FLAG_TO_CONFIG_KEY = {
@@ -273,7 +273,7 @@ def hash_commands():
         f"expected one mint command in {ROTATION_DOC}, found {len(found)}, so the flags that "
         "mint the stored digests are no longer checked against the config"
     )
-    return {"docs/secret-rotation.md": found[0]}
+    return {"docs/deploy/secret-rotation.md": found[0]}
 
 
 def test_the_rendered_variant_is_the_long_spelling(rendered_argon2):

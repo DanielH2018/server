@@ -14,7 +14,7 @@ Accepted. The operator ruled on 2026-11-20, on
 [#8511](https://github.com/DanielH2018/server/issues/8511), with the B2 half resting on a
 premise the source reading could not confirm: that B2 accepts Longhorn's version-less delete
 of a locked version. Step 1 of
-[Bucket immutability](../longhorn-backup-tiering.md#bucket-immutability-adr-0041) ran a real
+[Bucket immutability](background/longhorn-backup-tiering.md#bucket-immutability-adr-0041) ran a real
 Longhorn backup and backup deletion against a lock-enabled scratch bucket on 2026-11-21
 ([#9699](https://github.com/DanielH2018/server/issues/9699#issuecomment-7065073692)). The
 premise held, but the step also showed that the first draft's bucket default retention fails

@@ -20,7 +20,7 @@ from lib.proc_testing import run
 
 from lib.repo_paths import REPO as _REPO
 
-_RUNBOOK = _REPO / "docs" / "k3s-upgrade.md"
+_RUNBOOK = _REPO / "docs" / "recovery/upgrades/k3s-upgrade.md"
 
 
 def _volume(name: str, robustness: str, state: str = "attached") -> dict:
@@ -231,7 +231,7 @@ def test_the_exit_codes_are_the_gate_positions():
 
 
 def test_the_runbook_calls_the_script_and_it_runs():
-    """`docs/k3s-upgrade.md` must name this entry point, and the entry point must import.
+    """`docs/recovery/upgrades/k3s-upgrade.md` must name this entry point, and the entry point must import.
 
     `test_documented_paths_exist.py` only sees a `file:line` citation, so a bare path in the
     runbook is invisible to it. Running the script with a bad flag exercises its imports

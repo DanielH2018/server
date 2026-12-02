@@ -734,8 +734,8 @@ step is **operator-only**, and the order keeps a working key in `sops-age` throu
 4. Remove the old entry from `sops-age` and the old private half from the password manager.
 
 The registry in `secrets/secret_rotation.yml` does not track the key, because
-`registry_drift` would report its row as stale. `docs/secret-rotation.md` carries the
-procedure, and `docs/break-glass.md` lists the key in its recovery kit.
+`registry_drift` would report its row as stale. `docs/deploy/secret-rotation.md` carries the
+procedure, and `docs/recovery/break-glass.md` lists the key in its recovery kit.
 
 ### Rotating a value read by both planes (D3.4)
 
@@ -783,8 +783,8 @@ procedure, and `docs/break-glass.md` lists the key in its recovery kit.
   scripts/deploy_tools/promote.py            the timeout hop
   scripts/deploy_tools/land_lib/             land-wait covers cluster-vars
   .claude/skills/add-secret/SKILL.md         the operator's write step for a cluster key
-  docs/secret-rotation.md                    cluster file, and cluster key rotation
-  docs/break-glass.md                        recovery kit gains the cluster age key
+  docs/deploy/secret-rotation.md                    cluster file, and cluster key rotation
+  docs/recovery/break-glass.md                        recovery kit gains the cluster age key
 + docs/adr/<next free>-...md                 amends ADR-0003 (operator-only approval)
   inventory/host_vars/daniel-box.yml peanut: owner: flux   (PR D3.6 only)
 ```
@@ -971,9 +971,9 @@ procedure, and `docs/break-glass.md` lists the key in its recovery kit.
       stops before the PR and hands `write` to the operator. The skill lists the stores
       from *What one secret costs*, so the author knows before starting which ones the
       secret touches.
-    - Edit `docs/secret-rotation.md`: the cluster file, and the cluster key rotation
+    - Edit `docs/deploy/secret-rotation.md`: the cluster file, and the cluster key rotation
       procedure under *Design*, marked **operator-only**.
-    - Add the cluster age key to the recovery kit in `docs/break-glass.md`: where its private
+    - Add the cluster age key to the recovery kit in `docs/recovery/break-glass.md`: where its private
       half lives, that the cluster needs it only as `sops-age`, and that a lost key is
       replaced by the rotation procedure from any host that decrypts `secrets.yml`.
 10. **D3.5 — Evidence before the cutover (operator-only, no PR).** For `peanut-secrets` and
@@ -1179,7 +1179,7 @@ kubectl -n flux-system get kustomizations.kustomize.toolkit.fluxcd.io bento-pdf 
   in git and every published `sha-<sha>` artifact holds a copy of the cluster file and of
   each cluster manifest. A suspected compromise also needs every key that
   `cluster-vars.source` lists rotated (**operator-only**), the manifest-held keys included,
-  and its consumers redeployed. `docs/secret-rotation.md` and `docs/break-glass.md` state
+  and its consumers redeployed. `docs/deploy/secret-rotation.md` and `docs/recovery/break-glass.md` state
   that distinction in D3.4.
 - **Every substituting tag depends on decryption.** A secret placeholder puts a tag behind
   `cluster-vars`, so a broken `sops-age` stops every substituting flux-owned tag from
@@ -1202,7 +1202,7 @@ kubectl -n flux-system get kustomizations.kustomize.toolkit.fluxcd.io bento-pdf 
 - **A data-key rotation restarts every reader.** `sops rotate` on `secrets.yml` re-encrypts
   every value, so every `.source` hash moves and each flux-owned pod that reads a secret
   restarts in one revision. That happened once in the last 20 commits. Mitigation:
-  `docs/secret-rotation.md` schedules a data-key rotation in the weekly maintenance window,
+  `docs/deploy/secret-rotation.md` schedules a data-key rotation in the weekly maintenance window,
   and the `.source` diff shows the count of affected keys in review.
 - **A hand-edited cluster file passes every name and hash assertion** (failure class 2).
   `check` reads names and hashes, which stand in for "the file decrypts". Deleting a value
@@ -1274,25 +1274,25 @@ kubectl -n flux-system get kustomizations.kustomize.toolkit.fluxcd.io bento-pdf 
 - D3.2b: tests in `scripts/secrets_mgmt/tests/` and `hosts/tests/`.
   `secret-rotate.sh.j2`'s header comment and its PR body, which says the diff is the secrets
   file and the registry, name the three cluster paths. A search of
-  `docs/host-baseline-record.md`, `docs/secret-rotation.md` and the `initial_setup` role's
+  `docs/hosts/host-baseline-record.md`, `docs/deploy/secret-rotation.md` and the `initial_setup` role's
   `CLAUDE.md` for `TRACKED` finds no other record of the cron's file list.
 - D3.2c: the test that runs `check` on the tree, in `scripts/secrets_mgmt/tests/`. The
   `CLAUDE.md` *Secrets Management* section gains one sentence on the cluster file.
 - D3.2d: tests in `scripts/secrets_mgmt/tests/`, and the named member in
   `tests/services/test_authelia_argon2_parameters_agree.py`.
-  `docs/secret-rotation.md` gains one sentence: `write` refuses a malformed or duplicated
+  `docs/deploy/secret-rotation.md` gains one sentence: `write` refuses a malformed or duplicated
   `_argon2` digest and a `:` in `mqtt_password_hash`, and names the key only.
 - D3.3a: tests in `scripts/renderer/tests/` and `scripts/deploy_tools/tests/`.
-  `docs/flux-deploy-plane.md` gains the `cluster-vars` kind and `--shared-only`.
+  `docs/deploy/flux-deploy-plane.md` gains the `cluster-vars` kind and `--shared-only`.
 - D3.3b: tests in `scripts/renderer/tests/` and `scripts/deploy_tools/tests/`.
-  `docs/flux-deploy-plane.md` gains the substitution predicate and the `cluster-vars` edge.
-- D3.3c: tests in `scripts/renderer/tests/`. `docs/flux-deploy-plane.md` gains
+  `docs/deploy/flux-deploy-plane.md` gains the substitution predicate and the `cluster-vars` edge.
+- D3.3c: tests in `scripts/renderer/tests/`. `docs/deploy/flux-deploy-plane.md` gains
   `checksum/restart` and the SOPS manifest path.
 - D3.3d: `.github/workflows/ci.yml` gains the `sops-manifest-type-proof` job, with its
   fixture tree beside the `cluster_vars.py` tests in `scripts/secrets_mgmt/tests/`.
-  `docs/flux-deploy-plane.md` records the measured result on the SOPS manifest path, and
+  `docs/deploy/flux-deploy-plane.md` records the measured result on the SOPS manifest path, and
   which remedy applies if the job ever goes red.
-- D3.4: `docs/secret-rotation.md`, `docs/break-glass.md`,
+- D3.4: `docs/deploy/secret-rotation.md`, `docs/recovery/break-glass.md`,
   `.claude/skills/add-secret/SKILL.md`, and tests in `scripts/secrets_mgmt/tests/` and
   `scripts/deploy_tools/tests/`.
 - D3.6: `k8s/roles/peanut/CLAUDE.md`.
@@ -1377,7 +1377,7 @@ kubectl -n flux-system get kustomizations.kustomize.toolkit.fluxcd.io bento-pdf 
     - A refused character or `{{`: rotate the value to one that complies, and redeploy its
       consumers through Ansible.
     - A `:` in `mqtt_password_hash`: store only the part after the first `:` of the
-      `mosquitto_passwd` line, R2's rule in `docs/secret-rotation.md`. The rendered
+      `mosquitto_passwd` line, R2's rule in `docs/deploy/secret-rotation.md`. The rendered
       password file keeps the same `user:hash` line, before R2's PR 4 through the
       template's split and after it through the stored value.
     - A malformed or duplicated `_argon2` digest: mint it again with R3's procedure, which
@@ -1491,7 +1491,7 @@ that belong to D2, D4, D5, R2, H1, H7, R4 and contracts.md went to them as cross
   runbooks create `homelab-cluster-vars` by hand.** Fixed for D3's share. D3.4 adds the
   operator-only rotation procedure. It rests on `Decryptor.ImportKeys`, which imports every
   `.agekey` entry, read through `gh` at kustomize-controller v1.9.6. `check` reads the
-  recipient from the creation rule, so rotation needs no code change. `docs/break-glass.md`
+  recipient from the creation rule, so rotation needs no code change. `docs/recovery/break-glass.md`
   gains a recovery-kit item. The registry does not track the key, because
   `secret_registry.py:registry_drift` reports a row with no `secrets.yml` key as stale.
   *Bootstrap material* says that only `sops-age` is made by hand.

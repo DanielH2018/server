@@ -42,7 +42,7 @@ REVISION_ANNOTATION = "org.opencontainers.image.revision"
 # The Flux kinds an operator suspends: each Kustomization and the root's source.
 SUSPENDABLE_KINDS = "kustomizations.kustomize.toolkit.fluxcd.io,ocirepositories.source.toolkit.fluxcd.io"
 
-# A break-glass annotation makes kustomize-controller skip the object; docs/k3s-upgrade.md names it
+# A break-glass annotation makes kustomize-controller skip the object; docs/recovery/upgrades/k3s-upgrade.md names it
 # for CoreDNS.
 RECONCILE_ANNOTATION = "kustomize.toolkit.fluxcd.io/reconcile"
 RECONCILE_DISABLED = "disabled"
@@ -288,7 +288,7 @@ def hold_cause(value: str | None) -> str:
         what = "verify left no verdict" if names == "unverified" else f"{names} failed"
         return (
             f"   cause: stateful, {what} and prod was not reset. Follow the hold's "
-            "Discord post and docs/volume-snapshot-drills.md"
+            "Discord post and docs/recovery/drills/volume-snapshot-drills.md"
         )
     if not rest.startswith("suspended-changed="):
         return ""

@@ -26,7 +26,7 @@ while the role file stays put. That scan matches the key at any indent, as YAML 
 `hosts/<host>/vars.yml`. A `-e` passed at run time is outside its reach.
 
 There is no bypass. The plan is docs/archive/host/h1-cluster-config-to-flux.md,
-*CI checks on the pins*, and docs/landing.md says what to do with a refused PR.
+*CI checks on the pins*, and docs/deploy/landing/landing.md says what to do with a refused PR.
 
 - **A k3s downgrade.** `k3s_version` is a forward-only pin of its own kind (H6.3c). A decrease
   is refused unless `k3s_downgrade_acknowledged` in the same file equals the new pin, and a
@@ -186,7 +186,7 @@ def k3s_problems(old: str | None, new: str | None, ack: str | None) -> list[str]
         return [
             f"{K3S_DEFAULTS}: {K3S_KEY} decreases from {old} to {new}. SUC's upgrade.sh "
             f"refuses an older binary, so set {K3S_ACK_KEY}: {new} in the same "
-            "file after the hand downgrade (docs/k3s-upgrade.md, Rollback)"
+            "file after the hand downgrade (docs/recovery/upgrades/k3s-upgrade.md, Rollback)"
         ]
     if ack is not None:
         return [

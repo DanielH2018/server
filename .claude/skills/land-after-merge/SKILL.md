@@ -8,7 +8,7 @@ The procedure `CLAUDE.md` → *After a PR Merges — Pull, Deploy, Verify* point
 owns the two things that must stay resident — the standing directive that a merge is followed
 through without asking, and the *When to wait* list. This skill owns the invocation. The
 reasoning behind every rule below, and the incident that put it there, is
-[`docs/landing.md`](../../../docs/landing.md).
+[`docs/deploy/landing/landing.md`](../../../docs/deploy/landing/landing.md).
 
 ## The invocation
 
@@ -23,13 +23,13 @@ commit, waits on the promotion that applies it, gates the health, and prints the
 `VERDICT:` line. `--detach` names its own logfile, forks into it and returns. `cc-wait land <n>`
 is the wait: it prints the landing's `VERDICT:` line and exits with the landing's own code.
 `land.sh` arms no PR for GitHub's auto-merge. Its direct merge is pinned to the head SHA it
-checked, which auto-merge cannot do (`docs/landing.md` has the detail).
+checked, which auto-merge cannot do (`docs/deploy/landing/landing.md` has the detail).
 
 **A checkout that does not follow master needs no extra flag.** A landing that finds its
 own landing code older than master's re-runs itself from a detached checkout of
 `origin/master`, which it adds under `~/.cache/homelab/land-fresh/` and removes when the landing ends. Its log says
 so in one `land:` line, and the verdict is that checkout's landing's. `--fresh` forces the
-same checkout from the start and is never required (`docs/landing.md`, *Before the merge, a
+same checkout from the start and is never required (`docs/deploy/landing/landing.md`, *Before the merge, a
 stale checkout re-runs the landing from a fresh one without asking*).
 
 **Do not arm auto-merge.** Ruleset 27167149 lets only the admin role and Renovate update
@@ -148,7 +148,7 @@ The `VERDICT:` line is the last line of the log. The line above it,
 carries the same outcome as logfmt for a script to read. `hold_sha` and `hold_owner` (`own`,
 `other` or `unattributed`) are set beside cause `promote-held`, and `merge` is the whole
 merge commit. `next` is the next action as one token, the landing's row of
-`land_lib/outcome.py:NEXT`, and `cc-wait land` ends its line with it. `docs/landing.md`,
+`land_lib/outcome.py:NEXT`, and `cc-wait land` ends its line with it. `docs/deploy/landing/landing.md`,
 *The `LAND-RESULT:` line*, has each field. `land.sh --help` lists the closed vocabulary;
 `land_lib/outcome.py:Verdict` is where it is defined. Seven of them need a decision from you:
 
@@ -184,7 +184,7 @@ on to the host wait.
 
 A PR that changes `cluster-vars.sops.env` or `cluster-vars.source` waits on promotion too,
 for the `cluster-vars` Kustomization and every Kustomization that depends on it
-(`docs/landing.md`, *Every landing waits on promotion*).
+(`docs/deploy/landing/landing.md`, *Every landing waits on promotion*).
 
 Every `deploy-failed`, and every give-up
 (`merge-timeout`, `ci-red`, `ci-timeout`, `merge-conflict`, `pr-ci-red`), deployed
@@ -201,7 +201,7 @@ reaped, not failed.** Re-run the same command.
 Every measurement and incident behind the rules above, because they are read once and then
 acted on rather than needed in every session: the merge and CI wait mechanics, the stale-tree
 retry arithmetic, the Pi's own deploy, the four shapes that need a hand, the annotation's
-fields and the Landings board. All of it is in [`docs/landing.md`](../../../docs/landing.md).
+fields and the Landings board. All of it is in [`docs/deploy/landing/landing.md`](../../../docs/deploy/landing/landing.md).
 
 ## Before you start, and when to stop
 

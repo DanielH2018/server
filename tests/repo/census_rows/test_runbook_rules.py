@@ -26,9 +26,9 @@ from _runbook_rule import (
     proof_problems,
 )
 
-FLUX = "docs/flux-deploy-plane.md"
-SNAPSHOT_DRILLS = "docs/volume-snapshot-drills.md"
-BREAK_GLASS = "docs/break-glass.md"
+FLUX = "docs/deploy/flux-deploy-plane.md"
+SNAPSHOT_DRILLS = "docs/recovery/drills/volume-snapshot-drills.md"
+BREAK_GLASS = "docs/recovery/break-glass.md"
 
 RECOVERY = "## Recovering Flux by hand"
 UPGRADE = "### A broken controller upgrade"

@@ -140,7 +140,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Hosts whose homelab-updater wrote homelab_host_reconcile_ok 0 on its last run. HostReconcileFailed pages one after 15 minutes; docs/host-packages.md is the runbook.",
+      "description": "Hosts whose homelab-updater wrote homelab_host_reconcile_ok 0 on its last run. HostReconcileFailed pages one after 15 minutes; docs/deploy/host-packages.md is the runbook.",
       "fieldConfig": {
         "defaults": {
           "color": {

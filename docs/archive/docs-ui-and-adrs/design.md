@@ -63,8 +63,8 @@ alternative is getting the repo into a pod.
 `mkdocs.yml` sets `docs_dir: docs` and builds its navigation over the existing `docs/*.md` files
 in place.
 
-Moving them would break every reference to `docs/secret-rotation.md`,
-`docs/claude-shell-permissions.md` and their siblings across CLAUDE.md, the role documentation,
+Moving them would break every reference to `docs/deploy/secret-rotation.md`,
+`docs/claude/claude-shell-permissions.md` and their siblings across CLAUDE.md, the role documentation,
 and the skills — dozens of links, broken to satisfy a navigation tree. The navigation can point
 at files where they are.
 

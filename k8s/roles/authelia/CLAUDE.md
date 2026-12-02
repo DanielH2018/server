@@ -2,8 +2,8 @@
 
 Authelia guards most public routes as a Traefik forward-auth middleware. The second factors, the
 redis incident, the notifier's history and the OIDC derivations are in
-`docs/authelia-sessions-and-crowdsec-init.md`; the CrowdSec seeding containers are in
-`docs/crowdsec-waf-record.md`.
+`docs/edge/authelia-sessions-and-crowdsec-init.md`; the CrowdSec seeding containers are in
+`docs/edge/crowdsec-waf-record.md`.
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
@@ -96,7 +96,7 @@ connector suddenly needing a fresh sign-in, not as silent access for the whole l
 - `authelia_k8s_vault_mcp_client: false` suspends every grant once it lands. The OAuth2 sessions
   stay in Authelia's storage, so they work again when the switch is turned back on. Leaving it
   off past the 7d idle lifespan also revokes them.
-- Rotating `authelia_oidc_hmac_secret` (`docs/secret-rotation.md`) revokes permanently: every
+- Rotating `authelia_oidc_hmac_secret` (`docs/deploy/secret-rotation.md`) revokes permanently: every
   refresh token stops verifying. It costs little, because grafana and headlamp hold no refresh
   token: each lists only the `authorization_code` grant, and neither requests `offline_access`.
 
@@ -183,7 +183,7 @@ the container in `templates/deployment.yaml.j2`. ENFORCED:
 - **Rotating a password means minting its digest too.** The template reads each user's digest
   from SOPS, `authelia_password_argon2` and its two siblings, never the plaintext. So
   `sops set authelia_password` plus an ordinary deploy changes nothing while the recap reads
-  green. The operator-only procedure is *Authelia user passwords* in `docs/secret-rotation.md`.
+  green. The operator-only procedure is *Authelia user passwords* in `docs/deploy/secret-rotation.md`.
 - **`cluster_vars.py write` refuses a bad digest before it reaches the cluster.** It requires
   each of the three `_argon2` keys to be the hashing block's argon2id PHC form, and no two to be
   equal. A bad digest locks every user out of SSO. The refusal names the key and never the value.
@@ -195,7 +195,7 @@ the container in `templates/deployment.yaml.j2`. ENFORCED:
   a merged change reaches the cluster when `promote` publishes and verifies the next bundle.
   A rotation
   lands without `--tags`, as
-  step 4 of *Authelia user passwords* in `docs/secret-rotation.md` describes.
+  step 4 of *Authelia user passwords* in `docs/deploy/secret-rotation.md` describes.
 - **The hashing block must render the nested form with `variant: argon2id`** — the legacy flat form
   multiplied `memory` by 1024 and passed validation silently (#1621). ENFORCED:
   `tests/services/authelia/test_authelia_config_schema.py`.

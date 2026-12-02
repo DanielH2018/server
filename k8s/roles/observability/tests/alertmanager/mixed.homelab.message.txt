@@ -7,7 +7,7 @@ Started <t:1792850580:R>
 **CRITICAL** longhorn: volume sonarr-config is degraded.
 sonarr-config has fewer healthy replicas than it asks for. Read `kubectl -n longhorn-system get volumes.longhorn.io` for its robustness.
 Started <t:1792850730:R>
-Runbook: https://docs.example.com/longhorn-disaster-recovery/
+Runbook: https://docs.example.com/recovery/longhorn-disaster-recovery/
 
 Karma: https://karma.daniel-hunter.com/?q=alertname%3DLonghornVolumeDegraded&q=service%3Dlonghorn
 

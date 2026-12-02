@@ -136,7 +136,7 @@ This resolves H6's *Open questions* 4. H7 adds no agent-scoped token, for three 
 - The server token would still join agents, so an agent token in SOPS would add a
   credential without removing one.
 - The rebuild path already has the operator present to supply the token from
-  `docs/break-glass.md` item 2.
+  `docs/recovery/break-glass.md` item 2.
 
 The token stays out of band, in the agent installer's env file. A later slice may still add
 an agent token, inside an operator-attended window, with the env file as its rollback.
@@ -177,12 +177,12 @@ because every open branch conflicts with it.
   first.
 - **A failing `postinst` wedges every apt run on that host,** unattended-upgrades included.
   The updater holds the host, and the way out needs root, so it is operator-only.
-  `docs/host-packages.md` has the procedure.
+  `docs/deploy/host-packages.md` has the procedure.
 - **The signing key is root-equivalent on every host,** so only the LAN builder holds it.
   A compromised merge path reaches every host, the Pi included, as ADR-0021 records.
 - **A hand edit to a shipped file is reverted on the next version.** `dpkg --verify`
   reports it in between.
-- **The setup roles' bring-up sections are superseded.** `docs/host-packages.md` and
+- **The setup roles' bring-up sections are superseded.** `docs/deploy/host-packages.md` and
   `ansible/README.md` hold the bring-up procedure. The deployer's role doc is archived as
   `docs/archive/gitops-deploy-role.md`, and the deleted roles' docs stay in git history.
 - **Reversing this decision is a rewrite.** The setup roles are deleted, not parked. A
@@ -229,7 +229,7 @@ Each note names which of slices H7.53 to H7.57 removed the statements it marks a
   and `homelab-checkout-sync` and the builder's own package take those places.
 - **[ADR-0022](0022-the-cluster-decrypts-its-own-file-with-its-own-key.md).** It cites
   `ansible/roles/setup/sops_setup/CLAUDE.md` for the recipient runbook, which H7.55 deleted.
-  The header of `secrets/.sops.yaml` and `docs/secret-rotation.md` carry the runbook. Both
+  The header of `secrets/.sops.yaml` and `docs/deploy/secret-rotation.md` carry the runbook. Both
   decryption decisions stand.
 
 ### ADR-0017 is superseded

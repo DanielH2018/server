@@ -52,7 +52,7 @@ subjects: the ServiceAccount, and the `headlamp_k8s_oidc_group` Group. They are 
 
 `headlamp_k8s_oidc_enabled: true` since 2026-09-10. Three pieces are live: the API server's
 trust in Authelia (`hosts/components/k3s-server/`), the Authelia client, and these defaults.
-`docs/headlamp-oidc-and-plugins.md` carries the measurements each rule below came from.
+`docs/services/headlamp-oidc-and-plugins.md` carries the measurements each rule below came from.
 
 - **This switch is not independently safe to flip.** It depends on state in the `homelab-daniel-box`
   package (`hosts/components/k3s-server/`), which the k8s deploy play never runs. Turning
@@ -83,7 +83,7 @@ trust in Authelia (`hosts/components/k3s-server/`), the Authelia client, and the
 
 ## Plugins
 
-`docs/headlamp-oidc-and-plugins.md` is the full account. Three rules stay here:
+`docs/services/headlamp-oidc-and-plugins.md` is the full account. Three rules stay here:
 
 - **The image bundles the Prometheus plugin.** Read `GET /plugins` on the live pod before
   adding one; the first cut of this role installed a second copy of a plugin already shipped.

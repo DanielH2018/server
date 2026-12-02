@@ -181,7 +181,7 @@ K3S_DOWNLOAD_ROWS = (
             name="ci-k3s-download-job-takes-a-runner-only-when-the-build-has-work",
             reason=(
                 "A job that only skips its steps still holds one of the account's 20 runner "
-                "slots (docs/ci-throughput.md). The job runs on a dispatch, or when the build "
+                "slots (docs/deploy/ci/ci-throughput.md). The job runs on a dispatch, or when the build "
                 "succeeded and its `run-cases` output says a render or a case input changed."
             ),
             offence=judge(_runner_problems),

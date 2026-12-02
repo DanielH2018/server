@@ -42,7 +42,7 @@ gone, and only git history has it; `containers/n8n/data` is on disk.
   cold pull inside the 600s rollout budget. Pinning both to daniel-box with a required
   affinity would close that gap, at the cost of no failover while daniel-box is down; that
   is an operator choice this role has not made. `defaults/main.yml` has the measurements, and
-  `docs/flux-deploy-plane.md`, *The pre-pull Job*, has the mechanism.
+  `docs/deploy/flux-deploy-plane.md`, *The pre-pull Job*, has the mechanism.
 - **Its builds and checks.** The `images` job builds both images, and the Kustomization's
   `wait` holds the rollout. The `n8n-verify` Job runs the broker-isolation probe.
 - **Base images:** each Dockerfile is `FROM` the upstream `:stable` channel tag with a digest
@@ -101,7 +101,7 @@ them break at run time — the same class of state as the encryption key above.
 
 Listing them is an operator's job, in **Settings → Community nodes**; a session cannot, because
 `kubectl exec` is refused to the read-only ServiceAccount and n8n's owner login sits on top of
-Authelia. `docs/n8n-community-packages.md` has the whole account.
+Authelia. `docs/services/n8n-community-packages.md` has the whole account.
 
 ## Every digest bump appends a row to `base-pin-history.tsv`
 

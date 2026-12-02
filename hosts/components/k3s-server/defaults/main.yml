@@ -79,7 +79,7 @@ k3s_system_slice_cpu_weight: 1000
 # The limits: MemoryLow picks the reclaim victim and creates no MemAvailable, so fleet anon past
 # its 2G swap share still breaks the 8 GiB floor; and it does not steer the OOM killer. No size
 # here holds the floor with the fleet at its cap, and the doc below names the open re-ruling.
-# docs/claude-code-rc-caps.md has the derivation. No MemoryMin: a hard floor turns fleet pressure
+# docs/claude/sessions/claude-code-rc-caps.md has the derivation. No MemoryMin: a hard floor turns fleet pressure
 # into a global OOM. Measured on daniel-box on 2026-11-22:
 #   kubepods.slice: cAdvisor's 14-day rss peak 9.2 GiB + kernel 0.8 = 10.0 -> 10G.
 k3s_kubepods_memory_low: 10G

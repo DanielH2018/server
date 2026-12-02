@@ -25,10 +25,10 @@ shared conventions.
   service down briefly.
 - **The `bazarr-snapshot` Job snapshots `bazarr-config` before each revision applies**.
   The bazarr Kustomization depends on `bazarr-snapshot`, so a revision applies only
-  after the snapshot is ready; `docs/flux-deploy-plane.md` lists the Job's checks. A failed
+  after the snapshot is ready; `docs/deploy/flux-deploy-plane.md` lists the Job's checks. A failed
   revision that changes bazarr writes the stateful hold, and `promote` does not reset `prod`,
   because the failed image may already have migrated the database. Nothing reverts the claim
-  on its own: the operator follows the revert runbook in `docs/volume-snapshot-drills.md`.
+  on its own: the operator follows the revert runbook in `docs/recovery/drills/volume-snapshot-drills.md`.
   `k8s_autodeploy: true` still lets Renovate automerge the image bump, which is safe because a
   bad swap can be reverted to the snapshot.
 - **`media-data` is neither snapshotted nor reverted** (`k8s_autodeploy_unreverted_claims`). It

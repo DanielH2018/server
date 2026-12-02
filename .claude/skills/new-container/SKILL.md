@@ -13,7 +13,7 @@ The Pi's Docker services are one Compose project, `homelab`, which the `homelab-
 host package installs and `homelab-compose.service` runs. There is no Ansible role for
 them: H5.12 deleted `ansible/roles/containers/`. The design is
 `docs/archive/host/h5-pi-compose.md`, and the package mechanics are
-`docs/host-packages.md`.
+`docs/deploy/host-packages.md`.
 
 **First, ask:** is this an existing image pulled from a registry, or a custom build? Every Pi
 service pulls a digest-pinned image, and no service has built one through the package. For a

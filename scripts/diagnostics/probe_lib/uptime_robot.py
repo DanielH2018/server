@@ -1,7 +1,7 @@
 """`probe.py uptime-robot` — do the Uptime Robot monitors the docs name still exist and run?
 
 The monitors were created by hand in the Uptime Robot console, and
-`docs/uptime-robot-monitors.md` is the only record of them. A monitor deleted or paused there
+`docs/monitoring/alerting/uptime-robot-monitors.md` is the only record of them. A monitor deleted or paused there
 leaves no trace in git: `803270234`, the disaster-recovery backstop two runbooks named, was
 deleted at a time nothing recorded. This reads the account's monitors back through
 Uptime Robot's API and fails when a documented id is missing or paused.
@@ -24,7 +24,7 @@ from diagnostics.probe_lib import core
 
 from lib.repo_paths import REPO
 
-DOC = REPO / "docs" / "uptime-robot-monitors.md"
+DOC = REPO / "docs" / "monitoring/alerting/uptime-robot-monitors.md"
 
 # One row of the *What is configured* table: `| name | `id` | `url` | `keyword` must exist |`.
 _ROW = re.compile(

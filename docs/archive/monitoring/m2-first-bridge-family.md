@@ -598,7 +598,7 @@ mutes this family today.
   gate bans daniel-pi at the edge for its run, and its task "Wait for the edge bouncer to pull
   after the ban" polls for 120s. The plugin stall that file's header describes can leave the
   bouncer without a pull for ten minutes, which fails the gate and the landing.
-  `docs/crowdsec-waf-record.md` records the gate failing a deploy on 2026-09-27. A comment is
+  `docs/edge/crowdsec-waf-record.md` records the gate failing a deploy on 2026-09-27. A comment is
   not worth that. M6's B6 batch rewrites the AppSec check's script and deploys `crowdsec`
   anyway, so the comment moves there (a cross-slice note to M6). PR 4a, which makes the
   comment stale, files it with `findings.py open` so that it stays tracked until then.
@@ -681,8 +681,8 @@ one-commit rule, and the bound is stated under PR 4a.
   docstrings of `checks/cluster.py` and `verdicts/cluster.py`, and the docstrings in
   `checks/host_thermal.py`, `checks/service.py`, `checks/storage.py` and
   `verdicts/host_smart.py`.
-- Remove the family's Kubernetes rows from `docs/monitor-bridge-checks.md`, and update
-  `docs/monitor-bridge-internals.md` for the renamed row and its `startup_grace` gate.
+- Remove the family's Kubernetes rows from `docs/monitoring/observability/monitor-bridge-checks.md`, and update
+  `docs/monitoring/observability/monitor-bridge-internals.md` for the renamed row and its `startup_grace` gate.
 - File the stale comment in `crowdsec-appsec-verify.sh.j2` with `findings.py open`. PR 2 says
   why this PR does not edit it.
 - **Deploy.** The default `land.sh` flow deploys `observability`, `uptime-kuma` and
@@ -989,7 +989,7 @@ is shown to come from a Prometheus that answered:
       `k3s Workload Health`.
     - `test_kuma_discord_template.py` and `test_kuma_email_template.py` keep
       `k3s Workload Health`, because there it is only sample payload text.
-    - `docs/monitor-bridge-checks.md` and `docs/monitor-bridge-internals.md` change as PR 4a
+    - `docs/monitoring/observability/monitor-bridge-checks.md` and `docs/monitoring/observability/monitor-bridge-internals.md` change as PR 4a
       lists. The `regen-doc-fragments` hook rewrites
       `docs/assets/generated/fragments/bridge-thresholds.md`, `bridge-checks.md` and
       `bridge-gate-sets.md`, and all three are committed with the PR. The gate-sets fragment

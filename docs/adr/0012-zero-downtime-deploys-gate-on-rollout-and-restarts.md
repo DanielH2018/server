@@ -60,7 +60,7 @@ no container restarted in the last 180 seconds.
 
 An unreadable restart time counts as recent, so the gate fails closed.
 
-A flux-owned tag gates on the soak Job instead (`docs/flux-deploy-plane.md`, *The soak Job*).
+A flux-owned tag gates on the soak Job instead (`docs/deploy/flux-deploy-plane.md`, *The soak Job*).
 It runs once per promoted revision R and judges the services R changed:
 
 - It anchors on each in-scope pod's first Ready time after R reached the cluster, and waits W

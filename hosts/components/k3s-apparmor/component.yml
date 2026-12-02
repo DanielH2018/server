@@ -1,4 +1,4 @@
-# Gives k3s's runc the AppArmor label `runc`, on each k3s node. docs/host-packages.md, *AppArmor
+# Gives k3s's runc the AppArmor label `runc`, on each k3s node. docs/deploy/host-packages.md, *AppArmor
 # on a k3s node*, has the evidence and the options that lost.
 #
 # /etc/apparmor.d/runc is a conffile of `apparmor`. Its profile carries `flags=(unconfined)` and

@@ -376,7 +376,9 @@ def _gate_hits(*paths, previous=None):
 
 
 def test_a_module_the_gate_loaded_is_flagged():
-    assert _gate_hits("scripts/lib/gh.py", "docs/landing.md") == ["scripts/lib/gh.py"]
+    assert _gate_hits("scripts/lib/gh.py", "docs/deploy/landing/landing.md") == [
+        "scripts/lib/gh.py"
+    ]
 
 
 def test_a_path_the_gate_never_loaded_is_clean():

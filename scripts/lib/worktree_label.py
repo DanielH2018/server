@@ -2,7 +2,7 @@
 
 Two paths create worktrees with names nobody chose: an `Agent` call with `isolation:
 "worktree"` gets `agent-<agentId>`, and a Remote Control session gets `bridge-<sessionId>`.
-Neither can be renamed at creation (`docs/issue-claiming-and-fanout.md`, *Measured: a
+Neither can be renamed at creation (`docs/claude/sessions/issue-claiming-and-fanout.md`, *Measured: a
 subagent cannot own a named worktree*), so the session inside writes one line saying what it
 works on, and every report that lists worktrees prints that line beside the name.
 

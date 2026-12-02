@@ -8,7 +8,7 @@
 
 **Tech Stack:** k3s + kube-router netpol controller, Ansible (`roles/k8s/manifests` render→apply→wait), Jinja2 manifests, alpine probe Jobs.
 
-**Spec:** `docs/networkpolicy-default-deny.md`
+**Spec:** `docs/adr/background/networkpolicy-default-deny.md`
 
 ## Scope
 
@@ -589,7 +589,7 @@ Co-Authored-By: Claude <noreply@anthropic.com>"
 Slice 2 cannot be planned until these are answered. Both are observations against the now-live policy.
 
 **Files:**
-- Modify: `docs/networkpolicy-default-deny.md` (record the answers)
+- Modify: `docs/adr/background/networkpolicy-default-deny.md` (record the answers)
 
 - [ ] **Step 1: Determine whether `registry`'s `10.42.1.0/32` is load-bearing**
 
@@ -606,12 +606,12 @@ If they match, ETP=Local preserves the pod IP and a `podSelector` will work in s
 
 - [ ] **Step 3: Record both answers in the spec**
 
-Replace the "Open items to settle during slice 1" section of `docs/networkpolicy-default-deny.md` with the observed answers and the commands that produced them.
+Replace the "Open items to settle during slice 1" section of `docs/adr/background/networkpolicy-default-deny.md` with the observed answers and the commands that produced them.
 
 - [ ] **Step 4: Commit**
 
 ```bash
-git add docs/networkpolicy-default-deny.md
+git add docs/adr/background/networkpolicy-default-deny.md
 git commit -m "Answer the two open items slice 1 existed to settle
 
 Records what was observed rather than what was assumed, because slice
@@ -628,7 +628,7 @@ Co-Authored-By: Claude <noreply@anthropic.com>"
 The spec as approved describes `podSelector: {}` and "one policy per namespace". Planning surfaced that this fences all 60 homelab pods the moment it lands, contradicting slice 1's near-zero blast radius. The design is now a selector that **migrates** from a label to `{}`.
 
 **Files:**
-- Modify: `docs/networkpolicy-default-deny.md`
+- Modify: `docs/adr/background/networkpolicy-default-deny.md`
 
 - [ ] **Step 1: Rewrite the "One policy per namespace, not two" section**
 
@@ -657,7 +657,7 @@ if the list is non-empty, which turns a silent catch-all into an explicit reconc
 - [ ] **Step 3: Commit**
 
 ```bash
-git add docs/networkpolicy-default-deny.md
+git add docs/adr/background/networkpolicy-default-deny.md
 git commit -m "Amend the spec: the baseline selector migrates, not starts wide
 
 Planning slice 1 surfaced that podSelector: {} fences all 60 homelab

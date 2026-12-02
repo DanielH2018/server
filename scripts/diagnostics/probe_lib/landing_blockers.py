@@ -8,7 +8,7 @@ Every fact comes from a reader that already exists; this module only joins them:
 
 - **Master CI.** The newest `ci.yml` run on master, through `gh`. A run that
   `ci_verdict.WorkflowRun.no_verdict` admits is no verdict, and a run in progress is pending.
-  Neither is red, per `docs/landing.md`.
+  Neither is red, per `docs/deploy/landing/landing.md`.
 - **Runs in flight.** deploy-ui's `/api/inflight`: every `land.sh` family on
   daniel-box. A run's `VERDICT:` line comes from `land_lib.detach.verdict_in` where
   its log is readable on this host, and from deploy-ui's `/api/log` tail elsewhere. That
@@ -96,7 +96,7 @@ def ci_state(run: WorkflowRun | None) -> str:
     """Reduce the newest master `ci.yml` run to `green`, `red`, `pending` or `no-verdict`.
 
     `None` (no run listed) is `pending`, because an empty list is never green
-    (`docs/landing.md`). Only a completed run with a real failing conclusion is `red`.
+    (`docs/deploy/landing/landing.md`). Only a completed run with a real failing conclusion is `red`.
     """
     if run is None or run.status != "completed":
         return "pending"

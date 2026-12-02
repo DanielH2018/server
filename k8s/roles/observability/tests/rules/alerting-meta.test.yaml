@@ -113,7 +113,7 @@ tests:
                 minutes, for a reason other than a rate limit. Read
                 alertmanager_notifications_failed_total by reason, and the alertmanager pod's
                 log.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#alertmanagernotificationsfailing
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#alertmanagernotificationsfailing
       - eval_time: 45m
         alertname: AlertmanagerNotificationsFailing
         exp_alerts: []
@@ -139,7 +139,7 @@ tests:
                 minutes, for a reason other than a rate limit. Read
                 alertmanager_notifications_failed_total by reason, and the alertmanager pod's
                 log.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#alertmanagernotificationsfailing
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#alertmanagernotificationsfailing
           - exp_labels: {integration: email, severity: critical, service: observability}
             exp_annotations:
               summary: 'observability: Alertmanager failed to deliver through email.'
@@ -148,7 +148,7 @@ tests:
                 minutes, for a reason other than a rate limit. Read
                 alertmanager_notifications_failed_total by reason, and the alertmanager pod's
                 log.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#alertmanagernotificationsfailing
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#alertmanagernotificationsfailing
           - exp_labels: {integration: webhook, severity: critical, service: observability}
             exp_annotations:
               summary: 'observability: Alertmanager failed to deliver through webhook.'
@@ -157,7 +157,7 @@ tests:
                 minutes, for a reason other than a rate limit. Read
                 alertmanager_notifications_failed_total by reason, and the alertmanager pod's
                 log.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#alertmanagernotificationsfailing
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#alertmanagernotificationsfailing
       - eval_time: 7m
         alertname: AlertmanagerNotificationsRateLimited
         exp_alerts: []
@@ -212,7 +212,7 @@ tests:
                 7-minute window for 15 minutes, so its resends are not getting through. Read
                 the alertmanager pod's log, and look for an alert group that floods the
                 receiver.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#alertmanagernotificationsratelimited
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#alertmanagernotificationsratelimited
       - eval_time: 35m
         alertname: AlertmanagerNotificationsRateLimited
         exp_alerts:
@@ -225,7 +225,7 @@ tests:
                 7-minute window for 15 minutes, so its resends are not getting through. Read
                 the alertmanager pod's log, and look for an alert group that floods the
                 receiver.
-              runbook_url: https://docs.daniel-hunter.com/alert-runbooks/#alertmanagernotificationsratelimited
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#alertmanagernotificationsratelimited
       - eval_time: 22m
         alertname: AlertmanagerNotificationsFailing
         exp_alerts: []

@@ -17,7 +17,7 @@ It changes no cluster state: it reads the route and reports. Its only host state
 - **Authoritative sources:** `probe.py loki-labels`'s body, judged by loki_route_health.py. The
   exit code is not the verdict, because probe.py's curl carries no `-f` and a 404 exits 0.
 - **Abort valves:** the boot grace (`loki_route_witness_boot_grace_s`), which exits 1 without a
-  verdict, and the updater's hold (docs/host-packages.md).
+  verdict, and the updater's hold (docs/deploy/host-packages.md).
 - **Required evidence, every run:** a `status=<up|down>` line tagged loki-read-route-health in
   syslog, and loki-read-route-health.prom in the textfile directory, which LokiReadRouteFailed
   and LokiReadRouteNotReporting read.

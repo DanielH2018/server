@@ -280,7 +280,7 @@ def _on_ask(s: LandingState, a: Observation) -> Step:
     )
     p = s.poll
     # DECIDED: a ready head master moved past while it waited gives the turn back and rejoins
-    # the line as a draft (the operator, 2026-11-15, amending D10 in docs/ci-throughput.md):
+    # the line as a draft (the operator, 2026-11-15, amending D10 in docs/deploy/ci/ci-throughput.md):
     # merged as it stands, master sweeps in full.
     return _wait(s, RejoinInTurn(p.head, p.conflicting), Point.REJOIN_AFTER_WAIT)
 

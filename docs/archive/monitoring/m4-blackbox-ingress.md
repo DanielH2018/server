@@ -125,7 +125,7 @@ PR 5 is recorded as supporting evidence only, under the rule in *Verification*.
   baseline (`networkpolicy.yaml.j2`) admits the `prometheus` pod from `observability`, so
   Prometheus can scrape any exporter in `homelab` without a policy change.
 - **The 302 limitation is known.** A `302` from Authelia proves that the edge and the
-  middleware answer, not that the backend is up. `docs/failure-classes.md` lists
+  middleware answer, not that the backend is up. `docs/claude/review/failure-classes.md` lists
   `authelia-302-does-not-prove-the-backend` under class 2. This slice keeps parity with Kuma
   and does not fix it.
 - **The 302 depends on the request's Accept header.** Read-only GETs to
@@ -559,7 +559,7 @@ tuned. The likely episodes:
       derived order.
     - Each role's own verify tasks run whether or not its render moved. A `crowdsec` deploy
       runs the ban gate in the role's `tasks/verify.yml`, since deleted (#7371), which M2's PR 2
-      describes, and `docs/crowdsec-waf-record.md` records that gate failing a deploy on
+      describes, and `docs/edge/crowdsec-waf-record.md` records that gate failing a deploy on
       2026-09-27.
     - Land PR 1 in a quiet window: no other landing in flight, and outside the Sunday 07:25 to
       08:15 UTC reboot window.
@@ -826,7 +826,7 @@ turns Kuma's Cluster Scrape Targets tile red and fires `BlackboxExporterDown`.
     - The include's default `manifests_rollout` would queue a wait on a Deployment that the
       same run prunes.
 
-  Retire the service instead, as `docs/deploying.md` *Retiring a k8s service* describes, in
+  Retire the service instead, as `docs/deploy/deploying.md` *Retiring a k8s service* describes, in
   one PR:
     - Delete the role directory and its `containers_list` entry. The shared macro stays, with
       Kuma as its only caller.
@@ -1218,7 +1218,7 @@ Findings raised: 2 (1 high, 1 medium). Fixed: 2. Refuted: none.
   before any prune runs. `BORN_FENCED_ROLES` also could not wait for step 2, because
   `tests/k8s/test_netpol_baseline_labels.py::test_exactly_the_fenced_roles_carry_the_baseline_label`
   compares it with the rendered pod labels in both directions. The rollback now uses the
-  repo's own retirement path, `docs/deploying.md` *Retiring a k8s service*. One PR deletes the
+  repo's own retirement path, `docs/deploy/deploying.md` *Retiring a k8s service*. One PR deletes the
   role and the entry, adds `blackbox-exporter` to `k8s_retired_services` in
   `inventory/group_vars/all.yml`, and drops both census rows. The next k8s deploy
   runs `ansible/tasks/k8s_retire.yml`, which deletes every staged object, the Service

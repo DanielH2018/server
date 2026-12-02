@@ -16,7 +16,7 @@ entry.
 - Entry in `compose_services` in `host_vars/daniel-pi.yml`, or anything under `hosts/` → **host
   package**. For the Pi's docker-proxy, wg-easy, alloy and autoheal, the `homelab-daniel-pi`
   package renders them from `hosts/components/pi-compose/services/<name>/`, and the Pi's updater
-  installs a merged change (`docs/host-packages.md`).
+  installs a merged change (`docs/deploy/host-packages.md`).
 
 `daniel-server` and `daniel-box` have had **no Docker since 2026-08-14** — never verify a
 deploy there with a `docker` command; it doesn't exist on those hosts.
@@ -81,8 +81,8 @@ gh workflow run promote.yml -R DanielH2018/server --ref master -f sha=<sha>
 
 ## Bringing up a host
 
-`hosts/bootstrap-host.sh` brings a host up. `docs/host-packages.md` (*Rebuilding daniel-box*,
-*Rebuilding daniel-server*) and `docs/break-glass.md` (the Pi runbook) order the steps. A host's
+`hosts/bootstrap-host.sh` brings a host up. `docs/deploy/host-packages.md` (*Rebuilding daniel-box*,
+*Rebuilding daniel-server*) and `docs/recovery/break-glass.md` (the Pi runbook) order the steps. A host's
 setup plane ships in its host package, so no playbook applies it and `land.sh` ends a PR that
 changes nothing else `nothing-to-deploy`.
 

@@ -120,8 +120,8 @@ tests:
               description: >-
                 DEPLOY_HOLD reads something other than none, so promote moves prod nowhere. Read it
                 with `gh variable get DEPLOY_HOLD` and run `probe.py landing`;
-                docs/flux-deploy-plane.md says how to clear each form of hold.
-              runbook_url: https://docs.daniel-hunter.com/flux-deploy-plane/
+                docs/deploy/flux-deploy-plane.md says how to clear each form of hold.
+              runbook_url: https://docs.daniel-hunter.com/deploy/flux-deploy-plane/
 
   - interval: 1m
     input_series:
@@ -148,9 +148,9 @@ tests:
               description: >-
                 The oldest green master commit that prod lacks went green 3h 0m 0s ago, and
                 no hold stands. Read `gh run list --workflow promote.yml`;
-                docs/flux-deploy-plane.md, The deploy-pipeline alerts, covers a run that never
+                docs/deploy/flux-deploy-plane.md, The deploy-pipeline alerts, covers a run that never
                 settles or ends without its settle job.
-              runbook_url: https://docs.daniel-hunter.com/flux-deploy-plane/#the-deploy-pipeline-alerts
+              runbook_url: https://docs.daniel-hunter.com/deploy/flux-deploy-plane/#the-deploy-pipeline-alerts
   - interval: 1m
     input_series:
       - series: 'homelab_deploy_unpromoted_age_seconds{job="deploy-pipeline", instance="monitor-bridge.homelab.svc:9180"}'
@@ -204,9 +204,9 @@ tests:
               description: >-
                 The oldest green master commit that prod lacks went green 5h 50m 0s ago, and
                 no hold stands. Read `gh run list --workflow promote.yml`;
-                docs/flux-deploy-plane.md, The deploy-pipeline alerts, covers a run that never
+                docs/deploy/flux-deploy-plane.md, The deploy-pipeline alerts, covers a run that never
                 settles or ends without its settle job.
-              runbook_url: https://docs.daniel-hunter.com/flux-deploy-plane/#the-deploy-pipeline-alerts
+              runbook_url: https://docs.daniel-hunter.com/deploy/flux-deploy-plane/#the-deploy-pipeline-alerts
 
   # ProdMovedOutsidePromote fires after 15 minutes at 0, and stays silent after 10.
   - interval: 1m
@@ -233,4 +233,4 @@ tests:
                 than promote moved it, or promote moved it and failed to write PROD_DIGEST.
                 Compare probe.py landing's prod line with gh variable get PROD_DIGEST, and
                 read the package's version history for who pushed the tag.
-              runbook_url: https://docs.daniel-hunter.com/flux-deploy-plane/#the-deploy-pipeline-alerts
+              runbook_url: https://docs.daniel-hunter.com/deploy/flux-deploy-plane/#the-deploy-pipeline-alerts

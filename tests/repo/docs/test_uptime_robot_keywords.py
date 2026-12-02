@@ -1,6 +1,6 @@
 """Do the public endpoints still serve the keyword each Uptime Robot monitor is set to look for?
 
-`docs/uptime-robot-monitors.md` is the only record of the monitors: they were created in the
+`docs/monitoring/alerting/uptime-robot-monitors.md` is the only record of the monitors: they were created in the
 console by hand. `probe.py uptime-robot` reads the console back; this test cannot.
 What this test CAN check is the rule the console is meant to apply — that each documented
 URL serves its documented keyword, case-sensitively, the way the monitor reads it. A body

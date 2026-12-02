@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The fixture host the bootstrap cases build, from `docs/host-packages.md`, *Adding a host* (H7.15d).
+"""The fixture host the bootstrap cases build, from `docs/deploy/host-packages.md`, *Adding a host* (H7.15d).
 
 `apply_walkthrough` makes a checkout take a host the way the walkthrough's step 1 lists: the
 package spec from the page's own YAML block, the `host_vars` copy and the
@@ -20,7 +20,7 @@ from lib.inventory_lists import host_vars_file
 from validate.validate_lib.host_container import CaseFailed
 
 FIXTURE_HOST = "daniel-fixture"
-WALKTHROUGH = "docs/host-packages.md"
+WALKTHROUGH = "docs/deploy/host-packages.md"
 SCRIPT = "hosts/bootstrap-host.sh"
 EXAMPLE_VARS = "hosts/_example/vars.yml"
 # An address no host holds, for the example file's placeholder. Nothing dials it in a render.

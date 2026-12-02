@@ -123,7 +123,7 @@ def test_record_writes_nothing_when_the_host_does_not_record(tmp_path: Path):
 
 
 def test_a_call_under_pytest_records_nothing_where_the_host_records(tmp_path: Path):
-    # fact: docs/github-quota.md#A ledger the three owners call
+    # fact: docs/deploy/ci/github-quota.md#A ledger the three owners call
     ledger, _clock, _gh = make_ledger(tmp_path, "record", {"PYTEST_VERSION": "9.2.0"})
 
     ledger.record(["pr", "list"])

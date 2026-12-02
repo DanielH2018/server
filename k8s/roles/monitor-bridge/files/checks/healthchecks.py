@@ -1,6 +1,6 @@
 """The Healthchecks.io console against the schedules and graces the deadman doc declares.
 
-docs/healthchecks-io-deadman.md is the record of what each off-site dead-man check should carry,
+docs/monitoring/alerting/healthchecks-io-deadman.md is the record of what each off-site dead-man check should carry,
 but the values themselves live only in the Healthchecks.io console, which nothing in the repo can
 set. The console can drift unnoticed: a check keeping `30 23` after its CronJob moves to `0 23`
 goes DOWN every morning, and a daily Cron check needs a day to notice silence instead of 30
@@ -108,7 +108,7 @@ def healthchecks_verdict(
     if problems:
         return CheckResult(
             False,
-            "Healthchecks.io console DRIFTED from docs/healthchecks-io-deadman.md — %s — fix "
+            "Healthchecks.io console DRIFTED from docs/monitoring/alerting/healthchecks-io-deadman.md — %s — fix "
             "the console, or the doc and monitor_bridge_healthchecks_expected together%s"
             % ("; ".join(problems), extra_note),
             drifted,

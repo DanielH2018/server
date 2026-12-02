@@ -79,7 +79,7 @@ mounted at `/textfile` and read by `--collector.textfile.directory`. A host prod
   that is not `LOGGED_IN` for 15 minutes, and `IscsiSessionsNotReporting` pages on a file
   older than the script's `DEADLINE_S`.
   `k8s/roles/node-exporter/tests/test_iscsi_sessions.py::test_both_not_reporting_rules_carry_the_scripts_deadline`
-  pins the rule literals to it. `docs/longhorn-disaster-recovery.md` has the cleanup.
+  pins the rule literals to it. `docs/recovery/longhorn-disaster-recovery.md` has the cleanup.
 - **The sidecar producer: `ghcr-mirror-pull.prom` (#5542).** The `ghcr-mirror-pull`
   container runs `k8s/roles/node-exporter/files/ghcr-mirror-pull.sh`, inlined the same
   way. Every 600 s it GETs nut's manifest through the node's ghcr.io mirror endpoint with
