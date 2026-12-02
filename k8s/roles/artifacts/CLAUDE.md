@@ -10,7 +10,7 @@ how that sync behaves.
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=artifacts` gates the rollout
-- **Image:** `python` (`artifacts_k8s_image`)
+- **Image:** `ghcr.io/danielh2018/artifact-server` (`artifacts_k8s_image`)
 - **Route:** `artifacts.<domain>` · `artifacts.local.<domain>`, Authelia one_factor
 - **Claims:** none (no PVC)
 <!-- /generated_from -->
@@ -27,20 +27,12 @@ how that sync behaves.
   artifact tree.
 - **Serves:** a generated index plus the files under `artifacts_host_dir`
   (`~/.claude/artifacts`, daniel-box's own) and `artifacts_peer_dir`
-  (`~/.claude/artifacts-peer`, everything pulled from peers). Stdlib only — no build, no
-  extra deps.
-- **Every served HTML artifact gets a contents panel.** `artifact_server.py:add_page_scripts`
-  adds a `/api/outline.js` tag at serve time, and the script (`_gui_html.py:OUTLINE_JS`) lists
-  the page's h2/h3 headings on the left. A page with fewer than three headings, or with
-  `data-outline="off"` on `<html>` or `<body>`, gets none. The file on disk is never changed.
-  A slice heading (the first heading inside a `data-status` element) carries its status as a
-  dot. A section whose text differs from the version the reader last scrolled to carries a
-  blue dot, which the browser's `localStorage` tracks per page, and a first visit only
-  records. A hovered heading shows a `#` button that copies a link to it. Each h2 with h3s
-  under it folds them away, singly or with "Collapse all", and the page remembers which.
-- **The star button counts down to the prune.** `/api/star` answers `prunes_at`
-  (`artifact_server.py:prunes_at`): the file's mtime plus `artifacts_retention_days`. The
-  button shows the days left once seven or fewer remain. Only a tree in
+  (`~/.claude/artifacts-peer`, everything pulled from peers).
+- **The server's code is not in this repo.** The dotfiles repo owns it, with its tests, and
+  publishes it as `ghcr.io/danielh2018/artifact-server`; this role pins that image. The next
+  section has how a change reaches the pod.
+- **The star button counts down to the prune.** The button shows the days left once seven or
+  fewer remain, counting from the file's mtime plus `artifacts_retention_days`. Only a tree in
   `artifacts_swept_hosts` counts down, because no sweep prunes daniel-server's or the agent
   user's tree.
 - **This role's deploy creates none of the host directories it mounts.** daniel-box's host
@@ -114,24 +106,32 @@ Consequences worth knowing before debugging a missing artifact:
   verdict means an old peer artifact really is the newest one the peer has. The script's `DECIDED:`
   comment carries the reasoning.
 
-## A new Python module goes in `artifacts_modules`, and nowhere else
+## The server's code lives in dotfiles, and this role pins its image
 
-The pod runs `python3 /app/artifact_server.py` against the whole ConfigMap mounted at `/app`,
-and `templates/configmap.yaml.j2` builds one key per entry in `artifacts_modules`
-(`defaults/main.yml`). **Adding a file to `files/` without adding its name there ships nothing**
-— the pod dies at import with `ModuleNotFoundError`.
-`tests/services/apps/test_artifacts_configmap.py` compares the list against `files/` in
-both directions.
+The same program runs on every workstation as a loopback server and here as the pod, so one
+repo owns it: `DanielH2018/dotfiles`, under `home/private_dot_claude/hooks/artifact-server/`.
+**A change to what the server does is a dotfiles PR**, never an edit here.
 
-**Edit the list, not the template.** A comment in that template has crash-looped the pod twice.
-The template's own header records both cases, and is the thing to read before editing it.
+- **How a change reaches the pod.** A dotfiles merge that touches the server publishes
+  `0.1.<run number>` (`.github/workflows/artifact-server-image.yml` there). Renovate opens the
+  digest bump in this repo. `k8s_autodeploy: false` keeps that PR from automerging, so a person
+  reads each bump before it reaches the internet-facing pod.
+- **This role supplies configuration only:** the mounts, the node pin, the env values and the
+  service list in the `artifacts-server` ConfigMap, mounted at `/config`. Mounting anything at
+  `/app` would hide the image's modules.
+- **Every request must carry an allowed Host.** The server refuses any `Host` or `Origin` not in
+  `artifacts_allowed_origins`, so both probes send `artifacts.local.<domain>`. Traefik passes
+  the client's Host through unchanged.
+- **The pod never enables a workstation write path.** Trash, bare-path links and the
+  repository facet stay off, and every artifact tree mounts read-only
+  (`tests/services/apps/test_artifacts_manifests.py::test_the_deployment_keeps_the_pod_read_only_is_clean`).
 
 ## Retiring a service does not remove it from the index
 
 `k8s/roles/artifacts/defaults/main.yml:artifacts_retired_services` exists so an artifact
 *about* a retired service stays findable by name — a document reviewing the kopia retirement is
 only searchable if `kopia` is still a recognised term
-(`tests/services/apps/test_artifacts_configmap.py::test_the_service_list_is_json_and_holds_the_platform_names`).
+(`tests/services/apps/test_artifacts_manifests.py::test_the_service_list_is_json_and_holds_the_platform_names`).
 **Retiring a service should ADD its name there**, not drop it from
 `artifacts_platform_services`. That is the opposite of the usual cleanup instinct, which is why
 it is called out here.
@@ -139,18 +139,13 @@ it is called out here.
 ## A scheduled generator declares `artifact:origin`
 
 Every index entry carries an `origin`: `scheduled` for an artifact a headless run wrote with no
-operator in the session, `session` for everything else
-(`k8s/roles/artifacts/tests/test_artifact_server.py::TestBuildIndex::test_a_file_with_no_parsed_metadata_still_has_an_origin`).
-The GUI's origin filter reads it, and a `scheduled` card shows a chip. A generator declares it
-with `<meta name="artifact:origin" content="scheduled">`, or `origin: scheduled` in Markdown
-frontmatter (`k8s/roles/artifacts/files/artifact_meta.py:declared_metadata`,
-`k8s/roles/artifacts/tests/test_artifact_server.py::TestDeclaredMetadata::test_origin`). An
-artifact that declares nothing is `session`, unless its filename starts with an entry in
-`k8s/roles/artifacts/files/artifact_meta.py:SCHEDULED_NAME_PREFIXES`; a declared origin wins
-over the filename
-(`k8s/roles/artifacts/tests/test_artifact_server.py::TestApplyMetadata::test_declared_origin_beats_the_filename`).
-That list covers the changelog-watch artifacts written before the field existed. **A new scheduled generator
-declares its origin rather than adding a prefix there.**
+operator in the session, `session` for everything else. The GUI's origin filter reads it, and a
+`scheduled` card shows a chip. A generator declares it with
+`<meta name="artifact:origin" content="scheduled">`, or `origin: scheduled` in Markdown
+frontmatter. An artifact that declares nothing is `session`, unless its filename starts with an
+entry in the server's list of scheduled filename prefixes (in dotfiles), which covers the
+changelog-watch artifacts written before the field existed. **A new scheduled generator in this
+repo declares its origin rather than asking for a prefix there.**
 
 ## Pruning
 

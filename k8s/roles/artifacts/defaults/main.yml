@@ -1,20 +1,18 @@
 ---
-artifacts_k8s_image: python:3.15-alpine@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
+# Built and published by DanielH2018/dotfiles (.github/workflows/artifact-server-image.yml),
+# which owns the server's code and tests.
+artifacts_k8s_image: ghcr.io/danielh2018/artifact-server:0.1.3@sha256:0fdcddae5be1202bf856fa8d2f09a5b10141a0437032c9da203b6ed6823b4c68
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# Stateless Deployment, RollingUpdate, no PVC, HTTP readinessProbe, and the base image tag
-# above is a real version, not a mutable :latest or an -lsNN scheme that hides a breaking bump.
 # Deliberately unprefixed: one constant key name every role uses, so the completeness guard
 # can check for it without knowing the role's own prefix.
-k8s_autodeploy: true
-k8s_autodeploy_reason: "stateless RollingUpdate Deployment, no PVC, readinessProbe gates the rollout, pinned image tag"
+k8s_autodeploy: false
+k8s_autodeploy_reason: "the image is built from the dotfiles repo, whose merge rules are weaker than this repo's, so a person reviews each bump before it reaches an internet-facing pod"
 
-# Each name is a ConfigMap key and a file under `files/`; a module missing here dies at import.
-artifacts_modules:
-  - _gui_html.py
-  - _page_scripts.py
-  - artifact_meta.py
-  - artifact_server.py
+# The origins whose Host and Origin headers the server answers; any other Host gets 403.
+artifacts_allowed_origins:
+  - "https://artifacts.{{ domain }}"
+  - "https://artifacts.local.{{ domain }}"
 
 # hostPath pins the pod to ONE node; other hosts' trees are synced in by homelab-sync-artifacts.
 artifacts_k8s_node: "{{ k8s_primary_node }}"

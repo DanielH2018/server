@@ -20,8 +20,12 @@ DOCS_FAVICON = "assets/favicon.svg"
 
 FAVICON_SOURCES = {
     "Deploy": REPO / "hosts/components/deploy-ui/files/deploy_ui.html",
-    "Artifacts": REPO / "k8s/roles/artifacts/files/_gui_html.py",
     "Docs": REPO / "docs" / DOCS_FAVICON,
+}
+
+# Tiles whose UI ships from another repo, so its favicon cannot be read here.
+EXTERNAL_FAVICONS = {
+    "Artifacts": "DanielH2018/dotfiles home/private_dot_claude/hooks/artifact-server/_gui_html.py:FAVICON_SVG",
 }
 
 _FILL = re.compile(r"""fill=['"](#[0-9a-fA-F]{6})['"]""")
@@ -55,7 +59,7 @@ def fill_colours(text: str) -> set[str]:
 
 
 def test_every_tool_tile_has_a_favicon_source():
-    assert set(tool_tile_colours()) == set(FAVICON_SOURCES)
+    assert set(tool_tile_colours()) == set(FAVICON_SOURCES) | set(EXTERNAL_FAVICONS)
 
 
 @pytest.mark.parametrize("tile", sorted(FAVICON_SOURCES))
