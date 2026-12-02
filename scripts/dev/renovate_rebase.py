@@ -48,6 +48,7 @@ import subprocess
 import sys
 import tempfile
 from collections.abc import Callable
+from typing import TextIO
 from pathlib import Path as _Path
 
 
@@ -122,7 +123,10 @@ def _pr_number(raw: str) -> str:
 
 
 def main(
-    argv: list[str] | None = None, gh: Gh = _gh, out=sys.stdout, stderr=sys.stderr
+    argv: list[str] | None = None,
+    gh: Gh = _gh,
+    out: TextIO = sys.stdout,
+    stderr: TextIO = sys.stderr,
 ) -> int:
     argv = sys.argv[1:] if argv is None else argv
     answer_help(__doc__, argv)

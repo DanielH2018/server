@@ -142,8 +142,8 @@ def await_ci_verdict(
     sha: str,
     timeout_s: int,
     on_checks: OnChecks,
-    wait=await_ci.wait,
-    token=await_ci.lookup_token,
+    wait: Callable[..., tuple[int, str]] = await_ci.wait,
+    token: Callable[[], str | None] = await_ci.lookup_token,
 ) -> CiVerdict:
     """await_ci.wait with its CLI's exit contract: 0 green, 1 red, 75 pending, 2 disarmed.
 

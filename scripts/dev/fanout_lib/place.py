@@ -75,13 +75,16 @@ leaves a batch that isn't ready to go both locked and in the manifest.
 
 import argparse
 import dataclasses
+from collections.abc import Iterable, Sequence
 from functools import partial
 import json
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 
 from dev.fanout_lib import claims as claims_mod
+from dev.fanout_lib import clean as clean_mod
 from dev.fanout_lib.abandon import cmd_abandon, cmd_stop
 from dev.fanout_lib.resume import add_resume_arguments, cmd_resume
 from dev.fanout_lib import launch as launch_mod
@@ -117,7 +120,6 @@ from lib.exit_codes import (
     FANOUT_PLACE_OK,
     FANOUT_PLACE_PARTLY_LAUNCHED,
 )
-from lib.git import git
 from dev.fanout_lib.session_banner import health_lines
 from dev.fanout_lib.placement import HostReading, NoHeadroom, place
 from dev.fanout_lib.target import SERVER, for_launch, registered_repos, resolve
@@ -130,8 +132,13 @@ from dev.fanout_lib.transport import (
     verified_hosts,
 )
 
+if TYPE_CHECKING:
+    from dev.fanout_lib.target import Target
 
-def _readings(tools: Tools, hosts, root=None):
+
+def _readings(
+    tools: Tools, hosts: Iterable[str], root: Path | None = None
+) -> tuple[list[HostReading], list[str]]:
     """Read each host's headroom; the unit states of `root`'s batches ride it."""
     live = live_by_host(root) if root else {}
     good, bad = [], []
@@ -141,7 +148,7 @@ def _readings(tools: Tools, hosts, root=None):
     return good, bad
 
 
-def cmd_read(_args, tools: Tools) -> int:
+def cmd_read(_args: argparse.Namespace, tools: Tools) -> int:
     good, bad = _readings(tools, HOSTS)
     # `unknown` means the registered-key read itself failed, which `launch` refuses on.
     registered = registered_keys(tools)
@@ -226,7 +233,7 @@ def placement(
     return placed
 
 
-def cmd_claim(args, tools: Tools) -> int:
+def cmd_claim(args: argparse.Namespace, tools: Tools) -> int:
     """Claim every batch's issues under the orchestrator's branch, launching nothing."""
     batches = claims_mod.parse_batches(args.batch)
     if batches is None:
@@ -234,7 +241,7 @@ def cmd_claim(args, tools: Tools) -> int:
     return claims_mod.claim_all(tools, batches, resolve(SERVER, tools.default_ref))
 
 
-def cmd_launch(args, tools: Tools) -> int:
+def cmd_launch(args: argparse.Namespace, tools: Tools) -> int:
     batches = claims_mod.parse_batches(args.batch)
     if batches is None:
         return FANOUT_PLACE_BAD_ARGS
@@ -265,7 +272,12 @@ def cmd_launch(args, tools: Tools) -> int:
 
 
 def _launch_locked(
-    args, tools: Tools, batches: dict[str, list[int]], sizes, target, run_id: str
+    args: argparse.Namespace,
+    tools: Tools,
+    batches: dict[str, list[int]],
+    sizes: dict[str, sizing.Rung],
+    target: Target,
+    run_id: str,
 ) -> int:
     """Gate, place and start `batches` as run `run_id`; the caller holds the launch lock.
 
@@ -387,7 +399,7 @@ def _launch_locked(
     return FANOUT_PLACE_PARTLY_LAUNCHED if refused else FANOUT_PLACE_OK
 
 
-def cmd_status(args, tools: Tools) -> int:
+def cmd_status(args: argparse.Namespace, tools: Tools) -> int:
     run = manifest_mod.load(args.run_id, root=args.manifest_root)
     rows, worst = status_mod.collect(run, tools, one_line)
     if args.json:
@@ -397,7 +409,7 @@ def cmd_status(args, tools: Tools) -> int:
     return worst
 
 
-def cmd_runs(args, tools: Tools) -> int:
+def cmd_runs(args: argparse.Namespace, tools: Tools) -> int:
     """List the run manifests on this host, so a lost run-id is recoverable."""
     runs = [
         r
@@ -417,87 +429,14 @@ def cmd_runs(args, tools: Tools) -> int:
     return 0
 
 
-def cmd_clean_one(
-    args,
-    _tools: Tools,
-    list_worktrees=None,
-    ask=None,
-    dirty=None,
-    remover=None,
-    unlocker=None,
-    locker=None,
-    brancher=None,
-    clean=None,
-) -> int:
-    """Hidden: runs ON the host holding the worktree. `clean` calls it over Tools.run.
-
-    `list_worktrees`, `ask`, `dirty`, `remover`, `unlocker`, `locker`, `brancher` and
-    `clean` are seams — parameters rather than patched module attributes, so a test can
-    drive this without pinning a first-party module name. Every default reaches the real
-    thing, and all six of `clean_one`'s own seams are forwarded so a REMOVABLE-with-lock case
-    run through this entry point stays hermetic too. `clean` replaces `clean_one` itself, so
-    a test can read the default `ask` this function builds.
-
-    An absent worktree reads `removed`, not `kept` — it is the goal state, not a failure. This
-    is not how `clean` handles a gone tree: the copy of this script that a remote leg runs
-    lives inside the worktree, so `remote_clean_command`'s shell chain answers the absent-tree
-    case before this interpreter could start (Ruling 30). The path below stays for a
-    `clean-one` run by hand against a tree that is already gone.
-    """
-    import functools
-
-    from dev.fanout_lib.clean import clean_one as default_clean
-    from dev.fanout_lib.clean import delete_branch as default_brancher
-    from dev.fanout_lib.clean import lock as default_locker
-    from dev.fanout_lib.clean import unlock as default_unlocker
-    from lib.worktrees import is_dirty, is_merged, parse_worktree_list, remove
-
-    target = resolve(args.repo)
-    checkout = target.checkout
-
-    def default_list_worktrees():
-        return git("worktree", "list", "--porcelain", cwd=checkout).stdout
-
-    read_worktrees = list_worktrees or default_list_worktrees
-
-    # Resolved paths, not string equality: a worktree launched through a symlinked REPO is still the
-    # tree `git worktree list` names by its target.
-    wanted = Path(args.worktree).resolve()
-    tree = next(
-        (
-            t
-            for t in parse_worktree_list(read_worktrees())
-            if Path(t.path).resolve() == wanted
-        ),
-        None,
-    )
-    if tree is None:
-        print(f"removed: {args.worktree} (already gone)")
-        return 0
-    state, why = (clean if clean is not None else default_clean)(
-        checkout,
-        tree,
-        ask=ask if ask is not None else functools.partial(is_merged, base=target.base),
-        dirty=dirty if dirty is not None else is_dirty,
-        remover=remover if remover is not None else remove,
-        unlocker=unlocker if unlocker is not None else default_unlocker,
-        locker=locker if locker is not None else default_locker,
-        brancher=brancher if brancher is not None else default_brancher,
-    )
-    print(f"{state}: {args.worktree} {why}".rstrip())
-    return 0
-
-
-def cmd_clean(args, tools: Tools) -> int:
+def cmd_clean(args: argparse.Namespace, tools: Tools) -> int:
     """Remove each batch's worktree through `clean.clean_run`, and say what is left.
 
     Exits 1 when a leg reached no verdict, because a kept tree and an unreachable host need
     opposite things from the operator.
     """
-    from dev.fanout_lib.clean import clean_run
-
     run = manifest_mod.load(args.run_id, root=args.manifest_root)
-    kept, failed = clean_run(run, tools, args.manifest_root)
+    kept, failed = clean_mod.clean_run(run, tools, args.manifest_root)
     if failed:
         print(f"clean failed for {', '.join(failed)} — see above")
     if kept:
@@ -514,7 +453,7 @@ def _add_manifest_root(parser: argparse.ArgumentParser) -> None:
     )
 
 
-def main(argv=None, tools: Tools | None = None) -> int:
+def main(argv: Sequence[str] | None = None, tools: Tools | None = None) -> int:
     summary = (__doc__ or "").partition("\n")[0]
     p = ArgumentParser(prog="fanout.py place", description=summary, allow_abbrev=False)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -622,10 +561,10 @@ def main(argv=None, tools: Tools | None = None) -> int:
     # the name still shows in the `{...}` choices.
     clean_one_parser = sub.add_parser("clean-one")
     clean_one_parser.add_argument("worktree")
-    # `branch` is unused by cmd_clean_one; it is a positional only so `ps` names the batch.
+    # `branch` is unused by clean.cmd_clean_one; it is a positional only so `ps` names the batch.
     clean_one_parser.add_argument("branch")
     clean_one_parser.add_argument("--repo", default=SERVER)
-    clean_one_parser.set_defaults(fn=cmd_clean_one)
+    clean_one_parser.set_defaults(fn=clean_mod.cmd_clean_one)
     args = p.parse_args(argv)
     # Checked here, not caught around the call: a mistyped run-id deserves one line, while the same
     # error deeper inside is a real fault and keeps its traceback.

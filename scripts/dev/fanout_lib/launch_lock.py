@@ -55,7 +55,7 @@ class LockTimeout(Exception):
         holder: the launch that held the lock when the wait ended.
     """
 
-    def __init__(self, holder: Holder):
+    def __init__(self, holder: Holder) -> None:
         super().__init__(f"launch lock held by {holder}")
         self.holder = holder
 

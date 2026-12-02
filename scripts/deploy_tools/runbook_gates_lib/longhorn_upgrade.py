@@ -43,6 +43,7 @@ import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path as _Path
+from typing import TextIO
 
 
 from deploy_tools.runbook_gates_lib import gate_runner
@@ -103,7 +104,7 @@ def restore_drill_namespace(defaults_file: _Path = K3S_HOST_CHECKS_DEFAULTS) -> 
     return str(yaml_fast.safe_load(defaults_file.read_text())[NAMESPACE_KEY])
 
 
-def drill_stamps_doc(tools: Tools, namespace: str):
+def drill_stamps_doc(tools: Tools, namespace: str) -> dict | None:
     """The drill's stamp ConfigMap, None when it does not exist, `Unreadable` when the read failed."""
     args = ("-n", namespace, *drill_stamps.CONFIGMAP_GET_ARGS)
     proc = kubectl(CLUSTER, *args, tools=tools)
@@ -119,7 +120,7 @@ def drill_stamps_doc(tools: Tools, namespace: str):
 def stale_restore_drill(
     max_age_s: float,
     now: float | None = None,
-    stamps_doc=None,
+    stamps_doc: dict | None = None,
     namespace: str = "",
 ) -> list[str]:
     """Why the drill stamp does not prove a recent restore, or nothing when it does.
@@ -144,7 +145,7 @@ def stale_restore_drill(
     return []
 
 
-def unaccounted_volumes(doc) -> list[str]:
+def unaccounted_volumes(doc: dict | None) -> list[str]:
     """`name (state)` for a volume mid-flight, plus `unsafe_volumes` for the robustness."""
     if doc is None:
         return ["<could not list volumes.longhorn.io>"]
@@ -156,7 +157,7 @@ def unaccounted_volumes(doc) -> list[str]:
     return found + unsafe_volumes(doc)
 
 
-def lagging_engine_images(doc) -> list[str]:
+def lagging_engine_images(doc: dict | None) -> list[str]:
     """Engine images not `deployed`, and every referenced image when more than one is."""
     if doc is None:
         return ["<could not list engineimages.longhorn.io>"]
@@ -179,7 +180,7 @@ def lagging_engine_images(doc) -> list[str]:
 # ── the runner ──────────────────────────────────────────────────────────────────────────────
 
 
-def _doc(tools: Tools, args: tuple[str, ...]):
+def _doc(tools: Tools, args: tuple[str, ...]) -> dict:
     return cluster_doc(CLUSTER, tools, args)
 
 
@@ -230,7 +231,7 @@ def run_gates(
     tools: Tools = DEFAULT_TOOLS,
     max_age_s: float | None = None,
     now: float | None = None,
-    out=sys.stdout,
+    out: TextIO = sys.stdout,
 ) -> int:
     """Run every gate in order, print one line per gate, and return the exit code."""
     env = Env(

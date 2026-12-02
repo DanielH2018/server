@@ -214,7 +214,7 @@ def _paced(gh: Gh, sleep: Callable[[float], None]) -> Gh:
     """``gh`` that waits `MUTATION_PAUSE_S` before every mutation request but the first."""
     sent = False
 
-    def run(*argv: str, **kwargs):
+    def run(*argv: str, **kwargs) -> subprocess.CompletedProcess[str]:
         nonlocal sent
         if any(a.startswith("query=mutation") for a in argv):
             if sent:

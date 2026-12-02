@@ -5,14 +5,23 @@ A target's deadline is the second updater fire after master CI went green at the
 these names.
 """
 
+from collections.abc import Mapping
 from datetime import UTC, datetime
-
+from typing import Protocol
 
 from lib.systemd_timer import DAY_S, calendar_fires, span_s
 
 DEADLINE_SLACK_S = 10 * 60
 # Triggers that fire once after boot, so they add no fire to a host that is up.
 BOOT_ONLY = frozenset({"OnBootSec", "OnStartupSec"})
+
+
+class TimerTarget(Protocol):
+    @property
+    def triggers(self) -> Mapping[str, list[str]] | None: ...
+
+    @property
+    def delay(self) -> int: ...
 
 
 def calendar_after(expressions: list[str], after: float, count: int) -> list[float]:
@@ -28,7 +37,7 @@ def calendar_after(expressions: list[str], after: float, count: int) -> list[flo
     return fires[:count]
 
 
-def deadline(target, after: float) -> float | None:
+def deadline(target: TimerTarget, after: float) -> float | None:
     """When `target` should have applied the merge: its second fire after `after`, plus slack.
 
     With several triggers, each bounds the second fire on its own, so the nearest bound wins.
@@ -54,7 +63,7 @@ def deadline(target, after: float) -> float | None:
     return min(bounds) + target.delay + DEADLINE_SLACK_S
 
 
-def next_fire(target, now: float) -> float | None:
+def next_fire(target: TimerTarget, now: float) -> float | None:
     """The target's next calendar fire after `now`, or None when it has none this can name."""
     try:
         fires = calendar_after((target.triggers or {}).get("OnCalendar", []), now, 1)

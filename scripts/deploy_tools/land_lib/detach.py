@@ -58,6 +58,7 @@ import traceback
 from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import TextIO
 
 from deploy_tools.land_lib import fresh
 from lib.detach_fork import (  # noqa: F401 -- the record readers are this module's API too
@@ -265,10 +266,10 @@ def wait_command(pr: str, log: Path) -> str:
     return f"cc-wait land {pr} --log {log}"
 
 
-def announce(pid: int, log: Path, pr: str, out=None) -> None:
+def announce(pid: int, log: Path, pr: str, out: TextIO | None = None) -> None:
     """Tell the caller where the landing is and the one command that waits on it."""
-    out = out if out is not None else sys.stdout
-    print(f"land --detach: running in background (pid {pid}).", file=out)
-    print(f"  log:  {log}", file=out)
-    print(f"  wait: {wait_command(pr, log)}", file=out)
-    out.flush()
+    stream = out if out is not None else sys.stdout
+    print(f"land --detach: running in background (pid {pid}).", file=stream)
+    print(f"  log:  {log}", file=stream)
+    print(f"  wait: {wait_command(pr, log)}", file=stream)
+    stream.flush()

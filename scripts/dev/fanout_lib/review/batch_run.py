@@ -77,7 +77,7 @@ class BatchRun:
         state_dir: Path = STATE_DIR,
         base_check: Callable[..., BaseCheck] = unproven_tests,
         sleep: Callable[[float], None] = time.sleep,
-    ):
+    ) -> None:
         self.worktree = worktree
         self.batch = batch
         self.host = host

@@ -87,7 +87,7 @@ import yaml
 
 from lib import host_modules
 from lib import yaml_fast
-from lib.cli_help import error
+from lib.cli_help import ArgumentParser, error
 from lib.exit_codes import FAILED, OK, USAGE_ERROR
 
 from ci_verdict import WorkflowRun
@@ -466,7 +466,9 @@ def report(target: str, verdict: Verdict, github_output: str | None) -> int:
             assert_never(unknown)
 
 
-def add_parser(commands) -> None:
+def add_parser(
+    commands: argparse._SubParsersAction[ArgumentParser],
+) -> None:
     """Add the `verify` subcommand to `promote.py`'s subparsers."""
     cmd = commands.add_parser(
         "verify",
