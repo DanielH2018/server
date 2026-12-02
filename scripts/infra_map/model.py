@@ -132,24 +132,27 @@ def reconcile_k8s(
     }
 
 
-def place_on_nodes(service: dict, pods: list[dict]) -> dict:
+def place_on_nodes(
+    service: dict, pods: list[dict], workloads: dict[tuple[str, str], dict]
+) -> dict:
     """Record which cluster nodes a k8s service's pods actually landed on.
 
     Placement is not in ``containers_list`` and not on the Deployment either —
     ``.spec.nodeName`` is a pod field — so it can only come from the live pod
     list. It matters here because several failures in this cluster have been
     placement-dependent rather than workload-dependent.
+
+    A pod belongs to the longest workload name in its namespace that prefixes
+    it, so ``foo`` does not claim the pods of ``foo-bar``. *workloads* is every
+    live workload, not only this service's.
     """
+    mine = {(w["namespace"], w["name"]) for w in service.get("workloads") or []}
     nodes = set()
-    for workload in service.get("workloads") or []:
-        prefix = f"{workload['name']}-"
-        for pod in pods:
-            if (
-                pod["namespace"] == workload["namespace"]
-                and pod["name"].startswith(prefix)
-                and pod["node"]
-            ):
-                nodes.add(pod["node"])
+    for pod in pods:
+        names = {n for ns, n in workloads.keys() | mine if ns == pod["namespace"]}
+        owner = _owning_service(pod["name"], names)
+        if pod["node"] and (pod["namespace"], owner) in mine:
+            nodes.add(pod["node"])
     return {**service, "nodes": sorted(nodes)}
 
 
@@ -263,6 +266,7 @@ def build_model(
                     place_on_nodes(
                         reconcile_k8s(s, info["data"], roles, declared),
                         cluster["pods"],
+                        info["data"],
                     )
                     for s in declared
                 ]

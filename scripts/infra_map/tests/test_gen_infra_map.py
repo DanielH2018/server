@@ -350,18 +350,33 @@ def test_main_leaves_the_previous_page_untouched_when_a_tool_is_missing(
     assert page.read_text() == "PREVIOUS RENDER"
 
 
+def _live(*names):
+    return {("homelab", n): {} for n in names}
+
+
 def test_place_on_nodes_collects_every_node_a_services_pods_landed_on():
     service = {"workloads": [{"name": "sonarr", "namespace": "homelab"}]}
-    assert g.place_on_nodes(service, PODS)["nodes"] == ["daniel-box", "daniel-server"]
+    placed = g.place_on_nodes(service, PODS, _live("sonarr"))
+    assert placed["nodes"] == ["daniel-box", "daniel-server"]
 
 
 def test_place_on_nodes_does_not_cross_namespaces_or_names():
     service = {"workloads": [{"name": "other", "namespace": "homelab"}]}
-    assert g.place_on_nodes(service, PODS)["nodes"] == ["daniel-box"]
+    assert g.place_on_nodes(service, PODS, _live("other"))["nodes"] == ["daniel-box"]
 
 
 def test_place_on_nodes_is_empty_for_a_service_with_no_workloads():
-    assert g.place_on_nodes({"workloads": []}, PODS)["nodes"] == []
+    assert g.place_on_nodes({"workloads": []}, PODS, {})["nodes"] == []
+
+
+def test_place_on_nodes_gives_a_pod_to_the_longest_workload_name():
+    pods = [
+        {"namespace": "homelab", "name": "foo-bar-7d9-a", "node": "daniel-server"},
+        {"namespace": "homelab", "name": "foo-7d9-a", "node": "daniel-box"},
+    ]
+    live = _live("foo", "foo-bar")
+    foo = {"workloads": [{"name": "foo", "namespace": "homelab"}]}
+    assert g.place_on_nodes(foo, pods, live)["nodes"] == ["daniel-box"]
 
 
 def test_daniel_server_is_modelled_as_a_k3s_host_not_a_docker_one():

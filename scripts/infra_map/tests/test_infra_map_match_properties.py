@@ -45,3 +45,17 @@ def test_every_workload_goes_to_the_longest_service_it_starts_with(fleet):
     for workload in workloads:
         owner = max((s for s in services if workload[: len(s)] == s), key=len)
         assert claims[_join(workload)] == [_join(owner)]
+
+
+@given(fleets())
+def test_every_pod_is_placed_only_on_the_longest_workload_it_starts_with(fleet):
+    services, workloads = fleet
+    live = {(NS, _join(w)): {} for w in workloads}
+    pods = [
+        {"namespace": NS, "name": _join(w) + "-7d9-x", "node": _join(w)}
+        for w in workloads
+    ]
+    for service in services:
+        mine = {"workloads": [{"name": _join(service), "namespace": NS}]}
+        placed = g.place_on_nodes(mine, pods, live)["nodes"]
+        assert placed == sorted(_join(w) for w in workloads if w == service)
