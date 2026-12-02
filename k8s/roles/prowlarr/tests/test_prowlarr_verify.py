@@ -1,6 +1,6 @@
 """prowlarr's verify Job: its script fails on any answer from flaresolverr, and its render passes the census.
 
-The script tests run `prowlarr_verify.main` against local ports: an HTTP server stands in for a
+The script tests run the Job's entry point against local ports: an HTTP server stands in for a
 port that answers, and a port nothing listens on stands in for one the fence refuses. The render
 tests render the role's `templates/verify/` through `render_tag`, so the Job is checked as Flux
 receives it in `prowlarr-verify`. ADR-0020 records the decision.
@@ -17,6 +17,7 @@ from urllib.parse import urlsplit
 
 import pytest
 
+import flux_job_verify
 import prowlarr_verify
 from lib import yaml_fast
 from lib.k8s_roles import K8S_ROLES
@@ -83,9 +84,17 @@ def _env(control_url, flaresolverr) -> dict[str, str]:
     }
 
 
+def _main(env: dict[str, str]) -> int:
+    """Run the Job's entry point as its `__main__` block does."""
+    return flux_job_verify.main(
+        "prowlarr-verify", prowlarr_verify.__doc__, prowlarr_verify.run, [], env
+    )
+
+
 def test_a_fenced_flaresolverr_passes(control, closed_url, capsys):
-    assert prowlarr_verify.main([], _env(_url(control), closed_url)) == 0
+    assert _main(_env(_url(control), closed_url)) == 0
     out = capsys.readouterr().out
+    assert "prowlarr-verify: verifying prowlarr's render abcd1234" in out
     assert f"control ok: {_url(control)} answered" in out
     assert f"isolated: {closed_url} refused, as intended" in out
 
@@ -95,7 +104,7 @@ def test_an_answer_from_flaresolverr_fails_the_job(control, status, capsys):
     """Any answer is a connection flaresolverr accepted, an HTTP error status included."""
     server = _serve(status)
     try:
-        assert prowlarr_verify.main([], _env(_url(control), _url(server))) == 1
+        assert _main(_env(_url(control), _url(server))) == 1
     finally:
         server.shutdown()
         server.server_close()
@@ -107,7 +116,7 @@ def test_an_answer_from_flaresolverr_fails_the_job(control, status, capsys):
 def test_a_leg_that_fails_on_dns_fails_the_job(control, capsys):
     """A lookup failure is no refusal, so it proves nothing about the policy."""
     env = _env(_url(control), "http://flaresolverr.invalid:8191/")
-    assert prowlarr_verify.main([], env) == 1
+    assert _main(env) == 1
     assert (
         "no refusal from http://flaresolverr.invalid:8191/" in capsys.readouterr().err
     )
@@ -115,7 +124,7 @@ def test_a_leg_that_fails_on_dns_fails_the_job(control, capsys):
 
 def test_a_refused_control_fails_the_job(closed_url):
     """Without the control, the refusal below it could be a pod with no network."""
-    with pytest.raises(prowlarr_verify.Failed, match="CONTROL FAILED"):
+    with pytest.raises(flux_job_verify.Failed, match="CONTROL FAILED"):
         prowlarr_verify.run(_env(closed_url, closed_url), control_retry_seconds=0)
 
 
