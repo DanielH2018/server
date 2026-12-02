@@ -174,7 +174,8 @@ landing checks the list.
 Armed ─► OwnRun ─► Queued ◄────────┐
   │        │         │  ▲          │
   │        │         │  └ Yielded ◄┤   (rate limit, serial landing)
-  │        │         ▼             │
+  │        │         ├─► Ahead     │   (the `next` grant: its run starts early)
+  │        │         ▼     │       │
   │        │      Holding ─► Testing ─► Proving ─► Merging ─► Merged
   │        │         │          │                     │          │
   │        │         │          └ Split               └ Rejoining┘ (master moved)
@@ -197,6 +198,9 @@ Each state, and the code that implements it:
 - **Queued.** The landing waits in `turn._wait`. A draft with no CI run stands in the line,
   where a holder can stack it, and so does a draft back from a step-out. A green ready head,
   and a landing that lands alone, hold a place with no head, which no holder stacks.
+- **Ahead.** A draft in Queued that holds the `next` grant and started its batch's run on the
+  holder's tip (`batch.start_ahead`). It keeps its place and its ticket, and leaves for
+  Holding, NoTurn or Merged as Queued does.
 - **Holding.** `turn._wait` returned the lock. `slots.refuse_before_run` runs, then
   `batch.form`.
 - **Yielded.** `Landing.without_turn` gives the turn back for a rate-limit wait, for a live
@@ -358,6 +362,8 @@ overlaps the holder's run and merges. This is the pipelining of slice 7.
   landing takes it, stacks its own head and the drafts behind it on the holder's tip, and
   opens the batch's pull request. The body names the batch it is stacked on, so the run's
   gate stacks those heads first (`tested_tree.py record-batch`).
+  Once its run has started, the granted landing's state record reads Ahead, which is how
+  the deploy UI names the landing that holds the grant.
 - **The landing that holds `next` merges nothing.** The grant ends with its wait for the
   turn (`turn._wait`), before any merge call. `schedule` also bars the merge of a landing
   that asks while it holds the grant (`Rule.NEXT`), and `slots.refuse_before_merge` refuses
@@ -724,6 +730,10 @@ does not depend on Loki to show a landing that is deploying Loki.
 - **The queue, in order:** the landing that holds the turn, then each waiting landing in the
   order the turn serves them, with its position. A landing that stepped out shows what it
   waits for.
+- **The pipeline's stages:** one lane each for before the turn, in the turn, after the merge
+  and ended, with a card per landing in its state's row. The landing in Ahead shows beside
+  the holder whose run it is stacked on, and the holder's batch members show as one group.
+  Gauges show the turn, the `next` grant, the serial lock and the slots.
 - **Each landing's state,** with the time in it and the states behind it.
 - **Progress within the state.** Each comes from a read the landing already makes, so it
   adds no GitHub call:

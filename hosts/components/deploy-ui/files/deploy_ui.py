@@ -234,7 +234,12 @@ class App:
         return {
             "landings": [{**asdict(r), "title": self._pr_title(r.pr)} for r in rows],
             "landings_unavailable": found.unavailable,
-            "turn": states.turn_locks(self.cfg.land_locks, table),
+            "turn": states.turn_locks(self.cfg.land_locks, table, rows),
+            "ended": [
+                {**e, "title": self._pr_title(e["pr"])}
+                for e in states.ended_rows(found.ended, now)
+            ],
+            "stages": states.stages(),
         }
 
     def _pr_title(self, pr: str) -> str:

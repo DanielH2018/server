@@ -17,6 +17,7 @@ class State(StrEnum):
     HANDED_OFF = "handed-off"
     OWN_RUN = "own-run"
     QUEUED = "queued"
+    AHEAD = "ahead"
     HOLDING = "holding"
     YIELDED = "yielded"
     TESTING = "testing"
