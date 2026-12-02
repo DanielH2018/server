@@ -1,7 +1,7 @@
 """Each landing's state and the turn's locks, as `land.sh --status` prints them.
 
 land_lib owns the landing states, the queue, the locks and the words for each verdict, and
-`land.sh --status` prints them as one JSON object (`scripts/deploy_tools/land_lib/status.py`).
+`land.sh --status` prints them as one JSON object (`scripts/deploy_tools/land_lib/land_status.py`).
 The daemon cannot import land_lib, so it runs that verb in the primary checkout and parses
 what it prints. `StatusReader` caches one read for `Config.status_cache_s`, so the in-flight
 panel and the Changes table share it.

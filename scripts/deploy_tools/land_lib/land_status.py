@@ -125,12 +125,26 @@ _QUEUE_RANK = {"turn": 0, "waiting": 1, "stepped-out": 2, "": 3}
 _ALIVE_RANK = {True: 0, None: 1, False: 2}
 
 
-def stages() -> list[dict]:
+@dataclass(frozen=True)
+class Labelled:
+    state: str
+    label: str
+
+
+@dataclass(frozen=True)
+class Lane:
+    """One stage of the pipeline, with its states in the order the deploy UI lists them."""
+
+    name: str
+    states: tuple[Labelled, ...]
+
+
+def stages() -> tuple[Lane, ...]:
     """`STAGES` with each state's label, for the deploy UI to lay its columns out by."""
-    return [
-        {"name": name, "states": [{"state": s, "label": label(s)} for s in members]}
+    return tuple(
+        Lane(name, tuple(Labelled(s, label(s)) for s in members))
         for name, members in STAGES
-    ]
+    )
 
 
 def label(state: str) -> str:
@@ -401,7 +415,44 @@ def landings(records: Sequence[Record], hostname: str, lock_dir: Path) -> list[L
     return rows
 
 
-def turn_locks(lock_dir: Path, rows: Sequence[Landing]) -> dict:
+@dataclass(frozen=True)
+class Held:
+    """Whether a lock is held, and the PR whose landing holds it, or ""."""
+
+    held: bool
+    pr: str
+
+
+@dataclass(frozen=True)
+class Slots:
+    used: int
+    of: int
+
+
+@dataclass(frozen=True)
+class Batch:
+    """The PRs whose merges make the tree the turn's holder `pr` tests."""
+
+    pr: str
+    prs: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class TurnLocks:
+    """The turn's locks, as `--status` prints them under `turn`.
+
+    Attributes:
+        batch: The batch the holder of the turn tests, or None when it names none.
+    """
+
+    turn_held: bool
+    serial: Held
+    slots: Slots
+    next: Held
+    batch: Batch | None
+
+
+def turn_locks(lock_dir: Path, rows: Sequence[Landing]) -> TurnLocks:
     """The turn, serial and `next` locks, the slots in use, and the batch in the turn.
 
     The serial holder's number counts only while that PR's own landing lock is held
@@ -424,66 +475,80 @@ def turn_locks(lock_dir: Path, rows: Sequence[Landing]) -> dict:
         next((r.pr for r in live if r.state == State.AHEAD), "") if next_held else ""
     )
     tip = _tip(lock_dir / line.DIR.name)
-    batch = {"pr": tip[0], "prs": list(tip[1])} if tip and tip[0] == turn_pr else None
     serial_pr = serial_lock.holder(
         str(lock_dir / serial_lock.SERIAL_NAME),
         str(lock_dir / serial_lock.HOLDER_NAME),
         str(lock_dir / serial_lock.lock_name("{pr}")),
     )
-    return {
-        "turn_held": held(turn.LOCK.name),
-        "serial": {"held": serial_pr is not None, "pr": serial_pr or ""},
-        "slots": {
-            "used": sum(held(n) for n in slots.SLOT_NAMES),
-            "of": len(slots.SLOT_NAMES),
-        },
-        "next": {"held": next_held, "pr": next_pr},
-        "batch": batch,
-    }
+    return TurnLocks(
+        turn_held=held(turn.LOCK.name),
+        serial=Held(serial_pr is not None, serial_pr or ""),
+        slots=Slots(sum(held(n) for n in slots.SLOT_NAMES), len(slots.SLOT_NAMES)),
+        next=Held(next_held, next_pr),
+        batch=Batch(*tip) if tip and tip[0] == turn_pr else None,
+    )
 
 
-def read(lock_dir: Path, hostname: str, now: float) -> dict:
-    """What `--status` prints, read from the landing locks and the line in `lock_dir`.
+@dataclass(frozen=True)
+class Hint:
+    """A verdict's tone, `ok`, `none`, `warn` or `bad`, and the step it asks for."""
+
+    tone: str
+    hint: str
+
+
+@dataclass(frozen=True)
+class NextAction:
+    """A `next` action's words, and whether it is finished, needing nothing more."""
+
+    label: str
+    finished: bool
+
+
+@dataclass(frozen=True)
+class Status:
+    """What `--status` prints, as one JSON object.
+
+    Attributes:
+        unavailable: Why some records could not be read; "" when all could.
+        ended: Each landing in the window that named its verdict, newest first.
+        stages: The pipeline's stages, each with its states and their labels.
+        verdicts: Each verdict's tone and hint, by its name.
+        next: Each `next` action of `LAND-RESULT:`, by its name.
+    """
+
+    landings: tuple[Landing, ...]
+    unavailable: str
+    turn: TurnLocks
+    ended: tuple[Record, ...]
+    stages: tuple[Lane, ...]
+    verdicts: dict[str, Hint]
+    next: dict[str, NextAction]
+
+
+def read(lock_dir: Path, hostname: str, now: float) -> Status:
+    """The status, read from the landing locks and the line in `lock_dir`.
 
     Args:
         lock_dir: The directory of the turn's locks, which holds the line's directory.
-        hostname: The host the read runs on, which tells a local landing's pid from a remote one's.
+        hostname: The host the read runs on, which tells a local landing's pid from a
+            remote one's.
         now: The epoch second the records' window ends at.
-
-    Returns:
-        `landings`, each a `Landing`; `unavailable`, why some records could not be read;
-        `turn`, as `turn_locks` gives it; `ended`, each landing in the window that named its
-        verdict, newest first; `stages`, the pipeline's stages with each state's label;
-        `verdicts`, each verdict's `tone` and `hint`; `next`, each `next` action's `label`
-        and whether it is `finished`, needing nothing more.
 
     Raises:
         OSError: `/proc/locks` cannot be read.
     """
     found = read_records(lock_dir / line.DIR.name, now)
     rows = landings(found.live, hostname, lock_dir)
-    ended = sorted(found.ended, key=lambda r: r.since, reverse=True)
-    return {
-        "landings": [asdict(r) for r in rows],
-        "unavailable": found.unavailable,
-        "turn": turn_locks(lock_dir, rows),
-        "ended": [
-            {
-                "pr": r.pr,
-                "host": r.host,
-                "state": r.state,
-                "verdict": r.verdict,
-                "since": r.since,
-            }
-            for r in ended
-        ],
-        "stages": stages(),
-        "verdicts": {v: {"tone": t, "hint": h} for v, (t, h) in HINTS.items()},
-        "next": {
-            n: {"label": text, "finished": n is Next.DONE}
-            for n, text in NEXT_LABELS.items()
-        },
-    }
+    return Status(
+        landings=tuple(rows),
+        unavailable=found.unavailable,
+        turn=turn_locks(lock_dir, rows),
+        ended=tuple(sorted(found.ended, key=lambda r: r.since, reverse=True)),
+        stages=stages(),
+        verdicts={v: Hint(*hint) for v, hint in HINTS.items()},
+        next={n: NextAction(text, n is Next.DONE) for n, text in NEXT_LABELS.items()},
+    )
 
 
 def main(hostname: str) -> int:
@@ -502,5 +567,5 @@ def main(hostname: str) -> int:
     except OSError as exc:
         print(f"land.sh --status: {exc}", file=sys.stderr)
         return 1
-    print(json.dumps(found))
+    print(json.dumps(asdict(found)))
     return 0

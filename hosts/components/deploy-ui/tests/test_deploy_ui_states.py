@@ -1,16 +1,16 @@
 """The landing queue the daemon serves, from what land_lib's own `--status` read prints.
 
-The stubbed `land.sh --status` runs `land_lib.status.read` over state records that land_lib's
-own record writer wrote, so the daemon parses its owner's real output.
+The stubbed `land.sh --status` runs `land_lib.land_status.read` over state records that
+land_lib's own record writer wrote, so the daemon parses its owner's real output.
 """
 
 import json
 import subprocess
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 
 import pytest
-from deploy_tools.land_lib import line, status
+from deploy_tools.land_lib import line, land_status
 from deploy_tools.land_lib.core.landing_state import State
 from deploy_tools.land_lib.transitions import CHECKS, Transitions
 
@@ -67,8 +67,8 @@ class StatusRun:
         self.calls += 1
         if self.fails:
             return subprocess.CompletedProcess(argv, self.fails, "", "no /proc/locks")
-        found = status.read(self.lock_dir, "daniel-box", NOW)
-        return subprocess.CompletedProcess(argv, 0, json.dumps(found), "")
+        found = land_status.read(self.lock_dir, "daniel-box", NOW)
+        return subprocess.CompletedProcess(argv, 0, json.dumps(asdict(found)), "")
 
 
 @pytest.fixture
@@ -128,7 +128,9 @@ def test_inflight_serves_the_status_reads_landings_with_their_time_in_state_is_c
     ]
     assert got["landings"][0]["progress"] == {"done": 4, "total": 11, "what": CHECKS}
     assert got["turn"]["slots"]["of"] == 6
-    assert [s["name"] for s in got["stages"]] == [name for name, _ in status.STAGES]
+    assert [s["name"] for s in got["stages"]] == [
+        name for name, _ in land_status.STAGES
+    ]
 
 
 def test_one_status_read_answers_every_panel_within_its_cache_is_clean(app):

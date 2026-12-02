@@ -87,7 +87,7 @@ The daemon runs outside the venv. The unit renders `DEPLOY_UI_TREE_LOCK` from
 
 The *Landing queue* table opens the page. land_lib owns every fact on it, and the daemon
 asks for them with one read verb, `land.sh --status`, which prints one compact JSON object
-(`scripts/deploy_tools/land_lib/status.py`). The verb reads each landing's state record, the
+(`scripts/deploy_tools/land_lib/land_status.py`). The verb reads each landing's state record, the
 file `scripts/deploy_tools/land_lib/transitions.py` rewrites at each change of state, and
 nothing on the table comes from a log sentence. The records sit in
 `/run/lock/homelab-land-line/` on daniel-box, the turn host, and a landing on daniel-server
@@ -107,7 +107,7 @@ clock, so a cached read does not stop the page's counters
 the table from the in-flight poll, so it adds no request, and it makes no GitHub call beyond
 the cached PR title.
 
-- **Each row** is one PR's newest record: its state, by the label `scripts/deploy_tools/land_lib/status.py:LABELS` gives it,
+- **Each row** is one PR's newest record: its state, by the label `scripts/deploy_tools/land_lib/land_status.py:LABELS` gives it,
   the time in that state, the states it passed through, and its progress (`done`/`total`
   `what`).
   A landing in `yielded` also shows the record's `reason`, what it gave the turn back to wait
@@ -160,7 +160,7 @@ the cached PR title.
   `turn.batch` is the holder's record `tip.<uid>`: the PRs its run tests. It counts only
   while the PR it names holds the turn, because a dead holder's record stays behind
   (`scripts/deploy_tools/tests/land/test_land_status.py::test_a_free_next_lock_names_no_holder_and_a_stale_tip_no_batch_is_flagged`).
-- **The pipeline view** sits between the gauges and the table. `scripts/deploy_tools/land_lib/status.py:STAGES` groups
+- **The pipeline view** sits between the gauges and the table. `scripts/deploy_tools/land_lib/land_status.py:STAGES` groups
   every state into one of four stages, before the turn, in the turn, after the merge and
   ended (`scripts/deploy_tools/tests/land/test_land_status.py::test_every_landing_state_is_in_exactly_one_stage_is_clean`).
   `/api/inflight` carries them as `stages`, and the page draws one lane per stage, one row

@@ -163,7 +163,7 @@ from deploy_tools.land_lib import (
     pin_gate,
     pipeline,
     pr_lock,
-    status,
+    land_status,
     turn,
     verdict_map,
 )
@@ -221,7 +221,7 @@ def main(
     # stream the Landings board counts.
     opts = parse_args(argv, help_text(__doc__ or ""))
     if opts.status:
-        return status.main(tools.hostname())
+        return land_status.main(tools.hostname())
     if opts.regate:
         return _regate(opts, tools)
     unit = os.environ.get(HANDOFF_ENV)

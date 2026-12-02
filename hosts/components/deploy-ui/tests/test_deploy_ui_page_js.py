@@ -8,12 +8,13 @@ import json
 import re
 import shutil
 import subprocess
+from dataclasses import asdict
 from pathlib import Path
 
 import pytest
 
 from deploy_ui_lib import deploy_ui_changes as changes
-from deploy_tools.land_lib import status
+from deploy_tools.land_lib import land_status
 
 PAGE = Path(__file__).resolve().parents[1] / "files" / "deploy_ui.html"
 
@@ -81,7 +82,7 @@ def _row(
         "pr": pr,
         "host": "daniel-server",
         "state": state,
-        "label": status.label(state),
+        "label": land_status.label(state),
         "in_state_s": 65,
         "history": [{"state": "armed", "label": "Armed", "since": 0}],
         "progress": {"done": 2, "total": 3, "what": "checks finished"},
@@ -107,7 +108,7 @@ def _inflight(landings: list[dict], **turn) -> dict:
         }
         | turn,
         "ended": [],
-        "stages": status.stages(),
+        "stages": [asdict(lane) for lane in land_status.stages()],
     }
 
 

@@ -12,11 +12,18 @@ import json
 import os
 import subprocess
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 
 import pytest
 from deploy_tools import land
-from deploy_tools.land_lib import line, next_grant, serial_lock, slots, status, turn
+from deploy_tools.land_lib import (
+    line,
+    next_grant,
+    serial_lock,
+    slots,
+    land_status,
+    turn,
+)
 from deploy_tools.land_lib.core.landing_state import State
 from deploy_tools.land_lib.outcome import HINTS, NEXT_LABELS, Next, Verdict
 from deploy_tools.land_lib.transitions import CHECKS, Transitions
@@ -75,8 +82,13 @@ def hold(lock_dir):
         yield take
 
 
+def _printed(lock_dir, hostname="daniel-box") -> dict:
+    """The status as `--status` prints it, which is what the deploy UI reads."""
+    return json.loads(json.dumps(asdict(land_status.read(lock_dir, hostname, NOW))))
+
+
 def _rows(lock_dir, hostname="daniel-box"):
-    return status.read(lock_dir, hostname, NOW)["landings"]
+    return _printed(lock_dir, hostname)["landings"]
 
 
 def _gone_pid() -> int:
@@ -225,11 +237,11 @@ def test_the_newest_record_of_a_pr_wins_and_a_verdict_leaves_the_queue_is_flagge
     )
     (records / "80.1000.state").write_text("{not json")
     _landing(
-        records, "90", "daniel-server", [(State.QUEUED, NOW - 3 * status.WINDOW_S)]
+        records, "90", "daniel-server", [(State.QUEUED, NOW - 3 * land_status.WINDOW_S)]
     )
     assert [(r["pr"], r["since"]) for r in _rows(lock_dir)] == [("70", NOW - 100)]
     writer.end("settled")
-    found = status.read(lock_dir, "daniel-box", NOW)
+    found = _printed(lock_dir)
     assert found["landings"] == []
     assert [(e["pr"], e["verdict"]) for e in found["ended"]] == [("70", "settled")]
 
@@ -242,7 +254,7 @@ def test_an_unreadable_record_is_named_and_the_others_still_show_is_flagged(
     hidden = records / "12.4242.state"
     hidden.write_text("{}")
     hidden.chmod(0)
-    found = status.read(lock_dir, "daniel-box", NOW)
+    found = _printed(lock_dir)
     assert [r["pr"] for r in found["landings"]] == ["11"]
     assert found["unavailable"] == (
         f"1 state record(s) in {line.DIR.name} cannot be read"
@@ -260,26 +272,26 @@ def test_a_link_a_fifo_or_undecodable_bytes_at_a_records_name_is_skipped_is_flag
     (records / "12.1000.state").symlink_to(elsewhere)
     os.mkfifo(records / "13.1000.state")
     (records / "14.1000.state").write_bytes(b"\xff\xfe")
-    (records / "15.1000.state").write_bytes(b" " * (status.MAX_RECORD_BYTES + 1))
-    found = status.read(lock_dir, "daniel-box", NOW)
+    (records / "15.1000.state").write_bytes(b" " * (land_status.MAX_RECORD_BYTES + 1))
+    found = _printed(lock_dir)
     assert [r["pr"] for r in found["landings"]] == ["11"]
     assert found["unavailable"] == ""
 
 
 def test_every_landing_state_has_a_label_is_clean():
     # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
-    assert set(status.LABELS) == set(State)
+    assert set(land_status.LABELS) == set(State)
 
 
 def test_every_landing_state_is_in_exactly_one_stage_is_clean():
     # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
-    staged = [s for _, members in status.STAGES for s in members]
+    staged = [s for _, members in land_status.STAGES for s in members]
     assert sorted(staged) == sorted(State)
 
 
 def test_a_state_this_code_does_not_know_reads_by_its_raw_name_is_flagged():
     # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
-    assert status.label("a-newer-state") == "a-newer-state"
+    assert land_status.label("a-newer-state") == "a-newer-state"
 
 
 def test_every_verdict_has_a_hint_and_every_next_action_a_label_is_clean(lock_dir):
@@ -288,7 +300,7 @@ def test_every_verdict_has_a_hint_and_every_next_action_a_label_is_clean(lock_di
     assert set(HINTS) == set(Verdict)
     assert {tone for tone, _ in HINTS.values()} <= {"ok", "none", "warn", "bad"}
     assert set(NEXT_LABELS) == set(Next)
-    found = json.loads(json.dumps(status.read(lock_dir, "daniel-box", NOW)))
+    found = _printed(lock_dir)
     assert found["verdicts"]["deferred"]["tone"] == "warn"
     assert found["next"]["done"] == {"label": NEXT_LABELS[Next.DONE], "finished": True}
     assert found["next"]["rerun"]["finished"] is False
@@ -298,7 +310,7 @@ def test_turn_locks_name_the_serial_holder_and_count_the_slots_is_clean(lock_dir
     # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
     hold(serial_lock.SERIAL_NAME, serial_lock.lock_name("321"), *slots.SLOT_NAMES[:2])
     (lock_dir / serial_lock.HOLDER_NAME).write_text("321\n")
-    assert status.turn_locks(lock_dir, []) == {
+    assert asdict(land_status.turn_locks(lock_dir, [])) == {
         "turn_held": False,
         "serial": {"held": True, "pr": "321"},
         "slots": {"used": 2, "of": len(slots.SLOT_NAMES)},
@@ -310,7 +322,7 @@ def test_turn_locks_name_the_serial_holder_and_count_the_slots_is_clean(lock_dir
 def test_a_serial_holder_whose_landing_is_gone_names_no_pr_is_flagged(lock_dir, hold):
     hold(turn.LOCK.name, serial_lock.SERIAL_NAME)
     (lock_dir / serial_lock.HOLDER_NAME).write_text("321\n")
-    got = status.turn_locks(lock_dir, [])
+    got = asdict(land_status.turn_locks(lock_dir, []))
     assert (got["turn_held"], got["serial"]) == (True, {"held": True, "pr": ""})
 
 
@@ -321,7 +333,7 @@ def _pipeline(lock_dir, records, hold, held_names, tip=("101", "a" * 40, "101", 
     _landing(records, "303", "daniel-box", [(State.QUEUED, NOW - 20)])
     line.here(records)("publish", *tip)
     hold(turn.LOCK.name, *held_names)
-    return status.read(lock_dir, "daniel-box", NOW)["turn"]
+    return _printed(lock_dir)["turn"]
 
 
 def test_the_next_lock_names_the_landing_whose_run_started_ahead_is_clean(
@@ -340,7 +352,7 @@ def test_a_free_next_lock_names_no_holder_and_a_stale_tip_no_batch_is_flagged(
     got = _pipeline(lock_dir, records, hold, [], tip=("99", "b" * 40, "99"))
     assert (got["next"], got["batch"]) == ({"held": False, "pr": ""}, None)
     line.here(records)("publish", "101", line.NO_HEAD)
-    assert status.read(lock_dir, "daniel-box", NOW)["turn"]["batch"] is None
+    assert _printed(lock_dir)["turn"]["batch"] is None
 
 
 def test_ended_landings_come_newest_first_with_their_verdicts_is_clean(
@@ -350,12 +362,12 @@ def test_ended_landings_come_newest_first_with_their_verdicts_is_clean(
     for pr, verdict, ended in (
         ("1", "settled", NOW - 60),
         ("2", "unhealthy", NOW - 30),
-        ("3", "settled", NOW - status.WINDOW_S - 1),
+        ("3", "settled", NOW - land_status.WINDOW_S - 1),
     ):
         _landing(records, pr, "daniel-box", [(State.QUEUED, ended - 10)])
         writer = Transitions(pr, _Tools("daniel-box", line.here(records), ended))
         writer.end(verdict)
-    found = status.read(lock_dir, "daniel-box", NOW)
+    found = _printed(lock_dir)
     assert [
         (e["pr"], e["state"], e["verdict"], e["since"]) for e in found["ended"]
     ] == [

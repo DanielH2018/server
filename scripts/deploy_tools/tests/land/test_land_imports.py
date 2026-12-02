@@ -73,7 +73,7 @@ MODULES = frozenset(
         "pin_reads",
         "verdict_log",
         "transitions",
-        "status",
+        "land_status",
         "verdict_map",
         "sim/records",
         "sim/simulator",
@@ -170,7 +170,7 @@ ALLOWED = {
     # The writer of a landing's state record and transition line, light for the deploy UI.
     "transitions": {"line", "outcome", "core/landing_state", "core/queue_state"},
     # `--status`: the records, places and locks read back, which the deploy UI prints.
-    "status": {
+    "land_status": {
         "line",
         "next_grant",
         "outcome",
