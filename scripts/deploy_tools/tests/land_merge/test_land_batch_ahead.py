@@ -242,6 +242,35 @@ def test_a_holder_with_no_batch_publishes_the_head_its_branch_update_made(batch_
     assert next_grant.read(the_line) is None
 
 
+def _published_at_merge(ln, hub, the_line) -> list:
+    during = []
+
+    def gh(*args, **kwargs):
+        if "PUT" in args and args[3].endswith("/merge"):
+            during.append(next_grant.read(the_line))
+        return hub.gh(*args, **kwargs)
+
+    ln.tools = replace(ln.tools, gh=gh)
+    land(ln)
+    return during
+
+
+def test_a_holder_with_no_batch_publishes_its_head_when_it_holds_masters_tip(
+    batch_of,
+):
+    ln, hub, the_line = batch_of(fakes=Fakes(behind_by=0))
+    assert _published_at_merge(ln, hub, the_line) == [
+        next_grant.Tip(head_of(OWN), (OWN,))
+    ]
+
+
+def test_a_holder_whose_head_is_behind_master_with_no_path_moved_publishes_none(
+    batch_of,
+):
+    ln, hub, the_line = batch_of(fakes=Fakes(behind_by=3))
+    assert _published_at_merge(ln, hub, the_line) == [None]
+
+
 def test_the_jobs_in_flight_are_the_unfinished_jobs_of_every_live_run(batch_of):
     ln, hub, _ = batch_of()
     tip = next_grant.Tip("a" * 40, ("5",))
