@@ -19,11 +19,6 @@ b2_ledger imports this module back by module object, so no helper module may imp
 from diagnostics.probe_lib import b2_ledger as ledger
 from diagnostics.probe_lib import core
 from diagnostics.probe_lib.b2_api import (
-    B2_AUTHORIZE_URL,
-    # Re-exported only: cli_parser.py imports it here as the `--prefix` default.
-    # Nothing in this module reads it, so ruff --fix deletes the import without the noqa,
-    # and probe.py then fails at import.
-    LONGHORN_PREFIX,  # noqa: F401
     b2_longhorn_lines,
     format_longhorn_summary,
     parse_longhorn_listing,
@@ -33,13 +28,13 @@ from diagnostics.probe_lib.longhorn_budget import (
     parse_backup_budget,
 )
 from diagnostics.probe_lib.longhorn_cluster import (
-    backup_target_url,  # noqa: F401
     pvc_names,
     volume_backup_targets,
     volume_owned_backup_counts,
     volume_shard_labels,
 )
 
+from lib.b2 import AUTHORIZE_URL as B2_AUTHORIZE_URL
 from lib.kubectl import DEFAULT_CLUSTER
 
 

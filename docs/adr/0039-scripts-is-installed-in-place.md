@@ -95,8 +95,8 @@ venv per tree.
   `longhorn_lib` modules do on a host. The soak Job mounts `changed_set.py` beside
   `flux_soak.py`, and `scripts/renderer/tests/conftest.py` binds the bare name to the
   `deploy_tools.changed_set` module object, so the tests see that layout without a second
-  copy. A `[[tool.ty.overrides]]` block in `pyproject.toml` exempts both staged files from
-  `import-not-found`.
+  copy. Each of `flux_soak.py`'s two staged imports carries a line ignore for both type
+  checkers.
 - `python scripts/x.py` without `uv run` raises `ModuleNotFoundError`, because no module under
   `scripts/` inserts its own root. The repo's rule is already to run its Python through
   `uv run`.

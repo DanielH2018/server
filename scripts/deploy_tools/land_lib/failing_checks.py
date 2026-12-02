@@ -15,7 +15,7 @@ refusal it cannot classify.
 
 import re
 
-from lib import host_modules  # noqa: F401
+from lib import host_modules
 from lib.json_types import as_list
 
 from ci_verdict import RunState, parse_check_runs

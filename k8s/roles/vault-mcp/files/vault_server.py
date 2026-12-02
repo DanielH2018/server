@@ -32,8 +32,6 @@ Environment:
     PORT                     TCP port to listen on (default 8000)
 """
 
-# pyright: reportMissingImports=false
-
 from __future__ import annotations
 
 import json

@@ -7,7 +7,7 @@ draft run cancelled. On a no-run-left head every check-run finished and none dec
 
 from collections.abc import Callable
 
-from lib import host_modules  # noqa: F401
+from lib import host_modules
 
 from ci_verdict import (
     CI_GATE_NAME,

@@ -27,7 +27,7 @@ assert _spec and _spec.loader, "spec_from_file_location found no loader"
 _mod = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_mod)
 
-from _hook_common import Unsplittable  # noqa: E402
+from _hook_common import Unsplittable  # noqa: E402  (after the path insert)
 
 
 # --- 3. kubectl rollout restart ------------------------------------------------------------------

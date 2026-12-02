@@ -21,7 +21,12 @@ from test_pi_tuning_component import (
     _text,
     dropin_problem,
 )
-from test_pi_tuning_component import package  # noqa: F401 (the fixture, found by name)
+
+
+@pytest.fixture(scope="module")
+def package() -> host_mode.Package:
+    return host_mode.render_host("daniel-pi")
+
 
 JOURNALD_CAP = "/etc/systemd/journald.conf.d/60-homelab-pi.conf"
 _MB = {"K": 1 / 1024, "M": 1, "G": 1024}
@@ -59,7 +64,7 @@ UNCAPPED_REST_MB = 3
 JOURNAL_ACTIVE_FILES = 2  # system.journal and user-1000.journal
 
 
-def _edit_value(package: host_mode.Package, path: str, key: str) -> str:  # noqa: F811
+def _edit_value(package: host_mode.Package, path: str, key: str) -> str:
     """The value the package's edit of `path` sets for `key`."""
     for line in _edits(package, path):
         match = re.fullmatch(rf"\s*{re.escape(key)}(?:\s*=\s*|\s+)\"?([^\"]+)\"?", line)
@@ -68,7 +73,7 @@ def _edit_value(package: host_mode.Package, path: str, key: str) -> str:  # noqa
     raise AssertionError(f"no edit of {path} sets {key}")
 
 
-def sd_copy_worst_mb(package: host_mode.Package) -> float:  # noqa: F811
+def sd_copy_worst_mb(package: host_mode.Package) -> float:
     """The largest the log2ram SD copy grows to under the package's caps, in MB."""
     _, journal_archives, file_mb = journal_caps(_text(package, JOURNALD_CAP))
     journal = journal_archives + JOURNAL_ACTIVE_FILES * file_mb
@@ -86,7 +91,7 @@ def sd_copy_worst_mb(package: host_mode.Package) -> float:  # noqa: F811
     return journal + pacct + audit + days * SYSSTAT_MB_PER_DAY + UNCAPPED_REST_MB
 
 
-def test_the_whole_sd_copy_fits_under_the_log2ram_boot_guard(package):  # noqa: F811
+def test_the_whole_sd_copy_fits_under_the_log2ram_boot_guard(package):
     tmpfs = _mb(_edits(package, LOG2RAM_CONF)["SIZE=128M"]["line"].split("=")[1])
     use, _, _ = journal_caps(_text(package, JOURNALD_CAP))
     assert use < tmpfs
@@ -112,7 +117,7 @@ STOCK_ACCT_LOGROTATE = (
 )
 
 
-def test_pacct_rotates_by_size_on_an_hourly_logrotate_run(package):  # noqa: F811
+def test_pacct_rotates_by_size_on_an_hourly_logrotate_run(package):
     """A `daily` check reads the state file on the card, which a tmpfs restore leaves ahead."""
     stanza = STOCK_ACCT_LOGROTATE
     for edit in [e for e in package.lines if e["path"] == ACCT_LOGROTATE]:
@@ -125,7 +130,7 @@ def test_pacct_rotates_by_size_on_an_hourly_logrotate_run(package):  # noqa: F81
     assert re.search(r"^OnCalendar=hourly$", timer, re.M)
 
 
-def test_log2ram_log_has_one_stanza_and_it_sits_directly_under_logrotate_d(package):  # noqa: F811
+def test_log2ram_log_has_one_stanza_and_it_sits_directly_under_logrotate_d(package):
     """logrotate's `include /etc/logrotate.d` reads no subdirectory."""
     stanzas = [
         PurePosixPath(dst)

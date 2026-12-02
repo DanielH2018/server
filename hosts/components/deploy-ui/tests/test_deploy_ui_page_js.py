@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from deploy_ui_lib import deploy_ui_changes as changes
 from deploy_ui_lib import deploy_ui_states as states
 
 PAGE = Path(__file__).resolve().parents[1] / "files" / "deploy_ui.html"
@@ -182,3 +183,87 @@ def test_the_pipeline_shows_each_landing_in_its_stage_with_the_pair_overlapping_
         in html
     )
     assert 'class="chip tone-ok">settled' in html and "a-newer-state" in html
+
+
+STAGES = [str(s) for s in changes.Stage]
+
+
+def _change(pr: str, stage: str, in_state_s: int | None, title: str = "", batch=None):
+    return {
+        "pr": pr,
+        "title": title,
+        "stage": stage,
+        "in_state_s": in_state_s,
+        "batch": batch,
+    }
+
+
+ROWS = [
+    _change(
+        "12", "landing", 40, "Pin the exporter", {"id": "10501", "host": "daniel-box"}
+    ),
+    _change("7", "review", None, "", {"id": "10773", "host": "daniel-server"}),
+    _change("30", "ended", 900, "Fix the deploy page"),
+    _change("", "implementation", 5, "", {"id": "10999", "host": "daniel-box"}),
+]
+
+
+def _view(selection: dict) -> list[str]:
+    """The keys of the rows `viewChanges` shows for a saved selection, in order."""
+    shown = page_eval(
+        f"viewChanges({json.dumps(ROWS)}, {json.dumps(STAGES)},"
+        f" readChg({json.dumps(json.dumps(selection))}))"
+    )
+    return [r["pr"] or r["batch"]["id"] for r in shown]
+
+
+def test_a_stage_filter_keeps_only_that_stages_rows_is_clean():
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Filtering and sorting the Changes table
+    assert _view({"stages": ["review"]}) == ["7"]
+    assert _view({}) == ["12", "7", "30", "10999"]
+
+
+def test_a_host_filter_keeps_that_hosts_batches_or_the_rows_with_none_is_clean():
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Filtering and sorting the Changes table
+    assert _view({"hosts": ["daniel-box"]}) == ["12", "10999"]
+    assert _view({"hosts": [""]}) == ["30"]
+
+
+def test_a_text_filter_matches_pr_number_title_and_batch_id_is_clean():
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Filtering and sorting the Changes table
+    assert _view({"text": "30"}) == ["30"]
+    assert _view({"text": "EXPORTER"}) == ["12"]
+    assert _view({"text": "10773"}) == ["7"]
+
+
+def test_the_in_state_sort_puts_a_row_with_no_time_last_both_ways_is_clean():
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Filtering and sorting the Changes table
+    assert _view({"sort": "in_state"}) == ["10999", "12", "30", "7"]
+    assert _view({"sort": "in_state", "desc": True}) == ["30", "12", "10999", "7"]
+
+
+def test_the_stage_sort_follows_the_pipeline_not_the_alphabet_is_clean():
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Filtering and sorting the Changes table
+    assert _view({"sort": "stage"}) == ["10999", "7", "12", "30"]
+
+
+def test_a_saved_stage_the_server_no_longer_sends_is_ignored_is_flagged():
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Filtering and sorting the Changes table
+    assert _view({"stages": ["queued-for-review"]}) == ["12", "7", "30", "10999"]
+    assert _view({"stages": ["queued-for-review", "ended"]}) == ["30"]
+    assert _view({"sort": "toString", "stages": "ended"}) == ["12", "7", "30", "10999"]
+
+
+def test_the_table_says_how_many_rows_it_shows_and_offers_one_clear_is_clean():
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Filtering and sorting the Changes table
+    body = {"changes": ROWS, "stages": STAGES}
+    plain = page_eval(f"changes({json.dumps(body)})")
+    assert "4 of 4 shown" in plain and "clearChg()" not in plain
+    narrowed = page_eval(
+        f"(setChg({{stages: ['review']}}), changes({json.dumps(body)}))"
+    )
+    assert "1 of 4 shown" in narrowed and "clearChg()" in narrowed
+    cleared = page_eval(
+        f"(setChg({{stages: ['review']}}), clearChg(), changes({json.dumps(body)}))"
+    )
+    assert "4 of 4 shown" in cleared and "clearChg()" not in cleared

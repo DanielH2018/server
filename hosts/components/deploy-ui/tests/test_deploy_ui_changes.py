@@ -175,3 +175,17 @@ def test_every_stage_and_state_name_the_page_shows_is_its_owners_is_clean():
     # fact: hosts/components/deploy-ui/CLAUDE.md#Changes
     assert changes.landing_stage(State.MERGED) == changes.Stage.DEPLOYING
     assert set(changes.NEXT_LABELS) == set(Next)
+
+
+def test_the_changes_payload_names_every_stage_in_the_pipelines_order_is_clean(
+    make_app,
+):
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Filtering and sorting the Changes table
+    assert make_app().change_view.changes()["stages"] == [
+        "implementation",
+        "review",
+        "waiting to land",
+        "landing",
+        "deploying",
+        "ended",
+    ]

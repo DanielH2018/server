@@ -70,7 +70,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from lib import host_modules  # noqa: F401
+from lib import host_modules
 from lib import yaml_fast
 from lib.cli_help import ArgumentParser
 from lib.git import git

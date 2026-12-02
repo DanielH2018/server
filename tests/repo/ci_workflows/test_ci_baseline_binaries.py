@@ -25,6 +25,7 @@ ABSENT = {
     "actionlint": "it is in the `lint` group, which the pytest job leaves out",
     "pyright": "it is in the `lint` group, which the pytest job leaves out",
     "rumdl": "it is in the `lint` group, which the pytest job leaves out",
+    "ty": "it is in the `lint` group, which the pytest job leaves out",
 }
 # Gates the census must find, so a reworded skip cannot leave it reading nothing.
 KNOWN_GATES = frozenset(

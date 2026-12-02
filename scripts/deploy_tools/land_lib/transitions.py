@@ -37,7 +37,7 @@ from deploy_tools.land_lib import line
 from deploy_tools.land_lib.core.landing_state import State
 from deploy_tools.land_lib.outcome import say
 
-from lib import host_modules  # noqa: F401
+from lib import host_modules
 from host_lib import logfmt
 
 EVENT = "land_transition"

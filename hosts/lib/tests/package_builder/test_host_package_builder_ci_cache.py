@@ -14,7 +14,6 @@ from test_host_package_builder import (
     GREEN,
     RED,
     builder,
-    lab,  # noqa: F401 (the fixture, found by name)
     last_built,
     metric,
 )
@@ -24,13 +23,13 @@ T0 = 1_760_000_000.0
 OBSERVED_GAP = 30 * 60
 
 
-def run_at(lab, when: float) -> int:  # noqa: F811
+def run_at(lab, when: float) -> int:
     run = builder(lab)
     run.now = lambda: when
     return run.main()
 
 
-def test_a_red_tip_that_a_rerun_turns_green_is_built(lab):  # noqa: F811
+def test_a_red_tip_that_a_rerun_turns_green_is_built(lab):
     origin, state, _, github = lab
     tip = origin.commit("a")
     github.runs[tip] = RED
@@ -44,7 +43,7 @@ def test_a_red_tip_that_a_rerun_turns_green_is_built(lab):  # noqa: F811
     assert metric(state) == ("ok", tip[:12], 0.0)
 
 
-def test_a_fail_already_in_ci_cache_json_does_not_block_a_green_sha(lab):  # noqa: F811
+def test_a_fail_already_in_ci_cache_json_does_not_block_a_green_sha(lab):
     # The state the issue met on daniel-box: a `fail` written by a run before the fix.
     origin, state, _, github = lab
     tip = origin.commit("a")

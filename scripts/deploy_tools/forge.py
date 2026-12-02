@@ -37,7 +37,7 @@ from datetime import datetime
 from lib import gh_rate_limit
 
 # The parsed check-run every CI grader reads. `ci_verdict` imports nothing first-party.
-from lib import host_modules  # noqa: F401
+from lib import host_modules
 from ci_verdict import CheckRun, CommitStatus, WorkflowRun, parse_check_runs
 from github_rest import GITHUB_API, count_github_call, github_token
 from deploy_tools.forge_transport import (
