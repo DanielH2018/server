@@ -11,6 +11,7 @@ See repo-root `CLAUDE.md` for shared conventions.
 <!-- /generated_from -->
 
 ## Notable
+
 - **The source allowlist is the vault API's gate, not the hostname.** The Bitwarden apps and
   extension call the API directly and cannot follow Authelia's 302, so the route carries no
   Authelia. `public_route: false` keeps the name off public DNS, but a hostname is not access
@@ -61,6 +62,7 @@ See repo-root `CLAUDE.md` for shared conventions.
   its SQLite schema on start, so an upgrade wants an operator watching.
 
 ## Editing
+
 - Manifests: `templates/`. The Service renders from `k8s/templates/service-default.yaml.j2`
   off the containers_list entry. The role owns its IngressRoute and its allowlist Middleware.
 - Image pin, Renovate stance, resources, uid, allowlist and trusted proxy:

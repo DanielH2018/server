@@ -135,6 +135,7 @@ the `cfg` fixture is that render (`k8s/roles/monitor-bridge/tests/conftest.py:cf
 `verdicts/` module reads no `cfg` at all.
 
 ## Editing & testing
+
 Unit tests are `uv run pytest k8s/roles/monitor-bridge/tests`, one file per domain.
 **A shared test helper goes under `tests/`, never beside `cli.py`** — every `.py` in `files/` is
 production code to `tests/services/monitor_bridge/test_monitor_bridge_modules.py:_runtime_modules`. Smoke test

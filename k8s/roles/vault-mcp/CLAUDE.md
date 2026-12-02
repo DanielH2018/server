@@ -13,6 +13,7 @@ See repo-root `CLAUDE.md` for shared conventions.
 <!-- /generated_from -->
 
 ## Notable
+
 - **`livesync-cli daemon` syncs both ways.** It mirrors livesync's `obsidian` database into
   `/vault` as decrypted markdown, and pushes any change made under `/vault` back to CouchDB
   and every Obsidian device. A file written there is a vault edit.
@@ -128,6 +129,7 @@ See repo-root `CLAUDE.md` for shared conventions.
   replication three times, then synced.
 
 ## Editing
+
 - Manifests: `templates/`. The Service renders from `k8s/templates/service-default.yaml.j2`,
   off the containers_list entry, and the IngressRoute from
   `k8s/templates/ingressroute-default.yaml.j2`.

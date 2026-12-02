@@ -61,6 +61,7 @@ Self-hosted LiveSync plugin. See repo-root `CLAUDE.md`.
   IngressRoute, and traefik's file-provider gate is the only router for the livesync names.
 
 ## Notable
+
 - `templates/config/local.ini.j2` sets `require_valid_user` and smoosh auto-compaction ratios
   (curbing `.couch` bloat from Obsidian LiveSync's MVCC revisions). Admin creds come from
   `secrets/secrets.yml`.
@@ -71,4 +72,5 @@ Self-hosted LiveSync plugin. See repo-root `CLAUDE.md`.
   lever for those is client-side, the plugin's chunk garbage collection or "Rebuild everything".
 
 ## Editing
+
 - CouchDB cfg: `templates/config/local.ini.j2` (rendered into the k8s ConfigMap by `k8s/roles/livesync/`)

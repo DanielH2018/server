@@ -32,6 +32,7 @@ had while daniel-server's LAN-published 9100 retires.
   readinessProbe gates the rollout, and the image is version-pinned.
 
 ## Notable
+
 - **CPU limit is 1 core, not the usual 200m**
   (`k8s/roles/node-exporter/templates/daemonset.yaml.j2`). node-exporter renders ~320 metric families per
   request, and under a tighter limit it was throttled on 42% of CFS periods.
@@ -112,5 +113,6 @@ mounted at `/textfile` and read by `--collector.textfile.directory`. A host prod
   compares them.
 
 ## Editing
+
 `k8s/roles/node-exporter/templates/daemonset.yaml.j2` (all the tuning history lives in its
 comments).

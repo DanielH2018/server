@@ -40,6 +40,7 @@ and slskd mounts it read-only too. No route — infra role, no Deployment of its
   tasks rather than move them. Nothing backs the library up.
 
 ## Notable
+
 - **The hardlink check is the Job in `media-volume-verify`.** The renderer emits
   `k8s/roles/media-volume/templates/verify/` into that Kustomization, which Flux applies once
   `media-volume` reads Ready. The Job runs `k8s/roles/media-volume/files/media_volume_verify.py`,

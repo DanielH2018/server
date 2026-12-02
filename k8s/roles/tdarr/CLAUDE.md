@@ -27,6 +27,7 @@ Tdarr, transcoding through the node's AMD VAAPI device (`devic.es/dri`,
   reasoning in `k8s/roles/tdarr/defaults/main.yml:k8s_autodeploy_reason`.
 
 ## Notable
+
 - **The image pin carries a version tag, so a major release reads as one.** Upstream tags
   every release on ghcr.io, and the `:latest` digest pin it replaced hid Tdarr v3 inside a
   bare digest bump (#4555). A version bump is still a manual landing: the denylist keeps
@@ -42,9 +43,9 @@ Tdarr, transcoding through the node's AMD VAAPI device (`devic.es/dri`,
   **not** in the Service — exposing it would publish an unauthenticated channel for a
   process that rewrites media.
 - **Flux applies it.** `promote` publishes it. Its checks run in three places, each on every roll:
-    - `tdarr-prepull` pulls the image onto the node before `tdarr` applies;
-    - the Deployment's `vaapi-encode` initContainer runs the encode;
-    - the `tdarr-verify` Job proves the render node opens and the library is writable.
+  - `tdarr-prepull` pulls the image onto the node before `tdarr` applies;
+  - the Deployment's `vaapi-encode` initContainer runs the encode;
+  - the `tdarr-verify` Job proves the render node opens and the library is writable.
 - **`templates/verify/` is the `tdarr-verify` Job.** The renderer emits it once the `tdarr`
   Kustomization reads Ready. The Job runs `files/tdarr_verify.py`, which makes two checks: the
   render node opens, and the library is writable. Its

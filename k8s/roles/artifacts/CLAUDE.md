@@ -23,7 +23,6 @@ how that sync behaves.
   setup plane's (below), so Flux creates none of them.
 - **Its rollout.** The Kustomization's `wait` holds the rollout. The restart checksum the
   renderer stamps on the Deployment rolls the pod, so a ConfigMap edit reaches it.
-
 - **Host:** pinned to `daniel-box` (`artifacts_k8s_node`), because it bind-mounts that host's own
   artifact tree.
 - **Serves:** a generated index plus the files under `artifacts_host_dir`
@@ -70,6 +69,7 @@ how that sync behaves.
   (`hosts/tests/claude_code/test_claude_triage.py::test_the_artifacts_pod_mounts_the_report_tree_the_host_creates`).
 
 ## The peer sync runs from daniel-box, and the direction is not arbitrary
+
 daniel-box's host package ships `/usr/lib/homelab/sync-artifacts` and
 `homelab-sync-artifacts.timer` (`claude_code_artifacts_sync_minute`, every 5 minutes), which
 rsync each entry in `claude_code_artifacts_peer_sources` onto daniel-box, then push the star
@@ -115,6 +115,7 @@ Consequences worth knowing before debugging a missing artifact:
   comment carries the reasoning.
 
 ## A new Python module goes in `artifacts_modules`, and nowhere else
+
 The pod runs `python3 /app/artifact_server.py` against the whole ConfigMap mounted at `/app`,
 and `templates/configmap.yaml.j2` builds one key per entry in `artifacts_modules`
 (`defaults/main.yml`). **Adding a file to `files/` without adding its name there ships nothing**
@@ -126,6 +127,7 @@ both directions.
 The template's own header records both cases, and is the thing to read before editing it.
 
 ## Retiring a service does not remove it from the index
+
 `k8s/roles/artifacts/defaults/main.yml:artifacts_retired_services` exists so an artifact
 *about* a retired service stays findable by name — a document reviewing the kopia retirement is
 only searchable if `kopia` is still a recognised term
@@ -135,6 +137,7 @@ only searchable if `kopia` is still a recognised term
 it is called out here.
 
 ## A scheduled generator declares `artifact:origin`
+
 Every index entry carries an `origin`: `scheduled` for an artifact a headless run wrote with no
 operator in the session, `session` for everything else
 (`k8s/roles/artifacts/tests/test_artifact_server.py::TestBuildIndex::test_a_file_with_no_parsed_metadata_still_has_an_origin`).
@@ -150,6 +153,7 @@ That list covers the changelog-watch artifacts written before the field existed.
 declares its origin rather than adding a prefix there.**
 
 ## Pruning
+
 Artifacts age out after 30 days without an update, so a doc that keeps being refreshed as work
 lands stays put and an abandoned one clears itself. **Executable files are never pruned** — a
 generated script is a tool, not a report. If a session writes one here it must be `chmod +x` or

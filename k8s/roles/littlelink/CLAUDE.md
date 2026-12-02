@@ -25,4 +25,5 @@ list in `k8s/roles/littlelink/templates/deployment.yaml.j2`: the name, bio, avat
   and readinessProbe-backed.
 
 ## Editing
+
 - Image bump: `k8s/roles/littlelink/defaults/main.yml` (`littlelink_k8s_image`).

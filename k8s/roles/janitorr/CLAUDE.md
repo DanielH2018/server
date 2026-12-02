@@ -43,6 +43,7 @@ See repo-root `CLAUDE.md` for shared conventions.
   could be the pod it reads.
 
 ## Notable
+
 - Behaviour (retention rules, leaving-soon thresholds, dry-run flag) lives in
   `templates/config/application.yml.j2`. **It deletes files** — `dry-run` was flipped off
   2026-06-10 (operator decision after the initial trial period), so it now cleans for
@@ -130,6 +131,7 @@ past that line. The LV cannot grow, because the VG has no free extents. Operator
 and stays. Media tagged `janitorr-keep` is exempt from every rung.
 
 ## Editing
+
 - Rules: `templates/config/application.yml.j2` (rendered into the k8s Secret by `k8s/roles/janitorr/`)
 - Verify the health reader: `kubectl -n homelab logs job/<the newest janitorr-health Job>`. Its
   `janitorr-health: status=up` line is the verdict. No `pushed` line follows it since Cutover-2.

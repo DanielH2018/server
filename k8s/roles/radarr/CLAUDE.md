@@ -48,6 +48,7 @@ when both paths share one mount.
   `scripts/lib/k8s_role_callers.py:role_callers` (#5561).
 
 ## Notable
+
 - **The rollout waits 660s, above the shared default.** A first boot installing DOCKER_MODS takes up to 10
   minutes. `k8s/roles/radarr/defaults/main.yml:manifests_rollout_timeout` is the one place
   that budget is written, as a literal role default because the renderer reads Flux's
@@ -63,6 +64,7 @@ when both paths share one mount.
   rationale across all three *arr roles.
 
 ## Editing
+
 - Manifest: `templates/deployment.yaml.j2` — a single call to the shared
   `k8s/templates/arr-deployment.yml.j2` macro, which radarr and sonarr both render from
   (#2871). Change the body there; change an argument here. The macro's header says why

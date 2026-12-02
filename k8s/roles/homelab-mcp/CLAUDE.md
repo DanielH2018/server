@@ -73,6 +73,7 @@ routed tenant of the retired Docker edge.
   every merged change. It still decides whether Renovate automerges the image bump.
 
 ## Notable
+
 - `image_builder_context_files` (not `image_builder_context`) carries `app.py`,
   `safe_reads.py`, `k8s_reads.py` and `obs_api.py` verbatim into the build — they embed PromQL
   whose `{{...}}` braces a Jinja render would otherwise eat. The renderer reads the same list
@@ -91,6 +92,7 @@ routed tenant of the retired Docker edge.
   though the build renders inside `k8s/image-builder`.
 
 ## Editing
+
 - App: `files/app.py`, `files/safe_reads.py` (tests in `tests/`), the shared
   `scripts/diagnostics/probe_lib/obs_api.py` · Image:
   `templates/Dockerfile.j2` · RBAC: `templates/rbac.yaml.j2`.

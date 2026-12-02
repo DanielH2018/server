@@ -66,6 +66,7 @@ there, because a reader who has only seen the Docker role's doc will not expect 
   should be; nothing renders it any more.
 
 ## Peer reach: the LAN, not the cluster networks
+
 The server MASQUERADEs peer traffic out of its own pod, so a peer would arrive at any ClusterIP
 or pod IP as the wg-easy pod and bypass the Authelia gate on that service's route. The
 `peer-cluster-drop` init container stops that: it inserts `FORWARD -i wg0 -d <cidr> -j DROP` at
@@ -84,6 +85,7 @@ and logs `iptables -S FORWARD` —
   so a per-client allow rule naming a cluster CIDR would take effect.
 
 ## In-cluster reachability
+
 Authelia gates the Traefik ingress, not the in-cluster ClusterIP path. The
 `netpol-baseline` policy for this workload is what stands between an arbitrary pod and the admin
 API — check `k8s/roles/netpol-baseline/templates/networkpolicy-wg-easy.yaml.j2` before assuming
