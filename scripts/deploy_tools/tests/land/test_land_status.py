@@ -154,6 +154,24 @@ def test_landings_of_both_hosts_carry_state_progress_and_queue_is_clean(
     ]
 
 
+def test_a_stepped_out_landings_row_names_what_it_gave_the_turn_back_for_is_clean(
+    lock_dir, records
+):
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    reason = "to wait in line for PR #77's serial landing to end"
+    _landing(records, "40", "daniel-box", [(State.HOLDING, NOW - 90)]).enter(
+        State.YIELDED, reason
+    )
+    _landing(records, "10", "daniel-box", [(State.QUEUED, NOW - 50)])
+    path = records / f"10.{os.getuid()}.state"
+    older = {k: v for k, v in json.loads(path.read_text()).items() if k != "reason"}
+    path.write_text(json.dumps(older))
+    assert [(r["pr"], r["queue"], r["reason"]) for r in _rows(lock_dir)] == [
+        ("10", "waiting", ""),
+        ("40", "stepped-out", reason),
+    ]
+
+
 def test_waiting_landings_rank_by_when_they_queued_then_the_stepped_out_is_clean(
     lock_dir, records
 ):

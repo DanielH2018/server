@@ -159,6 +159,8 @@ class Record:
     Attributes:
         history: Each state before `state`, oldest first, with the epoch second it began.
         since: The epoch second the landing entered `state`.
+        reason: What a landing in `yielded` gave the turn back to wait for, or "". A record
+            a landing on older code wrote has no such field, which reads as "".
     """
 
     pr: str
@@ -169,6 +171,7 @@ class Record:
     history: tuple[tuple[str, float], ...]
     progress: Progress | None
     verdict: str
+    reason: str
 
     @classmethod
     def parse(cls, raw: dict) -> "Record":
@@ -189,6 +192,7 @@ class Record:
             if p
             else None,
             verdict=str(raw.get("verdict") or ""),
+            reason=str(raw.get("reason") or ""),
         )
 
     def queue(self) -> tuple[str, float]:
@@ -344,6 +348,7 @@ class Landing:
         queue: `turn`, `waiting`, `stepped-out`, or "" for a landing out of the queue.
         position: The waiting landing's rank from 1, or None.
         merged: Whether its state comes after the merge (`AFTER_MERGE`).
+        reason: What a stepped-out landing waits for, or "".
     """
 
     pr: str
@@ -358,6 +363,7 @@ class Landing:
     queue: str
     position: int | None
     merged: bool
+    reason: str
 
 
 def landings(records: Sequence[Record], hostname: str, lock_dir: Path) -> list[Landing]:
@@ -410,6 +416,7 @@ def landings(records: Sequence[Record], hostname: str, lock_dir: Path) -> list[L
                 queue=where,
                 position=waiting if where == "waiting" else None,
                 merged=r.state in _MERGED,
+                reason=r.reason,
             )
         )
     return rows

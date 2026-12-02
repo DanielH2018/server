@@ -50,6 +50,7 @@ class Landing:
         queue: `turn`, `waiting`, `stepped-out`, or "" for a landing out of the queue.
         position: the waiting landing's rank from 1, or None.
         merged: whether its state comes after the merge.
+        reason: what a stepped-out landing waits for, or "".
     """
 
     pr: str
@@ -64,6 +65,7 @@ class Landing:
     queue: str
     position: int | None
     merged: bool
+    reason: str
 
     @classmethod
     def parse(cls, raw: dict) -> "Landing":
@@ -86,6 +88,7 @@ class Landing:
             queue=str(raw["queue"]),
             position=None if raw["position"] is None else int(raw["position"]),
             merged=bool(raw["merged"]),
+            reason=str(raw["reason"]),
         )
 
 
