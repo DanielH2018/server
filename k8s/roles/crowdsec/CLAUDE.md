@@ -222,6 +222,7 @@ operator confirmed its evidence channel on 2026-10-18.
 ## Traps
 
 ### The `lapi-register` initContainer holds the LAPI down if it fails
+
 Machine registration and the two allowlist creates run in the `lapi-register` initContainer of
 `k8s/roles/crowdsec/templates/deployment.yaml.j2`, against `crowdsec-db` before the LAPI
 serves (#5741). cscli writes the SQLite file directly, and
@@ -249,6 +250,7 @@ alone, adding no row and stamping no `last_pull`. The `DECIDED:` note in
 `k8s/roles/traefik/files/traefik_bouncer_key_precheck.py` cites the upstream code.
 
 ### `UnmarshalJSON : unexpected end of JSON input` is a partial-line read the engine image fixes
+
 The tailer read a Traefik access-log line before Traefik finished writing it. Each occurrence
 was one request the WAF never saw, about 0.05% of traffic, and the syslog sources
 (`k8s/roles/crowdsec/templates/node-agent-acquis.yaml.j2`) lost lines silently.

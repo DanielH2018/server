@@ -91,14 +91,14 @@ weekly shard (weekly-backup-d6) carries it to B2; the pi-peer-backup entry's
   Flux runs it once per role revision, after the `pi-peer-backup` Kustomization reads Ready.
   `files/pull-pi-peers.sh` recognizes the run by its pod's `pi-peer-backup-deploy-gate-`
   hostname prefix. Two properties follow from the copy:
-    - **A failed run holds the revision.** The gate sets `backoffLimit: 0`, and any
-      non-zero exit fails the `-verify` Kustomization, so a Pi that is down or unreachable
-      during a promotion holds it.
-    - **`Forbid` does not keep a scheduled firing off a gate run.** The copy carries no
-      ownerReference to the CronJob, so the two can overlap in both directions. The mirror is
-      retention-free and idempotent. The claim is ReadWriteOnce, so two pods on different
-      nodes give the second a Multi-Attach wait until its 600s `activeDeadlineSeconds`, and
-      the verify Kustomization's 660s `timeout` reports that as a failed gate.
+  - **A failed run holds the revision.** The gate sets `backoffLimit: 0`, and any
+    non-zero exit fails the `-verify` Kustomization, so a Pi that is down or unreachable
+    during a promotion holds it.
+  - **`Forbid` does not keep a scheduled firing off a gate run.** The copy carries no
+    ownerReference to the CronJob, so the two can overlap in both directions. The mirror is
+    retention-free and idempotent. The claim is ReadWriteOnce, so two pods on different
+    nodes give the second a Multi-Attach wait until its 600s `activeDeadlineSeconds`, and
+    the verify Kustomization's 660s `timeout` reports that as a failed gate.
 - **Manual run/proof** (**operator-only**; the agent's kubectl is a read-only ServiceAccount):
   `kubectl -n homelab create job ppb-manual --from=cronjob/pi-peer-backup`
   (this bypasses the gate-run hostname check, so a manual proof run DOES report — same as a
@@ -106,6 +106,7 @@ weekly shard (weekly-backup-d6) carries it to B2; the pi-peer-backup entry's
   the CronJob's most recent Job.
 
 ## Editing
+
 - Script: `files/pull-pi-peers.sh` (baked into the image — a merged edit moves the content tag,
   and `promote` builds the image and runs the gate).
 - Gate: `flux_cronjob_gates` in `defaults/main.yml`.

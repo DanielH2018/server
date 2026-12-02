@@ -42,6 +42,7 @@ the Trakt and SSO-Auth decisions, and why the snapshot cap is the number it is.
   literal, so moving the VIP is an edit to that rule too.
 
 ## Notable
+
 - `k8s_autodeploy: true` lets Renovate automerge an image bump despite `Recreate` + RWO storage —
   the pre-apply Longhorn snapshot `k8s/volume-snapshot` takes on `jellyfin-config` (restorable by
   `scripts/backup/volume_revert.py`) is what makes that safe. `media-data` is mounted but **not** covered by that revert.
@@ -98,6 +99,7 @@ the Trakt and SSO-Auth decisions, and why the snapshot cap is the number it is.
   own, which move with `jellyfin_k8s_image` and need no pin here.
 
 ## The snapshot-space cap on `jellyfin-config`
+
 The `jellyfin-snapshot-cap` Job patches `spec.snapshotMaxSize` on the volume backing `jellyfin-config`, to
 `k8s/roles/jellyfin/defaults/main.yml:jellyfin_k8s_snapshot_max_size` — 2 ×
 `k8s/roles/jellyfin/defaults/main.yml:jellyfin_k8s_size`, 16 GiB today. Longhorn's default is
@@ -116,7 +118,6 @@ behind a PVC that is itself capped.
   (`k8s/roles/jellyfin/tests/test_jellyfin_snapshot_cap.py::test_a_second_run_changes_nothing`). Its Role in `longhorn-system` grants `get` and `patch` on every Longhorn
   volume, because the renderer cannot know the volume's generated name; that is the stated
   trade.
-
 - **Longhorn picks the number, not you.** It accepts `"0"` or a value no smaller than
   `Volume.Spec.Size` × 2, so the var stays derived: a hardcoded one goes illegal the moment the PVC
   is raised past half of it, and the admission webhook then refuses the patch on every deploy

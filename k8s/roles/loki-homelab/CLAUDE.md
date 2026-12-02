@@ -50,15 +50,19 @@ verbatim-prompts store this role's LAN route
   deletion policy (`scripts/renderer/renderer_lib/bundle.py:DELETING_SUFFIXES`).
 
 ## Notable
+
 - **The renderer's restart checksum rolls each workload when a ConfigMap it mounts changes.**
   The Loki Deployment mounts `loki-homelab-config` and `loki-homelab-rules`. The Alloy
   DaemonSet mounts `loki-homelab-config` only, so a config edit rolls both and a rules edit
   rolls Loki alone.
+
 - Alloy replaced Promtail on 2026-09-02 (Promtail reached end of life 2026-03-02).
+
 - **The `job` label values are not this role's to choose.** They render from `loki_streams` in
   `estate/vars.yml`, shared with the Pi's Alloy and with every selector that reads them
   (#3740). `tests/services/scraping/test_loki_stream_labels.py` fails when an emitted value
   and the consumers' values drift apart.
+
 - **`stage.replace` stages redact credentials on the way in.** Each substitutes the
   capture group only, so the rest of the record survives:
   - Home Assistant's cast `refresh_token`, which a failed cast logs (issue #3015) unless HA's
@@ -84,6 +88,7 @@ verbatim-prompts store this role's LAN route
   access-log stages and `redact_log_secrets` redact different names. Each stage is prospective: a record shipped before it still carries
   the value for the 744h retention window, and `kubectl logs` still shows it, because Alloy
   reads the pod's log file and never rewrites it.
+
 - **Pod lines carry a `level` structured-metadata field, never a label.** The last stages of
   `loki.process "pods"` read the line's own level token in logfmt, logrus, JSON, loguru, ANSI,
   bracketed, timestamp-prefixed and klog shapes. They file it as `debug`, `info`, `warn`,
@@ -91,11 +96,13 @@ verbatim-prompts store this role's LAN route
   A line with no token carries no field. Loki's own `detected_level` guesses from bare words,
   and filed a `[WRN] ... error receiving data` line as an error.
   `tests/k8s/alloy/test_alloy_tags_pod_log_level.py` runs the rendered stages over real line shapes.
+
 - **The access-log drop keeps a person's 302 and drops a pod's.** blackbox-exporter's
   `http_sso_302` module probes every SSO-gated name from the pod CIDR, and those probes were
   about 35,000 of 37,000 302s a day. The drop counts as `traefik_pod_probe_302` in
   `loki_process_dropped_lines_total`. `tests/services/traefik/test_traefik_access_log_drop.py` holds
   both halves.
+
 - **The Flux controllers' and the CrowdSec LAPI's routine info lines are dropped here**
   (#8988), because a level flag on either app would also hide lines worth keeping. Flux at
   `--log-level=error` loses its warnings. CrowdSec logs a ban and a `WAF block:` at info, so a
@@ -106,6 +113,7 @@ verbatim-prompts store this role's LAN route
   karakeep run at warn in their own config instead. The Pi's Alloy drops docker-proxy's 2xx
   request lines and keeps its 403s and 503s
   (`hosts/lib/tests/pi_compose/test_pi_compose_alloy.py::test_a_proxy_denial_or_dead_socket_line_still_ships`).
+
 - **Host lines carry a `program` label, and the line itself is untouched.** The
   `loki.process "host"` stage extracts the rsyslog tag from syslog and authlog lines (#6163).
   `HostLogErrors` counts syslog's fatal-pattern lines per machine and program over 6h, and
@@ -119,6 +127,7 @@ verbatim-prompts store this role's LAN route
   only `stage.regex` and `stage.labels`, because those rules' line filters and the `event=`
   logfmt queries read the raw rsyslog line. `tests/k8s/alloy/test_alloy_labels_host_program.py` fails on a missing
   label or an added stage. A `uv run` cron logs under the tag `uv`, so the line names the script.
+
 - **k3s's own log ships warnings and worse only, as `{job="k3s"}` on each node** (#6177).
   `/var/log/k3s.log` is kept out of the journal and syslog on purpose, and Alloy tails the file
   directly. The `loki.process "k3s"` stage drops every line without a warn, error or fatal

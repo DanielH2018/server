@@ -46,13 +46,16 @@ repo-root `CLAUDE.md` for shared conventions.
   below for why this cannot be set any other way.
 
 ## Notable
+
 - **HISTORY —** Was the original slice-1 auto-deploy pilot, paused for the same `Recreate` + RWO PVC
   shape every other \*arr-adjacent role was held back for; the snapshot/revert machinery
   added in slice 7b is what let it re-enable.
+
 - The image is pinned `tag@sha256` rather than a bare digest, deliberately
   (`speedtest_k8s_image` in `k8s/roles/speedtest/defaults/main.yml`): Renovate's
   k8s-defaults manager tracks the tag to raise digest-bump PRs, and a bare `@sha256`
   pin would freeze with no update signal.
+
 - **Prometheus scrape (#996) needs the manual UI toggle above — there is no declarative
   alternative, checked at the exact pinned build.** monitor-bridge's `speedtest` check
   (`k8s/roles/monitor-bridge/files/checks/host_edge.py:check_speedtest`) reads the app's REST API and exports an up/down verdict, not the speed — a

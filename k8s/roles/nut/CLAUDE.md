@@ -60,6 +60,7 @@ the pin is physical and never unwinds (`k8s/roles/nut/templates/deployment.yaml.
   for the containment reasoning; a USB device plugin is the noted unprivileged follow-up.
 
 ## Two-tier shutdown (unchanged from the Docker era)
+
 The pod's upsmon (primary) only **raises FSD** — it cannot power off the node. Each HOST
 runs `nut-client` with a `secondary`-mode upsmon (the `nut-secondary` component of the host's
 package) watching the same upsd; it performs the real `systemctl poweroff`.
@@ -72,6 +73,7 @@ secondary powers off.
 mid-write with etcd, the Longhorn primary replicas, Traefik and LAN DNS on it.
 
 ### Why the two poweroffs are not staggered
+
 The pod's primary upsmon has a `logger` no-op `SHUTDOWNCMD`, so its `HOSTSYNC` gates nothing —
 both real poweroffs come from peer secondaries that never coordinate with each other. The
 apparent hazard is that daniel-server hosts the upsd pod, so its poweroff removes the very
@@ -83,6 +85,7 @@ secondary mode, which `upsmon.conf(5)` documents for **primary** mode only. Henc
 `# DECIDED:` marker at `FINALDELAY` in `hosts/components/nut-secondary/templates/host-upsmon.conf.j2`.
 
 ### Timer vs. safety net
+
 `nut_onbatt_shutdown_delay` (300 s, `defaults/main.yml`) decides how long a blip is ridden out
 before a planned stop. The end of the battery is a *different* trigger: `AT LOWBATT * EXECUTE
 lowbatt` raises FSD as soon as the UPS asserts LB (`battery.charge.low` 10,
@@ -113,6 +116,7 @@ label, so a new host needs its own pair of rules in the same change; no other si
 first.
 
 ## Editing
+
 - Manifests/config: `templates/*.j2` (config-secret.yaml.j2 holds all six NUT files)
 - Host half, one owner: the `nut-secondary` component (`hosts/components/nut-secondary/`) in
   `homelab-daniel-server` and `homelab-daniel-box`. It ships the APC udev rule (also on daniel-box,

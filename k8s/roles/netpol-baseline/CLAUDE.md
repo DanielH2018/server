@@ -43,6 +43,7 @@ tighter or looser allow-list than the baseline
   missing.
 
 ## Notable
+
 - **Both boolean levers coerce oddly.** They go through `| bool` in the templates, so a typo
   like `fasle` is silently `False`: the allow-all body renders and the deploy reports green
   while nothing is fenced. A scope typo falls through to the label selector. The role's tasks

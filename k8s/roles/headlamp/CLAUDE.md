@@ -27,6 +27,7 @@ See repo-root `CLAUDE.md`.
   `--dry-run` never shows it to the API server.
 
 ## Two identities, one grant
+
 Each binding in `templates/rbac.yaml.j2` and `templates/rbac-observability.yaml.j2` names two
 subjects: the ServiceAccount, and the `headlamp_k8s_oidc_group` Group. They are deliberately the same grant twice.
 
@@ -48,6 +49,7 @@ subjects: the ServiceAccount, and the `headlamp_k8s_oidc_group` Group. They are 
   name from reading as a built-in `system:` group.
 
 ## OIDC login (on)
+
 `headlamp_k8s_oidc_enabled: true` since 2026-09-10. Three pieces are live: the API server's
 trust in Authelia (`hosts/components/k3s-server/`), the Authelia client, and these defaults.
 `docs/headlamp-oidc-and-plugins.md` carries the measurements each rule below came from.
@@ -80,6 +82,7 @@ trust in Authelia (`hosts/components/k3s-server/`), the Authelia client, and the
   the scope that carries the RBAC subject.
 
 ## Plugins
+
 `docs/headlamp-oidc-and-plugins.md` is the full account. Three rules stay here:
 
 - **The image bundles the Prometheus plugin.** Read `GET /plugins` on the live pod before
@@ -93,6 +96,7 @@ trust in Authelia (`hosts/components/k3s-server/`), the Authelia client, and the
   sample. Charts are off per browser too, in localStorage; no IaC can pre-enable them.
 
 ## Notable
+
 - Flux applies the role (its entry is in `k8s/services.yml`).
 - Ships a **negative** self-test: the `headlamp-verify` Job in `templates/verify/` must FAIL to
   reach headlamp from a non-traefik pod, proving `networkpolicy.yaml.j2` fences it. The Job runs
@@ -109,6 +113,7 @@ trust in Authelia (`hosts/components/k3s-server/`), the Authelia client, and the
   re-reads the ServiceAccount token.
 
 ## Editing
+
 - Manifests: everything under `k8s/roles/headlamp/templates/`. Three carry a rule of their own.
   `k8s/roles/headlamp/templates/rbac.yaml.j2` holds the cluster identity,
   `k8s/roles/headlamp/templates/rbac-observability.yaml.j2` holds the Prometheus proxy Role, and

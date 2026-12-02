@@ -46,6 +46,7 @@ conventions.
   in `scripts/lib/k8s_role_callers.py:role_callers` (#5561).
 
 ## Notable
+
 - `sonarr_k8s_log_level: info` / `rotate: "10"` overrides upstream's debug-level default
   on purpose: Longhorn backs up allocated blocks, and a directory that rewrites 50MB of
   debug logs in a rolling window ships that churn forever.
@@ -111,11 +112,13 @@ image together. Every step is operator-only.
 1. Suspend `sonarr-snapshot`, then `sonarr`, with the command in step 1 of
    `docs/volume-snapshot-drills.md`, *Branch 1*. On a stateful hold, follow that runbook
    instead of the steps below.
+
 2. Take the digest8 from the pre-v5 snapshot's name. The move to v5 applied on 2026-11-25
    (PR #10143) behind `autodeploy-sonarr-978c1de9-config-20261125215041`, so its digest8 is
    `978c1de9`. List the names with
    `kubectl -n longhorn-system get snapshots.longhorn.io | grep autodeploy-sonarr`. The Job
    keeps the newest three, so three later sonarr revisions prune it.
+
 3. Revert the volume. Drop `--apply` first to see which snapshot the run names:
 
     ```bash
@@ -126,6 +129,7 @@ image together. Every step is operator-only.
 4. Land a revert of the pin to `4.0.20.3014-ls329`
    (`sha256:44b06045a98bc1f237b9ffefc4b28dab64cb29305e4a2a94875ae93b5224e4cc`), with the
    renovate.json rule reverted too.
+
 5. Once `homelab` holds that revision, resume `sonarr-snapshot`, then `sonarr`.
 
 If the snapshot is gone, restore the last B2 weekly backup taken before v5

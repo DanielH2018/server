@@ -40,6 +40,7 @@ into `media/music`.
   first revision and sets `DEPLOY_HOLD` for the fleet.
 
 ## Editing
+
 - Manifests: `k8s/roles/slskd/templates/`. Soularr's `config.ini` is
   `k8s/roles/slskd/templates/config/soularr.ini.j2`, shipped in the `slskd-soularr` Secret
   (`k8s/roles/slskd/templates/secret-soularr.yaml.j2`) because it carries Lidarr's API key.

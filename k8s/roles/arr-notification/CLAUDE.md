@@ -100,7 +100,7 @@ uv run python scripts/diagnostics/probe.py arr sonarr notification --json \
 To make the app post a real Discord message through the resolved spec, run the seed with
 `--test` — same env contract, and it changes nothing:
 
-```
+```text
 ARR_APP=… ARR_HOST=<clusterIP> ARR_API_KEY=… ARR_DISCORD_WEBHOOK_URL=… \
 ARR_NOTIFICATION_NAME='Discord (health)' ARR_NOTIFICATION_USERNAME=Sonarr \
 ARR_NOTIFICATION_TRIGGERS='["onHealthIssue","onHealthRestored"]' \

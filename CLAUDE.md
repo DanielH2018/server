@@ -1,6 +1,7 @@
 # Server Homelab — Claude Code Context
 
 ## Project Overview
+
 A k3s homelab across three hosts, managed as code from this repo. `docs/reference/services.md`
 holds the per-service host/route/auth/backup/auto-deploy facts; the `docs-refresh` cron
 regenerates it.
@@ -23,6 +24,7 @@ package. `docs/deploying.md` says which
 path applies a change. Run the repo's Python tools through `uv run`.
 
 ## Where to Look (task → start here)
+
 A task a skill covers routes through the skill listing; this table holds the rest.
 
 | If you're… | Start here |
@@ -147,6 +149,7 @@ the `add-secret` skill; `.claude/rules/secrets.md` and `docs/secret-rotation.md`
 - **Never commit plaintext secrets.** Private age keys never leave `~/.config/sops/age/keys.txt`.
 
 ## Review & Findings
+
 - **Mark a settled trade-off `# DECIDED:` at the line it governs.** Reviewers grep for it;
   `docs/adr/index.md` has how to write and contradict one.
 - **A decision recorded in a Claude artifact moves into `docs/` in the PR that acts on it.**
@@ -157,6 +160,7 @@ the `add-secret` skill; `.claude/rules/secrets.md` and `docs/secret-rotation.md`
   check can tell the pattern from sound code, the commit message says why.
 
 ## Pre-commit Hooks
+
 `prek run --all-files` checks lint, templates and secrets before a commit. **It does not run
 the suite**, except that at commit time it runs twenty-five static ratchet, lint and census test
 files through the `static-ratchet-tests` hooks (`scripts/dev/repo_guards.py:hook_files` lists

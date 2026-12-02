@@ -29,6 +29,7 @@ without either pod running privileged
   offers, and the alert reads that resource.
 
 ## Notable
+
 - **The one privileged workload in the media stack**, on purpose: it needs privilege to
   register the gRPC socket and hand out device file descriptors, so none of the nine media
   workloads that consume `devic.es/dri` has to be.
@@ -74,6 +75,7 @@ without either pod running privileged
   would add a `containers_list` entry and an image pin for one more predicate.
 
 ## Editing
+
 - Manifests: `k8s/roles/dri-device-plugin/templates/daemonset.yaml.j2`, and the reaper's
   `k8s/roles/dri-device-plugin/templates/admission-reaper-cronjob.yaml.j2` and
   `k8s/roles/dri-device-plugin/templates/admission-reaper-rbac.yaml.j2`.

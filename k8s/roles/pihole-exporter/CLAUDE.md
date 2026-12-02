@@ -28,7 +28,7 @@ secret of its own (`k8s/roles/pihole-exporter/defaults/main.yml:manifests_outsid
 
 Pi-hole v6 serves no Prometheus endpoint. Measured against the live pod on 2026-09-10:
 
-```
+```text
 $ curl -o /dev/null -w '%{http_code}\n' http://<pihole ClusterIP>/metrics
 404
 $ curl -o /dev/null -w '%{http_code}\n' http://<pihole ClusterIP>/api/info/version
