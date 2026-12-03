@@ -307,6 +307,7 @@ nav:
       - Games:
           - game-stats internals: services/games/game-stats-internals.md
           - Valheim modding: services/games/valheim-modding.md
+          - Restoring Terraria: services/games/terraria-restore.md
       - Renovate:
           - renovate_notify internals: services/renovate/renovate-notify-internals.md
           - renovate_agent bounds and digest: services/renovate/renovate-agent-bounds-and-digest.md
