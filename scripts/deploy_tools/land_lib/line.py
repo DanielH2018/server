@@ -104,7 +104,8 @@ def _op(directory: str, op: str, *args: str) -> str:
     - `publish <pr> <sha> <pr>...` replaces this user's holder record, `tip.<uid>`, with its
       arguments: the PR whose landing holds the turn, the commit it tests, and the PRs whose
       merges make that commit's tree. `NO_HEAD` for the commit, with no PR after it, says the
-      holder tests none.
+      holder tests none. `next_grant.py` owns the other words it may write in place of the
+      commit.
     - `tip` returns the newest holder record of any user, as `publish` wrote it.
     - `jobs <count>` replaces this user's count of the CI jobs in flight, `jobs.<uid>`.
 

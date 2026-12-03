@@ -99,10 +99,11 @@ def test_no_other_landing_is_granted_next(grants):
     assert grants == []
 
 
-def test_a_granted_landing_drops_its_run_only_once_the_holder_publishes_another_commit():
+def test_a_granted_landing_drops_its_run_once_the_holder_publishes_red_or_another_commit():
     assert _asked(run_on="c1", tip="c2") == [Drop()]
+    assert _asked(run_on="c1", tip="", ahead=(), ahead_red=True) == [Drop()]
     assert _asked(run_on="c1", tip="c1") == []
-    # The holder publishes no commit when its batch turns red, and when it has merged.
+    # The holder publishes no commit once it has merged.
     assert _asked(run_on="c1", tip="", ahead=()) == []
     assert _asked(run_on="c1", ahead=None) == [Read(Fact.AHEAD)]
 
@@ -146,6 +147,7 @@ OVER_CAP = "a draft waited for the jobs in flight to fit under the cap"
 RED_AHEAD = "the batch ahead of a started run was red"
 NEXT_BARRED = "the landing that holds the next grant asked to merge, and was barred"
 DROPPED = "a landing dropped the run it started on a red batch, before its turn"
+DROPPED_ON_RED = "a landing dropped its run on a holder that published red"
 
 Schedule = Callable[[QueueState], list[Grant]]
 Tree = frozenset[str]
@@ -169,7 +171,8 @@ class Batch:
             (`stale_base.batch_tested`).
         own_run: Once the run is red, the tree the holder's own run tests, which it publishes
             in place of the batch's tip. None for a batch of the holder's PR alone, whose red
-            run is the holder's own.
+            run is the holder's own, and for a holder that publishes no commit of its own.
+        red: Whether the holder published `next_grant.RED` and no commit of its own after it.
     """
 
     prs: tuple[str, ...]
@@ -177,6 +180,7 @@ class Batch:
     green: bool | None = None
     merges_on: Tree = frozenset()
     own_run: Tree | None = None
+    red: bool = False
 
     @property
     def tip(self) -> Tree:
@@ -241,16 +245,17 @@ class Pipeline:
             others,
             ahead=ahead,
             tip=_id(tip) if tip else "",
+            ahead_red=self.batch.red,
             jobs=self.jobs,
         )
         if self.ahead_run:
             on = self.ahead_run.on
             if self.schedule(replace(queue, run_on=_id(on))) != [Drop()]:
-                if on in self.red_tips and tip not in (None, on):
+                if on in self.red_tips and (self.batch.red or tip not in (None, on)):
                     self.held_on_red += 1
                 return
             self.next_holder = self.ahead_run = None
-            self.record(DROPPED)
+            self.record(DROPPED_ON_RED if self.batch.red else DROPPED)
         if self.schedule(queue) != [Next()]:
             if ahead and self.jobs > ROOM:
                 self.record(OVER_CAP)
@@ -286,7 +291,8 @@ class Pipeline:
         self.batch.merges_on = self.master
         self.waiting = [p for p in self.waiting if p.pr not in self.batch.prs]
 
-    def run_ends(self, green: bool) -> None:
+    def run_ends(self, green: bool, publishes_own: bool = True) -> None:
+        """The holder's run ends; on red, `publishes_own` says whether it publishes its own."""
         assert self.batch is not None
         self.batch.green = green
         if green:
@@ -295,7 +301,10 @@ class Pipeline:
         self.red_tips.add(self.batch.tip)
         if len(self.batch.prs) > 1:
             assert self.holder is not None
-            self.batch.own_run = self.master | {self.holder.pr}
+            if publishes_own:
+                self.batch.own_run = self.master | {self.holder.pr}
+            else:
+                self.batch.red = True
         if self.ahead_run:
             self.record(RED_AHEAD)
 
@@ -390,9 +399,14 @@ class NextGrant(RuleBasedStateMachine):
             self.every_waiting_draft_polls()
 
     @precondition(lambda self: self.queue.batch and self.queue.batch.green is None)
-    @rule()
-    def the_holders_run_ends_red(self):
-        self.queue.run_ends(False)
+    @rule(publishes_own=st.booleans())
+    def the_holders_run_ends_red(self, publishes_own):
+        """A red batch's holder publishes its own run's commit, or never does.
+
+        The line polls as the holder publishes, so the landing that holds the grant reads it.
+        """
+        self.queue.run_ends(False, publishes_own)
+        self.every_waiting_draft_polls()
 
     @precondition(lambda self: self.queue.batch and self.queue.batch.green is False)
     @rule()
@@ -458,6 +472,12 @@ class KeepsARunStackedOnARedBatch(NextGrant):
     )
 
 
+class KeepsARunWhileTheHolderPublishesRed(NextGrant):
+    schedule = _breaks(
+        Asks.NEXT, lambda queue: queue_machine.schedule(replace(queue, ahead_red=False))
+    )
+
+
 class MergesWhileItHoldsNext(NextGrant):
     schedule = _breaks(
         Asks.MERGE,
@@ -471,6 +491,7 @@ class MergesWhileItHoldsNext(NextGrant):
         KeepsARunWhoseTipMasterMovedOff,
         StartsARunPastTheJobCap,
         KeepsARunStackedOnARedBatch,
+        KeepsARunWhileTheHolderPublishesRed,
         MergesWhileItHoldsNext,
     ],
 )
@@ -495,5 +516,6 @@ def test_the_generated_queues_reach_every_event():
         OVER_CAP,
         RED_AHEAD,
         DROPPED,
+        DROPPED_ON_RED,
         NEXT_BARRED,
     }
