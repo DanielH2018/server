@@ -434,3 +434,60 @@ def test_the_hold_and_master_ci_show_as_gauges_and_a_failed_read_says_so_is_flag
     html = page_eval(f"gateGauges({json.dumps(unread)})")
     assert 'title="curl: (7)">not read</span>' in html
     assert '<span class="chip tone-ok">green</span>' in html
+
+
+def test_a_cancel_asks_first_and_posts_only_on_a_yes_is_flagged():
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Writes
+    posted = (
+        "(() => {{ const sent = []; globalThis.post = (path, body) => sent.push([path, body]);"
+        " globalThis.confirm = text => (sent.push(text), {answer});"
+        " cancelRun(4321, '1543'); return sent; }})()"
+    )
+    asked = "cancel the landing of #1543?"
+    assert page_eval(posted.format(answer="false")) == [asked]
+    assert page_eval(posted.format(answer="true")) == [
+        asked,
+        ["/api/cancel", {"pid": 4321}],
+    ]
+
+
+def test_a_write_answer_reads_as_words_not_a_status_and_json_is_clean():
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Writes
+    answers = "[said(200, 'sent SIGTERM to 7'), said(409, 'busy')]"
+    assert page_eval(answers) == ["sent SIGTERM to 7", "refused (409): busy"]
+
+
+def _run(kind: str, pr: str, pid: int) -> dict:
+    return {
+        "kind": kind,
+        "pr": pr,
+        "tag": "checkout-sync",
+        "pid": pid,
+        "elapsed_s": 5,
+        "locks": [],
+        "waiting_on": [],
+        "args": "land.py",
+        "log": f"/logs/land{pr}.log" if pr else "",
+        "title": "",
+    }
+
+
+def test_a_queue_row_carries_its_landings_log_and_cancel_is_clean():
+    # fact: hosts/components/deploy-ui/CLAUDE.md#In flight
+    inflight = _inflight([_row("1", "turn"), _row("2", "waiting", 1)])
+    inflight["runs"] = [_run("land", "1", 4321)]
+    table = page_eval(f"queue({json.dumps(inflight)})").split("<table>")[1]
+    first, second = table.split("</tr>")[1:3]
+    assert "openLog('land1.log')" in first and "cancelRun(4321,'1')" in first
+    assert "<button" not in second
+
+
+def test_the_process_table_opens_only_for_a_row_the_queue_lacks_is_flagged():
+    # fact: hosts/components/deploy-ui/CLAUDE.md#In flight
+    inflight = _inflight([_row("1", "turn")]) | {"locks_watched": ["tree.lock"]}
+    inflight["runs"] = [_run("land", "1", 4321)]
+    folded = page_eval(f"inflight({json.dumps(inflight)})")
+    assert '<details class="runs"  ontoggle' in folded and "1 in flight" in folded
+    for other in (_run("lock", "", 9), _run("land", "8", 10)):
+        opened = page_eval(f"inflight({json.dumps(inflight | {'runs': [other]})})")
+        assert '<details class="runs" open' in opened

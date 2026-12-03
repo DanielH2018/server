@@ -402,6 +402,8 @@ ignore_names = [
   "base_error", "ci_rerun_jobs",
   # A deploy-ui ChangeRow field serialised with asdict() into /api/changes.
   "in_state_s",
+  # deploy-ui Gates fields serialised with asdict() into /api/inflight, which the page reads.
+  "master_ci", "master_ci_unavailable",
   # A `land.sh --status` field serialised with asdict(), which only the deploy UI reads.
   "turn_held",
   # A Batch field the run manifest records for whoever reads the file; no code reads it back.

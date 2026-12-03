@@ -204,22 +204,46 @@ def _landing_place(landing: states.Landing) -> Place:
     )
 
 
+# A PR's state on GitHub once it has left the open list, as `gh pr view --json state` names it.
+CLOSED, MERGED = "CLOSED", "MERGED"
+# The `next` action of a landing whose promotion was held or whose master CI was red: the one
+# open action a later promotion settles. A copy of `outcome.Next.WAIT_LANDING_CLEAR`, which
+# the daemon cannot import.
+PROMOTION_WAIT = "wait:landing-clear"
+
+
 def _ended_place(
     record: states.Ended,
     action: states.NextAction | None,
     next_action: str,
     tone: str,
+    left_as: str,
+    promoted: bool,
 ) -> Place:
     """An ended landing's place.
 
     It needs an action when its `next` action is not a finished one. With no `next` this
-    host can read, a verdict whose tone is bad needs one.
+    host can read, a verdict whose tone is bad needs one. Two things end that. A PR closed
+    without merging is out of reach of a fix or a re-run. A merged PR whose one open action
+    was the promotion needs nothing once every green master commit is promoted. Any other
+    verdict of a merged PR keeps its flag: a promotion does not make an unhealthy workload
+    healthy, apply a secret by hand or build a host package.
+
+    Args:
+        left_as: `CLOSED` or `MERGED` once the PR has left the open list, else "".
+        promoted: whether `prod` holds every green master commit.
     """
     waits = (action.label if action else next_action) or (
         "its LAND-RESULT line, which this host cannot read"
     )
     verdict = record.verdict
     unfinished = not (action and action.finished) if next_action else tone == "bad"
+    if unfinished and left_as == CLOSED:
+        unfinished, waits = False, "nothing: the PR was closed without merging"
+    elif (
+        unfinished and left_as == MERGED and promoted and next_action == PROMOTION_WAIT
+    ):
+        unfinished, waits = False, "nothing: a later promotion deployed its commit"
     return Place(
         Stage.ENDED,
         verdict,
@@ -274,6 +298,8 @@ def change_rows(
     results: Mapping[str, str],
     titles: Mapping[str, str],
     now: float,
+    left: Mapping[str, str],
+    promoted: bool,
 ) -> list[ChangeRow]:
     """One row per open change, ordered by stage, then by how long it has been in its state.
 
@@ -288,6 +314,8 @@ def change_rows(
             can read.
         titles: PR titles already fetched, for a PR the open list no longer holds.
         now: the epoch second the rows are measured at.
+        left: each PR known to have left the open list for good, to `CLOSED` or `MERGED`.
+        promoted: whether `prod` holds every green master commit.
 
     Returns:
         A change's newest source decides its stage: a live landing beats a running batch,
@@ -315,11 +343,12 @@ def change_rows(
         elif verdict:
             next_action = b.next if b and b.next else results.get(pr, "")
             action = status.next_actions.get(next_action)
-            done = not next_action or bool(action and action.finished)
-            if done and pr not in open_prs and now - verdict.since > FINISHED_S:
-                continue
             tone = status.hint(verdict.verdict)[0]
-            place = _ended_place(verdict, action, next_action, tone)
+            left_as = "" if prs is None or pr in open_prs else left.get(pr, "")
+            place = _ended_place(verdict, action, next_action, tone, left_as, promoted)
+            aged = now - verdict.since > FINISHED_S
+            if place.finished and pr not in open_prs and aged:
+                continue
         elif pr in open_prs:
             place = _waiting_place(open_prs[pr], b)
         elif b and b.running is not None and _recent(b, now):
