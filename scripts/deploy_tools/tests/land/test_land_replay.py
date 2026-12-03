@@ -385,10 +385,16 @@ def test_a_k8s_pr_takes_the_turn_only_once_a_merged_serial_landing_reaches_its_v
     assert takes[0] >= 160
 
 
-def test_a_quiet_pr_takes_the_turn_past_a_merged_serial_landing_and_keeps_its_yield():
-    lines = _behind_a_serial_landing(Kind.QUIET)
-    takes = [taken for pr, taken, _ in _takes(lines, TICKETS) if pr == "10032"]
-    assert takes == [110, 175]
+def test_the_serial_lock_lets_a_quiet_pr_merge_while_a_k8s_pr_waits_for_the_verdict():
+    # The quiet 10033 asks behind the k8s 10032 and merges at 120, inside 10031's span.
+    lines = [
+        *_behind_a_serial_landing(Kind.K8S),
+        *_held("10033", 25, 110, 120, Kind.QUIET),
+    ]
+    takes = _takes(lines, TICKETS)
+    quiet = [taken for pr, taken, _ in takes if pr == "10033"]
+    k8s = [taken for pr, taken, _ in takes if pr == "10032"]
+    assert max(quiet) < 160 <= min(k8s)
 
 
 WINDOW = ["--since", "1969-12-31T23:00", "--until", "1970-01-01T01:00"]
