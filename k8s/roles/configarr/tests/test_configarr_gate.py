@@ -1,6 +1,6 @@
-"""configarr's two gate Jobs for Flux: a re-run changes nothing, and the render passes the census.
+"""configarr's gate Job for Flux: a re-run changes nothing, and the render passes the census.
 
-`flux_cronjob_gates` in this role's defaults opts both CronJobs into a gate Job that the
+`flux_cronjob_gates` in this role's defaults opts the CronJob into a gate Job that the
 renderer copies into `configarr-verify` (D5, *`cronjob-gate`'s gate Job*). Flux owns configarr
 since its flip, so the render tests render the real role as a flux-owned tag.
 
@@ -18,7 +18,6 @@ import re
 
 import pytest
 
-from configarr_lib.configarr_health_logic import is_configarr_job
 from lib import yaml_fast
 from lib.exit_codes import RENDER_OK
 from lib.k8s_roles import K8S_ROLES
@@ -121,7 +120,21 @@ def _gate(out, cronjob: str) -> dict:
     return job
 
 
-def test_the_reconcile_gate_is_a_rerun_safe_mutation_the_health_reader_counts(rendered):
+def _sync_rule_job_names() -> set[str]:
+    """The Job-name patterns the configarr alert rules select a sync run by."""
+    text = (
+        K8S_ROLES / "observability" / "files" / "rules" / "pod-producers.yaml"
+    ).read_text()
+    [group] = yaml_fast.safe_load(text)["groups"]
+    return {
+        pattern
+        for rule in group["rules"]
+        if rule.get("alert", "").startswith("ConfigarrSync")
+        for pattern in re.findall(r'job_name=~"([^"]+)"', rule["expr"])
+    }
+
+
+def test_the_reconcile_gate_is_a_rerun_safe_mutation_the_sync_rules_count(rendered):
     # fact: k8s/roles/configarr/CLAUDE.md#At a glance
     job = _gate(rendered, "configarr")
     assert job["metadata"]["name"].startswith(f"configarr{GATE_INFIX}")
@@ -130,19 +143,12 @@ def test_the_reconcile_gate_is_a_rerun_safe_mutation_the_health_reader_counts(re
         RERUN_SAFE: "k8s/roles/configarr/tests/test_configarr_gate.py"
         "::test_a_second_sync_reports_no_change",
     }
-    # The Job label, not the name, keeps a gate run counted: the reader lists Jobs by
-    # `-l app=configarr`.
+    # kube-state-metrics exports no Job label, so the sync rules count a gate run by its name.
+    [pattern] = _sync_rule_job_names()
+    assert re.fullmatch(pattern, job["metadata"]["name"])
     assert job["metadata"]["labels"] == {"app": "configarr"}
-    assert is_configarr_job(job, "configarr")
     assert job["spec"]["template"]["metadata"]["labels"]["app"] == "configarr"
     # The CronJob's own value, kept: a retried sync would report a transient outage as clean.
-    assert job["spec"]["backoffLimit"] == 0
-
-
-def test_the_health_gate_is_a_verify_outside_the_readers_selector(rendered):
-    job = _gate(rendered, "configarr-health")
-    assert job["metadata"]["annotations"] == {"homelab/job-kind": "verify"}
-    assert job["spec"]["template"]["metadata"]["labels"]["app"] == "configarr-health"
     assert job["spec"]["backoffLimit"] == 0
 
 
@@ -166,16 +172,13 @@ def test_the_reconcile_waits_for_both_arrs_to_read_ready(tmp_path):
     assert docs[VERIFY]["dependsOn"] == [{"name": TAG}]
 
 
-def test_both_gates_pass_the_job_census(rendered):
+def test_the_gate_passes_the_job_census(rendered):
     loaded = load(rendered)
     bundle = {TAG: loaded[TAG], VERIFY: loaded[VERIFY]}
     names = sorted(
         d["metadata"]["name"] for d in bundle[VERIFY] if d.get("kind") == "Job"
     )
-    assert [n.rsplit("-", 1)[0] for n in names] == [
-        "configarr-deploy-gate",
-        "configarr-health-deploy-gate",
-    ]
+    assert [n.rsplit("-", 1)[0] for n in names] == ["configarr-deploy-gate"]
     assert all(len(n) <= MAX_NAME for n in names)
     assert problems(bundle) == []
 

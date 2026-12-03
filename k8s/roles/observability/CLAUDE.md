@@ -122,12 +122,13 @@ this goes QUIET.
 ## Alert plane
 
 kube-state-metrics collects ConfigMaps for one annotation, `homelab/check-verdict`, and CronJobs
-for their last successful time (M6 B6b). The two health CronJobs of configarr and janitorr
-write the annotation, and the `pod-producers` rule group reads it. The pi-peer-backup CronJob
-writes it too (M6 B7), and the `pods` rule group reads it beside the autofix-bridge exporter and
+for their last successful time. The pi-peer-backup CronJob writes the annotation (M6 B7), and
+the `pods` rule group reads it beside the autofix-bridge exporter and
 the cloudflare-ddns Deployments' availability. The Prometheus job drops
 every other ConfigMap and CronJob family. The ClusterRole's ConfigMap `list` grant cannot be
-narrowed by name, and no collector exports ConfigMap `data`.
+narrowed by name, and no collector exports ConfigMap `data`. The `pod-producers` group judges
+configarr's sync Jobs from `kube_job_status_*`, selecting them by name, because
+kube-state-metrics exports no Job labels.
 
 Prometheus sends alerts to the role's Alertmanager and scrapes it as job `alertmanager`, which
 carries no `origin` label, and `ScrapeTargetDown` pages a failed scrape.

@@ -5,8 +5,8 @@
 # The sidecar's series carry the labels the live scrape gives them: job `crowdsec-jobs`, instance
 # crowdsec.homelab.svc:9182 and a `check` label per job, with the deadline each job exports (three
 # periods: 900s for the 5-minute jobs, 2700s for AppSec). A timestamp written `0+60x20` equals the
-# evaluation time in seconds, so the job is fresh. The CronJobs' series come from the
-# kube-state-metrics job, with the annotation as the label kube-state-metrics gives it. Each
+# evaluation time in seconds, so the job is fresh. configarr's Job series come from the
+# kube-state-metrics job, under the Job names the live cluster gives them. Each
 # firing case also asserts the evaluation just short of the `for:` hold, so a shortened hold
 # fails here.
 rule_files:
@@ -278,163 +278,134 @@ tests:
       - eval_time: 15m
         alertname: CrowdSecJobsExporterAbsent
         exp_alerts: []
+  # The newest finished run failed after an older success: fires.
   - interval: 1m
     input_series:
-      - series: kube_configmap_annotations{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",configmap="configarr-health-verdict",annotation_homelab_check_verdict="down"}
+      - series: kube_job_status_start_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",job_name="configarr-29936790"}
+        values: 100x20
+      - series: kube_job_status_succeeded{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",job_name="configarr-29936790"}
         values: 1x20
-      - series: kube_configmap_annotations{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",configmap="janitorr-health-verdict",annotation_homelab_check_verdict="down"}
+      - series: kube_job_status_failed{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",job_name="configarr-29936790"}
+        values: 0x20
+      - series: kube_job_status_start_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",job_name="configarr-29938230"}
+        values: 200x20
+      - series: kube_job_status_succeeded{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",job_name="configarr-29938230"}
+        values: 0x20
+      - series: kube_job_status_failed{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",job_name="configarr-29938230"}
         values: 1x20
     alert_rule_test:
       - eval_time: 5m
         alertname: ConfigarrSyncFailed
         exp_alerts:
           - exp_labels:
-              job: kube-state-metrics
-              instance: kube-state-metrics:8080
-              namespace: homelab
-              configmap: configarr-health-verdict
-              annotation_homelab_check_verdict: down
               severity: warning
               service: configarr
             exp_annotations:
-              summary: 'configarr: the last sync is stale, failed or logged an error.'
-              description: 'The configarr-health reader judged the newest configarr Job down: older than
-                26 hours, exited non-zero, logged an error-level line, or its pod logs are gone. Read
-                the annotation `homelab/check-message` on the configarr-health-verdict ConfigMap, then
-                `kubectl -n homelab logs job/<newest Job>`.'
-      - eval_time: 5m
-        alertname: JanitorrErrorsFound
-        exp_alerts:
-          - exp_labels:
-              job: kube-state-metrics
-              instance: kube-state-metrics:8080
-              namespace: homelab
-              configmap: janitorr-health-verdict
-              annotation_homelab_check_verdict: down
-              severity: warning
-              service: janitorr
-            exp_annotations:
-              summary: 'janitorr: logged a scheduled-task error in the last 12 hours.'
-              description: The janitorr-health reader counted at least one "Unexpected error occurred
-                in scheduled task" line in the janitorr pod log over its window, or could not read the
-                pod. Read the annotation `homelab/check-message` on the janitorr-health-verdict ConfigMap,
-                then `kubectl -n homelab logs deploy/janitorr`.
+              summary: 'configarr: the newest finished sync failed.'
+              description: The newest finished configarr Job, scheduled or the Flux gate run, failed.
+                Read `kubectl -n homelab get jobs` for the newest configarr Job, then `kubectl -n homelab
+                logs job/<that Job>`.
+  # Every retained run failed and none succeeded: fires.
   - interval: 1m
     input_series:
-      - series: kube_configmap_annotations{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",configmap="configarr-health-verdict",annotation_homelab_check_verdict="up"}
+      - series: kube_job_status_start_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",job_name="configarr-29938230"}
+        values: 200x20
+      - series: kube_job_status_succeeded{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",job_name="configarr-29938230"}
+        values: 0x20
+      - series: kube_job_status_failed{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",job_name="configarr-29938230"}
         values: 1x20
-      - series: kube_configmap_annotations{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",configmap="janitorr-health-verdict",annotation_homelab_check_verdict="up"}
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ConfigarrSyncFailed
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: configarr
+            exp_annotations:
+              summary: 'configarr: the newest finished sync failed.'
+              description: The newest finished configarr Job, scheduled or the Flux gate run, failed.
+                Read `kubectl -n homelab get jobs` for the newest configarr Job, then `kubectl -n homelab
+                logs job/<that Job>`.
+  # The Flux gate Job's success is newer than a scheduled failure, so the gate run counts as the
+  # sync. Later failed Jobs whose names only start with `configarr-` are not configarr's runs.
+  - interval: 1m
+    input_series:
+      - series: kube_job_status_start_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",job_name="configarr-29938230"}
+        values: 200x20
+      - series: kube_job_status_succeeded{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",job_name="configarr-29938230"}
+        values: 0x20
+      - series: kube_job_status_failed{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",job_name="configarr-29938230"}
+        values: 1x20
+      - series: kube_job_status_start_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",job_name="configarr-deploy-gate-8226a1fd"}
+        values: 300x20
+      - series: kube_job_status_succeeded{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",job_name="configarr-deploy-gate-8226a1fd"}
+        values: 1x20
+      - series: kube_job_status_failed{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",job_name="configarr-deploy-gate-8226a1fd"}
+        values: 0x20
+      - series: kube_job_status_start_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",job_name="configarr-verify-0e298cd8"}
+        values: 400x20
+      - series: kube_job_status_failed{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",job_name="configarr-verify-0e298cd8"}
+        values: 1x20
+      - series: kube_job_status_start_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",job_name="configarr-other-29938570"}
+        values: 500x20
+      - series: kube_job_status_failed{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",job_name="configarr-other-29938570"}
         values: 1x20
     alert_rule_test:
       - eval_time: 5m
         alertname: ConfigarrSyncFailed
         exp_alerts: []
-      - eval_time: 5m
-        alertname: JanitorrErrorsFound
+  # A success finished at the evaluation time stays quiet; one 26 hours old fires after its hold.
+  - interval: 1m
+    input_series:
+      - series: kube_job_status_completion_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",job_name="configarr-29936790"}
+        values: 0x1600
+    alert_rule_test:
+      - eval_time: 26h10m
+        alertname: ConfigarrSyncStale
         exp_alerts: []
+      - eval_time: 26h20m
+        alertname: ConfigarrSyncStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: configarr
+            exp_annotations:
+              summary: 'configarr: no sync has succeeded in 26 hours.'
+              description: No configarr Job has succeeded in 26 hours, so the CronJob is suspended,
+                not scheduling, or every recent run failed. Read `kubectl -n homelab get cronjob configarr`
+                and `kubectl -n homelab get jobs`.
+  - interval: 1m
+    input_series:
+      - series: kube_job_status_completion_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",job_name="configarr-29936790"}
+        values: 0+60x1600
+    alert_rule_test:
+      - eval_time: 26h20m
+        alertname: ConfigarrSyncStale
+        exp_alerts: []
+  # No succeeded configarr Job at all fires after the hold, unless kube-state-metrics is down.
   - interval: 1m
     input_series: []
     alert_rule_test:
-      - eval_time: 4m
-        alertname: ConfigarrHealthNotReporting
+      - eval_time: 9m
+        alertname: ConfigarrSyncStale
         exp_alerts: []
-      - eval_time: 4m
-        alertname: JanitorrHealthNotReporting
-        exp_alerts: []
-      - eval_time: 6m
-        alertname: ConfigarrHealthNotReporting
+      - eval_time: 11m
+        alertname: ConfigarrSyncStale
         exp_alerts:
           - exp_labels:
               namespace: homelab
-              cronjob: configarr-health
               severity: warning
               service: configarr
             exp_annotations:
-              summary: 'configarr: the configarr-health CronJob has not succeeded in 30 minutes.'
-              description: The configarr-health CronJob has no successful run newer than three periods,
-                so nothing watches the configarr sync. Read `kubectl -n homelab get jobs` for its newest
-                Job and that Job's logs. An export failure ends the run with exit 1.
-      - eval_time: 6m
-        alertname: JanitorrHealthNotReporting
-        exp_alerts:
-          - exp_labels:
-              namespace: homelab
-              cronjob: janitorr-health
-              severity: warning
-              service: janitorr
-            exp_annotations:
-              summary: 'janitorr: the janitorr-health CronJob has not succeeded in 30 minutes.'
-              description: The janitorr-health CronJob has no successful run newer than three periods,
-                so nothing watches janitorr's scheduled tasks. Read `kubectl -n homelab get jobs` for
-                its newest Job and that Job's logs. An export failure ends the run with exit 1.
+              summary: 'configarr: no sync has succeeded in 26 hours.'
+              description: No configarr Job has succeeded in 26 hours, so the CronJob is suspended,
+                not scheduling, or every recent run failed. Read `kubectl -n homelab get cronjob configarr`
+                and `kubectl -n homelab get jobs`.
   - interval: 1m
     input_series:
-      - series: kube_cronjob_status_last_successful_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",cronjob="configarr-health"}
-        values: '0x60'
-      - series: kube_cronjob_status_last_successful_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",cronjob="janitorr-health"}
-        values: '0x60'
-    alert_rule_test:
-      - eval_time: 35m
-        alertname: ConfigarrHealthNotReporting
-        exp_alerts: []
-      - eval_time: 35m
-        alertname: JanitorrHealthNotReporting
-        exp_alerts: []
-      - eval_time: 37m
-        alertname: ConfigarrHealthNotReporting
-        exp_alerts:
-          - exp_labels:
-              job: kube-state-metrics
-              instance: kube-state-metrics:8080
-              namespace: homelab
-              cronjob: configarr-health
-              severity: warning
-              service: configarr
-            exp_annotations:
-              summary: 'configarr: the configarr-health CronJob has not succeeded in 30 minutes.'
-              description: The configarr-health CronJob has no successful run newer than three periods,
-                so nothing watches the configarr sync. Read `kubectl -n homelab get jobs` for its newest
-                Job and that Job's logs. An export failure ends the run with exit 1.
-      - eval_time: 37m
-        alertname: JanitorrHealthNotReporting
-        exp_alerts:
-          - exp_labels:
-              job: kube-state-metrics
-              instance: kube-state-metrics:8080
-              namespace: homelab
-              cronjob: janitorr-health
-              severity: warning
-              service: janitorr
-            exp_annotations:
-              summary: 'janitorr: the janitorr-health CronJob has not succeeded in 30 minutes.'
-              description: The janitorr-health CronJob has no successful run newer than three periods,
-                so nothing watches janitorr's scheduled tasks. Read `kubectl -n homelab get jobs` for
-                its newest Job and that Job's logs. An export failure ends the run with exit 1.
-  - interval: 1m
-    input_series:
-      - series: kube_cronjob_status_last_successful_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",cronjob="configarr-health"}
-        values: 0+60x60
-      - series: kube_cronjob_status_last_successful_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",cronjob="janitorr-health"}
-        values: 0+60x60
-    alert_rule_test:
-      - eval_time: 50m
-        alertname: ConfigarrHealthNotReporting
-        exp_alerts: []
-      - eval_time: 50m
-        alertname: JanitorrHealthNotReporting
-        exp_alerts: []
-  - interval: 1m
-    input_series:
-      - series: kube_cronjob_status_last_successful_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",cronjob="configarr-health"}
-        values: '0x60'
-      - series: kube_cronjob_status_last_successful_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",cronjob="janitorr-health"}
-        values: '0x60'
       - series: up{job="kube-state-metrics",instance="kube-state-metrics:8080"}
         values: '0x60'
     alert_rule_test:
       - eval_time: 50m
-        alertname: ConfigarrHealthNotReporting
-        exp_alerts: []
-      - eval_time: 50m
-        alertname: JanitorrHealthNotReporting
+        alertname: ConfigarrSyncStale
         exp_alerts: []

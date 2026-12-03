@@ -10,8 +10,8 @@ The rules file is hand-written, and this test joins it to `check_table.CHECKS`. 
   holds one arm that a `for:` would widen to the whole row;
 - a row behind a reachability gate carries that gate's `requires` label and shares the gate
   rule's group, so the rendered Alertmanager inhibit rule reaches it;
-- a `prometheus` row's rule excludes it while any `node` target is down, the suppression the
-  bridge applies through `EXPORTER_DEPENDENT["node"]`;
+- a row under `EXPORTER_DEPENDENT["node"]` has a rule that excludes it while any `node` target
+  is down, the suppression the bridge applies, and no other row's rule carries that exclusion;
 - `runbook_url` links the page the `runbook` column names. On `alert-runbooks` the anchor is
   the alert name, lowercased.
 
@@ -27,6 +27,7 @@ from collections.abc import Callable
 from typing import NamedTuple
 
 import pytest
+from check import EXPORTER_DEPENDENT
 from _k8s_render import render_role_template
 from check_table import CHECKS
 from lib import yaml_fast
@@ -130,8 +131,12 @@ def row_problems(rule_groups: dict[str, list[dict]]) -> list[str]:
             problems.append(
                 f"{row.name}: the gate's rule is {alert}, not {GATES[row.name].alert}"
             )
-        if row.gate == "prometheus" and EXPORTER_EXCLUSION not in rule["expr"]:
-            problems.append(f"{row.name}: the rule must exclude a down node exporter")
+        node_dependent = row.name in EXPORTER_DEPENDENT["node"]
+        if node_dependent != (EXPORTER_EXCLUSION in rule["expr"]):
+            problems.append(
+                f"{row.name}: the rule must exclude a down node exporter exactly when "
+                "the row is under EXPORTER_DEPENDENT['node']"
+            )
         url, want_url = (
             rule["annotations"].get("runbook_url"),
             want_runbook_url(row, alert),
@@ -231,7 +236,7 @@ def test_each_gate_value_holds_the_rows_its_rules_were_placed_for():
             "speedtest",
             "ha_trusted_proxies",
         },
-        "prometheus": {"host_packages"},
+        "prometheus": {"host_packages", "janitorr"},
         None: {"arr_queue", "etcd_restore_drill", "ha_heartbeat"},
     }
 
@@ -278,6 +283,10 @@ MUTATIONS = {
     "the exporter exclusion is lost": (
         "host_packages",
         lambda rule: rule.update(expr=rule["expr"].replace(EXPORTER_EXCLUSION, "")),
+    ),
+    "a row outside the node exporter gains its exclusion": (
+        "janitorr",
+        lambda rule: rule.update(expr=f"{rule['expr']} {EXPORTER_EXCLUSION}"),
     ),
     "runbook_url links another page": (
         "healthchecks_drift",

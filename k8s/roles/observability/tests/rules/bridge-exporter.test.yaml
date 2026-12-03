@@ -1152,3 +1152,36 @@ tests:
                 makes B2 refuse every Longhorn upload, and a writer key without bypassGovernance. The
                 monitor-bridge log names which failed: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN b2_object_lock '`.
               runbook_url: https://docs.daniel-hunter.com/adr/background/longhorn-backup-tiering/
+
+  # JanitorrErrorsFound has no `for:`: a down row fires at once. The row reads no node-exporter
+  # series, so a dead `node` target does not hold it.
+  - interval: 1m
+    input_series:
+      - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="janitorr"}
+        values: "0x5"
+      - series: up{job="node",instance="daniel-server:9100"}
+        values: "0x5"
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: JanitorrErrorsFound
+        exp_alerts:
+          - exp_labels:
+              job: monitor-bridge
+              instance: monitor-bridge.homelab.svc:9181
+              check: janitorr
+              severity: warning
+              service: janitorr
+            exp_annotations:
+              summary: 'janitorr: logged a scheduled-task error in the last 12 hours.'
+              description: >-
+                janitorr logged "Unexpected error occurred in scheduled task" past its startup
+                grace, or the bridge could not read Prometheus or Loki. Read `kubectl -n homelab
+                logs deploy/monitor-bridge | grep 'DOWN janitorr '`, then janitorr's own log.
+  - interval: 1m
+    input_series:
+      - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="janitorr"}
+        values: "1x5"
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: JanitorrErrorsFound
+        exp_alerts: []
