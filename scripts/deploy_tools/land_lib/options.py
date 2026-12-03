@@ -146,6 +146,8 @@ class Options:
     regate: bool = False
     # `--fresh`: land from a checkout of origin/master made for this run (`land_lib/fresh.py`).
     fresh: bool = False
+    # `--status`: print the landing queue and the turn's locks (`land_lib/status.py`), no landing.
+    status: bool = False
 
     @property
     def turn_poll(self) -> int:
@@ -184,6 +186,12 @@ def parse_args(argv: list[str] | None, description: str) -> Options:
         metavar="PR",
         help="re-run a merged pin bump's upgrade gates and re-post homelab/upgrade-gates; "
         "never merges or deploys",
+    )
+    which.add_argument(
+        "--status",
+        action="store_true",
+        help="print every landing's state, the queue and the turn's locks as one JSON line; "
+        "lands nothing",
     )
     parser.add_argument(
         "--since", default="", help="pre-merge SHA, for the truncated-list fallback"
@@ -245,9 +253,17 @@ def parse_args(argv: list[str] | None, description: str) -> Options:
             "--regate re-runs the gates for a merged PR and nothing else; drop "
             "--arm-merge, --await-merge, --tags, --detach and --fresh"
         )
+    if ns.status and (
+        ns.arm_merge or ns.await_merge or ns.tags or ns.detach or ns.fresh or ns.since
+    ):
+        parser.error(
+            "--status only reads; drop --arm-merge, --await-merge, --tags, --since, "
+            "--detach and --fresh"
+        )
     return Options(
-        pr=ns.regate or ns.pr,
+        pr=ns.regate or ns.pr or "",
         regate=bool(ns.regate),
+        status=ns.status,
         since=ns.since,
         tags=ns.tags,
         ci_timeout=ns.ci_timeout,
