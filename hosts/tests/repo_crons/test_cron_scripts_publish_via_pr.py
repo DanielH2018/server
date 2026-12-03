@@ -313,3 +313,19 @@ def test_the_audit_watches_the_gh_token_both_crons_depend_on():
     assert "if !" in line, (
         f"the gh check must branch on its exit status, not on its output: {line!r}"
     )
+
+
+@pytest.mark.parametrize(
+    ("path", "regenerable"),
+    [
+        pytest.param(DOCS_REFRESH, True, id="docs-refresh"),
+        # A week of paid API calls is not something a rerun reproduces.
+        pytest.param(EVAL_RUN, False, id="eval-run"),
+    ],
+)
+def test_only_a_cron_whose_output_regenerates_discards_a_conflicting_pr(
+    path, regenerable
+):
+    gates = re.findall(r"publish_pr\.py unlanded[^\n]*", _joined_code(path))
+    assert gates, f"{path.name} no longer calls `publish_pr.py unlanded`"
+    assert all(("--regenerable" in gate) is regenerable for gate in gates), gates
