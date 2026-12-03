@@ -85,6 +85,24 @@ def test_external_services_send_no_telemetry_and_skip_last_fm():
     assert env["ND_LASTFM_ENABLED"] == "false"
 
 
+def test_the_caches_live_on_an_emptydir_not_the_backed_up_claim():
+    """Navidrome's artwork and transcoding caches rewrite themselves.
+
+    On the Longhorn claim every rewritten block ships in the weekly B2 backup, so the cache
+    folder must be a path an emptyDir serves.
+    """
+    [deployment] = [
+        d for d in yaml_fast.safe_load_all(_render("deployment.yaml.j2")) if d
+    ]
+    pod = deployment["spec"]["template"]["spec"]
+    [container] = pod["containers"]
+    env = {e["name"]: e.get("value") for e in container["env"]}
+    mounts = {m["mountPath"]: m["name"] for m in container["volumeMounts"]}
+    volumes = {v["name"]: v for v in pod["volumes"]}
+    cache_volume = volumes[mounts[env["ND_CACHEFOLDER"]]]
+    assert "emptyDir" in cache_volume, cache_volume
+
+
 def _manifests_files(replicas: int) -> list[str]:
     expr = render_defaults(ROLE)["manifests_files"]
     env = make_env([])

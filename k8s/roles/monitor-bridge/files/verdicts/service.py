@@ -16,7 +16,7 @@ live here.
 from collections.abc import Collection
 from datetime import datetime, timedelta, timezone
 
-from bridge.common import sanitize
+from bridge.common import only_title_holds, sanitize
 from bridge.types import CheckResult
 
 
@@ -194,14 +194,6 @@ def host_packages(
     return True, "builder caught up%s%s" % (which, note)
 
 
-# Sonarr clears these holds itself; matched as an exact message so a reason merely mentioning a TBA
-# title still pages.
-SELF_CLEARING_TITLE_HOLDS = (
-    "Episode has a TBA title and recently aired",
-    "Episode does not have a title and recently aired",
-)
-
-
 def queue_warnings(
     queue_json: dict,
     app_name: str,
@@ -220,7 +212,8 @@ def queue_warnings(
     no messages is the ordinary just-finished-download queue waiting its turn — not a
     problem, so it's left alone.
 
-    SELF_CLEARING_TITLE_HOLDS are held for `title_hold_grace_h` instead of flagged.
+    An item carrying only `bridge.common.SELF_CLEARING_TITLE_HOLDS` is held for
+    `title_hold_grace_h` instead of flagged.
     "Episode has a TBA title and recently aired" is a hold Sonarr applies and releases on
     its own, so a page for it names no action. The grace is 48h and not 24h
     because 48h is upstream's OWN window: EpisodeTitleSpecification skips the check once
@@ -231,8 +224,8 @@ def queue_warnings(
 
     The hold is narrow in three further ways. It needs EVERY reason on the item to be a
     self-clearing one, so a TBA message arriving beside a Custom Format rejection still pages.
-    It never applies to `importBlocked`/`importFailed`, which are harder states than the title
-    rule produces. It never applies to `trackedDownloadStatus == "error"`. The four remaining
+    It covers `importBlocked`, the state Sonarr 4 files the hold under, but never `importFailed`,
+    which the title rule does not produce. It never applies to `trackedDownloadStatus == "error"`. The four remaining
     episodes in that 14-day window were "Not a Custom Format upgrade for existing episode
     file(s)" and keep paging.
     """
@@ -271,12 +264,12 @@ def _within_title_hold_grace(
     """Is this item ONLY on Sonarr's self-clearing title hold, and young enough to wait?
 
     Every gate here fails toward flagging, which is the direction that keeps a real fault
-    visible: no reasons, a reason outside SELF_CLEARING_TITLE_HOLDS, a harder state or status,
-    a missing or unparsable `added`, or an item past the grace all return False.
+    visible: no reasons, a reason outside the self-clearing holds, an `importFailed` state or
+    `error` status, a missing or unparsable `added`, or an item past the grace all return False.
     """
-    if not reasons or not all(r.strip() in SELF_CLEARING_TITLE_HOLDS for r in reasons):
+    if not only_title_holds(reasons):
         return False
-    if status == "error" or state in ("importBlocked", "importFailed"):
+    if status == "error" or state == "importFailed":
         return False
     added = item.get("added")
     if not added:

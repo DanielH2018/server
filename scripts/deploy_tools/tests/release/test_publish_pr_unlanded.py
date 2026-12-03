@@ -366,3 +366,30 @@ def test_the_clean_path_spends_no_gh_call():
     rec = Recorder({"git ls-remote": cp(0, out="")})
     _unlanded(rec)
     assert not any(c[0] == "gh" for c in rec.calls)
+
+
+def _conflicting(close: subprocess.CompletedProcess[str]) -> Recorder:
+    return Recorder(
+        {
+            "git ls-remote": cp(0, out=_HEAD),
+            "gh pr list": cp(0, out=_OPEN_PR),
+            "gh pr view": _app_only_view("CONFLICTING"),
+            "gh pr close": close,
+        }
+    )
+
+
+def test_a_regenerable_conflicting_pr_is_closed_with_its_branch_and_clears_the_gate():
+    rec = _conflicting(cp(0))
+    out = publish_pr.unlanded("docs-refresh/", rec.tools(), regenerable=True)
+    assert out.rc == publish_pr.UNLANDED_NOTHING
+    assert "closed PR #41 and deleted docs-refresh/2026-09-03-0600" in out.message
+    close = [c for c in rec.calls if c[:3] == ("gh", "pr", "close")]
+    assert len(close) == 1 and close[0][3] == "41" and "--delete-branch" in close[0]
+
+
+def test_a_regenerable_conflicting_pr_whose_close_fails_stays_the_red_code():
+    rec = _conflicting(cp(1, err="HTTP 403: Resource not accessible"))
+    out = publish_pr.unlanded("docs-refresh/", rec.tools(), regenerable=True)
+    assert out.rc == publish_pr.UNLANDED_PR_RED
+    assert "closing it failed: HTTP 403" in out.message

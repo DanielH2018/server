@@ -65,8 +65,9 @@ manager. Flux's takeover leaves that manager alone, so the count survives the cu
 - **A stopped exporter is an empty scrape target, not a missing job.** The game-stats jobs
   render whatever the count, so `ScrapeTargetDown` and `ScrapeTargetFlapping` for those jobs
   read the live replica count and stay quiet while kube-state-metrics reports 0.
-- **Terraria's start stays gated on issue #822.** Version 1.4.5.7 cannot stay up while
-  anything opens a TCP connection to it. The panel refuses to start Terraria until that
+- **Terraria's start stays gated on issue #822.** Versions 1.4.5.7 and 1.4.5.8 cannot stay up
+  while anything opens a TCP connection to it, and the gate lifts on a repro that crashes
+  nothing (issue #10694), never on a version number. The panel refuses to start Terraria until that
   issue's restore checklist is done.
 - **The identity lives in the deploy-ui tag, not cluster-base.** A rebuilt cluster applies
   cluster-base before anything creates `homelab`, so a `homelab` object there would stall the

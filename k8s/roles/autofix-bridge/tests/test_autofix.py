@@ -77,6 +77,29 @@ def test_candidate_hard_bad_state_import_blocked():
     assert autofix.is_candidate(_item(state="importBlocked"), PATTERNS) is True
 
 
+def test_title_hold_import_blocked_is_not_a_candidate():
+    # fact: k8s/roles/autofix-bridge/CLAUDE.md#Autonomous-role contract (it changes state with no human in the loop)
+    # Blocklisting it grabs another release of the episode into the same hold.
+    item = _item(
+        status="warning",
+        state="importBlocked",
+        messages=["Episode has a TBA title and recently aired"],
+    )
+    assert autofix.is_candidate(item, PATTERNS) is False
+
+
+def test_title_hold_beside_another_reason_is_a_candidate():
+    item = _item(
+        status="warning",
+        state="importBlocked",
+        messages=[
+            "Episode has a TBA title and recently aired",
+            "Not a Custom Format upgrade for existing episode file(s)",
+        ],
+    )
+    assert autofix.is_candidate(item, PATTERNS) is True
+
+
 def test_candidate_hard_bad_state_import_failed():
     assert autofix.is_candidate(_item(state="importFailed"), PATTERNS) is True
 

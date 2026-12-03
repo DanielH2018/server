@@ -215,11 +215,15 @@ cd "$TREE" || { alert "docs-refresh: $TREE missing"; exit 1; }
 
 # Gated on origin: a failed `gh pr create` leaves docs-refresh/<stamp> pushed with no PR, which an
 # open-PR check misses. Merged branches are deleted, so a surviving head is unlanded work.
+# --regenerable: every byte this run commits is generated, so a previous PR that conflicts
+# with master is closed with its branch, and this run regenerates its content.
 UNLANDED="$("$UV" run --frozen python scripts/deploy_tools/publish_pr.py unlanded \
-  --prefix "$PR_BRANCH_PREFIX" 2>&1)"
+  --prefix "$PR_BRANCH_PREFIX" --regenerable 2>&1)"
 UNLANDED_RC=$?
+[ "$UNLANDED_RC" -eq 0 ] && [ -n "$UNLANDED" ] && logger -t docs-refresh "docs-refresh: $UNLANDED"
 if [ "$UNLANDED_RC" -ne 0 ]; then
-  # 2 (waiting on CI) is benign; 1 (origin unreadable), 3 (no PR) and 4 (failed check or conflict)
+  # 2 (waiting on CI) is benign; 1 (origin unreadable), 3 (no PR) and 4 (failed check, or a
+  # conflict whose close failed)
   # are down.
   # 1 is also a WAN outage's code, so it goes through reachout_down; 3 is local state, a flat down.
   if [ "$UNLANDED_RC" -eq 2 ]; then

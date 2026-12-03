@@ -86,6 +86,12 @@ k3s_kubepods_memory_low: 10G
 # Own claim for k3s (cAdvisor 14-day rss peak 2.2 GiB), else it shares system.slice's protection
 # with the docs-refresh pytest in proportion to usage.
 k3s_memory_low: 2560M
+# DECIDED: no swap for k3s.service on daniel-box (operator, 2026-12-03). With the fleet's swap
+# share full, k3s was the only anon the kernel could page out, and each lease loss followed it.
+# Its file pages stay reclaimable. The cost: a global OOM comes sooner, and kills a fleet process
+# at oom_score_adj 1000 before k3s-server at -999. docs/claude/sessions/claude-code-rc-caps.md
+# has the record. k3s-agent does not ship this drop-in.
+k3s_memory_swap_max: "0"
 # system.slice: k3s's 2560M + other units' steady anon + 0.5 GiB kernel. A child's protection never
 # exceeds its parent's.
 k3s_system_slice_memory_low: 3G

@@ -1,0 +1,8 @@
+# Shipped by the homelab-{{ inventory_hostname }} package (hosts/components/k3s-server) -- edits
+# here are overwritten. Keeps k3s's anon out of swap, so fleet pressure cannot page out the
+# process that holds the leader leases. `k3s_memory_swap_max` in
+# hosts/components/k3s-server/defaults/main.yml says why.
+#
+# The postinst's daemon-reload writes the value into the running unit's cgroup.
+[Service]
+MemorySwapMax={{ k3s_memory_swap_max }}

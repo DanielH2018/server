@@ -24,6 +24,13 @@ from oauth_resource import CLIENT_ID, ResourceServer, SigningKeys
 RESOURCE = "https://vault-mcp.example.com/mcp"
 ISSUER = "https://auth.example.com"
 KID = "authelia-rs256"
+OPERATOR_SUB = "63aeb32b-b033-4bbc-af01-eb1acbb0c614"
+ENV = {
+    "VAULT_MCP_RESOURCE_URL": RESOURCE,
+    "VAULT_MCP_ISSUER": ISSUER,
+    "VAULT_MCP_JWKS_URL": "https://auth.local.example.com/jwks.json",
+    "VAULT_MCP_OPERATOR_SUB": OPERATOR_SUB,
+}
 AUTHELIA_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 OTHER_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 ISSUED = 1_700_000_000  # 2023-11-14
@@ -34,7 +41,7 @@ def _claims(**changes):
     claims = {
         "iss": ISSUER,
         "aud": [RESOURCE],
-        "sub": "operator",
+        "sub": OPERATOR_SUB,
         "client_id": CLIENT_ID,
         "iat": ISSUED,
         "exp": STILL_VALID,
@@ -79,7 +86,9 @@ def _unreachable() -> NoReturn:
 
 @pytest.fixture
 def oauth():
-    return ResourceServer(resource=RESOURCE, issuer=ISSUER, keys=_fetched())
+    return ResourceServer(
+        resource=RESOURCE, issuer=ISSUER, keys=_fetched(), operator_sub=OPERATOR_SUB
+    )
 
 
 def test_an_access_token_authelia_issued_for_the_connector_is_valid(oauth):
@@ -124,6 +133,12 @@ def test_a_request_without_a_bearer_token_is_refused(oauth, header):
         pytest.param(_token(typ=["at+jwt"]), id="a-list-type"),
         pytest.param(_token(client_id="grafana"), id="another-client"),
         pytest.param(_token(client_id=None), id="no-client"),
+        pytest.param(_token(sub="another-user"), id="another-user"),
+        pytest.param(
+            _token(sub=OPERATOR_SUB.upper()), id="the-operators-sub-upper-cased"
+        ),
+        pytest.param(_token(sub=f"{OPERATOR_SUB} "), id="the-operators-sub-padded"),
+        pytest.param(_token(sub=None), id="no-sub"),
         pytest.param("not.a.jwt", id="garbage"),
     ],
 )
@@ -225,6 +240,19 @@ def test_an_unknown_kid_is_logged_by_length_and_hash_alone(oauth, caplog):
     assert f"{len(kid)} chars" in message
 
 
+def test_another_users_token_is_logged_as_a_sub_mismatch_by_length_and_hash(
+    oauth, caplog
+):
+    sub = "x\nERROR forged line"
+    with caplog.at_level(logging.WARNING, logger="oauth_resource"):
+        assert not oauth.token_valid(f"Bearer {_token(sub=sub)}")
+    (message,) = [r.getMessage() for r in caplog.records]
+    assert "sub mismatch" in message
+    assert "forged" not in message
+    assert "\n" not in message
+    assert f"{len(sub)} chars" in message
+
+
 def test_the_metadata_names_the_connector_and_authelia_at_both_paths(oauth):
     assert oauth.metadata() == {
         "resource": RESOURCE,
@@ -251,17 +279,10 @@ def test_the_challenge_names_an_error_only_when_a_bearer_token_was_refused(oauth
     assert oauth.challenge("Basic dXNlcjpwYXNz") == f"Bearer {metadata}"
 
 
-@pytest.mark.parametrize(
-    "unset", ["VAULT_MCP_RESOURCE_URL", "VAULT_MCP_ISSUER", "VAULT_MCP_JWKS_URL"]
-)
+@pytest.mark.parametrize("unset", list(ENV))
 def test_the_server_refuses_to_start_without_its_oauth_settings(unset):
-    env = {
-        "VAULT_MCP_RESOURCE_URL": RESOURCE,
-        "VAULT_MCP_ISSUER": ISSUER,
-        "VAULT_MCP_JWKS_URL": "https://auth.local.example.com/jwks.json",
-    }
     with pytest.raises(SystemExit, match=unset):
-        ResourceServer.from_env({**env, unset: ""})
+        ResourceServer.from_env({**ENV, unset: ""})
 
 
 def test_the_server_fetches_authelias_keys_from_the_jwks_url_within_five_seconds(
@@ -285,13 +306,7 @@ def test_the_server_fetches_authelias_keys_from_the_jwks_url_within_five_seconds
             return io.BytesIO(json.dumps(jwks).encode())
 
     monkeypatch.setattr(urllib.request, "build_opener", lambda *handlers: _Opener())
-    oauth = ResourceServer.from_env(
-        {
-            "VAULT_MCP_RESOURCE_URL": RESOURCE,
-            "VAULT_MCP_ISSUER": ISSUER,
-            "VAULT_MCP_JWKS_URL": "https://auth.local.example.com/jwks.json",
-        }
-    )
+    oauth = ResourceServer.from_env(ENV)
     assert oauth.keys.refresh()
     assert oauth.token_valid(f"Bearer {_token()}")
     assert fetches == [("https://auth.local.example.com/jwks.json", 5)]

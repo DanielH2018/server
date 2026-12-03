@@ -27,6 +27,7 @@ def _import_server(env, vault_dir, hosts=""):
     env.setenv("VAULT_MCP_RESOURCE_URL", RESOURCE)
     env.setenv("VAULT_MCP_ISSUER", ISSUER)
     env.setenv("VAULT_MCP_JWKS_URL", "https://auth.local.example.com/jwks.json")
+    env.setenv("VAULT_MCP_OPERATOR_SUB", "operator")
     env.setenv("VAULT_MCP_ROOT", str(vault_dir))
     env.setenv("VAULT_MCP_EXCLUDE_PATHS", "Private")
     env.setenv("MCP_HOSTS", hosts)
