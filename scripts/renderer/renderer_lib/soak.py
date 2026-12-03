@@ -19,8 +19,8 @@ docs/archive/deploy/d5-bulk-move.md, *The soak as a Job (D5.3)*. The bundle gets
   per-service map W reads; and the ServiceAccount `soak` with its RBAC, whose pod and ReplicaSet reads are a ClusterRole.
 
 `services.json` maps each published tag to the longest `for:` among the Prometheus rules that
-can page for it, critical or `verify="true"` and not `shadow`, and to the namespaces its tag
-renders into. A rule whose `service` label is absent or templated counts for every tag, since
+can page for it, critical or `verify="true"` and neither `shadow` nor `soak: "false"`, and to
+the namespaces its tag renders into. A rule whose `service` label is absent or templated counts for every tag, since
 any service's series can carry it.
 
 The Job's spec embeds R's SHA, so its name moves on every commit. `digests.json` therefore
@@ -129,8 +129,9 @@ def longest_for(rules: Path = RULES) -> dict[str | None, int]:
     """The longest `for:` among the rules the soak reads, by their `service` label.
 
     A rule counts when it is an alert, `severity: critical` or `verify: "true"`, not
-    `shadow: "true"`, and not the Watchdog: the filter `flux_soak.ALERT_FILTER` reads ALERTS
-    through. A rule with no `for:` counts 0. The key None collects every rule whose `service`
+    `shadow: "true"`, not `soak: "false"`, and not the Watchdog: the filter
+    `flux_soak.ALERT_FILTER` reads ALERTS through. `soak: "false"` takes a rule out of the soak
+    and leaves its paging unchanged. A rule with no `for:` counts 0. The key None collects every rule whose `service`
     label is absent or templated, which can fire for any service.
 
     Raises:
@@ -149,6 +150,7 @@ def longest_for(rules: Path = RULES) -> dict[str | None, int]:
                     "alert" not in rule
                     or rule["alert"] == "Watchdog"
                     or str(labels.get("shadow")) == "true"
+                    or str(labels.get("soak")) == "false"
                     or not (
                         labels.get("severity") == "critical"
                         or str(labels.get("verify")) == "true"
