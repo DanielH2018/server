@@ -46,13 +46,13 @@
 # guest, with --repo's checkout supplying the pins. --expect upgrade passes when the Plan moves the
 # guest to its version and the Kustomization reads Ready; --expect red passes when the Plan's Job
 # fails and the Kustomization is not Ready. The guest is handed no token and no R2 credential, and
-# the run writes no stamp and no textfile, so the monthly drill's evidence is untouched. docs/hypervisor-libvirt-internals.md has the long form.
+# the run writes no stamp and no textfile, so the monthly drill's evidence is untouched. docs/hosts/hypervisor-libvirt-internals.md has the long form.
 #
 # --rehearse-bootstrap is the operator's guest drill of daniel-box's rebuild,
 # never scheduled. It renders daniel-box's packages from --repo to learn which units to mask, then
 # builds the same guest behind the same fence, names it daniel-box, clones the repository from
 # GitHub at --repo's HEAD and runs bootstrap-host.sh in it with the three guest-local deviations
-# docs/host-packages.md, *The guest drill*, lists. It passes when the three packages are installed,
+# docs/deploy/host-packages.md, *The guest drill*, lists. It passes when the three packages are installed,
 # k3s.service is the only k3s unit, node daniel-box reads Ready and ufw is active. Like the SUC
 # rehearsal it stages no credential and writes no stamp and no textfile.
 set -uo pipefail

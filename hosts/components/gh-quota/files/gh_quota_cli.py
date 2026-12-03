@@ -2,7 +2,7 @@
 """The `gh-quota` command: GitHub API spend per session on this host, beside GitHub's own count.
 
 `status` reads the ledgers gh_quota.py keeps under /var/lib/gh-quota, and `mode` prints whether
-this host records. Installed as /usr/bin/gh-quota. docs/github-quota.md holds the design.
+this host records. Installed as /usr/bin/gh-quota. docs/deploy/ci/github-quota.md holds the design.
 """
 
 import argparse

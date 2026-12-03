@@ -2,7 +2,7 @@
 #
 # etcd_restore_drill.sh — prove an off-box etcd snapshot actually restores, without an outage.
 #
-# docs/k3s-etcd-restore.md documents a `--cluster-reset` on daniel-box. That is a real restore:
+# docs/recovery/k3s-etcd-restore.md documents a `--cluster-reset` on daniel-box. That is a real restore:
 # it stops k3s, rolls the whole cluster back to the snapshot's moment, loses everything created
 # since, and needs daniel-server's agent certs deleted so it can rejoin. Nobody was ever going
 # to run that for practice, which is why the doc carried "procedure documented, NOT drilled"
@@ -39,7 +39,7 @@
 # snapshot's /bootstrap blob (verified against k3s v1.36.3+k3s1), encrypted with the cluster
 # token. The artifact that has to survive daniel-box is therefore
 # /var/lib/rancher/k3s/server/token, which this script depends on for exactly that reason
-# (LIVE_TOKEN below, and the --cluster-reset note further down). docs/k3s-etcd-restore.md
+# (LIVE_TOKEN below, and the --cluster-reset note further down). docs/recovery/k3s-etcd-restore.md
 # carries the evidence and the re-verify command.
 #
 # STATUS. The FULL drill passes in a throwaway guest. The endpoint-reconciler flag in
@@ -438,4 +438,4 @@ verify_restored_objects
 
 stamp_success full
 log "DRILL PASSED — this snapshot restores and serves its objects"
-log "stamped ${STAMP_DIR}/last-success-full; also record the date in docs/k3s-etcd-restore.md"
+log "stamped ${STAMP_DIR}/last-success-full; also record the date in docs/recovery/k3s-etcd-restore.md"

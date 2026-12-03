@@ -299,7 +299,7 @@ class Builder(RolloutGate):
             raise Failure(
                 "ancestry",
                 f"origin/master {tip[:12]} does not descend by first parent from the last "
-                f"built commit {last[:12]}; docs/host-packages.md has the reset",
+                f"built commit {last[:12]}; docs/deploy/host-packages.md has the reset",
             )
         candidates = chain[: chain.index(last)] if last else chain
         # DECIDED: the anchor is a commit on origin/master's first-parent chain with a green CI

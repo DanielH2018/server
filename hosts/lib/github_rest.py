@@ -84,7 +84,7 @@ def github_get(  # noqa: ANN201
 
     An authenticated read is counted in the host's gh-quota ledger before it is sent, against
     the caller's Claude session or systemd service, so ``gh-quota status`` names these
-    readers instead of reporting them as spend beyond the ledger (docs/github-quota.md).
+    readers instead of reporting them as spend beyond the ledger (docs/deploy/ci/github-quota.md).
 
     Args:
         path: the part after the API root, query string included, e.g. ``repos/o/n/pulls``.

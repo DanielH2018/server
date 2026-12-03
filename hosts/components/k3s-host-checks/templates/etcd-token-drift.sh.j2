@@ -21,7 +21,7 @@
 #
 # encryption-config.json need not be preserved. Its CONTENTS ride inside the snapshot's own
 # /bootstrap blob, encrypted with the token, so the token is the
-# only artifact that must survive daniel-box. docs/k3s-etcd-restore.md carries the evidence.
+# only artifact that must survive daniel-box. docs/recovery/k3s-etcd-restore.md carries the evidence.
 set -uo pipefail
 
 for arg in "$@"; do
