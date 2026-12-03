@@ -63,7 +63,10 @@ listed here.
   because it is static (see below).
 - `zigbee2mqtt-data` (daily, R2): `log/` diverted to emptyDir.
 - `n8n-data`, `n8n-files`: `.cache/` diverted. The WAL churn is accepted (see below).
-- `karakeep-data`: `uv-cache/` was already an emptyDir in the time-tagger pod.
+- `karakeep-data`: `uv-cache/` was already an emptyDir in the time-tagger pod. Since
+  2026-12-03 Karakeep takes no screenshots (`CRAWLER_STORE_SCREENSHOT=false`). New assets
+  arriving while the archive pruner deleted old ones uploaded 0.28 to 0.36 GB a week, and
+  screenshots cannot be split from the other assets by path.
 - `freshrss-config`: `data/cache/` diverted to emptyDir.
 - `authelia-config` (daily, R2): logs were already an emptyDir.
 - `wg-easy-config`: clean. It holds the peer keys, the one thing kopia pulled from the Pi.
