@@ -58,8 +58,13 @@ See repo-root `CLAUDE.md` for shared conventions.
   with 2FA, and sends the RS256 access token Authelia issues.
   `k8s/roles/vault-mcp/files/oauth_resource.py:ResourceServer` checks each token's signature
   against Authelia's JWKS, its `typ`, issuer, audience, its `client_id` (`vault-mcp`) and its
-  `exp`, `nbf` and `iat`, allowing 60 seconds of clock skew. Any error during the check refuses
-  the token. A request without a valid token gets 401 with the `WWW-Authenticate` challenge
+  `exp`, `nbf` and `iat`, allowing 60 seconds of clock skew. Last, it checks that the token's
+  `sub` equals `k8s/roles/vault-mcp/defaults/main.yml:vault_mcp_operator_sub`, the operator's
+  Authelia `sub`. That pin backs up Authelia's `vault_mcp` authorization policy: a policy edit
+  that admitted another user still leaves that user's token refused. A refused `sub` logs one
+  "sub mismatch" warning that names the presented `sub` by length and hash only. The `sub` is
+  Authelia's opaque per-user ID (`user_opaque_identifier`), not the username, and a wrong pin
+  answers every request with 401. Any error during the check refuses the token. A request without a valid token gets 401 with the `WWW-Authenticate` challenge
   that names the protected-resource metadata, which the app serves at
   `/.well-known/oauth-protected-resource/mcp` and `/.well-known/oauth-protected-resource`.
   The challenge carries `error="invalid_token"` only when the request sent a bearer token.
@@ -100,8 +105,8 @@ See repo-root `CLAUDE.md` for shared conventions.
   non-`initialize` POST without `Mcp-Session-Id` with 400 "Missing session ID", after it
   opened a session for it, so that 400 also logs "Created new transport" and "Terminating
   session".
-- **The server refuses to start without `VAULT_MCP_RESOURCE_URL`, `VAULT_MCP_ISSUER` or
-  `VAULT_MCP_JWKS_URL`**, because no token could pass.
+- **The server refuses to start without `VAULT_MCP_RESOURCE_URL`, `VAULT_MCP_ISSUER`,
+  `VAULT_MCP_JWKS_URL` or `VAULT_MCP_OPERATOR_SUB`**, because no token could pass.
 - **The daemon has no probes; the server has two, and blackbox probes its route.** The daemon
   serves nothing, so a crash shows as a restart. The server's readiness probe calls `/health`,
   which the OAuth check exempts. blackbox-extra's `http_401` target calls `/mcp` on the LAN
@@ -122,11 +127,10 @@ See repo-root `CLAUDE.md` for shared conventions.
   2026-11-28 to make the client public (`k8s/roles/authelia/CLAUDE.md`, *OIDC clients*). To
   add the connector on claude.ai, give the Client ID `vault-mcp` and leave the secret blank.
   The consent click is then the guard against an attacker-started sign-in, because PKCE
-  protects only a flow the real client started. Two follow-ups add guards:
-  [#10721](https://github.com/DanielH2018/server/issues/10721) pins the operator's `sub` in
-  `files/oauth_resource.py`, and
-  [#10722](https://github.com/DanielH2018/server/issues/10722) limits consent approvals to
-  known networks.
+  protects only a flow the real client started. The pinned operator `sub`
+  ([#10721](https://github.com/DanielH2018/server/issues/10721)) refuses another user's token
+  at the vault. [#10722](https://github.com/DanielH2018/server/issues/10722) limits consent
+  approvals to known networks.
 - **The LAN bearer route is gone.** A client that sends the old static token gets 401 and signs
   in through OAuth.
 - **Two open PRs that add a secret always conflict.** SOPS keeps one MAC over the whole of

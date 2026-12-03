@@ -96,6 +96,8 @@ spec:
 {# The LAN name: the pod reaches Authelia through Traefik, as Grafana does. #}
             - name: VAULT_MCP_JWKS_URL
               value: "https://auth.local.{{ domain }}/jwks.json"
+            - name: VAULT_MCP_OPERATOR_SUB
+              value: "{{ vault_mcp_operator_sub }}"
             - name: VAULT_MCP_ROOT
               value: /vault
             - name: VAULT_MCP_EXCLUDE_PATHS

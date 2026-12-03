@@ -77,9 +77,11 @@ so there the consent click is the only guard. S256 PKCE protects only a flow the
 started, because in a flow an attacker starts, the attacker holds the verifier. An approved
 attacker-started flow, plus a leak of the callback URL within the code's 1m lifespan, therefore
 yields a token at Authelia's public token endpoint. A dynamic-registration proxy would be no
-stronger, because it would register any caller too. Two further guards are filed:
-[#10721](https://github.com/DanielH2018/server/issues/10721) pins the operator's `sub` in the
-vault-mcp server, and [#10722](https://github.com/DanielH2018/server/issues/10722) limits consent
+stronger, because it would register any caller too. The vault-mcp server pins the operator's
+`sub` ([#10721](https://github.com/DanielH2018/server/issues/10721)), which refuses a token
+issued to any other Authelia user. It does not refuse a tricked approval, because that token
+carries the operator's own `sub`. The filed
+[#10722](https://github.com/DanielH2018/server/issues/10722) limits consent
 approvals to known networks.
 
 **A connector in use never asks for 2FA again.** The `vault_mcp` lifespan gives a refresh token

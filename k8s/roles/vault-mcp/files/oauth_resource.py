@@ -43,7 +43,12 @@ JWKS_REFRESH_S = 300
 JWKS_COOLDOWN_S = 30
 # Three refresh intervals, so one or two failed fetches do not read as stale.
 JWKS_STALE_AFTER_S = 3 * JWKS_REFRESH_S
-_ENV = ("VAULT_MCP_RESOURCE_URL", "VAULT_MCP_ISSUER", "VAULT_MCP_JWKS_URL")
+_ENV = (
+    "VAULT_MCP_RESOURCE_URL",
+    "VAULT_MCP_ISSUER",
+    "VAULT_MCP_JWKS_URL",
+    "VAULT_MCP_OPERATOR_SUB",
+)
 
 
 @dataclass
@@ -119,21 +124,25 @@ class ResourceServer:
         issuer: Authelia's public issuer, the token's `iss` and the metadata's first
             authorization server.
         keys: Authelia's published signing keys. Nothing fetches them until `keys.start()`.
+        operator_sub: The operator's Authelia `sub`, the only user whose token passes. It
+            backs up Authelia's `vault_mcp` authorization policy: a policy edit that admitted
+            another user still leaves that user's token refused here.
     """
 
     resource: str
     issuer: str
     keys: SigningKeys
+    operator_sub: str
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] = os.environ) -> ResourceServer:
-        """Builds the server from `VAULT_MCP_RESOURCE_URL`, `VAULT_MCP_ISSUER` and `VAULT_MCP_JWKS_URL`.
+        """Builds the server from the four `VAULT_MCP_*` variables `_ENV` names.
 
         Nothing is fetched here, so a pod that starts before it can reach Authelia still
         serves `/health`.
 
         Raises:
-            SystemExit: when any of the three is unset or empty, since no token could pass.
+            SystemExit: when any of the four is unset or empty, since no token could pass.
         """
         missing = [name for name in _ENV if not environ.get(name)]
         if missing:
@@ -151,6 +160,7 @@ class ResourceServer:
                     if jwk.key_id
                 }
             ),
+            operator_sub=environ["VAULT_MCP_OPERATOR_SUB"],
         )
 
     def token_valid(self, authorization: str | None) -> bool:
@@ -158,8 +168,9 @@ class ResourceServer:
 
         The token must be an RS256 access token signed by a key in Authelia's JWKS, issued to
         the `vault-mcp` client, with this resource as an `aud` entry, this issuer as `iss`, and
-        `exp`, `nbf` and `iat` within `CLOCK_SKEW_S` of this pod's clock. Any error while
-        checking refuses the token, and so does a `kid` the last fetched JWKS lacks.
+        `exp`, `nbf` and `iat` within `CLOCK_SKEW_S` of this pod's clock. Its `sub` must be
+        `operator_sub`. Any error while checking refuses the token, and so does a `kid` the
+        last fetched JWKS lacks.
         """
         token = _bearer_token(authorization)
         if not token:
@@ -191,7 +202,16 @@ class ResourceServer:
         except Exception:
             log.exception("token check failed")
             return False
-        return claims.get("client_id") == CLIENT_ID
+        if claims.get("client_id") != CLIENT_ID:
+            return False
+        sub = claims.get("sub")
+        if sub != self.operator_sub:
+            log.warning(
+                "sub mismatch: the token's sub (%s) is not the operator's",
+                _digest(sub if isinstance(sub, str) else ""),
+            )
+            return False
+        return True
 
     def challenge(self, authorization: str | None) -> str | None:
         """The `WWW-Authenticate` value of the 401 this request gets, or None when its token is valid.
@@ -232,6 +252,8 @@ def _bearer_token(authorization: str | None) -> str:
     return token.strip() if scheme.lower() == "bearer" else ""
 
 
-def _digest(kid: str) -> str:
-    """The length and a sha256 prefix of a token's `kid`, which any caller can write."""
-    return f"{len(kid)} chars, sha256 {hashlib.sha256(kid.encode()).hexdigest()[:12]}"
+def _digest(value: str) -> str:
+    """The length and a sha256 prefix of a token's `kid` or `sub`, which any caller can write."""
+    return (
+        f"{len(value)} chars, sha256 {hashlib.sha256(value.encode()).hexdigest()[:12]}"
+    )
