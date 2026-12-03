@@ -188,9 +188,9 @@ re-rules on it ([#9993](https://github.com/DanielH2018/server/issues/9993)).
 The operator ruled on 2026-11-22 (option 1 of #9993) that the floor is a typical-day floor,
 with both fleet caps unchanged and no systemd-oomd kill. The `HostMemoryAvailableLow` alert is
 its check: it warns when `node_memory_MemAvailable_bytes` stays under 8 GiB for 10 minutes on
-daniel-box or daniel-server. If it fires during an episode in which a pod was evicted or
-OOM-killed, the next step is systemd-oomd on `user.slice`
-([#10000](https://github.com/DanielH2018/server/issues/10000)).
+daniel-box or daniel-server. The operator ruled out systemd-oomd on `user.slice` again on
+2026-12-03 ([#10000](https://github.com/DanielH2018/server/issues/10000)), as *The rulings of
+2026-12-03* below records.
 
 To verify a deploy, read the configured value and the kernel's value. Read
 `kubepods.slice` again after the next k3s start, which is when kubelet resets it:
@@ -280,10 +280,8 @@ come from Prometheus, and the pressure and fault rows are two-minute rates:
   ([#10127](https://github.com/DanielH2018/server/issues/10127)).
 
 The OOM bias alone cannot keep k3s running. The first exit came 92 seconds before the first OOM
-kill. The operator decides what keeps k3s in memory
-([#10126](https://github.com/DanielH2018/server/issues/10126)). A lower fleet cap, `MemoryMin` and
-systemd-oomd each contradict a ruling above. `MemorySwapMax=0` on k3s has none, but it takes k3s's
-last outlet for reclaim, which is the trade the *No `MemoryMin`* bullet rejects.
+kill. *The rulings of 2026-12-03* below records what keeps k3s in memory
+([#10126](https://github.com/DanielH2018/server/issues/10126)).
 
 ### The repeat on 2026-11-26
 
@@ -332,13 +330,51 @@ lease, so a stall shorter than 45 s no longer exits k3s.
 
 - **The longer lease does not keep k3s in memory.** It rides out a stall. A stall past 45 s,
   such as the four-minute exit at 15:21:13 on 2026-11-25, still exits k3s, and the API stays
-  slow while k3s faults its pages back in.
-  [#10126](https://github.com/DanielH2018/server/issues/10126) holds that decision.
+  slow while k3s faults its pages back in. The next section records what keeps k3s in memory.
 - **A crash leaves the lease held.** The restarted component waits up to 60 s, not 15 s,
   before it leads again. Controllers do not run during that wait.
 - **`memory peak` in each exit's systemd line is the cgroup's peak, not the run's.** The
   containerd shims keep `k3s.service`'s cgroup alive across restarts, so every exit since
   2026-11-25 reports the same 5.9G and 2.1G swap.
+
+### The rulings of 2026-12-03
+
+The operator ruled on two questions on 2026-12-03.
+
+- **`k3s.service` on daniel-box gets no swap**
+  ([#10126](https://github.com/DanielH2018/server/issues/10126)). The k3s-server component
+  ships `MemorySwapMax=0` in `60-homelab-memory-swap-max.conf`, from `k3s_memory_swap_max`.
+  k3s-agent does not ship it. k3s's anon stays in RAM, and its file pages stay reclaimable.
+- **`user.slice` gets no systemd-oomd kill**
+  ([#10000](https://github.com/DanielH2018/server/issues/10000)). The question returns if k3s
+  exits on a lost lease with the swap cap in force.
+
+The data behind them, read on 2026-12-03:
+
+- **k3s has not exited since 2026-11-27 16:36.** The 45 s lease was in force from the
+  2026-11-29 boot. The heaviest load since then peaked at a full memory pressure of 0.11, against
+  0.06 to 0.90 before the eight exits. `MemAvailable` fell to 2.97 GiB, against 1.9 GiB. k3s
+  still reached 1.84 GiB of swap. So the lease has not yet met a load like 2026-11-25's.
+- **No global OOM kill since 2026-11-26.** Every later kill on daniel-box was a pod at its own
+  limit (`CONSTRAINT_MEMCG`). The k3s log records no eviction in 14 days.
+- **k3s-server runs at `oom_score_adj` -999.** A global OOM that the swap cap brings sooner kills
+  a fleet process at 1000 first. containerd shares k3s's cgroup at 0 and loses swap too.
+- **systemd-oomd kills a whole cgroup.** Every desktop session shares one login scope,
+  `user-1000.slice/session-<n>.scope`, which held 90 processes and 7.8 GiB. One kill would end
+  them all. `ManagedOOMPreference=omit` can spare `homelab-claude-rc.service`, but not a login
+  scope.
+- **A pressure kill misses two of the five exits it was meant for.** The fleet's own full
+  pressure peaked at 1.03, 0.12, 0.35, 0.01 and 0.07 in the 25 minutes before the exits of
+  2026-11-25 15:21, 2026-11-26 15:50 and 19:50, and 2026-11-27 16:20 and 16:36. A threshold
+  low enough to catch 2026-11-27 also fires on an ordinary pytest burst.
+- **systemd-oomd is not installed** on daniel-box.
+
+To verify the swap cap, read the unit's value and the kernel's:
+
+```bash
+systemctl show -p MemorySwapMax k3s.service
+cat /sys/fs/cgroup/system.slice/k3s.service/memory.swap.max
+```
 
 ## The fleet's CPU weight
 

@@ -108,7 +108,7 @@ claude_code_fleet_cpu_weight: 20
 # killer prefer a pod although the fleet caused the pressure. The bias is small: the kernel's
 # badness adds adj * totalpages / 1000 to a process's RSS, so one point is about 30 MiB here,
 # and a pod with a far larger RSS can still be the victim. A systemd-oomd kill on user.slice
-# was ruled out on 2026-11-22 (docs/claude/sessions/claude-code-rc-caps.md).
+# was ruled out on 2026-11-22 and again on 2026-12-03 (docs/claude/sessions/claude-code-rc-caps.md).
 claude_code_fleet_oom_score_adjust: 1000
 
 # Must be <= the fleet bound. Deliberately over half of 20G: the parent bounds the two planes
