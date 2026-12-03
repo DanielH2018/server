@@ -370,6 +370,7 @@ _RULE_CONTAINERS = {
     # The rules tell the two cloudflare-ddns Deployments apart by `pod`.
     "cloudflare-ddns": ("cloudflare-ddns", "deployment-direct.yaml.j2"),
     "home-assistant": ("home-assistant", "deployment.yaml.j2"),
+    "soularr": ("slskd", "deployment.yaml.j2"),
 }
 
 
@@ -404,6 +405,13 @@ def test_loki_rules_select_declared_containers_is_clean():
         "no rule names a container, so this check reads nothing"
     )
     assert not _undeclared_containers(exprs)
+
+
+def test_workload_log_errors_gives_soularr_its_own_threshold():
+    expr = _loki_rule_exprs()["homelab-logs.yaml WorkloadLogErrors"]
+    generic, soularr = expr.split(" or ")
+    assert 'container!="soularr"' in generic and generic.rstrip().endswith("> 20")
+    assert 'container="soularr"' in soularr and soularr.rstrip().endswith("> 60")
 
 
 def test_a_loki_rule_on_an_undeclared_container_is_flagged():
