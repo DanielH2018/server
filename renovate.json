@@ -1174,9 +1174,10 @@
       "automerge": false
     },
     {
-      "description": "mcp stays on the 1.x line, because 2.0.0 removed mcp.server.fastmcp, which homelab-mcp's app.py and vault-mcp's vault_server.py import. Lift the cap together with a port of both to 2.x. tests/services/apps/test_homelab_mcp_pins.py asserts this rule and the pin agree (#2150).",
+      "description": "mcp stays on the 1.x line, because 2.0.0 removed mcp.server.fastmcp, which homelab-mcp's app.py and vault-mcp's vault_server.py import. Lift the cap together with a port of both to 2.x. tests/services/apps/test_homelab_mcp_pins.py asserts this rule and the pin agree (#2150). pep621 covers pyproject.toml's dev pin, which tests vault_server.py against the same 1.x line; without it Renovate raised mcp 2.x there (#10754). ENFORCED: the `mcp-` rows of scripts/tests/_renovate_rule_rows.py.",
       "matchManagers": [
-        "custom.regex"
+        "custom.regex",
+        "pep621"
       ],
       "matchDatasources": [
         "pypi"
