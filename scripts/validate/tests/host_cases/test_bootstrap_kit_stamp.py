@@ -26,11 +26,14 @@ NFPM_ARCHIVE = f"nfpm_{NFPM_VERSION}_Linux_x86_64.tar.gz"
 
 
 def _tree(tmp_path):
-    """A checkout holding the three files a stamp reads."""
+    """A checkout holding the four files a stamp reads."""
     tree = tmp_path / "tree"
     (tree / "hosts").mkdir(parents=True)
     (tree / "estate").mkdir()
     shutil.copyfile(SCRIPT, tree / SCRIPT.relative_to(REPO))
+    tools = tree / bootstrap_kit.TOOLS_SPEC
+    tools.parent.mkdir(parents=True)
+    shutil.copyfile(REPO / bootstrap_kit.TOOLS_SPEC, tools)
     (tree / "estate/vars.yml").write_text('host_python_version: "3.15.2"\n')
     (tree / "uv.lock").write_text('[[package]]\nname = "pydantic-core"\n')
     return tree
@@ -54,7 +57,7 @@ def test_the_stamp_holds_both_architectures_pins_and_the_checkout_s_lock(tmp_pat
             assert entries[name] == sha256
     assert entries["host_python_version"] == "3.15.2"
     assert entries["k3s_version"] == bootstrap_kit.script_value(script, "K3S_VERSION")
-    assert len(entries["uv.lock"]) == 64
+    assert len(entries["uv.lock"]) == len(entries["homelab-tools"]) == 64
 
 
 def test_the_check_is_green_on_a_recorded_stamp_that_matches_the_checkout(
@@ -67,17 +70,48 @@ def test_the_check_is_green_on_a_recorded_stamp_that_matches_the_checkout(
     assert "matches this checkout" in capsys.readouterr().out
 
 
-def test_the_check_is_red_naming_uv_lock_once_uv_lock_moves(tmp_path, capsys):
+def _move(tree, rel, old, new):
+    path = tree / rel
+    text = path.read_text()
+    assert old in text, f"{rel} no longer holds {old!r}"
+    path.write_text(text.replace(old, new, 1))
+
+
+@pytest.mark.parametrize(
+    ("rel", "old", "new", "key"),
+    [
+        (
+            "uv.lock",
+            'name = "pydantic-core"',
+            'name = "pydantic-core"\nv = 2',
+            "uv.lock",
+        ),
+        (
+            bootstrap_kit.TOOLS_SPEC,
+            "      version: ",
+            "      version: 0",
+            "homelab-tools",
+        ),
+    ],
+    ids=["uv.lock", "homelab-tools"],
+)
+def test_the_check_is_red_naming_what_moved(tmp_path, capsys, rel, old, new, key):
     tree = _tree(tmp_path)
     record = _recorded(tmp_path, tree)
-    (tree / "uv.lock").write_text(
-        '[[package]]\nname = "pydantic-core"\nversion = "2"\n'
-    )
+    _move(tree, rel, old, new)
 
     assert bootstrap_kit.main(["check"], record, tree) == FAILED
     out = capsys.readouterr().out
-    assert "does not match this checkout at uv.lock;" in out
+    assert f"does not match this checkout at {key};" in out
     assert bootstrap_kit.REFRESH_COMMAND in out
+
+
+def test_an_edit_outside_homelab_tools_pins_moves_no_stamp_entry(tmp_path):
+    tree = _tree(tmp_path)
+    record = _recorded(tmp_path, tree)
+    _move(tree, bootstrap_kit.TOOLS_SPEC, "description: ", "description: Edited. ")
+
+    assert bootstrap_kit.main(["check"], record, tree) == OK
 
 
 def test_the_check_is_red_while_no_kit_is_recorded(tmp_path, capsys):

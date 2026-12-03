@@ -36,8 +36,9 @@
 # origin/master's first-parent chain with a green CI verdict (hosts/lib/bootstrap_anchor.py).
 # --offline <kit-dir> reads every fetch from the break-glass kit (docs/recovery/break-glass.md, item 8),
 # checks each file against the pin the download path checks, and makes neither GitHub read. Before
-# step 1 it refuses a kit whose stamp does not match the script's pins and, with --local-build, the
-# clone's uv.lock and host_python_version, naming each entry that moved.
+# step 1 it refuses a kit whose stamp is missing, empty or differs from the script's pins and, with
+# --local-build, the clone's uv.lock, homelab-tools pins and host_python_version, naming each
+# entry that moved.
 # Ubuntu's archive stays a requirement, for age in step 3 and for the packages' Depends in step 5.
 # --tools-seed <dir> reads each pinned file <dir>/<sha256> holds instead of downloading it, and
 # downloads the rest. Each file is still checked against its pin. A seed that holds the k3s binary
@@ -264,7 +265,9 @@ sha_of() {
 }
 
 # kit_stamp_moved: each key of the kit's stamp whose value differs from this run's pins, the
-# clone's uv.lock and its host_python_version. A key the stamp lacks counts as moved.
+# clone's uv.lock, its host_python_version and the homelab-tools pins its tools-cache holds: every
+# line under a top-level `tools` or `tools_on` key of homelab-tools' package.yml. A key the stamp
+# lacks counts as moved. The stamp must not be empty, or awk would read stdin as the stamp.
 kit_stamp_moved() {
     {
         echo "k3s_version $K3S_VERSION"
@@ -277,6 +280,8 @@ kit_stamp_moved() {
             echo "uv.lock $(git -C "$clone" show HEAD:uv.lock | sha256sum | awk '{ print $1 }')"
             echo "host_python_version $(git -C "$clone" show HEAD:estate/vars.yml |
                 sed -n 's/^host_python_version: "\(.*\)"$/\1/p')"
+            echo "homelab-tools $(git -C "$clone" show HEAD:hosts/packages/homelab-tools/package.yml |
+                awk '/^[^ #]/ { keep = ($0 ~ /^tools(_on)?:/) } keep' | sha256sum | awk '{ print $1 }')"
         fi
     } | awk 'NR == FNR { if ($1 !~ /^#/) stamped[$1] = $2; next }
              stamped[$1] != $2 { printf "%s%s", sep, $1; sep = ", " }' "$kit/$KIT_STAMP" -
@@ -284,8 +289,8 @@ kit_stamp_moved() {
 
 if [ -n "$kit" ]; then
     [ -d "$kit" ] || die "--offline: $kit is not a directory"
-    [ -f "$kit/$KIT_STAMP" ] ||
-        die "the offline kit has no $KIT_STAMP. Stock a new kit with \`$KIT_REFRESH\`"
+    [ -s "$kit/$KIT_STAMP" ] ||
+        die "the offline kit has no $KIT_STAMP, or an empty one. Stock a new kit with \`$KIT_REFRESH\`"
     moved=$(kit_stamp_moved)
     stocked=$(awk '$1 == "commit" { print $2 }' "$kit/$KIT_STAMP")
     [ -z "$moved" ] ||

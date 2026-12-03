@@ -8,7 +8,8 @@ Run: uv run pytest hosts/lib/tests/bootstrap/test_bootstrap_host_local_build.py
 import re
 import subprocess
 
-from _bootstrap_host import FakeHost
+import pytest
+from _bootstrap_host import TOOLS_SPEC, FakeHost
 from validate import bootstrap_kit
 
 
@@ -133,10 +134,28 @@ def test_a_kit_stocked_for_another_uv_lock_is_refused_before_step_1(tmp_path):
     assert host.written() == []
 
 
-def test_a_kit_with_no_stamp_is_refused_naming_the_command_that_stocks_one(tmp_path):
+def test_a_kit_whose_homelab_tools_pins_moved_is_refused_naming_them(tmp_path):
     host = FakeHost(tmp_path, hostname="daniel-box")
     host.stock_kit()
-    (host.kit / bootstrap_kit.KIT_STAMP).unlink()
+    host.stamp_kit(tools=TOOLS_SPEC.replace("version: v1", "version: v2"))
+
+    result = _offline_build(host, tmp_path)
+
+    assert result.returncode == 1
+    assert "kit-stamp differs from this run at homelab-tools." in result.stderr
+
+
+@pytest.mark.parametrize("stamp", [None, ""], ids=["missing", "empty"])
+def test_a_kit_with_no_stamp_is_refused_naming_the_command_that_stocks_one(
+    tmp_path, stamp
+):
+    host = FakeHost(tmp_path, hostname="daniel-box")
+    host.stock_kit()
+    path = host.kit / bootstrap_kit.KIT_STAMP
+    if stamp is None:
+        path.unlink()
+    else:
+        path.write_text(stamp)
 
     result = _offline_build(host, tmp_path)
 

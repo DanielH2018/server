@@ -16,8 +16,8 @@ holds it, so a stamp is the only way the tree can tell whether it still matches:
                         until the operator stocked a new kit.
 
 The stamp holds one `<key> <value>` line per thing the kit copies: uv.lock's sha256,
-`host_python_version`, `K3S_VERSION`, and the sha256 pin of each file `kit_pins` names on each
-architecture. `bootstrap-host.sh --offline` computes the lines for its own architecture and
+`host_python_version`, `K3S_VERSION`, the sha256 of homelab-tools' `tools` and `tools_on`
+blocks (`tools_block`), and the sha256 pin of each file `kit_pins` names on each architecture. `bootstrap-host.sh --offline` computes the lines for its own architecture and
 refuses a kit whose stamp differs. A `commit` line names the commit the kit was stocked from,
 and neither comparison reads it.
 
@@ -69,6 +69,7 @@ K3S_RELEASE = "https://github.com/k3s-io/k3s/releases/download/{version}/{name}"
 KIT_STAMP = script_value(SCRIPT.read_text(), "KIT_STAMP")
 REFRESH_COMMAND = script_value(SCRIPT.read_text(), "KIT_REFRESH")
 RECORD = REPO / "secrets" / "bootstrap_kit.stamp"
+TOOLS_SPEC = "hosts/packages/homelab-tools/package.yml"
 HEADER = (
     "# The break-glass kit's stamp, written by `scripts/validate/bootstrap_kit.py stock`.\n"
     "# hosts/bootstrap-host.sh --offline and `bootstrap_kit.py check` compare it with a checkout.\n"
@@ -92,13 +93,37 @@ def host_python_version(tree: Path) -> str:
     return found[1] if found else ""
 
 
+def tools_block(spec: str) -> str:
+    """The lines of homelab-tools' package.yml under a top-level `tools` or `tools_on` key.
+
+    The script's awk takes the same lines, `/^[^ #]/ { keep = ($0 ~ /^tools(_on)?:/) } keep`,
+    so the two digests agree.
+    """
+    keep, block = False, []
+    for line in spec.splitlines():
+        if line[:1] not in ("", " ", "#"):
+            keep = re.match(r"tools(_on)?:", line) is not None
+        if keep:
+            block.append(line + "\n")
+    return "".join(block)
+
+
 def stamp(
-    script: str, lock: bytes, python: str, arches: Sequence[str]
+    script: str, lock: bytes, python: str, tools: str, arches: Sequence[str]
 ) -> dict[str, str]:
-    """The stamp entries of a kit stocked for `arches` from `script`'s pins, `lock` and `python`."""
+    """The stamp entries of a kit stocked for `arches`.
+
+    Args:
+        script: bootstrap-host.sh, whose pins the kit copies.
+        lock: uv.lock, whose wheels the kit's uv cache holds.
+        python: `host_python_version`, the interpreter in the kit's uv-python.
+        tools: homelab-tools' package.yml, whose pinned binaries the kit's tools-cache holds.
+        arches: The architectures the kit holds files for.
+    """
     entries = {
         "uv.lock": hashlib.sha256(lock).hexdigest(),
         "host_python_version": python,
+        "homelab-tools": hashlib.sha256(tools_block(tools).encode()).hexdigest(),
         "k3s_version": script_value(script, "K3S_VERSION"),
     }
     for arch in arches:
@@ -114,6 +139,7 @@ def tree_stamp(tree: Path, arches: Sequence[str] = ARCHES) -> dict[str, str]:
         (tree / SCRIPT.relative_to(REPO)).read_text(),
         (tree / "uv.lock").read_bytes(),
         host_python_version(tree),
+        (tree / TOOLS_SPEC).read_text(),
         arches,
     )
 

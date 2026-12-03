@@ -31,6 +31,11 @@ NFPM_ARCHIVE = next(
 UV_ARCHIVE = "uv-x86_64-unknown-linux-gnu.tar.gz"
 HOST_PYTHON = "3.14.6"
 UV_LOCK = "version = 1\n"
+# A tools block between a top-level comment and the end, as homelab-tools' package.yml has it.
+TOOLS_SPEC = (
+    "name: homelab-tools\n# the tools each architecture ships\ntools_on:\n  arm64: [sops]\n"
+    "tools:\n  sops:\n    amd64:\n      # renovate: depName=getsops/sops\n      version: v1\n"
+)
 
 AGENT_ENV = {
     "K3S_URL": "https://server.invalid:6443",
@@ -253,24 +258,31 @@ class FakeHost:
             # The first sha256 after the tool's amd64 key in the PINS block is amd64's.
             old = group(rf"  {tool}:\n    amd64:\n.*?sha256: (\w+)", script, re.DOTALL)
             self.pin(old, sha256(data))
-        self.stamp_kit(UV_LOCK)
+        self.stamp_kit()
 
-    def stamp_kit(self, lock: str) -> None:
-        """Write the kit's stamp as `bootstrap_kit.py` does, for a clone holding `lock`."""
+    def stamp_kit(self, lock: str = UV_LOCK, tools: str = TOOLS_SPEC) -> None:
+        """Write the kit's stamp as `bootstrap_kit.py` does, for a clone holding `lock` and `tools`."""
         entries = bootstrap_kit.stamp(
-            (self.dir / SCRIPT.name).read_text(), lock.encode(), HOST_PYTHON, ["amd64"]
+            (self.dir / SCRIPT.name).read_text(),
+            lock.encode(),
+            HOST_PYTHON,
+            tools,
+            ["amd64"],
         )
         (self.kit / bootstrap_kit.KIT_STAMP).write_text(
             bootstrap_kit.stamp_text(entries, "f" * 40)
         )
 
     def clone(self, tmp_path: Path, pin_file: str = "estate/vars.yml") -> Path:
-        """A one-commit git clone holding uv.lock and `pin_file`, which pins host_python_version."""
+        """A one-commit git clone holding uv.lock, homelab-tools' package.yml and `pin_file`."""
         clone = tmp_path / "clone"
         variables = clone / pin_file
         variables.parent.mkdir(parents=True)
         variables.write_text(f'host_python_version: "{HOST_PYTHON}"\n')
         (clone / "uv.lock").write_text(UV_LOCK)
+        tools = clone / bootstrap_kit.TOOLS_SPEC
+        tools.parent.mkdir(parents=True, exist_ok=True)
+        tools.write_text(TOOLS_SPEC)
         git = [
             "git",
             "-C",

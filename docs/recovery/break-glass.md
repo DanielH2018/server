@@ -158,8 +158,9 @@ otherwise; none of the values below are secrets themselves, only names and locat
         - `uv-cache/` and `uv-python/`, uv's package cache and the interpreter at
           `host_python_version`, which `uv run --offline` reads.
         - `kit-stamp`, one `<key> <value>` line per pin the kit holds a copy of: uv.lock's
-          sha256, `host_python_version`, `K3S_VERSION` and each archive's pinned sha256, for
-          both architectures, plus the commit the kit was stocked from.
+          sha256, `host_python_version`, `K3S_VERSION`, the sha256 of the `tools` and
+          `tools_on` blocks of `hosts/packages/homelab-tools/package.yml`, and each archive's
+          pinned sha256 for both architectures, plus the commit the kit was stocked from.
 
       `uv run python scripts/validate/bootstrap_kit.py stock <new-kit-dir>` stocks the
       directory for amd64 and arm64 from the checkout it runs in, so run it from a clean
@@ -167,10 +168,11 @@ otherwise; none of the values below are secrets themselves, only names and locat
       the keys beside it are never overwritten. It writes `kit-stamp` last, then the same
       stamp to `secrets/bootstrap_kit.stamp`. Commit that file through a PR.
 
-      Before step 1 the script refuses a kit whose `kit-stamp` is missing or differs from the
-      script's pins and, with `--local-build`, from the clone's `uv.lock` and
-      `host_python_version`. The refusal names each entry that moved and the commit the kit
-      was stocked from, so a clone of that commit from the bundle still builds. The nightly
+      Before step 1 the script refuses a kit whose `kit-stamp` is missing, empty or differs
+      from the script's pins and, with `--local-build`, from the clone's `uv.lock`, its
+      homelab-tools pins and its `host_python_version`. The refusal names each entry that
+      moved and the commit the kit was stocked from, so a clone of that commit from the
+      bundle still builds. The nightly
       sweep runs `bootstrap_kit.py check`, which fails while `secrets/bootstrap_kit.stamp`
       differs from master, naming each entry that moved. Stock a new kit when it does. With
       `--local-build`, the script prints that the clone is unchecked, because it makes
