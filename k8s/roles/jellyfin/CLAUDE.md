@@ -30,6 +30,13 @@ the Trakt and SSO-Auth decisions, and why the snapshot cap is the number it is.
   decision, not a fix.
 - **Persists:** `jellyfin-config` (`longhorn`, backed up, 8Gi) — the library database, artwork
   and trickplay data. `media-data` (from `k8s/media-volume`) is mounted read-only, twice.
+- **The cast photos, `/config/data/metadata/People`, are a writable `media-data` subPath**
+  (`k8s/roles/jellyfin/defaults/main.yml:jellyfin_k8s_people_dir`), so they are never backed
+  up. They held 245 MB of the claim's 410 MB and grow with every new show. The operator ruled on
+  2026-12-03 that re-fetchable art leaves backup. The `relocate-people` init container
+  (`k8s/templates/relocate-dir.yml.j2`) moves any copy still on the claim. A restore of
+  `jellyfin-config` brings back no cast photos, and Jellyfin downloads them again on the next
+  metadata refresh.
 - **GPU:** requests the `devic.es/dri` extended resource. `jellyfin-verify` opens the render node
   from a pod built like jellyfin's on every revision that rolls it. The flip dropped the VAAPI encode and
   the HDR tone-mapping checks, which needed `pods/exec` (operator ruling on #5451). M2's
