@@ -8,7 +8,7 @@ import time
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
-from typing import TypeVar
+from typing import TextIO, TypeVar
 
 # HOMELAB_ROOT prefixes every path reconcile reads or writes. Only the tests set it.
 ROOT = Path(os.environ.get("HOMELAB_ROOT", "/"))
@@ -21,7 +21,7 @@ ERR = 3
 WARNING = 4
 
 
-def _is_journal(stream) -> bool:
+def _is_journal(stream: TextIO) -> bool:
     """Whether `stream` is the journal stream systemd connected, per `JOURNAL_STREAM`."""
     try:
         dev, ino = os.environ["JOURNAL_STREAM"].split(":")
@@ -36,7 +36,7 @@ def log(
     level: int | None = None,
     *,
     tag: str = "homelab-reconcile",
-    stream=None,
+    stream: TextIO | None = None,
 ) -> None:
     """Print `<tag>: <message>` to stderr, each line prefixed `<level>` on the journal.
 
