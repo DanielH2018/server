@@ -54,8 +54,8 @@ which only the operator can write. Step 6 tells you which case you are in.
      (`docs/deploy/secret-rotation.md`, *Tiers*).
    - **assisted / external** — value comes from a provider console or has an app-side step.
 
-3. **Add the secret** (`.sops.yaml` auto-encrypts anything under `vars/`, so the file stays
-   encrypted on disk):
+3. **Add the secret** (`secrets/.sops.yaml` gives a creation rule to `.yml`/`.yaml` files under
+   `secrets/` only, so `secrets.yml` stays encrypted on disk; a vars file is never encrypted):
    - **Preferred (value stays private):** tell the user to run it themselves —
      `! sops secrets/secrets.yml` — add the `name: value` line in the editor, save, exit.
    - **A generated value:** generate and set without echoing the value:
@@ -76,8 +76,7 @@ which only the operator can write. Step 6 tells you which case you are in.
    `k8s/roles/<svc>/templates/*.j2` to use `{{ name }}`. A Pi Docker service reads a
    secret through its package instead: add the key to `keys:` on the `compose.env` output in
    `hosts/components/pi-compose/component.yml`, and the operator runs
-   `host_secrets.py sync daniel-pi` (**operator-only**). Add `no_log: true` to
-   any task that handles it. (Per `.claude/rules/secrets.md`.)
+   `host_secrets.py sync daniel-pi` (**operator-only**).
 
 6. **Check whether the cluster reads it.** Run
    `uv run python scripts/secrets_mgmt/cluster_vars.py check`. It reads no plaintext and
