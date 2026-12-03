@@ -131,7 +131,7 @@ spec:
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: {{{{ container_item.port }}}}
-{{{{ hardened_security_context(read_only=true, non_root=true) }}}}
+{{{{ hardened_security_context(non_root=true) }}}}
           readinessProbe:
             httpGet:
               path: /

@@ -30,7 +30,7 @@ spec:
               install -d /etc/crowdsec/parsers/s02-enrich &&
               install -m 644 /seed/whitelist.yaml /seed/trusted-remote-whitelist.yaml
               /etc/crowdsec/parsers/s02-enrich/
-{{ hardened_security_context() }}
+{{ hardened_security_context(writable_root="not tried read-only") }}
           volumeMounts:
             - name: crowdsec-acquis
               mountPath: /seed-acquis
@@ -61,7 +61,7 @@ spec:
                 sleep 2;
               done;
               echo "LAPI reachable after $((i*2))s"
-{{ hardened_security_context() }}
+{{ hardened_security_context(writable_root="not tried read-only") }}
 {{ container_resources(cpu_limit='100m', mem_limit='32Mi', cpu_request='10m', mem_request='16Mi') }}
       containers:
         - name: crowdsec-agent
@@ -90,7 +90,7 @@ spec:
             - name: COLLECTIONS
               value: "{{ crowdsec_k8s_node_agent_collections }}"
           # Root: auth.log is 640 syslog:adm on the host; nothing here writes it.
-{{ hardened_security_context(add=['DAC_READ_SEARCH']) }}
+{{ hardened_security_context(writable_root="not tried read-only", add=['DAC_READ_SEARCH']) }}
           ports:
             - name: metrics
               containerPort: 6060

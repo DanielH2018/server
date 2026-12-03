@@ -32,7 +32,7 @@ spec:
           ports:
             - containerPort: {{ container_item.port }}
           # The s6 privilege-drop set plus NET_BIND_SERVICE for :80.
-{{ hardened_security_context(add=['CHOWN', 'SETUID', 'SETGID', 'FOWNER', 'DAC_OVERRIDE', 'NET_BIND_SERVICE']) }}
+{{ hardened_security_context(writable_root="not tried read-only", add=['CHOWN', 'SETUID', 'SETGID', 'FOWNER', 'DAC_OVERRIDE', 'NET_BIND_SERVICE']) }}
           env:
 {{ lsio_env() }}
             # APP_URL names the route's only host: Laravel builds redirects and asset URLs from it.

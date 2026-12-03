@@ -38,7 +38,7 @@ spec:
             - containerPort: {{ prowlarr_k8s_flaresolverr_port }}
           # Drop ALL with nothing added: this image does not chown config at startup, so no root
           # phase exists. Pin the uid: it renders untrusted pages.
-{{ hardened_security_context(non_root=true, run_as_user=1000) }}
+{{ hardened_security_context(writable_root="not tried read-only", non_root=true, run_as_user=1000) }}
           env:
             # `warning`, not `info`: at info the log is mostly readiness probes; solve failures log
             # at ERROR.

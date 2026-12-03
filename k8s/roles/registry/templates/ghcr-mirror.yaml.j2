@@ -64,7 +64,7 @@ spec:
           imagePullPolicy: IfNotPresent
           restartPolicy: Always
           command: ["python3", "/opt/ghcr-resume/{{ resume_script }}"]
-{{ hardened_security_context(read_only=true, non_root=true) }}
+{{ hardened_security_context(non_root=true) }}
           env:
             - name: LISTEN_HOST
               value: 127.0.0.1
@@ -102,7 +102,7 @@ spec:
               # Loopback only: without hostIP the pull-through cache is open to the LAN.
               hostIP: {{ k8s_registry_host_ip }}
               hostPort: {{ k8s_registry_ghcr_mirror_port }}
-{{ hardened_security_context(read_only=true, non_root=true) }}
+{{ hardened_security_context(non_root=true) }}
           env:
             - name: REGISTRY_LOG_LEVEL
               value: info

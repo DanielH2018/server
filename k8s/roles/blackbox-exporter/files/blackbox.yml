@@ -24,7 +24,7 @@ modules:
       preferred_ip_protocol: ip4
   # The ingress names behind Authelia. Only a 302 passes, and the module follows no redirect.
   # The 302 proves the edge and the middleware answer, not that the backend is up
-  # (docs/failure-classes.md, authelia-302-does-not-prove-the-backend).
+  # (docs/claude/review/failure-classes.md, authelia-302-does-not-prove-the-backend).
   http_sso_302:
     prober: http
     http:

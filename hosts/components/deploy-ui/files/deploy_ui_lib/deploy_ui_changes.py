@@ -6,13 +6,14 @@ an owner, and the row's state is that owner's own word:
 - implementation and review: the batch's running phase, which the fan-out pipeline writes to
   `.fanout/phase` and `fanout.py board` reads;
 - waiting to land: the PR's draft flag and CI, from the PR list the page caches;
-- landing and deploying: the landing's state record, split at the merge;
+- landing and deploying: the landing's state from `land.sh --status`, split at the merge;
 - ended: the landing's verdict, with the `next` action from its `LAND-RESULT:` line, or the
   batch's own state when it stopped without a PR.
 
-This module is the one mapping from those sources to a stage. The daemon cannot import
-land_lib or fanout_lib, so the landing states, the `next` actions and the review phase below
-are copies; the deploy UI's CLAUDE.md, *Changes*, names the test that holds each.
+This module is the one mapping from those sources to a stage. `land.sh --status` names the
+landing states, which are after the merge, and the words for each `next` action. The daemon
+cannot import fanout_lib, so the review phase below is a copy; the deploy UI's CLAUDE.md,
+*Changes*, names the test that holds it.
 """
 
 from collections.abc import Mapping, Sequence
@@ -36,37 +37,14 @@ class Stage(StrEnum):
 
 _STAGE_RANK = {s: n for n, s in enumerate(Stage)}
 
-# The landing states from the merge to the verdict; every state before them is landing.
-DEPLOYING_STATES = frozenset(dict(states.STAGES)[states.DEPLOYING_STAGE])
 # What `review/batch_run.py` writes to `.fanout/phase` while a reviewer session runs.
 REVIEW_PHASE = "review"
 
-DONE = "done"
-# What a change waits on after a landing that named each `next` action.
-NEXT_LABELS: dict[str, str] = {
-    DONE: "nothing: the landing is done",
-    "rerun": "a re-run of land.sh",
-    "wait:landing-clear": "master CI or DEPLOY_HOLD to clear, then a re-run",
-    "follow:land": "the PR's other landing",
-    "fix-and-rerun": "a fix to the PR, then a re-run",
-    "dispatch-and-rerun": "the workflow runs the verdict names, then a re-run",
-    "fix-builder-and-rerun": "a fix to the host package builder, then a re-run",
-    "apply-by-hand": "an apply by hand",
-    "operator": "the operator",
-}
-
 # A batch that stopped this long ago with no open PR and no landing is not shown.
-WINDOW_S = states.WINDOW_S
+WINDOW_S = 24 * 3600
 # A merged change whose landing needs nothing more, or whose next action this host cannot
 # read, shows its verdict this long; a verdict that needs an action shows for `WINDOW_S`.
 FINISHED_S = 3600
-
-
-def landing_stage(state: str) -> Stage:
-    """The stage of a landing in `state`; a state this module does not know is landing."""
-    if state == states.VERDICT:
-        return Stage.ENDED
-    return Stage.DEPLOYING if state in DEPLOYING_STATES else Stage.LANDING
 
 
 @dataclass(frozen=True)
@@ -188,7 +166,7 @@ def _change(
     )
 
 
-def _landing_place(landing: states.LandingRow) -> Place:
+def _landing_place(landing: states.Landing) -> Place:
     """A live landing's place."""
     state, progress = landing.state, landing.progress
     if landing.alive is False:
@@ -203,11 +181,14 @@ def _landing_place(landing: states.LandingRow) -> Place:
         waits = f"{progress.done}/{progress.total} {progress.what}"
     else:
         waits = f"its {landing.label} step"
-    return Place(landing_stage(state), state, landing.label, landing.since, waits)
+    stage = Stage.DEPLOYING if landing.merged else Stage.LANDING
+    return Place(stage, state, landing.label, landing.since, waits)
 
 
-def _ended_place(record: states.Record, next_action: str) -> Place:
-    waits = NEXT_LABELS.get(next_action, next_action) or (
+def _ended_place(
+    record: states.Ended, action: states.NextAction | None, next_action: str
+) -> Place:
+    waits = (action.label if action else next_action) or (
         "its LAND-RESULT line, which this host cannot read"
     )
     verdict = record.verdict
@@ -242,8 +223,7 @@ def _waiting_place(pr: PrRow, batch: BatchRow | None) -> Place:
 
 def change_rows(
     prs: Sequence[PrRow] | None,
-    landings: Sequence[states.LandingRow],
-    ended: Sequence[states.Record],
+    status: states.Status,
     batches: Sequence[BatchRow] | None,
     branch_prs: Mapping[str, str],
     results: Mapping[str, str],
@@ -254,8 +234,8 @@ def change_rows(
 
     Args:
         prs: the cached open PR list, or None when it could not be read.
-        landings: the live landings, as `deploy_ui_states.landing_rows` gives them.
-        ended: each PR's newest record that names its verdict, within the records' window.
+        status: the `land.sh --status` read: the live landings, each landing that named its
+            verdict within the records' window, and the words for each `next` action.
         batches: the fan-out batches, or None when no host's board could be read.
         branch_prs: each branch the daemon has seen an open PR for, to that PR's number, so
             a batch keeps its PR after the merge drops the PR from the list.
@@ -269,8 +249,8 @@ def change_rows(
         which beats a verdict older than its phase.
     """
     open_prs = {str(p.number): p for p in prs or ()}
-    live = {r.pr: r for r in landings}
-    verdicts = {r.pr: r for r in ended}
+    live = {r.pr: r for r in status.landings}
+    verdicts = {r.pr: r for r in status.ended}
     by_pr: dict[str, BatchRow] = {}
     lone: list[BatchRow] = []
     for b in batches or ():
@@ -289,10 +269,11 @@ def change_rows(
             place = _batch_place(b)
         elif verdict:
             next_action = b.next if b and b.next else results.get(pr, "")
-            finished = next_action in (DONE, "") and pr not in open_prs
-            if finished and now - verdict.since > FINISHED_S:
+            action = status.next_actions.get(next_action)
+            done = not next_action or bool(action and action.finished)
+            if done and pr not in open_prs and now - verdict.since > FINISHED_S:
                 continue
-            place = _ended_place(verdict, next_action)
+            place = _ended_place(verdict, action, next_action)
         elif pr in open_prs:
             place = _waiting_place(open_prs[pr], b)
         elif b and b.running is not None and _recent(b, now):

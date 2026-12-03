@@ -66,7 +66,7 @@ spec:
           # Runs as the OWNER of /config, not root: with all caps dropped root has no DAC_OVERRIDE,
           # so `sed -i`'s temp file fails with "Permission denied" (it looks like a read-only
           # mount).
-{{ hardened_security_context(non_root=true, run_as_user=puid, run_as_group=pgid) }}
+{{ hardened_security_context(writable_root="not tried read-only", non_root=true, run_as_user=puid, run_as_group=pgid) }}
           volumeMounts:
             - name: jellyfin-config
               mountPath: /config
@@ -105,7 +105,7 @@ spec:
                       shutil.rmtree(entry)
                       unlisted += 1
               print("allowlist sweep: " + str(unlisted) + " unlisted plugin(s) removed")
-{{ hardened_security_context(non_root=true, run_as_user=puid, run_as_group=pgid) }}
+{{ hardened_security_context(writable_root="not tried read-only", non_root=true, run_as_user=puid, run_as_group=pgid) }}
           volumeMounts:
             - name: jellyfin-config
               mountPath: /config
@@ -207,7 +207,7 @@ spec:
               if legacy.is_dir():
                   print("removing " + str(legacy) + " (never scanned; installed there in error)")
                   shutil.rmtree(legacy)
-{{ hardened_security_context(non_root=true, run_as_user=puid, run_as_group=pgid) }}
+{{ hardened_security_context(writable_root="not tried read-only", non_root=true, run_as_user=puid, run_as_group=pgid) }}
           volumeMounts:
             - name: jellyfin-config
               mountPath: /config
@@ -324,7 +324,7 @@ spec:
                       meta["autoUpdate"] = False
                       meta_path.write_text(json.dumps(meta, indent=4))
                       print("autoUpdate off in " + PLUGIN_DIR.name + "/meta.json")
-{{ hardened_security_context(non_root=true, run_as_user=puid, run_as_group=pgid) }}
+{{ hardened_security_context(writable_root="not tried read-only", non_root=true, run_as_user=puid, run_as_group=pgid) }}
           volumeMounts:
             - name: jellyfin-config
               mountPath: /config
@@ -415,7 +415,7 @@ spec:
                       meta["autoUpdate"] = False
                       meta_path.write_text(json.dumps(meta, indent=4))
                       print("autoUpdate off in " + PLUGIN_DIR.name + "/meta.json")
-{{ hardened_security_context(non_root=true, run_as_user=puid, run_as_group=pgid) }}
+{{ hardened_security_context(writable_root="not tried read-only", non_root=true, run_as_user=puid, run_as_group=pgid) }}
           volumeMounts:
             - name: jellyfin-config
               mountPath: /config
@@ -522,7 +522,7 @@ spec:
                       meta["autoUpdate"] = False
                       meta_path.write_text(json.dumps(meta, indent=4))
                       print("autoUpdate off in " + PLUGIN_DIR.name + "/meta.json")
-{{ hardened_security_context(non_root=true, run_as_user=puid, run_as_group=pgid) }}
+{{ hardened_security_context(writable_root="not tried read-only", non_root=true, run_as_user=puid, run_as_group=pgid) }}
           volumeMounts:
             - name: jellyfin-config
               mountPath: /config
@@ -616,7 +616,7 @@ spec:
                       meta["autoUpdate"] = False
                       meta_path.write_text(json.dumps(meta, indent=4))
                       print("autoUpdate off in " + PLUGIN_DIR.name + "/meta.json")
-{{ hardened_security_context(non_root=true, run_as_user=puid, run_as_group=pgid) }}
+{{ hardened_security_context(writable_root="not tried read-only", non_root=true, run_as_user=puid, run_as_group=pgid) }}
           volumeMounts:
             - name: jellyfin-config
               mountPath: /config
@@ -628,7 +628,7 @@ spec:
           ports:
             - containerPort: {{ container_item.port }}
           # The s6 privilege-drop set, without FOWNER and DAC_OVERRIDE.
-{{ hardened_security_context(add=['CHOWN', 'SETUID', 'SETGID']) }}
+{{ hardened_security_context(writable_root="not tried read-only", add=['CHOWN', 'SETUID', 'SETGID']) }}
           env:
 {{ lsio_env() }}
             - name: JELLYFIN_PublishedServerUrl

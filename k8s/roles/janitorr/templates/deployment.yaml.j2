@@ -28,7 +28,7 @@ spec:
           env:
             - name: TZ
               value: "{{ tz }}"
-{{ hardened_security_context(read_only=true) }}
+{{ hardened_security_context() }}
           volumeMounts:
             - name: janitorr-config
               mountPath: /config/application.yml

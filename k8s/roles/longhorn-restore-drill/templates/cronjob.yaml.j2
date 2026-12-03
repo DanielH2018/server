@@ -55,7 +55,7 @@ spec:
                 # kubectl's discovery cache goes under $HOME, and the image has no home for this uid.
                 - name: HOME
                   value: /tmp
-{{ job_hardened_security_context() }}
+{{ job_hardened_security_context(writable_root="not tried read-only") }}
               volumeMounts:
                 - name: longhorn-restore-drill-code
                   mountPath: /config

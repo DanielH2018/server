@@ -44,7 +44,7 @@ spec:
                           break
                       except OSError:
                           time.sleep(5)
-{{ hardened_security_context(read_only=true, non_root=true, run_as_user=1000, run_as_group=1000) }}
+{{ hardened_security_context(non_root=true, run_as_user=1000, run_as_group=1000) }}
 {{ container_resources(cpu_limit='250m', mem_limit='128Mi', cpu_request='10m', mem_request='16Mi') }}
 {{ node_affinity_preference('daniel-server') }}
       containers:
@@ -83,7 +83,7 @@ spec:
           # Measuring the writable-path set would settle 1 and 2, and it needs a deploy — the
           # read-only ServiceAccount is Forbidden on pods/exec, so no live census is possible
           # from a review session.
-{{ hardened_security_context() }}
+{{ hardened_security_context(writable_root="not tried read-only") }}
           env:
             - name: TZ
               value: "{{ tz }}"

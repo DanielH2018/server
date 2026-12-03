@@ -48,7 +48,7 @@ spec:
             - /bin/sh
             - -c
             - touch /data/acme.json && chmod 600 /data/acme.json
-{{ hardened_security_context(read_only=true, non_root=true) }}
+{{ hardened_security_context(non_root=true) }}
           volumeMounts:
             - name: traefik-acme
               mountPath: /data
@@ -80,7 +80,7 @@ spec:
             - name: CF_DNS_API_TOKEN_FILE
               value: /secrets/cf_dns_token
 {% endif %}
-{{ hardened_security_context(read_only=true, non_root=true) }}
+{{ hardened_security_context(non_root=true) }}
           volumeMounts:
             - name: traefik-config
               mountPath: /config
@@ -247,7 +247,7 @@ spec:
                   fi
                 fi
               done
-{{ hardened_security_context(non_root=true) }}
+{{ hardened_security_context(writable_root="not tried read-only", non_root=true) }}
           volumeMounts:
             - name: traefik-logs
               mountPath: /var/log/traefik

@@ -41,7 +41,7 @@ spec:
                 name: ical-proxy-env
           # The uid is pinned: `runAsNonRoot` alone makes the kubelet REFUSE an image that names its
           # user.
-{{ hardened_security_context(read_only=true, non_root=true, run_as_user=1000) }}
+{{ hardened_security_context(non_root=true, run_as_user=1000) }}
           volumeMounts:
             - name: ical-proxy-tmp
               mountPath: /tmp

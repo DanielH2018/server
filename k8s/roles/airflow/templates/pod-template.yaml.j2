@@ -50,7 +50,7 @@ data:
             - -c
             - '/entrypoint "$@"; status=$?; sleep 15; exit "$status"'
             - base
-{{ hardened_security_context(read_only=true, non_root=true) }}
+{{ hardened_security_context(non_root=true) }}
           env:
 {{ airflow_env(false) }}
           volumeMounts:

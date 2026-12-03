@@ -43,7 +43,7 @@ spec:
                       break
                   except OSError:
                       time.sleep(5)
-{{ hardened_security_context(read_only=true, non_root=true, run_as_user=1000, run_as_group=1000) }}
+{{ hardened_security_context(non_root=true, run_as_user=1000, run_as_group=1000) }}
 {{ container_resources(cpu_limit='250m', mem_limit='128Mi', cpu_request='10m', mem_request='16Mi') }}
 {{ node_affinity_preference('daniel-server') }}
       containers:
@@ -88,7 +88,7 @@ spec:
           # PYTHONUSERBASE) would make read-only reachable, but it re-resolves the same install
           # against a cache that no longer persists and changes how the container boots — a
           # bigger change than the hardening it buys.
-{{ hardened_security_context(non_root=true, run_as_user=1000, run_as_group=1000) }}
+{{ hardened_security_context(writable_root="not tried read-only", non_root=true, run_as_user=1000, run_as_group=1000) }}
           env:
 {# Never set LOGURU_AUTOINIT=false: the library would remove the script's INFO handler and ship every
    DEBUG line. #}

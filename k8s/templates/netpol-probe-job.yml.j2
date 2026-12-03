@@ -49,6 +49,6 @@ spec:
             - -c
             - |
 {{ caller() -}}
-{{ hardened_security_context() }}
+{{ hardened_security_context(writable_root="not tried read-only") }}
 {{ container_resources(cpu_limit='200m', mem_limit='64Mi', cpu_request='10m', mem_request='16Mi') }}
 {% endmacro %}
