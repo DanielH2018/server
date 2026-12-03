@@ -286,6 +286,14 @@ Each queue row draws a track with one segment per stage the daemon sends. The st
 the landing's own are filled, its own is lit, and it is red for a landing that died. A state
 no stage names draws no track
 (`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_a_queue_row_shows_how_far_through_the_stages_its_landing_is_is_clean`).
+A viewer can minimize each section, each queue row and the pipeline's lanes. A click on a
+section's heading folds the section to its heading, and the *Needs attention* block to its
+count. A queue row's last button folds the row to its PR, queue place, state and time, and
+`minimize all` in the table's header folds every row. The page keeps what is minimized in
+`localStorage` under `deploy-ui:folded`, per viewer, and forgets a row once its landing leaves
+the queue. A minimized section is still polled, so the status strip stays current. The one
+exception is *Recently finished landings*, which is read when it is opened
+(`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_a_minimized_queue_row_and_pipeline_stay_minimized_until_expanded_is_clean`).
 `probe.py landing` carries `landings` and `turn` from the same read, and prints one line per
 landing (`scripts/diagnostics/probe_lib/landing_blockers.py:queue_line`).
 
@@ -468,9 +476,8 @@ The viewer carries a tab for each landing in flight, and `[` and `]` cycle throu
 switching logs never means scrolling back to the in-flight table. Clicking a step box that has
 started opens its stage and scrolls the log to it, and stops follow mode so a live landing's
 next poll does not scroll it away. *Recently finished landings*
-shows the newest five, with a toggle to show all of them and one to hide the section. The page
-keeps both choices in the browser's `localStorage`, per viewer, and defaults to five shown when
-storage is blocked.
+shows the newest five, with a toggle to show all of them. The page keeps that choice in the
+browser's `localStorage`, per viewer, and defaults to five shown when storage is blocked.
 
 The page names a log by file name, never by path, and the daemon reads only a name in its own
 index (`App._landing_index`). The index holds two kinds of file, written in the last 24 hours,
