@@ -18,7 +18,6 @@ from dev.findings_lib.gh_calls import ISSUE_LIST_CAP, load_issues, run
 from dev.findings_lib.issue_model import (
     cited_paths,
     LABELS,
-    _prefixed,
     claim_comment,
     find_by_fingerprint,
     fingerprint,
@@ -82,9 +81,10 @@ def test_reobservations_counts_only_reobserved_comments(issue):
 # --- rows and order ---------------------------------------------------------------------
 
 
-def test_issue_rows_reads_labels_into_fields(issue):
-    one = issue(9, labels=("claude", "severity/high", "kind/gap"), fp="f")
-    one["fields"] = {"Domain": "network"}
+def test_issue_rows_reads_the_issue_fields_and_type(issue):
+    one = issue(9, labels=("claude",), fp="f")
+    one["fields"] = {"Severity": "High", "Domain": "network"}
+    one["issueType"] = {"name": "Gap"}
     (row,) = issue_rows([typed(one)])
     assert (
         row["severity"] == "high"
@@ -107,10 +107,10 @@ def test_sort_key_puts_escalated_high_before_plain_high_before_medium(issue):
     seen_thrice = ("Re-observed by a", "Re-observed by b")
     rows = issue_rows(
         [
-            typed(issue(1, labels=("severity/medium",))),
-            typed(issue(2, labels=("severity/high",))),
-            typed(issue(3, labels=("severity/high",), comments=seen_thrice)),
-            typed(issue(4, labels=())),
+            typed({**issue(1), "fields": {"Severity": "Medium"}}),
+            typed({**issue(2), "fields": {"Severity": "High"}}),
+            typed({**issue(3, comments=seen_thrice), "fields": {"Severity": "High"}}),
+            typed(issue(4)),
         ]
     )
     assert [r["number"] for r in sorted(rows, key=sort_key)] == [3, 2, 1, 4]
@@ -171,7 +171,8 @@ def test_run_wet_calls_gh_in_order(make_tools):
 
 
 def test_list_json_emits_rows(capsys, issue, make_tools):
-    tools, _ = make_tools(Fakes(issues=[issue(5, labels=("severity/low",), fp="f")]))
+    low = {**issue(5, fp="f"), "fields": {"Severity": "Low"}}
+    tools, _ = make_tools(Fakes(issues=[low]))
     assert findings.main(["list", "--json"], tools) == 0
     rows = json.loads(capsys.readouterr().out)
     assert rows[0]["number"] == 5 and rows[0]["severity"] == "low"
@@ -198,7 +199,7 @@ def test_list_renders_the_manual_and_claimed_markers(capsys, issue, make_tools):
 def test_list_marks_neither_on_an_ordinary_issue(capsys, issue, make_tools):
     """The rejecting half: a flag that renders on everything is as wrong as one that never
     renders, and the pair above cannot tell those apart on its own."""
-    tools, _ = make_tools(Fakes(issues=[issue(5, labels=("severity/low",))]))
+    tools, _ = make_tools(Fakes(issues=[issue(5)]))
     assert findings.main(["list"], tools) == 0
     out = capsys.readouterr().out
     assert "[manual]" not in out
@@ -428,11 +429,6 @@ def test_find_by_fingerprint_rejects_a_different_id_in_a_crlf_body(issue):
 
 
 # --- label prefixes resolve deterministically ---------------------------------------------------
-
-
-def test_prefixed_picks_the_alphabetically_first_of_two():
-    for names in ({"domain/network", "domain/cicd"}, {"domain/cicd", "domain/network"}):
-        assert _prefixed(frozenset(names), "domain/") == "cicd"
 
 
 # --- the injected seam is required, not defaulted --------------------------------------------

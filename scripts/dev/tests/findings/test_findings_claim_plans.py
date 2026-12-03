@@ -31,7 +31,7 @@ PROJECT_MILESTONE = {
 }
 
 
-def _issue(number=1132, labels=(), comments=(), milestone=None):
+def _issue(number=1132, labels=(), comments=(), milestone=None, fields=None):
     """One issue, always carrying `claude` — `plan_claim` refuses one without it."""
     return typed(
         {
@@ -43,6 +43,7 @@ def _issue(number=1132, labels=(), comments=(), milestone=None):
             "comments": [operator_comment(b) for b in comments],
             "blockedBy": {"nodes": []},
             "milestone": milestone,
+            "fields": fields,
         }
     )
 
@@ -71,7 +72,7 @@ def test_claiming_a_closed_issue_is_refused():
 def test_claiming_an_issue_deferred_to_tomorrow_is_refused_and_names_the_way_out():
     with pytest.raises(ClaimRefused) as exc:
         plan_claim(
-            _issue(labels=["not-before:2026-09-12"]),
+            _issue(fields={"Not Before": "2026-09-12"}),
             worktree=WT,
             session=None,
             when="t",
@@ -83,7 +84,7 @@ def test_claiming_an_issue_deferred_to_tomorrow_is_refused_and_names_the_way_out
 
 def test_claiming_an_issue_on_its_not_before_date_is_allowed():
     plans = plan_claim(
-        _issue(labels=["not-before:2026-09-11"]),
+        _issue(fields={"Not Before": "2026-09-11"}),
         worktree=WT,
         session=None,
         when="t",

@@ -21,9 +21,9 @@ GONE = "worktree-gone"
 
 def _register():
     return [
-        {**make_issue(1, labels=("severity/high",)), "fields": {"Domain": "cicd"}},
-        {**make_issue(2, labels=("severity/low",)), "fields": {"Domain": "cicd"}},
-        {**make_issue(3, labels=("severity/low",)), "fields": {"Domain": "security"}},
+        {**make_issue(1), "fields": {"Severity": "High", "Domain": "cicd"}},
+        {**make_issue(2), "fields": {"Severity": "Low", "Domain": "cicd"}},
+        {**make_issue(3), "fields": {"Severity": "Low", "Domain": "security"}},
     ]
 
 

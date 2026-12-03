@@ -90,7 +90,15 @@ def test_a_wait_with_no_after_ends_only_on_an_issue_filed_after_it_began(tmp_pat
 def test_a_free_issue_above_after_ends_the_wait_naming_what_a_launch_needs(tmp_path):
     body = "`scripts/dev/fanout.py` drops the batch"
     issues = [
-        _rest_issue(7, labels=("severity/high", "no-vetted-remediation"), body=body),
+        {
+            **_rest_issue(7, labels=("no-vetted-remediation",), body=body),
+            "issue_field_values": [
+                {
+                    "issue_field_name": "Severity",
+                    "single_select_option": {"name": "High"},
+                }
+            ],
+        },
         _rest_issue(5),
     ]
     tools, _ = _tools(issues)
