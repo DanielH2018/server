@@ -12,7 +12,7 @@ vaultwarden_k8s_replicas: 1
 
 # A bool. True for exactly one landing while the operator registers the single account; the
 # same PR narrows vaultwarden_k8s_allowed_sources to the registering device's /32.
-vaultwarden_k8s_signups_allowed: true
+vaultwarden_k8s_signups_allowed: false
 
 # k8s_primary_node's pod subnet (its spec.podCIDR). Traefik and wg-easy are both pinned there.
 vaultwarden_k8s_primary_node_pod_cidr: 10.42.0.0/24
@@ -24,7 +24,8 @@ vaultwarden_k8s_primary_node_pod_cidr: 10.42.0.0/24
 # gives wg-easy a stable source. The /24 also admits every other pod on that node, which the
 # master password, 2FA and the login rate limit still face; the whole pod CIDR is refused.
 vaultwarden_k8s_allowed_sources:
-  - "10.0.0.140/32"
+  - "{{ lan_subnet }}"
+  - "{{ vaultwarden_k8s_primary_node_pod_cidr }}"
 
 # The only sources Vaultwarden takes X-Real-IP from, which keys its login rate limit: Traefik's
 # node. A host process or admitted pod on that node could still set the header; one on
