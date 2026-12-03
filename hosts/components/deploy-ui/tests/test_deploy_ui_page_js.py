@@ -207,7 +207,11 @@ def test_a_gauge_at_its_cap_warns_and_one_past_it_reads_as_a_failure_is_flagged(
 def test_a_stale_or_missing_ci_jobs_count_says_so_on_its_gauge_is_flagged():
     # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
     stale = {"running": 13, "of": 20, "read_at": 0, "stale": True}
-    assert '13/20 jobs <span class="warn-text">stale</span>' in _jobs_gauge(stale)
+    past_cap = _jobs_gauge(stale | {"running": 45})
+    assert re.search(
+        r'<b class="mute">45/20 jobs</b><span class="mute">read \d+h ago', past_cap
+    )
+    assert "<meter" not in past_cap and "unavail" not in past_cap
     assert "not counted" in _jobs_gauge(None)
 
 

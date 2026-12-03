@@ -197,7 +197,9 @@ the cached PR title.
   (`scripts/deploy_tools/tests/land/test_land_status.py::test_a_ci_jobs_count_older_than_the_lines_freshness_reads_stale_is_flagged`).
   The slots gauge and the jobs gauge turn yellow at the cap, and the count reads red past it
   (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_gauge_at_its_cap_warns_and_one_past_it_reads_as_a_failure_is_flagged`).
-  The page marks a stale count, and shows `not counted` when no landing has written one
+  A stale count is no alarm, however far past the cap: the page draws it muted, with its
+  age (`45/20 jobs`, `read 14m ago`) and no bar. It shows `not counted` when no landing has
+  written one
   (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_stale_or_missing_ci_jobs_count_says_so_on_its_gauge_is_flagged`).
 - **A read that fails** sets `landings_unavailable`, which the page shows in red, with
   `turn` null and no gauge, and leaves the rest of the panel up, because `cancel` reads the
