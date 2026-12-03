@@ -232,6 +232,10 @@ it tests the code the browser loads; it skips where node is absent
 Both tables show elapsed time as minutes and seconds, `54m 03s`, and keep counting minutes past
 the hour
 (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_elapsed_reads_as_minutes_and_seconds_is_clean`).
+On a screen narrower than 700 px every table draws each row as a block. The title cell
+(`td.w`) takes a line of its own, the other cells sit beside one another, and a cell whose
+meaning came from its column header carries the header's words in `data-l`
+(`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_narrow_screen_gets_the_title_on_its_own_line_and_each_cell_named_is_clean`).
 `probe.py landing` carries `landings` and `turn` from the same read, and prints one line per
 landing (`scripts/diagnostics/probe_lib/landing_blockers.py:queue_line`).
 

@@ -328,3 +328,13 @@ def test_the_table_says_how_many_rows_it_shows_and_offers_one_clear_is_clean():
         f"(setChg({{stages: ['review']}}), clearChg(), changes({json.dumps(body)}))"
     )
     assert "4 of 4 shown" in cleared and "clearChg()" not in cleared
+
+
+def test_a_narrow_screen_gets_the_title_on_its_own_line_and_each_cell_named_is_clean():
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    page = PAGE.read_text()
+    assert '<meta name="viewport" content="width=device-width,initial-scale=1">' in page
+    assert "@media (max-width:700px)" in page and "td.w,td.at{flex-basis:100%" in page
+    html = page_eval(f"queue({json.dumps(_inflight([_row('1', 'turn')]))})")
+    assert '<td class="w"><a href=' in html
+    assert '<td class="t" data-l="in state">1m 05s</td>' in html
