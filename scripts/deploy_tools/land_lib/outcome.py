@@ -103,6 +103,10 @@ class Cause(StrEnum):
 
 CAUSES = frozenset(Cause)
 
+# The causes whose landing's one open action is promoting a merge commit master CI passed, so a
+# later promotion that covers it finishes the landing. Not `ci-red`: that commit never went green.
+PROMOTION_CAUSES = frozenset({Cause.PROMOTE_HELD, Cause.PROMOTE_TIMEOUT})
+
 
 class Next(StrEnum):
     """What the session that ran a landing does next, as `LAND-RESULT:`'s `next` field prints it.

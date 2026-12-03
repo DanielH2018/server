@@ -723,7 +723,12 @@ The transition writer of slice 1, `land_lib/transitions.py`, has two outputs.
   `LAND-RESULT:` line prints. A landing that raised before it named a verdict records
   `aborted` and no next action. A record before the verdict holds "", an empty list and "" in
   those three. `land.sh --status` carries all three on each `ended` row, so the deploy UI
-  can name a daniel-server landing's next action without its log. The deploy UI does not
+  can name a daniel-server landing's next action without its log. Its `promotion_causes`
+  list names the causes whose landing's one open action is promoting a merge commit master CI
+  passed, `promote-held` and `promote-timeout` (`outcome.PROMOTION_CAUSES`). A later
+  promotion that covers that commit finishes such a landing. `ci-red` is not listed, because
+  its merge commit never went green. The reader matches a row's cause against the list and
+  copies no cause token. The deploy UI does not
   read them yet ([#11026](https://github.com/DanielH2018/server/issues/11026),
   [#11063](https://github.com/DanielH2018/server/issues/11063)). The uid in the name is the writer's: the directory is
   sticky, so no user can replace a record another user left, and a PR landed by both
