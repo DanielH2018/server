@@ -52,12 +52,13 @@ def page_eval(expr: str):
     return json.loads(out.stdout)
 
 
-def test_elapsed_reads_as_minutes_and_seconds_is_clean():
+def test_elapsed_reads_in_its_two_largest_units_is_clean():
     # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
-    assert page_eval("[dur(5), dur(3243), dur(7510)]") == [
+    assert page_eval("[dur(5), dur(3243), dur(7510), dur(424430)]") == [
         "0m 05s",
         "54m 03s",
-        "125m 10s",
+        "2h 05m",
+        "4d 21h",
     ]
 
 
@@ -187,7 +188,16 @@ def test_the_pipeline_gauges_the_ci_jobs_in_flight_against_the_cap_is_clean():
     jobs = {"running": 13, "of": 20, "read_at": 0, "stale": False}
     gauge = _jobs_gauge(jobs)
     assert "13/20 in flight" in gauge and 'max="20" value="13"' in gauge
-    assert "stale" not in gauge
+    assert "stale" not in gauge and "<b>13/20" in gauge
+
+
+def test_a_gauge_at_its_cap_warns_and_one_past_it_reads_as_a_failure_is_flagged():
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    at, past = (
+        {"running": n, "of": 20, "read_at": 0, "stale": False} for n in (20, 39)
+    )
+    assert '<b class="warn-text">20/20 in flight</b>' in _jobs_gauge(at)
+    assert '<b class="unavail">39/20 in flight</b>' in _jobs_gauge(past)
 
 
 def test_a_stale_or_missing_ci_jobs_count_says_so_on_its_gauge_is_flagged():
