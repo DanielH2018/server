@@ -964,6 +964,10 @@ under *Decisions, with their dates*.
   running batches. The bound is landing: one landing turn runs one PR's CI before its
   merge at a time. The cap rises once a real run shows the landing turn keeps up. The
   skill holds the cap, and no tool enforces it.
+- **2026-11-22: the cap of 2 is lifted.** That day the backlog project ran up to eleven
+  batches at once across both hosts, and the landing turn kept up. A sub-coordinator now
+  runs as many batches as `launch` accepts, and sequences one only where a rule requires
+  it (`.claude/skills/coordinate/SKILL.md`, step 5).
 - **2026-11-15: a sub-coordinator lands without asking.** It lands and re-lands only the
   PRs of its own runs, after `probe.py lander`, inside root `CLAUDE.md`'s *When to wait*.
   On 2026-11-19 the operator dropped a second limit, under which a PR that changes code
@@ -1158,8 +1162,7 @@ of the user who runs the lander, which is where every coordinator runs.
   releases.
 - **A project's backlog cannot include an issue another open milestone holds**, until the
   session that holds it releases the issue.
-- **The cap of 2 running batches and the refill pause under `DEPLOY_HOLD` are skill
-  rules.** `launch` checks neither.
+- **The refill pause under `DEPLOY_HOLD` is a skill rule.** `launch` does not check it.
 - **Only daniel-box's primary checkout follows master.** daniel-server's is never synced,
   and its code reads only that host's own manifest directory, so a coordinator started
   there would share no lock and no gate with the tree.
@@ -1168,9 +1171,6 @@ of the user who runs the lander, which is where every coordinator runs.
   `secrets/secrets.yml` passes the SOPS gate.
 - **The root's view can go stale.** The app holds recaps after many wake-ups in a row with
   no operator message. The first two-project run did not record whether that happened.
-- **The cap of 2 running batches has no measurement behind a change.** The first
-  two-project run did not record how long a landing waited for the landing turn, which is
-  the reading the cap's decision waits on.
 
 ## The `/issue-fanout` skill
 

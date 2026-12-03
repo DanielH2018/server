@@ -102,8 +102,7 @@ which only the operator can write. Step 6 tells you which case you are in.
    `uv run python scripts/secrets_mgmt/secret_rotation.py audit` to confirm it registered cleanly.
 
 8. **Commit** — stage the plaintext registry change, the (still-encrypted) secrets file, and
-   any template edit, then commit. Suggested message body ends with the repo's Co-Authored-By
-   trailer. Do **not** deploy unless the user asks (the `/deploy` skill handles that).
+   any template edit, then commit.
 
 ## Done when
 - Step 4's `grep -c '^<name>: ENC\['` prints `1`, `secret_rotation.py audit`

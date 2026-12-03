@@ -9,7 +9,7 @@
 - **Mode (explicit and reversible):** the enable link in `component.yml` arms the unit. Reconcile's
   step 2 starts an enabled unit that is not active, and the restart set restarts only an
   enabled or active one. Dropping the link from a later package version stops the boot start,
-  and `sudo systemctl mask homelab-compose.service` stops every other start until it is
+  and `sudo systemctl mask homelab-compose.service` (**operator-only**) stops every other start until it is
   unmasked. Neither stops a container, because the unit has no ExecStop=.
 - **Authoritative sources:** `docker compose config --services` for the names, and `docker ps -a`
   for each container's project label, read before any removal.
