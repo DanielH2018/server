@@ -24,6 +24,7 @@ from checks import (
     b2,
     cloudflare_ips,
     domain_registration,
+    ha_http,
     healthchecks,
     host_edge,
     host_packages,
@@ -49,6 +50,9 @@ CHECKS: tuple[PushCheck, ...] = (
     PushCheck(name="etcd_restore_drill", fn=service.check_etcd_restore_drill, runbook="recovery/k3s-etcd-restore"),
     PushCheck(name="scrutiny", fn=host_thermal.check_scrutiny, gate="startup_grace", critical=True, runbook="monitoring/alerting/alert-runbooks"),
     PushCheck(name="ha_heartbeat", fn=service.check_ha_heartbeat),
+    # Its own row, not an arm of cloudflare_ips_drift: a WAN-family rule has no `for:`, so a read
+    # landing in an HA restart would page at once.
+    PushCheck(name="ha_trusted_proxies", fn=ha_http.check_ha_trusted_proxies, gate="startup_grace"),
     # The producer is the bridge re-reading the newest result each cycle, not the 6-hourly run; the
     # staleness arm catches a dead scheduler.
     PushCheck(name="speedtest", fn=host_edge.check_speedtest, gate="startup_grace"),

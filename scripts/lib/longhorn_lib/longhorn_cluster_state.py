@@ -17,7 +17,7 @@ from lib.k8s_objects import BackupTarget, K8sObject
 from . import longhorn_backups as backups
 
 # The annotation the BackupTarget break-glass puts on both targets so kustomize-controller skips
-# them (docs/break-glass.md). Flux's next apply restores a URL blanked by hand, so only a target
+# them (docs/recovery/break-glass.md). Flux's next apply restores a URL blanked by hand, so only a target
 # that carries it can stay blank against the repository.
 RECONCILE_ANNOTATION = "kustomize.toolkit.fluxcd.io/reconcile"
 RECONCILE_DISABLED = "disabled"
@@ -78,7 +78,7 @@ def watch_plan(
                     1,
                     f"backup target {name} carries {RECONCILE_ANNOTATION}={RECONCILE_DISABLED}: "
                     "a break-glass is in force and Flux is not enforcing it; remove the "
-                    "annotation at step 4 of the BackupTarget break-glass (docs/break-glass.md)",
+                    "annotation at step 4 of the BackupTarget break-glass (docs/recovery/break-glass.md)",
                 )
             )
         elif state is not None and not state["armed"]:

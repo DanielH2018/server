@@ -24,6 +24,7 @@ DETAIL_ROWS = frozenset(
         "cloudflare_ips_drift",
         "discord",
         "ha_heartbeat",
+        "ha_trusted_proxies",
         "healthchecks_drift",
         "host_packages",
         "n8n",

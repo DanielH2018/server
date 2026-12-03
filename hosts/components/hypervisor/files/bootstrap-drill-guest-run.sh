@@ -93,7 +93,7 @@ cmd_deviate() {
   ufw allow from "$2" to any port 22 proto tcp || die "ufw allow from $2 failed"
 }
 
-# The guest is a new cluster, so it runs the marker steps of docs/host-packages.md's rebuild.
+# The guest is a new cluster, so it runs the marker steps of docs/deploy/host-packages.md's rebuild.
 cmd_start() {
   [[ -e "$ROOT$MARKER" ]] || die "the package shipped no $MARKER"
   mv "$ROOT$MARKER" "$STAGE/coredns.yaml.skip" || die "cannot move $MARKER aside"

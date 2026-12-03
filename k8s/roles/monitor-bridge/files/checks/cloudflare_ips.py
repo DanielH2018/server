@@ -73,7 +73,8 @@ def cloudflare_ips_verdict(
     return CheckResult(
         False,
         "cloudflare_ips DRIFTED from upstream — added:[%s] stale:[%s] — update "
-        "cloudflare_ips in estate/vars.yml and redeploy traefik and netpol-baseline"
+        "cloudflare_ips in estate/vars.yml, redeploy traefik and netpol-baseline, and add "
+        "the ranges to Home Assistant's trusted proxies"
         % (" ".join(added), " ".join(stale)),
         ["added %s" % cidr for cidr in added] + ["stale %s" % cidr for cidr in stale],
     )

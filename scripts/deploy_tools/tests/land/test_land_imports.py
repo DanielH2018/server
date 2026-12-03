@@ -248,8 +248,9 @@ ALLOWED = {
     "promotion": {"landing", "outcome", "transitions"},
     "health_verdict": {"landing", "outcome", "promotion", "health_gate"},
     "own_checkout": set(),
-    # Makes a checkout and runs a child land.sh; it imports no phase. `grading_argv` reads Options.
-    "fresh": {"options"},
+    # Makes a checkout and runs a child land.sh; it imports no phase. `grading_argv` reads Options,
+    # and the child's ledger starts from the parent's `Ledger`.
+    "fresh": {"options", "ledger"},
     # `fresh.dies_on_a_signal`, so a stopped landing unwinds and records its code.
     "detach": {"fresh"},
     # A PR's kind and the quota floor: GitHub reads only, nothing that drives a landing.

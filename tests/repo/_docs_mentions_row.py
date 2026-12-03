@@ -1,7 +1,6 @@
 """The census row holding every `docs/...md` path the tree names to a tracked page."""
 
 from functools import cache
-from types import MappingProxyType
 
 from _row_table import Census, Subject, tracked
 from lib.facts.citations import docs_path_mentions
@@ -11,9 +10,6 @@ _HISTORY_OR_FOREIGN = (
     "docs/archive/",
     "docs/reference/backlog.md",
 )
-# A shipped file names a page that moved in ADR-0044's reorganisation, and rewriting the comment
-# changes what it renders. Each entry leaves when its own landing repoints it.
-_REPOINT = "A page it names moved; repointing the comment "
 
 _BINARY = (".png", ".jpg", ".svg", ".ico", ".woff", ".woff2", ".gz", ".age")
 
@@ -63,42 +59,4 @@ DOCS_MENTIONS_RESOLVE = Census(
     ),
     min_matches=1000,
     must_find=frozenset({"CLAUDE.md"}),
-    allow=MappingProxyType(
-        {
-            "hosts/components/gh-quota/files/gh_quota_cli.py": _REPOINT
-            + "rebuilds the daniel-box and daniel-server packages.",
-            "hosts/components/gh-quota/files/gh_quota.py": _REPOINT
-            + "rebuilds the daniel-box and daniel-server packages.",
-            "hosts/components/hypervisor/files/bootstrap-drill-guest-run.sh": _REPOINT
-            + "rebuilds the daniel-box and daniel-server packages.",
-            "hosts/components/hypervisor/templates/etcd-restore-drill-vm.sh.j2": _REPOINT
-            + "rebuilds the daniel-box and daniel-server packages.",
-            "hosts/components/k3s-host-checks/templates/etcd-token-drift.sh.j2": _REPOINT
-            + "rebuilds the daniel-box and daniel-server packages.",
-            "hosts/components/loki-route-witness/loki_route_health.py": _REPOINT
-            + "rebuilds the daniel-box and daniel-server packages.",
-            "hosts/lib/github_rest.py": _REPOINT
-            + "rebuilds the daniel-box and daniel-server packages.",
-            "hosts/lib/host_package_builder.py": _REPOINT
-            + "rebuilds the daniel-box and daniel-server packages.",
-            "hosts/lib/reconcile_lib/ufw.py": _REPOINT
-            + "rebuilds the daniel-box and daniel-server packages.",
-            "scripts/backup/etcd_restore_drill.sh": _REPOINT
-            + "rebuilds the daniel-box and daniel-server packages.",
-            "scripts/lib/longhorn_lib/longhorn_cluster_state.py": _REPOINT
-            + "rebuilds the daniel-box and daniel-server packages.",
-            "scripts/lib/longhorn_lib/longhorn_skipped_volumes_logic.py": _REPOINT
-            + "rebuilds the daniel-box and daniel-server packages.",
-            "hosts/components/pi-compose/services/wg-easy/compose.yaml.j2": _REPOINT
-            + "rebuilds the daniel-pi package, whose drop-ins restart docker, containerd or the watchdog.",
-            "hosts/components/pi-docker/templates/containerd-go-runtime.conf.j2": _REPOINT
-            + "rebuilds the daniel-pi package, whose drop-ins restart docker, containerd or the watchdog.",
-            "hosts/components/pi-docker/templates/dockerd-go-runtime.conf.j2": _REPOINT
-            + "rebuilds the daniel-pi package, whose drop-ins restart docker, containerd or the watchdog.",
-            "hosts/components/pi-tuning/templates/60-homelab-pi.conf": _REPOINT
-            + "rebuilds the daniel-pi package, whose drop-ins restart docker, containerd or the watchdog.",
-            "hosts/components/pi-tuning/units/watchdog-dropin.conf": _REPOINT
-            + "rebuilds the daniel-pi package, whose drop-ins restart docker, containerd or the watchdog.",
-        }
-    ),
 )
