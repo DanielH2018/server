@@ -108,8 +108,14 @@ def test_queue_warnings_tba_beside_another_reason_still_flagged():
     assert len(offenders) == 1
 
 
-def test_queue_warnings_tba_with_harder_state_still_flagged():
+def test_queue_warnings_tba_title_hold_import_blocked_inside_grace_is_clean():
+    # Sonarr 4 files the title hold as importBlocked, so the grace has to cover that state.
     q = _queue(_tba_item("2026-09-27T05:00:00Z", trackedDownloadState="importBlocked"))
+    assert checks.service.queue_warnings(q, "Sonarr", TBA_NOW, 48.0) == []
+
+
+def test_queue_warnings_tba_with_import_failed_still_flagged():
+    q = _queue(_tba_item("2026-09-27T05:00:00Z", trackedDownloadState="importFailed"))
     assert len(checks.service.queue_warnings(q, "Sonarr", TBA_NOW, 48.0)) == 1
 
 
