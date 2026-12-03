@@ -33,7 +33,12 @@ class Ledger:
     """The stamps and labels the annotation is built from. Phases write; annotation reads."""
 
     pr: str
+    # This process's start. The merge budgets and `LAND_DEADLINE` count from it, so a fresh
+    # checkout's landing gets budgets of its own.
     t_start: float
+    # Seconds the parent landing had run before a fresh checkout continued it
+    # (`fresh.LEDGER_ENV`). Only the annotation adds them, to `wait_merge` and `total`.
+    inherited_s: int = 0
     t_merged: float | None = None
     t_ci: float | None = None
     t_deploy: float | None = None
@@ -45,7 +50,7 @@ class Ledger:
     hold_sha: str = ""
     hold_owner: str = ""
     # Seconds this landing stood waiting for the landing turn, every ask counted (`turn._wait`),
-    # the parent's too when a fresh checkout continues it (`fresh.TURN_WAIT_ENV`).
+    # the parent's too when a fresh checkout continues it (`fresh.LEDGER_ENV`).
     turn_wait: int | None = None
     # PRs the run this landing gave its draft in the turn tested, its own included (`batch.form`).
     batch: int | None = None
@@ -109,7 +114,11 @@ def _count(n: int | None) -> str:
 
 
 def annotation_line(ledger: Ledger, rc: int, total: float) -> str:
-    """The logfmt record, quoted by `host_lib.logfmt`; an unreached stamp leaves its field empty."""
+    """The logfmt record, quoted by `host_lib.logfmt`; an unreached stamp leaves its field empty.
+
+    `total` is this process's seconds. `wait_merge` and `total` both add `inherited_s`, so a
+    fresh checkout's line counts from its parent's start.
+    """
     return logfmt(
         {
             "event": EVENT,
@@ -118,10 +127,10 @@ def annotation_line(ledger: Ledger, rc: int, total: float) -> str:
             "verdict": ledger.verdict or "aborted",
             "cause": ledger.cause,
             "exit": rc,
-            "wait_merge": _phase(ledger.t_start, ledger.t_merged),
+            "wait_merge": _phase(ledger.t_start - ledger.inherited_s, ledger.t_merged),
             "wait_ci": _phase(ledger.t_merged, ledger.t_ci),
             "deploy": _phase(ledger.t_ci, ledger.t_deploy),
-            "total": int(total),
+            "total": int(total) + ledger.inherited_s,
             "tags": ledger.tags_label or "none",
             "turn_wait": _count(ledger.turn_wait),
             "batch": _count(ledger.batch),

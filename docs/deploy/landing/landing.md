@@ -1298,6 +1298,22 @@ the turn with a draft, its own included, so `1` means nobody stood in the line b
 `yield_wait` read `0`. The board's *Queueing over the range* panel sums `turn_wait` and
 `serial_wait`.
 
+A landing that moves to a fresh checkout writes no line; the checkout's landing writes the
+only one (`fresh.LEDGER_ENV`). That landing starts from its parent's ledger. Its `wait_merge`
+and `total` add the parent's elapsed seconds (`Ledger.inherited_s`), and its three waits start
+at the parent's. A batch member whose grading moved to a fresh checkout therefore reads its
+whole time from arm to merge. Its two merge budgets and its `LAND_DEADLINE` cap still count
+from the checkout's own start, as they did before the line carried the parent's time.
+
+**HISTORY — a fresh checkout's line before
+[#10966](https://github.com/DanielH2018/server/pull/10966).** The checkout's landing carried only
+the parent's `turn_wait`, so its `wait_merge` and `total` started at the checkout. A batch
+member read `wait_merge=0` beside a full turn wait, and on 2026-12-03 the day's `turn_wait`
+summed to 224% of its `wait_merge`
+([#9667](https://github.com/DanielH2018/server/issues/9667)). For those days, `land_replay.py`
+reads the transition records instead: its `merge_p50` and `merge_p90` time each landing from
+its first ask to its merge.
+
 **HISTORY — the GitOps tick's fields.** Lines written before H7.49a also carry `tick`, `lock`,
 `holder` and `kick`, which described the GitOps deployer run that `land.sh` no longer starts.
 Loki keeps them until about 2026-12-07, and no panel reads them.
