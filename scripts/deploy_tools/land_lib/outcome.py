@@ -274,7 +274,6 @@ NEXT: dict[tuple[str, str | int | None], Next] = {
     (Verdict.REFUSED, Cause.LANDING_LIVE): Next.FOLLOW_LAND,
     (Verdict.REFUSED, Cause.MASTER_MOVED): Next.RERUN,
     (Verdict.REFUSED, Cause.NEEDS_APPROVAL): Next.OPERATOR,
-    (Verdict.REFUSED, Cause.PR_CLOSED): Next.DONE,
     (Verdict.HANDOFF_TIMEOUT, None): Next.RERUN,
     (Verdict.UNBUILT, None): Next.FIX_BUILDER_AND_RERUN,
 }

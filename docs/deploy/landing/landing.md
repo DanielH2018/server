@@ -1038,7 +1038,9 @@ A field the landing never reached reads `-`.
 
 - `verdict`, `cause` and `exit` are the landing's verdict, its cause and its exit code.
   Cause `landing-live` beside `refused` and exit 75 means no landing started, because
-  another landing of the PR is live (*One landing of a PR at a time*). Five more causes
+  another landing of the PR is live (*One landing of a PR at a time*). Cause `pr-closed`
+  beside `refused` means the PR was closed without merging; it keeps `refused`'s
+  `next=fix-and-rerun`, and backprop's landing signal does not count it. Four more causes
   exist only to change `next`:
     - `updater-not-due` beside `deferred`: a host's updater timer is not armed, or its next
       fire is more than 45 minutes away, so the detail names the updater's start command.
@@ -1048,7 +1050,6 @@ A field the landing never reached reads `-`.
       checkout, and master moved past its landing code again before the merge.
     - `needs-approval` beside `refused`: the landing policy needs the operator's approval,
       and the operator's latest review does not approve the head, so `next=operator`.
-    - `pr-closed` beside `refused`: the PR was closed without merging, so `next=done`.
 - `sha` is the merge commit's first 8 characters, and `merge` is the whole commit. A landing
   that merged nothing prints `-` for both.
 - `tags` counts the tags the landing waited on. After the promotion wait that is every tag
