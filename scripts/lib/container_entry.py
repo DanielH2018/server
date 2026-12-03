@@ -86,7 +86,8 @@ _SERVICE_FIELDS: dict[str, Any] = {
     "netpol_fences": (_MAPPINGS, None),
     "netpol_role_owned": (bool | None, None),
     "backup_claims": (_STRINGS, None),
-    "no_backup_claims": (dict[str, _NAME] | None, None),
+    # A list is a base tree's shape, which the render-diff gates render under this code.
+    "no_backup_claims": (dict[str, _NAME] | list[str] | None, None),
     "r2_backup_claims": (_STRINGS, None),
     "weekly_backup_claims": (dict[str, int] | None, None),
 }
