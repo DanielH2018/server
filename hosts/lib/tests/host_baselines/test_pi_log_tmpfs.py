@@ -60,7 +60,7 @@ def journal_caps(text: str) -> tuple[float, float, float]:
 PACCT_MB_PER_DAY = 28
 PACCT_GZIP_RATIO = 0.2
 SYSSTAT_MB_PER_DAY = 1.4
-UNCAPPED_REST_MB = 3
+UNCAPPED_REST_MB = 8
 JOURNAL_ACTIVE_FILES = 2  # system.journal and user-1000.journal
 
 
