@@ -28,7 +28,7 @@ spec:
           image: {{ loki_homelab_k8s_image }}
           imagePullPolicy: IfNotPresent
           args: ["-config.file=/etc/loki/loki.yaml"]
-{{ hardened_security_context(non_root=true) }}
+{{ hardened_security_context(writable_root="not tried read-only", non_root=true) }}
           ports:
             - name: http
               containerPort: 3100

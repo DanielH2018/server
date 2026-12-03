@@ -33,7 +33,7 @@ spec:
             - name: karma-config
               mountPath: /etc/karma
               readOnly: true
-{{ hardened_security_context(read_only=true, non_root=true) }}
+{{ hardened_security_context(non_root=true) }}
           # /health bypasses karma's Remote-User header auth, which every other path requires.
           readinessProbe:
             httpGet:

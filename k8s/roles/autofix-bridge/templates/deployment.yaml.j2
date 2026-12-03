@@ -33,7 +33,7 @@ spec:
           ports:
             - name: checks
               containerPort: {{ services | metrics_port('autofix-bridge') }}
-{{ hardened_security_context(read_only=true) }}
+{{ hardened_security_context() }}
           # A quoted number belongs here, never in the Secret: Flux's typed patch reads a Secret's
           # "300" back as a number and refuses it.
           env:

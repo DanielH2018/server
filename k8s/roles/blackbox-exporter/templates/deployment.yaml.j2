@@ -35,7 +35,7 @@ spec:
             - --log.level=warn
           ports:
             - containerPort: {{ container_item.port }}
-{{ hardened_security_context(read_only=true, non_root=true) }}
+{{ hardened_security_context(non_root=true) }}
           volumeMounts:
             - name: blackbox-exporter-config
               mountPath: /etc/blackbox_exporter

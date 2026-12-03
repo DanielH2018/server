@@ -33,7 +33,7 @@ spec:
           image: {{ homepage_k8s_init_image }}
           imagePullPolicy: IfNotPresent
           command: ["sh", "-c", "cp -L /config-secret/* /config/"]
-{{ hardened_security_context(read_only=true) }}
+{{ hardened_security_context() }}
           volumeMounts:
             - name: homepage-config
               mountPath: /config-secret
@@ -50,7 +50,7 @@ spec:
             - containerPort: {{ container_item.port }}
           # docker-entrypoint.sh chowns /app/config to PUID/PGID, best-effort: it warns and
           # continues against the read-only mount.
-{{ hardened_security_context(add=['CHOWN', 'SETUID', 'SETGID']) }}
+{{ hardened_security_context(writable_root="not tried read-only", add=['CHOWN', 'SETUID', 'SETGID']) }}
           env:
 {{ lsio_env() }}
             # Homepage rejects any Host header not listed: the public host, the .local host over

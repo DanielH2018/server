@@ -47,7 +47,7 @@ spec:
               value: "1"
           # 65534 (nobody): every file the exporter opens is world-readable, so no group or
           # capability is needed.
-{{ hardened_security_context(read_only=true, non_root=true, run_as_user=65534, run_as_group=65534) }}
+{{ hardened_security_context(non_root=true, run_as_user=65534, run_as_group=65534) }}
           ports:
             - name: metrics
               containerPort: {{ services | entry_port('gpu-exporter') }}

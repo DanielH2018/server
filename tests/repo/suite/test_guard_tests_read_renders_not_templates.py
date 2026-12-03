@@ -89,6 +89,10 @@ TEMPLATE_SOURCE_READERS = {
         "whether a tiered role's `pod_shell(...)` call passes a literal class or the derived "
         "one — both render the same `priorityClassName`, so only the source tells them apart"
     ),
+    "k8s/workloads/test_read_only_root.py": (
+        "the count of `writable_root=` reasons at call sites is the subject; the render "
+        "drops the reason and leaves only the absent `readOnlyRootFilesystem`"
+    ),
     "services/apps/test_n8n_build_is_pinned.py": (
         "Renovate's `matchString` runs against `Dockerfile.j2` on disk, braces intact; a "
         "render is not what Renovate sees"

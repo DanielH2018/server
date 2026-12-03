@@ -93,7 +93,7 @@ spec:
               name: metrics
               protocol: TCP
           # `drop: [ALL]` plus NET_BIND_SERVICE is what binding port 53 as a non-root uid needs.
-{{ hardened_security_context(read_only=true, add=['NET_BIND_SERVICE']) }}
+{{ hardened_security_context(add=['NET_BIND_SERVICE']) }}
           livenessProbe:
             httpGet:
               path: /health

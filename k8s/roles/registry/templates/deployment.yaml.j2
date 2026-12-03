@@ -41,7 +41,7 @@ spec:
               # from the LAN.
               hostIP: {{ k8s_registry_host_ip }}
               hostPort: {{ k8s_registry_port }}
-{{ hardened_security_context(read_only=true, non_root=true) }}
+{{ hardened_security_context(non_root=true) }}
           env:
             # The baked-in `debug` logs a full OTEL span per request, with no OTLP endpoint to
             # receive it.

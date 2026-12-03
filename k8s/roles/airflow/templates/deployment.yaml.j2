@@ -33,7 +33,7 @@ spec:
           args: ["airflow", "api-server", "--port", "{{ container_item.port }}", "--workers", "1"]
           ports:
             - containerPort: {{ container_item.port }}
-{{ hardened_security_context(read_only=true, non_root=true) }}
+{{ hardened_security_context(non_root=true) }}
           env:
 {{ airflow_env(true) }}
           volumeMounts:

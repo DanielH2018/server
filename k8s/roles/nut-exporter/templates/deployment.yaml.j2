@@ -36,7 +36,7 @@ spec:
             - --nut.serverport=3493
             - --nut.vars_enable={{ nut_exporter_k8s_variables | join(',') }}
             - --web.listen-address=:{{ services | metrics_port('nut') }}
-{{ hardened_security_context(read_only=true, non_root=true) }}
+{{ hardened_security_context(non_root=true) }}
           env:
             - name: TZ
               value: "{{ tz }}"
