@@ -75,7 +75,11 @@ const prLink=n=>`<a href="${PR_URL}${encodeURIComponent(n)}" target="_blank" rel
 const ago=t=>{const s=Math.max(0,Date.now()/1000-t);return s<90?`${Math.round(s)}s ago`:s<5400?`${Math.round(s/60)}m ago`:`${Math.round(s/3600)}h ago`;};
 let running=new Set();
 async function post(path,payload){const r=await fetch(path,{method:'POST',headers:H,body:JSON.stringify(payload)});const t=await r.text();
-  document.getElementById('msg').textContent=r.status+' '+t;if(r.status===202){openLog(JSON.parse(t).log);}refresh();}
+  const m=document.getElementById('msg');m.textContent=said(r.status,t);m.className=r.status<300?'':'unavail';if(r.status===202){openLog(JSON.parse(t).log);}refresh();}
+// What a write answered, in words: a started landing, the daemon's own sentence, or its refusal.
+const said=(status,text)=>status===202?'landing started; its log is open below':status<300?text:`refused (${status}): ${text}`;
+// Cancelling sends SIGTERM to a landing, so it asks first and names the PR.
+function cancelRun(pid,pr){if(confirm(`cancel the landing of #${pr}?`))post('/api/cancel',{pid});}
 async function panel(id,path,render){const el=document.getElementById(id);try{const r=await fetch(path);const b=await r.json();
   el.innerHTML=b.unavailable?`<span class="unavail">unavailable: ${esc(b.unavailable)}</span>`:render(b);}catch(e){el.innerHTML=`<span class="unavail">unavailable: ${esc(e)}</span>`;}}
 const base=p=>p.split('/').pop();
@@ -140,7 +144,7 @@ function inflight(b){lastInflight=b;const held=b.runs.filter(r=>r.locks.length);
   landRuns=b.runs.filter(r=>r.kind==='land'&&r.log).map(r=>({name:base(r.log),pr:r.pr,title:r.title}));renderTabs();
   let s=queue(b)+'<h2>Locks, landings and deploys in flight</h2>'+`<p>Locks:${!b.locks_watched.length?'<span class="unavail">no lock files found</span>':held.length?held.map(r=>`<code>${esc(r.locks.join(' '))}</code> pid ${r.pid}, ${dur(r.elapsed_s)}`).join('; '):`<span class="clear">free</span> <span class="mute">(${b.locks_watched.length} watched)</span>`}</p>`;
   if(!b.runs.length)return s+'<p class="mute">nothing in flight</p>';
-  return s+'<table><tr><th>kind</th><th>PR / tag</th><th>pid</th><th>elapsed</th><th>locks</th><th>process</th><th></th></tr>'+b.runs.map(r=>`<tr><td>${esc(r.kind)}</td><td class="w">${r.pr?prLink(r.pr)+(r.title?`<br><span class="mute">${esc(r.title)}</span>`:''):esc(r.tag)}</td><td data-l="pid">${r.pid}</td><td class="t" data-l="elapsed">${dur(r.elapsed_s)}</td><td>${esc(r.locks.join(' '))}${r.waiting_on.length?`<span class="mute">waiting on ${esc(r.waiting_on.join(' '))}</span>`:''}</td><td class="t"><code title="${esc(r.args)}">${esc(procName(r.args))}</code>${r.log?`<br><span class="mute" title="${esc(r.log)}">${esc(base(r.log))}</span>`:''}</td><td class="t">${r.kind==='land'&&r.log?`<button onclick="openLog('${esc(base(r.log))}')">log</button> `:''}${r.kind==='land'?`<button class="danger" onclick="post('/api/cancel',{pid:${r.pid}})">cancel</button>`:''}</td></tr>`).join('')+'</table>';}
+  return s+'<table><tr><th>kind</th><th>PR / tag</th><th>pid</th><th>elapsed</th><th>locks</th><th>process</th><th></th></tr>'+b.runs.map(r=>`<tr><td>${esc(r.kind)}</td><td class="w">${r.pr?prLink(r.pr)+(r.title?`<br><span class="mute">${esc(r.title)}</span>`:''):esc(r.tag)}</td><td data-l="pid">${r.pid}</td><td class="t" data-l="elapsed">${dur(r.elapsed_s)}</td><td>${esc(r.locks.join(' '))}${r.waiting_on.length?`<span class="mute">waiting on ${esc(r.waiting_on.join(' '))}</span>`:''}</td><td class="t"><code title="${esc(r.args)}">${esc(procName(r.args))}</code>${r.log?`<br><span class="mute" title="${esc(r.log)}">${esc(base(r.log))}</span>`:''}</td><td class="t">${r.kind==='land'&&r.log?`<button onclick="openLog('${esc(base(r.log))}')">log</button> `:''}${r.kind==='land'?`<button class="danger" onclick="cancelRun(${r.pid},'${esc(r.pr)}')">cancel</button>`:''}</td></tr>`).join('')+'</table>';}
 // Whether the finished list is hidden or expanded is a per-browser preference. Storage can be
 // blocked, so every read and write is guarded and the defaults stand in.
 const FIN_SHOWN=5,FIN_KEY='deploy-ui:finished';

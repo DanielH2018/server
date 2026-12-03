@@ -434,3 +434,28 @@ def test_the_hold_and_master_ci_show_as_gauges_and_a_failed_read_says_so_is_flag
     html = page_eval(f"gateGauges({json.dumps(unread)})")
     assert 'title="curl: (7)">not read</span>' in html
     assert '<span class="chip tone-ok">green</span>' in html
+
+
+def test_a_cancel_asks_first_and_posts_only_on_a_yes_is_flagged():
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Writes
+    posted = (
+        "(() => {{ const sent = []; globalThis.post = (path, body) => sent.push([path, body]);"
+        " globalThis.confirm = text => (sent.push(text), {answer});"
+        " cancelRun(4321, '1543'); return sent; }})()"
+    )
+    asked = "cancel the landing of #1543?"
+    assert page_eval(posted.format(answer="false")) == [asked]
+    assert page_eval(posted.format(answer="true")) == [
+        asked,
+        ["/api/cancel", {"pid": 4321}],
+    ]
+
+
+def test_a_write_answer_reads_as_words_not_a_status_and_json_is_clean():
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Writes
+    answers = "[said(202, '{}'), said(200, 'sent SIGTERM to 7'), said(409, 'busy')]"
+    assert page_eval(answers) == [
+        "landing started; its log is open below",
+        "sent SIGTERM to 7",
+        "refused (409): busy",
+    ]

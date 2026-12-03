@@ -413,6 +413,12 @@ Any other landing under the hold merges and ends `deploy-failed` with cause `pro
 (`scripts/deploy_tools/tests/promote/test_promote_land_wait.py::test_a_hold_set_before_the_merge_ends_the_wait_at_the_first_poll`).
 The hold is cleared with `gh variable set DEPLOY_HOLD --body none`, never from this page.
 
+The page asks before it cancels a landing, naming the PR, as it does before a game action
+(`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_cancel_asks_first_and_posts_only_on_a_yes_is_flagged`).
+It shows a write's answer in words: a started landing, the daemon's own sentence, or
+`refused (<status>): <reason>` in red
+(`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_write_answer_reads_as_words_not_a_status_and_json_is_clean`).
+
 Log names carry a `mkstemp` suffix as well as the second-granular timestamp
 (`hosts/components/deploy-ui/tests/test_deploy_ui_writes.py::test_spawn_logged_never_takes_a_name_already_on_disk`). Two landings in
 one second used to name the same file, and the second open truncated a log the first process
