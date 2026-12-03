@@ -11,7 +11,7 @@
 # digest-only pin slips its regex and would age forever with no update signal, which
 # CI's Renovate extract check refuses. A bump never merges itself: renovate.json
 # turns automerge off for every role the auto-deploy denylist holds, this one included.
-tdarr_k8s_image: ghcr.io/haveagitgat/tdarr:3.08.00@sha256:84743e5ae433a5b49cb463b2dff2679eb02f0cac24fb88c830f49bf8aa9f1c04
+tdarr_k8s_image: ghcr.io/haveagitgat/tdarr:3.11.00@sha256:c6af95b1f9392d0590fbc7a0ff97f6c208ca1f3e5cc770d0c6fec5785c23caf9
 
 # Read as Flux's health-check timeout and by progressDeadlineSeconds, so the two cannot drift.
 # A literal `manifests_rollout_timeout`: the renderer reads a Flux timeout only from a literal role
