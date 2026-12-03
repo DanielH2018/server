@@ -65,16 +65,8 @@ DOCS_MENTIONS_RESOLVE = Census(
     must_find=frozenset({"CLAUDE.md"}),
     allow=MappingProxyType(
         {
-            "k8s/roles/homepage/templates/config/services.yaml.j2": _REPOINT
-            + "restarts homepage.",
-            "k8s/roles/longhorn/files/patches/longhorn-storageclass.yaml": _REPOINT
-            + "changes the longhorn StorageClass patch.",
             "k8s/roles/node-exporter/files/iscsi-sessions.sh": _REPOINT
             + "restarts node-exporter on every node.",
-            "k8s/roles/registry/templates/verify/job.yaml.j2": _REPOINT
-            + "re-runs registry-verify.",
-            "k8s/roles/registry/templates/networkpolicy.yaml.j2": _REPOINT
-            + "re-runs registry-verify.",
             "hosts/components/gh-quota/files/gh_quota_cli.py": _REPOINT
             + "rebuilds the daniel-box and daniel-server packages.",
             "hosts/components/gh-quota/files/gh_quota.py": _REPOINT

@@ -10,7 +10,7 @@
 # surgery: parameters are immutable, so changing one means deleting and recreating the class.
 #
 # Everything else is verbatim from longhorn v1.13.0 deploy/longhorn.yaml. Keep it verbatim on a
-# version bump (docs/longhorn-upgrade.md, step 2), and do NOT paste numberOfReplicas back in:
+# version bump (docs/recovery/upgrades/longhorn-upgrade.md, step 2), and do NOT paste numberOfReplicas back in:
 # tests/longhorn/test_longhorn_storageclass.py fails if it reappears.
 #
 # DECIDED: this ConfigMap patch is the only home of the class text. The class file that used to
