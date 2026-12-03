@@ -30,6 +30,7 @@ from deploy_tools.land_lib.core.queue_state import (
     Asks,
     Barred,
     Clears,
+    Drop,
     Fact,
     Grant,
     Keep,
@@ -54,8 +55,9 @@ def _asked(
     places: tuple[Place, ...] = (),
     ahead: tuple[str, ...] | None = ("10", "11"),
     jobs: int | None = 0,
+    **read,
 ) -> list[Grant]:
-    queue = QueueState(me, Asks.NEXT, places, ahead=ahead, jobs=jobs)
+    queue = QueueState(me, Asks.NEXT, places, ahead=ahead, jobs=jobs, **read)
     return queue_machine.schedule(queue)
 
 
@@ -97,6 +99,14 @@ def test_no_other_landing_is_granted_next(grants):
     assert grants == []
 
 
+def test_a_granted_landing_drops_its_run_only_once_the_holder_publishes_another_commit():
+    assert _asked(run_on="c1", tip="c2") == [Drop()]
+    assert _asked(run_on="c1", tip="c1") == []
+    # The holder publishes no commit when its batch turns red, and when it has merged.
+    assert _asked(run_on="c1", tip="", ahead=()) == []
+    assert _asked(run_on="c1", ahead=None) == [Read(Fact.AHEAD)]
+
+
 def _holder(**read) -> list[Grant]:
     return queue_machine.schedule(
         QueueState(replace(ME, kind=None), Asks.MEMBERS, **read)
@@ -135,6 +145,7 @@ RESTACKED = "a holder stacked again, because master had moved off its run's tip"
 OVER_CAP = "a draft waited for the jobs in flight to fit under the cap"
 RED_AHEAD = "the batch ahead of a started run was red"
 NEXT_BARRED = "the landing that holds the next grant asked to merge, and was barred"
+DROPPED = "a landing dropped the run it started on a red batch, before its turn"
 
 Schedule = Callable[[QueueState], list[Grant]]
 Tree = frozenset[str]
@@ -156,16 +167,29 @@ class Batch:
         merges_on: Master as the holder read it when it formed or kept the batch. The batch
             merges under its label only while master is still that
             (`stale_base.batch_tested`).
+        own_run: Once the run is red, the tree the holder's own run tests, which it publishes
+            in place of the batch's tip. None for a batch of the holder's PR alone, whose red
+            run is the holder's own.
     """
 
     prs: tuple[str, ...]
     on: Tree
     green: bool | None = None
     merges_on: Tree = frozenset()
+    own_run: Tree | None = None
 
     @property
     def tip(self) -> Tree:
         return self.on | set(self.prs)
+
+    @property
+    def published(self) -> tuple[tuple[str, ...], Tree] | None:
+        """The PRs and the tree of the tip its holder publishes, or None for none."""
+        if self.green is not False:
+            return self.prs, self.tip
+        if self.own_run is None:
+            return None
+        return (self.prs[0],), self.own_run
 
 
 @dataclass
@@ -185,6 +209,8 @@ class Pipeline:
     untested_merges: int = 0
     next_merges: int = 0
     over_cap_starts: int = 0
+    held_on_red: int = 0
+    red_tips: set[Tree] = field(default_factory=set)
 
     def _records(self, batch: Batch) -> None:
         """What a green run's gate records: the tree after each PR of the batch."""
@@ -199,22 +225,41 @@ class Pipeline:
         return tuple(g.place.pr for g in grants if isinstance(g, Stack))
 
     def poll(self, me: Place) -> None:
-        """A waiting draft asks for the turn's `next` grant, as `batch.start_ahead` does."""
-        if self.holder is None or self.next_holder is not None:
+        """A waiting draft asks for the turn's `next` grant, as `batch.start_ahead` does.
+
+        The landing that holds the grant with a run asks too, and drops the run on a `Drop`.
+        """
+        if self.holder is None or self.next_holder not in (None, me):
             return
-        # A holder publishes its batch's tip from the run's start until the run is red.
-        ahead = self.batch.prs if self.batch and self.batch.green is not False else ()
+        assert self.batch is not None
+        published = self.batch.published
+        ahead, tip = published if published else ((), None)
         others = tuple(p for p in self.waiting if p != me)
-        queue = QueueState(me, Asks.NEXT, others, ahead=ahead, jobs=self.jobs)
+        queue = QueueState(
+            me,
+            Asks.NEXT,
+            others,
+            ahead=ahead,
+            tip=_id(tip) if tip else "",
+            jobs=self.jobs,
+        )
+        if self.ahead_run:
+            on = self.ahead_run.on
+            if self.schedule(replace(queue, run_on=_id(on))) != [Drop()]:
+                if on in self.red_tips and tip not in (None, on):
+                    self.held_on_red += 1
+                return
+            self.next_holder = self.ahead_run = None
+            self.record(DROPPED)
         if self.schedule(queue) != [Next()]:
             if ahead and self.jobs > ROOM:
                 self.record(OVER_CAP)
             return
         if not invariants.run_fits_under_the_cap(self.jobs, RUN_PEAK_JOBS, JOB_CAP):
             self.over_cap_starts += 1
-        assert self.batch is not None
+        assert tip is not None
         prs = (me.pr, *self._members(me, QueueState(me, Asks.MEMBERS, ahead=ahead)))
-        self.next_holder, self.ahead_run = me, Batch(prs, self.batch.tip)
+        self.next_holder, self.ahead_run = me, Batch(prs, tip)
         self.record(STARTED)
 
     def take(self) -> None:
@@ -246,7 +291,12 @@ class Pipeline:
         self.batch.green = green
         if green:
             self._records(self.batch)
-        elif self.ahead_run:
+            return
+        self.red_tips.add(self.batch.tip)
+        if len(self.batch.prs) > 1:
+            assert self.holder is not None
+            self.batch.own_run = self.master | {self.holder.pr}
+        if self.ahead_run:
             self.record(RED_AHEAD)
 
     def next_holder_asks_to_merge(self) -> None:
@@ -341,8 +391,12 @@ class NextGrant(RuleBasedStateMachine):
 
     @precondition(lambda self: self.queue.batch and self.queue.batch.green is None)
     @rule()
-    def the_holders_run_ends_red_and_it_gives_the_turn_up(self):
+    def the_holders_run_ends_red(self):
         self.queue.run_ends(False)
+
+    @precondition(lambda self: self.queue.batch and self.queue.batch.green is False)
+    @rule()
+    def the_holder_of_a_red_batch_gives_the_turn_up(self):
         self.queue.holder = self.queue.batch = None
 
     @precondition(lambda self: self.queue.next_holder is not None)
@@ -366,6 +420,12 @@ class NextGrant(RuleBasedStateMachine):
     @invariant()
     def a_run_starts_under_next_only_while_it_fits_under_the_job_cap(self):
         assert self.queue.over_cap_starts == 0
+
+    @invariant()
+    def no_poll_keeps_a_run_stacked_on_a_red_batch_once_the_holder_tests_another_tip(
+        self,
+    ):
+        assert self.queue.held_on_red == 0
 
 
 TestNextGrant = NextGrant.TestCase
@@ -392,6 +452,12 @@ class StartsARunPastTheJobCap(NextGrant):
     )
 
 
+class KeepsARunStackedOnARedBatch(NextGrant):
+    schedule = _breaks(
+        Asks.NEXT, lambda queue: queue_machine.schedule(replace(queue, tip=""))
+    )
+
+
 class MergesWhileItHoldsNext(NextGrant):
     schedule = _breaks(
         Asks.MERGE,
@@ -401,7 +467,12 @@ class MergesWhileItHoldsNext(NextGrant):
 
 @pytest.mark.parametrize(
     "machine",
-    [KeepsARunWhoseTipMasterMovedOff, StartsARunPastTheJobCap, MergesWhileItHoldsNext],
+    [
+        KeepsARunWhoseTipMasterMovedOff,
+        StartsARunPastTheJobCap,
+        KeepsARunStackedOnARedBatch,
+        MergesWhileItHoldsNext,
+    ],
 )
 def test_the_machine_fails_a_rule_that_breaks_an_invariant(machine):
     with pytest.raises(AssertionError):
@@ -417,4 +488,12 @@ def test_the_generated_queues_reach_every_event():
             seen.add(event)
 
     run_state_machine_as_test(Recording, settings=STEPS)
-    assert seen == {STARTED, KEPT, RESTACKED, OVER_CAP, RED_AHEAD, NEXT_BARRED}
+    assert seen == {
+        STARTED,
+        KEPT,
+        RESTACKED,
+        OVER_CAP,
+        RED_AHEAD,
+        DROPPED,
+        NEXT_BARRED,
+    }

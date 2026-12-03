@@ -179,14 +179,17 @@ def test_blocks_edits_under_docs_assets_generated():
     assert classify("docs/assets/generated/infra-map.svg", REPO) is not None
 
 
-def test_allows_the_one_hand_written_page_under_docs_reference():
-    """`topology.md` is prose that happens to live in the generated tree.
+def test_allows_a_hand_written_page_under_docs_reference(tmp_path):
+    """Protection follows the provenance banner a generator stamps, not the path.
 
-    Protection follows the provenance banner a generator stamps, not the path, so the only
-    page there that nobody generates stays editable. A path-only guard made it uneditable
-    and editing it meant reaching for a bypass — which is how a guard stops being trusted.
+    A prose page in the generated tree stays editable. A path-only guard made such a page
+    uneditable, and editing it meant reaching for a bypass, which is how a guard stops being
+    trusted.
     """
-    assert classify("docs/reference/topology.md", REPO) is None
+    page = tmp_path / "docs" / "reference" / "prose.md"
+    page.parent.mkdir(parents=True)
+    page.write_text("# Prose\n")
+    assert classify("docs/reference/prose.md", str(tmp_path)) is None
 
 
 def test_a_page_that_does_not_exist_yet_stays_guarded(tmp_path):

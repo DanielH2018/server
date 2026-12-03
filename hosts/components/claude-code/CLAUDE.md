@@ -841,7 +841,7 @@ Applying it: a new version of daniel-box's host package, which its updater insta
 
 ## The root helpers: the takeover check and rootq
 
-`docs/claude/claude-code-root-helpers.md` holds both grants. The takeover check
+`docs/claude/claude-tooling.md` holds both grants. The takeover check
 (`claude_code_takeover_check_enabled`) runs a D5 flip PR's dry runs as root on daniel-box.
 rootq reads root-only host state through a sudo line, and the
 agent user reaches it through `homelab-rootq.socket`. Read that page before you change a
