@@ -8,13 +8,14 @@ the most items that were running at one moment.
 Run: uv run pytest scripts/validate/tests/host_cases/test_bootstrap_case_concurrent.py
 """
 
+from _helpers import partial_fake
+from validate.host_package_cases import Cases
 import os
 import re
 import subprocess
 import threading
 import time
 from pathlib import Path
-from types import SimpleNamespace
 from typing import ClassVar
 
 import pytest
@@ -185,7 +186,8 @@ def _run(
     monkeypatch.setattr(FakeContainer, "misbehaving", misbehaving)
     monkeypatch.setattr(FakeContainer, "slow", slow)
     monkeypatch.setattr(case, "Container", FakeContainer)
-    cases = SimpleNamespace(
+    cases = partial_fake(
+        Cases,
         image="img",
         work=tmp_path,
         python="3.12",

@@ -63,6 +63,7 @@ import datetime as dt
 import difflib
 import os
 import re
+from collections.abc import Iterator
 from pathlib import Path
 
 from lib.cli_help import ArgumentParser
@@ -154,7 +155,7 @@ def _tracked_files(root: Path) -> list[str] | None:
     return [p for p in result.stdout.split("\0") if p]
 
 
-def _iter_candidate_files(root: Path):
+def _iter_candidate_files(root: Path) -> Iterator[Path]:
     """Every file under `root`: every tracked file when `root` is a git repo.
 
     Falls back to a pruned walk when `root` is not a repo — a fixture tree under

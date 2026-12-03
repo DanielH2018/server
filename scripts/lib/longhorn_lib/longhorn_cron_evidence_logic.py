@@ -22,6 +22,7 @@ real and neither is urgent, so they must not displace a stale backup from the pu
 """
 
 import re
+from collections.abc import Callable
 from typing import NamedTuple
 
 # Resolves via longhorn_backup_health.py's own sys.path.insert, exactly as the sibling logic
@@ -433,7 +434,7 @@ def cron_state(tag: str, path: str, expected: bool, fired_stamp: str) -> CronSta
 
 
 def check_cron(
-    journal,
+    journal: Callable[[str], list[str] | None],
     window_hours: int,
     cron: CronState,
     now_s: float,

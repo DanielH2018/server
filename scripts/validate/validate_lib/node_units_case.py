@@ -21,7 +21,7 @@ import subprocess
 import sys
 
 from lib.repo_paths import REPO
-from validate.validate_lib.host_container import CaseFailed, Container, expect
+from validate.validate_lib.host_container import CaseRun, CaseFailed, Container, expect
 
 NAME = "start the cluster nodes' release-dependent units on this release"
 NUT_DROPIN = "/usr/lib/systemd/system/nut-monitor.service.d/50-homelab.conf"
@@ -181,7 +181,7 @@ def _netplan_wifi(c: Container) -> None:
     expect(not problems, "; ".join(problems))
 
 
-def run(cases) -> None:
+def run(cases: CaseRun) -> None:
     """Boot a container, run every check, and record the case's verdict on `cases`."""
     c = cases.boot("node-units")
     if c is None:

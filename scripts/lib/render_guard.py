@@ -26,6 +26,7 @@ import copy
 import functools
 import subprocess
 import sys
+from collections.abc import Iterable, Iterator
 from typing import Any, cast
 from pathlib import Path
 
@@ -118,13 +119,14 @@ class StubUndefined(ChainableUndefined):
     def __str__(self) -> str:  # {{ secret }}
         return self._FILL
 
-    def __iter__(self):  # {% for x in undefined %}
+    def __iter__(self) -> Iterator[object]:  # {% for x in undefined %}
         return iter(())
 
-    def __add__(self, other):  # {{ secret | indent(n) }}
+    # Unannotated: jinja2 types Undefined's operators `NoReturn`, so ty rejects any real return.
+    def __add__(self, other: object):  # noqa: ANN204 - {{ secret | indent(n) }}
         return str(self) + str(other)
 
-    def __radd__(self, other):
+    def __radd__(self, other: object):  # noqa: ANN204
         return str(other) + str(self)
 
 
@@ -164,7 +166,9 @@ def dump_numbered(text: str) -> None:
         print(f"  {i:3d}| {line}", file=sys.stderr)
 
 
-def make_env(dirs=(), undefined_cls: type[Undefined] = StubUndefined) -> Environment:
+def make_env(
+    dirs: Iterable[Path | str] = (), undefined_cls: type[Undefined] = StubUndefined
+) -> Environment:
     """The one Jinja Environment factory the render guards and the renderer build on.
 
     Carries the given template dirs on the loader, the stub-undefined class, and the whitespace

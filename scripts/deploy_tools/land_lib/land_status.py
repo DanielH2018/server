@@ -38,8 +38,6 @@ from deploy_tools.land_lib.core.landing_state import State
 from deploy_tools.land_lib.outcome import HINTS, NEXT_LABELS, Next
 from deploy_tools.land_lib.transitions import Progress
 
-# A record left this long ago is not shown, whatever its state.
-WINDOW_S = 24 * 3600
 # A record is a few hundred bytes; a larger file is not one.
 MAX_RECORD_BYTES = 64 * 1024
 _RECORD_NAME = re.compile(r"\d+\.\d+\.state")
@@ -251,7 +249,7 @@ def read_records(directory: Path, now: float) -> Records:
             record = Record.parse(json.loads(raw.decode("utf-8")))
         except KeyError, TypeError, ValueError, AttributeError:
             continue
-        if now - record.since > WINDOW_S:
+        if now - record.since > line.RECORD_KEPT_S:
             continue
         if record.pr not in newest or record.since > newest[record.pr].since:
             newest[record.pr] = record

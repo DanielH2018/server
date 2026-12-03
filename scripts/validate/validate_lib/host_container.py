@@ -11,7 +11,10 @@ import shlex
 import subprocess
 import time
 import sys
+from collections.abc import Callable
+from datetime import datetime
 from pathlib import Path
+from typing import Protocol
 
 from validate.validate_lib.host_fixtures import HOST, HOST_PKG, UPDATER, run_logged
 
@@ -373,3 +376,48 @@ def expect_boot_sysctl(c: Container) -> None:
     """
     problems = boot_sysctl_problems(c.ok(SYSCTL_CAT_CONFIG))
     expect(not problems, "; ".join(problems))
+
+
+type CaseBody = Callable[[], None]
+
+
+class CaseRun(Protocol):
+    """What a case module reads from `host_package_cases.Cases`, which imports every case module."""
+
+    image: str
+    python: str
+    work: Path
+    tools_cache: Path | None
+    k3s_download: bool
+    shard: tuple[int, int] | None
+    passed: list[str]
+    failed: list[str]
+    no_verdict: list[str]
+    case_seconds: dict[str, float]
+    debs: dict[str, Path]
+    versions: dict[str, str]
+    tools: tuple[str, ...]
+
+    def add(self, label: str, deb: Path, name: str | None = None) -> None: ...
+
+    def serving(self, *labels: str, valid_until: datetime | None = None) -> None: ...
+
+    def case(
+        self,
+        container: Container,
+        name: str,
+        body: CaseBody,
+        fetch: bool = True,
+    ) -> None: ...
+
+    def boot(self, label: str, hostname: str = HOST) -> Container | None: ...
+
+    def expect_installed(self, c: Container, updater: str, host: str) -> None: ...
+
+    def expect_reconciled(self, c: Container, updater: str, host: str) -> None: ...
+
+    def upgrade_path(self) -> None: ...
+
+    def cold_install(self) -> None: ...
+
+    def by_hand(self) -> None: ...

@@ -23,6 +23,7 @@ Usage::
 """
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path as _Path
@@ -131,7 +132,7 @@ def snapshot(repo: _Path, days: int, now: datetime) -> Snapshot | None:
     return Snapshot(days=days, lines=lines)
 
 
-def _cells(snaps: list[Snapshot | None], value) -> str:
+def _cells(snaps: list[Snapshot | None], value: Callable[[Snapshot], int]) -> str:
     return " | ".join("—" if s is None else f"{value(s):,}" for s in snaps)
 
 

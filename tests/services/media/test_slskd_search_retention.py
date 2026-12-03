@@ -8,7 +8,8 @@ from _helpers import K8S_ROLES
 from lib import yaml_fast
 from lib.guard_jinja_env import register_ansible_filters
 from lib.k8s_roles import k8s_entries
-from lib.k8s_yaml import make_lookup
+
+from lib.k8s_yaml import install_lookup
 from lib.render_context import render_context
 from lib.render_guard import make_env
 from lib.repo_paths import SHARED_TPL
@@ -23,7 +24,7 @@ def _render(template: str) -> dict:
         strict=True,
     )
     env = make_env([ROLE / "templates", SHARED_TPL])
-    env.globals["lookup"] = make_lookup(ctx)
+    install_lookup(env, ctx)
     register_ansible_filters(env)
     [doc] = [
         d

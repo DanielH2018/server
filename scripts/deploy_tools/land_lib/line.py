@@ -38,7 +38,9 @@ was read, and a reader takes the newest.
 
 The directory also holds each landing's state record (`transitions.py`), `<pr>.<uid>.state`,
 written through the same operations and the same ssh session as a place. The uid in the name
-keeps a landing from ever replacing another user's record, which the sticky bit refuses.
+keeps a landing from ever replacing another user's record, which the sticky bit refuses. Each
+write of a record removes this user's records untouched for `RECORD_KEPT_S`, because the sticky
+bit keeps every other user, the deploy UI's reader included, from removing them.
 """
 
 import inspect
@@ -64,6 +66,8 @@ SPLIT = "split"
 CONFLICT = "conflict"
 # The head a place names when its landing has no draft to stack.
 NO_HEAD = "-"
+# A state record untouched this long is a landing that ended or died, and no reader shows it.
+RECORD_KEPT_S = 24 * 3600
 _SSH_TIMEOUT_S = 30
 
 # One operation on the line, by name: its arguments as strings, its result as text.
@@ -73,7 +77,8 @@ type Line = Callable[..., str]
 def _op(directory: str, op: str, *args: str) -> str:
     """Run one operation on the line kept in `directory`.
 
-    It names nothing but `os`, `time`, `FRESH_S` and `NO_HEAD`, and uses no syntax newer than
+    It names nothing but `os`, `time`, `FRESH_S`, `NO_HEAD` and `RECORD_KEPT_S`, and uses no
+    syntax newer than
     Python 3.10, because `over_ssh` and `turn._POLL` run this source under the turn host's
     own `python3`.
 
@@ -94,7 +99,8 @@ def _op(directory: str, op: str, *args: str) -> str:
     - `answer <pr> <head> <what>` writes `what` into the place, if it still names `head`
       and holds no answer yet or `split`. An empty `what` leaves the place unanswered.
     - `record <pr> <text>` replaces this user's state record for the PR, `<pr>.<uid>.state`,
-      with `text`.
+      with `text`, and removes this user's other records last written more than
+      `RECORD_KEPT_S` ago.
     - `publish <pr> <sha> <pr>...` replaces this user's holder record, `tip.<uid>`, with its
       arguments: the PR whose landing holds the turn, the commit it tests, and the PRs whose
       merges make that commit's tree. `NO_HEAD` for the commit, with no PR after it, says the
@@ -182,6 +188,18 @@ def _op(directory: str, op: str, *args: str) -> str:
 
     if op == "record":
         replace(f"{args[0]}.{os.getuid()}.state", args[1])
+        oldest = time.time() - RECORD_KEPT_S
+        for name in os.listdir(directory):
+            pr, _, rest = name.partition(".")
+            if not number(pr) or rest != f"{os.getuid()}.state":
+                continue
+            try:
+                status = os.lstat(f"{directory}/{name}")
+                if status.st_uid == os.getuid() and status.st_mtime < oldest:
+                    os.unlink(f"{directory}/{name}")
+            except OSError:
+                # Another landing of this user removed it first.
+                continue
         return ""
     if op == "publish":
         replace(f"tip.{os.getuid()}", " ".join(args) + "\n")
@@ -266,6 +284,7 @@ def at_turn_host(hostname: str, directory: Path = DIR) -> Line:
 OP_SOURCE = f"""import os, sys, time
 FRESH_S = {FRESH_S}
 NO_HEAD = {NO_HEAD!r}
+RECORD_KEPT_S = {RECORD_KEPT_S}
 {inspect.getsource(_op)}
 """
 _REMOTE = f"""{OP_SOURCE}

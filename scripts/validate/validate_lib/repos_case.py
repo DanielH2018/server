@@ -27,7 +27,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from validate.validate_lib.host_container import CaseFailed, Container, expect
+from validate.validate_lib.host_container import CaseRun, CaseFailed, Container, expect
 from validate.validate_lib.host_fixtures import HOST_PKG, build, render_fixture
 
 NAME = "install the apt-source components over the files the roles wrote"
@@ -87,7 +87,7 @@ def takeover_problems(
     return problems
 
 
-def _body(cases, c: Container) -> None:
+def _body(cases: CaseRun, c: Container) -> None:
     build_root = cases.work / "build"
     rendered = render_fixture("apt-sources", build_root / "apt-sources")
     expected = {
@@ -130,7 +130,7 @@ def _body(cases, c: Container) -> None:
     expect(not problems, "; ".join(problems))
 
 
-def run(cases) -> None:
+def run(cases: CaseRun) -> None:
     """Boot a container, run the case, and record the verdict on `cases`."""
     c = cases.boot("repos")
     if c is None:

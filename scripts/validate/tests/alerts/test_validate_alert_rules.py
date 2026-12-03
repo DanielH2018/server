@@ -16,7 +16,8 @@ import yaml
 from lib import yaml_fast
 from lib.guard_jinja_env import template_env
 from lib.k8s_roles import k8s_entries
-from lib.k8s_yaml import make_lookup
+
+from lib.k8s_yaml import install_lookup
 from lib.render_context import render_context
 from lib.render_guard import render_or_error
 from lib.repo_paths import REPO
@@ -243,7 +244,7 @@ def test_a_template_with_its_raw_blocks_removed_does_not_render(tmp_path):
         overrides={"container_item": k8s_entries()[alert_rules.ROLE]},
     )
     env = template_env(tmp_path)
-    env.globals["lookup"] = make_lookup(ctx)
+    install_lookup(env, ctx)
 
     rendered, err = render_or_error(env, stripped.name, ctx)
 

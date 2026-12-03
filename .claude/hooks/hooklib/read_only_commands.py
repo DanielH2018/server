@@ -18,7 +18,9 @@ None for a read.
 
 import os
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Collection, Iterable
+
+type Check = Callable[[list[str]], str | None]
 
 # `GIT_PAGER`, `LD_PRELOAD`, `BASH_ENV` and many more variables run a command they name.
 SAFE_ASSIGNMENTS = frozenset(
@@ -33,21 +35,24 @@ SHELLS = frozenset(
 )
 
 
-def _short_letters(args):
-    letters = set()
+def _short_letters(args: list[str]) -> set[str]:
+    letters: set[str] = set()
     for arg in args:
         if arg.startswith("-") and not arg.startswith("--") and len(arg) > 1:
             letters.update(arg[1:])
     return letters
 
 
-def _long_keys(args):
+def _long_keys(args: list[str]) -> set[str]:
     return {a.split("=", 1)[0] for a in args if a.startswith("--")}
 
 
-def _positionals(args, value_flags=frozenset()):
+def _positionals(
+    args: list[str], value_flags: Collection[str] = frozenset()
+) -> list[str]:
     """The arguments that are not flags, skipping the value of each flag in `value_flags`."""
-    out, i = [], 0
+    out: list[str] = []
+    i = 0
     while i < len(args):
         arg = args[i]
         if arg == "--":
@@ -61,10 +66,10 @@ def _positionals(args, value_flags=frozenset()):
     return out
 
 
-def _flags(denied_short="", denied_long=()):
+def _flags(denied_short: str = "", denied_long: Iterable[str] = ()) -> Check:
     """A check that refuses any of the given short letters or long options."""
 
-    def check(args):
+    def check(args: list[str]) -> str | None:
         short = set(denied_short) & _short_letters(args)
         long = set(denied_long) & _long_keys(args)
         if short or long:
@@ -75,12 +80,14 @@ def _flags(denied_short="", denied_long=()):
     return check
 
 
-def _allowed(_args):
+def _allowed(_args: list[str]) -> None:
     return None
 
 
-def _first_positional_in(allowed, value_flags=frozenset()):
-    def check(args):
+def _first_positional_in(
+    allowed: Collection[str], value_flags: Collection[str] = frozenset()
+) -> Check:
+    def check(args: list[str]) -> str | None:
         found = _positionals(args, value_flags)
         verb = found[0] if found else ""
         return None if verb in allowed else f"runs subcommand `{verb}`"
@@ -88,7 +95,7 @@ def _first_positional_in(allowed, value_flags=frozenset()):
     return check
 
 
-def _find(args):
+def _find(args: list[str]) -> str | None:
     writers = {
         "-exec",
         "-execdir",
@@ -104,7 +111,7 @@ def _find(args):
     return f"passes `{sorted(hit)[0]}`" if hit else None
 
 
-def _uniq(args):
+def _uniq(args: list[str]) -> str | None:
     # `uniq IN OUT` writes OUT.
     return (
         "names an output file"
@@ -113,7 +120,7 @@ def _uniq(args):
     )
 
 
-def _curl(args):
+def _curl(args: list[str]) -> str | None:
     problem = _flags(
         "oOTdFKcD",
         (
@@ -161,7 +168,7 @@ _SED_WRITE = re.compile(
 )
 
 
-def _sed(args):
+def _sed(args: list[str]) -> str | None:
     problem = _flags("if", ("--in-place", "--file"))(args)
     if problem:
         return problem
@@ -183,7 +190,7 @@ _AWK_WRITE = re.compile(
 )
 
 
-def _awk(args):
+def _awk(args: list[str]) -> str | None:
     problem = _flags("ifE", ("--include", "--file", "--exec", "--load"))(args)
     if problem:
         return problem
@@ -224,7 +231,7 @@ _KUBECTL_VALUE_FLAGS = frozenset(
 )
 
 
-def _kubectl(args):
+def _kubectl(args: list[str]) -> str | None:
     identity = {
         "--kubeconfig",
         "--token",
@@ -269,7 +276,7 @@ _DOCKER_READS = frozenset(
 )
 
 
-def _docker(args):
+def _docker(args: list[str]) -> str | None:
     found = _positionals(
         args, {"-H", "--host", "--context", "-f", "--filter", "--format"}
     )
@@ -284,7 +291,7 @@ def _docker(args):
     return f"runs `docker {found[0] if found else ''}`"
 
 
-def _ip(args):
+def _ip(args: list[str]) -> str | None:
     writers = {
         "add",
         "del",
@@ -300,8 +307,8 @@ def _ip(args):
     return f"runs `ip … {sorted(hit)[0]}`" if hit else None
 
 
-def _tee_check(is_scratch):
-    def check(args):
+def _tee_check(is_scratch: Callable[[str], bool]) -> Check:
+    def check(args: list[str]) -> str | None:
         for target in _positionals(args):
             if not is_scratch(target):
                 return f"tees into `{target}`"
@@ -310,9 +317,9 @@ def _tee_check(is_scratch):
     return check
 
 
-def _ghread_check(is_scratch):
+def _ghread_check(is_scratch: Callable[[str], bool]) -> Check:
     # `--out` is ghread's one write; its /tmp confinement lives outside this repo.
-    def check(args):
+    def check(args: list[str]) -> str | None:
         for i, arg in enumerate(args):
             if arg == "--out":
                 target = args[i + 1] if i + 1 < len(args) else ""
@@ -337,7 +344,9 @@ READ_SCRIPTS = {
 }
 
 
-def script_problem(script, args, repo_root, own_checkout):
+def script_problem(
+    script: str, args: list[str], repo_root: str, own_checkout: str
+) -> str | None:
     """Why running the Python file `script` with `args` writes, or None."""
     path = os.path.realpath(os.path.join(repo_root, script))
     for rel, subcommands in READ_SCRIPTS.items():
@@ -354,7 +363,7 @@ def script_problem(script, args, repo_root, own_checkout):
     return f"runs `{script}`, which is not a known read-only script"
 
 
-def checks(is_scratch):
+def checks(is_scratch: Callable[[str], bool]) -> dict[str, Check]:
     """Command name -> its check. A command absent from the mapping is not a read."""
     # rootq and rootq-socket take only reading verbs: `homelab_rootq.py:COMMANDS` and `TIER1`.
     plain = (
@@ -365,9 +374,7 @@ def checks(is_scratch):
         "lscpu lsblk which type date printenv ss netstat dig nslookup host ping traceroute "
         "tracepath getent cd : rootq rootq-socket"
     ).split()
-    table: dict[str, Callable[[list[str]], str | None]] = {
-        name: _allowed for name in plain
-    }
+    table: dict[str, Check] = {name: _allowed for name in plain}
     table.update(
         {
             "find": _find,

@@ -14,7 +14,7 @@ the parsed list).
 """
 
 import sys
-from collections.abc import Callable, Container
+from collections.abc import Callable, Container, Iterable
 from pathlib import Path
 
 import yaml
@@ -29,7 +29,7 @@ from lib.render_guard import dump_numbered
 COMPONENT_SERVICES = REPO / "hosts" / "components" / "pi-compose" / "services"
 
 
-def _unescaped_dollars(value) -> list[str]:
+def _unescaped_dollars(value: object) -> list[str]:
     """Return the items in `value` containing a `$` that is not doubled as `$$`.
 
     Dropping every `$$` first means an escaped `$$(...)` leaves no `$` behind, while a lone
@@ -39,7 +39,7 @@ def _unescaped_dollars(value) -> list[str]:
     return [s for s in items if isinstance(s, str) and "$" in s.replace("$$", "")]
 
 
-def find_dollar_escape_bugs(docs) -> list[tuple[str, str, str]]:
+def find_dollar_escape_bugs(docs: Iterable[object]) -> list[tuple[str, str, str]]:
     """Return (service, key, snippet) for every shell-bearing key holding an un-doubled `$`.
 
     Checks `command`, `entrypoint` and `healthcheck.test`. Docker Compose interpolates `$VAR`
@@ -67,7 +67,7 @@ def find_dollar_escape_bugs(docs) -> list[tuple[str, str, str]]:
     return bugs
 
 
-def find_watchtower_label_bugs(docs) -> list[tuple[str, str]]:
+def find_watchtower_label_bugs(docs: Iterable[object]) -> list[tuple[str, str]]:
     """Return (service, label) for every LIST-form watchtower label written without an ``=``.
 
     Docker splits a list-item label on the first ``=`` only, so a ``:``-separated watchtower
@@ -122,7 +122,7 @@ IMAGE_DIGEST_EXEMPT: dict = {}
 
 
 def find_undigested_images(
-    docs, exempt: Container[str] = frozenset()
+    docs: Iterable[object], exempt: Container[str] = frozenset()
 ) -> list[tuple[str, str]]:
     """Return (service, image) for every compose image pinned by tag with no ``@sha256:`` digest.
 
@@ -151,7 +151,7 @@ def find_undigested_images(
 
 
 def _services_lacking(
-    hardened: Callable[[dict], bool], docs, exempt: Container[str]
+    hardened: Callable[[dict], bool], docs: Iterable[object], exempt: Container[str]
 ) -> list:
     """Names of the services in `docs` whose spec fails `hardened` and are not in `exempt`."""
     lacking = []
@@ -172,7 +172,9 @@ def _cap_drops_all(spec: dict) -> bool:
     )
 
 
-def find_missing_cap_drop(docs, exempt: Container[str] = frozenset()) -> list:
+def find_missing_cap_drop(
+    docs: Iterable[object], exempt: Container[str] = frozenset()
+) -> list:
     """Return service names that do NOT ``cap_drop: [ALL]`` and aren't in ``exempt``.
 
     Drop-all is the hardening baseline, with minimal caps added back after it. A service that
@@ -189,7 +191,9 @@ def _sets_no_new_privileges(spec: dict) -> bool:
     )
 
 
-def find_missing_no_new_privileges(docs, exempt: Container[str] = frozenset()) -> list:
+def find_missing_no_new_privileges(
+    docs: Iterable[object], exempt: Container[str] = frozenset()
+) -> list:
     """Return service names that do NOT set ``security_opt: [no-new-privileges:true]``.
 
     Excludes anything in ``exempt``. This is the companion baseline to ``cap_drop: [ALL]`` — it

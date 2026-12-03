@@ -1,6 +1,7 @@
 """The value rows whose docs are a host component's `CLAUDE.md`, a rule or a skill."""
 
 from docs.fragment_readers import module_constant
+from lib.json_types import as_object
 from docs.doc_values_lib.readers import (
     CARDINALS,
     ORDINALS,
@@ -131,7 +132,10 @@ VALUES = rows(
                 _RENOVATE_SKILL,
                 r"which soak\s+(\d+) day \(",
                 lambda module: one(
-                    module_constant(module, "FAST_DIGEST_SOAK_DAYS").values(),
+                    as_object(
+                        module_constant(module, "FAST_DIGEST_SOAK_DAYS"),
+                        "FAST_DIGEST_SOAK_DAYS",
+                    ).values(),
                     "fast soak",
                 ),
             ),

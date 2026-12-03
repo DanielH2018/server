@@ -146,14 +146,20 @@ def test_the_line_is_a_sticky_directory_every_user_can_write_whatever_the_umask(
     assert (tmp_path / "line").stat().st_mode & 0o7777 == 0o1777
 
 
-def test_every_user_can_read_a_place_whatever_the_writers_umask(the_line, tmp_path):
+def test_every_user_can_read_a_place_and_a_record_whatever_the_writers_umask(
+    the_line, tmp_path
+):
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
     old = os.umask(0o077)
     try:
         the_line("join", "7", HEAD, "1")
         the_line("answer", "7", HEAD, line.SPLIT)
+        the_line("record", "7", '{"state": "queued"}')
     finally:
         os.umask(old)
     assert (tmp_path / "line" / "7").stat().st_mode & 0o777 == 0o644
+    record = tmp_path / "line" / f"7.{os.getuid()}.state"
+    assert record.stat().st_mode & 0o777 == 0o644
 
 
 # A superscript two passes `str.isdigit`, and `int()` refuses it.
@@ -199,6 +205,27 @@ def test_a_state_record_replaces_this_users_last_one_and_takes_no_place(
     assert _waiting(the_line) == [f"7 {HEAD} 1"]
     assert sorted(os.listdir(tmp_path / "line")) == sorted(
         ["7", mine.name, theirs.name]
+    )
+
+
+def test_a_record_removes_this_users_records_left_over_a_day_ago_and_nothing_else(
+    the_line, tmp_path
+):
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    lines, uid = tmp_path / "line", os.getuid()
+    the_line("join", "7", HEAD, "1")
+    the_line("publish", "7", HEAD, "7")
+    the_line("record", "5", "{}")
+    the_line("record", "6", "{}")
+    # The name another user's record has; the sticky bit keeps this user from removing it.
+    theirs = lines / f"4.{uid + 1}.state"
+    theirs.write_text("{}")
+    left = (lines / f"6.{uid}.state").stat().st_mtime - line.RECORD_KEPT_S - 60
+    for name in (f"5.{uid}.state", "7", f"tip.{uid}", theirs.name):
+        os.utime(lines / name, (left, left))
+    the_line("record", "8", "{}")
+    assert sorted(os.listdir(lines)) == sorted(
+        ["7", f"tip.{uid}", theirs.name, f"6.{uid}.state", f"8.{uid}.state"]
     )
 
 

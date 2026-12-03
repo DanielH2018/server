@@ -132,8 +132,18 @@ def _imports_at_module_scope(tree):
     for node in tree.body:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             continue
+        if isinstance(node, ast.If) and _is_type_checking(node.test):
+            names += [name for child in node.orelse for name in _imports(child)]
+            continue
         names += _imports(node)
     return names
+
+
+def _is_type_checking(test):
+    """Whether `test` is `TYPE_CHECKING` or `typing.TYPE_CHECKING`, which is False at runtime."""
+    return (isinstance(test, ast.Name) and test.id == "TYPE_CHECKING") or (
+        isinstance(test, ast.Attribute) and test.attr == "TYPE_CHECKING"
+    )
 
 
 def _line_of(func, name):

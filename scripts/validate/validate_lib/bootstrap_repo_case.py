@@ -39,7 +39,13 @@ from validate.validate_lib.bootstrap_case import (
     install_apt_shim,
     simulation_problems,
 )
-from validate.validate_lib.host_container import PORT, CaseFailed, Container, expect
+from validate.validate_lib.host_container import (
+    CaseRun,
+    PORT,
+    CaseFailed,
+    Container,
+    expect,
+)
 from validate.validate_lib.host_fixtures import TEST_KEYRING
 
 HOST = "daniel-pi"
@@ -130,7 +136,7 @@ def apt_problems(host: str, calls: str, stdout: str) -> list[str]:
     return problems + simulation_problems(host, stdout)
 
 
-def _body(cases, c: Container, scratch: Path) -> None:
+def _body(cases: CaseRun, c: Container, scratch: Path) -> None:
     expect(bool(cases.tools), "the head build holds no homelab-tools to serve")
     cases.serving("updater-head", "pi-head", *cases.tools)
     keyring = cases.work / "repo" / TEST_KEYRING
@@ -146,7 +152,7 @@ def _body(cases, c: Container, scratch: Path) -> None:
     expect(not problems, "; ".join(problems))
 
 
-def run(cases) -> None:
+def run(cases: CaseRun) -> None:
     """Run the repository case, and record its verdict on `cases`."""
     scratch = cases.work / "bootstrap-repo"
     shutil.rmtree(scratch, ignore_errors=True)

@@ -148,7 +148,9 @@ def lint_deb(deb: Path) -> list[str]:
     return problems
 
 
-def fetch_tools(render: Path, cache: Path, opener=None) -> list[str]:
+def fetch_tools(
+    render: Path, cache: Path, opener: Callable[..., object] | None = None
+) -> list[str]:
     """Fetch, verify and place the binaries of every `tools.json` tree under `render`.
 
     Returns one `[FAIL]` line per tree whose pins did not verify, and stops at the first tree

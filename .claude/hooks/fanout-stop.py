@@ -78,6 +78,7 @@ import json
 import re
 import sys
 from pathlib import Path
+from typing import IO
 
 from _hook_common import HookEvent, read_payload, tagged
 
@@ -234,7 +235,7 @@ def decide(event: HookEvent) -> str | None:
     )
 
 
-def main(stdin=sys.stdin, stdout=sys.stdout) -> int:
+def main(stdin: IO[str] = sys.stdin, stdout: IO[str] = sys.stdout) -> int:
     event = read_payload(stdin)
     if event is None:
         return 0

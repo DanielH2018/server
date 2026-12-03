@@ -23,7 +23,7 @@ import sys
 
 from validate.validate_lib.bootstrap_case import SCRIPT, output_problems, script_value
 from validate.validate_lib.bootstrap_repo_case import rewrite
-from validate.validate_lib.host_container import CaseFailed, Container, expect
+from validate.validate_lib.host_container import CaseRun, CaseFailed, Container, expect
 
 HOST = "daniel-pi"
 NAME = "step 3 installs age on an image with none"
@@ -69,7 +69,7 @@ def expect_age_from_apt(c: Container, python: str) -> None:
         expect(not problems, "; ".join(problems))
 
 
-def run(cases) -> None:
+def run(cases: CaseRun) -> None:
     """Run the case, and record its verdict on `cases`."""
     scratch = cases.work / "bootstrap-age"
     shutil.rmtree(scratch, ignore_errors=True)

@@ -35,11 +35,14 @@ rendering a job without it.
 prefixed with the filter's name.
 """
 
+from collections.abc import Mapping, Sequence
+from typing import Any
+
 _REQUIRED = ("job",)
 _OPTIONAL = ("port", "service", "path", "interval", "params")
 
 
-def _items(entry):
+def _items(entry: Mapping[str, Any]) -> list[dict[str, Any]]:
     """The entry's `metrics` items, each checked for keys. Raises ValueError on a bad one."""
     items = entry.get("metrics") or []
     if not isinstance(items, list):
@@ -75,7 +78,7 @@ def _items(entry):
     return items
 
 
-def _port(entry, item):
+def _port(entry: Mapping[str, Any], item: Mapping[str, Any]) -> int:
     port = item.get("port", entry.get("port"))
     if port is None:
         raise ValueError(
@@ -85,7 +88,9 @@ def _port(entry, item):
     return int(port)
 
 
-def scrape_jobs(containers_list, namespace):
+def scrape_jobs(
+    containers_list: Sequence[Mapping[str, Any]] | None, namespace: str
+) -> list[dict[str, Any]]:
     """One plain scrape job per `metrics` item of `containers_list`, in list order.
 
     Each job is a dict with `job`, `target` (`<service>.<namespace>.svc:<port>`) and, when the
@@ -115,7 +120,7 @@ def scrape_jobs(containers_list, namespace):
     return jobs
 
 
-def metrics_port(containers_list, job):
+def metrics_port(containers_list: Sequence[Mapping[str, Any]] | None, job: str) -> int:
     """The port of the `metrics` item named `job`, wherever in `containers_list` it sits.
 
     Looked up by job rather than read off `container_item`, so a template reads the same port
@@ -130,7 +135,7 @@ def metrics_port(containers_list, job):
     raise ValueError(f"no containers_list entry declares a `metrics` job {job!r}")
 
 
-def entry_port(containers_list, name):
+def entry_port(containers_list: Sequence[Mapping[str, Any]] | None, name: str) -> int:
     """The `port` of the `containers_list` entry named `name`.
 
     For a hand-written scrape job whose target is the workload's own UI port, such as

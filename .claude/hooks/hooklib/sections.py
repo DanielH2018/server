@@ -34,7 +34,7 @@ def run_sections(
     """
     results: list[list[str] | None] = [None] * len(probes)
 
-    def work(i, name, probe):
+    def work(i: int, name: str, probe: Callable[[], list[str]]) -> None:
         try:
             results[i] = probe()
         except subprocess.TimeoutExpired as exc:
@@ -82,7 +82,7 @@ def keep_where[T](
     for i in range(len(items)):
         pending.put(i)
 
-    def work():
+    def work() -> None:
         while True:
             try:
                 i = pending.get_nowait()

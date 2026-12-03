@@ -8,17 +8,17 @@ module is the one definition of the form, which the renderer and its render guar
 built to share, so neither restates it. `docs/deploy/homelab-render.md` is the operator's page.
 """
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 
 STUB_PREFIX = "stub-"
 
 
-def homelab_secret_stub(key) -> str:
+def homelab_secret_stub(key: object) -> str:
     """The stub value of the secret variable `key`: `stub-<key with hyphens>`."""
     return STUB_PREFIX + str(key).replace("_", "-")
 
 
-def homelab_stub_keys(secrets) -> list[str]:
+def homelab_stub_keys(secrets: Iterable[object]) -> list[str]:
     """The sorted secret key names that take a stub, from the parsed `secrets.yml` mapping.
 
     The mapping may be the ciphertext file: only its keys are read. `sops`, SOPS's own
@@ -27,7 +27,9 @@ def homelab_stub_keys(secrets) -> list[str]:
     return sorted(str(key) for key in secrets if key != "sops")
 
 
-def homelab_unstubbed_keys(keys, values) -> list[str]:
+def homelab_unstubbed_keys(
+    keys: Iterable[object], values: Mapping[str, object] | Iterable[object]
+) -> list[str]:
     """The names in `keys` whose value is not exactly its `homelab_secret_stub`.
 
     `values` is either a mapping of name to value, where a missing name counts as unstubbed,

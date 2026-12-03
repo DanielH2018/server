@@ -9,9 +9,9 @@ behaviour — the audit's summary line and verdict, its refusal of a tier with n
 Run: uv run pytest scripts/secrets_mgmt/tests/test_secret_rotation.py
 """
 
+import argparse
 import copy
 import datetime as dt
-from types import SimpleNamespace
 
 from lib import yaml_fast
 
@@ -57,7 +57,7 @@ def test_audit_summary_clean_when_nothing_overdue():
 
 
 def _audit_verdict_args():
-    return SimpleNamespace(
+    return argparse.Namespace(
         verdict=True, check=False, no_derive=True, extra_down=None, all=False
     )
 
@@ -106,7 +106,7 @@ entries:
 
 
 def _audit_check_args():
-    return SimpleNamespace(
+    return argparse.Namespace(
         verdict=False, check=True, no_derive=True, extra_down=None, all=False
     )
 
@@ -137,7 +137,7 @@ def test_audit_verdict_reads_down_on_a_row_whose_tier_has_no_cadence():
 
 
 def _record_args(key: str, last_rotated: str):
-    return SimpleNamespace(key=key, last_rotated=dt.date.fromisoformat(last_rotated))
+    return argparse.Namespace(key=key, last_rotated=dt.date.fromisoformat(last_rotated))
 
 
 def test_record_moves_the_date_backward_and_saves(capsys):

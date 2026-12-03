@@ -513,7 +513,9 @@ def soak(reads: Reads, inputs: Inputs) -> Verdict:
     return verdict
 
 
-def deploy_line(revision: str, services: str, result: str, duration_s=None) -> str:
+def deploy_line(
+    revision: str, services: str, result: str, duration_s: float | None = None
+) -> str:
     """The `event=deploy` line, in `host_lib.deploy_event`'s shape, which this pod cannot import.
 
     `test_flux_soak.py` holds the two byte-identical.

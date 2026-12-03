@@ -31,6 +31,7 @@ filter registration every render guard shares is ``lib.guard_jinja_env``. This m
 import sys
 from collections.abc import Callable
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from lib.guard_jinja_env import template_env
 from lib.k8s_roles import (
@@ -45,7 +46,7 @@ from lib.k8s_roles import (
 from lib.k8s_yaml import (
     find_claim_name_refs,
     find_pvc_names,
-    make_lookup,
+    install_lookup,
     parse_docs,
     yaml_error,
 )
@@ -59,6 +60,9 @@ from validate.validate_lib.k8s_net_rules import (
 )
 from validate.validate_lib.k8s_schema import K8S_SCHEMA_VERSION, NO_SCHEMA, schema_error
 
+if TYPE_CHECKING:
+    from renderer.renderer_lib.cluster import RenderedTag
+
 
 def check_template(role: str, tpl: Path, ctx: dict) -> tuple[str | None, list]:
     """Render one manifest template.
@@ -68,7 +72,7 @@ def check_template(role: str, tpl: Path, ctx: dict) -> tuple[str | None, list]:
     rather than just a pass/fail).
     """
     env = template_env(K8S_ROLES / role / "templates")
-    env.globals["lookup"] = make_lookup(ctx)
+    install_lookup(env, ctx)
     rendered, err = render_or_error(env, tpl.name, ctx)
     if rendered is None:
         return err, []
@@ -87,7 +91,7 @@ def role_names(k8s_roles: Path) -> list[str]:
     return [d.name for d in role_dirs(k8s_roles, exclude=SKIP_ROLES)]
 
 
-def _manifests(rendered) -> list[tuple[str, str]]:
+def _manifests(rendered: "RenderedTag") -> list[tuple[str, str]]:
     """Each file a `RenderedTag` holds, by name, less the `kustomization.yaml` of each directory."""
     from renderer.renderer_lib.bundle import KUSTOMIZATION
 

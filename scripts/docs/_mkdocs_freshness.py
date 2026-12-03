@@ -16,21 +16,26 @@ The footer is appended as Markdown so the theme styles it like the rest of the p
 
 import posixpath
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from lib.doc_freshness import (
+    PageFreshness,
     is_hand_written,
     last_change_dates,
     page_freshness,
     tracked_files,
 )
 
+if TYPE_CHECKING:
+    from mkdocs.config.defaults import MkDocsConfig
+    from mkdocs.structure.pages import Page
+
 TABLE = "reference/freshness.md"  # src_uri of the page reference/freshness.py writes
 
 _state: dict[str, Any] = {}
 
 
-def footer(fresh, table_link: str) -> str:
+def footer(fresh: PageFreshness, table_link: str) -> str:
     """The stamp for one page, as Markdown appended below a rule.
 
     Args:
@@ -50,7 +55,7 @@ def footer(fresh, table_link: str) -> str:
     return '\n\n---\n\n<p class="doc-freshness" markdown>' + " ".join(parts) + "</p>\n"
 
 
-def on_config(config):
+def on_config(config: MkDocsConfig) -> MkDocsConfig:
     repo = Path(config.docs_dir).parent
     _state["repo"] = repo
     _state["tracked"] = tracked_files(repo)
@@ -58,7 +63,7 @@ def on_config(config):
     return config
 
 
-def on_page_markdown(markdown, page, **_kwargs):
+def on_page_markdown(markdown: str, page: Page, **_kwargs: object) -> str:
     rel = f"docs/{page.file.src_uri}"
     if not is_hand_written(rel, markdown):
         return markdown
