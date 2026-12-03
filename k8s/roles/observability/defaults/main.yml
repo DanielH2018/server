@@ -121,22 +121,31 @@ observability_alertmanager_storage: 1Gi
 k8s_claims:
   - name: loki-data
     storage_class: "{{ observability_storage_class }}"
+    no_backup_reason: >-
+      Loki holds prompts, responses and tool output verbatim, which a backup would copy into B2
     size: "{{ observability_loki_storage }}"
     namespace: "{{ k8s_observability_namespace }}"
   - name: prometheus-data
     storage_class: "{{ observability_storage_class }}"
+    no_backup_reason: bulky metric history that scraping regenerates
     size: "{{ observability_prometheus_storage }}"
     namespace: "{{ k8s_observability_namespace }}"
   - name: grafana-data
     storage_class: "{{ observability_storage_class }}"
+    no_backup_reason: >-
+      dashboards and datasources are provisioned from git; the operator declined a backup on
+      2026-08-21
     size: "{{ observability_grafana_storage }}"
     namespace: "{{ k8s_observability_namespace }}"
   - name: tempo-data
     storage_class: "{{ observability_storage_class }}"
+    no_backup_reason: bulky trace history; losing it loses past traces, not function
     size: "{{ observability_tempo_storage }}"
     namespace: "{{ k8s_observability_namespace }}"
   - name: alertmanager-data
     storage_class: "{{ observability_storage_class }}"
+    no_backup_reason: >-
+      silences and the notification log; a rebuild only makes silenced alerts page again
     size: "{{ observability_alertmanager_storage }}"
     namespace: "{{ k8s_observability_namespace }}"
 

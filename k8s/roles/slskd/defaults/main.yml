@@ -68,6 +68,7 @@ slskd_k8s_soularr_mem_request: 64Mi
 k8s_claims:
   - name: "{{ slskd_k8s_claim }}"
     storage_class: "{{ slskd_k8s_storage_class }}"
+    no_backup_reason: transfer history and the mod cache, nothing hard to rebuild
     size: "{{ slskd_k8s_size }}"
 
 render_secrets:
