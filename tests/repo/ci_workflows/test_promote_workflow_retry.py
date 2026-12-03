@@ -299,7 +299,7 @@ def _run_push(workflow, tmp_path, **fakes: str):
         tmp_path / "bin",
         flux=FAKE_FLUX,
         cosign=FAKE_COSIGN,
-        docker="exit 0\n",
+        docker="cat > /dev/null\n",
         sleep="exit 0\n",
     )
     return proc_run(["bash", "-c", _push(workflow)["run"]], env=env, stub_bin=stubs)

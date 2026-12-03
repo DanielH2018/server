@@ -22,8 +22,8 @@
 #   aqi_clear -> the air recovered; if the room is empty and we're not holding, the dirty-air reason
 #                is gone, so stop (presence-occupied keeps it on via the normal path).
 # AQI gates on PM2.5/VOC, NOT CO2 — a filter does nothing for CO2 (that's the window-advisor /
-# Boost-fan job). Not a sanctioned-writer actuator (state/sanctioned_writers.yml governs only the
-# lights + fan), so this drives switch.turn_on/off directly — no mediator script.
+# Boost-fan job). Drives switch.turn_on/off directly, with no mediator script; state/sanctioned_writers.yml
+# lists switch.air_purifier with this automation as its only writer.
 - id: bedroom_air_purifier_presence
   alias: Bedroom air purifier presence
   description: >-
