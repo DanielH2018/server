@@ -166,6 +166,20 @@ EPISODE_FIELDS = {
 EPISODE_FILE_FIELDS = {"id": int, "seriesId": int, "seasonNumber": int, "path": str}
 # The one history event janitorr ages a season by; a season without one is never deleted.
 IMPORT_EVENT = "downloadFolderImported"
+# Sonarr's `EpisodeHistoryEventType` names. A name outside them means sonarr renamed an event,
+# and a renamed import event would leave janitorr selecting nothing.
+EVENT_TYPES = frozenset(
+    {
+        "unknown",
+        "grabbed",
+        "seriesFolderImported",
+        IMPORT_EVENT,
+        "downloadFailed",
+        "episodeFileDeleted",
+        "episodeFileRenamed",
+        "downloadIgnored",
+    }
+)
 
 
 def misfits(what: str, records: list, fields: Mapping[str, type]) -> list[str]:
@@ -201,17 +215,20 @@ def require(found: list[str]) -> None:
         )
 
 
-def first_import(base_url: str, api_key: str, series: list) -> tuple[dict, int, dict]:
+def first_import(
+    base_url: str, api_key: str, series: list
+) -> tuple[dict, int, dict] | None:
     """Find the first season with files whose history holds an import janitorr ages by.
 
     Each season's history is read through the query janitorr sends, in sonarr's order, and
-    the walk stops at the first hit.
+    the walk stops at the first hit. A library with no such import is library state, not a
+    changed API: janitorr then deletes nothing, so it returns None rather than failing.
 
     Returns:
-        The series, the season number, and the import record.
+        The series, the season number and the import record, or None when no season holds one.
 
     Raises:
-        Failed: No season with files holds an import janitorr would select.
+        Failed: A history record names an event type outside `EVENT_TYPES`.
     """
     for show in series:
         for season in show["seasons"]:
@@ -219,19 +236,24 @@ def first_import(base_url: str, api_key: str, series: list) -> tuple[dict, int, 
                 continue
             number = season["seasonNumber"]
             path = f"history/series?seriesId={show['id']}&seasonNumber={number}"
-            for record in read(base_url, api_key, path):
-                data = record.get("data") if isinstance(record, dict) else None
+            history = read(base_url, api_key, path)
+            require(misfits("history", history, {"eventType": str}))
+            unknown = sorted({r["eventType"] for r in history} - EVENT_TYPES)
+            if unknown:
+                raise Failed(
+                    f"GET /api/v3/{path} names event types {unknown}, which janitorr "
+                    f"does not know; it ages media only by `{IMPORT_EVENT}`"
+                )
+            for record in history:
+                data = record.get("data")
                 if (
-                    record.get("eventType") == IMPORT_EVENT
+                    record["eventType"] == IMPORT_EVENT
                     and isinstance(data, dict)
                     and data.get("droppedPath")
                     and data.get("importedPath")
                 ):
                     return show, number, record
-    raise Failed(
-        f"no season with files holds a `{IMPORT_EVENT}` history event with a droppedPath "
-        "and an importedPath, so janitorr would age and delete nothing"
-    )
+    return None
 
 
 def check_janitorr(base_url: str, api_key: str, series: list) -> str:
@@ -242,8 +264,9 @@ def check_janitorr(base_url: str, api_key: str, series: list) -> str:
     `PUT /series/{id}` and the deletes, are not exercised.
 
     Raises:
-        Failed: A read answers with a missing or retyped field, a date janitorr cannot parse,
-            or nothing janitorr would select.
+        Failed: A read answers with a missing or retyped field, an unknown history event
+            type, or a date janitorr cannot parse. A library with nothing for janitorr to
+            select passes, and the report line says which reads went unchecked.
     """
     require(misfits("series", series, SERIES_FIELDS))
     require(
@@ -261,7 +284,14 @@ def check_janitorr(base_url: str, api_key: str, series: list) -> str:
             QUALITY_PROFILE_FIELDS,
         )
     )
-    show, season, record = first_import(base_url, api_key, series)
+    checked = f"janitorr's reads answer as it parses them: {len(series)} series, the tags, the quality profiles"
+    found = first_import(base_url, api_key, series)
+    if found is None:
+        return (
+            f"{checked}; no season with files holds a `{IMPORT_EVENT}` import, so janitorr "
+            "selects nothing and its history, episode and file reads go unchecked"
+        )
+    show, season, record = found
     require(misfits("history", [record], HISTORY_FIELDS))
     date = record["date"]
     try:
@@ -276,23 +306,16 @@ def check_janitorr(base_url: str, api_key: str, series: list) -> str:
     path = f"episode?seriesId={show['id']}&seasonNumber={season}"
     episodes = read(base_url, api_key, path)
     require(misfits("episode", episodes, EPISODE_FIELDS))
-    file_ids = [
-        e["episodeFileId"]
-        for e in episodes
-        if e["hasFile"] and type(e.get("episodeFileId")) is int
-    ]
-    if not file_ids:
-        raise Failed(
-            f"GET /api/v3/{path} lists no episode with a file and an integer "
-            "episodeFileId, so janitorr would delete nothing in that season"
+    with_files = [e for e in episodes if e["hasFile"]]
+    if not with_files:
+        return (
+            f"{checked}, and series {show['id']} season {season}'s import and episodes"
         )
-    episode_file = read(base_url, api_key, f"episodefile/{file_ids[0]}", dict)
+    require(misfits("episode with a file", with_files, {"episodeFileId": int}))
+    file_id = with_files[0]["episodeFileId"]
+    episode_file = read(base_url, api_key, f"episodefile/{file_id}", dict)
     require(misfits("episodefile", [episode_file], EPISODE_FILE_FIELDS))
-    return (
-        f"janitorr's reads answer as it parses them: {len(series)} series, the tags, the "
-        f"quality profiles, and series {show['id']} season {season}'s import, episodes "
-        "and file"
-    )
+    return f"{checked}, and series {show['id']} season {season}'s import, episodes and file"
 
 
 def run(env: Mapping[str, str]) -> list[str]:

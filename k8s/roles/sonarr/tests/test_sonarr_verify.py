@@ -60,19 +60,18 @@ GOOD_SERIES = [
     _show(1, "/data/media/tv/Show", 5 * 2**30, 2),
     _show(2, "/data/media/tv/Other", 0, 0),
 ]
-IMPORT = {
-    "id": 31,
-    "seriesId": 1,
-    "episodeId": 5,
+PATHS = {"droppedPath": "/data/torrents/a.mkv", "importedPath": "/data/media/tv/a.mkv"}
+IMPORT = {"id": 31, "seriesId": 1, "episodeId": 5, "quality": {}, "data": PATHS} | {
     "eventType": "downloadFolderImported",
     "date": "2026-11-01T12:00:00Z",
-    "quality": {"quality": {"name": "HDTV-1080p"}},
-    "data": {
-        "droppedPath": "/data/torrents/a.mkv",
-        "importedPath": "/data/media/tv/a.mkv",
-    },
 }
 EPISODE = {"id": 5, "seriesId": 1, "seasonNumber": 1, "episodeNumber": 1}
+EPISODE_FILE = {
+    "id": 7,
+    "seriesId": 1,
+    "seasonNumber": 1,
+    "path": "/data/media/tv/a.mkv",
+}
 # janitorr's reads, keyed by the path and query it sends.
 GOOD_API = {
     "/api/v3/tag": [{"id": 1, "label": "janitorr-keep"}],
@@ -87,13 +86,7 @@ GOOD_API = {
         {**EPISODE, "hasFile": True, "episodeFileId": 7},
         {**EPISODE, "id": 6, "episodeNumber": 2, "hasFile": False, "episodeFileId": 0},
     ],
-    "/api/v3/episodefile/7": {
-        "id": 7,
-        "seriesId": 1,
-        "seasonNumber": 1,
-        "relativePath": "Season 1/a.mkv",
-        "path": "/data/media/tv/Show/Season 1/a.mkv",
-    },
+    "/api/v3/episodefile/7": EPISODE_FILE,
 }
 
 
@@ -283,7 +276,7 @@ EPISODES = "/api/v3/episode?seriesId=1&seasonNumber=1"
         (
             GOOD_SERIES,
             {HISTORY: [{**IMPORT, "eventType": "downloadImported"}]},
-            "no season with files holds a `downloadFolderImported` history event",
+            "names event types ['downloadImported'], which janitorr does not know",
         ),
         (
             GOOD_SERIES,
@@ -298,22 +291,16 @@ EPISODES = "/api/v3/episode?seriesId=1&seasonNumber=1"
         (
             GOOD_SERIES,
             {EPISODES: [{**EPISODE, "hasFile": True, "episodeFileId": None}]},
-            "lists no episode with a file and an integer episodeFileId",
+            "episode with a file[0].episodeFileId is null, not int",
         ),
         (
             GOOD_SERIES,
-            {
-                "/api/v3/episodefile/7": {
-                    k: v
-                    for k, v in GOOD_API["/api/v3/episodefile/7"].items()
-                    if k != "path"
-                }
-            },
-            "episodefile[0].path is missing, not str",
+            {"/api/v3/episodefile/7": {**EPISODE_FILE, "path": None}},
+            "episodefile[0].path is null, not str",
         ),
         (
             GOOD_SERIES,
-            {"/api/v3/episodefile/7": [GOOD_API["/api/v3/episodefile/7"]]},
+            {"/api/v3/episodefile/7": [EPISODE_FILE]},
             "GET /api/v3/episodefile/7 answered with JSON that is not a dict",
         ),
     ],
@@ -335,6 +322,26 @@ def test_an_answer_janitorr_cannot_parse_fails_the_job(
     result = _run(script_dir, series=series, api=api)
     assert result.returncode == 1
     assert message in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("api", "message"),
+    [
+        (
+            {HISTORY: [{**IMPORT, "eventType": "seriesFolderImported"}]},
+            "no season with files holds a `downloadFolderImported` import",
+        ),
+        (
+            {EPISODES: [{**EPISODE, "hasFile": False, "episodeFileId": 0}]},
+            "series 1 season 1's import and episodes",
+        ),
+    ],
+    ids=["library-imported-from-disk", "season-files-gone"],
+)
+def test_a_library_janitorr_selects_nothing_in_passes(script_dir, api, message):
+    result = _run(script_dir, api=api)
+    assert result.returncode == 0, result.stderr
+    assert message in result.stdout
 
 
 def test_a_rejected_key_fails_the_job_without_printing_it(script_dir):
