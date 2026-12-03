@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/backlog.py
-generated_at: 2026-11-30 06:17 UTC
-generated_sha: 74acbd02d
+generated_at: 2026-12-03 21:53 UTC
+generated_sha: 5492021db
 ---
 
 !!! warning "Generated file — do not edit"
@@ -16,25 +16,35 @@ Findings Claude confirmed and did not fix in the session that found them, filed 
 
 | # | Severity | Kind | Domain | Finding | First seen | Re-observed | Claim | Verify-by |
 |---|---|---|---|---|---|---|---|---|
-| [#10126](https://github.com/DanielH2018/server/issues/10126) | high | gap | container | k3s is the only plane on daniel-box the kernel can swap out when the Claude fleet fills memory — *no vetted remediation* | 2026-11-25 | 1 | - | ✓ |
-| [#9667](https://github.com/DanielH2018/server/issues/9667) | medium | improvement | cicd | The landing turn takes 80% of a landing's time from arm to merge under load | 2026-11-20 | 0 | - | ✓ |
+| [#10798](https://github.com/DanielH2018/server/issues/10798) | high | gap | container | Watch media-data's steady-state growth after the music library's one-off migration | 2026-12-02 | 0 | - | ✓ |
+| [#9667](https://github.com/DanielH2018/server/issues/9667) | medium | improvement | cicd | The landing turn takes 80% of a landing's time from arm to merge under load | 2026-11-20 | 0 | claude/landing-machine-coordinator-0cd9e6 | ✓ |
 | [#9725](https://github.com/DanielH2018/server/issues/9725) | medium | improvement | container | Roll out the kubelet's default seccomp profile to daniel-box, then census explicit Unconfined | 2026-11-21 | 0 | - | ✓ |
 | [#10119](https://github.com/DanielH2018/server/issues/10119) | medium | gap | - | k3s on daniel-box exited three times under session load on 2026-11-25, after #9060's fix — *no vetted remediation* | 2026-11-25 | 0 | - | ✓ |
-| [#10140](https://github.com/DanielH2018/server/issues/10140) | medium | gap | container | daniel-pi's pacct no longer rotates since Ubuntu 26.04, and /var/log is 82% full — *no vetted remediation* | 2026-11-25 | 0 | - | ✓ |
+| [#10140](https://github.com/DanielH2018/server/issues/10140) | medium | gap | container | daniel-pi's pacct no longer rotates since Ubuntu 26.04, and /var/log is 82% full — *no vetted remediation* | 2026-11-25 | 0 | claude/pool-fanout-1202-261eba | ✓ |
 | [#10141](https://github.com/DanielH2018/server/issues/10141) | medium | gap | container | An unattended kernel upgrade on daniel-pi saturates the SD card for 20 to 35 minutes — *no vetted remediation* | 2026-11-25 | 0 | - | ✓ |
-| [#10153](https://github.com/DanielH2018/server/issues/10153) | medium | improvement | container | willfarrell/autoheal:latest merges a digest bump almost every day — *no vetted remediation* | 2026-11-25 | 0 | - | ✓ |
-| [#10157](https://github.com/DanielH2018/server/issues/10157) | medium | improvement | security | AIDE and rkhunter took 13 repairs in a month and still alert on benign changes — *no vetted remediation* | 2026-11-25 | 0 | - | ✓ |
-| [#10167](https://github.com/DanielH2018/server/issues/10167) | medium | gap | cicd | The offline bootstrap kit needs pydantic-core wheels for amd64 and arm64 | 2026-11-25 | 0 | - | ✓ |
+| [#10153](https://github.com/DanielH2018/server/issues/10153) | medium | improvement | container | willfarrell/autoheal:latest merges a digest bump almost every day — *no vetted remediation* | 2026-11-25 | 0 | claude/pool-fanout-1202-261eba | ✓ |
+| [#10157](https://github.com/DanielH2018/server/issues/10157) | medium | improvement | security | AIDE and rkhunter took 13 repairs in a month and still alert on benign changes — *no vetted remediation* | 2026-11-25 | 1 | - | ✓ |
 | [#10338](https://github.com/DanielH2018/server/issues/10338) | medium | gap | - | daniel-pi still resets near 06:00 after the watchdog load limits rose to 24 | 2026-11-26 | 0 | - | ✓ |
-| [#10519](https://github.com/DanielH2018/server/issues/10519) | medium | gap | backup-observability | No alert fires when k3s on daniel-box exits on its own and systemd restarts it | 2026-11-27 | 0 | - | ✓ |
-| [#10531](https://github.com/DanielH2018/server/issues/10531) | medium | gap | - | Check that Claude Duet can call a claude.ai custom connector | 2026-11-27 | 0 | - | - |
-| [#10694](https://github.com/DanielH2018/server/issues/10694) | medium | gap | container | Terraria 1.4.5.8 still crashes on a connect-and-drop, and the gates that say "past 1.4.5.7" now read as met | 2026-11-28 | 0 | - | ✓ |
-| [#10727](https://github.com/DanielH2018/server/issues/10727) | medium | gap | container | homelab-mcp's sync tools block its event loop on network I/O | 2026-11-28 | 1 | - | ✓ |
+| [#10844](https://github.com/DanielH2018/server/issues/10844) | medium | gap | cicd | Slice 7 still leaves a stacked run on a red batch, and the replay overstates pipelining's gain | 2026-12-02 | 0 | - | ✓ |
+| [#10870](https://github.com/DanielH2018/server/issues/10870) | medium | gap | container | A failed static-data download ends tft-assistant's crawler and takes its page down | 2026-12-02 | 0 | - | ✓ |
+| [#10908](https://github.com/DanielH2018/server/issues/10908) | medium | gap | home-assistant | zigbee_bridge_offline never fires for a bridge down at HA start or dropping just before a restart | 2026-12-03 | 0 | - | ✓ |
+| [#10924](https://github.com/DanielH2018/server/issues/10924) | medium | gap | cicd | landing-deploy-failed (land.sh) ends landings across PRs past its weekly budget | 2026-12-03 | 0 | - | ✓ |
+| [#10925](https://github.com/DanielH2018/server/issues/10925) | medium | gap | cicd | landing-refused (land.sh) ends landings across PRs past its weekly budget | 2026-12-03 | 0 | - | ✓ |
+| [#10926](https://github.com/DanielH2018/server/issues/10926) | medium | gap | cicd | scripts/renderer/tests/_render_audit.py (pytest-sweep) fails the nightly sweep past its weekly budget | 2026-12-03 | 0 | - | ✓ |
+| [#10959](https://github.com/DanielH2018/server/issues/10959) | medium | gap | cicd | Validate the rendered otel collector config against the pinned collector image before merge | 2026-12-03 | 0 | - | ✓ |
+| [#10982](https://github.com/DanielH2018/server/issues/10982) | medium | gap | container | terraria's TODO gates link to #10694 and read as met once that issue closes | 2026-12-03 | 0 | - | ✓ |
+| [#11053](https://github.com/DanielH2018/server/issues/11053) | medium | gap | - | Refuse an offset-less stamp in karakeep's archive pruner reader | 2026-12-03 | 0 | - | ✓ |
+| [#11054](https://github.com/DanielH2018/server/issues/11054) | medium | gap | - | Refuse an offset-less stamp in the Airflow claude_decisions reader | 2026-12-03 | 0 | - | ✓ |
+| [#11056](https://github.com/DanielH2018/server/issues/11056) | medium | gap | cicd | A fan-out batch PR that goes pr-ci-red has no resume path | 2026-12-03 | 0 | - | ✓ |
+| [#11062](https://github.com/DanielH2018/server/issues/11062) | medium | gap | cicd | The age-install host-package case fails CI on a snapshot mirror 500: its mirror-down escape reads only the Failed-to-fetch line | 2026-12-03 | 0 | - | ✓ |
+| [#11077](https://github.com/DanielH2018/server/issues/11077) | medium | gap | backup-observability | Drill a restore of vaultwarden-data now that it holds the real vault | 2026-12-03 | 0 | - | ✓ |
+| [#11086](https://github.com/DanielH2018/server/issues/11086) | medium | gap | cicd | Fan-out batches open a PR without running the render-diff gate, so undeclared removals reach CI — *no vetted remediation* | 2026-12-03 | 0 | - | ✓ |
+| [#11118](https://github.com/DanielH2018/server/issues/11118) | medium | improvement | cicd | The review pipeline's file phase runs a claude -p session for a deterministic step | 2026-12-03 | 0 | - | ✓ |
+| [#11121](https://github.com/DanielH2018/server/issues/11121) | medium | improvement | docs | Three skills carry text their reader never acts on: renovate-prs, homelab-review, issue-fanout | 2026-12-03 | 0 | - | ✓ |
 | [#7220](https://github.com/DanielH2018/server/issues/7220) | low | improvement | docs | Delete the lock-retired lint rule once no branch predates the G2 flip | 2026-11-05 | 0 | - | ✓ |
 | [#8080](https://github.com/DanielH2018/server/issues/8080) | low | gap | cicd | Confirm hosted Renovate regenerates actions.lock on its first Actions bump | 2026-11-12 | 0 | - | ✓ |
 | [#8193](https://github.com/DanielH2018/server/issues/8193) | low | feature | container | Turn on navidrome scrobbling and Lidarr import lists for music discovery | 2026-11-12 | 0 | - | - |
 | [#8539](https://github.com/DanielH2018/server/issues/8539) | low | feature | container | Add Explo: ListenBrainz discovery playlists in Navidrome | 2026-11-14 | 0 | - | ✓ |
-| [#8567](https://github.com/DanielH2018/server/issues/8567) | low | gap | backup-observability | The restore drill's 300-second probe bound may not fit a large SQLite integrity check | 2026-11-14 | 0 | - | ✓ |
 | [#8901](https://github.com/DanielH2018/server/issues/8901) | low | improvement | cicd | Read the pytest-leg setup median and the per-worker rewrite count on master after the apt-tools cache lands | 2026-11-15 | 0 | - | ✓ |
 | [#8924](https://github.com/DanielH2018/server/issues/8924) | low | gap | docs | Grade the root CLAUDE.md pilot's notice rows from the 30 days after #8707 against G9's baseline | 2026-11-15 | 0 | - | ✓ |
 | [#8925](https://github.com/DanielH2018/server/issues/8925) | low | gap | docs | G7 step 5: grade 50 comment-class replay rows from 2026-11-15 to 2026-12-14, and promote the class only under 20% false alarms | 2026-11-15 | 0 | - | ✓ |
@@ -44,72 +54,86 @@ Findings Claude confirmed and did not fix in the session that found them, filed 
 | [#9390](https://github.com/DanielH2018/server/issues/9390) | low | improvement | cicd | Re-measure the share of rework that removes wrong-shape code, 30 days after the 2026-11-19 gates | 2026-11-19 | 0 | - | ✓ |
 | [#9394](https://github.com/DanielH2018/server/issues/9394) | low | improvement | cicd | Give the next multi-PR migration a retirement manifest that fails while a retired name remains | 2026-11-19 | 0 | - | ✓ |
 | [#9750](https://github.com/DanielH2018/server/issues/9750) | low | gap | backup-observability | The restore drill's Postgres check has not yet run against a live airflow-postgres-data restore | 2026-11-21 | 0 | - | ✓ |
-| [#9944](https://github.com/DanielH2018/server/issues/9944) | low | gap | cicd | GitHub REST readers left beyond the gh-quota ledger: the deploy-pipeline exporter, github-checks and renovate-notify | 2026-11-22 | 0 | - | ✓ |
-| [#10000](https://github.com/DanielH2018/server/issues/10000) | low | improvement | backup-observability | Decide on 2026-12-06 whether user.slice gets a systemd-oomd pressure kill | 2026-11-22 | 0 | - | ✓ |
+| [#9944](https://github.com/DanielH2018/server/issues/9944) | low | gap | cicd | GitHub REST readers left beyond the gh-quota ledger: the deploy-pipeline exporter, github-checks and renovate-notify | 2026-11-22 | 0 | claude/pool-fanout-1202-261eba | ✓ |
 | [#10096](https://github.com/DanielH2018/server/issues/10096) | low | - | cicd | Compare improving the renderer in place, Helm and Python builders on three roles | 2026-11-25 | 0 | - | ✓ |
 | [#10099](https://github.com/DanielH2018/server/issues/10099) | low | improvement | container | Pilot Zot as the one registry in place of three registry:3 processes | 2026-11-25 | 0 | - | ✓ |
-| [#10104](https://github.com/DanielH2018/server/issues/10104) | low | improvement | cicd | Run the nightly pytest sweep in random order | 2026-11-25 | 0 | - | ✓ |
-| [#10111](https://github.com/DanielH2018/server/issues/10111) | low | improvement | - | Make the fan-out batch state a StrEnum with an exhaustive match | 2026-11-25 | 0 | - | ✓ |
+| [#10104](https://github.com/DanielH2018/server/issues/10104) | low | improvement | cicd | Run the nightly pytest sweep in random order | 2026-11-25 | 0 | claude/pool-fanout-1202-261eba | ✓ |
+| [#10111](https://github.com/DanielH2018/server/issues/10111) | low | improvement | - | Make the fan-out batch state a StrEnum with an exhaustive match | 2026-11-25 | 1 | - | ✓ |
 | [#10112](https://github.com/DanielH2018/server/issues/10112) | low | improvement | network | Test gluetun as the shared VPN sidecar for qbittorrent and slskd | 2026-11-25 | 0 | - | ✓ |
-| [#10113](https://github.com/DanielH2018/server/issues/10113) | low | improvement | backup-observability | Check the Airflow scheduler through the blackbox exporter | 2026-11-25 | 0 | - | ✓ |
 | [#10114](https://github.com/DanielH2018/server/issues/10114) | low | improvement | security | Move every in-cluster secret to native SOPS manifests, hardest three first — *no vetted remediation* | 2026-11-25 | 0 | - | ✓ |
 | [#10117](https://github.com/DanielH2018/server/issues/10117) | low | improvement | security | Pilot a ValidatingAdmissionPolicy that limits the restore drill to its own PVs and pods | 2026-11-25 | 0 | - | ✓ |
-| [#10123](https://github.com/DanielH2018/server/issues/10123) | low | gap | backup-observability | The 26.04 upgrade's *.dpkg-dist copies are unreviewed, and the ucf-dist check passes over them | 2026-11-25 | 0 | - | ✓ |
-| [#10135](https://github.com/DanielH2018/server/issues/10135) | low | improvement | cicd | Use datetime.fromisoformat for the RFC 3339 reads outside monitor-bridge | 2026-11-25 | 0 | - | ✓ |
 | [#10137](https://github.com/DanielH2018/server/issues/10137) | low | improvement | cicd | Fold fanout.py's COMMANDS and _HELP into one table | 2026-11-25 | 0 | - | ✓ |
-| [#10138](https://github.com/DanielH2018/server/issues/10138) | low | improvement | cicd | Name the fields of worktree_facts, r2_query_usage and the lander grade | 2026-11-25 | 0 | - | ✓ |
 | [#10150](https://github.com/DanielH2018/server/issues/10150) | low | improvement | cicd | Parse arguments outside main in eight large scripts, starting with b2_drain | 2026-11-25 | 0 | - | ✓ |
 | [#10151](https://github.com/DanielH2018/server/issues/10151) | low | improvement | cicd | Type the cc-wait probes' states as StrEnums | 2026-11-25 | 0 | - | ✓ |
 | [#10155](https://github.com/DanielH2018/server/issues/10155) | low | gap | cicd | place runs keeps a sweep-stopped row for a worktree that no longer exists — *no vetted remediation* | 2026-11-25 | 0 | - | ✓ |
-| [#10158](https://github.com/DanielH2018/server/issues/10158) | low | improvement | security | Four keys in secrets.yml have no reader, and one is due for rotation on 2026-12-09 — *no vetted remediation* | 2026-11-25 | 0 | - | ✓ |
 | [#10160](https://github.com/DanielH2018/server/issues/10160) | low | gap | container | janitorr runs live against Sonarr's v5 beta, which upstream does not support | 2026-11-25 | 0 | - | ✓ |
-| [#10171](https://github.com/DanielH2018/server/issues/10171) | low | improvement | cicd | Retire the pre-move cluster/services.yml fallbacks in the render-diff gate and k8s_tags_in | 2026-11-25 | 0 | - | ✓ |
-| [#10219](https://github.com/DanielH2018/server/issues/10219) | low | gap | docs | Find which issue changes move updated_at | 2026-11-26 | 0 | - | ✓ |
 | [#10226](https://github.com/DanielH2018/server/issues/10226) | low | improvement | cicd | affected_tests.json: measure 30 days of packed growth, and whether missing can be stored as import names — *no vetted remediation* | 2026-11-26 | 0 | - | ✓ |
 | [#10240](https://github.com/DanielH2018/server/issues/10240) | low | improvement | cicd | Eight modules still test a flag by membership in argv | 2026-11-26 | 0 | - | ✓ |
-| [#10323](https://github.com/DanielH2018/server/issues/10323) | low | gap | cicd | A test run on daniel-box wrote 2,601 phantom core calls into the real gh-quota ledger directory | 2026-11-26 | 0 | - | ✓ |
-| [#10374](https://github.com/DanielH2018/server/issues/10374) | low | improvement | cicd | Decide whether a duplicated-block check joins CI, and whether the two Prometheus envelope parsers stay split | 2026-11-27 | 0 | - | - |
-| [#10386](https://github.com/DanielH2018/server/issues/10386) | low | improvement | cicd | Move prowlarr's verify Job onto flux_job_verify | 2026-11-27 | 0 | - | - |
-| [#10388](https://github.com/DanielH2018/server/issues/10388) | low | improvement | cicd | Move n8n's verify Job onto flux_job_verify | 2026-11-27 | 0 | - | - |
-| [#10389](https://github.com/DanielH2018/server/issues/10389) | low | improvement | cicd | Move registry's verify Job onto flux_job_verify | 2026-11-27 | 0 | - | - |
-| [#10390](https://github.com/DanielH2018/server/issues/10390) | low | improvement | cicd | Move the jellyfin, netpol-baseline, sonarr and tdarr verify mains onto flux_job_verify.main | 2026-11-27 | 0 | - | - |
-| [#10455](https://github.com/DanielH2018/server/issues/10455) | low | improvement | cicd | settled_reason reads the newest close reason from gh's order, not createdAt | 2026-11-27 | 0 | - | ✓ |
-| [#10467](https://github.com/DanielH2018/server/issues/10467) | low | improvement | container | karakeep archive pruner retries HTTP errors in its own connect loop instead of using flux_job_connect | 2026-11-27 | 0 | - | - |
-| [#10470](https://github.com/DanielH2018/server/issues/10470) | low | improvement | cicd | A landing without the turn marks its draft ready with no branch update, so its one run tests a stale master | 2026-11-27 | 0 | - | ✓ |
-| [#10511](https://github.com/DanielH2018/server/issues/10511) | low | gap | container | ical-proxy's series cap can extend a series that already ended | 2026-11-27 | 0 | - | ✓ |
 | [#10535](https://github.com/DanielH2018/server/issues/10535) | low | feature | - | Let Claude edit vault notes through the connector, with no delete (vault connector slice 4) | 2026-11-27 | 0 | - | - |
 | [#10539](https://github.com/DanielH2018/server/issues/10539) | low | improvement | - | Confirm alert_tools.sh removed the six superseded tool versions after 2026-12-03 | 2026-11-27 | 0 | - | ✓ |
-| [#10554](https://github.com/DanielH2018/server/issues/10554) | low | improvement | cicd | Annotate the production function signatures outside tests | 2026-11-27 | 0 | - | - |
-| [#10556](https://github.com/DanielH2018/server/issues/10556) | low | improvement | cicd | Remove the type and lint exclusions a fix at the cause makes unnecessary | 2026-11-27 | 0 | - | - |
-| [#10563](https://github.com/DanielH2018/server/issues/10563) | low | gap | - | The infra map places a service on every node where a workload its name prefixes runs | 2026-11-27 | 0 | - | ✓ |
 | [#10593](https://github.com/DanielH2018/server/issues/10593) | low | improvement | cicd | A stopped landing does not record who sent the signal | 2026-11-28 | 0 | - | - |
-| [#10603](https://github.com/DanielH2018/server/issues/10603) | low | improvement | cicd | Decide whether one 15-minute Alertmanager rule should hold every observability deploy's soak at 1020 s | 2026-11-28 | 0 | - | ✓ |
-| [#10609](https://github.com/DanielH2018/server/issues/10609) | low | improvement | cicd | repo_guards.py misses the renderer size ceiling and the mkdocs nav tests that failed five pr-ci-red landings | 2026-11-28 | 1 | - | ✓ |
-| [#10616](https://github.com/DanielH2018/server/issues/10616) | low | gap | cicd | test_promote_workflow_retry's unsigned-digest case flakes on SIGPIPE (exit 141) | 2026-11-28 | 0 | - | - |
-| [#10626](https://github.com/DanielH2018/server/issues/10626) | low | improvement | cicd | Record the seconds a serial PR yields the landing turn in the ledger | 2026-11-28 | 0 | - | - |
-| [#10639](https://github.com/DanielH2018/server/issues/10639) | low | improvement | cicd | Annotate the production signatures in scripts/deploy_tools and scripts/dev | 2026-11-28 | 0 | - | - |
-| [#10640](https://github.com/DanielH2018/server/issues/10640) | low | improvement | cicd | Annotate the production signatures in scripts/diagnostics | 2026-11-28 | 0 | - | - |
-| [#10641](https://github.com/DanielH2018/server/issues/10641) | low | improvement | cicd | Annotate the production signatures in the rest of scripts/ and .claude/ | 2026-11-28 | 0 | - | - |
-| [#10642](https://github.com/DanielH2018/server/issues/10642) | low | improvement | cicd | Annotate the production signatures in hosts/, tests/ and evals/ production code | 2026-11-28 | 0 | - | - |
-| [#10655](https://github.com/DanielH2018/server/issues/10655) | low | improvement | container | autofix-bridge passes *arr queue records as raw dicts through its decision functions | 2026-11-28 | 0 | - | ✓ |
-| [#10657](https://github.com/DanielH2018/server/issues/10657) | low | gap | cicd | A yielded landing's state record does not say what it waits for | 2026-11-28 | 0 | - | ✓ |
-| [#10658](https://github.com/DanielH2018/server/issues/10658) | low | gap | cicd | Nothing removes old landing state records from the line's directory | 2026-11-28 | 0 | - | ✓ |
-| [#10660](https://github.com/DanielH2018/server/issues/10660) | low | gap | cicd | A landing over ssh does not notice when it loses its slot, serial or PR lock | 2026-11-28 | 0 | - | ✓ |
-| [#10663](https://github.com/DanielH2018/server/issues/10663) | low | gap | backup-observability | vault-mcp's LAN route has no edge probe | 2026-11-28 | 0 | - | ✓ |
-| [#10664](https://github.com/DanielH2018/server/issues/10664) | low | gap | cicd | Landing state records are written with the writer's umask, so another user's record can be unreadable to the deploy UI | 2026-11-28 | 0 | - | ✓ |
-| [#10668](https://github.com/DanielH2018/server/issues/10668) | low | improvement | cicd | Type flux_job_connect.open_url's return so Job scripts can annotate a response | 2026-11-28 | 0 | - | - |
-| [#10679](https://github.com/DanielH2018/server/issues/10679) | low | improvement | cicd | A remote landing runs two ssh commands on a poll that may take the turn | 2026-11-28 | 0 | - | ✓ |
-| [#10689](https://github.com/DanielH2018/server/issues/10689) | low | improvement | security | vault-mcp's issuer is a literal, and Claude Code cannot sign in to the connector | 2026-11-28 | 0 | - | - |
-| [#10719](https://github.com/DanielH2018/server/issues/10719) | low | improvement | security | Retire the vault-mcp OIDC client secret keys once the client is public | 2026-11-28 | 0 | - | ✓ |
-| [#10721](https://github.com/DanielH2018/server/issues/10721) | low | improvement | security | Pin the operator's Authelia sub in the vault-mcp token check | 2026-11-28 | 0 | - | - |
-| [#10722](https://github.com/DanielH2018/server/issues/10722) | low | improvement | security | Limit vault-mcp consent approvals to known networks | 2026-11-28 | 0 | - | - |
-| [#10729](https://github.com/DanielH2018/server/issues/10729) | low | improvement | docs | The deploy UI's queue docstring names a removed function and the polling race | 2026-11-28 | 0 | - | ✓ |
-| [#10731](https://github.com/DanielH2018/server/issues/10731) | low | gap | container | vault-mcp answers some claude.ai MCP requests with 400 and drops the new session | 2026-11-28 | 0 | - | - |
-| [#10734](https://github.com/DanielH2018/server/issues/10734) | low | feature | cicd | Landing replay: compare serial-last, which needs each landing's Kind in its transition records | 2026-11-28 | 0 | - | ✓ |
-| [#10735](https://github.com/DanielH2018/server/issues/10735) | low | gap | cicd | A handed-off landing's turn wait is missing from the Landings ledger's turn_wait | 2026-11-28 | 0 | - | ✓ |
-| [#10741](https://github.com/DanielH2018/server/issues/10741) | low | feature | cicd | The deploy UI shows the landing pipeline as a table of state names, so pipelined landings read as one row each | 2026-11-28 | 0 | - | ✓ |
-| [#10742](https://github.com/DanielH2018/server/issues/10742) | low | improvement | cicd | Pipelining starts no run behind a holder whose branch needed no update | 2026-11-28 | 0 | - | ✓ |
-| [#10743](https://github.com/DanielH2018/server/issues/10743) | low | gap | cicd | The deploy UI does not show which landing holds the next grant | 2026-11-28 | 0 | - | ✓ |
+| [#10770](https://github.com/DanielH2018/server/issues/10770) | low | improvement | cicd | A pull request's CI run with a host change takes 364-415 s, so the 330 s target holds only for push runs — *no vetted remediation* | 2026-12-02 | 0 | claude/landing-machine-coordinator-0cd9e6 | ✓ |
+| [#10777](https://github.com/DanielH2018/server/issues/10777) | low | gap | container | Verify the reapers clear the 2026-12-06 weekly reboot's graceful-shutdown tombstones | 2026-12-02 | 0 | - | ✓ |
+| [#10785](https://github.com/DanielH2018/server/issues/10785) | low | improvement | backup-observability | The homelab_check_* verdict shape has four implementations, one living inside the crowdsec role | 2026-12-02 | 0 | - | ✓ |
+| [#10786](https://github.com/DanielH2018/server/issues/10786) | low | improvement | container | lidarr-stall-sweep does autofix-bridge's arr-queue remediation in a separate CronJob | 2026-12-02 | 0 | - | ✓ |
+| [#10801](https://github.com/DanielH2018/server/issues/10801) | low | gap | cicd | One host_packages leg's test-image build took 46 s against 14-23 s, leaving a run at 336 s with no queueing | 2026-12-02 | 0 | - | ✓ |
+| [#10811](https://github.com/DanielH2018/server/issues/10811) | low | improvement | - | Refuse a literal copy of a closed vocabulary outside the module that owns it | 2026-12-02 | 0 | - | ✓ |
+| [#10812](https://github.com/DanielH2018/server/issues/10812) | low | improvement | docs | Let the facts lint resolve an enum member cited in prose, and cite the verdict lists that way | 2026-12-02 | 0 | - | ✓ |
+| [#10815](https://github.com/DanielH2018/server/issues/10815) | low | feature | container | Add qui as a qBittorrent web UI behind Authelia | 2026-12-02 | 0 | claude/pool-fanout-1202-261eba | ✓ |
+| [#10816](https://github.com/DanielH2018/server/issues/10816) | low | gap | cicd | Property-test the worktree classifier and the fan-out status, claim, merge and sizing parsers | 2026-12-02 | 0 | - | - |
+| [#10817](https://github.com/DanielH2018/server/issues/10817) | low | improvement | container | Replace janitorr with Maintainerr for library cleanup | 2026-12-02 | 0 | - | ✓ |
+| [#10818](https://github.com/DanielH2018/server/issues/10818) | low | gap | network | A routed k3s service gets a public name unless it opts out | 2026-12-02 | 0 | - | - |
+| [#10839](https://github.com/DanielH2018/server/issues/10839) | low | improvement | cicd | The pipelining replay lets holders publish a tip the landing would not | 2026-12-02 | 0 | - | ✓ |
+| [#10849](https://github.com/DanielH2018/server/issues/10849) | low | improvement | cicd | Runbook gates pass kubectl JSON between predicates as bare dicts | 2026-12-02 | 0 | - | ✓ |
+| [#10853](https://github.com/DanielH2018/server/issues/10853) | low | gap | cicd | A red holder that publishes no commit for its own run leaves the next grant's stacked run alive until the turn | 2026-12-02 | 1 | - | ✓ |
+| [#10855](https://github.com/DanielH2018/server/issues/10855) | low | improvement | backup-observability | Show yield_wait on the Landings board | 2026-12-02 | 0 | - | - |
+| [#10861](https://github.com/DanielH2018/server/issues/10861) | low | improvement | cicd | The landing replay counts a handed-off landing's turn wait on neither side | 2026-12-02 | 0 | - | ✓ |
+| [#10863](https://github.com/DanielH2018/server/issues/10863) | low | improvement | cicd | Landing replay: model the serial lock a merged serial landing holds until its verdict | 2026-12-02 | 0 | - | ✓ |
+| [#10866](https://github.com/DanielH2018/server/issues/10866) | low | improvement | cicd | A yielded landing's gh-read rate-limit wait does not name the seconds to the quota's reset | 2026-12-02 | 0 | - | ✓ |
+| [#10867](https://github.com/DanielH2018/server/issues/10867) | low | gap | network | tft-assistant's first page load gets 429 for some of its 630 icons | 2026-12-02 | 0 | - | ✓ |
+| [#10869](https://github.com/DanielH2018/server/issues/10869) | low | improvement | container | Switch tft-assistant's Set 19 back to Community Dragon once it publishes TFTSet19 | 2026-12-02 | 0 | - | ✓ |
+| [#10871](https://github.com/DanielH2018/server/issues/10871) | low | gap | cicd | A next-grant run discarded at the turn, or by a landing that goes on without it, keeps its CI runners | 2026-12-02 | 0 | - | ✓ |
+| [#10872](https://github.com/DanielH2018/server/issues/10872) | low | gap | cicd | A non-regular file at a place's name in the landing line hangs or misleads a landing | 2026-12-02 | 0 | - | ✓ |
+| [#10878](https://github.com/DanielH2018/server/issues/10878) | low | gap | backup-observability | HostMemoryAvailableLow (daniel-box) fires and clears past its weekly episode budget | 2026-12-02 | 0 | - | ✓ |
+| [#10879](https://github.com/DanielH2018/server/issues/10879) | low | gap | backup-observability | HostMemoryHigh (daniel-box) fires and clears past its weekly episode budget | 2026-12-02 | 0 | - | ✓ |
+| [#10888](https://github.com/DanielH2018/server/issues/10888) | low | improvement | container | 59 k3s containers have never been tried with a read-only root filesystem | 2026-12-03 | 0 | - | - |
+| [#10889](https://github.com/DanielH2018/server/issues/10889) | low | improvement | cicd | Move the janitorr, crowdsec, media-volume, system-upgrade and observability verify scripts onto flux_job_verify | 2026-12-03 | 0 | - | - |
+| [#10893](https://github.com/DanielH2018/server/issues/10893) | low | improvement | docs | Landing architecture and landing speed pages overlap, and one section is out of date | 2026-12-03 | 0 | - | - |
+| [#10894](https://github.com/DanielH2018/server/issues/10894) | low | improvement | docs | claude-agent-user.md reads as a delivery log rather than a reference | 2026-12-03 | 0 | - | - |
+| [#10907](https://github.com/DanielH2018/server/issues/10907) | low | improvement | container | Five roles ship a route template that renders what the shared default renders | 2026-12-03 | 0 | - | - |
+| [#10921](https://github.com/DanielH2018/server/issues/10921) | low | improvement | cicd | Parse the fixed-shape JSON reads in scripts/diagnostics into typed values | 2026-12-03 | 0 | - | - |
+| [#10927](https://github.com/DanielH2018/server/issues/10927) | low | gap | cicd | tests/repo/suite/test_leakguard.py (pytest-sweep) fails the nightly sweep past its weekly budget | 2026-12-03 | 0 | - | ✓ |
+| [#10928](https://github.com/DanielH2018/server/issues/10928) | low | gap | container | Episode has a TBA title and recently aired (autofix-bridge) drives autofix-bridge blocklisting past its weekly budget | 2026-12-03 | 0 | - | ✓ |
+| [#10934](https://github.com/DanielH2018/server/issues/10934) | low | improvement | cicd | The landing verdict log drops each landing's cause, so a recurring verdict cannot be attributed | 2026-12-03 | 0 | - | ✓ |
+| [#10936](https://github.com/DanielH2018/server/issues/10936) | low | gap | home-assistant | HA Jinja harness defaults bare float and int to 0 where HA raises | 2026-12-03 | 0 | - | ✓ |
+| [#10946](https://github.com/DanielH2018/server/issues/10946) | low | gap | cicd | Renovate splits the dotfiles pin bump into three PRs that each fail the pin census row | 2026-12-03 | 0 | - | ✓ |
+| [#10951](https://github.com/DanielH2018/server/issues/10951) | low | improvement | - | Annotate yaml_fast.safe_load and safe_load_all, narrowing their ~650 callers | 2026-12-03 | 0 | - | - |
+| [#10962](https://github.com/DanielH2018/server/issues/10962) | low | improvement | cicd | Type github_get's JSON body as JsonValue and narrow it at its callers | 2026-12-03 | 0 | - | - |
+| [#10974](https://github.com/DanielH2018/server/issues/10974) | low | gap | docs | terraria's restore checklist on #822 still names VANILLA_VERSION 1458+ as the candidate condition | 2026-12-03 | 0 | - | ✓ |
+| [#10983](https://github.com/DanielH2018/server/issues/10983) | low | gap | backup-observability | b2-longhorn probe fails forever on vaultwarden-data's empty B2 backup volume | 2026-12-03 | 0 | - | ✓ |
+| [#11003](https://github.com/DanielH2018/server/issues/11003) | low | gap | cicd | Commit the duplicated-block baseline from the first nightly sweep run | 2026-12-03 | 0 | - | ✓ |
+| [#11031](https://github.com/DanielH2018/server/issues/11031) | low | gap | cicd | A fresh checkout's landing that takes its PR lock back drops its parent's --detach log from the lock's record | 2026-12-03 | 0 | - | ✓ |
+| [#11037](https://github.com/DanielH2018/server/issues/11037) | low | improvement | cicd | The deploy page cannot drop its ended lane: land.sh --status does not say which stage is the ended one | 2026-12-03 | 0 | claude/landing-machine-coordinator-0cd9e6 | ✓ |
+| [#11046](https://github.com/DanielH2018/server/issues/11046) | low | improvement | security | Vaultwarden logins have no CrowdSec scenario (set aside while the route is LAN-only) | 2026-12-03 | 0 | - | - |
+| [#11049](https://github.com/DanielH2018/server/issues/11049) | low | improvement | cicd | monitor-bridge restates promote's reboot window and VERIFY_CAP_S, with a test pinning each copy | 2026-12-03 | 0 | - | ✓ |
+| [#11052](https://github.com/DanielH2018/server/issues/11052) | low | gap | cicd | Record the duplicated-block baseline from the first nightly sweep | 2026-12-03 | 0 | - | ✓ |
+| [#11057](https://github.com/DanielH2018/server/issues/11057) | low | gap | cicd | repo_guards.py misses the validator red-proof census that failed #11013 | 2026-12-03 | 0 | - | ✓ |
+| [#11059](https://github.com/DanielH2018/server/issues/11059) | low | gap | cicd | test_obs_api's isolated import keeps scripts/ on the path, so it cannot catch a first-party import | 2026-12-03 | 0 | - | ✓ |
+| [#11061](https://github.com/DanielH2018/server/issues/11061) | low | gap | backup-observability | Confirm B2 billed storage fell after the 2026-12-03 artwork and screenshot moves | 2026-12-03 | 0 | - | ✓ |
+| [#11066](https://github.com/DanielH2018/server/issues/11066) | low | gap | backup-observability | configarr: a sync that logs an ERROR line and exits 0 no longer alerts | 2026-12-03 | 0 | - | ✓ |
+| [#11067](https://github.com/DanielH2018/server/issues/11067) | low | gap | cicd | A claim and its release drop an issue out of the operator's open milestone | 2026-12-03 | 0 | - | ✓ |
+| [#11072](https://github.com/DanielH2018/server/issues/11072) | low | improvement | container | vault-mcp's async tool wrappers repeat the thread hand-off mcp 2.x already does | 2026-12-03 | 0 | - | ✓ |
+| [#11088](https://github.com/DanielH2018/server/issues/11088) | low | gap | cicd | The fan-out review pipeline's gh calls bypass lib.gh, so the quota ledger never counts them | 2026-12-03 | 0 | - | - |
+| [#11089](https://github.com/DanielH2018/server/issues/11089) | low | improvement | cicd | built-images-pull-always row's reason describes in-cluster pushes that no longer happen | 2026-12-03 | 0 | - | ✓ |
+| [#11090](https://github.com/DanielH2018/server/issues/11090) | low | improvement | cicd | land_lib/gh_read keeps a second rate-limit wait loop beside gh_rate_limit.retried | 2026-12-03 | 0 | - | - |
+| [#11106](https://github.com/DanielH2018/server/issues/11106) | low | gap | cicd | test_a_pr_lock_whose_ssh_session_ended_is_taken_again read an empty lock file once in the nightly sweep | 2026-12-03 | 0 | - | ✓ |
+| [#11120](https://github.com/DanielH2018/server/issues/11120) | low | improvement | docs | Long role CLAUDE.md files keep their edit-time rules past the nested-docs hook's head | 2026-12-03 | 0 | - | ✓ |
+| [#11122](https://github.com/DanielH2018/server/issues/11122) | low | improvement | docs | Instruction files carry about 55 passages of provenance and migration-relative phrasing | 2026-12-03 | 0 | - | ✓ |
+| [#11128](https://github.com/DanielH2018/server/issues/11128) | low | improvement | container | Seerr's Sonarr and Radarr connections exist only in its PVC's settings.json | 2026-12-03 | 0 | - | ✓ |
+| [#11130](https://github.com/DanielH2018/server/issues/11130) | low | improvement | - | Per-role 'ships no template of its own' cases pass when the role directory is absent | 2026-12-03 | 0 | - | ✓ |
+| [#11132](https://github.com/DanielH2018/server/issues/11132) | low | gap | cicd | The deploy page can clear a merged row before prod holds its commit, because the unpromoted gauge is older than the CI read | 2026-12-03 | 0 | - | ✓ |
+| [#11137](https://github.com/DanielH2018/server/issues/11137) | low | gap | backup-observability | Host scripts that log with logger -t lose their verdict from journalctl -u | 2026-12-03 | 0 | - | ✓ |
+| [#11138](https://github.com/DanielH2018/server/issues/11138) | low | gap | backup-observability | Three fan-out review sessions on daniel-server exported no telemetry on 2026-12-03 | 2026-12-03 | 0 | - | ✓ |
 
 ## Deferred, by date
 
@@ -117,20 +141,30 @@ Open findings carrying a Not Before date, soonest first. `findings.py next` with
 
 | Not before | State | # | Finding |
 |---|---|---|---|
-| 2026-11-28 | date passed | [#8567](https://github.com/DanielH2018/server/issues/8567) | The restore drill's 300-second probe bound may not fit a large SQLite integrity check |
 | 2026-11-28 | date passed | [#8931](https://github.com/DanielH2018/server/issues/8931) | Read the dotfiles mirror's first week of status lines after 2026-11-21 |
-| 2026-11-28 | date passed | [#10171](https://github.com/DanielH2018/server/issues/10171) | Retire the pre-move cluster/services.yml fallbacks in the render-diff gate and k8s_tags_in |
 | 2026-11-30 | date passed | [#9667](https://github.com/DanielH2018/server/issues/9667) | The landing turn takes 80% of a landing's time from arm to merge under load |
 | 2026-11-30 | date passed | [#9725](https://github.com/DanielH2018/server/issues/9725) | Roll out the kubelet's default seccomp profile to daniel-box, then census explicit Unconfined |
-| 2026-12-03 | withheld | [#9120](https://github.com/DanielH2018/server/issues/9120) | Delete the not-before and severity label fallback once pre-merge findings.py sessions retire |
+| 2026-12-03 | date passed | [#9120](https://github.com/DanielH2018/server/issues/9120) | Delete the not-before and severity label fallback once pre-merge findings.py sessions retire |
 | 2026-12-04 | withheld | [#8193](https://github.com/DanielH2018/server/issues/8193) | Turn on navidrome scrobbling and Lidarr import lists for music discovery |
 | 2026-12-04 | withheld | [#10539](https://github.com/DanielH2018/server/issues/10539) | Confirm alert_tools.sh removed the six superseded tool versions after 2026-12-03 |
-| 2026-12-06 | withheld | [#10000](https://github.com/DanielH2018/server/issues/10000) | Decide on 2026-12-06 whether user.slice gets a systemd-oomd pressure kill |
+| 2026-12-04 | withheld | [#11052](https://github.com/DanielH2018/server/issues/11052) | Record the duplicated-block baseline from the first nightly sweep |
+| 2026-12-04 | withheld | [#11077](https://github.com/DanielH2018/server/issues/11077) | Drill a restore of vaultwarden-data now that it holds the real vault |
+| 2026-12-05 | withheld | [#10104](https://github.com/DanielH2018/server/issues/10104) | Run the nightly pytest sweep in random order |
+| 2026-12-05 | withheld | [#10798](https://github.com/DanielH2018/server/issues/10798) | Watch media-data's steady-state growth after the music library's one-off migration |
+| 2026-12-05 | withheld | [#10839](https://github.com/DanielH2018/server/issues/10839) | The pipelining replay lets holders publish a tip the landing would not |
+| 2026-12-06 | withheld | [#10777](https://github.com/DanielH2018/server/issues/10777) | Verify the reapers clear the 2026-12-06 weekly reboot's graceful-shutdown tombstones |
+| 2026-12-09 | withheld | [#10801](https://github.com/DanielH2018/server/issues/10801) | One host_packages leg's test-image build took 46 s against 14-23 s, leaving a run at 336 s with no queueing |
+| 2026-12-10 | withheld | [#10119](https://github.com/DanielH2018/server/issues/10119) | k3s on daniel-box exited three times under session load on 2026-11-25, after #9060's fix |
+| 2026-12-10 | withheld | [#10140](https://github.com/DanielH2018/server/issues/10140) | daniel-pi's pacct no longer rotates since Ubuntu 26.04, and /var/log is 82% full |
 | 2026-12-15 | withheld | [#8924](https://github.com/DanielH2018/server/issues/8924) | Grade the root CLAUDE.md pilot's notice rows from the 30 days after #8707 against G9's baseline |
 | 2026-12-15 | withheld | [#8925](https://github.com/DanielH2018/server/issues/8925) | G7 step 5: grade 50 comment-class replay rows from 2026-11-15 to 2026-12-14, and promote the class only under 20% false alarms |
 | 2026-12-16 | withheld | [#10226](https://github.com/DanielH2018/server/issues/10226) | affected_tests.json: measure 30 days of packed growth, and whether missing can be stored as import names |
 | 2026-12-19 | withheld | [#9390](https://github.com/DanielH2018/server/issues/9390) | Re-measure the share of rework that removes wrong-shape code, 30 days after the 2026-11-19 gates |
+| 2026-12-23 | withheld | [#11061](https://github.com/DanielH2018/server/issues/11061) | Confirm B2 billed storage fell after the 2026-12-03 artwork and screenshot moves |
+| 2026-12-26 | withheld | [#10153](https://github.com/DanielH2018/server/issues/10153) | willfarrell/autoheal:latest merges a digest bump almost every day |
+| 2027-01-02 | withheld | [#10593](https://github.com/DanielH2018/server/issues/10593) | A stopped landing does not record who sent the signal |
 | 2027-01-04 | withheld | [#7220](https://github.com/DanielH2018/server/issues/7220) | Delete the lock-retired lint rule once no branch predates the G2 flip |
+| 2027-01-15 | withheld | [#9394](https://github.com/DanielH2018/server/issues/9394) | Give the next multi-PR migration a retirement manifest that fails while a retired name remains |
 | 2027-01-20 | withheld | [#8938](https://github.com/DanielH2018/server/issues/8938) | The fan-out worktree sweep misses runs an agent-user orchestrator launched |
 
 ## Blocked on other issues
@@ -140,11 +174,8 @@ Open findings with an open "blocked by" issue. `findings.py next` withholds each
 | # | Blocked by | Finding |
 |---|---|---|
 | [#8539](https://github.com/DanielH2018/server/issues/8539) | #8193 | Add Explo: ListenBrainz discovery playlists in Navidrome |
-| [#10554](https://github.com/DanielH2018/server/issues/10554) | #10642 | Annotate the production function signatures outside tests |
-| [#10639](https://github.com/DanielH2018/server/issues/10639) | #10556 | Annotate the production signatures in scripts/deploy_tools and scripts/dev |
-| [#10640](https://github.com/DanielH2018/server/issues/10640) | #10639 | Annotate the production signatures in scripts/diagnostics |
-| [#10641](https://github.com/DanielH2018/server/issues/10641) | #10640 | Annotate the production signatures in the rest of scripts/ and .claude/ |
-| [#10642](https://github.com/DanielH2018/server/issues/10642) | #10641 | Annotate the production signatures in hosts/, tests/ and evals/ production code |
+| [#10786](https://github.com/DanielH2018/server/issues/10786) | #10785 | lidarr-stall-sweep does autofix-bridge's arr-queue remediation in a separate CronJob |
+| [#10844](https://github.com/DanielH2018/server/issues/10844) | #10839 | Slice 7 still leaves a stacked run on a red batch, and the replay overstates pipelining's gain |
 
 ## Settled findings — do not re-flag
 
@@ -175,7 +206,7 @@ Findings closed with `findings.py close --accepted` (true, and the operator chos
 | [#4114](https://github.com/DanielH2018/server/issues/4114) | accepted | Confirm or reverse navidrome's kept Uptime Kuma opt-out from #3886 | Operator decision 2026-10-10: keep navidrome's kuma: false opt-out. The role is parked at navidrome_k8s_replicas: 0 and prunes its route, so a derived tile would page DOWN permanently. Revisit when navidrome is unparked. |
 | [#4331](https://github.com/DanielH2018/server/issues/4331) | accepted | Drill the etcd-first Longhorn recovery order that DR step 4 describes | Operator ruling 2026-11-13 on #8339: accepted. The finding was closed as not planned without a ruling; the operator accepts the closure as it stands. |
 | [#6405](https://github.com/DanielH2018/server/issues/6405) | refuted | Drop shadow from the host-maintenance NotReporting rules once each cron has written its textfile | PR #6406 shipped the host-maintenance NotReporting rules without shadow, guarding the absent arm with present_over_time instead, so there is no shadow to drop. |
-| [#7098](https://github.com/DanielH2018/server/issues/7098) | accepted | A retired no-backup claim moves to the daily B2 tier until the operator deletes it | Operator ruled 2026-11-04: the documented delete deadline in docs/deploy/flux-deploy-plane.md, Retiring a flux-owned service, is enough. A missed deadline costs one backup and a stray backup to delete and loses no data, and a list of retiring claims would be state that needs its own removal. |
+| [#7098](https://github.com/DanielH2018/server/issues/7098) | accepted | A retired no-backup claim moves to the daily B2 tier until the operator deletes it | Operator ruled 2026-11-04: the documented delete deadline in docs/flux-deploy-plane.md, Retiring a flux-owned service, is enough. A missed deadline costs one backup and a stray backup to delete and loses no data, and a list of retiring claims would be state that needs its own removal. |
 | [#8229](https://github.com/DanielH2018/server/issues/8229) | accepted | The UPS forced-shutdown drill was never run, and the rule that made it a precondition for arming was deleted, not met | Operator ruling, 2026-11-13: the console-attended forced-shutdown drill will not be run, and the issue is closed. The power-off leg of the UPS chain stays unexercised and that risk is accepted. ups-secondary-health continues to prove the link, and ansible/roles/k8s/nut/CLAUDE.md keeps the drill procedure for anyone who wants to run it. |
 | [#8296](https://github.com/DanielH2018/server/issues/8296) | refuted | daniel-server's iscsid restores stale Longhorn iSCSI sessions at boot, and four volumes remounted read-only on 2026-11-11 | iscsid restores no stale session. On the 2026-11-20 boot iscsid's first session followed tgtd by 41 seconds and all 38 logins went to that boot's portal 10.42.1.151. All 24 journal-abort and read-only lines followed a Longhorn engine's r/w timeout or EOF against the daniel-box replica while daniel-box ran on WiFi. On 2026-11-11 the same engines lost the daniel-box replica in the second daniel-box rebooted (13:49:51). The exposure that remains is #9660, ruled option 2 on 2026-11-20 and changed in PR #9668. |
 | [#8325](https://github.com/DanielH2018/server/issues/8325) | accepted | The 2026-08-23 wg-easy-config seed backup is reapable by the next seeds sweep | Operator ruling 2026-11-15: let the next seeds sweep retire the 2026-08-23 wg-easy-config seed; it is not kept as a restore point |
@@ -247,7 +278,7 @@ Findings closed with `findings.py close --accepted` (true, and the operator chos
 | [#9040](https://github.com/DanielH2018/server/issues/9040) | accepted | Decide whether one golden snapshot per host package replaces the 80 render-and-grep test files | Operator ruling, 2026-11-20: no golden snapshot per host package; the named assertions stay. The re-measure on this issue found 323 of the 792 tests in the 79 rendering files are render-and-grep, about 2,400 lines of test bodies against the 8,000 to 10,000 the finding estimated, and a regenerated snapshot can be approved without reading it. |
 | [#9625](https://github.com/DanielH2018/server/issues/9625) | accepted | Thirty server branches and twenty-seven dotfiles branches are stale, and nothing sweeps them | Delete-on-merge works on both repos and the stale branches are gone; the leak left (closed-unmerged and never-PR'd branches) is too small for a weekly listing job. |
 | [#9730](https://github.com/DanielH2018/server/issues/9730) | accepted | Decide whether to sweep single not-in assertions that pin one removed name inside live tests | Operator ruling 2026-11-22 (accept all 4): no sweep. A single-name absence assertion inside a live test is trimmed only when that test is edited for another reason. |
-| [#9855](https://github.com/DanielH2018/server/issues/9855) | accepted | 59 percent of gh-quota core spend is attributed to neither host's ledger | Operator ruled 2026-11-27 for option (c). Restated Verify-by: every in-repo GitHub REST reader records its calls in the gh-quota ledger (confirmed by the 2026-11-27 fan-out batch: github_rest.github_get, count_github_call, forge.py and lib/gh.py cover await_ci, checkout-sync, the builder and renovate-notify). The residual is a session's bare gh writes plus the operator's own terminal and PC, as the 2026-11-26 join in docs/deploy/ci/github-quota.md measures, and gh-quota status already counts each identity's writes against the secondary limits. No PostToolUse recorder (a), and ghread stays read-only (b). Revisit (a) only if a session exhausts the secondary write limit. |
+| [#9855](https://github.com/DanielH2018/server/issues/9855) | accepted | 59 percent of gh-quota core spend is attributed to neither host's ledger | Operator ruled 2026-11-27 for option (c). Restated Verify-by: every in-repo GitHub REST reader records its calls in the gh-quota ledger (confirmed by the 2026-11-27 fan-out batch: github_rest.github_get, count_github_call, forge.py and lib/gh.py cover await_ci, checkout-sync, the builder and renovate-notify). The residual is a session's bare gh writes plus the operator's own terminal and PC, as the 2026-11-26 join in docs/github-quota.md measures, and gh-quota status already counts each identity's writes against the secondary limits. No PostToolUse recorder (a), and ghread stays read-only (b). Revisit (a) only if a session exhausts the secondary write limit. |
 | [#10107](https://github.com/DanielH2018/server/issues/10107) | accepted | Run step-security/harden-runner in audit mode on the promote workflow | Operator ruled 2026-11-26: harden-runner audit mode sends promote run data to StepSecurity's servers outside GitHub and cannot turn that off, so the promote workflow runs without it. |
 
 ### container
@@ -274,7 +305,7 @@ Findings closed with `findings.py close --accepted` (true, and the operator chos
 | [#7106](https://github.com/DanielH2018/server/issues/7106) | accepted | The runbook's stopped-k3s snapshot listing has not run literally against R2 | Operator ruling 2026-11-13 on #8339: accepted. The finding was closed as not planned without a ruling; the operator accepts the closure as it stands. |
 | [#7164](https://github.com/DanielH2018/server/issues/7164) | accepted | H6.7's PR reordered the plan's exit criterion with no operator ruling | Operator ruled 2026-11-05: H6.7 may land before H6.6. PR 7156's rewrite of the exit criterion stands; record H6.6's pre-upgrade state after H6.7's restart so it cannot falsely satisfy Exit 2. |
 | [#7232](https://github.com/DanielH2018/server/issues/7232) | accepted | Read the G3 freshness measurement and bring the operator the decision | Operator declined G3 on 2026-11-12: post-G2 share 0.53 vs G1 0.675, above the 0.34 build threshold |
-| [#7505](https://github.com/DanielH2018/server/issues/7505) | accepted | Write the Pi rebuild runbook now every Pi package step is live | The operator ruled on 2026-11-08 not to run the Pi rebuild drill. The runbook in docs/recovery/break-glass.md (#7518) stays undrilled, and that page's drill table already marks it No. |
+| [#7505](https://github.com/DanielH2018/server/issues/7505) | accepted | Write the Pi rebuild runbook now every Pi package step is live | The operator ruled on 2026-11-08 not to run the Pi rebuild drill. The runbook in docs/break-glass.md (#7518) stays undrilled, and that page's drill table already marks it No. |
 | [#8418](https://github.com/DanielH2018/server/issues/8418) | refuted | design.md's docs-guard paragraph numbers slices G2 and G4 differently from the slice table and the slice files | The filer misread the paragraph. In design.md's docs-guard section, 'Removes by construction: G1, ...; G2, ...; and G4, ...' labels defect classes and defines each one inline, as the monitoring section does with 'D1 to D3'. It does not number slices. The slice table and the slice files agree with each other. The section does reuse the letters G1 to G5 for both defect classes and slices, which is what caused the misread, but no statement in it is wrong. |
 | [#9027](https://github.com/DanielH2018/server/issues/9027) | refuted | Three doc-sync tools each bring their own driver, prek hook and equality test | Re-measured on 2026-11-19 against origin/master at 150b7866e: the three doc-sync tools share 146 driver lines, and the tree keeps them apart on purpose for the docs-refresh cron, so one engine saves 100 to 300 lines against the estimate and couples a commit-time hook to the cron. Operator ruled to close on 2026-11-19. |
 
@@ -313,6 +344,7 @@ Findings closed with `findings.py close --accepted` (true, and the operator chos
 | [#8084](https://github.com/DanielH2018/server/issues/8084) | accepted | daniel-pi runs no file-integrity scan, because a whole-root AIDE scan outgrows its memory | The operator chose on 2026-11-12 to leave AIDE off daniel-pi entirely: a whole-root scan outgrew its 456 MB and reset it twice, even with sha256 only and no /usr/src. The Pi keeps its weekly rkhunter scan, and its package lists no aide-scan component. |
 | [#9032](https://github.com/DanielH2018/server/issues/9032) | accepted | Read-only-agent enforcement is implemented twice: claude-guard's denylist and this repo's allowlist hook | The operator closed this on 2026-11-20 without a fix. The finding is true: two read-only-agent arms exist, a denylist in claude-guard and an allowlist here. Context from the audit session, not a reason the operator stated: DanielH2018/dotfiles#967 rebuilds the command guardrails and is open, and a merge done before that rebuild would be redone after it. |
 | [#9035](https://github.com/DanielH2018/server/issues/9035) | accepted | Homelab deploy-plane rules and Bash written-path extraction are split between claude-guard and this repo's hooks | The operator closed this on 2026-11-20 without a fix. The finding is true: the deploy-plane rules and the written-path extraction are split between claude-guard and this repo's hooks. Context from the audit session, not a reason the operator stated: DanielH2018/dotfiles#967 rebuilds the command guardrails and is open, and a move done before that rebuild would be redone after it. |
+| [#10722](https://github.com/DanielH2018/server/issues/10722) | accepted | Limit vault-mcp consent approvals to known networks | Operator ruled 2026-12-02 to drop the network limit. The consent page on auth.<domain> is reachable only through Cloudflare with origin-pull mTLS, so Authelia sees every approval, the operator's own and WireGuard peers' included, as the home's public address; a LAN/WireGuard rule would deny every consent. The consent click and the #10721 sub pin stay the guards. |
 
 ### home-assistant
 
@@ -361,3 +393,5 @@ Findings closed as not planned that carry neither the `accepted` nor the `refute
 | [#10116](https://github.com/DanielH2018/server/issues/10116) | low | backup-observability | Retire Airflow for CronJobs once VictoriaMetrics covers the metric rollups | 2026-11-25 |
 | [#10540](https://github.com/DanielH2018/server/issues/10540) | medium | cicd | Pipeline the next landing batch's CI behind the holder's | 2026-11-27 |
 | [#10542](https://github.com/DanielH2018/server/issues/10542) | medium | cicd | The landing turn serves whoever polls first, not who arrived first | 2026-11-27 |
+| [#10961](https://github.com/DanielH2018/server/issues/10961) | high | backup-observability | The otel-collector rejects resource_to_telemetry_conversion after the image bump and crashloops | 2026-12-03 |
+| [#11087](https://github.com/DanielH2018/server/issues/11087) | low | docs | Four rendered k8s template comments name the deleted test_k8s_manifests.py | 2026-12-03 |
