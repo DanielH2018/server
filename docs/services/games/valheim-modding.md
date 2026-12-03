@@ -93,13 +93,13 @@ any string check. Enable one at a time and read the boot log before adding the n
 
 ## Boot traps the first k3s rollout turned up
 
-- **The probes read `/proc/net/udp` AND `/proc/net/udp6`, not `/proc/net/tcp`.** Two traps
-  stacked, both hit on the first boot. Copying terraria's probe verbatim is the first: Valheim
+- **The probes read `/proc/net/udp` AND `/proc/net/udp6`, not the TCP table.** Two traps
+  stacked, both hit on the first boot. Copying a TCP-table probe verbatim is the first: Valheim
   is UDP, a UDP socket has no LISTEN state and never appears in the TCP table, so that check
   can never pass. The second is that checking `/proc/net/udp` alone still never matches — the
   server binds v6, so the socket shows up only in `/proc/net/udp6`. With the v4-only check the
   pod sat un-Ready for 27 minutes with a completely working server behind it, and would have
-  been killed once the startup threshold expired. `:0998` is hex 2456. Like terraria's, it is
+  been killed once the startup threshold expired. `:0998` is hex 2456. It is
   a kernel-side bind check rather than a connect probe — anything that actually spoke to the
   port would log a join attempt every cycle.
 - **`SETGID` is load-bearing, and its absence is silent.** The container runs its own cron for

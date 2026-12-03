@@ -8,7 +8,6 @@ plane's rows, are pinned by
 
 from collections.abc import Sequence
 
-from lib.estate import shared_vars
 from lib import yaml_fast
 from _helpers import K8S_ROLES
 from lib.render_guard import k8s_services
@@ -24,24 +23,6 @@ def test_every_plane_names_a_namespace() -> None:
     planes = {r["plane"] for r in TARGETS}
     assert planes == {"homelab", "observability", "flux-system"}
     assert planes <= set(DEFAULTS["netpol_baseline_probe_namespaces"])
-
-
-def test_terraria_is_absent_while_its_start_is_refused() -> None:
-    """The Games panel refuses to start terraria, so gating it on a ready endpoint can only fail.
-
-    One direction only. Lifting the refusal does not require the row: its `expect: open` leg
-    dials :7777, which can crash a 1.4.5.7 or 1.4.5.8 server, so the row comes back only once
-    issue #10694's connect-and-drop repro crashes no server under the pinned image.
-    defaults/main.yml records the decision.
-    """
-    games = shared_vars()["game_servers"]
-    [terraria] = [g for g in games if g["name"] == "terraria"]
-    services = {r["service"] for r in TARGETS}
-    if terraria.get("start_refused"):
-        assert "terraria" not in services, (
-            "the Games panel refuses to start terraria but it is still a probe target, so "
-            "every revision's verify Job fails its readiness gate"
-        )
 
 
 def _refused_rows_without_policy(rows: list[dict]) -> set[str]:

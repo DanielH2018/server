@@ -38,7 +38,6 @@ BUILT_IMAGES = frozenset(
         "n8n-runners",
         "nut",
         "pi-peer-backup",
-        "terraria",
         "valheim",
         "vault-mcp",
     }

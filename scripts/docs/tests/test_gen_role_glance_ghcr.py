@@ -37,7 +37,7 @@ def _image_line(tmp_path: Path, name: str) -> str:
     return line
 
 
-@pytest.mark.parametrize("name", ["ical-proxy", "homelab-mcp", "terraria"])
+@pytest.mark.parametrize("name", ["ical-proxy", "homelab-mcp", "valheim"])
 def test_a_flux_owned_built_image_glance_names_its_ghcr_repository(tmp_path, name):
 
     line = _image_line(tmp_path, name)

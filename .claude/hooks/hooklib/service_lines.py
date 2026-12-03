@@ -43,7 +43,7 @@ def k8s_namespace(repo: str) -> str | None:
 def is_scaled_to_zero(run: Runner, job: str, namespace: str | None) -> bool:
     """True only if `job`'s backing Deployment is confirmed to have `spec.replicas: 0`.
 
-    That is an on-demand game server (terraria-stats, valheim-stats) deliberately left idle,
+    That is an on-demand game server (valheim-stats) deliberately left idle,
     not a failure. Any lookup failure (wrong kind, missing Deployment, kubectl error,
     timeout) returns False: a down target we can't explain to be intentional stays reported
     rather than silently swallowed.

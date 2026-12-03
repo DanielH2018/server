@@ -67,7 +67,6 @@ def test_the_entries_d2_to_d5_moved_are_live_k8s_tags():
         "scrutiny",
         "sonarr",
         "speedtest",
-        "terraria",
         "texbrain",
         "valheim",
         "zigbee2mqtt",

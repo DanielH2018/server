@@ -7,10 +7,9 @@ reading it, how far it has been verified against real play, and the two-halved s
 puts `stats_lib.py` beside each entry script. Kept off the role doc the inject hook loads on
 every touch of the role (#2985).
 
-## What it does that terraria-stats cannot
+## Deaths
 
-**Deaths.** Terraria's vanilla console emits no death events (verified in that service's
-Phase 0 and stated in its docstring). Valheim's does, as a sentinel: the same line that
+Valheim's console reports deaths as a sentinel: the same line that
 reports a character spawn reports a death with the ZDO id `0:0`.
 
 ## The console, and why the parser looks different
@@ -47,8 +46,7 @@ Three consequences, each of which is a trap:
 
 1. **Patterns are searched, never anchored at `^`.** This image wraps every console line
    in its own supervisord prefix (`Aug 13 16:53:42 supervisord: valheim-server …`).
-   Terraria's image logs bare lines, so its parser anchors; copying that here matches
-   nothing. `test_valheim_stats.py` pushes every parse case through the prefix so a regression
+   An anchored pattern matches nothing. `test_valheim_stats.py` pushes every parse case through the prefix so a regression
    to anchoring fails loudly.
 2. **A spawn while a session is already open is a RESPAWN, not a new session.** Otherwise
    every death inflates the session count.
@@ -80,23 +78,22 @@ Two things exist to make a mismatch visible rather than silent:
 
 ## Notable
 
-- **No seed and no backfill.** Unlike terraria-stats (whose Docker-era SQLite was copied
-  in), totals genuinely started at zero. `BACKFILL_DAYS=28` is a ceiling that keeps the first
+- **No seed and no backfill.** The totals started at zero. `BACKFILL_DAYS=28` is a ceiling that keeps the first
   query under Loki's `max_query_length`, not an expectation of finding anything.
 - Heartbeat lines are parsed for the gauge but kept **out** of the SQLite audit table —
   one every 10 minutes would dwarf the events worth reading.
 
-## Shipping `stats_lib.py` beside each entry script
+## Shipping `stats_lib.py` beside the entry script
 
-Both exporters run as `python:3.15-alpine` pods with `stats_lib.py` mounted alongside their
-own entry script by a ConfigMap. A script invoked directly gets only its own directory on
-`sys.path`, so a copy has to sit beside each script. Each game's ConfigMap is a rendered
-template, `templates/configmap-terraria.yaml.j2` and `templates/configmap-valheim.yaml.j2`,
-and each embeds its entry script and `stats_lib.py` with `lookup('file')`. The scripts never
+The exporter runs as a `python:3.15-alpine` pod with `stats_lib.py` mounted alongside its
+entry script by a ConfigMap. A script invoked directly gets only its own directory on
+`sys.path`, so a copy has to sit beside the script. The ConfigMap is a rendered
+template, `templates/configmap-valheim.yaml.j2`,
+and it embeds the entry script and `stats_lib.py` with `lookup('file')`. The scripts never
 pass through Jinja themselves, so their `{…}` exposition strings need no escaping.
 
 Because the ConfigMap is part of the render, a script edit changes the render. The
-`checksum/restart` that the renderer stamps hashes each ConfigMap into the pod that mounts it.
-`scripts/renderer/tests/manifests/test_renderer_game_stats_restart.py` is the guard: each game's
-ConfigMap carries both keys its pod imports, the pod runs the entry script from the mount,
-and an edit to either file moves the `checksum/restart` of every pod that loads it.
+`checksum/restart` that the renderer stamps hashes the ConfigMap into the pod that mounts it.
+`scripts/renderer/tests/manifests/test_renderer_game_stats_restart.py` is the guard: the
+ConfigMap carries both keys the pod imports, the pod runs the entry script from the mount,
+and an edit to either file moves the pod's `checksum/restart`.

@@ -72,12 +72,6 @@ _NO_READINESS = {
         "exportarr",
     ): "metrics sidecar; readiness would gate prowlarr's Service",
     # A startupProbe already gates Service publication.
-    (
-        "terraria",
-        "terraria",
-    ): "startupProbe (grep /proc/net/tcp) already gates the Service; "
-    "a tcpSocket connect probe would additionally log ~2900 fake 'is connecting...' "
-    "joins/day in the game console",
     ("valheim", "valheim"): "startupProbe (grep /proc/net/udp+udp6) already gates the "
     "Service; UDP has no LISTEN state so tcpSocket is impossible anyway, and a connect "
     "probe would log a join attempt every cycle",
@@ -201,7 +195,7 @@ _LIVENESS_REQUIRED = frozenset(
 )
 
 
-_STARTUP_GATED = frozenset({("terraria", "terraria"), ("valheim", "valheim")})
+_STARTUP_GATED = frozenset({("valheim", "valheim")})
 
 
 def startup_gating_gaps(

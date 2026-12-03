@@ -4,8 +4,6 @@
 compose role and its reactivation recipe (deleted in #2385) describe a topology that no
 longer exists.
 
-`k8s/roles/terraria/` is the sibling this role copies.
-
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=valheim` gates the rollout
@@ -21,7 +19,7 @@ longer exists.
 - **Mods:** BepInEx, with 2 plugins pinned in `defaults/main.yml` — see *Modding* below. The second image is built from `templates/Dockerfile.j2` by the
   promote workflow's `images` job, and holds only the plugin DLLs.
 - **Host:** daniel-box, by a hard `nodeSelector` — a member of the **VIP unit** with traefik,
-  pihole, mosquitto and terraria. The pin and the MetalLB L2Advertisement nodeSelector move
+  pihole and mosquitto. The pin and the MetalLB L2Advertisement nodeSelector move
   together or not at all (`k8s/roles/metallb/templates/metallb-pool.yaml.j2`).
 - **Ports:** UDP 2456 (game) and 2457 (Steam query) via a LoadBalancer Service,
   `externalTrafficPolicy: Local`, pinned to the node IP rather than a MetalLB VIP — the
@@ -71,8 +69,8 @@ longer exists.
 - **The join password lives in SOPS as `valheim_server_pass`.** The value it replaced was
   hardcoded in this public repo, and the plaintext is still in the git log, so treat it as
   burned.
-- **The probes read `/proc/net/udp6`,** not `/proc/net/tcp` and not `/proc/net/udp` alone:
-  Valheim is UDP and binds v6, so a copied terraria probe can never pass. It is a kernel-side
+- **The probes read `/proc/net/udp6`,** not the TCP table and not `/proc/net/udp` alone:
+  Valheim is UDP and binds v6, so a copied TCP-table probe can never pass. It is a kernel-side
   bind check, so a Ready pod proves the port is bound and nothing more.
 - **`SETGID` is load-bearing, and its absence is silent** — the container's own cron calls
   `initgroups()` for the hourly world backup, and without the capability every tick fails

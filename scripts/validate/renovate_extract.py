@@ -83,7 +83,6 @@ REGISTRY_BUILT_IMAGES = frozenset(
         "karakeep_k8s_tagger_image",
         "nut_k8s_image",
         "pi_peer_backup_k8s_image",
-        "terraria_k8s_image",
         "valheim_k8s_mods_image",
         "vault_mcp_k8s_image",
     }
