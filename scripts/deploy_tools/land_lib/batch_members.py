@@ -17,9 +17,7 @@ from functools import partial
 
 from deploy_tools.land_lib import (
     classify,
-    gh_read,
     line,
-    live_limit,
     merge,
     slots,
     turn,
@@ -82,16 +80,6 @@ def answer(ln: Landing, member: Member, what: str) -> None:
         turn.line_of(ln)("answer", pr, member.head, what)
     except OSError as exc:
         say(f"could not write {what or 'no answer'} into PR #{pr}'s place ({exc})")
-
-
-def kind_of(ln: Landing, head: str) -> tuple[Kind, str]:
-    """What `ln`'s PR changes at `head`, and why that kind lands alone; "" when it stacks."""
-    try:
-        kind = live_limit.kind(ln.changed_paths(head))
-    except (gh_read.GhReadFailed, ValueError) as exc:
-        return Kind.UNREAD, f"its files could not be read ({exc})"
-    serial = kind is Kind.SERIAL
-    return kind, f"it changes {live_limit.SERIAL_WHAT}" if serial else ""
 
 
 def _unfit(member: Landing, head: str) -> str:
@@ -183,7 +171,7 @@ def choose(ln: Landing, head: str, ahead: tuple[str, ...] = ()) -> list[Member]:
             f"{MEMBER_TIMEOUT_S}s one member's merge may take"
         )
         return []
-    kind, why = kind_of(ln, head)
+    kind, why = slots.kind_of(ln, head)
     queue = QueueState(
         Place(ln.opts.pr, head, kind=kind), Asks.MEMBERS, tuple(waiting), ahead=ahead
     )
@@ -220,7 +208,8 @@ def choose(ln: Landing, head: str, ahead: tuple[str, ...] = ()) -> list[Member]:
                 f"checking PR #{place.pr} from the line, as this landing checked its own PR"
             )
             kind, why = _why_not(
-                partial(kind_of, member.ln, place.head), lambda why: (Kind.UNREAD, why)
+                partial(slots.kind_of, member.ln, place.head),
+                lambda why: (Kind.UNREAD, why),
             )
             _left_out(ln, member, why)
             places = tuple(

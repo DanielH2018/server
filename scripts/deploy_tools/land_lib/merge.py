@@ -57,7 +57,6 @@ again on the updated head and pins that.
 with one branch update at most (`stale_base.py`).
 """
 
-import contextlib
 import re
 import subprocess
 from collections.abc import Callable
@@ -346,8 +345,7 @@ def take(
             (`drafted`) is marked ready first.
     """
     # A failed read stores nothing, so the rule inside the turn reads again.
-    with contextlib.suppress(gh_read.GhReadFailed, ValueError):
-        ln.changed_paths(head)
+    ln.transitions.kind, _ = slots.kind_of(ln, head)
     try:
         return take_turn(head if draft else "")
     except Outcome:

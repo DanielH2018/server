@@ -44,7 +44,8 @@ the line until the holder's own run settles it, and lands alone if it takes the 
 One waiting draft at a time holds the `next` grant, a second lock beside the turn's
 (`next_grant.py`). It starts its batch's CI run stacked on the commit the turn's holder
 tests, so the run overlaps the holder's run and merges. It merges nothing under the grant.
-Once it holds the turn it keeps that run only while master's tip holds the tree the run was
+It cancels that run and gives the grant up once the holder publishes another commit
+(`batch._drop_ahead`). Once it holds the turn it keeps that run only while master's tip holds the tree the run was
 stacked on, and stacks again otherwise (`batch._kept`).
 
 The turn is not a safety gate. A landing that cannot take it within `merge_timeout`, or
@@ -434,8 +435,9 @@ def _wait(
     Each poll stands first, which refreshes the place and reads the other tickets, and tries
     the lock only when `queue_machine.schedule` grants the turn. A poll that leaves a draft
     waiting asks for the `next` grant (`ln.start_ahead`), under which the landing starts its
-    batch's run on the tip the holder tests, and enters Ahead once that run has started. The
-    grant ends with this wait. Each poll adds its seconds
+    batch's run on the tip the holder tests, and enters Ahead once that run has started. A
+    later poll asks again, and goes back to Queued when the run stands for nothing and no
+    new run starts. The grant ends with this wait. Each poll adds its seconds
     to `ln.ledger.turn_wait` as it passes, so a landing that ends during the wait, or after
     it, still records the wait.
 
@@ -506,10 +508,10 @@ def _wait(
                 )
                 ln.transitions.enter(State.NO_TURN)
                 return None, waited
-            if draft and ln.start_ahead and not ln.give_up_next:
+            if draft and ln.start_ahead:
                 ln.give_up_next = ln.start_ahead(me, others)
-                if ln.give_up_next and ln.ahead_run:
-                    ln.transitions.enter(State.AHEAD)
+                ahead = ln.give_up_next and ln.ahead_run
+                ln.transitions.enter(State.AHEAD if ahead else State.QUEUED)
             waiting(
                 "waiting for the landing turn: "
                 + (

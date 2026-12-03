@@ -619,7 +619,7 @@ def fold_marker(body: str) -> str | None:
 
 def settled_reason(issue: Issue) -> str | None:
     """The `--reason` the operator's last `--accepted`/`--refuted` close recorded, first line."""
-    for c in reversed(issue.comments):
+    for c in reversed(ordered_comments(issue.comments)):
         if not c.by_operator:
             continue
         body = c.body.strip()
