@@ -30,7 +30,7 @@ WT = "worktree-issue-1132"
 TODAY = date(2026, 9, 11)
 
 
-def _issue(number, labels=(), comments=(), body=""):
+def _issue(number, labels=(), comments=(), body="", fields=None):
     return typed(
         {
             "number": number,
@@ -42,6 +42,7 @@ def _issue(number, labels=(), comments=(), body=""):
             "blockedBy": {"nodes": []},
             "createdAt": "2026-09-01T00:00:00Z",
             "url": "",
+            "fields": fields,
         }
     )
 
@@ -66,40 +67,35 @@ def test_a_manual_issue_is_not_pickable():
 
 
 def test_an_issue_deferred_to_tomorrow_is_not_pickable():
-    issue = _issue(1, labels=["not-before:2026-09-12"])
+    issue = _issue(1, fields={"Not Before": "2026-09-12"})
     assert pickable([issue], live_claims=set(), pr_refs=set(), today=TODAY) == []
     assert [r["number"] for r in waiting([issue], today=TODAY)] == [1]
 
 
 def test_an_issue_deferred_to_today_is_pickable():
     """`not-before: D` means workable ON D — the boundary a later reader gets wrong."""
-    issue = _issue(1, labels=["not-before:2026-09-11"])
+    issue = _issue(1, fields={"Not Before": "2026-09-11"})
     rows = pickable([issue], live_claims=set(), pr_refs=set(), today=TODAY)
     assert [r["number"] for r in rows] == [1]
     assert waiting([issue], today=TODAY) == []
 
 
 def test_an_issue_deferred_to_yesterday_is_pickable():
-    issue = _issue(1, labels=["not-before:2026-09-10"])
+    issue = _issue(1, fields={"Not Before": "2026-09-10"})
     rows = pickable([issue], live_claims=set(), pr_refs=set(), today=TODAY)
     assert [r["number"] for r in rows] == [1]
 
 
-def test_a_not_before_label_that_does_not_parse_is_no_deferral():
-    """`issue_rows` feeds the docs cron, so a hand-typed label must not raise."""
-    issue = _issue(1, labels=["not-before:whenever"])
+def test_a_not_before_value_that_does_not_parse_is_no_deferral():
+    """`issue_rows` feeds the docs cron, so a malformed value must not raise."""
+    issue = _issue(1, fields={"Not Before": "whenever"})
     assert issue.not_before is None
     rows = pickable([issue], live_claims=set(), pr_refs=set(), today=TODAY)
     assert [r["number"] for r in rows] == [1]
 
 
-def test_several_not_before_labels_take_the_latest_date():
-    issue = _issue(1, labels=["not-before:2026-09-10", "not-before:2026-09-20"])
-    assert issue.not_before == date(2026, 9, 20)
-
-
 def test_a_manual_issue_is_not_listed_as_deferred_either():
-    issue = _issue(1, labels=["manual", "not-before:2026-09-20"])
+    issue = _issue(1, labels=["manual"], fields={"Not Before": "2026-09-20"})
     assert waiting([issue], today=TODAY) == []
 
 
@@ -151,16 +147,16 @@ def test_fanout_vocabulary_absent_review_wording_is_clean():
 
 
 def test_pickable_orders_high_severity_first():
-    low = _issue(1, labels=["severity/low"])
-    high = _issue(2, labels=["severity/high"])
+    low = _issue(1, fields={"Severity": "Low"})
+    high = _issue(2, fields={"Severity": "High"})
     rows = pickable([low, high], live_claims=set(), pr_refs=set(), today=TODAY)
     assert [r["number"] for r in rows] == [2, 1]
 
 
 def test_a_review_leftover_ranks_after_every_fresh_issue_whatever_its_severity():
-    leftover = _issue(1, labels=["severity/high", "review-leftover"])
-    fresh_low = _issue(2, labels=["severity/low"])
-    fresh_high = _issue(3, labels=["severity/high"])
+    leftover = _issue(1, labels=["review-leftover"], fields={"Severity": "High"})
+    fresh_low = _issue(2, fields={"Severity": "Low"})
+    fresh_high = _issue(3, fields={"Severity": "High"})
     rows = pickable(
         [leftover, fresh_low, fresh_high], live_claims=set(), pr_refs=set(), today=TODAY
     )
