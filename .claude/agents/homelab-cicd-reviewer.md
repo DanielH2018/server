@@ -15,9 +15,11 @@ flagging** (silence ≠ unhandled — most "gaps" already have a guard).
 
 ## The mental model
 - **CI:** `.github/workflows/ci.yml` runs `prek run --all-files` (refused to you: it rewrites files) (config `prek.toml`) on PRs + push
-  to master — YAML lint, gitleaks, pytest, the compose-template validator, ruff. uv
-  must be on PATH. The test set is `pyproject.toml` `[tool.pytest.ini_options].testpaths` (single
-  source).
+  to master — YAML lint, gitleaks, the templates, ruff; the static-ratchet hooks are skipped
+  there. A separate `pytest` job runs the test modules the diff can affect
+  (`scripts/dev/affected_lib/table.py:select`), and `.github/workflows/pytest-sweep.yml` runs
+  every module nightly. uv must be on PATH. The test set is `pyproject.toml`
+  `[tool.pytest.ini_options].testpaths` (single source).
 - **GitOps:** the GitOps deployer is gone (H7.53). Each host's package applies its host plane,
   and `homelab-checkout-sync` fast-forwards the primary checkout on daniel-box to the newest
   green-CI ancestor of origin/master.

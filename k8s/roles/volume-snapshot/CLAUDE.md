@@ -70,7 +70,7 @@ the Job skips it
 A PVC the inventory lists and the cluster lacks fails the Job, naming it
 (`scripts/renderer/tests/flux_jobs/test_flux_snapshot.py::test_a_claim_the_inventory_lists_and_the_cluster_lacks_fails_naming_the_pvc`).
 
-Longhorn v1.12.1 snapshots a detached volume with healthy replicas, so a detached claim takes the
+Longhorn snapshots a detached volume with healthy replicas, so a detached claim takes the
 ordinary path (#2740).
 
 ## Reverting through volume_revert.py

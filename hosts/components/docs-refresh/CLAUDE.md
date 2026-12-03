@@ -36,4 +36,4 @@ the diff through a PR that a detached landing merges.
   detail* has why, the `PUSH_STATUS` default and the `vale` exception.
 
 ENFORCED: hosts/lib/tests/components/test_docs_refresh_component.py, and the failure-path tests in
-hosts/tests/test_docs_refresh_*.py, which read the rendered script.
+hosts/tests/repo_crons/test_docs_refresh_*.py, which read the rendered script.

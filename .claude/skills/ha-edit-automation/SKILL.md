@@ -73,7 +73,7 @@ loads the file.
 
 ## 3b. Regenerate the state model if you changed who writes what
 
-Adding/moving a service call that writes an entity makes `state/derived_state.yml` + `STATE.md`
+Adding/moving a service call that writes an entity makes `state/derived_state.yml` + `state/STATE.md`
 stale, and `validate_ha_config.py` fails on it
 (`scripts/home_assistant/tests/test_ha_state_checks.py::test_freshness_errors_flag_stale_committed_file`):
 
@@ -204,7 +204,7 @@ with `kubectl -n homelab get pods -l app=home-assistant` and the pod logs.
 Commit the changed file(s) under the role. Only a merged commit deploys: `promote` publishes
 master, never a working tree (`scripts/deploy_tools/promote.py:decide`).
 Note any non-templated side-effects (e.g. a Z2M device setting via `z2m-device-setting`) in the
-role `CLAUDE.md` (`k8s/roles/home-assistant/CLAUDE.md`) so they survive a re-pair.
+role's docs (`k8s/roles/home-assistant/docs/lighting-and-presence.md` for Z2M device state) so they survive a re-pair.
 
 ## Watch-outs
 - A renamed automation gets a **new** `entity_id` from its new alias — update any reference and

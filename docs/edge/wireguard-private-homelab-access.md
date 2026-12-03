@@ -201,7 +201,7 @@ together.
 
 ## Server-side networking (already handled — don't undo)
 wg-easy is a **k8s workload on `daniel-box`** (`k8s/roles/wg-easy/`, entry in
-`host_vars/daniel-box.yml`), reached on `51820/udp` — the router forward was moved to this
+`k8s/services.yml`), reached on `51820/udp` — the router forward was moved to this
 node with the rest of the edge.
 
 The old **Docker-bridge hairpin hazard is gone.** It applied when wg-easy was a container on

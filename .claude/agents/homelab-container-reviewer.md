@@ -27,7 +27,7 @@ highest-signal findings.
 - **Egress NetworkPolicies are enforced, except in the first seconds of a pod's life** (ADR-0009,
   amended 2026-11-25). Never report one as a control over a pod that dials as it starts.
 - **Retired Compose roles live in git history only.** H5.12 deleted `ansible/roles/containers/`.
-  daniel-pi's Docker services are the `compose_services` entries in `host_vars/daniel-pi.yml`,
+  daniel-pi's Docker services are the `compose_services` entries in `hosts/daniel-pi/vars.yml`,
   which its `homelab-daniel-pi` package deploys as one Compose project.
 - **Docker (daniel-pi only)** — the source of truth is
   `hosts/components/pi-compose/services/<svc>/compose.yaml.j2`. Always cite that path, never
@@ -39,11 +39,11 @@ highest-signal findings.
   `0.0.0.0`) with no Traefik labels, since the Pi has no Traefik in front of it.
 - **The service set + per-service shape** (port, `auth_exempt` or `auth_tier` on k8s, `use_authelia` on the Pi, networks) live in
   `k8s/services.yml` `containers_list` for the cluster and in
-  `host_vars/daniel-pi.yml` `compose_services` for the Pi.
+  `hosts/daniel-pi/vars.yml` `compose_services` for the Pi.
 - **Pinning:** **Watchtower is retired** — nothing auto-updates any more. Every image is
   pin-and-Renovate-managed, and residual `watchtower.enable=false` labels are dead metadata
-  (don't flag them as missing elsewhere). A floating `:latest` tag is now a reproducibility
-  finding, not an update mechanism.
+  (don't flag them as missing elsewhere). A tag with no digest is a reproducibility
+  finding; `repo:latest@sha256:…` is pinned and is not one.
 - Probes expected where the image supports one; PUID/PGID 1000, TZ America/Chicago. On the Pi's
   Docker tier the default network is `proxy` and log rotation is global via the docker daemon
   (no per-service block needed).
