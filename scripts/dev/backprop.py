@@ -7,13 +7,22 @@ a fix that did not hold, or skip one the operator already ruled on.
 
 - `alerts`: alerts that fire and clear past their weekly episode budget
   (`backprop_lib/alert_signal.py`).
+- `landings`: a failing landing verdict that ends several PRs' landings
+  (`backprop_lib/landing_signal.py`).
+- `sweep`: a file that tests keep failing in on the nightly sweep
+  (`backprop_lib/sweep_signal.py`).
+- `hooks`: a Claude Code hook matcher whose runs keep reporting errors
+  (`backprop_lib/hook_signal.py`).
+- `autofix`: a reason that keeps making autofix-bridge blocklist releases
+  (`backprop_lib/autofix_signal.py`).
+- `all`: every signal in turn, within one budget of register reads.
 
 A dry run is the default and prints the decisions. `--file-findings` carries them out through
-`findings.py`, at most `--limit` writes per run.
+`findings.py`, at most `--limit` writes per signal.
 
 Typical usage example:
 
-    uv run python scripts/dev/backprop.py alerts
+    uv run python scripts/dev/backprop.py all
     uv run python scripts/dev/backprop.py alerts --file-findings
 """
 
@@ -22,43 +31,74 @@ import json
 import sys
 from datetime import UTC, datetime
 
-from dev.backprop_lib import alert_signal, register
+from dev.backprop_lib import (
+    alert_signal,
+    autofix_signal,
+    hook_signal,
+    landing_signal,
+    register,
+    sweep_signal,
+)
 from lib import cli_help
 from lib.exit_codes import PROBE_UNREADABLE
 
-SIGNALS = {"alerts": (alert_signal.run, alert_signal.WHAT)}
+SIGNALS = {
+    "alerts": (alert_signal.run, alert_signal.WHAT),
+    "landings": (landing_signal.run, landing_signal.WHAT),
+    "sweep": (sweep_signal.run, sweep_signal.WHAT),
+    "hooks": (hook_signal.run, hook_signal.WHAT),
+    "autofix": (autofix_signal.run, autofix_signal.WHAT),
+}
+UNREADABLE = (
+    alert_signal.Unreadable,
+    landing_signal.Unreadable,
+    sweep_signal.Unreadable,
+    hook_signal.Unreadable,
+    autofix_signal.Unreadable,
+    register.Unread,
+)
 
 
 def run(ns: argparse.Namespace, now: float | None = None) -> int:
-    """Run each named signal within one shared budget, and print its decisions."""
+    """Run each named signal within one shared read budget, and print its decisions.
+
+    A signal whose source cannot be read is reported and the rest still run; the exit is then
+    PROBE_UNREADABLE, so the unit pages.
+    """
     now = now if now is not None else datetime.now(UTC).timestamp()
     budget = register.Budget(writes=ns.limit, file=ns.file_findings)
-    records, lines = [], []
-    for name in [ns.signal]:
+    records, lines, unread = [], [], []
+    for name in sorted(SIGNALS) if ns.signal == "all" else [ns.signal]:
         runner, what = SIGNALS[name]
+        budget.writes = ns.limit
         try:
             out = runner(budget, now)
-        except (alert_signal.Unreadable, register.Unread) as e:
-            print(f"{name}: {e}", file=sys.stderr)
-            return PROBE_UNREADABLE
+        except UNREADABLE as e:
+            unread.append(name)
+            lines.append(f"{name}: unreadable: {e}")
+            continue
         records += register.as_json(out)
         lines.append(register.report(out, what))
     print(json.dumps(records) if ns.json else "\n\n".join(lines))
-    return 0
+    return PROBE_UNREADABLE if unread else 0
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = cli_help.ArgumentParser(
         description="Turn production signal that misses its target into findings in the register."
     )
-    parser.add_argument("signal", choices=sorted(SIGNALS), help="the signal to read")
+    parser.add_argument(
+        "signal",
+        choices=[*sorted(SIGNALS), "all"],
+        help="the signal to read, or all of them",
+    )
     parser.add_argument(
         "--file-findings",
         action="store_true",
         help="carry out the decisions through findings.py; without it, a dry run",
     )
     parser.add_argument(
-        "--limit", type=int, default=3, help="the most register writes in one run"
+        "--limit", type=int, default=3, help="the most register writes per signal"
     )
     parser.add_argument(
         "--json", action="store_true", help="print the decisions as JSON"

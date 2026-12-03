@@ -1,9 +1,10 @@
-# Shipped by homelab-daniel-box with its enable link. Once a day at 23:53 UTC.
+# Shipped by homelab-daniel-box with its enable link. Mondays at 23:53 UTC: each run reads a 7-day
+# window, so a weekly run sees each occurrence once.
 [Unit]
-Description=File recurring alerts as findings once a day
+Description=File production signal that recurs as findings once a week
 
 [Timer]
-OnCalendar=*-*-* 23:53:00
+OnCalendar=Mon *-*-* 23:53:00
 AccuracySec=60
 
 [Install]
