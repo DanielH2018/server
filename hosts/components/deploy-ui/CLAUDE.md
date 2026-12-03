@@ -273,9 +273,19 @@ meaning came from its column header carries the header's words in `data-l`
 The page draws each section as a `section.panel`: a raised, rounded block whose heading
 carries a marker in the section's own colour (`--accent`). A section added outside a panel
 draws unstyled on the page background, so a test holds every `h2` inside one
-(`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_every_section_heading_sits_in_a_panel_is_clean`).
+(`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_every_section_heading_sits_in_a_panel_is_clean`).
 The *Needs attention* block is the one exception: it styles itself, tinted red while it
 lists a change and one quiet line while it lists none.
+A status strip under the title states the page in one line and stays in view while the page
+scrolls: the count of landings in flight, the count of changes that need someone, the deploy
+hold, master CI, and the age of the queue read. The age reads `stale, read 75s ago` once
+three polls have missed, because a stalled poll otherwise looks like a quiet queue. The strip
+makes no read of its own: it draws from the bodies the queue and *Changes* polls returned
+(`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_the_status_strip_states_the_page_and_says_when_its_read_is_stale_is_clean`).
+Each queue row draws a track with one segment per stage the daemon sends. The stages before
+the landing's own are filled, its own is lit, and it is red for a landing that died. A state
+no stage names draws no track
+(`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_a_queue_row_shows_how_far_through_the_stages_its_landing_is_is_clean`).
 `probe.py landing` carries `landings` and `turn` from the same read, and prints one line per
 landing (`scripts/diagnostics/probe_lib/landing_blockers.py:queue_line`).
 
