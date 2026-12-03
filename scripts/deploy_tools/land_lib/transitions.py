@@ -9,11 +9,13 @@ Each state change writes two records:
   a rename (`line.py`'s `record` operation). A landing on another host writes it through ssh, as
   it writes its place in the line. It is one JSON object: `pr`, `host`, `pid`, `state`,
   `since` (epoch seconds), `history` (each state before it, with its `since`), `progress`
-  (`done`, `total` and `what`, or null), `verdict` and `reason`. `reason` is "" in every state
-  but `yielded`, where it names what the landing gave the turn back to wait for, in the words
-  that complete "gave the landing turn back". The record stays after the verdict and names it. A record whose `pid` is gone and whose state is not `verdict` is a landing that
-  died. A PR landed by two users has a record from each, and the newest `since` is the live
-  one.
+  (`done`, `total` and `what`, or null), `verdict`, `reason`, `cause`, `tags` and `next`.
+  `reason` is "" in every state but `yielded`, where it names what the landing gave the turn
+  back to wait for, in the words that complete "gave the landing turn back". The record stays
+  after the verdict and names it, with the rest of its `Ending`: `cause`, `tags` and `next`
+  are "", an empty list and "" in every other state. A record whose `pid` is gone and whose
+  state is not `verdict` is a landing that died. A PR landed by two users has a record from
+  each, and the newest `since` is the live one.
 - **A transition line**, logfmt through `Tools.logger`:
   `event=land_transition pr=<n> from=<state> to=<state> at=<epoch seconds> verdict=<v>`.
   `from` is empty for the first state, and only the line into `verdict` names a verdict.
@@ -39,7 +41,7 @@ from typing import Protocol
 from deploy_tools.land_lib import line
 from deploy_tools.land_lib.core.landing_state import State
 from deploy_tools.land_lib.core.queue_state import Kind
-from deploy_tools.land_lib.outcome import say
+from deploy_tools.land_lib.outcome import Ending, say
 
 from lib import host_modules
 from host_lib import logfmt
@@ -48,6 +50,8 @@ EVENT = "land_transition"
 # What a count of progress counts: a CI read's check-runs, `land_wait`'s Kustomizations.
 CHECKS = "checks finished"
 KUSTOMIZATIONS = "Kustomizations ready"
+# What a record names beside its verdict in every state but `verdict`.
+NO_ENDING = Ending()
 
 
 def transition_line(
@@ -114,6 +118,7 @@ class Transitions:
         self._progress: Progress | None = None
         self._verdict = ""
         self._reason = ""
+        self._ending = NO_ENDING
         self.kind: Kind | None = None
 
     def enter(self, state: State, reason: str = "") -> None:
@@ -122,11 +127,11 @@ class Transitions:
         Args:
             reason: What the landing waits for in `state`; the next state clears it.
         """
-        self._move(state, "", reason)
+        self._move(state, "", reason, NO_ENDING)
 
-    def end(self, verdict: str) -> None:
-        """Move into `State.VERDICT`, naming `verdict`. Later calls change nothing."""
-        self._move(State.VERDICT, verdict, "")
+    def end(self, verdict: str, ending: Ending = NO_ENDING) -> None:
+        """Move into `State.VERDICT`, naming `verdict` and `ending`. Later calls change nothing."""
+        self._move(State.VERDICT, verdict, "", ending)
 
     def progress(self, done: int, total: int, what: str) -> None:
         """Record how far the landing is through its state; a new state clears it."""
@@ -140,7 +145,7 @@ class Transitions:
         """`progress` for `what`, as the `(done, total)` callback a read takes."""
         return lambda done, total: self.progress(done, total, what)
 
-    def _move(self, state: State, verdict: str, reason: str) -> None:
+    def _move(self, state: State, verdict: str, reason: str, ending: Ending) -> None:
         tools = self._tools
         if tools is None or state is self.state or self.state is State.VERDICT:
             return
@@ -149,6 +154,7 @@ class Transitions:
             self._history.append((before, self._since))
         self.state, self._since = state, tools.now()
         self._progress, self._verdict, self._reason = None, verdict, reason
+        self._ending = ending
         kind = self.kind if state is State.QUEUED else None
         text = transition_line(
             self._pr, before or "", state, self._since, verdict, kind
@@ -170,6 +176,9 @@ class Transitions:
             "progress": asdict(self._progress) if self._progress else None,
             "verdict": self._verdict,
             "reason": self._reason,
+            "cause": self._ending.cause,
+            "tags": list(self._ending.tags),
+            "next": self._ending.next,
         }
         try:
             self._line("record", self._pr, json.dumps(record))

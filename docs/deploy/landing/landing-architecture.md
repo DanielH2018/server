@@ -714,11 +714,18 @@ The transition writer of slice 1, `land_lib/transitions.py`, has two outputs.
 - **A state record on the turn host**, `/run/lock/homelab-land-line/<pr>.<uid>.state`, one
   JSON object written by an atomic rename. It holds `pr`, `host`, `pid`, `state`, `since` (when
   the landing entered the state, in epoch seconds), `history` (the states before it with
-  their `since`), `progress` (`done`, `total` and `what`, or null), `verdict` and `reason`,
-  what a landing in `yielded` waits for. A landing
+  their `since`), `progress` (`done`, `total` and `what`, or null), `verdict`, `reason`,
+  what a landing in `yielded` waits for, and `cause`, `tags` and `next`. A landing
   on daniel-server writes it through ssh, as it writes its place in the line. The record
   stays after the verdict and names it, so a record whose pid is gone and whose state is not
-  `verdict` is a landing that died. The uid in the name is the writer's: the directory is
+  `verdict` is a landing that died. The record in `verdict` also names the verdict's cause,
+  the landing's deploy tags as a list, and its `next` action, the same token its
+  `LAND-RESULT:` line prints. A landing that raised before it named a verdict records
+  `aborted` and no next action. A record before the verdict holds "", an empty list and "" in
+  those three. `land.sh --status` carries all three on each `ended` row, so the deploy UI
+  can name a daniel-server landing's next action without its log. The deploy UI does not
+  read them yet ([#11026](https://github.com/DanielH2018/server/issues/11026),
+  [#11063](https://github.com/DanielH2018/server/issues/11063)). The uid in the name is the writer's: the directory is
   sticky, so no user can replace a record another user left, and a PR landed by both
   `ubuntu` and `claude` has one record from each. The reader takes the newest `since`.
   The writer sets mode 0644, whatever its `umask`, so the deploy UI's user reads every

@@ -142,8 +142,8 @@ markers = [
 # into autofix-bridge's ConfigMap rather than duplicated — without this, `uv run pytest
 # k8s/roles/autofix-bridge/files` alone can't resolve `from bridge.common import ...`
 # (it only worked when monitor-bridge/files happened to already be on sys.path from the same run).
-# game-stats/files: stats_lib.py is the same shape again, staged into both valheim-stats' and
-# terraria-stats' ConfigMaps — without this, `import stats_lib` in either game's own script
+# game-stats/files: stats_lib.py is the same shape again, staged into valheim-stats'
+# ConfigMap — without this, `import stats_lib` in the game's own script
 # resolves only when a test that inserts game-stats/files happened to run first in the session.
 pythonpath = [
   # pytest prepends only a test's own directory, so `tests` is listed to reach `_helpers.py` and

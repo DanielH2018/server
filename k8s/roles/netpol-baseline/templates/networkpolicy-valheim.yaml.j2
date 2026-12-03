@@ -6,8 +6,8 @@
    accident rather than by statement.
 #}
 ---
-# Same shape as networkpolicy-terraria.yaml.j2. UDP needs BOTH ports: 2457 is the server-browser
-# query port.
+# The game port is open to every source: players are not enumerable. UDP needs BOTH ports:
+# 2457 is the server-browser query port.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:

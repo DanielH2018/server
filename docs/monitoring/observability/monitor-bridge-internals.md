@@ -112,6 +112,13 @@ The role `CLAUDE.md` keeps the rules; this is the wiring.
   `monitor_bridge_modules` entry as its own ConfigMap, and the Deployment's projected volume
   mounts every one back at its path under `/app`. The shared role's client-side apply caps each
   object near 256 KiB, and the modules total about 700 KB.
+- **A module from `scripts/` ships at its path under `scripts/`.** Each
+  `monitor_bridge_script_modules` entry is read from `scripts/` and mounted at the same path
+  under `/app`, so `deploy_pipeline.py` imports `from deploy_tools import forge_state` in the pod
+  as on a host. `forge_state.py` owns the names `promote` keeps its state under and the parse
+  of each read, which `forge.py` and `probe.py landing` use too. Such a module imports only the
+  standard library, and `tests/services/monitor_bridge/test_monitor_bridge_mount_layout.py`
+  imports `cli` from the pod's layout with no site-packages to prove it.
 - **`longhorn_robustness.py` stays off the list.** Only the runbook gates import it, from the
   checkout, so it sits in `test_monitor_bridge_modules.py`'s `CHECKOUT_ONLY`, and the test
   fails if a shipped module imports it. The mount-layout sibling test catches a module the

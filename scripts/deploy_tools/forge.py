@@ -52,17 +52,10 @@ from deploy_tools.forge_transport import (
     urllib_transport,
 )
 from deploy_tools.forge_transport import DISCORD_MAX as DISCORD_MAX, Discord as Discord
-from deploy_tools.forge_registry import (
-    ARTIFACT,
-    MANIFEST_ACCEPT as MANIFEST_ACCEPT,
-    REGISTRY,
-    Registry as Registry,
-)
+from deploy_tools.forge_registry import Registry as Registry
+from deploy_tools import forge_state
+from deploy_tools.forge_state import ARTIFACT, REGISTRY, REPOSITORY
 
-
-REPOSITORY = "DanielH2018/server"
-# The repository variable that holds promotion: `none`, or why it is held (contract C2).
-HOLD_VARIABLE = "DEPLOY_HOLD"
 
 # A container package owned by the user account, not the repository, so the path starts at /users.
 PACKAGE_VERSIONS_URL = "https://api.github.com/users/DanielH2018/packages/container/homelab-manifests/versions"
@@ -129,7 +122,7 @@ class GitHub:
     def variable(self, name: str) -> str | None:
         """The value of repository variable `name`, or None when the variable does not exist.
 
-        The value comes back as `gh` prints it, less its one trailing newline.
+        The value comes back stripped of surrounding whitespace (`forge_state.variable_value`).
 
         Raises:
             ForgeError: `gh` failed for any other reason, or did not finish.
@@ -143,18 +136,15 @@ class GitHub:
                 )
             except (OSError, subprocess.TimeoutExpired) as err:
                 raise ForgeError(f"gh variable get {name}: {err}") from err
-            if proc.returncode == 0:
-                return proc.stdout.removesuffix("\n")
-            # cli/cli pkg/cmd/variable/get maps the API's 404 to this message.
-            if f"variable {name} was not found" in proc.stderr:
-                return None
-            if not gh_rate_limit.is_rate_limited(proc.stderr) or not waits_left:
-                break
+            try:
+                return forge_state.variable_value(
+                    name, proc.returncode, proc.stdout, proc.stderr
+                )
+            except forge_state.VariableReadError as err:
+                if not gh_rate_limit.is_rate_limited(proc.stderr) or not waits_left:
+                    raise ForgeError(str(err)) from err
             gh_rate_limit.wait_out(proc.stderr, self._sleep, run=self._run)
             waits_left -= 1
-        raise ForgeError(
-            f"gh variable get {name} exited {proc.returncode}: {proc.stderr.strip()}"
-        )
 
     def check_runs(self, sha: str) -> list[CheckRun]:
         """Every check-run GitHub holds for commit `sha`, page after page.

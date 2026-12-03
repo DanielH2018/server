@@ -59,17 +59,28 @@ MARGIN = timedelta(minutes=10)
 LISTED = 10
 
 
-def parse_time(raw: str | None) -> datetime | None:
-    """A cscli JSON timestamp (Go RFC3339Nano) as an aware datetime, or None for a null.
+def aware_time(raw: str) -> datetime:
+    """A cscli JSON timestamp (Go RFC3339Nano) as an aware datetime.
 
     `fromisoformat` takes the `Z` and truncates nanoseconds to microseconds on Python 3.11+.
+
+    Raises:
+        ValueError: `raw` does not parse, or has no UTC offset and would read as local time.
     """
-    return datetime.fromisoformat(raw) if raw else None
+    when = datetime.fromisoformat(raw)
+    if when.tzinfo is None:
+        raise ValueError(f"timestamp {raw!r} has no UTC offset")
+    return when
+
+
+def parse_time(raw: str | None) -> datetime | None:
+    """`aware_time(raw)`, or None for a null."""
+    return aware_time(raw) if raw else None
 
 
 def last_seen(row: Mapping) -> datetime:
     """What `QueryBouncersInactiveSince` compares: `last_pull`, else `created_at`."""
-    return parse_time(row.get("last_pull")) or datetime.fromisoformat(row["created_at"])
+    return parse_time(row.get("last_pull")) or aware_time(row["created_at"])
 
 
 def base_name(name: str) -> str:

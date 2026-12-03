@@ -39,11 +39,8 @@ import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from deploy_tools.kustomizations import (
-    REVISION,
-    kustomization_name,
-    origin_commit,
-)
+from deploy_tools import forge_state
+from deploy_tools.kustomizations import kustomization_name, origin_commit
 from lib.exit_codes import PROBE_UNREADABLE
 from lib.git import git
 from lib.k8s_conditions import NO_CONDITION, ConditionStatus, parse_conditions
@@ -73,9 +70,6 @@ FLUX_TAGS_HELP = "deploy tags, as `land.sh --tags` takes them"
 TAG_KIND_SUFFIXES = ("-deferred", "-snapshot", "-prepull", "-precheck", "-verify")
 # The shared Kustomization every promotion that holds a tag also waits on.
 SOAK = "soak"
-
-# `promote_state.artifact_of` reads the same field but needs the venv.
-REVISION_ANNOTATION = "org.opencontainers.image.revision"
 
 # Reasons meaning 'not yet', not 'failed': waiting on a dependency or mid-apply. `wait_state` and
 # `format_flux` share this set.
@@ -135,13 +129,12 @@ def served(ocirepository: dict | None) -> tuple[str | None, str]:
     status = (ocirepository or {}).get("status")
     artifact = status.get("artifact") if isinstance(status, dict) else None
     artifact = artifact if isinstance(artifact, dict) else {}
-    metadata = artifact.get("metadata")
-    origin = metadata.get(REVISION_ANNOTATION) if isinstance(metadata, dict) else None
-    match = REVISION.fullmatch(origin) if isinstance(origin, str) else None
+    try:
+        commit = forge_state.commit_of(artifact.get("metadata"))
+    except ValueError:
+        commit = None
     revision = artifact.get("revision")
-    return (match.group(1) if match else None), (
-        revision if isinstance(revision, str) else ""
-    )
+    return commit, (revision if isinstance(revision, str) else "")
 
 
 def _dict(value: object) -> dict:

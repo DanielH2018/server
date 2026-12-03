@@ -63,7 +63,10 @@ listed here.
   because it is static (see below).
 - `zigbee2mqtt-data` (daily, R2): `log/` diverted to emptyDir.
 - `n8n-data`, `n8n-files`: `.cache/` diverted. The WAL churn is accepted (see below).
-- `karakeep-data`: `uv-cache/` was already an emptyDir in the time-tagger pod.
+- `karakeep-data`: `uv-cache/` was already an emptyDir in the time-tagger pod. Since
+  2026-12-03 Karakeep takes no screenshots (`CRAWLER_STORE_SCREENSHOT=false`). New assets
+  arriving while the archive pruner deleted old ones uploaded 0.28 to 0.36 GB a week, and
+  screenshots cannot be split from the other assets by path.
 - `freshrss-config`: `data/cache/` diverted to emptyDir.
 - `authelia-config` (daily, R2): logs were already an emptyDir.
 - `wg-easy-config`: clean. It holds the peer keys, the one thing kopia pulled from the Pi.
@@ -81,15 +84,12 @@ listed here.
   import grew it to 694 MB, the largest item in the B2 bucket, and album art is re-fetchable.
 - `tdarr-server`, `tdarr-configs`: `transcode_cache/` and the logs were already an emptyDir.
   The `Backups/` zips are diverted.
-- `terraria-config`: the `.wld.bak*` churn is accepted at weekly cadence. The service is
-  retired, and the live `.wld` is backed up, which was the same operator call as kopia's.
 - `scrutiny-web-config`: clean.
 - `valheim-config`: added after the original doc on 2026-08-13 (password to SOPS recovery), and it
   holds the world saves. The image's hourly world zips were diverted to the nobackup
   `valheim-server` claim on 2026-09-02 (`BACKUPS_DIRECTORY`); see *The storage cap is a second
   axis*.
-- `valheim-stats-data`, `terraria-stats-data`: added after the original doc. They are small
-  stats databases.
+- `valheim-stats-data`: added after the original doc. It is a small stats database.
 - `pi-peer-backup-data`: added after the original doc on 2026-08-14. The Pi's nightly rsync
   lands at 04:30 UTC, so a Saturday 04:30 backup captures the previous day's sync. It is
   crash-consistent either way.

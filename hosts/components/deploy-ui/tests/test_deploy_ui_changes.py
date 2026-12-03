@@ -201,6 +201,32 @@ def test_an_ended_landing_names_the_next_action_its_land_result_gives_is_clean(
         "fix-and-rerun",
         NEXT_LABELS[Next.FIX_AND_RERUN],
     )
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
+    assert (row["tone"], row["needs_action"]) == ("bad", True)
+
+
+def test_a_landed_change_the_pr_list_dropped_gets_its_title_and_needs_nothing_is_clean(
+    tmp_path, make_app
+):
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Changes
+    _landing(
+        _records(tmp_path), "77", "daniel-server", [(State.GRADING, NOW - 400)]
+    ).end("settled")
+    app = make_app()
+    listed, views = app.run, []
+
+    def run(argv, **kw):
+        if argv[:3] == ["gh", "pr", "view"]:
+            views.append(argv[3])
+            return subprocess.CompletedProcess(argv, 0, "Landed earlier\n", "")
+        return listed(argv, **kw)
+
+    app.run = run
+    rows = {r["pr"]: r for r in app.change_view.changes()["changes"]}
+    assert rows["77"]["title"] == "Landed earlier" and not rows["77"]["needs_action"]
+    assert rows["77"]["finished"]
+    app.change_view.changes()
+    assert views == ["77"]
 
 
 def test_a_landing_past_its_merge_is_in_the_deploying_stage_is_clean(
@@ -233,3 +259,10 @@ def test_the_changes_payload_names_every_stage_in_the_pipelines_order_is_clean(
         "deploying",
         "ended",
     ]
+
+
+def test_the_changes_payload_names_the_host_the_daemon_reads_batches_from_is_clean(
+    make_app,
+):
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Filtering and sorting the Changes table
+    assert make_app().change_view.changes()["hosts"] == ["daniel-box"]

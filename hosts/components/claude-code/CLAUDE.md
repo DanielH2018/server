@@ -609,6 +609,11 @@ Applying it: a new version of daniel-box's host package, which its updater insta
   mode, `/var/lib/claude-triage-ctl/state/shadow.jsonl` and `journalctl -u homelab-claude-triage-poll` list each
   run the poller would have started
   (`hosts/components/claude-code/tests/test_claude_triage_poll.py::test_armed_mode_starts_a_run_and_shadow_mode_only_logs_it`). `claude-triage-poll.prom` pages a poller that stopped.
+  In shadow and armed mode alike, each poll writes `homelab_triage_unrouted_falls_total`, the
+  falls `poll_routes` has no key for, to the state directory, and the unit's `ExecStopPost=`
+  copies it to node_exporter through the builder component's `publish-textfile`
+  (`hosts/components/claude-code/tests/test_claude_triage_poll_unrouted.py::test_an_unlisted_fall_is_counted_in_shadow_and_armed_mode`).
+  `backprop.py triage` files an alert that keeps falling unrouted as a gap in the table.
 - **Next-run review:** before widening the scope or a cap, read the last week's records for
   what the runs diagnosed and what they cost.
 

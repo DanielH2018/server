@@ -191,7 +191,6 @@ observability_dashboard_folders:
     - exportarr-arr-stack.json
     - home-assistant-overview.json
     - speedtest-tracker.json
-    - terraria-player-stats.json
     - valheim-player-stats.json
   Infrastructure:
     - alert-history.json

@@ -40,7 +40,7 @@ PINNED_BY_VOLUME = {"jellyfin"}
 
 # A matcher that stopped matching names the member it lost.
 KNOWN_VIP_ROLES = frozenset(
-    {"jellyfin", "mosquitto", "pihole", "terraria", "traefik", "valheim", "wg-easy"}
+    {"jellyfin", "mosquitto", "pihole", "traefik", "valheim", "wg-easy"}
 )
 
 

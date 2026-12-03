@@ -176,11 +176,16 @@ the cached PR title.
   card, and the card of the `next` holder names the landing whose run it is stacked behind. A
   state no stage names gets a lane of its own, by its raw name
   (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_the_pipeline_shows_each_landing_in_its_stage_with_the_pair_overlapping_is_clean`).
+  A lane names the states that hold no landing on one line, `empty: …`, so it is as tall
+  as its cards. The ended lane shows its newest five cards and one control that shows them
+  all, kept per browser in `localStorage` under `deploy-ui:pipeline`
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_the_ended_lane_shows_its_newest_five_and_offers_the_rest_is_clean`).
   A landing that ended within `ENDED_SHOWN_S` shows in the ended lane, coloured by the tone
   `scripts/deploy_tools/land_lib/outcome.py:HINTS` gives its verdict; `/api/inflight` carries
   them as `ended`
   (`hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_a_landing_that_ended_in_the_last_hour_shows_toned_by_its_verdict_is_clean`).
-- **The CI jobs in flight** show as a gauge of `queue_machine.JOB_CAP`, and the daemon makes
+- **The CI jobs queued or running** show as a gauge of `queue_machine.JOB_CAP`, labelled so
+  because a count past the cap is jobs waiting in GitHub's queue, and the daemon makes
   no GitHub call for them. A landing that asks for the `next` grant counts the jobs
   (`scripts/deploy_tools/land_lib/next_grant.py:jobs_in_flight`) and writes the count beside
   the line as `jobs.<uid>`. The file's mtime is when the count was read
@@ -192,7 +197,9 @@ the cached PR title.
   (`scripts/deploy_tools/tests/land/test_land_status.py::test_a_ci_jobs_count_older_than_the_lines_freshness_reads_stale_is_flagged`).
   The slots gauge and the jobs gauge turn yellow at the cap, and the count reads red past it
   (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_gauge_at_its_cap_warns_and_one_past_it_reads_as_a_failure_is_flagged`).
-  The page marks a stale count, and shows `not counted` when no landing has written one
+  A stale count is no alarm, however far past the cap: the page draws it muted, with its
+  age (`45/20 jobs`, `read 14m ago`) and no bar. It shows `not counted` when no landing has
+  written one
   (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_stale_or_missing_ci_jobs_count_says_so_on_its_gauge_is_flagged`).
 - **A read that fails** sets `landings_unavailable`, which the page shows in red, with
   `turn` null and no gauge, and leaves the rest of the panel up, because `cancel` reads the
@@ -295,6 +302,27 @@ lagged the daemon by about five minutes
 (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_checkout_without_the_board_verb_is_named_lagging_not_unavailable_is_flagged`).
 A batch that stopped more than a day ago with no open PR and no landing is not shown. A merge
 drops a PR from the PR list, so the daemon remembers each branch's PR for its life.
+A row whose PR the list no longer holds takes its title from the titles the in-flight panel
+fetched. For a row that still has none, the view asks `App._pr_title` for one title a read
+(`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_landed_change_the_pr_list_dropped_gets_its_title_and_needs_nothing_is_clean`).
+
+### Needs attention
+
+The block under the page's title lists the changes that stand still until someone acts, from
+the rows `/api/changes` already carries, so it adds no poll.
+`hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_changes.py:Place` carries the
+ruling as `needs_action`, and the page only filters on it
+(`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_only_the_changes_that_need_an_action_are_listed_for_attention_is_flagged`):
+
+- an ended landing whose `next` action is not a finished one, or, when this host cannot read
+  its `next`, whose verdict's tone is bad
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_an_ended_landing_names_the_next_action_its_land_result_gives_is_clean`);
+- a landing that died, or whose liveness is unknown;
+- an open PR whose CI failed.
+
+With no such row the block reads `nothing needs you`. While the Changes read fails it says
+that what needs attention is unknown. An ended row carries its verdict's `tone` from
+`scripts/deploy_tools/land_lib/outcome.py:HINTS`, and *Changes* colours the verdict by it.
 
 ### Filtering and sorting the Changes table
 
@@ -310,6 +338,13 @@ selection:
   (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_stage_filter_keeps_only_that_stages_rows_is_clean`).
   A host toggle keeps the rows whose batch ran on that host, or the rows with no batch
   (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_host_filter_keeps_that_hosts_batches_or_the_rows_with_none_is_clean`).
+  `/api/changes` names the hosts the daemon reads batches from as `hosts`, and the page draws
+  a toggle for each, with or without a row
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_the_changes_payload_names_the_host_the_daemon_reads_batches_from_is_clean`).
+- A row whose landing ended and needs nothing more carries `finished`, and the table leaves
+  it out until the count line's `show` control or a toggle on its own stage asks for it
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_finished_change_shows_only_when_asked_for_is_flagged`).
+  The count line says how many finished rows are hidden.
 - The text box matches the PR number, the title and the batch id, ignoring case
   (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_text_filter_matches_pr_number_title_and_batch_id_is_clean`).
 - A click on the *change*, *stage* or *in state* header sorts by it, and a second click
@@ -421,8 +456,7 @@ them where the panel sets them.
 - **`start_refused` on a game's entry refuses start and restart**, with its text as the 409
   reason (`hosts/components/deploy-ui/tests/test_deploy_ui_game_control.py::test_a_refused_start_scales_nothing_is_flagged`);
   stop stays allowed (`hosts/components/deploy-ui/tests/test_deploy_ui_game_control.py::test_a_refused_game_can_still_be_stopped_is_clean`).
-  terraria carries one until issue #822's restore checklist is done
-  (`estate/vars.yml:game_servers`).
+  The registry is `estate/vars.yml:game_servers`.
 - Every action writes one audit line through `logger -t deploy-ui`:
   `action=game-<action> game=<name>`, and the restart's outcome as
   `action=game-restart game=<name> result=started|left-stopped`

@@ -35,7 +35,10 @@
 # clone's working tree. Everything else goes under one mktemp directory. HEAD must be on
 # origin/master's first-parent chain with a green CI verdict (hosts/lib/bootstrap_anchor.py).
 # --offline <kit-dir> reads every fetch from the break-glass kit (docs/recovery/break-glass.md, item 8),
-# checks each file against the pin the download path checks, and makes neither GitHub read.
+# checks each file against the pin the download path checks, and makes neither GitHub read. Before
+# step 1 it refuses a kit whose stamp is missing, empty or differs from the script's pins and, with
+# --local-build, the clone's uv.lock, homelab-tools pins and host_python_version, naming each
+# entry that moved.
 # Ubuntu's archive stays a requirement, for age in step 3 and for the packages' Depends in step 5.
 # --tools-seed <dir> reads each pinned file <dir>/<sha256> holds instead of downloading it, and
 # downloads the rest. Each file is still checked against its pin. A seed that holds the k3s binary
@@ -119,6 +122,11 @@ PINS=$(
       member: uv-aarch64-unknown-linux-gnu/uv
 EOF
 )
+
+# The kit's stamp file and the command that stocks a kit. scripts/validate/bootstrap_kit.py reads
+# both from here, and writes the stamp as one `<key> <value>` line per pin the kit holds a copy of.
+KIT_STAMP="kit-stamp"
+KIT_REFRESH="uv run python scripts/validate/bootstrap_kit.py stock <new-kit-dir>"
 
 ROOT=${HOMELAB_ROOT:-}
 KEYRING=/usr/share/keyrings/homelab-archive-keyring.gpg
@@ -230,8 +238,63 @@ fi
 if [ -n "$clone" ]; then
     [ -d "$clone/.git" ] || [ -f "$clone/.git" ] || die "--local-build: $clone is not a git clone"
 fi
+
+arch=$(dpkg --print-architecture)
+case "$arch" in
+    amd64 | arm64) ;;
+    *) die "no pin for architecture $arch" ;;
+esac
+
+# pin <tool> <arch> <key>: one field of a PINS block.
+pin() {
+    printf '%s\n' "$PINS" | awk -v t="$1" -v a="$2" -v k="$3" '
+        /^  [a-z0-9]+:$/ { tool = $1; sub(":", "", tool); next }
+        /^    [a-z0-9]+:$/ { cur = $1; sub(":", "", cur); next }
+        tool == t && cur == a && $1 == k ":" { print $2; exit }'
+}
+
+# pin_url <tool>: the pinned URL with {version} and {bare} filled in.
+pin_url() {
+    version=$(pin "$1" "$arch" version)
+    bare=${version#v}
+    pin "$1" "$arch" url | sed -e "s/{version}/$version/g" -e "s/{bare}/$bare/g"
+}
+
+sha_of() {
+    sha256sum "$1" | awk '{ print $1 }'
+}
+
+# kit_stamp_moved: each key of the kit's stamp whose value differs from this run's pins, the
+# clone's uv.lock, its host_python_version and the homelab-tools pins its tools-cache holds: every
+# line under a top-level `tools` or `tools_on` key of homelab-tools' package.yml. A key the stamp
+# lacks counts as moved. The stamp must not be empty, or awk would read stdin as the stamp.
+kit_stamp_moved() {
+    {
+        echo "k3s_version $K3S_VERSION"
+        echo "install.sh $K3S_INSTALL_SHA256"
+        for tool in nfpm uv; do
+            url=$(pin_url "$tool")
+            echo "${url##*/} $(pin "$tool" "$arch" sha256)"
+        done
+        if [ -n "$clone" ]; then
+            echo "uv.lock $(git -C "$clone" show HEAD:uv.lock | sha256sum | awk '{ print $1 }')"
+            echo "host_python_version $(git -C "$clone" show HEAD:estate/vars.yml |
+                sed -n 's/^host_python_version: "\(.*\)"$/\1/p')"
+            echo "homelab-tools $(git -C "$clone" show HEAD:hosts/packages/homelab-tools/package.yml |
+                awk '/^[^ #]/ { keep = ($0 ~ /^tools(_on)?:/) } keep' | sha256sum | awk '{ print $1 }')"
+        fi
+    } | awk 'NR == FNR { if ($1 !~ /^#/) stamped[$1] = $2; next }
+             stamped[$1] != $2 { printf "%s%s", sep, $1; sep = ", " }' "$kit/$KIT_STAMP" -
+}
+
 if [ -n "$kit" ]; then
     [ -d "$kit" ] || die "--offline: $kit is not a directory"
+    [ -s "$kit/$KIT_STAMP" ] ||
+        die "the offline kit has no $KIT_STAMP, or an empty one. Stock a new kit with \`$KIT_REFRESH\`"
+    moved=$(kit_stamp_moved)
+    stocked=$(awk '$1 == "commit" { print $2 }' "$kit/$KIT_STAMP")
+    [ -z "$moved" ] ||
+        die "the offline kit's $KIT_STAMP differs from this run at $moved. Stock a new kit with \`$KIT_REFRESH\`, or build from the commit the kit was stocked from: ${stocked:-unrecorded}"
 fi
 if [ -n "$tools_seed" ]; then
     [ -d "$tools_seed" ] || die "--tools-seed: $tools_seed is not a directory"
@@ -324,31 +387,6 @@ echo "bootstrap-host: age public key for $host: $public"
 stop_after 3
 
 # --- helpers for steps 4 and 5 ---------------------------------------------------------------
-
-arch=$(dpkg --print-architecture)
-case "$arch" in
-    amd64 | arm64) ;;
-    *) die "no pin for architecture $arch" ;;
-esac
-
-# pin <tool> <arch> <key>: one field of a PINS block.
-pin() {
-    printf '%s\n' "$PINS" | awk -v t="$1" -v a="$2" -v k="$3" '
-        /^  [a-z0-9]+:$/ { tool = $1; sub(":", "", tool); next }
-        /^    [a-z0-9]+:$/ { cur = $1; sub(":", "", cur); next }
-        tool == t && cur == a && $1 == k ":" { print $2; exit }'
-}
-
-# pin_url <tool>: the pinned URL with {version} and {bare} filled in.
-pin_url() {
-    version=$(pin "$1" "$arch" version)
-    bare=${version#v}
-    pin "$1" "$arch" url | sed -e "s/{version}/$version/g" -e "s/{bare}/$bare/g"
-}
-
-sha_of() {
-    sha256sum "$1" | awk '{ print $1 }'
-}
 
 # A release outage outlasts curl's own --retry, whose backoff totals 7 seconds.
 retry() {
@@ -592,8 +630,9 @@ else
 
     UV_CACHE_DIR=$work/uv-cache
     export UV_CACHE_DIR
-    # The lint group is prek-only, and actionlint-py's build downloads from a GitHub release.
-    uv_run="$work/bin/uv run --frozen --no-group lint --python $python_version"
+    # The render needs only the project's dependencies. The lint group's actionlint-py and the dev
+    # group's shellcheck-py build from source, which an offline arm64 kit cannot hold.
+    uv_run="$work/bin/uv run --frozen --no-default-groups --python $python_version"
     if [ -n "$kit" ]; then
         [ -d "$kit/uv-cache" ] && cp -R "$kit/uv-cache/." "$work/uv-cache/"
         [ -d "$kit/tools-cache" ] && cp -R "$kit/tools-cache/." "$work/tools-cache/"

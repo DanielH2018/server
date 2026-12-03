@@ -9,18 +9,12 @@
 game_stats_k8s_image: python:3.15-alpine@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# Games: companion stats exporters for the hand-operated terraria and valheim servers — grouped
-# with them operationally, not deployed unattended. Each ALSO independently matches the
-# migrating-state shape: Recreate + a ReadWriteOnce PVC holding the all-time SQLite DB. Loki's
-# ~31-day window cannot reconstruct terraria's totals, and valheim's were never seeded, so a lost
-# volume starts them at zero with nothing to rebuild from.
+# Games: the companion stats exporter for the hand-operated valheim server — grouped with it
+# operationally, not deployed unattended. It ALSO independently matches the migrating-state
+# shape: Recreate + a ReadWriteOnce PVC holding the all-time SQLite DB. Loki's ~31-day window
+# cannot reconstruct the totals, so a lost volume starts them at zero with nothing to rebuild from.
 k8s_autodeploy: false
-k8s_autodeploy_reason: "games — companions to the hand-operated terraria and valheim servers. ALSO Recreate + RWO PVCs holding irreplaceable stats — two independent reasons"
-
-# terraria-stats-data rides the weekly backup tier: a tiny file of irreplaceable totals.
-game_stats_terraria_claim: terraria-stats-data
-game_stats_terraria_pvc_size: 1Gi
-game_stats_terraria_storage_class: longhorn
+k8s_autodeploy_reason: "games — companion to the hand-operated valheim server. ALSO Recreate + an RWO PVC holding irreplaceable stats — two independent reasons"
 
 # valheim-stats-data has NO seed: there is no history anywhere to import, so the totals start
 # at zero. Backed-up tier all the same — the file is the only copy of numbers that cannot be
@@ -31,14 +25,8 @@ game_stats_valheim_storage_class: longhorn
 
 # The claims the renderer emits for this role, which the game-stats Kustomization applies.
 k8s_claims:
-  - name: "{{ game_stats_terraria_claim }}"
-    storage_class: "{{ game_stats_terraria_storage_class }}"
-    size: "{{ game_stats_terraria_pvc_size }}"
   - name: "{{ game_stats_valheim_claim }}"
     storage_class: "{{ game_stats_valheim_storage_class }}"
     size: "{{ game_stats_valheim_pvc_size }}"
 
-manifests_rollout: terraria-stats
-
-manifests_extra_rollouts:
-  - name: valheim-stats
+manifests_rollout: valheim-stats
