@@ -275,7 +275,7 @@ column blank
 A host that does not answer for its batches is named the same way, and blanks the batch state
 of its rows. A host whose checkout does not have the `board` verb yet is named in
 `batches_lagging` instead, as on the *Landing queue*: on 2026-11-28 daniel-server's checkout
-lagged its daemon by about five minutes
+lagged the daemon by about five minutes
 (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_checkout_without_the_board_verb_is_named_lagging_not_unavailable_is_flagged`).
 A batch that stopped more than a day ago with no open PR and no landing is not shown. A merge
 drops a PR from the PR list, so the daemon remembers each branch's PR for its life.
