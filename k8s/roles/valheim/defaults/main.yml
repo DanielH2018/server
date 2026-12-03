@@ -1,7 +1,7 @@
 ---
 # The community-valheim-tools package publishes semver tags (the old
-# ghcr.io/lloesche/valheim-server package is stuck on `latest`/`dev`). Pinning the semver tag hands the bump to Renovate —
-# unlike terraria, this image does NOT need a rolling-tag exception.
+# ghcr.io/lloesche/valheim-server package is stuck on `latest`/`dev`). Pinning the semver tag hands the bump to Renovate,
+# so this image does NOT need a rolling-tag exception.
 #
 # This tag pins the WRAPPER, not the game. SteamCMD fetches the current Valheim build on every
 # start, so the server is always on the latest release regardless of what this says; the tag
@@ -77,7 +77,7 @@ valheim_k8s_mods:
     sha256: 2e7346d86a975f9c1c8a3e3a7d4599fcad186114e0ccea1078e24ea17fd07d46
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 # Two independent reasons: (1) probe-less — the
-# Deployment renders no readinessProbe at all, same shape as terraria; (2) migrating state —
+# Deployment renders no readinessProbe at all; (2) migrating state —
 # strategy is Recreate and valheim-config comes from k8s_claims below (hardcoded
 # ReadWriteOnce), holding worlds/lists/prefs. Either alone would justify the denylist entry.
 k8s_autodeploy: false

@@ -10,7 +10,6 @@
 | `code-server-workspace` | Weekly | B2 | Sunday |
 | `livesync-data` | Weekly | B2 | Sunday |
 | `n8n-data` | Weekly | B2 | Sunday |
-| `terraria-stats-data` | Weekly | B2 | Sunday |
 | `jellyfin-config` | Weekly | B2 | Monday |
 | `tdarr-server` | Weekly | B2 | Monday |
 | `valheim-stats-data` | Weekly | B2 | Monday |
@@ -19,7 +18,6 @@
 | `valheim-config` | Weekly | B2 | Tuesday |
 | `karakeep-data` | Weekly | B2 | Wednesday |
 | `navidrome-data` | Weekly | B2 | Wednesday |
-| `terraria-config` | Weekly | B2 | Wednesday |
 | `tft-assistant-keep` | Weekly | B2 | Wednesday |
 | `prowlarr-config` | Weekly | B2 | Thursday |
 | `qbittorrent-config` | Weekly | B2 | Thursday |

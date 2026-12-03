@@ -81,7 +81,7 @@ defaults:
   #                      SQLite->etcd on restart with this flag), but it saves a control-plane
   #                      restart if a third node is ever added.
   #   disable            traefik: the bundled Traefik cannot carry the real config (the CrowdSec
-  #                      Yaegi plugin, Authelia forwardauth, the raw-TCP Terraria entrypoint,
+  #                      Yaegi plugin, Authelia forwardauth,
   #                      Cloudflare trustedIPs). servicelb: klipper-lb fights MetalLB for
   #                      LoadBalancer Services. local-storage: the bundled local-path
   #                      provisioner ships a SECOND default StorageClass next to longhorn. With

@@ -442,8 +442,7 @@ them where the panel sets them.
 - **`start_refused` on a game's entry refuses start and restart**, with its text as the 409
   reason (`hosts/components/deploy-ui/tests/test_deploy_ui_game_control.py::test_a_refused_start_scales_nothing_is_flagged`);
   stop stays allowed (`hosts/components/deploy-ui/tests/test_deploy_ui_game_control.py::test_a_refused_game_can_still_be_stopped_is_clean`).
-  terraria carries one until issue #822's restore checklist is done
-  (`estate/vars.yml:game_servers`).
+  The registry is `estate/vars.yml:game_servers`.
 - Every action writes one audit line through `logger -t deploy-ui`:
   `action=game-<action> game=<name>`, and the restart's outcome as
   `action=game-restart game=<name> result=started|left-stopped`
