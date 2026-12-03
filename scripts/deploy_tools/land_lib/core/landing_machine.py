@@ -37,6 +37,7 @@ from deploy_tools.land_lib.core.landing_actions import (
     FindFailing,
     FindStuck,
     GatePins,
+    KeepLocks,
     Merge,
     MergeAnswered,
     Merged,
@@ -332,7 +333,7 @@ def _on_tested(s: LandingState, a: Observation) -> Step:
         raise TypeError(a)
     p = s.poll
     if a.tested:
-        return _wait(s, ReadTurnLost(), Point.LOST)
+        return _wait(s, KeepLocks(), Point.LOCKS)
     if a.interrupted:
         return _wait(s, RejoinInTurn(p.head, p.conflicting), Point.REJOIN_INTERRUPTED)
     return _wait(s, RefuseStaleOverlap(p.head), Point.OVERLAP)
@@ -350,6 +351,14 @@ def _on_rejoin_interrupted(s: LandingState, a: Observation) -> Step:
 def _on_overlap(s: LandingState, a: Observation) -> Step:
     if not isinstance(a, Done):
         raise TypeError(a)
+    return _wait(s, KeepLocks(), Point.LOCKS)
+
+
+def _on_locks(s: LandingState, a: Observation) -> Step:
+    if not isinstance(a, Answer):
+        raise TypeError(a)
+    if a.yes:
+        return _poll(s)
     return _wait(s, ReadTurnLost(), Point.LOST)
 
 
@@ -465,6 +474,7 @@ _HANDLERS = {
     Point.TESTED: _on_tested,
     Point.REJOIN_INTERRUPTED: _on_rejoin_interrupted,
     Point.OVERLAP: _on_overlap,
+    Point.LOCKS: _on_locks,
     Point.LOST: _on_lost,
     Point.STEP_OUT: _on_step_out,
     Point.MERGE: _on_merge,

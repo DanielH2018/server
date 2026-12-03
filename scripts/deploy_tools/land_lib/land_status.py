@@ -33,6 +33,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from deploy_tools.land_lib import line, next_grant, serial_lock, slots, turn
+from deploy_tools.land_lib.core import queue_machine
 from deploy_tools.land_lib.core.landing_state import State
 from deploy_tools.land_lib.outcome import HINTS, NEXT_LABELS, Next
 from deploy_tools.land_lib.transitions import Progress
@@ -44,6 +45,7 @@ MAX_RECORD_BYTES = 64 * 1024
 _RECORD_NAME = re.compile(r"\d+\.\d+\.state")
 _PLACE_NAME = re.compile(r"\d+")
 _TIP_NAME = re.compile(r"tip\.\d+")
+_JOBS_NAME = re.compile(r"jobs\.\d+")
 _COMMIT = re.compile(r"[0-9a-f]{40}")
 
 LABELS: dict[str, str] = {
@@ -330,6 +332,39 @@ def _tip(directory: Path) -> tuple[str, tuple[str, ...]] | None:
 
 
 @dataclass(frozen=True)
+class Jobs:
+    """The CI jobs in flight against GitHub's cap, as a landing last counted them.
+
+    Attributes:
+        running: The jobs queued or running, as `next_grant.jobs_in_flight` counts them.
+        of: The cap, `queue_machine.JOB_CAP`.
+        read_at: The epoch second the count was read.
+        stale: Whether the count is older than `line.FRESH_S`, the age at which the line
+            reads a landing as gone.
+    """
+
+    running: int
+    of: int
+    read_at: float
+    stale: bool
+
+
+def _jobs(directory: Path, now: float) -> Jobs | None:
+    """The newest count of the CI jobs in flight, or None when no landing wrote one."""
+    try:
+        names = [p for p in directory.iterdir() if _JOBS_NAME.fullmatch(p.name)]
+        newest = max(names, key=lambda p: p.lstat().st_mtime_ns, default=None)
+        read_at = newest.lstat().st_mtime if newest else 0.0
+    except OSError:
+        return None
+    words = _words(newest) if newest else []
+    if len(words) != 1 or not (words[0].isascii() and words[0].isdigit()):
+        return None
+    stale = now - read_at > line.FRESH_S
+    return Jobs(int(words[0]), queue_machine.JOB_CAP, read_at, stale)
+
+
+@dataclass(frozen=True)
 class Passed:
     """A state a landing passed through, and the epoch second it began."""
 
@@ -450,6 +485,7 @@ class TurnLocks:
 
     Attributes:
         batch: The batch the holder of the turn tests, or None when it names none.
+        jobs: The CI jobs in flight, or None when no landing has counted them.
     """
 
     turn_held: bool
@@ -457,10 +493,14 @@ class TurnLocks:
     slots: Slots
     next: Held
     batch: Batch | None
+    jobs: Jobs | None
 
 
-def turn_locks(lock_dir: Path, rows: Sequence[Landing]) -> TurnLocks:
-    """The turn, serial and `next` locks, the slots in use, and the batch in the turn.
+def turn_locks(lock_dir: Path, rows: Sequence[Landing], now: float) -> TurnLocks:
+    """The turn, serial and `next` locks, the slots in use, the batch in the turn and the jobs.
+
+    The jobs are the count a landing asking for the `next` grant last wrote beside the line,
+    stale past `line.FRESH_S` of `now`.
 
     The serial holder's number counts only while that PR's own landing lock is held
     (`serial_lock.holder`). The `next` lock names its holder by the live landing in `ahead`,
@@ -493,6 +533,7 @@ def turn_locks(lock_dir: Path, rows: Sequence[Landing]) -> TurnLocks:
         slots=Slots(sum(held(n) for n in slots.SLOT_NAMES), len(slots.SLOT_NAMES)),
         next=Held(next_held, next_pr),
         batch=Batch(*tip) if tip and tip[0] == turn_pr else None,
+        jobs=_jobs(lock_dir / line.DIR.name, now),
     )
 
 
@@ -550,7 +591,7 @@ def read(lock_dir: Path, hostname: str, now: float) -> Status:
     return Status(
         landings=tuple(rows),
         unavailable=found.unavailable,
-        turn=turn_locks(lock_dir, rows),
+        turn=turn_locks(lock_dir, rows, now),
         ended=tuple(sorted(found.ended, key=lambda r: r.since, reverse=True)),
         stages=stages(),
         verdicts={v: Hint(*hint) for v, hint in HINTS.items()},

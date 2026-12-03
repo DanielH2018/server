@@ -37,6 +37,11 @@ See repo-root `CLAUDE.md` for shared conventions.
   claim: a daily R2 backup was offered and declined.
 - **The API checks nobody's identity.** Authelia is the only thing between the route and a
   write to the notes, which is a second reason the route keeps its login.
+- **daniel-box's host reaches the Service directly, for `tft dev`.**
+  `k8s/roles/netpol-baseline/templates/networkpolicy-tft-assistant.yaml.j2` admits daniel-box's
+  flannel.1 address on port 8080, and nothing else. The operator ruled on 2026-12-03 to accept
+  its cost: a NetworkPolicy cannot filter by HTTP method, so any process on daniel-box can also
+  write the notes. The route still goes through Authelia.
 - **A dead key shows as a page that goes stale, and nothing restarts.** From image 0.2.7 a
   failed crawl prints `the crawl failed and the next cycle tries again` in the crawler's log
   and the crawler stays up. The web container keeps serving the last page, whose footer
@@ -88,6 +93,21 @@ keep a later edit from widening it.
   reads one page of `tftacademy.com`, the comp tier list, at most once in six hours, for the
   augments and the advice of each comp's guide. A failed read keeps the last copy.
 - **Reads.** One Secret key, `RIOT_API_KEY`.
+
+## Seeing a page change before a release
+
+To see a change to the page's files on the live data, run `tft dev` on daniel-box from a
+checkout of the app repository:
+
+```sh
+cd ~/tft-assistant && uv run tft dev --source http://$(kubectl -n homelab get svc tft-assistant -o jsonpath='{.spec.clusterIP}'):8080
+```
+
+Each reload renders `src/tft_assistant/web/` from the checkout around the snapshots that the pod
+serves. The dev server listens on 127.0.0.1:8766 only. To open it from a workstation, run
+`ssh -L 8766:127.0.0.1:8766 daniel-box`, then browse `http://127.0.0.1:8766`. It needs no
+Riot key, and notes written on it go to a scratch store. A change to the analysis still needs
+`tft build`. The app's README, *Work on the page*, has the rest.
 
 ## Editing
 

@@ -134,6 +134,15 @@ class RefuseStaleOverlap:
 
 
 @dataclass(frozen=True)
+class KeepLocks:
+    """Take back the PR lock and drop the serial lock, once an ssh session that held either ended.
+
+    `pr_lock.keep` and `slots.drop_lost_serial`. -> `Answer`: whether the serial lock was
+    dropped, so the rules take it again before the merge.
+    """
+
+
+@dataclass(frozen=True)
 class ReadTurnLost:
     """`ln.turn_lost`: whether the ssh session that held the turn ended. -> `Answer`."""
 
@@ -239,6 +248,7 @@ type Action = (
     | ReadCommits
     | ReadTested
     | RefuseStaleOverlap
+    | KeepLocks
     | ReadTurnLost
     | StepOut
     | Merge

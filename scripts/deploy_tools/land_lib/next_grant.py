@@ -84,8 +84,12 @@ def _runs(ln: Landing, query: str) -> list[JsonObject]:
     return as_object_list(got, "gh api actions/runs")
 
 
-def jobs_in_flight(ln: Landing, tip: Tip) -> int:
+def jobs_in_flight(ln: Landing, the_line: line.Line, tip: Tip) -> int:
     """The CI jobs to count as queued or running in this repository, in every workflow.
+
+    It writes the count beside the line, where `land.sh --status` reads it for the deploy UI
+    with no GitHub call of its own. A line that cannot be written is said and changes nothing
+    else.
 
     GitHub lists a job only once its run has created it, so the count is
     `queue_machine.run_jobs` of each live run: a run that may still create jobs counts as
@@ -113,4 +117,8 @@ def jobs_in_flight(ln: Landing, tip: Tip) -> int:
                 raise ValueError(f"a run's jobs: expected a count, got {unfinished!r}")
             started = datetime.fromisoformat(str(run["started"])).timestamp()
             jobs += queue_machine.run_jobs(now - started, unfinished)
+    try:
+        the_line("jobs", str(jobs))
+    except (OSError, ValueError) as exc:
+        say(f"could not write the CI jobs in flight beside the line ({exc})")
     return jobs

@@ -62,7 +62,7 @@ POLL_SECONDS = 15
 SCENARIO = "crowdsec-verify: ban daniel-pi to prove the edge enforces it"
 ENVIRONMENTAL = (
     "Once the Pi is scraped again, delete this Job and clear the hold"
-    " (docs/volume-snapshot-drills.md, *A verify Job that failed for an environmental reason*)"
+    " (docs/recovery/drills/volume-snapshot-drills.md, *A verify Job that failed for an environmental reason*)"
 )
 
 

@@ -27,8 +27,13 @@ another `land.sh` for its own PR, from a fresh checkout (`fresh.py`), names the 
 `HELD_ENV`, and that child takes no lock.
 
 The lock is not a safety gate. A landing that cannot reach `TURN_HOST` or open the file goes
-on without it. A lock held over ssh ends early when its ssh session does, such as when a
-fan-out unit that started the landing is stopped, and the landing goes on.
+on without it. A lock held over ssh ends early when its ssh session does, such as when the
+landing stops writing its heartbeat for three intervals. Just before its merge, the landing
+reads whether that session has ended (`Held.lost`), and when it has, it takes the lock again
+(`keep`). It ends `refused` when another landing of the PR took the lock in between, and goes
+on without the lock when `TURN_HOST` does not answer. The read looks at the session's stdin
+pipe, not the ssh process, because a `--detach` landing is a fork that the ssh process is not
+a child of.
 
 `LAND_TURN_DIR` moves the lock with the turn, so a test never takes a real one.
 """
@@ -44,7 +49,11 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from lib.exit_codes import LAND_GAVE_UP
+
 from deploy_tools.land_lib import turn
+from deploy_tools.land_lib.landing import Landing
+from deploy_tools.land_lib.outcome import Cause, Verdict, say
 from deploy_tools.land_lib.serial_lock import (
     LOCK_DIR,
     TURN_DIR_ENV,
@@ -136,22 +145,24 @@ class Holder:
         except ValueError, AttributeError:
             return cls()
 
+    def named(self) -> str:
+        """The landing that holds the lock, as a refusal names it."""
+        if not self.pid:
+            return "its holder has written no record yet"
+        who = f"host {self.host}, pid {self.pid}, user {self.user}"
+        return who + (
+            f", log {self.log}" if self.log else ", no log: it runs without --detach"
+        )
+
     def refusal(self, pr: str, hostname: str) -> str:
         """Why a second landing of `pr` did not start, and the command that waits instead."""
         if not self.pid:
-            who = "its holder has written no record yet"
             wait = f"cc-wait land {pr}"
         else:
-            who = f"host {self.host}, pid {self.pid}, user {self.user}"
             wait = f"cc-wait land {pr} --log {self.log}" if self.log else ""
-            who += (
-                f", log {self.log}"
-                if self.log
-                else ", no log: it runs without --detach"
-            )
         text = (
-            f"PR #{pr} — another landing of it is live ({who}); nothing is merged and no "
-            "second landing started"
+            f"PR #{pr} — another landing of it is live ({self.named()}); nothing is "
+            "merged and no second landing started"
         )
         if not wait:
             return f"{text}. Re-run the same command once pid {self.pid} has ended"
@@ -159,6 +170,40 @@ class Holder:
         return f"{text}. Wait on it with `{wait}`" + (
             f", run on {self.host}" if other else ""
         )
+
+
+@dataclass(frozen=True)
+class _Taken:
+    """One take of a PR lock: the calls that use it and end it.
+
+    Attributes:
+        keep: the descriptors a fork must leave open to go on holding the lock.
+        write: replaces the holder's record.
+        end: ends the lock. In a process forked from the one that took it, it closes only
+            `keep`: the fork closed every other descriptor (`detach.close_inherited`).
+        drop: closes this process's copies of the lock, which a fork goes on holding.
+        beat: starts a heartbeat in the calling process and returns the call that stops it.
+        lost: whether the lock has ended unasked, because its ssh session ended.
+    """
+
+    keep: tuple[int, ...]
+    write: Callable[[str], None]
+    end: Callable[[], None]
+    drop: Callable[[], None]
+    beat: Callable[[], Callable[[], None]]
+    lost: Callable[[], bool]
+
+
+def _nothing() -> None:
+    pass
+
+
+def _no() -> bool:
+    return False
+
+
+# A lock this landing went on without, after its session ended.
+_NONE = _Taken((), lambda _: None, _nothing, _nothing, lambda: _nothing, _no)
 
 
 class Held:
@@ -172,28 +217,32 @@ class Held:
         self,
         pr: str,
         hostname: str,
-        keep: tuple[int, ...],
-        write: Callable[[str], None],
-        end: Callable[[], None],
-        drop: Callable[[], None],
-        beat: Callable[[], Callable[[], None]],
+        taken: _Taken,
+        grab: Callable[[], _Taken | str],
     ) -> None:
-        self.keep = keep
-        self._pr, self._hostname = pr, hostname
-        self._write, self._end, self._drop, self._beat = write, end, drop, beat
+        self._pr, self._hostname, self._grab = pr, hostname, grab
+        self._log: Path | None = None
+        self._passed_on = False
+        # Kept referenced: in a fork, their pipes name descriptors the fork closed, which a
+        # later session may reuse, and a pipe that is collected closes its descriptor.
+        self._ended: list[_Taken] = []
         os.environ[HELD_ENV] = pr
-        self._record(os.getpid(), None)
-        self._stop_beat = beat()
+        self._hold(taken)
 
-    def _record(self, pid: int, log: Path | None) -> None:
+    def _hold(self, taken: _Taken) -> None:
+        self._taken, self.keep = taken, taken.keep
+        self._record(os.getpid())
+        self._stop_beat = taken.beat()
+
+    def _record(self, pid: int) -> None:
         record = {
             "host": self._hostname,
             "pid": pid,
             "user": pwd.getpwuid(os.geteuid()).pw_name,
-            "log": str(log or ""),
+            "log": str(self._log or ""),
         }
         try:
-            self._write(json.dumps(record))
+            self._taken.write(json.dumps(record))
         except OSError as exc:
             print(
                 f"land: could not record who holds PR #{self._pr}'s lock ({exc})",
@@ -204,44 +253,86 @@ class Held:
         """Give the lock up. A landing calls it once, in the process that holds the lock."""
         os.environ.pop(HELD_ENV, None)
         self._stop_beat()
-        self._end()
+        if not self._passed_on:
+            self._taken.end()
 
-    def pass_on(self, pid: int, log: Path) -> None:
+    def pass_on(self, pid: int) -> None:
         """Leave the lock to the detached landing `pid`, forked from this process.
 
         The fork holds the lock through its own copies of `keep`, so this closes only this
         process's copies. `release` does nothing after it.
         """
-        self._record(pid, log)
+        self._record(pid)
         os.environ.pop(HELD_ENV, None)
-        self._drop()
-        self._end = lambda: None
+        self._taken.drop()
+        self._passed_on = True
 
-    def for_fork(self) -> Callable[[], None]:
+    def for_fork(self, log: Path) -> Callable[[], None]:
         """The call a process forked from this one makes first, to go on holding the lock.
 
-        Call it just before the fork. It stops this process's heartbeat, so the fork copies no
-        thread. The fork inherits `keep` but no thread, so the call this returns starts the
-        fork's own heartbeat.
+        Call it just before the fork, with the log the fork writes. It stops this process's
+        heartbeat, so the fork copies no thread. The fork inherits `keep` but no thread, so the
+        call this returns starts the fork's own heartbeat.
         """
+        self._log = log
         self._stop_beat()
 
         def start() -> None:
-            self._beat()
+            self._stop_beat = self._taken.beat()
 
         return start
 
+    def lost(self) -> bool:
+        """Whether the lock has ended unasked: its ssh session ended (`turn.session_ended`)."""
+        return self._taken.lost()
 
-# The descriptors to keep, then the calls that write a record, end the lock, and drop this
-# process's copies of it, and the call that starts a heartbeat in the calling process and
-# returns the call that stops it.
-_Taken = tuple[
-    tuple[int, ...],
-    Callable[[str], None],
-    Callable[[], None],
-    Callable[[], None],
-    Callable[[], Callable[[], None]],
-]
+    def take_back(self) -> Holder | None:
+        """End the lock whose session ended (`lost`), and take it again.
+
+        Returns:
+            The landing that took the lock in between, or None: this landing holds the lock
+            again, or goes on without it because `TURN_HOST` did not answer.
+        """
+        self._stop_beat()
+        self._taken.end()
+        self._ended.append(self._taken)
+        self._taken = _NONE
+        try:
+            got = self._grab()
+        except (OSError, subprocess.SubprocessError) as exc:
+            print(
+                f"land: could not take PR #{self._pr}'s landing lock back ({exc}); going "
+                "on without it",
+                file=sys.stderr,
+            )
+            return None
+        if isinstance(got, str):
+            return Holder.parse(got)
+        self._hold(got)
+        return None
+
+
+def keep(ln: Landing) -> None:
+    """Take `ln`'s PR lock back before the merge, once the ssh session that held it ended.
+
+    Raises:
+        Outcome: `refused`, exit 75, when another landing of the PR took the lock in between.
+    """
+    held = ln.pr_lock
+    if not held or not held.lost():
+        return
+    say(
+        f"the ssh session that held PR #{ln.opts.pr}'s landing lock ended; taking it again"
+    )
+    holder = held.take_back()
+    if holder:
+        ln.ledger.cause = Cause.LANDING_LIVE
+        ln.die(
+            f"another landing of it took its lock once this landing's ssh session for the "
+            f"lock ended ({holder.named()}); nothing is merged",
+            LAND_GAVE_UP,
+            Verdict.REFUSED,
+        )
 
 
 def _take_here(path: Path) -> _Taken | str:
@@ -252,7 +343,9 @@ def _take_here(path: Path) -> _Taken | str:
     def close() -> None:
         os.close(fd)
 
-    return (fd,), lambda record: _write(fd, record), close, close, lambda: lambda: None
+    return _Taken(
+        (fd,), lambda record: _write(fd, record), close, close, lambda: _nothing, _no
+    )
 
 
 def _take_over_ssh(path: Path, beat: float) -> _Taken | str:
@@ -264,21 +357,29 @@ def _take_over_ssh(path: Path, beat: float) -> _Taken | str:
         raise OSError(f"ssh {TURN_HOST}: answered {answer!r}")
     pipes = [p for p in (session.stdin, session.stdout, session.stderr) if p]
     stdin = pipes[0]
+    fd, taker = stdin.fileno(), os.getpid()
 
     def write(record: str) -> None:
         # One write on a pipe is atomic, so a heartbeat from another writer cannot split it.
-        os.write(stdin.fileno(), (record + "\n").encode())
+        os.write(fd, (record + "\n").encode())
+
+    def end_session() -> None:
+        if os.getpid() == taker:
+            end()
+        else:
+            stdin.close()
 
     def drop() -> None:
         for pipe in pipes:
             pipe.close()
 
-    return (
-        (stdin.fileno(),),
+    return _Taken(
+        (fd,),
         write,
-        end,
+        end_session,
         drop,
         lambda: turn.start_heartbeat(stdin, beat),
+        lambda: turn.session_ended(fd),
     )
 
 
@@ -303,11 +404,14 @@ def take(
         return None
     moved = os.environ.get(TURN_DIR_ENV)
     path = (Path(moved) if moved else directory) / lock_name(pr)
-    try:
+
+    def grab() -> _Taken | str:
         if moved or is_turn_host(hostname):
-            got = _take_here(path)
-        else:
-            got = _take_over_ssh(path, beat)
+            return _take_here(path)
+        return _take_over_ssh(path, beat)
+
+    try:
+        got = grab()
     except (OSError, subprocess.SubprocessError) as exc:
         print(
             f"land: could not take PR #{pr}'s landing lock ({exc}); going on without it",
@@ -316,4 +420,4 @@ def take(
         return None
     if isinstance(got, str):
         return Holder.parse(got)
-    return Held(pr, hostname, *got)
+    return Held(pr, hostname, got, grab)

@@ -254,8 +254,9 @@ the only mutual exclusion, because a dead process still releases its lock.
   with no draft to stack holds a place too, marked so that no holder stacks it.
 - **A landing tries the lock only when no fresh ticket is older than its own.** The stand that
   refreshes a landing's place also returns every other fresh ticket, of either UNIX user, and
-  `schedule` reads them. A landing on another host runs one ssh command for a poll that
-  defers, and a second, the try of the `flock`, only for a poll that may take the turn.
+  `schedule` reads them. A landing on another host runs one ssh command for each poll
+  (`turn._OneSession`). The command stands and prints the tickets, then waits for the
+  landing's local `schedule` to write `try` before it tries the `flock`.
 - **A holder stacks the oldest drafts**, in ticket order.
 - **A landing that steps out keeps its ticket.** It leaves its place for the wait, so no
   landing defers to it and no holder stacks it. When its wait ends it writes the same ticket

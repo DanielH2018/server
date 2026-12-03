@@ -177,8 +177,18 @@ the cached PR title.
   `scripts/deploy_tools/land_lib/outcome.py:HINTS` gives its verdict; `/api/inflight` carries
   them as `ended`
   (`hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_a_landing_that_ended_in_the_last_hour_shows_toned_by_its_verdict_is_clean`).
-  The page has no gauge for the CI jobs in flight, because only a GitHub call can count
-  them ([#10772](https://github.com/DanielH2018/server/issues/10772)).
+- **The CI jobs in flight** show as a gauge of `queue_machine.JOB_CAP`, and the daemon makes
+  no GitHub call for them. A landing that asks for the `next` grant counts the jobs
+  (`scripts/deploy_tools/land_lib/next_grant.py:jobs_in_flight`) and writes the count beside
+  the line as `jobs.<uid>`. The file's mtime is when the count was read
+  (`scripts/deploy_tools/tests/land_merge/test_land_batch_ahead.py::test_the_jobs_in_flight_are_written_beside_the_line_for_the_deploy_ui`).
+  `turn.jobs` is the newest count
+  (`scripts/deploy_tools/tests/land/test_land_status.py::test_the_ci_jobs_in_flight_are_the_newest_count_against_the_cap_is_clean`).
+  A count older than `line.FRESH_S` reads `stale`, because no landing writes one while none
+  asks for the grant
+  (`scripts/deploy_tools/tests/land/test_land_status.py::test_a_ci_jobs_count_older_than_the_lines_freshness_reads_stale_is_flagged`).
+  The page marks a stale count, and shows `not counted` when no landing has written one
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_stale_or_missing_ci_jobs_count_says_so_on_its_gauge_is_flagged`).
 - **A read that fails** sets `landings_unavailable`, which the page shows in red, with
   `turn` null and no gauge, and leaves the rest of the panel up, because `cancel` reads the
   panel for its pids

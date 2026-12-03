@@ -134,9 +134,14 @@ class Fakes:
     turn: list[bool | subprocess.Popen[str] | Exception] = field(
         default_factory=lambda: [True]
     )
-    slot: list[bool | Exception] = field(default_factory=lambda: [True])
+    # The same, for each try for a landing slot.
+    slot: list[bool | subprocess.Popen[str] | Exception] = field(
+        default_factory=lambda: [True]
+    )
     # The same, for each call on the serial lock.
-    serial: list[bool | Exception] = field(default_factory=lambda: [True])
+    serial: list[bool | subprocess.Popen[str] | Exception] = field(
+        default_factory=lambda: [True]
+    )
     # Whether `tools.in_reboot_window` reads now as inside the reboot's no-promotion window.
     in_window: bool = False
     # The core quota's `(remaining, reset epoch)` as `gh api rate_limit` answers it.
@@ -432,7 +437,13 @@ def build_tools(f: Fakes) -> tuple[Tools, list]:
         if isinstance(answer, Exception):
             raise answer
         freed = "release_serial" if serial else "release_slot"
-        return (lambda: calls.append((freed, (), {}))) if answer else None
+
+        def release() -> None:
+            calls.append((freed, (), {}))
+
+        if isinstance(answer, subprocess.Popen):
+            return turn.SshLock(answer, release)
+        return release if answer else None
 
     def fresh_landing(primary, argv, turn_fd=None, turn_wait=None):
         calls.append(

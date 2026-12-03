@@ -100,6 +100,7 @@ def test_a_dead_waiters_place_stops_deferring_others_once_it_is_stale(landing):
 
 def test_a_landing_that_steps_out_of_the_turn_keeps_its_ticket(landing):
     take = turn._taker("daniel-box")
+    assert take is not None
     place = _turn_dir() / line.DIR.name / "7"
     tickets, stood = [], []
 

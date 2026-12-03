@@ -8,6 +8,7 @@ waiting draft stacks its batch on that commit. `test_land_next_grant.py` has who
 """
 
 import json
+import os
 import subprocess
 from dataclasses import replace
 
@@ -354,16 +355,31 @@ def test_a_holder_whose_head_is_behind_master_with_no_path_moved_publishes_none(
 
 
 def test_the_jobs_in_flight_are_the_unfinished_jobs_of_every_live_run(batch_of):
-    ln, hub, _ = batch_of()
+    ln, hub, the_line = batch_of()
     tip = next_grant.Tip("a" * 40, ("5",))
     hub.live_runs.update({11: (OLD, 4), 12: (OLD, 0), 13: (2 * OLD, 9)})
-    assert next_grant.jobs_in_flight(ln, tip) == 13
+    assert next_grant.jobs_in_flight(ln, the_line, tip) == 13
     # A run that may still create jobs counts as a run's peak, and so does the tip's own
     # run while GitHub lists none for it.
     hub.live_runs[14] = (OLD - 1, 3)
-    assert next_grant.jobs_in_flight(ln, tip) == 13 + queue_machine.RUN_PEAK_JOBS
+    assert (
+        next_grant.jobs_in_flight(ln, the_line, tip) == 13 + queue_machine.RUN_PEAK_JOBS
+    )
     hub.lists_the_tips_run = False
-    assert next_grant.jobs_in_flight(ln, tip) == 13 + 2 * queue_machine.RUN_PEAK_JOBS
+    assert (
+        next_grant.jobs_in_flight(ln, the_line, tip)
+        == 13 + 2 * queue_machine.RUN_PEAK_JOBS
+    )
+
+
+def test_the_jobs_in_flight_are_written_beside_the_line_for_the_deploy_ui(
+    batch_of, tmp_path
+):
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    ln, hub, the_line = batch_of()
+    hub.live_runs.update({11: (OLD, 4), 13: (2 * OLD, 9)})
+    next_grant.jobs_in_flight(ln, the_line, next_grant.Tip("a" * 40, ("5",)))
+    assert (tmp_path / "line" / f"jobs.{os.getuid()}").read_text() == "13\n"
 
 
 @pytest.mark.parametrize(

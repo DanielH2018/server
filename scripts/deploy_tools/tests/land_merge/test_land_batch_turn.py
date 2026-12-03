@@ -234,7 +234,7 @@ def test_a_holder_whose_own_wait_lost_the_turn_merges_no_member(batch_of, capsys
 def test_a_holder_whose_ssh_session_ends_after_its_own_merge_merges_no_member(
     batch_of, capsys
 ):
-    session = subprocess.Popen(["sleep", "60"], text=True)
+    session = subprocess.Popen(["sleep", "60"], stdin=subprocess.PIPE, text=True)
     ln, hub, the_line = batch_of(drafts=("7", "9"), fakes=Fakes(turn=[session]))
 
     def gh(*args, **kwargs):
@@ -249,7 +249,7 @@ def test_a_holder_whose_ssh_session_ends_after_its_own_merge_merges_no_member(
         land(ln)
     finally:
         session.kill()
-        session.wait()
+        session.communicate()
     assert hub.merged == [OWN]
     assert hub.full_runs == ["7"]
     assert answers(the_line, "7", "9") == ["", ""]
