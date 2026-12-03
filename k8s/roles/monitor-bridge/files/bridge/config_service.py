@@ -1,7 +1,7 @@
 """The app-facing half of monitor-bridge's configuration.
 
 n8n, the *arr stack, the
-staging-gate backfill, Home Assistant, Airflow and the deploy-pipeline exporter — every threshold read by a check in
+staging-gate backfill, Home Assistant and the deploy-pipeline exporter — every threshold read by a check in
 `checks/service.py` and `checks/ha_http.py`.
 
 Field justifications sit beside the declarations, env var names beside the reads, and the values

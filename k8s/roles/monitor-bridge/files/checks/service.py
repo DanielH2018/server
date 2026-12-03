@@ -1,7 +1,7 @@
 """Service checks for monitor-bridge.
 
-Covers n8n, the *arrs, Bazarr, Prowlarr, the Home Assistant
-heartbeat with its ip_ban arm, and Airflow's scheduler.
+Covers n8n, the *arrs, Bazarr, Prowlarr and the Home Assistant
+heartbeat with its ip_ban arm.
 
 Slice 7 of the check.py split. Reads config as `cfg.X`, queries through its `src` argument
 (`bridge.sources.Sources`, which a test replaces with a fake) and reads its streak counters as
