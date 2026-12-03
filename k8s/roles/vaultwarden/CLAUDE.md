@@ -51,6 +51,12 @@ See repo-root `CLAUDE.md` for shared conventions.
   `SIGNUPS_ALLOWED` renders from a bool, because Vaultwarden reads
   an unparsable value as unset, which means open. ENFORCED:
   `tests/services/apps/test_vaultwarden_gate.py::test_signups_render_open_only_from_a_true_bool`.
+- **Mail goes through the shared Gmail notify account.** `vaultwarden-secrets` carries `email`
+  and `smtp_notify_app_password`, which Authelia, Alertmanager and monitor-bridge also read, so
+  rotating that app password touches all four. Mail gives new-device login alerts and email 2FA.
+- **Push goes through Bitwarden's US relay.** The installation ID and key come from
+  bitwarden.com/host and sit in `vaultwarden_push_installation_id` and
+  `vaultwarden_push_installation_key`. Without them the mobile apps sync only when opened.
 - **Invitations, org creation, password hints, emergency access and Sends are off.** It is a
   single-user vault with no outside recipients.
 - **Website icons are on, kept out of backups and logs.** The icon cache lives in the `/tmp`
