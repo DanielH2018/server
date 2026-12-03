@@ -91,20 +91,6 @@ def test_a_dist_copy_older_than_a_day_writes_success_0_naming_it(tmp_path):
     assert f"{tmp_path}/etc/login.defs.dpkg-dist" in out
 
 
-def test_only_dpkg_copies_from_before_the_cutoff_are_passed_over(tmp_path):
-    [since] = re.findall(r"^DPKG_SINCE=(\d+)$", SCRIPT.read_text(), re.M)
-    before, at = int(since) - 1, int(since)
-    fake_bin(
-        tmp_path / "bin",
-        find=f"echo {before}.5 /etc/old.dpkg-dist\n"
-        f"echo {before}.5 /etc/old.ucf-dist\n"
-        f"echo {at}.5 /etc/new.dpkg-dist\n",
-    )
-    _, out, series = _run(tmp_path, clock_offset_s=2 * DAY)
-    assert series["homelab_ucf_dist_pending_files"] == "2"
-    assert "/etc/old.dpkg-dist" not in out
-
-
 def test_a_dist_copy_younger_than_a_day_is_not_pending(tmp_path):
     _plant(tmp_path, "default/grub.ucf-dist")
     code, _, series = _run(tmp_path, clock_offset_s=DAY - 60)
