@@ -3,14 +3,16 @@
   role's own manifest directory. This is the only template that renders a PersistentVolumeClaim
   `manifests_claim` is the loop variable that task sets; it is
   `{name, size, storage_class}`, every key required (the renderer asserts the shape first),
-  plus two optional keys:
+  plus three optional keys:
 
     access_modes   defaults to `['ReadWriteOnce']`. media-volume's `media-data` passes
                    `['ReadWriteMany']`; a claim's access modes are immutable once created, so
                    this must match the live claim.
     namespace      defaults to the shared `k8s_namespace`. observability's four claims (loki,
                    prometheus, grafana, tempo) pass `k8s_observability_namespace`.
-
+    no_backup_reason  why a `longhorn-nobackup` claim is kept out of every backup; required on
+                   such a claim (tests/longhorn/test_nobackup_claims_state_why.py), and read
+                   by nothing that renders.
   A claim's WHY (its storage class, its backup posture) differs role to role, so it sits beside
   the role's own `*_storage_class` / `*_size` default rather than here: valheim's nobackup
   install claim and pi-peer-backup's "Plain `longhorn` ON PURPOSE (not -nobackup)" both do this.

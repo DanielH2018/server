@@ -114,6 +114,9 @@ k8s_claims:
     size: "{{ karakeep_k8s_size }}"
   - name: "{{ karakeep_k8s_meili_claim }}"
     storage_class: "{{ karakeep_k8s_meili_storage_class }}"
+    no_backup_reason: >-
+      the Meilisearch index is derived; karakeep rebuilds it by reindexing db.db, which is backed
+      up
     size: "{{ karakeep_k8s_meili_size }}"
 
 # With pruner_apply true the gate run deletes, so it is a mutation; the named test shows a rerun

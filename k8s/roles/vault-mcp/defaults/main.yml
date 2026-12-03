@@ -47,9 +47,12 @@ vault_mcp_k8s_storage_class: longhorn-nobackup
 k8s_claims:
   - name: vault-mcp-vault
     storage_class: "{{ vault_mcp_k8s_storage_class }}"
+    no_backup_reason: >-
+      rebuilds from livesync's CouchDB, and holds the decrypted vault a backup would put on B2
     size: 2Gi
   - name: vault-mcp-db
     storage_class: "{{ vault_mcp_k8s_storage_class }}"
+    no_backup_reason: rebuilds from livesync's CouchDB
     size: 2Gi
 
 # The plugin settings livesync-cli reads, minus the two secrets the init container adds.
