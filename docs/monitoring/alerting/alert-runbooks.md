@@ -529,8 +529,9 @@ nothing confirms that the Pi's containers are watched.
 
 ### `PiWatchdogFailed`
 
-`watchdog.service` on daniel-pi has not been active for 30 minutes, so the `max-load-1 = 24`
-load test is off. The hardware watchdog stays armed, because `wd_keepalive` holds the device.
+`watchdog.service` on daniel-pi has not been active for 30 minutes. Only `wd_keepalive` can
+feed the hardware watchdog then, and systemd can fail to start it: on 2026-12-03 a restart
+logged `Failed to enqueue OnFailure=wd_keepalive.service job`.
 
 - A stop, or a daemon that died, is the cause. A restart leaves the daemon running and raises
   nothing.
