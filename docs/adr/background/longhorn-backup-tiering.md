@@ -92,8 +92,10 @@ listed here.
   crash-consistent either way.
 - `navidrome-data`: added after the original doc on 2026-09-03 (issue #946). It moved from
   Sunday into healthchecks-config's index when that role retired (#2806). `ND_DATAFOLDER`
-  holds Navidrome's SQLite DB and artwork cache, not the music library, which is a read-only
-  `media-data` subPath (`navidrome/templates/deployment.yaml.j2`) that nothing backs up.
+  holds Navidrome's SQLite DB, not the music library, which is a read-only `media-data`
+  subPath (`navidrome/templates/deployment.yaml.j2`) that nothing backs up. Its two caches,
+  for artwork and for converted audio, are diverted to an emptyDir (`ND_CACHEFOLDER`) since 2026-12-03, after
+  they shipped 0.41 GB in one weekly backup.
 - `livesync-data`: kopia excluded couchdb-data, and this volume reverses that. It is the
   CouchDB store behind Obsidian LiveSync, and LiveSync's end-to-end encryption leaves only
   ciphertext in it, so its B2 copy is the one off-site copy of the vault that leaks nothing.
