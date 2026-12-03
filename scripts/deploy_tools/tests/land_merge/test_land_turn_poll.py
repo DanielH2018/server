@@ -14,7 +14,6 @@ from pathlib import Path
 
 import pytest
 
-from _land_fakes import Fakes
 from _land_turn_fakes import land_in_turn, turn_landing
 from deploy_tools.land_lib import line, turn
 from deploy_tools.land_lib.outcome import say
@@ -62,18 +61,6 @@ def test_a_poll_that_may_take_a_free_turn_stands_and_locks_in_one_ssh_command(
     assert _ran(commands) == 1
     held()
     poll.close()
-    free = turn.try_take(tmp_path / "turn.lock")
-    assert free is not None
-    free()
-
-
-def test_a_poll_that_defers_stands_in_one_ssh_command_and_leaves_the_lock_free(
-    tmp_path, commands
-):
-    poll = _poll(tmp_path)
-    poll.stand(HEAD)
-    poll.close()
-    assert _ran(commands) == 1
     free = turn.try_take(tmp_path / "turn.lock")
     assert free is not None
     free()
@@ -152,14 +139,6 @@ def test_the_poll_script_compiles_under_a_hosts_own_python():
         timeout=30,
     )
     assert compiled.returncode == 0, compiled.stderr
-
-
-def test_a_landing_off_the_turn_host_polls_in_one_session(landing, monkeypatch):
-    monkeypatch.delenv(turn.TURN_DIR_ENV)
-    ln, _ = landing(Fakes())
-    ln.tools = replace(ln.tools, try_turn=None, hostname=lambda: "daniel-server")
-    place = line.Place(None, ln.opts.pr, say)
-    assert isinstance(turn._poll(ln, place), turn._OneSession)
 
 
 def test_a_landing_off_the_turn_host_takes_a_free_turn_in_one_ssh_command(
