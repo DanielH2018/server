@@ -1,8 +1,8 @@
 # Claude memory store copy — daniel-box to daniel-server
 
 `homelab-claude-memory-sync.timer` copies daniel-box's Claude memory store to daniel-server
-every `claude_code_memory_sync_interval` (15 minutes). daniel-box's host package ships it from
-the `setup/claude_code` role's templates, and the role's `CLAUDE.md` carries the contract. This page holds the reasoning and the checks.
+every `claude_code_memory_sync_interval` (15 minutes). daniel-box's host package ships it
+from the `hosts/components/claude-code/` component, whose `CLAUDE.md` carries the contract. This page holds the reasoning and the checks.
 
 ## Why it exists (#3123)
 
@@ -54,7 +54,7 @@ To write to daniel-server's store by hand, which only a repair needs, run
 `chmod -R u+w` on it first. The next run strips the write bits again.
 
 The source path is `claude_code_memory_sync_dir`, which follows `claude_code_user`.
-daniel-box's host_vars set `claude_code_user: ubuntu`, so the source is the store under `/home/ubuntu`. When
+`hosts/daniel-box/vars.yml` sets `claude_code_user: ubuntu`, so the source is the store under `/home/ubuntu`. When
 `claude_code_user` names the agent, the source becomes
 `/var/lib/claude/.claude/projects/-var-lib-claude-server/memory/`. The target path is
 `claude_code_memory_sync_target_dir`, the operator's store, whichever user is set. To read

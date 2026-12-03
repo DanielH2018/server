@@ -115,8 +115,8 @@ uv run python scripts/dev/backprop.py alerts --file-findings
 
 ## Planned slices
 
-Each slice reads one more signal into the same decision table. The daily timer is slice 2,
-and confirming a fix is slice 3.
+Each slice reads one more signal into the same decision table. The daily timer (slice 2) and the
+check that a fix held (slice 3) have shipped; these are the slices still to come.
 
 1. A rule may carry its own episode budget as an annotation.
 1. Landing verdicts from both hosts' `landing-verdicts.jsonl`, attributed to the `land_lib`
