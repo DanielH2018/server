@@ -19,9 +19,8 @@
   Flux runs it again, as Ansible runs `verify.yml` on every deploy.
   `tests/test_verify_janitorr.py` fails if a ConfigMap or Secret the pod names drops out.
 
-  DECIDED: the pod carries `app: janitorr-verify`, never `app: janitorr`. The health reader
-  (`files/janitorr_health.py`) reads the logs of the first Running pod labelled
-  `app=janitorr`, so a Job pod under that label could be the pod it reads. The reach leg
+  DECIDED: the pod carries `app: janitorr-verify`, never `app: janitorr`, so nothing that
+  selects janitorr's pods by label takes the Job pod for janitorr. The reach leg
   therefore proves the apps answer `janitorr-verify`, not `janitorr`; the render test holds
   sonarr's and radarr's fences admitting `janitorr`.
 

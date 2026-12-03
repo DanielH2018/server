@@ -11,12 +11,16 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 
 from ci_verdict import WorkflowRun, ci_state
 
 from deploy_ui_lib.deploy_ui_reads import Unavailable
 
 CACHE_S = 60
+# The master CI runs one read lists: the newest decides the gauge, and every green one among
+# them can show `prod` caught up past a landing, so a merge after it does not re-flag its row.
+GREEN_PAGE = 20
 
 HOLD_QUERY = (
     '{__name__=~"homelab_deploy_(hold_active|hold_age_seconds|unpromoted_age_seconds)",'
@@ -31,9 +35,9 @@ MASTER_CI = (
     "--workflow",
     "ci.yml",
     "--limit",
-    "1",
+    str(GREEN_PAGE),
     "--json",
-    "status,conclusion,headSha,url",
+    "status,conclusion,headSha,url,createdAt,updatedAt",
 )
 
 
@@ -80,6 +84,20 @@ class Hold:
 
 
 @dataclass(frozen=True)
+class GreenRun:
+    """A master CI run that passed.
+
+    Attributes:
+        pushed_at: the epoch second the run was created, when its commit was pushed. A re-run
+            keeps it, so it orders the commits, where the green time does not.
+        green_at: the epoch second the run went green.
+    """
+
+    pushed_at: float
+    green_at: float
+
+
+@dataclass(frozen=True)
 class MasterCI:
     """The newest `ci.yml` run on master.
 
@@ -88,24 +106,68 @@ class MasterCI:
         tone: how the page colours it: `ok`, `bad`, or `warn` while there is no verdict.
         sha: the first eight characters of the commit the run tested, or "".
         url: the run's page, or "".
+        green_runs: each listed run that passed, newest first.
     """
 
     state: str
     tone: str
     sha: str
     url: str
+    green_runs: tuple[GreenRun, ...]
 
     @classmethod
     def parse(cls, raw: str) -> "MasterCI":
-        """The run from `gh run list --json`; an empty list is `pending`, never green."""
-        runs = json.loads(raw)
-        newest = WorkflowRun.parse(runs[0]) if runs else None
+        """The newest run from `gh run list --json`; an empty list is `pending`, never green.
+
+        Raises:
+            ValueError: a green run's `updatedAt` is not an ISO 8601 time.
+        """
+        raws = json.loads(raw)
+        runs = [WorkflowRun.parse(r) for r in raws]
+        newest = runs[0] if runs else None
         state = ci_state(newest)
         return cls(
             state=state,
             tone=_CI_TONES.get(state, "warn"),
             sha=newest.head_sha[:8] if newest else "",
             url=newest.url if newest else "",
+            green_runs=tuple(
+                GreenRun(
+                    run.created_at.timestamp(),
+                    datetime.fromisoformat(r["updatedAt"]).timestamp(),
+                )
+                for run, r in zip(runs, raws, strict=True)
+                if ci_state(run) == "green"
+            ),
+        )
+
+
+@dataclass(frozen=True)
+class Prod:
+    """Which green master commits `prod` holds, as one read of the gates says.
+
+    Attributes:
+        promoted_before: the epoch second before which every master commit that went green
+            is in `prod`, or None while the exporter's gauge cannot be read.
+        green_runs: each run that passed in the newest page of master CI runs; empty while
+            master CI cannot be read.
+    """
+
+    promoted_before: float | None
+    green_runs: tuple[GreenRun, ...]
+
+    def holds_green_before(self, at: float) -> bool:
+        """Whether `prod` holds every master commit that went green before `at`."""
+        return self.promoted_before is not None and at < self.promoted_before
+
+    def holds_green_pushed_after(self, at: float) -> bool:
+        """Whether `prod` holds a green master commit pushed after `at`.
+
+        Master is linear, so such a commit contains every commit pushed before `at`.
+        """
+        return any(
+            at < r.pushed_at and self.holds_green_before(r.green_at)
+            for r in self.green_runs
         )
 
 
@@ -117,6 +179,14 @@ class Gates:
     hold_unavailable: str
     master_ci: MasterCI | None
     master_ci_unavailable: str
+
+    def prod(self, now: float) -> Prod:
+        """What `prod` holds at `now`, from the exporter's gauge and master's green runs."""
+        lag = self.hold.unpromoted_s if self.hold else None
+        return Prod(
+            None if lag is None else now - lag,
+            self.master_ci.green_runs if self.master_ci else (),
+        )
 
 
 def _attempt[T](read: Callable[[], T]) -> tuple[T | None, str]:

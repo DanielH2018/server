@@ -257,6 +257,11 @@ title and the master CI read below.
   (`hosts/components/deploy-ui/tests/test_deploy_ui_reads.py::test_a_usage_error_past_a_checkout_sync_is_unavailable_not_a_lag_is_flagged`).
   The package apply and the checkout sync stay on separate timers (operator ruling,
   2026-12-03).
+  A verb the checkout has but whose print lacks a key the daemon reads is a lag too, and it
+  exits 0. Each key added to the read after `promotion_causes` (`promotion`, `regraded_by`,
+  `merged_at`) therefore reads, while absent, as the value that keeps every flag on
+  *Needs attention*, and the panel stays up
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_a_status_from_a_checkout_older_than_the_daemon_reads_and_keeps_every_flag_is_clean`).
 - A daniel-box landing's row links its log, joined to its `land` row by PR number: the record's
   pid is the landing's python, and the `land` row's is its family root.
 
@@ -332,11 +337,11 @@ Each stage's state comes from the tool that owns it:
   state as the tooltip.
   (`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_a_changes_row_names_its_branch_and_folds_to_its_pr_and_state_is_clean`)
 - **Landing and deploying:** the landing's state record, split at the merge.
-- **Ended:** the record's verdict, and what the change waits on from the `next` field of the
-  newest `LAND-RESULT:` line this host can read: the batch's own landing log, then the logs of
-  *Landing logs*
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_an_ended_landing_names_the_next_action_its_land_result_gives_is_clean`).
-  A merged change whose `next` is `done` or unreadable shows its verdict for
+- **Ended:** the record's verdict, and what the change waits on from the record's `next`
+  action. Every landing writes its record on daniel-box, so a daniel-server landing names its
+  next action as a daniel-box one does
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_an_ended_landing_names_the_next_action_its_record_gives_is_clean`).
+  A merged change whose `next` is `done` shows its verdict for
   `hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_changes.py:FINISHED_S`, and any
   other verdict for the records' window.
 
@@ -383,9 +388,14 @@ the rows `/api/changes` already carries, so it adds no poll.
 ruling as `needs_action`, and the page only filters on it
 (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_only_the_changes_that_need_an_action_are_listed_for_attention_is_flagged`):
 
-- an ended landing whose `next` action is not a finished one, or, when this host cannot read
-  its `next`, whose verdict's tone is bad
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_an_ended_landing_names_the_next_action_its_land_result_gives_is_clean`);
+- an ended landing whose record's `next` action is not a finished one
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_an_ended_landing_names_the_next_action_its_record_gives_is_clean`).
+  A record written before land_lib recorded `cause`, `tags` and `next` names none of them,
+  and its row needs an action when its verdict's tone is bad
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_record_that_names_no_next_action_is_ruled_by_its_verdicts_tone_is_flagged`).
+  Such a row is settled by no later deploy below, because each rule reads a field it lacks.
+  An empty `cause` alone does not mark an old record: `settled`, `unhealthy` and `ci-red`
+  carry none;
 - a landing that died, or whose liveness is unknown;
 - an open PR whose CI failed.
 
@@ -395,15 +405,21 @@ whatever its last verdict said:
 - **Closed without merging.** The view asks GitHub how a flagged PR left the open list, with
   one `gh pr view` per PR for the daemon's life and at most
   `hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_change_view.py:LEFT_LOOKUPS` a read.
-- **Merged, its one open action was the promotion, and `prod` holds every master commit that
-  was green when the landing ended.** A landing that ended under a held promotion or a red
-  master CI carries the `next` action
-  `hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_changes.py:PROMOTION_WAIT`. A
-  later promotion deploys all of master, so that action is settled. The deploy-pipeline
-  exporter gives the age of the oldest green master commit `prod` lacks, as
-  `homelab_deploy_unpromoted_age_seconds`, which the gate read takes from Prometheus beside
-  the hold. Every commit that went green before that one is in `prod`, so a landing that
-  ended before it is covered
+
+A merged PR's landing also stops needing an action once a later deploy settled it.
+`hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_changes.py:_settled_later` holds
+the three rules, and each matches a fact `land.sh --status` exports, so the daemon copies no
+cause, verdict or `next` token. `prod`'s side comes from one typed reading,
+`hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_gates.py:Prod`. The deploy-pipeline
+exporter gives the age of the oldest green master commit `prod` lacks, as
+`homelab_deploy_unpromoted_age_seconds`, which the gate read takes from Prometheus beside the
+hold. Every commit that went green before that one is in `prod`.
+
+- **Its one open action was the promotion of its green merge commit, and `prod` holds every
+  master commit that was green when the landing ended.** The record's `cause` is in the
+  read's `promotion_causes`: `deploy-failed` under a held promotion, or `deferred` after a
+  promotion wait that timed out. A later promotion deploys all of master, so a landing that
+  ended before the oldest commit `prod` lacks went green is covered
   (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_closed_pr_and_a_merged_one_prod_holds_need_nothing_is_clean`).
   A landing that ended after it keeps its flag, as does every row while the gauge cannot be
   read
@@ -412,8 +428,35 @@ whatever its last verdict said:
   master by a minute or more after every merge, and a rule that waited for no lag at all
   would re-flag every older row at each merge
   (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_merge_awaiting_its_own_promotion_does_not_reflag_an_older_change_is_clean`).
+- **It waits on master CI or the hold to clear, and `prod` holds a green commit pushed
+  after the landing's merge.** The record's `next` action is one the read marks `promotion`.
+  A `ci-red` landing's merge commit never went green, so the rule above would clear it while
+  master is still red. Master is linear, so a commit pushed after the merge contains it. The
+  read's `merged_at` is when the landing first entered a state after the merge
+  (`scripts/deploy_tools/land_lib/land_status.py:Record`). The gate read's one
+  `gh run list` lists the newest
+  `hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_gates.py:GREEN_PAGE` master CI
+  runs, and gives each run that passed as its push time and the time it went green. The rule
+  orders commits by push time, because runs finish out of order and a re-run keeps its push
+  time. A row clears once a run pushed after `merged_at` went green before the oldest commit
+  `prod` lacks did
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_merged_ci_red_pr_clears_once_prod_holds_a_green_commit_pushed_after_its_merge_is_clean`).
+  It keeps its flag while no listed commit pushed after the merge went green, and while each
+  that did is not yet in `prod`. An older commit whose run goes green after the landing
+  ended does not clear it
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_merged_ci_red_pr_keeps_its_flag_until_prod_holds_a_green_commit_pushed_after_it_is_flagged`).
+  A later merge awaiting its own promotion does not re-flag a cleared row, because the older
+  green commit `prod` holds is still on the page
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_later_merge_awaiting_its_promotion_does_not_reflag_a_cleared_ci_red_pr_is_clean`).
+  Once `prod` lags by more than a page of runs, the row keeps its flag.
+  A `ci-red` landing with cause `own-red` turned master red itself, and its `next` is a fix,
+  so no promotion settles it.
+- **A later landing that gated every one of its tags ended with the verdict that regrades
+  it.** The read's `regraded_by` maps `unhealthy` to `settled`. The later landing's tags must
+  cover the record's, and a record with no tags is never regraded
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_merged_unhealthy_pr_clears_once_a_later_landing_of_its_tags_settles_is_clean`).
 - **Every other verdict of a merged PR keeps its flag** for the records' window, because a
-  promotion does not settle it: `unhealthy` is graded after the promotion
+  promotion does not settle it. `unhealthy` is graded after the promotion
   (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_merged_pr_that_came_up_unhealthy_keeps_its_flag_though_prod_holds_it_is_flagged`),
   and so are a secret to apply by hand, a host's updater that is not due and a host package
   the builder has not published. Nothing the daemon can read cheaply says such a change is
@@ -500,7 +543,8 @@ shows the newest five, with a toggle to show all of them. The page keeps that ch
 browser's `localStorage`, per viewer, and defaults to five shown when storage is blocked.
 
 The page names a log by file name, never by path, and the daemon reads only a name in its own
-index (`App._landing_index`). The index holds two kinds of file, written in the last 24 hours,
+index, which `_landing_index` in `hosts/components/deploy-ui/files/deploy_ui.py` builds.
+The index holds two kinds of file, written in the last 24 hours,
 named like a landing log, and regular files rather than symlinks:
 
 - every log in the daemon's own log dir and in `/tmp/homelab-landings-<user>`, where

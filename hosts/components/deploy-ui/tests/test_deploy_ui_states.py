@@ -201,6 +201,21 @@ def test_a_checkout_without_the_status_verb_is_named_lagging_not_unavailable_is_
     assert (got["landings"], got["turn"]) == ([], None)
 
 
+def test_a_status_from_a_checkout_older_than_the_daemon_reads_and_keeps_every_flag_is_clean(
+    lock_dir, records
+):
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    _landing(records, "1", "daniel-box", [(State.MERGED, NOW - 60)]).end("ci-red")
+    printed = asdict(land_status.read(lock_dir, "daniel-box", NOW))
+    del printed["regraded_by"], printed["ended"][0]["merged_at"]
+    for action in printed["next"].values():
+        del action["promotion"]
+    found = states.StatusReader(lambda *_a, **_k: json.dumps(printed), 5)()
+    assert (found.unavailable, found.lagging, found.regraded_by) == ("", "", {})
+    assert not any(a.promotion for a in found.next_actions.values())
+    assert [r.merged_at for r in found.ended] == [None]
+
+
 def test_output_that_is_not_a_status_is_named_not_shown_empty_is_flagged():
     reader = states.StatusReader(lambda *_a, **_k: '{"landings": 3}', 5)
     found = reader()

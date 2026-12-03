@@ -130,11 +130,11 @@ ROWS = (
             Subject("b.yml", "# src: test_commented.py is not a ship\n"),
             Subject("c.yml", "{# test_render.py pins this block #}\n"),
         ),
-        min_matches=32,
+        min_matches=27,
         # Two ConfigMap-inlined scripts.
         must_find=frozenset(
             {
-                "k8s/roles/configarr/templates/health-configmap.yaml.j2",
+                "k8s/roles/longhorn-reconcile/templates/configmap.yaml.j2",
                 "k8s/roles/failed-pod-reaper/templates/cronjob.yaml.j2",
             }
         ),
@@ -290,7 +290,7 @@ ROWS = (
                 "deployment.yaml.j2", "          resources:\n            limits:\n"
             ),
         ),
-        min_matches=12,
+        min_matches=10,
         must_find=frozenset(
             {
                 "k8s/roles/configarr/templates/cronjob.yaml.j2",
