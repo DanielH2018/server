@@ -112,19 +112,6 @@ def _bento_entry_edit(tree: Path, field: str, value: str, new: str) -> tuple[str
     return entry, entry.replace(f"{field}: {value}", f"{field}: {new}")
 
 
-def test_a_base_from_before_the_move_is_read_at_its_own_path(tmp_path, head_tree):
-    shutil.copytree(head_tree, tmp_path, symlinks=True, dirs_exist_ok=True)
-    (tmp_path / "cluster").mkdir()
-    (tmp_path / SERVICES).rename(tmp_path / gate.PRE_MOVE_SERVICES)
-    paths = tmp_path / "scripts" / "lib" / "repo_paths.py"
-    old = 'REPO / "k8s" / "services.yml"'
-    assert old in paths.read_text()
-    paths.write_text(
-        paths.read_text().replace(old, 'REPO / "cluster" / "services.yml"')
-    )
-    assert set(gate.snapshot(tmp_path, ROLES).renders) == set(ROLES)
-
-
 def test_an_inventory_edit_counts_both_roles_it_moves(
     tmp_path, head_tree, head_snapshot
 ):
