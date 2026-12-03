@@ -31,7 +31,7 @@ spec:
             - sh
             - -c
             - until nc -z n8n {{ n8n_k8s_broker_port }}; do sleep 5; done
-{{ hardened_security_context() }}
+{{ hardened_security_context(writable_root="not tried read-only") }}
 {{ container_resources(cpu_limit='250m', mem_limit='128Mi', cpu_request='10m', mem_request='16Mi') }}
       # Prefers daniel-box: CPU-bound workflow execution — daniel-box has 16 threads to daniel-server's 8.
 {{ node_affinity_preference(k8s_primary_node) }}
@@ -41,7 +41,7 @@ spec:
           imagePullPolicy: Always
           # Pinned uid: the image's `USER runner` could move to 0 on a rebuild, and this workload
           # runs arbitrary workflow code.
-{{ hardened_security_context(non_root=true, run_as_user=1000) }}
+{{ hardened_security_context(writable_root="not tried read-only", non_root=true, run_as_user=1000) }}
           env:
             - name: N8N_RUNNERS_TASK_BROKER_URI
               value: "http://n8n:{{ n8n_k8s_broker_port }}"

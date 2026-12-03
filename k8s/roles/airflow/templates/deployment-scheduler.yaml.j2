@@ -30,7 +30,7 @@ spec:
           image: {{ airflow_k8s_image }}
           imagePullPolicy: Always
           args: ["airflow", "db", "migrate"]
-{{ hardened_security_context(read_only=true, non_root=true) }}
+{{ hardened_security_context(non_root=true) }}
           env:
 {{ airflow_env(true) }}
           volumeMounts:
@@ -43,7 +43,7 @@ spec:
           args: ["airflow", "scheduler"]
           ports:
             - containerPort: {{ health.port }}
-{{ hardened_security_context(read_only=true, non_root=true) }}
+{{ hardened_security_context(non_root=true) }}
           env:
 {{ airflow_env(true) }}
             - name: AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK

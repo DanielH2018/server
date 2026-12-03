@@ -8,12 +8,13 @@ import json
 import re
 import shutil
 import subprocess
+from dataclasses import asdict
 from pathlib import Path
 
 import pytest
 
 from deploy_ui_lib import deploy_ui_changes as changes
-from deploy_ui_lib import deploy_ui_states as states
+from deploy_tools.land_lib import land_status
 
 PAGE = Path(__file__).resolve().parents[1] / "files" / "deploy_ui.html"
 
@@ -81,7 +82,7 @@ def _row(
         "pr": pr,
         "host": "daniel-server",
         "state": state,
-        "label": states.label(state),
+        "label": land_status.label(state),
         "in_state_s": 65,
         "history": [{"state": "armed", "label": "Armed", "since": 0}],
         "progress": {"done": 2, "total": 3, "what": "checks finished"},
@@ -107,7 +108,7 @@ def _inflight(landings: list[dict], **turn) -> dict:
         }
         | turn,
         "ended": [],
-        "stages": states.stages(),
+        "stages": [asdict(lane) for lane in land_status.stages()],
     }
 
 
@@ -146,6 +147,18 @@ def test_a_stepped_out_landing_shows_what_it_waits_for_in_its_row_and_card_is_cl
     shown = reason.replace("'", "&#39;")
     table = html[html.index("<table>") :]
     assert shown in table and shown in html[: html.index("<table>")]
+
+
+def test_a_failed_status_read_shows_its_reason_and_no_lock_gauges_is_flagged():
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    failed = _inflight([]) | {
+        "landings_unavailable": "land.sh --status: land.sh exited 1",
+        "turn": None,
+        "stages": [],
+    }
+    html = page_eval(f"queue({json.dumps(failed)})")
+    assert "unavailable: land.sh --status: land.sh exited 1" in html
+    assert "in use" not in html and "no landings in flight" in html
 
 
 def _lanes(html: str) -> dict[str, list[str]]:

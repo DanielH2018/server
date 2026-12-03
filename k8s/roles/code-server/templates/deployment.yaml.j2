@@ -88,7 +88,7 @@ spec:
             - containerPort: {{ container_item.port }}
           # s6/DOCKER_MODS init chmods files it doesn't own; without FOWNER that EPERMs and .ssh
           # stays world-readable 0755.
-{{ hardened_security_context(add=['CHOWN', 'SETUID', 'SETGID', 'FOWNER', 'DAC_OVERRIDE']) }}
+{{ hardened_security_context(writable_root="not tried read-only", add=['CHOWN', 'SETUID', 'SETGID', 'FOWNER', 'DAC_OVERRIDE']) }}
           env:
 {{ lsio_env() }}
             - name: EXTENSIONS_GALLERY

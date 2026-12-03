@@ -29,6 +29,7 @@ class ChangeView:
         config: the daemon's `Config`.
         out: `App._out`, which runs an argv in the repo and raises `Unavailable`.
         prs: `App.open_prs`, the cached open PR list.
+        land_status: `App.land_status`, the cached `land.sh --status` read.
         landing_index: `App._landing_index`, the landing logs the daemon may read by name.
         titles: the PR titles `App` has fetched, read and never fetched here.
         now: the clock.
@@ -39,11 +40,13 @@ class ChangeView:
         config,
         out: Callable[..., str],
         prs: Callable[[], tuple[list[reads.PrRow], bool]],
+        land_status: Callable[[], states.Status],
         landing_index: Callable[[], dict[str, Path]],
         titles: dict[str, str],
         now: Callable[[], float],
     ) -> None:
         self.cfg, self._out, self._prs, self._index = config, out, prs, landing_index
+        self._status = land_status
         self._titles, self.now = titles, now
         # Each branch an open PR was seen on: the merge drops the PR from `gh pr list`.
         self._branch_prs: dict[str, str] = {}
@@ -64,19 +67,11 @@ class ChangeView:
             self._branch_prs.update({p.branch: str(p.number) for p in prs})
         except Unavailable as exc:
             prs, prs_unavailable = None, str(exc)
-        try:
-            table = reads.parse_proc_locks(self.cfg.proc_locks.read_text())
-        except OSError:
-            table = {}
-        found = states.read_records(self.cfg.land_locks / states.LINE_DIR_NAME, now)
-        landings = states.landing_rows(
-            found.records, now, self.cfg.hostname, self.cfg.land_locks, table
-        )
+        found = self._status()
         batches, batches_unavailable = self._board()
         rows = change_rows(
             prs,
-            landings,
-            found.ended,
+            found,
             batches,
             dict(self._branch_prs),
             self._land_results(),

@@ -48,7 +48,7 @@ spec:
               name: webui
             - containerPort: {{ qbittorrent_k8s_torrenting_port }}
               name: torrent
-{{ hardened_security_context(add=['CHOWN', 'SETUID', 'SETGID', 'FOWNER', 'DAC_OVERRIDE']) }}
+{{ hardened_security_context(writable_root="not tried read-only", add=['CHOWN', 'SETUID', 'SETGID', 'FOWNER', 'DAC_OVERRIDE']) }}
           env:
 {{ lsio_env() }}
             - name: UMASK_SET

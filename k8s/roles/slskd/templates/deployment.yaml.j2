@@ -44,7 +44,7 @@ spec:
           image: {{ slskd_k8s_image }}
           imagePullPolicy: IfNotPresent
           command: ["mkdir", "-p", "{{ slskd_k8s_downloads_dir }}", "{{ slskd_k8s_incomplete_dir }}"]
-{{ hardened_security_context(read_only=true, non_root=true, run_as_user=slskd_k8s_uid, run_as_group=slskd_k8s_uid) }}
+{{ hardened_security_context(non_root=true, run_as_user=slskd_k8s_uid, run_as_group=slskd_k8s_uid) }}
           volumeMounts:
             - name: media
               mountPath: /data/torrents
@@ -56,7 +56,7 @@ spec:
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: {{ container_item.port }}
-{{ hardened_security_context(non_root=true, run_as_user=slskd_k8s_uid, run_as_group=slskd_k8s_uid) }}
+{{ hardened_security_context(writable_root="not tried read-only", non_root=true, run_as_user=slskd_k8s_uid, run_as_group=slskd_k8s_uid) }}
           env:
             - name: SLSKD_SLSK_USERNAME
               valueFrom:
@@ -119,7 +119,7 @@ spec:
         - name: soularr
           image: {{ slskd_k8s_soularr_image }}
           imagePullPolicy: IfNotPresent
-{{ hardened_security_context(non_root=true, run_as_user=slskd_k8s_uid, run_as_group=slskd_k8s_uid) }}
+{{ hardened_security_context(writable_root="not tried read-only", non_root=true, run_as_user=slskd_k8s_uid, run_as_group=slskd_k8s_uid) }}
           env:
             - name: SCRIPT_INTERVAL
               value: "{{ slskd_k8s_soularr_interval }}"

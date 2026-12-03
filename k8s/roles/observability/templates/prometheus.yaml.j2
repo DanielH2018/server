@@ -702,7 +702,7 @@ spec:
         - name: prometheus
           image: {{ observability_k8s_prometheus_image }}
           imagePullPolicy: IfNotPresent
-{{ hardened_security_context(non_root=true) }}
+{{ hardened_security_context(writable_root="not tried read-only", non_root=true) }}
           args:
             - --config.file=/etc/prometheus/prometheus.yml
             # Checks prometheus.yml and every rule file every 30s (the interval flag's default)
