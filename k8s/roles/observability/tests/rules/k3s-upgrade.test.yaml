@@ -264,10 +264,9 @@ tests:
             exp_annotations:
               summary: 'daniel-box: k3s restarted outside homelab-k3s-restart, a boot and an upgrade.'
               description: >-
-                k3s.service on daniel-box started 7m 30s ago, and no homelab-k3s-restart run,
-                host boot or k3s upgrade explains it. Every in-cluster API client read `503
-                apiserver not ready` for the restart. Read `journalctl -u k3s -p warning` on
-                daniel-box for the exit, and `systemctl show k3s -p NRestarts`.
+                k3s.service on daniel-box started 7m 30s ago, and no
+                homelab-k3s-restart run, boot or upgrade explains it. Read `journalctl -u k3s -p
+                warning` on daniel-box for the exit.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k3sunplannedrestart
       - eval_time: 151m
         alertname: K3sUnplannedRestart

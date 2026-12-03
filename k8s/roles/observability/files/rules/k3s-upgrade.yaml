@@ -122,9 +122,8 @@ groups:
           summary: 'daniel-box: k3s restarted outside homelab-k3s-restart, a boot and an upgrade.'
           description: >-
             k3s.service on daniel-box started {{ $value | humanizeDuration }} ago, and no
-            homelab-k3s-restart run, host boot or k3s upgrade explains it. Every in-cluster API
-            client read `503 apiserver not ready` for the restart. Read `journalctl -u k3s -p
-            warning` on daniel-box for the exit, and `systemctl show k3s -p NRestarts`.
+            homelab-k3s-restart run, boot or upgrade explains it. Read `journalctl -u k3s -p
+            warning` on daniel-box for the exit.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k3sunplannedrestart
       # daniel-box alone has a term: daniel-server ships no k3s-restart component, and a term for it
       # would fire at once.
