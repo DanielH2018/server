@@ -31,6 +31,11 @@ the turn tests, and the PRs whose merges make that commit's tree. The landing th
 their own file, because the sticky bit refuses a rename over another user's, and a reader
 takes the newest.
 
+The directory also holds the count of CI jobs in flight, `jobs.<uid>`, which the landing that
+asks for the `next` grant last read from GitHub (`next_grant.jobs_in_flight`). Each user's
+landings write their own file. The file's mtime, on the turn host's clock, is when the count
+was read, and a reader takes the newest.
+
 The directory also holds each landing's state record (`transitions.py`), `<pr>.<uid>.state`,
 written through the same operations and the same ssh session as a place. The uid in the name
 keeps a landing from ever replacing another user's record, which the sticky bit refuses.
@@ -94,12 +99,23 @@ def _op(directory: str, op: str, *args: str) -> str:
       merges make that commit's tree. `NO_HEAD` for the commit, with no PR after it, says the
       holder tests none.
     - `tip` returns the newest holder record of any user, as `publish` wrote it.
+    - `jobs <count>` replaces this user's count of the CI jobs in flight, `jobs.<uid>`.
 
     Raises:
         ValueError: The PR is not a number, or the operation has no such name.
         OSError: The directory or a place cannot be written.
     """
-    ops = ("join", "stand", "leave", "waiting", "answer", "record", "publish", "tip")
+    ops = (
+        "join",
+        "stand",
+        "leave",
+        "waiting",
+        "answer",
+        "record",
+        "publish",
+        "tip",
+        "jobs",
+    )
     if op not in ops:
         raise ValueError(f"no such operation on the line: {op}")
 
@@ -168,6 +184,9 @@ def _op(directory: str, op: str, *args: str) -> str:
         return ""
     if op == "publish":
         replace(f"tip.{os.getuid()}", " ".join(args) + "\n")
+        return ""
+    if op == "jobs":
+        replace(f"jobs.{os.getuid()}", f"{args[0]}\n")
         return ""
     if op == "tip":
         newest, found = -1, ""

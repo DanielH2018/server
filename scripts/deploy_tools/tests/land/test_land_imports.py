@@ -179,6 +179,7 @@ ALLOWED = {
         "transitions",
         "turn",
         "core/landing_state",
+        "core/queue_machine",
     },
     # The verdicts each state may end with; the pipeline checks a landing's end against it.
     "verdict_map": {"outcome", "core/landing_state"},
