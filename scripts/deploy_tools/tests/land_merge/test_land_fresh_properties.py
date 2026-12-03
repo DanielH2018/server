@@ -33,8 +33,8 @@ def test_a_child_ledger_holds_its_parents_elapsed_time_and_waits(
     child = Ledger(pr="7", t_start=float(child_start))
     with pytest.MonkeyPatch.context() as m:
         m.setenv(fresh.LEDGER_ENV, fresh.parent_ledger(parent, float(elapsed)))
-        fresh.inherit_ledger(child, float(child_start))
-    assert child_start - child.t_start == elapsed
+        fresh.inherit_ledger(child)
+    assert (child.inherited_s, child.t_start) == (elapsed, child_start)
     assert (child.turn_wait, child.serial_wait, child.yield_wait) == (
         turn_wait,
         serial_wait,

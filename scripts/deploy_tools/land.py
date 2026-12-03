@@ -386,12 +386,13 @@ def _land(
     from a fresh checkout the same way, and that landing inherits the turn. So does a landing
     that finds its code older than master's before the merge (`fresh.LandFresh`), with no
     turn to pass. Each fresh checkout's landing starts its ledger from this one's
-    (`fresh.inherit_ledger`), so its line counts this landing's time and waits too.
+    (`fresh.inherit_ledger`), so its line counts this landing's time and waits too. Its merge
+    budgets still count from its own start.
     """
     _prepare_stdio()
     ln = Landing(opts, tools, classifier)
     ln.pr_lock = lock
-    fresh.inherit_ledger(ln.ledger, tools.clock())
+    fresh.inherit_ledger(ln.ledger)
     rc = 1
     graded_here = True
     # PENDING first, so a reader never takes an earlier landing's line for this one's.

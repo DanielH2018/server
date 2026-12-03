@@ -369,6 +369,21 @@ def test_a_fresh_landing_writes_its_ledger_line_from_its_parents_start_and_waits
     assert fresh.LEDGER_ENV not in os.environ
 
 
+def test_a_fresh_landing_counts_its_merge_budgets_and_deadline_from_its_own_start(
+    monkeypatch,
+):
+    from deploy_tools.land_lib import promotion, slots
+    from deploy_tools.land_lib.landing import Landing
+
+    monkeypatch.setenv(fresh.LEDGER_ENV, "elapsed=100000")
+    tools, _ = build_tools(Fakes())
+    opts = Options(pr="999", primary=PRIMARY, merge_timeout=600, deadline=3600)
+    ln = Landing(opts, tools)
+    fresh.inherit_ledger(ln.ledger)
+    assert slots._budget_left(ln) > 0
+    assert (promotion.wait_cap(ln) or 0) > 0
+
+
 def test_a_handed_over_turn_whose_checkout_failed_ends_refused_and_frees_the_turn(
     tmp_path, capsys, verdict_record
 ):

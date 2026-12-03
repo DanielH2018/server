@@ -19,9 +19,9 @@ the same kind of checkout (`turn.HandOver`), so the turn's holder forms its batc
 master's code. The child inherits the turn's locked descriptor, named in `TURN_FD_ENV`.
 
 Only the child writes the landing's ledger line, so it starts its ledger from its parent's,
-passed in `LEDGER_ENV`. Its start moves back by the parent's elapsed seconds, so `wait_merge`
-and `total` count from the parent's start, and its `turn_wait`, `serial_wait` and `yield_wait`
-start at the parent's.
+passed in `LEDGER_ENV`. Its line adds the parent's elapsed seconds to `wait_merge` and `total`,
+and its `turn_wait`, `serial_wait` and `yield_wait` start at the parent's. Its `t_start` stays
+its own, so its merge budgets and `LAND_DEADLINE` cap count from the checkout.
 
 The checkout's `land.sh` is a child process, not an exec, so this process outlives it and the
 `finally` removes the checkout whatever the child's exit code. Under `--detach`, land.py forks
@@ -128,7 +128,7 @@ def parent_ledger(ledger: Ledger, now: float) -> str:
     One `name=<int>` field per value, space-separated; a turn wait never asked for is left out.
     """
     fields = {
-        "elapsed": int(now - ledger.t_start),
+        "elapsed": int(now - ledger.t_start) + ledger.inherited_s,
         "turn_wait": ledger.turn_wait,
         "serial_wait": ledger.serial_wait,
         "yield_wait": ledger.yield_wait,
@@ -136,12 +136,13 @@ def parent_ledger(ledger: Ledger, now: float) -> str:
     return " ".join(f"{k}={v}" for k, v in fields.items() if v is not None)
 
 
-def inherit_ledger(ledger: Ledger, now: float) -> None:
-    """Start `ledger` from the parent's that `LEDGER_ENV` carries, at clock time `now`.
+def inherit_ledger(ledger: Ledger) -> None:
+    """Start `ledger` from the parent's that `LEDGER_ENV` carries.
 
-    Moves `t_start` back by the parent's elapsed seconds and sets each wait the parent passed.
-    A field that is not a whole number is skipped, and `ledger` is left alone when no parent
-    passed one. Removes the variable, so no landing this one starts counts them again.
+    Sets `inherited_s` to the parent's elapsed seconds and each wait the parent passed, and
+    leaves `t_start` alone. A field that is not a whole number is skipped, and `ledger` is left
+    alone when no parent passed one. Removes the variable, so no landing this one starts counts
+    them again.
     """
     raw = os.environ.pop(LEDGER_ENV, "")
     values = {
@@ -149,8 +150,7 @@ def inherit_ledger(ledger: Ledger, now: float) -> None:
         for name, _, value in (field.partition("=") for field in raw.split())
         if value.isdigit()
     }
-    if "elapsed" in values:
-        ledger.t_start = now - values["elapsed"]
+    ledger.inherited_s = values.get("elapsed", ledger.inherited_s)
     if "turn_wait" in values:
         ledger.turn_wait = values["turn_wait"]
     ledger.serial_wait = values.get("serial_wait", ledger.serial_wait)
