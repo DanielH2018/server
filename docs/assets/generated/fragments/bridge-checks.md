@@ -9,6 +9,7 @@
 | `etcd_restore_drill` | none |  | `recovery/k3s-etcd-restore` |
 | `scrutiny` | `startup_grace` | yes | `monitoring/alerting/alert-runbooks` |
 | `ha_heartbeat` | none |  |  |
+| `ha_trusted_proxies` | `startup_grace` |  |  |
 | `speedtest` | `startup_grace` |  |  |
 | `discord` | `wan_reachable` | yes | `monitoring/alerting/alert-runbooks` |
 | `r2_usage` | `wan_reachable` | yes | `adr/background/longhorn-backup-tiering` |

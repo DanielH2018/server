@@ -2,7 +2,7 @@
 
 n8n, the *arr stack, the etcd restore drill, the
 staging-gate backfill, Home Assistant, Airflow and the deploy-pipeline exporter — every threshold read by a check in
-`checks/service.py`.
+`checks/service.py` and `checks/ha_http.py`.
 
 Field justifications sit beside the declarations, env var names beside the reads, and the values
 in `templates/config/env.yaml.j2`.
@@ -46,6 +46,7 @@ class ServiceConfig:
     HA_CONSECUTIVE: int
     HA_BAN_WINDOW: str
     HA_BAN_SELECTOR: str
+    HA_TRUSTED_PROXIES_EXPECTED: frozenset[str]
     DEPLOY_PIPELINE_GITHUB_TOKEN: str = field(repr=False)
     DEPLOY_PIPELINE_PORT: int
     CHECK_EXPORTER_PORT: int
@@ -147,6 +148,13 @@ def service_config(
         # and the arm reports no events forever.
         # Verify the selector against live Loki over a window containing a KNOWN ban.
         HA_BAN_SELECTOR='{namespace="homelab",container="home-assistant"} |~ "Banned IP"',
+        # The pod CIDR plus cloudflare_ips; checks/ha_http.py compares HA's stored list with it.
+        # Empty disables the check.
+        HA_TRUSTED_PROXIES_EXPECTED=frozenset(
+            c.strip()
+            for c in _env("HA_TRUSTED_PROXIES_EXPECTED").split(",")
+            if c.strip()
+        ),
         # The token is read-only, so the env-secret carries it. Empty disables reads: the listener
         # still serves with no series, and DeployPipelineExporterAbsent pages.
         DEPLOY_PIPELINE_GITHUB_TOKEN=_env("DEPLOY_PIPELINE_GITHUB_TOKEN"),
