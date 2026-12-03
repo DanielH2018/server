@@ -1304,7 +1304,8 @@ and `total` count from the parent's start, and its three waits start at the pare
 member whose grading moved to a fresh checkout therefore reads its whole time from arm to
 merge.
 
-**HISTORY — a fresh checkout's line before 2026-12-04.** The checkout's landing carried only
+**HISTORY — a fresh checkout's line before
+[#10966](https://github.com/DanielH2018/server/pull/10966).** The checkout's landing carried only
 the parent's `turn_wait`, so its `wait_merge` and `total` started at the checkout. A batch
 member read `wait_merge=0` beside a full turn wait, and on 2026-12-03 the day's `turn_wait`
 summed to 224% of its `wait_merge`
