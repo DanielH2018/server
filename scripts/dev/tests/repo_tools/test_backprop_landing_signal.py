@@ -1,6 +1,7 @@
 from datetime import UTC, datetime
 
 from dev.backprop_lib import landing_signal
+from dev.backprop_lib.landing_signal import Landing
 
 NOW = datetime(2026, 12, 3, tzinfo=UTC).timestamp()
 DAY = 86400.0
@@ -10,13 +11,9 @@ OUTCOME = (
 
 
 def _row(pr, verdict, days_ago=1.0, rc=1, host="daniel-box"):
-    return {
-        "pr": str(pr),
-        "at": NOW - DAY * days_ago,
-        "rc": rc,
-        "line": f"VERDICT: {verdict} (PR #{pr})",
-        "host": host,
-    }
+    return Landing(
+        str(pr), NOW - DAY * days_ago, rc, f"VERDICT: {verdict} (PR #{pr})", host
+    )
 
 
 def test_a_failing_verdict_that_ends_three_prs_is_a_gap_cited_at_its_member():

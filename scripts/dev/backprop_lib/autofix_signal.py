@@ -84,7 +84,8 @@ def find_gaps(counts: dict[str, int], now: float, cite: str | None) -> list[Gap]
     return gaps
 
 
-def _metric(logql: str, now: float) -> list[dict]:
+def _metric(logql: str, now: float, label: str) -> dict[str, int]:
+    """Each series' count at the end of the window, keyed by its `label` value."""
     base, pin = core.loki_endpoint()
     url = loki_query_url(
         base,
@@ -100,20 +101,19 @@ def _metric(logql: str, now: float) -> list[dict]:
         raise Unreadable("homelab Loki unread") from e
     if doc.get("status") != "success":
         raise Unreadable(f"homelab Loki: status {doc.get('status')!r}")
-    return doc.get("data", {}).get("result", [])
-
-
-def _last(series: dict) -> int:
-    return int(float(series["values"][-1][1])) if series.get("values") else 0
+    counts = {}
+    for series in doc.get("data", {}).get("result", []):
+        values = series.get("values") or []
+        key = str((series.get("metric") or {}).get(label, ""))
+        counts[key] = int(float(values[-1][1])) if values else 0
+    return counts
 
 
 def read_counts(now: float) -> dict[str, int]:
     """Actions per raw reason in the window, after proving the bridge logged at all."""
-    if not any(_last(s) for s in _metric(_ANY, now)):
+    if not any(_metric(_ANY, now, "").values()):
         raise Unreadable(f"no autofix-bridge line in Loki in {WINDOW_DAYS}d")
-    return {
-        str(s["metric"].get("reason", "?")): _last(s) for s in _metric(_ACTIONS, now)
-    }
+    return _metric(_ACTIONS, now, "reason")
 
 
 def item_reason_cite() -> str | None:

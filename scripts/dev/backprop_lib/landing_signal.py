@@ -8,6 +8,7 @@ at one PR, so it is cited at its member of `land_lib/outcome.py:Verdict`.
 
 import re
 import socket
+from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from deploy_tools.land_lib import outcome
@@ -43,40 +44,78 @@ class Unreadable(Exception):
     """A landing host's verdict log could not be read, so the counts would be partial."""
 
 
+@dataclass(frozen=True)
+class Landing:
+    """One PR's newest landing record.
+
+    Attributes:
+        pr: the PR number.
+        at: epoch seconds it was recorded.
+        rc: the landing's exit code.
+        line: the `VERDICT:` line.
+        host: the host that recorded it.
+    """
+
+    pr: str
+    at: float
+    rc: int
+    line: str
+    host: str
+
+    @property
+    def verdict(self) -> str | None:
+        m = _VERDICT.match(self.line)
+        return m.group(1) if m else None
+
+
+def parse(rows: list[dict]) -> list[Landing]:
+    """`landing_verdicts.gather`'s rows as `Landing`s, dropping one with no time. Pure."""
+    return [
+        Landing(
+            str(r.get("pr", "")),
+            float(r["at"]),
+            int(r.get("rc") or 0),
+            str(r.get("line", "")),
+            str(r.get("host", "?")),
+        )
+        for r in rows
+        if r.get("at") is not None
+    ]
+
+
 def verdict_cite(verdict: str, text: str) -> str | None:
     """The `path:line` of `verdict`'s member in `outcome.py`'s text, or None. Pure."""
     m = re.search(rf'^\s+\w+ = "{re.escape(verdict)}"$', text, re.MULTILINE)
     return f"{OUTCOME_PATH}:{text.count(chr(10), 0, m.start()) + 1}" if m else None
 
 
-def find_gaps(rows: list[dict], now: float, outcome_text: str = "") -> list[Gap]:
+def find_gaps(rows: list[Landing], now: float, outcome_text: str = "") -> list[Gap]:
     """The failing verdicts that ended at least PR_BUDGET distinct PRs in the window. Pure.
 
     Args:
-        rows: each PR's newest record, as `landing_verdicts.gather` returns them.
+        rows: each PR's newest record.
         now: epoch seconds the window ends.
         outcome_text: `outcome.py`'s source, for the citation.
     """
-    by_verdict: dict[str, list[dict]] = {}
+    by_verdict: dict[str, list[Landing]] = {}
     for row in rows:
-        m = _VERDICT.match(str(row.get("line", "")))
-        if not m or row.get("rc") == _LANDING_LIVE_RC:
+        if row.verdict is None or row.rc == _LANDING_LIVE_RC:
             continue
-        if now - float(row["at"]) > WINDOW_DAYS * 86400 or m.group(1) in NOT_FAILURES:
+        if now - row.at > WINDOW_DAYS * 86400 or row.verdict in NOT_FAILURES:
             continue
-        by_verdict.setdefault(m.group(1), []).append(row)
+        by_verdict.setdefault(row.verdict, []).append(row)
     gaps = []
     for verdict, hits in by_verdict.items():
         if len(hits) < PR_BUDGET:
             continue
-        hits.sort(key=lambda r: float(r["at"]), reverse=True)
+        hits.sort(key=lambda r: r.at, reverse=True)
         cite = verdict_cite(verdict, outcome_text)
         gaps.append(
             Gap(
                 name=f"landing-{verdict}",
                 scope=SCOPE,
                 suffix=TITLE_SUFFIX,
-                starts=tuple(float(r["at"]) for r in hits),
+                starts=tuple(r.at for r in hits),
                 budget=PR_BUDGET,
                 severity="medium",
                 detail=_detail(verdict, hits, now, cite),
@@ -89,12 +128,11 @@ def find_gaps(rows: list[dict], now: float, outcome_text: str = "") -> list[Gap]
     return gaps
 
 
-def _detail(verdict: str, hits: list[dict], now: float, cite: str | None) -> str:
+def _detail(verdict: str, hits: list[Landing], now: float, cite: str | None) -> str:
     until = datetime.fromtimestamp(now, UTC).strftime("%Y-%m-%d %H:%M")
     rows = [
-        f"- #{r['pr']} on {r.get('host', '?')}, "
-        f"{datetime.fromtimestamp(float(r['at']), UTC).strftime('%m-%d %H:%M')}: "
-        f"`{str(r['line'])[:160]}`"
+        f"- #{r.pr} on {r.host}, "
+        f"{datetime.fromtimestamp(r.at, UTC).strftime('%m-%d %H:%M')}: `{r.line[:160]}`"
         for r in hits[:15]
     ]
     return "\n".join(
@@ -120,4 +158,4 @@ def run(budget: Budget, now: float) -> Outcome:
     if unread:
         raise Unreadable(f"landing verdicts unread on {', '.join(unread)}")
     text = (register.REPO / OUTCOME_PATH).read_text()
-    return register.settle("landings", find_gaps(rows, now, text), budget)
+    return register.settle("landings", find_gaps(parse(rows), now, text), budget)
