@@ -1,0 +1,39 @@
+{# DECIDED: tft-assistant admits daniel-box's host through its flannel.1 ipBlock, so this fence
+   stays bespoke.
+   The operator ruled on 2026-12-03 that `tft dev` on daniel-box reads the live page through the
+   Service: it renders the page's files from a checkout around the snapshots the pod serves, so a
+   front-end change shows on reload instead of after a release and a landing.
+   The pod is pinned to daniel-server, so daniel-box's host arrives cross-node as daniel-box's
+   flannel.1 address, which `netpol_baseline_node_cidrs` leaves out on purpose (k8s/vars.yml).
+   Were the pod on daniel-box, its host would arrive as cni0, which the baseline already admits.
+   COST: a netpol cannot filter by HTTP method, so any process on daniel-box can also PUT the
+   notes. The route keeps its Authelia login; this admits one host address, never the LAN.
+   The callers model (`netpol_from` / `netpol_fences`, macro in
+   k8s/templates/networkpolicy.yml.j2) renders same-namespace `app:` peers only.
+#}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: tft-assistant-dev-host
+  namespace: {{ k8s_namespace }}
+spec:
+  podSelector:
+    matchLabels:
+      app: tft-assistant
+  policyTypes:
+    - Ingress
+  ingress:
+{% if netpol_baseline_enforced | bool %}
+    - from:
+        # daniel-box's flannel.1 address: k8s/vars.yml lists daniel-box first.
+        - ipBlock:
+            cidr: {{ k3s_flannel_node_ips[0] }}
+      ports:
+        - port: 8080
+          protocol: TCP
+{% else %}
+    # OFF. One empty rule admits everything. `ingress: []` would be the exact opposite and deny
+    # everything, which is the easiest thing in this file to get backwards.
+    - {}
+{% endif %}
