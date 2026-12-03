@@ -7,7 +7,7 @@ job as three gauges per row, labelled `check="<row>"`, and one gauge for the who
 - `homelab_check_success` is 1 when the row's verdict is up and 0 when it is down.
 - `homelab_check_last_run_timestamp_seconds` is when the cycle recorded the row.
 - `homelab_check_deadline_seconds` is how old that timestamp may grow before the row is stale:
-  three cycles. `INTERVAL` is 300s, so 900s.
+  `check_exporter.DEADLINE_PERIODS` cycles. `INTERVAL` is 300s, so 900s.
 - `homelab_check_rows` is the count of enabled rows in `CHECKS`, gate rows included. It is not
   `registry.build_checks`' length, because that drops every gate row.
 - `homelab_check_detail{check="<row>", detail="<member>"}` is 1 for each member a down row names
@@ -21,36 +21,24 @@ The value is the end state's verdict, taken before suppression
 (docs/archive/monitoring/m6-retire-kuma.md, *The bridge as an exporter*). A row whose
 gate reads down exports 0 with a fresh timestamp and its body is not called.
 
-It reuses `deploy_pipeline.Exposition`'s listener, on its own port so each scrape job sees only
-its own family.
+The three `homelab_check_*` series take their names and HELP text from
+`scripts/lib/check_exporter.py`, which the pod mounts at `lib/check_exporter.py`. It reuses
+`deploy_pipeline.Exposition`'s listener, on its own port so each scrape job sees only its own
+family.
 """
 
 import threading
 
 from deploy_pipeline import Exposition
-
-# Cycles a row's timestamp may age before it reads stale.
-DEADLINE_CYCLES = 3
+from lib.check_exporter import DEADLINE, DEADLINE_PERIODS, SUCCESS, TIMESTAMP
 
 ROWS_GAUGE = (
     "homelab_check_rows",
     "Enabled rows of the check table, gate rows included.",
 )
-SUCCESS_GAUGE = (
-    "homelab_check_success",
-    "1 when the row's latest verdict is up, 0 when down.",
-)
-TIMESTAMP_GAUGE = (
-    "homelab_check_last_run_timestamp_seconds",
-    "Unix time the cycle last recorded the row.",
-)
 REGISTRATION_GAUGE = (
     "homelab_domain_registration_expiry_days",
     "Days until the domain's registration expires, from its RDAP record.",
-)
-DEADLINE_GAUGE = (
-    "homelab_check_deadline_seconds",
-    "Seconds the row's timestamp may age before it is stale.",
 )
 DETAIL_GAUGE = (
     "homelab_check_detail",
@@ -73,7 +61,7 @@ class CheckExposition(Exposition):
     def __init__(self, interval_s: float) -> None:
         super().__init__()
         self._rows = 0
-        self._deadline = float(DEADLINE_CYCLES * interval_s)
+        self._deadline = float(DEADLINE_PERIODS * interval_s)
         self._verdicts: dict[str, tuple[float, float]] = {}
         self._details: dict[str, tuple[str, ...]] = {}
         self._registration_days: float | None = None
@@ -128,9 +116,9 @@ class CheckExposition(Exposition):
             ]
         if verdicts:
             for (metric, help_text), pick in (
-                (SUCCESS_GAUGE, lambda v: v[0]),
-                (TIMESTAMP_GAUGE, lambda v: v[1]),
-                (DEADLINE_GAUGE, lambda v: self._deadline),
+                (SUCCESS, lambda v: v[0]),
+                (TIMESTAMP, lambda v: v[1]),
+                (DEADLINE, lambda v: self._deadline),
             ):
                 lines += [
                     "# HELP %s %s" % (metric, help_text),
