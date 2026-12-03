@@ -122,6 +122,7 @@ class App:
         self, config: Config, run=subprocess.run, sleep=time.sleep, now=time.time
     ) -> None:
         self.cfg, self.run, self.sleep, self.now = config, run, sleep, now
+        self._usage = reads.UsageErrors(now)
         self.games = GameControl(config, self._out, sleep=sleep)
         # A concurrent cache miss collapses to a single `gh` fetch.
         self._prs_lock = threading.Lock()
@@ -159,7 +160,8 @@ class App:
 
         Raises:
             Unavailable: the command could not be run, timed out, or exited outside `ok_rcs`;
-              `CheckoutLags` when it exited with a usage error.
+              `CheckoutLags` when it exited with a usage error for under
+              `reads.LAG_GRACE_S`.
         """
         try:
             r = self.run(
@@ -175,7 +177,8 @@ class App:
         except (OSError, subprocess.SubprocessError) as exc:
             raise Unavailable(f"{argv[0]}: {exc}") from exc
         if r.returncode not in ok_rcs:
-            raise reads.exited(argv[0], r.returncode, r.stderr or "")
+            raise self._usage.failed(argv, r.returncode, r.stderr or "")
+        self._usage.answered(argv)
         return r.stdout
 
     # ---- reads ----

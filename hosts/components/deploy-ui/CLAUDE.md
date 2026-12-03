@@ -209,8 +209,14 @@ the cached PR title.
   flight" line beneath it. Every other exit still sets `landings_unavailable`
   (`hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_a_checkout_without_the_status_verb_is_named_lagging_not_unavailable_is_flagged`,
   `hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_lagging_checkout_is_a_note_not_a_failure_or_an_empty_queue_is_flagged`).
-  `hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_reads.py:exited` owns the
+  `hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_reads.py:UsageErrors` owns the
   mapping, and `App._out` calls it for every command, so a new read gets it without a copy.
+  A command's usage error reads as a lag only for
+  `hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_reads.py:LAG_GRACE_S`, which is
+  longer than one checkout-sync interval. Past it, the checkout is ahead of the daemon, the
+  daemon builds a wrong argv, or checkout-sync is parked, so the read sets
+  `landings_unavailable` with the usage line. An answer from the command resets the clock
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_reads.py::test_a_usage_error_past_a_checkout_sync_is_unavailable_not_a_lag_is_flagged`).
   The package apply and the checkout sync stay on separate timers (operator ruling,
   2026-12-03).
 - A daniel-box landing's row links its log, joined to its `land` row by PR number: the record's
