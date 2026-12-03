@@ -170,7 +170,7 @@ f =.... mc..H.. . : /etc/ssh/sshd_config
 f =...p mc..H.. . : /etc/passwd
 ```
 
-The 18-character column on the left says what changed, in the order `YlZbpugamcinHAXSEC`: `p` = permissions, `u` = user/owner, `g` = group, `H` = content hash, and so on. An added entry shows `+` in every column and a removed one `-`.
+The 19-character column on the left says what changed, in the order `YlZbpugamcinHAXSECF`: `p` = permissions, `u` = user/owner, `g` = group, `H` = content hash, and so on. An added entry shows `+` in every column and a removed one `-`.
 
 The initial database lives at `/var/lib/aide/aide.db`. The first run (`aideinit`) takes 10–20 minutes on this server due to file count.
 
