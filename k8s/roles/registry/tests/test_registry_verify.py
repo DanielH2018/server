@@ -1,6 +1,6 @@
 """registry's verify Jobs: the push proves a round trip, the isolation leg fails on any answer.
 
-The script tests run `registry_verify.main` against local ports: a small in-memory registry
+The script tests run the Job's entry point against local ports: a small in-memory registry
 stands in for the push store, an HTTP server stands in for a port that answers, and a port
 nothing listens on stands in for one the fence refuses. The render tests copy the registry
 role and render the copy, so the Jobs are checked as Flux receives them and a policy-only
@@ -16,6 +16,7 @@ from urllib.parse import urlsplit
 
 import pytest
 
+import flux_job_verify
 import registry_verify
 from _registry_fakes import serving
 from lib import yaml_fast
@@ -53,6 +54,13 @@ def closed_url():
         yield f"http://127.0.0.1:{sock.getsockname()[1]}/v2/"
 
 
+def _main(env: dict[str, str]) -> int:
+    """Run the Job's entry point as its `__main__` block does."""
+    return flux_job_verify.main(
+        "registry-verify", registry_verify.__doc__, registry_verify.run, [], env
+    )
+
+
 def _push_env(url) -> dict[str, str]:
     return {
         "CHECK": "push",
@@ -67,7 +75,7 @@ def _push_env(url) -> dict[str, str]:
 
 
 def test_a_push_round_trip_passes(registry, capsys):
-    assert registry_verify.main([], _push_env(registry.url)) == 0
+    assert _main(_push_env(registry.url)) == 0
     _, manifest = registry_verify.image()
     assert registry.manifests["registry-selftest:verify"] == manifest
     assert len(registry.blobs) == 2
@@ -76,22 +84,22 @@ def test_a_push_round_trip_passes(registry, capsys):
 
 def test_a_second_push_uploads_nothing(registry, capsys):
     """Fixed bytes mean the store gains nothing however often the Job runs."""
-    assert registry_verify.main([], _push_env(registry.url)) == 0
-    assert registry_verify.main([], _push_env(registry.url)) == 0
+    assert _main(_push_env(registry.url)) == 0
+    assert _main(_push_env(registry.url)) == 0
     assert registry.uploads == 2
     assert capsys.readouterr().out.count("already present") == 2
 
 
 def test_a_tag_that_reads_back_as_another_digest_fails_the_job(registry, capsys):
     registry.corrupt = b'{"schemaVersion":2}'
-    assert registry_verify.main([], _push_env(registry.url)) == 1
+    assert _main(_push_env(registry.url)) == 1
     assert "did not store what was pushed" in capsys.readouterr().err
 
 
 def test_an_unreachable_registry_fails_the_push(closed_url):
     url = closed_url.removesuffix("/v2/")
     with pytest.raises(
-        registry_verify.Failed, match="still admits app=registry-selftest-push"
+        flux_job_verify.Failed, match="still admits app=registry-selftest-push"
     ):
         registry_verify.run(_push_env(url), push_retry_seconds=0)
 
@@ -101,7 +109,7 @@ def _isolation_env(*urls) -> dict[str, str]:
 
 
 def test_refused_ports_pass_the_isolation_check(closed_url, capsys):
-    assert registry_verify.main([], _isolation_env(closed_url, closed_url)) == 0
+    assert _main(_isolation_env(closed_url, closed_url)) == 0
     assert capsys.readouterr().out.count("refused, as intended") == 2
 
 
@@ -112,14 +120,14 @@ def test_an_answer_on_either_port_fails_the_isolation_check(
     """The fake registry answers `/v2/` with 404, an error status, which still is an answer."""
     urls = [closed_url, closed_url]
     urls[answering] = f"{registry.url}/v2/"
-    assert registry_verify.main([], _isolation_env(*urls)) == 1
+    assert _main(_isolation_env(*urls)) == 1
     assert "registry accepted the connection" in capsys.readouterr().err
 
 
 def test_a_leg_that_fails_on_dns_fails_the_isolation_check(capsys):
     """A lookup failure is no refusal; it stands in for the old probe's `getent` control."""
     env = _isolation_env("http://registry.invalid:5000/v2/")
-    assert registry_verify.main([], env) == 1
+    assert _main(env) == 1
     assert "no refusal from http://registry.invalid:5000/v2/" in capsys.readouterr().err
 
 
@@ -133,13 +141,13 @@ def test_a_leg_that_fails_on_dns_fails_the_isolation_check(capsys):
     ids=["no-urls", "no-pulled-image", "unknown-check"],
 )
 def test_a_job_that_would_check_nothing_fails(env):
-    with pytest.raises(registry_verify.Failed):
+    with pytest.raises(flux_job_verify.Failed):
         registry_verify.run(env)
 
 
 def test_a_pull_job_with_no_image_is_refused_by_the_pull_check():
     """The pull check's own refusal, not the unknown-CHECK fallback it would otherwise hit."""
-    with pytest.raises(registry_verify.Failed, match="PULLED_IMAGE is empty"):
+    with pytest.raises(flux_job_verify.Failed, match="PULLED_IMAGE is empty"):
         registry_verify.run({"CHECK": "pull", "PULLED_IMAGE": ""})
 
 

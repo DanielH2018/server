@@ -1,6 +1,6 @@
 """n8n's verify Job: its script fails on any answer from n8n, and its render passes the census.
 
-The script tests run `n8n_verify.main` against local ports: an HTTP server stands in for a port
+The script tests run the Job's entry point against local ports: an HTTP server stands in for a port
 that answers, and a port nothing listens on stands in for one the fence refuses. The render
 tests render a copy of the n8n role, so one test can edit the policy and leave the tree alone.
 ADR-0020 records the decision.
@@ -18,6 +18,7 @@ from urllib.parse import urlsplit
 import pytest
 from _k8s_render import rendered_docs
 
+import flux_job_verify
 import n8n_verify
 from lib import yaml_fast
 from lib.k8s_roles import K8S_ROLES
@@ -85,8 +86,15 @@ def _env(control_url, web, broker) -> dict[str, str]:
     }
 
 
+def _main(env: dict[str, str]) -> int:
+    """Run the Job's entry point as its `__main__` block does."""
+    return flux_job_verify.main(
+        "n8n-verify", n8n_verify.__doc__, n8n_verify.run, [], env
+    )
+
+
 def test_a_fenced_n8n_passes(control, closed_url, capsys):
-    assert n8n_verify.main([], _env(_url(control), closed_url, closed_url)) == 0
+    assert _main(_env(_url(control), closed_url, closed_url)) == 0
     out = capsys.readouterr().out
     assert f"control ok: {_url(control)} answered" in out
     assert out.count("refused, as intended") == 2
@@ -101,7 +109,7 @@ def test_an_answer_from_either_n8n_port_fails_the_job(
     server = _serve(status)
     try:
         env = {**_env(_url(control), closed_url, closed_url), leg: _url(server)}
-        assert n8n_verify.main([], env) == 1
+        assert _main(env) == 1
     finally:
         server.shutdown()
         server.server_close()
@@ -113,14 +121,14 @@ def test_an_answer_from_either_n8n_port_fails_the_job(
 def test_a_leg_that_fails_on_dns_fails_the_job(control, closed_url, capsys):
     """A lookup failure is no refusal, so it proves nothing about the policy."""
     env = _env(_url(control), "http://n8n.invalid:5678/", closed_url)
-    assert n8n_verify.main([], env) == 1
+    assert _main(env) == 1
     assert "no refusal from http://n8n.invalid:5678/" in capsys.readouterr().err
 
 
 def test_a_refused_control_fails_the_job(closed_url):
     """Without the control, both refusals below it could be a pod with no network."""
     env = _env(closed_url, closed_url, closed_url)
-    with pytest.raises(n8n_verify.Failed, match="CONTROL FAILED"):
+    with pytest.raises(flux_job_verify.Failed, match="CONTROL FAILED"):
         n8n_verify.run(env, control_retry_seconds=0)
 
 
@@ -130,7 +138,7 @@ def test_a_control_that_redirects_to_an_answer_passes(closed_url, capsys):
     redirect = _serve(301, location=_url(target))
     try:
         env = _env(_url(redirect), closed_url, closed_url)
-        assert n8n_verify.main([], env) == 0
+        assert _main(env) == 0
     finally:
         for server in (redirect, target):
             server.shutdown()

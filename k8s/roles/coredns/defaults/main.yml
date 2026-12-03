@@ -53,3 +53,7 @@ k8s_autodeploy: false
 k8s_autodeploy_reason: "platform — cluster DNS for every pod and for Flux's own controllers; a bad Corefile or a pod that fails to start stops name resolution, and Flux resolves GHCR through the DNS it owns"
 
 manifests_rollout: ''
+manifests_extra_rollouts:
+  - name: coredns
+    restart_on: []
+    reason: the Corefile's reload plugin re-reads the ConfigMap, and every pod resolves through it
