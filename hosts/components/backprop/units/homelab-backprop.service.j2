@@ -1,9 +1,9 @@
 # Shipped by homelab-daniel-box. Started by homelab-backprop.timer.
 [Unit]
-Description=File alerts that fire and clear past their weekly budget as findings
+Description=File production signal that recurs past its weekly budget as findings
 After=network-online.target
 Wants=network-online.target
-# A daily run, so a lasting failure pages once a day.
+# A weekly run, so a lasting failure pages once a week.
 OnFailure=homelab-alert@%n.service
 
 [Service]
@@ -11,7 +11,7 @@ SyslogLevel=notice
 Type=oneshot
 User={{ sys_user }}
 WorkingDirectory=/home/{{ sys_user }}/server
-ExecStart=/home/{{ sys_user }}/.local/bin/uv run --quiet python scripts/dev/backprop.py alerts --file-findings
+ExecStart=/home/{{ sys_user }}/.local/bin/uv run --quiet python scripts/dev/backprop.py all --file-findings
 SyslogIdentifier=backprop
-# One Prometheus range query and at most ten register searches; a run takes about a minute.
+# One Prometheus range query, two verdict logs and at most 24 register reads; about two minutes.
 TimeoutStartSec=900

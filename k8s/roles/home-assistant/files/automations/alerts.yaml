@@ -226,44 +226,41 @@
               data:
                 notification_id: "{{ tag }}"
 
-# The 5-min `for:` rides out HA restarts and the ~120s deploy recreate. The FP300 (battery Zigbee)
-# goes unavailable only after Z2M's 60 min passive timeout, and Z2M availability MUST be enabled for
-# it.
+# Triggers on the offline detectors in templates.yaml, whose 5-min `delay_on` re-arms at every HA
+# start; a `for:` here would not. A device still down after a restart alerts again about
+# 5 min after start, under the same tag. The FP300 (battery Zigbee) goes unavailable only after
+# Z2M's 60 min passive timeout, and Z2M availability MUST be enabled for it.
 # The Tap Dial (RDM002) is deliberately NOT watched: it is a passive input, so disuse trips Z2M's
 # timeout as a false positive;
 # a dead dial is caught by binary_sensor.bedroom_tap_dial_battery_low.
-# Adding a watched device = add its entity to BOTH trigger lists below. A brief flap can emit a lone
-# recovery with no prior alert; accepted.
+# Adding a watched device = add its detector to templates.yaml, then to BOTH trigger lists below.
+# Offline is `to: "on"` with no `from:`: after a start the detector goes unknown -> on, never via off.
+# Recovery is on -> off only, so it follows an outage the offline alert reported; unknown -> off at
+# every start is not a recovery. A device that recovers while HA is down sends no recovery; accepted.
 - id: bedroom_sensor_offline_alert
   alias: Bedroom sensor offline alert
-  description: Notify when a bedroom-automation dependency (AirGradient/FP300/fan) goes unavailable; recovery notice when it returns.
+  description: Notify when a bedroom-automation dependency (AirGradient/FP300/fan) has been unavailable for 5 min; recovery notice when it returns.
   mode: queued
   max: 10
   trigger:
     - platform: state
       entity_id:
-        - sensor.bedroom_airgradient_one_carbon_dioxide
-        - binary_sensor.aqara_fp300_presence
-        - fan.tower_fan
-      to: "unavailable"
-      for: "00:05:00"
+        - binary_sensor.bedroom_airgradient_offline
+        - binary_sensor.bedroom_fp300_offline
+        - binary_sensor.tower_fan_offline
+      to: "on"
       id: offline
     - platform: state
       entity_id:
-        - sensor.bedroom_airgradient_one_carbon_dioxide
-        - binary_sensor.aqara_fp300_presence
-        - fan.tower_fan
-      from: "unavailable"
+        - binary_sensor.bedroom_airgradient_offline
+        - binary_sensor.bedroom_fp300_offline
+        - binary_sensor.tower_fan_offline
+      from: "on"
+      to: "off"
       id: recovery
   action:
-    # friendly_name is EMPTY while an entity is unavailable, so take the name from the AVAILABLE
-    # side: to_state for recovery, from_state for offline.
     - variables:
-        name: >-
-          {{ (trigger.to_state.attributes.friendly_name
-              if (trigger.to_state is not none and trigger.to_state.attributes.friendly_name is defined)
-              else trigger.from_state.attributes.friendly_name)
-             | default(trigger.entity_id, true) }}
+        name: "{{ trigger.to_state.attributes.device | default(trigger.entity_id, true) }}"
         # Same tag for offline + recovery → the recovery replaces the alert on the phone.
         tag: "sensor_offline_{{ trigger.entity_id }}"
     - choose:
@@ -278,22 +275,15 @@
                 tag: "{{ tag }}"
                 watch: true
                 alert_class: alert_chain
-      # from:"unavailable" edges only, so the remaining case (id == 'recovery') is the default.
-      # Only notify recovery if the device was actually unavailable >= 5 min (the same threshold the
-      # offline alert needs) — otherwise the unavailable→available blip on every HA/Z2M restart would
-      # send a spurious "back online" with no preceding alert.
+      # The recovery trigger is the detector's on -> off edge, so an offline push always came first.
       default:
-        - if: >-
-            {{ trigger.from_state is not none and trigger.to_state is not none
-               and (as_timestamp(trigger.to_state.last_changed) - as_timestamp(trigger.from_state.last_changed)) >= 300 }}
-          then:
-            - service: script.bedroom_notify
-              data:
-                title: "✅ Sensor back online"
-                message: "{{ name }} is reporting again"
-                tag: "{{ tag }}"
-                recovery: true
-                alert_class: alert_chain
+        - service: script.bedroom_notify
+          data:
+            title: "✅ Sensor back online"
+            message: "{{ name }} is reporting again"
+            tag: "{{ tag }}"
+            recovery: true
+            alert_class: alert_chain
 
 # An alert that recovered while away was removed by its recovery, so it never appears in the digest.
 - id: bedroom_flush_held_notifications

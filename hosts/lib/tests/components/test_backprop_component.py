@@ -1,4 +1,4 @@
-"""The rendered `backprop` component: the daily recurring-alert run in daniel-box's package.
+"""The rendered `backprop` component: the weekly production-backprop run in daniel-box's package.
 
 Run: uv run pytest hosts/lib/tests/components/test_backprop_component.py
 """
@@ -41,7 +41,7 @@ def test_the_service_files_findings_as_sys_user_in_the_primary_checkout(package)
     assert f"WorkingDirectory=/home/{user}/server\n" in unit
     assert (
         f"ExecStart=/home/{user}/.local/bin/uv run --quiet python "
-        "scripts/dev/backprop.py alerts --file-findings\n"
+        "scripts/dev/backprop.py all --file-findings\n"
     ) in unit
 
 
@@ -56,8 +56,8 @@ def test_daniel_box_ships_the_component_beside_the_alert_it_pages_through():
     assert {"backprop", "failure-alert"} <= set(components)
 
 
-def test_the_timer_fires_daily_and_is_linked(package):
-    assert "OnCalendar=*-*-* 23:53:00\n" in _text(package, "homelab-backprop.timer")
+def test_the_timer_fires_weekly_and_is_linked(package):
+    assert "OnCalendar=Mon *-*-* 23:53:00\n" in _text(package, "homelab-backprop.timer")
     assert "homelab-backprop.timer" in package.enable_links()
 
 
