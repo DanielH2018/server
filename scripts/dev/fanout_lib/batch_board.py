@@ -2,9 +2,9 @@
 
 The deploy UI's change view polls this, so it makes one read per host and no forge call. It
 reuses `status.parse_status` for each batch's state, and adds what a page needs that `status`
-does not read: the pipeline phase in `.fanout/phase`, when that phase began, and the `next`
-field of the batch's newest `LAND-RESULT:` line. It prints one JSON list, a `BoardRow` per
-batch of this repo with no `removed_at`, across every run manifest on this host.
+does not read: the pipeline phase in `.fanout/phase` and when that phase began. It prints one
+JSON list, a `BoardRow` per batch of this repo with no `removed_at`, across every run manifest
+on this host.
 """
 
 import argparse
@@ -17,7 +17,6 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
-from deploy_tools.land_lib.detach import result_fields
 from dev.fanout_lib import manifest as manifest_mod
 from dev.fanout_lib.manifest import Batch
 from dev.fanout_lib.status import (
@@ -44,7 +43,6 @@ class BoardRow:
         phase: the pipeline phase `.fanout/phase` names, or "" without one.
         launched_at, phase_since, ended_at: epoch seconds, or None when unknown.
         pr_url: the first PR url its final text names, unreconciled.
-        next: the `next` field of its newest `LAND-RESULT:` line, or "".
     """
 
     batch: str
@@ -58,28 +56,26 @@ class BoardRow:
     phase_since: float | None
     ended_at: float | None
     pr_url: str
-    next: str
 
 
 def board_command(batches: Sequence[Batch]) -> str:
-    """Each batch's phase, when it began and its newest `LAND-RESULT:` line, then `status_command`.
+    """Each batch's phase and when it began, then `status_command`.
 
     The board blocks come before the first `=== ` header, which `parse_status` never reads.
     """
     blocks = []
     for b in batches:
-        phase, logs = f"{b.worktree}/.fanout/phase", f"{b.worktree}/.fanout/land*.log"
+        phase = f"{b.worktree}/.fanout/phase"
         blocks.append(
             f"echo '{MARKER} {b.batch}'; "
             f'echo "phase $(cat {phase} 2>/dev/null)"; '
-            f'echo "phase_since $(stat -c %Y {phase} 2>/dev/null)"; '
-            f"echo \"result $(grep -h '^LAND-RESULT:' {logs} 2>/dev/null | tail -n 1)\""
+            f'echo "phase_since $(stat -c %Y {phase} 2>/dev/null)"'
         )
     return "; ".join([*blocks, status_command(batches)])
 
 
 def _facts(stdout: str) -> dict[str, dict[str, str]]:
-    """`{batch id: {"phase", "phase_since", "result"}}` from the blocks `board_command` prints."""
+    """`{batch id: {"phase", "phase_since"}}` from the blocks `board_command` prints."""
     head = re.split(r"(?m)^=== ", stdout, maxsplit=1)[0]
     facts: dict[str, dict[str, str]] = {}
     for block in head.split(f"{MARKER} ")[1:]:
@@ -116,7 +112,6 @@ def board(batches: Sequence[Batch], tools: Tools) -> list[BoardRow]:
 
 def _row(b: Batch, s: BatchStatus | None, facts: dict[str, str]) -> BoardRow:
     since = facts.get("phase_since", "")
-    result = result_fields(facts.get("result", "")) or {}
     try:
         launched = datetime.fromisoformat(b.launched_at).timestamp()
     except ValueError:
@@ -133,7 +128,6 @@ def _row(b: Batch, s: BatchStatus | None, facts: dict[str, str]) -> BoardRow:
         phase_since=float(since) if since.isdigit() else None,
         ended_at=s.ended_at if s else None,
         pr_url=s.pr_url if s else "",
-        next=result.get("next", ""),
     )
 
 
