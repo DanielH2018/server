@@ -115,22 +115,24 @@
                 recovery: true
 
 # Z2M's MQTT Last-Will 'offline' makes this fire even on a hard Z2M crash.
-# The 2-min `for:` rides out the Z2M restart flap and HA's own restart.
+# Triggers on the detector in templates.yaml, whose 2-min `delay_on` rides out the Z2M restart flap
+# and re-arms at every HA start; a `for:` here would not. Offline is `to: "on"` with no `from:`:
+# after a start the detector goes unknown -> on. Recovery is on -> off only, so it follows a
+# reported outage. A bridge that recovers while HA is down sends no recovery; accepted.
 - id: zigbee_bridge_offline
   alias: Zigbee bridge offline alert
-  description: Notify when the Zigbee2MQTT bridge goes offline (whole mesh down); recovery when it returns.
+  description: Notify when the Zigbee2MQTT bridge has been offline for 2 min (whole mesh down); recovery when it returns.
   mode: queued
   max: 10
   trigger:
     - platform: state
-      entity_id: binary_sensor.zigbee2mqtt_bridge_connection_state
-      to: "off"
-      for: "00:02:00"
+      entity_id: binary_sensor.zigbee_bridge_offline
+      to: "on"
       id: offline
     - platform: state
-      entity_id: binary_sensor.zigbee2mqtt_bridge_connection_state
-      from: "off"
-      to: "on"
+      entity_id: binary_sensor.zigbee_bridge_offline
+      from: "on"
+      to: "off"
       id: recovery
   action:
     - choose:
@@ -143,19 +145,14 @@
                 tag: zigbee_bridge
                 alert_class: alert_chain
                 watch: true
-      # Recovery only after an outage of >= 2 min, the offline alert's `for:`; a shorter flap sent no alert.
       default:
-        - if: >-
-            {{ trigger.from_state is not none and trigger.to_state is not none
-               and (as_timestamp(trigger.to_state.last_changed) - as_timestamp(trigger.from_state.last_changed)) >= 120 }}
-          then:
-            - service: script.bedroom_notify
-              data:
-                title: "✅ Zigbee bridge online"
-                message: "Zigbee2MQTT is back; devices are reconnecting."
-                tag: zigbee_bridge
-                alert_class: alert_chain
-                recovery: true
+        - service: script.bedroom_notify
+          data:
+            title: "✅ Zigbee bridge online"
+            message: "Zigbee2MQTT is back; devices are reconnecting."
+            tag: zigbee_bridge
+            alert_class: alert_chain
+            recovery: true
 
 # Stamped every minute so last_changed stays fresh only while the scheduler runs; monitor-bridge
 # polls it.
