@@ -18,8 +18,7 @@ x265 re-encode instead, which made Jellyfin buffer and seek slowly.
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=configarr` gates the rollout
-- **Images:** `ghcr.io/raydak-labs/configarr` (`configarr_k8s_image`), `python`
-  (`configarr_k8s_health_image`), `alpine/k8s` (`configarr_k8s_health_kubectl_image`)
+- **Image:** `ghcr.io/raydak-labs/configarr` (`configarr_k8s_image`)
 - **Route:** none (no `templates/ingressroute.yaml.j2`)
 - **Claims:** none (no PVC)
 <!-- /generated_from -->
@@ -27,56 +26,36 @@ x265 re-encode instead, which made Jellyfin buffer and seek slowly.
 - **Flux applies it.** Its `containers_list` entry is
   in `k8s/services.yml`, so nothing applies it by hand. A merged change
   reaches the cluster when `promote` publishes and verifies the next bundle.
-- **Host: daniel-box (k8s CronJob).** This role renders `templates/config/config.yml.j2` and
-  stages `files/configarr_lib/configarr_status.py` into a ConfigMap. Edit the config HERE.
+- **Host: daniel-box (k8s CronJob).** This role renders `templates/config/config.yml.j2` into
+  the `configarr-config` Secret. Edit the config HERE.
 - **No web UI** or Authelia; it targets the cluster sonarr/radarr
 - **One-shot (ephemeral):** a nightly k8s CronJob, plus a gate Job that Flux runs from it in
   `configarr-verify` on every role revision, so a config change syncs immediately (below).
-  No healthcheck — a batch
-  job, not a service; its health signal is a second CronJob, `configarr-health`
-  (`templates/health-cronjob.yaml.j2`), every 10 minutes. It reads the last Job's outcome via
-  `configarr_lib/configarr_status.py` through its own ServiceAccount and records the
-  verdict as a log line and on the verdict ConfigMap (below). The health reader counts the gate's own Job like any other
-  finished run, because that run genuinely performs the reconcile — `pi-peer-backup`'s gate
-  run does not count toward its dead-man monitor, and that role's CLAUDE.md has the other side
-  of the choice.
-- **HISTORY — the health reader was a daniel-box host cron until H2.5b.** `homelab-reconcile`
-  removed the cron, its script and the `configarr` drift fragment from daniel-box.
-- **`flux_cronjob_gates` in `defaults/main.yml` names the two gate Jobs.** The renderer copies
-  each CronJob's `jobTemplate` into `configarr-verify` as `<cronjob>-deploy-gate-<spec
-  digest8>`, so the reconcile's Job is `configarr-deploy-gate-<spec digest8>` and the reader's
-  is `configarr-health-deploy-gate-<spec digest8>`. They replaced the `k8s/cronjob-gate` runs
-  at configarr's flip. configarr's gate is a post-apply mutation whose `homelab/rerun-safe`
-  names
+  No healthcheck, because it is a batch job, not a service.
+- **Two Prometheus rules judge the sync from kube-state-metrics' Job series.**
+  `ConfigarrSyncFailed` and `ConfigarrSyncStale` live in observability's
+  `files/rules/pod-producers.yaml`. `ConfigarrSyncFailed` fires when the newest finished
+  configarr Job failed. `ConfigarrSyncStale` fires when no Job has succeeded within
+  `configarr_k8s_max_age_hours` (26h). kube-state-metrics exports no Job labels, so the rules
+  select Jobs by name: the CronJob controller's `configarr-<minutes>` and the gate's
+  `configarr-deploy-gate-<digest8>`. The rules count the gate's run like a scheduled one,
+  because that run performs the reconcile. `pi-peer-backup`'s gate run does not count toward
+  its dead-man monitor, and that role's CLAUDE.md has the other side of the choice.
+  `tests/services/alert_rules/test_pod_producer_rule_literals.py` pins the name pattern and
+  the age limit to the role.
+- **The rules judge the exit code alone.** A sync that exits 0 after logging an error reads as
+  a success. Nothing reads configarr's log for an ERROR line (#11066).
+- **`flux_cronjob_gates` in `defaults/main.yml` names the gate Job.** The renderer copies the
+  CronJob's `jobTemplate` into `configarr-verify` as `configarr-deploy-gate-<spec digest8>`.
+  It replaced the `k8s/cronjob-gate` run at configarr's flip. The gate is a post-apply
+  mutation whose `homelab/rerun-safe` names
   `k8s/roles/configarr/tests/test_configarr_gate.py::test_a_second_sync_reports_no_change`.
-  configarr-health's gate is a verify. The renamed Job keeps `app: configarr`, and the health
-  reader selects by that label and by finish time, never by name, so it still counts a gate
-  run. `k8s/roles/configarr/tests/test_configarr_gate.py::test_the_reconcile_gate_is_a_rerun_safe_mutation_the_health_reader_counts`
-  runs the reader's own predicate over the rendered Job.
+  `k8s/roles/configarr/tests/test_configarr_gate.py::test_the_reconcile_gate_is_a_rerun_safe_mutation_the_sync_rules_count`
+  matches the rendered gate Job's name against the rules' pattern.
 - **A failed sync holds the revision.** A sync that exits non-zero fails `configarr-verify`,
   and the revision does not pass its soak. The copy carries no ownerReference to the CronJob, so `concurrencyPolicy:
   Forbid` no longer keeps a scheduled 04:30 firing off a gate run; the sync converges, so an
   overlap writes nothing twice.
-- **Both gates start together, and that is accepted, not ordered.** Flux applies the two gate
-  Jobs in one `configarr-verify` Kustomization, so the health gate can finish first and record
-  the previous run's verdict. That record repeats what the last `*/10` run already wrote, so
-  the rules see no transition. The next scheduled run reports the fresh sync within 10 minutes,
-  the same wait the nightly 04:30 sync has. A failed sync also fails `configarr-verify`, so
-  the verdict is not the only signal. The health gate stays because it is the only deploy-time
-  proof of the reader's images and ServiceAccount, which Renovate bumps. The reasoning is at
-  `k8s/roles/configarr/defaults/main.yml:DECIDED: the two gates run unordered`
-  (#5617).
-- **The pod holds no Secret.** The reader's code ships in the `configarr-health` ConfigMap,
-  beside `host_lib.py`. No secret goes in the ConfigMap (`tests/k8s/flux/test_no_secret_in_a_moved_jobs_configmap.py`).
-- **The reader also exports its verdict** (M6 B6b). It patches `homelab/check-verdict`,
-  `homelab/check-last-run` and `homelab/check-message` onto the `configarr-health-verdict`
-  ConfigMap, which the role renders with no annotations so the reader is their only writer.
-  The patch passes `--field-manager=configarr-health`: under kubectl's default `kubectl-patch`
-  manager, Flux's apply dropped the annotations every 10 minutes (#6746).
-  kube-state-metrics exports the verdict, and the `pod-producers` rules read it. A
-  failed export makes the reader exit 1, which also fails its gate Job.
-- **The health pod carries `app: configarr-health`, never `app: configarr`.** The reader judges
-  the Jobs labelled `app=configarr`, so that label would make it judge its own runs.
 
 ## Scope — what configarr manages
 
@@ -140,17 +119,6 @@ the bespoke scheme first.
   uv run python scripts/diagnostics/probe.py arr sonarr "/api/v3/qualityprofile" --json \
     | jq '.[]|select(.name=="Anime")' > k8s/roles/configarr/files/baseline/anime-profile.json
   ```
-
-- Health evaluator: `k8s/roles/configarr/files/configarr_lib/configarr_status.py:evaluate`
-  (exit-code/output verdict logic, tested in `k8s/roles/configarr/tests/test_configarr_status.py`)
-  — staged into the `configarr-health` ConfigMap and mounted at `configarr_lib/`, beside
-  `configarr_lib/configarr_health_logic.py`, under the `configarr_health.py` reader
-  (`k8s/roles/configarr/tests/test_configarr_health.py::test_the_reader_imports_from_the_pods_mounted_layout`).
-
-- Verify the health reader: `kubectl -n homelab logs -l app=configarr-health --tail=5` — its
-  `configarr-health: status=up` line is the verdict
-  (`k8s/roles/configarr/tests/test_configarr_health.py::test_a_clean_run_logs_status_up_in_the_syslog_shape`).
-  No `pushed` line follows it since Cutover-2.
 
 - Deploy: merge the change. `promote` publishes the revision, and Flux runs the gate Job
   `configarr-deploy-gate-<spec digest8>` in `configarr-verify`, so the edit syncs immediately.

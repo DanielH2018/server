@@ -25,7 +25,7 @@ from lib.repo_paths import REPO
 
 KEPT = (
     'W1028 00:41:00.791109 3683576 dispatcher.go:225] Failed calling webhook, failing closed mutator.longhorn.io: failed calling webhook "mutator.longhorn.io"',
-    'E1028 00:00:07.507158 3683576 cronjob_controllerv2.go:202] "Unhandled Error" err="error syncing CronJobController homelab/configarr-health"',
+    'E1028 00:00:07.507158 3683576 cronjob_controllerv2.go:202] "Unhandled Error" err="error syncing CronJobController homelab/configarr"',
     "F1029 00:00:00.000000    1234 server.go:1] fatal klog",
     'time="2026-10-28T00:43:04Z" level=error msg="Sending HTTP/1.1 502 response to 127.0.0.1:60266: dial tcp 10.42.1.177:9502: connect: connection timed out"',
     'time="2026-10-28T00:58:47Z" level=warning msg="Proxy error: read failed: read tcp 10.42.0.1:54834->10.42.0.239:9443: read: connection reset by peer"',
