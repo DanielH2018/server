@@ -5,21 +5,25 @@ from datetime import datetime, timedelta, timezone
 from hypothesis import given
 from hypothesis import strategies as st
 
-from bridge.common import SELF_CLEARING_TITLE_HOLDS
 from verdicts.service import queue_warnings
+
+SONARR_TITLE_HOLDS = (
+    "Episode has a TBA title and recently aired",
+    "Episode does not have a title and recently aired",
+)
 
 NOW = datetime(2026, 11, 29, 12, 0, tzinfo=timezone.utc)
 GRACE_H = 48.0
 
 HOLD_MESSAGES = st.lists(
-    st.sampled_from(SELF_CLEARING_TITLE_HOLDS).map(lambda m: m + " "),
+    st.sampled_from(SONARR_TITLE_HOLDS).map(lambda m: m + " "),
     min_size=1,
     max_size=3,
 )
 HELD_STATES = st.sampled_from(["importBlocked", "importPending"])
 HELD_STATUSES = st.sampled_from(["warning", None])
 OTHER_REASONS = st.text(min_size=1, max_size=40).filter(
-    lambda m: m.strip() not in SELF_CLEARING_TITLE_HOLDS
+    lambda m: m.strip() not in SONARR_TITLE_HOLDS
 )
 
 

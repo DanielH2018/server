@@ -9,7 +9,10 @@ import pathlib
 from hypothesis import given
 from hypothesis import strategies as st
 
-from bridge.common import SELF_CLEARING_TITLE_HOLDS
+SONARR_TITLE_HOLDS = (
+    "Episode has a TBA title and recently aired",
+    "Episode does not have a title and recently aired",
+)
 
 _SPEC = importlib.util.spec_from_file_location(
     "autofix", pathlib.Path(__file__).resolve().parent.parent / "files" / "autofix.py"
@@ -19,12 +22,12 @@ autofix = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(autofix)
 
 HOLD_MESSAGES = st.lists(
-    st.sampled_from(SELF_CLEARING_TITLE_HOLDS).map(lambda m: " " + m),
+    st.sampled_from(SONARR_TITLE_HOLDS).map(lambda m: " " + m),
     min_size=1,
     max_size=3,
 )
 OTHER_REASONS = st.text(min_size=1, max_size=40).filter(
-    lambda m: m.strip() not in SELF_CLEARING_TITLE_HOLDS
+    lambda m: m.strip() not in SONARR_TITLE_HOLDS
 )
 
 
