@@ -3,7 +3,7 @@
 Run: uv run pytest k8s/roles/crowdsec/tests/test_bouncer_prune_properties.py
 """
 
-from datetime import UTC, datetime
+from datetime import UTC
 
 import pytest
 from hypothesis import given
@@ -30,4 +30,3 @@ def test_a_bare_date_is_refused(day):
 def test_a_stamp_with_an_offset_reads_as_that_instant(when):
     assert bp.aware_time(when.isoformat() + "Z") == when.replace(tzinfo=UTC)
     assert bp.aware_time(when.isoformat() + "+00:00") == when.replace(tzinfo=UTC)
-    assert isinstance(bp.aware_time(when.isoformat() + "Z"), datetime)
