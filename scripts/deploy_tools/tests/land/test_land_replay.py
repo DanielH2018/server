@@ -344,3 +344,9 @@ def test_a_query_that_fills_lokis_limit_is_refused():
     assert stopped.value.code == TEMP_FAIL
     short = land_replay.read_lines(since, since, lambda start, end: full[1:])
     assert len(short) == land_replay.LIMIT - 1
+
+
+def test_a_loki_response_that_is_not_an_object_is_an_error_not_an_empty_window():
+    with pytest.raises(ValueError, match=r"Loki response: expected a JSON object"):
+        land_replay.loki_lines([])
+    assert land_replay.loki_lines({"data": None}) == []

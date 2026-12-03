@@ -24,12 +24,15 @@ Exit code: 1 when `<pr>` names a PR no host has a record of, 75 when a host that
 it did not answer, and 0 otherwise.
 """
 
+import argparse
 import json
 import socket
 import time
+from collections.abc import Callable
 
 from deploy_tools.land_lib import verdict_log
 from diagnostics.probe_lib import core, host_reader
+from lib.cli_help import ArgumentParser
 from lib.exit_codes import PROBE_FAILED, PROBE_OK, PROBE_UNREADABLE
 from lib.inventory_lists import PI_HOST, host_names
 
@@ -45,7 +48,7 @@ REMOTE_PATH = "~/.local/state/homelab/landing-verdicts.jsonl"
 READ_TIMEOUT_S = 20
 
 
-def add_verdicts_args(verdicts) -> None:
+def add_verdicts_args(verdicts: ArgumentParser) -> None:
     """Add `landing-verdicts`' arguments to `verdicts`, the subparser cli_parser.py made."""
     verdicts.add_argument("pr", nargs="?", help="only this PR's newest verdict")
     verdicts.add_argument(
@@ -59,7 +62,9 @@ def add_verdicts_args(verdicts) -> None:
     verdicts.add_argument("--json", action="store_true", help="the records as JSON")
 
 
-def read_other(host: str, read_host=host_reader.read_host) -> list[dict]:
+def read_other(
+    host: str, read_host: Callable[..., dict] = host_reader.read_host
+) -> list[dict]:
     """The newest record of each PR in `host`'s file, read over ssh; none when it has no file.
 
     Raises:
@@ -76,7 +81,9 @@ def read_other(host: str, read_host=host_reader.read_host) -> list[dict]:
     return verdict_log.parse(got.get("text") or "")
 
 
-def gather(here: str, others=read_other) -> tuple[list[dict], list[str]]:
+def gather(
+    here: str, others: Callable[[str], list[dict]] = read_other
+) -> tuple[list[dict], list[str]]:
     """Every PR's newest record across the landing hosts, and the hosts that did not answer.
 
     Args:
@@ -123,7 +130,11 @@ def _count_line(entries: list[dict], listed: int, show_all: bool) -> str:
     return line
 
 
-def run_landing_verdicts(ns, here: str = "", others=read_other) -> int:
+def run_landing_verdicts(
+    ns: argparse.Namespace,
+    here: str = "",
+    others: Callable[[str], list[dict]] = read_other,
+) -> int:
     """Print the newest record of each PR, newest first, or of `ns.pr` alone; the exit code."""
     here = here or socket.gethostname().split(".")[0]
     entries, unread = gather(here, others)

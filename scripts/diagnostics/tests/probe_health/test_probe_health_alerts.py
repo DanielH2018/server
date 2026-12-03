@@ -17,6 +17,7 @@ import pytest
 from diagnostics.probe_lib import core, health, health_alerts
 from lib import kubectl
 from lib.exit_codes import PROBE_NOT_APPLICABLE, PROBE_UNREADABLE
+from lib.json_types import JsonObject, JsonValue
 from _probe_health_fixtures import current_checkout
 
 TAG = "littlelink"
@@ -300,11 +301,11 @@ def test_a_tag_with_no_route_and_an_old_probe_series_is_clean():
 
 
 def test_pods_ready_at_is_the_newest_ready_transition():
-    def pod(status, when):
+    def pod(status, when) -> JsonObject:
         cond = {"type": "Ready", "status": status, "lastTransitionTime": when}
         return {"status": {"conditions": [cond]}}
 
-    doc = {
+    doc: JsonObject = {
         "items": [
             pod("True", "2026-10-16T10:00:00Z"),
             pod("False", "2026-10-16T11:00:00Z"),
@@ -332,8 +333,12 @@ def test_an_entry_without_a_hostname_or_with_probe_off_has_no_ingress_route():
 
 
 def _netpol_baseline(fake):
-    kw = {"served": "prod", "stale_reason": current_checkout}  # this repo's own role
-    return health.run_health("netpol-baseline", prom=fake.tools(), **kw)
+    return health.run_health(
+        "netpol-baseline",
+        prom=fake.tools(),
+        served="prod",
+        stale_reason=current_checkout,  # this repo's own role
+    )
 
 
 def test_a_failing_alert_plane_on_a_no_workload_role_is_flagged_not_skipped(capsys):
@@ -469,21 +474,28 @@ def test_with_no_reference_the_probe_reference_is_now():
 
 
 def test_a_prometheus_error_body_is_unreadable():
+    def fetch(url, resolve) -> JsonObject:
+        return {"status": "error", "error": "bad query"}
+
     with pytest.raises(core.Unreadable):
         health_alerts.prom_query(
             "up",
             endpoint=lambda: ("https://prometheus.example", None),
-            fetch=lambda url, resolve: {"status": "error", "error": "bad query"},
+            fetch=fetch,
         )
 
 
 def test_a_success_body_is_read():
-    rows = [{"metric": {}, "value": [0, "1"]}]
+    rows: list[JsonValue] = [{"metric": {}, "value": [0, "1"]}]
+
+    def fetch(url, resolve) -> JsonObject:
+        return {"status": "success", "data": {"result": rows}}
+
     assert (
         health_alerts.prom_query(
             "up",
             endpoint=lambda: ("https://prometheus.example", None),
-            fetch=lambda url, resolve: {"status": "success", "data": {"result": rows}},
+            fetch=fetch,
         )
         == rows
     )

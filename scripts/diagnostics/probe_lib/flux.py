@@ -34,7 +34,9 @@ import sys as _sys
 from pathlib import Path as _Path
 
 
+import argparse
 import subprocess
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from deploy_tools.kustomizations import (
@@ -45,6 +47,7 @@ from deploy_tools.kustomizations import (
 from lib.exit_codes import PROBE_UNREADABLE
 from lib.git import git
 from lib.k8s_conditions import NO_CONDITION, ConditionStatus, parse_conditions
+from lib.json_types import JsonObject
 from lib.kubectl import DEFAULT_CLUSTER, MissingKubectl, kubectl_argv, kubectl_json
 
 FLUX_NAMESPACE = "flux-system"
@@ -141,7 +144,7 @@ def served(ocirepository: dict | None) -> tuple[str | None, str]:
     )
 
 
-def _dict(value) -> dict:
+def _dict(value: object) -> dict:
     """`value` when it is a dict, else an empty one: the list comes from the cluster."""
     return value if isinstance(value, dict) else {}
 
@@ -191,7 +194,10 @@ def flux_args() -> list[str]:
     return ["-n", FLUX_NAMESPACE, "get", FLUX_KINDS, "-o", "json"]
 
 
-def read_flux(cluster: str = DEFAULT_CLUSTER, read=kubectl_json) -> list[dict]:
+def read_flux(
+    cluster: str = DEFAULT_CLUSTER,
+    read: Callable[..., JsonObject | None] = kubectl_json,
+) -> list[dict]:
     """Every Kustomization and OCIRepository in `flux-system`.
 
     Raises:
@@ -240,7 +246,9 @@ def _short(commit: str | None) -> str:
     return commit[:8] if commit else "-"
 
 
-def failed_dependency(rows: dict[str, Row], name: str, seen=frozenset()) -> str | None:
+def failed_dependency(
+    rows: dict[str, Row], name: str, seen: frozenset[str] = frozenset()
+) -> str | None:
     """The dependency that holds `name` at DependencyNotReady for good, or None.
 
     A dependency has failed when it is not Ready for a reason outside `NOT_YET_REASONS`, or
@@ -377,7 +385,10 @@ def contains(commit: str, ancestor: str) -> bool:
 
 
 def wait_state(
-    items: list[dict], name: str, expected: str | None, contains=contains
+    items: list[dict],
+    name: str,
+    expected: str | None,
+    contains: Callable[[str, str], bool] = contains,
 ) -> dict:
     """One cc-wait reading of Kustomization `name`: `{"state", "detail"}`.
 
@@ -463,7 +474,9 @@ def wait_state(
     }
 
 
-def run_flux(ns, read=kubectl_json) -> int:
+def run_flux(
+    ns: argparse.Namespace, read: Callable[..., JsonObject | None] = kubectl_json
+) -> int:
     """Print each selected Kustomization and the verdict.
 
     Args:

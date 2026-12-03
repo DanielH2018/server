@@ -4,7 +4,7 @@ The documents are in the shape `host_reader.READER` returns, with the values dan
 `homelab-builder` units held on 2026-11-15.
 """
 
-from types import SimpleNamespace
+import argparse
 
 
 import pytest
@@ -124,7 +124,7 @@ def test_the_dry_run_names_the_read_and_makes_none(capsys):
     def no_read(*_a, **_k):
         raise AssertionError("a dry run must not read")
 
-    ns = SimpleNamespace(unit=BASE, host="daniel-pi", last=10, dry_run=True)
+    ns = argparse.Namespace(unit=BASE, host="daniel-pi", last=10, dry_run=True)
     assert host_unit.run_unit(ns, read=no_read) == PROBE_OK
     assert "homelab-builder.timer" in capsys.readouterr().out
 

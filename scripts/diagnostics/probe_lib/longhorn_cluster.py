@@ -12,6 +12,8 @@ longhorn.py keeps the subcommands that drive these, and b2_ledger.py reads `pvc_
 """
 
 import json
+import subprocess
+from collections.abc import Callable
 
 from diagnostics.probe_lib.core import Unreadable
 from lib.k8s_objects import BackupTarget
@@ -20,8 +22,12 @@ from lib.kubectl import DEFAULT_CLUSTER, kubectl
 # The Backup CR reader and the backup group and target names, shared with the backup-health cron.
 from lib.longhorn_lib import longhorn_backups
 
+type KubectlRun = Callable[..., subprocess.CompletedProcess[str]]
 
-def volume_shard_labels(cluster=DEFAULT_CLUSTER, _run=None):
+
+def volume_shard_labels(
+    cluster: str = DEFAULT_CLUSTER, _run: KubectlRun | None = None
+) -> dict[str, str]:
     """{longhorn volume: recurring-job group} from the live cluster."""
     run = _run or (lambda *args: kubectl(cluster, *args))
     out = run(
@@ -45,7 +51,9 @@ def volume_shard_labels(cluster=DEFAULT_CLUSTER, _run=None):
     return shards
 
 
-def volume_owned_backup_counts(cluster=DEFAULT_CLUSTER, _run=None):
+def volume_owned_backup_counts(
+    cluster: str = DEFAULT_CLUSTER, _run: KubectlRun | None = None
+) -> dict[str, dict[str, int]]:
     """{longhorn volume: how many of its backups its CURRENT recurring job owns}.
 
     Longhorn stamps the producing job onto `.status.labels.RecurringJob`. That is a Longhorn
@@ -64,7 +72,9 @@ def volume_owned_backup_counts(cluster=DEFAULT_CLUSTER, _run=None):
     return owners
 
 
-def pvc_names(cluster=DEFAULT_CLUSTER, _run=None):
+def pvc_names(
+    cluster: str = DEFAULT_CLUSTER, _run: KubectlRun | None = None
+) -> dict[str, str]:
     """{longhorn volume: PVC name}, so the report reads in service terms."""
     run = _run or (lambda *args: kubectl(cluster, *args))
     out = run("get", "pv", "-o", "json")
@@ -84,7 +94,9 @@ def pvc_names(cluster=DEFAULT_CLUSTER, _run=None):
 B2_BACKUP_TARGET_NAME = longhorn_backups.B2_TARGET
 
 
-def volume_backup_targets(cluster=DEFAULT_CLUSTER, _run=None):
+def volume_backup_targets(
+    cluster: str = DEFAULT_CLUSTER, _run: KubectlRun | None = None
+) -> dict[str, str]:
     """{longhorn volume: spec.backupTargetName}, so a report can tell B2 rows from R2 ones.
 
     A volume with no target set is returned as "" rather than omitted: absent from the map and
@@ -113,7 +125,11 @@ def volume_backup_targets(cluster=DEFAULT_CLUSTER, _run=None):
     }
 
 
-def backup_target_url(name=B2_BACKUP_TARGET_NAME, cluster=DEFAULT_CLUSTER, _run=None):
+def backup_target_url(
+    name: str = B2_BACKUP_TARGET_NAME,
+    cluster: str = DEFAULT_CLUSTER,
+    _run: KubectlRun | None = None,
+) -> str:
     """The `spec.backupTargetURL` of one BackupTarget, or "" when it is absent or disarmed.
 
     Empty is a real state, not an error: `k3s_longhorn_backup_armed: false` enforces a BLANK
