@@ -438,8 +438,8 @@ jobs. Every landing that merges its PR directly takes the turn.
   20-job cap. Its log prints `holding the next grant: started the run of #N ... before the
   turn`. It merges nothing until it holds the turn. Then it prints `keeping the run` when
   master holds the tree the run was stacked on, and merges its batch. Otherwise it prints
-  `the run PR #N started before its turn stands for nothing: ...; the batch is stacked
-  again`, and forms its batch on master as any holder does. When the holder's batch turns
+  `the run PR #N started before its turn stands for nothing: ...; cancelling the run, and
+  the batch is stacked again`, and forms its batch on master as any holder does. When the holder's batch turns
   red first, the waiting draft prints `... stands for nothing: the landing that holds the
   turn tests <commit>, not <commit>; cancelling the run and giving the next grant up` on
   its next poll, before its turn. `LAND_BATCH=0` turns this off
