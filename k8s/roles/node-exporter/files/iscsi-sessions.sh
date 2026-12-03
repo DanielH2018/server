@@ -6,7 +6,7 @@
 # frontend init on `iscsiadm --logout` (error 32), and Longhorn's
 # auto-delete-pod-when-volume-detached-unexpectedly deletes the pod every ~30s, so the cause
 # hides behind pod churn. Nothing else reads the session state: the Volume CR and the pods say
-# nothing until an attach fails. docs/longhorn-disaster-recovery.md, "A stale iSCSI session
+# nothing until an attach fails. docs/recovery/longhorn-disaster-recovery.md, "A stale iSCSI session
 # blocks an attach", has the cleanup.
 #
 # It runs as the `iscsi-sessions` sidecar of the node-exporter DaemonSet, whose template
