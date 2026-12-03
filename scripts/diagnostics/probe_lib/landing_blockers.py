@@ -67,6 +67,7 @@ import urllib.request
 from collections.abc import Callable
 from pathlib import Path
 
+from deploy_tools import forge_state
 from deploy_tools.land_lib.detach import (
     _VERDICT_LINE,
     default_log_dir,
@@ -173,7 +174,8 @@ def blockers(snap: dict) -> list[str]:
         snap: the snapshot `collect` builds.
     """
     out = []
-    if (snap.get("promote") or {}).get("deploy_hold") not in (None, "", "none"):
+    hold = (snap.get("promote") or {}).get("deploy_hold")
+    if hold is not None and not forge_state.parse_hold(hold).clear:
         out.append("DEPLOY_HOLD is set; `probe.py landing` names it")
     if (snap.get("ci") or {}).get("state") == "red":
         url = snap["ci"].get("url", "")

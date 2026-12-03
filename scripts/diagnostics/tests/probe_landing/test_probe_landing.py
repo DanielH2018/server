@@ -97,9 +97,15 @@ def test_a_deploy_hold_is_a_blocker_that_does_not_carry_its_value():
     assert snap["blockers"] == ["DEPLOY_HOLD is set; `probe.py landing` names it"]
 
 
-@pytest.mark.parametrize("value", ["none", "", None])
+@pytest.mark.parametrize("value", ["none", None])
 def test_a_deploy_hold_that_reads_none_or_unread_blocks_nothing(value):
     assert _with_hold(value)["blockers"] == []
+
+
+def test_an_empty_deploy_hold_blocks_because_promote_refuses_it():
+    assert _with_hold("")["blockers"] == [
+        "DEPLOY_HOLD is set; `probe.py landing` names it"
+    ]
 
 
 RUN_URL = "https://github.com/o/r/actions/runs/9"

@@ -22,10 +22,13 @@
   so each key equals its source file's bytes. The lookup's text is not templated again, so the
   PromQL braces in the modules reach the pod as written.
 
+  A `monitor_bridge_script_modules` entry is read from scripts/ rather than files/, and ships the
+  same way.
+
   Keep comments at column 0 and above the documents: an indented comment between two keys would
   land inside the preceding block scalar.
 #}
-{% for module in monitor_bridge_modules %}
+{% for module in monitor_bridge_modules + monitor_bridge_script_modules %}
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -34,5 +37,5 @@ metadata:
   namespace: {{ k8s_namespace }}
 data:
   {{ module | replace('/', '_') }}: |
-{{ lookup('file', role_file('files/' ~ module)) | indent(4, true) }}
+{{ lookup('file', role_file('files/' ~ module) if module in monitor_bridge_modules else repo_file('scripts/' ~ module)) | indent(4, true) }}
 {% endfor %}

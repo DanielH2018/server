@@ -17,16 +17,15 @@ from lib.git import git
 from lib.repo_paths import REPO
 
 from deploy_tools import forge
+from deploy_tools import forge_state
 from deploy_tools.artifact_retention import LAST_GOOD_TAG, PROD_TAG
 from deploy_tools.chained_timeout import VERIFY_CAP_S
-from deploy_tools.kustomizations import REVISION as _REVISION
 from deploy_tools.promote_lib import reboot_window
 from deploy_tools.promote_lib.wait import (
     ANCESTOR_WALK_MAX,
     ANNOTATION_TAG,
     DIGESTS_FILE,
     HOLD_VARIABLE,
-    REVISION_ANNOTATION,
     SOAK_CONTEXT,
     WaitReadError,
     WaitReads,
@@ -70,17 +69,10 @@ def _in_flight(f: forge.Forge) -> str | None:
     last_good = f.registry.digest(LAST_GOOD_TAG)
     if tagged is None or last_good is None or tagged[1] == last_good:
         return None
-    annotations = tagged[0].get("annotations")
-    revision = (
-        annotations.get(REVISION_ANNOTATION) if isinstance(annotations, dict) else None
-    )
-    match = _REVISION.fullmatch(revision) if isinstance(revision, str) else None
-    if match is None:
-        raise WaitReadError(
-            f"{PROD_TAG}'s manifest has no {REVISION_ANNOTATION} of the form "
-            f"master@sha1:<sha>, got {revision!r}"
-        )
-    return match.group(1)
+    try:
+        return forge_state.commit_of(tagged[0].get("annotations"))
+    except ValueError as err:
+        raise WaitReadError(f"{PROD_TAG}'s manifest has {err}") from err
 
 
 def _soak_status(f: forge.Forge, sha: str) -> str | None:
