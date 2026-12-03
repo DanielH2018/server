@@ -491,3 +491,13 @@ def test_the_process_table_opens_only_for_a_row_the_queue_lacks_is_flagged():
     for other in (_run("lock", "", 9), _run("land", "8", 10)):
         opened = page_eval(f"inflight({json.dumps(inflight | {'runs': [other]})})")
         assert '<details class="runs" open' in opened
+
+
+def test_every_section_heading_sits_in_a_panel_is_clean():
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    body = PAGE.read_text().split("<body>")[1].split("<script>")[0]
+    panels = re.findall(
+        r'<section[^>]*class="panel[^"]*"[^>]*>(.*?)</section>', body, re.S
+    )
+    assert len(panels) >= 5
+    assert body.count("<h2") == sum(panel.count("<h2") for panel in panels)
