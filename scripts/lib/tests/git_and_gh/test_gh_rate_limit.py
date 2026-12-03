@@ -45,27 +45,31 @@ def test_other_refusals_are_not_rate_limits(why):
 
 
 def test_the_quota_waits_until_its_reset():
-    got = gh_rate_limit.wait_s(PRIMARY, _run_answering(int(NOW) + 600), lambda: NOW)
-    assert got == 602
+    got = gh_rate_limit.refusal_wait(
+        PRIMARY, _run_answering(int(NOW) + 600), lambda: NOW
+    )
+    assert got == gh_rate_limit.Wait(602, "core")
 
 
 def test_the_wait_never_exceeds_one_quota_window():
     run = _run_answering(int(NOW) + 10 * 3600)
-    assert gh_rate_limit.wait_s(PRIMARY, run, lambda: NOW) == gh_rate_limit.MAX_WAIT_S
+    got = gh_rate_limit.refusal_wait(PRIMARY, run, lambda: NOW)
+    assert got.seconds == gh_rate_limit.MAX_WAIT_S
 
 
 def test_an_unreadable_reset_waits_the_fallback():
-    assert (
-        gh_rate_limit.wait_s(PRIMARY, _run_answering("not a number"), lambda: NOW)
-        == gh_rate_limit.UNKNOWN_RESET_WAIT_S
+    got = gh_rate_limit.refusal_wait(
+        PRIMARY, _run_answering("not a number"), lambda: NOW
     )
+    assert got.seconds == gh_rate_limit.UNKNOWN_RESET_WAIT_S
 
 
 def test_a_secondary_limit_waits_without_reading_the_reset():
     def run(*_args, **_kwargs):
         raise AssertionError("a secondary limit has no reset to read")
 
-    assert gh_rate_limit.wait_s(SECONDARY, run) == gh_rate_limit.SECONDARY_WAIT_S
+    got = gh_rate_limit.refusal_wait(SECONDARY, run)
+    assert got == gh_rate_limit.Wait(gh_rate_limit.SECONDARY_WAIT_S)
 
 
 def test_a_graphql_refusal_waits_for_the_graphql_reset():
@@ -89,21 +93,22 @@ def test_a_graphql_refusal_waits_for_the_graphql_reset():
         return subprocess.CompletedProcess(argv, 0, out + "\n", "")
 
     why = "GraphQL: API rate limit exceeded for user ID 41801780."
-    assert gh_rate_limit.wait_s(why, run, lambda: NOW) == 102
+    assert gh_rate_limit.refusal_wait(why, run, lambda: NOW) == gh_rate_limit.Wait(
+        102, "graphql"
+    )
 
 
 def test_a_refusal_in_primary_words_with_quota_left_waits_as_a_secondary_limit():
     run = _run_answering(int(NOW) + 3000, remaining=4595)
-    assert gh_rate_limit.wait_s(GRAPHQL, run, lambda: NOW) == (
-        gh_rate_limit.SECONDARY_WAIT_S
-    )
+    got = gh_rate_limit.refusal_wait(GRAPHQL, run, lambda: NOW)
+    assert got == gh_rate_limit.Wait(gh_rate_limit.SECONDARY_WAIT_S)
 
 
 def _quota_over_time(*answers):
     """A clock that `sleep` advances, and a `gh api rate_limit` giving `answers` in turn.
 
     Each answer is `(remaining, reset)`; the last one repeats. Returns the seconds slept, in
-    a list, then `sleep`, `run` and `now` for `wait_out`.
+    a list, then `sleep`, `run` and `now` for `refusal_wait` and `wait_out`.
     """
     clock = [NOW]
     slept: list[float] = []
@@ -124,7 +129,8 @@ def _quota_over_time(*answers):
 def test_a_wait_for_a_spent_quota_ends_at_a_reset_sooner_than_the_first():
     slept, sleep, run, now = _quota_over_time((0, int(NOW) + 2689), (0, int(NOW) + 600))
     lines: list[str] = []
-    gh_rate_limit.wait_out(PRIMARY, sleep, lines.append, run, now)
+    wait = gh_rate_limit.refusal_wait(PRIMARY, run, now)
+    gh_rate_limit.wait_out(wait, sleep, lines.append, run, now)
     assert lines == [
         "hit the GitHub rate limit; waiting 2691s",
         "stopped waiting after 600s: the core quota has reset",
@@ -137,7 +143,8 @@ def test_a_wait_for_a_spent_quota_ends_once_the_quota_has_calls_again():
         (0, int(NOW) + 2689), (0, int(NOW) + 2689), (5000, int(NOW) + 3600)
     )
     lines: list[str] = []
-    gh_rate_limit.wait_out(GRAPHQL, sleep, lines.append, run, now)
+    wait = gh_rate_limit.refusal_wait(GRAPHQL, run, now)
+    gh_rate_limit.wait_out(wait, sleep, lines.append, run, now)
     assert sum(slept) == 2 * gh_rate_limit.RECHECK_S
     assert lines[-1] == "stopped waiting after 120s: the graphql quota has reset"
 

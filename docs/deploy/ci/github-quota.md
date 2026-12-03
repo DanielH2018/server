@@ -409,7 +409,7 @@ after 120 seconds by default, and a stopped command reports nothing. A refusal t
 wait lets the session run `cc-wait` or do other work.
 
 `scripts/lib/gh_rate_limit.py` owns what a rate-limit refusal means. It learns the
-`GH-QUOTA:` line in slice 2, so `is_rate_limited` and `wait_s` answer for the ledger's refusal
+`GH-QUOTA:` line in slice 2, so `is_rate_limited` and `refusal_wait` answer for the ledger's refusal
 as they do for GitHub's. `gh_read.py` and `await_ci.py` then wait on it with no
 change of their own.
 
@@ -672,7 +672,7 @@ every session at once.
 - **To exercise the write pace,** run ten `gh issue comment` calls through `lib/gh.py` from
   two sessions at once and read their start times: no two fall inside one second.
 - **The tests** pair each rule with one caller it must refuse and one it must pass, and hold
-  `gh_rate_limit.wait_s` against the refusal line's `retry_s`.
+  `gh_rate_limit.refusal_wait` against the refusal line's `retry_s`.
 - **It waits on a decision** when slice 1 measured `core` spend beyond the ledger above 20%.
   A ceiling that most of a session's spend goes around protects little.
 

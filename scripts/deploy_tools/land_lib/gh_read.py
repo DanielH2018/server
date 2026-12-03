@@ -6,9 +6,10 @@ reads as a policy refusal rather than a network blip. `read` therefore retries a
 fails at once.
 
 A rate-limit 403 is the exception to that: it says nothing about the request, so `read` waits
-until the quota resets and asks again, up to `RATE_LIMIT_WAITS` times. The wait reads the
+until the quota resets and asks again, up to `gh_rate_limit.WAITS` times. The wait reads the
 quota as it goes, so it ends at the reset (`lib.gh_rate_limit.wait_out`). A landing reads
-through `Landing.read`, which gives the landing turn back for the length of that wait.
+through `Landing.read`, which gives the landing turn back for the length of that wait and
+records its seconds in the reason (`turn_reason`).
 """
 
 import re
@@ -25,8 +26,6 @@ T = TypeVar("T")
 
 # The waits between attempts: three attempts in all.
 BACKOFF_S = (5, 15)
-# The rate-limit waits one read sits through before it gives up.
-RATE_LIMIT_WAITS = 3
 # What gh prints for a read GitHub never answered: a timeout of its own or a 5xx.
 _TRANSIENT = re.compile(r"timed? ?out|HTTP 5\d\d", re.IGNORECASE)
 
@@ -45,16 +44,23 @@ def is_transient(why: str) -> bool:
     return bool(_TRANSIENT.search(why))
 
 
+def turn_reason(wait: gh_rate_limit.Wait) -> str:
+    """Why a landing gives its turn back for `wait`, completing "gave the landing turn back"."""
+    if wait.quota:
+        return f"to wait up to {wait.seconds}s for GitHub's {wait.quota} quota to reset"
+    return f"to wait out GitHub's secondary rate limit for {wait.seconds}s"
+
+
 def read(
     call: Callable[[], T],
     sleep: Callable[[float], None],
     label: str,
-    wait_with: Callable[[Callable[[], None]], None],
+    wait_with: Callable[[Callable[[], None], str], None],
 ) -> T:
     """`call()`, retried on a transient gh failure; `GhReadFailed` once it is not worth another.
 
-    A rate limit is waited out up to `RATE_LIMIT_WAITS` times. `wait_with` runs each of those
-    waits, which it is given as a call.
+    A rate limit is waited out up to `gh_rate_limit.WAITS` times. `wait_with` runs each of
+    those waits, which it is given as a call and the wait's `turn_reason`.
 
     Only gh's own failures are caught. Anything else `call` raises, such as the `ValueError`
     of an unparseable answer, propagates on the first attempt: gh answered, and asking again
@@ -69,16 +75,21 @@ def read(
                 why = (exc.stderr or "").strip()
             except subprocess.TimeoutExpired:
                 why = "gh timed out"
-            if not gh_rate_limit.is_rate_limited(why) or waited_out >= RATE_LIMIT_WAITS:
+            if (
+                not gh_rate_limit.is_rate_limited(why)
+                or waited_out >= gh_rate_limit.WAITS
+            ):
                 break
             waited_out += 1
+            pause = gh_rate_limit.refusal_wait(why)
             wait_with(
                 partial(
                     gh_rate_limit.wait_out,
-                    why,
+                    pause,
                     sleep,
                     lambda line: say(f"{label} {line}"),
-                )
+                ),
+                turn_reason(pause),
             )
         if wait is None or not is_transient(why):
             raise GhReadFailed(why, attempt)
