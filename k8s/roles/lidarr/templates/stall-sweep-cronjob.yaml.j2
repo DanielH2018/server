@@ -84,7 +84,7 @@ spec:
                   value: "{{ 'true' if lidarr_k8s_stall_sweep_armed else 'false' }}"
                 - name: PYTHONDONTWRITEBYTECODE
                   value: "1"
-{{ job_hardened_security_context(read_only=true, non_root=true, run_as_user=65534, run_as_group=65534) }}
+{{ job_hardened_security_context(non_root=true, run_as_user=65534, run_as_group=65534) }}
               volumeMounts:
                 - name: lidarr-stall-sweep
                   mountPath: /sweep

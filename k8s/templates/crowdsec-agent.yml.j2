@@ -147,7 +147,7 @@
           # and must fail the pod rather than start an agent with a half-populated config.
           # The skipped HUB tree is not re-downloaded before the parser load, so
           # crowdsec-hub-install stages it.
-{{ hardened_security_context(non_root=true) }}
+{{ hardened_security_context(writable_root="not tried read-only", non_root=true) }}
           volumeMounts:
             - name: crowdsec-secret
               mountPath: /seed
@@ -240,7 +240,7 @@
             - name: PARSERS
               value: "{{ parsers }}"
 {% endif %}
-{{ hardened_security_context(non_root=true) }}
+{{ hardened_security_context(writable_root="not tried read-only", non_root=true) }}
           # Declared so Prometheus can find it: pod-role SD emits a target per DECLARED
           # containerPort, so the `crowdsec-{{ app }}-agent` job's keep on port 6060
           # (observability/templates/prometheus.yaml.j2) matches nothing without this. The

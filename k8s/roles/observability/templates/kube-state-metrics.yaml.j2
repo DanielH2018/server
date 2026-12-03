@@ -125,7 +125,7 @@ spec:
           # The probes hit DIFFERENT ports: /livez on 8080, /readyz on 8081. Neither path exists on
           # the other port, so a swapped liveness probe gets 404 and restarts the container after
           # every start.
-{{ hardened_security_context(read_only=true) }}
+{{ hardened_security_context() }}
           readinessProbe:
             httpGet:
               path: /readyz

@@ -116,7 +116,7 @@ spec:
                   fieldPath: spec.nodeName
           # `runAsNonRoot` alone does not pin a uid; the kubelet refuses an image that names its
           # user.
-{{ hardened_security_context(read_only=true, non_root=true, run_as_user=10001) }}
+{{ hardened_security_context(non_root=true, run_as_user=10001) }}
           ports:
             # hostIP 127.0.0.1 is required: otherwise the port binds 0.0.0.0, exposing prompts to
             # the LAN.

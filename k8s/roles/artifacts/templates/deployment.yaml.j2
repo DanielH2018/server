@@ -50,7 +50,7 @@ spec:
               value: "{{ artifacts_swept_hosts | join(',') }}"
             - name: TZ
               value: {{ tz }}
-{{ hardened_security_context(read_only=true) }}
+{{ hardened_security_context() }}
           ports:
             - containerPort: {{ container_item.port }}
           readinessProbe:

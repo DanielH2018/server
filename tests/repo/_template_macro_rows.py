@@ -146,7 +146,7 @@ _ROOT_SECURITY_CONTEXT_IS_WRITTEN_OUT = Census(
         ),
     ),
     green=(
-        Subject("a.j2", "{{ hardened_security_context(read_only=true) }}"),
+        Subject("a.j2", "{{ hardened_security_context() }}"),
         Subject("a.j2", "{{ hardened_security_context(run_as_user=1000) }}"),
         Subject("a.j2", "{{ hardened_security_context(run_as_user=65534) }}"),
     ),

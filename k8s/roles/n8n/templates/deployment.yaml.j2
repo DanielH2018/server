@@ -37,7 +37,7 @@ spec:
             - containerPort: {{ n8n_k8s_broker_port }}
           # Explicit uid pins the image's `USER node`, a name the kubelet refuses under
           # runAsNonRoot; drop ALL since the tree is uid 1000.
-{{ hardened_security_context(non_root=true, run_as_user=1000) }}
+{{ hardened_security_context(writable_root="not tried read-only", non_root=true, run_as_user=1000) }}
           env:
             - name: TZ
               value: "{{ tz }}"

@@ -51,7 +51,7 @@ spec:
               tar xzf {{ plugin.name }}.tgz -C /headlamp/plugins
               echo "installed plugin {{ plugin.name }} {{ plugin.version }}"
 {% endfor %}
-{{ hardened_security_context(read_only=true) }}
+{{ hardened_security_context() }}
           volumeMounts:
             - name: headlamp-plugins
               mountPath: /headlamp/plugins
@@ -104,7 +104,7 @@ spec:
 {% endif %}
           ports:
             - containerPort: {{ container_item.port }}
-{{ hardened_security_context(read_only=true) }}
+{{ hardened_security_context() }}
           volumeMounts:
             # Headlamp writes its generated kubeconfig under its XDG config dir, which
             # readOnlyRootFilesystem makes EROFS.
