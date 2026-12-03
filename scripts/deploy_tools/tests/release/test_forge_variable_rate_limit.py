@@ -11,6 +11,7 @@ import subprocess
 import pytest
 
 from deploy_tools import forge
+from lib import gh_rate_limit
 
 LIMITED = "gh: API rate limit exceeded for user ID 41801780. (HTTP 403)"
 
@@ -46,7 +47,7 @@ def test_a_rate_limited_read_waits_and_reads_again():
 
 
 def test_a_read_rate_limited_past_its_waits_raises():
-    gh, sleeps, _ = _github([(1, "", LIMITED)] * (forge.RATE_LIMIT_WAITS + 1))
+    gh, sleeps, _ = _github([(1, "", LIMITED)] * (gh_rate_limit.WAITS + 1))
     with pytest.raises(forge.ForgeError, match="rate limit exceeded"):
         gh.variable("DEPLOY_HOLD")
-    assert sum(sleeps) == 3600 * forge.RATE_LIMIT_WAITS
+    assert sum(sleeps) == 3600 * gh_rate_limit.WAITS
