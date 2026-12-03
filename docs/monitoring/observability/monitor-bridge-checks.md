@@ -247,6 +247,16 @@ checks each gate suppresses.
   clears one cycle after `cloudflare_ips` is fixed. That is why the check lives here and not in
   k8s/traefik's daily root cron, which left a red tile until the next 05:25. Empty expected list
   disables the check (stays up). Pure `cloudflare_ips_verdict()` is unit-tested.)
+- **`ha_trusted_proxies`** (`checks/ha_http.py`: Home Assistant's stored HTTP settings, read
+  from the `stable` slot of the admin-only `http/config` websocket command, against
+  `HA_TRUSTED_PROXIES_EXPECTED`, which renders `k3s_pod_cidr` plus `cloudflare_ips`. Down when a
+  range is missing or extra, when `use_x_forwarded_for` or `ip_ban_enabled` is off, or when the
+  read fails, including on a non-admin token. HA stores these values outside git, so this is the
+  only check on them (`k8s/roles/home-assistant/docs/platform.md`, *HTTP settings live in HA's
+  storage*). It reads the same `cloudflare_ips` list as `cloudflare_ips_drift`, so once that list
+  is updated for a Cloudflare change, this row stays red until HA's store follows. Gate:
+  `startup_grace`, whose `for: 10m` rides out an HA restart. Empty URL, token or list disables
+  it.)
 - **`healthchecks_drift`** (`checks/healthchecks.py`, #2566: compares the console's
   schedule type, period or cron expression, timezone and grace for each slug with
   `monitor_bridge_healthchecks_expected`. `docs/monitoring/alerting/healthchecks-io-deadman.md` owns the expectation
