@@ -100,3 +100,29 @@ def test_a_fix_is_not_confirmed_while_its_alert_fires_or_for_a_finding_a_person_
 def test_the_held_comment_opens_with_the_marker_the_next_run_looks_for():
     held = alert_signal.fixes_to_confirm([_own()], [], NOW, STEP)
     assert alert_signal.held_comment(held[0], NOW).startswith(register.HELD_MARKER)
+
+
+def test_an_override_raises_an_alerts_budget(monkeypatch):
+    monkeypatch.setitem(
+        alert_signal.BUDGET_OVERRIDES, "FooDown", (8, "fires per queue item")
+    )
+    assert alert_signal.find_gaps(_cleared("FooDown", 6), NOW, STEP) == []
+
+
+def test_an_override_for_an_alert_no_rule_declares_is_flagged():
+    texts = {"a.yaml": "  - alert: FooDown\n"}
+    overrides = {
+        "FooDown": (8, "fires per queue item"),
+        "Gone": (8, "renamed"),
+        "Bare": (3, " "),
+    }
+    assert alert_signal.unknown_overrides(overrides, texts) == ["Bare", "Gone"]
+
+
+def test_every_real_override_names_a_declared_alert_and_gives_a_reason():
+    assert (
+        alert_signal.unknown_overrides(
+            alert_signal.BUDGET_OVERRIDES, alert_signal.rule_texts()
+        )
+        == []
+    )
