@@ -123,6 +123,9 @@ RETIRED: frozenset[str] = frozenset(
         "staging_gate_ssh_key",
         "healthchecks_password",
         "healthchecks_secret_key",
+        # The vault connector's Authelia client became public, with no secret.
+        "vault_mcp_oidc_client_secret",
+        "vault_mcp_oidc_client_secret_hash",
         # Published as a variable; estate/vars.yml holds it.
         "domain",
         "monitor_bridge_kuma_notify_failures_push_token",
