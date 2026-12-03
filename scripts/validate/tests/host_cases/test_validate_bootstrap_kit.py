@@ -3,7 +3,7 @@
 `hosts/lib/tests/bootstrap/test_bootstrap_host_local_build.py` holds the script's side: it reads
 the stamp `bootstrap_kit.stamp` writes.
 
-Run: uv run pytest scripts/validate/tests/host_cases/test_bootstrap_kit_stamp.py
+Run: uv run pytest scripts/validate/tests/host_cases/test_validate_bootstrap_kit.py
 """
 
 import shutil
