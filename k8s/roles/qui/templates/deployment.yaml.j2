@@ -1,0 +1,85 @@
+{% from 'container-resources.yml.j2' import container_resources with context %}
+{% from 'security-context.yml.j2' import hardened_security_context with context %}
+{% from 'workload-shell.yml.j2' import spec_shell, pod_shell with context %}
+{% from 'pod-affinity.yml.j2' import node_affinity_preference with context %}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: qui
+  namespace: {{ k8s_namespace }}
+spec:
+  # The config PVC is ReadWriteOnce: a rolling update deadlocks waiting for a volume the old pod has
+  # not released.
+{{ spec_shell('Recreate') }}
+  replicas: 1
+  selector:
+    matchLabels:
+      app: qui
+  template:
+    metadata:
+      labels:
+        app: qui
+        netpol-baseline: enforced
+    spec:
+{{ pod_shell('homelab-best-effort', run_as_user=qui_k8s_uid, run_as_group=qui_k8s_uid, fs_group=qui_k8s_uid) }}
+{# Prefers daniel-server, which has the memory headroom daniel-box lacks; qui mounts no
+   media-data, so nothing pins it to daniel-box. #}
+{{ node_affinity_preference('daniel-server') }}
+      containers:
+        - name: qui
+          image: {{ qui_k8s_image }}
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: {{ container_item.port }}
+          env:
+            - name: TZ
+              value: "{{ tz }}"
+            # Upstream's rule: the limit less 10%, or less 64 MiB when 10% is smaller, in whole MiB.
+            - name: GOMEMLIMIT
+              value: "{{ [qui_k8s_mem_limit_mib * 9 // 10, qui_k8s_mem_limit_mib - 64] | min }}MiB"
+            - name: QUI__LOG_LEVEL
+              value: INFO
+            # Every route here is HTTPS (k8s/templates/ingressroute.yml.j2), so the cookie never
+            # needs plain HTTP.
+            - name: QUI__SESSION_COOKIE_SECURE
+              value: "true"
+            # The image pin is the version; Renovate moves it.
+            - name: QUI__CHECK_FOR_UPDATES
+              value: "false"
+            - name: QUI__DISABLE_SELF_UPDATE
+              value: "true"
+            # qui has no Mullvad tunnel, so a favicon fetch would reach each tracker from the home
+            # address that qBittorrent's tunnel hides.
+            - name: QUI__TRACKER_ICONS_FETCH_ENABLED
+              value: "false"
+            # DECIDED: qui keeps its own login behind Authelia. Auth-disabled mode would admit any
+            # address in QUI__AUTH_DISABLED_ALLOWED_CIDRS, and Traefik's changing pod address
+            # means the whole pod CIDR. Disabling it is the operator's call (CLAUDE.md).
+{{ hardened_security_context(non_root=true) }}
+          volumeMounts:
+            - name: qui-config
+              mountPath: /config
+            - name: qui-tmp
+              mountPath: /tmp
+          readinessProbe:
+            httpGet:
+              path: /healthz/readiness
+              port: {{ container_item.port }}
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /healthz/liveness
+              port: {{ container_item.port }}
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            timeoutSeconds: 3
+{{ container_resources(cpu_limit=qui_k8s_cpu_limit, mem_limit=qui_k8s_mem_limit_mib ~ 'Mi', cpu_request=qui_k8s_cpu_request, mem_request=qui_k8s_mem_request) }}
+      volumes:
+        - name: qui-config
+          persistentVolumeClaim:
+            claimName: {{ qui_k8s_claim }}
+        - name: qui-tmp
+          emptyDir: {}
