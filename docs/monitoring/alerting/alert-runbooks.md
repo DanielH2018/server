@@ -241,9 +241,9 @@ a typical-day floor, and this alert is its check (`docs/claude/sessions/claude-c
 
 - Read `free -h`, then the top memory cgroups. A fleet whose memory is mostly anon explains it,
   because `MemoryLow` cannot move anon pages out of RAM.
-- Record whether a pod was evicted or OOM-killed during the episode. The operator's 2026-12-06
-  re-read of the 14-day `MemAvailable` minimum uses that to decide on systemd-oomd for
-  `user.slice` ([#10000](https://github.com/DanielH2018/server/issues/10000)).
+- On daniel-box, read `k3s.service`'s `NRestarts`. A k3s exit on a lost lease with
+  `MemorySwapMax=0` in force reopens the systemd-oomd question that the operator closed on
+  2026-12-03 ([#10000](https://github.com/DanielH2018/server/issues/10000)).
 
 ### `LonghornBackupHealthNotReporting`
 
