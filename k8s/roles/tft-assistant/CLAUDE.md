@@ -42,7 +42,7 @@ See repo-root `CLAUDE.md` for shared conventions.
   flannel.1 address on port 8080, and nothing else. The operator ruled on 2026-12-03 to accept
   its cost: a NetworkPolicy cannot filter by HTTP method, so any process on daniel-box can also
   write the notes. The route still goes through Authelia.
-- **A dead key shows as a page that goes stale, and nothing restarts.** From image 0.2.7 a
+- **A dead key shows as a page that goes stale, and nothing restarts.** A
   failed crawl prints `the crawl failed and the next cycle tries again` in the crawler's log
   and the crawler stays up. The web container keeps serving the last page, whose footer
   states the age of its newest match, and no alert fires. A personal key does not expire on
@@ -65,7 +65,6 @@ See repo-root `CLAUDE.md` for shared conventions.
 - **The readiness probe asks `/api/health`, never the page.** The page is several megabytes.
   The kubelet reads 10 KB of an answer and hangs up, and the server logs each broken write.
   A probe of `/index.html` logged 360 tracebacks an hour and fired `WorkloadLogErrors`.
-  `/api/health` needs image 0.2.11 or later.
 - **The pod is pinned to one node.**
   `k8s/roles/tft-assistant/templates/deployment.yaml.j2:DECIDED: pinned to the node with memory to spare`
   holds the reason, and
@@ -87,9 +86,9 @@ keep a later edit from widening it.
   each selection, which the page's Explorer tab reads. It never writes the notes. It writes nothing in the cluster and has no
   use for the Kubernetes API.
 - **Calls out.** Riot's API, on the `americas`, `europe` and `asia` routing hosts and the
-  `na1`, `euw1` and `kr` platform hosts, `raw.communitydragon.org`, and, from image 0.2.45,
+  `na1`, `euw1` and `kr` platform hosts, `raw.communitydragon.org`, and
   `ddragon.leagueoflegends.com` for a set Community Dragon does not describe. It stays under the
-  key's rate limit of 100 requests per two minutes per routing host. From image 0.2.40 it also
+  key's rate limit of 100 requests per two minutes per routing host. It also
   reads one page of `tftacademy.com`, the comp tier list, at most once in six hours, for the
   augments and the advice of each comp's guide. A failed read keeps the last copy.
 - **Reads.** One Secret key, `RIOT_API_KEY`.

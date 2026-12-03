@@ -26,7 +26,7 @@ operator's time).
   the reasoning inherited from the old `.kopiaignore` are in `docs/adr/background/longhorn-backup-tiering.md`;
   recovery is `docs/recovery/longhorn-disaster-recovery.md`. Volumes deliberately NOT backed up include
   the TSDBs (prometheus, loki, tempo, scrutiny-influxdb) and crowdsec-db.
-  The Pi's data is covered separately by the `k8s/pi-peer-backup` CronJob.
+  The Pi's data is covered separately by the `k8s/roles/pi-peer-backup/` CronJob.
 - **B2 has one consumer, Longhorn.** The historical transaction-cap
   incidents in `docs/archive/b2-transaction-cap-monitoring-gaps.md` were driven by Kopia and Longhorn
   contending for one cap; that contention is gone. `check_b2_reachable` remains.
@@ -42,7 +42,7 @@ operator's time).
   pages on. Host crons and timers write node_exporter textfile metrics, read by
   `host-checks.yaml` and its siblings. Ingress names are probed by `blackbox-exporter`
   (`ingress-probes.yaml`, `extra-probes.yaml`). The cluster Grafana/Loki/Prometheus live in
-  the `k8s/observability` + `k8s/loki-homelab` roles. **Read monitor-bridge's CLAUDE.md and
+  the `k8s/roles/observability/` + `k8s/roles/loki-homelab/` roles. **Read monitor-bridge's CLAUDE.md and
   `check_table.py`, and grep the rules directory, FIRST** — most "missing monitor" findings
   already exist as a check or a rule.
 - **Silence is covered by deadmen, not by heartbeats:** each textfile producer has a

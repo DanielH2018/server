@@ -90,7 +90,7 @@ something this policy controls.
 
 `FAKE_REMUX_REPLACE_MODE` is the gate: `off` detects only, `shadow` logs intended grabs to
 `outcomes.jsonl` with zero Sonarr mutations, and `live` grabs, deletes and imports.
-**daniel-box runs `live`** (`autofix_fake_remux_replace_mode` in `host_vars/daniel-box.yml`),
+**daniel-box runs `live`** (`autofix_fake_remux_replace_mode` in `hosts/daniel-box/vars.yml`),
 so it deletes and re-grabs for real. The template default is `shadow`, but the inventory
 override to `live` is the intended setting, confirmed by the operator — do not "restore" it to
 shadow. Ledger and outcome state live under `/var/lib/autofix-fake-remux/`.

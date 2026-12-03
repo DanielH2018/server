@@ -57,7 +57,7 @@ repo-root `CLAUDE.md` for shared conventions.
   pin would freeze with no update signal.
 
 - **Prometheus scrape (#996) needs the manual UI toggle above — there is no declarative
-  alternative, checked at the exact pinned build.** monitor-bridge's `speedtest` check
+  alternative in upstream v1.14.7 (LSIO ls166), the build last checked; re-check after a major bump.** monitor-bridge's `speedtest` check
   (`k8s/roles/monitor-bridge/files/checks/host_edge.py:check_speedtest`) reads the app's REST API and exports an up/down verdict, not the speed — a
   degradation (the 2026-09-03 78.8 Mbps DOWN, itself below the worst-ever
   119 Mbps this pinned server had returned) had no history. The image natively exposes

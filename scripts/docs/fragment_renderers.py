@@ -312,7 +312,7 @@ def render_lan_addresses(
         ("WireGuard UDP port, wg-easy on daniel-box", f"{wg_port}/udp",
          "`udp_port` on the k8s `wg-easy` entry in `k8s/services.yml`"),
         ("WireGuard UDP port, the Pi's LAN-only wg-easy", f"{pi_wg_port}/udp",
-         "`udp_port` on `wg-easy` in `host_vars/daniel-pi.yml`"),
+         "`udp_port` on `wg-easy` in `hosts/daniel-pi/vars.yml`"),
         ("Home LAN subnet", lan_subnet, "`lan_subnet`"),
         ("WireGuard client subnet", wg_client_subnet, "`wg_client_subnet`"),
     ]  # fmt: skip
