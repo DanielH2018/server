@@ -73,7 +73,7 @@ TELEMETRY_PROPERTIES = (
             "The Claude Code cost panels read `cost_usd` from Loki's api_request events, and "
             "Loki has no other label naming the host a session ran on, so `Cost by node` "
             "groups by the `node` the collector stamps. Prometheus already sets `node` on the "
-            "scraped metrics, and `resource_to_telemetry_conversion` would turn a metrics "
+            "scraped metrics, and `resource_constant_labels` would turn a metrics "
             "stamp into a second `node` that Prometheus renames `exported_node`."
         ),
         select=_collector_config,

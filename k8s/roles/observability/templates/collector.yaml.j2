@@ -39,8 +39,10 @@ data:
         # The 5m default drops idle metrics, so counter panels flicker to "No data" between
         # sessions.
         metric_expiration: 168h
-        resource_to_telemetry_conversion:
-          enabled: true
+        # Every resource attribute becomes a label: the AI boards, `probe.py claude-spend` and the
+        # fan-out reads filter on service_name, os_version, session_kind and fanout_*.
+        resource_constant_labels:
+          included: ["*"]
       otlp_http/loki:
         # Loki 3.x native OTLP ingest; the exporter appends /v1/logs.
         endpoint: http://loki:3100/otlp
