@@ -5,7 +5,7 @@ the trim's and the B2 accounting's evidence and liveness — live in longhorn_cr
 under the same contract. Check 11, the weekly
 volumes a RecurringJob skipped, lives in longhorn_skipped_volumes_logic.py. Check 12, k3s's
 S3 etcd snapshots, lives in longhorn_etcd_s3_logic.py. Split from
-the I/O shell (host-side kubectl reads, stamp-file reads) the same way configarr_health_logic.py is: this
+the I/O shell (host-side kubectl reads, stamp-file reads): this
 stays stdlib-only, takes every clock reading and file read as an argument, and is unit-testable
 without a cluster. `now_s` is always injected rather than read from `time.time()` here, so a test
 can pin it.

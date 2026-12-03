@@ -10,8 +10,8 @@ each moved role's top-level templates with those values, and fails when a Config
 holds a sentinel. Key names are plaintext in the encrypted file, so it decrypts nothing. It
 reads only ConfigMaps: a role's Secrets carry secret values by design.
 
-Each H2 family PR that moves a role's cron adds that role to `MOVED_ROLES`: configarr at
-H2.5b, then crowdsec at H2.4b and H2.4c, janitorr at H2.5c and qbittorrent at H2.5d.
+Each H2 family PR that moves a role's cron adds that role to `MOVED_ROLES`: crowdsec at H2.4b
+and H2.4c, and qbittorrent at H2.5d.
 
 Run: uv run pytest tests/k8s/flux/test_no_secret_in_a_moved_jobs_configmap.py
 """
@@ -24,7 +24,7 @@ from lib import yaml_fast
 from secrets_mgmt.rotation_tools import sops_names
 
 # Only qbittorrent keeps a push Secret.
-MOVED_ROLES = ("configarr", "crowdsec", "janitorr", "qbittorrent")
+MOVED_ROLES = ("crowdsec", "qbittorrent")
 
 # The second half is the positive control: that key's sentinel must reach that render.
 SECRET_ROLES = {
@@ -76,12 +76,9 @@ def moved_configmap_renders() -> dict[tuple[str, str], str]:
 
 
 def test_the_render_reaches_the_known_configmaps() -> None:
-    """The named members: configarr's and janitorr's health reader code, staged at H2.5b and
-    H2.5c, crowdsec's sidecar jobs, staged at H2.4b, and qbittorrent's prefs check, staged at
-    H2.5d."""
-    assert ("configarr", "health-configmap.yaml.j2") in moved_configmap_renders()
+    """The named members: crowdsec's sidecar jobs, staged at H2.4b, and qbittorrent's prefs
+    check, staged at H2.5d."""
     assert ("crowdsec", "jobs-configmap.yaml.j2") in moved_configmap_renders()
-    assert ("janitorr", "health-configmap.yaml.j2") in moved_configmap_renders()
     assert ("qbittorrent", "prefs-check-configmap.yaml.j2") in moved_configmap_renders()
     assert len(sentinels()) >= 100
 

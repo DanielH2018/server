@@ -1,22 +1,14 @@
-# The five check producers that run in pods: the crowdsec-jobs sidecar's three jobs, and the
-# configarr-health and janitorr-health CronJobs. Plain YAML, never Jinja: prometheus-rules.yaml.j2
-# carries this file verbatim. The design is docs/archive/monitoring/m6-retire-kuma.md,
-# batch B6b. A pod exports its verdict through a metrics endpoint rather than a textfile or a
-# Pushgateway.
+# The check producers that run in pods: the crowdsec-jobs sidecar's three jobs, and configarr's
+# sync Jobs. Plain YAML, never Jinja: prometheus-rules.yaml.j2 carries this file verbatim. The
+# design is docs/archive/monitoring/m6-retire-kuma.md, batch B6b.
 #
 # TWO SOURCES.
 # - The sidecar serves `homelab_check_*` on the `crowdsec-jobs` scrape job, the series shape of
 #   monitor-bridge's check exporter (bridge-exporter.yaml). The job's tag is the `check` label.
-# - A CronJob patches its verdict onto a ConfigMap it owns, and kube-state-metrics exports the
-#   `homelab/check-verdict` annotation as the label `annotation_homelab_check_verdict` of
-#   `kube_configmap_annotations`. An annotation is a label, so a rule can match it but cannot
-#   compare it with the clock. Freshness comes from `kube_cronjob_status_last_successful_time`,
-#   which only moves when a run exits 0, and the reader exits 1 when its export fails.
+# - configarr's Jobs are judged from kube-state-metrics' `kube_job_status_*` series.
 #
-# THE LITERALS. Each age limit is three periods of its producer's schedule (the sidecar exports
-# its own limit as `homelab_check_deadline_seconds`). tests/services/
-# test_pod_producer_rule_literals.py pins the two CronJob limits and the ConfigMap names to the
-# roles' defaults (M1 convention 1).
+# THE LITERALS. tests/services/alert_rules/test_pod_producer_rule_literals.py pins configarr's
+# age limit and Job-name pattern to the role (M1 convention 1).
 #
 # NO `for:` ON A FAILED RULE. A run that fails is a verdict, not a sample. The stale and absent rules hold 5m or 10m, because a
 # restart or a rolled kube-state-metrics leaves a gap that is not a fault.
@@ -92,70 +84,62 @@ groups:
             prometheus.yml and the three crowdsec sidecar verdicts are UNMONITORED, which is not
             the same as healthy.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#crowdsecjobsexporterabsent
-      # The reader patches `homelab/check-verdict` to `up` or `down` each run; the series keeps its
-      # last value, so the NotReporting rules measure the run clock.
+      # configarr's runs are the CronJob controller's `configarr-<minutes>` Jobs and the Flux gate
+      # Job `configarr-deploy-gate-<digest8>`; both perform the sync. kube-state-metrics exports
+      # no Job labels, so the rules select by name. A running Job has neither outcome and is
+      # left out. No `for:`: the newest finished run failing is a verdict.
       - alert: ConfigarrSyncFailed
-        expr: >-
-          kube_configmap_annotations{namespace="homelab", configmap="configarr-health-verdict", annotation_homelab_check_verdict="down"} == 1
+        expr: |
+          (
+              max(
+                kube_job_status_start_time{namespace="homelab", job_name=~"configarr-([0-9]+|deploy-gate-[0-9a-f]{8})"}
+                and on (namespace, job_name)
+                (kube_job_status_failed{namespace="homelab", job_name=~"configarr-([0-9]+|deploy-gate-[0-9a-f]{8})"} > 0)
+              )
+            >
+              max(
+                kube_job_status_start_time{namespace="homelab", job_name=~"configarr-([0-9]+|deploy-gate-[0-9a-f]{8})"}
+                and on (namespace, job_name)
+                (kube_job_status_succeeded{namespace="homelab", job_name=~"configarr-([0-9]+|deploy-gate-[0-9a-f]{8})"} > 0)
+              )
+          )
+          or
+          (
+              max(
+                kube_job_status_start_time{namespace="homelab", job_name=~"configarr-([0-9]+|deploy-gate-[0-9a-f]{8})"}
+                and on (namespace, job_name)
+                (kube_job_status_failed{namespace="homelab", job_name=~"configarr-([0-9]+|deploy-gate-[0-9a-f]{8})"} > 0)
+              )
+            unless on ()
+              (kube_job_status_succeeded{namespace="homelab", job_name=~"configarr-([0-9]+|deploy-gate-[0-9a-f]{8})"} > 0)
+          )
         labels:
           severity: warning
           service: configarr
         annotations:
-          summary: 'configarr: the last sync is stale, failed or logged an error.'
+          summary: 'configarr: the newest finished sync failed.'
           description: >-
-            The configarr-health reader judged the newest configarr Job down: older than 26
-            hours, exited non-zero, logged an error-level line, or its pod logs are gone. Read
-            the annotation `homelab/check-message` on the configarr-health-verdict ConfigMap, then
-            `kubectl -n homelab logs job/<newest Job>`.
-      - alert: JanitorrErrorsFound
-        expr: >-
-          kube_configmap_annotations{namespace="homelab", configmap="janitorr-health-verdict", annotation_homelab_check_verdict="down"} == 1
-        labels:
-          severity: warning
-          service: janitorr
-        annotations:
-          summary: 'janitorr: logged a scheduled-task error in the last 12 hours.'
-          description: >-
-            The janitorr-health reader counted at least one "Unexpected error occurred in
-            scheduled task" line in the janitorr pod log over its window, or could not read the
-            pod. Read the annotation `homelab/check-message` on the janitorr-health-verdict
-            ConfigMap, then `kubectl -n homelab logs deploy/janitorr`.
-      # 1800s is three periods of the `*/10` schedule. The second arm is a CronJob that never
-      # succeeded or is gone;
+            The newest finished configarr Job, scheduled or the Flux gate run, failed. Read
+            `kubectl -n homelab get jobs` for the newest configarr Job, then `kubectl -n homelab
+            logs job/<that Job>`.
+      # 93600s is configarr_k8s_max_age_hours (26h): a daily 04:30 sync that skips one night goes
+      # red. Only a succeeded Job has a completion time. The absent arm is no succeeded Job left;
       # `unless` leaves a dead kube-state-metrics to ScrapeTargetDown.
-      - alert: ConfigarrHealthNotReporting
+      - alert: ConfigarrSyncStale
         expr: |
           (
-              time() - kube_cronjob_status_last_successful_time{namespace="homelab", cronjob="configarr-health"} > 1800
+              time() - max(kube_job_status_completion_time{namespace="homelab", job_name=~"configarr-([0-9]+|deploy-gate-[0-9a-f]{8})"}) > 93600
             or
-              absent_over_time(kube_cronjob_status_last_successful_time{namespace="homelab", cronjob="configarr-health"}[30m])
+              absent_over_time(kube_job_status_completion_time{namespace="homelab", job_name=~"configarr-([0-9]+|deploy-gate-[0-9a-f]{8})"}[30m])
           )
           unless on () (up{job="kube-state-metrics"} == 0)
-        for: 5m
+        for: 10m
         labels:
           severity: warning
           service: configarr
         annotations:
-          summary: 'configarr: the configarr-health CronJob has not succeeded in 30 minutes.'
+          summary: 'configarr: no sync has succeeded in 26 hours.'
           description: >-
-            The configarr-health CronJob has no successful run newer than three periods, so
-            nothing watches the configarr sync. Read `kubectl -n homelab get jobs` for its newest
-            Job and that Job's logs. An export failure ends the run with exit 1.
-      - alert: JanitorrHealthNotReporting
-        expr: |
-          (
-              time() - kube_cronjob_status_last_successful_time{namespace="homelab", cronjob="janitorr-health"} > 1800
-            or
-              absent_over_time(kube_cronjob_status_last_successful_time{namespace="homelab", cronjob="janitorr-health"}[30m])
-          )
-          unless on () (up{job="kube-state-metrics"} == 0)
-        for: 5m
-        labels:
-          severity: warning
-          service: janitorr
-        annotations:
-          summary: 'janitorr: the janitorr-health CronJob has not succeeded in 30 minutes.'
-          description: >-
-            The janitorr-health CronJob has no successful run newer than three periods, so
-            nothing watches janitorr's scheduled tasks. Read `kubectl -n homelab get jobs` for
-            its newest Job and that Job's logs. An export failure ends the run with exit 1.
+            No configarr Job has succeeded in 26 hours, so the CronJob is suspended, not
+            scheduling, or every recent run failed. Read `kubectl -n homelab get cronjob
+            configarr` and `kubectl -n homelab get jobs`.

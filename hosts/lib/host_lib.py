@@ -3,8 +3,7 @@
 
 Used by the host components (checkout_sync.py, the builder, deploy_ui.py, renovate_notify.py,
 the renovate agent, the triage poller and runner, the fake-remux scripts), by the repo's own
-tools (land_lib, promote_lib, longhorn_reap_lib, longhorn_lib) and by the
-janitorr and configarr health checks. A host component's package ships a copy beside its
+tools (land_lib, promote_lib, longhorn_reap_lib, longhorn_lib). A host component's package ships a copy beside its
 script (a ``lib:`` entry in its ``component.yml``), and the script does a
 ``sys.path.insert(0, <own dir>)`` so ``from host_lib import ...`` resolves that copy. Single source of truth for helpers that had drifted between
 scripts: the Cloudflare-1010 User-Agent on the Discord POST and its length cap, the
@@ -514,11 +513,6 @@ def kubectl_runner(
     binary: str, namespace: str, timeout: int
 ) -> Callable[..., tuple[int, str]]:
     """Return a `kubectl(*args) -> (rc, output)` bound to one binary, namespace and timeout.
-
-    janitorr_health.py and configarr_health.py each carried a byte-identical copy of this,
-    differing only in their env-var prefix. Two copies of a subprocess wrapper drift where it
-    matters least visibly — in which failures they distinguish — so this is the single source,
-    the same reasoning that put the Discord POST and the atomic write here.
 
     `output` is stdout on success and stderr on failure, so a caller can report the reason
     without branching. The two failure codes are distinct from anything kubectl returns, which

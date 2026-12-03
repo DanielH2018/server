@@ -60,7 +60,7 @@ CRITICAL_RECEIVERS = ["discord", "email"]
 ROUTED = [
     (
         "bridge-exporter.yaml",
-        24,
+        25,
         {
             "WANUnreachable",
             "DiscordDeliveryFailing",
@@ -121,7 +121,7 @@ ROUTED = [
     ("pi-checks.yaml", 8, {"PiSdHealthFailed", "PiSdHealthNotReporting"}),
     (
         "pod-producers.yaml",
-        9,
+        7,
         {
             "CrowdSecAppSecVerifyFailed",
             "CrowdSecJobStale",
