@@ -35,7 +35,7 @@ from pathlib import Path
 from deploy_tools.land_lib import line, next_grant, serial_lock, slots, turn
 from deploy_tools.land_lib.core import queue_machine
 from deploy_tools.land_lib.core.landing_state import State
-from deploy_tools.land_lib.outcome import HINTS, NEXT_LABELS, Next
+from deploy_tools.land_lib.outcome import HINTS, NEXT_LABELS, PROMOTION_CAUSES, Next
 from deploy_tools.land_lib.transitions import Progress
 
 # A record is a few hundred bytes; a larger file is not one.
@@ -570,6 +570,9 @@ class Status:
         stages: The pipeline's stages, each with its states and their labels.
         verdicts: Each verdict's tone and hint, by its name.
         next: Each `next` action of `LAND-RESULT:`, by its name.
+        promotion_causes: The causes, as an `ended` row names them, of a landing whose one
+            open action is the promotion of its green merge commit (`outcome.PROMOTION_CAUSES`).
+            A row whose cause is not listed, "" included, says nothing about promotion.
     """
 
     landings: tuple[Landing, ...]
@@ -579,6 +582,7 @@ class Status:
     stages: tuple[Lane, ...]
     verdicts: dict[str, Hint]
     next: dict[str, NextAction]
+    promotion_causes: tuple[str, ...]
 
 
 def read(lock_dir: Path, hostname: str, now: float) -> Status:
@@ -603,6 +607,7 @@ def read(lock_dir: Path, hostname: str, now: float) -> Status:
         stages=stages(),
         verdicts={v: Hint(*hint) for v, hint in HINTS.items()},
         next={n: NextAction(text, n is Next.DONE) for n, text in NEXT_LABELS.items()},
+        promotion_causes=tuple(sorted(PROMOTION_CAUSES)),
     )
 
 
