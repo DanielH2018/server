@@ -56,13 +56,17 @@
                             API key through `<APP>__AUTH__APIKEY`. sonarr and radarr keep the
                             key their config.xml already holds; a fresh lidarr would otherwise
                             mint one the SOPS copy does not match.
+    mediacover_dest         lidarr alone: the directory under the `media-data` root that holds
+                            `/config/MediaCover`, so the covers stay out of the config claim's
+                            B2 backups. `relocate-dir.yml.j2` moves an existing copy there.
 #}
 {% from 'container-resources.yml.j2' import container_resources with context %}
 {% from 'security-context.yml.j2' import hardened_security_context with context %}
 {% from 'exportarr.yml.j2' import exportarr with context %}
 {% from 'workload-shell.yml.j2' import spec_shell, pod_shell with context %}
 {% from 'lsio-env.yml.j2' import lsio_env with context %}
-{% macro arr_deployment(app, image, port, rollout_timeout, log_level, log_rotate, docker_mods, config_claim, media_claim, exportarr_image, cpu_limit, mem_limit, cpu_request, mem_request, root_folder=none, additional_metrics=false, api_key_secret=none) -%}
+{% from 'relocate-dir.yml.j2' import relocate_dir_init with context %}
+{% macro arr_deployment(app, image, port, rollout_timeout, log_level, log_rotate, docker_mods, config_claim, media_claim, exportarr_image, cpu_limit, mem_limit, cpu_request, mem_request, root_folder=none, additional_metrics=false, api_key_secret=none, mediacover_dest=none) -%}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -90,6 +94,10 @@ spec:
       # No fsGroup: the LSIO image chowns /config itself on startup, and an fsGroup here would
       # make the kubelet recursively chown the 19 G media volume on every mount.
 {{ pod_shell('homelab-standard') }}
+{% if mediacover_dest %}
+      initContainers:
+{{ relocate_dir_init('relocate-mediacover', image, app ~ '-config', '/config/MediaCover', 'media', mediacover_dest) }}
+{% endif %}
       containers:
         - name: {{ app }}
           image: {{ image }}
@@ -124,6 +132,11 @@ spec:
             # library still loads, the UI still works, and every import silently fails.
             - name: media
               mountPath: /data
+{% if mediacover_dest %}
+            - name: media
+              mountPath: /config/MediaCover
+              subPath: {{ mediacover_dest }}
+{% endif %}
           startupProbe:
             # DOCKER_MODS install runs before {{ app }} serves /ping, and the striptracks mod's
             # payload is set upstream, not pinned here, so it can grow past the liveness window
