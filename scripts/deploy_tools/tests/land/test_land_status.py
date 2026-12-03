@@ -444,6 +444,12 @@ def test_an_ended_row_carries_its_cause_tags_and_next_action_is_clean(
     )
 
 
+def test_status_names_the_causes_a_later_promotion_finishes_and_not_ci_red_is_flagged(
+    lock_dir,
+):
+    assert _printed(lock_dir)["promotion_causes"] == ["promote-held", "promote-timeout"]
+
+
 def test_a_record_written_without_cause_tags_or_next_reads_as_none_is_flagged(
     lock_dir, records
 ):
