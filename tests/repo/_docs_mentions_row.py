@@ -65,10 +65,6 @@ DOCS_MENTIONS_RESOLVE = Census(
     must_find=frozenset({"CLAUDE.md"}),
     allow=MappingProxyType(
         {
-            "k8s/roles/autofix-bridge/files/autofix.py": _REPOINT
-            + "restarts autofix-bridge.",
-            "k8s/roles/blackbox-exporter/files/blackbox.yml": _REPOINT
-            + "restarts blackbox-exporter.",
             "k8s/roles/crowdsec/files/crowdsec_verify.py": _REPOINT
             + "restarts crowdsec and re-runs crowdsec-verify.",
             "k8s/roles/crowdsec/templates/deployment.yaml.j2": _REPOINT
