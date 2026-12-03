@@ -176,11 +176,16 @@ the cached PR title.
   card, and the card of the `next` holder names the landing whose run it is stacked behind. A
   state no stage names gets a lane of its own, by its raw name
   (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_the_pipeline_shows_each_landing_in_its_stage_with_the_pair_overlapping_is_clean`).
+  A lane names the states that hold no landing on one line, `empty: …`, so it is as tall
+  as its cards. The ended lane shows its newest five cards and one control that shows them
+  all, kept per browser in `localStorage` under `deploy-ui:pipeline`
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_the_ended_lane_shows_its_newest_five_and_offers_the_rest_is_clean`).
   A landing that ended within `ENDED_SHOWN_S` shows in the ended lane, coloured by the tone
   `scripts/deploy_tools/land_lib/outcome.py:HINTS` gives its verdict; `/api/inflight` carries
   them as `ended`
   (`hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_a_landing_that_ended_in_the_last_hour_shows_toned_by_its_verdict_is_clean`).
-- **The CI jobs in flight** show as a gauge of `queue_machine.JOB_CAP`, and the daemon makes
+- **The CI jobs queued or running** show as a gauge of `queue_machine.JOB_CAP`, labelled so
+  because a count past the cap is jobs waiting in GitHub's queue, and the daemon makes
   no GitHub call for them. A landing that asks for the `next` grant counts the jobs
   (`scripts/deploy_tools/land_lib/next_grant.py:jobs_in_flight`) and writes the count beside
   the line as `jobs.<uid>`. The file's mtime is when the count was read
@@ -331,6 +336,13 @@ selection:
   (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_stage_filter_keeps_only_that_stages_rows_is_clean`).
   A host toggle keeps the rows whose batch ran on that host, or the rows with no batch
   (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_host_filter_keeps_that_hosts_batches_or_the_rows_with_none_is_clean`).
+  `/api/changes` names the hosts the daemon reads batches from as `hosts`, and the page draws
+  a toggle for each, with or without a row
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_the_changes_payload_names_the_host_the_daemon_reads_batches_from_is_clean`).
+- A row whose landing ended and needs nothing more carries `finished`, and the table leaves
+  it out until the count line's `show` control or a toggle on its own stage asks for it
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_finished_change_shows_only_when_asked_for_is_flagged`).
+  The count line says how many finished rows are hidden.
 - The text box matches the PR number, the title and the batch id, ignoring case
   (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_text_filter_matches_pr_number_title_and_batch_id_is_clean`).
 - A click on the *change*, *stage* or *in state* header sorts by it, and a second click

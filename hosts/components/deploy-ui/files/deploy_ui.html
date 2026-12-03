@@ -94,9 +94,15 @@ const queueWord=l=>l.alive===false?'<span class="unavail">died</span>':l.alive==
 function gauges(t,holder){const lock=(name,held,pr)=>`<div class="gauge${held?' on':''}"><span class="mute">${name}</span><b>${held?(pr?prLink(pr):'held'):'free'}</b></div>`;
   return `<div class="gauges">${lock('landing turn',t.turn_held,holder&&holder.pr)}${lock('next grant',t.next.held,t.next.pr)}${lock('serial lock',t.serial.held,t.serial.pr)}<div class="gauge${t.slots.used?' on':''}"><span class="mute">slots</span>${capped(t.slots.used,t.slots.of,'in use')}${capMeter(t.slots.used,t.slots.of)}</div>${jobsGauge(t.jobs)}</div>`;}
 // The CI jobs a landing asking for the next grant last counted; it writes no count while none asks.
-const jobsGauge=j=>`<div class="gauge${j&&!j.stale&&j.running?' on':''}"><span class="mute">CI jobs</span>${j?capped(j.running,j.of,'in flight',j.stale?' <span class="warn-text">stale</span>':''):'<b>not counted</b>'}${j?capMeter(j.running,j.of):''}</div>`;
+const jobsGauge=j=>`<div class="gauge${j&&!j.stale&&j.running?' on':''}"><span class="mute">CI, queued or running</span>${j?capped(j.running,j.of,'jobs',j.stale?' <span class="warn-text">stale</span>':''):'<b>not counted</b>'}${j?capMeter(j.running,j.of):''}</div>`;
 // One lane per stage the daemon sends, one row per state, a card per landing in that state. The
 // holder's batch members show inside its card's group; a state no stage names gets a lane.
+// How many ended cards the lane shows is a per-browser preference, kept and guarded like FIN_KEY's.
+const PIPE_SHOWN=5,PIPE_KEY='deploy-ui:pipeline';
+let pipe={all:false},lastInflight=null;
+try{pipe.all=JSON.parse(localStorage.getItem(PIPE_KEY)||'{}').all===true;}catch(e){}
+function setPipe(all){pipe.all=all;try{localStorage.setItem(PIPE_KEY,JSON.stringify(pipe));}catch(e){}
+  if(lastInflight)document.getElementById('inflight').innerHTML=inflight(lastInflight);}
 function pipeline(b){if(!b.turn)return '';const live=b.landings,t=b.turn,holder=live.find(l=>l.alive&&l.queue==='turn');
   const inBatch=l=>!!(t.batch&&holder&&l.pr!==holder.pr&&t.batch.prs.includes(l.pr));
   const staged=new Set(b.stages.flatMap(s=>s.states.map(x=>x.state)));
@@ -107,9 +113,14 @@ function pipeline(b){if(!b.turn)return '';const live=b.landings,t=b.turn,holder=
     return `<div class="card ${cls}">${prLink(l.pr)}${l.title?` <span class="mute">${esc(l.title)}</span>`:''}<br><span class="mute">${esc(l.host)} · ${dur(l.in_state_s)}</span>${prog(l.progress)+why(l.reason)}<br>${inBatch(l)?esc(l.label)+' · ':''}${queueWord(l)}${behind}</div>`;};
   const ended=e=>`<div class="card tone-${esc(e.tone)}">${prLink(e.pr)}${e.title?` <span class="mute">${esc(e.title)}</span>`:''}<br><span class="chip tone-${esc(e.tone)}">${esc(e.verdict)}</span> <span class="mute">${esc(e.host)} · ${dur(e.ended_s)} ago</span></div>`;
   const group=l=>holder&&l.pr===holder.pr&&t.batch?`<div class="batch"><span class="mute">batch ${t.batch.prs.map(prLink).join(' ')}</span>${card(l)}${live.filter(inBatch).map(card).join('')}</div>`:card(l);
-  const row=s=>{const c=live.filter(l=>l.state===s.state&&!inBatch(l)).map(group).join('')+b.ended.filter(e=>e.state===s.state).map(ended).join('');
-    return `<div class="st${c?' busy':''}">${esc(s.label)}</div>${c}`;};
-  return gauges(t,holder)+'<div class="pipe">'+lanes.map(n=>`<div class="lane"><h3>${esc(n.name)}</h3>${n.states.map(row).join('')}</div>`).join('')+'</div>';}
+  const endedIn=s=>{const e=b.ended.filter(x=>x.state===s.state),more=e.length>PIPE_SHOWN;
+    return (pipe.all?e:e.slice(0,PIPE_SHOWN)).map(ended).join('')+(more?`<button class="link" onclick="setPipe(${!pipe.all})">${pipe.all?'show the latest '+PIPE_SHOWN:'show all '+e.length}</button>`:'');};
+  const row=s=>{const c=live.filter(l=>l.state===s.state&&!inBatch(l)).map(group).join('')+endedIn(s);
+    return c?`<div class="st busy">${esc(s.label)}</div>${c}`:'';};
+  // The states that hold no landing read as one line, so a lane is as tall as its cards.
+  const lane=n=>{const empty=n.states.filter(s=>!row(s)).map(s=>esc(s.label));
+    return `<div class="lane"><h3>${esc(n.name)}</h3>${n.states.map(row).join('')}${empty.length?`<div class="st">empty: ${empty.join(' · ')}</div>`:''}</div>`;};
+  return gauges(t,holder)+'<div class="pipe">'+lanes.map(lane).join('')+'</div>';}
 // The rows come in the daemon's queue order: the turn's holder, the waiting in order, the rest.
 function queue(b){const q=b.landings;const run=pr=>b.runs.find(r=>r.kind==='land'&&r.pr===pr&&r.log);
   const head=(b.landings_unavailable?`<p class="unavail">unavailable: ${esc(b.landings_unavailable)}</p>`:'')+(b.landings_lagging?`<p class="mute">${esc(b.landings_lagging)}</p>`:'')+pipeline(b);
@@ -117,7 +128,7 @@ function queue(b){const q=b.landings;const run=pr=>b.runs.find(r=>r.kind==='land
   return head+'<table><tr><th>PR</th><th>queue</th><th>state</th><th>in state</th><th></th></tr>'+q.map(l=>{const r=run(l.pr);
     const path=l.history.map(h=>h.label).join(' → ');
     return `<tr><td class="w">${prLink(l.pr)}${l.title?`<br><span class="mute">${esc(l.title)}</span>`:''}<br><span class="mute">${esc(l.host)}</span></td><td class="t">${queueWord(l)}</td><td class="at"><b>${esc(l.label)}</b>${prog(l.progress)+why(l.reason)}${path?`<div class="latest" title="${esc(path)}">${esc(path)}</div>`:''}</td><td class="t" data-l="in state">${dur(l.in_state_s)}</td><td>${r?`<button onclick="openLog('${esc(base(r.log))}')">log</button>`:''}</td></tr>`;}).join('')+'</table>';}
-function inflight(b){const held=b.runs.filter(r=>r.locks.length);running=new Set(b.runs.filter(r=>r.log).map(r=>base(r.log)));
+function inflight(b){lastInflight=b;const held=b.runs.filter(r=>r.locks.length);running=new Set(b.runs.filter(r=>r.log).map(r=>base(r.log)));
   landRuns=b.runs.filter(r=>r.kind==='land'&&r.log).map(r=>({name:base(r.log),pr:r.pr,title:r.title}));renderTabs();
   let s=queue(b)+'<h2>Locks, landings and deploys in flight</h2>'+`<p>Locks:${!b.locks_watched.length?'<span class="unavail">no lock files found</span>':held.length?held.map(r=>`<code>${esc(r.locks.join(' '))}</code> pid ${r.pid}, ${dur(r.elapsed_s)}`).join('; '):`<span class="clear">free</span> <span class="mute">(${b.locks_watched.length} watched)</span>`}</p>`;
   if(!b.runs.length)return s+'<p class="mute">nothing in flight</p>';
@@ -144,13 +155,14 @@ const CHG_SORTS={stage:(c,stages)=>stages.includes(c.stage)?stages.indexOf(c.sta
 const hostOf=c=>c.batch?c.batch.host:'';
 const strings=v=>Array.isArray(v)?v.filter(x=>typeof x==='string'):[];
 function readChg(raw){let s={};try{s=JSON.parse(raw||'{}')||{};}catch(e){}
-  return {stages:strings(s.stages),hosts:strings(s.hosts),text:typeof s.text==='string'?s.text:'',sort:Object.hasOwn(CHG_SORTS,s.sort)?s.sort:'',desc:s.desc===true};}
+  return {stages:strings(s.stages),hosts:strings(s.hosts),text:typeof s.text==='string'?s.text:'',sort:Object.hasOwn(CHG_SORTS,s.sort)?s.sort:'',desc:s.desc===true,finished:s.finished===true};}
 let chg=readChg(null),lastChanges=null;
 try{chg=readChg(localStorage.getItem(CHG_KEY));}catch(e){}
 document.getElementById('chgText').value=chg.text;
 // A stage the server no longer sends is dropped from the filter; with no filter and no sort the rows keep the server's order.
+// A finished row shows only when asked for, by the toggle or by a filter on its own stage.
 function viewChanges(rows,stages,sel){const want=sel.stages.filter(s=>stages.includes(s)),q=sel.text.trim().toLowerCase();
-  const shown=rows.filter(c=>(!want.length||want.includes(c.stage))&&(!sel.hosts.length||sel.hosts.includes(hostOf(c)))
+  const shown=rows.filter(c=>(!c.finished||sel.finished||want.includes(c.stage))&&(!want.length||want.includes(c.stage))&&(!sel.hosts.length||sel.hosts.includes(hostOf(c)))
     &&(!q||[c.pr,c.title,c.batch?c.batch.id:''].some(v=>String(v).toLowerCase().includes(q))));
   const key=CHG_SORTS[sel.sort];if(!key)return shown;const dir=sel.desc?-1:1;
   return shown.map(c=>[c,key(c,stages)]).sort(([,a],[,b])=>a==null||b==null?(a==null)-(b==null):dir*(a<b?-1:a>b?1:0)).map(([c])=>c);}
@@ -168,12 +180,13 @@ let chgRead=false;
 function changes(b){lastChanges=b;chgRead=true;document.getElementById('attention').innerHTML=attention(b.changes);const notes=['prs','landings','batches'].map(k=>b[k+'_unavailable']?`<p class="unavail">${k} unavailable: ${esc(b[k+'_unavailable'])}</p>`:'').join('')
     +['landings','batches'].map(k=>b[k+'_lagging']?`<p class="mute">${k}: ${esc(b[k+'_lagging'])}</p>`:'').join('');
   if(!b.changes.length)return notes+'<p class="mute">no open changes</p>';
-  const rows=viewChanges(b.changes,b.stages,chg),hosts=[...new Set([...b.changes.map(hostOf),...chg.hosts])].sort();
+  const rows=viewChanges(b.changes,b.stages,chg),hosts=[...new Set(['',...(b.hosts||[]),...b.changes.map(hostOf),...chg.hosts])].sort();
+  const hid=b.changes.filter(c=>c.finished).length;
   const toggle=(field,v,label)=>`<button class="tab${chg[field].includes(v)?' on':''}" data-v="${esc(v)}" onclick="toggleChg('${field}',this.dataset.v)">${esc(label)}</button>`;
   const th=(k,label)=>`<th class="sort" onclick="sortChg('${k}')">${label}${chg.sort===k?(chg.desc?' &#9660;':' &#9650;'):''}</th>`;
   const set=chg.stages.length||chg.hosts.length||chg.text||chg.sort;
   const bar=`<div class="tabs"><span class="mute">stage</span>${b.stages.map(s=>toggle('stages',s,s)).join('')}<span class="mute">host</span>${hosts.map(h=>toggle('hosts',h,h||'no batch')).join('')}</div>`
-    +`<p class="mute">${rows.length} of ${b.changes.length} shown${set?' <button class="link" onclick="clearChg()">clear filters and sort</button>':''}</p>`;
+    +`<p class="mute">${rows.length} of ${b.changes.length} shown${hid?` · ${chg.finished?'':hid+' finished hidden '}<button class="link" onclick="setChg({finished:${!chg.finished}})">${chg.finished?'hide the '+hid+' finished':'show'}</button>`:''}${set?' <button class="link" onclick="clearChg()">clear filters and sort</button>':''}</p>`;
   return notes+bar+`<table><tr>${th('change','change')}${th('stage','stage')}<th>state</th>${th('in_state','in state')}<th>waits on</th><th>batch</th></tr>`+rows.map(c=>`<tr><td class="w">${c.pr?prLink(c.pr):'batch '+esc(c.batch.id)}${c.title?`<br><span class="mute">${esc(c.title)}</span>`:''}</td><td class="t">${esc(c.stage)}</td><td>${stateWord(c)}</td><td class="t">${c.in_state_s==null?'':dur(c.in_state_s)}</td><td data-l="waits on">${esc(c.waits_on)}</td><td data-l="batch">${c.batch?`${esc(c.batch.id)}<br><span class="mute">${esc(c.batch.host)}${c.batch.state?' · '+esc(c.batch.state):''}</span>`:''}</td></tr>`).join('')+'</table>';}
 function prs(b){if(!b.prs.length)return '<p class="mute">no open PRs</p>';
   return '<table><tr><th>#</th><th>title</th><th>CI</th><th></th></tr>'+b.prs.map(p=>`<tr><td>${prLink(p.number)}</td><td class="w">${esc(p.title)}${p.draft?' <span class="mute">draft</span>':''}<br><span class="mute">${esc(p.branch)}</span></td><td data-l="CI">${p.ci}</td><td><button onclick="{const s=prompt('--since SHA (master before the merge)');if(s)post('/api/land',{pr:'${p.number}',since:s})}">land</button></td></tr>`).join('')+'</table>';}
