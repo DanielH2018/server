@@ -330,6 +330,7 @@ def test_a_stale_landing_before_the_merge_reruns_from_a_fresh_checkout(land_run)
     [rerun] = [c for c in calls if c[0] == "fresh_landing"]
     assert rerun[1][1] == [*_BEFORE_MERGE, "--pr", "999"]
     assert rerun[2]["turn_fd"] is None
+    assert isinstance(rerun[2]["pr_lock"], pr_lock.Held)
     assert "turn_wait" not in rerun[2]["parent"]
     assert rc == 75
     # The fresh checkout's landing merges, prints the verdict and writes the annotation.

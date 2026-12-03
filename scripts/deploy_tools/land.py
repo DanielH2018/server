@@ -234,7 +234,7 @@ def main(
     if isinstance(lock, pr_lock.Holder):
         return _refuse_second(opts, tools, lock)
     if opts.fresh:
-        landing = functools.partial(_land_fresh, opts.primary, tools, child)
+        landing = functools.partial(_land_fresh, opts.primary, tools, child, lock)
     else:
         landing = functools.partial(_land, opts, tools, classifier, child, lock)
     try:
@@ -359,10 +359,15 @@ def _detached(
     return 0
 
 
-def _land_fresh(primary: Path, tools: Tools, argv: list[str]) -> int:
-    """`--fresh`: the fresh checkout's landing's exit code, or 1 when none started."""
+def _land_fresh(
+    primary: Path, tools: Tools, argv: list[str], lock: pr_lock.Held | None
+) -> int:
+    """`--fresh`: the fresh checkout's landing's exit code, or 1 when none started.
+
+    That landing adopts `lock`, the PR lock this process holds (`pr_lock.take`).
+    """
     try:
-        return tools.fresh_landing(primary, argv)
+        return tools.fresh_landing(primary, argv, pr_lock=lock)
     except fresh.CheckoutFailed as failed:
         print(f"land: {failed}; nothing was landed", file=sys.stderr)
         return 1
@@ -385,9 +390,10 @@ def _land(
     A landing that hands its turn over (`turn.HandOver`) runs `child`, its own arguments,
     from a fresh checkout the same way, and that landing inherits the turn. So does a landing
     that finds its code older than master's before the merge (`fresh.LandFresh`), with no
-    turn to pass. Each fresh checkout's landing starts its ledger from this one's
-    (`fresh.inherit_ledger`), so its line counts this landing's time and waits too. Its merge
-    budgets still count from its own start.
+    turn to pass. Either landing adopts `lock`, so it reads whether the lock's ssh session
+    ended before its merge (`pr_lock.keep`). Each fresh checkout's landing starts its ledger
+    from this one's (`fresh.inherit_ledger`), so its line counts this landing's time and waits
+    too. Its merge budgets still count from its own start.
     """
     _prepare_stdio()
     ln = Landing(opts, tools, classifier)
@@ -432,6 +438,7 @@ def _land(
                 child,
                 fd,
                 parent=fresh.parent_ledger(ln.ledger, tools.clock()),
+                pr_lock=lock,
             )
             graded_here = False
         except fresh.CheckoutFailed as failed:

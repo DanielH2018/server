@@ -284,6 +284,8 @@ legacy:
     when: not claude_code_dotfiles_mirror_enabled
   - path: /var/lib/node-exporter-textfile/claude-weekly-summary.prom
     when: not claude_code_weekly_summary_enabled
+  - path: /var/lib/node-exporter-textfile/homelab_triage_unrouted.prom
+    when: not (claude_code_agent_user_enabled and claude_code_triage_enabled)
 lines:
   # Every ssh session of the operator starts in zsh, which inherits sshd's oom_score_adj of 0,
   # below every pod's. The desktop app's sessions start from a non-login `ssh host cmd`, which
