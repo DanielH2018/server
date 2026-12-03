@@ -58,7 +58,8 @@ Three conventions hold across all of them:
   own configuration
   (`k8s/roles/monitor-bridge/tests/check_bodies/test_check_domain_registration.py::test_an_empty_url_disables_the_check_without_a_read`).
 - An unreachable source pages through `k8s/roles/monitor-bridge/files/check.py:_evaluate` unless
-  the check names a streak.
+  the check names a streak or fails open at a `DECIDED:` marker, as the HA ip_ban arm and
+  `k8s/roles/monitor-bridge/files/checks/service.py:check_janitorr` do.
 - Every threshold, window and streak is an env var in `templates/config/env.yaml.j2`; read the
   template, not the constant
   (`k8s/roles/monitor-bridge/tests/bridge_core/test_config_reads_the_rendered_env.py::test_no_rendered_key_carries_a_second_default_in_python`).
