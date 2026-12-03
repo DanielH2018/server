@@ -194,7 +194,9 @@ def _asks(steps: list[Transition]) -> tuple[Ask, ...]:
     ask: _Open | None = None
     for step in steps:
         if step.after == State.QUEUED:
-            ask = _Open(step.at, step.at - ended if asks else 0.0)
+            # A run dropped under the `next` grant leaves the landing in the same wait.
+            if step.before != State.AHEAD:
+                ask = _Open(step.at, step.at - ended if asks else 0.0)
             continue
         if ask is None:
             continue

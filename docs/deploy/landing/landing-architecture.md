@@ -174,7 +174,7 @@ landing checks the list.
 Armed ─► OwnRun ─► Queued ◄────────┐
   │        │         │  ▲          │
   │        │         │  └ Yielded ◄┤   (rate limit, serial landing)
-  │        │         ├─► Ahead     │   (the `next` grant: its run starts early)
+  │        │         ├◄► Ahead     │   (the `next` grant: its run starts early)
   │        │         ▼     │       │
   │        │      Holding ─► Testing ─► Proving ─► Merging ─► Merged
   │        │         │          │                     │          │
@@ -200,7 +200,8 @@ Each state, and the code that implements it:
   and a landing that lands alone, hold a place with no head, which no holder stacks.
 - **Ahead.** A draft in Queued that holds the `next` grant and started its batch's run on the
   holder's tip (`batch.start_ahead`). It keeps its place and its ticket, and leaves for
-  Holding, NoTurn or Merged as Queued does.
+  Holding, NoTurn or Merged as Queued does. It goes back to Queued when it drops that run
+  before its turn and starts no other.
 - **Holding.** `turn._wait` returned the lock. `slots.refuse_before_run` runs, then
   `batch.form`.
 - **Yielded.** `Landing.without_turn` gives the turn back for a rate-limit wait, for a live
@@ -368,6 +369,16 @@ overlaps the holder's run and merges. This is the pipelining of slice 7.
   turn (`turn._wait`), before any merge call. `schedule` also bars the merge of a landing
   that asks while it holds the grant (`Rule.NEXT`), and `slots.refuse_before_merge` refuses
   it.
+- **Before the turn, it drops a run on a red batch.** The granted landing reads the
+  holder's record on each poll. `schedule` answers `Drop` once the record names a commit
+  other than the one the run was stacked on: the holder's batch turned red, and its own run
+  publishes its own head. The landing cancels the run's CI runs
+  (`batch_github.cancel_runs`), deletes its branch, gives the grant up and asks for it
+  again on the same poll. A record that names no commit keeps the run, because a holder
+  writes none both when its batch turns red and when it gives the turn up after its merges.
+  A cancelled run reads as no verdict for its commit, never as red
+  (`ci_verdict._CI_NO_VERDICT_CONCLUSIONS`), and nothing waits on that commit once its
+  branch is gone.
 - **With the turn, it keeps the run or stacks again.** `schedule` answers `Keep` only while
   master's tip holds the tree the run was stacked on: every PR ahead merged, and nothing
   else did. The batch then merges on that master commit as any batch does. A red batch

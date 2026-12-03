@@ -29,14 +29,17 @@ Inside the window no landing reaches its verdict, so no bar clears there.
 The `next` grant lets one waiting draft start its batch's CI run before the turn frees,
 stacked on the tip the turn's holder tests. It goes to the oldest ticket outside the
 holder's batch, and only while the run fits under GitHub's cap on concurrent jobs. The
-landing that holds it merges nothing. Once it holds the turn, it keeps that run only while
-master's tip holds the tree the run was stacked on (`Keep`), and stacks again otherwise.
+landing that holds it merges nothing. While it waits, it drops that run once the holder
+publishes another commit (`Drop`), because master never holds the tree of a red batch.
+Once it holds the turn, it keeps that run only while master's tip holds the tree the run
+was stacked on (`Keep`), and stacks again otherwise.
 """
 
 from deploy_tools.land_lib.core.queue_state import (
     Asks,
     Barred,
     Clears,
+    Drop,
     Fact,
     Grant,
     Keep,
@@ -150,12 +153,19 @@ def _next(queue: QueueState) -> list[Grant]:
     merge would move master off that tip, so only the oldest ticket outside the holder's
     batch is granted. A serial PR lands alone, with a run on the master of its own turn.
     The cheapest read comes first: the tip, then the PR's files, then the jobs in flight.
+
+    A landing that holds the grant with a run gets a `Drop` once the holder publishes a
+    commit other than the one the run was stacked on, and nothing while it publishes that
+    commit or none. A holder publishes none both when its batch turns red and when it gives
+    the turn up after its merges, so only another commit tells the two apart.
     """
     me = queue.me
     if not me.head:
         return []
     if queue.ahead is None:
         return [Read(Fact.AHEAD)]
+    if queue.run_on:
+        return [Drop()] if queue.tip not in ("", queue.run_on) else []
     if not queue.ahead or me.pr in queue.ahead:
         return []
     others = (p for p in queue.places or () if p.pr not in queue.ahead)
@@ -253,7 +263,8 @@ def schedule(queue: QueueState, max_stacked: int = MAX_STACKED) -> list[Grant]:
         For `Asks.TURN`, a `Turn` or nothing. For `Asks.MEMBERS`, a `Stack` for each draft
         to stack, in order, then a `ReadKind` when the next draft's kind is not read; or a
         `Keep`, or the `Read` of master's tree, for a holder whose run started under the
-        `next` grant. For `Asks.NEXT`, a `Next`, the read the next rule needs, or nothing. For
+        `next` grant. For `Asks.NEXT`, a `Next`; a `Drop` for a landing whose run under the
+        grant stands for nothing; the read the next rule needs; or nothing. For
         `Asks.MERGE`, one grant: a `Merge`, the `Barred` of the first rule that bars it, the
         `Read` the next rule needs, or a `TakeSerialLock`.
     """
