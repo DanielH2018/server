@@ -78,3 +78,18 @@ def test_a_check_runs_read_short_of_the_total_raises():
 
     with pytest.raises(ValueError, match="1 of 150"):
         anchor.check_runs("o/n", "abc", _opener(short))
+
+
+def test_the_arguments_parse_in_any_order():
+    args = anchor.parse_args(["--repo", "o/r", "/c", "abc"])
+    assert (str(args.clone), args.sha, args.repo) == ("/c", "abc", "o/r")
+
+
+@pytest.mark.parametrize(
+    "argv", [["/c", "abc"], ["/c", "abc", "--repo", "o/r", "--bogus"]]
+)
+def test_a_usage_error_exits_64(argv, capsys):
+    with pytest.raises(SystemExit) as stopped:
+        anchor.parse_args(argv)
+    assert stopped.value.code == 64
+    assert "usage: bootstrap_anchor.py" in capsys.readouterr().err

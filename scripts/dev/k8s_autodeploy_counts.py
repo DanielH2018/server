@@ -17,6 +17,7 @@ own `k8s_autodeploy` declaration in `k8s/roles/<role>/defaults/main.yml`. The gu
 every role exactly, so eligible + denylist always equals the role count.
 """
 
+import argparse
 from collections.abc import Sequence
 import sys
 from pathlib import Path
@@ -24,7 +25,7 @@ from pathlib import Path
 from lib.repo_paths import K8S_ROLES
 
 from lib import yaml_fast
-from lib.cli_help import answer_help
+from lib.cli_help import ArgumentParser
 from lib.k8s_roles import k8s_autodeploy_denylist, role_dirs
 
 
@@ -74,9 +75,23 @@ def print_denylist(roles: Path = K8S_ROLES) -> int:
     return 0
 
 
+def parse_args(argv: Sequence[str]) -> argparse.Namespace:
+    p = ArgumentParser(
+        prog="k8s_autodeploy_counts.py",
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        allow_abbrev=False,
+    )
+    p.add_argument(
+        "--denylist",
+        action="store_true",
+        help="print the denied roles comma-separated instead of the counts",
+    )
+    return p.parse_args(list(argv))
+
+
 def main(argv: Sequence[str] = ()) -> int:
-    answer_help(__doc__, list(argv))
-    if "--denylist" in argv:
+    if parse_args(argv).denylist:
         return print_denylist()
     eligible, denied, not_declaring = autodeploy_stances()
     print(f"eligible: {len(eligible)}")

@@ -453,12 +453,11 @@ ROWS = (
         min_matches=100,
         must_find=frozenset({"k8s/roles/autofix-bridge/files/autofix.py"}),
         allow={
-            "hosts/lib/bootstrap_anchor.py": "tracked in #10240",
             "scripts/dev/fanout_lib/review/batch_run.py": "tracked in #10240",
             "scripts/dev/fanout_lib/review/held_hooks.py": "tracked in #10240",
-            "scripts/dev/k8s_autodeploy_counts.py": "tracked in #10240",
-            "scripts/diagnostics/probe.py": "tracked in #10240",
-            "scripts/lib/cli_help.py": "tracked in #10240",
+            "scripts/lib/cli_help.py": (
+                "refuse_help_under_describe reads a probe's argv ahead of that probe's parser"
+            ),
         },
     ),
     NO_PASS_THROUGH_FUNCTIONS,
