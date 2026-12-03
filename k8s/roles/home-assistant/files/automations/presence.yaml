@@ -61,7 +61,6 @@
       data:
         notification_id: bedroom_away
     # Also clear the delivered phone push (tag: bedroom_away); its away_only class is never held.
-    # Run LAST: a renamed notify slug raises ServiceNotFound, which aborts the automation.
     - if: "{{ is_state('input_boolean.bedroom_fan_manual', 'off') }}"
       then:
         - service: script.bedroom_apply_fan
@@ -74,6 +73,7 @@
         - service: script.bedroom_lights_set
           data:
             reason: "natural"
+    # Run LAST: a renamed notify slug raises ServiceNotFound, which aborts the automation.
     - service: notify.mobile_app_pixel_9_pro
       continue_on_error: true
       data:
