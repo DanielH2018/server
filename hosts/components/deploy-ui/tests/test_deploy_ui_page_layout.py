@@ -22,7 +22,7 @@ def test_the_status_strip_states_the_page_and_says_when_its_read_is_stale_is_cle
     # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
     body = _inflight([_row("1", "turn"), _row("2", "waiting", 1)]) | {
         "gates": {
-            "hold": {"active": True, "age_s": 7510, "unpromoted_s": 0},
+            "hold": {"active": True, "age_s": 7510, "promoted_before": None},
             "master_ci": {"state": "red", "tone": "bad", "sha": "abc", "url": ""},
         }
     }

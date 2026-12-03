@@ -420,6 +420,16 @@ cause, verdict or `next` token. `prod`'s side comes from one typed reading,
 exporter gives the age of the oldest green master commit `prod` lacks, as
 `homelab_deploy_unpromoted_age_seconds`, which the gate read takes from Prometheus beside the
 hold. Every commit that went green before that one is in `prod`.
+The age runs to the exporter's cycle, not to the scrape or the daemon's read, because every
+scrape until the next cycle re-reads the same body. So the gate read also takes
+`homelab_deploy_read_timestamp_seconds`, the cycle's own time, and `prod` holds what went green
+before that time less the age
+(`hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_gates.py:Hold`). A commit that
+went green after the cycle is never held, so a row it would settle keeps its flag until the
+next cycle reads it
+(`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_commit_that_went_green_after_the_exporters_last_cycle_is_not_held_by_prod_is_flagged`).
+An exporter that serves the age without its time reads as no reading, which keeps every flag
+(`hosts/components/deploy-ui/tests/test_deploy_ui_gates.py::test_an_unpromoted_age_without_its_read_time_reads_as_no_reading_is_flagged`).
 
 - **Its one open action was the promotion of its green merge commit, and `prod` holds every
   master commit that was green when the landing ended.** The record's `cause` is in the
