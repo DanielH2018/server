@@ -1,0 +1,27 @@
+# Shipped by the pi-tuning component with its enable link. Starts homelab-kernel-upgrade.service
+# once a week. On a Sunday with no kernel upgrade the apt run changes nothing.
+#
+# DECIDED: Sunday 06:00 UTC (the Pi's clock is UTC), operator ruling 2026-12-03 on #10141. The slot
+# is chosen against the Pi's Sunday schedule, each entry in UTC:
+# - homelab-apt-autoremove at 02:00 removes the kernels this run leaves unused, a week later.
+# - homelab-updater at 03:05, pi-peer-backup at 04:00 (CDT) or 05:00 (CST), apt-daily at 04:20 and
+#   apt-daily-upgrade at 05:20 plus up to 10 minutes all start before 06:00.
+# - homelab-reboot at 07:30 boots the new kernel. The installs measured on 2026-11-24 and 11-25 took
+#   20 to 35 minutes, so the run ends about an hour before it; the service's Before= covers a run
+#   that does not.
+# Persistent=false, so a Pi that was off at 06:00 does not install a kernel at an unplanned boot
+# time; the next Sunday installs it.
+#
+# To pause it: `sudo systemctl mask --now homelab-kernel-upgrade.timer`. To resume it: `unmask`,
+# then `start`. Kernel packages then wait for a hand run of the service.
+[Unit]
+Description=Install the Pi's kernel upgrades on Sunday before the weekly reboot
+
+[Timer]
+OnCalendar=Sun *-*-* 06:00:00
+AccuracySec=1s
+RandomizedDelaySec=0
+Persistent=false
+
+[Install]
+WantedBy=timers.target

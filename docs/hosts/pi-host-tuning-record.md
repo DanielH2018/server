@@ -184,7 +184,8 @@ Only root can read that mail, and nobody has read it. To read it on the Pi, run
 A watchdog reboot in the middle of a kernel install can leave the Pi unable to boot. On
 2026-11-24 the install wrote the initial RAM disk image at 05:45 and the boot firmware at
 05:46-05:47, 15 minutes before the reboot. The Pi was still writing files at 05:49 on 2026-11-24
-and at 05:53 on 2026-11-25, so a hang is unlikely. Why the same kind of work drives a higher load than it did on Ubuntu 24.04 is open as #10141.
+and at 05:53 on 2026-11-25, so a hang is unlikely. Kernel installs and removals no longer run
+in the weekday unattended upgrade, as the section on the Sunday kernel window below describes.
 
 A stopped daemon looks healthy from outside, because `wd_keepalive` is meant to take over the
 device. systemd can fail to start it: on 2026-12-03 a restart logged `Failed to enqueue
@@ -407,6 +408,34 @@ firing is a four-minute 60 MB burst: measured 2026-09-18 at 15:05Z, memory PSI `
 45%, load 9.9, an RCU stall (#2007). The drop-in clears the packaged schedule with an empty
 `OnCalendar=` first, and `hosts/lib/tests/host_baselines/test_pi_tuning_component.py` requires that line
 and the window. The Pi memory budget review of 2026-09-18 has the host's numbers.
+
+## Kernel packages install in the Sunday window
+
+**The daily unattended upgrade never installs or removes a kernel on daniel-pi.** A kernel
+install or removal saturates the SD card for 20 to 35 minutes. On 2026-11-24 (the 7.0.0-1024
+install) and 2026-11-25 (the 6.8.0-1068 removal), I/O pressure `full` read 69% of the time,
+load1 reached 18, and up to 19 tasks were blocked. Swap passed zram's 452 MB into the SD
+swapfile in both windows. The operator chose the Sunday window on 2026-12-03 (#10141), and left
+`vm.watermark_boost_factor` and the resource limits of `apt-daily-upgrade.service` alone.
+
+Three pieces of the `pi-tuning` component carry it:
+
+- `/etc/apt/apt.conf.d/53homelab-pi-kernel-window` adds the kernel packages to
+  `Unattended-Upgrade::Package-Blacklist` and sets
+  `Unattended-Upgrade::Remove-Unused-Kernel-Packages` to `false`. The patterns name
+  `linux-raspi` and the versioned image, headers, modules, tools and ZFS-module packages.
+  `linux-firmware`, `linux-libc-dev` and `linux-tools-common` stay in the daily run.
+- `homelab-kernel-upgrade.timer` starts `homelab-kernel-upgrade.service` on Sunday at 06:00
+  UTC. The service runs `apt-get install --only-upgrade linux-raspi`, and the 07:30 weekly
+  reboot boots the new kernel. The service is ordered before `homelab-reboot.service`, so the
+  reboot waits for an install that runs past 07:30.
+- The Sunday 02:00 `homelab-apt-autoremove` removes the kernels the previous install left
+  unused, so a removal also stays inside the Sunday window.
+
+A Sunday install still loads the card. It can still raise `PiLoadHigh`, because the alert mute
+for the weekly reboot starts only at 07:25. The window moves the load to a time the operator
+chose; it does not remove it. To install a kernel by hand, run `sudo systemctl start homelab-kernel-upgrade` on
+the Pi, then reboot.
 
 ## node_exporter as a host unit
 

@@ -1,0 +1,20 @@
+# Shipped by the pi-tuning component. Installs the Pi's kernel upgrades, which the apt drop-in
+# 53homelab-pi-kernel-window keeps out of the daily unattended upgrade. linux-raspi depends on
+# linux-image-raspi and linux-headers-raspi, so one name moves the whole kernel.
+# homelab-kernel-upgrade.timer starts it on Sunday; it has no [Install] section.
+#
+# Before= makes a homelab-reboot.service start that arrives during the install wait for it, because
+# a reboot in the middle of a kernel install can leave the Pi unable to boot. Type=oneshot has no
+# start timeout for the same reason: a stop would kill dpkg.
+[Unit]
+Description=Install the Pi's kernel upgrades in the Sunday maintenance window
+Wants=network-online.target
+After=network-online.target
+Before=homelab-reboot.service
+
+[Service]
+Type=oneshot
+SyslogLevel=notice
+Environment=DEBIAN_FRONTEND=noninteractive
+# The lock timeout covers a Sunday apt-daily-upgrade run that started at 05:30 and runs long.
+ExecStart=/usr/bin/apt-get install --only-upgrade -y -q -o DPkg::Lock::Timeout=1800 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold linux-raspi
