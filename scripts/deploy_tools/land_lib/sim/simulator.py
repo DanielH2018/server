@@ -15,7 +15,9 @@ and the batch size `schedule` is given:
   moment. It counts no job, so it is the gain with no cap on concurrent jobs;
 - `pipelined-capped` is the same, with the jobs in flight counted against
   `queue_machine.JOB_CAP` by `queue_machine.run_jobs`, the function the landing counts them
-  with before it starts a run under the grant.
+  with before it starts a run under the grant;
+- `serial-last` gives a serial PR a ticket behind every other place, so it takes the turn
+  only once no other landing stands in the line.
 
 What the replay takes from the record (`sim/records.py`) and what it decides:
 
@@ -26,8 +28,15 @@ What the replay takes from the record (`sim/records.py`) and what it decides:
   turn itself, and an ask that never held and never merged gives the turn back at once.
 - A batch is green when every PR in it merged in the record. A red batch sends its members
   back to the line to land alone, and a green holder runs its own draft once more.
-- The records name no PR's files, so every draft is stackable, no merge is asked for, and a
-  yield for a serial landing or a rate limit replays as its recorded gap.
+- Each landing has the `Kind` its records name (`records.Landing.kind`). A landing that
+  takes the turn asks `schedule` for its merge, with no hold, no no-promotion window, no
+  serial landing live and none past its merge. A serial PR the answer bars to yield to the
+  line gives the turn back at once, and asks again once a poll finds the yield over. The
+  replay therefore drops a serial landing's recorded asks that ended in a yield, and its
+  next ask starts where the first of them did.
+- Any step out of the turn but a serial PR's, such as a wait for a rate limit, replays as its
+  recorded gap. A record names no reason for a move into Yielded, so a serial PR's wait for
+  a rate limit is dropped with its yields to the line.
 
 The turn wait counts whole polls, as `turn._wait` counts it into the ledger's `turn_wait`.
 """
@@ -36,19 +45,26 @@ import heapq
 import itertools
 import math
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from deploy_tools.land_lib.core import queue_machine
 from deploy_tools.land_lib.core.queue_state import (
     Asks,
+    Barred,
+    Clears,
+    Fact,
     Kind,
     Next,
     Place,
     QueueState,
+    Read,
+    Rule,
+    SerialLock,
     Stack,
+    TakeSerialLock,
     Turn,
 )
-from deploy_tools.land_lib.options import MERGE_POLL_S
+from deploy_tools.land_lib.options import CI_TIMEOUT_S, MERGE_POLL_S
 from deploy_tools.land_lib.sim.records import Ask, Landing
 
 # The jobs GitHub lists as queued or running for one CI run, by the seconds since it started.
@@ -69,6 +85,9 @@ RUN_JOBS = (
 # How far the replayed turn wait may fall from the ledger's `turn_wait`, under the policy that
 # ran, before the replay reads as not reproducing its window.
 TOLERANCE = 0.10
+# Added to a serial PR's ticket under `serial-last`: more milliseconds than any epoch holds.
+_BEHIND = 10**15
+_YIELDS = Barred(Rule.YIELDS, Clears.LINE_EMPTIES)
 
 
 @dataclass(frozen=True)
@@ -79,6 +98,7 @@ class Policy:
         depth: How many landings may have a batch's run in flight at once: the turn's
             holder, and past 1 the landing that holds the `next` grant.
         capped: Whether the `next` grant counts the jobs in flight against the job cap.
+        serial_last: Whether a serial PR's ticket stands behind every other place's.
     """
 
     name: str
@@ -87,6 +107,7 @@ class Policy:
     max_stacked: int = queue_machine.MAX_STACKED
     depth: int = 1
     capped: bool = False
+    serial_last: bool = False
 
 
 POLICIES = (
@@ -96,6 +117,7 @@ POLICIES = (
     Policy(f"pushed-{queue_machine.MAX_STACKED}", pushed=True),
     Policy(f"pipelined-{queue_machine.MAX_STACKED}", depth=2),
     Policy(f"pipelined-capped-{queue_machine.MAX_STACKED}", depth=2, capped=True),
+    Policy(f"serial-last-{queue_machine.MAX_STACKED}", serial_last=True),
 )
 
 
@@ -158,7 +180,23 @@ def recorded(landings: list[Landing]) -> Day:
 
 
 # A release at the same moment as a poll goes first, so the poll can find the turn free.
-_ORDER = {"release": 0, "ask": 1, "poll": 2}
+_ORDER = {"release": 0, "ask": 1, "rejoin": 1, "poll": 2}
+
+
+def _replayed_asks(landing: Landing) -> tuple[Ask, ...]:
+    """The asks the replay serves: a serial PR's that ended in a yield join the next one."""
+    if landing.kind is not Kind.SERIAL:
+        return landing.asks
+    asks, first = [], None
+    last = len(landing.asks) - 1
+    for at, ask in enumerate(landing.asks):
+        if ask.yielded and not ask.merged and at < last:
+            first = first or ask
+            continue
+        if first:
+            ask, first = replace(ask, asked=first.asked, gap=first.gap), None
+        asks.append(ask)
+    return tuple(asks)
 
 
 @dataclass(eq=False)
@@ -167,6 +205,7 @@ class _Waiter:
 
     landing: Landing
     ticket: int
+    asks: tuple[Ask, ...] = ()
     index: int = 0
     asked: float = 0.0
     waited: int = 0
@@ -175,13 +214,15 @@ class _Waiter:
 
     @property
     def ask(self) -> Ask:
-        return self.landing.asks[self.index]
+        return self.asks[self.index]
 
     def place(self, policy: Policy) -> Place:
         head = self.landing.pr if self.draft else ""
-        return Place(
-            self.landing.pr, head, self.ticket if policy.tickets else 0, Kind.OTHER
-        )
+        kind = self.landing.kind
+        ticket = self.ticket if policy.tickets else 0
+        if policy.serial_last and kind is Kind.SERIAL:
+            ticket += _BEHIND
+        return Place(self.landing.pr, head, ticket, kind)
 
 
 @dataclass(eq=False)
@@ -222,6 +263,7 @@ class _Replay:
             handle = {
                 "ask": self._on_ask,
                 "poll": self._on_poll,
+                "rejoin": self._on_rejoin,
                 "release": self._on_release,
             }
             handle[what](when, waiter)
@@ -238,9 +280,45 @@ class _Replay:
         if self._heard(now, waiter):
             return
         if self._free() and waiter.batch is None and self._granted(now, waiter):
-            self._take(now, waiter)
+            self._take_or_yield(now, waiter)
         else:
             self.at(now + MERGE_POLL_S, "poll", waiter)
+
+    def _merge_bar(self, now: float, waiter: _Waiter) -> Barred | None:
+        """What `schedule` bars the waiter's merge with, from the facts the replay holds."""
+        spent = now - waiter.asks[0].asked
+        queue = QueueState(
+            waiter.place(self.policy),
+            Asks.MERGE,
+            places=self._others(waiter),
+            hold="",
+            in_window=False,
+            first_budget_left=int(CI_TIMEOUT_S - spent),
+            past_merge=False,
+        )
+        while True:
+            [grant] = queue_machine.schedule(queue)
+            if grant == Read(Fact.SERIAL_LOCK):
+                queue = replace(queue, serial_lock=SerialLock.FREE)
+            elif grant == TakeSerialLock():
+                queue = replace(queue, serial_lock=SerialLock.MINE)
+            else:
+                return grant if isinstance(grant, Barred) else None
+
+    def _take_or_yield(self, now: float, waiter: _Waiter) -> bool:
+        """Take the turn, or leave the line when `schedule` bars the merge to yield to it."""
+        if self._merge_bar(now, waiter) == _YIELDS:
+            self._leave(now, waiter)
+            self.at(now + MERGE_POLL_S, "rejoin", waiter)
+            return False
+        self._take(now, waiter)
+        return True
+
+    def _on_rejoin(self, now: float, waiter: _Waiter) -> None:
+        if self._merge_bar(now, waiter) == _YIELDS:
+            self.at(now + MERGE_POLL_S, "rejoin", waiter)
+        else:
+            self._on_ask(now, waiter)
 
     def _heard(self, now: float, waiter: _Waiter) -> bool:
         """Whether the waiter's batch has settled: it then leaves merged, or lands alone."""
@@ -293,8 +371,11 @@ class _Replay:
         for waiter in list(self.line):
             self._heard(now, waiter)
         for waiter in sorted(self.line, key=lambda w: (w.ticket, w.landing.pr)):
-            if waiter.batch is None and self._granted(now, waiter):
-                self._take(now, waiter)
+            if (
+                waiter.batch is None
+                and self._granted(now, waiter)
+                and self._take_or_yield(now, waiter)
+            ):
                 return
 
     def _leave(self, now: float, waiter: _Waiter) -> None:
@@ -355,12 +436,10 @@ class _Replay:
         if batch is not None:
             batch.settled = True
             if batch.green:
-                self.merged.extend(
-                    (m.landing.asks[0].asked, now) for m in batch.members
-                )
+                self.merged.extend((m.asks[0].asked, now) for m in batch.members)
         if waiter.ask.merged:
-            self.merged.append((waiter.landing.asks[0].asked, now))
-        elif waiter.index + 1 < len(waiter.landing.asks):
+            self.merged.append((waiter.asks[0].asked, now))
+        elif waiter.index + 1 < len(waiter.asks):
             waiter.index += 1
             self.at(now + waiter.ask.gap, "ask", waiter)
         if self.policy.pushed:
@@ -383,7 +462,9 @@ def replay(landings: list[Landing], policy: Policy) -> Day:
     for landing in landings:
         if not landing.asks:
             continue
-        waiter = _Waiter(landing, ticket=int(landing.asks[0].asked * 1000))
+        waiter = _Waiter(
+            landing, int(landing.asks[0].asked * 1000), _replayed_asks(landing)
+        )
         waiters.append(waiter)
         sim.at(landing.asks[0].asked, "ask", waiter)
     sim.run()

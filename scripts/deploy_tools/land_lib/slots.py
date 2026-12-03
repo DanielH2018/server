@@ -44,7 +44,7 @@ from pathlib import Path
 from typing import NoReturn
 
 
-from deploy_tools.land_lib import live_limit, pin_gate, turn
+from deploy_tools.land_lib import gh_read, live_limit, pin_gate, turn
 from deploy_tools.land_lib.core import queue_machine
 from deploy_tools.land_lib.core.queue_state import (
     Asks,
@@ -495,6 +495,16 @@ def _bar_after_waits(ln: Landing, head: str, in_turn_waits: bool) -> Bar | None:
         else:
             break
     return bar
+
+
+def kind_of(ln: Landing, head: str) -> tuple[Kind, str]:
+    """What `ln`'s PR changes at `head`, and why that kind lands alone; "" when it stacks."""
+    try:
+        kind = live_limit.kind(ln.changed_paths(head))
+    except (gh_read.GhReadFailed, ValueError) as exc:
+        return Kind.UNREAD, f"its files could not be read ({exc})"
+    serial = kind is Kind.SERIAL
+    return kind, f"it changes {live_limit.SERIAL_WHAT}" if serial else ""
 
 
 def _kind(ln: Landing, head: str) -> Kind:
