@@ -1,0 +1,5 @@
+# scb-check's config for scripts/dev/duplicate_blocks.py, passed with `--config`. Without the
+# flag, scb-check reads pyproject.toml's [tool.ruff] instead. scb-check matches an exclude
+# relative to this file's directory, or else against the absolute path, so every pattern that
+# must reach the whole tree starts with `**/`.
+exclude = ["**/tests/**", "tests/**", "**/test_*.py", "test_*.py", "**/conftest.py", "**/karakeep-time-tagger.py"]
