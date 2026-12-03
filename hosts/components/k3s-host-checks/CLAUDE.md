@@ -13,7 +13,7 @@
   either is out of contract, and they run from the checkout, so this component ships nothing of
   theirs (tests/longhorn/test_longhorn_reap_never_scheduled.py).
 - **Mode (explicit and reversible):** each timer's enable link arms it. Dropping the component stops
-  the timers on the install that drops it. `k3s_etcd_restore_drill_armed` arms the weekly drill,
+  the timers on the install that drops it. `k3s_etcd_restore_drill_armed` arms the weekly drill and the unit that seeds its first verdict,
   which runs `--list-only` here. `systemctl stop <timer>` stops one until the next install.
 - **Authoritative sources:** the Longhorn objects through the read-only kubeconfig, the journal, the
   installed etcd drop-in, the root filesystem, the cluster token file, and for the retention sweep

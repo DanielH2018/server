@@ -11,8 +11,7 @@ The gates, in the order the runbook gives them:
      `/var/lib/etcd-restore-drill/last-success-list-only` when the R2 credentials, bucket and
      folder work and `k3s etcd-snapshot list` with explicit `--etcd-s3-*` flags returns real
      snapshots. The stamp must say
-     `mode=list-only` and be younger than `MAX_DRILL_AGE_DAYS` — the number monitor-bridge's
-     `check_etcd_restore_drill` defaults to for the same weekly cadence.
+     `mode=list-only` and be younger than `MAX_DRILL_AGE_DAYS`, one weekly cadence plus a day.
   2. The cluster token has an off-box baseline. Since 2026-08-20 the snapshot's bootstrap
      blob — CA certs, service key, the Secrets encryption config — is encrypted with the
      cluster token, so a restore onto a rebuilt host restores nothing without the copy. The
@@ -77,7 +76,7 @@ SNAPSHOT_FILES_ARGS = ("get", "etcdsnapshotfiles.k3s.cattle.io", "-o", "json")
 DRILL_STATE_DIR = "/var/lib/etcd-restore-drill"
 DRILL_STAMP = "last-success-list-only"
 DRILL_MODE = "list-only"
-# One missed Monday tolerated, the same default as monitor-bridge's `ETCD_DRILL_MAX_AGE_DAYS`.
+# One weekly cadence plus a day, the deadline the drill unit's textfile verdict declares.
 MAX_DRILL_AGE_DAYS = 8
 
 HOMELAB_STATE_DIR = "/var/lib/homelab"

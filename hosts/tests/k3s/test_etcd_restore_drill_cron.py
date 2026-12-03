@@ -29,6 +29,7 @@ Run: uv run pytest hosts/tests/k3s/test_etcd_restore_drill_cron.py
 """
 
 import json
+import re
 
 import pytest
 
@@ -40,10 +41,11 @@ from renderer.renderer_lib import host as host_mode
 
 
 DRILL = REPO / "scripts" / "backup" / "etcd_restore_drill.sh"
-READER = K8S_ROLES / "monitor-bridge/files/checks/service.py"
-PAGING_RULES = K8S_ROLES / "observability/files/rules/bridge-exporter.yaml"
+PAGING_RULES = K8S_ROLES / "observability/files/rules/other-setup-checks.yaml"
+VERDICT_CHECK = "etcd-restore-drill-list-only"
 SERVICE = "/usr/lib/systemd/system/homelab-etcd-restore-drill.service"
 TIMER = "homelab-etcd-restore-drill.timer"
+SEED = "homelab-etcd-restore-drill-seed.service"
 
 
 @pytest.fixture(scope="module")
@@ -65,7 +67,7 @@ def _exec_start(package) -> str:
 def test_the_drill_is_scheduled(package) -> None:
     """The accepting half: the timer ships and its enable link arms it."""
     manifest = package.files["/usr/lib/homelab/manifest.json"][0]
-    assert TIMER in json.loads(manifest)["enable_links"]
+    assert {TIMER, SEED} <= set(json.loads(manifest)["enable_links"])
     assert "\nUser=" not in _service(package), (
         "the drill reads /etc/rancher/k3s/etcd-s3.env (0600 root) and the k3s server token; "
         "the read-only ServiceAccount cannot see either"
@@ -109,8 +111,9 @@ def test_the_drill_can_be_disarmed_without_deleting_the_entries() -> None:
     """A one-way arming switch is a bug: adding a way in means adding the way out."""
     spec = yaml_fast.safe_load((K3S_HOST_CHECKS / "component.yml").read_text())
     assert spec["enable"][TIMER]["when"] == "k3s_etcd_restore_drill_armed"
+    assert spec["enable"][SEED]["when"] == "k3s_etcd_restore_drill_armed"
     units = [e for e in spec["files"] if "etcd-restore-drill" in e["dst"]]
-    assert len(units) == 3
+    assert len(units) == 5
     assert {e["when"] for e in units} == {"k3s_etcd_restore_drill_armed"}
     assert load_defaults(K3S_HOST_CHECKS)["k3s_etcd_restore_drill_armed"] is True, (
         "the drill ships armed; a default-off drill is the unproven state this closes"
@@ -143,39 +146,41 @@ def test_the_cadence_is_weekly_and_clear_of_every_backup_window() -> None:
     )
 
 
-def test_the_scripts_ordering_note_still_matches_reality() -> None:
-    """The script's DECIDED block sequenced cron-then-reader.
+def _exec_stop_post(package) -> str:
+    [line] = [
+        line
+        for line in _service(package).splitlines()
+        if line.startswith("ExecStopPost=")
+    ]
+    return line
 
-    The cron exists, so the block must not claim the drill is never scheduled — a stale
-    precondition is how the next reviewer re-derives a closed decision.
+
+def test_the_verdict_deadline_spans_one_weekly_run_and_no_more(package) -> None:
+    """The textfile's deadline is the weekly cadence plus slack, never a second missed run."""
+    [deadline] = re.findall(
+        rf'write_check_textfile {VERDICT_CHECK} \S+ "\$\(date \+%%s\)" (\d+)',
+        _exec_stop_post(package),
+    )
+    week_s = 7 * 86400
+    assert week_s < int(deadline) < 2 * week_s, (
+        f"deadline {deadline}s: under a week pages every healthy gap, and two weeks or more "
+        "lets a missed Monday read green"
+    )
+
+
+def test_the_scripts_decided_block_names_the_verdict_that_pages() -> None:
+    """The script's DECIDED block names the unit's verdict and the rules that page on it.
+
+    A stale reader named there is how the next reviewer re-derives a closed decision.
     """
     header = DRILL.read_text()
-    assert "never deployed to a cron target" not in header, (
-        "the drill IS now scheduled by the k3s-host-checks component; leaving that claim in place would tell "
-        "the next reader the reader-half is still blocked when it is not"
-    )
-    assert "monitor-bridge/files/checks/service.py" in header, (
-        "the block must keep naming monitor-bridge as the reader's owner — "
-        "longhorn-backup-health.sh would be reading a second drill's evidence out of the first "
-        "drill's watchdog"
-    )
-    assert "def check_etcd_restore_drill(" in READER.read_text(), (
-        "the block names this file as the reader's home, and the reader is not in it"
-    )
-    assert "EtcdRestoreDrillFailing" in header, (
-        "the block must name the alert rule that pages on the reader's verdict"
-    )
-    assert "alert: EtcdRestoreDrillFailing" in PAGING_RULES.read_text(), (
-        "the block names an alert rule that bridge-exporter.yaml does not define"
-    )
-    for stale in (
-        "it is not yet written",
-        "When the reader lands",
-        "has no cron",
-        "Kuma monitor",
+    rules = PAGING_RULES.read_text()
+    assert VERDICT_CHECK in header
+    for alert in (
+        "EtcdRestoreDrillListOnlyFailed",
+        "EtcdRestoreDrillListOnlyNotReporting",
     ):
-        assert stale not in header, (
-            f"the header still says {stale!r}. The reader shipped in PR #535 as "
-            "check_etcd_restore_drill and the cron in PR #531; a stale precondition here is "
-            "what made issue #800 get re-observed after both halves were already done"
+        assert alert in header, f"the block must name {alert}"
+        assert f"alert: {alert}" in rules, (
+            f"the block names {alert}, which other-setup-checks.yaml does not define"
         )

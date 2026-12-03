@@ -421,19 +421,6 @@ checks each gate suppresses.
   when it gained the Prometheus gate (#2004): the two sets must stay disjoint so a graced check
   reaches the evaluation path every cycle, and the gate covers the post-boot transient the grace
   covered plus the outage it never could. Empty `WAN_PROBE_URLS` disables the gate.)
-- **`etcd_restore_drill`** (`files/checks/service.py:check_etcd_restore_drill`. Reads the
-  `last-success-list-only` stamp that the weekly etcd restore drill cron on daniel-box writes
-  under `ETCD_DRILL_STATE_DIR` (`/etcd-drill-state`, a hostPath), and checks its `epoch=` line
-  against `ETCD_DRILL_MAX_AGE_DAYS` (8 days). It never reads `last-success-full`, because only the
-  list-only leg is scheduled: accepting either file would report the object-graph restore as
-  proven when nothing here has proven it. The check fails closed, and each way the stamp can be
-  missing has its own message. **Absent** reads "no etcd restore drill has ever passed."
-  **Unreadable** reads "unreadable by this uid (needs 0644)," because the stamp was first written
-  0640 root:root while this pod runs as uid 1000. A stamp whose `epoch` does not parse reads "no
-  readable epoch." An **old** stamp reads "last passed N days ago (weekly cadence)." etcd carries
-  the Longhorn `Backup` CRs that locate the volume backups, so a restore nobody can prove puts the
-  rest of the recovery chain at risk. No gate and no streak: a file read has no upstream to wait
-  on, and a stale stamp does not heal by itself. Runbook: `k3s-etcd-restore`.)
 - **`discord`** (GET-verifies **all five** Discord notification webhooks: Alertmanager's
   `monitor_discord_webhook_url`; CrowdSec's `crowdsec_discord_webhook_url`, which CrowdSec posts
   ban alerts to *directly*, not via Alertmanager; `discord_alert_webhook`, which delivers the

@@ -128,25 +128,18 @@ RESTORE_TIMEOUT=600
 die() { echo "etcd-restore-drill: $*" >&2; exit 1; }
 log() { echo "[$(date -u +%H:%M:%S)] $*"; }
 
-# DECIDED: the stamp is read, and both halves are shipped. homelab-etcd-restore-drill.timer runs
-# `--list-only` weekly (k3s_etcd_restore_drill_cron, Monday 10:20),
-# run in place from the primary checkout. The fail-closed staleness
-# reader is `check_etcd_restore_drill` in monitor-bridge/files/checks/service.py:
-# it reads `last-success-list-only` from this STAMP_DIR, monitor-bridge serves the verdict as
-# `homelab_check_success{check="etcd_restore_drill"}`, and the `EtcdRestoreDrillFailing` rule in
-# observability's bridge-exporter.yaml pages on it.
+# DECIDED: the weekly drill's unit writes its own verdict, and monitor-bridge reads nothing here.
+# homelab-etcd-restore-drill.timer runs `--list-only` weekly (k3s_etcd_restore_drill_cron,
+# Monday 10:20), and the unit's ExecStopPost writes the `etcd-restore-drill-list-only` textfile
+# from the run's result. EtcdRestoreDrillListOnlyFailed and EtcdRestoreDrillListOnlyNotReporting in
+# observability's other-setup-checks.yaml page on it. The check runs where its source is, the
+# rule docs/monitoring/observability/monitor-bridge-internals.md states under *Where a check runs*.
 #
-# The ordering is the reason the pair works. A fail-closed reader wired BEFORE the cron
-# exists sits red essentially always, which is a pager that trains the operator to ignore it;
-# the cron is what makes a red mean something. monitor-bridge owns the reader because it
-# already aggregates unrelated stamps — not longhorn-backup-health.sh, which would be reading
-# a second drill's evidence out of the first drill's watchdog.
-#
-# The reader keys on the MODE. `last-success-list-only` and `last-success-full` are written
-# separately and must not be conflated: only the weekly list-only leg is scheduled, so a reader
-# that accepted either file as coverage would report the object-graph restore as proven when
-# nothing has ever proven it on this host. The reader opens `last-success-list-only` by name and
-# says so in its message.
+# The stamps below are still written, and they key on the MODE. `last-success-list-only` and
+# `last-success-full` must not be conflated: only the weekly list-only leg is scheduled on
+# daniel-box, so a reader that accepted either file as coverage would report the object-graph
+# restore as proven when nothing has ever proven it on this host. Restore gate 1
+# (scripts/deploy_tools/runbook_gates_lib/etcd_restore.py) opens `last-success-list-only` by name.
 #
 # The stamp makes "when did this last pass" answerable at all.
 #
@@ -161,8 +154,8 @@ stamp_success() {
     "$mode" "${SNAPSHOT:-unknown}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(date -u +%s)" \
     > "${STAMP_DIR}/last-success-${mode}" \
     || echo "warning: could not write the ${mode} stamp" >&2
-  # 0644 explicitly: monitor-bridge reads this stamp as uid 1000, and the root cron's umask 027
-  # would create 0640.
+  # 0644 explicitly: restore gate 1 reads this stamp as the checkout's owner, and the root unit's
+  # umask 027 would create 0640.
   chmod 0644 "${STAMP_DIR}/last-success-${mode}" 2>/dev/null || true
   return 0
 }

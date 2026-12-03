@@ -143,6 +143,25 @@ tests:
                 /var/log/etcd-restore-drill.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#etcdrestoredrillegressfencenotreporting
       - eval_time: 900h
+        alertname: EtcdRestoreDrillListOnlyFailed
+        exp_alerts: []
+      - eval_time: 900h
+        alertname: EtcdRestoreDrillListOnlyNotReporting
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: daniel-box
+              check: etcd-restore-drill-list-only
+              origin: daniel-box
+            exp_annotations:
+              summary: 'daniel-box: the weekly etcd restore drill has stopped reporting.'
+              description: >-
+                No etcd-restore-drill-list-only verdict newer than 8 days reached Prometheus from
+                daniel-box, so a Monday run was missed. Read homelab-etcd-restore-drill.timer and
+                `journalctl -t etcd-restore-drill` on daniel-box, then
+                /var/lib/node-exporter-textfile/etcd-restore-drill-list-only.prom.
+              runbook_url: https://docs.daniel-hunter.com/recovery/k3s-etcd-restore/
+      - eval_time: 900h
         alertname: RenovateNotifyNotReporting
         exp_alerts:
           - exp_labels:
@@ -665,6 +684,80 @@ tests:
     alert_rule_test:
       - eval_time: 841h
         alertname: EtcdRestoreDrillEgressFenceNotReporting
+        exp_alerts: []
+  - interval: 1h
+    input_series:
+      - series: homelab_check_success{check="etcd-restore-drill-list-only", instance="daniel-box",
+          job="node", origin="daniel-box"}
+        values: 1x3 0x3
+    alert_rule_test:
+      - eval_time: 2h
+        alertname: EtcdRestoreDrillListOnlyFailed
+        exp_alerts: []
+      - eval_time: 4h
+        alertname: EtcdRestoreDrillListOnlyFailed
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: daniel-box
+              check: etcd-restore-drill-list-only
+              instance: daniel-box
+              job: node
+              origin: daniel-box
+            exp_annotations:
+              summary: "daniel-box: the weekly etcd restore drill's list-only run failed."
+              description: >-
+                homelab-etcd-restore-drill.service on daniel-box did not prove the off-box leg:
+                the R2 credentials, the snapshot listing, the download or restore gate 3 failed.
+                Read `journalctl -t etcd-restore-drill` on daniel-box, fix the cause, then start
+                the service again, which writes a new verdict.
+              runbook_url: https://docs.daniel-hunter.com/recovery/k3s-etcd-restore/
+  - interval: 1h
+    input_series:
+      - series: homelab_check_last_run_timestamp_seconds{check="etcd-restore-drill-list-only", instance="daniel-box",
+          job="node", origin="daniel-box"}
+        values: 0+3600x200
+    alert_rule_test:
+      - eval_time: 193h
+        alertname: EtcdRestoreDrillListOnlyNotReporting
+        exp_alerts: []
+  - interval: 1h
+    input_series:
+      - series: homelab_check_last_run_timestamp_seconds{check="etcd-restore-drill-list-only", instance="daniel-box",
+          job="node", origin="daniel-box"}
+        values: '0x200'
+    alert_rule_test:
+      - eval_time: 191h
+        alertname: EtcdRestoreDrillListOnlyNotReporting
+        exp_alerts: []
+      - eval_time: 193h
+        alertname: EtcdRestoreDrillListOnlyNotReporting
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: daniel-box
+              check: etcd-restore-drill-list-only
+              instance: daniel-box
+              job: node
+              origin: daniel-box
+            exp_annotations:
+              summary: 'daniel-box: the weekly etcd restore drill has stopped reporting.'
+              description: >-
+                No etcd-restore-drill-list-only verdict newer than 8 days reached Prometheus from
+                daniel-box, so a Monday run was missed. Read homelab-etcd-restore-drill.timer and
+                `journalctl -t etcd-restore-drill` on daniel-box, then
+                /var/lib/node-exporter-textfile/etcd-restore-drill-list-only.prom.
+              runbook_url: https://docs.daniel-hunter.com/recovery/k3s-etcd-restore/
+  - interval: 1h
+    input_series:
+      - series: homelab_check_last_run_timestamp_seconds{check="etcd-restore-drill-list-only", instance="daniel-box",
+          job="node", origin="daniel-box"}
+        values: '0x200'
+      - series: up{job="node", instance="daniel-box", origin="daniel-box"}
+        values: '0x200'
+    alert_rule_test:
+      - eval_time: 193h
+        alertname: EtcdRestoreDrillListOnlyNotReporting
         exp_alerts: []
   - interval: 1h
     input_series:

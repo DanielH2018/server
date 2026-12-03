@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Seed the weekly list-only etcd drill's verdict — shipped by the k3s-host-checks component.
+#
+# Usage: etcd-restore-drill-seed.sh [-h|--help]
+# Takes no arguments. homelab-etcd-restore-drill-seed.service runs it once when the host package
+# installs it, and again at each boot. When no etcd-restore-drill-list-only verdict exists yet, it
+# writes one from the drill's last pass: success 1, stamped with the `epoch=` line of
+# $STAMP_DIR/last-success-list-only. Without it, EtcdRestoreDrillListOnlyNotReporting fires from
+# the install until the next Monday run. It writes nothing when a verdict exists, or when no pass
+# was ever stamped, so a drill that never passed still pages. Running it by hand is safe.
+# TEXTFILE_DIR and STAMP_DIR default to the live paths; a test points them elsewhere.
+set -uo pipefail
+
+for arg in "$@"; do
+  case "$arg" in
+    -h | --help) awk 'NR > 1 && /^#/ { print; next } NR > 1 { exit }' "$0"; exit 0 ;;
+  esac
+done
+
+CHECK=etcd-restore-drill-list-only
+TEXTFILE_DIR=${TEXTFILE_DIR:-/var/lib/node-exporter-textfile}
+STAMP_DIR=${STAMP_DIR:-/var/lib/etcd-restore-drill}
+
+[[ -e "${TEXTFILE_DIR}/${CHECK}.prom" ]] && exit 0
+epoch=$(sed -n 's/^epoch=//p' "${STAMP_DIR}/last-success-list-only" 2>/dev/null | head -n 1)
+if [[ ! "$epoch" =~ ^[0-9]+$ ]]; then
+  logger -t etcd-restore-drill "seed: no list-only pass stamped, so no verdict is seeded"
+  exit 0
+fi
+
+# shellcheck source=/dev/null
+source /usr/lib/homelab/homelab-check-lib.sh || {
+  logger -t etcd-restore-drill "seed: homelab-check-lib.sh missing — the check-lib component ships it"
+  exit 1
+}
+CHECK_DURATION_S=0 write_check_textfile "$CHECK" 1 "$epoch" {{ k3s_etcd_restore_drill_deadline_s }} \
+  || logger -t etcd-restore-drill "seed: textfile write to ${TEXTFILE_DIR} failed"
