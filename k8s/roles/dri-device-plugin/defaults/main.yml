@@ -8,7 +8,7 @@
 # `:latest` is there so Renovate's k8s-defaults manager matches the line and can offer digest
 # bumps — a digest-only pin slips its regex and would age forever with no update signal, which
 # CI's Renovate extract check (scripts/validate/renovate_extract.py) refuses.
-dri_device_plugin_k8s_image: ghcr.io/squat/generic-device-plugin:latest@sha256:8dc84958301f054bf72d9753a7a2c9af3d6642a9844b34d1171b3f2cdb4a15f6
+dri_device_plugin_k8s_image: ghcr.io/squat/generic-device-plugin:latest@sha256:6fd8023741b24c0302a97153605ff77f4d55535a4b5a8b0c8502b208e8310525
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 # Under Flux the gate is the K8sExtendedResourceMissing verify alert the soak reads, not a
