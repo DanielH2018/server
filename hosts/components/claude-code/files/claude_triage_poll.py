@@ -19,6 +19,11 @@ table does not route opens no run. The poller logs it as skipped, and in shadow 
 to `shadow.jsonl` with `"skipped": "unrouted"`, so the week of records the operator reads before
 arming shows what the table dropped. An unreadable table routes nothing.
 
+In every mode but `off`, each poll writes `<STATE_DIR>/homelab_triage_unrouted.prom`, a counter of
+the falls the table has no key for, per alert and service, kept in the state file. A fall the
+table routes to `none`, or that a restartable service holds back, is not counted. The unit's
+`publish-textfile` line copies the file to node_exporter, and `backprop.py triage` reads it.
+
 `RESTART_SERVICES` is a JSON list of the services on the restart broker's allowlist. A fall of
 one is unrouted whatever the table says, so a restart cannot open the next episode.
 
@@ -45,7 +50,7 @@ import urllib.parse
 import urllib.request
 from collections.abc import Callable
 
-from host_lib import WARNING, atomic_write, log, parse_env_file
+from host_lib import WARNING, atomic_write, log, parse_env_file, write_textfile
 from prom_envelope import PromAnswerError, prom_result
 from weekly_window import in_weekly_window
 
@@ -66,6 +71,8 @@ NO_PROFILE = "none"
 UNMAPPED = "unmapped"
 # The prefix on every journal line, as `log` writes it.
 TAG = "claude-triage-poll"
+UNROUTED_METRIC = "homelab_triage_unrouted_falls_total"
+UNROUTED_FILE = "homelab_triage_unrouted.prom"
 
 
 def prom_vector(
@@ -235,10 +242,42 @@ def route(
     """
     monitor = entry.get("monitor", "")
     service = entry.get("service", "")
-    if service in restartable or (restartable and service == UNMAPPED):
+    if restart_guarded(service, restartable):
         return None
-    profile = routes.get(f"{monitor}:{entry.get('service', '')}", routes.get(monitor))
+    profile = routes.get(f"{monitor}:{service}", routes.get(monitor))
     return None if profile == NO_PROFILE else profile
+
+
+def restart_guarded(service: str, restartable: frozenset[str]) -> bool:
+    return service in restartable or (bool(restartable) and service == UNMAPPED)
+
+
+def unlisted(entry: dict, routes: dict[str, str], restartable: frozenset[str]) -> bool:
+    """True when the table has no key for the fall and no restartable service holds it back."""
+    monitor, service = entry.get("monitor", ""), entry.get("service", "")
+    return (
+        f"{monitor}:{service}" not in routes
+        and monitor not in routes
+        and not restart_guarded(service, restartable)
+    )
+
+
+def _label(text: str) -> str:
+    return text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+
+
+def unrouted_textfile(counts: dict[str, int]) -> str:
+    """The counter file for `counts`, which `step` keys `<alertname>\\t<service>`."""
+    lines = [
+        f"# HELP {UNROUTED_METRIC} Alert falls that POLL_ROUTES has no key for.",
+        f"# TYPE {UNROUTED_METRIC} counter",
+    ]
+    for key, n in sorted(counts.items()):
+        alert, _, service = key.partition("\t")
+        lines.append(
+            f'{UNROUTED_METRIC}{{alertname="{_label(alert)}",service="{_label(service)}"}} {n}'
+        )
+    return "\n".join(lines) + "\n"
 
 
 def in_reboot_window(cfg: dict[str, str], now: float) -> bool:
@@ -275,6 +314,8 @@ def step(
     A fall that `routes` does not route comes back as a `skipped` record rather than an
     episode, and still opens its key, so it is reported once per fall. Skipped falls never
     count towards a storm. Each episode carries its `profile`, and a storm is per profile.
+    A skipped fall the table has no key for (`unlisted`) also adds one to the state's
+    `unrouted` count for its `<alertname>\t<service>`.
     """
     if down is None:
         return state, []
@@ -299,6 +340,7 @@ def step(
             continue
         del keys[key]  # recovered: the next fall is a new episode
     episodes: list[dict] = []
+    unrouted = dict(state.get("unrouted", {}))
     if ready and not (hold or muted):
         by_profile: dict[str, list[str]] = {}
         for k in sorted(ready):
@@ -307,6 +349,11 @@ def step(
                 episodes.append(
                     {"id": episode_id(k, now), "skipped": "unrouted", **down[k]}
                 )
+                if unlisted(down[k], routes, restartable):
+                    label = (
+                        f"{down[k].get('monitor', '')}\t{down[k].get('service', '')}"
+                    )
+                    unrouted[label] = unrouted.get(label, 0) + 1
             else:
                 by_profile.setdefault(profile, []).append(k)
         for profile, runs in sorted(by_profile.items()):
@@ -327,7 +374,7 @@ def step(
         for key in ready:
             keys[key].update(open=True, since=now)
     # While held or muted, a ready key keeps its streak and opens once the gate lifts.
-    return {**state, "baseline": True, "keys": keys}, episodes
+    return {**state, "baseline": True, "keys": keys, "unrouted": unrouted}, episodes
 
 
 def lock_free(path: str) -> bool:
@@ -451,6 +498,11 @@ def main(
                 f.write(json.dumps({"at": t, **episode}, sort_keys=True) + "\n")
     if mode == "armed":
         state = drain(state, state_dir, start)
+    write_textfile(
+        os.path.join(state_dir, UNROUTED_FILE),
+        unrouted_textfile(state.get("unrouted", {})),
+        0o640,
+    )
     atomic_write(state_path, json.dumps(state, indent=2, sort_keys=True))
     return 0
 
