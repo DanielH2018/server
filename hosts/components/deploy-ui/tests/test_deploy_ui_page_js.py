@@ -348,3 +348,21 @@ def test_a_narrow_screen_gets_the_title_on_its_own_line_and_each_cell_named_is_c
     html = page_eval(f"queue({json.dumps(_inflight([_row('1', 'turn')]))})")
     assert '<td class="w"><a href=' in html
     assert '<td class="t" data-l="in state">1m 05s</td>' in html
+
+
+def test_only_the_changes_that_need_an_action_are_listed_for_attention_is_flagged():
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
+    row = {"title": "", "in_state_s": 59694, "tone": "", "needs_action": False}
+    failed = row | {
+        "pr": "7",
+        "label": "deploy-failed",
+        "tone": "bad",
+        "needs_action": True,
+        "waits_on": "master CI to clear",
+    }
+    rows = [row | {"pr": "5", "label": "settled", "waits_on": "nothing"}, failed]
+    html = page_eval(f"attention({json.dumps(rows)})")
+    assert re.findall(r"/pull/(\d+)", html) == ["7"]
+    assert '<span class="chip tone-bad">deploy-failed</span>' in html
+    assert "16h 34m" in html and "master CI to clear" in html
+    assert "nothing needs you" in page_eval(f"attention({json.dumps(rows[:1])})")
