@@ -94,7 +94,8 @@ plugins:
         n8n-community-packages.md: services/n8n-community-packages.md
         email-to-rss.md: services/email-to-rss.md
         artifacts-star-list.md: services/artifacts-star-list.md
-        airflow-warehouse-plan.md: services/airflow-warehouse-plan.md
+        airflow-warehouse-plan.md: services/airflow-warehouse.md
+        services/airflow-warehouse-plan.md: services/airflow-warehouse.md
         registry-push-store-gc.md: services/registry-push-store-gc.md
         jellyfin-plugins.md: services/media/jellyfin-plugins.md
         jellyfin-attachment-latency.md: services/media/jellyfin-attachment-latency.md
@@ -119,7 +120,8 @@ plugins:
         claude-agent-user.md: claude/sessions/claude-agent-user.md
         claude-code-rc-caps.md: claude/sessions/claude-code-rc-caps.md
         claude-memory-sync.md: claude/sessions/claude-memory-sync.md
-        worktree-storage.md: claude/sessions/worktree-storage.md
+        worktree-storage.md: archive/worktree-storage.md
+        claude/sessions/worktree-storage.md: archive/worktree-storage.md
         failure-classes.md: claude/review/failure-classes.md
         github-label-audit.md: claude/review/github-label-audit.md
         production-backprop.md: claude/review/production-backprop.md
@@ -296,7 +298,7 @@ nav:
       - n8n community node packages: services/n8n-community-packages.md
       - Email to RSS: services/email-to-rss.md
       - artifacts star list: services/artifacts-star-list.md
-      - Airflow warehouse plan: services/airflow-warehouse-plan.md
+      - Airflow warehouse: services/airflow-warehouse.md
       - Registry push store collection: services/registry-push-store-gc.md
       - Media:
           - Jellyfin plugins: services/media/jellyfin-plugins.md
@@ -327,7 +329,6 @@ nav:
           - Claude as its own UNIX user: claude/sessions/claude-agent-user.md
           - claude-rc caps: claude/sessions/claude-code-rc-caps.md
           - Claude memory store copy: claude/sessions/claude-memory-sync.md
-          - Worktree storage: claude/sessions/worktree-storage.md
       - Review:
           - Failure classes: claude/review/failure-classes.md
           - GitHub label audit: claude/review/github-label-audit.md

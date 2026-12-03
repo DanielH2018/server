@@ -120,6 +120,7 @@ ALLOWED_IMPORTS = frozenset(
         "base64",
         "collections",
         "collections.abc",
+        "contextlib",
         "dataclasses",
         "datetime",
         "enum",
@@ -134,6 +135,7 @@ ALLOWED_IMPORTS = frozenset(
         "os.path",
         "pathlib",
         "re",
+        "statistics",
         "string",
         "sys",
         "tarfile",
@@ -304,12 +306,13 @@ def rerun_safe_offence(job: Mapping, directory: str, docs: list[dict]) -> list[s
     return []
 
 
+def _pod(job: Mapping) -> Mapping:
+    return ((job.get("spec") or {}).get("template") or {}).get("spec") or {}
+
+
 def _mounted_configmaps(job: Mapping) -> set[str]:
-    volumes = ((job.get("spec") or {}).get("template") or {}).get("spec", {}).get(
-        "volumes"
-    ) or []
     names = set()
-    for volume in volumes:
+    for volume in _pod(job).get("volumes") or []:
         if name := (volume.get("configMap") or {}).get("name"):
             names.add(name)
         for source in (volume.get("projected") or {}).get("sources") or []:
@@ -328,18 +331,17 @@ def _configmap_docs(job: Mapping, docs: list[dict]) -> dict[str, dict]:
     }
 
 
-def _containers(job: Mapping) -> list[dict]:
-    pod = ((job.get("spec") or {}).get("template") or {}).get("spec") or {}
+def _containers(pod: Mapping) -> list[dict]:
     return [*(pod.get("initContainers") or []), *(pod.get("containers") or [])]
 
 
 def delivery_offence(job: Mapping, directory: str, docs: list[dict]) -> list[str]:
-    pod = ((job.get("spec") or {}).get("template") or {}).get("spec") or {}
+    pod = _pod(job)
     volumes = {v.get("name"): v for v in pod.get("volumes") or []}
     configmaps = _configmap_docs(job, docs)
     offences = []
     shell = _annotations(job).get(JOB_KIND) == "prepull"
-    for container in _containers(job):
+    for container in _containers(pod):
         label = f"container {container.get('name')}"
         command = container.get("command") or []
         if not (shell and command == prepull.COMMAND) and (

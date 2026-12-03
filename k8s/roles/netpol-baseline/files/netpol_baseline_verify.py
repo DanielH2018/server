@@ -30,13 +30,11 @@ fails every leg it reaches.
 `NETPOL_VERIFY_DIGEST8` is in the spec only to rename the Job, and the script prints it.
 Exit 0 when every check passes, 1 when one fails, naming it.
 
-Run: python3 netpol_baseline_verify.py (in the Job; it takes no arguments)
+Run: python3 netpol_baseline_verify.py (in the Job; it takes no arguments but --help)
      uv run pytest k8s/roles/netpol-baseline/tests/test_netpol_baseline_verify.py
 """
 
-import argparse
 import json
-import os
 import sys
 import urllib.error
 import urllib.parse
@@ -45,6 +43,7 @@ from pathlib import Path
 
 from flux_job_connect import Request, open_url, refused
 from flux_job_parse import EndpointState, endpoint_states
+from flux_job_verify import Failed, _close, main
 
 API = "https://kubernetes.default.svc"
 TOKEN_FILE = "/var/run/secrets/kubernetes.io/serviceaccount/token"
@@ -65,16 +64,6 @@ CONTROL_RETRY_SECONDS = 60
 SENTINEL_RETRY_SECONDS = 120
 # Only the resolution is the test, so any port serves.
 DNS_DIAL_PORT = 53
-
-
-class Failed(Exception):
-    """A check failed; the message names what is wrong."""
-
-
-def _close(err: BaseException) -> None:
-    """Close the response an `HTTPError` carries, which nothing here reads."""
-    if isinstance(err, urllib.error.HTTPError):
-        err.close()
 
 
 def unresolved(err: BaseException) -> bool:
@@ -375,18 +364,5 @@ def run(
     raise Failed(f"NETPOL_VERIFY_STAGE is {stage!r}; it must be 'gate' or 'legs'")
 
 
-def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
-    parser.parse_args(argv)
-    try:
-        lines = run(os.environ if env is None else env)
-    except Failed as err:
-        print(f"netpol-baseline-verify: {err}", file=sys.stderr)
-        return 1
-    for line in lines:
-        print(f"netpol-baseline-verify: {line}")
-    return 0
-
-
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main("netpol-baseline-verify", __doc__, run))

@@ -10,7 +10,6 @@ import os
 import subprocess
 
 import pytest
-from deploy_tools.land_lib.outcome import VERDICTS
 
 import deploy_ui
 from deploy_ui_lib import deploy_ui_reads as reads
@@ -66,7 +65,6 @@ def app(tmp_path):
         port=0,
         tree_lock=tmp_path / "locks" / "tree.lock",
         proc_locks=tmp_path / "proc_locks",
-        land_locks=tmp_path / "run_lock",
         cli_log_dir=tmp_path / "cli",
     )
     return deploy_ui.App(cfg, run=Ps())
@@ -82,8 +80,12 @@ def _dated(path, text, when):
     return path
 
 
+def _hint(verdict: str) -> tuple[str, str]:
+    return "warn", f"what {verdict} asks for"
+
+
 def test_parse_landing_reads_stages_and_verdict_is_clean():
-    parsed = reads.parse_landing(LOG_7827)
+    parsed = reads.parse_landing(LOG_7827, _hint)
     assert parsed["pr"] == "7827" and parsed["of"] == 6
     assert [s["step"] for s in parsed["stages"]] == [
         "arm",
@@ -95,32 +97,32 @@ def test_parse_landing_reads_stages_and_verdict_is_clean():
         "5",
     ]
     v = parsed["verdict"]
-    assert (v["verdict"], v["tone"]) == ("deferred", "warn")
+    assert (v["verdict"], v["tone"], v["hint"]) == (
+        "deferred",
+        "warn",
+        "what deferred asks for",
+    )
     assert v["detail"].startswith("PR #7827, 7f3a78f6f5c0")
 
 
 def test_parse_landing_folds_repeats_and_keeps_unindented_lines_is_clean():
-    stages = {s["step"]: s["lines"] for s in reads.parse_landing(LOG_7827)["stages"]}
+    stages = {
+        s["step"]: s["lines"] for s in reads.parse_landing(LOG_7827, _hint)["stages"]
+    }
     assert stages["5"] == [["waiting for hosts to apply: daniel-box", 3]]
     assert stages["3"] == [["7f3a78f6: CI green", 1]]
 
 
 def test_parse_landing_keeps_an_unnumbered_header_inside_its_stage_is_flagged():
     text = "== 3/6  waiting for master CI\n== handing PR #1 to land-1.service\n"
-    stages = reads.parse_landing(text)["stages"]
+    stages = reads.parse_landing(text, _hint)["stages"]
     assert len(stages) == 1
     assert stages[0]["lines"] == [["== handing PR #1 to land-1.service", 1]]
 
 
 def test_parse_landing_without_a_verdict_is_still_running_is_flagged():
-    parsed = reads.parse_landing(LOG_7827.rsplit("VERDICT", 1)[0])
+    parsed = reads.parse_landing(LOG_7827.rsplit("VERDICT", 1)[0], _hint)
     assert parsed["verdict"] is None and parsed["stages"][-1]["step"] == "5"
-
-
-def test_every_land_verdict_has_a_hint_is_clean():
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing logs
-    assert set(reads.VERDICT_HINTS) == {str(v) for v in VERDICTS}
-    assert {t for t, _ in reads.VERDICT_HINTS.values()} <= {"ok", "none", "warn", "bad"}
 
 
 @pytest.mark.parametrize(

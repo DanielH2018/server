@@ -93,6 +93,7 @@ class Point(StrEnum):
     TESTED = "tested"
     REJOIN_INTERRUPTED = "rejoin-interrupted"
     OVERLAP = "overlap"
+    LOCKS = "locks"
     LOST = "lost"
     STEP_OUT = "step-out"
     MERGE = "merge"

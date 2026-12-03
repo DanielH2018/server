@@ -6,6 +6,7 @@ installs beside the daemon. `ps`, `fuser` and `gh` are reached as subprocesses
 by `deploy_ui.App`; this module turns their text into rows.
 """
 
+from collections.abc import Callable
 import json
 import os
 import re
@@ -26,6 +27,8 @@ _PR_RE = re.compile(r"--pr\s+(\d+)")
 _TAGS_RE = re.compile(r"--tags[= ]+(\S+)")
 # `grep` is whoever is looking for a run, not a run.
 _NOT_A_RUN = re.compile(r"^grep\b")
+# `land.sh --status` lands nothing: it is the daemon's own read of the landing queue.
+_STATUS_READ = re.compile(r"\s--status\b")
 
 
 @dataclass(frozen=True)
@@ -132,7 +135,11 @@ def parse_fuser(text: str) -> dict[str, set[int]]:
 
 
 def _is_run(args: str) -> bool:
-    return bool(_RUN_RE.search(args)) and not _NOT_A_RUN.search(args)
+    return (
+        bool(_RUN_RE.search(args))
+        and not _NOT_A_RUN.search(args)
+        and not _STATUS_READ.search(args)
+    )
 
 
 def runs(
@@ -261,77 +268,6 @@ _STAGE = re.compile(r"^== (?:(\d+)/(\d+)|arm)\s+(.*)$")
 _VERDICT_LINE = re.compile(r"^VERDICT: (\S+)(?: \((.*)\))?\s*$")
 _PR_IN_LOG = re.compile(r"PR #(\d+)")
 
-# The daemon cannot import land_lib; a test pins these keys to `VERDICTS`.
-VERDICT_HINTS: dict[str, tuple[str, str]] = {
-    "settled": (
-        "ok",
-        "Deployed and settled. Exercise the change itself: the gate sees the workload, "
-        "not your change.",
-    ),
-    "nothing-to-deploy": (
-        "none",
-        "Nothing deployed: the PR changed no service and no host package. A PR that changes "
-        "a host package waits for that host to apply it and ends settled instead.",
-    ),
-    "unhealthy": (
-        "bad",
-        "Deployed, but a changed workload failed its health gate. The lines above name it.",
-    ),
-    "deploy-failed": (
-        "bad",
-        "The deploy failed. Cause promote-held is the operator's DEPLOY_HOLD to clear. "
-        "The verdict line names any other cause.",
-    ),
-    "needs-manual-apply": (
-        "warn",
-        "Landed but not live. Read every remediation line above, not only the first.",
-    ),
-    "deferred": (
-        "warn",
-        "The landing stopped waiting. A host's updater applies its package on its own "
-        "timer; for anything else, re-run land.sh to grade the deploy.",
-    ),
-    "merge-conflict": ("bad", "The PR conflicts with master. Rebase, push and re-run."),
-    "pr-ci-red": ("bad", "The PR's own CI is red. Fix it, push and re-run."),
-    "merge-timeout": (
-        "warn",
-        "The merge budget ran out. Nothing deployed; re-run the same command.",
-    ),
-    "ci-red": (
-        "bad",
-        "Master CI is red on the merge commit. Nothing deployed; re-run once it is green.",
-    ),
-    "ci-timeout": (
-        "warn",
-        "Master CI did not finish in time. Nothing deployed; re-run the same command.",
-    ),
-    "ci-unproven": (
-        "bad",
-        "GitHub never ran CI for the merge commit, so a re-run alone never converges. "
-        "The detail names the way out.",
-    ),
-    "refused": (
-        "bad",
-        "The landing stopped before deploying anything. The detail says why; fix that and "
-        "re-run.",
-    ),
-    "handoff-timeout": (
-        "warn",
-        "The lander unit may still be running. Re-run the same command; it waits on the "
-        "unit again.",
-    ),
-    "unbuilt": (
-        "bad",
-        "No package of a host at or after the merge, and the builder reports why. Fix the "
-        "builder (probe.py builder), then re-run.",
-    ),
-}
-
-
-def verdict_hint(verdict: str) -> tuple[str, str]:
-    """The tone and next step `VERDICT_HINTS` gives `verdict`; a verdict it lacks warns."""
-    return VERDICT_HINTS.get(verdict, ("warn", ""))
-
 
 _RESULT_LINE = re.compile(r"^LAND-RESULT: (.*)$", re.MULTILINE)
 
@@ -387,8 +323,8 @@ def read_log(path: Path) -> tuple[str, bool]:
     ) > MAX_LOG_BYTES
 
 
-def parse_landing(text: str) -> dict:
-    """A landing log as its PR, stages and verdict.
+def parse_landing(text: str, hint: Callable[[str], tuple[str, str]]) -> dict:
+    """A landing log as its PR, stages and verdict, the verdict toned by `hint`.
 
     A stage starts at each `== arm` or `== <n>/<of>` header. A `== ` line without a number
     (a handoff, a relay note) is a detail of the stage it sits in. Lines before the first
@@ -401,12 +337,12 @@ def parse_landing(text: str) -> dict:
         if not pr and (m := _PR_IN_LOG.search(line)):
             pr = m.group(1)
         if v := _VERDICT_LINE.match(line):
-            tone, hint = verdict_hint(v.group(1))
+            tone, step = hint(v.group(1))
             verdict = {
                 "verdict": v.group(1),
                 "detail": v.group(2) or "",
                 "tone": tone,
-                "hint": hint,
+                "hint": step,
             }
             continue
         if s := _STAGE.match(line):

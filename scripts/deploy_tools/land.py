@@ -65,6 +65,8 @@ Usage::
                                              # does this itself, so the flag is optional
     land.sh --regate 574                     # re-run a merged pin bump's gates and
                                              # re-post homelab/upgrade-gates; never merges
+    land.sh --status                         # every landing's state, the queue and the
+                                             # turn's locks as one JSON line; on daniel-box
 
 A READY PR WHOSE HEAD'S ONLY CI SKIPPED AS A DRAFT is converted to draft and back once per head
 (`gh pr ready --undo`, then `gh pr ready`) after a 180s grace, because GitHub starts no run on
@@ -161,6 +163,7 @@ from deploy_tools.land_lib import (
     pin_gate,
     pipeline,
     pr_lock,
+    land_status,
     turn,
     verdict_map,
 )
@@ -217,6 +220,8 @@ def main(
     # `pr=unknown verdict=aborted` -- a row meaning "you typed the command wrong" in the same
     # stream the Landings board counts.
     opts = parse_args(argv, help_text(__doc__ or ""))
+    if opts.status:
+        return land_status.main(tools.hostname())
     if opts.regate:
         return _regate(opts, tools)
     unit = os.environ.get(HANDOFF_ENV)
@@ -225,13 +230,13 @@ def main(
     if opts.detach:
         opts = _resolve_since(opts)
     child = fresh.child_argv(sys.argv[1:] if argv is None else argv, opts.since)
-    if opts.fresh:
-        landing = functools.partial(_land_fresh, opts.primary, tools, child)
-    else:
-        landing = functools.partial(_land, opts, tools, classifier, child)
     lock = pr_lock.take(opts.pr, tools.hostname())
     if isinstance(lock, pr_lock.Holder):
         return _refuse_second(opts, tools, lock)
+    if opts.fresh:
+        landing = functools.partial(_land_fresh, opts.primary, tools, child)
+    else:
+        landing = functools.partial(_land, opts, tools, classifier, child, lock)
     try:
         if opts.detach:
             return _detached(opts, tools, landing, lock)
@@ -348,8 +353,8 @@ def _detached(
     if not lock:
         pid = tools.fork(log, landing, scope)
     else:
-        pid = tools.fork(log, landing, scope, keep=lock.keep, start=lock.for_fork())
-        lock.pass_on(pid, log)
+        pid = tools.fork(log, landing, scope, keep=lock.keep, start=lock.for_fork(log))
+        lock.pass_on(pid)
     detach.announce(pid, log, opts.pr)
     return 0
 
@@ -364,9 +369,13 @@ def _land_fresh(primary: Path, tools: Tools, argv: list[str]) -> int:
 
 
 def _land(
-    opts: Options, tools: Tools, classifier: Classifier | None, child: list[str]
+    opts: Options,
+    tools: Tools,
+    classifier: Classifier | None,
+    child: list[str],
+    lock: pr_lock.Held | None = None,
 ) -> int:
-    """Run one landing to its verdict; its exit code.
+    """Run one landing to its verdict, holding the PR lock `lock`; its exit code.
 
     A caller that passes neither `--detach` nor `--fresh` reaches this from `main` directly.
 
@@ -380,6 +389,7 @@ def _land(
     """
     _prepare_stdio()
     ln = Landing(opts, tools, classifier)
+    ln.pr_lock = lock
     ln.ledger.turn_wait = fresh.inherited_turn_wait()
     rc = 1
     graded_here = True

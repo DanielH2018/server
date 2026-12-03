@@ -50,7 +50,7 @@ spec:
               # Loopback only: without hostIP the pull-through cache is open to the LAN.
               hostIP: {{ k8s_registry_host_ip }}
               hostPort: {{ k8s_registry_dockerhub_mirror_port }}
-{{ hardened_security_context(read_only=true, non_root=true) }}
+{{ hardened_security_context(non_root=true) }}
           env:
             - name: REGISTRY_LOG_LEVEL
               value: info

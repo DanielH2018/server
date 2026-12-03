@@ -82,10 +82,12 @@ const why=r=>r?` <span class="mute">${esc(r)}</span>`:'';
 const QUEUE_WORDS={turn:'<b>holds the turn</b>','stepped-out':'stepped out'};
 const queueWord=l=>l.alive===false?'<span class="unavail">died</span>':l.alive===null?'<span class="warn-text">liveness unknown</span>':l.queue==='waiting'?`waiting #${l.position}`:QUEUE_WORDS[l.queue]||'';
 function gauges(t,holder){const lock=(name,held,pr)=>`<div class="gauge${held?' on':''}"><span class="mute">${name}</span><b>${held?(pr?prLink(pr):'held'):'free'}</b></div>`;
-  return `<div class="gauges">${lock('landing turn',t.turn_held,holder&&holder.pr)}${lock('next grant',t.next.held,t.next.pr)}${lock('serial lock',t.serial.held,t.serial.pr)}<div class="gauge${t.slots.used?' on':''}"><span class="mute">slots</span><b>${t.slots.used}/${t.slots.of} in use</b><meter min="0" max="${t.slots.of}" value="${t.slots.used}"></meter></div></div>`;}
+  return `<div class="gauges">${lock('landing turn',t.turn_held,holder&&holder.pr)}${lock('next grant',t.next.held,t.next.pr)}${lock('serial lock',t.serial.held,t.serial.pr)}<div class="gauge${t.slots.used?' on':''}"><span class="mute">slots</span><b>${t.slots.used}/${t.slots.of} in use</b><meter min="0" max="${t.slots.of}" value="${t.slots.used}"></meter></div>${jobsGauge(t.jobs)}</div>`;}
+// The CI jobs a landing asking for the next grant last counted; it writes no count while none asks.
+const jobsGauge=j=>`<div class="gauge${j&&!j.stale&&j.running?' on':''}"><span class="mute">CI jobs</span><b>${j?`${j.running}/${j.of} in flight${j.stale?' <span class="warn-text">stale</span>':''}`:'not counted'}</b>${j?`<meter min="0" max="${j.of}" value="${j.running}"></meter>`:''}</div>`;
 // One lane per stage the daemon sends, one row per state, a card per landing in that state. The
 // holder's batch members show inside its card's group; a state no stage names gets a lane.
-function pipeline(b){const live=b.landings,t=b.turn,holder=live.find(l=>l.alive&&l.queue==='turn');
+function pipeline(b){if(!b.turn)return '';const live=b.landings,t=b.turn,holder=live.find(l=>l.alive&&l.queue==='turn');
   const inBatch=l=>!!(t.batch&&holder&&l.pr!==holder.pr&&t.batch.prs.includes(l.pr));
   const staged=new Set(b.stages.flatMap(s=>s.states.map(x=>x.state)));
   const other=[...new Map(live.filter(l=>!staged.has(l.state)).map(l=>[l.state,{state:l.state,label:l.label}])).values()];

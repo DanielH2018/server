@@ -55,7 +55,7 @@ spec:
               mountPath: /config
             - name: vault-mcp-settings
               mountPath: /settings
-{{ hardened_security_context(read_only=true, non_root=true) }}
+{{ hardened_security_context(non_root=true) }}
 {{ container_resources(cpu_limit='250m', mem_limit='128Mi', cpu_request='10m', mem_request='32Mi') }}
       containers:
         - name: livesync-cli
@@ -70,7 +70,7 @@ spec:
           env:
             - name: LIVESYNC_DB_PATH
               value: /data
-{{ hardened_security_context(read_only=true, non_root=true) }}
+{{ hardened_security_context(non_root=true) }}
           volumeMounts:
             - name: vault-mcp-db
               mountPath: /data
@@ -87,7 +87,7 @@ spec:
           imagePullPolicy: Always
           ports:
             - containerPort: {{ container_item.port }}
-{{ hardened_security_context(read_only=true, non_root=true) }}
+{{ hardened_security_context(non_root=true) }}
           env:
             - name: VAULT_MCP_RESOURCE_URL
               value: "{{ vault_mcp_connector_url }}"

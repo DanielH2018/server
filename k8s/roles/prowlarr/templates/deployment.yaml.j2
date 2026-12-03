@@ -37,7 +37,7 @@ spec:
           ports:
             - containerPort: {{ container_item.port }}
           # The s6 privilege-drop set; no NET_BIND_SERVICE because prowlarr's port is above 1024.
-{{ hardened_security_context(add=['CHOWN', 'SETUID', 'SETGID', 'FOWNER', 'DAC_OVERRIDE']) }}
+{{ hardened_security_context(writable_root="not tried read-only", add=['CHOWN', 'SETUID', 'SETGID', 'FOWNER', 'DAC_OVERRIDE']) }}
           env:
 {{ lsio_env() }}
             # Prowlarr:Log via the unprefixed env provider; upstream defaults are debug / 50 files.

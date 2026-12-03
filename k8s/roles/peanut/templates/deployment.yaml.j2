@@ -31,7 +31,7 @@ spec:
           image: {{ peanut_k8s_init_image }}
           imagePullPolicy: IfNotPresent
           command: ["cp", "/config-seed/settings.yml", "/config/settings.yml"]
-{{ hardened_security_context(read_only=true) }}
+{{ hardened_security_context() }}
           volumeMounts:
             - name: peanut-settings
               mountPath: /config-seed
@@ -46,7 +46,7 @@ spec:
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: {{ container_item.port }}
-{{ hardened_security_context(read_only=true) }}
+{{ hardened_security_context() }}
           env:
             - name: TZ
               value: "{{ tz }}"

@@ -43,7 +43,7 @@ spec:
               install -m 644 /seed/whitelist.yaml /seed/trusted-remote-whitelist.yaml
               /etc/crowdsec/parsers/s02-enrich/ &&
               install -m 600 /seed/discord.yaml /etc/crowdsec/notifications/
-{{ hardened_security_context() }}
+{{ hardened_security_context(writable_root="not tried read-only") }}
           volumeMounts:
             - name: crowdsec-seed
               mountPath: /seed
@@ -57,7 +57,7 @@ spec:
         # cscli writes the SQLite file directly, needing no LAPI; the config is the image's staging
         # copy because the entrypoint writes config.yaml only after initContainers run.
         # A re-run adds nothing (no `--force`), so a rotated password needs the registrations
-        # deleted first (docs/secret-rotation.md).
+        # deleted first (docs/deploy/secret-rotation.md).
         # An existing allowlist is the one tolerated failure; any other exits non-zero and holds the
         # pod.
         # The password reaches `cscli` in argv, readable by node root in `ps`; the entrypoint does
@@ -94,7 +94,7 @@ spec:
                   key: AGENT_PASSWORD
           # Root with every capability dropped: crowdsec-db and its SQLite file belong to root, so
           # the owner's write bit is enough.
-{{ hardened_security_context(read_only=true) }}
+{{ hardened_security_context() }}
           volumeMounts:
             - name: crowdsec-etc
               mountPath: /etc/crowdsec
@@ -112,7 +112,7 @@ spec:
           command: ["cp", "/usr/local/bin/cscli", "/tools/cscli"]
           # nobody: the emptyDir is world-writable and the copy keeps 0755, so the root sidecar runs
           # it as `other`.
-{{ hardened_security_context(read_only=true, non_root=true, run_as_user=65534, run_as_group=65534) }}
+{{ hardened_security_context(non_root=true, run_as_user=65534, run_as_group=65534) }}
           volumeMounts:
             - name: crowdsec-jobs-tools
               mountPath: /tools
@@ -121,7 +121,7 @@ spec:
           image: {{ crowdsec_k8s_jobs_kubectl_image }}
           imagePullPolicy: IfNotPresent
           command: ["cp", "/usr/bin/kubectl", "/tools/kubectl"]
-{{ hardened_security_context(read_only=true, non_root=true, run_as_user=65534, run_as_group=65534) }}
+{{ hardened_security_context(non_root=true, run_as_user=65534, run_as_group=65534) }}
           volumeMounts:
             - name: crowdsec-jobs-tools
               mountPath: /tools
@@ -148,7 +148,7 @@ spec:
           # Root: the LAPI plugin broker forks the notification plugin and drops it to 'nobody'
           # (SETUID/SETGID);
           # CHOWN+DAC_OVERRIDE cover first-touch ownership of the PVC-backed DB dir.
-{{ hardened_security_context(add=['CHOWN', 'DAC_OVERRIDE', 'SETUID', 'SETGID']) }}
+{{ hardened_security_context(writable_root="not tried read-only", add=['CHOWN', 'DAC_OVERRIDE', 'SETUID', 'SETGID']) }}
           volumeMounts:
             - name: crowdsec-etc
               mountPath: /etc/crowdsec
@@ -204,7 +204,7 @@ spec:
               value: "{{ crowdsec_k8s_home_ips_configmap }}"
             - name: HOME_IPS_STALE_AFTER_S
               value: "{{ crowdsec_k8s_home_ips_stale_after_seconds }}"
-{{ hardened_security_context(read_only=true) }}
+{{ hardened_security_context() }}
           volumeMounts:
             - name: crowdsec-etc
               mountPath: /etc/crowdsec

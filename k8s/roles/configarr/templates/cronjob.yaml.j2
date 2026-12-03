@@ -49,7 +49,7 @@ spec:
               imagePullPolicy: IfNotPresent
               # configarr writes its guide clones to /app/repos; /tmp is the one other path Node or
               # git may touch.
-{{ job_hardened_security_context(read_only=true) }}
+{{ job_hardened_security_context() }}
               volumeMounts:
                 - name: configarr-tmp
                   mountPath: /tmp

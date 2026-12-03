@@ -16,7 +16,7 @@ import os
 import random
 
 import pytest
-from hypothesis import given
+from hypothesis import assume, given
 from hypothesis import strategies as st
 
 from _merge_wait_scenarios import HEAD, Scenario, TurnBy, scenario
@@ -114,6 +114,29 @@ def test_the_corpus_reaches_every_action_and_every_end(recorded):
     assert {"green", "not green", "failed"} <= batches, batches
 
 
+def _states(run: Run) -> list[LandingState]:
+    """Each state the model reaches on `run`'s answers, before the call that ends the wait."""
+    s, todo = landing_machine.start(run.first)
+    done, states = len(todo), []
+    while done <= len(run.answers) and not isinstance(todo[-1], a.ENDS):
+        states.append(s)
+        s, todo = landing_machine.step(s, run.answers[done - 1])
+        done += len(todo)
+    return states
+
+
+@given(st.randoms(use_true_random=False))
+def test_a_wait_that_gave_up_a_lost_serial_lock_polls_again_before_any_merge(rng):
+    """The poll leads back to `RefuseBeforeMerge`, whose rules take the serial lock again."""
+    _, runs = _driven(scenario(rng))
+    at_locks = [s for run in runs for s in _states(run) if s.awaiting is Point.LOCKS]
+    assume(at_locks)
+    for s in at_locks:
+        _, todo = landing_machine.step(s, a.Answer(True))
+        assert not any(isinstance(x, a.Merge) for x in todo), todo
+        assert todo[-1] == a.ReadView(), todo
+
+
 def _batch_takes(lines: list[str]) -> set[str]:
     """How a recorded trace's take formed a batch: a `green` or `not green` run, or `failed`.
 
@@ -143,7 +166,7 @@ def test_a_head_a_batch_tested_merges_after_a_step_out_of_the_turn():
     _, actions = landing_machine.step(
         _green_in_turn(), a.Tested(tested=True, interrupted=True)
     )
-    assert actions == [a.ReadTurnLost()]
+    assert actions == [a.KeepLocks()]
 
 
 def test_an_untested_head_rejoins_after_a_step_out_of_the_turn():

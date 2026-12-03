@@ -77,7 +77,7 @@ spec:
                 # The ConfigMap mount is read-only, so Python cannot write __pycache__ there.
                 - name: PYTHONDONTWRITEBYTECODE
                   value: "1"
-{{ job_hardened_security_context(read_only=true) }}
+{{ job_hardened_security_context() }}
               volumeMounts:
                 - name: longhorn-reconcile-code
                   mountPath: /config

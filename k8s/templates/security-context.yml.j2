@@ -38,7 +38,10 @@
   ban above is a readability convention rather than a way around a blind spot.
 
   Arguments:
-    read_only      emit `readOnlyRootFilesystem: true`.
+    writable_root  why the container needs a writable root filesystem, as a phrase of two or
+                   more words.
+                   Omitted, the block sets `readOnlyRootFilesystem: true`; there is no other
+                   way to leave it out.
     non_root       emit `runAsNonRoot: true`.
     run_as_user    emit `runAsUser: <value>`; omitted when none. Never pass 0 — see above.
     run_as_group   emit `runAsGroup: <value>`; omitted when none.
@@ -49,10 +52,11 @@
   an explicit `runAsNonRoot: false` are different admission outcomes, and roughly half the fleet
   legitimately leaves it absent.
 #}
-{% macro hardened_security_context(read_only=false, non_root=false, run_as_user=none, run_as_group=none, add=[]) %}
+{% macro hardened_security_context(writable_root=none, non_root=false, run_as_user=none, run_as_group=none, add=[]) %}
+{% if writable_root is not none and writable_root is not search('[a-z]+ [a-z]') %}{{ hardened_security_context_writable_root_needs_a_reason() }}{% endif %}
           securityContext:
             allowPrivilegeEscalation: false
-{% if read_only %}
+{% if writable_root is none %}
             readOnlyRootFilesystem: true
 {% endif %}
 {% if non_root %}
@@ -76,6 +80,6 @@
 {%- endmacro %}
 
 {# The same block at CronJob `jobTemplate` depth (14 spaces) — see "Indentation" above. #}
-{% macro job_hardened_security_context(read_only=false, non_root=false, run_as_user=none, run_as_group=none, add=[]) %}
-{{ hardened_security_context(read_only=read_only, non_root=non_root, run_as_user=run_as_user, run_as_group=run_as_group, add=add) | indent(4, first=true) }}
+{% macro job_hardened_security_context(writable_root=none, non_root=false, run_as_user=none, run_as_group=none, add=[]) %}
+{{ hardened_security_context(writable_root=writable_root, non_root=non_root, run_as_user=run_as_user, run_as_group=run_as_group, add=add) | indent(4, first=true) }}
 {%- endmacro %}

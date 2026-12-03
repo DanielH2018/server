@@ -47,7 +47,7 @@ spec:
               image: {{ janitorr_k8s_health_kubectl_image }}
               imagePullPolicy: IfNotPresent
               command: ["cp", "/usr/bin/kubectl", "/kubectl/kubectl"]
-{{ job_hardened_security_context(read_only=true) }}
+{{ job_hardened_security_context() }}
               volumeMounts:
                 - name: janitorr-health-kubectl
                   mountPath: /kubectl
@@ -75,7 +75,7 @@ spec:
                 # The ConfigMap mount is read-only, so Python cannot write __pycache__ there.
                 - name: PYTHONDONTWRITEBYTECODE
                   value: "1"
-{{ job_hardened_security_context(read_only=true) }}
+{{ job_hardened_security_context() }}
               volumeMounts:
                 - name: janitorr-health-code
                   mountPath: /config

@@ -23,15 +23,16 @@ the Job's environment: `VERIFY_DEVICE`, the render node, and `VERIFY_DATA`, the 
 `JELLYFIN_DEPLOYMENT_DIGEST8` is in the spec only to rename the Job, and the script prints it.
 Exit 0 when both checks pass, 1 when either fails, naming it.
 
-Run: python3 jellyfin_verify.py (in the Job; it takes no arguments)
+Run: python3 jellyfin_verify.py (in the Job; it takes no arguments but --help)
      uv run pytest k8s/roles/jellyfin/tests/test_jellyfin_verify.py
 """
 
-import argparse
 import os
 import sys
 from collections.abc import Mapping
 from pathlib import Path
+
+from flux_job_verify import Failed, main
 
 # `media/tv` is the second mount, which janitorr's leaving-soon symlinks resolve through.
 LIBRARY_ROOTS = ("tv", "movies", "media/tv")
@@ -40,10 +41,6 @@ ROOT_ONLY = "torrents"
 # The library root a real file is read from, and how much of it.
 READ_ROOT = "tv"
 READ_BYTES = 1024
-
-
-class Failed(Exception):
-    """A check failed; the message names what is missing."""
 
 
 def check_device(device: Path) -> str:
@@ -103,18 +100,5 @@ def run(env: Mapping[str, str]) -> list[str]:
     ]
 
 
-def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
-    parser.parse_args(argv)
-    try:
-        lines = run(os.environ if env is None else env)
-    except Failed as err:
-        print(f"jellyfin-verify: {err}", file=sys.stderr)
-        return 1
-    for line in lines:
-        print(f"jellyfin-verify: {line}")
-    return 0
-
-
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main("jellyfin-verify", __doc__, run))

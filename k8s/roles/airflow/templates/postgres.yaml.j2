@@ -67,7 +67,7 @@ spec:
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 5432
-{{ hardened_security_context(read_only=true, non_root=true) }}
+{{ hardened_security_context(non_root=true) }}
           env:
             - name: POSTGRES_USER
               value: airflow

@@ -73,6 +73,7 @@ MODULES = frozenset(
         "pin_reads",
         "verdict_log",
         "transitions",
+        "land_status",
         "verdict_map",
         "sim/records",
         "sim/simulator",
@@ -124,6 +125,7 @@ ALLOWED = {
         "pin_gate",
         "policy",
         "pr_json",
+        "pr_lock",
         "gh_read",
         "slots",
         "stale_base",
@@ -148,8 +150,9 @@ ALLOWED = {
         "core/queue_machine",
         "core/queue_state",
     },
-    # One live landing per PR: a lock beside the turn, taken before a landing forks or merges.
-    "pr_lock": {"turn", "serial_lock"},
+    # One live landing per PR: a lock beside the turn, taken before a landing forks or merges,
+    # and taken again before the merge once its ssh session ended.
+    "pr_lock": {"turn", "serial_lock", "landing", "outcome"},
     # The stdlib-only read of the serial lock, which `cc-wait landing-clear` runs without the venv.
     "serial_lock": set(),
     # The lock files that bound the landings polling GitHub after their merge, beside the turn.
@@ -168,6 +171,18 @@ ALLOWED = {
     "line": {"serial_lock", "core/queue_state"},
     # The writer of a landing's state record and transition line, light for the deploy UI.
     "transitions": {"line", "outcome", "core/landing_state", "core/queue_state"},
+    # `--status`: the records, places and locks read back, which the deploy UI prints.
+    "land_status": {
+        "line",
+        "next_grant",
+        "outcome",
+        "serial_lock",
+        "slots",
+        "transitions",
+        "turn",
+        "core/landing_state",
+        "core/queue_machine",
+    },
     # The verdicts each state may end with; the pipeline checks a landing's end against it.
     "verdict_map": {"outcome", "core/landing_state"},
     # The drafts in the line, tested with the turn holder's own in one run, then merged.

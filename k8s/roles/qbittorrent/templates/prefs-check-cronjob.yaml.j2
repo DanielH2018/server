@@ -54,7 +54,7 @@ spec:
                     secretKeyRef:
                       name: qbittorrent-prefs-check
                       key: credentials
-{{ job_hardened_security_context(read_only=true) }}
+{{ job_hardened_security_context() }}
               volumeMounts:
                 - name: qbittorrent-prefs-check-code
                   mountPath: /config

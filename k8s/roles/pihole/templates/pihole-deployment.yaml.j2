@@ -84,7 +84,7 @@ spec:
                 name: pihole-env
           # Root by image design: FTL sets file caps (SETFCAP) and s6 init chowns /etc/pihole before
           # dropping. No NET_RAW: that was for DHCP raw sockets and this pod is DNS-only.
-{{ hardened_security_context(add=['CHOWN', 'DAC_OVERRIDE', 'NET_ADMIN', 'NET_BIND_SERVICE', 'SETFCAP', 'SETUID', 'SETGID', 'SYS_NICE']) }}
+{{ hardened_security_context(writable_root="not tried read-only", add=['CHOWN', 'DAC_OVERRIDE', 'NET_ADMIN', 'NET_BIND_SERVICE', 'SETFCAP', 'SETUID', 'SETGID', 'SYS_NICE']) }}
           volumeMounts:
             - name: etc-pihole
               mountPath: /etc/pihole
@@ -116,7 +116,7 @@ spec:
           imagePullPolicy: IfNotPresent
           # Starts as root to read config, then drops to unbound: SETUID/SETGID only; its port is
           # >1024.
-{{ hardened_security_context(add=['SETUID', 'SETGID']) }}
+{{ hardened_security_context(writable_root="not tried read-only", add=['SETUID', 'SETGID']) }}
           volumeMounts:
             - name: dns-config
               mountPath: /etc/unbound/custom.conf.d/my_settings.conf

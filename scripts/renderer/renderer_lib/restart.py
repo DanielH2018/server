@@ -2,10 +2,12 @@
 
 Ansible's shared `rollout restart` does not exist under Flux, so the renderer stamps
 `checksum/restart` on the pod template of each restart target of a flux-owned tag, and the
-pod rolls when the value moves. The targets are the `manifests_rollout` workload when it is non-empty, and each
-`manifests_extra_rollouts` entry whose `restart_on` names `config` or `secret`
-(`restart_targets`). An entry's `restart_on` also narrows its inputs, as it narrows Ansible's
-restart: `config` admits its ConfigMaps and `secret` its Secrets.
+pod rolls when the value moves. Every Deployment, DaemonSet and StatefulSet in the tag's render
+is a target by default, and one that reads a ConfigMap or Secret of that render carries the
+annotation. A `manifests_extra_rollouts` entry narrows its workload's inputs through
+`restart_on`, as it narrows Ansible's restart: `config` admits its ConfigMaps and `secret` its
+Secrets. An entry whose `restart_on` admits neither opts the workload out, and must say why in
+its `reason:` (`restart_targets`).
 
 Every `manifests_self_rollouts` entry is a target too (D5.1e): pihole and observability
 restart those workloads in their own tasks, which a flux-owned tag never runs. Such an entry
@@ -88,11 +90,13 @@ Ref = tuple[str, str]
 def restart_targets(
     tag: str, context: Mapping, roles: Path = K8S_ROLES
 ) -> dict[str, frozenset[str]]:
-    """Each workload the shared role restarts for `tag`, mapped to the kinds that restart it.
+    """Each workload `tag` declares, mapped to the kinds that restart it.
 
     The kinds are `ConfigMap` and `Secret`, as the target's `restart_on` admits them. An
-    extra-rollouts entry whose `restart_on` names neither, such as `[]`, is waited on and never
-    restarted by Ansible, so it is no target here (scrutiny's influxdb and collector).
+    extra-rollouts entry whose `restart_on` names neither, such as `[]`, maps to no kind: it
+    opts its workload out of the default restart (scrutiny's influxdb and collector), and its
+    `reason:` says why. `restart_values` makes every workload this map does not name a target
+    for both kinds.
 
     A `manifests_self_rollouts` entry admits both kinds, whatever its `restart_on` names
     (D5.1e).
@@ -103,8 +107,8 @@ def restart_targets(
         roles: The k8s roles directory; a test passes a fixture tree.
 
     Raises:
-        RenderError: A target value does not resolve, or is not a name or a list of
-            `{name: ...}` entries.
+        RenderError: A target value does not resolve, is not a name or a list of
+            `{name: ...}` entries, or an entry opts out of the restart with no `reason:`.
     """
     raw = render_defaults(roles / tag)
     read = {k: raw[k] for k in TARGET_KEYS if k in raw}
@@ -121,8 +125,13 @@ def restart_targets(
     targets = {primary: _kinds(DEFAULT_TRIGGERS)} if primary else {}
     for entry in extra:
         kinds = _kinds(entry.get("restart_on", DEFAULT_TRIGGERS))
-        if kinds:
-            targets[str(entry["name"])] = kinds
+        if not kinds and not str(entry.get("reason") or "").strip():
+            raise RenderError(
+                f"{tag}: {entry['name']} opts out of the restart with restart_on "
+                f"{entry.get('restart_on')!r}; its manifests_extra_rollouts entry needs a "
+                "`reason:` saying why a change to its config or Secret must not roll it"
+            )
+        targets[str(entry["name"])] = kinds
     for name in self_rollouts(tag, context, roles):
         targets[name] = frozenset(TRIGGER_KINDS.values())
     return dict(sorted(targets.items()))
@@ -288,13 +297,15 @@ def restart_values(
     sops: Mapping[str, str | None] | None = None,
     outside: Mapping[str, Iterable[str]] | None = None,
 ) -> dict[str, str]:
-    """Each target workload of `tag` that names a ConfigMap or Secret, mapped to its value.
+    """Each workload of `tag` that names a ConfigMap or Secret it restarts on, mapped to its value.
+
+    A workload `targets` does not name restarts on both kinds.
 
     Args:
         tag: The deploy tag, named in a refusal.
         directories: The tag's placeholder-form directories, each file name to its text.
-        targets: Each workload name mapped to the input kinds it admits, as
-            `restart_targets` returns them.
+        targets: Each declared workload name mapped to the input kinds it admits, as
+            `restart_targets` returns them; an empty set opts the workload out.
         keys: The key names of `secrets/secrets.yml`.
         source: Each key in `secrets/cluster-vars.source` mapped to its digest.
         sops: The tag's `render_sops_manifests` entries mapped to their sentinel renders.
@@ -318,7 +329,8 @@ def restart_values(
     outside = outside or {}
     unread = set(outside)
     values = {}
-    for name in sorted(targets):
+    every_kind = frozenset(TRIGGER_KINDS.values())
+    for name in sorted(set(targets) | set(workloads)):
         if name not in workloads:
             raise RenderError(
                 f"{tag}: restart target {name} is no Deployment, DaemonSet or "
@@ -331,7 +343,7 @@ def restart_values(
             )
         [(namespace, template)] = workloads[name]
         inputs = []
-        admitted = frozenset(targets[name])
+        admitted = frozenset(targets.get(name, every_kind))
         for kind, ref in sorted(pod_references(template)):
             if kind not in admitted or reloaded_in_place(kind, ref):
                 continue

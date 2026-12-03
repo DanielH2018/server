@@ -1555,10 +1555,12 @@ The renderer stamps the annotation `checksum/restart` on the pod template of eac
 flux-owned tag, and Kubernetes rolls the pod when the value moves.
 `scripts/renderer/renderer_lib/restart.py` holds the rule.
 
-- **The targets** are read from the role's defaults. They are the `manifests_rollout`
-  workload when it is non-empty, and each `manifests_extra_rollouts` entry whose
-  `restart_on` names `config` or `secret`. An entry with `restart_on: []`, such as Scrutiny's
-  InfluxDB, gets no annotation.
+- **Every workload is a target by default.** A Deployment, DaemonSet or StatefulSet that
+  reads a ConfigMap or Secret of its own render gets the annotation, whether or not the
+  role's defaults name it. A `manifests_extra_rollouts` entry whose `restart_on` names
+  neither `config` nor `secret`, such as Scrutiny's InfluxDB, opts its workload out, and the
+  renderer refuses one without a `reason:`
+  (`scripts/renderer/tests/manifests/test_renderer_restart.py::test_an_opt_out_without_a_reason_is_flagged`).
 - **Every `manifests_self_rollouts` entry is a target too** (D5.1e). Such an entry admits both
   ConfigMaps and Secrets, whatever its `restart_on` names. pihole's instance 2 gets its
   annotation in `pihole-deferred`, which waits on `pihole`, so a shared ConfigMap edit rolls

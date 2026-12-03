@@ -22,30 +22,27 @@ the Job's environment picks one:
   registry and got the layers. The script only reports `PULLED_IMAGE`, and opens no
   connection.
 - `isolation` replaces `registry-netpol-probe`. Every URL in `ISOLATED_URLS` must refuse the
-  connect or time out, which `flux_job_connect.refused` decides. Any answer fails the leg, an
-  HTTP error status included. Any other error fails it too, because it proves nothing about
-  the policy, so a pod whose DNS lookups fail fails here. That covers the old probe's
-  `getent hosts registry` control. The pod carries `app: registry-verify`, which the fence
-  must never admit.
+  connect or time out, as `flux_job_verify.isolated` decides. A pod whose DNS lookups fail
+  fails that leg, which covers the old probe's `getent hosts registry` control. The pod
+  carries `app: registry-verify`, which the fence must never admit.
 
 Inputs come from the Job's environment. `REGISTRY_RENDER_DIGEST8` is in the spec only to rename
 the Job, and the script prints it. Exit 0 when the check passes, 1 when it fails, naming why.
 
-Run: python3 registry_verify.py (in the Job; it takes no arguments)
+Run: python3 registry_verify.py (in the Job; it takes no arguments but --help)
      uv run pytest k8s/roles/registry/tests/test_registry_verify.py
      uv run pytest k8s/roles/registry/tests/test_registry_verify_seed.py
 """
 
-import argparse
 import hashlib
 import json
-import os
 import sys
 import urllib.error
 import urllib.parse
 from collections.abc import Mapping
 
-from flux_job_connect import Request, open_url, refused
+from flux_job_connect import HTTPResponse, Request, open_url, refused
+from flux_job_verify import Failed, _close, isolated, main
 
 # The socket timeout of each request, in seconds; the probe it replaces used `nc -w 5`.
 TIMEOUT = 5
@@ -65,10 +62,6 @@ IMAGE_TYPES = (MANIFEST_TYPE, "application/vnd.docker.distribution.manifest.v2+j
 BLOB_TIMEOUT = 60
 # Where an image reference with no registry host is served from.
 DOCKER_HUB = "registry-1.docker.io"
-
-
-class Failed(Exception):
-    """The check failed; the message names what is wrong."""
 
 
 def _digest(data: bytes) -> str:
@@ -105,13 +98,7 @@ def image() -> tuple[list[tuple[bytes, str]], bytes]:
     return [(LAYER, LAYER_TYPE), (config, CONFIG_TYPE)], manifest
 
 
-def _close(err: BaseException) -> None:
-    """Close the response an `HTTPError` carries, which nothing else here reads."""
-    if isinstance(err, urllib.error.HTTPError):
-        err.close()
-
-
-def _call(request: Request, want: int, retry_seconds: float = 0):
+def _call(request: Request, want: int, retry_seconds: float = 0) -> HTTPResponse:
     """Send `request` and return its response, which must carry status `want`.
 
     Raises:
@@ -289,7 +276,7 @@ class Upstream:
         if not self.token:
             raise Failed(f"{fields['realm']} returned no token")
 
-    def _open(self, path: str, accept: str, timeout: float):
+    def _open(self, path: str, accept: str, timeout: float) -> HTTPResponse:
         try:
             return open_url(
                 self._request(path, accept), timeout=timeout, retry_seconds=0
@@ -301,7 +288,9 @@ class Upstream:
                 f"cannot reach {self.base} ({err}) to seed the pull image"
             ) from err
 
-    def open(self, path: str, accept: str = "", timeout: float = TIMEOUT):
+    def open(
+        self, path: str, accept: str = "", timeout: float = TIMEOUT
+    ) -> HTTPResponse:
         """GET `path` under the repository, logging in once if the registry answers 401.
 
         Raises:
@@ -426,32 +415,6 @@ def seed(source: str, platform: str, base: str, repo: str, tag: str) -> list[str
     return lines
 
 
-def isolated(url: str) -> str:
-    """Prove the connect to `url` is refused or times out.
-
-    Raises:
-        Failed: The registry accepted the connection, or the connect failed for a reason
-            that is no refusal, such as a DNS error.
-    """
-    try:
-        with open_url(url, timeout=TIMEOUT, retry_seconds=0):
-            pass
-    except Exception as err:
-        _close(err)
-        if refused(err):
-            return f"isolated: {url} refused, as intended"
-        raise Failed(
-            f"no refusal from {url}: {err!r}. Either the registry accepted the connection "
-            "from a pod its fence does not admit, so NetworkPolicy registry is not taking "
-            "effect, or the connect failed for another reason, which proves nothing."
-        ) from err
-    raise Failed(
-        f"POLICY NOT ENFORCED: {url} answered a pod with neither "
-        "netpol-role=image-builder nor an admitted selftest label. The registry is open "
-        "to the whole namespace."
-    )
-
-
 def run(
     env: Mapping[str, str], push_retry_seconds: float = PUSH_RETRY_SECONDS
 ) -> list[str]:
@@ -482,22 +445,18 @@ def run(
         urls = env.get("ISOLATED_URLS", "").split()
         if not urls:
             raise Failed("ISOLATED_URLS names no URL, so nothing would be checked")
-        return lines + [isolated(url) for url in urls]
+        return lines + [
+            isolated(
+                url,
+                accepted="the registry accepted the connection from a pod its fence does "
+                "not admit, so NetworkPolicy registry is not taking effect",
+                answered="a pod with neither netpol-role=image-builder nor an admitted "
+                "selftest label. The registry is open to the whole namespace.",
+            )
+            for url in urls
+        ]
     raise Failed(f"CHECK is {check!r}; expected 'push', 'pull' or 'isolation'")
 
 
-def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
-    parser.parse_args(argv)
-    try:
-        lines = run(os.environ if env is None else env)
-    except Failed as err:
-        print(f"registry-verify: {err}", file=sys.stderr)
-        return 1
-    for line in lines:
-        print(f"registry-verify: {line}")
-    return 0
-
-
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main("registry-verify", __doc__, run))

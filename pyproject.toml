@@ -31,7 +31,7 @@ default-groups = ["dev", "lint"]     # `uv run` installs both; UV_NO_DEV drops o
 # `rev` equals DOTFILES_SHA in .github/actions/pytest-tools/action.yml, the copy CI's tests import, so
 # the checkers read the signatures the tests run (tests/repo/ci_workflows/test_dotfiles_pins_agree.py).
 [tool.uv.sources]
-claude-worktree = { git = "https://github.com/DanielH2018/dotfiles", rev = "c3208ec44ef0c582635ac6c888dc4e0388e1aac6", subdirectory = "home/dot_local/share/claude-worktree" }
+claude-worktree = { git = "https://github.com/DanielH2018/dotfiles", rev = "b68631284bea9abeef01efab1a29a77802e80226", subdirectory = "home/dot_local/share/claude-worktree" }
 
 [tool.uv.extra-build-variables]
 pyyaml = { PYYAML_FORCE_LIBYAML = "1" }
@@ -398,6 +398,8 @@ ignore_names = [
   "base_error", "ci_rerun_jobs",
   # A deploy-ui ChangeRow field serialised with asdict() into /api/changes.
   "in_state_s",
+  # A `land.sh --status` field serialised with asdict(), which only the deploy UI reads.
+  "turn_held",
   # A Batch field the run manifest records for whoever reads the file; no code reads it back.
   "excused_paths",
   # Read by test_host_census.py and named in docs/deploy/host-packages.md.

@@ -101,10 +101,13 @@ registry_k8s_netpol_cni_gateway: "{{ k3s_cni0_gateways[0] }}"
 # tests/k8s/edge/test_registry_netpol_grants_follow_the_pinned_node.py.
 registry_k8s_netpol_agent_flannel: 10.42.1.0/32
 
-# restart_on: []: it reads no ConfigMap or Secret, and a restart drops every pull in flight.
 manifests_extra_rollouts:
   - name: ghcr-mirror
     restart_on: []
-  # The docker.io mirror (templates/dockerhub-mirror.yaml.j2), for the same reason.
+    reason: >-
+      its only ConfigMap, ghcr-resume-<hash>, is named for its content, so a script edit rolls
+      the pod through the apply, and a restart drops every pull in flight
+  # The docker.io mirror (templates/dockerhub-mirror.yaml.j2).
   - name: dockerhub-mirror
     restart_on: []
+    reason: it reads no ConfigMap or Secret, and a restart drops every pull in flight

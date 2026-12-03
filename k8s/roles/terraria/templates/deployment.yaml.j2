@@ -46,7 +46,7 @@ spec:
           # Empty: PID 1 owns /config, so no DAC_OVERRIDE. A regression fails the backup step, not
           # startup:
           # check the log for a full `Backing up world file` cycle and .wld.bak files owned by 1000.
-{{ hardened_security_context() }}
+{{ hardened_security_context(writable_root="not tried read-only") }}
           volumeMounts:
             - name: terraria-config
               mountPath: /config

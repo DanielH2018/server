@@ -12,15 +12,14 @@ from pathlib import Path
 
 import pytest
 from deploy_tools.land_lib.core.landing_state import State
-from deploy_tools.land_lib.outcome import Next
+from deploy_tools.land_lib import line
+from deploy_tools.land_lib.outcome import NEXT_LABELS, Next
 from dev.fanout_lib import batch_board
 from dev.fanout_lib.manifest import Batch, Manifest, save
 from dev.fanout_lib.transport import Tools
 
 import deploy_ui
-from test_deploy_ui_states import _landing
-from deploy_ui_lib import deploy_ui_changes as changes
-from deploy_ui_lib import deploy_ui_states as states
+from test_deploy_ui_states import StatusRun, _landing
 
 NOW = 1_764_300_000.0
 BRANCH = "worktree-fanout-10577"
@@ -53,6 +52,7 @@ def _board(manifests: Path, reply: str) -> subprocess.CompletedProcess:
 def make_app(tmp_path):
     (tmp_path / "proc_locks").write_text("")
     (tmp_path / "run_lock").mkdir()
+    land_status = StatusRun(tmp_path / "run_lock")
     manifests = tmp_path / "fanout"
     manifests.mkdir()
     save(
@@ -82,7 +82,7 @@ def make_app(tmp_path):
                 if board_fails:
                     return subprocess.CompletedProcess(argv, 1, "", "manifest locked")
                 return _board(manifests, HOST_REPLY)
-            return subprocess.CompletedProcess(argv, 0, "", "")
+            return land_status(argv)
 
         cfg = deploy_ui.Config(
             repo=tmp_path,
@@ -92,7 +92,6 @@ def make_app(tmp_path):
             tree_lock=tmp_path / "tree.lock",
             proc_locks=tmp_path / "proc_locks",
             cli_log_dir=tmp_path / "cli",
-            land_locks=tmp_path / "run_lock",
             hostname="daniel-box",
         )
         return deploy_ui.App(cfg, run=run, now=lambda: NOW)
@@ -101,7 +100,7 @@ def make_app(tmp_path):
 
 
 def _records(tmp_path) -> Path:
-    return tmp_path / "run_lock" / states.LINE_DIR_NAME
+    return tmp_path / "run_lock" / line.DIR.name
 
 
 def test_a_batch_its_pr_and_its_landing_are_one_row_in_the_landing_stage_is_clean(
@@ -182,14 +181,26 @@ def test_an_ended_landing_names_the_next_action_its_land_result_gives_is_clean(
         "ended",
         "pr-ci-red",
         "fix-and-rerun",
-        changes.NEXT_LABELS["fix-and-rerun"],
+        NEXT_LABELS[Next.FIX_AND_RERUN],
     )
 
 
-def test_every_stage_and_state_name_the_page_shows_is_its_owners_is_clean():
+def test_a_landing_past_its_merge_is_in_the_deploying_stage_is_clean(
+    tmp_path, make_app
+):
     # fact: hosts/components/deploy-ui/CLAUDE.md#Changes
-    assert changes.landing_stage(State.MERGED) == changes.Stage.DEPLOYING
-    assert set(changes.NEXT_LABELS) == set(Next)
+    _landing(
+        _records(tmp_path),
+        "4242",
+        "daniel-box",
+        [(State.MERGING, NOW - 100), (State.MERGED, NOW - 20)],
+    )
+    (row,) = make_app().change_view.changes()["changes"]
+    assert (row["stage"], row["state"], row["label"]) == (
+        "deploying",
+        "merged",
+        "Merged",
+    )
 
 
 def test_the_changes_payload_names_every_stage_in_the_pipelines_order_is_clean(

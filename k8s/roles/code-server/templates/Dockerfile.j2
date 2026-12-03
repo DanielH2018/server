@@ -3,7 +3,7 @@
 # orders that form). The digest beside it makes the build reproducible from a commit, because
 # linuxserver rebuilds a tag in place. Renovate bumps both together. See Dockerfile.j2 in
 # k8s/roles/n8n for the full reasoning behind pinning a built image's base.
-FROM lscr.io/linuxserver/code-server:4.145.2-ls377@sha256:20ffca4512fcfc85dcd5612fb769233c1553192392d2ec417f0859135805f40c
+FROM lscr.io/linuxserver/code-server:4.146.0-ls379@sha256:c92acedc80d6d313c55ec90940bd0075e12f0fb05c794707e047cd7d09bfeeb3
 
 # 1. Install system dependencies
 #    No TeX Live here: LaTeX compiles in the browser through the texbrain workload (a

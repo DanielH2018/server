@@ -61,7 +61,7 @@ spec:
                       key: KARAKEEP_PYTHON_API_KEY
                 - name: PYTHONDONTWRITEBYTECODE
                   value: "1"
-{{ job_hardened_security_context(read_only=true, non_root=true, run_as_user=1000, run_as_group=1000) }}
+{{ job_hardened_security_context(non_root=true, run_as_user=1000, run_as_group=1000) }}
               volumeMounts:
                 - name: archive-pruner-script
                   mountPath: /script
