@@ -30,9 +30,11 @@
 # beardedio ALSO publishes an immutable versioned tag per release — `vanilla-1.4.5.7`,
 # `vanilla-1.4.5.6`, back to `vanilla-1.4.1.2`. Pinning back to a known-good game version is a
 # clean tag pin, not a bare digest. That is a remedy for a connect-and-drop TCP probe, which
-# crashes the server loop on 1.4.5.7 and which 1.4.5.6 takes without incident. It stays
-# an option rather than the fix because 1.4.5.7 has already saved this world, and a 1.4.5.6
-# server may refuse or damage a world it wrote.
+# crashes the server loop on 1.4.5.7 and 1.4.5.8 and which 1.4.5.6 takes without incident. A
+# newer release is no fix by its version alone.
+# TODO: https://github.com/DanielH2018/server/issues/10694 - a release is a fix once its connect-and-drop repro crashes no server under it
+# The 1.4.5.6 pin stays an option rather than the fix because 1.4.5.7 has already saved this
+# world, and a 1.4.5.6 server may refuse or damage a world it wrote.
 FROM beardedio/terraria:vanilla-latest@sha256:f050aa39a4abc3ed19f3822a558b7d320b66b61de2273371bf27ec4045d2714f
 
 # /root is the hardcoded HOME (kept 0700); /vanilla is the WORKDIR the error log is written into.
