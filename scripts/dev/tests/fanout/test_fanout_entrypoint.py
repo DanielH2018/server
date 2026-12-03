@@ -29,7 +29,7 @@ def run(script: str, *argv: str, cwd: Path) -> subprocess.CompletedProcess:
     )
 
 
-@pytest.mark.parametrize("command", sorted(fanout.COMMANDS))
+@pytest.mark.parametrize("command", sorted(fanout.MODULES))
 def test_every_command_prints_its_own_help_from_outside_the_repo(command, tmp_path):
     done = run("fanout.py", command, "--help", cwd=tmp_path)
     assert done.returncode == 0, done.stderr[-2000:]
@@ -41,7 +41,7 @@ def test_the_command_list_is_the_help_and_anything_else_is_a_usage_error(capsys)
         fanout.main(["--help"])
     assert helped.value.code == 0
     out = capsys.readouterr().out
-    assert all(f"\n  {name} " in out for name in fanout.COMMANDS), out
+    assert all(f"\n  {name} " in out for name in fanout.MODULES), out
     for argv in ([], ["bogus"], ["--batch", "1"]):
         with pytest.raises(SystemExit) as refused:
             fanout.main(argv)
