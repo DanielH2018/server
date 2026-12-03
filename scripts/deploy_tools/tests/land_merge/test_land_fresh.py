@@ -349,7 +349,7 @@ def test_a_merged_pr_graded_fresh_passes_on_its_elapsed_time_and_turn_wait(
     assert int(passed["elapsed"]) >= 7
 
 
-def test_a_fresh_landing_writes_its_parents_waits_in_its_ledger_line(
+def test_a_fresh_landing_writes_its_ledger_line_from_its_parents_start_and_waits(
     land_run, monkeypatch
 ):
     monkeypatch.setenv(
@@ -359,24 +359,14 @@ def test_a_fresh_landing_writes_its_parents_waits_in_its_ledger_line(
     rc, out, _, _, logline = land_run(["--arm-merge", "--await-merge"], fakes)
     assert rc == 0, out
     fields = _fields(logline)
+    assert int(fields["wait_merge"]) >= 900
+    assert int(fields["total"]) >= 900
     assert (fields["turn_wait"], fields["serial_wait"], fields["yield_wait"]) == (
         "540",
         "30",
         "60",
     )
     assert fresh.LEDGER_ENV not in os.environ
-
-
-def test_a_fresh_landing_counts_its_merge_wait_and_total_from_its_parents_start(
-    land_run, monkeypatch
-):
-    monkeypatch.setenv(fresh.LEDGER_ENV, "elapsed=900")
-    fakes = Fakes(gh_views=_DRAFT_VIEWS)
-    rc, out, _, _, logline = land_run(["--arm-merge", "--await-merge"], fakes)
-    assert rc == 0, out
-    fields = _fields(logline)
-    assert int(fields["wait_merge"]) >= 900
-    assert int(fields["total"]) >= 900
 
 
 def test_a_handed_over_turn_whose_checkout_failed_ends_refused_and_frees_the_turn(
