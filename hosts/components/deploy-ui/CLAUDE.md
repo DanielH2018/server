@@ -276,6 +276,9 @@ draws unstyled on the page background, so a test holds every `h2` inside one
 (`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_every_section_heading_sits_in_a_panel_is_clean`).
 The *Needs attention* block is the one exception: it styles itself, tinted red while it
 lists a change and one quiet line while it lists none.
+The stylesheet opens every label, value, button and table cell with a capital, so a word a
+reader sends in lower case, such as a verdict or a stage, needs no change at its source. A host's
+name and a cell that opens with code keep their own case.
 A status strip under the title states the page in one line and stays in view while the page
 scrolls: the count of landings in flight, the count of changes that need someone, the deploy
 hold, master CI, and the age of the queue read. The age reads `stale, read 75s ago` once
