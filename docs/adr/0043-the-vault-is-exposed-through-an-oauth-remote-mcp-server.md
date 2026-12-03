@@ -97,10 +97,11 @@ pod vault-mcp --+-- livesync-cli daemon --> /vault (plaintext, no backup)
   verifier. An approved attacker-started flow, plus a leak of the callback URL within the
   code's 1-minute lifespan, yields a token at Authelia's public token endpoint. With a
   remembered 2FA session, the consent click is the only guard, so the consent page's client
-  name tells the operator to approve only a sign-in they started just now. Follow-ups
-  [#10721](https://github.com/DanielH2018/server/issues/10721) (pin the operator's `sub`) and
+  name tells the operator to approve only a sign-in they started just now. The server pins the
+  operator's `sub` ([#10721](https://github.com/DanielH2018/server/issues/10721)), which
+  refuses another user's token but not a tricked approval by the operator. Follow-up
   [#10722](https://github.com/DanielH2018/server/issues/10722) (limit approvals to known
-  networks) add guards.
+  networks) adds a guard against that.
 - **A stolen grant is bounded and visible.** A refresh token idles out after 7 days. The
   provider rotates it on every refresh and revokes the whole grant on reuse, so a theft shows up
   as the connector suddenly needing a fresh sign-in. The `authelia_k8s_vault_mcp_client` switch

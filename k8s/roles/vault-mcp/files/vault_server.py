@@ -22,6 +22,7 @@ Environment:
     VAULT_MCP_RESOURCE_URL   the connector URL, which every token's `aud` must hold (required)
     VAULT_MCP_ISSUER         Authelia's public issuer, every token's `iss` (required)
     VAULT_MCP_JWKS_URL       where Authelia publishes its signing keys (required)
+    VAULT_MCP_OPERATOR_SUB   the operator's Authelia `sub`, every token's `sub` (required)
     VAULT_MCP_ROOT           the vault directory (default /vault)
     VAULT_MCP_EXCLUDE_PATHS  newline-separated folders hidden from every tool, beside the
                              hidden-segment rule vault_notes.py builds in (required; exits
