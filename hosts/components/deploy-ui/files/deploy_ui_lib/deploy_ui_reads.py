@@ -22,6 +22,34 @@ class Unavailable(Exception):
     """A read or write could not be answered; the page shows the reason in red."""
 
 
+class CheckoutLags(Unavailable):
+    """The primary checkout's code does not yet take the verb this daemon called.
+
+    The host package restarts the daemon on new code, and `homelab-checkout-sync` pulls the
+    code it calls on its own timer, so the two can be minutes apart.
+    """
+
+
+# `scripts/lib/exit_codes.py:USAGE_ERROR`, which the daemon cannot import.
+USAGE_ERROR = 64
+_USAGE_LINE = re.compile(r"^usage:", re.M)
+CHECKOUT_LAGS = (
+    "the checkout has not yet synced the code this daemon calls;"
+    " this fills in at the next homelab-checkout-sync"
+)
+
+
+def exited(command: str, rc: int, stderr: str) -> Unavailable:
+    """The error for `command` exiting `rc` with `stderr`.
+
+    A usage error means the checkout's code does not know the verb the daemon called, so it
+    is `CheckoutLags`; any other exit is `Unavailable` with its stderr.
+    """
+    if rc == USAGE_ERROR and _USAGE_LINE.search(stderr):
+        return CheckoutLags(CHECKOUT_LAGS)
+    return Unavailable(f"{command} exited {rc}: {stderr.strip()[:200]}")
+
+
 _RUN_RE = re.compile(r"\bland\.py\b")
 _PR_RE = re.compile(r"--pr\s+(\d+)")
 _TAGS_RE = re.compile(r"--tags[= ]+(\S+)")

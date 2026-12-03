@@ -7,9 +7,11 @@ subprocess (`land.sh`, `gh`). The daemon does NO
 authentication: ufw admits its port from the cluster only, and Authelia `two_factor` gates
 the IngressRoute in front of it. Both are named in this role's CLAUDE.md.
 
-A read that fails answers `{"unavailable": "<reason>"}`, which the page renders in red. It
-never answers an empty list for a failed read, because an empty panel reads as "nothing
-pending" — the deadman trap this repo has paid for.
+A read that fails answers `{"unavailable": "<reason>"}`, which the page renders in red. A
+read the primary checkout's code does not take yet is named apart, as the checkout lagging
+the daemon, and the page shows it as a note rather than a failure. The daemon never answers
+an empty list for a failed read, because an empty panel reads as "nothing pending" — the
+deadman trap this repo has paid for.
 
 Usage: deploy_ui.py   (takes no arguments; -h/--help prints this text)
 
@@ -156,7 +158,8 @@ class App:
         every user, such as a bearer token.
 
         Raises:
-            Unavailable: the command could not be run, timed out, or exited outside `ok_rcs`.
+            Unavailable: the command could not be run, timed out, or exited outside `ok_rcs`;
+              `CheckoutLags` when it exited with a usage error.
         """
         try:
             r = self.run(
@@ -172,9 +175,7 @@ class App:
         except (OSError, subprocess.SubprocessError) as exc:
             raise Unavailable(f"{argv[0]}: {exc}") from exc
         if r.returncode not in ok_rcs:
-            raise Unavailable(
-                f"{argv[0]} exited {r.returncode}: {(r.stderr or '').strip()[:200]}"
-            )
+            raise reads.exited(argv[0], r.returncode, r.stderr or "")
         return r.stdout
 
     # ---- reads ----
@@ -238,6 +239,7 @@ class App:
                 for r in states.landing_rows(found, now)
             ],
             "landings_unavailable": found.unavailable,
+            "landings_lagging": found.lagging,
             "turn": found.turn,
             "ended": [
                 {**e, "title": self._pr_title(e["pr"])}
