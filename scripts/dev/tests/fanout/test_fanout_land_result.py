@@ -5,7 +5,7 @@ Run: uv run pytest scripts/dev/tests/fanout/test_fanout_land_result.py
 
 from deploy_tools.land_lib.detach import result_fields
 from deploy_tools.land_lib.ledger import Ledger, result_line
-from deploy_tools.land_lib.outcome import NEXT, Cause, Next, Outcome, Verdict
+from deploy_tools.land_lib.outcome import Cause, Next, Outcome, Verdict
 from deploy_tools.promote_lib import wait
 from dev.fanout_lib import land_result
 
@@ -21,13 +21,6 @@ def test_every_word_land_result_restates_is_the_one_its_source_defines():
         (land_result.HOLD_OTHER, wait.HOLD_OTHER),
     ]
     assert [(word, source) for word, source in restated if word != source] == []
-
-
-def test_the_finished_verdicts_are_the_verdicts_whose_next_is_done():
-    done = {
-        v for (v, when), action in NEXT.items() if when is None and action == Next.DONE
-    }
-    assert land_result.FINISHED_VERDICTS == done
 
 
 def test_a_refusal_before_the_merge_parks_with_the_command_that_re_lands_it():

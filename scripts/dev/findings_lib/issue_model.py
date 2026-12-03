@@ -31,8 +31,10 @@ DOMAINS = (
     "home-assistant",
 )
 
-# `refuted` and `accepted` close as not planned and are never reopened or re-filed.
-NO_REOPEN = frozenset(("refuted", "accepted"))
+# `refuted` and `accepted` close as not planned and are never reopened or re-filed. An issue
+# carrying both reads as the first.
+SETTLED_LABELS = ("refuted", "accepted")
+NO_REOPEN = frozenset(SETTLED_LABELS)
 
 LABELS: dict[str, tuple[str, str]] = {
     "claude": ("cba6f7", "Filed by Claude via scripts/dev/findings.py"),
@@ -722,7 +724,7 @@ def close_outcome(issue: Issue) -> str:
     """
     if issue.is_open:
         return "open"
-    for settled in ("refuted", "accepted"):
+    for settled in SETTLED_LABELS:
         if settled in issue.labels:
             return settled
     reason = issue.state_reason
