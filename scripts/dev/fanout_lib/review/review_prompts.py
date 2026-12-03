@@ -294,6 +294,39 @@ as unverified and does not hold the PR.
 """
 
 
+def ci_fix_review_prompt(
+    issues: str, base: str, before: str, after: str, line: str, checks: Sequence[str]
+) -> str:
+    """The reviewer's prompt for a CI fix pushed after the batch ended (`ci_resume`).
+
+    CI judges whether the named checks pass, so the reviewer reports only what the fix breaks.
+    """
+    return f"""This pull request's landing ended with its CI red:
+
+{line}
+
+The author pushed a fix, and nobody has reviewed it. The head is `{after}`.
+
+- The fix: `git diff {before}..{after}`.
+- The whole change as it stands: `git diff {base}...{after}`.
+
+The checks that failed:
+{_file_list(checks)}
+
+CI runs again on the new head and judges whether those checks pass, so do not report a failed
+check as unresolved. Report each defect the fix introduces: a test weakened, skipped or
+deleted to make a check pass, an assertion loosened until it checks nothing, a behaviour of
+the PR the fix dropped, or a new bug in the code it changed.
+
+For every finding, set `line` to the line where the defect is in the tree at `{after}`, and
+set `evidence` to that line's text copied verbatim from the file there. The pipeline checks
+the quote against `{after}`; a finding without a quote that the file holds there is recorded
+as unverified and does not hold the PR.
+
+{issues}
+"""
+
+
 def file_prompt(record: Record) -> str:
     public = [f for f in record.remaining if not is_held(f)]
     return f"""The review of {record.pr} is finished. These findings were not resolved. File

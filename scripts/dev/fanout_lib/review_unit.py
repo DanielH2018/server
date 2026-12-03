@@ -10,7 +10,7 @@ Usage::
     fanout.py review --batch 1345-1386 --repo DanielH2018/server --resume-conflict < .fanout/brief.md
 
 The second form is the unit `fanout.py place resume` starts for a batch that has ended: it
-runs `Pipeline.run_conflict` in place of every phase.
+runs `Pipeline.run_resume` in place of every phase.
 """
 
 import json
@@ -44,7 +44,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 def run(pipeline: Pipeline, argv: list[str]) -> dict:
-    """Every phase, or with `RESUME_FLAG` only the conflict `place resume` named.
+    """Every phase, or with `RESUME_FLAG` only the resume `place resume` named.
 
     `fanout.py place resume` wrote the PR URL and the landing's `VERDICT:` line to
     `RESUME_REQUEST` in the worktree before it started this unit.
@@ -52,7 +52,7 @@ def run(pipeline: Pipeline, argv: list[str]) -> dict:
     if RESUME_FLAG not in argv:
         return pipeline.run_all()
     request = json.loads((pipeline.worktree / RESUME_REQUEST).read_text())
-    return pipeline.run_conflict(str(request["pr"]), str(request["line"]))
+    return pipeline.run_resume(str(request["pr"]), str(request["line"]))
 
 
 def build(argv: list[str] | None, brief: str) -> Pipeline:
@@ -79,7 +79,7 @@ def build(argv: list[str] | None, brief: str) -> Pipeline:
     p.add_argument(
         RESUME_FLAG,
         action="store_true",
-        help="run only the merge-conflict resume, for the landing `place resume` names "
+        help="run only the resume for the landing `place resume` names "
         f"in {RESUME_REQUEST}",
     )
     args = p.parse_args(argv)
