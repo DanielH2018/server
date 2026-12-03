@@ -148,3 +148,17 @@ def test_signups_render_open_only_from_a_true_bool():
     assert _signups(False) == "false"
     assert _signups("not-a-bool") == "false"
     assert _signups(True) == "true"
+
+
+def test_mail_and_push_credentials_reach_the_pod_only_through_the_roles_secret():
+    docs = _vaultwarden_docs()
+    (deploy,) = [d for d in docs if d["kind"] == "Deployment"]
+    container = deploy["spec"]["template"]["spec"]["containers"][0]
+    (source,) = [s["secretRef"]["name"] for s in container["envFrom"]]
+    (secret,) = [
+        d for d in docs if d["kind"] == "Secret" and d["metadata"]["name"] == source
+    ]
+    credentials = {"SMTP_PASSWORD", "PUSH_INSTALLATION_ID", "PUSH_INSTALLATION_KEY"}
+    assert credentials <= set(secret["stringData"]), secret["stringData"].keys()
+    inline = {e["name"] for e in container["env"]}
+    assert not credentials & inline, credentials & inline
