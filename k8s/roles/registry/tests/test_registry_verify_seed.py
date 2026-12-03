@@ -11,6 +11,7 @@ import json
 
 import pytest
 
+import flux_job_verify
 import registry_verify
 from _registry_fakes import digest, serving
 
@@ -129,13 +130,13 @@ def test_a_blob_the_store_holds_is_not_copied_again(source, store):
 def test_a_source_serving_bytes_off_their_digest_fails_the_seed(source, store):
     source.corrupt = _index((AMD64, "amd64"))
 
-    with pytest.raises(registry_verify.Failed, match="served bytes of another digest"):
+    with pytest.raises(flux_job_verify.Failed, match="served bytes of another digest"):
         _seed(source, store)
     assert f"{REPO}:{TAG}" not in store.manifests
 
 
 def test_an_index_without_the_platform_fails_the_seed(source, store):
-    with pytest.raises(registry_verify.Failed, match="names no linux/s390x manifest"):
+    with pytest.raises(flux_job_verify.Failed, match="names no linux/s390x manifest"):
         registry_verify.seed(_ref(source), "linux/s390x", store.url, REPO, TAG)
 
 
@@ -159,5 +160,5 @@ def test_an_image_ref_resolves_to_its_registry_repository_and_digest(ref, want):
 
 
 def test_an_image_not_pinned_by_digest_is_refused():
-    with pytest.raises(registry_verify.Failed, match="not pinned by a sha256 digest"):
+    with pytest.raises(flux_job_verify.Failed, match="not pinned by a sha256 digest"):
         registry_verify.parse_image("python:3.14-alpine")
