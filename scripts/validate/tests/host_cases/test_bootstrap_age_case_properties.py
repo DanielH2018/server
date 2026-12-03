@@ -35,6 +35,11 @@ mirror_down = server_errors | no_answers
 not_down = st.sampled_from((200, 301, 304, 400, 403, 404, 410, 499)).map(
     lambda code: f"{code}  Not Found"
 )
+any_detail = mirror_down | not_down | st.just("Connection failed")
+# At least one 5xx or no-answer line, anywhere among the IPs apt tried.
+details_with_a_down_line = st.tuples(
+    st.lists(any_detail, max_size=2), mirror_down, st.lists(any_detail, max_size=2)
+).map(lambda parts: [*parts[0], parts[1], *parts[2]])
 
 
 def err_block(index: int, url: str, details: list[str]) -> str:
@@ -53,7 +58,7 @@ def failed_line(url: str, status: str) -> str:
     SNAPSHOT_HOSTS,
     paths,
     st.integers(1, 99),
-    st.lists(mirror_down, min_size=1, max_size=3),
+    details_with_a_down_line,
     not_down,
 )
 def test_a_5xx_under_a_snapshot_err_line_reads_as_down_whatever_the_closing_status(
@@ -74,14 +79,20 @@ def test_a_5xx_on_a_snapshot_failed_to_fetch_line_reads_as_down(host, path, stat
     SNAPSHOT_HOSTS,
     paths,
     st.integers(1, 99),
-    st.lists(not_down, min_size=1, max_size=3),
+    st.lists(not_down | st.just("Connection failed"), min_size=1, max_size=3),
     not_down,
+    OTHER_HOSTS,
+    st.lists(mirror_down, min_size=1, max_size=2),
 )
 def test_a_snapshot_failure_with_no_5xx_does_not_read_as_down(
-    host, path, index, details, closing
+    host, path, index, details, closing, other_host, other_details
 ):
     url = f"{host}/{path}"
-    output = err_block(index, url, details) + failed_line(url, closing)
+    output = (
+        err_block(index, url, details)
+        + err_block(index + 1, f"{other_host}/{path}", other_details)
+        + failed_line(url, closing)
+    )
 
     assert not MIRROR_DOWN.search(output)
 

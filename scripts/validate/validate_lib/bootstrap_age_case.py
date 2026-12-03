@@ -33,11 +33,11 @@ DEAD_REPO = "http://127.0.0.1:9"
 KEYRING = SCRIPT.parent / "keys" / "homelab-archive-keyring.gpg"
 MARKERS = ("bootstrap-host: installed age", f"age public key for {HOST}: age1")
 # The snapshot mirror's 5xx or no answer, on apt's `Failed to fetch <url>  <status>` line or on
-# the first indented detail line under `Err:N <url> ...`. A retried index fetch can end its
-# `Failed to fetch` line on a 404 after the 500s apt printed under `Err:`.
+# any indented detail line under `Err:N <url> ...`, one per IP tried. A retried index fetch can
+# end its `Failed to fetch` line on a 404 after the 500s apt printed under `Err:`.
 MIRROR_DOWN = re.compile(
     r"(?:Failed to fetch https?://snapshot\.ubuntu\.com/\S*\s+"
-    r"|Err:\d+\s+https?://snapshot\.ubuntu\.com/[^\n]*\n[ \t]+)"
+    r"|Err:\d+\s+https?://snapshot\.ubuntu\.com/[^\n]*\n(?:[ \t]+[^\n]*\n)*?[ \t]+)"
     r"(?:5\d\d\b|Could not connect|Could not resolve|Temporary failure resolving)"
 )
 INSTALL_DIED = "bootstrap-host: cannot install age,"
