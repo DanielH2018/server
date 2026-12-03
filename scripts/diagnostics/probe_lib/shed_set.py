@@ -23,6 +23,9 @@ comes after it, both with the field manager `homelab-operator` (D5.1b, docs/reco
 need the k3s admin kubeconfig.
 """
 
+import argparse
+from collections.abc import Collection, Mapping, Sequence
+
 from diagnostics.probe_lib import core
 from diagnostics.probe_lib.health import role_scalable_targets
 from lib.k8s_roles import k8s_entries
@@ -42,12 +45,15 @@ def suspend_command(tag: str, suspend: bool = True) -> str:
     return SUSPEND_PATCH.format(tag=tag, value="true" if suspend else "false")
 
 
-def service_tags(entries):
+def service_tags(entries: Mapping[str, dict]) -> dict[str, list[str]]:
     """Each service in `entries`, the service entries by name, mapped to its tags."""
     return {name: entry_tags(entry) for name, entry in entries.items()}
 
 
-def format_shed_set(targets_by_service, tags_by_service=None):
+def format_shed_set(
+    targets_by_service: Mapping[str, Collection[tuple[str, str, str]] | None],
+    tags_by_service: Mapping[str, Sequence[str]] | None = None,
+) -> tuple[str, int]:
     """Render `{service: [(namespace, kind, name)] or None}` as the shed list.
 
     `tags_by_service` maps each service to its deploy tags (`service_tags`); a service it does
@@ -96,7 +102,7 @@ def format_shed_set(targets_by_service, tags_by_service=None):
     return "\n".join(lines), 0
 
 
-def run_shed_set(_ns):
+def run_shed_set(_ns: argparse.Namespace) -> int:
     """Print the shed set derived from the inventory's `tier` fields."""
     namespace = core.k8s_namespace()
     targets = {svc: role_scalable_targets(svc, namespace) for svc in shed_set()}

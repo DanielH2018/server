@@ -8,8 +8,8 @@ memory after the fact.
 """
 
 import json
+import subprocess
 from datetime import datetime, timezone
-from types import SimpleNamespace
 
 import pytest
 
@@ -159,19 +159,21 @@ def test_volume_backup_targets_reads_the_spec_field_and_survives_a_failed_read()
         }
     )
     assert longhorn_cluster.volume_backup_targets(
-        _run=lambda *a: SimpleNamespace(returncode=0, stdout=doc, stderr="")
+        _run=lambda *a: subprocess.CompletedProcess([], 0, stdout=doc, stderr="")
     ) == {_B2_VOL: "default", _R2_VOL: "r2", "pvc-no-target": ""}
     # A failed or unparseable read is {} — every volume then reads as unknown, which
     # format_backup_spend charges to B2 rather than silently reporting nothing.
     assert (
         longhorn_cluster.volume_backup_targets(
-            _run=lambda *a: SimpleNamespace(returncode=1, stdout="", stderr="boom")
+            _run=lambda *a: subprocess.CompletedProcess([], 1, stdout="", stderr="boom")
         )
         == {}
     )
     assert (
         longhorn_cluster.volume_backup_targets(
-            _run=lambda *a: SimpleNamespace(returncode=0, stdout="not json", stderr="")
+            _run=lambda *a: subprocess.CompletedProcess(
+                [], 0, stdout="not json", stderr=""
+            )
         )
         == {}
     )

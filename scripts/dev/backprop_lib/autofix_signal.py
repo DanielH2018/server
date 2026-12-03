@@ -19,6 +19,7 @@ from dev.backprop_lib import register
 from dev.backprop_lib.register import Budget, Gap, Outcome
 from diagnostics.probe_lib import core
 from diagnostics.probe_lib.obs_api import loki_query_url
+from lib.json_types import as_list, as_object, as_object_list, object_or_empty
 
 WINDOW_DAYS = 7
 # Actions for one reason in WINDOW_DAYS before it is a gap.
@@ -96,16 +97,18 @@ def _metric(logql: str, now: float, label: str) -> dict[str, int]:
         step="3600",
     )
     try:
-        doc = core.fetch_parsed(url, resolve=pin)
+        doc = as_object(core.fetch_parsed(url, resolve=pin), "homelab Loki response")
     except core.Unreadable as e:
         raise Unreadable("homelab Loki unread") from e
     if doc.get("status") != "success":
         raise Unreadable(f"homelab Loki: status {doc.get('status')!r}")
     counts = {}
-    for series in doc.get("data", {}).get("result", []):
-        values = series.get("values") or []
-        key = str((series.get("metric") or {}).get(label, ""))
-        counts[key] = int(float(values[-1][1])) if values else 0
+    result = object_or_empty(doc.get("data")).get("result")
+    for series in as_object_list(result, "homelab Loki result"):
+        values = as_list(series.get("values") or [], "homelab Loki values")
+        key = str(object_or_empty(series.get("metric")).get(label, ""))
+        last = as_list(values[-1], "homelab Loki sample") if values else None
+        counts[key] = int(float(str(last[1]))) if last else 0
     return counts
 
 

@@ -16,6 +16,8 @@ spend into `b2_ledger`, and print.
 b2_ledger imports this module back by module object, so no helper module may import it.
 """
 
+import argparse
+
 from diagnostics.probe_lib import b2_ledger as ledger
 from diagnostics.probe_lib import core
 from diagnostics.probe_lib.b2_api import (
@@ -38,7 +40,7 @@ from lib.b2 import AUTHORIZE_URL as B2_AUTHORIZE_URL
 from lib.kubectl import DEFAULT_CLUSTER
 
 
-def run_b2_budget(ns):
+def run_b2_budget(ns: argparse.Namespace) -> int:
     """Project each weekly shard's Class C spend against B2's free-tier daily cap.
 
     One listing (~10 Class C), so it is cheap enough to run weekly and far too expensive to
@@ -51,7 +53,7 @@ def run_b2_budget(ns):
         )
         return 0
 
-    stats = {}
+    stats: dict[str, int] = {}
     lines = b2_longhorn_lines(
         core.sops_extract("longhorn_b2_key_id"),
         core.sops_extract("longhorn_b2_application_key"),
@@ -80,7 +82,7 @@ def run_b2_budget(ns):
     return code
 
 
-def run_b2_longhorn(ns):
+def run_b2_longhorn(ns: argparse.Namespace) -> int:
     """Prove Longhorn's backups hold real data blocks in B2, not just metadata.
 
     The design doc's §6 gate is that a service's data must be visible in its NEW backup
@@ -99,7 +101,7 @@ def run_b2_longhorn(ns):
         return 0
 
     bucket = ns.bucket or core.longhorn_b2_bucket()
-    stats = {}
+    stats: dict[str, int] = {}
     lines = b2_longhorn_lines(
         core.sops_extract("longhorn_b2_key_id"),
         core.sops_extract("longhorn_b2_application_key"),

@@ -17,10 +17,11 @@ from typing import Any
 
 from diagnostics.probe_lib import takeover as tk
 from diagnostics.probe_lib.core import Unreadable
+from lib.json_types import JsonObject, JsonValue, as_list, as_object
 
 RESTARTED_AT = "spec.template.metadata.annotations.kubectl.kubernetes.io/restartedAt"
 
-ROLLOUT_ENTRY = {
+ROLLOUT_ENTRY: JsonObject = {
     "apiVersion": "apps/v1",
     "fieldsType": "FieldsV1",
     "fieldsV1": {
@@ -88,7 +89,7 @@ CLIENT_SIDE_APPLY_ENTRY: dict[str, Any] = {
     "time": "2026-10-04T22:20:00Z",
 }
 
-STATUS_ENTRY = {
+STATUS_ENTRY: JsonObject = {
     "apiVersion": "apps/v1",
     "fieldsType": "FieldsV1",
     "fieldsV1": {"f:status": {"f:replicas": {}}},
@@ -98,7 +99,25 @@ STATUS_ENTRY = {
 }
 
 
-def _render():
+def _at(doc, *keys) -> JsonObject:
+    """The object `keys` reach from `doc`."""
+    for key in keys:
+        doc = as_object(doc[key], key)
+    return doc
+
+
+def _managed_fields(live) -> list[JsonValue]:
+    return as_list(_at(live, "metadata")["managedFields"], "managedFields")
+
+
+def _container(doc) -> JsonObject:
+    containers = as_list(
+        _at(doc, "spec", "template", "spec")["containers"], "containers"
+    )
+    return as_object(containers[0], "container")
+
+
+def _render() -> JsonObject:
     """speedtest's Deployment as the placeholder render writes it, cut to the fixture's fields."""
     return {
         "apiVersion": "apps/v1",
@@ -122,12 +141,13 @@ def _render():
     }
 
 
-def _live(*extra_entries):
+def _live(*extra_entries) -> JsonObject:
     """The live Deployment: the render as last applied, plus the managed-field entries."""
     render = _render()
     live = copy.deepcopy(render)
-    live["metadata"]["annotations"] = {tk.LAST_APPLIED: json.dumps(render)}
-    live["metadata"]["managedFields"] = [
+    metadata = _at(live, "metadata")
+    metadata["annotations"] = {tk.LAST_APPLIED: json.dumps(render)}
+    metadata["managedFields"] = [
         ROLLOUT_ENTRY,
         CLIENT_SIDE_APPLY_ENTRY,
         STATUS_ENTRY,
@@ -165,7 +185,7 @@ def test_speedtests_rollout_restartedat_is_flagged():
 
 def test_a_restartedat_the_render_declares_is_clean():
     render = _render()
-    render["spec"]["template"]["metadata"] = {
+    _at(render, "spec", "template")["metadata"] = {
         "annotations": {"kubectl.kubernetes.io/restartedAt": "${placeholder}"}
     }
     assert _listed(_live(), render) == []
@@ -222,11 +242,11 @@ def test_a_field_the_last_applied_config_holds_and_the_render_dropped_is_flagged
     render = _render()
     live = _live()
     applied = copy.deepcopy(render)
-    applied["spec"]["revisionHistoryLimit"] = 3
-    live["metadata"]["annotations"][tk.LAST_APPLIED] = json.dumps(applied)
+    _at(applied, "spec")["revisionHistoryLimit"] = 3
+    _at(live, "metadata", "annotations")[tk.LAST_APPLIED] = json.dumps(applied)
     entry = copy.deepcopy(CLIENT_SIDE_APPLY_ENTRY)
     entry["fieldsV1"]["f:spec"]["f:revisionHistoryLimit"] = {}
-    live["metadata"]["managedFields"][1] = entry
+    _managed_fields(live)[1] = entry
     assert _listed(live, render) == ["spec.revisionHistoryLimit", RESTARTED_AT]
 
 
@@ -244,21 +264,21 @@ def test_an_image_pull_policy_is_a_default_only_when_the_render_implies_it(
     image, held, listed
 ):
     render = _render()
-    render["spec"]["template"]["spec"]["containers"][0]["image"] = image
+    _container(render)["image"] = image
     live = _live()
-    live["spec"]["template"]["spec"]["containers"][0]["imagePullPolicy"] = held
+    _container(live)["imagePullPolicy"] = held
     entry = copy.deepcopy(CLIENT_SIDE_APPLY_ENTRY)
     entry["fieldsV1"]["f:spec"]["f:template"]["f:spec"]["f:containers"][CONTAINER][
         "f:imagePullPolicy"
     ] = {}
-    live["metadata"]["managedFields"][1] = entry
+    _managed_fields(live)[1] = entry
     path = "spec.template.spec.containers[name=speedtest].imagePullPolicy"
     assert (path in _listed(live, render)) is listed
 
 
 def test_without_a_last_applied_config_a_default_stays_listed():
     live = _live()
-    del live["metadata"]["annotations"]
+    del _at(live, "metadata")["annotations"]
     assert "spec.template.spec.dnsPolicy" in _listed(live, _render())
 
 
@@ -267,8 +287,8 @@ def test_a_set_value_the_render_declares_is_clean():
     entry = _entry(
         "kubectl-client-side-apply", {"f:metadata": {"f:finalizers": {finalizer: {}}}}
     )
-    render = {"metadata": {"finalizers": ["kubernetes.io/pvc-protection"]}}
-    live = {"metadata": {"managedFields": [entry]}}
+    render: JsonObject = {"metadata": {"finalizers": ["kubernetes.io/pvc-protection"]}}
+    live: JsonObject = {"metadata": {"managedFields": [entry]}}
     assert tk.stripped_paths(live, render) == {}
     assert len(tk.stripped_paths(live, {"metadata": {"finalizers": []}})) == 1
 
@@ -278,25 +298,26 @@ def _ns(tag="speedtest"):
 
 
 def test_run_prints_the_census_and_reports_a_forbidden_read(capsys):
-    role = {
+    role: JsonObject = {
         "kind": "ClusterRole",
         "apiVersion": "rbac.authorization.k8s.io/v1",
         "metadata": {"name": "r"},
     }
-    secret = {
+    secret: JsonObject = {
         "kind": "Secret",
         "apiVersion": "v1",
         "metadata": {"name": "s", "namespace": "homelab"},
     }
+
+    def render(tag, out) -> list[JsonObject]:
+        return [_render(), role, secret]
 
     def read(_cluster, doc):
         if doc["kind"] == "ClusterRole":
             raise tk.ReadForbidden("Error from server (Forbidden)")
         return _live()
 
-    code = tk.run_takeover(
-        _ns(), render=lambda tag, out: [_render(), role, secret], read=read
-    )
+    code = tk.run_takeover(_ns(), render=render, read=read)
     out = capsys.readouterr().out
     assert code == 0
     assert f"    {RESTARTED_AT}  (kubectl-rollout)" in out
@@ -307,7 +328,10 @@ def test_run_prints_the_census_and_reports_a_forbidden_read(capsys):
 
 
 def test_an_unreadable_object_is_handed_to_the_operators_census():
-    role = {"kind": "Role", "metadata": {"name": "r", "namespace": "homelab"}}
+    role: JsonObject = {
+        "kind": "Role",
+        "metadata": {"name": "r", "namespace": "homelab"},
+    }
 
     def live_of(doc):
         if doc["kind"] == "Role":

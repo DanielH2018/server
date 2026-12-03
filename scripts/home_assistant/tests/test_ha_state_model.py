@@ -3,6 +3,7 @@
 from home_assistant import ha_state_model as hsm
 from diagnostics.probe_lib import ha
 from lib import yaml_fast
+from lib.json_types import JsonObject
 
 
 def test_call_service_handles_service_and_action_keys():
@@ -320,7 +321,7 @@ def test_cmd_refresh_writes_both_snapshots(tmp_path, monkeypatch):
 
 
 def test_ha_state_rows_renders_cell_values_and_anomaly():
-    model = {
+    model: JsonObject = {
         "cells": {
             "bedroom_sleep_mode": {
                 "entity": "input_boolean.bedroom_sleep_mode",
@@ -331,7 +332,7 @@ def test_ha_state_rows_renders_cell_values_and_anomaly():
         "writes": {},
         "dynamic_writes": {},
     }
-    states = [
+    states: list[JsonObject] = [
         {
             "entity_id": "input_boolean.bedroom_sleep_mode",
             "state": "on",

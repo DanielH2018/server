@@ -17,7 +17,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from diagnostics.probe_lib import health, health_alerts
-from diagnostics.probe_lib.health_cronjob import declared_suspended, format_suspended
+from diagnostics.probe_lib.health_cronjob import (
+    FluxRevision,
+    declared_suspended,
+    format_suspended,
+)
 from diagnostics.probe_lib.health_render import rendered_docs
 from lib.kubectl import Tools
 from _probe_health_fixtures import current_checkout
@@ -35,7 +39,16 @@ def _cronjob(suspend):
 
 
 def _role_health(cronjob, declared):
-    checked = [("homelab", "longhorn-restore-drill", cronjob, None, None, None)]
+    checked = [
+        (
+            "homelab",
+            "longhorn-restore-drill",
+            cronjob,
+            None,
+            None,
+            FluxRevision(None, None),
+        )
+    ]
     return health.format_role_cronjob_health(
         "longhorn-restore-drill", checked, NOW, declared
     )
@@ -78,11 +91,11 @@ def _suspended(docs):
 def test_the_restore_drills_render_runs_and_a_suspending_render_names_its_cronjob():
     """Non-vacuity on the real tree: the named member is the drill's own CronJob."""
     docs = rendered_docs("longhorn-restore-drill")
+    reconcile_docs = rendered_docs("longhorn-reconcile")
+    assert docs is not None and reconcile_docs is not None
     assert declared_suspended(docs, "homelab") == frozenset()
     assert declared_suspended(_suspended(docs), "homelab") == frozenset({NAME})
-    reconcile = declared_suspended(
-        rendered_docs("longhorn-reconcile"), "longhorn-system"
-    )
+    reconcile = declared_suspended(reconcile_docs, "longhorn-system")
     assert reconcile == frozenset()
 
 

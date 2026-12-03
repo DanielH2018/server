@@ -68,10 +68,15 @@ import subprocess
 import sys
 import tempfile
 import time
-
+from collections.abc import Callable, Mapping
+from typing import TYPE_CHECKING
 
 from diagnostics.probe_lib import core
 from lib.cli_help import ArgumentParser
+from lib.json_types import JsonObject, JsonValue, as_list, as_object
+
+if TYPE_CHECKING:
+    from _hashlib import HASH
 
 # Mirrors `authelia_k8s_cookie_name` in the authelia role defaults; test_ui_login.py asserts they
 # agree.
@@ -90,7 +95,7 @@ TOTP_PERIOD = 30
 AGENT_CREDENTIALS_PATH = os.path.expanduser("~/.config/homelab-ui/credentials.json")
 
 
-def agent_credentials(path=AGENT_CREDENTIALS_PATH):
+def agent_credentials(path: str = AGENT_CREDENTIALS_PATH) -> dict[str, str] | None:
     """The agent user's login file as a dict, or None when this account has none.
 
     Raises SystemExit when the file exists but is unreadable or lacks `username`, `password`
@@ -112,13 +117,17 @@ def agent_credentials(path=AGENT_CREDENTIALS_PATH):
     return data
 
 
-def lookup_domain(creds_path=AGENT_CREDENTIALS_PATH, group_vars_path=None):
+def lookup_domain(
+    creds_path: str = AGENT_CREDENTIALS_PATH, group_vars_path: str | None = None
+) -> str:
     """The LAN domain: from the agent's login file when it has one, else from inventory."""
     creds = agent_credentials(creds_path)
     return creds["domain"] if creds else core.domain(group_vars_path)
 
 
-def one_factor_login(creds, read_secret):
+def one_factor_login(
+    creds: Mapping[str, str] | None, read_secret: Callable[[str], str]
+) -> tuple[str, str]:
     """(username, password) for the one_factor tier: the agent's file wins over SOPS."""
     if creds is not None:
         return creds["username"], creds["password"]
@@ -126,8 +135,12 @@ def one_factor_login(creds, read_secret):
 
 
 def derive_totp(
-    secret_b32, now, period=TOTP_PERIOD, digits=TOTP_DIGITS, algorithm=TOTP_ALGORITHM
-):
+    secret_b32: str,
+    now: float,
+    period: int = TOTP_PERIOD,
+    digits: int = TOTP_DIGITS,
+    algorithm: Callable[[], "HASH"] = TOTP_ALGORITHM,
+) -> str:
     """Compute the RFC 6238 TOTP code for a base32 shared secret.
 
     Fifteen lines of stdlib HMAC rather than a dependency, because RFC 6238 publishes test
@@ -173,16 +186,16 @@ TWO_FACTOR_LIFETIME = 3600
 TIMEOUT = 15
 
 
-def state_path(two_factor=False):
+def state_path(two_factor: bool = False) -> str:
     return TWO_FACTOR_STATE_PATH if two_factor else STATE_PATH
 
 
-def portal_host(domain):
+def portal_host(domain: str) -> str:
     """Authelia's LAN portal — the `authelia_url` of the `local.<domain>` cookie."""
     return f"auth.local.{domain}"
 
 
-def cookie_domain(domain):
+def cookie_domain(domain: str) -> str:
     """The cookie domain, with a leading dot.
 
     The dot issues the cookie for the whole `local.<domain>` cookie-domain, so one login covers
@@ -191,7 +204,7 @@ def cookie_domain(domain):
     return f".local.{domain}"
 
 
-def build_storage_state(cookie_value, domain, expires):
+def build_storage_state(cookie_value: str, domain: str, expires: int) -> JsonObject:
     """The `storageState` JSON Playwright loads. Pure — the unit test drives this directly."""
     return {
         "cookies": [
@@ -210,7 +223,7 @@ def build_storage_state(cookie_value, domain, expires):
     }
 
 
-def parse_set_cookie(header_text):
+def parse_set_cookie(header_text: str) -> str | None:
     """Pull the Authelia session value out of a raw HTTP response-header block.
 
     Returns None when the header is absent, which is how a rejected login presents —
@@ -227,13 +240,15 @@ def parse_set_cookie(header_text):
     return None
 
 
-def _curl(argv, stdin_text=None):
+def _curl(
+    argv: list[str], stdin_text: str | None = None
+) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         argv, input=stdin_text, capture_output=True, text=True, timeout=TIMEOUT
     )
 
 
-def post_json(host, path, body, cookie=None):
+def post_json(host: str, path: str, body: str, cookie: str | None = None) -> str:
     """POST JSON to the portal and return its raw response headers.
 
     Bodies and cookies go in on stdin, never in argv — a password or a session value in
@@ -279,7 +294,7 @@ def post_json(host, path, body, cookie=None):
             return f.read()
 
 
-def mint(two_factor=False, totp_code=None):
+def mint(two_factor: bool = False, totp_code: str | None = None) -> str:
     """Log in and write the state file. Returns the path.
 
     A two_factor mint logs in as CLAUDE_USER, not as the operator, and upgrades that session
@@ -342,24 +357,26 @@ def mint(two_factor=False, totp_code=None):
     return path
 
 
-def local_state_problem(state, now):
+def local_state_problem(state: JsonObject | None, now: float) -> str | None:
     """What is wrong with the state file on its own terms, or None if nothing is.
 
     A cheap pre-filter, NOT the verdict. It answers "is this file shaped like a live
     session", which is a strictly weaker question than "does Authelia still accept it" —
     see check().
     """
-    cookies = (state or {}).get("cookies") or []
+    cookies = as_list((state or {}).get("cookies") or [], "state cookies")
     if not cookies:
         return "holds no cookies"
-    expires = cookies[0].get("expires", 0)
+    expires = as_object(cookies[0], "state cookie").get("expires", 0)
+    if isinstance(expires, bool) or not isinstance(expires, int | float):
+        raise ValueError(f"state cookie expires: expected a number, got {expires!r}")
     remaining = expires - now
     if remaining <= 0:
         return f"expired {int(-remaining / 60)}m ago"
     return None
 
 
-def classify_state(payload, required_level=1):
+def classify_state(payload: JsonValue, required_level: int = 1) -> tuple[bool, str]:
     """(valid, detail) from Authelia's /api/state body.
 
     `authentication_level` is the field that matters: 0 is an anonymous session, 1 is
@@ -374,7 +391,8 @@ def classify_state(payload, required_level=1):
         return False, "unreadable /api/state response"
     if payload.get("status") != "OK":
         return False, f"authelia reported status={payload.get('status')!r}"
-    level = (payload.get("data") or {}).get("authentication_level")
+    data = as_object(payload.get("data") or {}, "/api/state data")
+    level = data.get("authentication_level")
     if not isinstance(level, int):
         return False, "no authentication_level in /api/state"
     if level < 1:
@@ -387,7 +405,7 @@ def classify_state(payload, required_level=1):
     return True, f"authenticated (authentication_level {level})"
 
 
-def mint_hint(two_factor):
+def mint_hint(two_factor: bool) -> str:
     """The flags that mint the tier being reported on.
 
     A function rather than an inline conditional so a test can hold it to naming the
@@ -397,7 +415,7 @@ def mint_hint(two_factor):
     return "--two-factor" if two_factor else "no arguments"
 
 
-def check(two_factor=False):
+def check(two_factor: bool = False) -> int:
     """Report whether the saved cookie is one Authelia still accepts.
 
     The expiry stamped in the file is a *claim*, not a fact, and the two come apart in the
@@ -453,7 +471,7 @@ def check(two_factor=False):
     return 0 if valid else 1
 
 
-def classify_response(status, location):
+def classify_response(status: int, location: str | None) -> tuple[bool, str]:
     """Did the cookie actually reach the backend, or did Authelia intercept?
 
     Split out and pure because the distinction is the whole point of the check: a 302 to
@@ -467,7 +485,7 @@ def classify_response(status, location):
     return False, f"backend answered HTTP {status}"
 
 
-def verify(service, two_factor=False):
+def verify(service: str, two_factor: bool = False) -> int:
     """Fetch one service route with the saved cookie and report whether it got through."""
     path = state_path(two_factor)
     if not os.path.exists(path):
@@ -507,7 +525,7 @@ def verify(service, two_factor=False):
     return 0 if ok else 1
 
 
-def main(argv=None):
+def main(argv: list[str] | None = None) -> int:
     """Parse args and mint, check, verify, or locate an Authelia session state file.
 
     With no inspection flag, mints a new session — two_factor when `--two-factor` or

@@ -12,6 +12,8 @@ control: prove the tool works before reading anything into what it refuses, the 
 control-first pattern the netpol probe Jobs use.
 """
 
+import argparse
+
 # Use `core.<name>` for anything tests monkeypatch: a `from core import` binds a snapshot the patch
 # never reaches.
 from diagnostics.probe_lib import core
@@ -32,7 +34,7 @@ READONLY_DENIED = (
 READONLY_ALLOWED = (("get", "pods"), ("list", "deployments"))
 
 
-def can_i_args(verb, resource, namespace):
+def can_i_args(verb: str, resource: str, namespace: str) -> list[str]:
     """`kubectl auth can-i`, which answers from RBAC without attempting the operation.
 
     Asking RBAC rather than trying the write is deliberate: a `create pods` probe that
@@ -50,7 +52,10 @@ def can_i_args(verb, resource, namespace):
     ]
 
 
-def format_readonly_rbac(denied_results, allowed_results):
+def format_readonly_rbac(
+    denied_results: dict[tuple[str, str], bool],
+    allowed_results: dict[tuple[str, str], bool],
+) -> tuple[str, int]:
     """Render the RBAC verdict.
 
     `denied_results` / `allowed_results` map (verb, resource) -> bool "the SA is permitted".
@@ -89,12 +94,12 @@ def format_readonly_rbac(denied_results, allowed_results):
     return "\n".join(lines), 0
 
 
-def run_readonly_rbac(ns):
+def run_readonly_rbac(ns: argparse.Namespace) -> int:
     """Assert plain kubectl is still read-only (read-only itself: `auth can-i`, no writes)."""
     namespace = getattr(ns, "namespace", None) or core.k8s_namespace()
     cluster = getattr(ns, "cluster", DEFAULT_CLUSTER)
 
-    def permitted(verb, resource):
+    def permitted(verb: str, resource: str) -> bool:
         proc = kubectl(cluster, *can_i_args(verb, resource, namespace))
         return proc.returncode == 0
 

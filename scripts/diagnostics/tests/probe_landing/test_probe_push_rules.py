@@ -17,14 +17,15 @@ from diagnostics import probe
 from diagnostics.probe_lib import push_rules
 from diagnostics.probe_lib.push_rules import PushFacts, evaluate
 from lib.exit_codes import PROBE_FAILED, PROBE_OK, PROBE_UNREADABLE
+from lib.json_types import JsonObject
 
 CI, FENCE = 20912512, 24517167
 SIGNED = "a" * 40
 UNSIGNED = "b" * 40
 
 
-def ruleset(name, bypass: str | None = "never", enforcement="active"):
-    body = {"name": name, "enforcement": enforcement}
+def ruleset(name, bypass: str | None = "never", enforcement="active") -> JsonObject:
+    body: JsonObject = {"name": name, "enforcement": enforcement}
     if bypass is not None:
         body["current_user_can_bypass"] = bypass
     return body

@@ -16,6 +16,7 @@ the resume reads as interactive until it calls one of the two tools again.
 A report, not a verdict: it exits 0 once both stores answered, and 75 when one did not.
 """
 
+import argparse
 import time
 from dataclasses import dataclass
 
@@ -32,7 +33,7 @@ COORDINATOR_PARAMETERS = (
 )
 
 
-def cost_query(window_s: int) -> str:
+def cost_query(window_s: float) -> str:
     """Each session's Claude Code spend over the last `window_s` seconds."""
     return (
         "sum by (app_entrypoint, session_kind, session_id) "
@@ -40,7 +41,7 @@ def cost_query(window_s: int) -> str:
     )
 
 
-def coordinator_logql(window_s: int) -> str:
+def coordinator_logql(window_s: float) -> str:
     """The desktop sessions that called a coordinator tool in the last `window_s` seconds.
 
     The `coordinate` skill reaches Loki as `{"skill_name":"coordinate"}` and the app's tool as
@@ -126,7 +127,7 @@ def format_spend(
     return lines
 
 
-def run_claude_spend(ns) -> int:
+def run_claude_spend(ns: argparse.Namespace) -> int:
     """Print the spend report over `--since`; 0 once both stores answered.
 
     Raises:

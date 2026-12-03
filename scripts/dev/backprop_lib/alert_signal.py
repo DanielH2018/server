@@ -7,6 +7,7 @@ and comments once on each whose alert stayed under budget.
 """
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -14,7 +15,9 @@ from dev.backprop_lib import register
 from dev.backprop_lib.register import Budget, Gap, Issue, Outcome
 from diagnostics.probe_lib import alerts as alert_history
 from diagnostics.probe_lib import core
+from diagnostics.probe_lib.alerts import Episode
 from lib.git import git
+from lib.json_types import as_object, as_object_list, object_or_empty
 
 WINDOW_DAYS = 7
 # Cleared episodes in WINDOW_DAYS that make an alert a gap; an unlisted severity uses warning's.
@@ -55,11 +58,11 @@ class Held:
     budget: int
 
 
-def _firing_now(eps: list[dict], now: float, step_s: int) -> bool:
+def _firing_now(eps: Sequence[Episode], now: float, step_s: int) -> bool:
     return any(now - e["last_s"] <= step_s * alert_history._GAP_STEPS for e in eps)
 
 
-def _severity_budget(alertname: str, eps: list[dict]) -> tuple[str, int]:
+def _severity_budget(alertname: str, eps: Sequence[Episode]) -> tuple[str, int]:
     """The alert's severity, critical if any episode was, and its budget: its override, else the severity's."""
     severity = max(
         (e["severity"] for e in eps), key=lambda s: s == "critical", default="warning"
@@ -80,9 +83,9 @@ def unknown_overrides(
     )
 
 
-def _by_alert(episodes: list[dict]) -> dict[tuple[str, str], list[dict]]:
+def _by_alert(episodes: Sequence[Episode]) -> dict[tuple[str, str], list[Episode]]:
     """The non-shadow episodes grouped by (alertname, service)."""
-    grouped: dict[tuple[str, str], list[dict]] = {}
+    grouped: dict[tuple[str, str], list[Episode]] = {}
     for e in episodes:
         if not e["shadow"]:
             grouped.setdefault((e["alertname"], e["service"]), []).append(e)
@@ -115,7 +118,7 @@ def _detail(
     alertname: str,
     service: str,
     severity: str,
-    cleared: list[dict],
+    cleared: Sequence[Episode],
     budget: int,
     cite: str | None,
     now: float,
@@ -146,7 +149,10 @@ def _detail(
 
 
 def find_gaps(
-    episodes: list[dict], now: float, step_s: int, texts: dict[str, str] | None = None
+    episodes: Sequence[Episode],
+    now: float,
+    step_s: int,
+    texts: dict[str, str] | None = None,
 ) -> list[Gap]:
     """The alerts whose cleared episodes reached their budget, worst ratio first. Pure.
 
@@ -192,7 +198,7 @@ def find_gaps(
 
 
 def fixes_to_confirm(
-    issues: list[Issue], episodes: list[dict], now: float, step_s: int
+    issues: list[Issue], episodes: Sequence[Episode], now: float, step_s: int
 ) -> list[Held]:
     """The fixed findings this tool filed whose alert stayed under budget since the fix. Pure.
 
@@ -232,12 +238,15 @@ def held_comment(h: Held, now: float) -> str:
     )
 
 
-def read_episodes(now: float) -> tuple[list[dict], int]:
+def read_episodes(now: float) -> tuple[list[Episode], int]:
     """The window's alert episodes from Prometheus, and the query step they were read at."""
     base, pin = core.prom_endpoint()
     try:
-        data = core.fetch_parsed(
-            alert_history.range_url(base, WINDOW_DAYS, now), resolve=pin
+        data = as_object(
+            core.fetch_parsed(
+                alert_history.range_url(base, WINDOW_DAYS, now), resolve=pin
+            ),
+            "ALERTS response",
         )
     except core.Unreadable as e:
         raise Unreadable("ALERTS history unread") from e
@@ -245,7 +254,10 @@ def read_episodes(now: float) -> tuple[list[dict], int]:
         raise Unreadable(f"ALERTS history unread: status {data.get('status')!r}")
     step_s = alert_history.step_seconds(WINDOW_DAYS)
     return alert_history.alert_episodes(
-        data.get("data", {}).get("result", []), step_s
+        as_object_list(
+            object_or_empty(data.get("data")).get("result"), "ALERTS result"
+        ),
+        step_s,
     ), step_s
 
 
