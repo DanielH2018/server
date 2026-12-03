@@ -41,7 +41,7 @@ spec:
           # whose riskiest path is structurally unexercised by the deploy that validates it is
           # the shape that lands green and is inert; the migration is the reason to decline it
           # here, not an absence of evidence about the steady state.
-{{ hardened_security_context() }}
+{{ hardened_security_context(writable_root="not tried read-only") }}
           env:
             - name: MEILI_NO_ANALYTICS
               value: "true"

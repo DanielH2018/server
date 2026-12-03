@@ -42,7 +42,7 @@ spec:
             # one.
             - install -m 444 /secret/mosquitto.conf /config/ &&
               install -m 400 /secret/passwordfile /config/
-{{ hardened_security_context(read_only=true, non_root=true) }}
+{{ hardened_security_context(non_root=true) }}
           volumeMounts:
             - name: mosquitto-config-secret
               mountPath: /secret
@@ -56,7 +56,7 @@ spec:
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 1883
-{{ hardened_security_context(read_only=true, non_root=true) }}
+{{ hardened_security_context(non_root=true) }}
           env:
             - name: TZ
               value: "{{ tz }}"

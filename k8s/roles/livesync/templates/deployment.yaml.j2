@@ -38,7 +38,7 @@ spec:
               mountPath: /config
             - name: livesync-local-d
               mountPath: /opt/couchdb/etc/local.d
-{{ hardened_security_context() }}
+{{ hardened_security_context(writable_root="not tried read-only") }}
 {{ container_resources(cpu_limit='250m', mem_limit='128Mi', cpu_request='10m', mem_request='16Mi') }}
 {{ node_affinity_preference('daniel-server') }}
       containers:
@@ -49,7 +49,7 @@ spec:
             - containerPort: {{ container_item.port }}
           # FOWNER is required: the entrypoint chmods the PVC's lost+found after its chown pass, and
           # without FOWNER that fails EPERM and `set -e` kills the container with nothing logged.
-{{ hardened_security_context(add=['CHOWN', 'SETUID', 'SETGID', 'DAC_OVERRIDE', 'FOWNER']) }}
+{{ hardened_security_context(writable_root="not tried read-only", add=['CHOWN', 'SETUID', 'SETGID', 'DAC_OVERRIDE', 'FOWNER']) }}
           env:
             - name: COUCHDB_USER
               value: admin

@@ -54,7 +54,7 @@ spec:
               fi
               echo "installed plugins:"
               ls -l "$cfg"
-{{ hardened_security_context() }}
+{{ hardened_security_context(writable_root="not tried read-only") }}
 {{ container_resources(cpu_limit='200m', mem_limit='64Mi', cpu_request='10m', mem_request='16Mi') }}
           volumeMounts:
             - name: valheim-config
@@ -103,7 +103,7 @@ spec:
           # SYS_NICE: Steam raises its thread priority at startup. SETGID: the container's cron
           # calls initgroups(), which needs it even as root; without it every cron job fails
           # silently (`initgroups(0) failed`).
-{{ hardened_security_context(add=['SYS_NICE', 'SETGID']) }}
+{{ hardened_security_context(writable_root="not tried read-only", add=['SYS_NICE', 'SETGID']) }}
           volumeMounts:
             - name: valheim-config
               mountPath: /config

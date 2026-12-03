@@ -31,7 +31,7 @@ spec:
           image: {{ airflow_k8s_image }}
           imagePullPolicy: Always
           args: ["airflow", "dag-processor"]
-{{ hardened_security_context(read_only=true, non_root=true) }}
+{{ hardened_security_context(non_root=true) }}
           env:
 {{ airflow_env(true) }}
           volumeMounts:

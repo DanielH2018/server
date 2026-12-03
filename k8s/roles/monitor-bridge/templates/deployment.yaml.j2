@@ -38,7 +38,7 @@ spec:
               containerPort: {{ monitor_bridge_deploy_pipeline_port }}
             - name: checks
               containerPort: {{ services | metrics_port('monitor-bridge') }}
-{{ hardened_security_context(read_only=true) }}
+{{ hardened_security_context() }}
           # A quoted number stays out of the Secret (Flux reads "300" as a number); `to_json` writes
           # each value double-quoted.
           env:

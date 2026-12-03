@@ -54,7 +54,7 @@ spec:
                 # ssh insists on resolving HOME even with every path given explicitly.
                 - name: HOME
                   value: /tmp
-{{ job_hardened_security_context(read_only=true, non_root=true) }}
+{{ job_hardened_security_context(non_root=true) }}
               volumeMounts:
                 - name: pi-peer-backup-data
                   mountPath: /data

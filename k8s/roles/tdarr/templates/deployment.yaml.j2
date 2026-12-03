@@ -52,7 +52,7 @@ spec:
               echo VAAPI_OK
           # Runs as tdarr's PUID/PGID: a root check would pass a render node tdarr's process cannot
           # open.
-{{ hardened_security_context(read_only=true, non_root=true, run_as_user=puid, run_as_group=pgid) }}
+{{ hardened_security_context(non_root=true, run_as_user=puid, run_as_group=pgid) }}
 {{ container_resources(cpu_limit='1', mem_limit='512Mi', cpu_request='100m', mem_request='128Mi', extra=tdarr_k8s_dri_resource) }}
       containers:
         - name: tdarr
@@ -62,7 +62,7 @@ spec:
             - containerPort: {{ tdarr_k8s_webui_port }}
           # FOWNER and DAC_OVERRIDE stay: the image chowns its own mounts before dropping to
           # PUID/PGID.
-{{ hardened_security_context(add=['CHOWN', 'SETUID', 'SETGID', 'FOWNER', 'DAC_OVERRIDE']) }}
+{{ hardened_security_context(writable_root="not tried read-only", add=['CHOWN', 'SETUID', 'SETGID', 'FOWNER', 'DAC_OVERRIDE']) }}
           env:
 {{ lsio_env() }}
             - name: serverIP

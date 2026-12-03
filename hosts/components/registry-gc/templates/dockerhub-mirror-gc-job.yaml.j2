@@ -37,7 +37,7 @@ spec:
         - name: prune
           image: {{ registry_k8s_netpol_probe_image }}
           command: ["sh", "/prune/ghcr-mirror-prune.sh"]
-{{ hardened_security_context(read_only=true, non_root=true) }}
+{{ hardened_security_context(non_root=true) }}
           env:
             - name: MIRROR_ROOT
               value: /var/lib/registry
@@ -67,7 +67,7 @@ spec:
           args:
             - "garbage-collect"
             - "/etc/distribution/config.yml"
-{{ hardened_security_context(read_only=true, non_root=true) }}
+{{ hardened_security_context(non_root=true) }}
           env:
             - name: REGISTRY_STORAGE_FILESYSTEM_ROOTDIRECTORY
               value: /var/lib/registry

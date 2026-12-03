@@ -49,7 +49,7 @@ spec:
           # No HTTP probe on /metrics: kubelet closes early and node_exporter logs a
           # `connection reset`
           # line per family.
-{{ hardened_security_context(read_only=true, non_root=true, run_as_user=65534) }}
+{{ hardened_security_context(non_root=true, run_as_user=65534) }}
           livenessProbe:
             # Renders metrics on purpose: only that times out on a WEDGED collector (a dead NFS
             # mount leaves / answering).
@@ -109,7 +109,7 @@ spec:
             - -c
             - |
               {{ lookup('file', role_file('files/iscsi-sessions.sh')) | indent(14) }}
-{{ hardened_security_context(read_only=true, non_root=true, run_as_user=65534) }}
+{{ hardened_security_context(non_root=true, run_as_user=65534) }}
           volumeMounts:
             - name: node-exporter-sys
               mountPath: /host/sys
@@ -139,7 +139,7 @@ spec:
               value: "http://localhost:{{ k8s_registry_ghcr_mirror_port }}"
             - name: REMOTE_ENDPOINT
               value: "http://{{ k8s_registry_cluster_ip }}:{{ k8s_registry_ghcr_mirror_port }}"
-{{ hardened_security_context(read_only=true, non_root=true, run_as_user=65534) }}
+{{ hardened_security_context(non_root=true, run_as_user=65534) }}
           volumeMounts:
             - name: node-exporter-ghcr-mirror-probe
               mountPath: /ghcr-mirror-probe
@@ -178,7 +178,7 @@ spec:
               value: "http://localhost:{{ k8s_registry_dockerhub_mirror_port }}"
             - name: REMOTE_ENDPOINT
               value: "http://{{ k8s_registry_cluster_ip }}:{{ k8s_registry_dockerhub_mirror_port }}"
-{{ hardened_security_context(read_only=true, non_root=true, run_as_user=65534) }}
+{{ hardened_security_context(non_root=true, run_as_user=65534) }}
           volumeMounts:
             - name: node-exporter-dockerhub-mirror-textfile
               mountPath: /dockerhub-mirror-textfile

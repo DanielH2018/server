@@ -31,7 +31,7 @@ spec:
           image: {{ scrutiny_k8s_influxdb_image }}
           imagePullPolicy: IfNotPresent
           # The entrypoint chowns the data dir, then drops root via gosu.
-{{ hardened_security_context(add=['CHOWN', 'SETUID', 'SETGID', 'DAC_OVERRIDE', 'FOWNER']) }}
+{{ hardened_security_context(writable_root="not tried read-only", add=['CHOWN', 'SETUID', 'SETGID', 'DAC_OVERRIDE', 'FOWNER']) }}
           env:
             - name: DOCKER_INFLUXDB_INIT_MODE
               value: setup

@@ -33,7 +33,7 @@ spec:
           imagePullPolicy: Always
           ports:
             - containerPort: {{ container_item.port }}
-{{ hardened_security_context(read_only=true) }}
+{{ hardened_security_context() }}
           env:
             - name: HOMELAB_MCP_TOKEN
               valueFrom:

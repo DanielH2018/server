@@ -41,7 +41,7 @@ spec:
             - containerPort: 9222
           # uid 65534 must match the image's USER, so the API server guarantees it. Do not copy it
           # to the sibling deployments: their root-owned /data and /root/.cache/uv would break.
-{{ hardened_security_context(read_only=true, non_root=true, run_as_user=65534) }}
+{{ hardened_security_context(non_root=true, run_as_user=65534) }}
           volumeMounts:
             # Default medium, not Memory: --disable-dev-shm-usage files are large per tab and would
             # count against the limit.
