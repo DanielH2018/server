@@ -76,6 +76,8 @@ listed here.
   deviations).
 - `sonarr-config`, `radarr-config`, `prowlarr-config`, `bazarr-config`, `qbittorrent-config`:
   MediaCover, logs and Definitions stay, because the weekly cadence bounds them.
+- `lidarr-config`: `MediaCover/` moved to a `media-data` subPath on 2026-12-03. The music
+  import grew it to 694 MB, the largest item in the B2 bucket, and album art is re-fetchable.
 - `tdarr-server`, `tdarr-configs`: `transcode_cache/` and the logs were already an emptyDir.
   The `Backups/` zips are diverted.
 - `terraria-config`: the `.wld.bak*` churn is accepted at weekly cadence. The service is
