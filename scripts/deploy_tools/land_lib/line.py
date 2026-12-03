@@ -242,10 +242,13 @@ def at_turn_host(hostname: str, directory: Path = DIR) -> Line:
     return over_ssh(TURN_HOST, directory)
 
 
-_REMOTE = f"""import os, sys, time
+# `_op` and the names it reads, for a script that runs it on `TURN_HOST` (`turn._POLL` too).
+OP_SOURCE = f"""import os, sys, time
 FRESH_S = {FRESH_S}
 NO_HEAD = {NO_HEAD!r}
 {inspect.getsource(_op)}
+"""
+_REMOTE = f"""{OP_SOURCE}
 print(_op(*sys.argv[1:]))
 """
 
@@ -303,11 +306,11 @@ class Place:
         self.ticket = 0
         self._head: str | None = None
 
-    def _run(self, op: str, *args: str) -> str:
+    def _run(self, op: str, *args: str, through: Line | None = None) -> str:
         if self._line is None:
             return ""
         try:
-            return self._line(op, *args)
+            return (through or self._line)(op, *args)
         except (OSError, ValueError) as exc:
             self._say(
                 f"could not use the line for the landing turn ({exc}); waiting for the "
@@ -316,7 +319,9 @@ class Place:
             self._line = None
             return ""
 
-    def stand(self, head: str) -> tuple[str, tuple[queue_state.Place, ...]]:
+    def stand(
+        self, head: str, through: Line | None = None
+    ) -> tuple[str, tuple[queue_state.Place, ...]]:
         """Take the place with `head`, or refresh it, and read the line.
 
         A stand with a head other than the last one's starts the place anew, so an answer
@@ -325,6 +330,9 @@ class Place:
 
         Args:
             head: The draft's head a holder may stack, or "" for a landing with none.
+            through: What runs this one stand in place of the line, as the line would: the
+                ssh session that goes on to try the turn's lock (`turn._OneSession`). A
+                failure in it fails the line as a failure of the line does.
 
         Returns:
             What the holder of the turn answered, and the other PRs' fresh places, each with
@@ -332,7 +340,9 @@ class Place:
         """
         op = "stand" if self._head == head else "join"
         self._head = head
-        reply = self._run(op, self._pr, head or NO_HEAD, str(self.ticket or ""))
+        reply = self._run(
+            op, self._pr, head or NO_HEAD, str(self.ticket or ""), through=through
+        )
         if not reply:
             return "", ()
         first, *rows = (row.split() for row in reply.splitlines())
