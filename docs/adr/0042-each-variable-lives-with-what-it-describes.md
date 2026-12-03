@@ -11,7 +11,11 @@ governs: []
 ## Status
 
 Accepted on 2026-11-25. The operator asked for the end state, and then for this record and its
-plan. The same day, the operator accepted the four rulings listed at the end. Nothing is built.
+plan. The same day, the operator accepted the four rulings listed at the end.
+
+Built on 2026-11-26 by commit e0e996849, which split the shared variables into `estate/`, `k8s/`
+and `hosts/` and deleted `inventory/`. No layer check has landed yet, so no line carries a
+marker.
 
 [ADR-0030](0030-the-ansible-tree-is-renamed-for-what-it-holds.md) named `inventory/`. Its other
 rows stay in force, so its status does not change. The order of work is in
@@ -135,5 +139,4 @@ The operator ruled on 2026-11-25:
 
 ## Governs
 
-No line carries a marker, because nothing is built. The PR that adds the layer check adds the
-marker.
+No line carries a marker yet. The PR that adds the layer check adds the marker.

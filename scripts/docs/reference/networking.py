@@ -77,7 +77,7 @@ def build_rows(
 
 
 def render_markdown(rows: list[dict[str, str]]) -> str:
-    """Render `rows` as the "Networking" reference page, with the routes table and LAN-only tally.
+    """Render `rows` as the "Networking" reference page: the topology map, the routes and the LAN-only tally.
 
     Args:
         rows: Route rows as returned by `build_rows`.
@@ -89,7 +89,27 @@ def render_markdown(rows: list[dict[str, str]]) -> str:
 
     parts = [generated_banner("scripts/docs/reference/networking.py")]
     parts.append("# Networking\n")
-    parts.append(f"{len(rows)} routed k8s service(s).\n")
+    parts.append(
+        "How a request reaches a workload, what it runs on, and the route each service "
+        "answers on.\n"
+    )
+    parts.append(
+        "## Topology\n\n"
+        "![Homelab infrastructure map](../assets/generated/infra-map.svg)\n\n"
+        "The diagram's *shape* is fixed. The request path, the two cluster nodes, the "
+        "Longhorn backup chain and the Pi's LAN-only plane live in role templates and "
+        "Traefik middleware rather than in `containers_list`, so they cannot be derived. "
+        "Every name, address, count and status colour on it is read from the inventory and "
+        "the live cluster.\n\n"
+        "A box whose status colour reads unknown was not reachable when the diagram was "
+        "generated. The render degrades to declared-only rather than failing, so a partial "
+        "map is expected after a cluster restart and is not itself a fault.\n\n"
+        "`scripts/infra_map/gen_infra_map.py --format svg` writes the image. The same "
+        "script's default HTML output is the standalone artifact page at "
+        "`~/.claude/artifacts/homelab-infra-map.html`, which carries the live-state tables "
+        "this page does not.\n"
+    )
+    parts.append(f"## Routes\n\n{len(rows)} routed k8s service(s).\n")
     parts.append(
         '!!! note "The domain is filled in by your browser"\n'
         "    A route answers on the LAN name, the public name or both, and a static page "
@@ -106,7 +126,6 @@ def render_markdown(rows: list[dict[str, str]]) -> str:
         "the Cloudflare wildcard resolves any name.\n"
     )
 
-    parts.append("\n## Routes\n")
     parts.append("| Service | Host | Route | Reachable from | Middlewares |")
     parts.append("|---|---|---|---|---|")
     for row in sorted(rows, key=lambda r: r["name"]):

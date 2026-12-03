@@ -53,6 +53,7 @@ plugins:
   # bookmarks name the path a page had when they were written (ADR-0044).
   - redirects:
       redirect_maps:
+        reference/topology.md: reference/networking.md
         what-the-migration-built.md: overview.md
         longhorn-backup-tiering.md: adr/background/longhorn-backup-tiering.md
         networkpolicy-default-deny.md: adr/background/networkpolicy-default-deny.md
@@ -112,7 +113,8 @@ plugins:
         volume-revert-drill-and-sizing.md: recovery/drills/volume-revert-drill-and-sizing.md
         claude-tooling.md: claude/claude-tooling.md
         claude-shell-permissions.md: claude/claude-shell-permissions.md
-        claude-code-root-helpers.md: claude/claude-code-root-helpers.md
+        claude-code-root-helpers.md: claude/claude-tooling.md
+        claude/claude-code-root-helpers.md: claude/claude-tooling.md
         issue-claiming-and-fanout.md: claude/sessions/issue-claiming-and-fanout.md
         claude-agent-user.md: claude/sessions/claude-agent-user.md
         claude-code-rc-caps.md: claude/sessions/claude-code-rc-caps.md
@@ -180,7 +182,6 @@ nav:
       - Services: reference/services.md
       - Hosts: reference/hosts.md
       - Networking: reference/networking.md
-      - Topology: reference/topology.md
       - Secrets: reference/secrets.md
       - Scheduled jobs: reference/crons.md
       - State of the lab: reference/state.md
@@ -321,7 +322,6 @@ nav:
   - Claude Tooling:
       - Claude tooling reference: claude/claude-tooling.md
       - Claude shell permissions: claude/claude-shell-permissions.md
-      - Claude Code root helpers: claude/claude-code-root-helpers.md
       - Sessions and Fan-out:
           - Issue claiming and fan-out: claude/sessions/issue-claiming-and-fanout.md
           - Claude as its own UNIX user: claude/sessions/claude-agent-user.md

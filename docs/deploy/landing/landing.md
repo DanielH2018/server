@@ -424,7 +424,10 @@ jobs. Every landing that merges its PR directly takes the turn.
   turn`. It merges nothing until it holds the turn. Then it prints `keeping the run` when
   master holds the tree the run was stacked on, and merges its batch. Otherwise it prints
   `the run PR #N started before its turn stands for nothing: ...; the batch is stacked
-  again`, and forms its batch on master as any holder does. `LAND_BATCH=0` turns this off
+  again`, and forms its batch on master as any holder does. When the holder's batch turns
+  red first, the waiting draft prints `... stands for nothing: the landing that holds the
+  turn tests <commit>, not <commit>; cancelling the run and giving the next grant up` on
+  its next poll, before its turn. `LAND_BATCH=0` turns this off
   with batches. To see who holds the grant, read
   `/run/lock/homelab-land-line/tip.<uid>` and `/proc/locks` on daniel-box; the deploy UI
   does not show it ([#10743](https://github.com/DanielH2018/server/issues/10743)).
@@ -1291,8 +1294,9 @@ Each state a landing enters writes one more line under the same tag,
 `event=land_transition pr=<n> from=<state> to=<state> at=<epoch seconds> verdict=<v>`, and
 rewrites the landing's state record, `/run/lock/homelab-land-line/<pr>.<uid>.state` on
 daniel-box.
-Only the last line names a verdict. `land_lib/transitions.py` holds the state names and the
-record's fields. A landing that hangs or dies therefore leaves its history: read it with
+Only the last line names a verdict. A line into `queued` ends with `kind=<k>`, what the PR's
+files are to the queue's rules, which the replay simulator reads. `land_lib/transitions.py`
+holds the state names and the record's fields. A landing that hangs or dies therefore leaves its history: read it with
 
 ```bash
 uv run python scripts/diagnostics/probe.py loki-query '{job="syslog"} |= "event=land_transition" | logfmt'
