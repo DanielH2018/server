@@ -38,9 +38,9 @@ the bundle from GHCR. A bad apply here stops name resolution, and host probes st
 - **`clusterIP` is `coredns_cluster_ip`**, the address the cluster already holds, because the
   field is immutable. `tests/staging/test_staging_egress_fence.py` holds it inside
   `k3s_service_cidr`.
-- **A Corefile edit never rolls the pod.** `defaults/main.yml` sets `manifests_rollout: ''`, so
-  the renderer stamps no restart annotation on the pod template. The `reload` plugin re-reads
-  the file.
+- **A Corefile edit never rolls the pod.** The `coredns` entry in `manifests_extra_rollouts`
+  sets `restart_on: []` with its reason, so the renderer stamps no restart annotation on the
+  pod template. The `reload` plugin re-reads the file.
 - **The tag renders `prune: false` and is forward-only** (`flux_prune: false`,
   `flux_forward_only: true`, each with its `DECIDED:` marker in `defaults/main.yml`). A render
   that drops an object leaves it serving, and a failed revision holds rather than resets `prod`
