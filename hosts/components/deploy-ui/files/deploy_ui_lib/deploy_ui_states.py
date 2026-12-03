@@ -101,6 +101,8 @@ class Ended:
         tags: the landing's deploy tags.
         next: the landing's `next` action, or "" for a record written before land_lib
             recorded one.
+        merged_at: the epoch second the landing first passed its merge, or None when it
+            never did or the checkout's `land.sh` does not print it yet.
     """
 
     pr: str
@@ -111,6 +113,7 @@ class Ended:
     cause: str
     tags: frozenset[str]
     next: str
+    merged_at: float | None
 
     @classmethod
     def parse(cls, raw: dict) -> "Ended":
@@ -123,6 +126,7 @@ class Ended:
             cause=str(raw["cause"]),
             tags=frozenset(str(t) for t in raw["tags"]),
             next=str(raw["next"]),
+            merged_at=None if raw.get("merged_at") is None else float(raw["merged_at"]),
         )
 
 
@@ -132,8 +136,8 @@ class NextAction:
 
     Attributes:
         finished: whether the action needs nothing more.
-        promotion: whether a later promotion of a commit that went green after the landing
-            ended settles the action.
+        promotion: whether a later promotion of a green commit pushed after the landing's
+            merge settles the action.
     """
 
     label: str
@@ -173,6 +177,10 @@ class Status:
     def parse(cls, raw: dict) -> "Status":
         """The status from the verb's parsed JSON.
 
+        The daemon can run newer code than the checkout's `land.sh` for one
+        `homelab-checkout-sync` interval, so a key added to the read after
+        `promotion_causes` reads, while absent, as the value that keeps every flag.
+
         Raises:
             KeyError, TypeError, ValueError, AttributeError: the object is not a status.
         """
@@ -188,12 +196,14 @@ class Status:
             },
             next_actions={
                 str(n): NextAction(
-                    str(a["label"]), bool(a["finished"]), bool(a["promotion"])
+                    str(a["label"]), bool(a["finished"]), bool(a.get("promotion"))
                 )
                 for n, a in raw["next"].items()
             },
             promotion_causes=frozenset(str(c) for c in raw["promotion_causes"]),
-            regraded_by={str(v): str(by) for v, by in raw["regraded_by"].items()},
+            regraded_by={
+                str(v): str(by) for v, by in (raw.get("regraded_by") or {}).items()
+            },
         )
 
     @classmethod

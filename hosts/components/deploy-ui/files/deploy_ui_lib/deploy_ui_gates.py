@@ -37,7 +37,7 @@ MASTER_CI = (
     "--limit",
     str(GREEN_PAGE),
     "--json",
-    "status,conclusion,headSha,url,updatedAt",
+    "status,conclusion,headSha,url,createdAt,updatedAt",
 )
 
 
@@ -84,6 +84,20 @@ class Hold:
 
 
 @dataclass(frozen=True)
+class GreenRun:
+    """A master CI run that passed.
+
+    Attributes:
+        pushed_at: the epoch second the run was created, when its commit was pushed. A re-run
+            keeps it, so it orders the commits, where the green time does not.
+        green_at: the epoch second the run went green.
+    """
+
+    pushed_at: float
+    green_at: float
+
+
+@dataclass(frozen=True)
 class MasterCI:
     """The newest `ci.yml` run on master.
 
@@ -92,14 +106,14 @@ class MasterCI:
         tone: how the page colours it: `ok`, `bad`, or `warn` while there is no verdict.
         sha: the first eight characters of the commit the run tested, or "".
         url: the run's page, or "".
-        green_times: the epoch second each listed run that passed went green, newest first.
+        green_runs: each listed run that passed, newest first.
     """
 
     state: str
     tone: str
     sha: str
     url: str
-    green_times: tuple[float, ...]
+    green_runs: tuple[GreenRun, ...]
 
     @classmethod
     def parse(cls, raw: str) -> "MasterCI":
@@ -108,18 +122,22 @@ class MasterCI:
         Raises:
             ValueError: a green run's `updatedAt` is not an ISO 8601 time.
         """
-        runs = json.loads(raw)
-        newest = WorkflowRun.parse(runs[0]) if runs else None
+        raws = json.loads(raw)
+        runs = [WorkflowRun.parse(r) for r in raws]
+        newest = runs[0] if runs else None
         state = ci_state(newest)
         return cls(
             state=state,
             tone=_CI_TONES.get(state, "warn"),
             sha=newest.head_sha[:8] if newest else "",
             url=newest.url if newest else "",
-            green_times=tuple(
-                datetime.fromisoformat(r["updatedAt"]).timestamp()
-                for r in runs
-                if ci_state(WorkflowRun.parse(r)) == "green"
+            green_runs=tuple(
+                GreenRun(
+                    run.created_at.timestamp(),
+                    datetime.fromisoformat(r["updatedAt"]).timestamp(),
+                )
+                for run, r in zip(runs, raws, strict=True)
+                if ci_state(run) == "green"
             ),
         )
 
@@ -131,20 +149,26 @@ class Prod:
     Attributes:
         promoted_before: the epoch second before which every master commit that went green
             is in `prod`, or None while the exporter's gauge cannot be read.
-        green_times: the epoch second each master commit in the newest page of CI runs went
-            green; empty while master CI cannot be read.
+        green_runs: each run that passed in the newest page of master CI runs; empty while
+            master CI cannot be read.
     """
 
     promoted_before: float | None
-    green_times: tuple[float, ...]
+    green_runs: tuple[GreenRun, ...]
 
     def holds_green_before(self, at: float) -> bool:
         """Whether `prod` holds every master commit that went green before `at`."""
         return self.promoted_before is not None and at < self.promoted_before
 
-    def holds_green_after(self, at: float) -> bool:
-        """Whether `prod` holds a master commit that went green after `at`."""
-        return any(at < g and self.holds_green_before(g) for g in self.green_times)
+    def holds_green_pushed_after(self, at: float) -> bool:
+        """Whether `prod` holds a green master commit pushed after `at`.
+
+        Master is linear, so such a commit contains every commit pushed before `at`.
+        """
+        return any(
+            at < r.pushed_at and self.holds_green_before(r.green_at)
+            for r in self.green_runs
+        )
 
 
 @dataclass(frozen=True)
@@ -157,11 +181,11 @@ class Gates:
     master_ci_unavailable: str
 
     def prod(self, now: float) -> Prod:
-        """What `prod` holds at `now`, from the exporter's gauge and master's newest run."""
+        """What `prod` holds at `now`, from the exporter's gauge and master's green runs."""
         lag = self.hold.unpromoted_s if self.hold else None
         return Prod(
             None if lag is None else now - lag,
-            self.master_ci.green_times if self.master_ci else (),
+            self.master_ci.green_runs if self.master_ci else (),
         )
 
 

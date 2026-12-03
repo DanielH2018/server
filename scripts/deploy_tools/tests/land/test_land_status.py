@@ -457,12 +457,12 @@ def test_a_held_promotions_cause_is_listed_and_a_ci_red_landings_is_not_is_flagg
     )
     red = _landing(records, "7", "daniel-box", [(State.MASTER_CI, NOW - 20)])
     red.end(Verdict.CI_RED, Ending(Cause.OWN_RED, ("radarr",), Next.FIX_AND_RERUN))
+    _landing(records, "8", "daniel-box", [(State.TESTING, NOW - 9)]).end("refused")
     found = _printed(lock_dir)
-    assert found["promotion_causes"] == ["promote-held", "promote-timeout"]
-    listed = {
-        row["pr"]: row["cause"] in found["promotion_causes"] for row in found["ended"]
-    }
-    assert listed == {"6": True, "7": False}
+    causes = found["promotion_causes"]
+    assert causes == ["promote-held", "promote-timeout"]
+    listed = {r["pr"]: (r["cause"] in causes, r["merged_at"]) for r in found["ended"]}
+    assert listed == {"6": (True, NOW - 30), "7": (False, NOW - 20), "8": (False, None)}
 
 
 def test_a_record_written_without_cause_tags_or_next_reads_as_none_is_flagged(

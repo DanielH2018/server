@@ -729,7 +729,9 @@ The transition writer of slice 1, `land_lib/transitions.py`, has two outputs.
   promotion that covers that commit finishes such a landing. `ci-red` is not listed, because
   its merge commit never went green. Each `next` action carries `promotion`, true for
   `wait:landing-clear` alone: that landing waits only on master CI or the hold, so a later
-  promotion of a commit that went green after it ended deploys its merge commit. The
+  promotion of a green commit pushed after its merge deploys its merge commit. Each `ended`
+  row's `merged_at` is the epoch second the landing first entered a state after the merge,
+  or null when it never did. The
   `regraded_by` map names each verdict that a later landing of the same tags settles, to the
   verdict that landing ends with: `unhealthy` to `settled` (`outcome.REGRADED_BY`). The
   deploy UI's *Needs attention* rule matches a row against these three and copies no cause,

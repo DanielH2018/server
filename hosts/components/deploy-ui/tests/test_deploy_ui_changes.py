@@ -219,12 +219,12 @@ def _left_app(
     make_app,
     states: dict[str, str],
     unpromoted_s: int,
-    green_ago: tuple[int, ...] = (),
+    green: tuple[tuple[int, int], ...] = (),
 ):
     """An app whose GitHub names how each PR left the list and master's CI runs.
 
-    `prod` lags by `unpromoted_s`. Master's newest run failed, and each run after it went
-    green the seconds in `green_ago` before `NOW`.
+    `prod` lags by `unpromoted_s`. Master's newest run failed, and each run after it passed:
+    `green` holds each one's seconds since its push and since it went green.
     """
     app = make_app()
     listed = app.run
@@ -241,9 +241,13 @@ def _left_app(
             "conclusion": conclusion,
             "headSha": "8bc8c855ceee",
             "url": "u",
-            "updatedAt": datetime.fromtimestamp(NOW - ago, UTC).isoformat(),
+            "createdAt": datetime.fromtimestamp(NOW - pushed, UTC).isoformat(),
+            "updatedAt": datetime.fromtimestamp(NOW - done, UTC).isoformat(),
         }
-        for conclusion, ago in [("failure", 0), *(("success", a) for a in green_ago)]
+        for conclusion, pushed, done in [
+            ("failure", 0, 0),
+            *(("success", pushed, done) for pushed, done in green),
+        ]
     ]
 
     def run(argv, **kw):
@@ -276,6 +280,26 @@ def _ended(
 HELD = Ending(Cause.PROMOTE_HELD, ("sonarr",), Next.WAIT_LANDING_CLEAR)
 TIMED_OUT = Ending(Cause.PROMOTE_TIMEOUT, ("sonarr",), Next.FIX_AND_RERUN)
 CI_RED = Ending("", ("sonarr",), Next.WAIT_LANDING_CLEAR)
+# A ci-red landing of PR 74 merges then, and ends when master CI reads red.
+CI_RED_MERGED, CI_RED_ENDED = NOW - 600, NOW - 400
+
+
+def _ci_red(tmp_path) -> None:
+    """PR 74's landing, which merged and ended `ci-red`, and its log's `LAND-RESULT:` line.
+
+    The log carries the same `next` as the record: no rule reads a log in its place.
+    """
+    entered = [(State.MERGED, CI_RED_MERGED), (State.MASTER_CI, CI_RED_ENDED)]
+    _landing(_records(tmp_path), "74", "daniel-box", entered).end(
+        Verdict.CI_RED, CI_RED
+    )
+    (tmp_path / "logs").mkdir(exist_ok=True)
+    (tmp_path / "logs" / "land74-20251128-120000.log").write_text(
+        "VERDICT: ci-red (PR #74)\n"
+        f"LAND-RESULT: verdict=ci-red cause=- exit=1 pr=74 next={CI_RED.next}\n"
+    )
+
+
 UNHEALTHY = Ending("", ("sonarr", "radarr"), Next.FIX_AND_RERUN)
 
 
@@ -316,36 +340,41 @@ def test_a_merge_awaiting_its_own_promotion_does_not_reflag_an_older_change_is_c
 
 
 @pytest.mark.parametrize(
-    ("unpromoted_s", "green_ago"),
-    [(0, ()), (60, (60,)), (0, (500,))],
-    ids=["master-still-red", "green-commit-not-yet-in-prod", "green-only-before-it"],
+    ("unpromoted_s", "green"),
+    [(0, ()), (60, ((90, 60),)), (0, ((700, 100),)), (0, ((650, 500),))],
+    ids=[
+        "master-still-red",
+        "green-commit-not-yet-in-prod",
+        "older-commit-green-late",
+        "green-only-before-it",
+    ],
 )
-def test_a_merged_ci_red_pr_keeps_its_flag_until_prod_holds_a_later_green_commit_is_flagged(
-    tmp_path, make_app, unpromoted_s, green_ago
+def test_a_merged_ci_red_pr_keeps_its_flag_until_prod_holds_a_green_commit_pushed_after_it_is_flagged(
+    tmp_path, make_app, unpromoted_s, green
 ):
     # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
-    _ended(tmp_path, "74", Verdict.CI_RED, CI_RED)
-    app = _left_app(make_app, {"74": "MERGED"}, unpromoted_s, green_ago)
+    _ci_red(tmp_path)
+    app = _left_app(make_app, {"74": "MERGED"}, unpromoted_s, green)
     rows = {r["pr"]: r for r in app.change_view.changes()["changes"]}
     assert rows["74"]["needs_action"]
 
 
-def test_a_merged_ci_red_pr_clears_once_prod_holds_a_commit_green_after_it_is_clean(
+def test_a_merged_ci_red_pr_clears_once_prod_holds_a_green_commit_pushed_after_its_merge_is_clean(
     tmp_path, make_app
 ):
     # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
-    _ended(tmp_path, "74", Verdict.CI_RED, CI_RED)
-    app = _left_app(make_app, {"74": "MERGED"}, 0, (100,))
+    _ci_red(tmp_path)
+    app = _left_app(make_app, {"74": "MERGED"}, 0, ((300, 100),))
     rows = {r["pr"]: r for r in app.change_view.changes()["changes"]}
-    assert not rows["74"]["needs_action"] and "went green" in rows["74"]["waits_on"]
+    assert not rows["74"]["needs_action"] and "pushed after" in rows["74"]["waits_on"]
 
 
 def test_a_later_merge_awaiting_its_promotion_does_not_reflag_a_cleared_ci_red_pr_is_clean(
     tmp_path, make_app
 ):
     # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
-    _ended(tmp_path, "74", Verdict.CI_RED, CI_RED)
-    app = _left_app(make_app, {"74": "MERGED"}, 30, (30, 200))
+    _ci_red(tmp_path)
+    app = _left_app(make_app, {"74": "MERGED"}, 30, ((60, 30), (300, 200)))
     rows = {r["pr"]: r for r in app.change_view.changes()["changes"]}
     assert not rows["74"]["needs_action"]
 
@@ -358,7 +387,7 @@ def test_a_merged_pr_that_came_up_unhealthy_keeps_its_flag_though_prod_holds_it_
     _ended(
         tmp_path, "75", Verdict.SETTLED, Ending("", ("sonarr",), Next.DONE), NOW - 100
     )
-    app = _left_app(make_app, {"72": "MERGED"}, 0, (200,))
+    app = _left_app(make_app, {"72": "MERGED"}, 0, ((300, 200),))
     rows = {r["pr"]: r for r in app.change_view.changes()["changes"]}
     assert rows["72"]["needs_action"] and rows["72"]["tone"] == "bad"
 

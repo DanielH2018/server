@@ -170,6 +170,8 @@ class Record:
         cause, tags, next: An ended landing's `transitions.Ending`, its verdict's cause, its
             deploy tags and its `next` action. Each reads as "" or no tags before the verdict,
             and in a record a landing on older code wrote.
+        merged_at: The epoch second the landing first entered a state after the merge
+            (`AFTER_MERGE`), no earlier than its merge, or None before it.
     """
 
     pr: str
@@ -184,6 +186,7 @@ class Record:
     cause: str
     tags: tuple[str, ...]
     next: str
+    merged_at: float | None
 
     @classmethod
     def parse(cls, raw: dict) -> "Record":
@@ -193,13 +196,15 @@ class Record:
             KeyError, TypeError, ValueError, AttributeError: the object is not a record.
         """
         p = raw["progress"]
+        state, since = str(raw["state"]), float(raw["since"])
+        history = tuple((str(h["state"]), float(h["since"])) for h in raw["history"])
         return cls(
             pr=str(raw["pr"]),
             host=str(raw["host"]),
             pid=int(raw["pid"]),
-            state=str(raw["state"]),
-            since=float(raw["since"]),
-            history=tuple((str(h["state"]), float(h["since"])) for h in raw["history"]),
+            state=state,
+            since=since,
+            history=history,
             progress=Progress(int(p["done"]), int(p["total"]), str(p["what"]))
             if p
             else None,
@@ -208,6 +213,9 @@ class Record:
             cause=str(raw.get("cause") or ""),
             tags=tuple(str(t) for t in raw.get("tags") or ()),
             next=str(raw.get("next") or ""),
+            merged_at=next(
+                (t for s, t in (*history, (state, since)) if s in _MERGED), None
+            ),
         )
 
     def queue(self) -> tuple[str, float]:
@@ -564,8 +572,8 @@ class NextAction:
 
     Attributes:
         promotion: Whether the action waits only on master CI or DEPLOY_HOLD to clear, so
-            that a later promotion of a commit that went green after the landing ended
-            deploys its merge commit.
+            that a later promotion of a green commit pushed after the landing's merge
+            (`Record.merged_at`) deploys its merge commit.
     """
 
     label: str

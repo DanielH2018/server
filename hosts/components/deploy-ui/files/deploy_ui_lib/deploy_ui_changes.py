@@ -252,7 +252,7 @@ def _settled_later(record: states.Ended, status: states.Status, prod: Prod) -> s
     - A landing whose one open action was the promotion of its green merge commit is
       settled once `prod` holds every master commit that was green when it ended.
     - A landing that waits on master CI or the hold to clear is settled once `prod` holds a
-      commit that went green after it ended, which contains its merge commit.
+      green commit pushed after its merge, which contains its merge commit.
     - A landing regraded by a later one is settled once a later landing that gated every
       one of its tags ended with the verdict that regrades it.
 
@@ -262,8 +262,10 @@ def _settled_later(record: states.Ended, status: states.Status, prod: Prod) -> s
     since, action = record.since, status.next_actions.get(record.next)
     if record.cause in status.promotion_causes and prod.holds_green_before(since):
         return "nothing: a later promotion deployed its commit"
-    if action and action.promotion and prod.holds_green_after(since):
-        return "nothing: a later promotion deployed a commit that went green after it"
+    merged_at = record.merged_at
+    pushed_later = merged_at is not None and prod.holds_green_pushed_after(merged_at)
+    if action and action.promotion and pushed_later:
+        return "nothing: a later promotion deployed a green commit pushed after it"
     passed = status.regraded_by.get(record.verdict)
     if passed and record.tags:
         for r in status.ended:
