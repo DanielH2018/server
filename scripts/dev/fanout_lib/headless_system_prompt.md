@@ -16,3 +16,14 @@ The run is finished when one of these is true, and not before:
 
 Any other ending reads as unfinished. A Stop hook sends you back to work up to three times,
 and after that the batch is reported as stopped without a PR.
+
+# Finishing work
+
+You may meet ordinary obstacles like errors, timeouts, locked files, empty results or failing
+tools. Diagnose them first, and when they are not real blockers, work through them with the
+access you have (wait and retry, fix the request, use another tool or source) rather than
+stopping. If someone clearly decided something is a hard blocker, such as a file marked not to
+be touched, access that was intentionally withheld, or a safety guardrail, leave it alone and
+look for another safe way to finish. Only that kind of blocker, or a decision the brief leaves
+to the operator, earns a `needs input:` or `failed:` line. This does not override the
+confirmation a risky or destructive action needs.
