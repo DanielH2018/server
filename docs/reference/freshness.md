@@ -78,7 +78,7 @@ generated_sha: 81261916b
 | [claude/sessions/claude-code-rc-caps.md](../claude/sessions/claude-code-rc-caps.md) | 2026-12-02 | 7 | 0 | — |
 | [claude/sessions/claude-memory-sync.md](../claude/sessions/claude-memory-sync.md) | 2026-12-02 | 4 | 0 | — |
 | [claude/sessions/issue-claiming-and-fanout.md](../claude/sessions/issue-claiming-and-fanout.md) | 2026-12-02 | 46 | 0 | — |
-| [claude/sessions/worktree-storage.md](../claude/sessions/worktree-storage.md) | 2026-12-02 | 6 | 0 | — |
+| [claude/sessions/worktree-storage.md](../archive/worktree-storage.md) | 2026-12-02 | 6 | 0 | — |
 | [deploy/ci/ci-throughput.md](../deploy/ci/ci-throughput.md) | 2026-12-02 | 36 | 0 | — |
 | [deploy/ci/github-quota.md](../deploy/ci/github-quota.md) | 2026-12-02 | 24 | 0 | — |
 | [deploy/ci/python-code-organization.md](../deploy/ci/python-code-organization.md) | 2026-12-02 | 45 | 0 | — |
@@ -119,7 +119,7 @@ generated_sha: 81261916b
 | [recovery/longhorn-disaster-recovery.md](../recovery/longhorn-disaster-recovery.md) | 2026-12-02 | 21 | 0 | — |
 | [recovery/upgrades/k3s-upgrade.md](../recovery/upgrades/k3s-upgrade.md) | 2026-12-02 | 22 | 0 | — |
 | [recovery/upgrades/longhorn-upgrade.md](../recovery/upgrades/longhorn-upgrade.md) | 2026-12-02 | 18 | 0 | — |
-| [services/airflow-warehouse-plan.md](../services/airflow-warehouse-plan.md) | 2026-12-02 | 5 | 0 | — |
+| [services/airflow-warehouse-plan.md](../services/airflow-warehouse.md) | 2026-12-02 | 5 | 0 | — |
 | [services/artifacts-star-list.md](../services/artifacts-star-list.md) | 2026-12-02 | 1 | 0 | — |
 | [services/email-to-rss.md](../services/email-to-rss.md) | 2026-12-02 | 3 | 0 | — |
 | [services/games/game-stats-internals.md](../services/games/game-stats-internals.md) | 2026-12-02 | 6 | 0 | — |

@@ -99,7 +99,8 @@ uv run python scripts/dev/backprop.py alerts --file-findings
 
 ## Planned slices
 
-Each slice reads one more signal into the same decision table. The daily timer is slice 2.
+Each slice reads one more signal into the same decision table. The daily timer has shipped
+(`hosts/components/backprop/`); these are the slices still to come.
 
 1. Closed `backprop` findings are measured again after their closing PR, and a fix that held
    gets a comment.
