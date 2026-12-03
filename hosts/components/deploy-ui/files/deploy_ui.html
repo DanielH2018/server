@@ -25,8 +25,8 @@ h2 .mute{font-weight:500}
 /* A heading with a click minimizes its section; the chevron at its right edge says which way it is. */
 h2>button.head{all:unset;display:flex;align-items:center;gap:10px;flex:1;cursor:pointer;user-select:none}
 h2>button.head:focus-visible{outline:2px solid var(--accent);outline-offset:4px;border-radius:4px}
-h2:has(>button.head)::after{content:"";flex:none;margin-left:auto;width:7px;height:7px;border-right:2px solid var(--mute);border-bottom:2px solid var(--mute);transform:rotate(45deg);transition:transform .15s}
-[data-folded]>h2{margin-bottom:0}[data-folded]>h2::after{transform:rotate(-45deg)}
+h2>button.head::after{content:"";flex:none;margin-left:auto;width:7px;height:7px;border-right:2px solid var(--mute);border-bottom:2px solid var(--mute);transform:rotate(45deg);transition:transform .15s}
+[data-folded]>h2{margin-bottom:0}[data-folded]>h2>button.head::after{transform:rotate(-45deg)}
 section[data-folded]>:not(h2),#attention[data-folded]>table,.mini .rest{display:none}
 button.fold{padding:4px 10px}.card .fold{float:right;padding:0 7px;margin:1px 0 0 6px;font-size:11px}
 td.w code{font-size:12px}

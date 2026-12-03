@@ -151,3 +151,10 @@ def test_a_section_heading_folds_from_a_button_that_reports_its_state_is_clean()
     )
     assert '<button class="head" aria-expanded="true"' in opened
     assert '<button class="head" aria-expanded="false"' in folded
+    flips = page_eval(
+        "(document.getElementById = () => ({setAttribute() {}, removeAttribute() {},"
+        " querySelector: () => ({setAttribute: (k, v) => seen.push([k, v])})}),"
+        " globalThis.seen = [], setFolds(['sec-queue'], true),"
+        " setFolds(['sec-queue'], false), seen)"
+    )
+    assert flips == [["aria-expanded", "false"], ["aria-expanded", "true"]]
