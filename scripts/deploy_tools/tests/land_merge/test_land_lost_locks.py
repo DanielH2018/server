@@ -20,7 +20,7 @@ from _land_turn_fakes import (
     recorded_holder,
 )
 from deploy_tools import land
-from deploy_tools.land_lib import detach, pr_lock, slots, turn
+from deploy_tools.land_lib import detach, fresh, pr_lock, slots, turn
 from deploy_tools.land_lib.outcome import Cause, Outcome, Verdict
 from lib.proc_testing import fake_bin
 
@@ -90,6 +90,46 @@ def test_a_landing_whose_pr_lock_another_landing_took_merges_nothing(
     assert (stop.value.rc, stop.value.verdict) == (75, Verdict.REFUSED)
     assert f"pid {os.getpid()}" in stop.value.error
     assert ln.ledger.cause == Cause.LANDING_LIVE
+    assert "merge" not in _names(calls)
+
+
+@pytest.fixture
+def parent_pr_lock(tmp_path, ssh_here, monkeypatch):
+    """PR #999's lock, held over ssh by a landing that moves to a fresh checkout."""
+    monkeypatch.delenv(turn.TURN_DIR_ENV)
+    monkeypatch.setenv(pr_lock.HELD_ENV, "")
+    lock = pr_lock.take("999", "daniel-server", tmp_path, beat=0.1)
+    assert isinstance(lock, pr_lock.Held)
+    yield lock
+    lock.release()
+
+
+def test_a_fresh_checkouts_landing_reads_its_parents_lost_pr_lock_before_the_merge(
+    tmp_path, parent_pr_lock, landing, monkeypatch
+):
+    assert parent_pr_lock.session is not None
+    monkeypatch.setenv(fresh.PR_LOCK_FD_ENV, str(os.dup(parent_pr_lock.session)))
+    child = pr_lock.take("999", "daniel-server", tmp_path, beat=0.1)
+    assert isinstance(child, pr_lock.Held)
+    assert not child.lost()
+    parent_pr_lock.for_fork(tmp_path / "land.log")  # stops the parent's heartbeat
+    deadline = time.monotonic() + 30
+    while not child.lost():
+        assert time.monotonic() < deadline, "the child never read the lock lost"
+        time.sleep(0.05)
+    monkeypatch.delenv(pr_lock.HELD_ENV)
+    other = pr_lock.take("999", "daniel-box", tmp_path)
+    assert isinstance(other, pr_lock.Held)
+    ln, calls = landing(Fakes(gh_views=_SERIAL_PR))
+    ln.direct_merge_subject = "Take turns"
+    ln.pr_lock = child
+    try:
+        with pytest.raises(Outcome) as stop:
+            land_in_turn(ln)
+    finally:
+        other.release()
+        child.release()
+    assert (stop.value.rc, stop.value.verdict) == (75, Verdict.REFUSED)
     assert "merge" not in _names(calls)
 
 
