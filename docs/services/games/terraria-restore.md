@@ -42,13 +42,27 @@ An image is a candidate when the repro below, run against that image, produces z
 1. **Run the repro against the image the restore pins.** Do this first, because it is the only
    step with a wrong answer that brings back the crash loop.
 2. **Revert the retirement**, `git revert 0b7f2098d`, in its own branch.
-3. **Point every gate the revert brings back at this page.** The revert restores three gate
-   comments that link issue #10694, and one `start_refused` reason that sends the reader to
-   #822's checklist. Rewrite each to cite this page before the revert merges:
+3. **Point every gate the revert brings back at this page.** The revert restores gate texts
+   that cite issue #10694's repro or #822's checklist. Rewrite each to cite this page before
+   the revert merges:
    - the `terraria` entry's `start_refused` reason and its TODO in `estate/vars.yml`;
    - the header of `k8s/roles/observability/files/rules/extra-probes.yaml`;
    - the comment above `FROM` in `k8s/roles/terraria/templates/Dockerfile.j2`;
-   - the `DECIDED:` comment on the terraria row in `k8s/roles/netpol-baseline/defaults/main.yml`.
+   - the `DECIDED:` comment on the terraria row in `k8s/roles/netpol-baseline/defaults/main.yml`;
+   - the `start_refused` bullet in `k8s/roles/terraria/CLAUDE.md`;
+   - the line on terraria's `start_refused` under *Starting and stopping a game* in
+     `hosts/components/deploy-ui/CLAUDE.md`;
+   - the docstring of `test_terraria_is_absent_while_its_start_is_refused` in
+     `tests/k8s/edge/test_netpol_probe_targets.py`.
+
+   This grep lists every such text on the revert branch. The deploy-ui tests' synthetic
+   `"issue #822"` reason is test data and stays. The revert conflicts on ADR 0033's Terraria
+   bullet; resolve the conflict by keeping the bullet that links this page:
+
+   ```bash
+   git grep -n -E '#822\b|10694|restore checklist' -- '*.md' '*.yml' '*.yaml' '*.j2' '*.py' \
+       ':!docs/archive' ':!docs/reference' ':!docs/services/games/terraria-restore.md'
+   ```
 4. **If step 1 produced zero crashes,** drop `start_refused`. Only then add a probe that dials
    :7777, such as the netpol-baseline row or a `tcp_connect` target.
 5. **If step 1 produced any crash,** keep `start_refused` and keep every TCP prober off :7777.
