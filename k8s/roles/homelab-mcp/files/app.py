@@ -43,7 +43,7 @@ if __name__ == "__main__":
         sys.exit(0)
 
 import httpx
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse, PlainTextResponse
@@ -89,13 +89,11 @@ CERT_EXPIRY_PORTS = os.environ.get("CERT_EXPIRY_PORTS", "443")
 
 _client = httpx.Client(timeout=httpx.Timeout(15.0))
 _hosts, _origins = safe_reads.allowed_hosts_and_origins(PUBLIC_HOST)
-mcp = FastMCP(
-    "homelab",
-    transport_security=(
-        TransportSecuritySettings(allowed_hosts=_hosts, allowed_origins=_origins)
-        if PUBLIC_HOST
-        else None
-    ),
+mcp = MCPServer("homelab")
+_transport_security = (
+    TransportSecuritySettings(allowed_hosts=_hosts, allowed_origins=_origins)
+    if PUBLIC_HOST
+    else None
 )
 
 
@@ -483,7 +481,7 @@ class _BearerAuth(BaseHTTPMiddleware):
 
 
 def build_app() -> Starlette:
-    app = mcp.streamable_http_app()
+    app = mcp.streamable_http_app(transport_security=_transport_security)
     app.add_middleware(_BearerAuth)
     app.add_route("/health", lambda request: PlainTextResponse("ok"), methods=["GET"])
     return app

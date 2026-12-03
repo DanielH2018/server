@@ -37,43 +37,51 @@ AIDE_ORIGINALS = (
 )
 
 CLEAN_REPORT = """\
-Start timestamp: 2026-10-19 03:00:01 +0000 (AIDE 0.18.6)
+Start timestamp: 2026-10-19 03:00:01 +0000 (AIDE 0.19.2)
 AIDE found NO differences between database and filesystem. Looks okay!!
 """
-DIFF_REPORT = """\
-Start timestamp: 2026-10-19 03:00:01 +0000 (AIDE 0.18.6)
-AIDE found differences between database and filesystem!!
 
-Summary:
-  Total number of entries:\t266585
-  Added entries:\t\t2
-  Removed entries:\t\t0
-  Changed entries:\t\t3
-
----------------------------------------------------
-Added entries:
----------------------------------------------------
-
-f+++++++++++++++++: /etc/new-one
-f+++++++++++++++++: /etc/new-two
-"""
+# AIDE 0.19.2's summary column, YlZbpugamcinHAXSECF: the file type, then one column per attribute.
+# ADDED is a line a real 0.19.2 report printed.
+ADDED, REMOVED = "f++++++++++++++++++", "f------------------"
+CHANGED_CONTENT = "f =.... mc..H.. .  "
+# A permission change prints `p` in column 5.
+CHANGED_MODE = "f =.p.. mc..H.. .  "
+LINK_ADDED = "l++++++++++++++++++"
+LINK_CHANGED = "l =.... mc.. .. .  "
+# A regular file replaced by a link: its type, so its permissions, changed.
+LINK_CHANGED_MODE = "l =.p.. mc.. .. .  "
 
 
-def _report(*entries: str) -> str:
-    """A completed report listing `entries`, each a summary column and path as AIDE prints them."""
-    return f"{DIFF_REPORT.split('---')[0]}Changed entries:\n\n" + "".join(
-        f"{e}\n" for e in entries
+def _report(*entries: str, detail: str = "") -> str:
+    """A completed report listing `entries`, each a summary column and path as AIDE prints them.
+
+    Its Summary block counts the entries, as AIDE's does, and `detail` follows the lists.
+    """
+    rests = [e.partition(": /")[0][1:] for e in entries]
+    added = sum(set(r) == {"+"} for r in rests)
+    removed = sum(set(r) == {"-"} for r in rests)
+    return (
+        "Start timestamp: 2026-10-19 03:00:01 +0000 (AIDE 0.19.2)\n"
+        "AIDE found differences between database and filesystem!!\n\n"
+        "Summary:\n"
+        "  Total number of entries:\t266585\n"
+        f"  Added entries:\t\t{added}\n"
+        f"  Removed entries:\t\t{removed}\n"
+        f"  Changed entries:\t\t{len(entries) - added - removed}\n\n"
+        "---------------------------------------------------\n"
+        "Changed entries:\n"
+        "---------------------------------------------------\n\n"
+        + "".join(f"{e}\n" for e in entries)
+        + detail
     )
 
 
-ADDED, REMOVED = "f+++++++++++++++++", "f-----------------"
-CHANGED_CONTENT = "f =.... mc..H.. . "
-# YlZbpugamcinHAXSEC: a permission change prints `p` in column 5.
-CHANGED_MODE = "f =.p.. mc..H.. . "
-LINK_ADDED = "l+++++++++++++++++"
-LINK_CHANGED = "l =.... mc.. .. . "
-# A regular file replaced by a link: its type, so its permissions, changed.
-LINK_CHANGED_MODE = "l =.p.. mc.. .. . "
+DIFF_REPORT = _report(
+    f"{ADDED}: /etc/new-one",
+    f"{ADDED}: /etc/new-two",
+    *(f"{CHANGED_CONTENT}: /home/ubuntu/c{n}" for n in range(3)),
+)
 # When aide.db was last advanced. The script opens its dpkg.log window there.
 BASELINE_EPOCH = 1_792_000_000
 DAY_S = 86_400

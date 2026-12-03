@@ -190,6 +190,8 @@ the cached PR title.
   A count older than `line.FRESH_S` reads `stale`, because no landing writes one while none
   asks for the grant
   (`scripts/deploy_tools/tests/land/test_land_status.py::test_a_ci_jobs_count_older_than_the_lines_freshness_reads_stale_is_flagged`).
+  The slots gauge and the jobs gauge turn yellow at the cap, and the count reads red past it
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_gauge_at_its_cap_warns_and_one_past_it_reads_as_a_failure_is_flagged`).
   The page marks a stale count, and shows `not counted` when no landing has written one
   (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_stale_or_missing_ci_jobs_count_says_so_on_its_gauge_is_flagged`).
 - **A read that fails** sets `landings_unavailable`, which the page shows in red, with
@@ -229,9 +231,13 @@ the cached PR title.
 `test_deploy_ui_page_js.py` runs the page's own script under node against a stubbed DOM, so
 it tests the code the browser loads; it skips where node is absent
 (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_queue_renders_the_daemons_order_with_each_landings_place_is_clean`).
-Both tables show elapsed time as minutes and seconds, `54m 03s`, and keep counting minutes past
-the hour
-(`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_elapsed_reads_as_minutes_and_seconds_is_clean`).
+Every table shows elapsed time in its two largest units: `54m 03s` under an hour, `2h 05m`
+from an hour and `4d 21h` from a day
+(`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_elapsed_reads_in_its_two_largest_units_is_clean`).
+On a screen narrower than 700 px every table draws each row as a block. The title cell
+(`td.w`) takes a line of its own, the other cells sit beside one another, and a cell whose
+meaning came from its column header carries the header's words in `data-l`
+(`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_narrow_screen_gets_the_title_on_its_own_line_and_each_cell_named_is_clean`).
 `probe.py landing` carries `landings` and `turn` from the same read, and prints one line per
 landing (`scripts/diagnostics/probe_lib/landing_blockers.py:queue_line`).
 

@@ -338,8 +338,7 @@ installed file and leaves the package's version beside it. A program whose packa
 snippets need the new version fails until someone merges it, as AIDE 0.19 did with its `PidFile` group.
 
 - Run `journalctl -t ucf-dist` on the host to read the pending paths, or
-  `find /etc -name '*.ucf-dist' -o -name '*.dpkg-dist'`. The check passes over a `*.dpkg-dist`
-  whose `ctime` predates `DPKG_SINCE` in `ucf-dist-check.sh`.
+  `find /etc -name '*.ucf-dist' -o -name '*.dpkg-dist'`.
 - For each one, run `diff <file> <copy>`. When the installed file carries no local
   edit, replace it with the dist copy. Otherwise merge the new defaults into the installed
   file by hand. Then delete the dist copy.
