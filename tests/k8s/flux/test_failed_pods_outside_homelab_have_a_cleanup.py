@@ -1,7 +1,7 @@
 """A Failed pod the weekly reboot leaves in an add-on namespace has something that deletes it.
 
 `homelab` has two cleanups: `ttlSecondsAfterFinished` on every in-window CronJob
-(`test_reboot_window_cronjobs_age_out.py`) and the `dri-admission-reaper` CronJob, whose Role
+(`test_reboot_window_cronjobs_age_out.py`) and the `failed-pod-reaper` CronJob, whose Role
 grants only in `homelab`. The add-on namespaces run Jobs this repo does not render, so neither
 reaches them: k3s's helm-install Jobs in `kube-system` and Longhorn's backup Jobs in
 `longhorn-system`. A pod the reboot fails there stays Failed, because the
@@ -130,7 +130,7 @@ def replicaset_namespaces(docs: list[dict]) -> set[str]:
 
 
 def test_every_namespace_that_runs_a_replicaset_has_a_tombstone_reaper() -> None:
-    # fact: k8s/roles/dri-device-plugin/CLAUDE.md#Notable
+    # fact: k8s/roles/failed-pod-reaper/CLAUDE.md#Notable
     docs = [doc for _, _, doc in rendered_docs()]
     wanted = replicaset_namespaces(docs)
     assert {"homelab", "observability", "flux-system"} <= wanted

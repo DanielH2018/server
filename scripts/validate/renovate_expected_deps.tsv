@@ -106,7 +106,7 @@ regex	k8s/roles/crowdsec/defaults/main.yml	alpine/k8s	docker	digest	-
 regex	k8s/roles/crowdsec/defaults/main.yml	python	docker	digest	-
 regex	k8s/roles/docs/defaults/main.yml	nginxinc/nginx-unprivileged	docker	digest	-
 regex	k8s/roles/dri-device-plugin/defaults/main.yml	ghcr.io/squat/generic-device-plugin	docker	digest	-
-regex	k8s/roles/dri-device-plugin/defaults/main.yml	python	docker	digest	-
+regex	k8s/roles/failed-pod-reaper/defaults/main.yml	python	docker	digest	-
 regex	k8s/roles/flux/defaults/main.yml	fluxcd/flux2	github-releases	-	-
 regex	k8s/roles/flux/defaults/main.yml	python	docker	digest	-
 regex	k8s/roles/freshrss/defaults/main.yml	lscr.io/linuxserver/freshrss	docker	digest	-

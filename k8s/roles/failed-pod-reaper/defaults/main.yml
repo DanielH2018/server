@@ -1,0 +1,43 @@
+---
+# Auto-deploy stance. Flux applies the tag, so this gates no apply; the stance decides whether
+# Renovate automerges a bump of the python image below. `true`, as longhorn-reconcile's
+# CronJob does: the image carries a stdlib script and no state, and each revision runs both
+# reapers once as gate Jobs, which fail the revision on a list or a delete that errors.
+k8s_autodeploy: true
+k8s_autodeploy_reason: "CronJobs gated on every revision by gate Jobs, which prove the new image RUNS the reaper and fail the revision on a list or a delete that errors; a gate Job overlapping a scheduled run is harmless, because each delete carries a uid precondition and a 404 or 409 counts as already gone"
+
+# After a reboot a ReplicaSet's pod stays Failed beside its replacement: kubelet's graceful
+# node shutdown stopped it, or the kubelet re-admitted a GPU pod before dri-device-plugin
+# re-registered. The CronJobs delete those pods; files/failed_pod_reaper.py has the rule.
+# Every 15 minutes, so a tombstone from the weekly reboot is gone well inside the hour after
+# boot, which is the hold K8sFailedPodNotReaped gives them.
+# The add-on namespaces where the job also deletes every Failed pod a Job owns. They run
+# Jobs this repo does not render: k3s's helm-install Jobs and Longhorn's backup Jobs, which no
+# `ttlSecondsAfterFinished` reaches. system-upgrade is not listed: the SUC controller's
+# SYSTEM_UPGRADE_JOB_TTL_SECONDS_AFTER_FINISH (900) ages its Plan Jobs out on their own.
+# Each namespace gets a Role in templates/rbac.yaml.j2. The add-on sweep runs as its own
+# CronJob and ServiceAccount in kube-system; the cronjob template's DECIDED note says why.
+failed_pod_reaper_job_namespaces: [kube-system, longhorn-system]
+# The other namespaces that run ReplicaSets, where `addon-job-reaper` deletes tombstones only.
+# The workload namespace has its own CronJob. Each gets a Role like the add-on namespaces.
+# tests/k8s/flux/test_failed_pods_outside_homelab_have_a_cleanup.py fails a namespace with a
+# rendered Deployment that no list names.
+failed_pod_reaper_tombstone_namespaces: [flux-system, metallb-system, observability, system-upgrade]
+failed_pod_reaper_image: python:3.15-alpine@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
+failed_pod_reaper_schedule: "*/15 * * * *"
+# One list and a delete or two take seconds; `open_url` retries a refused connect for 60s.
+failed_pod_reaper_deadline_seconds: 120
+# The job's own runs age out too, so a run the reboot interrupts does not become the next tombstone.
+failed_pod_reaper_job_ttl_seconds: 1800
+
+# The gate Job has no ownerReference to the CronJob, so Forbid does not cover it; an overlap
+# finds the pods the other run deleted gone, which the script counts as done.
+flux_cronjob_gates:
+  failed-pod-reaper:
+    kind: mutation
+    rerun_safe: k8s/roles/failed-pod-reaper/tests/test_failed_pod_reaper.py::test_a_pod_already_gone_or_replaced_is_not_an_error
+  addon-job-reaper:
+    kind: mutation
+    rerun_safe: k8s/roles/failed-pod-reaper/tests/test_failed_pod_reaper.py::test_a_pod_already_gone_or_replaced_is_not_an_error
+
+manifests_rollout: ''

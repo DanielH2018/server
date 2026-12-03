@@ -1,9 +1,9 @@
-"""The admission reaper's rule, driven through main() against a recording fake of the API server.
+"""The failed-pod reaper's rules, driven through main() against a recording fake of the API server.
 
-Run: uv run pytest k8s/roles/dri-device-plugin/tests/test_dri_admission_reaper.py
+Run: uv run pytest k8s/roles/failed-pod-reaper/tests/test_failed_pod_reaper.py
 """
 
-import dri_admission_reaper
+import failed_pod_reaper
 
 
 def pod(
@@ -19,7 +19,7 @@ def pod(
     }
 
 
-class FakeApi(dri_admission_reaper.Kube):
+class FakeApi(failed_pod_reaper.Kube):
     """Serves one pod list and answers every delete with `delete_status`."""
 
     def __init__(self, pods, delete_status=200):
@@ -36,7 +36,7 @@ class FakeApi(dri_admission_reaper.Kube):
 
 
 def run(api):
-    return dri_admission_reaper.main([], {"REAPER_NAMESPACES": "homelab"}, api)
+    return failed_pod_reaper.main([], {"REAPER_NAMESPACES": "homelab"}, api)
 
 
 def deleted(api):
@@ -56,7 +56,7 @@ def test_a_replicaset_pod_rejected_at_admission_is_deleted_with_a_uid_preconditi
     assert api.calls[1][2]["preconditions"] == {"uid": "uid-tdarr-6bd756fd89-pvwm5"}
     assert "fieldSelector=status.phase%3DFailed" in api.calls[0][1]
     assert capsys.readouterr().out.splitlines()[-1] == (
-        "dri-admission-reaper: deleted 2 of 2 Failed pods in homelab"
+        "failed-pod-reaper: deleted 2 of 2 Failed pods in homelab"
     )
 
 
@@ -124,7 +124,7 @@ def run_with_addons(api):
         "REAPER_NAMESPACES": "homelab",
         "REAPER_JOB_NAMESPACES": "kube-system longhorn-system",
     }
-    return dri_admission_reaper.main([], env, api)
+    return failed_pod_reaper.main([], env, api)
 
 
 def test_a_failed_job_pod_is_deleted_in_an_addon_namespace_and_kept_in_homelab(capsys):
@@ -148,9 +148,9 @@ def test_a_failed_job_pod_is_deleted_in_an_addon_namespace_and_kept_in_homelab(c
     out = capsys.readouterr().out
     assert "deleted kube-system/helm-install-traefik-x7k2p (no reason)" in out
     assert [line for line in out.splitlines() if " Failed pods in " in line] == [
-        "dri-admission-reaper: deleted 0 of 1 Failed pods in homelab",
-        "dri-admission-reaper: deleted 1 of 2 Failed pods in kube-system",
-        "dri-admission-reaper: deleted 1 of 1 Failed pods in longhorn-system",
+        "failed-pod-reaper: deleted 0 of 1 Failed pods in homelab",
+        "failed-pod-reaper: deleted 1 of 2 Failed pods in kube-system",
+        "failed-pod-reaper: deleted 1 of 1 Failed pods in longhorn-system",
     ]
 
 
@@ -166,7 +166,7 @@ def test_a_refused_namespace_fails_the_run_but_the_others_are_still_reaped(capsy
 def test_the_addon_job_reaper_lists_only_the_addon_namespaces():
     api = PerNamespaceApi({"kube-system": [pod("helm-install-1", owner="Job")]})
     env = {"REAPER_JOB_NAMESPACES": "kube-system longhorn-system"}
-    assert dri_admission_reaper.main([], env, api) == 0
+    assert failed_pod_reaper.main([], env, api) == 0
     assert [path.split("/")[4] for method, path, _ in api.calls if method == "GET"] == [
         "kube-system",
         "longhorn-system",

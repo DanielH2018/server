@@ -274,8 +274,8 @@ def _reaper_calls(monkeypatch, env: dict[str, str]) -> list[tuple[str, str]]:
 
     The tombstone is served in every namespace, and the failed Job pod beside it outside homelab.
     """
-    monkeypatch.syspath_prepend(str(K8S_ROLES / "dri-device-plugin" / "files"))
-    script = importlib.import_module("dri_admission_reaper")
+    monkeypatch.syspath_prepend(str(K8S_ROLES / "failed-pod-reaper" / "files"))
+    script = importlib.import_module("failed_pod_reaper")
     calls = []
     tombstone = {
         "metadata": {
@@ -311,7 +311,7 @@ def _reaper_calls(monkeypatch, env: dict[str, str]) -> list[tuple[str, str]]:
 def _cronjob_env(name: str) -> dict[str, str]:
     """The env the rendered CronJob `name` gives the script."""
     docs = yaml_fast.safe_load_all(
-        render_role_template("dri-device-plugin", "admission-reaper-cronjob.yaml.j2")
+        render_role_template("failed-pod-reaper", "cronjob.yaml.j2")
     )
     [cronjob] = [
         d for d in docs if d.get("kind") == "CronJob" and d["metadata"]["name"] == name
@@ -329,31 +329,31 @@ def _cronjob_env(name: str) -> dict[str, str]:
 def _reaper_rbac() -> list[dict]:
     return list(
         yaml_fast.safe_load_all(
-            render_role_template("dri-device-plugin", "admission-reaper-rbac.yaml.j2")
+            render_role_template("failed-pod-reaper", "rbac.yaml.j2")
         )
     )
 
 
-def test_the_admission_reaper_role_grants_every_call_its_script_makes(
+def test_the_failed_pod_reaper_role_grants_every_call_its_script_makes(
     monkeypatch,
 ) -> None:
-    env = _cronjob_env("dri-admission-reaper")
+    env = _cronjob_env("failed-pod-reaper")
     needs = rest_needs(_reaper_calls(monkeypatch, env))
     assert needs == {
         ("homelab", "", "pods", "list", None),
         ("homelab", "", "pods", "delete", "tdarr-1"),
     }
-    granted = grants(_reaper_rbac(), "homelab", "dri-admission-reaper")
+    granted = grants(_reaper_rbac(), "homelab", "failed-pod-reaper")
     assert missing(needs, granted) == []
 
 
-def test_the_admission_reaper_role_without_delete_is_flagged(monkeypatch) -> None:
-    needs = rest_needs(_reaper_calls(monkeypatch, _cronjob_env("dri-admission-reaper")))
+def test_the_failed_pod_reaper_role_without_delete_is_flagged(monkeypatch) -> None:
+    needs = rest_needs(_reaper_calls(monkeypatch, _cronjob_env("failed-pod-reaper")))
     docs = _reaper_rbac()
     for doc in docs:
         for rule in doc.get("rules") or []:
             rule["verbs"] = ["list"]
-    assert missing(needs, grants(docs, "homelab", "dri-admission-reaper")) == [
+    assert missing(needs, grants(docs, "homelab", "failed-pod-reaper")) == [
         ("homelab", "", "pods", "delete", "tdarr-1"),
     ]
 
@@ -382,5 +382,5 @@ def test_the_addon_job_reaper_roles_grant_every_call_its_script_makes(
 def test_the_workload_namespace_reaper_holds_no_grant_outside_homelab() -> None:
     """The add-on grant reaches every pod in two system namespaces, so a pod that runs as
     the homelab account must not reach it."""
-    scopes = {g[0] for g in grants(_reaper_rbac(), "homelab", "dri-admission-reaper")}
+    scopes = {g[0] for g in grants(_reaper_rbac(), "homelab", "failed-pod-reaper")}
     assert scopes == {"homelab"}
