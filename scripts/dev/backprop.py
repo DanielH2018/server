@@ -5,6 +5,8 @@
 weekly episode budget. It attributes the gap to the rule file that declares the alert, looks
 the alert up in the register, and decides one action per gap: open a finding, touch the open
 one, file a regression of a fix that did not hold, or skip one the operator already ruled on.
+It then measures each fixed finding it filed once a whole window has passed since the fix,
+and comments once on each whose alert stayed under budget.
 
 A dry run is the default and prints the decisions. `--file-findings` carries them out through
 `findings.py`, at most `--limit` writes per run.
@@ -43,7 +45,11 @@ SECURITY_SERVICES = frozenset({"authelia", "crowdsec"})
 # Each history lookup is a GitHub search, which allows 30 a minute.
 MAX_LOOKUPS = 10
 SOURCE = "backprop"
+TITLE_SUFFIX = " fires and clears past its weekly episode budget"
+# The first line of the comment that confirms a fix held; a run posts it once per finding.
+HELD_MARKER = "Held, measured by backprop.py:"
 _RULED = frozenset({"not planned", "accepted", "refuted"})
+_OWN_TITLE = re.compile(rf"^(\S+) \(([^)]+)\){re.escape(TITLE_SUFFIX)}$")
 _RULE_SUFFIXES = (".yaml", ".yml", ".j2")
 
 
@@ -73,7 +79,7 @@ class Gap:
 
     @property
     def title(self) -> str:
-        return f"{self.alertname} ({self.service}) fires and clears past its weekly episode budget"
+        return f"{self.alertname} ({self.service}){TITLE_SUFFIX}"
 
 
 @dataclass(frozen=True)
@@ -103,6 +109,25 @@ class Action:
     reason: str = ""
 
 
+@dataclass(frozen=True)
+class Held:
+    """A fixed finding this tool filed whose alert stayed under budget for a full window after the fix.
+
+    Attributes:
+        issue: the closed finding.
+        alertname: the alert its title names.
+        service: the service its title names.
+        episodes: cleared episodes since the day after the close.
+        budget: the episode budget they were compared with.
+    """
+
+    issue: Issue
+    alertname: str
+    service: str
+    episodes: int
+    budget: int
+
+
 @dataclass
 class Run:
     """The decisions of one run, and the writes it carried out."""
@@ -110,7 +135,20 @@ class Run:
     gaps: list[Gap]
     actions: list[Action] = field(default_factory=list)
     unlooked: list[Gap] = field(default_factory=list)
+    held: list[Held] = field(default_factory=list)
     done: list[str] = field(default_factory=list)
+
+
+def _firing_now(eps: list[dict], now: float, step_s: int) -> bool:
+    return any(now - e["last_s"] <= step_s * alert_history._GAP_STEPS for e in eps)
+
+
+def _severity_budget(eps: list[dict]) -> tuple[str, int]:
+    """The alert's severity, critical if any episode was, and the budget it sets."""
+    severity = max(
+        (e["severity"] for e in eps), key=lambda s: s == "critical", default="warning"
+    )
+    return severity, EPISODE_BUDGET.get(severity, EPISODE_BUDGET["warning"])
 
 
 def find_gaps(episodes: list[dict], now: float, step_s: int) -> list[Gap]:
@@ -125,19 +163,12 @@ def find_gaps(episodes: list[dict], now: float, step_s: int) -> list[Gap]:
         now: epoch seconds the window ends.
         step_s: the query step, which sets what counts as firing now.
     """
-    live_gap = step_s * alert_history._GAP_STEPS
-    grouped: dict[tuple[str, str], list[dict]] = {}
-    for e in episodes:
-        if e["shadow"]:
-            continue
-        grouped.setdefault((e["alertname"], e["service"]), []).append(e)
     gaps = []
-    for (alertname, service), eps in grouped.items():
-        if any(now - e["last_s"] <= live_gap for e in eps):
+    for (alertname, service), eps in _by_alert(episodes).items():
+        if _firing_now(eps, now, step_s):
             continue
         cleared = [e for e in eps if e["last_s"] > e["first_s"]]
-        severity = max((e["severity"] for e in eps), key=lambda s: s == "critical")
-        budget = EPISODE_BUDGET.get(severity, EPISODE_BUDGET["warning"])
+        severity, budget = _severity_budget(eps)
         if len(cleared) < budget:
             continue
         starts = tuple(sorted((e["first_s"] for e in cleared), reverse=True))
@@ -145,6 +176,56 @@ def find_gaps(episodes: list[dict], now: float, step_s: int) -> list[Gap]:
         gaps.append(Gap(alertname, service, severity, starts, budget, firing))
     gaps.sort(key=lambda g: (-g.episodes / g.budget, g.alertname, g.service))
     return gaps
+
+
+def _by_alert(episodes: list[dict]) -> dict[tuple[str, str], list[dict]]:
+    """The non-shadow episodes grouped by (alertname, service)."""
+    grouped: dict[tuple[str, str], list[dict]] = {}
+    for e in episodes:
+        if not e["shadow"]:
+            grouped.setdefault((e["alertname"], e["service"]), []).append(e)
+    return grouped
+
+
+def fixes_to_confirm(
+    issues: list[Issue], episodes: list[dict], now: float, step_s: int
+) -> list[Held]:
+    """The fixed findings this tool filed whose alert stayed under budget since the fix. Pure.
+
+    A finding is judged only once a whole window has passed since the day after it closed, so
+    every episode in the window postdates the fix: a quiet first day proves nothing. An alert
+    firing now is not confirmed. A finding whose title is not this tool's is left out.
+    """
+    grouped = _by_alert(episodes)
+    held = []
+    for issue in issues:
+        title = _OWN_TITLE.match(issue.title)
+        since = issue.fixed_from_s()
+        if issue.outcome != "fixed" or not title or since is None:
+            continue
+        if now - since < WINDOW_DAYS * 86400:
+            continue
+        alertname, service = title.groups()
+        eps = grouped.get((alertname, service), [])
+        if _firing_now(eps, now, step_s):
+            continue
+        _, budget = _severity_budget(eps)
+        cleared = sum(
+            1 for e in eps if e["last_s"] > e["first_s"] and e["first_s"] >= since
+        )
+        if cleared < budget:
+            held.append(Held(issue, alertname, service, cleared, budget))
+    return held
+
+
+def held_comment(h: Held, now: float) -> str:
+    """The comment that records a fix held, opening with HELD_MARKER. Pure."""
+    until = datetime.fromtimestamp(now, UTC).strftime("%Y-%m-%d %H:%M")
+    return (
+        f"{HELD_MARKER} `{h.alertname}` (`service={h.service}`) cleared {h.episodes} times "
+        f"in the {WINDOW_DAYS} days to {until} UTC, all after this finding closed on "
+        f"{h.issue.closed}. Its budget is {h.budget}, so the fix held."
+    )
 
 
 def rule_source(alertname: str, texts: dict[str, str]) -> str | None:
@@ -276,16 +357,33 @@ def _findings(*args: str) -> subprocess.CompletedProcess:
     )
 
 
-def _history(alertname: str) -> list[Issue]:
-    proc = _findings("history", alertname, "--json", "--limit", "20")
+def _history(term: str, limit: int = 20) -> list[Issue]:
+    proc = _findings("history", term, "--json", "--limit", str(limit))
     if proc.returncode != 0:
-        raise RuntimeError(
-            f"findings.py history {alertname}: {proc.stderr.strip()[-300:]}"
-        )
+        raise RuntimeError(f"findings.py history {term}: {proc.stderr.strip()[-300:]}")
     return [
         Issue(int(r["number"]), str(r["title"]), str(r["outcome"]), r.get("closed"))
         for r in json.loads(proc.stdout or "[]")
     ]
+
+
+def _already_confirmed(number: int) -> bool:
+    proc = _findings("show", str(number), "--json")
+    if proc.returncode != 0:
+        raise RuntimeError(f"findings.py show {number}: {proc.stderr.strip()[-300:]}")
+    comments = json.loads(proc.stdout).get("comments") or []
+    return any(str(c.get("body", "")).startswith(HELD_MARKER) for c in comments)
+
+
+def _confirm(h: Held, now: float) -> str:
+    with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False) as fh:
+        fh.write(held_comment(h, now))
+    proc = _findings("comment", str(h.issue.number), "--body-file", fh.name)
+    Path(fh.name).unlink(missing_ok=True)
+    name = f"{h.service}/{h.alertname}"
+    if proc.returncode != 0:
+        return f"{name}: held comment failed: {proc.stderr.strip()[-300:]}"
+    return f"{name}: #{h.issue.number} commented held"
 
 
 def _rule_texts() -> dict[str, str]:
@@ -336,7 +434,13 @@ def _report(run: Run) -> str:
     )
     if run.unlooked:
         head += f"; {len(run.unlooked)} past the {MAX_LOOKUPS}-lookup cap"
-    rows = []
+    if run.held:
+        head += f"; {len(run.held)} fix(es) held"
+    rows = [
+        f"{'fix held':<10} {h.service}/{h.alertname}  {h.episodes}/{h.budget} episodes "
+        f"#{h.issue.number} (since it closed)"
+        for h in run.held
+    ]
     for a in run.actions:
         ref = f" #{a.issue.number}" if a.issue else ""
         why = f" ({a.reason})" if a.reason else ""
@@ -375,6 +479,14 @@ def run_alerts(ns: argparse.Namespace, now: float | None = None) -> int:
             if writes < ns.limit:
                 run.done.append(_write(action, rule_source(gap.alertname, texts), now))
                 writes += 1
+    candidates = fixes_to_confirm(_history(SOURCE, limit=50), episodes, now, step_s)
+    for h in candidates[:MAX_LOOKUPS]:
+        if _already_confirmed(h.issue.number):
+            continue
+        run.held.append(h)
+        if ns.file_findings and writes < ns.limit:
+            run.done.append(_confirm(h, now))
+            writes += 1
     if ns.json:
         print(
             json.dumps(
@@ -389,6 +501,18 @@ def run_alerts(ns: argparse.Namespace, now: float | None = None) -> int:
                         "rule": rule_source(a.gap.alertname, texts),
                     }
                     for a in run.actions
+                ]
+                + [
+                    {
+                        "kind": "fix held",
+                        "alert": h.alertname,
+                        "service": h.service,
+                        "episodes": h.episodes,
+                        "budget": h.budget,
+                        "issue": h.issue.number,
+                        "rule": rule_source(h.alertname, texts),
+                    }
+                    for h in run.held
                 ]
             )
         )

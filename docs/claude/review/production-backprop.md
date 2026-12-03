@@ -60,9 +60,25 @@ or retitle the ruling.
 The count starts the day after the close because `closed` is a date with no time, and the
 fix deploys after the issue closes.
 
+## Confirming that a fix held
+
+A finding this tool filed, once closed as fixed, is measured again
+(`scripts/dev/backprop.py:fixes_to_confirm`). The run reads the tool's own findings with
+`findings.py history backprop` and judges each one only after a whole 7-day window has passed
+since the day after it closed. Every episode in the window then postdates the fix, so a quiet
+first day cannot pass for a fix. When the alert is not firing and cleared fewer times than its
+budget, the run posts one comment that opens with `HELD_MARKER`. Before it posts, it reads the
+finding's comments with `findings.py show --json` and skips a finding that already carries
+one. The comment counts against `--limit`.
+
+A fix that did not hold needs no step of its own. The alert comes back as a gap, and
+`findings.py open` with the same title and rule file matches the closed finding's
+fingerprint and reopens it as a regression.
+
 ## What is automatic and what the operator approves
 
-- **Automatic:** reading, comparing, attributing, and filing or touching a finding. A run
+- **Automatic:** reading, comparing, attributing, filing or touching a finding, and
+  commenting that a fix held. A run
   makes at most `--limit` writes (3 by default) and at most 10 history lookups, because
   each lookup is a GitHub search.
 - **Operator-approved:** each budget and each new signal, as a reviewed PR; arming a timer;
@@ -99,10 +115,9 @@ uv run python scripts/dev/backprop.py alerts --file-findings
 
 ## Planned slices
 
-Each slice reads one more signal into the same decision table. The daily timer is slice 2.
+Each slice reads one more signal into the same decision table. The daily timer is slice 2,
+and confirming a fix is slice 3.
 
-1. Closed `backprop` findings are measured again after their closing PR, and a fix that held
-   gets a comment.
 1. A rule may carry its own episode budget as an annotation.
 1. Landing verdicts from both hosts' `landing-verdicts.jsonl`, attributed to the `land_lib`
    module behind each verdict.
