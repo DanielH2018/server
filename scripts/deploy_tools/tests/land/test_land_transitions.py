@@ -8,6 +8,7 @@ import os
 from dataclasses import replace
 from itertools import pairwise
 
+import pytest
 from _land_fakes import EPOCH, PRIMARY, Fakes, build_classifier, build_tools
 from _land_turn_fakes import HEAD, MERGED, OPEN, START_VIEW
 from deploy_tools import land
@@ -102,6 +103,66 @@ def test_a_settled_landing_leaves_a_state_record_naming_its_verdict_and_history(
     assert last["history"] == [
         {"state": m["to"], "since": float(m["at"])} for m in moves[:-1]
     ]
+
+
+def _ends(wait: WaitResult, **kwargs) -> Fakes:
+    """A draft that merges at once and whose promotion wait ends as `wait`."""
+    return _fakes(
+        [OPEN, MERGED], await_ci=[(0, "CI green")], land_wait=[wait], **kwargs
+    )
+
+
+@pytest.mark.parametrize(
+    ("fakes", "verdict", "cause", "next_action"),
+    [
+        (_settles(), "settled", "", "done"),
+        (
+            _ends(
+                WaitResult(
+                    WaitVerdict.GAVE_UP,
+                    "promote-timeout",
+                    "no promotion covered it",
+                    tags=("sonarr",),
+                )
+            ),
+            "deferred",
+            "promote-timeout",
+            "fix-and-rerun",
+        ),
+        (
+            _ends(
+                WaitResult(WaitVerdict.SETTLED, detail="1 applied", tags=("sonarr",)),
+                gate=(False, ["sonarr: unhealthy"]),
+            ),
+            "unhealthy",
+            "",
+            "fix-and-rerun",
+        ),
+    ],
+)
+def test_the_verdicts_state_record_names_its_cause_tags_and_the_result_lines_next(
+    land_run, fakes, verdict, cause, next_action
+):
+    _, out, _, calls, _ = land_run(LAND, fakes)
+    (result,) = _results(out)
+    printed = parse_logfmt(result.removeprefix("LAND-RESULT: "))
+    last = _records(calls)[-1]
+    assert (last["verdict"], last["cause"], last["next"]) == (
+        verdict,
+        cause,
+        next_action,
+    )
+    assert (printed["cause"], printed["next"]) == (cause or "-", next_action)
+    assert last["tags"] == ["sonarr"]
+
+
+def test_a_state_before_the_verdict_names_no_cause_tags_or_next(land_run):
+    _, _, _, calls, _ = land_run(LAND, _settles())
+    assert {
+        (r["cause"], tuple(r["tags"]), r["next"])
+        for r in _records(calls)
+        if r["state"] != "verdict"
+    } == {("", (), "")}
 
 
 def test_the_master_ci_wait_counts_its_checks_in_the_state_record(land_run):
