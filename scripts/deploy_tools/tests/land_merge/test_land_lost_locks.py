@@ -11,7 +11,14 @@ from dataclasses import replace
 import pytest
 
 from _land_fakes import Fakes
-from _land_turn_fakes import HEAD, MERGED, OPEN, START_VIEW, land_in_turn
+from _land_turn_fakes import (
+    HEAD,
+    MERGED,
+    OPEN,
+    START_VIEW,
+    land_in_turn,
+    recorded_holder,
+)
 from deploy_tools import land
 from deploy_tools.land_lib import detach, pr_lock, slots, turn
 from deploy_tools.land_lib.outcome import Cause, Outcome, Verdict
@@ -63,8 +70,7 @@ def _names(calls) -> list[str]:
 def test_a_pr_lock_whose_ssh_session_ended_is_taken_again(tmp_path, silent_pr_lock):
     assert silent_pr_lock.take_back() is None
     assert not silent_pr_lock.lost()
-    holder = pr_lock.take("999", "daniel-box", tmp_path)
-    assert isinstance(holder, pr_lock.Holder)
+    holder = recorded_holder("999", tmp_path)
     assert (holder.pid, holder.log) == (str(os.getpid()), str(tmp_path / "land.log"))
 
 
