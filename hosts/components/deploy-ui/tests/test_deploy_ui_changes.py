@@ -266,6 +266,16 @@ def test_a_merged_pr_prod_does_not_hold_yet_still_needs_its_action_is_flagged(
     assert rows["71"]["needs_action"]
 
 
+def test_a_merge_awaiting_its_own_promotion_does_not_reflag_an_older_change_is_clean(
+    tmp_path, make_app
+):
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
+    _failed(tmp_path, "71", "deploy-failed", Next.WAIT_LANDING_CLEAR)
+    app = _left_app(make_app, {"71": "MERGED"}, unpromoted_s=60)
+    rows = {r["pr"]: r for r in app.change_view.changes()["changes"]}
+    assert not rows["71"]["needs_action"]
+
+
 def test_a_merged_pr_that_came_up_unhealthy_keeps_its_flag_though_prod_holds_it_is_flagged(
     tmp_path, make_app
 ):

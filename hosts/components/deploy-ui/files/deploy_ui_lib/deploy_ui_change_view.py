@@ -105,7 +105,9 @@ class ChangeView:
         found = self._status()
         board = self._board()
         hold = self._gates().hold
-        promoted = hold is not None and hold.unpromoted_s == 0
+        # `prod` holds every master commit that went green before the oldest one it lacks.
+        lag = hold.unpromoted_s if hold else None
+        promoted_before = None if lag is None else now - lag
 
         def rows_now() -> list:
             return change_rows(
@@ -117,7 +119,7 @@ class ChangeView:
                 self._titles,
                 now,
                 self._left,
-                promoted,
+                promoted_before,
             )
 
         rows = rows_now()
