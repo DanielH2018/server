@@ -59,6 +59,20 @@ spec:
             - name: EXTENDED_LOGGING
               value: "true"
             # No ADMIN_TOKEN is set, which disables /admin entirely.
+            - name: SMTP_HOST
+              value: smtp.gmail.com
+            - name: SMTP_PORT
+              value: "465"
+            - name: SMTP_SECURITY
+              value: force_tls
+            - name: SMTP_FROM_NAME
+              value: Vaultwarden
+            # Relays through Bitwarden's US push servers; the installation ID and key come from bitwarden.com/host.
+            - name: PUSH_ENABLED
+              value: "true"
+          envFrom:
+            - secretRef:
+                name: vaultwarden-secrets
           ports:
             - containerPort: {{ container_item.port }}
 {{ hardened_security_context(non_root=true) }}

@@ -90,6 +90,7 @@ containers_list:
   - name: deploy-ui
     hostname: "deploy"
     port: 8790
+    host_backed: true  # deploy-ui.service on daniel-box
     # The only access control.
     auth_tier: two_factor  # the page starts land.sh
   - name: longhorn-ui
@@ -527,6 +528,14 @@ containers_list:
     port: 8080
     auth_tier: one_factor
     weekly_backup_claims: {tft-assistant-keep: 3}  # Wed
+  - name: tft-dev
+    hostname: "tft-dev"
+    # DECIDED: LAN-only by operator ruling 2026-12-03; the dev page is for the operator at home.
+    public_route: false
+    port: 8766
+    host_backed: true  # homelab-tft-dev.service on daniel-box
+    # The only access control: `tft dev` checks nobody's identity.
+    auth_tier: one_factor
   - name: vault-mcp
     no_backup_claims:
       vault-mcp-vault: the decrypted vault, which rebuilds from livesync's CouchDB

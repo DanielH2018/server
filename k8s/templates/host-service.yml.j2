@@ -1,0 +1,40 @@
+{#
+  A Service for a route whose backend is a process on daniel-box, not a pod: a selector-less
+  Service and the EndpointSlice that names the host. deploy-ui and tft-dev call it.
+
+  The host's ufw must admit `port` from the cluster, or Traefik answers 504 with the unit
+  active. Each caller's host component declares those rules.
+
+  `k8s_node_client_ip`, not `server_ip`: a host_var renders as 10.0.0.1 under the
+  manifest-render harness and as the Pi's address under `-e target=daniel-pi`.
+#}
+{% macro host_service(name, port) -%}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ name }}
+  namespace: {{ k8s_namespace }}
+spec:
+  ports:
+    - name: http
+      port: {{ port }}
+      targetPort: {{ port }}
+---
+apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata:
+  name: {{ name }}-host
+  namespace: {{ k8s_namespace }}
+  labels:
+    kubernetes.io/service-name: {{ name }}
+addressType: IPv4
+ports:
+  - name: http
+    port: {{ port }}
+    protocol: TCP
+endpoints:
+  - addresses:
+      - "{{ k8s_node_client_ip }}"
+    conditions:
+      ready: true
+{%- endmacro %}

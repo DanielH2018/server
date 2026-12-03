@@ -25,6 +25,7 @@ Configuration comes from the environment, which deploy-ui.service sets:
   DEPLOY_UI_GAMES_FILE the game registry, JSON rendered from `game_servers` (default: none)
   DEPLOY_UI_NAMESPACE  namespace of the game Deployments (default homelab)
   DEPLOY_UI_LOKI       Loki base URL for the game consoles (default: none)
+  DEPLOY_UI_PROM       Prometheus base URL for the deploy hold (default: none)
   DEPLOY_UI_FANOUT_REMOTES  hosts, space-separated, whose fan-out manifests ssh reads (default: none)
   KUBECONFIG           the read-only kubeconfig `kubectl` reads the games with
   CREDENTIALS_DIRECTORY  systemd's credential dir, holding `games_panel_token` once imported
@@ -53,6 +54,7 @@ from typing import ClassVar, override
 from deploy_ui_lib.deploy_ui_change_view import ChangeView
 from deploy_ui_lib import deploy_ui_games as game_reads
 from deploy_ui_lib.deploy_ui_game_control import GameControl
+from deploy_ui_lib.deploy_ui_gates import GateReader
 from deploy_ui_lib import deploy_ui_reads as reads
 from deploy_ui_lib import deploy_ui_states as states
 from deploy_ui_lib import deploy_ui_writes as writes
@@ -77,6 +79,7 @@ class Config:
     games: tuple[game_reads.Game, ...] = ()
     namespace: str = "homelab"
     loki_url: str = ""
+    prom_url: str = ""
     console_lines: int = 200
     # A parked server's last run stays readable for a week; Loki refuses a range past ~30d.
     console_window_s: int = 7 * 24 * 3600
@@ -112,6 +115,7 @@ class Config:
             else (),
             namespace=e("DEPLOY_UI_NAMESPACE", "homelab"),
             loki_url=e("DEPLOY_UI_LOKI", "").rstrip("/"),
+            prom_url=e("DEPLOY_UI_PROM", "").rstrip("/"),
             credentials_dir=Path(creds) if creds else None,
             fanout_remotes=tuple(e("DEPLOY_UI_FANOUT_REMOTES", "").split()),
         )
@@ -138,6 +142,7 @@ class App:
         self._seen_lock = threading.Lock()
         self._seen: dict[str, Path] = {}
         self.land_status = states.StatusReader(self._out)
+        self.gates = GateReader(self._out, config.prom_url)
         self.change_view = ChangeView(
             config,
             self._out,
@@ -233,6 +238,7 @@ class App:
         return {
             "runs": runs,
             "locks_watched": [os.path.basename(p) for p in paths],
+            "gates": self.gates(),
             **self._landings(),
         }
 
