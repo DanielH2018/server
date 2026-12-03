@@ -328,8 +328,11 @@ def test_every_verdict_has_a_hint_and_every_next_action_a_label_is_clean(lock_di
     assert set(NEXT_LABELS) == set(Next)
     found = _printed(lock_dir)
     assert found["verdicts"]["deferred"]["tone"] == "warn"
-    assert found["next"]["done"] == {"label": NEXT_LABELS[Next.DONE], "finished": True}
-    assert found["next"]["rerun"]["finished"] is False
+    assert found["next"]["done"]["label"] == NEXT_LABELS[Next.DONE]
+    assert found["next"]["done"]["finished"] and not found["next"]["rerun"]["finished"]
+    promoted = {n for n, action in found["next"].items() if action["promotion"]}
+    assert promoted == {"wait:landing-clear"}
+    assert found["regraded_by"] == {"unhealthy": "settled"}
 
 
 def test_turn_locks_name_the_serial_holder_and_count_the_slots_is_clean(lock_dir, hold):
@@ -454,12 +457,12 @@ def test_a_held_promotions_cause_is_listed_and_a_ci_red_landings_is_not_is_flagg
     )
     red = _landing(records, "7", "daniel-box", [(State.MASTER_CI, NOW - 20)])
     red.end(Verdict.CI_RED, Ending(Cause.OWN_RED, ("radarr",), Next.FIX_AND_RERUN))
+    _landing(records, "8", "daniel-box", [(State.TESTING, NOW - 9)]).end("refused")
     found = _printed(lock_dir)
-    assert found["promotion_causes"] == ["promote-held", "promote-timeout"]
-    listed = {
-        row["pr"]: row["cause"] in found["promotion_causes"] for row in found["ended"]
-    }
-    assert listed == {"6": True, "7": False}
+    causes = found["promotion_causes"]
+    assert causes == ["promote-held", "promote-timeout"]
+    listed = {r["pr"]: (r["cause"] in causes, r["merged_at"]) for r in found["ended"]}
+    assert listed == {"6": (True, NOW - 30), "7": (False, NOW - 20), "8": (False, None)}
 
 
 def test_a_record_written_without_cause_tags_or_next_reads_as_none_is_flagged(

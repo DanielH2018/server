@@ -327,20 +327,6 @@ _VERDICT_LINE = re.compile(r"^VERDICT: (\S+)(?: \((.*)\))?\s*$")
 _PR_IN_LOG = re.compile(r"PR #(\d+)")
 
 
-_RESULT_LINE = re.compile(r"^LAND-RESULT: (.*)$", re.MULTILINE)
-
-
-def land_result(text: str) -> dict[str, str]:
-    """The logfmt fields of the last `LAND-RESULT:` line in a landing log, or {} without one.
-
-    Every value on the line is one bare token (`land_lib/ledger.py:result_line`).
-    """
-    lines = _RESULT_LINE.findall(text)
-    if not lines:
-        return {}
-    return dict(pair.split("=", 1) for pair in lines[-1].split() if "=" in pair)
-
-
 def landing_log(path: Path, window_s: float, now: float) -> bool:
     """True when `path` is a regular file named like a landing log, written in the window.
 
