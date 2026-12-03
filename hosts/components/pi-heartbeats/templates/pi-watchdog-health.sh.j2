@@ -8,9 +8,9 @@
 # then writes pi-watchdog-health.prom to node_exporter's textfile directory and one line to
 # /var/log/pi-health/health.log. It never starts the daemon. To run it by hand, start the service.
 #
-# wd_keepalive holds /dev/watchdog while the daemon is down, so the board keeps its hardware
-# watchdog and nothing looks wrong. The `max-load-1 = 24` load test is off for that time, and only
-# the unit's state shows it.
+# While the daemon is down, only wd_keepalive feeds /dev/watchdog, and the OnFailure= start that
+# hands the device to it can fail. Nothing looks wrong from outside, and only the unit's state
+# shows it.
 #
 # Prometheus reads the textfile (pi-checks.yaml). PiWatchdogFailed names a daemon that stays
 # stopped, and PiWatchdogNotReporting fires when the verdict goes stale.
@@ -33,7 +33,7 @@ STATE=$(systemctl is-active watchdog.service 2>/dev/null)
 if [ "$STATE" = "active" ]; then
   STATUS=up;   MSG="watchdog.service is active"
 else
-  STATUS=down; MSG="watchdog.service is ${STATE:-unreadable}, so the max-load-1 load test is off — run: sudo systemctl start watchdog"
+  STATUS=down; MSG="watchdog.service is ${STATE:-unreadable}, so only wd_keepalive can feed the hardware watchdog — run: sudo systemctl start watchdog"
 fi
 
 # DEADLINE_S is 2 x the timer's 300s period + 300s; a test pins the rule's literals to it.
