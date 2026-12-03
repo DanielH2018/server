@@ -37,12 +37,10 @@ conventions.
 
 - Renders **two** Deployments (`cloudflare-ddns-direct`, `cloudflare-ddns-proxied`), neither
   named after the service.
-  `k8s/roles/cloudflare-ddns/defaults/main.yml:manifests_extra_rollouts` names both explicitly,
-  and that is what restarts them on a Secret change
-  (`scripts/renderer/tests/manifests/test_renderer_restart.py::test_cloudflare_ddns_two_deployments_each_get_the_annotation`), since `manifests_rollout: ''` names no restart
-  target. Rotating a token without both names in
-  `manifests_extra_rollouts` leaves both pods running on the stale token (found 2026-08-30,
-  both monitors DOWN behind a green deploy).
+  Both restart on a Secret change, because the renderer makes every workload that reads its
+  own render's Secret a restart target
+  (`scripts/renderer/tests/manifests/test_renderer_restart.py::test_cloudflare_ddns_two_deployments_each_get_the_annotation`).
+  `k8s/roles/cloudflare-ddns/defaults/main.yml:manifests_extra_rollouts` also names both.
 - Neither Deployment pushes a heartbeat, so the rules below are the only watch on them.
 - favonia's image serves no metrics, so two rule families watch it and page since M6 batch B7's Cutover-1b.
   `CloudflareDdnsUnavailable` in observability's `pods` group
