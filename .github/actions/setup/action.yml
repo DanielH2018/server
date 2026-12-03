@@ -71,7 +71,7 @@ runs:
 
     - name: Install uv
       if: inputs.uv == 'true'
-      uses: astral-sh/setup-uv@v10.4.0  # zizmor: ignore[unpinned-uses]
+      uses: astral-sh/setup-uv@v10.4.1  # zizmor: ignore[unpinned-uses]
       with:
         # The action keys the uv cache on uv.lock.
         enable-cache: true
