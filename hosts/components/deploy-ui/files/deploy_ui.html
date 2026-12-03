@@ -25,6 +25,13 @@ h2 .mute{font-weight:500}
 #attention p{margin:0}#attention h2.unavail{color:var(--text)}
 #attention p.clear::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);margin-right:8px}
 #msg{color:var(--yellow);font-size:14px}#msg:empty{display:none}
+/* The strip stays in view while the page scrolls, so the page's state and the read's age are always on screen. */
+#status{position:sticky;top:8px;z-index:5;display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center;background:color-mix(in srgb,var(--panel) 86%,transparent);backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:999px;box-shadow:var(--shadow);padding:7px 18px;margin:0 0 18px;font-size:13px}
+#status a{text-decoration:none}#status a:not([class]){color:inherit}#status a:hover{text-decoration:underline}#status .grow{flex:1}
+#status .live::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;margin-right:7px}#status .live{color:var(--green)}#status .live.warn-text{color:var(--yellow)}#status .live.unavail{color:var(--red)}
+#attention,#inflight,#changes{scroll-margin-top:64px}
+.track{display:flex;gap:4px;max-width:320px;margin:7px 0 3px}.track i{flex:1;height:5px;border-radius:3px;background:var(--surface0)}
+.track i.done{background:color-mix(in srgb,var(--green) 60%,transparent)}.track i.now{background:var(--blue)}.track i.dead{background:var(--red)}
 
 table{width:100%;border-collapse:collapse}
 td,th{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
@@ -94,9 +101,10 @@ td.t{white-space:nowrap}td.w{width:46%}td.at{width:34%;max-width:0}.latest{font:
 tr{display:flex;flex-wrap:wrap;gap:3px 12px;align-items:baseline;padding:10px 0;border-bottom:1px solid var(--line)}tr:last-child{border-bottom:0}tr:hover td{background:none}
 td{display:block;border:0;padding:0;width:auto;max-width:none}td:empty{display:none}td.w,td.at{flex-basis:100%;width:auto;max-width:none}
 td[data-l]::before{content:attr(data-l) " ";color:var(--mute);font-size:12px}.latest{white-space:normal}input.filter{width:100%;box-sizing:border-box}
-button{padding:6px 14px}.gauges{grid-template-columns:repeat(2,1fr)}}
+button{padding:6px 14px}.gauges{grid-template-columns:repeat(2,1fr)}#status{top:4px;border-radius:12px;padding:8px 14px;margin-bottom:12px}#status .grow,#status .mute{display:none}.track{max-width:none}}
 </style></head><body><main>
 <header><h1>Deploy queue</h1><div id="msg"></div></header>
+<nav id="status"></nav>
 <div id="attention"></div>
 <section class="panel"><h2>Landing queue</h2><div id="inflight"></div></section>
 <section id="viewer" class="panel log" hidden><h2>Landing log <span class="mute" style="font-size:12px;font-weight:400">[ and ] switch</span></h2><div id="vtabs" class="tabs"></div><div id="vhead" class="vhead"></div><div id="vsteps" class="steps"></div>
@@ -173,13 +181,16 @@ function pipeline(b){if(!b.turn)return '';const live=b.landings,t=b.turn,holder=
   const lane=n=>{const empty=n.states.filter(s=>!row(s)).map(s=>esc(s.label));
     return `<div class="lane"><h3>${esc(n.name)}</h3>${n.states.map(row).join('')}${empty.length?`<div class="st">empty: ${empty.join(' · ')}</div>`:''}</div>`;};
   return gauges(t,holder,b.gates)+'<div class="pipe">'+lanes.map(lane).join('')+'</div>';}
+// Where a landing stands among the daemon's stages: one segment a stage, those before its own filled.
+const track=(l,stages)=>{const at=stages.findIndex(s=>s.states.some(x=>x.state===l.state));if(at<0)return '';
+  return `<div class="track" title="${esc(stages[at].name)}, stage ${at+1} of ${stages.length}">`+stages.map((s,i)=>`<i class="${i<at?'done':i>at?'':l.alive===false?'dead':'now'}"></i>`).join('')+'</div>';};
 // The rows come in the daemon's queue order: the turn's holder, the waiting in order, the rest.
 function queue(b){const q=b.landings;const run=pr=>b.runs.find(r=>r.kind==='land'&&r.pr===pr);
   const head=(b.landings_unavailable?`<p class="unavail">unavailable: ${esc(b.landings_unavailable)}</p>`:'')+(b.landings_lagging?`<p class="mute">${esc(b.landings_lagging)}</p>`:'')+pipeline(b);
   if(!q.length)return head+(b.landings_lagging?'':'<p class="mute">no landings in flight</p>');
   return head+'<table><tr><th>PR</th><th>queue</th><th>state</th><th>in state</th><th></th></tr>'+q.map(l=>{const r=run(l.pr);
     const path=l.history.map(h=>h.label).join(' → ');
-    return `<tr><td class="w">${prLink(l.pr)}${l.title?`<br><span class="mute">${esc(l.title)}</span>`:''}<br><span class="mute">${esc(l.host)}</span></td><td class="t">${queueWord(l)}</td><td class="at"><b>${esc(l.label)}</b>${prog(l.progress)+why(l.reason)}${path?`<div class="latest" title="${esc(path)}">${esc(path)}</div>`:''}</td><td class="t" data-l="in state">${dur(l.in_state_s)}</td><td class="t">${r?runButtons(r):''}</td></tr>`;}).join('')+'</table>';}
+    return `<tr><td class="w">${prLink(l.pr)}${l.title?`<br><span class="mute">${esc(l.title)}</span>`:''}<br><span class="mute">${esc(l.host)}</span></td><td class="t">${queueWord(l)}</td><td class="at"><b>${esc(l.label)}</b>${prog(l.progress)+why(l.reason)}${track(l,b.stages||[])}${path?`<div class="latest" title="${esc(path)}">${esc(path)}</div>`:''}</td><td class="t" data-l="in state">${dur(l.in_state_s)}</td><td class="t">${r?runButtons(r):''}</td></tr>`;}).join('')+'</table>';}
 // A landing's log and its cancel, wherever its row is drawn.
 const runButtons=r=>(r.log?`<button onclick="openLog('${esc(base(r.log))}')">log</button> `:'')+`<button class="danger" onclick="cancelRun(${r.pid},'${esc(r.pr)}')">cancel</button>`;
 // The process table repeats the queue's landings, so it stays folded unless it holds a row the queue
@@ -234,8 +245,8 @@ function attention(rows){const need=rows.filter(c=>c.needs_action);
   if(!need.length)return '<p class="clear">nothing needs you</p>';
   return `<h2 class="unavail">Needs attention <span class="mute">${need.length}</span></h2><table>`+need.map(c=>`<tr><td class="w">${prLink(c.pr)}${c.title?`<br><span class="mute">${esc(c.title)}</span>`:''}</td><td class="t">${stateWord(c)}</td><td class="t">${c.in_state_s==null?'':dur(c.in_state_s)}</td><td data-l="waits on">${esc(c.waits_on)}</td></tr>`).join('')+'</table>';}
 const stateWord=c=>c.tone?`<span class="chip tone-${esc(c.tone)}">${esc(c.label)}</span>`:`<b>${esc(c.label)}</b>`;
-let chgRead=false;
-function changes(b){lastChanges=b;chgRead=true;document.getElementById('attention').innerHTML=attention(b.changes);const notes=['prs','landings','batches'].map(k=>b[k+'_unavailable']?`<p class="unavail">${k} unavailable: ${esc(b[k+'_unavailable'])}</p>`:'').join('')
+let chgRead=false,chgOk=false;
+function changes(b){lastChanges=b;chgRead=true;chgOk=true;document.getElementById('attention').innerHTML=attention(b.changes);const notes=['prs','landings','batches'].map(k=>b[k+'_unavailable']?`<p class="unavail">${k} unavailable: ${esc(b[k+'_unavailable'])}</p>`:'').join('')
     +['landings','batches'].map(k=>b[k+'_lagging']?`<p class="mute">${k}: ${esc(b[k+'_lagging'])}</p>`:'').join('');
   if(!b.changes.length)return notes+'<p class="mute">no open changes</p>';
   const rows=viewChanges(b.changes,b.stages,chg),hosts=[...new Set(['',...(b.hosts||[]),...b.changes.map(hostOf),...chg.hosts])].sort();
@@ -332,9 +343,24 @@ async function pollConsole(){if(!consoleGame)return;const old=document.getElemen
   const atBottom=!old||old.scrollTop+old.clientHeight>=old.scrollHeight-24;
   await panel('conbody',`/api/game-console?game=${encodeURIComponent(consoleGame)}`,consoleView);
   const el=document.getElementById('conlines');if(el&&atBottom)el.scrollTop=el.scrollHeight;}
-function refresh(){panel('games','/api/games',gameServers);pollConsole();panel('inflight','/api/inflight',inflight).then(()=>{if(!fin.hidden)panel('landings','/api/landings',landings);});panel('prs','/api/prs',prs);chgRead=false;panel('changes','/api/changes',changes).then(()=>{if(!chgRead)document.getElementById('attention').innerHTML='<p class="unavail">what needs attention is unknown: the Changes read failed</p>';});}
+// The page in one line: what is in flight, what needs someone, the two gates, and the age of the
+// queue read. A read older than STALE_S says so, because a stalled poll otherwise looks like a quiet queue.
+const STALE_S=30;
+const since=s=>s<90?`${Math.round(s)}s`:dur(s);
+function statusLine(b,c,age){if(!b||age==null)return '<span class="mute">reading the queue</span>';
+  const n=b.landings.length,need=c?c.changes.filter(x=>x.needs_action).length:0,g=b.gates,h=g&&g.hold,ci=g&&g.master_ci;
+  return [b.landings_unavailable?'<a href="#inflight" class="unavail">queue not read</a>':`<a href="#inflight"><b>${n}</b> ${n===1?'landing':'landings'} in flight</a>`,
+    !c?'<a href="#attention" class="warn-text">attention not read</a>':need?`<a href="#attention" class="unavail"><b>${need}</b> ${need===1?'needs':'need'} attention</a>`:'<span class="mute">none need attention</span>',
+    h?(h.active?`<span class="unavail">deploy held ${dur(h.age_s)}</span>`:'<span class="mute">no deploy hold</span>'):g?'<span class="warn-text">hold not read</span>':'',
+    ci?`<span>master CI <span class="chip tone-${esc(ci.tone)}">${esc(ci.state)}</span></span>`:g?'<span class="warn-text">master CI not read</span>':'',
+    '<span class="grow"></span>',
+    `<span class="live${age>=2*STALE_S?' unavail':age>=STALE_S?' warn-text':''}">${age>=STALE_S?'stale, read':'updated'} ${since(age)} ago</span>`].join('');}
+let readAt=null,statusShown='';
+function renderStatus(){const h=statusLine(lastInflight,chgOk?lastChanges:null,readAt==null?null:Date.now()/1000-readAt);
+  if(h!==statusShown){statusShown=h;document.getElementById('status').innerHTML=h;}}
+function refresh(){panel('games','/api/games',gameServers);pollConsole();panel('inflight','/api/inflight',b=>{readAt=Date.now()/1000;return inflight(b);}).then(()=>{if(!fin.hidden)panel('landings','/api/landings',landings);});panel('prs','/api/prs',prs);chgRead=false;panel('changes','/api/changes',changes).then(()=>{if(!chgRead){chgOk=false;document.getElementById('attention').innerHTML='<p class="unavail">what needs attention is unknown: the Changes read failed</p>';}});}
 document.getElementById('finToggle').textContent=fin.hidden?'show':'hide';document.getElementById('landings').hidden=fin.hidden;
 function fromHash(){const m=location.hash.match(/^#log\/(.+)$/);if(m&&decodeURIComponent(m[1])!==view.name)openLog(decodeURIComponent(m[1]));}
 window.addEventListener('hashchange',fromHash);fromHash();
-refresh();setInterval(refresh,10000);setInterval(pollLog,2000);
+refresh();renderStatus();setInterval(refresh,10000);setInterval(renderStatus,1000);setInterval(pollLog,2000);
 </script></main></body></html>
