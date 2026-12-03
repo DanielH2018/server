@@ -128,9 +128,9 @@
 
 # Offline detectors for automation.bedroom_sensor_offline_alert, one per watched device, and for
 # automation.zigbee_bridge_offline (system.yaml).
-# DECIDED: the 5-min hold is a `delay_on` here, not a `for:` on the alert's trigger. A
+# DECIDED: an offline alert's hold is a `delay_on` here, not a `for:` on the alert's trigger. A
 # restart cancels a `for:` and nothing re-arms it, so a device down at HA start, or one that dropped
-# in the 5 min before a restart, never alerted. A template sensor starts `unknown` and evaluates at
+# within the hold before a restart, never alerted. A template sensor starts `unknown` and evaluates at
 # start, so `delay_on` re-arms on every start.
 # A DREO cloud outage that fails the integration's setup leaves fan.tower_fan restored as
 # `unavailable`, so the fan detector covers it too.
