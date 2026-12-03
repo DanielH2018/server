@@ -47,8 +47,7 @@ def split_build_roles(repo: Path = REPO) -> set[str]:
     """Roles that include `k8s/image-builder` and render no workload to run what it builds.
 
     Keyed on the edge `role_callers` reports rather than on a mention of `image_builder_name`, which is what
-    excludes `image-builder` itself: the shared build machinery does not include itself, and its
-    own `build-job.yaml.j2` is the build Job, not a workload the class is about.
+    excludes `image-builder` itself: the shared build machinery does not include itself.
     """
     callers = role_callers(repo).get(BUILDER) or set()
     k8s_roles = Path(repo) / "k8s" / "roles"

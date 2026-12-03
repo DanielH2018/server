@@ -86,7 +86,7 @@ SOURCE_FALLBACK_REASONS = {
 }
 
 SOURCE_FALLBACK_MEMBERS = {
-    "image-builder/templates/build-job.yaml.j2": "unrendered-role",
+    "image-builder/templates/context-configmap.yaml.j2": "unrendered-role",
     "code-server/templates/Dockerfile.j2": "build",
     "homepage/templates/config/services.yaml.j2": "nested",
     "longhorn-restore-drill/templates/longhorn-restore-drill.sh.j2": "shell",

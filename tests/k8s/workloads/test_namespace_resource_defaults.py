@@ -31,7 +31,7 @@ from lib.estate import shared_vars
 from lib.proc_testing import run
 
 from lib import yaml_fast
-from _k8s_render import pod_spec, rendered_build_job_text, rendered_docs
+from _k8s_render import pod_spec, rendered_docs
 from _role_census import role_dirs
 from _helpers import REPO as _REPO
 from renderer.renderer_lib.bundle import homelab_namespace_files
@@ -269,46 +269,6 @@ def test_a_patch_completes_upstream_resources_and_a_partial_patch_is_flagged() -
     full = {"requests": {"cpu": "10m"}, "limits": {"cpu": "1", "memory": "1Gi"}}
     assert merged(full) == frozenset()
     assert merged({"limits": {"memory": "1Gi"}}) == {"requests.cpu", "limits.cpu"}
-
-
-def test_the_roles_outside_the_render_walk_are_accounted_for() -> None:
-    """rendered_docs() cannot see every pod that lands in these namespaces. Name the gap.
-
-    The walk covers roles that are `containers_list` members. The caller-rendered role is
-    not: `image-builder`'s build Job is a pod that lands
-    in `homelab` all the same, which is exactly the population the LimitRange exists for. It is
-    rendered here with a caller's variables instead.
-
-    The dangerous shape is a container that states a request and no limit: it takes `default`
-    as its limit and is refused if the request is higher. A build job asking for 4Gi would
-    stop working, and it would surface hours later as a failed image build rather than here.
-    """
-    job = yaml_fast.safe_load(rendered_build_job_text())
-    pod = job["spec"]["template"]["spec"]
-    excluded = {
-        f"image-builder/build-job.yaml.j2 {c['name']}": (
-            bool((c.get("resources") or {}).get("requests")),
-            bool((c.get("resources") or {}).get("limits")),
-        )
-        for c in pod.get("initContainers", []) + pod["containers"]
-    }
-
-    assert excluded, "the build Job renders no container; check the render"
-    # Non-vacuity: if the Job dropped both, the both-or-neither check below holds on nothing.
-    assert any(
-        has_requests or has_limits for has_requests, has_limits in excluded.values()
-    ), (
-        "the build Job no longer renders a request or a limit on any container. If it "
-        "genuinely dropped both, it takes the namespace defaults; drop this guard rather than "
-        "leaving it passing on nothing."
-    )
-    for where, (has_requests, has_limits) in excluded.items():
-        # Either both or neither: requests-only is the one combination that can be refused at
-        # admission.
-        assert has_requests == has_limits, (
-            f"{where} sets a request without a limit. It will take the namespace default as "
-            "its limit and be REFUSED if the request is higher. Set both, or neither."
-        )
 
 
 def test_both_workload_namespaces_get_a_limitrange() -> None:

@@ -459,8 +459,7 @@ WORKLOAD_PROPERTIES = (
             "to create the mountpoint (`mkdirat .../rootfs/run/secrets/kubernetes.io: read-only "
             "file system`). The pod CrashLoops with a message that says nothing about the mount. "
             "Every pod kind and init container is read as it renders, so a path built from a "
-            "variable is checked at its value. test_k8s_manifests.py runs the same predicate "
-            "over the image-builder build Job, which no role renders alone."
+            "variable is checked at its value."
         ),
         select=volume_mounts,
         offence=token_path_offence,

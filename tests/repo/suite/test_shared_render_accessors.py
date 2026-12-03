@@ -18,7 +18,6 @@ import pytest
 from _helpers import load_defaults, K8S_ROLES
 from _k8s_render import (
     BUILD_ROLES,
-    IMAGE_BUILDER_CALLER_VARS,
     rendered_build_text,
     rendered_build_texts,
     render_role_template as render_k8s_template,
@@ -34,25 +33,30 @@ from validate.render_lib.shell import discover_templates
 from _setup_render import CLAUDE_CODE
 
 
-def test_an_included_role_with_no_census_entry_renders() -> None:
+def test_an_included_role_with_no_census_entry_renders(tmp_path) -> None:
     """`k8s/image-builder` is included by caller roles and is in no `containers_list`.
 
     A bare `next()` lookup would raise `StopIteration` for such a role before the render
     starts, and a guard would have to read the template's bytes instead. The caller's own
-    `vars:` arrive as overrides, so the Job renders under the name its caller hands over.
+    `vars:` arrive as overrides, so the context renders under the name its caller hands over.
     """
-    job = yaml_fast.safe_load(
+    dockerfile = tmp_path / "Dockerfile.j2"
+    dockerfile.write_text("FROM alpine:3.24\n")
+    configmap = yaml_fast.safe_load(
         render_k8s_template(
             "image-builder",
-            "build-job.yaml.j2",
-            {**IMAGE_BUILDER_CALLER_VARS, "image_builder_name": "freshrss"},
+            "context-configmap.yaml.j2",
+            {
+                "image_builder_name": "freshrss",
+                "image_builder_dockerfile": str(dockerfile),
+            },
         )
     )
-    assert job["kind"] == "Job"
-    assert job["metadata"]["name"] == "build-freshrss"
-    # The role's own defaults still reach the render; only the census entry is absent.
-    containers = job["spec"]["template"]["spec"]["containers"]
-    assert containers[0]["image"] == IMAGE_BUILDER_DEFAULTS["image_builder_k8s_image"]
+    assert configmap["kind"] == "ConfigMap"
+    assert configmap["metadata"]["name"] == "build-context-freshrss"
+    # The role's own empty context defaults still reach the render; only the census entry is
+    # absent.
+    assert set(configmap["data"]) == {"Dockerfile"}
 
 
 def test_every_build_role_dockerfile_is_rendered() -> None:
@@ -87,7 +91,6 @@ GUARDED_SHELL_TEMPLATES = frozenset(
 )
 
 CLAUDE_CODE_DEFAULTS = load_defaults(CLAUDE_CODE)
-IMAGE_BUILDER_DEFAULTS = load_defaults(K8S_ROLES / "image-builder")
 
 
 def test_every_shell_template_in_the_tree_is_rendered() -> None:

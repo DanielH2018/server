@@ -348,8 +348,6 @@ files = '''(?x)^(
   | k8s/roles/gpu-exporter/CLAUDE\.md
   | k8s/roles/ical-proxy/CLAUDE\.md
   | k8s/roles/ical-proxy/templates/deployment\.yaml\.j2
-  | k8s/roles/image-builder/CLAUDE\.md
-  | k8s/roles/image-builder/templates/build-job\.yaml\.j2
   | k8s/roles/janitorr/CLAUDE\.md
   | k8s/roles/janitorr/templates/config/application\.yml\.j2
   | k8s/roles/jellyfin/CLAUDE\.md
