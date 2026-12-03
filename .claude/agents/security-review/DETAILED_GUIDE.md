@@ -107,7 +107,7 @@ These intentionally skip Authelia:
 | Jellyfin | Has its own user auth |
 | Healthchecks | Ping endpoints must be unauthenticated |
 | WireGuard | UDP protocol, not HTTP |
-| Game servers (Minecraft, Terraria, Valheim) | Game protocol, not HTTP |
+| Game servers (Minecraft, Valheim) | Game protocol, not HTTP |
 
 Flag anything not on this list that lacks Authelia middleware.
 

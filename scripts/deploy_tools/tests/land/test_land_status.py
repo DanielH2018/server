@@ -26,7 +26,14 @@ from deploy_tools.land_lib import (
 )
 from deploy_tools.land_lib.core import queue_machine
 from deploy_tools.land_lib.core.landing_state import State
-from deploy_tools.land_lib.outcome import HINTS, NEXT_LABELS, Next, Verdict
+from deploy_tools.land_lib.outcome import (
+    HINTS,
+    NEXT_LABELS,
+    Cause,
+    Ending,
+    Next,
+    Verdict,
+)
 from deploy_tools.land_lib.transitions import CHECKS, Transitions
 
 NOW = 1_764_300_000.0
@@ -419,6 +426,41 @@ def test_ended_landings_come_newest_first_with_their_verdicts_is_clean(
         ("2", "verdict", "unhealthy", NOW - 30),
         ("1", "verdict", "settled", NOW - 60),
     ]
+
+
+def test_an_ended_row_carries_its_cause_tags_and_next_action_is_clean(
+    lock_dir, records
+):
+    writer = _landing(records, "4", "daniel-server", [(State.PROMOTING, NOW - 20)])
+    writer.end(
+        Verdict.DEFERRED,
+        Ending(Cause.PROMOTE_TIMEOUT, ("sonarr", "radarr"), Next.FIX_AND_RERUN),
+    )
+    (row,) = _printed(lock_dir)["ended"]
+    assert (row["cause"], row["tags"], row["next"]) == (
+        "promote-timeout",
+        ["sonarr", "radarr"],
+        "fix-and-rerun",
+    )
+
+
+def test_a_record_written_without_cause_tags_or_next_reads_as_none_is_flagged(
+    lock_dir, records
+):
+    writer = _landing(records, "5", "daniel-server", [(State.GRADING, NOW - 20)])
+    writer.end(Verdict.SETTLED)
+    mine = records / f"5.{os.getuid()}.state"
+    older = json.loads(mine.read_text())
+    for key in ("cause", "tags", "next"):
+        del older[key]
+    mine.write_text(json.dumps(older))
+    (row,) = _printed(lock_dir)["ended"]
+    assert (row["verdict"], row["cause"], row["tags"], row["next"]) == (
+        "settled",
+        "",
+        [],
+        "",
+    )
 
 
 def _main(argv, hostname):

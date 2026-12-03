@@ -10,7 +10,7 @@
 ---
 # Not the observability `loki` (networkpolicy-loki.yaml.j2); both listen on 3100.
 # Callers beyond the baseline: airflow-task, alloy (both nodes), homelab-mcp, monitor-bridge,
-# terraria-stats, valheim-stats, and grafana from the observability namespace.
+# valheim-stats, and grafana from the observability namespace.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -39,9 +39,6 @@ spec:
         - podSelector:
             matchLabels:
               app: monitor-bridge
-        - podSelector:
-            matchLabels:
-              app: terraria-stats
         - podSelector:
             matchLabels:
               app: valheim-stats

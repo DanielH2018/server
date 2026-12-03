@@ -1091,6 +1091,7 @@ jobs:
             docs/deploy/host-packages.md
             hosts/bootstrap-host.sh
             hosts/lib/tests/container/
+            scripts/validate/bootstrap_kit.py
             scripts/validate/host_package_cases.py
             scripts/validate/host_packages.py
             scripts/validate/validate_lib/host_container.py

@@ -37,7 +37,7 @@ spec:
   # for client-IP preservation and two asymmetric nodes, this pin and the VIP-backed
   # workloads' daniel-box nodeSelectors are one unit — never move either alone.
   #
-  # THE FULL SET: traefik, pihole, mosquitto, terraria, valheim, wg-easy, and jellyfin. Jellyfin
+  # THE FULL SET: traefik, pihole, mosquitto, valheim, wg-easy, and jellyfin. Jellyfin
   # is the odd one out: it is pinned here by the
   # media-volume `local` PV's required nodeAffinity rather than by its own nodeSelector, so
   # jellyfin-lan's VIP is safe only for as long as that volume stays node-local.

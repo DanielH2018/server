@@ -102,18 +102,6 @@ netpol_baseline_obs_node_cidrs: "{{ k3s_cni0_gateways + k3s_flannel_node_ips }}"
 # every `refused` row must refuse it. Its `netpol-probe: control` label admits it to speedtest:80,
 # the sentinel, and to nothing else.
 #
-# terraria is ABSENT while the Games panel refuses to start it (`start_refused` on its
-# `game_servers` entry in estate/vars.yml). Its EndpointSlice is empty then, so its row would
-# fail the gate on every netpol-baseline deploy.
-#
-# DECIDED: terraria's row stays a hand toggle and is not derived from whether terraria runs
-# Its `expect: open` leg opens a TCP connection to :7777, and on 1.4.5.7 and 1.4.5.8 a bare TCP
-# connect can crash the server. Starting it is only the first step of the restore checklist, so a
-# row that followed the running state would dial a server that is not yet safe to dial, on every
-# netpol-baseline deploy. A version number is no evidence: add the row only once issue #10694's
-# connect-and-drop repro, run against the pinned image, crashes no server in 200 connects:
-# `{service: terraria, plane: homelab, port: 7777, expect: open, policy: networkpolicy-terraria.yaml.j2}`.
-# `tests/k8s/edge/test_netpol_probe_targets.py` fails if the row is present while the start is refused.
 netpol_baseline_probe_targets:
   - {service: littlelink, plane: homelab, port: 3000, expect: refused, policy: networkpolicy.yaml.j2}
   # Per-workload caller lists: each admits named callers, and this pod is none of them.

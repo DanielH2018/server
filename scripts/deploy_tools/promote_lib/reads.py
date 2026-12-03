@@ -7,7 +7,6 @@ here and for `land.sh`'s pin gate. `promote.py` re-exports every public name.
 """
 
 import os
-import re
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -23,17 +22,15 @@ from validate.cluster_pins import Pin
 
 from ci_verdict import WorkflowRun
 from deploy_tools import forge
+from deploy_tools import forge_state
 from deploy_tools.artifact_retention import LAST_GOOD_TAG, PROD_TAG
-from deploy_tools.promote_lib import forward_only, reboot_window, wait
+from deploy_tools.promote_lib import forward_only, reboot_window
 from deploy_tools.promote_lib.ci_contexts import CI_CONTEXTS_SOURCE, read_ci_contexts
 from deploy_tools.promote_lib.prune import ReadError
 
-HOLD_VARIABLE = forge.HOLD_VARIABLE
+HOLD_VARIABLE = forge_state.HOLD_VARIABLE
 WORKFLOW = "promote.yml"
 MASTER_REF = "origin/master"
-
-REVISION_ANNOTATION = wait.REVISION_ANNOTATION
-_REVISION = re.compile(r"master@sha1:([0-9a-f]{40})")
 
 
 @dataclass(frozen=True)
@@ -109,16 +106,10 @@ def prod_commit(manifest: dict | None) -> str | None:
     """
     if manifest is None:
         return None
-    annotations = manifest.get("annotations")
-    revision = (
-        annotations.get(REVISION_ANNOTATION) if isinstance(annotations, dict) else None
-    )
-    match = _REVISION.fullmatch(revision) if isinstance(revision, str) else None
-    if match is None:
-        raise ReadError(
-            f"prod's manifest has no {REVISION_ANNOTATION} of the form master@sha1:<sha>, got {revision!r}"
-        )
-    return match.group(1)
+    try:
+        return forge_state.commit_of(manifest.get("annotations"))
+    except ValueError as err:
+        raise ReadError(f"prod's manifest has {err}") from err
 
 
 def runs_past_decide(f: forge.Forge) -> list[WorkflowRun]:

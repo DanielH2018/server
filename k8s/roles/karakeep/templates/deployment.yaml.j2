@@ -114,6 +114,10 @@ spec:
               value: "true"
             - name: RATE_LIMITING_ENABLED
               value: "true"
+            # No screenshots: each is new blocks in data's weekly B2 backup, and the card falls back
+            # to the page's own preview image. The archive pruner drains the ones already stored.
+            - name: CRAWLER_STORE_SCREENSHOT
+              value: "false"
             - name: OPENAI_BASE_URL
               value: https://generativelanguage.googleapis.com/v1beta
             - name: INFERENCE_TEXT_MODEL

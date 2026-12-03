@@ -400,9 +400,6 @@ containers_list:
     port: 8443
     auth_tier: two_factor  # a shell as the repo user
 
-  - name: terraria
-    weekly_backup_claims: {terraria-config: 3}  # Wed
-
   - name: valheim
     weekly_backup_claims: {valheim-config: 2}  # Tue
 
@@ -418,12 +415,9 @@ containers_list:
       - job: loki-homelab
         interval: 1m
   - name: game-stats
-    weekly_backup_claims: {terraria-stats-data: 0, valheim-stats-data: 1}  # Sun, Mon
+    weekly_backup_claims: {valheim-stats-data: 1}  # Mon
     depends_on: [loki-homelab]
     metrics:
-      - job: terraria-stats
-        service: terraria-stats
-        port: 9420
       - job: valheim-stats
         service: valheim-stats
         port: 9420

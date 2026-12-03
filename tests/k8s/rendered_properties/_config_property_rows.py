@@ -88,7 +88,7 @@ def _alloy_config(role: str, tpl: str, doc: dict):
 
 
 ALLOY_REQUIRED_FRAGMENTS = (
-    # The containerd envelope strip. Omitting it broke terraria-stats' start-anchored parser.
+    # The containerd envelope strip. Without it a start-anchored parser captures the envelope.
     "stage.cri {}",
     # The Traefik drop stage, scoped to the rotate sidecar and nothing else.
     'selector = "{container=\\"access-log-rotate\\"}"',
@@ -338,7 +338,7 @@ CONFIG_PROPERTIES = (
     Property(
         name="alloy-emits-the-loki-labels-consumers-select-on",
         reason=(
-            "monitor-bridge's selectors, terraria-stats' and valheim-stats' `{container=...}` "
+            "monitor-bridge's selectors, valheim-stats' `{container=...}` "
             'queries and the `{job="syslog"}` deploy annotation on every dashboard select on '
             "`job`, `container`, `pod`, `namespace`, `machine` and `stream`, and on the ABSENCE "
             "of `app`. A missing `machine` or a stray `app` is a shipped-blind bug: the HA ban "

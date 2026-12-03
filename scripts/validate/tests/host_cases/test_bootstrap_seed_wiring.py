@@ -42,26 +42,22 @@ def test_the_tools_cache_argument_reaches_the_cases(tmp_path):
     assert _CasesWithoutPackages(args).tools_cache == Path("cache").resolve()
 
 
-def test_stocking_the_kit_s_pins_reads_the_job_s_cache(tmp_path):
+def test_stocking_the_kit_reads_the_job_s_cache(tmp_path):
     digest = hashlib.sha256(b"binary").hexdigest()
     seed = tmp_path / "seed"
     seed.mkdir()
     (seed / digest).write_bytes(b"binary")
     kit = tmp_path / "kit"
-    kit.mkdir()
-    downloads = []
+    stocked = []
 
-    def record_download(url, sha256, dest, cache):
-        downloads.append((dest.name, cache))
+    def record_stock(kit, clone, work, arches, downloads, place_k3s):
+        stocked.append((arches, downloads))
 
     cases = partial_fake(Cases, tools_cache=seed, work=tmp_path / "work")
-    case.stock_pins(cases, case.SCRIPT.read_text(), kit, record_download)
+    case.stock_kit(cases, tmp_path / "clone", kit, record_stock)
 
     assert (kit / "tools-cache" / digest).read_bytes() == b"binary"
-    assert {name for name, _ in downloads} == set(
-        case.kit_pins(case.SCRIPT.read_text())
-    )
-    assert {cache for _, cache in downloads} == {seed}
+    assert stocked == [(("amd64",), seed)]
 
 
 def test_each_online_case_mounts_the_seed_and_no_offline_case_does(tmp_path):

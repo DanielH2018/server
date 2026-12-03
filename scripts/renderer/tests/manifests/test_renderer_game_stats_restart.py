@@ -2,7 +2,7 @@
 
 Each game's pod runs a script from a ConfigMap the role renders with `lookup('file')`. The
 script imports `stats_lib`, so the ConfigMap must carry both keys, and an edit to either file
-must move the `checksum/restart` of every pod that loads it. The render is a real placeholder
+must move the pod's `checksum/restart`. The render is a real placeholder
 render of game-stats as a flux-owned tag, made once per module. The edits are applied to that
 render's ConfigMaps and re-hashed with `restart_values`, the function the renderer stamps from.
 
@@ -31,7 +31,6 @@ FILES = K8S_ROLES / TAG / "files"
 LIB = "stats_lib.py"
 # Each game's pod, the ConfigMap it mounts, and the entry script its command runs.
 GAMES = {
-    "terraria-stats": ("terraria-stats-script", "stats.py"),
     "valheim-stats": ("valheim-stats-script", "valheim_stats.py"),
 }
 KINDS = frozenset({"ConfigMap", "Secret"})
@@ -154,12 +153,12 @@ def test_each_config_map_carries_the_script_its_pod_runs_and_its_imports(rendere
 
 
 def test_a_config_map_without_stats_lib_is_flagged(rendered):
-    data = dict(_objects(rendered)[("ConfigMap", "terraria-stats-script")]["data"])
+    data = dict(_objects(rendered)[("ConfigMap", "valheim-stats-script")]["data"])
     del data[LIB]
-    assert local_imports_missing("stats.py", data) == {LIB}
+    assert local_imports_missing("valheim_stats.py", data) == {LIB}
 
 
-def test_both_pods_carry_the_restart_checksum_the_renderer_derives(rendered):
+def test_each_pod_carries_the_restart_checksum_the_renderer_derives(rendered):
     stamped = {
         obj["metadata"]["name"]: _pod(obj)["metadata"]["annotations"].get(
             RESTART_ANNOTATION
@@ -171,25 +170,22 @@ def test_both_pods_carry_the_restart_checksum_the_renderer_derives(rendered):
     assert set(stamped) == set(GAMES) and all(stamped.values())
 
 
-def test_a_stats_lib_edit_moves_both_pods_checksums(rendered):
-    # fact: k8s/roles/game-stats/CLAUDE.md#Editing
+def test_a_stats_lib_edit_moves_each_pods_checksum(rendered):
     before, after = _values(rendered), _values(_with_edit(rendered, LIB))
     assert all(after[pod] != before[pod] for pod in GAMES)
 
 
 @pytest.mark.parametrize("pod", sorted(GAMES))
-def test_an_entry_script_edit_moves_only_its_own_pods_checksum(rendered, pod):
+def test_an_entry_script_edit_moves_its_pods_checksum(rendered, pod):
     before = _values(rendered)
     after = _values(_with_edit(rendered, GAMES[pod][1]))
     assert after[pod] != before[pod]
-    assert all(after[other] == before[other] for other in GAMES if other != pod)
 
 
 def test_a_pod_that_does_not_mount_its_config_map_keeps_its_checksum_on_an_edit(
     rendered,
 ):
     """The red case: the edit tests above go red once a pod stops naming its ConfigMap."""
-    detached = _detached(rendered, "terraria-stats")
+    detached = _detached(rendered, "valheim-stats")
     before, after = _values(detached), _values(_with_edit(detached, LIB))
-    assert after.get("terraria-stats") == before.get("terraria-stats")
-    assert after["valheim-stats"] != before["valheim-stats"]
+    assert after.get("valheim-stats") == before.get("valheim-stats")

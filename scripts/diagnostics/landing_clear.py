@@ -43,7 +43,7 @@ import sys
 from collections.abc import Callable
 from subprocess import CompletedProcess
 
-from deploy_tools import forge
+from deploy_tools import forge_state
 from diagnostics.probe_lib.landing_blockers import blockers, ci_state
 from diagnostics.probe_lib.promote_state import LIVE_PROMOTE_READS
 from lib.cli_help import ArgumentParser, refuse_help_under_describe
@@ -78,7 +78,7 @@ def _master_ci_run(
     """
     proc = run_gh(
         "api",
-        f"repos/{forge.REPOSITORY}/actions/workflows/ci.yml/runs?branch=master&per_page=1",
+        f"repos/{forge_state.REPOSITORY}/actions/workflows/ci.yml/runs?branch=master&per_page=1",
         check=False,
         timeout=READ_TIMEOUT_S,
     )

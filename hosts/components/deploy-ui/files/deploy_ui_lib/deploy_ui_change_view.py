@@ -50,7 +50,8 @@ class ChangeView:
         prs: `App.open_prs`, the cached open PR list.
         land_status: `App.land_status`, the cached `land.sh --status` read.
         landing_index: `App._landing_index`, the landing logs the daemon may read by name.
-        titles: the PR titles `App` has fetched, read and never fetched here.
+        titles: the PR titles `App` has fetched.
+        fetch_title: `App._pr_title`, which reads one PR's title and adds it to `titles`.
         now: the clock.
     """
 
@@ -62,11 +63,12 @@ class ChangeView:
         land_status: Callable[[], states.Status],
         landing_index: Callable[[], dict[str, Path]],
         titles: dict[str, str],
+        fetch_title: Callable[[str], str],
         now: Callable[[], float],
     ) -> None:
         self.cfg, self._out, self._prs, self._index = config, out, prs, landing_index
         self._status = land_status
-        self._titles, self.now = titles, now
+        self._titles, self._fetch_title, self.now = titles, fetch_title, now
         # Each branch an open PR was seen on: the merge drops the PR from `gh pr list`.
         self._branch_prs: dict[str, str] = {}
         self._board_lock = threading.Lock()
@@ -97,9 +99,15 @@ class ChangeView:
             self._titles,
             now,
         )
+        # One lookup a read, so a GitHub outage costs each poll one timeout, not one a row.
+        untitled = next((n for n, r in enumerate(rows) if r.pr and not r.title), None)
+        if untitled is not None:
+            row = rows[untitled]
+            rows[untitled] = dataclasses.replace(row, title=self._fetch_title(row.pr))
         return {
             "changes": [dataclasses.asdict(r) for r in rows],
             "stages": [str(s) for s in Stage],
+            "hosts": [self.cfg.hostname, *self.cfg.fanout_remotes],
             "prs_unavailable": prs_unavailable,
             "landings_unavailable": found.unavailable,
             "landings_lagging": found.lagging,

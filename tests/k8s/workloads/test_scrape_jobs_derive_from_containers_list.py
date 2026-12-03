@@ -26,7 +26,6 @@ _DERIVED = {
     "speedtest",
     "pihole",
     "loki-homelab",
-    "terraria-stats",
     "valheim-stats",
     "nut",
     "monitor-bridge",

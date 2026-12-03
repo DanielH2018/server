@@ -64,10 +64,10 @@ def step_seconds(days: float) -> int:
     return max(MIN_STEP_S, math.ceil(days * 86400 / MAX_POINTS))
 
 
-def range_url(base: str, days: float, now: float) -> str:
-    """The `query_range` URL for QUERY over the `days` before epoch `now`."""
+def range_url(base: str, days: float, now: float, query: str = QUERY) -> str:
+    """The `query_range` URL for `query` over the `days` before epoch `now`, at `step_seconds`."""
     params = {
-        "query": QUERY,
+        "query": query,
         "start": f"{now - days * 86400:.0f}",
         "end": f"{now:.0f}",
         "step": f"{step_seconds(days)}s",

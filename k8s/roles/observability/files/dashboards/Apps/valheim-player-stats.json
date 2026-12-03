@@ -52,7 +52,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
-      "description": "All-time, across every player. Valheim's console emits deaths; Terraria's does not, so this panel has no counterpart on the Terraria board.",
+      "description": "All-time, across every player. Valheim's console emits deaths.",
       "fieldConfig": {
         "defaults": {
           "color": {

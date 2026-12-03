@@ -56,7 +56,7 @@ SERVICE_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "image-builder",
         ),
     ),
-    ("Games", ("terraria", "valheim", "game-stats")),
+    ("Games", ("valheim", "game-stats")),
     (
         "Storage & backup",
         ("longhorn-ui", "pi-peer-backup", "dri-device-plugin"),

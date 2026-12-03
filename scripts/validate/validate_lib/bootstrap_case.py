@@ -74,21 +74,19 @@ import re
 import shutil
 import subprocess
 import sys
-import tarfile
 import time
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 
-from validate.host_packages import fetch_tools
+from validate import bootstrap_kit
 from validate.validate_lib.bootstrap_plan import (
     INSTALL_REFUSED as INSTALL_REFUSED,
     K3S_VERIFIED as K3S_VERIFIED,
-    SCRIPT,
+    SCRIPT as SCRIPT,
     SEED_DIR,
     UNCHECKED as UNCHECKED,
     Planned,
-    kit_pins,
     plan,
     red_kit as red_kit,
     script_value,
@@ -107,11 +105,9 @@ from validate.validate_lib.host_container import (
     expect,
 )
 from validate.validate_lib.host_container import uid_problems
-from validate.validate_lib.host_fixtures import run_logged
 from validate.validate_lib.scratch_clones import ANCHOR_ACCEPTS, red_clone
 from validate.validate_lib.scratch_clones import fixture_clone, scratch_clone
 
-import homelab_tool_fetch
 
 APT_CALLS = "/var/log/bootstrap-case-apt.calls"
 APT_SHIM = f"""#!/bin/sh
@@ -173,27 +169,6 @@ def apt_problems(host: str, calls: str, stdout: str) -> list[str]:
     return problems + simulation_problems(host, stdout)
 
 
-def _download(
-    url: str,
-    sha256: str,
-    dest: Path,
-    cache: Path,
-    opener: Callable[..., object] | None = None,
-    sleep: Callable[[float], None] = time.sleep,
-) -> None:
-    """Copy the file `url` names to `dest`, through the tool fetch's retry window.
-
-    Raises:
-        CaseFailed: The download stayed unavailable, or its digest differs from `sha256`.
-    """
-    pin = {"url": url, "sha256": sha256}
-    try:
-        path = homelab_tool_fetch.download_tool(pin, cache, opener, sleep)
-    except homelab_tool_fetch.Failure as exc:
-        raise CaseFailed(str(exc)) from exc
-    shutil.copyfile(path, dest)
-
-
 def install_apt_shim(c: Container) -> None:
     """Put APT_SHIM ahead of the real apt-get, and stand-in swapon and dig commands on PATH.
 
@@ -218,98 +193,31 @@ def seed_kit(cases: CaseRun, kit: Path) -> Path:
     return cases.tools_cache
 
 
-def stock_pins(
-    cases: CaseRun,
-    script: str,
-    kit: Path,
-    download: Callable[[str, str, Path, Path], None] = _download,
-) -> None:
-    """Put each file the script pins into the kit, reading the job's tools cache first."""
-    downloads = seed_kit(cases, kit)
-    for name, (url, sha256) in kit_pins(script).items():
-        download(url, sha256, kit / name, downloads)
+def stand_in_k3s(script: str, kit: Path, arch: str, _downloads: Path) -> None:
+    """Put a stand-in k3s answering `--version` at the pin, and its checksum list, in the kit.
 
-
-def stock_kit(cases: CaseRun, clone: Path, kit: Path) -> Path:
-    """The break-glass kit for amd64, as `docs/recovery/break-glass.md`, item 8, lists it."""
-    shutil.rmtree(kit, ignore_errors=True)
-    kit.mkdir(parents=True)
-    script = SCRIPT.read_text()
-    stock_pins(cases, script, kit)
-    # The script checks k3s against the kit's checksum list, so a stand-in answering `--version` at
-    # the pin stands for the 70 MB binary.
+    The script checks k3s against the kit's checksum list, so the stand-in stands for the 70 MB
+    binary.
+    """
     k3s = f'#!/bin/sh\necho "k3s version {script_value(script, "K3S_VERSION")}"\n'
     (kit / "k3s").write_text(k3s)
     (kit / "k3s").chmod(0o755)
     digest = hashlib.sha256(k3s.encode()).hexdigest()
-    (kit / "sha256sum-amd64.txt").write_text(f"{digest}  k3s\n")
-    # The clone's own render, so the cache holds exactly the pins the script's render reads.
-    tools = cases.work / "bootstrap-render"
-    shutil.rmtree(tools, ignore_errors=True)
-    run_logged(
-        [sys.executable, "scripts/validate/host_packages.py", "render"]
-        + ["--tree", ".", "--out", str(tools)],
-        cwd=clone,
-        check=True,
-        stdout=subprocess.DEVNULL,
-    )
-    problems = fetch_tools(tools, kit / "tools-cache")
-    expect(not problems, "; ".join(problems))
-    # uv's cache and interpreter, filled by the pinned uv the script itself runs.
-    uv_name = next(name for name in kit_pins(script) if name.startswith("uv-"))
-    with tarfile.open(kit / uv_name) as archive:
-        member = next(m for m in archive.getmembers() if m.name.endswith("/uv"))
-        archive.extract(member, cases.work / "bootstrap-uv", filter="data")
-    stock_uv_cache(cases, clone, kit, str(cases.work / "bootstrap-uv" / member.name))
-    return kit
+    (kit / f"sha256sum-{arch}.txt").write_text(f"{digest}  k3s\n")
 
 
-def stock_uv_cache(
+def stock_kit(
     cases: CaseRun,
     clone: Path,
     kit: Path,
-    uv: str,
-    run: Callable[..., object] = run_logged,
-) -> None:
-    """Fill the kit's uv cache and interpreter with what the script's `uv run --offline` reads.
-
-    The sync skips the lint group, as the script's own `uv run` does, so no lint tool's GitHub
-    release download sits in the bootstrap cases.
-    """
-    pin_file = clone / "estate/vars.yml"
-    found = re.search(
-        r'^host_python_version: "(.*)"$', pin_file.read_text(), re.MULTILINE
-    )
-    expect(
-        found is not None, f"the clone's {pin_file.name} sets no host_python_version"
-    )
-    python = found[1] if found else ""
-    env = {k: v for k, v in os.environ.items() if not k.startswith("UV_")}
-    env.pop("VIRTUAL_ENV", None)
-    # A venv left from an earlier run would satisfy the sync with nothing written to the cache.
-    shutil.rmtree(cases.work / "bootstrap-venv", ignore_errors=True)
-    env |= {
-        "UV_CACHE_DIR": str(kit / "uv-cache"),
-        "UV_PYTHON_INSTALL_DIR": str(kit / "uv-python"),
-        "UV_PYTHON_BIN_DIR": str(cases.work / "bootstrap-uv-bin"),
-        "UV_PROJECT_ENVIRONMENT": str(cases.work / "bootstrap-venv"),
-    }
-    run([uv, "python", "install", python], env=env, check=True)
-    run(
-        [
-            uv,
-            "sync",
-            "--frozen",
-            "--no-group",
-            "lint",
-            "--python",
-            python,
-            "--no-python-downloads",
-        ],
-        cwd=clone,
-        env=env,
-        check=True,
-    )
+    stock: Callable[..., None] = bootstrap_kit.stock,
+) -> Path:
+    """The break-glass kit for amd64, as `docs/recovery/break-glass.md`, item 8, lists it."""
+    shutil.rmtree(kit, ignore_errors=True)
+    kit.mkdir(parents=True)
+    downloads = seed_kit(cases, kit)
+    stock(kit, clone, cases.work, ("amd64",), downloads, stand_in_k3s)
+    return kit
 
 
 def stock_seed(kit: Path, seed: Path) -> Path:
