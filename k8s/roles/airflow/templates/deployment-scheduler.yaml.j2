@@ -13,7 +13,7 @@ metadata:
 spec:
 {# One scheduler and one migrator: a rolling update would run two against one schema. #}
 {{ spec_shell('Recreate') }}
-  replicas: 1
+  replicas: 0
   selector:
     matchLabels:
       app: airflow-scheduler
