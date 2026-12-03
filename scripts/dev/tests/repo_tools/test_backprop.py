@@ -125,3 +125,32 @@ def test_a_ruling_whose_title_names_the_service_silences_an_alert_its_body_names
     )
     action = backprop.decide(_gap(service="daniel-pi"), [ruling])
     assert (action.kind, action.issue) == ("skip", ruling)
+
+
+def _own(closed="2026-11-20", outcome="fixed"):
+    return Issue(7, f"FooDown (svc){backprop.TITLE_SUFFIX}", outcome, closed)
+
+
+def test_a_fix_is_confirmed_once_a_whole_window_after_it_stayed_under_budget():
+    held = backprop.fixes_to_confirm([_own()], _cleared("FooDown", 4), NOW, STEP)
+    assert [(h.issue.number, h.episodes, h.budget) for h in held] == [(7, 4, 5)]
+
+
+def test_a_fix_is_not_judged_before_a_whole_window_has_passed():
+    assert backprop.fixes_to_confirm([_own(closed="2026-11-28")], [], NOW, STEP) == []
+
+
+def test_a_fix_whose_alert_reached_its_budget_again_is_not_confirmed():
+    assert backprop.fixes_to_confirm([_own()], _cleared("FooDown", 5), NOW, STEP) == []
+
+
+def test_a_fix_is_not_confirmed_while_its_alert_fires_or_for_a_finding_a_person_titled():
+    live = [_ep("FooDown", NOW - 600, NOW - 30)]
+    assert backprop.fixes_to_confirm([_own()], live, NOW, STEP) == []
+    human = Issue(8, "FooDown fired often", "fixed", "2026-11-20")
+    assert backprop.fixes_to_confirm([human], [], NOW, STEP) == []
+
+
+def test_the_held_comment_opens_with_the_marker_the_next_run_looks_for():
+    held = backprop.fixes_to_confirm([_own()], [], NOW, STEP)
+    assert backprop.held_comment(held[0], NOW).startswith(backprop.HELD_MARKER)
