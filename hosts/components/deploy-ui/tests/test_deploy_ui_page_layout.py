@@ -50,3 +50,19 @@ def test_a_queue_row_shows_how_far_through_the_stages_its_landing_is_is_clean():
     assert f"stage 2 of {len(stages)}" in live
     assert live.count('class="done"') == 1 and live.count('class="now"') == 1
     assert 'class="dead"' in dead and unstaged == ""
+
+
+def test_a_minimized_queue_row_and_pipeline_stay_minimized_until_expanded_is_clean():
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    rows = [_row("1", "turn"), _row("2", "waiting", 1)]
+    body = json.dumps(_inflight(rows) | {"locks_watched": ["a.lock"]})
+    opened, shut, pruned = page_eval(
+        f"(lastInflight=null, [queue({body}),"
+        f" (setFolds(['pr:2','pipeline','sec-prs'],true), queue({body})),"
+        f" (setFolds(['pr:9'],true), inflight({body}), [...folded])])"
+    )
+    assert 'class="mini"' not in opened and 'class="pipe"' in opened
+    assert "toggleFold('pr:1')" in opened and "minimize all" in opened
+    assert shut.count('<tr class="mini">') == 1 and 'class="pipe"' not in shut
+    assert "show the pipeline" in shut
+    assert sorted(pruned) == ["pipeline", "pr:2", "sec-prs"]
