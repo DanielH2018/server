@@ -445,12 +445,12 @@ def build_tools(f: Fakes) -> tuple[Tools, list]:
             return turn.SshLock(answer, release)
         return release if answer else None
 
-    def fresh_landing(primary, argv, turn_fd=None, parent=""):
+    def fresh_landing(primary, argv, turn_fd=None, parent="", pr_lock=None):
         calls.append(
             (
                 "fresh_landing",
                 (primary, argv),
-                {"turn_fd": turn_fd, "parent": parent},
+                {"turn_fd": turn_fd, "parent": parent, "pr_lock": pr_lock},
             )
         )
         if f.fresh_fails:

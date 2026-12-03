@@ -24,7 +24,10 @@ write its record into a file another user's landing created.
 (`Held.pass_on`), so the caller reads a refusal in the foreground. A fork inherits no thread,
 so the detached landing starts its own heartbeat (`Held.for_fork`). A landing that runs
 another `land.sh` for its own PR, from a fresh checkout (`fresh.py`), names the PR in
-`HELD_ENV`, and that child takes no lock.
+`HELD_ENV`, and that child takes no lock of its own. When the parent holds the lock over ssh,
+the child inherits the session's stdin pipe, named in `fresh.PR_LOCK_FD_ENV`, and adopts the
+lock (`_adopted`). The parent goes on writing the heartbeat and keeps its record. The child
+reads whether the session ended before its merge, and takes the lock again itself.
 
 The lock is not a safety gate. A landing that cannot reach `TURN_HOST` or open the file goes
 on without it. A lock held over ssh ends early when its ssh session does, such as when the
@@ -43,6 +46,7 @@ import inspect
 import json
 import os
 import pwd
+import stat
 import subprocess
 import sys
 from collections.abc import Callable
@@ -52,6 +56,7 @@ from pathlib import Path
 from lib.exit_codes import LAND_GAVE_UP
 
 from deploy_tools.land_lib import turn
+from deploy_tools.land_lib.fresh import PR_LOCK_FD_ENV
 from deploy_tools.land_lib.landing import Landing
 from deploy_tools.land_lib.outcome import Cause, Verdict, say
 from deploy_tools.land_lib.serial_lock import (
@@ -184,6 +189,8 @@ class _Taken:
         drop: closes this process's copies of the lock, which a fork goes on holding.
         beat: starts a heartbeat in the calling process and returns the call that stops it.
         lost: whether the lock has ended unasked, because its ssh session ended.
+        session: the ssh session's stdin pipe, which a child landing adopts; None for a lock
+            held on this host.
     """
 
     keep: tuple[int, ...]
@@ -192,6 +199,7 @@ class _Taken:
     drop: Callable[[], None]
     beat: Callable[[], Callable[[], None]]
     lost: Callable[[], bool]
+    session: int | None = None
 
 
 def _nothing() -> None:
@@ -285,6 +293,15 @@ class Held:
     def lost(self) -> bool:
         """Whether the lock has ended unasked: its ssh session ended (`turn.session_ended`)."""
         return self._taken.lost()
+
+    @property
+    def session(self) -> int | None:
+        """The descriptor a child landing of this PR inherits to adopt the lock (`_adopted`).
+
+        None for a lock held on this host, which no session can lose, and for one this landing
+        went on without.
+        """
+        return self._taken.session
 
     def take_back(self) -> Holder | None:
         """End the lock whose session ended (`lost`), and take it again.
@@ -380,7 +397,51 @@ def _take_over_ssh(path: Path, beat: float) -> _Taken | str:
         drop,
         lambda: turn.start_heartbeat(stdin, beat),
         lambda: turn.session_ended(fd),
+        fd,
     )
+
+
+def _adopted(fd: int) -> _Taken:
+    """The lock a parent landing holds through the session whose stdin pipe `fd` writes into.
+
+    The parent writes the heartbeat and its record, so this writes neither. Ending it closes
+    only this process's copy of the pipe.
+    """
+
+    def close() -> None:
+        os.close(fd)
+
+    return _Taken(
+        (fd,),
+        lambda _: None,
+        close,
+        close,
+        lambda: _nothing,
+        lambda: turn.session_ended(fd),
+        fd,
+    )
+
+
+def _inherited_session() -> int | None:
+    """The parent's session pipe this landing inherited (`PR_LOCK_FD_ENV`), or None.
+
+    It removes the variable, so no landing this one starts reads a descriptor it never got.
+    """
+    named = os.environ.pop(PR_LOCK_FD_ENV, "")
+    if not named:
+        return None
+    try:
+        fd = int(named)
+        if stat.S_ISFIFO(os.fstat(fd).st_mode):
+            return fd
+    except OSError, ValueError:
+        pass
+    print(
+        f"land: {PR_LOCK_FD_ENV}={named} names no pipe; this landing cannot read whether "
+        "its parent's PR lock ended",
+        file=sys.stderr,
+    )
+    return None
 
 
 def take(
@@ -396,12 +457,10 @@ def take(
         beat: the seconds between heartbeats of a lock held over ssh; a test shortens it.
 
     Returns:
-        The lock, or the landing that holds it. None when this landing goes on without the
-        lock: an ancestor landing of this process holds it (`HELD_ENV`), or it cannot be
-        opened.
+        The lock, or the landing that holds it. When an ancestor landing of this process
+        holds it (`HELD_ENV`), the lock that landing passed down (`_adopted`), or None when it
+        passed none. None too when the lock cannot be opened: this landing goes on without it.
     """
-    if os.environ.get(HELD_ENV) == pr:
-        return None
     moved = os.environ.get(TURN_DIR_ENV)
     path = (Path(moved) if moved else directory) / lock_name(pr)
 
@@ -410,6 +469,9 @@ def take(
             return _take_here(path)
         return _take_over_ssh(path, beat)
 
+    if os.environ.get(HELD_ENV) == pr:
+        session = _inherited_session()
+        return None if session is None else Held(pr, hostname, _adopted(session), grab)
     try:
         got = grab()
     except (OSError, subprocess.SubprocessError) as exc:
