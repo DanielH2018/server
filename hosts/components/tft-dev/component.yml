@@ -1,0 +1,13 @@
+# The always-on TFT dev page on daniel-box, the host half of tft-dev.local. CLAUDE.md beside this
+# file holds the rules.
+files:
+  - {src: templates/homelab-tft-dev.service.j2, dst: /usr/lib/systemd/system/homelab-tft-dev.service, activate: "try-restart:homelab-tft-dev.service"}
+enable:
+  homelab-tft-dev.service: multi-user.target
+# No authentication, so the port admits the cluster only: the pod CIDR and both node IPs (flannel
+# masquerades). Never lan_subnet, which would put the page in front of Authelia rather than behind it.
+ufw:
+  rules:
+    - {id: tft-dev-pods, spec: "allow from {{ k3s_pod_cidr }} to any port {{ tft_dev_port }} proto tcp"}
+    - {id: tft-dev-daniel-box, spec: "allow from {{ server_ip }} to any port {{ tft_dev_port }} proto tcp"}
+    - {id: tft-dev-daniel-server, spec: "allow from {{ hosts['daniel-server'].server_ip }} to any port {{ tft_dev_port }} proto tcp"}

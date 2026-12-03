@@ -1,0 +1,3 @@
+tft_dev_port: 8766
+# The operator's checkout of DanielH2018/tft-assistant; the page shows the files it holds.
+tft_dev_checkout: "/home/{{ sys_user }}/tft-assistant"

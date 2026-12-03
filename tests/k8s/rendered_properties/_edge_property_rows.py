@@ -210,18 +210,18 @@ def _bridge_offence(role: str, route: dict) -> str | None:
     return f"match does not admit {allowed}, daniel-server's own address"
 
 
-def _deploy_ui_endpoints(role: str, tpl: str, doc: dict):
-    if role == "deploy-ui" and doc.get("kind") == "EndpointSlice":
+def _host_route_endpoints(role: str, tpl: str, doc: dict):
+    if doc.get("kind") == "EndpointSlice" and doc["metadata"]["name"] == f"{role}-host":
         yield doc["metadata"]["name"], doc
 
 
-def _deploy_ui_endpoint_offence(role: str, doc: dict) -> str | None:
+def _host_route_endpoint_offence(role: str, doc: dict) -> str | None:
     addresses = [a for e in doc.get("endpoints", []) for a in e.get("addresses", [])]
     if addresses == [_host_ip("daniel-box")]:
         return None
     return (
         f"addresses are {addresses}, not daniel-box's {_host_ip('daniel-box')}, where "
-        "deploy-ui.service listens"
+        f"the {role} daemon listens"
     )
 
 
@@ -407,21 +407,22 @@ EDGE_PROPERTIES = (
         must_find=_BRIDGE_ROUTES,
     ),
     Property(
-        name="deploy-ui-endpoint-is-daniel-box",
+        name="host-route-endpoint-is-daniel-box",
         reason=(
-            "deploy-ui's EndpointSlice names the host running deploy-ui.service through "
-            "k8s_node_client_ip, which derives from daniel-box's server_ip through hostvars "
-            "(#4063). A lost hostvars entry renders the address `None`, and the slice still "
-            "parses. The row compares against daniel-box's own host_vars literal."
+            "A host-backed route's EndpointSlice (k8s/templates/host-service.yml.j2) names the "
+            "host running its daemon through k8s_node_client_ip, which derives from "
+            "daniel-box's server_ip through hostvars (#4063). A lost hostvars entry renders the "
+            "address `None`, and the slice still parses. The row compares against daniel-box's "
+            "own host_vars literal."
         ),
-        select=_deploy_ui_endpoints,
-        offence=_deploy_ui_endpoint_offence,
+        select=_host_route_endpoints,
+        offence=_host_route_endpoint_offence,
         red=("deploy-ui", {"endpoints": [{"addresses": ["None"]}]}),
         green=(
             "deploy-ui",
             {"endpoints": [{"addresses": [_host_ip("daniel-box")]}]},
         ),
         more_red=(("deploy-ui", {"endpoints": [{"addresses": ["10.0.0.1"]}]}),),
-        must_find=frozenset({"deploy-ui-host"}),
+        must_find=frozenset({"deploy-ui-host", "tft-dev-host"}),
     ),
 )

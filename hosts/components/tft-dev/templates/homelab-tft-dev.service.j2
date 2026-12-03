@@ -1,0 +1,23 @@
+# Shipped by the tft-dev component.
+[Unit]
+Description=TFT dev page (tft-dev.local) — the checkout's page files around the live snapshots
+After=network-online.target
+Wants=network-online.target
+# No checkout, no page: the unit is skipped rather than restarting for ever.
+ConditionPathExists={{ tft_dev_checkout }}/pyproject.toml
+
+[Service]
+Type=simple
+User={{ sys_user }}
+WorkingDirectory={{ tft_dev_checkout }}
+Environment=PATH=/home/{{ sys_user }}/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=KUBECONFIG=/home/{{ sys_user }}/.kube/config
+# The host resolves no cluster name, so the read-only kubectl looks up the Service's address.
+ExecStart=/bin/sh -c 'exec /usr/bin/uv run tft dev --host {{ server_ip }} --port {{ tft_dev_port }} --source "http://$$(kubectl -n {{ k8s_namespace }} get service tft-assistant -o jsonpath={.spec.clusterIP}):8080"'
+Restart=on-failure
+RestartSec=5
+SyslogLevel=notice
+SyslogIdentifier=tft-dev
+
+[Install]
+WantedBy=multi-user.target

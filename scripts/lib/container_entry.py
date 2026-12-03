@@ -71,6 +71,7 @@ _SERVICE_FIELDS: dict[str, Any] = {
     "udp_port": (int | None, None),
     "service_port_name": (str | None, None),
     "service_extra_ports": (_MAPPINGS, None),
+    "host_backed": (bool | None, None),
     "hostname": (str | None, None),
     "extra_hostnames": (_STRINGS, None),
     "public_route": (bool | None, None),
