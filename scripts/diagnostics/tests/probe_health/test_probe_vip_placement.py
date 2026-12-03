@@ -16,6 +16,7 @@ lists, and a probe over an empty list reports "all zero are fine" — the
 
 from diagnostics.probe_lib import vip_placement as ph
 from lib.exit_codes import PROBE_UNREADABLE
+from lib.json_types import JsonObject
 
 
 def _svc(name, etp="Local", ip="10.0.0.240", type_="LoadBalancer", selector=None):
@@ -49,7 +50,7 @@ def _slice(service_name, node, ready=True):
     }
 
 
-def _node(name):
+def _node(name) -> JsonObject:
     return {"metadata": {"name": name, "labels": {"kubernetes.io/hostname": name}}}
 
 
@@ -126,7 +127,7 @@ def test_an_unpinned_advertisement_announces_from_every_node():
 
 def test_a_hostname_pinned_advertisement_resolves_to_that_node():
     nodes = [_node("daniel-box"), _node("daniel-server")]
-    advert = {
+    advert: JsonObject = {
         "spec": {
             "nodeSelectors": [{"matchLabels": {"kubernetes.io/hostname": "daniel-box"}}]
         }
@@ -136,7 +137,7 @@ def test_a_hostname_pinned_advertisement_resolves_to_that_node():
 
 def test_a_selector_matching_nothing_resolves_to_nothing():
     """Which the formatter turns into INCONCLUSIVE, not a silent all-stranded FAIL."""
-    advert = {
+    advert: JsonObject = {
         "spec": {"nodeSelectors": [{"matchLabels": {"kubernetes.io/hostname": "gone"}}]}
     }
     assert ph.announcing_nodes([advert], [_node("daniel-box")]) == set()

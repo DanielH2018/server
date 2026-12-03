@@ -107,9 +107,10 @@ Let's Encrypt cert, point at the origin IP with the host as SNI:
 observability's `CertExpiringSoon` rule).
 """
 
+import argparse
 import shlex
 import sys
-
+from collections.abc import Callable
 
 # Use `core.<name>` for anything tests monkeypatch: a `from core import` binds a snapshot the patch
 # never reaches.
@@ -133,7 +134,7 @@ from lib.exit_messages import verdict_line
 from lib.kubectl import WrongCluster, kubectl_argv, nodes_args
 
 
-def verdict_path(ns):
+def verdict_path(ns: argparse.Namespace) -> str | None:
     """The subcommand path a `PROBE-VERDICT:` line names for `ns`, or None for no line.
 
     None for a subcommand that judges nothing, and for `--dry-run` and `--json`, whose stdout
@@ -150,7 +151,11 @@ def verdict_path(ns):
     return ns.cmd
 
 
-def main(argv=None, *, plan=plan):
+def main(
+    argv: list[str] | None = None,
+    *,
+    plan: Callable[[list[str]], list[list[str]]] = plan,
+) -> int:
     """Parse argv, run the matching subcommand, and return its exit code.
 
     A verdict subcommand's output ends with one `PROBE-VERDICT: <ok|fail|skip|unreadable> (...)`
@@ -194,7 +199,7 @@ def main(argv=None, *, plan=plan):
     return rc
 
 
-def _routed(name, *args, **kwargs) -> int:
+def _routed(name: str, *args: object, **kwargs: object) -> int:
     """Run the callable registered for `name`, which must have one, and return its exit code."""
     func = REGISTRY.get(name).func
     if func is None:
@@ -202,7 +207,11 @@ def _routed(name, *args, **kwargs) -> int:
     return func(*args, **kwargs)
 
 
-def _dispatch(ns, argv, plan):
+def _dispatch(
+    ns: argparse.Namespace,
+    argv: list[str],
+    plan: Callable[[list[str]], list[list[str]]],
+) -> int:
     """Run the subcommand `ns` names and return its exit code.
 
     `health` and the handler-table subcommands answer directly from an API or from

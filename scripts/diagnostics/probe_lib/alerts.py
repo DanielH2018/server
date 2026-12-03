@@ -15,11 +15,14 @@ they never reach `ALERTS`, and Alertmanager keeps no history. `probe.py monitors
 ones firing now.
 """
 
+import argparse
 import json
 import math
 import re
 from collections import defaultdict
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
+from typing import TypedDict
 from urllib.parse import urlencode
 
 import sys as _sys
@@ -29,7 +32,9 @@ import sys as _sys
 # never reaches.
 from diagnostics.probe_lib import core, metrics, pi_plane
 from diagnostics.probe_lib.core import PI_HOST, prom_endpoint
+from diagnostics.probe_lib.health_alerts import series_labels, to_float
 from lib.exit_codes import PROBE_UNREADABLE
+from lib.json_types import JsonObject, as_list, as_object, as_object_list
 from lib.progress import count_line
 
 QUERY = 'ALERTS{alertstate="firing",alertname!="Watchdog"}'
@@ -44,12 +49,22 @@ _JOB_NAME_RE = re.compile(r"^\s*-\s*job_name:\s*(\S+)")
 _PI_PORTS_MARKER = "hosts['daniel-pi']"
 
 
-def step_seconds(days):
+class Episode(TypedDict):
+    alertname: str
+    service: str
+    severity: str
+    shadow: bool
+    first_s: float
+    last_s: float
+    samples: int
+
+
+def step_seconds(days: float) -> int:
     """The query step for a `days` window: MIN_STEP_S, widened to stay under MAX_POINTS."""
     return max(MIN_STEP_S, math.ceil(days * 86400 / MAX_POINTS))
 
 
-def range_url(base, days, now):
+def range_url(base: str, days: float, now: float) -> str:
     """The `query_range` URL for QUERY over the `days` before epoch `now`."""
     params = {
         "query": QUERY,
@@ -60,7 +75,7 @@ def range_url(base, days, now):
     return f"{base}/api/v1/query_range?" + urlencode(params)
 
 
-def pi_alert_jobs(text):
+def pi_alert_jobs(text: str) -> set[str]:
     """The scrape jobs in prometheus.yaml.j2 `text` whose targets are on daniel-pi."""
     jobs, pending = set(pi_plane.declared_pi_job_names(text)), None
     for line in text.splitlines():
@@ -72,7 +87,9 @@ def pi_alert_jobs(text):
     return jobs
 
 
-def keep_series(labels, check, pi_jobs):
+def keep_series(
+    labels: Mapping[str, str], check: str | None, pi_jobs: set[str] | None
+) -> bool:
     """Whether `--check` and `--pi` admit an alert series with `labels`. Pure.
 
     `check` is a substring of the alert name or its `service`; `pi_jobs` is None without
@@ -89,7 +106,9 @@ def keep_series(labels, check, pi_jobs):
     return True
 
 
-def alert_episodes(result, step_s, gap_s=None):
+def alert_episodes(
+    result: Sequence[JsonObject], step_s: float, gap_s: float | None = None
+) -> list[Episode]:
     """Collapse a `query_range` matrix into firing episodes, newest-ending first. Pure.
 
     `result` is the response's `data.result`. Series that share an alert name, `service`,
@@ -100,19 +119,22 @@ def alert_episodes(result, step_s, gap_s=None):
     severity, shadow, first_s, last_s, samples}.
     """
     gap = gap_s if gap_s is not None else step_s * _GAP_STEPS
-    merged = defaultdict(set)
+    merged: defaultdict[tuple[str, str, str, bool], set[float]] = defaultdict(set)
     for series in result:
-        labels = series.get("metric") or {}
+        labels = series_labels(series)
         key = (
             labels.get("alertname", "?"),
             labels.get("service", "?"),
             labels.get("severity", "?"),
             labels.get("shadow") == "true",
         )
-        merged[key].update(float(t) for t, _ in series.get("values") or [])
-    episodes = []
+        merged[key].update(
+            to_float(as_list(sample, "sample")[0])
+            for sample in as_list(series.get("values") or [], "values")
+        )
+    episodes: list[Episode] = []
     for (alertname, service, severity, shadow), times in merged.items():
-        ep = None
+        ep: Episode | None = None
         for t in sorted(times):
             if ep is not None and t - ep["last_s"] <= gap:
                 ep["last_s"] = t
@@ -132,7 +154,7 @@ def alert_episodes(result, step_s, gap_s=None):
     return episodes
 
 
-def history_shortfall_warning(days, held_s):
+def history_shortfall_warning(days: float, held_s: float | None) -> str | None:
     """The stderr line for a `days` window longer than the `held_s` seconds Prometheus holds.
 
     None when the history covers the window, or when `held_s` is None because the span could
@@ -148,17 +170,17 @@ def history_shortfall_warning(days, held_s):
     )
 
 
-def _fmt_utc(s):
+def _fmt_utc(s: float) -> str:
     return datetime.fromtimestamp(s, UTC).strftime("%Y-%m-%d %H:%M")
 
 
-def _fmt_utc_end(first_s, last_s):
+def _fmt_utc_end(first_s: float, last_s: float) -> str:
     """The episode's end, dropping the date when it matches the start's."""
     start, end = _fmt_utc(first_s), _fmt_utc(last_s)
     return end[11:] if end[:10] == start[:10] else end
 
 
-def _fmt_duration(secs, step_s):
+def _fmt_duration(secs: float, step_s: float) -> str:
     if secs < step_s:
         return "1 step"
     if secs < 3600:
@@ -168,14 +190,20 @@ def _fmt_duration(secs, step_s):
     return f"{secs / 86400:.1f}d"
 
 
-def _episode_row(e, name, width, step_s):
+def _episode_row(e: Episode, name: str, width: int, step_s: float) -> str:
     span = f"{_fmt_utc(e['first_s'])} -> {_fmt_utc_end(e['first_s'], e['last_s'])}"
     dur = _fmt_duration(e["last_s"] - e["first_s"], step_s)
     tag = " shadow" if e["shadow"] else ""
     return f"{span:<36} {dur:>6}  {name:<{width}}  {e['severity']}{tag}"
 
 
-def format_alert_episodes(episodes, days, step_s, now, show_all=False):
+def format_alert_episodes(
+    episodes: Sequence[Episode],
+    days: float,
+    step_s: float,
+    now: float,
+    show_all: bool = False,
+) -> str:
     """A count line, then one row per `service/alertname`, still-firing ones first. Pure.
 
     A row carries the alert's episode count and total firing time. An alert is still firing
@@ -185,7 +213,7 @@ def format_alert_episodes(episodes, days, step_s, now, show_all=False):
     """
     if not episodes:
         return f"no firing alerts in the last {days:g}d"
-    groups = defaultdict(list)
+    groups: defaultdict[str, list[Episode]] = defaultdict(list)
     for e in episodes:
         groups[f"{e['service']}/{e['alertname']}"].append(e)
     newest = {name: max(e["last_s"] for e in eps) for name, eps in groups.items()}
@@ -221,7 +249,7 @@ def format_alert_episodes(episodes, days, step_s, now, show_all=False):
     return "\n".join([head + "; --all to list every episode", "", *rows])
 
 
-def run_alerts(ns, now=None):
+def run_alerts(ns: argparse.Namespace, now: float | None = None) -> int:
     """Read `ALERTS` over `--days` and print its firing episodes.
 
     Exit 0 whenever the history was read, whatever it holds; PROBE_UNREADABLE when it was not.
@@ -232,7 +260,7 @@ def run_alerts(ns, now=None):
     if ns.dry_run:
         return core.print_dry_run(url, resolve=pin)
     try:
-        data = core.fetch_parsed(url, resolve=pin)
+        data = as_object(core.fetch_parsed(url, resolve=pin), "ALERTS response")
     except core.Unreadable:
         return PROBE_UNREADABLE  # Unreadable printed its own message
     if data.get("status") != "success":
@@ -242,10 +270,11 @@ def run_alerts(ns, now=None):
     pi_jobs = (
         pi_alert_jobs(pi_plane.PROMETHEUS_TEMPLATE_PATH.read_text()) if ns.pi else None
     )
+    payload = as_object(data.get("data") or {}, "ALERTS data")
     result = [
         s
-        for s in data.get("data", {}).get("result", [])
-        if keep_series(s.get("metric") or {}, ns.check, pi_jobs)
+        for s in as_object_list(payload.get("result") or [], "ALERTS result")
+        if keep_series(series_labels(s), ns.check, pi_jobs)
     ]
     step_s = step_seconds(ns.days)
     gap_s = None if ns.gap_min is None else ns.gap_min * 60

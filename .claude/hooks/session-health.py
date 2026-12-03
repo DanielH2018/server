@@ -57,6 +57,17 @@ import json
 import os
 import subprocess
 import sys
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Sequence
+
+    from _hook_common import HookEvent
+    from dev.fanout_lib.coordinators import Project
+    from lib.worktrees import Worktree
+
+    type Runner = Callable[[list[str], int], subprocess.CompletedProcess[str]]
+    type GitRunner = Callable[..., subprocess.CompletedProcess[str]]
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -66,14 +77,14 @@ try:
     from _hook_common import primary_checkout, read_payload, tagged
 except ImportError, SyntaxError:
 
-    def tagged(hook, text):
+    def tagged(hook: str, text: str) -> str:
         return f"[{hook}] {text}"
 
     # Without the payload the banner prints on both open and compaction.
-    def read_payload():
+    def read_payload() -> None:
         return None
 
-    def primary_checkout():
+    def primary_checkout() -> None:
         return None
 
 
@@ -87,15 +98,17 @@ except (ImportError, SyntaxError) as exc:
     HOOKLIB_IMPORT_ERROR = f"{type(exc).__name__}: {exc}"
     service_lines = None
 
-    def remote_fanout_lines(*_args, **_kwargs):
+    def remote_fanout_lines(*_args, **_kwargs) -> list[str]:
         return [f"  ⚠ hooklib is broken: {HOOKLIB_IMPORT_ERROR}"]
 
-    def stale_worktree_lines(*_args, **_kwargs):
+    def stale_worktree_lines(*_args, **_kwargs) -> list[str]:
         return []
 
     # One after another, with no deadline: the banner is what this file must keep, and a
     # serial run that the harness may kill still prints whatever finished first.
-    def run_sections(probes, _deadline):
+    def run_sections(
+        probes: list[tuple[str, Callable[[], list[str]]]], _deadline: float
+    ) -> list[list[str]]:
         out = []
         for _name, probe in probes:
             try:
@@ -104,7 +117,9 @@ except (ImportError, SyntaxError) as exc:
                 out.append([])
         return out
 
-    def keep_where(items, check, _deadline):
+    def keep_where[T](
+        items: list[T], check: Callable[[T], bool], _deadline: float
+    ) -> list[T]:
         return [item for item in items if check(item)]
 
 
@@ -115,7 +130,7 @@ PRIMARY_DIRTY_LIMIT = 8
 PRIMARY_STATUS_ARGV = ("--no-optional-locks", "status", "--porcelain")
 
 
-def dirty_primary_lines(porcelain, path):
+def dirty_primary_lines(porcelain: str, path: str) -> list[str]:
     """One banner line naming what makes the primary checkout dirty, or [].
 
     `homelab-checkout-sync` refuses to fast-forward while `git status --porcelain` on the
@@ -146,7 +161,10 @@ def dirty_primary_lines(porcelain, path):
     ]
 
 
-def dirty_primary_problems(primary=None, status=None):
+def dirty_primary_problems(
+    primary: Callable[[], str | None] | None = None,
+    status: Callable[[str], str] | None = None,
+) -> list[str]:
     """The primary-checkout banner lines, as one list.
 
     The seams are parameters rather than patched attributes so the tests can drive this
@@ -171,7 +189,7 @@ def dirty_primary_problems(primary=None, status=None):
 
     if status is None:
 
-        def status(path):
+        def status(path: str) -> str:
             return git(*PRIMARY_STATUS_ARGV, cwd=path, check=False, timeout=5).stdout
 
     try:
@@ -183,21 +201,21 @@ def dirty_primary_problems(primary=None, status=None):
         return []
 
 
-def _run(cmd, timeout):
+def _run(cmd: list[str], timeout: float) -> subprocess.CompletedProcess[str]:
     """Run cmd in the repo dir, capturing output. Raises on timeout/missing binary."""
     return subprocess.run(
         cmd, capture_output=True, text=True, timeout=timeout, cwd=REPO, check=False
     )
 
 
-def target_problems():
+def target_problems() -> list[str]:
     """hooklib's scrape-target lines, bound to this file's `_run` and REPO."""
     if service_lines is None:
         return []
     return service_lines.target_problems(_run, REPO)
 
 
-def master_moved_problems(git=None):
+def master_moved_problems(git: GitRunner | None = None) -> list[str]:
     """One line when origin/master moved on a file this branch also changes, else [].
 
     Being behind alone prints nothing: every fresh worktree falls behind within minutes, and
@@ -274,7 +292,7 @@ def master_moved_problems(git=None):
 SHARED_FILES_NAMED = 3
 
 
-def _changed_files(git, revisions):
+def _changed_files(git: GitRunner, revisions: str) -> set[str]:
     """The paths `git diff --name-only <revisions>` names, as a set; raises on a failed read."""
     res = git("diff", "--name-only", revisions, cwd=REPO, check=False, timeout=5)
     if res.returncode != 0:
@@ -293,7 +311,7 @@ LOCK_CHECK_DEADLINE_S = 2
 SESSIONS_COMMAND = "uv run python .claude/hooks/session-health.py --sessions"
 
 
-def changed_paths(cwd, run):
+def changed_paths(cwd: str, run: Runner) -> set[str]:
     """The paths a worktree's branch changed against origin/master, plus its dirty paths."""
     committed = run(
         ["git", "-C", cwd, "diff", "--name-only", "origin/master...HEAD"], 5
@@ -315,8 +333,13 @@ def changed_paths(cwd, run):
 
 
 def other_live_sessions(
-    cwd, *, run=None, git_dirty=None, deadline=SESSION_SCAN_DEADLINE_S, show_all=False
-):
+    cwd: str,
+    *,
+    run: Runner | None = None,
+    git_dirty: Callable[..., bool] | None = None,
+    deadline: float = SESSION_SCAN_DEADLINE_S,
+    show_all: bool = False,
+) -> list[str]:
     """Lines describing the other Claude sessions working this repo right now.
 
     Derived from git and /proc rather than from anything a session declares, so it cannot
@@ -346,7 +369,7 @@ def other_live_sessions(
         # Fail open: a SessionStart banner must never block a session from starting.
         return [f"  ⚠ other-session detection is broken: {exc}"]
 
-    def describe(tree):
+    def describe(tree: Worktree) -> list[str]:
         paths = sorted(changed_paths(tree.path, run))
         # `check=False` so a tree that vanished mid-scan reads as not dirty; untracked files count.
         try:
@@ -364,7 +387,7 @@ def other_live_sessions(
             shown += " (+ uncommitted)"
         return [f"  • {name_of(tree)} — {shown}"]
 
-    def name_of(tree):
+    def name_of(tree: Worktree) -> str:
         return with_label(tree.branch or os.path.basename(tree.path), tree.path)
 
     locked = [
@@ -403,7 +426,7 @@ def other_live_sessions(
     return lines
 
 
-def unlabelled_worktree_lines(cwd, *, run=None):
+def unlabelled_worktree_lines(cwd: str, *, run: Runner | None = None) -> list[str]:
     """A prompt to label this session's worktree when Claude Code named it and nothing has.
 
     A Remote Control session starts in `bridge-<sessionId>` before it knows its task, so the
@@ -435,7 +458,11 @@ TOTAL_DEADLINE_S = 10
 PROBE = "uv run python scripts/diagnostics/probe.py"
 
 
-def format_banner(targets=(), parked=(), master_moved=()):
+def format_banner(
+    targets: Sequence[str] = (),
+    parked: Sequence[str] = (),
+    master_moved: Sequence[str] = (),
+) -> list[str]:
     """Render the problem sections as the banner's lines ([] => print nothing).
 
     The parked-checkout lines come before the branch line, because "this branch is behind
@@ -465,12 +492,12 @@ def format_banner(targets=(), parked=(), master_moved=()):
 BANNER_BUDGET_BYTES = 2000
 
 
-def _tag_first(lines):
+def _tag_first(lines: list[str]) -> list[str]:
     """`lines` with the `[session-health] ` tag on the first, so each message names its hook."""
     return [tagged("session-health", lines[0]), *lines[1:]] if lines else []
 
 
-def fit_to_budget(lines, budget=BANNER_BUDGET_BYTES):
+def fit_to_budget(lines: list[str], budget: int = BANNER_BUDGET_BYTES) -> list[str]:
     """The leading `lines` that fit in `budget` bytes, then one line counting the rest."""
     if sum(len(line.encode()) + 1 for line in lines) <= budget:
         return lines
@@ -488,16 +515,16 @@ def fit_to_budget(lines, budget=BANNER_BUDGET_BYTES):
 
 def main(
     *,
-    read_payload=read_payload,
-    target_problems=target_problems,
-    master_moved_problems=master_moved_problems,
-    dirty_primary_problems=dirty_primary_problems,
-    other_live_sessions=other_live_sessions,
-    unlabelled_worktree_lines=unlabelled_worktree_lines,
-    stale_worktree_lines=stale_worktree_lines,
-    remote_fanout_lines=remote_fanout_lines,
-    deadline=TOTAL_DEADLINE_S,
-):
+    read_payload: Callable[[], HookEvent | None] = read_payload,
+    target_problems: Callable[[], list[str]] = target_problems,
+    master_moved_problems: Callable[[], list[str]] = master_moved_problems,
+    dirty_primary_problems: Callable[[], list[str]] = dirty_primary_problems,
+    other_live_sessions: Callable[[str], list[str]] = other_live_sessions,
+    unlabelled_worktree_lines: Callable[[str], list[str]] = unlabelled_worktree_lines,
+    stale_worktree_lines: Callable[[str], list[str]] = stale_worktree_lines,
+    remote_fanout_lines: Callable[[], list[str]] = remote_fanout_lines,
+    deadline: float = TOTAL_DEADLINE_S,
+) -> int:
     """Print the SessionStart health banner for a genuine session open, then exit 0.
 
     Prints nothing for a mid-session compaction. Combines Prometheus-target, parked-checkout and
@@ -567,7 +594,7 @@ def main(
     return 0
 
 
-def print_hook_output(context, operator):
+def print_hook_output(context: list[str], operator: list[str]) -> None:
     """Print SessionStart's JSON form, or nothing when both line lists are empty."""
     if not context and not operator:
         return
@@ -580,7 +607,9 @@ def print_hook_output(context, operator):
     sys.stdout.flush()
 
 
-def dead_project_lines(projects=None):
+def dead_project_lines(
+    projects: Callable[[], Sequence[Project]] | None = None,
+) -> list[str]:
     """A line per coordinator project with no live session, naming the batches that wait on it.
 
     `scripts/dev/fanout_lib/coordinators.py:projects` is the read, and the server lander
@@ -595,7 +624,9 @@ def dead_project_lines(projects=None):
         return [f"  ⚠ coordinator-project detection is broken: {exc}"]
 
 
-def print_all_sessions(dead_project_lines=dead_project_lines):
+def print_all_sessions(
+    dead_project_lines: Callable[[], list[str]] = dead_project_lines,
+) -> int:
     """Print every other live session with its changed paths, for `--sessions`.
 
     Then the coordinator projects no session holds, which the list above leaves out.

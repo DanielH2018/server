@@ -45,7 +45,10 @@ import subprocess
 import sys
 import tempfile
 import traceback
+from collections.abc import Callable, Generator
 from pathlib import Path
+from types import FrameType
+from typing import Never
 
 from lib.cli_help import ArgumentParser
 
@@ -183,7 +186,7 @@ def _module_name(script: str) -> str:
 
 
 @contextlib.contextmanager
-def _timeout(seconds: int):
+def _timeout(seconds: int) -> Generator[None]:
     """Raise `TimeoutError` after `seconds`. A no-op off the main thread.
 
     Replaces `subprocess.run(timeout=...)`, which went away with the subprocess. It is
@@ -192,7 +195,7 @@ def _timeout(seconds: int):
     its lifetime -- rather than costing one stale page.
     """
 
-    def fire(_signum, _frame):
+    def fire(_signum: int, _frame: FrameType | None) -> Never:
         raise TimeoutError(f"generator exceeded {seconds}s")
 
     try:
@@ -210,7 +213,9 @@ def _timeout(seconds: int):
         signal.signal(signal.SIGALRM, previous)
 
 
-def guarded(script: str, invoke, timeout: int = GENERATOR_TIMEOUT) -> int:
+def guarded(
+    script: str, invoke: Callable[[], int | None], timeout: int = GENERATOR_TIMEOUT
+) -> int:
     """Call `invoke` under the timeout, converting any failure into an exit code.
 
     This is the whole of the failure policy now that the generators share a process.

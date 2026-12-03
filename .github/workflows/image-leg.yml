@@ -64,6 +64,7 @@ on:
       - "scripts/lib/host_modules.py"
       - "scripts/lib/inventory_lists.py"
       - "scripts/lib/jinja_comments.py"
+      - "scripts/lib/json_types.py"
       - "scripts/lib/k8s_conditions.py"
       - "scripts/lib/k8s_context.py"
       - "scripts/lib/k8s_lookups.py"

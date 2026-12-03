@@ -24,6 +24,7 @@ from deploy_tools.land_lib import (
     land_status,
     turn,
 )
+from deploy_tools.land_lib.core import queue_machine
 from deploy_tools.land_lib.core.landing_state import State
 from deploy_tools.land_lib.outcome import HINTS, NEXT_LABELS, Next, Verdict
 from deploy_tools.land_lib.transitions import CHECKS, Transitions
@@ -255,7 +256,7 @@ def test_the_newest_record_of_a_pr_wins_and_a_verdict_leaves_the_queue_is_flagge
     )
     (records / "80.1000.state").write_text("{not json")
     _landing(
-        records, "90", "daniel-server", [(State.QUEUED, NOW - 3 * land_status.WINDOW_S)]
+        records, "90", "daniel-server", [(State.QUEUED, NOW - 3 * line.RECORD_KEPT_S)]
     )
     assert [(r["pr"], r["since"]) for r in _rows(lock_dir)] == [("70", NOW - 100)]
     writer.end("settled")
@@ -328,19 +329,45 @@ def test_turn_locks_name_the_serial_holder_and_count_the_slots_is_clean(lock_dir
     # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
     hold(serial_lock.SERIAL_NAME, serial_lock.lock_name("321"), *slots.SLOT_NAMES[:2])
     (lock_dir / serial_lock.HOLDER_NAME).write_text("321\n")
-    assert asdict(land_status.turn_locks(lock_dir, [])) == {
+    assert asdict(land_status.turn_locks(lock_dir, [], NOW)) == {
         "turn_held": False,
         "serial": {"held": True, "pr": "321"},
         "slots": {"used": 2, "of": len(slots.SLOT_NAMES)},
         "next": {"held": False, "pr": ""},
         "batch": None,
+        "jobs": None,
     }
+
+
+def _jobs_written(records, count: str, at: float) -> dict:
+    """The `turn.jobs` read after a landing wrote `count` beside the line at epoch `at`."""
+    line.here(records)("jobs", count)
+    os.utime(records / f"jobs.{os.getuid()}", (at, at))
+    return _printed(records.parent)["turn"]["jobs"]
+
+
+def test_the_ci_jobs_in_flight_are_the_newest_count_against_the_cap_is_clean(records):
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    assert _jobs_written(records, "13", NOW - 30) == {
+        "running": 13,
+        "of": queue_machine.JOB_CAP,
+        "read_at": NOW - 30,
+        "stale": False,
+    }
+
+
+def test_a_ci_jobs_count_older_than_the_lines_freshness_reads_stale_is_flagged(
+    records,
+):
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    got = _jobs_written(records, "13", NOW - line.FRESH_S - 1)
+    assert (got["running"], got["stale"]) == (13, True)
 
 
 def test_a_serial_holder_whose_landing_is_gone_names_no_pr_is_flagged(lock_dir, hold):
     hold(turn.LOCK.name, serial_lock.SERIAL_NAME)
     (lock_dir / serial_lock.HOLDER_NAME).write_text("321\n")
-    got = asdict(land_status.turn_locks(lock_dir, []))
+    got = asdict(land_status.turn_locks(lock_dir, [], NOW))
     assert (got["turn_held"], got["serial"]) == (True, {"held": True, "pr": ""})
 
 
@@ -380,7 +407,7 @@ def test_ended_landings_come_newest_first_with_their_verdicts_is_clean(
     for pr, verdict, ended in (
         ("1", "settled", NOW - 60),
         ("2", "unhealthy", NOW - 30),
-        ("3", "settled", NOW - land_status.WINDOW_S - 1),
+        ("3", "settled", NOW - line.RECORD_KEPT_S - 1),
     ):
         _landing(records, pr, "daniel-box", [(State.QUEUED, ended - 10)])
         writer = Transitions(pr, _Tools("daniel-box", line.here(records), ended))

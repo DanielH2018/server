@@ -21,7 +21,7 @@ ENTRIES = {
             "metrics": [{"job": "app-metrics", "port": 9100}],
             "backup_claims": ["app-data"],
             "weekly_backup_claims": {"app-weekly": 3},
-            "no_backup_claims": ["app-cache"],
+            "no_backup_claims": {"app-cache": "a rebuildable cache"},
             "r2_backup_claims": ["app-r2"],
         }
     ]

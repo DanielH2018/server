@@ -20,6 +20,9 @@ renderer runs. `lib.guard_jinja_env` registers each so a `ValueError` reaches th
 `FilterError` prefixed with the filter's name.
 """
 
+from collections.abc import Collection, Mapping, Sequence
+from typing import Any
+
 from lib.container_entry import SERVICE_TIERS
 
 # `home-critical` is what the house and SSO stop working without, and the set the daily R2 backup
@@ -35,11 +38,13 @@ NEVER_SHED = frozenset(
 )
 
 
-def _known():
+def _known() -> str:
     return ", ".join([*SERVICE_TIERS, *TIER_GROUPS])
 
 
-def tier_entries(containers_list, tier):
+def tier_entries[E: Mapping[str, Any]](
+    containers_list: Sequence[E] | None, tier: str
+) -> list[E]:
     """The entries of `containers_list` whose `tier` is in `tier`, in list order.
 
     `containers_list` is `parse_containers_list`'s result, so every entry's tier is known.
@@ -56,7 +61,10 @@ def tier_entries(containers_list, tier):
     return [entry for entry in containers_list or [] if entry.get("tier") in wanted]
 
 
-def shed_entries(containers_list, never_shed=NEVER_SHED):
+def shed_entries[E: Mapping[str, Any]](
+    containers_list: Sequence[E] | None,
+    never_shed: Collection[str] = NEVER_SHED,
+) -> list[E]:
     """The entries of `containers_list` that are in no tier, in list order.
 
     These are the workloads to scale down when one node is lost, so that every tier in
@@ -74,7 +82,9 @@ def shed_entries(containers_list, never_shed=NEVER_SHED):
     ]
 
 
-def in_service_tier(containers_list, name, tier):
+def in_service_tier(
+    containers_list: Sequence[Mapping[str, Any]] | None, name: str, tier: str
+) -> bool:
     """Whether the `containers_list` entry `name` is in `tier`.
 
     `tier` is one of `SERVICE_TIERS` or a group name from `TIER_GROUPS`.
@@ -87,7 +97,9 @@ def in_service_tier(containers_list, name, tier):
     return any(entry["name"] == name for entry in tier_entries(containers_list, tier))
 
 
-def tier_priority_class(containers_list, name):
+def tier_priority_class(
+    containers_list: Sequence[Mapping[str, Any]] | None, name: str
+) -> str:
     """The PriorityClass the `containers_list` entry `name` runs at, from its `tier`.
 
     Raises ValueError when no entry is named `name`, or when it declares no tier: a template

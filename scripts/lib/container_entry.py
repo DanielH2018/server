@@ -86,7 +86,7 @@ _SERVICE_FIELDS: dict[str, Any] = {
     "netpol_fences": (_MAPPINGS, None),
     "netpol_role_owned": (bool | None, None),
     "backup_claims": (_STRINGS, None),
-    "no_backup_claims": (_STRINGS, None),
+    "no_backup_claims": (dict[str, _NAME] | None, None),
     "r2_backup_claims": (_STRINGS, None),
     "weekly_backup_claims": (dict[str, int] | None, None),
 }
@@ -136,7 +136,7 @@ for _dumper in (yaml.SafeDumper, getattr(yaml, "CSafeDumper", None)):
 
 
 def parse_containers_list(
-    raw, key: str = "containers_list"
+    raw: object, key: str = "containers_list"
 ) -> tuple[ContainerEntry, ...]:
     """`raw`'s entries as `ContainerEntry` values, in list order. A null list reads as empty.
 

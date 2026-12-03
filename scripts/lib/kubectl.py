@@ -34,11 +34,11 @@ import json
 import os
 import shutil
 import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from lib.json_types import JsonObject
+from lib.json_types import JsonObject, JsonValue, object_or_empty
 
 # ── which cluster a kubectl serves ──────────────────────────────────────────────────────────
 #
@@ -76,13 +76,16 @@ class WrongCluster(RuntimeError):
     """
 
 
-def node_names(nodes_doc) -> list:
+def node_names(nodes_doc: Mapping[str, object] | None) -> list[JsonValue]:
     """The node names in a `kubectl get nodes -o json` document."""
-    items = (nodes_doc or {}).get("items") or []
-    return [(item.get("metadata") or {}).get("name") for item in items]
+    items = (nodes_doc or {}).get("items")
+    return [
+        object_or_empty(object_or_empty(item).get("metadata")).get("name")
+        for item in (items if isinstance(items, list) else [])
+    ]
 
 
-def cluster_of(names) -> str | None:
+def cluster_of(names: Iterable[object] | None) -> str | None:
     """Which cluster a node-name list belongs to, or None when no name is recognised.
 
     Membership, not equality: a node added to either cluster must not turn the answer into

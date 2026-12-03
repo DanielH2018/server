@@ -59,6 +59,9 @@ class Use(NamedTuple):
     refused: bool
 
 
+type Ancestors = list[tuple[nodes.Node, str]]
+
+
 class Alias(NamedTuple):
     """How a use reached its key through a name, rather than naming the key itself.
 
@@ -370,7 +373,7 @@ def _template_lookup(node: nodes.Node) -> tuple[str | None] | None:
 
 
 def embed_of(
-    node: nodes.Node, ancestors, macros: set[str], policy: Policy
+    node: nodes.Node, ancestors: Ancestors, macros: set[str], policy: Policy
 ) -> Embed | None:
     """The embed `node` is, judged with the forms its output passes through, or None."""
     if isinstance(node, nodes.Include):

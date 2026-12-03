@@ -2,7 +2,7 @@
 # Renovate's k8s-defaults manager tracks this pin. Keep the tag alongside a digest
 # (`repo:tag@sha256:...`) if you pin by digest — a bare `repo@sha256:...` freezes the image
 # with no update signal at all.
-vault_mcp_k8s_livesync_cli_image: ghcr.io/vrtmrz/livesync-cli:1.0.52-cli@sha256:cf9c28ca544e5e84e8825185a81032559c5503ad812c6cd66be4a714bca78a4f
+vault_mcp_k8s_livesync_cli_image: ghcr.io/vrtmrz/livesync-cli:1.0.53-cli@sha256:d409e7cc857d5714f8b13a897217b3c487dc149c8cea1671b0dc307d97ecb7b3
 vault_mcp_k8s_image: "{{ k8s_registry_pull_host }}/vault-mcp:{{ k8s_built_image_tags.get('vault-mcp', 'latest') }}"
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
@@ -47,9 +47,12 @@ vault_mcp_k8s_storage_class: longhorn-nobackup
 k8s_claims:
   - name: vault-mcp-vault
     storage_class: "{{ vault_mcp_k8s_storage_class }}"
+    no_backup_reason: >-
+      rebuilds from livesync's CouchDB, and holds the decrypted vault a backup would put on B2
     size: 2Gi
   - name: vault-mcp-db
     storage_class: "{{ vault_mcp_k8s_storage_class }}"
+    no_backup_reason: rebuilds from livesync's CouchDB
     size: 2Gi
 
 # The plugin settings livesync-cli reads, minus the two secrets the init container adds.

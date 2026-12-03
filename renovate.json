@@ -1457,6 +1457,17 @@
       "automerge": false
     },
     {
+      "description": "No minor or major update for the OpenTelemetry collector. 0.166.0 turns on the exporter.prometheus.DisableResourceToTelemetryConversion gate, which rejects the `resource_to_telemetry_conversion` key in k8s/roles/observability/templates/collector.yaml.j2, so the DaemonSet crash-loops. Remove this rule in the PR that moves the exporter to `resource_constant_labels`.",
+      "matchPackageNames": [
+        "otel/opentelemetry-collector-contrib"
+      ],
+      "matchUpdateTypes": [
+        "major",
+        "minor"
+      ],
+      "enabled": false
+    },
+    {
       "description": "Turn `pinDigests` back on for the k8s-images and Pi Compose managers' container pins (#3281), because Renovate's regex custom manager ships `pinDigests: false`. groupSlug and group.commitMessageTopic are load-bearing: the built-in `pinDigest` config would put eight services on one branch. POSITION is load-bearing: this rule must stay LAST. It sets neither automerge nor groupName.",
       "matchManagers": [
         "custom.regex"

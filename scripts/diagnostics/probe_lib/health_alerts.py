@@ -30,19 +30,46 @@ the one muting a gated alert, and its failure prints a note rather than changing
 """
 
 import time
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Callable
 
 # `probe_lib` is a namespace package under `scripts/`, as in health.py.
 
 
 from diagnostics.probe_lib import alertmanager_api, core
 from diagnostics.probe_lib.obs_api import prom_query_url
+from lib.json_types import JsonObject, JsonValue, as_list, as_object, as_object_list
 from lib.k8s_conditions import ConditionStatus, parse_conditions
 
+type SeriesKey = frozenset[tuple[str, str]]
+type Query = Callable[[str], list[JsonObject]]
 
-def note_selector(tag):
+
+def series_labels(series: JsonObject) -> dict[str, str]:
+    """The `metric` labels of an instant-query or range-query series."""
+    metric = as_object(series.get("metric") or {}, "series metric")
+    return {k: str(v) for k, v in metric.items()}
+
+
+def to_float(value: JsonValue) -> float:
+    """`value` as a float, or `ValueError` when it is not a number or a numeric string."""
+    if isinstance(value, str | int | float):
+        return float(value)
+    raise ValueError(f"expected a number, got {type(value).__name__}")
+
+
+def sample_raw(series: JsonObject) -> JsonValue:
+    """The value half of an instant-query series' `[timestamp, value]` pair."""
+    return as_list(series["value"], "series value")[1]
+
+
+def sample_value(series: JsonObject) -> float:
+    """The value of an instant-query series, as a float."""
+    return to_float(sample_raw(series))
+
+
+def note_selector(tag: str) -> str:
     """Every firing alert of `tag` the gate may name, gated or only noted."""
     return (
         f'ALERTS{{alertstate="firing",service="{tag}",shadow!="true",'
@@ -50,7 +77,7 @@ def note_selector(tag):
     )
 
 
-def gated_selectors(tag):
+def gated_selectors(tag: str) -> tuple[str, str]:
     """The two selectors whose union is C7's gated set for `tag`."""
     base = note_selector(tag)[:-1]
     return (base + ',severity="critical"}', base + ',verify="true"}')
@@ -93,16 +120,21 @@ class RetryWindow:
         start: the clock reading the span opens at.
     """
 
-    def __init__(self, cutoff_s, clock=time.monotonic, start=None):
+    def __init__(
+        self,
+        cutoff_s: float,
+        clock: Callable[[], float] = time.monotonic,
+        start: float | None = None,
+    ) -> None:
         self.cutoff_s = cutoff_s
         self.clock = clock
         self.start = clock() if start is None else start
 
-    def allows(self, delay):
+    def allows(self, delay: float) -> bool:
         """True when a sleep of `delay` seconds from now ends inside the window."""
         return self.clock() - self.start + delay <= self.cutoff_s
 
-    def remaining(self):
+    def remaining(self) -> float:
         """The seconds left before the window closes, never below 0."""
         return max(0.0, self.cutoff_s - (self.clock() - self.start))
 
@@ -111,7 +143,13 @@ PROCESS_WINDOW = RetryWindow(RETRY_CUTOFF_S)
 PROCESS_DEADLINE = RetryWindow(PROBE_TIMEOUT_S - READ_MARGIN_S)
 
 
-def _get_json(url, resolve, get, sleep, window):
+def _get_json(
+    url: str,
+    resolve: str | None,
+    get: Callable[..., tuple[int, str]],
+    sleep: Callable[[float], None],
+    window: RetryWindow,
+) -> JsonValue:
     """The parsed body of a GET on `url`, re-sent after a 429 while `window` allows.
 
     Raises:
@@ -129,7 +167,14 @@ def _get_json(url, resolve, get, sleep, window):
     return core.parse_json(url, body)
 
 
-def prom_query(promql, endpoint=None, fetch=None, get=None, sleep=None, window=None):
+def prom_query(
+    promql: str,
+    endpoint: Callable[[], tuple[str, str | None]] | None = None,
+    fetch: Callable[..., JsonValue] | None = None,
+    get: Callable[..., tuple[int, str]] | None = None,
+    sleep: Callable[[float], None] | None = None,
+    window: RetryWindow | None = None,
+) -> list[JsonObject]:
     """The `result` list of one instant query.
 
     Args:
@@ -161,7 +206,8 @@ def prom_query(promql, endpoint=None, fetch=None, get=None, sleep=None, window=N
         )
     if not isinstance(data, dict) or data.get("status") != "success":
         raise core.Unreadable(f"Prometheus refused {promql}: {str(data)[:300]}")
-    return (data.get("data") or {}).get("result") or []
+    payload = as_object(data.get("data") or {}, "Prometheus data")
+    return as_object_list(payload.get("result") or [], "Prometheus result")
 
 
 @dataclass(frozen=True)
@@ -174,10 +220,10 @@ class PromTools:
     `DEFAULT_PROM` sets `PROCESS_DEADLINE`.
     """
 
-    query: Callable[[str], list] = prom_query
+    query: Query = prom_query
     sleep: Callable[[float], None] = time.sleep
     clock: Callable[[], float] = time.time
-    silences: Callable[[str], list] | None = None
+    silences: Callable[[str], list[JsonValue]] | None = None
     deadline: RetryWindow | None = None
 
 
@@ -186,35 +232,37 @@ DEFAULT_PROM = PromTools(
 )
 
 
-def _bounded(wait_s, tools):
+def _bounded(wait_s: float, tools: PromTools) -> float:
     """`wait_s`, cut to what is left of `tools.deadline`."""
     if tools.deadline is None:
         return wait_s
     return min(wait_s, tools.deadline.remaining())
 
 
-def _labels(series, drop=("__name__",)):
-    return {k: v for k, v in (series.get("metric") or {}).items() if k not in drop}
+def _labels(
+    series: JsonObject, drop: tuple[str, ...] = ("__name__",)
+) -> dict[str, str]:
+    return {k: v for k, v in series_labels(series).items() if k not in drop}
 
 
-def _key(series):
+def _key(series: JsonObject) -> SeriesKey:
     # ALERTS_FOR_STATE carries every label ALERTS does except `alertstate`.
     return frozenset(_labels(series, ("__name__", "alertstate")).items())
 
 
-def _name(series):
+def _name(series: JsonObject) -> str:
     labels = _labels(series)
     return f"{labels.get('alertname', '?')}{{severity={labels.get('severity', '?')}}}"
 
 
-def _when(ts):
+def _when(ts: float) -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(ts))
 
 
 CONTENT_LABEL = "content_digest"
 
 
-def flux_reference(tag, query):
+def flux_reference(tag: str, query: Query) -> float | None:
     """When `tag`'s Kustomization first reported its current content, or None with no series.
 
     It is the time after which a firing alert of `tag` counts against this deploy (C7). With
@@ -241,18 +289,19 @@ def flux_reference(tag, query):
         f"min(min_over_time(timestamp({selector})[{FLUX_LOOKBACK}:1m]) "
         f"and on({on}) {selector})"
     )
-    return float(rows[0]["value"][1]) if rows else None
+    return sample_value(rows[0]) if rows else None
 
 
-def judge_alerts(tag, reference, query):
+def judge_alerts(
+    tag: str, reference: float | None, query: Query
+) -> tuple[list[str], list[str]]:
     """(failing lines, note lines) for the firing alerts of `tag` against `reference`."""
-    gated = {}
+    gated: dict[SeriesKey, JsonObject] = {}
     for selector in gated_selectors(tag):
         for series in query(selector):
             gated[_key(series)] = series
     activations = {
-        _key(s): float(s["value"][1])
-        for s in query(f'ALERTS_FOR_STATE{{service="{tag}"}}')
+        _key(s): sample_value(s) for s in query(f'ALERTS_FOR_STATE{{service="{tag}"}}')
     }
     since = "no reference time" if reference is None else f"after {_when(reference)}"
     failing, notes = (
@@ -273,7 +322,7 @@ def judge_alerts(tag, reference, query):
             continue
         if prom_start is None:
             rows = query('process_start_time_seconds{job="prometheus"}')
-            prom_start = float(rows[0]["value"][1]) if rows else float("nan")
+            prom_start = sample_value(rows[0]) if rows else float("nan")
         if active <= prom_start + RESTART_SLACK_S:
             failing.append(
                 f"  {_name(series)} firing, active since Prometheus started at "
@@ -290,7 +339,7 @@ def judge_alerts(tag, reference, query):
 PROBE_JOB = "blackbox-ingress"
 
 
-def unprobed_route(tag, query):
+def unprobed_route(tag: str, query: Query) -> tuple[list[str], list[str]]:
     """(failing lines, note lines) for a routed `tag` with no `probe_success` series.
 
     The blackbox job's static labels reach its `up` series, so `up{service="<tag>"}` exists
@@ -318,7 +367,9 @@ def unprobed_route(tag, query):
     ]
 
 
-def judge_probes(tag, reference, tools):
+def judge_probes(
+    tag: str, reference: float, tools: PromTools
+) -> tuple[list[str], list[str]]:
     """(failing lines, note lines) for `tag`'s ingress probes, waiting for a fresh sample.
 
     `reference` is when the rollout completed. A sample at or before it may be the old pod's
@@ -334,7 +385,7 @@ def judge_probes(tag, reference, tools):
             tools.sleep(min(POLL_S, deadline - tools.clock()))
             continue
         stamps = {
-            _key(s): float(s["value"][1]) for s in tools.query(f"timestamp({selector})")
+            _key(s): sample_value(s) for s in tools.query(f"timestamp({selector})")
         }
         stale = [k for k in values if stamps.get(k, 0.0) <= reference]
         if not stale:
@@ -350,13 +401,19 @@ def judge_probes(tag, reference, tools):
     for k, s in values.items():
         line = (
             f"  probe {dict(k).get('instance', '?')} reads probe_success "
-            f"{s['value'][1]} at {_when(stamps[k])}"
+            f"{sample_raw(s)} at {_when(stamps[k])}"
         )
-        (notes if float(s["value"][1]) == 1 else failing).append(line)
+        (notes if sample_value(s) == 1 else failing).append(line)
     return failing, notes
 
 
-def gate(tag, reference, probe_reference, has_route, tools=DEFAULT_PROM):
+def gate(
+    tag: str,
+    reference: float | None,
+    probe_reference: float,
+    has_route: bool,
+    tools: PromTools = DEFAULT_PROM,
+) -> tuple[int, list[str]]:
     """(exit code, lines) for the alert plane of `tag`.
 
     Args:
@@ -372,7 +429,7 @@ def gate(tag, reference, probe_reference, has_route, tools=DEFAULT_PROM):
             would not end inside `tools.deadline`.
     """
 
-    def judge():
+    def judge() -> tuple[list[str], list[str]]:
         failing, notes = judge_alerts(tag, reference, tools.query)
         if has_route:
             probe_failing, probe_notes = judge_probes(tag, probe_reference, tools)
@@ -398,7 +455,7 @@ def gate(tag, reference, probe_reference, has_route, tools=DEFAULT_PROM):
     return (1 if failing else 0), failing + notes
 
 
-def epoch(stamp):
+def epoch(stamp: str | None) -> int | None:
     """An RFC3339 `...Z` timestamp as epoch seconds, or None when it does not parse."""
     try:
         when = datetime.fromisoformat(stamp or "")
@@ -407,12 +464,12 @@ def epoch(stamp):
     return int(when.timestamp()) if when.tzinfo else None
 
 
-def pods_ready_at(pods_docs):
+def pods_ready_at(pods_docs: Iterable[JsonObject | None]) -> int | None:
     """The newest Ready transition across the pods in `pods_docs`, in epoch seconds, or None."""
     ready = [
         parse_conditions(pod).get("Ready")
         for doc in pods_docs
-        for pod in (doc or {}).get("items") or []
+        for pod in as_object_list((doc or {}).get("items"), "pods items")
     ]
     times = [
         epoch(cond.last_transition)
@@ -423,7 +480,7 @@ def pods_ready_at(pods_docs):
     return max(times) if times else None
 
 
-def has_ingress_route(entry):
+def has_ingress_route(entry: JsonObject | None) -> bool:
     """Whether `entry` renders an ingress probe target, as prometheus.yaml.j2 does.
 
     The blackbox job loops over `containers_list | ingress_probe_targets`, so the same filter
@@ -437,7 +494,12 @@ def has_ingress_route(entry):
     return bool(ingress_probe_targets([entry]))
 
 
-def check(tag, ready_at, entry, tools=DEFAULT_PROM):
+def check(
+    tag: str,
+    ready_at: float | None,
+    entry: JsonObject | None,
+    tools: PromTools = DEFAULT_PROM,
+) -> tuple[int, list[str]]:
     """`gate` for `tag`, with both reference times derived from its Kustomization and rollout.
 
     The probe reference is the later of the alert reference and the newest pod Ready

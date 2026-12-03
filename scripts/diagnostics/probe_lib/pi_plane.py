@@ -11,10 +11,12 @@ set from `declared_pi_job_names` here. This module carries the two things that h
 home: Prometheus target formatting and the Pi's own Docker container inspect.
 """
 
+import argparse
 import json
 import re
 import subprocess
-from collections.abc import Collection
+from collections.abc import Callable, Collection, Iterable, Sequence
+from collections.abc import Set as AbstractSet
 
 import sys as _sys
 
@@ -30,6 +32,7 @@ from diagnostics.probe_lib.core import (
 )
 
 from lib.exit_codes import PROBE_UNREADABLE
+from lib.json_types import JsonObject, as_object_list, object_or_empty
 from lib.kubectl import DEFAULT_CLUSTER, MissingKubectl, WrongCluster, kubectl_json
 from lib.repo_paths import REPO
 
@@ -44,7 +47,7 @@ PI_ORIGIN_LABEL = PI_HOST
 _JOB_NAME_RE = re.compile(r"^\s*-\s*job_name:\s*(\S+)")
 
 
-def declared_pi_job_names(text):
+def declared_pi_job_names(text: str) -> set[str]:
     """Prometheus job names whose static target is daniel-pi's LAN IP.
 
     Parses observability's prometheus.yaml.j2 rather than hand-listing "node-pi"/"alloy-pi": a
@@ -53,7 +56,8 @@ def declared_pi_job_names(text):
     can never appear via the pod-discovery jobs, only via a STATIC target (see the "daniel-pi,
     the one host outside the cluster" comment in the template itself).
     """
-    names, pending = set(), None
+    names: set[str] = set()
+    pending: str | None = None
     for line in text.splitlines():
         m = _JOB_NAME_RE.match(line)
         if m:
@@ -64,7 +68,9 @@ def declared_pi_job_names(text):
     return names
 
 
-def format_pi_targets(declared, active_targets):
+def format_pi_targets(
+    declared: AbstractSet[str], active_targets: Iterable[JsonObject]
+) -> tuple[str, int]:
     """Summarize daniel-pi's Prometheus scrape targets. Pure. Returns (text, exit_code).
 
     `declared` is the job-name set from declared_pi_job_names(); `active_targets` is
@@ -73,10 +79,10 @@ def format_pi_targets(declared, active_targets):
     a scrape config with a silently dropped job as 100% healthy.
     """
     live = {
-        t.get("scrapePool"): t
+        str(t.get("scrapePool")): t
         for t in active_targets
-        if (t.get("labels") or {}).get("origin") == PI_ORIGIN_LABEL
-        or (t.get("labels") or {}).get("instance") == PI_ORIGIN_LABEL
+        if object_or_empty(t.get("labels")).get("origin") == PI_ORIGIN_LABEL
+        or object_or_empty(t.get("labels")).get("instance") == PI_ORIGIN_LABEL
     }
     missing = sorted(declared - live.keys())
     orphans = sorted(live.keys() - declared)
@@ -107,7 +113,9 @@ def format_pi_targets(declared, active_targets):
     return text, 1 if missing or down else 0
 
 
-def format_targets(active, scaled_to_zero: Collection[str] = frozenset()):
+def format_targets(
+    active: Sequence[JsonObject], scaled_to_zero: Collection[str] = frozenset()
+) -> tuple[str, int]:
     """(text, exit code) for every scrape target: the count, then one line per down target.
 
     A down target whose job is in `scaled_to_zero` prints as `scaled to 0` and does not fail.
@@ -115,13 +123,13 @@ def format_targets(active, scaled_to_zero: Collection[str] = frozenset()):
     down = [t for t in active if t.get("health") != "up"]
     lines, failed = [], 0
     for t in down:
-        labels = t.get("labels") or {}
+        labels = object_or_empty(t.get("labels"))
         job, inst = labels.get("job", "?"), labels.get("instance", "?")
         if job in scaled_to_zero:
             lines.append(f"  - {job} [{inst}] scaled to 0")
             continue
         failed += 1
-        err = " ".join((t.get("lastError") or "no error given").split())[:120]
+        err = " ".join(str(t.get("lastError") or "no error given").split())[:120]
         lines.append(f"  ✗ {job} [{inst}] {err}")
     count = f"{len(active) - len(down)}/{len(active)} targets up"
     if len(down) > failed:
@@ -129,7 +137,9 @@ def format_targets(active, scaled_to_zero: Collection[str] = frozenset()):
     return "\n".join([count, *lines]), 1 if failed else 0
 
 
-def scaled_to_zero_deployments(cluster, read=kubectl_json):
+def scaled_to_zero_deployments(
+    cluster: str, read: Callable[..., JsonObject | None] = kubectl_json
+) -> set[str]:
     """Names of the workload namespace's Deployments that declare `spec.replicas: 0`.
 
     Any failed read returns an empty set, so a down target nobody can show to be idle on
@@ -142,7 +152,7 @@ def scaled_to_zero_deployments(cluster, read=kubectl_json):
     except WrongCluster, MissingKubectl, subprocess.TimeoutExpired, OSError:
         return set()
     items = (data or {}).get("items")
-    names = set()
+    names: set[str] = set()
     for d in items if isinstance(items, list) else []:
         if not isinstance(d, dict):
             continue
@@ -152,11 +162,17 @@ def scaled_to_zero_deployments(cluster, read=kubectl_json):
             and isinstance(spec, dict)
             and spec.get("replicas") == 0
         ):
-            names.add(meta.get("name"))
+            name = meta.get("name")
+            if isinstance(name, str):
+                names.add(name)
     return names
 
 
-def run_targets(ns, fetch_json=None, scaled_lookup=scaled_to_zero_deployments):
+def run_targets(
+    ns: argparse.Namespace,
+    fetch_json: Callable[..., tuple[JsonObject | None, int | None]] | None = None,
+    scaled_lookup: Callable[[str], set[str]] = scaled_to_zero_deployments,
+) -> int:
     """`probe.py targets` (exit 0 = every target is up or scaled to 0); `--pi` scopes it to daniel-pi.
 
     `fetch_json` replaces `core.fetch_json` and `scaled_lookup` the live Deployment read, for a
@@ -168,8 +184,10 @@ def run_targets(ns, fetch_json=None, scaled_lookup=scaled_to_zero_deployments):
     data, err = (fetch_json or core.fetch_json)(prom_targets_url(base), resolve=pin)
     if data is None:
         return err or PROBE_UNREADABLE
-    active = (data.get("data") or {}).get("activeTargets") or []
-    scaled = set()
+    active = as_object_list(
+        object_or_empty(data.get("data")).get("activeTargets"), "activeTargets"
+    )
+    scaled: set[str] = set()
     if any(t.get("health") != "up" for t in active):
         scaled = scaled_lookup(getattr(ns, "cluster", DEFAULT_CLUSTER))
     text, code = format_targets(active, scaled)
@@ -177,7 +195,7 @@ def run_targets(ns, fetch_json=None, scaled_lookup=scaled_to_zero_deployments):
     return code
 
 
-def run_pi_targets(ns):
+def run_pi_targets(ns: argparse.Namespace) -> int:
     """`probe.py targets --pi` (exit 0 = every declared Pi job is up)."""
     base, pin = prom_endpoint()
     url = prom_targets_url(base)
@@ -187,7 +205,9 @@ def run_pi_targets(ns):
     data, err = core.fetch_json(url, resolve=pin)
     if data is None:
         return err or PROBE_UNREADABLE
-    active = (data.get("data") or {}).get("activeTargets") or []
+    active = as_object_list(
+        object_or_empty(data.get("data")).get("activeTargets"), "activeTargets"
+    )
     text, code = format_pi_targets(declared, active)
     print(text)
     return code
@@ -198,11 +218,11 @@ def run_pi_targets(ns):
 PI_CONTAINERS_TIMEOUT = 45
 
 
-def pi_containers_argv(hostname=None):
+def pi_containers_argv(hostname: str | None = None) -> list[str]:
     return pi_ssh_argv("docker inspect $(docker ps -aq)", hostname)
 
 
-def format_pi_containers(containers):
+def format_pi_containers(containers: Sequence[JsonObject]) -> tuple[str, int]:
     """Summarize every container on daniel-pi: name, image, state, health, networks. Pure.
 
     Returns (text, exit_code). Flags only what the caller asked for — a running container with
@@ -214,14 +234,14 @@ def format_pi_containers(containers):
     if not containers:
         return f"no containers on {PI_HOST} (docker ps -a returned nothing)", 1
     flagged, lines = [], []
-    for c in sorted(containers, key=lambda c: c.get("Name") or ""):
-        name = (c.get("Name") or "?").lstrip("/")
-        image = (c.get("Config") or {}).get("Image", "?")
-        state = c.get("State") or {}
+    for c in sorted(containers, key=lambda c: str(c.get("Name") or "")):
+        name = str(c.get("Name") or "?").lstrip("/")
+        image = object_or_empty(c.get("Config")).get("Image", "?")
+        state = object_or_empty(c.get("State"))
         status = state.get("Status", "unknown")
-        health = (state.get("Health") or {}).get("Status")
+        health = object_or_empty(state.get("Health")).get("Status")
         networks = sorted(
-            ((c.get("NetworkSettings") or {}).get("Networks") or {}).keys()
+            object_or_empty(object_or_empty(c.get("NetworkSettings")).get("Networks"))
         )
         problems = []
         if status == "running" and not networks:
@@ -243,7 +263,7 @@ def format_pi_containers(containers):
     return "\n".join([head, *lines]), 1 if flagged else 0
 
 
-def run_pi_containers(ns):
+def run_pi_containers(ns: argparse.Namespace) -> int:
     """`probe.py pi containers` (exit 0 = no detached or unhealthy container)."""
     argv = pi_containers_argv()
     if ns.dry_run:

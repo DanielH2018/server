@@ -30,9 +30,11 @@ prints `exporter state unread`, and a row it would have skipped reads `down`, fa
 alerting as the bridge does.
 """
 
+import argparse
 import ast
 import re
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from diagnostics.probe_lib import core
@@ -40,6 +42,7 @@ from diagnostics.probe_lib.core import _rows_from_loki, loki_endpoint, prom_quer
 from diagnostics.probe_lib.obs_api import loki_query_url
 from lib import yaml_fast
 from lib.exit_codes import PROBE_FAILED, PROBE_OK
+from lib.json_types import JsonObject, JsonValue, as_object, as_object_list, text_or
 from lib.repo_paths import REPO
 from renderer.template_filters.py_table import py_table
 
@@ -138,12 +141,13 @@ def suppressed_checks(up: list[dict], dependent: dict[str, set[str]]) -> dict[st
 def rules_by_check(rules_text: str) -> dict[str, list[str]]:
     """Each check `bridge-exporter.yaml` selects, mapped to the alerts whose `expr` selects it."""
     alerts: dict[str, list[str]] = {}
-    for group in yaml_fast.parse_yaml(rules_text)["groups"]:
-        for rule in group["rules"]:
+    document = as_object(yaml_fast.parse_yaml(rules_text), "rules file")
+    for group in as_object_list(document["groups"], "groups"):
+        for rule in as_object_list(group["rules"], "rules"):
             if "alert" not in rule:
                 continue
-            for check in _RULED.findall(rule["expr"]):
-                alerts.setdefault(check, []).append(rule["alert"])
+            for check in _RULED.findall(text_or(rule["expr"])):
+                alerts.setdefault(check, []).append(text_or(rule["alert"]))
     return alerts
 
 
@@ -237,7 +241,16 @@ def report(
     return "\n".join(out + lines), PROBE_FAILED if bad else PROBE_OK
 
 
-def _held(rows: dict[str, Row], now: float, fetch) -> dict[str, str] | str:
+def _result(data: JsonObject) -> list[JsonObject]:
+    """The series list of a Prometheus query response."""
+    return as_object_list(
+        as_object(data["data"], "Prometheus data")["result"], "Prometheus result"
+    )
+
+
+def _held(
+    rows: dict[str, Row], now: float, fetch: Callable[..., JsonValue]
+) -> dict[str, str] | str:
     base, pin = loki_endpoint()
     url = loki_query_url(
         base,
@@ -247,35 +260,48 @@ def _held(rows: dict[str, Row], now: float, fetch) -> dict[str, str] | str:
         end=int(now * 1e9),
     )
     try:
-        return streaks(_rows_from_loki(fetch(url, resolve=pin)), rows)
+        loki = as_object(fetch(url, resolve=pin), "Loki response")
+        return streaks(_rows_from_loki(loki), rows)
     except core.Unreadable as exc:
         return exc.message
 
 
-def _suppressed(base, pin, dependent, fetch) -> dict[str, str] | str:
+def _suppressed(
+    base: str,
+    pin: str | None,
+    dependent: dict[str, set[str]],
+    fetch: Callable[..., JsonValue],
+) -> dict[str, str] | str:
     jobs = "|".join(sorted(dependent))
     try:
-        data = fetch(prom_query_url(base, f'up{{job=~"{jobs}"}}'), resolve=pin)
+        data = as_object(
+            fetch(prom_query_url(base, f'up{{job=~"{jobs}"}}'), resolve=pin),
+            "Prometheus response",
+        )
     except core.Unreadable as exc:
         return exc.message
     if data.get("status") != "success":
         return f"Prometheus answered {data.get('error') or data.get('status')!r}"
-    return suppressed_checks(data["data"]["result"], dependent)
+    return suppressed_checks(_result(data), dependent)
 
 
-def print_checks(ns, now: float | None = None, fetch=core.fetch_parsed) -> int:
+def print_checks(
+    ns: argparse.Namespace,
+    now: float | None = None,
+    fetch: Callable[..., JsonValue] = core.fetch_parsed,
+) -> int:
     """Read the check series and the streak lines, print the table, return the exit code."""
     now = time.time() if now is None else now
     base, pin = core.prom_endpoint()
     url = prom_query_url(base, CHECK_QUERY)
     if ns.dry_run:
         return core.print_dry_run(url, resolve=pin)
-    data = fetch(url, resolve=pin)
+    data = as_object(fetch(url, resolve=pin), "Prometheus response")
     if data.get("status") != "success":
         raise core.Unreadable(
             f"monitors --checks: Prometheus answered {data.get('error') or data.get('status')!r}"
         )
-    rows = rows_of(data["data"]["result"])
+    rows = rows_of(_result(data))
     if not rows:
         raise core.Unreadable(
             f"monitors --checks: Prometheus holds no series for {CHECK_QUERY}"

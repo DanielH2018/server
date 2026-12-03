@@ -31,11 +31,12 @@ Run directly (`python3 scripts/home_assistant/validate_ha_config.py`) or via the
 Exits non-zero if any error is found.
 """
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 import shutil
 import sys
 import tempfile
 from pathlib import Path
+from typing import IO, Hashable
 
 import yaml
 import yaml.constructor
@@ -82,12 +83,14 @@ class HAConfigLoader(yaml.SafeLoader):
     relative to it, matching HA.
     """
 
-    def __init__(self, stream):
+    def __init__(self, stream: str | IO[str]) -> None:
         name = getattr(stream, "name", None)
         self._root = Path(name).resolve().parent if name else Path.cwd()
         super().__init__(stream)
 
-    def construct_mapping(self, node, deep=False):
+    def construct_mapping(
+        self, node: yaml.MappingNode, deep: bool = False
+    ) -> dict[Hashable, object]:
         """Construct the mapping, raising HAConfigError on an explicit duplicate key.
 
         HA rejects a genuine duplicate key; stock PyYAML silently keeps the last one.
@@ -125,7 +128,7 @@ def _include_target(loader: HAConfigLoader, node: yaml.Node) -> str:
     return loader.construct_scalar(node)
 
 
-def _construct_include(loader: HAConfigLoader, node: yaml.Node):
+def _construct_include(loader: HAConfigLoader, node: yaml.Node) -> object:
     name = _include_target(loader, node)
     if name in RUNTIME_INCLUDES:
         return f"<include {name}>"
@@ -147,7 +150,9 @@ def _construct_include(loader: HAConfigLoader, node: yaml.Node):
         _INCLUDE_STACK.discard(target)
 
 
-def _include_dir_files(loader: HAConfigLoader, node: yaml.Node, expected: type):
+def _include_dir_files[T: (list | dict)](
+    loader: HAConfigLoader, node: yaml.Node, expected: type[T]
+) -> Iterator[tuple[Path, T]]:
     """The (path, loaded) pairs behind an `!include_dir_*` tag.
 
     Every *.yaml under the directory: recursive, sorted, dotfiles skipped — HA's `_find_files`
@@ -186,7 +191,7 @@ def _include_dir_files(loader: HAConfigLoader, node: yaml.Node, expected: type):
         yield path, loaded
 
 
-def _construct_include_dir_merge_list(loader: HAConfigLoader, node: yaml.Node):
+def _construct_include_dir_merge_list(loader: HAConfigLoader, node: yaml.Node) -> list:
     """`!include_dir_merge_list dir/`: the files' lists concatenated into one list."""
     merged: list = []
     for _, loaded in _include_dir_files(loader, node, list):
@@ -194,7 +199,7 @@ def _construct_include_dir_merge_list(loader: HAConfigLoader, node: yaml.Node):
     return merged
 
 
-def _construct_include_dir_merge_named(loader: HAConfigLoader, node: yaml.Node):
+def _construct_include_dir_merge_named(loader: HAConfigLoader, node: yaml.Node) -> dict:
     """`!include_dir_merge_named dir/`: the files' mappings merged into one mapping.
 
     HA lets a later file silently override a key an earlier file defined. Here a key that
@@ -215,7 +220,7 @@ def _construct_include_dir_merge_named(loader: HAConfigLoader, node: yaml.Node):
     return merged
 
 
-def _construct_placeholder(_loader: HAConfigLoader, node: yaml.Node):
+def _construct_placeholder(_loader: HAConfigLoader, node: yaml.Node) -> str:
     # We don't validate secret/env values; return a harmless string so the tree loads.
     return f"<{node.tag.removeprefix('!')}>"
 
@@ -284,7 +289,7 @@ def load_config(dest: Path) -> tuple[list[str], list]:
     return errors, trees
 
 
-def _iter_template_strings(node):
+def _iter_template_strings(node: object) -> Iterator[str]:
     """Yield every string in a loaded YAML structure that looks like a Jinja template."""
     if isinstance(node, str):
         if "{{" in node or "{%" in node:
@@ -351,7 +356,7 @@ def uncoerced_macro_bool_uses(
     env = env or Environment()
     ast = env.parse(template)
 
-    def bare_macro_call(node):
+    def bare_macro_call(node: nodes.Node) -> str | None:
         if (
             isinstance(node, nodes.Call)
             and isinstance(node.node, nodes.Name)

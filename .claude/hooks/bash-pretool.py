@@ -71,6 +71,8 @@ import json
 import os
 import sys
 import traceback
+from collections.abc import Callable, Mapping, Sequence
+from types import ModuleType
 
 from _hook_common import BashCall, read_payload, tagged
 
@@ -101,7 +103,7 @@ _AUTO_MODE_DENY = (
 _PRECEDENCE = ("deny", "defer", "ask", "allow")
 
 
-def load_arm(filename, module_name):
+def load_arm(filename: str, module_name: str) -> ModuleType:
     """The arm module at `filename`, loaded by path.
 
     Every arm's filename is hyphenated, so none is importable by name — and renaming them
@@ -115,7 +117,7 @@ def load_arm(filename, module_name):
     return module
 
 
-def _report(arm_name, exc):
+def _report(arm_name: str, exc: Exception) -> str:
     """Name the arm that stopped judging: its traceback on stderr, one line for the model.
 
     The harness drops a hook's stderr when it exits 0, so the traceback reaches only a person
@@ -134,11 +136,11 @@ def _report(arm_name, exc):
 
 def collect(
     call: BashCall,
-    arms=_DECISION_ARMS,
-    context_arm=_CONTEXT_ARM,
-    load=load_arm,
-    rewrite_arms=_REWRITE_ARMS,
-):
+    arms: Sequence[tuple[str, str]] = _DECISION_ARMS,
+    context_arm: tuple[str, str] = _CONTEXT_ARM,
+    load: Callable[[str, str], ModuleType] = load_arm,
+    rewrite_arms: Sequence[tuple[str, str]] = _REWRITE_ARMS,
+) -> tuple[list[tuple[str, str]], str | None, str | None]:
     """Every arm's output for `call`: the verdicts, the context text and the rewrite.
 
     Each reason carries its arm's name as a `[<arm>] ` prefix, so the merged verdict still
@@ -207,7 +209,9 @@ def collect(
     return verdicts, context, command
 
 
-def merge(verdicts):
+def merge(
+    verdicts: Sequence[tuple[str, str]],
+) -> tuple[str, str] | tuple[None, None]:
     """The winning (decision, reason), or (None, None) when no arm decided anything.
 
     Highest precedence wins; within a level the earliest arm keeps the reason, which is what
@@ -221,7 +225,13 @@ def merge(verdicts):
     return None, None
 
 
-def emit(decision, reason, context, command=None, tool_input=None):
+def emit(
+    decision: str | None,
+    reason: str | None,
+    context: str | None,
+    command: str | None = None,
+    tool_input: Mapping[str, object] | None = None,
+) -> None:
     """Print the single `hookSpecificOutput` carrying whatever the arms produced.
 
     A rewrite is emitted whatever the decision is, rather than suppressed under a `deny`. The
@@ -235,7 +245,7 @@ def emit(decision, reason, context, command=None, tool_input=None):
     `pytest --version` ran inline under the 120s default timeout, while an unrewritten
     backgrounded `printf` got a task ID (#3501, 2026-10-04).
     """
-    output = {"hookEventName": "PreToolUse"}
+    output: dict[str, object] = {"hookEventName": "PreToolUse"}
     if decision:
         output["permissionDecision"] = decision
         output["permissionDecisionReason"] = reason
@@ -248,7 +258,7 @@ def emit(decision, reason, context, command=None, tool_input=None):
     print(json.dumps({"hookSpecificOutput": output}))
 
 
-def main(load=load_arm):
+def main(load: Callable[[str, str], ModuleType] = load_arm) -> int:
     """Read the hook payload from stdin, run every arm, emit the merged decision.
 
     `load` is `collect`'s loader, threaded through so the tests can drive a stub arm from

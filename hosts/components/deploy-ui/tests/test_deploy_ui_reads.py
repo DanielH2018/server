@@ -1,10 +1,12 @@
 """Readers behind the four panels. Each parser gets an accept and a reject case."""
 
 import os
-from pathlib import PurePath
+import re
+from pathlib import Path, PurePath
 
 
 from deploy_ui_lib import deploy_ui_reads as reads
+from lib.exit_codes import USAGE_ERROR
 from lib.tree_lock import TREE_LOCK
 
 PS = """\
@@ -170,3 +172,30 @@ TWO_PRS_PS = """\
 def test_runs_keep_landings_for_different_prs_apart_is_flagged():
     got = reads.runs(reads.parse_ps(TWO_PRS_PS), {}, {})
     assert [(r.pid, r.pr) for r in got] == [(4400, "1550"), (4500, "1551")]
+
+
+USAGE = "usage: land.sh [-h] (--pr PR | --regate PR)\nland.sh: error: unrecognized arguments: --status"
+STATUS = ["scripts/deploy_tools/land.sh", "--status"]
+
+
+def test_a_usage_error_past_a_checkout_sync_is_unavailable_not_a_lag_is_flagged():
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    clock = {"now": 0.0}
+    errors = reads.UsageErrors(lambda: clock["now"])
+    assert isinstance(errors.failed(STATUS, USAGE_ERROR, USAGE), reads.CheckoutLags)
+    clock["now"] = reads.LAG_GRACE_S + 1
+    past = errors.failed(STATUS, USAGE_ERROR, USAGE)
+    assert not isinstance(past, reads.CheckoutLags)
+    assert "homelab-checkout-sync parked" in str(past)
+    assert str(past).endswith("usage: land.sh [-h] (--pr PR | --regate PR)")
+    errors.answered(STATUS)
+    assert isinstance(errors.failed(STATUS, USAGE_ERROR, USAGE), reads.CheckoutLags)
+
+
+def test_the_lag_grace_outlasts_a_checkout_sync_interval_is_clean():
+    timer = (
+        Path(__file__).resolve().parents[2]
+        / "checkout-sync/units/homelab-checkout-sync.timer"
+    )
+    (minutes,) = re.findall(r"^OnUnitActiveSec=(\d+)min$", timer.read_text(), re.M)
+    assert reads.LAG_GRACE_S > int(minutes) * 60

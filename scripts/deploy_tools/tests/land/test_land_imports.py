@@ -125,6 +125,7 @@ ALLOWED = {
         "pin_gate",
         "policy",
         "pr_json",
+        "pr_lock",
         "gh_read",
         "slots",
         "stale_base",
@@ -149,8 +150,9 @@ ALLOWED = {
         "core/queue_machine",
         "core/queue_state",
     },
-    # One live landing per PR: a lock beside the turn, taken before a landing forks or merges.
-    "pr_lock": {"turn", "serial_lock"},
+    # One live landing per PR: a lock beside the turn, taken before a landing forks or merges,
+    # and taken again before the merge once its ssh session ended.
+    "pr_lock": {"turn", "serial_lock", "landing", "outcome"},
     # The stdlib-only read of the serial lock, which `cc-wait landing-clear` runs without the venv.
     "serial_lock": set(),
     # The lock files that bound the landings polling GitHub after their merge, beside the turn.
@@ -179,6 +181,7 @@ ALLOWED = {
         "transitions",
         "turn",
         "core/landing_state",
+        "core/queue_machine",
     },
     # The verdicts each state may end with; the pipeline checks a landing's end against it.
     "verdict_map": {"outcome", "core/landing_state"},

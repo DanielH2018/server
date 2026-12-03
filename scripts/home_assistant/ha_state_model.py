@@ -12,7 +12,7 @@ import re
 import sys
 import tempfile
 from collections import defaultdict
-from collections.abc import Iterator
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from pathlib import Path
 from typing import override
 
@@ -21,6 +21,7 @@ import yaml
 from lib.cli_help import ArgumentParser
 
 from lib import yaml_fast
+from lib.json_types import JsonObject, as_object_list
 
 from home_assistant.validate_ha_config import ROLE_DIR, HAConfigLoader, assemble_config
 
@@ -63,7 +64,7 @@ def call_targets(call: dict) -> list[str]:
     return ids
 
 
-def iter_service_calls(node) -> Iterator[dict]:
+def iter_service_calls(node: object) -> Iterator[dict]:
     """Yield every service-call dict anywhere under `node`.
 
     Recurses universally, so all of choose/if/then/else/repeat/parallel/sequence are covered without
@@ -107,7 +108,11 @@ def automation_writer(auto: dict) -> str:
     return "automation." + slugify(auto.get("alias") or auto.get("id") or "unknown")
 
 
-def extract_writes(automations, scripts, scene_map):
+def extract_writes(
+    automations: list | None,
+    scripts: dict | None,
+    scene_map: dict[str, list[str]],
+) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
     """Return (writes, dynamic_writes).
 
     writes[entity] = sorted writer names; dynamic_writes [writer] = sorted templated target strings
@@ -116,7 +121,7 @@ def extract_writes(automations, scripts, scene_map):
     writes: dict[str, set] = defaultdict(set)
     dynamic: dict[str, set] = defaultdict(set)
 
-    def record(writer, call):
+    def record(writer: str, call: dict) -> None:
         """Attribute one service call's write(s) to `writer` in `writes`/`dynamic`.
 
         A `scene.turn_on` targeting a known scene fans out to that scene's own
@@ -221,7 +226,7 @@ def _template_sensor_entities(config: dict) -> set[str]:
     return ents
 
 
-def _all_service_calls(config: dict):
+def _all_service_calls(config: dict) -> Iterator[dict]:
     """Every service call in the config's automations + scripts."""
     for auto in config.get("automation") or []:
         yield from iter_service_calls(auto.get("action", []))
@@ -274,11 +279,11 @@ class _IndentDumper(yaml.SafeDumper):
     """
 
     @override
-    def increase_indent(self, flow=False, indentless=False):
+    def increase_indent(self, flow: bool = False, indentless: bool = False) -> None:
         return super().increase_indent(flow, indentless=False)
 
 
-def _dump_yaml(data) -> str:
+def _dump_yaml(data: object) -> str:
     """Deterministic, sequence-indented YAML dump for every generated state-model file.
 
     Used for derived_state.yml, external_entities.yml and the expected_override_writers seed.
@@ -402,7 +407,10 @@ def load_external_services() -> set[str]:
     )
 
 
-def cmd_refresh(get_states=None, get_services=None) -> int:
+def cmd_refresh(
+    get_states: Callable[[], Iterable[str]] | None = None,
+    get_services: Callable[[], Iterable[str]] | None = None,
+) -> int:
     """Snapshot live external entity ids and the service registry into their YAML files.
 
     Writes external_entities.yml and external_services.yml. get_states/get_services are injected
@@ -428,10 +436,14 @@ def cmd_refresh(get_states=None, get_services=None) -> int:
         resolve = core.ha_resolve()
         token = ha.ha_token()
 
-        def fetch(path: str) -> list:
-            return ha.ha_get_json(ha.ha_get_url(base, path), token, resolve=resolve)
+        def fetch(path: str) -> list[JsonObject]:
+            return as_object_list(
+                ha.ha_get_json(ha.ha_get_url(base, path), token, resolve=resolve), path
+            )
 
-        read_states = get_states or (lambda: [s["entity_id"] for s in fetch("states")])
+        read_states = get_states or (
+            lambda: [str(s["entity_id"]) for s in fetch("states")]
+        )
         read_services = get_services or (lambda: parse_services(fetch("services")))
     else:
         read_states, read_services = get_states, get_services
@@ -483,7 +495,7 @@ def cmd_generate(role_dir: Path = ROLE_DIR) -> int:
     return 0
 
 
-def main(argv=None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     """Dispatch `generate`, `refresh`, or `check` (the default guardrail-check run).
 
     Exits 1 when `check` finds a hard error; each subcommand otherwise returns its own

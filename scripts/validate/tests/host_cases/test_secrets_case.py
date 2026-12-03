@@ -12,6 +12,7 @@ import shutil
 from pathlib import Path
 
 import pytest
+from validate.host_package_cases import Cases
 from validate.validate_lib import secrets_case as case
 from validate.validate_lib.host_fixtures import render_fixture
 
@@ -86,7 +87,7 @@ class _Container(case.Container):
         return ""
 
 
-class _Cases:
+class _Cases(Cases):
     """The part of `host_package_cases.Cases` that `seal_pi` reads and writes."""
 
     def __init__(self, tmp_path, tools=("tools-head",)):

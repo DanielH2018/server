@@ -50,14 +50,14 @@ _LEADING_CD = re.compile(
 )
 
 
-def _target(match):
+def _target(match: re.Match[str]) -> str | None:
     for group in ("single", "double", "bare"):
         if match.group(group) is not None:
             return match.group(group)
     return None
 
 
-def _is_cwd(word, cwd):
+def _is_cwd(word: str | None, cwd: str) -> bool:
     """Whether `word`, read as a `cd` argument from `cwd`, resolves to `cwd` itself."""
     if not word:
         return False
@@ -67,7 +67,7 @@ def _is_cwd(word, cwd):
     return os.path.realpath(path) == os.path.realpath(cwd)
 
 
-def rewrite(call: BashCall):
+def rewrite(call: BashCall) -> str | None:
     """The command of `call` without its leading `cd <cwd> &&` prefixes, or None when there is none.
 
     Repeated prefixes are all dropped, since each is the same no-op. A command that would be

@@ -43,12 +43,20 @@ same endpoint and DNS pin ``probe.py metric`` uses.
 import json
 import re
 import urllib.request
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
 import sys as _sys
 
 from diagnostics.probe_lib import core
 from lib.cli_help import ArgumentParser
+from lib.json_types import (
+    JsonObject,
+    as_object,
+    as_object_list,
+    object_or_empty,
+    text_or,
+)
 from diagnostics.probe_lib.core import prom_endpoint, prom_query_url
 
 # Datasource uids we provision (adopted from the pre-existing hand-made datasources).
@@ -88,7 +96,7 @@ DROP_PANELS = {
 }
 
 
-def fetch(gnet_id, revision):
+def fetch(gnet_id: int, revision: int) -> JsonObject:
     """Download one grafana.com dashboard at a pinned revision.
 
     `revision` is never `latest`: the caller names the exact revision so a re-run returns the
@@ -99,10 +107,16 @@ def fetch(gnet_id, revision):
         revision,
     )
     with urllib.request.urlopen(url, timeout=30) as r:
-        return json.load(r)
+        return as_object(json.load(r), "grafana.com dashboard")
 
 
-def prom_series(promql, endpoint=prom_endpoint, fetch_json=core.fetch_json):
+def prom_series(
+    promql: str,
+    endpoint: Callable[[], tuple[str, str | None]] = prom_endpoint,
+    fetch_json: Callable[
+        ..., tuple[JsonObject, None] | tuple[None, int]
+    ] = core.fetch_json,
+) -> list[JsonObject]:
     """Run `promql` against the cluster Prometheus and return its series list.
 
     Args:
@@ -115,10 +129,19 @@ def prom_series(promql, endpoint=prom_endpoint, fetch_json=core.fetch_json):
     """
     base, pin = endpoint()
     data, err = fetch_json(prom_query_url(base, promql), resolve=pin)
-    return [] if err else data["data"]["result"]
+    if err or data is None:
+        return []
+    return as_object_list(
+        as_object(data["data"], "Prometheus response data")["result"],
+        "Prometheus result",
+    )
 
 
-def prom_label_values(query, resolved, series=prom_series):
+def prom_label_values(
+    query: str,
+    resolved: Mapping[str, str],
+    series: Callable[[str], list[JsonObject]] = prom_series,
+) -> list[str]:
     """Resolve a Grafana ``label_values(...)`` query to a sorted list of values.
 
     `resolved` maps already-resolved variable name -> chosen value, substituted into the
@@ -140,10 +163,15 @@ def prom_label_values(query, resolved, series=prom_series):
     # An unreachable Prometheus yields no default rather than raising, so one undefaulted variable
     # does not kill the run.
     result = series(promql)
-    return sorted({s["metric"].get(label) for s in result if s["metric"].get(label)})
+    values = set()
+    for s in result:
+        value = text_or(object_or_empty(s["metric"]).get(label))
+        if value:
+            values.add(value)
+    return sorted(values)
 
 
-def adapt(name, d):
+def adapt(name: str, d: JsonObject) -> tuple[str, dict[str, str]]:
     """Rewrite an imported dashboard's datasource/variable placeholders for this cluster.
 
     Resolves each `datasource`-type template variable and `${DS_*}`/`${ds_*}` import
@@ -159,15 +187,16 @@ def adapt(name, d):
         A tuple of the dashboard re-serialized as a JSON string (placeholders
         resolved) and the `resolved` map of query-variable name to chosen value.
     """
-    placeholders = {}  # ${NAME} -> uid string
-    resolved = {}  # var name -> chosen single value (for chaining)
+    placeholders: dict[str, str] = {}  # ${NAME} -> uid string
+    resolved: dict[str, str] = {}  # var name -> chosen single value (for chaining)
 
-    for v in d.get("templating", {}).get("list", []):
+    templating = object_or_empty(d.get("templating"))
+    for v in as_object_list(templating.get("list"), "templating.list"):
         vtype = v.get("type")
         if vtype == "datasource":
-            uid, text = UID_BY_PLUGIN.get(v.get("query"), (None, None))
+            uid, text = UID_BY_PLUGIN.get(text_or(v.get("query")), (None, None))
             if uid:
-                placeholders[v["name"]] = uid
+                placeholders[text_or(v["name"])] = uid
                 v["current"] = {"selected": True, "text": text, "value": uid}
                 v["options"] = [{"selected": True, "text": text, "value": uid}]
         elif vtype == "query":
@@ -177,28 +206,34 @@ def adapt(name, d):
             else:
                 q = v.get("query")
                 q = q.get("query") if isinstance(q, dict) else q
-                vals = prom_label_values(q or "", resolved)
+                vals = prom_label_values(text_or(q), resolved)
                 if vals:
                     first = vals[0]
-                    resolved[v["name"]] = first
+                    resolved[text_or(v["name"])] = first
                     v["current"] = {"selected": True, "text": first, "value": first}
                     v["options"] = [{"selected": True, "text": first, "value": first}]
 
     # also map any ${DS_*} import inputs to uids
-    for i in d.get("__inputs", []):
+    for i in as_object_list(d.get("__inputs"), "__inputs"):
         if i.get("type") == "datasource":
-            uid, _ = UID_BY_PLUGIN.get(i.get("pluginId"), (None, None))
+            uid, _ = UID_BY_PLUGIN.get(text_or(i.get("pluginId")), (None, None))
             if uid:
-                placeholders[i["name"]] = uid
+                placeholders[text_or(i["name"])] = uid
 
     # Drop the always-empty panels (top-level and nested inside collapsed rows).
     drop = DROP_PANELS.get(name, set())
     if drop:
-        keep = lambda p: (p.get("title") or "") not in drop
-        d["panels"] = [p for p in d.get("panels", []) if keep(p)]
-        for p in d["panels"]:
+
+        def keep(p: JsonObject) -> bool:
+            return text_or(p.get("title")) not in drop
+
+        kept = [p for p in as_object_list(d.get("panels"), "panels") if keep(p)]
+        d["panels"] = [*kept]
+        for p in kept:
             if p.get("panels"):
-                p["panels"] = [sp for sp in p["panels"] if keep(sp)]
+                p["panels"] = [
+                    sp for sp in as_object_list(p["panels"], "panels") if keep(sp)
+                ]
 
     d.pop("__inputs", None)
     d.pop("__requires", None)
@@ -215,7 +250,12 @@ def adapt(name, d):
     return s, resolved
 
 
-def main(argv=None, fetch=fetch, outdir=OUTDIR, boards=DASHBOARDS):
+def main(
+    argv: Sequence[str] | None = None,
+    fetch: Callable[[int, int], JsonObject] = fetch,
+    outdir: Path = OUTDIR,
+    boards: Mapping[str, tuple[int, int]] = DASHBOARDS,
+) -> int:
     """Seed every board in `boards`, refusing to overwrite one whose committed form differs.
 
     Every board is fetched and adapted before any is written, so a refusal leaves the whole

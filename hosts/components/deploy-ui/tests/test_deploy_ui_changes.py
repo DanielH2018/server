@@ -17,6 +17,7 @@ from deploy_tools.land_lib.outcome import NEXT_LABELS, Next
 from dev.fanout_lib import batch_board
 from dev.fanout_lib.manifest import Batch, Manifest, save
 from dev.fanout_lib.transport import Tools
+from lib.exit_codes import USAGE_ERROR
 
 import deploy_ui
 from test_deploy_ui_states import StatusRun, _landing
@@ -74,13 +75,15 @@ def make_app(tmp_path):
         root=manifests,
     )
 
-    def make(board_fails: bool = False):
+    def make(board_fails: tuple[int, str] | None = None):
         def run(argv, **_kw):
             if argv[:3] == ["gh", "pr", "list"]:
                 return subprocess.CompletedProcess(argv, 0, json.dumps([PR_ROW]), "")
             if argv[-2:] == ["scripts/dev/fanout.py", "board"]:
                 if board_fails:
-                    return subprocess.CompletedProcess(argv, 1, "", "manifest locked")
+                    return subprocess.CompletedProcess(
+                        argv, board_fails[0], "", board_fails[1]
+                    )
                 return _board(manifests, HOST_REPLY)
             return land_status(argv)
 
@@ -152,7 +155,7 @@ def test_a_failed_batch_read_is_named_and_leaves_the_pr_row_is_flagged(
     make_app,
 ):
     # fact: hosts/components/deploy-ui/CLAUDE.md#Changes
-    body = make_app(board_fails=True).change_view.changes()
+    body = make_app(board_fails=(1, "manifest locked")).change_view.changes()
     assert "manifest locked" in body["batches_unavailable"]
     (row,) = body["changes"]
     assert (row["stage"], row["label"], row["batch"]) == (
@@ -160,6 +163,21 @@ def test_a_failed_batch_read_is_named_and_leaves_the_pr_row_is_flagged(
         "draft, CI none",
         None,
     )
+
+
+USAGE = "usage: fanout.py [-h] {place,probe}\nfanout.py: error: argument command: invalid choice: 'board'"
+
+
+@pytest.mark.parametrize(("rc", "lags"), [(USAGE_ERROR, True), (1, False)])
+def test_a_checkout_without_the_board_verb_is_named_lagging_not_unavailable_is_flagged(
+    make_app, rc, lags
+):
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Changes
+    body = make_app(board_fails=(rc, USAGE)).change_view.changes()
+    assert ("daniel-box: " in body["batches_lagging"]) is lags
+    assert ("homelab-checkout-sync" in body["batches_lagging"]) is lags
+    assert (body["batches_unavailable"] == "") is lags
+    assert [r["batch"] for r in body["changes"]] == [None]
 
 
 def test_an_ended_landing_names_the_next_action_its_land_result_gives_is_clean(

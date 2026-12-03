@@ -48,6 +48,7 @@ import os
 import sys
 import time
 import urllib.request
+from collections.abc import Callable
 
 from lib import host_modules
 import host_lib
@@ -84,7 +85,9 @@ def _delete_snapshot(name: str, config: logic.ReapConfig) -> tuple[int, str]:
     )
 
 
-def _purge(kubectl, node: str, volumes: set[str]) -> int:
+def _purge(
+    kubectl: Callable[..., tuple[int, str]], node: str, volumes: set[str]
+) -> int:
     """POST snapshotPurge to the manager pod on THIS node for each touched volume.
 
     Deleting a Snapshot CR only marks it removed; the blocks come back when the engine

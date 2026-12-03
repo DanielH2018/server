@@ -6,6 +6,7 @@ every caller.
 """
 
 import functools
+from pathlib import Path
 
 from lib.repo_paths import K8S_ROLES
 
@@ -25,7 +26,7 @@ def entries() -> dict[str, dict]:
     return k8s_entries()
 
 
-def rendered_docs(role, roles_dir=K8S_ROLES):
+def rendered_docs(role: str, roles_dir: Path = K8S_ROLES) -> list[dict] | None:
     """The documents `role`'s manifest templates render to, or None for a role not rendered here.
 
     None when `role` is not a k8s role this can resolve, so the caller falls back to probing

@@ -7,11 +7,12 @@ for each, and holds that the job runs them.
 Run: uv run pytest scripts/validate/tests/host_cases/test_bootstrap_case.py
 """
 
+from _helpers import partial_fake
+from validate.host_package_cases import Cases
 import argparse
 import shutil
 import subprocess
 import time
-from types import SimpleNamespace
 
 import pytest
 from lib import yaml_fast
@@ -163,7 +164,7 @@ def test_a_shard_outside_its_count_or_not_k_of_n_is_refused(text):
 
 def _unit_state_run(monkeypatch, tmp_path, host, answers):
     """A Bootstrap for `host` whose container answers `systemctl show` from `answers`."""
-    cases = SimpleNamespace(image="img", work=tmp_path, python="3.12")
+    cases = partial_fake(Cases, image="img", work=tmp_path, python="3.12")
     run = case.Bootstrap(cases, host, tmp_path, None, "unit")
 
     def ok(command):
@@ -214,7 +215,7 @@ PI_PASSWD = (
 
 def _baseline_run(monkeypatch, tmp_path, passwd: str):
     run = case.Bootstrap(
-        SimpleNamespace(image="img", work=tmp_path, python="3.12"),
+        partial_fake(Cases, image="img", work=tmp_path, python="3.12"),
         "daniel-pi",
         tmp_path,
         None,
@@ -410,7 +411,7 @@ def test_an_online_run_mounts_its_seed_and_names_it_to_the_script(
     monkeypatch.setattr(Container, "boot", lambda self, python: None)
     monkeypatch.setattr(Container, "ok", lambda self, command: "")
     monkeypatch.setattr(Container, "sh", fake_sh)
-    cases = SimpleNamespace(image="img", work=tmp_path, python="3.12")
+    cases = partial_fake(Cases, image="img", work=tmp_path, python="3.12")
     seed = tmp_path / "seed"
 
     run = case.Bootstrap(cases, "daniel-box", tmp_path, None, "box", seed)

@@ -22,6 +22,7 @@ import jsonschema.exceptions
 import jsonschema.protocols
 import jsonschema.validators
 
+from lib.json_types import JsonValue
 from lib.repo_paths import SCRIPTS
 
 __all__ = [
@@ -54,7 +55,7 @@ class _NoSchema(enum.Enum):
 NO_SCHEMA: Final = _NoSchema.NO_SCHEMA
 
 
-def normalise_octal(node):
+def normalise_octal(node: JsonValue) -> JsonValue:
     """Convert YAML-1.2 octal literals (``0o444``) to the ints kubectl reads them as.
 
     PyYAML implements YAML **1.1**, where ``0o444`` is not a number and parses as the STRING
@@ -97,7 +98,7 @@ def core_schema_file(api_version: str) -> Path:
     return CORE_SCHEMA_DIR / f"apis__{group}__{version}_openapi.json"
 
 
-def strict_schema(node, *, root: bool = True, nullable: bool = True):
+def strict_schema(node: object, *, root: bool = True, nullable: bool = True) -> object:
     """Kubernetes' OpenAPI schema made strict, as kubernetes-validate's ``-strict`` set was.
 
     Two changes, and only these two, because they are the whole difference between the upstream

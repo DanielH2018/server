@@ -36,14 +36,18 @@ import base64
 import subprocess
 import sys
 import time
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 
 from renderer.renderer_lib import host as host_mode
-from validate.validate_lib.host_container import CaseFailed, Container, expect
+from validate.validate_lib.host_container import CaseRun, CaseFailed, Container, expect
 from validate.validate_lib.host_fixtures import build
 from validate.validate_lib.pi_host_seed import seed_pi_host
 from validate.validate_lib.secrets_case import seal_host
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from renderer.renderer_lib.host_package import Package
 
 NODES = ("daniel-server", "daniel-box")
 NAME = "install {host}'s real package, and no unit fails"
@@ -140,7 +144,7 @@ def _put(c: Container, path: str, text: str, mode: str) -> None:
     )
 
 
-def case_dropins(package) -> dict[str, str]:
+def case_dropins(package: "Package") -> dict[str, str]:
     """Each unit of `package` the case puts a drop-in on, mapped to the drop-in's text.
 
     The timers are those the package ships and those it enables, such as the updater's.
@@ -189,7 +193,7 @@ def mask_gettys(c: Container) -> None:
 
 
 @contextmanager
-def _timed(cases, step: str) -> Generator[None]:
+def _timed(cases: CaseRun, step: str) -> Generator[None]:
     """Record the seconds the body takes in `cases.case_seconds` under `step`, even on a raise."""
     start = time.monotonic()
     try:
@@ -198,7 +202,7 @@ def _timed(cases, step: str) -> Generator[None]:
         cases.case_seconds[step] = time.monotonic() - start
 
 
-def _seal_and_build(cases, c: Container, host: str):
+def _seal_and_build(cases: CaseRun, c: Container, host: str) -> tuple["Package", str]:
     """Seal node `host`'s package, build it, and return it with the `.deb` paths apt installs."""
     seal_dir = seal_host(cases, c, host)
     head = seal_dir.parent / "head"
@@ -213,7 +217,12 @@ def _seal_and_build(cases, c: Container, host: str):
     return package, debs
 
 
-def _install(cases, c, host: str, seal_and_build=_seal_and_build) -> None:
+def _install(
+    cases: CaseRun,
+    c: Container,
+    host: str,
+    seal_and_build: "Callable[[CaseRun, Container, str], tuple[Package, str]]" = _seal_and_build,
+) -> None:
     """Install node `host`'s package in `c` and assert no unit failed.
 
     Each step's seconds go to `cases.case_seconds`, which `case_groups` names on the `[DONE]`
@@ -259,7 +268,7 @@ def _install(cases, c, host: str, seal_and_build=_seal_and_build) -> None:
     )
 
 
-def run(cases, host: str) -> None:
+def run(cases: CaseRun, host: str) -> None:
     """Install node `host`'s package in a container of its own, and record the verdict on `cases`.
 
     `case_groups.groups` makes each of NODES a group of its own: one node's install runs about

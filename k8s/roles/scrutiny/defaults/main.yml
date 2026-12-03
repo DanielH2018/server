@@ -6,7 +6,7 @@
 # matchUpdateTypes automerge rule doesn't touch them — they still land manually.
 scrutiny_k8s_web_image: ghcr.io/analogj/scrutiny:master-web@sha256:192656ce791dc3e5bda7f7bf81cd3cb9f77ab2cde42a9bd0d8cac442b7e8bee1
 scrutiny_k8s_collector_image: ghcr.io/analogj/scrutiny:master-collector@sha256:e0d55d2742017c7025e491e05eb516bc71758c575f7e0bfefe34f9ce13aced89
-scrutiny_k8s_influxdb_image: influxdb:2.9@sha256:e4572d094ac3272f06528ea904ce6b4cb3bb19be2db3b3b1acbd27ba5c3a73e2
+scrutiny_k8s_influxdb_image: influxdb:2.9@sha256:6682b6e798b7a5ca8688af3bba576f136f21d022a0796c59a723fc98879f14fd
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 # Stateful / manual-upgrade: pins a rolling upstream branch tag on a stateful monitoring
@@ -53,9 +53,11 @@ manifests_rollout: scrutiny-web
 manifests_extra_rollouts:
   - name: scrutiny-influxdb
     restart_on: []
+    reason: InfluxDB reads its credentials only at first-run setup, and it is a Recreate Deployment
   - name: scrutiny-collector
     kind: daemonset
     restart_on: []
+    reason: kubelet syncs the collector's ConfigMap directory, and each cron run re-reads it
 
 # Policy ships with this role: scrutiny-web panics when InfluxDB is unreachable.
 # Services live in influxdb.yaml and web.yaml, so the shared default service.yaml is excluded.

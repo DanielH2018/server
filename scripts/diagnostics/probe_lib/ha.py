@@ -5,12 +5,14 @@ Backs the `ha` and `ha-state` subcommands. The alias-slug-vs-id trap lives here
 reading automation traces.
 """
 
+import argparse
 import glob
 import json
 import os
 import re
 import socket
 import ssl
+from collections.abc import Callable, Iterable
 
 
 from diagnostics.probe_lib import core
@@ -23,6 +25,7 @@ from diagnostics.probe_lib.core import (
     ha_resolve,
 )
 
+from lib.json_types import JsonObject, JsonValue, as_object, as_object_list
 from lib.repo_paths import REPO
 
 # Under `k8s`, not `containers`: HA runs on the cluster.
@@ -71,11 +74,11 @@ _SNAPSHOT_ENTITY_RE = re.compile(r"^\s*-\s+([a-z_]+\.[A-Za-z0-9_]+)\s*$", re.MUL
 # Home Assistant (pure)
 
 
-def ha_state_url(base, entity_id):
+def ha_state_url(base: str, entity_id: str) -> str:
     return f"{base}/api/states/{entity_id}"
 
 
-def ha_get_url(base, path):
+def ha_get_url(base: str, path: str) -> str:
     """URL for an arbitrary HA REST path under `base` (scheme://host, no trailing slash).
 
     Normalizes a leading `/` and an `api/` prefix so `error_log`, `/error_log`, and `/api/error_log`
@@ -87,7 +90,7 @@ def ha_get_url(base, path):
     return f"{base}/api/{path}"
 
 
-def ha_curl_config(token):
+def ha_curl_config(token: str) -> str:
     """The `curl --config -` body carrying the auth header (consumed via stdin)."""
     return f'header = "Authorization: Bearer {token}"\n'
 
@@ -116,7 +119,7 @@ def _ws_encode(payload: str) -> bytes:
     return bytes(header) + bytes(b ^ mask[i % 4] for i, b in enumerate(data))
 
 
-def _ws_read_frame(recv_exact) -> str:
+def _ws_read_frame(recv_exact: Callable[[int], bytes]) -> str:
     """Decode one unmasked server text frame, reading exact byte counts via recv_exact(n)->bytes."""
     import struct
 
@@ -129,7 +132,7 @@ def _ws_read_frame(recv_exact) -> str:
     return recv_exact(length).decode()
 
 
-def _recv_exact_from(sock):
+def _recv_exact_from(sock: socket.socket) -> Callable[[int], bytes]:
     """Return a recv_exact(n)->bytes reader over a socket, buffering across recv() boundaries."""
     buf = bytearray()
 
@@ -147,7 +150,7 @@ def _recv_exact_from(sock):
     return recv_exact
 
 
-def format_trace(trace) -> str:
+def format_trace(trace: JsonObject | None) -> str:
     """Human timeline from a trace/get result.
 
     Reads trigger -> each step path -> error, with PASS/FAIL on a condition step (whose result
@@ -171,8 +174,8 @@ def format_trace(trace) -> str:
     else:
         trig_desc = trig
     lines.append(f"trigger: {trig_desc}")
-    for path, steps in (trace.get("trace") or {}).items():
-        for step in steps:
+    for path, steps in as_object(trace.get("trace") or {}, "trace").items():
+        for step in as_object_list(steps, f"trace[{path}]"):
             res = step.get("result")
             verdict = ""
             if isinstance(res, dict) and isinstance(res.get("result"), bool):
@@ -197,7 +200,9 @@ def snapshot_entity_ids(text: str) -> set[str]:
     return set(_SNAPSHOT_ENTITY_RE.findall(text))
 
 
-def vanished_snapshot_entities(snapshot_ids, live_entity_ids):
+def vanished_snapshot_entities(
+    snapshot_ids: Iterable[str], live_entity_ids: Iterable[str]
+) -> list[str]:
     """Ids present in state/external_entities.yml that no longer exist live, sorted.
 
     The snapshot is what validate_ha_config.py resolves config references against, and it is
@@ -212,7 +217,9 @@ def vanished_snapshot_entities(snapshot_ids, live_entity_ids):
     return sorted(e for e in set(snapshot_ids) if e not in live)
 
 
-def automation_load_errors(expected_ids, live_automations):
+def automation_load_errors(
+    expected_ids: Iterable[str], live_automations: Iterable[JsonObject]
+) -> list[str]:
     """Return one error string per automation id that is defined but did not load cleanly.
 
     `expected_ids` are ids from files/automations/*.yaml; `live_automations` are the
@@ -222,10 +229,10 @@ def automation_load_errors(expected_ids, live_automations):
     not in the file (UI/.storage cruft) are ignored — this gate is file-driven so cruft
     can't make it red.
     """
-    by_id = {}
+    by_id: dict[str, JsonObject] = {}
     for a in live_automations:
-        aid = (a.get("attributes") or {}).get("id")
-        if aid is not None:
+        aid = _attributes(a).get("id")
+        if isinstance(aid, str):
             by_id[aid] = a
     errs = []
     for aid in sorted(expected_ids):
@@ -241,19 +248,19 @@ def automation_load_errors(expected_ids, live_automations):
     return errs
 
 
-def _ws_send(sock, msg):
+def _ws_send(sock: socket.socket, msg: JsonObject) -> None:
     import json
 
     sock.sendall(_ws_encode(json.dumps(msg)))
 
 
-def _ws_recv_json(recv_exact):
+def _ws_recv_json(recv_exact: Callable[[int], bytes]) -> JsonObject:
     import json
 
-    return json.loads(_ws_read_frame(recv_exact))
+    return as_object(json.loads(_ws_read_frame(recv_exact)), "websocket message")
 
 
-def tls_context():
+def tls_context() -> ssl.SSLContext:
     """A client TLS context with the protocol floor stated rather than inherited.
 
     `ssl.create_default_context()` already refuses TLS below 1.2 on this Python, so the
@@ -267,7 +274,13 @@ def tls_context():
     return ctx
 
 
-def ha_trace(host, token, automation_id, timeout=DEFAULT_TIMEOUT, connect_ip=None):
+def ha_trace(
+    host: str,
+    token: str,
+    automation_id: str,
+    timeout: float = DEFAULT_TIMEOUT,
+    connect_ip: str | None = None,
+) -> JsonObject | None:
     """Fetch the latest execution trace for an automation via the HA WebSocket API.
 
     Read-only: sends ONLY auth + trace/list + trace/get. Returns the trace dict, or None if no
@@ -309,7 +322,7 @@ def ha_trace(host, token, automation_id, timeout=DEFAULT_TIMEOUT, connect_ip=Non
                 "item_id": automation_id,
             },
         )
-        listed = _ws_recv_json(recv_exact).get("result") or []
+        listed = as_object_list(_ws_recv_json(recv_exact).get("result"), "trace/list")
         if not listed:
             return None
         run_id = listed[-1]["run_id"]
@@ -323,17 +336,24 @@ def ha_trace(host, token, automation_id, timeout=DEFAULT_TIMEOUT, connect_ip=Non
                 "run_id": run_id,
             },
         )
-        return _ws_recv_json(recv_exact).get("result")
+        result = _ws_recv_json(recv_exact).get("result")
+        return None if result is None else as_object(result, "trace/get")
     finally:
         sock.close()
 
 
-def _slug(name):
+def _slug(name: JsonValue) -> str:
     """HA-style slug: lowercase, non-alphanumerics collapsed to single `_`."""
-    return re.sub(r"[^a-z0-9]+", "_", (name or "").lower()).strip("_")
+    text = name if isinstance(name, str) else ""
+    return re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_")
 
 
-def match_automation(states, query):
+def _attributes(state: JsonObject) -> JsonObject:
+    """The `attributes` object of one `/api/states` entry, empty when it has none."""
+    return as_object(state.get("attributes") or {}, "attributes")
+
+
+def match_automation(states: Iterable[JsonObject], query: str) -> JsonObject | None:
     """Find an automation in a `/api/states` list by entity_id, `attributes.id`, or slug.
 
     Resolves the alias-slug-vs-id trap: an automation's entity_id derives from its
@@ -344,9 +364,9 @@ def match_automation(states, query):
     want_entity = query if query.startswith("automation.") else "automation." + query
     for s in states:
         eid = s.get("entity_id", "")
-        if not eid.startswith("automation."):
+        if not isinstance(eid, str) or not eid.startswith("automation."):
             continue
-        attrs = s.get("attributes") or {}
+        attrs = _attributes(s)
         if eid == want_entity:
             return s
         if attrs.get("id") == query:
@@ -356,9 +376,9 @@ def match_automation(states, query):
     return None
 
 
-def format_ha_state(obj):
+def format_ha_state(obj: JsonObject) -> str:
     """One-to-two-line human summary of a single `/api/states/<entity>` object."""
-    attrs = obj.get("attributes") or {}
+    attrs = _attributes(obj)
     head = f"{obj.get('entity_id', '?')} = {obj.get('state')}"
     name = attrs.get("friendly_name")
     if name:
@@ -372,9 +392,9 @@ def format_ha_state(obj):
     return head + ("\n  " + "  ".join(tail) if tail else "")
 
 
-def format_ha_automation(obj):
+def format_ha_automation(obj: JsonObject) -> str:
     """Human summary of an automation state — on/off + id + last_triggered."""
-    attrs = obj.get("attributes") or {}
+    attrs = _attributes(obj)
     return (
         f"{obj.get('entity_id', '?')} = {obj.get('state')}  "
         f"({attrs.get('friendly_name', '?')})\n"
@@ -382,15 +402,16 @@ def format_ha_automation(obj):
     )
 
 
-def ha_state_rows(states, model):
+def ha_state_rows(states: Iterable[JsonObject], model: JsonObject) -> str:
     """Render the derived cells/automations annotated with live values from a /api/states list."""
     by_id = {s["entity_id"]: s for s in states}
     lines = ["Cells:"]
-    for _name, cell in model["cells"].items():
-        s = by_id.get(cell["entity"])
+    for cell_value in as_object(model["cells"], "model cells").values():
+        entity = str(as_object(cell_value, "model cell")["entity"])
+        s = by_id.get(entity)
         val = s["state"] if s else "—(absent)"
         when = s.get("last_changed", "") if s else ""
-        lines.append(f"  {cell['entity']:<52} = {val:<12} {when}")
+        lines.append(f"  {entity:<52} = {val:<12} {when}")
     anomalies = []
     sleep = by_id.get("input_boolean.bedroom_sleep_mode", {}).get("state")
     if sleep == "on":
@@ -409,7 +430,7 @@ def ha_state_rows(states, model):
 # low-level argv / parsing helpers (pure)
 
 
-def ha_token():
+def ha_token() -> str:
     """Decrypt claude_ha_token from the SOPS secrets file.
 
     Requires the host's age key (present on daniel-server, where HA runs).
@@ -417,22 +438,23 @@ def ha_token():
     return core.sops_extract("claude_ha_token")
 
 
-def ha_get(url, token, resolve=None):
+def ha_get(url: str, token: str, resolve: str | None = None) -> str:
     """Authenticated HA GET; returns the response body. Token is passed via stdin."""
     return config_get(url, ha_curl_config(token), resolve=resolve)
 
 
-def ha_get_json(url, token, resolve=None):
+def ha_get_json(url: str, token: str, resolve: str | None = None) -> JsonValue:
     """`ha_get` parsed as JSON. curl has no `--fail` here, so a 401 arrives as the body."""
     return core.parse_json(url, ha_get(url, token, resolve=resolve))
 
 
-def ha_states(token):
+def ha_states(token: str) -> list[JsonObject]:
     """Every live entity's state, from HA's `/api/states`."""
-    return ha_get_json(ha_get_url(ha_base(), "states"), token, resolve=ha_resolve())
+    url = ha_get_url(ha_base(), "states")
+    return as_object_list(ha_get_json(url, token, resolve=ha_resolve()), url)
 
 
-def _ha_url(ip, ns):
+def _ha_url(ip: str, ns: argparse.Namespace) -> str:
     if ns.ha_cmd == "state":
         return ha_state_url(ip, ns.entity_id)
     if ns.ha_cmd == "automation":
@@ -440,7 +462,7 @@ def _ha_url(ip, ns):
     return ha_get_url(ip, ns.path)  # get
 
 
-def run_ha(ns):
+def run_ha(ns: argparse.Namespace) -> int:
     """Dispatch a parsed `ha` subcommand against the live HA API.
 
     Handles trace/why, verify-automations, verify-entities, get, state, and a bare
@@ -468,8 +490,8 @@ def run_ha(ns):
                 f"automation '{ns.query}' not found (by entity_id, id, or alias-slug)"
             )
             return 1
-        automation_id = m.get("attributes", {}).get("id")
-        if not automation_id:
+        automation_id = _attributes(m).get("id")
+        if not automation_id or not isinstance(automation_id, str):
             print(f"{m['entity_id']}: no config id (cannot fetch trace)")
             return 1
         print(
@@ -486,7 +508,9 @@ def run_ha(ns):
             )
             return 0
         states = ha_states(ha_token())
-        live = [s for s in states if s.get("entity_id", "").startswith("automation.")]
+        live = [
+            s for s in states if str(s.get("entity_id", "")).startswith("automation.")
+        ]
         expected = expected_automation_ids(automations_source_text())
         errs = automation_load_errors(expected, live)
         if errs:
@@ -506,7 +530,7 @@ def run_ha(ns):
         with open(EXTERNAL_ENTITIES_YAML, encoding="utf-8") as f:
             snapshot = snapshot_entity_ids(f.read())
         gone = vanished_snapshot_entities(
-            snapshot, [s.get("entity_id", "") for s in states]
+            snapshot, [str(s.get("entity_id", "")) for s in states]
         )
         if gone:
             for e in gone:
@@ -547,7 +571,7 @@ def run_ha(ns):
         print(format_ha_state(obj))
         return 0
     # automation
-    m = match_automation(core.parse_json(url, body), ns.query)
+    m = match_automation(as_object_list(core.parse_json(url, body), url), ns.query)
     if m is None:
         print(f"automation '{ns.query}' not found (by entity_id, id, or alias-slug)")
         return 1
@@ -555,7 +579,7 @@ def run_ha(ns):
     return 0
 
 
-def run_ha_state(ns):
+def run_ha_state(ns: argparse.Namespace) -> int:
     """Print the derived state-model rows, and the full entity inventory if requested.
 
     Args:
@@ -576,6 +600,6 @@ def run_ha_state(ns):
     print(ha_state_rows(states, model))
     if ns.inventory:
         print("\nInventory:")
-        for s in sorted(states, key=lambda x: x["entity_id"]):
+        for s in sorted(states, key=lambda x: str(x["entity_id"])):
             print(f"  {s['entity_id']:<55} {s['state']}")
     return 0

@@ -136,10 +136,17 @@ that reports rather than actuates.
   a structural twin of the threshold engine) fires when a
   bedroom-automation dependency goes `unavailable` for 5 min, with a coalescing-tag recovery notice.
   Routed through `script.bedroom_notify` (offline: `watch:true` — wrist buzz, but routine for DND, so
-  a dropout overnight doesn't wake you; recovery: routine, phone-only). The **recovery branch is
-  gated on the device having been unavailable ≥5 min** (`to_state.last_changed − from_state.last_changed`)
-  so the `unavailable→available` blip on every HA/Z2M restart doesn't fire a spurious "back online"
-  (a real ≥5-min outage still notifies).
+  a dropout overnight doesn't wake you; recovery: routine, phone-only).
+  **The 5-min hold is a template sensor's `delay_on`, not a `for:` on the trigger.** Each watched
+  device has an offline detector in `files/templates.yaml` (`binary_sensor.bedroom_airgradient_offline`,
+  `binary_sensor.bedroom_fp300_offline`, `binary_sensor.tower_fan_offline`), and the automation
+  triggers on it. An HA restart cancels a `for:` timer and nothing re-arms it: on 2026-11-29 the
+  AirGradient dropped 5 min before a restart and stayed down 18.5 h with no alert (#10802). A template
+  sensor starts `unknown` and evaluates at every start, so `delay_on` re-arms, and a device still
+  down after a restart alerts about 5 min after start. Offline is `to: on` with no `from:`, because
+  after a start the detector goes `unknown → on`. Recovery is `on → off` only, so it follows an
+  outage the offline alert reported, and the `unknown → off` of every start sends nothing. A device
+  that recovers while HA is down sends no recovery.
   Watched (one representative entity per device — Z2M flips all of a device's entities together):
   `sensor.bedroom_airgradient_one_carbon_dioxide`, `binary_sensor.aqara_fp300_presence`,
   `fan.tower_fan`. **Required dependency: Z2M
@@ -150,12 +157,11 @@ that reports rather than actuates.
   nothing depends on the dial *reporting* (unlike the FP300/fan/AirGradient, which feed live
   automations). A truly dead dial is still caught by `binary_sensor.bedroom_tap_dial_battery_low`
   (the threshold engine) and is obvious on the next press, so offline detection added only noise.
-  Two reusable gotchas: (1) the 5-min `for:` rides out HA/Z2M restarts + the ~120s deploy recreate;
-  (2) an entity's `friendly_name` attribute is EMPTY while `unavailable`, so the human name is read
-  from the AVAILABLE side of the transition (`from_state` for offline, `to_state` for recovery,
-  `default(entity_id)` fallback). Battery-Zigbee offline detection is inherently coarse (~the Z2M
-  passive timeout, 60 min), not minutes — a sleeping radio can't be pinged. Adding a watched device
-  = add its entity to BOTH trigger lists.
+  An entity's `friendly_name` attribute is EMPTY while `unavailable`, so the push names the device
+  from its detector's static `device` attribute. Battery-Zigbee offline detection is inherently
+  coarse (~the Z2M passive timeout, 60 min), not minutes — a sleeping radio can't be pinged. Adding
+  a watched device = add its detector to `files/templates.yaml`, then add the detector to BOTH
+  trigger lists.
 - **Home/away automations (since 2026-06-18).** Off `person.daniel` (HA person entity over
   `device_tracker.pixel_9_pro` GPS/Wi-Fi — a different layer than the FP300's ROOM presence).
   `bedroom_away` (two triggers, both `from:"home"`: `leave` at `for:10m`, `failsafe` at `for:30m`)

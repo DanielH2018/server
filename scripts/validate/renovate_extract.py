@@ -34,7 +34,7 @@ import json
 import re
 import sys
 from collections import Counter
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass
 from fnmatch import fnmatch
 from pathlib import Path as _Path
@@ -379,7 +379,13 @@ def pin_lines(
     """
     lines = []
 
-    def add(path: str, text: str, pattern: re.Pattern, why: str, skip=frozenset()):
+    def add(
+        path: str,
+        text: str,
+        pattern: re.Pattern,
+        why: str,
+        skip: Collection[str] = frozenset(),
+    ) -> None:
         for m in pattern.finditer(text):
             if "key" in pattern.groupindex and m.group("key") in skip:
                 continue

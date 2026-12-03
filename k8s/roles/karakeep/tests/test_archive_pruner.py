@@ -9,15 +9,19 @@ Run: uv run pytest k8s/roles/karakeep/tests
 import ast
 import io
 import json
+import threading
+import urllib.error
 import urllib.parse
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
 import yaml
 
 import karakeep_archive_pruner
+from renderer.tests._job_census import script_offence
 
 ROLE = Path(__file__).resolve().parents[1]
 NOW = datetime(2026, 10, 12, 12, 0, tzinfo=UTC)
@@ -55,7 +59,7 @@ class FakeKarakeep:
         self.calls = []
 
     @contextmanager
-    def __call__(self, req, timeout):
+    def __call__(self, req, timeout, retry_seconds):
         url = urllib.parse.urlparse(req.full_url)
         path = url.path.removeprefix("/api/v1/")
         self.calls.append((req.get_method(), path))
@@ -172,8 +176,8 @@ class StatefulKarakeep(FakeKarakeep):
     """A FakeKarakeep whose DELETEs remove the bookmark or asset, so a second run sees the result."""
 
     @contextmanager
-    def __call__(self, req, timeout):
-        with super().__call__(req, timeout) as body:
+    def __call__(self, req, timeout, retry_seconds):
+        with super().__call__(req, timeout, retry_seconds) as body:
             yield body
         if req.get_method() != "DELETE":
             return
@@ -268,3 +272,38 @@ def test_the_log_lists_every_manually_attached_tag_across_tag_pages(capsys):
     assert "   12  Recipes\n" in out
     assert "    3  Read Later\n" in out
     assert "rust" not in out
+
+
+def test_the_script_passes_the_job_census_helper_rules():
+    script = ROLE / "files" / "karakeep_archive_pruner.py"
+    assert script_offence(script.name, script.read_text()) == []
+
+
+def test_an_http_error_fails_the_run_on_its_first_answer(monkeypatch):
+    paths = []
+
+    class Unauthorized(BaseHTTPRequestHandler):
+        def do_GET(self):
+            paths.append(self.path)
+            self.send_response(401)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def log_message(self, format, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Unauthorized)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setenv(
+        "KARAKEEP_API_URL", f"http://127.0.0.1:{server.server_port}/api/v1"
+    )
+    try:
+        with pytest.raises(urllib.error.HTTPError) as raised:
+            karakeep_archive_pruner.main(
+                [*ARGS, "--connect-budget-seconds=10"], now=NOW
+            )
+        raised.value.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert len(paths) == 1

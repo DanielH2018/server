@@ -21,7 +21,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import IO, Any, Protocol
 
 HOOKS_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -37,7 +37,49 @@ except ImportError as _exc:
     _PARSE_UNAVAILABLE = str(_exc)
 
 
-def _deployed_parse(command: str):
+class ParsedSegment(Protocol):
+    """The part of a `claude_guard.segment.Segment` the hooks read."""
+
+    @property
+    def text(self) -> str: ...
+
+
+class ParsedCommand(Protocol):
+    """The part of a `claude_guard.segment.Parsed` the hooks read."""
+
+    @property
+    def ok(self) -> bool: ...
+
+    @property
+    def status(self) -> str: ...
+
+    @property
+    def segments(self) -> tuple[ParsedSegment, ...]: ...
+
+    @property
+    def substitutions(self) -> tuple[str, ...]: ...
+
+
+class GitInvocation(Protocol):
+    """The part of a `claude_guard.gitargv.Invocation` the hooks read."""
+
+    @property
+    def sub(self) -> str: ...
+
+    @property
+    def args(self) -> tuple[str, ...]: ...
+
+    @property
+    def global_opts(self) -> tuple[str, ...]: ...
+
+    @property
+    def config(self) -> tuple[tuple[str, str | None], ...]: ...
+
+    @property
+    def shell(self) -> str: ...
+
+
+def _deployed_parse(command: str) -> ParsedCommand:
     """The segmenter this host has, read at call time. Raises when the package is absent."""
     if _parse is None:
         raise Unsplittable("segmenter-missing", _PARSE_UNAVAILABLE)
@@ -54,7 +96,7 @@ class Unsplittable(Exception):
         detail: the ImportError or tokeniser message, for the reason a hook emits.
     """
 
-    def __init__(self, status: str, detail: str = ""):
+    def __init__(self, status: str, detail: str = "") -> None:
         super().__init__(f"{status} ({detail})" if detail else status)
         self.status = status
         self.detail = detail
@@ -65,7 +107,9 @@ class Unsplittable(Exception):
         return self.status == "segmenter-missing"
 
 
-def segments(command: str, parse: Callable[[str], Any] | None = _deployed_parse):
+def segments(
+    command: str, parse: Callable[[str], ParsedCommand] | None = _deployed_parse
+) -> list[ParsedSegment]:
     """The package's top-level segments of `command`, in order, heredoc bodies lifted.
 
     Args:
@@ -88,7 +132,7 @@ def segments(command: str, parse: Callable[[str], Any] | None = _deployed_parse)
 
 
 def command_substitutions(
-    command: str, parse: Callable[[str], Any] | None = _deployed_parse
+    command: str, parse: Callable[[str], ParsedCommand] | None = _deployed_parse
 ) -> list[str]:
     """The body of every `$( )`, backtick, `<( )` and `>( )` in `command`, in order.
 
@@ -107,7 +151,7 @@ def command_substitutions(
 
 
 def split_stages(
-    command: str, parse: Callable[[str], Any] | None = _deployed_parse
+    command: str, parse: Callable[[str], ParsedCommand] | None = _deployed_parse
 ) -> list[list[str]]:
     """Every pipeline/sequence stage of `command`, split into argv-ish tokens.
 
@@ -176,7 +220,7 @@ def invokes(stage: list[str], prefix: tuple[str, ...]) -> bool:
     return any(rest[i : i + len(words)] == words for i in range(len(rest)))
 
 
-def git_invocation(argv: list[str]):
+def git_invocation(argv: list[str]) -> GitInvocation | None:
     """`claude_guard.gitargv.invocation(argv)`: the git this argv runs, as git reads it.
 
     Returns None when `argv` runs no git. Imported here, beside the segmenter, so a hook
@@ -352,7 +396,7 @@ def parse_payload(data: Mapping[str, Any]) -> HookEvent:
     )
 
 
-def read_payload(stream=None) -> HookEvent | None:
+def read_payload(stream: IO[str] | None = None) -> HookEvent | None:
     """The hook's payload from `stream` (stdin by default), or None when there is none to judge.
 
     None covers empty input, text that is not JSON, a read error, and JSON that is not an

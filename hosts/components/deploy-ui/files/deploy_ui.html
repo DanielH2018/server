@@ -82,7 +82,9 @@ const why=r=>r?` <span class="mute">${esc(r)}</span>`:'';
 const QUEUE_WORDS={turn:'<b>holds the turn</b>','stepped-out':'stepped out'};
 const queueWord=l=>l.alive===false?'<span class="unavail">died</span>':l.alive===null?'<span class="warn-text">liveness unknown</span>':l.queue==='waiting'?`waiting #${l.position}`:QUEUE_WORDS[l.queue]||'';
 function gauges(t,holder){const lock=(name,held,pr)=>`<div class="gauge${held?' on':''}"><span class="mute">${name}</span><b>${held?(pr?prLink(pr):'held'):'free'}</b></div>`;
-  return `<div class="gauges">${lock('landing turn',t.turn_held,holder&&holder.pr)}${lock('next grant',t.next.held,t.next.pr)}${lock('serial lock',t.serial.held,t.serial.pr)}<div class="gauge${t.slots.used?' on':''}"><span class="mute">slots</span><b>${t.slots.used}/${t.slots.of} in use</b><meter min="0" max="${t.slots.of}" value="${t.slots.used}"></meter></div></div>`;}
+  return `<div class="gauges">${lock('landing turn',t.turn_held,holder&&holder.pr)}${lock('next grant',t.next.held,t.next.pr)}${lock('serial lock',t.serial.held,t.serial.pr)}<div class="gauge${t.slots.used?' on':''}"><span class="mute">slots</span><b>${t.slots.used}/${t.slots.of} in use</b><meter min="0" max="${t.slots.of}" value="${t.slots.used}"></meter></div>${jobsGauge(t.jobs)}</div>`;}
+// The CI jobs a landing asking for the next grant last counted; it writes no count while none asks.
+const jobsGauge=j=>`<div class="gauge${j&&!j.stale&&j.running?' on':''}"><span class="mute">CI jobs</span><b>${j?`${j.running}/${j.of} in flight${j.stale?' <span class="warn-text">stale</span>':''}`:'not counted'}</b>${j?`<meter min="0" max="${j.of}" value="${j.running}"></meter>`:''}</div>`;
 // One lane per stage the daemon sends, one row per state, a card per landing in that state. The
 // holder's batch members show inside its card's group; a state no stage names gets a lane.
 function pipeline(b){if(!b.turn)return '';const live=b.landings,t=b.turn,holder=live.find(l=>l.alive&&l.queue==='turn');
@@ -100,8 +102,8 @@ function pipeline(b){if(!b.turn)return '';const live=b.landings,t=b.turn,holder=
   return gauges(t,holder)+'<div class="pipe">'+lanes.map(n=>`<div class="lane"><h3>${esc(n.name)}</h3>${n.states.map(row).join('')}</div>`).join('')+'</div>';}
 // The rows come in the daemon's queue order: the turn's holder, the waiting in order, the rest.
 function queue(b){const q=b.landings;const run=pr=>b.runs.find(r=>r.kind==='land'&&r.pr===pr&&r.log);
-  const head=(b.landings_unavailable?`<p class="unavail">unavailable: ${esc(b.landings_unavailable)}</p>`:'')+pipeline(b);
-  if(!q.length)return head+'<p class="mute">no landings in flight</p>';
+  const head=(b.landings_unavailable?`<p class="unavail">unavailable: ${esc(b.landings_unavailable)}</p>`:'')+(b.landings_lagging?`<p class="mute">${esc(b.landings_lagging)}</p>`:'')+pipeline(b);
+  if(!q.length)return head+(b.landings_lagging?'':'<p class="mute">no landings in flight</p>');
   return head+'<table><tr><th>PR</th><th>queue</th><th>state</th><th>in state</th><th></th></tr>'+q.map(l=>{const r=run(l.pr);
     const path=l.history.map(h=>h.label).join(' → ');
     return `<tr><td>${prLink(l.pr)}${l.title?`<br><span class="mute">${esc(l.title)}</span>`:''}<br><span class="mute">${esc(l.host)}</span></td><td class="t">${queueWord(l)}</td><td class="at"><b>${esc(l.label)}</b>${prog(l.progress)+why(l.reason)}${path?`<div class="latest" title="${esc(path)}">${esc(path)}</div>`:''}</td><td class="t">${dur(l.in_state_s)}</td><td>${r?`<button onclick="openLog('${esc(base(r.log))}')">log</button>`:''}</td></tr>`;}).join('')+'</table>';}
@@ -147,7 +149,8 @@ function setChg(change){Object.assign(chg,change);try{localStorage.setItem(CHG_K
 function toggleChg(field,v){const s=chg[field];setChg({[field]:s.includes(v)?s.filter(x=>x!==v):[...s,v]});}
 function sortChg(k){setChg(chg.sort===k?{desc:!chg.desc}:{sort:k,desc:false});}
 function clearChg(){document.getElementById('chgText').value='';setChg(readChg(null));}
-function changes(b){lastChanges=b;const notes=['prs','landings','batches'].map(k=>b[k+'_unavailable']?`<p class="unavail">${k} unavailable: ${esc(b[k+'_unavailable'])}</p>`:'').join('');
+function changes(b){lastChanges=b;const notes=['prs','landings','batches'].map(k=>b[k+'_unavailable']?`<p class="unavail">${k} unavailable: ${esc(b[k+'_unavailable'])}</p>`:'').join('')
+    +['landings','batches'].map(k=>b[k+'_lagging']?`<p class="mute">${k}: ${esc(b[k+'_lagging'])}</p>`:'').join('');
   if(!b.changes.length)return notes+'<p class="mute">no open changes</p>';
   const rows=viewChanges(b.changes,b.stages,chg),hosts=[...new Set([...b.changes.map(hostOf),...chg.hosts])].sort();
   const toggle=(field,v,label)=>`<button class="tab${chg[field].includes(v)?' on':''}" data-v="${esc(v)}" onclick="toggleChg('${field}',this.dataset.v)">${esc(label)}</button>`;

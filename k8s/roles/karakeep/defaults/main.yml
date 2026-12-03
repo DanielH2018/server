@@ -4,7 +4,7 @@
 # (scripts/tests/test_renovate_managers.py) and gets ZERO Renovate tracking — the fully-manual
 # pull-digest-redeploy loop tdarr is on.
 karakeep_k8s_image: ghcr.io/karakeep-app/karakeep:release@sha256:6f7d32ef296ddf1fc7c67ff56b8a201b7006a6a47b92b202afee1338841b353d
-karakeep_k8s_chrome_image: ghcr.io/karakeep-app/karakeep-chrome:release@sha256:00fb4fa9c37aa74c58e74d0bdd16c4e3b81dddb5f264917c879f9579c3b3ad95
+karakeep_k8s_chrome_image: ghcr.io/karakeep-app/karakeep-chrome:release@sha256:c3c6c4c0ec25cc0a843bbf3bc92f51f6c4ba0bbf2bbcbef97854fc83cf88196d
 # Literal: the renderer reads a role's Flux `timeout` only from a literal role default.
 # The deadline must move with the timeout, or `rollout status` fails at the 600s default.
 manifests_rollout_timeout: 1200s
@@ -114,6 +114,9 @@ k8s_claims:
     size: "{{ karakeep_k8s_size }}"
   - name: "{{ karakeep_k8s_meili_claim }}"
     storage_class: "{{ karakeep_k8s_meili_storage_class }}"
+    no_backup_reason: >-
+      the Meilisearch index is derived; karakeep rebuilds it by reindexing db.db, which is backed
+      up
     size: "{{ karakeep_k8s_meili_size }}"
 
 # With pruner_apply true the gate run deletes, so it is a mutation; the named test shows a rerun
@@ -163,6 +166,7 @@ manifests_extra_rollouts:
   - name: karakeep-time-tagger
   - name: karakeep-chrome
     restart_on: []
+    reason: chrome reads no role-rendered config or Secret, and a restart drops any crawl in flight
 
 render_secrets:
   # A fresh value on either reads as everyone logged out or broken search, not a config error.

@@ -10,8 +10,11 @@ guard.
 
 import functools
 import re
+from typing import cast
+from collections.abc import Callable, Mapping
 
-from jinja2 import StrictUndefined, Undefined
+from jinja2 import Environment, StrictUndefined, Template, Undefined
+from jinja2.environment import TemplateExpression
 
 from lib.container_entry import ContainerEntry
 from lib.guard_jinja_env import ansible_bool
@@ -51,25 +54,31 @@ _DEFAULTS_PLUGIN_TESTS = ("search",)
 
 
 @functools.cache
-def _heavy_env():
+def _heavy_env() -> Environment:
     """The environment `register_ansible_filters` builds, imported on first use."""
-    from jinja2 import Environment
-
     from lib.guard_jinja_env import register_ansible_filters
 
     return register_ansible_filters(Environment())
 
 
-def _lazy_plugin_filter(name: str):
-    def call(*args, **kwargs):
-        return _heavy_env().filters[name](*args, **kwargs)
+def _plugin_filter(name: str) -> Callable[..., object]:
+    return _heavy_env().filters[name]
+
+
+def _plugin_test(name: str) -> Callable[..., object]:
+    return _heavy_env().tests[name]
+
+
+def _lazy_plugin_filter(name: str) -> Callable[..., object]:
+    def call(*args: object, **kwargs: object) -> object:
+        return _plugin_filter(name)(*args, **kwargs)
 
     return call
 
 
-def _lazy_plugin_test(name: str):
-    def call(*args, **kwargs):
-        return _heavy_env().tests[name](*args, **kwargs)
+def _lazy_plugin_test(name: str) -> Callable[..., object]:
+    def call(*args: object, **kwargs: object) -> object:
+        return _plugin_test(name)(*args, **kwargs)
 
     return call
 
@@ -79,7 +88,7 @@ _PURE_TEMPLATE = re.compile(r"^\{\{\s*(?P<expr>[^{}]+?)\s*\}\}$")
 
 
 @functools.cache
-def _expansion_env(undefined_cls):
+def _expansion_env(undefined_cls: type[Undefined]) -> Environment:
     """The environment `resolve_vars` expands values in, built once per undefined class."""
     env = make_env([SHARED_TPL], undefined_cls=undefined_cls)
     env.keep_trailing_newline = False
@@ -89,18 +98,22 @@ def _expansion_env(undefined_cls):
     for name in _DEFAULTS_PLUGIN_FILTERS:
         env.filters[name] = _lazy_plugin_filter(name)
     for name in _DEFAULTS_PLUGIN_TESTS:
-        env.tests[name] = _lazy_plugin_test(name)
+        cast(dict[str, Callable[..., object]], env.tests)[name] = _lazy_plugin_test(
+            name
+        )
     return env
 
 
 # A render resolves the same inventory strings once per role and pass, so each compiles once.
 @functools.cache
-def _compiled_template(undefined_cls, source: str):
+def _compiled_template(undefined_cls: type[Undefined], source: str) -> Template:
     return _expansion_env(undefined_cls).from_string(source)
 
 
 @functools.cache
-def _compiled_expression(undefined_cls, expr: str):
+def _compiled_expression(
+    undefined_cls: type[Undefined], expr: str
+) -> TemplateExpression:
     return _expansion_env(undefined_cls).compile_expression(
         expr, undefined_to_none=False
     )
@@ -137,7 +150,7 @@ def resolve_vars(
     ``failed_key`` reads back.
     """
 
-    def expand(node, ctx):
+    def expand(node: object, ctx: Mapping[str, object]) -> object:
         """Recursively render every `{{ ... }}` string in `node`, not just a top-level one.
 
         Ansible templates a variable's value wherever a string sits inside it, not only when
