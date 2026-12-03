@@ -385,12 +385,13 @@ def _land(
     A landing that hands its turn over (`turn.HandOver`) runs `child`, its own arguments,
     from a fresh checkout the same way, and that landing inherits the turn. So does a landing
     that finds its code older than master's before the merge (`fresh.LandFresh`), with no
-    turn to pass. Each fresh checkout's landing starts its ledger's `turn_wait` at this one's.
+    turn to pass. Each fresh checkout's landing starts its ledger from this one's
+    (`fresh.inherit_ledger`), so its line counts this landing's time and waits too.
     """
     _prepare_stdio()
     ln = Landing(opts, tools, classifier)
     ln.pr_lock = lock
-    ln.ledger.turn_wait = fresh.inherited_turn_wait()
+    fresh.inherit_ledger(ln.ledger, tools.clock())
     rc = 1
     graded_here = True
     # PENDING first, so a reader never takes an earlier landing's line for this one's.
@@ -408,7 +409,9 @@ def _land(
         ln.transitions.enter(State.HANDED_OFF)
         try:
             rc = tools.fresh_landing(
-                opts.primary, moved.argv, turn_wait=ln.ledger.turn_wait
+                opts.primary,
+                moved.argv,
+                parent=fresh.parent_ledger(ln.ledger, tools.clock()),
             )
             graded_here = False
         except fresh.CheckoutFailed as failed:
@@ -424,7 +427,10 @@ def _land(
         ln.transitions.enter(State.HANDED_OFF)
         try:
             rc = tools.fresh_landing(
-                opts.primary, child, fd, turn_wait=ln.ledger.turn_wait
+                opts.primary,
+                child,
+                fd,
+                parent=fresh.parent_ledger(ln.ledger, tools.clock()),
             )
             graded_here = False
         except fresh.CheckoutFailed as failed:

@@ -18,8 +18,10 @@ A landing that holds the landing turn with landing code older than master's hand
 the same kind of checkout (`turn.HandOver`), so the turn's holder forms its batch with
 master's code. The child inherits the turn's locked descriptor, named in `TURN_FD_ENV`.
 
-Every child landing starts its ledger's `turn_wait` at the seconds its parent waited for the
-turn, named in `TURN_WAIT_ENV`, because only the child writes the landing's ledger line.
+Only the child writes the landing's ledger line, so it starts its ledger from its parent's,
+passed in `LEDGER_ENV`. Its start moves back by the parent's elapsed seconds, so `wait_merge`
+and `total` count from the parent's start, and its `turn_wait`, `serial_wait` and `yield_wait`
+start at the parent's.
 
 The checkout's `land.sh` is a child process, not an exec, so this process outlives it and the
 `finally` removes the checkout whatever the child's exit code. Under `--detach`, land.py forks
@@ -46,6 +48,7 @@ from pathlib import Path
 from types import FrameType
 from typing import Never
 
+from deploy_tools.land_lib.ledger import Ledger
 from deploy_tools.land_lib.options import Options
 from lib.git import git as _git
 
@@ -54,8 +57,8 @@ BASE = "origin/master"
 LAND_SH = "scripts/deploy_tools/land.sh"
 # The landing turn's locked descriptor, which a child landing inherits (`turn._adopt`).
 TURN_FD_ENV = "LAND_TURN_FD"
-# The seconds the parent landing waited for the turn, which the child's ledger starts from.
-TURN_WAIT_ENV = "LAND_TURN_WAIT"
+# The parent landing's elapsed seconds and waits, which the child's ledger starts from.
+LEDGER_ENV = "LAND_PARENT_LEDGER"
 # Set for the landing `land_fresh` runs, which refuses where its parent re-ran.
 CHILD_ENV = "LAND_FRESH_CHILD"
 # Each git step is a fetch or a local worktree change; ten minutes bounds a hung remote.
@@ -119,13 +122,39 @@ class Stopped(KeyboardInterrupt):
         self.signum = signum
 
 
-def inherited_turn_wait() -> int | None:
-    """The turn wait a parent landing passed this one (`TURN_WAIT_ENV`), or None when none did.
+def parent_ledger(ledger: Ledger, now: float) -> str:
+    """`LEDGER_ENV`'s value for a child of the landing `ledger` records, at clock time `now`.
 
-    Removes the variable, so no landing this one starts counts the wait again.
+    One `name=<int>` field per value, space-separated; a turn wait never asked for is left out.
     """
-    wait = os.environ.pop(TURN_WAIT_ENV, "")
-    return int(wait) if wait.isdigit() else None
+    fields = {
+        "elapsed": int(now - ledger.t_start),
+        "turn_wait": ledger.turn_wait,
+        "serial_wait": ledger.serial_wait,
+        "yield_wait": ledger.yield_wait,
+    }
+    return " ".join(f"{k}={v}" for k, v in fields.items() if v is not None)
+
+
+def inherit_ledger(ledger: Ledger, now: float) -> None:
+    """Start `ledger` from the parent's that `LEDGER_ENV` carries, at clock time `now`.
+
+    Moves `t_start` back by the parent's elapsed seconds and sets each wait the parent passed.
+    A field that is not a whole number is skipped, and `ledger` is left alone when no parent
+    passed one. Removes the variable, so no landing this one starts counts them again.
+    """
+    raw = os.environ.pop(LEDGER_ENV, "")
+    values = {
+        name: int(value)
+        for name, _, value in (field.partition("=") for field in raw.split())
+        if value.isdigit()
+    }
+    if "elapsed" in values:
+        ledger.t_start = now - values["elapsed"]
+    if "turn_wait" in values:
+        ledger.turn_wait = values["turn_wait"]
+    ledger.serial_wait = values.get("serial_wait", ledger.serial_wait)
+    ledger.yield_wait = values.get("yield_wait", ledger.yield_wait)
 
 
 def grading_argv(opts: Options, since: str) -> list[str]:
@@ -146,7 +175,7 @@ def land_fresh(
     primary: Path,
     argv: list[str],
     turn_fd: int | None = None,
-    turn_wait: int | None = None,
+    parent: str = "",
     git: Callable[..., subprocess.CompletedProcess[str]] = _git,
     popen: Callable[..., subprocess.Popen] = subprocess.Popen,
     stop_wait_s: float = STOP_WAIT_S,
@@ -158,8 +187,8 @@ def land_fresh(
       argv: the arguments for the checkout's `land.sh`, already without `--fresh`.
       turn_fd: the landing turn's locked descriptor, which the child landing inherits; the
         caller closes its own copy once this returns.
-      turn_wait: the seconds the caller waited for the turn, which the child's ledger starts
-        from; None when it never asked.
+      parent: the caller's `parent_ledger`, which the child's ledger starts from; "" for a
+        caller with no ledger of its own.
       stop_wait_s: how long a stopped landing waits for its child before killing it.
 
     Returns:
@@ -197,8 +226,8 @@ def land_fresh(
         if turn_fd is not None:
             inherit["pass_fds"] = (lock_fd, turn_fd)
             inherit["env"][TURN_FD_ENV] = str(turn_fd)
-        if turn_wait is not None:
-            inherit["env"][TURN_WAIT_ENV] = str(turn_wait)
+        if parent:
+            inherit["env"][LEDGER_ENV] = parent
         with dies_on_a_signal():
             try:
                 child = popen([str(path / LAND_SH), *argv], **inherit)

@@ -825,7 +825,7 @@ exercise. Order is middle-out: the contract and the model first, then the code b
       ledger held no wait for a landing that handed its turn over, so the transition
       records' total for the window is 13830 s. Since
       [#10735](https://github.com/DanielH2018/server/issues/10735) the fresh checkout's
-      landing starts its `turn_wait` at its parent's (`fresh.TURN_WAIT_ENV`). The replay
+      landing starts its `turn_wait` at its parent's (`fresh.LEDGER_ENV`). The replay
       still pairs that line with no landing, so a hand-over counts on neither side of its
       check ([#10861](https://github.com/DanielH2018/server/issues/10861)).
     - In that window, batches of 4 replay as batches of 6 do, because almost no holder
