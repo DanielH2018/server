@@ -128,6 +128,12 @@ def test_markdown_says_the_suffix_is_not_derivable(tmp_path):
     assert "<domain>" in out
 
 
+def test_markdown_shows_the_topology_map_before_the_routes(tmp_path):
+    inventory, roles = _make(tmp_path)
+    out = g.render_markdown(g.build_rows(inventory, roles))
+    assert out.index("](../assets/generated/infra-map.svg)") < out.index("## Routes")
+
+
 def test_markdown_wraps_routes_so_the_site_can_link_them(tmp_path):
     inventory, roles = _make(tmp_path)
     out = g.render_markdown(g.build_rows(inventory, roles))
