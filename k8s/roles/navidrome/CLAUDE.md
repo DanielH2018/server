@@ -23,8 +23,11 @@ to its web UI and to Subsonic clients.
   daniel-box's host package creates the directory
   (`hosts/daniel-box/tmpfiles.d/homelab-media-volume.conf.j2`). Nothing backs the library up,
   like the rest of the media volume.
-- **`navidrome-data`** (`navidrome_k8s_claim`), Longhorn, 2Gi — SQLite index and transcoding
-  cache, sized as headroom rather than a measurement.
+- **`navidrome-data`** (`navidrome_k8s_claim`), Longhorn, 2Gi — the SQLite index, sized as
+  headroom rather than a measurement.
+- **The artwork and transcoding caches are an emptyDir at `/cache`** (`ND_CACHEFOLDER`). They
+  evict and rewrite themselves, and on the claim every rewritten block shipped in the weekly
+  B2 backup. A restart empties them, and Navidrome refills them on demand.
 - **The `navidrome-snapshot` Job snapshots `navidrome-data` before each revision applies**,
   so `k8s_autodeploy: true` lets Renovate automerge an image bump that migrates the
   index. A failed revision writes the stateful hold, and the operator reverts the claim

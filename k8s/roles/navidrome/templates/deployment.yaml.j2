@@ -37,6 +37,10 @@ spec:
               value: {{ navidrome_k8s_music_dir }}
             - name: ND_DATAFOLDER
               value: /data
+            # Off the Longhorn claim: the artwork and transcoding caches evict and rewrite
+            # themselves, and every rewritten block ships in the weekly B2 backup.
+            - name: ND_CACHEFOLDER
+              value: /cache
             - name: ND_PORT
               value: "{{ container_item.port }}"
             # The same switch enables the insights collector and the Last.fm agent, so both are off
@@ -64,6 +68,8 @@ spec:
             # readOnlyRootFilesystem is on, and the transcoder writes its scratch files here.
             - name: navidrome-tmp
               mountPath: /tmp
+            - name: navidrome-cache
+              mountPath: /cache
           readinessProbe:
             httpGet:
               path: /ping
@@ -86,4 +92,6 @@ spec:
             claimName: {{ navidrome_k8s_media_claim }}
             readOnly: true
         - name: navidrome-tmp
+          emptyDir: {}
+        - name: navidrome-cache
           emptyDir: {}
