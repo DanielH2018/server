@@ -390,6 +390,12 @@ jobs. Every landing that merges its PR directly takes the turn.
   is pushed, and a ready flip does not build it again, so the run the flip starts tests the
   master of the turn. Marked ready before the update, a draft got a run on its stale head,
   which the update's push cancelled after minutes on the runners.
+- A landing whose wait for the turn ends without it updates the branch the same way before
+  its ready flip (`merge._start_run`). The run then tests the master of that moment, not the
+  master of the PR's last push, which can be up to `merge_timeout` older. Another landing can
+  still move master during that run, and the stale-base check before the merge covers that
+  case. The update costs one push. Without it, the run tests an old master, and the merge is
+  refused whenever master changed one of the PR's paths.
 - A landing that stood in line reads its PR again before it acts, because the PR may have
   moved or merged in the meantime.
 - Every landing that waits for the turn stands in the line: a file named for its PR in
@@ -471,11 +477,11 @@ jobs. Every landing that merges its PR directly takes the turn.
   it. When master did change one, the landing refuses the merge, because the merged tree was
   never tested. An approved head's refusal names a rebase and a new approval. Any other head's
   refusal names a re-run, whose first green poll updates the branch. The check covers every
-  route to the merge: a landing that went on without the turn marked its draft ready with no
-  update, and the run that flip started tested the master of the PR's last push, not master's tip.
+  route to the merge. One route is an update GitHub refused: the run then tested the master of
+  the PR's last push, not master's tip.
   It also covers a head this landing's own update made, when master moved again during its
   run. Only a head a landing batch tested is exempt (`stale_base.batch_tested`).
-  An update in the turn that GitHub refuses does not stop the landing: the PR keeps the run
+  An update that GitHub refuses does not stop the landing: the PR keeps the run
   the ready flip started. The exception is a refusal that names a merge conflict, which ends
   the landing `merge-conflict` at once, in the turn and when a ready head rejoins the line
   (`stale_base.refuse_conflict`). GitHub's merge follows no rename, so a PR that edits a
