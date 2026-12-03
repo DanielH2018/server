@@ -1,3 +1,5 @@
+import pytest
+
 from dev import duplicate_blocks
 from dev.duplicate_blocks import Baseline, Comparison, block_counts
 
@@ -83,10 +85,21 @@ def test_write_keeps_the_header_and_records_the_scan(tmp_path):
     assert duplicate_blocks.main([str(report)], baseline) == 0
 
 
-def test_an_empty_report_is_refused_rather_than_read_as_clean(tmp_path, capsys):
-    report = tmp_path / "scb.txt"
-    report.write_text("\n")
+@pytest.mark.parametrize(
+    "report",
+    [
+        "\n",
+        "erosion: function `big` exceeds complexity threshold\n  ┌─ scripts/c.py:30\n",
+        REPORT.replace(".py:", ".py:1:"),
+    ],
+    ids=["empty", "no clone entry", "instance lines in another format"],
+)
+def test_a_report_without_a_clone_entry_is_refused(tmp_path, capsys, report):
+    path = tmp_path / "scb.txt"
+    path.write_text(report)
     baseline = tmp_path / "baseline.txt"
-    baseline.write_text(HEADER)
-    assert duplicate_blocks.main([str(report)], baseline) == 1
-    assert "scb-check did not scan the tree" in capsys.readouterr().out
+    baseline.write_text(HEADER + "scripts/a.py 3\n")
+    assert duplicate_blocks.main([str(path)], baseline) == 1
+    assert duplicate_blocks.main([str(path), "--write"], baseline) == 1
+    assert baseline.read_text() == HEADER + "scripts/a.py 3\n"
+    assert "holds no duplicated-block entry" in capsys.readouterr().out

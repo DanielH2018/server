@@ -22,8 +22,9 @@ write, and does not fail. `--write` rewrites the list from REPORT, keeping its c
 A false hit, such as two functions that hold different data in the same shape, belongs in the
 baseline.
 
-Exits 0 when no file is over its line, and 1 when one is or REPORT is empty. A scan of this
-tree always prints findings, so empty output means scb-check failed before scanning.
+Exits 0 when no file is over its line, and 1 when one is or REPORT holds no duplicated-block
+entry. This tree always holds some, so a report without one means scb-check failed before
+scanning or changed its output format; `--write` refuses it too, rather than empty the list.
 """
 
 import re
@@ -37,7 +38,7 @@ from lib.cli_help import ArgumentParser
 
 BASELINE = Path(__file__).with_name("duplicate_blocks_baseline.txt")
 _HEADER = "duplicate-structure:"
-_INSTANCE = re.compile(r"^\s*┌─ (?P<path>\S+):\d+$")
+_INSTANCE = re.compile(r"^\s*┌─ (?P<path>[^\s:]+):\d+$")
 
 
 def block_counts(report: str) -> Counter[str]:
@@ -111,11 +112,13 @@ def main(argv: Sequence[str] = (), baseline_path: Path = BASELINE) -> int:
         "--write", action="store_true", help="rewrite the baseline from REPORT"
     )
     args = parser.parse_args(list(argv))
-    text = args.report.read_text(encoding="utf-8")
-    if not text.strip():
-        print(f"{args.report} is empty: scb-check did not scan the tree")
+    found = block_counts(args.report.read_text(encoding="utf-8"))
+    if not found:
+        print(
+            f"{args.report} holds no duplicated-block entry: scb-check did not scan the "
+            "tree, or its output format changed"
+        )
         return 1
-    found = block_counts(text)
     baseline = Baseline.parse(baseline_path.read_text(encoding="utf-8"))
     if args.write:
         baseline_path.write_text(baseline.render(found), encoding="utf-8")
