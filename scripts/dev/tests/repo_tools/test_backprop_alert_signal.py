@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 
-from dev.backprop_lib import alerts, register
+from dev.backprop_lib import alert_signal, register
 from dev.backprop_lib.register import Issue
 
 STEP = 60
@@ -28,16 +28,18 @@ def _cleared(name, n, **kw):
 
 
 def test_an_alert_that_clears_past_its_budget_is_a_gap():
-    gaps = alerts.find_gaps(_cleared("FooDown", 5), NOW, STEP)
+    gaps = alert_signal.find_gaps(_cleared("FooDown", 5), NOW, STEP)
     assert [(g.name, g.count, g.budget) for g in gaps] == [("FooDown", 5, 5)]
 
 
 def test_an_alert_under_its_budget_is_not_a_gap():
-    assert alerts.find_gaps(_cleared("FooDown", 4), NOW, STEP) == []
+    assert alert_signal.find_gaps(_cleared("FooDown", 4), NOW, STEP) == []
 
 
 def test_a_critical_alert_has_the_tighter_budget():
-    gaps = alerts.find_gaps(_cleared("FooDown", 2, severity="critical"), NOW, STEP)
+    gaps = alert_signal.find_gaps(
+        _cleared("FooDown", 2, severity="critical"), NOW, STEP
+    )
     assert [g.budget for g in gaps] == [2]
 
 
@@ -45,7 +47,7 @@ def test_one_step_blips_shadow_alerts_and_alerts_firing_now_are_left_out():
     blips = [_ep("Blip", NOW - DAY * i, NOW - DAY * i) for i in range(1, 7)]
     shadow = _cleared("Shadowed", 6, shadow=True)
     live = [*_cleared("Live", 6), _ep("Live", NOW - 600, NOW - 30)]
-    assert alerts.find_gaps(blips + shadow + live, NOW, STEP) == []
+    assert alert_signal.find_gaps(blips + shadow + live, NOW, STEP) == []
 
 
 def test_rule_source_prefers_the_hand_written_table_over_the_generated_rules():
@@ -55,39 +57,46 @@ def test_rule_source_prefers_the_hand_written_table_over_the_generated_rules():
         "k8s/roles/o/files/rules/other.yaml": "  - alert: FooDownSlow\n",
     }
     assert (
-        alerts.rule_source("FooDown", texts)
+        alert_signal.rule_source("FooDown", texts)
         == "k8s/roles/o/files/rule-tables/hosts.yaml:3"
     )
 
 
 def test_rule_source_is_none_when_no_file_declares_the_alert():
-    assert alerts.rule_source("FooDown", {"a.yaml": "  - alert: FooDownSlow\n"}) is None
+    assert (
+        alert_signal.rule_source("FooDown", {"a.yaml": "  - alert: FooDownSlow\n"})
+        is None
+    )
 
 
 def _own(closed="2026-11-20", outcome="fixed"):
-    return Issue(7, f"FooDown (svc){alerts.TITLE_SUFFIX}", outcome, closed)
+    return Issue(7, f"FooDown (svc){alert_signal.TITLE_SUFFIX}", outcome, closed)
 
 
 def test_a_fix_is_confirmed_once_a_whole_window_after_it_stayed_under_budget():
-    held = alerts.fixes_to_confirm([_own()], _cleared("FooDown", 4), NOW, STEP)
+    held = alert_signal.fixes_to_confirm([_own()], _cleared("FooDown", 4), NOW, STEP)
     assert [(h.issue.number, h.episodes, h.budget) for h in held] == [(7, 4, 5)]
 
 
 def test_a_fix_is_not_judged_before_a_whole_window_has_passed():
-    assert alerts.fixes_to_confirm([_own(closed="2026-11-28")], [], NOW, STEP) == []
+    assert (
+        alert_signal.fixes_to_confirm([_own(closed="2026-11-28")], [], NOW, STEP) == []
+    )
 
 
 def test_a_fix_whose_alert_reached_its_budget_again_is_not_confirmed():
-    assert alerts.fixes_to_confirm([_own()], _cleared("FooDown", 5), NOW, STEP) == []
+    assert (
+        alert_signal.fixes_to_confirm([_own()], _cleared("FooDown", 5), NOW, STEP) == []
+    )
 
 
 def test_a_fix_is_not_confirmed_while_its_alert_fires_or_for_a_finding_a_person_titled():
     live = [_ep("FooDown", NOW - 600, NOW - 30)]
-    assert alerts.fixes_to_confirm([_own()], live, NOW, STEP) == []
+    assert alert_signal.fixes_to_confirm([_own()], live, NOW, STEP) == []
     human = Issue(8, "FooDown fired often", "fixed", "2026-11-20")
-    assert alerts.fixes_to_confirm([human], [], NOW, STEP) == []
+    assert alert_signal.fixes_to_confirm([human], [], NOW, STEP) == []
 
 
 def test_the_held_comment_opens_with_the_marker_the_next_run_looks_for():
-    held = alerts.fixes_to_confirm([_own()], [], NOW, STEP)
-    assert alerts.held_comment(held[0], NOW).startswith(register.HELD_MARKER)
+    held = alert_signal.fixes_to_confirm([_own()], [], NOW, STEP)
+    assert alert_signal.held_comment(held[0], NOW).startswith(register.HELD_MARKER)

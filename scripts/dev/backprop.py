@@ -6,7 +6,7 @@ the register and decides one action: open a finding, touch the open one, file a 
 a fix that did not hold, or skip one the operator already ruled on.
 
 - `alerts`: alerts that fire and clear past their weekly episode budget
-  (`backprop_lib/alerts.py`).
+  (`backprop_lib/alert_signal.py`).
 
 A dry run is the default and prints the decisions. `--file-findings` carries them out through
 `findings.py`, at most `--limit` writes per run.
@@ -22,11 +22,11 @@ import json
 import sys
 from datetime import UTC, datetime
 
-from dev.backprop_lib import alerts, register
+from dev.backprop_lib import alert_signal, register
 from lib import cli_help
 from lib.exit_codes import PROBE_UNREADABLE
 
-SIGNALS = {"alerts": (alerts.run, alerts.WHAT)}
+SIGNALS = {"alerts": (alert_signal.run, alert_signal.WHAT)}
 
 
 def run(ns: argparse.Namespace, now: float | None = None) -> int:
@@ -38,7 +38,7 @@ def run(ns: argparse.Namespace, now: float | None = None) -> int:
         runner, what = SIGNALS[name]
         try:
             out = runner(budget, now)
-        except (alerts.Unreadable, register.Unread) as e:
+        except (alert_signal.Unreadable, register.Unread) as e:
             print(f"{name}: {e}", file=sys.stderr)
             return PROBE_UNREADABLE
         records += register.as_json(out)

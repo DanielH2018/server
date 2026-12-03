@@ -63,7 +63,7 @@ fix deploys after the issue closes.
 ## Confirming that a fix held
 
 A finding this tool filed, once closed as fixed, is measured again
-(`scripts/dev/backprop_lib/alerts.py:fixes_to_confirm`). The run reads the tool's own findings with
+(`scripts/dev/backprop_lib/alert_signal.py:fixes_to_confirm`). The run reads the tool's own findings with
 `findings.py history backprop` and judges each one only after a whole 7-day window has passed
 since the day after it closed. Every episode in the window then postdates the fix, so a quiet
 first day cannot pass for a fix. When the alert is not firing and cleared fewer times than its
