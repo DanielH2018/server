@@ -57,6 +57,7 @@ td{display:block;border:0;padding:0;width:auto;max-width:none}td:empty{display:n
 td[data-l]::before{content:attr(data-l) " ";color:var(--mute);font-size:12px}.latest{white-space:normal}input.filter{width:100%;box-sizing:border-box}}
 </style></head><body><main>
 <h1>Deploy queue</h1><div id="msg"></div>
+<div id="attention"></div>
 <h2>Landing queue</h2><div id="inflight"></div>
 <section id="viewer" hidden><h2>Landing log <span class="mute" style="font-size:12px;font-weight:400">[ and ] switch</span></h2><div id="vtabs" class="tabs"></div><div id="vhead" class="vhead"></div><div id="vsteps" class="steps"></div>
 <div id="logbody"></div><div id="vverdict"></div><div id="vbar" class="bar"></div></section>
@@ -158,7 +159,13 @@ function setChg(change){Object.assign(chg,change);try{localStorage.setItem(CHG_K
 function toggleChg(field,v){const s=chg[field];setChg({[field]:s.includes(v)?s.filter(x=>x!==v):[...s,v]});}
 function sortChg(k){setChg(chg.sort===k?{desc:!chg.desc}:{sort:k,desc:false});}
 function clearChg(){document.getElementById('chgText').value='';setChg(readChg(null));}
-function changes(b){lastChanges=b;const notes=['prs','landings','batches'].map(k=>b[k+'_unavailable']?`<p class="unavail">${k} unavailable: ${esc(b[k+'_unavailable'])}</p>`:'').join('')
+// The changes that stand still until someone acts: a failed or unfinished landing, a dead one, a red PR.
+function attention(rows){const need=rows.filter(c=>c.needs_action);
+  if(!need.length)return '<p class="clear">nothing needs you</p>';
+  return `<h2 class="unavail">Needs attention <span class="mute">${need.length}</span></h2><table>`+need.map(c=>`<tr><td class="w">${prLink(c.pr)}${c.title?`<br><span class="mute">${esc(c.title)}</span>`:''}</td><td class="t">${stateWord(c)}</td><td class="t">${c.in_state_s==null?'':dur(c.in_state_s)}</td><td data-l="waits on">${esc(c.waits_on)}</td></tr>`).join('')+'</table>';}
+const stateWord=c=>c.tone?`<span class="chip tone-${esc(c.tone)}">${esc(c.label)}</span>`:`<b>${esc(c.label)}</b>`;
+let chgRead=false;
+function changes(b){lastChanges=b;chgRead=true;document.getElementById('attention').innerHTML=attention(b.changes);const notes=['prs','landings','batches'].map(k=>b[k+'_unavailable']?`<p class="unavail">${k} unavailable: ${esc(b[k+'_unavailable'])}</p>`:'').join('')
     +['landings','batches'].map(k=>b[k+'_lagging']?`<p class="mute">${k}: ${esc(b[k+'_lagging'])}</p>`:'').join('');
   if(!b.changes.length)return notes+'<p class="mute">no open changes</p>';
   const rows=viewChanges(b.changes,b.stages,chg),hosts=[...new Set([...b.changes.map(hostOf),...chg.hosts])].sort();
@@ -167,7 +174,7 @@ function changes(b){lastChanges=b;const notes=['prs','landings','batches'].map(k
   const set=chg.stages.length||chg.hosts.length||chg.text||chg.sort;
   const bar=`<div class="tabs"><span class="mute">stage</span>${b.stages.map(s=>toggle('stages',s,s)).join('')}<span class="mute">host</span>${hosts.map(h=>toggle('hosts',h,h||'no batch')).join('')}</div>`
     +`<p class="mute">${rows.length} of ${b.changes.length} shown${set?' <button class="link" onclick="clearChg()">clear filters and sort</button>':''}</p>`;
-  return notes+bar+`<table><tr>${th('change','change')}${th('stage','stage')}<th>state</th>${th('in_state','in state')}<th>waits on</th><th>batch</th></tr>`+rows.map(c=>`<tr><td class="w">${c.pr?prLink(c.pr):'batch '+esc(c.batch.id)}${c.title?`<br><span class="mute">${esc(c.title)}</span>`:''}</td><td class="t">${esc(c.stage)}</td><td><b>${esc(c.label)}</b></td><td class="t">${c.in_state_s==null?'':dur(c.in_state_s)}</td><td data-l="waits on">${esc(c.waits_on)}</td><td data-l="batch">${c.batch?`${esc(c.batch.id)}<br><span class="mute">${esc(c.batch.host)}${c.batch.state?' · '+esc(c.batch.state):''}</span>`:''}</td></tr>`).join('')+'</table>';}
+  return notes+bar+`<table><tr>${th('change','change')}${th('stage','stage')}<th>state</th>${th('in_state','in state')}<th>waits on</th><th>batch</th></tr>`+rows.map(c=>`<tr><td class="w">${c.pr?prLink(c.pr):'batch '+esc(c.batch.id)}${c.title?`<br><span class="mute">${esc(c.title)}</span>`:''}</td><td class="t">${esc(c.stage)}</td><td>${stateWord(c)}</td><td class="t">${c.in_state_s==null?'':dur(c.in_state_s)}</td><td data-l="waits on">${esc(c.waits_on)}</td><td data-l="batch">${c.batch?`${esc(c.batch.id)}<br><span class="mute">${esc(c.batch.host)}${c.batch.state?' · '+esc(c.batch.state):''}</span>`:''}</td></tr>`).join('')+'</table>';}
 function prs(b){if(!b.prs.length)return '<p class="mute">no open PRs</p>';
   return '<table><tr><th>#</th><th>title</th><th>CI</th><th></th></tr>'+b.prs.map(p=>`<tr><td>${prLink(p.number)}</td><td class="w">${esc(p.title)}${p.draft?' <span class="mute">draft</span>':''}<br><span class="mute">${esc(p.branch)}</span></td><td data-l="CI">${p.ci}</td><td><button onclick="{const s=prompt('--since SHA (master before the merge)');if(s)post('/api/land',{pr:'${p.number}',since:s})}">land</button></td></tr>`).join('')+'</table>';}
 
@@ -254,7 +261,7 @@ async function pollConsole(){if(!consoleGame)return;const old=document.getElemen
   const atBottom=!old||old.scrollTop+old.clientHeight>=old.scrollHeight-24;
   await panel('conbody',`/api/game-console?game=${encodeURIComponent(consoleGame)}`,consoleView);
   const el=document.getElementById('conlines');if(el&&atBottom)el.scrollTop=el.scrollHeight;}
-function refresh(){panel('games','/api/games',gameServers);pollConsole();panel('inflight','/api/inflight',inflight).then(()=>{if(!fin.hidden)panel('landings','/api/landings',landings);});panel('prs','/api/prs',prs);panel('changes','/api/changes',changes);}
+function refresh(){panel('games','/api/games',gameServers);pollConsole();panel('inflight','/api/inflight',inflight).then(()=>{if(!fin.hidden)panel('landings','/api/landings',landings);});panel('prs','/api/prs',prs);chgRead=false;panel('changes','/api/changes',changes).then(()=>{if(!chgRead)document.getElementById('attention').innerHTML='<p class="unavail">what needs attention is unknown: the Changes read failed</p>';});}
 document.getElementById('finToggle').textContent=fin.hidden?'show':'hide';document.getElementById('landings').hidden=fin.hidden;
 function fromHash(){const m=location.hash.match(/^#log\/(.+)$/);if(m&&decodeURIComponent(m[1])!==view.name)openLog(decodeURIComponent(m[1]));}
 window.addEventListener('hashchange',fromHash);fromHash();
