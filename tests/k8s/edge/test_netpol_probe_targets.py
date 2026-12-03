@@ -30,8 +30,9 @@ def test_terraria_is_absent_while_its_start_is_refused() -> None:
     """The Games panel refuses to start terraria, so gating it on a ready endpoint can only fail.
 
     One direction only. Lifting the refusal does not require the row: its `expect: open` leg
-    dials :7777, which can crash a 1.4.5.7 server, so the row comes back with the image
-    fix. defaults/main.yml records the decision.
+    dials :7777, which can crash a 1.4.5.7 or 1.4.5.8 server, so the row comes back only once
+    issue #10694's connect-and-drop repro crashes no server under the pinned image.
+    defaults/main.yml records the decision.
     """
     games = shared_vars()["game_servers"]
     [terraria] = [g for g in games if g["name"] == "terraria"]
