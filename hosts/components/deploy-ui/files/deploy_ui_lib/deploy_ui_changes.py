@@ -109,6 +109,8 @@ class Place:
         label: the state as the page shows it.
         since: the epoch second the change entered `state`, or None when no source says.
         next: the `next` action of the landing that ended it, or "".
+        tone: the tone `land.sh --status` gives an ended landing's verdict, or "".
+        needs_action: whether the change stands still until someone acts on it.
     """
 
     stage: Stage
@@ -117,6 +119,8 @@ class Place:
     since: float | None
     waits_on: str
     next: str = ""
+    tone: str = ""
+    needs_action: bool = False
 
 
 @dataclass(frozen=True)
@@ -142,6 +146,8 @@ class ChangeRow:
     in_state_s: int | None
     waits_on: str
     next: str
+    tone: str
+    needs_action: bool
     batch: BatchCell | None
 
 
@@ -160,6 +166,8 @@ def _change(
         in_state_s=None if since is None else max(0, int(now - since)),
         waits_on=place.waits_on,
         next=place.next,
+        tone=place.tone,
+        needs_action=place.needs_action,
         batch=None
         if b is None
         else BatchCell(b.batch, b.host, "" if b.running is None else b.state),
@@ -182,17 +190,42 @@ def _landing_place(landing: states.Landing) -> Place:
     else:
         waits = f"its {landing.label} step"
     stage = Stage.DEPLOYING if landing.merged else Stage.LANDING
-    return Place(stage, state, landing.label, landing.since, waits)
+    return Place(
+        stage,
+        state,
+        landing.label,
+        landing.since,
+        waits,
+        needs_action=landing.alive is not True,
+    )
 
 
 def _ended_place(
-    record: states.Ended, action: states.NextAction | None, next_action: str
+    record: states.Ended,
+    action: states.NextAction | None,
+    next_action: str,
+    tone: str,
 ) -> Place:
+    """An ended landing's place.
+
+    It needs an action when its `next` action is not a finished one. With no `next` this
+    host can read, a verdict whose tone is bad needs one.
+    """
     waits = (action.label if action else next_action) or (
         "its LAND-RESULT line, which this host cannot read"
     )
     verdict = record.verdict
-    return Place(Stage.ENDED, verdict, verdict, record.since, waits, next_action)
+    unfinished = not (action and action.finished) if next_action else tone == "bad"
+    return Place(
+        Stage.ENDED,
+        verdict,
+        verdict,
+        record.since,
+        waits,
+        next_action,
+        tone,
+        unfinished,
+    )
 
 
 def _batch_place(b: BatchRow) -> Place:
@@ -218,7 +251,14 @@ def _waiting_place(pr: PrRow, batch: BatchRow | None) -> Place:
     else:
         waits = "a land.sh run"
     since = batch.ended_at if batch and batch.ended_at else pr.created
-    return Place(Stage.WAITING, ready, f"{ready}, CI {pr.ci}", since, waits)
+    return Place(
+        Stage.WAITING,
+        ready,
+        f"{ready}, CI {pr.ci}",
+        since,
+        waits,
+        needs_action=pr.ci == CIVerdict.FAIL,
+    )
 
 
 def change_rows(
@@ -273,7 +313,8 @@ def change_rows(
             done = not next_action or bool(action and action.finished)
             if done and pr not in open_prs and now - verdict.since > FINISHED_S:
                 continue
-            place = _ended_place(verdict, action, next_action)
+            tone = status.hint(verdict.verdict)[0]
+            place = _ended_place(verdict, action, next_action, tone)
         elif pr in open_prs:
             place = _waiting_place(open_prs[pr], b)
         elif b and b.running is not None and _recent(b, now):
