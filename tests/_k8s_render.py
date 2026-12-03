@@ -371,23 +371,6 @@ def rendered_k8s_text(role: str, template: str) -> str:
     return "\n".join(texts)
 
 
-# These stand in for the calling role's `include_role` task, which supplies the image.
-IMAGE_BUILDER_CALLER_VARS = {
-    "image_builder_name": "example-image",
-    "image_builder_context_dir": "/tmp/example-context",
-    "image_builder_tag": "abc1234",
-    "image_builder_dockerfile": "Dockerfile",
-    "image_builder_content_tag": "sha-abc1234",
-}
-
-
-def rendered_build_job_text() -> str:
-    """`k8s/image-builder`'s build Job as a caller's include renders it, as TEXT."""
-    return render_role_template(
-        "image-builder", "build-job.yaml.j2", IMAGE_BUILDER_CALLER_VARS
-    )
-
-
 def pod_template(doc: dict) -> dict:
     """The pod template a rendered workload stamps its pods from, or {} if it has none.
 

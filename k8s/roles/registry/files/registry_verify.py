@@ -450,8 +450,8 @@ def run(
                 url,
                 accepted="the registry accepted the connection from a pod its fence does "
                 "not admit, so NetworkPolicy registry is not taking effect",
-                answered="a pod with neither netpol-role=image-builder nor an admitted "
-                "selftest label. The registry is open to the whole namespace.",
+                answered="a pod with no admitted selftest label. The registry is open to "
+                "the whole namespace.",
             )
             for url in urls
         ]

@@ -8,10 +8,8 @@
 #
 # THREE ADMIT RULES, for three different kinds of traffic:
 #
-#   1. POD-NETWORK PUSHERS — image-builder's build Jobs (any image_builder_name, admitted via
-#      the shared `netpol-role: image-builder` label added in
-#      image-builder/templates/build-job.yaml.j2 for exactly this) and this role's own
-#      selftest-push/selftest-pull Jobs. Ordinary podSelector matching; unremarkable.
+#   1. POD-NETWORK PUSHERS — this role's own selftest-push/selftest-pull Jobs. Ordinary
+#      podSelector matching; unremarkable.
 #
 #   2. THE PULL PATH — containerd resolves {{ k8s_registry_pull_host }} (localhost, the loopback
 #      hostPort in deployment.yaml.j2) and is a HOST process, not a pod. That traffic never
@@ -42,11 +40,8 @@ spec:
   policyTypes:
     - Ingress
   ingress:
-    # Pod-network pushers: image-builder's build Jobs and this role's own selftest Jobs.
+    # Pod-network pushers: this role's own selftest Jobs.
     - from:
-        - podSelector:
-            matchLabels:
-              netpol-role: image-builder
         - podSelector:
             matchExpressions:
               - key: app

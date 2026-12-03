@@ -19,9 +19,7 @@ _SOURCE = REPO / "tests" / "k8s" / "workloads" / "test_container_security_contex
 _BLOCK = re.compile(r"^_UNCOVERED_ROLES = \{\n(.*?)^\}", re.M | re.S)
 _FILE_TOKEN = re.compile(r"(?<![\w./-])(?:[\w.-]+\.j2|test_\w+\.py)\b")
 
-_KNOWN_REFERENCES = frozenset(
-    {"build-job.yaml.j2", "test_image_builder_security_context.py"}
-)
+_KNOWN_REFERENCES = frozenset({"context-configmap.yaml.j2"})
 
 
 def exemption_block() -> str:
