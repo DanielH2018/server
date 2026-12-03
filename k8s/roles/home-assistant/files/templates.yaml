@@ -126,10 +126,11 @@
            or in_wake_window(wake_elapsed(as_timestamp(states('sensor.bedroom_wake_start'), none),
                 state_attr('input_datetime.bedroom_last_wake', 'timestamp'), now().timestamp())) | bool }}
 
-# Offline detectors for automation.bedroom_sensor_offline_alert, one per watched device.
-# DECIDED: the 5-min hold is a `delay_on` here, not a `for:` on the alert's trigger. A
+# Offline detectors for automation.bedroom_sensor_offline_alert, one per watched device, and for
+# automation.zigbee_bridge_offline (system.yaml).
+# DECIDED: an offline alert's hold is a `delay_on` here, not a `for:` on the alert's trigger. A
 # restart cancels a `for:` and nothing re-arms it, so a device down at HA start, or one that dropped
-# in the 5 min before a restart, never alerted. A template sensor starts `unknown` and evaluates at
+# within the hold before a restart, never alerted. A template sensor starts `unknown` and evaluates at
 # start, so `delay_on` re-arms on every start.
 # A DREO cloud outage that fails the integration's setup leaves fan.tower_fan restored as
 # `unavailable`, so the fan detector covers it too.
@@ -155,6 +156,13 @@
       state: "{{ states('fan.tower_fan') == 'unavailable' }}"
       attributes:
         device: Tower fan
+    # `!= 'on'` also counts unknown/unavailable (mosquitto down); the seconds before MQTT's retained
+    # state arrives at each start stay far under the 2-min hold.
+    - name: "Zigbee bridge offline"
+      unique_id: zigbee_bridge_offline
+      device_class: problem
+      delay_on: "00:02:00"
+      state: "{{ states('binary_sensor.zigbee2mqtt_bridge_connection_state') != 'on' }}"
 
 # Deliberately outside the single-writer invariant: do NOT add it to state/sanctioned_writers.yml.
 - switch:

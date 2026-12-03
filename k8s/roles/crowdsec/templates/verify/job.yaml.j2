@@ -16,7 +16,7 @@
 
   The spec embeds a digest of the inputs that roll the crowdsec pod, the ones `checksum/restart`
   hashes under Flux (`scripts/renderer/renderer_lib/restart.py`): the rendered Deployment and
-  `crowdsec-jobs` ConfigMap, the `crowdsec-config` and `crowdsec-env` Secret
+  `crowdsec-jobs` and `crowdsec-jobs-lib` ConfigMaps, the `crowdsec-config` and `crowdsec-env` Secret
   templates with every file `crowdsec-config` embeds, and the `cluster-vars.source` digest of
   each key those Secrets read. So every change that rolls the pod renames the Job, and Flux runs
   it again, as Ansible ran the gate on every deploy. The node-agent DaemonSet is a restart

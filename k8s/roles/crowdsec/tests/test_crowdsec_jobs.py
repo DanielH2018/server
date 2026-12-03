@@ -15,6 +15,7 @@ import sys
 from datetime import UTC, datetime
 
 import pytest
+from _jobs_layout import jobs_configmaps, write_jobs_dir
 from _k8s_render import render_role_template
 from lib import yaml_fast
 
@@ -239,7 +240,9 @@ def test_the_sidecar_runs_the_scheduler_from_the_configmap_with_the_tools_the_mo
     assert sidecar["command"] == ["python3", "/jobs/crowdsec_jobs.py"]
     volumes = {v["name"]: v for v in pod["volumes"]}
     mounts = _mounts(sidecar)
-    assert volumes[mounts["/jobs"]]["configMap"]["name"] == "crowdsec-jobs"
+    assert [
+        s["configMap"]["name"] for s in volumes[mounts["/jobs"]]["projected"]["sources"]
+    ] == ["crowdsec-jobs", "crowdsec-jobs-lib"]
     # The paths each module runs its binaries from are the copies the initContainers make.
     copies = {
         c["command"][-1]: _mounts(c)["/tools"]
@@ -291,10 +294,7 @@ def test_only_the_sidecar_holds_the_service_account_token(pod):
 
 
 def test_the_kubeconfig_names_the_paths_the_sidecar_mounts(pod):
-    [configmap] = yaml_fast.safe_load_all(
-        render_role_template("crowdsec", "jobs-configmap.yaml.j2")
-    )
-    kubeconfig = yaml_fast.safe_load(configmap["data"]["kubeconfig"])
+    kubeconfig = yaml_fast.safe_load(jobs_configmaps()["crowdsec-jobs"]["kubeconfig"])
     [sidecar] = [c for c in pod["containers"] if c["name"] == "crowdsec-jobs"]
     env = {e["name"]: e.get("value") for e in sidecar["env"]}
     mounts = _mounts(sidecar)
@@ -331,12 +331,8 @@ def test_each_log_line_carries_the_syslog_prefix_and_is_flushed():
 
 
 def test_every_module_imports_from_the_pods_mounted_layout(tmp_path):
-    [configmap] = yaml_fast.safe_load_all(
-        render_role_template("crowdsec", "jobs-configmap.yaml.j2")
-    )
-    for key, text in configmap["data"].items():
-        (tmp_path / key).write_text(text)
-    assert {job.script for job in cj.JOBS} <= set(configmap["data"])
+    write_jobs_dir(tmp_path)
+    assert {job.script for job in cj.JOBS} <= set(jobs_configmaps()["crowdsec-jobs"])
     # `--help` exits after every module-level import has run, so exit 0 proves the import closure
     # resolves from the mounted files alone.
     # `-S` drops the venv's site-packages (the pod's python image has no wheels); `-E` and `-s` drop
@@ -362,14 +358,12 @@ def test_the_sidecar_pages_a_lookup_older_than_three_cronjob_periods(pod, cronjo
 
 def test_the_discovery_imports_from_the_files_its_cronjob_mounts(cronjob, tmp_path):
     """The CronJob mounts two keys of the crowdsec-jobs ConfigMap; the module needs no other."""
-    [configmap] = yaml_fast.safe_load_all(
-        render_role_template("crowdsec", "jobs-configmap.yaml.j2")
-    )
+    data = jobs_configmaps()["crowdsec-jobs"]
     pod = cronjob["spec"]["jobTemplate"]["spec"]["template"]["spec"]
     [volume] = pod["volumes"]
-    assert volume["configMap"]["name"] == configmap["metadata"]["name"]
+    assert volume["configMap"]["name"] == "crowdsec-jobs"
     for item in volume["configMap"]["items"]:
-        (tmp_path / item["path"]).write_text(configmap["data"][item["key"]])
+        (tmp_path / item["path"]).write_text(data[item["key"]])
     [container] = pod["containers"]
     assert container["command"] == ["python3", "/jobs/home_ips_discover.py"]
     proc = subprocess.run(
