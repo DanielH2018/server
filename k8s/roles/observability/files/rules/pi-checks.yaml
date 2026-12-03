@@ -96,8 +96,8 @@ groups:
         annotations:
           summary: 'daniel-pi: watchdog.service is not active.'
           description: >-
-            watchdog.service on daniel-pi has not been active for 30 minutes, so the
-            `max-load-1 = 24` load test is off. wd_keepalive still holds the hardware watchdog.
+            watchdog.service on daniel-pi has not been active for 30 minutes, so only
+            wd_keepalive can feed the hardware watchdog, and its start can fail.
             Run `sudo systemctl start watchdog` on daniel-pi.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#piwatchdogfailed
       - alert: PiWatchdogNotReporting
