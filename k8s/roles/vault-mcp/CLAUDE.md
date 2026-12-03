@@ -37,9 +37,9 @@ See repo-root `CLAUDE.md` for shared conventions.
 - **The `vault-mcp` container serves the vault read-only over MCP on port 8000.** It mounts
   the vault claim with `readOnly: true`, so no tool can write a note, and it reads what the
   daemon writes. Its tools are `search`, `read_note`, `list_folder`, `recent_notes` and
-  `backlinks` (`k8s/roles/vault-mcp/files/vault_server.py`). Each tool reads the vault in a
-  worker thread, because FastMCP runs a sync tool on the event loop, where a full-vault walk
-  would stall `/health` past its readiness probe's 1s timeout. The image builds from
+  `backlinks` (`k8s/roles/vault-mcp/files/vault_server.py`). Each tool is `async` and reads the
+  vault in a worker thread, because an `async` tool runs on the event loop, where a full-vault
+  walk would stall `/health` past its readiness probe's 1s timeout. The image builds from
   `templates/Dockerfile.j2` and runs `files/vault_server.py` as `app.py`.
 - **`k8s/roles/vault-mcp/files/vault_notes.py:Vault` owns what Claude may not see.** A path
   segment that starts with `.` is hidden at any depth, whatever the list says. Each
@@ -58,8 +58,13 @@ See repo-root `CLAUDE.md` for shared conventions.
   with 2FA, and sends the RS256 access token Authelia issues.
   `k8s/roles/vault-mcp/files/oauth_resource.py:ResourceServer` checks each token's signature
   against Authelia's JWKS, its `typ`, issuer, audience, its `client_id` (`vault-mcp`) and its
-  `exp`, `nbf` and `iat`, allowing 60 seconds of clock skew. Any error during the check refuses
-  the token. A request without a valid token gets 401 with the `WWW-Authenticate` challenge
+  `exp`, `nbf` and `iat`, allowing 60 seconds of clock skew. Last, it checks that the token's
+  `sub` equals `k8s/roles/vault-mcp/defaults/main.yml:vault_mcp_operator_sub`, the operator's
+  Authelia `sub`. That pin backs up Authelia's `vault_mcp` authorization policy: a policy edit
+  that admitted another user still leaves that user's token refused. A refused `sub` logs one
+  "sub mismatch" warning that names the presented `sub` by length and hash only. The `sub` is
+  Authelia's opaque per-user ID (`user_opaque_identifier`), not the username, and a wrong pin
+  answers every request with 401. Any error during the check refuses the token. A request without a valid token gets 401 with the `WWW-Authenticate` challenge
   that names the protected-resource metadata, which the app serves at
   `/.well-known/oauth-protected-resource/mcp` and `/.well-known/oauth-protected-resource`.
   The challenge carries `error="invalid_token"` only when the request sent a bearer token.
@@ -95,13 +100,12 @@ See repo-root `CLAUDE.md` for shared conventions.
   and hash only, because a caller writes it.
 - **An authenticated request answered 400 logs one warning.** The warning names whether the
   request sent `Mcp-Session-Id`, its `Accept`, `Content-Type` and `MCP-Protocol-Version`, its
-  JSON-RPC method and the first line of FastMCP's reason. It never logs the body or the token
-  (`k8s/roles/vault-mcp/files/vault_server.py:_LogBadRequests`). FastMCP 1.30 answers a
-  non-`initialize` POST without `Mcp-Session-Id` with 400 "Missing session ID", after it
-  opened a session for it, so that 400 also logs "Created new transport" and "Terminating
-  session".
-- **The server refuses to start without `VAULT_MCP_RESOURCE_URL`, `VAULT_MCP_ISSUER` or
-  `VAULT_MCP_JWKS_URL`**, because no token could pass.
+  JSON-RPC method and the first line of the MCP SDK's reason. It never logs the body or the
+  token (`k8s/roles/vault-mcp/files/vault_server.py:_LogBadRequests`). The SDK answers a
+  non-`initialize` POST without `Mcp-Session-Id` with 400 "Missing session ID"
+  (`k8s/roles/vault-mcp/tests/test_vault_server.py::test_a_400_logs_the_transport_headers_and_method_but_not_the_token`).
+- **The server refuses to start without `VAULT_MCP_RESOURCE_URL`, `VAULT_MCP_ISSUER`,
+  `VAULT_MCP_JWKS_URL` or `VAULT_MCP_OPERATOR_SUB`**, because no token could pass.
 - **The daemon has no probes; the server has two, and blackbox probes its route.** The daemon
   serves nothing, so a crash shows as a restart. The server's readiness probe calls `/health`,
   which the OAuth check exempts. blackbox-extra's `http_401` target calls `/mcp` on the LAN
@@ -122,11 +126,10 @@ See repo-root `CLAUDE.md` for shared conventions.
   2026-11-28 to make the client public (`k8s/roles/authelia/CLAUDE.md`, *OIDC clients*). To
   add the connector on claude.ai, give the Client ID `vault-mcp` and leave the secret blank.
   The consent click is then the guard against an attacker-started sign-in, because PKCE
-  protects only a flow the real client started. Two follow-ups add guards:
-  [#10721](https://github.com/DanielH2018/server/issues/10721) pins the operator's `sub` in
-  `files/oauth_resource.py`, and
-  [#10722](https://github.com/DanielH2018/server/issues/10722) limits consent approvals to
-  known networks.
+  protects only a flow the real client started. The pinned operator `sub`
+  ([#10721](https://github.com/DanielH2018/server/issues/10721)) refuses another user's token
+  at the vault. [#10722](https://github.com/DanielH2018/server/issues/10722) limits consent
+  approvals to known networks.
 - **The LAN bearer route is gone.** A client that sends the old static token gets 401 and signs
   in through OAuth.
 - **Two open PRs that add a secret always conflict.** SOPS keeps one MAC over the whole of

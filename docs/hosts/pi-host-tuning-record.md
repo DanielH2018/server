@@ -111,8 +111,12 @@ journald could see the real size of its archives and vacuumed them to `SystemMax
 The journal cap had assumed the other half of `SIZE` held everything else. On 2026-11-14 the
 SD copy was 99 MB: 45 MB of journal and 37 MB of pacct, mostly the uncompressed 22 MB
 `pacct.0`. With 2 MiB archives the worst case was about 154 MB, and 1 MiB archives brought
-it to about 120 MB. Rotating pacct at `size 10M` (below) brings it to about 80 MB, which
-leaves about 48 MB of headroom.
+it to about 120 MB. Rotating pacct at `size 10M` (below) and keeping 40 journal archives
+bring it to about 93 MB, which leaves about 35 MB of headroom. That sum includes about
+8 MB that no cap bounds. On 2026-12-03 that share was mostly cloud-init's and
+`dist-upgrade`'s logs from the 26.04 upgrade, `pi-health`, the rotated `dpkg.log` and
+`wtmp`. From 2026-11-29 to 2026-12-03, Prometheus recorded at most 85 MB of `/var/log`
+use on daniel-pi, above the 80 MB that #10140's verify-by asks for.
 `test_the_whole_sd_copy_fits_under_the_log2ram_boot_guard` in
 `hosts/lib/tests/host_baselines/test_pi_log_tmpfs.py` sums the journal, pacct, auditd and
 sysstat caps and the measured rest of the tree against `SIZE`.
@@ -136,12 +140,24 @@ rotates the journal and syncs the deletions to the card. Then check that
 
 ## Watchdog and debloat
 
-The hardware watchdog is `dtparam=watchdog=on` plus the `watchdog` daemon, which reboots the
-board when the 1, 5 or 15-minute load passes 24.
+The hardware watchdog is `dtparam=watchdog=on` plus the `watchdog` daemon, which feeds the
+device. A hung kernel or a dead daemon stops the feed, and the board resets. The daemon runs no
+load test: `max-load-1`, `max-load-5` and `max-load-15` are all 0.
 
-**All three load limits are declared, because the daemon derives an unset one from
-`max-load-1`.** `watchdog.conf(5)` gives the defaults: three quarters of it for `max-load-5` and
-half for `max-load-15`. Until 2026-11-25 only `max-load-1 = 24` was set, so the daemon also
+**The load test is off because load on this board measures the SD card, not a hang.** The
+operator ruled on 2026-12-03 (#10338). Load counts tasks blocked on I/O, and the card shows
+about 11% full I/O pressure while idle. Each unattended upgrade drove load past every limit
+tried, while `dpkg` was still writing files. On 2026-12-03 `apt-daily-upgrade` started at 05:27,
+`dpkg` last wrote a package list at 05:51, and `node_load1` read 24.06 at 06:05 and 26.1 at 06:07.
+The Pi booted at 06:08. On 2026-11-26 and 11-27 load passed 20, then the Pi answered no scrape
+for 12 to 14 minutes and reset. Mornings without a reset peaked at 18.7 or below. A memory
+spiral is earlyoom's to end, below.
+
+All three limits are declared at 0, because the daemon derives an unset one from `max-load-1`,
+and the line arm never removes a line it wrote. The history of the load test follows.
+
+`watchdog.conf(5)` gives the derived defaults: three quarters of `max-load-1` for `max-load-5`
+and half for `max-load-15`. Until 2026-11-25 only `max-load-1 = 24` was set, so the daemon also
 rebooted the Pi at a 5-minute load of 18 or a 15-minute load of 12 (#10087). The
 daemon's log format prints the loads as integers, and the reboots below fit a trip at 13 rather
 than 12. Prometheus holds the 15-minute load before each
@@ -170,8 +186,9 @@ A watchdog reboot in the middle of a kernel install can leave the Pi unable to b
 05:46-05:47, 15 minutes before the reboot. The Pi was still writing files at 05:49 on 2026-11-24
 and at 05:53 on 2026-11-25, so a hang is unlikely. Why the same kind of work drives a higher load than it did on Ubuntu 24.04 is open as #10141.
 
-A stopped daemon looks healthy from outside, because `wd_keepalive` takes over the device and
-only the load test goes away. `homelab-pi-watchdog-health.timer` reads the unit's state every 5
+A stopped daemon looks healthy from outside, because `wd_keepalive` is meant to take over the
+device. systemd can fail to start it: on 2026-12-03 a restart logged `Failed to enqueue
+OnFailure=wd_keepalive.service job`. `homelab-pi-watchdog-health.timer` reads the unit's state every 5
 minutes, and `PiWatchdogFailed` fires once it has stayed down for 30 minutes. That wait outlasts
 the stop an `initial_setup` apply holds on purpose, which took 7m53s on 2026-11-01. The heartbeat
 only reports. To clear the alert, run `sudo systemctl start watchdog` on the Pi.
@@ -292,7 +309,8 @@ The caps themselves, set when the tmpfs was 81% full on 2026-06-11:
 - `size 10M` replaces the stanza's `daily`, and a drop-in runs `logrotate.timer` hourly.
   pacct grows about 28 MB/day from healthcheck exec churn, so it rotates about every nine
   hours, and the three generations cover about a day and a half. Each file stops at about
-  11 MB, the cap plus an hour's growth, so pacct holds about 24 MB at its peak.
+  11 MB, the cap plus an hour's growth. The two gzipped generations hold about 2 MB each,
+  so pacct holds about 27 MB at its peak.
   A `daily` stanza decides by the date in `/var/lib/logrotate/status`, which is on the
   card. A reset before log2ram's 23:55 sync restores the tmpfs from the card and loses the
   night's rotation, while the state file keeps recording it as done (#10233). pacct then

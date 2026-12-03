@@ -38,6 +38,7 @@ regex	.github/workflows/promote.yml	sigstore/cosign	github-release-attachments	d
 regex	.github/workflows/prune-artifacts.yml	sigstore/cosign	github-release-attachments	digest	-
 regex	.github/workflows/render-diff.yml	homeport/dyff	github-release-attachments	digest	-
 regex	.vale.ini	vale-cli/Google	github-releases	-	-
+regex	estate/vars.yml	python	python-version	-	-
 regex	hosts/bootstrap-host.sh	astral-sh/uv	github-release-attachments	digest	-
 regex	hosts/bootstrap-host.sh	astral-sh/uv	github-release-attachments	digest	-
 regex	hosts/bootstrap-host.sh	goreleaser/nfpm	github-release-attachments	digest	-
@@ -72,6 +73,10 @@ regex	hosts/packages/homelab-tools/package.yml	twpayne/chezmoi	github-release-at
 regex	hosts/packages/homelab-tools/package.yml	twpayne/chezmoi	github-release-attachments	digest	-
 regex	hosts/packages/homelab-tools/package.yml	vale-cli/vale	github-release-attachments	digest	-
 regex	hosts/packages/homelab-tools/package.yml	vale-cli/vale	github-release-attachments	digest	-
+regex	k8s/roles/airflow/templates/Dockerfile.j2	apache-airflow	pypi	-	-
+regex	k8s/roles/airflow/templates/Dockerfile.j2	apache-airflow	pypi	-	-
+regex	k8s/roles/traefik-crds/defaults/main.yml	traefik/traefik	github-releases	-	-
+regex	k8s/roles/vault-mcp/templates/Dockerfile.j2	pyjwt	pypi	-	-
 regex	k8s/vars.yml	crowdsecurity/crowdsec	docker	digest	-
 regex	k8s/roles/airflow/defaults/main.yml	postgres	docker	digest	-
 regex	k8s/roles/artifacts/defaults/main.yml	ghcr.io/danielh2018/artifact-server	docker	digest	-

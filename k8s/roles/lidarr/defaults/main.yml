@@ -21,6 +21,11 @@ lidarr_k8s_size: 2Gi
 # Whole data tree: hardlinks from /data/torrents need one mount spanning both.
 lidarr_k8s_media_claim: media-data
 
+# Where /config/MediaCover lives, under the media-data root rather than the backed-up config
+# claim. The covers are re-fetchable album art, about 0.7 GB after the music import, and on the
+# claim they cost B2 storage in every retained weekly backup.
+lidarr_k8s_mediacover_dir: artwork/lidarr-mediacover
+
 # No Docker mods.
 lidarr_k8s_docker_mods: ""
 

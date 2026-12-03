@@ -22,6 +22,7 @@ Environment:
     VAULT_MCP_RESOURCE_URL   the connector URL, which every token's `aud` must hold (required)
     VAULT_MCP_ISSUER         Authelia's public issuer, every token's `iss` (required)
     VAULT_MCP_JWKS_URL       where Authelia publishes its signing keys (required)
+    VAULT_MCP_OPERATOR_SUB   the operator's Authelia `sub`, every token's `sub` (required)
     VAULT_MCP_ROOT           the vault directory (default /vault)
     VAULT_MCP_EXCLUDE_PATHS  newline-separated folders hidden from every tool, beside the
                              hidden-segment rule vault_notes.py builds in (required; exits
@@ -46,7 +47,7 @@ if __name__ == "__main__":
         print((__doc__ or "").strip())
         sys.exit(0)
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import Headers
@@ -74,18 +75,14 @@ VAULT = vault_notes.Vault(
 )
 
 _allowed = [safe_reads.allowed_hosts_and_origins(host) for host in HOSTS]
-mcp = FastMCP(
-    "vault",
-    transport_security=(
-        TransportSecuritySettings(
-            allowed_hosts=list(
-                dict.fromkeys(h for hosts, _ in _allowed for h in hosts)
-            ),
-            allowed_origins=[o for _, origins in _allowed for o in origins],
-        )
-        if HOSTS
-        else None
-    ),
+mcp = MCPServer("vault")
+_transport_security = (
+    TransportSecuritySettings(
+        allowed_hosts=list(dict.fromkeys(h for hosts, _ in _allowed for h in hosts)),
+        allowed_origins=[o for _, origins in _allowed for o in origins],
+    )
+    if HOSTS
+    else None
 )
 
 
@@ -223,7 +220,7 @@ def _jwks_health(_request: Request) -> Response:
 
 
 def build_app() -> Starlette:
-    app = mcp.streamable_http_app()
+    app = mcp.streamable_http_app(transport_security=_transport_security)
     app.add_middleware(_LogBadRequests)
     app.add_middleware(_OAuth)
     app.add_route("/health", lambda request: PlainTextResponse("ok"), methods=["GET"])

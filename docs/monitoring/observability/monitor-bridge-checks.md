@@ -74,10 +74,14 @@ checks each gate suppresses.
   the rule once the episode aired more than 48h ago, so an item still carrying the message past
   that is stuck, not waiting. The item's `added` timestamp is the clock. The hold is narrow
   deliberately: it needs EVERY reason on the item to be self-clearing (the TitleTba and
-  TitleMissing messages), it never applies to `importBlocked`/`importFailed` or to
+  TitleMissing messages), it never applies to `importFailed` or to
   `trackedDownloadStatus == "error"`, and an item with no readable `added` timestamp is flagged
   rather than held. The other four episodes in that window were "Not a Custom Format upgrade for
-  existing episode files" and still page on sight.)
+  existing episode files" and still page on sight. Sonarr 4 files the hold under
+  `importBlocked`, the same state a real import refusal takes, so the hold covers that state.
+  In the 7 days to 2026-12-02 an `importBlocked` exclusion made the alert fire 16 times
+  (#10835). autofix-bridge leaves a hold-only item alone too, through the same
+  `bridge/common.py:only_title_holds` predicate.)
 - **`bazarr`** (bazarr's `/api/system/status` + `/api/system/health` over `media`: `down`
   when a peer version field is present-but-empty, or when bazarr self-reports a health issue.
   **Bazarr is the *arr with no exporter, and that is the whole point.** It holds its OWN copies of

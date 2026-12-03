@@ -24,7 +24,7 @@ import pytest
 from diagnostics.probe_lib import obs_api
 
 
-class _FastMCP:
+class _MCPServer:
     def __init__(self, *_a, **_k):
         pass
 
@@ -44,7 +44,9 @@ def app(monkeypatch):
     monkeypatch.setitem(sys.modules, "mcp", _stub("mcp"))
     monkeypatch.setitem(sys.modules, "mcp.server", _stub("mcp.server"))
     monkeypatch.setitem(
-        sys.modules, "mcp.server.fastmcp", _stub("mcp.server.fastmcp", FastMCP=_FastMCP)
+        sys.modules,
+        "mcp.server.mcpserver",
+        _stub("mcp.server.mcpserver", MCPServer=_MCPServer),
     )
     monkeypatch.setitem(
         sys.modules,

@@ -46,7 +46,7 @@ from dataclasses import dataclass
 
 import bridge.common
 import jobs_metrics
-from bridge.common import HTTP_TIMEOUT, _env, clamp_discord, sanitize
+from bridge.common import HTTP_TIMEOUT, _env, clamp_discord, only_title_holds, sanitize
 
 INTERVAL = int(_env("INTERVAL", "300"))
 HEARTBEAT_FILE = _env("HEARTBEAT_FILE", "/tmp/heartbeat")
@@ -189,13 +189,18 @@ def is_candidate(item: QueueItem, patterns: list[str]) -> bool:
       is no CLIENT_ERROR_PATTERNS exemption, because none of its phrases is a string either
       app writes into errorMessage. A future *arr bump re-opens the question: re-check that
       no outage phrase reaches errorMessage at the new tag.
+    - an importBlocked item whose every message is a self-clearing title hold
+      (`bridge.common.only_title_holds`) -> not a candidate. Sonarr releases the hold itself,
+      and blocklisting it only grabs another release of the same episode into the same hold.
     - everything else (transient warning, plain importPending) -> not a candidate (fails SAFE).
     """
     if item.status == "warning" and dangerous(item.messages, patterns):
         return True
-    if item.state in HARD_BAD_STATE:
-        return True
     if item.status in HARD_BAD_STATUS:
+        return True
+    if item.state == "importBlocked" and only_title_holds(item.messages):
+        return False
+    if item.state in HARD_BAD_STATE:
         return True
     return False
 

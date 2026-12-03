@@ -38,9 +38,6 @@ source "${HOMELAB_LIB_DIR:-/usr/lib/homelab}/homelab-check-lib.sh" || {
 DEADLINE_S=10800
 # A copy younger than this is an upgrade still in progress, or one the operator is merging.
 GRACE_S=86400
-# 2026-11-22 00:00 UTC. The *.dpkg-dist copies the 26.04 upgrade left before it do not count.
-# TODO: https://github.com/DanielH2018/server/issues/10123 - remove once they are reviewed.
-DPKG_SINCE=1795305600
 
 ETC_DIR=${ETC_DIR:-/etc}
 NOW=$(date +%s)
@@ -55,9 +52,8 @@ if ! FOUND=$(find "$ETC_DIR" -xdev \( -name '*.ucf-dist' -o -name '*.dpkg-dist' 
     logger -t ucf-dist "textfile write failed"
   exit 1
 fi
-OVERDUE=$(awk -v cutoff=$((NOW - GRACE_S)) -v since="$DPKG_SINCE" \
-  '/\.dpkg-dist$/ && int($1) < since { next }
-   NF && int($1) < cutoff { sub(/^[^ ]+ /, ""); print }' <<<"$FOUND" | sort)
+OVERDUE=$(awk -v cutoff=$((NOW - GRACE_S)) \
+  'NF && int($1) < cutoff { sub(/^[^ ]+ /, ""); print }' <<<"$FOUND" | sort)
 COUNT=$(grep -c . <<<"$OVERDUE")
 SUCCESS=$((COUNT == 0))
 

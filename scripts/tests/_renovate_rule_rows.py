@@ -214,6 +214,20 @@ PYTHON_SITES = [
 ]
 PYTHON_RULE = "Every Python pin the repo keeps in lockstep"
 
+# Airflow's base tag, core pin and constraints URL move in one manual PR.
+AIRFLOW_DOCKERFILE = "k8s/roles/airflow/templates/Dockerfile.j2"
+AIRFLOW_BASE = Dep("apache/airflow", AIRFLOW_DOCKERFILE, "docker", manager="dockerfile")
+AIRFLOW_CORE = Dep("apache-airflow", AIRFLOW_DOCKERFILE, "pypi")
+AIRFLOW_GROUP = Has("airflow (manual", "k8s_autodeploy: false")
+
+TRAEFIK_CRDS = Dep(
+    "traefik/traefik",
+    "k8s/roles/traefik-crds/defaults/main.yml",
+    "github-releases",
+    "annotated-pin",
+)
+PYTHON_ESTATE = Dep("python", "estate/vars.yml", "python-version")
+
 
 def _drop_file(path: str) -> Callable[[dict], None]:
     return lambda rule: rule["matchFileNames"].remove(path)
@@ -424,5 +438,32 @@ HOST_ROWS = [
     *(
         Row(f"python-{d.file}-minor-automerge", d, "minor", "automerge", False)
         for d in PYTHON_K8S
+    ),
+    *(
+        Row(f"airflow-{d.name}-{u}-group", d, u, "groupName", AIRFLOW_GROUP)
+        for d in (AIRFLOW_BASE, AIRFLOW_CORE)
+        for u in ("patch", "minor")
+    ),
+    Row(
+        "airflow-base-reads-its-tag-as-a-version",
+        AIRFLOW_BASE,
+        "minor",
+        "versioning",
+        Has("regex:^slim-"),
+    ),
+    Row("airflow-core-never-automerges", AIRFLOW_CORE, "patch", "automerge", False),
+    Row(
+        "traefik-crds-patch-group",
+        TRAEFIK_CRDS,
+        "patch",
+        "groupName",
+        Has("traefik CRDs (manual", "vendor_manifest.py traefik-crds"),
+    ),
+    Row(
+        "python-estate-minor-group",
+        PYTHON_ESTATE,
+        "minor",
+        "groupName",
+        Has("python (manual"),
     ),
 ]

@@ -27,6 +27,7 @@ def _import_server(env, vault_dir, hosts=""):
     env.setenv("VAULT_MCP_RESOURCE_URL", RESOURCE)
     env.setenv("VAULT_MCP_ISSUER", ISSUER)
     env.setenv("VAULT_MCP_JWKS_URL", "https://auth.local.example.com/jwks.json")
+    env.setenv("VAULT_MCP_OPERATOR_SUB", "operator")
     env.setenv("VAULT_MCP_ROOT", str(vault_dir))
     env.setenv("VAULT_MCP_EXCLUDE_PATHS", "Private")
     env.setenv("MCP_HOSTS", hosts)
@@ -204,7 +205,6 @@ def test_a_400_for_an_unparseable_body_logs_the_parse_error(post_signed_in, capl
             "400 for POST /mcp: session id absent, method 'unparseable', "
             "accept 'application/json, text/event-stream', "
             "content-type 'application/json', mcp-protocol-version ''; "
-            "server said 'Parse error: Expecting property name enclosed in double "
-            "quotes: line 1 column 2 (char 1)'"
+            "server said 'Parse error: key must be a string at line 1 column 2'"
         ],
     )

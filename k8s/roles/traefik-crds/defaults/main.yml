@@ -1,6 +1,7 @@
 ---
 # In-tree copy, byte for byte what `url` serves: no render fetches a URL. Refresh with
 # scripts/dev/vendor_manifest.py traefik-crds; the version's minor must equal traefik_k8s_image's.
+# renovate: datasource=github-releases depName=traefik/traefik
 traefik_crds_k8s_version: v3.7.13
 traefik_crds_vendored_manifests:
   - name: kubernetes-crd-definition-v1.yml

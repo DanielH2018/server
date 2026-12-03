@@ -241,9 +241,9 @@ a typical-day floor, and this alert is its check (`docs/claude/sessions/claude-c
 
 - Read `free -h`, then the top memory cgroups. A fleet whose memory is mostly anon explains it,
   because `MemoryLow` cannot move anon pages out of RAM.
-- Record whether a pod was evicted or OOM-killed during the episode. The operator's 2026-12-06
-  re-read of the 14-day `MemAvailable` minimum uses that to decide on systemd-oomd for
-  `user.slice` ([#10000](https://github.com/DanielH2018/server/issues/10000)).
+- On daniel-box, read `k3s.service`'s `NRestarts`. A k3s exit on a lost lease with
+  `MemorySwapMax=0` in force reopens the systemd-oomd question that the operator closed on
+  2026-12-03 ([#10000](https://github.com/DanielH2018/server/issues/10000)).
 
 ### `LonghornBackupHealthNotReporting`
 
@@ -338,8 +338,7 @@ installed file and leaves the package's version beside it. A program whose packa
 snippets need the new version fails until someone merges it, as AIDE 0.19 did with its `PidFile` group.
 
 - Run `journalctl -t ucf-dist` on the host to read the pending paths, or
-  `find /etc -name '*.ucf-dist' -o -name '*.dpkg-dist'`. The check passes over a `*.dpkg-dist`
-  whose `ctime` predates `DPKG_SINCE` in `ucf-dist-check.sh`.
+  `find /etc -name '*.ucf-dist' -o -name '*.dpkg-dist'`.
 - For each one, run `diff <file> <copy>`. When the installed file carries no local
   edit, replace it with the dist copy. Otherwise merge the new defaults into the installed
   file by hand. Then delete the dist copy.
@@ -529,8 +528,9 @@ nothing confirms that the Pi's containers are watched.
 
 ### `PiWatchdogFailed`
 
-`watchdog.service` on daniel-pi has not been active for 30 minutes, so the `max-load-1 = 24`
-load test is off. The hardware watchdog stays armed, because `wd_keepalive` holds the device.
+`watchdog.service` on daniel-pi has not been active for 30 minutes. Only `wd_keepalive` can
+feed the hardware watchdog then, and systemd can fail to start it: on 2026-12-03 a restart
+logged `Failed to enqueue OnFailure=wd_keepalive.service job`.
 
 - A stop, or a daemon that died, is the cause. A restart leaves the daemon running and raises
   nothing.

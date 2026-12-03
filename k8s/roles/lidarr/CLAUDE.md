@@ -32,6 +32,12 @@ serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_sub
   (`k8s/roles/lidarr/defaults/main.yml:lidarr_k8s_media_claim`). The root folder is
   `/data/media/music`, and
   downloads land under `/data/torrents/lidarr`, so an import is a hardlink.
+- **`/config/MediaCover` is a `media-data` subPath, so the album art is never backed up**
+  (`k8s/roles/lidarr/defaults/main.yml:lidarr_k8s_mediacover_dir`). After the music import the
+  covers held 694 MB, the largest item in the B2 weekly bucket. The `relocate-mediacover` init
+  container (`k8s/templates/relocate-dir.yml.j2`) moves any copy still on the config claim on
+  the next start. A restore of `lidarr-config` therefore brings back no covers, and Lidarr
+  downloads them again on its next artist refresh.
 
 ## Notable
 

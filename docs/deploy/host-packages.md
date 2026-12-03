@@ -1069,15 +1069,13 @@ Every `k3s` subcommand needs root.
    release.
 1. Stop updates on the host, as *Stopping updates on one host* describes, so no package installs
    during the upgrade. `HostUpdateStale` can fire while the timer stays masked, which is expected.
-1. On daniel-pi, mask every other timer that runs apt or restarts the host, and stop
-   `watchdog.service`, from the `ubuntu` shell. The watchdog restarts the Pi at load 24, and
-   the upgrade reached load 14. The package upgrade starts the watchdog again, so the upgrade
-   step checks it once more. The *Verify* steps unmask the timers.
+1. On daniel-pi, mask every other timer that runs apt or restarts the host, from the `ubuntu`
+   shell. Leave `watchdog.service` running: it runs no load test, so a busy upgrade does not
+   trip it. The *Verify* steps unmask the timers.
 
     ```bash
     sudo systemctl mask --now homelab-docker-engine.timer homelab-apt-autoremove.timer \
       homelab-dpkg-purge.timer apt-daily.timer apt-daily-upgrade.timer homelab-reboot.timer
-    sudo systemctl stop watchdog.service
     ```
 
 1. Install the updates the current release has pending, from the `ubuntu` shell.
@@ -1215,12 +1213,7 @@ Every `k3s` subcommand needs root.
     On daniel-pi the upgrade takes about four hours (20:34 to 00:30 UTC on 2026-11-21 to
     2026-11-22), and the `ubuntu` SSH session can drop or stall under load. From a new session,
     `sudo screen -d -r` takes the window back. The `console-setup` character-set dialog
-    appears there: Enter keeps the installed setting. When the package upgrade has restarted
-    `watchdog.service`, stop it again:
-
-    ```bash
-    systemctl stop watchdog.service
-    ```
+    appears there: Enter keeps the installed setting.
 
 1. Put the sources back and remove the drop-in. Until this step runs, `homelab.sources` reads
    `Enabled: no`, so the updater sees no repository and the verify step's `dpkg --verify`

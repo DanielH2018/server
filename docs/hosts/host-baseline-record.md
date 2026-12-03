@@ -272,7 +272,9 @@ push to Kuma, which M6 batch B2's Cutover-2 removed. B2's token PR retired both 
 - **A step that writes outside the five staged paths degrades the run**: the commit leaves the
   write out, and the next `prepare_tree` discards it, so the run reports DOWN and names it.
 - **Its abort valve** is the unlanded-branch guard (`publish_pr.py unlanded`, read against
-  origin rather than the open-PR list).
+  origin rather than the open-PR list). The cron passes `--regenerable`, so a previous PR
+  that conflicts with master is closed and its branch deleted rather than holding every
+  later run until a person clears it.
 - **Each failing run keeps its own log** in `/var/lib/homelab/docs-refresh.d`, named `failure-<UTC start>.log`,
   and the script prunes all but the newest five (#4764). One overwritten file lost the
   2026-10-12 06:17 traceback to the 18:17 failure of a different test.

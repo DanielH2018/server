@@ -73,7 +73,8 @@ dev = [                              # `dev` is uv's default group for `uv run`/
   "icalendar",                      # ical-proxy ical_proxy.py parses and writes every feed with it (test_app.py)
   "import-linter>=2.17",            # [tool.importlinter] contracts (test_scripts_import_direction.py)
   "pyjwt[crypto]",                  # vault-mcp oauth_resource.py checks Authelia's RS256 tokens (test_oauth_resource.py)
-  "mcp>=1.30,<2",                   # vault-mcp vault_server.py's real ASGI app (test_vault_server.py); <2 as in its Dockerfile
+  "mcp>=2.3,<3",                    # the MCP servers' real ASGI apps (test_vault_server.py, homelab-mcp's test_cert_expiry_guard.py)
+  "httpx",                          # homelab-mcp app.py's own client; mcp 2.x brings httpx2, not httpx
 ]
 # Local test reruns only, absent from `default-groups`, so CI never installs it. docs/deploy/ci/ci-throughput.md
 # says how to run it. The cap keeps testmon below 2.4.0, which has not been measured here.
@@ -88,7 +89,7 @@ lint = [
   # The floor is the version the [tool.ruff] `*.md` exclusion was written against.
   "actionlint-py",                  # workflow lint gate (prek hook); its build fetches the actionlint binary
   "mkdocs-material>=9.5",           # the docs site; `uv run mkdocs build` renders docs/ into site/
-  "mkdocs-redirects==1.2.2",        # keeps a moved page's old URL answering (`redirect_maps` in mkdocs.yml).
+  "mkdocs-redirects==1.2.3",        # keeps a moved page's old URL answering (`redirect_maps` in mkdocs.yml).
   # Exact: 1.2.3 depends on properdocs, a second MkDocs fork the site does not use.
   "zizmor>=1.0",
   "ty==1.1.0",                       # first-party Python type gate (prek hook). Pinned exactly, not

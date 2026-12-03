@@ -15,6 +15,14 @@ stay a candidate for about 15 minutes first; `MAX_ACTIONS_PER_CYCLE=5`, so a mas
 as a systemic cause and acts on NONE while alerting; and `DANGEROUS_MSG_PATTERNS`, the
 poisoned-`.exe` class.
 
+**Sonarr's self-clearing title hold is never a candidate.** Sonarr 4 files an item held for
+"Episode has a TBA title and recently aired" as `importBlocked`. Adding it to the blocklist does
+not help, because every release of that episode meets the same hold until the title
+arrives. On 2026-11-27 and 2026-11-29 the sidecar put about 20 releases of one episode on
+the blocklist this way (#10835). `is_candidate` skips an `importBlocked` item whose every message is a hold
+(`bridge/common.py:only_title_holds`). monitor-bridge pages the item if the hold outlives
+`ARR_TITLE_HOLD_GRACE_H`.
+
 **A fourth valve was retired because it was inert.** `CLIENT_ERROR_PATTERNS` exempted a bare
 `error` whose `errorMessage` named a download-client outage. It went on 2026-09-18 (#1951)
 after all three of its premises were checked at the pinned Sonarr `4.0.19.2979` and Radarr

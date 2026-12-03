@@ -211,8 +211,9 @@ files:
   # No activation: the postinst's daemon-reload applies the weight to the running unit.
   - {src: templates/cpu-weight.conf.j2, dst: /usr/lib/systemd/system/k3s.service.d/60-homelab-cpu-weight.conf}
   - {src: templates/system-slice-cpu-weight.conf.j2, dst: /usr/lib/systemd/system/system.slice.d/60-homelab-cpu-weight.conf}
-  # No activation either: the postinst's daemon-reload applies each MemoryLow to the running unit.
+  # No activation either: the postinst's daemon-reload applies each MemoryLow and k3s's swap cap to the running unit.
   - {src: templates/memory-low.conf.j2, dst: /usr/lib/systemd/system/k3s.service.d/60-homelab-memory-low.conf}
+  - {src: templates/memory-swap-max.conf.j2, dst: /usr/lib/systemd/system/k3s.service.d/60-homelab-memory-swap-max.conf}
   - {src: templates/system-slice-memory-low.conf.j2, dst: /usr/lib/systemd/system/system.slice.d/60-homelab-memory-low.conf}
   - {src: templates/kubepods-memory-low.conf.j2, dst: /usr/lib/systemd/system/kubepods.slice.d/60-homelab-memory-low.conf}
   - {src: units/homelab-kubepods-memory-low.path, dst: /usr/lib/systemd/system/homelab-kubepods-memory-low.path}
