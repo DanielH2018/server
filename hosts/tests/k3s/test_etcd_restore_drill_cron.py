@@ -45,6 +45,7 @@ PAGING_RULES = K8S_ROLES / "observability/files/rules/other-setup-checks.yaml"
 VERDICT_CHECK = "etcd-restore-drill-list-only"
 SERVICE = "/usr/lib/systemd/system/homelab-etcd-restore-drill.service"
 TIMER = "homelab-etcd-restore-drill.timer"
+SEED = "homelab-etcd-restore-drill-seed.service"
 
 
 @pytest.fixture(scope="module")
@@ -66,7 +67,7 @@ def _exec_start(package) -> str:
 def test_the_drill_is_scheduled(package) -> None:
     """The accepting half: the timer ships and its enable link arms it."""
     manifest = package.files["/usr/lib/homelab/manifest.json"][0]
-    assert TIMER in json.loads(manifest)["enable_links"]
+    assert {TIMER, SEED} <= set(json.loads(manifest)["enable_links"])
     assert "\nUser=" not in _service(package), (
         "the drill reads /etc/rancher/k3s/etcd-s3.env (0600 root) and the k3s server token; "
         "the read-only ServiceAccount cannot see either"
@@ -110,8 +111,9 @@ def test_the_drill_can_be_disarmed_without_deleting_the_entries() -> None:
     """A one-way arming switch is a bug: adding a way in means adding the way out."""
     spec = yaml_fast.safe_load((K3S_HOST_CHECKS / "component.yml").read_text())
     assert spec["enable"][TIMER]["when"] == "k3s_etcd_restore_drill_armed"
+    assert spec["enable"][SEED]["when"] == "k3s_etcd_restore_drill_armed"
     units = [e for e in spec["files"] if "etcd-restore-drill" in e["dst"]]
-    assert len(units) == 3
+    assert len(units) == 5
     assert {e["when"] for e in units} == {"k3s_etcd_restore_drill_armed"}
     assert load_defaults(K3S_HOST_CHECKS)["k3s_etcd_restore_drill_armed"] is True, (
         "the drill ships armed; a default-off drill is the unproven state this closes"

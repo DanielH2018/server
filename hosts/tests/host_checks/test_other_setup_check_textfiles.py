@@ -254,6 +254,60 @@ def test_the_list_only_drill_unit_writes_its_result_as_the_verdict(
     assert _value(textfile_dir, check, "homelab_check_deadline_seconds") == "691200"
 
 
+# --- etcd-restore-drill-seed.sh ------------------------------------------------------------
+
+
+def _run_seed(tmp_path, stamp=None):
+    """Run the rendered seed script with `stamp` as last-success-list-only, or no stamp."""
+    body = render_shell_script(
+        "components", "k3s-host-checks", "etcd-restore-drill-seed.sh.j2", OVERRIDES
+    )
+    assert CHECK_LIB_PATH in body
+    stamp_dir = tmp_path / "stamps"
+    stamp_dir.mkdir()
+    if stamp is not None:
+        (stamp_dir / "last-success-list-only").write_text(stamp)
+    textfile_dir, env = _env(tmp_path, "etcd-restore-drill-list-only")
+    env["STAMP_DIR"] = str(stamp_dir)
+    script = write_exec(
+        tmp_path / "seed.sh", body.replace(CHECK_LIB_PATH, str(CHECK_LIB))
+    )
+    run(["bash", str(script)], env=env, check=True)
+    return textfile_dir
+
+
+def test_the_seed_writes_the_last_passs_epoch_as_an_up_verdict(tmp_path):
+    check = "etcd-restore-drill-list-only"
+    textfile_dir = _run_seed(
+        tmp_path, "mode=list-only\nsnapshot=s\nutc=x\nepoch=1759000000\n"
+    )
+
+    assert _value(textfile_dir, check, "homelab_check_success") == "1"
+    assert (
+        _value(textfile_dir, check, "homelab_check_last_run_timestamp_seconds")
+        == "1759000000"
+    )
+    assert _value(textfile_dir, check, "homelab_check_deadline_seconds") == "691200"
+
+
+def test_the_seed_never_replaces_a_verdict_the_drill_wrote(tmp_path):
+    textfile_dir = tmp_path / "textfile"
+    textfile_dir.mkdir()
+    written = textfile_dir / "etcd-restore-drill-list-only.prom"
+    written.write_text("drill verdict\n")
+
+    _run_seed(tmp_path, "epoch=1759000000\n")
+
+    assert written.read_text() == "drill verdict\n"
+
+
+def test_the_seed_writes_nothing_when_no_pass_was_stamped(tmp_path):
+    textfile_dir = _run_seed(tmp_path)
+
+    assert not list(textfile_dir.iterdir())
+    assert "no list-only pass stamped" in _logged(tmp_path)
+
+
 # --- the renovate units' ExecStartPost -------------------------------------------------------
 
 UNITS = {

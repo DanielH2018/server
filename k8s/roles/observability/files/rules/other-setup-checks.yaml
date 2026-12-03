@@ -35,9 +35,10 @@
 # cadence plus slack, 3024000 (35 days), and the weekly list-only drill's unit 691200 (8 days).
 # The renovate units render 129600 and 100800.
 #
-# The drills' NotReporting rules fire from the deploy until the first run after it writes its
-# file, because a monthly or weekly producer cannot write earlier. To close the list-only drill's
-# gap, start homelab-etcd-restore-drill.service on daniel-box once its unit is installed. The weekly reboot (about 07:35 to
+# The monthly drill's NotReporting rules fire from the deploy until the first run after it writes
+# its file, because a monthly producer cannot write earlier. The weekly list-only drill has no such
+# gap: homelab-etcd-restore-drill-seed.service writes its first verdict at install, from the epoch
+# of the drill's last stamped pass. The weekly reboot (about 07:35 to
 # 07:50) leaves every writer's gap inside its deadline.
 groups:
   - name: other-setup-checks
