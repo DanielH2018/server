@@ -23,6 +23,7 @@ _ROLES_WITH_NO_WORKLOAD = {
     "cluster-base": "PriorityClasses, the read-only identity and an inert ConfigMap; no workload",
     "configarr": "a CronJob and its Secret; the sync runs to completion, nothing stays up",
     "deploy-ui": "a selector-less Service, its EndpointSlice and an IngressRoute onto deploy-ui.service on daniel-box",
+    "failed-pod-reaper": "two CronJobs, their ConfigMaps and their RBAC; each run completes, nothing stays up",
     "longhorn-backup": "two Secrets, two BackupTargets and the RecurringJobs; `probe.py health` reads the targets' availability instead (health_backup_targets.py)",
     "longhorn-reconcile": "a CronJob, its ConfigMap and its RBAC; the reconcile runs to completion, nothing stays up",
     "longhorn-restore-drill": "the drill's stamp ConfigMap, and from H2.3d a CronJob that runs to completion; nothing stays up",
@@ -341,7 +342,13 @@ def test_a_workload_selecting_labels_other_than_its_own_name_still_exists():
 # format_cronjob_health closes that gap.
 
 _CRONJOB_ONLY_ROLES = frozenset(
-    {"configarr", "longhorn-reconcile", "pi-peer-backup", "longhorn-restore-drill"}
+    {
+        "configarr",
+        "failed-pod-reaper",
+        "longhorn-reconcile",
+        "pi-peer-backup",
+        "longhorn-restore-drill",
+    }
 )
 
 

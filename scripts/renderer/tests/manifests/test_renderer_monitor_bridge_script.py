@@ -16,7 +16,7 @@ import yaml
 from lib import yaml_fast
 from lib.exit_codes import RENDER_OK
 from lib.k8s_objects import K8sObject
-from lib.repo_paths import K8S_ROLES
+from lib.repo_paths import K8S_ROLES, SCRIPTS
 from renderer import homelab_render
 from renderer.renderer_lib.placeholders import references
 from renderer.renderer_lib.restart import (
@@ -37,10 +37,18 @@ ANNOTATION_CAP = 262144
 ANNOTATION_BUDGET = ANNOTATION_CAP // 2
 
 
-def _modules() -> list[str]:
-    return yaml_fast.safe_load((ROLE / "defaults/main.yml").read_text())[
-        "monitor_bridge_modules"
+def _modules() -> dict[str, str]:
+    """Each shipped module's ConfigMap key, mapped to its source file's text."""
+    defaults = yaml_fast.safe_load((ROLE / "defaults/main.yml").read_text())
+    roots = [
+        (ROLE / "files", defaults["monitor_bridge_modules"]),
+        (SCRIPTS, defaults["monitor_bridge_script_modules"]),
     ]
+    return {
+        module.replace("/", "_"): (root / module).read_text()
+        for root, modules in roots
+        for module in modules
+    }
 
 
 def _files(out) -> dict[str, str]:
@@ -108,10 +116,8 @@ def test_each_module_ships_in_its_own_config_map_byte_for_byte(rendered):
         assert config_map["kind"] == "ConfigMap"
         assert len(config_map["data"]) == 1, config_map["metadata"]["name"]
         shipped.update(config_map["data"])
-    assert shipped == {
-        module.replace("/", "_"): (ROLE / "files" / module).read_text()
-        for module in _modules()
-    }
+    assert shipped == _modules()
+    assert "deploy_tools_forge_state.py" in shipped
 
 
 def test_the_projected_volume_names_exactly_the_rendered_config_maps(rendered):

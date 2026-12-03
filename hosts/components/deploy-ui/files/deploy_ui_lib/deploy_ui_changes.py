@@ -111,6 +111,7 @@ class Place:
         next: the `next` action of the landing that ended it, or "".
         tone: the tone `land.sh --status` gives an ended landing's verdict, or "".
         needs_action: whether the change stands still until someone acts on it.
+        finished: whether its landing ended and needs nothing more.
     """
 
     stage: Stage
@@ -121,6 +122,7 @@ class Place:
     next: str = ""
     tone: str = ""
     needs_action: bool = False
+    finished: bool = False
 
 
 @dataclass(frozen=True)
@@ -148,6 +150,7 @@ class ChangeRow:
     next: str
     tone: str
     needs_action: bool
+    finished: bool
     batch: BatchCell | None
 
 
@@ -168,6 +171,7 @@ def _change(
         next=place.next,
         tone=place.tone,
         needs_action=place.needs_action,
+        finished=place.finished,
         batch=None
         if b is None
         else BatchCell(b.batch, b.host, "" if b.running is None else b.state),
@@ -225,6 +229,7 @@ def _ended_place(
         next_action,
         tone,
         unfinished,
+        not unfinished,
     )
 
 

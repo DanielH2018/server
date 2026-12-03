@@ -119,6 +119,9 @@ without running it.
 **Adding a module means adding its path to `monitor_bridge_modules`** in `defaults/main.yml`.
 Each entry renders as its own ConfigMap, and a module missing from the list kills the pod at
 import on its next roll; `tests/services/monitor_bridge/test_monitor_bridge_modules.py` catches that.
+A stdlib-only module the pod shares with `scripts/` stays there and goes in
+`monitor_bridge_script_modules`, which ships it at its path under `scripts/`: promote's names
+come from `scripts/deploy_tools/forge_state.py` that way, never from a copy here.
 The internals page says why it is one ConfigMap per module and which module stays off the list.
 
 ## Configuration is a parameter, not a module global

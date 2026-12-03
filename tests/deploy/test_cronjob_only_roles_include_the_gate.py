@@ -23,7 +23,13 @@ _DEFAULT_NS = "homelab"
 
 # Equality, not a lower bound: a third CronJob-only role without a gate include must fail.
 _KNOWN_CRONJOB_ONLY_ROLES = frozenset(
-    {"configarr", "longhorn-reconcile", "pi-peer-backup", "longhorn-restore-drill"}
+    {
+        "configarr",
+        "failed-pod-reaper",
+        "longhorn-reconcile",
+        "pi-peer-backup",
+        "longhorn-restore-drill",
+    }
 )
 
 # DECIDED: the restore drill runs no gate Job. The gate copies the CronJob's jobTemplate into a

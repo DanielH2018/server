@@ -180,14 +180,18 @@ def test_a_lagging_checkout_is_a_note_not_a_failure_or_an_empty_queue_is_flagged
 
 def _jobs_gauge(jobs: dict | None) -> str:
     html = page_eval(f"pipeline({json.dumps(_inflight([], jobs=jobs))})")
-    return html[html.index("CI jobs") : html.index('<div class="pipe">')]
+    return html[html.index("CI, queued or running") : html.index('<div class="pipe">')]
 
 
 def test_the_pipeline_gauges_the_ci_jobs_in_flight_against_the_cap_is_clean():
     # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
     jobs = {"running": 13, "of": 20, "read_at": 0, "stale": False}
     gauge = _jobs_gauge(jobs)
-    assert "13/20 in flight" in gauge and 'max="20" value="13"' in gauge
+    assert (
+        "queued or running" in gauge
+        and "13/20 jobs" in gauge
+        and 'max="20" value="13"' in gauge
+    )
     assert "stale" not in gauge and "<b>13/20" in gauge
 
 
@@ -196,14 +200,18 @@ def test_a_gauge_at_its_cap_warns_and_one_past_it_reads_as_a_failure_is_flagged(
     at, past = (
         {"running": n, "of": 20, "read_at": 0, "stale": False} for n in (20, 39)
     )
-    assert '<b class="warn-text">20/20 in flight</b>' in _jobs_gauge(at)
-    assert '<b class="unavail">39/20 in flight</b>' in _jobs_gauge(past)
+    assert '<b class="warn-text">20/20 jobs</b>' in _jobs_gauge(at)
+    assert '<b class="unavail">39/20 jobs</b>' in _jobs_gauge(past)
 
 
 def test_a_stale_or_missing_ci_jobs_count_says_so_on_its_gauge_is_flagged():
     # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
     stale = {"running": 13, "of": 20, "read_at": 0, "stale": True}
-    assert '13/20 in flight <span class="warn-text">stale</span>' in _jobs_gauge(stale)
+    past_cap = _jobs_gauge(stale | {"running": 45})
+    assert re.search(
+        r'<b class="mute">45/20 jobs</b><span class="mute">read \d+h ago', past_cap
+    )
+    assert "<meter" not in past_cap and "unavail" not in past_cap
     assert "not counted" in _jobs_gauge(None)
 
 
@@ -366,3 +374,38 @@ def test_only_the_changes_that_need_an_action_are_listed_for_attention_is_flagge
     assert '<span class="chip tone-bad">deploy-failed</span>' in html
     assert "16h 34m" in html and "master CI to clear" in html
     assert "nothing needs you" in page_eval(f"attention({json.dumps(rows[:1])})")
+
+
+def test_a_finished_change_shows_only_when_asked_for_is_flagged():
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Filtering and sorting the Changes table
+    rows = [_change("5", "ended", 60) | {"finished": True}, _change("6", "ended", 9)]
+
+    def shown(selection: dict) -> list[str]:
+        view = f"viewChanges({json.dumps(rows)}, {json.dumps(STAGES)},"
+        saved = f" readChg({json.dumps(json.dumps(selection))}))"
+        return [r["pr"] for r in page_eval(view + saved)]
+
+    assert shown({}) == ["6"]
+    assert shown({"finished": True}) == shown({"stages": ["ended"]}) == ["5", "6"]
+
+
+def test_the_ended_lane_shows_its_newest_five_and_offers_the_rest_is_clean():
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    inflight = _inflight([_row("1", "waiting", 1)])
+    inflight["ended"] = [
+        {
+            "pr": str(n),
+            "host": "daniel-box",
+            "state": "verdict",
+            "verdict": "settled",
+            "tone": "ok",
+            "ended_s": n,
+            "title": "",
+        }
+        for n in range(10, 17)
+    ]
+    html = page_eval(f"pipeline({json.dumps(inflight)})")
+    assert _lanes(html)["ended"] == ["10", "11", "12", "13", "14"]
+    assert "show all 7" in html
+    assert '<div class="st busy">Queued</div>' in html
+    assert re.search(r'<div class="st">empty: [^<]*Armed', html)

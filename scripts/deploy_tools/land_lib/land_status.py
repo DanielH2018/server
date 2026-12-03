@@ -161,6 +161,9 @@ class Record:
         since: The epoch second the landing entered `state`.
         reason: What a landing in `yielded` gave the turn back to wait for, or "". A record
             a landing on older code wrote has no such field, which reads as "".
+        cause, tags, next: An ended landing's `transitions.Ending`, its verdict's cause, its
+            deploy tags and its `next` action. Each reads as "" or no tags before the verdict,
+            and in a record a landing on older code wrote.
     """
 
     pr: str
@@ -172,6 +175,9 @@ class Record:
     progress: Progress | None
     verdict: str
     reason: str
+    cause: str
+    tags: tuple[str, ...]
+    next: str
 
     @classmethod
     def parse(cls, raw: dict) -> "Record":
@@ -193,6 +199,9 @@ class Record:
             else None,
             verdict=str(raw.get("verdict") or ""),
             reason=str(raw.get("reason") or ""),
+            cause=str(raw.get("cause") or ""),
+            tags=tuple(str(t) for t in raw.get("tags") or ()),
+            next=str(raw.get("next") or ""),
         )
 
     def queue(self) -> tuple[str, float]:

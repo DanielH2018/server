@@ -92,6 +92,7 @@ from lib.exit_codes import FAILED, OK, USAGE_ERROR
 
 from ci_verdict import WorkflowRun
 from deploy_tools import forge
+from deploy_tools import forge_state
 from deploy_tools.artifact_retention import (
     HELD_TAG,
     LAST_GOOD_TAG,
@@ -668,15 +669,15 @@ def wait_settled(
     started = clock()
     idle_since: float | None = None
     while True:
-        value = _read(hold, forge.HOLD_VARIABLE, sleep)
-        if value is None:
-            return Settled(("error", f"{forge.HOLD_VARIABLE} does not exist"))
-        value = value.strip()
+        read = forge_state.parse_hold(_read(hold, forge_state.HOLD_VARIABLE, sleep))
+        if read.value is None:
+            return Settled(("error", f"{forge_state.HOLD_VARIABLE} does not exist"))
+        value = read.value
         if not value:
-            return Settled(("error", f"{forge.HOLD_VARIABLE} is empty"))
-        held = None if value == "none" else revertible(value, revert_rule)
-        if value != "none" and held is None:
-            return Settled(("held", f"{forge.HOLD_VARIABLE}={value}"))
+            return Settled(("error", f"{forge_state.HOLD_VARIABLE} is empty"))
+        held = None if read.clear else revertible(value, revert_rule)
+        if not read.clear and held is None:
+            return Settled(("held", f"{forge_state.HOLD_VARIABLE}={value}"))
         prod = _read(lambda: digest(PROD_TAG), PROD_TAG, sleep)
         last_good = _read(lambda: digest(LAST_GOOD_TAG), LAST_GOOD_TAG, sleep)
         if last_good is None or prod is None or prod == last_good:
@@ -685,7 +686,7 @@ def wait_settled(
             return Settled(None, held, prod, last_good, value)
         if (
             supersedable is not None
-            and value == "none"
+            and read.clear
             and _read(functools.partial(supersedable, prod), SUPERSEDING_TAG, sleep)
         ):
             return Settled(None, held, prod, last_good, value, in_flight=True)
@@ -750,17 +751,17 @@ def lost_settle(
     reset.
     """
     commit = commit or "<prod's commit>"
-    repo = forge.REPOSITORY
-    artifact = f"oci://{forge.REGISTRY}/{forge.ARTIFACT}@{prod}"
+    repo = forge_state.REPOSITORY
+    artifact = f"oci://{forge_state.REGISTRY}/{forge_state.ARTIFACT}@{prod}"
     otherwise = (
-        f"and reset (operator-only): gh variable set {forge.HOLD_VARIABLE} --body "
+        f"and reset (operator-only): gh variable set {forge_state.HOLD_VARIABLE} --body "
         f"'{commit} unverified' -R {repo}, then gh workflow run promote.yml -R {repo} "
         "--ref master -f reset_to_last_good=true, then clear the hold once the reset lands"
     )
     if no_reset_hold:
         otherwise = (
             f"without a reset (operator-only), because {commit} changes a snapshot role or "
-            f"a forward-only tag: gh variable set {forge.HOLD_VARIABLE} --body "
+            f"a forward-only tag: gh variable set {forge_state.HOLD_VARIABLE} --body "
             f"'{no_reset_hold}' -R {repo}, then flux tag artifact {artifact} --tag held. "
             "Do not reset prod"
         )
