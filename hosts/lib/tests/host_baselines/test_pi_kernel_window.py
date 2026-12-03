@@ -84,10 +84,21 @@ def test_the_daily_upgrade_skips_every_kernel_package_and_no_other_package(packa
     assert scalars == {"Unattended-Upgrade::Remove-Unused-Kernel-Packages": "false"}
 
 
-def test_the_kernel_window_overrides_the_shared_kernel_removal_setting(package):
-    """apt reads apt.conf.d in name order, so the later file's scalar wins."""
-    assert 'Remove-Unused-Kernel-Packages "true"' in _text(package, SHARED_POLICY)
-    assert SHARED_POLICY.rsplit("/", 1)[1] < KERNEL_WINDOW.rsplit("/", 1)[1]
+def test_the_last_apt_file_to_set_kernel_removal_turns_it_off(package):
+    """apt reads apt.conf.d in name order, so the last file's scalar wins."""
+    settings = {
+        dst: re.search(
+            r'^Unattended-Upgrade::Remove-Unused-Kernel-Packages "(\w+)";',
+            _text(package, dst),
+            re.M,
+        )
+        for dst in package.files
+        if dst.startswith("/etc/apt/apt.conf.d/")
+    }
+    setters = sorted(dst for dst, found in settings.items() if found)
+    assert SHARED_POLICY in setters
+    last = settings[setters[-1]]
+    assert last and last[1] == "false", setters[-1]
 
 
 def test_the_sunday_run_installs_only_what_the_daily_run_skips(package):
