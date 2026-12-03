@@ -274,13 +274,15 @@
     },
     {
       "customType": "regex",
-      "description": "CI test-runner Python pin (`python-version:` in .github/actions/setup/action.yml, #3733), which helpers:pinGitHubActionDigests does not track. The literal is three-part (#2152) while `.python-version` stays two-part, and tests/repo/ci_workflows/test_python_version_consistency.py compares them on major.minor.",
+      "description": "CI test-runner Python pin (`python-version:` in .github/actions/setup/action.yml, #3733), which helpers:pinGitHubActionDigests does not track. The literal is three-part (#2152) while `.python-version` stays two-part, and tests/repo/ci_workflows/test_python_version_consistency.py compares them on major.minor. `host_python_version` in estate/vars.yml is the hosts' interpreter, held equal to the CI pin by the same test, so one branch moves both.",
       "managerFilePatterns": [
         "/(^|/)\\.github/workflows/[^/]+\\.yml$/",
-        "/(^|/)\\.github/actions/[^/]+/action\\.yml$/"
+        "/(^|/)\\.github/actions/[^/]+/action\\.yml$/",
+        "/^estate/vars\\.yml$/"
       ],
       "matchStrings": [
-        "python-version:\\s*\"(?<currentValue>[\\d.]+)\""
+        "python-version:\\s*\"(?<currentValue>[\\d.]+)\"",
+        "host_python_version:\\s*\"(?<currentValue>[\\d.]+)\""
       ],
       "depNameTemplate": "python",
       "datasourceTemplate": "python-version"
@@ -395,8 +397,21 @@
         "/(^|/)k8s/roles/vault-mcp/templates/Dockerfile\\.j2$/"
       ],
       "matchStrings": [
-        "(?<depName>[A-Za-z0-9._-]+)==(?<currentValue>[0-9][^\\s\"'\\\\]*)"
+        "(?<depName>[A-Za-z0-9._-]+)(?:\\[[A-Za-z0-9,._-]+\\])?==(?<currentValue>[0-9][^\\s\"'\\\\]*)"
       ],
+      "datasourceTemplate": "pypi"
+    },
+    {
+      "customType": "regex",
+      "description": "Airflow's core pin and its constraints URL in k8s/roles/airflow/templates/Dockerfile.j2. Both must equal the version in the `apache/airflow` base tag; the providers carry no pin of their own, because the constraints file pins them. One depName, so one branch moves both literals, and the airflow packageRule groups it with the base tag. ENFORCED: tests/services/apps/test_airflow_pins.py.",
+      "managerFilePatterns": [
+        "/(^|/)k8s/roles/airflow/templates/Dockerfile\\.j2$/"
+      ],
+      "matchStrings": [
+        "\"apache-airflow==(?<currentValue>\\d+\\.\\d+\\.\\d+)\"",
+        "constraints-(?<currentValue>\\d+\\.\\d+\\.\\d+)/"
+      ],
+      "depNameTemplate": "apache-airflow",
       "datasourceTemplate": "pypi"
     },
     {
@@ -780,6 +795,7 @@
         ".github/workflows/**",
         ".github/actions/**",
         ".python-version",
+        "estate/vars.yml",
         "k8s/roles/*/templates/Dockerfile*.j2",
         "k8s/roles/*/defaults/main.yml"
       ],
@@ -1307,6 +1323,48 @@
       ],
       "updateNotScheduled": false,
       "rebaseWhen": "conflicted"
+    },
+    {
+      "description": "Read the `apache/airflow` base tag `slim-X.Y.Z-pythonA.B` as a version, so Renovate offers version bumps and not digest bumps alone; the python suffix is the compatibility, so it never changes the interpreter.",
+      "matchPackageNames": [
+        "apache/airflow"
+      ],
+      "versioning": "regex:^slim-(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)-python(?<compatibility>\\d+\\.\\d+)$"
+    },
+    {
+      "description": "Airflow's base tag, its `apache-airflow` pin and its constraints URL in ONE manual PR: the three must name one version, and a base bump runs `airflow db migrate` on the metadata database, which is why the role carries `k8s_autodeploy: false`. ENFORCED: tests/services/apps/test_airflow_pins.py.",
+      "matchPackageNames": [
+        "apache/airflow",
+        "apache-airflow"
+      ],
+      "matchFileNames": [
+        "k8s/roles/airflow/templates/Dockerfile.j2"
+      ],
+      "groupName": "airflow (manual — lockstep: the apache/airflow base tag, apache-airflow and the constraints URL; k8s_autodeploy: false)",
+      "rebaseWhen": "conflicted",
+      "schedule": [
+        "before 6am on monday"
+      ],
+      "updateNotScheduled": false,
+      "groupSingleUpdates": true,
+      "automerge": false
+    },
+    {
+      "description": "The traefik CRDs' vendored copy follows `traefik_crds_k8s_version`. A bump owes a refresh of the copy (`scripts/dev/vendor_manifest.py traefik-crds`), which `vendor_manifest.py --check` names until it is done; tests/k8s/edge/test_traefik_crds.py holds its minor to traefik's image. The `k8s_autodeploy: false` marker keeps the unattended agent off it, because traefik-crds is a denied role.",
+      "matchFileNames": [
+        "k8s/roles/traefik-crds/defaults/main.yml"
+      ],
+      "matchPackageNames": [
+        "traefik/traefik"
+      ],
+      "groupName": "traefik CRDs (manual — refresh the vendored copy: vendor_manifest.py traefik-crds; k8s_autodeploy: false)",
+      "rebaseWhen": "conflicted",
+      "schedule": [
+        "before 6am on monday"
+      ],
+      "updateNotScheduled": false,
+      "groupSingleUpdates": true,
+      "automerge": false
     },
     {
       "description": "jellyfin-ani-sync. NO automerge, and this rule's position is load-bearing: it must stay AFTER the two k8s-plane rules near the top of this array and before the pinDigests rule, because the minor/patch automerge rule already matches the pin and later rules win. The bump is a manual finish: the URL embeds the Jellyfin targetAbi, and the role requires raising jellyfin_k8s_image in the same change.",
