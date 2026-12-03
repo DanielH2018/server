@@ -15,7 +15,9 @@ from typing import ClassVar
 
 import pytest
 from lib import proc_testing
+from validate import bootstrap_kit
 from validate.validate_lib import bootstrap_case as case
+from lib.exit_codes import USAGE_ERROR
 from validate.validate_lib.host_container import CaseFailed, Container
 
 
@@ -37,7 +39,7 @@ def test_a_kit_download_retries_a_504_and_lands_at_its_name(tmp_path):
         return outcome
 
     dest = tmp_path / "nfpm.tar.gz"
-    case._download(
+    bootstrap_kit.download(
         "https://example.invalid/nfpm.tar.gz",
         hashlib.sha256(body).hexdigest(),
         dest,
@@ -85,7 +87,7 @@ def test_a_kit_seeded_from_the_job_s_cache_reads_a_pin_with_no_request(tmp_path)
         raise AssertionError(f"requested {request.full_url}")
 
     dest = kit / "nfpm.tar.gz"
-    case._download(
+    bootstrap_kit.download(
         "https://example.invalid/nfpm.tar.gz",
         digest,
         dest,
@@ -106,7 +108,7 @@ def test_a_kit_with_no_job_cache_downloads_into_its_own_directory(tmp_path):
 def test_a_kit_download_differing_from_its_pin_is_flagged(tmp_path):
     dest = tmp_path / "nfpm.tar.gz"
     with pytest.raises(CaseFailed, match="the pin names"):
-        case._download(
+        bootstrap_kit.download(
             "https://example.invalid/nfpm.tar.gz",
             hashlib.sha256(b"binary").hexdigest(),
             dest,
@@ -116,22 +118,87 @@ def test_a_kit_download_differing_from_its_pin_is_flagged(tmp_path):
     assert not dest.exists()
 
 
-def test_the_kit_s_uv_sync_skips_the_lint_group(tmp_path):
+def test_the_kit_s_uv_cache_takes_each_architecture_s_interpreter_and_wheels(tmp_path):
     clone = tmp_path / "clone"
     (clone / "estate").mkdir(parents=True)
     (clone / "estate/vars.yml").write_text('host_python_version: "3.15.2"\n')
     calls = []
 
-    case.stock_uv_cache(
-        partial_fake(Cases, work=tmp_path / "work"),
+    bootstrap_kit.stock_uv_cache(
         clone,
         tmp_path / "kit",
         "uv",
+        tmp_path / "work",
+        ["amd64", "arm64"],
         run=lambda argv, **_: calls.append(argv),
     )
 
-    sync = next(argv for argv in calls if argv[1] == "sync")
-    assert sync[sync.index("--no-group") + 1] == "lint"
+    installs = [argv[-1] for argv in calls if argv[1:3] == ["python", "install"]]
+    assert installs == [
+        "cpython-3.15.2-linux-x86_64-gnu",
+        "cpython-3.15.2-linux-aarch64-gnu",
+    ]
+    syncs = [argv for argv in calls if argv[1] == "sync"]
+    assert [s[s.index("--python-platform") + 1] for s in syncs] == [
+        "x86_64-manylinux_2_40",
+        "aarch64-manylinux_2_40",
+    ]
+    assert all("--no-default-groups" in s for s in syncs)
+
+
+def test_the_release_k3s_is_checked_against_the_release_s_checksum_list(tmp_path):
+    binary = b"k3s arm64"
+    listed = f"{'0' * 64}  k3s\n{hashlib.sha256(binary).hexdigest()}  k3s-arm64\n"
+    read, fetched = [], []
+
+    def record_read(url):
+        read.append(url)
+        return listed
+
+    def record_fetch(url, sha256, dest, cache):
+        fetched.append((url, sha256, dest.name))
+
+    bootstrap_kit.release_k3s(
+        "K3S_VERSION=v1.0.0+k3s1\n",
+        tmp_path,
+        "arm64",
+        tmp_path,
+        record_read,
+        record_fetch,
+    )
+
+    release = "https://github.com/k3s-io/k3s/releases/download/v1.0.0+k3s1"
+    assert read == [f"{release}/sha256sum-arm64.txt"]
+    assert fetched == [
+        (f"{release}/k3s-arm64", hashlib.sha256(binary).hexdigest(), "k3s-arm64")
+    ]
+    assert (tmp_path / "sha256sum-arm64.txt").read_text() == listed
+
+
+def test_a_checksum_list_naming_no_binary_for_the_architecture_is_refused(tmp_path):
+    with pytest.raises(CaseFailed, match="lists no k3s-arm64"):
+        bootstrap_kit.release_k3s(
+            "K3S_VERSION=v1.0.0+k3s1\n",
+            tmp_path,
+            "arm64",
+            tmp_path,
+            lambda url: f"{'0' * 64}  k3s\n",
+            lambda *args: None,
+        )
+    assert not (tmp_path / "sha256sum-arm64.txt").exists()
+
+
+def test_stock_refuses_a_directory_that_already_holds_files(tmp_path, capsys):
+    kit = tmp_path / "kit"
+    kit.mkdir()
+    (kit / "homelab.bundle").write_text("kept")
+
+    code = bootstrap_kit.main(["stock", str(kit)], record=tmp_path / "record")
+
+    assert code == USAGE_ERROR
+    assert "not an empty directory" in capsys.readouterr().err
+    assert [p.name for p in kit.iterdir()] == ["homelab.bundle"]
+    assert not (tmp_path / "record").exists()
 
 
 def test_only_an_offline_run_turns_off_apt_s_retries(monkeypatch, tmp_path):
