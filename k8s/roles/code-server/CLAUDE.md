@@ -102,7 +102,7 @@ its `containers_list` entry is in `k8s/services.yml`.
 - **Two claims, and only the small one is backed up** (2026-08-16). `code-server-config`
   (10 Gi) holds derived state and is in this role's `containers_list` entry's
   `no_backup_claims`, so in `k3s_longhorn_nobackup_volumes`;
-  `code-server-workspace` (5 Gi) holds `workspace`, `.ssh`, `.config` and the git identity,
+  `code-server-workspace` (`code_server_k8s_workspace_size`) holds `workspace`, `.ssh`, `.config` and the git identity,
   mounted by subPath, and is what the weekly B2 tier backs up. A first-boot initContainer
   copies them across and is a no-op afterwards. Nothing was deleted — the config volume still
   persists everything across restarts, it just is not backed up.

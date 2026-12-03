@@ -256,7 +256,7 @@ them:
 
 - **rsyslog**, whose text logs were a second copy of the journal written into the RAM-backed
   `/var/log`. journald is the log of record here, and fail2ban reads the journal. The mask is
-  why `host_vars/daniel-pi.yml` sets `has_rsyslog: false`: a host with that flag never lists
+  why `hosts/daniel-pi/vars.yml` sets `has_rsyslog: false`: a host with that flag never lists
   the `rsyslog-filter` component, because its rsyslog restart fails on a masked unit (#1946).
   Unmasking rsyslog means flipping that flag too.
 - **wpa_supplicant**, because the Pi is on wired ethernet with `wlan0` DOWN.

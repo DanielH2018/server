@@ -32,7 +32,7 @@ what is specific to the host timers: the schedule, the lock, and the contract be
     a stream; ASS scripts reference fonts by family name, not attachment filename.
 - **Mode (explicit + reversible):** `FAKE_REMUX_REPLACE_MODE` — `off` detects only,
   `shadow` logs the grabs it would make, `live` replaces. The template default is `shadow`;
-  **`host_vars/daniel-box.yml` runs it `live`** (`autofix_fake_remux_replace_mode`).
+  **`hosts/daniel-box/vars.yml` runs it `live`** (`autofix_fake_remux_replace_mode`).
   Returning to report-only is one var flip and the next package version.
 - **Authoritative sources:** ffprobe on the file itself (host binary, `fake_remux_host_data_root`),
   Sonarr's API for monitored state and the grab. Never the filename alone — the filename is

@@ -127,9 +127,8 @@ needs, decides which one.
     admit callers to. sonarr's, radarr's, prowlarr's, bazarr's and qbittorrent's caller lists
     are `netpol_from` on their entries, with `netpol_role_owned: true`.
 
-**A hand `--tags <svc>` deploy does not apply that service's policy when the policy lives
-here.** When a change needs a policy change and a workload change together, deploy both
-tags in one run, and `K8S_APPLIES_LAST` applies netpol-baseline after the workload role. In
-two separate runs, deploy the workload role first. `docs/adr/background/networkpolicy-slice-answers.md`
-records why that order matters. A new backend the pod waits on goes in the workload's role
-instead, so one tag carries both.
+**A policy change and the workload change it fences can land in one PR.** Flux applies
+`netpol-baseline` after every other tag (`K8S_APPLIES_LAST`), so the workload rolls before
+its policy changes. `docs/adr/background/networkpolicy-slice-answers.md` records why that
+order matters. A new backend the pod waits on goes in the workload's role instead, so one
+tag carries both.

@@ -4,6 +4,6 @@
 | k3s ingress VIP (MetalLB; every `.local` service answers here) | `10.0.0.240` | `k3s_metallb_ingress_vip` |
 | Pi-hole DNS VIP (MetalLB) | `10.0.0.243` | `dns_k8s_vip` |
 | WireGuard UDP port, wg-easy on daniel-box | `51820/udp` | `udp_port` on the k8s `wg-easy` entry in `k8s/services.yml` |
-| WireGuard UDP port, the Pi's LAN-only wg-easy | `51822/udp` | `udp_port` on `wg-easy` in `host_vars/daniel-pi.yml` |
+| WireGuard UDP port, the Pi's LAN-only wg-easy | `51822/udp` | `udp_port` on `wg-easy` in `hosts/daniel-pi/vars.yml` |
 | Home LAN subnet | `10.0.0.0/24` | `lan_subnet` |
 | WireGuard client subnet | `10.8.0.0/24` | `wg_client_subnet` |

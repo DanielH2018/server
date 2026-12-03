@@ -527,6 +527,6 @@ The HTML needs no action, because the daemon reads it on each request.
 `host_lib.py` and `ci_verdict.py` are `lib:` entries from `hosts/lib/`. The open-PR table's CI
 column is `hosts/lib/ci_verdict.py:checks_verdict` over each PR's status rollup, or `none` for
 a PR with no check. To verify, run
-`curl -s http://<daniel-box server_ip>:8790/api/inflight` from the box.
+`curl -s http://<daniel-box server_ip>:<deploy_ui_port>/api/inflight` from the box.
 
 Tests: `uv run pytest hosts/components/deploy-ui/tests hosts/lib/tests/host_baselines/test_deploy_ui_component.py`.

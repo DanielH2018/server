@@ -44,8 +44,8 @@ run opus; pattern/consistency scans (container hygiene, docs-vs-config drift) an
 inherited from the session turns a routine six-domain review into an expensive one, and these
 reviewers read templates and cite `file:line` rather than solving anything hard. The sonnet
 reviewers pin no effort and inherit the session's. Only when the arguments ask for a **deep audit**
-(`deep`) should you override per-dispatch with a bigger `model` (e.g. the session model); raising effort
-needs an edit to the agent, since the Agent tool takes a `model` override but no effort override. The docs-freshness reviewer is
+(`deep`) should you override per-dispatch with a bigger `model` (e.g. the session model) and
+`effort: high`. The docs-freshness reviewer is
 report-only by nature — its findings are stale-doc edits for the operator, never infra changes.
 
 ## 2. Prime from memory FIRST (the signal-booster — do this before dispatching)
@@ -81,8 +81,8 @@ order:
    rendered by the docs-refresh cron. Each reviewer agent reads its own domain from both
    before it flags.
 
-**Item 1's file missing from the store stops the run.** Name the missing slug to the operator and
-wait. A missing file is not an error the harness reports, so a run that skips it proceeds unprimed
+**Item 1's file missing from the store stops the run.** End with a final message that names the
+missing slug, and dispatch nothing. A missing file is not an error the harness reports, so a run that skips it proceeds unprimed
 and re-derives every settled decision (#3016). Item 2 names a glob rather than a slug, so an empty
 match is a state and not a stop — the stop there is a ledger `MEMORY.md` indexes that the store
 no longer holds, which means the index and the store have drifted.
@@ -147,7 +147,7 @@ to skip.
 
 ## 3. Dispatch all selected agents IN PARALLEL
 Issue every dispatch in a single message so they run concurrently (one agent per independent domain —
-see the `dispatching-parallel-agents` skill; 4–6 parallel reviewers is normal here). Each agent prompt
+4–6 parallel reviewers is normal here). Each agent prompt
 must include:
 - its **scope** (the area's surface);
 - the **repo conventions** — nearly every service is a k3s workload, so cite the
@@ -181,7 +181,7 @@ They are unowned because they sit on a seam, not because they are settled:
 depends on running `git log`, `kubectl`, or `probe.py`; its live/history checks belong to step 6.
 
 ## 4. Output format each agent must return
-Findings grouped **High / Medium / Low**. Each: a 1-line title, the `file:line` (ansible source), what's
+Findings grouped **High / Medium / Low**. Each: a 1-line title, the source `file:line` (role template or pi-compose service), what's
 wrong, and a concrete fix — tagged **[GAP] / [IMPROVEMENT] / [FEATURE]**. Note verified-clean areas in
 one line. End with a **3-bullet top-priorities** summary. Be specific and skeptical: 5 real findings beat
 20 speculative ones.
@@ -339,7 +339,7 @@ control is the "fires on nothing" case the repo warns about, and it reads exactl
 - Your final message is the **whole report, written out in full**: the invoking session receives
   only that message, so a summary of the report loses it.
 - Present **one consolidated report** grouped by severity, with a top-priorities shortlist and a clear
-  recommendation. Cite each finding's ansible `file:line`. Mark each remediation with its fix-skeptic
+  recommendation. Cite each finding's source `file:line`. Mark each remediation with its fix-skeptic
   verdict, and mark a finding whose only remediation was refuted as **no vetted remediation**.
 - **STOP.** Recommend next steps; do not implement, deploy, or commit.
 - **File every CONFIRMED finding** with

@@ -8,7 +8,7 @@
   mirror through its loopback hostPort. It never scales `deploy/registry`, the push store. The
   script is the one writer of the two mirrors' `spec.replicas`. Nothing else.
 - **Mode (explicit and reversible):** the timer's enable link arms it. `registry_k8s_manage_gc: false`
-  in host_vars, or reverting this component, stops it on the install that drops the link.
+  in `hosts/<host>/vars.yml`, or reverting this component, stops it on the install that drops the link.
   `systemctl stop homelab-registry-gc.timer` stops it until the next package install.
 - **Authoritative sources:** the live cluster's workload specs and statuses for the keep sets, and
   each store's own revision links for what they keep.

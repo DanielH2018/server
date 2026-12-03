@@ -196,7 +196,7 @@ promotion.
 annotation `io.homelab.verify-drill=true`, so no signed push carries its digest, and the
 dispatch fails unless `cosign verify` refuses that digest (#4826,
 `tests/repo/ci_workflows/test_promote_drill_workflow.py::test_the_drill_path_holds_every_property`). The refusal alone proves
-nothing, because cosign v3.1.3 reads a registry error on its bundle probe as "no bundle"
+nothing, because cosign (the `COSIGN_VERSION` pin in `.github/workflows/promote.yml`) reads a registry error on its bundle probe as "no bundle"
 (#4829). The dispatch therefore also reads the registry itself, and fails unless it answers
 that the digest has no referrer and no legacy `.sig` tag
 (`tests/repo/ci_workflows/test_promote_drill_workflow.py::test_the_refusal_step_passes_only_on_a_registry_that_holds_no_signature`). GHCR serves no referrers API, so

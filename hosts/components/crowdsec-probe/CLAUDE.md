@@ -11,7 +11,7 @@
   drops it (reconcile's step 1). `systemctl stop homelab-crowdsec-probe.timer` on the Pi stops
   it until the next package install. The status file then stops growing and stays bounded.
 - **Authoritative sources:** this package at the SHA the Pi installed. `domain` and
-  `k3s_metallb_ingress_vip` come from group_vars and render into the service at build time, so
+  `k3s_metallb_ingress_vip` come from `estate/vars.yml` and `k8s/vars.yml` and render into the service at build time, so
   a change to either needs a new package version before the Pi's probe follows it.
 - **Abort valves:** the updater's hold (docs/deploy/host-packages.md).
 - **Required evidence, every cycle:** one `http=<code>` line in
