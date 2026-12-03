@@ -447,6 +447,21 @@ class WorkflowRun:
         )
 
 
+def ci_state(run: WorkflowRun | None) -> str:
+    """Reduce the newest master `ci.yml` run to `green`, `red`, `pending` or `no-verdict`.
+
+    `None` (no run listed) is `pending`, because an empty list is never green
+    (`docs/deploy/landing/landing.md`). Only a completed run with a real failing conclusion is `red`.
+    """
+    if run is None or run.status != "completed":
+        return "pending"
+    if run.conclusion == "success":
+        return "green"
+    if run.no_verdict:
+        return "no-verdict"
+    return "red"
+
+
 def _without_superseded_no_verdicts(check_runs: list[CheckRun]) -> list[CheckRun]:
     """`check_runs` less each no-verdict run whose name passed or failed in another suite.
 

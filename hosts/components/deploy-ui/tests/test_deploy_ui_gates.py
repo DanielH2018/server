@@ -1,0 +1,73 @@
+"""The deploy hold and master CI, as the gate reader answers them from its two sources."""
+
+import json
+
+from deploy_ui_lib.deploy_ui_gates import MASTER_CI, GateReader
+from deploy_ui_lib.deploy_ui_reads import Unavailable
+
+
+def _series(name: str, value: str) -> dict:
+    return {"metric": {"__name__": name}, "value": [0, value]}
+
+
+HELD = json.dumps(
+    {
+        "data": {
+            "result": [
+                _series("homelab_deploy_hold_active", "1"),
+                _series("homelab_deploy_hold_age_seconds", "7500"),
+            ]
+        }
+    }
+)
+RED = json.dumps(
+    [
+        {
+            "status": "completed",
+            "conclusion": "failure",
+            "headSha": "8bc8c855ceee",
+            "url": "u",
+        }
+    ]
+)
+
+
+class Out:
+    """`App._out` answering the two reads; `calls` lists each argv's first word."""
+
+    def __init__(self, prom: str | None, runs: str) -> None:
+        self.prom, self.runs, self.calls = prom, runs, []
+
+    def __call__(self, argv, _timeout) -> str:
+        self.calls.append(argv[0])
+        if tuple(argv) == MASTER_CI:
+            return self.runs
+        if self.prom is None:
+            raise Unavailable("curl: (7) no route")
+        return self.prom
+
+
+def test_one_read_answers_the_hold_from_prometheus_and_master_ci_from_gh_is_clean():
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    out = Out(HELD, RED)
+    gates = GateReader(out, "https://prom")
+    found = gates()
+    assert found["hold"] == {"active": True, "age_s": 7500}
+    assert found["master_ci"] == {
+        "state": "red",
+        "tone": "bad",
+        "sha": "8bc8c855",
+        "url": "u",
+    }
+    assert gates() == found and out.calls == ["curl", "gh"]
+
+
+def test_a_failed_hold_read_is_named_and_leaves_master_ci_is_flagged():
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    found = GateReader(Out(None, "[]"), "https://prom")()
+    assert found["hold"] is None and "no route" in found["hold_unavailable"]
+    assert found["master_ci"]["state"] == "pending"
+    absent = GateReader(
+        Out(json.dumps({"data": {"result": []}}), "[]"), "https://prom"
+    )()
+    assert "no homelab_deploy_hold_active series" in absent["hold_unavailable"]

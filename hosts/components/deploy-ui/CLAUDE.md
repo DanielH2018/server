@@ -107,8 +107,8 @@ The read carries each state's `since`, and the daemon counts the time in a state
 clock, so a cached read does not stop the page's counters
 (`hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_a_cached_read_still_counts_each_landings_time_in_state_is_clean`).
 `/api/inflight` carries the read as `landings`, `turn`, `ended` and `stages`. The page renders
-the table from the in-flight poll, so it adds no request, and it makes no GitHub call beyond
-the cached PR title.
+the table from the in-flight poll, so it adds no request. Its GitHub calls are the cached PR
+title and the master CI read below.
 
 - **Each row** is one PR's newest record: its state, by the label `scripts/deploy_tools/land_lib/land_status.py:LABELS` gives it,
   the time in that state, the states it passed through, and its progress (`done`/`total`
@@ -201,6 +201,20 @@ the cached PR title.
   age (`45/20 jobs`, `read 14m ago`) and no bar. It shows `not counted` when no landing has
   written one
   (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_stale_or_missing_ci_jobs_count_says_so_on_its_gauge_is_flagged`).
+- **The deploy hold and master CI** show as two more gauges, because they decide a landing
+  after its merge. `hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_gates.py:GateReader`
+  reads both once per `hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_gates.py:CACHE_S`
+  for every open tab, and `/api/inflight` carries them as `gates`
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_gates.py::test_one_read_answers_the_hold_from_prometheus_and_master_ci_from_gh_is_clean`).
+  The hold costs no GitHub call: monitor-bridge's deploy-pipeline exporter keeps
+  `DEPLOY_HOLD` in Prometheus as `homelab_deploy_hold_active` and its age
+  (`k8s/roles/monitor-bridge/files/deploy_pipeline.py`), and the daemon queries the LAN route
+  the unit names in `DEPLOY_UI_PROM`. The gauge lags the variable by one exporter cycle and
+  one scrape. Nothing keeps master CI, so that is one `gh run list` a read, 60 an hour while
+  a tab is open, reduced by `hosts/lib/ci_verdict.py:ci_state` as `probe.py landing` reduces
+  it. A gate that cannot be read shows `not read` on its own gauge and leaves the other
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_gates.py::test_a_failed_hold_read_is_named_and_leaves_master_ci_is_flagged`,
+  `hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_the_hold_and_master_ci_show_as_gauges_and_a_failed_read_says_so_is_flagged`).
 - **A read that fails** sets `landings_unavailable`, which the page shows in red, with
   `turn` null and no gauge, and leaves the rest of the panel up, because `cancel` reads the
   panel for its pids
@@ -366,8 +380,8 @@ selection:
 Land spawns `land.sh` detached and logs to `~/.local/state/deploy-ui/`
 (`hosts/components/deploy-ui/tests/test_deploy_ui_app.py::test_land_spawns_land_sh_is_clean`).
 Land and cancel each emit one logfmt line via `logger -t deploy-ui`
-(`hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_writes.py:audit`). The page reads
-no hold itself: `land.sh` meets `DEPLOY_HOLD` on its own. A PR that bumps a forward-only pin
+(`hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_writes.py:audit`). The page shows
+the hold as a gauge and gates no write on it: `land.sh` meets `DEPLOY_HOLD` on its own. A PR that bumps a forward-only pin
 is refused before it merges
 (`scripts/deploy_tools/tests/land_deploy/test_land_pin_gate.py::test_a_bump_is_refused_unless_deploy_hold_reads_none`).
 Any other landing under the hold merges and ends `deploy-failed` with cause `promote-held`

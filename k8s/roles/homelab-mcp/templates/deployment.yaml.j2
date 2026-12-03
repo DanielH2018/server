@@ -29,7 +29,6 @@ spec:
       containers:
         - name: homelab-mcp
           image: {{ homelab_mcp_k8s_image }}
-          # Rolling tier: image-builder rebuilds the tag in place, so pod creation must re-pull.
           imagePullPolicy: Always
           ports:
             - containerPort: {{ container_item.port }}

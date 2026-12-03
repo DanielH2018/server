@@ -84,6 +84,9 @@ deferred (don't-re-flag) outcomes, as the text a `review-<date>-state` memory wo
 memory is the established pattern that keeps the next review high-signal. Do not write it
 yourself. The invoking session offers it to the operator and writes it on a yes.
 
+The invoking session holds none of this skill's text, so open the section with this line,
+addressed to it: `For the invoking session: offer this memory to the operator, and write it on a yes.`
+
 Done when the final message holds every finding, the "refuted or settled" appendix, the top-priorities
 shortlist and the proposed memory section.
 
