@@ -62,6 +62,7 @@ import os
 import subprocess
 import sys
 from datetime import date
+from enum import StrEnum
 from pathlib import Path
 
 
@@ -81,11 +82,24 @@ from dev.findings_lib.milestone import (
     titled,
 )
 from lib.exit_codes import FINDINGS_BAD_ARGS
+from lib.wait_reading import Reading
 
-TERMINAL = {"new": 0, "gh-unauthenticated": 4, "unknown-milestone": FINDINGS_BAD_ARGS}
+
+class State(StrEnum):
+    NONE = "none"
+    NEW = "new"
+    GH_UNAUTHENTICATED = "gh-unauthenticated"
+    UNKNOWN_MILESTONE = "unknown-milestone"
+
 
 # gh's documented exit code for "authentication required".
 GH_AUTH_REQUIRED = 4
+
+TERMINAL: dict[State, int] = {
+    State.NEW: 0,
+    State.GH_UNAUTHENTICATED: 4,
+    State.UNKNOWN_MILESTONE: FINDINGS_BAD_ARGS,
+}
 
 # The fields an orchestrator groups and launches on without another read.
 REPORTED = (
@@ -153,9 +167,9 @@ def _free_rows(
     )[0]
 
 
-def _new(rows: list[dict], **baseline: object) -> dict:
+def _new(rows: list[dict], **baseline: object) -> Reading[State]:
     issues = [{k: r[k] for k in REPORTED} for r in rows]
-    return {"state": "new", "detail": json.dumps({**baseline, "issues": issues})}
+    return Reading(State.NEW, json.dumps({**baseline, "issues": issues}))
 
 
 def read(
@@ -164,7 +178,7 @@ def read(
     baseline: Path,
     today: date,
     milestone: str | None = None,
-) -> dict:
+) -> Reading[State]:
     """The state of a wait on a number baseline, as cc-wait's state and detail.
 
     Args:
@@ -196,11 +210,13 @@ def read(
     rows = _free_rows(newer, tools, today, milestone)
     if not rows:
         held = f"; {len(newer)} newer withheld" if newer else ""
-        return {"state": "none", "detail": f"no new free issue above #{after}{held}"}
+        return Reading(State.NONE, f"no new free issue above #{after}{held}")
     return _new(rows, after=after)
 
 
-def read_project(tools: FindingsTools, title: str, baseline: Path, today: date) -> dict:
+def read_project(
+    tools: FindingsTools, title: str, baseline: Path, today: date
+) -> Reading[State]:
     """The state of a wait on the milestone titled ``title``, as cc-wait's state and detail.
 
     The first read records the milestone's free issues at ``baseline`` and reports `none`.
@@ -221,13 +237,13 @@ def read_project(tools: FindingsTools, title: str, baseline: Path, today: date) 
     rows = _free_rows(newer, tools, today, title)
     if known is None:
         _record(baseline, "free", sorted(r["number"] for r in rows))
-        return {
-            "state": "none",
-            "detail": f"no new free issue in `{title}`; {len(rows)} free at the start",
-        }
+        return Reading(
+            State.NONE,
+            f"no new free issue in `{title}`; {len(rows)} free at the start",
+        )
     if not rows:
         held = f"; {len(newer)} outside the baseline withheld" if newer else ""
-        return {"state": "none", "detail": f"no new free issue in `{title}`{held}"}
+        return Reading(State.NONE, f"no new free issue in `{title}`{held}")
     baseline.unlink(missing_ok=True)
     return _new(rows)
 
@@ -256,11 +272,11 @@ def cmd_new_issues(args: argparse.Namespace, tools: FindingsTools) -> int:
         else:
             reading = read(tools, args.after, baseline, today_utc(), args.milestone)
     except UnknownMilestone as exc:
-        reading = {"state": "unknown-milestone", "detail": str(exc)}
+        reading = Reading(State.UNKNOWN_MILESTONE, str(exc))
     except subprocess.CalledProcessError as exc:
         if exc.returncode != GH_AUTH_REQUIRED:
             raise
         detail = (exc.stderr or "").strip().splitlines()[-1:] or ["gh is not logged in"]
-        reading = {"state": "gh-unauthenticated", "detail": detail[0]}
-    print(json.dumps(reading))
+        reading = Reading(State.GH_UNAUTHENTICATED, detail[0])
+    print(reading.to_json())
     return 0

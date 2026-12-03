@@ -119,7 +119,7 @@ def test_a_gate_deferral_records_a_cause_that_reads_gave_up_without_its_note(
     """#7911: a reworded note must not turn a gate give-up into a plain deferral."""
     cause, log = _gate_give_up_cause(landing, stderr, tmp_path / "logs")
     assert cause in outcome.CAUSES and cause != outcome.Cause.INVALID
-    assert land_probe.read(log)["state"] == "gave-up"
+    assert land_probe.read(log).state == land_probe.State.GAVE_UP
 
 
 def test_an_unreadable_gate_and_a_stale_gate_record_different_causes(landing, tmp_path):
