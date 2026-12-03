@@ -43,6 +43,7 @@ consumer scripts — never fork a second edited copy under autofix-bridge/files/
 
 import os
 import time
+from collections.abc import Iterable
 
 # Pod-side twin of host_lib's `DISCORD_MAX` and `clamp_discord`; the two ship by different
 # mechanisms and cannot share a module, so edit both together.
@@ -138,3 +139,22 @@ def sanitize(s: object, maxlen: int = 120) -> str:
     if len(s) > maxlen:
         s = s[: maxlen - 3] + "..."
     return s
+
+
+# Sonarr applies and releases these import holds itself; matched exactly, so a reason that only
+# mentions a TBA title is not one.
+SELF_CLEARING_TITLE_HOLDS = (
+    "Episode has a TBA title and recently aired",
+    "Episode does not have a title and recently aired",
+)
+
+
+def only_title_holds(messages: Iterable[str]) -> bool:
+    """Whether `messages` is non-empty and every message is a Sonarr self-clearing title hold.
+
+    Sonarr 4 files such an item as `trackedDownloadState == "importBlocked"`, the state a real
+    import refusal also takes, so the messages are the only thing that tells the two apart. A
+    blocklist cannot cure the hold: every release of the episode meets the same rule.
+    """
+    stripped = [m.strip() for m in messages]
+    return bool(stripped) and all(m in SELF_CLEARING_TITLE_HOLDS for m in stripped)

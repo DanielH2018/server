@@ -107,10 +107,11 @@ netpol_baseline_obs_node_cidrs: "{{ k3s_cni0_gateways + k3s_flannel_node_ips }}"
 # fail the gate on every netpol-baseline deploy.
 #
 # DECIDED: terraria's row stays a hand toggle and is not derived from whether terraria runs
-# Its `expect: open` leg opens a TCP connection to :7777, and on 1.4.5.7 a bare TCP connect can
-# crash the server. Starting it is only the first step of the restore checklist, so a row that
-# followed the running state would dial a server that is not yet safe to dial, on every
-# netpol-baseline deploy. Add the row once the image is past 1.4.5.7:
+# Its `expect: open` leg opens a TCP connection to :7777, and on 1.4.5.7 and 1.4.5.8 a bare TCP
+# connect can crash the server. Starting it is only the first step of the restore checklist, so a
+# row that followed the running state would dial a server that is not yet safe to dial, on every
+# netpol-baseline deploy. A version number is no evidence: add the row only once issue #10694's
+# connect-and-drop repro, run against the pinned image, crashes no server in 200 connects:
 # `{service: terraria, plane: homelab, port: 7777, expect: open, policy: networkpolicy-terraria.yaml.j2}`.
 # `tests/k8s/edge/test_netpol_probe_targets.py` fails if the row is present while the start is refused.
 netpol_baseline_probe_targets:
