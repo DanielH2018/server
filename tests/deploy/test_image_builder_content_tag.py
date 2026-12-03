@@ -28,13 +28,11 @@ from _image_builder_tag import (
     expression_content_tag,
     expression_value,
 )
-from _k8s_render import render_role_template
 from renderer.renderer_lib.derived import content_tag
 
 
 ROLE = K8S_ROLES / "image-builder"
 CONTEXT_TPL = ROLE / "templates" / "context-configmap.yaml.j2"
-BUILD_JOB_TPL = "build-job.yaml.j2"
 
 
 # The `sha-` prefix is what registry-gc.sh's prune keys on; the 12-hex length keeps the tag a legal
@@ -163,45 +161,3 @@ def test_the_image_name_does_not_move_the_tag(dockerfile):
     Folding the name in would look tidier and would mean a rename rebuilds an unchanged image.
     """
     assert _tag(dockerfile, name="demo") == _tag(dockerfile, name="other")
-
-
-# --- ordering and the push -------------------------------------------------------------------
-
-
-def test_the_build_pushes_both_names():
-    """One exporter, two names — so both tags resolve to one digest.
-
-    Pushing only the content tag would break every consumer still referencing `:latest`;
-    pushing only `:latest` would leave the content tag absent and the gate rebuilding forever.
-    """
-    rendered = render_role_template(
-        "image-builder",
-        BUILD_JOB_TPL,
-        {
-            "image_builder_name": "demo",
-            "image_builder_content_tag": "sha-c0ffee",
-            "image_builder_tag": "mutable",
-        },
-    )
-    output = [
-        line
-        for line in rendered.splitlines()
-        if line.strip().startswith("- type=image")
-    ]
-    assert len(output) == 1, f"expected exactly one image exporter, found {output}"
-    line = output[0]
-    assert "/demo:sha-c0ffee" in line, (
-        "the build's --output no longer names the content tag, so nothing pushes it and the "
-        "registry read that gates the build 404s on every deploy."
-    )
-    assert "/demo:mutable" in line, (
-        "the build's --output no longer names the mutable tag, so every consumer still "
-        "referencing `<name>:latest` fails to pull."
-    )
-    assert line.count('"') == 2, (
-        "the two names must sit inside one quoted `name=` field: buildctl parses the exporter "
-        "options as CSV, so an unquoted comma makes the second name an unknown option key."
-    )
-
-
-# --- the checks around the push ---------------------------------------------------------------

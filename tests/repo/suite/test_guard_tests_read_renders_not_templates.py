@@ -155,16 +155,16 @@ TEMPLATE_SOURCE_READERS = {
         "forbidden by name, so the source is the subject"
     ),
     "k8s/workloads/test_root_needs_dac_capability.py": (
-        "the fallback for the two templates no render reaches: `k8s/image-builder`'s build "
-        "Job and context ConfigMap, both rendered by an `include_role` helper whose "
-        "variables arrive on the caller's include task. The census itself spans "
+        "the fallback for the templates no render reaches: `k8s/image-builder`'s context "
+        "ConfigMap, rendered from variables each caller's build entry supplies, and two "
+        "macro-only templates. The census itself spans "
         "all three planes off five renders, and "
         "`test_the_render_reaches_every_role_template` holds that nothing else falls back"
     ),
     "k8s/workloads/test_volume_names_descriptive.py": (
         "the fallback for the templates `_k8s_render` skips: every role it reaches is "
-        "checked from its render, and the skipped ones from source, because image-builder's "
-        "build Job declares volumes no render reaches. "
+        "checked from its render, and the skipped ones from source, because airflow's and "
+        "pihole's macro templates declare volumes no render reaches. "
         "`test_the_source_fallback_is_only_the_templates_the_render_skips` holds the "
         "volume-bearing members of that fallback (#3224)"
     ),
@@ -207,7 +207,6 @@ KNOWN_MEMBERS = frozenset(
         "k8s/workloads/test_arr_deployments_share_one_macro.py",
         "k8s/workloads/test_configmap_keys_not_absorbed.py",
         "k8s/workloads/test_checksum_annotations_documented.py",
-        "k8s/rendered_properties/test_k8s_manifests.py",
         "k8s/workloads/test_root_needs_dac_capability.py",
         "k8s/workloads/test_volume_names_descriptive.py",
         "k8s/workloads/test_shared_manifest_defaults.py",

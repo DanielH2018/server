@@ -11,7 +11,7 @@ request is never matched against it at all. That failure is invisible from the o
 applies cleanly, `kubectl get` shows it, and Traefik logs nothing. The obvious way to implement an optional resolver — wrapping the whole `tls:` block in the
 conditional — reintroduces it on staging only, where nobody would be looking.
 
-`test_k8s_manifests.py` already fails a rendered route that serves https without a tls block,
+`test_k8s_manifests_routes.py` already fails a rendered route that serves https without a tls block,
 but it renders with prod's variables only. Nothing else exercises the empty-resolver branch,
 which is the one where the mistake is reachable.
 """

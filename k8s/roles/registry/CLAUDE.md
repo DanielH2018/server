@@ -1,7 +1,7 @@
 # registry — in-cluster Docker image cache
 
-A local `registry` (`registry_k8s_image`), the push store, that holds the images
-`k8s/roles/image-builder/` built in-cluster before promote's `images` job
+A local `registry` (`registry_k8s_image`), the push store, that holds the images an
+in-cluster build Job pushed before promote's `images` job
 (`scripts/deploy_tools/ci_images.py`) took the builds to GHCR. Every consumer pulls from GHCR
 (`scripts/renderer/renderer_lib/images.py:ghcr_text`), so the store serves only
 the verify Job's seed (`k8s/roles/registry/files/registry_verify.py:seed`), and break-glass
@@ -22,8 +22,8 @@ karakeep, which no consumer pulls. See repo-root `CLAUDE.md` for shared conventi
 <!-- /generated_from -->
 
 - **No `REGISTRY_AUTH`.** Network reachability to `k8s_registry_port` IS the access
-  control. `templates/networkpolicy.yaml.j2` admits three sources. image-builder's Jobs and
-  this role's self-test Jobs push. Each node's `cni0`/`flannel.1` gateway address carries
+  control. `templates/networkpolicy.yaml.j2` admits three sources. This role's self-test Jobs
+  push. Each node's `cni0`/`flannel.1` gateway address carries
   containerd's pulls, which arrive SNAT'd to it, so only an `ipBlock` can admit them.
   `flux-system`'s source-controller fetches the break-glass artifact (#6046).
   `k8s/roles/registry/templates/networkpolicy.yaml.j2:DECIDED: a standing grant for source-controller`

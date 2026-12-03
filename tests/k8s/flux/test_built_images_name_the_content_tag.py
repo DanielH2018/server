@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Every in-cluster-built image pin names the content tag, not the mutable `:latest` alias.
 
-WHY THIS EXISTS. k8s/image-builder pushes two names for one manifest: the mutable `:latest`
-and an immutable `sha-<12 hex>` hashed over the build inputs, published to the play as
-`k8s_built_image_tags`. A consumer reads it as `k8s_built_image_tags.get('<name>', 'latest')`,
+WHY THIS EXISTS. Every image a role builds has an immutable `sha-<12 hex>` content tag hashed
+over its k8s/image-builder build context, published to the render as `k8s_built_image_tags`. A consumer reads it as `k8s_built_image_tags.get('<name>', 'latest')`,
 so a pin that was never converted keeps rendering `:latest` and nothing says so — the
 Deployment spec stops describing which bytes the pod runs, which is the whole point of the
 content tag.

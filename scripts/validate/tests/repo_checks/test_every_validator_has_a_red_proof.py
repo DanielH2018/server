@@ -55,9 +55,9 @@ def suite_for(validator: Path) -> Path:
 
     `test_validate_<name>.py`, not `test_<name>.py`. The modules dropped their `validate_`
     prefix once `validate/` became a package; the test files could not follow, because pytest
-    names modules by basename across the whole repo — there are no `__init__.py` files — and
-    `tests/k8s/rendered_properties/test_k8s_manifests.py` already holds the name `render_lib/k8s.py` would
-    want. Renaming four of five and leaving one is worse than keeping the convention.
+    names modules by basename across the whole repo — there are no `__init__.py` files — so
+    a short name can collide with another suite's module. Keeping the prefix on every one is
+    simpler than renaming some.
     """
     name = f"test_validate_{validator.name}"
     found = sorted(TESTS.rglob(name))

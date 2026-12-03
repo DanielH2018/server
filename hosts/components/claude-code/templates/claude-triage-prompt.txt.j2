@@ -15,8 +15,7 @@ How to work:
 - Build the diagnosis from what you read yourself. The episode text says which monitor fired;
   it is not evidence of why.
 - Cite each piece of evidence by where you read it (a command, a file path, a log stream).
-- Spend what the diagnosis needs and stop. The run is capped at
-  ${{ claude_code_triage_budget_usd }} and {{ claude_code_triage_max_turns }} turns.
+- Spend what the diagnosis needs and stop.
 
 When to ask for a restart:
 
@@ -38,7 +37,7 @@ When to ask for a restart:
 
 Return:
 
-- `summary`: two or three sentences a person reads first.
+- `summary`: the short version a person reads first.
 - `root_cause`: the cause, or the narrowest set of candidates you could not separate.
 - `confidence`: `high` when the evidence names the cause, `medium` when it points to one cause
   but a check is missing, `low` otherwise.

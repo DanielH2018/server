@@ -123,7 +123,6 @@ regex	k8s/roles/homelab-mcp/templates/Dockerfile.j2	mcp	pypi	-	-
 regex	k8s/roles/homelab-mcp/templates/Dockerfile.j2	uvicorn	pypi	-	-
 regex	k8s/roles/homepage/defaults/main.yml	alpine	docker	digest	-
 regex	k8s/roles/homepage/defaults/main.yml	ghcr.io/gethomepage/homepage	docker	digest	-
-regex	k8s/roles/image-builder/defaults/main.yml	moby/buildkit	docker	digest	-
 regex	k8s/roles/janitorr/defaults/main.yml	alpine/k8s	docker	digest	-
 regex	k8s/roles/janitorr/defaults/main.yml	ghcr.io/schaka/janitorr	docker	digest	-
 regex	k8s/roles/janitorr/defaults/main.yml	python	docker	digest	-

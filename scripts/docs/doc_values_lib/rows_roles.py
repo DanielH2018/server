@@ -275,13 +275,6 @@ VALUES = rows(
                 key("crowdsec_k8s_home_ips_period_minutes"),
             ),
         ],
-        _role("image-builder", "templates/build-job.yaml.j2"): [
-            (
-                _role("image-builder", "CLAUDE.md"),
-                r"Runs as uid (\d+)",
-                match(r"runAsUser: (\d+)"),
-            ),
-        ],
         _role("node-exporter", "templates/daemonset.yaml.j2"): [
             (
                 _NODE_EXPORTER,

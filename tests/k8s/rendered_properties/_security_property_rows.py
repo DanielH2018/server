@@ -48,10 +48,7 @@ SECURITY_PROPERTIES = (
             "seccomp filter. An explicit `seccompProfile: {type: Unconfined}`, at pod or "
             "container level, is the one way back out, and it lifts the filter for that "
             "container without any other sign in the manifest. Each one therefore needs an "
-            "`allow` entry that gives its reason. The list starts empty: image-builder's build "
-            "Job is the one Unconfined user, and it renders outside this corpus "
-            "(validate.render_lib.k8s.SKIP_ROLES), so test_image_builder_security_context.py "
-            "owns it."
+            "`allow` entry that gives its reason. The list is empty."
         ),
         select=pod_specs,
         offence=_unconfined_seccomp_offence,
