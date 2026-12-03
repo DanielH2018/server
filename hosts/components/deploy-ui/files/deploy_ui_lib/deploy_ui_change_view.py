@@ -107,6 +107,7 @@ class ChangeView:
         return {
             "changes": [dataclasses.asdict(r) for r in rows],
             "stages": [str(s) for s in Stage],
+            "hosts": [self.cfg.hostname, *self.cfg.fanout_remotes],
             "prs_unavailable": prs_unavailable,
             "landings_unavailable": found.unavailable,
             "landings_lagging": found.lagging,
