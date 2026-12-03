@@ -13,6 +13,7 @@ runtime check in `Outcome.__init__` stays for a value that arrives from outside.
 """
 
 import sys
+from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
@@ -123,6 +124,22 @@ class Next(StrEnum):
     FIX_BUILDER_AND_RERUN = "fix-builder-and-rerun"
     APPLY_BY_HAND = "apply-by-hand"
     OPERATOR = "operator"
+
+
+@dataclass(frozen=True)
+class Ending:
+    """What a landing's state record names beside its verdict.
+
+    Attributes:
+        cause: The verdict's `Cause`, or "".
+        tags: The landing's deploy tags, as `Ledger.tags_label` lists them.
+        next: The landing's `Next` action, the `next` of its `LAND-RESULT:` line, or
+            "" for a landing that named no verdict.
+    """
+
+    cause: str = ""
+    tags: tuple[str, ...] = ()
+    next: str = ""
 
 
 # Each verdict's tone (`ok`, `none`, `warn` or `bad`) and the step it asks for, as the deploy UI
