@@ -198,6 +198,7 @@ regex	k8s/roles/registry/defaults/main.yml	registry	docker	digest	-
 regex	k8s/roles/scrutiny/defaults/main.yml	ghcr.io/analogj/scrutiny	docker	digest	-
 regex	k8s/roles/scrutiny/defaults/main.yml	ghcr.io/analogj/scrutiny	docker	digest	-
 regex	k8s/roles/scrutiny/defaults/main.yml	influxdb	docker	digest	-
+regex	k8s/roles/seerr/defaults/main.yml	ghcr.io/seerr-team/seerr	docker	digest	-
 regex	k8s/roles/slskd/defaults/main.yml	ghcr.io/mrusse/soularr	docker	digest	-
 regex	k8s/roles/slskd/defaults/main.yml	lscr.io/linuxserver/wireguard	docker	digest	-
 regex	k8s/roles/slskd/defaults/main.yml	slskd/slskd	docker	digest	-

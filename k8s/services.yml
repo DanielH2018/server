@@ -119,6 +119,7 @@ containers_list:
       - autofix-bridge
       - bazarr
       - prowlarr
+      - seerr  # adds the series a user requests
       - sonarr-verify
       - janitorr-verify
     homepage_widget: true
@@ -156,6 +157,7 @@ containers_list:
       - autofix-bridge
       - bazarr
       - prowlarr
+      - seerr  # adds the movie a user requests
       - radarr-verify
       - janitorr-verify
     homepage_widget: true
@@ -546,4 +548,11 @@ containers_list:
     probe: false  # blackbox-extra's http_401 target covers it
     auth_exempt: >-
       claude.ai's connector cannot pass forward-auth; the app checks Authelia's OAuth tokens
+  - name: seerr
+    weekly_backup_claims: {seerr-config: 3}  # Wed
+    hostname: "seerr"
+    port: 5055
+    # DECIDED: two_factor on both names by operator ruling 2026-12-02 (#10813); requesters then
+    # log in with their Jellyfin account.
+    auth_tier: two_factor
   - name: netpol-baseline

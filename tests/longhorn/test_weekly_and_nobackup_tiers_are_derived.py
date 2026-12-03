@@ -41,6 +41,7 @@ _REPLACED_WEEKLY = {
     "homelab/pi-peer-backup-data": 6,
     "homelab/lidarr-config": 6,
     "homelab/livesync-data": 0,
+    "homelab/seerr-config": 3,
 }
 
 _REPLACED_NOBACKUP = frozenset(
