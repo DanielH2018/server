@@ -41,7 +41,7 @@ import urllib.error
 import urllib.parse
 from collections.abc import Mapping
 
-from flux_job_connect import Request, open_url, refused
+from flux_job_connect import HTTPResponse, Request, open_url, refused
 from flux_job_verify import Failed, _close, isolated, main
 
 # The socket timeout of each request, in seconds; the probe it replaces used `nc -w 5`.
@@ -98,7 +98,7 @@ def image() -> tuple[list[tuple[bytes, str]], bytes]:
     return [(LAYER, LAYER_TYPE), (config, CONFIG_TYPE)], manifest
 
 
-def _call(request: Request, want: int, retry_seconds: float = 0):
+def _call(request: Request, want: int, retry_seconds: float = 0) -> HTTPResponse:
     """Send `request` and return its response, which must carry status `want`.
 
     Raises:
@@ -276,7 +276,7 @@ class Upstream:
         if not self.token:
             raise Failed(f"{fields['realm']} returned no token")
 
-    def _open(self, path: str, accept: str, timeout: float):
+    def _open(self, path: str, accept: str, timeout: float) -> HTTPResponse:
         try:
             return open_url(
                 self._request(path, accept), timeout=timeout, retry_seconds=0
@@ -288,7 +288,9 @@ class Upstream:
                 f"cannot reach {self.base} ({err}) to seed the pull image"
             ) from err
 
-    def open(self, path: str, accept: str = "", timeout: float = TIMEOUT):
+    def open(
+        self, path: str, accept: str = "", timeout: float = TIMEOUT
+    ) -> HTTPResponse:
         """GET `path` under the repository, logging in once if the registry answers 401.
 
         Raises:
