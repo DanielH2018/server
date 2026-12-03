@@ -112,6 +112,8 @@ def parse_variables(body: object) -> dict[str, Variable]:
     for entry in listing:
         if not isinstance(entry, dict) or not isinstance(entry.get("name"), str):
             raise ValueError(f"a variable has no name: {entry!r:.200}")
+        if "updated_at" not in entry:
+            raise ValueError(f"the variable {entry['name']} has no updated_at")
         found[entry["name"]] = Variable(
             str(entry.get("value", "")).strip(),
             datetime.fromisoformat(str(entry["updated_at"])).timestamp(),

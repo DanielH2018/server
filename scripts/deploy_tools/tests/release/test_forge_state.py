@@ -65,6 +65,7 @@ def test_a_hold_reason_holds():
         {},
         {"variables": {"DEPLOY_HOLD": "none"}},
         {"variables": [{"value": "none", "updated_at": "2026-10-15T14:31:06Z"}]},
+        {"variables": [{"name": "DEPLOY_HOLD", "value": "none"}]},
     ],
 )
 def test_parse_variables_refuses_a_body_that_is_not_a_listing(body):
