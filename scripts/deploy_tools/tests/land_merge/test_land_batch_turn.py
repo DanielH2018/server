@@ -10,12 +10,9 @@ ends the batch, and so does a holder's own wait after which it could not take th
 import subprocess
 from dataclasses import replace
 
-import pytest
-
 from _land_batch_fakes import OWN, answers, land
 from _land_fakes import Fakes
 from deploy_tools.land_lib import gh_read, pr_json
-from deploy_tools.land_lib.outcome import Outcome
 
 LIMITED = subprocess.CalledProcessError(
     1, "gh", stderr="gh: You have exceeded a secondary rate limit. (HTTP 403)"
@@ -83,14 +80,13 @@ def test_a_members_rate_limit_wait_gives_the_turn_back_and_forms_no_batch(batch_
     assert answers(the_line, "7") == [""]
 
 
-def test_a_holder_whose_turn_a_members_wait_lost_leaves_its_branch_alone_and_is_refused(
+def test_a_holder_whose_turn_a_members_wait_lost_updates_its_branch_before_its_run(
     batch_of, capsys
 ):
-    # Master moved on the PR's path, which a holder of the turn answers with a branch update,
-    # and a landing without the turn with a refusal, because its run tested the older master.
+    # Master changed the PR's path before the update, and nothing after it.
     moved = Fakes(
         turn=[True, False],
-        compare=[["docs/notes.md"]],
+        compare=[["docs/notes.md"], []],
         pr_files=[{"filename": "docs/notes.md", "status": "modified"}],
     )
     ln, hub, _ = batch_of(drafts=("7",), fakes=moved)
@@ -104,18 +100,24 @@ def test_a_holder_whose_turn_a_members_wait_lost_leaves_its_branch_alone_and_is_
                 raise LIMITED
         return hub.gh_json(*args, **kwargs)
 
-    ln.tools = replace(ln.tools, gh_json=gh_json)
-    with pytest.raises(Outcome) as exc:
-        land(ln)
+    updated = "e" * 40
+    order = []
+
+    def gh(*args, **kwargs):
+        if args[-3].endswith("/update-branch"):
+            order.append("update")
+            hub.prs[OWN]["headRefOid"] = updated
+            return subprocess.CompletedProcess(args, 0, "", "")
+        if args[:2] == ("pr", "ready"):
+            order.append("ready")
+        return hub.gh(*args, **kwargs)
+
+    ln.tools = replace(ln.tools, gh_json=gh_json, gh=gh)
+    land(ln)
     assert "going on without a turn" in capsys.readouterr().out
-    assert "1 path(s) PR #999 changes" in exc.value.error
-    updates = [
-        args
-        for name, args, _ in hub.calls
-        if name == "gh" and args[3].endswith("/update-branch")
-    ]
-    assert updates == []
-    assert hub.stacked == {} and hub.merged == []
+    assert order == ["update", "ready"]
+    assert hub.stacked == {} and hub.merged == [OWN]
+    assert hub.trees[hub.master] == {updated}
 
 
 def test_a_holder_whose_own_wait_lost_the_turn_stacks_no_batch(batch_of, capsys):
