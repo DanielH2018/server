@@ -239,7 +239,7 @@ class App:
         return {
             "runs": runs,
             "locks_watched": [os.path.basename(p) for p in paths],
-            "gates": self.gates(),
+            "gates": asdict(self.gates()),
             **self._landings(),
         }
 

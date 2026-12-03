@@ -21,6 +21,7 @@ from deploy_ui_lib.deploy_ui_changes import (
     Stage,
     change_rows,
 )
+from deploy_ui_lib.deploy_ui_gates import Gates
 from deploy_ui_lib import deploy_ui_reads as reads
 from deploy_ui_lib import deploy_ui_states as states
 from deploy_ui_lib.deploy_ui_reads import CheckoutLags, Unavailable
@@ -73,7 +74,7 @@ class ChangeView:
         landing_index: Callable[[], dict[str, Path]],
         titles: dict[str, str],
         fetch_title: Callable[[str], str],
-        gates: Callable[[], dict],
+        gates: Callable[[], Gates],
         now: Callable[[], float],
     ) -> None:
         self.cfg, self._out, self._prs, self._index = config, out, prs, landing_index
@@ -103,8 +104,8 @@ class ChangeView:
             prs, prs_unavailable = None, str(exc)
         found = self._status()
         board = self._board()
-        hold = self._gates()["hold"]
-        promoted = bool(hold) and hold["unpromoted_s"] == 0
+        hold = self._gates().hold
+        promoted = hold is not None and hold.unpromoted_s == 0
 
         def rows_now() -> list:
             return change_rows(

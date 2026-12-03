@@ -10,7 +10,7 @@ import json
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 
 from ci_verdict import WorkflowRun, ci_state
 
@@ -109,6 +109,23 @@ class MasterCI:
         )
 
 
+@dataclass(frozen=True)
+class Gates:
+    """One read of both gates; a gate that could not be read is None beside its reason."""
+
+    hold: Hold | None
+    hold_unavailable: str
+    master_ci: MasterCI | None
+    master_ci_unavailable: str
+
+
+def _attempt[T](read: Callable[[], T]) -> tuple[T | None, str]:
+    try:
+        return read(), ""
+    except (Unavailable, ValueError, KeyError, TypeError, IndexError) as exc:
+        return None, str(exc) or type(exc).__name__
+
+
 class GateReader:
     """The hold and master CI, read once per `cache_s` however many callers ask.
 
@@ -123,27 +140,18 @@ class GateReader:
     ) -> None:
         self._out, self._prom_url, self._cache_s = out, prom_url, cache_s
         self._lock = threading.Lock()
-        self._cache: tuple[float, dict] | None = None
+        self._cache: tuple[float, Gates] | None = None
 
-    def __call__(self) -> dict:
+    def __call__(self) -> Gates:
         """Each gate, or why it could not be read, so one failed read leaves the other."""
         with self._lock:
             if self._cache is not None:
                 at, cached = self._cache
                 if time.monotonic() - at < self._cache_s:
                     return cached
-            found = {
-                **self._read("hold", self._hold),
-                **self._read("master_ci", self._master_ci),
-            }
+            found = Gates(*_attempt(self._hold), *_attempt(self._master_ci))
             self._cache = (time.monotonic(), found)
             return found
-
-    def _read(self, name: str, read: Callable[[], Hold | MasterCI]) -> dict:
-        try:
-            return {name: asdict(read()), f"{name}_unavailable": ""}
-        except (Unavailable, ValueError, KeyError, TypeError, IndexError) as exc:
-            return {name: None, f"{name}_unavailable": str(exc) or type(exc).__name__}
 
     def _hold(self) -> Hold:
         if not self._prom_url:
