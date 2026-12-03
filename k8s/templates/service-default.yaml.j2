@@ -15,15 +15,23 @@
                           named and unnamed ports and rejects it at APPLY time, after every
                           repo-side check has read green, so the macro names the primary port
                           itself whenever this is non-empty.
+     host_backed          true when the backend is a process on daniel-box, not a pod
+                          (deploy-ui, tft-dev): a selector-less Service and its EndpointSlice,
+                          from `host-service.yml.j2`.
 
    A role whose Service does not fit keeps its own `templates/service.yaml.j2`, which wins
    over this file. `k8s/templates/service.yml.j2`'s header lists the five disqualifiers
    and names the role behind each. #}
 {% from 'service.yml.j2' import service with context %}
+{% from 'host-service.yml.j2' import host_service with context %}
 ---
+{% if container_item.host_backed | default(false) %}
+{{ host_service(container_item.name, container_item.port) }}
+{% else %}
 {{ service(
      container_item.name,
      container_item.port,
      port_name=container_item.service_port_name | default(none),
      extra_ports=container_item.service_extra_ports | default([])
    ) -}}
+{% endif %}
