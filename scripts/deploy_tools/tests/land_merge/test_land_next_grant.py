@@ -119,7 +119,8 @@ def test_a_granted_run_is_dropped_whenever_the_holder_published_red(run_on, tip)
 
 @given(
     holder=st.integers(min_value=1, max_value=99999),
-    word=st.text("-abcdefghijklmnopqrstuvwxyz", min_size=1, max_size=8),
+    word=st.just("red")
+    | st.text("-abcdefghijklmnopqrstuvwxyz", min_size=1, max_size=8),
 )
 def test_a_holder_record_reads_as_red_exactly_when_its_one_word_is_red(holder, word):
     read = next_grant.read(lambda op: f"{holder} {word}\n")
