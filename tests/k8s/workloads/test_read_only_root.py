@@ -17,7 +17,7 @@ _IMPORT = "{% from 'security-context.yml.j2' import hardened_security_context %}
 # Call sites that have not been tried read-only. Lower it as each container is moved to
 # read-only; raising it needs a reason a container cannot run read-only.
 UNTRIED = 'writable_root="not tried read-only"'
-UNTRIED_CEILING = 59
+UNTRIED_CEILING = 58
 
 
 def _security_context(arguments: str) -> dict:
