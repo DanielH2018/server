@@ -1,6 +1,7 @@
 """Pin HA's banker's-rounding semantics so the Jinja harness can never silently drift from
 Home Assistant's forgiving_round (which fan.jinja's .5-midpoint level math depends on)."""
 
+import pytest
 from jinja_harness import _forgiving_round
 
 
@@ -17,3 +18,12 @@ def test_returns_int_at_precision_zero():
     assert isinstance(_forgiving_round(1.4), int)
     assert _forgiving_round(1.4) == 1
     assert _forgiving_round(1.6) == 2
+
+
+def test_bare_round_raises_on_a_non_number():
+    with pytest.raises(ValueError, match="round got invalid input 'unavailable'"):
+        _forgiving_round("unavailable")
+
+
+def test_round_with_a_default_returns_it_on_a_non_number():
+    assert _forgiving_round("unavailable", 0, default="?") == "?"
