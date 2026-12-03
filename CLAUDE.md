@@ -174,7 +174,7 @@ skips. A green master is therefore not a full sweep: `.github/workflows/pytest-s
 every module nightly, and `.github/workflows/ci.yml:DECIDED: a pull request's selection comes from a recorded table`
 holds the ruling. To see a red test first, run
 `uv run pytest`, and run `uv run python scripts/dev/repo_guards.py` once before `gh pr create`.
-After its guards it runs CI's render-diff gate and pyright over the branch
+After its guards it runs CI's render-diff gate over the branch, and pyright over its changed files
 (`scripts/dev/repo_guards.py:ci_checks`). Its last lines are advice (`scripts/dev/repo_guards.py:ADVICE`): each instruction section that
 cites code the branch changed and left unedited, each name the branch removed that a doc
 or a comment still uses, and a count of what the branch adds with each new name that nothing
