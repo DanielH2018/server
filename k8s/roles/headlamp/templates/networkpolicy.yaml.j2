@@ -20,6 +20,6 @@
 # enforcement (flaresolverr runs on probes under an equally strict policy).
 #
 # The caller list is `netpol_from:` on this role's containers_list entry
-# (cluster/services.yml). The entry's `netpol_role_owned: true` keeps netpol-baseline
+# (k8s/services.yml). The entry's `netpol_role_owned: true` keeps netpol-baseline
 # from rendering a second copy.
 {{ networkpolicy(container_item.name, container_item.port, container_item | netpol_callers) }}
