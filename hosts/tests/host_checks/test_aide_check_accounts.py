@@ -164,6 +164,11 @@ REJECTED = {
         },
         "changes the line of an account the host package does not declare: ssh-users",
     ),
+    "an undeclared group losing a member": (
+        GROUP,
+        {"rewrite": _with(GROUP, ("ssh-users:x:990:ubuntu", "ssh-users:x:990:"))},
+        "changes the line of an account the host package does not declare: ssh-users",
+    ),
     "a declared group with gid 0": (
         GROUP,
         {"rewrite": _with(GROUP, ("claude:x:985:", "claude:x:0:"))},
