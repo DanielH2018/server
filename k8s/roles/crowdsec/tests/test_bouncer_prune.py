@@ -8,6 +8,7 @@ import json
 from datetime import UTC, datetime, timedelta
 
 import bouncer_prune as bp
+import pytest
 
 NOW = datetime(2026, 9, 27, 15, 0, tzinfo=UTC)
 
@@ -155,3 +156,11 @@ def test_main_refuses_without_pruning(capsys):
     assert bp.main(runner, now=NOW) == 1
     assert calls == [["bouncers", "list", "-o", "json"]]
     assert capsys.readouterr().out.startswith("refusing to prune")
+
+
+def test_a_stamp_with_no_utc_offset_is_refused():
+    for raw in ("2026-09-27", "2026-09-27T14:00:00"):
+        with pytest.raises(ValueError, match="no UTC offset"):
+            bp.parse_time(raw)
+    with pytest.raises(ValueError, match="no UTC offset"):
+        bp.last_seen({"name": "x", "last_pull": None, "created_at": "2026-09-27"})
