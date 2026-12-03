@@ -32,6 +32,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from deploy_tools import forge
+from deploy_tools import forge_state
 from lib import kubectl as _kubectl
 from lib.gh import gh
 
@@ -39,7 +40,6 @@ from lib.gh import gh
 # it downgrades that one line.
 PROMOTE_READ_TIMEOUT_S = 5
 
-REVISION_ANNOTATION = "org.opencontainers.image.revision"
 # The Flux kinds an operator suspends: each Kustomization and the root's source.
 SUSPENDABLE_KINDS = "kustomizations.kustomize.toolkit.fluxcd.io,ocirepositories.source.toolkit.fluxcd.io"
 
@@ -81,7 +81,6 @@ class PromoteReads:
     reconcile_disabled: Callable[[], list[dict]] | None = None
 
 
-_ARTIFACT_REVISION = re.compile(r"master@sha1:([0-9a-f]{40})")
 _ARTIFACT_DIGEST = re.compile(r"[^@]*@(sha256:[0-9a-f]{64})")
 
 
@@ -89,15 +88,15 @@ def _deploy_hold() -> str | None:
     proc = gh(
         "variable",
         "get",
-        forge.HOLD_VARIABLE,
+        forge_state.HOLD_VARIABLE,
         "-R",
-        forge.REPOSITORY,
+        forge_state.REPOSITORY,
         check=False,
         timeout=PROMOTE_READ_TIMEOUT_S,
     )
     if proc.returncode == 0:
         return proc.stdout.strip()
-    if f"variable {forge.HOLD_VARIABLE} was not found" in proc.stderr:
+    if f"variable {forge_state.HOLD_VARIABLE} was not found" in proc.stderr:
         return None
     raise RuntimeError(
         f"gh variable get exited {proc.returncode}: {proc.stderr.strip()}"
@@ -115,12 +114,15 @@ def artifact_of(ocirepository: dict) -> dict:
     """
     artifact = (ocirepository.get("status") or {}).get("artifact") or {}
     digest = _ARTIFACT_DIGEST.fullmatch(str(artifact.get("revision", "")))
-    commit = _ARTIFACT_REVISION.fullmatch(
-        str((artifact.get("metadata") or {}).get(REVISION_ANNOTATION, ""))
-    )
-    if digest is None or commit is None:
+    try:
+        commit = forge_state.commit_of(artifact.get("metadata"))
+    except ValueError as err:
+        raise ValueError(
+            f"the OCIRepository's status.artifact is {artifact!r}"
+        ) from err
+    if digest is None:
         raise ValueError(f"the OCIRepository's status.artifact is {artifact!r}")
-    return {"commit": commit.group(1), "digest": digest.group(1)}
+    return {"commit": commit, "digest": digest.group(1)}
 
 
 def _prod() -> dict:
@@ -150,9 +152,11 @@ def _last_good() -> dict | None:
     if found is None:
         return None
     manifest, digest = found
-    revision = (manifest.get("annotations") or {}).get(REVISION_ANNOTATION, "")
-    commit = _ARTIFACT_REVISION.fullmatch(str(revision))
-    return {"commit": commit.group(1) if commit else "", "digest": digest}
+    try:
+        commit = forge_state.commit_of(manifest.get("annotations"))
+    except ValueError:
+        commit = ""
+    return {"commit": commit, "digest": digest}
 
 
 def suspend_managers(obj: dict) -> list[str]:

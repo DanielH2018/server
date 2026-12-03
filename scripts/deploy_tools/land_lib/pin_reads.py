@@ -18,6 +18,7 @@ from validate import cluster_pins
 from validate.cluster_pins import Pin
 
 from deploy_tools import forge
+from deploy_tools import forge_state
 from deploy_tools.artifact_retention import LAST_GOOD_TAG
 from deploy_tools.promote import prod_commit
 from deploy_tools.promote_lib.prune import READ_ERRORS
@@ -34,9 +35,9 @@ class Unreadable(RuntimeError):
 
 def _live_hold() -> str | None:
     try:
-        return forge.connect(os.environ).github.variable(forge.HOLD_VARIABLE)
+        return forge.connect(os.environ).github.variable(forge_state.HOLD_VARIABLE)
     except READ_ERRORS as exc:
-        raise Unreadable(f"{forge.HOLD_VARIABLE}: {exc}") from exc
+        raise Unreadable(f"{forge_state.HOLD_VARIABLE}: {exc}") from exc
 
 
 def _live_last_good() -> str | None:

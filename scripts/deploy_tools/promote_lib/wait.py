@@ -82,6 +82,7 @@ from lib import host_modules
 from host_lib import deploy_event
 
 from deploy_tools import forge
+from deploy_tools import forge_state
 from deploy_tools.chained_timeout import OCI_INTERVAL_S, seconds
 from renderer.renderer_lib.bundle import FLUX_NAMESPACE, SHARED_KINDS
 from renderer.renderer_lib.ordering import split_kind
@@ -102,8 +103,7 @@ from deploy_tools.kustomizations import (
 from deploy_tools.promote_lib import reboot_window
 from deploy_tools.flux_host import KubectlSetupError
 
-HOLD_VARIABLE = forge.HOLD_VARIABLE
-REVISION_ANNOTATION = "org.opencontainers.image.revision"
+HOLD_VARIABLE = forge_state.HOLD_VARIABLE
 
 
 class WaitReadError(RuntimeError):
@@ -317,7 +317,7 @@ def hold_detail(hold: str, services: list[str] | None = None) -> str:
         detail += f" ({read.rest})"
     return (
         f"{detail}. That SHA may contain this merge or predate it. Clearing the hold is "
-        f"the operator's decision, and an agent's clear asks them first: `gh variable set {HOLD_VARIABLE} --body none -R {forge.REPOSITORY}`"
+        f"the operator's decision, and an agent's clear asks them first: `gh variable set {HOLD_VARIABLE} --body none -R {forge_state.REPOSITORY}`"
     )
 
 

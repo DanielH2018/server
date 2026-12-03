@@ -45,33 +45,17 @@ from bridge.config import Config
 from bridge.sources import Sources
 from bridge.types import JsonValue, as_object, as_object_list
 
-# The names `promote` uses, restated because the pod ships only this role's files/ and cannot
-# import scripts/deploy_tools/forge.py. tests/check_bodies/test_deploy_pipeline.py holds each one to forge's.
-REPOSITORY = "DanielH2018/server"
-ARTIFACT = "danielh2018/homelab-manifests"
-REGISTRY = "ghcr.io"
-HOLD_VARIABLE = "DEPLOY_HOLD"
-DIGEST_VARIABLE = "PROD_DIGEST"
-# `flux push artifact --revision master@sha1:<sha>` writes the commit under this annotation.
-REVISION_ANNOTATION = "org.opencontainers.image.revision"
-REVISION_PREFIX = "master@sha1:"
-MANIFEST_ACCEPT = ", ".join(
-    (
-        "application/vnd.oci.image.manifest.v1+json",
-        "application/vnd.oci.image.index.v1+json",
-        "application/vnd.docker.distribution.manifest.v2+json",
-    )
-)
-API = "https://api.github.com/repos/" + REPOSITORY
+# The pod carries scripts/deploy_tools/forge_state.py at /app/deploy_tools/forge_state.py.
+from deploy_tools import forge_state
+
 CI_RUNS = (
-    API + "/actions/workflows/ci.yml/runs"
+    forge_state.API + "/actions/workflows/ci.yml/runs"
     "?branch=master&event=push&status=success&exclude_pull_requests=true&per_page=%d"
 )
 # 20 runs answer in 0.75-1.92s and 50 in 3.2-6.7s against HTTP_TIMEOUT's 10s. With over 20 green
 # commits waiting `prod`'s run falls off the page and the gauge under-reads;
 # PromotionStalled fires at 2 hours, and 20 merges in 2 hours has not happened.
 RUNS_PER_PAGE = 20
-NO_HOLD = "none"
 # `chained_timeout.VERIFY_CAP_S`, the ceiling of every target's verify timeout, restated for the
 # same reason as the names above. The reboot window opens one target's timeout before the
 # reboot, and the exporter holds no target, so it reports the widest window any target has, as
@@ -115,16 +99,11 @@ def _time(stamp: JsonValue) -> float:
     return datetime.fromisoformat(str(stamp)).timestamp()
 
 
-def read_variables(cfg: Config, src: Sources) -> dict[str, dict]:
+def read_variables(cfg: Config, src: Sources) -> dict[str, forge_state.Variable]:
     """The repository's Actions variables by name, from one GET."""
-    body = as_object(
-        src.get_json_cached(API + "/actions/variables", _api_headers(cfg)),
-        "variables",
+    return forge_state.parse_variables(
+        src.get_json_cached(forge_state.VARIABLES_URL, _api_headers(cfg))
     )
-    return {
-        str(v["name"]): v
-        for v in as_object_list(body.get("variables"), "variables.variables")
-    }
 
 
 def read_prod(src: Sources) -> tuple[str, str] | None:
@@ -134,32 +113,24 @@ def read_prod(src: Sources) -> tuple[str, str] | None:
     `Docker-Content-Digest` reports. The commit comes from the revision annotation.
 
     Raises:
-        ValueError: the manifest carries no `master@sha1:` revision.
+        ValueError: the manifest carries no `master@sha1:<40 hex>` revision.
     """
-    token = as_object(
-        src.get_json(
-            "https://%s/token?scope=repository:%s:pull&service=%s"
-            % (REGISTRY, ARTIFACT, REGISTRY)
-        ),
-        "GHCR token",
-    )["token"]
+    token = as_object(src.get_json(forge_state.token_url()), "GHCR token")["token"]
     try:
         body = src.get_bytes(
-            "https://%s/v2/%s/manifests/prod" % (REGISTRY, ARTIFACT),
-            {"Authorization": "Bearer %s" % token, "Accept": MANIFEST_ACCEPT},
+            forge_state.manifest_url("prod"),
+            {
+                "Authorization": "Bearer %s" % token,
+                "Accept": forge_state.MANIFEST_ACCEPT,
+            },
         )
     except urllib.error.HTTPError as e:
         if e.code == 404:
             return None
         raise
     manifest = as_object(json.loads(body), "prod manifest")
-    annotations = manifest.get("annotations") or {}
-    revision = str(as_object(annotations, "annotations").get(REVISION_ANNOTATION, ""))
-    if not revision.startswith(REVISION_PREFIX):
-        raise ValueError("prod's manifest has no %s revision" % REVISION_PREFIX)
-    return "sha256:" + hashlib.sha256(body).hexdigest(), revision[
-        len(REVISION_PREFIX) :
-    ]
+    commit = forge_state.commit_of(manifest.get("annotations"))
+    return "sha256:" + hashlib.sha256(body).hexdigest(), commit
 
 
 def prod_contains(cfg: Config, src: Sources, commit: str, prod_commit: str) -> bool:
@@ -172,7 +143,7 @@ def prod_contains(cfg: Config, src: Sources, commit: str, prod_commit: str) -> b
     """
     body = as_object(
         src.get_json_cached(
-            "%s/compare/%s...%s?per_page=1" % (API, commit, prod_commit),
+            "%s/compare/%s...%s?per_page=1" % (forge_state.API, commit, prod_commit),
             _api_headers(cfg),
         ),
         "compare",
@@ -197,7 +168,7 @@ def unpromoted_age(
     )
     green: dict[str, tuple[float, float]] = {}
     # DECIDED: these workflow runs stay raw objects, not `ci_verdict.WorkflowRun`. The pod ships
-    # only this role's files/, and the read needs the push and green times that type lacks.
+    # no `ci_verdict`, and the read needs the push and green times that type lacks.
     for run in as_object_list(body.get("workflow_runs"), "runs.workflow_runs"):
         sha = str(run["head_sha"])
         pushed, greened = _time(run["created_at"]), _time(run["updated_at"])
@@ -277,15 +248,15 @@ def collect(
         variables = read_variables(cfg, src)
     except Exception as e:
         problems.append("variables: %s" % e)
-    if variables is not None and HOLD_VARIABLE in variables:
-        hold = variables[HOLD_VARIABLE]
-        active = str(hold.get("value", "")).strip() != NO_HOLD
-        gauges["homelab_deploy_hold_active"] = 1.0 if active else 0.0
+    hold_name, digest_name = forge_state.HOLD_VARIABLE, forge_state.DIGEST_VARIABLE
+    if variables is not None and hold_name in variables:
+        hold = variables[hold_name]
+        gauges["homelab_deploy_hold_active"] = 1.0 if hold.holds else 0.0
         gauges["homelab_deploy_hold_age_seconds"] = (
-            max(0.0, now - _time(hold["updated_at"])) if active else 0.0
+            max(0.0, now - hold.updated_at) if hold.holds else 0.0
         )
     elif variables is not None:
-        problems.append("the variable %s does not exist" % HOLD_VARIABLE)
+        problems.append("the variable %s does not exist" % hold_name)
     prod: tuple[str, str] | None = None
     prod_read = False
     try:
@@ -293,12 +264,12 @@ def collect(
         prod_read = True
     except Exception as e:
         problems.append("prod: %s" % e)
-    if prod_read and variables is not None and DIGEST_VARIABLE in variables:
-        recorded = str(variables[DIGEST_VARIABLE].get("value", "")).strip()
-        live = NO_HOLD if prod is None else prod[0]
+    if prod_read and variables is not None and digest_name in variables:
+        live = forge_state.NO_HOLD if prod is None else prod[0]
+        recorded = variables[digest_name].value
         gauges["homelab_deploy_prod_digest_match"] = 1.0 if recorded == live else 0.0
-    elif variables is not None and DIGEST_VARIABLE not in variables:
-        problems.append("the variable %s does not exist" % DIGEST_VARIABLE)
+    elif variables is not None and digest_name not in variables:
+        problems.append("the variable %s does not exist" % digest_name)
     if prod_read:
         try:
             gauges["homelab_deploy_unpromoted_age_seconds"] = unpromoted_age(

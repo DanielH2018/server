@@ -66,6 +66,16 @@ monitor_bridge_modules:
   - verdicts/storage.py
   - verdicts/notify.py
 
+# The modules the pod takes from scripts/, the repo's import root, each shipped at its path under
+# scripts/, so the pod imports it by the dotted name a checkout does (`from deploy_tools import
+# forge_state`). Each imports nothing outside the standard library, which
+# tests/services/monitor_bridge/test_monitor_bridge_mount_layout.py holds by importing cli.py
+# from the pod's layout. Paths are relative to scripts/; the ConfigMap and mount derive as for
+# the list above.
+# An edit to one changes this role's render, so `promote` rolls the pod.
+monitor_bridge_script_modules:
+  - deploy_tools/forge_state.py
+
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 # Observability: this IS the alert pipeline — every threshold check in the fleet pushes through
 # it, so a broken deploy cannot page about being broken. ALSO renders no readinessProbe on its

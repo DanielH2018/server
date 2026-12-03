@@ -48,11 +48,12 @@ from lib.exit_codes import FAILED, OK
 
 from ci_verdict import WorkflowRun
 from deploy_tools import forge
+from deploy_tools import forge_state
 from deploy_tools.artifact_retention import LAST_GOOD_TAG, PROD_TAG
 from deploy_tools.promote_lib.prune import READ_ERRORS
 from deploy_tools.promote_lib.reads import WORKFLOW, prod_commit
 
-HOLD_VARIABLE = forge.HOLD_VARIABLE
+HOLD_VARIABLE = forge_state.HOLD_VARIABLE
 _SHA = re.compile(r"[0-9a-f]{40}")
 
 
@@ -107,7 +108,7 @@ def check(reads: ResetReads, run_id: str = "") -> Check:
             "refused",
             f"{HOLD_VARIABLE} {found}, and a reset needs a hold, or the next promote run "
             f"moves prod forward again. Set one first (operator-only): gh variable set "
-            f"{HOLD_VARIABLE} --body <reason> -R {forge.REPOSITORY}",
+            f"{HOLD_VARIABLE} --body <reason> -R {forge_state.REPOSITORY}",
         )
     hold = hold.strip()
     try:
@@ -150,7 +151,7 @@ def _in_flight(
         f"prod {prod} is not last-good {last_good}, and {HOLD_VARIABLE}={hold!r} does not "
         f"name prod's commit {commit}, so a verification of it is in flight. In-progress "
         f"{WORKFLOW} runs: {listed or 'none listed'}. Wait for that run's settle, or cancel "
-        f"it with `gh run cancel <run-id> -R {forge.REPOSITORY}` (operator-only), then "
+        f"it with `gh run cancel <run-id> -R {forge_state.REPOSITORY}` (operator-only), then "
         "read last-good again and dispatch again"
     )
 

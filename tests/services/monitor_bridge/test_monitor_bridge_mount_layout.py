@@ -30,7 +30,10 @@ from lib.render_guard import make_env
 import sys
 from pathlib import Path
 
+import pytest
+
 from _helpers import K8S_ROLES, load_yaml
+from lib.repo_paths import SCRIPTS
 from _k8s_render import rendered_docs
 
 MONITOR_BRIDGE = K8S_ROLES / "monitor-bridge"
@@ -57,10 +60,17 @@ def _script_items(role: str, volume: str) -> list[tuple[str, str]]:
     raise AssertionError(f"{role}: no Deployment volume named {volume}")
 
 
+def _monitor_bridge_modules() -> list[tuple[Path, str]]:
+    """(root, path) for each shipped module: files/ for the role's own, scripts/ for the rest."""
+    defaults = load_yaml(MONITOR_BRIDGE / "defaults/main.yml")
+    return [
+        (MONITOR_BRIDGE / "files", m) for m in defaults["monitor_bridge_modules"]
+    ] + [(SCRIPTS, m) for m in defaults["monitor_bridge_script_modules"]]
+
+
 def _monitor_bridge_sources() -> dict[str, Path]:
-    """Key -> source file, derived the way the copy task and the --from-file line derive it."""
-    modules = load_yaml(MONITOR_BRIDGE / "defaults/main.yml")["monitor_bridge_modules"]
-    return {m.replace("/", "_"): MONITOR_BRIDGE / "files" / m for m in modules}
+    """Key -> source file, derived the way script-configmap.yaml.j2 derives it."""
+    return {m.replace("/", "_"): root / m for root, m in _monitor_bridge_modules()}
 
 
 def _autofix_bridge_sources() -> dict[str, Path]:
@@ -84,12 +94,14 @@ def _import_from(app: Path, module: str) -> subprocess.CompletedProcess:
     """`import <module>` with `app` as the ONLY sys.path entry, like `python /app/<entry>.py`.
 
     PYTHONPATH is dropped so pyproject's `pythonpath` cannot leak files/ in and resolve what
-    the mount would not.
+    the mount would not, and `-S` skips site-packages, whose editable-install `.pth` would put
+    scripts/ on the path. The pod's image has only the standard library.
     """
     env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
     return run(
         [
             sys.executable,
+            "-S",
             "-c",
             # `-c` puts '' at sys.path[0] and `python /app/cli.py` puts /app there; same shape.
             f"import sys; sys.path[0] = sys.argv[1]; import {module}",
@@ -103,11 +115,7 @@ def _import_from(app: Path, module: str) -> subprocess.CompletedProcess:
 def test_monitor_bridge_items_agree_with_the_ship_list():
     """The two templates' derivations read one list; this pins that they still agree."""
     items = _script_items("monitor-bridge", "monitor-bridge-script")
-    sources = _monitor_bridge_sources()
-    assert dict(items) == {
-        k: p.relative_to(MONITOR_BRIDGE / "files").as_posix()
-        for k, p in sources.items()
-    }
+    assert dict(items) == {m.replace("/", "_"): m for _, m in _monitor_bridge_modules()}
     assert all("/" not in key for key, _ in items), (
         "a ConfigMap key cannot contain a slash"
     )
@@ -136,15 +144,26 @@ def test_autofix_bridge_mount_layout_imports(tmp_path):
     assert proc.returncode == 0, proc.stderr
 
 
-def test_a_module_missing_from_the_mount_is_caught(tmp_path):
-    """Red-proof: the layout check fails when one shipped module never reaches /app."""
+@pytest.mark.parametrize(
+    ("key", "module"),
+    [
+        ("bridge_config.py", "bridge.config"),
+        ("deploy_tools_forge_state.py", "deploy_tools"),
+    ],
+)
+def test_a_module_missing_from_the_mount_is_caught(tmp_path, key, module):
+    """Red-proof: the layout check fails when one shipped module never reaches /app.
+
+    `forge_state.py` comes from scripts/, not files/, so it is the case a ship list of files/
+    alone would miss.
+    """
     app = tmp_path / "app"
     items = [
         (k, p)
         for k, p in _script_items("monitor-bridge", "monitor-bridge-script")
-        if k != "bridge_config.py"
+        if k != key
     ]
     _lay_out(app, items, _monitor_bridge_sources())
     proc = _import_from(app, "cli")
     assert proc.returncode != 0
-    assert "No module named 'bridge.config'" in proc.stderr, proc.stderr
+    assert f"No module named '{module}'" in proc.stderr, proc.stderr

@@ -52,17 +52,9 @@ from deploy_tools.forge_transport import (
     urllib_transport,
 )
 from deploy_tools.forge_transport import DISCORD_MAX as DISCORD_MAX, Discord as Discord
-from deploy_tools.forge_registry import (
-    ARTIFACT,
-    MANIFEST_ACCEPT as MANIFEST_ACCEPT,
-    REGISTRY,
-    Registry as Registry,
-)
+from deploy_tools.forge_registry import Registry as Registry
+from deploy_tools.forge_state import ARTIFACT, REGISTRY, REPOSITORY
 
-
-REPOSITORY = "DanielH2018/server"
-# The repository variable that holds promotion: `none`, or why it is held (contract C2).
-HOLD_VARIABLE = "DEPLOY_HOLD"
 
 # A container package owned by the user account, not the repository, so the path starts at /users.
 PACKAGE_VERSIONS_URL = "https://api.github.com/users/DanielH2018/packages/container/homelab-manifests/versions"
