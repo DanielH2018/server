@@ -7,7 +7,7 @@ an owner, and the row's state is that owner's own word:
   `.fanout/phase` and `fanout.py board` reads;
 - waiting to land: the PR's draft flag and CI, from the PR list the page caches;
 - landing and deploying: the landing's state from `land.sh --status`, split at the merge;
-- ended: the landing's verdict, with the `next` action from its `LAND-RESULT:` line, or the
+- ended: the landing's verdict, with the `next` action its state record names, or the
   batch's own state when it stopped without a PR.
 
 This module is the one mapping from those sources to a stage. `land.sh --status` names the
@@ -23,6 +23,7 @@ from enum import StrEnum
 from ci_verdict import CIVerdict
 
 from deploy_ui_lib import deploy_ui_states as states
+from deploy_ui_lib.deploy_ui_gates import Prod
 from deploy_ui_lib.deploy_ui_reads import PrRow
 
 
@@ -42,8 +43,8 @@ REVIEW_PHASE = "review"
 
 # A batch that stopped this long ago with no open PR and no landing is not shown.
 WINDOW_S = 24 * 3600
-# A merged change whose landing needs nothing more, or whose next action this host cannot
-# read, shows its verdict this long; a verdict that needs an action shows for `WINDOW_S`.
+# A merged change whose landing needs nothing more shows its verdict this long; a verdict
+# that needs an action shows for `WINDOW_S`.
 FINISHED_S = 3600
 
 
@@ -56,7 +57,6 @@ class BatchRow:
         phase: the pipeline phase `.fanout/phase` names, or "".
         phase_since: the epoch second that phase began, or None.
         ended_at: the epoch second its report was last written, or None.
-        next: the `next` field of the newest `LAND-RESULT:` line in its worktree, or "".
     """
 
     batch: str
@@ -69,7 +69,6 @@ class BatchRow:
     launched_at: float | None
     ended_at: float | None
     pr: str
-    next: str
 
     @classmethod
     def parse(cls, raw: dict) -> "BatchRow":
@@ -90,7 +89,6 @@ class BatchRow:
             launched_at=_epoch(raw.get("launched_at")),
             ended_at=_epoch(raw.get("ended_at")),
             pr=url.rstrip("/").rsplit("/", 1)[-1] if "/pull/" in url else "",
-            next=str(raw.get("next") or ""),
         )
 
     def last_seen(self) -> float | None:
@@ -206,58 +204,72 @@ def _landing_place(landing: states.Landing) -> Place:
 
 # A PR's state on GitHub once it has left the open list, as `gh pr view --json state` names it.
 CLOSED, MERGED = "CLOSED", "MERGED"
-# The `next` action of a landing whose promotion was held or whose master CI was red: the one
-# open action a later promotion settles. A copy of `outcome.Next.WAIT_LANDING_CLEAR`, which
-# the daemon cannot import.
-PROMOTION_WAIT = "wait:landing-clear"
 
 
 def _ended_place(
-    record: states.Ended,
-    action: states.NextAction | None,
-    next_action: str,
-    tone: str,
-    left_as: str,
-    promoted_before: float | None,
+    record: states.Ended, status: states.Status, left_as: str, prod: Prod
 ) -> Place:
     """An ended landing's place.
 
-    It needs an action when its `next` action is not a finished one. With no `next` this
-    host can read, a verdict whose tone is bad needs one. Two things end that. A PR closed
-    without merging is out of reach of a fix or a re-run. A merged PR whose one open action
-    was the promotion needs nothing once `prod` holds every master commit that was green
-    when its landing ended, its own merge commit among them. Any other
-    verdict of a merged PR keeps its flag: a promotion does not make an unhealthy workload
-    healthy, apply a secret by hand or build a host package.
+    It needs an action when its record's `next` action is not a finished one. A record that
+    names no `next` needs one when its verdict's tone is bad. A PR closed without merging is
+    out of reach of a fix or a re-run, so its row needs nothing. A merged PR's row needs
+    nothing once a later deploy settled its landing, as `_settled_later` rules.
 
     Args:
+        status: the `land.sh --status` read the record came from.
         left_as: `CLOSED` or `MERGED` once the PR has left the open list, else "".
-        promoted_before: the epoch second before which every master commit that went green
-            is in `prod`, or None when no reading says.
+        prod: which green master commits `prod` holds.
     """
-    waits = (action.label if action else next_action) or (
-        "its LAND-RESULT line, which this host cannot read"
+    action = status.next_actions.get(record.next)
+    tone = status.hint(record.verdict)[0]
+    waits = (action.label if action else record.next) or (
+        "the step its verdict names; its record names no next action"
     )
-    verdict = record.verdict
-    unfinished = not (action and action.finished) if next_action else tone == "bad"
-    promoted = promoted_before is not None and record.since < promoted_before
+    unfinished = not (action and action.finished) if record.next else tone == "bad"
+    settled = _settled_later(record, status, prod) if left_as == MERGED else ""
     if unfinished and left_as == CLOSED:
         unfinished, waits = False, "nothing: the PR was closed without merging"
-    elif (
-        unfinished and left_as == MERGED and promoted and next_action == PROMOTION_WAIT
-    ):
-        unfinished, waits = False, "nothing: a later promotion deployed its commit"
+    elif unfinished and settled:
+        unfinished, waits = False, settled
+    verdict = record.verdict
     return Place(
         Stage.ENDED,
         verdict,
         verdict,
         record.since,
         waits,
-        next_action,
+        record.next,
         tone,
         unfinished,
         not unfinished,
     )
+
+
+def _settled_later(record: states.Ended, status: states.Status, prod: Prod) -> str:
+    """What settled a merged PR's landing after it ended, or "" while nothing has.
+
+    - A landing whose one open action was the promotion of its green merge commit is
+      settled once `prod` holds every master commit that was green when it ended.
+    - A landing that waits on master CI or the hold to clear is settled once `prod` holds a
+      commit that went green after it ended, which contains its merge commit.
+    - A landing regraded by a later one is settled once a later landing that gated every
+      one of its tags ended with the verdict that regrades it.
+
+    A promotion settles nothing else: it does not make an unhealthy workload healthy, apply
+    a secret by hand or build a host package.
+    """
+    since, action = record.since, status.next_actions.get(record.next)
+    if record.cause in status.promotion_causes and prod.holds_green_before(since):
+        return "nothing: a later promotion deployed its commit"
+    if action and action.promotion and prod.holds_green_after(since):
+        return "nothing: a later promotion deployed a commit that went green after it"
+    passed = status.regraded_by.get(record.verdict)
+    if passed and record.tags:
+        for r in status.ended:
+            if r.verdict == passed and r.since > since and record.tags <= r.tags:
+                return f"nothing: PR #{r.pr}'s landing of the same tags ended {passed}"
+    return ""
 
 
 def _batch_place(b: BatchRow) -> Place:
@@ -298,11 +310,10 @@ def change_rows(
     status: states.Status,
     batches: Sequence[BatchRow] | None,
     branch_prs: Mapping[str, str],
-    results: Mapping[str, str],
     titles: Mapping[str, str],
     now: float,
     left: Mapping[str, str],
-    promoted_before: float | None,
+    prod: Prod,
 ) -> list[ChangeRow]:
     """One row per open change, ordered by stage, then by how long it has been in its state.
 
@@ -313,13 +324,10 @@ def change_rows(
         batches: the fan-out batches, or None when no host's board could be read.
         branch_prs: each branch the daemon has seen an open PR for, to that PR's number, so
             a batch keeps its PR after the merge drops the PR from the list.
-        results: each PR's `next` action from the newest `LAND-RESULT:` line this host
-            can read.
         titles: PR titles already fetched, for a PR the open list no longer holds.
         now: the epoch second the rows are measured at.
         left: each PR known to have left the open list for good, to `CLOSED` or `MERGED`.
-        promoted_before: the epoch second before which every master commit that went green
-            is in `prod`, or None when no reading says.
+        prod: which green master commits `prod` holds.
 
     Returns:
         A change's newest source decides its stage: a live landing beats a running batch,
@@ -345,13 +353,8 @@ def change_rows(
         elif b and b.running and not (verdict and verdict.since > (b.phase_since or 0)):
             place = _batch_place(b)
         elif verdict:
-            next_action = b.next if b and b.next else results.get(pr, "")
-            action = status.next_actions.get(next_action)
-            tone = status.hint(verdict.verdict)[0]
             left_as = "" if prs is None or pr in open_prs else left.get(pr, "")
-            place = _ended_place(
-                verdict, action, next_action, tone, left_as, promoted_before
-            )
+            place = _ended_place(verdict, status, left_as, prod)
             aged = now - verdict.since > FINISHED_S
             if place.finished and pr not in open_prs and aged:
                 continue

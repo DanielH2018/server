@@ -11,7 +11,6 @@ import json
 import threading
 import time
 from collections.abc import Callable
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 from deploy_ui_lib.deploy_ui_changes import (
@@ -58,7 +57,6 @@ class ChangeView:
         out: `App._out`, which runs an argv in the repo and raises `Unavailable`.
         prs: `App.open_prs`, the cached open PR list.
         land_status: `App.land_status`, the cached `land.sh --status` read.
-        landing_index: `App._landing_index`, the landing logs the daemon may read by name.
         titles: the PR titles `App` has fetched.
         fetch_title: `App._pr_title`, which reads one PR's title and adds it to `titles`.
         gates: `App.gates`, the cached read of the deploy hold and what `prod` holds.
@@ -71,13 +69,12 @@ class ChangeView:
         out: Callable[..., str],
         prs: Callable[[], tuple[list[reads.PrRow], bool]],
         land_status: Callable[[], states.Status],
-        landing_index: Callable[[], dict[str, Path]],
         titles: dict[str, str],
         fetch_title: Callable[[str], str],
         gates: Callable[[], Gates],
         now: Callable[[], float],
     ) -> None:
-        self.cfg, self._out, self._prs, self._index = config, out, prs, landing_index
+        self.cfg, self._out, self._prs = config, out, prs
         self._status = land_status
         self._titles, self._fetch_title, self.now = titles, fetch_title, now
         self._gates = gates
@@ -87,8 +84,6 @@ class ChangeView:
         self._branch_prs: dict[str, str] = {}
         self._board_lock = threading.Lock()
         self._board_cache: tuple[float, Board] | None = None
-        # A landing log's (size, pr, next), so an unchanged log is not read again.
-        self._results: dict[str, tuple[int, str, str]] = {}
 
     def changes(self) -> dict:
         """The rows, the stage names in the pipeline's order, and why a source was not read.
@@ -104,10 +99,7 @@ class ChangeView:
             prs, prs_unavailable = None, str(exc)
         found = self._status()
         board = self._board()
-        hold = self._gates().hold
-        # `prod` holds every master commit that went green before the oldest one it lacks.
-        lag = hold.unpromoted_s if hold else None
-        promoted_before = None if lag is None else now - lag
+        prod = self._gates().prod(now)
 
         def rows_now() -> list:
             return change_rows(
@@ -115,11 +107,10 @@ class ChangeView:
                 found,
                 board.rows,
                 dict(self._branch_prs),
-                self._land_results(),
                 self._titles,
                 now,
                 self._left,
-                promoted_before,
+                prod,
             )
 
         rows = rows_now()
@@ -200,23 +191,3 @@ class ChangeView:
             )
             self._board_cache = (time.monotonic(), result)
             return result
-
-    def _land_results(self) -> dict[str, str]:
-        """Each PR's `next` action from the newest landing log the index holds for it."""
-        newest: dict[str, tuple[float, str]] = {}
-        index = self._index()
-        self._results = {n: m for n, m in self._results.items() if n in index}
-        for name, path in index.items():
-            try:
-                st = path.stat()
-                memo = self._results.get(name)
-                if memo is None or memo[0] != st.st_size:
-                    fields = reads.land_result(reads.read_log(path)[0])
-                    memo = (st.st_size, fields.get("pr", ""), fields.get("next", ""))
-                    self._results[name] = memo
-            except OSError:
-                continue
-            _, pr, next_action = memo
-            if pr and next_action and st.st_mtime > newest.get(pr, (0.0, ""))[0]:
-                newest[pr] = (st.st_mtime, next_action)
-        return {pr: n for pr, (_, n) in newest.items()}

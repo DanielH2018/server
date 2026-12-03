@@ -11,6 +11,7 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 
 from ci_verdict import WorkflowRun, ci_state
 
@@ -33,7 +34,7 @@ MASTER_CI = (
     "--limit",
     "1",
     "--json",
-    "status,conclusion,headSha,url",
+    "status,conclusion,headSha,url,updatedAt",
 )
 
 
@@ -88,16 +89,22 @@ class MasterCI:
         tone: how the page colours it: `ok`, `bad`, or `warn` while there is no verdict.
         sha: the first eight characters of the commit the run tested, or "".
         url: the run's page, or "".
+        green_at: the epoch second the run went green, or None while it is not green.
     """
 
     state: str
     tone: str
     sha: str
     url: str
+    green_at: float | None
 
     @classmethod
     def parse(cls, raw: str) -> "MasterCI":
-        """The run from `gh run list --json`; an empty list is `pending`, never green."""
+        """The run from `gh run list --json`; an empty list is `pending`, never green.
+
+        Raises:
+            ValueError: a green run's `updatedAt` is not an ISO 8601 time.
+        """
         runs = json.loads(raw)
         newest = WorkflowRun.parse(runs[0]) if runs else None
         state = ci_state(newest)
@@ -106,7 +113,34 @@ class MasterCI:
             tone=_CI_TONES.get(state, "warn"),
             sha=newest.head_sha[:8] if newest else "",
             url=newest.url if newest else "",
+            green_at=datetime.fromisoformat(runs[0]["updatedAt"]).timestamp()
+            if state == "green"
+            else None,
         )
+
+
+@dataclass(frozen=True)
+class Prod:
+    """Which green master commits `prod` holds, as one read of the gates says.
+
+    Attributes:
+        promoted_before: the epoch second before which every master commit that went green
+            is in `prod`, or None while the exporter's gauge cannot be read.
+        newest_green_at: the epoch second master's newest CI run went green, or None while
+            that run is not green or cannot be read.
+    """
+
+    promoted_before: float | None
+    newest_green_at: float | None
+
+    def holds_green_before(self, at: float) -> bool:
+        """Whether `prod` holds every master commit that went green before `at`."""
+        return self.promoted_before is not None and at < self.promoted_before
+
+    def holds_green_after(self, at: float) -> bool:
+        """Whether `prod` holds a master commit that went green after `at`."""
+        green = self.newest_green_at
+        return green is not None and at < green and self.holds_green_before(green)
 
 
 @dataclass(frozen=True)
@@ -117,6 +151,14 @@ class Gates:
     hold_unavailable: str
     master_ci: MasterCI | None
     master_ci_unavailable: str
+
+    def prod(self, now: float) -> Prod:
+        """What `prod` holds at `now`, from the exporter's gauge and master's newest run."""
+        lag = self.hold.unpromoted_s if self.hold else None
+        return Prod(
+            None if lag is None else now - lag,
+            self.master_ci.green_at if self.master_ci else None,
+        )
 
 
 def _attempt[T](read: Callable[[], T]) -> tuple[T | None, str]:

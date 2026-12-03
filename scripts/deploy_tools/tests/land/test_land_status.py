@@ -328,8 +328,11 @@ def test_every_verdict_has_a_hint_and_every_next_action_a_label_is_clean(lock_di
     assert set(NEXT_LABELS) == set(Next)
     found = _printed(lock_dir)
     assert found["verdicts"]["deferred"]["tone"] == "warn"
-    assert found["next"]["done"] == {"label": NEXT_LABELS[Next.DONE], "finished": True}
-    assert found["next"]["rerun"]["finished"] is False
+    assert found["next"]["done"]["label"] == NEXT_LABELS[Next.DONE]
+    assert found["next"]["done"]["finished"] and not found["next"]["rerun"]["finished"]
+    promoted = {n for n, action in found["next"].items() if action["promotion"]}
+    assert promoted == {"wait:landing-clear"}
+    assert found["regraded_by"] == {"unhealthy": "settled"}
 
 
 def test_turn_locks_name_the_serial_holder_and_count_the_slots_is_clean(lock_dir, hold):

@@ -148,7 +148,6 @@ class App:
             self._out,
             self.open_prs,
             self.land_status,
-            self._landing_index,
             self._pr_titles,
             self._pr_title,
             self.gates,

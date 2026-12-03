@@ -22,19 +22,17 @@ def test_board_reads_each_batch_from_its_host_and_blanks_a_host_that_times_out(
     run.answers_by_call = [
         ok(
             "--- board 1\nphase review\nphase_since 1700000000\n"
-            "result LAND-RESULT: verdict=pr-ci-red cause=- exit=1 pr=9 next=fix-and-rerun\n"
             "=== 1\nActiveState=active\nResult=success\nExecMainStatus=0\n--- stderr\n--- report\n"
         ),
         subprocess.TimeoutExpired("ssh", 30),
     ]
     assert main(["--manifest-root", str(tmp_path)], tools) == 0
     rows = {r["batch"]: r for r in json.loads(capsys.readouterr().out)}
-    read = ("state", "running", "phase", "phase_since", "next")
+    read = ("state", "running", "phase", "phase_since")
     assert {k: rows["1"][k] for k in read} == {
         "state": "running",
         "running": True,
         "phase": "review",
         "phase_since": 1700000000.0,
-        "next": "fix-and-rerun",
     }
     assert (rows["2"]["state"], rows["2"]["running"]) == ("unread", None)

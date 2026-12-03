@@ -10,8 +10,8 @@ panel and the Changes table share it.
 import json
 import threading
 import time
-from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from collections.abc import Callable, Mapping
+from dataclasses import asdict, dataclass, field
 
 from deploy_ui_lib.deploy_ui_reads import CheckoutLags, Unavailable
 
@@ -94,13 +94,23 @@ class Landing:
 
 @dataclass(frozen=True)
 class Ended:
-    """A landing that named its verdict, within the records' window."""
+    """A landing that named its verdict, within the records' window.
+
+    Attributes:
+        cause: the verdict's cause, or "".
+        tags: the landing's deploy tags.
+        next: the landing's `next` action, or "" for a record written before land_lib
+            recorded one.
+    """
 
     pr: str
     host: str
     state: str
     verdict: str
     since: float
+    cause: str
+    tags: frozenset[str]
+    next: str
 
     @classmethod
     def parse(cls, raw: dict) -> "Ended":
@@ -110,19 +120,25 @@ class Ended:
             state=str(raw["state"]),
             verdict=str(raw["verdict"]),
             since=float(raw["since"]),
+            cause=str(raw["cause"]),
+            tags=frozenset(str(t) for t in raw["tags"]),
+            next=str(raw["next"]),
         )
 
 
 @dataclass(frozen=True)
 class NextAction:
-    """A `next` action of `LAND-RESULT:`, in the page's words.
+    """A `next` action of a landing's record, in the page's words.
 
     Attributes:
         finished: whether the action needs nothing more.
+        promotion: whether a later promotion of a commit that went green after the landing
+            ended settles the action.
     """
 
     label: str
     finished: bool
+    promotion: bool
 
 
 @dataclass(frozen=True)
@@ -135,7 +151,11 @@ class Status:
         turn: the turn's locks as the verb prints them, or None when the read failed.
         stages: the pipeline's stages, each with its states and their labels.
         hints: each verdict's tone and next step.
-        next_actions: each `next` action of a `LAND-RESULT:` line.
+        next_actions: each `next` action a landing's record names.
+        promotion_causes: each cause of a landing whose one open action was the promotion of
+            its green merge commit.
+        regraded_by: each verdict a later landing of the same tags settles, to the verdict
+            that landing ends with.
     """
 
     landings: tuple[Landing, ...]
@@ -145,6 +165,8 @@ class Status:
     stages: list
     hints: dict[str, tuple[str, str]]
     next_actions: dict[str, NextAction]
+    promotion_causes: frozenset[str] = frozenset()
+    regraded_by: Mapping[str, str] = field(default_factory=dict)
     lagging: str = ""
 
     @classmethod
@@ -165,9 +187,13 @@ class Status:
                 for v, h in raw["verdicts"].items()
             },
             next_actions={
-                str(n): NextAction(str(a["label"]), bool(a["finished"]))
+                str(n): NextAction(
+                    str(a["label"]), bool(a["finished"]), bool(a["promotion"])
+                )
                 for n, a in raw["next"].items()
             },
+            promotion_causes=frozenset(str(c) for c in raw["promotion_causes"]),
+            regraded_by={str(v): str(by) for v, by in raw["regraded_by"].items()},
         )
 
     @classmethod

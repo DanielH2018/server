@@ -35,7 +35,13 @@ from pathlib import Path
 from deploy_tools.land_lib import line, next_grant, serial_lock, slots, turn
 from deploy_tools.land_lib.core import queue_machine
 from deploy_tools.land_lib.core.landing_state import State
-from deploy_tools.land_lib.outcome import HINTS, NEXT_LABELS, PROMOTION_CAUSES, Next
+from deploy_tools.land_lib.outcome import (
+    HINTS,
+    NEXT_LABELS,
+    PROMOTION_CAUSES,
+    REGRADED_BY,
+    Next,
+)
 from deploy_tools.land_lib.transitions import Progress
 
 # A record is a few hundred bytes; a larger file is not one.
@@ -554,10 +560,17 @@ class Hint:
 
 @dataclass(frozen=True)
 class NextAction:
-    """A `next` action's words, and whether it is finished, needing nothing more."""
+    """A `next` action's words, and whether it is finished, needing nothing more.
+
+    Attributes:
+        promotion: Whether the action waits only on master CI or DEPLOY_HOLD to clear, so
+            that a later promotion of a commit that went green after the landing ended
+            deploys its merge commit.
+    """
 
     label: str
     finished: bool
+    promotion: bool
 
 
 @dataclass(frozen=True)
@@ -573,6 +586,8 @@ class Status:
         promotion_causes: The causes, as an `ended` row names them, of a landing whose one
             open action is the promotion of its green merge commit (`outcome.PROMOTION_CAUSES`).
             A row whose cause is not listed, "" included, says nothing about promotion.
+        regraded_by: Each verdict that a later landing of the same tags settles, to the
+            verdict that landing ends with (`outcome.REGRADED_BY`).
     """
 
     landings: tuple[Landing, ...]
@@ -583,6 +598,7 @@ class Status:
     verdicts: dict[str, Hint]
     next: dict[str, NextAction]
     promotion_causes: tuple[str, ...]
+    regraded_by: dict[str, str]
 
 
 def read(lock_dir: Path, hostname: str, now: float) -> Status:
@@ -606,8 +622,12 @@ def read(lock_dir: Path, hostname: str, now: float) -> Status:
         ended=tuple(sorted(found.ended, key=lambda r: r.since, reverse=True)),
         stages=stages(),
         verdicts={v: Hint(*hint) for v, hint in HINTS.items()},
-        next={n: NextAction(text, n is Next.DONE) for n, text in NEXT_LABELS.items()},
+        next={
+            n: NextAction(text, n is Next.DONE, n is Next.WAIT_LANDING_CLEAR)
+            for n, text in NEXT_LABELS.items()
+        },
         promotion_causes=tuple(sorted(PROMOTION_CAUSES)),
+        regraded_by={str(v): str(by) for v, by in REGRADED_BY.items()},
     )
 
 
