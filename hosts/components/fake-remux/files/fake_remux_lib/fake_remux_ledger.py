@@ -7,7 +7,9 @@ list.
 Stdlib-only, and pure.
 """
 
+from collections.abc import Mapping
 from enum import StrEnum
+from typing import Any
 
 
 class State(StrEnum):
@@ -19,6 +21,10 @@ class State(StrEnum):
     IMPORTING = "importing"
     REPLACED = "replaced"
     HELD = "held"
+
+
+# str(episodeId) -> that fake's record.
+type Ledger = dict[str, dict[str, Any]]
 
 
 # A download exists for the episode, so it counts against the concurrency cap.
@@ -43,7 +49,7 @@ TRANSITIONS = {
 }
 
 
-def parse(raw):
+def parse(raw: Mapping[str, Mapping[str, Any]]) -> Ledger:
     """The ledger `raw` holds, each record's state a `State`.
 
     Raises:
@@ -60,7 +66,7 @@ def parse(raw):
     return out
 
 
-def move(ledger, ep, to, **changes):
+def move(ledger: Ledger, ep: str | int, to: State, **changes: object) -> Ledger:
     """A copy of `ledger` with the record for `ep` in state `to`, and `changes` applied to it.
 
     Raises:

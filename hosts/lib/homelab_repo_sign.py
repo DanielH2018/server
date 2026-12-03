@@ -95,7 +95,7 @@ class Refusal(Exception):
 class Failure(Exception):
     """A run that could not finish, with the reason a repeat is matched on."""
 
-    def __init__(self, reason: str, message: str):
+    def __init__(self, reason: str, message: str) -> None:
         super().__init__(message)
         self.reason = reason
 
@@ -150,7 +150,7 @@ class Signer:
     run: Callable[..., Any] = subprocess.run
     now: Callable[[], float] = time.time
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         self.repo = self.signer_dir / "repo"
         self.gnupg = self.signer_dir / "gnupg"
         self.refused = self.signer_dir / "refused"
