@@ -133,7 +133,7 @@ ROWS = (
         must_find=frozenset(
             {
                 "k8s/roles/configarr/templates/health-configmap.yaml.j2",
-                "k8s/roles/dri-device-plugin/templates/admission-reaper-cronjob.yaml.j2",
+                "k8s/roles/failed-pod-reaper/templates/cronjob.yaml.j2",
             }
         ),
     ),

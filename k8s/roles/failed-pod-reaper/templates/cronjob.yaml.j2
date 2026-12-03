@@ -1,19 +1,18 @@
 {% from 'container-resources.yml.j2' import job_container_resources with context %}
 {% from 'security-context.yml.j2' import job_hardened_security_context with context %}
 {#
-  Two CronJobs run files/dri_admission_reaper.py, which holds both rules and what they leave
+  Two CronJobs run files/failed_pod_reaper.py, which holds both rules and what they leave
   alone; this file schedules them.
 
-  `dri-admission-reaper`, in the workload namespace, deletes the ReplicaSet pods the kubelet
-  failed at a node shutdown or rejected at admission because this role's plugin had not
-  re-registered `devic.es/dri` yet. It runs there rather than beside the
-  DaemonSet in kube-system, because those pods are there and a Role grants only in its own
-  namespace. The namespace baseline fences ingress only, and the job takes no connection, so
+  `failed-pod-reaper`, in the workload namespace, deletes the ReplicaSet pods the kubelet
+  failed at a node shutdown or rejected at admission because dri-device-plugin had not
+  re-registered `devic.es/dri` yet. It runs there rather than beside the add-on sweep in
+  kube-system, because those pods are there and a Role grants only in its own namespace. The namespace baseline fences ingress only, and the job takes no connection, so
   it needs no `netpol_from` grant.
 
-  `addon-job-reaper`, in kube-system, deletes the same tombstones in every namespace the two
-  lists `dri_device_plugin_reaper_job_namespaces` and
-  `dri_device_plugin_reaper_tombstone_namespaces` name, and the Failed Job pods in the first.
+  `failed-pod-reaper-addons`, in kube-system, deletes the same tombstones in every namespace the two
+  lists `failed_pod_reaper_job_namespaces` and
+  `failed_pod_reaper_tombstone_namespaces` name, and the Failed Job pods in the first.
   # DECIDED: the add-on sweep runs as its own ServiceAccount in kube-system, not as the
   # workload namespace's reaper. Its grant reaches every pod in the namespaces both lists
   # name, and RBAC cannot narrow a delete by phase or owner. Only a principal that
@@ -29,8 +28,8 @@ metadata:
   name: {{ name }}
   namespace: {{ namespace }}
 data:
-  dri_admission_reaper.py: |
-{{ lookup('file', role_file('files/dri_admission_reaper.py')) | indent(4, true) }}
+  failed_pod_reaper.py: |
+{{ lookup('file', role_file('files/failed_pod_reaper.py')) | indent(4, true) }}
   flux_job_connect.py: |
 {{ lookup('file', repo_file('scripts/renderer/job_files/flux_job_connect.py')) | indent(4, true) }}
 ---
@@ -40,7 +39,7 @@ metadata:
   name: {{ name }}
   namespace: {{ namespace }}
 spec:
-  schedule: "{{ dri_device_plugin_reaper_schedule }}"
+  schedule: "{{ failed_pod_reaper_schedule }}"
   timeZone: Etc/UTC
   concurrencyPolicy: Forbid
   # A missed run is not made up: the next one lists the Failed pods again.
@@ -52,10 +51,10 @@ spec:
       labels:
         app: {{ name }}
     spec:
-      activeDeadlineSeconds: {{ dri_device_plugin_reaper_deadline_seconds }}
+      activeDeadlineSeconds: {{ failed_pod_reaper_deadline_seconds }}
       # No retry: the next run is one period away.
       backoffLimit: 0
-      ttlSecondsAfterFinished: {{ dri_device_plugin_reaper_job_ttl_seconds }}
+      ttlSecondsAfterFinished: {{ failed_pod_reaper_job_ttl_seconds }}
       template:
         metadata:
           labels:
@@ -77,9 +76,9 @@ spec:
           priorityClassName: homelab-best-effort
           containers:
             - name: {{ name }}
-              image: {{ dri_device_plugin_reaper_image }}
+              image: {{ failed_pod_reaper_image }}
               imagePullPolicy: IfNotPresent
-              command: ["python3", "/jobs/dri_admission_reaper.py"]
+              command: ["python3", "/jobs/failed_pod_reaper.py"]
               env:
 {% for key, value in env | dictsort %}
                 - name: {{ key }}
@@ -102,5 +101,5 @@ spec:
               configMap:
                 name: {{ name }}
 {% endmacro %}
-{{ reaper('dri-admission-reaper', k8s_namespace, {'REAPER_NAMESPACES': k8s_namespace}, {'netpol-baseline': 'enforced'}) }}
-{{ reaper('addon-job-reaper', 'kube-system', {'REAPER_NAMESPACES': dri_device_plugin_reaper_tombstone_namespaces | join(' '), 'REAPER_JOB_NAMESPACES': dri_device_plugin_reaper_job_namespaces | join(' ')}) }}
+{{ reaper('failed-pod-reaper', k8s_namespace, {'REAPER_NAMESPACES': k8s_namespace}, {'netpol-baseline': 'enforced'}) }}
+{{ reaper('failed-pod-reaper-addons', 'kube-system', {'REAPER_NAMESPACES': failed_pod_reaper_tombstone_namespaces | join(' '), 'REAPER_JOB_NAMESPACES': failed_pod_reaper_job_namespaces | join(' ')}) }}

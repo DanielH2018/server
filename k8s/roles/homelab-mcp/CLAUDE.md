@@ -74,6 +74,11 @@ routed tenant of the retired Docker edge.
 
 ## Notable
 
+- **Every tool is a plain `def`, and the MCP SDK runs each call in a worker thread.** mcp
+  2.x hands a sync tool to `anyio.to_thread.run_sync`, so a slow Prometheus, Loki or
+  Kubernetes read leaves the event loop serving other requests
+  (`k8s/roles/homelab-mcp/tests/test_tools_off_the_loop.py::test_a_tool_waits_on_its_backend_off_the_event_loop`).
+  A tool written as `async def` runs on the loop itself, so its body must not block.
 - `image_builder_context_files` (not `image_builder_context`) carries `app.py`,
   `safe_reads.py`, `k8s_reads.py` and `obs_api.py` verbatim into the build — they embed PromQL
   whose `{{...}}` braces a Jinja render would otherwise eat. The renderer reads the same list

@@ -39,7 +39,7 @@ from collections.abc import Mapping
 
 from validate.cluster_pins import Pin, Unjudged
 
-from deploy_tools import forge
+from deploy_tools import forge_state
 from deploy_tools.artifact_retention import LAST_GOOD_TAG
 from deploy_tools.land_lib.landing import BRANCH, Landing
 from deploy_tools.land_lib.outcome import say
@@ -52,7 +52,6 @@ GATE_SETS: Mapping[str, str] = {
 }
 STATUS_CONTEXT = "homelab/upgrade-gates"
 GATE_HOST = "daniel-box"
-NO_HOLD = "none"
 # GitHub refuses a commit status whose description is longer than this.
 DESCRIPTION_MAX = 140
 
@@ -74,15 +73,14 @@ def changed_pins(
 
 def hold_problem(value: str | None) -> str:
     """Why DEPLOY_HOLD's value refuses a pin bump, or "" when it reads `none`."""
-    if value == NO_HOLD:
+    hold = forge_state.parse_hold(value)
+    if hold.clear:
         return ""
-    if value is None:
-        return f"{forge.HOLD_VARIABLE} does not exist, which reads as an error, never as no hold"
-    if not value.strip():
-        return (
-            f"{forge.HOLD_VARIABLE} is empty, which reads as an error, never as no hold"
-        )
-    return f"{forge.HOLD_VARIABLE} holds {value!r}"
+    if hold.value is None:
+        return f"{forge_state.HOLD_VARIABLE} does not exist, which reads as an error, never as no hold"
+    if hold.reason is None:
+        return f"{forge_state.HOLD_VARIABLE} is empty, which reads as an error, never as no hold"
+    return f"{forge_state.HOLD_VARIABLE} holds {hold.reason!r}"
 
 
 def changes_in_range(
@@ -161,12 +159,13 @@ def land_rule(ln: Landing, pins: list[str]) -> None:
         hold = ln.tools.flux.pins.hold()
     except Unreadable as exc:
         ln.die(
-            f"could not read {forge.HOLD_VARIABLE}, so PR #{pr}'s bump waits: {exc}", 1
+            f"could not read {forge_state.HOLD_VARIABLE}, so PR #{pr}'s bump waits: {exc}",
+            1,
         )
     if problem := hold_problem(hold):
         ln.die(
             f"PR #{pr} bumps {' and '.join(pins)} and {problem}. A bump merges only while "
-            f"{forge.HOLD_VARIABLE} reads `{NO_HOLD}`; clearing a hold is the operator's",
+            f"{forge_state.HOLD_VARIABLE} reads `{forge_state.NO_HOLD}`; clearing a hold is the operator's",
             1,
         )
     try:
@@ -216,7 +215,7 @@ def land_rule(ln: Landing, pins: list[str]) -> None:
                 1,
             )
     say(
-        f"land rule: {forge.HOLD_VARIABLE} reads `{NO_HOLD}`, and "
+        f"land rule: {forge_state.HOLD_VARIABLE} reads `{forge_state.NO_HOLD}`, and "
         f"({LAST_GOOD_TAG} {last_good[:9]}, {BRANCH} tip] changes no pin this PR bumps"
     )
 

@@ -1,7 +1,7 @@
 """The GHCR half of `forge.py`: the OCI distribution reads `promote.py` makes of ghcr.io.
 
-`forge.py` re-exports `Registry`, `REGISTRY`, `ARTIFACT` and `MANIFEST_ACCEPT`, so a caller
-names them as `forge.<name>` and never imports this module. `Registry` moved here when
+`forge.py` re-exports `Registry`, so a caller names it as `forge.Registry` and never imports
+this module. The registry's names and URLs are `forge_state.py`'s. `Registry` moved here when
 `forge.py` reached its length cap and the check-runs reader needed room to page.
 """
 
@@ -19,17 +19,12 @@ from deploy_tools.forge_transport import (
     _error_codes,
     _json,
 )
-
-REGISTRY = "ghcr.io"
-ARTIFACT = "danielh2018/homelab-manifests"
-
-# Includes the index and Docker types so a HEAD returns the tag's digest rather than a 404.
-MANIFEST_ACCEPT = ", ".join(
-    (
-        "application/vnd.oci.image.manifest.v1+json",
-        "application/vnd.oci.image.index.v1+json",
-        "application/vnd.docker.distribution.manifest.v2+json",
-    )
+from deploy_tools.forge_state import (
+    ARTIFACT,
+    MANIFEST_ACCEPT,
+    REGISTRY,
+    manifest_url,
+    token_url,
 )
 
 _DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
@@ -63,10 +58,7 @@ class Registry:
     def _token(self) -> str:
         if self._bearer is not None:
             return self._bearer
-        url = (
-            f"https://{REGISTRY}/token?scope=repository:{self.repository}:pull"
-            f"&service={REGISTRY}"
-        )
+        url = token_url(self.repository)
         headers = {}
         if self._github_token:
             basic = base64.b64encode(f"token:{self._github_token}".encode()).decode()
@@ -102,8 +94,11 @@ class Registry:
         return response
 
     def _manifest_request(self, method: str, reference: str) -> Response:
-        url = f"https://{REGISTRY}/v2/{self.repository}/manifests/{reference}"
-        return self._request(method, url, {"Accept": MANIFEST_ACCEPT})
+        return self._request(
+            method,
+            manifest_url(reference, self.repository),
+            {"Accept": MANIFEST_ACCEPT},
+        )
 
     def manifest(self, reference: str) -> dict | None:
         """The manifest `reference` names, parsed, or None when the registry has no such tag.

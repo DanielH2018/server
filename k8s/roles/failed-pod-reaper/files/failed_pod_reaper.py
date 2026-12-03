@@ -10,15 +10,15 @@ the old pod stays beside it. The weekly reboot leaves one per running ReplicaSet
 namespace.
 
 After a node reboot the kubelet re-admits the pods already bound to it, and it can do that
-before this role's device plugin has re-registered `devic.es/dri`. A GPU pod admitted in that
-window ends `Failed` with reason `UnexpectedAdmissionError` ("Allocate failed due to no healthy
-devices present") or `OutOf<resource>`. Its ReplicaSet creates a replacement, which schedules
+before dri-device-plugin has re-registered `devic.es/dri`. A GPU pod admitted in that window
+ends `Failed` with reason `UnexpectedAdmissionError` ("Allocate failed due to no healthy devices
+present") or `OutOf<resource>`. Its ReplicaSet creates a replacement, which schedules
 once the plugin is back, but nothing deletes the rejected pod: the kube-controller-manager's
 `terminated-pod-gc-threshold` is 12500 pods, so the tombstone stays Failed and dashboards list
 it as Down.
 
-The `dri-admission-reaper` CronJob runs this in the workload namespace, and the
-`addon-job-reaper` CronJob runs it in kube-system against the other namespaces. A pod is a
+The `failed-pod-reaper` CronJob runs this in the workload namespace, and the
+`failed-pod-reaper-addons` CronJob runs it in kube-system against the other namespaces. A pod is a
 tombstone, and is deleted in every namespace this reaps, only when all three hold:
 
 - its phase is `Failed`;
@@ -47,13 +47,13 @@ Each delete carries a `uid` precondition, so a pod recreated under the same name
 left alone. A 404 means another actor deleted it first, which is fine.
 
 It talks to the API server with the pod's ServiceAccount token, which may `list` and `delete`
-pods in each namespace it reaps (`templates/admission-reaper-rbac.yaml.j2`), and the API server's CA
+pods in each namespace it reaps (`templates/rbac.yaml.j2`), and the API server's CA
 reaches `urlopen` through `SSL_CERT_FILE`, which the CronJob sets. Every connection goes
 through `flux_job_connect`.
 
 Usage:
 
-    python3 /jobs/dri_admission_reaper.py
+    python3 /jobs/failed_pod_reaper.py
 
 `REAPER_NAMESPACES` names the namespaces reaped for tombstones only, and
 `REAPER_JOB_NAMESPACES` names the add-on namespaces reaped for tombstones and Failed Job pods,
@@ -226,7 +226,7 @@ def main(
         try:
             reap(kube, namespace, rule)
         except Failed as err:
-            print(f"dri-admission-reaper: {err}", file=sys.stderr)
+            print(f"failed-pod-reaper: {err}", file=sys.stderr)
             code = 1
     return code
 
@@ -240,11 +240,9 @@ def reap(kube: Kube, namespace: str, rule: Callable[[Mapping], bool]) -> None:
             deleted += 1
             meta, status = pod["metadata"], pod["status"]
             reason = status.get("reason") or "no reason"
-            print(
-                f"dri-admission-reaper: deleted {namespace}/{meta['name']} ({reason})"
-            )
+            print(f"failed-pod-reaper: deleted {namespace}/{meta['name']} ({reason})")
     print(
-        f"dri-admission-reaper: deleted {deleted} of {len(pods)} Failed pods in {namespace}"
+        f"failed-pod-reaper: deleted {deleted} of {len(pods)} Failed pods in {namespace}"
     )
 
 

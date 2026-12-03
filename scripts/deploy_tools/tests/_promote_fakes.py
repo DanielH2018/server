@@ -19,6 +19,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from deploy_tools import forge
+from deploy_tools import forge_state
 from deploy_tools import promote
 from deploy_tools.promote_lib import reboot_window
 
@@ -122,7 +123,7 @@ class FakeTransport:
     def __call__(self, method, url, headers):
         self.requests.append((method, url))
         parts = urlsplit(url)
-        if parts.netloc == forge.REGISTRY:
+        if parts.netloc == forge_state.REGISTRY:
             return self._registry(method, parts.path)
         match = re.fullmatch(r"/repos/[^/]+/[^/]+/commits/(\w+)/check-runs", parts.path)
         if parts.netloc == "api.github.com" and match:
@@ -217,7 +218,7 @@ class FakeTransport:
         return [
             (method, urlsplit(url).path)
             for method, url in self.requests
-            if urlsplit(url).netloc == forge.REGISTRY
+            if urlsplit(url).netloc == forge_state.REGISTRY
         ]
 
 
@@ -394,7 +395,7 @@ class World:
         """Point `prod` at `sha`, annotated with `revision` when given, holding `files`."""
         self.transport.tags["prod"] = digest_of(sha)
         value = f"master@sha1:{sha}" if revision is None else revision
-        annotations = {promote.REVISION_ANNOTATION: value} if value else {}
+        annotations = {forge_state.REVISION_ANNOTATION: value} if value else {}
         self.transport.manifests["prod"] = {"annotations": annotations}
         if files is not None or digest_of(sha) not in self.transport.manifests:
             self.store(digest_of(sha), files)
@@ -403,7 +404,7 @@ class World:
         """Point `last-good` at `sha-<sha>`'s digest, its manifest annotated with `sha`."""
         self.transport.tags["last-good"] = digest_of(sha)
         self.transport.manifests["last-good"] = {
-            "annotations": {promote.REVISION_ANNOTATION: f"master@sha1:{sha}"}
+            "annotations": {forge_state.REVISION_ANNOTATION: f"master@sha1:{sha}"}
         }
 
     def clients(self, registry: forge.Registry | None = None) -> forge.Forge:

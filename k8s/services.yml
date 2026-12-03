@@ -98,6 +98,7 @@ containers_list:
     # The only access control: the UI has no login.
     auth_tier: two_factor  # the UI deletes volumes and their backup chain
   - name: dri-device-plugin
+  - name: failed-pod-reaper
   - name: media-volume
   - name: sonarr
     weekly_backup_claims: {sonarr-config: 6}  # Sat

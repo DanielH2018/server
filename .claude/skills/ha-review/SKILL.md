@@ -65,8 +65,13 @@ and live state via `scripts/diagnostics/probe.py ha …` (mind the recorder-stal
 `skeptic` pins no `model`, so set it per dispatch, at least the tier of the reviewer that raised the
 finding — the HA reviewer runs opus, so its Highs get `model: opus`. Verdicts: **CONFIRMED**
 (refutation failed), **REFUTED** (cite the disproving evidence), **UNCERTAIN**. Refuted findings drop
-to a one-line "refuted in verification" appendix; UNCERTAIN ones stay but are marked unverified.
+to the one-line "refuted or settled" appendix; UNCERTAIN ones stay but are marked unverified.
 Lows skip verification.
+
+**A finding that re-raises a settled decision goes in the same appendix**, one line each, naming
+the ruling, the `# DECIDED:` marker or the check that settles it. It is not refuted, but the
+appendix is still its only place in the report: never the findings, never a verification table,
+and never left out, because the appendix is how the operator sees it was raised and cleared.
 
 ## 5. Report
 Your final message is the whole report, written out in full: the invoking session receives only
@@ -79,7 +84,7 @@ deferred (don't-re-flag) outcomes, as the text a `review-<date>-state` memory wo
 memory is the established pattern that keeps the next review high-signal. Do not write it
 yourself. The invoking session offers it to the operator and writes it on a yes.
 
-Done when the final message holds every finding, the refuted appendix, the top-priorities
+Done when the final message holds every finding, the "refuted or settled" appendix, the top-priorities
 shortlist and the proposed memory section.
 
 ## Notes
