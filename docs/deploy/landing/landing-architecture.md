@@ -508,7 +508,10 @@ every one after every step.
   concurrent jobs, and serial-last, which orders a serial PR behind every other landing in
   the line. Each landing carries the `Kind` its line into `queued` names, so a holder stacks
   no serial draft, and the replay asks `schedule` for each holder's merge to decide a serial
-  PR's yield to the line. Each row reports the total turn
+  PR's yield to the line. A serial landing takes the replay's serial lock with the turn and
+  holds it past its merge for as long as its record ran to its verdict, and a holder whose
+  merge that lock bars gives the turn back until it frees. A landing that hands off reads as one landing with the fresh
+  checkout's landing that continues it (`sim/records.py`). Each row reports the total turn
   wait and its percentiles, the percentiles of each landing's time from its first ask to its
   merge, the merges an hour, the peak of concurrent CI jobs and the poll gap. The time to the
   merge is the figure to compare. A policy that only lets a landing take the turn sooner, as
@@ -843,9 +846,9 @@ exercise. Order is middle-out: the contract and the model first, then the code b
       ledger held no wait for a landing that handed its turn over, so the transition
       records' total for the window is 13830 s. Since
       [#10735](https://github.com/DanielH2018/server/issues/10735) the fresh checkout's
-      landing starts its `turn_wait` at its parent's (`fresh.LEDGER_ENV`). The replay
-      still pairs that line with no landing, so a hand-over counts on neither side of its
-      check ([#10861](https://github.com/DanielH2018/server/issues/10861)).
+      landing starts its `turn_wait` at its parent's (`fresh.LEDGER_ENV`), and since
+      [#10861](https://github.com/DanielH2018/server/issues/10861) the replay pairs that
+      line with the landing that handed off.
     - In that window, batches of 4 replay as batches of 6 do, because almost no holder
       stacked a draft that day.
     - The median time from a first ask to a merge is 541 s under `tickets-6`, and pushed
