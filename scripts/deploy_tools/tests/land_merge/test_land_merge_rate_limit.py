@@ -242,3 +242,12 @@ def test_a_landing_that_steps_out_for_a_rate_limit_records_the_quota_and_seconds
     land_in_turn(ln)
     records = [json.loads(c[1][1]) for c in calls if c[0] == "record"]
     assert [r["reason"] for r in records if r["state"] == "yielded"] == [reason]
+
+
+def test_a_read_refused_inside_the_turn_records_the_seconds_of_its_wait(landing):
+    ln, calls = turn_landing(landing, compare=[SECONDARY_LIMIT, []])
+    land_in_turn(ln)
+    records = [json.loads(c[1][1]) for c in calls if c[0] == "record"]
+    assert [r["reason"] for r in records if r["state"] == "yielded"] == [
+        f"to wait out GitHub's secondary rate limit for {gh_rate_limit.SECONDARY_WAIT_S}s"
+    ]

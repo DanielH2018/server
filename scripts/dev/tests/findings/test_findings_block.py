@@ -64,7 +64,7 @@ def test_a_blocker_in_another_repository_is_spelled_with_its_slug():
 
 
 def test_an_open_blocker_still_withholds_once_the_date_has_passed():
-    issue = typed(blocked(1, _blocker(2), labels=["not-before:2026-11-01"]))
+    issue = typed({**blocked(1, _blocker(2)), "fields": {"Not Before": "2026-11-01"}})
     assert pickable([issue], live_claims=set(), pr_refs=set(), today=TODAY) == []
 
 

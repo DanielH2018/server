@@ -1,7 +1,7 @@
 """The crowdsec-jobs sidecar's modules and cscli, run inside the pinned images with `docker run`.
 
 The other tests run the modules under the repo's interpreter. These run them where the pod
-does: in `crowdsec_k8s_jobs_image`, with the rendered ConfigMap mounted read-only at `/jobs`,
+does: in `crowdsec_k8s_jobs_image`, with the rendered `/jobs` volume mounted read-only,
 the root filesystem read-only, and every capability dropped, as `templates/deployment.yaml.j2`
 runs the sidecar. The AppSec verify and the home allowlist run end to end against stub `cscli`
 and `kubectl` binaries, and the home-ips discovery answers `--help` under the same confinement
@@ -40,6 +40,7 @@ import pytest
 from _helpers import K8S_ROLES
 from lib.proc_testing import write_exec
 from lib.estate import shared_vars
+from _jobs_layout import write_jobs_dir
 from _k8s_render import render_role_template
 from lib import yaml_fast
 
@@ -125,15 +126,10 @@ def _run_in_jobs_image(
 
 @pytest.fixture
 def jobs(tmp_path):
-    """The `/jobs` directory as the kubelet writes it from the rendered ConfigMap."""
-    [configmap] = yaml_fast.safe_load_all(
-        render_role_template("crowdsec", "jobs-configmap.yaml.j2")
-    )
+    """The `/jobs` directory as the kubelet writes it from the rendered volume."""
     root = tmp_path / "jobs"
     root.mkdir()
-    for key, text in configmap["data"].items():
-        (root / key).write_text(text)
-    return root
+    return write_jobs_dir(root)
 
 
 @pytest.mark.image

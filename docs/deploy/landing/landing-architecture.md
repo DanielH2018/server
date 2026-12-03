@@ -385,9 +385,12 @@ overlaps the holder's run and merges. This is the pipelining of slice 7.
   master's tip holds the tree the run was stacked on: every PR ahead merged, and nothing
   else did. The batch then merges on that master commit as any batch does. A red batch
   ahead, a member of it that did not merge, and a merge from outside the turn each leave
-  another tree. The landing then deletes the run's branch and forms its batch on the
-  master of its turn. A run with members is also dropped when the landing's code lags
-  master, so a member still merges under the code that admitted it.
+  another tree. The landing then cancels the run's CI runs, deletes its branch and forms
+  its batch on the master of its turn. A run with members is also dropped when the
+  landing's code lags master, so a member still merges under the code that admitted it.
+  A landing that goes on without the turn cancels the run the same way. A kept run is
+  never cancelled: `await_ci` can read it green while its gate job is still queued, and
+  that job writes the members' tested-tree records.
 - **A stale tip costs a run, never a merge.** A holder that dies leaves its record behind
   until the next holder takes the turn. A run stacked on it fails the `Keep` rule.
 

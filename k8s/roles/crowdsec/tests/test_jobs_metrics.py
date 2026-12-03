@@ -1,20 +1,17 @@
 """The crowdsec-jobs sidecar exports each job's verdict, and the rules read it.
 
-`files/jobs_metrics.py` serves `homelab_check_*` gauges for the three jobs that export a verdict
-(M6 batch B6b). The first tests drive the exposition and `run_job`'s export. The rest hold the
-three places that must agree on the port and on the job tags: the scrape job, the pod and the
-NetworkPolicy, and the rules' `check` literals.
+`scripts/lib/check_exporter.py` serves `homelab_check_*` gauges for the three jobs that export a
+verdict (M6 batch B6b). The first tests drive the sidecar's exposition and `run_job`'s export.
+The rest hold the three places that must agree on the port and on the job tags: the scrape job,
+the pod and the NetworkPolicy, and the rules' `check` literals.
 
 Run: uv run pytest k8s/roles/crowdsec/tests/test_jobs_metrics.py
 """
 
 import re
 import subprocess
-import urllib.error
-import urllib.request
 
 import crowdsec_jobs as cj
-import jobs_metrics
 import pytest
 from _helpers import K8S_ROLES
 from _k8s_render import render_role_template
@@ -54,27 +51,6 @@ def test_a_deadline_is_three_periods_of_its_job():
     )
 
 
-def test_before_a_first_run_the_timestamp_is_the_start_and_there_is_no_verdict():
-    exposition = jobs_metrics.Exposition({"job-a": 900}, started=1000.0)
-    assert _samples(exposition.body()) == {
-        'homelab_check_last_run_timestamp_seconds{check="job-a"}': 1000.0,
-        'homelab_check_deadline_seconds{check="job-a"}': 900.0,
-    }
-
-
-def test_a_run_replaces_its_jobs_row_in_place():
-    exposition = jobs_metrics.Exposition({"job-a": 900, "job-b": 900}, started=1000.0)
-    exposition.record("job-a", False, 1500.0)
-    exposition.record("job-a", True, 1800.0)
-    exposition.record("job-b", False, 1700.0)
-    exposition.record("not-covered", True, 1900.0)
-    samples = _samples(exposition.body())
-    assert samples['homelab_check_success{check="job-a"}'] == 1.0
-    assert samples['homelab_check_last_run_timestamp_seconds{check="job-a"}'] == 1800.0
-    assert samples['homelab_check_success{check="job-b"}'] == 0.0
-    assert not [k for k in samples if "not-covered" in k]
-
-
 def _run(job_tag: str, returncode: int) -> list[tuple]:
 
     recorded = []
@@ -94,22 +70,6 @@ def test_a_failed_run_exports_zero_and_a_clean_run_exports_one():
 
 def test_a_job_that_does_not_export_exports_nothing():
     assert _run("crowdsec-bouncer-prune", 1) == []
-
-
-def test_the_server_answers_get_metrics_and_nothing_else():
-    exposition = jobs_metrics.Exposition({"job-a": 900}, started=1000.0)
-    server = exposition.serve(0)
-    try:
-        base = f"http://127.0.0.1:{server.server_address[1]}"
-        with urllib.request.urlopen(base + "/metrics") as reply:
-            assert b"homelab_check_deadline_seconds" in reply.read()
-        with pytest.raises(urllib.error.HTTPError) as err:
-            urllib.request.urlopen(base + "/other")
-        assert err.value.code == 404
-        err.value.close()
-    finally:
-        server.shutdown()
-        server.server_close()
 
 
 @pytest.fixture(scope="module")

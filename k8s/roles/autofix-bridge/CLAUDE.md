@@ -103,7 +103,7 @@ here must satisfy this summary.
 - **The cycle's verdict is exported** (M6 batch B7). `files/autofix.py` serves
   `homelab_check_success`, `homelab_check_last_run_timestamp_seconds` and
   `homelab_check_deadline_seconds`, labelled `check="arr-autoblock"`, on
-  `CHECK_EXPORTER_PORT` through crowdsec's `jobs_metrics.py`. The `autofix-bridge` item on this
+  `CHECK_EXPORTER_PORT` through the shared `scripts/lib/check_exporter.py`. The `autofix-bridge` item on this
   role's `containers_list` entry renders the scrape job, the Service in
   `templates/service.yaml.j2` and the container port. A cycle that raises records 0. The `pods` rule group (`ArrAutoBlockFailing`,
   `AutofixBridgeDown`, `AutofixBridgeStale`) reads it and pages since B7's Cutover-1b.
@@ -120,11 +120,12 @@ here must satisfy this summary.
 ## Editing & testing
 
 - Sidecar: `files/autofix.py`, mounted from a ConfigMap along with monitor-bridge's
-  `bridge/common.py` and crowdsec's `jobs_metrics.py`, the check exporter
-  (`defaults/main.yml`'s `autofix_bridge_modules` names all three). **Never fork a second copy of any of them here** —
-  edit the owning role's. `templates/script-configmap.yaml.j2` embeds
-  every module into the rendered ConfigMap `autofix-bridge-script`, so an edit to any of the
-  three changes this role's render, and an edit to `jobs_metrics.py` rolls the crowdsec pod too. The renderer's restart annotation (`RESTART_ANNOTATION` in
+  `bridge/common.py` and `scripts/lib/check_exporter.py`, the check exporter, at
+  `lib/check_exporter.py` (`defaults/main.yml`'s `autofix_bridge_modules` names all three).
+  **Never fork a second copy of either shared module here**; edit it where it lives.
+  `templates/script-configmap.yaml.j2` embeds every module into the rendered ConfigMap
+  `autofix-bridge-script`, so an edit to any of the three changes this role's render, and an
+  edit to `check_exporter.py` rolls the crowdsec and monitor-bridge pods too. The renderer's restart annotation (`RESTART_ANNOTATION` in
   `scripts/renderer/renderer_lib/restart.py`) hashes the ConfigMap into the pod template. `scripts/renderer/tests/manifests/test_renderer_autofix_bridge_script.py` holds both the
   embed and the checksum.
 - Manifests: `templates/deployment.yaml.j2`, which carries every setting as an `env` value,

@@ -75,6 +75,7 @@ def test_arm_merge_dies_on_a_closed_pr(landing):
     with pytest.raises(Outcome) as exc:
         merge.arm_merge(ln)
     assert exc.value.rc == 1 and "closed without merging" in exc.value.error
+    assert ln.ledger.cause == "pr-closed"
 
 
 def _by(login: str) -> dict:
@@ -253,6 +254,9 @@ def test_only_a_settled_conflict_ends_the_wait(landing, states, verdict):
     assert exc.value.verdict == verdict
     if verdict == "refused":
         assert "closed without merging" in exc.value.error
+        assert ln.ledger.cause == "pr-closed"
+    else:
+        assert ln.ledger.cause == ""
 
 
 def test_a_red_pr_ci_ends_the_wait(landing):

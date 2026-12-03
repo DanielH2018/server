@@ -17,6 +17,10 @@
   needs `substituteFrom` and the `cluster-vars` edge for a value `sonarr` already applies.
   `sonarr-verify` starts only once `sonarr` is applied and Ready, so the Secret exists.
   k8s/roles/sonarr/tests/test_sonarr_verify.py fails if that Secret or key goes away.
+
+  DECIDED: janitorr's read contract is checked here, not in `janitorr-verify`. This Job already
+  re-runs on every sonarr bump and holds sonarr's key; `janitorr-verify` runs only when janitorr
+  rolls. A failure holds the revision either way, because the revision changes sonarr.
 #}
 {% from 'digest-job.yml.j2' import digest_job with context %}
 {% set script = 'sonarr_verify.py' %}

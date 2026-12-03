@@ -86,6 +86,11 @@ class Cause(StrEnum):
     `master-moved` rides beside a `refused` with exit 1 from a landing a fresh checkout ran
     (`fresh.CHILD_ENV`), when master moved past its landing code again before the merge.
     Nothing merged, and the same command re-runs from a newer checkout.
+
+    `needs-approval` rides beside a `refused` from the landing policy when the PR needs the
+    operator's approval and the approver's latest review does not approve its head.
+    `pr-closed` rides beside a `refused` for a PR closed without merging. Both describe the
+    PR, not the pipeline.
     """
 
     TAG_MISS = "tag-miss"
@@ -98,6 +103,8 @@ class Cause(StrEnum):
     UPDATER_NOT_DUE = "updater-not-due"
     OWN_RED = "own-red"
     MASTER_MOVED = "master-moved"
+    NEEDS_APPROVAL = "needs-approval"
+    PR_CLOSED = "pr-closed"
     INVALID = "invalid-cause"
 
 
@@ -266,6 +273,7 @@ NEXT: dict[tuple[str, str | int | None], Next] = {
     (Verdict.REFUSED, LAND_GAVE_UP): Next.RERUN,
     (Verdict.REFUSED, Cause.LANDING_LIVE): Next.FOLLOW_LAND,
     (Verdict.REFUSED, Cause.MASTER_MOVED): Next.RERUN,
+    (Verdict.REFUSED, Cause.NEEDS_APPROVAL): Next.OPERATOR,
     (Verdict.HANDOFF_TIMEOUT, None): Next.RERUN,
     (Verdict.UNBUILT, None): Next.FIX_BUILDER_AND_RERUN,
 }

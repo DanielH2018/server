@@ -153,8 +153,8 @@ pythonpath = [
   "k8s/roles/game-stats/files",
   "hosts/components/deploy-ui/files",
   "k8s/roles/monitor-bridge/files",
-  # Without this, `from jobs_metrics import ...` in autofix.py resolves only when a crowdsec test
-  # collected first.
+  # tests/services/crowdsec imports crowdsec_verify.py by bare name, which otherwise resolves only
+  # when a crowdsec role test collected first.
   "k8s/roles/crowdsec/files",
   # vault-mcp's image ships homelab-mcp's safe_reads.py beside vault_server.py, so its tests
   # import it from here.

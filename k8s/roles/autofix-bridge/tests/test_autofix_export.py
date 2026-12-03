@@ -1,6 +1,6 @@
 """autofix-bridge exports each cycle's verdict (M6 batch B7).
 
-`autofix.py` records the verdict to crowdsec's `jobs_metrics` exposition, the only place it
+`autofix.py` records the verdict to the shared `lib.check_exporter` exposition, the only place it
 leaves the pod since Cutover-2 stopped the Kuma push. A cycle that raises records 0. These tests
 pass recorders through the seams `start_exporter`, `cycle_verdict` and `report_cycle` expose, so
 no port is bound and no first-party module is patched.
@@ -83,7 +83,9 @@ def test_port_zero_starts_no_exporter():
 
 
 def test_the_real_exposition_carries_the_series_the_rules_select():
-    exposition = autofix.jobs_metrics.Exposition({"arr-autoblock": 900}, started=100.0)
+    exposition = autofix.check_exporter.Exposition(
+        {"arr-autoblock": 900}, started=100.0
+    )
     exposition.record("arr-autoblock", False, 400.0)
     body = exposition.body().decode()
     assert 'homelab_check_success{check="arr-autoblock"} 0.0' in body

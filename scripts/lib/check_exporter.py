@@ -1,19 +1,37 @@
-"""The crowdsec-jobs sidecar's check exporter: each job's verdict, served as gauges.
+"""The `homelab_check_*` series every check verdict reaches Prometheus as, and a pod exporter for them.
 
-`crowdsec_jobs.py` records one verdict per run of each job but the prune, and this module
-serves them on `/metrics`. It is M6's pod exporter
-(docs/archive/monitoring/m6-retire-kuma.md, *B6b*), and it uses the same series
-names as monitor-bridge's check exporter (`verdict_export.py`), so one rule shape reads both:
+A check's verdict is three gauges, labelled `check="<tag>"`. This module owns their names and
+HELP text:
 
-- `homelab_check_success{check="<tag>"}` is 1 when the job's latest run exited 0 and 0 when it
-  did not. The series appears with the job's first run.
-- `homelab_check_last_run_timestamp_seconds{check="<tag>"}` is when that run ended. Before the
-  first run it is the time the exporter started. A restart therefore does not read as a stale
-  job, and a job that never runs still ages past its deadline.
-- `homelab_check_deadline_seconds{check="<tag>"}` is how old that timestamp may grow: three
-  periods of the job.
+- `homelab_check_success` is 1 when the check's latest verdict was up and 0 when it was down.
+- `homelab_check_last_run_timestamp_seconds` is when that verdict was taken.
+- `homelab_check_deadline_seconds` is how old that timestamp may grow before the check is stale.
+  A periodic check sets it to `DEADLINE_PERIODS` of its period.
 
-The stdlib only, because the sidecar runs the repo's pinned python image with no packages.
+Four transports carry the series, and each stays:
+
+1. `Exposition` below, an HTTP `/metrics` listener for a pod that runs periodic jobs. The
+   crowdsec-jobs sidecar (`k8s/roles/crowdsec/files/crowdsec_jobs.py`) and autofix-bridge
+   (`k8s/roles/autofix-bridge/files/autofix.py`) serve it, and each pod mounts this file at
+   `lib/check_exporter.py`.
+2. monitor-bridge's `k8s/roles/monitor-bridge/files/verdict_export.py`, which serves one row per
+   check-table entry on `deploy_pipeline.Exposition`'s listener and imports the series from here.
+3. Annotations on a ConfigMap, which kube-state-metrics exports as `kube_configmap_annotations`.
+   pi-peer-backup's `pull-pi-peers.sh` writes `homelab/check-verdict` that way, and the `pods`
+   rule group reads the label rather than these series.
+4. Host textfiles, which node-exporter's textfile collector reads. `hosts/lib/host_lib.py:
+   write_check_textfile` and `hosts/components/check-lib/files/homelab-check-lib.sh` write
+   them. Those ship to hosts that do not carry this module, so they restate the names and the
+   HELP text, and `k8s/roles/node-exporter/tests/test_iscsi_sessions.py` holds every textfile
+   producer's HELP text equal.
+
+The stdlib only, because the pods run the repo's pinned python image with no packages.
+
+Typical usage example:
+
+    exposition = check_exporter.Exposition({"job-a": 300 * check_exporter.DEADLINE_PERIODS})
+    exposition.serve(port)
+    exposition.record("job-a", ok=True, now=time.time())
 """
 
 import threading
@@ -26,20 +44,25 @@ DEADLINE_PERIODS = 3
 
 SUCCESS = (
     "homelab_check_success",
-    "1 when the job's latest run exited 0, 0 when it did not.",
+    "1 when the check's last verdict was up, 0 when down.",
 )
 TIMESTAMP = (
     "homelab_check_last_run_timestamp_seconds",
-    "Unix time the job's latest run ended, or the exporter's start before the first run.",
+    "Unix time the check's last verdict was taken.",
 )
 DEADLINE = (
     "homelab_check_deadline_seconds",
-    "Seconds the job's timestamp may age before it is stale.",
+    "Longest legitimate gap between two of the check's writes.",
 )
 
 
 class Exposition:
-    """The scrape body for the jobs' verdicts. A run replaces its job's row in place."""
+    """The scrape body for periodic jobs' verdicts. A run replaces its job's row in place.
+
+    Before a job's first run its timestamp is the exporter's start and it has no success
+    series, so a restart does not read as a stale job and a job that never runs still ages
+    past its deadline.
+    """
 
     def __init__(
         self, deadlines: Mapping[str, float], started: float | None = None

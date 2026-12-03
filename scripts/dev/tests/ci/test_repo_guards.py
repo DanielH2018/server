@@ -40,26 +40,73 @@ def test_a_new_ratchet_hook_file_becomes_a_guard_unless_a_listed_directory_holds
     assert guards[: len(repo_guards.LISTED)] == repo_guards.LISTED
 
 
+def fake_run(pytest=0, gate=0, pyright=0, merge_base=0, calls=None):
+    """A `run` that answers each step of `run_guards` with the given exit code."""
+
+    def run(argv, **kwargs):
+        if calls is not None:
+            calls.append((argv, kwargs))
+        if argv[:2] == ["git", "merge-base"]:
+            return subprocess.CompletedProcess(argv, merge_base, "abc123\n", "")
+        code = (
+            pytest
+            if "pytest" in argv
+            else gate
+            if any(a.endswith("render_diff_gates.py") for a in argv)
+            else pyright
+        )
+        return subprocess.CompletedProcess(argv, code)
+
+    return run
+
+
 @pytest.mark.parametrize("code", [0, 1])
 def test_a_run_names_every_guard_and_returns_pytests_exit_code(code):
     calls = []
-
-    def run(argv, **kwargs):
-        calls.append((argv, kwargs))
-        return subprocess.CompletedProcess(argv, code)
-
-    assert repo_guards.run_guards(run, lambda: "") == code
+    assert (
+        repo_guards.run_guards(fake_run(pytest=code, calls=calls), lambda: "") == code
+    )
     argv, kwargs = calls[0]
     assert argv[1:3] == ["-m", "pytest"]
     assert set(repo_guards.GUARDS) <= set(argv)
     assert kwargs["cwd"] == REPO
 
 
-def test_the_advice_follows_the_guards_and_changes_no_exit_code(capsys):
-    def run(argv, **kwargs):
-        return subprocess.CompletedProcess(argv, 0)
+def test_the_ci_checks_judge_the_branch_from_its_merge_base():
+    calls = []
+    assert repo_guards.run_guards(fake_run(calls=calls), lambda: "") == 0
+    argvs = [argv for argv, _ in calls]
+    assert ["git", "merge-base", "origin/master", "HEAD"] in argvs
+    gate = next(a for a in argvs if a[1].endswith("render_diff_gates.py"))
+    assert gate[2:] == ["--base", "abc123"]
+    assert any(a[1:3] == ["-m", "pyright"] for a in argvs)
 
-    assert repo_guards.run_guards(run, lambda: "facts notice: 1 to re-read.") == 0
+
+@pytest.mark.parametrize(
+    ("step", "line"),
+    [
+        ({"gate": 1}, "render-diff gate failed (exit 1)"),
+        ({"gate": 2}, "render-diff gate failed (exit 2)"),
+        ({"pyright": 1}, "pyright failed (exit 1)"),
+        (
+            {"merge_base": 128},
+            "CI checks not run: no merge base with origin/master; is it fetched?",
+        ),
+    ],
+)
+def test_a_failed_ci_check_is_flagged_while_the_guards_pass(step, line, capsys):
+    assert repo_guards.run_guards(fake_run(**step), lambda: "") == 1
+    assert capsys.readouterr().out == f"{line}\n"
+
+
+def test_the_guards_code_wins_over_a_passing_ci_check():
+    assert repo_guards.run_guards(fake_run(pytest=2), lambda: "") == 2
+
+
+def test_the_advice_follows_the_guards_and_changes_no_exit_code(capsys):
+    assert (
+        repo_guards.run_guards(fake_run(), lambda: "facts notice: 1 to re-read.") == 0
+    )
     assert capsys.readouterr().out == "facts notice: 1 to re-read.\n"
 
 
