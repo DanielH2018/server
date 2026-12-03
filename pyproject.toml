@@ -398,6 +398,8 @@ ignore_names = [
   "base_error", "ci_rerun_jobs",
   # A deploy-ui ChangeRow field serialised with asdict() into /api/changes.
   "in_state_s",
+  # A `land.sh --status` field serialised with asdict(), which only the deploy UI reads.
+  "turn_held",
   # A Batch field the run manifest records for whoever reads the file; no code reads it back.
   "excused_paths",
   # Read by test_host_census.py and named in docs/deploy/host-packages.md.
