@@ -17,16 +17,16 @@
   nothing.
 - **Authoritative sources:** Prometheus' `ALERTS` over the last 7 days, read through the
   `probe.py alerts` episode code, and the register's search results for each alert's name.
-- **Abort valves:** at most three register writes per run (`--limit`) and at most ten register
-  searches for gaps (`MAX_LOOKUPS` in `scripts/dev/backprop.py`), plus one search for its own
-  findings and at most ten reads of their comments. An alert firing now is never filed. A
-  finding the operator closed as not planned, accepted or refuted silences every alert its title
-  covers. The updater's hold stops every package install after a failed reconcile until
+- **Abort valves:** at most three register writes per run (`--limit`) and at most 24 register
+  reads per run (`scripts/dev/backprop_lib/register.py:MAX_LOOKUPS`), of which one signal may
+  spend at most ten on its gaps (`scripts/dev/backprop_lib/register.py:SIGNAL_LOOKUPS`). An
+  alert firing now is never filed. A finding the operator closed as not planned, accepted or
+  refuted silences every alert its title covers. The updater's hold stops every package install after a failed reconcile until
   `--clear-hold`.
-- **Required evidence, every run:** the count line `<n> alert(s) over their weekly episode
-  budget, last 7d; ...` in the journal under `backprop`, one row per gap with its action, and one
-  line per write naming the issue it created, touched or commented on. A failed run exits non-zero, and
-  OnFailure= pages Discord through homelab-alert. Exit 75 means Prometheus could not be read.
+- **Required evidence, every run:** the count line `alerts: <n> alert(s) over their weekly
+  episode budget, last 7d; ...` in the journal under `backprop`, one row per gap with its
+  action, and one line per write naming the issue it created, touched or commented on. A failed
+  run exits non-zero, and OnFailure= pages Discord through homelab-alert. Exit 75 means Prometheus could not be read.
 - **Next-run review:** a page names homelab-backprop.service. Read `journalctl -t backprop`. A
   `findings.py history` line means gh or GitHub failed. Exit 75 means the Prometheus route did
   not answer, which `probe.py targets` and `probe.py alerts` confirm. To review what the loop
