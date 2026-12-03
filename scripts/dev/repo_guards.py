@@ -81,6 +81,8 @@ LISTED = (
     "hosts/lib/tests/k3s/test_k3s_restart_window.py",
     "scripts/renderer/tests/manifests/test_renderer_task_inputs.py",
     "scripts/deploy_tools/tests/land/test_land_imports.py",
+    "scripts/renderer/tests/bundle/test_renderer_size_ceiling.py",
+    "scripts/tests/test_mkdocs_config.py",
 )
 
 
