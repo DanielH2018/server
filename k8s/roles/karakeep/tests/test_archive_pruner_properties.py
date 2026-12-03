@@ -183,5 +183,5 @@ def test_a_bare_date_is_refused(day):
 
 
 @given(naive)
-def test_a_stamp_with_an_offset_reads_as_that_instant(when):
+def test_the_refusal_still_accepts_a_stamp_with_an_offset(when):
     assert pruner.parse_ts(when.isoformat() + "Z") == when.replace(tzinfo=UTC)
