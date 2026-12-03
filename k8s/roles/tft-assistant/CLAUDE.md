@@ -25,7 +25,7 @@ See repo-root `CLAUDE.md` for shared conventions.
   mounts the data volume read-only and writes the kept volume only.
 - **The data volume is not backed up, on purpose.** Its storage class is
   `k8s/roles/tft-assistant/defaults/main.yml:tft_assistant_k8s_storage_class`. Every byte
-  comes back from Riot's API and Community Dragon. After a lost volume the pod crawls again,
+  comes back from Riot's API, Community Dragon and Data Dragon. After a lost volume the pod crawls again,
   and the page has data within its first hour.
 - **The kept volume is backed up weekly.** It holds what no API gives back: the notes, and the comp
   ids the notes are keyed by. Its storage class is
@@ -48,6 +48,12 @@ See repo-root `CLAUDE.md` for shared conventions.
   states the age of its newest match, and no alert fires. A personal key does not expire on
   a schedule. A development key expires after 24 hours, so a Secret that holds one needs the
   rotation under *Editing* every day.
+- **A static-data outage keeps the last page too.** A failed download from Community Dragon
+  or Data Dragon falls back to the cached copy, however old, and the log prints
+  `kept the cached <file>: the download failed`. With no copy cached, as on the first build
+  after a new Data Dragon version, the log prints
+  `the build could not download its static data and the next cycle tries again`, the
+  crawler stays up, and the web container keeps serving the last page.
 - **HISTORY — a dead key took the page down on 2026-11-27.** Before image 0.2.7 a failed
   crawl ended the crawler process. The container restarted in a loop, the pod read 1/2, and
   Traefik answered 503 for the page although the Service publishes unready addresses: the
