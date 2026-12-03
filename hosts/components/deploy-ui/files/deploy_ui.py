@@ -151,6 +151,7 @@ class App:
             self._landing_index,
             self._pr_titles,
             self._pr_title,
+            self.gates,
             now,
         )
 
@@ -238,7 +239,7 @@ class App:
         return {
             "runs": runs,
             "locks_watched": [os.path.basename(p) for p in paths],
-            "gates": self.gates(),
+            "gates": asdict(self.gates()),
             **self._landings(),
         }
 
@@ -379,34 +380,6 @@ class App:
         }
 
     # ---- writes ----
-    def land(self, body: dict) -> tuple[int, str]:
-        pr, since = str(body.get("pr", "")), str(body.get("since", ""))
-        if not pr.isdigit():
-            return 400, "pr must be digits"
-        if not re.fullmatch(r"[0-9a-fA-F]{7,40}", since):
-            return 400, "since must be a 7-40 character hex sha"
-        refusal = writes.guard_land(
-            pr,
-            reads.runs(
-                reads.parse_ps(
-                    self._out(["ps", "-eo", "pid=,ppid=,etimes=,args="], 10)
-                ),
-                {},
-                {},
-            ),
-        )
-        if refusal:
-            return 409, refusal
-        log = writes.spawn_logged(
-            ["./scripts/deploy_tools/land.sh", "--pr", pr, "--since", since],
-            self.cfg.repo,
-            self.cfg.log_dir,
-            "land",
-        )
-        writes.audit(f"action=land pr={pr} since={since} log={log}")
-        self._remember(log)
-        return 202, json.dumps({"log": log.name})
-
     def cancel(self, body: dict) -> tuple[int, str]:
         try:
             pid = int(body.get("pid", 0))
@@ -431,7 +404,6 @@ class App:
         "/api/games": "games.game_servers",
     }
     WRITES: ClassVar[dict[str, str]] = {
-        "/api/land": "land",
         "/api/cancel": "cancel",
         "/api/game": "games.game_action",
     }

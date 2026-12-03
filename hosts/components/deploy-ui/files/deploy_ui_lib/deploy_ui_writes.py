@@ -7,13 +7,8 @@ and any other landing merges and ends `promote-held`. So no guard here reads the
 import os
 import signal
 import subprocess
-import tempfile
-import threading
-import time
 from collections.abc import Mapping
-from pathlib import Path
 
-from deploy_ui_lib.deploy_ui_reads import Run
 
 REQUIRED_HEADER = "X-Deploy-UI"
 
@@ -28,53 +23,11 @@ def write_allowed(headers: Mapping[str, str]) -> str | None:
     return None
 
 
-def guard_land(pr: str, inflight: list[Run]) -> str | None:
-    """Refuse a duplicate landing for the same PR."""
-    if any(l.pr == pr for l in inflight):
-        return f"a landing for PR {pr} is already running"
-    return None
-
-
 def guard_cancel(pid: int, listed: set[int]) -> str | None:
     """Refuse to cancel a pid the in-flight panel didn't list."""
     if pid not in listed:
         return f"pid {pid} is not a listed landing"
     return None
-
-
-def spawn_logged(argv: list[str], cwd: Path, log_dir: Path, action: str) -> Path:
-    """Start argv detached with stdout+stderr in `<log_dir>/<action>-<ts>-<rand>.log`.
-
-    The pid sits beside it in `.pid` so a later request can address the process.
-
-    The name carries a random suffix because the timestamp alone is one-second granular:
-    two writes in the same second named the same file, and the second `open("wb")`
-    truncated a log the first process was still writing to and overwrote its `.pid`.
-    `mkstemp` opens O_EXCL, so uniqueness is decided by the
-    filesystem rather than by a counter this daemon would have to hold a lock over — and it
-    still holds across a daemon restart.
-    """
-    log_dir.mkdir(parents=True, exist_ok=True)
-    fd, name = tempfile.mkstemp(
-        prefix=f"{action}-{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}-",
-        suffix=".log",
-        dir=log_dir,
-    )
-    os.close(fd)
-    log = Path(name)
-    with log.open("wb") as fh:
-        proc = subprocess.Popen(
-            argv,
-            cwd=cwd,
-            stdin=subprocess.DEVNULL,
-            stdout=fh,
-            stderr=subprocess.STDOUT,
-            start_new_session=True,
-        )
-    log.with_suffix(".pid").write_text(str(proc.pid))
-    # Reap in a thread: an un-waited detached child leaves a zombie and a ResourceWarning at GC.
-    threading.Thread(target=proc.wait, daemon=True).start()
-    return log
 
 
 def terminate(pid: int) -> None:
