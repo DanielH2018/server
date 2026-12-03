@@ -24,6 +24,7 @@ from deploy_tools.land_lib import (
     land_status,
     turn,
 )
+from deploy_tools.land_lib.core import queue_machine
 from deploy_tools.land_lib.core.landing_state import State
 from deploy_tools.land_lib.outcome import HINTS, NEXT_LABELS, Next, Verdict
 from deploy_tools.land_lib.transitions import CHECKS, Transitions
@@ -328,19 +329,45 @@ def test_turn_locks_name_the_serial_holder_and_count_the_slots_is_clean(lock_dir
     # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
     hold(serial_lock.SERIAL_NAME, serial_lock.lock_name("321"), *slots.SLOT_NAMES[:2])
     (lock_dir / serial_lock.HOLDER_NAME).write_text("321\n")
-    assert asdict(land_status.turn_locks(lock_dir, [])) == {
+    assert asdict(land_status.turn_locks(lock_dir, [], NOW)) == {
         "turn_held": False,
         "serial": {"held": True, "pr": "321"},
         "slots": {"used": 2, "of": len(slots.SLOT_NAMES)},
         "next": {"held": False, "pr": ""},
         "batch": None,
+        "jobs": None,
     }
+
+
+def _jobs_written(records, count: str, at: float) -> dict:
+    """The `turn.jobs` read after a landing wrote `count` beside the line at epoch `at`."""
+    line.here(records)("jobs", count)
+    os.utime(records / f"jobs.{os.getuid()}", (at, at))
+    return _printed(records.parent)["turn"]["jobs"]
+
+
+def test_the_ci_jobs_in_flight_are_the_newest_count_against_the_cap_is_clean(records):
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    assert _jobs_written(records, "13", NOW - 30) == {
+        "running": 13,
+        "of": queue_machine.JOB_CAP,
+        "read_at": NOW - 30,
+        "stale": False,
+    }
+
+
+def test_a_ci_jobs_count_older_than_the_lines_freshness_reads_stale_is_flagged(
+    records,
+):
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    got = _jobs_written(records, "13", NOW - line.FRESH_S - 1)
+    assert (got["running"], got["stale"]) == (13, True)
 
 
 def test_a_serial_holder_whose_landing_is_gone_names_no_pr_is_flagged(lock_dir, hold):
     hold(turn.LOCK.name, serial_lock.SERIAL_NAME)
     (lock_dir / serial_lock.HOLDER_NAME).write_text("321\n")
-    got = asdict(land_status.turn_locks(lock_dir, []))
+    got = asdict(land_status.turn_locks(lock_dir, [], NOW))
     assert (got["turn_held"], got["serial"]) == (True, {"held": True, "pr": ""})
 
 
