@@ -23,7 +23,10 @@ read: a missing `tags` would otherwise read as untagged, which is deletable.
 
 Without `--apply` the run only logs what it would do.
 
-Stdlib only, so the CronJob runs on a read-only root with nothing to install.
+Stdlib only, so the CronJob runs on a read-only root with nothing to install. Every request
+goes through `flux_job_connect.open_url`, which the ConfigMap ships beside this script. It
+retries a refused connect for `--connect-budget-seconds` and fails at once on any answer, an
+HTTP error status included. A hand run sets `PYTHONPATH=scripts/renderer/job_files` for it.
 """
 
 import argparse
@@ -31,15 +34,14 @@ import json
 import os
 import statistics
 import sys
-import time
-import urllib.error
 import urllib.parse
-import urllib.request
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
+
+from flux_job_connect import Request, open_url
 
 # The fields the rules read. A bookmark missing any of them aborts the run.
 REQUIRED_FIELDS = ("id", "archived", "favourited", "modifiedAt", "tags", "assets")
@@ -63,48 +65,35 @@ Opener = Callable[..., AbstractContextManager[_Response]]
 
 
 class Api:
-    """A thin Bearer-token client. `opener` is the transport, so a test can record calls."""
+    """A thin Bearer-token client. `opener` is the transport, so a test can record calls.
+
+    Each request retries a refused connect for `connect_budget_seconds`.
+    """
 
     def __init__(
-        self, base_url: str, api_key: str, opener: Opener = urllib.request.urlopen
+        self,
+        base_url: str,
+        api_key: str,
+        connect_budget_seconds: float,
+        opener: Opener = open_url,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
+        self.connect_budget_seconds = connect_budget_seconds
         self.opener = opener
 
     def request(self, method: str, path: str, params: dict | None = None) -> dict:
         url = f"{self.base_url}/{path}"
         if params:
             url += "?" + urllib.parse.urlencode(params)
-        req = urllib.request.Request(
+        req = Request(
             url, method=method, headers={"Authorization": f"Bearer {self.api_key}"}
         )
-        with self.opener(req, timeout=30) as resp:
+        with self.opener(
+            req, timeout=30, retry_seconds=self.connect_budget_seconds
+        ) as resp:
             body = resp.read()
         return json.loads(body) if body else {}
-
-
-def wait_for_api(
-    api: Api,
-    budget_seconds: int,
-    interval_seconds: int,
-    sleep: Callable[[float], None] = time.sleep,
-) -> None:
-    """Retry the first call until it answers.
-
-    kube-router admits a new pod's source IP a moment after the pod starts, so a Job's first
-    connections can be dropped.
-    """
-    attempts = max(1, budget_seconds // interval_seconds)
-    for attempt in range(1, attempts + 1):
-        try:
-            api.request("GET", "users/me")
-            return
-        except (urllib.error.URLError, OSError) as e:
-            if attempt == attempts:
-                raise
-            print(f"karakeep not reachable yet (attempt {attempt}/{attempts}): {e}")
-            sleep(interval_seconds)
 
 
 def list_archived(api: Api) -> list[dict]:
@@ -274,9 +263,8 @@ def summarise(bookmarks: list[dict], now: datetime, actions: list[Action]) -> No
 
 def main(
     argv: list[str] | None = None,
-    opener: Opener = urllib.request.urlopen,
+    opener: Opener = open_url,
     now: datetime | None = None,
-    sleep: Callable[[float], None] = time.sleep,
 ) -> int:
     p = argparse.ArgumentParser(description=(__doc__ or "").partition("\n")[0])
     p.add_argument("--screenshot-days", type=int, required=True)
@@ -284,15 +272,18 @@ def main(
     p.add_argument("--auto-tag", action="append", default=[])
     p.add_argument("--max-deletes", type=int, required=True)
     p.add_argument("--connect-budget-seconds", type=int, default=120)
-    p.add_argument("--connect-interval-seconds", type=int, default=5)
     p.add_argument("--apply", action="store_true")
     args = p.parse_args(argv)
     if args.delete_days < args.screenshot_days:
         p.error("--delete-days must not be shorter than --screenshot-days")
 
-    api = Api(os.environ["KARAKEEP_API_URL"], os.environ["KARAKEEP_API_KEY"], opener)
+    api = Api(
+        os.environ["KARAKEEP_API_URL"],
+        os.environ["KARAKEEP_API_KEY"],
+        args.connect_budget_seconds,
+        opener,
+    )
     now = now or datetime.now(UTC)
-    wait_for_api(api, args.connect_budget_seconds, args.connect_interval_seconds, sleep)
 
     bookmarks = list_archived(api)
     check_shape(bookmarks)

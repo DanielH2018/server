@@ -25,10 +25,12 @@ import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable
+from http.client import HTTPResponse
 from urllib.request import Request
 
-# A Job script builds its request from here: the census admits no `urllib.request` import.
-__all__ = ["Request", "open_url", "refused"]
+# A Job script builds its request and names its response type from here: the census admits
+# neither `urllib.request` nor `http.client`.
+__all__ = ["HTTPResponse", "Request", "open_url", "refused"]
 
 # How long a refused or timed-out connect keeps being retried, in seconds.
 RETRY_SECONDS = 60
@@ -63,7 +65,7 @@ def open_url(
     retry_seconds: float = RETRY_SECONDS,
     sleep: Callable[[float], None] = time.sleep,
     clock: Callable[[], float] = time.monotonic,
-):
+) -> HTTPResponse:
     """Open `request` with `urllib.request.urlopen`, retrying while the connect is refused.
 
     Args:
@@ -74,7 +76,8 @@ def open_url(
         clock: A monotonic clock; a test passes its own.
 
     Returns:
-        The response `urlopen` returns, which the caller closes.
+        The response `urlopen` returns for an `http` or `https` URL, which the caller
+        closes.
 
     Raises:
         urllib.error.URLError: The connect was still refused or timing out after
