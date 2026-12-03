@@ -113,7 +113,7 @@ def test_index_serves_the_page(app):
 
 def test_page_offers_land_and_no_deploy_control_is_clean(app):
     _, html = app.get("/")
-    assert "/api/land" in html and "/api/cancel" in html
+    assert "/api/cancel" in html
     assert "/api/deploy" not in html and ">deploy<" not in html
 
 
@@ -249,47 +249,16 @@ def test_prs_first_call_after_boot_runs_gh_is_clean(tmp_path, monkeypatch):
 
 def test_post_without_header_is_flagged(app):
     status, _ = app.post(
-        "/api/land",
+        "/api/cancel",
         {"Content-Type": "application/json"},
-        json.dumps({"pr": "1", "since": "a"}),
+        json.dumps({"pid": 4321}),
     )
     assert status == 403
 
 
 def test_post_non_dict_body_is_flagged(app):
-    status, _ = app.post("/api/land", HDRS, json.dumps([1, 2, 3]))
+    status, _ = app.post("/api/cancel", HDRS, json.dumps([1, 2, 3]))
     assert status == 400
-
-
-def test_land_spawns_land_sh_is_clean(app, monkeypatch, tmp_path):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Writes
-    spawned = {}
-    monkeypatch.setattr(
-        deploy_ui.writes,
-        "spawn_logged",
-        lambda argv, cwd, log_dir, action: (
-            spawned.setdefault("argv", argv) and tmp_path / "l.log"
-        ),
-    )
-    monkeypatch.setattr(deploy_ui.writes, "audit", lambda line: None)
-    status, _ = app.post(
-        "/api/land", HDRS, json.dumps({"pr": "1550", "since": "72c1a41"})
-    )
-    assert status == 202
-    assert spawned["argv"] == [
-        "./scripts/deploy_tools/land.sh",
-        "--pr",
-        "1550",
-        "--since",
-        "72c1a41",
-    ]
-
-
-def test_land_duplicate_is_refused_is_flagged(app):
-    status, text = app.post(
-        "/api/land", HDRS, json.dumps({"pr": "1543", "since": "72c1a41"})
-    )
-    assert status == 409 and "1543" in text
 
 
 def test_cancel_lock_row_is_flagged(app):
@@ -307,13 +276,6 @@ def test_cancel_unlisted_pid_is_flagged(app):
 def test_cancel_non_numeric_pid_is_flagged(app):
     status, _ = app.post("/api/cancel", HDRS, json.dumps({"pid": "72c1a41"}))
     assert status == 400
-
-
-def test_land_non_hex_since_is_flagged(app):
-    status, text = app.post(
-        "/api/land", HDRS, json.dumps({"pr": "1550", "since": "HEAD~1"})
-    )
-    assert status == 400 and "hex" in text
 
 
 def test_read_raising_an_unexpected_error_is_unavailable_is_flagged(tmp_path):
@@ -352,7 +314,7 @@ def test_request_line_drops_the_query_and_neuters_a_hostile_user_is_flagged():
     )
     assert line.startswith("request method=GET path=/api/log status=200 user=a_b_")
     assert line.count("=") == 4
-    assert deploy_ui.request_line("POST", "/api/land", 409, "").endswith("user=-")
+    assert deploy_ui.request_line("POST", "/api/cancel", 409, "").endswith("user=-")
 
 
 def test_request_line_quotes_a_path_logfmt_would_split_is_flagged():

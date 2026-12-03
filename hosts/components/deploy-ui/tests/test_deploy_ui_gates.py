@@ -1,6 +1,7 @@
 """The deploy hold and master CI, as the gate reader answers them from its two sources."""
 
 import json
+from dataclasses import asdict
 
 from deploy_ui_lib.deploy_ui_gates import MASTER_CI, GateReader
 from deploy_ui_lib.deploy_ui_reads import Unavailable
@@ -16,6 +17,7 @@ HELD = json.dumps(
             "result": [
                 _series("homelab_deploy_hold_active", "1"),
                 _series("homelab_deploy_hold_age_seconds", "7500"),
+                _series("homelab_deploy_unpromoted_age_seconds", "0"),
             ]
         }
     }
@@ -51,23 +53,23 @@ def test_one_read_answers_the_hold_from_prometheus_and_master_ci_from_gh_is_clea
     # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
     out = Out(HELD, RED)
     gates = GateReader(out, "https://prom")
-    found = gates()
-    assert found["hold"] == {"active": True, "age_s": 7500}
+    found = asdict(gates())
+    assert found["hold"] == {"active": True, "age_s": 7500, "unpromoted_s": 0}
     assert found["master_ci"] == {
         "state": "red",
         "tone": "bad",
         "sha": "8bc8c855",
         "url": "u",
     }
-    assert gates() == found and out.calls == ["curl", "gh"]
+    assert asdict(gates()) == found and out.calls == ["curl", "gh"]
 
 
 def test_a_failed_hold_read_is_named_and_leaves_master_ci_is_flagged():
     # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
-    found = GateReader(Out(None, "[]"), "https://prom")()
+    found = asdict(GateReader(Out(None, "[]"), "https://prom")())
     assert found["hold"] is None and "no route" in found["hold_unavailable"]
     assert found["master_ci"]["state"] == "pending"
     absent = GateReader(
         Out(json.dumps({"data": {"result": []}}), "[]"), "https://prom"
     )()
-    assert "no homelab_deploy_hold_active series" in absent["hold_unavailable"]
+    assert "no homelab_deploy_hold_active series" in absent.hold_unavailable

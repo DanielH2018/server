@@ -20,6 +20,7 @@ from dev.fanout_lib.transport import Tools
 from lib.exit_codes import USAGE_ERROR
 
 import deploy_ui
+from deploy_ui_lib import deploy_ui_changes as changes
 from test_deploy_ui_states import StatusRun, _landing
 
 NOW = 1_764_300_000.0
@@ -96,6 +97,7 @@ def make_app(tmp_path):
             proc_locks=tmp_path / "proc_locks",
             cli_log_dir=tmp_path / "cli",
             hostname="daniel-box",
+            prom_url="https://prom",
         )
         return deploy_ui.App(cfg, run=run, now=lambda: NOW)
 
@@ -203,6 +205,75 @@ def test_an_ended_landing_names_the_next_action_its_land_result_gives_is_clean(
     )
     # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
     assert (row["tone"], row["needs_action"]) == ("bad", True)
+
+
+def _left_app(make_app, states: dict[str, str], unpromoted_s: int):
+    """An app whose GitHub names how each PR left the list, and whose `prod` lags by `unpromoted_s`."""
+    app = make_app()
+    listed = app.run
+    series = [
+        {"metric": {"__name__": f"homelab_deploy_{name}"}, "value": [0, str(value)]}
+        for name, value in (
+            ("hold_active", 0),
+            ("unpromoted_age_seconds", unpromoted_s),
+        )
+    ]
+
+    def run(argv, **kw):
+        if argv[:3] == ["gh", "pr", "view"] and "state" in argv:
+            return subprocess.CompletedProcess(argv, 0, states.get(argv[3], "OPEN"), "")
+        if argv[0] == "curl":
+            answer = json.dumps({"data": {"result": series}})
+            return subprocess.CompletedProcess(argv, 0, answer, "")
+        return listed(argv, **kw)
+
+    app.run = run
+    return app
+
+
+def _failed(tmp_path, pr: str, verdict: str, next_action: Next) -> None:
+    """A landing of `pr` that ended `verdict`, with the log that names its next action."""
+    _landing(_records(tmp_path), pr, "daniel-box", [(State.TESTING, NOW - 400)]).end(
+        verdict
+    )
+    (tmp_path / "logs").mkdir(exist_ok=True)
+    (tmp_path / "logs" / f"land{pr}-20251128-120000.log").write_text(
+        f"VERDICT: {verdict} (PR #{pr})\n"
+        f"LAND-RESULT: verdict={verdict} cause=- exit=1 pr={pr} next={next_action}\n"
+    )
+
+
+def test_a_closed_pr_and_a_merged_one_prod_holds_need_nothing_is_clean(
+    tmp_path, make_app
+):
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
+    assert changes.PROMOTION_WAIT == Next.WAIT_LANDING_CLEAR
+    _failed(tmp_path, "70", "pr-ci-red", Next.FIX_AND_RERUN)
+    _failed(tmp_path, "71", "deploy-failed", Next.WAIT_LANDING_CLEAR)
+    app = _left_app(make_app, {"70": "CLOSED", "71": "MERGED"}, unpromoted_s=0)
+    rows = {r["pr"]: r for r in app.change_view.changes()["changes"]}
+    assert not rows["70"]["needs_action"] and "closed" in rows["70"]["waits_on"]
+    assert not rows["71"]["needs_action"] and "promotion" in rows["71"]["waits_on"]
+
+
+def test_a_merged_pr_prod_does_not_hold_yet_still_needs_its_action_is_flagged(
+    tmp_path, make_app
+):
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
+    _failed(tmp_path, "71", "deploy-failed", Next.WAIT_LANDING_CLEAR)
+    app = _left_app(make_app, {"71": "MERGED"}, unpromoted_s=1800)
+    rows = {r["pr"]: r for r in app.change_view.changes()["changes"]}
+    assert rows["71"]["needs_action"]
+
+
+def test_a_merged_pr_that_came_up_unhealthy_keeps_its_flag_though_prod_holds_it_is_flagged(
+    tmp_path, make_app
+):
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
+    _failed(tmp_path, "72", "unhealthy", Next.FIX_AND_RERUN)
+    app = _left_app(make_app, {"72": "MERGED"}, unpromoted_s=0)
+    rows = {r["pr"]: r for r in app.change_view.changes()["changes"]}
+    assert rows["72"]["needs_action"] and rows["72"]["tone"] == "bad"
 
 
 def test_a_landed_change_the_pr_list_dropped_gets_its_title_and_needs_nothing_is_clean(
