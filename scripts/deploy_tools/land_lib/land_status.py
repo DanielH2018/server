@@ -139,16 +139,28 @@ class Labelled:
 
 @dataclass(frozen=True)
 class Lane:
-    """One stage of the pipeline, with its states in the order the deploy UI lists them."""
+    """One stage of the pipeline, with its states in the order the deploy UI lists them.
+
+    Attributes:
+        name: The stage's name.
+        states: The stage's states, each with its label.
+        live: False for the stage a landing is in once it names its verdict. The deploy UI
+            draws a lane for each live stage only.
+    """
 
     name: str
     states: tuple[Labelled, ...]
+    live: bool
 
 
 def stages() -> tuple[Lane, ...]:
     """`STAGES` with each state's label, for the deploy UI to lay its columns out by."""
     return tuple(
-        Lane(name, tuple(Labelled(s, label(s)) for s in members))
+        Lane(
+            name,
+            tuple(Labelled(s, label(s)) for s in members),
+            live=State.VERDICT not in members,
+        )
         for name, members in STAGES
     )
 

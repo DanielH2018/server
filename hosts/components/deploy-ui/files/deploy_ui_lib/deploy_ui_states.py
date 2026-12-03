@@ -19,7 +19,7 @@ STATUS = ("scripts/deploy_tools/land.sh", "--status")
 STATUS_TIMEOUT_S = 20
 # One read answers every panel for this long; on daniel-box the verb takes 0.22-0.35 s.
 CACHE_S = 5
-# A landing that ended this long ago leaves the pipeline's verdict column.
+# A landing that ended this long ago leaves `/api/inflight`'s `ended` rows.
 ENDED_SHOWN_S = 3600
 _NO_HINT = ("warn", "")
 
