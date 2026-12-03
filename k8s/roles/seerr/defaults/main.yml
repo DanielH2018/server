@@ -1,0 +1,36 @@
+---
+# Renovate's k8s-defaults manager tracks this pin. Keep the tag alongside a digest
+# (`repo:tag@sha256:...`) if you pin by digest — a bare `repo@sha256:...` freezes the image
+# with no update signal at all.
+seerr_k8s_image: ghcr.io/seerr-team/seerr:v3.5.2@sha256:aadee014b40e28cf9aa4928bc9d1183a6eb08f8c44d543cddc9efdcb16549be2
+
+# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
+# Migrating state: Seerr migrates its SQLite database (db.sqlite3 on seerr-config) on boot, and the
+# Deployment is Recreate on a ReadWriteOnce claim. Flux's seerr-snapshot Job snapshots the claim
+# before each revision applies, and the operator reverts it through
+# docs/recovery/drills/volume-snapshot-drills.md after a failed one, as for bazarr.
+k8s_autodeploy: true
+k8s_autodeploy_reason: "migrating state — Recreate + RWO SQLite PVC, protected by the seerr-snapshot Job before each revision and an operator revert to it after a failed one"
+k8s_autodeploy_snapshot_pvcs: [seerr-config]
+
+# settings.json (the Jellyfin, Sonarr and Radarr connections and their API keys) and db.sqlite3
+# (users and requests). Nothing else re-derives either.
+seerr_k8s_claim: seerr-config
+
+# Upstream states no RAM figure. A Next.js server idles at a few hundred MiB, and a first deploy
+# that OOMs crashloops into the soak, so the limit leaves room.
+seerr_k8s_cpu_limit: "1"
+seerr_k8s_mem_limit: 1024Mi
+seerr_k8s_cpu_request: "50m"
+seerr_k8s_mem_request: 256Mi
+
+# The uid the container runs as, pinned rather than left to the image's named user.
+# `tests/k8s/workloads/test_container_security_context.py::test_every_asserting_container_pins_a_uid`
+# requires it: a pod asserting runAsNonRoot with no runAsUser still passes admission after a
+# tag bump moves that named user to a different uid. The image's `USER node:node` is 1000.
+seerr_k8s_uid: 1000
+
+k8s_claims:
+  - name: "{{ seerr_k8s_claim }}"
+    storage_class: longhorn
+    size: 1Gi
