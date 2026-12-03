@@ -1,9 +1,9 @@
 {#
-  The identities of the two reaper CronJobs (templates/admission-reaper-cronjob.yaml.j2):
-  `dri-admission-reaper` in the workload namespace where jellyfin and tdarr run, and
-  `addon-job-reaper` in kube-system, with a Role in each other namespace it reaps. The
+  The identities of the two reaper CronJobs (templates/cronjob.yaml.j2):
+  `failed-pod-reaper` in the workload namespace where jellyfin and tdarr run, and
+  `failed-pod-reaper-addons` in kube-system, with a Role in each other namespace it reaps. The
   cronjob template's DECIDED note says why the add-on grant has its own account. Each job makes
-  two calls per namespace (files/dri_admission_reaper.py):
+  two calls per namespace (files/failed_pod_reaper.py):
 
     list   pods   the Failed pods, by field selector
     delete pods   each tombstone, and each Failed Job pod in an add-on namespace
@@ -18,13 +18,13 @@
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: dri-admission-reaper
+  name: failed-pod-reaper
   namespace: {{ k8s_namespace }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
-  name: dri-admission-reaper
+  name: failed-pod-reaper
   namespace: {{ k8s_namespace }}
 rules:
   - apiGroups: [""]
@@ -34,28 +34,28 @@ rules:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
-  name: dri-admission-reaper
+  name: failed-pod-reaper
   namespace: {{ k8s_namespace }}
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
-  name: dri-admission-reaper
+  name: failed-pod-reaper
 subjects:
   - kind: ServiceAccount
-    name: dri-admission-reaper
+    name: failed-pod-reaper
     namespace: {{ k8s_namespace }}
 ---
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: addon-job-reaper
+  name: failed-pod-reaper-addons
   namespace: kube-system
-{% for namespace in dri_device_plugin_reaper_job_namespaces + dri_device_plugin_reaper_tombstone_namespaces %}
+{% for namespace in failed_pod_reaper_job_namespaces + failed_pod_reaper_tombstone_namespaces %}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
-  name: addon-job-reaper
+  name: failed-pod-reaper-addons
   namespace: {{ namespace }}
 rules:
   - apiGroups: [""]
@@ -65,14 +65,14 @@ rules:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
-  name: addon-job-reaper
+  name: failed-pod-reaper-addons
   namespace: {{ namespace }}
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
-  name: addon-job-reaper
+  name: failed-pod-reaper-addons
 subjects:
   - kind: ServiceAccount
-    name: addon-job-reaper
+    name: failed-pod-reaper-addons
     namespace: kube-system
 {% endfor %}

@@ -23,31 +23,4 @@ k8s_autodeploy_reason: "no rollout gate proves the plugin works — the soak rea
 # GPU multiplexes fine.
 dri_device_plugin_count: 4
 
-# After a reboot a ReplicaSet's pod stays Failed beside its replacement: kubelet's graceful
-# node shutdown stopped it, or the kubelet re-admitted a GPU pod before this plugin
-# re-registered. The CronJobs delete those pods; files/dri_admission_reaper.py has the rule.
-# Every 15 minutes, so a tombstone from the weekly reboot is gone well inside the hour after
-# boot, which is the hold K8sFailedPodNotReaped gives them.
-# The add-on namespaces where the job also deletes every Failed pod a Job owns. They run
-# Jobs this repo does not render: k3s's helm-install Jobs and Longhorn's backup Jobs, which no
-# `ttlSecondsAfterFinished` reaches. system-upgrade is not listed: the SUC controller's
-# SYSTEM_UPGRADE_JOB_TTL_SECONDS_AFTER_FINISH (900) ages its Plan Jobs out on their own.
-# Each namespace gets a Role in templates/admission-reaper-rbac.yaml.j2.
-# DECIDED: the add-on sweep stays in this role rather than a role of its own. It runs the same
-# script on the same schedule, and a second role would add a services entry and an image
-# pin for one more predicate. It runs as its own CronJob and ServiceAccount in kube-system; the
-# cronjob template's DECIDED note says why. Rationale in this role's CLAUDE.md.
-dri_device_plugin_reaper_job_namespaces: [kube-system, longhorn-system]
-# The other namespaces that run ReplicaSets, where `addon-job-reaper` deletes tombstones only.
-# The workload namespace has its own CronJob. Each gets a Role like the add-on namespaces.
-# tests/k8s/flux/test_failed_pods_outside_homelab_have_a_cleanup.py fails a namespace with a
-# rendered Deployment that no list names.
-dri_device_plugin_reaper_tombstone_namespaces: [flux-system, metallb-system, observability, system-upgrade]
-dri_device_plugin_reaper_image: python:3.15-alpine@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
-dri_device_plugin_reaper_schedule: "*/15 * * * *"
-# One list and a delete or two take seconds; `open_url` retries a refused connect for 60s.
-dri_device_plugin_reaper_deadline_seconds: 120
-# The job's own runs age out too, so a run the reboot interrupts does not become the next tombstone.
-dri_device_plugin_reaper_job_ttl_seconds: 1800
-
 manifests_rollout: ''

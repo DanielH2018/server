@@ -51,7 +51,7 @@ BORN_FENCED_ROLES = {
     "pihole-exporter",
     "karma",
     "gpu-exporter",
-    "dri-device-plugin",
+    "failed-pod-reaper",
     "blackbox-exporter",
     "lidarr",
     "slskd",
