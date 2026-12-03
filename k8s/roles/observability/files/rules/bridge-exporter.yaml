@@ -99,8 +99,9 @@ groups:
             IP ranges differ from the repo's cloudflare_ips list, or fetching them failed.{{ end }}
           description: >-
             cloudflare_ips in estate/vars.yml sets Traefik's trustedIPs and the netpol
-            allow-list. Update it and redeploy traefik, netpol-baseline and monitor-bridge. A
-            failed fetch is retried every cycle; a match is re-checked daily.
+            allow-list. Update it and redeploy traefik, netpol-baseline and monitor-bridge, then
+            set Home Assistant's trusted proxies to match. A failed fetch is retried every cycle;
+            a match is re-checked daily.
       - alert: HealthchecksConsoleDrifted
         expr: homelab_check_success{job="monitor-bridge", check="healthchecks_drift"} == 0
         labels:
@@ -433,3 +434,22 @@ groups:
           description: >-
             The last speedtest-tracker run is older than 8 h, did not complete, or downloaded
             under 100 Mbps. Open the speedtest UI and check its scheduler and last result.
+      - alert: HomeAssistantTrustedProxiesDrifted
+        expr: homelab_check_success{job="monitor-bridge", check="ha_trusted_proxies"} == 0
+        for: 10m
+        labels:
+          severity: warning
+          service: home-assistant
+        annotations:
+          summary: >-
+            home-assistant: {{ with query
+            "homelab_check_detail{job='monitor-bridge',check='ha_trusted_proxies'}" }}the stored
+            HTTP settings differ: {{ range $i, $s := . | sortByLabel "detail" }}{{ if $i }}, {{ end
+            }}{{ $s.Labels.detail }}{{ end }}.{{ else }}the stored HTTP settings differ from the
+            pod CIDR plus cloudflare_ips, or could not be read.{{ end }}
+          description: >-
+            HA keeps its trusted proxies, X-Forwarded-For and ip_ban settings in its own store, not
+            in git. A missing Cloudflare range makes HA ban the Cloudflare edge instead of the
+            client. Set the values in k8s/roles/home-assistant/docs/platform.md on HA's Network
+            page. Its DOWN line: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN
+            ha_trusted_proxies '`.
