@@ -239,6 +239,12 @@ RETIRED: frozenset[str] = frozenset(
         "longhorn_b2_bucket",
         # vault-mcp's slice-2 LAN bearer token, which Authelia OAuth replaced.
         "vault_mcp_token",
+        # Read by nothing: happy's relay secret, terraria's unset server password, crowdsec's
+        # console login and a CoinMarketCap key.
+        "coinmarket_api_key",
+        "crowdsec_username",
+        "handy_master_secret",
+        "terraria_password",
     }
 )
 

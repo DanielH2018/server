@@ -49,6 +49,9 @@ here must satisfy this summary.
   (`k8s/roles/autofix-bridge/tests/test_autofix.py::test_candidate_hard_bad_status_error`), which at
   the pinned *arr versions only `RejectedImportService` writes, and a client or VPN outage
   empties the queue rather than filling it with errors (`k8s/roles/autofix-bridge/files/autofix.py:is_candidate`).
+  **Never** a Sonarr title hold: an `importBlocked` item whose every message is a
+  self-clearing title hold is not a candidate
+  (`k8s/roles/autofix-bridge/tests/test_autofix.py::test_title_hold_import_blocked_is_not_a_candidate`).
 - **Mode (per actuator, explicit + reversible):** sidecar `DRY_RUN` (live, in
   `k8s/roles/autofix-bridge/templates/deployment.yaml.j2`) and fake-remux
   `FAKE_REMUX_REPLACE_MODE` (off/shadow/live, run `live` by host_vars:
