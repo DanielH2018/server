@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/networking.py
-generated_at: 2026-12-03 00:05 UTC
-generated_sha: 0b5088fd7
+generated_at: 2026-12-03 18:17 UTC
+generated_sha: 9e98a9fb7
 ---
 
 !!! warning "Generated file — do not edit"
@@ -26,13 +26,13 @@ A box whose status colour reads unknown was not reachable when the diagram was g
 
 ## Routes
 
-41 routed k8s service(s).
+42 routed k8s service(s).
 
 !!! note "The domain is filled in by your browser"
     A route answers on the LAN name, the public name or both, and a static page cannot know which one you are on, so the generator writes `<domain>`. On the docs site the routes below become links, built from the domain of the URL you are reading this on — so you get LAN links on the LAN name and public links on the public one.
 
 
-10 route(s) are LAN-only, and the rest answer on both names. The absent Host rule is what keeps a LAN-only route off the internet, not DNS — the Cloudflare wildcard resolves any name.
+11 route(s) are LAN-only, and the rest answer on both names. The absent Host rule is what keeps a LAN-only route off the internet, not DNS — the Cloudflare wildcard resolves any name.
 
 | Service | Host | Route | Reachable from | Middlewares |
 |---|---|---|---|---|
@@ -72,6 +72,7 @@ A box whose status colour reads unknown was not reachable when the diagram was g
 | tdarr | daniel-box | <span class="fqdn" data-host="tdarr">tdarr.&lt;domain&gt;</span> · <span class="fqdn" data-host="tdarr.local">tdarr.local.&lt;domain&gt;</span> | LAN + public | `rate-limit`, `authelia` |
 | texbrain | daniel-box | <span class="fqdn" data-host="texbrain">texbrain.&lt;domain&gt;</span> · <span class="fqdn" data-host="texbrain.local">texbrain.local.&lt;domain&gt;</span> | LAN + public | `rate-limit`, `authelia` |
 | tft-assistant | daniel-box | <span class="fqdn" data-host="tft">tft.&lt;domain&gt;</span> · <span class="fqdn" data-host="tft.local">tft.local.&lt;domain&gt;</span> | LAN + public | `rate-limit`, `authelia` |
+| tft-dev | daniel-box | <span class="fqdn" data-host="tft-dev.local">tft-dev.local.&lt;domain&gt;</span> (LAN only) | LAN only | `rate-limit`, `authelia` |
 | traefik | daniel-box | <span class="fqdn" data-host="traefik.local">traefik.local.&lt;domain&gt;</span> (LAN only) | LAN only | `rate-limit` |
 | vault-mcp | daniel-box | <span class="fqdn" data-host="vault-mcp">vault-mcp.&lt;domain&gt;</span> · <span class="fqdn" data-host="vault-mcp.local">vault-mcp.local.&lt;domain&gt;</span> | LAN + public | `rate-limit` |
 | vaultwarden | daniel-box | <span class="fqdn" data-host="vaultwarden.local">vaultwarden.local.&lt;domain&gt;</span> (LAN only) | LAN only | `rate-limit`, `vaultwarden-lan-only` |

@@ -26,7 +26,8 @@ quiet on the check while the marker reads 1, so a run started by hand while disa
 nothing a day later. Arming removes the marker.
 The rule then fires until the next run writes a verdict.
 
-It ships `false`. Arming it is a decision with a spend attached and a blast radius — the
+The component default is `false`, and `hosts/daniel-box/vars.yml` sets it `true`, so the
+agent runs daily on daniel-box. Arming it on another host is a decision with a spend attached and a blast radius — the
 lander deploys what the session picks — not a sign the component is unfinished. The session's
 own GitHub token and Claude credential are declared outputs, so `host_secrets.py check` fails a
 host file that lacks them; `docs/services/renovate/renovate-agent-bounds-and-digest.md` has the checklist.
@@ -120,7 +121,7 @@ the caps or the schedule cannot quietly widen it.
   `tests/deploy/test_renovate_automerge_follows_the_autodeploy_denylist.py` asserts the
   marker sits on exactly the per-package rules whose pin a denied role owns. Which rules carry
   it, and the three rounds that got the marker into a title, are on the docs page.
-- **Mode (explicit + reversible):** `renovate_agent_enabled`, which ships `false` (see *Arming
+- **Mode (explicit + reversible):** `renovate_agent_enabled`, which ships `false` and daniel-box sets `true` (see *Arming
   it* above; `test_renovate_agent_unit.py` pins both directions).
 - **Authoritative sources:** the open PRs authored by `app/renovate` before and
   after the session, the lander's verdict files, CI's own verdict through `land.sh`, and the

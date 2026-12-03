@@ -14,7 +14,14 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from deploy_ui_lib.deploy_ui_changes import BatchRow, Stage, change_rows
+from deploy_ui_lib.deploy_ui_changes import (
+    CLOSED,
+    MERGED,
+    BatchRow,
+    Stage,
+    change_rows,
+)
+from deploy_ui_lib.deploy_ui_gates import Gates
 from deploy_ui_lib import deploy_ui_reads as reads
 from deploy_ui_lib import deploy_ui_states as states
 from deploy_ui_lib.deploy_ui_reads import CheckoutLags, Unavailable
@@ -24,6 +31,8 @@ if TYPE_CHECKING:
 
 BOARD = ("uv", "run", "python", "scripts/dev/fanout.py", "board")
 BOARD_TIMEOUT_S = 45
+# How many PRs one read asks GitHub about, so an outage costs a poll a bounded wait.
+LEFT_LOOKUPS = 3
 
 
 @dataclasses.dataclass(frozen=True)
@@ -52,6 +61,7 @@ class ChangeView:
         landing_index: `App._landing_index`, the landing logs the daemon may read by name.
         titles: the PR titles `App` has fetched.
         fetch_title: `App._pr_title`, which reads one PR's title and adds it to `titles`.
+        gates: `App.gates`, the cached read of the deploy hold and what `prod` holds.
         now: the clock.
     """
 
@@ -64,11 +74,15 @@ class ChangeView:
         landing_index: Callable[[], dict[str, Path]],
         titles: dict[str, str],
         fetch_title: Callable[[str], str],
+        gates: Callable[[], Gates],
         now: Callable[[], float],
     ) -> None:
         self.cfg, self._out, self._prs, self._index = config, out, prs, landing_index
         self._status = land_status
         self._titles, self._fetch_title, self.now = titles, fetch_title, now
+        self._gates = gates
+        # Each PR seen closed or merged; a PR is asked about once it has left the open list.
+        self._left: dict[str, str] = {}
         # Each branch an open PR was seen on: the merge drops the PR from `gh pr list`.
         self._branch_prs: dict[str, str] = {}
         self._board_lock = threading.Lock()
@@ -90,15 +104,31 @@ class ChangeView:
             prs, prs_unavailable = None, str(exc)
         found = self._status()
         board = self._board()
-        rows = change_rows(
-            prs,
-            found,
-            board.rows,
-            dict(self._branch_prs),
-            self._land_results(),
-            self._titles,
-            now,
-        )
+        hold = self._gates().hold
+        # `prod` holds every master commit that went green before the oldest one it lacks.
+        lag = hold.unpromoted_s if hold else None
+        promoted_before = None if lag is None else now - lag
+
+        def rows_now() -> list:
+            return change_rows(
+                prs,
+                found,
+                board.rows,
+                dict(self._branch_prs),
+                self._land_results(),
+                self._titles,
+                now,
+                self._left,
+                promoted_before,
+            )
+
+        rows = rows_now()
+        listed = {str(p.number) for p in prs or ()}
+        flagged = {
+            r.pr for r in rows if r.needs_action and r.stage == Stage.ENDED and r.pr
+        }
+        if prs is not None and self._see_left(flagged - listed):
+            rows = rows_now()
         # One lookup a read, so a GitHub outage costs each poll one timeout, not one a row.
         untitled = next((n for n, r in enumerate(rows) if r.pr and not r.title), None)
         if untitled is not None:
@@ -114,6 +144,26 @@ class ChangeView:
             "batches_unavailable": board.unavailable,
             "batches_lagging": board.lagging,
         }
+
+    def _see_left(self, gone: set[str]) -> bool:
+        """Ask GitHub how each flagged PR in `gone` left the open list; whether any answered.
+
+        Only a PR whose ended landing still needs an action is asked about, a few a read. A
+        closed or merged PR keeps that state, so it is asked about once for the daemon's
+        life. A lookup that fails, or still answers `OPEN` beside a stale PR list, is asked
+        again at a later read.
+        """
+        before = len(self._left)
+        for pr in sorted(gone - self._left.keys(), key=int)[:LEFT_LOOKUPS]:
+            try:
+                state = self._out(
+                    ["gh", "pr", "view", pr, "--json", "state", "--jq", ".state"], 10
+                ).strip()
+            except Unavailable:
+                break
+            if state in (CLOSED, MERGED):
+                self._left[pr] = state
+        return len(self._left) > before
 
     def _board(self) -> Board:
         """The fan-out batches from every host's manifests, cached."""

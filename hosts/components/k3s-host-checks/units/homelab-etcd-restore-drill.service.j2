@@ -13,4 +13,7 @@ Type=oneshot
 Environment=PATH=/usr/local/bin:/usr/bin:/bin
 Environment=ETCD_DRILL_CHECKOUT=/home/{{ sys_user }}/server
 ExecStart=/usr/lib/homelab/etcd-restore-drill --list-only
+# The verdict for EtcdRestoreDrillListOnly* in other-setup-checks.yaml: 1 on a pass, 0 on any
+# failure.
+ExecStopPost=/bin/bash -c 's=0; [ "$$SERVICE_RESULT" = success ] && s=1; source /usr/lib/homelab/homelab-check-lib.sh && write_check_textfile etcd-restore-drill-list-only "$$s" "$(date +%%s)" {{ k3s_etcd_restore_drill_deadline_s }} || logger -t etcd-restore-drill "textfile write failed (homelab-check-lib.sh missing or the textfile directory unwritable)"'
 SyslogIdentifier=etcd-restore-drill

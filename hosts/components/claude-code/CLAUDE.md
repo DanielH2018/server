@@ -35,14 +35,14 @@ The operator's own Claude Code install is the dotfiles repo's (H7.38).
   and it clones the dotfiles and the repo when they are missing. The agent's gh token is a
   declared output of the host's SOPS file.
 - **A toggle decides each subject a host can switch off.** That subject's files, outputs and
-  enable links carry the toggle's `when:`, so setting it false in a host's host_vars drops the
+  enable links carry the toggle's `when:`, so setting it false in a host's `hosts/<host>/vars.yml` drops the
   subject from the next package version. A subject every host listing the component ships, such
   as rootq, the caps, the two alerts and the background resume, carries no `when:`; taking one
   back means removing its entries from `component.yml`. The agent user is the one
   exception: the users arm takes no `when:`, so switching the agent off means deleting the
   host's `users:` entry, which the arm then expires. A test holds the two together.
 - **A toggle takes a packaged subject back through the package, not an apply.** Set it false in
-  the host's host_vars, and the next package version drops the subject.
+  the host's `hosts/<host>/vars.yml`, and the next package version drops the subject.
 - **The Remote Control host ships without an enable link** while `claude_code_rc_enabled` is
   false, and reconcile never restarts it (`policy: manual`).
 - **The peer login follows `claude_agent_ssh_login_enabled`.** The package cannot read
@@ -126,8 +126,6 @@ directory.
 `discord_alert_webhook`.
 
 - **That value reaches the alert unit through an `EnvironmentFile=`, never the unit body.**
-  `no_log: true` hides an undefined-variable failure, so if the task fails
-  opaquely, check `discord_alert_webhook` is in scope.
 - **It pages a login dead at start, not one that dies mid-run**, which leaves the host
   `active`. `docs/claude/sessions/claude-code-rc-caps.md` has why (#4618).
 - **A session that ends on an API error pages through `claude-stop-alert@<cause>.service`**
@@ -209,7 +207,7 @@ ENFORCED: `hosts/tests/claude_code/test_claude_fleet_slice_cap.py`.
 
 ## Background sessions come back at boot
 
-`claude-bg-resume.service` runs `files/bg_session_resume.py` once at boot as
+`homelab-claude-bg-resume.service` runs `files/bg_session_resume.py` once at boot as
 `claude_code_bg_resume_user` (the operator). Claude Code's background supervisor runs on demand,
 and nothing starts it at boot. After a reboot it shows each background session the shutdown
 killed as failed until someone attaches, replies or runs `claude respawn`. Until then the
@@ -239,7 +237,7 @@ sessions waited five hours, until the operator ran `claude agents`.
 
 What it does not restore:
 
-- **Sessions `claude-rc.service` spawned.** The host comes back by `Restart=always` and spawns
+- **Sessions `homelab-claude-rc.service` spawned.** The host comes back by `Restart=always` and spawns
   new sessions. `claude rc --session-id` cannot be combined with `--spawn`.
 - **Interactive sessions that ran `/remote-control`.** They end with their process. Resume one
   with `claude --resume <id>`, then `/remote-control`.
@@ -248,13 +246,13 @@ What it does not restore:
   A respawned session has no `SSH_AUTH_SOCK`, D-Bus session or `XDG_RUNTIME_DIR`, because no
   one is logged in at boot. `gh` reads its token from `~/.config/gh/hosts.yml`, so it works.
 - **Monitoring.** A failed run pages nothing; `systemctl status homelab-claude-bg-resume` shows it.
-  `claude-cgroup-metrics` reads `user-<uid>.slice` and `claude-rc.service`, so it does not
+  `claude-cgroup-metrics` reads `user-<uid>.slice` and `homelab-claude-rc.service`, so it does not
   count the sessions in this unit's cgroup.
 
 ## The agent user
 
 `homelab-claude-agent.service` builds the agent user each host's `package.yml` declares, from the
-`claude_code_agent_*` values `defaults/main.yml` and the host's host_vars give.
+`claude_code_agent_*` values `defaults/main.yml` and the host's `hosts/<host>/vars.yml` give.
 `docs/claude/sessions/claude-agent-user.md` has the rest. `claude` lands a PR through
 `homelab-claude-land@<n>.service`.
 
@@ -265,12 +263,12 @@ It starts the session in `homelab-claude-triage-session.service` and waits for i
 mode, which only logs. The templates, runner and poller are on the lander's approval list, and the caps and the poll mode are pinned in `templates/claude-triage-pins.j2`. `docs/claude/sessions/claude-agent-user.md`,
 *Alert-triggered triage*, has the design.
 
-`claude_code_user` (default `sys_user`) is the account `claude-rc.service` runs as; its home and
+`claude_code_user` (default `sys_user`) is the account `homelab-claude-rc.service` runs as; its home and
 `claude_code_rc_workdir` follow it, and the unit is sandboxed only when it is not `sys_user`.
 The sandbox hides `/home`, `/root` and `/run/user`, then binds back `/run/user/<uid>` and points
 `XDG_RUNTIME_DIR` and `DBUS_SESSION_BUS_ADDRESS` at it, so `systemd-run --user` works from a
 phone session (#6764). The uid is `claude_code_user_uid`, which has no default: a host that
-sets `claude_code_user` to the agent sets it in host_vars to the uid its `package.yml` declares.
+sets `claude_code_user` to the agent sets it in `hosts/<host>/vars.yml` to the uid its `package.yml` declares.
 The operator's unit carries no sandbox but sets the same two variables, at `/run/user/<uid>` for
 `claude_code_login_uid` (#6868). It reads that var rather than `claude_code_user_uid`, which
 daniel-box keeps at the agent's uid through a rollback to `ubuntu`. Only the agent's unit orders
@@ -435,7 +433,7 @@ two steps of one unit.
 - **Fail closed:** a session refuses to start without its published file
   (`hosts/components/claude-code/tests/test_claude_triage_session.py::test_no_session_starts_without_the_published_settings`,
   `hosts/lib/claude_config_lock.py:hold_settings`).
-- **Mode:** `claude_code_config_render_enabled`, true only in daniel-box's host_vars. False
+- **Mode:** `claude_code_config_render_enabled`, true only in `hosts/daniel-box/vars.yml`. False
   drops the timer, the unit, the code and the chezmoi answers from the next package version,
   and keeps the last published version, which the sessions go on reading.
 - **Abort valves:** `publish` refuses a stage that holds anything but its two files, a link,
@@ -480,7 +478,7 @@ at 09:00 UTC, and 10 minutes after each activation of the timer.
   Text a session or an alert wrote is put on one line, clamped, and stripped of Discord
   mentions
   (`hosts/components/claude-code/tests/test_claude_weekly_summary.py::test_a_mention_in_a_diagnosis_or_an_episode_is_defused`).
-- **Mode:** `claude_code_weekly_summary_enabled`, true only in daniel-box's host_vars. False
+- **Mode:** `claude_code_weekly_summary_enabled`, true only in `hosts/daniel-box/vars.yml`. False
   drops the timer, its units and the config from the next package version, and the toggle-gated
   `legacy:` entry removes the check file. `ClaudeWeeklySummaryNotReporting` then fires on the
   absent series until its rule is deleted.
@@ -528,7 +526,7 @@ Applying it: a new version of daniel-box's host package, which its updater insta
   on `claude_code_memory_sync_target`, one-way, by the operator's decision (#3123). The copy
   strips every write bit from the target (`--chmod=a-w`), so a memory a daniel-server session
   tries to write fails at once; `docs/claude/sessions/claude-memory-sync.md` has why.
-- **Mode:** `claude_code_memory_sync_enabled`, true only in daniel-box's host_vars; false
+- **Mode:** `claude_code_memory_sync_enabled`, true only in `hosts/daniel-box/vars.yml`; false
   drops the timer and its units from the next package version.
 - **Abort valve:** the unit skips unless the source `MEMORY.md` is non-empty.
 - **Evidence:** `journalctl -u homelab-claude-memory-sync` lists each file a run changed or
@@ -654,7 +652,7 @@ Triage slice 3 (#9387). `homelab-claude-restart@<name>.service` runs
   The unit passes the script its instance and nothing else
   (`hosts/tests/claude_code/test_claude_restart_broker.py::test_the_unit_passes_only_its_instance_to_the_root_script`).
 - **Mode:** `hosts/components/claude-code/defaults/main.yml:claude_code_restart_enabled`, true
-  only in daniel-box's host_vars. False drops the unit, the script and the config from the next
+  only in `hosts/daniel-box/vars.yml`. False drops the unit, the script and the config from the next
   package version, and keeps `/var/lib/claude-restart`. It also empties the restart names
   the triage config and prompt carry, so no run asks for a restart
   (`hosts/tests/claude_code/test_claude_triage.py::test_a_switched_off_broker_leaves_a_run_no_name_to_ask_for`). To stop the broker without a landing,
@@ -778,7 +776,7 @@ server batch runs as `ubuntu` on `worktree-fanout-<batch>`.
 - **Primary:** the unit's working directory and `--primary` are `claude_code_operator_checkout`,
   which `ubuntu` owns. They are never `claude_code_rc_workdir`, the agent's clone on daniel-box:
   git refuses that clone as dubious ownership, and `ubuntu` cannot write to it (#5861).
-- **Mode:** `claude_code_fanout_server_lander_enabled`, true only in daniel-box's host_vars.
+- **Mode:** `claude_code_fanout_server_lander_enabled`, true only in `hosts/daniel-box/vars.yml`.
   Setting it to false drops the timer and its units from the next package version, and every
   server batch stops at its PR again. `fanout.py land-server --dry-run` judges and logs
   without starting anything.
@@ -826,7 +824,7 @@ nobody ran the joiner was lost. This timer runs it daily as `ubuntu`.
   records with a read-only `rsync` into `~/.local/state/pipeline-timeline/reviews-daniel-server/`
   (one ssh connection, inside the `ufw limit ssh` budget). It writes nothing else, and changes
   no repository, cluster or GitHub state.
-- **Mode:** `claude_code_pipeline_timeline_enabled`, true only in daniel-box's host_vars. False
+- **Mode:** `claude_code_pipeline_timeline_enabled`, true only in `hosts/daniel-box/vars.yml`. False
   drops the timer and its units from the next package version, and keeps the snapshots. The
   same version's toggle-gated `legacy:` entry removes the heartbeat file, and
   `ClaudePipelineTimelineNotReporting` fires on the absent series until it is deleted.

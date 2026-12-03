@@ -8,7 +8,7 @@ before it flags anything, alongside the *Settled findings* register in
 
 An entry here is a prior, not a verdict: contradict one with new evidence at a cited symbol
 and name the entry you are contradicting. Each entry is also a candidate for the smaller
-durable owner CLAUDE.md's *Review & Memory Hygiene* names: a `# DECIDED:` marker at the line
+durable owner CLAUDE.md's *Review & Findings* names: a `# DECIDED:` marker at the line
 that makes the trade-off. When an entry moves there, delete it here.
 
 ## container

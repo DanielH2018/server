@@ -38,6 +38,8 @@ files:
   - {shared: etcd_restore_drill.sh, dst: /usr/lib/homelab/etcd-restore-drill, mode: "0755", when: k3s_etcd_restore_drill_armed}
   - {src: units/homelab-etcd-restore-drill.service.j2, dst: /usr/lib/systemd/system/homelab-etcd-restore-drill.service, when: k3s_etcd_restore_drill_armed}
   - {src: units/homelab-etcd-restore-drill.timer.j2, dst: /usr/lib/systemd/system/homelab-etcd-restore-drill.timer, when: k3s_etcd_restore_drill_armed}
+  - {src: templates/etcd-restore-drill-seed.sh.j2, dst: /usr/lib/homelab/etcd-restore-drill-seed.sh, mode: "0755", when: k3s_etcd_restore_drill_armed}
+  - {src: units/homelab-etcd-restore-drill-seed.service.j2, dst: /usr/lib/systemd/system/homelab-etcd-restore-drill-seed.service, when: k3s_etcd_restore_drill_armed}
 # 0600 root: R2 write credentials for the bucket that also holds every Longhorn backup.
 # A restore cannot use the Secret k3s's schedule uploads with, because the API may be gone.
 outputs:
@@ -57,3 +59,4 @@ enable:
   homelab-b2-budget-listing.timer: timers.target
   homelab-b2-retention.timer: timers.target
   homelab-etcd-restore-drill.timer: {target: timers.target, when: k3s_etcd_restore_drill_armed}
+  homelab-etcd-restore-drill-seed.service: {target: multi-user.target, when: k3s_etcd_restore_drill_armed}

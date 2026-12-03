@@ -93,8 +93,8 @@ window.
 
 To resume after a red master CI or a set hold, wait with `cc-wait landing-clear`
 (`.claude/wait-sources/landing-clear`), then re-run `land.sh`. The source ends 0 once neither
-blocks, and its detail names the blocker while it waits, in the probe's words. It only waits
-for the hold to clear.
+blocks, and its detail names the blocker while it waits, in the probe's words. It never clears
+the hold; that stays the operator's decision.
 
 ## Shell Commands — Shape Them to Auto-Approve
 
@@ -145,7 +145,9 @@ the `add-secret` skill; `.claude/rules/secrets.md` and `docs/deploy/secret-rotat
   `diff=sops`, so git decrypts before diffing, and an exposed value needs rotating. Use
   `git diff --stat` or `--name-only` to see that it changed.
 - **An agent never decrypts `secrets/secrets.yml`**, by any `sops` form; the plaintext
-  lands in the transcript. A runbook step that decrypts is operator-only.
+  lands in the transcript. A runbook step that decrypts is operator-only. The one exception
+  is `scripts/z2m/set_device_option.sh`, which extracts the two MQTT keys into shell
+  variables and prints neither.
 - **Never commit plaintext secrets.** Private age keys never leave `~/.config/sops/age/keys.txt`.
 
 ## Review & Findings

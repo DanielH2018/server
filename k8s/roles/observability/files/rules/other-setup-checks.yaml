@@ -1,6 +1,7 @@
 # The B4 host checks of M6 (docs/archive/monitoring/m6-retire-kuma.md, batch B4): the
 # two UPS secondary watchdogs, the three fake-remux heartbeats, the monthly etcd restore drill
-# with its egress-fence leg, and the renovate notifier and agent. Each producer writes a
+# with its egress-fence leg, the weekly list-only etcd drill on daniel-box, and the renovate
+# notifier and agent. Each producer writes a
 # `homelab_check_*` textfile to the `node` scrape job, so these rules read the metric contract of
 # docs/archive/monitoring/m3-textfile-timer.md. Plain YAML, never Jinja:
 # prometheus-rules.yaml.j2 carries this file verbatim.
@@ -30,11 +31,14 @@
 #
 # Each deadline is the DEADLINE_S its producer renders, and both literals of a NotReporting rule
 # are pinned to it by hosts/tests/host_checks/test_b4_rule_literals.py (M1 convention 1). The two
-# 10-minute producers render 2 x period + 300 = 1500, M3's rule. The drills render their
-# cadence plus slack, 3024000 (35 days). The renovate units render 129600 and 100800.
+# 10-minute producers render 2 x period + 300 = 1500, M3's rule. The monthly drill renders its
+# cadence plus slack, 3024000 (35 days), and the weekly list-only drill's unit 691200 (8 days).
+# The renovate units render 129600 and 100800.
 #
-# The drills' NotReporting rules fire from the deploy until the first run after it writes its
-# file, because a monthly producer cannot write earlier. The weekly reboot (about 07:35 to
+# The monthly drill's NotReporting rules fire from the deploy until the first run after it writes
+# its file, because a monthly producer cannot write earlier. The weekly list-only drill has no such
+# gap: homelab-etcd-restore-drill-seed.service writes its first verdict at install, from the epoch
+# of the drill's last stamped pass. The weekly reboot (about 07:35 to
 # 07:50) leaves every writer's gap inside its deadline.
 groups:
   - name: other-setup-checks
@@ -251,6 +255,38 @@ groups:
             fence leg writes nothing. Read the newest run directory under
             /var/log/etcd-restore-drill.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#etcdrestoredrillegressfencenotreporting
+      - alert: EtcdRestoreDrillListOnlyFailed
+        expr: homelab_check_success{check="etcd-restore-drill-list-only",origin="daniel-box"} == 0
+        labels:
+          severity: warning
+          service: daniel-box
+        annotations:
+          summary: "daniel-box: the weekly etcd restore drill's list-only run failed."
+          description: >-
+            homelab-etcd-restore-drill.service on daniel-box did not prove the off-box leg: the
+            R2 credentials, the snapshot listing, the download or restore gate 3 failed. Read
+            `journalctl -t etcd-restore-drill` on daniel-box, fix the cause, then start the
+            service again, which writes a new verdict.
+          runbook_url: https://docs.daniel-hunter.com/recovery/k3s-etcd-restore/
+      - alert: EtcdRestoreDrillListOnlyNotReporting
+        expr: |
+          (
+              time() - homelab_check_last_run_timestamp_seconds{check="etcd-restore-drill-list-only",origin="daniel-box"} > 691200
+            or
+              absent_over_time(homelab_check_last_run_timestamp_seconds{check="etcd-restore-drill-list-only",origin="daniel-box"}[691200s])
+          )
+          unless on (origin) (up{job="node"} == 0)
+        labels:
+          severity: warning
+          service: daniel-box
+        annotations:
+          summary: 'daniel-box: the weekly etcd restore drill has stopped reporting.'
+          description: >-
+            No etcd-restore-drill-list-only verdict newer than 8 days reached Prometheus from
+            daniel-box, so a Monday run was missed. Read homelab-etcd-restore-drill.timer and
+            `journalctl -t etcd-restore-drill` on daniel-box, then
+            /var/lib/node-exporter-textfile/etcd-restore-drill-list-only.prom.
+          runbook_url: https://docs.daniel-hunter.com/recovery/k3s-etcd-restore/
       # No Failed rule: see the header.
       - alert: RenovateNotifyNotReporting
         expr: |

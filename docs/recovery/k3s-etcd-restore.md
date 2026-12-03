@@ -7,8 +7,10 @@ and served its object graph — 8 namespaces, 72 Deployments, 45 PVCs, 48 CRDs, 
 seconds end to end.
 
 A weekly `--list-only` drill on daniel-box (`k3s_etcd_restore_drill_cron`, armed by
-`k3s_etcd_restore_drill_armed`) proves the listing leg. `check_etcd_restore_drill()` in
-monitor-bridge reads its stamp fail-closed, and `EtcdRestoreDrillFailing` pages on the verdict.
+`k3s_etcd_restore_drill_armed`) proves the listing leg. Its unit writes the
+`etcd-restore-drill-list-only` textfile verdict after every run.
+`EtcdRestoreDrillListOnlyFailed` pages on a failed run, and
+`EtcdRestoreDrillListOnlyNotReporting` pages when no run has reported for 8 days.
 The monthly drill reports through `EtcdRestoreDrillFailed` and `EtcdRestoreDrillNotReporting`.
 
 No drill exercises the steps after the object graph comes back: the agent rejoin, the Longhorn
@@ -55,7 +57,7 @@ so a run that overlaps the timer refuses rather than building a second guest.
 What this proves and does not: everything the script header says — the off-box snapshot is
 complete, readable by this k3s version, and its object graph comes back. It does not exercise the
 agent rejoin or the Longhorn reattach; only a real restore (*Restoring* below) does. The weekly
-`--list-only` cron on daniel-box and its monitor-bridge check are unchanged.
+`--list-only` drill on daniel-box and its textfile verdict are unchanged.
 
 The stamp `/var/lib/etcd-restore-drill/last-success-full` on daniel-server records the latest
 pass, and each run's logs sit under `/var/log/etcd-restore-drill/<run-id>/`.
@@ -287,7 +289,7 @@ gate 3 needs the API server up.
    drill on daniel-box runs `runbook_gates.py etcd-restore --gate 3` against the snapshot it just
    listed, and treats any non-zero exit — 69 included — as a drill failure (#2420). So a k3s
    change to the `ETCDSnapshotFile` CR, or a loss of the read-only ServiceAccount's access to
-   it, fires `EtcdRestoreDrillFailing` within about a week rather than waiting for the day you
+   it, fires `EtcdRestoreDrillListOnlyFailed` within about a week rather than waiting for the day you
    read this page. The drill cannot run gates 1 and 2: gate 1 reads the stamp that drill
    writes, and gate 2's stamp is taken by hand.
 

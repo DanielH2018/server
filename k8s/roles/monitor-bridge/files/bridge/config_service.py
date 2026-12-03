@@ -1,6 +1,6 @@
 """The app-facing half of monitor-bridge's configuration.
 
-n8n, the *arr stack, the etcd restore drill, the
+n8n, the *arr stack, the
 staging-gate backfill, Home Assistant, Airflow and the deploy-pipeline exporter — every threshold read by a check in
 `checks/service.py` and `checks/ha_http.py`.
 
@@ -35,8 +35,6 @@ class ServiceConfig:
     PROWLARR_API_KEY: str = field(repr=False)
     PROWLARR_INDEXER_MIN_DOWN_MIN: float
     PROWLARR_INDEXER_IGNORE: str
-    ETCD_DRILL_STATE_DIR: str
-    ETCD_DRILL_MAX_AGE_S: float
     BUILDER_MAX_LAG_S: float
     BUILDER_MAX_FETCH_AGE_S: float
     HA_URL: str
@@ -110,16 +108,6 @@ def service_config(
         # onHealthIssue is the backstop if every indexer, ignored or not, fails at once.
         # Empty = ignore nothing.
         PROWLARR_INDEXER_IGNORE=_env("PROWLARR_INDEXER_IGNORE"),
-        ETCD_DRILL_STATE_DIR=_env("ETCD_DRILL_STATE_DIR", "/etcd-drill-state"),
-        # DECIDED: 8 days, DERIVED from the drill's cadence rather than picked round. The cron
-        # is k3s_etcd_restore_drill_cron = "20 10 * * 1" — weekly, Monday 10:20 — so anything
-        # over 7 days means a scheduled run did not happen or did not pass. 8 gives one day of
-        # slack for the run itself and for a check that evaluates just before the window, and no
-        # more: a wider grace and the monitor clears the very miss it exists to catch, which is
-        # how a 24h grace against a 23h gap reads green. Move this ONLY together
-        # with the cron; the two are pinned to each other by
-        # test_etcd_drill_grace_is_derived_from_the_cron.
-        ETCD_DRILL_MAX_AGE_S=_num("ETCD_DRILL_MAX_AGE_DAYS", "8") * 86400,
         # Seconds, from the role defaults. The lag bound exceeds the master CI run many times over;
         # the fetch bound is 15 builder runs.
         BUILDER_MAX_LAG_S=_num("BUILDER_MAX_LAG_S"),

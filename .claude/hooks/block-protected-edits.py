@@ -122,8 +122,9 @@ def classify(file_path: str, repo_root: str) -> str | None:
         )
         return (
             f"`{rel}` is SOPS-encrypted — don't edit it directly (you'd corrupt the "
-            f"ciphertext or commit a plaintext secret). Edit it via `sops {rel}`, or use "
-            f"the /add-secret skill. See .claude/rules/secrets.md."
+            f"ciphertext or commit a plaintext secret). Use the /add-secret skill; a `sops` "
+            f"edit decrypts the file, so it is the operator's to run. See "
+            f".claude/rules/secrets.md."
         )
     return None
 

@@ -152,6 +152,39 @@ def test_a_secondary_limit_sleeps_its_whole_wait_without_reading_a_quota():
     assert slept == [300]
 
 
+def _calls(*answers):
+    """A `gh` call answering `(returncode, stderr)` in turn, and the count of its runs."""
+    queue, runs = list(answers), []
+
+    def call():
+        runs.append(1)
+        code, err = queue.pop(0)
+        return subprocess.CompletedProcess(["gh"], code, "", err)
+
+    return call, runs
+
+
+def test_a_rate_limited_call_is_waited_out_and_run_again():
+    call, runs = _calls((1, SECONDARY), (0, ""))
+    slept: list[float] = []
+    assert gh_rate_limit.retried(call, slept.append).returncode == 0
+    assert (len(runs), slept) == (2, [gh_rate_limit.SECONDARY_WAIT_S])
+
+
+def test_a_call_refused_past_its_waits_returns_the_refusal():
+    call, runs = _calls(*[(1, SECONDARY)] * (gh_rate_limit.WAITS + 1))
+    slept: list[float] = []
+    assert gh_rate_limit.retried(call, slept.append).stderr == SECONDARY
+    assert (len(runs), len(slept)) == (gh_rate_limit.WAITS + 1, gh_rate_limit.WAITS)
+
+
+def test_a_failure_that_is_no_rate_limit_is_run_once():
+    call, runs = _calls((1, "HTTP 404: Not Found"))
+    slept: list[float] = []
+    assert gh_rate_limit.retried(call, slept.append).returncode == 1
+    assert (len(runs), slept) == (1, [])
+
+
 def _quota(remaining, reset=int(NOW) + 600):
     return lambda _name: {"remaining": remaining, "reset": reset}
 

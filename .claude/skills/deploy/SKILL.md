@@ -13,7 +13,7 @@ entry.
 
 - Role under `k8s/roles/<service>/`, an inventory value or a shared template → **k3s
   workload** (this is nearly everything). It lands through `land.sh`, `promote` and Flux.
-- Entry in `compose_services` in `host_vars/daniel-pi.yml`, or anything under `hosts/` → **host
+- Entry in `compose_services` in `hosts/daniel-pi/vars.yml`, or anything under `hosts/` → **host
   package**. For the Pi's docker-proxy, wg-easy, alloy and autoheal, the `homelab-daniel-pi`
   package renders them from `hosts/components/pi-compose/services/<name>/`, and the Pi's updater
   installs a merged change (`docs/deploy/host-packages.md`).
@@ -87,6 +87,6 @@ setup plane ships in its host package, so no playbook applies it and `land.sh` e
 changes nothing else `nothing-to-deploy`.
 
 ```bash
-# Edit encrypted secrets
+# Edit encrypted secrets (operator-only: it decrypts the file; an agent uses /add-secret)
 sops secrets/secrets.yml
 ```

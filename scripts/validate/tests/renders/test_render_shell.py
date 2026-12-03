@@ -82,6 +82,7 @@ def test_discover_templates_finds_the_known_set():
         "disk-health.sh.j2",
         "loki-read-route-health.sh.j2",
         "etcd-token-drift.sh.j2",
+        "etcd-restore-drill-seed.sh.j2",
         "github-ruleset-drift.sh.j2",
         "github-interaction-limit.sh.j2",
         "claude-otel-health.sh.j2",

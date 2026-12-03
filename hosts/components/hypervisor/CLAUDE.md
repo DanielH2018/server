@@ -5,7 +5,7 @@ guest, plus the network and egress fence that guest attaches to.
 
 This file holds the rules. `docs/hosts/hypervisor-libvirt-internals.md` holds the working-out behind
 them — the staging reap, the subnet census, the inert UFW attempt, the fence's tiles, the UUID
-collisions, what ships into the drill guest, and why monitor-bridge never reads this drill's
+collisions, what ships into the drill guest, and why nothing in the cluster reads this drill's
 local stamp.
 
 - **Host:** `homelab-daniel-server` alone lists this component (H7.34), and no inventory flag gates
@@ -103,7 +103,7 @@ a run. Its host key is pinned, not accepted on first connect.
   `etcd-restore-drill-vm.prom` (the drill) and `etcd-restore-drill-egress-fence.prom` (the fence
   leg) in node_exporter's textfile directory, with a deadline from
   `etcd_drill_full_deadline_s`. The rules in
-  `observability/files/rules/other-setup-checks.yaml` read them (M6 batch B4), and the run's
+  `k8s/roles/observability/files/rules/other-setup-checks.yaml` read them (M6 batch B4), and the run's
   `status=` and `fence=` syslog lines carry the messages.
 - **Next-run review:** read the last run's directory before changing the cadence or what ships
   into the guest. `tests/staging/test_etcd_drill_vm.py` pins the fence, the host key, no

@@ -98,8 +98,8 @@ renders the address literally into `upsmon.conf`. A Service recreate keeps the a
 package's copy is `nut_host_upsd_clusterip` in `hosts/components/nut-secondary/component.yml`,
 and `hosts/tests/host_config/test_nut_host_secondary.py` pins the two together.
 
-**Manual shutdown drill** (actually powers BOTH nodes off now that daniel-box is armed — have
-console access to each): `kubectl -n homelab exec deploy/nut -- upsmon -c fsd` → host poweroff
+**Manual shutdown drill (operator-only).** It powers both nodes off, so have
+console access to each: `kubectl -n homelab exec deploy/nut -- upsmon -c fsd` → host poweroff
 within ~15 s (HOSTSYNC).
 
 **A watchdog re-proves the link.** `hosts/components/nut-secondary/templates/ups-secondary-health.sh.j2`

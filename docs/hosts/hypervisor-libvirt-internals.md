@@ -211,10 +211,10 @@ the pass check. This section holds what the code does.
 - **Not proven.** The guest has 2 GiB and two virtual CPUs, the drill guest's size. It skips the token and
   signing-key restores, and Flux never runs in it.
 
-## Why monitor-bridge never reads this drill's local stamp
+## Why nothing in the cluster reads this drill's local stamp
 
-Nothing in the cluster reads the full drill's local stamp directly. monitor-bridge reads
-daniel-box's list-only stamp instead, and by design never reads a `full` one. The full drill's
+Nothing in the cluster reads the full drill's local stamp. Each drill reports through the
+textfile verdict its own unit writes on its own host, and the full drill's
 evidence is the two textfile verdicts and `/var/log/etcd-restore-drill/<run-id>/` on
 daniel-server, not a value the cluster polls.
 
