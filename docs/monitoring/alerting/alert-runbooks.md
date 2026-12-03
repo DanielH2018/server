@@ -275,6 +275,19 @@ ends here too.
 - The unit makes one attempt per config hash. To allow another attempt, run `sudo rm
   /var/lib/homelab-k3s-restart/failed.sha256`. `docs/recovery/upgrades/k3s-upgrade.md` describes the unit.
 
+### `K3sUnplannedRestart`
+
+k3s.service on daniel-box started in the last hour, and no homelab-k3s-restart success, host
+boot or k3s version change explains the start. The rule reads the start from the kubelet
+scrape's `process_start_time_seconds`, because k3s serves the kubelet from its own process.
+
+- Every in-cluster API client read `503 apiserver not ready` for 20 to 40 seconds, so expect
+  downstream log-error alerts from the same minute.
+- Read `journalctl -u k3s -p warning` on daniel-box around the start for the exit's cause, then
+  `systemctl show k3s -p NRestarts`.
+- For an exit on a lost lease, read the `HostMemoryAvailableLow` section.
+- A restart by hand also fires this alert. It resolves one hour after the start.
+
 ### `K3sConfigRestartMetricsAbsent`
 
 No `homelab_k3s_restart_failed{host="daniel-box"}` series reaches Prometheus. The restart unit
