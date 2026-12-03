@@ -17,7 +17,8 @@ Each landing also carries the `turn_wait` its Landings ledger line (`ledger.py`)
 which a replay is held to. The ledger line names no state, so it is matched to the landing
 of its host and PR whose Verdict transition it follows within `LEDGER_S`.
 
-A record names no PR's files, so the replay knows no landing's `Kind`.
+A landing's `Kind` is the one its last line into Queued names. A line written before the
+lines named one reads as `Kind.OTHER`, which every rule of the queue lets stack and merge.
 """
 
 import itertools
@@ -27,6 +28,7 @@ from datetime import datetime
 
 from deploy_tools.land_lib import ledger
 from deploy_tools.land_lib.core.landing_state import State
+from deploy_tools.land_lib.core.queue_state import Kind
 from deploy_tools.land_lib.transitions import EVENT
 
 from lib import host_modules
@@ -56,6 +58,7 @@ class Transition:
     before: str
     after: str
     at: float
+    kind: Kind | None = None
 
 
 @dataclass(frozen=True)
@@ -70,6 +73,7 @@ class Ask:
         draft: Whether it stood with a draft a holder could stack: it ran the draft's CI in
             the turn or ahead of it (Ahead), or a holder merged it.
         merged: Whether the ask ended with the PR merged, by this landing or by a holder.
+        yielded: Whether the landing gave the turn back from it into Yielded.
         lead: The seconds from taking the turn to the start of its CI run in the turn.
         testing: The seconds that run took, in Testing; 0 when it ran none.
     """
@@ -82,6 +86,7 @@ class Ask:
     merged: bool = False
     lead: float = 0.0
     testing: float = 0.0
+    yielded: bool = False
 
 
 @dataclass(frozen=True)
@@ -90,6 +95,7 @@ class Landing:
 
     Attributes:
         own_runs: Each OwnRun's start and end, in epoch seconds.
+        kind: What its PR changes, as its last line into Queued names it.
     """
 
     host: str
@@ -97,6 +103,7 @@ class Landing:
     asks: tuple[Ask, ...]
     own_runs: tuple[tuple[float, float], ...] = field(default=())
     ledger_wait: int | None = None
+    kind: Kind = Kind.OTHER
 
 
 @dataclass(frozen=True)
@@ -107,6 +114,13 @@ class _Ledgered:
     pr: str
     at: float
     turn_wait: int | None
+
+
+def _kind(value: str) -> Kind | None:
+    try:
+        return Kind(value)
+    except ValueError:
+        return None
 
 
 def _epoch(stamp: str) -> float | None:
@@ -136,7 +150,12 @@ def _read(lines: list[str]) -> tuple[list[Transition], list[_Ledgered]]:
                 continue
             moves.append(
                 Transition(
-                    m["host"], pr, fields.get("from", ""), fields.get("to", ""), at
+                    m["host"],
+                    pr,
+                    fields.get("from", ""),
+                    fields.get("to", ""),
+                    at,
+                    _kind(fields.get("kind", "")),
                 )
             )
         elif event == ledger.EVENT and (logged := _epoch(m["ts"])) is not None:
@@ -174,7 +193,7 @@ class _Open:
     tested_from: float = 0.0
     testing: float = 0.0
 
-    def close(self, held: float | None, merged: bool) -> Ask:
+    def close(self, held: float | None, merged: bool, yielded: bool = False) -> Ask:
         return Ask(
             asked=self.asked,
             queued=self.queued,
@@ -184,6 +203,7 @@ class _Open:
             merged=merged,
             lead=self.lead,
             testing=self.testing,
+            yielded=yielded,
         )
 
 
@@ -218,7 +238,13 @@ def _asks(steps: list[Transition]) -> tuple[Ask, ...]:
                 ask.testing += step.at - ask.tested_from
             if step.after in _IN_TURN or step.before not in _IN_TURN:
                 continue
-            asks.append(ask.close(step.at - ask.taken, step.after == State.MERGED))
+            asks.append(
+                ask.close(
+                    step.at - ask.taken,
+                    step.after == State.MERGED,
+                    step.after == State.YIELDED,
+                )
+            )
         ended, ask = step.at, None
     return tuple(asks)
 
@@ -253,5 +279,7 @@ def landings(lines: list[str], since: float, until: float) -> list[Landing]:
         asks = _asks(steps)
         if asks or own:
             wait = _ledger_wait(steps, ledgered)
-            found.append(Landing(steps[0].host, steps[0].pr, asks, own, wait))
+            kinds = [step.kind for step in steps if step.kind]
+            kind = kinds[-1] if kinds else Kind.OTHER
+            found.append(Landing(steps[0].host, steps[0].pr, asks, own, wait, kind))
     return found

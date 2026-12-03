@@ -156,6 +156,7 @@ ALLOWED = {
     "slots": {
         "landing",
         "outcome",
+        "gh_read",
         "live_limit",
         "pin_gate",
         "turn",
@@ -166,7 +167,7 @@ ALLOWED = {
     # The drafts whose landings wait for the turn, which its holder reads; boundaries only.
     "line": {"serial_lock", "core/queue_state"},
     # The writer of a landing's state record and transition line, light for the deploy UI.
-    "transitions": {"line", "outcome", "core/landing_state"},
+    "transitions": {"line", "outcome", "core/landing_state", "core/queue_state"},
     # The verdicts each state may end with; the pipeline checks a landing's end against it.
     "verdict_map": {"outcome", "core/landing_state"},
     # The drafts in the line, tested with the turn holder's own in one run, then merged.
@@ -194,9 +195,7 @@ ALLOWED = {
         "landing",
         "outcome",
         "classify",
-        "gh_read",
         "line",
-        "live_limit",
         "merge",
         "slots",
         "transitions",
@@ -288,7 +287,7 @@ ALLOWED = {
     "core/landing_actions": {"core/landing_state"},
     "core/landing_machine": {"core/landing_actions", "core/landing_state"},
     # The replay simulator: recorded transitions in, `schedule` deciding, no landing run.
-    "sim/records": {"core/landing_state", "ledger", "transitions"},
+    "sim/records": {"core/landing_state", "core/queue_state", "ledger", "transitions"},
     "sim/simulator": {
         "options",
         "sim/records",

@@ -1,0 +1,58 @@
+"""Properties of the asks the replay serves for a serial landing, over generated records.
+
+A serial PR's asks that ended in a yield join the ask after them, because the replay asks
+`schedule` for the yield itself. Whatever the yields, the landing keeps an ask that starts
+where its first one did and ends as its last one did, and every policy replays it.
+The property tests run under the profile `tests/hypothesis_profiles.py` loads.
+
+Run: uv run pytest scripts/deploy_tools/tests/land/test_land_replay_properties.py
+"""
+
+from hypothesis import example, given
+from hypothesis import strategies as st
+
+from deploy_tools.land_lib.core.queue_state import Kind
+from deploy_tools.land_lib.sim import simulator
+from deploy_tools.land_lib.sim.records import Ask, Landing
+
+
+@st.composite
+def _serial_landing(draw: st.DrawFn) -> Landing:
+    asks, at = [], 0.0
+    for _ in range(draw(st.integers(1, 5))):
+        gap = float(draw(st.integers(0, 600))) if asks else 0.0
+        at += gap
+        held = float(draw(st.integers(1, 300)))
+        yielded = draw(st.booleans())
+        merged = not yielded and draw(st.booleans())
+        asks.append(Ask(at, 0.0, gap, held, merged=merged, yielded=yielded))
+        at += held
+    return Landing("daniel-box", "10021", tuple(asks), kind=Kind.SERIAL)
+
+
+TWO_YIELDS = Landing(
+    "daniel-box",
+    "10021",
+    (Ask(10, 0, 0, 5, yielded=True), Ask(400, 0, 295, 5, yielded=True)),
+    kind=Kind.SERIAL,
+)
+
+
+@given(_serial_landing())
+@example(TWO_YIELDS)
+def test_a_serial_landing_keeps_an_ask_from_its_first_to_its_last(landing):
+    asks = simulator._replayed_asks(landing)
+    assert asks, landing
+    assert asks[0].asked == landing.asks[0].asked
+    assert (asks[-1].held, asks[-1].merged) == (
+        landing.asks[-1].held,
+        landing.asks[-1].merged,
+    )
+
+
+@given(_serial_landing())
+@example(TWO_YIELDS)
+def test_every_policy_replays_a_serial_landing_whatever_its_yields(landing):
+    for policy in simulator.POLICIES:
+        day = simulator.replay([landing], policy)
+        assert len(day.waits) == 1, policy.name

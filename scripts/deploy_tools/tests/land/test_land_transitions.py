@@ -114,6 +114,17 @@ def test_the_master_ci_wait_counts_its_checks_in_the_state_record(land_run):
     } in [{"state": r["state"], "progress": r["progress"]} for r in _records(calls)]
 
 
+def test_only_the_line_into_queued_names_the_kind_of_the_prs_files(land_run):
+    fakes = _settles()
+    fakes.gh_views["files,headRefOid"] = [
+        {"files": [{"path": "docs/landing.md"}], "headRefOid": HEAD}
+    ]
+    _, _, _, calls, _ = land_run(LAND, fakes)
+    kinds = {m["to"]: m.get("kind") for m in _moves(calls)}
+    assert kinds.pop("queued") == "quiet"
+    assert set(kinds.values()) == {None}
+
+
 def test_a_landing_that_times_out_in_the_turn_ends_on_merge_timeout(land_run):
     fakes = _fakes([OPEN], await_ci=[(75, "pending")], checks=(1, 3))
     rc, out, _, calls, _ = land_run(LAND, fakes)
