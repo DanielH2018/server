@@ -11,11 +11,15 @@ import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from deploy_ui_lib import deploy_ui_games as game_reads
 from deploy_ui_lib import deploy_ui_writes as writes
 from deploy_ui_lib.deploy_ui_reads import Unavailable
 from host_lib import logfmt
+
+if TYPE_CHECKING:
+    from deploy_ui import Config
 
 # The credential the unit imports: the `homelab-games` ServiceAccount's token (ADR-0033).
 GAMES_TOKEN = "games_panel_token"
@@ -27,7 +31,12 @@ GAME_ACTIONS = ("start", "stop", "restart")
 class GameControl:
     """The game registry's reads and writes over the app's config and subprocess edge."""
 
-    def __init__(self, cfg, out: Callable[..., str], sleep=time.sleep) -> None:
+    def __init__(
+        self,
+        cfg: Config,
+        out: Callable[..., str],
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
         self.cfg, self._out, self.sleep = cfg, out, sleep
         self.audit: Callable[[str], None] = writes.audit
         self._api_lock = threading.Lock()

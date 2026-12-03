@@ -77,7 +77,7 @@ VENV_SYNC_END_S = 140
 class Refused(Exception):
     """A run that changes nothing for `reason`, one of `REASONS`."""
 
-    def __init__(self, reason: str, message: str):
+    def __init__(self, reason: str, message: str) -> None:
         super().__init__(message)
         self.reason = reason
 

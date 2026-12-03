@@ -37,6 +37,7 @@ import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable
+from typing import TextIO
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -499,7 +500,7 @@ def wait_for_pass(
     max_wait: float | None,
     sleep: Callable[[float], None] = time.sleep,
     clock: Callable[[], float] = time.monotonic,
-    out=None,
+    out: TextIO | None = None,
 ) -> int:
     """Run the checks until all pass (0), or once / past `max_wait` and refused (1)."""
     out = out or sys.stdout

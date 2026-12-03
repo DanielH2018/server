@@ -118,7 +118,7 @@ def _signal(entries: list[dict], mode: str) -> list[bool]:
     ]
 
 
-def _epoch_shift(entries: list[dict], mode: str):
+def _epoch_shift(entries: list[dict], mode: str) -> tuple[str, str] | None:
     """Return (prev_epoch, cur_epoch) when the last two signal-bearing `mode` entries differ.
 
     Returns None when there are fewer than two signal-bearing entries or their epochs
@@ -212,7 +212,7 @@ def _print_summary(history: dict, buckets: dict, mode: str, recorded: bool) -> N
     print(f"\nhistory {'updated' if recorded else 'NOT written'} ({mode} run).")
 
 
-def main(argv=None) -> int:
+def main(argv: list[str] | None = None) -> int:
     """Roll a report.json into evals/history.json and print the cross-run trend summary.
 
     In `--mode subscription`, reports current FAILs without recording or comparing. In

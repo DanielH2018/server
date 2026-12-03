@@ -12,11 +12,15 @@ import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from deploy_ui_lib.deploy_ui_changes import BatchRow, Stage, change_rows
 from deploy_ui_lib import deploy_ui_reads as reads
 from deploy_ui_lib import deploy_ui_states as states
 from deploy_ui_lib.deploy_ui_reads import CheckoutLags, Unavailable
+
+if TYPE_CHECKING:
+    from deploy_ui import Config
 
 BOARD = ("uv", "run", "python", "scripts/dev/fanout.py", "board")
 BOARD_TIMEOUT_S = 45
@@ -52,7 +56,7 @@ class ChangeView:
 
     def __init__(
         self,
-        config,
+        config: Config,
         out: Callable[..., str],
         prs: Callable[[], tuple[list[reads.PrRow], bool]],
         land_status: Callable[[], states.Status],

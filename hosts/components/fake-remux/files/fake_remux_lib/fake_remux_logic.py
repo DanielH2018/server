@@ -15,10 +15,11 @@ CLAIMS a remux quality but whose video stream was re-encoded gives itself away t
 The NTRX "BD Remux 1080p AVC" that shipped a 10.4 s-GOP hevc_qsv re-encode trips both.
 """
 
+from collections.abc import Iterable, Mapping
 from itertools import pairwise
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
-from fake_remux_lib.fake_remux_ledger import State
+from fake_remux_lib.fake_remux_ledger import Ledger, State
 
 
 # Encoder-tag markers of consumer re-encodes; a remux keeps the disc's tag, never one of these.
@@ -40,7 +41,7 @@ DEFAULT_RE_ENCODER_MARKERS = (
 )
 
 
-def sanitize(s, maxlen: int = 160) -> str:
+def sanitize(s: object, maxlen: int = 160) -> str:
     """Neutralize adversary-controlled text before it enters a Discord-bound string.
 
     Collapses whitespace, defuses @mentions/backticks, and caps length. Used on release paths
@@ -66,17 +67,19 @@ class Quality(NamedTuple):
     name: str | None
 
     @classmethod
-    def of(cls, obj: dict) -> Quality:
+    def of(cls, obj: Mapping[str, Any]) -> Quality:
         """The quality nested at `obj["quality"]["quality"]`; a missing level reads as unknown."""
         q = (obj.get("quality") or {}).get("quality") or {}
         return cls(q.get("id"), q.get("name"))
 
 
-def is_remux_quality(quality_name) -> bool:
+def is_remux_quality(quality_name: str | None) -> bool:
     return "remux" in (quality_name or "").lower()
 
 
-def remux_candidates(episodefiles, series_title):
+def remux_candidates(
+    episodefiles: Iterable[Mapping[str, Any]], series_title: str
+) -> list[dict[str, Any]]:
     """Return one series' remux-quality files, flattened for the probe/report/delete steps.
 
     `path` is the ABSOLUTE library path (Sonarr mounts containers/data at /data; jellyfin
@@ -105,7 +108,7 @@ def remux_candidates(episodefiles, series_title):
     return out
 
 
-def parse_encoder_tag(ffprobe_stream_json):
+def parse_encoder_tag(ffprobe_stream_json: str | None) -> str | None:
     """Return the video stream's ENCODER tag from ffprobe stream_tags=ENCODER output, or None.
 
     Reads `ffprobe -show_entries stream_tags=ENCODER -of json` output. Never raises on
@@ -129,7 +132,7 @@ def parse_encoder_tag(ffprobe_stream_json):
     return None
 
 
-def parse_keyframe_csv(text):
+def parse_keyframe_csv(text: str | None) -> list[float]:
     """Return keyframe presentation timestamps parsed from ffprobe CSV output.
 
     Reads `ffprobe -show_entries frame=key_frame,pts_time -of csv=p=0` output (each line
@@ -148,7 +151,7 @@ def parse_keyframe_csv(text):
     return times
 
 
-def encoder_is_reencoder(encoder_tag, markers) -> bool:
+def encoder_is_reencoder(encoder_tag: str | None, markers: Iterable[str]) -> bool:
     """True if a video-stream ENCODER tag names a consumer re-encoder (case-insensitive substring)."""
     tag = (encoder_tag or "").lower()
     if not tag:
@@ -156,7 +159,9 @@ def encoder_is_reencoder(encoder_tag, markers) -> bool:
     return any(m.lower() in tag for m in markers)
 
 
-def max_keyframe_gap(keyframe_times, probe_window_s):
+def max_keyframe_gap(
+    keyframe_times: Iterable[float | None] | None, probe_window_s: float
+) -> float:
     """Largest gap (seconds) between consecutive keyframes.
 
     With fewer than two keyframes in the probed window the GOP is at least the window length, so
@@ -168,13 +173,22 @@ def max_keyframe_gap(keyframe_times, probe_window_s):
     return max(b - a for a, b in pairwise(times))
 
 
-def gop_exceeds(keyframe_times, probe_window_s, gop_max_s) -> bool:
+def gop_exceeds(
+    keyframe_times: Iterable[float | None] | None,
+    probe_window_s: float,
+    gop_max_s: float,
+) -> bool:
     return max_keyframe_gap(keyframe_times, probe_window_s) > gop_max_s
 
 
 def reencode_evidence(
-    quality, encoder, keyframe_times, probe_window_s, gop_max_s, markers
-):
+    quality: str | None,
+    encoder: str | None,
+    keyframe_times: Iterable[float | None] | None,
+    probe_window_s: float,
+    gop_max_s: float,
+    markers: Iterable[str],
+) -> str | None:
     """Why a remux-quality file is really a re-encode, or None if it looks genuine.
 
     Encoder tag first (metadata-only, cheapest); GOP is the backstop when a re-encode stripped the
@@ -189,7 +203,12 @@ def reencode_evidence(
     return None
 
 
-def select_fakes(probed, probe_window_s, gop_max_s, markers):
+def select_fakes(
+    probed: Iterable[Mapping[str, Any]],
+    probe_window_s: float,
+    gop_max_s: float,
+    markers: Iterable[str],
+) -> list[dict[str, Any]]:
     """Filter probed candidates down to the re-encoded remuxes.
 
     Each candidate arrives enriched by the shell with `encoder` + `keyframes`. Each fake returned
@@ -212,7 +231,7 @@ def select_fakes(probed, probe_window_s, gop_max_s, markers):
     return out
 
 
-def format_fake_line(verb, fake) -> str:
+def format_fake_line(verb: str, fake: Mapping[str, Any]) -> str:
     return "%s [Sonarr] %s — claims %s but %s" % (
         verb,
         sanitize(fake.get("relativePath")),
@@ -221,7 +240,9 @@ def format_fake_line(verb, fake) -> str:
     )
 
 
-def episode_file_map(episodes):
+def episode_file_map(
+    episodes: Iterable[Mapping[str, Any]] | None,
+) -> dict[int, int | None]:
     """Map episodeFileId -> episodeId for MONITORED episodes only.
 
     A fake on an unmonitored episode (e.g. one the operator has already watched and deliberately
@@ -235,7 +256,9 @@ def episode_file_map(episodes):
     return out
 
 
-def seed_ledger(ledger, fakes, max_concurrent, now):
+def seed_ledger(
+    ledger: Ledger, fakes: Iterable[Mapping[str, Any]], max_concurrent: int, now: float
+) -> tuple[Ledger, bool]:
     """Add newly-detected fakes to the reconciler's ledger as 'detected'.
 
     Each fake carries an `episodeId`; entries are keyed by str(episodeId) to match
@@ -265,7 +288,7 @@ def seed_ledger(ledger, fakes, max_concurrent, now):
     return out, False
 
 
-def host_path(path, host_data_root):
+def host_path(path: str, host_data_root: str) -> str:
     """Map a Sonarr path (its `/data` container view) to the host path an ffprobe can open.
 
     Lives here rather than in either caller because BOTH host crons need it: the scan probes the
