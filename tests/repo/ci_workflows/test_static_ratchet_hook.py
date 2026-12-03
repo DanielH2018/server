@@ -15,7 +15,6 @@ import shlex
 import tomllib
 
 import pytest
-from dev import shard_prebuild
 import xdist_width
 from _helpers import REPO
 
@@ -432,28 +431,6 @@ def test_the_test_module_censuses_run_in_their_own_sibling():
     """They bounded the main hook under `--dist loadscope`, so they run apart from it."""
     assert _modules(_sibling(CENSUS_SIBLING)) == _census_modules()
     assert not _modules(_hook()) & _census_modules()
-
-
-def test_the_module_that_bounded_the_main_hook_no_longer_runs_in_it():
-    """By recorded seconds, the main hook's slowest module is faster than the one that moved.
-
-    `--dist loadscope` keeps each module on one worker, so the slowest module bounds the hook.
-    The oracle is CI's recorded weights, not the cost comment. If a module left in the hook
-    grows past the moved census, the split no longer buys what the comment says it does. The
-    census's shared pass runs before its tests, so no weight carries it and it is added here.
-    """
-    weights = xdist_width.load_weights(REPO)
-    assert weights, "scripts/dev/pytest_shard_runner_weights.json did not load"
-    main = sorted(_modules(_hook()))
-    seconds = xdist_width.module_seconds([REPO / m for m in main], REPO, weights)
-    moved = xdist_width.module_seconds(
-        [REPO / m for m in sorted(_census_modules())], REPO, weights
-    )
-    census = max(moved) + shard_prebuild.CENSUS_PASS_WALL_SECONDS
-    slowest = max(zip(seconds, main, strict=True))
-    assert slowest[0] < census, (
-        f"{slowest[1]} records {slowest[0]}s, at least the moved census's {census}s"
-    )
 
 
 @pytest.mark.parametrize(

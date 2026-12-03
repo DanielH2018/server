@@ -18,6 +18,7 @@ import re
 from itertools import pairwise
 
 from _shell_render import rendered_shell_text
+from lib.proc_testing import fake_bin, run
 from lib.repo_paths import REPO
 
 SCRIPT = rendered_shell_text("components", "docs-refresh", "docs-refresh.sh.j2")
@@ -93,6 +94,30 @@ def test_the_trap_is_installed_before_the_first_exit_path():
         "an exit path above the trap reports nothing — the cd and flock failures are the "
         "earliest two"
     )
+
+
+def test_the_status_line_reaches_the_units_own_stream(tmp_path):
+    """journald drops a short-lived `logger` process's unit, so `journalctl -u` lost the verdict.
+
+    Runs the rendered `log` and `on_exit` and expects the status line on stderr. The `logger`
+    stub keeps a regressed script from writing to the host's syslog.
+    """
+    functions = re.search(r"^log\(\) .*?^}$", SCRIPT, re.M | re.S)
+    assert functions, "docs-refresh.sh lost its log and on_exit functions"
+    stubs = fake_bin(tmp_path / "bin", logger=":\n")
+
+    result = run(
+        [
+            "bash",
+            "-c",
+            f"write_check_textfile() {{ :; }}\n{functions.group(0)}\n"
+            "PUSH_STATUS=down PUSH_MSG='the suite failed'\non_exit",
+        ],
+        cwd=tmp_path,
+        stub_bin=stubs,
+    )
+
+    assert "status=down the suite failed" in result.stderr, result.stderr
 
 
 def test_the_status_defaults_to_down():
