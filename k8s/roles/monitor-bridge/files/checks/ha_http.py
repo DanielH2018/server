@@ -118,6 +118,10 @@ def _ws_frame(payload: str) -> bytes:
     return bytes(header) + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(data))
 
 
+class NotAdminToken(RuntimeError):
+    """HA refused `http/config` because HA_TOKEN belongs to a user who is not an admin."""
+
+
 class Messages(Protocol):
     """A WebSocket connection carrying one JSON message per frame."""
 
@@ -190,8 +194,8 @@ def exchange_http_config(conn: Messages, token: str) -> JsonObject:
         error = reply.get("error")
         code = error.get("code") if isinstance(error, dict) else None
         if code == "unauthorized":
-            raise RuntimeError(
-                "http/config needs an admin's token; HA_TOKEN is not one"
+            raise NotAdminToken(
+                "http/config needs an admin's token; mint monitor_bridge_ha_token as an admin"
             )
         raise RuntimeError("http/config failed: %s" % code)
     result = reply.get("result")
@@ -226,6 +230,10 @@ def ha_trusted_proxies(
         )
     try:
         live = read(cfg.HA_URL, cfg.HA_TOKEN)
+    except NotAdminToken as e:
+        return CheckResult(
+            False, "HA's http settings unverified: %s" % e, ["token not admin"]
+        )
     except RuntimeError as e:
         return CheckResult(
             False,

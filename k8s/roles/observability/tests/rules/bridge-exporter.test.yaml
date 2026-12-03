@@ -830,9 +830,8 @@ tests:
                 home-assistant: the stored HTTP settings differ from the pod CIDR plus
                 cloudflare_ips, or could not be read.
               description: >-
-                HA keeps its trusted proxies, X-Forwarded-For and ip_ban settings in its own store,
-                not in git. A missing Cloudflare range makes HA ban the Cloudflare edge instead of
-                the client. Set the values in k8s/roles/home-assistant/docs/platform.md on HA's
+                HA stores its trusted proxies, X-Forwarded-For and ip_ban settings outside git.
+                Set them to the values in k8s/roles/home-assistant/docs/platform.md on HA's
                 Network page. Its DOWN line: `kubectl -n homelab logs deploy/monitor-bridge | grep
                 'DOWN ha_trusted_proxies '`.
 
@@ -884,12 +883,11 @@ tests:
               service: home-assistant
             exp_annotations:
               summary: >-
-                home-assistant: the stored HTTP settings differ: missing 104.16.0.0/13,
+                home-assistant: the stored HTTP settings check failed on missing 104.16.0.0/13,
                 use_x_forwarded_for off.
               description: >-
-                HA keeps its trusted proxies, X-Forwarded-For and ip_ban settings in its own store,
-                not in git. A missing Cloudflare range makes HA ban the Cloudflare edge instead of
-                the client. Set the values in k8s/roles/home-assistant/docs/platform.md on HA's
+                HA stores its trusted proxies, X-Forwarded-For and ip_ban settings outside git.
+                Set them to the values in k8s/roles/home-assistant/docs/platform.md on HA's
                 Network page. Its DOWN line: `kubectl -n homelab logs deploy/monitor-bridge | grep
                 'DOWN ha_trusted_proxies '`.
       - eval_time: 10m

@@ -103,7 +103,7 @@ def test_a_non_admin_token_reads_as_a_credential_problem():
             },
         ]
     )
-    with pytest.raises(RuntimeError, match="admin"):
+    with pytest.raises(ha_http.NotAdminToken):
         ha_http.exchange_http_config(conn, "tok")
     assert conn.sent[1] == {"id": 1, "type": "http/config"}
 
@@ -181,6 +181,17 @@ def test_a_store_missing_a_range_turns_the_row_red(cfg):
     ok, msg = ha_http.ha_trusted_proxies(cfg, read=lambda url, token: pod_only)
     assert not ok
     assert "missing 104.16.0.0/13" in msg
+
+
+def test_a_non_admin_token_names_its_fix_in_the_rows_detail(cfg):
+    cfg = replace(cfg, HA_TOKEN="tok", HA_TRUSTED_PROXIES_EXPECTED=EXPECTED)
+
+    def refused(url, token):
+        raise ha_http.NotAdminToken("http/config needs an admin's token")
+
+    result = ha_http.ha_trusted_proxies(cfg, read=refused)
+    assert not result.ok
+    assert result.details == ("token not admin",)
 
 
 def test_a_read_that_fails_is_down_and_unverified(cfg):
