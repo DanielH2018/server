@@ -1,6 +1,6 @@
 """jellyfin's two Jobs: the verify script fails each broken check, and both pass the census.
 
-The script tests run `jellyfin_verify.main` against a temporary device and library. The render
+The script tests run the Job's entry point against a temporary device and library. The render
 tests render a copy of the jellyfin role, so a test can edit the copy and leave the tree alone.
 ADR-0020 records the decision.
 The cap script's own tests are in test_jellyfin_snapshot_cap.py.
@@ -13,6 +13,7 @@ import shutil
 
 import pytest
 
+import flux_job_verify
 import jellyfin_verify
 from lib import yaml_fast
 from lib.k8s_roles import K8S_ROLES
@@ -45,8 +46,15 @@ def _env(tmp_path, device=None, data=None) -> dict[str, str]:
     return {"VERIFY_DEVICE": str(device), "VERIFY_DATA": str(data)}
 
 
+def _main(env: dict[str, str]) -> int:
+    """Run the Job's entry point as its `__main__` block does."""
+    return flux_job_verify.main(
+        "jellyfin-verify", jellyfin_verify.__doc__, jellyfin_verify.run, [], env
+    )
+
+
 def test_a_present_device_and_a_library_at_the_right_depth_pass(tmp_path, capsys):
-    assert jellyfin_verify.main([], _env(tmp_path)) == 0
+    assert _main(_env(tmp_path)) == 0
     out = capsys.readouterr().out
     assert "renderD128 opens" in out
     assert "read 1024 bytes of" in out
@@ -54,13 +62,13 @@ def test_a_present_device_and_a_library_at_the_right_depth_pass(tmp_path, capsys
 
 
 def test_a_missing_render_node_fails_the_job(tmp_path, capsys):
-    assert jellyfin_verify.main([], _env(tmp_path, device=tmp_path / "absent")) == 1
+    assert _main(_env(tmp_path, device=tmp_path / "absent")) == 1
     assert "cannot open the render node" in capsys.readouterr().err
 
 
 def test_a_missing_library_root_fails_the_job(tmp_path, capsys):
     data = _library(tmp_path, roots=("tv", "movies"))
-    assert jellyfin_verify.main([], _env(tmp_path, data=data)) == 1
+    assert _main(_env(tmp_path, data=data)) == 1
     assert "the library roots ['media/tv'] are not under" in capsys.readouterr().err
 
 
@@ -68,7 +76,7 @@ def test_the_volume_root_mounted_in_place_of_media_fails_the_job(tmp_path, capsy
     """The B5 mistake: the roots exist one level down, and `torrents` sits beside them."""
     data = _library(tmp_path)
     (data / "torrents").mkdir()
-    assert jellyfin_verify.main([], _env(tmp_path, data=data)) == 1
+    assert _main(_env(tmp_path, data=data)) == 1
     assert "mounts the volume root" in capsys.readouterr().err
 
 
@@ -76,7 +84,7 @@ def test_a_library_with_no_file_to_read_fails_the_job(tmp_path, capsys):
     data = tmp_path / "data"
     for root in ("tv", "movies", "media/tv"):
         (data / root).mkdir(parents=True)
-    assert jellyfin_verify.main([], _env(tmp_path, data=data)) == 1
+    assert _main(_env(tmp_path, data=data)) == 1
     assert "no .mkv file under" in capsys.readouterr().err
 
 
@@ -86,7 +94,7 @@ def test_an_unreadable_library_file_fails_the_job(tmp_path, capsys):
     sample.unlink()
     # A dangling symlink: the walk lists it, and opening it raises as an IO error would.
     sample.symlink_to(tmp_path / "gone.mkv")
-    assert jellyfin_verify.main([], _env(tmp_path, data=data)) == 1
+    assert _main(_env(tmp_path, data=data)) == 1
     assert "cannot read" in capsys.readouterr().err
 
 

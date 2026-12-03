@@ -44,7 +44,7 @@ Each phase below is summed over the day's landings.
 
 | Phase | Source | Sum | Median | Notes |
 |---|---|---|---|---|
-| Fresh checkout and `.venv` | logs, `docs/claude/sessions/worktree-storage.md` | under 1 s each | 0.3 s | `Installed 66 packages in 231ms` |
+| Fresh checkout and `.venv` | logs, `docs/archive/worktree-storage.md` | under 1 s each | 0.3 s | `Installed 66 packages in 231ms` |
 | Waiting for the landing turn | `turn_wait` | 9.4 h | 195 s | p90 2130 s, max 5520 s |
 | Waiting behind a serial landing | `serial_wait` | 3.9 h | 0 | 13 waits of 1320-1440 s, two of 2280 and 2760 s |
 | PR CI, ready to green | `ci.yml` runs | 7.6 h of run wall time | 281 s | p90 404 s; 13 red runs |
@@ -258,7 +258,7 @@ uses the day's numbers.
 ## What does not need changing
 
 - **The fresh checkout and `.venv`.** PRs 10477 and 10487 moved them to disk.
-  `docs/claude/sessions/worktree-storage.md` measures `git worktree add` at 0.32 s and `uv sync` at 0.25 s.
+  `docs/archive/worktree-storage.md` measures `git worktree add` at 0.32 s and `uv sync` at 0.25 s.
 - **Master CI.** The tested-tree skip makes the median wait 21 s.
 - **PR CI.** Batching shares a run among up to 6 PRs, 4 before 2026-11-27. The run's 281 s
   median is not the bottleneck. GitHub's 20-job cap was not binding either: see *Runner use

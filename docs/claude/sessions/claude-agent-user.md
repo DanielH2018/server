@@ -17,7 +17,7 @@ what a session reaches as `ubuntu` stays private. See
 | 1 | A read-only `claude` user an operator can open a session as | Done |
 | 2 | Claude opens PRs under its own GitHub identity | Done |
 | 3 | Merged agent work lands and deploys through a lander unit | Done |
-| 4 | The phone host `claude-rc.service` runs as `claude` | Done |
+| 4 | The phone host `claude-rc.service` runs as `claude` | Built. daniel-box still runs it as `ubuntu`: `hosts/daniel-box/vars.yml:claude_code_user`. |
 | 5 | The homelab-ui login, the agent's browser, and a fan-out agent on daniel-server | Built. Peer users were dropped. |
 | 6 | Retire Claude sessions as `ubuntu` | Plain `claude` in `~/server` starts as `claude` (dotfiles #853), and the caps render for both users. Background jobs and fan-out still start as `ubuntu`. |
 | 7 | A pre-merge dry run without secrets | Optional, planned |
@@ -331,8 +331,9 @@ refuses such a file on any branch.
 
 ## Slice 4: the phone host runs as `claude`
 
-`claude_code_user` (default `sys_user`) names the account `claude-rc.service` runs as, and
-daniel-box sets it to the agent. The variable routes the unit's `User=`, `Group=`, `HOME`,
+`claude_code_user` (default `sys_user`) names the account `claude-rc.service` runs as.
+daniel-box still sets it to `ubuntu`, because switching restarts the host and needs one
+interactive `/login` as `claude`. The variable routes the unit's `User=`, `Group=`, `HOME`,
 `PATH`, `KUBECONFIG`, `ExecStart` and `WorkingDirectory`, and `claude_code_memory_sync_dir`.
 
 - **Hardening renders only for a non-operator user.** `ProtectHome=tmpfs`, `NoNewPrivileges=yes`

@@ -29,8 +29,9 @@
   applies*): the ConfigMap's in `configmap_digest8` of its data, each Job's in
   `job_spec_digest8` of its spec. Each is computed here from the same JSON those functions
   hash, so each spec is written once as YAML text, parsed for the hash and emitted verbatim.
-  The renderer passes `flux_job_image` and `flux_job_connect`, the helper's text, to every
-  `templates/verify/` file (`render_tag`).
+  The renderer passes `flux_job_image`, `flux_job_connect`, the helper's text, and
+  `flux_job_verify`, the shared verify legs' text, to every `templates/verify/` file
+  (`render_tag`).
 
   DECIDED: both specs embed a digest of the rendered NetworkPolicy, Deployment and Service.
   The fence is what the isolation Job tests, and the Deployment and Service are what the push
@@ -58,6 +59,7 @@
 {% set data = {
   script_name: lookup('file', role_file('files/' + script_name), rstrip=False),
   'flux_job_connect.py': flux_job_connect,
+  'flux_job_verify.py': flux_job_verify,
 } %}
 {% set configmap_name = 'registry-verify-' + ({'data': data, 'binaryData': {}} | to_json(sort_keys=True, separators=(',', ':')) | hash('sha256'))[:8] %}
 {% set render_digest8 = ((lookup('template', 'networkpolicy.yaml.j2') + lookup('template', 'deployment.yaml.j2') + lookup('template', 'service.yaml.j2')) | hash('sha256'))[:8] %}

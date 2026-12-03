@@ -2,8 +2,9 @@
 
 This page lists every label on `DanielH2018/server` and `DanielH2018/dotfiles`, the code
 that reads each one, and where each one belongs. It ends with the migration plan for the
-`domain/*` family, which the operator asked to become a GitHub field on 2026-11-22. Nothing
-on this page has been applied: each slice waits for the operator's ruling.
+`domain/*` family, which the operator asked to become a GitHub field on 2026-11-22. Slices
+0 to 2 have shipped: the Domain field exists, it is backfilled, and `findings.py` writes and
+reads it. Slices 3 to 5 wait on [#9120][i9120].
 
 ## Summary
 
@@ -284,7 +285,7 @@ The script `scripts/dev/fill_domain.py` sets `Domain` on every issue that carrie
 backlog page renders (`load_backlog_issues`). A re-run skips filled issues, so it is safe to
 repeat. It paces mutations with the `MUTATION_PAUSE_S` board.py uses, under GitHub's
 secondary write limit. On 2026-11-22 it found 205 server issues and 22 dotfiles issues.
-Nothing reads the field yet; the labels stay authoritative.
+Since slice 2, `findings.py` reads the field (`issue_model.py`).
 
 - **Exercise:** `findings.py list --json`, reading the field, lists the same `cicd` issues
   as `label:domain/cicd is:open`. Done 2026-11-22: 208 server and 22 dotfiles issues

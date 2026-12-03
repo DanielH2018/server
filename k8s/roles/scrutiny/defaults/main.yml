@@ -53,9 +53,11 @@ manifests_rollout: scrutiny-web
 manifests_extra_rollouts:
   - name: scrutiny-influxdb
     restart_on: []
+    reason: InfluxDB reads its credentials only at first-run setup, and it is a Recreate Deployment
   - name: scrutiny-collector
     kind: daemonset
     restart_on: []
+    reason: kubelet syncs the collector's ConfigMap directory, and each cron run re-reads it
 
 # Policy ships with this role: scrutiny-web panics when InfluxDB is unreachable.
 # Services live in influxdb.yaml and web.yaml, so the shared default service.yaml is excluded.
