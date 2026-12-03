@@ -61,6 +61,8 @@ support only in one of these five shapes:
 k8s/roles/traefik/
 # a Python symbol
 scripts/lib/kubectl.py:kubectl
+# a member of one class, such as an enum value
+scripts/deploy_tools/land_lib/outcome.py:Verdict.UNHEALTHY
 # a YAML key
 k8s/roles/traefik/defaults/main.yml:traefik_k8s_https_port
 # a test node

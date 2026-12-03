@@ -275,8 +275,10 @@ draft for a person to land. A PR held only because it could not be read or its h
 marked ready, and the pipeline waits for its CI with `cc-wait gh-ci --pr` (#4737).
 The landing marks the draft ready, or a landing batch tests it with other drafts, so the PR's
 first CI run is the one it merges on (`docs/deploy/ci/ci-throughput.md`, D9). A landing that ends
-`pr-ci-red` resumes the agent once, and the pipeline lands the PR again. It also resumes the agent for an `unhealthy`,
-`deploy-failed`, `needs-manual-apply` or `blocked` verdict, with the verdict and the end of the
+`pr-ci-red` resumes the agent once, and the pipeline lands the PR again. It also resumes the agent for each verdict in `scripts/dev/fanout_lib/review/review_land.py:RESUME_VERDICTS`,
+which are `scripts/deploy_tools/land_lib/outcome.py:Verdict.UNHEALTHY`,
+`scripts/deploy_tools/land_lib/outcome.py:Verdict.DEPLOY_FAILED` and
+`scripts/deploy_tools/land_lib/outcome.py:Verdict.NEEDS_MANUAL_APPLY`. The resume carries the verdict and the end of the
 landing's log. A landing that ends `merge-conflict` resumes the agent once to rebase the
 branch onto master, a fresh reviewer reads the resolution, and the pipeline lands the PR
 again (`docs/claude/sessions/issue-claiming-and-fanout.md`, *A batch whose landing conflicts with master*).

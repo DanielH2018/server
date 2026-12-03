@@ -72,7 +72,7 @@ def _binds(target: ast.expr, name: str) -> bool:
     return False
 
 
-def _top_level(tree: ast.Module, name: str) -> ast.AST | None:
+def _top_level(tree: ast.Module | ast.ClassDef, name: str) -> ast.AST | None:
     for n in tree.body:
         if (
             isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
@@ -88,6 +88,15 @@ def _top_level(tree: ast.Module, name: str) -> ast.AST | None:
         ):
             return n
     return None
+
+
+def _symbol(tree: ast.Module, selector: str) -> ast.AST | None:
+    """``Name``, or ``Class.MEMBER`` for a member bound or defined in the class body."""
+    cls, _, member = selector.partition(".")
+    node = _top_level(tree, cls)
+    if not member:
+        return node
+    return _top_level(node, member) if isinstance(node, ast.ClassDef) else None
 
 
 def _test_node(tree: ast.Module, selector: str) -> ast.AST | None:
@@ -155,7 +164,7 @@ def atom_content(c: Citation, source: str) -> str | None:
     """
     if c.form in ("symbol", "test"):
         tree = ast.parse(source)
-        find = _top_level if c.form == "symbol" else _test_node
+        find = _symbol if c.form == "symbol" else _test_node
         node = find(tree, c.selector)
         return ast.unparse(_strip_docstrings(node)) if node else None
     if c.form == "yaml":
