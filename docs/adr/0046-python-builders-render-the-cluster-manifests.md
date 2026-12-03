@@ -1,0 +1,91 @@
+---
+id: "0046"
+title: Python builders render the cluster manifests, and Jinja keeps the text payloads and host packages
+status: Accepted
+date: 2026-12-03
+governs: []
+---
+
+# ADR-0046: Python builders render the cluster manifests, and Jinja keeps the text payloads and host packages
+
+## Status
+
+Accepted. Supersedes [ADR-0037](0037-the-renderer-keeps-jinja-after-ansible.md).
+
+## Context
+
+ADR-0037 kept Jinja for the cluster render after Ansible retired. On 2026-11-25 the operator
+asked for a fresh comparison ([#10096](https://github.com/DanielH2018/server/issues/10096)),
+with ADR-0037's conclusion as an input and not the answer. Three options were prototyped on
+karma, sonarr and authelia and run through the real render pipeline:
+
+- improve the Jinja renderer in place;
+- Helm, rendered by `helm template` in `promote`;
+- Python builders in the cdk8s style, as plain functions that return the objects.
+
+[The comparison](background/renderer-options-comparison.md) holds the measurements. The
+builders port wrote the same objects as Jinja for all three roles, apart from three sonarr Job
+names. Those names come from a hash of the rendered Deployment's text. It passed the five
+secret rules and the Flux round trip unchanged. With comments stripped, it is 28% smaller than
+the Jinja it replaces, and its pilot adds more code than it deletes. Helm needs a Python pre-pass
+for about 12 values, a Go helper to replace rule 5, and a subprocess that the determinism audit
+refuses. Improving in place keeps the Jinja text manifests, with rule 5's full syntax-tree proof
+and indentation as a class of bug.
+
+The session recommended improving in place, on the cost of migrating 79 role directories. Asked
+which end state is better with the migration cost set aside, the comparison favoured builders.
+The operator ruled on 2026-12-03 for a builders milestone.
+
+## Decision
+
+A Python builder renders each role's cluster manifests: Deployments, Services, routes,
+NetworkPolicies, claims, Secrets and Jobs. Jinja stays for text payloads, such as config files
+and scripts embedded in a ConfigMap or Secret, and for the host packages. A secret reaches a
+builder as a `SecretRef`, which allows interpolation and refuses every transform.
+`render_tag` stays the seam, so everything after it runs unchanged: the restart stamp, the
+prune label, placeholder mode, the five secret rules, the bundle, the round trip and the
+render-diff gates.
+
+The milestone
+[*Python builders for the cluster render*](https://github.com/DanielH2018/server/milestone/61)
+carries the work:
+
+- [#11174](https://github.com/DanielH2018/server/issues/11174): Job names hash canonical JSON,
+  not rendered text, so a role's cutover renames no Job;
+- [#11179](https://github.com/DanielH2018/server/issues/11179): the builder path in
+  `render_tag`, with karma;
+- [#11180](https://github.com/DanielH2018/server/issues/11180) and
+  [#11181](https://github.com/DanielH2018/server/issues/11181): sonarr, then authelia;
+- [#11182](https://github.com/DanielH2018/server/issues/11182) to
+  [#11186](https://github.com/DanielH2018/server/issues/11186): the other roles, in five waves;
+- [#11187](https://github.com/DanielH2018/server/issues/11187): the manifest template path is
+  retired, with a census row that refuses a new manifest template;
+- [#11188](https://github.com/DanielH2018/server/issues/11188): payload templates stop naming
+  secrets where they can, so rule 5 can go.
+
+A role moves only when its render matches the Jinja render after YAML normalisation, in stub
+and placeholder mode.
+
+## Consequences
+
+- Each role's cutover moves its raw-byte digest (`snapshot.role_digest8`, `digests.json`) once,
+  so Flux runs that role's snapshot and soak again. The restart stamp hashes canonical JSON, so
+  a matching cutover restarts no pod.
+- The render-diff gate's arm 5 refuses the cutover of a suspended role. That role moves in the
+  PR that resumes it, or after.
+- Until the last wave lands, the renderer carries two manifest paths. Every shared shape lives
+  in `k8s/templates/` and in the builder library until its last Jinja reader goes.
+- Rendered manifests lose their `#` comments. A `DECIDED:` marker in a manifest template moves
+  into the builder source beside the field it governs.
+- Type mistakes replace indentation mistakes. A builder writes `int` and `str` explicitly, and a
+  reviewer reads the builder library to see a field's name.
+- Rule 5 stays for every payload template that names a secret. #8980 counted at least 13 that do
+  by design. Rule 5 and its modules go only if #11188 removes every one.
+- ADR-0028's closed Jinja subset narrows to payload templates and host packages once #11187 lands.
+- Reversing this means porting the builders back to templates behind the same normalised-render
+  check.
+
+## Governs
+
+No single line enforces this decision yet. #11187 adds the census row that refuses a manifest
+template under `k8s/roles/*/templates/`, and that row's site becomes the anchor.
