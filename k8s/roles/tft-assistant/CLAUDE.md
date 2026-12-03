@@ -96,18 +96,20 @@ keep a later edit from widening it.
 
 ## Seeing a page change before a release
 
-To see a change to the page's files on the live data, run `tft dev` on daniel-box from a
-checkout of the app repository:
+To see a change to the page's files on the live data, edit them in `~/tft-assistant` on
+daniel-box and keep `https://tft-dev.local.<domain>` open on the LAN. `homelab-tft-dev.service`
+(`hosts/components/tft-dev/`) serves that checkout's `src/tft_assistant/web/` around the
+snapshots that the pod serves. The page swaps in a changed `style.css` and reloads for any
+other change, within a second. It needs no Riot key, and notes written on it go to a scratch
+store. A change to the analysis still needs `tft build`. The app's README, *Work on the page*,
+has the rest.
+
+To run a second dev page from another checkout, such as a session's worktree, run `tft dev`
+there by hand. It listens on 127.0.0.1:8766 unless `--host` and `--port` say otherwise:
 
 ```sh
-cd ~/tft-assistant && uv run tft dev --source http://$(kubectl -n homelab get svc tft-assistant -o jsonpath='{.spec.clusterIP}'):8080
+uv run tft dev --port 8767 --source http://$(kubectl -n homelab get svc tft-assistant -o jsonpath='{.spec.clusterIP}'):8080
 ```
-
-Each reload renders `src/tft_assistant/web/` from the checkout around the snapshots that the pod
-serves. The dev server listens on 127.0.0.1:8766 only. To open it from a workstation, run
-`ssh -L 8766:127.0.0.1:8766 daniel-box`, then browse `http://127.0.0.1:8766`. It needs no
-Riot key, and notes written on it go to a scratch store. A change to the analysis still needs
-`tft build`. The app's README, *Work on the page*, has the rest.
 
 ## Editing
 

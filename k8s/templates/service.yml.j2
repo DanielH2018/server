@@ -31,8 +31,9 @@
                       prometheus Services pin a `clusterIP` too (host-side query tools carry
                       the address), and prometheus carries a `headlamp-prometheus` label. The
                       macro emits neither.
-    no selector AT ALL  deploy-ui's Service is selector-less on purpose — its backend is a host
-                      process reached through a hand-written EndpointSlice, not a pod.
+    no selector AT ALL  deploy-ui's and tft-dev's Services are selector-less on purpose — each
+                      backend is a host process reached through an EndpointSlice, not a pod.
+                      `host-service.yml.j2` renders both.
     unready endpoints tft-assistant's Service sets `publishNotReadyAddresses`, so its page keeps
                       an endpoint while the crawler container beside it restarts; its route
                       sets `nativeLB`, or Traefik would skip that endpoint. The macro

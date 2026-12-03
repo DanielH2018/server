@@ -107,6 +107,8 @@ components:
   - fake-remux
   - github-checks
   - deploy-ui
+  # The TFT dev page behind tft-dev.local (hosts/components/tft-dev): three ufw allows, no credential.
+  - tft-dev
   # This package's own units name /usr/bin/uv.
   - uv
   - vale

@@ -1,0 +1,7 @@
+# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
+# Route-only role: a selector-less Service, its EndpointSlice and the IngressRoute onto
+# homelab-tft-dev.service on daniel-box. There is no workload to wait on.
+k8s_autodeploy: false
+k8s_autodeploy_reason: "renders no Deployment — route-only (Service + EndpointSlice + IngressRoute) in front of homelab-tft-dev.service on daniel-box; it pins no image"
+
+manifests_rollout: ''
