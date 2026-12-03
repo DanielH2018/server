@@ -149,6 +149,8 @@ def longest_for(rules: Path = RULES) -> dict[str | None, int]:
                     "alert" not in rule
                     or rule["alert"] == "Watchdog"
                     or str(labels.get("shadow")) == "true"
+                    # DECIDED: `soak: "false"` drops a rule from W and the soak's verdict but still
+                    # pages; the soak then misses a deploy that trips that rule (#10603).
                     or str(labels.get("soak")) == "false"
                     or not (
                         labels.get("severity") == "critical"
