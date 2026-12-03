@@ -1,8 +1,14 @@
 """Pin HA's banker's-rounding semantics so the Jinja harness can never silently drift from
-Home Assistant's forgiving_round (which fan.jinja's .5-midpoint level math depends on)."""
+Home Assistant's forgiving_round (which fan.jinja's .5-midpoint level math depends on), and
+pin that a bare float, int or round raises on a non-number as HA's forgiving filters do."""
 
 import pytest
-from jinja_harness import _forgiving_round
+from jinja_harness import (
+    _forgiving_float,
+    _forgiving_int,
+    _forgiving_round,
+    render_template,
+)
 
 
 def test_half_rounds_to_even_not_away_from_zero():
@@ -27,3 +33,22 @@ def test_bare_round_raises_on_a_non_number():
 
 def test_round_with_a_default_returns_it_on_a_non_number():
     assert _forgiving_round("unavailable", 0, default="?") == "?"
+
+
+def test_bare_float_raises_on_a_non_number():
+    with pytest.raises(ValueError, match="float got invalid input 'unavailable'"):
+        _forgiving_float("unavailable")
+
+
+def test_bare_int_raises_on_a_non_number():
+    with pytest.raises(ValueError, match="int got invalid input 'unavailable'"):
+        _forgiving_int("unavailable")
+
+
+def test_a_bare_int_in_a_template_raises_on_an_unavailable_state():
+    with pytest.raises(ValueError, match="int got invalid input 'unavailable'"):
+        render_template("{{ state | int }}", state="unavailable")
+
+
+def test_int_truncates_a_decimal_string_like_ha():
+    assert _forgiving_int("42.7") == 42

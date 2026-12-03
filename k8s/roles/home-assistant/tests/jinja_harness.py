@@ -9,36 +9,37 @@ The load-bearing one: HA's `round` (forgiving_round) uses Python's banker's roun
 (round-half-to-EVEN) and returns an int at precision 0. Jinja's STOCK `round` rounds half away
 from zero and returns a float. fan.jinja's level math lands on .5 midpoints by design, so this
 difference would silently corrupt the tests if we used a bare Jinja2 env. Like HA, a bare
-`round` on a non-number raises; only `round(..., default=x)` survives one. Pinned by
-test_ha_round_semantics.py.
+`round`, `float` or `int` on a non-number raises; only a call with `default=` survives one.
+Pinned by test_ha_round_semantics.py.
 """
 
 import json
 import math
 from functools import lru_cache
 from pathlib import Path
+from typing import Any
 
 from jinja2 import Environment, FileSystemLoader, Template
+from jinja2.filters import do_int
 
 _MACRO_DIR = Path(__file__).resolve().parent.parent / "files" / "custom_templates"
-_SENTINEL = object()
+_SENTINEL: Any = object()
 
 
-def _forgiving_float(value, default=0.0):
+def _forgiving_float(value, default=_SENTINEL):
     try:
         return float(value)
     except ValueError, TypeError:
+        if default is _SENTINEL:
+            raise ValueError(f"float got invalid input '{value}'") from None
         return default
 
 
-def _forgiving_int(value, default=0, base=10):
-    try:
-        return int(value)
-    except ValueError, TypeError:
-        try:
-            return int(str(value), base)
-        except ValueError, TypeError:
-            return default
+def _forgiving_int(value, default=_SENTINEL, base=10):
+    result = do_int(value, default=default, base=base)
+    if result is _SENTINEL:
+        raise ValueError(f"int got invalid input '{value}'")
+    return result
 
 
 def _forgiving_round(value, precision=0, method="common", default=_SENTINEL):
