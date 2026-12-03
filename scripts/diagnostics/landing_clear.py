@@ -8,7 +8,7 @@ neither holds. Clearing the hold stays the operator's decision; this only waits 
     landing_clear.py              # the state now, one JSON line
 
 ONE DEFINITION OF A BLOCKER. The verdict is `landing_blockers.blockers` over the two facts it
-reads, and the CI state is `landing_blockers.ci_state`, so this wait and `probe.py landing` cannot
+reads, and the CI state is `ci_verdict.ci_state`, so this wait and `probe.py landing` cannot
 disagree on what blocks. The other reads `collect` makes (the cluster, GHCR, deploy-ui, the
 serial lock, worktrees, claims) block nothing and are not made. A live serial landing is not
 waited for here: `land.sh` waits in line behind it itself.
@@ -44,14 +44,14 @@ from collections.abc import Callable
 from subprocess import CompletedProcess
 
 from deploy_tools import forge
-from diagnostics.probe_lib.landing_blockers import blockers, ci_state
+from diagnostics.probe_lib.landing_blockers import blockers
 from diagnostics.probe_lib.promote_state import LIVE_PROMOTE_READS
 from lib.cli_help import ArgumentParser, refuse_help_under_describe
 from lib.exit_codes import FAILED, OK
 from lib.gh import gh
 
 from lib import host_modules
-from ci_verdict import WorkflowRun
+from ci_verdict import WorkflowRun, ci_state
 
 TERMINAL = {"clear": OK, "gh-unauthenticated": FAILED}
 GH_AUTH_REQUIRED = 4

@@ -409,3 +409,28 @@ def test_the_ended_lane_shows_its_newest_five_and_offers_the_rest_is_clean():
     assert "show all 7" in html
     assert '<div class="st busy">Queued</div>' in html
     assert re.search(r'<div class="st">empty: [^<]*Armed', html)
+
+
+def test_the_hold_and_master_ci_show_as_gauges_and_a_failed_read_says_so_is_flagged():
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    held = {
+        "hold": {"active": True, "age_s": 7500},
+        "hold_unavailable": "",
+        "master_ci": {
+            "state": "red",
+            "tone": "bad",
+            "sha": "8bc8c855",
+            "url": "https://gh/run/1",
+        },
+        "master_ci_unavailable": "",
+    }
+    html = page_eval(f"gateGauges({json.dumps(held)})")
+    assert '<span class="unavail">held 2h 05m</span>' in html
+    assert '<span class="chip tone-bad">red</span> <a href="https://gh/run/1"' in html
+    unread = {"hold": None, "hold_unavailable": "curl: (7)"} | {
+        "master_ci": {"state": "green", "tone": "ok", "sha": "8bc8c855", "url": ""},
+        "master_ci_unavailable": "",
+    }
+    html = page_eval(f"gateGauges({json.dumps(unread)})")
+    assert 'title="curl: (7)">not read</span>' in html
+    assert '<span class="chip tone-ok">green</span>' in html
