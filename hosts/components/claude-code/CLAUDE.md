@@ -126,8 +126,6 @@ directory.
 `discord_alert_webhook`.
 
 - **That value reaches the alert unit through an `EnvironmentFile=`, never the unit body.**
-  `no_log: true` hides an undefined-variable failure, so if the task fails
-  opaquely, check `discord_alert_webhook` is in scope.
 - **It pages a login dead at start, not one that dies mid-run**, which leaves the host
   `active`. `docs/claude/sessions/claude-code-rc-caps.md` has why (#4618).
 - **A session that ends on an API error pages through `claude-stop-alert@<cause>.service`**

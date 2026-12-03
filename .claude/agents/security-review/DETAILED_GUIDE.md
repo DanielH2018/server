@@ -1,6 +1,6 @@
 # Security Review — Detailed Guide
 
-This guide defines the security standards for this homelab. The `/security-review` skill references this file to calibrate findings against project-specific expectations.
+This guide defines the security standards for this homelab. The `security-review` agent reads this file to calibrate findings against project-specific expectations.
 
 ---
 
@@ -11,7 +11,7 @@ This guide defines the security standards for this homelab. The `/security-revie
 | **Critical** | Immediate risk of credential exposure or full compromise | Plaintext secret in committed file, privileged container with host network |
 | **High** | Significant exposure if exploited | Admin panel reachable without Authelia, HTTP-only service, SOPS bypass |
 | **Medium** | Increases attack surface or violates defence-in-depth | Unnecessary port exposed on host, missing resource limits, overly broad volume mount |
-| **Low** | Best-practice gap with limited direct impact | Missing healthcheck, unpinned image tag, missing `no_log` on non-secret task |
+| **Low** | Best-practice gap with limited direct impact | Missing healthcheck, unpinned image tag, a Job or script that echoes a non-secret config value it reads from a Secret |
 
 ---
 
@@ -20,7 +20,7 @@ This guide defines the security standards for this homelab. The `/security-revie
 ### What to look for
 
 - **Plaintext values** in any committed `.yml`, `.env`, `.j2`, or script file where a secret is expected
-- **Hardcoded credentials** in `docker-compose.yml.j2` templates (passwords, API keys, tokens)
+- **Hardcoded credentials** in the Pi's `compose.yaml.j2` templates under `hosts/components/pi-compose/services/` (passwords, API keys, tokens)
 - **Unencrypted files** inside `secrets/` — these must be SOPS-encrypted. A vars file (`estate/vars.yml`, `k8s/vars.yml`, a `hosts/` `vars.yml`) holds no secret value at all
 - **`.env` files** checked into git that contain real values instead of placeholders
 - **Git history** exposure — check if a secret was ever committed even if later removed
@@ -29,9 +29,11 @@ This guide defines the security standards for this homelab. The `/security-revie
 
 - All secrets live in `secrets/secrets.yml`, encrypted with SOPS + age
 - Templates reference secrets as `{{ variable_name }}` — never inline values
-- The `.sops.yaml` rule auto-encrypts any `.yml`/`.yaml` in `vars/` or `secrets/` directories
-- Edit secrets only via `sops secrets/secrets.yml`
-- Tasks that handle credentials must set `no_log: true`
+- `secrets/.sops.yaml` gives a creation rule to `.yml`/`.yaml` files under `secrets/` only. A vars
+  file is never encrypted, so a secret value in one is Critical
+- An agent adds a secret through the `/add-secret` skill; a `sops` edit decrypts the file and is
+  the operator's
+- A Job or script that handles a credential never prints it (`.claude/rules/k8s-templates.md`)
 
 ### Remediation pattern
 
@@ -61,17 +63,17 @@ environment:
 
 - **HTTP entrypoint without redirect** — all external services must redirect HTTP → HTTPS
 - **Exposed dashboard** without authentication — Traefik dashboard must be behind Authelia or disabled
-- **Missing TLS** on `traefik.http.routers.*.tls: true` label — flag as High
+- **Missing TLS** — an `https` IngressRoute with no `tls:` block — flag as High
 - **`insecureSkipVerify`** in Traefik config — flag as Medium
 
 ### Authelia
 
-- Services reachable externally must have the Authelia forward-auth middleware applied:
-  ```yaml
-  traefik.http.routers.<name>.middlewares: authelia@docker
-  ```
-- Services that intentionally bypass Authelia (e.g. public-facing ones like Jellyfin) should have a comment explaining why
-- Check `authelia/config/configuration.yml` access control rules for overly permissive `bypass` entries
+- A routed k8s service gets the `authelia` middleware from `k8s/templates/ingressroute.yml.j2`. A
+  route without it carries `auth_exempt` on its `containers_list` entry in `k8s/services.yml`, and
+  that entry should say why
+- Access rules come from `auth_exempt` and `auth_tier` on the `containers_list` entries
+  (`k8s/roles/authelia/CLAUDE.md`, *Access control comes from containers_list*). Check them for an
+  exemption with no reason, or a tier lower than the service needs
 
 ### CrowdSec
 
@@ -82,8 +84,8 @@ environment:
   look different, but "the plugin silently disabled itself" (unwritable `/plugins-storage`) looks like
   neither.
 - Host auth.log coverage is the crowdsec-node-agent DaemonSet deployed to both daniel-box and
-  daniel-server. Confirm each agent still reaches the LAPI: `kubectl -n homelab exec deploy/crowdsec
-  -c crowdsec -- cscli machines list` should show five (engine, k8s-traefik, k8s-authelia,
+  daniel-server. You cannot run commands, so name this check in the report for the operator:
+  `kubectl -n homelab exec deploy/crowdsec -c crowdsec -- cscli machines list` should show five (engine, k8s-traefik, k8s-authelia,
   k8s-node-agent-daniel-box, k8s-node-agent-daniel-server). A dead agent is invisible from the
   outside — the pod stays healthy and detection just stops.
 - Flag any service that routes traffic externally without going through Traefik
@@ -105,19 +107,16 @@ These intentionally skip Authelia:
 | Service | Reason |
 |---------|--------|
 | Jellyfin | Has its own user auth |
-| Healthchecks | Ping endpoints must be unauthenticated |
 | WireGuard | UDP protocol, not HTTP |
-| Game servers (Minecraft, Valheim) | Game protocol, not HTTP |
+| Game servers (Valheim) | Game protocol, not HTTP |
 
 Flag anything not on this list that lacks Authelia middleware.
 
 ### Remediation pattern
 
-```yaml
-# Add Authelia middleware to a Traefik-routed service
-labels:
-  - "traefik.http.routers.myservice.middlewares=authelia@docker"
-```
+Remove the `auth_exempt` from the service's `containers_list` entry in `k8s/services.yml`, and give
+the entry an `auth_tier` (`one_factor` or `two_factor`). The IngressRoute then renders with the
+`authelia` middleware.
 
 ---
 
@@ -142,7 +141,7 @@ These risks are minimal in an infrastructure repo but apply to:
 
 | Path | What to look for |
 |------|-----------------|
-| `secrets/secrets.yml` | Must be SOPS-encrypted (first line should be `sops:`) |
+| `secrets/secrets.yml` | Must be SOPS-encrypted: every value reads `ENC[` (the key check in `.claude/rules/secrets.md`) |
 | `k8s/roles/*/templates/*.j2` | **Main surface.** No hardcoded secrets; also privileged/hostPath/hostNetwork pods, over-broad RBAC, missing `securityContext`, secrets in env/ConfigMaps, IngressRoutes skipping the `authelia` middleware |
 | `hosts/components/k3s-server/` | Cluster RBAC, the read-only ServiceAccount |
 | `hosts/components/pi-compose/services/*/compose.yaml.j2` | No hardcoded secrets (daniel-pi tier); a secret arrives through `compose.env` |
@@ -150,7 +149,7 @@ These risks are minimal in an infrastructure repo but apply to:
 | `hosts/<host>/vars.yml` | No secrets |
 | `scripts/*.py` | Input sanitisation, no hardcoded credentials |
 | `.env` files (if any) | Must not contain real values |
-| `.gitignore` | Ensure `*.env`, `secrets/`, and runtime data are excluded |
+| `.gitignore` | Ensure `*.env` and runtime data are excluded; `secrets/` is tracked, and encrypted |
 
 ---
 
@@ -170,8 +169,9 @@ finding before reporting it (and re-check each dismissal the same way):
   route that bypasses the proxy. Most misfires here trace to trusting prose over code.
 - **Check every writer/caller.** Before calling a value "server-controlled" or a sink "unreachable",
   grep ALL writers of that value / callers of that sink — one safe path does not clear the others.
-- **Check git history before flagging.** `git log`/`git blame` the lines — a finding already fixed in a
-  later commit, or reverted on purpose with the reason in the message, is not live. Cite the commit.
+- **Check git history before flagging, where your tools allow.** A finding already fixed in a later
+  commit, or reverted on purpose with the reason in the message, is not live; cite the commit. With
+  no shell, name the lines whose history the operator should check.
 - **Don't merge distinct issues.** Findings that differ in file, parameter, or fix are separate, even
   at the same service.
 - **State what the evidence does NOT establish.** A confirmed finding still has bounds — the

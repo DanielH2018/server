@@ -87,6 +87,6 @@ setup plane ships in its host package, so no playbook applies it and `land.sh` e
 changes nothing else `nothing-to-deploy`.
 
 ```bash
-# Edit encrypted secrets
+# Edit encrypted secrets (operator-only: it decrypts the file; an agent uses /add-secret)
 sops secrets/secrets.yml
 ```
