@@ -31,6 +31,66 @@ Each gap is attributed to the rule file that declares `alert: <Name>`. A file wh
 line starts `# GENERATED` is cited only when no hand-written file declares the alert, so a
 host rule cites its table under `rule-tables/`.
 
+An alert that is meant to fire and clear often gets its own budget in
+`scripts/dev/backprop_lib/alert_signal.py:BUDGET_OVERRIDES`, with the reason beside it. Each key
+must name an alert a tracked rule file declares, and
+`scripts/dev/tests/repo_tools/test_backprop_alert_signal.py::test_every_real_override_names_a_declared_alert_and_gives_a_reason`
+fails one that does not. Closing an alert's finding as accepted silences the alert; an
+override only raises its threshold.
+
+**HISTORY —** the design approved on 2026-12-02 put the budget on the rule as an annotation.
+That would rewrite the Prometheus rules ConfigMap, and restart Prometheus through a k8s
+deploy, on every budget change, and 28 rule test files compare annotation sets whole. The
+table keeps the budget beside the code that reads it.
+
+## Landing verdicts
+
+`backprop.py landings` reads each PR's newest landing record on both landing hosts through
+`scripts/diagnostics/probe_lib/landing_verdicts.py:gather`. It counts the distinct PRs whose
+final verdict in the 7-day window was each failing verdict, and a verdict that ends 3 or more
+PRs (`PR_BUDGET`) is a gap. It cites the verdict's member of
+`scripts/deploy_tools/land_lib/outcome.py:Verdict`, because a verdict that several PRs end on
+points at the pipeline, not at one PR. Some rows do not count:
+
+- `settled`, `nothing-to-deploy` and `deferred`, which are not failures.
+- `merge-conflict` and `pr-ci-red`, which describe the PR itself.
+- A refusal with exit 75, which only says the PR's landing was already live.
+
+A host whose log cannot be read makes the signal unreadable rather than counting half the
+landings. The verdict log records the `VERDICT:` line and no cause, so a `deploy-failed` gap
+cannot yet say whether promotion was held or a soak failed. The finding lists each PR, and
+its landing log has the cause.
+
+## Nightly sweep failures
+
+`backprop.py sweep` reads the last week of `.github/workflows/pytest-sweep.yml` runs on
+master. The sweep runs pytest with `--github-report`, so each failing test is a check-run
+annotation whose title is its node id and whose path and line are where its assertion raised.
+The signal reads those annotations through the GitHub API, with no log text. Failures group by
+the file their assertion raised in, so tests that all fail in one shared helper are one gap,
+cited at the helper. A file that failures raised in on 2 or more nights (`NIGHT_BUDGET`) is a
+gap. A failed run whose annotations name no test counts against the workflow file, so a sweep
+that breaks before pytest runs is not read as clean.
+
+## Hook errors
+
+`backprop.py hooks` counts Claude Code's `hook_execution_complete` events per `hook_name` in
+the telemetry Loki through `otelq`, as LogQL metric queries, so no line limit cuts them short.
+A matcher whose runs reported a non-blocking error 5 or more times (`ERROR_BUDGET`) is a gap. A
+blocking result is a deny doing its job and does not count. `hook_name` is the event and
+matcher, such as `PreToolUse:Bash`, not the script. The hooks live in the dotfiles repo, so
+the finding goes to that register with `--manual`. A week with no hook run at all is
+unreadable, never clean.
+
+## autofix-bridge actions
+
+`backprop.py autofix` counts autofix-bridge's `Blocklisted + re-searched` lines per reason
+in the homelab Loki with a LogQL metric query. The reason's text after its first colon names
+one release, and its digits name one episode, so both are removed before counting. A reason
+that drove 10 or more actions (`ACTION_BUDGET`) is a gap, cited at `item_reason` in
+`k8s/roles/autofix-bridge/files/autofix.py`. The finding says the fix is usually upstream,
+in what the *arr stack grabs, because each action is the bridge working as designed.
+
 ## The decision table
 
 The finding's title names the alert and its service and carries no count.
@@ -85,9 +145,10 @@ fingerprint and reopens it as a regression.
   the identity that files; and every finding about `authelia` or `crowdsec`, which is filed
   to the security domain with `--manual`.
 
-`hosts/components/backprop/` runs `alerts --file-findings` once a day at 23:53 UTC on
+`hosts/components/backprop/` runs `all --file-findings` every Monday at 23:53 UTC on
 daniel-box, as the checkout owner with that user's own gh login. Its `CLAUDE.md` holds the
-Autonomous-role contract.
+Autonomous-role contract. The run is weekly because each signal reads a 7-day window: a daily
+run would count each occurrence seven times and re-observe each open finding every day.
 
 **HISTORY —** on 2026-12-02 the operator chose to file with their own token rather than make
 the register accept the agent's `claudemachineacct1` account as a second author.
@@ -97,32 +158,34 @@ finding and production.
 
 ## Running it
 
-A dry run prints one count line and one row per gap with its decided action:
+A dry run prints one count line per signal and one row per gap with its decided action. Name
+one signal, or `all`:
 
 ```bash
-uv run python scripts/dev/backprop.py alerts
+uv run python scripts/dev/backprop.py all
 ```
 
 To carry the decisions out, run it as the operator's GitHub identity:
 
 ```bash
-uv run python scripts/dev/backprop.py alerts --file-findings
+uv run python scripts/dev/backprop.py all --file-findings
 ```
 
 `findings.py` reads only issues opened by `REGISTER_AUTHOR`
 (`scripts/dev/findings_lib/issue_model.py:74`). A run under the agent's
 `claudemachineacct1` token files findings that `next` never lists.
 
-## Planned slices
+## What it does not read
 
-Each slice reads one more signal into the same decision table. The daily timer (slice 2) and the
-check that a fix held (slice 3) have shipped; these are the slices still to come.
+- **Permission prompts.** An OTEL `tool_decision` cannot tell a person's answer from a
+  settings rule or claude-guard's headless refusal in an SDK-hosted session, and a read is cut
+  off at its `--limit`. A weekly prompt count would measure a proxy, so the hooks signal reads
+  hook errors instead.
+- **`ci_rerun_jobs`.** Fan-out has recorded one rerun ever, and its outcome was never set. The
+  sweep signal reads the nightly sweep's failures instead.
+- **`shadow.jsonl`, the episode log the triage poller writes.** Its owner, `claude-triage-ctl`, is the only reader,
+  and widening that access is a change to the triage component, not to this tool.
 
-1. A rule may carry its own episode budget as an annotation.
-1. Landing verdicts from both hosts' `landing-verdicts.jsonl`, attributed to the `land_lib`
-   module behind each verdict.
-1. Flaky tests from `ci_rerun_jobs` and the nightly sweep. This retires
-   `scheduled_report.py`'s separate issue for the sweep.
-1. Claude setup friction from OTEL permission prompts, hook errors and spend, with every
-   finding operator-gated.
-1. autofix-bridge actions, and the unrouted episodes the triage poller records.
+`scripts/dev/scheduled_report.py` stays. It reports each red sweep on the day it happens,
+while the sweep signal reports a failure that keeps coming back, so neither replaces the
+other. This tool retires no code.

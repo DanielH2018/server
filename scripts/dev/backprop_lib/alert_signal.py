@@ -19,6 +19,10 @@ from lib.git import git
 WINDOW_DAYS = 7
 # Cleared episodes in WINDOW_DAYS that make an alert a gap; an unlisted severity uses warning's.
 EPISODE_BUDGET = {"critical": 2, "warning": 5}
+# An alert that is meant to fire and clear often gets its own budget here, with the reason. Each
+# key must be an alert a tracked rule file declares (`unknown_overrides`). Closing an alert's
+# finding as accepted silences it instead; an entry here raises its threshold.
+BUDGET_OVERRIDES: dict[str, tuple[int, str]] = {}
 FINDING_SEVERITY = {"critical": "medium", "warning": "low"}
 # Alerts from these services are filed to the security domain and reserved for the operator.
 SECURITY_SERVICES = frozenset({"authelia", "crowdsec"})
@@ -55,12 +59,25 @@ def _firing_now(eps: list[dict], now: float, step_s: int) -> bool:
     return any(now - e["last_s"] <= step_s * alert_history._GAP_STEPS for e in eps)
 
 
-def _severity_budget(eps: list[dict]) -> tuple[str, int]:
-    """The alert's severity, critical if any episode was, and the budget it sets."""
+def _severity_budget(alertname: str, eps: list[dict]) -> tuple[str, int]:
+    """The alert's severity, critical if any episode was, and its budget: its override, else the severity's."""
     severity = max(
         (e["severity"] for e in eps), key=lambda s: s == "critical", default="warning"
     )
+    if alertname in BUDGET_OVERRIDES:
+        return severity, BUDGET_OVERRIDES[alertname][0]
     return severity, EPISODE_BUDGET.get(severity, EPISODE_BUDGET["warning"])
+
+
+def unknown_overrides(
+    overrides: dict[str, tuple[int, str]], texts: dict[str, str]
+) -> list[str]:
+    """The override keys no tracked rule file declares as an alert, or with no reason. Pure."""
+    return sorted(
+        name
+        for name, (_, reason) in overrides.items()
+        if rule_source(name, texts) is None or not reason.strip()
+    )
 
 
 def _by_alert(episodes: list[dict]) -> dict[tuple[str, str], list[dict]]:
@@ -148,7 +165,7 @@ def find_gaps(
         if _firing_now(eps, now, step_s):
             continue
         cleared = [e for e in eps if e["last_s"] > e["first_s"]]
-        severity, budget = _severity_budget(eps)
+        severity, budget = _severity_budget(alertname, eps)
         if len(cleared) < budget:
             continue
         cite = rule_source(alertname, texts or {})
@@ -196,7 +213,7 @@ def fixes_to_confirm(
         eps = grouped.get((alertname, service), [])
         if _firing_now(eps, now, step_s):
             continue
-        _, budget = _severity_budget(eps)
+        _, budget = _severity_budget(alertname, eps)
         cleared = sum(
             1 for e in eps if e["last_s"] > e["first_s"] and e["first_s"] >= since
         )
@@ -232,7 +249,7 @@ def read_episodes(now: float) -> tuple[list[dict], int]:
     ), step_s
 
 
-def _rule_texts() -> dict[str, str]:
+def rule_texts() -> dict[str, str]:
     listed = git("ls-files", "k8s/roles", cwd=register.REPO).stdout.split()
     return {
         p: (register.REPO / p).read_text() for p in listed if p.endswith(_RULE_SUFFIXES)
@@ -243,7 +260,7 @@ def run(budget: Budget, now: float) -> Outcome:
     """Settle the window's alert gaps, then confirm the fixes that held."""
     episodes, step_s = read_episodes(now)
     out = register.settle(
-        "alerts", find_gaps(episodes, now, step_s, _rule_texts()), budget
+        "alerts", find_gaps(episodes, now, step_s, rule_texts()), budget
     )
     if not budget.take_lookup():
         return out
