@@ -26,7 +26,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from validate.validate_lib.host_container import CaseFailed, Container, expect
+from validate.validate_lib.host_container import CaseRun, CaseFailed, Container, expect
 from validate.validate_lib.host_fixtures import (
     build,
     publish,
@@ -161,7 +161,7 @@ def _upgrade(c: Container, offered: str) -> str:
     return result
 
 
-def _body(cases, c: Container) -> list[str]:
+def _body(cases: CaseRun, c: Container) -> list[str]:
     build_root = cases.work / "build"
     owners = []
     for deb in owner_debs(build_root / "conffile-owner"):
@@ -194,7 +194,7 @@ def _body(cases, c: Container) -> list[str]:
     return results
 
 
-def run(cases) -> None:
+def run(cases: CaseRun) -> None:
     """Boot a container, run the case, and record the verdict on `cases`."""
     c = cases.boot("conffile")
     if c is None:

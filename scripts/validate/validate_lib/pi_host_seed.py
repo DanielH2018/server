@@ -25,6 +25,7 @@ H7.58 adds one. The package's wireguard.conf restarts systemd-modules-load.servi
 masks so that no case loads a module into the runner's kernel. A stub unit replaces the mask.
 """
 
+from validate.validate_lib.host_container import Container
 import base64
 
 UFW_SYSCTL = "/etc/ufw/sysctl.conf"
@@ -91,7 +92,7 @@ STATE.write_text(json.dumps(model))
 IPTABLES_STUB_SOURCE = "#!/bin/sh\necho '-A ufw-before-input -i lo -j ACCEPT'\n"
 
 
-def seed_pi_host(c) -> None:
+def seed_pi_host(c: Container) -> None:
     """Seed in container `c` the host state the live Pi has and the container lacks."""
     for path, source in (
         (UFW_STUB, UFW_STUB_SOURCE),

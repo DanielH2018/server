@@ -19,7 +19,8 @@ from renderer.renderer_lib.task_inputs import render_defaults
 
 from lib.guard_jinja_env import register_ansible_filters
 from lib.k8s_roles import k8s_entries
-from lib.k8s_yaml import make_lookup
+
+from lib.k8s_yaml import install_lookup
 from lib.render_guard import make_env
 from lib.repo_paths import SHARED_TPL
 
@@ -31,7 +32,7 @@ def _render(template: str) -> str:
         ROLE, overrides={"container_item": k8s_entries()["navidrome"]}, strict=True
     )
     env = make_env([ROLE / "templates", SHARED_TPL])
-    env.globals["lookup"] = make_lookup(ctx)
+    install_lookup(env, ctx)
     register_ansible_filters(env)
     return env.get_template(template).render(**ctx)
 

@@ -62,6 +62,7 @@ Rules that key on a host tool or on GitHub rather than on this repo live in
 import functools
 import re
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -485,7 +486,9 @@ def problem(command: str) -> str | None:
     return _first_problem(_runs(command))
 
 
-def _runs(command: str, split=split_stages) -> list[tuple[str, list[list[str]]]]:
+def _runs(
+    command: str, split: Callable[[str], list[list[str]]] = split_stages
+) -> list[tuple[str, list[list[str]]]]:
     """`command` and each `$( )`, backtick and process-substitution body in it, with its stages.
 
     `split` reads only the top level, so `echo $(kubectl rollout restart deploy/x)` is one
@@ -534,7 +537,9 @@ def _stages_problem(stages: list[list[str]], here: Path, command: str) -> str | 
 
 
 def decide(
-    command: str, split=split_stages, cwd: str | None = None
+    command: str,
+    split: Callable[[str], list[list[str]]] = split_stages,
+    cwd: str | None = None,
 ) -> tuple[str, str] | tuple[None, None]:
     """The (decision, reason) pair for `command`, or (None, None).
 

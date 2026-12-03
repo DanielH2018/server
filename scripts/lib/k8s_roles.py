@@ -15,7 +15,7 @@ import dataclasses
 import functools
 import os
 import re
-from collections.abc import Collection, Iterable
+from collections.abc import Collection, Iterable, Mapping
 from pathlib import Path
 
 import jinja2
@@ -260,7 +260,7 @@ def misplaced_template_lookups(source: str) -> list[str]:
     return misplaced
 
 
-def non_manifest_documents(docs) -> list:
+def non_manifest_documents(docs: Iterable[object]) -> list:
     """The parsed documents of a rendered top-level template that are not Kubernetes objects.
 
     A manifest renders one object per document, each carrying `kind`. A dict without one, a
@@ -345,7 +345,7 @@ RENDER_KEYS = frozenset(
 )
 
 
-def _named_files(role, roles_dir: Path) -> dict[str, set[str]]:
+def _named_files(role: str, roles_dir: Path) -> dict[str, set[str]]:
     """For each file-list key a role's defaults/main.yml sets, the basenames in its value.
 
     Raises:
@@ -384,7 +384,7 @@ def _file_list_keys(path: Path) -> dict[str, set[str]]:
     return named
 
 
-def _real_entry(role) -> dict:
+def _real_entry(role: str) -> dict:
     """`role`'s containers_list entry in the k8s host's vars, or {} when it has none."""
     return _cached_k8s_entries().get(role, {})
 
@@ -394,7 +394,9 @@ def _cached_k8s_entries() -> dict[str, dict]:
     return k8s_entries()
 
 
-def resolved_manifest_files(role, k8s_roles=None, entry=None) -> set[str]:
+def resolved_manifest_files(
+    role: str, k8s_roles: Path | None = None, entry: Mapping[str, object] | None = None
+) -> set[str]:
     """Every manifest basename the renderer renders for `role`.
 
     A `manifests_files` the role sets wins. Otherwise the list is derived: the role's own
@@ -436,7 +438,12 @@ def resolved_manifest_files(role, k8s_roles=None, entry=None) -> set[str]:
     )
 
 
-def manifest_template(role, basename, k8s_roles=None, entry=None) -> Path | None:
+def manifest_template(
+    role: str,
+    basename: str,
+    k8s_roles: Path | None = None,
+    entry: Mapping[str, object] | None = None,
+) -> Path | None:
     """The template the renderer renders `basename` from for `role`, or None if it renders none.
 
     The role's own `templates/<basename>.j2` first, then the shared default under
@@ -459,7 +466,9 @@ def manifest_template(role, basename, k8s_roles=None, entry=None) -> Path | None
     return None
 
 
-def shared_default_templates(role, k8s_roles=None, entry=None) -> list[Path]:
+def shared_default_templates(
+    role: str, k8s_roles: Path | None = None, entry: Mapping[str, object] | None = None
+) -> list[Path]:
     """The shared templates the renderer renders for `role` because it ships none itself.
 
     Sorted, so a harness iterating this renders in a stable order.

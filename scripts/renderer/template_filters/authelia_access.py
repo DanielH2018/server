@@ -9,6 +9,9 @@ render — here, in `validate/render_lib/k8s.py`, and in a real deploy alike —
 has no representation.
 """
 
+from collections.abc import Iterable, Mapping, Sequence
+from typing import Any
+
 from lib.container_entry import gated
 
 
@@ -21,7 +24,11 @@ class AccessRuleError(ValueError):
 AUTH_TIERS = ("two_factor", "one_factor")
 
 
-def authelia_service_rules(containers_list, domain, one_factor_networks):
+def authelia_service_rules(
+    containers_list: Sequence[Mapping[str, Any]],
+    domain: str,
+    one_factor_networks: Iterable[str],
+) -> list[dict[str, str | list[str]]]:
     """One access_control rule per tier, listing every gated entry's LAN name.
 
     Args:
@@ -66,11 +73,14 @@ def authelia_service_rules(containers_list, domain, one_factor_networks):
             )
         by_tier[tier].append(f"{entry['hostname']}.local.{domain}")
 
-    rules = []
+    rules: list[dict[str, str | list[str]]] = []
     for tier in AUTH_TIERS:
         if not by_tier[tier]:
             continue
-        rule = {"domain": sorted(by_tier[tier]), "policy": tier}
+        rule: dict[str, str | list[str]] = {
+            "domain": sorted(by_tier[tier]),
+            "policy": tier,
+        }
         if tier == "one_factor":
             rule["networks"] = list(one_factor_networks)
         rules.append(rule)

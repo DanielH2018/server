@@ -89,7 +89,7 @@ class Config:
 class Kube:
     """The API server, as one JSON call per method."""
 
-    def __init__(self, base: str, token: str):
+    def __init__(self, base: str, token: str) -> None:
         self.base = base
         self.token = token
 
@@ -153,7 +153,12 @@ def inventory(kube: Kube, tag: str) -> set[str] | None:
     return {str(e.get("id")) for e in entries.get("entries") or []}
 
 
-def resolve(kube: Kube, claim: Claim, listed: set[str] | None, log) -> str | None:
+def resolve(
+    kube: Kube,
+    claim: Claim,
+    listed: set[str] | None,
+    log: Callable[[str], None],
+) -> str | None:
     """The Longhorn volume behind `claim`, or None for a claim new in this revision."""
     label = f"{claim.namespace}/{claim.name}"
     status, pvc = kube.call(
@@ -188,12 +193,12 @@ def _snapshots(kube: Kube) -> list[dict] | None:
     return body.get("items") or [] if status == 200 else None
 
 
-def _bytes(value) -> int:
+def _bytes(value: object) -> int:
     text = str(value if value is not None else "").strip()
     return int(text) if text.isdigit() else 0
 
 
-def check_cap(kube: Kube, volume: str, label: str, log) -> None:
+def check_cap(kube: Kube, volume: str, label: str, log: Callable[[str], None]) -> None:
     """Fail only when the volume's numbers positively say its snapshot-space cap is full.
 
     A reached cap latches, because Longhorn refuses new snapshots rather than pruning, so
@@ -249,7 +254,14 @@ def create(kube: Kube, name: str, volume: str) -> None:
         )
 
 
-def wait_ready(kube: Kube, name: str, volume: str, cfg: Config, sleep, clock) -> None:
+def wait_ready(
+    kube: Kube,
+    name: str,
+    volume: str,
+    cfg: Config,
+    sleep: Callable[[float], None],
+    clock: Callable[[], float],
+) -> None:
     deadline = clock() + cfg.timeout
     while True:
         status, body = kube.call("GET", f"{LONGHORN}/snapshots/{name}")
@@ -270,7 +282,9 @@ def wait_ready(kube: Kube, name: str, volume: str, cfg: Config, sleep, clock) ->
         sleep(cfg.poll)
 
 
-def prune(kube: Kube, name: str, volume: str, cfg: Config, log) -> None:
+def prune(
+    kube: Kube, name: str, volume: str, cfg: Config, log: Callable[[str], None]
+) -> None:
     """Delete this claim's live `autodeploy-<tag>-` snapshots beyond the retention window.
 
     A `markRemoved` CR is already being deleted, so it never counts toward the window.

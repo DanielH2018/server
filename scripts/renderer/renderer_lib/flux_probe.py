@@ -162,7 +162,10 @@ def _data(output: str, kind: str) -> dict:
 
 
 def _check_values(
-    report: ProbeReport, name: str, result, cases: dict[str, tuple[str, str]]
+    report: ProbeReport,
+    name: str,
+    result: subprocess.CompletedProcess,
+    cases: dict[str, tuple[str, str]],
 ) -> None:
     if result.returncode != 0:
         report.fail(f"{name}: flux build exited {result.returncode}: {result.stderr}")
@@ -180,7 +183,7 @@ def _check_values(
 
 
 def probe(
-    root: Path, flux: str, run: Runner = subprocess.run, red_proof=False
+    root: Path, flux: str, run: Runner = subprocess.run, red_proof: bool = False
 ) -> ProbeReport:
     """Write the fixtures under `root`, build each with `flux`, and check every output.
 

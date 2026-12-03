@@ -7,11 +7,11 @@ the timer's enable link, and reconcile step 1 stops a timer whose link the new m
 """
 
 from validate.validate_lib import secrets_case
-from validate.validate_lib.host_container import expect
+from validate.validate_lib.host_container import CaseRun, expect
 from validate.validate_lib.host_fixtures import RECOVERY_TIMER
 
 
-def run(cases) -> None:
+def run(cases: CaseRun) -> None:
     """Boot a container, run the case, and record the verdict on `cases`."""
     c = cases.boot("disarm")
     if c is None:

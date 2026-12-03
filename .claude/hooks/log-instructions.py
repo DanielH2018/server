@@ -42,7 +42,7 @@ from _hook_common import append_instructions_row as append_row
 from _hook_common import read_payload
 
 
-def rel(path, cwd):
+def rel(path: str, cwd: str) -> str:
     """Make path repo-relative when it's under cwd, else return it unchanged."""
     try:
         if path and cwd and os.path.commonpath([path, cwd]) == cwd:
@@ -52,7 +52,7 @@ def rel(path, cwd):
     return path
 
 
-def size_field(path, cwd):
+def size_field(path: str, cwd: str) -> str:
     """The ` bytes=<n>` field for the file at `path`, or "" when it cannot be read.
 
     `path` is the payload's own path, taken before `rel` shortens it: a repo-relative path
@@ -64,7 +64,7 @@ def size_field(path, cwd):
         return ""
 
 
-def main():
+def main() -> None:
     """Append one line to the instructions log for an InstructionsLoaded event on stdin.
 
     Ignores any other hook event. A failure raises; `run-hook.sh` keeps it from blocking.

@@ -68,7 +68,7 @@ import urllib.request
 import zlib
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, TextIO
 from pathlib import Path as _Path
 
 import jinja2
@@ -407,7 +407,10 @@ def refresh_pin(
 
 
 def check_pins(
-    pins: Iterable[Pin], fetcher: Fetcher = fetch, out=sys.stdout, verbose: bool = False
+    pins: Iterable[Pin],
+    fetcher: Fetcher = fetch,
+    out: TextIO = sys.stdout,
+    verbose: bool = False,
 ) -> int:
     """Check each pin, print a line per failure, and return the count that failed.
 
@@ -459,7 +462,10 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def refresh_pins(
-    pins: Iterable[Pin], fetcher: Fetcher = fetch, root: _Path = REPO, out=sys.stdout
+    pins: Iterable[Pin],
+    fetcher: Fetcher = fetch,
+    root: _Path = REPO,
+    out: TextIO = sys.stdout,
 ) -> int:
     """Refresh each pin, print one line per pin, and return the count that failed.
 
@@ -481,7 +487,7 @@ def refresh_pins(
 def main(
     argv: list[str] | None = None,
     fetcher: Fetcher = fetch,
-    out=sys.stdout,
+    out: TextIO = sys.stdout,
     discover: Callable[[], tuple[list[Pin], list[str]]] = discover_pins,
     known: frozenset[str] = KNOWN_PINS,
     root: _Path = REPO,
@@ -516,7 +522,7 @@ def main(
 
 def _run(
     args: argparse.Namespace,
-    out,
+    out: TextIO,
     fetcher: Fetcher,
     discover: Callable[[], tuple[list[Pin], list[str]]],
     known: frozenset[str],

@@ -75,7 +75,7 @@ _TEMPLATE_AUTOMATION_REF = re.compile(
 )
 
 
-def _walk_entity_id_fields(node) -> Iterator[str]:
+def _walk_entity_id_fields(node: object) -> Iterator[str]:
     """Yield every value of an `entity_id:` key anywhere in `node` (scalar or list)."""
     if isinstance(node, dict):
         ent = node.get("entity_id")
@@ -90,7 +90,7 @@ def _walk_entity_id_fields(node) -> Iterator[str]:
             yield from _walk_entity_id_fields(value)
 
 
-def _template_automation_refs(node) -> Iterator[str]:
+def _template_automation_refs(node: object) -> Iterator[str]:
     """Yield each `automation.<x>` literal passed first to a state-reading call in any string."""
     if isinstance(node, str):
         yield from _TEMPLATE_AUTOMATION_REF.findall(node)
@@ -257,7 +257,7 @@ def _threshold_automation(config: dict) -> dict | None:
     return None
 
 
-def _trigger_entity_directions(trig: dict):
+def _trigger_entity_directions(trig: dict) -> Iterator[tuple[str, object]]:
     """Yield (entity_id, to_value) for a state trigger.
 
     The real bedroom_threshold_alert groups each category's sensors into ONE bad + ONE ok trigger

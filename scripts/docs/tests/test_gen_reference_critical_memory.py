@@ -11,6 +11,7 @@ from diagnostics.probe_lib import core
 from docs import build_docs
 from diagnostics.probe_lib.usage import REQUEST_QUERY
 from docs.reference import critical_memory
+from lib.json_types import JsonObject
 
 MIB = 2**20
 
@@ -51,7 +52,7 @@ def test_a_result_missing_a_must_record_member_is_unreadable():
 
 
 def _query(p95s, requests=()):
-    def query(promql):
+    def query(promql: str) -> list[JsonObject]:
         return list(requests) if promql == REQUEST_QUERY else p95s
 
     return query

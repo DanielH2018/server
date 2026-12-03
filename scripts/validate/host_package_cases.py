@@ -99,19 +99,20 @@ Exit codes: 0 no case failed, with a last `[NO VERDICT]` line naming the cases a
 left untested; 1 a case failed or a container never booted; 64 a usage error.
 """
 
+import argparse
 import json
 import shlex
 import shutil
 import subprocess
 import sys
 import time
-from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from lib.cli_help import ArgumentParser
 from validate.validate_lib.case_groups import groups, report, run_groups, shard_arg
 from validate.validate_lib.host_container import (
+    CaseBody,
     LAST_SUCCESS,
     PORT,
     PROM,
@@ -158,7 +159,7 @@ UNIT_STARTING = "7d4958e842da4a758f6c1cdc7b36dcc5"
 class Cases:
     """The step-5 cases for one release, with the packages they serve."""
 
-    def __init__(self, args) -> None:
+    def __init__(self, args: argparse.Namespace) -> None:
         self.image = args.image
         self.python = args.python
         self.work = args.work.resolve()
@@ -233,7 +234,7 @@ class Cases:
         )
 
     def case(
-        self, container: Container, name: str, body: Callable[[], None], fetch=True
+        self, container: Container, name: str, body: CaseBody, fetch: bool = True
     ) -> None:
         """Run one case; record and print its verdict, and record its seconds in `case_seconds`.
 

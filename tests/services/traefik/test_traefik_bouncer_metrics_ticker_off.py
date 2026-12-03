@@ -15,7 +15,8 @@ from lib import yaml_fast
 from lib.render_context import render_context
 
 from lib.guard_jinja_env import register_ansible_filters
-from lib.k8s_yaml import make_lookup
+
+from lib.k8s_yaml import install_lookup
 from lib.render_guard import make_env, render_or_error
 from lib.repo_paths import K8S_ROLES, SHARED_TPL
 
@@ -33,7 +34,7 @@ def _context() -> dict:
 def _bouncer_config() -> dict:
     ctx = _context()
     env = make_env([K8S_ROLES / _ROLE / "templates", SHARED_TPL])
-    env.globals["lookup"] = make_lookup(ctx)
+    install_lookup(env, ctx)
     register_ansible_filters(env)
     rendered, err = render_or_error(env, "dynamic.yaml.j2", ctx)
     assert rendered is not None, f"{_ROLE}/dynamic.yaml.j2 failed to render: {err}"

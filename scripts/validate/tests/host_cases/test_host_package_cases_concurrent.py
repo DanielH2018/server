@@ -9,9 +9,9 @@ module's `run` on that module, and must run them in this process (threads, not
 Run: uv run pytest scripts/validate/tests/host_cases/test_host_package_cases_concurrent.py
 """
 
+from _helpers import partial_fake
 import threading
 import time
-import types
 from collections.abc import Callable
 from pathlib import Path
 
@@ -201,8 +201,8 @@ def test_the_all_flag_lists_each_passing_case(tmp_path, monkeypatch, capfd):
 
 
 def test_failures_past_the_annotation_cap_are_counted_in_the_last_annotation(capfd):
-    run = types.SimpleNamespace(
-        passed=[], no_verdict=[], failed=[f"case {i}" for i in range(12)]
+    run = partial_fake(
+        cases.Cases, passed=[], no_verdict=[], failed=[f"case {i}" for i in range(12)]
     )
 
     status = case_groups.report(run)

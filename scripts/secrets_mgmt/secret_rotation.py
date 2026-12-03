@@ -47,6 +47,7 @@ Tiers (and default rotation cadence):
 
 import argparse
 import datetime as dt
+from collections.abc import Sequence
 
 
 from lib.cli_help import ArgumentParser, error
@@ -78,7 +79,7 @@ TIER_DAYS = {
 }
 
 
-def cmd_consumers(args) -> int:
+def cmd_consumers(args: argparse.Namespace) -> int:
     """Print every role that references `args.name`, and the commands to redeploy them.
 
     The one subcommand that crosses no boundary `RotationTools` owns: the tree read behind it
@@ -108,7 +109,7 @@ def cmd_consumers(args) -> int:
     return 0
 
 
-def cmd_sync(_args, tools: RotationTools) -> int:
+def cmd_sync(_args: argparse.Namespace, tools: RotationTools) -> int:
     """Reconcile the registry with secrets.yml, save it, and print what changed."""
     reg = tools.load_registry()
     added, stale = sync(reg, tools.sops_names(), tools.today(), tools.tier_days)
@@ -155,7 +156,7 @@ def audit_summary(
     return summary
 
 
-def cmd_audit(args, tools: RotationTools) -> int:
+def cmd_audit(args: argparse.Namespace, tools: RotationTools) -> int:
     """Print each secret's rotation status and its summary line, and gate on drift.
 
     Exits 1 when `--check` is given and the registry is out of sync with secrets.yml or a row
@@ -219,7 +220,7 @@ def cmd_audit(args, tools: RotationTools) -> int:
     return 0
 
 
-def cmd_record(args, tools: RotationTools) -> int:
+def cmd_record(args: argparse.Namespace, tools: RotationTools) -> int:
     """Set `args.key`'s `last_rotated` to `args.last_rotated` and save the registry.
 
     Moves the date in EITHER direction, unlike `advance_last_rotated`: that overlays git
@@ -321,7 +322,7 @@ def build_parser() -> ArgumentParser:
     return p
 
 
-def main(argv=None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     """Dispatch to the `sync`/`consumers`/`audit`/`record` subcommand and return its exit code."""
     args = build_parser().parse_args(argv)
     try:

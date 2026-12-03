@@ -4,6 +4,8 @@ The landing's promotion wait, its serial-lock rule and the cluster-pin gate all 
 paths, so they share one definition here.
 """
 
+from collections.abc import Iterable
+
 
 def is_doc(path: str) -> bool:
     """Whether a changed path is documentation that reaches no host."""
@@ -40,7 +42,7 @@ def _reaches_no_render(path: str) -> bool:
     return is_doc(path) and not (path.startswith("k8s/roles/") and "/files/" in path)
 
 
-def moves_the_bundle(paths) -> bool:
+def moves_the_bundle(paths: Iterable[str]) -> bool:
     """Whether a changed path may move the bundle `promote` publishes (D6.12).
 
     Every path but a document or a test may: the landing waits on land-wait, whose changed

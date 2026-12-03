@@ -26,10 +26,12 @@ the JSON in the role.
 import json
 import os
 import re
+import subprocess
 import sys
 from collections.abc import Sequence
 
 from lib.cli_help import answer_help
+from lib.json_types import JsonValue, as_object, as_object_list, text_or
 
 OUTDIR = "k8s/roles/observability/files/dashboards"
 
@@ -50,7 +52,7 @@ DS_UID_REMAP = {"IH0jqv6nz": PROM_UID}
 FILENAME_OVERRIDE = {"ddmlqvk12uozka": "traefik-custom"}
 
 
-def gapi(path):
+def gapi(path: str) -> JsonValue:
     """GET a Grafana API path inside the cluster grafana pod, authenticated as admin.
 
     Since E1 the live Grafana is the cluster one (observability/grafana); its route is
@@ -81,7 +83,7 @@ def gapi(path):
     return parse_reply(path, out)
 
 
-def parse_reply(path, proc):
+def parse_reply(path: str, proc: subprocess.CompletedProcess[str]) -> JsonValue:
     """The JSON body of one `gapi` call, or a SystemExit that says what failed and what to try.
 
     A failed `kubectl exec` leaves stdout empty, and `json.loads("")` raised a bare
@@ -103,11 +105,11 @@ def parse_reply(path, proc):
         ) from None
 
 
-def slug(title):
+def slug(title: str) -> str:
     return re.sub(r"-+", "-", re.sub(r"[^a-z0-9]+", "-", title.lower())).strip("-")
 
 
-def normalize(obj):
+def normalize(obj: object) -> None:
     """Recursively clean a dashboard model in place.
 
     Two passes:
@@ -119,8 +121,9 @@ def normalize(obj):
     """
     if isinstance(obj, dict):
         ds = obj.get("datasource")
-        if isinstance(ds, dict) and ds.get("uid") in DS_UID_REMAP:
-            ds["uid"] = DS_UID_REMAP[ds["uid"]]
+        ds_uid = ds.get("uid") if isinstance(ds, dict) else None
+        if isinstance(ds, dict) and isinstance(ds_uid, str) and ds_uid in DS_UID_REMAP:
+            ds["uid"] = DS_UID_REMAP[ds_uid]
         elif isinstance(ds, str) and ds in DS_UID_REMAP:
             obj["datasource"] = DS_UID_REMAP[ds]
         if "refId" in obj:  # this dict is a query target
@@ -132,7 +135,7 @@ def normalize(obj):
             normalize(v)
 
 
-def dump(d):
+def dump(d: JsonValue) -> str:
     """The one serialisation every committed dashboard is written in.
 
     `sort_keys` because Grafana's own export order is not stable across upgrades, and a
@@ -148,14 +151,15 @@ def dump(d):
 def main(argv: Sequence[str] = ()) -> None:
     """Export every non-skipped live dashboard to a normalized JSON file under OUTDIR."""
     answer_help(__doc__, list(argv))
-    index = gapi("/api/search?type=dash-db")
+    index = as_object_list(gapi("/api/search?type=dash-db"), "dashboard search")
     untracked = []
-    for entry in sorted(index, key=lambda e: e["title"]):
-        uid, title = entry["uid"], entry["title"]
+    for entry in sorted(index, key=lambda e: text_or(e["title"])):
+        uid, title = text_or(entry["uid"]), text_or(entry["title"])
         if uid in SKIP_UIDS:
             continue
-        folder = entry.get("folderTitle") or "General"
-        d = gapi("/api/dashboards/uid/%s" % uid)["dashboard"]
+        folder = text_or(entry.get("folderTitle")) or "General"
+        reply = as_object(gapi("/api/dashboards/uid/%s" % uid), "dashboard reply")
+        d = as_object(reply["dashboard"], "dashboard")
         normalize(d)
         d["id"] = None  # let Grafana assign a local id; the stable `uid` is the key
         # DB save-counter, not config: provisioning reloads bump it and would make every later

@@ -89,7 +89,11 @@ def strip_marker(text: str) -> str:
 
 
 def tag_directory(
-    tag: str, image: str, *, unmarked: frozenset[str] = frozenset(), drop_pvcs=False
+    tag: str,
+    image: str,
+    *,
+    unmarked: frozenset[str] = frozenset(),
+    drop_pvcs: bool = False,
 ) -> dict[str, str]:
     """Each file of `tag`'s `cluster/<tag>/` directory, stamped as the renderer stamps it.
 

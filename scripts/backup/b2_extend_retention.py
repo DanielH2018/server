@@ -128,9 +128,9 @@ def run(session: B2Session, now_s: float) -> tuple[int, str]:
 def main(
     argv: list[str] | None = None,
     *,
-    _secret=core.sops_extract,
+    _secret: Callable[[str], str] = core.sops_extract,
     _session: Callable[[str, str], B2Session] = B2Session,
-    _now=time.time,
+    _now: Callable[[], float] = time.time,
 ) -> int:
     """Run one sweep. Exits 0 on a sweep or a decline, 1 on a refused update, 75 on an error."""
     ArgumentParser(description=(__doc__ or "").split("\n", 1)[0]).parse_args(argv)

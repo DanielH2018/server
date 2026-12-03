@@ -1,13 +1,15 @@
 """_mkdocs_freshness: the footer's text, and which pages get one."""
 
-from types import SimpleNamespace
+from _helpers import partial_fake
+from mkdocs.structure.files import File
+from mkdocs.structure.pages import Page
 
 from docs import _mkdocs_freshness as hook
 from lib.doc_freshness import PageFreshness
 
 
-def _page(src_uri: str):
-    return SimpleNamespace(file=SimpleNamespace(src_uri=src_uri))
+def _page(src_uri: str) -> Page:
+    return partial_fake(Page, file=partial_fake(File, src_uri=src_uri))
 
 
 def _prime(dates: dict[str, str], tracked: set[str]) -> None:

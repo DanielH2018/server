@@ -34,29 +34,29 @@ class FilterRefused(ValueError):
     """A filter that refused its input or an argument the tree does not use."""
 
 
-def _text(value) -> str:
+def _text(value: object) -> str:
     if isinstance(value, bytes):
         return value.decode("utf-8", "surrogateescape")
     return str(value)
 
 
-def _bytes(value, encoding: str = "utf-8") -> bytes:
+def _bytes(value: object, encoding: str = "utf-8") -> bytes:
     if isinstance(value, bytes):
         return value
     return str(value).encode(encoding, "surrogateescape")
 
 
-def b64encode(value, encoding: str = "utf-8", urlsafe: bool = False) -> str:
+def b64encode(value: object, encoding: str = "utf-8", urlsafe: bool = False) -> str:
     """`value` as base64 text, in the URL-safe alphabet when `urlsafe` is set."""
     encode = base64.urlsafe_b64encode if urlsafe else base64.b64encode
     return encode(_bytes(value, encoding)).decode()
 
 
-def basename(path) -> str:
+def basename(path: str) -> str:
     return os.path.basename(path)
 
 
-def dirname(path) -> str:
+def dirname(path: str) -> str:
     return os.path.dirname(path)
 
 
@@ -88,7 +88,7 @@ def combine(*terms, **options) -> Mapping:
     return merged
 
 
-def comment(text, style: str = "plain") -> str:
+def comment(text: object, style: str = "plain") -> str:
     """`text` as `#` comment lines, between a bare `#` line above and below.
 
     Raises:
@@ -101,11 +101,11 @@ def comment(text, style: str = "plain") -> str:
     return "\n".join(["#", *body, f"# {last}", "#"])
 
 
-def from_json(value) -> object:
+def from_json(value: str | bytes | bytearray) -> object:
     return json.loads(value)
 
 
-def from_yaml(value) -> object:
+def from_yaml(value: object) -> object:
     """`value` parsed as YAML, and None or a non-string returned as it came.
 
     Raises:
@@ -119,12 +119,12 @@ def from_yaml(value) -> object:
         raise FilterRefused(f"from_yaml: {exc}") from exc
 
 
-def hash_text(value, hashtype: str = "sha1") -> str:
+def hash_text(value: object, hashtype: str = "sha1") -> str:
     """The hex digest of `value`'s UTF-8 bytes under the hashlib algorithm `hashtype`."""
     return hashlib.new(hashtype, _bytes(value)).hexdigest()
 
 
-def mandatory(value, _msg: str | None = None) -> object:
+def mandatory(value: object, _msg: str | None = None) -> object:
     """`value` unchanged.
 
     A render guard's tracking Undefined judges an undefined name by itself, and the strict
@@ -135,7 +135,7 @@ def mandatory(value, _msg: str | None = None) -> object:
 
 
 def regex_replace(
-    value="",
+    value: object = "",
     pattern: str = "",
     replacement: str = "",
     ignorecase: bool = False,
@@ -160,7 +160,7 @@ def regex_replace(
 
 
 def search(
-    value, pattern: str = "", ignorecase: bool = False, multiline: bool = False
+    value: object, pattern: str = "", ignorecase: bool = False, multiline: bool = False
 ) -> bool:
     """Whether `pattern` matches anywhere in `value`'s text."""
     return (
@@ -178,7 +178,7 @@ def _flags(ignorecase: bool, multiline: bool) -> re.RegexFlag:
     return flags
 
 
-def to_json(value, **kwargs) -> str:
+def to_json(value: object, **kwargs) -> str:
     """`value` as JSON, holding plain data only, so a value the render lost refuses here.
 
     Raises:
@@ -190,7 +190,7 @@ def to_json(value, **kwargs) -> str:
         raise FilterRefused(f"to_json: {exc}") from exc
 
 
-def to_uuid(value, namespace=UUID_NAMESPACE) -> str:
+def to_uuid(value: object, namespace: uuid.UUID | str = UUID_NAMESPACE) -> str:
     """The UUIDv5 of `value`'s text, stable for one `value` and `namespace`."""
     if not isinstance(namespace, uuid.UUID):
         namespace = uuid.UUID(namespace)
