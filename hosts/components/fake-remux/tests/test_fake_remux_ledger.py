@@ -54,6 +54,11 @@ def test_a_ledger_with_an_unknown_state_is_refused_by_entry(record):
         parse({"12": {"state": "held"}, "13": record})
 
 
+class _UnreachableSonarr(shell.Sonarr):
+    def _request(self, *args, **kwargs):
+        raise AssertionError("the reconcile reached Sonarr")
+
+
 def test_a_reconcile_on_an_unknown_state_fails_before_it_reaches_sonarr(tmp_path):
     ledger = tmp_path / "ledger.json"
     ledger.write_text('{"13": {"state": "graped"}}')
@@ -65,7 +70,7 @@ def test_a_reconcile_on_an_unknown_state_fails_before_it_reaches_sonarr(tmp_path
         "FAKE_REMUX_POLICY": str(policy),
     }
     with pytest.raises(ValueError, match="ledger entry 13"):
-        shell.reconcile_once(cfg, sonarr=shell.Sonarr("http://unused", "", 0))
+        shell.reconcile_once(cfg, sonarr=_UnreachableSonarr("http://unused", "", 0))
 
 
 @given(records, queues, probes, files)
