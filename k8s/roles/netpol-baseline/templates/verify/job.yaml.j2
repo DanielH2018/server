@@ -8,7 +8,8 @@
   of its data, the Job's in `job_spec_digest8` of its spec. Each is computed here from the same
   JSON those functions hash, so the spec is written once as YAML text, parsed for the hash and
   emitted verbatim. The renderer passes `flux_job_image`, `flux_job_connect`, the helper's
-  text, and `flux_job_parse`, the parser's, to every `templates/verify/` file (`render_tag`).
+  text, `flux_job_parse`, the parser's, and `flux_job_verify`, the shared verify legs', to
+  every `templates/verify/` file (`render_tag`).
 
   DECIDED: the spec embeds a digest of this role's rendered NetworkPolicies, every
   `networkpolicy*.yaml.j2` that `policies` below looks up, the deferred observability four
@@ -52,6 +53,7 @@
   script_name: lookup('file', role_file('files/' + script_name), rstrip=False),
   'flux_job_connect.py': flux_job_connect,
   'flux_job_parse.py': flux_job_parse,
+  'flux_job_verify.py': flux_job_verify,
 } %}
 {% set configmap_name = 'netpol-baseline-verify-' + ({'data': data, 'binaryData': {}} | to_json(sort_keys=True, separators=(',', ':')) | hash('sha256'))[:8] %}
 {% set policies = lookup('template', 'networkpolicy.yaml.j2')

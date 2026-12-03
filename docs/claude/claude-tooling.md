@@ -1016,6 +1016,21 @@ Four rules that key on a host tool or on GitHub rather than on this repo moved t
 every repo: `grep -Z`/`-z` where grep is `ugrep`, a bare `git stash pop`/`apply`, a
 self-matching `pgrep -f` and a partial `security_and_analysis` PATCH.
 
+### `block-batch-full-suite` (a `bash-pretool` arm)
+
+Inside a fan-out batch's worktree, it denies a pytest stage that names no test path, or whose
+paths select more than `MAX_MODULES` test modules. A batch's local full-suite run was its
+largest memory spike, and CI already runs the whole suite on every PR, so the batch names the
+paths it changed instead. The docstring of `.claude/hooks/block-batch-full-suite.py` has the
+measurement and the rule.
+
+### `log-instructions` (InstructionsLoaded)
+
+It appends one row to `.claude/logs/instructions.log` for each `CLAUDE.md` or
+`.claude/rules` file that loads, with the load reason and the file's size. `inject-nested-docs`
+adds its own rows to the same log. `fact_status.py report` reads the log to rank sections by
+how often they load, and to total the instruction bytes each session loads.
+
 ### `session-health` (SessionStart)
 
 On opening a session here, it prints a health banner. It is silent when all-green, read-only

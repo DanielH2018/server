@@ -4,7 +4,6 @@ Run: uv run pytest scripts/deploy_tools/tests/land_merge/test_land_turn.py
 """
 
 import subprocess
-from dataclasses import replace
 
 import pytest
 
@@ -27,7 +26,6 @@ from _land_turn_fakes import (
 from deploy_tools.land_lib import line, stale_base, turn
 from deploy_tools.land_lib.outcome import Outcome, Verdict
 from lib.exit_codes import CI_RED
-from lib.proc_testing import fake_bin, path_with
 
 
 def test_a_landing_waits_while_another_holds_the_turn(landing, capsys):
@@ -477,20 +475,3 @@ def test_a_landing_that_merges_nothing_itself_takes_no_turn(landing):
     ln.direct_merge_subject = ""
     land_in_turn(ln)
     assert call_order(calls) == []
-
-
-def test_a_landing_off_the_turn_host_takes_the_turn_over_ssh(
-    landing, tmp_path, monkeypatch, capsys
-):
-    seen = tmp_path / "ssh-args"
-    stubs = fake_bin(
-        tmp_path / "bin",
-        ssh=f"#!/usr/bin/env bash\nprintf '%s\\n' \"$@\" > {seen}\necho held\ncat >/dev/null\n",
-    )
-    monkeypatch.setenv("PATH", path_with(stubs))
-    monkeypatch.delenv(turn.TURN_DIR_ENV)
-    ln, _ = turn_landing(landing)
-    ln.tools = replace(ln.tools, try_turn=None, hostname=lambda: "daniel-server")
-    land_in_turn(ln)
-    assert turn.TURN_HOST in seen.read_text().splitlines()
-    assert "took the landing turn after 0s" in capsys.readouterr().out

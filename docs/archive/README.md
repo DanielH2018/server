@@ -66,6 +66,8 @@ recording rather than that nobody looked.
 | `deploy/`, `host/`, `render/`, `monitoring/` (from `docs/target-architecture/`) | every slice's `Status:` line reads DONE or ARCHIVED; the migration finished on 2026-11-12 | [What the migration built](../overview.md), `docs/deploy/flux-deploy-plane.md`, `docs/deploy/host-packages.md` | [ADR-0020](../adr/0020-flux-applies-the-cluster-from-a-promoted-artifact.md), [ADR-0026](../adr/0026-one-alert-plane-on-prometheus-and-alertmanager.md), [ADR-0029](../adr/0029-each-host-is-configured-by-its-own-package-not-ansible.md) |
 | `design.md`, `contracts.md` (from `docs/target-architecture/`) | ARCHIVED on 2026-11-13 (the pages' own status lines) | [What the migration built](../overview.md) | the same three ADRs |
 | `test-coverage-snapshot.md` | one coverage run at `ec7b15021` on 2026-11-14; it gates nothing | none — coverage is not part of CI | — |
+| `coordinator-first-two-project-run.md` | the coordinator tree's first two-project run, 2026-11-19 to 2026-11-20 | `docs/claude/sessions/issue-claiming-and-fanout.md` | that page's *Decisions, with their dates* |
+| `worktree-storage.md` | measured on 2026-11-27; it recommended no filesystem or mount change, and its one proposed fix, the alert-tools prune taking the cache lock without waiting, is in `scripts/validate/alert_tools.sh` | `docs/claude/sessions/issue-claiming-and-fanout.md` | — |
 | `obsidian-vault-connector-plan.md` | slices 0 to 3 built; slice 4 (write tools) deferred by the operator's read-only ruling of 2026-11-28 | `k8s/roles/vault-mcp/CLAUDE.md` | [ADR-0043](../adr/0043-the-vault-is-exposed-through-an-oauth-remote-mcp-server.md) |
 
 `docs/superpowers/plans/` and `docs/superpowers/ledgers/` are **not** in this archive: that
