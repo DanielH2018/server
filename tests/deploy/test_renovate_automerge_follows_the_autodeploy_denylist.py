@@ -58,7 +58,7 @@ MANUAL_GROUP_PREFIX = "k8s images (manual — k8s_autodeploy: false"
 DOCKERFILE_MANUAL_GROUP_PREFIX = "k8s base images (manual — k8s_autodeploy: false"
 DOCKERFILE_GLOB = "templates/Dockerfile*.j2"
 
-KNOWN_DENIED_DOCKERFILE_ROLES = frozenset({"code-server", "nut", "terraria", "valheim"})
+KNOWN_DENIED_DOCKERFILE_ROLES = frozenset({"code-server", "nut", "valheim"})
 
 # The manual rule must FOLLOW the automerge rules and PRECEDE the first per-package manual rule: the
 # CrowdSec bouncer plugin pin shares traefik's defaults/main.yml and its own rule must keep the last

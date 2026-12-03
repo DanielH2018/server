@@ -288,7 +288,6 @@ BUILD_ROLES = frozenset(
         "n8n",
         "nut",
         "pi-peer-backup",
-        "terraria",
         "valheim",
         "vault-mcp",
     }

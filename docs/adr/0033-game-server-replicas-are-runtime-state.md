@@ -68,7 +68,7 @@ manager. Flux's takeover leaves that manager alone, so the count survives the cu
 - **Terraria's start stays gated on issue #822.** Versions 1.4.5.7 and 1.4.5.8 cannot stay up
   while anything opens a TCP connection to it, and the gate lifts on a repro that crashes
   nothing (issue #10694), never on a version number. The panel refuses to start Terraria until that
-  issue's restore checklist is done.
+  issue's restore checklist is done. Terraria retired on 2026-12-03, and the gate went with it.
 - **The identity lives in the deploy-ui tag, not cluster-base.** A rebuilt cluster applies
   cluster-base before anything creates `homelab`, so a `homelab` object there would stall the
   bring-up. The deploy-ui tag prunes, so removing the identity from the render deletes it.

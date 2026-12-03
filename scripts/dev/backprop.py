@@ -15,6 +15,8 @@ a fix that did not hold, or skip one the operator already ruled on.
   (`backprop_lib/hook_signal.py`).
 - `autofix`: a reason that keeps making autofix-bridge blocklist releases
   (`backprop_lib/autofix_signal.py`).
+- `triage`: an alert that keeps falling with no triage route in `poll_routes`
+  (`backprop_lib/triage_signal.py`).
 - `all`: every signal in turn, within one budget of register reads.
 
 A dry run is the default and prints the decisions. `--file-findings` carries them out through
@@ -38,6 +40,7 @@ from dev.backprop_lib import (
     landing_signal,
     register,
     sweep_signal,
+    triage_signal,
 )
 from lib import cli_help
 from lib.exit_codes import PROBE_UNREADABLE
@@ -48,6 +51,7 @@ SIGNALS = {
     "sweep": (sweep_signal.run, sweep_signal.WHAT),
     "hooks": (hook_signal.run, hook_signal.WHAT),
     "autofix": (autofix_signal.run, autofix_signal.WHAT),
+    "triage": (triage_signal.run, triage_signal.WHAT),
 }
 UNREADABLE = (
     alert_signal.Unreadable,
@@ -55,6 +59,7 @@ UNREADABLE = (
     sweep_signal.Unreadable,
     hook_signal.Unreadable,
     autofix_signal.Unreadable,
+    triage_signal.Unreadable,
     register.Unread,
 )
 

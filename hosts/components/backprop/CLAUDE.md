@@ -21,7 +21,8 @@
   landing-verdicts`. The `sweep` signal reads the nightly sweep's check-run annotations through
   `gh api`. The `hooks` signal reads Claude Code's hook events in the telemetry Loki through
   `otelq`, and the `autofix` signal reads autofix-bridge's action lines in the homelab Loki.
-  Every signal reads the register's search results for each subject's name, and the `hooks`
+  The `triage` signal reads the triage poller's `homelab_triage_unrouted_falls_total` counter
+  from Prometheus. Every signal reads the register's search results for each subject's name, and the `hooks`
   signal files to the dotfiles register.
 - **Abort valves:** at most three register writes per signal (`--limit`), and at most 24
   register reads per run (`scripts/dev/backprop_lib/register.py:MAX_LOOKUPS`), of which one
@@ -41,7 +42,8 @@
   targets` and `probe.py alerts` confirm. A `landings: unreadable` line names the host whose
   verdict log it could not read, which `probe.py landing-verdicts` confirms. A `sweep:
   unreadable` line means `gh api` failed or no sweep ran in a week; a `hooks:` or `autofix:`
-  one means that Loki did not answer or held no line in the window. A `findings.py
+  one means that Loki did not answer or held no line in the window. A `triage: unreadable`
+  line means the Prometheus route did not answer. A `findings.py
   history` line means gh or GitHub failed. To review what the loop filed, run `findings.py
   history backprop`, and close a wrong finding as refuted so the next run skips it.
 

@@ -33,5 +33,8 @@ ExecStartPre=+/usr/bin/systemd-tmpfiles --create /usr/lib/tmpfiles.d/homelab-cla
 ExecStartPre=/usr/lib/homelab/bin/uv python install --no-bin {{ host_python_version }}
 ExecStart=/usr/lib/homelab/bin/uv run --no-project --no-python-downloads \
   --python {{ host_python_version }} /opt/claude-triage/claude_triage_poll.py
+# Root copies the unrouted-falls counter into node_exporter's directory, which this user cannot
+# write. A missing file, as in `off` mode, fails nothing.
+ExecStopPost=-+/bin/sh /usr/lib/homelab/publish-textfile homelab_triage_unrouted_ {{ pins.state_dir }}/homelab_triage_unrouted.prom
 {% from 'templates/timer-textfile.j2' import timer_textfile with context %}
 {{ timer_textfile('claude-triage-poll', claude_code_triage_poll_interval, 120) }}

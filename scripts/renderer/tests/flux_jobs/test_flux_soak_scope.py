@@ -40,6 +40,7 @@ def world(monkeypatch):
         (alert(), T0 + 60, True),
         (alert(severity="warning", verify="true"), T0 + 60, True),
         (alert(shadow="true"), T0 + 60, False),
+        (alert(soak="false"), T0 + 60, False),
         (alert(alertname="Watchdog"), T0 + 60, False),
     ],
     ids=[
@@ -47,6 +48,7 @@ def world(monkeypatch):
         "critical-after-t0",
         "verify-warning",
         "shadow",
+        "soak-false",
         "watchdog",
     ],
 )

@@ -63,7 +63,10 @@ listed here.
   because it is static (see below).
 - `zigbee2mqtt-data` (daily, R2): `log/` diverted to emptyDir.
 - `n8n-data`, `n8n-files`: `.cache/` diverted. The WAL churn is accepted (see below).
-- `karakeep-data`: `uv-cache/` was already an emptyDir in the time-tagger pod.
+- `karakeep-data`: `uv-cache/` was already an emptyDir in the time-tagger pod. Since
+  2026-12-03 Karakeep takes no screenshots (`CRAWLER_STORE_SCREENSHOT=false`). New assets
+  arriving while the archive pruner deleted old ones uploaded 0.28 to 0.36 GB a week, and
+  screenshots cannot be split from the other assets by path.
 - `freshrss-config`: `data/cache/` diverted to emptyDir.
 - `authelia-config` (daily, R2): logs were already an emptyDir.
 - `wg-easy-config`: clean. It holds the peer keys, the one thing kopia pulled from the Pi.
@@ -73,20 +76,20 @@ listed here.
 - `code-server-config` (no backup): the deviation below was reversed once its cost was
   measured.
 - `jellyfin-config`: `transcodes/` was already an emptyDir. The metadata stays (see
-  deviations).
+  deviations), except `metadata/People/`, the cast photos, which moved to a `media-data`
+  subPath on 2026-12-03 at 245 MB of the claim's 410 MB.
 - `sonarr-config`, `radarr-config`, `prowlarr-config`, `bazarr-config`, `qbittorrent-config`:
   MediaCover, logs and Definitions stay, because the weekly cadence bounds them.
+- `lidarr-config`: `MediaCover/` moved to a `media-data` subPath on 2026-12-03. The music
+  import grew it to 694 MB, the largest item in the B2 bucket, and album art is re-fetchable.
 - `tdarr-server`, `tdarr-configs`: `transcode_cache/` and the logs were already an emptyDir.
   The `Backups/` zips are diverted.
-- `terraria-config`: the `.wld.bak*` churn is accepted at weekly cadence. The service is
-  retired, and the live `.wld` is backed up, which was the same operator call as kopia's.
 - `scrutiny-web-config`: clean.
 - `valheim-config`: added after the original doc on 2026-08-13 (password to SOPS recovery), and it
   holds the world saves. The image's hourly world zips were diverted to the nobackup
   `valheim-server` claim on 2026-09-02 (`BACKUPS_DIRECTORY`); see *The storage cap is a second
   axis*.
-- `valheim-stats-data`, `terraria-stats-data`: added after the original doc. They are small
-  stats databases.
+- `valheim-stats-data`: added after the original doc. It is a small stats database.
 - `pi-peer-backup-data`: added after the original doc on 2026-08-14. The Pi's nightly rsync
   lands at 04:30 UTC, so a Saturday 04:30 backup captures the previous day's sync. It is
   crash-consistent either way.
@@ -667,6 +670,9 @@ holds the vault, so LiveSync's "Rebuild everything" from one client is the last 
 - **jellyfin metadata/attachments/subtitles**: excluded by kopia as re-fetchable, kept
   here — re-fetching a whole library's metadata on restart hammers the metadata
   providers, and the tree is static-ish so its block-delta cost is small.
+  **HISTORY —** On 2026-12-03 the operator moved `metadata/People/` off backup when the B2
+  storage cap reached 75%. Media turnover near 318 GB a week had made it far from static. It
+  lives on `media-data`, which persists across restarts, so only a restore re-fetches it.
 - **SQLite WAL/SHM sidecars** (`*.db-wal` etc., kopia's biggest churn rule): inseparable
   from their DB at block level. This churn is the residual per-night cost of the daily
   tier and is the main reason Kuma's constantly heartbeating DB moved to no-backup.

@@ -145,6 +145,7 @@ class App:
             self.land_status,
             self._landing_index,
             self._pr_titles,
+            self._pr_title,
             now,
         )
 

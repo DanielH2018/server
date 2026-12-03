@@ -82,8 +82,9 @@ RESERVED_SUFFIXES = ("-deferred", "-snapshot", "-prepull", "-precheck", "-verify
 # The kube-state-metrics scrape and the rule evaluation that W adds to the longest `for:`.
 SCRAPE_AND_EVAL_SECONDS = 120
 POLL_SECONDS = 15
-# Both alert legs read through the filter M1's Open question 5 sets for C7's gate.
-ALERT_FILTER = 'shadow!="true",alertname!="Watchdog"'
+# Both alert legs read through the filter M1's Open question 5 sets for C7's gate, less the rules
+# labelled `soak="false"`, which page but judge no revision; `soak.longest_for` must skip the same.
+ALERT_FILTER = 'shadow!="true",soak!="false",alertname!="Watchdog"'
 
 
 def retry_transient[T](reads: Reads, deadline: float, read: Callable[[], T]) -> T:
@@ -458,6 +459,7 @@ def judge_alerts(reads: Reads, scope: Scope, t0: float, verdict: Verdict) -> Non
         if (
             _alert_key(metric) not in firing
             or metric.get("shadow") == "true"
+            or metric.get("soak") == "false"
             or metric.get("alertname") == "Watchdog"
             or metric.get("service") not in scope.services
             or not (

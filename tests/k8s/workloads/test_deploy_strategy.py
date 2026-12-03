@@ -105,10 +105,6 @@ _RECREATE = {
     ): "livesync-cli allows one process per database directory",
     ("mosquitto", "mosquitto"): "single-writer persistence DB",
     ("valheim", "valheim"): "two servers writing one world save is worse than the gap",
-    (
-        "terraria",
-        "terraria",
-    ): "two servers writing one world save is worse than the gap",
     ("tdarr", "tdarr"): "single-writer server DB",
     # ── node-exclusive hardware or network namespace ──
     ("nut", "nut"): "raw USB device plus a loopback hostPort, both node-exclusive",
@@ -127,7 +123,6 @@ _RECREATE = {
     ("autofix-bridge", "autofix-bridge"): "candidate-grace streaks are in-process",
     ("janitorr", "janitorr"): "two instances would both walk the library",
     ("game-stats", "valheim-stats"): "in-process aggregation state on an RWO PVC",
-    ("game-stats", "terraria-stats"): "in-process aggregation state on an RWO PVC",
     # ── ingress / DNS topology ──
     ("traefik", "traefik"): (
         "acme.json is RWO and two Traefiks racing to write it corrupt the account "

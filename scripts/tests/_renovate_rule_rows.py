@@ -228,13 +228,6 @@ TRAEFIK_CRDS = Dep(
 )
 PYTHON_ESTATE = Dep("python", "estate/vars.yml", "python-version")
 
-# mcp 2.x removed mcp.server.fastmcp, so every mcp pin stays on 1.x.
-MCP_SITES = [
-    Dep("mcp", "pyproject.toml", "pypi", manager="pep621"),
-    Dep("mcp", "k8s/roles/homelab-mcp/templates/Dockerfile.j2", "pypi"),
-    Dep("mcp", "k8s/roles/vault-mcp/templates/Dockerfile.j2", "pypi"),
-]
-
 
 def _drop_file(path: str) -> Callable[[dict], None]:
     return lambda rule: rule["matchFileNames"].remove(path)
@@ -447,13 +440,8 @@ HOST_ROWS = [
         for d in PYTHON_K8S
     ),
     *(
-        Row(f"mcp-{d.manager}-{d.file}-capped", d, "major", "allowedVersions", "<2")
-        for d in MCP_SITES
-    ),
-    *(
-        Row(f"airflow-{d.name}-{u}-group", d, u, "groupName", AIRFLOW_GROUP)
+        Row(f"airflow-{d.name}-minor-group", d, "minor", "groupName", AIRFLOW_GROUP)
         for d in (AIRFLOW_BASE, AIRFLOW_CORE)
-        for u in ("patch", "minor")
     ),
     Row(
         "airflow-base-reads-its-tag-as-a-version",

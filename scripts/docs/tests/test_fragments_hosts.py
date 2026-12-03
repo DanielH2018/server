@@ -159,7 +159,6 @@ def test_the_tree_scan_finds_every_known_loadbalancer():
         ("mosquitto", "Local"),
         ("jellyfin", "Local"),
         ("wg-easy", "Local"),
-        ("terraria", "Local"),
         ("valheim", "Local"),
     } <= found
 

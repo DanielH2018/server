@@ -88,6 +88,16 @@ def _trusted_origins_offence(role: str, doc: dict) -> str | None:
     return None
 
 
+def _screenshot_offence(role: str, doc: dict) -> str | None:
+    value = _karakeep_env(doc).get("CRAWLER_STORE_SCREENSHOT")
+    if value == "false":
+        return None
+    return (
+        f"CRAWLER_STORE_SCREENSHOT is {value!r}; upstream defaults it to true, and every "
+        "screenshot lands in karakeep-data's weekly B2 backup"
+    )
+
+
 def _karakeep_with_env(env: dict[str, str]) -> dict:
     container = {
         "name": "karakeep",
@@ -136,6 +146,27 @@ IMAGE_PROPERTIES = (
                     "AUTH_TRUSTED_ORIGINS": f"{_OWN_URL},{_LOCAL_URL}",
                 }
             ),
+        ),
+        must_find=frozenset({"karakeep"}),
+    ),
+    Property(
+        name="karakeep-stores-no-screenshots",
+        reason=(
+            "The operator ruled on 2026-12-03, with the B2 storage cap at 75%, that Karakeep "
+            "takes no screenshots. Screenshots sit among the other assets under "
+            "`assets/<user>/<asset-id>/` on karakeep-data, so no mount can keep them out of the "
+            "weekly backup; not taking them is the only lever. The card falls back to the "
+            "page's own preview image."
+        ),
+        select=_karakeep_app,
+        offence=_screenshot_offence,
+        red=("karakeep", _karakeep_with_env({})),
+        more_red=(
+            ("karakeep", _karakeep_with_env({"CRAWLER_STORE_SCREENSHOT": "true"})),
+        ),
+        green=(
+            "karakeep",
+            _karakeep_with_env({"CRAWLER_STORE_SCREENSHOT": "false"}),
         ),
         must_find=frozenset({"karakeep"}),
     ),

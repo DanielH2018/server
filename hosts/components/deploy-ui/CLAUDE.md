@@ -190,6 +190,8 @@ the cached PR title.
   A count older than `line.FRESH_S` reads `stale`, because no landing writes one while none
   asks for the grant
   (`scripts/deploy_tools/tests/land/test_land_status.py::test_a_ci_jobs_count_older_than_the_lines_freshness_reads_stale_is_flagged`).
+  The slots gauge and the jobs gauge turn yellow at the cap, and the count reads red past it
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_gauge_at_its_cap_warns_and_one_past_it_reads_as_a_failure_is_flagged`).
   The page marks a stale count, and shows `not counted` when no landing has written one
   (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_stale_or_missing_ci_jobs_count_says_so_on_its_gauge_is_flagged`).
 - **A read that fails** sets `landings_unavailable`, which the page shows in red, with
@@ -229,9 +231,13 @@ the cached PR title.
 `test_deploy_ui_page_js.py` runs the page's own script under node against a stubbed DOM, so
 it tests the code the browser loads; it skips where node is absent
 (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_queue_renders_the_daemons_order_with_each_landings_place_is_clean`).
-Both tables show elapsed time as minutes and seconds, `54m 03s`, and keep counting minutes past
-the hour
-(`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_elapsed_reads_as_minutes_and_seconds_is_clean`).
+Every table shows elapsed time in its two largest units: `54m 03s` under an hour, `2h 05m`
+from an hour and `4d 21h` from a day
+(`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_elapsed_reads_in_its_two_largest_units_is_clean`).
+On a screen narrower than 700 px every table draws each row as a block. The title cell
+(`td.w`) takes a line of its own, the other cells sit beside one another, and a cell whose
+meaning came from its column header carries the header's words in `data-l`
+(`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_narrow_screen_gets_the_title_on_its_own_line_and_each_cell_named_is_clean`).
 `probe.py landing` carries `landings` and `turn` from the same read, and prints one line per
 landing (`scripts/diagnostics/probe_lib/landing_blockers.py:queue_line`).
 
@@ -289,6 +295,27 @@ lagged the daemon by about five minutes
 (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_checkout_without_the_board_verb_is_named_lagging_not_unavailable_is_flagged`).
 A batch that stopped more than a day ago with no open PR and no landing is not shown. A merge
 drops a PR from the PR list, so the daemon remembers each branch's PR for its life.
+A row whose PR the list no longer holds takes its title from the titles the in-flight panel
+fetched. For a row that still has none, the view asks `App._pr_title` for one title a read
+(`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_landed_change_the_pr_list_dropped_gets_its_title_and_needs_nothing_is_clean`).
+
+### Needs attention
+
+The block under the page's title lists the changes that stand still until someone acts, from
+the rows `/api/changes` already carries, so it adds no poll.
+`hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_changes.py:Place` carries the
+ruling as `needs_action`, and the page only filters on it
+(`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_only_the_changes_that_need_an_action_are_listed_for_attention_is_flagged`):
+
+- an ended landing whose `next` action is not a finished one, or, when this host cannot read
+  its `next`, whose verdict's tone is bad
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_an_ended_landing_names_the_next_action_its_land_result_gives_is_clean`);
+- a landing that died, or whose liveness is unknown;
+- an open PR whose CI failed.
+
+With no such row the block reads `nothing needs you`. While the Changes read fails it says
+that what needs attention is unknown. An ended row carries its verdict's `tone` from
+`scripts/deploy_tools/land_lib/outcome.py:HINTS`, and *Changes* colours the verdict by it.
 
 ### Filtering and sorting the Changes table
 
@@ -415,8 +442,7 @@ them where the panel sets them.
 - **`start_refused` on a game's entry refuses start and restart**, with its text as the 409
   reason (`hosts/components/deploy-ui/tests/test_deploy_ui_game_control.py::test_a_refused_start_scales_nothing_is_flagged`);
   stop stays allowed (`hosts/components/deploy-ui/tests/test_deploy_ui_game_control.py::test_a_refused_game_can_still_be_stopped_is_clean`).
-  terraria carries one until issue #822's restore checklist is done
-  (`estate/vars.yml:game_servers`).
+  The registry is `estate/vars.yml:game_servers`.
 - Every action writes one audit line through `logger -t deploy-ui`:
   `action=game-<action> game=<name>`, and the restart's outcome as
   `action=game-restart game=<name> result=started|left-stopped`

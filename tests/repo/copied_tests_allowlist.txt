@@ -18,8 +18,6 @@ hosts/tests/claude_code/test_claude_fanout_server_lander.py 1
 hosts/tests/claude_code/test_claude_pipeline_timeline.py 1
 hosts/tests/repo_crons/test_docs_refresh_failure_path.py 1
 hosts/tests/repo_crons/test_eval_run_failure_path.py 1
-k8s/roles/game-stats/tests/test_stats.py 1
-k8s/roles/game-stats/tests/test_valheim_stats.py 1
 k8s/roles/headlamp/tests/test_headlamp_verify.py 4
 k8s/roles/janitorr/tests/test_verify_janitorr.py 2
 k8s/roles/media-volume/tests/test_media_volume_verify.py 4

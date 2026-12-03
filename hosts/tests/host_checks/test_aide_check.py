@@ -66,6 +66,17 @@ def test_differences_push_up_with_their_counts(tmp_path):
     assert code == 0
 
 
+def test_entries_in_a_format_the_parser_cannot_read_push_down(tmp_path):
+    """AIDE 0.19 widened the summary column by one, and every run since read as all explained."""
+    narrower = CHANGED_CONTENT[:-1]
+    report = _report(f"{narrower}: /etc/passwd", f"{CHANGED_CONTENT}: /home/ubuntu/x")
+    _, pushed, _, _ = _run_check(tmp_path, report, rc=4)
+    assert pushed[0] == "down", pushed
+    assert pushed[1].startswith(
+        "aide-check read 1 entries from a report that counts 0 added, 0 removed, 2 changed"
+    ), pushed[1]
+
+
 def test_an_error_exit_pushes_down_with_aides_error_line(tmp_path):
     """The check exits on its first line, so nothing was checked."""
     code, pushed, logged, _ = _run_check(tmp_path, ERROR_REPORT, rc=17)
@@ -137,7 +148,7 @@ def test_a_long_report_is_capped_with_a_line_saying_so(tmp_path):
     _, _, logged, _ = _run_check(tmp_path, DIFF_REPORT, rc=1, cap=3)
     report_lines = [line for line in logged if line.startswith("aide: ")]
     assert report_lines[:3] == [
-        "aide: Start timestamp: 2026-10-19 03:00:01 +0000 (AIDE 0.18.6)",
+        "aide: Start timestamp: 2026-10-19 03:00:01 +0000 (AIDE 0.19.2)",
         "aide: AIDE found differences between database and filesystem!!",
         "aide: ",
     ], report_lines
@@ -149,15 +160,13 @@ def test_a_long_report_is_capped_with_a_line_saying_so(tmp_path):
 
 def test_the_report_is_counted_by_tree_before_the_cap_drops_entries(tmp_path):
     """The 2026-11-18 daniel-box run added 905,557 entries, and the capped report named none."""
-    report = (
-        _report(
-            *[f"{ADDED}: /home/ubuntu/.claude/projects/s{n}.jsonl" for n in range(5)],
-            f"{REMOVED}: /home/ubuntu/.claude/old",
-            f"{CHANGED_CONTENT}: /var/lib/aide/aide.db",
-            f"{CHANGED_CONTENT}: /etc/tool.conf",
-        )
-        + "".join(f"{ADDED}: /srv/t{n}/x/y/z\n" for n in range(20))
-        + "\nFile: /etc/tool.conf\n Size      : 1 | 2\n"
+    report = _report(
+        *[f"{ADDED}: /home/ubuntu/.claude/projects/s{n}.jsonl" for n in range(5)],
+        f"{REMOVED}: /home/ubuntu/.claude/old",
+        f"{CHANGED_CONTENT}: /var/lib/aide/aide.db",
+        f"{CHANGED_CONTENT}: /etc/tool.conf",
+        *[f"{ADDED}: /srv/t{n}/x/y/z" for n in range(20)],
+        detail="\nFile: /etc/tool.conf\n Size      : 1 | 2\n",
     )
     _, verdict, logged, _ = _run_check(tmp_path, report, rc=7, cap=3)
     summary = [line for line in logged if line.startswith("aide-check: ")]
@@ -181,7 +190,9 @@ def test_a_report_with_no_entries_logs_no_tree_count(tmp_path):
 
 def test_a_report_longer_than_a_pipe_buffer_logs_no_broken_pipe(tmp_path):
     """Every host logged `printf: write error: Broken pipe` on 2026-11-02 at the report cap."""
-    long_report = DIFF_REPORT + f"{CHANGED_CONTENT}: /home/ubuntu/x\n" * 20000
+    long_report = _report(
+        *[f"{CHANGED_CONTENT}: /home/ubuntu/x{n}" for n in range(20000)]
+    )
     _run_check(tmp_path, long_report, rc=4, cap=3, ignore_sigpipe=True)
     assert "Broken pipe" not in (tmp_path / "stderr").read_text()
 

@@ -120,7 +120,6 @@ SLICE_45B_WORKLOADS = {
     ("livesync", "livesync"),
     ("peanut", "peanut"),
     ("zigbee2mqtt", "zigbee2mqtt"),
-    ("game-stats", "terraria-stats"),
     ("game-stats", "valheim-stats"),
     ("home-assistant", "home-assistant"),
 }
@@ -131,7 +130,6 @@ SLICE_45B_ROLES = {role for role, _name in SLICE_45B_WORKLOADS}
 # Local);
 # labelled so the baseline fences every OTHER port.
 SLICE_45C_WORKLOADS = {
-    ("terraria", "terraria"),
     ("valheim", "valheim"),
     ("wg-easy", "wg-easy"),
 }
