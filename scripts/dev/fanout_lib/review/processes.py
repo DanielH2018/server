@@ -21,9 +21,12 @@ import ctypes
 import os
 import signal
 import subprocess
+import time
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from pathlib import Path
+
+from lib import gh_rate_limit
 
 PR_SET_CHILD_SUBREAPER = 36
 
@@ -31,10 +34,31 @@ PR_SET_CHILD_SUBREAPER = 36
 Runner = Callable[[list[str], str | None], subprocess.CompletedProcess]
 
 
-def run_process(argv: list[str], stdin: str | None) -> subprocess.CompletedProcess:
-    return subprocess.run(
-        argv, input=stdin, capture_output=True, text=True, check=False
-    )
+def run_process(
+    argv: list[str],
+    stdin: str | None,
+    run: Callable[..., subprocess.CompletedProcess] = subprocess.run,
+    sleep: Callable[[float], None] = time.sleep,
+) -> subprocess.CompletedProcess:
+    """Run `argv` with `stdin` and return the finished process, whatever its exit code.
+
+    A `gh` call GitHub refuses for its rate is waited out and run again
+    (`lib.gh_rate_limit.retried`), because the phases read a failed `gh` read as an answer:
+    an empty head reads as "the resume pushed nothing".
+
+    Args:
+        argv: the command.
+        stdin: the text fed on stdin, or None.
+        run: starts the process; tests pass a fake.
+        sleep: sleeps through a rate-limit wait; tests pass a fake.
+    """
+
+    def once() -> subprocess.CompletedProcess:
+        return run(argv, input=stdin, capture_output=True, text=True, check=False)
+
+    if argv[:1] != ["gh"]:
+        return once()
+    return gh_rate_limit.retried(once, sleep, run=run)
 
 
 def _set_subreaper(on: bool) -> None:
