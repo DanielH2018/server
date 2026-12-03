@@ -140,6 +140,16 @@ def test_inflight_serves_the_status_reads_landings_with_their_time_in_state_is_c
     ]
 
 
+def test_only_the_stage_a_landing_with_a_verdict_is_in_reads_as_not_live_is_clean(app):
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    stages = _inflight(app)["stages"]
+    ended = [
+        s["name"] for s in stages if State.VERDICT in {x["state"] for x in s["states"]}
+    ]
+    assert [s["name"] for s in stages if not s["live"]] == ended
+    assert len(ended) == 1
+
+
 def test_one_status_read_answers_every_panel_within_its_cache_is_clean(app):
     # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
     _inflight(app)

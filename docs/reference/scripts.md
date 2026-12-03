@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/scripts.py
-generated_at: 2026-12-03 18:17 UTC
-generated_sha: 9e98a9fb7
+generated_at: 2026-12-03 21:53 UTC
+generated_sha: 5492021db
 ---
 
 !!! warning "Generated file — do not edit"
@@ -12,7 +12,7 @@ generated_sha: 9e98a9fb7
 
 # Scripts
 
-536 first-party script(s) in `scripts/`. Each summary is the script's own module docstring — change the docstring to change this page.
+535 first-party script(s) in `scripts/`. Each summary is the script's own module docstring — change the docstring to change this page.
 
 The sections below split them by **how each one is run**, which is derived from the tree rather than declared: a cron `job:`, a `prek.toml` entry, a workflow step, a Claude hook, an Ansible task, or an import edge. The *Reached by* column is the evidence, so a wrong answer is a wrong answer about a real file. The filter bar above the first table narrows all four at once: by section, by directory, or by any text in a row. A header click sorts by that column.
 
@@ -105,7 +105,7 @@ The sections below split them by **how each one is run**, which is derived from 
 
 ## Imported, never run on their own
 
-434 script(s) — imported by another script — not an entry point.
+433 script(s) — imported by another script — not an entry point.
 
 | Script | Directory | What it does | Reached by | Tests | Exit codes |
 |---|---|---|---|---|---|
@@ -154,7 +154,6 @@ The sections below split them by **how each one is run**, which is derived from 
 | `scripts/docs/catalog_lib/catalog_render.py` | docs | The two renderings of the service catalogue: the MkDocs page and the standalone HTML. | imported by service_catalog.py | — | — |
 | `scripts/deploy_tools/chained_timeout.py` | deploy_tools | How long `promote.py verify` waits: the chained timeout (D4.3), capped at VERIFY_CAP_S. | imported by _land_wait_fakes.py, soak.py, storage_rollout.py, tools.py, verify_promotion.py, wait.py, wait_reads.py | `test_chained_timeout.py` | — |
 | `scripts/deploy_tools/changed_set.py` | deploy_tools | The changed set: which Kustomizations a commit's bundle changes, from two `digests.json` files. | imported by chained_timeout.py, forward_only.py, promote.py, render_diff_gates.py, stateful.py, supersede.py, verify_promotion.py, wait.py | `test_changed_set.py` | — |
-| `scripts/lib/check_verdict.py` | lib | A health reader's verdict, written onto its verdict ConfigMap for kube-state-metrics. | no `__main__` guard; imported by test_check_verdict.py | `test_check_verdict.py` | — |
 | `scripts/deploy_tools/land_lib/ci.py` | deploy_tools | Step 2, the master CI wait on the merge commit. | imported by pipeline.py | `test_land_ci.py` | — |
 | `scripts/deploy_tools/promote_lib/ci_contexts.py` | deploy_tools | The CI contexts a promotion requires, read from the checkout, and `promote.py ci-verdict`. | imported by promote.py, reads.py | `test_promote_ci_contexts.py` | — |
 | `scripts/dev/ci_failures.py` | dev | Survey CI failures across every attempt of every workflow run in a date range. | imported by repo_guards.py | `test_ci_failures.py` | — |
@@ -192,7 +191,7 @@ The sections below split them by **how each one is run**, which is derived from 
 | `scripts/dev/fanout_lib/review/delta_confirm.py` | dev | Which findings the delta review leaves standing at the fix head, and which it only repeats. | imported by conflict_resume.py, fix_round.py | — | — |
 | `scripts/deploy_tools/land_lib/deploy.py` | deploy_tools | Step 4: wait on the promotion that applies this PR, or say why there is nothing to wait on. | imported by pipeline.py | `test_land_deploy.py` | — |
 | `scripts/renderer/renderer_lib/derived.py` | renderer | The values the renderer derives from the tree that no role file states. | imported by task_inputs.py | — | — |
-| `scripts/deploy_tools/land_lib/detach.py` | deploy_tools | `land.sh --detach`: fork the landing into a logged child, and record where to find it. | imported by autoland.py, batch_board.py, land.py, land_probe.py, landing_blockers.py, resume.py, review_land.py, status.py, tools.py | `test_land_detach.py` | — |
+| `scripts/deploy_tools/land_lib/detach.py` | deploy_tools | `land.sh --detach`: fork the landing into a logged child, and record where to find it. | imported by autoland.py, land.py, land_probe.py, landing_blockers.py, resume.py, review_land.py, status.py, tools.py | `test_land_detach.py` | — |
 | `scripts/lib/detach_fork.py` | lib | Run work that outlives its caller: `land.sh --detach`, through `land_lib/detach.py`. | imported by autoland.py, detach.py, publish_pr.py | `test_detach_fork.py` | — |
 | `scripts/infra_map/diagram.py` | infra_map | The architecture figure: how a request reaches a workload, and on what it runs. | imported by render.py | — | — |
 | `scripts/renderer/renderer_lib/dialect.py` | renderer | The Jinja constructs the renderer accepts, and the walk that names a source's constructs. | imported by environment.py | `test_renderer_dialect.py` | — |
@@ -234,7 +233,7 @@ The sections below split them by **how each one is run**, which is derived from 
 | `scripts/deploy_tools/runbook_gates_lib/gate_runner.py` | deploy_tools | The runner and the shared verdicts behind every runbook `scripts/deploy_tools/runbook_gates.py` runs. | imported by etcd_restore.py, k3s_upgrade.py, longhorn_dr.py, longhorn_upgrade.py, metallb_upgrade.py, pinned_rotation.py | — | — |
 | `scripts/lib/gh.py` | lib | One way to run the GitHub CLI from a script, with no prompt and no notifier. | imported by autoland.py, board.py, boundaries.py, ci_failures.py, ci_slot_cost.py, held_branches.py, label_worktree.py, land_tested_base.py, landing_clear.py, milestone.py, own_surface.py, pipeline_timeline.py, promote_state.py, publish_pr.py, push_rules.py, renovate_branch_sweep.py, renovate_rebase.py, scheduled_report.py, session_milestone.py, shard_weight_gate.py, signing.py, sweep_signal.py, tools.py, transport.py | `test_gh.py` | — |
 | `scripts/dev/findings_lib/gh_calls.py` | dev | The gh reads and writes `findings.py` makes, and the one place a plan is executed. | imported by autoland.py, backlog.py, claim_cli.py, export_cli.py, fill_domain.py, findings.py, history_cli.py, milestone_cli.py, new_issue_probe.py, next_cli.py | — | — |
-| `scripts/lib/gh_rate_limit.py` | lib | How long a `gh` call that GitHub refused for rate limiting waits, and what its caller says. | imported by await_ci.py, ci_failures.py, forge.py, gh_read.py, landing.py, merge.py | `test_gh_rate_limit.py` | — |
+| `scripts/lib/gh_rate_limit.py` | lib | How long a `gh` call that GitHub refused for rate limiting waits, and what its caller says. | imported by await_ci.py, ci_failures.py, forge.py, gh_read.py, landing.py, merge.py, processes.py | `test_gh_rate_limit.py` | — |
 | `scripts/deploy_tools/land_lib/gh_read.py` | deploy_tools | A read-only `gh` call retried through a transient failure before the landing refuses. | imported by batch.py, closing_refs.py, failing_checks.py, landing.py, merge.py, policy.py, slots.py, stale_base.py, stall.py, stuck_checks.py | — | — |
 | `scripts/lib/git.py` | lib | One way to run git from a script, with the repository chosen by ``cwd`` alone. | imported by actionlint_dollar_refs.py, alert_signal.py, autoland.py, await_ci.py, bootstrap_kit.py, branch_adds.py, citations.py, clean.py, cluster_pins.py, cluster_vars.py, coordinators.py, decisions.py, doc_freshness.py, docs_provenance.py, duplicate_tests.py, flux.py, forward_only.py, fresh.py, health_checkout.py, host_packages.py, host_wait.py, k3s_binary_sum.py, k8s_roles.py, label_worktree.py, land.py, land_tags.py, lint.py, notice.py, own_checkout.py, publish_pr.py, push_rules.py, pytest_shard.py, reads.py, record.py, removed.py, renames.py, render_diff_gates.py, render_guard.py, renovate_branch_sweep.py, renovate_extract.py, replay.py, root_ignored_files.py, rotation_tools.py, scratch_clones.py, shard_prebuild.py, size.py, soak.py, stale_copies.py, table.py, tested_tree.py, tools.py, tracked_paths.py, transport.py, tree_stack.py, wait_reads.py, worktrees.py | `test_git.py` | — |
 | `scripts/secrets_mgmt/git_dates.py` | secrets_mgmt | When each secret's ciphertext last changed, read out of git. | imported by host_secrets.py, secret_rotation.py | — | — |

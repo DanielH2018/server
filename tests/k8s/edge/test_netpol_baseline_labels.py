@@ -61,6 +61,9 @@ BORN_FENCED_ROLES = {
     # Traefik is its only caller; its calls to sonarr, radarr, jellyfin and TMDB are egress,
     # which the baseline does not fence.
     "seerr",
+    # Traefik is its only caller; its calls to the qbittorrent Service are egress, which the
+    # baseline does not fence.
+    "qui",
 }
 
 LABEL = ("netpol-baseline", "enforced")

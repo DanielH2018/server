@@ -1,0 +1,39 @@
+---
+# Renovate's k8s-defaults manager tracks this pin. Keep the tag alongside a digest
+# (`repo:tag@sha256:...`) if you pin by digest — a bare `repo@sha256:...` freezes the image
+# with no update signal at all.
+qui_k8s_image: ghcr.io/autobrr/qui:v1.37.0@sha256:73e662791712a01dd1f7565b21792a406e3478f7257937e9e0bb110614cc4075
+
+# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
+# Migrating state: qui migrates its SQLite database (qui.db on qui-config) on boot, and the
+# Deployment is Recreate on a ReadWriteOnce claim. Flux's qui-snapshot Job snapshots the claim
+# before each revision applies, and the operator reverts it through
+# docs/recovery/drills/volume-snapshot-drills.md after a failed one, as for seerr.
+k8s_autodeploy: true
+k8s_autodeploy_reason: "migrating state — Recreate + RWO SQLite PVC, protected by the qui-snapshot Job before each revision and an operator revert to it after a failed one. WEIGHED: qui re-encrypts its stored qBittorrent credential one way on some upgrades, so a revert without the snapshot leaves the instance unable to log in until the credential is entered again"
+k8s_autodeploy_snapshot_pvcs: [qui-config]
+
+# config.toml (with the session secret that encrypts the stored qBittorrent credential), qui.db
+# (the instance, automations, cross-seed state) and backups/ (qui's own snapshots of torrent
+# state). Nothing else re-derives any of them.
+qui_k8s_claim: qui-config
+qui_k8s_size: 2Gi
+
+# Upstream states no RAM figure beyond "grows with the torrent count". The limit is in MiB as a
+# number because the template derives GOMEMLIMIT from it; raise it if qui OOMs on a larger
+# library.
+qui_k8s_cpu_limit: "1"
+qui_k8s_mem_limit_mib: 512
+qui_k8s_cpu_request: "50m"
+qui_k8s_mem_request: 128Mi
+
+# The uid the container runs as, pinned rather than left to the image's named user.
+# `tests/k8s/workloads/test_container_security_context.py::test_every_asserting_container_pins_a_uid`
+# requires it. The image runs as root by default and drops to PUID itself; under a non-root uid
+# its entrypoint execs qui directly, so any uid works and fsGroup makes /config writable.
+qui_k8s_uid: 1000
+
+k8s_claims:
+  - name: "{{ qui_k8s_claim }}"
+    storage_class: longhorn
+    size: "{{ qui_k8s_size }}"

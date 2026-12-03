@@ -22,6 +22,7 @@
 | `tft-assistant-keep` | Weekly | B2 | Wednesday |
 | `prowlarr-config` | Weekly | B2 | Thursday |
 | `qbittorrent-config` | Weekly | B2 | Thursday |
+| `qui-config` | Weekly | B2 | Thursday |
 | `wg-easy-config` | Weekly | B2 | Thursday |
 | `bazarr-config` | Weekly | B2 | Friday |
 | `freshrss-config` | Weekly | B2 | Friday |

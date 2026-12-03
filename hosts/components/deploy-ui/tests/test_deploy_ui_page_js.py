@@ -236,24 +236,12 @@ def test_the_pipeline_shows_each_landing_in_its_stage_with_the_pair_overlapping_
         next={"held": True, "pr": "2"},
         batch={"pr": "1", "prs": ["1", "7"]},
     )
-    inflight["ended"] = [
-        {
-            "pr": "8",
-            "host": "daniel-box",
-            "state": "verdict",
-            "verdict": "settled",
-            "tone": "ok",
-            "ended_s": 120,
-            "title": "",
-        }
-    ]
     html = page_eval(f"pipeline({json.dumps(inflight)})")
     lanes = _lanes(html)
     assert lanes == {
         "before the turn": ["2", "1", "3"],
         "in the turn": ["1", "7", "1", "7"],
         "after the merge": [],
-        "ended": ["8"],
         "other": ["4"],
     }
     assert 'class="card ahead mini"' in html and "run in flight behind" in html
@@ -261,7 +249,7 @@ def test_the_pipeline_shows_each_landing_in_its_stage_with_the_pair_overlapping_
         '<span class="mute">next grant</span><b><a href="https://github.com/DanielH2018/server/pull/2"'
         in html
     )
-    assert 'class="chip tone-ok">settled' in html and "a-newer-state" in html
+    assert "a-newer-state" in html
 
 
 STAGES = [str(s) for s in changes.Stage]
@@ -391,24 +379,15 @@ def test_a_finished_change_shows_only_when_asked_for_is_flagged():
     assert shown({"finished": True}) == shown({"stages": ["ended"]}) == ["5", "6"]
 
 
-def test_the_ended_lane_shows_its_newest_five_and_offers_the_rest_is_clean():
+def test_the_pipeline_draws_a_lane_for_each_live_stage_and_names_none_itself_is_clean():
     # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
     inflight = _inflight([_row("1", "waiting", 1)])
-    inflight["ended"] = [
-        {
-            "pr": str(n),
-            "host": "daniel-box",
-            "state": "verdict",
-            "verdict": "settled",
-            "tone": "ok",
-            "ended_s": n,
-            "title": "",
-        }
-        for n in range(10, 17)
+    inflight["stages"] = [
+        stage | {"live": stage["name"] != "after the merge"}
+        for stage in inflight["stages"]
     ]
     html = page_eval(f"pipeline({json.dumps(inflight)})")
-    assert _lanes(html)["ended"] == ["10", "11", "12", "13", "14"]
-    assert "show all 7" in html
+    assert list(_lanes(html)) == ["before the turn", "in the turn", "ended"]
     assert '<div class="st busy">Queued</div>' in html
     assert re.search(r'<div class="st">empty: [^<]*Armed', html)
 
