@@ -173,7 +173,13 @@ operator's PC, `ghread` runs as it does without this design.
 
 **The ledger** is one SQLite file per quota identity under `/var/lib/gh-quota/`. The
 directory is on disk because the record is read days later: a spike is investigated after
-the hour it happened in, and the ledger keeps each window for 8 days. Both hosts reboot
+the hour it happened in, and the ledger keeps each window for 8 days. A ledger drops its
+old windows only when it is written again, so `systemd-tmpfiles-clean` removes a file that
+nothing has written for those 8 days. A test's throwaway token leaves such a file behind
+([#10323](https://github.com/DanielH2018/server/issues/10323)). The age counts only the
+modification time, because `gh-quota status` opens every file and so refreshes its access
+time
+(`hosts/components/gh-quota/tests/test_gh_quota_tmpfiles.py`). Both hosts reboot
 every Sunday, and a ledger on a tmpfs loses those days at each reboot. A write to the disk
 costs a `gh` call about 4 ms, measured on daniel-box, against 0.3 ms on a tmpfs. The
 identity is a fingerprint of the token `gh` uses for the call: `GH_TOKEN` or `GITHUB_TOKEN`
