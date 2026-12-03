@@ -36,6 +36,7 @@ import re
 import shlex
 import socket
 import subprocess
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from diagnostics.probe_lib import core
@@ -199,8 +200,8 @@ def read_host(
     plan: dict,
     host: str = BOX,
     *,
-    run=subprocess.run,
-    hostname=socket.gethostname,
+    run: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
+    hostname: Callable[[], str] = socket.gethostname,
     timeout: float = READ_TIMEOUT_S,
 ) -> dict:
     """Run `READER` with `plan` on `host` and return its document.

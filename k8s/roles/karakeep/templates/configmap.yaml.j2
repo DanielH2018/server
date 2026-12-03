@@ -17,3 +17,5 @@ metadata:
 data:
   karakeep_archive_pruner.py: |
 {{ lookup('file', role_file('files/karakeep_archive_pruner.py')) | indent(4, true) }}
+  flux_job_connect.py: |
+{{ lookup('file', repo_file('scripts/renderer/job_files/flux_job_connect.py')) | indent(4, true) }}

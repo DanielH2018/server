@@ -8,7 +8,7 @@ b2_ledger.py keeps the ledger store and the `run_b2_spend` entry point that driv
 """
 
 import re
-
+from collections.abc import Iterable, Mapping
 
 from diagnostics.probe_lib.longhorn_cluster import B2_BACKUP_TARGET_NAME
 
@@ -23,14 +23,14 @@ BACKUP_VOLUME_RE = re.compile(r"\[(pvc-[0-9a-f-]{36})-r-[0-9a-f]+\]")
 SPEND_LOGQL = '{namespace="longhorn-system"} |= "Created snapshot changed blocks"'
 
 
-def parse_backup_spend(rows):
+def parse_backup_spend(rows: Iterable[tuple[int, str]]) -> dict[str, dict[str, int]]:
     """[(ns_timestamp, line)] -> per-volume {backups, blocks, new_blocks}.
 
     Lines whose replica prefix was trimmed by the log pipeline still count toward the totals;
     they are attributed to "unattributed" rather than dropped, because losing them would
     understate spend and understating is the failure mode that matters here.
     """
-    vols = {}
+    vols: dict[str, dict[str, int]] = {}
     for _, line in rows:
         m = BACKUP_BLOCKS_RE.search(line)
         if not m:
@@ -44,7 +44,15 @@ def parse_backup_spend(rows):
     return vols
 
 
-def split_spend_by_target(vols, targets, b2_target=B2_BACKUP_TARGET_NAME):
+def split_spend_by_target(
+    vols: Mapping[str, Mapping[str, int]],
+    targets: Mapping[str, str],
+    b2_target: str = B2_BACKUP_TARGET_NAME,
+) -> tuple[
+    dict[str, Mapping[str, int]],
+    dict[str, dict[str, Mapping[str, int]]],
+    dict[str, Mapping[str, int]],
+]:
     """Partition `parse_backup_spend`'s volumes into (b2, other, unknown) by backup target.
 
     `other` is keyed by target name, because a third store added later must not silently land
@@ -60,7 +68,9 @@ def split_spend_by_target(vols, targets, b2_target=B2_BACKUP_TARGET_NAME):
     only volumes in `vols` are ones that emitted a backup log line, so an unbacked volume never
     reaches this function.
     """
-    b2, other, unknown = {}, {}, {}
+    b2: dict[str, Mapping[str, int]] = {}
+    other: dict[str, dict[str, Mapping[str, int]]] = {}
+    unknown: dict[str, Mapping[str, int]] = {}
     for vol, v in vols.items():
         target = targets.get(vol)
         if not target:
@@ -72,11 +82,17 @@ def split_spend_by_target(vols, targets, b2_target=B2_BACKUP_TARGET_NAME):
     return b2, other, unknown
 
 
-def _sum(vols, field):
+def _sum(vols: Mapping[str, Mapping[str, int]], field: str) -> int:
     return sum(v[field] for v in vols.values())
 
 
-def format_backup_spend(vols, window, names=None, ledger=None, targets=None):
+def format_backup_spend(
+    vols: Mapping[str, Mapping[str, int]],
+    window: str,
+    names: Mapping[str, str] | None = None,
+    ledger: Mapping[str, Mapping[str, int]] | None = None,
+    targets: Mapping[str, str] | None = None,
+) -> str:
     """Render measured backup spend alongside recorded maintenance spend.
 
     Never exits non-zero: this is a meter, not a gate. The two halves are printed separately and

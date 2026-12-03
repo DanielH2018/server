@@ -21,20 +21,32 @@ import json
 import urllib.request
 from urllib.parse import urlencode
 
+type JsonValue = (
+    None | bool | int | float | str | list[JsonValue] | dict[str, JsonValue]
+)
 
-def prom_query_url(base, promql):
+
+def prom_query_url(base: str, promql: str) -> str:
     return f"{base}/api/v1/query?" + urlencode({"query": promql})
 
 
-def prom_targets_url(base):
+def prom_targets_url(base: str) -> str:
     return f"{base}/api/v1/targets"
 
 
-def loki_labels_url(base):
+def loki_labels_url(base: str) -> str:
     return f"{base}/loki/api/v1/labels"
 
 
-def loki_query_url(base, logql, limit, start=None, end=None, direction=None, step=None):
+def loki_query_url(
+    base: str,
+    logql: str,
+    limit: int,
+    start: int | None = None,
+    end: int | None = None,
+    direction: str | None = None,
+    step: str | int | None = None,
+) -> str:
     """Build a Loki `query_range` URL, omitting each optional param when it is unset.
 
     Args:
@@ -59,7 +71,7 @@ def loki_query_url(base, logql, limit, start=None, end=None, direction=None, ste
     return f"{base}/loki/api/v1/query_range?" + urlencode(params)
 
 
-def trailing_window_ns(seconds, now):
+def trailing_window_ns(seconds: float, now: float) -> tuple[int, int]:
     """The (start_ns, end_ns) pair for the `seconds` before `now`, as Loki's query_range takes.
 
     Loki falls back to a ~1h lookback when start/end are omitted, so a query about anything
@@ -74,7 +86,7 @@ def trailing_window_ns(seconds, now):
     return int((now - seconds) * 1e9), int(now * 1e9)
 
 
-def get_json(url, timeout=15.0):
+def get_json(url: str, timeout: float = 15.0) -> JsonValue:
     """GET `url` and parse the body as JSON, for a caller that needs no `--resolve` pin.
 
     The in-cluster transport: a pod resolves Service names itself, so stdlib `urllib` is

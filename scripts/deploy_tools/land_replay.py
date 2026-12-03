@@ -35,6 +35,14 @@ from diagnostics.probe_lib.core import fetch_parsed, loki_endpoint
 from diagnostics.probe_lib.obs_api import loki_query_url
 from lib.cli_help import ArgumentParser
 from lib.exit_codes import FAILED, OK, TEMP_FAIL
+from lib.json_types import (
+    JsonValue,
+    as_list,
+    as_object,
+    as_object_list,
+    object_or_empty,
+    text_or,
+)
 
 # The transition lines and the Landings ledger lines, which both writers log under one tag.
 LOGQL = (
@@ -57,11 +65,23 @@ def _loki(start_ns: int, end_ns: int) -> list[str]:
     url = loki_query_url(
         base, LOGQL, LIMIT, start=start_ns, end=end_ns, direction="forward"
     )
-    data = fetch_parsed(url, resolve=pin)
+    return loki_lines(fetch_parsed(url, resolve=pin))
+
+
+def loki_lines(response: JsonValue) -> list[str]:
+    """The log lines of a Loki `query_range` response, oldest first.
+
+    Raises:
+        ValueError: `response` is not a JSON object, so it cannot be read as an empty window.
+    """
+    data = as_object(response, "Loki response")
+    streams = as_object_list(
+        object_or_empty(data.get("data")).get("result"), "loki result"
+    )
     return [
-        line
-        for stream in (data.get("data") or {}).get("result") or []
-        for _, line in stream.get("values") or []
+        text_or(as_list(entry, "loki entry")[1])
+        for stream in streams
+        for entry in as_list(stream.get("values") or [], "loki values")
     ]
 
 

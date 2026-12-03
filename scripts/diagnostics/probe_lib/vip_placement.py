@@ -19,38 +19,61 @@ live, and rendering would drag in the role-name resolution `health.py` needs and
 not.
 """
 
+import argparse
+from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Set as AbstractSet
+from typing import TypedDict
+
 from lib.exit_codes import PROBE_UNREADABLE
+from lib.json_types import (
+    JsonObject,
+    JsonValue,
+    as_object_list,
+    object_or_empty,
+    text_or,
+)
 from lib.kubectl import DEFAULT_CLUSTER, kubectl_argv, kubectl_json
 
 
 ETP_LOCAL = "Local"
 
 
-def etp_local_services(services):
+class EtpLocalService(TypedDict):
+    namespace: str
+    name: str
+    ip: str
+    selector: JsonObject
+
+
+def etp_local_services(services: Iterable[JsonObject]) -> list[EtpLocalService]:
     """The LoadBalancer Services whose externalTrafficPolicy is Local, as sortable rows."""
-    rows = []
+    rows: list[EtpLocalService] = []
     for svc in services:
-        spec = svc.get("spec") or {}
+        spec = object_or_empty(svc.get("spec"))
         if spec.get("type") != "LoadBalancer":
             continue
         if spec.get("externalTrafficPolicy") != ETP_LOCAL:
             continue
-        meta = svc.get("metadata") or {}
-        ingress = ((svc.get("status") or {}).get("loadBalancer") or {}).get(
-            "ingress"
-        ) or [{}]
+        meta = object_or_empty(svc.get("metadata"))
+        status = object_or_empty(svc.get("status"))
+        ingress = object_or_empty(status.get("loadBalancer")).get("ingress")
+        first = (
+            object_or_empty(ingress[0]) if isinstance(ingress, list) and ingress else {}
+        )
         rows.append(
             {
-                "namespace": meta.get("namespace", ""),
-                "name": meta.get("name", ""),
-                "ip": ingress[0].get("ip", "none"),
-                "selector": spec.get("selector") or {},
+                "namespace": text_or(meta.get("namespace")),
+                "name": text_or(meta.get("name")),
+                "ip": text_or(first.get("ip"), "none"),
+                "selector": object_or_empty(spec.get("selector")),
             }
         )
     return sorted(rows, key=lambda r: (r["namespace"], r["name"]))
 
 
-def announcing_nodes(advertisements, nodes):
+def announcing_nodes(
+    advertisements: Iterable[JsonObject], nodes: Sequence[JsonObject]
+) -> set[str]:
     """Node names any L2Advertisement announces from.
 
     The UNION across every advertisement, deliberately: an advertisement may be scoped to
@@ -61,39 +84,42 @@ def announcing_nodes(advertisements, nodes):
 
     An advertisement with no `nodeSelectors` announces from every node.
     """
-    names = {(n.get("metadata") or {}).get("name", "") for n in nodes}
-    announcers = set()
+    names = {text_or(object_or_empty(n.get("metadata")).get("name")) for n in nodes}
+    announcers: set[str] = set()
     for advert in advertisements:
-        selectors = (advert.get("spec") or {}).get("nodeSelectors")
+        selectors = object_or_empty(advert.get("spec")).get("nodeSelectors")
         if not selectors:
             return set(names)
-        for selector in selectors:
-            labels = selector.get("matchLabels") or {}
+        for selector in as_object_list(selectors, "nodeSelectors"):
+            labels = object_or_empty(selector.get("matchLabels"))
             for node in nodes:
-                node_labels = (node.get("metadata") or {}).get("labels") or {}
+                meta = object_or_empty(node.get("metadata"))
+                node_labels = object_or_empty(meta.get("labels"))
                 if all(node_labels.get(k) == v for k, v in labels.items()):
-                    announcers.add((node.get("metadata") or {}).get("name", ""))
+                    announcers.add(text_or(meta.get("name")))
     return announcers
 
 
-def ready_endpoint_nodes(slices, service_name):
+def ready_endpoint_nodes(slices: Iterable[JsonObject], service_name: str) -> set[str]:
     """Nodes carrying a READY endpoint for `service_name`.
 
     Ready is the condition that matters: an unready endpoint is not a local endpoint as far as
     kube-proxy's rule is concerned, so counting it would hide the exact outage this catches.
     """
-    nodes = set()
+    nodes: set[str] = set()
     for slice_ in slices:
-        labels = (slice_.get("metadata") or {}).get("labels") or {}
+        labels = object_or_empty(object_or_empty(slice_.get("metadata")).get("labels"))
         if labels.get("kubernetes.io/service-name") != service_name:
             continue
-        for endpoint in slice_.get("endpoints") or []:
-            if (endpoint.get("conditions") or {}).get("ready") is True:
-                nodes.add(endpoint.get("nodeName") or "")
+        for endpoint in as_object_list(slice_.get("endpoints"), "endpoints"):
+            if object_or_empty(endpoint.get("conditions")).get("ready") is True:
+                nodes.add(text_or(endpoint.get("nodeName")))
     return nodes - {""}
 
 
-def workload_replicas(workloads, namespace, selector):
+def workload_replicas(
+    workloads: Iterable[JsonObject], namespace: str, selector: Mapping[str, JsonValue]
+) -> list[JsonValue]:
     """Declared `spec.replicas` of every workload whose pod template matches `selector`.
 
     A Service's `spec.selector` must be a SUBSET of the workload's pod-template labels. An
@@ -105,21 +131,24 @@ def workload_replicas(workloads, namespace, selector):
     """
     if not selector:
         return []
-    counts = []
+    counts: list[JsonValue] = []
     for workload in workloads:
-        meta = workload.get("metadata") or {}
+        meta = object_or_empty(workload.get("metadata"))
         if meta.get("namespace") != namespace:
             continue
-        spec = workload.get("spec") or {}
-        labels = ((spec.get("template") or {}).get("metadata") or {}).get(
-            "labels"
-        ) or {}
+        spec = object_or_empty(workload.get("spec"))
+        template = object_or_empty(spec.get("template"))
+        labels = object_or_empty(
+            object_or_empty(template.get("metadata")).get("labels")
+        )
         if all(labels.get(k) == v for k, v in selector.items()):
             counts.append(spec.get("replicas"))
     return counts
 
 
-def is_scaled_to_zero(workloads, namespace, selector):
+def is_scaled_to_zero(
+    workloads: Iterable[JsonObject], namespace: str, selector: Mapping[str, JsonValue]
+) -> bool:
     """True when the Service resolves to at least one workload and EVERY one declares zero.
 
     Both halves matter. No workload at all stays a FAIL — a Service pointing at nothing is
@@ -130,7 +159,12 @@ def is_scaled_to_zero(workloads, namespace, selector):
     return bool(counts) and all(count == 0 for count in counts)
 
 
-def format_vip_placement(services, slices, announcers, workloads=()):
+def format_vip_placement(
+    services: Iterable[JsonObject],
+    slices: Sequence[JsonObject],
+    announcers: AbstractSet[str],
+    workloads: Sequence[JsonObject] = (),
+) -> tuple[str, int]:
     """Render the placement verdict.
 
     Exit PROBE_UNREADABLE (75) INCONCLUSIVE when there is nothing to check — no ETP=Local Service, or no announcing
@@ -200,7 +234,7 @@ def format_vip_placement(services, slices, announcers, workloads=()):
     return "\n".join(lines), 0
 
 
-def vip_placement_args():
+def vip_placement_args() -> list[list[str]]:
     """The five reads, in order, as kubectl arguments.
 
     Kept as data so `--dry-run` prints exactly what runs.
@@ -214,7 +248,7 @@ def vip_placement_args():
     ]
 
 
-def run_vip_placement(ns):
+def run_vip_placement(ns: argparse.Namespace) -> int:
     """Assert every ETP=Local VIP is backed on the node that announces it."""
     calls = vip_placement_args()
     cluster = getattr(ns, "cluster", DEFAULT_CLUSTER)
@@ -223,9 +257,9 @@ def run_vip_placement(ns):
             print(" ".join(kubectl_argv(*args)))
         return 0
 
-    def items(args):
+    def items(args: list[str]) -> list[JsonObject]:
         data = kubectl_json(cluster, *args)
-        return (data or {}).get("items") or []
+        return as_object_list((data or {}).get("items"), "kubectl items")
 
     services, slices, adverts, nodes, workloads = (items(args) for args in calls)
     text, code = format_vip_placement(

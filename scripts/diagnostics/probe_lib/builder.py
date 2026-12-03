@@ -22,19 +22,25 @@ two timer periods plus `TimeoutStartSec`, both read from `hosts/components/build
 75 when the host, the textfile or the journal could not be read.
 """
 
+import argparse
 import re
 import time
+from collections.abc import Callable
+from pathlib import Path
 
 from diagnostics.probe_lib import core
 from diagnostics.probe_lib.host_reader import (
     BOX,
+    Entry,
     dry_run_text,
     journal_entries,
     read_host,
     unit_span_s,
 )
+from lib.cli_help import ArgumentParser, VerdictHelp
 from lib.exit_codes import PROBE_FAILED, PROBE_OK
 from lib.inventory_lists import host_names
+from lib.json_types import as_object, as_object_list
 from lib.repo_paths import REPO
 
 UNIT = "homelab-builder.service"
@@ -75,7 +81,7 @@ def samples(text: str) -> list[tuple[str, dict[str, str], float]]:
     return out
 
 
-def fetch_deadline_s(units_dir=UNITS_DIR) -> int:
+def fetch_deadline_s(units_dir: Path = UNITS_DIR) -> int:
     """How old the last fetch may be before it is stale: two timer periods plus a run's ceiling."""
     timer = (units_dir / "homelab-builder.timer").read_text()
     service = (units_dir / "homelab-builder.service.j2").read_text()
@@ -105,7 +111,7 @@ def _stamp(at: float) -> str:
     return time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime(at))
 
 
-def is_failure(entry) -> bool:
+def is_failure(entry: Entry) -> bool:
     """A builder line at err or worse, or systemd's `Failed with result`, once per failed run.
 
     systemd's own lines sit at err too, and `Failed to start` repeats each failed run.
@@ -205,18 +211,23 @@ def report(
     return "\n".join(lines), PROBE_FAILED if problems else PROBE_OK
 
 
-def read_host_series(url: str, pin) -> list[dict] | str:
+def read_host_series(url: str, pin: str | None) -> list[dict] | str:
     """The result of `HOSTS_QUERY`, or a line saying why it went unread."""
     try:
-        data = core.fetch_parsed(url, resolve=pin)
+        data = as_object(core.fetch_parsed(url, resolve=pin), "Prometheus response")
     except core.Unreadable as exc:
         return exc.message
     if data.get("status") != "success":
         return f"Prometheus answered {data.get('error') or data.get('status')!r}"
-    return data["data"]["result"]
+    result = as_object(data["data"], "Prometheus data")["result"]
+    return as_object_list(result, "Prometheus result")
 
 
-def run_builder(ns, read=read_host, now: float | None = None) -> int:
+def run_builder(
+    ns: argparse.Namespace,
+    read: Callable[..., dict] = read_host,
+    now: float | None = None,
+) -> int:
     """Read daniel-box and Prometheus once each, print the report, return its exit code."""
     since = f"-{core.parse_duration_seconds(ns.since)}s"
     base, pin = core.prom_endpoint()
@@ -236,7 +247,10 @@ def run_builder(ns, read=read_host, now: float | None = None) -> int:
     return code
 
 
-def add_parser(sub, verdict_help) -> None:
+def add_parser(
+    sub: argparse._SubParsersAction[ArgumentParser],
+    verdict_help: Callable[[str, str, str], VerdictHelp],
+) -> None:
     """Add `builder` to probe.py's subparsers; it lives here while cli_parser.py sits at its cap."""
     bp = sub.add_parser("builder", **verdict_help(*BUILDER_HELP))
     bp.add_argument(

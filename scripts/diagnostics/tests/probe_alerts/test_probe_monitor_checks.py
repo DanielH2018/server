@@ -4,7 +4,7 @@ The series are in the shape Prometheus returns for `monitor_checks.CHECK_QUERY`;
 line is one monitor-bridge logged on 2026-11-15.
 """
 
-from types import SimpleNamespace
+import argparse
 
 
 import pytest
@@ -149,7 +149,7 @@ def test_no_check_series_is_unreadable():
 
     with pytest.raises(core.Unreadable) as exc:
         monitor_checks.print_checks(
-            SimpleNamespace(dry_run=False, checks=""), fetch=empty
+            argparse.Namespace(dry_run=False, checks=""), fetch=empty
         )
     assert exc.value.code == PROBE_UNREADABLE
 

@@ -18,9 +18,10 @@ here names a RESOLVED object, so none carries a `detach_notify` skip marker (hea
 """
 
 import sys as _sys
-
+from collections.abc import Callable
 
 from diagnostics.probe_lib import core
+from diagnostics.probe_lib.health_alerts import PromTools
 from lib.exit_codes import PROBE_UNREADABLE
 from lib.k8s_objects import BackupTarget, K8sObject
 
@@ -73,7 +74,11 @@ def target_verdicts(items: list[dict]) -> tuple[list[str], list[str], list[str]]
     return sorted(available), sorted(disarmed), problems
 
 
-def report(read, prom, with_alert_plane) -> int:
+def report(
+    read: Callable[[list[str]], dict | None],
+    prom: PromTools,
+    with_alert_plane: Callable[..., tuple[str, int]],
+) -> int:
     """The gate for the `longhorn-backup` tag: read the targets, print the verdict, return its code.
 
     `read` is `health._read` bound to the gate's cluster and kubectl boundary, and

@@ -27,16 +27,21 @@ object whose live copy could be compared, because an empty census is not a clean
 
 import sys as _sys
 
-
+import argparse
 import json
 import subprocess
 import tempfile
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 
 from diagnostics.probe_lib.core import Unreadable
 from lib import yaml_fast
+from lib.json_types import JsonObject, JsonValue, object_or_empty, text_or
 from lib.kubectl import DEFAULT_CLUSTER, MissingKubectl, kubectl, kubectl_argv
 from lib.repo_paths import SCRIPTS
+
+type Segment = tuple[str, str | int]
+type FieldPath = tuple[Segment, ...]
 
 # Cleanup field managers match by name PREFIX and only for the same operation:
 # `kubectl-rollout`, `kubectl-patch` and `kubectl-client-side-apply` all match `kubectl`.
@@ -59,7 +64,7 @@ POD_TEMPLATE = (("f", "spec"), ("f", "template"))
 RENDERER = SCRIPTS / "renderer" / "homelab_render.py"
 
 
-def is_cleaned(entry):
+def is_cleaned(entry: Mapping[str, JsonValue]) -> bool:
     """True when the cleanup hands this `managedFields` entry to kustomize-controller.
 
     Mirrors `matchFieldManager`: an entry on a subresource never matches, so a `kubectl scale`
@@ -67,14 +72,14 @@ def is_cleaned(entry):
     """
     if entry.get("subresource"):
         return False
-    manager = entry.get("manager") or ""
-    operation = entry.get("operation") or ""
+    manager = text_or(entry.get("manager"))
+    operation = text_or(entry.get("operation"))
     return any(
         operation == op and manager.startswith(name) for name, op in CLEANUP_MANAGERS
     )
 
 
-def _segment(key):
+def _segment(key: str) -> Segment:
     """One `fieldsV1` key as `(kind, value)`: `f` field, `k` keyed item, `v` set value, `i` index.
 
     A `k` or `v` value stays the JSON text the key carries, so a path stays hashable.
@@ -87,22 +92,24 @@ def _segment(key):
     return ("f", rest)
 
 
-def leaf_paths(fields, prefix=()):
+def leaf_paths(fields: JsonValue, prefix: FieldPath = ()) -> set[FieldPath]:
     """Every leaf path in a `fieldsV1` tree, as tuples of segments.
 
     The `.` key marks ownership of the node itself and is dropped. A node whose only child is
     `.` is a leaf, such as an empty map the manager created.
     """
-    children = {k: v for k, v in (fields or {}).items() if k != "."}
+    children = {k: v for k, v in object_or_empty(fields).items() if k != "."}
     if not children:
         return {prefix} if prefix else set()
-    paths = set()
+    paths: set[FieldPath] = set()
     for key, sub in children.items():
         paths |= leaf_paths(sub, prefix + (_segment(key),))
     return paths
 
 
-def _keyed_item(items, keys):
+def _keyed_item(
+    items: list[JsonValue], keys: Mapping[str, JsonValue]
+) -> JsonObject | None:
     """The list item a `k:` segment names, or None.
 
     A key field the render omits counts as matching, because the API server defaults it: a
@@ -118,48 +125,52 @@ def _keyed_item(items, keys):
     return None
 
 
-def _lookup(obj, path):
+def _lookup(obj: JsonValue, path: FieldPath) -> tuple[bool, JsonValue]:
     """`(True, value)` for the field at `path` in `obj`, or `(False, None)` when it is absent."""
     node = obj
     for kind, value in path:
-        if kind == "f":
+        if isinstance(value, int):
+            if not isinstance(node, list) or value >= len(node):
+                return False, None
+            node = node[value]
+        elif kind == "f":
             if not isinstance(node, dict) or value not in node:
                 return False, None
             node = node[value]
         elif kind == "k":
             if not isinstance(node, list):
                 return False, None
-            node = _keyed_item(node, json.loads(value))
-            if node is None:
+            keyed = _keyed_item(node, json.loads(value))
+            if keyed is None:
                 return False, None
-        elif kind == "v":
+            node = keyed
+        else:
             item = json.loads(value)
             return (isinstance(node, list) and item in node), item
-        else:
-            if not isinstance(node, list) or value >= len(node):
-                return False, None
-            node = node[value]
     return True, node
 
 
-def declares(obj, path):
+def declares(obj: JsonValue, path: FieldPath) -> bool:
     """True when the rendered object `obj` declares the field at `path`."""
     return _lookup(obj, path)[0]
 
 
-def stripped_paths(live, rendered):
+def stripped_paths(live: JsonObject, rendered: JsonValue) -> dict[FieldPath, list[str]]:
     """`{path: [cleaned managers]}` for each field the takeover removes from `live`.
 
     A path is stripped when a cleaned manager owns it, no other manager owns it too, and the
     render does not declare it. A co-owner keeps the field live after kustomize-controller drops
     its claim, as server-side apply removes a field only when no manager still owns it.
     """
-    cleaned, kept = {}, set()
-    for entry in (live.get("metadata") or {}).get("managedFields") or []:
+    cleaned: dict[FieldPath, list[str]] = {}
+    kept: set[FieldPath] = set()
+    managed = object_or_empty(live.get("metadata")).get("managedFields")
+    for item in managed if isinstance(managed, list) else []:
+        entry = object_or_empty(item)
         paths = leaf_paths(entry.get("fieldsV1"))
         if is_cleaned(entry):
             for path in paths:
-                cleaned.setdefault(path, []).append(entry.get("manager"))
+                cleaned.setdefault(path, []).append(text_or(entry.get("manager")))
         else:
             kept |= paths
     return {
@@ -174,7 +185,7 @@ def stripped_paths(live, rendered):
 CLIENT_SIDE_APPLY = "kubectl-client-side-apply"
 
 
-def implied_pull_policy(image):
+def implied_pull_policy(image: str | None) -> str:
     """The `imagePullPolicy` the API server defaults for `image`.
 
     Mirrors `SetDefaults_Container`: `Always` when the reference's tag is `latest`, which a
@@ -186,7 +197,7 @@ def implied_pull_policy(image):
     return "Always" if tag == "latest" else "IfNotPresent"
 
 
-def _redefaults_alike(path, live, rendered):
+def _redefaults_alike(path: FieldPath, live: JsonValue, rendered: JsonValue) -> bool:
     """False when the server would default this path to a different value than it holds.
 
     `imagePullPolicy` is the one default that depends on another field: the image reference
@@ -197,10 +208,14 @@ def _redefaults_alike(path, live, rendered):
         return True
     found, image = _lookup(rendered, path[:-1] + (("f", "image"),))
     held = _lookup(live, path)[1]
-    return found and held == implied_pull_policy(image)
+    return found and held == implied_pull_policy(
+        image if isinstance(image, str) else None
+    )
 
 
-def server_defaulted(stripped, live, rendered):
+def server_defaulted(
+    stripped: Mapping[FieldPath, list[str]], live: JsonObject, rendered: JsonValue
+) -> set[FieldPath]:
     """The stripped paths the API server defaulted when `kubectl apply` created the object.
 
     A create attributes every field the server defaults, such as `dnsPolicy` or a probe's
@@ -213,9 +228,11 @@ def server_defaulted(stripped, live, rendered):
     set at create by admission or a create strategy also matches it. So `census` prints these
     paths in their own list rather than dropping them.
     """
-    annotations = (live.get("metadata") or {}).get("annotations") or {}
+    annotations = object_or_empty(
+        object_or_empty(live.get("metadata")).get("annotations")
+    )
     try:
-        applied = json.loads(annotations.get(LAST_APPLIED) or "null")
+        applied = json.loads(text_or(annotations.get(LAST_APPLIED)) or "null")
     except json.JSONDecodeError:
         applied = None
     if not isinstance(applied, dict):
@@ -229,14 +246,14 @@ def server_defaulted(stripped, live, rendered):
     }
 
 
-def format_path(path):
+def format_path(path: FieldPath) -> str:
     """A path in the plan's dotted form: `spec.template.metadata.annotations.<key>`."""
-    parts = []
+    parts: list[str] = []
     for kind, value in path:
         if kind == "f":
-            parts.append(value)
+            parts.append(str(value))
         elif kind == "k":
-            keys = json.loads(value)
+            keys = json.loads(str(value))
             selector = ",".join(f"{k}={v}" for k, v in sorted(keys.items()))
             parts[-1] = f"{parts[-1]}[{selector}]"
         elif kind == "v":
@@ -246,30 +263,30 @@ def format_path(path):
     return ".".join(parts)
 
 
-def rolls(kind, paths):
+def rolls(kind: str, paths: Iterable[FieldPath]) -> bool:
     """True when a stripped path sits under a workload's pod template."""
     return kind in ROLLING_KINDS and any(
         path[: len(POD_TEMPLATE)] == POD_TEMPLATE for path in paths
     )
 
 
-def resource_arg(doc):
+def resource_arg(doc: JsonObject) -> str:
     """The `kubectl get` resource for a rendered document, pinned to its group and version."""
-    group, _, version = (doc.get("apiVersion") or "").rpartition("/")
-    kind = (doc.get("kind") or "").lower()
+    group, _, version = text_or(doc.get("apiVersion")).rpartition("/")
+    kind = text_or(doc.get("kind")).lower()
     return f"{kind}.{version}.{group}" if group else kind
 
 
-def get_args(doc):
+def get_args(doc: JsonObject) -> list[str]:
     """The read-only `kubectl get` for the live copy of one rendered document."""
-    meta = doc.get("metadata") or {}
-    args = ["get", resource_arg(doc), meta.get("name", "")]
+    meta = object_or_empty(doc.get("metadata"))
+    args = ["get", resource_arg(doc), text_or(meta.get("name"))]
     if meta.get("namespace"):
-        args += ["-n", meta["namespace"]]
+        args += ["-n", text_or(meta.get("namespace"))]
     return args + ["-o", "json", "--show-managed-fields", "--ignore-not-found"]
 
 
-def render_tag(tag, out):
+def render_tag(tag: str, out: Path) -> list[JsonObject]:
     """The tag's placeholder-render documents, from its directory and its deferred one.
 
     Each directory's `kustomization.yaml` lists the files Flux applies under `resources:`,
@@ -286,7 +303,7 @@ def render_tag(tag, out):
         raise Unreadable(
             f"takeover: the render of {tag} exited {proc.returncode}:\n{proc.stderr.strip()}"
         )
-    docs = []
+    docs: list[JsonObject] = []
     for directory in (out / "cluster" / tag, out / "cluster" / f"{tag}-deferred"):
         kustomization = directory / "kustomization.yaml"
         if not kustomization.is_file():
@@ -302,7 +319,7 @@ class ReadForbidden(Exception):
     """The read-only ServiceAccount may not read this kind, such as a ClusterRole."""
 
 
-def read_live(cluster, doc):
+def read_live(cluster: str, doc: JsonObject) -> JsonObject | None:
     """The live object with its managed fields, or None when it does not exist.
 
     Raises:
@@ -330,19 +347,23 @@ def read_live(cluster, doc):
         ) from exc
 
 
-def doc_name(doc):
+def doc_name(doc: JsonObject) -> str:
     """`<Kind> <namespace>/<name>` for a rendered document, without a namespace when it has none."""
-    meta = doc.get("metadata") or {}
+    meta = object_or_empty(doc.get("metadata"))
     ns = f"{meta['namespace']}/" if meta.get("namespace") else ""
     return f"{doc.get('kind')} {ns}{meta.get('name')}"
 
 
-def census(tag, docs, live_of):
+def census(
+    tag: str,
+    docs: Sequence[JsonObject],
+    live_of: Callable[[JsonObject], JsonObject | None],
+) -> tuple[str, int]:
     """The census text and the number of objects compared, for `docs` and a live reader."""
     lines = [f"takeover census for {tag}: the fields Flux's first apply strips"]
     compared = stripped_total = defaulted_total = 0
-    rolling = []
-    unchecked = []
+    rolling: list[str] = []
+    unchecked: list[str] = []
     for doc in docs:
         name = doc_name(doc)
         if doc.get("kind") == "Secret":
@@ -370,7 +391,7 @@ def census(tag, docs, live_of):
         if not stripped and not defaulted:
             lines.append(f"  {name}: strips nothing")
             continue
-        flag = rolls(doc.get("kind"), stripped)
+        flag = rolls(text_or(doc.get("kind")), stripped)
         lines.append(f"  {name}:{' rolls' if flag else ''}")
         if flag:
             rolling.append(name)
@@ -401,7 +422,12 @@ def census(tag, docs, live_of):
     return "\n".join(lines), compared
 
 
-def run_takeover(ns, *, render=render_tag, read=read_live):
+def run_takeover(
+    ns: argparse.Namespace,
+    *,
+    render: Callable[[str, Path], list[JsonObject]] = render_tag,
+    read: Callable[[str, JsonObject], JsonObject | None] = read_live,
+) -> int:
     """Print the takeover census for `ns.tag`."""
     cluster = getattr(ns, "cluster", DEFAULT_CLUSTER)
     with tempfile.TemporaryDirectory(prefix="takeover-") as tmp:

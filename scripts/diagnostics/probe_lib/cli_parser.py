@@ -9,13 +9,12 @@ probe.py, so the dependency runs one way.
 """
 
 import argparse
-from typing import TypedDict
 
 from diagnostics.probe_lib.core import LOKI_STORE_HELP, LOKI_STORES
 from diagnostics.probe_lib import arr, builder, lander, monitors, host_unit, qbit
 from diagnostics.probe_lib.flux import FLUX_HELP, FLUX_TAGS_HELP
 from diagnostics.probe_lib.landing_verdicts import VERDICTS_HELP, add_verdicts_args
-from lib.cli_help import ArgumentParser
+from lib.cli_help import ArgumentParser, VerdictHelp
 from lib.exit_codes import PROBE_FAILED, PROBE_OK, PROBE_UNREADABLE, contract
 from lib.kubectl import CLUSTER_NODES, DEFAULT_CLUSTER
 from diagnostics.probe_lib.b2_api import LONGHORN_PREFIX
@@ -24,7 +23,7 @@ from diagnostics.probe_lib.b2_api import LONGHORN_PREFIX
 ENTRY_POINT = "scripts/diagnostics/probe.py"
 
 
-def exits(ok, fail):
+def exits(ok: str, fail: str) -> str:
     """The exit clause every verdict subcommand's help carries, so all of them read alike.
 
     Args:
@@ -37,12 +36,7 @@ def exits(ok, fail):
     )
 
 
-class _VerdictHelp(TypedDict):
-    help: str
-    description: str
-
-
-def _verdict_help(summary, ok, fail) -> _VerdictHelp:
+def _verdict_help(summary: str, ok: str, fail: str) -> VerdictHelp:
     """`add_parser` keywords that end a verdict subcommand's `help` and `--help` with `exits`.
 
     Spread into a literal `add_parser("<name>", ...)` call rather than wrapping it, because
@@ -52,17 +46,17 @@ def _verdict_help(summary, ok, fail) -> _VerdictHelp:
     return {"help": text, "description": text}
 
 
-def _dry_run(parser, help_text):
+def _dry_run(parser: argparse.ArgumentParser, help_text: str) -> None:
     """Give a subcommand that reads a live source its own `--dry-run`."""
     parser.add_argument("--dry-run", action="store_true", help=help_text)
 
 
-def _flag(parser, name, help):
+def _flag(parser: argparse.ArgumentParser, name: str, help: str) -> None:
     """Add a `store_true` option, the shape most of the subcommands' switches take."""
     parser.add_argument(name, action="store_true", help=help)
 
 
-def _epilog():
+def _epilog() -> str:
     """Every code in probe.py's exit contract, rendered from `CONTRACTS` rather than restated."""
     codes = "; ".join(
         f"{c.value} = {c.meaning.rstrip('.')}" for c in contract(ENTRY_POINT)
@@ -74,7 +68,7 @@ def _epilog():
     )
 
 
-def cert_stages(host, port, sni):
+def cert_stages(host: str, port: int, sni: str) -> list[list[str]]:
     """Open a TLS session with SNI and decode the served leaf cert.
 
     Two stages: the session, then the cert's subject, issuer and validity. Read-only — no data
@@ -110,7 +104,7 @@ def cert_stages(host, port, sni):
 # routing (pure given the endpoint lookups)
 
 
-def _build_parser():
+def _build_parser() -> ArgumentParser:
     p = ArgumentParser(
         prog="probe.py", description="read-only homelab diagnostics", epilog=_epilog()
     )

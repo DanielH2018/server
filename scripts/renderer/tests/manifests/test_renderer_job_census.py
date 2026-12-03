@@ -365,6 +365,15 @@ def test_script_offence_passes_the_helper_exports_and_admitted_urllib_submodules
     assert script_offence("run.py", script) == []
 
 
+def test_script_offence_passes_a_response_annotated_with_the_helper_s_type():
+    script = (
+        "from flux_job_connect import HTTPResponse, Request, open_url\n\n"
+        "def call(url: str) -> HTTPResponse:\n"
+        "    return open_url(Request(url), timeout=1)\n"
+    )
+    assert script_offence("run.py", script) == []
+
+
 def test_a_changed_copy_of_the_helper_is_flagged():
     helper = HELPER.read_text().replace("RETRY_SECONDS = 60", "RETRY_SECONDS = 0")
     assert _rows(_verify(helper=helper)) == {"helper"}

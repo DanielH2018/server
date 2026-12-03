@@ -18,6 +18,8 @@ an entry in `tests/repo/monkeypatch_allowlist.txt`, which its header permits for
 `origin/master` does not track. Shrink `ha.py`, then take the seam and drop the entry.
 """
 
+import argparse
+
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
@@ -25,6 +27,7 @@ from hypothesis import strategies as st
 from diagnostics.probe_lib import core
 from diagnostics.probe_lib import ha
 from diagnostics.probe_lib import metrics
+from lib.json_types import JsonObject
 
 # The real token's shape (64 hex chars), with no entropy for gitleaks to read as a credential.
 TOKEN = "f" * 64
@@ -73,7 +76,7 @@ def test_ha_get_routes_its_body_through_the_redaction(monkeypatch, capsys):
     monkeypatch.setattr(core, "domain", lambda: "example.test")
     monkeypatch.setattr(ha, "ha_token", lambda: "t")
     monkeypatch.setattr(ha, "ha_get", lambda url, token, resolve=None: RECORD)
-    ns = type("NS", (), {"ha_cmd": "get", "path": "error_log", "dry_run": False})()
+    ns = argparse.Namespace(ha_cmd="get", path="error_log", dry_run=False)
     assert ha.run_ha(ns) == 0
     out = capsys.readouterr().out
     assert TOKEN not in out
@@ -82,7 +85,9 @@ def test_ha_get_routes_its_body_through_the_redaction(monkeypatch, capsys):
 
 def test_format_loki_routes_its_lines_through_the_redaction():
     """A `|= "_handle_signal_show_view"` query over records shipped before the Alloy stage."""
-    data = {"data": {"result": [{"values": [["1759000000000000000", RECORD]]}]}}
+    data: JsonObject = {
+        "data": {"result": [{"values": [["1759000000000000000", RECORD]]}]}
+    }
     out = metrics.format_loki(data)
     assert TOKEN not in out
     assert "_handle_signal_show_view" in out
@@ -119,7 +124,9 @@ def test_the_rest_of_the_torznab_record_is_printed():
 
 def test_format_loki_redacts_the_torznab_apikey():
     """The loki-query output path, over a Sonarr line shipped before the Alloy stage."""
-    data = {"data": {"result": [{"values": [["1761350400000000000", TORZNAB_RECORD]]}]}}
+    data: JsonObject = {
+        "data": {"result": [{"values": [["1761350400000000000", TORZNAB_RECORD]]}]}
+    }
     out = metrics.format_loki(data)
     assert APIKEY not in out
     assert "Torznab" in out

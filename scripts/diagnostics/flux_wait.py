@@ -35,9 +35,11 @@ A failed kubectl read exits 1 with the reason on stderr, which cc-wait retries.
 
 import json
 import sys
+from collections.abc import Callable
 
 from diagnostics.probe_lib.flux import FluxUnreadable, read_flux, wait_state
 from lib.cli_help import ArgumentParser, refuse_help_under_describe
+from lib.json_types import JsonObject
 from lib.kubectl import DEFAULT_CLUSTER, WrongCluster, kubectl_json
 
 TERMINAL = {"ready": 0, "failed": 1, "suspended": 3}
@@ -49,7 +51,10 @@ def describe() -> dict:
     return {"terminal": TERMINAL, "watch": [], "interval_s": INTERVAL_S}
 
 
-def main(argv: list[str] | None = None, read=kubectl_json) -> int:
+def main(
+    argv: list[str] | None = None,
+    read: Callable[..., JsonObject | None] = kubectl_json,
+) -> int:
     parser = ArgumentParser(
         prog="flux_wait.py", description=(__doc__ or "").partition("\n")[0]
     )

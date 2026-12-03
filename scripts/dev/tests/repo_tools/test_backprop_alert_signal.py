@@ -2,13 +2,21 @@ from datetime import UTC, datetime
 
 from dev.backprop_lib import alert_signal, register
 from dev.backprop_lib.register import Issue
+from diagnostics.probe_lib.alerts import Episode
 
 STEP = 60
 NOW = datetime(2026, 12, 2, tzinfo=UTC).timestamp()
 DAY = 86400.0
 
 
-def _ep(name, first, last, service="svc", severity="warning", shadow=False):
+def _ep(
+    name: str,
+    first: float,
+    last: float,
+    service: str = "svc",
+    severity: str = "warning",
+    shadow: bool = False,
+) -> Episode:
     return {
         "alertname": name,
         "service": service,
@@ -20,7 +28,7 @@ def _ep(name, first, last, service="svc", severity="warning", shadow=False):
     }
 
 
-def _cleared(name, n, **kw):
+def _cleared(name: str, n: int, **kw) -> list[Episode]:
     return [
         _ep(name, NOW - DAY * (i + 1), NOW - DAY * (i + 1) + 600, **kw)
         for i in range(n)

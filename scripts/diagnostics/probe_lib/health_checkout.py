@@ -19,6 +19,7 @@ probe from a checkout at or after the merge.
 """
 
 import subprocess
+from collections.abc import Callable
 from pathlib import Path as _Path
 
 
@@ -30,7 +31,7 @@ from lib.repo_paths import K8S_ROLES, REPO
 STALE_CHECKOUT = "stale checkout"
 
 
-def role_on_origin(role, roles_dir=K8S_ROLES, repo=REPO):
+def role_on_origin(role: str, roles_dir: _Path = K8S_ROLES, repo: _Path = REPO) -> bool:
     """True when `origin/master` carries `roles_dir/role` as a directory, in `repo`'s history.
 
     False on any failure: no git, no `origin/master` ref, a `roles_dir` outside `repo`. Each of
@@ -52,7 +53,7 @@ def role_on_origin(role, roles_dir=K8S_ROLES, repo=REPO):
     return res.returncode == 0 and res.stdout.strip() == "tree"
 
 
-def role_changed_on_origin(role, roles_dir=K8S_ROLES):
+def role_changed_on_origin(role: str, roles_dir: _Path = K8S_ROLES) -> str | None:
     """The newest `origin/master` commit touching `roles_dir/role` that HEAD lacks, or None.
 
     The repository is the one holding `roles_dir`, so a fixture tree answers for itself. A
@@ -92,7 +93,11 @@ def role_changed_on_origin(role, roles_dir=K8S_ROLES):
     return newer if same.returncode == 1 else None
 
 
-def stale_checkout_reason(role, roles_dir=K8S_ROLES, on_origin=role_on_origin):
+def stale_checkout_reason(
+    role: str,
+    roles_dir: _Path = K8S_ROLES,
+    on_origin: Callable[[str], bool] = role_on_origin,
+) -> str | None:
     """Why this checkout cannot judge `role`, or None when it can.
 
     None when the role directory exists here and `origin/master` has not changed it since this
