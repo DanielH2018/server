@@ -49,11 +49,12 @@ include:
 ## 3. Output format the agent must return
 Findings grouped **High / Medium / Low**. Each: a 1-line title, the `file:line` (role source), what's
 wrong, and a concrete fix — tagged **[GAP] / [IMPROVEMENT] / [FEATURE]**. Note verified-clean areas in
-one line. End with a **3-bullet top-priorities** summary. Be specific and skeptical: 5 real findings beat
-20 speculative ones.
+one line. End with a **3-bullet top-priorities** summary. Report every finding you can tie to a `file:line`, with its severity; the
+skeptic pass filters them.
 
 ## 4. Adversarially verify High/Medium findings (before they reach the report)
-Reviews here have a misfire history — a wrong finding costs the operator more than a missed one. For
+Reviews here have a misfire history, and a missed finding costs the operator too, so reviewers report
+everything and this step filters. For
 each High/Medium finding dispatch one **`skeptic`** agent (`.claude/agents/skeptic.md`), all in one
 parallel message. That agent carries the refutation contract — where to look, the rule that a comment or a reassuring name is not
 evidence, and the three verdicts — so don't restate it; give it the finding, its `file:line`, and

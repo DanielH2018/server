@@ -183,8 +183,8 @@ depends on running `git log`, `kubectl`, or `probe.py`; its live/history checks 
 ## 4. Output format each agent must return
 Findings grouped **High / Medium / Low**. Each: a 1-line title, the source `file:line` (role template or pi-compose service), what's
 wrong, and a concrete fix — tagged **[GAP] / [IMPROVEMENT] / [FEATURE]**. Note verified-clean areas in
-one line. End with a **3-bullet top-priorities** summary. Be specific and skeptical: 5 real findings beat
-20 speculative ones.
+one line. End with a **3-bullet top-priorities** summary. Report every finding you can tie to a `file:line`, with its severity; the
+skeptic pass filters them.
 
 **Severity is a gate, not a flavour** — it decides what step 6 adversarially verifies, so calibrate it
 the same way in every brief:
@@ -230,7 +230,8 @@ highest severity of its inputs and lists every agent that raised it.
 **HISTORY —** Reviews here have a misfire history (an Authelia `trusted_proxies` proposal that would have
 crash-looped it; a PEP-758 `except X, Y:` misread as a syntax bug; and in the 2026-08-15 run both a
 proposed `N8N_PROXY_HOPS` change and a Pi `:latest`-pinning "fix" would have caused damage) — a
-wrong finding costs the operator more than a missed one.
+wrong finding and a missed one both cost the operator, so a skeptic checks each High/Medium finding
+and reviewers need not pre-filter.
 
 So: for each deduplicated High/Medium
 finding, and for each `NEEDS VALIDATION` lead from step 4, dispatch one **`skeptic`** agent, all

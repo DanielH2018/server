@@ -69,10 +69,10 @@ batches, and two agents wrote a character-identical regex into
 shares a file, naming the file and the batches, before it touches a host. A citation that is
 context rather than an edit target — a `docs/` page three findings each mention — is excused
 with `--allow-shared-file <path>`, one path per use: the override names what it excuses, so
-a script collision beside the doc still refuses, and the excused one still prints. The
-direction differs from the two wave-level bounds below: a shared file is
-merged into one batch, never held for the next wave, because holding it would still produce
-two identical fixes.
+a script collision beside the doc still refuses, and the excused one still prints. Two issues
+that share a cited file go in one batch when one fix serves both, because two batches would
+write two identical fixes. Otherwise they run in sequence, never in parallel: the second
+batch waits for the next wave.
 
 **Another coordinator's live batch holds the files it cites and the files its open PR has
 edited.** `launch` compares your batches with the batches other runs launched
