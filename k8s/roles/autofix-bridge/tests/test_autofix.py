@@ -16,7 +16,7 @@ _SPEC.loader.exec_module(autofix)
 PATTERNS = ["executable file with extension", "potentially dangerous", "sample"]
 
 
-def _item(
+def _record(
     status=None,
     state=None,
     messages=None,
@@ -43,6 +43,11 @@ def _item(
     if error_message is not None:
         it["errorMessage"] = error_message
     return it
+
+
+def _item(**kwargs):
+    """The parsed `QueueItem` of `_record(**kwargs)`."""
+    return autofix.QueueItem.from_record(_record(**kwargs))
 
 
 def test_dangerous_matches_executable_message_case_insensitively():
@@ -304,12 +309,12 @@ def _fake_request(records, calls):
 
 
 def test_run_once_dry_run_makes_zero_mutating_calls(monkeypatch):
-    item = _item(status="error", download_id=None, qid=7, series_id=42)
+    record = _record(status="error", download_id=None, qid=7, series_id=42)
     calls = []
-    _configure_sonarr_only(monkeypatch, _fake_request([item], calls))
+    _configure_sonarr_only(monkeypatch, _fake_request([record], calls))
     monkeypatch.setattr(autofix, "DRY_RUN", True)
 
-    key = autofix.item_key("Sonarr", item)
+    key = autofix.item_key("Sonarr", autofix.QueueItem.from_record(record))
     streaks = {key: autofix.GRACE_CYCLES - 1}
     ok, _msg = autofix.run_once(autofix.CycleState(streaks))
 
@@ -318,12 +323,12 @@ def test_run_once_dry_run_makes_zero_mutating_calls(monkeypatch):
 
 
 def test_run_once_live_deletes_then_searches_in_order(monkeypatch):
-    item = _item(status="error", download_id=None, qid=7, series_id=42)
+    record = _record(status="error", download_id=None, qid=7, series_id=42)
     calls = []
-    _configure_sonarr_only(monkeypatch, _fake_request([item], calls))
+    _configure_sonarr_only(monkeypatch, _fake_request([record], calls))
     monkeypatch.setattr(autofix, "DRY_RUN", False)
 
-    key = autofix.item_key("Sonarr", item)
+    key = autofix.item_key("Sonarr", autofix.QueueItem.from_record(record))
     streaks = {key: autofix.GRACE_CYCLES - 1}
     ok, _msg = autofix.run_once(autofix.CycleState(streaks))
 
@@ -331,7 +336,7 @@ def test_run_once_live_deletes_then_searches_in_order(monkeypatch):
     assert len(calls) == 2
     method, url, data = calls[0]
     assert method == "DELETE"
-    assert "removeFromClient=true&blocklist=true" in url
+    assert url.endswith("/api/v3/queue/7?removeFromClient=true&blocklist=true")
     method, url, data = calls[1]
     assert method == "POST"
     assert url.endswith("/api/v3/command")
@@ -342,12 +347,15 @@ def test_run_once_live_deletes_then_searches_in_order(monkeypatch):
 def test_run_once_held_branch_makes_zero_mutating_calls(monkeypatch, delivered):
     # fact: k8s/roles/autofix-bridge/CLAUDE.md#Autonomous-role contract (it changes state with no human in the loop)
     n = autofix.MAX_ACTIONS_PER_CYCLE + 1
-    items = [
-        _item(status="error", download_id="dl-%d" % i, qid=i, series_id=100 + i)
+    records = [
+        _record(status="error", download_id="dl-%d" % i, qid=i, series_id=100 + i)
         for i in range(n)
     ]
+    items = [autofix.QueueItem.from_record(r) for r in records]
     calls = []
-    posts = _configure_sonarr_only(monkeypatch, _fake_request(items, calls), delivered)
+    posts = _configure_sonarr_only(
+        monkeypatch, _fake_request(records, calls), delivered
+    )
     monkeypatch.setattr(autofix, "DRY_RUN", False)
 
     streaks = {autofix.item_key("Sonarr", it): autofix.GRACE_CYCLES - 1 for it in items}
@@ -367,6 +375,24 @@ def test_a_queue_poll_with_no_body_raises_naming_the_app(monkeypatch):
 
     with pytest.raises(ValueError, match="Sonarr queue returned no JSON object"):
         autofix.run_once(autofix.CycleState())
+
+
+def test_a_malformed_record_fails_the_cycle_before_any_action(monkeypatch):
+    # A well-formed grace-met candidate shares the poll with a record that has no id; the
+    # cycle decides on neither, so no streak advances.
+    good = _record(status="error", download_id="dl-1", qid=1, series_id=42)
+    bad = _record(status="error", download_id="dl-2")
+    del bad["id"]
+    calls = []
+    _configure_sonarr_only(monkeypatch, _fake_request([good, bad], calls))
+    key = autofix.item_key("Sonarr", autofix.QueueItem.from_record(good))
+    state = autofix.CycleState({key: autofix.GRACE_CYCLES - 1})
+
+    ok, msg = autofix.cycle_verdict(state)
+
+    assert (ok, msg) == (False, "autofix-bridge error: queue record has no id")
+    assert state.streaks == {key: autofix.GRACE_CYCLES - 1}
+    assert calls == []
 
 
 def test_an_unchanged_held_set_is_not_a_change():
