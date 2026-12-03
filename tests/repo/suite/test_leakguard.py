@@ -71,6 +71,18 @@ def test_it_is_skipped():
     raise AssertionError("this body must never run")
 """
 
+_LEAKS_THEN_CLEAN = """
+import subprocess
+
+
+def test_it_shells_out():
+    subprocess.run(["curl", "-sS", "https://example.invalid"], check=False)
+
+
+def test_it_touches_nothing():
+    assert 1 + 1 == 2
+"""
+
 
 # The socket probe's half of the same exemption. 192.0.2.1 is TEST-NET-1 (RFC 5737): reserved,
 # never routed, so the exempt half reaches the real syscall without anything leaving the host.
@@ -128,6 +140,9 @@ def _run_child(
             *(["-p", "leakguard"] if plugin else []),
             "-p",
             "no:cacheprovider",
+            # Each child body lists its tests in the order its case needs.
+            "-p",
+            "no:randomly",
             "-c",
             str(tmp_path / "pytest.ini"),
             str(test_file),
@@ -196,6 +211,15 @@ def test_a_skipped_test_does_not_inherit_the_previous_test_s_calls(
     assert "test_it_shells_out" in blamed[0], proc.stdout
     assert "test_it_is_skipped" not in blamed[0], (
         "the skipped test was blamed for the leaking test's calls:\n" + proc.stdout
+    )
+
+
+def test_the_test_after_a_flagged_one_runs_clean(tmp_path: Path) -> None:
+    """A leak fails its own test and leaves pytest's teardown intact for the next one."""
+    proc = _run_child(tmp_path, _LEAKS_THEN_CLEAN)
+    # The flagged test's call passes; the guard fails it from teardown, as one error.
+    assert "2 passed, 1 error in" in proc.stdout, (
+        "the test after the flagged one did not pass:\n" + proc.stdout
     )
 
 
