@@ -46,11 +46,13 @@ import tempfile
 from collections.abc import Callable, Generator
 from pathlib import Path
 from types import FrameType
-from typing import Never
+from typing import TYPE_CHECKING, Never
 
-from deploy_tools.land_lib.ledger import Ledger
 from deploy_tools.land_lib.options import Options
 from lib.git import git as _git
+
+if TYPE_CHECKING:
+    from deploy_tools.land_lib.ledger import Ledger
 
 FRESH_FLAG = "--fresh"
 BASE = "origin/master"
@@ -122,7 +124,7 @@ class Stopped(KeyboardInterrupt):
         self.signum = signum
 
 
-def parent_ledger(ledger: Ledger, now: float) -> str:
+def parent_ledger(ledger: "Ledger", now: float) -> str:
     """`LEDGER_ENV`'s value for a child of the landing `ledger` records, at clock time `now`.
 
     One `name=<int>` field per value, space-separated; a turn wait never asked for is left out.
@@ -136,7 +138,7 @@ def parent_ledger(ledger: Ledger, now: float) -> str:
     return " ".join(f"{k}={v}" for k, v in fields.items() if v is not None)
 
 
-def inherit_ledger(ledger: Ledger) -> None:
+def inherit_ledger(ledger: "Ledger") -> None:
     """Start `ledger` from the parent's that `LEDGER_ENV` carries.
 
     Sets `inherited_s` to the parent's elapsed seconds and each wait the parent passed, and
