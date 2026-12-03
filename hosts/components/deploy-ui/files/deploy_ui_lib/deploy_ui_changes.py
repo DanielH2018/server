@@ -218,26 +218,29 @@ def _ended_place(
     next_action: str,
     tone: str,
     left_as: str,
-    promoted: bool,
+    promoted_before: float | None,
 ) -> Place:
     """An ended landing's place.
 
     It needs an action when its `next` action is not a finished one. With no `next` this
     host can read, a verdict whose tone is bad needs one. Two things end that. A PR closed
     without merging is out of reach of a fix or a re-run. A merged PR whose one open action
-    was the promotion needs nothing once every green master commit is promoted. Any other
+    was the promotion needs nothing once `prod` holds every master commit that was green
+    when its landing ended, its own merge commit among them. Any other
     verdict of a merged PR keeps its flag: a promotion does not make an unhealthy workload
     healthy, apply a secret by hand or build a host package.
 
     Args:
         left_as: `CLOSED` or `MERGED` once the PR has left the open list, else "".
-        promoted: whether `prod` holds every green master commit.
+        promoted_before: the epoch second before which every master commit that went green
+            is in `prod`, or None when no reading says.
     """
     waits = (action.label if action else next_action) or (
         "its LAND-RESULT line, which this host cannot read"
     )
     verdict = record.verdict
     unfinished = not (action and action.finished) if next_action else tone == "bad"
+    promoted = promoted_before is not None and record.since < promoted_before
     if unfinished and left_as == CLOSED:
         unfinished, waits = False, "nothing: the PR was closed without merging"
     elif (
@@ -299,7 +302,7 @@ def change_rows(
     titles: Mapping[str, str],
     now: float,
     left: Mapping[str, str],
-    promoted: bool,
+    promoted_before: float | None,
 ) -> list[ChangeRow]:
     """One row per open change, ordered by stage, then by how long it has been in its state.
 
@@ -315,7 +318,8 @@ def change_rows(
         titles: PR titles already fetched, for a PR the open list no longer holds.
         now: the epoch second the rows are measured at.
         left: each PR known to have left the open list for good, to `CLOSED` or `MERGED`.
-        promoted: whether `prod` holds every green master commit.
+        promoted_before: the epoch second before which every master commit that went green
+            is in `prod`, or None when no reading says.
 
     Returns:
         A change's newest source decides its stage: a live landing beats a running batch,
@@ -345,7 +349,9 @@ def change_rows(
             action = status.next_actions.get(next_action)
             tone = status.hint(verdict.verdict)[0]
             left_as = "" if prs is None or pr in open_prs else left.get(pr, "")
-            place = _ended_place(verdict, action, next_action, tone, left_as, promoted)
+            place = _ended_place(
+                verdict, action, next_action, tone, left_as, promoted_before
+            )
             aged = now - verdict.since > FINISHED_S
             if place.finished and pr not in open_prs and aged:
                 continue
