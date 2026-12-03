@@ -31,11 +31,13 @@
 #
 # Each deadline is the DEADLINE_S its producer renders, and both literals of a NotReporting rule
 # are pinned to it by hosts/tests/host_checks/test_b4_rule_literals.py (M1 convention 1). The two
-# 10-minute producers render 2 x period + 300 = 1500, M3's rule. The drills render their
-# cadence plus slack, 3024000 (35 days). The renovate units render 129600 and 100800.
+# 10-minute producers render 2 x period + 300 = 1500, M3's rule. The monthly drill renders its
+# cadence plus slack, 3024000 (35 days), and the weekly list-only drill's unit 691200 (8 days).
+# The renovate units render 129600 and 100800.
 #
 # The drills' NotReporting rules fire from the deploy until the first run after it writes its
-# file, because a monthly producer cannot write earlier. The weekly reboot (about 07:35 to
+# file, because a monthly or weekly producer cannot write earlier. To close the list-only drill's
+# gap, start homelab-etcd-restore-drill.service on daniel-box once its unit is installed. The weekly reboot (about 07:35 to
 # 07:50) leaves every writer's gap inside its deadline.
 groups:
   - name: other-setup-checks
