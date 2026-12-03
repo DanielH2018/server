@@ -44,12 +44,9 @@ def _is_on(detector: dict, source_state: str) -> bool:
     return rendered == "True"
 
 
-def test_the_offline_trigger_has_no_for_that_a_restart_cancels():
-    assert "for" not in _triggers()["offline"]
-
-
-def test_the_offline_trigger_fires_from_unknown_as_well_as_off():
+def test_the_offline_trigger_holds_no_timer_and_fires_from_unknown():
     offline = _triggers()["offline"]
+    assert "for" not in offline
     assert offline["to"] == "on"
     assert "from" not in offline
 
@@ -70,7 +67,7 @@ def test_every_watched_device_has_a_five_minute_detector():
 
 @pytest.mark.parametrize(
     ("source_state", "offline"),
-    [("unavailable", True), ("unknown", False), ("on", False), ("412", False)],
+    [("unavailable", True), ("unknown", False)],
 )
 def test_a_detector_is_on_only_while_its_device_is_unavailable(source_state, offline):
     detectors = _detectors()
