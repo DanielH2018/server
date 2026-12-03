@@ -202,7 +202,7 @@ def stale_holder(
     no local worktree is held while ``peer_trees`` registers it or cannot be read.
 
     What `cmd_claim` reaps before taking an issue. Takes the same three facts
-    `claim_states` does rather than `worktree_facts`'s 4-tuple, so the caller keeps the
+    `claim_states` does rather than the whole `WorktreeFacts`, so the caller keeps the
     decision about what a FAILED git read means — `cmd_claim` leaves the claim standing,
     `cmd_reap` refuses outright, and neither reads a git error as "every worktree is gone".
     """
