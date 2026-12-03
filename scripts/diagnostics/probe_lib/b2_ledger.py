@@ -17,11 +17,13 @@ itself — the log parse, the per-target split and the rendering — moved to `b
 this file reached its 600-line cap.
 """
 
+import argparse
 import json
 import os
 import re
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime, timezone
-
+from typing import TypedDict
 
 from diagnostics.probe_lib import core
 from diagnostics.probe_lib import longhorn, longhorn_cluster
@@ -30,6 +32,7 @@ from diagnostics.probe_lib.b2_spend import (
     format_backup_spend,
     parse_backup_spend,
 )
+from lib.json_types import as_object
 from lib.kubectl import DEFAULT_CLUSTER
 
 from diagnostics.probe_lib.core import (
@@ -43,15 +46,38 @@ from diagnostics.probe_lib.core import (
 B2_LEDGER_DIR = os.path.expanduser("~/.local/state/homelab/b2-ledger")
 
 
-def b2_ledger_path(day=None):
+class NamedDeletion(TypedDict):
+    backup: str
+    volume: str
+
+
+class ChargedDeletion(NamedDeletion):
+    class_c: int
+
+
+class Deletion(NamedDeletion):
+    stamp: int
+
+
+class PricedDeletion(Deletion, ChargedDeletion):
+    pass
+
+
+def b2_ledger_path(day: str | None = None) -> str:
     """One TSV per UTC day — the day B2's own counters reset on, not the local day."""
     day = day or datetime.now(timezone.utc).strftime("%Y-%m-%d")
     return os.path.join(B2_LEDGER_DIR, f"{day}.tsv")
 
 
 def record_b2_spend(
-    tool, class_a=0, class_b=0, class_c=0, note="", _now=None, day=None
-):
+    tool: str,
+    class_a: int = 0,
+    class_b: int = 0,
+    class_c: int = 0,
+    note: str = "",
+    _now: datetime | None = None,
+    day: str | None = None,
+) -> None:
     """Append one line of spend. Never raises: a ledger failure must not fail the real work.
 
     `day` charges the spend to a UTC day other than today's. A tool that reports its own spend
@@ -78,9 +104,9 @@ def record_b2_spend(
         pass
 
 
-def parse_b2_ledger(lines):
+def parse_b2_ledger(lines: Iterable[str]) -> dict[str, dict[str, int]]:
     """TSV lines -> per-tool {class_a, class_b, class_c, runs}. Malformed lines are skipped."""
-    tools = {}
+    tools: dict[str, dict[str, int]] = {}
     for line in lines:
         parts = line.rstrip("\n").split("\t")
         if len(parts) < 5:
@@ -99,7 +125,7 @@ def parse_b2_ledger(lines):
     return tools
 
 
-def read_b2_ledger(day=None):
+def read_b2_ledger(day: str | None = None) -> dict[str, dict[str, int]]:
     try:
         with open(b2_ledger_path(day)) as fh:
             return parse_b2_ledger(fh.readlines())
@@ -110,7 +136,7 @@ def read_b2_ledger(day=None):
 # --- b2-spend: measured backup spend ----------------------------------------------------------
 
 
-def run_b2_spend(ns):
+def run_b2_spend(ns: argparse.Namespace) -> int:
     """Measured Class B spend from Longhorn's own logs, over --since.
 
     Costs nothing against B2 — it reads Loki, not the backup store. This is the counterpart to
@@ -130,7 +156,9 @@ def run_b2_spend(ns):
     )
     if ns.dry_run:
         return core.print_dry_run(url, resolve=pin)
-    rows = _rows_from_loki(core.fetch_parsed(url, resolve=pin))
+    rows = _rows_from_loki(
+        as_object(core.fetch_parsed(url, resolve=pin), "Loki response")
+    )
     cluster = getattr(ns, "cluster", DEFAULT_CLUSTER)
     # Reads Loki, not B2 — nothing to record for this command itself.
     print(
@@ -157,11 +185,13 @@ DELETIONS_LOGQL = '{namespace="longhorn-system"} |= "Complete deleting backup"'
 PRUNE_SNAPSHOT_NAME = "prune-costs.json"
 
 
-def prune_snapshot_path():
+def prune_snapshot_path() -> str:
     return os.path.join(B2_LEDGER_DIR, PRUNE_SNAPSHOT_NAME)
 
 
-def write_prune_snapshot(vols, _now=None):
+def write_prune_snapshot(
+    vols: Mapping[str, Mapping[str, object]], _now: datetime | None = None
+) -> None:
     """Persist `{volume: prune}` plus when it was measured. Never raises, like record_b2_spend."""
     try:
         os.makedirs(B2_LEDGER_DIR, exist_ok=True)
@@ -176,7 +206,7 @@ def write_prune_snapshot(vols, _now=None):
         pass
 
 
-def read_prune_snapshot():
+def read_prune_snapshot() -> tuple[str, dict[str, int]]:
     """-> (measured_at, {volume: prune}). ({}, "") when nothing has written one yet."""
     try:
         with open(prune_snapshot_path()) as fh:
@@ -189,7 +219,9 @@ def read_prune_snapshot():
     return payload.get("measured_at", ""), volumes
 
 
-def parse_backup_deletions(rows, target_url):
+def parse_backup_deletions(
+    rows: Iterable[tuple[int, str]], target_url: str | None
+) -> list[Deletion]:
     """[(ns_timestamp, line)] -> [{stamp, backup, volume}] for deletions against `target_url`.
 
     Filtering on the target is the whole reason this takes an argument. The cluster deletes
@@ -199,7 +231,8 @@ def parse_backup_deletions(rows, target_url):
     """
     if not target_url:
         return []
-    seen, out = set(), []
+    seen: set[str] = set()
+    out: list[Deletion] = []
     for ts, line in rows:
         m = DELETE_COMPLETE_RE.search(line)
         if not m or m.group("target") != target_url:
@@ -218,14 +251,14 @@ LEDGER_DELETIONS_TOOL = "b2-deletions"
 _LEDGER_BACKUP_ID_RE = re.compile(r"\b(backup-[A-Za-z0-9_-]+)\b")
 
 
-def recorded_deletion_ids(days):
+def recorded_deletion_ids(days: Iterable[str]) -> set[str]:
     """Backup IDs this tool has already charged, read from the raw ledger lines of `days`.
 
     `read_b2_ledger` cannot answer this: it collapses to per-tool totals and drops the note the
     ID lives in. Reading several days matters because a deletion just before 00:00 UTC is
     recorded in one day's file and re-seen by the next run, whose file is a different one.
     """
-    ids = set()
+    ids: set[str] = set()
     for day in days:
         try:
             with open(b2_ledger_path(day)) as fh:
@@ -242,15 +275,16 @@ def recorded_deletion_ids(days):
     return ids
 
 
-def deletion_utc_day(ns_timestamp):
+def deletion_utc_day(ns_timestamp: float) -> str:
     """The UTC day a Loki row's nanosecond timestamp falls on, as `YYYY-MM-DD`."""
     return datetime.fromtimestamp(ns_timestamp / 1e9, timezone.utc).strftime("%Y-%m-%d")
 
 
-def ledger_days_spanning(seconds, _now=None):
+def ledger_days_spanning(seconds: float, _now: datetime | None = None) -> list[str]:
     """Every UTC ledger day a `--since <seconds>` window can have written into, newest first."""
     end = (_now or datetime.now(timezone.utc)).timestamp()
-    days, t = [], end
+    days: list[str] = []
+    t = end
     while t > end - seconds - 86400:
         day = datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%d")
         if day not in days:
@@ -259,7 +293,9 @@ def ledger_days_spanning(seconds, _now=None):
     return days
 
 
-def price_deletions(deletions, prices):
+def price_deletions(
+    deletions: Iterable[Deletion], prices: Mapping[str, int]
+) -> tuple[list[PricedDeletion], list[Deletion]]:
     """-> (priced, unpriced). A deletion's Class C cost is its volume's whole-block-tree walk.
 
     `DeleteDeltaBlockBackup` runs `getBlockNamesForVolume`, one delimited ListObjects per
@@ -268,17 +304,25 @@ def price_deletions(deletions, prices):
     zero: a silent zero is indistinguishable from a free deletion, and understating is the
     failure mode this ledger exists to prevent.
     """
-    priced, unpriced = [], []
+    priced: list[PricedDeletion] = []
+    unpriced: list[Deletion] = []
     for d in deletions:
         cost = prices.get(d["volume"])
         if cost is None:
             unpriced.append(d)
         else:
-            priced.append(dict(d, class_c=cost))
+            priced.append(
+                PricedDeletion(
+                    stamp=d["stamp"],
+                    backup=d["backup"],
+                    volume=d["volume"],
+                    class_c=cost,
+                )
+            )
     return priced, unpriced
 
 
-def deletions_summary_line(charged, skipped, unpriced):
+def deletions_summary_line(charged: int, skipped: int, unpriced: int) -> str:
     """The one line a completed `b2-deletions` run always prints, of a fixed shape.
 
     Check 10 of the Longhorn backup heartbeat reads it to decide whether this cron is still
@@ -292,7 +336,7 @@ def deletions_summary_line(charged, skipped, unpriced):
     )
 
 
-def deletions_declined_line(reason):
+def deletions_declined_line(reason: str) -> str:
     """The same slot, for a run that completed without classifying anything.
 
     A disarmed or absent BackupTarget is a legitimate no-op, not a dead cron, and it never
@@ -302,7 +346,7 @@ def deletions_declined_line(reason):
     return "b2-deletions: declined: %s" % reason
 
 
-def format_declined_deletions():
+def format_declined_deletions() -> str:
     """What a run prints when it cannot tell the B2 store from the R2 one.
 
     Disarmed or absent: declining beats matching everything, because the R2 deletions in the
@@ -320,7 +364,14 @@ def format_declined_deletions():
     )
 
 
-def format_backup_deletions(priced, unpriced, skipped, window, measured_at, names=None):
+def format_backup_deletions(
+    priced: Sequence[ChargedDeletion],
+    unpriced: Sequence[NamedDeletion],
+    skipped: int,
+    window: str,
+    measured_at: str,
+    names: Mapping[str, str] | None = None,
+) -> tuple[str, int]:
     """Render what was charged, what could not be, and how old the price is.
 
     Ends with `deletions_summary_line`, unconditionally, whatever the three counts are.
@@ -379,7 +430,7 @@ def format_backup_deletions(priced, unpriced, skipped, window, measured_at, name
     return "\n".join(rows), (1 if unpriced else 0)
 
 
-def run_b2_deletions(ns):
+def run_b2_deletions(ns: argparse.Namespace) -> int:
     """Charge Longhorn's completed backup deletions to today's ledger, after the fact.
 
     `record_b2_spend` is called only from the two read-only listing commands, so the one class
@@ -413,7 +464,9 @@ def run_b2_deletions(ns):
         print(format_declined_deletions())
         return 0
 
-    rows = _rows_from_loki(core.fetch_parsed(url, resolve=pin))
+    rows = _rows_from_loki(
+        as_object(core.fetch_parsed(url, resolve=pin), "Loki response")
+    )
     deletions = parse_backup_deletions(rows, target)
     # A deletion is charged to its UTC day, so read every ledger day the window spans or
     # pre-midnight deletions are re-charged.

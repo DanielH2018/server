@@ -21,13 +21,21 @@ Four tables:
 A report, not a verdict: it exits 0 once every query answered, and 75 when one did not.
 """
 
+import argparse
 import re
+from collections.abc import Iterable, Sequence
 
 
 from diagnostics.probe_lib import core
-from diagnostics.probe_lib.health_alerts import prom_query
+from diagnostics.probe_lib.health_alerts import (
+    Query,
+    prom_query,
+    sample_value,
+    series_labels,
+)
 from diagnostics.probe_lib.metrics import SPAN_PROMQL, format_span
 from lib.container_entry import SERVICE_TIERS
+from lib.json_types import JsonObject
 from lib.kubectl import DEFAULT_CLUSTER, kubectl_json
 
 ROUTE_WORDS = frozenset({"public", "monitoring", "push", "read"})
@@ -37,7 +45,7 @@ _CRD_HASH = re.compile(r"-[0-9a-f]{20}$")
 INGRESSROUTES_ARGS = ("get", "ingressroutes.traefik.io", "-A", "-o", "json")
 
 
-def requests_query(window_s):
+def requests_query(window_s: float) -> str:
     """Each Traefik service's request count over the last `window_s` seconds."""
     return (
         f"sum by (service) (increase(traefik_service_requests_total[{int(window_s)}s]))"
@@ -82,11 +90,11 @@ THROTTLED_CORES = 0.05
 STALLED = 0.10
 
 
-def _worst_window(rate_expr, by="namespace, pod, container"):
+def _worst_window(rate_expr: str, by: str = "namespace, pod, container") -> str:
     return f"max by ({by}) (max_over_time(({rate_expr})[{MEMORY_WINDOW}:5m]))"
 
 
-def _pod_rate(family):
+def _pod_rate(family: str) -> str:
     return (
         f"sum by (namespace, pod) (rate(container_cpu_cfs_{family}{_CONTAINER}"
         f"[{CPU_WINDOW}]))"
@@ -126,7 +134,7 @@ _WORKLOAD_SUFFIXES = (
 )
 
 
-def route_service(label: str, namespaces: set[str]):
+def route_service(label: str, namespaces: set[str]) -> tuple[str, str] | None:
     """`(service, kind)` for a Traefik `service` label, or None for Traefik's own. Pure."""
     name, _, provider = label.partition("@")
     if provider == "internal":
@@ -140,7 +148,7 @@ def route_service(label: str, namespaces: set[str]):
     return route_kind(name)
 
 
-def route_kind(name):
+def route_kind(name: str) -> tuple[str, str]:
     """`(service, kind)` for an IngressRoute name. Pure.
 
     `kind` is one of `KINDS`: `monitoring` for a route with a `monitoring` segment, `public`
@@ -161,11 +169,11 @@ def route_kind(name):
     return "-".join(parts[:cut]), kind
 
 
-def _value(series):
-    return float(series["value"][1])
-
-
-def format_requests(series, routes, window_s):
+def format_requests(
+    series: Iterable[JsonObject],
+    routes: Sequence[tuple[str, str]],
+    window_s: float,
+) -> list[str]:
     """The requests table, one row per service, busiest first. Pure.
 
     `routes` is the live IngressRoutes as `(namespace, name)` pairs. Each one seeds its
@@ -174,14 +182,16 @@ def format_requests(series, routes, window_s):
     their own column and stay out of the total.
     """
     namespaces = {namespace for namespace, _ in routes}
-    counts = {route_kind(name)[0]: dict.fromkeys(KINDS, 0.0) for _, name in routes}
+    counts: dict[str, dict[str, float]] = {
+        route_kind(name)[0]: dict.fromkeys(KINDS, 0.0) for _, name in routes
+    }
     for s in series:
-        parsed = route_service(s.get("metric", {}).get("service", ""), namespaces)
+        parsed = route_service(series_labels(s).get("service", ""), namespaces)
         if parsed is None:
             continue
         service, kind = parsed
         row = counts.setdefault(service, dict.fromkeys(KINDS, 0.0))
-        row[kind] += _value(s)
+        row[kind] += sample_value(s)
     width = max([len("service"), *map(len, counts)]) + 2
     unused = sum(1 for row in counts.values() if not any(row.values()))
     lines = [
@@ -204,7 +214,7 @@ def format_requests(series, routes, window_s):
     return lines
 
 
-def workload(pod):
+def workload(pod: str) -> str:
     """The workload a pod name belongs to, its generated suffix removed. Pure."""
     for suffix in _WORKLOAD_SUFFIXES:
         stripped = suffix.sub("", pod)
@@ -213,27 +223,29 @@ def workload(pod):
     return pod
 
 
-def by_container(series):
+def by_container(series: Iterable[JsonObject]) -> dict[tuple[str, str, str], float]:
     """`{(namespace, workload, container): max value}` over every pod of the workload."""
-    out = {}
+    out: dict[tuple[str, str, str], float] = {}
     for s in series:
-        m = s.get("metric", {})
+        m = series_labels(s)
         key = (
             m.get("namespace", "?"),
             workload(m.get("pod", "?")),
             m.get("container", "?"),
         )
-        out[key] = max(out.get(key, 0.0), _value(s))
+        out[key] = max(out.get(key, 0.0), sample_value(s))
     return out
 
 
-def _mib(value):
+def _mib(value: float | None) -> str:
     return "-" if value is None else f"{value / 2**20:.0f}Mi"
 
 
-def memory_flags(request, limit, p95):
+def memory_flags(
+    request: float | None, limit: float | None, p95: float | None
+) -> list[str]:
     """The flags a container's row carries: `near limit` and `request off`. Pure."""
-    flags = []
+    flags: list[str] = []
     if p95 is None:
         return flags
     if limit and p95 > NEAR_LIMIT * limit:
@@ -243,7 +255,7 @@ def memory_flags(request, limit, p95):
     return flags
 
 
-def under_requested(request, p95):
+def under_requested(request: float, p95: float | None) -> bool:
     """Whether a memory `request` is under `UNDER_REQUEST` of its `p95`. Pure.
 
     The census in `tests/k8s/rendered_properties/_memory_property_rows.py` fails a container at a
@@ -252,7 +264,12 @@ def under_requested(request, p95):
     return p95 is not None and request < UNDER_REQUEST * p95
 
 
-def format_memory(p95_series, request_series, limit_series, show_all=False):
+def format_memory(
+    p95_series: Iterable[JsonObject],
+    request_series: Iterable[JsonObject],
+    limit_series: Iterable[JsonObject],
+    show_all: bool = False,
+) -> list[str]:
     """The memory table: a count line, then the flagged containers. Pure.
 
     A row is a container a Running pod declares a request or a limit for. Its p95 is the
@@ -286,21 +303,28 @@ def format_memory(p95_series, request_series, limit_series, show_all=False):
     return lines
 
 
-def _cores(value):
+def _cores(value: float | None) -> str:
     return "-" if value is None else f"{value:.2f}"
 
 
-def _share(value):
+def _share(value: float | None) -> str:
     return "-" if value is None else f"{value:.1%}"
 
 
-def cpu_flags(limit, p95, throttle, pod_throttled, cpu_psi, memory_psi):
+def cpu_flags(
+    limit: float | None,
+    p95: float | None,
+    throttle: float | None,
+    pod_throttled: bool,
+    cpu_psi: float | None,
+    memory_psi: float | None,
+) -> list[str]:
     """The flags a container's CPU row carries: `near limit`, `throttled`, `stalled`. Pure.
 
     `throttled` needs both the pod's alert condition (`pod_throttled`) and some throttling of
     this container, so an unthrottled sibling in the same pod is not marked.
     """
-    flags = []
+    flags: list[str] = []
     if limit and p95 is not None and p95 > NEAR_LIMIT * limit:
         flags.append("near limit")
     if pod_throttled and throttle:
@@ -311,15 +335,15 @@ def cpu_flags(limit, p95, throttle, pod_throttled, cpu_psi, memory_psi):
 
 
 def format_cpu(
-    p95_series,
-    request_series,
-    limit_series,
-    throttle_series,
-    throttled_pod_series,
-    cpu_psi_series,
-    memory_psi_series,
-    show_all=False,
-):
+    p95_series: Iterable[JsonObject],
+    request_series: Iterable[JsonObject],
+    limit_series: Iterable[JsonObject],
+    throttle_series: Iterable[JsonObject],
+    throttled_pod_series: Iterable[JsonObject],
+    cpu_psi_series: Iterable[JsonObject],
+    memory_psi_series: Iterable[JsonObject],
+    show_all: bool = False,
+) -> list[str]:
     """The CPU table: a count line, then the flagged containers, throttled and stalled first.
 
     Rows are keyed like the memory table's. The throttle and PSI columns are each the worst
@@ -330,7 +354,7 @@ def format_cpu(
     """
     throttled_pods = {
         (m.get("namespace", "?"), workload(m.get("pod", "?")))
-        for m in (s.get("metric", {}) for s in throttled_pod_series)
+        for m in map(series_labels, throttled_pod_series)
     }
     columns = [
         by_container(s)
@@ -375,27 +399,36 @@ def format_cpu(
     return lines
 
 
-def _by_pvc(series):
-    out = {}
+def _by_pvc(series: Iterable[JsonObject]) -> dict[tuple[str, str], float]:
+    out: dict[tuple[str, str], float] = {}
     for s in series:
-        m = s.get("metric", {})
-        out[(m.get("namespace", "?"), m.get("persistentvolumeclaim", "?"))] = _value(s)
+        m = series_labels(s)
+        out[(m.get("namespace", "?"), m.get("persistentvolumeclaim", "?"))] = (
+            sample_value(s)
+        )
     return out
 
 
-def days_to_full(used, capacity, growth_per_s):
+def days_to_full(
+    used: float, capacity: float, growth_per_s: float | None
+) -> float | None:
     """Days until `used` reaches `capacity` at `growth_per_s`, None when not growing. Pure."""
     if growth_per_s is None or growth_per_s <= 0:
         return None
     return (capacity - used) / growth_per_s / 86400
 
 
-def pvc_needs_attention(fill, days):
+def pvc_needs_attention(fill: float, days: float | None) -> bool:
     """Whether a PVC is over `PVC_FULL` or fills inside `PVC_HORIZON_DAYS`. Pure."""
     return fill > PVC_FULL or (days is not None and days < PVC_HORIZON_DAYS)
 
 
-def format_pvcs(used_series, capacity_series, growth_series, show_all=False):
+def format_pvcs(
+    used_series: Iterable[JsonObject],
+    capacity_series: Iterable[JsonObject],
+    growth_series: Iterable[JsonObject],
+    show_all: bool = False,
+) -> list[str]:
     """The PVC table: a count line, then the PVCs that need attention, fullest first. Pure."""
     used, capacity, growth = (
         _by_pvc(used_series),
@@ -423,7 +456,7 @@ def format_pvcs(used_series, capacity_series, growth_series, show_all=False):
     return lines
 
 
-def ingressroutes(cluster=DEFAULT_CLUSTER):
+def ingressroutes(cluster: str = DEFAULT_CLUSTER) -> list[tuple[str, str]]:
     """The live IngressRoutes as `(namespace, name)` pairs.
 
     Raises:
@@ -441,7 +474,11 @@ def ingressroutes(cluster=DEFAULT_CLUSTER):
     return routes
 
 
-def report(query=prom_query, routes=(), show_all=False):
+def report(
+    query: Query = prom_query,
+    routes: Sequence[tuple[str, str]] = (),
+    show_all: bool = False,
+) -> list[str]:
     """The four tables as lines.
 
     Args:
@@ -456,7 +493,7 @@ def report(query=prom_query, routes=(), show_all=False):
     span = query(SPAN_PROMQL)
     if not span:
         raise core.Unreadable(f"Prometheus returned no series for {SPAN_PROMQL}")
-    window_s = _value(span[0])
+    window_s = sample_value(span[0])
     lines = format_requests(query(requests_query(window_s)), routes, window_s)
     lines.append("")
     lines += format_memory(
@@ -480,7 +517,7 @@ def report(query=prom_query, routes=(), show_all=False):
     return lines
 
 
-def run_usage(ns):
+def run_usage(ns: argparse.Namespace) -> int:
     """Print the usage report; 0 once every query answered."""
     routes = ingressroutes(getattr(ns, "cluster", DEFAULT_CLUSTER))
     print("\n".join(report(routes=routes, show_all=ns.all)))

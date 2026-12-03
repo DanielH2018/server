@@ -14,6 +14,7 @@ import re
 import shlex
 import socket
 import subprocess
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import unquote
@@ -27,6 +28,7 @@ from lib.inventory_lists import LANDING_HOST, PI_HOST
 from lib.prom_duration import UNIT_SECONDS
 from lib.render_guard import load_yaml
 from lib.exit_codes import PROBE_UNREADABLE, PROBE_USAGE_ERROR
+from lib.json_types import JsonObject, JsonValue
 from lib.repo_paths import REPO
 
 from diagnostics.probe_lib.obs_api import (  # noqa: F401  (probe_lib modules read these through core)
@@ -43,7 +45,7 @@ DEFAULT_TIMEOUT = 10
 _CHICAGO = ZoneInfo("America/Chicago")
 
 
-def ha_host():
+def ha_host() -> str:
     """HA's unsuffixed .local hostname.
 
     Carries no Authelia and pointed at the same HA before AND after the cutover. Since
@@ -54,7 +56,7 @@ def ha_host():
     return f"home-assistant.local.{domain()}"
 
 
-def ha_resolve():
+def ha_resolve() -> str:
     """A curl --resolve pin for ha_host(), aimed at the MetalLB ingress VIP.
 
     Same reason as k8s_endpoint: the host shell's answer for the name is not the cluster edge.
@@ -62,11 +64,11 @@ def ha_resolve():
     return f"{ha_host()}:443:{metallb_vip()}"
 
 
-def ha_base():
+def ha_base() -> str:
     return f"https://{ha_host()}"
 
 
-def domain(group_vars_path=None):
+def domain(group_vars_path: str | Path | None = None) -> str:
     """The homelab's domain, read from inventory (plaintext, not a secret).
 
     `domain` is not a secret, so this needs no age key.
@@ -77,12 +79,12 @@ def domain(group_vars_path=None):
     return group_var("domain", group_vars_path)
 
 
-def metallb_vip():
+def metallb_vip() -> str:
     """The cluster's MetalLB ingress VIP, read from inventory (plaintext, not a secret)."""
     return group_var("k3s_metallb_ingress_vip")
 
 
-def longhorn_b2_bucket():
+def longhorn_b2_bucket() -> str:
     """The B2 bucket Longhorn's `default` BackupTarget writes to, read from inventory.
 
     The bucket name grants nothing without the B2 key pair, so reading it needs no age key.
@@ -90,7 +92,7 @@ def longhorn_b2_bucket():
     return group_var("k3s_longhorn_b2_bucket")
 
 
-def group_var(key, group_vars_path=None):
+def group_var(key: str, group_vars_path: str | Path | None = None) -> str:
     """The scalar value of top-level `key` in the inventory's group vars.
 
     Args:
@@ -106,7 +108,7 @@ def group_var(key, group_vars_path=None):
     return str(values[key])
 
 
-def pi_ssh_argv(remote, hostname=None):
+def pi_ssh_argv(remote: str, hostname: str | None = None) -> list[str]:
     """The argv that runs the shell command `remote` on daniel-pi from this host.
 
     Only `LANDING_HOST` holds a key daniel-pi accepts, so from any other host the command
@@ -126,7 +128,7 @@ def pi_ssh_argv(remote, hostname=None):
 VIA_PROXY_ENV = "HOMELAB_PROBE_VIA_PROXY"
 
 
-def k8s_endpoint(hostname):
+def k8s_endpoint(hostname: str) -> tuple[str, str | None]:
     """(base_url, curl --resolve pin) for a cluster route.
 
     This host's resolver bypasses the LAN DNS, so a `.local` name does not resolve to the cluster
@@ -143,7 +145,7 @@ def k8s_endpoint(hostname):
     return f"https://{host}", f"{host}:443:{metallb_vip()}"
 
 
-def observability_loki_ip():
+def observability_loki_ip() -> str:
     """observability's Loki ClusterIP, read from the role default that pins it (plaintext).
 
     That Loki has no IngressRoute: it publishes a `hostPort` on 127.0.0.1 of whichever node
@@ -173,7 +175,7 @@ LOKI_STORE_HELP = (
 _CLAUDE_CODE_SELECTOR_RE = re.compile(r'service_name\s*=~?\s*"claude-code"')
 
 
-def pick_loki_store(logql, requested):
+def pick_loki_store(logql: str, requested: str | None) -> tuple[str, str | None]:
     """(store, note) for a LogQL query: which Loki answers it, and a stderr line saying so.
 
     Pure. `requested` is the `--loki` value, None when unset. Only the claude-code selector
@@ -202,8 +204,10 @@ def pick_loki_store(logql, requested):
 
 
 def loki_endpoint(
-    store="homelab", k8s_endpoint=k8s_endpoint, cluster_ip=observability_loki_ip
-):
+    store: str = "homelab",
+    k8s_endpoint: Callable[[str], tuple[str, str | None]] = k8s_endpoint,
+    cluster_ip: Callable[[], str] = observability_loki_ip,
+) -> tuple[str, str | None]:
     """(base_url, curl --resolve pin) for one of the two Loki stores.
 
     `homelab` is the cluster log store (Phase D.2 KL4), behind Traefik with the VIP pin.
@@ -233,12 +237,12 @@ OBSERVABILITY_DEFAULTS_PATH = os.path.join(
 )
 
 
-def prom_endpoint():
+def prom_endpoint() -> tuple[str, str | None]:
     """The cluster prometheus's query-only IngressRoute endpoint."""
     return k8s_endpoint("prometheus")
 
 
-def age_phrase(seconds):
+def age_phrase(seconds: float) -> str:
     """`"45 min"` under two hours, `"7h"` above it. A negative age reads as zero."""
     seconds = max(0.0, seconds)
     if seconds < 2 * 3600:
@@ -246,7 +250,7 @@ def age_phrase(seconds):
     return f"{int(seconds // 3600)}h"
 
 
-def parse_duration_seconds(text):
+def parse_duration_seconds(text: str) -> float:
     """`30m` / `6h` / `2d` / `1w` -> seconds. Raises UsageError on anything else.
 
     Loki's default query window is an hour, which silently hides anything older — a backup run
@@ -259,7 +263,9 @@ def parse_duration_seconds(text):
     return int(m.group(1)) * UNIT_SECONDS[m.group(2)]
 
 
-def since_window_ns(since, until=None):
+def since_window_ns(
+    since: str | None, until: str | None = None
+) -> tuple[int | None, int | None]:
     """`--since`/`--until` -> the (start_ns, end_ns) pair Loki's query_range takes.
 
     Both are parsed as durations before now: `--since 8d --until 3d` is the window from 8 days
@@ -287,11 +293,13 @@ def since_window_ns(since, until=None):
     return int(start_s * 1e9), int(end_s * 1e9)
 
 
-def scrutiny_url(base):
+def scrutiny_url(base: str) -> str:
     return f"{base}/api/summary"
 
 
-def curl_argv(url, timeout=DEFAULT_TIMEOUT, resolve=None):
+def curl_argv(
+    url: str, timeout: float = DEFAULT_TIMEOUT, resolve: str | None = None
+) -> list[str]:
     argv = ["curl", "-sS", "--max-time", str(timeout)]
     if resolve:
         argv += ["--resolve", resolve]
@@ -299,7 +307,7 @@ def curl_argv(url, timeout=DEFAULT_TIMEOUT, resolve=None):
     return argv
 
 
-def print_dry_run(url, resolve=None):
+def print_dry_run(url: str, resolve: str | None = None) -> int:
     """Print the plain curl argv for --dry-run and return 0.
 
     The shape shared by every subcommand whose dry run is just "show the one GET this
@@ -324,12 +332,12 @@ class Unreadable(SystemExit):
         message: what could not be read, and the transport's own error.
     """
 
-    def __init__(self, message):
+    def __init__(self, message: str) -> None:
         self.message = message
         print(message, file=_sys.stderr)
         super().__init__(PROBE_UNREADABLE)
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.message
 
 
@@ -344,16 +352,18 @@ class UsageError(SystemExit):
         message: what was wrong with the argument, and the forms that are accepted.
     """
 
-    def __init__(self, message):
+    def __init__(self, message: str) -> None:
         self.message = message
         print(message, file=_sys.stderr)
         super().__init__(PROBE_USAGE_ERROR)
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.message
 
 
-def fetch(url, resolve=None, timeout=DEFAULT_TIMEOUT):
+def fetch(
+    url: str, resolve: str | None = None, timeout: float = DEFAULT_TIMEOUT
+) -> str:
     """Run the read-only curl GET and return its body.
 
     Raises:
@@ -367,7 +377,12 @@ def fetch(url, resolve=None, timeout=DEFAULT_TIMEOUT):
     return out.stdout
 
 
-def get_status(url, config_body=None, timeout=DEFAULT_TIMEOUT, resolve=None):
+def get_status(
+    url: str,
+    config_body: str | None = None,
+    timeout: float = DEFAULT_TIMEOUT,
+    resolve: str | None = None,
+) -> tuple[int, str]:
     """GET `url`, returning (http_status, body) instead of raising.
 
     For a caller that judges the status itself, such as postflight, which reports a 401 as a
@@ -413,13 +428,13 @@ class NonJsonResponse(Unreadable):
     and does.
     """
 
-    def __init__(self, url, body):
+    def __init__(self, url: str, body: str) -> None:
         self.url = url
         self.body = body
         super().__init__(f"{url} returned a non-JSON body:\n{body.strip()}")
 
 
-def parse_json(url, body):
+def parse_json(url: str, body: str) -> JsonValue:
     """`body`, fetched from `url`, parsed as JSON; raises NonJsonResponse when it is not JSON."""
     try:
         return json.loads(body)
@@ -427,12 +442,14 @@ def parse_json(url, body):
         raise NonJsonResponse(url, body) from None
 
 
-def fetch_parsed(url, resolve=None):
+def fetch_parsed(url: str, resolve: str | None = None) -> JsonValue:
     """fetch(url) parsed as JSON, raising NonJsonResponse on a body that is not JSON."""
     return parse_json(url, fetch(url, resolve=resolve))
 
 
-def fetch_json(url, resolve=None, timeout=None):
+def fetch_json(
+    url: str, resolve: str | None = None, timeout: float | None = None
+) -> tuple[JsonObject, None] | tuple[None, int]:
     """fetch(url) parsed as JSON.
 
     Returns (data, None) on success, or (None, PROBE_UNREADABLE) after printing the raw body
@@ -440,7 +457,10 @@ def fetch_json(url, resolve=None, timeout=None):
     not read, so a caller that sees no error can read `data` as a dict.
     """
     # `timeout` is forwarded only when set, so `fetch` keeps its own default.
-    body = fetch(url, resolve=resolve, **({"timeout": timeout} if timeout else {}))
+    if timeout:
+        body = fetch(url, resolve=resolve, timeout=timeout)
+    else:
+        body = fetch(url, resolve=resolve)
     try:
         data = json.loads(body)
     except json.JSONDecodeError:
@@ -451,7 +471,7 @@ def fetch_json(url, resolve=None, timeout=None):
     return data, None
 
 
-def k8s_namespace():
+def k8s_namespace() -> str:
     """The workload namespace, read from inventory (plaintext, not a secret)."""
     return group_var("k8s_namespace")
 
@@ -464,7 +484,7 @@ _AGE_KEY_ENV = (
 )
 
 
-def holds_age_key():
+def holds_age_key() -> bool:
     """Whether this user gives sops any age identity: an env source, or the default keys.txt."""
     if any(os.environ.get(name) for name in _AGE_KEY_ENV):
         return True
@@ -472,7 +492,7 @@ def holds_age_key():
     return os.path.isfile(os.path.join(config, "sops", "age", "keys.txt"))
 
 
-def sops_extract(key_name):
+def sops_extract(key_name: str) -> str:
     """Decrypt a single top-level key from the SOPS secrets file.
 
     Requires an age key, which the operator holds and the `claude` agent user does not.
@@ -552,24 +572,24 @@ _SUBSONIC_PARAM_RES = tuple(
 )
 
 
-def query_param_is_secret(name):
+def query_param_is_secret(name: str) -> bool:
     """True when a URL query parameter's name reads as credential-bearing."""
     low = unquote(str(name)).lower().replace("_", "").replace("-", "")
     return low in _SECRET_QUERY_NAMES or any(part in low for part in SECRET_NAME_PARTS)
 
 
-def redact_query_params(text):
+def redact_query_params(text: str) -> str:
     """Return `text` with the value of each credential-named URL query parameter replaced.
 
     Only the value goes, so the URL around it (host, path, the other parameters) still prints.
     """
 
-    def _sub(m):
+    def _sub(m: re.Match[str]) -> str:
         if m.group(3) and query_param_is_secret(m.group(2)):
             return f"{m.group(1)}{m.group(2)}={REDACTED}"
         return m.group(0)
 
-    def _encoded_sub(m):
+    def _encoded_sub(m: re.Match[str]) -> str:
         if m.group(4) and query_param_is_secret(m.group(2)):
             return f"{m.group(1)}{m.group(2)}{m.group(3)}{REDACTED}"
         return m.group(0)
@@ -580,7 +600,7 @@ def redact_query_params(text):
     return _ENCODED_QUERY_PARAM_RE.sub(_encoded_sub, text)
 
 
-def redact_log_secrets(text):
+def redact_log_secrets(text: str) -> str:
     """Return `text` with credential values that pods log replaced by `<redacted>`.
 
     Pure, so a test asserts what reaches stdout without stubbing the HTTP call. Operates on raw
@@ -607,7 +627,9 @@ def _rows_from_loki(data: dict) -> list[tuple[int, str]]:
     return rows
 
 
-def ha_curl_argv(url, timeout=DEFAULT_TIMEOUT, resolve=None):
+def ha_curl_argv(
+    url: str, timeout: float = DEFAULT_TIMEOUT, resolve: str | None = None
+) -> list[str]:
     """curl argv for an HA GET.
 
     The bearer header is fed via stdin (`--config -`, see ha_curl_config), so the token NEVER
@@ -619,7 +641,13 @@ def ha_curl_argv(url, timeout=DEFAULT_TIMEOUT, resolve=None):
     return argv + [url]
 
 
-def config_get(url, config_body, resolve=None, host=None, timeout=DEFAULT_TIMEOUT):
+def config_get(
+    url: str,
+    config_body: str,
+    resolve: str | None = None,
+    host: str | None = None,
+    timeout: float = DEFAULT_TIMEOUT,
+) -> str:
     """Authenticated GET whose auth header is fed via curl `--config -` stdin (never argv).
 
     `host` runs curl on that host over ssh instead of locally. The header still travels on

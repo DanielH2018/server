@@ -3,6 +3,7 @@
 Split out of probe.py, which had grown to 1349 lines across thirteen subcommands.
 """
 
+import argparse
 import json
 import re
 import socket
@@ -15,7 +16,8 @@ from diagnostics.probe_lib.core import config_get, ha_curl_argv
 from diagnostics.probe_lib.health_docker import resolve_service_ip
 from diagnostics.probe_lib.vip_placement import ready_endpoint_nodes
 
-from lib.json_types import JsonObject, JsonValue
+from lib.cli_help import ArgumentParser
+from lib.json_types import JsonObject, JsonValue, as_object_list
 from lib.kubectl import DEFAULT_CLUSTER, kubectl_json
 
 # Not via k8s_endpoint: Sonarr has no Authelia bypass for /api/*, so a Traefik GET 302s to login.
@@ -28,7 +30,7 @@ RELEASE_SEARCH_TIMEOUT = 120
 _RELEASE_PATH_RE = re.compile(r"(^|/)release(\?|$)")
 
 
-def arr_url(ip, app, path):
+def arr_url(ip: str, app: str, path: str) -> str:
     """Build an *arr API URL.
 
     Normalizes a leading `/`, an `api/` prefix, and a redundant version segment so `health`,
@@ -44,19 +46,19 @@ def arr_url(ip, app, path):
     return f"http://{ip}:{ARR_PORTS[app]}/api/{ver}/{p}"
 
 
-def default_timeout(path):
+def default_timeout(path: str) -> int:
     """curl `--max-time` for an *arr path: long for an interactive release search."""
     if _RELEASE_PATH_RE.search(path):
         return RELEASE_SEARCH_TIMEOUT
     return core.DEFAULT_TIMEOUT
 
 
-def arr_curl_config(api_key):
+def arr_curl_config(api_key: str) -> str:
     """The `curl --config -` body carrying the *arr X-Api-Key header (via stdin)."""
     return f'header = "X-Api-Key: {api_key}"\n'
 
 
-def resolve_arr_ip(app, cluster=DEFAULT_CLUSTER):
+def resolve_arr_ip(app: str, cluster: str = DEFAULT_CLUSTER) -> str:
     """Resolve the *arr app's k8s Service ClusterIP.
 
     Used instead of k8s_endpoint because sonarr/radarr/prowlarr
@@ -68,7 +70,7 @@ def resolve_arr_ip(app, cluster=DEFAULT_CLUSTER):
     return resolve_service_ip(app, cluster)
 
 
-def curl_host(app, cluster=DEFAULT_CLUSTER):
+def curl_host(app: str, cluster: str = DEFAULT_CLUSTER) -> str | None:
     """The node to run the curl on, or None to run it on this host.
 
     A host process reaches a pod on its own node from that node's cni0 gateway, which
@@ -94,7 +96,9 @@ def curl_host(app, cluster=DEFAULT_CLUSTER):
     )
     if doc is None:
         raise core.Unreadable(f"kubectl could not read {app}'s EndpointSlices")
-    nodes = ready_endpoint_nodes(doc.get("items") or [], app)
+    nodes = ready_endpoint_nodes(
+        as_object_list(doc.get("items"), "EndpointSlice items"), app
+    )
     here = socket.gethostname().split(".")[0]
     if not nodes or here in nodes:
         return None
@@ -111,7 +115,7 @@ ARR_SENSITIVE_NAME_PARTS = core.SECRET_NAME_PARTS
 REDACTED = core.REDACTED
 
 
-def _name_is_sensitive(name):
+def _name_is_sensitive(name: object) -> bool:
     """True when a field or key name reads as credential-bearing."""
     low = str(name).lower()
     return any(part in low for part in ARR_SENSITIVE_NAME_PARTS)
@@ -153,7 +157,9 @@ def redact_arr_payload(obj: JsonValue) -> JsonValue:
     return out
 
 
-def format_arr_response(body, *, as_json=False, show_secrets=False):
+def format_arr_response(
+    body: str, *, as_json: bool = False, show_secrets: bool = False
+) -> tuple[str, int]:
     """Render a response body for printing, as `(text, exit_code)`.
 
     The redaction seam: pure, so a test asserts what reaches stdout without stubbing the
@@ -171,7 +177,7 @@ def format_arr_response(body, *, as_json=False, show_secrets=False):
     return json.dumps(payload, indent=None if as_json else 2) + "\n", 0
 
 
-def run_arr(ns):
+def run_arr(ns: argparse.Namespace) -> int:
     """Read-only *arr API GET, resolved to the app's k8s Service ClusterIP.
 
     sonarr/radarr/prowlarr/lidarr run as k8s Deployments and have no Docker container to
@@ -205,7 +211,7 @@ def run_arr(ns):
     return rc
 
 
-def add_parser(sub) -> None:
+def add_parser(sub: argparse._SubParsersAction[ArgumentParser]) -> None:
     """Add `arr` to probe.py's subparsers; it lives here while cli_parser.py sits at its cap."""
     ar = sub.add_parser(
         "arr", help="read-only *arr API GET (key from SOPS, fed via stdin)"

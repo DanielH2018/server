@@ -4,7 +4,7 @@ The textfiles and journal lines are the ones daniel-box held on 2026-10-25, in t
 `host_reader.READER` returns them.
 """
 
-from types import SimpleNamespace
+import argparse
 
 
 import pytest
@@ -107,7 +107,7 @@ def test_the_dry_run_names_the_read_and_makes_none(capsys):
     def no_read(*_a, **_k):
         raise AssertionError("a dry run must not read")
 
-    ns = SimpleNamespace(since="6h", last=5, dry_run=True)
+    ns = argparse.Namespace(since="6h", last=5, dry_run=True)
     assert builder.run_builder(ns, read=no_read) == PROBE_OK
     out = capsys.readouterr().out
     assert "homelab-builder.service" in out and builder.BUILDER_PROM in out

@@ -23,7 +23,7 @@ WORKLOAD_KINDS = {
 }
 
 
-def k8s_deploy_args(service, namespace, kind="deploy"):
+def k8s_deploy_args(service: str, namespace: str, kind: str = "deploy") -> list[str]:
     """The kubectl arguments that fetch a Deployment/DaemonSet/StatefulSet as JSON.
 
     Args:
@@ -42,7 +42,9 @@ def k8s_deploy_args(service, namespace, kind="deploy"):
     ]
 
 
-def k8s_pods_args(service, namespace, selector=None):
+def k8s_pods_args(
+    service: str, namespace: str, selector: str | None = None
+) -> list[str]:
     """The kubectl arguments for a workload's pods.
 
     `selector` overrides the `app=<service>` guess — pass `pod_selector(workload)` whenever the
@@ -60,12 +62,12 @@ def k8s_pods_args(service, namespace, selector=None):
     ]
 
 
-def k8s_cronjob_args(name, namespace):
+def k8s_cronjob_args(name: str, namespace: str) -> list[str]:
     """The kubectl arguments that fetch a CronJob as JSON."""
     return ["-n", namespace, "get", "cronjob", name, "-o", "json"]
 
 
-def k8s_kustomization_args(tag):
+def k8s_kustomization_args(tag: str) -> list[str]:
     """The kubectl arguments that fetch Flux's Kustomization `<tag>` as JSON."""
     return [
         "-n",
@@ -78,7 +80,7 @@ def k8s_kustomization_args(tag):
     ]
 
 
-def k8s_jobs_args(namespace):
+def k8s_jobs_args(namespace: str) -> list[str]:
     """The kubectl arguments for every Job in a namespace, as JSON.
 
     Not filtered server-side: a CronJob's Jobs carry no label naming their owner, only an
@@ -90,7 +92,7 @@ def k8s_jobs_args(namespace):
     return ["-n", namespace, "get", "jobs", "-o", "json"]
 
 
-def k8s_job_pods_args(job_name, namespace):
+def k8s_job_pods_args(job_name: str, namespace: str) -> list[str]:
     """The kubectl arguments for one Job's pods, as JSON.
 
     `batch.kubernetes.io/job-name`, not the deprecated bare `job-name`: if the
@@ -108,7 +110,7 @@ def k8s_job_pods_args(job_name, namespace):
     ]
 
 
-def pod_selector(workload):
+def pod_selector(workload: dict | None) -> str:
     """The `-l` expression matching a workload's OWN pods, read from its pod template labels.
 
     Not `app=<name>`. pihole-2's Deployment selects `app: pihole`, so `app=pihole-2` matched no

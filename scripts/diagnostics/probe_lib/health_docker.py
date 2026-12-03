@@ -10,6 +10,8 @@ is a block tag or a typo and is the only absence the notifier may skip. Read tha
 before rewording either message.
 """
 
+from pathlib import Path
+
 # Use `core.<name>` for anything tests monkeypatch: a `from core import` binds a snapshot the patch
 # never reaches.
 from diagnostics.probe_lib import core
@@ -19,7 +21,7 @@ from lib.inventory_lists import PI_HOST, PI_HOST_VARS, pi_entries_in
 from lib.kubectl import DEFAULT_CLUSTER, kubectl
 
 
-def inspect_argv(container):
+def inspect_argv(container: str) -> list[str]:
     return ["docker", "inspect", container]
 
 
@@ -33,7 +35,7 @@ def inspect_argv(container):
 # The module NAME is what misleads a reader here, not the grouping. Enforced by
 # test_probe_health.py::
 # test_health_kubectl_imports_nothing_so_its_argv_shapes_need_no_cluster.
-def k8s_service_ip_args(service, namespace):
+def k8s_service_ip_args(service: str, namespace: str) -> list[str]:
     """The kubectl arguments for a Service's ClusterIP.
 
     For apps (arr) that must be reached directly rather than through k8s_endpoint.
@@ -60,7 +62,9 @@ def k8s_service_ip_args(service, namespace):
 # is about one interval, and a probe that has actually failed leaves a non-zero FailingStreak,
 # which still fails here. An `unhealthy` container and a `starting` one with a failing streak
 # are unaffected.
-def format_health(data, container, declared=False):
+def format_health(
+    data: list[dict] | None, container: str, declared: bool = False
+) -> tuple[str, int]:
     """Summarize a container's state + healthcheck from `docker inspect` output.
 
     Pure: takes the parsed JSON list and returns (text, exit_code). exit_code is 0
@@ -116,7 +120,7 @@ def format_health(data, container, declared=False):
     )
 
 
-def resolve_service_ip(name, cluster=DEFAULT_CLUSTER):
+def resolve_service_ip(name: str, cluster: str = DEFAULT_CLUSTER) -> str:
     """A workload's k8s Service ClusterIP.
 
     The k8s replacement for `docker inspect`ing a container's bridge IP. A ClusterIP is
@@ -137,7 +141,7 @@ def resolve_service_ip(name, cluster=DEFAULT_CLUSTER):
     return ip
 
 
-def declared_on_pi(container, host_vars=None):
+def declared_on_pi(container: str, host_vars: Path | None = None) -> bool:
     """Does daniel-pi's inventory declare a Docker service by this name?
 
     The Pi is the only Docker host left, so its `compose_services` is the whole population an

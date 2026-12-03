@@ -29,6 +29,20 @@ def as_list(value: JsonValue, what: str) -> list[JsonValue]:
     return value
 
 
+def object_or_empty(value: JsonValue) -> JsonObject:
+    """``value`` when it is a JSON object, else an empty one.
+
+    For a ``.get`` chain over a document whose levels may be absent or null: a missing level
+    reads as empty instead of raising.
+    """
+    return value if isinstance(value, dict) else {}
+
+
+def text_or(value: JsonValue, default: str = "") -> str:
+    """``value`` when it is a JSON string, else ``default``."""
+    return value if isinstance(value, str) else default
+
+
 def as_object_list(value: JsonValue, what: str) -> list[JsonObject]:
     """``value`` as a JSON array of objects, or ``ValueError`` naming ``what``.
 

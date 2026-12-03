@@ -26,6 +26,7 @@ Run: imported only, by `landing_blockers.py`.
 
 import json
 import re
+import subprocess
 from collections.abc import Callable
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -210,7 +211,9 @@ def reconcile_disabled_objects(items: list[dict]) -> list[dict]:
     ]
 
 
-def _reconcile_disabled(kubectl=_kubectl.kubectl) -> list[dict]:
+def _reconcile_disabled(
+    kubectl: Callable[..., subprocess.CompletedProcess[str]] = _kubectl.kubectl,
+) -> list[dict]:
     found: list[dict] = []
     for namespace, members in RECONCILE_MEMBERS.items():
         proc = kubectl(

@@ -11,10 +11,13 @@ Every function takes the role's directory, so a test hands it a fixture role and
 nothing.
 """
 
+from collections.abc import Collection, Iterable
+from pathlib import Path
+
 VENDORED_SUBDIRS = ("upstream", "patches")
 
 
-def vendored_files(role_dir):
+def vendored_files(role_dir: Path) -> list[Path]:
     """Every `*.yaml`/`*.yml` under `role_dir`'s vendored subdirectories, upstream first."""
     return [
         path
@@ -23,7 +26,9 @@ def vendored_files(role_dir):
     ]
 
 
-def vendored_targets(role_dir, default_namespace, kinds):
+def vendored_targets(
+    role_dir: Path, default_namespace: str, kinds: Collection[str]
+) -> set[tuple[str, str, str | None]]:
     """{(namespace, kind, name)} for every doc of `kinds` the role's upstream files declare.
 
     An upstream object takes its own namespace, or `default_namespace` when it names none. A
@@ -67,7 +72,7 @@ def vendored_targets(role_dir, default_namespace, kinds):
     return {(namespace, kind, name) for (kind, name), namespace in found.items()}
 
 
-def _only_crds(files):
+def _only_crds(files: Iterable[Path]) -> bool:
     """True when every document in `files` is a CustomResourceDefinition."""
     from lib import yaml_fast
 
@@ -80,7 +85,9 @@ def _only_crds(files):
     return bool(docs) and all(d.get("kind") == "CustomResourceDefinition" for d in docs)
 
 
-def require_a_vendored_workload(role_dir, workload_targets):
+def require_a_vendored_workload(
+    role_dir: Path, workload_targets: Collection[object]
+) -> None:
     """Raise when `role_dir` ships vendored files and `workload_targets` is empty.
 
     A vendored role exists to run an upstream workload, such as MetalLB's speaker or

@@ -6,7 +6,7 @@ credential-handling that keeps it safe to run, and the Class C budget projection
 """
 
 import json
-from types import SimpleNamespace
+import subprocess
 
 import pytest
 
@@ -180,7 +180,9 @@ def test_parse_backup_budget_prices_a_prune_by_directories_not_blocks():
 
 def test_format_backup_budget_flags_a_shard_over_the_daily_cap():
     over = longhorn_budget.B2_CLASS_C_DAILY_CAP - longhorn_budget.B2_BUDGET_RESERVE + 1
-    vols = {"pvc-big": {"prune": over, "blocks": 9000, "backups": 4}}
+    vols: dict[str, longhorn_budget.VolumeBudget] = {
+        "pvc-big": {"prune": over, "blocks": 9000, "backups": 4}
+    }
     text, code = longhorn_budget.format_backup_budget(
         vols, {"pvc-big": "weekly-backup-d2"}
     )
@@ -191,7 +193,9 @@ def test_format_backup_budget_flags_a_shard_over_the_daily_cap():
 def test_format_backup_budget_flags_a_b2_volume_left_on_the_daily_tier():
     """A PVC provisioned from the longhorn StorageClass lands in `default` until a deploy
     reconciles its label, which on B2 means a prune every night against a weekly budget."""
-    vols = {"pvc-new": {"prune": 300, "blocks": 200, "backups": 4}}
+    vols: dict[str, longhorn_budget.VolumeBudget] = {
+        "pvc-new": {"prune": 300, "blocks": 200, "backups": 4}
+    }
     text, code = longhorn_budget.format_backup_budget(vols, {"pvc-new": "default"})
     assert code == 1
     assert "ON THE DAILY TIER AND ON B2" in text and "pvc-new" in text
@@ -200,7 +204,9 @@ def test_format_backup_budget_flags_a_b2_volume_left_on_the_daily_tier():
 def test_a_daily_volume_whose_target_is_r2_is_stranded_on_b2_not_over_budget_is_clean():
     """A volume backed up to B2 before its first reconcile moved it to R2 keeps that backup on
     B2, but its nightly prune runs on R2, so B2 is charged nothing for it."""
-    vols = {"pvc-vault": {"prune": 12, "blocks": 6, "backups": 1}}
+    vols: dict[str, longhorn_budget.VolumeBudget] = {
+        "pvc-vault": {"prune": 12, "blocks": 6, "backups": 1}
+    }
     text, code = longhorn_budget.format_backup_budget(
         vols, {"pvc-vault": "default"}, targets={"pvc-vault": "r2"}
     )
@@ -214,7 +220,9 @@ def test_a_daily_volume_with_no_named_off_b2_target_is_still_charged_is_flagged(
     targets,
 ):
     """An unreadable or blank target proves nothing, so it must not turn the check green."""
-    vols = {"pvc-new": {"prune": 300, "blocks": 200, "backups": 4}}
+    vols: dict[str, longhorn_budget.VolumeBudget] = {
+        "pvc-new": {"prune": 300, "blocks": 200, "backups": 4}
+    }
     text, code = longhorn_budget.format_backup_budget(
         vols, {"pvc-new": "default"}, targets=targets
     )
@@ -230,7 +238,9 @@ def test_stranded_counts_backups_the_current_tier_does_not_own():
     backups - retain)` under-reports the live cluster by 4.7x (7 against a true 33) on the
     number an operator reads before deciding what to delete.
     """
-    vols = {"pvc-moved": {"prune": 10, "blocks": 100, "backups": 5}}
+    vols: dict[str, longhorn_budget.VolumeBudget] = {
+        "pvc-moved": {"prune": 10, "blocks": 100, "backups": 5}
+    }
     owners = {"pvc-moved": {"daily-backup": 4, "weekly-backup-d2": 1}}
     text, _ = longhorn_budget.format_backup_budget(
         vols, {"pvc-moved": "weekly-backup-d2"}, owners=owners
@@ -240,7 +250,9 @@ def test_stranded_counts_backups_the_current_tier_does_not_own():
 
 def test_backups_the_current_tier_owns_are_not_stranded_even_past_retain():
     """The owning job prunes them on its next run, so they are queued, not abandoned."""
-    vols = {"pvc-busy": {"prune": 10, "blocks": 100, "backups": 5}}
+    vols: dict[str, longhorn_budget.VolumeBudget] = {
+        "pvc-busy": {"prune": 10, "blocks": 100, "backups": 5}
+    }
     owners = {"pvc-busy": {"weekly-backup-d2": 5}}
     text, _ = longhorn_budget.format_backup_budget(
         vols, {"pvc-busy": "weekly-backup-d2"}, owners=owners
@@ -250,7 +262,9 @@ def test_backups_the_current_tier_owns_are_not_stranded_even_past_retain():
 
 def test_stranded_falls_back_to_zero_without_ownership_data():
     """No owners map means nothing is PROVEN stranded — never guess high and prompt a delete."""
-    vols = {"pvc-x": {"prune": 10, "blocks": 100, "backups": 5}}
+    vols: dict[str, longhorn_budget.VolumeBudget] = {
+        "pvc-x": {"prune": 10, "blocks": 100, "backups": 5}
+    }
     text, _ = longhorn_budget.format_backup_budget(vols, {"pvc-x": "weekly-backup-d2"})
     assert "stranded" not in text, text
 
@@ -266,7 +280,9 @@ def test_format_backup_budget_reports_stranded_backups_not_pending_deletes():
     stranded, when the answer depends entirely on who owns them. Here the d5 job owns 2, so the
     other 9 are the strays.
     """
-    vols = {"pvc-a": {"prune": 100, "blocks": 50, "backups": 11}}
+    vols: dict[str, longhorn_budget.VolumeBudget] = {
+        "pvc-a": {"prune": 100, "blocks": 50, "backups": 11}
+    }
     owners = {"pvc-a": {"daily-backup": 9, "weekly-backup-d5": 2}}
     text, code = longhorn_budget.format_backup_budget(
         vols, {"pvc-a": "weekly-backup-d5"}, owners=owners
@@ -278,21 +294,24 @@ def test_format_backup_budget_reports_stranded_backups_not_pending_deletes():
 def test_format_backup_budget_does_not_charge_a_day_for_an_unscheduled_volume():
     """A volume with no recurring job never runs a backup and so never prunes — charging its
     blocks to a shard would read as an over-budget day that cannot actually happen."""
-    vols = {"pvc-idle": {"prune": 99999, "blocks": 9000, "backups": 3}}
+    vols: dict[str, longhorn_budget.VolumeBudget] = {
+        "pvc-idle": {"prune": 99999, "blocks": 9000, "backups": 3}
+    }
     text, code = longhorn_budget.format_backup_budget(vols, {"pvc-idle": "no-backup"})
     assert code == 0
     assert "never pruned" in text and "pvc-idle" in text
 
 
 def _shard_run(labels):
-    class Result:
-        returncode = 0
-        stdout = json.dumps(
+    result = subprocess.CompletedProcess(
+        [],
+        0,
+        stdout=json.dumps(
             {"items": [{"metadata": {"name": "pvc-a", "labels": labels}}]}
-        )
-        stderr = ""
-
-    return lambda *args: Result()
+        ),
+        stderr="",
+    )
+    return lambda *args: result
 
 
 def test_volume_shard_labels_reads_the_recurring_job_group():
@@ -318,7 +337,7 @@ def test_volume_shard_labels_reads_only_the_exact_label_group():
 
 
 def _target_run(returncode, stdout):
-    result = SimpleNamespace(returncode=returncode, stdout=stdout, stderr="")
+    result = subprocess.CompletedProcess([], returncode, stdout=stdout, stderr="")
     return lambda *args: result
 
 

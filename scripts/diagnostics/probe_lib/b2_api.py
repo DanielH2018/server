@@ -10,9 +10,11 @@ longhorn.py keeps the `b2-longhorn` and `b2-budget` subcommands that drive this.
 reads the live Volume/Backup/PV objects.
 """
 
+from collections.abc import Iterable, Mapping
+
 from diagnostics.probe_lib.core import DEFAULT_TIMEOUT, Unreadable
 
-from lib.b2 import B2Error, B2Session, http_json
+from lib.b2 import B2Error, B2Session, Transport, http_json
 
 LONGHORN_PREFIX = "longhorn"
 
@@ -20,13 +22,13 @@ LONGHORN_PREFIX = "longhorn"
 # DECIDED: b2_list_file_names is never a billable-bytes source; it sums current objects and
 # under-reports what the cap measures. docs/monitoring/observability/observability-dashboards.md has the trap.
 def b2_longhorn_lines(
-    key_id,
-    app_key,
-    bucket,
-    prefix=LONGHORN_PREFIX,
-    _transport=http_json,
-    _stats=None,
-):
+    key_id: str,
+    app_key: str,
+    bucket: str,
+    prefix: str = LONGHORN_PREFIX,
+    _transport: Transport = http_json,
+    _stats: dict[str, int] | None = None,
+) -> list[str]:
     """List the Longhorn prefix, returning `path;size` lines.
 
     The shape is rclone's `lsf --format ps --separator ;` verbatim, and the paths are made
@@ -62,7 +64,7 @@ def b2_longhorn_lines(
     return lines
 
 
-def parse_longhorn_listing(lines):
+def parse_longhorn_listing(lines: Iterable[str]) -> dict[str, dict[str, int]]:
     """Aggregate `rclone lsf --format ps` output per Longhorn volume.
 
     Longhorn lays a backup out as
@@ -99,7 +101,9 @@ def parse_longhorn_listing(lines):
     return vols
 
 
-def format_longhorn_summary(vols):
+def format_longhorn_summary(
+    vols: Mapping[str, Mapping[str, int]],
+) -> tuple[str, int]:
     """Render the per-volume table; non-zero exit if any volume has metadata but no data."""
     if not vols:
         return "no Longhorn backup objects found under the prefix", 1

@@ -368,7 +368,9 @@ def _budget_report(shards):
     """What `probe.py b2-budget` prints for one volume in `shards`, split as journald splits it."""
     from diagnostics.probe_lib import longhorn_budget
 
-    vols = {"pvc-a": {"prune": 40, "blocks": 20, "backups": 3}}
+    vols: dict[str, longhorn_budget.VolumeBudget] = {
+        "pvc-a": {"prune": 40, "blocks": 20, "backups": 3}
+    }
     return longhorn_budget.format_backup_budget(vols, shards)[0].splitlines()
 
 

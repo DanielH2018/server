@@ -10,7 +10,9 @@ from rendered manifests, so "no CronJob in this namespace" must NOT read as a sk
 """
 
 import re
+from collections.abc import Container, Iterable, Mapping
 from dataclasses import dataclass
+from datetime import datetime
 
 
 from diagnostics.probe_lib.health_rollout import seconds_since
@@ -52,7 +54,7 @@ class FluxRevision:
     applied_at: str | None = None
 
 
-def _is_owned_by(job, cronjob_name):
+def _is_owned_by(job: Mapping, cronjob_name: str) -> bool:
     """True when a controller `ownerReferences` entry on `job` names `cronjob_name`."""
     return any(
         ref.get("kind") == "CronJob"
@@ -62,7 +64,7 @@ def _is_owned_by(job, cronjob_name):
     )
 
 
-def _is_flux_gate_job(job, cronjob_name):
+def _is_flux_gate_job(job: Mapping, cronjob_name: str) -> bool:
     """True when `job` is the gate Job a `-verify` Kustomization applied for `cronjob_name`."""
     meta = job.get("metadata") or {}
     prefix = f"{cronjob_name}{_GATE_INFIX}"
@@ -73,7 +75,7 @@ def _is_flux_gate_job(job, cronjob_name):
     return applier.endswith("-verify")
 
 
-def latest_owned_job(jobs_doc, cronjob_name):
+def latest_owned_job(jobs_doc: Mapping | None, cronjob_name: str) -> Mapping | None:
     """The most recently created Job run for `cronjob_name`, or None if it has none.
 
     Three ways a Job can exist for a CronJob, and this covers all three:
@@ -96,7 +98,9 @@ def latest_owned_job(jobs_doc, cronjob_name):
     )
 
 
-def flux_revision(kustomization, jobs_doc, cronjob_name):
+def flux_revision(
+    kustomization: Mapping | None, jobs_doc: Mapping | None, cronjob_name: str
+) -> FluxRevision:
     """The `FluxRevision` of `cronjob_name` for a Flux-owned role.
 
     Args:
@@ -119,7 +123,7 @@ def flux_revision(kustomization, jobs_doc, cronjob_name):
     return FluxRevision(digest8, None, applied_at)
 
 
-def revision_applied_at(kustomization):
+def revision_applied_at(kustomization: Mapping | None) -> str | None:
     """When Flux first applied the revision Kustomization `kustomization` applies now, or None.
 
     kustomize-controller keeps one `status.history` entry per applied content digest, and the
@@ -137,7 +141,9 @@ def revision_applied_at(kustomization):
     return None
 
 
-def _flux_revision_failure(name, job_name, revision):
+def _flux_revision_failure(
+    name: str, job_name: str, revision: FluxRevision
+) -> str | None:
     """The failure text when `revision` has no gate Job of its own, else None."""
     if revision.digest8 is None:
         return (
@@ -154,7 +160,7 @@ def _flux_revision_failure(name, job_name, revision):
     return None
 
 
-def _job_outcome(job):
+def _job_outcome(job: Mapping | None) -> str:
     """'succeeded', 'failed' or 'running' for a Job, read from its status.
 
     `status.conditions` is the documented source (`Complete`/`Failed`, each true once
@@ -183,7 +189,7 @@ _WEEKLY_SCHEDULE = re.compile(r"^\s*\d+\s+\d+\s+\*\s+\*\s+[0-6]\s*$")
 CRONJOB_STALE_MULTIPLIER = 2
 
 
-def _schedule_interval_seconds(schedule):
+def _schedule_interval_seconds(schedule: str | None) -> int | None:
     """Seconds between firings for a daily or weekly CronJob `schedule`, or None if neither."""
     if not schedule:
         return None
@@ -194,7 +200,9 @@ def _schedule_interval_seconds(schedule):
     return None
 
 
-def declared_suspended(docs, default_namespace):
+def declared_suspended(
+    docs: Iterable[Mapping], default_namespace: str
+) -> frozenset[str]:
     """`namespace/name` of each CronJob among `docs` whose rendered spec sets `suspend: true`.
 
     The intent half of the suspend check: a role's manifest says a CronJob ships suspended on
@@ -214,7 +222,9 @@ SCHEDULE_GATE = "homelab/gate"
 SCHEDULE_GATE_VALUE = "schedule"
 
 
-def declared_schedule_gated(docs, default_namespace):
+def declared_schedule_gated(
+    docs: Iterable[Mapping], default_namespace: str
+) -> frozenset[str]:
     """`namespace/name` of each CronJob among `docs` whose rendered metadata sets `SCHEDULE_GATE`."""
     return frozenset(
         f"{(doc.get('metadata') or {}).get('namespace') or default_namespace}/"
@@ -226,7 +236,14 @@ def declared_schedule_gated(docs, default_namespace):
     )
 
 
-def format_schedule_gated(name, cronjob, latest_job, pods, revision, now):
+def format_schedule_gated(
+    name: str,
+    cronjob: Mapping | None,
+    latest_job: Mapping | None,
+    pods: Mapping | None,
+    revision: FluxRevision | None,
+    now: datetime,
+) -> tuple[str, int]:
     """(text, exit code) for a Flux-owned CronJob whose schedule is its gate.
 
     No gate Job carries the revision, so `_flux_revision_failure` would fail it for good. The
@@ -272,7 +289,9 @@ def format_schedule_gated(name, cronjob, latest_job, pods, revision, now):
     )
 
 
-def format_suspended(name, cronjob, declared):
+def format_suspended(
+    name: str, cronjob: Mapping | None, declared: Container[str]
+) -> tuple[str, int] | None:
     """(text, exit code) for a live-suspended CronJob, or None when it is not suspended.
 
     A suspended CronJob fires no Job, so the gate has no run to read and would fail it as "no
@@ -295,7 +314,14 @@ def format_suspended(name, cronjob, declared):
     )
 
 
-def format_cronjob_health(name, cronjob, latest_job, pods, deploy_applied_at, now):
+def format_cronjob_health(
+    name: str,
+    cronjob: Mapping | None,
+    latest_job: Mapping | None,
+    pods: Mapping | None,
+    deploy_applied_at: FluxRevision | str | None,
+    now: datetime,
+) -> tuple[str, int]:
     """(text, exit code) for one CronJob-only workload's post-deploy verification.
 
     The CronJob analog of format_k8s_health: a Deployment role is gated on `rollout status`

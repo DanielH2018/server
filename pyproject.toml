@@ -350,7 +350,7 @@ select = [
 "**/conftest.py" = ["D205", "D209", "ARG001", "ARG002", "ANN001", "ANN201", "ANN202", "ANN204"]
 
 # The directories the typing pass has not reached yet.
-"!scripts/{deploy_tools,dev}/**" = ["ANN001", "ANN201", "ANN202", "ANN204"]
+"!scripts/{deploy_tools,dev,diagnostics}/**" = ["ANN001", "ANN201", "ANN202", "ANN204"]
 
 [tool.ruff.lint.pyflakes]
 # Modules imported only to put an out-of-tree directory on `sys.path`; each docstring says which.

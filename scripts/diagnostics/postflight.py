@@ -25,6 +25,7 @@ from diagnostics.probe_lib import arr
 from diagnostics.probe_lib import health_docker
 from diagnostics.probe_lib import ha
 from lib.cli_help import ArgumentParser
+from lib.json_types import JsonValue
 from lib import k8s_roles
 from lib.kubectl import cluster_for_host
 
@@ -35,7 +36,7 @@ class Skip(Exception):
     """This host doesn't run the service, so the README item doesn't apply to it."""
 
 
-def host_cluster():
+def host_cluster() -> str:
     """The cluster this host is a node of, named for every kubectl read below.
 
     Derived from the hostname rather than taken as a flag: postflight is a host script, so the
@@ -56,7 +57,7 @@ def host_cluster():
     return cluster
 
 
-def service_ip(name):
+def service_ip(name: str) -> str:
     """The workload's k8s Service ClusterIP, or Skip if there is no Service to read."""
     try:
         return health_docker.resolve_service_ip(name, host_cluster())
@@ -64,7 +65,7 @@ def service_ip(name):
         raise Skip(str(exc)) from exc
 
 
-def secret(name):
+def secret(name: str) -> tuple[str, str]:
     try:
         value = core.sops_extract(name)
     except SystemExit as exc:
@@ -72,7 +73,7 @@ def secret(name):
     return value, ""
 
 
-def route_host(service):
+def route_host(service: str) -> str:
     """`service`'s Traefik route hostname, read from containers_list.
 
     NOT the service name. Authelia answers on `auth` — that name is the OIDC issuer Jellyfin's
@@ -84,7 +85,9 @@ def route_host(service):
     return entry.get("hostname") or service
 
 
-def get_via_service(service, path, port, header=None):
+def get_via_service(
+    service: str, path: str, port: int, header: str | None = None
+) -> tuple[int, str]:
     """GET `path` on `service`, ClusterIP first and its Traefik route as the fallback.
 
     The ClusterIP is one hop with no TLS and no edge, so it stays the fast path. It only answers
@@ -107,7 +110,7 @@ def get_via_service(service, path, port, header=None):
     return core.get_status(f"{base}{path}", header, resolve=pin)
 
 
-def _forward_auth_intercepted(app, status):
+def _forward_auth_intercepted(app: str, status: int) -> tuple[str, str]:
     """A 3xx from the route is Authelia, not the app — so it says nothing about the credential.
 
     A gated route puts the forward-auth middleware ahead of the backend, and the
@@ -130,7 +133,7 @@ def _forward_auth_intercepted(app, status):
 # §9.1: the alert plane, read through Prometheus.
 
 
-def _cluster_prom_query(promql):
+def _cluster_prom_query(promql: str) -> tuple[int, str]:
     """Query the cluster Prometheus through its LAN query route.
 
     VIP-pinned — this host's resolver bypasses the LAN DNS, so the name alone does not reach
@@ -140,7 +143,7 @@ def _cluster_prom_query(promql):
     return core.get_status(core.prom_query_url(base, promql), resolve=pin)
 
 
-def _instant(promql):
+def _instant(promql: str) -> list[JsonValue] | str:
     """The result vector of `promql`, or a string saying why the query failed."""
     status, body = _cluster_prom_query(promql)
     if status != 200:
@@ -148,7 +151,7 @@ def _instant(promql):
     return json.loads(body).get("data", {}).get("result", [])
 
 
-def check_alert_plane():
+def check_alert_plane() -> tuple[str, str]:
     """§9.1 — Prometheus scrapes Alertmanager, and rule evaluation fires the Watchdog.
 
     An empty `ALERTS` is what a healthy estate and a dead rule evaluator both return, so the
@@ -178,7 +181,7 @@ def check_alert_plane():
 # 401s.
 
 
-def _unreachable(app, detail):
+def _unreachable(app: str, detail: str) -> tuple[str, str]:
     """A ClusterIP that does not answer the host is a placement fact, not a bad credential.
 
     `core.get_status()` returns status 0 when curl itself failed. Reporting that as "the key doesn't
@@ -202,7 +205,7 @@ ARR_MONITORED_PATH = {
 }
 
 
-def check_arr_key(app):
+def check_arr_key(app: str) -> tuple[str, str]:
     """§9.3 — verify ``app``'s SOPS-held API key authenticates against its own instance.
 
     Args:
@@ -227,7 +230,7 @@ def check_arr_key(app):
     return FAIL, f"HTTP {status} — {app}_api_key doesn't match the app's own key"
 
 
-def check_jellyfin_key():
+def check_jellyfin_key() -> tuple[str, str]:
     """§9.3 — verify the SOPS-held ``jellyfin_api_key`` authenticates against Jellyfin."""
     key, err = secret("jellyfin_api_key")
     if not key:
@@ -258,7 +261,7 @@ HA_TOKENS = [
 ]
 
 
-def check_ha_token(name):
+def check_ha_token(name: str) -> tuple[str, str]:
     """§9.4 — verify one Home Assistant long-lived token still authenticates.
 
     Args:
@@ -278,7 +281,7 @@ def check_ha_token(name):
 # The role asserts the OIDC material exists, not that the running instance came up with it.
 
 
-def check_authelia():
+def check_authelia() -> tuple[str, str]:
     """§9.5 — verify Authelia is serving and its OIDC secrets are present.
 
     The OIDC material is read from SOPS first, so it is still checked even when the network
@@ -330,7 +333,7 @@ CHECKS = [
 ]
 
 
-def build_parser():
+def build_parser() -> ArgumentParser:
     """The parser that makes `--help` free.
 
     No arguments beyond the implicit `-h/--help`: the no-argument invocation is the whole
@@ -346,7 +349,7 @@ def build_parser():
     )
 
 
-def main(argv=None):
+def main(argv: list[str] | None = None) -> int:
     """Run every §9 check, print a line for each FAIL or SKIP, and exit non-zero on any FAIL.
 
     An OK check prints no line of its own; the closing line counts it.
