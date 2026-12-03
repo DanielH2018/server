@@ -71,7 +71,6 @@ _DROP = re.compile(r"^\s*drop:\s*$")
 # is read instead.
 FALLBACK_TEMPLATES = frozenset(
     {
-        "k8s/roles/image-builder/templates/build-job.yaml.j2",
         "k8s/roles/image-builder/templates/context-configmap.yaml.j2",
         "k8s/roles/airflow/templates/airflow-env.yaml.j2",
         "k8s/roles/pihole/templates/pihole-deployment.yaml.j2",

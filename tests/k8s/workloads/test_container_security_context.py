@@ -32,11 +32,7 @@ _PRIVILEGED = {
 
 # Roles this guard's corpus does not contain.
 _UNCOVERED_ROLES = {
-    # Builds images in-cluster; its Job carries reasoned Unconfined seccomp/AppArmor for
-    # rootless BuildKit (build-job.yaml.j2). That reason covers only the two profiles, where
-    # exemption here also waives uid, privileged, capabilities.add, hostPath and host
-    # namespaces — so per the contract above it has its own test:
-    # test_image_builder_security_context.py owns those.
+    # Only a build-context ConfigMap (context-configmap.yaml.j2); starts no container.
     "image-builder",
     # No manifest templates — each resolves a fact or drives kubectl/the Longhorn API directly.
     "volume-snapshot",

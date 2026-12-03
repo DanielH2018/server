@@ -97,6 +97,8 @@ _POD_RESOURCES_LITERAL = re.compile(
 )
 _POD_RESOURCES_CALL = "{{ container_resources("
 
+_DOTTED_DATA_JSONPATH = re.compile(r"jsonpath=['\"]?\{\.data\.[^}]*\\\.")
+
 ROWS = (
     Census(
         name="no-role-ships-a-pytest-file",
@@ -344,7 +346,6 @@ ROWS = (
         must_find=frozenset(
             {
                 "k8s/roles/bento-pdf/templates/deployment.yaml.j2",
-                "k8s/roles/image-builder/templates/build-job.yaml.j2",
             }
         ),
     ),
@@ -377,6 +378,41 @@ ROWS = (
             ),
         ),
         must_find=frozenset({"k8s/roles/home-assistant/files/automations/alerts.yaml"}),
+    ),
+    Census(
+        name="no-script-reads-a-dotted-secret-key-by-jsonpath",
+        reason=(
+            "`kubectl get secret -o jsonpath={.data.users_database\\.yml}` does not error on a "
+            "key whose name contains a dot: it prints nothing and exits 0. Authelia's read-back "
+            "guard used that form, so it saw no existing hash on every run, regenerated the "
+            "argon2 hash with a fresh salt, rewrote the Secret and rolled the pod. Fetch "
+            "{.data} and index the map instead, where a missing key is visible."
+        ),
+        files=lambda: tracked(
+            "k8s/roles/*/templates/*",
+            "k8s/roles/*/files/*",
+            "hosts/components/*/templates/*",
+            "hosts/components/*/files/*",
+        ),
+        offence=lambda s: [
+            f"line {n} reads a dotted .data key through jsonpath"
+            for n, code in _code(s)
+            if _DOTTED_DATA_JSONPATH.search(code)
+        ],
+        red=(
+            Subject(
+                "a.sh",
+                "kubectl get secret x -o jsonpath='{.data.users_database\\.yml}'\n",
+            ),
+        ),
+        green=(
+            Subject("a.sh", "kubectl get svc x -o jsonpath='{.spec.clusterIP}'\n"),
+            Subject("b.sh", "# kubectl get secret x -o jsonpath='{.data.a\\.b}'\n"),
+        ),
+        min_matches=500,
+        must_find=frozenset(
+            {"k8s/roles/longhorn-restore-drill/templates/longhorn-restore-drill.sh.j2"}
+        ),
     ),
     HOST_SCRIPT_WRITES,
     K8S_ROLES_ARE_REACHABLE,

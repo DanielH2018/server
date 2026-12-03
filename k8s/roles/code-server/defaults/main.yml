@@ -163,10 +163,6 @@ image_builder_builds:
     # The one file the Dockerfile COPYs (flat — ConfigMap keys cannot contain '/').
     image_builder_context:
       "{{ role_file('files/extensions.sh') }}": extensions.sh
-    # The build Job's `activeDeadlineSeconds`: exceeding it kills the build. A cold build is
-    # dominated by upstream CDN time.
-    # Lower it only after a cold build measured well under the new figure.
-    image_builder_timeout: 3600
 
 manifests_rollout: code-server
 
