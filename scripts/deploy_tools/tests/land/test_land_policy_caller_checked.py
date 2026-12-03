@@ -51,3 +51,23 @@ def test_a_required_approval_that_is_missing_is_refused(
         _arm(landing, fakes, require_approval=True, approver=approver)
     assert "needs the operator's approval" in exc.value.error
     assert names in exc.value.error
+
+
+@pytest.mark.parametrize(
+    "reviews, approver, cause",
+    [([], APPROVER, "needs-approval"), ([_review("APPROVED")], "", "")],
+    ids=["the approver has not approved", "no approver is set"],
+)
+def test_only_an_approval_the_approver_withholds_is_recorded_as_needs_approval(
+    landing, reviews, approver, cause
+):
+    ln, _ = landing(
+        _fakes(pr_reviews=reviews),
+        arm_merge=True,
+        await_merge=True,
+        require_approval=True,
+        approver=approver,
+    )
+    with pytest.raises(Outcome):
+        merge.arm_merge(ln)
+    assert ln.ledger.cause == cause
