@@ -3,7 +3,9 @@
 It reads every PR's newest landing record on both landing hosts, through
 `probe.py landing-verdicts`' own `gather`, and counts the distinct PRs whose final verdict in the
 window was each failing verdict. A verdict that several PRs end on points at the pipeline, not
-at one PR, so it is cited at its member of `land_lib/outcome.py:Verdict`.
+at one PR, so it is cited at its member of `land_lib/outcome.py:Verdict`. A landing whose
+recorded cause says it ended on the PR or on a hold, rather than on the pipeline, is not
+counted (`NOT_FAILURE_CAUSES`).
 """
 
 import re
@@ -31,6 +33,14 @@ NOT_FAILURES = frozenset(
         outcome.Verdict.PR_CI_RED,
     }
 )
+# DECIDED: a held promotion is not counted. One DEPLOY_HOLD ends every PR merged while it
+# stands, so one hold read as five failures in a week, and the failure that set it (a soak, a
+# reconcile) is counted on its own landing. A refusal for a missing approval or a closed PR
+# describes the PR, like MERGE_CONFLICT above.
+NOT_FAILURE_CAUSES = outcome.PROMOTION_CAUSES | {
+    outcome.Cause.NEEDS_APPROVAL,
+    outcome.Cause.PR_CLOSED,
+}
 TITLE_SUFFIX = " ends landings across PRs past its weekly budget"
 WHAT = "landing verdict(s) over their weekly PR budget, last 7d"
 SCOPE = "land.sh"
@@ -54,6 +64,7 @@ class Landing:
         rc: the landing's exit code.
         line: the `VERDICT:` line.
         host: the host that recorded it.
+        cause: the landing's `outcome.Cause`, or "" for none or a record that predates it.
     """
 
     pr: str
@@ -61,6 +72,7 @@ class Landing:
     rc: int
     line: str
     host: str
+    cause: str = ""
 
     @property
     def verdict(self) -> str | None:
@@ -77,6 +89,7 @@ def parse(rows: list[dict]) -> list[Landing]:
             int(r.get("rc") or 0),
             str(r.get("line", "")),
             str(r.get("host", "?")),
+            str(r.get("cause") or ""),
         )
         for r in rows
         if r.get("at") is not None
@@ -102,6 +115,8 @@ def find_gaps(rows: list[Landing], now: float, outcome_text: str = "") -> list[G
         if row.verdict is None or row.rc == _LANDING_LIVE_RC:
             continue
         if now - row.at > WINDOW_DAYS * 86400 or row.verdict in NOT_FAILURES:
+            continue
+        if row.cause in NOT_FAILURE_CAUSES:
             continue
         by_verdict.setdefault(row.verdict, []).append(row)
     gaps = []
@@ -132,7 +147,8 @@ def _detail(verdict: str, hits: list[Landing], now: float, cite: str | None) -> 
     until = datetime.fromtimestamp(now, UTC).strftime("%Y-%m-%d %H:%M")
     rows = [
         f"- #{r.pr} on {r.host}, "
-        f"{datetime.fromtimestamp(r.at, UTC).strftime('%m-%d %H:%M')}: `{r.line[:160]}`"
+        f"{datetime.fromtimestamp(r.at, UTC).strftime('%m-%d %H:%M')}, "
+        f"cause {r.cause or 'unrecorded'}: `{r.line[:160]}`"
         for r in hits[:15]
     ]
     return "\n".join(
@@ -146,8 +162,8 @@ def _detail(verdict: str, hits: list[Landing], now: float, cite: str | None) -> 
             f"The verdict is declared at `{cite}`." if cite else "",
             "",
             "To list them, run `uv run python scripts/diagnostics/probe.py landing-verdicts "
-            "--all`. The verdict line carries no cause, so read each PR's landing log to "
-            "tell which cause recurs.",
+            "--all`. Each row names the cause its landing recorded; for an unrecorded one, "
+            "read the PR's landing log.",
         ]
     )
 
