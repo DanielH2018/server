@@ -21,7 +21,7 @@ from lib.json_types import JsonObject, JsonValue, as_list, as_object
 
 RESTARTED_AT = "spec.template.metadata.annotations.kubectl.kubernetes.io/restartedAt"
 
-ROLLOUT_ENTRY: dict[str, Any] = {
+ROLLOUT_ENTRY: JsonObject = {
     "apiVersion": "apps/v1",
     "fieldsType": "FieldsV1",
     "fieldsV1": {
@@ -89,7 +89,7 @@ CLIENT_SIDE_APPLY_ENTRY: dict[str, Any] = {
     "time": "2026-10-04T22:20:00Z",
 }
 
-STATUS_ENTRY: dict[str, Any] = {
+STATUS_ENTRY: JsonObject = {
     "apiVersion": "apps/v1",
     "fieldsType": "FieldsV1",
     "fieldsV1": {"f:status": {"f:replicas": {}}},
