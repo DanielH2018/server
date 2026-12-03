@@ -60,7 +60,7 @@ CRITICAL_RECEIVERS = ["discord", "email"]
 ROUTED = [
     (
         "bridge-exporter.yaml",
-        25,
+        24,
         {
             "WANUnreachable",
             "DiscordDeliveryFailing",
@@ -110,7 +110,7 @@ ROUTED = [
     ("log-pipeline.yaml", 6, set()),
     (
         "other-setup-checks.yaml",
-        16,
+        18,
         {
             "EtcdRestoreDrillFailed",
             "EtcdRestoreDrillNotReporting",

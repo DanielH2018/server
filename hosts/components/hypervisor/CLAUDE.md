@@ -5,7 +5,7 @@ guest, plus the network and egress fence that guest attaches to.
 
 This file holds the rules. `docs/hosts/hypervisor-libvirt-internals.md` holds the working-out behind
 them — the staging reap, the subnet census, the inert UFW attempt, the fence's tiles, the UUID
-collisions, what ships into the drill guest, and why monitor-bridge never reads this drill's
+collisions, what ships into the drill guest, and why nothing in the cluster reads this drill's
 local stamp.
 
 - **Host:** `homelab-daniel-server` alone lists this component (H7.34), and no inventory flag gates

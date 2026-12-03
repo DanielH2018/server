@@ -6,7 +6,6 @@
 | `bazarr` | `startup_grace` |  |  |
 | `prowlarr_indexers` | `startup_grace` |  |  |
 | `host_packages` | `prometheus` |  | `deploy/host-packages` |
-| `etcd_restore_drill` | none |  | `recovery/k3s-etcd-restore` |
 | `scrutiny` | `startup_grace` | yes | `monitoring/alerting/alert-runbooks` |
 | `ha_heartbeat` | none |  |  |
 | `ha_trusted_proxies` | `startup_grace` |  |  |

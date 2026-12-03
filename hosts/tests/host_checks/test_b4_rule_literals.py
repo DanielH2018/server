@@ -3,12 +3,13 @@
 `files/rules/other-setup-checks.yaml` is plain YAML, so each `<Check>NotReporting` rule names its
 deadline twice: the `>` threshold of the stale-file arm and the `[Ns]` window of the
 absent_over_time arm. M6's batch B4 gives that pair to the UPS secondaries, the three fake-remux
-heartbeats, the etcd restore drill with its fence leg, and the renovate notifier and agent. A
+heartbeats, the etcd restore drill with its fence leg, the weekly list-only etcd drill, and the
+renovate notifier and agent. A
 producer moved to a slower cadence without its rule would page on every healthy gap, and one
 moved faster would leave the rule slower than the check (M1 convention 1).
 
 Four producers render DEADLINE_S into a shell script. The two renovate units carry it in their
-textfile ExecStartPost line. The Kuma tiles the deadlines once matched left in Cutover-1a, so
+textfile ExecStartPost line, and daniel-box's list-only drill unit in its ExecStopPost line. The Kuma tiles the deadlines once matched left in Cutover-1a, so
 nothing but the producer pins a rule's literal now. Cutover-1b made every rule page, and the last
 test holds it.
 
@@ -16,18 +17,20 @@ Run: uv run pytest hosts/tests/host_checks/test_b4_rule_literals.py
 """
 
 import re
+from functools import cache
 
 import pytest
 from _helpers import K8S_ROLES
 from _setup_render import render_component_text
 from _shell_render import render_shell_script
 from lib import yaml_fast
+from renderer.renderer_lib import host as host_mode
 
 RULES = K8S_ROLES / "observability" / "files" / "rules" / "other-setup-checks.yaml"
 # A bare `>` comparison: `>=` and `==` are not the stale-file arm.
 STALE_ARM = re.compile(r"(?<![<>=!])>(?!=)\s*(\d+)")
 WINDOW = re.compile(r"absent_over_time\([^)]*\[(\d+)s\]\)")
-UNIT_DEADLINE = re.compile(r'write_check_textfile (\S+) 1 "\$\(date \+%%s\)" (\d+)')
+UNIT_DEADLINE = re.compile(r'write_check_textfile (\S+) \S+ "\$\(date \+%%s\)" (\d+)')
 
 OVERRIDES = {
     "domain": "example.test",
@@ -42,6 +45,13 @@ SHELL = {
 UNITS = {
     "renovate-notify": ("renovate-notify", "homelab-renovate-notify.service.j2", {}),
     "renovate-agent": ("renovate-agent", "homelab-renovate-agent.service.j2", {}),
+}
+# Units under a component's `units/`, read from the host package that ships them.
+PACKAGED_UNITS = {
+    "etcd-drill-list-only": (
+        "daniel-box",
+        "/usr/lib/systemd/system/homelab-etcd-restore-drill.service",
+    ),
 }
 # (alert, origin) -> (the check label its expression reads, the producer that writes it).
 PRODUCERS = {
@@ -64,6 +74,10 @@ PRODUCERS = {
         "etcd-restore-drill-egress-fence",
         "drill",
     ),
+    ("EtcdRestoreDrillListOnlyNotReporting", "daniel-box"): (
+        "etcd-restore-drill-list-only",
+        "etcd-drill-list-only",
+    ),
     ("RenovateNotifyNotReporting", "daniel-box"): (
         "renovate-notify",
         "renovate-notify",
@@ -84,10 +98,17 @@ def not_reporting_rules(text: str) -> dict[tuple[str, str], str]:
     return found
 
 
+@cache
+def _package_file(host: str, path: str) -> str:
+    return host_mode.render_host(host).files[path][0].decode()
+
+
 def producer_text(producer: str) -> str:
     if producer in SHELL:
         role, template = SHELL[producer]
         return render_shell_script("components", role, template, OVERRIDES)
+    if producer in PACKAGED_UNITS:
+        return _package_file(*PACKAGED_UNITS[producer])
     role, template, overrides = UNITS[producer]
     return render_component_text(role, template, overrides)
 
@@ -95,7 +116,7 @@ def producer_text(producer: str) -> str:
 def rendered_deadline(producer: str, check: str) -> int:
     """The deadline the producer renders for `check`."""
     text = producer_text(producer)
-    if producer in UNITS:
+    if producer in UNITS or producer in PACKAGED_UNITS:
         found = dict(UNIT_DEADLINE.findall(text))
         assert check in found, f"{producer} no longer writes the {check} textfile"
         return int(found[check])
@@ -118,7 +139,7 @@ def literal_problems(expr: str, deadline: int) -> list[str]:
     return problems
 
 
-def test_the_group_holds_exactly_the_nine_not_reporting_rules_the_producers_table_names():
+def test_the_group_holds_exactly_the_ten_not_reporting_rules_the_producers_table_names():
     # Non-vacuity: a rule dropped from the file, or a producer left out of PRODUCERS, fails here.
     assert sorted(not_reporting_rules(RULES.read_text())) == sorted(PRODUCERS)
 

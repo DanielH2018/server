@@ -148,3 +148,5 @@ k3s_etcd_s3_cron_minute: "45"
 # is no restore stage to wedge, and a failure is visible on a day someone is around.
 k3s_etcd_restore_drill_armed: true
 k3s_etcd_restore_drill_cron: "20 10 * * 1"
+# Seconds the etcd-restore-drill-list-only verdict stays fresh: the weekly cadence plus a day.
+k3s_etcd_restore_drill_deadline_s: 691200

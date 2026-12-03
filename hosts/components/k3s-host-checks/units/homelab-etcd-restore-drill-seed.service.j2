@@ -1,0 +1,15 @@
+# Shipped by the host package's k3s-host-checks component with its enable link.
+[Unit]
+Description=Seed the list-only etcd drill's verdict from its last pass
+After=local-fs.target
+
+[Service]
+Type=oneshot
+# Reconcile step 2 starts every enabled inactive unit; RemainAfterExit stops it restarting this one.
+RemainAfterExit=yes
+SyslogLevel=notice
+ExecStart=/usr/lib/homelab/etcd-restore-drill-seed.sh
+SyslogIdentifier=etcd-restore-drill
+
+[Install]
+WantedBy=multi-user.target

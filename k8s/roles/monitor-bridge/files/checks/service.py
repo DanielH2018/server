@@ -1,6 +1,6 @@
 """Service checks for monitor-bridge.
 
-Covers n8n, the *arrs, Bazarr, Prowlarr, the etcd restore drill, the Home Assistant
+Covers n8n, the *arrs, Bazarr, Prowlarr, the Home Assistant
 heartbeat with its ip_ban arm, and Airflow's scheduler.
 
 Slice 7 of the check.py split. Reads config as `cfg.X`, queries through its `src` argument
@@ -10,8 +10,6 @@ from-imports from verdicts.service are patched on THIS module, where they are bo
 and enforcement: bridge/config.py's header.
 """
 
-import os
-import time
 from datetime import datetime, timezone
 
 from bridge.config import Config
@@ -286,71 +284,6 @@ def check_prowlarr_indexers(cfg: Config, src: Sources) -> tuple[bool, str]:
         len(name_by_id),
         cfg.PROWLARR_INDEXER_MIN_DOWN_MIN,
     )
-
-
-def check_etcd_restore_drill(
-    cfg: Config, _src: Sources, now: float | None = None
-) -> tuple[bool, str]:
-    """Is the off-box etcd snapshot still PROVABLY restorable?
-
-    The snapshot half is taken, uploaded and alarmed elsewhere. This watches the restore half:
-    the drill writes a stamp, and without a reader a silently failing drill is
-    indistinguishable from a passing one. etcd carries the Longhorn `Backup`
-    CRs needed to FIND the volume backups, so this is the tier whose failure voids the rest of
-    the recovery chain.
-
-    Reads `last-success-list-only` SPECIFICALLY, never `last-success-full`. Only the list-only
-    leg is scheduled on daniel-box — the full drill cannot pass beside a live k3s (five structural
-    `k3s server --cluster-reset` failures documented in the drill's header) — so accepting either
-    file would report the object-graph restore as proven when nothing here has ever proven it.
-    That is the "one tier hiding behind another tier's evidence" shape, and the drill writes the
-    mode into the stamp precisely so a reader cannot make that mistake. The full drill passes in
-    the monthly throwaway guest on daniel-server, and `EtcdRestoreDrillFailed` pages on that
-    verdict, not on this check.
-
-    Fails closed on all three ways the input can be missing, and they are reported distinctly
-    because they need different fixes:
-      absent      the drill has never passed here — the state most worth reporting, and the one
-                  `[[ -f $STAMP ]] && check_age` would have reported green
-      unreadable  the stamp exists but this uid cannot read it. Real, not hypothetical: the
-                  first run wrote 0640 root:root under UMASK 027 while this pod runs as uid
-                  1000, and an unreadable file is otherwise indistinguishable from an absent one
-      unparseable a stamp written by a future version whose format this cannot read
-    """
-    path = os.path.join(cfg.ETCD_DRILL_STATE_DIR, "last-success-list-only")
-    try:
-        with open(path) as fh:
-            body = fh.read()
-    except FileNotFoundError:
-        return False, "no etcd restore drill has ever passed (no list-only stamp)"
-    except PermissionError:
-        return (
-            False,
-            "etcd drill stamp exists but is unreadable by this uid (needs 0644)",
-        )
-    except OSError as exc:
-        return False, "cannot read the etcd drill stamp: %s" % exc
-
-    epoch = None
-    for line in body.splitlines():
-        key, _, value = line.partition("=")
-        if key.strip() == "epoch":
-            try:
-                epoch = float(value.strip())
-            except ValueError:
-                epoch = None
-            break
-    if epoch is None:
-        return False, "etcd drill stamp has no readable epoch"
-
-    age_s = (now if now is not None else time.time()) - epoch
-    if age_s > cfg.ETCD_DRILL_MAX_AGE_S:
-        return (
-            False,
-            "etcd restore drill last passed %.1f days ago (weekly cadence)"
-            % (age_s / 86400),
-        )
-    return True, "etcd restore drill passed %.1f days ago" % (age_s / 86400)
 
 
 def with_ha_ban(cfg: Config, src: Sources, ok: bool, msg: str) -> CheckResult:
