@@ -219,12 +219,12 @@ def _left_app(
     make_app,
     states: dict[str, str],
     unpromoted_s: int,
-    master_green_at: str | None = None,
+    green_ago: tuple[int, ...] = (),
 ):
-    """An app whose GitHub names how each PR left the list and master's newest CI run.
+    """An app whose GitHub names how each PR left the list and master's CI runs.
 
-    `prod` lags by `unpromoted_s`. Master's newest run went green at `master_green_at`, an
-    ISO time, or failed when it is None.
+    `prod` lags by `unpromoted_s`. Master's newest run failed, and each run after it went
+    green the seconds in `green_ago` before `NOW`.
     """
     app = make_app()
     listed = app.run
@@ -235,19 +235,22 @@ def _left_app(
             ("unpromoted_age_seconds", unpromoted_s),
         )
     ]
-    newest = {
-        "status": "completed",
-        "conclusion": "success" if master_green_at else "failure",
-        "headSha": "8bc8c855ceee",
-        "url": "u",
-        "updatedAt": master_green_at or "2025-11-28T00:00:00Z",
-    }
+    runs = [
+        {
+            "status": "completed",
+            "conclusion": conclusion,
+            "headSha": "8bc8c855ceee",
+            "url": "u",
+            "updatedAt": datetime.fromtimestamp(NOW - ago, UTC).isoformat(),
+        }
+        for conclusion, ago in [("failure", 0), *(("success", a) for a in green_ago)]
+    ]
 
     def run(argv, **kw):
         if argv[:3] == ["gh", "pr", "view"] and "state" in argv:
             return subprocess.CompletedProcess(argv, 0, states.get(argv[3], "OPEN"), "")
         if tuple(argv) == MASTER_CI:
-            return subprocess.CompletedProcess(argv, 0, json.dumps([newest]), "")
+            return subprocess.CompletedProcess(argv, 0, json.dumps(runs), "")
         if argv[0] == "curl":
             answer = json.dumps({"data": {"result": series}})
             return subprocess.CompletedProcess(argv, 0, answer, "")
@@ -268,10 +271,6 @@ def _ended(
     _landing(_records(tmp_path), pr, "daniel-box", [(State.TESTING, at)]).end(
         verdict, ending
     )
-
-
-def _iso(at: float) -> str:
-    return datetime.fromtimestamp(at, UTC).isoformat()
 
 
 HELD = Ending(Cause.PROMOTE_HELD, ("sonarr",), Next.WAIT_LANDING_CLEAR)
@@ -317,16 +316,16 @@ def test_a_merge_awaiting_its_own_promotion_does_not_reflag_an_older_change_is_c
 
 
 @pytest.mark.parametrize(
-    ("unpromoted_s", "master_green_at"),
-    [(0, None), (60, _iso(NOW - 60))],
-    ids=["master-still-red", "green-commit-not-yet-in-prod"],
+    ("unpromoted_s", "green_ago"),
+    [(0, ()), (60, (60,)), (0, (500,))],
+    ids=["master-still-red", "green-commit-not-yet-in-prod", "green-only-before-it"],
 )
 def test_a_merged_ci_red_pr_keeps_its_flag_until_prod_holds_a_later_green_commit_is_flagged(
-    tmp_path, make_app, unpromoted_s, master_green_at
+    tmp_path, make_app, unpromoted_s, green_ago
 ):
     # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
     _ended(tmp_path, "74", Verdict.CI_RED, CI_RED)
-    app = _left_app(make_app, {"74": "MERGED"}, unpromoted_s, master_green_at)
+    app = _left_app(make_app, {"74": "MERGED"}, unpromoted_s, green_ago)
     rows = {r["pr"]: r for r in app.change_view.changes()["changes"]}
     assert rows["74"]["needs_action"]
 
@@ -336,9 +335,19 @@ def test_a_merged_ci_red_pr_clears_once_prod_holds_a_commit_green_after_it_is_cl
 ):
     # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
     _ended(tmp_path, "74", Verdict.CI_RED, CI_RED)
-    app = _left_app(make_app, {"74": "MERGED"}, 0, _iso(NOW - 100))
+    app = _left_app(make_app, {"74": "MERGED"}, 0, (100,))
     rows = {r["pr"]: r for r in app.change_view.changes()["changes"]}
     assert not rows["74"]["needs_action"] and "went green" in rows["74"]["waits_on"]
+
+
+def test_a_later_merge_awaiting_its_promotion_does_not_reflag_a_cleared_ci_red_pr_is_clean(
+    tmp_path, make_app
+):
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
+    _ended(tmp_path, "74", Verdict.CI_RED, CI_RED)
+    app = _left_app(make_app, {"74": "MERGED"}, 30, (30, 200))
+    rows = {r["pr"]: r for r in app.change_view.changes()["changes"]}
+    assert not rows["74"]["needs_action"]
 
 
 def test_a_merged_pr_that_came_up_unhealthy_keeps_its_flag_though_prod_holds_it_is_flagged(
@@ -349,7 +358,7 @@ def test_a_merged_pr_that_came_up_unhealthy_keeps_its_flag_though_prod_holds_it_
     _ended(
         tmp_path, "75", Verdict.SETTLED, Ending("", ("sonarr",), Next.DONE), NOW - 100
     )
-    app = _left_app(make_app, {"72": "MERGED"}, 0, _iso(NOW - 200))
+    app = _left_app(make_app, {"72": "MERGED"}, 0, (200,))
     rows = {r["pr"]: r for r in app.change_view.changes()["changes"]}
     assert rows["72"]["needs_action"] and rows["72"]["tone"] == "bad"
 

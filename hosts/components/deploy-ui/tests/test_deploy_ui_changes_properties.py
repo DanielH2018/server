@@ -59,32 +59,31 @@ def _place(
     cause=st.sampled_from(["", *sorted(Cause)]),
     ago=_AGO,
     lag=st.none() | _AGO,
-    green_ago=st.none() | _AGO,
+    green_ago=st.lists(_AGO, max_size=3),
 )
 def test_a_promotion_clears_only_a_landing_whose_commit_it_deployed(
     status, verdict, cause, ago, lag, green_ago
 ):
     since = NOW - ago
     promoted_before = None if lag is None else NOW - lag
-    green_at = None if green_ago is None else NOW - green_ago
-    place = _place(status, verdict, cause, ago, Prod(promoted_before, green_at))
+    greens = tuple(NOW - g for g in green_ago)
+    place = _place(status, verdict, cause, ago, Prod(promoted_before, greens))
     action = next_action(verdict, cause, 1)
     if action is Next.DONE or not place.finished:
         return
     covered = promoted_before is not None and since < promoted_before
-    green_after = (
-        green_at is not None
-        and promoted_before is not None
-        and since < green_at < promoted_before
+    green_after = promoted_before is not None and any(
+        since < g < promoted_before for g in greens
     )
     assert (cause in PROMOTION_CAUSES and covered) or (
         action is Next.WAIT_LANDING_CLEAR and green_after
     )
 
 
-@given(ago=_AGO, green_ago=_AGO)
-def test_a_ci_red_landing_clears_once_prod_holds_every_commit_green_after_it(
+@given(ago=_AGO, green_ago=st.lists(_AGO, max_size=3))
+def test_a_ci_red_landing_clears_once_prod_holds_a_commit_green_after_it(
     status, ago, green_ago
 ):
-    place = _place(status, Verdict.CI_RED, "", ago, Prod(NOW + 1, NOW - green_ago))
-    assert place.needs_action is (green_ago >= ago)
+    greens = tuple(NOW - g for g in green_ago)
+    place = _place(status, Verdict.CI_RED, "", ago, Prod(NOW + 1, greens))
+    assert place.needs_action is all(g >= ago for g in green_ago)

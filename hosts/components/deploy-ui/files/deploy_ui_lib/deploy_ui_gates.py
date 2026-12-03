@@ -18,6 +18,9 @@ from ci_verdict import WorkflowRun, ci_state
 from deploy_ui_lib.deploy_ui_reads import Unavailable
 
 CACHE_S = 60
+# The master CI runs one read lists: the newest decides the gauge, and every green one among
+# them can show `prod` caught up past a landing, so a merge after it does not re-flag its row.
+GREEN_PAGE = 20
 
 HOLD_QUERY = (
     '{__name__=~"homelab_deploy_(hold_active|hold_age_seconds|unpromoted_age_seconds)",'
@@ -32,7 +35,7 @@ MASTER_CI = (
     "--workflow",
     "ci.yml",
     "--limit",
-    "1",
+    str(GREEN_PAGE),
     "--json",
     "status,conclusion,headSha,url,updatedAt",
 )
@@ -89,18 +92,18 @@ class MasterCI:
         tone: how the page colours it: `ok`, `bad`, or `warn` while there is no verdict.
         sha: the first eight characters of the commit the run tested, or "".
         url: the run's page, or "".
-        green_at: the epoch second the run went green, or None while it is not green.
+        green_times: the epoch second each listed run that passed went green, newest first.
     """
 
     state: str
     tone: str
     sha: str
     url: str
-    green_at: float | None
+    green_times: tuple[float, ...]
 
     @classmethod
     def parse(cls, raw: str) -> "MasterCI":
-        """The run from `gh run list --json`; an empty list is `pending`, never green.
+        """The newest run from `gh run list --json`; an empty list is `pending`, never green.
 
         Raises:
             ValueError: a green run's `updatedAt` is not an ISO 8601 time.
@@ -113,9 +116,11 @@ class MasterCI:
             tone=_CI_TONES.get(state, "warn"),
             sha=newest.head_sha[:8] if newest else "",
             url=newest.url if newest else "",
-            green_at=datetime.fromisoformat(runs[0]["updatedAt"]).timestamp()
-            if state == "green"
-            else None,
+            green_times=tuple(
+                datetime.fromisoformat(r["updatedAt"]).timestamp()
+                for r in runs
+                if ci_state(WorkflowRun.parse(r)) == "green"
+            ),
         )
 
 
@@ -126,12 +131,12 @@ class Prod:
     Attributes:
         promoted_before: the epoch second before which every master commit that went green
             is in `prod`, or None while the exporter's gauge cannot be read.
-        newest_green_at: the epoch second master's newest CI run went green, or None while
-            that run is not green or cannot be read.
+        green_times: the epoch second each master commit in the newest page of CI runs went
+            green; empty while master CI cannot be read.
     """
 
     promoted_before: float | None
-    newest_green_at: float | None
+    green_times: tuple[float, ...]
 
     def holds_green_before(self, at: float) -> bool:
         """Whether `prod` holds every master commit that went green before `at`."""
@@ -139,8 +144,7 @@ class Prod:
 
     def holds_green_after(self, at: float) -> bool:
         """Whether `prod` holds a master commit that went green after `at`."""
-        green = self.newest_green_at
-        return green is not None and at < green and self.holds_green_before(green)
+        return any(at < g and self.holds_green_before(g) for g in self.green_times)
 
 
 @dataclass(frozen=True)
@@ -157,7 +161,7 @@ class Gates:
         lag = self.hold.unpromoted_s if self.hold else None
         return Prod(
             None if lag is None else now - lag,
-            self.master_ci.green_at if self.master_ci else None,
+            self.master_ci.green_times if self.master_ci else (),
         )
 
 

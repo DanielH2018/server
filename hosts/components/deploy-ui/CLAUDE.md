@@ -388,13 +388,18 @@ hold. Every commit that went green before that one is in `prod`.
 - **It waits on master CI or the hold to clear, and `prod` holds a commit that went green
   after the landing ended.** The record's `next` action is one the read marks `promotion`.
   A `ci-red` landing's merge commit never went green, so the rule above would clear it while
-  master is still red. Master's newest CI run, which the gate read takes from `gh`, gives the
-  time it went green. A row clears once that time is after the landing ended and before the
-  oldest commit `prod` lacks went green
+  master is still red. The gate read's one `gh run list` lists the newest
+  `hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_gates.py:GREEN_PAGE` master CI
+  runs, and gives the time each run that passed went green. A row clears once one of those
+  times is after the landing ended and before the oldest commit `prod` lacks went green
   (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_merged_ci_red_pr_clears_once_prod_holds_a_commit_green_after_it_is_clean`).
-  It keeps its flag while master's newest run is not green, and while that run's commit is
+  It keeps its flag while no listed commit went green after it, and while each that did is
   not yet in `prod`
   (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_merged_ci_red_pr_keeps_its_flag_until_prod_holds_a_later_green_commit_is_flagged`).
+  A later merge awaiting its own promotion does not re-flag a cleared row, because the older
+  green commit `prod` holds is still on the page
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_later_merge_awaiting_its_promotion_does_not_reflag_a_cleared_ci_red_pr_is_clean`).
+  Once `prod` lags by more than a page of runs, the row keeps its flag.
   A `ci-red` landing with cause `own-red` turned master red itself, and its `next` is a fix,
   so no promotion settles it.
 - **A later landing that gated every one of its tags ended with the verdict that regrades

@@ -60,7 +60,7 @@ def test_one_read_answers_the_hold_from_prometheus_and_master_ci_from_gh_is_clea
         "tone": "bad",
         "sha": "8bc8c855",
         "url": "u",
-        "green_at": None,
+        "green_times": (),
     }
     assert asdict(gates()) == found and out.calls == ["curl", "gh"]
 
@@ -76,17 +76,26 @@ def test_a_failed_hold_read_is_named_and_leaves_master_ci_is_flagged():
     assert "no homelab_deploy_hold_active series" in absent.hold_unavailable
 
 
-def test_a_green_master_run_carries_when_it_went_green_is_clean():
-    green = json.dumps(
+def test_master_ci_carries_when_each_listed_run_that_passed_went_green_is_clean():
+    def run(conclusion: str, at: str) -> dict:
+        return {
+            "status": "completed",
+            "conclusion": conclusion,
+            "headSha": "8bc8c855ceee",
+            "url": "u",
+            "updatedAt": at,
+        }
+
+    runs = json.dumps(
         [
-            {
-                "status": "completed",
-                "conclusion": "success",
-                "headSha": "8bc8c855ceee",
-                "url": "u",
-                "updatedAt": "2026-12-03T19:00:00Z",
-            }
+            run("failure", "2026-12-03T19:30:00Z"),
+            run("success", "2026-12-03T19:00:00Z"),
+            run("cancelled", "2026-12-03T18:30:00Z"),
         ]
     )
-    found = GateReader(Out(HELD, green), "https://prom")()
-    assert found.master_ci is not None and found.master_ci.green_at == 1796324400.0
+    found = GateReader(Out(HELD, runs), "https://prom")()
+    assert found.master_ci is not None
+    assert (found.master_ci.state, found.master_ci.green_times) == (
+        "red",
+        (1796324400.0,),
+    )
