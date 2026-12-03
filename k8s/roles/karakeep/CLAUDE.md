@@ -116,6 +116,14 @@ loop to auto-tag bookmarks
   that upstream's list left out (#9095), so the `karakeep-time-tagger-script-matches-its-pinned-sha256` row
   of `tests/repo/_config_rows.py` holds it to its own sha256, and `defaults/main.yml` names the
   upstream commit it forked from. Edit the script and the row's hash together.
+- **Karakeep takes no screenshots** (`CRAWLER_STORE_SCREENSHOT=false` in
+  `templates/deployment.yaml.j2`). The operator ruled on 2026-12-03, with B2 storage at 75% of
+  its cap, that screenshots cost more backup storage than they are worth. They sit among the
+  other assets under `assets/<user>/<asset-id>/`, so no mount could keep only them out of the
+  weekly backup. A card without one shows the page's own preview image. The
+  `karakeep-stores-no-screenshots` row of
+  `tests/k8s/rendered_properties/_image_property_rows.py` is the guard. The archive pruner
+  detaches the screenshots stored before the change, 30 days after each bookmark is archived.
 - **`karakeep-archive-pruner`** (CronJob) prunes archived bookmarks by age, and only logs a
   dry run while `karakeep_k8s_pruner_apply` is false. Rules: `files/karakeep_archive_pruner.py`.
 - **The pruner's gate Job, in `karakeep-verify`.** `defaults/main.yml` names the CronJob in

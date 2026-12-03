@@ -1,5 +1,6 @@
 """The shape of `hosts/bootstrap-host.sh`'s local build on a fake host: one install of the three
-packages, the lint group left out of every `uv run`, and the time each phase took.
+packages, no dependency group in any `uv run`, the time each phase took, and the kit
+stamp an offline build checks first.
 
 Run: uv run pytest hosts/lib/tests/bootstrap/test_bootstrap_host_local_build.py
 """
@@ -7,7 +8,9 @@ Run: uv run pytest hosts/lib/tests/bootstrap/test_bootstrap_host_local_build.py
 import re
 import subprocess
 
-from _bootstrap_host import FakeHost
+import pytest
+from _bootstrap_host import TOOLS_SPEC, FakeHost
+from validate import bootstrap_kit
 
 
 def test_the_local_build_installs_three_packages_in_one_call_and_leaves_the_clone_alone(
@@ -96,7 +99,7 @@ def test_the_offline_local_build_times_each_phase_on_stderr(tmp_path):
     ]
 
 
-def test_every_uv_run_of_the_local_build_skips_the_lint_group(tmp_path):
+def test_every_uv_run_of_the_local_build_takes_no_dependency_group(tmp_path):
     host = FakeHost(tmp_path, hostname="daniel-box")
     host.stock_kit()
 
@@ -105,4 +108,57 @@ def test_every_uv_run_of_the_local_build_skips_the_lint_group(tmp_path):
     assert result.returncode == 0, result.stderr
     calls = (host.root / "uv.calls").read_text().splitlines()
     assert len(calls) >= 3
-    assert [c for c in calls if "run --frozen --no-group lint " not in c] == []
+    assert [c for c in calls if "run --frozen --no-default-groups " not in c] == []
+
+
+def _offline_build(host: FakeHost, tmp_path) -> subprocess.CompletedProcess:
+    return host.run(
+        "daniel-box",
+        "--local-build",
+        str(host.clone(tmp_path)),
+        "--offline",
+        str(host.kit),
+    )
+
+
+def test_a_kit_stocked_for_another_uv_lock_is_refused_before_step_1(tmp_path):
+    host = FakeHost(tmp_path, hostname="daniel-box")
+    host.stock_kit()
+    host.stamp_kit("version = 2\n")
+
+    result = _offline_build(host, tmp_path)
+
+    assert result.returncode == 1
+    assert "kit-stamp differs from this run at uv.lock." in result.stderr
+    assert f"stocked from: {'f' * 40}" in result.stderr
+    assert host.written() == []
+
+
+def test_a_kit_whose_homelab_tools_pins_moved_is_refused_naming_them(tmp_path):
+    host = FakeHost(tmp_path, hostname="daniel-box")
+    host.stock_kit()
+    host.stamp_kit(tools=TOOLS_SPEC.replace("version: v1", "version: v2"))
+
+    result = _offline_build(host, tmp_path)
+
+    assert result.returncode == 1
+    assert "kit-stamp differs from this run at homelab-tools." in result.stderr
+
+
+@pytest.mark.parametrize("stamp", [None, ""], ids=["missing", "empty"])
+def test_a_kit_with_no_stamp_is_refused_naming_the_command_that_stocks_one(
+    tmp_path, stamp
+):
+    host = FakeHost(tmp_path, hostname="daniel-box")
+    host.stock_kit()
+    path = host.kit / bootstrap_kit.KIT_STAMP
+    if stamp is None:
+        path.unlink()
+    else:
+        path.write_text(stamp)
+
+    result = _offline_build(host, tmp_path)
+
+    assert result.returncode == 1
+    assert f"Stock a new kit with `{bootstrap_kit.REFRESH_COMMAND}`" in result.stderr
+    assert host.written() == []
