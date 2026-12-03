@@ -1,72 +1,111 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Deploy queue</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23fb923c' d='M13.13 22.19L11.5 18.36C13.07 17.78 14.54 17 15.9 16.09L13.13 22.19M5.64 12.5L1.81 10.87L7.91 8.1C7 9.46 6.22 10.93 5.64 12.5M21.61 2.39C21.61 2.39 16.66 .269 11 5.93C8.81 8.12 7.5 10.53 6.65 12.64C6.37 13.39 6.56 14.21 7.11 14.77L9.24 16.89C9.79 17.45 10.61 17.63 11.36 17.35C13.5 16.53 15.88 15.19 18.07 13C23.73 7.34 21.61 2.39 21.61 2.39M14.54 9.46C13.76 8.68 13.76 7.41 14.54 6.63S16.59 5.85 17.37 6.63C18.14 7.41 18.15 8.68 17.37 9.46C16.59 10.24 15.32 10.24 14.54 9.46M8.88 16.53L7.47 15.12L8.88 16.53M6.24 22L9.88 18.36C9.54 18.27 9.21 18.12 8.91 17.91L4.83 22H6.24M2 22H3.41L8.18 17.24L6.76 15.83L2 20.59V22M2 19.17L6.09 15.09C5.88 14.79 5.73 14.47 5.64 14.12L2 17.76V19.17Z'/%3E%3C/svg%3E">
 <style>
-:root{--base:#1e1e2e;--mantle:#181825;--surface0:#313244;--surface1:#45475a;--text:#cdd6f4;--sub:#a6adc8;--mute:#6c7086;--blue:#89b4fa;--green:#a6e3a1;--yellow:#f9e2af;--red:#f38ba8;--crust:#11111b}
-@media (prefers-color-scheme:light){:root{--base:#eff1f5;--mantle:#e6e9ef;--surface0:#ccd0da;--surface1:#bcc0cc;--text:#4c4f69;--sub:#5c5f77;--mute:#7c7f93;--blue:#1e66f5;--green:#40a02b;--yellow:#df8e1d;--red:#d20f39;--crust:#eff1f5}}
+:root{--base:#1e1e2e;--mantle:#181825;--surface0:#313244;--surface1:#45475a;--text:#cdd6f4;--sub:#a6adc8;--mute:#6c7086;--blue:#89b4fa;--green:#a6e3a1;--yellow:#f9e2af;--red:#f38ba8;--mauve:#cba6f7;--teal:#94e2d5;--peach:#fab387;--crust:#11111b;
+  --panel:#24243a;--line:rgb(205 214 244/.09);--shadow:0 1px 2px rgb(0 0 0/.25);--r:14px;--r-s:9px}
+@media (prefers-color-scheme:light){:root{--base:#eff1f5;--mantle:#e6e9ef;--surface0:#dce0e8;--surface1:#bcc0cc;--text:#4c4f69;--sub:#5c5f77;--mute:#7c7f93;--blue:#1e66f5;--green:#40a02b;--yellow:#df8e1d;--red:#d20f39;--mauve:#8839ef;--teal:#179299;--peach:#fe640b;--crust:#eff1f5;
+  --panel:#fbfcfe;--line:rgb(76 79 105/.12);--shadow:0 1px 3px rgb(76 79 105/.12)}}
 body{margin:0;background:var(--base);color:var(--text);font:15px/1.5 system-ui,sans-serif}
-main{max-width:1000px;margin:0 auto;padding:24px}
-h1{font-size:22px;margin:0 0 16px}h2{font-size:16px;margin:24px 0 8px;border-bottom:1px solid var(--surface1)}
-table{width:100%;border-collapse:collapse}td,th{padding:6px 8px;border-bottom:1px solid var(--surface1);text-align:left;vertical-align:top}
-th{color:var(--sub);font-size:12px;text-transform:uppercase}
-code{font-family:ui-monospace,monospace;background:var(--surface0);padding:1px 4px;border-radius:3px}
-button{background:var(--blue);color:var(--crust);border:0;padding:4px 10px;border-radius:3px;font-weight:600;cursor:pointer}
-button.danger{background:var(--red)}button.warn{background:var(--yellow)}button.plain{background:var(--surface0);color:var(--text)}
+main{max-width:1120px;margin:0 auto;padding:28px 24px 48px}
+header{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap;margin:0 4px 18px}
+h1{font-size:24px;letter-spacing:-.01em;margin:0}
+a{color:var(--blue);text-underline-offset:2px}
+
+/* Each section is a raised panel, and --accent is the colour its heading's marker takes. */
+.panel,#attention{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:16px 20px 18px;margin:0 0 18px;--accent:var(--blue)}
+.panel[hidden]{display:none}
+.panel.finished{--accent:var(--green)}.panel.prs{--accent:var(--teal)}.panel.changes{--accent:var(--mauve)}.panel.games{--accent:var(--peach)}.panel.log{--accent:var(--yellow)}
+h2{display:flex;align-items:center;gap:10px;font-size:16px;letter-spacing:-.005em;margin:0 0 12px}
+h2::before{content:"";flex:none;width:10px;height:10px;border-radius:3px;background:var(--accent)}
+h2 .mute{font-weight:500}
+/* The attention block is tinted while it lists a change, and one quiet line while it lists none. */
+#attention{--accent:var(--red)}
+#attention:has(table){border-color:color-mix(in srgb,var(--red) 45%,transparent);background:color-mix(in srgb,var(--red) 7%,var(--panel))}
+#attention:not(:has(table)){padding:10px 20px;box-shadow:none}
+#attention p{margin:0}#attention h2.unavail{color:var(--text)}
+#attention p.clear::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);margin-right:8px}
+#msg{color:var(--yellow);font-size:14px}#msg:empty{display:none}
+
+table{width:100%;border-collapse:collapse}
+td,th{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+tr:last-child td{border-bottom:0}
+th{color:var(--mute);font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap;padding-top:2px;padding-bottom:6px}
+tr:hover td{background:color-mix(in srgb,var(--text) 3%,transparent)}
+code{font:13px ui-monospace,monospace;background:var(--surface0);padding:1px 6px;border-radius:6px}
+pre{background:var(--mantle);border:1px solid var(--line);border-radius:var(--r-s);padding:12px;overflow:auto;white-space:pre-wrap;margin:0}
+
+button{background:var(--blue);color:var(--crust);border:1px solid transparent;padding:4px 12px;border-radius:999px;font:600 13px system-ui,sans-serif;cursor:pointer}
+button:hover{filter:brightness(1.08)}button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+/* A destructive button is an outline until it is pointed at, so a column of them does not outweigh the rows. */
+button.danger{background:transparent;color:var(--red);border-color:color-mix(in srgb,var(--red) 55%,transparent)}
+button.danger:hover{background:var(--red);color:var(--crust);filter:none}
+button.warn{background:var(--yellow)}button.plain{background:var(--surface0);color:var(--text)}
+button.link{background:none;border:0;color:var(--blue);font-size:12px;font-weight:500;padding:0 6px}
 .unavail{color:var(--red)}.warn-text{color:var(--yellow)}.clear{color:var(--green)}.mute{color:var(--mute)}
-pre{background:var(--mantle);border:1px solid var(--surface1);padding:10px;overflow:auto;white-space:pre-wrap;margin:0}
-#msg{min-height:1.4em;color:var(--yellow)}
-a{color:var(--blue)}
-#viewer[hidden]{display:none}
+
+.chip{display:inline-block;font-size:12px;font-weight:700;padding:1px 9px;border-radius:999px;background:color-mix(in srgb,currentColor 14%,transparent)}
+.chip.tone-ok{color:var(--green)}.chip.tone-warn{color:var(--yellow)}.chip.tone-bad{color:var(--red)}.chip.tone-none{color:var(--sub)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0 10px}
+.tab{background:var(--surface0);color:var(--text);font-weight:500;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tab.on{background:var(--blue);color:var(--crust)}.tabs .mute{font-size:12px;margin:0 2px 0 6px}.tabs .mute:first-child{margin-left:0}
+input.filter{background:var(--base);color:var(--text);border:1px solid var(--line);border-radius:999px;padding:6px 14px;width:280px;margin:0 0 4px;font:14px system-ui,sans-serif}
+th.sort{cursor:pointer}th.sort:hover{color:var(--text)}
+
+.gauges{display:grid;grid-template-columns:repeat(auto-fit,minmax(138px,1fr));gap:10px;margin:0 0 14px}
+.gauge{background:var(--base);border:1px solid var(--line);border-radius:var(--r-s);padding:8px 12px 10px;font-size:12px}
+.gauge>span.mute:first-child::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--surface1);margin-right:6px}
+.gauge.on>span.mute:first-child::before{background:var(--yellow)}
+.gauge b{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;font-size:15px;margin-top:1px}
+.gauge meter{appearance:none;display:block;width:100%;height:6px;margin-top:8px;border-radius:999px;background:var(--surface0)}
+meter::-webkit-meter-bar{height:6px;border:0;border-radius:999px;background:var(--surface0)}
+meter::-webkit-meter-optimum-value{border-radius:999px;background:var(--green)}meter::-webkit-meter-suboptimum-value,meter::-webkit-meter-even-less-good-value{border-radius:999px;background:var(--yellow)}
+meter::-moz-meter-bar{border-radius:999px;background:var(--green)}meter:-moz-meter-sub-optimum::-moz-meter-bar{background:var(--yellow)}
+.pipe{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));align-items:start;gap:10px;margin:0 0 16px}
+.lane{background:var(--base);border:1px solid var(--line);border-radius:var(--r-s);padding:10px 10px 8px}
+.lane h3{margin:0 2px 6px;font-size:11px;font-weight:600;letter-spacing:.06em;color:var(--mute);text-transform:uppercase}
+.st{font-size:12px;color:var(--mute);margin:4px 2px 2px}.st.busy{color:var(--text);font-weight:600}
+/* A card's dot carries what its left edge used to: who holds the turn, who is next, how a landing ended. */
+.card{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-s);padding:7px 10px 7px 26px;margin:4px 0 6px;font-size:13px;overflow-wrap:anywhere;--dot:var(--blue)}
+.card::before{content:"";position:absolute;left:10px;top:13px;width:8px;height:8px;border-radius:50%;background:var(--dot)}
+.card.turn,.card.tone-ok{--dot:var(--green)}.card.ahead,.card.tone-warn{--dot:var(--yellow)}.card.dead,.card.tone-bad{--dot:var(--red)}.card.tone-none{--dot:var(--mute)}
+.card[class*=tone-]{border-color:var(--line)}.card.turn{border-color:color-mix(in srgb,var(--green) 50%,transparent)}.card.dead,.card.unknown{opacity:.7}
+.batch{border:1px dashed var(--surface1);border-radius:var(--r-s);padding:6px 8px 2px;margin:4px 0 6px}
+.runs{margin:14px 0 0;border-top:1px solid var(--line);padding-top:12px}.runs summary{cursor:pointer;font-weight:600;font-size:14px}.runs[open] summary{margin-bottom:8px}
+
 .vhead{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.vhead .grow{flex:1}
-.steps{display:flex;gap:4px;margin:10px 0;flex-wrap:wrap}
-.step{flex:1;min-width:84px;padding:4px 8px;background:var(--surface0);font-size:12px;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.steps{display:flex;gap:6px;margin:10px 0;flex-wrap:wrap}
+.step{flex:1;min-width:84px;padding:5px 10px;background:var(--surface0);border-radius:var(--r-s);font-size:12px;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .step.done,.step.now{cursor:pointer}.step.done:hover,.step.now:hover{background:var(--surface1)}
 .step b{display:block}.step.done b{color:var(--green)}.step.now{outline:1px solid var(--yellow)}.step.now b{color:var(--yellow)}.step.todo{color:var(--mute)}
-#logbody{position:relative;max-height:420px;overflow:auto;background:var(--mantle);border:1px solid var(--surface1);padding:4px 10px}
-.stage{border-bottom:1px solid var(--surface1);padding:4px 0}.stage summary{cursor:pointer;color:var(--sub)}
+#logbody{position:relative;max-height:420px;overflow:auto;background:var(--mantle);border:1px solid var(--line);border-radius:var(--r-s);padding:6px 12px}
+.stage{border-bottom:1px solid var(--line);padding:4px 0}.stage:last-child{border-bottom:0}.stage summary{cursor:pointer;color:var(--sub)}
 .stage .lines{font:12px/1.5 ui-monospace,monospace;white-space:pre-wrap;word-break:break-word;padding:2px 0 2px 16px}
 .more{cursor:pointer;color:var(--blue);font-family:system-ui}
-.verdict{margin-top:8px;padding:8px 10px;border:1px solid var(--surface1)}
+.verdict{margin-top:10px;padding:10px 12px;border:1px solid var(--surface1);border-radius:var(--r-s)}
 .tone-ok{border-color:var(--green)}.tone-ok b{color:var(--green)}
 .tone-warn{border-color:var(--yellow)}.tone-warn b{color:var(--yellow)}
 .tone-bad{border-color:var(--red)}.tone-bad b{color:var(--red)}
 .tone-none b{color:var(--sub)}
-.chip{font-size:12px;font-weight:700}.chip.tone-ok{color:var(--green)}.chip.tone-warn{color:var(--yellow)}.chip.tone-bad{color:var(--red)}.chip.tone-none{color:var(--sub)}
-.bar{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:8px;font-size:13px}
-button.link{background:none;color:var(--blue);font-size:12px;font-weight:500;padding:0 6px}
-.tabs{display:flex;gap:4px;flex-wrap:wrap;margin:4px 0 8px}
-.tab{background:var(--surface0);color:var(--text);font-weight:500;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tab.on{background:var(--blue);color:var(--crust)}
-.gauges{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
-.gauge{flex:1;min-width:130px;background:var(--surface0);border-top:3px solid var(--surface1);padding:4px 8px;font-size:12px}
-.gauge.on{border-top-color:var(--yellow)}.gauge b{display:block;font-size:14px}.gauge meter{width:100%}
-.pipe{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px;margin:8px 0 16px}
-.lane{background:var(--mantle);border:1px solid var(--surface1);padding:6px 8px}
-.lane h3{margin:0 0 4px;font-size:12px;color:var(--sub);text-transform:uppercase}
-.st{font-size:12px;color:var(--mute);margin-top:2px}.st.busy{color:var(--text);font-weight:600}
-.card{background:var(--surface0);border-left:3px solid var(--blue);padding:4px 8px;margin:2px 0 6px;font-size:13px;overflow-wrap:anywhere}
-.card.turn{border-left-color:var(--green)}.card.ahead{border-left-color:var(--yellow)}.card.dead,.card.unknown{opacity:.7}.card.dead{border-left-color:var(--red)}
-.card.tone-ok{border-left-color:var(--green)}.card.tone-warn{border-left-color:var(--yellow)}.card.tone-bad{border-left-color:var(--red)}.card.tone-none{border-left-color:var(--mute)}
-.runs{margin:16px 0}.runs summary{cursor:pointer;font-weight:600;border-bottom:1px solid var(--surface1);padding-bottom:2px}
-.batch{border:1px dashed var(--sub);padding:2px 6px;margin:2px 0 6px}
-input.filter{background:var(--surface0);color:var(--text);border:1px solid var(--surface1);border-radius:3px;padding:3px 6px;width:260px;margin:4px 0}
-th.sort{cursor:pointer}th.sort:hover{color:var(--text)}.tabs .mute{align-self:center;font-size:12px}
+.bar{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:10px;font-size:13px}
+
 td.t{white-space:nowrap}td.w{width:46%}td.at{width:34%;max-width:0}.latest{font:12px/1.5 ui-monospace,monospace;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* A narrow screen draws each row as a block: the title cell on its own line, the rest beside one another, each named by its data-l. */
-@media (max-width:700px){main{padding:12px}table,tbody{display:block}tr:has(th){display:none}
-tr{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--surface1)}
+@media (max-width:700px){main{padding:14px 10px 32px}.panel,#attention{padding:14px 14px 16px;margin-bottom:12px;border-radius:12px}table,tbody{display:block}tr:has(th){display:none}
+tr{display:flex;flex-wrap:wrap;gap:3px 12px;align-items:baseline;padding:10px 0;border-bottom:1px solid var(--line)}tr:last-child{border-bottom:0}tr:hover td{background:none}
 td{display:block;border:0;padding:0;width:auto;max-width:none}td:empty{display:none}td.w,td.at{flex-basis:100%;width:auto;max-width:none}
-td[data-l]::before{content:attr(data-l) " ";color:var(--mute);font-size:12px}.latest{white-space:normal}input.filter{width:100%;box-sizing:border-box}}
+td[data-l]::before{content:attr(data-l) " ";color:var(--mute);font-size:12px}.latest{white-space:normal}input.filter{width:100%;box-sizing:border-box}
+button{padding:6px 14px}.gauges{grid-template-columns:repeat(2,1fr)}}
 </style></head><body><main>
-<h1>Deploy queue</h1><div id="msg"></div>
+<header><h1>Deploy queue</h1><div id="msg"></div></header>
 <div id="attention"></div>
-<h2>Landing queue</h2><div id="inflight"></div>
-<section id="viewer" hidden><h2>Landing log <span class="mute" style="font-size:12px;font-weight:400">[ and ] switch</span></h2><div id="vtabs" class="tabs"></div><div id="vhead" class="vhead"></div><div id="vsteps" class="steps"></div>
+<section class="panel"><h2>Landing queue</h2><div id="inflight"></div></section>
+<section id="viewer" class="panel log" hidden><h2>Landing log <span class="mute" style="font-size:12px;font-weight:400">[ and ] switch</span></h2><div id="vtabs" class="tabs"></div><div id="vhead" class="vhead"></div><div id="vsteps" class="steps"></div>
 <div id="logbody"></div><div id="vverdict"></div><div id="vbar" class="bar"></div></section>
-<h2>Recently finished landings <button id="finToggle" class="link" onclick="setFin({hidden:!fin.hidden})"></button></h2><div id="landings"></div>
-<h2>Open pull requests</h2><div id="prs"></div>
-<h2>Changes</h2><input id="chgText" class="filter" placeholder="filter by PR, title or batch" oninput="setChg({text:this.value})"><div id="changes"></div>
-<h2>Game servers</h2><div id="games"></div>
-<section id="console" hidden><h2>Console <button class="link" onclick="closeConsole()">close</button></h2><div id="conbody"></div></section>
+<section class="panel finished"><h2>Recently finished landings <button id="finToggle" class="link" onclick="setFin({hidden:!fin.hidden})"></button></h2><div id="landings"></div></section>
+<section class="panel prs"><h2>Open pull requests</h2><div id="prs"></div></section>
+<section class="panel changes"><h2>Changes</h2><input id="chgText" class="filter" placeholder="filter by PR, title or batch" oninput="setChg({text:this.value})"><div id="changes"></div></section>
+<section class="panel games"><h2>Game servers</h2><div id="games"></div></section>
+<section id="console" class="panel games" hidden><h2>Console <button class="link" onclick="closeConsole()">close</button></h2><div id="conbody"></div></section>
 <script>
 const H={'X-Deploy-UI':'1','Content-Type':'application/json'};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

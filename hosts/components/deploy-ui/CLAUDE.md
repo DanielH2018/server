@@ -270,6 +270,12 @@ On a screen narrower than 700 px every table draws each row as a block. The titl
 (`td.w`) takes a line of its own, the other cells sit beside one another, and a cell whose
 meaning came from its column header carries the header's words in `data-l`
 (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_narrow_screen_gets_the_title_on_its_own_line_and_each_cell_named_is_clean`).
+The page draws each section as a `section.panel`: a raised, rounded block whose heading
+carries a marker in the section's own colour (`--accent`). A section added outside a panel
+draws unstyled on the page background, so a test holds every `h2` inside one
+(`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_every_section_heading_sits_in_a_panel_is_clean`).
+The *Needs attention* block is the one exception: it styles itself, tinted red while it
+lists a change and one quiet line while it lists none.
 `probe.py landing` carries `landings` and `turn` from the same read, and prints one line per
 landing (`scripts/diagnostics/probe_lib/landing_blockers.py:queue_line`).
 
