@@ -2,12 +2,10 @@
 # not a pin. Same base, same digest: Renovate groups the two into one PR, so they stay in step.
 FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
 WORKDIR /app
-# mcp stays on 1.x: 2.0.0 removed mcp.server.fastmcp and crash-loops the container. Lift it
-# only with an app.py port to the 2.x API. All three packages are pinned exact, because a range
-# re-resolves to the newest release on every rebuild. Renovate tracks each on PyPI (regex
-# manager in renovate.json); the packageRule there caps mcp at `<2` so the 1.x line is what it
-# offers.
-RUN pip install --no-cache-dir mcp==1.30.0 httpx==0.28.1 uvicorn==0.54.0
+# All three packages are pinned exact, because a range re-resolves to the newest release on
+# every rebuild. Renovate tracks each on PyPI (regex manager in renovate.json). mcp 2.x depends
+# on httpx2, not httpx, so app.py's own httpx is pinned here.
+RUN pip install --no-cache-dir mcp==2.3.0 httpx==0.28.1 uvicorn==0.54.0
 # COPY . (not a multi-file COPY): ConfigMap mount files are symlinks into ..data/, and buildkit
 # drops all but the first from a multi-file COPY.
 COPY . ./

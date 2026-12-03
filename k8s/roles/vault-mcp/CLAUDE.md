@@ -37,9 +37,9 @@ See repo-root `CLAUDE.md` for shared conventions.
 - **The `vault-mcp` container serves the vault read-only over MCP on port 8000.** It mounts
   the vault claim with `readOnly: true`, so no tool can write a note, and it reads what the
   daemon writes. Its tools are `search`, `read_note`, `list_folder`, `recent_notes` and
-  `backlinks` (`k8s/roles/vault-mcp/files/vault_server.py`). Each tool reads the vault in a
-  worker thread, because FastMCP runs a sync tool on the event loop, where a full-vault walk
-  would stall `/health` past its readiness probe's 1s timeout. The image builds from
+  `backlinks` (`k8s/roles/vault-mcp/files/vault_server.py`). Each tool is `async` and reads the
+  vault in a worker thread, because an `async` tool runs on the event loop, where a full-vault
+  walk would stall `/health` past its readiness probe's 1s timeout. The image builds from
   `templates/Dockerfile.j2` and runs `files/vault_server.py` as `app.py`.
 - **`k8s/roles/vault-mcp/files/vault_notes.py:Vault` owns what Claude may not see.** A path
   segment that starts with `.` is hidden at any depth, whatever the list says. Each
@@ -100,11 +100,10 @@ See repo-root `CLAUDE.md` for shared conventions.
   and hash only, because a caller writes it.
 - **An authenticated request answered 400 logs one warning.** The warning names whether the
   request sent `Mcp-Session-Id`, its `Accept`, `Content-Type` and `MCP-Protocol-Version`, its
-  JSON-RPC method and the first line of FastMCP's reason. It never logs the body or the token
-  (`k8s/roles/vault-mcp/files/vault_server.py:_LogBadRequests`). FastMCP 1.30 answers a
-  non-`initialize` POST without `Mcp-Session-Id` with 400 "Missing session ID", after it
-  opened a session for it, so that 400 also logs "Created new transport" and "Terminating
-  session".
+  JSON-RPC method and the first line of the MCP SDK's reason. It never logs the body or the
+  token (`k8s/roles/vault-mcp/files/vault_server.py:_LogBadRequests`). The SDK answers a
+  non-`initialize` POST without `Mcp-Session-Id` with 400 "Missing session ID"
+  (`k8s/roles/vault-mcp/tests/test_vault_server.py::test_a_400_logs_the_transport_headers_and_method_but_not_the_token`).
 - **The server refuses to start without `VAULT_MCP_RESOURCE_URL`, `VAULT_MCP_ISSUER`,
   `VAULT_MCP_JWKS_URL` or `VAULT_MCP_OPERATOR_SUB`**, because no token could pass.
 - **The daemon has no probes; the server has two, and blackbox probes its route.** The daemon

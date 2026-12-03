@@ -3,7 +3,7 @@
 Everything that decides what leaves the box lives here — the container-field
 whitelist, the file-read jail, the path denylist, and the bearer-token check —
 so it can be unit-tested without a running MCP server or any network. app.py is
-the thin FastMCP wiring on top; the risky decisions are all in this module.
+the thin MCPServer wiring on top; the risky decisions are all in this module.
 """
 
 from __future__ import annotations
