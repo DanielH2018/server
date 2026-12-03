@@ -91,9 +91,9 @@ lint = [
   "mkdocs-redirects==1.2.2",        # keeps a moved page's old URL answering (`redirect_maps` in mkdocs.yml).
   # Exact: 1.2.3 depends on properdocs, a second MkDocs fork the site does not use.
   "zizmor>=1.0",
-  "ty==0.0.112",                     # first-party Python type gate (prek hook). Pinned exactly, not
-  # `>=`, because ty is pre-1.0: a 0.0.x bump can add a rule or
-  # change an inference and turn master red on an unrelated PR.
+  "ty==1.1.0",                       # first-party Python type gate (prek hook). Pinned exactly, not
+  # `>=`, because any ty bump can add a rule or change an
+  # inference and turn master red on an unrelated PR.
   # Renovate raises the bump as its own PR, which is where the
   # new diagnostics get read.
   "pyright[nodejs]==1.1.414",       # second type gate (the `pyright` prek hook), pinned exactly for
