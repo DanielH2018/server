@@ -68,11 +68,12 @@ def _logged(tmp_path) -> str:
 
 
 def _on_exit(script: str, name: str) -> tuple[str, int]:
-    """(the trap's body, the DEADLINE_S the script renders) for a rendered script."""
+    """(the trap's body and the `log` it calls, if any; the DEADLINE_S) for a rendered script."""
     match = re.search(r"^on_exit\(\) \{\n.*?^\}$", script, re.M | re.S)
     assert match, f"on_exit() is gone from {name}; this module lifts it by name"
+    log = re.search(r"^log\(\) \{.*\}$", script, re.M)
     [deadline] = re.findall(r"^DEADLINE_S=(\d+)$", script, re.M)
-    return match.group(0), int(deadline)
+    return (log.group(0) + "\n" if log else "") + match.group(0), int(deadline)
 
 
 TRAP_SCRIPTS = {
@@ -96,7 +97,9 @@ def _run_trap(tmp_path, check, status):
         f"PUSH_STATUS={status}\n"
         "on_exit\n",
     )
-    run(["bash", str(driver)], env=env, check=True)
+    result = run(["bash", str(driver)], env=env, check=True)
+    with (tmp_path / "logged").open("a") as logged:
+        logged.write(result.stderr)
     return textfile_dir, deadline
 
 

@@ -102,15 +102,19 @@ GENERATORS_OK=1
 # What degraded the run, for the terminal PUSH_MSG. Each `GENERATORS_OK=0` sets it.
 DEGRADED_MSG=""
 
+# Stderr, not `logger`: journald often cannot tie a short-lived `logger` process to the unit, so
+# `journalctl -u` and `systemctl status` lose the line. The unit's SyslogIdentifier keeps the tag.
+log() { printf '%s\n' "$1" >&2; }
+
 # One trap does both jobs: a second `trap ... EXIT` replaces the first.
 # LOG is unset on the early exits, hence "${LOG:-}".
 on_exit() {
   rm -f "${LOG:-}"
   # `status=` marks a host check's verdict in syslog and Loki; the message lives only in this line.
-  logger -t docs-refresh "status=${PUSH_STATUS} ${PUSH_MSG}"
+  log "status=${PUSH_STATUS} ${PUSH_MSG}"
   # Every exit path reaches this trap, so every run writes the textfile.
   write_check_textfile docs-refresh "$([ "$PUSH_STATUS" = up ] && echo 1 || echo 0)" "$(date +%s)" "$DEADLINE_S" \
-    || logger -t docs-refresh "textfile write failed (status=${PUSH_STATUS})"
+    || log "textfile write failed (status=${PUSH_STATUS})"
 }
 trap on_exit EXIT
 
@@ -120,12 +124,12 @@ trap on_exit EXIT
 # a log line, because the function is undefined.
 # shellcheck source=/dev/null
 source /usr/lib/homelab/homelab-check-lib.sh || {
-  logger -t docs-refresh "homelab-check-lib.sh missing — install homelab-daniel-box on this host"
+  log "homelab-check-lib.sh missing — install homelab-daniel-box on this host"
   exit 1
 }
 
 # Records the message as well as logging it, so every call site feeds the trap's status line.
-alert() { logger -t docs-refresh "$1"; PUSH_MSG="$1"; }
+alert() { log "$1"; PUSH_MSG="$1"; }
 
 # The exit code says which half failed, and the responses differ: a generator failure publishes
 # stale pages, a site-build failure leaves the previous build. 2 wins over 3; 64 is a renamed flag;
@@ -170,7 +174,7 @@ suite_summary() {
   ' "$1" 2>/dev/null
 }
 
-# Capped at 600 so the prefix and count survive logger's line limit.
+# Capped at 600 so the prefix and count survive the journal's line limit.
 say_suite_failure() {
   local summary
   summary="$(suite_summary "$2")"
@@ -220,7 +224,7 @@ cd "$TREE" || { alert "docs-refresh: $TREE missing"; exit 1; }
 UNLANDED="$("$UV" run --frozen python scripts/deploy_tools/publish_pr.py unlanded \
   --prefix "$PR_BRANCH_PREFIX" --regenerable 2>&1)"
 UNLANDED_RC=$?
-[ "$UNLANDED_RC" -eq 0 ] && [ -n "$UNLANDED" ] && logger -t docs-refresh "docs-refresh: $UNLANDED"
+[ "$UNLANDED_RC" -eq 0 ] && [ -n "$UNLANDED" ] && log "docs-refresh: $UNLANDED"
 if [ "$UNLANDED_RC" -ne 0 ]; then
   # 2 (waiting on CI) is benign; 1 (origin unreadable), 3 (no PR) and 4 (failed check, or a
   # conflict whose close failed)
@@ -258,7 +262,7 @@ RUNNER_MSG="$(timeout 300 "$UV" run --frozen python scripts/dev/pytest_shard.py 
   --refresh-runner 3 2>&1)"
 RUNNER_RC=$?
 if [ "$RUNNER_RC" -ne 0 ]; then
-  # Same flatten-and-cap as say_failure: logger takes one line.
+  # Same flatten-and-cap as say_failure: the journal splits a record at each newline.
   alert "docs-refresh: refreshing runner shard weights failed (exit ${RUNNER_RC}); $(printf '%s' \
     "$RUNNER_MSG" | tr '\n' ' ' | tail -c 300)"
   DEGRADED_MSG="refreshing runner shard weights failed (exit ${RUNNER_RC})"
@@ -353,7 +357,8 @@ PUB_MSG="$("$UV" run --frozen python scripts/deploy_tools/publish_pr.py publish 
   --body "Derived output only, from the twice-daily docs-refresh cron: the pages under docs/reference/, the infra map, the pytest shard-weights table and the test-dependency table. The first two are reproducible by scripts/docs/build_docs.py and the tables by scripts/dev/pytest_shard.py and scripts/dev/affected_tests.py. Opened as a PR because a repository ruleset rejects direct writes to master." \
   2>&1)"
 PUB_RC=$?
-# 2>&1 also captures uv's resolver chatter, and logger takes one line: flatten and cap.
+# 2>&1 also captures uv's resolver chatter, and the journal splits a record at each newline:
+# flatten and cap.
 # Not bash's `${PUB_MSG: -400}`: a negative offset larger than the string returns the EMPTY string.
 PUB_MSG="$(printf '%s' "$PUB_MSG" | tr '\n' ' ' | tail -c 400)"
 # Exit 1 and exit 2 are reported the same way, deliberately: the next prepare_tree discards the
@@ -366,7 +371,7 @@ if [ "$PUB_RC" -ne 0 ]; then
   exit 1
 fi
 
-logger -t docs-refresh "regenerated, committed, $PUB_MSG"
+log "regenerated, committed, $PUB_MSG"
 # The publish succeeded either way; GENERATORS_OK decides whether it published a COMPLETE set.
 # Reporting up regardless would let a failing generator ride out on a successful PR.
 if [ "$GENERATORS_OK" -eq 1 ]; then
