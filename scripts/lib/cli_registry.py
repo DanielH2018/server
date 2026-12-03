@@ -26,7 +26,8 @@ import dataclasses
 import importlib
 import inspect
 import pkgutil
-from collections.abc import Callable
+from collections.abc import Callable, Collection, Iterable, Iterator
+from types import ModuleType
 
 
 @dataclasses.dataclass
@@ -46,39 +47,39 @@ class Registry:
     (caller-defined markers, e.g. "handler" for "main() dispatches to this func directly").
     """
 
-    def __init__(self, label="registry"):
+    def __init__(self, label: str = "registry") -> None:
         self.label = label
         self._entries: dict[str, Entry] = {}
 
     def add(
         self,
-        name,
+        name: str,
         func: Callable[..., int] | None,
-        description="",
-        module=None,
-        flags=(),
-    ):
+        description: str = "",
+        module: str | None = None,
+        flags: Iterable[str] = (),
+    ) -> Callable[..., int] | None:
         if name in self._entries:
             raise ValueError(f"{self.label}: duplicate entry {name!r}")
         self._entries[name] = Entry(name, description, func, module, frozenset(flags))
         return func
 
-    def __contains__(self, name):
+    def __contains__(self, name: object) -> bool:
         return name in self._entries
 
-    def __iter__(self):
+    def __iter__(self) -> Iterator[Entry]:
         return iter(self._entries.values())
 
-    def __len__(self):
+    def __len__(self) -> int:
         return len(self._entries)
 
-    def names(self):
+    def names(self) -> list[str]:
         return list(self._entries)
 
-    def get(self, name):
+    def get(self, name: str) -> Entry:
         return self._entries[name]
 
-    def render_list(self):
+    def render_list(self) -> list[str]:
         """One `name  description` line per entry, sorted by name, for a `--list` flag."""
         width = max((len(n) for n in self._entries), default=0)
         return [
@@ -86,10 +87,10 @@ class Registry:
             for name, entry in sorted(self._entries.items())
         ]
 
-    def covered_modules(self):
+    def covered_modules(self) -> set[str]:
         return {e.module for e in self._entries.values() if e.module}
 
-    def assert_complete(self, expected_modules):
+    def assert_complete(self, expected_modules: Iterable[str]) -> None:
         """Raise if the registered `module` set doesn't exactly match `expected_modules`.
 
         This is the completeness guard: pass `package_entry_points(pkg)` as
@@ -106,7 +107,9 @@ class Registry:
             )
 
 
-def package_entry_points(package, prefixes=("run", "main")):
+def package_entry_points(
+    package: ModuleType, prefixes: Collection[str] = ("run", "main")
+) -> list[str]:
     """Submodule names directly under `package` that define a run/main entry point.
 
     A module qualifies when it defines, at module scope, a function named exactly one of

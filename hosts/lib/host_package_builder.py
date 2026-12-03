@@ -102,7 +102,9 @@ def version(count: int, sha: str) -> str:
     return f"0.{count}+g{sha[:12]}"
 
 
-def keyring_fingerprints(keyring: Path, run=subprocess.run) -> list[str]:
+def keyring_fingerprints(
+    keyring: Path, run: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run
+) -> list[str]:
     """The primary-key fingerprints in `keyring`, read without importing it anywhere."""
     with tempfile.TemporaryDirectory() as home:
         proc = run(
@@ -171,7 +173,7 @@ class Builder(RolloutGate):
     prom_fetch: Callable[[str, float], bytes] | None = None
     now: Callable[[], float] = time.time
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         self.src = self.state_dir / "src"
         self.work = self.state_dir / "work"
         self.staged = self.state_dir / "staged"
@@ -297,7 +299,7 @@ class Builder(RolloutGate):
             raise Failure(
                 "ancestry",
                 f"origin/master {tip[:12]} does not descend by first parent from the last "
-                f"built commit {last[:12]}; docs/host-packages.md has the reset",
+                f"built commit {last[:12]}; docs/deploy/host-packages.md has the reset",
             )
         candidates = chain[: chain.index(last)] if last else chain
         # DECIDED: the anchor is a commit on origin/master's first-parent chain with a green CI

@@ -13,7 +13,7 @@ import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 
-from deploy_ui_lib.deploy_ui_reads import Unavailable
+from deploy_ui_lib.deploy_ui_reads import CheckoutLags, Unavailable
 
 STATUS = ("scripts/deploy_tools/land.sh", "--status")
 STATUS_TIMEOUT_S = 20
@@ -131,6 +131,7 @@ class Status:
 
     Attributes:
         unavailable: why the read, or some records, could not be read; "" when all could.
+        lagging: why the checkout's code cannot answer the read yet; "" when it can.
         turn: the turn's locks as the verb prints them, or None when the read failed.
         stages: the pipeline's stages, each with its states and their labels.
         hints: each verdict's tone and next step.
@@ -144,6 +145,7 @@ class Status:
     stages: list
     hints: dict[str, tuple[str, str]]
     next_actions: dict[str, NextAction]
+    lagging: str = ""
 
     @classmethod
     def parse(cls, raw: dict) -> "Status":
@@ -173,6 +175,11 @@ class Status:
         """A read that failed, naming why, with no landing and no lock state."""
         return cls((), (), why, None, [], {}, {})
 
+    @classmethod
+    def lags(cls, why: str) -> "Status":
+        """A read the checkout's code does not take yet, with no landing and no lock state."""
+        return cls((), (), "", None, [], {}, {}, lagging=why)
+
     def hint(self, verdict: str) -> tuple[str, str]:
         """The tone and next step of `verdict`; a verdict the read does not name warns."""
         return self.hints.get(verdict, _NO_HINT)
@@ -200,6 +207,8 @@ class StatusReader:
                 found = Status.parse(
                     json.loads(self._out(list(STATUS), STATUS_TIMEOUT_S))
                 )
+            except CheckoutLags as exc:
+                found = Status.lags(f"land.sh --status: {exc}")
             except Unavailable as exc:
                 found = Status.failed(f"land.sh --status: {str(exc)[:200]}")
             except (KeyError, TypeError, ValueError, AttributeError) as exc:

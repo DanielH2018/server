@@ -5,6 +5,10 @@ The case itself runs only in CI's `host_packages` job, once per Ubuntu release.
 Run: uv run pytest scripts/validate/tests/host_cases/test_node_package_case.py
 """
 
+from _helpers import partial_fake
+from validate.host_package_cases import Cases
+from renderer.renderer_lib.host_package import Package
+from validate.validate_lib.host_container import Container
 from types import SimpleNamespace
 
 from renderer.renderer_lib import host as host_mode
@@ -104,11 +108,14 @@ def test_the_host_packages_job_runs_the_case_once_per_node_in_a_group_of_its_own
 
 
 def test_install_records_each_steps_seconds_for_the_done_line():
-    c = SimpleNamespace(
-        name="node-daniel-box", ok=lambda command: "", sh=lambda command: None
+    c = partial_fake(
+        Container,
+        name="node-daniel-box",
+        ok=lambda command: "",
+        sh=lambda command: None,
     )
-    cases = SimpleNamespace(case_seconds={})
-    package = SimpleNamespace(units=lambda: [], enable_links=lambda: [])
+    cases = partial_fake(Cases, case_seconds={})
+    package = partial_fake(Package, units=lambda: [], enable_links=lambda: [])
 
     _install(cases, c, "daniel-box", lambda *_: (package, "/srv/debs/a.deb"))
 
@@ -128,9 +135,9 @@ def test_run_times_the_boot_and_the_removal_the_install_does_not():
     def refuse(command):
         raise CaseFailed("refused")
 
-    c = SimpleNamespace(name="node-daniel-box", ok=refuse, remove=lambda: None)
-    cases = SimpleNamespace(
-        boot=lambda label, hostname: c, case_seconds={}, passed=[], failed=[]
+    c = partial_fake(Container, name="node-daniel-box", ok=refuse, remove=lambda: None)
+    cases = partial_fake(
+        Cases, boot=lambda label, hostname: c, case_seconds={}, passed=[], failed=[]
     )
 
     run_node_case(cases, "daniel-box")
@@ -146,9 +153,9 @@ def _apt_installs() -> list[str]:
         commands.append(command)
         return ""
 
-    c = SimpleNamespace(name="node-daniel-box", ok=ok, sh=lambda command: None)
-    cases = SimpleNamespace(case_seconds={})
-    package = SimpleNamespace(units=lambda: [], enable_links=lambda: [])
+    c = partial_fake(Container, name="node-daniel-box", ok=ok, sh=lambda command: None)
+    cases = partial_fake(Cases, case_seconds={})
+    package = partial_fake(Package, units=lambda: [], enable_links=lambda: [])
 
     _install(cases, c, "daniel-box", lambda *_: (package, "/srv/debs/a.deb"))
 

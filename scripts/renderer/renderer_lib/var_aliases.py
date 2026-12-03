@@ -24,6 +24,7 @@ from jinja2 import nodes
 
 from lib import yaml_fast
 from lib.estate import REPO_INVENTORY
+from lib.json_types import JsonValue
 from lib.repo_paths import K8S_ROLES
 from renderer.renderer_lib.jinja_uses import lookup_argument, vars_lookup
 
@@ -90,7 +91,7 @@ def var_tag(path: Path) -> str:
     return path.parent.parent.name if path.parent.name == "defaults" else "vars"
 
 
-def _jinja_strings(value) -> Iterable[str]:
+def _jinja_strings(value: JsonValue) -> Iterable[str]:
     if isinstance(value, str):
         if "{{" in value or "{%" in value:
             yield value

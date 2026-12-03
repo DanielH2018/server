@@ -37,12 +37,13 @@ import importlib.util
 import os
 import re
 import sys
+from types import ModuleType
 
 from _hook_common import BashCall, emit_pretooluse_decision, read_payload
 from hooklib.read_only_agents import read_only_decision
 
 
-def _load_edits_hook():
+def _load_edits_hook() -> ModuleType:
     """block-protected-edits.py, loaded by path.
 
     The filename is hyphenated, so it is not importable by name — and renaming it would change
@@ -79,9 +80,9 @@ _WRITE_SHAPES = (
 )
 
 
-def written_paths(command):
+def written_paths(command: str) -> list[str]:
     """Candidate paths this command writes to. Best-effort, biased toward missing one."""
-    found = []
+    found: list[str] = []
     for line in command.splitlines():
         for shape in _WRITE_SHAPES:
             found.extend(m.group(1).strip("'\"") for m in shape.finditer(line))
@@ -89,7 +90,7 @@ def written_paths(command):
     return [p for p in found if p not in ("-",) and not p.startswith(("$", "<", "("))]
 
 
-def decide(command, repo_root):
+def decide(command: str, repo_root: str) -> tuple[str, str] | tuple[None, None]:
     """Return (decision, reason), or (None, None) for normal permission flow."""
     for path in written_paths(command):
         target = path if os.path.isabs(path) else os.path.join(repo_root, path)
@@ -104,7 +105,7 @@ def decide(command, repo_root):
     return None, None
 
 
-def decision(call: BashCall):
+def decision(call: BashCall) -> tuple[str, str] | None:
     """The `(decision, reason)` pair `decide` returns for this call, or None.
 
     The arm entry point `bash-pretool.py` calls. `main()` below is the same arm run as its
@@ -115,10 +116,10 @@ def decision(call: BashCall):
     if denied:
         return denied
     verdict, reason = decide(call.command, repo_root)
-    return (verdict, reason) if verdict else None
+    return (verdict, reason) if verdict and reason is not None else None
 
 
-def main():
+def main() -> int:
     """Read the hook payload from stdin and gate a Bash command via `decision`.
 
     Emits the PreToolUse deny or ask decision it returns; ignores non-Bash tool calls and

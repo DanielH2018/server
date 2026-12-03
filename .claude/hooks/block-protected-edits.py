@@ -56,7 +56,7 @@ _GENERATED_DOC_TREES = (
 )
 
 
-def is_sops_encrypted(text):
+def is_sops_encrypted(text: str) -> bool:
     """True iff text is a SOPS-encrypted document.
 
     Keys off the structural integrity MAC field in the sops metadata block (a `mac:` line, or a
@@ -67,7 +67,7 @@ def is_sops_encrypted(text):
     return bool(_SOPS_MAC_RE.search(text) or _SOPS_DOTENV_MAC_RE.search(text))
 
 
-def _read_file(path, limit=1_048_576):
+def _read_file(path: str, limit: int = 1_048_576) -> str:
     """Read a file's text for marker detection.
 
     SOPS keeps its integrity MAC in the metadata block at the END of the file, so we read the whole
@@ -81,7 +81,7 @@ def _read_file(path, limit=1_048_576):
         return ""
 
 
-def classify(file_path, repo_root):
+def classify(file_path: str, repo_root: str) -> str | None:
     """Return a deny reason if file_path must not be edited directly, else None.
 
     Relative paths resolve against repo_root (the session cwd). The generated-docs check
@@ -128,13 +128,13 @@ def classify(file_path, repo_root):
     return None
 
 
-def find_repo_root(target, default):
+def find_repo_root(target: str, default: str) -> str:
     """Return the checkout that owns target as a str, or `default` when none does."""
     root = repo_root(Path(os.path.abspath(target)).parent)
     return str(root) if root else default
 
 
-def main():
+def main() -> int:
     """Read the hook payload from stdin and deny an Edit/Write to a protected file.
 
     Resolves the edited file's own repo root (so a worktree edit is checked against that

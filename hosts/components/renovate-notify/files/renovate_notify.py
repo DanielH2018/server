@@ -87,7 +87,8 @@ def cfg() -> dict[str, str]:
     return parse_env_file(CONFIG)
 
 
-def get(path: str):
+# TODO: https://github.com/DanielH2018/server/issues/10962 - return JsonValue once callers narrow.
+def get(path: str):  # noqa: ANN201
     """GET one REST path with the token `main` looked up once; see github_rest.github_get."""
     return github_get(path, _token, user_agent=USER_AGENT)
 

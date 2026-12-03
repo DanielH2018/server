@@ -24,6 +24,9 @@ render instead of writing a label no RecurringJob selects. `lib.guard_jinja_env`
 so the `ValueError` reaches the operator as `FilterError("<filter>: ...")`.
 """
 
+from collections.abc import Mapping, Sequence
+from typing import Any
+
 from lib.longhorn_lib import longhorn_backups
 from renderer.template_filters.service_tier import tier_entries
 
@@ -68,7 +71,9 @@ def weekly_backup_shard(pvc: str, weekly_volumes: dict) -> int:
     return weekly_volumes[pvc]
 
 
-def longhorn_r2_claims(containers_list, namespace: str) -> list:
+def longhorn_r2_claims(
+    containers_list: Sequence[Mapping[str, Any]] | None, namespace: str
+) -> list[str]:
     """`namespace/claim` for every volume backed up daily to R2, in list order.
 
     That is each `backup_claims` volume of an `R2_TIER` entry, then each entry's
@@ -90,7 +95,9 @@ def longhorn_r2_claims(containers_list, namespace: str) -> list:
     return found
 
 
-def longhorn_weekly_claims(containers_list, namespace: str) -> dict:
+def longhorn_weekly_claims(
+    containers_list: Sequence[Mapping[str, Any]] | None, namespace: str
+) -> dict[str, int]:
     """`{namespace/claim: shard}` for every entry's `weekly_backup_claims`, in list order.
 
     DECIDED: the shard is declared per claim, never derived from a position. It was the
@@ -121,7 +128,9 @@ def longhorn_weekly_claims(containers_list, namespace: str) -> dict:
     return found
 
 
-def longhorn_nobackup_claims(containers_list, namespace: str) -> list:
+def longhorn_nobackup_claims(
+    containers_list: Sequence[Mapping[str, Any]] | None, namespace: str
+) -> list[str]:
     """`namespace/claim` for every entry's `no_backup_claims`, in list order.
 
     `namespace` is the default for an entry that names none; pass `k8s_namespace`.

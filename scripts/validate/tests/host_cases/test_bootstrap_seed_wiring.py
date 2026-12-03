@@ -6,9 +6,11 @@ download, so each link has its own check.
 Run: uv run pytest scripts/validate/tests/host_cases/test_bootstrap_seed_wiring.py
 """
 
+import argparse
+from _helpers import partial_fake
+from validate.host_package_cases import Cases
 import hashlib
 from pathlib import Path
-from types import SimpleNamespace
 
 from validate import host_package_cases
 from validate.validate_lib import bootstrap_case as case
@@ -26,7 +28,7 @@ def test_the_tools_cache_argument_reaches_the_cases(tmp_path):
     )
     sources.parent.mkdir(parents=True)
     sources.write_text("URIs: http://box.invalid/\n")
-    args = SimpleNamespace(
+    args = argparse.Namespace(
         image="img",
         python="3.12",
         work=tmp_path,
@@ -52,7 +54,7 @@ def test_stocking_the_kit_s_pins_reads_the_job_s_cache(tmp_path):
     def record_download(url, sha256, dest, cache):
         downloads.append((dest.name, cache))
 
-    cases = SimpleNamespace(tools_cache=seed, work=tmp_path / "work")
+    cases = partial_fake(Cases, tools_cache=seed, work=tmp_path / "work")
     case.stock_pins(cases, case.SCRIPT.read_text(), kit, record_download)
 
     assert (kit / "tools-cache" / digest).read_bytes() == b"binary"
@@ -67,7 +69,7 @@ def test_each_online_case_mounts_the_seed_and_no_offline_case_does(tmp_path):
     green.mkdir(parents=True)
     (green / "k3s").write_text("k3s")
     seed_mount = f"{tmp_path / case.SEED_DIR}:{case.TOOLS_SEED}:ro"
-    cases = SimpleNamespace(image="img", work=tmp_path, python="3.12")
+    cases = partial_fake(Cases, image="img", work=tmp_path, python="3.12")
     clones = {"green": tmp_path, "red-depends": tmp_path, "fixture-host": tmp_path}
 
     planned = case.plan(tmp_path, green)

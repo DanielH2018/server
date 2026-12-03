@@ -90,8 +90,6 @@
         - conditions: "{{ act == 'button_2_hold_release' }}"
           sequence:
             - service: script.bedroom_bedtime
-        # Hold: engage fan_manual FIRST so bedroom_fan_temperature cannot re-enable the fan, then
-        # turn it off.
         - conditions: "{{ act == 'button_3_press_release' }}"
           sequence:
             - service: fan.oscillate
@@ -99,6 +97,8 @@
                 entity_id: fan.tower_fan
               data:
                 oscillating: "{{ not is_state_attr('fan.tower_fan', 'oscillating', true) }}"
+        # Hold: engage fan_manual FIRST so bedroom_fan_temperature cannot re-enable the fan, then
+        # turn it off.
         - conditions: "{{ act == 'button_3_hold_release' }}"
           sequence:
             - service: script.turn_off

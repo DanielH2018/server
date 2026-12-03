@@ -162,6 +162,21 @@ def test_a_failed_status_read_shows_its_reason_and_no_lock_gauges_is_flagged():
     assert "in use" not in html and "no landings in flight" in html
 
 
+def test_a_lagging_checkout_is_a_note_not_a_failure_or_an_empty_queue_is_flagged():
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    note = (
+        "land.sh --status: the checkout has not yet synced the code this daemon calls"
+    )
+    lagging = _inflight([]) | {"landings_lagging": note, "turn": None, "stages": []}
+    html = page_eval(f"queue({json.dumps(lagging)})")
+    assert f'<p class="mute">{note}</p>' in html
+    assert "unavailable" not in html and "no landings in flight" not in html
+    table = {"changes": [], "stages": [], "batches_lagging": "daniel-server: lags"}
+    html = page_eval(f"changes({json.dumps(table)})")
+    assert '<p class="mute">batches: daniel-server: lags</p>' in html
+    assert "unavailable" not in html
+
+
 def _jobs_gauge(jobs: dict | None) -> str:
     html = page_eval(f"pipeline({json.dumps(_inflight([], jobs=jobs))})")
     return html[html.index("CI jobs") : html.index('<div class="pipe">')]

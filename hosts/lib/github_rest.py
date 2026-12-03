@@ -14,6 +14,7 @@ import functools
 import importlib.util
 import json
 import os
+import types
 import urllib.request
 from collections.abc import Callable, Mapping
 
@@ -65,7 +66,8 @@ def github_auth_headers(token: str | None) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
 
-def github_get(
+# TODO: https://github.com/DanielH2018/server/issues/10962 - return JsonValue once callers narrow.
+def github_get(  # noqa: ANN201
     path: str,
     token: str | None,
     *,
@@ -82,7 +84,7 @@ def github_get(
 
     An authenticated read is counted in the host's gh-quota ledger before it is sent, against
     the caller's Claude session or systemd service, so ``gh-quota status`` names these
-    readers instead of reporting them as spend beyond the ledger (docs/github-quota.md).
+    readers instead of reporting them as spend beyond the ledger (docs/deploy/ci/github-quota.md).
 
     Args:
         path: the part after the API root, query string included, e.g. ``repos/o/n/pulls``.
@@ -134,7 +136,7 @@ def count_github_call(method: str, path: str, token: str | None) -> None:
 
 
 @functools.cache
-def _gh_quota(module_path: str):
+def _gh_quota(module_path: str) -> types.ModuleType | None:
     spec = importlib.util.spec_from_file_location("gh_quota", module_path)
     if spec is None or spec.loader is None:
         return None

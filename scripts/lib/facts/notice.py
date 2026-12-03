@@ -70,7 +70,7 @@ class Tree:
         shape ``citations.in_tree`` takes.
     """
 
-    def __init__(self, repo: Path, rev: str | None = None):
+    def __init__(self, repo: Path, rev: str | None = None) -> None:
         """Lists the tracked paths at ``rev``, or in the index when ``rev`` is None.
 
         Raises:

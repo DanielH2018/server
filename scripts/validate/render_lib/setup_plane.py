@@ -28,7 +28,7 @@ have no shared parser, and their shell/unit siblings are the other families' to 
 """
 
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from collections import defaultdict
 from pathlib import Path
 
@@ -58,7 +58,9 @@ HOST_RENDER_SUPPLIED = frozenset({"hosts", "services", "inventory_hostname"})
 HOST_RENDER_CONTEXT = {"inventory_hostname": "daniel-box"}
 
 
-def _tracking_undefined(seen: dict[str, set[str]], template: str):
+def _tracking_undefined(
+    seen: dict[str, set[str]], template: str
+) -> type[StubUndefined]:
     """`StubUndefined`, recording into `seen[template]` each name it stood in for.
 
     It fills like the other families' stub, so a single missing value does not abort the
@@ -67,7 +69,7 @@ def _tracking_undefined(seen: dict[str, set[str]], template: str):
     """
 
     class Tracking(StubUndefined):
-        def _record(self):
+        def _record(self) -> None:
             seen[template].add(self._undefined_name or "<unnamed>")
 
         def __str__(self) -> str:
@@ -80,7 +82,7 @@ def _tracking_undefined(seen: dict[str, set[str]], template: str):
             self._record()
             return False
 
-        def __iter__(self):
+        def __iter__(self) -> Iterator[object]:
             self._record()
             return super().__iter__()
 

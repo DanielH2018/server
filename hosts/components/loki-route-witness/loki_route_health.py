@@ -4,7 +4,7 @@
 WHY THE EXIT CODE CANNOT BE THE VERDICT. `probe.py` builds its curl argv without
 `-f` (`scripts/diagnostics/probe_lib/core.py`, `curl_argv`), so a request Traefik refuses returns
 the body `404 page not found` and exits **0**. A check that pushed on the exit code alone would
-read UP while this route was dead from daniel-server — green and inert. `docs/failure-classes.md` records this as class 2, a check that
+read UP while this route was dead from daniel-server — green and inert. `docs/claude/review/failure-classes.md` records this as class 2, a check that
 observes a proxy rather than the property.
 
 So the verdict is read from the BODY: valid JSON, `status: success`, and a non-empty `data`

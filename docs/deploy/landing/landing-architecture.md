@@ -706,13 +706,6 @@ progress. Its log viewer still groups a log's lines by their `== N/M` step heade
 state comes from a log sentence. `hosts/components/deploy-ui/CLAUDE.md`, *Landing queue*, has
 the rules.
 
-Two gaps remain:
-
-- A yielded landing's record does not say what it waits for, because `step_out` enters
-  `yielded` with no progress.
-- Nothing removes old records. The page hides a record older than a day, and the sticky
-  directory lets only the writing user remove its own.
-
 ### One state record for each live landing
 
 The transition writer of slice 1, `land_lib/transitions.py`, has two outputs.
@@ -721,13 +714,19 @@ The transition writer of slice 1, `land_lib/transitions.py`, has two outputs.
 - **A state record on the turn host**, `/run/lock/homelab-land-line/<pr>.<uid>.state`, one
   JSON object written by an atomic rename. It holds `pr`, `host`, `pid`, `state`, `since` (when
   the landing entered the state, in epoch seconds), `history` (the states before it with
-  their `since`), `progress` (`done`, `total` and `what`, or null) and `verdict`. A landing
+  their `since`), `progress` (`done`, `total` and `what`, or null), `verdict` and `reason`,
+  what a landing in `yielded` waits for. A landing
   on daniel-server writes it through ssh, as it writes its place in the line. The record
   stays after the verdict and names it, so a record whose pid is gone and whose state is not
   `verdict` is a landing that died. The uid in the name is the writer's: the directory is
   sticky, so no user can replace a record another user left, and a PR landed by both
   `ubuntu` and `claude` has one record from each. The reader takes the newest `since`.
-  Removing old records is the reader's job.
+  The writer sets mode 0644, whatever its `umask`, so the deploy UI's user reads every
+  user's record.
+- **Removing old records is the writer's job**, because the sticky directory lets only the
+  writing user remove its own. Each write of a record removes that user's records last
+  written more than `line.RECORD_KEPT_S`, a day, ago. The reader shows no record older than
+  the same constant.
 - **A transition record in syslog**, one logfmt line under the `landing-annotation` tag:
   `event=land_transition pr from to at verdict`, and `kind` on a line into `queued`. Loki
   keeps it, and `pipeline_timeline.py`
@@ -826,7 +825,7 @@ exercise. Order is middle-out: the contract and the model first, then the code b
       ledger held no wait for a landing that handed its turn over, so the transition
       records' total for the window is 13830 s. Since
       [#10735](https://github.com/DanielH2018/server/issues/10735) the fresh checkout's
-      landing starts its `turn_wait` at its parent's (`fresh.TURN_WAIT_ENV`). The replay
+      landing starts its `turn_wait` at its parent's (`fresh.LEDGER_ENV`). The replay
       still pairs that line with no landing, so a hand-over counts on neither side of its
       check ([#10861](https://github.com/DanielH2018/server/issues/10861)).
     - In that window, batches of 4 replay as batches of 6 do, because almost no holder

@@ -18,6 +18,7 @@ import os
 import sys
 from pathlib import Path as _Path
 from dataclasses import dataclass, field
+from collections.abc import Mapping
 from typing import Protocol
 
 
@@ -112,7 +113,7 @@ _REAP_ENV = (
 )
 
 
-def parse_reap_config(environ=None) -> ReapConfig:
+def parse_reap_config(environ: Mapping[str, str] | None = None) -> ReapConfig:
     """The reapers' env knobs, read from `environ` (default `os.environ`).
 
     Raises:

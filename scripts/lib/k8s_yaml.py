@@ -9,12 +9,13 @@ than one walk.
 
 import base64
 import json
+from collections.abc import Callable, Hashable, Mapping
 from pathlib import Path
 from typing import Any, cast
 
 import yaml
 import yaml.constructor
-from jinja2 import pass_context
+from jinja2 import Environment, pass_context
 from jinja2.runtime import Context
 from jinja2.utils import missing
 
@@ -26,6 +27,7 @@ __all__ = [
     "StrictKeyLoader",
     "find_claim_name_refs",
     "find_pvc_names",
+    "install_lookup",
     "make_lookup",
     "parse_docs",
     "to_json_stub",
@@ -71,7 +73,9 @@ class StrictKeyLoader(yaml_fast.Loader):
     same block is the way this arrives, so it needs catching at render time, not by reading.
     """
 
-    def construct_mapping(self, node, deep=False):
+    def construct_mapping(
+        self, node: yaml.MappingNode, deep: bool = False
+    ) -> dict[Hashable, object]:
         """Construct `node` as a mapping, raising on a duplicate key instead of overwriting it.
 
         Raises:
@@ -103,7 +107,7 @@ class AppTagLoader(StrictKeyLoader):
 AppTagLoader.add_multi_constructor("!", lambda loader, suffix, node: f"<{suffix}>")
 
 
-def _from_json(value) -> object:
+def _from_json(value: object) -> object:
     """Ansible's ``from_json`` for looked-up templates.
 
     home-assistant's secrets.yaml.j2 parses a SOPS-stored service-account blob with it. Under
@@ -116,7 +120,7 @@ def _from_json(value) -> object:
         return {}
 
 
-def to_json_stub(value, **kwargs) -> str:
+def to_json_stub(value: object, **kwargs) -> str:
     """Ansible's ``to_json`` for looked-up templates.
 
     ``default=str`` so a StubUndefined serializes as its placeholder instead of aborting the render.
@@ -126,7 +130,13 @@ def to_json_stub(value, **kwargs) -> str:
     return json.dumps(value, default=str, **kwargs)
 
 
-def make_lookup(ctx: dict):
+def install_lookup(env: Environment, ctx: Mapping[str, object]) -> None:
+    """Set `env`'s ``lookup`` global to `make_lookup(ctx)`."""
+    # jinja2 leaves `Environment.globals` unannotated, so the cast is needed.
+    cast(dict[str, Any], env.globals)["lookup"] = make_lookup(ctx)
+
+
+def make_lookup(ctx: Mapping[str, object]) -> Callable[..., Any]:
     """The renderer's ``lookup``: ``b64file``, ``file``, ``template`` and ``vars``.
 
     A ConfigMap that embeds a config file the Docker role already owns reads it with a lookup
@@ -200,7 +210,7 @@ def parse_docs(rendered: str) -> list:
     return list(yaml.load_all(rendered, Loader=StrictKeyLoader))
 
 
-def find_pvc_names(doc) -> list[str]:
+def find_pvc_names(doc: object) -> list[str]:
     """Return the name of the PVC `doc` declares, if it is one.
 
     A rendered manifest is one object per document, so this is a direct check, not a
@@ -213,7 +223,7 @@ def find_pvc_names(doc) -> list[str]:
     return []
 
 
-def find_claim_name_refs(node) -> list[str]:
+def find_claim_name_refs(node: object) -> list[str]:
     """Every `persistentVolumeClaim.claimName` in a parsed manifest, wherever it is nested.
 
     A Deployment/DaemonSet has it at spec.template.spec.volumes[]; a CronJob one level deeper

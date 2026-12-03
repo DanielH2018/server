@@ -95,5 +95,6 @@ def check_skipped_weekly_volumes(
     return (
         3,
         "weekly volume(s) a RecurringJob skipped, no backup since "
-        "(seed per docs/longhorn-disaster-recovery.md): " + ", ".join(flagged.values()),
+        "(seed per docs/recovery/longhorn-disaster-recovery.md): "
+        + ", ".join(flagged.values()),
     )

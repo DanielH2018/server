@@ -42,7 +42,7 @@ from diagnostics.probe_lib.core import _rows_from_loki, loki_endpoint, prom_quer
 from diagnostics.probe_lib.obs_api import loki_query_url
 from lib import yaml_fast
 from lib.exit_codes import PROBE_FAILED, PROBE_OK
-from lib.json_types import JsonObject, JsonValue, as_object, as_object_list
+from lib.json_types import JsonObject, JsonValue, as_object, as_object_list, text_or
 from lib.repo_paths import REPO
 from renderer.template_filters.py_table import py_table
 
@@ -141,12 +141,13 @@ def suppressed_checks(up: list[dict], dependent: dict[str, set[str]]) -> dict[st
 def rules_by_check(rules_text: str) -> dict[str, list[str]]:
     """Each check `bridge-exporter.yaml` selects, mapped to the alerts whose `expr` selects it."""
     alerts: dict[str, list[str]] = {}
-    for group in yaml_fast.parse_yaml(rules_text)["groups"]:
-        for rule in group["rules"]:
+    document = as_object(yaml_fast.parse_yaml(rules_text), "rules file")
+    for group in as_object_list(document["groups"], "groups"):
+        for rule in as_object_list(group["rules"], "rules"):
             if "alert" not in rule:
                 continue
-            for check in _RULED.findall(rule["expr"]):
-                alerts.setdefault(check, []).append(rule["alert"])
+            for check in _RULED.findall(text_or(rule["expr"])):
+                alerts.setdefault(check, []).append(text_or(rule["alert"]))
     return alerts
 
 

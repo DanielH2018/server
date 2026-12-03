@@ -7,7 +7,9 @@ each role's templates and entry. Every entry is a k8s service; the Pi's services
 
 import heapq
 import os
+from collections.abc import Collection, Mapping, Sequence
 from graphlib import CycleError, TopologicalSorter
+from typing import Any
 
 from lib.container_entry import gated
 
@@ -16,7 +18,10 @@ class DependencyCycle(ValueError):
     """Entries whose dependencies form a cycle, so no order exists."""
 
 
-def toposort_containers(containers_list, deps_map):
+def toposort_containers[E: Mapping[str, Any]](
+    containers_list: Sequence[E],
+    deps_map: Mapping[str, Collection[str]],
+) -> list[E]:
     """Topologically sort containers_list by a name -> [dependency names] map.
 
     Stable: ties within a topological level preserve the original list order.
@@ -84,7 +89,7 @@ K8S_APPLIES_LAST = {
 }
 
 
-def _entry_is_routed(container):
+def _entry_is_routed(container: Mapping[str, Any]) -> bool:
     """Whether a containers_list entry declares a Traefik route.
 
     The `hostname` key is the declaration: `ingressroute()` takes it as the host label, and an
@@ -100,7 +105,7 @@ def _entry_is_routed(container):
     return bool(container.get("hostname"))
 
 
-def _role_renders_traefik_crd(role_templates_dir):
+def _role_renders_traefik_crd(role_templates_dir: str | os.PathLike[str]) -> bool:
     """Whether a k8s role's templates render a traefik.io object (see _TRAEFIK_CRD_MARKERS)."""
     try:
         names = os.listdir(role_templates_dir)
@@ -119,7 +124,11 @@ def _role_renders_traefik_crd(role_templates_dir):
     return False
 
 
-def build_k8s_dep_map(containers_list, k8s_roles, applies_last=None):
+def build_k8s_dep_map(
+    containers_list: Sequence[Mapping[str, Any]],
+    k8s_roles: str | os.PathLike[str],
+    applies_last: Collection[str] | None = None,
+) -> dict[str, list[str]]:
     """Derive the k8s roles' dependency map.
 
     There is no hand-authored per-role dependency file, and no constraint rests on list

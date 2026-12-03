@@ -42,6 +42,7 @@ import time
 import urllib.parse
 import urllib.request
 from collections.abc import Callable, Iterable
+from dataclasses import dataclass
 
 import bridge.common
 import jobs_metrics
@@ -82,23 +83,101 @@ HARD_BAD_STATUS = frozenset({"error"})
 HARD_BAD_STATE = frozenset({"importBlocked", "importFailed"})
 
 
+def _opt_str(record: dict[str, object], name: str) -> str | None:
+    """`record[name]` as a string, None when absent or null; raises ValueError on another type."""
+    value = record.get(name)
+    if value is None or isinstance(value, str):
+        return value
+    raise ValueError("queue record %s is %r, not a string" % (name, value))
+
+
+def _opt_int(record: dict[str, object], name: str) -> int | None:
+    """`record[name]` as an int, None when absent or null; raises ValueError on another type."""
+    value = record.get(name)
+    if value is None:
+        return None
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value
+    raise ValueError("queue record %s is %r, not an integer" % (name, value))
+
+
+def _messages(record: dict[str, object]) -> tuple[str, ...]:
+    """Every statusMessages[].messages string, flattened in order."""
+    status_messages = record.get("statusMessages") or []
+    if not isinstance(status_messages, list):
+        raise ValueError("queue record statusMessages is not a list")
+    out: list[str] = []
+    for sm in status_messages:
+        if not isinstance(sm, dict):
+            raise ValueError("queue record statusMessage is not an object")
+        texts = sm.get("messages") or []
+        if not isinstance(texts, list) or not all(isinstance(t, str) for t in texts):
+            raise ValueError("queue record statusMessage messages are not strings")
+        out.extend(texts)
+    return tuple(out)
+
+
+@dataclass(frozen=True)
+class QueueItem:
+    """One *arr /api/v3/queue record, holding only the fields the decisions read.
+
+    Attributes:
+        id: the queue id the DELETE names.
+        download_id: the download-client hash, when the client reported one.
+        title: the release title, "?" when the record carries none.
+        status: trackedDownloadStatus.
+        state: trackedDownloadState.
+        messages: every statusMessages[].messages string, flattened in order.
+        series_id: Sonarr's seriesId, when set.
+        movie_id: Radarr's movieId, when set.
+    """
+
+    id: int
+    download_id: str | None
+    title: str
+    status: str | None
+    state: str | None
+    messages: tuple[str, ...]
+    series_id: int | None
+    movie_id: int | None
+
+    @classmethod
+    def from_record(cls, record: object) -> "QueueItem":
+        """Parses one queue record; raises ValueError on a shape the *arr API never sends.
+
+        `run_once` parses every record before it decides on any, so one malformed record
+        fails the cycle and the loop acts on nothing that cycle.
+        """
+        if not isinstance(record, dict):
+            raise ValueError(
+                "queue record is a %s, not an object" % type(record).__name__
+            )
+        qid = _opt_int(record, "id")
+        if qid is None:
+            raise ValueError("queue record has no id")
+        return cls(
+            id=qid,
+            download_id=_opt_str(record, "downloadId"),
+            title=_opt_str(record, "title") or "?",
+            status=_opt_str(record, "trackedDownloadStatus"),
+            state=_opt_str(record, "trackedDownloadState"),
+            messages=_messages(record),
+            series_id=_opt_int(record, "seriesId"),
+            movie_id=_opt_int(record, "movieId"),
+        )
+
+
 # pure decision core
-def item_messages(item: dict) -> list[str]:
-    """All statusMessage strings for a queue item, flattened."""
-    out = []
-    for sm in item.get("statusMessages") or []:
-        out.extend(sm.get("messages") or [])
-    return out
 
 
-def dangerous(messages: list[str], patterns: list[str]) -> bool:
+def dangerous(messages: Iterable[str], patterns: list[str]) -> bool:
     """True if any statusMessage matches a known-dangerous substring (case-insensitive)."""
     low = [m.lower() for m in messages]
     pats = [p.lower() for p in patterns]
     return any(p in m for p in pats for m in low)
 
 
-def is_candidate(item: dict, patterns: list[str]) -> bool:
+def is_candidate(item: QueueItem, patterns: list[str]) -> bool:
     """Returns whether a queue item is an auto-block candidate (hard-bad or malware-signature).
 
     - malware-signature (warning + dangerous statusMessage) -> candidate.
@@ -112,18 +191,16 @@ def is_candidate(item: dict, patterns: list[str]) -> bool:
       no outage phrase reaches errorMessage at the new tag.
     - everything else (transient warning, plain importPending) -> not a candidate (fails SAFE).
     """
-    status = item.get("trackedDownloadStatus")
-    state = item.get("trackedDownloadState")
-    if status == "warning" and dangerous(item_messages(item), patterns):
+    if item.status == "warning" and dangerous(item.messages, patterns):
         return True
-    if state in HARD_BAD_STATE:
+    if item.state in HARD_BAD_STATE:
         return True
-    if status in HARD_BAD_STATUS:
+    if item.status in HARD_BAD_STATUS:
         return True
     return False
 
 
-def item_key(app_name: str, item: dict) -> str:
+def item_key(app_name: str, item: QueueItem) -> str:
     """Stable identity across cycles: the download-client hash, falling back to the queue id.
 
     App-scoped (prefixed with `app_name`) because Sonarr and Radarr number their queue `id`s
@@ -135,21 +212,14 @@ def item_key(app_name: str, item: dict) -> str:
     Usenet client like NZBGet from colliding with another item's integer `id` fallback) —
     the tag keeps the two branches from ever aliasing to the same key.
     """
-    dl = item.get("downloadId")
-    if dl:
-        return "%s:dl:%s" % (app_name, dl)
-    return "%s:id:%s" % (app_name, item.get("id"))
+    if item.download_id:
+        return "%s:dl:%s" % (app_name, item.download_id)
+    return "%s:id:%s" % (app_name, item.id)
 
 
-def item_reason(item: dict) -> str:
+def item_reason(item: QueueItem) -> str:
     """Human reason for the action log: the statusMessages, else the status/state."""
-    msgs = item_messages(item)
-    return (
-        "; ".join(msgs)
-        or item.get("trackedDownloadStatus")
-        or item.get("trackedDownloadState")
-        or "warning"
-    )
+    return "; ".join(item.messages) or item.status or item.state or "warning"
 
 
 def eligible(
@@ -175,20 +245,18 @@ def eligible(
     return met, []
 
 
-def search_command(app_name: str, item: dict) -> dict | None:
+def search_command(app_name: str, item: QueueItem) -> dict[str, object] | None:
     """The /api/v3/command body to re-search the series/movie of a queue item, or None.
 
     Series/movie granularity (robust for season packs — a queue record's episodeId may not
     represent every episode in a stuck pack; the *arr only grabs genuine gaps).
     """
     if app_name == "Sonarr":
-        sid = item.get("seriesId")
-        if sid:
-            return {"name": "SeriesSearch", "seriesId": sid}
+        if item.series_id:
+            return {"name": "SeriesSearch", "seriesId": item.series_id}
     elif app_name == "Radarr":
-        mid = item.get("movieId")
-        if mid:
-            return {"name": "MoviesSearch", "movieIds": [mid]}
+        if item.movie_id:
+            return {"name": "MoviesSearch", "movieIds": [item.movie_id]}
     return None
 
 
@@ -335,7 +403,10 @@ def run_once(state: CycleState) -> tuple[bool, str]:
         data = _request(url, headers={"X-Api-Key": key})
         if not isinstance(data, dict):
             raise ValueError("%s queue returned no JSON object" % app_name)
-        for item in data.get("records", []):
+        records = data.get("records", [])
+        if not isinstance(records, list):
+            raise ValueError("%s queue records is not a list" % app_name)
+        for item in [QueueItem.from_record(r) for r in records]:
             if is_candidate(item, DANGEROUS_MSG_PATTERNS):
                 candidates[item_key(app_name, item)] = (app_name, base, key, item)
 
@@ -344,7 +415,7 @@ def run_once(state: CycleState) -> tuple[bool, str]:
     )
     if held:
         msg = format_hold(
-            [(candidates[k][0], candidates[k][3].get("title") or "?") for k in held],
+            [(candidates[k][0], candidates[k][3].title) for k in held],
             MAX_ACTIONS_PER_CYCLE,
         )
         if state.hold_changed(held) and not post_discord(msg):
@@ -361,7 +432,7 @@ def run_once(state: CycleState) -> tuple[bool, str]:
             # before a false "Blocklisted" report reaches Discord.
             _request(
                 "%s/api/v3/queue/%s?removeFromClient=true&blocklist=true"
-                % (base, item["id"]),
+                % (base, item.id),
                 method="DELETE",
                 headers={"X-Api-Key": key},
             )
@@ -376,7 +447,7 @@ def run_once(state: CycleState) -> tuple[bool, str]:
         report = format_action(
             DRY_RUN,
             app_name,
-            item.get("title") or "?",
+            item.title,
             item_reason(item),
             streak,
             GRACE_CYCLES,

@@ -296,7 +296,7 @@ def check_host_group(
 
 
 def check_host_units(
-    hosts_root: Path, out_dir: Path, systemd_analyze_bin: str, ok
+    hosts_root: Path, out_dir: Path, systemd_analyze_bin: str, ok: Callable[[str], None]
 ) -> tuple[int, int]:
     """Verify every unit the host renderer emits; return (units checked, failures).
 

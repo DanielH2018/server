@@ -30,6 +30,8 @@ speedtest_k8s_size: 1Gi
 k8s_claims:
   - name: "{{ speedtest_k8s_claim }}"
     storage_class: "{{ speedtest_k8s_storage_class }}"
+    no_backup_reason: >-
+      observational speed-test history; its APP_KEY lives in SOPS, so a rebuilt instance works
     size: "{{ speedtest_k8s_size }}"
 
 render_secrets:

@@ -262,7 +262,7 @@ def mask_line(line: str) -> str:
 def masked_diff(change: Change, limit: int = 40) -> str:
     """A unified diff of the change, masked and cut to `limit` lines."""
 
-    def lines(blob):
+    def lines(blob: bytes | None) -> list[str]:
         if blob is None:
             return []
         return blob.decode("utf-8", "replace").splitlines()

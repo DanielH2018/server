@@ -135,7 +135,10 @@ def soak_plus_grace(name: str) -> Reader:
     def read(module: _Path) -> str:
         soak = module_constant(module, name)
         days = one(soak.values(), name) if isinstance(soak, dict) else soak
-        return str(int(days) + module_constant(module, "PENDING_GRACE_DAYS"))
+        grace = module_constant(module, "PENDING_GRACE_DAYS")
+        if not isinstance(days, int | str) or not isinstance(grace, int):
+            raise ValueError(f"{name}: expected a day count and an integer grace")
+        return str(int(days) + grace)
 
     return read
 

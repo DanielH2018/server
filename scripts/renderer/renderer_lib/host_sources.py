@@ -8,6 +8,7 @@ allowlist, into a package.
 """
 
 import re
+from collections.abc import Callable
 from pathlib import Path
 from typing import cast
 
@@ -149,7 +150,9 @@ class ConfinedLoader(jinja2.BaseLoader):
         self.directory = directory
         self.roots = [directory.resolve(), SHARED_TPL.resolve()]
 
-    def get_source(self, environment, template):
+    def get_source(
+        self, environment: jinja2.Environment, template: str
+    ) -> tuple[str, str | None, Callable[[], bool] | None]:
         source, filename, uptodate = self.inner.get_source(environment, template)
         if filename is not None and not any(
             Path(filename).resolve().is_relative_to(root) for root in self.roots

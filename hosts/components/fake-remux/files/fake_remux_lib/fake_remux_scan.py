@@ -31,6 +31,8 @@ import subprocess
 import sys
 import time
 import urllib.request
+from collections.abc import Callable, Mapping, Sequence
+from typing import Any, cast
 
 # files/ (the install dir on the host): fake_remux_lib's parent, and where host_lib.py sits.
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -85,12 +87,18 @@ class Sonarr:
         timeout: default per-request timeout in seconds; overridable per call.
     """
 
-    def __init__(self, base: str, api_key: str, timeout: int):
+    def __init__(self, base: str, api_key: str, timeout: int) -> None:
         self.base = base.rstrip("/")
         self.api_key = api_key
         self.timeout = timeout
 
-    def _request(self, path: str, method: str = "GET", data=None, timeout=None):
+    def _request(
+        self,
+        path: str,
+        method: str = "GET",
+        data: Mapping[str, object] | None = None,
+        timeout: int | None = None,
+    ) -> object:
         url = self.base + path
         body = json.dumps(data).encode() if data is not None else None
         headers = {"X-Api-Key": self.api_key, "User-Agent": USER_AGENT}
@@ -102,20 +110,26 @@ class Sonarr:
             raw = resp.read()
             return json.loads(raw) if raw else None
 
-    def series(self):
-        return self._request("/api/v3/series") or []
+    def series(self) -> list[dict[str, Any]]:
+        return cast("list[dict[str, Any]]", self._request("/api/v3/series") or [])
 
-    def episodefiles(self, series_id):
-        return self._request("/api/v3/episodefile?seriesId=%s" % series_id) or []
+    def episodefiles(self, series_id: int | None) -> list[dict[str, Any]]:
+        return cast(
+            "list[dict[str, Any]]",
+            self._request("/api/v3/episodefile?seriesId=%s" % series_id) or [],
+        )
 
-    def episodes(self, series_id):
-        return self._request("/api/v3/episode?seriesId=%s" % series_id) or []
+    def episodes(self, series_id: int | None) -> list[dict[str, Any]]:
+        return cast(
+            "list[dict[str, Any]]",
+            self._request("/api/v3/episode?seriesId=%s" % series_id) or [],
+        )
 
-    def delete_episodefile(self, file_id):
+    def delete_episodefile(self, file_id: int) -> None:
         self._request("/api/v3/episodefile/%s" % file_id, method="DELETE")
 
 
-def ffprobe(ffprobe_bin: str, path: str, args, timeout: int) -> str:
+def ffprobe(ffprobe_bin: str, path: str, args: Sequence[str], timeout: int) -> str:
     """Probe a library file with the host's ffprobe.
 
     `path` is a host path: the caller has already mapped Sonarr's `/data` view through
@@ -138,7 +152,13 @@ def ffprobe(ffprobe_bin: str, path: str, args, timeout: int) -> str:
     return out.stdout
 
 
-def probe_candidate(cand, ffprobe_bin, window_s, timeout, host_data_root=""):
+def probe_candidate(
+    cand: Mapping[str, Any],
+    ffprobe_bin: str,
+    window_s: int,
+    timeout: int,
+    host_data_root: str = "",
+) -> dict[str, Any] | None:
     """Enrich one remux candidate with its ENCODER tag + keyframe times.
 
     Returns None when the file couldn't be probed (skipped, not flagged).
@@ -224,13 +244,17 @@ def hold_notice(fakes: list, max_per_scan: int, named: int = 3) -> str:
     )
 
 
-def write_state(state_file, ok, msg):
+def write_state(state_file: str, ok: bool, msg: str) -> None:
     atomic_write(
         state_file, json.dumps({"ts": int(time.time()), "ok": bool(ok), "msg": msg})
     )
 
 
-def scan(cfg, sonarr_cls=Sonarr, post=discord_post):
+def scan(
+    cfg: Mapping[str, str],
+    sonarr_cls: type[Sonarr] = Sonarr,
+    post: Callable[..., object] = discord_post,
+) -> tuple[bool, str]:
     """One full scan.
 
     `sonarr_cls` and `post` are the seams a test replaces; the cron passes neither.
@@ -332,7 +356,10 @@ def scan(cfg, sonarr_cls=Sonarr, post=discord_post):
     return ok, summary
 
 
-def main(cfg: dict | None = None, run=scan) -> int:
+def main(
+    cfg: dict | None = None,
+    run: Callable[[dict], tuple[bool, str]] = scan,
+) -> int:
     """Run one scan end to end and write the state file.
 
     A scan that raises is caught and recorded as a failed run via write_state rather than

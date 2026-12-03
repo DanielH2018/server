@@ -7,9 +7,11 @@ subprocess (`land.sh`, `gh`). The daemon does NO
 authentication: ufw admits its port from the cluster only, and Authelia `two_factor` gates
 the IngressRoute in front of it. Both are named in this role's CLAUDE.md.
 
-A read that fails answers `{"unavailable": "<reason>"}`, which the page renders in red. It
-never answers an empty list for a failed read, because an empty panel reads as "nothing
-pending" — the deadman trap this repo has paid for.
+A read that fails answers `{"unavailable": "<reason>"}`, which the page renders in red. A
+read the primary checkout's code does not take yet is named apart, as the checkout lagging
+the daemon, and the page shows it as a note rather than a failure. The daemon never answers
+an empty list for a failed read, because an empty panel reads as "nothing pending" — the
+deadman trap this repo has paid for.
 
 Usage: deploy_ui.py   (takes no arguments; -h/--help prints this text)
 
@@ -40,6 +42,8 @@ import sys
 import threading
 import time
 import urllib.parse
+from collections.abc import Callable, Collection, Mapping
+from email.message import Message
 
 from dataclasses import asdict, dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -117,9 +121,14 @@ class App:
     """Routing plus the subprocess edges. `run` is `subprocess.run` or a test double."""
 
     def __init__(
-        self, config: Config, run=subprocess.run, sleep=time.sleep, now=time.time
+        self,
+        config: Config,
+        run: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
+        sleep: Callable[[float], None] = time.sleep,
+        now: Callable[[], float] = time.time,
     ) -> None:
         self.cfg, self.run, self.sleep, self.now = config, run, sleep, now
+        self._usage = reads.UsageErrors(now)
         self.games = GameControl(config, self._out, sleep=sleep)
         # A concurrent cache miss collapses to a single `gh` fetch.
         self._prs_lock = threading.Lock()
@@ -144,7 +153,7 @@ class App:
         self,
         argv: list[str],
         timeout: int,
-        ok_rcs=(0,),
+        ok_rcs: Collection[int] = (0,),
         merge_stderr: bool = False,
         stdin: str | None = None,
     ) -> str:
@@ -156,7 +165,9 @@ class App:
         every user, such as a bearer token.
 
         Raises:
-            Unavailable: the command could not be run, timed out, or exited outside `ok_rcs`.
+            Unavailable: the command could not be run, timed out, or exited outside `ok_rcs`;
+              `CheckoutLags` when it exited with a usage error for under
+              `reads.LAG_GRACE_S`.
         """
         try:
             r = self.run(
@@ -172,9 +183,8 @@ class App:
         except (OSError, subprocess.SubprocessError) as exc:
             raise Unavailable(f"{argv[0]}: {exc}") from exc
         if r.returncode not in ok_rcs:
-            raise Unavailable(
-                f"{argv[0]} exited {r.returncode}: {(r.stderr or '').strip()[:200]}"
-            )
+            raise self._usage.failed(argv, r.returncode, r.stderr or "")
+        self._usage.answered(argv)
         return r.stdout
 
     # ---- reads ----
@@ -238,6 +248,7 @@ class App:
                 for r in states.landing_rows(found, now)
             ],
             "landings_unavailable": found.unavailable,
+            "landings_lagging": found.lagging,
             "turn": found.turn,
             "ended": [
                 {**e, "title": self._pr_title(e["pr"])}
@@ -441,7 +452,9 @@ class App:
             # and an empty panel.
             return 200, json.dumps({"unavailable": f"{type(exc).__name__}: {exc}"})
 
-    def post(self, path: str, headers, raw: str) -> tuple[int, str]:
+    def post(
+        self, path: str, headers: Mapping[str, str] | Message, raw: str
+    ) -> tuple[int, str]:
         refusal = writes.write_allowed(dict(headers))
         if refusal:
             return 403, refusal
@@ -460,7 +473,7 @@ class App:
             return 503, str(exc)
 
 
-def content_length(headers) -> int | None:
+def content_length(headers: Mapping[str, str] | Message) -> int | None:
     """The request's Content-Length as a byte count, or None when it is not one.
 
     A missing or empty header is 0 bytes. Anything else that is not a non-negative
@@ -545,7 +558,7 @@ def make_handler(app: App) -> type[BaseHTTPRequestHandler]:
             )
 
         @override
-        def log_request(self, code="-", size="-") -> None:
+        def log_request(self, code: int | str = "-", size: int | str = "-") -> None:
             status = code if isinstance(code, int) else 0
             method = getattr(self, "command", None) or "-"
             if not is_poll(method, getattr(self, "path", ""), status):

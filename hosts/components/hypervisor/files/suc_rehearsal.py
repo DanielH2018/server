@@ -25,9 +25,16 @@ import json
 import os
 import shutil
 import sys
+from collections.abc import Mapping
+from typing import Any
 
 import yaml
-from lib.k8s_conditions import NO_CONDITION, ConditionStatus, parse_conditions
+from lib.k8s_conditions import (
+    NO_CONDITION,
+    Condition,
+    ConditionStatus,
+    parse_conditions,
+)
 
 HOSTNAME_KEY = "kubernetes.io/hostname"
 KUSTOMIZATION = "system-upgrade"
@@ -42,7 +49,7 @@ class Refusal(Exception):
     """The bundle or the checkout cannot support a rehearsal that proves anything."""
 
 
-def _read(path):
+def _read(path: str) -> str:
     with open(path) as handle:
         return handle.read()
 
@@ -50,7 +57,7 @@ def _read(path):
 ROLES = "k8s/roles"
 
 
-def _defaults(repo, key, role="*"):
+def _defaults(repo: str, key: str, role: str = "*") -> str:
     """The one k8s role `defaults/main.yml` value for `key`; none or two is a refusal."""
     found = {}
     for path in sorted(glob.glob(os.path.join(repo, ROLES, role, "defaults/main.yml"))):
@@ -65,7 +72,7 @@ def _defaults(repo, key, role="*"):
     return next(iter(found.values()))
 
 
-def pins(repo):
+def pins(repo: str) -> dict[str, str]:
     """The k3s installer (version, URL, sha256), the registry image and the flux CLI tarball."""
     version = _defaults(repo, "k3s_version")
     url = _defaults(repo, "k3s_install_script_url").replace(INSTALLER_VAR, version)
@@ -90,7 +97,7 @@ def pins(repo):
     }
 
 
-def _select_guest(plan, hostname):
+def _select_guest(plan: dict[str, Any], hostname: str) -> None:
     """Point the Plan's hostname clause at the guest and drop `prepare`; refuse a Plan without one."""
     clauses = plan["spec"].get("nodeSelector", {}).get("matchExpressions", [])
     hostname_clauses = [c for c in clauses if c.get("key") == HOSTNAME_KEY]
@@ -103,7 +110,7 @@ def _select_guest(plan, hostname):
     plan["spec"].pop("prepare", None)
 
 
-def overlay(rendered, out, hostname, plan_name):
+def overlay(rendered: str, out: str, hostname: str, plan_name: str) -> str:
     """Write OUT/stage for the guest: the bundle, the Flux components and the Kustomization."""
     source = os.path.join(rendered, "cluster", KUSTOMIZATION)
     flux_file = os.path.join(rendered, "flux", f"{KUSTOMIZATION}.yaml")
@@ -170,11 +177,18 @@ def overlay(rendered, out, hostname, plan_name):
     return plans[plan_name]["spec"]["version"]
 
 
-def _condition(obj, kind):
+def _condition(obj: Mapping[str, Any] | None, kind: str) -> Condition:
     return parse_conditions(obj or {}).get(kind, NO_CONDITION)
 
 
-def judge(expect, plan_name, target, hostname, digest, snap):
+def judge(
+    expect: str,
+    plan_name: str,
+    target: str,
+    hostname: str,
+    digest: str,
+    snap: Mapping[str, Any],
+) -> tuple[bool, str]:
     """(passed, reason) for one snapshot of the guest: {"kustomization", "plan", "node"}."""
     ks, plan, node = snap.get("kustomization"), snap.get("plan"), snap.get("node")
     ready = _condition(ks, "Ready")
@@ -221,7 +235,7 @@ def judge(expect, plan_name, target, hostname, digest, snap):
     )
 
 
-def main(argv):
+def main(argv: list[str]) -> int:
     try:
         if argv[:1] in (["-h"], ["--help"]):
             print(__doc__)

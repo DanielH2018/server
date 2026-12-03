@@ -53,6 +53,7 @@ monitor_bridge_modules:
   - checks/host_packages.py
   - checks/notify.py
   - checks/cloudflare_ips.py
+  - checks/ha_http.py
   - checks/healthchecks.py
   - checks/domain_registration.py
   - checks/uptime_robot.py

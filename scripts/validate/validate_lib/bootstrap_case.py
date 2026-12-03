@@ -99,7 +99,13 @@ from validate.validate_lib.bootstrap_plan import (
 from lib import host_modules
 from lib.repo_paths import REPO
 from renderer.renderer_lib import host as host_mode
-from validate.validate_lib.host_container import SYSUSERS, CaseFailed, Container, expect
+from validate.validate_lib.host_container import (
+    CaseRun,
+    SYSUSERS,
+    CaseFailed,
+    Container,
+    expect,
+)
 from validate.validate_lib.host_container import uid_problems
 from validate.validate_lib.host_fixtures import run_logged
 from validate.validate_lib.scratch_clones import ANCHOR_ACCEPTS, red_clone
@@ -168,7 +174,12 @@ def apt_problems(host: str, calls: str, stdout: str) -> list[str]:
 
 
 def _download(
-    url: str, sha256: str, dest: Path, cache: Path, opener=None, sleep=time.sleep
+    url: str,
+    sha256: str,
+    dest: Path,
+    cache: Path,
+    opener: Callable[..., object] | None = None,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> None:
     """Copy the file `url` names to `dest`, through the tool fetch's retry window.
 
@@ -195,7 +206,7 @@ def install_apt_shim(c: Container) -> None:
     c.ok(f"chmod 0755 /usr/local/sbin/apt-get {SWAPON_SHIM} {DIG_SHIM}")
 
 
-def seed_kit(cases, kit: Path) -> Path:
+def seed_kit(cases: CaseRun, kit: Path) -> Path:
     """Copy the job's tools cache into the kit, and return where the kit's downloads cache.
 
     A pin the build job fetched then costs no request. Each use checks the file against its pin
@@ -207,14 +218,19 @@ def seed_kit(cases, kit: Path) -> Path:
     return cases.tools_cache
 
 
-def stock_pins(cases, script: str, kit: Path, download=_download) -> None:
+def stock_pins(
+    cases: CaseRun,
+    script: str,
+    kit: Path,
+    download: Callable[[str, str, Path, Path], None] = _download,
+) -> None:
     """Put each file the script pins into the kit, reading the job's tools cache first."""
     downloads = seed_kit(cases, kit)
     for name, (url, sha256) in kit_pins(script).items():
         download(url, sha256, kit / name, downloads)
 
 
-def stock_kit(cases, clone: Path, kit: Path) -> Path:
+def stock_kit(cases: CaseRun, clone: Path, kit: Path) -> Path:
     """The break-glass kit for amd64, as `docs/recovery/break-glass.md`, item 8, lists it."""
     shutil.rmtree(kit, ignore_errors=True)
     kit.mkdir(parents=True)
@@ -248,7 +264,13 @@ def stock_kit(cases, clone: Path, kit: Path) -> Path:
     return kit
 
 
-def stock_uv_cache(cases, clone: Path, kit: Path, uv: str, run=run_logged) -> None:
+def stock_uv_cache(
+    cases: CaseRun,
+    clone: Path,
+    kit: Path,
+    uv: str,
+    run: Callable[..., object] = run_logged,
+) -> None:
     """Fill the kit's uv cache and interpreter with what the script's `uv run --offline` reads.
 
     The sync skips the lint group, as the script's own `uv run` does, so no lint tool's GitHub
@@ -308,13 +330,13 @@ class Bootstrap:
 
     def __init__(
         self,
-        cases,
+        cases: CaseRun,
         host: str,
         clone: Path,
         kit: Path | None,
         label: str,
         seed: Path | None = None,
-    ):
+    ) -> None:
         mounts = (f"{clone}:/srv/clone:ro",)
         if seed is not None:
             mounts += (f"{seed}:{TOOLS_SEED}:ro",)
@@ -409,7 +431,7 @@ def declared_users(host: str) -> str:
     return host_mode.render_host(host).files[SYSUSERS][0].decode()
 
 
-def _verdict(body) -> tuple[Exception | None, float]:
+def _verdict(body: Callable[[], None]) -> tuple[Exception | None, float]:
     """Run `body`; return the failure it raised (None when it passed) and its seconds.
 
     The clock runs on the worker thread, so a duration excludes the wait for earlier items.
@@ -495,7 +517,7 @@ def _expect_refused(run: Bootstrap, reason: str, apt_says: str | None) -> None:
         run.container.remove()
 
 
-def bootstrap_for(cases, item: Planned, clones: dict[str, Path]) -> Bootstrap:
+def bootstrap_for(cases: CaseRun, item: Planned, clones: dict[str, Path]) -> Bootstrap:
     """The run `item` plans."""
     return Bootstrap(
         cases, item.host, clones[item.clone], item.kit, item.label, item.seed
@@ -513,7 +535,7 @@ def body_for(item: Planned, bootstrap: Bootstrap) -> Callable[[], None]:
     return functools.partial(_expect_green, bootstrap, item.marker or "", absent)
 
 
-def run(cases) -> None:
+def run(cases: CaseRun) -> None:
     """Run every bootstrap case, and record each verdict on `cases`."""
     clone = cases.work / "bootstrap-clone"
     green = cases.work / "bootstrap-kit" / "green"

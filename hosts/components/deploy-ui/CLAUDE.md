@@ -125,6 +125,9 @@ the cached PR title.
   A record that names its verdict, or that is older than a day, is not shown, and a PR landed
   by two users shows the newer record
   (`scripts/deploy_tools/tests/land/test_land_status.py::test_the_newest_record_of_a_pr_wins_and_a_verdict_leaves_the_queue_is_flagged`).
+  The daemon removes no record, because the directory is sticky. Each landing's record write
+  removes its own user's records older than a day
+  (`scripts/deploy_tools/tests/land/test_land_line.py::test_a_record_removes_this_users_records_left_over_a_day_ago_and_nothing_else`).
 - **The order** is the landing that holds the turn, then each waiting landing with its
   position, then the landings that stepped out, then the rest
   (`scripts/deploy_tools/tests/land/test_land_status.py::test_landings_of_both_hosts_carry_state_progress_and_queue_is_clean`).
@@ -194,12 +197,32 @@ the cached PR title.
   panel for its pids
   (`hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_a_failed_status_read_is_named_and_leaves_the_runs_up_is_flagged`,
   `hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_failed_status_read_shows_its_reason_and_no_lock_gauges_is_flagged`).
-  A primary checkout older than the host package's daemon has no `--status`, and its read
-  fails the same way. A record the verb cannot read is counted in `landings_unavailable`,
+  A record the verb cannot read is counted in `landings_unavailable`,
   and the other rows still show
   (`scripts/deploy_tools/tests/land/test_land_status.py::test_an_unreadable_record_is_named_and_the_others_still_show_is_flagged`).
-  A landing writes its record with the writer's umask, so a record another user leaves at
-  `0660` is one the daemon's user cannot read.
+  A landing writes its record at mode 0644 whatever its umask, so the daemon's user can read
+  a record another user leaves
+  (`scripts/deploy_tools/tests/land/test_land_line.py::test_every_user_can_read_a_place_and_a_record_whatever_the_writers_umask`).
+- **A checkout that lags the daemon** is a note, not a failure. The host package restarts
+  the daemon on new code, and `homelab-checkout-sync` pulls master into the primary checkout
+  on its own timer, so for up to one sync interval the daemon can call a verb the
+  checkout's code does not have yet: about one minute on 2026-12-03, when `--status` was
+  new. A read that exits 64 with a `usage:` line sets `landings_lagging`, which the page
+  shows as a plain note that the checkout has not synced the code this daemon calls and
+  that the panel fills in at the next `homelab-checkout-sync`, with no "no landings in
+  flight" line beneath it. Every other exit still sets `landings_unavailable`
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_a_checkout_without_the_status_verb_is_named_lagging_not_unavailable_is_flagged`,
+  `hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_lagging_checkout_is_a_note_not_a_failure_or_an_empty_queue_is_flagged`).
+  `hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_reads.py:UsageErrors` owns the
+  mapping, and `App._out` calls it for every command, so a new read gets it without a copy.
+  A command's usage error reads as a lag only for
+  `hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_reads.py:LAG_GRACE_S`, which is
+  longer than one checkout-sync interval. Past it, the checkout is ahead of the daemon, the
+  daemon builds a wrong argv, or checkout-sync is parked, so the read sets
+  `landings_unavailable` with the usage line. An answer from the command resets the clock
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_reads.py::test_a_usage_error_past_a_checkout_sync_is_unavailable_not_a_lag_is_flagged`).
+  The package apply and the checkout sync stay on separate timers (operator ruling,
+  2026-12-03).
 - A daniel-box landing's row links its log, joined to its `land` row by PR number: the record's
   pid is the landing's python, and the `land` row's is its family root.
 
@@ -260,7 +283,10 @@ is named in `batches_unavailable` and leaves the rows the other sources give, wi
 column blank
 (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_failed_batch_read_is_named_and_leaves_the_pr_row_is_flagged`).
 A host that does not answer for its batches is named the same way, and blanks the batch state
-of its rows.
+of its rows. A host whose checkout does not have the `board` verb yet is named in
+`batches_lagging` instead, as on the *Landing queue*: on 2026-11-28 daniel-server's checkout
+lagged the daemon by about five minutes
+(`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_checkout_without_the_board_verb_is_named_lagging_not_unavailable_is_flagged`).
 A batch that stopped more than a day ago with no open PR and no landing is not shown. A merge
 drops a PR from the PR list, so the daemon remembers each branch's PR for its life.
 

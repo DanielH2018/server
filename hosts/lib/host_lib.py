@@ -29,10 +29,12 @@ import sys
 import tempfile
 import time
 import traceback
+from types import TracebackType
 import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable, Collection, Mapping
+from typing import TextIO
 from dataclasses import dataclass
 
 # Cron's default PATH omits /usr/local/bin where k3s and kubectl live; the OSError reads like a
@@ -80,7 +82,7 @@ def _fd_is_journal(fd: int) -> bool:
         return False
 
 
-def _stream_is_journal(stream) -> bool:
+def _stream_is_journal(stream: TextIO) -> bool:
     try:
         return _fd_is_journal(stream.fileno())
     except AttributeError, OSError, ValueError:  # pytest's capture has no fd
@@ -148,7 +150,7 @@ def log(
     level: int | None = None,
     *,
     tag: str = "",
-    stream=None,
+    stream: TextIO | None = None,
     **fields: object,
 ) -> None:
     """Print `msg`, prefixed `<tag>: ` and followed by `fields` as logfmt, and flush.
@@ -177,7 +179,9 @@ def install_excepthook() -> None:
     at import, so a test importing the module keeps the default hook.
     """
 
-    def hook(exc_type, exc, tb) -> None:
+    def hook(
+        exc_type: type[BaseException], exc: BaseException, tb: TracebackType | None
+    ) -> None:
         text = "".join(traceback.format_exception(exc_type, exc, tb)).rstrip("\n")
         log(text, ERR, stream=sys.stderr)
 
@@ -331,7 +335,12 @@ def clamp_discord(content: str, limit: int = DISCORD_MAX) -> str:
     return content[: limit - len(DISCORD_TRUNCATED)].rstrip() + DISCORD_TRUNCATED
 
 
-def _discord_send(webhook: str, content: str, user_agent: str, log=None) -> int | None:
+def _discord_send(
+    webhook: str,
+    content: str,
+    user_agent: str,
+    log: Callable[[str], object] | None = None,
+) -> int | None:
     """POST one already-clamped message; the HTTP status, or None when nothing answered."""
     # The Cloudflare-1010 rationale is duplicated in monitor-bridge's bridge/net.py `_get_json`;
     # edit both together.
@@ -364,7 +373,9 @@ def _discord_rejected(status: int | None) -> bool:
     return status is not None and 400 <= status < 500 and status != 429
 
 
-def _spool_message(spool_dir: str, message: str, log=None) -> None:
+def _spool_message(
+    spool_dir: str, message: str, log: Callable[[str], object] | None = None
+) -> None:
     """Queue ``message`` for a later post, keeping at most ``DISCORD_SPOOL_MAX`` files."""
     entry = {"queued_at": time.time(), "content": message}
     # Nanoseconds first, so a name sort is a queue-order sort; the pid separates two scripts
@@ -391,7 +402,10 @@ def _delayed_note(queued_at: float) -> str:
 
 
 def flush_discord_spool(
-    spool_dir: str, webhook: str, user_agent: str, log=None
+    spool_dir: str,
+    webhook: str,
+    user_agent: str,
+    log: Callable[[str], object] | None = None,
 ) -> bool:
     """Post up to ``DISCORD_SPOOL_FLUSH_MAX`` messages queued in ``spool_dir``, oldest first.
 
@@ -451,7 +465,7 @@ def discord_post(
     webhook: str,
     content: str,
     user_agent: str,
-    log=None,
+    log: Callable[[str], object] | None = None,
     marker: str = "",
     spool_dir: str | None = None,
 ) -> bool:
@@ -496,7 +510,9 @@ def discord_post(
     return False
 
 
-def kubectl_runner(binary: str, namespace: str, timeout: int):
+def kubectl_runner(
+    binary: str, namespace: str, timeout: int
+) -> Callable[..., tuple[int, str]]:
     """Return a `kubectl(*args) -> (rc, output)` bound to one binary, namespace and timeout.
 
     janitorr_health.py and configarr_health.py each carried a byte-identical copy of this,
@@ -539,7 +555,7 @@ def kubectl_runner(binary: str, namespace: str, timeout: int):
     return kubectl
 
 
-def file_mtime(path):
+def file_mtime(path: str | os.PathLike[str]) -> tuple[float | None, bool]:
     """(mtime, unreadable) for `path` — (None, False) when it simply does not exist.
 
     `unreadable` is True only when the path EXISTS but could not be stat'd, which on these
@@ -555,7 +571,9 @@ def file_mtime(path):
         return None, True
 
 
-def journal_reader(binary, window_hours, timeout):
+def journal_reader(
+    binary: str, window_hours: float, timeout: float
+) -> Callable[[str], list[str] | None]:
     """Return a `journal(tag) -> list or None` bound to one binary, window and timeout.
 
     Reads the messages a syslog tag wrote in the last `window_hours`. A host cron that reports
@@ -574,7 +592,7 @@ def journal_reader(binary, window_hours, timeout):
     """
     argv = binary.split()
 
-    def journal(tag):
+    def journal(tag: str) -> list[str] | None:
         """Messages `tag` logged inside the window, newest last, or None if the read failed."""
         try:
             proc = subprocess.run(

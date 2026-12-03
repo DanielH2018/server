@@ -144,6 +144,7 @@ k8s_claims:
     size: "{{ valheim_k8s_size }}"
   - name: "{{ valheim_k8s_server_claim }}"
     storage_class: "{{ valheim_k8s_server_storage_class }}"
+    no_backup_reason: the dedicated server install, re-downloadable from Steam
     size: "{{ valheim_k8s_server_size }}"
 
 image_builder_builds:

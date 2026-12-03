@@ -7,9 +7,10 @@ red run while snapshot.ubuntu.com answers 5xx gives no verdict.
 Run: uv run pytest scripts/validate/tests/host_cases/test_bootstrap_age_case.py
 """
 
+from _helpers import partial_fake
+from validate.host_package_cases import Cases
 import shlex
 import subprocess
-from types import SimpleNamespace
 
 import pytest
 from validate.validate_lib import bootstrap_age_case as age_case
@@ -93,8 +94,14 @@ def test_a_snapshot_5xx_on_a_failed_run_gives_no_verdict(monkeypatch, tmp_path, 
         + NO_AGE
     )
     _fake_age_container(monkeypatch, "", returncode=1, stderr=stderr)
-    cases = SimpleNamespace(
-        work=tmp_path, image="img", python="3.12", passed=[], failed=[], no_verdict=[]
+    cases = partial_fake(
+        Cases,
+        work=tmp_path,
+        image="img",
+        python="3.12",
+        passed=[],
+        failed=[],
+        no_verdict=[],
     )
 
     age_case.run(cases)

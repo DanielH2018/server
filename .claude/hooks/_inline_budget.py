@@ -20,7 +20,7 @@ import re
 import subprocess
 import sys
 from pathlib import PurePosixPath
-from typing import NamedTuple
+from typing import NamedTuple, TextIO
 
 _QUOTES = "\"'"
 
@@ -31,7 +31,7 @@ NEAR_LINES = 10
 ROOT_TARGET_LINES = 200
 
 
-def header(doc, trigger):
+def header(doc: str, trigger: str) -> str:
     """The line that opens `doc`'s block, naming the path that triggered it."""
     return f"===== {doc} (applies to `{trigger}`) ====="
 
@@ -39,7 +39,7 @@ def header(doc, trigger):
 _HEADER_LINE = re.compile(r"^===== (\S+) \(applies to `[^`\n]*`\) =====$", re.M)
 
 
-def blocks(text):
+def blocks(text: str) -> list[tuple[str, str]]:
     """The `(doc, block)` pairs in an injected text, each block running from its `header`.
 
     A header counts only as a whole line, so a doc that quotes one inside a sentence does not
@@ -52,7 +52,9 @@ def blocks(text):
     ]
 
 
-def inline_margins(text, header, max_chars, max_lines):
+def inline_margins(
+    text: str, header: str, max_chars: int, max_lines: int
+) -> tuple[int, int]:
     """The (chars, newlines) left under the two limits by `text`'s whole-doc block.
 
     The block is the one the hook renders for a doc delivered whole: the header, a newline,
@@ -62,7 +64,7 @@ def inline_margins(text, header, max_chars, max_lines):
     return max_chars - len(block), max_lines - block.count("\n")
 
 
-def rule_globs(rule_text):
+def rule_globs(rule_text: str) -> list[str]:
     """The `paths:` globs in a rule file's YAML frontmatter, parsed without a YAML library.
 
     The block-list form is what this repo's three rule files use; the flow form is accepted
@@ -112,7 +114,7 @@ class Row(NamedTuple):
     near: bool
 
 
-def _tracked(root):
+def _tracked(root: str) -> list[str]:
     """Every tracked path under `root`. Raises `CalledProcessError` outside a git checkout."""
     # An inherited GIT_DIR outranks -C, so the caller's git env must not leak in.
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
@@ -126,7 +128,7 @@ def _tracked(root):
     return [path for path in out.split("\0") if path]
 
 
-def _rule_trigger(rule_text, tracked):
+def _rule_trigger(rule_text: str, tracked: list[str]) -> str | None:
     """The shortest tracked path the rule's `paths:` globs match, or None.
 
     The match is the `full_match` call `docs_for` makes. The result is representative, not a
@@ -137,7 +139,9 @@ def _rule_trigger(rule_text, tracked):
     return min(hits, key=lambda p: (len(p), p)) if hits else None
 
 
-def _row(doc, text, trigger, max_chars, max_lines):
+def _row(
+    doc: str, text: str, trigger: str | None, max_chars: int, max_lines: int
+) -> Row:
     chars, lines = len(text), len(text.splitlines())
     if trigger is None:
         return Row(doc, chars, lines, "none", None, None, False)
@@ -150,7 +154,7 @@ def _row(doc, text, trigger, max_chars, max_lines):
     return Row(doc, chars, lines, form, chars_left, lines_left, near)
 
 
-def report_rows(root, max_chars, max_lines):
+def report_rows(root: str, max_chars: int, max_lines: int) -> list[Row]:
     """One `Row` per tracked non-root `CLAUDE.md` and `.claude/rules/*.md`, tightest first.
 
     Args:
@@ -184,15 +188,21 @@ def report_rows(root, max_chars, max_lines):
             trigger = str(PurePosixPath(doc).parent)
         rows.append(_row(doc, text, trigger, max_chars, max_lines))
 
-    def tightness(row):
-        if row.form == "none":
+    def tightness(row: Row) -> tuple[int, float, str]:
+        if row.chars_left is None or row.lines_left is None:
             return (1, 0.0, row.doc)
         return (0, min(row.chars_left / max_chars, row.lines_left / max_lines), row.doc)
 
     return sorted(rows, key=tightness)
 
 
-def print_report(root, payload_chars, payload_lines, preamble, out=sys.stdout):
+def print_report(
+    root: str,
+    payload_chars: int,
+    payload_lines: int,
+    preamble: str,
+    out: TextIO = sys.stdout,
+) -> None:
     """Print the budget line, one line per `report_rows` row, then the root `CLAUDE.md`.
 
     The first line states the payload limits and what the preamble leaves of them, both

@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 
 from _land_fakes import Fakes
+from _land_turn_fakes import recorded_holder
 from deploy_tools import land
 from deploy_tools.land_lib import detach, fresh, line, pr_lock, turn
 from lib.proc_testing import fake_bin, path_with
@@ -338,15 +339,9 @@ def test_a_landing_on_another_host_holds_the_same_pr_lock_over_ssh(
     monkeypatch.delenv(turn.TURN_DIR_ENV)
     away = _live_landing("7", hostname="daniel-server", directory=tmp_path)
     try:
-        # The ssh session writes the record after it answers, so the read waits for it.
-        deadline = time.monotonic() + 30
-        while not (tmp_path / pr_lock.lock_name("7")).read_text():
-            assert time.monotonic() < deadline
-            time.sleep(0.05)
-        holder = pr_lock.take("7", "daniel-box", directory=tmp_path)
+        holder = recorded_holder("7", tmp_path)
     finally:
         away.release()
-    assert isinstance(holder, pr_lock.Holder)
     assert (holder.host, holder.pid) == ("daniel-server", str(os.getpid()))
 
 

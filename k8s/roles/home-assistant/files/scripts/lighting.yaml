@@ -91,6 +91,7 @@ bedroom_lights_set:
                 entity_id: input_number.bedroom_light_expected_color_temp
               data:
                 value: 2200
+        # action == 'noop' (gated out, or unknown reason): do nothing.
         - conditions: "{{ action == 'off' }}"
           sequence:
             - service: light.turn_off

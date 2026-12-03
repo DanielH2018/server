@@ -14,17 +14,17 @@ import json
 import os
 import re
 
-from _hook_common import append_instructions_row, primary_checkout
+from _hook_common import HookEvent, append_instructions_row, primary_checkout
 
 
-def _claude_home():
+def _claude_home() -> str:
     """The user-level Claude Code directory: `$CLAUDE_CONFIG_DIR`, else `~/.claude`."""
     return os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(
         os.path.expanduser("~"), ".claude"
     )
 
 
-def memory_md_path(cwd):
+def memory_md_path(cwd: str) -> str | None:
     """The auto-memory `MEMORY.md` a session started in `cwd` loads, or None.
 
     Claude Code keys the memory directory on the PRIMARY checkout, so a worktree session
@@ -38,7 +38,7 @@ def memory_md_path(cwd):
     return os.path.join(_claude_home(), "projects", slug, "memory", "MEMORY.md")
 
 
-def _frontmatter_name(path):
+def _frontmatter_name(path: str) -> str | None:
     """The `name:` field of the YAML frontmatter that opens `path`, or None."""
     try:
         with open(path, encoding="utf-8", errors="replace") as f:
@@ -56,7 +56,7 @@ def _frontmatter_name(path):
     return None
 
 
-def output_style_path(cwd):
+def output_style_path(cwd: str) -> str | None:
     """The file of the output style the settings name for a session in `cwd`, or None.
 
     The settings files are read in Claude Code's precedence order: the project's
@@ -99,7 +99,7 @@ def output_style_path(cwd):
     return None
 
 
-def log_unevented_loads(event, reason="session_start"):
+def log_unevented_loads(event: HookEvent, reason: str = "session_start") -> None:
     """Row `MEMORY.md` and the output style in the instructions log, each with `bytes=`.
 
     `event` is the SessionStart `HookEvent`; its `session_id` keys the rows and its `cwd`

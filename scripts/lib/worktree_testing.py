@@ -20,16 +20,20 @@ environment instead.
 """
 
 from pathlib import Path as _Path
+from typing import TYPE_CHECKING
 
 
 from lib import _claude_worktree
 import claude_worktree
 
+if TYPE_CHECKING:
+    import pytest
+
 # The dotfiles package this process imported: deployed on a host, a pinned checkout in CI.
 PACKAGE = _Path(claude_worktree.__file__ or "").resolve().parent
 
 
-def ignore_foreign_slice_holds(monkeypatch) -> None:
+def ignore_foreign_slice_holds(monkeypatch: "pytest.MonkeyPatch") -> None:
     """Switch the slice rule off for one test; a cwd or `CLAUDE_PROJECT_DIR` hold still counts.
 
     Args:

@@ -24,7 +24,7 @@ from typing import Any
 class Failure(Exception):
     """A run that ends with a reason, before it builds."""
 
-    def __init__(self, reason: str, message: str):
+    def __init__(self, reason: str, message: str) -> None:
         super().__init__(message)
         self.reason = reason
 

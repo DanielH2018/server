@@ -42,7 +42,7 @@ automation: !include_dir_merge_list automations/
 scene: !include scenes.yaml
 # Reusable scripts, one file per topic under scripts/ (same read-only-in-the-UI contract as
 # automations): bedroom_apply_natural (the "natural lighting state" dispatcher used by
-# Tap Dial button 4 + the morning reset) and its bedroom_set_natural_brightness helper.
+# Tap Dial button 1 + the morning reset) and its bedroom_set_natural_brightness helper.
 script: !include_dir_merge_named scripts/
 
 # Helper booleans: the override flags the automations coordinate on.
@@ -76,7 +76,7 @@ adaptive_lighting:
     detect_non_ha_changes: false
     transition: 45
 
-# The 16 `threshold` binary sensors the bedroom_threshold_alert automation consumes.
+# The 19 `threshold` binary sensors the bedroom_threshold_alert automation consumes.
 binary_sensor: !include thresholds.yaml
 
 # HA Jinja stays out of configuration.yaml, whose validator rejects a Jinja marker.

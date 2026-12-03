@@ -57,7 +57,7 @@ BOOLEANS_TRUE = frozenset({"yes", "true", "1", "on"})
 BOOLEANS_FALSE = frozenset({"no", "false", "0", "off"})
 
 
-def ansible_bool(value) -> bool:
+def ansible_bool(value: object) -> bool:
     """Mirror Ansible's `bool` Jinja filter, `ansible.plugins.filter.core.to_bool`.
 
     The filter every environment registers, the renderer's and the guards' alike. It keeps
@@ -107,7 +107,7 @@ def as_filter(func: FunctionType) -> FunctionType:
     """
 
     @functools.wraps(func)
-    def wrapped(*args, **kwargs):
+    def wrapped(*args: object, **kwargs: object) -> object:
         try:
             return func(*args, **kwargs)
         except FilterError:

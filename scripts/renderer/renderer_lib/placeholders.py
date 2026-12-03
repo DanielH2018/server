@@ -205,7 +205,7 @@ def documents(text: str) -> list[tuple[str, str]]:
 class Sentinels:
     """Finds the sentinels of a fixed key list in rendered text, and runs passes 2 and 3."""
 
-    def __init__(self, keys: Iterable[str]):
+    def __init__(self, keys: Iterable[str]) -> None:
         self._key_of = {sentinel(key): key for key in keys}
         # Longest first, so a key that is a prefix of another cannot claim its sentinel.
         alternation = "|".join(

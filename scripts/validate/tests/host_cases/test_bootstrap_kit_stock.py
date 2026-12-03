@@ -4,12 +4,13 @@ retries, without a container.
 Run: uv run pytest scripts/validate/tests/host_cases/test_bootstrap_kit_stock.py
 """
 
+from _helpers import partial_fake
+from validate.host_package_cases import Cases
 import email.message
 import hashlib
 import io
 import subprocess
 import urllib.error
-from types import SimpleNamespace
 from typing import ClassVar
 
 import pytest
@@ -78,7 +79,7 @@ def test_a_kit_seeded_from_the_job_s_cache_reads_a_pin_with_no_request(tmp_path)
     (seed / digest).write_bytes(body)
     kit = tmp_path / "kit"
     kit.mkdir()
-    cases = SimpleNamespace(tools_cache=seed, work=tmp_path / "work")
+    cases = partial_fake(Cases, tools_cache=seed, work=tmp_path / "work")
 
     def refuse_a_request(request, timeout=None):
         raise AssertionError(f"requested {request.full_url}")
@@ -96,7 +97,7 @@ def test_a_kit_seeded_from_the_job_s_cache_reads_a_pin_with_no_request(tmp_path)
 
 
 def test_a_kit_with_no_job_cache_downloads_into_its_own_directory(tmp_path):
-    cases = SimpleNamespace(tools_cache=None, work=tmp_path / "work")
+    cases = partial_fake(Cases, tools_cache=None, work=tmp_path / "work")
 
     assert case.seed_kit(cases, tmp_path) == tmp_path / "work/bootstrap-kit-downloads"
     assert not (tmp_path / "tools-cache").exists()
@@ -122,7 +123,7 @@ def test_the_kit_s_uv_sync_skips_the_lint_group(tmp_path):
     calls = []
 
     case.stock_uv_cache(
-        SimpleNamespace(work=tmp_path / "work"),
+        partial_fake(Cases, work=tmp_path / "work"),
         clone,
         tmp_path / "kit",
         "uv",
@@ -149,7 +150,7 @@ def test_only_an_offline_run_turns_off_apt_s_retries(monkeypatch, tmp_path):
             command, 0, "", ""
         ),
     )
-    cases = SimpleNamespace(image="img", work=tmp_path, python="3.12")
+    cases = partial_fake(Cases, image="img", work=tmp_path, python="3.12")
     kit = tmp_path / "kits" / "kit"
 
     case.Bootstrap(cases, "daniel-box", tmp_path, kit, "offline").run()

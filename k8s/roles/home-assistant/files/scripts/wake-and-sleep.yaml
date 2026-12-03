@@ -1,8 +1,6 @@
 ---
 # The wake ramp, its test preview, and the bedtime fade. Conventions: see README.md in this directory.
 
-      # action == 'noop' (gated out, or unknown reason): do nothing.
-
 # Wake frame: set the lights to the current sunrise-ramp brightness for NOW (warm 2200K), computed
 # from sensor.bedroom_wake_start via the wake_brightness macro. bedroom_wake_ramp calls this every
 # minute through the 45-min window; bedroom_apply_natural's wake exception also calls it so a mid-ramp
@@ -57,8 +55,8 @@ bedroom_preview_wake:
           - delay: "00:00:06"
 
 # Bedtime / sleep routine: the single "going to sleep" action, shared by the bedroom_bedtime
-# automation (phone Bedtime mode) and the Tap Dial button-2 (Sleep) hold. Engages sleep mode (which caps the
-# fan to Low via bedroom_apply_fan — quiet but still temperature-responsive, NOT frozen), flips
+# automation (phone Bedtime mode) and the Tap Dial button-2 (Sleep) hold. Engages sleep mode (which floors the
+# fan at a seasonal L2-L4 with an L5 ceiling via bedroom_apply_fan — temperature-responsive, NOT frozen), flips
 # Adaptive Lighting into sleep mode (warm/dim), and, if the lights are on, fades them to the warm nightlight scene over 30 min. The morning reset
 # unwinds sleep mode + AL sleep mode. NOT gated on presence (sets the room up for sleep even if you're
 # brushing teeth); the caller gates on person==home so it never runs while away.
@@ -106,7 +104,7 @@ bedroom_bedtime:
     - service: switch.turn_on
       target:
         entity_id: switch.adaptive_lighting_bedroom_adaptive_lighting_sleep_mode_bedroom
-    # Re-apply the fan so the Low sleep cap takes effect now (gated on the manual-fan override).
+    # Re-apply the fan so the sleep fan floor takes effect now (gated on the manual-fan override).
     - if: "{{ is_state('input_boolean.bedroom_fan_manual', 'off') }}"
       then:
         - service: script.bedroom_apply_fan
