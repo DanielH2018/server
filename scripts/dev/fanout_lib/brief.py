@@ -287,9 +287,9 @@ REPO_GUARD_STEP = """## Before you open the PR
 The tests beside your change do not reach the guards that read the whole tree: the module
 length ratchet, the census and exit-code tests, and the script-basename check. A new file is
 what trips them, and each red in CI costs a full round trip. The same run also runs CI's
-render-diff gate and pyright over the whole branch. To catch them first, run this once after
-your last commit, including a merge of master, and before `gh pr create`. It takes three to
-four minutes:
+render-diff gate over the branch, and pyright over the files it changed. To catch them, run this after
+your last commit, including a merge of master, and before `gh pr create`. It takes two to
+three minutes:
 ```bash
 uv run python scripts/dev/repo_guards.py
 ```
