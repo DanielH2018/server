@@ -54,7 +54,7 @@ def _decide(command, cwd):
 def test_a_run_naming_no_path_is_denied_in_a_batch(batch, command):
     verdict = _decide(command, batch)
     assert verdict is not None and verdict[0] == "deny"
-    assert "CI runs it on the PR" in verdict[1]
+    assert "the test modules your diff can affect" in verdict[1]
 
 
 def test_a_run_naming_more_than_the_cap_of_modules_is_denied(batch):

@@ -2,9 +2,10 @@
 
 `deploy-ui.service`, `User={{ sys_user }}`, cwd the primary checkout. `homelab-daniel-box` ships
 it, with its in-flight panel. It serves the page
-and API `k8s/roles/deploy-ui/` routes to, and runs `land.sh` and
-`gh` exactly as the operator would from a terminal. It starts no deploy, because Flux applies
-every service. The page stays as the one browser view of landings in progress (operator
+and API `k8s/roles/deploy-ui/` routes to. It reads the landing queue with `land.sh --status`
+and the open PRs with `gh`. It starts no landing and no deploy: a landing starts from a
+terminal or a session, and Flux applies every service. Its one write to a landing is
+`cancel`. The page stays as the one browser view of landings in progress (operator
 ruling, 2026-11-06). It also starts and stops the game servers, through the scale-only
 `homelab-games` identity (ADR-0033).
 
@@ -80,6 +81,15 @@ The *process* column names the script a row runs, not its interpreter, so
 the label's hover text, and the log shows as its file name
 (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_process_names_the_script_not_its_interpreter_is_clean`).
 
+The queue table draws a landing's `log` and `cancel` on its own row, from the `land` row
+with its PR number
+(`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_queue_row_carries_its_landings_log_and_cancel_is_clean`).
+The process table therefore repeats the queue, and the page folds it under *Locks and
+processes*. It opens by itself for a row the queue lacks: a held lock, a missing lock file, a
+process that is no landing, or a landing with no queue row, which is every landing while the
+status read fails
+(`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_the_process_table_opens_only_for_a_row_the_queue_lacks_is_flagged`).
+
 Only a `land` row is cancellable (`hosts/components/deploy-ui/tests/test_deploy_ui_app.py::test_cancel_lock_row_is_flagged`).
 
 The daemon runs outside the venv. The unit renders `DEPLOY_UI_TREE_LOCK` from
@@ -87,7 +97,8 @@ The daemon runs outside the venv. The unit renders `DEPLOY_UI_TREE_LOCK` from
 
 ## Landing queue
 
-The *Landing queue* table opens the page. land_lib owns every fact on it, and the daemon
+The *Landing queue* table follows the *Needs attention* block. *Recently finished landings* and
+*Open pull requests* sit under it, above *Changes*. land_lib owns every fact on it, and the daemon
 asks for them with one read verb, `land.sh --status`, which prints one compact JSON object
 (`scripts/deploy_tools/land_lib/land_status.py`). The verb reads each landing's state record, the
 file `scripts/deploy_tools/land_lib/transitions.py` rewrites at each change of state, and
@@ -334,6 +345,38 @@ ruling as `needs_action`, and the page only filters on it
 - a landing that died, or whose liveness is unknown;
 - an open PR whose CI failed.
 
+An ended landing stops needing an action once its PR is out of reach of a fix or a re-run,
+whatever its last verdict said:
+
+- **Closed without merging.** The view asks GitHub how a flagged PR left the open list, with
+  one `gh pr view` per PR for the daemon's life and at most
+  `hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_change_view.py:LEFT_LOOKUPS` a read.
+- **Merged, its one open action was the promotion, and `prod` holds every master commit that
+  was green when the landing ended.** A landing that ended under a held promotion or a red
+  master CI carries the `next` action
+  `hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_changes.py:PROMOTION_WAIT`. A
+  later promotion deploys all of master, so that action is settled. The deploy-pipeline
+  exporter gives the age of the oldest green master commit `prod` lacks, as
+  `homelab_deploy_unpromoted_age_seconds`, which the gate read takes from Prometheus beside
+  the hold. Every commit that went green before that one is in `prod`, so a landing that
+  ended before it is covered
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_closed_pr_and_a_merged_one_prod_holds_need_nothing_is_clean`).
+  A landing that ended after it keeps its flag, as does every row while the gauge cannot be
+  read
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_merged_pr_prod_does_not_hold_yet_still_needs_its_action_is_flagged`).
+  The rule compares against the landing's end, not against zero, because `prod` trails
+  master by a minute or more after every merge, and a rule that waited for no lag at all
+  would re-flag every older row at each merge
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_merge_awaiting_its_own_promotion_does_not_reflag_an_older_change_is_clean`).
+- **Every other verdict of a merged PR keeps its flag** for the records' window, because a
+  promotion does not settle it: `unhealthy` is graded after the promotion
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_merged_pr_that_came_up_unhealthy_keeps_its_flag_though_prod_holds_it_is_flagged`),
+  and so are a secret to apply by hand, a host's updater that is not due and a host package
+  the builder has not published. Nothing the daemon can read cheaply says such a change is
+  healthy or applied, so the row shows its age until a later landing of the PR replaces it.
+- **Landed again.** The status read keeps a PR's newest record, so a later landing replaces
+  the verdict.
+
 With no such row the block reads `nothing needs you`. While the Changes read fails it says
 that what needs attention is unknown. An ended row carries its verdict's `tone` from
 `scripts/deploy_tools/land_lib/outcome.py:HINTS`, and *Changes* colours the verdict by it.
@@ -377,9 +420,8 @@ selection:
 
 ## Writes
 
-Land spawns `land.sh` detached and logs to `~/.local/state/deploy-ui/`
-(`hosts/components/deploy-ui/tests/test_deploy_ui_app.py::test_land_spawns_land_sh_is_clean`).
-Land and cancel each emit one logfmt line via `logger -t deploy-ui`
+The page's writes are `cancel` and the game actions. A cancel emits one logfmt line via
+`logger -t deploy-ui`
 (`hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_writes.py:audit`). The page shows
 the hold as a gauge and gates no write on it: `land.sh` meets `DEPLOY_HOLD` on its own. A PR that bumps a forward-only pin
 is refused before it merges
@@ -388,14 +430,19 @@ Any other landing under the hold merges and ends `deploy-failed` with cause `pro
 (`scripts/deploy_tools/tests/promote/test_promote_land_wait.py::test_a_hold_set_before_the_merge_ends_the_wait_at_the_first_poll`).
 The hold is cleared with `gh variable set DEPLOY_HOLD --body none`, never from this page.
 
-Log names carry a `mkstemp` suffix as well as the second-granular timestamp
-(`hosts/components/deploy-ui/tests/test_deploy_ui_writes.py::test_spawn_logged_never_takes_a_name_already_on_disk`). Two landings in
-one second used to name the same file, and the second open truncated a log the first process
-still held.
+The page asks before it cancels a landing, naming the PR, as it does before a game action
+(`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_cancel_asks_first_and_posts_only_on_a_yes_is_flagged`).
+It shows a write's answer in words: the daemon's own sentence, or
+`refused (<status>): <reason>` in red
+(`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_write_answer_reads_as_words_not_a_status_and_json_is_clean`).
+
+**HISTORY —** until 2026-12-03 the *Open pull requests* table carried a `land` button, which
+ran `land.sh --pr <n> --since <sha>` detached. That form follows a PR someone already merged,
+so it could not land an open one, and the operator ruled to remove it.
 
 ## Landing logs
 
-The page shows any landing's log, not only one it started: a "log" button on each `land` row in
+The page shows any landing's log: a "log" button on each `land` row in
 flight, and on each row of *Recently finished landings*. The viewer parses the log into its
 `== arm` and `== <n>/<of>` stages and its `VERDICT:` line. `parse_landing` in
 `files/deploy_ui_lib/deploy_ui_reads.py` does the parsing, so the page only renders it, and a
@@ -527,6 +574,6 @@ The HTML needs no action, because the daemon reads it on each request.
 `host_lib.py` and `ci_verdict.py` are `lib:` entries from `hosts/lib/`. The open-PR table's CI
 column is `hosts/lib/ci_verdict.py:checks_verdict` over each PR's status rollup, or `none` for
 a PR with no check. To verify, run
-`curl -s http://<daniel-box server_ip>:8790/api/inflight` from the box.
+`curl -s http://<daniel-box server_ip>:<deploy_ui_port>/api/inflight` from the box.
 
 Tests: `uv run pytest hosts/components/deploy-ui/tests hosts/lib/tests/host_baselines/test_deploy_ui_component.py`.

@@ -93,8 +93,8 @@ window.
 
 To resume after a red master CI or a set hold, wait with `cc-wait landing-clear`
 (`.claude/wait-sources/landing-clear`), then re-run `land.sh`. The source ends 0 once neither
-blocks, and its detail names the blocker while it waits, in the probe's words. It only waits
-for the hold to clear.
+blocks, and its detail names the blocker while it waits, in the probe's words. It never clears
+the hold; that stays the operator's decision.
 
 ## Shell Commands — Shape Them to Auto-Approve
 

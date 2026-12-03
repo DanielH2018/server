@@ -56,7 +56,7 @@ real, and tears everything down.
   is copied with its sidecars into the pod's emptyDir and checked there. The run writes
   `sqlite.<pvc>` as `<epoch> checked=<n> bad=<n>` on a pass and on a failure. A probe log with no
   summary line fails the run. The probe image (`k3s_longhorn_restore_drill_image`) is
-  `python:3.15-alpine`, for Python's `sqlite3` module. ENFORCED:
+  a Python Alpine image, for Python's `sqlite3` module. ENFORCED:
   `tests/longhorn/test_longhorn_restore_drill_sqlite.py::test_a_corrupt_database_fails_the_drill_and_stamps_no_success`,
   `tests/longhorn/test_longhorn_restore_drill_sqlite.py::test_the_probe_reports_a_corrupt_database_as_bad`.
 - **Postgres data directories must start and answer a catalog query.** The probe pod's second
@@ -130,8 +130,8 @@ real, and tears everything down.
   The `PASS:` line and the stuck-probe `FAIL:` line carry `probe=<n>s`, which is the time the
   probe pod's 300-second bound limits, image pull included. Compare it against the bound for the
   largest SQLite candidates before raising the bound.
-  `k8s/roles/longhorn-restore-drill/templates/longhorn-restore-drill.sh.j2:DECIDED: the probe bound stays 300 s on an ESTIMATE`
-  holds the estimated sizing and the `probe=` value at which to raise it. ENFORCED:
+  `k8s/roles/longhorn-restore-drill/templates/longhorn-restore-drill.sh.j2:DECIDED: the probe bound stays 300 s, MEASURED`
+  holds the measured `probe=` range and the value at which to raise the bound. ENFORCED:
   `tests/longhorn/test_longhorn_restore_drill_deadline.py::test_the_pass_line_reports_the_probe_time_the_bound_limits`.
   Read it with `probe.py loki-query '{container="longhorn-restore-drill"}'`. Backup health's check
   7 reads the stamp ConfigMap's `last-success`, and check 8 reads the per-volume keys, so a drill
