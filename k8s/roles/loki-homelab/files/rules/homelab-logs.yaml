@@ -172,7 +172,7 @@ groups:
             cloudflare-ddns: cloudflare-ddns-direct has logged no successful update in 15 minutes.
           description: >-
             The cloudflare-ddns-direct pod logged neither "already up to date" nor a record
-            change for 15 minutes, so the unproxied valheim record is not being
+            change for 15 minutes, so the unproxied terraria and valheim records are not being
             kept current. Read the cloudflare-ddns-direct pod's log in the homelab namespace.
       - alert: CloudflareDdnsProxiedUpdateSilent
         expr: absent_over_time({job="k8s", container="cloudflare-ddns", pod=~"cloudflare-ddns-proxied-.*"} |~ `are already up to date|Updated an outdated|Added a new` [15m])
