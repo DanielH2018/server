@@ -1,0 +1,238 @@
+"""The label, claim and blocker plans undo each other and reach a fixed point.
+
+`_apply` plays a plan's gh argv onto an `Issue` the way GitHub would, and raises on any argv
+shape it does not know, so a plan that grows a new edit fails here until the model learns it.
+The seed and the example count come from `tests/hypothesis_profiles.py`.
+
+Run: uv run pytest scripts/dev/tests/findings/test_plans_properties.py
+"""
+
+from dataclasses import replace
+from datetime import date, timedelta
+
+from hypothesis import assume, given
+from hypothesis import strategies as st
+
+from dev.findings_lib.issue_model import (
+    KINDS,
+    LABELS,
+    NOT_BEFORE_PREFIX,
+    PR_REPO,
+    SEVERITIES,
+    Blocker,
+    Comment,
+    Issue,
+    IssueState,
+    claim_comment,
+    release_comment,
+)
+from dev.findings_lib.milestone import description_for
+from dev.findings_lib.plans import (
+    ClaimRefused,
+    plan_block,
+    plan_claim,
+    plan_defer,
+    plan_manual,
+    plan_release,
+    plan_remedy,
+)
+
+WT = "worktree-a"
+OTHER = "worktree-b"
+NUMBER = 500
+TODAY = date(2026, 12, 3)
+FOCUS = "Focus"
+MILESTONES = {FOCUS: {"title": FOCUS, "number": 7, "description": description_for(WT)}}
+
+_DAYS = st.integers(-5, 5).map(lambda d: TODAY + timedelta(days=d))
+_KNOWN = st.sampled_from(
+    [
+        *LABELS,
+        *(f"severity/{s}" for s in SEVERITIES),
+        *(f"kind/{k}" for k in KINDS),
+    ]
+)
+_LABEL = _KNOWN | _DAYS.map(lambda d: NOT_BEFORE_PREFIX + d.isoformat()) | st.text()
+_LABELS = st.frozensets(_LABEL, max_size=6)
+_HISTORY = st.sampled_from(
+    [(), (claim_comment(OTHER, None, "t"), release_comment(OTHER, "t", None))]
+)
+
+
+def _url(number: int, repo: str = PR_REPO) -> str:
+    return f"https://github.com/{repo}/issues/{number}"
+
+
+_BLOCKER = st.builds(
+    lambda n, state, repo: Blocker(n, state, _url(n, repo)),
+    st.integers(1, 40),
+    st.sampled_from(IssueState),
+    st.sampled_from([PR_REPO, "someone/else"]),
+)
+_BLOCKERS = st.lists(_BLOCKER, max_size=4, unique_by=lambda b: b.url).map(tuple)
+
+
+def _issue(labels, *, comments=(), blockers=(), milestone=None) -> Issue:
+    return Issue(
+        number=NUMBER,
+        title="t",
+        state=IssueState.OPEN,
+        labels=labels,
+        comments=tuple(Comment(b, viewer_did_author=True) for b in comments),
+        blockers=blockers,
+        milestone=milestone,
+    )
+
+
+def _matches(blocker: Blocker, ref: str) -> bool:
+    if ref.isdigit():
+        return blocker.url == _url(int(ref))
+    return blocker.url == ref
+
+
+def _apply(issue: Issue, plans: list[list[str]]) -> Issue:
+    """``issue`` as GitHub leaves it once each argv in ``plans`` has run."""
+    for argv in plans:
+        verb, n, rest = argv[1], argv[2], argv[3:]
+        assert argv[0] == "issue" and n == str(issue.number), argv
+        if verb == "comment":
+            assert rest[0] == "--body" and len(rest) == 2, argv
+            post = Comment(rest[1], viewer_did_author=True)
+            issue = replace(issue, comments=(*issue.comments, post))
+            continue
+        assert verb == "edit", argv
+        while rest:
+            flag, *rest = rest
+            if flag == "--remove-milestone":
+                issue = replace(issue, milestone=None)
+                continue
+            value, *rest = rest
+            if flag == "--add-label":
+                issue = replace(issue, labels=issue.labels | {value})
+            elif flag == "--remove-label":
+                issue = replace(issue, labels=issue.labels - {value})
+            elif flag == "--milestone":
+                issue = replace(issue, milestone=MILESTONES[value])
+            elif flag == "--add-blocked-by":
+                added = [
+                    Blocker(int(r), IssueState.OPEN, _url(int(r)))
+                    for r in value.split(",")
+                    if not any(_matches(b, r) for b in issue.blockers)
+                ]
+                issue = replace(issue, blockers=(*issue.blockers, *added))
+            elif flag == "--remove-blocked-by":
+                refs = value.split(",")
+                kept = [
+                    b for b in issue.blockers if not any(_matches(b, r) for r in refs)
+                ]
+                issue = replace(issue, blockers=tuple(kept))
+            else:
+                raise AssertionError(f"no model for {flag} in {argv}")
+    return issue
+
+
+def _state(issue: Issue) -> tuple:
+    """Everything a plan may change except the comment thread, which only grows."""
+    return (
+        issue.labels,
+        issue.holder,
+        issue.milestone_title,
+        frozenset(issue.blockers),
+    )
+
+
+@given(
+    labels=_LABELS,
+    history=_HISTORY,
+    session_milestone=st.sampled_from([None, FOCUS]),
+)
+def test_a_claim_then_its_release_restores_the_issue(
+    labels, history, session_milestone
+):
+    before = _issue(labels | {"claude"}, comments=history)
+    try:
+        claim = plan_claim(
+            before,
+            worktree=WT,
+            session=None,
+            when="t",
+            today=TODAY,
+            milestone=session_milestone,
+        )
+    except ClaimRefused:
+        assume(False)
+    claimed = _apply(before, claim)
+    assert claimed.holder == WT
+    after = _apply(claimed, plan_release(claimed, worktree=WT, when="t", reason=None))
+    assert _state(after) == _state(before)
+
+
+_REFS = st.lists(st.integers(1, 40).map(str), max_size=3)
+_PLANNERS = {
+    "claim": (
+        st.just({}),
+        lambda issue: plan_claim(
+            issue, worktree=WT, session=None, when="t", today=TODAY, milestone=FOCUS
+        ),
+    ),
+    "defer": (st.fixed_dictionaries({"until": st.none() | _DAYS}), plan_defer),
+    "manual": (st.fixed_dictionaries({"clear": st.booleans()}), plan_manual),
+    "remedy": (
+        st.fixed_dictionaries({"remedy": st.just("Pin the digest.")}),
+        plan_remedy,
+    ),
+    "block": (
+        st.fixed_dictionaries({"on": _REFS.filter(bool), "clear": st.just(False)})
+        | st.fixed_dictionaries({"on": _REFS, "clear": st.just(True)}),
+        plan_block,
+    ),
+}
+
+
+def _plan(issue: Issue, plan, kwargs: dict) -> list[list[str]] | None:
+    """The argv ``plan`` makes for ``issue``, or None when the issue refuses it."""
+    try:
+        return plan(issue, **kwargs)
+    except ClaimRefused:
+        return None
+
+
+@given(
+    name=st.sampled_from(sorted(_PLANNERS)),
+    labels=_LABELS,
+    history=_HISTORY,
+    blockers=_BLOCKERS,
+    data=st.data(),
+)
+def test_running_a_plan_twice_leaves_what_running_it_once_did(
+    name, labels, history, blockers, data
+):
+    """A plan re-made from the state its first run left adds no edit of its own.
+
+    A claim's second run plans nothing at all; the others may refuse instead.
+    """
+    args, plan = _PLANNERS[name]
+    kwargs = data.draw(args, label="kwargs")
+    issue = _issue(labels, comments=history, blockers=blockers)
+    first = _plan(issue, plan, kwargs)
+    once = _apply(issue, first or [])
+    second = _plan(once, plan, kwargs)
+    assert _state(_apply(once, second or [])) == _state(once)
+    if name == "claim" and first is not None:
+        assert second == []
+
+
+@given(
+    blockers=_BLOCKERS,
+    on=st.lists(st.integers(1, 40), min_size=1, max_size=3, unique=True),
+)
+def test_clearing_the_blockers_a_block_added_restores_the_blocked_by_state(
+    blockers, on
+):
+    before = _issue(frozenset({"claude"}), blockers=blockers)
+    assume(not any(_matches(b, str(n)) for b in blockers for n in on))
+    refs = [str(n) for n in on]
+    blocked = _apply(before, plan_block(before, on=refs, clear=False))
+    assert {f"#{n}" for n in on} <= set(blocked.open_blockers)
+    after = _apply(blocked, plan_block(blocked, on=refs, clear=True))
+    assert frozenset(after.blockers) == frozenset(before.blockers)
