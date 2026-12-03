@@ -55,7 +55,7 @@ CLEAN_WRITES = [
     "sed -i s/a/b/ README.md",
     "cat secrets/secrets.yml",
     "echo x >> hosts/daniel-box/vars.yml",
-    "echo x >> docs/reference/topology.md",
+    "echo x >> docs/overview.md",
     "grep -n 'sed -i secrets/secrets.yml' notes.md",
 ]
 
@@ -108,11 +108,15 @@ def test_a_relative_write_from_a_subdirectory_into_a_generated_tree_is_flagged()
 
 
 def test_a_write_into_another_checkouts_hand_written_page_is_clean(tmp_path):
-    """The near miss: the owning checkout's banner check still exempts topology.md."""
-    (tmp_path / ".git").mkdir()
-    decision, _ = _mod.decide(
-        f"echo x >> {_REPO}/docs/reference/topology.md", str(tmp_path)
-    )
+    """The near miss: the owning checkout's banner check exempts a prose page there."""
+    other = tmp_path / "other"
+    (other / ".git").mkdir(parents=True)
+    page = other / "docs" / "reference" / "prose.md"
+    page.parent.mkdir(parents=True)
+    page.write_text("# Prose\n")
+    session = tmp_path / "session"
+    (session / ".git").mkdir(parents=True)
+    decision, _ = _mod.decide(f"echo x >> {page}", str(session))
     assert decision is None
 
 
