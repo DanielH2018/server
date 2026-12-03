@@ -389,7 +389,8 @@ def start_ahead(
                 kind, _ = slots.kind_of(ln, me.head)
                 queue = replace(queue, me=replace(queue.me, kind=kind))
             elif grants == [Read(Fact.JOBS)] and tip:
-                queue = replace(queue, jobs=next_grant.jobs_in_flight(ln, tip))
+                jobs = next_grant.jobs_in_flight(ln, turn.line_of(ln), tip)
+                queue = replace(queue, jobs=jobs)
             else:
                 break
         if ln.give_up_next or tip is None or grants != [Next()]:
