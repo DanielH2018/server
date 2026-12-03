@@ -90,7 +90,6 @@ BUILT_IMAGE_TAG_STUBS: dict[str, str] = {
     "n8n-runners": "sha-8b8b8b8b4444",
     "nut": "sha-4a7f6d0e5555",
     "pi-peer-backup": "sha-b0cca17e6666",
-    "terraria": "sha-7e44a121a777",
     "valheim": "sha-a1de17ab8888",
     "vault-mcp": "sha-7a017ab09999",
 }

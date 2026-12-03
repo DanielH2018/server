@@ -1,4 +1,4 @@
-"""Behavioural tests for stats_lib — the shared skeleton valheim_stats.py and stats.py ship
+"""Behavioural tests for stats_lib — the skeleton valheim_stats.py ships
 beside themselves (see the module's own docstring and
 k8s/roles/game-stats/templates/configmap-*.yaml.j2 for the shipping mechanism). Each per-game role's own tests still cover its parser, state
 machine and SQLite schema; this file covers the parts that moved here.

@@ -325,9 +325,7 @@ RBAC_PROPERTIES = (
         min_matches=len(GAME_DEPLOYMENTS),
         must_find=frozenset(
             {
-                "terraria:Deployment/terraria",
                 "valheim:Deployment/valheim",
-                "game-stats:Deployment/terraria-stats",
                 "game-stats:Deployment/valheim-stats",
             }
         ),

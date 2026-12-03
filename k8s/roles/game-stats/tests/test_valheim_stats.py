@@ -5,7 +5,7 @@ import sys
 import valheim_stats as stats
 
 # Real shape of a line as it reaches Loki: the image wraps each in a supervisord prefix, so this
-# parser cannot anchor at ^ as terraria's does.
+# parser cannot anchor at ^.
 PREFIX = "Aug 13 16:53:42 supervisord: valheim-server "
 
 

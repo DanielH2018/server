@@ -1,23 +1,20 @@
 #!/usr/bin/env python3
-"""stats_lib — shared Loki-tail -> Prometheus-exporter skeleton for the game-stats roles.
+"""stats_lib — the Loki-tail -> Prometheus-exporter skeleton for the game-stats role.
 
-Shipped as a sibling copy beside valheim_stats.py and stats.py (terraria-stats), the same
+Shipped as a sibling copy beside valheim_stats.py, the same
 mechanism `hosts/lib/host_lib.py` uses: a directly-invoked script gets only its own directory
 on `sys.path`, so a shared module has to be copied in rather than imported across the tree (see `.claude/rules/python-layout.md`). This one ships into a ConfigMap and
-runs inside a python:3.15-alpine pod rather than on a host, so each game's rendered ConfigMap
+runs inside a python:3.15-alpine pod rather than on a host, so the game's rendered ConfigMap
 (`k8s/roles/game-stats/templates/configmap-*.yaml.j2`) carries a copy beside the entry
 script, rather than a host package shipping one beside a host script.
 
-Both stats roles tail a game's console out of Loki, parse join/leave-shaped lines, fold them
-into all-time per-player stats kept in SQLite, and serve Prometheus metrics. They were built
-as two independent forks and diverged only in the ~250 lines that genuinely differ per game:
-the line grammar (Valheim's console differs from Terraria's, not as a dialect but as a
-different language — see valheim_stats.py's own docstring), the state machine each grammar
-needs (Valheim tracks deaths and a SteamID<->name map; Terraria does not), and the SQLite
-schema that persists that state. Those three stay in each role's own file. A game's `Store`
-is only that schema plus its `load_state`/`write_state`: the connection lifecycle, the `save`
-transaction and the two game-independent tables are `SqliteStore` here, which each game's
-`Store` subclasses.
+A stats exporter tails a game's console out of Loki, parses join/leave-shaped lines, folds
+them into all-time per-player stats kept in SQLite, and serves Prometheus metrics. Three parts
+differ per game and stay in the game's own file: the line grammar, the state machine that
+grammar needs (Valheim tracks deaths and a SteamID<->name map), and the SQLite schema that
+persists that state. A game's `Store` is only that schema plus its `load_state`/`write_state`:
+the connection lifecycle, the `save` transaction and the two game-independent tables are
+`SqliteStore` here, which the game's `Store` subclasses.
 
 What lives here instead — the mechanical skeleton neither game's identity touches:
   - the env reader (`env`)
@@ -164,8 +161,7 @@ def run_cycle(
 
     `fetch(start_ns, end_ns, limit) -> [(ts_ns, line)]` returns the earliest `limit`
     entries, ascending. `apply_fn(state, entries) -> (events, max_ts)` is the per-game
-    fold (e.g. Valheim's excludes heartbeats from the audit log, Terraria's has no
-    heartbeat at all). Pages until a short/empty page. State mutation + cursor advance are
+    fold (e.g. Valheim's excludes heartbeats from the audit log). Pages until a short/empty page. State mutation + cursor advance are
     persisted together so a crash re-runs the batch cleanly (events past the saved cursor
     simply re-apply on next start). A page whose fold or save raises leaves `state` as it
     was before the page, so the retry that resumes from the stored cursor folds it once.
@@ -333,8 +329,7 @@ def poll_forever(
     `poll_interval`. A cycle's own exception is caught and logged so an unreachable Loki
     cannot kill the loop, and the next cycle resumes after the last page the failed one
     saved. `on_poll_ok(state) -> str` describes a successful cycle for the
-    log line — the one per-game difference left in the loop (Valheim logs a death count,
-    Terraria does not).
+    log line — the one per-game difference left in the loop (Valheim logs a death count).
     """
     while True:
         try:
@@ -359,7 +354,7 @@ class SqliteStore:
     """Connection lifecycle + the game-independent tables of a stats Store.
 
     A subclass owns what genuinely differs per game: the `players` schema (Valheim carries a
-    death count and a SteamID<->name map, Terraria neither), `load_state`, and the rows
+    death count and a SteamID<->name map), `load_state`, and the rows
     `write_state` adds to `save`'s transaction. It
     declares its own tables in `_init_game_schema`, which this constructor calls before the
     single commit — so a subclass hook must not read an attribute assigned after

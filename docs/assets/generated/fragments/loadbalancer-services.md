@@ -4,7 +4,6 @@
 | `jellyfin` | `jellyfin-lan` | `Local` |
 | `mosquitto` | `mosquitto-lan` | `Local` |
 | `pihole` | `pihole-dns` | `Local` |
-| `terraria` | `terraria` | `Local` |
 | `traefik` | `traefik` | `Local` |
 | `valheim` | `valheim` | `Local` |
 | `wg-easy` | `wg-easy-udp` | `Local` |

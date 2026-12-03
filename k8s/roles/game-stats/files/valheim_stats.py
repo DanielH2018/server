@@ -1,22 +1,18 @@
 #!/usr/bin/env python3
 """valheim-stats — all-time player playtime/sessions/DEATHS from the Valheim console.
 
-Sibling of terraria-stats and deliberately the same shape: read console lines already
-ingested into Loki, fold them into all-time per-player stats kept in SQLite (the source
+Read console lines already ingested into Loki, fold them into all-time per-player stats kept in SQLite (the source
 of truth), serve Prometheus metrics for Grafana. Stdlib only (python:3.15-alpine, no
 deps). The Valheim container is never touched.
 
 The Loki fetch, cursor handling, metric rendering/escaping, the HTTP handler, the run loop
-and the env reader are shared with terraria-stats via `stats_lib` (see that module's
-docstring and `k8s/roles/game-stats/templates/configmap-*.yaml.j2` for how it gets here). What stays
-here is the part that is genuinely per-game:
+and the env reader live in `stats_lib` (see that module's docstring and
+`k8s/roles/game-stats/templates/configmap-*.yaml.j2` for how it gets here). What stays here is
+the part that is genuinely per-game:
 
-Why it is a fork rather than a shared library for the REST: Valheim's console is a
-different language from Terraria's, not a dialect of it. Terraria names the player on both
-join and leave; Valheim names them only on spawn, identifies the disconnect by SteamID, and
-emits deaths (which Terraria's console cannot — see the terraria-stats docstring). That
-pushes a SteamID<->name mapping and a death counter into the state model, so the state
-machine differs more than the parsing does.
+Valheim names the player only on spawn, identifies the disconnect by SteamID, and emits
+deaths. That pushes a SteamID<->name mapping and a death counter into the state model, so the
+state machine carries more than the parsing does.
 
 Line formats (corroborated across the image's own valheim-logfilter, adaliszk's mtail
 program, and mbround18/valheim-docker; NOT yet observed on this server, which had no
@@ -32,8 +28,7 @@ players at the time of writing — that is what the unmatched-line metric is for
 
 Lines arrive carrying the image's own supervisord prefix, e.g.
     Aug 13 16:53:42 supervisord: valheim-server Got character ZDOID from X : 0:0
-so every pattern is SEARCHED, never anchored at ^. (Terraria's parser anchors because
-its image logs bare lines. Anchoring here would match nothing.)
+so every pattern is SEARCHED, never anchored at ^. Anchoring here would match nothing.
 
 Usage:
 
@@ -74,7 +69,7 @@ LOKI_QUERY = _env("LOKI_QUERY", '{container="valheim"}')
 POLL_INTERVAL = int(_env("POLL_INTERVAL", "20"))
 HTTP_TIMEOUT = int(_env("HTTP_TIMEOUT", "10"))
 DB_PATH = _env("DB_PATH", "/data/stats.db")
-# Same ceiling as terraria-stats: stay under Loki's max_query_length (~721h) or the
+# Stay under Loki's max_query_length (~721h) or the
 # first-run query 400s. Valheim has no history to backfill (it was archived long before
 # this Loki existed), so this only ever covers the current server's uptime.
 BACKFILL_DAYS = float(_env("BACKFILL_DAYS", "28"))
@@ -129,9 +124,8 @@ def is_unparsed_player_line(line: str) -> bool:
     """Drift safety net: looks player-shaped but did NOT parse.
 
     Exposed as valheim_stats_unmatched_player_lines_total so an upstream wording change
-    surfaces in Grafana instead of silently dropping events. This matters more here than
-    it does for terraria-stats: these patterns were taken from documentation and other
-    projects, not observed on this server, so the first real play session is what
+    surfaces in Grafana instead of silently dropping events. These patterns were taken from
+    documentation and other projects, not observed on this server, so the first real play session is what
     confirms them. A non-zero counter with no player metrics is the signature of a
     format mismatch.
     """
@@ -141,7 +135,7 @@ def is_unparsed_player_line(line: str) -> bool:
     return "zdoid" in low or "handshake from client" in low or "closing socket" in low
 
 
-# state (pure, testable) — per-game: the death/SteamID bookkeeping has no Terraria analogue.
+# state (pure, testable) — per-game: the death/SteamID bookkeeping.
 class StatsState:
     """In-memory all-time stats. Timestamps are unix seconds (float)."""
 
@@ -391,8 +385,7 @@ def apply_entries(
 
     Returns (events, max_ts_ns) where events is [(ts_ns, subject, kind, raw)] for the
     SQLite audit log. Pure: no I/O, so it is unit-tested directly. Per-game: heartbeats
-    are excluded from the audit log (see below), which terraria-stats has no analogue
-    for.
+    are excluded from the audit log (see below).
     """
     events = []
     max_ts = 0

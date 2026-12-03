@@ -4,7 +4,7 @@
    rendered the file. #}
 {# DECIDED (2026-08-24): a matching PUBLIC wildcard `*.local.<domain>` -> this same VIP is
    authoritative on Cloudflare, and it STAYS. It is not managed by this repo — cloudflare-ddns
-   handles only the apex, terraria and valheim — so it reads as a stray record leaking the
+   handles only the apex and valheim — so it reads as a stray record leaking the
    internal ingress VIP to anyone who asks 1.1.1.1, including for names that do not exist.
    Removing it was proposed and is WRONG, because two paths depend on it:
 

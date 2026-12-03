@@ -15,7 +15,7 @@ every caller, where it would drift. See repo-root `CLAUDE.md` for shared convent
   BuildKit, not kaniko (archived upstream) or the daemonful BuildKit variant (wants a
   privileged pod). Runs as uid 1000 with no added capabilities
   (`k8s/roles/image-builder/templates/build-job.yaml.j2`).
-- **Callers:** `ical-proxy`, `terraria`, `pi-peer-backup`, `n8n`, `code-server`,
+- **Callers:** `ical-proxy`, `pi-peer-backup`, `n8n`, `code-server`,
   `nut`, `homelab-mcp`, `valheim`, `karakeep`, `airflow`, `vault-mcp`
   (`scripts/renderer/renderer_lib/images.py:builder_roles`) — each lists its builds'
   `image_builder_*` vars in its own `image_builder_builds` default.
