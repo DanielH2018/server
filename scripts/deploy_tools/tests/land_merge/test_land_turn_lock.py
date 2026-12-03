@@ -190,7 +190,9 @@ def test_a_moved_turn_dir_keeps_the_lock_and_the_line_on_this_host(
     monkeypatch.setenv("PATH", path_with(stubs))
     monkeypatch.setenv(turn.TURN_DIR_ENV, str(tmp_path / "turn"))
     (tmp_path / "turn").mkdir()
-    give_up = turn._taker("daniel-server")()
+    take = turn._taker("daniel-server")
+    assert take is not None
+    give_up = take()
     assert give_up is not None
     assert turn.try_take(tmp_path / "turn" / turn.LOCK.name) is None
     give_up()
