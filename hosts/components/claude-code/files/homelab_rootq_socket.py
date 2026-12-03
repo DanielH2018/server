@@ -40,6 +40,7 @@ import struct
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 
 SCRIPT = "/usr/local/sbin/homelab-rootq"
 # A test holds this equal to the script's own verb set.
@@ -142,7 +143,7 @@ def run_rootq(
     argv: list[str],
     script: tuple[str, ...] = (SCRIPT,),
     env: dict[str, str] | None = None,
-    runner=subprocess.run,
+    runner: Callable[..., subprocess.CompletedProcess[bytes]] = subprocess.run,
 ) -> str:
     """rootq's answer for `argv`: the script run by absolute path, no shell, stdin closed.
 

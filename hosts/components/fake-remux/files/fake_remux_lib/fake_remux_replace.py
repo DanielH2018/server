@@ -32,6 +32,8 @@ import subprocess
 import sys
 import time
 import urllib.error
+from collections.abc import Iterable, Mapping, Sequence
+from typing import Any, cast
 
 # files/ (the install dir on the host): fake_remux_lib's parent, and where host_lib.py sits.
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -39,7 +41,7 @@ from fake_remux_lib import fake_remux_ledger as frl_ledger
 from fake_remux_lib import fake_remux_logic as frl
 from fake_remux_lib import fake_remux_replace_logic as frl_replace
 from fake_remux_lib import fake_remux_scan as scan
-from fake_remux_lib.fake_remux_ledger import IN_FLIGHT, State
+from fake_remux_lib.fake_remux_ledger import IN_FLIGHT, Ledger, State
 from host_lib import atomic_write, discord_post, log
 
 CONFIG_PATH = os.environ.get(
@@ -57,50 +59,56 @@ class Sonarr(scan.Sonarr):
 
     search_timeout = 180
 
-    def release_search(self, episode_id):
-        return (
+    def release_search(self, episode_id: int) -> list[dict[str, Any]]:
+        return cast(
+            "list[dict[str, Any]]",
             self._request(
                 "/api/v3/release?episodeId=%s" % episode_id, timeout=self.search_timeout
             )
-            or []
+            or [],
         )
 
-    def grab(self, guid, indexer_id):
+    def grab(self, guid: str, indexer_id: int) -> object:
         return self._request(
             "/api/v3/release",
             method="POST",
             data={"guid": guid, "indexerId": indexer_id},
         )
 
-    def queue(self):
-        return (
-            self._request("/api/v3/queue?pageSize=200&includeEpisode=true") or {}
-        ).get("records", [])
+    def queue(self) -> list[dict[str, Any]]:
+        page = cast(
+            "dict[str, Any]",
+            self._request("/api/v3/queue?pageSize=200&includeEpisode=true") or {},
+        )
+        return page.get("records", [])
 
-    def episodefile_by_episode(self, series_id):
-        eps = self._request("/api/v3/episode?seriesId=%s" % series_id) or []
+    def episodefile_by_episode(self, series_id: int) -> Mapping[str, int | None]:
+        eps = cast(
+            "list[dict[str, Any]]",
+            self._request("/api/v3/episode?seriesId=%s" % series_id) or [],
+        )
         return {str(e["id"]): (e.get("episodeFileId") or None) for e in eps}
 
-    def process_downloads(self):
+    def process_downloads(self) -> None:
         self._request(
             "/api/v3/command", method="POST", data={"name": "ProcessMonitoredDownloads"}
         )
 
-    def blocklist_queue_item(self, queue_id):
+    def blocklist_queue_item(self, queue_id: int) -> None:
         self._request(
             "/api/v3/queue/%s?removeFromClient=true&blocklist=true" % queue_id,
             method="DELETE",
         )
 
 
-def _make_sonarr(cfg):
+def _make_sonarr(cfg: Mapping[str, str]) -> Sonarr:
     timeout = int(cfg.get("HTTP_TIMEOUT", "15"))
     s = Sonarr(cfg["SONARR_URL"], cfg.get("SONARR_API_KEY", ""), timeout)
     s.search_timeout = int(cfg.get("SEARCH_TIMEOUT_S", "180"))
     return s
 
 
-def _load_policy(cfg):
+def _load_policy(cfg: Mapping[str, str]) -> dict[str, Any]:
     path = cfg.get("FAKE_REMUX_POLICY", "/etc/autofix-fake-remux/policy.json")
     if not path or not os.path.exists(path):
         return {}
@@ -108,18 +116,20 @@ def _load_policy(cfg):
         return json.load(fh)
 
 
-def _load_json(path, default):
+def _load_json(path: str, default: dict[str, Any]) -> dict[str, Any]:
     if not path or not os.path.exists(path):
         return default
     with open(path) as fh:
         return json.load(fh)
 
 
-def _save_json(path, obj):
+def _save_json(path: str, obj: object) -> None:
     atomic_write(path, json.dumps(obj))
 
 
-def _queue_by_episode(records):
+def _queue_by_episode(
+    records: Iterable[dict[str, Any]] | None,
+) -> dict[str, dict[str, Any]]:
     """episodeId (str) -> queue record, first wins.
 
     A season-pack item lists several episodes under `episodes`, so it gets mapped under each of
@@ -138,7 +148,9 @@ def _queue_by_episode(records):
     return by_ep
 
 
-def _mirrors(cands, chosen):
+def _mirrors(
+    cands: Iterable[dict[str, Any]] | None, chosen: dict[str, Any]
+) -> list[dict[str, Any]]:
     """Return `chosen` first, then any other candidate offering the identical release.
 
     A mirror upload on a second indexer — so a rejected/dead mirror doesn't waste the tick when
@@ -152,7 +164,7 @@ def _mirrors(cands, chosen):
     return [chosen] + others
 
 
-def _try_grab(sonarr, cand):
+def _try_grab(sonarr: Sonarr, cand: Mapping[str, Any]) -> object:
     """POST the grab; None on a 4xx (e.g.
 
     "Getting release from indexer failed" — dead mirror, try the next one), re-raise anything else
@@ -167,7 +179,9 @@ def _try_grab(sonarr, cand):
         raise
 
 
-def _host_ffprobe(ffprobe_bin, path, args, timeout):
+def _host_ffprobe(
+    ffprobe_bin: str, path: str, args: Sequence[str], timeout: int
+) -> str:
     """Run ffprobe directly on the host.
 
     Returns stdout, or "" on any failure (a probe glitch / missing file /
@@ -194,7 +208,7 @@ def _host_ffprobe(ffprobe_bin, path, args, timeout):
 _VIDEO_EXTS = (".mkv", ".mp4", ".m4v", ".avi", ".ts")
 
 
-def _resolve_video(host_path):
+def _resolve_video(host_path: str) -> str | None:
     """The video file to ffprobe.
 
     A single-file download's outputPath IS the file; a multi-file (folder) download's outputPath is
@@ -220,7 +234,12 @@ def _resolve_video(host_path):
     return None
 
 
-def _probe_completed(cfg, ledger, q_by_episode, policy):
+def _probe_completed(
+    cfg: Mapping[str, str],
+    ledger: Ledger,
+    q_by_episode: Mapping[str, Mapping[str, Any]],
+    policy: Mapping[str, Any],
+) -> dict[str, dict[str, Any]]:
     """ffprobe every fully-downloaded queue item belonging to a grabbed/verifying ledger entry.
 
     Returns {episodeId: probe} for `advance()`; an entry with no probe stays in verifying and is
@@ -290,7 +309,7 @@ def _probe_completed(cfg, ledger, q_by_episode, policy):
     return probes
 
 
-def _files_for_ledger(sonarr, ledger):
+def _files_for_ledger(sonarr: Sonarr, ledger: Ledger) -> dict[str, int | None]:
     """Current episodeId -> fileId for every series with a grabbed/verifying/importing ledger entry.
 
     advance() consults files_by_ep in BOTH the importing branch (has the fake's fileId been replaced
@@ -308,7 +327,12 @@ def _files_for_ledger(sonarr, ledger):
     return files
 
 
-def _execute(sonarr, actions, cfg, ledger):
+def _execute(
+    sonarr: Sonarr,
+    actions: Iterable[Mapping[str, Any]],
+    cfg: Mapping[str, str],
+    ledger: Ledger,
+) -> None:
     for act in actions:
         rec = ledger.get(str(act["episodeId"])) or {}
         if act["type"] == "delete_file":
@@ -326,7 +350,7 @@ def _execute(sonarr, actions, cfg, ledger):
             _outcome(cfg, "blocklist", rec, "queueId=%s" % queue_id)
 
 
-def _outcomes_path(cfg):
+def _outcomes_path(cfg: Mapping[str, str]) -> str:
     base_dir = os.path.dirname(cfg.get("LEDGER_FILE", "")) or "."
     return cfg.get("OUTCOMES_FILE") or os.path.join(base_dir, "outcomes.jsonl")
 
@@ -335,7 +359,7 @@ _OUTCOMES_MAX_BYTES = 1_000_000
 _OUTCOMES_KEEP_LINES = 2000
 
 
-def _trim_outcomes(path):
+def _trim_outcomes(path: str) -> None:
     """Bound the append-only outcomes log.
 
     prune_history bounds the ledger, but nothing bounded this. A full rewrite past the cap is
@@ -353,7 +377,9 @@ def _trim_outcomes(path):
         atomic_write(path, "".join(lines[-_OUTCOMES_KEEP_LINES:]))
 
 
-def _outcome(cfg, kind, rec, detail):
+def _outcome(
+    cfg: Mapping[str, str], kind: str, rec: Mapping[str, Any], detail: object
+) -> None:
     detail = frl.sanitize(detail)
     log(
         "%s %s %s — %s"
@@ -374,7 +400,9 @@ def _outcome(cfg, kind, rec, detail):
     _trim_outcomes(path)
 
 
-def _alert_transitions(cfg, before_states, ledger):
+def _alert_transitions(
+    cfg: Mapping[str, str], before_states: Mapping[str, State], ledger: Ledger
+) -> None:
     """advance() deliberately emits no 'alert' action (it's pure, Discord isn't).
 
     Alerting instead diffs ledger state: any episode that newly entered held or replaced this tick
@@ -405,7 +433,7 @@ def _alert_transitions(cfg, before_states, ledger):
         )
 
 
-def _summarize(ledger):
+def _summarize(ledger: Ledger) -> tuple[bool, str]:
     replaced = sum(1 for r in ledger.values() if r["state"] == State.REPLACED)
     held = sum(1 for r in ledger.values() if r["state"] == State.HELD)
     in_flight = len(ledger) - replaced - held
@@ -413,7 +441,9 @@ def _summarize(ledger):
     return held == 0, msg
 
 
-def reconcile_once(cfg, sonarr=None):
+def reconcile_once(
+    cfg: Mapping[str, str], sonarr: Sonarr | None = None
+) -> tuple[bool, str]:
     """One full tick.
 
     Returns (ok, summary) for the state file. Raises only on a failure that prevents the tick

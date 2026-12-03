@@ -402,7 +402,7 @@ def _print_summary(summary: dict, run: dict, spent: float) -> None:
     print(f"spent: ${spent:.2f}")
 
 
-def main(argv=None) -> int:
+def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
     sub = p.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser(
