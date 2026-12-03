@@ -87,12 +87,40 @@ def test_a_run_that_found_age_already_installed_is_flagged(monkeypatch, tmp_path
         _age_run(monkeypatch, tmp_path, stdout)
 
 
-def test_a_snapshot_5xx_on_a_failed_run_gives_no_verdict(monkeypatch, tmp_path, capsys):
-    stderr = (
-        DEAD_HOMELAB
-        + f"W: Failed to fetch {SNAPSHOT}  502  Bad Gateway [IP: 185.125.189.69 443]\n"
-        + NO_AGE
-    )
+# Attempt 2 of run 47138745595: the 500s sit under `Err:`, and the `Failed to fetch` line ends 404.
+SNAPSHOT_500_UNDER_ERR = (
+    "Err:4 https://snapshot.ubuntu.com/ubuntu/20261001T000000Z resolute/universe amd64"
+    " Packages\n"
+    "  500  Internal Server Error [IP: 185.125.189.37 443]\n"
+    "  500  Internal Server Error [IP: 185.125.189.36 443]\n"
+    "E: Unable to locate package age\n"
+    "E: Failed to fetch https://snapshot.ubuntu.com/ubuntu/20261001T000000Z/dists/resolute/"
+    "universe/binary-amd64/Packages  404  NOT FOUND [IP: 185.125.189.36 443]\n"
+    "bootstrap-host: cannot install age, whose age-keygen creates and reads"
+    " /etc/homelab/age.key\n"
+)
+
+
+@pytest.mark.parametrize(
+    ("stderr", "reason"),
+    [
+        (
+            DEAD_HOMELAB
+            + f"W: Failed to fetch {SNAPSHOT}  502  Bad Gateway [IP: 185.125.189.69 443]\n"
+            + NO_AGE,
+            f"Failed to fetch {SNAPSHOT}  502",
+        ),
+        (
+            SNAPSHOT_500_UNDER_ERR,
+            "Err:4 https://snapshot.ubuntu.com/ubuntu/20261001T000000Z resolute/universe"
+            " amd64 Packages\n  500",
+        ),
+    ],
+    ids=["failed-to-fetch-line", "under-err-line"],
+)
+def test_a_snapshot_5xx_on_a_failed_run_gives_no_verdict(
+    monkeypatch, tmp_path, capsys, stderr, reason
+):
     _fake_age_container(monkeypatch, "", returncode=1, stderr=stderr)
     cases = partial_fake(
         Cases,
@@ -107,9 +135,7 @@ def test_a_snapshot_5xx_on_a_failed_run_gives_no_verdict(monkeypatch, tmp_path, 
     age_case.run(cases)
 
     assert (cases.failed, cases.no_verdict) == ([], [age_case.NAME])
-    assert f"[NO VERDICT] {age_case.NAME}: Failed to fetch {SNAPSHOT}  502" in (
-        capsys.readouterr().err
-    )
+    assert f"[NO VERDICT] {age_case.NAME}: {reason}" in capsys.readouterr().err
 
 
 def test_a_snapshot_5xx_on_a_run_that_died_past_the_install_is_flagged(
