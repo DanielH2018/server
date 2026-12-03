@@ -4,6 +4,8 @@ The Bitwarden clients cannot pass Authelia, so the role's `vaultwarden-lan-only`
 the gate on the vault's API. WireGuard peers arrive as the wg-easy pod's IP, so the list admits
 the primary node's pod subnet, where wg-easy is pinned. Any wider cluster range would admit the
 other node's pods or the whole cluster.
+While signups are open, the list is the registering device's /32 alone, so the window admits
+neither the LAN nor any WireGuard peer.
 `SIGNUPS_ALLOWED` renders from a bool, because Vaultwarden reads an unparsable value as unset,
 and unset means signups open.
 """
@@ -26,6 +28,30 @@ def admits_more_of_the_cluster(
         if any(source.overlaps(n) for n in nets) and not source.subnet_of(node):
             return True
     return False
+
+
+def allowlist_problem(
+    sources: list[str],
+    signups_open: bool,
+    cluster_cidrs: list[str],
+    node_subnet: str,
+    lan: str,
+) -> str | None:
+    """Why `sources` is the wrong gate for the signup state, or None when it is right."""
+    if signups_open:
+        nets = [ipaddress.IPv4Network(s, strict=False) for s in sources]
+        if len(nets) != 1 or nets[0].prefixlen != 32:
+            return f"signups are open, so the list must be one /32: {sources}"
+        if not nets[0].subnet_of(ipaddress.IPv4Network(lan)):
+            return (
+                f"signups are open, so the /32 must be a LAN device in {lan}: {sources}"
+            )
+        return None
+    if node_subnet not in sources:
+        return f"WireGuard peers' source {node_subnet} is not admitted: {sources}"
+    if admits_more_of_the_cluster(sources, cluster_cidrs, node_subnet):
+        return f"admits a cluster range beyond {node_subnet}: {sources}"
+    return None
 
 
 def _cluster_cidrs() -> list[str]:
@@ -60,11 +86,33 @@ def test_a_wider_cluster_range_is_flagged():
     assert admits_more_of_the_cluster(["10.42.1.0/24"], _cluster_cidrs(), node)
 
 
-def test_the_rendered_allowlist_admits_only_the_primary_nodes_pods_is_clean():
-    sources = _allowlist()
+def _rendered_signups_open() -> bool:
+    (deploy,) = [d for d in _vaultwarden_docs() if d["kind"] == "Deployment"]
+    env = deploy["spec"]["template"]["spec"]["containers"][0]["env"]
+    return {e["name"]: e.get("value") for e in env}["SIGNUPS_ALLOWED"] == "true"
+
+
+def test_an_open_signup_window_admits_one_host_only():
     node = _primary_node_subnet()
-    assert node in sources, f"WireGuard peers' source {node} is not admitted: {sources}"
-    assert not admits_more_of_the_cluster(sources, _cluster_cidrs(), node), sources
+    cidrs = _cluster_cidrs()
+    lan = host_context()["lan_subnet"]
+    assert allowlist_problem([lan, node], True, cidrs, node, lan)
+    assert allowlist_problem([lan], True, cidrs, node, lan)
+    assert allowlist_problem(["10.42.0.1/32"], True, cidrs, node, lan)
+    device = str(ipaddress.IPv4Network(lan)[5])
+    assert allowlist_problem([f"{device}/32"], True, cidrs, node, lan) is None
+
+
+def test_the_rendered_allowlist_admits_only_the_primary_nodes_pods_is_clean():
+    node = _primary_node_subnet()
+    problem = allowlist_problem(
+        _allowlist(),
+        _rendered_signups_open(),
+        _cluster_cidrs(),
+        node,
+        host_context()["lan_subnet"],
+    )
+    assert problem is None, problem
 
 
 def test_every_vault_router_but_the_probes_carries_the_allowlist():

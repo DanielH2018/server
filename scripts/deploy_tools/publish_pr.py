@@ -61,7 +61,9 @@ passes cleanly in exactly that state. Merged branches are deleted on this repo
      at ``pr-ci-red`` and nothing retries it, so the PR blocks every later run until a human
      fixes or closes it. A PR that CONFLICTS with its base is the same code, with its own
      message: GitHub creates no ``pull_request`` run for it, so CI never starts and its
-     landing has nothing to wait on.
+     landing has nothing to wait on. Under ``--regenerable`` a conflicting PR is closed and
+     its branch deleted instead, and the exit is 0 with a line saying so; a failed close
+     stays 4.
 
 Run: uv run pytest scripts/deploy_tools/tests/release/test_publish_pr.py
 """
@@ -448,7 +450,42 @@ def open_pr(prefix: str, tools: PublishTools, branch: str = "") -> str:
     return ""
 
 
-def unlanded(prefix: str, tools: PublishTools) -> PublishOutcome:
+def discard_conflicting(
+    number: str, branch: str, tools: PublishTools
+) -> PublishOutcome:
+    """Close a regenerable PR that conflicts with its base, and delete its branch.
+
+    Deleting the branch is what clears the gate: ``unlanded`` reads origin's heads, so a PR
+    closed with its branch left behind reads as exit 3 on the next run.
+    """
+    proc = run_gh(
+        tools,
+        "pr",
+        "close",
+        number,
+        "--delete-branch",
+        "--comment",
+        "Conflicts with master. Everything here is generated, so the next run regenerates "
+        "it from master instead.",
+    )
+    if proc.returncode != 0:
+        return PublishOutcome(
+            UNLANDED_PR_RED,
+            f"PR #{number} from a previous run conflicts with its base on {branch}, and "
+            f"closing it failed: {failure_tail(proc)}",
+            branch,
+        )
+    return PublishOutcome(
+        UNLANDED_NOTHING,
+        f"closed PR #{number} and deleted {branch}: it conflicted with its base, and this "
+        f"run regenerates its content from master",
+        branch,
+    )
+
+
+def unlanded(
+    prefix: str, tools: PublishTools, regenerable: bool = False
+) -> PublishOutcome:
     """Whether a previous run's branch is still on origin, and whether it has an open PR.
 
     ``git ls-remote`` decides; the PR number only labels the finding. That order is
@@ -456,6 +493,13 @@ def unlanded(prefix: str, tools: PublishTools) -> PublishOutcome:
     than through ``gh``, so the common (clean) case spends nothing from the shared 60/hour
     GitHub quota that makes ``gh`` time out in the first place. And the ABSENCE of a PR is
     the interesting case, so a PR lookup that fails must not be able to clear the branch.
+
+    Args:
+      prefix: the branch prefix the caller publishes under.
+      tools: the process boundaries.
+      regenerable: the branch holds only output the caller's next run rebuilds from master.
+        A PR of that kind that conflicts with its base is closed and its branch deleted, and
+        the run goes on, since a person resolving the conflict would only redo the generator.
     """
     try:
         proc = tools.git(
@@ -503,6 +547,8 @@ def unlanded(prefix: str, tools: PublishTools) -> PublishOutcome:
                 branch,
             )
         if view.get("mergeable") == "CONFLICTING":
+            if regenerable:
+                return discard_conflicting(number, branch, tools)
             return PublishOutcome(
                 UNLANDED_PR_RED,
                 f"PR #{number} from a previous run conflicts with its base on {branch}; "
@@ -563,6 +609,12 @@ def build_parser() -> argparse.ArgumentParser:
         "unlanded", help="report a previous run's branch still sitting on origin"
     )
     unl.add_argument("--prefix", required=True)
+    unl.add_argument(
+        "--regenerable",
+        action="store_true",
+        help="the branch holds only output the next run regenerates: close a PR that "
+        "conflicts with its base and delete its branch, instead of exiting 4",
+    )
     return parser
 
 
@@ -573,7 +625,7 @@ def main(argv: list[str] | None = None) -> int:
         print(open_pr(args.prefix, tools), end="")
         return 0
     if args.command == "unlanded":
-        outcome = unlanded(args.prefix, tools)
+        outcome = unlanded(args.prefix, tools, args.regenerable)
     else:
         body = args.body if args.body is not None else args.body_file.read_text()
         outcome = publish(args.prefix, args.title, body, tools)

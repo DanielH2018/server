@@ -379,10 +379,6 @@ before deciding what is due. Examples:
   tokens are the vault connector's: the `grafana` and `headlamp` clients each list only the
   `authorization_code` grant and request no `offline_access`, so their users at most redo a
   sign-in that was in flight. Jellyfin has no OIDC client.
-- `vault_mcp_oidc_client_secret` / `vault_mcp_oidc_client_secret_hash`: no rotation. The
-  claude.ai vault connector's Authelia client is public, with no secret, by the operator's
-  ruling of 2026-11-28, and no template reads either key (`k8s/roles/authelia/CLAUDE.md`,
-  *OIDC clients*). Both keys wait for removal from `secrets/secrets.yml`.
 - To cut claude.ai off from the vault for good, rotate `authelia_oidc_hmac_secret` as above.
   The connector's refresh tokens stop verifying, and it must sign in again with 2FA and
   consent.

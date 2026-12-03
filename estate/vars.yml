@@ -46,9 +46,9 @@ wg_client_subnet: "10.8.0.0/24"
 game_servers:
   - name: terraria
     deployments: [terraria, terraria-stats]
-    # 1.4.5.7 crashes on any bare TCP connect, so the port monitor stays off until the image is
-    # newer.
-    start_refused: "issue #822: Terraria 1.4.5.7 crashes on a bare TCP connect; follow the restore checklist first"
+    # 1.4.5.7 and 1.4.5.8 crash on a bare TCP connect, and a newer version number lifts nothing.
+    # TODO: https://github.com/DanielH2018/server/issues/10694 - lift once its connect-and-drop repro crashes no server under the pinned image
+    start_refused: "issue #822: Terraria 1.4.5.7 and 1.4.5.8 crash on a bare TCP connect; follow the restore checklist first"
   - name: valheim
     deployments: [valheim, valheim-stats]
 # Fixed PAN ids so a redeploy never regenerates the mesh; network_key is sensitive (SOPS).

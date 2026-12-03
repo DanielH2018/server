@@ -350,8 +350,8 @@ have caught most of the reds, and neither spends a runner slot or changes D9:
 1. **Add two tests to `repo_guards.py`**
    ([#10609](https://github.com/DanielH2018/server/issues/10609)). The size ceiling on
    the renderer and the MkDocs nav test caused five of the seven reds that were the PR's own
-   fault. Neither test is in `repo_guards.GUARDS` or in a ratchet hook. The author sees the
-   red before the PR opens, provided the guards run at the final head.
+   fault. The operator ruled for it on 2026-12-03, and `repo_guards.LISTED` holds both tests.
+   The author sees the red before the PR opens, provided the guards run at the final head.
 1. **Run the affected tests on daniel-box while a landing waits**, as the operator's comment
    on #10521 proposes. CI's own selection held each failing test, so a host run of the same
    selection holds all seven. Its false-red rate is unmeasured, so the first build only logs

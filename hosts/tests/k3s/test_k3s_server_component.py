@@ -284,6 +284,13 @@ def test_each_node_renders_its_own_memory_low_and_k3s_fits_inside_system_slice(
     )
 
 
+def test_k3s_on_daniel_box_gets_no_swap_and_needs_no_restart(package):
+    """A lease holder paged out to swap loses its lease, so k3s.service keeps its anon in RAM."""
+    path = UNIT_DIR + "k3s.service.d/60-homelab-memory-swap-max.conf"
+    assert setting(text(package, path), "MemorySwapMax") == "0"
+    assert path not in package.activations
+
+
 def test_kubelets_reset_of_kubepods_memory_low_is_overridden_and_reapplied(
     node_package,
 ):
