@@ -14,7 +14,7 @@ a{color:var(--blue);text-underline-offset:2px}
 /* Each section is a raised panel, and --accent is the colour its heading's marker takes. */
 .panel,#attention{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:16px 20px 18px;margin:0 0 18px;--accent:var(--blue)}
 .panel[hidden]{display:none}
-.panel.finished{--accent:var(--green)}.panel.prs{--accent:var(--teal)}.panel.changes{--accent:var(--mauve)}.panel.games{--accent:var(--peach)}.panel.log{--accent:var(--yellow)}
+.panel.finished{--accent:var(--green)}.panel.changes{--accent:var(--mauve)}.panel.games{--accent:var(--peach)}.panel.log{--accent:var(--yellow)}
 h2{display:flex;align-items:center;gap:10px;font-size:16px;letter-spacing:-.005em;margin:0 0 12px}
 h2::before{content:"";flex:none;width:10px;height:10px;border-radius:3px;background:var(--accent)}
 h2 .mute{font-weight:500}
@@ -22,8 +22,9 @@ h2 .mute{font-weight:500}
 h2[onclick]{cursor:pointer;user-select:none}
 h2[onclick]::after{content:"";flex:none;margin-left:auto;width:7px;height:7px;border-right:2px solid var(--mute);border-bottom:2px solid var(--mute);transform:rotate(45deg);transition:transform .15s}
 [data-folded]>h2{margin-bottom:0}[data-folded]>h2::after{transform:rotate(-45deg)}
-section[data-folded]>:not(h2),#attention[data-folded]>table,tr.mini .more{display:none}
-button.fold{padding:4px 10px}
+section[data-folded]>:not(h2),#attention[data-folded]>table,.mini .rest{display:none}
+button.fold{padding:4px 10px}.card .fold{float:right;padding:0 7px;margin:1px 0 0 6px;font-size:11px}
+td.w code{font-size:12px}
 /* The attention block is tinted while it lists a change, and one quiet line while it lists none. */
 #attention{--accent:var(--red)}
 #attention:has(table){border-color:color-mix(in srgb,var(--red) 45%,transparent);background:color-mix(in srgb,var(--red) 7%,var(--panel))}
@@ -107,7 +108,7 @@ td.t{white-space:nowrap}td.w{width:46%}td.at{width:34%;max-width:0}.latest{font:
 tr{display:flex;flex-wrap:wrap;gap:3px 12px;align-items:baseline;padding:10px 0;border-bottom:1px solid var(--line)}tr:last-child{border-bottom:0}tr:hover td{background:none}
 td{display:block;border:0;padding:0;width:auto;max-width:none}td:empty{display:none}td.w,td.at{flex-basis:100%;width:auto;max-width:none}
 td[data-l]::before{content:attr(data-l) " ";color:var(--mute);font-size:12px}.latest{white-space:normal}input.filter{width:100%;box-sizing:border-box}
-button{padding:6px 14px}.gauges{grid-template-columns:repeat(2,1fr)}#status{top:4px;border-radius:12px;padding:8px 14px;margin-bottom:12px}#status .grow,#status .mute{display:none}tr.mini td.w,tr.mini td.at{flex-basis:auto}.track{max-width:none}}
+button{padding:6px 14px}.gauges{grid-template-columns:repeat(2,1fr)}#status{top:4px;border-radius:12px;padding:8px 14px;margin-bottom:12px}#status .grow,#status .mute{display:none}tr.mini td.w,tr.mini td.at{flex-basis:auto}tr.mini td[data-l]:has(.rest){display:none}.track{max-width:none}}
 </style></head><body><main>
 <header><h1>Deploy queue</h1><div id="msg"></div></header>
 <nav id="status"></nav>
@@ -116,7 +117,6 @@ button{padding:6px 14px}.gauges{grid-template-columns:repeat(2,1fr)}#status{top:
 <section id="viewer" class="panel log" hidden><h2>Landing log <span class="mute" style="font-size:12px;font-weight:400">[ and ] switch</span></h2><div id="vtabs" class="tabs"></div><div id="vhead" class="vhead"></div><div id="vsteps" class="steps"></div>
 <div id="logbody"></div><div id="vverdict"></div><div id="vbar" class="bar"></div></section>
 <section id="sec-finished" class="panel finished"><h2 onclick="foldClick(event,'sec-finished')">Recently finished landings</h2><div id="landings"></div></section>
-<section id="sec-prs" class="panel prs"><h2 onclick="foldClick(event,'sec-prs')">Open pull requests</h2><div id="prs"></div></section>
 <section id="sec-changes" class="panel changes"><h2 onclick="foldClick(event,'sec-changes')">Changes</h2><input id="chgText" class="filter" placeholder="filter by PR, title or batch" oninput="setChg({text:this.value})"><div id="changes"></div></section>
 <section id="sec-games" class="panel games"><h2 onclick="foldClick(event,'sec-games')">Game servers</h2><div id="games"></div></section>
 <section id="console" class="panel games" hidden><h2>Console <button class="link" onclick="closeConsole()">close</button></h2><div id="conbody"></div></section>
@@ -176,8 +176,8 @@ function pipeline(b){if(!b.turn)return '';const live=b.landings,t=b.turn,holder=
   const lanes=other.length?[...b.stages,{name:'other',states:other}]:b.stages;
   const card=l=>{const cls=l.alive===false?'dead':l.alive===null?'unknown':l.queue==='turn'?'turn':l.pr===t.next.pr?'ahead':'';
     const behind=l.pr===t.next.pr&&holder&&holder.pr!==l.pr?` · run in flight behind ${prLink(holder.pr)}`:'';
-    return `<div class="card ${cls}">${prLink(l.pr)}${l.title?` <span class="mute">${esc(l.title)}</span>`:''}<br><span class="mute">${esc(l.host)} · ${dur(l.in_state_s)}</span>${prog(l.progress)+why(l.reason)}<br>${inBatch(l)?esc(l.label)+' · ':''}${queueWord(l)}${behind}</div>`;};
-  const ended=e=>`<div class="card tone-${esc(e.tone)}">${prLink(e.pr)}${e.title?` <span class="mute">${esc(e.title)}</span>`:''}<br><span class="chip tone-${esc(e.tone)}">${esc(e.verdict)}</span> <span class="mute">${esc(e.host)} · ${dur(e.ended_s)} ago</span></div>`;
+    return `<div class="card ${cls}${isMini('pr:'+l.pr)?' mini':''}">${foldBtn('pr:'+l.pr)}${prLink(l.pr)}<span class="rest">${l.title?` <span class="mute">${esc(l.title)}</span>`:''}<br><span class="mute">${esc(l.host)} · ${aged(l.state,l.in_state_s)}</span>${prog(l.progress)+why(l.reason)}<br>${inBatch(l)?esc(l.label)+' · ':''}${queueWord(l)}${behind}</span></div>`;};
+  const ended=e=>`<div class="card tone-${esc(e.tone)}${isMini('pr:'+e.pr)?' mini':''}">${foldBtn('pr:'+e.pr)}${prLink(e.pr)}<span class="rest">${e.title?` <span class="mute">${esc(e.title)}</span>`:''}<br></span> <span class="chip tone-${esc(e.tone)}">${esc(e.verdict)}</span><span class="rest"> <span class="mute">${esc(e.host)} · ${dur(e.ended_s)} ago</span></span></div>`;
   const group=l=>holder&&l.pr===holder.pr&&t.batch?`<div class="batch"><span class="mute">batch ${t.batch.prs.map(prLink).join(' ')}</span>${card(l)}${live.filter(inBatch).map(card).join('')}</div>`:card(l);
   const endedIn=s=>{const e=b.ended.filter(x=>x.state===s.state),more=e.length>PIPE_SHOWN;
     return (pipe.all?e:e.slice(0,PIPE_SHOWN)).map(ended).join('')+(more?`<button class="link" onclick="setPipe(${!pipe.all})">${pipe.all?'show the latest '+PIPE_SHOWN:'show all '+e.length}</button>`:'');};
@@ -187,7 +187,8 @@ function pipeline(b){if(!b.turn)return '';const live=b.landings,t=b.turn,holder=
   const lane=n=>{const empty=n.states.filter(s=>!row(s)).map(s=>esc(s.label));
     return `<div class="lane"><h3>${esc(n.name)}</h3>${n.states.map(row).join('')}${empty.length?`<div class="st">empty: ${empty.join(' · ')}</div>`:''}</div>`;};
   const shut=folded.has('pipeline');
-  return gauges(t,holder,b.gates)+(shut?'':'<div class="pipe">'+lanes.map(lane).join('')+'</div>')+`<p><button class="link" onclick="toggleFold('pipeline')">${shut?'show':'hide'} the pipeline</button></p>`;}
+  const noGauges=folded.has('gauges');
+  return (noGauges?'':gauges(t,holder,b.gates))+(shut?'':'<div class="pipe">'+lanes.map(lane).join('')+'</div>')+`<p><button class="link" onclick="toggleFold('gauges')">${noGauges?'show':'hide'} the gauges</button><button class="link" onclick="toggleFold('pipeline')">${shut?'show':'hide'} the pipeline</button></p>`;}
 // Where a landing stands among the daemon's stages: one segment a stage, those before its own filled.
 const track=(l,stages)=>{const at=stages.findIndex(s=>s.states.some(x=>x.state===l.state));if(at<0)return '';
   return `<div class="track" title="${esc(stages[at].name)}, stage ${at+1} of ${stages.length}">`+stages.map((s,i)=>`<i class="${i<at?'done':i>at?'':l.alive===false?'dead':'now'}"></i>`).join('')+'</div>';};
@@ -195,17 +196,18 @@ const track=(l,stages)=>{const at=stages.findIndex(s=>s.states.some(x=>x.state==
 function queue(b){const q=b.landings;const run=pr=>b.runs.find(r=>r.kind==='land'&&r.pr===pr);
   const head=(b.landings_unavailable?`<p class="unavail">unavailable: ${esc(b.landings_unavailable)}</p>`:'')+(b.landings_lagging?`<p class="mute">${esc(b.landings_lagging)}</p>`:'')+pipeline(b);
   if(!q.length)return head+(b.landings_lagging?'':'<p class="mute">no landings in flight</p>');
-  const keys=q.map(l=>'pr:'+l.pr),allMini=keys.every(k=>folded.has(k));
-  return head+`<table><tr><th>PR</th><th>queue</th><th>state</th><th>in state</th><th><button class="link" onclick='setFolds(${esc(JSON.stringify(keys))},${!allMini})'>${allMini?'expand':'minimize'} all</button></th></tr>`+q.map(l=>{const r=run(l.pr),mini=folded.has('pr:'+l.pr);
+  const keys=q.map(l=>'pr:'+l.pr),allMini=keys.every(isMini);
+  return head+`<table><tr><th>PR</th><th>queue</th><th>state</th><th>in state</th><th><button class="link" onclick='setFolds(${esc(JSON.stringify(keys))},${!allMini})'>${allMini?'expand':'minimize'} all</button></th></tr>`+q.map(l=>{const r=run(l.pr),mini=isMini('pr:'+l.pr);
     const path=l.history.map(h=>h.label).join(' → ');
-    return `<tr${mini?' class="mini"':''}><td class="w">${prLink(l.pr)}<div class="more">${l.title?`<span class="mute">${esc(l.title)}</span><br>`:''}<span class="mute">${esc(l.host)}</span></div></td><td class="t">${queueWord(l)}</td><td class="at"><b>${esc(l.label)}</b>${prog(l.progress)+why(l.reason)}<div class="more">${track(l,b.stages||[])}${path?`<div class="latest" title="${esc(path)}">${esc(path)}</div>`:''}</div></td><td class="t" data-l="in state">${dur(l.in_state_s)}</td><td class="t">${r?runButtons(r)+' ':''}<button class="plain fold" title="${mini?'expand':'minimize'} this row" onclick="toggleFold('pr:${esc(l.pr)}')">${mini?'+':'&minus;'}</button></td></tr>`;}).join('')+'</table>';}
+    return `<tr${mini?' class="mini"':''}><td class="w">${prLink(l.pr)}<div class="rest">${l.title?`<span class="mute">${esc(l.title)}</span><br>`:''}<span class="mute">${esc(l.host)}</span></div></td><td class="t"><span class="rest">${queueWord(l)}</span></td><td class="at"><b>${esc(l.label)}</b><span class="rest">${prog(l.progress)+why(l.reason)}</span><div class="rest">${track(l,b.stages||[])}${path?`<div class="latest" title="${esc(path)}">${esc(path)}</div>`:''}</div></td><td class="t" data-l="in state"><span class="rest">${aged(l.state,l.in_state_s)}</span></td><td class="t"><span class="rest">${r?runButtons(r)+' ':''}</span>${foldBtn('pr:'+l.pr)}</td></tr>`;}).join('')+'</table>';}
 // A landing's log and its cancel, wherever its row is drawn.
 const runButtons=r=>(r.log?`<button onclick="openLog('${esc(base(r.log))}')">log</button> `:'')+`<button class="danger" onclick="cancelRun(${r.pid},'${esc(r.pr)}')">cancel</button>`;
 // The process table repeats the queue's landings, so it stays folded unless it holds a row the queue
 // does not: a held lock, a process that is no landing, or a landing the queue has no row for.
 let runsOpen=false;
 function inflight(b){lastInflight=b;
-  if(!b.landings_unavailable){const gone=[...folded].filter(k=>k.startsWith('pr:')&&!b.landings.some(l=>'pr:'+l.pr===k));if(gone.length){gone.forEach(k=>folded.delete(k));saveFolds();}}
+  usual=b.usual_s||{};
+  if(!b.landings_unavailable){const gone=[...folded].filter(k=>k.startsWith('open:pr:')&&![...b.landings,...(b.ended||[])].some(l=>'open:pr:'+l.pr===k));if(gone.length){gone.forEach(k=>folded.delete(k));saveFolds();}}
   const held=b.runs.filter(r=>r.locks.length);running=new Set(b.runs.filter(r=>r.log).map(r=>base(r.log)));
   landRuns=b.runs.filter(r=>r.kind==='land'&&r.log).map(r=>({name:base(r.log),pr:r.pr,title:r.title}));renderTabs();
   const extra=!b.locks_watched.length||held.length>0||b.runs.some(r=>r.kind!=='land'||!b.landings.some(l=>l.pr===r.pr));
@@ -231,8 +233,10 @@ const CHG_KEY='deploy-ui:changes';
 const CHG_SORTS={stage:(c,stages)=>stages.includes(c.stage)?stages.indexOf(c.stage):null,in_state:c=>c.in_state_s,change:c=>c.pr?Number(c.pr):null};
 const hostOf=c=>c.batch?c.batch.host:'';
 const strings=v=>Array.isArray(v)?v.filter(x=>typeof x==='string'):[];
-// What the viewer minimized: a section by its element id, a queue row as pr:<n>, the pipeline's
-// lanes as 'pipeline'. A per-browser preference, guarded like FIN_KEY's.
+// What the viewer minimized: a section by its element id, a Changes row as chg:<key>, the
+// gauges and the pipeline's lanes by name. A landing (pr:<n>, its queue row and its card) is
+// minimized unless the viewer expanded it, so the set holds open:pr:<n> for the expanded ones.
+// A per-browser preference, guarded like FIN_KEY's.
 const FOLD_KEY='deploy-ui:folded';
 let folded=new Set();
 try{folded=new Set(strings(JSON.parse(localStorage.getItem(FOLD_KEY)||'[]')));}catch(e){}
@@ -240,10 +244,18 @@ const saveFolds=()=>{try{localStorage.setItem(FOLD_KEY,JSON.stringify([...folded
 const isSection=k=>k==='attention'||k.startsWith('sec-');
 function showSection(k){const s=document.getElementById(k);if(!s)return;folded.has(k)?s.setAttribute('data-folded',''):s.removeAttribute('data-folded');}
 // A finished-landings section that is minimized is not polled, so opening it reads at once.
-function setFolds(keys,on){keys.forEach(k=>on?folded.add(k):folded.delete(k));saveFolds();keys.filter(isSection).forEach(showSection);
-  if(lastInflight&&keys.some(k=>!isSection(k)))document.getElementById('inflight').innerHTML=inflight(lastInflight);
+const isLanding=k=>k.startsWith('pr:');
+const isMini=k=>isLanding(k)?!folded.has('open:'+k):folded.has(k);
+function setFolds(keys,on){keys.forEach(k=>{const [held,add]=isLanding(k)?['open:'+k,!on]:[k,on];add?folded.add(held):folded.delete(held);});saveFolds();keys.filter(isSection).forEach(showSection);
+  if(keys.some(k=>!isSection(k))){if(lastInflight)document.getElementById('inflight').innerHTML=inflight(lastInflight);
+    if(lastChanges)document.getElementById('changes').innerHTML=changes(lastChanges);}
   if(!on&&keys.includes('sec-finished'))refresh();}
-const toggleFold=k=>setFolds([k],!folded.has(k));
+const toggleFold=k=>setFolds([k],!isMini(k));
+const foldBtn=k=>`<button class="plain fold" data-k="${esc(k)}" title="${isMini(k)?'expand':'minimize'}" onclick="toggleFold(this.dataset.k)">${isMini(k)?'+':'&minus;'}</button>`;
+// A time in a state turns yellow past the length the daemon measured as usual for it, and red
+// past twice that. A state the daemon has not watched often enough is never coloured.
+let usual={};
+const aged=(state,s)=>{const u=usual[state];return !u||s<=u?dur(s):`<span class="${s>2*u?'unavail':'warn-text'}" title="usually under ${dur(u)}">${dur(s)}</span>`;};
 function foldClick(e,k){if(!e.target.closest('button,a,input'))toggleFold(k);}
 function readChg(raw){let s={};try{s=JSON.parse(raw||'{}')||{};}catch(e){}
   return {stages:strings(s.stages),hosts:strings(s.hosts),text:typeof s.text==='string'?s.text:'',sort:Object.hasOwn(CHG_SORTS,s.sort)?s.sort:'',desc:s.desc===true,finished:s.finished===true};}
@@ -263,12 +275,16 @@ function toggleChg(field,v){const s=chg[field];setChg({[field]:s.includes(v)?s.f
 function sortChg(k){setChg(chg.sort===k?{desc:!chg.desc}:{sort:k,desc:false});}
 function clearChg(){document.getElementById('chgText').value='';setChg(readChg(null));}
 // The changes that stand still until someone acts: a failed or unfinished landing, a dead one, a red PR.
+// What a change waits on reads as the PR it names, when it names one; the sentence is the tooltip.
+const waitsOn=t=>{const m=/#(\d+)/.exec(t);return m?`<span title="${esc(t)}">${prLink(m[1])}</span>`:esc(t);};
 function attention(rows){const need=rows.filter(c=>c.needs_action);
   if(!need.length)return '<p class="clear">nothing needs you</p>';
-  return `<h2 class="unavail" onclick="foldClick(event,'attention')">Needs attention <span class="mute">${need.length}</span></h2><table>`+need.map(c=>`<tr><td class="w">${prLink(c.pr)}${c.title?`<br><span class="mute">${esc(c.title)}</span>`:''}</td><td class="t">${stateWord(c)}</td><td class="t">${c.in_state_s==null?'':dur(c.in_state_s)}</td><td data-l="waits on">${esc(c.waits_on)}</td></tr>`).join('')+'</table>';}
+  return `<h2 class="unavail" onclick="foldClick(event,'attention')">Needs attention <span class="mute">${need.length}</span></h2><table>`+need.map(c=>`<tr><td class="w">${prLink(c.pr)}${c.title?`<br><span class="mute">${esc(c.title)}</span>`:''}</td><td class="t">${stateWord(c)}</td><td class="t">${c.in_state_s==null?'':dur(c.in_state_s)}</td><td data-l="waits on">${waitsOn(c.waits_on)}</td></tr>`).join('')+'</table>';}
 const stateWord=c=>c.tone?`<span class="chip tone-${esc(c.tone)}">${esc(c.label)}</span>`:`<b>${esc(c.label)}</b>`;
-let chgRead=false,chgOk=false;
-function changes(b){lastChanges=b;chgRead=true;chgOk=true;document.getElementById('attention').innerHTML=attention(b.changes);const notes=['prs','landings','batches'].map(k=>b[k+'_unavailable']?`<p class="unavail">${k} unavailable: ${esc(b[k+'_unavailable'])}</p>`:'').join('')
+let chgRead=false,chgOk=false,chgShown=[];
+function changes(b){lastChanges=b;chgRead=true;chgOk=true;
+  const gone=[...folded].filter(k=>k.startsWith('chg:')&&!b.changes.some(c=>'chg:'+c.key===k));if(gone.length){gone.forEach(k=>folded.delete(k));saveFolds();}
+  document.getElementById('attention').innerHTML=attention(b.changes);const notes=['prs','landings','batches'].map(k=>b[k+'_unavailable']?`<p class="unavail">${k} unavailable: ${esc(b[k+'_unavailable'])}</p>`:'').join('')
     +['landings','batches'].map(k=>b[k+'_lagging']?`<p class="mute">${k}: ${esc(b[k+'_lagging'])}</p>`:'').join('');
   if(!b.changes.length)return notes+'<p class="mute">no open changes</p>';
   const rows=viewChanges(b.changes,b.stages,chg),hosts=[...new Set(['',...(b.hosts||[]),...b.changes.map(hostOf),...chg.hosts])].sort();
@@ -276,11 +292,10 @@ function changes(b){lastChanges=b;chgRead=true;chgOk=true;document.getElementByI
   const toggle=(field,v,label)=>`<button class="tab${chg[field].includes(v)?' on':''}" data-v="${esc(v)}" onclick="toggleChg('${field}',this.dataset.v)">${esc(label)}</button>`;
   const th=(k,label)=>`<th class="sort" onclick="sortChg('${k}')">${label}${chg.sort===k?(chg.desc?' &#9660;':' &#9650;'):''}</th>`;
   const set=chg.stages.length||chg.hosts.length||chg.text||chg.sort;
+  chgShown=rows.map(c=>'chg:'+c.key);const allMini=chgShown.every(k=>folded.has(k));
   const bar=`<div class="tabs"><span class="mute">stage</span>${b.stages.map(s=>toggle('stages',s,s)).join('')}<span class="mute">host</span>${hosts.map(h=>toggle('hosts',h,h||'no batch')).join('')}</div>`
     +`<p class="mute">${rows.length} of ${b.changes.length} shown${hid?` · ${chg.finished?'':hid+' finished hidden '}<button class="link" onclick="setChg({finished:${!chg.finished}})">${chg.finished?'hide the '+hid+' finished':'show'}</button>`:''}${set?' <button class="link" onclick="clearChg()">clear filters and sort</button>':''}</p>`;
-  return notes+bar+`<table><tr>${th('change','change')}${th('stage','stage')}<th>state</th>${th('in_state','in state')}<th>waits on</th><th>batch</th></tr>`+rows.map(c=>`<tr><td class="w">${c.pr?prLink(c.pr):'batch '+esc(c.batch.id)}${c.title?`<br><span class="mute">${esc(c.title)}</span>`:''}</td><td class="t">${esc(c.stage)}</td><td>${stateWord(c)}</td><td class="t">${c.in_state_s==null?'':dur(c.in_state_s)}</td><td data-l="waits on">${esc(c.waits_on)}</td><td data-l="batch">${c.batch?`${esc(c.batch.id)}<br><span class="mute">${esc(c.batch.host)}${c.batch.state?' · '+esc(c.batch.state):''}</span>`:''}</td></tr>`).join('')+'</table>';}
-function prs(b){if(!b.prs.length)return '<p class="mute">no open PRs</p>';
-  return '<table><tr><th>#</th><th>title</th><th>CI</th></tr>'+b.prs.map(p=>`<tr><td>${prLink(p.number)}</td><td class="w">${esc(p.title)}${p.draft?' <span class="mute">draft</span>':''}<br><span class="mute">${esc(p.branch)}</span></td><td data-l="CI">${p.ci}</td></tr>`).join('')+'</table>';}
+  return notes+bar+`<table><tr>${th('change','change')}${th('stage','stage')}<th>state</th>${th('in_state','in state')}<th>waits on</th><th>batch</th><th><button class="link" onclick="setFolds(chgShown,${!allMini})">${allMini?'expand':'minimize'} all</button></th></tr>`+rows.map(c=>`<tr${folded.has('chg:'+c.key)?' class="mini"':''}><td class="w">${c.pr?prLink(c.pr):'batch '+esc(c.batch.id)}<div class="rest">${c.title?`<span class="mute">${esc(c.title)}</span><br>`:''}${c.branch?`<code>${esc(c.branch)}</code>`:''}</div></td><td class="t">${esc(c.stage)}</td><td>${stateWord(c)}</td><td class="t">${c.in_state_s==null?'':aged(c.state,c.in_state_s)}</td><td data-l="waits on"><div class="rest">${waitsOn(c.waits_on)}</div></td><td data-l="batch"><div class="rest">${c.batch?`<span title="${esc(c.batch.host)}${c.batch.state?' · '+esc(c.batch.state):''}">${esc(c.batch.id)}</span>`:''}</div></td><td class="t">${foldBtn('chg:'+c.key)}</td></tr>`).join('')+'</table>';}
 
 // The landing viewer keeps its own state and its own 2-second poll, so the 10-second panel
 // refresh never redraws it, and it keeps showing a landing after its in-flight row is gone.
@@ -380,7 +395,7 @@ function statusLine(b,c,age){if(!b||age==null)return '<span class="mute">reading
 let readAt=null,statusShown='';
 function renderStatus(){const h=statusLine(lastInflight,chgOk?lastChanges:null,readAt==null?null:Date.now()/1000-readAt);
   if(h!==statusShown){statusShown=h;document.getElementById('status').innerHTML=h;}}
-function refresh(){panel('games','/api/games',gameServers);pollConsole();panel('inflight','/api/inflight',b=>{readAt=Date.now()/1000;return inflight(b);}).then(()=>{if(!folded.has('sec-finished'))panel('landings','/api/landings',landings);});panel('prs','/api/prs',prs);chgRead=false;panel('changes','/api/changes',changes).then(()=>{if(!chgRead){chgOk=false;document.getElementById('attention').innerHTML='<p class="unavail">what needs attention is unknown: the Changes read failed</p>';}});}
+function refresh(){panel('games','/api/games',gameServers);pollConsole();panel('inflight','/api/inflight',b=>{readAt=Date.now()/1000;return inflight(b);}).then(()=>{if(!folded.has('sec-finished'))panel('landings','/api/landings',landings);});chgRead=false;panel('changes','/api/changes',changes).then(()=>{if(!chgRead){chgOk=false;document.getElementById('attention').innerHTML='<p class="unavail">what needs attention is unknown: the Changes read failed</p>';}});}
 [...folded].filter(isSection).forEach(showSection);
 function fromHash(){const m=location.hash.match(/^#log\/(.+)$/);if(m&&decodeURIComponent(m[1])!==view.name)openLog(decodeURIComponent(m[1]));}
 window.addEventListener('hashchange',fromHash);fromHash();

@@ -52,17 +52,58 @@ def test_a_queue_row_shows_how_far_through_the_stages_its_landing_is_is_clean():
     assert 'class="dead"' in dead and unstaged == ""
 
 
-def test_a_minimized_queue_row_and_pipeline_stay_minimized_until_expanded_is_clean():
+def test_a_landing_is_minimized_until_expanded_and_the_pipeline_until_shown_is_clean():
     # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
     rows = [_row("1", "turn"), _row("2", "waiting", 1)]
     body = json.dumps(_inflight(rows) | {"locks_watched": ["a.lock"]})
-    opened, shut, pruned = page_eval(
+    default, changed, pruned = page_eval(
         f"(lastInflight=null, [queue({body}),"
-        f" (setFolds(['pr:2','pipeline','sec-prs'],true), queue({body})),"
-        f" (setFolds(['pr:9'],true), inflight({body}), [...folded])])"
+        f" (setFolds(['pr:2'],false), setFolds(['pipeline'],true), queue({body})),"
+        f" (setFolds(['pr:9'],false), inflight({body}), [...folded])])"
     )
-    assert 'class="mini"' not in opened and 'class="pipe"' in opened
-    assert "toggleFold('pr:1')" in opened and "minimize all" in opened
-    assert shut.count('<tr class="mini">') == 1 and 'class="pipe"' not in shut
-    assert "show the pipeline" in shut
-    assert sorted(pruned) == ["pipeline", "pr:2", "sec-prs"]
+    assert default.count('<tr class="mini">') == 2 and "expand all" in default
+    assert 'class="card turn mini"' in default and 'class="pipe"' in default
+    assert changed.count('<tr class="mini">') == 1 and "minimize all" in changed
+    assert 'class="pipe"' not in changed and "show the pipeline" in changed
+    assert sorted(pruned) == ["open:pr:2", "pipeline"]
+
+
+def test_a_changes_row_names_its_branch_and_folds_to_its_pr_and_state_is_clean():
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Changes
+    row = {
+        "key": "pr:7",
+        "pr": "7",
+        "title": "Pin the exporter",
+        "branch": "worktree-fanout-7",
+        "stage": "review",
+        "state": "review",
+        "label": "review",
+        "in_state_s": 40,
+        "waits_on": "its review session",
+        "batch": None,
+    }
+    body = json.dumps({"changes": [row], "stages": ["review"]})
+    opened, shut = page_eval(
+        f"[changes({body}), (setFolds(['chg:pr:7'],true), changes({body}))]"
+    )
+    assert "<code>worktree-fanout-7</code>" in opened and "minimize all" in opened
+    assert '<tr class="mini">' not in opened and '<tr class="mini">' in shut
+    named, plain = page_eval(
+        "[waitsOn(\"the turn, held by PR #11129's serial landing\"), waitsOn('its review session')]"
+    )
+    assert (
+        named.startswith('<span title="the turn, held by PR #11129')
+        and ">#11129</a>" in named
+    )
+    assert plain == "its review session"
+
+
+def test_a_time_past_its_states_usual_length_is_coloured_is_clean():
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    usual, late, very_late, unwatched = page_eval(
+        "(usual={testing:300}, [aged('testing',300), aged('testing',301),"
+        " aged('testing',601), aged('merging',9000)])"
+    )
+    assert usual == "5m 00s" and unwatched == "2h 30m"
+    assert 'class="warn-text" title="usually under 5m 00s">5m 01s' in late
+    assert 'class="unavail"' in very_late

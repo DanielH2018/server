@@ -97,8 +97,8 @@ The daemon runs outside the venv. The unit renders `DEPLOY_UI_TREE_LOCK` from
 
 ## Landing queue
 
-The *Landing queue* table follows the *Needs attention* block. *Recently finished landings* and
-*Open pull requests* sit under it, above *Changes*. land_lib owns every fact on it, and the daemon
+The *Landing queue* table follows the *Needs attention* block. *Recently finished landings*
+sits under it, above *Changes*. land_lib owns every fact on it, and the daemon
 asks for them with one read verb, `land.sh --status`, which prints one compact JSON object
 (`scripts/deploy_tools/land_lib/land_status.py`). The verb reads each landing's state record, the
 file `scripts/deploy_tools/land_lib/transitions.py` rewrites at each change of state, and
@@ -286,14 +286,26 @@ Each queue row draws a track with one segment per stage the daemon sends. The st
 the landing's own are filled, its own is lit, and it is red for a landing that died. A state
 no stage names draws no track
 (`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_a_queue_row_shows_how_far_through_the_stages_its_landing_is_is_clean`).
-A viewer can minimize each section, each queue row and the pipeline's lanes. A click on a
+A viewer can minimize each section, each queue row, each pipeline card, each *Changes* row,
+the gauges and the pipeline's lanes. A landing starts minimized: its queue row shows its PR and
+its state, and its pipeline card shows its PR, until the viewer expands it. A click on a
 section's heading folds the section to its heading, and the *Needs attention* block to its
-count. A queue row's last button folds the row to its PR, queue place, state and time, and
+count. A queue row's last button folds the row to its PR and state, and
 `minimize all` in the table's header folds every row. The page keeps what is minimized in
 `localStorage` under `deploy-ui:folded`, per viewer, and forgets a row once its landing leaves
-the queue. A minimized section is still polled, so the status strip stays current. The one
+the queue, and a *Changes* row once its change leaves the table. A queue row and its pipeline
+card share one key, so minimizing one minimizes the other. A minimized section is still polled, so the status strip stays current. The one
 exception is *Recently finished landings*, which is read when it is opened
-(`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_a_minimized_queue_row_and_pipeline_stay_minimized_until_expanded_is_clean`).
+(`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_a_landing_is_minimized_until_expanded_and_the_pipeline_until_shown_is_clean`).
+A time in a state turns yellow past that state's usual length and red past twice it, in the
+queue, the pipeline cards and *Changes*, and its tooltip names the length. No reader keeps a
+state's expected length, so the daemon measures it
+(`hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_ages.py:Ages`): each status read
+names the states a live landing has passed, and the usual length is the 90th percentile of the
+newest 50 passages, never under a minute. The samples live in memory. After the daemon restarts,
+a state is not coloured until five passages of it have been watched
+(`hosts/components/deploy-ui/tests/test_deploy_ui_ages.py::test_a_state_reads_its_high_percentile_once_enough_passages_are_watched_is_clean`,
+`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_a_time_past_its_states_usual_length_is_coloured_is_clean`).
 `probe.py landing` carries `landings` and `turn` from the same read, and prints one line per
 landing (`scripts/diagnostics/probe_lib/landing_blockers.py:queue_line`).
 
@@ -309,8 +321,13 @@ Each stage's state comes from the tool that owns it:
 - **Implementation and review:** the batch's running phase, which the review pipeline writes to
   `.fanout/phase`. `fanout.py board` reads it with the unit's state, one read per host and
   no GitHub call (`scripts/dev/fanout_lib/batch_board.py:board`).
-- **Waiting to land:** the PR's draft flag and CI, from the PR list `/api/prs` caches for 60
-  seconds. The view adds no GitHub call.
+- **Waiting to land:** the PR's draft flag and CI, from the open PR list the daemon caches for
+  60 seconds (`hosts/components/deploy-ui/files/deploy_ui.py:App.open_prs`). The view adds no
+  GitHub call. Each row carries the PR's branch, or its batch's branch once the PR has left
+  the list. Where what a change waits on names a PR, the cell shows that PR's link and
+  keeps the sentence as its tooltip. The batch cell shows the batch's issue numbers, with its host and
+  state as the tooltip.
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_a_changes_row_names_its_branch_and_folds_to_its_pr_and_state_is_clean`)
 - **Landing and deploying:** the landing's state record, split at the merge.
 - **Ended:** the record's verdict, and what the change waits on from the `next` field of the
   newest `LAND-RESULT:` line this host can read: the batch's own landing log, then the logs of
