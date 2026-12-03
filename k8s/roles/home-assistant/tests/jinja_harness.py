@@ -8,7 +8,8 @@ this shim reproduces HA's semantics for exactly those, so the unit tests agree w
 The load-bearing one: HA's `round` (forgiving_round) uses Python's banker's rounding
 (round-half-to-EVEN) and returns an int at precision 0. Jinja's STOCK `round` rounds half away
 from zero and returns a float. fan.jinja's level math lands on .5 midpoints by design, so this
-difference would silently corrupt the tests if we used a bare Jinja2 env. Pinned by
+difference would silently corrupt the tests if we used a bare Jinja2 env. Like HA, a bare
+`round` on a non-number raises; only `round(..., default=x)` survives one. Pinned by
 test_ha_round_semantics.py.
 """
 
@@ -53,7 +54,9 @@ def _forgiving_round(value, precision=0, method="common", default=_SENTINEL):
             value = round(value, precision)
         return int(value) if precision == 0 else value
     except ValueError, TypeError:
-        return value if default is _SENTINEL else default
+        if default is _SENTINEL:
+            raise ValueError(f"round got invalid input '{value}'") from None
+        return default
 
 
 _TRUE = {"true", "yes", "on", "enable", "1"}
