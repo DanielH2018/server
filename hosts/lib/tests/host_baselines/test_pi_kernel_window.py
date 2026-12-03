@@ -53,13 +53,11 @@ def _text(package: host_mode.Package, dst: str) -> str:
     return package.files[dst][0].decode()
 
 
-def _apt_settings(text: str) -> tuple[list[str], dict[str, str]]:
-    """The drop-in's blacklist patterns and its scalar settings."""
-    blacklist = re.findall(
+def _blacklist(text: str) -> list[str]:
+    """The drop-in's unattended-upgrades blacklist patterns."""
+    return re.findall(
         r'^Unattended-Upgrade::Package-Blacklist:: "([^"]*)";', text, re.M
     )
-    scalars = dict(re.findall(r'^([\w:-]*[\w-])\s+"([^"]*)";', text, re.M))
-    return blacklist, scalars
 
 
 def _blacklisted(patterns: list[str], name: str) -> bool:
@@ -75,13 +73,11 @@ def _minute(text: str, calendar: str) -> int:
 
 
 def test_the_daily_upgrade_skips_every_kernel_package_and_no_other_package(package):
-    patterns, scalars = _apt_settings(_text(package, KERNEL_WINDOW))
-    assert patterns
+    patterns = _blacklist(_text(package, KERNEL_WINDOW))
     for name in PI_KERNEL_PACKAGES:
         assert _blacklisted(patterns, name), name
     for name in PI_NON_KERNEL_PACKAGES:
         assert not _blacklisted(patterns, name), name
-    assert scalars == {"Unattended-Upgrade::Remove-Unused-Kernel-Packages": "false"}
 
 
 def test_the_last_apt_file_to_set_kernel_removal_turns_it_off(package):
@@ -102,7 +98,7 @@ def test_the_last_apt_file_to_set_kernel_removal_turns_it_off(package):
 
 
 def test_the_sunday_run_installs_only_what_the_daily_run_skips(package):
-    patterns, _ = _apt_settings(_text(package, KERNEL_WINDOW))
+    patterns = _blacklist(_text(package, KERNEL_WINDOW))
     unit = _text(package, KERNEL_UNIT)
     command = re.search(r"^ExecStart=/usr/bin/apt-get install (.+)$", unit, re.M)
     assert command, unit
