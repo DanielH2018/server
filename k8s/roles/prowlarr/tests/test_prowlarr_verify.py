@@ -94,7 +94,7 @@ def _main(env: dict[str, str]) -> int:
 def test_a_fenced_flaresolverr_passes(control, closed_url, capsys):
     assert _main(_env(_url(control), closed_url)) == 0
     out = capsys.readouterr().out
-    assert "prowlarr-verify: verifying prowlarr's render abcd1234" in out
+    assert "verifying prowlarr's render abcd1234" in out
     assert f"control ok: {_url(control)} answered" in out
     assert f"isolated: {closed_url} refused, as intended" in out
 
