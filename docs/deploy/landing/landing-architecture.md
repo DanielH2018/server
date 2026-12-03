@@ -720,7 +720,8 @@ The transition writer of slice 1, `land_lib/transitions.py`, has two outputs.
   stays after the verdict and names it, so a record whose pid is gone and whose state is not
   `verdict` is a landing that died. The record in `verdict` also names the verdict's cause,
   the landing's deploy tags as a list, and its `next` action, the same token its
-  `LAND-RESULT:` line prints. A record before the verdict holds "", an empty list and "" in
+  `LAND-RESULT:` line prints. A landing that raised before it named a verdict records
+  `aborted` and no next action. A record before the verdict holds "", an empty list and "" in
   those three. `land.sh --status` carries all three on each `ended` row, so the deploy UI
   can name a daniel-server landing's next action without its log. The deploy UI does not
   read them yet ([#11026](https://github.com/DanielH2018/server/issues/11026),
