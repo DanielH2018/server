@@ -87,7 +87,24 @@ def test_a_poll_reads_the_answer_the_holder_wrote_after_its_stand(tmp_path, comm
     held()
 
 
-def test_a_poll_whose_session_failed_raises_its_error_on_the_try(tmp_path, monkeypatch):
+def test_a_poll_whose_stand_fails_on_the_turn_host_still_takes_the_lock(
+    tmp_path, commands, capsys
+):
+    # A file where the line's directory should be: the stand raises once ssh has connected.
+    (tmp_path / "line").write_text("")
+    poll = _poll(tmp_path)
+    assert poll.stand(HEAD) == ("", ())
+    held, answer = poll.take()
+    assert held is not None
+    assert answer == ""
+    assert turn.try_take(tmp_path / "turn.lock") is None
+    assert "waiting for the turn without it" in capsys.readouterr().out
+    held()
+
+
+def test_a_poll_whose_turn_host_does_not_answer_raises_on_the_try(
+    tmp_path, monkeypatch
+):
     stubs = fake_bin(
         tmp_path / "bin",
         ssh="#!/usr/bin/env bash\necho 'ssh: no route' >&2\nexit 255\n",

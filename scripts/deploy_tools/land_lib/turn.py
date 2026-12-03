@@ -445,7 +445,9 @@ class _OneSession:
     """A poll whose stand in the line and try of the lock share one ssh session to the turn host.
 
     `stand` opens the session and leaves it waiting, `take` tries the lock in it, and
-    `close` ends it untried. A stand closes any session the poll before it left open.
+    `close` ends it untried. A stand closes any session the poll before it left open. A stand
+    that fails leaves the place waiting without the line, as any failed line does, and
+    `take` then tries the lock in a session of its own.
 
     Args:
         host, directory, lock, beat: The turn host, the line's directory there, the turn's
@@ -460,10 +462,9 @@ class _OneSession:
         lock: _Path = LOCK,
         beat: float = HEARTBEAT_S,
     ) -> None:
-        self._place, self._host, self._beat = place, host, beat
+        self._place, self._host, self._lock, self._beat = place, host, lock, beat
         self._args = [str(beat), str(directory), str(lock)]
         self._open: tuple[subprocess.Popen[str], Callable[[], None]] | None = None
-        self._failed: OSError | None = None
 
     def _run(self, op: str, *args: str) -> str:
         self.close()
@@ -478,9 +479,8 @@ class _OneSession:
                 reply = None
             if not isinstance(reply, str):
                 raise OSError(f"ssh {self._host}: answered {answer!r}")
-        except OSError as exc:
+        except OSError:
             self.close()
-            self._failed = exc
             raise
         return reply
 
@@ -491,17 +491,18 @@ class _OneSession:
     def take(self) -> tuple[SshLock | None, str]:
         """Try the lock in the session the stand opened, and end it unless the lock is held.
 
+        A poll whose stand opened no session, because the line failed, tries the lock in a
+        session of its own and reads no answer.
+
         Returns:
             The lock, or None while another landing holds it; and what the holder of the
             turn answered this landing's place, read once the lock was held.
 
         Raises:
-            OSError: The stand's session failed, or ended before it answered.
+            OSError: The turn host did not answer the try, or could not open the lock file.
         """
         if self._open is None:
-            raise self._failed or OSError(
-                f"ssh {self._host}: the stand opened no session"
-            )
+            return try_take_over_ssh([self._lock], 1, self._host, self._beat), ""
         session, end = self._open
         self._open = None
         stdin, stdout = session.stdin, session.stdout
