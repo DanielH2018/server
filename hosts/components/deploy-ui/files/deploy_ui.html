@@ -91,8 +91,15 @@ const prog=p=>p?` <span class="mute">${p.done}/${p.total} ${esc(p.what)}</span>`
 const why=r=>r?` <span class="mute">${esc(r)}</span>`:'';
 const QUEUE_WORDS={turn:'<b>holds the turn</b>','stepped-out':'stepped out'};
 const queueWord=l=>l.alive===false?'<span class="unavail">died</span>':l.alive===null?'<span class="warn-text">liveness unknown</span>':l.queue==='waiting'?`waiting #${l.position}`:QUEUE_WORDS[l.queue]||'';
-function gauges(t,holder){const lock=(name,held,pr)=>`<div class="gauge${held?' on':''}"><span class="mute">${name}</span><b>${held?(pr?prLink(pr):'held'):'free'}</b></div>`;
-  return `<div class="gauges">${lock('landing turn',t.turn_held,holder&&holder.pr)}${lock('next grant',t.next.held,t.next.pr)}${lock('serial lock',t.serial.held,t.serial.pr)}<div class="gauge${t.slots.used?' on':''}"><span class="mute">slots</span>${capped(t.slots.used,t.slots.of,'in use')}${capMeter(t.slots.used,t.slots.of)}</div>${jobsGauge(t.jobs)}</div>`;}
+// The deploy hold and master CI, which decide a landing after its merge. A gate that could not be
+// read says so on its own gauge. The daemon names each CI state and its tone.
+function gateGauges(g){if(!g)return '';
+  const gate=(name,on,body,why)=>`<div class="gauge${on?' on':''}"><span class="mute">${name}</span><b>${why?`<span class="unavail" title="${esc(why)}">not read</span>`:body}</b></div>`;
+  const h=g.hold,c=g.master_ci;
+  return gate('deploy hold',h&&h.active,h?(h.active?`<span class="unavail">held ${dur(h.age_s)}</span>`:'none'):'',g.hold_unavailable)
+    +gate('master CI',c&&c.tone!=='ok',c?`<span class="chip tone-${esc(c.tone)}">${esc(c.state)}</span>${c.url?` <a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.sha)}</a>`:''}`:'',g.master_ci_unavailable);}
+function gauges(t,holder,g){const lock=(name,held,pr)=>`<div class="gauge${held?' on':''}"><span class="mute">${name}</span><b>${held?(pr?prLink(pr):'held'):'free'}</b></div>`;
+  return `<div class="gauges">${lock('landing turn',t.turn_held,holder&&holder.pr)}${lock('next grant',t.next.held,t.next.pr)}${lock('serial lock',t.serial.held,t.serial.pr)}<div class="gauge${t.slots.used?' on':''}"><span class="mute">slots</span>${capped(t.slots.used,t.slots.of,'in use')}${capMeter(t.slots.used,t.slots.of)}</div>${jobsGauge(t.jobs)}${gateGauges(g)}</div>`;}
 // The CI jobs a landing asking for the next grant last counted; it writes no count while none asks,
 // so a stale count is no alarm: it reads muted, with its age and no bar.
 const jobsGauge=j=>`<div class="gauge${j&&!j.stale&&j.running?' on':''}"><span class="mute">CI, queued or running</span>${!j?'<b>not counted</b>':j.stale?`<b class="mute">${j.running}/${j.of} jobs</b><span class="mute">read ${ago(j.read_at)}</span>`:capped(j.running,j.of,'jobs')+capMeter(j.running,j.of)}</div>`;
@@ -121,7 +128,7 @@ function pipeline(b){if(!b.turn)return '';const live=b.landings,t=b.turn,holder=
   // The states that hold no landing read as one line, so a lane is as tall as its cards.
   const lane=n=>{const empty=n.states.filter(s=>!row(s)).map(s=>esc(s.label));
     return `<div class="lane"><h3>${esc(n.name)}</h3>${n.states.map(row).join('')}${empty.length?`<div class="st">empty: ${empty.join(' · ')}</div>`:''}</div>`;};
-  return gauges(t,holder)+'<div class="pipe">'+lanes.map(lane).join('')+'</div>';}
+  return gauges(t,holder,b.gates)+'<div class="pipe">'+lanes.map(lane).join('')+'</div>';}
 // The rows come in the daemon's queue order: the turn's holder, the waiting in order, the rest.
 function queue(b){const q=b.landings;const run=pr=>b.runs.find(r=>r.kind==='land'&&r.pr===pr&&r.log);
   const head=(b.landings_unavailable?`<p class="unavail">unavailable: ${esc(b.landings_unavailable)}</p>`:'')+(b.landings_lagging?`<p class="mute">${esc(b.landings_lagging)}</p>`:'')+pipeline(b);

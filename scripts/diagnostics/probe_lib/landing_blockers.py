@@ -86,27 +86,12 @@ from diagnostics.probe_lib.promote_state import (
 
 # The host-side verdict logic, so the CI rule is the builder's and not a copy.
 from lib import host_modules
-from ci_verdict import WorkflowRun
+from ci_verdict import WorkflowRun, ci_state
 
 # Its ufw rules admit every node IP, so a session on daniel-server can read it.
 DEPLOY_UI_PORT = 8790
 HTTP_TIMEOUT_S = 5
 SUBPROCESS_TIMEOUT_S = 30
-
-
-def ci_state(run: WorkflowRun | None) -> str:
-    """Reduce the newest master `ci.yml` run to `green`, `red`, `pending` or `no-verdict`.
-
-    `None` (no run listed) is `pending`, because an empty list is never green
-    (`docs/deploy/landing/landing.md`). Only a completed run with a real failing conclusion is `red`.
-    """
-    if run is None or run.status != "completed":
-        return "pending"
-    if run.conclusion == "success":
-        return "green"
-    if run.no_verdict:
-        return "no-verdict"
-    return "red"
 
 
 _BATCH_DIR = re.compile(r"^fanout-(\d+(?:-\d+)*)$")
