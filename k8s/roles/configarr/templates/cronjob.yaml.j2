@@ -13,14 +13,14 @@ spec:
   # Forbid, not Replace: a still-running sync holds custom-format state mid-write, and a second
   # would race the API.
   concurrencyPolicy: Forbid
-  # A missed schedule is not made up; the health cron's age gate notices.
+  # A missed schedule is not made up; ConfigarrSyncStale notices.
   startingDeadlineSeconds: 600
   successfulJobsHistoryLimit: {{ configarr_k8s_successful_history }}
   failedJobsHistoryLimit: {{ configarr_k8s_failed_history }}
   jobTemplate:
     metadata:
-      # On the JOB, not just the pod: `kubectl create job --from=cronjob/configarr` copies it, so
-      # the health reader counts deploy-time runs.
+      # On the JOB, not just the pod, so the Flux gate Job copies it: sonarr's and radarr's
+      # fences admit `app: configarr`.
       labels:
         app: configarr
     spec:

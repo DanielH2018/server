@@ -71,7 +71,7 @@ weekly shard (weekly-backup-d6) carries it to B2; the pi-peer-backup entry's
   `probe.py loki-query '{container="pi-peer-backup"}'` reads it. **What the verdict means:** "the nightly 23:00 run happened," not "some
   run happened recently." The gate run below skips the ping and the export, so a routine
   promotion can't mask a missed scheduled firing or page from a deploy-time run instead of the
-  backup itself. `configarr` takes the OPPOSITE position: its health reader counts a gate run
+  backup itself. `configarr` takes the OPPOSITE position: its alert rules count a gate run
   like any other finished Job, because a configarr gate run genuinely performs the reconcile,
   where this role's gate run is a report about a specific 23:00 firing. See
   `k8s/roles/configarr/CLAUDE.md`.

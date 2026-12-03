@@ -196,7 +196,7 @@ PROPERTIES = (
                 "later runs fail, and a TTL added later never reaches a Job already created, so "
                 "crowdsec-home-ips-29885805 read Error for 2.5 days. Every CronJob sets "
                 "ttlSecondsAfterFinished. It must outlast one period plus the run, because "
-                "`probe.py health` and configarr-health judge the newest Job and would find "
+                "`probe.py health` and ConfigarrSyncStale judge the newest Job and would find "
                 "none. The renderer strips the TTL from a Flux gate Job (cronjob_gate.py)."
             ),
             select=_cronjobs,
@@ -215,8 +215,8 @@ PROPERTIES = (
                 ),
             ),
             more_green=(("x", _cj("*/5 * * * *", ttlSecondsAfterFinished=1800)),),
-            # 12 CronJobs render. The floor is the count.
-            min_matches=12,
+            # 10 CronJobs render. The floor is the count.
+            min_matches=10,
             must_find=frozenset(
                 {
                     "configarr",

@@ -98,9 +98,7 @@ regex	k8s/roles/code-server/templates/Dockerfile.j2	ruff	pypi	-	-
 regex	k8s/roles/code-server/templates/Dockerfile.j2	structlog	pypi	-	-
 regex	k8s/roles/code-server/templates/Dockerfile.j2	ty	pypi	-	-
 regex	k8s/roles/code-server/templates/Dockerfile.j2	uv	pypi	-	-
-regex	k8s/roles/configarr/defaults/main.yml	alpine/k8s	docker	digest	-
 regex	k8s/roles/configarr/defaults/main.yml	ghcr.io/raydak-labs/configarr	docker	digest	-
-regex	k8s/roles/configarr/defaults/main.yml	python	docker	digest	-
 regex	k8s/roles/coredns/defaults/main.yml	rancher/mirrored-coredns-coredns	docker	digest	-
 regex	k8s/roles/crowdsec/defaults/main.yml	alpine/k8s	docker	digest	-
 regex	k8s/roles/crowdsec/defaults/main.yml	python	docker	digest	-
@@ -123,9 +121,7 @@ regex	k8s/roles/homelab-mcp/templates/Dockerfile.j2	mcp	pypi	-	-
 regex	k8s/roles/homelab-mcp/templates/Dockerfile.j2	uvicorn	pypi	-	-
 regex	k8s/roles/homepage/defaults/main.yml	alpine	docker	digest	-
 regex	k8s/roles/homepage/defaults/main.yml	ghcr.io/gethomepage/homepage	docker	digest	-
-regex	k8s/roles/janitorr/defaults/main.yml	alpine/k8s	docker	digest	-
 regex	k8s/roles/janitorr/defaults/main.yml	ghcr.io/schaka/janitorr	docker	digest	-
-regex	k8s/roles/janitorr/defaults/main.yml	python	docker	digest	-
 regex	k8s/roles/jellyfin/defaults/main.yml	danieladov/jellyfin-plugin-mergeversions	github-releases	-	-
 regex	k8s/roles/jellyfin/defaults/main.yml	danieladov/jellyfin-plugin-mergeversions	github-releases	-	-
 regex	k8s/roles/jellyfin/defaults/main.yml	intro-skipper/intro-skipper	github-releases	-	-

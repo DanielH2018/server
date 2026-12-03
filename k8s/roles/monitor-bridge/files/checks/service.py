@@ -1,6 +1,6 @@
 """Service checks for monitor-bridge.
 
-Covers n8n, the *arrs, Bazarr, Prowlarr and the Home Assistant
+Covers n8n, the *arrs, Bazarr, Prowlarr, janitorr and the Home Assistant
 heartbeat with its ip_ban arm.
 
 Slice 7 of the check.py split. Reads config as `cfg.X`, queries through its `src` argument
@@ -22,6 +22,8 @@ from verdicts.service import (
     ha_ban_verdict,
     ha_heartbeat_fresh,
     indexers_down,
+    janitorr_errors,
+    janitorr_window_s,
     n8n_update_streaks,
     n8n_verdict,
     queue_warnings,
@@ -230,6 +232,33 @@ def check_bazarr(cfg: Config, src: Sources) -> tuple[bool, str]:
     return True, "bazarr ok (sonarr %s, radarr %s)" % (
         versions.get("sonarr_version") or "n/a",
         versions.get("radarr_version") or "n/a",
+    )
+
+
+def check_janitorr(
+    cfg: Config, src: Sources, now: float | None = None
+) -> tuple[bool, str]:
+    """janitorr's scheduled-task errors since its startup grace (see janitorr_errors).
+
+    The running container's start time comes from kube-state-metrics, the error lines from Loki.
+    An unreachable Prometheus or Loki raises, and _evaluate renders the row down with the error.
+    """
+    started = src.prom_scalar(
+        'max(kube_pod_container_state_started{namespace="homelab",container="janitorr"})'
+    )
+    if started is None:
+        return janitorr_errors(
+            None, None, cfg.JANITORR_WINDOW_S, cfg.JANITORR_STARTUP_GRACE_S
+        )
+    uptime_s = (now if now is not None else time.time()) - started
+    count = None
+    if uptime_s > cfg.JANITORR_STARTUP_GRACE_S:
+        window_s = janitorr_window_s(
+            uptime_s, cfg.JANITORR_WINDOW_S, cfg.JANITORR_STARTUP_GRACE_S
+        )
+        count = src.loki_count(cfg.JANITORR_ERROR_SELECTOR, "%ds" % int(window_s))
+    return janitorr_errors(
+        count, uptime_s, cfg.JANITORR_WINDOW_S, cfg.JANITORR_STARTUP_GRACE_S
     )
 
 

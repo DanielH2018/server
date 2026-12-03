@@ -40,12 +40,12 @@ rules:
   - apiGroups: [batch]
     resources: [jobs]
     verbs: [list, watch]
-  # CronJobs, for kube_cronjob_status_last_successful_time alone (the health CronJobs' run clock).
+  # CronJobs, for kube_cronjob_status_last_successful_time alone (pi-peer-backup's run clock).
   - apiGroups: [batch]
     resources: [cronjobs]
     verbs: [list, watch]
   # ConfigMaps, for kube_configmap_annotations alone, and for one annotation of it: the
-  # `homelab/check-verdict` the two health CronJobs patch onto their own verdict ConfigMaps. A list grant cannot be narrowed by name, so this lets kube-state-metrics read
+  # `homelab/check-verdict` pi-peer-backup patches onto its verdict ConfigMap. A list grant cannot be narrowed by name, so this lets kube-state-metrics read
   # every ConfigMap's data in memory. It exports only metadata: --metric-annotations-allowlist
   # below names the one annotation, no collector exports `data`, and the Prometheus job drops
   # every other kube_configmap_* family and every series without the annotation. No Secret
@@ -105,7 +105,7 @@ spec:
           args:
             # Must match the ClusterRole above, as must --custom-resource-state-config below.
             - --resources=pods,deployments,replicasets,statefulsets,daemonsets,nodes,services,jobs,cronjobs,configmaps
-            # The one ConfigMap annotation exported: the verdict the health CronJobs write. It
+            # The one ConfigMap annotation exported: the verdict pi-peer-backup writes. It
             # reaches Prometheus as the annotation_homelab_check_verdict label of
             # kube_configmap_annotations.
             - --metric-annotations-allowlist=configmaps=[homelab/check-verdict]

@@ -7,8 +7,7 @@ See repo-root `CLAUDE.md` for shared conventions.
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=janitorr` gates the rollout
-- **Images:** `ghcr.io/schaka/janitorr` (`janitorr_k8s_image`), `python`
-  (`janitorr_k8s_health_image`), `alpine/k8s` (`janitorr_k8s_health_kubectl_image`)
+- **Image:** `ghcr.io/schaka/janitorr` (`janitorr_k8s_image`)
 - **Route:** none (no `templates/ingressroute.yaml.j2`)
 - **Claim:** `media-data` (not Longhorn (media-local))
 <!-- /generated_from -->
@@ -20,27 +19,12 @@ See repo-root `CLAUDE.md` for shared conventions.
   from is gone; this role's Secret renders `templates/config/application.yml.j2`. Edit retention
   rules HERE; deploy with `--tags janitorr` from daniel-box.
 - **No web UI** (background service) · targets the cluster sonarr/radarr/jellyfin
-- **Its health signal is the `janitorr-health` CronJob** (`templates/health-cronjob.yaml.j2`),
-  every 10 minutes. `files/janitorr_health.py` reads the running pod's container start time
-  and, past a 10-minute startup grace, counts `Unexpected error occurred in scheduled task`
-  lines in its log, through its own ServiceAccount (`templates/health-rbac.yaml.j2`). It records
-  the verdict as a log line and on the verdict ConfigMap (below). No gate Job runs it: the role's defaults
-  declare no `flux_cronjob_gates`, so `janitorr-verify` holds no copy of this CronJob.
-- **HISTORY — the health reader was a daniel-box host cron until H2.5c.** `homelab-reconcile`
-  removed the cron, its script and the `janitorr` drift fragment from daniel-box.
-- **The pod holds no Secret.** The reader's code ships in the `janitorr-health` ConfigMap,
-  beside `host_lib.py` and the shared verdict export `scripts/lib/check_verdict.py`, which the
-  CronJob's volume `items:` mount at `lib/check_verdict.py`. No secret goes in the ConfigMap (`tests/k8s/flux/test_no_secret_in_a_moved_jobs_configmap.py`).
-- **The reader also exports its verdict** (M6 B6b), through `scripts/lib/check_verdict.py:export_verdict`. It patches `homelab/check-verdict`,
-  `homelab/check-last-run` and `homelab/check-message` onto the `janitorr-health-verdict`
-  ConfigMap, which the role renders with no annotations so the reader is their only writer.
-  The patch passes `--field-manager=janitorr-health`: under kubectl's default `kubectl-patch`
-  manager, Flux's apply dropped the annotations every 10 minutes (#6746).
-  kube-state-metrics exports the verdict, and the `pod-producers` rules read it. A
-  failed export makes the reader exit 1.
-- **The health pod carries `app: janitorr-health`, never `app: janitorr`.** The reader
-  takes the first Running pod labelled `app=janitorr`, and a verify Job pod under that label
-  could be the pod it reads.
+- **Its health signal is monitor-bridge's `janitorr` row**
+  (`k8s/roles/monitor-bridge/files/checks/service.py:check_janitorr`), every 5 minutes. It reads
+  the running container's start time from kube-state-metrics and, past a 10-minute startup
+  grace, counts `Unexpected error occurred in scheduled task` lines in janitorr's log in Loki.
+  `JanitorrErrorsFound` in observability's `bridge-exporter.yaml` pages a down row. The grace
+  exists because janitorr's post-boot 503 race logs the same line as a real failure.
 
 ## Notable
 
@@ -133,5 +117,4 @@ and stays. Media tagged `janitorr-keep` is exempt from every rung.
 ## Editing
 
 - Rules: `templates/config/application.yml.j2` (rendered into the k8s Secret by `k8s/roles/janitorr/`)
-- Verify the health reader: `kubectl -n homelab logs job/<the newest janitorr-health Job>`. Its
-  `janitorr-health: status=up` line is the verdict. No `pushed` line follows it since Cutover-2.
+- Read the health row: `uv run python scripts/diagnostics/probe.py monitors --checks janitorr`.
