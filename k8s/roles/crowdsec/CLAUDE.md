@@ -114,12 +114,14 @@ chose the sidecar over a `pods/exec` grant on 2026-10-18 (#5655).
   pod Ready needs every container. The scheduler never exits on a job's failure, and its memory
   limit is twice the measured peak (`k8s/roles/crowdsec/defaults/main.yml:crowdsec_k8s_jobs_mem_limit`).
 - **The sidecar exports three verdicts on `/metrics`** (ruled on
-  2026-10-23). `jobs_metrics.py` serves `homelab_check_success`,
+  2026-10-23). `scripts/lib/check_exporter.py` serves `homelab_check_success`,
   `homelab_check_last_run_timestamp_seconds` and `homelab_check_deadline_seconds` per job tag,
-  on the port of the `crowdsec-jobs` item in this role's `metrics` list. observability's `crowdsec-jobs` scrape job and
-  the `pod-producers` rules read it, and netpol-baseline's Prometheus grant admits the
-  port. autofix-bridge ships the same file in its own ConfigMap, so an edit to
-  `jobs_metrics.py` changes two pods.
+  on the port of the `crowdsec-jobs` item in this role's `metrics` list. The role ships it in
+  the `crowdsec-jobs-lib` ConfigMap, and the sidecar's projected `/jobs` volume mounts it at
+  `lib/check_exporter.py`. observability's `crowdsec-jobs` scrape job and the `pod-producers`
+  rules read it, and netpol-baseline's Prometheus grant admits the port. autofix-bridge and
+  monitor-bridge ship the same file, so an edit to it rolls three pods. Its module docstring
+  names every transport of the `homelab_check_*` series.
 - **Run a job by hand** (operator-only, the read-only ServiceAccount is refused `pods/exec`):
   `sudo k3s kubectl -n homelab exec deploy/crowdsec -c crowdsec-jobs -- python3
   /jobs/crowdsec_jobs.py --run crowdsec-appsec-verify`. It prints and exports as a scheduled run does.

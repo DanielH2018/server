@@ -14,7 +14,7 @@ import yaml
 from lib import yaml_fast
 from lib.exit_codes import RENDER_OK
 from lib.k8s_objects import K8sObject
-from lib.repo_paths import K8S_ROLES
+from lib.repo_paths import K8S_ROLES, SCRIPTS
 from renderer import homelab_render
 from renderer.renderer_lib.placeholders import references
 from renderer.renderer_lib.restart import (
@@ -31,7 +31,7 @@ CONFIG_MAP_FILE = "script-configmap.yaml"
 MODULES = {
     "autofix.py": K8S_ROLES / "autofix-bridge/files/autofix.py",
     "bridge_common.py": K8S_ROLES / "monitor-bridge/files/bridge/common.py",
-    "jobs_metrics.py": K8S_ROLES / "crowdsec/files/jobs_metrics.py",
+    "lib_check_exporter.py": SCRIPTS / "lib/check_exporter.py",
 }
 ALL = frozenset({"ConfigMap", "Secret"})
 

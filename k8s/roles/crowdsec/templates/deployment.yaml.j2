@@ -240,8 +240,15 @@ spec:
         - name: crowdsec-tmp
           emptyDir: {}
         - name: crowdsec-jobs-code
-          configMap:
-            name: crowdsec-jobs
+          projected:
+            sources:
+              - configMap:
+                  name: crowdsec-jobs
+              - configMap:
+                  name: crowdsec-jobs-lib
+                  items:
+                    - key: check_exporter.py
+                      path: lib/check_exporter.py
         - name: crowdsec-jobs-tools
           emptyDir: {}
         - name: crowdsec-jobs-tmp
