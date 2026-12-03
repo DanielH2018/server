@@ -55,17 +55,19 @@ def test_a_queue_row_shows_how_far_through_the_stages_its_landing_is_is_clean():
 def test_a_landing_is_minimized_until_expanded_and_the_pipeline_until_shown_is_clean():
     # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
     rows = [_row("1", "turn"), _row("2", "waiting", 1)]
-    body = json.dumps(_inflight(rows) | {"locks_watched": ["a.lock"]})
+    body = json.dumps(
+        _inflight(rows) | {"locks_watched": ["a.lock"], "ended_prs": ["8"]}
+    )
     default, changed, pruned = page_eval(
         f"(lastInflight=null, [queue({body}),"
         f" (setFolds(['pr:2'],false), setFolds(['pipeline'],true), queue({body})),"
-        f" (setFolds(['pr:9'],false), inflight({body}), [...folded])])"
+        f" (setFolds(['pr:8','pr:9'],false), inflight({body}), [...folded])])"
     )
     assert default.count('<tr class="mini">') == 2 and "expand all" in default
     assert 'class="card turn mini"' in default and 'class="pipe"' in default
     assert changed.count('<tr class="mini">') == 1 and "minimize all" in changed
     assert 'class="pipe"' not in changed and "show the pipeline" in changed
-    assert sorted(pruned) == ["open:pr:2", "pipeline"]
+    assert sorted(pruned) == ["open:pr:2", "open:pr:8", "pipeline"]
 
 
 def test_a_changes_row_names_its_branch_and_folds_to_its_pr_and_state_is_clean():

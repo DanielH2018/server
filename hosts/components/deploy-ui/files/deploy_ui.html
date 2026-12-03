@@ -203,7 +203,7 @@ const runButtons=r=>(r.log?`<button onclick="openLog('${esc(base(r.log))}')">log
 let runsOpen=false;
 function inflight(b){lastInflight=b;
   usual=b.usual_s||{};
-  if(!b.landings_unavailable){const gone=[...folded].filter(k=>k.startsWith('open:pr:')&&![...b.landings,...(b.ended||[])].some(l=>'open:pr:'+l.pr===k));if(gone.length){gone.forEach(k=>folded.delete(k));saveFolds();}}
+  if(!b.landings_unavailable){const gone=[...folded].filter(k=>k.startsWith('open:pr:')&&![...b.landings.map(l=>l.pr),...b.ended_prs].some(pr=>'open:pr:'+pr===k));if(gone.length){gone.forEach(k=>folded.delete(k));saveFolds();}}
   const held=b.runs.filter(r=>r.locks.length);running=new Set(b.runs.filter(r=>r.log).map(r=>base(r.log)));
   landRuns=b.runs.filter(r=>r.kind==='land'&&r.log).map(r=>({name:base(r.log),pr:r.pr,title:r.title}));renderTabs();
   const extra=!b.locks_watched.length||held.length>0||b.runs.some(r=>r.kind!=='land'||!b.landings.some(l=>l.pr===r.pr));

@@ -258,10 +258,7 @@ class App:
             "landings_unavailable": found.unavailable,
             "landings_lagging": found.lagging,
             "turn": found.turn,
-            "ended": [
-                {**e, "title": self._pr_title(e["pr"])}
-                for e in states.ended_rows(found, now)
-            ],
+            "ended_prs": states.ended_prs(found, now),
             "stages": found.stages,
             "usual_s": ages.usual(found.ended, found.landings),
         }

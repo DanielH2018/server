@@ -117,7 +117,7 @@ modules.
 The read carries each state's `since`, and the daemon counts the time in a state from its own
 clock, so a cached read does not stop the page's counters
 (`hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_a_cached_read_still_counts_each_landings_time_in_state_is_clean`).
-`/api/inflight` carries the read as `landings`, `turn`, `ended` and `stages`. The page renders
+`/api/inflight` carries the read as `landings`, `turn`, `ended_prs` and `stages`. The page renders
 the table from the in-flight poll, so it adds no request. Its GitHub calls are the cached PR
 title and the master CI read below.
 
@@ -195,10 +195,10 @@ title and the master CI read below.
   (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_the_pipeline_shows_each_landing_in_its_stage_with_the_pair_overlapping_is_clean`).
   A lane names the states that hold no landing on one line, `empty: …`, so it is as tall
   as its cards.
-  `/api/inflight` carries each landing that ended within `ENDED_SHOWN_S` as `ended`, toned by
-  `scripts/deploy_tools/land_lib/outcome.py:HINTS`
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_a_landing_that_ended_in_the_last_hour_shows_toned_by_its_verdict_is_clean`).
-  The page reads those rows only to keep an ended landing's fold key while its PR is in them.
+  `/api/inflight` carries the PR of each landing that ended within `ENDED_SHOWN_S` as
+  `ended_prs`
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_the_inflight_read_names_the_pr_of_each_landing_that_ended_in_the_last_hour_is_clean`).
+  The page reads it only to keep an ended landing's fold key while its PR is in it.
 - **The CI jobs queued or running** show as a gauge of `queue_machine.JOB_CAP`, labelled so
   because a count past the cap is jobs waiting in GitHub's queue, and the daemon makes
   no GitHub call for them. A landing that asks for the `next` grant counts the jobs

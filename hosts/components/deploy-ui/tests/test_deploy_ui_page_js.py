@@ -109,7 +109,7 @@ def _inflight(landings: list[dict], **turn) -> dict:
             "jobs": None,
         }
         | turn,
-        "ended": [],
+        "ended_prs": [],
         "stages": [asdict(lane) for lane in land_status.stages()],
     }
 
