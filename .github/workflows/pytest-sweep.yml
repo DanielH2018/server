@@ -75,6 +75,13 @@ jobs:
           set -euo pipefail
           uv run python -m pytest -n 0 -m image --github-report | tee -a "$RUNNER_TEMP/sweep.log"
 
+      # The break-glass kit the operator holds (docs/recovery/break-glass.md, item 8) must still
+      # match master's pins. Only this run checks it, because a pull request that bumps uv.lock
+      # would otherwise stay red until the operator stocked a new kit.
+      - name: Check the recorded break-glass kit's stamp
+        if: ${{ !cancelled() }}
+        run: uv run python scripts/validate/bootstrap_kit.py check
+
       # The one writer of ci.yml's rewrite cache: it collects every module and restores nothing
       # first, so an entry never carries a deleted module.
       - name: Save pytest's rewritten test modules

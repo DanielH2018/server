@@ -17,6 +17,7 @@ from pathlib import Path
 
 from lib.proc_testing import write_exec
 from lib.repo_paths import REPO
+from validate import bootstrap_kit
 from validate.validate_lib.bootstrap_plan import kit_pins
 
 SCRIPT = REPO / "hosts" / "bootstrap-host.sh"
@@ -25,9 +26,11 @@ INSTALLED_KEYRING = "usr/share/keyrings/homelab-archive-keyring.gpg"
 SOURCES = "etc/apt/sources.list.d/homelab.sources"
 AGE_KEY = "etc/homelab/age.key"
 NFPM_ARCHIVE = next(
-    name for name in kit_pins(SCRIPT.read_text()) if name.startswith("nfpm_")
+    name for name in kit_pins(SCRIPT.read_text(), "amd64") if name.startswith("nfpm_")
 )
 UV_ARCHIVE = "uv-x86_64-unknown-linux-gnu.tar.gz"
+HOST_PYTHON = "3.14.6"
+UV_LOCK = "version = 1\n"
 
 AGENT_ENV = {
     "K3S_URL": "https://server.invalid:6443",
@@ -250,13 +253,24 @@ class FakeHost:
             # The first sha256 after the tool's amd64 key in the PINS block is amd64's.
             old = group(rf"  {tool}:\n    amd64:\n.*?sha256: (\w+)", script, re.DOTALL)
             self.pin(old, sha256(data))
+        self.stamp_kit(UV_LOCK)
+
+    def stamp_kit(self, lock: str) -> None:
+        """Write the kit's stamp as `bootstrap_kit.py` does, for a clone holding `lock`."""
+        entries = bootstrap_kit.stamp(
+            (self.dir / SCRIPT.name).read_text(), lock.encode(), HOST_PYTHON, ["amd64"]
+        )
+        (self.kit / bootstrap_kit.KIT_STAMP).write_text(
+            bootstrap_kit.stamp_text(entries, "f" * 40)
+        )
 
     def clone(self, tmp_path: Path, pin_file: str = "estate/vars.yml") -> Path:
-        """A one-commit git clone holding `pin_file`, which pins host_python_version."""
+        """A one-commit git clone holding uv.lock and `pin_file`, which pins host_python_version."""
         clone = tmp_path / "clone"
         variables = clone / pin_file
         variables.parent.mkdir(parents=True)
-        variables.write_text('host_python_version: "3.14.6"\n')
+        variables.write_text(f'host_python_version: "{HOST_PYTHON}"\n')
+        (clone / "uv.lock").write_text(UV_LOCK)
         git = [
             "git",
             "-C",
