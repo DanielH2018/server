@@ -21,19 +21,16 @@ and `VERIFY_MEDIA`, the library mount. `TDARR_DEPLOYMENT_DIGEST8` is in the spec
 the Job, and the script prints it. The probe file is named after the pod's `HOSTNAME`, so
 two runs never collide. Exit 0 when both checks pass, 1 when either fails, naming it.
 
-Run: python3 tdarr_verify.py (in the Job; it takes no arguments)
+Run: python3 tdarr_verify.py (in the Job; it takes no arguments but --help)
      uv run pytest k8s/roles/tdarr/tests/test_tdarr_verify.py
 """
 
-import argparse
 import os
 import sys
 from collections.abc import Mapping
 from pathlib import Path
 
-
-class Failed(Exception):
-    """A check failed; the message names what is missing."""
+from flux_job_verify import Failed, main
 
 
 def check_device(device: Path) -> str:
@@ -82,18 +79,5 @@ def run(env: Mapping[str, str]) -> list[str]:
     ]
 
 
-def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
-    parser.parse_args(argv)
-    try:
-        lines = run(os.environ if env is None else env)
-    except Failed as err:
-        print(f"tdarr-verify: {err}", file=sys.stderr)
-        return 1
-    for line in lines:
-        print(f"tdarr-verify: {line}")
-    return 0
-
-
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main("tdarr-verify", __doc__, run))
