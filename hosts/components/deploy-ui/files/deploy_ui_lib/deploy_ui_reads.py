@@ -278,7 +278,7 @@ PR_FIELDS = "number,title,headRefName,isDraft,statusCheckRollup,createdAt"
 
 @dataclass(frozen=True)
 class PrRow:
-    """One open PR, as `/api/prs` serializes it.
+    """One open PR, as `gh pr list` names it.
 
     Attributes:
         ci: `none` for a PR with no check, and otherwise the `CIVerdict` word.

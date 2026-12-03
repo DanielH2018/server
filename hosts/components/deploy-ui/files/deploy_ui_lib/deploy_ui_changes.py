@@ -141,6 +141,7 @@ class ChangeRow:
     key: str
     pr: str
     title: str
+    branch: str
     stage: str
     state: str
     label: str
@@ -155,13 +156,20 @@ class ChangeRow:
 
 
 def _change(
-    key: str, pr: str, title: str, place: Place, b: BatchRow | None, now: float
+    key: str,
+    pr: str,
+    title: str,
+    branch: str,
+    place: Place,
+    b: BatchRow | None,
+    now: float,
 ) -> ChangeRow:
     since = place.since
     return ChangeRow(
         key=key,
         pr=pr,
         title=title,
+        branch=branch,
         stage=str(place.stage),
         state=place.state,
         label=place.label,
@@ -363,12 +371,13 @@ def change_rows(
             continue
         listed = open_prs.get(pr)
         title = (listed.title if listed else "") or titles.get(pr, "")
-        rows.append(_change(f"pr:{pr}", pr, title, place, b, now))
+        branch = listed.branch if listed else b.branch if b else ""
+        rows.append(_change(f"pr:{pr}", pr, title, branch, place, b, now))
     for b in lone:
         # A batch whose host did not answer has no stage to show until it does.
         if b.running is not None and _recent(b, now):
             key = f"batch:{b.host}:{b.batch}"
-            rows.append(_change(key, "", "", _batch_place(b), b, now))
+            rows.append(_change(key, "", "", b.branch, _batch_place(b), b, now))
     rows.sort(key=lambda r: (_STAGE_RANK[Stage(r.stage)], r.since or now))
     return rows
 

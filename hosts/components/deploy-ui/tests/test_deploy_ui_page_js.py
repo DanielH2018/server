@@ -256,7 +256,7 @@ def test_the_pipeline_shows_each_landing_in_its_stage_with_the_pair_overlapping_
         "ended": ["8"],
         "other": ["4"],
     }
-    assert 'class="card ahead"' in html and "run in flight behind" in html
+    assert 'class="card ahead mini"' in html and "run in flight behind" in html
     assert (
         '<span class="mute">next grant</span><b><a href="https://github.com/DanielH2018/server/pull/2"'
         in html
@@ -355,7 +355,9 @@ def test_a_narrow_screen_gets_the_title_on_its_own_line_and_each_cell_named_is_c
     assert "@media (max-width:700px)" in page and "td.w,td.at{flex-basis:100%" in page
     html = page_eval(f"queue({json.dumps(_inflight([_row('1', 'turn')]))})")
     assert '<td class="w"><a href=' in html
-    assert '<td class="t" data-l="in state">1m 05s</td>' in html
+    assert (
+        '<td class="t" data-l="in state"><span class="rest">1m 05s</span></td>' in html
+    )
 
 
 def test_only_the_changes_that_need_an_action_are_listed_for_attention_is_flagged():

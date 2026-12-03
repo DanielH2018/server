@@ -136,6 +136,7 @@ def test_a_batch_its_pr_and_its_landing_are_one_row_in_the_landing_stage_is_clea
         "in_state_s": 90,
     }
     assert row["batch"] == {"id": "10577", "host": "daniel-box", "state": "running"}
+    assert row["branch"] == BRANCH
 
 
 def test_a_stepped_out_landing_waits_on_what_it_gave_the_turn_back_for_is_clean(

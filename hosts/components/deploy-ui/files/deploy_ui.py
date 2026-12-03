@@ -54,6 +54,7 @@ from typing import ClassVar, override
 from deploy_ui_lib.deploy_ui_change_view import ChangeView
 from deploy_ui_lib import deploy_ui_games as game_reads
 from deploy_ui_lib.deploy_ui_game_control import GameControl
+from deploy_ui_lib.deploy_ui_ages import Ages
 from deploy_ui_lib.deploy_ui_gates import GateReader
 from deploy_ui_lib import deploy_ui_reads as reads
 from deploy_ui_lib import deploy_ui_states as states
@@ -143,6 +144,7 @@ class App:
         self._seen: dict[str, Path] = {}
         self.land_status = states.StatusReader(self._out)
         self.gates = GateReader(self._out, config.prom_url)
+        self.ages = Ages()
         self.change_view = ChangeView(
             config,
             self._out,
@@ -250,6 +252,7 @@ class App:
         failing the panel, because `cancel` reads this panel for its pids.
         """
         now, found = self.now(), self.land_status()
+        self.ages.observe(found.landings)
         return {
             "landings": [
                 {**r, "title": self._pr_title(r["pr"])}
@@ -263,6 +266,7 @@ class App:
                 for e in states.ended_rows(found, now)
             ],
             "stages": found.stages,
+            "usual_s": self.ages.usual(),
         }
 
     def _pr_title(self, pr: str) -> str:
@@ -281,10 +285,6 @@ class App:
             if out.strip():
                 self._pr_titles[pr] = out.strip()
         return self._pr_titles.get(pr, "")
-
-    def prs(self) -> dict:
-        rows, cached = self.open_prs()
-        return {"prs": [asdict(r) for r in rows], "cached": cached}
 
     def open_prs(self) -> tuple[list[reads.PrRow], bool]:
         """The open PRs, and whether they came from the cache of the last `pr_cache_s`."""
@@ -398,7 +398,6 @@ class App:
     # ---- routing ----
     READS: ClassVar[dict[str, str]] = {
         "/api/inflight": "inflight",
-        "/api/prs": "prs",
         "/api/changes": "change_view.changes",
         "/api/landings": "landings",
         "/api/games": "games.game_servers",
