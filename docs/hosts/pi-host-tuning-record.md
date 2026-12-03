@@ -111,8 +111,9 @@ journald could see the real size of its archives and vacuumed them to `SystemMax
 The journal cap had assumed the other half of `SIZE` held everything else. On 2026-11-14 the
 SD copy was 99 MB: 45 MB of journal and 37 MB of pacct, mostly the uncompressed 22 MB
 `pacct.0`. With 2 MiB archives the worst case was about 154 MB, and 1 MiB archives brought
-it to about 120 MB. Rotating pacct at `size 10M` (below) brings it to about 80 MB, which
-leaves about 48 MB of headroom.
+it to about 120 MB. Rotating pacct at `size 10M` (below) and keeping 40 journal archives
+bring it to about 93 MB, which leaves about 35 MB of headroom. From 2026-11-29 to
+2026-12-03, Prometheus recorded at most 85 MB of `/var/log` use on daniel-pi.
 `test_the_whole_sd_copy_fits_under_the_log2ram_boot_guard` in
 `hosts/lib/tests/host_baselines/test_pi_log_tmpfs.py` sums the journal, pacct, auditd and
 sysstat caps and the measured rest of the tree against `SIZE`.
@@ -305,7 +306,8 @@ The caps themselves, set when the tmpfs was 81% full on 2026-06-11:
 - `size 10M` replaces the stanza's `daily`, and a drop-in runs `logrotate.timer` hourly.
   pacct grows about 28 MB/day from healthcheck exec churn, so it rotates about every nine
   hours, and the three generations cover about a day and a half. Each file stops at about
-  11 MB, the cap plus an hour's growth, so pacct holds about 24 MB at its peak.
+  11 MB, the cap plus an hour's growth. The two gzipped generations hold about 2 MB each,
+  so pacct holds about 27 MB at its peak.
   A `daily` stanza decides by the date in `/var/lib/logrotate/status`, which is on the
   card. A reset before log2ram's 23:55 sync restores the tmpfs from the card and loses the
   night's rotation, while the state file keeps recording it as done (#10233). pacct then
