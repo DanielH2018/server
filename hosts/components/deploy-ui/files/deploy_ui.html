@@ -10,6 +10,10 @@ main{max-width:1120px;margin:0 auto;padding:28px 24px 48px}
 header{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap;margin:0 4px 18px}
 h1{font-size:24px;letter-spacing:-.01em;margin:0}
 a{color:var(--blue);text-underline-offset:2px}
+/* Every label, value, button and cell opens with a capital, whatever case its source sends. A cell
+   that opens with code keeps the code's own case. */
+td:not(:has(>code:first-child))::first-letter,button:not(.tab)::first-letter,.tab[onclick*=stages]::first-letter,.tabs>.mute::first-letter,p::first-letter,summary::first-letter,.chip::first-letter,.gauge>*::first-letter,.st::first-letter,#status>*::first-letter,.cap::first-letter{text-transform:uppercase}
+.gauge>span.mute,.tabs>.mute,.cap{display:inline-block}
 
 /* Each section is a raised panel, and --accent is the colour its heading's marker takes. */
 .panel,#attention{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:16px 20px 18px;margin:0 0 18px;--accent:var(--blue)}
@@ -30,12 +34,12 @@ td.w code{font-size:12px}
 #attention:has(table){border-color:color-mix(in srgb,var(--red) 45%,transparent);background:color-mix(in srgb,var(--red) 7%,var(--panel))}
 #attention:not(:has(table)){padding:10px 20px;box-shadow:none}
 #attention p{margin:0}#attention h2.unavail{color:var(--text)}
-#attention p.clear::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);margin-right:8px}
+#attention p.clear{position:relative;padding-left:16px}#attention p.clear::before{content:"";position:absolute;left:0;top:.5em;width:8px;height:8px;border-radius:50%;background:var(--green)}
 #msg{color:var(--yellow);font-size:14px}#msg:empty{display:none}
 /* The strip stays in view while the page scrolls, so the page's state and the read's age are always on screen. */
 #status{position:sticky;top:8px;z-index:5;display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center;background:color-mix(in srgb,var(--panel) 86%,transparent);backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:999px;box-shadow:var(--shadow);padding:7px 18px;margin:0 0 18px;font-size:13px}
 #status a{text-decoration:none}#status a:not([class]){color:inherit}#status a:hover{text-decoration:underline}#status .grow{flex:1}
-#status .live::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;margin-right:7px}#status .live{color:var(--green)}#status .live.warn-text{color:var(--yellow)}#status .live.unavail{color:var(--red)}
+#status .live{position:relative;padding-left:15px}#status .live::before{content:"";position:absolute;left:0;top:.42em;width:8px;height:8px;border-radius:50%;background:currentColor}#status .live{color:var(--green)}#status .live.warn-text{color:var(--yellow)}#status .live.unavail{color:var(--red)}
 #attention,#inflight,#changes{scroll-margin-top:64px}
 .track{display:flex;gap:4px;max-width:320px;margin:7px 0 3px}.track i{flex:1;height:5px;border-radius:3px;background:var(--surface0)}
 .track i.done{background:color-mix(in srgb,var(--green) 60%,transparent)}.track i.now{background:var(--blue)}.track i.dead{background:var(--red)}
@@ -67,9 +71,9 @@ th.sort{cursor:pointer}th.sort:hover{color:var(--text)}
 
 .gauges{display:grid;grid-template-columns:repeat(auto-fit,minmax(138px,1fr));gap:10px;margin:0 0 14px}
 .gauge{background:var(--base);border:1px solid var(--line);border-radius:var(--r-s);padding:8px 12px 10px;font-size:12px}
-.gauge>span.mute:first-child::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--surface1);margin-right:6px}
+.gauge>span.mute:first-child{position:relative;padding-left:13px}.gauge>span.mute:first-child::before{content:"";position:absolute;left:0;top:.42em;width:7px;height:7px;border-radius:50%;background:var(--surface1)}
 .gauge.on>span.mute:first-child::before{background:var(--yellow)}
-.gauge b{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;font-size:15px;margin-top:1px}
+.gauge b{display:block;font-size:15px;margin-top:1px}.gauge b .chip{margin-right:8px}
 .gauge meter{appearance:none;display:block;width:100%;height:6px;margin-top:8px;border-radius:999px;background:var(--surface0)}
 meter::-webkit-meter-bar{height:6px;border:0;border-radius:999px;background:var(--surface0)}
 meter::-webkit-meter-optimum-value{border-radius:999px;background:var(--green)}meter::-webkit-meter-suboptimum-value,meter::-webkit-meter-even-less-good-value{border-radius:999px;background:var(--yellow)}
@@ -176,7 +180,7 @@ function pipeline(b){if(!b.turn)return '';const live=b.landings,t=b.turn,holder=
   const lanes=other.length?[...b.stages,{name:'other',states:other}]:b.stages;
   const card=l=>{const cls=l.alive===false?'dead':l.alive===null?'unknown':l.queue==='turn'?'turn':l.pr===t.next.pr?'ahead':'';
     const behind=l.pr===t.next.pr&&holder&&holder.pr!==l.pr?` · run in flight behind ${prLink(holder.pr)}`:'';
-    return `<div class="card ${cls}${isMini('pr:'+l.pr)?' mini':''}">${foldBtn('pr:'+l.pr)}${prLink(l.pr)}<span class="rest">${l.title?` <span class="mute">${esc(l.title)}</span>`:''}<br><span class="mute">${esc(l.host)} · ${aged(l.state,l.in_state_s)}</span>${prog(l.progress)+why(l.reason)}<br>${inBatch(l)?esc(l.label)+' · ':''}${queueWord(l)}${behind}</span></div>`;};
+    return `<div class="card ${cls}${isMini('pr:'+l.pr)?' mini':''}">${foldBtn('pr:'+l.pr)}${prLink(l.pr)}<span class="rest">${l.title?` <span class="mute">${esc(l.title)}</span>`:''}<br><span class="mute">${esc(l.host)} · ${aged(l.state,l.in_state_s)}</span>${prog(l.progress)+why(l.reason)}<br><span class="cap">${inBatch(l)?esc(l.label)+' · ':''}${queueWord(l)}${behind}</span></span></div>`;};
   const ended=e=>`<div class="card tone-${esc(e.tone)}${isMini('pr:'+e.pr)?' mini':''}">${foldBtn('pr:'+e.pr)}${prLink(e.pr)}<span class="rest">${e.title?` <span class="mute">${esc(e.title)}</span>`:''}<br></span> <span class="chip tone-${esc(e.tone)}">${esc(e.verdict)}</span><span class="rest"> <span class="mute">${esc(e.host)} · ${dur(e.ended_s)} ago</span></span></div>`;
   const group=l=>holder&&l.pr===holder.pr&&t.batch?`<div class="batch"><span class="mute">batch ${t.batch.prs.map(prLink).join(' ')}</span>${card(l)}${live.filter(inBatch).map(card).join('')}</div>`:card(l);
   const endedIn=s=>{const e=b.ended.filter(x=>x.state===s.state),more=e.length>PIPE_SHOWN;
@@ -293,7 +297,7 @@ function changes(b){lastChanges=b;chgRead=true;chgOk=true;
   const th=(k,label)=>`<th class="sort" onclick="sortChg('${k}')">${label}${chg.sort===k?(chg.desc?' &#9660;':' &#9650;'):''}</th>`;
   const set=chg.stages.length||chg.hosts.length||chg.text||chg.sort;
   chgShown=rows.map(c=>'chg:'+c.key);const allMini=chgShown.every(k=>folded.has(k));
-  const bar=`<div class="tabs"><span class="mute">stage</span>${b.stages.map(s=>toggle('stages',s,s)).join('')}<span class="mute">host</span>${hosts.map(h=>toggle('hosts',h,h||'no batch')).join('')}</div>`
+  const bar=`<div class="tabs"><span class="mute">stage</span>${b.stages.map(s=>toggle('stages',s,s)).join('')}<span class="mute">host</span>${hosts.map(h=>toggle('hosts',h,h||'No batch')).join('')}</div>`
     +`<p class="mute">${rows.length} of ${b.changes.length} shown${hid?` · ${chg.finished?'':hid+' finished hidden '}<button class="link" onclick="setChg({finished:${!chg.finished}})">${chg.finished?'hide the '+hid+' finished':'show'}</button>`:''}${set?' <button class="link" onclick="clearChg()">clear filters and sort</button>':''}</p>`;
   return notes+bar+`<table><tr>${th('change','change')}${th('stage','stage')}<th>state</th>${th('in_state','in state')}<th>waits on</th><th>batch</th><th><button class="link" onclick="setFolds(chgShown,${!allMini})">${allMini?'expand':'minimize'} all</button></th></tr>`+rows.map(c=>`<tr${folded.has('chg:'+c.key)?' class="mini"':''}><td class="w">${c.pr?prLink(c.pr):'batch '+esc(c.batch.id)}<div class="rest">${c.title?`<span class="mute">${esc(c.title)}</span><br>`:''}${c.branch?`<code>${esc(c.branch)}</code>`:''}</div></td><td class="t">${esc(c.stage)}</td><td>${stateWord(c)}</td><td class="t">${c.in_state_s==null?'':aged(c.state,c.in_state_s)}</td><td data-l="waits on"><div class="rest">${waitsOn(c.waits_on)}</div></td><td data-l="batch"><div class="rest">${c.batch?`<span title="${esc(c.batch.host)}${c.batch.state?' · '+esc(c.batch.state):''}">${esc(c.batch.id)}</span>`:''}</div></td><td class="t">${foldBtn('chg:'+c.key)}</td></tr>`).join('')+'</table>';}
 

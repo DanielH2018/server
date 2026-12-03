@@ -281,6 +281,9 @@ draws unstyled on the page background, so a test holds every `h2` inside one
 (`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_every_section_heading_sits_in_a_panel_is_clean`).
 The *Needs attention* block is the one exception: it styles itself, tinted red while it
 lists a change and one quiet line while it lists none.
+The stylesheet opens every label, value, button and table cell with a capital, so a word its
+source sends in lower case, such as a verdict or a stage, needs no change there. A host's
+name and a cell that opens with code keep their own case.
 A status strip under the title states the page in one line and stays in view while the page
 scrolls: the count of landings in flight, the count of changes that need someone, the deploy
 hold, master CI, and the age of the queue read. The age reads `stale, read 75s ago` once
@@ -305,11 +308,12 @@ exception is *Recently finished landings*, which is read when it is opened
 A time in a state turns yellow past that state's usual length and red past twice it, in the
 queue, the pipeline cards and *Changes*, and its tooltip names the length. No reader keeps a
 state's expected length, so the daemon measures it
-(`hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_ages.py:Ages`): each status read
-names the states a live landing has passed, and the usual length is the 90th percentile of the
-newest 50 passages, never under a minute. The samples live in memory. After the daemon restarts,
-a state is not coloured until five passages of it have been watched
-(`hosts/components/deploy-ui/tests/test_deploy_ui_ages.py::test_a_state_reads_its_high_percentile_once_enough_passages_are_watched_is_clean`,
+(`hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_ages.py:usual`). Each status read
+names the states every live landing passed, and every landing that ended within the records'
+24 hours. The usual length is the 90th percentile of the newest 50 passages, never under a
+minute, and a state with fewer than five passages in the read is not coloured. The daemon keeps
+nothing between reads, so a restart changes no colour
+(`hosts/components/deploy-ui/tests/test_deploy_ui_ages.py::test_a_state_reads_its_high_percentile_once_enough_passages_are_read_is_clean`,
 `hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_a_time_past_its_states_usual_length_is_coloured_is_clean`).
 `probe.py landing` carries `landings` and `turn` from the same read, and prints one line per
 landing (`scripts/diagnostics/probe_lib/landing_blockers.py:queue_line`).
