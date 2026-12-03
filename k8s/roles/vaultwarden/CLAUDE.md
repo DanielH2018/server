@@ -40,7 +40,11 @@ See repo-root `CLAUDE.md` for shared conventions.
 - **Signups are off and `/admin` is disabled.** No `ADMIN_TOKEN` is set, so nothing can delete
   a stray account. To register, set `vaultwarden_k8s_signups_allowed: true` and narrow
   `vaultwarden_k8s_allowed_sources` to the registering device's /32 in the same PR. Land it,
-  register, then revert both. `SIGNUPS_ALLOWED` renders from a bool, because Vaultwarden reads
+  register, then revert both. The device must register from the LAN: a WireGuard peer arrives
+  as wg-easy's pod IP, which no /32 can name. While signups are open the list must be one /32.
+  ENFORCED:
+  `tests/services/apps/test_vaultwarden_gate.py::test_the_rendered_allowlist_admits_only_the_primary_nodes_pods_is_clean`.
+  `SIGNUPS_ALLOWED` renders from a bool, because Vaultwarden reads
   an unparsable value as unset, which means open. ENFORCED:
   `tests/services/apps/test_vaultwarden_gate.py::test_signups_render_open_only_from_a_true_bool`.
 - **Invitations, org creation, password hints, emergency access and Sends are off.** It is a
