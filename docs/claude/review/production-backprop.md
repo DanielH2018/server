@@ -91,6 +91,19 @@ that drove 10 or more actions (`ACTION_BUDGET`) is a gap, cited at `item_reason`
 `k8s/roles/autofix-bridge/files/autofix.py`. The finding says the fix is usually upstream,
 in what the *arr stack grabs, because each action is the bridge working as designed.
 
+## Unrouted triage falls
+
+`backprop.py triage` reads the increase of `homelab_triage_unrouted_falls_total` over 7 days
+from Prometheus, per `alertname` and `service`. The triage poller on daniel-box counts a fall
+there when `poll_routes` has no key for the alert, in every poll mode, and node_exporter
+publishes the file through `publish-textfile`. A fall routed to `none`, or held back because
+its service is on the restart allowlist, is a decision and is not counted. An alert with 3
+or more counted falls (`scripts/dev/backprop_lib/triage_signal.py:FALL_BUDGET`) is a gap,
+cited at `poll_routes` in `hosts/components/claude-code/templates/claude-triage-pins.j2`.
+`increase()` reads a series that first appears at 1 as no increase, so the first fall of a
+new alert goes uncounted. The signal never reads `shadow.jsonl`, which the poller stops
+writing once it is armed.
+
 ## The decision table
 
 The finding's title names the alert and its service and carries no count.
