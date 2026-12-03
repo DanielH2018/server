@@ -536,10 +536,25 @@ seconds of another session's run, and 71 within 90 seconds.
 - A board edit does not move the issue's `updated_at` either. 39 of 271 project items were
   newer than their issue, by up to 1,139 seconds.
 - A comment does move it, so a new claim does.
-- A read-only probe cannot tell whether a label, milestone, issue type, issue field,
-  sub-issue or blocked-by change moves it. None was the last event on any of 300 issues.
+- A sub-issue link and a blocked-by link do not move it, on either issue. The table below
+  has the rest.
 - A blocker that closes changes nothing on the issue it blocked, so a copy would keep
   hiding an issue that has just become free.
+
+A probe on 2026-12-03 applied each change to a throwaway issue, 65 seconds apart, and read
+`updated_at` on both issues after each one. Every change appeared in the issue's timeline.
+Issue fields were not tested.
+
+| Change | Moves the issue's `updated_at` | Moves the other issue's `updated_at` |
+|---|---|---|
+| Label added | Yes | — |
+| Label removed | Yes | — |
+| Milestone set | Yes | — |
+| Issue type set | Yes | — |
+| Sub-issue added, on the parent | No | No, on the child |
+| Sub-issue removed, on the parent | No | No, on the child |
+| Blocked-by link added, on the blocked issue | No | No, on the blocker |
+| The blocker closes | Yes, on the blocker | No, on the blocked issue |
 - GitHub documents its repository events API as 30 seconds to 6 hours behind. It does not
   redeliver a failed webhook, and it sends `projects_v2_item` events only for an
   organization's projects.
