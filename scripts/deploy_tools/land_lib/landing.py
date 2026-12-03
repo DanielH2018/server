@@ -190,9 +190,7 @@ class Landing:
         """
         return gh_read.read(call, self.tools.sleep, label, self.without_turn)
 
-    def without_turn[T](
-        self, wait: Callable[[], T], reason: str = "to wait out GitHub's rate limit"
-    ) -> T:
+    def without_turn[T](self, wait: Callable[[], T], reason: str) -> T:
         """`wait()`, with the landing turn given back for its length when this landing holds it.
 
         A landing that holds the turn gives it back, so no landing behind it waits through the
