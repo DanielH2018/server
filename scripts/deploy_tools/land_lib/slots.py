@@ -55,6 +55,7 @@ from deploy_tools.land_lib.core.queue_state import (
     Clears,
     Fact,
     Grant,
+    OUT_OF_TURN,
     Kind,
     Place,
     QueueState,
@@ -267,10 +268,6 @@ def _take_serial(ln: Landing, lock: Locker) -> SerialLock:
     with contextlib.suppress(OSError):
         record_holder(ln.tools.hostname(), ln.opts.pr)
     return SerialLock.MINE
-
-
-# The bars a landing waits out with the turn given back (`Landing.without_turn`).
-_OUT_OF_TURN = (Clears.SERIAL_ENDS, Clears.LINE_EMPTIES)
 
 
 @dataclass(frozen=True)
@@ -489,7 +486,7 @@ def _wait_out(ln: Landing, kind: Kind, lock: Locker, bar: Bar) -> Bar | None:
         budget = min(queue_machine.DRAIN_S, budget)
     serial = bar.clears is Clears.SERIAL_ENDS
     yielding = bar.clears is Clears.LINE_EMPTIES
-    conflicts = _conflict_reads(ln) if bar.clears in _OUT_OF_TURN else None
+    conflicts = _conflict_reads(ln) if bar.clears in OUT_OF_TURN else None
     waiting = OnChange(say)
     waited = 0
     while waited + o.merge_poll <= budget:
@@ -530,7 +527,7 @@ def _bar_after_waits(ln: Landing, head: str, in_turn_waits: bool) -> Bar | None:
     kind, lock = _kind(ln, head), lock_of(ln)
     bar = _ask(ln, kind, lock)
     while bar is not None:
-        if bar.clears in _OUT_OF_TURN:
+        if bar.clears in OUT_OF_TURN:
             bar = ln.without_turn(
                 partial(_wait_out, ln, kind, lock, bar), _step_out_reason(ln, bar)
             ) or _ask(ln, kind, lock)

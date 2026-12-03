@@ -29,14 +29,20 @@ What the replay takes from the record (`sim/records.py`) and what it decides:
 - A batch is green when every PR in it merged in the record. A red batch sends its members
   back to the line to land alone, and a green holder runs its own draft once more.
 - Each landing has the `Kind` its records name (`records.Landing.kind`). A landing that
-  takes the turn asks `schedule` for its merge, with no hold, no no-promotion window, no
-  serial landing live and none past its merge. A serial PR the answer bars to yield to the
-  line gives the turn back at once, and asks again once a poll finds the yield over. The
-  replay therefore drops a serial landing's recorded asks that ended in a yield, and its
-  next ask starts where the first of them did.
-- Any step out of the turn but a serial PR's, such as a wait for a rate limit, replays as its
-  recorded gap. A record names no reason for a move into Yielded, so a serial PR's wait for
-  a rate limit is dropped with its yields to the line.
+  takes the turn asks `schedule` for its merge, with no hold and no no-promotion window.
+  The serial lock is the replay's own: a serial landing takes it with the turn and holds it
+  past its replayed merge for as long as its record ran from its merge to its verdict
+  (`records.Landing.past_merge`). It answers whether the serial lock is another's and
+  whether a landing is past its merge.
+- A landing the answer bars to wait with the turn given back (`queue_state.OUT_OF_TURN`),
+  for a serial PR's yield to the line or for a live serial landing, gives the turn back at
+  once, and asks again once a poll finds the bar cleared. The replay therefore drops the
+  recorded asks that ended in such a yield, and the next ask starts where the first of them
+  did: each of a serial landing's yields, and each yield of a landing the serial lock bars
+  that the record shows inside a serial landing's span from its merge to its verdict.
+- Any other step out of the turn, such as a wait for a rate limit, replays as its recorded
+  gap. A record names no reason for a move into Yielded, so a wait for a rate limit is
+  dropped where it falls among the yields the replay decides.
 
 The turn wait counts whole polls, as `turn._wait` counts it into the ledger's `turn_wait`.
 """
@@ -49,16 +55,15 @@ from dataclasses import dataclass, field, replace
 
 from deploy_tools.land_lib.core import queue_machine
 from deploy_tools.land_lib.core.queue_state import (
+    OUT_OF_TURN,
     Asks,
     Barred,
-    Clears,
     Fact,
     Kind,
     Next,
     Place,
     QueueState,
     Read,
-    Rule,
     SerialLock,
     Stack,
     TakeSerialLock,
@@ -87,7 +92,6 @@ RUN_JOBS = (
 TOLERANCE = 0.10
 # Added to a serial PR's ticket under `serial-last`: more milliseconds than any epoch holds.
 _BEHIND = 10**15
-_YIELDS = Barred(Rule.YIELDS, Clears.LINE_EMPTIES)
 
 
 @dataclass(frozen=True)
@@ -183,14 +187,50 @@ def recorded(landings: list[Landing]) -> Day:
 _ORDER = {"release": 0, "ask": 1, "rejoin": 1, "poll": 2}
 
 
-def _replayed_asks(landing: Landing) -> tuple[Ask, ...]:
-    """The asks the replay serves: a serial PR's that ended in a yield join the next one."""
-    if landing.kind is not Kind.SERIAL:
-        return landing.asks
+def _serial_lock_steps_out(kind: Kind) -> bool:
+    """Whether `schedule` bars a merge of `kind`, out of the turn, while a serial landing runs."""
+    queue = QueueState(
+        Place("", kind=kind),
+        Asks.MERGE,
+        places=(),
+        hold="",
+        in_window=False,
+        first_budget_left=0,
+        serial_lock=SerialLock.ANOTHERS,
+    )
+    [grant] = queue_machine.schedule(queue)
+    return isinstance(grant, Barred) and grant.clears in OUT_OF_TURN
+
+
+def _replays_yield(
+    kind: Kind, ask: Ask, serial_spans: Sequence[tuple[float, float]]
+) -> bool:
+    """Whether `ask` ended in a yield the replay decides itself, rather than replays as a gap.
+
+    Args:
+        serial_spans: Each recorded serial landing's span from its merge to its verdict.
+    """
+    if not ask.yielded or ask.merged:
+        return False
+    if kind is Kind.SERIAL:
+        return True
+    left = ask.asked + ask.queued + (ask.held or 0.0)
+    in_span = any(start <= left < end for start, end in serial_spans)
+    return in_span and _serial_lock_steps_out(kind)
+
+
+def _replayed_asks(
+    landing: Landing, serial_spans: Sequence[tuple[float, float]]
+) -> tuple[Ask, ...]:
+    """The asks the replay serves: one that ended in a yield the replay decides joins the next.
+
+    Args:
+        serial_spans: Each recorded serial landing's span from its merge to its verdict.
+    """
     asks, first = [], None
     last = len(landing.asks) - 1
     for at, ask in enumerate(landing.asks):
-        if ask.yielded and not ask.merged and at < last:
+        if at < last and _replays_yield(landing.kind, ask, serial_spans):
             first = first or ask
             continue
         if first:
@@ -243,9 +283,18 @@ class _Batch:
 
 @dataclass
 class _Replay:
+    """The replay's state as its events move it.
+
+    Attributes:
+        serial_owner: The serial landing that last took the replayed serial lock.
+        serial_until: When that landing gives the serial lock up.
+    """
+
     policy: Policy
     hold_for_stacked: float
     own_runs: tuple[tuple[float, float], ...]
+    serial_owner: _Waiter | None = None
+    serial_until: float = -math.inf
     events: list[tuple[float, int, int, str, _Waiter]] = field(default_factory=list)
     line: list[_Waiter] = field(default_factory=list)
     holders: list[_Waiter] = field(default_factory=list)
@@ -284,9 +333,15 @@ class _Replay:
         else:
             self.at(now + MERGE_POLL_S, "poll", waiter)
 
+    def _serial_live(self, now: float, waiter: _Waiter) -> bool:
+        """Whether a serial landing other than `waiter` holds the replayed serial lock."""
+        owner = self.serial_owner
+        return owner is not None and owner is not waiter and now < self.serial_until
+
     def _merge_bar(self, now: float, waiter: _Waiter) -> Barred | None:
         """What `schedule` bars the waiter's merge with, from the facts the replay holds."""
         spent = now - waiter.asks[0].asked
+        live = self._serial_live(now, waiter)
         queue = QueueState(
             waiter.place(self.policy),
             Asks.MERGE,
@@ -294,20 +349,27 @@ class _Replay:
             hold="",
             in_window=False,
             first_budget_left=int(CI_TIMEOUT_S - spent),
-            past_merge=False,
+            past_merge=live,
         )
         while True:
             [grant] = queue_machine.schedule(queue)
             if grant == Read(Fact.SERIAL_LOCK):
-                queue = replace(queue, serial_lock=SerialLock.FREE)
+                lock = SerialLock.ANOTHERS if live else SerialLock.FREE
+                queue = replace(queue, serial_lock=lock)
             elif grant == TakeSerialLock():
-                queue = replace(queue, serial_lock=SerialLock.MINE)
+                lock = SerialLock.ANOTHERS if live else SerialLock.MINE
+                queue = replace(queue, serial_lock=lock)
             else:
                 return grant if isinstance(grant, Barred) else None
 
+    def _steps_out(self, now: float, waiter: _Waiter) -> bool:
+        """Whether `schedule` bars the waiter's merge to wait with the turn given back."""
+        bar = self._merge_bar(now, waiter)
+        return bar is not None and bar.clears in OUT_OF_TURN
+
     def _take_or_yield(self, now: float, waiter: _Waiter) -> bool:
-        """Take the turn, or leave the line when `schedule` bars the merge to yield to it."""
-        if self._merge_bar(now, waiter) == _YIELDS:
+        """Take the turn, or leave the line when the merge is barred out of the turn."""
+        if self._steps_out(now, waiter):
             self._leave(now, waiter)
             self.at(now + MERGE_POLL_S, "rejoin", waiter)
             return False
@@ -315,7 +377,7 @@ class _Replay:
         return True
 
     def _on_rejoin(self, now: float, waiter: _Waiter) -> None:
-        if self._merge_bar(now, waiter) == _YIELDS:
+        if self._steps_out(now, waiter):
             self.at(now + MERGE_POLL_S, "rejoin", waiter)
         else:
             self._on_ask(now, waiter)
@@ -410,6 +472,10 @@ class _Replay:
         elif ahead:
             self.runs.append((ahead.released + lead, ahead.released + lead + testing))
             batch.released = ahead.released + hold
+        span = waiter.landing.past_merge
+        if waiter.landing.kind is Kind.SERIAL and ask.merged and span:
+            self.serial_owner = waiter
+            self.serial_until = batch.released + span[1] - span[0]
         for member in members:
             member.batch = batch
         waiter.batch = batch
@@ -457,14 +523,15 @@ def replay(landings: list[Landing], policy: Policy) -> Day:
         a.held for la in landings for a in la.asks if a.draft and a.held is not None
     ]
     own_runs = tuple(run for la in landings for run in la.own_runs)
+    spans = [la.past_merge for la in landings if la.kind is Kind.SERIAL]
+    serial_spans = [span for span in spans if span]
     sim = _Replay(policy, _median(holds), own_runs)
     waiters = []
     for landing in landings:
         if not landing.asks:
             continue
-        waiter = _Waiter(
-            landing, int(landing.asks[0].asked * 1000), _replayed_asks(landing)
-        )
+        asks = _replayed_asks(landing, serial_spans)
+        waiter = _Waiter(landing, int(landing.asks[0].asked * 1000), asks)
         waiters.append(waiter)
         sim.at(landing.asks[0].asked, "ask", waiter)
     sim.run()
@@ -553,8 +620,8 @@ class Check:
 def check(landings: list[Landing], day: Day) -> Check:
     """`day`'s turn wait, replayed from `landings`, against the `turn_wait` their ledger recorded.
 
-    A landing with no ledger value, such as one that handed its turn over, counts on neither
-    side.
+    A landing with no ledger value, such as a hand-off logged before a continuation's ledger
+    line carried its parent's wait (2026-12-02), counts on neither side.
     """
     asked = [la for la in landings if la.asks]
     pairs = [

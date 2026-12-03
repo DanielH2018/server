@@ -2,7 +2,7 @@
 
 `transitions.py` writes one `event=land_transition` line at each state change, and syslog
 carries it from both hosts into Loki. `landings` reads those lines back into one `Landing`
-for each land.sh process, each holding the asks for the landing turn it made. `sim/simulator.py`
+for each landing, each holding the asks for the landing turn it made. `sim/simulator.py`
 replays the asks through `queue_machine.schedule`.
 
 What the replay takes as given, because no policy of the queue changes it:
@@ -11,11 +11,21 @@ What the replay takes as given, because no policy of the queue changes it:
 - how long it held the turn each time, from Holding to the state it left the turn for;
 - whether it used the turn for a draft's CI run (Testing), which makes it stackable;
 - how long it stayed out of the turn between two asks (Yielded, Rejoining);
-- each own CI run outside the turn (OwnRun), at its recorded time.
+- each own CI run outside the turn (OwnRun), at its recorded time;
+- how long it ran from its merge to its verdict, which a serial landing holds the serial
+  lock through.
+
+A landing that hands off (HandedOff) goes on in a land.sh process from a fresh checkout, which
+starts within `HANDOFF_S` of the hand-off: from Armed, holding the turn it was handed
+(`turn.HandOver`) or with none (`fresh.LandFresh`), or from Resolving to grade the merged PR
+(`fresh.GradeFresh`). `landings` reads the processes of one chain of hand-offs as one landing:
+the continuation's first state stands for the state its parent handed off from.
 
 Each landing also carries the `turn_wait` its Landings ledger line (`ledger.py`) recorded,
-which a replay is held to. The ledger line names no state, so it is matched to the landing
-of its host and PR whose Verdict transition it follows within `LEDGER_S`.
+which a replay is held to. Only the last process of a chain of hand-offs writes that line,
+and it counts the waits of every process before it. The ledger line names no state, so it is
+matched to the landing of its host and PR whose Verdict transition it follows within
+`LEDGER_S`.
 
 A landing's `Kind` is the one its last line into Queued names. A line written before the
 lines named one reads as `Kind.OTHER`, which every rule of the queue lets stack and merge.
@@ -23,7 +33,7 @@ lines named one reads as `Kind.OTHER`, which every rule of the queue lets stack 
 
 import itertools
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 
 from deploy_tools.land_lib import ledger
@@ -41,6 +51,8 @@ _LINE = re.compile(
 )
 # How long after a landing's Verdict transition its ledger line may be logged.
 LEDGER_S = 5.0
+# How long after a HandedOff transition its continuation may start; the record shows 1-3 s.
+HANDOFF_S = 60.0
 # The states in which a landing holds the turn.
 _IN_TURN = frozenset(
     {State.HOLDING, State.TESTING, State.SPLIT, State.PROVING, State.MERGING}
@@ -91,11 +103,16 @@ class Ask:
 
 @dataclass(frozen=True)
 class Landing:
-    """One land.sh process: its PR, its host, its asks in order and its own CI runs.
+    """One landing: its PR, its host, its asks in order and its own CI runs.
+
+    A landing is one land.sh process and every process that continues it after a hand-off.
 
     Attributes:
         own_runs: Each OwnRun's start and end, in epoch seconds.
         kind: What its PR changes, as its last line into Queued names it.
+        past_merge: When its PR merged and when it reached its verdict, in epoch seconds, or
+            None when the record shows either not. A serial landing holds the serial lock
+            through it.
     """
 
     host: str
@@ -104,6 +121,7 @@ class Landing:
     own_runs: tuple[tuple[float, float], ...] = field(default=())
     ledger_wait: int | None = None
     kind: Kind = Kind.OTHER
+    past_merge: tuple[float, float] | None = None
 
 
 @dataclass(frozen=True)
@@ -249,28 +267,64 @@ def _asks(steps: list[Transition]) -> tuple[Ask, ...]:
     return tuple(asks)
 
 
-def landings(lines: list[str], since: float, until: float) -> list[Landing]:
-    """The landings that started in [`since`, `until`), each with its finished asks.
-
-    A landing starts at the transition with no `from`. One that continues a handed-off
-    landing, from Resolving, made no ask and is left out with every other landing that made
-    none and ran no CI of its own.
-    """
-    moves, ledgered = _read(lines)
-    started: dict[tuple[str, str], list[Transition]] = {}
-    runs: list[list[Transition]] = []
+def _runs(moves: list[Transition]) -> list[list[Transition]]:
+    """The transitions of each land.sh process, in the order the processes started."""
+    current: dict[tuple[str, str], list[Transition]] = {}
+    runs = []
     for step in moves:
         key = (step.host, step.pr)
         if not step.before:
-            if not since <= step.at < until:
-                started.pop(key, None)
-                continue
-            started[key] = [step]
-            runs.append(started[key])
-        elif key in started:
-            started[key].append(step)
+            current[key] = [step]
+            runs.append(current[key])
+        elif key in current:
+            current[key].append(step)
+    return runs
+
+
+def _chains(runs: list[list[Transition]]) -> list[list[Transition]]:
+    """Each landing's transitions, a continuation's joined to those of the run it continues.
+
+    The parent's move into HandedOff and the continuation's first transition are dropped, and
+    the continuation's next transition leaves the state the parent handed off from.
+    """
+    chains: list[list[Transition]] = []
+    handed: dict[tuple[str, str], list[Transition]] = {}
+    for run in runs:
+        key = (run[0].host, run[0].pr)
+        chain = handed.pop(key, None)
+        if chain is not None and run[0].at - chain[-1].at <= HANDOFF_S:
+            parent = chain.pop()
+            if len(run) > 1:
+                chain.append(replace(run[1], before=parent.before))
+            chain.extend(run[2:])
+        else:
+            chain = list(run)
+            chains.append(chain)
+        if chain[-1].after == State.HANDED_OFF:
+            handed[key] = chain
+    return chains
+
+
+def _past_merge(steps: list[Transition]) -> tuple[float, float] | None:
+    """When the landing's PR merged and when it reached its verdict, or None for either unseen."""
+    merged = next((step.at for step in steps if step.after == State.MERGED), None)
+    if merged is None or steps[-1].after != State.VERDICT:
+        return None
+    return merged, steps[-1].at
+
+
+def landings(lines: list[str], since: float, until: float) -> list[Landing]:
+    """The landings that started in [`since`, `until`), each with its finished asks.
+
+    A landing starts at the transition with no `from`, and the processes that continue it
+    after a hand-off belong to it wherever they start. A landing that made no ask and ran no
+    CI of its own is left out.
+    """
+    moves, ledgered = _read(lines)
     found = []
-    for steps in runs:
+    for steps in _chains(_runs(moves)):
+        if not since <= steps[0].at < until:
+            continue
         own = tuple(
             (step.at, after.at)
             for step, after in itertools.pairwise(steps)
@@ -281,5 +335,15 @@ def landings(lines: list[str], since: float, until: float) -> list[Landing]:
             wait = _ledger_wait(steps, ledgered)
             kinds = [step.kind for step in steps if step.kind]
             kind = kinds[-1] if kinds else Kind.OTHER
-            found.append(Landing(steps[0].host, steps[0].pr, asks, own, wait, kind))
+            found.append(
+                Landing(
+                    steps[0].host,
+                    steps[0].pr,
+                    asks,
+                    own,
+                    wait,
+                    kind,
+                    _past_merge(steps),
+                )
+            )
     return found
