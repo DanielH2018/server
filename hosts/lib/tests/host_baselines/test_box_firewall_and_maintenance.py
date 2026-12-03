@@ -107,7 +107,7 @@ def test_reconcile_adopts_the_ssh_rules_and_leaves_the_rules_it_already_holds(
     builder = [
         [r["spec"], f"homelab:{r['id']}"]
         for r in manifest["ufw"]["rules"]
-        if r["id"].startswith(("apt-repo-", "deploy-ui-"))
+        if r["id"].startswith(("apt-repo-", "deploy-ui-", "tft-dev-"))
     ]
     others = builder
     node.state["ufw"] = {
