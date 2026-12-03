@@ -8,8 +8,10 @@ the redirect detector stays one function shared by three callers.
 
 import os
 import re
+from collections.abc import Callable, Collection
 
 from _hook_common import (
+    BashCall,
     Unsplittable,
     command_substitutions,
     git_invocation,
@@ -17,6 +19,8 @@ from _hook_common import (
     strip_shell_keywords,
 )
 from hooklib import read_only_commands as commands
+
+type WrittenPaths = Callable[[str], list[str]]
 
 _OWN_CHECKOUT = os.path.dirname(
     os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -36,14 +40,14 @@ _OWN_CHECKOUT = os.path.dirname(
 _AGENTS_DIR = os.path.join(_OWN_CHECKOUT, ".claude", "agents")
 
 
-def read_only_agents(agents_dir=_AGENTS_DIR):
+def read_only_agents(agents_dir: str = _AGENTS_DIR) -> set[str]:
     """The `name:` of every agent whose frontmatter sets `read_only: true`.
 
     Read from the checkout this file sits in, as every bash-pretool arm's code is. A directory
     that cannot be read gives the empty set: the arm then judges nothing, the posture every
     guard here takes when it cannot compute its answer.
     """
-    names = set()
+    names: set[str] = set()
     try:
         entries = sorted(os.listdir(agents_dir))
     except OSError:
@@ -58,7 +62,7 @@ def read_only_agents(agents_dir=_AGENTS_DIR):
             continue
         if not text.startswith("---"):
             continue
-        fields = {}
+        fields: dict[str, str] = {}
         for line in text[3:].split("\n---", 1)[0].splitlines():
             key, sep, value = line.partition(":")
             if sep and not key.startswith((" ", "\t")):
@@ -78,7 +82,7 @@ _SCRATCH_PREFIXES = (
 )
 
 
-def _is_scratch(path):
+def _is_scratch(path: str) -> bool:
     """True when `path` resolves under a scratch directory.
 
     A relative path is never scratch: the hook resolves it against the session's cwd, and a
@@ -155,7 +159,7 @@ _REF_LIST_MODE = {
 }
 
 
-def _ref_listing(args, mutating_short):
+def _ref_listing(args: list[str], mutating_short: set[str]) -> bool:
     """True when `git branch` / `git tag` with `args` only lists refs."""
     if any(_ref_flag_mutates(a, mutating_short) for a in args):
         return False
@@ -165,13 +169,13 @@ def _ref_listing(args, mutating_short):
     return all(a.startswith("-") for a in args)
 
 
-def _ref_flag_mutates(arg, mutating_short):
+def _ref_flag_mutates(arg: str, mutating_short: set[str]) -> bool:
     if arg.startswith("--"):
         return arg.split("=", 1)[0] in _REF_MUTATING_LONG
     return arg.startswith("-") and bool(mutating_short & set(arg[1:]))
 
 
-def _first(args):
+def _first(args: list[str]) -> str:
     return args[0] if args else ""
 
 
@@ -191,7 +195,7 @@ _GIT_READ_FORMS = {
 }
 
 
-def _git_problem(stage):
+def _git_problem(stage: list[str]) -> str | None:
     """Why this git stage writes, or None when it is a read."""
     inv = git_invocation(stage)
     if inv is None:
@@ -235,7 +239,7 @@ _GH_VALUE_FLAGS = {"-R", "--repo", "--hostname"}
 _GH_API_BODY = ("-f", "-F", "--field", "--raw-field", "--input")
 
 
-def _gh_api_problem(args):
+def _gh_api_problem(args: list[str]) -> str | None:
     method = "GET"
     for i, arg in enumerate(args):
         if arg in ("-X", "--method"):
@@ -253,10 +257,10 @@ def _gh_api_problem(args):
     return None
 
 
-def _gh_problem(stage):
+def _gh_problem(stage: list[str]) -> str | None:
     """Why this gh stage writes, or None when it is a read."""
     words, i = stage[1:], 0
-    positional = []
+    positional: list[str] = []
     while i < len(words):
         word = words[i]
         if word in _GH_VALUE_FLAGS:
@@ -308,14 +312,16 @@ _SSH_VALUE_FLAGS = frozenset(
 _SYSTEM_BIN = ("/usr/bin/", "/bin/", "/usr/sbin/", "/sbin/")
 
 
-def _skip_flags(words, i, value_flags=frozenset()):
+def _skip_flags(
+    words: list[str], i: int, value_flags: Collection[str] = frozenset()
+) -> int:
     """The index of the first word from `i` on that is not a flag or a flag's value."""
     while i < len(words) and words[i].startswith("-") and words[i] != "-":
         i += 2 if words[i] in value_flags else 1
     return i
 
 
-def _unwrapped(stage):
+def _unwrapped(stage: list[str]) -> tuple[list[str], str | None]:
     """`(words, problem)`: the command `stage` runs, past keywords, wrappers and assignments.
 
     `problem` is set when the stage's own prefix already writes or cannot be judged: `sudo`,
@@ -369,7 +375,9 @@ def _unwrapped(stage):
     return words[i:], None
 
 
-def _ssh_problem(args, written_paths, depth):
+def _ssh_problem(
+    args: list[str], written_paths: WrittenPaths, depth: int
+) -> str | None:
     for i, arg in enumerate(args):
         option = args[i + 1] if arg == "-o" and i + 1 < len(args) else arg[2:]
         if (arg == "-o" or arg.startswith("-o")) and re.match(
@@ -387,7 +395,7 @@ def _ssh_problem(args, written_paths, depth):
     return f"runs on `{found[0]}` a command that {problem}" if problem else None
 
 
-def _python_problem(words, repo_root):
+def _python_problem(words: list[str], repo_root: str) -> str | None:
     args = words[1:]
     if {"-c", "-m"} & set(args) or not args:
         return "runs Python code this hook cannot read"
@@ -399,7 +407,9 @@ def _python_problem(words, repo_root):
     return commands.script_problem(script, rest, repo_root, _OWN_CHECKOUT)
 
 
-def _stage_problem(stage, repo_root, written_paths, depth):
+def _stage_problem(
+    stage: list[str], repo_root: str, written_paths: WrittenPaths, depth: int
+) -> str | None:
     """Why this one stage writes, or None."""
     words, problem = _unwrapped(stage)
     if problem or not words:
@@ -432,7 +442,9 @@ _VARIABLE_REDIRECT = re.compile(r"(?<![<])>[>|]?\s*[\"']?\$")
 _MAX_DEPTH = 4
 
 
-def read_only_reason(command, repo_root, written_paths, depth=0):
+def read_only_reason(
+    command: str, repo_root: str, written_paths: WrittenPaths, depth: int = 0
+) -> str | None:
     """A deny reason if this command writes, from an agent that declared it writes nothing.
 
     Args:
@@ -469,7 +481,12 @@ def read_only_reason(command, repo_root, written_paths, depth=0):
     return None
 
 
-def read_only_decision(call, repo_root, written_paths, agents=read_only_agents):
+def read_only_decision(
+    call: BashCall,
+    repo_root: str,
+    written_paths: WrittenPaths,
+    agents: Callable[[], set[str]] = read_only_agents,
+) -> tuple[str, str] | None:
     """The `("deny", reason)` for a read-only agent's write, or None.
 
     Args:

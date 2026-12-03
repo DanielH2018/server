@@ -30,6 +30,17 @@ def load_yaml(path: Path):
     return yaml_fast.safe_load(path.read_text())
 
 
+def partial_fake[T](cls: type[T], **members: object) -> T:
+    """An instance of `cls` holding only `members`, for a test double whose subject reads a few.
+
+    `cls.__init__` does not run, so a member left out raises AttributeError when the subject
+    reads it.
+    """
+    fake = object.__new__(cls)
+    fake.__dict__.update(members)
+    return fake
+
+
 SECRET_REGISTRY = SECRETS / "secret_rotation.yml"
 
 # Too generic to match on: a whole-word hit would flag every script that mentions the word.

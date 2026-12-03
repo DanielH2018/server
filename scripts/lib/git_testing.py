@@ -31,6 +31,10 @@ reason.
 import os
 import subprocess
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import pytest
 
 __all__ = [
     "commit",
@@ -148,7 +152,7 @@ def commit(repo: Path, message: str, **files: str | None) -> str:
     return git_out(repo, "rev-parse", "HEAD")
 
 
-def scrub_process_git_env(monkeypatch) -> list[str]:
+def scrub_process_git_env(monkeypatch: "pytest.MonkeyPatch") -> list[str]:
     """Drop every `GIT_*` variable from THIS process, and return the names dropped.
 
     For a test whose subject runs git in-process and builds its own environment, where passing

@@ -11,8 +11,9 @@ Typical usage example:
 """
 
 import warnings
+from collections.abc import Callable
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 import jinja2
 from jinja2 import pass_context
@@ -57,7 +58,8 @@ def renderer_env(templates: Path, ctx: dict | None = None) -> jinja2.Environment
     env.filters = {name: env.filters[name] for name in FILTERS}
     env.tests = {name: env.tests[name] for name in TESTS}
     if ctx is not None:
-        env.globals["lookup"] = _template_lookup(env, ctx)
+        # jinja2 leaves `Environment.globals` unannotated, so its inferred type rejects a callable.
+        cast(dict[str, Any], env.globals)["lookup"] = _template_lookup(env, ctx)
     return env
 
 
@@ -67,7 +69,7 @@ def render_file(env: jinja2.Environment, name: str, variables: dict) -> str:
     return pad_to_source_newlines(source, env.get_template(name).render(variables))
 
 
-def _template_lookup(env: jinja2.Environment, ctx: dict):
+def _template_lookup(env: jinja2.Environment, ctx: dict) -> Callable[..., object]:
     """`make_lookup`, with `template` rendered through `env` and the calling template's variables.
 
     The labelling wrapper calls `lookup('template', manifests_label_src)`, and

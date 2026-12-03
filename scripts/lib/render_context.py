@@ -201,7 +201,7 @@ def _hosts(inventory: Inventory) -> dict[str, dict]:
     return found
 
 
-def _holds_jinja(value) -> bool:
+def _holds_jinja(value: object) -> bool:
     if isinstance(value, str):
         return "{{" in value or "{%" in value
     if isinstance(value, dict):

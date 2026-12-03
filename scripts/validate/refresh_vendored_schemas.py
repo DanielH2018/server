@@ -121,7 +121,7 @@ def kubernetes_tag(k3s_defaults: str) -> str:
     return match.group(1)
 
 
-def without_descriptions(node, in_properties: bool = False):
+def without_descriptions(node: object, in_properties: bool = False) -> object:
     """``node`` with every ``description`` keyword removed. A field NAMED description stays."""
     if isinstance(node, list):
         return [without_descriptions(v) for v in node]
@@ -140,7 +140,7 @@ def unresolved_refs(components: dict) -> list[str]:
     """Every ``$ref`` in ``components`` that does not name a component in the same file."""
     missing = []
 
-    def walk(node):
+    def walk(node: object) -> None:
         if isinstance(node, dict):
             ref = node.get("$ref")
             if isinstance(ref, str) and ref.rsplit("/", 1)[-1] not in components:

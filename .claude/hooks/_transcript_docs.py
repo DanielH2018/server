@@ -33,11 +33,11 @@ _COMPACT = "compact_boundary"
 _HOOK_CONTEXT = "hook_additional_context"
 
 
-def _safe(ident):
-    return re.sub(r"[^A-Za-z0-9_-]", "", ident or "")
+def _safe(ident: object) -> str:
+    return re.sub(r"[^A-Za-z0-9_-]", "", ident if isinstance(ident, str) else "")
 
 
-def _record(line):
+def _record(line: str) -> dict[str, object] | None:
     try:
         record = json.loads(line)
     except ValueError:
@@ -45,7 +45,12 @@ def _record(line):
     return record if isinstance(record, dict) else None
 
 
-def _scan(path, prefix, stop_uuid=None, project_dir=None):
+def _scan(
+    path: str,
+    prefix: str,
+    stop_uuid: str | None = None,
+    project_dir: str | None = None,
+) -> list[str]:
     """The texts opening with `prefix` in `path`, up to and including record `stop_uuid`.
 
     A `fork-context-ref` is followed only when `project_dir`, the directory holding the
@@ -68,17 +73,25 @@ def _scan(path, prefix, stop_uuid=None, project_dir=None):
                 continue
             record = _record(line) or {}
             kind = record.get("type")
-            attachment = record.get("attachment") or {}
+            attachment = record.get("attachment")
+            if not isinstance(attachment, dict):
+                attachment = {}
             parent = _safe(record.get("parentSessionId"))
             if kind == _FORK_REF and project_dir and parent:
                 parent_path = os.path.join(project_dir, f"{parent}.jsonl")
-                found += _scan(parent_path, prefix, record.get("parentLastUuid"))
+                last_uuid = record.get("parentLastUuid")
+                found += _scan(
+                    parent_path,
+                    prefix,
+                    last_uuid if isinstance(last_uuid, str) else None,
+                )
             elif kind == "system" and record.get("subtype") == _COMPACT:
                 found.clear()
             elif kind == "attachment" and attachment.get("type") == _HOOK_CONTEXT:
+                content = attachment.get("content")
                 found += [
                     text
-                    for text in attachment.get("content") or ()
+                    for text in (content if isinstance(content, list) else ())
                     if isinstance(text, str) and text.startswith(prefix)
                 ]
             if stop_uuid and record.get("uuid") == stop_uuid:
@@ -86,7 +99,7 @@ def _scan(path, prefix, stop_uuid=None, project_dir=None):
     return found
 
 
-def hook_contexts(transcript_path, agent_id, prefix):
+def hook_contexts(transcript_path: str, agent_id: str | None, prefix: str) -> list[str]:
     """The `prefix` texts in the context window of the session, or of subagent `agent_id`.
 
     Args:

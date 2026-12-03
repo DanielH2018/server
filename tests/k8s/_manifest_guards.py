@@ -16,7 +16,8 @@ from lib.render_guard import k8s_services
 from jinja2 import Undefined
 
 from lib.k8s_roles import manifest_template
-from lib.k8s_yaml import make_lookup
+
+from lib.k8s_yaml import install_lookup
 from _helpers import K8S_ROLES
 from lib.repo_paths import K3S_DEFAULTS
 
@@ -41,7 +42,7 @@ def _render(path: Path, **ctx) -> str:
         ctx.setdefault("role_path", str(K8S / path.relative_to(K8S).parts[0]))
     env = template_env(path.parent, undefined_cls=Undefined)
     env.globals.update(ctx)
-    env.globals["lookup"] = make_lookup(ctx)
+    install_lookup(env, ctx)
     return env.get_template(path.name).render(**ctx)
 
 

@@ -46,7 +46,13 @@ from pathlib import Path
 
 from renderer.renderer_lib import host as host_mode
 from validate.validate_lib import secrets_case
-from validate.validate_lib.host_container import PROM, CaseFailed, Container, expect
+from validate.validate_lib.host_container import (
+    CaseRun,
+    PROM,
+    CaseFailed,
+    Container,
+    expect,
+)
 from validate.validate_lib.host_fixtures import HOST, build, deb_version, publish
 from validate.validate_lib.host_fixtures import run_logged
 
@@ -237,7 +243,7 @@ def expect_on_hold(c: Container) -> None:
     expect(ENGINE in held, f"apt-mark showhold lists {held}, not {ENGINE}")
 
 
-def _body(cases, c: Container) -> str:
+def _body(cases: CaseRun, c: Container) -> str:
     """Run the green half and both halves of the red fixture; return what apt did."""
     build_root = cases.work / "build" / "engine"
     held_deb, offered_deb = engine_debs(build_root / "debs")
@@ -329,7 +335,7 @@ def _body(cases, c: Container) -> str:
     )
 
 
-def run(cases) -> None:
+def run(cases: CaseRun) -> None:
     """Boot a container, run the case, and record the verdict on `cases`."""
     c = cases.boot("engine")
     if c is None:

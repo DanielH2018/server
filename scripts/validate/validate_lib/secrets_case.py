@@ -25,10 +25,11 @@ import shlex
 import shutil
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 from validate import host_packages
-from validate.validate_lib.host_container import CaseFailed, Container, expect
+from validate.validate_lib.host_container import CaseRun, CaseFailed, Container, expect
 from validate.validate_lib.pi_host_seed import seed_pi_host
 from renderer.renderer_lib import host as host_mode
 from validate.validate_lib.host_fixtures import (
@@ -104,12 +105,17 @@ def stub_docker(c: Container) -> None:
     )
 
 
-def sealed_sops(cases, c: Container, host: str) -> Path:
+def sealed_sops(cases: CaseRun, c: Container, host: str) -> Path:
     """The SOPS directory `seal_host` writes for `host` in container `c`."""
     return cases.work / "build" / f"{host}-sealed-{c.name}" / "sops"
 
 
-def seal_host(cases, c: Container, host: str, seal=None) -> Path:
+def seal_host(
+    cases: CaseRun,
+    c: Container,
+    host: str,
+    seal: Callable[[Container, dict[str, str]], str] | None = None,
+) -> Path:
     """Give `c` a throwaway age key, and return a SOPS directory to render `host` with.
 
     A host package ships `secrets-unit` and the operator's ciphertext, which only that host's
@@ -153,7 +159,12 @@ def seal_host(cases, c: Container, host: str, seal=None) -> Path:
     return seal_dir
 
 
-def seal_pi(cases, c: Container, seal=None, make_deb=None) -> None:
+def seal_pi(
+    cases: CaseRun,
+    c: Container,
+    seal: Callable[[Container, dict[str, str]], str] | None = None,
+    make_deb: Callable[[Path, str, Path], Path] | None = None,
+) -> None:
     """Rebuild the real Pi package and its two variants with a ciphertext `c` can decrypt.
 
     `seal_host` makes the ciphertext, so only it and the manifest hash derived from it differ
@@ -179,7 +190,7 @@ def seal_pi(cases, c: Container, seal=None, make_deb=None) -> None:
         cases.add(label, deb, name=f"sealed-{c.name}-{deb.name}")
 
 
-def _body(cases, c: Container) -> None:
+def _body(cases: CaseRun, c: Container) -> None:
     if not cases.tools:
         raise CaseFailed(
             "host_packages built no homelab-tools, so the container has no sops"
@@ -226,7 +237,7 @@ def _body(cases, c: Container) -> None:
     expect(c.read(OUTPUT) == want, "a failed decrypt changed the output")
 
 
-def run(cases) -> None:
+def run(cases: CaseRun) -> None:
     """Boot a container, run the case, and record the verdict on `cases`."""
     c = cases.boot("sealed")
     if c is None:

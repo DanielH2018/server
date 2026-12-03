@@ -18,17 +18,22 @@ tile with it.
 with the filter's name, before any apply.
 """
 
+from collections.abc import Mapping, Sequence
+from typing import Any
+
 HOMEPAGE_APP = "homepage"
 
 
-def _entry(containers_list, name):
+def _entry(
+    containers_list: Sequence[Mapping[str, Any]] | None, name: str
+) -> Mapping[str, Any]:
     for entry in containers_list or []:
         if entry["name"] == name:
             return entry
     raise ValueError(f"no containers_list entry is named {name!r}")
 
 
-def netpol_callers(entry):
+def netpol_callers(entry: Mapping[str, Any]) -> list[str]:
     """The `app` labels an entry's caller fence admits.
 
     That is the entry's `netpol_from`, plus `homepage` when the entry sets `homepage_widget`.
@@ -41,7 +46,9 @@ def netpol_callers(entry):
     return callers
 
 
-def netpol_caller_fences(containers_list):
+def netpol_caller_fences(
+    containers_list: Sequence[Mapping[str, Any]] | None,
+) -> list[dict[str, Any]]:
     """The caller fences netpol-baseline renders, each `{app, port, callers}`, in list order.
 
     First one fence per entry with any `netpol_callers`, unless the entry sets
@@ -70,7 +77,9 @@ def netpol_caller_fences(containers_list):
     return fences
 
 
-def homepage_widget_url(containers_list, name, namespace):
+def homepage_widget_url(
+    containers_list: Sequence[Mapping[str, Any]] | None, name: str, namespace: str
+) -> str:
     """`http://<name>.<namespace>.svc.cluster.local:<port>` for entry `name`'s Service.
 
     Raises ValueError when no entry is named `name`, when it has no `port`, or when it does
@@ -90,7 +99,13 @@ def homepage_widget_url(containers_list, name, namespace):
     return f"http://{name}.{namespace}.svc.cluster.local:{int(entry['port'])}"
 
 
-def homepage_href(containers_list, name, domain, path="/", lan=False):
+def homepage_href(
+    containers_list: Sequence[Mapping[str, Any]] | None,
+    name: str,
+    domain: str,
+    path: str = "/",
+    lan: bool = False,
+) -> str:
     """`https://<hostname>[.local].<domain><path>` for entry `name`'s route.
 
     `lan=True` names the `.local.` host, for a route that matches no public name (longhorn,

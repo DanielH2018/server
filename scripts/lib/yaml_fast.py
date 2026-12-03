@@ -29,9 +29,11 @@ the cluster-side modules under `k8s/roles/*/files/` cannot import this and still
 call `yaml.safe_load`. They are not a CI cost and are deliberately left alone.
 """
 
-from typing import TYPE_CHECKING
+from typing import IO, TYPE_CHECKING
 
 import yaml
+
+from lib.json_types import JsonValue
 
 # The getattr falls back silently to SafeLoader without libyaml; a test asserts the C loader is
 # selected.
@@ -48,7 +50,7 @@ class UnparsableYaml(yaml.YAMLError, ValueError):
     """
 
 
-def parse_yaml(text: str):
+def parse_yaml(text: str) -> JsonValue:
     """`safe_load`, with every way a text can fail to load raised as one exception.
 
     Returns:
@@ -66,11 +68,12 @@ def parse_yaml(text: str):
         raise UnparsableYaml(str(exc)) from exc
 
 
-def safe_load(stream):
+# TODO: https://github.com/DanielH2018/server/issues/10951 - return JsonValue once callers narrow.
+def safe_load(stream: str | bytes | IO[str] | IO[bytes]):  # noqa: ANN201
     """`yaml.safe_load`, parsed by libyaml. Same schema, same exceptions."""
     return yaml.load(stream, Loader=Loader)
 
 
-def safe_load_all(stream):
+def safe_load_all(stream: str | bytes | IO[str] | IO[bytes]):  # noqa: ANN201
     """`yaml.safe_load_all`, parsed by libyaml. Lazy, exactly as the original is."""
     return yaml.load_all(stream, Loader=Loader)

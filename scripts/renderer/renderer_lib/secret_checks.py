@@ -238,7 +238,7 @@ def output_members(render: PlaceholderRender, known_keys: Iterable[str]) -> list
 
     def require(
         rule: str, directory: str, site: str, holds: Callable[[str], bool], what: str
-    ):
+    ) -> None:
         if directory not in rendered:
             return
         doc = _document(render, directory, site)
@@ -348,7 +348,13 @@ def rule5(
     return result
 
 
-def _rule5_violation(path: Path, name: str, form: str, root: Path, tag=template_tag):
+def _rule5_violation(
+    path: Path,
+    name: str,
+    form: str,
+    root: Path,
+    tag: Callable[[Path], str] = template_tag,
+) -> Violation:
     rel = path.relative_to(root).as_posix()
     return Violation(NO_SECRET_EXPRESSION, tag(path), rel, form, name)
 

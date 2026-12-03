@@ -7,6 +7,8 @@ holding a Service's published port fences no traffic. Pure functions over parsed
 this module reads no files and imports nothing from the repo.
 """
 
+from collections.abc import Iterable
+
 __all__ = [
     "HTTPS_ENTRYPOINT",
     "https_route_without_tls",
@@ -50,7 +52,7 @@ def https_route_without_tls(doc: dict) -> str | None:
     )
 
 
-def workload_container_ports(docs) -> dict[tuple, set[int]]:
+def workload_container_ports(docs: Iterable[object]) -> dict[tuple, set[int]]:
     """Pod-label-set -> the container ports its workloads actually listen on.
 
     Keyed by the frozen label set on `spec.template.metadata.labels`, which is what a
@@ -97,7 +99,7 @@ def _selected_ports(
     return matched
 
 
-def service_port_translations(docs) -> dict[int, set[int]]:
+def service_port_translations(docs: Iterable[object]) -> dict[int, set[int]]:
     """Service port -> the targetPorts it forwards to, for every Service that translates.
 
     Only ports where `port` and `targetPort` differ are recorded. A Service that maps 1:1

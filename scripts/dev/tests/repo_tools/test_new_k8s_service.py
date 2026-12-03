@@ -26,7 +26,7 @@ from lib.inventory_lists import K8S_HOST
 from lib.render_guard import StubUndefined
 from lib.guard_jinja_env import register_ansible_filters
 from lib.k8s_context import resolve_vars
-from lib.k8s_yaml import make_lookup
+from lib.k8s_yaml import install_lookup
 from lib.render_guard import BASE_CONTEXT, render_or_error
 from lib.repo_paths import K8S_ROLES
 
@@ -71,7 +71,7 @@ def _render(tmp_path, text: str, name: str, port: int, defaults=None) -> list[di
     ctx.update(defaults or {})
     (tmp_path / "generated.yaml.j2").write_text(text)
     env = template_env(tmp_path, undefined_cls=StubUndefined)
-    env.globals["lookup"] = make_lookup(ctx)
+    install_lookup(env, ctx)
     register_ansible_filters(env)
     rendered, err = render_or_error(env, "generated.yaml.j2", ctx)
     assert rendered is not None, f"generated template failed to render: {err}"

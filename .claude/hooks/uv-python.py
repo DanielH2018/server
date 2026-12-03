@@ -82,7 +82,7 @@ _HEREDOC_OPENER = re.compile(r"^-?[ \t]*[^ \t\n;&|<>()]")
 _DELIMITER_END = frozenset(";&|<>()")
 
 
-def _parse_heredoc_delimiter(cmd, i):
+def _parse_heredoc_delimiter(cmd: str, i: int) -> tuple[int, str, bool] | None:
     r"""Read the delimiter word of the heredoc whose `<<` starts at `i`.
 
     `<<EOF`, `<< EOF`, `<<'EOF'`, `<<"EOF"` and `<<\EOF` all name the same delimiter EOF — the
@@ -128,7 +128,9 @@ def _parse_heredoc_delimiter(cmd, i):
     return j - 1, delimiter, strips_tabs
 
 
-def _skip_heredoc_body(cmd, i, delimiter, strips_tabs, starts):
+def _skip_heredoc_body(
+    cmd: str, i: int, delimiter: str, strips_tabs: bool, starts: list[int]
+) -> int | None:
     """Jump from the newline that opens a heredoc body to just past its terminator line.
 
     The body itself contributes no command start; the position after the terminator does. A
@@ -151,7 +153,7 @@ def _skip_heredoc_body(cmd, i, delimiter, strips_tabs, starts):
     return None
 
 
-def command_starts(cmd):
+def command_starts(cmd: str) -> list[int] | None:
     """The offsets a command starts at, or None when the text cannot be read as shell.
 
     Position 0, plus every position just past a `;`, `&`, `|` or newline that the shell would
@@ -224,7 +226,7 @@ def command_starts(cmd):
     return starts
 
 
-def rewrite_command(cmd):
+def rewrite_command(cmd: str) -> str | None:
     """`cmd` with `uv run` spliced in front of every program that needs it, or None.
 
     None means "leave the command alone", which covers both a command that needs nothing and
@@ -246,6 +248,6 @@ def rewrite_command(cmd):
     return updated if updated != cmd else None
 
 
-def rewrite(call: BashCall):
+def rewrite(call: BashCall) -> str | None:
     """The rewritten command of `call`, or None to leave the call as typed."""
     return rewrite_command(call.command)

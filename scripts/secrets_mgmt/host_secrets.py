@@ -44,7 +44,7 @@ from lib import yaml_fast
 from lib.cli_help import ArgumentParser
 from lib.exit_codes import FAILED, OK
 from lib.repo_paths import REPO
-from secrets_mgmt.cluster_vars import SopsFailed, decrypt, encrypt
+from secrets_mgmt.cluster_vars import Run, SopsFailed, decrypt, encrypt
 from secrets_mgmt.cluster_vars_check import Tree
 from secrets_mgmt.git_dates import SECRETS_GIT_PATH, ciphertext_rotation_commits
 from secrets_mgmt.rotation_tools import RotationTools
@@ -194,7 +194,7 @@ def check(root: Path, tools: RotationTools) -> list[str]:
     return problems
 
 
-def sync(root: Path, host: str, run=subprocess.run) -> int:
+def sync(root: Path, host: str, run: Run = subprocess.run) -> int:
     """Rewrite `host`'s file from `secrets.yml`; returns an exit code. Operator-only.
 
     The plaintext reaches `sops` on stdin and never an argv or a file. A failure leaves the
@@ -240,7 +240,10 @@ def sync(root: Path, host: str, run=subprocess.run) -> int:
 
 
 def main(
-    argv: list[str] | None = None, root: Path = REPO, tools=None, run=subprocess.run
+    argv: list[str] | None = None,
+    root: Path = REPO,
+    tools: RotationTools | None = None,
+    run: Run = subprocess.run,
 ) -> int:
     """Parse `argv`, run the mode, and return its exit code."""
     parser = ArgumentParser(description=(__doc__ or "").partition("\n")[0])

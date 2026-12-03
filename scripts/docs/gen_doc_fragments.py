@@ -57,6 +57,8 @@ Usage::
 import re
 from collections import Counter
 from collections.abc import Callable
+
+from lib.json_types import as_object
 from pathlib import Path as _Path
 
 from dev.k8s_autodeploy_counts import autodeploy_stances
@@ -278,7 +280,7 @@ def _lan() -> tuple[str, list[str]]:
 
 def _secrets() -> tuple[str, list[str]]:
     return render_secret_tiers(
-        module_constant(SECRET_ROTATION, "TIER_DAYS"),
+        as_object(module_constant(SECRET_ROTATION, "TIER_DAYS"), "TIER_DAYS"),
         Counter(e.tier for e in load_registry(SECRET_REGISTRY).entries.values()),
     ), ["scripts/secrets_mgmt/secret_rotation.py", "secrets/secret_rotation.yml"]
 

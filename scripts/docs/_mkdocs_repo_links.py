@@ -44,7 +44,13 @@ import html
 import os
 import re
 from pathlib import Path
-from typing import Any
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from mkdocs.config.defaults import MkDocsConfig
+    from mkdocs.structure.files import Files
+    from mkdocs.structure.pages import Page
 
 SCRIPTS_PAGE = "reference/scripts.md"
 
@@ -157,7 +163,7 @@ def add_script_anchors(page_html: str, paths: set[str]) -> str:
     return _SCRIPT_CELL.sub(substitute, page_html)
 
 
-def link_paths(page_html: str, resolve) -> str:
+def link_paths(page_html: str, resolve: Callable[[str], str | None]) -> str:
     """Wrap every resolvable code span outside a protected region in a link.
 
     `resolve` takes the span's text and returns an href, or None to leave it alone.
@@ -185,11 +191,11 @@ def link_paths(page_html: str, resolve) -> str:
 _state: dict[str, Any] = {}
 
 
-def on_files(files, config):
+def on_files(files: Files, config: MkDocsConfig) -> Files:
     """Build the path index once per build, from the file set mkdocs is about to render."""
     scripts_page = files.get_file_from_path(SCRIPTS_PAGE)
     paths: set[str] = set()
-    if scripts_page is not None:
+    if scripts_page is not None and scripts_page.abs_src_path is not None:
         paths = script_paths(
             Path(scripts_page.abs_src_path).read_text(encoding="utf-8")
         )
@@ -201,7 +207,7 @@ def on_files(files, config):
     return files
 
 
-def on_page_content(page_html, page, files, **_kwargs):
+def on_page_content(page_html: str, page: Page, files: Files, **_kwargs: object) -> str:
     """Rewrite bare repo-path mentions in `page_html` into links, using the `on_files` index."""
     from mkdocs.utils import get_relative_url
 

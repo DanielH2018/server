@@ -38,6 +38,7 @@ from renderer.renderer_lib.jinja_uses import (
     DYNAMIC_LOOKUP,
     MACRO_ARGUMENT,
     Alias,
+    Ancestors,
     Embed,
     Policy,
     TemplateScan,
@@ -50,7 +51,7 @@ from renderer.renderer_lib.jinja_uses import (
     vars_lookup,
 )
 
-_BINDING_TERMINALS = {
+_BINDING_TERMINALS: dict[type[nodes.Node], str] = {
     nodes.Assign: "set binding",
     nodes.For: "loop binding",
     nodes.With: "with binding",
@@ -161,7 +162,16 @@ def _literal_container(expr: nodes.Node | None) -> bool:
 class _Walk:
     """One pass over one template, with its scopes, judging every use and learning `Facts`."""
 
-    def __init__(self, path, tree, keys, policy, non_secret, facts, resolve):
+    def __init__(
+        self,
+        path: Path,
+        tree: nodes.Template,
+        keys: frozenset[str],
+        policy: Policy,
+        non_secret: frozenset[str],
+        facts: Facts,
+        resolve: Callable[[Path, str], Path | None],
+    ) -> None:
         self.path, self.keys, self.policy = path, keys, policy
         self.non_secret, self.facts = non_secret, facts
         self.macros = macro_names(tree)
@@ -182,7 +192,9 @@ class _Walk:
 
     # -- names and uses ------------------------------------------------------------------
 
-    def lookup(self, name: str, scopes=None) -> Binding | None:
+    def lookup(
+        self, name: str, scopes: list[dict[str, Binding | None]] | None = None
+    ) -> Binding | None:
         for scope in reversed(self.scopes if scopes is None else scopes):
             if name in scope:
                 return scope[name]
@@ -195,7 +207,13 @@ class _Walk:
             return self.imports[node.name]
         return (self.path, node.name) if node.name in self.local else None
 
-    def use(self, flow: Flow, node, ancestors, alias: Alias | None = None) -> None:
+    def use(
+        self,
+        flow: Flow,
+        node: nodes.Node,
+        ancestors: Ancestors,
+        alias: Alias | None = None,
+    ) -> None:
         used = judge(flow.key, ancestors, self.macros, self.policy, flow.dynamic, alias)
         self.found.uses.append(used)
         if not flow.dynamic:
@@ -209,12 +227,14 @@ class _Walk:
             table = self.facts.carries if kind == "macro" else self.facts.callers
             table[ref] = table.get(ref, frozenset()) | {flow}
 
-    def use_alias(self, binding: Binding, node, ancestors, form: str) -> None:
+    def use_alias(
+        self, binding: Binding, node: nodes.Node, ancestors: Ancestors, form: str
+    ) -> None:
         alias = Alias(form, binding.container, binding.listed)
         for flow in sorted(binding.flows):
             self.use(flow, node, ancestors, alias)
 
-    def name_use(self, name: str, node, ancestors) -> None:
+    def name_use(self, name: str, node: nodes.Node, ancestors: Ancestors) -> None:
         if name in self.keys:
             self.found.names_key = True
             self.use(Flow(name, False), node, ancestors)
@@ -250,14 +270,21 @@ class _Walk:
         }
         handlers.get(type(node), self.children)(node, ancestors)
 
-    def children(self, node: nodes.Node, ancestors: list, fields=None) -> None:
+    def children(
+        self,
+        node: nodes.Node,
+        ancestors: Ancestors,
+        fields: Sequence[str] | None = None,
+    ) -> None:
         for fname in node.fields if fields is None else fields:
             value = getattr(node, fname)
             for child in value if isinstance(value, list) else [value]:
                 if isinstance(child, nodes.Node):
                     self.visit(child, [*ancestors, (node, fname)])
 
-    def lookup_use(self, node, argument, ancestors) -> None:
+    def lookup_use(
+        self, node: nodes.Node, argument: nodes.Expr, ancestors: Ancestors
+    ) -> None:
         if isinstance(argument, nodes.Const):
             self.name_use(argument.value, node, ancestors)
             return
@@ -282,7 +309,13 @@ class _Walk:
         if ref is not None:
             self.learn_params(node, ancestors, ref, self.records[start:])
 
-    def learn_params(self, call, ancestors, ref: MacroRef, records) -> None:
+    def learn_params(
+        self,
+        call: nodes.Call,
+        ancestors: Ancestors,
+        ref: MacroRef,
+        records: Sequence[_Record],
+    ) -> None:
         """Record the binding each argument slot of `call` gives the macro's parameter."""
         depth = len(ancestors)
         for r in records:
@@ -330,7 +363,14 @@ class _Walk:
             return binding is not None and binding.container
         return False
 
-    def bound(self, records, node, ancestors, fname, split) -> dict[str, Binding]:
+    def bound(
+        self,
+        records: Sequence[_Record],
+        node: nodes.Node,
+        ancestors: Ancestors,
+        fname: str,
+        split: Callable[[list[nodes.Node]], list[tuple[str, bool]]],
+    ) -> dict[str, Binding]:
         """The binding each name gets from the records that reached `node`'s `fname`.
 
         `split(chain)` maps one record's chain of nodes, from the field's expression down to
@@ -348,13 +388,20 @@ class _Walk:
                 out[name] = Binding(frozenset({r.flow}), container).merge(out.get(name))
         return out
 
-    def bind(self, names: list[str], bound: dict[str, Binding], scope=None) -> None:
+    def bind(
+        self,
+        names: list[str],
+        bound: dict[str, Binding],
+        scope: dict[str, Binding | None] | None = None,
+    ) -> None:
         scope = self.scopes[-1] if scope is None else scope
         for name in names:
             scope[name] = bound.get(name)
             self.found.bindings.append((name, name in bound))
 
-    def unpack(self, target, expr, chain_rest) -> list[tuple[str, bool]]:
+    def unpack(
+        self, target: nodes.Node, expr: nodes.Node, chain_rest: Sequence[nodes.Node]
+    ) -> list[tuple[str, bool]]:
         """`(name, container)` for each name `target` takes from `expr`."""
         names = _names(target)
         if isinstance(target, nodes.Name):
@@ -398,7 +445,7 @@ class _Walk:
         start = len(self.records)
         self.visit(node.iter, [*ancestors, (node, "iter")])
 
-        def split(chain):
+        def split(chain: list[nodes.Node]) -> list[tuple[str, bool]]:
             # Over a literal list, a target takes the shape of the element it takes.
             i = 0
             while isinstance(chain[i], nodes.Add | nodes.CondExpr) and i + 1 < len(
@@ -421,7 +468,7 @@ class _Walk:
         start = len(self.records)
         self.children(node, ancestors, ("values",))
 
-        def split(chain):
+        def split(chain: list[nodes.Node]) -> list[tuple[str, bool]]:
             i = _index(node.values, chain[0])
             if i is None:
                 return []
