@@ -2,7 +2,9 @@
 at every start, not in a trigger `for:`, which a restart cancels for good."""
 
 import re
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import yaml
@@ -16,12 +18,13 @@ WATCHED = {
 }
 
 
-def _triggers() -> dict[str, dict]:
+def _alert() -> dict:
     automations = yaml.safe_load((FILES / "automations" / "alerts.yaml").read_text())
-    alert = next(
-        a for a in automations if a.get("id") == "bedroom_sensor_offline_alert"
-    )
-    return {t["id"]: t for t in alert["trigger"]}
+    return next(a for a in automations if a.get("id") == "bedroom_sensor_offline_alert")
+
+
+def _triggers() -> dict[str, dict]:
+    return {t["id"]: t for t in _alert()["trigger"]}
 
 
 def _detectors() -> dict[str, dict]:
@@ -73,3 +76,24 @@ def test_a_detector_is_on_only_while_its_device_is_unavailable(source_state, off
     detectors = _detectors()
     for entity in _triggers()["offline"]["entity_id"]:
         assert _is_on(detectors[entity], source_state) is offline
+
+
+@pytest.mark.parametrize("minutes_on", [2, 30])
+def test_every_recovery_edge_sends_a_recovery_push(minutes_on):
+    recovery = next(s for s in _alert()["action"] if "choose" in s)["default"][0]
+    turned_on = datetime(2026, 11, 29, 19, 33, tzinfo=UTC)
+    trigger = SimpleNamespace(
+        id="recovery",
+        from_state=SimpleNamespace(state="on", last_changed=turned_on),
+        to_state=SimpleNamespace(
+            state="off", last_changed=turned_on + timedelta(minutes=minutes_on)
+        ),
+    )
+    gate = recovery.get("if", "{{ true }}")
+    rendered = render_template(
+        gate, trigger=trigger, as_timestamp=lambda dt: dt.timestamp()
+    )
+    assert rendered == "True"
+    notify = recovery["then"][0] if "if" in recovery else recovery
+    assert notify["service"] == "script.bedroom_notify"
+    assert notify["data"]["recovery"] is True
