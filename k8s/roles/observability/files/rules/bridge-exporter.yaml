@@ -402,9 +402,7 @@ groups:
             indexer.
             Its DOWN line: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN prowlarr_indexers '`.
       - alert: JanitorrErrorsFound
-        expr: |
-          homelab_check_success{job="monitor-bridge", check="janitorr"} == 0
-          unless on() (up{job="node"} == 0)
+        expr: homelab_check_success{job="monitor-bridge", check="janitorr"} == 0
         labels:
           severity: warning
           service: janitorr
