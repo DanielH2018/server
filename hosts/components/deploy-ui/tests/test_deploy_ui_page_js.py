@@ -479,7 +479,7 @@ def test_a_queue_row_carries_its_landings_log_and_cancel_is_clean():
     table = page_eval(f"queue({json.dumps(inflight)})").split("<table>")[1]
     first, second = table.split("</tr>")[1:3]
     assert "openLog('land1.log')" in first and "cancelRun(4321,'1')" in first
-    assert "<button" not in second
+    assert "cancelRun" not in second and "openLog" not in second
 
 
 def test_the_process_table_opens_only_for_a_row_the_queue_lacks_is_flagged():

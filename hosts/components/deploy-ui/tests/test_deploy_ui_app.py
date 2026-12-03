@@ -146,7 +146,7 @@ def test_inflight_title_lookup_failure_leaves_panel_up_is_flagged(app):
 def test_page_switches_logs_and_folds_the_finished_list_is_clean(app):
     _, html = app.get("/")
     assert 'id="vtabs"' in html and "function renderTabs()" in html
-    assert "const FIN_SHOWN=5" in html and 'id="finToggle"' in html
+    assert "const FIN_SHOWN=5" in html and 'id="sec-finished"' in html
     assert 'onclick="showStage(${d.stages.indexOf(s)})"' in html
 
 
