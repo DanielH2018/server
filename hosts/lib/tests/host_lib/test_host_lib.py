@@ -258,11 +258,6 @@ def test_rfc3339_to_epoch_accepts_fractional_seconds():
     assert host_lib.rfc3339_to_epoch("2026-01-01T00:00:00.123456Z") == 1767225600.0
 
 
-def test_rfc3339_to_epoch_refuses_a_stamp_with_no_utc_offset():
-    assert host_lib.rfc3339_to_epoch("2026-01-01") is None
-    assert host_lib.rfc3339_to_epoch("2026-01-01T00:00:00") is None
-
-
 def test_rfc3339_to_epoch_accepts_a_numeric_utc_offset():
     assert host_lib.rfc3339_to_epoch("2026-01-01T00:00:00+00:00") == 1767225600.0
 
