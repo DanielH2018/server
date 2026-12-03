@@ -453,12 +453,8 @@ def test_a_cancel_asks_first_and_posts_only_on_a_yes_is_flagged():
 
 def test_a_write_answer_reads_as_words_not_a_status_and_json_is_clean():
     # fact: hosts/components/deploy-ui/CLAUDE.md#Writes
-    answers = "[said(202, '{}'), said(200, 'sent SIGTERM to 7'), said(409, 'busy')]"
-    assert page_eval(answers) == [
-        "landing started; its log is open below",
-        "sent SIGTERM to 7",
-        "refused (409): busy",
-    ]
+    answers = "[said(200, 'sent SIGTERM to 7'), said(409, 'busy')]"
+    assert page_eval(answers) == ["sent SIGTERM to 7", "refused (409): busy"]
 
 
 def _run(kind: str, pr: str, pid: int) -> dict:

@@ -2,9 +2,10 @@
 
 `deploy-ui.service`, `User={{ sys_user }}`, cwd the primary checkout. `homelab-daniel-box` ships
 it, with its in-flight panel. It serves the page
-and API `k8s/roles/deploy-ui/` routes to, and runs `land.sh` and
-`gh` exactly as the operator would from a terminal. It starts no deploy, because Flux applies
-every service. The page stays as the one browser view of landings in progress (operator
+and API `k8s/roles/deploy-ui/` routes to. It reads the landing queue with `land.sh --status`
+and the open PRs with `gh`. It starts no landing and no deploy: a landing starts from a
+terminal or a session, and Flux applies every service. Its one write to a landing is
+`cancel`. The page stays as the one browser view of landings in progress (operator
 ruling, 2026-11-06). It also starts and stops the game servers, through the scale-only
 `homelab-games` identity (ADR-0033).
 
@@ -412,9 +413,8 @@ selection:
 
 ## Writes
 
-Land spawns `land.sh` detached and logs to `~/.local/state/deploy-ui/`
-(`hosts/components/deploy-ui/tests/test_deploy_ui_app.py::test_land_spawns_land_sh_is_clean`).
-Land and cancel each emit one logfmt line via `logger -t deploy-ui`
+The page's writes are `cancel` and the game actions. A cancel emits one logfmt line via
+`logger -t deploy-ui`
 (`hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_writes.py:audit`). The page shows
 the hold as a gauge and gates no write on it: `land.sh` meets `DEPLOY_HOLD` on its own. A PR that bumps a forward-only pin
 is refused before it merges
@@ -425,18 +425,17 @@ The hold is cleared with `gh variable set DEPLOY_HOLD --body none`, never from t
 
 The page asks before it cancels a landing, naming the PR, as it does before a game action
 (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_cancel_asks_first_and_posts_only_on_a_yes_is_flagged`).
-It shows a write's answer in words: a started landing, the daemon's own sentence, or
+It shows a write's answer in words: the daemon's own sentence, or
 `refused (<status>): <reason>` in red
 (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_write_answer_reads_as_words_not_a_status_and_json_is_clean`).
 
-Log names carry a `mkstemp` suffix as well as the second-granular timestamp
-(`hosts/components/deploy-ui/tests/test_deploy_ui_writes.py::test_spawn_logged_never_takes_a_name_already_on_disk`). Two landings in
-one second used to name the same file, and the second open truncated a log the first process
-still held.
+**HISTORY —** until 2026-12-03 the *Open pull requests* table carried a `land` button, which
+ran `land.sh --pr <n> --since <sha>` detached. That form follows a PR someone already merged,
+so it could not land an open one, and the operator ruled to remove it.
 
 ## Landing logs
 
-The page shows any landing's log, not only one it started: a "log" button on each `land` row in
+The page shows any landing's log: a "log" button on each `land` row in
 flight, and on each row of *Recently finished landings*. The viewer parses the log into its
 `== arm` and `== <n>/<of>` stages and its `VERDICT:` line. `parse_landing` in
 `files/deploy_ui_lib/deploy_ui_reads.py` does the parsing, so the page only renders it, and a

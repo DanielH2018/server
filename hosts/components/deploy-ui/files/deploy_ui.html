@@ -76,9 +76,9 @@ const prLink=n=>`<a href="${PR_URL}${encodeURIComponent(n)}" target="_blank" rel
 const ago=t=>{const s=Math.max(0,Date.now()/1000-t);return s<90?`${Math.round(s)}s ago`:s<5400?`${Math.round(s/60)}m ago`:`${Math.round(s/3600)}h ago`;};
 let running=new Set();
 async function post(path,payload){const r=await fetch(path,{method:'POST',headers:H,body:JSON.stringify(payload)});const t=await r.text();
-  const m=document.getElementById('msg');m.textContent=said(r.status,t);m.className=r.status<300?'':'unavail';if(r.status===202){openLog(JSON.parse(t).log);}refresh();}
-// What a write answered, in words: a started landing, the daemon's own sentence, or its refusal.
-const said=(status,text)=>status===202?'landing started; its log is open below':status<300?text:`refused (${status}): ${text}`;
+  const m=document.getElementById('msg');m.textContent=said(r.status,t);m.className=r.status<300?'':'unavail';refresh();}
+// What a write answered, in words: the daemon's own sentence, or its refusal.
+const said=(status,text)=>status<300?text:`refused (${status}): ${text}`;
 // Cancelling sends SIGTERM to a landing, so it asks first and names the PR.
 function cancelRun(pid,pr){if(confirm(`cancel the landing of #${pr}?`))post('/api/cancel',{pid});}
 async function panel(id,path,render){const el=document.getElementById(id);try{const r=await fetch(path);const b=await r.json();
@@ -208,7 +208,7 @@ function changes(b){lastChanges=b;chgRead=true;document.getElementById('attentio
     +`<p class="mute">${rows.length} of ${b.changes.length} shown${hid?` · ${chg.finished?'':hid+' finished hidden '}<button class="link" onclick="setChg({finished:${!chg.finished}})">${chg.finished?'hide the '+hid+' finished':'show'}</button>`:''}${set?' <button class="link" onclick="clearChg()">clear filters and sort</button>':''}</p>`;
   return notes+bar+`<table><tr>${th('change','change')}${th('stage','stage')}<th>state</th>${th('in_state','in state')}<th>waits on</th><th>batch</th></tr>`+rows.map(c=>`<tr><td class="w">${c.pr?prLink(c.pr):'batch '+esc(c.batch.id)}${c.title?`<br><span class="mute">${esc(c.title)}</span>`:''}</td><td class="t">${esc(c.stage)}</td><td>${stateWord(c)}</td><td class="t">${c.in_state_s==null?'':dur(c.in_state_s)}</td><td data-l="waits on">${esc(c.waits_on)}</td><td data-l="batch">${c.batch?`${esc(c.batch.id)}<br><span class="mute">${esc(c.batch.host)}${c.batch.state?' · '+esc(c.batch.state):''}</span>`:''}</td></tr>`).join('')+'</table>';}
 function prs(b){if(!b.prs.length)return '<p class="mute">no open PRs</p>';
-  return '<table><tr><th>#</th><th>title</th><th>CI</th><th></th></tr>'+b.prs.map(p=>`<tr><td>${prLink(p.number)}</td><td class="w">${esc(p.title)}${p.draft?' <span class="mute">draft</span>':''}<br><span class="mute">${esc(p.branch)}</span></td><td data-l="CI">${p.ci}</td><td><button onclick="{const s=prompt('--since SHA (master before the merge)');if(s)post('/api/land',{pr:'${p.number}',since:s})}">land</button></td></tr>`).join('')+'</table>';}
+  return '<table><tr><th>#</th><th>title</th><th>CI</th></tr>'+b.prs.map(p=>`<tr><td>${prLink(p.number)}</td><td class="w">${esc(p.title)}${p.draft?' <span class="mute">draft</span>':''}<br><span class="mute">${esc(p.branch)}</span></td><td data-l="CI">${p.ci}</td></tr>`).join('')+'</table>';}
 
 // The landing viewer keeps its own state and its own 2-second poll, so the 10-second panel
 // refresh never redraws it, and it keeps showing a landing after its in-flight row is gone.
