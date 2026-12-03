@@ -18,6 +18,10 @@ A landing that holds the landing turn with landing code older than master's hand
 the same kind of checkout (`turn.HandOver`), so the turn's holder forms its batch with
 master's code. The child inherits the turn's locked descriptor, named in `TURN_FD_ENV`.
 
+The child landing is for the parent's own PR, so it takes no PR lock of its own. A parent that
+holds the PR lock over ssh passes the session's stdin pipe, named in `PR_LOCK_FD_ENV`, so the
+child reads whether that session ended before its merge (`pr_lock.keep`).
+
 Only the child writes the landing's ledger line, so it starts its ledger from its parent's,
 passed in `LEDGER_ENV`. Its line adds the parent's elapsed seconds to `wait_merge` and `total`,
 and its `turn_wait`, `serial_wait` and `yield_wait` start at the parent's. Its `t_start` stays
@@ -46,7 +50,7 @@ import tempfile
 from collections.abc import Callable, Generator
 from pathlib import Path
 from types import FrameType
-from typing import TYPE_CHECKING, Never
+from typing import TYPE_CHECKING, Never, Protocol
 
 from deploy_tools.land_lib.options import Options
 from lib.git import git as _git
@@ -59,6 +63,9 @@ BASE = "origin/master"
 LAND_SH = "scripts/deploy_tools/land.sh"
 # The landing turn's locked descriptor, which a child landing inherits (`turn._adopt`).
 TURN_FD_ENV = "LAND_TURN_FD"
+# The ssh session pipe that holds the parent's PR lock, which a child landing adopts
+# (`pr_lock.take`).
+PR_LOCK_FD_ENV = "LAND_PR_LOCK_FD"
 # The parent landing's elapsed seconds and waits, which the child's ledger starts from.
 LEDGER_ENV = "LAND_PARENT_LEDGER"
 # Set for the landing `land_fresh` runs, which refuses where its parent re-ran.
@@ -90,6 +97,13 @@ def child_argv(argv: list[str], since: str) -> list[str]:
     if since and not any(a == "--since" or a.startswith("--since=") for a in out):
         out += ["--since", since]
     return out
+
+
+class PrLock(Protocol):
+    """The parent's PR lock as a child landing inherits it: `pr_lock.Held`, which imports this."""
+
+    @property
+    def session(self) -> int | None: ...
 
 
 class GradeFresh(Exception):
@@ -178,6 +192,7 @@ def land_fresh(
     argv: list[str],
     turn_fd: int | None = None,
     parent: str = "",
+    pr_lock: PrLock | None = None,
     git: Callable[..., subprocess.CompletedProcess[str]] = _git,
     popen: Callable[..., subprocess.Popen] = subprocess.Popen,
     stop_wait_s: float = STOP_WAIT_S,
@@ -191,6 +206,8 @@ def land_fresh(
         caller closes its own copy once this returns.
       parent: the caller's `parent_ledger`, which the child's ledger starts from; "" for a
         caller with no ledger of its own.
+      pr_lock: the caller's PR lock; the child landing inherits its ssh session's pipe
+        (`Held.session`), and so reads whether the lock ended.
       stop_wait_s: how long a stopped landing waits for its child before killing it.
 
     Returns:
@@ -219,15 +236,19 @@ def land_fresh(
         print(
             f"land: landing from a fresh checkout of {BASE} at {path}", file=sys.stderr
         )
+        env = {**os.environ, CHILD_ENV: "1"}
+        fds = [lock_fd]
+        session = pr_lock.session if pr_lock else None
+        for fd, name in ((turn_fd, TURN_FD_ENV), (session, PR_LOCK_FD_ENV)):
+            if fd is not None:
+                fds.append(fd)
+                env[name] = str(fd)
         inherit: dict = {
-            "env": {**os.environ, CHILD_ENV: "1"},
-            "pass_fds": (lock_fd,),
+            "env": env,
+            "pass_fds": tuple(fds),
             # Its own process group, so `_stop_child` can kill the landing under `uv`.
             "start_new_session": True,
         }
-        if turn_fd is not None:
-            inherit["pass_fds"] = (lock_fd, turn_fd)
-            inherit["env"][TURN_FD_ENV] = str(turn_fd)
         if parent:
             inherit["env"][LEDGER_ENV] = parent
         with dies_on_a_signal():

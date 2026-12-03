@@ -16,7 +16,7 @@ import pytest
 
 from _land_fakes import PRIMARY, Fakes, annotations, build_tools
 from _land_turn_fakes import HEAD, MERGED, OPEN, START_VIEW
-from deploy_tools.land_lib import fresh, handoff
+from deploy_tools.land_lib import fresh, handoff, pr_lock
 from deploy_tools.land_lib.options import Options
 from lib import git_testing
 from lib.detach_fork import alive
@@ -77,6 +77,24 @@ def test_a_fresh_landing_handed_the_turn_inherits_its_descriptor(primary):
     [inherit] = seen
     assert 9 in inherit["pass_fds"]
     assert inherit["env"][fresh.TURN_FD_ENV] == "9"
+
+
+@dataclasses.dataclass(frozen=True)
+class _HeldOverSsh:
+    session: int | None
+
+
+def test_a_fresh_landing_inherits_its_parents_pr_lock_session(primary):
+    seen: list = []
+
+    def popen(argv, **inherit):
+        seen.append(inherit)
+        return _exits(0)
+
+    fresh.land_fresh(primary, ["--pr", "7"], pr_lock=_HeldOverSsh(11), popen=popen)
+    [inherit] = seen
+    assert 11 in inherit["pass_fds"]
+    assert inherit["env"][fresh.PR_LOCK_FD_ENV] == "11"
 
 
 def test_a_fresh_landing_is_told_its_parents_ledger(primary):
@@ -239,8 +257,8 @@ def test_land_hands_a_fresh_landing_to_the_checkout_and_annotates_nothing():
     tools, calls = build_tools(Fakes())
     handed: list = []
 
-    def fresh_landing(primary, argv):
-        handed.append(argv)
+    def fresh_landing(primary, argv, pr_lock):
+        handed.append((argv, pr_lock))
         return 75
 
     tools = dataclasses.replace(tools, fresh_landing=fresh_landing)
@@ -248,7 +266,9 @@ def test_land_hands_a_fresh_landing_to_the_checkout_and_annotates_nothing():
         ["--pr", "999", "--arm-merge", "--await-merge", "--fresh"], tools=tools
     )
     assert rc == 75
-    assert handed == [["--pr", "999", "--arm-merge", "--await-merge"]]
+    [(argv, lock)] = handed
+    assert argv == ["--pr", "999", "--arm-merge", "--await-merge"]
+    assert isinstance(lock, pr_lock.Held)
     assert not annotations(calls)
     assert not [c for c in calls if c[0] == "gh"]
 
