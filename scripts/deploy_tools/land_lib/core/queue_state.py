@@ -80,6 +80,10 @@ class Clears(Enum):
     LINE_EMPTIES = "line-empties"
 
 
+# The bars a landing waits out with the turn given back (`Landing.without_turn`).
+OUT_OF_TURN = frozenset({Clears.SERIAL_ENDS, Clears.LINE_EMPTIES})
+
+
 class Rule(Enum):
     """The rule that bars a merge."""
 
