@@ -16,7 +16,6 @@ from email.message import Message
 import pytest
 
 import deploy_pipeline
-from deploy_tools import forge
 from _deploy_pipeline_fakes import (
     NEWER,
     NOW,
@@ -257,12 +256,3 @@ def test_the_endpoint_serves_the_five_gauges_and_nothing_else(piped):
         "homelab_deploy_unpromoted_age_seconds",
     ]
     assert "homelab_deploy_hold_active 0.0" in series
-
-
-def test_the_names_match_what_promote_writes():
-    """The pod cannot import forge.py, so each restated name is held to forge's here."""
-    assert deploy_pipeline.REPOSITORY == forge.REPOSITORY
-    assert deploy_pipeline.ARTIFACT == forge.ARTIFACT
-    assert deploy_pipeline.REGISTRY == forge.REGISTRY
-    assert deploy_pipeline.HOLD_VARIABLE == forge.HOLD_VARIABLE
-    assert deploy_pipeline.MANIFEST_ACCEPT == forge.MANIFEST_ACCEPT

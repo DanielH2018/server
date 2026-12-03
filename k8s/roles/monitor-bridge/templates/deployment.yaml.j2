@@ -78,7 +78,7 @@ spec:
         - name: monitor-bridge-script
           projected:
             sources:
-{% for module in monitor_bridge_modules %}
+{% for module in monitor_bridge_modules + monitor_bridge_script_modules %}
               - configMap:
                   name: monitor-bridge-script-{{ module[:-3] | replace('/', '-') | replace('_', '-') }}
                   items:

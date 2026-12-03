@@ -11,7 +11,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from deploy_tools import forge
+from deploy_tools import forge, forge_state
 from deploy_tools.flux_host import FluxHost
 from lib.repo_paths import REPO
 from deploy_tools.promote_lib import reboot_window
@@ -169,7 +169,7 @@ def _prod_transport(prod: str, last_good: str, revision: str | None) -> FakeTran
     transport.tags["prod"] = digest_of(prod)
     transport.tags["last-good"] = digest_of(last_good)
     annotations = (
-        {} if revision is None else {promote_wait.REVISION_ANNOTATION: revision}
+        {} if revision is None else {forge_state.REVISION_ANNOTATION: revision}
     )
     transport.manifests["prod"] = {"annotations": annotations}
     return transport

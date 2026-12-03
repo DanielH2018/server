@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from deploy_tools import forge
+from deploy_tools import forge_state
 from deploy_tools import promote
 from _promote_fakes import World, digest_of
 
@@ -239,7 +240,7 @@ def _registry_requests_within_budget(world: World, examined: list[str]) -> bool:
     """One token request, the in-flight HEADs, one `prod` fetch, one `HEAD` per examined
     candidate, then the two bundle pulls `verify` reuses, T's and `prod`'s.
     """
-    repository = f"/v2/{forge.ARTIFACT}"
+    repository = f"/v2/{forge_state.ARTIFACT}"
     manifests = f"{repository}/manifests"
     expected = [
         ("GET", "/token"),
@@ -276,7 +277,7 @@ class _ListingRegistry(forge.Registry):
     def digest(self, reference):
         self._transport(
             "GET",
-            f"https://{forge.REGISTRY}/v2/{self.repository}/tags/list",
+            f"https://{forge_state.REGISTRY}/v2/{self.repository}/tags/list",
             {"Authorization": f"Bearer {self._token()}"},
         )
         return super().digest(reference)
