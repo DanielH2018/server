@@ -133,6 +133,31 @@ def test_a_fresh_checkouts_landing_reads_its_parents_lost_pr_lock_before_the_mer
     assert "merge" not in _names(calls)
 
 
+def test_a_fresh_checkouts_landing_takes_back_its_lock_under_its_detached_parents_log(
+    tmp_path, parent_pr_lock, monkeypatch
+):
+    log = tmp_path / "land.log"
+    parent_pr_lock.for_fork(log)  # stops the parent's heartbeat
+    assert parent_pr_lock.session is not None
+    monkeypatch.setenv(fresh.PR_LOCK_FD_ENV, str(os.dup(parent_pr_lock.session)))
+    monkeypatch.setenv(fresh.PR_LOCK_LOG_ENV, str(log))
+    child = pr_lock.take("999", "daniel-server", tmp_path, beat=0.1)
+    assert isinstance(child, pr_lock.Held)
+    deadline = time.monotonic() + 30
+    while not child.lost():
+        assert time.monotonic() < deadline, "the child never read the lock lost"
+        time.sleep(0.05)
+    try:
+        assert child.take_back() is None
+        monkeypatch.delenv(pr_lock.HELD_ENV)
+        later = pr_lock.take("999", "daniel-box", tmp_path)
+    finally:
+        child.release()
+    assert isinstance(later, pr_lock.Holder)
+    assert later.log == str(log)
+    assert f"`cc-wait land 999 --log {log}`" in later.refusal("999", "daniel-box")
+
+
 # The threads are the xdist worker's; `land.sh --detach` forks single-threaded. The ssh
 # session passes to the fork, so this process never waits for it to end.
 @pytest.mark.filterwarnings(

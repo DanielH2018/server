@@ -96,7 +96,9 @@ Three landings still end `refused` before the merge, with nothing merged:
   landing. A landing of the PR started anywhere else is still refused, `cause=landing-live`.
   When the stale landing holds the lock over ssh, the fresh checkout's landing inherits the
   session's stdin pipe (`LAND_PR_LOCK_FD`). Before its merge, it reads whether that session
-  ended and takes the lock again, as any landing does (`pr_lock.keep`).
+  ended and takes the lock again, as any landing does (`pr_lock.keep`). Under `--detach` it
+  also inherits the log's path (`LAND_PR_LOCK_LOG`), so the record it writes then names that
+  log, and a refused landing of the PR prints the `cc-wait land <n> --log <path>` command.
 - **The landing turn, the slots and the serial lock.** The comparison runs before the
   landing asks for the turn, stands in the line or takes a slot, so the stale landing holds
   none of them and loses no place. The fresh checkout's landing takes each as any landing
