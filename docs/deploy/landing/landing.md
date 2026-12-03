@@ -128,6 +128,8 @@ the slots.
 
 - A slot is a lock file in `/run/lock` on daniel-box, locked the way the turn is. A landing
   on daniel-server holds one over ssh. A landing that dies frees its slot.
+- Before each step past its merge, a landing reads whether the ssh session that held its slot
+  has ended. When it has, the landing waits for a slot again (`slots.held`).
   `lslocks | grep homelab-land-slot` on daniel-box lists the holders by pid.
 - The count drops to 1 while the core quota has fewer than 1500 calls left and resets more
   than 15 minutes away.
@@ -159,9 +161,13 @@ daniel-server holds it through an ssh session, so the rule covers both hosts and
   blocks no re-run. The lock file stays, holds the last landing's record and refuses
   nothing. /run/lock is a tmpfs, so a reboot removes it.
 - A landing that hands its grading or its turn to a fresh checkout (`land_lib/fresh.py`)
-  keeps the lock, and the checkout's landing takes none.
+  keeps the lock, and the checkout's landing takes none. That landing cannot read whether
+  the lock was lost ([#10915](https://github.com/DanielH2018/server/issues/10915)).
 - The lock is not a safety gate. A landing that cannot reach daniel-box or open the file
   goes on without it. A lock held over ssh ends when its ssh session does.
+- Just before its merge, a landing reads whether the ssh session that held its PR lock has
+  ended, and takes the lock again (`pr_lock.keep`). When another landing of the PR took the
+  lock in between, it ends `VERDICT: refused` with `cause=landing-live` and merges nothing.
 - Under `LAND_HANDOFF_UNIT` the lander unit's `land.sh` takes the lock, not the caller's.
   The caller reports the unit's `refused` as its own.
 - A refused start writes no annotation and no verdict record, because the live landing
@@ -504,6 +510,10 @@ jobs. Every landing that merges its PR directly takes the turn.
   reads whether that session has ended (`turn.SshLock.lost`). When it has, the holder gives
   the turn back and asks for it again instead of merging in a turn another landing may have
   taken. A batch member reads its holder's session, and a lost one ends the batch there.
+- The landing reads its serial lock the same way just before the merge. When the session
+  that held it has ended, the landing gives the lock up and polls again, so the merge rules
+  take the lock again or wait for the serial landing that took it. Before each step past the
+  merge, it takes a lost serial lock again while no other landing holds it.
 - The turn is not a safety gate. A landing that waits `merge_timeout` for it, or that cannot
   reach daniel-box, goes on without it, marks its draft ready and merges.
 - The wait for the turn counts as waited. The merge wait gets one `merge_timeout` after it,
