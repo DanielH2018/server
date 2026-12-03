@@ -17,8 +17,8 @@ Four transports carry the series, and each stays:
 2. monitor-bridge's `k8s/roles/monitor-bridge/files/verdict_export.py`, which serves one row per
    check-table entry on `deploy_pipeline.Exposition`'s listener and imports the series from here.
 3. Annotations on a ConfigMap, which kube-state-metrics exports as `kube_configmap_annotations`.
-   pi-peer-backup's `pull-pi-peers.sh` writes `homelab/check-verdict` that way, and the
-   `pod-producers` rules read the label rather than these series.
+   pi-peer-backup's `pull-pi-peers.sh` writes `homelab/check-verdict` that way, and the `pods`
+   rule group reads the label rather than these series.
 4. Host textfiles, which node-exporter's textfile collector reads. `hosts/lib/host_lib.py:
    write_check_textfile` and `hosts/components/check-lib/files/homelab-check-lib.sh` write
    them. Those ship to hosts that do not carry this module, so they restate the names and the
