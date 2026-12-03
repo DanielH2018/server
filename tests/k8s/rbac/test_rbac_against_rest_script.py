@@ -358,11 +358,11 @@ def test_the_failed_pod_reaper_role_without_delete_is_flagged(monkeypatch) -> No
     ]
 
 
-def test_the_addon_job_reaper_roles_grant_every_call_its_script_makes(
+def test_the_addons_reaper_roles_grant_every_call_its_script_makes(
     monkeypatch,
 ) -> None:
     """The kube-system CronJob's calls, against its own account's grants."""
-    env = _cronjob_env("addon-job-reaper")
+    env = _cronjob_env("failed-pod-reaper-addons")
     needs = rest_needs(_reaper_calls(monkeypatch, env))
     job_namespaces = env["REAPER_JOB_NAMESPACES"].split()
     namespaces = job_namespaces + env["REAPER_NAMESPACES"].split()
@@ -375,7 +375,7 @@ def test_the_addon_job_reaper_roles_grant_every_call_its_script_makes(
         (namespace, "", "pods", "delete", "helm-install-1")
         for namespace in job_namespaces
     }
-    granted = grants(_reaper_rbac(), "kube-system", "addon-job-reaper")
+    granted = grants(_reaper_rbac(), "kube-system", "failed-pod-reaper-addons")
     assert missing(needs, granted) == []
 
 

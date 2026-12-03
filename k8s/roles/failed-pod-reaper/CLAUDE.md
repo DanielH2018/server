@@ -1,7 +1,7 @@
 # failed-pod-reaper — deletes the Failed pods a reboot leaves beside their replacements
 
 Two CronJobs run `k8s/roles/failed-pod-reaper/files/failed_pod_reaper.py` every 15 minutes.
-`failed-pod-reaper` reaps the workload namespace, and `addon-job-reaper` reaps every other
+`failed-pod-reaper` reaps the workload namespace, and `failed-pod-reaper-addons` reaps every other
 namespace that runs a ReplicaSet. See repo-root `CLAUDE.md` for shared conventions.
 
 ## At a glance
@@ -35,7 +35,7 @@ namespace that runs a ReplicaSet. See repo-root `CLAUDE.md` for shared conventio
   grants `list` and `delete` on every pod there: RBAC cannot name pods it has not seen.
   Lowering the GC threshold instead was rejected, because PodGC also deletes the Job pods
   whose logs the health readers read.
-- **The `addon-job-reaper` CronJob reaps every other namespace that runs a ReplicaSet, and
+- **The `failed-pod-reaper-addons` CronJob reaps every other namespace that runs a ReplicaSet, and
   deletes every Failed Job pod in `kube-system` and `longhorn-system`** (#6460). It runs the
   same script from `kube-system`. `failed_pod_reaper_tombstone_namespaces` lists the
   namespaces it reaps for tombstones only, and
@@ -49,7 +49,7 @@ namespace that runs a ReplicaSet. See repo-root `CLAUDE.md` for shared conventio
   takes the failed pods of the one rendered CronJob in those namespaces, `longhorn-reconcile`;
   its `failedJobsHistoryLimit` keeps the failed Jobs, and Loki keeps their output. Each listed
   namespace in either list gets a Role and a RoleBinding to the
-  `addon-job-reaper` ServiceAccount in `kube-system`. That grant reaches every pod in those
+  `failed-pod-reaper-addons` ServiceAccount in `kube-system`. That grant reaches every pod in those
   namespaces, so it has its own account in `kube-system`: a pod in `homelab` cannot run as it,
   and the `homelab` reaper's account holds no grant outside `homelab`. `system-upgrade` is not
   listed: the SUC controller's `SYSTEM_UPGRADE_JOB_TTL_SECONDS_AFTER_FINISH` of 900 ages its

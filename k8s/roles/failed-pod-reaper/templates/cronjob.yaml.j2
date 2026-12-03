@@ -10,7 +10,7 @@
   kube-system, because those pods are there and a Role grants only in its own namespace. The namespace baseline fences ingress only, and the job takes no connection, so
   it needs no `netpol_from` grant.
 
-  `addon-job-reaper`, in kube-system, deletes the same tombstones in every namespace the two
+  `failed-pod-reaper-addons`, in kube-system, deletes the same tombstones in every namespace the two
   lists `failed_pod_reaper_job_namespaces` and
   `failed_pod_reaper_tombstone_namespaces` name, and the Failed Job pods in the first.
   # DECIDED: the add-on sweep runs as its own ServiceAccount in kube-system, not as the
@@ -102,4 +102,4 @@ spec:
                 name: {{ name }}
 {% endmacro %}
 {{ reaper('failed-pod-reaper', k8s_namespace, {'REAPER_NAMESPACES': k8s_namespace}, {'netpol-baseline': 'enforced'}) }}
-{{ reaper('addon-job-reaper', 'kube-system', {'REAPER_NAMESPACES': failed_pod_reaper_tombstone_namespaces | join(' '), 'REAPER_JOB_NAMESPACES': failed_pod_reaper_job_namespaces | join(' ')}) }}
+{{ reaper('failed-pod-reaper-addons', 'kube-system', {'REAPER_NAMESPACES': failed_pod_reaper_tombstone_namespaces | join(' '), 'REAPER_JOB_NAMESPACES': failed_pod_reaper_job_namespaces | join(' ')}) }}

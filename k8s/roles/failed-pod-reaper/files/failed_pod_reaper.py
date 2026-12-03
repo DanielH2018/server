@@ -18,7 +18,7 @@ once the plugin is back, but nothing deletes the rejected pod: the kube-controll
 it as Down.
 
 The `failed-pod-reaper` CronJob runs this in the workload namespace, and the
-`addon-job-reaper` CronJob runs it in kube-system against the other namespaces. A pod is a
+`failed-pod-reaper-addons` CronJob runs it in kube-system against the other namespaces. A pod is a
 tombstone, and is deleted in every namespace this reaps, only when all three hold:
 
 - its phase is `Failed`;

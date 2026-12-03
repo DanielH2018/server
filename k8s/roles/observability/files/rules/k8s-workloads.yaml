@@ -240,7 +240,7 @@ groups:
             {{ $labels.namespace }}/{{ $labels.pod }}: a Failed ReplicaSet pod was not reaped.
           description: >-
             {{ $labels.pod }} has been Failed for an hour beside its replacement. The
-            failed-pod-reaper and addon-job-reaper CronJobs delete such pods every 15
+            failed-pod-reaper and failed-pod-reaper-addons CronJobs delete such pods every 15
             minutes: read their last run, and check that their namespace lists name
             {{ $labels.namespace }}.
       # Per-workload rules are silent over an empty vector, so these page the input; 5 is a sanity

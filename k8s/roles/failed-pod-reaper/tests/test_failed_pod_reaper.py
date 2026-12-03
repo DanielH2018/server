@@ -163,7 +163,7 @@ def test_a_refused_namespace_fails_the_run_but_the_others_are_still_reaped(capsy
     assert "listing Failed pods answered HTTP 403: forbidden" in capsys.readouterr().err
 
 
-def test_the_addon_job_reaper_lists_only_the_addon_namespaces():
+def test_the_addons_reaper_lists_only_the_addon_namespaces():
     api = PerNamespaceApi({"kube-system": [pod("helm-install-1", owner="Job")]})
     env = {"REAPER_JOB_NAMESPACES": "kube-system longhorn-system"}
     assert failed_pod_reaper.main([], env, api) == 0

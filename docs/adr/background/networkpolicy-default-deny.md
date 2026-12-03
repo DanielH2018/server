@@ -283,7 +283,8 @@ mount — so no sibling policy gains a podSelector for it.
 **failed-pod-reaper** (2026-10-29, then under dri-device-plugin) joins for one pod, the
 `failed-pod-reaper` CronJob it runs in `homelab` (#6367). The job takes no connection at all,
 and its one outbound call goes to the API server, which is egress. The role's other CronJob,
-`addon-job-reaper`, sits in `kube-system`, which no baseline selects, so it carries no label.
+`failed-pod-reaper-addons`, sits in `kube-system`, which no baseline selects, so it carries no
+label.
 
 **Why observability moved from first to third.** It is small in pod count but dense in
 exactly the paths that are hardest — `loki:3100`, `tempo:3200`, `prometheus:9090` and
