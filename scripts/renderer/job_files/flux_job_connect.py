@@ -23,13 +23,11 @@ Typical usage example:
 import errno
 import time
 import urllib.error
-import urllib.request
 from collections.abc import Callable
 from http.client import HTTPResponse
-from urllib.request import Request
+from urllib.request import Request, urlopen
 
-# A Job script builds its request and names its response type from here: the census admits
-# neither `urllib.request` nor `http.client`.
+# A Job script's request and response types: the census admits no `urllib.request` import.
 __all__ = ["HTTPResponse", "Request", "open_url", "refused"]
 
 # How long a refused or timed-out connect keeps being retried, in seconds.
@@ -76,8 +74,7 @@ def open_url(
         clock: A monotonic clock; a test passes its own.
 
     Returns:
-        The response `urlopen` returns for an `http` or `https` URL, which the caller
-        closes.
+        The `http` or `https` response `urlopen` returns, which the caller closes.
 
     Raises:
         urllib.error.URLError: The connect was still refused or timing out after
@@ -89,7 +86,7 @@ def open_url(
     deadline = clock() + retry_seconds
     while True:
         try:
-            return urllib.request.urlopen(request, timeout=timeout)
+            return urlopen(request, timeout=timeout)
         except OSError as err:
             if not refused(err) or clock() >= deadline:
                 raise
