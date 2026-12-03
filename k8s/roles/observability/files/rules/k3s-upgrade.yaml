@@ -90,7 +90,8 @@ groups:
       # Three `unless` arms remove the planned starts:
       # - homelab-k3s-restart records last_success after k3s is back, within the unit's
       #   TimeoutStartSec of 420 s.
-      # - A boot starts k3s within 900 s; daniel-server reads about 10 s.
+      # - A boot starts k3s within 300 s: daniel-box's slowest start in 21 days read 126 s. A wider
+      #   window would hide a crash in the minutes after a boot.
       # - A SUC upgrade changes git_version, so a version absent an hour ago is an upgrade.
       # `for: 7m` outlasts the planned restart's lag: the unit's 300 s poll plus one 60 s node
       # scrape. An unplanned start still fires within 10 minutes, after one kubelet scrape and
@@ -107,7 +108,7 @@ groups:
             (
               max by (instance) (process_start_time_seconds{job="kubernetes-kubelet", instance="daniel-box"})
               - on (instance) max by (instance) (node_boot_time_seconds{job="node", instance="daniel-box"})
-            ) < 900
+            ) < 300
           unless on (instance)
             (
               max by (instance, git_version) (kubernetes_build_info{job="kubernetes-kubelet", instance="daniel-box"})

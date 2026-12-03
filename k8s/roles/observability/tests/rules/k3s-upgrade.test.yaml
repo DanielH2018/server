@@ -12,6 +12,7 @@
 #
 # K3sUnplannedRestart has a case that fires it for a start no planned cause explains, and one
 # silent case for each cause it excludes: a homelab-k3s-restart success, a boot and an upgrade.
+# A crash ten minutes after a boot still fires.
 rule_files:
   - ../../files/rules/k3s-upgrade.yaml
 evaluation_interval: 1m
@@ -307,6 +308,37 @@ tests:
       - eval_time: 100m
         alertname: K3sUnplannedRestart
         exp_alerts: []
+
+  # A boot at 90m starts k3s 40 seconds later, and k3s exits on its own at 100m10s. The boot
+  # explains the first start, not the second.
+  - interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="kubernetes-kubelet", instance="daniel-box"}'
+        values: '0x90 5440x9 6010x60'
+      - series: 'node_boot_time_seconds{job="node", instance="daniel-box", origin="daniel-box"}'
+        values: '0x90 5400x70'
+      - series: 'homelab_k3s_restart_last_success_timestamp_seconds{job="node", instance="daniel-box", host="daniel-box"}'
+        values: '0x160'
+      - series: 'kubernetes_build_info{job="kubernetes-kubelet", instance="daniel-box", git_version="v1.37.2+k3s1"}'
+        values: '1x160'
+    alert_rule_test:
+      - eval_time: 107m
+        alertname: K3sUnplannedRestart
+        exp_alerts: []
+      - eval_time: 108m
+        alertname: K3sUnplannedRestart
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: daniel-box
+              instance: daniel-box
+            exp_annotations:
+              summary: 'daniel-box: k3s restarted outside homelab-k3s-restart, a boot and an upgrade.'
+              description: >-
+                k3s.service on daniel-box started 7m 50s ago, and no homelab-k3s-restart run,
+                boot or upgrade explains it. Read `journalctl -u k3s -p warning` on daniel-box
+                for the exit.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k3sunplannedrestart
 
   # A SUC upgrade restarts k3s at 90.5m on a version that did not run an hour earlier.
   - interval: 1m
