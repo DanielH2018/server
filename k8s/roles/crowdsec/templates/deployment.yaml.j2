@@ -57,7 +57,7 @@ spec:
         # cscli writes the SQLite file directly, needing no LAPI; the config is the image's staging
         # copy because the entrypoint writes config.yaml only after initContainers run.
         # A re-run adds nothing (no `--force`), so a rotated password needs the registrations
-        # deleted first (docs/secret-rotation.md).
+        # deleted first (docs/deploy/secret-rotation.md).
         # An existing allowlist is the one tolerated failure; any other exits non-zero and holds the
         # pod.
         # The password reaches `cscli` in argv, readable by node root in `ps`; the entrypoint does
