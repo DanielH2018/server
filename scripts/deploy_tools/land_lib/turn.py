@@ -112,7 +112,7 @@ def _lock(path: str) -> int | None:
 
     The lock needs only a read-only descriptor, so a landing run by one user can lock a file
     that another user's landing created. It names nothing but `os` and `fcntl`, because
-    `_HOLD` runs this source on `TURN_HOST`.
+    `_HOLD` and `_POLL` run this source on `TURN_HOST`.
 
     Returns:
         The locked descriptor, or None while another landing holds the lock.

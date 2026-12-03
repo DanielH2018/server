@@ -69,7 +69,8 @@ def _op(directory: str, op: str, *args: str) -> str:
     """Run one operation on the line kept in `directory`.
 
     It names nothing but `os`, `time`, `FRESH_S` and `NO_HEAD`, and uses no syntax newer than
-    Python 3.10, because `over_ssh` runs this source under the turn host's own `python3`.
+    Python 3.10, because `over_ssh` and `turn._POLL` run this source under the turn host's
+    own `python3`.
 
     A place holds its head, then `@<ticket>` when its landing has a ticket, then the answer,
     if any.
