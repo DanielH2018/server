@@ -22,7 +22,7 @@
 # homepage_widget: adds homepage to the callers.
 containers_list:
   - name: crowdsec
-    no_backup_claims: [crowdsec-db]  # decisions re-derive from logs
+    no_backup_claims: {crowdsec-db: decisions re-derive from logs}
     hostname: "crowdsec-lapi"
     probe: false  # `ScrapeTargetDown` and the homelab_check_* gauges cover it
     port: 8080
@@ -394,8 +394,8 @@ containers_list:
 
   - name: code-server
     weekly_backup_claims: {code-server-workspace: 0}  # Sun
-    # Unread extension cache; the keepers are in code-server-workspace.
-    no_backup_claims: [code-server-config]
+    no_backup_claims:
+      code-server-config: an unread extension cache; the keepers are in code-server-workspace
     hostname: "code-server"
     port: 8443
     auth_tier: two_factor  # a shell as the repo user
@@ -455,7 +455,8 @@ containers_list:
     weekly_backup_claims: {pi-peer-backup-data: 6}  # Sat
   - name: scrutiny
     weekly_backup_claims: {scrutiny-web-config: 6}  # Sat
-    no_backup_claims: [scrutiny-influxdb-data]  # SMART TSDB; the daily collector runs rebuild it
+    no_backup_claims:
+      scrutiny-influxdb-data: SMART time series that the daily collector runs rebuild
     hostname: "scrutiny"
     probe: false  # blackbox-extra's /api/health target covers it
     port: 8080
@@ -504,7 +505,7 @@ containers_list:
     public_route: false
     port: 5030
     auth_tier: one_factor
-    no_backup_claims: [slskd-config]  # settings and transfer history; downloads live on media-data
+    no_backup_claims: {slskd-config: settings and transfer history; downloads live on media-data}
   - name: vaultwarden
     # Credentials edited this week cannot be re-derived (ADR 0007).
     r2_backup_claims: [vaultwarden-data]
@@ -532,8 +533,9 @@ containers_list:
     auth_tier: one_factor
     weekly_backup_claims: {tft-assistant-keep: 3}  # Wed
   - name: vault-mcp
-    # The vault claim holds the decrypted vault; both rebuild from livesync's CouchDB.
-    no_backup_claims: [vault-mcp-vault, vault-mcp-db]
+    no_backup_claims:
+      vault-mcp-vault: the decrypted vault, which rebuilds from livesync's CouchDB
+      vault-mcp-db: rebuilds from livesync's CouchDB
     depends_on: [livesync]  # the pod reads livesync's Secret
     port: 8000
     hostname: "vault-mcp"

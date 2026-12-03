@@ -14,6 +14,8 @@ from deploy_tools.land_lib import line, land_status
 from deploy_tools.land_lib.core.landing_state import State
 from deploy_tools.land_lib.transitions import CHECKS, Transitions
 
+from lib.exit_codes import USAGE_ERROR
+
 import deploy_ui
 from deploy_ui_lib import deploy_ui_states as states
 
@@ -54,11 +56,13 @@ class StatusRun:
     Attributes:
         calls: how many `--status` reads ran.
         fails: an exit code to answer the read with instead, or 0.
+        stderr: what the read prints on stderr when it fails.
         ps: what `ps` prints.
     """
 
     def __init__(self, lock_dir) -> None:
         self.lock_dir, self.calls, self.fails, self.ps = lock_dir, 0, 0, ""
+        self.stderr = "no /proc/locks"
 
     def __call__(self, argv, **_kw) -> subprocess.CompletedProcess:
         if argv[0] == "ps":
@@ -69,7 +73,7 @@ class StatusRun:
             )
         self.calls += 1
         if self.fails:
-            return subprocess.CompletedProcess(argv, self.fails, "", "no /proc/locks")
+            return subprocess.CompletedProcess(argv, self.fails, "", self.stderr)
         found = land_status.read(self.lock_dir, "daniel-box", NOW)
         return subprocess.CompletedProcess(argv, 0, json.dumps(asdict(found)), "")
 
@@ -173,6 +177,28 @@ def test_a_failed_status_read_is_named_and_leaves_the_runs_up_is_flagged(app):
     assert [(r["pid"], r["kind"], r["pr"]) for r in got["runs"]] == [
         (4321, "land", "1543")
     ]
+
+
+USAGE = "usage: land.sh [-h] (--pr PR | --regate PR) [--since SINCE]\nland.sh: error: unrecognized arguments: --status"
+
+
+@pytest.mark.parametrize(
+    ("rc", "stderr", "lags"),
+    [
+        (USAGE_ERROR, USAGE, True),
+        (1, USAGE, False),
+        (USAGE_ERROR, "no /proc/locks", False),
+    ],
+)
+def test_a_checkout_without_the_status_verb_is_named_lagging_not_unavailable_is_flagged(
+    app, rc, stderr, lags
+):
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    app.run.fails, app.run.stderr = rc, stderr
+    got = _inflight(app)
+    assert ("homelab-checkout-sync" in got["landings_lagging"]) is lags
+    assert (got["landings_unavailable"] == "") is lags
+    assert (got["landings"], got["turn"]) == ([], None)
 
 
 def test_output_that_is_not_a_status_is_named_not_shown_empty_is_flagged():

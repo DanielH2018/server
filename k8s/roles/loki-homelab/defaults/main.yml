@@ -1,6 +1,6 @@
 ---
 # Pinned like the observability Loki (Renovate-tracked).
-loki_homelab_k8s_image: grafana/loki:3.7.9@sha256:0db216b630ae1f348a1584c67f3cead8b4c1fc839169a39501db664744158e28
+loki_homelab_k8s_image: grafana/loki:3.7.10@sha256:b43c257ccfc925d4a50b8717cac61a3b51df8c48d01847936057e5c4075a24a7
 # The cluster log shipper.
 loki_homelab_k8s_alloy_image: grafana/alloy:v1.20.1@sha256:2aa2099af76c0098d4af7a4d6e48f86cb66dc1a000222ad927a1c67c6542d13f
 
@@ -21,6 +21,7 @@ loki_homelab_storage_class: longhorn-nobackup
 k8s_claims:
   - name: "{{ loki_homelab_claim }}"
     storage_class: "{{ loki_homelab_storage_class }}"
+    no_backup_reason: bulky log history; losing it loses past cluster logs, not function
     size: "{{ loki_homelab_size }}"
 
 loki_homelab_retention: 744h

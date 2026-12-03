@@ -25,9 +25,13 @@ pihole_k8s_size: 2Gi
 k8s_claims:
   - name: "{{ pihole_k8s_claim }}"
     storage_class: "{{ pihole_k8s_storage_class }}"
+    no_backup_reason: >-
+      every byte is derivable: gravity from the declared adlists, config from env and templates
     size: "{{ pihole_k8s_size }}"
   - name: "{{ pihole_k8s_claim_2 }}"
     storage_class: "{{ pihole_k8s_storage_class }}"
+    no_backup_reason: >-
+      every byte is derivable: gravity from the declared adlists, config from env and templates
     size: "{{ pihole_k8s_size }}"
 
 # Unbound listens here because FTL owns :53 in the shared network namespace.

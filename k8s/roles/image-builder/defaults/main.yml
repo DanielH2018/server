@@ -1,7 +1,7 @@
 ---
 # BuildKit rather than kaniko (archived upstream); `-rootless` because the daemonful variant wants a
 # privileged pod.
-image_builder_k8s_image: moby/buildkit:v0.35.0-rootless@sha256:5987568f92dafbfb679879de59c1cd8d26597f5f6635c314e166164e2615870c
+image_builder_k8s_image: moby/buildkit:v0.35.1-rootless@sha256:7d02292556e66feea6d2d89b7ec143503b57e4f59a4efc6b7ece8547e4d3e5be
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 # Denylisted on purpose, not by denylist absence: this role renders a Job and a ConfigMap, no

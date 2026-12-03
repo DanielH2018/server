@@ -22,6 +22,64 @@ class Unavailable(Exception):
     """A read or write could not be answered; the page shows the reason in red."""
 
 
+class CheckoutLags(Unavailable):
+    """The primary checkout's code does not yet take the verb this daemon called.
+
+    The host package restarts the daemon on new code, and `homelab-checkout-sync` pulls the
+    code it calls on its own timer, so the two can be minutes apart.
+    """
+
+
+# `scripts/lib/exit_codes.py:USAGE_ERROR`, which the daemon cannot import.
+USAGE_ERROR = 64
+_USAGE_LINE = re.compile(r"^usage:", re.M)
+CHECKOUT_LAGS = (
+    "the checkout has not yet synced the code this daemon calls;"
+    " this fills in at the next homelab-checkout-sync"
+)
+
+
+# Past one `homelab-checkout-sync.timer` interval (10 min) and its run, a usage error is no lag.
+LAG_GRACE_S = 15 * 60
+
+
+class UsageErrors:
+    """When each command began to exit with a usage error, so a lag past a sync is a failure.
+
+    A usage error from the primary checkout's code reads as `CheckoutLags` for
+    `grace_s`. Past that, the next sync has come and gone, so the checkout is ahead of the
+    daemon, the argv is wrong, or checkout-sync is parked, and it reads as `Unavailable`.
+
+    Args:
+        now: the clock.
+        grace_s: how long a usage error reads as a lag.
+    """
+
+    def __init__(self, now: Callable[[], float], grace_s: float = LAG_GRACE_S) -> None:
+        self._now, self._grace_s = now, grace_s
+        self._since: dict[tuple[str, ...], float] = {}
+
+    def failed(self, argv: list[str], rc: int, stderr: str) -> Unavailable:
+        """The error for `argv` exiting `rc` with `stderr`."""
+        usage = _USAGE_LINE.search(stderr)
+        if rc != USAGE_ERROR or usage is None:
+            self._since.pop(tuple(argv), None)
+            return Unavailable(f"{argv[0]} exited {rc}: {stderr.strip()[:200]}")
+        now = self._now()
+        lagged = now - self._since.setdefault(tuple(argv), now)
+        if lagged <= self._grace_s:
+            return CheckoutLags(CHECKOUT_LAGS)
+        line = stderr[usage.start() :].splitlines()[0][:200]
+        return Unavailable(
+            f"{argv[0]} has exited with a usage error for {int(lagged // 60)} min,"
+            f" past a checkout sync; is homelab-checkout-sync parked? {line}"
+        )
+
+    def answered(self, argv: list[str]) -> None:
+        """Forget `argv`'s usage error once it answers."""
+        self._since.pop(tuple(argv), None)
+
+
 _RUN_RE = re.compile(r"\bland\.py\b")
 _PR_RE = re.compile(r"--pr\s+(\d+)")
 _TAGS_RE = re.compile(r"--tags[= ]+(\S+)")
