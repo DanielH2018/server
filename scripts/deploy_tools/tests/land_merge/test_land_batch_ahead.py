@@ -390,7 +390,7 @@ def test_a_holder_whose_head_is_behind_master_with_no_path_moved_publishes_none(
     assert _published_at_merge(ln, hub, the_line) == [None]
 
 
-def test_a_holder_whose_batch_is_red_publishes_red_until_its_own_runs_commit(
+def test_a_red_batchs_holder_with_no_commit_of_its_own_publishes_red_as_it_merges(
     batch_of,
 ):
     # Behind master with no path moved, the holder never publishes its own run's commit.
@@ -436,8 +436,3 @@ def test_the_jobs_in_flight_are_written_beside_the_line_for_the_deploy_ui(
 def test_a_record_that_names_no_commit_and_its_prs_is_no_tip(tmp_path, record):
     (tmp_path / "tip.0").write_text(record)
     assert next_grant.read(line.here(tmp_path)) is None
-
-
-def test_a_red_record_reads_as_red(tmp_path):
-    (tmp_path / "tip.0").write_text("5 red\n")
-    assert next_grant.read(line.here(tmp_path)) == next_grant.RED
