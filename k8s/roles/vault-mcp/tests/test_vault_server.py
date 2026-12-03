@@ -205,7 +205,6 @@ def test_a_400_for_an_unparseable_body_logs_the_parse_error(post_signed_in, capl
             "400 for POST /mcp: session id absent, method 'unparseable', "
             "accept 'application/json, text/event-stream', "
             "content-type 'application/json', mcp-protocol-version ''; "
-            "server said 'Parse error: Expecting property name enclosed in double "
-            "quotes: line 1 column 2 (char 1)'"
+            "server said 'Parse error: key must be a string at line 1 column 2'"
         ],
     )
