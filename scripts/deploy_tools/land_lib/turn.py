@@ -18,7 +18,9 @@ therefore writes a heartbeat into the session every `HEARTBEAT_S`, and the scrip
 silent for that long loses the lock, and its session ends within the same three intervals:
 the script exits, or the ssh client's own keepalives fail. So before each merge, a landing that
 holds the turn over ssh reads whether its session has ended (`SshLock.lost`), and when it has,
-it gives the turn back and asks for it again (`merge.await_merge`).
+it gives the turn back and asks for it again (`merge.await_merge`). The landing slots, the
+serial lock (`slots.py`) and the PR lock (`pr_lock.py`) are held over ssh the same way, and a
+landing reads each of them before the step that relies on it.
 
 A landing asks for the turn when it is ready to use it (`merge.await_merge`): before the one
 run of a head that has had none, and otherwise once its head is green. It never holds the
@@ -69,6 +71,7 @@ import contextlib
 import fcntl
 import inspect
 import os
+import select
 import shlex
 import subprocess
 import threading
@@ -215,7 +218,25 @@ class SshLock:
         It ends when `TURN_HOST` reads no heartbeat for three intervals, and when the ssh
         client's keepalives go unanswered for the same time.
         """
-        return self.session.poll() is not None
+        assert self.session.stdin
+        return session_ended(self.session.stdin.fileno())
+
+
+def session_ended(stdin: int) -> bool:
+    """Whether the ssh session that reads the pipe `stdin` writes into has ended.
+
+    It reads the pipe, not the ssh process, so a process forked from the one that started the
+    session reads it right too. There `Popen.poll` reads every session as ended, because the
+    ssh process is not that process's child.
+    """
+    pipe = select.poll()
+    pipe.register(stdin, 0)  # a writer with no reader left reads POLLERR
+    return bool(pipe.poll(0))
+
+
+def lost(release: Callable[[], None] | None) -> bool:
+    """Whether `release` gives up a lock held over an ssh session that has since ended."""
+    return isinstance(release, SshLock) and release.lost()
 
 
 class HandOver(Exception):
@@ -586,9 +607,6 @@ def held(ln: Landing) -> Generator[Callable[[str], tuple[bool, int]]]:
         ln.turn_interrupted = True
         return got
 
-    def lost() -> bool:
-        return isinstance(release, SshLock) and release.lost()
-
     def hand_over(why: str) -> None:
         if adopted or ln.opts.policy_active or not isinstance(release, LocalTurn):
             return
@@ -596,7 +614,7 @@ def held(ln: Landing) -> Generator[Callable[[str], tuple[bool, int]]]:
 
     offer()
     ln.hand_over_turn = hand_over
-    ln.turn_lost = lost
+    ln.turn_lost = lambda: lost(release)
     try:
         yield take
     except HandOver:

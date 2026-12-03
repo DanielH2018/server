@@ -264,10 +264,12 @@ def test_a_lock_that_cannot_be_opened_does_not_stop_the_landing(landing, capsys)
 def test_a_turn_whose_ssh_session_ended_is_taken_again_before_the_merge(
     landing, capsys
 ):
-    ended = subprocess.Popen(["true"], text=True)
-    ended.wait()
-    ln, calls = turn_landing(landing, polls=(OPEN, OPEN, MERGED), turn=[ended, True])
-    land_in_turn(ln)
+    with subprocess.Popen(["true"], stdin=subprocess.PIPE, text=True) as ended:
+        ended.wait()
+        ln, calls = turn_landing(
+            landing, polls=(OPEN, OPEN, MERGED), turn=[ended, True]
+        )
+        land_in_turn(ln)
     turns = ("try_turn", "release_turn", "merge")
     assert [name for name in call_order(calls) if name in turns] == [
         "try_turn",
