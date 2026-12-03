@@ -767,18 +767,11 @@ def role_defaults(
     return found, problems
 
 
-# Read at a commit from before the move to `k8s/`; goes once no landing reads one.
-PRE_MOVE_SERVICES = "cluster/services.yml"
-
-
 def k8s_tags_in(repo_root: Path, at: str = "") -> set[str]:
     """Every k8s entry's deploy tag, in `repo_root`'s tree or, given `at`, at that commit.
 
-    A commit from before the list moved to `k8s/` holds it at `PRE_MOVE_SERVICES`, so that
-    file is read at such a commit.
-
     Raises:
-        subprocess.CalledProcessError: `at` holds neither file.
+        subprocess.CalledProcessError: `at` does not hold the service list.
     """
     import tempfile
 
@@ -788,9 +781,7 @@ def k8s_tags_in(repo_root: Path, at: str = "") -> set[str]:
     rel = K8S_SERVICES.relative_to(REPO)
     if not at:
         return k8s_tags(repo_root / rel)
-    shown = git("show", f"{at}:{rel.as_posix()}", cwd=repo_root, check=False)
-    if shown.returncode != 0:
-        shown = git("show", f"{at}:{PRE_MOVE_SERVICES}", cwd=repo_root)
+    shown = git("show", f"{at}:{rel.as_posix()}", cwd=repo_root)
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / rel.name
         path.write_text(shown.stdout)
