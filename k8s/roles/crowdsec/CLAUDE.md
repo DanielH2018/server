@@ -189,7 +189,7 @@ operator confirmed its evidence channel on 2026-10-18.
   (`hosts/components/crowdsec-probe/`) probes the VIP every minute. The
   Pi's Alloy counts each answer as `loki_process_custom_crowdsec_edge_probe_total` by
   `status`, and Prometheus scrapes it as `alloy-pi`, a path that never crosses Traefik.
-- **The gate's hop 2, the bouncer's pull, has no Job form.** LAPI v1.8.1 serves no bouncer
+- **The gate's hop 2, the bouncer's pull, has no Job form.** The pinned LAPI (`crowdsec_k8s_image`) serves no bouncer
   route to a machine, so a missing 403 names both causes, a pull that never came and an edge
   that does not consult the bouncer. To tell the two apart,
   read the LAPI log's `GET /v1/decisions/stream` lines from the traefik pod. They are absent

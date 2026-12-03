@@ -110,8 +110,6 @@ k8s_autodeploy: false
 k8s_autodeploy_reason: "deploys no workload of its own — …"
 ```
 
-A `false` declaration also needs the extra command in step 4.
-
 **Every deployed role has a `CLAUDE.md` that opens with `## At a glance`, and the block under
 that heading is generated.** The scaffolder writes the heading, the markers and the prose
 skeleton, and runs the generator once. After any later change to the role's defaults,
@@ -179,7 +177,7 @@ uv run python scripts/deploy_tools/promote.py check-bundle out
 
 Once the PR merges, `promote` publishes the next bundle and Flux applies the tag. Its
 *Publishing and promotion* and *Verification* sections in `docs/deploy/flux-deploy-plane.md` say
-what gates the apply. Two limits specific to a *brand-new* service:
+what gates the apply. Limits specific to a *brand-new* service:
 
 - The render proves the manifests are well-formed, not that the cluster admits them. Nothing
   before the merge verifies that a referenced PVC can be provisioned.

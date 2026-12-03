@@ -52,7 +52,7 @@ karakeep, which no consumer pulls. See repo-root `CLAUDE.md` for shared conventi
     has why.
   - Its own NetworkPolicy, beside its Deployment, admits that port only from the two node
     grants, and the netpol probe Job checks a pod is refused on it. The pod is in
-    `netpol_baseline_exempt_workloads`, so deploy this role before netpol-baseline.
+    `netpol_baseline_exempt_workloads`; Flux applies netpol-baseline after this role.
   - It renders no `replicas:`. The GC scales it to zero, and a rendered field would give the
     apply, and later Flux, a claim on it that restores the pod mid-GC.
   - It caches every `ghcr.io` image in the cluster, not only `danielh2018`'s, because a
