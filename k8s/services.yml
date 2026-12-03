@@ -138,6 +138,7 @@ containers_list:
       - qbittorrent-reach-probe
       - qbittorrent-prefs-check
       - lidarr-stall-sweep
+      - qui
     homepage_widget: true
   - name: radarr
     weekly_backup_claims: {radarr-config: 2}  # Tue
@@ -555,4 +556,9 @@ containers_list:
     # DECIDED: two_factor on both names by operator ruling 2026-12-02 (#10813); requesters then
     # log in with their Jellyfin account.
     auth_tier: two_factor
+  - name: qui
+    weekly_backup_claims: {qui-config: 4}  # Thu, beside the qbittorrent-config it restores with
+    hostname: "qui"
+    port: 7476
+    auth_tier: one_factor
   - name: netpol-baseline
