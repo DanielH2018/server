@@ -491,7 +491,7 @@ def _record(opts: Options, tools: Tools, ln: Landing, rc: int, line: str) -> Non
     # `probe.py landing-verdicts` reads this, so a caller never greps a task's output.
     with contextlib.suppress(OSError):
         tools.record_verdict(opts.pr, rc, line)
-    ln.transitions.end(ln.ledger.verdict or "aborted")
+    ln.transitions.end(ln.ledger.verdict or "aborted", ln.ledger.ending(rc))
     # Fire-and-forget: a landing that succeeded must never report failure because logging it failed.
     with contextlib.suppress(Exception):
         tools.logger(annotation_line(ln.ledger, rc, tools.clock() - ln.ledger.t_start))

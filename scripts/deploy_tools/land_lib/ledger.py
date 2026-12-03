@@ -22,7 +22,7 @@ from dataclasses import dataclass
 
 import sys
 
-from deploy_tools.land_lib.outcome import CAUSES, Cause, Outcome, next_action
+from deploy_tools.land_lib.outcome import CAUSES, Cause, Ending, Outcome, next_action
 
 from lib import host_modules
 from host_lib import logfmt
@@ -74,6 +74,19 @@ class Ledger:
             value = Cause.INVALID
         super().__setattr__(name, value)
 
+    def tags(self) -> tuple[str, ...]:
+        """The tags `tags_label` lists, none for an empty label."""
+        return tuple(t for t in self.tags_label.split(",") if t)
+
+    def ending(self, rc: int) -> Ending:
+        """What the state record names beside this ledger's verdict, for a landing that exited `rc`.
+
+        `next` is the `LAND-RESULT:` line's own, read from the same `outcome.NEXT` row, and ""
+        for a ledger with no verdict, which the record names `aborted`.
+        """
+        action = next_action(self.verdict or None, self.cause, rc)
+        return Ending(self.cause, self.tags(), action or "")
+
 
 # The event of the annotation line, which the Landings board selects with `|= "event=landing"`.
 EVENT = "landing"
@@ -89,14 +102,13 @@ def result_line(ledger: Ledger, outcome: Outcome) -> str:
     `hold_owner` are set beside cause `promote-held` only. `next` is the landing's
     `outcome.NEXT` row.
     """
-    tags = [t for t in ledger.tags_label.split(",") if t]
     fields = {
         "verdict": outcome.verdict or "-",
         "cause": ledger.cause or "-",
         "exit": outcome.rc,
         "pr": ledger.pr or "-",
         "sha": ledger.merge_sha[:8] or "-",
-        "tags": len(tags),
+        "tags": len(ledger.tags()),
         "hold_sha": ledger.hold_sha or "-",
         "hold_owner": ledger.hold_owner or "-",
         "merge": ledger.merge_sha or "-",
