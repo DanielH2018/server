@@ -48,7 +48,7 @@ from typing import NoReturn
 
 from deploy_tools.land_lib import gh_read
 from deploy_tools.land_lib.landing import BRANCH, Landing
-from deploy_tools.land_lib.outcome import say
+from deploy_tools.land_lib.outcome import Cause, say
 from deploy_tools.land_lib.pr_json import (
     PrFile,
     PrReview,
@@ -439,6 +439,7 @@ def check(ln: Landing) -> str:
                 _list(ln, "reviews", parse_review), o.approver, head
             )
             if problem:
+                ln.ledger.cause = Cause.NEEDS_APPROVAL
                 _refuse(ln, f"{why}; {problem}")
             say(f"{o.approver} approved {head[:8]}, lifting the approval-path refusal")
             ln.approved_head = head
@@ -447,6 +448,7 @@ def check(ln: Landing) -> str:
             _refuse(ln, "it needs the operator's approval, and no approver is set")
         problem = approval_problem(_list(ln, "reviews", parse_review), o.approver, head)
         if problem:
+            ln.ledger.cause = Cause.NEEDS_APPROVAL
             _refuse(ln, f"it needs the operator's approval; {problem}")
         say(f"{o.approver} approved {head[:8]}")
         ln.approved_head = head

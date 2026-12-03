@@ -115,6 +115,18 @@ def test_a_verdict_is_recorded_for_probe_landing_verdicts(land_run, verdict_reco
     ] == [("999", 75, line)]
 
 
+def test_a_recorded_verdict_carries_the_landings_cause(land_run, verdict_record):
+    from deploy_tools.land_lib import verdict_log
+
+    closed = {"state": "CLOSED", "title": "t", "body": "", "reviewDecision": ""}
+    rc, _, _, _, _ = land_run(
+        ["--arm-merge", "--await-merge"],
+        Fakes(gh_views={"state,title,body,reviewDecision": closed}),
+    )
+    assert rc == 1
+    assert [e["cause"] for e in verdict_log.latest(verdict_record)] == ["pr-closed"]
+
+
 @pytest.mark.parametrize("argv", [["--bogus"], []])
 def test_a_usage_error_does_not_annotate(argv):
     """The rejecting half: a bad flag and a missing `--pr` are usage errors, not landings,
