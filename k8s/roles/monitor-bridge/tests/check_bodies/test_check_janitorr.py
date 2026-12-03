@@ -1,6 +1,7 @@
 """The janitorr row: scheduled-task errors in Loki, counted only past the startup grace."""
 
 import checks.service
+import pytest
 from _fake_sources import FakeSources
 
 HOUR = 3600.0
@@ -46,6 +47,24 @@ def test_a_clean_log_past_the_grace_is_up(cfg):
 def test_no_matching_stream_reads_as_no_errors(cfg):
     (ok, _), _ = _run(cfg, started=NOW - 4 * HOUR, count=None)
     assert ok
+
+
+def _unreachable(*_args):
+    raise OSError("connection refused")
+
+
+@pytest.mark.parametrize(
+    "answers",
+    [
+        {"prom_scalar": _unreachable},
+        {"prom_scalar": lambda q: NOW - 4 * HOUR, "loki_count": _unreachable},
+    ],
+    ids=["prometheus", "loki"],
+)
+def test_a_failed_read_leaves_the_row_up(cfg, answers):
+    ok, msg = checks.service.check_janitorr(cfg, FakeSources(**answers), now=NOW)
+    assert ok
+    assert "connection refused" in msg
 
 
 def test_the_window_starts_where_the_grace_ended(cfg):

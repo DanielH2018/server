@@ -241,22 +241,29 @@ def check_janitorr(
     """janitorr's scheduled-task errors since its startup grace (see janitorr_errors).
 
     The running container's start time comes from kube-state-metrics, the error lines from Loki.
-    An unreachable Prometheus or Loki raises, and _evaluate renders the row down with the error.
+    A failed read leaves the row up with the error in its message.
+
+    # DECIDED: fails OPEN on a Prometheus or Loki error. JanitorrErrorsFound has no `for:`, so
+    # a failing read would page a Loki or Prometheus outage as a janitorr fault; those outages
+    # page through their own rules, and the window re-counts the missed lines once Loki answers.
     """
-    started = src.prom_scalar(
-        'max(kube_pod_container_state_started{namespace="homelab",container="janitorr"})'
-    )
-    if started is None:
-        return janitorr_errors(
-            None, None, cfg.JANITORR_WINDOW_S, cfg.JANITORR_STARTUP_GRACE_S
+    try:
+        started = src.prom_scalar(
+            'max(kube_pod_container_state_started{namespace="homelab",container="janitorr"})'
         )
-    uptime_s = (now if now is not None else time.time()) - started
-    count = None
-    if uptime_s > cfg.JANITORR_STARTUP_GRACE_S:
-        window_s = janitorr_window_s(
-            uptime_s, cfg.JANITORR_WINDOW_S, cfg.JANITORR_STARTUP_GRACE_S
-        )
-        count = src.loki_count(cfg.JANITORR_ERROR_SELECTOR, "%ds" % int(window_s))
+        if started is None:
+            return janitorr_errors(
+                None, None, cfg.JANITORR_WINDOW_S, cfg.JANITORR_STARTUP_GRACE_S
+            )
+        uptime_s = (now if now is not None else time.time()) - started
+        count = None
+        if uptime_s > cfg.JANITORR_STARTUP_GRACE_S:
+            window_s = janitorr_window_s(
+                uptime_s, cfg.JANITORR_WINDOW_S, cfg.JANITORR_STARTUP_GRACE_S
+            )
+            count = src.loki_count(cfg.JANITORR_ERROR_SELECTOR, "%ds" % int(window_s))
+    except Exception as e:
+        return True, "janitorr error check unavailable (%s)" % e
     return janitorr_errors(
         count, uptime_s, cfg.JANITORR_WINDOW_S, cfg.JANITORR_STARTUP_GRACE_S
     )

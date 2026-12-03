@@ -125,8 +125,9 @@ checks each gate suppresses.
   `JANITORR_STARTUP_GRACE_S` (600 s), over the last `JANITORR_WINDOW_H` (12 h) or since the
   grace ended, whichever is shorter. janitorr's post-boot 503 race logs the same line as a real
   failure, so only time tells them apart. No running pod reads `up`: the Workload Health rules
-  own a janitorr that is not running. An unreachable Prometheus or Loki surfaces as `down`
-  through `_evaluate`. The 12 h count measured 0.25-0.29 s twice on 2026-12-03. Pure
+  own a janitorr that is not running. A failed Prometheus or Loki read reads `up` with the
+  error in its message, because `JanitorrErrorsFound` has no `for:` and those outages page
+  through their own rules. The 12 h count measured 0.25-0.29 s twice on 2026-12-03. Pure
   `janitorr_errors()` and `janitorr_window_s()` are unit-tested.)
 - **`host_packages`** (`host_packages`, reads the host-package builder's two textfile series
   through daniel-box's node exporter, the `node` job. The row is `gate="prometheus"`
