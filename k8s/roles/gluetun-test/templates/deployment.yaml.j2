@@ -1,0 +1,121 @@
+{% from 'container-resources.yml.j2' import container_resources with context %}
+{% from 'security-context.yml.j2' import hardened_security_context with context %}
+{% from 'workload-shell.yml.j2' import spec_shell, pod_shell with context %}
+{# gluetun runs with no startupProbe: a gluetun that never connects must leave the pod Ready,
+   so the landing's soak judges the harness and the driver's log judges gluetun. #}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gluetun-test
+  namespace: {{ k8s_namespace }}
+spec:
+{{ spec_shell('Recreate') }}
+  replicas: 1
+  selector:
+    matchLabels:
+      app: gluetun-test
+  template:
+    metadata:
+      labels:
+        app: gluetun-test
+        netpol-baseline: enforced
+    spec:
+{{ pod_shell('homelab-best-effort') }}
+      shareProcessNamespace: true
+      initContainers:
+        - name: fetch-config
+          image: {{ gluetun_test_k8s_image }}
+          imagePullPolicy: IfNotPresent
+          command:
+            - python3
+            - -c
+            - |
+              import time, urllib.request
+              for _ in range(120):
+                  try:
+                      body = urllib.request.urlopen("http://gluetun-test-endpoint:8080/wg0.conf", timeout=5).read()
+                      open("/gluetun/wireguard/wg0.conf", "wb").write(body)
+                      print("fetched wg0.conf")
+                      break
+                  except OSError as err:
+                      print(f"endpoint not ready: {err}")
+                      time.sleep(5)
+{{ hardened_security_context(non_root=true, run_as_user=gluetun_test_k8s_uid, run_as_group=gluetun_test_k8s_uid) }}
+          volumeMounts:
+            - name: gluetun-test-wireguard
+              mountPath: /gluetun/wireguard
+{{ container_resources(cpu_limit='250m', mem_limit='64Mi', cpu_request='10m', mem_request='16Mi') }}
+        - name: gluetun
+          image: {{ gluetun_test_k8s_gluetun_image }}
+          imagePullPolicy: IfNotPresent
+          restartPolicy: Always
+          env:
+            - name: VPN_SERVICE_PROVIDER
+              value: custom
+            - name: VPN_TYPE
+              value: wireguard
+            - name: WIREGUARD_PERSISTENT_KEEPALIVE_INTERVAL
+              value: 15s
+            - name: FIREWALL_OUTBOUND_SUBNETS
+              value: "{{ k3s_pod_cidr }},{{ k3s_service_cidr }}"
+            - name: FIREWALL_INPUT_PORTS
+              value: "{{ container_item.port }}"
+            # slskd's choice: CoreDNS as the only resolver, so Soularr can resolve Lidarr.
+            - name: DNS_SERVER
+              value: "off"
+            - name: DNS_ADDRESS
+              value: "{{ gluetun_test_k8s_dns }}"
+            - name: TZ
+              value: Etc/UTC
+{{ hardened_security_context(writable_root="gluetun writes its server list under /gluetun", add=['NET_ADMIN', 'NET_RAW']) }}
+          volumeMounts:
+            - name: gluetun-test-wireguard
+              mountPath: /gluetun/wireguard
+{{ container_resources(cpu_limit='500m', mem_limit='256Mi', cpu_request='20m', mem_request='32Mi') }}
+      containers:
+        - name: gluetun-test
+          image: {{ gluetun_test_k8s_image }}
+          imagePullPolicy: IfNotPresent
+          command: ["python3", "-m", "http.server", "{{ container_item.port }}", "--directory", "/opt/gluetun-test/www"]
+          ports:
+            - containerPort: {{ container_item.port }}
+{{ hardened_security_context(non_root=true, run_as_user=gluetun_test_k8s_uid, run_as_group=gluetun_test_k8s_uid) }}
+          readinessProbe:
+            httpGet:
+              path: /
+              port: {{ container_item.port }}
+            periodSeconds: 10
+          volumeMounts:
+            - name: gluetun-test-www
+              mountPath: /opt/gluetun-test/www
+              readOnly: true
+{{ container_resources(cpu_limit='250m', mem_limit='64Mi', cpu_request='10m', mem_request='16Mi') }}
+        - name: driver
+          image: {{ gluetun_test_k8s_image }}
+          imagePullPolicy: IfNotPresent
+          command: ["python3", "/opt/gluetun-test/driver.py"]
+          env:
+            - name: START_AFTER
+              value: "{{ gluetun_test_k8s_start_after_seconds }}"
+            - name: NAMESPACE
+              value: {{ k8s_namespace }}
+          # SETUID/SETGID: the uid-1000 probes. Signalling gluetun needs no capability: both run as root.
+{{ hardened_security_context(add=['SETUID', 'SETGID']) }}
+          volumeMounts:
+            - name: gluetun-test-scripts
+              mountPath: /opt/gluetun-test
+              readOnly: true
+            - name: gluetun-test-wireguard
+              mountPath: /gluetun/wireguard
+              readOnly: true
+{{ container_resources(cpu_limit='250m', mem_limit='64Mi', cpu_request='10m', mem_request='16Mi') }}
+      volumes:
+        - name: gluetun-test-wireguard
+          emptyDir: {}
+        - name: gluetun-test-scripts
+          configMap:
+            name: gluetun-test-scripts
+        - name: gluetun-test-www
+          configMap:
+            name: gluetun-test-www
