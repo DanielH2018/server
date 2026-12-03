@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/hosts.py
-generated_at: 2026-11-28 06:17 UTC
-generated_sha: 696c721c2
+generated_at: 2026-12-02 23:57 UTC
+generated_sha: 81261916b
 ---
 
 !!! warning "Generated file — do not edit"
@@ -22,7 +22,7 @@ k3s server / control-plane node. The host-package builder, the docs build, landi
 | Fact | Value |
 |---|---|
 | LAN address | `10.0.0.215` |
-| Host package | `homelab-daniel-box` (48 components) |
+| Host package | `homelab-daniel-box` (49 components) |
 | Services declared | 73 |
 | Has Docker | no |
 

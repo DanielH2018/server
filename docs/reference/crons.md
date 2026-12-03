@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/crons.py
-generated_at: 2026-11-28 06:17 UTC
-generated_sha: 696c721c2
+generated_at: 2026-12-02 23:57 UTC
+generated_sha: 81261916b
 ---
 
 !!! warning "Generated file — do not edit"
@@ -12,7 +12,7 @@ generated_sha: 696c721c2
 
 # Scheduled jobs
 
-68 job(s) scheduled by the host packages' timers.
+69 job(s) scheduled by the host packages' timers.
 
 !!! warning "The state column is a heuristic"
     It is judged from the command text, and nothing in a unit declares its own blast radius. A job that runs a wrapper script reads as "read the script" rather than being guessed at. Treat it as a pointer, not an authority.
@@ -24,6 +24,7 @@ generated_sha: 696c721c2
 | homelab-b2-budget-listing.timer | `OnCalendar=*-*-* 7:20:00` | daniel-box | `ubuntu` | read the script | `hosts/components/k3s-host-checks/units/homelab-b2-budget-listing.timer.j2` |
 | homelab-b2-deletion-accounting.timer | `OnCalendar=*-*-* 7:10:00` | daniel-box | `ubuntu` | read the script | `hosts/components/k3s-host-checks/units/homelab-b2-deletion-accounting.timer.j2` |
 | homelab-b2-retention.timer | `OnCalendar=*-*-* 7:30:00` | daniel-box | `ubuntu` | yes (backup) | `hosts/components/k3s-host-checks/units/homelab-b2-retention.timer.j2` |
+| homelab-backprop.timer | `OnCalendar=*-*-* 23:53:00` | daniel-box | `ubuntu` | read the script | `hosts/components/backprop/units/homelab-backprop.timer` |
 | homelab-board-sync.timer | `OnCalendar=*-*-* *:47:00` | daniel-box | `ubuntu` | read the script | `hosts/components/board-sync/units/homelab-board-sync.timer` |
 | homelab-builder.timer | `OnBootSec=2min, OnUnitActiveSec=2min` | daniel-box | `homelab-builder` | read the script | `hosts/components/builder/units/homelab-builder.timer` |
 | homelab-checkout-sync.timer | `OnBootSec=10min, OnUnitActiveSec=10min` | daniel-box, daniel-server | `ubuntu` | read the script | `hosts/components/checkout-sync/units/homelab-checkout-sync.timer` |
