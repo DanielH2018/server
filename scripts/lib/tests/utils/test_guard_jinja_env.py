@@ -202,7 +202,7 @@ def test_the_light_tier_loads_no_ansible_core():
         ("longhorn_backup_name", ("no_such_key",)),
         (
             "authelia_service_rules",
-            ([{"name": "svc", "hostname": "svc", "use_authelia": True}], "x.dev", []),
+            ([{"name": "svc", "hostname": "svc"}], "x.dev", []),
         ),
     ],
 )

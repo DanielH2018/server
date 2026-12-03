@@ -9,7 +9,8 @@ what each cell says, including when no rule applies.
 from pathlib import Path
 from typing import Any
 
-from docs.catalog_lib.catalog_model import K8S_ROLES, UNKNOWN
+from docs.catalog_lib.catalog_model import K8S_ROLES
+from lib.container_entry import gated
 from lib.k8s_roles import manifest_template
 from lib.estate import REPO_INVENTORY, Inventory
 from docs.catalog_lib.route_facts import reachability, route_cell
@@ -49,14 +50,11 @@ def k8s_route(
     return route_cell(label, reachability(role_dir, inventory, entry))
 
 
-# `use_authelia` is a direct field read; `auth_tier` is what the authelia role renders into
-# access_control.
+# `auth_tier` is what the authelia role renders into access_control.
 
 
 def auth_tier(entry: dict[str, Any]) -> str:
-    if "use_authelia" not in entry:
-        return UNKNOWN + " (use_authelia not declared on this entry)"
-    if not entry["use_authelia"]:
-        return "none (public/no-auth)"
+    if not gated(entry):
+        return "none (public/no-auth)" if "auth_exempt" in entry else "none (no route)"
     policy = entry.get("auth_tier")
     return f"Authelia {policy}" if policy else "Authelia"

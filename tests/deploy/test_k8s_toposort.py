@@ -16,7 +16,7 @@ holds right up until someone appends a service in the obvious place. Two rules a
       `k8s/templates/ingressroute-default.yaml.j2`, renders a route that leaves no string
       in the role, so a templates-only derivation would drop the edge for every role using it.
 
-  authelia <- every entry with use_authelia: true.
+  authelia <- every gated entry (lib.container_entry.gated).
       Derived from the containers_list entry itself. Fails SILENTLY without the edge: the
       IngressRoute applies cleanly whether or not the Middleware exists -- Traefik resolves
       middleware references at request time, not apply time -- so the deploy is green and
@@ -47,7 +47,7 @@ import random
 from pathlib import Path
 
 import pytest
-from lib.container_entry import ContainerEntry
+from lib.container_entry import ContainerEntry, gated
 from lib.render_guard import k8s_services
 from lib.repo_paths import K8S_ROLES, K8S_SERVICES
 
@@ -194,7 +194,7 @@ def test_a_routed_entry_that_ships_no_route_template_still_gets_the_edge():
     so an entry-blind derivation would return an empty dep list here.
     """
     entry = {"name": "widget", "hostname": "widget", "port": 80}
-    assert build_k8s_dep_map([entry], str(K8S_ROLES))["widget"] == ["traefik"]
+    assert "traefik" in build_k8s_dep_map([entry], str(K8S_ROLES))["widget"]
 
     unrouted = {"name": "widget", "port": 80}
     assert build_k8s_dep_map([unrouted], str(K8S_ROLES))["widget"] == []
@@ -250,12 +250,10 @@ def test_shuffled_list_still_sorts_to_respect_every_edge(host):
 
     if "authelia" in idx:
         late_authelia = [
-            c["name"]
-            for c in shuffled
-            if c.get("use_authelia") and idx[c["name"]] < idx["authelia"]
+            c["name"] for c in shuffled if gated(c) and idx[c["name"]] < idx["authelia"]
         ]
         assert not late_authelia, (
-            f"{late_authelia} sorted before authelia despite use_authelia: true"
+            f"{late_authelia} sorted before authelia despite being gated"
         )
 
     if "crowdsec" in idx:

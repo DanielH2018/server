@@ -18,11 +18,13 @@ def _make(tmp_path):
         containers_list:
           - name: sonarr
             hostname: sonarr
-            use_authelia: true
+            auth_tier: one_factor
           - name: crowdsec
-            use_authelia: false
+            hostname: crowdsec
+            auth_exempt: machine keys
           - name: karakeep
-            use_authelia: true
+            hostname: karakeep
+            auth_tier: one_factor
           - name: media-volume
         """)
     )

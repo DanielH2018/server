@@ -4,7 +4,6 @@
     container_item.name,
     container_item.hostname | default(container_item.name),
     container_item.port,
-    container_item.use_authelia,
     extra_middlewares=['csp-karakeep'],
     bypass_prefixes=container_item.bridge_bypass_prefixes | default([])
   )

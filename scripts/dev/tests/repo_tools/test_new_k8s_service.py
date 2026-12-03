@@ -134,7 +134,12 @@ def test_the_generated_container_pulls_if_not_present(args, tmp_path):
 def _entry(args) -> dict:
     return yaml_fast.safe_load(
         scaffold.entry_lines(
-            args.name, args.port, args.hostname, args.authelia, args.route
+            args.name,
+            args.port,
+            args.hostname,
+            args.route,
+            auth_tier=args.authelia,
+            auth_exempt=args.auth_exempt,
         )
     )[0]
 
@@ -173,20 +178,30 @@ def test_an_unrouted_service_gets_no_ingressroute_and_no_hostname(tmp_path):
     files = resolved_manifest_files("widget", tmp_path, entry)
     assert files == {"deployment.yaml", "service.yaml"}
     assert "hostname" not in entry
-    assert "use_authelia" not in entry
+    assert "auth_tier" not in entry
 
 
-def test_authelia_writes_the_tier_beside_the_flag(args):
-    entry = yaml_fast.safe_load(
-        scaffold.entry_lines(args.name, args.port, args.hostname, args.authelia, True)
-    )[0]
-    assert entry == {
+def test_authelia_writes_the_named_tier(args):
+    assert _entry(args) == {
         "name": "widget",
         "hostname": "widget",
         "port": 8080,
-        "use_authelia": True,
         "auth_tier": "one_factor",
     }
+
+
+def test_a_routed_service_is_gated_at_two_factor_by_default():
+    args = scaffold.parse_args(["widget", "--image", "img:1", "--port", "1"])
+    assert _entry(args)["auth_tier"] == "two_factor"
+
+
+def test_auth_exempt_writes_the_reason_and_no_tier():
+    args = scaffold.parse_args(
+        ["widget", "--image", "img:1", "--port", "1", "--auth-exempt", "apps: no SSO"]
+    )
+    entry = _entry(args)
+    assert entry["auth_exempt"] == "apps: no SSO"
+    assert "auth_tier" not in entry
 
 
 def test_the_entry_lands_inside_containers_list(tmp_path):
@@ -197,9 +212,7 @@ def test_the_entry_lands_inside_containers_list(tmp_path):
         "  - name: alpha\n    port: 1\n"
         "\n# A comment above the next key.\nrenovate_agent_enabled: true\n"
     )
-    scaffold.append_entry(
-        box, scaffold.entry_lines("widget", 8080, "widget", None, False)
-    )
+    scaffold.append_entry(box, scaffold.entry_lines("widget", 8080, "widget", False))
     loaded = yaml_fast.safe_load(box.read_text())
     assert [c["name"] for c in loaded["containers_list"]] == ["alpha", "widget"]
     assert loaded["renovate_agent_enabled"] is True
@@ -214,9 +227,7 @@ def test_the_entry_lands_ahead_of_a_sorts_last_role_and_its_comment(tmp_path):
         "  # Deploys LAST.\n  - name: netpol-baseline\n"
         "has_gitops: true\n"
     )
-    scaffold.append_entry(
-        box, scaffold.entry_lines("widget", 8080, "widget", None, False)
-    )
+    scaffold.append_entry(box, scaffold.entry_lines("widget", 8080, "widget", False))
     text = box.read_text()
     loaded = yaml_fast.safe_load(text)
     assert [c["name"] for c in loaded["containers_list"]] == [

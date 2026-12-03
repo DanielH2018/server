@@ -22,7 +22,8 @@ Typical usage example:
     entries = parse_containers_list(yaml_fast.safe_load(text)["containers_list"])
 """
 
-from typing import Annotated, Any
+from collections.abc import Mapping
+from typing import Annotated, Any, Optional
 
 import pydantic
 import yaml
@@ -73,6 +74,8 @@ _SERVICE_FIELDS: dict[str, Any] = {
     "hostname": (str | None, None),
     "extra_hostnames": (_STRINGS, None),
     "public_route": (bool | None, None),
+    "auth_exempt": (Optional[_NAME], None),
+    # A base tree from before ADR-0045, which the render-diff gates render under this code.
     "use_authelia": (bool | None, None),
     "auth_tier": (str | None, None),
     "bridge_bypass_prefixes": (_STRINGS, None),
@@ -116,6 +119,21 @@ class ContainerEntry(dict):
     @property
     def name(self) -> str:
         return self["name"]
+
+
+def gated(entry: Mapping[str, Any]) -> bool:
+    """Whether the entry's route sits behind Authelia's forward-auth middleware.
+
+    A routed entry, one with a `hostname`, is gated unless it carries `auth_exempt`, the
+    reason it serves without the gate. A base tree from before ADR-0045 says the same with
+    `use_authelia: false`.
+    """
+    # DECIDED: a routed entry is gated unless it records why not. (ADR-0045)
+    return (
+        bool(entry.get("hostname"))
+        and "auth_exempt" not in entry
+        and entry.get("use_authelia") is not False
+    )
 
 
 # SafeDumper refuses a dict subclass it has no representer for; `json` needs no such entry.

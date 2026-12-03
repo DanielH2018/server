@@ -13,7 +13,7 @@ redis incident, the notifier's history and the OIDC derivations are in
 - **Claim:** `authelia-config` (daily -> R2)
 <!-- /generated_from -->
 
-- **`use_authelia: false` on its own route**, since it is the middleware every other route calls.
+- **`auth_exempt` on its own entry**, since it is the middleware every other route calls.
 - **`authelia-config` is on the daily R2 tier.** Sessions live in redis, not on the claim.
 - **Routes name the `authelia` Middleware, which is a chain, not the forwardAuth.** Its first member
   clears X-Forwarded-Host/-Uri/-Method so forwardAuth rebuilds them, and no route names
@@ -22,8 +22,8 @@ redis incident, the notifier's history and the OIDC derivations are in
 
 ## Access control comes from containers_list
 
-A service's policy is the `auth_tier: one_factor | two_factor` beside its `use_authelia: true` in
-`hosts/<host>/vars.yml`, not a rule in this role. `templates/config-secret.yaml.j2` renders
+A service's policy is the `auth_tier: one_factor | two_factor` on its gated entry in
+`k8s/services.yml`, not a rule in this role. `templates/config-secret.yaml.j2` renders
 one rule per tier from those entries through `template_filters/authelia_access.py`, plus one scoped
 bypass, Karma's pair and two wildcards. A generated rule names only the LAN name, so
 the public name keeps the `*.<domain>` wildcard's `two_factor` whatever the entry declares (#2057).
@@ -36,7 +36,7 @@ outside `admins` would fall through to a wildcard: `*.local` at `one_factor`, or
 `tests/services/authelia/test_authelia_access_tiers.py::test_a_user_outside_admins_is_denied_a_silence_ui`
 and `tests/services/authelia/test_authelia_access_tiers.py::test_the_public_silence_ui_admits_admins_only_from_any_source`.
 
-**A `use_authelia: true` entry without `auth_tier` fails the render** — in
+**A gated entry without `auth_tier` fails the render** — in
 `validate/render_lib/k8s.py`, in the test render and in a real deploy alike — so a new service cannot ride
 the wildcard by omission. ENFORCED:
 `tests/services/authelia/test_authelia_access_tiers.py`.

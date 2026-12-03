@@ -6,7 +6,7 @@ by a hostname string would let a service ride the `*.local.<domain>` one_factor 
 omission.
 
 The filter is checked as a `..._is_clean` / `..._is_flagged` pair on hand-built entries, and
-then against the real render: for every `use_authelia: true` entry, the rendered rules must
+then against the real render: for every gated entry, the rendered rules must
 resolve its LAN name, from an RFC1918 source, to the tier it declares. A census that found no
 entries would pass that loop vacuously, so KNOWN_SSO names a set it must contain.
 """
@@ -17,6 +17,7 @@ import random
 import pytest
 from lib import yaml_fast
 
+from lib.container_entry import gated
 from lib.render_guard import k8s_services
 from _k8s_render import host_context, rendered_docs
 from renderer.template_filters.authelia_access import AUTH_TIERS, authelia_service_rules
@@ -42,7 +43,6 @@ def _entry(name, **overrides):
     entry = {
         "name": name,
         "hostname": name,
-        "use_authelia": True,
         "auth_tier": "one_factor",
     }
     entry.update(overrides)
@@ -61,7 +61,7 @@ def test_tiers_group_into_two_sorted_rules_is_clean():
             {
                 "name": "plain",
                 "hostname": "plain",
-                "use_authelia": False,
+                "auth_exempt": "fixture",
             },
             {"name": "helper"},
         ],
@@ -100,10 +100,10 @@ def test_an_unknown_tier_is_flagged():
 
 
 def test_a_tier_without_the_middleware_is_flagged():
-    """A declared tier on a `use_authelia: false` entry gates nothing; refuse the lie."""
-    with pytest.raises(ValueError, match=r"'jellyfin'.*not use_authelia"):
+    """A declared tier on an exempt entry gates nothing; refuse the lie."""
+    with pytest.raises(ValueError, match=r"'jellyfin'.*not gated"):
         authelia_service_rules(
-            [_entry("jellyfin", use_authelia=False)], DOMAIN, RFC1918
+            [_entry("jellyfin", auth_exempt="apps")], DOMAIN, RFC1918
         )
 
 
@@ -160,7 +160,7 @@ def _policy(rules, host, source, groups=()):
 
 
 def _sso_entries():
-    return [c for c in k8s_services() if c.get("use_authelia")]
+    return [c for c in k8s_services() if gated(c)]
 
 
 def test_every_sso_entry_resolves_to_its_declared_tier():

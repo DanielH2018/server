@@ -29,6 +29,7 @@ from docs.catalog_lib.route_facts import (
     route_cell,
 )
 from lib.cli_help import ArgumentParser
+from lib.container_entry import gated
 from lib.estate import REPO_INVENTORY, Estate, Inventory
 from lib.inventory_lists import K8S_HOST
 from lib.repo_paths import K8S_ROLES, K8S_SERVICES
@@ -54,7 +55,7 @@ def build_rows(
         text = "\n".join(p.read_text() for p in templates)
 
         middlewares = [_ALWAYS]
-        if entry.get("use_authelia"):
+        if gated(entry):
             middlewares.append("authelia")
         match = _EXTRA_MW_RE.search(text)
         if match:
@@ -136,7 +137,7 @@ def render_markdown(rows: list[dict[str, str]]) -> str:
     parts.append(
         "\n## Reading the middleware column\n\n"
         "`rate-limit` is applied by the shared macro to every route. `authelia` is present "
-        "when the inventory entry sets `use_authelia: true`, and it is what makes a request "
+        "unless the inventory entry sets `auth_exempt`, and it is what makes a request "
         "meet the SSO gate. **An Authelia redirect fires in the middleware, before Traefik "
         "proxies to the workload** — so a 302 from a route proves the edge is up, and "
         "nothing about whether the backend is healthy.\n"

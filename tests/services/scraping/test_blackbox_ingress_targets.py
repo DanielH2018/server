@@ -110,7 +110,7 @@ def test_each_targets_labels_follow_its_entry_sso_and_tier():
 
 def test_a_new_entry_gets_a_target_and_probe_false_removes_one():
     domain = host_context()["domain"]
-    sso = {**_NEW, "use_authelia": True, "auth_tier": "one_factor"}
+    sso = {**_NEW, "auth_tier": "one_factor"}
     added = job_targets([*_entries(), sso])
     assert added[tile_url("newsvc", domain)] == {
         "service": "newsvc",
