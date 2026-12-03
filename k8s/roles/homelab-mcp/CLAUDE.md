@@ -1,7 +1,17 @@
 # homelab-mcp — the read-only MCP server backing Claude's cluster tools
 
-Serves `list_pods` / `workload_status` / `list_nodes` / `pod_logs` over its own narrow
-read-only RBAC identity (`k8s/roles/homelab-mcp/templates/rbac.yaml.j2`). See repo-root
+Serves the 20 `@mcp.tool()` functions in `files/app.py`, all read-only, in these groups:
+
+- **Cluster API**, through the role's narrow RBAC identity (`templates/rbac.yaml.j2`):
+  `list_pods`, `workload_status`, `list_nodes`, `pod_logs`.
+- **Observability**: `query_metric`, `query_logs`, `scrape_targets`, `service_health`,
+  `host_overview`, `top_containers`, `disk_health`, `cert_expiry`.
+- **Containers**: `list_containers`, `container_status`, `container_logs`.
+- **Home Assistant**: `ha_state`.
+- **Claude Code telemetry**: `claude_code_usage`, `claude_code_events`.
+- **Repository source**: `read_file`, `list_files`, over the node's checkout.
+
+See repo-root
 `CLAUDE.md` for shared conventions.
 
 **HISTORY —** Rehomed here from daniel-server (Phase E, 2026-08-13) — the last
