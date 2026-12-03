@@ -12,7 +12,8 @@ points at a closed port, the way step 2's source reads while the homelab reposit
 The fetch goes to snapshot.ubuntu.com, which answers 5xx often enough to redden PRs. A
 run that dies at the age install while apt shows that mirror answering 5xx, or not answering at
 all, gives no verdict rather than a failure, and `host_package_cases.py` counts it in its last
-line. A 404 still fails: it means the pinned snapshot is wrong. So does a run that dies anywhere
+line. apt shows the mirror's failure on a `Failed to fetch` line or under an `Err:` line. A 404
+with no 5xx beside it still fails: it means the pinned snapshot is wrong. So does a run that dies anywhere
 else, such as on a package that ships no `age-keygen`.
 """
 
@@ -31,9 +32,12 @@ SCRATCH = "/srv/bootstrap-age"
 DEAD_REPO = "http://127.0.0.1:9"
 KEYRING = SCRIPT.parent / "keys" / "homelab-archive-keyring.gpg"
 MARKERS = ("bootstrap-host: installed age", f"age public key for {HOST}: age1")
-# apt's `Failed to fetch <url>  <status>` line for the snapshot mirror, on a 5xx or no answer.
+# The snapshot mirror's 5xx or no answer, on apt's `Failed to fetch <url>  <status>` line or on
+# any indented detail line under `Err:N <url> ...`, one per IP tried. A retried index fetch can
+# end its `Failed to fetch` line on a 404 after the 500s apt printed under `Err:`.
 MIRROR_DOWN = re.compile(
-    r"Failed to fetch https?://snapshot\.ubuntu\.com/\S*\s+"
+    r"(?:Failed to fetch https?://snapshot\.ubuntu\.com/\S*\s+"
+    r"|Err:\d+\s+https?://snapshot\.ubuntu\.com/[^\n]*\n(?:[ \t]+[^\n]*\n)*?[ \t]+)"
     r"(?:5\d\d\b|Could not connect|Could not resolve|Temporary failure resolving)"
 )
 INSTALL_DIED = "bootstrap-host: cannot install age,"
