@@ -97,7 +97,7 @@ class BatchRow:
         return self.ended_at or self.phase_since or self.launched_at
 
 
-def _epoch(value) -> float | None:
+def _epoch(value: str | float | None) -> float | None:
     return None if value in (None, "") else float(value)
 
 

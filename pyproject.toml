@@ -349,8 +349,9 @@ select = [
 "**/test_*.py" = ["D205", "D209", "ARG001", "ARG002", "ANN001", "ANN201", "ANN202", "ANN204"]
 "**/conftest.py" = ["D205", "D209", "ARG001", "ARG002", "ANN001", "ANN201", "ANN202", "ANN204"]
 
-# Everything outside scripts/ and .claude/, which the typing pass has not reached yet.
-"!{scripts,.claude}/**" = ["ANN001", "ANN201", "ANN202", "ANN204"]
+# Everything outside scripts/, .claude/, hosts/, tests/ and evals/, which the typing pass has not
+# reached yet.
+"!{scripts,.claude,hosts,tests,evals}/**" = ["ANN001", "ANN201", "ANN202", "ANN204"]
 
 [tool.ruff.lint.pyflakes]
 # Modules imported only to put an out-of-tree directory on `sys.path`; each docstring says which.

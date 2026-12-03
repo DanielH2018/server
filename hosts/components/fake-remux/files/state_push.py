@@ -22,9 +22,13 @@ import json
 import os
 import sys
 import time
+from collections.abc import Mapping
+from typing import Any
 
 
-def verdict(state, age_s, max_age_s, label):
+def verdict(
+    state: Mapping[str, object], age_s: float, max_age_s: float, label: str
+) -> tuple[bool, str]:
     """Pure: (ok, msg) for one state file. Mirrors monitor-bridge's fake_remux/disk_prune family.
 
     Order matters. A run that reported failure is reported as that failure even if it is also
@@ -41,7 +45,9 @@ def verdict(state, age_s, max_age_s, label):
     return True, "%s ok %.1fh ago: %s" % (label, age_s / 3600.0, state.get("msg", ""))
 
 
-def read_state(path, now=None):
+def read_state(
+    path: str, now: float | None = None
+) -> tuple[dict[str, Any], float] | tuple[None, str]:
     """(state, age_s) or (None, reason). `now` dates the age; None reads the clock.
 
     A missing or unparseable file is a failure, not a skip — it is indistinguishable from a cron
@@ -60,7 +66,7 @@ def read_state(path, now=None):
     return state, (now if now is not None else time.time()) - ts
 
 
-def main(argv, now=None) -> int:
+def main(argv: list[str], now: float | None = None) -> int:
     """Print one `up`/`down`-tab-message line per (label, state-file, max-age-hours) triple.
 
     Args:
@@ -77,11 +83,12 @@ def main(argv, now=None) -> int:
         return 0
     for i in range(0, len(args), 3):
         label, path, max_age_h = args[i], args[i + 1], args[i + 2]
-        state, age_or_reason = read_state(path, now)
-        if state is None:
-            print("down\t%s" % age_or_reason)
+        found = read_state(path, now)
+        if found[0] is None:
+            print("down\t%s" % found[1])
             continue
-        ok, msg = verdict(state, age_or_reason, float(max_age_h) * 3600, label)
+        state, age_s = found
+        ok, msg = verdict(state, age_s, float(max_age_h) * 3600, label)
         print("%s\t%s" % ("up" if ok else "down", msg))
     return 0
 
