@@ -1,0 +1,21 @@
+---
+# The host's loopback hostPort only: the operator's test pulls from daniel-box arrive SNAT'd to
+# its cni0 gateway, and no pod may fill the claim.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: zot-pilot
+  namespace: {{ k8s_namespace }}
+spec:
+  podSelector:
+    matchLabels:
+      app: zot-pilot
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - ipBlock:
+            cidr: {{ k3s_cni0_gateways[0] }}
+      ports:
+        - protocol: TCP
+          port: {{ container_item.port }}

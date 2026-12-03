@@ -72,6 +72,7 @@ ROLES_WITH_A_DEFAULT_SERVICE = frozenset(
         "vault-mcp",
         "vaultwarden",
         "zigbee2mqtt",
+        "zot-pilot",
     }
 )
 

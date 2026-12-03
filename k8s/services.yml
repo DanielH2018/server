@@ -561,4 +561,6 @@ containers_list:
     hostname: "qui"
     port: 7476
     auth_tier: one_factor
+  - name: zot-pilot
+    port: 5010
   - name: netpol-baseline
