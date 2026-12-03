@@ -79,8 +79,6 @@ from renderer.template_filters.toposort import K8S_APPLIES_LAST, build_k8s_dep_m
 
 CLEAN, REFUSED, UNJUDGED = 0, 1, 2
 SERVICES = Path("k8s/services.yml")
-# Where a base from before the move to `k8s/` holds the list; goes once no open PR has one.
-PRE_MOVE_SERVICES = Path("cluster/services.yml")
 ROLES_DIR = Path("k8s/roles")
 # The namespace keys.
 CLUSTER_VARS = Path("k8s/vars.yml")
@@ -268,8 +266,6 @@ def snapshot(
         RenderFailed: The render exited non-zero.
     """
     services = tree / SERVICES
-    if not services.exists():
-        services = tree / PRE_MOVE_SERVICES
     k8s = k8s_services(services)
     names = {e["name"] for e in k8s}
     roles_dir = tree / ROLES_DIR
@@ -344,7 +340,7 @@ def snapshot(
 
 
 # The top-level trees a render reads. `extract` skips one a commit does not hold.
-RENDER_TREES = ("k8s", "estate", "secrets", "scripts", "hosts", "cluster")
+RENDER_TREES = ("k8s", "estate", "secrets", "scripts", "hosts")
 
 
 def render_side(sha: str, dest: Path, repo: Path = REPO) -> Snapshot:

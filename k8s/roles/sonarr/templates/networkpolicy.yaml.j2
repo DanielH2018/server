@@ -31,7 +31,7 @@
 # janitorr-verify is janitorr's verify Job label. No pod carries it until janitorr's Flux flip,
 # and tests/k8s/edge/test_netpol_from.py holds it in STAGED_CALLERS until then.
 #
-# The caller list is `netpol_from:` on this role's containers_list entry (cluster/services.yml),
+# The caller list is `netpol_from:` on this role's containers_list entry (k8s/services.yml),
 # each caller's reason beside it. `homepage_widget: true` adds homepage through the
 # `netpol_callers` filter, and `netpol_role_owned: true` keeps netpol-baseline from
 # rendering a second copy.
