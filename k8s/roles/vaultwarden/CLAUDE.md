@@ -20,6 +20,8 @@ See repo-root `CLAUDE.md` for shared conventions.
   `k8s/roles/vaultwarden/defaults/main.yml:vaultwarden_k8s_allowed_sources`, matched on the
   remote address. ENFORCED:
   `tests/services/apps/test_vaultwarden_gate.py::test_every_vault_router_but_the_probes_carries_the_allowlist`.
+  The allowlist gates the Traefik path only. The `netpol-baseline` policy admits each node's
+  cni0 gateway, so a host process on the pod's node reaches the pod directly.
 - **WireGuard peers come in through the primary node's pod subnet.** wg-easy masquerades
   peers, so they reach Traefik as the wg-easy pod's IP, which changes on every restart. The
   allowlist therefore admits
@@ -41,7 +43,9 @@ See repo-root `CLAUDE.md` for shared conventions.
   a stray account. To register, set `vaultwarden_k8s_signups_allowed: true` and narrow
   `vaultwarden_k8s_allowed_sources` to the registering device's /32 in the same PR. Land it,
   register, then revert both. The device must register from the LAN: a WireGuard peer arrives
-  as wg-easy's pod IP, which no /32 can name. While signups are open the list must be one /32.
+  as wg-easy's pod IP, which no /32 can name. While signups are open the list must be one LAN
+  /32. Never set `SIGNUPS_DOMAINS_WHITELIST`: a non-empty value opens signups for its domains
+  even while `SIGNUPS_ALLOWED` is false.
   ENFORCED:
   `tests/services/apps/test_vaultwarden_gate.py::test_the_rendered_allowlist_admits_only_the_primary_nodes_pods_is_clean`.
   `SIGNUPS_ALLOWED` renders from a bool, because Vaultwarden reads

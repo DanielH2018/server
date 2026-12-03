@@ -31,13 +31,21 @@ def admits_more_of_the_cluster(
 
 
 def allowlist_problem(
-    sources: list[str], signups_open: bool, cluster_cidrs: list[str], node_subnet: str
+    sources: list[str],
+    signups_open: bool,
+    cluster_cidrs: list[str],
+    node_subnet: str,
+    lan: str,
 ) -> str | None:
     """Why `sources` is the wrong gate for the signup state, or None when it is right."""
     if signups_open:
         nets = [ipaddress.IPv4Network(s, strict=False) for s in sources]
         if len(nets) != 1 or nets[0].prefixlen != 32:
             return f"signups are open, so the list must be one /32: {sources}"
+        if not nets[0].subnet_of(ipaddress.IPv4Network(lan)):
+            return (
+                f"signups are open, so the /32 must be a LAN device in {lan}: {sources}"
+            )
         return None
     if node_subnet not in sources:
         return f"WireGuard peers' source {node_subnet} is not admitted: {sources}"
@@ -87,15 +95,22 @@ def _rendered_signups_open() -> bool:
 def test_an_open_signup_window_admits_one_host_only():
     node = _primary_node_subnet()
     cidrs = _cluster_cidrs()
-    assert allowlist_problem(["10.0.0.0/24", node], True, cidrs, node)
-    assert allowlist_problem(["10.0.0.0/24"], True, cidrs, node)
-    assert allowlist_problem(["10.0.0.5/32"], True, cidrs, node) is None
+    lan = host_context()["lan_subnet"]
+    assert allowlist_problem([lan, node], True, cidrs, node, lan)
+    assert allowlist_problem([lan], True, cidrs, node, lan)
+    assert allowlist_problem(["10.42.0.1/32"], True, cidrs, node, lan)
+    device = str(ipaddress.IPv4Network(lan)[5])
+    assert allowlist_problem([f"{device}/32"], True, cidrs, node, lan) is None
 
 
 def test_the_rendered_allowlist_admits_only_the_primary_nodes_pods_is_clean():
     node = _primary_node_subnet()
     problem = allowlist_problem(
-        _allowlist(), _rendered_signups_open(), _cluster_cidrs(), node
+        _allowlist(),
+        _rendered_signups_open(),
+        _cluster_cidrs(),
+        node,
+        host_context()["lan_subnet"],
     )
     assert problem is None, problem
 
