@@ -81,3 +81,12 @@ def test_write_keeps_the_header_and_records_the_scan(tmp_path):
     assert duplicate_blocks.main([str(report), "--write"], baseline) == 0
     assert baseline.read_text() == HEADER + "scripts/a.py 3\nscripts/b.py 1\n"
     assert duplicate_blocks.main([str(report)], baseline) == 0
+
+
+def test_an_empty_report_is_refused_rather_than_read_as_clean(tmp_path, capsys):
+    report = tmp_path / "scb.txt"
+    report.write_text("\n")
+    baseline = tmp_path / "baseline.txt"
+    baseline.write_text(HEADER)
+    assert duplicate_blocks.main([str(report)], baseline) == 1
+    assert "scb-check did not scan the tree" in capsys.readouterr().out

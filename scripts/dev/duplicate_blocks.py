@@ -3,11 +3,13 @@
 
 Run from the repo root, as the nightly sweep (`.github/workflows/pytest-sweep.yml`) does:
 
-    uvx "scb-check==$SCB_CHECK_VERSION" check --config scripts/dev/duplicate_blocks.toml --disable-sg \
+    uvx --python 3.13 "scb-check==$SCB_CHECK_VERSION" check \
+        --config scripts/dev/duplicate_blocks.toml --disable-sg \
         --min-duplicate-lines 10 . > scb.txt
     uv run python scripts/dev/duplicate_blocks.py scb.txt [--write]
 
-`SCB_CHECK_VERSION` is the pin in the sweep job's `env:`. REPORT is scb-check's human-readable output. Only its `duplicate-structure:` entries are read:
+`SCB_CHECK_VERSION` is the pin in the sweep job's `env:`. REPORT is scb-check's human-readable
+output. Only its `duplicate-structure:` entries are read:
 `--output-format json` carries scores, not clone locations, and scb-check exits 1 on any
 finding of any kind, so neither its JSON nor its exit code can grade this check.
 
@@ -20,7 +22,8 @@ write, and does not fail. `--write` rewrites the list from REPORT, keeping its c
 A false hit, such as two functions that hold different data in the same shape, belongs in the
 baseline.
 
-Exits 0 when no file is over its line and 1 when one is.
+Exits 0 when no file is over its line, and 1 when one is or REPORT is empty. A scan of this
+tree always prints findings, so empty output means scb-check failed before scanning.
 """
 
 import re
@@ -108,7 +111,11 @@ def main(argv: Sequence[str] = (), baseline_path: Path = BASELINE) -> int:
         "--write", action="store_true", help="rewrite the baseline from REPORT"
     )
     args = parser.parse_args(list(argv))
-    found = block_counts(args.report.read_text(encoding="utf-8"))
+    text = args.report.read_text(encoding="utf-8")
+    if not text.strip():
+        print(f"{args.report} is empty: scb-check did not scan the tree")
+        return 1
+    found = block_counts(text)
     baseline = Baseline.parse(baseline_path.read_text(encoding="utf-8"))
     if args.write:
         baseline_path.write_text(baseline.render(found), encoding="utf-8")

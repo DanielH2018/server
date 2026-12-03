@@ -48,7 +48,8 @@ jobs:
       # Skips pyproject.toml's `lint` group, as ci.yml's pytest job does.
       UV_NO_GROUP: lint
       # The scb-check release the duplicated-block step runs through uvx. It stays out of
-      # pyproject.toml because it pins pydantic==2.13.3, below the project's floor.
+      # pyproject.toml because it pins pydantic==2.13.3, below the project's floor, and runs on
+      # Python 3.13 because its pinned tree-sitter and pydantic-core may have no 3.15 wheel.
       SCB_CHECK_VERSION: 0.2.0
     steps:
       - uses: actions/checkout@v7.0.1
@@ -89,7 +90,7 @@ jobs:
           set -uo pipefail
           report="$RUNNER_TEMP/scb-check.txt"
           status=0
-          uvx "scb-check==$SCB_CHECK_VERSION" check --config scripts/dev/duplicate_blocks.toml \
+          uvx --python 3.13 "scb-check==$SCB_CHECK_VERSION" check --config scripts/dev/duplicate_blocks.toml \
             --disable-sg --min-duplicate-lines 10 . > "$report" || status=$?
           if [ "$status" -gt 1 ]; then
             exit "$status"
