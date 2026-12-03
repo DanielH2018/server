@@ -351,13 +351,13 @@ def test_a_serial_pr_yields_to_a_draft_where_schedule_bars_its_merge():
     ]
 
 
-@pytest.mark.parametrize("policy", simulator.POLICIES, ids=lambda p: p.name)
-def test_a_k8s_pr_takes_the_turn_only_once_a_merged_serial_landing_reaches_its_verdict(
-    policy,
-):
-    # 10031 merges at 100 and reaches its verdict at 160. 10032 took the turn at 100, was
-    # barred by the serial lock, yielded at 105 and asked again at 165.
-    lines = [
+def _behind_a_serial_landing(kind: Kind) -> list[str]:
+    """The serial landing 10031, and 10032 of `kind`, which yielded while 10031 ran.
+
+    10031 merges at 100 and reaches its verdict at 160. 10032 took the turn at 100, yielded
+    at 105 and asked again at 165.
+    """
+    return [
         *_held("10031", 0, 0, 100, Kind.SERIAL),
         *_landing(
             "10032",
@@ -370,12 +370,25 @@ def test_a_k8s_pr_takes_the_turn_only_once_a_merged_serial_landing_reaches_its_v
             ("merging", 175),
             ("merged", 180),
             ("verdict", 240),
-            kind=Kind.K8S,
+            kind=kind,
         ),
     ]
+
+
+@pytest.mark.parametrize("policy", simulator.POLICIES, ids=lambda p: p.name)
+def test_a_k8s_pr_takes_the_turn_only_once_a_merged_serial_landing_reaches_its_verdict(
+    policy,
+):
+    lines = _behind_a_serial_landing(Kind.K8S)
     takes = [taken for pr, taken, _ in _takes(lines, policy) if pr == "10032"]
     assert len(takes) == 1
     assert takes[0] >= 160
+
+
+def test_a_quiet_pr_takes_the_turn_past_a_merged_serial_landing_and_keeps_its_yield():
+    lines = _behind_a_serial_landing(Kind.QUIET)
+    takes = [taken for pr, taken, _ in _takes(lines, TICKETS) if pr == "10032"]
+    assert takes == [110, 175]
 
 
 WINDOW = ["--since", "1969-12-31T23:00", "--until", "1970-01-01T01:00"]

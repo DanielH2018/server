@@ -187,6 +187,21 @@ def recorded(landings: list[Landing]) -> Day:
 _ORDER = {"release": 0, "ask": 1, "rejoin": 1, "poll": 2}
 
 
+def _serial_lock_steps_out(kind: Kind) -> bool:
+    """Whether `schedule` bars a merge of `kind`, out of the turn, while a serial landing runs."""
+    queue = QueueState(
+        Place("", kind=kind),
+        Asks.MERGE,
+        places=(),
+        hold="",
+        in_window=False,
+        first_budget_left=0,
+        serial_lock=SerialLock.ANOTHERS,
+    )
+    [grant] = queue_machine.schedule(queue)
+    return isinstance(grant, Barred) and grant.clears in OUT_OF_TURN
+
+
 def _replays_yield(
     kind: Kind, ask: Ask, serial_spans: Sequence[tuple[float, float]]
 ) -> bool:
@@ -195,12 +210,13 @@ def _replays_yield(
     Args:
         serial_spans: Each recorded serial landing's span from its merge to its verdict.
     """
-    if not ask.yielded or ask.merged or kind is Kind.QUIET:
+    if not ask.yielded or ask.merged:
         return False
     if kind is Kind.SERIAL:
         return True
     left = ask.asked + ask.queued + (ask.held or 0.0)
-    return any(start <= left < end for start, end in serial_spans)
+    in_span = any(start <= left < end for start, end in serial_spans)
+    return in_span and _serial_lock_steps_out(kind)
 
 
 def _replayed_asks(
