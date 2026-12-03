@@ -92,6 +92,6 @@ def parse(text: str) -> list[dict]:
                 "rc": int(entry["rc"]),
                 "line": str(entry["line"]),
             }
-        except ValueError, KeyError, TypeError:
+        except ValueError, KeyError, TypeError, OverflowError:
             continue
     return sorted(newest.values(), key=lambda e: e["at"], reverse=True)
