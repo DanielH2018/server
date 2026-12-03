@@ -66,6 +66,8 @@ groups:
       # The 7m window always holds one failed flush per 5m group_interval; one or two stay under the
       # 15m `for:` so a rollout's burst passes, three page.
       # 15m matches the fleet's longest critical `for:`.
+      # soak: "false" keeps the page but leaves the rule out of the deploy soak, so its 15m does
+      # not hold every observability revision's soak window at 1020 s.
       - alert: AlertmanagerNotificationsRateLimited
         expr: >-
           sum by (integration)
@@ -74,6 +76,7 @@ groups:
         labels:
           severity: critical
           service: observability
+          soak: "false"
         annotations:
           summary: >-
             observability: Alertmanager's {{ $labels.integration }} sends have been rate limited for
