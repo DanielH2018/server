@@ -13,26 +13,21 @@ script prints it. Nothing here prints the key, which travels as a header. The fi
 goes through `flux_job_connect.open_url`, which retries a refusal while kube-router learns the
 new pod's address. Exit 0 when every check passes, 1 when one fails, naming it.
 
-Run: python3 sonarr_verify.py (in the Job; it takes no arguments)
+Run: python3 sonarr_verify.py (in the Job; it takes no arguments but --help)
      uv run pytest k8s/roles/sonarr/tests/test_sonarr_verify.py
 """
 
-import argparse
 import json
-import os
 import sys
 import urllib.error
 from collections.abc import Mapping
 
 from flux_job_connect import Request, open_url
+from flux_job_verify import Failed, main
 
 # The socket timeout of each API read, in seconds.
 TIMEOUT = 30
 GIB = 1073741824
-
-
-class Failed(Exception):
-    """A check failed; the message names what is wrong."""
 
 
 def read(base_url: str, api_key: str, path: str) -> list:
@@ -122,18 +117,5 @@ def run(env: Mapping[str, str]) -> list[str]:
     ]
 
 
-def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
-    parser.parse_args(argv)
-    try:
-        lines = run(os.environ if env is None else env)
-    except Failed as err:
-        print(f"sonarr-verify: {err}", file=sys.stderr)
-        return 1
-    for line in lines:
-        print(f"sonarr-verify: {line}")
-    return 0
-
-
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main("sonarr-verify", __doc__, run))

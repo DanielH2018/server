@@ -1,6 +1,6 @@
 """tdarr's verify Job: its script fails each broken check, and its render passes the census.
 
-The script tests run `tdarr_verify.main` against a temporary device and library. The render
+The script tests run the Job's entry point against a temporary device and library. The render
 tests render a copy of the tdarr role, so one test can change the image and leave the tree
 alone. ADR-0020 records the decision.
 
@@ -12,6 +12,7 @@ import shutil
 
 import pytest
 
+import flux_job_verify
 import tdarr_verify
 from lib import yaml_fast
 from lib.k8s_roles import K8S_ROLES
@@ -40,9 +41,16 @@ def _env(tmp_path, device=None, media=None) -> dict[str, str]:
     }
 
 
+def _main(env: dict[str, str]) -> int:
+    """Run the Job's entry point as its `__main__` block does."""
+    return flux_job_verify.main(
+        "tdarr-verify", tdarr_verify.__doc__, tdarr_verify.run, [], env
+    )
+
+
 def test_a_present_device_and_a_writable_library_pass(tmp_path, capsys):
     env = _env(tmp_path)
-    assert tdarr_verify.main([], env) == 0
+    assert _main(env) == 0
     out = capsys.readouterr().out
     assert "renderD128 opens" in out
     assert "is writable; first entries: ['tv']" in out
@@ -51,13 +59,13 @@ def test_a_present_device_and_a_writable_library_pass(tmp_path, capsys):
 
 def test_a_missing_render_node_fails_the_job(tmp_path, capsys):
     env = _env(tmp_path, device=tmp_path / "absent")
-    assert tdarr_verify.main([], env) == 1
+    assert _main(env) == 1
     assert "cannot open the render node" in capsys.readouterr().err
 
 
 def test_an_unmounted_library_fails_the_job(tmp_path, capsys):
     env = _env(tmp_path, media=tmp_path / "absent")
-    assert tdarr_verify.main([], env) == 1
+    assert _main(env) == 1
     assert "is not mounted" in capsys.readouterr().err
 
 
@@ -66,7 +74,7 @@ def test_a_read_only_library_fails_the_job(tmp_path, capsys):
     media.mkdir()
     media.chmod(0o555)
     try:
-        assert tdarr_verify.main([], _env(tmp_path, media=media)) == 1
+        assert _main(_env(tmp_path, media=media)) == 1
     finally:
         media.chmod(0o755)
     assert "is not writable" in capsys.readouterr().err

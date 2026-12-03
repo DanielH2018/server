@@ -24,6 +24,7 @@ from _netpol_baseline_render import env_of as _env_of
 from _netpol_baseline_render import job as _job
 from _netpol_baseline_render import verify_render as _verify_render
 
+import flux_job_verify
 import netpol_baseline_verify as verify
 from lib.k8s_roles import K8S_ROLES
 from renderer.tests._job_census import problems
@@ -160,7 +161,7 @@ def test_a_fenced_cluster_passes(servers, closed_url):
 def test_an_http_answer_on_a_refused_row_fails(servers, closed_url, status):
     """Any answer is a connection the target accepted, an HTTP error status included."""
     env = _env(servers, closed_url, [_row(servers(status))])
-    with pytest.raises(verify.Failed, match=r"POLICY NOT ENFORCED.*HINT"):
+    with pytest.raises(flux_job_verify.Failed, match=r"POLICY NOT ENFORCED.*HINT"):
         _legs(env)
 
 
@@ -170,26 +171,28 @@ def test_a_redirect_to_a_refusing_address_fails_a_refused_row(
 ):
     """The target accepted the connection; where its redirect points proves nothing."""
     env = _env(servers, closed_url, [_row(servers(status, location=closed_url))])
-    with pytest.raises(verify.Failed, match="POLICY NOT ENFORCED"):
+    with pytest.raises(flux_job_verify.Failed, match="POLICY NOT ENFORCED"):
         _legs(env)
 
 
 def test_a_non_http_accept_on_a_refused_row_fails(servers, closed_url, mqtt_url):
     """mosquitto and nut answer an HTTP request with a protocol error, which still is an accept."""
-    with pytest.raises(verify.Failed, match="POLICY NOT ENFORCED"):
+    with pytest.raises(flux_job_verify.Failed, match="POLICY NOT ENFORCED"):
         _legs(_env(servers, closed_url, [_row(mqtt_url)]))
 
 
 def test_a_refused_row_that_fails_on_dns_fails(servers, closed_url):
     """A lookup failure is no refusal, so it proves nothing about the policy."""
     env = _env(servers, closed_url, [_row("http://sonarr.invalid:8989/")])
-    with pytest.raises(verify.Failed, match=r"no refusal from http://sonarr\.invalid"):
+    with pytest.raises(
+        flux_job_verify.Failed, match=r"no refusal from http://sonarr\.invalid"
+    ):
         _legs(env)
 
 
 def test_a_refused_open_row_fails(servers, closed_url):
     env = _env(servers, closed_url, [_row(closed_url, expect="open")])
-    with pytest.raises(verify.Failed, match="OPEN PORT FAILED"):
+    with pytest.raises(flux_job_verify.Failed, match="OPEN PORT FAILED"):
         _legs(env)
 
 
@@ -199,25 +202,25 @@ def test_a_refused_open_row_fails(servers, closed_url):
 )
 def test_a_refused_control_fails(servers, closed_url, leg, message):
     """Without the controls, every refusal below them could be a pod with no network."""
-    with pytest.raises(verify.Failed, match=message):
+    with pytest.raises(flux_job_verify.Failed, match=message):
         _legs(_env(servers, closed_url, **{leg: closed_url}))
 
 
 def test_a_control_that_fails_on_dns_fails(servers, closed_url):
     env = _env(servers, closed_url, CONTROL_URL="http://traefik.invalid:80/")
-    with pytest.raises(verify.Failed, match="CONTROL FAILED"):
+    with pytest.raises(flux_job_verify.Failed, match="CONTROL FAILED"):
         _legs(env)
 
 
 def test_a_liveness_error_status_fails(servers, closed_url):
     """littlelink must serve the page; an answer from traefik alone is not enough."""
-    with pytest.raises(verify.Failed, match="LIVENESS FAILED"):
+    with pytest.raises(flux_job_verify.Failed, match="LIVENESS FAILED"):
         _legs(_env(servers, closed_url, LIVENESS_URL=servers(502)))
 
 
 def test_an_unresolved_dns_name_fails(servers, closed_url):
     env = _env(servers, closed_url, DNS_NAMES="daniel-pi.invalid.,daniel-pi.invalid")
-    with pytest.raises(verify.Failed, match="DNS FAILED"):
+    with pytest.raises(flux_job_verify.Failed, match="DNS FAILED"):
         _legs(env)
 
 
@@ -281,7 +284,7 @@ def test_the_gate_fails_a_target_with_no_ready_endpoint(slices):
         return _slices({"conditions": {"ready": True}})
 
     with pytest.raises(
-        verify.Failed, match=r"no ready endpoint for loki \(observability\)"
+        flux_job_verify.Failed, match=r"no ready endpoint for loki \(observability\)"
     ):
         verify.gate(GATE_ROWS, get)
 
@@ -315,7 +318,16 @@ def test_the_gate_reads_the_api_with_the_pod_token(tmp_path):
 
 
 def test_an_unknown_stage_fails(capsys):
-    assert verify.main([], {"NETPOL_VERIFY_STAGE": "both"}) == 1
+    assert (
+        flux_job_verify.main(
+            "netpol-baseline-verify",
+            verify.__doc__,
+            verify.run,
+            [],
+            {"NETPOL_VERIFY_STAGE": "both"},
+        )
+        == 1
+    )
     assert "must be 'gate' or 'legs'" in capsys.readouterr().err
 
 
