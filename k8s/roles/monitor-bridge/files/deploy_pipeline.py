@@ -250,10 +250,11 @@ def collect(
         problems.append("variables: %s" % e)
     hold_name, digest_name = forge_state.HOLD_VARIABLE, forge_state.DIGEST_VARIABLE
     if variables is not None and hold_name in variables:
-        hold = variables[hold_name]
-        gauges["homelab_deploy_hold_active"] = 1.0 if hold.holds else 0.0
+        variable = variables[hold_name]
+        held = not forge_state.parse_hold(variable.value).clear
+        gauges["homelab_deploy_hold_active"] = 1.0 if held else 0.0
         gauges["homelab_deploy_hold_age_seconds"] = (
-            max(0.0, now - hold.updated_at) if hold.holds else 0.0
+            max(0.0, now - variable.updated_at) if held else 0.0
         )
     elif variables is not None:
         problems.append("the variable %s does not exist" % hold_name)

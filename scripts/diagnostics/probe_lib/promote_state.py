@@ -85,6 +85,7 @@ _ARTIFACT_DIGEST = re.compile(r"[^@]*@(sha256:[0-9a-f]{64})")
 
 
 def _deploy_hold() -> str | None:
+    # Not `forge.GitHub.variable`: it waits out a rate limit, which a 5s-bounded read must not.
     proc = gh(
         "variable",
         "get",
@@ -94,12 +95,8 @@ def _deploy_hold() -> str | None:
         check=False,
         timeout=PROMOTE_READ_TIMEOUT_S,
     )
-    if proc.returncode == 0:
-        return proc.stdout.strip()
-    if f"variable {forge_state.HOLD_VARIABLE} was not found" in proc.stderr:
-        return None
-    raise RuntimeError(
-        f"gh variable get exited {proc.returncode}: {proc.stderr.strip()}"
+    return forge_state.variable_value(
+        forge_state.HOLD_VARIABLE, proc.returncode, proc.stdout, proc.stderr
     )
 
 
@@ -271,7 +268,7 @@ def hold_lines(snap: dict) -> list[str]:
     same = bool(prod and last_good and last_good["digest"] == prod["digest"])
     return [
         "DEPLOY_HOLD (promote workflow, Flux-owned tags): "
-        + ("unknown" if deploy_hold is None else deploy_hold or "none")
+        + ("unknown" if deploy_hold is None else deploy_hold or "empty")
         + hold_cause(deploy_hold),
         f"prod: {artifact(prod)}   last-good: "
         + ("the same digest as prod" if same else artifact(last_good)),

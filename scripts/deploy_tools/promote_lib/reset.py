@@ -102,15 +102,16 @@ def check(reads: ResetReads, run_id: str = "") -> Check:
         hold = reads.hold()
     except READ_ERRORS as err:
         return Check("refused", f"{HOLD_VARIABLE} could not be read: {err}")
-    if hold is None or not hold.strip() or hold.strip() == "none":
-        found = "does not exist" if hold is None else f"reads {hold.strip()!r}"
+    read = forge_state.parse_hold(hold)
+    if read.reason is None:
+        found = "does not exist" if read.value is None else f"reads {read.value!r}"
         return Check(
             "refused",
             f"{HOLD_VARIABLE} {found}, and a reset needs a hold, or the next promote run "
             f"moves prod forward again. Set one first (operator-only): gh variable set "
             f"{HOLD_VARIABLE} --body <reason> -R {forge_state.REPOSITORY}",
         )
-    hold = hold.strip()
+    hold = read.reason
     try:
         prod, last_good = reads.digest(PROD_TAG), reads.digest(LAST_GOOD_TAG)
         if prod is None or last_good is None:

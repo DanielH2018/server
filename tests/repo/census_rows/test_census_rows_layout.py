@@ -4,7 +4,8 @@
 which siblings a module sits beside, so its subject is a group of files rather than one, and
 its selector returns `Family` subjects rather than paths. The next row judges which import
 root a module reaches its siblings through. One row judges how the test modules are grouped. The last
-two judge which module owns a name: the review pipeline's `Runner` alias, and promote's names.
+three judge which module owns a name or a parse: the review pipeline's `Runner` alias, promote's
+names, and what a DEPLOY_HOLD value means.
 
 Run: uv run pytest tests/repo/census_rows/test_census_rows_layout.py
 """
@@ -18,7 +19,7 @@ from pathlib import PurePosixPath
 
 import pytest
 from _helpers import REPO
-from _promote_names_row import PROMOTE_NAMES_COME_FROM_FORGE_STATE
+from _promote_names_row import PROMOTE_STATE_ROWS
 from _row_table import (
     Census,
     Subject,
@@ -457,7 +458,7 @@ ROWS = (
             }
         ),
     ),
-    PROMOTE_NAMES_COME_FROM_FORGE_STATE,
+    *PROMOTE_STATE_ROWS,
 )
 _IDS = [row.name for row in ROWS]
 

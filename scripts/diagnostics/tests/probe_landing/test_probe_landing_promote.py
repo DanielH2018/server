@@ -91,6 +91,11 @@ def test_a_suspended_changed_hold_prints_its_cause(deploy_hold, cause):
     assert ("cause:" in line) == bool(cause) and cause in line
 
 
+def test_an_empty_hold_prints_as_empty_not_none():
+    line = _lines(_snap(""))[DEPLOY_HOLD]
+    assert line.endswith(": empty")
+
+
 def test_the_hold_line_prints_when_the_hold_could_not_be_read():
     """A line never goes missing: an unread hold prints `unknown`, not nothing."""
     snap = {**_snap(), "promote": None, "claims": None}

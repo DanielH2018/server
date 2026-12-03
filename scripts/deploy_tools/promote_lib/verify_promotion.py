@@ -669,14 +669,14 @@ def wait_settled(
     started = clock()
     idle_since: float | None = None
     while True:
-        value = _read(hold, forge_state.HOLD_VARIABLE, sleep)
-        if value is None:
+        read = forge_state.parse_hold(_read(hold, forge_state.HOLD_VARIABLE, sleep))
+        if read.value is None:
             return Settled(("error", f"{forge_state.HOLD_VARIABLE} does not exist"))
-        value = value.strip()
+        value = read.value
         if not value:
             return Settled(("error", f"{forge_state.HOLD_VARIABLE} is empty"))
-        held = None if value == "none" else revertible(value, revert_rule)
-        if value != "none" and held is None:
+        held = None if read.clear else revertible(value, revert_rule)
+        if not read.clear and held is None:
             return Settled(("held", f"{forge_state.HOLD_VARIABLE}={value}"))
         prod = _read(lambda: digest(PROD_TAG), PROD_TAG, sleep)
         last_good = _read(lambda: digest(LAST_GOOD_TAG), LAST_GOOD_TAG, sleep)
@@ -686,7 +686,7 @@ def wait_settled(
             return Settled(None, held, prod, last_good, value)
         if (
             supersedable is not None
-            and value == "none"
+            and read.clear
             and _read(functools.partial(supersedable, prod), SUPERSEDING_TAG, sleep)
         ):
             return Settled(None, held, prod, last_good, value, in_flight=True)

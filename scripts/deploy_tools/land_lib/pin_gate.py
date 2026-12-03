@@ -73,13 +73,14 @@ def changed_pins(
 
 def hold_problem(value: str | None) -> str:
     """Why DEPLOY_HOLD's value refuses a pin bump, or "" when it reads `none`."""
-    if value == forge_state.NO_HOLD:
+    hold = forge_state.parse_hold(value)
+    if hold.clear:
         return ""
-    if value is None:
+    if hold.value is None:
         return f"{forge_state.HOLD_VARIABLE} does not exist, which reads as an error, never as no hold"
-    if not value.strip():
+    if hold.reason is None:
         return f"{forge_state.HOLD_VARIABLE} is empty, which reads as an error, never as no hold"
-    return f"{forge_state.HOLD_VARIABLE} holds {value!r}"
+    return f"{forge_state.HOLD_VARIABLE} holds {hold.reason!r}"
 
 
 def changes_in_range(

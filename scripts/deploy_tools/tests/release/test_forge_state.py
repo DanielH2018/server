@@ -51,12 +51,36 @@ def test_parse_variables_reads_each_value_and_when_it_was_written():
     }
     found = forge_state.parse_variables(body)
     assert found["DEPLOY_HOLD"] == forge_state.Variable("none", 1792074666.0)
-    assert not found["DEPLOY_HOLD"].holds
     assert found["PROD_DIGEST"].value == "sha256:" + "a" * 64
 
 
-def test_a_hold_reason_holds():
-    assert forge_state.Variable("abc123 failed=monitor-bridge", 0.0).holds
+@pytest.mark.parametrize(
+    ("value", "clear", "reason"),
+    [
+        (" none\n", True, None),
+        ("abc123 failed=monitor-bridge", False, "abc123 failed=monitor-bridge"),
+        ("", False, None),
+        (None, False, None),
+    ],
+    ids=["none", "held", "empty", "absent"],
+)
+def test_parse_hold_reads_none_as_clear_and_only_a_reason_as_held(value, clear, reason):
+    hold = forge_state.parse_hold(value)
+    assert (hold.clear, hold.reason) == (clear, reason)
+
+
+def test_variable_value_strips_what_gh_printed():
+    assert forge_state.variable_value("DEPLOY_HOLD", 0, "none\n", "") == "none"
+
+
+def test_variable_value_reads_gh_not_found_as_absent():
+    stderr = "variable DEPLOY_HOLD was not found\n"
+    assert forge_state.variable_value("DEPLOY_HOLD", 1, "", stderr) is None
+
+
+def test_variable_value_raises_any_other_failure_with_its_stderr():
+    with pytest.raises(forge_state.VariableReadError, match="HTTP 403"):
+        forge_state.variable_value("DEPLOY_HOLD", 1, "", "HTTP 403: Forbidden\n")
 
 
 @pytest.mark.parametrize(

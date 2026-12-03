@@ -5,7 +5,9 @@ PROD_DIGEST in GitHub, and the `prod` and `last-good` tags of the manifests arti
 Three readers read it: `forge.py`, for `promote.py` and the landing's pin gate; `probe.py
 landing` (`diagnostics/probe_lib/promote_state.py`); and monitor-bridge's deploy-pipeline
 exporter (`k8s/roles/monitor-bridge/files/deploy_pipeline.py`). This module owns the names all
-three read by, the URLs of the REST and registry reads, and the parse of what comes back.
+three read by, the URLs of the REST and registry reads, and the parse of what comes back:
+`variable_value` for a `gh variable get`, `parse_variables` for the REST listing, `commit_of`
+for a manifest, and `parse_hold` for what a DEPLOY_HOLD value means.
 
 Each reader keeps its own transport. The exporter's GETs carry an ETag cache that `forge.py`'s
 do not, and every request `promote.py` makes goes through `forge.py`
@@ -93,11 +95,6 @@ class Variable:
     value: str
     updated_at: float
 
-    @property
-    def holds(self) -> bool:
-        """Whether this value, read as DEPLOY_HOLD, holds promotion."""
-        return self.value != NO_HOLD
-
 
 def parse_variables(body: object) -> dict[str, Variable]:
     """The variables in a `GET VARIABLES_URL` body, by name.
@@ -119,3 +116,63 @@ def parse_variables(body: object) -> dict[str, Variable]:
             datetime.fromisoformat(str(entry["updated_at"])).timestamp(),
         )
     return found
+
+
+class VariableReadError(RuntimeError):
+    """`gh variable get` failed for a reason other than an absent variable."""
+
+
+def variable_value(name: str, returncode: int, stdout: str, stderr: str) -> str | None:
+    """The value `gh variable get <name>` printed, or None when the variable does not exist.
+
+    Args:
+        name: the variable the command asked for.
+        returncode: the command's exit code.
+        stdout: what it printed, the value and a newline on success.
+        stderr: what it printed on failure.
+
+    Returns:
+        The value stripped of surrounding whitespace, as `parse_variables` strips it.
+
+    Raises:
+        VariableReadError: the command failed for any other reason. The message carries its
+            stderr, so a caller can tell a rate limit from a refusal.
+    """
+    if returncode == 0:
+        return stdout.strip()
+    # cli/cli pkg/cmd/variable/get maps the API's 404 to this message.
+    if f"variable {name} was not found" in stderr:
+        return None
+    raise VariableReadError(
+        f"gh variable get {name} exited {returncode}: {stderr.strip()}"
+    )
+
+
+@dataclass(frozen=True)
+class Hold:
+    """A DEPLOY_HOLD value, and what it means for a promotion.
+
+    `promote.py decide` promotes only while DEPLOY_HOLD reads `none`. An absent or empty
+    variable stops it as an error, and any other value holds it, the value naming why.
+
+    Attributes:
+        value: the value stripped of surrounding whitespace, or None when the variable does
+            not exist.
+    """
+
+    value: str | None
+
+    @property
+    def clear(self) -> bool:
+        """Whether promotion may proceed: the value reads `none`."""
+        return self.value == NO_HOLD
+
+    @property
+    def reason(self) -> str | None:
+        """The hold's reason, or None when the value is `none`, empty or absent."""
+        return None if self.clear or not self.value else self.value
+
+
+def parse_hold(value: str | None) -> Hold:
+    """`value`, as read from DEPLOY_HOLD by any reader, as a `Hold`."""
+    return Hold(None if value is None else value.strip())

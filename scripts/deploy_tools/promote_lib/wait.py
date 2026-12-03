@@ -522,10 +522,10 @@ def land_wait(
             if widened:
                 line += f" (every name: {widened})"
         try:
-            hold = (reads.hold() or "").strip()
+            hold = forge_state.parse_hold(reads.hold()).reason
         except READ_ERRORS as err:
-            hold, line = "", f"{line}; {HOLD_VARIABLE} could not be read: {err}"
-        if hold and hold != "none":
+            hold, line = None, f"{line}; {HOLD_VARIABLE} could not be read: {err}"
+        if hold is not None:
             return WaitResult(
                 WaitVerdict.DEPLOY_FAILED,
                 HOLD_CAUSE,
