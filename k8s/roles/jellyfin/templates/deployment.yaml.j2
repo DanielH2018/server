@@ -3,6 +3,7 @@
 {% from 'workload-shell.yml.j2' import spec_shell, pod_shell with context %}
 {% from 'lsio-env.yml.j2' import lsio_env with context %}
 {% from 'pod-affinity.yml.j2' import node_affinity_required with context %}
+{% from 'relocate-dir.yml.j2' import relocate_dir_init with context %}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -621,6 +622,7 @@ spec:
             - name: jellyfin-config
               mountPath: /config
 {{ container_resources(cpu_limit='500m', mem_limit='128Mi', cpu_request='10m', mem_request='32Mi') }}
+{{ relocate_dir_init('relocate-people', jellyfin_k8s_image, 'jellyfin-config', '/config/data/metadata/People', 'media', jellyfin_k8s_people_dir) }}
       containers:
         - name: jellyfin
           image: {{ jellyfin_k8s_image }}
@@ -658,6 +660,11 @@ spec:
             # unset, so transcodes land here too.
             - name: jellyfin-cache
               mountPath: /config/cache
+            # Writable, and scoped to the cast photos alone; the library mounts above stay
+            # read-only.
+            - name: media
+              mountPath: /config/data/metadata/People
+              subPath: {{ jellyfin_k8s_people_dir }}
           # Explicit timeoutSeconds (default 1s): a readiness trip drops the Traefik router (404,
           # not 503);
           # three liveness failures at 30s restart the container. 5s costs nothing when healthy.

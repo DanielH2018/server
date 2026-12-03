@@ -298,12 +298,16 @@ def test_the_job_sees_the_library_where_janitorr_writes_and_jellyfin_reads(
     jellyfin = _deployment("jellyfin", stubs)["spec"]["template"]["spec"]
     # janitorr's namespace: the whole claim at /data, so `media/tv` is `/data/media/tv`.
     assert _mounts(janitorr, TAG, "media") == [("/data", None)]
-    # jellyfin's namespace puts the same `media` directory at `/data/media` as well.
-    assert _mounts(jellyfin, "jellyfin", "media") == [
+    # jellyfin's namespace puts the same `media` directory at `/data/media` as well. Its
+    # cast-photo mount under /config is no part of the library namespace.
+    jellyfin_library = [
+        m for m in _mounts(jellyfin, "jellyfin", "media") if m[0].startswith("/data")
+    ]
+    assert jellyfin_library == [
         ("/data", "media"),
         ("/data/media", "media"),
     ]
-    assert _mounts(job_pod, "verify", "media") == _mounts(jellyfin, "jellyfin", "media")
+    assert _mounts(job_pod, "verify", "media") == jellyfin_library
     claims = {_claim(pod, "media") for pod in (job_pod, janitorr, jellyfin)}
     assert claims == {"media-data"}
     # Where janitorr writes its links and where it tells jellyfin they are.
