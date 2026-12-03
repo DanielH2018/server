@@ -14,7 +14,7 @@ from deploy_tools.land_lib.landing import BRANCH, Landing
 from deploy_tools.land_lib.outcome import say
 from deploy_tools.land_lib.transitions import CHECKS
 from lib.exit_codes import CI_GREEN, CI_PENDING, CI_RED
-from lib.json_types import JsonValue, as_object
+from lib.json_types import JsonValue, as_list, as_object
 
 # The label a member carries while its own run stands in for the batch's (`ci.yml`'s `prove`).
 LABEL = "landing-batch"
@@ -67,6 +67,33 @@ def drop_branch(ln: Landing, branch: str, may_be_gone: bool = False) -> None:
                 f"could not delete the batch's branch {branch} ({exc}); its pull request "
                 "stays open until the branch is deleted"
             )
+
+
+def cancel_runs(ln: Landing, commit: str) -> None:
+    """Cancel each CI run on `commit` that has not completed.
+
+    GitHub documents no cancel of a run when its pull request closes or its branch is
+    deleted, so the landing cancels the run itself to free its runners. A cancelled run reads as no verdict for `commit`, never as red
+    (`ci_verdict._CI_NO_VERDICT_CONCLUSIONS`). A run that completes before its cancel is
+    left as it ended, and a cancel GitHub refuses is said: the run then ends by itself.
+    """
+    try:
+        live = api(
+            ln,
+            "GET",
+            f"actions/runs?head_sha={commit}&per_page=100",
+            jq='[.workflow_runs[] | select(.status != "completed") | .id]',
+        )
+        for run in as_list(live, "gh api actions/runs"):
+            try:
+                api(ln, "POST", f"actions/runs/{run}/cancel")
+            except subprocess.CalledProcessError as exc:
+                if "HTTP 409" not in (exc.stderr or ""):
+                    raise
+    except GH_FAILED as exc:
+        say(
+            f"could not cancel the CI runs on {commit[:8]} ({exc}); they run to their end"
+        )
 
 
 def master_tip(ln: Landing) -> str:

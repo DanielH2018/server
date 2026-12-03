@@ -135,10 +135,10 @@ def _route_offences(routes, entries) -> list[str]:
 
     A route without `authelia` passes when its name is in `AUTHELIA_BYPASS_ROUTES` or
     `UNGATED_ROUTES`, ends in `-monitoring`, or is `<entry>` or `<entry>-public` rendered by the
-    role of an entry that sets `use_authelia: false`. A ClientIP clause in the match exempts
+    role of an entry that carries `auth_exempt`. A ClientIP clause in the match exempts
     nothing by itself.
     """
-    open_entries = {e["name"] for e in entries if e.get("use_authelia") is False}
+    open_entries = {e["name"] for e in entries if "auth_exempt" in e}
     offences = []
     for role, name, middlewares in routes:
         if name not in NO_RATE_LIMIT_ROUTES and not any(
@@ -178,7 +178,7 @@ def test_every_served_route_carries_forward_auth_or_a_reason():
     assert _route_offences(routes, _k8s_entries()) == []
 
 
-_OPEN_ENTRY = {"name": "jellyfin", "use_authelia": False}
+_OPEN_ENTRY = {"name": "jellyfin", "hostname": "jellyfin", "auth_exempt": "apps"}
 
 
 def test_an_open_entrys_own_public_route_is_clean():

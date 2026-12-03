@@ -25,11 +25,12 @@ from renderer.template_filters.toposort import build_k8s_dep_map
 
 
 def snap(moved=(), absent=(), texbrain_deps=(), side="base"):
-    """A snapshot of four fixture entries, less `absent`; a tag in `moved` renders differently per side."""
+    """A snapshot of five fixture entries, less `absent`; a tag in `moved` renders differently per side."""
     entries: list[dict] = [
         {"name": "authelia"},
-        {"name": "bento-pdf", "use_authelia": True},
-        {"name": "texbrain", "use_authelia": True, "depends_on": list(texbrain_deps)},
+        {"name": "traefik"},
+        {"name": "bento-pdf", "hostname": "bento-pdf"},
+        {"name": "texbrain", "hostname": "texbrain", "depends_on": list(texbrain_deps)},
         {"name": "netpol-baseline"},
     ]
     entries = [e for e in entries if e["name"] not in absent]

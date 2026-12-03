@@ -22,8 +22,13 @@ A run can start before the turn. The landing that holds the turn publishes the c
 run tests beside the line (`next_grant.py`): its batch's tip, or its own PR's head once
 master's tip is that head's ancestor (`stale_base.update_for_run`). One waiting draft at a
 time holds the `next` grant (`start_ahead`), stacks its own batch on that commit and opens
-its pull request, so its run overlaps the holder's run and merges. It merges nothing under the grant. Once it holds the
-turn, `queue_machine.schedule` keeps that run only while master's tip holds the tree the run
+its pull request, so its run overlaps the holder's run and merges. It merges nothing under the grant. While it waits,
+it reads the holder's record on each poll. A record that names another commit means the
+batch ahead never reaches master: the holder's batch turned red and its own run publishes
+its own head. The landing then cancels its run, drops the branch and gives the grant up
+(`_drop_ahead`). A record that names no commit means nothing, because a holder writes none
+both when its batch turns red and when it gives the turn up after its merges. Once it holds
+the turn, `queue_machine.schedule` keeps that run only while master's tip holds the tree the run
 was stacked on, which is so once every PR of the batch ahead has merged and nothing else
 has (`_kept`). The batch then merges on that master commit as any batch does. Otherwise the
 run stands for nothing: a red batch ahead, a member of it that did not merge and a merge
@@ -100,6 +105,7 @@ from deploy_tools.land_lib.batch_members import (
 from deploy_tools.land_lib.core import queue_machine
 from deploy_tools.land_lib.core.queue_state import (
     Asks,
+    Drop,
     Fact,
     Keep,
     Next,
@@ -120,14 +126,16 @@ class Run:
     Attributes:
         tip: The branch's tip, which the run tests.
         members: The drafts the branch stacks behind the holder's own.
-        on_tree: For a run started under the `next` grant, the tree of the commit the
-            branch was created on. "" for a run stacked on master's tip.
+        on: For a run started under the `next` grant, the commit the branch was created
+            on. "" for a run stacked on master's tip.
+        on_tree: The tree of `on`, or "".
         waited: The seconds the holder has waited on the run inside its turn.
     """
 
     branch: str
     tip: str
     members: list[Member]
+    on: str = ""
     on_tree: str = ""
     waited: int = 0
 
@@ -327,7 +335,7 @@ def _start(ln: Landing, head: str, tip: next_grant.Tip) -> Run | None:
         on_tree = hub.tree_of(ln, tip.sha)
         run = _open(ln, head, tip.sha, choose(ln, head, tip.prs), tip.prs)
         if run:
-            run.on_tree = on_tree
+            run.on, run.on_tree = tip.sha, on_tree
     except Exception as exc:
         # DECIDED: a batch never fails the landing that forms it.
         say(f"could not start PR #{pr}'s run before its turn ({exc!r})")
@@ -345,12 +353,14 @@ def _start(ln: Landing, head: str, tip: next_grant.Tip) -> Run | None:
 def start_ahead(
     ln: Landing, me: Place, others: tuple[Place, ...]
 ) -> Callable[[], None] | None:
-    """Ask for the `next` grant, and under it start this landing's batch before its turn.
+    """Ask for the `next` grant, or keep it, and under it start this landing's batch early.
 
-    `turn._wait` calls this on each poll that leaves a draft waiting, until it returns the
-    grant. `queue_machine.schedule` decides, and this reads each fact it asks for. A read
-    that fails grants nothing: the landing waits for the turn as it did. The run it starts
-    is left in `ln.ahead_run` for `_kept`.
+    `turn._wait` calls this on each poll that leaves a draft waiting.
+    `queue_machine.schedule` decides, and this reads each fact it asks for. A read that
+    fails grants nothing and keeps what the landing holds. The run it starts is left in
+    `ln.ahead_run` for `_kept`. While the landing holds the grant with a run, each call
+    reads the holder's tip again. When `schedule` drops the run, this cancels it, gives the
+    grant up (`_drop_ahead`) and asks for the grant again in the same call.
 
     Args:
         me: This landing's place, with its draft's head and its ticket.
@@ -359,14 +369,22 @@ def start_ahead(
     Returns:
         The call that gives the grant up, or None while the landing is not granted.
     """
-    queue = QueueState(me, Asks.NEXT, others)
+    if ln.give_up_next and not ln.ahead_run:
+        return ln.give_up_next
+    run_on = ln.ahead_run.on if ln.ahead_run else ""
+    queue = QueueState(me, Asks.NEXT, others, run_on=run_on)
     tip = None
     try:
         while True:
             grants = queue_machine.schedule(queue)
             if grants == [Read(Fact.AHEAD)]:
                 tip = next_grant.read(turn.line_of(ln))
-                queue = replace(queue, ahead=tip.prs if tip else ())
+                queue = replace(
+                    queue, ahead=tip.prs if tip else (), tip=tip.sha if tip else ""
+                )
+            elif grants == [Drop()]:
+                _drop_ahead(ln, queue.tip)
+                queue = replace(queue, run_on="")
             elif grants == [ReadKind(queue.me)]:
                 kind, _ = slots.kind_of(ln, me.head)
                 queue = replace(queue, me=replace(queue.me, kind=kind))
@@ -374,14 +392,40 @@ def start_ahead(
                 queue = replace(queue, jobs=next_grant.jobs_in_flight(ln, tip))
             else:
                 break
-        if tip is None or grants != [Next()]:
-            return None
+        if ln.give_up_next or tip is None or grants != [Next()]:
+            return ln.give_up_next
         release = slots.lock_of(ln)([next_grant.LOCK_NAME], 1)
     except (OSError, KeyError, *hub.GH_FAILED):
-        return None
+        return ln.give_up_next
     if release:
         ln.ahead_run = _start(ln, me.head, tip)
     return release
+
+
+def _drop_ahead(ln: Landing, tip: str) -> None:
+    """Cancel the run this landing started under the `next` grant, and give the grant up.
+
+    Args:
+        tip: The commit the turn's holder published in place of the one the run was
+            stacked on.
+    """
+    run: Run = ln.ahead_run
+    say(
+        f"the run PR #{ln.opts.pr} started before its turn stands for nothing: the "
+        f"landing that holds the turn tests {tip[:8]}, not {run.on[:8]}; cancelling "
+        "the run and giving the next grant up"
+    )
+    try:
+        try:
+            hub.cancel_runs(ln, run.tip)
+        finally:
+            _discard_ahead(ln)
+    except Exception as exc:
+        # DECIDED: a batch never fails the landing that forms it.
+        say(f"could not cancel PR #{ln.opts.pr}'s run before its turn ({exc!r})")
+    release, ln.give_up_next = ln.give_up_next, None
+    if release:
+        release()
 
 
 def _discard_ahead(ln: Landing) -> None:

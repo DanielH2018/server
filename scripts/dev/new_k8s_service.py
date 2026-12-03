@@ -6,6 +6,9 @@ Usage::
     uv run python scripts/dev/new_k8s_service.py miniflux \\
         --image ghcr.io/miniflux/miniflux:2.2.16 --port 8080 --authelia one_factor
 
+A routed service sits behind Authelia at `two_factor` unless `--authelia` names another tier or
+`--auth-exempt` gives the reason it serves without the gate.
+
 The role is a `containers_list` entry plus a Deployment template. The entry is
 appended to `k8s/services.yml`, and `templates/deployment.yaml.j2`
 is the one manifest the role ships. The role has no `tasks/`: the renderer derives the file
@@ -39,6 +42,7 @@ the repo's own manifest validator to hold that.
 """
 
 import argparse
+import json
 import subprocess
 import sys
 from collections.abc import Sequence
@@ -179,7 +183,12 @@ See repo-root `CLAUDE.md` for shared conventions.
 
 
 def entry_lines(
-    name: str, port: int, hostname: str, auth_tier: str | None, route: bool
+    name: str,
+    port: int,
+    hostname: str,
+    route: bool,
+    auth_tier: str | None = None,
+    auth_exempt: str | None = None,
 ) -> str:
     """The service entry, as the block this script appends to k8s/services.yml.
 
@@ -194,11 +203,10 @@ def entry_lines(
     if route:
         lines.append(f'    hostname: "{hostname}"')
     lines.append(f"    port: {port}")
-    if auth_tier:
-        lines.append("    use_authelia: true")
+    if auth_exempt:
+        lines.append(f"    auth_exempt: {json.dumps(auth_exempt)}")
+    elif auth_tier:
         lines.append(f"    auth_tier: {auth_tier}")
-    elif route:
-        lines.append("    use_authelia: false")
     return "\n".join(lines) + "\n"
 
 
@@ -293,8 +301,13 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--authelia",
         choices=AUTH_TIERS,
-        help="put the route behind Authelia at this tier. Pick two_factor for anything a "
-        "stolen password alone can act on.",
+        help="the Authelia tier of the route; two_factor when omitted. Pick two_factor for "
+        "anything a stolen password alone can act on.",
+    )
+    parser.add_argument(
+        "--auth-exempt",
+        metavar="REASON",
+        help="serve the route without Authelia, and record why in the entry",
     )
     parser.add_argument(
         "--no-route",
@@ -340,6 +353,8 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     )
     args = parser.parse_args(argv)
     args.hostname = args.hostname or args.name
+    if args.route and not args.auth_exempt:
+        args.authelia = args.authelia or "two_factor"
     return args
 
 
@@ -390,10 +405,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 1
-    if args.authelia and not args.route:
+    if (args.authelia or args.auth_exempt) and not args.route:
         print(
-            "error: --authelia attaches the middleware to a route, and --no-route writes "
+            "error: --authelia and --auth-exempt describe a route, and --no-route writes "
             "none. Drop one of the two.",
+            file=sys.stderr,
+        )
+        return 1
+    if args.authelia and args.auth_exempt:
+        print(
+            "error: --auth-exempt serves the route without Authelia, so it takes no "
+            "--authelia tier. Drop one of the two.",
             file=sys.stderr,
         )
         return 1
@@ -402,7 +424,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"wrote {path.relative_to(REPO)}")
     append_entry(
         K8S_SERVICES,
-        entry_lines(args.name, args.port, args.hostname, args.authelia, args.route),
+        entry_lines(
+            args.name,
+            args.port,
+            args.hostname,
+            args.route,
+            auth_tier=args.authelia,
+            auth_exempt=args.auth_exempt,
+        ),
     )
     print(f"appended the containers_list entry to {K8S_SERVICES.relative_to(REPO)}")
 

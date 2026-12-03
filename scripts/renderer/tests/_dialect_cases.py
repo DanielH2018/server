@@ -15,7 +15,6 @@ ENTRIES = {
             "port": 8080,
             "hostname": "app",
             "tier": "platform",
-            "use_authelia": True,
             "auth_tier": "one_factor",
             "homepage_widget": True,
             "netpol_from": ["caller"],

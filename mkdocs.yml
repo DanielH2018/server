@@ -232,6 +232,7 @@ nav:
           - "ADR-0023 Fact support is a diff notice": adr/0023-fact-support-is-a-diff-notice.md
           - "ADR-0031 One home and one stateless detector per kind of fact": adr/0031-each-kind-of-fact-has-one-stateless-detector.md
           - "ADR-0044 Docs pages live in directories that mirror the nav": adr/0044-docs-pages-live-in-directories-that-mirror-the-nav.md
+          - "ADR-0045 A routed service is gated unless it records why not": adr/0045-a-routed-service-is-gated-unless-it-records-why-not.md
       - Monitoring and Claude Tooling:
           - "ADR-0026 One alert plane on Prometheus and Alertmanager; Uptime Kuma retired": adr/0026-one-alert-plane-on-prometheus-and-alertmanager.md
           - "ADR-0027 Fan-out batches stay on host cgroups": adr/0027-fanout-batches-stay-on-host-cgroups.md

@@ -155,7 +155,7 @@ jellyfin_k8s_mediacleaner_sha256: "5df3f76aec1c02568c91c9f78d0dbbe3615c3d7317d41
 
 # No SSO-Auth plugin: upstream has no Jellyfin 12 build (newest 4.0.0.4 declares ABI 10.11.0.0);
 # the sweep removes it.
-# `use_authelia: false` on a PUBLIC route means local accounts only (no OIDC, no 2FA); true breaks
+# `auth_exempt` on a PUBLIC route means local accounts only (no OIDC, no 2FA); gating it breaks
 # native clients.
 
 # The image every plugin container runs on — the five installers and the allowlist sweep

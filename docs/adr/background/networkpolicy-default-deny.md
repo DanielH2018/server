@@ -310,7 +310,7 @@ it first means debugging slices 2–4 with the monitoring possibly impaired.
   apart needed the **env value the manifest actually sets**, not the Service name either role's
   template happens to use.
 - **Neither web route is unauthenticated, so the probe has no HTTP liveness leg.** `grafana` is
-  `use_authelia: true`. The `prometheus` route is **ClientIP LAN-gated plus rate-limit, not
+  gated. The `prometheus` route is **ClientIP LAN-gated plus rate-limit, not
   Authelia** (`observability/templates/prometheus-ingressroute.yaml.j2`) — worth stating precisely
   because an earlier draft of this section called it Authelia-gated, and the two middlewares fail
   identically to an unauthenticated-route probe (a 401 or a 302, see "The liveness target must be
@@ -361,14 +361,14 @@ failure is attributable to the policy rather than to DNS or a pod with no networ
 
 A probe's liveness assertion — the one that proves the target app is actually up, so that
 "unreachable" cannot be mistaken for enforcement — must target a route with
-`use_authelia: false`. Authelia's `access_control` has no bypass rule for
+`auth_exempt`. Authelia's `access_control` has no bypass rule for
 `*.local.<domain>`, so on an Authelia-gated route the forwardauth middleware answers an
 unauthenticated request *before* Traefik proxies to the pod.
 
 Both outcomes are wrong: a 401 makes the probe permanently red for a reason unrelated to
 enforcement, and a 302-to-portal prints a passing liveness result without ever contacting
 the app — which restores the exact false-pass the four-assertion design exists to
-eliminate. Slice 1 uses `littlelink` (`use_authelia: false`, hostname `www`, port 3000) for
+eliminate. Slice 1 uses `littlelink` (`auth_exempt`, hostname `www`, port 3000) for
 this reason. Later slices must pick their own unauthenticated target rather than copying
 the app name. This is the same trap already recorded in this repo as "an Authelia 302
 doesn't prove the backend was reached."

@@ -179,7 +179,7 @@ def register_ansible_filters(env: Environment) -> Environment:
 
     ``authelia_service_rules`` and ``tier_priority_class`` are this repo's own template filters:
     authelia's config Secret derives its per-service access_control rules through the first,
-    which raises on a ``use_authelia: true`` entry with no ``auth_tier``. A tiered role's pods
+    which raises on a gated entry with no ``auth_tier``. A tiered role's pods
     take their PriorityClass from the second, which raises on an entry
     with no ``tier``. observability's blackbox probe jobs ask ``in_service_tier`` whether a
     service's target pages critical, and it raises on an entry name it cannot find. observability's

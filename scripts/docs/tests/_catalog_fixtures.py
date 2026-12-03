@@ -25,9 +25,9 @@ def make_repo(tmp_path):
         containers_list:
           - name: jellyfin
             hostname: jellyfin
-            use_authelia: false
+            auth_exempt: apps cannot pass SSO
           - name: authelia
-            use_authelia: true
+            auth_exempt: the portal itself
         """,
     )
     estate_vars = tmp_path / "estate-vars.yml"

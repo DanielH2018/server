@@ -5,7 +5,7 @@ How HA itself is configured, authenticated and persisted — as opposed to what 
 automations do.
 
 ## Auth, Marketplace and configuration.yaml
-- **Auth: HA's own login, NOT Authelia.** `use_authelia: false` is deliberate —
+- **Auth: HA's own login, NOT Authelia.** `auth_exempt` on its entry is deliberate —
   Authelia forward-auth breaks the HA companion mobile app, webhooks, and long-lived
   API tokens (none can complete the portal login flow). The route still gets Traefik
   TLS + CrowdSec + per-router rate-limiting; harden the gate inside HA. If you ever want

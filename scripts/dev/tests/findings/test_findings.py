@@ -12,7 +12,7 @@ import json
 import re
 
 import pytest
-from _findings_fakes import Fakes, typed
+from _findings_fakes import Fakes, operator_comment, typed
 from dev import findings
 from dev.findings_lib.gh_calls import ISSUE_LIST_CAP, load_issues, run
 from dev.findings_lib.issue_model import (
@@ -321,6 +321,21 @@ def test_settled_reason_takes_the_last_ruling_and_only_its_first_line(issue):
         ),
     )
     assert settled_reason(typed(one)) == "the later ruling"
+
+
+def test_settled_reason_takes_the_newest_ruling_by_createdat_not_list_order(issue):
+    one = issue(
+        5,
+        comments=(
+            operator_comment(
+                "Accepted: the newer ruling", createdAt="2026-01-02T00:00:00Z"
+            ),
+            operator_comment(
+                "Refuted: the older ruling", createdAt="2026-01-01T00:00:00Z"
+            ),
+        ),
+    )
+    assert settled_reason(typed(one)) == "the newer ruling"
 
 
 def test_settled_reason_is_none_without_a_ruling_comment(issue):

@@ -27,7 +27,7 @@ class ServiceRow:
 
     Attributes:
         route: The IngressRoute/Traefik reachability derivation, or an `UNKNOWN` explanation.
-        auth_tier: Whether the route sits behind Authelia, read from `use_authelia`, and
+        auth_tier: Whether the route sits behind Authelia, read from `gated`, and
             the policy its entry declares (`auth_tier`) when it does.
         backup_tier: The Longhorn backup tier(s) its PVC(s) fall into.
         autodeploy: What applies this service's changes.

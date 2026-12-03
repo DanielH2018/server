@@ -168,6 +168,23 @@ def test_a_wait_under_the_next_grant_reads_as_one_ask_of_a_draft():
     assert (ask.asked, ask.queued, ask.held, ask.draft) == (20, 300, 300, True)
 
 
+def test_a_wait_that_drops_its_run_under_the_next_grant_reads_as_one_ask():
+    lines = _landing(
+        "10002",
+        ("armed", 19),
+        ("queued", 20),
+        ("ahead", 50),
+        ("queued", 140),
+        ("holding", 320),
+        ("merging", 610),
+        ("merged", 620),
+        ("verdict", 680),
+    )
+    (landing,) = records.landings(lines, -10, 10_000)
+    (ask,) = landing.asks
+    assert (ask.asked, ask.queued, ask.draft) == (20, 300, True)
+
+
 def test_a_green_head_is_granted_no_run_before_its_turn():
     assert _held_from(THREE, PIPELINED) == _held_from(THREE, TICKETS)
 
