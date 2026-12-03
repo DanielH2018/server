@@ -51,6 +51,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import ClassVar, override
 
+from deploy_ui_lib import deploy_ui_ages as ages
 from deploy_ui_lib.deploy_ui_change_view import ChangeView
 from deploy_ui_lib import deploy_ui_games as game_reads
 from deploy_ui_lib.deploy_ui_game_control import GameControl
@@ -148,7 +149,6 @@ class App:
             self._out,
             self.open_prs,
             self.land_status,
-            self._landing_index,
             self._pr_titles,
             self._pr_title,
             self.gates,
@@ -263,6 +263,7 @@ class App:
                 for e in states.ended_rows(found, now)
             ],
             "stages": found.stages,
+            "usual_s": ages.usual(found.ended, found.landings),
         }
 
     def _pr_title(self, pr: str) -> str:
@@ -281,10 +282,6 @@ class App:
             if out.strip():
                 self._pr_titles[pr] = out.strip()
         return self._pr_titles.get(pr, "")
-
-    def prs(self) -> dict:
-        rows, cached = self.open_prs()
-        return {"prs": [asdict(r) for r in rows], "cached": cached}
 
     def open_prs(self) -> tuple[list[reads.PrRow], bool]:
         """The open PRs, and whether they came from the cache of the last `pr_cache_s`."""
@@ -398,7 +395,6 @@ class App:
     # ---- routing ----
     READS: ClassVar[dict[str, str]] = {
         "/api/inflight": "inflight",
-        "/api/prs": "prs",
         "/api/changes": "change_view.changes",
         "/api/landings": "landings",
         "/api/games": "games.game_servers",

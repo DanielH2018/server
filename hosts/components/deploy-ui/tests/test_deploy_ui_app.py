@@ -121,7 +121,7 @@ def test_page_links_pr_numbers_to_github_is_clean(app):
     # fact: hosts/components/deploy-ui/CLAUDE.md#In flight
     _, html = app.get("/")
     assert "const REPO='https://github.com/DanielH2018/server'" in html
-    assert "r.pr?prLink(r.pr)" in html and "<td>${prLink(p.number)}</td>" in html
+    assert "r.pr?prLink(r.pr)" in html and "c.pr?prLink(c.pr)" in html
 
 
 def test_inflight_landing_carries_its_pr_title_once_fetched_is_clean(app):
@@ -232,8 +232,8 @@ def test_inflight_degrades_when_ps_fails_is_flagged(tmp_path):
 
 
 def test_prs_are_cached_is_clean(app):
-    app.get("/api/prs")
-    app.get("/api/prs")
+    app.open_prs()
+    app.open_prs()
     assert sum(1 for c in app.run.calls if c[:2] == ["gh", "pr"]) == 1
 
 
@@ -243,7 +243,7 @@ def test_prs_first_call_after_boot_runs_gh_is_clean(tmp_path, monkeypatch):
     run = FakeRun(dict(TABLE))
     app = deploy_ui.App(cfg, run=run)
     monkeypatch.setattr(deploy_ui.time, "monotonic", lambda: 5.0)
-    body(app.get("/api/prs"))
+    app.open_prs()
     assert sum(1 for c in run.calls if c[:2] == ["gh", "pr"]) == 1
 
 
@@ -283,8 +283,8 @@ def test_read_raising_an_unexpected_error_is_unavailable_is_flagged(tmp_path):
     t = dict(TABLE)
     t[("gh", "pr", "list")] = ('[{"title":"no number here"}]', 0)
     cfg = _bare_config(tmp_path)
-    b = body(deploy_ui.App(cfg, run=FakeRun(t)).get("/api/prs"))
-    assert "prs" not in b
+    b = body(deploy_ui.App(cfg, run=FakeRun(t)).get("/api/changes"))
+    assert "changes" not in b
     assert b["unavailable"].startswith("KeyError")
 
 

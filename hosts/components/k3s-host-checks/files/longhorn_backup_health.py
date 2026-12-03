@@ -4,7 +4,7 @@
 Reads the cluster through the read-only ServiceAccount kubeconfig, the restore drill's stamp
 ConfigMap among it, the journals of the B2 deletion accounting and budget listing, and k3s's config drop-in. Then prints one tab-separated line, `up<TAB>msg` or `down<TAB>msg`, for the
 wrapper to write as its check textfile, which a Prometheus rule reads. It never exits nonzero on a bad verdict: a DOWN is data to
-report, not a crash. Same shape as configarr_health.py: this file does the I/O,
+report, not a crash. This file does the I/O,
 longhorn_backup_health_logic.py holds every threshold and decides up-or-down, and the split is
 what makes the decisions unit-testable without a cluster.
 

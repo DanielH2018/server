@@ -35,7 +35,7 @@ CONDITION_STATUS_IS_PARSED = Census(
         "`ConditionStatus`; compare with `is ConditionStatus.TRUE`. Every module under "
         "`scripts/`, `hosts/` and `k8s/roles/` outside the tests is in scope. A host script or "
         "a role's Job that cannot import the checkout ships `scripts/lib/k8s_conditions.py` "
-        "under a `lib/` beside it, as `k3s-gates` and configarr's health ConfigMap do."
+        "under a `lib/` beside it, as `k3s-gates` does."
     ),
     files=_python_sources,
     offence=lines_matching(
@@ -58,7 +58,6 @@ CONDITION_STATUS_IS_PARSED = Census(
             "hosts/components/hypervisor/files/suc_rehearsal.py",
             "hosts/lib/homelab-k3s-restart",
             "hosts/lib/k3s_gates.py",
-            "k8s/roles/configarr/files/configarr_lib/configarr_health_logic.py",
             "scripts/deploy_tools/bootstrap_drill.py",
             "scripts/deploy_tools/fresh_cluster_drill.py",
             "scripts/deploy_tools/kustomizations.py",

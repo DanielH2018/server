@@ -359,3 +359,41 @@ def ha_ban_verdict(banned_count: float | None, window: str) -> tuple[bool, str]:
         "getting 403s; check the pod log for the address and delete its line from "
         "/config/ip_bans.yaml to clear" % (int(banned_count), window)
     )
+
+
+def janitorr_window_s(uptime_s: float, window_s: float, grace_s: float) -> float:
+    """How far back to count janitorr's errors, so its boot race is never inside the window.
+
+    Past grace the slice is capped at `uptime - grace`, the moment the race is over, so a
+    janitorr that restarted 20 minutes ago does not carry its startup errors for 12 hours.
+    """
+    return min(window_s, uptime_s - grace_s)
+
+
+def janitorr_errors(
+    count: float | None, uptime_s: float | None, window_s: float, grace_s: float
+) -> tuple[bool, str]:
+    """Decide janitorr's scheduled-task health from its post-startup error count.
+
+    The benign post-boot 503 race logs the same line as a real failure, so it is told apart by
+    time alone.
+
+    Args:
+      count: matching log lines in the window, or None when Loki holds none.
+      uptime_s: seconds since the running container started, or None with no running pod. That
+        reads as up: the Workload Health rules own a janitorr that is not running.
+      window_s: the longest slice counted.
+      grace_s: seconds after a container start in which errors do not count.
+    """
+    if uptime_s is None:
+        return True, "no running janitorr pod, error check skipped"
+    if uptime_s <= grace_s:
+        return True, "startup grace, up %.0fs (<= %.0fs)" % (uptime_s, grace_s)
+    n = int(count or 0)
+    if n:
+        return False, (
+            "%d janitorr scheduled-task error(s) in the last %.0fm; see "
+            "`kubectl -n homelab logs deploy/janitorr`"
+            % (n, janitorr_window_s(uptime_s, window_s, grace_s) / 60.0)
+        )
+    return True, "no janitorr errors (up %.1fh)" % (uptime_s / 3600.0)
