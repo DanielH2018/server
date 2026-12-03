@@ -156,9 +156,10 @@ Run these in order on the first turn. `<branch>` is your worktree's branch, whic
    approved at the gate. `launch` reviews every batch unless told otherwise, so pass no
    review flag. Keep to these limits:
 
-    - **At most 2 of your batches run at once.** Count the `running` batches in `place
-      status` over your runs. The bound is the landing turn, not memory. A `parked` batch
-      has ended and does not count.
+    - **Run as many batches as `launch` accepts.** Its headroom check and per-host caps are
+      the bound. Sequence a batch only where a rule requires it: shared cited files, a k8s
+      change while another k8s landing is in flight, a serial PR or one that lands alone, at
+      most one SOPS batch, and a solo-only issue, which gets its own session.
     - **Refill only inside the approved milestone and grouping rules.** Refill from `next
       --milestone "<title>"`, after `cc-wait fanout-headroom` ends `room`. An issue outside
       the milestone, or a grouping the rules do not cover, goes under `asks:`.
