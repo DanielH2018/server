@@ -11,6 +11,7 @@ and enforcement: bridge/config.py's header.
 """
 
 from datetime import datetime, timezone
+import time
 
 from bridge.config import Config
 from bridge.sources import Sources
