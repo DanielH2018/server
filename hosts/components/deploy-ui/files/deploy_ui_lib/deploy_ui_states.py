@@ -103,6 +103,7 @@ class Ended:
             recorded one.
         merged_at: the epoch second the landing first passed its merge, or None when it
             never did or the checkout's `land.sh` does not print it yet.
+        history: each state before `state`, oldest first, with the epoch second it began.
     """
 
     pr: str
@@ -114,6 +115,7 @@ class Ended:
     tags: frozenset[str]
     next: str
     merged_at: float | None
+    history: tuple[tuple[str, float], ...] = ()
 
     @classmethod
     def parse(cls, raw: dict) -> "Ended":
@@ -127,6 +129,7 @@ class Ended:
             tags=frozenset(str(t) for t in raw["tags"]),
             next=str(raw["next"]),
             merged_at=None if raw.get("merged_at") is None else float(raw["merged_at"]),
+            history=tuple((str(s), float(t)) for s, t in raw.get("history", ())),
         )
 
 
