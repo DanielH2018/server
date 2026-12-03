@@ -14,7 +14,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 
 import pytest
-from hypothesis import settings
+from hypothesis import given, settings
 from hypothesis import strategies as st
 from hypothesis.stateful import (
     RuleBasedStateMachine,
@@ -24,6 +24,7 @@ from hypothesis.stateful import (
     run_state_machine_as_test,
 )
 
+from deploy_tools.land_lib import next_grant
 from deploy_tools.land_lib.core import invariants, queue_machine
 from deploy_tools.land_lib.core.queue_machine import JOB_CAP, RUN_PEAK_JOBS
 from deploy_tools.land_lib.core.queue_state import (
@@ -106,6 +107,23 @@ def test_a_granted_landing_drops_its_run_once_the_holder_publishes_red_or_anothe
     # The holder publishes no commit once it has merged.
     assert _asked(run_on="c1", tip="", ahead=()) == []
     assert _asked(run_on="c1", ahead=None) == [Read(Fact.AHEAD)]
+
+
+_COMMIT_ID = st.text("0123456789abcdef", min_size=1, max_size=40)
+
+
+@given(run_on=_COMMIT_ID, tip=_COMMIT_ID | st.just(""))
+def test_a_granted_run_is_dropped_whenever_the_holder_published_red(run_on, tip):
+    assert _asked(run_on=run_on, tip=tip, ahead=(), ahead_red=True) == [Drop()]
+
+
+@given(
+    holder=st.integers(min_value=1, max_value=99999),
+    word=st.text("-abcdefghijklmnopqrstuvwxyz", min_size=1, max_size=8),
+)
+def test_a_holder_record_reads_as_red_exactly_when_its_one_word_is_red(holder, word):
+    read = next_grant.read(lambda op: f"{holder} {word}\n")
+    assert read == (next_grant.RED if word == "red" else None)
 
 
 def _holder(**read) -> list[Grant]:
