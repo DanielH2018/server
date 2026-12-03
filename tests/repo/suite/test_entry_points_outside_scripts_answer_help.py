@@ -32,8 +32,6 @@ from _helpers import REPO
 SHIPPED_BESIDE = (
     REPO / "hosts/lib",
     REPO / "k8s/roles/monitor-bridge/files",
-    # `jobs_metrics.py`, the check exporter autofix-bridge's ConfigMap carries beside autofix.py.
-    REPO / "k8s/roles/crowdsec/files",
     REPO / "scripts/renderer/job_files",
     REPO / "scripts/deploy_tools",
 )

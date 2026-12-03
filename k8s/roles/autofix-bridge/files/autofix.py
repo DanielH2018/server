@@ -45,16 +45,14 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
 import bridge.common
-import jobs_metrics
+from lib import check_exporter
 from bridge.common import HTTP_TIMEOUT, _env, clamp_discord, only_title_holds, sanitize
 
 INTERVAL = int(_env("INTERVAL", "300"))
 HEARTBEAT_FILE = _env("HEARTBEAT_FILE", "/tmp/heartbeat")
-# The deadline is three cycles: one missed is a slow poll, two a hung one. Unset or 0 serves
-# nothing.
+# Unset or 0 serves nothing.
 CHECK_EXPORTER_PORT = int(_env("CHECK_EXPORTER_PORT", "0"))
 CHECK = "arr-autoblock"
-DEADLINE_CYCLES = 3
 
 SONARR_URL = _env("SONARR_URL", "http://sonarr:8989").rstrip("/")
 SONARR_API_KEY = _env("SONARR_API_KEY", "")
@@ -471,17 +469,17 @@ def start_exporter(
     port: int,
     interval: int,
     factory: Callable[
-        [dict[str, int]], jobs_metrics.Exposition
-    ] = jobs_metrics.Exposition,
-) -> jobs_metrics.Exposition | None:
+        [dict[str, int]], check_exporter.Exposition
+    ] = check_exporter.Exposition,
+) -> check_exporter.Exposition | None:
     """Starts the check exporter on `port` and returns it, or returns None when `port` is 0.
 
-    The one `check` is covered by a deadline of DEADLINE_CYCLES intervals. `factory` is the
-    exposition class; a test passes a recorder so no port is bound.
+    The one `check` is covered by a deadline of `check_exporter.DEADLINE_PERIODS` intervals.
+    `factory` is the exposition class; a test passes a recorder so no port is bound.
     """
     if not port:
         return None
-    exposition = factory({CHECK: DEADLINE_CYCLES * interval})
+    exposition = factory({CHECK: check_exporter.DEADLINE_PERIODS * interval})
     exposition.serve(port)
     return exposition
 
@@ -501,7 +499,7 @@ def cycle_verdict(
 
 
 def report_cycle(
-    exposition: jobs_metrics.Exposition | None, ok: bool, msg: str
+    exposition: check_exporter.Exposition | None, ok: bool, msg: str
 ) -> None:
     """Logs a cycle's verdict and records it to the exporter, which `--once` never starts."""
     bridge.common.log("OK  " if ok else "DOWN", msg)

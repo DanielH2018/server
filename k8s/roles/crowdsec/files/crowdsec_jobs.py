@@ -15,7 +15,8 @@ Four jobs run, each on its UTC schedule:
                                                     one minute after the crowdsec-home-ips CronJob
 
 Each job but the prune exports its verdict as gauges on `/metrics`, on the port in
-`JOBS_METRICS_PORT` (`jobs_metrics.py`), which the `pod-producers` rules read.
+`JOBS_METRICS_PORT`, which the `pod-producers` rules read. The exporter is
+`scripts/lib/check_exporter.py`, which the pod mounts at `lib/check_exporter.py`.
 
 Each run is a child `python3` process, so a job that crashes or hangs cannot stop this one. A
 run that outlives its timeout is killed and reported as down. A job still running when its next
@@ -51,7 +52,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import NoReturn, Protocol
 
-import jobs_metrics
+from lib import check_exporter
 
 JOBS_DIR = Path(__file__).resolve().parent
 STARTUP_GRACE_S = 120
@@ -123,9 +124,9 @@ JOBS = (
     ),
 )
 
-EXPOSITION = jobs_metrics.Exposition(
+EXPOSITION = check_exporter.Exposition(
     {
-        job.tag: job.period * 60 * jobs_metrics.DEADLINE_PERIODS
+        job.tag: job.period * 60 * check_exporter.DEADLINE_PERIODS
         for job in JOBS
         if job.exports
     }
