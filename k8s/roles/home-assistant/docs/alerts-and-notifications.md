@@ -146,7 +146,9 @@ that reports rather than actuates.
   down after a restart alerts about 5 min after start. Offline is `to: on` with no `from:`, because
   after a start the detector goes `unknown → on`. Recovery is `on → off` only, so it follows an
   outage the offline alert reported, and the `unknown → off` of every start sends nothing. A device
-  that recovers while HA is down sends no recovery.
+  that recovers while HA is down sends no recovery. The `zigbee_bridge_offline` automation in
+  `files/automations/system.yaml` has the same shape: `binary_sensor.zigbee_bridge_offline` turns
+  on after the bridge has read anything but `on` for 2 min (#10908).
   Watched (one representative entity per device — Z2M flips all of a device's entities together):
   `sensor.bedroom_airgradient_one_carbon_dioxide`, `binary_sensor.aqara_fp300_presence`,
   `fan.tower_fan`. **Required dependency: Z2M

@@ -85,7 +85,8 @@ See repo-root `CLAUDE.md` for shared conventions.
   pod-level health check misses (Z2M stays running while it crash-loops against an unreachable
   radio). HA layers a second,
   software-side alert on `binary_sensor.zigbee2mqtt_bridge_connection_state` (the home-assistant role's
-  `zigbee_bridge_offline` automation, fed by Z2M's MQTT Last-Will).
+  `zigbee_bridge_offline` automation, fed by Z2M's MQTT Last-Will). It triggers on the 2-min
+  `binary_sensor.zigbee_bridge_offline` detector, which re-arms at every HA start.
 - **Why the container restarts: three exit classes, read from Loki 2026-10-15 to 2026-11-14
   (#8322).** Loki lines carry pod-local time from the `TZ` env; alerts are UTC.
   - *Coordinator socket reset.* The SLZB drops the link with `Port Error: read ECONNRESET`, Z2M
