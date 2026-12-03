@@ -16,10 +16,25 @@ from pathlib import Path
 from deploy_ui_lib.deploy_ui_changes import BatchRow, Stage, change_rows
 from deploy_ui_lib import deploy_ui_reads as reads
 from deploy_ui_lib import deploy_ui_states as states
-from deploy_ui_lib.deploy_ui_reads import Unavailable
+from deploy_ui_lib.deploy_ui_reads import CheckoutLags, Unavailable
 
 BOARD = ("uv", "run", "python", "scripts/dev/fanout.py", "board")
 BOARD_TIMEOUT_S = 45
+
+
+@dataclasses.dataclass(frozen=True)
+class Board:
+    """One read of every host's fan-out batches.
+
+    Attributes:
+        rows: the batches, or None when no host's read answered.
+        unavailable: why a host's read or a host did not answer; "" when all did.
+        lagging: each host whose checkout's code does not take `board` yet; "" when none.
+    """
+
+    rows: list[BatchRow] | None
+    unavailable: str
+    lagging: str
 
 
 class ChangeView:
@@ -51,7 +66,7 @@ class ChangeView:
         # Each branch an open PR was seen on: the merge drops the PR from `gh pr list`.
         self._branch_prs: dict[str, str] = {}
         self._board_lock = threading.Lock()
-        self._board_cache: tuple[float, list[BatchRow] | None, str] | None = None
+        self._board_cache: tuple[float, Board] | None = None
         # A landing log's (size, pr, next), so an unchanged log is not read again.
         self._results: dict[str, tuple[int, str, str]] = {}
 
@@ -68,11 +83,11 @@ class ChangeView:
         except Unavailable as exc:
             prs, prs_unavailable = None, str(exc)
         found = self._status()
-        batches, batches_unavailable = self._board()
+        board = self._board()
         rows = change_rows(
             prs,
             found,
-            batches,
+            board.rows,
             dict(self._branch_prs),
             self._land_results(),
             self._titles,
@@ -83,32 +98,32 @@ class ChangeView:
             "stages": [str(s) for s in Stage],
             "prs_unavailable": prs_unavailable,
             "landings_unavailable": found.unavailable,
-            "batches_unavailable": batches_unavailable,
+            "landings_lagging": found.lagging,
+            "batches_unavailable": board.unavailable,
+            "batches_lagging": board.lagging,
         }
 
-    def _board(self) -> tuple[list[BatchRow] | None, str]:
-        """The fan-out batches from every host's manifests, cached.
-
-        Returns:
-            The batches, or None when no read answered, and why any read or host did not
-            answer; "" when all did.
-        """
+    def _board(self) -> Board:
+        """The fan-out batches from every host's manifests, cached."""
         with self._board_lock:
             if self._board_cache is not None:
-                at, cached, why = self._board_cache
+                at, cached = self._board_cache
                 if time.monotonic() - at < self.cfg.board_cache_s:
-                    return cached, why
+                    return cached
             sources: dict[str, list[str]] = {self.cfg.hostname: list(BOARD)}
             for host in self.cfg.fanout_remotes:
                 ssh = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", host]
                 sources[host] = [*ssh, f"cd {self.cfg.repo} && {' '.join(BOARD)}"]
             found: dict[tuple[str, str], BatchRow] = {}
-            failed = []
+            failed, lagging = [], []
             answered = False
             for where, argv in sources.items():
                 try:
                     raw = json.loads(self._out(argv, BOARD_TIMEOUT_S))
                     rows = [BatchRow.parse(r) for r in raw]
+                except CheckoutLags as exc:
+                    lagging.append(f"{where}: {exc}")
+                    continue
                 except (Unavailable, KeyError, TypeError, ValueError) as exc:
                     failed.append(f"{where}'s manifests: {str(exc)[:200]}")
                     continue
@@ -116,8 +131,12 @@ class ChangeView:
                 found.update({(r.host, r.batch): r for r in rows})
             unread = sorted({r.host for r in found.values() if r.running is None})
             failed += [f"{host} did not answer for its batches" for host in unread]
-            result = (list(found.values()) if answered else None, "; ".join(failed))
-            self._board_cache = (time.monotonic(), *result)
+            result = Board(
+                list(found.values()) if answered else None,
+                "; ".join(failed),
+                "; ".join(lagging),
+            )
+            self._board_cache = (time.monotonic(), result)
             return result
 
     def _land_results(self) -> dict[str, str]:
