@@ -23,7 +23,9 @@ one over ssh, as the user that runs it (`probe_lib/landing_verdicts.py`).
 GROWTH. A write that leaves more than `KEEP * 2` lines trims the file to its newest `KEEP`. At
 a few dozen landings a day, `KEEP` covers weeks, and nothing reads further back.
 
-Each line is `{"pr": "<n>", "at": <epoch s>, "rc": <exit>, "line": "<VERDICT or STOPPED line>"}`.
+Each line is `{"pr": "<n>", "at": <epoch s>, "rc": <exit>, "line": "<VERDICT or STOPPED line>",
+"cause": "<outcome.Cause or empty>"}`. A line written before the cause was recorded reads as no
+cause.
 """
 
 import fcntl
@@ -46,7 +48,12 @@ def default_path() -> Path:
 
 
 def record(
-    pr: str, rc: int, line: str, path: Path | None = None, keep: int = KEEP
+    pr: str,
+    rc: int,
+    line: str,
+    cause: str = "",
+    path: Path | None = None,
+    keep: int = KEEP,
 ) -> None:
     """Append one landing's result; trim to the newest `keep` once past twice that.
 
@@ -54,7 +61,9 @@ def record(
     """
     target = path or default_path()
     target.parent.mkdir(parents=True, exist_ok=True)
-    entry = json.dumps({"pr": str(pr), "at": int(time.time()), "rc": rc, "line": line})
+    entry = json.dumps(
+        {"pr": str(pr), "at": int(time.time()), "rc": rc, "line": line, "cause": cause}
+    )
     with target.open("a+") as fh:
         fcntl.flock(fh, fcntl.LOCK_EX)
         fh.write(entry + "\n")
@@ -91,6 +100,7 @@ def parse(text: str) -> list[dict]:
                 "at": int(entry["at"]),
                 "rc": int(entry["rc"]),
                 "line": str(entry["line"]),
+                "cause": str(entry.get("cause") or ""),
             }
         except ValueError, KeyError, TypeError, OverflowError:
             continue

@@ -303,10 +303,10 @@ def _hand_off(opts: Options, unit: str, tools: Tools) -> int:
             tools.systemctl,
             follow=tools.follow_journal,
         )
-        # The unit records the landing in the operator's file, which this user cannot read, so
-        # record the line here too.
+        # The unit records the landing, with its cause, in the operator's file, which this user
+        # cannot read, so record the line here too. The unit's verdict file names no cause.
         with contextlib.suppress(OSError):
-            tools.record_verdict(opts.pr, rc, line)
+            tools.record_verdict(opts.pr, rc, line, "")
         return rc
 
     return _detached(opts, tools, land) if opts.detach else land()
@@ -490,7 +490,7 @@ def _record(opts: Options, tools: Tools, ln: Landing, rc: int, line: str) -> Non
             write_verdict_file(opts.verdict_file, line)
     # `probe.py landing-verdicts` reads this, so a caller never greps a task's output.
     with contextlib.suppress(OSError):
-        tools.record_verdict(opts.pr, rc, line)
+        tools.record_verdict(opts.pr, rc, line, ln.ledger.cause)
     ln.transitions.end(ln.ledger.verdict or "aborted", ln.ledger.ending(rc))
     # Fire-and-forget: a landing that succeeded must never report failure because logging it failed.
     with contextlib.suppress(Exception):

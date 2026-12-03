@@ -82,7 +82,7 @@ from deploy_tools.land_lib import (
     stuck_checks,
 )
 from deploy_tools.land_lib.landing import BRANCH, Landing
-from deploy_tools.land_lib.outcome import Outcome, Verdict, disarmed, say
+from deploy_tools.land_lib.outcome import Cause, Outcome, Verdict, disarmed, say
 from deploy_tools.land_lib.pr_json import CommitMessage
 from deploy_tools.land_lib.core import landing_actions as act
 from deploy_tools.land_lib.core import landing_machine
@@ -236,6 +236,7 @@ def arm_merge(ln: Landing) -> None:
         say("already merged; --arm-merge is a no-op")
         return
     if view.get("state") == "CLOSED":
+        ln.ledger.cause = Cause.PR_CLOSED
         ln.die(f"PR #{pr} was closed without merging — nothing to arm", 1)
     _require_author(ln)
     closing_refs.refuse_stray(ln, view.get("body") or "")
@@ -656,7 +657,9 @@ def _call(ln: Landing, take_turn: TakeTurn, action: act.Action) -> act.Observati
             ln.transitions.enter(state)
         case act.Progress(done=done, total=total):
             ln.transitions.progress(done, total, CHECKS)
-        case act.Die():
+        case act.Die(end=end):
+            if end is End.CLOSED:
+                ln.ledger.cause = Cause.PR_CLOSED
             ln.die(*ending(ln.opts.pr, action))
         case act.Merged(waited=waited):
             merged(ln, waited)

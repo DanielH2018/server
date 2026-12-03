@@ -55,11 +55,16 @@ points at the pipeline, not at one PR. Some rows do not count:
 - `settled`, `nothing-to-deploy` and `deferred`, which are not failures.
 - `merge-conflict` and `pr-ci-red`, which describe the PR itself.
 - A refusal with exit 75, which only says the PR's landing was already live.
+- A landing whose recorded cause is in `NOT_FAILURE_CAUSES`
+  (`scripts/dev/backprop_lib/landing_signal.py`): `promote-held` and `promote-timeout`, which
+  a later promotion finishes, and `needs-approval` and `pr-closed`, which describe the PR.
+  One `DEPLOY_HOLD` ends every PR merged while it stands, so counting `promote-held` read one
+  hold as several failures. The failure that set the hold, such as `soak-failed`, still counts.
 
 A host whose log cannot be read makes the signal unreadable rather than counting half the
-landings. The verdict log records the `VERDICT:` line and no cause, so a `deploy-failed` gap
-cannot yet say whether promotion was held or a soak failed. The finding lists each PR, and
-its landing log has the cause.
+landings. The verdict log records each landing's `VERDICT:` line and its cause, and the
+finding names the cause beside each PR. A record written before the cause was recorded names
+none and still counts; its landing log has the cause.
 
 ## Nightly sweep failures
 
