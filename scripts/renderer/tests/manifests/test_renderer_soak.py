@@ -124,6 +124,20 @@ def test_shadow_warning_and_watchdog_rules_add_nothing(tmp_path):
     assert soak.longest_for(rules) == {}
 
 
+@pytest.mark.parametrize(
+    ("extra", "wait"),
+    [({}, 900), ({"soak": "false"}, 300)],
+    ids=["counted", "soak-false"],
+)
+def test_a_soak_false_rule_leaves_the_window_to_the_others(tmp_path, extra, wait):
+    rules = _rules(
+        tmp_path,
+        _alert("Slow", "15m", severity="critical", service="sonarr", **extra),
+        _alert("Quick", "5m", severity="critical", service="sonarr"),
+    )
+    assert soak.longest_for(rules) == {"sonarr": wait}
+
+
 def test_a_rule_with_no_static_service_counts_for_every_tag(tmp_path):
     rules = _rules(
         tmp_path,

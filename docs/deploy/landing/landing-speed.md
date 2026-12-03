@@ -160,8 +160,11 @@ What each stage is, and whether it can get faster without changing the soak or t
       (`for: 15m`, `service: observability`), set it for seven of them, and `longhorn`'s
       15-minute rules set the eighth.
 
-  Shortening W weakens the soak, so it goes to the operator first:
-  [#10603](https://github.com/DanielH2018/server/issues/10603).
+  Shortening W weakens the soak, so it went to the operator first:
+  [#10603](https://github.com/DanielH2018/server/issues/10603). On 2026-12-03 the operator
+  ruled that `AlertmanagerNotificationsRateLimited` carries `soak: "false"`. That label
+  leaves a rule out of W and out of the soak's alert filter, and the rule still pages. W for
+  an `observability`-only change is 240 s.
 - **The queue behind an earlier promotion.** One promotion verifies at a time. `decide`
   waits while `prod` differs from `last-good`, and a landing whose own run did not move
   `prod` waits for a later run. 18 of the 30 landings queued for under a minute. The other 12
@@ -248,7 +251,8 @@ uses the day's numbers.
 1. **Shorten the soak.** A `settled` landing's deploy has a median of 962 s, and the soak's
    window W is 52% of it (*Where a settled deploy's time goes*). The largest single term is
    one 15-minute rule, which holds every `observability` change at W = 1020 s instead of
-   240 s ([#10603](https://github.com/DanielH2018/server/issues/10603)). The deploy runs
+   240 s ([#10603](https://github.com/DanielH2018/server/issues/10603)). The operator ruled
+   on 2026-12-03 to take that rule out of the soak with `soak: "false"`. The deploy runs
    after the merge, so a shorter soak frees no turn time except inside a serial drain. It
    weakens a safety check, so it ranks last.
 2. **Narrow which `k8s/services.yml` edits are serial.** The operator ruled on 2026-11-19 that

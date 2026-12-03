@@ -203,7 +203,7 @@ tests:
       - eval_time: 22m
         alertname: AlertmanagerNotificationsRateLimited
         exp_alerts:
-          - exp_labels: {integration: discord, severity: critical, service: observability}
+          - exp_labels: {integration: discord, severity: critical, service: observability, soak: "false"}
             exp_annotations:
               summary: >-
                 observability: Alertmanager's discord sends have been rate limited for 15 minutes.
@@ -216,7 +216,7 @@ tests:
       - eval_time: 35m
         alertname: AlertmanagerNotificationsRateLimited
         exp_alerts:
-          - exp_labels: {integration: discord, severity: critical, service: observability}
+          - exp_labels: {integration: discord, severity: critical, service: observability, soak: "false"}
             exp_annotations:
               summary: >-
                 observability: Alertmanager's discord sends have been rate limited for 15 minutes.
