@@ -5,9 +5,9 @@
 - **Scope / exclusions:** one unit, `k3s_restart_unit`, once per changed hash of the files the
   package ships for it (manifest `activations` entries whose action is `manual:<unit>`). It
   never drains or cordons.
-- **Mode (explicit and reversible):** the timer's enable link arms it. `sudo systemctl mask --now
+- **Mode (explicit and reversible):** the timer's enable link arms it. (**operator-only**) `sudo systemctl mask --now
   homelab-k3s-restart.timer` pauses it, and `unmask` then `start` resumes it.
-  `sudo systemctl start homelab-k3s-restart.service` runs it now, behind the same gates.
+  `sudo systemctl start homelab-k3s-restart.service` (**operator-only**) runs it now, behind the same gates.
 - **Abort valves:** `k3s_gates.py host` (storage, nodes, CoreDNS, no SUC run, no Flux promotion in
   flight, and on an agent host the server-restart guard), `TimeoutStartSec=7min`, and one
   attempt per hash, a killed attempt included.
