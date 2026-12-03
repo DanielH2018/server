@@ -7,6 +7,12 @@ the two Ansible asserts it replaced, "Fail if a root folder does not resolve ins
 reads. Sonarr answers both from its own
 pod, so unlike tdarr's Job this one checks the live pod and not a copy of its wiring.
 
+A third check, `check_janitorr`, sends the reads janitorr's deletion pass sends and holds each
+answer to the fields janitorr parses. janitorr deletes live while upstream does not support
+Sonarr v5, and this Job runs on every sonarr bump, so a bump that breaks janitorr's reads fails
+here before janitorr's next pass. `SERIES_FIELDS` and its siblings copy janitorr's Sonarr
+data classes as of its v2.1.0 release; a janitorr bump re-reads them.
+
 Inputs come from the Job's environment: `SONARR_URL`, the Service's in-cluster address, and
 `SONARR_API_KEY`. `SONARR_DEPLOYMENT_DIGEST8` is in the spec only to rename the Job, and the
 script prints it. Nothing here prints the key, which travels as a header. The first connection
@@ -20,6 +26,7 @@ Run: python3 sonarr_verify.py (in the Job; it takes no arguments but --help)
 import json
 import sys
 import urllib.error
+from datetime import datetime
 from collections.abc import Mapping
 
 from flux_job_connect import Request, open_url
@@ -28,14 +35,24 @@ from flux_job_verify import Failed, main
 # The socket timeout of each API read, in seconds.
 TIMEOUT = 30
 GIB = 1073741824
+# The name each type `json.loads` returns goes by in a failure message.
+TYPE_NAMES: dict[type, str] = {
+    bool: "bool",
+    int: "int",
+    float: "float",
+    str: "str",
+    list: "list",
+    dict: "dict",
+    type(None): "null",
+}
 
 
-def read(base_url: str, api_key: str, path: str) -> list:
-    """GET `/api/v3/<path>` and return the JSON list sonarr answers with.
+def read(base_url: str, api_key: str, path: str, kind: type = list):
+    """GET `/api/v3/<path>` and return the JSON sonarr answers with, a list unless `kind` says.
 
     Raises:
         Failed: sonarr answered with an error status, sent no answer, or answered with
-            something other than a JSON list.
+            JSON of another type than `kind`.
     """
     request = Request(
         f"{base_url}/api/v3/{path}",
@@ -52,8 +69,10 @@ def read(base_url: str, api_key: str, path: str) -> list:
         data = json.loads(body)
     except ValueError as err:
         raise Failed(f"GET /api/v3/{path} answered with no JSON") from err
-    if not isinstance(data, list):
-        raise Failed(f"GET /api/v3/{path} answered with JSON that is not a list")
+    if not isinstance(data, kind):
+        raise Failed(
+            f"GET /api/v3/{path} answered with JSON that is not a {TYPE_NAMES[kind]}"
+        )
     return data
 
 
@@ -103,17 +122,197 @@ def check_series(series: list) -> str:
     )
 
 
+# The fields janitorr reads from each sonarr answer, with the JSON type each must hold. Its
+# Kotlin classes declare them non-null, so one missing or retyped fails janitorr's read.
+SERIES_FIELDS = {
+    "cleanTitle": str,
+    "id": int,
+    "monitored": bool,
+    "path": str,
+    "qualityProfileId": int,
+    "rootFolderPath": str,
+    "seasonFolder": bool,
+    "seasons": list,
+    "seriesType": str,
+    "tags": list,
+    "title": str,
+    "titleSlug": str,
+    "tvMazeId": int,
+    "tvRageId": int,
+    "tvdbId": int,
+    "year": int,
+}
+SEASON_FIELDS = {"monitored": bool, "seasonNumber": int}
+TAG_FIELDS = {"id": int, "label": str}
+QUALITY_PROFILE_FIELDS = {"id": int, "name": str, "upgradeAllowed": bool, "items": list}
+HISTORY_FIELDS = {
+    "data": dict,
+    "date": str,
+    "eventType": str,
+    "id": int,
+    "quality": dict,
+    "seriesId": int,
+    "episodeId": int,
+}
+EPISODE_FIELDS = {
+    "id": int,
+    "seriesId": int,
+    "seasonNumber": int,
+    "episodeNumber": int,
+    "hasFile": bool,
+}
+EPISODE_FILE_FIELDS = {
+    "id": int,
+    "seriesId": int,
+    "seasonNumber": int,
+    "relativePath": str,
+    "path": str,
+}
+# The one history event janitorr ages a season by; a season without one is never deleted.
+IMPORT_EVENT = "downloadFolderImported"
+
+
+def misfits(what: str, records: list, fields: Mapping[str, type]) -> list[str]:
+    """Name each field of `fields` that a record lacks or holds as another JSON type.
+
+    `bool` subclasses `int` in Python, so the type is compared exactly.
+    """
+    found = []
+    for n, record in enumerate(records):
+        if not isinstance(record, dict):
+            found.append(f"{what}[{n}] is not a JSON object")
+            continue
+        found += [
+            f"{what}[{n}].{name} is "
+            f"{TYPE_NAMES[type(record[name])] if name in record else 'missing'}, "
+            f"not {TYPE_NAMES[kind]}"
+            for name, kind in fields.items()
+            if name not in record or type(record[name]) is not kind
+        ]
+    return found
+
+
+def require(found: list[str]) -> None:
+    """Fail naming the first misfit fields, as janitorr would fail its read.
+
+    Raises:
+        Failed: `found` is not empty.
+    """
+    if found:
+        raise Failed(
+            "sonarr no longer answers as janitorr reads it, so janitorr's next deletion "
+            f"pass would fail or misjudge: {found[:10]}"
+        )
+
+
+def first_import(base_url: str, api_key: str, series: list) -> tuple[dict, int, dict]:
+    """Find the first season with files whose history holds an import janitorr ages by.
+
+    Each season's history is read through the query janitorr sends, in sonarr's order, and
+    the walk stops at the first hit.
+
+    Returns:
+        The series, the season number, and the import record.
+
+    Raises:
+        Failed: No season with files holds an import janitorr would select.
+    """
+    for show in series:
+        for season in show["seasons"]:
+            if not (season.get("statistics") or {}).get("episodeFileCount"):
+                continue
+            number = season["seasonNumber"]
+            path = f"history/series?seriesId={show['id']}&seasonNumber={number}"
+            for record in read(base_url, api_key, path):
+                data = record.get("data") if isinstance(record, dict) else None
+                if (
+                    record.get("eventType") == IMPORT_EVENT
+                    and isinstance(data, dict)
+                    and data.get("droppedPath")
+                    and data.get("importedPath")
+                ):
+                    return show, number, record
+    raise Failed(
+        f"no season with files holds a `{IMPORT_EVENT}` history event with a droppedPath "
+        "and an importedPath, so janitorr would age and delete nothing"
+    )
+
+
+def check_janitorr(base_url: str, api_key: str, series: list) -> str:
+    """Prove sonarr still answers each read janitorr's deletion pass makes, as janitorr reads it.
+
+    janitorr deletes live, and upstream supports Sonarr v5 only once it ships stable, so each
+    sonarr bump re-proves janitorr's reads before its next pass. The writes janitorr sends,
+    `PUT /series/{id}` and the deletes, are not exercised.
+
+    Raises:
+        Failed: A read answers with a missing or retyped field, a date janitorr cannot parse,
+            or nothing janitorr would select.
+    """
+    require(misfits("series", series, SERIES_FIELDS))
+    require(
+        [
+            m
+            for show in series
+            for m in misfits(
+                f"series {show['id']} seasons", show["seasons"], SEASON_FIELDS
+            )
+        ]
+        + misfits("tag", read(base_url, api_key, "tag"), TAG_FIELDS)
+        + misfits(
+            "qualityprofile",
+            read(base_url, api_key, "qualityprofile"),
+            QUALITY_PROFILE_FIELDS,
+        )
+    )
+    show, season, record = first_import(base_url, api_key, series)
+    require(misfits("history", [record], HISTORY_FIELDS))
+    date = record["date"]
+    try:
+        local = date.endswith("Z") and datetime.fromisoformat(date[:-1]).tzinfo is None
+    except ValueError:
+        local = False
+    if not local:
+        raise Failed(
+            f"history date {date!r} is not an ISO time ending in Z, and janitorr parses "
+            "it as a local time after dropping the last character"
+        )
+    path = f"episode?seriesId={show['id']}&seasonNumber={season}"
+    episodes = read(base_url, api_key, path)
+    require(misfits("episode", episodes, EPISODE_FIELDS))
+    file_ids = [
+        e["episodeFileId"]
+        for e in episodes
+        if e["hasFile"] and type(e.get("episodeFileId")) is int
+    ]
+    if not file_ids:
+        raise Failed(
+            f"GET /api/v3/{path} lists no episode with a file and an integer "
+            "episodeFileId, so janitorr would delete nothing in that season"
+        )
+    episode_file = read(base_url, api_key, f"episodefile/{file_ids[0]}", dict)
+    require(misfits("episodefile", [episode_file], EPISODE_FILE_FIELDS))
+    return (
+        f"janitorr's reads answer as it parses them: {len(series)} series, the tags, the "
+        f"quality profiles, and series {show['id']} season {season}'s import, episodes "
+        "and file"
+    )
+
+
 def run(env: Mapping[str, str]) -> list[str]:
-    """Run both checks, and return one report line each.
+    """Run the three checks, and return one report line each.
 
     Raises:
         Failed: The first check that failed.
     """
     base_url, api_key = env["SONARR_URL"].rstrip("/"), env["SONARR_API_KEY"]
+    folders = read(base_url, api_key, "rootfolder")
+    series = read(base_url, api_key, "series")
     return [
         f"verifying sonarr's Deployment {env.get('SONARR_DEPLOYMENT_DIGEST8', 'unknown')}",
-        check_rootfolders(read(base_url, api_key, "rootfolder")),
-        check_series(read(base_url, api_key, "series")),
+        check_rootfolders(folders),
+        check_series(series),
+        check_janitorr(base_url, api_key, series),
     ]
 
 
