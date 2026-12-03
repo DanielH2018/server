@@ -9,6 +9,9 @@
 # single version that keeps it silent. Promtool uses synthetic series, so it cannot prove
 # kube-state-metrics emits them; the landing queries kube_job_failed for namespace
 # `homelab` live.
+#
+# K3sUnplannedRestart has a case that fires it for a start no planned cause explains, and one
+# silent case for each cause it excludes: a homelab-k3s-restart success, a boot and an upgrade.
 rule_files:
   - ../../files/rules/k3s-upgrade.yaml
 evaluation_interval: 1m
@@ -231,3 +234,95 @@ tests:
                 list-timers homelab-k3s-restart.timer` and `journalctl -u homelab-k3s-restart -p
                 notice` on daniel-box.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k3sconfigrestartmetricsabsent
+
+  # K3sUnplannedRestart: k3s on daniel-box restarts at 90.5m with no planned cause. Pending from
+  # the 91m scrape, it fires at 98m, inside 10 minutes, and resolves an hour after the start.
+  - interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="kubernetes-kubelet", instance="daniel-box", plan_upgrade_cattle_io_k3s_server="abc"}'
+        values: '0x90 5430x70'
+      - series: 'node_boot_time_seconds{job="node", instance="daniel-box", origin="daniel-box"}'
+        values: '0x160'
+      - series: 'homelab_k3s_restart_last_success_timestamp_seconds{job="node", instance="daniel-box", host="daniel-box"}'
+        values: '0x160'
+      - series: 'kubernetes_build_info{job="kubernetes-kubelet", instance="daniel-box", git_version="v1.37.2+k3s1"}'
+        values: '1x160'
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: K3sUnplannedRestart
+        exp_alerts: []
+      - eval_time: 97m
+        alertname: K3sUnplannedRestart
+        exp_alerts: []
+      - eval_time: 98m
+        alertname: K3sUnplannedRestart
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: daniel-box
+              instance: daniel-box
+            exp_annotations:
+              summary: 'daniel-box: k3s restarted outside homelab-k3s-restart, a boot and an upgrade.'
+              description: >-
+                k3s.service on daniel-box started 7m 30s ago, and no homelab-k3s-restart run,
+                host boot or k3s upgrade explains it. Every in-cluster API client read `503
+                apiserver not ready` for the restart. Read `journalctl -u k3s -p warning` on
+                daniel-box for the exit, and `systemctl show k3s -p NRestarts`.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k3sunplannedrestart
+      - eval_time: 151m
+        alertname: K3sUnplannedRestart
+        exp_alerts: []
+
+  # homelab-k3s-restart restarts k3s at 90.5m and records its success at 95m. The condition is
+  # pending until that sample arrives, and the 7m hold outlasts it.
+  - interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="kubernetes-kubelet", instance="daniel-box"}'
+        values: '0x90 5430x70'
+      - series: 'node_boot_time_seconds{job="node", instance="daniel-box", origin="daniel-box"}'
+        values: '0x160'
+      - series: 'homelab_k3s_restart_last_success_timestamp_seconds{job="node", instance="daniel-box", host="daniel-box"}'
+        values: '0x95 5700x65'
+      - series: 'kubernetes_build_info{job="kubernetes-kubelet", instance="daniel-box", git_version="v1.37.2+k3s1"}'
+        values: '1x160'
+    alert_rule_test:
+      - eval_time: 98m
+        alertname: K3sUnplannedRestart
+        exp_alerts: []
+      - eval_time: 120m
+        alertname: K3sUnplannedRestart
+        exp_alerts: []
+
+  # A boot at 90m starts k3s 40 seconds later.
+  - interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="kubernetes-kubelet", instance="daniel-box"}'
+        values: '0x90 5440x70'
+      - series: 'node_boot_time_seconds{job="node", instance="daniel-box", origin="daniel-box"}'
+        values: '0x90 5400x70'
+      - series: 'homelab_k3s_restart_last_success_timestamp_seconds{job="node", instance="daniel-box", host="daniel-box"}'
+        values: '0x160'
+      - series: 'kubernetes_build_info{job="kubernetes-kubelet", instance="daniel-box", git_version="v1.37.2+k3s1"}'
+        values: '1x160'
+    alert_rule_test:
+      - eval_time: 100m
+        alertname: K3sUnplannedRestart
+        exp_alerts: []
+
+  # A SUC upgrade restarts k3s at 90.5m on a version that did not run an hour earlier.
+  - interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="kubernetes-kubelet", instance="daniel-box"}'
+        values: '0x90 5430x70'
+      - series: 'node_boot_time_seconds{job="node", instance="daniel-box", origin="daniel-box"}'
+        values: '0x160'
+      - series: 'homelab_k3s_restart_last_success_timestamp_seconds{job="node", instance="daniel-box", host="daniel-box"}'
+        values: '0x160'
+      - series: 'kubernetes_build_info{job="kubernetes-kubelet", instance="daniel-box", git_version="v1.37.1+k3s1"}'
+        values: '1x90 stale'
+      - series: 'kubernetes_build_info{job="kubernetes-kubelet", instance="daniel-box", git_version="v1.37.2+k3s1"}'
+        values: '_x91 1x69'
+    alert_rule_test:
+      - eval_time: 100m
+        alertname: K3sUnplannedRestart
+        exp_alerts: []

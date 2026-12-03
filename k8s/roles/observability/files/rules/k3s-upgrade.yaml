@@ -83,6 +83,49 @@ groups:
             for 72 hours. Read `journalctl -u homelab-k3s-restart -p notice` for the refusing
             gate, which is a Longhorn volume, a node, CoreDNS, a SUC run, a Flux promotion, or an
             unreadable API.
+      # k3s serves the kubelet from its own process, so the kubelet job's process_start_time_seconds
+      # is k3s.service's start (test_metric_drop_regexes.py keeps it on the server node). A unit
+      # restart under Restart=always never reads failed, so the start time is the only signal.
+      # `max by (instance)` strips the node labels, whose SUC plan hash changes at each upgrade.
+      # Three `unless` arms remove the planned starts:
+      # - homelab-k3s-restart records last_success after k3s is back, within the unit's
+      #   TimeoutStartSec of 420 s.
+      # - A boot starts k3s within 900 s; daniel-server reads about 10 s.
+      # - A SUC upgrade changes git_version, so a version absent an hour ago is an upgrade.
+      # `for: 7m` outlasts the planned restart's lag: the unit's 300 s poll plus one 60 s node
+      # scrape. An unplanned start still fires within 10 minutes, after one kubelet scrape and
+      # the hold. The hour window keeps it firing long enough to be read.
+      - alert: K3sUnplannedRestart
+        expr: >-
+          time() - max by (instance) (process_start_time_seconds{job="kubernetes-kubelet", instance="daniel-box"}) < 3600
+          unless on (instance)
+            (
+              max by (instance) (homelab_k3s_restart_last_success_timestamp_seconds{host="daniel-box"})
+              - on (instance) max by (instance) (process_start_time_seconds{job="kubernetes-kubelet", instance="daniel-box"})
+            ) >= 0 <= 420
+          unless on (instance)
+            (
+              max by (instance) (process_start_time_seconds{job="kubernetes-kubelet", instance="daniel-box"})
+              - on (instance) max by (instance) (node_boot_time_seconds{job="node", instance="daniel-box"})
+            ) < 900
+          unless on (instance)
+            (
+              max by (instance, git_version) (kubernetes_build_info{job="kubernetes-kubelet", instance="daniel-box"})
+              unless on (instance, git_version)
+              max by (instance, git_version) (kubernetes_build_info{job="kubernetes-kubelet", instance="daniel-box"} offset 1h)
+            )
+        for: 7m
+        labels:
+          severity: warning
+          service: daniel-box
+        annotations:
+          summary: 'daniel-box: k3s restarted outside homelab-k3s-restart, a boot and an upgrade.'
+          description: >-
+            k3s.service on daniel-box started {{ $value | humanizeDuration }} ago, and no
+            homelab-k3s-restart run, host boot or k3s upgrade explains it. Every in-cluster API
+            client read `503 apiserver not ready` for the restart. Read `journalctl -u k3s -p
+            warning` on daniel-box for the exit, and `systemctl show k3s -p NRestarts`.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k3sunplannedrestart
       # daniel-box alone has a term: daniel-server ships no k3s-restart component, and a term for it
       # would fire at once.
       # `absent()` keeps the equality matcher's label, so the alert carries `host`.
