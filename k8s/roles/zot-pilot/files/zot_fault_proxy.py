@@ -16,6 +16,7 @@ A port relays every request to ghcr.io, with three edits:
 Standard library only, because it runs in the stock python image from a ConfigMap.
 """
 
+import argparse
 import http.client
 import json
 import os
@@ -31,7 +32,6 @@ from urllib.parse import urljoin, urlsplit
 REPO_PATH = re.compile(r"^/v2/(?P<repo>.+)/(?:manifests|blobs|tags)/")
 BLOB = re.compile(r"^/v2/(?P<repo>.+)/blobs/(?P<digest>sha256:[0-9a-f]{64})$")
 REALM = re.compile(r'realm="([^"]*)"', re.IGNORECASE)
-OPEN_RANGE = re.compile(r"^bytes=(\d+)-$")
 FORWARDED = ("Accept", "User-Agent", "Range")
 HOP_BY_HOP = {
     "connection",
@@ -286,6 +286,12 @@ class FaultPort(ThreadingHTTPServer):
 
 
 def main() -> None:
+    argparse.ArgumentParser(
+        description="Relay a registry to ghcr.io on several ports, each breaking blob transfers "
+        "one way.",
+        epilog="Configured by environment: MODES (required, a JSON list of {port, cuts, "
+        "expire_s, revoke}), LISTEN_HOST (127.0.0.1) and UPSTREAM (https://ghcr.io).",
+    ).parse_args()
     upstream = os.environ.get("UPSTREAM", "https://ghcr.io")
     host = os.environ.get("LISTEN_HOST", "127.0.0.1")
     ports = [
