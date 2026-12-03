@@ -3,9 +3,10 @@
 Run: uv run pytest k8s/roles/karakeep/tests/test_archive_pruner_properties.py
 """
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
-from hypothesis import given
+import pytest
+from hypothesis import example, given
 from hypothesis import strategies as st
 
 import karakeep_archive_pruner as pruner
@@ -163,3 +164,24 @@ def test_screenshots_are_detached_only_from_due_bookmarks_that_survive(world):
         (a.bookmark_id, a.asset_id) for a in actions if a.kind == "detach-screenshot"
     ]
     assert sorted(detached) == sorted(expected)
+
+
+naive = st.datetimes(timezones=st.none())
+
+
+@given(naive)
+def test_a_stamp_with_no_offset_is_refused(when):
+    with pytest.raises(ValueError, match="no UTC offset"):
+        pruner.parse_ts(when.isoformat())
+
+
+@given(st.dates())
+@example(date(2026, 9, 27))
+def test_a_bare_date_is_refused(day):
+    with pytest.raises(ValueError, match="no UTC offset"):
+        pruner.parse_ts(day.isoformat())
+
+
+@given(naive)
+def test_a_stamp_with_an_offset_reads_as_that_instant(when):
+    assert pruner.parse_ts(when.isoformat() + "Z") == when.replace(tzinfo=UTC)
