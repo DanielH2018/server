@@ -7,7 +7,8 @@ name: pytest-sweep
 #
 # It then runs the tests marked `image`, which addopts deselects from the suite and image-leg.yml
 # runs only on a pull request whose diff matches its `paths:`. They run `docker run`, so the
-# sweep stays on a hosted runner.
+# sweep stays on a hosted runner. Last, it fails on a duplicated block of non-test Python that
+# `scripts/dev/duplicate_blocks_baseline.txt` does not hold.
 #
 # A red run here is on whatever SHA is master's head when GitHub starts it, which has been
 # 8 to 10 hours after the cron time for this repository; it is not that commit's
@@ -46,6 +47,10 @@ jobs:
     env:
       # Skips pyproject.toml's `lint` group, as ci.yml's pytest job does.
       UV_NO_GROUP: lint
+      # The scb-check release the duplicated-block step runs through uvx. It stays out of
+      # pyproject.toml because it pins pydantic==2.13.3, below the project's floor, and runs on
+      # Python 3.13 because its pinned tree-sitter and pydantic-core may have no 3.15 wheel.
+      SCB_CHECK_VERSION: 0.2.0
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -74,6 +79,32 @@ jobs:
         run: |
           set -euo pipefail
           uv run python -m pytest -n 0 -m image --github-report | tee -a "$RUNNER_TEMP/sweep.log"
+
+      # The duplicated-block check (scripts/dev/duplicate_blocks.py runs it and says how). It
+      # runs here and on no pull request, so it spends no PR runner slot. scb-check exits 1 on
+      # any finding of any kind, so only its 2, a usage error, fails the scan; the script grades
+      # the report. A red check writes the baseline the scan would record to the step summary.
+      - name: Check for duplicated blocks the baseline does not hold
+        if: ${{ !cancelled() }}
+        run: |
+          set -uo pipefail
+          report="$RUNNER_TEMP/scb-check.txt"
+          status=0
+          uvx --python 3.13 "scb-check==$SCB_CHECK_VERSION" check --config scripts/dev/duplicate_blocks.toml \
+            --disable-sg --min-duplicate-lines 10 . > "$report" || status=$?
+          if [ "$status" -gt 1 ]; then
+            exit "$status"
+          fi
+          if ! uv run python scripts/dev/duplicate_blocks.py "$report"; then
+            uv run python scripts/dev/duplicate_blocks.py "$report" --write
+            {
+              echo '### The duplicated-block baseline this scan would write'
+              echo '```'
+              cat scripts/dev/duplicate_blocks_baseline.txt
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
 
       # The one writer of ci.yml's rewrite cache: it collects every module and restores nothing
       # first, so an entry never carries a deleted module.

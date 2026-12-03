@@ -1,0 +1,10 @@
+# Files holding duplicated blocks of 10 or more code lines that the nightly sweep accepts.
+#
+# Format: `<repo-relative-path> <instances>`, one line per file, sorted. A count is the number
+# of duplicated-block instances scb-check reports in that file; a file not listed holds none.
+# scripts/dev/duplicate_blocks.py fails the sweep on a file over its line, and names a file
+# under its line as advice. A false hit, a block that matches another in shape but holds
+# different data, is listed like any other.
+#
+# To rewrite the list from a scan, run the two commands in duplicate_blocks.py's docstring,
+# the second with `--write`.
