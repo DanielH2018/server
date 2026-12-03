@@ -2,7 +2,7 @@
 
 `_render_audit.py` runs this file once per render. Before it imports the renderer, it installs
 an audit hook. The hook ends the process on any `open` outside the repo, the output directory,
-the stub file and the interpreter's own prefixes, on any `socket.connect`, and on any program
+the stub file and the interpreter's own prefixes and import path, on any `socket.connect`, and on any program
 start. The hook lives in a subprocess because Python cannot remove an audit hook, and one
 installed in an xdist worker would outlive the test. The `render` step sets
 `sys.modules['ansible'] = None` first, so every tag renders with ansible-core unimportable (R4's
@@ -91,6 +91,8 @@ def _main(spec: dict) -> int:
             sys.base_prefix,
             sys.exec_prefix,
             sys.base_exec_prefix,
+            # `uv run --with` puts its overlay site-packages under uv's cache, outside every prefix.
+            *filter(None, sys.path),
         ]
     )
     step = spec["step"]

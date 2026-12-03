@@ -5,7 +5,7 @@ takes the tags at positions `k`, `k + PARTS`, ... of the sorted `render_targets`
 renders them twice, each time in a subprocess with its own `PYTHONHASHSEED`. The subprocess is
 `_render_audit_child.py`, which installs an audit hook before it imports the renderer. The hook
 ends the process on any `open` outside the repo, the output directory, the stub file and the
-interpreter's own prefixes, on any `socket.connect`, and on any program start. Each render runs
+interpreter's own prefixes and import path, on any `socket.connect`, and on any program start. Each render runs
 with ansible-core unimportable, which is the every-tag half of R4's exit criterion 4.
 
 In CI, `check_part` writes one digest line per rendered directory, as `shadow_diff.py digest`
@@ -62,9 +62,14 @@ def run_step(
     spec: dict,
     seed: str = SEEDS[0],
     timeout: float = 60,
+    import_path: tuple[Path, ...] = (),
 ):
-    """Run one step of `_render_audit_child.py` under the audit hook, from the repo root."""
-    env = {**os.environ, "PYTHONHASHSEED": seed, "PYTHONPATH": str(SCRIPTS)}
+    """Run one step of `_render_audit_child.py` under the audit hook, from the repo root.
+
+    `import_path` adds directories to the child's `PYTHONPATH` after `scripts/`.
+    """
+    pythonpath = os.pathsep.join(str(p) for p in (SCRIPTS, *import_path))
+    env = {**os.environ, "PYTHONHASHSEED": seed, "PYTHONPATH": pythonpath}
     return run(
         [sys.executable, str(CHILD), json.dumps(spec)],
         cwd=REPO,

@@ -64,6 +64,19 @@ def test_the_audit_hook_refuses_an_open_outside_the_repo():
     assert allowed.returncode == 0, allowed.stderr
 
 
+def test_the_audit_hook_allows_an_open_on_the_interpreter_s_import_path(tmp_path):
+    site = tmp_path / "site"
+    site.mkdir()
+    (site / "entry_points.txt").write_text("")
+    spec = {
+        "allow": [str(REPO)],
+        "step": "open",
+        "path": str(site / "entry_points.txt"),
+    }
+    allowed = run_step(spec, import_path=(site,))
+    assert allowed.returncode == 0, allowed.stderr
+
+
 def test_the_audit_hook_refuses_a_symlink_out_of_an_allowed_root(tmp_path):
     link = tmp_path / "hosts"
     link.symlink_to("/etc/hostname")

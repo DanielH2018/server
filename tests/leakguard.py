@@ -27,8 +27,13 @@ fail an in-process request with `LEAKGUARD: blocked a network connect to (...)`,
 naming the guard but not the exemption meant to cover it. `guarded_connect` reads the flag as `is True`,
 which keeps the guard on wherever no test owns the process: collection, session-scoped
 fixtures, and the window before the first test's setup. Teardown deliberately leaves the flag
-alone; this hook runs before pytest finalizes fixtures, so clearing it here would fire the
-guard inside a `ui` fixture's own teardown.
+alone: pytest finalizes a wider-scoped `ui` fixture in whichever later test's teardown leaves
+its scope, so clearing the flag would fire the guard inside that fixture's own teardown.
+
+The teardown check wraps pytest's own teardown and runs after it. A failure raised before it
+would leave the leaking test on pytest's setup stack, and the worker's next test would error
+with "previous item was not torn down properly". A call a fixture makes while it finalizes
+counts against the test being torn down.
 
 ## Two rules that keep it from breaking CI
 
@@ -127,6 +132,7 @@ import shutil
 import socket
 import subprocess
 import tempfile
+from collections.abc import Generator
 from pathlib import Path
 
 import pytest
@@ -574,7 +580,9 @@ def pytest_runtest_setup(item: pytest.Item) -> None:
     os.environ["PATH"] = real_path if exempt else f"{stub_dir}:{real_path}"
 
 
-def pytest_runtest_teardown(item: pytest.Item) -> None:
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_teardown(item: pytest.Item) -> Generator[None, None, None]:
+    yield
     mark = _marks().pop(item.nodeid, None)
     if mark is None:
         return
