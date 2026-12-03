@@ -30,8 +30,8 @@ def script_value(script: str, name: str) -> str:
     return match[1].strip('"')
 
 
-def kit_pins(script: str) -> dict[str, tuple[str, str]]:
-    """Each amd64 kit file the script checks against a pin, by file name: (url, sha256)."""
+def kit_pins(script: str, arch: str) -> dict[str, tuple[str, str]]:
+    """Each kit file the script checks against a pin on `arch`, by file name: (url, sha256)."""
     pins = {
         "install.sh": (
             script_value(script, "K3S_INSTALL_URL"),
@@ -39,9 +39,12 @@ def kit_pins(script: str) -> dict[str, tuple[str, str]]:
         )
     }
     for tool in ("nfpm", "uv"):
-        block = re.search(rf"^  {tool}:\n    amd64:\n((?:      .*\n)+)", script, re.M)
+        section = re.search(rf"^  {tool}:\n((?:    .*\n)+)", script, re.M)
+        block = section and re.search(
+            rf"^    {arch}:\n((?:      .*\n)+)", section[1], re.M
+        )
         if not block:
-            raise CaseFailed(f"bootstrap-host.sh's PINS holds no amd64 {tool}")
+            raise CaseFailed(f"bootstrap-host.sh's PINS holds no {arch} {tool}")
         fields = dict(re.findall(r"^      (\w+): (\S+)$", block[1], re.MULTILINE))
         version = fields["version"]
         url = fields["url"].replace("{version}", version)
@@ -152,7 +155,7 @@ def plan(work: Path, green: Path) -> list[Planned]:
             None,
         )
     )
-    nfpm = next(name for name in kit_pins(script) if name.startswith("nfpm"))
+    nfpm = next(name for name in kit_pins(script, "amd64") if name.startswith("nfpm"))
     reds = (
         ("k3s", None, "the offline kit has no k3s"),
         (nfpm, b"not the pinned nfpm", f"{nfpm} does not match its pinned sha256"),

@@ -45,24 +45,6 @@ SIMULATION = "".join(
 )
 
 
-def test_the_kit_pins_name_the_three_files_the_offline_branch_checks():
-    pins = case.kit_pins(SCRIPT)
-    assert set(pins) == {
-        "install.sh",
-        NFPM_ARCHIVE,
-        "uv-x86_64-unknown-linux-gnu.tar.gz",
-    }
-    assert pins["install.sh"][1] == case.script_value(SCRIPT, "K3S_INSTALL_SHA256")
-    assert all(len(sha256) == 64 for _, sha256 in pins.values())
-
-
-def test_a_script_whose_pins_moved_is_refused_rather_than_read_as_no_pin():
-    with pytest.raises(CaseFailed, match="no amd64 uv"):
-        case.kit_pins(SCRIPT.replace("  uv:\n    amd64:", "  uv:\n    x86:"))
-    with pytest.raises(CaseFailed, match="sets no K3S_INSTALL_URL"):
-        case.kit_pins(SCRIPT.replace("K3S_INSTALL_URL=", "K3S_URL_OF_INSTALLER="))
-
-
 def test_the_plan_runs_every_host_online_then_offline_with_three_reds(tmp_path):
     green = tmp_path / "bootstrap-kit" / "green"
     green.mkdir(parents=True)

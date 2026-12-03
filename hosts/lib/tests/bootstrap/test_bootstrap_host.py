@@ -310,6 +310,7 @@ def test_an_existing_key_on_a_host_without_age_keygen_is_kept_and_read(host):
 
 
 def test_offline_leaves_a_github_source_out_of_the_update_for_age(host):
+    host.stock_kit()
     _stock_apt(host)
     sources = (host.root / SOURCES).parent
     sources.mkdir(parents=True)
