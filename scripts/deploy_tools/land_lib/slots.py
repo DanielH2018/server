@@ -15,7 +15,10 @@ ssh session that lasts as long as it holds the slot. A landing takes a free file
 other landings hold fewer than the cap of them (`turn.lock_below`), so a cap below that count
 counts every holder. The lock ends with the landing's process, so a landing that dies frees
 its slot, and a slot held over ssh ends when its host stops writing the heartbeat
-(`turn.HEARTBEAT_S`).
+(`turn.HEARTBEAT_S`). Another landing can then take that slot. So before each step past
+its merge, a landing reads whether the session that held its slot or the serial lock has
+ended, and takes each lock it lost again (`held`). Before its merge, it reads the serial
+lock the same way, and asks the rules again when the lock is lost (`drop_lost_serial`).
 
 The count drops to 1 while the core quota runs low (`live_limit.low_quota`). It bounds only the
 landings that hold a slot: one that gave its slot up keeps polling outside it. When the turn host
@@ -174,14 +177,40 @@ def _wait(ln: Landing) -> Release | None:
 
 
 @contextlib.contextmanager
-def held(ln: Landing) -> Generator[None]:
+def held(ln: Landing) -> Generator[Callable[[], None]]:
     """Wait for a landing slot, hold it while the block runs, and free it however it ends.
 
     Inside the block, `ln.give_up_slot` frees the slot early, and the block's end then frees
     nothing more. An early release that fails is ignored, so the landing goes on.
+
+    Yields:
+        The call that takes the slot and the serial lock again once the ssh session that
+        held either ended (`turn.lost`). The pipeline makes it before each step, so a lock
+        lost during a step is taken again before the next one. It waits for a slot as
+        `held` does, and takes the serial lock only while no other landing holds it. A
+        serial lock it cannot take again is a warning on the verdict: the PR has merged, so
+        the landing goes on to grade it.
     """
     release = _wait(ln)
     outside = ln.give_up_slot
+
+    def keep() -> None:
+        nonlocal release
+        if turn.lost(release):
+            assert release
+            release()
+            say(
+                "the ssh session that held this landing's slot ended; taking a slot again"
+            )
+            release = _wait(ln)
+        if (
+            drop_lost_serial(ln)
+            and _take_serial(ln, lock_of(ln)) is not SerialLock.MINE
+        ):
+            ln.warn(
+                "this landing lost the serial lock after its merge and could not take it "
+                "again, so another serial landing may run beside it to its verdict"
+            )
 
     def give_up() -> None:
         nonlocal release
@@ -193,7 +222,7 @@ def held(ln: Landing) -> Generator[None]:
 
     ln.give_up_slot = give_up
     try:
-        yield
+        yield keep
     finally:
         ln.give_up_slot = outside
         if release:
@@ -209,6 +238,21 @@ def _held_by_another(lock: Locker, names: Sequence[str]) -> bool:
     if release:
         release()
     return release is None
+
+
+def drop_lost_serial(ln: Landing) -> bool:
+    """Give up `ln`'s serial lock once the ssh session that held it ended; whether it had.
+
+    The landing then holds no serial lock, so the rules take it again before a merge
+    (`_ask`), or wait for the landing that took it in between.
+    """
+    if not turn.lost(ln.serial_lock):
+        return False
+    assert ln.serial_lock
+    ln.serial_lock()
+    ln.serial_lock = None
+    say("the ssh session that held the serial lock ended; asking for it again")
+    return True
 
 
 def _take_serial(ln: Landing, lock: Locker) -> SerialLock:

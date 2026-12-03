@@ -108,12 +108,15 @@ def test_a_lock_whose_ssh_session_died_is_given_up_without_raising(
     give_up()
 
 
-def test_a_lock_held_over_ssh_reads_lost_once_its_session_ends(tmp_path, ssh_here):
+def test_a_lock_held_over_ssh_reads_lost_once_its_session_ends(tmp_path, monkeypatch):
+    stubs = fake_bin(
+        tmp_path / "bin", ssh="#!/usr/bin/env bash\necho held\nexec sleep 1\n"
+    )
+    monkeypatch.setenv("PATH", path_with(stubs))
     held = turn.try_take_over_ssh([tmp_path / "turn.lock"], beat=0.1)
     assert held is not None
     assert not held.lost()
-    held.session.kill()
-    held.session.wait(5)
+    held.session.wait(10)
     assert held.lost()
     held()
 
@@ -190,7 +193,9 @@ def test_a_moved_turn_dir_keeps_the_lock_and_the_line_on_this_host(
     monkeypatch.setenv("PATH", path_with(stubs))
     monkeypatch.setenv(turn.TURN_DIR_ENV, str(tmp_path / "turn"))
     (tmp_path / "turn").mkdir()
-    give_up = turn._taker("daniel-server")()
+    take = turn._taker("daniel-server")
+    assert take is not None
+    give_up = take()
     assert give_up is not None
     assert turn.try_take(tmp_path / "turn" / turn.LOCK.name) is None
     give_up()

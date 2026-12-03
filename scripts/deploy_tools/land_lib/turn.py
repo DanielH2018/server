@@ -10,7 +10,9 @@ against one run with it.
 
 The turn is an advisory lock on one file on `TURN_HOST`. A landing there locks the file itself.
 A landing on another host holds the same lock through an ssh session that lasts as long as
-the landing, so both hosts take turns with each other. Either way the lock ends with the
+the landing, so both hosts take turns with each other. That session is the one its poll stood
+in the line through: one ssh command stands, prints the tickets, and tries the lock only once
+the landing writes `try` (`_OneSession`). Either way the lock ends with the
 landing's process, so a landing that dies gives the turn up. sshd on `TURN_HOST` never probes
 a client, so a host that loses power or its network sends no close. A landing on another host
 therefore writes a heartbeat into the session every `HEARTBEAT_S`, and the script on
@@ -18,7 +20,9 @@ therefore writes a heartbeat into the session every `HEARTBEAT_S`, and the scrip
 silent for that long loses the lock, and its session ends within the same three intervals:
 the script exits, or the ssh client's own keepalives fail. So before each merge, a landing that
 holds the turn over ssh reads whether its session has ended (`SshLock.lost`), and when it has,
-it gives the turn back and asks for it again (`merge.await_merge`).
+it gives the turn back and asks for it again (`merge.await_merge`). The landing slots, the
+serial lock (`slots.py`) and the PR lock (`pr_lock.py`) are held over ssh the same way, and a
+landing reads each of them before the step that relies on it.
 
 A landing asks for the turn when it is ready to use it (`merge.await_merge`): before the one
 run of a head that has had none, and otherwise once its head is green. It never holds the
@@ -68,7 +72,9 @@ so a test that runs a whole landing never takes the real turn.
 import contextlib
 import fcntl
 import inspect
+import json
 import os
+import select
 import shlex
 import subprocess
 import threading
@@ -109,7 +115,7 @@ def _lock(path: str) -> int | None:
 
     The lock needs only a read-only descriptor, so a landing run by one user can lock a file
     that another user's landing created. It names nothing but `os` and `fcntl`, because
-    `_HOLD` runs this source on `TURN_HOST`.
+    `_HOLD` and `_POLL` run this source on `TURN_HOST`.
 
     Returns:
         The locked descriptor, or None while another landing holds the lock.
@@ -176,6 +182,35 @@ if fd is not None:
         pass
 """
 
+# argv: the heartbeat interval in seconds, the line's directory, the lock file, then the
+# stand's operation, PR, head and ticket. It stands, prints the line's reply as one JSON line,
+# and locks only once the landing writes `try`, after `queue_machine.schedule` granted it the
+# turn. A landing silent for three intervals gets no lock. After the lock it reads its place
+# again, because a holder writes `merged` there just before it frees the turn.
+_POLL = f"""import fcntl, json, select
+{line.OP_SOURCE}
+{inspect.getsource(_lock)}
+beat, directory, lock, op, pr, head, ticket = sys.argv[1:]
+reply = _op(directory, op, pr, head, ticket)
+print(json.dumps(reply), flush=True)
+said = b""
+while not said.endswith(b"\\n") and select.select([0], [], [], 3 * float(beat))[0]:
+    byte = os.read(0, 1)
+    if not byte:
+        break
+    said += byte
+if said != b"try\\n":
+    sys.exit()
+fd = _lock(lock)
+if fd is None:
+    print("busy", flush=True)
+    sys.exit()
+place = _op(directory, "stand", pr, head, reply.split()[0]).splitlines()[0].split()
+print(" ".join(["held", *place[1:]]), flush=True)
+while select.select([0], [], [], 3 * float(beat))[0] and os.read(0, 4096):
+    pass
+"""
+
 
 class LocalTurn:
     """The turn held as a lock on this host's file; calling it gives the turn up.
@@ -215,7 +250,25 @@ class SshLock:
         It ends when `TURN_HOST` reads no heartbeat for three intervals, and when the ssh
         client's keepalives go unanswered for the same time.
         """
-        return self.session.poll() is not None
+        assert self.session.stdin
+        return session_ended(self.session.stdin.fileno())
+
+
+def session_ended(stdin: int) -> bool:
+    """Whether the ssh session that reads the pipe `stdin` writes into has ended.
+
+    It reads the pipe, not the ssh process, so a process forked from the one that started the
+    session reads it right too. There `Popen.poll` reads every session as ended, because the
+    ssh process is not that process's child.
+    """
+    pipe = select.poll()
+    pipe.register(stdin, 0)  # a writer with no reader left reads POLLERR
+    return bool(pipe.poll(0))
+
+
+def lost(release: Callable[[], None] | None) -> bool:
+    """Whether `release` gives up a lock held over an ssh session that has since ended."""
+    return isinstance(release, SshLock) and release.lost()
 
 
 class HandOver(Exception):
@@ -347,7 +400,7 @@ def start_heartbeat(stdin: IO[str], beat: float) -> Callable[[], None]:
 
 
 def try_take_over_ssh(
-    paths: Sequence[_Path] = (LOCK,),
+    paths: Sequence[_Path],
     cap: int = 1,
     host: str = TURN_HOST,
     beat: float = HEARTBEAT_S,
@@ -356,8 +409,8 @@ def try_take_over_ssh(
 
     The session holds the lock until the call it returns closes it, or until `host` reads no
     heartbeat for three `beat` intervals. A thread of this process writes the heartbeat, so a
-    process forked from this one does not keep the lock. The turn is one file under a cap of
-    1; the landing slots (`slots.py`) are several.
+    process forked from this one does not keep the lock. The landing slots (`slots.py`) take
+    it; the turn is tried in the session of the poll's stand instead (`_OneSession`).
 
     Args:
         beat: the seconds between heartbeats; a test shortens it.
@@ -386,12 +439,137 @@ def try_take_over_ssh(
     raise OSError(f"ssh {host}: answered {answer!r}")
 
 
-def _taker(hostname: str) -> Callable[[], Callable[[], None] | None]:
-    """The call that takes the turn from the host named `hostname`."""
+class _SeparateCalls:
+    """A poll that stands in the line and tries the lock as separate calls.
+
+    A landing that reaches the lock on this host polls this way, as does one whose tools
+    fake the turn.
+    """
+
+    def __init__(
+        self, place: line.Place, try_turn: Callable[[], Callable[[], None] | None]
+    ) -> None:
+        self._place, self._try = place, try_turn
+
+    def stand(self, head: str) -> tuple[str, tuple[queue_state.Place, ...]]:
+        return self._place.stand(head)
+
+    def take(self) -> tuple[Callable[[], None] | None, str]:
+        release = self._try()
+        return release, self._place.answer() if release else ""
+
+    def close(self) -> None:
+        pass
+
+
+class _OneSession:
+    """A poll whose stand in the line and try of the lock share one ssh session to the turn host.
+
+    `stand` opens the session and leaves it waiting, `take` tries the lock in it, and
+    `close` ends it untried. A stand closes any session the poll before it left open. A stand
+    that fails leaves the place waiting without the line, as any failed line does, and
+    `take` then tries the lock in a session of its own.
+
+    Args:
+        host, directory, lock, beat: The turn host, the line's directory there, the turn's
+            lock file there, and the seconds between heartbeats; a test moves them.
+    """
+
+    def __init__(
+        self,
+        place: line.Place,
+        host: str = TURN_HOST,
+        directory: _Path = line.DIR,
+        lock: _Path = LOCK,
+        beat: float = HEARTBEAT_S,
+    ) -> None:
+        self._place, self._host, self._lock, self._beat = place, host, lock, beat
+        self._args = [str(beat), str(directory), str(lock)]
+        self._open: tuple[subprocess.Popen[str], Callable[[], None]] | None = None
+
+    def _run(self, op: str, *args: str) -> str:
+        self.close()
+        try:
+            answer, session, end = hold_over_ssh(
+                self._host, _POLL, [*self._args, op, *args]
+            )
+            self._open = session, end
+            try:
+                reply = json.loads(answer)
+            except ValueError:
+                reply = None
+            if not isinstance(reply, str):
+                raise OSError(f"ssh {self._host}: answered {answer!r}")
+        except OSError:
+            self.close()
+            raise
+        return reply
+
+    def stand(self, head: str) -> tuple[str, tuple[queue_state.Place, ...]]:
+        """`line.Place.stand` in a session that stays open for `take`."""
+        return self._place.stand(head, through=self._run)
+
+    def take(self) -> tuple[SshLock | None, str]:
+        """Try the lock in the session the stand opened, and end it unless the lock is held.
+
+        A poll whose stand opened no session, because the line failed, tries the lock in a
+        session of its own and reads no answer.
+
+        Returns:
+            The lock, or None while another landing holds it; and what the holder of the
+            turn answered this landing's place, read once the lock was held.
+
+        Raises:
+            OSError: The turn host did not answer the try, or could not open the lock file.
+        """
+        if self._open is None:
+            return try_take_over_ssh([self._lock], 1, self._host, self._beat), ""
+        session, end = self._open
+        self._open = None
+        stdin, stdout = session.stdin, session.stdout
+        assert stdin and stdout
+        try:
+            stdin.write("try\n")
+            stdin.flush()
+        except OSError:
+            pass  # the session ended, which the empty answer below reports
+        said = stdout.readline().split()
+        if said[:1] == ["held"]:
+            stop = start_heartbeat(stdin, self._beat)
+
+            def release() -> None:
+                stop()
+                end()
+
+            return SshLock(session, release), " ".join(said[1:])
+        end()
+        if said == ["busy"]:
+            return None, ""
+        raise OSError(
+            f"ssh {self._host}: answered {' '.join(said)!r} to a try of the lock"
+        )
+
+    def close(self) -> None:
+        if self._open:
+            self._open[1]()
+            self._open = None
+
+
+def _taker(hostname: str) -> Callable[[], Callable[[], None] | None] | None:
+    """The call that takes the turn from the host named `hostname`, or None over ssh.
+
+    A landing that reaches the turn over ssh tries it in its stand's session (`_OneSession`).
+    """
     moved = os.environ.get(TURN_DIR_ENV)
     if moved:
         return lambda: try_take(_Path(moved) / LOCK.name)
-    return try_take if is_turn_host(hostname) else try_take_over_ssh
+    return try_take if is_turn_host(hostname) else None
+
+
+def _poll(ln: Landing, place: line.Place) -> _SeparateCalls | _OneSession:
+    """How `ln`'s landing stands at `place` and tries the turn on each poll of its wait."""
+    try_turn = ln.tools.try_turn or _taker(ln.tools.hostname())
+    return _SeparateCalls(place, try_turn) if try_turn else _OneSession(place)
 
 
 def line_of(ln: Landing) -> line.Line:
@@ -433,7 +611,9 @@ def _wait(
     """Poll for the turn for up to `merge_timeout`, standing in the line at `place`.
 
     Each poll stands first, which refreshes the place and reads the other tickets, and tries
-    the lock only when `queue_machine.schedule` grants the turn. A poll that leaves a draft
+    the lock only when `queue_machine.schedule` grants the turn. Off the turn host, the stand
+    and the try are one ssh session (`_OneSession`), so every poll runs one ssh command; a
+    place whose holder answers `alone` stands again with no head. A poll that leaves a draft
     waiting asks for the `next` grant (`ln.start_ahead`), under which the landing starts its
     batch's run on the tip the holder tests, and enters Ahead once that run has started. A
     later poll asks again, and goes back to Queued when the run stands for nothing and no
@@ -450,14 +630,14 @@ def _wait(
         seconds the wait took.
     """
     o = ln.opts
-    try_turn = ln.tools.try_turn or _taker(ln.tools.hostname())
+    poll = _poll(ln, place)
     waiting = OnChange(say)
     waited = 0
     before = ln.ledger.turn_wait = ln.ledger.turn_wait or 0
     ln.transitions.enter(State.QUEUED)
     try:
         while True:
-            answer, others = place.stand(draft)
+            answer, others = poll.stand(draft)
             if answer == line.MERGED:
                 say(f"the landing that holds the turn merged PR #{o.pr} with its own")
                 ln.transitions.enter(State.MERGED)
@@ -467,13 +647,17 @@ def _wait(
             if answer == line.ALONE:
                 _lands_alone(ln)
                 draft = ""
-                _, others = place.stand(draft)
+                _, others = poll.stand(draft)
             me = queue_state.Place(o.pr, draft, place.ticket)
             first = queue_machine.schedule(
                 queue_state.QueueState(me, queue_state.Asks.TURN, tuple(others))
             )
+            release = None
             try:
-                release = try_turn() if first else None
+                if first:
+                    release, answer = poll.take()
+                else:
+                    poll.close()
             except OSError as exc:
                 say(
                     f"could not open the landing turn's lock ({exc}); going on without a "
@@ -482,9 +666,8 @@ def _wait(
                 ln.transitions.enter(State.NO_TURN)
                 return None, waited
             if release:
-                # The holder may have answered after this poll's stand, and frees the turn
-                # just after writing `merged`.
-                answer = place.answer()
+                # `answer` is read after the lock: the holder may have answered after this
+                # poll's stand, and frees the turn just after writing `merged`.
                 if answer == line.MERGED:
                     release()
                     say(
@@ -525,6 +708,7 @@ def _wait(
             waited += o.merge_poll
             ln.ledger.turn_wait = before + waited
     finally:
+        poll.close()
         # The `next` grant ends with the wait, so the landing that holds it merges nothing.
         if ln.give_up_next:
             ln.give_up_next()
@@ -586,9 +770,6 @@ def held(ln: Landing) -> Generator[Callable[[str], tuple[bool, int]]]:
         ln.turn_interrupted = True
         return got
 
-    def lost() -> bool:
-        return isinstance(release, SshLock) and release.lost()
-
     def hand_over(why: str) -> None:
         if adopted or ln.opts.policy_active or not isinstance(release, LocalTurn):
             return
@@ -596,7 +777,7 @@ def held(ln: Landing) -> Generator[Callable[[str], tuple[bool, int]]]:
 
     offer()
     ln.hand_over_turn = hand_over
-    ln.turn_lost = lost
+    ln.turn_lost = lambda: lost(release)
     try:
         yield take
     except HandOver:
