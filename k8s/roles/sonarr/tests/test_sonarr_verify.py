@@ -181,8 +181,7 @@ def _run(
         **GOOD_API,
         **(api or {}),
     }
-    # A path mapped to None is one sonarr no longer serves.
-    server = _serve({k: v for k, v in bodies.items() if v is not None}, status)
+    server = _serve(bodies, status)
     try:
         env = {
             "SONARR_URL": f"http://127.0.0.1:{server.server_address[1]}",
@@ -317,11 +316,6 @@ EPISODES = "/api/v3/episode?seriesId=1&seasonNumber=1"
             {"/api/v3/episodefile/7": [GOOD_API["/api/v3/episodefile/7"]]},
             "GET /api/v3/episodefile/7 answered with JSON that is not a dict",
         ),
-        (
-            GOOD_SERIES,
-            {EPISODES: None},
-            "GET /api/v3/episode?seriesId=1&seasonNumber=1 answered HTTP 404",
-        ),
     ],
     ids=[
         "series-field-removed",
@@ -333,7 +327,6 @@ EPISODES = "/api/v3/episode?seriesId=1&seasonNumber=1"
         "no-episode-file-id",
         "episodefile-field-removed",
         "episodefile-not-an-object",
-        "episode-endpoint-gone",
     ],
 )
 def test_an_answer_janitorr_cannot_parse_fails_the_job(

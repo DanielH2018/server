@@ -28,11 +28,12 @@ See repo-root `CLAUDE.md` for shared conventions.
 
 ## Notable
 
-- **Sonarr runs the v5 beta, which upstream janitorr does not support** (Schaka/janitorr#251).
+- **Sonarr runs the v5 beta, which upstream janitorr does not support**
+  ([Schaka/janitorr#251](https://github.com/Schaka/janitorr/issues/251)).
   `sonarr-verify` sends janitorr's Sonarr reads on every sonarr revision and fails when an
   answer lacks a field janitorr parses
   (`k8s/roles/sonarr/files/sonarr_verify.py:check_janitorr`). Its field tables copy
-  janitorr's data classes, so a janitorr bump re-reads them. It does not exercise the
+  the fields janitorr's classes parse, so a janitorr bump re-reads them. It does not exercise the
   writes: the partial `PUT /series/{id}` and the deletes. To catch those, watch the first
   deleting pass after a Sonarr bump, or render dry for one cycle when free space nears the
   loosest rung.

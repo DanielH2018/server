@@ -10,8 +10,8 @@ pod, so unlike tdarr's Job this one checks the live pod and not a copy of its wi
 A third check, `check_janitorr`, sends the reads janitorr's deletion pass sends and holds each
 answer to the fields janitorr parses. janitorr deletes live while upstream does not support
 Sonarr v5, and this Job runs on every sonarr bump, so a bump that breaks janitorr's reads fails
-here before janitorr's next pass. `SERIES_FIELDS` and its siblings copy janitorr's Sonarr
-data classes as of its v2.1.0 release; a janitorr bump re-reads them.
+here before janitorr's next pass. `SERIES_FIELDS` and its siblings copy the fields janitorr's
+Sonarr classes parse as of its v2.1.0 release; a janitorr bump re-reads them.
 
 Inputs come from the Job's environment: `SONARR_URL`, the Service's in-cluster address, and
 `SONARR_API_KEY`. `SONARR_DEPLOYMENT_DIGEST8` is in the spec only to rename the Job, and the
@@ -122,8 +122,9 @@ def check_series(series: list) -> str:
     )
 
 
-# The fields janitorr reads from each sonarr answer, with the JSON type each must hold. Its
-# Kotlin classes declare them non-null, so one missing or retyped fails janitorr's read.
+# The non-null fields janitorr parses from each sonarr answer, with the JSON type each must
+# hold. A missing string or list fails janitorr's read; a missing number or boolean can read
+# as 0 or false, which misjudges silently.
 SERIES_FIELDS = {
     "cleanTitle": str,
     "id": int,
@@ -161,13 +162,8 @@ EPISODE_FIELDS = {
     "episodeNumber": int,
     "hasFile": bool,
 }
-EPISODE_FILE_FIELDS = {
-    "id": int,
-    "seriesId": int,
-    "seasonNumber": int,
-    "relativePath": str,
-    "path": str,
-}
+# janitorr parses this answer as an episode and uses only its `path`.
+EPISODE_FILE_FIELDS = {"id": int, "seriesId": int, "seasonNumber": int, "path": str}
 # The one history event janitorr ages a season by; a season without one is never deleted.
 IMPORT_EVENT = "downloadFolderImported"
 
