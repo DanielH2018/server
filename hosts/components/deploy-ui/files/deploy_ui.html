@@ -165,27 +165,19 @@ function gauges(t,holder,g){const lock=(name,held,pr)=>`<div class="gauge${held?
 // The CI jobs a landing asking for the next grant last counted; it writes no count while none asks,
 // so a stale count is no alarm: it reads muted, with its age and no bar.
 const jobsGauge=j=>`<div class="gauge${j&&!j.stale&&j.running?' on':''}"><span class="mute">CI, queued or running</span>${!j?'<b>not counted</b>':j.stale?`<b class="mute">${j.running}/${j.of} jobs</b><span class="mute">read ${ago(j.read_at)}</span>`:capped(j.running,j.of,'jobs')+capMeter(j.running,j.of)}</div>`;
-// One lane per stage the daemon sends, one row per state, a card per landing in that state. The
-// holder's batch members show inside its card's group; a state no stage names gets a lane.
-// How many ended cards the lane shows is a per-browser preference, kept and guarded like FIN_KEY's.
-const PIPE_SHOWN=5,PIPE_KEY='deploy-ui:pipeline';
-let pipe={all:false},lastInflight=null;
-try{pipe.all=JSON.parse(localStorage.getItem(PIPE_KEY)||'{}').all===true;}catch(e){}
-function setPipe(all){pipe.all=all;try{localStorage.setItem(PIPE_KEY,JSON.stringify(pipe));}catch(e){}
-  if(lastInflight)document.getElementById('inflight').innerHTML=inflight(lastInflight);}
+// One lane per live stage the daemon sends, one row per state, a card per landing in that state.
+// The holder's batch members show inside its card's group; a state no stage names gets a lane.
+let lastInflight=null;
 function pipeline(b){if(!b.turn)return '';const live=b.landings,t=b.turn,holder=live.find(l=>l.alive&&l.queue==='turn');
   const inBatch=l=>!!(t.batch&&holder&&l.pr!==holder.pr&&t.batch.prs.includes(l.pr));
   const staged=new Set(b.stages.flatMap(s=>s.states.map(x=>x.state)));
   const other=[...new Map(live.filter(l=>!staged.has(l.state)).map(l=>[l.state,{state:l.state,label:l.label}])).values()];
-  const lanes=other.length?[...b.stages,{name:'other',states:other}]:b.stages;
+  const lanes=[...b.stages.filter(s=>s.live),...(other.length?[{name:'other',states:other}]:[])];
   const card=l=>{const cls=l.alive===false?'dead':l.alive===null?'unknown':l.queue==='turn'?'turn':l.pr===t.next.pr?'ahead':'';
     const behind=l.pr===t.next.pr&&holder&&holder.pr!==l.pr?` · run in flight behind ${prLink(holder.pr)}`:'';
     return `<div class="card ${cls}${isMini('pr:'+l.pr)?' mini':''}">${foldBtn('pr:'+l.pr)}${prLink(l.pr)}<span class="rest">${l.title?` <span class="mute">${esc(l.title)}</span>`:''}<br><span class="mute">${esc(l.host)} · ${aged(l.state,l.in_state_s)}</span>${prog(l.progress)+why(l.reason)}<br><span class="cap">${inBatch(l)?esc(l.label)+' · ':''}${queueWord(l)}${behind}</span></span></div>`;};
-  const ended=e=>`<div class="card tone-${esc(e.tone)}${isMini('pr:'+e.pr)?' mini':''}">${foldBtn('pr:'+e.pr)}${prLink(e.pr)}<span class="rest">${e.title?` <span class="mute">${esc(e.title)}</span>`:''}<br></span> <span class="chip tone-${esc(e.tone)}">${esc(e.verdict)}</span><span class="rest"> <span class="mute">${esc(e.host)} · ${dur(e.ended_s)} ago</span></span></div>`;
   const group=l=>holder&&l.pr===holder.pr&&t.batch?`<div class="batch"><span class="mute">batch ${t.batch.prs.map(prLink).join(' ')}</span>${card(l)}${live.filter(inBatch).map(card).join('')}</div>`:card(l);
-  const endedIn=s=>{const e=b.ended.filter(x=>x.state===s.state),more=e.length>PIPE_SHOWN;
-    return (pipe.all?e:e.slice(0,PIPE_SHOWN)).map(ended).join('')+(more?`<button class="link" onclick="setPipe(${!pipe.all})">${pipe.all?'show the latest '+PIPE_SHOWN:'show all '+e.length}</button>`:'');};
-  const row=s=>{const c=live.filter(l=>l.state===s.state&&!inBatch(l)).map(group).join('')+endedIn(s);
+  const row=s=>{const c=live.filter(l=>l.state===s.state&&!inBatch(l)).map(group).join('');
     return c?`<div class="st busy">${esc(s.label)}</div>${c}`:'';};
   // The states that hold no landing read as one line, so a lane is as tall as its cards.
   const lane=n=>{const empty=n.states.filter(s=>!row(s)).map(s=>esc(s.label));

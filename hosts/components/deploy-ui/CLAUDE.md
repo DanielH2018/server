@@ -180,21 +180,25 @@ title and the master CI read below.
 - **The pipeline view** sits between the gauges and the table. `scripts/deploy_tools/land_lib/land_status.py:STAGES` groups
   every state into one of four stages, before the turn, in the turn, after the merge and
   ended (`scripts/deploy_tools/tests/land/test_land_status.py::test_every_landing_state_is_in_exactly_one_stage_is_clean`).
-  `/api/inflight` carries them as `stages`, and the page draws one lane per stage, one row
-  per state and a card per landing. The `ahead` row comes before `queued`, because
+  `/api/inflight` carries them as `stages`. Each stage carries `live`, false for the stage a
+  landing is in once it names its verdict
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_only_the_stage_a_landing_with_a_verdict_is_in_reads_as_not_live_is_clean`).
+  The page draws one lane per live stage, one row per state and a card per landing, and
+  names no stage itself
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_the_pipeline_draws_a_lane_for_each_live_stage_and_names_none_itself_is_clean`).
+  An ended landing is reached from *Recently finished landings* or the `ended` stage filter
+  on *Changes*. The `ahead` row comes before `queued`, because
   `queue_machine` grants `next` only to the oldest ticket outside the holder's batch, so that
   landing takes the turn next. The holder's batch members show in a group with the holder's
   card, and the card of the `next` holder names the landing whose run it is stacked behind. A
   state no stage names gets a lane of its own, by its raw name
   (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_the_pipeline_shows_each_landing_in_its_stage_with_the_pair_overlapping_is_clean`).
   A lane names the states that hold no landing on one line, `empty: …`, so it is as tall
-  as its cards. The ended lane shows its newest five cards and one control that shows them
-  all, kept per browser in `localStorage` under `deploy-ui:pipeline`
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_the_ended_lane_shows_its_newest_five_and_offers_the_rest_is_clean`).
-  A landing that ended within `ENDED_SHOWN_S` shows in the ended lane, coloured by the tone
-  `scripts/deploy_tools/land_lib/outcome.py:HINTS` gives its verdict; `/api/inflight` carries
-  them as `ended`
+  as its cards.
+  `/api/inflight` carries each landing that ended within `ENDED_SHOWN_S` as `ended`, toned by
+  `scripts/deploy_tools/land_lib/outcome.py:HINTS`
   (`hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_a_landing_that_ended_in_the_last_hour_shows_toned_by_its_verdict_is_clean`).
+  The page reads those rows only to keep an ended landing's fold key while its PR is in them.
 - **The CI jobs queued or running** show as a gauge of `queue_machine.JOB_CAP`, labelled so
   because a count past the cap is jobs waiting in GitHub's queue, and the daemon makes
   no GitHub call for them. A landing that asks for the `next` grant counts the jobs
@@ -290,7 +294,8 @@ hold, master CI, and the age of the queue read. The age reads `stale, read 75s a
 three polls have missed, because a stalled poll otherwise looks like a quiet queue. The strip
 makes no read of its own: it draws from the bodies the queue and *Changes* polls returned
 (`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_the_status_strip_states_the_page_and_says_when_its_read_is_stale_is_clean`).
-Each queue row draws a track with one segment per stage the daemon sends. The stages before
+Each queue row draws a track with one segment per stage the daemon sends, the stage that is
+not `live` included, so a landing in flight shows its verdict still ahead. The stages before
 the landing's own are filled, its own is lit, and it is red for a landing that died. A state
 no stage names draws no track
 (`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_a_queue_row_shows_how_far_through_the_stages_its_landing_is_is_clean`).
