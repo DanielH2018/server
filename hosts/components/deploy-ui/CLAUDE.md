@@ -80,6 +80,15 @@ The *process* column names the script a row runs, not its interpreter, so
 the label's hover text, and the log shows as its file name
 (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_process_names_the_script_not_its_interpreter_is_clean`).
 
+The queue table draws a landing's `log` and `cancel` on its own row, from the `land` row
+with its PR number
+(`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_queue_row_carries_its_landings_log_and_cancel_is_clean`).
+The process table therefore repeats the queue, and the page folds it under *Locks and
+processes*. It opens by itself for a row the queue lacks: a held lock, a missing lock file, a
+process that is no landing, or a landing with no queue row, which is every landing while the
+status read fails
+(`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_the_process_table_opens_only_for_a_row_the_queue_lacks_is_flagged`).
+
 Only a `land` row is cancellable (`hosts/components/deploy-ui/tests/test_deploy_ui_app.py::test_cancel_lock_row_is_flagged`).
 
 The daemon runs outside the venv. The unit renders `DEPLOY_UI_TREE_LOCK` from
@@ -87,7 +96,8 @@ The daemon runs outside the venv. The unit renders `DEPLOY_UI_TREE_LOCK` from
 
 ## Landing queue
 
-The *Landing queue* table opens the page. land_lib owns every fact on it, and the daemon
+The *Landing queue* table follows the *Needs attention* block. *Recently finished landings* and
+*Open pull requests* sit under it, above *Changes*. land_lib owns every fact on it, and the daemon
 asks for them with one read verb, `land.sh --status`, which prints one compact JSON object
 (`scripts/deploy_tools/land_lib/land_status.py`). The verb reads each landing's state record, the
 file `scripts/deploy_tools/land_lib/transitions.py` rewrites at each change of state, and
