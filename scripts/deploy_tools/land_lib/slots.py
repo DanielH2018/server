@@ -187,7 +187,9 @@ def held(ln: Landing) -> Generator[Callable[[], None]]:
         The call that takes the slot and the serial lock again once the ssh session that
         held either ended (`turn.lost`). The pipeline makes it before each step, so a lock
         lost during a step is taken again before the next one. It waits for a slot as
-        `held` does, and takes the serial lock only while no other landing holds it.
+        `held` does, and takes the serial lock only while no other landing holds it. A
+        serial lock it cannot take again is a warning on the verdict: the PR has merged, so
+        the landing goes on to grade it.
     """
     release = _wait(ln)
     outside = ln.give_up_slot
@@ -201,8 +203,14 @@ def held(ln: Landing) -> Generator[Callable[[], None]]:
                 "the ssh session that held this landing's slot ended; taking a slot again"
             )
             release = _wait(ln)
-        if drop_lost_serial(ln):
-            _take_serial(ln, lock_of(ln))
+        if (
+            drop_lost_serial(ln)
+            and _take_serial(ln, lock_of(ln)) is not SerialLock.MINE
+        ):
+            ln.warn(
+                "this landing lost the serial lock after its merge and could not take it "
+                "again, so another serial landing may run beside it to its verdict"
+            )
 
     def give_up() -> None:
         nonlocal release

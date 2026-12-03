@@ -513,7 +513,10 @@ jobs. Every landing that merges its PR directly takes the turn.
 - The landing reads its serial lock the same way just before the merge. When the session
   that held it has ended, the landing gives the lock up and polls again, so the merge rules
   take the lock again or wait for the serial landing that took it. Before each step past the
-  merge, it takes a lost serial lock again while no other landing holds it.
+  merge, it takes a lost serial lock again while no other landing holds it. When another
+  landing holds it by then, two serial landings run between merge and verdict at once. The
+  landing's PR has merged, so it goes on to grade it, and its verdict carries a warning that
+  names the overlap.
 - The turn is not a safety gate. A landing that waits `merge_timeout` for it, or that cannot
   reach daniel-box, goes on without it, marks its draft ready and merges.
 - The wait for the turn counts as waited. The merge wait gets one `merge_timeout` after it,

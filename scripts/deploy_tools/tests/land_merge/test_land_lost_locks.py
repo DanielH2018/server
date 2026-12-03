@@ -168,6 +168,17 @@ def test_a_serial_lock_lost_after_the_merge_is_taken_again_before_the_next_step(
     assert ln.serial_lock is not None and not turn.lost(ln.serial_lock)
 
 
+def test_a_serial_lock_another_landing_took_after_the_merge_warns_on_the_verdict(
+    landing, ended
+):
+    ln, _ = landing(Fakes(serial=[False]))
+    ln.serial_lock = turn.SshLock(ended, lambda: None)
+    with slots.held(ln) as keep:
+        keep()
+    assert ln.serial_lock is None
+    assert any("lost the serial lock after its merge" in w for w in ln.warnings)
+
+
 def test_a_pipeline_reads_its_locks_before_each_step_past_the_merge(land_run, ended):
     rc, _, _, calls, _ = land_run([], Fakes(slot=[ended, True]))
     names = _names(calls)
