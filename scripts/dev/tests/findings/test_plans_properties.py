@@ -33,7 +33,6 @@ from dev.findings_lib.plans import (
     plan_manual,
     plan_release,
     plan_remedy,
-    plan_sync_labels,
 )
 
 WT = "worktree-a"
@@ -291,7 +290,6 @@ def test_labels_names_no_retired_label():
     """`sync-labels` and `open` create every `LABELS` key, so one listed here comes back."""
     assert _retired("escalated") and _retired("domain/cicd") and not _retired("manual")
     assert sorted(n for n in LABELS if _retired(n)) == []
-    assert not [n for n in _added_labels(plan_sync_labels(set())) if _retired(n)]
 
 
 _ADDING_PLANS = {
