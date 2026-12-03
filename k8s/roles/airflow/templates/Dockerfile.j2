@@ -3,12 +3,13 @@
    reads the version it bumps. #}
 FROM apache/airflow:slim-3.3.2-python3.12@sha256:a54e7bd6c4d7a17e55cd14b0ead257877b8f8111680d2692cbdba2ff32bd3ff3
 
-{# Pinned to Airflow's constraints file; pinning apache-airflow stops pip moving the core. #}
+{# The constraints file pins every provider; pinning apache-airflow stops pip moving the core.
+   Both versions equal the base tag's. #}
 RUN pip install --no-cache-dir \
       "apache-airflow==3.3.2" \
-      "apache-airflow-providers-cncf-kubernetes==10.22.0" \
-      "apache-airflow-providers-postgres==7.0.2" \
-      "apache-airflow-providers-standard==1.19.0" \
+      "apache-airflow-providers-cncf-kubernetes" \
+      "apache-airflow-providers-postgres" \
+      "apache-airflow-providers-standard" \
       --constraint "https://raw.githubusercontent.com/apache/airflow/constraints-3.3.2/constraints-3.12.txt"
 
 {# The context's files are symlinks and a multi-file COPY drops all but the first, so COPY the whole

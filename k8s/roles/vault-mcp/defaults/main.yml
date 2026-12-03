@@ -29,6 +29,11 @@ vault_mcp_k8s_uid: 1000
 vault_mcp_exclude_paths:
   - "94 Docs/superpowers/"
 
+# The operator's Authelia `sub`, the only user whose token the server accepts. It is Authelia's
+# opaque per-user ID (`user_opaque_identifier`), not the username, and not a secret. A wrong
+# value answers every request with 401.
+vault_mcp_operator_sub: "63aeb32b-b033-4bbc-af01-eb1acbb0c614"
+
 image_builder_builds:
   - image_builder_name: vault-mcp
     image_builder_dockerfile: "{{ role_file('templates/Dockerfile.j2') }}"
