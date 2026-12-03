@@ -24,8 +24,7 @@ spec:
       # Without fsGroup the root-owned 0440 credential files are unreadable to the non-root uid and
       # file-mounted checks self-disable.
 {{ pod_shell(services | tier_priority_class('monitor-bridge'), run_as_user=puid, run_as_group=pgid, fs_group=pgid, non_root=true) }}
-      # Pinned to daniel-box (etcd drill stamp hostPath), off daniel-server so its drain never takes
-      # alerting down.
+      # Pinned off daniel-server, so its drain never takes alerting down.
       nodeSelector:
         kubernetes.io/hostname: {{ k8s_primary_node }}
       containers:
@@ -68,9 +67,6 @@ spec:
               readOnly: true
             - name: monitor-bridge-tmp
               mountPath: /tmp
-            - name: monitor-bridge-etcd-drill-state
-              mountPath: /etcd-drill-state
-              readOnly: true
           # 1 core, not 200m: a burst-shaped poller throttles at the lower limit.
 {{ container_resources(cpu_limit='1', mem_limit='96Mi', cpu_request='20m', mem_request='32Mi') }}
       volumes:
@@ -107,9 +103,3 @@ spec:
                 path: r2_s3_secret_key
         - name: monitor-bridge-tmp
           emptyDir: {}
-        # `DirectoryOrCreate`, not `Directory`: a plain Directory leaves the pod unschedulable until
-        # the drill has run.
-        - name: monitor-bridge-etcd-drill-state
-          hostPath:
-            path: /var/lib/etcd-restore-drill
-            type: DirectoryOrCreate

@@ -47,7 +47,6 @@ CHECKS: tuple[PushCheck, ...] = (
     PushCheck(name="prowlarr_indexers", fn=service.check_prowlarr_indexers, gate="startup_grace"),
     # Under EXPORTER_DEPENDENT["node"] in check.py as well.
     PushCheck(name="host_packages", fn=host_packages.check_host_packages, gate="prometheus", runbook="deploy/host-packages"),
-    PushCheck(name="etcd_restore_drill", fn=service.check_etcd_restore_drill, runbook="recovery/k3s-etcd-restore"),
     PushCheck(name="scrutiny", fn=host_thermal.check_scrutiny, gate="startup_grace", critical=True, runbook="monitoring/alerting/alert-runbooks"),
     PushCheck(name="ha_heartbeat", fn=service.check_ha_heartbeat),
     # Its own row, not an arm of cloudflare_ips_drift: a WAN-family rule has no `for:`, so a read

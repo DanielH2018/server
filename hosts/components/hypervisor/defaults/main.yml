@@ -99,7 +99,7 @@ hypervisor_etcd_drill_script_path: "{{ hypervisor_etcd_drill_share_dir }}/etcd-r
 # The token is this host's K3S_TOKEN (k3s-agent env file); a wrong one fails the restore stage
 # loudly.
 hypervisor_etcd_drill_s3_env: /etc/homelab/etcd-drill-s3.env
-# Local record only: the textfile verdict is the alarm, and monitor-bridge reads daniel-box's copy.
+# Local record only: the textfile verdict is the alarm.
 hypervisor_etcd_drill_stamp_dir: /var/lib/etcd-restore-drill
 hypervisor_etcd_drill_log_dir: /var/log/etcd-restore-drill
 # Longer than a year, so the last pass's evidence stays on disk.

@@ -18,8 +18,10 @@ two exporters, prerequisites, gate-set membership and test-patching rules.
 - **Claims:** none (no PVC)
 <!-- /generated_from -->
 
-**Host:** daniel-box, pinned by `nodeSelector` to `k8s/vars.yml:k8s_primary_node`
-because the `etcd_restore_drill` check reads the drill's stamp directory over a hostPath. Every
+**Host:** daniel-box, pinned by `nodeSelector` to `k8s/vars.yml:k8s_primary_node`, so a
+drain of daniel-server never takes alerting down. The pod mounts no hostPath: a check whose
+source is a host file runs on that host
+(`docs/monitoring/observability/monitor-bridge-internals.md`, *Where a check runs*). Every
 source is reached by in-cluster Service name.
 
 **Flux applies it.** Its Secrets substitute from `homelab-cluster-vars`, so a new

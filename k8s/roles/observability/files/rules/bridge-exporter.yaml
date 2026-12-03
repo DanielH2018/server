@@ -292,18 +292,6 @@ groups:
             An arr API that stays
             unreachable past ARR_FETCH_CONSECUTIVE cycles pages the same way. The monitor-bridge
             log in the homelab namespace names the release and the app.
-      - alert: EtcdRestoreDrillFailing
-        expr: homelab_check_success{job="monitor-bridge", check="etcd_restore_drill"} == 0
-        labels:
-          severity: warning
-          service: etcd
-        annotations:
-          summary: 'etcd: the weekly restore drill has not passed within 8 days.'
-          description: >-
-            No list-only drill has ever passed, the last-success-list-only stamp on daniel-box is
-            older than 8 days, or the pod cannot read the stamp. Run `journalctl -t
-            etcd-restore-drill` on daniel-box and check the stamp's mode.
-          runbook_url: https://docs.daniel-hunter.com/recovery/k3s-etcd-restore/
       - alert: HomeAssistantAutomationsStalled
         expr: homelab_check_success{job="monitor-bridge", check="ha_heartbeat"} == 0
         labels:

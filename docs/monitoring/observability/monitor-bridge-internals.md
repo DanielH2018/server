@@ -6,6 +6,34 @@ table, the gate-set membership, the operator prerequisites and the test-side sea
 `docs/monitoring/observability/monitor-bridge-checks.md` is the sibling page: the per-check record that links here for
 the plumbing.
 
+## Where a check runs
+
+A check runs where its source is.
+
+- **A host source gets a host textfile.** A file on a host's disk, the journal or a unit's result
+  is judged on that host. Its timer or unit writes a `homelab_check_*` textfile through
+  `hosts/components/check-lib/files/homelab-check-lib.sh`, and a rule under
+  `k8s/roles/observability/files/rules/` pages on it.
+- **A network or API source gets a bridge row.** An HTTP endpoint, an S3 bucket or a Prometheus
+  query is judged by a row in `k8s/roles/monitor-bridge/files/check_table.py`.
+- **The Kubernetes API is the exception.** The bridge has no ServiceAccount, so a check that
+  reads cluster objects runs on daniel-box with the read-only kubeconfig.
+  `homelab-longhorn-backup-health` stays a host timer for that reason, and because it also reads
+  the journal and k3s's config drop-in. Its ruling is
+  `hosts/components/k3s-host-checks/templates/longhorn-backup-health.sh.j2:DECIDED: a host cron, not a monitor-bridge check`.
+
+The weekly etcd restore drill follows the rule. Its unit on daniel-box writes the
+`etcd-restore-drill-list-only` verdict
+(`hosts/components/k3s-host-checks/units/homelab-etcd-restore-drill.service.j2`), so the bridge
+mounts no hostPath. The bridge stays pinned to `k8s/vars.yml:k8s_primary_node` for one reason:
+a drain of daniel-server never takes alerting down.
+
+Two values have a copy on each side, because both a host check and a bridge row read them. The
+WAN probe URLs are held equal by
+`hosts/tests/host_checks/test_wan_probe_urls_match_the_bridge.py`. The host scripts read a
+Prometheus answer through `hosts/lib/prom_envelope.py:prom_result`, and the bridge reads it
+through `k8s/roles/monitor-bridge/files/bridge/net.py:_query_result`.
+
 ## Gate membership
 
 Every gate's members derive from the `gate` column of

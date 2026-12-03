@@ -1,8 +1,8 @@
 """The B4 producers write a homelab_check_* textfile (M6 batch B4).
 
 ADR-0026 records the decision. The UPS secondary watchdog, the
-three fake-remux heartbeats, the etcd restore drill with its egress-fence leg, and the renovate
-notifier and agent each write `<check>.prom` through homelab-check-lib.sh, which the rules in
+three fake-remux heartbeats, the etcd restore drill with its egress-fence leg, daniel-box's weekly
+list-only etcd drill, and the renovate notifier and agent each write `<check>.prom` through homelab-check-lib.sh, which the rules in
 `other-setup-checks.yaml` read. Each case runs the rendered script, or the rendered function or
 unit line that writes the verdict, against the REAL library from the role tree: a CI runner has
 no /usr/lib/homelab/homelab-check-lib.sh, and daniel-box does, so a case that ran the script as-is
@@ -24,6 +24,7 @@ from _helpers import REPO
 from _setup_render import render_component_text
 from _shell_render import render_shell_script
 from lib.proc_testing import fake_bin, path_with, run, write_exec
+from renderer.renderer_lib import host as host_mode
 
 CHECK_LIB = (
     REPO / "hosts" / "components" / "check-lib" / "files" / "homelab-check-lib.sh"
@@ -211,6 +212,46 @@ def test_the_drill_and_its_fence_leg_write_separate_verdicts(tmp_path):
         assert _value(
             textfile_dir, check, "homelab_check_last_run_timestamp_seconds"
         ) == str(EPOCH)
+
+
+# --- the list-only drill unit's ExecStopPost --------------------------------------------------
+
+LIST_ONLY_UNIT = "/usr/lib/systemd/system/homelab-etcd-restore-drill.service"
+
+
+def _run_list_only_verdict(tmp_path, service_result):
+    """Run daniel-box's drill unit's ExecStopPost line as systemd would after `service_result`."""
+    unit = host_mode.render_host("daniel-box").files[LIST_ONLY_UNIT][0].decode()
+    [line] = [raw for raw in unit.splitlines() if raw.startswith("ExecStopPost=")]
+    argv = shlex.split(
+        line.removeprefix("ExecStopPost=").replace("%%", "%").replace("$$", "$")
+    )
+    assert argv[:2] == ["/bin/bash", "-c"] and CHECK_LIB_PATH in argv[2]
+    textfile_dir, env = _env(tmp_path, "etcd-restore-drill-list-only")
+    env["SERVICE_RESULT"] = service_result
+    run(
+        [*argv[:2], argv[2].replace(CHECK_LIB_PATH, str(CHECK_LIB))],
+        env=env,
+        check=True,
+    )
+    return textfile_dir
+
+
+@pytest.mark.parametrize(
+    ("service_result", "success"), [("success", "1"), ("exit-code", "0")]
+)
+def test_the_list_only_drill_unit_writes_its_result_as_the_verdict(
+    tmp_path, service_result, success
+):
+    check = "etcd-restore-drill-list-only"
+    textfile_dir = _run_list_only_verdict(tmp_path, service_result)
+
+    assert _value(textfile_dir, check, "homelab_check_success") == success
+    assert _value(
+        textfile_dir, check, "homelab_check_last_run_timestamp_seconds"
+    ) == str(EPOCH)
+    # One weekly cadence plus a day.
+    assert _value(textfile_dir, check, "homelab_check_deadline_seconds") == "691200"
 
 
 # --- the renovate units' ExecStartPost -------------------------------------------------------
