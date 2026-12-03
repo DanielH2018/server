@@ -444,10 +444,22 @@ def test_an_ended_row_carries_its_cause_tags_and_next_action_is_clean(
     )
 
 
-def test_status_names_the_causes_a_later_promotion_finishes_and_not_ci_red_is_flagged(
-    lock_dir,
+def test_a_held_promotions_cause_is_listed_and_a_ci_red_landings_is_not_is_flagged(
+    lock_dir, records
 ):
-    assert _printed(lock_dir)["promotion_causes"] == ["promote-held", "promote-timeout"]
+    held = _landing(records, "6", "daniel-box", [(State.PROMOTING, NOW - 30)])
+    held.end(
+        Verdict.DEPLOY_FAILED,
+        Ending(Cause.PROMOTE_HELD, ("sonarr",), Next.WAIT_LANDING_CLEAR),
+    )
+    red = _landing(records, "7", "daniel-box", [(State.MASTER_CI, NOW - 20)])
+    red.end(Verdict.CI_RED, Ending(Cause.OWN_RED, ("radarr",), Next.FIX_AND_RERUN))
+    found = _printed(lock_dir)
+    assert found["promotion_causes"] == ["promote-held", "promote-timeout"]
+    listed = {
+        row["pr"]: row["cause"] in found["promotion_causes"] for row in found["ended"]
+    }
+    assert listed == {"6": True, "7": False}
 
 
 def test_a_record_written_without_cause_tags_or_next_reads_as_none_is_flagged(
