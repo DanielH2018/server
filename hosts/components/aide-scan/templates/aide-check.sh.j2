@@ -100,6 +100,10 @@ DEADLINE_S=626400
 REPORT_MAX_LINES=2000
 # How many trees the per-tree count of the report names; its count line covers every tree.
 SUMMARY_TREES=15
+# The width of an entry's summary column: AIDE 0.19's YlZbpugamcinHAXSECF, the file type then one
+# column per attribute. A run whose entries do not add up to the report's own counts pages, so a
+# release that changes the width cannot pass as a report with nothing in it.
+SUMMARY_WIDTH=19
 
 # The component's own config, not Debian's /etc/aide/aide.conf: it scans only the trees this
 # script pages on. AIDE has no default config path.
@@ -288,14 +292,23 @@ dpkg_index() {
         p = $4; sub(/:.*/, "", p); print "EVENT\tEVENT\t" p "\t" $3 }'
 }
 
+# Prints "summary<TAB>path" for each entry in the report's added, removed and changed lists, the
+# summary SUMMARY_WIDTH characters wide. The detail section after the lists is not read: its
+# block headers, such as "File: /etc/passwd", are not entries.
+report_entries() {
+  printf '%s\n' "$REPORT" | awk -v w="$SUMMARY_WIDTH" '
+    /^Detailed information about changes:/ { detail = 1 }
+    !detail && substr($0, w + 1, 3) == ": /" && $0 !~ /^[ \t]/ { print substr($0, 1, w) "\t" substr($0, w + 3) }'
+}
+
 # Prints "kind<TAB>type<TAB>pug<TAB>scope<TAB>path" for each report entry in a paged tree.
-# AIDE's summary column is 18 characters, YlZbpugamcinHAXSEC, so p, u and g are columns 5-7;
-# an added entry's is the file type then all `+`, a removed one's all `-`.
+# p, u and g are columns 5-7 of the summary; an added entry's summary is the file type then all
+# `+`, a removed one's all `-`.
 paged_entries() {
-  printf '%s\n' "$REPORT" \
-    | PERSIST="$PERSIST" SYSTEM="$SYSTEM" DERIVED="$DERIVED" LOCAL_BIN="$LOCAL_BIN" awk '
-    substr($0, 19, 3) == ": /" && $0 !~ /^[ \t]/ {
-      s = substr($0, 1, 18); path = substr($0, 21); rest = substr(s, 2)
+  report_entries \
+    | PERSIST="$PERSIST" SYSTEM="$SYSTEM" DERIVED="$DERIVED" LOCAL_BIN="$LOCAL_BIN" awk -F '\t' '
+    {
+      s = $1; path = substr($0, length(s) + 2); rest = substr(s, 2)
       kind = (rest ~ /^\++$/) ? "added" : (rest ~ /^-+$/) ? "removed" : "changed"
       if (path ~ ENVIRON["PERSIST"]) scope = "persist"
       else if (path ~ ENVIRON["LOCAL_BIN"]) scope = "shadow"
@@ -649,9 +662,9 @@ RUN_TIME="$(((SECONDS - START) / 60))m"
 # three directory levels with its added, removed and changed counts, so the trees to exclude are
 # readable even when the cap drops their entries. Logs nothing for a report with no entries.
 tree_summary() {
-  printf '%s\n' "$REPORT" | awk -F '\t' -v top="$SUMMARY_TREES" '
-    substr($0, 19, 3) == ": /" && $0 !~ /^[ \t]/ {
-      s = substr($0, 1, 18); path = substr($0, 21); rest = substr(s, 2)
+  report_entries | awk -F '\t' -v top="$SUMMARY_TREES" '
+    {
+      s = $1; path = substr($0, length(s) + 2); rest = substr(s, 2)
       kind = (rest ~ /^\++$/) ? "added" : (rest ~ /^-+$/) ? "removed" : "changed"
       n = split(path, part, "/"); tree = ""
       for (i = 2; i < n && i <= 4; i++) tree = tree "/" part[i]
@@ -699,13 +712,13 @@ summary_count() {
 entry_details() {
   local paths
   paths=$(cat)
+  report_entries | PATHS="$paths" awk -F '\t' '
+    BEGIN { n = split(ENVIRON["PATHS"], p, "\n"); for (i = 1; i <= n; i++) if (p[i] != "") want[p[i]] = 1 }
+    { path = substr($0, length($1) + 2); if (path in want) print path ": " $1 }'
   printf '%s\n' "$REPORT" | PATHS="$paths" awk '
     function flush() { if (attr != "") print cur ": " attr ": " old " | " new; attr = "" }
     function squeeze(s) { gsub(/[ \t]+/, " ", s); sub(/^ /, "", s); sub(/ $/, "", s); return s }
     BEGIN { n = split(ENVIRON["PATHS"], p, "\n"); for (i = 1; i <= n; i++) if (p[i] != "") want[p[i]] = 1 }
-    !detail && substr($0, 19, 3) == ": /" && $0 !~ /^[ \t]/ {
-      path = substr($0, 21); if (path in want) print path ": " substr($0, 1, 18); next
-    }
     /^Detailed information about changes:/ { detail = 1; next }
     !detail { next }
     # A block opens on its type and path, such as "File: /etc/passwd", and ends at a blank line.
@@ -741,8 +754,13 @@ elif ((RC >= 1 && RC <= 7)); then
   REMOVED=$(summary_count Removed)
   CHANGED=$(summary_count Changed)
   COUNTS="${ADDED:-?} added, ${REMOVED:-?} removed, ${CHANGED:-?} changed"
+  ENTRIES=$(report_entries | wc -l)
+  # Entry lines the parser cannot read are never judged, so they must not read as "all explained".
+  if [[ -z "$ADDED" || -z "$REMOVED" || -z "$CHANGED" ]] || ((ENTRIES != ADDED + REMOVED + CHANGED)); then
+    STATUS=down
+    MSG="aide-check read ${ENTRIES} entries from a report that counts ${COUNTS}, so the report is not in the format it parses and nothing was judged (exit ${RC}, run ${RUN_TIME}); compare the entry lines journalctl -t aide shows with SUMMARY_WIDTH in aide-check"
   # A classifier that fails has judged nothing, so it must not read as "all explained".
-  if ! UNEXPLAINED=$(unexplained_entries); then
+  elif ! UNEXPLAINED=$(unexplained_entries); then
     STATUS=down
     MSG="aide completed, but classifying its differences failed, so none was judged: ${COUNTS} (exit ${RC}, run ${RUN_TIME}); run aide-check by hand to see the error"
   elif [[ -n "$UNEXPLAINED" ]]; then

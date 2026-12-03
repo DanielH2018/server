@@ -151,8 +151,9 @@ ALLOWED = {
         "core/queue_state",
     },
     # One live landing per PR: a lock beside the turn, taken before a landing forks or merges,
-    # and taken again before the merge once its ssh session ended.
-    "pr_lock": {"turn", "serial_lock", "landing", "outcome"},
+    # and taken again before the merge once its ssh session ended. `fresh` names the variable
+    # that passes the lock's session to a fresh checkout's landing.
+    "pr_lock": {"turn", "serial_lock", "landing", "outcome", "fresh"},
     # The stdlib-only read of the serial lock, which `cc-wait landing-clear` runs without the venv.
     "serial_lock": set(),
     # The lock files that bound the landings polling GitHub after their merge, beside the turn.
