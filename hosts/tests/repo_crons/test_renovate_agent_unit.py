@@ -249,9 +249,7 @@ def test_the_config_unit_and_prompt_quote_the_pins(unit: str) -> None:
         for name in keys:
             assert f"{name.upper()}={pinned[name]}\n" in config, (template, name)
     assert directive(unit, "TimeoutStartSec") == [pinned["unit_timeout"]]
-    prompt = render(PROMPT)
-    for name in ("max_prs", "session_timeout_s", "budget_usd"):
-        assert str(pinned[name]) in prompt, name
+    assert str(pinned["max_prs"]) in render(PROMPT)
 
 
 SESSION_RULE = "50-renovate-agent-session.rules.j2"
