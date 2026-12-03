@@ -45,6 +45,7 @@ MIN_PAGE = timedelta(minutes=1)
 HUMAN_ANSWER_MS = 1000
 # Above a remembered grant's lag (0.93 s or 1.43 s) after the session's previous decision.
 REMEMBERED_GRANT_MS = 3000
+EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
 STREAM = '{service_name="claude-code"}'
 KEPT = (
@@ -192,8 +193,17 @@ def fetch_events(
 
 
 def _ms(event: Mapping) -> int:
+    """The event's `event_timestamp` in epoch milliseconds.
+
+    Raises:
+      ValueError: The stamp carries no UTC offset, so it names no single instant.
+    """
     stamp = datetime.fromisoformat(event["event_timestamp"])
-    return int(stamp.timestamp() * 1000)
+    if stamp.tzinfo is None:
+        raise ValueError(
+            f"event_timestamp {event['event_timestamp']!r} has no UTC offset"
+        )
+    return (stamp - EPOCH) // timedelta(milliseconds=1)
 
 
 def classify(events: Sequence[Mapping]) -> list[tuple[Mapping, str]]:
