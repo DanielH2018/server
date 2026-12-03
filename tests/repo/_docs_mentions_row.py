@@ -65,29 +65,7 @@ DOCS_MENTIONS_RESOLVE = Census(
     must_find=frozenset({"CLAUDE.md"}),
     allow=MappingProxyType(
         {
-            "hosts/components/gh-quota/files/gh_quota_cli.py": _REPOINT
-            + "rebuilds the daniel-box and daniel-server packages.",
-            "hosts/components/gh-quota/files/gh_quota.py": _REPOINT
-            + "rebuilds the daniel-box and daniel-server packages.",
-            "hosts/components/hypervisor/files/bootstrap-drill-guest-run.sh": _REPOINT
-            + "rebuilds the daniel-box and daniel-server packages.",
-            "hosts/components/hypervisor/templates/etcd-restore-drill-vm.sh.j2": _REPOINT
-            + "rebuilds the daniel-box and daniel-server packages.",
-            "hosts/components/k3s-host-checks/templates/etcd-token-drift.sh.j2": _REPOINT
-            + "rebuilds the daniel-box and daniel-server packages.",
-            "hosts/components/loki-route-witness/loki_route_health.py": _REPOINT
-            + "rebuilds the daniel-box and daniel-server packages.",
-            "hosts/lib/github_rest.py": _REPOINT
-            + "rebuilds the daniel-box and daniel-server packages.",
-            "hosts/lib/host_package_builder.py": _REPOINT
-            + "rebuilds the daniel-box and daniel-server packages.",
             "hosts/lib/reconcile_lib/ufw.py": _REPOINT
-            + "rebuilds the daniel-box and daniel-server packages.",
-            "scripts/backup/etcd_restore_drill.sh": _REPOINT
-            + "rebuilds the daniel-box and daniel-server packages.",
-            "scripts/lib/longhorn_lib/longhorn_cluster_state.py": _REPOINT
-            + "rebuilds the daniel-box and daniel-server packages.",
-            "scripts/lib/longhorn_lib/longhorn_skipped_volumes_logic.py": _REPOINT
             + "rebuilds the daniel-box and daniel-server packages.",
             "hosts/components/pi-compose/services/wg-easy/compose.yaml.j2": _REPOINT
             + "rebuilds the daniel-pi package, whose drop-ins restart docker, containerd or the watchdog.",

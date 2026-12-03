@@ -5,7 +5,7 @@ GitHub meters API calls per identity, per hour, and every session on a host spen
 identity's quota. `record` adds one to a ledger under /var/lib/gh-quota, keyed by session, for each
 `gh` call a wrapper is about to make. About every 30 seconds it also stores what GitHub itself
 counted. `gh-quota status`, in gh_quota_cli.py, prints the two side by side, so a spike has a
-session's name on it. docs/github-quota.md holds the design.
+session's name on it. docs/deploy/ci/github-quota.md holds the design.
 
 The callers are the wrappers that already stand in front of GitHub, `scripts/lib/gh.py` and
 `ghread`. Each passes `record` the arguments it is about to hand `gh`.
