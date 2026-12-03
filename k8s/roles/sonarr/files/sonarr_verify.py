@@ -222,14 +222,17 @@ def first_import(
 
     Each season's history is read through the query janitorr sends, in sonarr's order, and
     the walk stops at the first hit. A library with no such import is library state, not a
-    changed API: janitorr then deletes nothing, so it returns None rather than failing.
+    changed API: janitorr then deletes nothing, so it returns None rather than failing. An
+    event type outside `EVENT_TYPES` matters only then, as a sign the import event was renamed.
 
     Returns:
         The series, the season number and the import record, or None when no season holds one.
 
     Raises:
-        Failed: A history record names an event type outside `EVENT_TYPES`.
+        Failed: No season holds an import, and the history read names an event type outside
+            `EVENT_TYPES`.
     """
+    unknown = set()
     for show in series:
         for season in show["seasons"]:
             if not (season.get("statistics") or {}).get("episodeFileCount"):
@@ -238,12 +241,7 @@ def first_import(
             path = f"history/series?seriesId={show['id']}&seasonNumber={number}"
             history = read(base_url, api_key, path)
             require(misfits("history", history, {"eventType": str}))
-            unknown = sorted({r["eventType"] for r in history} - EVENT_TYPES)
-            if unknown:
-                raise Failed(
-                    f"GET /api/v3/{path} names event types {unknown}, which janitorr "
-                    f"does not know; it ages media only by `{IMPORT_EVENT}`"
-                )
+            unknown |= {r["eventType"] for r in history} - EVENT_TYPES
             for record in history:
                 data = record.get("data")
                 if (
@@ -253,6 +251,12 @@ def first_import(
                     and data.get("importedPath")
                 ):
                     return show, number, record
+    if unknown:
+        raise Failed(
+            f"no season holds a `{IMPORT_EVENT}` import, and history names event types "
+            f"{sorted(unknown)} that sonarr did not have: the import event may be renamed, "
+            "and janitorr would select nothing"
+        )
     return None
 
 

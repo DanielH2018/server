@@ -61,17 +61,15 @@ GOOD_SERIES = [
     _show(2, "/data/media/tv/Other", 0, 0),
 ]
 PATHS = {"droppedPath": "/data/torrents/a.mkv", "importedPath": "/data/media/tv/a.mkv"}
-IMPORT = {"id": 31, "seriesId": 1, "episodeId": 5, "quality": {}, "data": PATHS} | {
+IDS = {"seriesId": 1, "seasonNumber": 1}
+EVENT = {"id": 31, "episodeId": 5, "quality": {}, "data": PATHS, "seriesId": 1}
+IMPORT = {
+    **EVENT,
     "eventType": "downloadFolderImported",
     "date": "2026-11-01T12:00:00Z",
 }
-EPISODE = {"id": 5, "seriesId": 1, "seasonNumber": 1, "episodeNumber": 1}
-EPISODE_FILE = {
-    "id": 7,
-    "seriesId": 1,
-    "seasonNumber": 1,
-    "path": "/data/media/tv/a.mkv",
-}
+EPISODE = {"id": 5, **IDS, "episodeNumber": 1}
+EPISODE_FILE = {"id": 7, **IDS, "path": "/data/media/tv/a.mkv"}
 # janitorr's reads, keyed by the path and query it sends.
 GOOD_API = {
     "/api/v3/tag": [{"id": 1, "label": "janitorr-keep"}],
@@ -276,7 +274,7 @@ EPISODES = "/api/v3/episode?seriesId=1&seasonNumber=1"
         (
             GOOD_SERIES,
             {HISTORY: [{**IMPORT, "eventType": "downloadImported"}]},
-            "names event types ['downloadImported'], which janitorr does not know",
+            "history names event types ['downloadImported'] that sonarr did not have",
         ),
         (
             GOOD_SERIES,
@@ -335,10 +333,14 @@ def test_an_answer_janitorr_cannot_parse_fails_the_job(
             {EPISODES: [{**EPISODE, "hasFile": False, "episodeFileId": 0}]},
             "series 1 season 1's import and episodes",
         ),
+        (
+            {HISTORY: [{**IMPORT, "eventType": "episodeFileImported"}, IMPORT]},
+            "series 1 season 1's import, episodes and file",
+        ),
     ],
-    ids=["library-imported-from-disk", "season-files-gone"],
+    ids=["library-imported-from-disk", "season-files-gone", "event-type-added"],
 )
-def test_a_library_janitorr_selects_nothing_in_passes(script_dir, api, message):
+def test_library_state_janitorr_handles_passes(script_dir, api, message):
     result = _run(script_dir, api=api)
     assert result.returncode == 0, result.stderr
     assert message in result.stdout
