@@ -17,6 +17,7 @@ import pytest
 
 from diagnostics import ui_login
 
+from lib.json_types import as_object_list
 from lib.repo_paths import REPO as REPO_ROOT
 
 AUTHELIA_DEFAULTS = os.path.join(
@@ -213,7 +214,7 @@ def test_local_check_cannot_see_a_revoked_cookie():
 def test_storage_state_is_playwright_shaped():
     state = ui_login.build_storage_state("tok", "example.com", 1900000000)
     assert state["origins"] == []
-    (cookie,) = state["cookies"]
+    (cookie,) = as_object_list(state["cookies"], "cookies")
     assert cookie["name"] == ui_login.COOKIE_NAME
     assert cookie["value"] == "tok"
     assert cookie["secure"] is True
@@ -228,7 +229,8 @@ def test_cookie_is_scoped_to_the_whole_lan_cookie_domain():
     Without it the cookie would only be sent to the portal host itself.
     """
     state = ui_login.build_storage_state("tok", "example.com", 0)
-    assert state["cookies"][0]["domain"] == ".local.example.com"
+    cookie = as_object_list(state["cookies"], "cookies")[0]
+    assert cookie["domain"] == ".local.example.com"
 
 
 def test_portal_host_is_the_authelia_url_of_the_lan_cookie():

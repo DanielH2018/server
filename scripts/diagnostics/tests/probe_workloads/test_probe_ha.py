@@ -12,6 +12,7 @@ import pytest
 
 from diagnostics.probe_lib import core
 from diagnostics.probe_lib import ha
+from lib.json_types import JsonObject, as_object
 
 
 def _no_subprocess(argv, **_):
@@ -92,7 +93,7 @@ def _auto(
     }
 
 
-_HA_STATES = [
+_HA_STATES: list[JsonObject] = [
     {"entity_id": "fan.tower_fan", "state": "on", "attributes": {}},
     _auto("automation.bedroom_presence_on", "presence_1", "Bedroom Presence On"),
     # alias-slug != id: the id is bedroom_fan_temperature, the entity_id is ..._control.
@@ -122,13 +123,13 @@ def test_match_automation_by_id_when_alias_differs():
 def test_match_automation_by_friendly_name_slug():
     m = ha.match_automation(_HA_STATES, "bedroom_fan_temperature_control")
     assert m is not None
-    assert m["attributes"]["id"] == "bedroom_fan_temperature"
+    assert as_object(m["attributes"], "attributes")["id"] == "bedroom_fan_temperature"
 
 
 def test_match_automation_accepts_full_entity_id():
     m = ha.match_automation(_HA_STATES, "automation.bedroom_presence_on")
     assert m is not None
-    assert m["attributes"]["id"] == "presence_1"
+    assert as_object(m["attributes"], "attributes")["id"] == "presence_1"
 
 
 def test_match_automation_none_for_unknown():
@@ -158,7 +159,7 @@ def test_ha_curl_config_has_bearer_header():
 
 
 def test_format_ha_state_shows_entity_state_and_name():
-    obj = {
+    obj: JsonObject = {
         "entity_id": "fan.tower_fan",
         "state": "on",
         "attributes": {"friendly_name": "Tower Fan"},
@@ -220,7 +221,7 @@ def test_ws_read_frame_decodes_extended_length():
     assert ha._ws_read_frame(recv_exact) == "y" * 300
 
 
-_TRACE_BLOCKED = {
+_TRACE_BLOCKED: JsonObject = {
     "trigger": "state of binary_sensor.aqara_fp300_presence",
     "trace": {
         "trigger/0": [{"path": "trigger/0", "result": {}}],
@@ -267,7 +268,7 @@ def test_automation_load_errors_flags_missing_and_unavailable():
     from diagnostics.probe_lib.ha import automation_load_errors
 
     expected = {"a_loaded", "b_missing", "c_unavailable", "d_disabled"}
-    live = [
+    live: list[JsonObject] = [
         {"entity_id": "automation.a", "state": "on", "attributes": {"id": "a_loaded"}},
         {
             "entity_id": "automation.c",
@@ -296,7 +297,7 @@ def test_automation_load_errors_clean_when_all_loaded():
     from diagnostics.probe_lib.ha import automation_load_errors
 
     expected = {"a", "b"}
-    live = [
+    live: list[JsonObject] = [
         {"entity_id": "automation.a", "state": "on", "attributes": {"id": "a"}},
         {"entity_id": "automation.b", "state": "off", "attributes": {"id": "b"}},
     ]
@@ -307,7 +308,7 @@ def test_automation_load_errors_tolerates_missing_attributes():
     from diagnostics.probe_lib.ha import automation_load_errors
 
     expected = {"a"}
-    live = [
+    live: list[JsonObject] = [
         {"entity_id": "automation.weird", "state": "on", "attributes": None},
         {"entity_id": "automation.nope", "state": "on"},  # no attributes key
         {"entity_id": "automation.a", "state": "on", "attributes": {"id": "a"}},

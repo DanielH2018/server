@@ -16,6 +16,7 @@ from diagnostics.probe_lib import health_docker
 from diagnostics.probe_lib import metrics
 from diagnostics.probe_lib import cli_parser
 from diagnostics.probe_lib import core
+from lib.json_types import JsonObject
 
 
 def test_prom_query_url_encodes_promql():
@@ -70,7 +71,7 @@ def test_k8s_service_ip_args_target_the_service():
 
 
 def test_format_metric_vector_prints_labels_and_value_per_series():
-    data = {
+    data: JsonObject = {
         "data": {
             "resultType": "vector",
             "result": [
@@ -94,7 +95,7 @@ def test_format_metric_vector_prints_labels_and_value_per_series():
 
 def test_format_metric_single_unlabeled_series_prints_bare_value():
     # e.g. predict_linear(...)/1e9 strips all labels -> just the scalar.
-    data = {
+    data: JsonObject = {
         "data": {
             "resultType": "vector",
             "result": [{"metric": {}, "value": [0, "6.47"]}],
@@ -104,7 +105,7 @@ def test_format_metric_single_unlabeled_series_prints_bare_value():
 
 
 def test_format_metric_matrix_uses_latest_point():
-    data = {
+    data: JsonObject = {
         "data": {
             "resultType": "matrix",
             "result": [
@@ -119,7 +120,7 @@ def test_format_metric_matrix_uses_latest_point():
 
 
 def test_format_metric_scalar_result_prints_value():
-    data = {"data": {"resultType": "scalar", "result": [1720000000, "42"]}}
+    data: JsonObject = {"data": {"resultType": "scalar", "result": [1720000000, "42"]}}
     assert metrics.format_metric(data) == "42"
 
 
@@ -138,7 +139,7 @@ def test_pi_subcommand_accepts_only_containers():
 
 
 def test_format_loki_prints_lines_oldest_first_across_streams():
-    data = {
+    data: JsonObject = {
         "data": {
             "resultType": "streams",
             "result": [

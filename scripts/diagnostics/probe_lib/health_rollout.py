@@ -17,7 +17,7 @@ from datetime import datetime
 RECENT_RESTART_SECONDS = 180
 
 
-def seconds_since(timestamp, now):
+def seconds_since(timestamp: str | None, now: datetime) -> float | None:
     """Seconds between an RFC3339 kubectl timestamp and `now`, or None if unparseable."""
     if not timestamp:
         return None
@@ -30,7 +30,7 @@ def seconds_since(timestamp, now):
     return (now - when).total_seconds()
 
 
-def _rollout_counts(workload):
+def _rollout_counts(workload: dict) -> tuple[int, int, int, int]:
     """(desired, updated, ready, available) for a Deployment or a DaemonSet.
 
     DaemonSets carry the same four numbers under different names, and `desired` is the count of
@@ -53,7 +53,7 @@ def _rollout_counts(workload):
     )
 
 
-def _long_running_statuses(pod):
+def _long_running_statuses(pod: dict) -> list[dict]:
     """The statuses of a pod's regular containers and its native sidecars.
 
     A native sidecar (an initContainer with `restartPolicy: Always`) reports under
@@ -73,7 +73,9 @@ def _long_running_statuses(pod):
     ]
 
 
-def format_k8s_health(deploy, pods, service, now):
+def format_k8s_health(
+    deploy: dict | None, pods: dict | None, service: str, now: datetime
+) -> tuple[str, int]:
     """Summarize a workload's rollout + its pods' restarts. Returns (text, exit_code).
 
     Pure: takes the two parsed kubectl JSON documents and a `now`, returns what to print.

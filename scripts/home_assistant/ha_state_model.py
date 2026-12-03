@@ -21,6 +21,7 @@ import yaml
 from lib.cli_help import ArgumentParser
 
 from lib import yaml_fast
+from lib.json_types import JsonObject, as_object_list
 
 from home_assistant.validate_ha_config import ROLE_DIR, HAConfigLoader, assemble_config
 
@@ -428,10 +429,14 @@ def cmd_refresh(get_states=None, get_services=None) -> int:
         resolve = core.ha_resolve()
         token = ha.ha_token()
 
-        def fetch(path: str) -> list:
-            return ha.ha_get_json(ha.ha_get_url(base, path), token, resolve=resolve)
+        def fetch(path: str) -> list[JsonObject]:
+            return as_object_list(
+                ha.ha_get_json(ha.ha_get_url(base, path), token, resolve=resolve), path
+            )
 
-        read_states = get_states or (lambda: [s["entity_id"] for s in fetch("states")])
+        read_states = get_states or (
+            lambda: [str(s["entity_id"]) for s in fetch("states")]
+        )
         read_services = get_services or (lambda: parse_services(fetch("services")))
     else:
         read_states, read_services = get_states, get_services

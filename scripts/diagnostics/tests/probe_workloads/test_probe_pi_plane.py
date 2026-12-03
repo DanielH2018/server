@@ -5,11 +5,13 @@ what's wrong; daniel-pi runs no kubelet and none of them see it. This is the Doc
 equivalent.
 """
 
+import argparse
 import json
 
 
 from diagnostics import probe
 from diagnostics.probe_lib import core, pi_plane
+from lib.json_types import JsonObject, JsonValue
 from lib.kubectl import WrongCluster
 
 
@@ -36,11 +38,16 @@ def test_declared_pi_job_names_ignores_a_pod_discovery_job():
     assert pi_plane.declared_pi_job_names(text) == {"node-pi"}
 
 
-def _target(pool, health="up", origin="daniel-pi", last_error=""):
+def _target(
+    pool, health="up", origin="daniel-pi", last_error="", job=None
+) -> JsonObject:
+    labels: JsonObject = {"origin": origin, "instance": origin}
+    if job:
+        labels["job"] = job
     return {
         "scrapePool": pool,
         "health": health,
-        "labels": {"origin": origin, "instance": origin},
+        "labels": labels,
         "lastError": last_error,
     }
 
@@ -142,19 +149,13 @@ def test_run_pi_targets_dry_run_prints_the_curl(monkeypatch, capsys):
     monkeypatch.setattr(core, "domain", lambda: "example.test")
     monkeypatch.setattr(core, "metallb_vip", lambda: "10.0.0.240")
 
-    class Ns:
-        dry_run = True
-
-    assert pi_plane.run_pi_targets(Ns()) == 0
+    assert pi_plane.run_pi_targets(argparse.Namespace(dry_run=True)) == 0
     out = capsys.readouterr().out
     assert "/api/v1/targets" in out
 
 
 def test_run_pi_containers_dry_run_prints_the_ssh_argv(capsys):
-    class Ns:
-        dry_run = True
-
-    assert pi_plane.run_pi_containers(Ns()) == 0
+    assert pi_plane.run_pi_containers(argparse.Namespace(dry_run=True)) == 0
     out = capsys.readouterr().out
     assert out.strip() == " ".join(pi_plane.pi_containers_argv())
 
@@ -168,10 +169,7 @@ def test_run_pi_targets_end_to_end_reports_a_missing_job(monkeypatch, capsys):
 
     monkeypatch.setattr(core, "fetch", fake_fetch)
 
-    class Ns:
-        dry_run = False
-
-    assert pi_plane.run_pi_targets(Ns()) == 1
+    assert pi_plane.run_pi_targets(argparse.Namespace(dry_run=False)) == 1
     out = capsys.readouterr().out
     assert "alloy-pi: MISSING" in out
 
@@ -183,21 +181,21 @@ def test_format_targets_all_up_is_clean():
 
 def test_format_targets_flags_only_the_down_target():
     """The healthy target prints no row: the view is the exceptions and a count."""
-    active = [_target("node"), _target("loki", health="down", last_error="refused")]
-    active[1]["labels"]["job"] = "loki"
+    active = [
+        _target("node"),
+        _target("loki", health="down", last_error="refused", job="loki"),
+    ]
     text, code = pi_plane.format_targets(active)
     assert code == 1
     assert text.splitlines() == ["1/2 targets up", "  ✗ loki [daniel-pi] refused"]
 
 
 def test_run_targets_prints_the_count(capsys):
-    payload = {"data": {"activeTargets": [_target("node")]}}
-
-    class Ns:
-        pi = False
+    payload: JsonObject = {"data": {"activeTargets": [_target("node")]}}
 
     code = pi_plane.run_targets(
-        Ns(), fetch_json=lambda url, resolve=None: (payload, None)
+        argparse.Namespace(pi=False),
+        fetch_json=lambda url, resolve=None: (payload, None),
     )
     assert code == 0
     assert capsys.readouterr().out == "1/1 targets up\n"
@@ -205,15 +203,13 @@ def test_run_targets_prints_the_count(capsys):
 
 def _run_targets_one_down(scaled):
     """Run plain `targets` on one down `terraria-stats` target; `scaled` is the lookup's answer."""
-    target = _target("terraria-stats", health="down", last_error="refused")
-    target["labels"]["job"] = "terraria-stats"
-    payload = {"data": {"activeTargets": [_target("node"), target]}}
-
-    class Ns:
-        pi = False
+    target = _target(
+        "terraria-stats", health="down", last_error="refused", job="terraria-stats"
+    )
+    payload: JsonObject = {"data": {"activeTargets": [_target("node"), target]}}
 
     return pi_plane.run_targets(
-        Ns(),
+        argparse.Namespace(pi=False),
         fetch_json=lambda url, resolve=None: (payload, None),
         scaled_lookup=lambda cluster: scaled,
     )
@@ -236,15 +232,20 @@ def test_run_targets_fails_a_down_target_whose_deployment_runs(capsys):
     ]
 
 
-def _deployment(name, replicas):
+def _deployment(name, replicas) -> JsonObject:
     return {"metadata": {"name": name}, "spec": {"replicas": replicas}}
 
 
 def test_scaled_to_zero_deployments_names_only_the_zero_replica_ones():
-    items = [_deployment("terraria-stats", 0), _deployment("grafana", 1)]
-    names = pi_plane.scaled_to_zero_deployments(
-        "prod", read=lambda *args: {"items": items}
-    )
+    items: list[JsonValue] = [
+        _deployment("terraria-stats", 0),
+        _deployment("grafana", 1),
+    ]
+
+    def read(*args) -> JsonObject:
+        return {"items": items}
+
+    names = pi_plane.scaled_to_zero_deployments("prod", read=read)
     assert names == {"terraria-stats"}
 
 

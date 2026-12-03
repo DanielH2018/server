@@ -14,7 +14,9 @@ Three reads, in order:
 red checks that fire nothing, because a streak holds them, a gate skips them or no rule pages.
 """
 
+import argparse
 from collections import Counter, defaultdict
+from collections.abc import Callable, Iterable
 
 import sys as _sys
 
@@ -23,7 +25,18 @@ import sys as _sys
 # never reaches.
 from diagnostics.probe_lib import alertmanager_api, core, monitor_checks
 from diagnostics.probe_lib.core import prom_endpoint, prom_query_url
+from lib.cli_help import ArgumentParser, VerdictHelp
 from lib.exit_codes import PROBE_UNREADABLE
+from lib.json_types import (
+    JsonObject,
+    JsonValue,
+    as_object,
+    as_object_list,
+    object_or_empty,
+)
+
+type _Entry = tuple[str, str, str]
+
 
 ALERTS_QUERY = 'ALERTS{alertstate="firing"}'
 WATCHDOG = "Watchdog"
@@ -38,33 +51,37 @@ MONITORS_HELP = (
 )
 
 
-def _result(data, source) -> list | str:
+def _result(data: JsonObject | str, source: str) -> list[JsonObject] | str:
     """The series list, or a line saying why `data` is unusable. Pure."""
     if isinstance(data, str):
         return f"  {source} unread: {data}"
     if data.get("status") != "success":
         detail = data.get("error") or f"status {data.get('status')!r}"
         return f"  {source} unread: {detail}"
-    return data.get("data", {}).get("result", [])
+    return as_object_list(object_or_empty(data.get("data")).get("result"), source)
 
 
-def alertmanager_only(result, held):
+def alertmanager_only(
+    result: Iterable[JsonObject], held: Iterable[JsonObject]
+) -> list[JsonObject]:
     """The label sets of the alerts in `held` that no `ALERTS` series in `result` matches. Pure.
 
     `held` is Alertmanager's active-alert list. An alert matches a series with the same alert
     name, `service` and severity, which is how a Prometheus alert appears in both.
     """
 
-    def key(labels):
+    def key(labels: JsonObject) -> tuple[JsonValue, ...]:
         return tuple(labels.get(k) for k in ("alertname", "service", "severity"))
 
-    seen = {key(s.get("metric") or {}) for s in result}
+    seen = {key(object_or_empty(s.get("metric"))) for s in result}
     return [
-        a.get("labels") or {} for a in held if key(a.get("labels") or {}) not in seen
+        object_or_empty(a.get("labels"))
+        for a in held
+        if key(object_or_empty(a.get("labels"))) not in seen
     ]
 
 
-def _collapse(entries):
+def _collapse(entries: Iterable[_Entry]) -> list[str]:
     """Sorted lines for (service, alert, origin) entries, each reason printed once. Pure.
 
     An alert on one service reads `  service: alert`. An alert on several reads
@@ -85,7 +102,9 @@ def _collapse(entries):
     return sorted(lines)
 
 
-def format_alerts(data, held):
+def format_alerts(
+    data: JsonObject | str, held: list[JsonObject] | str
+) -> tuple[list[str], int]:
     """(lines, exit code) for the firing-alert rollup. Pure.
 
     `data` is the parsed response to `ALERTS_QUERY`, or a string saying why it went unread.
@@ -99,17 +118,19 @@ def format_alerts(data, held):
     if isinstance(result, str):
         return [result], PROBE_UNREADABLE
     extra = [] if isinstance(held, str) else alertmanager_only(result, held)
-    sources = [(s.get("metric") or {}, "") for s in result]
+    sources = [(object_or_empty(s.get("metric")), "") for s in result]
     sources += [(labels, " (Alertmanager only)") for labels in extra]
-    paging, notes, shadow = defaultdict(list), [], []
+    paging: defaultdict[str, list[_Entry]] = defaultdict(list)
+    notes: list[_Entry] = []
+    shadow: list[_Entry] = []
     watchdog = False
     for labels, origin in sources:
         if labels.get("alertname") == WATCHDOG:
             watchdog = watchdog or not origin
             continue
-        service = labels.get("service", "?")
-        severity = labels.get("severity", "?")
-        name = labels.get("alertname", "?")
+        service = str(labels.get("service", "?"))
+        severity = str(labels.get("severity", "?"))
+        name = str(labels.get("alertname", "?"))
         with_severity = f"{name}{{severity={severity}}}"
         if labels.get("shadow") == "true":
             shadow.append((service, with_severity, origin))
@@ -139,23 +160,24 @@ def format_alerts(data, held):
     return lines, 1 if count else (0 if clean else PROBE_UNREADABLE)
 
 
-def _read(url, pin):
+def _read(url: str, pin: str | None) -> JsonObject | str:
     """The parsed response at `url`, or a string saying why it went unread."""
     try:
-        return core.fetch_parsed(url, resolve=pin)
+        parsed = core.fetch_parsed(url, resolve=pin)
+        return parsed if isinstance(parsed, str) else as_object(parsed, url)
     except core.Unreadable as exc:
         return exc.message
 
 
-def _read_held(url, pin):
+def _read_held(url: str, pin: str | None) -> list[JsonObject] | str:
     """Alertmanager's active-alert list at `url`, or a string saying why it went unread."""
     try:
-        return alertmanager_api.read(url, pin)
+        return as_object_list(alertmanager_api.read(url, pin), url)
     except core.Unreadable as exc:
         return exc.message
 
 
-def run_monitors(ns):
+def run_monitors(ns: argparse.Namespace) -> int:
     """Print the firing-alert rollup, then the active silences.
 
     Exit 0 = no paging alert fires, and every source was read.
@@ -178,7 +200,10 @@ def run_monitors(ns):
     return alertmanager_api.report(code)
 
 
-def add_parser(sub, verdict_help) -> None:
+def add_parser(
+    sub: argparse._SubParsersAction[ArgumentParser],
+    verdict_help: Callable[[str, str, str], VerdictHelp],
+) -> None:
     """Add `monitors` to probe.py's subparsers; it lives here while cli_parser.py sits at its cap."""
     mp = sub.add_parser("monitors", **verdict_help(*MONITORS_HELP))
     mp.add_argument(

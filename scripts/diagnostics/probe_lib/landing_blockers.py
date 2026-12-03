@@ -54,6 +54,7 @@ named in `errors` and leaves its own field `null`; it never fails the whole read
 Exit code: 0 when nothing blocks a landing, 1 when something does.
 """
 
+import argparse
 import functools
 import json
 import re
@@ -156,7 +157,7 @@ _PR_NUMBER = re.compile(r"\d{1,9}", re.ASCII)
 UNSAFE_TOKEN = "<entry not shown>"
 
 
-def _checked(value, shape: Callable[[str], object]) -> str:
+def _checked(value: object, shape: Callable[[str], object]) -> str:
     """`value` where it is a string `shape` returns a truthy result for, else `UNSAFE_TOKEN`."""
     return value if isinstance(value, str) and shape(value) else UNSAFE_TOKEN
 
@@ -279,14 +280,14 @@ def collect(
         "turn": None,
     }
 
-    def attempt(name, fn):
+    def attempt(name: str, fn: Callable[[], None]) -> None:
         # One failed source must not hide the others.
         try:
             fn()
         except Exception as exc:
             snap["errors"].append(f"{name}: {type(exc).__name__}: {exc}")
 
-    def read_ci():
+    def read_ci() -> None:
         runs = json.loads(
             run(
                 [
@@ -323,7 +324,7 @@ def collect(
         match = _VERDICT_LINE.search(tail)
         return match.group(0) if match else None
 
-    def read_runs():
+    def read_runs() -> None:
         inflight = get_json("/api/inflight")
         rows = inflight.get("runs", [])
         snap["runs"] = [
@@ -339,10 +340,10 @@ def collect(
         snap["landings"] = inflight.get("landings", [])
         snap["turn"] = inflight.get("turn")
 
-    def read_last_verdict():
+    def read_last_verdict() -> None:
         snap["last_verdict"] = _last_verdict()
 
-    def read_sessions():
+    def read_sessions() -> None:
         trees = parse_worktrees(run(["git", "worktree", "list", "--porcelain"]))
         claims = json.loads(
             run([sys.executable, "scripts/dev/findings.py", "claims", "--json"])
@@ -357,7 +358,7 @@ def collect(
     if promote is not None:
         for name in ("deploy_hold", "prod", "last_good"):
 
-            def read(name=name):
+            def read(name: str = name) -> None:
                 snap["promote"][name] = getattr(promote, name)()
                 if name != "last_good" or snap["promote"][name] is not None:
                     return
@@ -368,20 +369,20 @@ def collect(
         read_objects = promote.suspended
         if read_objects is not None:
 
-            def read_suspended():
+            def read_suspended() -> None:
                 snap["promote"]["suspended"] = read_objects()
 
             attempt("suspended", read_suspended)
         read_annotated = promote.reconcile_disabled
         if read_annotated is not None:
 
-            def read_reconcile_disabled():
+            def read_reconcile_disabled() -> None:
                 snap["promote"]["reconcile_disabled"] = read_annotated()
 
             attempt("reconcile_disabled", read_reconcile_disabled)
     if serial is not None:
 
-        def read_serial():
+        def read_serial() -> None:
             snap["serial"] = serial_state(serial())
 
         attempt("serial", read_serial)
@@ -450,7 +451,7 @@ def queue_line(row: dict) -> str:
 def format_text(snap: dict) -> str:
     """The snapshot as lines for a terminal, one blank line between sections."""
 
-    def known(value, render):
+    def known(value: dict | None, render: Callable[[dict], str]) -> str:
         return "unknown" if value is None else render(value)
 
     sections = [
@@ -505,7 +506,7 @@ def format_text(snap: dict) -> str:
     return "\n\n".join("\n".join(section) for section in sections if section)
 
 
-def run_landing(ns, collect=collect) -> int:
+def run_landing(ns: argparse.Namespace, collect: Callable[..., dict] = collect) -> int:
     snap = collect(
         promote=LIVE_PROMOTE_READS,
         serial=lambda: serial_landing(socket.gethostname()),

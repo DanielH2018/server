@@ -6,6 +6,7 @@ on 2026-10-25 mid-promotion: the OCIRepository's commit under
 `status.lastAppliedOriginRevision`.
 """
 
+import argparse
 import subprocess
 
 
@@ -13,6 +14,7 @@ from diagnostics import flux_wait
 import pytest
 from diagnostics.probe_lib import flux
 from lib.exit_codes import PROBE_UNREADABLE
+from lib.json_types import JsonObject, as_object
 from lib.k8s_conditions import ConditionStatus
 from renderer.renderer_lib.ordering import TAG_KIND_SUFFIXES
 
@@ -21,7 +23,7 @@ NEW = "86d0ba5cae25b3a595cfa69ce5d29dd07460e56b"
 ARTIFACT = "prod@sha256:" + "a" * 64
 
 
-def _source(commit=NEW, name="homelab"):
+def _source(commit=NEW, name="homelab") -> JsonObject:
     return {
         "kind": "OCIRepository",
         "metadata": {"name": name},
@@ -36,7 +38,9 @@ def _source(commit=NEW, name="homelab"):
     }
 
 
-def _ks(name, ready="True", reason="ReconciliationSucceeded", applied=NEW, **kw):
+def _ks(
+    name, ready="True", reason="ReconciliationSucceeded", applied=NEW, **kw
+) -> JsonObject:
     return {
         "kind": "Kustomization",
         "metadata": {"name": name, "generation": 4},
@@ -147,7 +151,7 @@ def test_a_row_waiting_on_a_reconciling_dependency_stays_pending():
 def test_a_row_with_no_ready_condition_fails():
     """A stopped kustomize-controller leaves a never-reconciled object with no conditions."""
     item = _ks("sonarr")
-    item["status"]["conditions"] = []
+    as_object(item["status"], "status")["conditions"] = []
     text, code = flux.format_flux([_source(), item], ["sonarr"])
     assert code == 1
     assert "FAIL:\n  sonarr: Ready=Unknown" in text
@@ -206,7 +210,7 @@ def test_a_tag_with_no_kustomization_is_flagged():
 
 
 def test_a_list_with_no_kustomization_is_unreadable():
-    def read(cluster, *args):
+    def read(cluster, *args) -> JsonObject:
         return {"items": [_source()]}
 
     with pytest.raises(flux.FluxUnreadable, match="no Kustomization"):
@@ -223,13 +227,13 @@ def _timed_out_read(cluster, *args):
 
 def test_run_flux_exits_unreadable_on_a_kubectl_timeout(capsys):
     """A stalled API server is a failed read (75), never the `fail` verdict."""
-    ns = type("NS", (), {"tags": [], "dry_run": False, "cluster": "prod"})()
+    ns = argparse.Namespace(tags=[], dry_run=False, cluster="prod")
     assert flux.run_flux(ns, read=_timed_out_read) == PROBE_UNREADABLE
     assert "timed out after 60.0s" in capsys.readouterr().err
 
 
 def test_run_flux_exits_unreadable_on_a_failed_read(capsys):
-    ns = type("NS", (), {"tags": [], "dry_run": False, "cluster": "prod"})()
+    ns = argparse.Namespace(tags=[], dry_run=False, cluster="prod")
     assert flux.run_flux(ns, read=_failed_read) == PROBE_UNREADABLE
     assert "flux:" in capsys.readouterr().err
 
@@ -360,7 +364,7 @@ def test_flux_wait_reports_a_kubectl_timeout_on_one_line(capsys):
 
 
 def test_flux_wait_prints_one_reading(capsys):
-    def read(cluster, *args):
+    def read(cluster, *args) -> JsonObject:
         return {"items": [_source(), _ks("sonarr")]}
 
     assert flux_wait.main(["sonarr"], read=read) == 0

@@ -9,7 +9,17 @@ import is the backup group names from `longhorn_backups`, which runs nothing eit
 longhorn.py keeps the `b2-budget` subcommand that drives this.
 """
 
+from collections.abc import Iterable, Mapping
+from typing import TypedDict
+
 from lib.longhorn_lib import longhorn_backups
+
+
+class VolumeBudget(TypedDict):
+    backups: int
+    blocks: int
+    prune: int
+
 
 # Retention delete spends Class C, one ListObjects per directory per deleted backup, so a shard's
 # daily cost follows its BLOCK count, not changed data.
@@ -19,14 +29,16 @@ B2_CLASS_C_DAILY_CAP = 2500
 B2_BUDGET_RESERVE = 400
 
 
-def parse_backup_budget(lines):
+def parse_backup_budget(lines: Iterable[str]) -> dict[str, VolumeBudget]:
     """Per-volume backup count, block count, and the Class C cost of one retention prune.
 
     Takes the same `path;size` lines as parse_longhorn_listing. A prune costs one
     ListObjects for `blocks/`, one per first-level hash directory, and one per second-level
     directory — so the DIRECTORY counts, not the block count, are the price.
     """
-    vols = {}
+    vols: dict[str, VolumeBudget] = {}
+    lv1: dict[str, set[str]] = {}
+    lv2: dict[str, set[tuple[str, str]]] = {}
     for line in lines:
         path = line.strip().rpartition(";")[0]
         if not path:
@@ -37,22 +49,27 @@ def parse_backup_budget(lines):
         i = parts.index("volumes")
         if len(parts) < i + 4:
             continue
-        v = vols.setdefault(
-            parts[i + 3], {"backups": 0, "blocks": 0, "lv1": set(), "lv2": set()}
-        )
+        name = parts[i + 3]
+        v = vols.setdefault(name, {"backups": 0, "blocks": 0, "prune": 0})
         tail = parts[i + 4 :]
         if tail[:1] == ["backups"] and path.endswith(".cfg"):
             v["backups"] += 1
         elif path.endswith(".blk") and tail[:1] == ["blocks"] and len(tail) >= 4:
             v["blocks"] += 1
-            v["lv1"].add(tail[1])
-            v["lv2"].add((tail[1], tail[2]))
-    for v in vols.values():
-        v["prune"] = 1 + len(v["lv1"]) + len(v["lv2"])
+            lv1.setdefault(name, set()).add(tail[1])
+            lv2.setdefault(name, set()).add((tail[1], tail[2]))
+    for name, v in vols.items():
+        v["prune"] = 1 + len(lv1.get(name, ())) + len(lv2.get(name, ()))
     return vols
 
 
-def format_backup_budget(vols, shards, names=None, owners=None, targets=None):
+def format_backup_budget(
+    vols: Mapping[str, VolumeBudget],
+    shards: Mapping[str, str],
+    names: Mapping[str, str] | None = None,
+    owners: Mapping[str, Mapping[str, int]] | None = None,
+    targets: Mapping[str, str] | None = None,
+) -> tuple[str, int]:
     """Render the per-shard Class C projection; non-zero exit if a shard is over budget.
 
     `shards` maps volume name to its recurring-job group. A volume with no group never runs a
@@ -61,13 +78,16 @@ def format_backup_budget(vols, shards, names=None, owners=None, targets=None):
     target is named and is not B2 runs its nightly prune on that target, so its B2 backups
     are stranded, not a nightly B2 cost. A missing or blank target is still charged.
     """
-    names = names or {}
-    targets = targets or {}
+    name_of: Mapping[str, str] = names or {}
+    target_of: Mapping[str, str] = targets or {}
     budget = B2_CLASS_C_DAILY_CAP - B2_BUDGET_RESERVE
-    byshard, idle, daily, off_b2 = {}, [], [], []
+    byshard: dict[str, list[tuple[str, VolumeBudget]]] = {}
+    idle: list[str] = []
+    daily: list[str] = []
+    off_b2: list[str] = []
     for vol, v in vols.items():
         shard = shards.get(vol)
-        target = targets.get(vol)
+        target = target_of.get(vol)
         if shard and shard.startswith(longhorn_backups.WEEKLY_SHARD_PREFIX):
             byshard.setdefault(shard, []).append((vol, v))
         elif shard in (None, longhorn_backups.NO_BACKUP_GROUP):
@@ -124,12 +144,12 @@ def format_backup_budget(vols, shards, names=None, owners=None, targets=None):
         for vol, v in members:
             rows.append(
                 "    %-22s %5d C  %5d blocks  %2d backups"
-                % (names.get(vol, vol)[:22], v["prune"], v["blocks"], v["backups"])
+                % (name_of.get(vol, vol)[:22], v["prune"], v["blocks"], v["backups"])
             )
     if idle:
         rows.append(
             "no-backup (never pruned): %s"
-            % ", ".join(sorted(names.get(v, v) for v in idle))
+            % ", ".join(sorted(name_of.get(v, v) for v in idle))
         )
     if off_b2:
         rows.append(
@@ -138,7 +158,8 @@ def format_backup_budget(vols, shards, names=None, owners=None, targets=None):
             % (
                 sum(vols[v]["backups"] for v in off_b2),
                 ", ".join(
-                    "%s -> %s" % (names.get(v, v), targets[v]) for v in sorted(off_b2)
+                    "%s -> %s" % (name_of.get(v, v), target_of[v])
+                    for v in sorted(off_b2)
                 ),
             )
         )
@@ -148,7 +169,7 @@ def format_backup_budget(vols, shards, names=None, owners=None, targets=None):
             "ON THE DAILY TIER AND ON B2: %s — %d C every night, not once a week. "
             "Route to r2 or move to a weekly shard."
             % (
-                ", ".join(sorted(names.get(v, v) for v in daily)),
+                ", ".join(sorted(name_of.get(v, v) for v in daily)),
                 sum(vols[v]["prune"] for v in daily),
             )
         )

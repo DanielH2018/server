@@ -10,6 +10,7 @@ Neither read decides a verdict. A silence mutes a page, not a deploy's health, s
 alert still fails the gate; an unread Alertmanager prints a line saying so.
 """
 
+from collections.abc import Callable, Mapping, Sequence
 from urllib.parse import urlencode
 
 # `probe_lib` is a namespace package under `scripts/`, as in health_alerts.py.
@@ -19,28 +20,31 @@ import sys as _sys
 # `core.<name>` for anything the tests monkeypatch.
 from diagnostics.probe_lib import core
 from lib.exit_codes import PROBE_UNREADABLE
+from lib.json_types import JsonValue, as_list, as_object
 
 
-def endpoint():
+def endpoint() -> tuple[str, str | None]:
     """(base_url, curl --resolve pin) for the read door."""
     return core.k8s_endpoint("alertmanager")
 
 
-def alerts_url(base, tag):
+def alerts_url(base: str, tag: str) -> str:
     """Every alert Alertmanager holds for `tag`, silenced and inhibited ones included."""
     return f"{base}/api/v2/alerts?" + urlencode({"filter": f'service="{tag}"'})
 
 
-def active_alerts_url(base):
+def active_alerts_url(base: str) -> str:
     """Every active alert Alertmanager holds, silenced and inhibited ones included."""
     return f"{base}/api/v2/alerts?" + urlencode({"active": "true"})
 
 
-def silences_url(base):
+def silences_url(base: str) -> str:
     return f"{base}/api/v2/silences"
 
 
-def read(url, pin, fetch=None):
+def read(
+    url: str, pin: str | None, fetch: Callable[..., JsonValue] | None = None
+) -> list[JsonValue]:
     """The JSON list Alertmanager answers at `url`.
 
     Raises:
@@ -53,13 +57,13 @@ def read(url, pin, fetch=None):
     return data
 
 
-def service_alerts(tag):
+def service_alerts(tag: str) -> list[JsonValue]:
     """Alertmanager's alerts for `tag`, read through the door."""
     base, pin = endpoint()
     return read(alerts_url(base, tag), pin)
 
 
-def is_gated(labels):
+def is_gated(labels: Mapping[str, JsonValue]) -> bool:
     """Whether an alert with `labels` is in C7's gated set, as `gated_selectors` selects it."""
     return (
         labels.get("shadow") != "true"
@@ -68,12 +72,13 @@ def is_gated(labels):
     )
 
 
-def suppression_lines(alerts):
+def suppression_lines(alerts: Sequence[JsonValue]) -> list[str]:
     """One line per gated alert in `alerts` that a silence or an inhibition mutes. Pure."""
     lines = []
-    for alert in alerts:
-        labels = alert.get("labels") or {}
-        status = alert.get("status") or {}
+    for raw_alert in alerts:
+        alert = as_object(raw_alert, "alert")
+        labels = as_object(alert.get("labels") or {}, "alert labels")
+        status = as_object(alert.get("status") or {}, "alert status")
         if not is_gated(labels):
             continue
         name = (
@@ -83,15 +88,18 @@ def suppression_lines(alerts):
             ("silencedBy", "silenced by"),
             ("inhibitedBy", "inhibited by"),
         ):
-            if status.get(field):
+            ids = status.get(field)
+            if ids:
                 lines.append(
-                    f"  alertmanager: {name} {how} {', '.join(status[field])}; "
+                    f"  alertmanager: {name} {how} {', '.join(map(str, as_list(ids, field)))}; "
                     "a muted page still fails this gate"
                 )
     return sorted(lines)
 
 
-def gate_notes(tag, alerts=service_alerts):
+def gate_notes(
+    tag: str, alerts: Callable[[str], Sequence[JsonValue]] = service_alerts
+) -> list[str]:
     """`suppression_lines` for `tag`, or one note saying Alertmanager went unread.
 
     `alerts` is the read, which a test replaces.
@@ -113,12 +121,12 @@ _OPS = {
 }
 
 
-def _matcher(m):
+def _matcher(m: Mapping[str, JsonValue]) -> str:
     op = _OPS[(bool(m.get("isEqual", True)), bool(m.get("isRegex")))]
     return f'{m.get("name", "?")}{op}"{m.get("value", "")}"'
 
 
-def format_silences(silences):
+def format_silences(silences: Sequence[JsonValue] | str) -> tuple[list[str], int]:
     """(lines, exit code) for the active silences in `silences`, one line each. Pure.
 
     `silences` is the parsed `/api/v2/silences` list, or a string saying why it went unread.
@@ -128,10 +136,14 @@ def format_silences(silences):
     if isinstance(silences, str):
         return [f"  alertmanager silences unread: {silences}"], PROBE_UNREADABLE
     lines = []
-    for s in silences:
-        if (s.get("status") or {}).get("state") != "active":
+    for raw_silence in silences:
+        s = as_object(raw_silence, "silence")
+        if as_object(s.get("status") or {}, "silence status").get("state") != "active":
             continue
-        matchers = ",".join(_matcher(m) for m in s.get("matchers") or [])
+        matchers = ",".join(
+            _matcher(as_object(m, "silence matcher"))
+            for m in as_list(s.get("matchers") or [], "silence matchers")
+        )
         lines.append(
             f"  {s.get('id', '?')} {{{matchers}}} until {s.get('endsAt', '?')} "
             f"by {s.get('createdBy', '?')}: {s.get('comment', '')}"
@@ -139,13 +151,15 @@ def format_silences(silences):
     return sorted(lines), 0
 
 
-def read_silences():
+def read_silences() -> list[JsonValue]:
     """Every silence Alertmanager holds, read through the door, expired ones included."""
     base, pin = endpoint()
     return read(silences_url(base), pin)
 
 
-def report(code, silences=read_silences):
+def report(
+    code: int, silences: Callable[[], Sequence[JsonValue]] = read_silences
+) -> int:
     """Print the active silences, and fold an unread Alertmanager into `monitors`' exit `code`.
 
     A problem elsewhere (1) wins; otherwise an unread Alertmanager exits PROBE_UNREADABLE, so

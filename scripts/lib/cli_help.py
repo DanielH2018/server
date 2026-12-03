@@ -49,7 +49,7 @@ Typical usage example:
 import argparse
 import os
 import sys
-from typing import NoReturn
+from typing import NoReturn, TypedDict
 
 
 from lib.exit_codes import USAGE_ERROR
@@ -72,6 +72,13 @@ def answer_help(doc: str | None, argv: list[str] | None = None) -> None:
     if wants_help(argv):
         print((doc or "").strip())
         raise SystemExit(0)
+
+
+class VerdictHelp(TypedDict):
+    """The `help` and `description` keywords a verdict subcommand passes to `add_parser`."""
+
+    help: str
+    description: str
 
 
 class ArgumentParser(argparse.ArgumentParser):

@@ -110,12 +110,18 @@ def test_an_exemption_for_a_gated_or_missing_role_is_flagged():
     assert _stale_exemptions({"a"}, census, lambda role: set()) == []
 
 
+def _rendered(role):
+    docs = rendered_docs(role)
+    assert docs is not None, role
+    return docs
+
+
 def _schedule_gated_roles(census):
     """The roles among `census` whose rendered CronJobs carry the schedule-gate marker."""
     return {
         role
         for role, targets in census.items()
-        if declared_schedule_gated(rendered_docs(role), _DEFAULT_NS)
+        if declared_schedule_gated(_rendered(role), _DEFAULT_NS)
         & {f"{ns}/{name}" for ns, name in targets}
     }
 

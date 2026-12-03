@@ -20,8 +20,11 @@ read. The landing logs sit under the operator's home, which the agent user canno
 section then says so and the verdict stands on the journal alone.
 """
 
+import argparse
 import re
 import time
+from collections.abc import Callable, Iterable
+from pathlib import Path
 
 from diagnostics.probe_lib import core
 from diagnostics.probe_lib.host_reader import (
@@ -33,6 +36,7 @@ from diagnostics.probe_lib.host_reader import (
     unit_span_s,
 )
 from lib import yaml_fast
+from lib.cli_help import ArgumentParser, VerdictHelp
 from lib.exit_codes import PROBE_FAILED, PROBE_OK
 from lib.estate import shared_vars
 from lib.repo_paths import REPO
@@ -59,7 +63,7 @@ _PR = re.compile(r"^#(\d+) ")
 _LOG = re.compile(r"^land(\d+)-")
 
 
-def settings(role=ROLE) -> tuple[int, int, str]:
+def settings(role: Path = ROLE) -> tuple[int, int, str]:
     """(timer period, run ceiling, landing log directory), read from the role and inventory."""
     defaults = yaml_fast.safe_load((role / "defaults" / "main.yml").read_text())
     unit = (role / "templates" / f"{NAME}.service.j2").read_text()
@@ -77,9 +81,9 @@ def plan(since: str, since_epoch: float, log_dir: str) -> dict:
     }
 
 
-def passes(entries) -> list[list]:
+def passes(entries: Iterable[Entry]) -> list[list[Entry]]:
     """The lander's own lines, one list per unit run, oldest run first."""
-    runs: dict[str, list] = {}
+    runs: dict[str, list[Entry]] = {}
     for e in entries:
         if e.identifier != "systemd" and e.invocation:
             runs.setdefault(e.invocation, []).append(e)
@@ -171,7 +175,11 @@ def report(
     return "\n".join(lines), PROBE_FAILED if problems else PROBE_OK
 
 
-def run_lander(ns, read=read_host, now: float | None = None) -> int:
+def run_lander(
+    ns: argparse.Namespace,
+    read: Callable[..., dict] = read_host,
+    now: float | None = None,
+) -> int:
     """Read daniel-box once, print the report, return its exit code."""
     now = time.time() if now is None else now
     window = core.parse_duration_seconds(ns.since)
@@ -187,7 +195,10 @@ def run_lander(ns, read=read_host, now: float | None = None) -> int:
     return code
 
 
-def add_parser(sub, verdict_help) -> None:
+def add_parser(
+    sub: argparse._SubParsersAction[ArgumentParser],
+    verdict_help: Callable[[str, str, str], VerdictHelp],
+) -> None:
     """Add `lander` to probe.py's subparsers; it lives here while cli_parser.py sits at its cap."""
     lp = sub.add_parser("lander", **verdict_help(*LANDER_HELP))
     lp.add_argument("--pr", type=int, help="narrow every section to this PR")

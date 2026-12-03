@@ -21,6 +21,7 @@ The file is `curl_pipeline.py` rather than `pipeline.py` because
 """
 
 import subprocess
+from collections.abc import Callable, Sequence
 
 import sys as _sys
 
@@ -44,10 +45,10 @@ from diagnostics.probe_lib.core import (
 
 
 def plan(
-    args,
-    k8s_endpoint=k8s_endpoint,
-    observability_loki_ip=observability_loki_ip,
-):
+    args: Sequence[str],
+    k8s_endpoint: Callable[[str], tuple[str, str | None]] = k8s_endpoint,
+    observability_loki_ip: Callable[[], str] = observability_loki_ip,
+) -> list[list[str]]:
     """Return the command pipeline (list of argv stages) for the parsed args.
 
     `k8s_endpoint(hostname) -> (base, pin)` and `observability_loki_ip() -> ip` are injected so
@@ -92,7 +93,7 @@ def plan(
     raise SystemExit(f"unknown command: {cmd}")  # pragma: no cover
 
 
-def output_redaction(cmd):
+def output_redaction(cmd: str) -> Callable[[str], str] | None:
     """The filter `stream_pipeline` applies to `cmd`'s raw output, or None to stream it as is.
 
     Only `loki-query` returns log lines, and the raw Loki body carries every credential the apps
@@ -101,7 +102,9 @@ def output_redaction(cmd):
     return redact_log_secrets if cmd == "loki-query" else None
 
 
-def stream_pipeline(stages, redact=None):
+def stream_pipeline(
+    stages: Sequence[Sequence[str]], redact: Callable[[str], str] | None = None
+) -> int:
     """Run argv stages piped together (stdin of the first is closed).
 
     With `redact`, the last stage's stdout is read whole and printed as `redact(text)` instead

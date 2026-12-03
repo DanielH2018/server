@@ -8,10 +8,13 @@ The key carries full WebUI rights. The probe stays read-only because it only sen
 qBittorrent 5 answers 405 to a GET on any endpoint that changes state.
 """
 
+import argparse
+
 from diagnostics.probe_lib import core
 from diagnostics.probe_lib.arr import curl_host, format_arr_response, resolve_arr_ip
 from diagnostics.probe_lib.core import config_get, ha_curl_argv
 
+from lib.cli_help import ArgumentParser
 from lib.kubectl import DEFAULT_CLUSTER
 
 SERVICE = "qbittorrent"
@@ -19,7 +22,7 @@ PORT = 8080
 API_KEY_NAME = "qbittorrent_api_key"
 
 
-def qbit_url(ip, path):
+def qbit_url(ip: str, path: str) -> str:
     """Build a WebUI API URL.
 
     `torrents/info`, `/torrents/info`, `api/v2/torrents/info` and `v2/torrents/info` all
@@ -33,12 +36,12 @@ def qbit_url(ip, path):
     return f"http://{ip}:{PORT}/api/v2/{p}"
 
 
-def qbit_curl_config(api_key):
+def qbit_curl_config(api_key: str) -> str:
     """The `curl --config -` body carrying the bearer header (via stdin, never argv)."""
     return f'header = "Authorization: Bearer {api_key}"\n'
 
 
-def run_qbit(ns):
+def run_qbit(ns: argparse.Namespace) -> int:
     """Read-only qBittorrent API GET against the `qbittorrent` Service ClusterIP.
 
     The curl runs on the node holding the pod, for the reason `arr.curl_host` gives.
@@ -65,7 +68,7 @@ def run_qbit(ns):
     return rc
 
 
-def add_parser(sub) -> None:
+def add_parser(sub: argparse._SubParsersAction[ArgumentParser]) -> None:
     """Add `qbit` to probe.py's subparsers; it lives here while cli_parser.py sits at its cap."""
     qb = sub.add_parser(
         "qbit", help="read-only qBittorrent API GET (API key from SOPS, fed via stdin)"

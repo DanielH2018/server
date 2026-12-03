@@ -23,16 +23,20 @@ next trigger only once a run ends, so a running service explains a missing one. 
 not read prints the unit state and exits 75 too. `unitq` stays the path for a unit's file.
 """
 
+import argparse
 import re
 import time
+from collections.abc import Callable, Sequence
 
 from diagnostics.probe_lib import core
 from diagnostics.probe_lib.host_reader import (
     BOX,
+    Entry,
     dry_run_text,
     journal_entries,
     read_host,
 )
+from lib.cli_help import ArgumentParser, VerdictHelp
 from lib.exit_codes import PROBE_FAILED, PROBE_OK, PROBE_UNREADABLE
 from lib.inventory_lists import host_names
 
@@ -105,9 +109,11 @@ def _or_never(value: str | None) -> str:
     return value or "never"
 
 
-def journal_lines(doc: dict) -> tuple[list, list[str]]:
+def journal_lines(doc: dict) -> tuple[list[Entry], list[str]]:
     """(the entries of every journal read, newest last and each once; the reads that failed)."""
-    seen, entries, unread = set(), [], []
+    seen: set[tuple[float, str]] = set()
+    entries: list[Entry] = []
+    unread: list[str] = []
     for key in doc.get("journal") or {}:
         try:
             read = journal_entries(doc, key)
@@ -121,12 +127,12 @@ def journal_lines(doc: dict) -> tuple[list, list[str]]:
     return sorted(entries, key=lambda e: e.at), unread
 
 
-def is_routine(entry) -> bool:
+def is_routine(entry: Entry) -> bool:
     """systemd's own start, stop and accounting lines, which every run repeats."""
     return entry.identifier == "systemd" and bool(_ROUTINE.search(entry.message))
 
 
-def journal_result(entries) -> str | None:
+def journal_result(entries: Sequence[Entry]) -> str | None:
     """How the newest run in the journal ended, from systemd's own line; None when none says."""
     for e in reversed(entries):
         if e.identifier != "systemd":
@@ -211,7 +217,11 @@ def report(doc: dict, base: str, *, now: float, last: int) -> tuple[str, int]:
     return "\n".join(lines), code
 
 
-def run_unit(ns, read=read_host, now: float | None = None) -> int:
+def run_unit(
+    ns: argparse.Namespace,
+    read: Callable[..., dict] = read_host,
+    now: float | None = None,
+) -> int:
     """Read the unit's host once, print the report, return its exit code."""
     base = base_name(ns.unit)
     request = plan(base, tags(base))
@@ -228,7 +238,10 @@ def run_unit(ns, read=read_host, now: float | None = None) -> int:
     return code
 
 
-def add_parser(sub, verdict_help) -> None:
+def add_parser(
+    sub: argparse._SubParsersAction[ArgumentParser],
+    verdict_help: Callable[[str, str, str], VerdictHelp],
+) -> None:
     """Add `unit` to probe.py's subparsers; it lives here while cli_parser.py sits at its cap."""
     up = sub.add_parser("unit", **verdict_help(*UNIT_HELP))
     up.add_argument(
