@@ -12,6 +12,7 @@ script owns the probe and the rewrite and this module owns every decision they m
 
 import pathlib
 import re
+from collections.abc import Iterable
 
 # ffmpeg's safe_filename() class, but a leading '.' is excluded: dotfiles trip shell pipelines.
 SAFE = re.compile(r"^[A-Za-z0-9_-][A-Za-z0-9_.-]*$")
@@ -69,7 +70,7 @@ def mkvpropedit_args(renames: list[tuple[str, str]]) -> list[str]:
     return args
 
 
-def iter_targets(roots) -> list[pathlib.Path]:
+def iter_targets(roots: Iterable[str | pathlib.Path]) -> list[pathlib.Path]:
     """Every mkv the sweep should check, deduplicated and ordered.
 
     A root is either a directory to walk or a single file to check. This lives beside the pure

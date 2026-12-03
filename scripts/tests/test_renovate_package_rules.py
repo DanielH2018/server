@@ -79,6 +79,7 @@ NO_TIMESTAMP_VERSIONS = [
     k8s_image("gcr.io/go-containerregistry/crane", "registry"),
 ]
 OPTIONAL = "timestamp-optional"
+OTEL_COLLECTOR = k8s_image("otel/opentelemetry-collector-contrib", "observability")
 
 # The branches that chased master, with the update type each carried.
 CHASED = [
@@ -261,6 +262,15 @@ IMAGE_ROWS = [
         "versioning",
         Has("[a-z]+"),
         rules=moved(SONARR_RULE, before="LinuxServer.io images tag"),
+    ),
+    *(
+        Row(f"otel-collector-{u}-enabled", OTEL_COLLECTOR, u, "enabled", value)
+        for u, value in (
+            ("minor", False),
+            ("major", False),
+            ("patch", None),
+            ("digest", None),
+        )
     ),
 ]
 ROWS = [*HOST_ROWS, *IMAGE_ROWS]

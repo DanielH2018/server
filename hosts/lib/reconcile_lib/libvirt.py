@@ -26,6 +26,7 @@ succeeded.
 
 import hashlib
 import re
+import subprocess
 from pathlib import Path
 
 from reconcile_lib.common import ERR, run, log, under_root
@@ -62,7 +63,7 @@ def valid(section: object) -> bool:
     )
 
 
-def virsh(*args: str):
+def virsh(*args: str) -> subprocess.CompletedProcess:
     return run("virsh", "--connect", "qemu:///system", *args)
 
 
