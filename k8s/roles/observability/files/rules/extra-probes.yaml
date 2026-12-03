@@ -5,7 +5,6 @@
 #
 # ExtraProbeFailedCritical is critical, so Discord and email; the rest are warnings, so
 # Discord alone. ScrapeTargetDown (service loki-homelab) covers Loki's /ready.
-# TODO: https://github.com/DanielH2018/server/issues/10694 - add a target once its connect-and-drop repro crashes no server in 200 connects
 # wg-easy's WireGuard listener is UDP, which a TCP connect cannot probe.
 #
 # DECIDED: PiPortDead pages on a refused TCP connect and nothing else. Until 2026-09-18 a dead
