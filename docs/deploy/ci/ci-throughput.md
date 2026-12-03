@@ -184,6 +184,13 @@ dependency the module gained, which no selected run is told to run.
   log the sweep issue reads its failed modules from. The step needs Docker, so the sweep
   stays on a hosted runner (the `pytest-sweep-runs-the-image-tests` row of
   `tests/repo/census_rows/test_census_rows_workflows.py`).
+- **It checks for duplicated blocks.** A step runs `scb-check` over the non-test Python
+  and fails on a duplicated block of 10 or more code lines that
+  `scripts/dev/duplicate_blocks_baseline.txt` does not hold. The check runs here and on
+  no pull request, so it spends no PR runner slot (operator ruling on #10374).
+  `scripts/dev/duplicate_blocks.py` grades the report, and its docstring has the two
+  commands that rewrite the baseline. A red run writes that baseline to the step
+  summary, so a false hit or an accepted copy is added from there.
 - **It runs the suite in random order.** `uv run --with pytest-randomly` adds the plugin
   to this run only, so a test that depends on an earlier test's state fails here and in no
   leg. The log's header prints `Using --randomly-seed=N`. The seed fixes the collection
