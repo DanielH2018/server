@@ -3,8 +3,9 @@
 A rate-limit 403 is not an answer about the request. The shared token spends 5000 core calls an
 hour, and a landing that refused on the 403 was relaunched by hand, which spent more. A caller
 that reads through `gh` sleeps through `wait_out` and retries after it; one that reads the
-REST API itself asks `http_wait`. Each long wait sleeps through `sleep_until_reset`, which
-ends it at the quota's reset. A caller that reports a refused write asks `remedy` for the next
+REST API itself asks `http_wait`. A caller that runs `gh` and reads its exit code hands the
+call to `retried`, which waits out each refusal and runs the call again. Each long wait sleeps
+through `sleep_until_reset`, which ends it at the quota's reset. A caller that reports a refused write asks `remedy` for the next
 step.
 
 A secondary limit can arrive in a primary quota's words: GitHub refused GraphQL writes as
@@ -36,6 +37,8 @@ UNKNOWN_RESET_WAIT_S = 300
 MAX_WAIT_S = 3600
 # How long `wait_out` sleeps for a spent quota before it reads the quota again.
 RECHECK_S = 60
+# The rate-limit waits `retried` sits through before it returns the refusal.
+WAITS = 3
 _SLACK_S = 2
 
 
@@ -90,6 +93,32 @@ def wait_out(
     slept = sleep_until_reset(name, total, sleep, _reader(run), now)
     if slept < total:
         say(f"stopped waiting after {slept}s: the {name} quota has reset")
+
+
+def retried(
+    call: Callable[[], subprocess.CompletedProcess],
+    sleep: Callable[[float], None],
+    run: Callable[..., subprocess.CompletedProcess] = subprocess.run,
+) -> subprocess.CompletedProcess:
+    """`call()`, run again after each rate-limit refusal is waited out, `WAITS` times at most.
+
+    A call that succeeds, or that fails for any other reason, returns at once: only a rate
+    limit says nothing about the request. GitHub applies nothing it refused, so a refused
+    write is safe to run again too. A refusal that outlasts `WAITS` waits is returned for the
+    caller to report.
+
+    Args:
+        call: runs one `gh` command and returns the finished process.
+        sleep: sleeps for the seconds it is given.
+        run: runs `gh api rate_limit` for each wait.
+    """
+    proc = call()
+    for _ in range(WAITS):
+        if proc.returncode == 0 or not is_rate_limited(proc.stderr or ""):
+            break
+        wait_out(proc.stderr, sleep, run=run)
+        proc = call()
+    return proc
 
 
 def sleep_until_reset(

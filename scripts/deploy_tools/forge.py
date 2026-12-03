@@ -73,8 +73,6 @@ DELETE_PAUSE_S = 1.0
 # A retry of a delete that did land answers 404, which reads as already gone.
 DELETE_TRIES = 3
 DELETE_RETRY_PAUSE_S = 10.0
-# The rate-limit waits `variable` sits through before it reports the failure.
-RATE_LIMIT_WAITS = 3
 
 # The keyless identity the `promote` workflow signs under, which the OCIRepository `homelab` checks.
 SIGNER_IDENTITY = "https://github.com/DanielH2018/server/.github/workflows/promote.yml@refs/heads/master"
@@ -128,23 +126,22 @@ class GitHub:
             ForgeError: `gh` failed for any other reason, or did not finish.
         """
         argv = ["gh", "variable", "get", name, "-R", self.repository]
-        waits_left = RATE_LIMIT_WAITS
-        while True:
-            try:
-                proc = self._run(
+        try:
+            proc = gh_rate_limit.retried(
+                lambda: self._run(
                     argv, capture_output=True, text=True, timeout=TIMEOUT_S
-                )
-            except (OSError, subprocess.TimeoutExpired) as err:
-                raise ForgeError(f"gh variable get {name}: {err}") from err
-            try:
-                return forge_state.variable_value(
-                    name, proc.returncode, proc.stdout, proc.stderr
-                )
-            except forge_state.VariableReadError as err:
-                if not gh_rate_limit.is_rate_limited(proc.stderr) or not waits_left:
-                    raise ForgeError(str(err)) from err
-            gh_rate_limit.wait_out(proc.stderr, self._sleep, run=self._run)
-            waits_left -= 1
+                ),
+                self._sleep,
+                run=self._run,
+            )
+        except (OSError, subprocess.TimeoutExpired) as err:
+            raise ForgeError(f"gh variable get {name}: {err}") from err
+        try:
+            return forge_state.variable_value(
+                name, proc.returncode, proc.stdout, proc.stderr
+            )
+        except forge_state.VariableReadError as err:
+            raise ForgeError(str(err)) from err
 
     def check_runs(self, sha: str) -> list[CheckRun]:
         """Every check-run GitHub holds for commit `sha`, page after page.
