@@ -125,6 +125,9 @@ the cached PR title.
   A record that names its verdict, or that is older than a day, is not shown, and a PR landed
   by two users shows the newer record
   (`scripts/deploy_tools/tests/land/test_land_status.py::test_the_newest_record_of_a_pr_wins_and_a_verdict_leaves_the_queue_is_flagged`).
+  The daemon removes no record, because the directory is sticky. Each landing's record write
+  removes its own user's records older than a day
+  (`scripts/deploy_tools/tests/land/test_land_line.py::test_a_record_removes_this_users_records_left_over_a_day_ago_and_nothing_else`).
 - **The order** is the landing that holds the turn, then each waiting landing with its
   position, then the landings that stepped out, then the rest
   (`scripts/deploy_tools/tests/land/test_land_status.py::test_landings_of_both_hosts_carry_state_progress_and_queue_is_clean`).
@@ -197,8 +200,9 @@ the cached PR title.
   A record the verb cannot read is counted in `landings_unavailable`,
   and the other rows still show
   (`scripts/deploy_tools/tests/land/test_land_status.py::test_an_unreadable_record_is_named_and_the_others_still_show_is_flagged`).
-  A landing writes its record with the writer's umask, so a record another user leaves at
-  `0660` is one the daemon's user cannot read.
+  A landing writes its record at mode 0644 whatever its umask, so the daemon's user can read
+  a record another user leaves
+  (`scripts/deploy_tools/tests/land/test_land_line.py::test_every_user_can_read_a_place_and_a_record_whatever_the_writers_umask`).
 - **A checkout that lags the daemon** is a note, not a failure. The host package restarts
   the daemon on new code, and `homelab-checkout-sync` pulls master into the primary checkout
   on its own timer, so for up to one sync interval the daemon can call a verb the

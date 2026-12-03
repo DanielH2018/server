@@ -256,7 +256,7 @@ def test_the_newest_record_of_a_pr_wins_and_a_verdict_leaves_the_queue_is_flagge
     )
     (records / "80.1000.state").write_text("{not json")
     _landing(
-        records, "90", "daniel-server", [(State.QUEUED, NOW - 3 * land_status.WINDOW_S)]
+        records, "90", "daniel-server", [(State.QUEUED, NOW - 3 * line.RECORD_KEPT_S)]
     )
     assert [(r["pr"], r["since"]) for r in _rows(lock_dir)] == [("70", NOW - 100)]
     writer.end("settled")
@@ -407,7 +407,7 @@ def test_ended_landings_come_newest_first_with_their_verdicts_is_clean(
     for pr, verdict, ended in (
         ("1", "settled", NOW - 60),
         ("2", "unhealthy", NOW - 30),
-        ("3", "settled", NOW - land_status.WINDOW_S - 1),
+        ("3", "settled", NOW - line.RECORD_KEPT_S - 1),
     ):
         _landing(records, pr, "daniel-box", [(State.QUEUED, ended - 10)])
         writer = Transitions(pr, _Tools("daniel-box", line.here(records), ended))
