@@ -112,8 +112,11 @@ The journal cap had assumed the other half of `SIZE` held everything else. On 20
 SD copy was 99 MB: 45 MB of journal and 37 MB of pacct, mostly the uncompressed 22 MB
 `pacct.0`. With 2 MiB archives the worst case was about 154 MB, and 1 MiB archives brought
 it to about 120 MB. Rotating pacct at `size 10M` (below) and keeping 40 journal archives
-bring it to about 93 MB, which leaves about 35 MB of headroom. From 2026-11-29 to
-2026-12-03, Prometheus recorded at most 85 MB of `/var/log` use on daniel-pi.
+bring it to about 93 MB, which leaves about 35 MB of headroom. That sum includes about
+8 MB that no cap bounds. On 2026-12-03 that share was mostly cloud-init's and
+`dist-upgrade`'s logs from the 26.04 upgrade, `pi-health`, the rotated `dpkg.log` and
+`wtmp`. From 2026-11-29 to 2026-12-03, Prometheus recorded at most 85 MB of `/var/log`
+use on daniel-pi, above the 80 MB that #10140's verify-by asks for.
 `test_the_whole_sd_copy_fits_under_the_log2ram_boot_guard` in
 `hosts/lib/tests/host_baselines/test_pi_log_tmpfs.py` sums the journal, pacct, auditd and
 sysstat caps and the measured rest of the tree against `SIZE`.
