@@ -181,8 +181,10 @@ def test_an_extra_rollouts_list_built_by_an_expression_resolves(
 EXTRA = """manifests_extra_rollouts:
   - name: waited
     restart_on: []
+    reason: it reloads its config in place
   - name: image-only
     restart_on: [image]
+    reason: only a rebuilt image moves it
   - name: secret-only
     restart_on: [secret]
   - name: default
@@ -190,14 +192,37 @@ EXTRA = """manifests_extra_rollouts:
 
 
 def test_restart_on_decides_which_entries_are_targets_and_what_they_admit(tmp_path):
-    """Ansible waits on a `restart_on: []` entry and never restarts it (scrutiny's influxdb)."""
+    """A `restart_on` that admits neither kind opts its workload out (scrutiny's influxdb)."""
     (tmp_path / "fixture" / "defaults").mkdir(parents=True)
     (tmp_path / "fixture" / "defaults" / "main.yml").write_text(EXTRA)
     assert restart_targets("fixture", {}, roles=tmp_path) == {
         "default": ALL,
         "fixture": ALL,
+        "image-only": frozenset(),
         "secret-only": frozenset({"Secret"}),
+        "waited": frozenset(),
     }
+
+
+def test_an_opt_out_without_a_reason_is_flagged(tmp_path):
+    (tmp_path / "fixture" / "defaults").mkdir(parents=True)
+    (tmp_path / "fixture" / "defaults" / "main.yml").write_text(
+        "manifests_extra_rollouts:\n  - name: waited\n    restart_on: []\n"
+    )
+    with pytest.raises(RenderError, match="waited opts out of the restart"):
+        restart_targets("fixture", {}, roles=tmp_path)
+
+
+def test_a_workload_no_entry_names_restarts_on_its_own_secret():
+    values = restart_values("fixture", _two_workloads(), {}, KEYS, SOURCE)
+    assert set(values) == {"one", "two"}
+
+
+def test_an_opted_out_workload_gets_no_value():
+    values = restart_values(
+        "fixture", _two_workloads(), {"one": frozenset()}, KEYS, SOURCE
+    )
+    assert set(values) == {"two"}
 
 
 def test_a_secret_shipped_as_a_sops_manifest_hashes_its_keys_source_digest():
