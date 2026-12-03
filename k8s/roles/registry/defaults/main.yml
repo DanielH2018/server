@@ -40,12 +40,16 @@ registry_k8s_dockerhub_mirror_debug_port: 5006
 k8s_claims:
   - name: "{{ registry_k8s_claim }}"
     storage_class: "{{ registry_k8s_storage_class }}"
+    no_backup_reason: >-
+      every image rebuilds from a Dockerfile in this repo; losing it costs a rebuild, not data
     size: "{{ registry_k8s_size }}"
   - name: "{{ registry_k8s_ghcr_mirror_claim }}"
     storage_class: "{{ registry_k8s_storage_class }}"
+    no_backup_reason: a pull-through cache of ghcr.io, refilled by the next pulls
     size: "{{ registry_k8s_ghcr_mirror_size }}"
   - name: "{{ registry_k8s_dockerhub_mirror_claim }}"
     storage_class: "{{ registry_k8s_storage_class }}"
+    no_backup_reason: a pull-through cache of docker.io, refilled by the next pulls
     size: "{{ registry_k8s_dockerhub_mirror_size }}"
 
 # False drops the registry-gc component from the host package; leaving it on reports a foreign

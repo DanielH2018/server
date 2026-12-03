@@ -29,4 +29,6 @@ mosquitto_k8s_size: 1Gi
 k8s_claims:
   - name: "{{ mosquitto_k8s_claim }}"
     storage_class: "{{ mosquitto_k8s_storage_class }}"
+    no_backup_reason: >-
+      retained messages and queued QoS state, which the clients republish on reconnect
     size: "{{ mosquitto_k8s_size }}"
