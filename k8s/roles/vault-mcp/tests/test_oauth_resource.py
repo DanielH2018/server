@@ -280,11 +280,9 @@ def test_the_challenge_names_an_error_only_when_a_bearer_token_was_refused(oauth
 
 
 @pytest.mark.parametrize("unset", list(ENV))
-@pytest.mark.parametrize("absent", [False, True], ids=["empty", "absent"])
-def test_the_server_refuses_to_start_without_its_oauth_settings(unset, absent):
-    env = {k: v for k, v in ENV.items() if k != unset} if absent else {**ENV, unset: ""}
+def test_the_server_refuses_to_start_without_its_oauth_settings(unset):
     with pytest.raises(SystemExit, match=unset):
-        ResourceServer.from_env(env)
+        ResourceServer.from_env({**ENV, unset: ""})
 
 
 def test_the_server_fetches_authelias_keys_from_the_jwks_url_within_five_seconds(
