@@ -179,5 +179,5 @@ doesn't matter — the renderer toposorts on derived Traefik-CRD and authelia ed
 the name.
 
 For the Pi's Docker services, the `new-container` skill adds a `pi-compose` service: a
-`compose_services` entry in `host_vars/daniel-pi.yml` and the service's compose file. See
+`compose_services` entry in `hosts/daniel-pi/vars.yml` and the service's compose file. See
 `CLAUDE.md` → "Project Overview".

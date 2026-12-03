@@ -32,7 +32,7 @@ LAN-only **Docker** wg-easy, on an older version with a different auth model.
   the tag renders no
   `-snapshot` Job. A change that rolls the pod cuts every WireGuard peer until the new pod is
   up, and this is the sole remote-access path, so a roll that fails starts the recovery from the
-  LAN: read the takeover census in the flip PR, then revert the flip. The operator must not be
+  LAN: revert the change that rolled the pod and land the revert. The operator must not be
   connected through wg-easy when it rolls.
 - **Its rollout.** The Kustomization's `wait` holds the `wg-easy` rollout.
 - **HISTORY —** An orphaned `wg-easy-env` Secret from the earlier deploy is deleted by hand,

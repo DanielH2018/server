@@ -85,8 +85,8 @@ _INFO_FLAGS = frozenset(
 )
 
 DENY_REASON = (
-    "This is a fan-out batch, and a batch does not run the whole suite locally: CI runs it on "
-    "the PR, and the review pipeline resumes you with each failing check if it goes red. A "
+    "This is a fan-out batch, and a batch does not run the whole suite locally: CI on the PR "
+    "runs the test modules your diff can affect. A "
     "local full run held 2.3 GiB for about six minutes, which is what limits how many batches "
     "a host fits. Name the tests beside your change by path (`uv run pytest <test files or "
     "tests/ directory>`), then run the guard set: `uv run python scripts/dev/repo_guards.py`."

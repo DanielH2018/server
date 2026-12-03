@@ -4,6 +4,8 @@ paths:
   - "tests/**"
   - "k8s/roles/**/tests/**"
   - ".claude/hooks/**"
+  - "hosts/**/*.py"
+  - "evals/**"
 ---
 
 # Python layout — where a module and its tests go
