@@ -15,13 +15,15 @@ argv. Uptime Robot issues a read-only key that can list monitors and change noth
 the only kind this check needs.
 """
 
+import argparse
 import re
-
+from collections.abc import Callable
 
 # Use `core.<name>` for anything tests monkeypatch: a `from core import` binds a snapshot the patch
 # never reaches.
 from diagnostics.probe_lib import core
 
+from lib.json_types import as_object
 from lib.repo_paths import REPO
 
 DOC = REPO / "docs" / "monitoring/alerting/uptime-robot-monitors.md"
@@ -109,7 +111,12 @@ def format_uptime_robot(
     return "\n".join(lines), 1 if problems else 0
 
 
-def run_uptime_robot(ns, *, read_key=None, post=None) -> int:
+def run_uptime_robot(
+    ns: argparse.Namespace,
+    *,
+    read_key: Callable[[str], str] | None = None,
+    post: Callable[[str, str], str] | None = None,
+) -> int:
     """List the documented monitors through the API and judge them (read-only).
 
     Args:
@@ -127,6 +134,7 @@ def run_uptime_robot(ns, *, read_key=None, post=None) -> int:
         return 0
     api_key = (read_key or core.sops_extract)(API_KEY_NAME)
     body = (post or core.config_get)(API_URL, api_config(api_key))
-    text, code = format_uptime_robot(documented, core.parse_json(API_URL, body))
+    payload = as_object(core.parse_json(API_URL, body), "Uptime Robot response")
+    text, code = format_uptime_robot(documented, payload)
     print(text)
     return code

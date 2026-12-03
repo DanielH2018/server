@@ -37,6 +37,7 @@ import shutil
 import socket
 import subprocess
 import time
+from collections.abc import Callable, Mapping
 from datetime import datetime
 
 import yaml
@@ -63,11 +64,19 @@ COREFILE_SETTLE_S = 120
 DIG_ATTEMPTS = 3
 DIG_RETRY_S = 5
 
+type Reader = Callable[[list[str]], Mapping | None]
+type Check = Callable[[Reader], tuple[list[str], list[str]]]
+
 STORAGECLASS = "longhorn"
 STORAGECLASS_CM = ("longhorn-system", "longhorn-storageclass", "storageclass.yaml")
 
 
-def dig(server, name, run=subprocess.run, which=shutil.which):
+def dig(
+    server: str,
+    name: str,
+    run: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
+    which: Callable[[str], str | None] = shutil.which,
+) -> list[str]:
     """The answer lines dig prints for `name` asked of `server`, or [] when none came back.
 
     [] covers both an empty answer (NXDOMAIN exits 0 with nothing on stdout) and a server that
@@ -98,7 +107,9 @@ def dig(server, name, run=subprocess.run, which=shutil.which):
     ]
 
 
-def require_a_node_of_the_served_cluster(read, hostname=socket.gethostname):
+def require_a_node_of_the_served_cluster(
+    read: Reader, hostname: Callable[[], str] = socket.gethostname
+) -> None:
     """Refuse to dig unless this host is a node of the cluster kubectl serves.
 
     The kubectl reads carry `lib.kubectl`'s cluster refusal, but dig does not: it reaches
@@ -119,7 +130,7 @@ def require_a_node_of_the_served_cluster(read, hostname=socket.gethostname):
         )
 
 
-def corefile_written_at(cm):
+def corefile_written_at(cm: Mapping | None) -> float | None:
     """When a manager last wrote the ConfigMap's `Corefile` key, as epoch seconds, or None.
 
     Read from `managedFields`, which needs `--show-managed-fields` on the read. Entries that
@@ -135,7 +146,12 @@ def corefile_written_at(cm):
     return max(stamps, default=None)
 
 
-def _resolve_with_retries(resolve, ip, name, sleep):
+def _resolve_with_retries(
+    resolve: Callable[[str, str], list[str]],
+    ip: str,
+    name: str,
+    sleep: Callable[[float], None],
+) -> list[str]:
     for attempt in range(DIG_ATTEMPTS):
         answer = resolve(ip, name)
         if answer or attempt == DIG_ATTEMPTS - 1:
@@ -145,8 +161,12 @@ def _resolve_with_retries(resolve, ip, name, sleep):
 
 
 def coredns(
-    read, resolve=dig, hostname=socket.gethostname, clock=time.time, sleep=time.sleep
-):
+    read: Reader,
+    resolve: Callable[[str, str], list[str]] = dig,
+    hostname: Callable[[], str] = socket.gethostname,
+    clock: Callable[[], float] = time.time,
+    sleep: Callable[[float], None] = time.sleep,
+) -> tuple[list[str], list[str]]:
     """(failures, notes) for CoreDNS: a non-empty `NodeHosts`, and both names resolving.
 
     A Corefile written less than `COREFILE_SETTLE_S` ago is waited out before the first dig,
@@ -191,13 +211,14 @@ def coredns(
         return failures, notes
     require_a_node_of_the_served_cluster(read, hostname)
     written = corefile_written_at(cm)
-    wait = 0 if written is None else written + COREFILE_SETTLE_S - clock()
-    if wait > 0:
-        notes.append(
-            f"waited {wait:.0f}s for the Corefile written {clock() - written:.0f}s ago "
-            "to reach CoreDNS"
-        )
-        sleep(wait)
+    if written is not None:
+        wait = written + COREFILE_SETTLE_S - clock()
+        if wait > 0:
+            notes.append(
+                f"waited {wait:.0f}s for the Corefile written {clock() - written:.0f}s ago "
+                "to reach CoreDNS"
+            )
+            sleep(wait)
     for name in (CLUSTER_NAME, UPSTREAM_NAME):
         answer = _resolve_with_retries(resolve, ip, name, sleep)
         if answer:
@@ -210,7 +231,7 @@ def coredns(
     return failures, notes
 
 
-def _declared_class(text):
+def _declared_class(text: str | None) -> Mapping | None:
     """The StorageClass document in the ConfigMap's key, or None when it holds none."""
     try:
         docs = list(yaml_fast.safe_load_all(text or ""))
@@ -222,7 +243,7 @@ def _declared_class(text):
     )
 
 
-def _as_param(value):
+def _as_param(value: object) -> str:
     """A parameter value as the API server stores it: a string, or `<absent>`."""
     if value is None:
         return "<absent>"
@@ -231,7 +252,9 @@ def _as_param(value):
     return str(value)
 
 
-def parameter_diffs(live, declared):
+def parameter_diffs(
+    live: Mapping[str, object], declared: Mapping[str, object]
+) -> list[str]:
     """`key: live=..., ConfigMap=...` for every parameter whose value differs.
 
     An absent key and an empty string are different values: `fromBackup: ""` is declared.
@@ -243,7 +266,7 @@ def parameter_diffs(live, declared):
     ]
 
 
-def longhorn_storageclass(read):
+def longhorn_storageclass(read: Reader) -> tuple[list[str], list[str]]:
     """(failures, notes) for the live `longhorn` class against the ConfigMap's class."""
     namespace, name, key = STORAGECLASS_CM
     live = read(["get", "storageclass", STORAGECLASS, "-o", "json"])
@@ -271,10 +294,12 @@ def longhorn_storageclass(read):
     ]
 
 
-CHECKS = {"coredns": coredns, "longhorn": longhorn_storageclass}
+CHECKS: dict[str, Check] = {"coredns": coredns, "longhorn": longhorn_storageclass}
 
 
-def with_checks(tag, text, read, checks=CHECKS):
+def with_checks(
+    tag: str, text: str, read: Reader, checks: Mapping[str, Check] = CHECKS
+) -> tuple[str, int]:
     """(text, exit code) for the passing rollout verdict `text`, with `tag`'s check folded in.
 
     `read` is `health._read` bound to the gate's cluster and kubectl boundary. A failing check

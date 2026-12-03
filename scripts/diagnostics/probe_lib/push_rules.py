@@ -29,16 +29,19 @@ prints them as `Bypassed rule violations` on a push that lands), 1 when at least
 refuses it, 75 when a read failed.
 """
 
+import argparse
 import json
 import re
 import subprocess
 import sys
 import urllib.parse
+from collections.abc import Container, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from lib.exit_codes import PROBE_FAILED, PROBE_OK, PROBE_UNREADABLE
 from lib.gh import gh
 from lib.git import git
+from lib.json_types import JsonObject, JsonValue, as_list, as_object
 
 # A github.com remote as an https or ssh URL, or in scp form, matched against the whole string.
 # A userinfo holds no `/`, so a `github.com` in another host's path cannot match.
@@ -69,7 +72,10 @@ class PushFacts:
     merges: list[str] = field(default_factory=list)
 
 
-def _checked(argv, proc):
+type RuleRow = tuple[str, int, str, str, JsonValue]
+
+
+def _checked(argv: Sequence[str], proc: subprocess.CompletedProcess[str]) -> str:
     """`proc`'s stdout; a non-zero exit raises `Unreadable` naming the command and its stderr."""
     if proc.returncode != 0:
         raise Unreadable(
@@ -78,7 +84,9 @@ def _checked(argv, proc):
     return proc.stdout
 
 
-def run_git(*args, ok_codes=(0,)):
+def run_git(
+    *args: str, ok_codes: Container[int] = (0,)
+) -> subprocess.CompletedProcess[str]:
     """Run one git read; an exit outside `ok_codes` raises `Unreadable` with its stderr."""
     try:
         proc = git(*args, check=False, timeout=30)
@@ -90,7 +98,7 @@ def run_git(*args, ok_codes=(0,)):
     return proc
 
 
-def run_gh(*args):
+def run_gh(*args: str) -> str:
     """Run one `gh` read and return its stdout; a failure raises `Unreadable`."""
     try:
         proc = gh(*args, check=False, timeout=30)
@@ -99,19 +107,20 @@ def run_gh(*args):
     return _checked(["gh", *args], proc)
 
 
-def repo_slug(remote_url):
+def repo_slug(remote_url: str) -> str | None:
     """`owner/name` from a GitHub remote URL, or None for a remote that is not GitHub."""
     match = _SLUG.fullmatch(remote_url.strip())
     return match.group("slug") if match else None
 
 
-def signature_status(log_text):
+def signature_status(log_text: str) -> tuple[list[str], list[str]]:
     """Split `git log --format='%H %G?'` output into (unsigned, signed) SHA lists.
 
     `N` means the commit carries no signature. Every other status (`G`, `U`, `E`, `B` and the
     rest) means it carries one, which GitHub may or may not verify.
     """
-    unsigned, signed = [], []
+    unsigned: list[str] = []
+    signed: list[str] = []
     for line in log_text.splitlines():
         sha, _, status = line.partition(" ")
         if sha:
@@ -119,7 +128,7 @@ def signature_status(log_text):
     return unsigned, signed
 
 
-def read_push_facts(branch, rev, remote):
+def read_push_facts(branch: str, rev: str, remote: str) -> PushFacts:
     """Read the push's shape from git: remote head, ancestry, and the commits it would add."""
     listing = run_git("ls-remote", remote, f"refs/heads/{branch}").stdout.split()
     remote_head = listing[0] if listing else None
@@ -145,7 +154,7 @@ def read_push_facts(branch, rev, remote):
     )
 
 
-def why_it_binds(rule_type, facts):
+def why_it_binds(rule_type: str, facts: PushFacts) -> str | None:
     """Why a rule of `rule_type` refuses this push, or None when this push does not trip it."""
     if rule_type == "creation":
         return None if facts.exists else "creating this branch is restricted"
@@ -173,7 +182,18 @@ def why_it_binds(rule_type, facts):
     return f"a `{rule_type}` rule, which this probe does not evaluate locally"
 
 
-def evaluate(rules, rulesets, facts):
+def _ruleset_id(rule: JsonObject) -> int:
+    rid = rule["ruleset_id"]
+    if not isinstance(rid, int):
+        raise TypeError(f"ruleset_id: expected an integer, got {type(rid).__name__}")
+    return rid
+
+
+def evaluate(
+    rules: Sequence[JsonObject],
+    rulesets: Mapping[int, JsonObject],
+    facts: PushFacts,
+) -> tuple[list[RuleRow], list[RuleRow]]:
     """Split the rules that match the branch into refusing and bypassed rows.
 
     `rules` is the `rules/branches` listing; `rulesets` maps a ruleset id to its GET body. A
@@ -181,33 +201,42 @@ def evaluate(rules, rulesets, facts):
 
     Returns (refusing, bypassed): lists of (ruleset name, ruleset id, rule type, reason, bypass).
     """
-    refusing, bypassed = [], []
+    refusing: list[RuleRow] = []
+    bypassed: list[RuleRow] = []
     for rule in rules:
-        rid = rule["ruleset_id"]
+        rid = _ruleset_id(rule)
         body = rulesets[rid]
         if body.get("enforcement") != "active":
             continue
-        reason = why_it_binds(rule["type"], facts)
+        rule_type = str(rule["type"])
+        reason = why_it_binds(rule_type, facts)
         if reason is None:
             continue
         bypass = body.get("current_user_can_bypass")
-        row = (body.get("name", "?"), rid, rule["type"], reason, bypass)
+        row = (str(body.get("name", "?")), rid, rule_type, reason, bypass)
         (bypassed if bypass == BYPASS_ON_PUSH else refusing).append(row)
     return refusing, bypassed
 
 
-def signature_rule_applies(rules, rulesets):
+def signature_rule_applies(
+    rules: Sequence[JsonObject], rulesets: Mapping[int, JsonObject]
+) -> bool:
     """True when an active ruleset puts `required_signatures` on the branch."""
     return any(
         r["type"] == "required_signatures"
-        and rulesets[r["ruleset_id"]].get("enforcement") == "active"
+        and rulesets[_ruleset_id(r)].get("enforcement") == "active"
         for r in rules
     )
 
 
 def format_report(
-    facts, refusing, bypassed, login, remote_url, signatures_required=False
-):
+    facts: PushFacts,
+    refusing: Sequence[RuleRow],
+    bypassed: Sequence[RuleRow],
+    login: str,
+    remote_url: str,
+    signatures_required: bool = False,
+) -> str:
     """The text view: one line per binding rule, then who the bypass answers were for.
 
     With `signatures_required`, a push carrying signed commits gets a caveat line: the probe
@@ -246,7 +275,7 @@ def format_report(
     return "\n".join(lines)
 
 
-def run_push_rules(ns) -> int:
+def run_push_rules(ns: argparse.Namespace) -> int:
     """Read the rules for `ns.branch`, evaluate them against a push of `ns.rev`, print them."""
     try:
         remote_url = run_git("remote", "get-url", ns.remote).stdout.strip()
@@ -256,10 +285,15 @@ def run_push_rules(ns) -> int:
                 f"remote {ns.remote} ({remote_url}) is not a GitHub remote"
             )
         branch_path = urllib.parse.quote(ns.branch, safe="")
-        rules = json.loads(run_gh("api", f"repos/{slug}/rules/branches/{branch_path}"))
+        listing = json.loads(
+            run_gh("api", f"repos/{slug}/rules/branches/{branch_path}")
+        )
+        rules = [as_object(r, "rule") for r in as_list(listing, "rules")]
         rulesets = {
-            rid: json.loads(run_gh("api", f"repos/{slug}/rulesets/{rid}"))
-            for rid in dict.fromkeys(r["ruleset_id"] for r in rules)
+            rid: as_object(
+                json.loads(run_gh("api", f"repos/{slug}/rulesets/{rid}")), "ruleset"
+            )
+            for rid in dict.fromkeys(_ruleset_id(r) for r in rules)
         }
         facts = read_push_facts(ns.branch, ns.rev, ns.remote)
         refusing, bypassed = evaluate(rules, rulesets, facts)

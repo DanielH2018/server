@@ -22,8 +22,8 @@
 #   aqi_clear -> the air recovered; if the room is empty and we're not holding, the dirty-air reason
 #                is gone, so stop (presence-occupied keeps it on via the normal path).
 # AQI gates on PM2.5/VOC, NOT CO2 — a filter does nothing for CO2 (that's the window-advisor /
-# Boost-fan job). Not a sanctioned-writer actuator (state/sanctioned_writers.yml governs only the
-# lights + fan), so this drives switch.turn_on/off directly — no mediator script.
+# Boost-fan job). Drives switch.turn_on/off directly, with no mediator script; state/sanctioned_writers.yml
+# lists switch.air_purifier with this automation as its only writer.
 - id: bedroom_air_purifier_presence
   alias: Bedroom air purifier presence
   description: >-
@@ -259,7 +259,6 @@
     - variables:
         verdict: "{% from 'ventilation.jinja' import ventilation_advice %}{{ ventilation_advice(states('sensor.bedroom_airgradient_one_temperature'), state_attr('weather.forecast_home', 'temperature'), states('sensor.bedroom_airgradient_one_pm2_5'), states('sensor.outdoor_pm2_5'), is_state('binary_sensor.bedroom_co2_high', 'on') or is_state('binary_sensor.bedroom_voc_high', 'on'), states('sensor.outdoor_pm10')) }}"
         out_temp: "{{ state_attr('weather.forecast_home', 'temperature') | float(0) | round }}"
-        in_temp: "{{ states('sensor.bedroom_airgradient_one_temperature') | round }}"
         # Delta from unrounded temps so the displayed N° cooler matches the raw >=5°F trigger.
         temp_delta: "{{ (states('sensor.bedroom_airgradient_one_temperature') | float(0) - (state_attr('weather.forecast_home', 'temperature') | float(0))) | round }}"
         co2: "{{ states('sensor.bedroom_airgradient_one_carbon_dioxide') }}"
@@ -318,7 +317,9 @@
     - variables:
         verdict: "{% from 'ventilation.jinja' import close_window_advice %}{{ close_window_advice(states('sensor.bedroom_airgradient_one_temperature'), state_attr('weather.forecast_home', 'temperature'), states('sensor.outdoor_pm2_5'), states('weather.forecast_home') in ['rainy', 'pouring', 'lightning-rainy', 'snowy', 'snowy-rainy', 'hail'], states('sensor.outdoor_pm10')) }}"
         out_temp: "{{ state_attr('weather.forecast_home', 'temperature') | float(0) | round }}"
-        in_temp: "{{ states('sensor.bedroom_airgradient_one_temperature') | round }}"
+        # A bare round aborts the step, smoke and rain included, while the AirGradient is out;
+        # only 'cold' shows in_temp, and the macro reaches 'cold' only on a numeric reading.
+        in_temp: "{{ states('sensor.bedroom_airgradient_one_temperature') | round(0, default='?') }}"
         outdoor_pm: "{{ states('sensor.outdoor_pm2_5') }}"
     - choose:
         - conditions: "{{ verdict == 'smoke' }}"

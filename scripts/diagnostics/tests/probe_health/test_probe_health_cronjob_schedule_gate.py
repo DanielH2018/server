@@ -145,13 +145,18 @@ def test_the_apply_time_is_the_live_revisions_history_entry():
     assert revision_applied_at(None) is None
 
 
+def _rendered(role):
+    docs = rendered_docs(role)
+    assert docs is not None
+    return docs
+
+
 def test_the_drills_render_carries_the_marker_and_configarrs_does_not():
     """Non-vacuity on the real tree: the named member is the drill's own CronJob."""
     assert (
-        declared_schedule_gated(rendered_docs("longhorn-restore-drill"), "homelab")
-        == GATED
+        declared_schedule_gated(_rendered("longhorn-restore-drill"), "homelab") == GATED
     )
-    assert declared_schedule_gated(rendered_docs("configarr"), "homelab") == frozenset()
+    assert declared_schedule_gated(_rendered("configarr"), "homelab") == frozenset()
 
 
 def _tools(kustomization):

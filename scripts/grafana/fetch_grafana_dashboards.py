@@ -49,6 +49,7 @@ import sys as _sys
 
 from diagnostics.probe_lib import core
 from lib.cli_help import ArgumentParser
+from lib.json_types import as_object, as_object_list
 from diagnostics.probe_lib.core import prom_endpoint, prom_query_url
 
 # Datasource uids we provision (adopted from the pre-existing hand-made datasources).
@@ -115,7 +116,12 @@ def prom_series(promql, endpoint=prom_endpoint, fetch_json=core.fetch_json):
     """
     base, pin = endpoint()
     data, err = fetch_json(prom_query_url(base, promql), resolve=pin)
-    return [] if err else data["data"]["result"]
+    if err or data is None:
+        return []
+    return as_object_list(
+        as_object(data["data"], "Prometheus response data")["result"],
+        "Prometheus result",
+    )
 
 
 def prom_label_values(query, resolved, series=prom_series):

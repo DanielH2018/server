@@ -36,12 +36,14 @@ suites assert each absence lands on the intended side of it. A failed deploy tha
 let `land.sh` print `VERDICT: settled` for a deploy whose health gate never ran.
 """
 
+import enum
 import functools
 import json
 import shlex
 import subprocess
+from collections.abc import Callable, Collection, Container, Mapping, Sequence
 from datetime import datetime, timezone
-from typing import cast
+from pathlib import Path
 
 import sys as _sys
 
@@ -84,9 +86,11 @@ from diagnostics.probe_lib.health_vendored import (
 )
 
 from lib.exit_codes import PROBE_NOT_APPLICABLE, PROBE_UNREADABLE
+from lib.json_types import JsonObject
 from lib.kubectl import (
     DEFAULT_CLUSTER,
     DEFAULT_TOOLS,
+    Tools,
     cluster_refusal,
     kubectl,
     served_cluster,
@@ -94,7 +98,12 @@ from lib.kubectl import (
 from lib.repo_paths import K8S_ROLES
 
 
-def _role_kind_targets(role, default_namespace, kinds, roles_dir=K8S_ROLES):
+def _role_kind_targets(
+    role: str,
+    default_namespace: str,
+    kinds: Collection[str],
+    roles_dir: Path = K8S_ROLES,
+) -> list[tuple[str, str, str]] | None:
     """[(namespace, kind, name)] for every doc of `role`'s manifests whose kind is in `kinds`.
 
     Shared by role_workload_targets (Deployment/DaemonSet/StatefulSet) and
@@ -127,14 +136,16 @@ def _role_kind_targets(role, default_namespace, kinds, roles_dir=K8S_ROLES):
                 (
                     meta.get("namespace") or default_namespace,
                     doc["kind"],
-                    meta.get("name"),
+                    meta.get("name", ""),
                 )
             )
     targets |= vendored_targets(roles_dir / role, default_namespace, kinds)
     return sorted(targets)
 
 
-def role_workload_targets(role, default_namespace, roles_dir=K8S_ROLES):
+def role_workload_targets(
+    role: str, default_namespace: str, roles_dir: Path = K8S_ROLES
+) -> list[tuple[str, str, str]] | None:
     """[(namespace, kind, name)] every workload `role`'s rendered manifests declare.
 
     None when `role` is not a k8s role this can resolve — then the caller falls back to
@@ -158,7 +169,9 @@ def role_workload_targets(role, default_namespace, roles_dir=K8S_ROLES):
     return targets
 
 
-def role_scalable_targets(role, default_namespace, roles_dir=K8S_ROLES):
+def role_scalable_targets(
+    role: str, default_namespace: str, roles_dir: Path = K8S_ROLES
+) -> list[tuple[str, str, str]] | None:
     """[(namespace, kind, name)] for every Deployment and StatefulSet `role` renders.
 
     The workloads `kubectl scale` reaches, which is what `probe.py shed-set` lists. A
@@ -170,7 +183,9 @@ def role_scalable_targets(role, default_namespace, roles_dir=K8S_ROLES):
     )
 
 
-def role_cronjob_targets(role, default_namespace, roles_dir=K8S_ROLES):
+def role_cronjob_targets(
+    role: str, default_namespace: str, roles_dir: Path = K8S_ROLES
+) -> list[tuple[str, str]] | None:
     """[(namespace, name)] for every CronJob `role`'s rendered manifests declare.
 
     Consulted by run_health only as a fallback, when role_workload_targets found nothing —
@@ -189,7 +204,11 @@ def role_cronjob_targets(role, default_namespace, roles_dir=K8S_ROLES):
     return [(namespace, name) for namespace, _kind, name in targets]
 
 
-def format_role_health(role, checked, now):
+def format_role_health(
+    role: str,
+    checked: Sequence[tuple[str, str, str, dict | None, dict | None]],
+    now: datetime,
+) -> tuple[str, int]:
     """(text, exit code) for a role whose manifests declare at least one workload.
 
     `checked` is [(namespace, kind, name, workload doc or None, pods doc or None)]. A None
@@ -226,7 +245,9 @@ def format_role_health(role, checked, now):
     return "\n".join([head, *lines]), 0
 
 
-def _read(cluster, args, tools=DEFAULT_TOOLS):
+def _read(
+    cluster: str, args: Sequence[str], tools: Tools = DEFAULT_TOOLS
+) -> JsonObject | None:
     """`kubectl <args>` parsed as a JSON object, or None when the object does not exist.
 
     Only kubectl's own `(NotFound)` answer means absent. Any other failure (a timeout, an
@@ -255,7 +276,9 @@ def _read(cluster, args, tools=DEFAULT_TOOLS):
     return doc
 
 
-def _fetch_workload(name, namespace, cluster, tools=DEFAULT_TOOLS):
+def _fetch_workload(
+    name: str, namespace: str, cluster: str, tools: Tools = DEFAULT_TOOLS
+) -> tuple[JsonObject | None, JsonObject | None]:
     """(workload doc or None, pods doc or None) for one name, tried across WORKLOAD_KINDS.
 
     Asking for the wrong kind answers NotFound, so the fallback costs one extra call only
@@ -272,7 +295,14 @@ def _fetch_workload(name, namespace, cluster, tools=DEFAULT_TOOLS):
     return None, None
 
 
-def _with_alert_plane(role, text, code, ready_at, prom, read):
+def _with_alert_plane(
+    role: str,
+    text: str,
+    code: int,
+    ready_at: float | None,
+    prom: health_alerts.PromTools,
+    read: health_plumbing.Reader,
+) -> tuple[str, int]:
     """(text, exit code) with the tag's plumbing check, then the alert plane, folded in.
 
     A failed rollout returns unchanged, without the alert plane's waits. A failing alert plane
@@ -291,7 +321,14 @@ def _with_alert_plane(role, text, code, ready_at, prom, read):
     return "\n".join([text, *lines]), 0
 
 
-def _fetch_cronjob(role, name, namespace, cluster, tools=DEFAULT_TOOLS):
+def _fetch_cronjob(
+    role: str, name: str, namespace: str, cluster: str, tools: Tools = DEFAULT_TOOLS
+) -> tuple[
+    JsonObject | None,
+    Mapping | None,
+    JsonObject | None,
+    health_cronjob.FluxRevision,
+]:
     """(CronJob or None, its latest owned Job or None, that Job's pods or None, reference).
 
     The reference is `role`'s `health_cronjob.FluxRevision`.
@@ -301,7 +338,7 @@ def _fetch_cronjob(role, name, namespace, cluster, tools=DEFAULT_TOOLS):
     latest_job = latest_owned_job(jobs, name)
     pods = None
     if latest_job:
-        job_name = (latest_job.get("metadata") or {}).get("name")
+        job_name = (latest_job.get("metadata") or {}).get("name", "")
         pods = _read(cluster, k8s_job_pods_args(job_name, namespace), tools)
     kustomization = _read(cluster, k8s_kustomization_args(role), tools)
     revision = health_cronjob.flux_revision(kustomization, jobs, name)
@@ -309,8 +346,21 @@ def _fetch_cronjob(role, name, namespace, cluster, tools=DEFAULT_TOOLS):
 
 
 def format_role_cronjob_health(
-    role, checked, now, suspended=frozenset(), schedule_gated=frozenset()
-):
+    role: str,
+    checked: Sequence[
+        tuple[
+            str,
+            str,
+            Mapping | None,
+            Mapping | None,
+            Mapping | None,
+            health_cronjob.FluxRevision,
+        ]
+    ],
+    now: datetime,
+    suspended: Container[str] = frozenset(),
+    schedule_gated: Container[str] = frozenset(),
+) -> tuple[str, int]:
     """(text, exit code) for a role whose manifests declare at least one CronJob.
 
     `checked` is [(namespace, name, cronjob doc or None, latest Job or None, pods doc or
@@ -351,20 +401,26 @@ def format_role_cronjob_health(
 
 
 # None is a meaningful `served=` value (the node read failed), so it cannot mean 'not supplied'.
-_UNSET = object()
+class _Unset(enum.Enum):
+    UNSET = enum.auto()
+
+
+_UNSET = _Unset.UNSET
 
 
 def run_health(
-    container,
-    docker=False,
-    cluster=DEFAULT_CLUSTER,
-    served=_UNSET,
-    tools=DEFAULT_TOOLS,
-    roles_dir=K8S_ROLES,
-    prom=health_alerts.DEFAULT_PROM,
-    on_origin=health_checkout.role_on_origin,
-    stale_reason=health_checkout.stale_checkout_reason,
-):
+    container: str,
+    docker: bool = False,
+    cluster: str = DEFAULT_CLUSTER,
+    served: str | None | _Unset = _UNSET,
+    tools: Tools = DEFAULT_TOOLS,
+    roles_dir: Path = K8S_ROLES,
+    prom: health_alerts.PromTools = health_alerts.DEFAULT_PROM,
+    on_origin: Callable[..., bool] = health_checkout.role_on_origin,
+    stale_reason: Callable[
+        [str, Path, Callable[..., bool]], str | None
+    ] = health_checkout.stale_checkout_reason,
+) -> int:
     """k8s workload health by default, the Pi's Docker container with --docker.
 
     k8s first because that is where ~50 of the ~55 services live. `tools` is the kubectl
@@ -400,7 +456,7 @@ def run_health(
 
     # Check first, so a wrong-cluster refusal is one line naming the container, not an exception
     # from the first fetch.
-    served_name = served_cluster() if served is _UNSET else cast("str | None", served)
+    served_name = served_cluster() if isinstance(served, _Unset) else served
     refusal = cluster_refusal(cluster, served_name)
     if refusal:
         # No workload was looked at: a read that did not happen, not a verdict.
