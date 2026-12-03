@@ -83,8 +83,7 @@ RESERVED_SUFFIXES = ("-deferred", "-snapshot", "-prepull", "-precheck", "-verify
 SCRAPE_AND_EVAL_SECONDS = 120
 POLL_SECONDS = 15
 # Both alert legs read through the filter M1's Open question 5 sets for C7's gate, less the rules
-# labelled `soak="false"`, which page but do not judge a revision. `soak.longest_for` skips the
-# same rules, so W and this filter must agree.
+# labelled `soak="false"`, which page but judge no revision; `soak.longest_for` must skip the same.
 ALERT_FILTER = 'shadow!="true",soak!="false",alertname!="Watchdog"'
 
 
