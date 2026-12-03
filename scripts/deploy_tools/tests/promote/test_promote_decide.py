@@ -11,7 +11,7 @@ import dataclasses
 
 import pytest
 
-from deploy_tools import promote
+from deploy_tools import forge_state, promote
 from deploy_tools.promote_lib import verify_promotion as verify
 from _promote_fakes import CONTEXT, World, digest_of
 
@@ -150,7 +150,7 @@ def test_a_prod_manifest_without_the_revision_annotation_is_refused(
     world.set_prod(world.commits[0], revision="")
     world.publish(world.commits[-1])
     result = world.decide(monkeypatch, capsys)
-    _assert_refused(result, "error", promote.REVISION_ANNOTATION)
+    _assert_refused(result, "error", forge_state.REVISION_ANNOTATION)
 
 
 def test_a_candidate_head_that_returns_500_is_refused_not_skipped(

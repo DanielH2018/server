@@ -149,7 +149,6 @@ from deploy_tools.promote_lib.prune import READ_ERRORS, ReadError as ReadError, 
 from deploy_tools.promote_lib.reads import (
     HOLD_VARIABLE,
     MASTER_REF,
-    REVISION_ANNOTATION as REVISION_ANNOTATION,
     Reads,
     is_ancestor,
     live_reads,
