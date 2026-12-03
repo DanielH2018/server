@@ -13,9 +13,17 @@ drives these against a table of canned results, without patching a first-party m
 import json
 import os
 import subprocess
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from lib.json_types import JsonValue
+
+    type Runner = Callable[[list[str], int], subprocess.CompletedProcess[str]]
 
 
-def k8s_namespace(repo):
+def k8s_namespace(repo: str) -> str | None:
     """Return k8s_namespace from the plaintext vars file probe.py reads it from.
 
     Duplicated rather than imported — `target_problems` shells out to probe.py rather than
@@ -32,7 +40,7 @@ def k8s_namespace(repo):
     return None
 
 
-def is_scaled_to_zero(run, job, namespace):
+def is_scaled_to_zero(run: Runner, job: str, namespace: str | None) -> bool:
     """True only if `job`'s backing Deployment is confirmed to have `spec.replicas: 0`.
 
     That is an on-demand game server (terraria-stats, valheim-stats) deliberately left idle,
@@ -69,7 +77,7 @@ def is_scaled_to_zero(run, job, namespace):
 
 # DECIDED: a copy of monitor-bridge's envelope rule (`bridge/net.py:_query_result`), not an
 # import: hooklib imports nothing first-party, and reads probe.py only as a subprocess.
-def _active_targets(stdout):
+def _active_targets(stdout: str) -> list[dict[str, JsonValue]]:
     """The `data.activeTargets` objects of `probe.py targets --json`.
 
     An absent `data` or `activeTargets` reads as an empty list.
@@ -90,7 +98,12 @@ def _active_targets(stdout):
     return active
 
 
-def target_problems(run, repo, namespace=None, scaled_to_zero=is_scaled_to_zero):
+def target_problems(
+    run: Runner,
+    repo: str,
+    namespace: str | None = None,
+    scaled_to_zero: Callable[[Runner, str, str | None], bool] = is_scaled_to_zero,
+) -> list[str]:
     """Return down Prometheus scrape targets, minus any deliberately scaled to 0 replicas.
 
     Best-effort: returns [] on any failure, since monitoring being unreachable must not
@@ -129,11 +142,16 @@ def target_problems(run, repo, namespace=None, scaled_to_zero=is_scaled_to_zero)
         if t.get("health") == "up":
             continue
         labels = t.get("labels", {})
+        if not isinstance(labels, dict):
+            labels = {}
         job = labels.get("job", "?")
+        if not isinstance(job, str):
+            job = "?"
         if scaled_to_zero(run, job, namespace):
             continue
         inst = labels.get("instance", "?")
-        err = (t.get("lastError") or "").strip()[:70]
+        last_error = t.get("lastError")
+        err = last_error.strip()[:70] if isinstance(last_error, str) else ""
         bad.append(
             "  ✗ target {} [{}] {}".format(job, inst, "— " + err if err else "down")
         )

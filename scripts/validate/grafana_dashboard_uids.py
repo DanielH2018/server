@@ -56,7 +56,7 @@ def provisioned_datasource_ids(
     return ids
 
 
-def _uid_from_ref(ref) -> list[str]:
+def _uid_from_ref(ref: object) -> list[str]:
     """The uid(s) a `datasource` value references.
 
     Object form {"uid": "X"} or legacy bare string "X". null, or anything else, means no ref.
@@ -74,7 +74,7 @@ def _uid_from_ref(ref) -> list[str]:
     return []
 
 
-def datasource_refs_in(obj) -> list[tuple[str, str | None]]:
+def datasource_refs_in(obj: object) -> list[tuple[str, str | None]]:
     """Every datasource ref in a loaded dashboard, as (uid, nearest_panel_title).
 
     Walks recursively; a uid is collected only as the value of (or nested under) a `datasource` key
@@ -83,7 +83,7 @@ def datasource_refs_in(obj) -> list[tuple[str, str | None]]:
     """
     refs: list[tuple[str, str | None]] = []
 
-    def visit(node, title):
+    def visit(node: object, title: str | None) -> None:
         """Recurse into `node`, collecting datasource refs under the nearest enclosing `title`."""
         if isinstance(node, dict):
             t = node.get("title")

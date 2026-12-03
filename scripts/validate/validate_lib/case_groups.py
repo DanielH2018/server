@@ -28,6 +28,7 @@ import shutil
 import sys
 import threading
 import time
+from typing import TextIO
 import traceback
 from argparse import ArgumentTypeError
 from collections.abc import Callable, Sequence
@@ -45,12 +46,16 @@ from validate.validate_lib import (
     repos_case,
     secrets_case,
 )
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from validate.validate_lib.host_container import CaseRun
 
 
 class StderrByThread:
     """A `sys.stderr` that buffers each worker thread's writes and passes the rest through."""
 
-    def __init__(self, real) -> None:
+    def __init__(self, real: TextIO) -> None:
         self.real = real
         self.local = threading.local()
         self.lock = threading.Lock()
@@ -68,7 +73,7 @@ class StderrByThread:
         if self._buffer() is None:
             self.real.flush()
 
-    def __getattr__(self, name: str):
+    def __getattr__(self, name: str) -> object:
         return getattr(self.real, name)
 
     def hold(self) -> None:
@@ -101,7 +106,7 @@ def shard_arg(text: str) -> tuple[int, int]:
 
 
 def groups(
-    cases_class, shard: tuple[int, int] | None = None
+    cases_class: type[CaseRun], shard: tuple[int, int] | None = None
 ) -> list[tuple[str, Callable]]:
     """Every case group but bootstrap_case, longest first, or shard K of N's share of them.
 
@@ -137,7 +142,7 @@ def groups(
     return ordered[number - 1 :: count]
 
 
-def isolate(cases, name: str):
+def isolate[C: CaseRun](cases: C, name: str) -> C:
     """A copy of `cases` whose scratch directory, debs, versions and verdicts are its own."""
     group = copy.copy(cases)
     group.work = cases.work / "groups" / name
@@ -160,7 +165,7 @@ def isolate(cases, name: str):
 
 
 def _run_one(
-    cases, name: str, run: Callable, stderr: StderrByThread
+    cases: CaseRun, name: str, run: Callable, stderr: StderrByThread
 ) -> tuple[list[str], list[str], list[str], float]:
     stderr.hold()
     start = time.monotonic()
@@ -193,7 +198,7 @@ def _slowest_cases(case_seconds: dict[str, float]) -> str:
 
 
 def run_groups(
-    cases, groups: Sequence[tuple[str, Callable]], jobs: int
+    cases: CaseRun, groups: Sequence[tuple[str, Callable]], jobs: int
 ) -> dict[str, float]:
     """Run each group on a pool of `jobs` threads, and record its verdicts on `cases`.
 
@@ -234,7 +239,7 @@ def run_groups(
 ANNOTATION_CAP = 9
 
 
-def report(cases, list_passed: bool = False) -> int:
+def report(cases: CaseRun, list_passed: bool = False) -> int:
     """Annotate each failed case, print the run's last line, and return the exit status.
 
     Each failed case gets one `::error` annotation, up to `ANNOTATION_CAP`; past the cap the
@@ -289,7 +294,7 @@ def _escape(text: str) -> str:
     return text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
 
 
-def _summarise(cases, counts: str) -> None:
+def _summarise(cases: CaseRun, counts: str) -> None:
     path = os.environ.get("GITHUB_STEP_SUMMARY")
     if not path:
         return

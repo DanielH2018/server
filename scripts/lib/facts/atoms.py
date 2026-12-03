@@ -106,7 +106,7 @@ def _test_node(tree: ast.Module, selector: str) -> ast.AST | None:
     return node if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) else None
 
 
-def _walk(value, key: str):
+def _walk(value: object, key: str) -> object:
     """Follow a dotted selector; a digit part indexes a list or names an int key in a mapping.
 
     YAML reads an unquoted ``1:`` as the int 1, so a mapping keyed by port or by year is

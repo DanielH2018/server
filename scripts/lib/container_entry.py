@@ -136,7 +136,7 @@ for _dumper in (yaml.SafeDumper, getattr(yaml, "CSafeDumper", None)):
 
 
 def parse_containers_list(
-    raw, key: str = "containers_list"
+    raw: object, key: str = "containers_list"
 ) -> tuple[ContainerEntry, ...]:
     """`raw`'s entries as `ContainerEntry` values, in list order. A null list reads as empty.
 

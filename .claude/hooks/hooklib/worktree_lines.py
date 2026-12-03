@@ -14,8 +14,14 @@ import time
 from collections import Counter
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from _hook_common import primary_checkout
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from lib.json_types import JsonValue
 
 FANOUT_LIVE_FOR = timedelta(hours=24)
 
@@ -35,7 +41,7 @@ def fanout_manifest_dir() -> Path:
     return Path.home() / ".claude" / "fanout"
 
 
-def _remote_host(batch, me):
+def _remote_host(batch: dict[str, JsonValue], me: str) -> str | None:
     """The host `batch` runs on, or None if it's on this host, cleaned, or malformed.
 
     Narrow except, on its own: a batch missing `host`/`branch`/`issues`, or with a
@@ -51,24 +57,32 @@ def _remote_host(batch, me):
             return None
         if not isinstance(batch["issues"], list) or not batch["branch"]:
             return None
-        return batch["host"]
+        host = batch["host"]
+        return host if isinstance(host, str) else None
     except KeyError, AttributeError, TypeError:
         return None
 
 
-def _launched_before(batch, cutoff):
+def _launched_before(batch: dict[str, JsonValue], cutoff: datetime) -> bool:
     """Whether `batch` launched before `cutoff`; False when `launched_at` is absent or bad.
 
     An unreadable launch time reads as recent, so a batch is named in full rather than
     folded into a count on a guess.
     """
     try:
-        return datetime.fromisoformat(batch["launched_at"]) < cutoff
+        launched_at = batch["launched_at"]
+        if not isinstance(launched_at, str):
+            return False
+        return datetime.fromisoformat(launched_at) < cutoff
     except KeyError, TypeError, ValueError:
         return False
 
 
-def remote_fanout_lines(manifest_dir: Path | None = None, local_host=None, now=None):
+def remote_fanout_lines(
+    manifest_dir: Path | None = None,
+    local_host: str | None = None,
+    now: datetime | None = None,
+) -> list[str]:
     """Fan-out worktrees on the OTHER host: git worktree list here cannot see them.
 
     Reads the run manifests `fanout.py place` writes under ~/.claude/fanout/ instead of
@@ -162,7 +176,7 @@ def survey_cache_path() -> Path:
     return Path(cache) / "session-health" / "worktree-survey.txt"
 
 
-def _start_detached(argv, cwd):
+def _start_detached(argv: list[str], cwd: str) -> None:
     """Start `argv` in its own session, holding none of the hook's file descriptors.
 
     The harness waits for the hook's stdout to close, so an inherited descriptor would hold
@@ -179,7 +193,7 @@ def _start_detached(argv, cwd):
     )
 
 
-def _survey_lines(text):
+def _survey_lines(text: str) -> list[str]:
     """The banner lines a finished survey's cache file holds."""
     lines = [line for line in text.splitlines() if line.strip()]
     status = lines.pop() if lines and lines[-1].startswith("exit ") else "exit ?"
@@ -189,7 +203,7 @@ def _survey_lines(text):
     return [f"  ⚠ the worktree pruner failed: {why}"]
 
 
-def stray_entry_lines(primary):
+def stray_entry_lines(primary: str | None) -> list[str]:
     """One banner line naming the entries under `<primary>/.claude/worktrees/` that are not trees.
 
     The pruner removes directories only, so a file a session leaves there stays until someone
@@ -216,8 +230,11 @@ def stray_entry_lines(primary):
 
 
 def stale_worktree_lines(
-    cwd, start=_start_detached, clock=time.time, primary=primary_checkout
-):
+    cwd: str,
+    start: Callable[[list[str], str], None] = _start_detached,
+    clock: Callable[[], float] = time.time,
+    primary: Callable[[str], str | None] = primary_checkout,
+) -> list[str]:
     """The pruner's removable-worktree survey, then any stray entry beside the worktrees.
 
     `primary` maps `cwd` to its primary checkout, whose `.claude/worktrees/` holds every
@@ -226,7 +243,9 @@ def stale_worktree_lines(
     return _pruner_survey_lines(cwd, start, clock) + stray_entry_lines(primary(cwd))
 
 
-def _pruner_survey_lines(cwd, start, clock):
+def _pruner_survey_lines(
+    cwd: str, start: Callable[[list[str], str], None], clock: Callable[[], float]
+) -> list[str]:
     """Merged worktrees this repo can remove, as ready-to-print banner lines.
 
     Claude Code's own worktree keeper reports these too, but each of its lines ends by

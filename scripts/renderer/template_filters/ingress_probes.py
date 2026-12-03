@@ -13,8 +13,19 @@ it so a refusal reaches the operator as `FilterError("ingress_probe_targets: ...
 (#4505).
 """
 
+from collections.abc import Mapping, Sequence
+from typing import Any, TypedDict
 
-def ingress_probe_targets(containers_list):
+
+class IngressProbeTarget(TypedDict):
+    hostname: str
+    behind_sso: bool
+    entry: str
+
+
+def ingress_probe_targets(
+    containers_list: Sequence[Mapping[str, Any]] | None,
+) -> list[IngressProbeTarget]:
     """One probe target per `containers_list` entry with a `hostname`, in list order.
 
     Each target is a dict: `hostname`, `behind_sso` (whether Authelia answers first, so the
@@ -22,7 +33,7 @@ def ingress_probe_targets(containers_list):
 
     Raises ValueError when an entry's `probe` holds anything but `false`.
     """
-    targets = []
+    targets: list[IngressProbeTarget] = []
     for entry in containers_list or []:
         if not entry.get("hostname"):
             continue

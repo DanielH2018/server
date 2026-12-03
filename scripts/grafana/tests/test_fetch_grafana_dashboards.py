@@ -10,6 +10,7 @@ Run: uv run pytest scripts/grafana/tests/test_fetch_grafana_dashboards.py
 import urllib.request
 
 from grafana import fetch_grafana_dashboards as fg
+from lib.json_types import JsonObject
 
 ENDPOINT = ("https://prometheus.example", "prometheus.example:443:10.0.0.240")
 
@@ -17,7 +18,7 @@ ENDPOINT = ("https://prometheus.example", "prometheus.example:443:10.0.0.240")
 def _answering(label, values, seen):
     """A `series` seam that records the PromQL it was handed."""
 
-    def series(promql):
+    def series(promql: str) -> list[JsonObject]:
         seen.append(promql)
         return [{"metric": {label: v}} for v in values]
 
@@ -56,7 +57,7 @@ def test_a_chained_variable_is_substituted_before_the_query_is_built():
 def test_prom_series_asks_the_pinned_cluster_endpoint():
     seen = {}
 
-    def fetch_json(url, resolve=None):
+    def fetch_json(url: str, resolve: str | None = None) -> tuple[JsonObject, None]:
         seen["url"], seen["resolve"] = url, resolve
         return {"data": {"result": [{"metric": {"instance": "a"}}]}}, None
 

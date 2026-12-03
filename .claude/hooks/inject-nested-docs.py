@@ -76,7 +76,7 @@ import re
 import sys
 import time
 from pathlib import PurePosixPath
-from typing import NamedTuple
+from typing import TYPE_CHECKING, NamedTuple
 
 from _hook_common import (
     BashCall,
@@ -90,6 +90,9 @@ from _hook_common import (
 from _inline_budget import blocks, inline_margins, print_report, rule_globs
 from _inline_budget import header as _header
 from _transcript_docs import hook_contexts
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterator
 
 # Under both harness caps: local persist 10,000 chars, remote truncation 8,000 chars / 200 lines.
 INLINE_MAX_CHARS = 7500
@@ -149,7 +152,7 @@ _QUOTES = "\"'"
 _TRAILING_PUNCT = ",:."
 
 
-def _load_written_paths():
+def _load_written_paths() -> Callable[[str], list[str]]:
     """`written_paths` from block-protected-bash.py, loaded by path: one detector, two hooks."""
     here = os.path.dirname(os.path.abspath(__file__))
     spec = importlib.util.spec_from_file_location(
@@ -167,7 +170,7 @@ written_paths = _load_written_paths()
 # ── which paths the command names ────────────────────────────────────────────────────
 
 
-def path_tokens(command):
+def path_tokens(command: str) -> list[str]:
     """Every token of `command` that could be a path: carries a `/`, is not a flag.
 
     A token naming a path inside a git object — `git show origin/master:k8s/roles/foo/
@@ -189,7 +192,7 @@ def path_tokens(command):
     return found
 
 
-def _checkout_root(path):
+def _checkout_root(path: str) -> str | None:
     """The nearest ancestor of `path` holding a `.git` (a file in a worktree), or None."""
     current = os.path.abspath(path)
     while True:
@@ -201,7 +204,7 @@ def _checkout_root(path):
         current = parent
 
 
-def named_paths(command, cwd):
+def named_paths(command: str, cwd: str) -> Iterator[tuple[str, str]]:
     """(checkout_root, relative_path) for every existing path the command names.
 
     A token that does not exist on disk is retried as its directory, which is what a glob
@@ -226,37 +229,37 @@ def named_paths(command, cwd):
             yield root, rel
 
 
-def written_targets(command, cwd):
+def written_targets(command: str, cwd: str) -> set[tuple[str, str]] | None:
     """Written (root, rel) pairs as `named_paths` resolves them; None under an interpreter."""
     if _INLINE_INTERPRETER.search(command):
         return None
     return set(named_paths(" ".join(written_paths(command)), cwd))
 
 
-def _rule_name(doc):
+def _rule_name(doc: str) -> str | None:
     """The file name of a `.claude/rules` doc, or None for a `CLAUDE.md`."""
     head, name = os.path.split(doc)
     return name if head == os.path.join(".claude", "rules") else None
 
 
-def _is_edit_rule(doc):
+def _is_edit_rule(doc: str) -> bool:
     """True for a `.claude/rules` file that governs editing rather than reading."""
     name = _rule_name(doc)
     return name is not None and name not in READ_RULES
 
 
-def _is_always_whole(doc):
+def _is_always_whole(doc: str) -> bool:
     return _rule_name(doc) in ALWAYS_WHOLE
 
 
-def _is_pointer_rule(doc):
+def _is_pointer_rule(doc: str) -> bool:
     return _rule_name(doc) in POINTER_RULES
 
 
 # ── which docs the harness would have loaded for them ────────────────────────────────
 
 
-def docs_for(root, rel):
+def docs_for(root: str, rel: str) -> list[str]:
     """Repo-relative docs the harness loads for `rel` under `root`, in a stable order.
 
     A `CLAUDE.md` in every ancestor directory strictly below the root (the root's own is a
@@ -289,7 +292,7 @@ def docs_for(root, rel):
 # ── once per session ─────────────────────────────────────────────────────────────────
 
 
-def context_key(session_id, agent_id=None):
+def context_key(session_id: str, agent_id: str | None = None) -> str:
     """The id that "once" is counted against: the session, or one subagent inside it.
 
     A subagent's payload carries its parent's `session_id` plus its own `agent_id`, and its
@@ -300,7 +303,7 @@ def context_key(session_id, agent_id=None):
     return f"{session_id}-agent-{agent_id}" if agent_id else session_id
 
 
-def _state_path(session_id):
+def _state_path(session_id: str) -> str:
     return session_state_path("nested-docs", session_id)
 
 
@@ -313,12 +316,14 @@ class SessionState(NamedTuple):
         preambled: whether the full `_PREAMBLE` has been sent.
     """
 
-    docs: set
+    docs: set[str]
     spent: int = 0
     preambled: bool = False
 
 
-def injected_this_session(session_id, now=None):
+def injected_this_session(
+    session_id: str, now: float | None = None
+) -> SessionState | None:
     """This session's `SessionState`, or None when no state file younger than the TTL exists.
 
     The first line is `<stamp> <spent> <preambled>`. A file holding only the stamp predates
@@ -338,7 +343,7 @@ def injected_this_session(session_id, now=None):
     return None
 
 
-def inherited_state(transcript_path, agent_id=None):
+def inherited_state(transcript_path: str, agent_id: str | None = None) -> SessionState:
     """The `SessionState` that the context's transcript shows this hook already gave it.
 
     A fork inherits its parent's injections, and a resumed session its earlier id's, under a
@@ -356,7 +361,7 @@ def inherited_state(transcript_path, agent_id=None):
     return SessionState(docs, spent, bool(texts))
 
 
-def remember(session_id, state, now=None):
+def remember(session_id: str, state: SessionState, now: float | None = None) -> None:
     now = time.time() if now is None else now
     first = f"{now} {state.spent} {int(state.preambled)}"
     try:
@@ -367,7 +372,12 @@ def remember(session_id, state, now=None):
         pass
 
 
-def loaded_by_harness(session_id, doc, log_path=None, agent_id=None):
+def loaded_by_harness(
+    session_id: str,
+    doc: str,
+    log_path: str | None = None,
+    agent_id: str | None = None,
+) -> bool:
     """True if `instructions.log` already holds a row for this session naming `doc`.
 
     The harness loads a doc itself when Read/Edit/Write touched the role earlier in the
@@ -406,11 +416,11 @@ def loaded_by_harness(session_id, doc, log_path=None, agent_id=None):
 # ── the payload ──────────────────────────────────────────────────────────────────────
 
 
-def _outline(lines):
+def _outline(lines: list[str]) -> list[str]:
     return [line.rstrip() for line in lines if line.startswith("#")]
 
 
-def _head_lines(lines, max_chars, max_lines):
+def _head_lines(lines: list[str], max_chars: int, max_lines: int) -> int:
     """How many leading lines of `lines` fit the budget, cut at a heading where one is near.
 
     A cut mid-section hands the model half a rule, so the count rolls back to the last
@@ -436,7 +446,7 @@ _HEAD_NOTICE_MARK = "so this is its head."
 _MIN_HEAD_LINES = 20
 
 
-def _notice(doc, text, header):
+def _notice(doc: str, text: str, header: str) -> str:
     """The head's first line: the doc's size against the budget `_fits_inline` leaves it.
 
     That budget is the payload less the preamble and this doc's header, not `INLINE_MAX_CHARS`,
@@ -462,7 +472,7 @@ _POINTER_NOTICE_MARK = "so this is its pointer."
 _POINTER_FORM = "pointer"
 
 
-def _form(block):
+def _form(block: str) -> str | None:
     """`head`, `outline`, `pointer` or None for a whole doc, read from the block's notice line.
 
     Only the second line counts: a doc delivered whole may quote a notice in its body.
@@ -477,7 +487,7 @@ def _form(block):
     return None
 
 
-def _pointer_block(doc, header):
+def _pointer_block(doc: str, header: str) -> str:
     """An editing rule on a read, as one line naming it."""
     notice = (
         f"This rule governs writes and this command only reads, {_POINTER_NOTICE_MARK} "
@@ -486,7 +496,7 @@ def _pointer_block(doc, header):
     return f"{header}\n{notice}\n"
 
 
-def _outline_block(doc, text, header):
+def _outline_block(doc: str, text: str, header: str) -> str:
     """A doc the session budget cannot pay for, as its headings and a read pointer."""
     notice = (
         f"This session has spent the {SESSION_BUDGET_BYTES:,} bytes this hook inlines, "
@@ -496,13 +506,17 @@ def _outline_block(doc, text, header):
     return f"{header}\n{notice}\n" + "".join(f"  {h}\n" for h in headings)
 
 
-def _head_overhead(doc, text, header, trailer):
+def _head_overhead(
+    doc: str, text: str, header: str, trailer: list[str]
+) -> tuple[int, int]:
     """(chars, lines) a head block spends on everything but its head text."""
     fixed = len(header) + len(_notice(doc, text, header)) + len(_CUT_LINE) + 8
     return fixed + sum(len(h) + 3 for h in trailer), len(trailer) + 4
 
 
-def _head_block(doc, text, header, budget_chars, budget_lines):
+def _head_block(
+    doc: str, text: str, header: str, budget_chars: int, budget_lines: int
+) -> str | None:
     """A doc over the budget as its head plus the headings its head cut off, or None.
 
     None means the budget left by earlier docs in this command buys less head than
@@ -527,12 +541,12 @@ def _head_block(doc, text, header, budget_chars, budget_lines):
     return block
 
 
-def _read(root, doc):
+def _read(root: str, doc: str) -> str:
     with open(os.path.join(root, doc), encoding="utf-8", errors="replace") as fh:
         return fh.read()
 
 
-def _margins(text, header):
+def _margins(text: str, header: str) -> tuple[int, int]:
     """The (chars, newlines) `text`'s whole-doc block leaves of the payload after the preamble."""
     return inline_margins(
         text,
@@ -542,7 +556,7 @@ def _margins(text, header):
     )
 
 
-def _fits_inline(text, header):
+def _fits_inline(text: str, header: str) -> bool:
     """True when `render`'s whole-doc block fits the payload after the preamble.
 
     A doc between that and `INLINE_MAX_CHARS` fits no command and is deferred forever.
@@ -551,7 +565,7 @@ def _fits_inline(text, header):
     return chars_left >= 0 and lines_left >= 0
 
 
-def head_floor(root, doc, trigger):
+def head_floor(root: str, doc: str, trigger: str) -> tuple[int, int] | None:
     """The smallest (chars, lines) budget `render` injects `doc` as a head for.
 
     Returns None for a doc that `render` inlines whole instead. The first pass of
@@ -566,7 +580,9 @@ def head_floor(root, doc, trigger):
     return chars + MIN_HEAD_CHARS, lines + _MIN_HEAD_LINES
 
 
-def render(root, doc, trigger, budget_chars, budget_lines):
+def render(
+    root: str, doc: str, trigger: str, budget_chars: int, budget_lines: int
+) -> str | None:
     """One doc's block, or None when the doc should wait for a later command.
 
     A doc that fits the hook budget on its own is inlined, or returns None when earlier
@@ -591,8 +607,13 @@ def render(root, doc, trigger, budget_chars, budget_lines):
 
 
 def build_context(
-    command, cwd, session_id, log_path=None, agent_id=None, transcript_path=""
-):
+    command: str,
+    cwd: str,
+    session_id: str,
+    log_path: str | None = None,
+    agent_id: str | None = None,
+    transcript_path: str = "",
+) -> tuple[str, list[tuple[str, str, str]]]:
     """(context_text, [(doc, trigger, block)]) for this command, or ("", []) when nothing is new.
 
     Docs that fit whole are rendered before any doc injected as its head, in the order
@@ -692,7 +713,7 @@ def build_context(
     return preamble + "\n".join(blocks), chosen
 
 
-def context(call: BashCall):
+def context(call: BashCall) -> str | None:
     """The docs `build_context` chooses for this call, as injectable text, or None.
 
     Records each chosen doc in `instructions.log` as it goes, which is the side effect that
@@ -727,7 +748,7 @@ def context(call: BashCall):
     return text
 
 
-def main():
+def main() -> int:
     """Read the hook payload from stdin and inject the docs `context` chooses."""
     event = read_payload()
     call = event.bash() if event else None
@@ -750,6 +771,8 @@ if __name__ == "__main__":
             root = args[args.index("--root") + 1]
         else:
             root = _checkout_root(os.path.dirname(os.path.abspath(__file__)))
+        if root is None:
+            sys.exit("--report: not inside a git checkout; pass --root DIR")
         print_report(root, INLINE_MAX_CHARS, INLINE_MAX_LINES, _PREAMBLE)
         sys.exit(0)
     try:

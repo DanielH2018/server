@@ -28,6 +28,7 @@ Usage::
 import json
 import math
 import sys
+from collections.abc import Callable
 from pathlib import Path as _Path
 
 from diagnostics.probe_lib import core
@@ -40,6 +41,7 @@ from diagnostics.probe_lib.usage import (
 )
 from lib.cli_help import ArgumentParser
 from lib.docs_provenance import finish_generator
+from lib.json_types import JsonObject
 from lib.repo_paths import REPO
 
 SOURCE = "scripts/docs/reference/critical_memory.py"
@@ -56,7 +58,7 @@ MUST_RECORD = frozenset(
 )
 
 
-def p95_table(series) -> dict[str, int]:
+def p95_table(series: list[JsonObject]) -> dict[str, int]:
     """`{"namespace/workload/container": p95 MiB}` from `CRITICAL_P95_QUERY`'s result. Pure.
 
     Raises:
@@ -103,7 +105,10 @@ def read_table(path: _Path = TABLE) -> dict[str, int]:
     return json.loads(path.read_text())["p95_mib"]
 
 
-def main(argv: list[str] | None = None, query=prom_query) -> int:
+def main(
+    argv: list[str] | None = None,
+    query: Callable[[str], list[JsonObject]] = prom_query,
+) -> int:
     """Write the table to `--out`; 1 when a container drifted, 0 otherwise.
 
     `query` returns an instant query's result list.

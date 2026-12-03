@@ -19,6 +19,7 @@ every unrelated PR red on the day the kit crossed the limit.
 import argparse
 import datetime as dt
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 
 
@@ -116,7 +117,9 @@ def build_parser() -> ArgumentParser:
     return p
 
 
-def main(argv=None, stamp: Path = STAMP, today: dt.date | None = None) -> int:
+def main(
+    argv: Sequence[str] | None = None, stamp: Path = STAMP, today: dt.date | None = None
+) -> int:
     args = build_parser().parse_args(argv)
     today = today or dt.datetime.now(dt.UTC).date()
     if args.cmd == "record":

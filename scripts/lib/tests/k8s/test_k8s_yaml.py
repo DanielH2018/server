@@ -15,10 +15,11 @@ Run: uv run pytest scripts/lib/tests/k8s/test_k8s_yaml.py
 """
 
 from lib.guard_jinja_env import make_env, register_ansible_filters
+
 from lib.k8s_yaml import (
     find_claim_name_refs,
     find_pvc_names,
-    make_lookup,
+    install_lookup,
     parse_docs,
     yaml_error,
 )
@@ -172,7 +173,7 @@ spec:
 
 def _guard_lookup(expression: str) -> str:
     env = register_ansible_filters(make_env())
-    env.globals["lookup"] = make_lookup({})
+    install_lookup(env, {})
     return env.from_string(expression).render()
 
 

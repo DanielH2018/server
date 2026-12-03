@@ -17,10 +17,11 @@ from collections.abc import Sequence
 from pathlib import Path as _Path
 
 from lib import yaml_fast
+from lib.json_types import JsonValue
 from lib.repo_paths import REPO
 
 
-def module_constant(path: _Path, name: str):
+def module_constant(path: _Path, name: str) -> JsonValue:
     """The literal a module assigns to `name` at top level, without importing the module."""
     tree = ast.parse(path.read_text())
     for node in tree.body:

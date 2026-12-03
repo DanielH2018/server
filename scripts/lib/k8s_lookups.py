@@ -19,7 +19,7 @@ def cross_role_files(text: str) -> list[str]:
     return [f"k8s/roles/{role}/{path}" for path, role in _CROSS_ROLE_FILE.findall(text)]
 
 
-def k8s_lookup_map(repo_root) -> dict[str, set[str]]:
+def k8s_lookup_map(repo_root: Path | str) -> dict[str, set[str]]:
     """Every k8s file another role `lookup()`s, from `roles/`, mapped to the roles reading it.
 
     A role reading its own file is left out.
