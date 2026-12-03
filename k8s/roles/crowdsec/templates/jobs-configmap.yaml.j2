@@ -2,6 +2,10 @@
   The crowdsec-jobs sidecar's code: the scheduler, its four jobs and kubectl's kubeconfig.
   Python puts the scheduler's own directory on sys.path, so the files sit flat at the mount.
 
+  The second ConfigMap, crowdsec-jobs-lib, carries the check exporter from scripts/lib/, which
+  the sidecar's projected volume mounts at lib/check_exporter.py, so the scheduler imports it
+  as `from lib import check_exporter`, as a checkout does.
+
   The crowdsec-home-ips CronJob mounts two keys of it too (home-ips-cronjob.yaml.j2): its
   module, home_ips_discover.py, and flux_job_connect.py from the renderer's job files, which that module
   imports for every connection it opens.
@@ -44,8 +48,6 @@ data:
 {{ lookup('file', role_file('files/crowdsec_jobs.py')) | indent(4, true) }}
   remote_allowlist.py: |
 {{ lookup('file', role_file('files/remote_allowlist.py')) | indent(4, true) }}
-  jobs_metrics.py: |
-{{ lookup('file', role_file('files/jobs_metrics.py')) | indent(4, true) }}
   appsec_verify.py: |
 {{ lookup('file', role_file('files/appsec_verify.py')) | indent(4, true) }}
   bouncer_prune.py: |
@@ -56,3 +58,12 @@ data:
 {{ lookup('file', role_file('files/home_ips_discover.py')) | indent(4, true) }}
   flux_job_connect.py: |
 {{ lookup('file', repo_file('scripts/renderer/job_files/flux_job_connect.py')) | indent(4, true) }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: crowdsec-jobs-lib
+  namespace: {{ k8s_namespace }}
+data:
+  check_exporter.py: |
+{{ lookup('file', repo_file('scripts/lib/check_exporter.py')) | indent(4, true) }}
