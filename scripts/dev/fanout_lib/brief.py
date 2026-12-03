@@ -405,7 +405,8 @@ An earlier launch of this batch opened {pr.url} and did not finish it. Your bran
 PR's head, and it tracks `origin/{branch}`. Finish that PR: read its diff, its comments and its
 checks (`gh pr view {number} --comments`, `gh pr checks {number}`), bring the branch up to
 `{target.base}` with `git merge {target.base}`, and fix what fails. Push with a plain
-`git push` and never force-push. Do not open another PR: wherever this brief says
+`git push` and never force-push, except where the review pipeline's conflict phase asks for
+`--force-with-lease` after its rebase. Do not open another PR: wherever this brief says
 `gh pr create`, push to this branch instead, and end with this PR's URL.
 {undraft}
 Checks that failed on its head at launch:
