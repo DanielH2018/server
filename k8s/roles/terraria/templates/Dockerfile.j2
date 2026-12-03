@@ -33,7 +33,7 @@
 # crashes the server loop on 1.4.5.7 and which 1.4.5.6 takes without incident. It stays
 # an option rather than the fix because 1.4.5.7 has already saved this world, and a 1.4.5.6
 # server may refuse or damage a world it wrote.
-FROM beardedio/terraria:vanilla-latest@sha256:a9ac6cc8e5869bb98677ffcaa0bd8f8dfce5dbf13184ccc73a9c2b164875dd9c
+FROM beardedio/terraria:vanilla-latest@sha256:f050aa39a4abc3ed19f3822a558b7d320b66b61de2273371bf27ec4045d2714f
 
 # /root is the hardcoded HOME (kept 0700); /vanilla is the WORKDIR the error log is written into.
 RUN chown -R 1000:1000 /root /vanilla
