@@ -107,7 +107,9 @@ the hold; that stays the operator's decision.
 - `docs/claude/claude-shell-permissions.md` has the full tables.
 
 Plain `kubectl` runs as a **read-only ServiceAccount**, and `sudo` and `kubectl delete` are
-denied. **`promote` and Flux are the only write path to the cluster's workloads.** To read
+denied. **`promote` and Flux are the only write path to the cluster's workloads,** except the
+restart broker (`hosts/components/claude-code/CLAUDE.md`) and the games panel's scale writes
+(`docs/adr/0033-game-server-replicas-are-runtime-state.md`), each under its own ruling. To read
 root-only host state on daniel-box or daniel-server, use `rootq`; a session has no other sudo.
 `scripts/diagnostics/probe.py` is the allow-listed diagnostics tool (`--list`), and
 `probe.py health <TAG>` is the k8s post-deploy gate.
