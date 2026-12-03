@@ -16,6 +16,7 @@ HELD = json.dumps(
             "result": [
                 _series("homelab_deploy_hold_active", "1"),
                 _series("homelab_deploy_hold_age_seconds", "7500"),
+                _series("homelab_deploy_unpromoted_age_seconds", "0"),
             ]
         }
     }
@@ -52,7 +53,7 @@ def test_one_read_answers_the_hold_from_prometheus_and_master_ci_from_gh_is_clea
     out = Out(HELD, RED)
     gates = GateReader(out, "https://prom")
     found = gates()
-    assert found["hold"] == {"active": True, "age_s": 7500}
+    assert found["hold"] == {"active": True, "age_s": 7500, "unpromoted_s": 0}
     assert found["master_ci"] == {
         "state": "red",
         "tone": "bad",

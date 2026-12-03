@@ -151,6 +151,7 @@ class App:
             self._landing_index,
             self._pr_titles,
             self._pr_title,
+            self.gates,
             now,
         )
 

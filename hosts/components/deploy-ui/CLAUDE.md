@@ -334,6 +334,31 @@ ruling as `needs_action`, and the page only filters on it
 - a landing that died, or whose liveness is unknown;
 - an open PR whose CI failed.
 
+An ended landing stops needing an action once its PR is out of reach of a fix or a re-run,
+whatever its last verdict said:
+
+- **Closed without merging.** The view asks GitHub how a flagged PR left the open list, with
+  one `gh pr view` per PR for the daemon's life and at most
+  `hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_change_view.py:LEFT_LOOKUPS` a read.
+- **Merged, its one open action was the promotion, and `prod` holds every green master
+  commit.** A landing that ended under a held promotion or a red master CI carries the
+  `next` action
+  `hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_changes.py:PROMOTION_WAIT`. A
+  later promotion deploys all of master, so that action is settled. The deploy-pipeline
+  exporter owns the fact as `homelab_deploy_unpromoted_age_seconds`, which the gate read
+  takes from Prometheus beside the hold
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_closed_pr_and_a_merged_one_prod_holds_need_nothing_is_clean`).
+  While `prod` lags, or the gauge cannot be read, the row keeps its flag
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_merged_pr_prod_does_not_hold_yet_still_needs_its_action_is_flagged`).
+- **Every other verdict of a merged PR keeps its flag** for the records' window, because a
+  promotion does not settle it: `unhealthy` is graded after the promotion
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_merged_pr_that_came_up_unhealthy_keeps_its_flag_though_prod_holds_it_is_flagged`),
+  and so are a secret to apply by hand, a host's updater that is not due and a host package
+  the builder has not published. Nothing the daemon can read cheaply says such a change is
+  healthy or applied, so the row shows its age until a later landing of the PR replaces it.
+- **Landed again.** The status read keeps a PR's newest record, so a later landing replaces
+  the verdict.
+
 With no such row the block reads `nothing needs you`. While the Changes read fails it says
 that what needs attention is unknown. An ended row carries its verdict's `tone` from
 `scripts/deploy_tools/land_lib/outcome.py:HINTS`, and *Changes* colours the verdict by it.

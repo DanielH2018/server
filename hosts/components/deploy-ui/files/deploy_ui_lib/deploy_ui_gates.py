@@ -19,7 +19,8 @@ from deploy_ui_lib.deploy_ui_reads import Unavailable
 CACHE_S = 60
 
 HOLD_QUERY = (
-    '{__name__=~"homelab_deploy_hold_(active|age_seconds)",job="deploy-pipeline"}'
+    '{__name__=~"homelab_deploy_(hold_active|hold_age_seconds|unpromoted_age_seconds)",'
+    'job="deploy-pipeline"}'
 )
 MASTER_CI = (
     "gh",
@@ -46,10 +47,14 @@ class Hold:
     Attributes:
         active: whether the variable reads anything but `none`.
         age_s: the seconds since it was last written while a hold stands, else 0.
+        unpromoted_s: the seconds since the oldest green master commit that `prod` does not
+            hold went green, 0 when `prod` holds them all, None when the exporter has no
+            reading.
     """
 
     active: bool
     age_s: int
+    unpromoted_s: int | None
 
     @classmethod
     def parse(cls, raw: str) -> "Hold":
@@ -68,6 +73,9 @@ class Hold:
         return cls(
             active=found["homelab_deploy_hold_active"] == 1,
             age_s=int(found.get("homelab_deploy_hold_age_seconds", 0)),
+            unpromoted_s=int(found["homelab_deploy_unpromoted_age_seconds"])
+            if "homelab_deploy_unpromoted_age_seconds" in found
+            else None,
         )
 
 
