@@ -65,8 +65,6 @@ DOCS_MENTIONS_RESOLVE = Census(
     must_find=frozenset({"CLAUDE.md"}),
     allow=MappingProxyType(
         {
-            "k8s/roles/node-exporter/files/iscsi-sessions.sh": _REPOINT
-            + "restarts node-exporter on every node.",
             "hosts/components/gh-quota/files/gh_quota_cli.py": _REPOINT
             + "rebuilds the daniel-box and daniel-server packages.",
             "hosts/components/gh-quota/files/gh_quota.py": _REPOINT
