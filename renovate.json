@@ -274,13 +274,15 @@
     },
     {
       "customType": "regex",
-      "description": "CI test-runner Python pin (`python-version:` in .github/actions/setup/action.yml, #3733), which helpers:pinGitHubActionDigests does not track. The literal is three-part (#2152) while `.python-version` stays two-part, and tests/repo/ci_workflows/test_python_version_consistency.py compares them on major.minor.",
+      "description": "CI test-runner Python pin (`python-version:` in .github/actions/setup/action.yml, #3733), which helpers:pinGitHubActionDigests does not track. The literal is three-part (#2152) while `.python-version` stays two-part, and tests/repo/ci_workflows/test_python_version_consistency.py compares them on major.minor. `host_python_version` in estate/vars.yml is the hosts' interpreter, held equal to the CI pin by the same test, so one branch moves both.",
       "managerFilePatterns": [
         "/(^|/)\\.github/workflows/[^/]+\\.yml$/",
-        "/(^|/)\\.github/actions/[^/]+/action\\.yml$/"
+        "/(^|/)\\.github/actions/[^/]+/action\\.yml$/",
+        "/^estate/vars\\.yml$/"
       ],
       "matchStrings": [
-        "python-version:\\s*\"(?<currentValue>[\\d.]+)\""
+        "python-version:\\s*\"(?<currentValue>[\\d.]+)\"",
+        "host_python_version:\\s*\"(?<currentValue>[\\d.]+)\""
       ],
       "depNameTemplate": "python",
       "datasourceTemplate": "python-version"
@@ -395,8 +397,21 @@
         "/(^|/)k8s/roles/vault-mcp/templates/Dockerfile\\.j2$/"
       ],
       "matchStrings": [
-        "(?<depName>[A-Za-z0-9._-]+)==(?<currentValue>[0-9][^\\s\"'\\\\]*)"
+        "(?<depName>[A-Za-z0-9._-]+)(?:\\[[A-Za-z0-9,._-]+\\])?==(?<currentValue>[0-9][^\\s\"'\\\\]*)"
       ],
+      "datasourceTemplate": "pypi"
+    },
+    {
+      "customType": "regex",
+      "description": "Airflow's core pin and its constraints URL in k8s/roles/airflow/templates/Dockerfile.j2. Both must equal the version in the `apache/airflow` base tag; the providers carry no pin of their own, because the constraints file pins them. One depName, so one branch moves both literals, and the airflow packageRule groups it with the base tag. ENFORCED: tests/services/apps/test_airflow_pins.py.",
+      "managerFilePatterns": [
+        "/(^|/)k8s/roles/airflow/templates/Dockerfile\\.j2$/"
+      ],
+      "matchStrings": [
+        "\"apache-airflow==(?<currentValue>\\d+\\.\\d+\\.\\d+)\"",
+        "constraints-(?<currentValue>\\d+\\.\\d+\\.\\d+)/"
+      ],
+      "depNameTemplate": "apache-airflow",
       "datasourceTemplate": "pypi"
     },
     {
@@ -780,6 +795,7 @@
         ".github/workflows/**",
         ".github/actions/**",
         ".python-version",
+        "estate/vars.yml",
         "k8s/roles/*/templates/Dockerfile*.j2",
         "k8s/roles/*/defaults/main.yml"
       ],
@@ -897,7 +913,7 @@
       "automerge": false
     },
     {
-      "description": "influxdb (scrutiny's TSDB) stays on the 2.x line, because it changes on-disk format across majors and the backup plane does not cover the DB. Major and minor are disabled, and patch bumps within 2.9 still flow.",
+      "description": "influxdb (scrutiny's TSDB) stays on the 2.x line, because it changes on-disk format across majors and the backup plane does not cover the DB. Major is disabled; minor bumps within 2.x keep the format and arrive through the manual rule below.",
       "matchDatasources": [
         "docker"
       ],
@@ -905,10 +921,29 @@
         "influxdb"
       ],
       "matchUpdateTypes": [
-        "major",
-        "minor"
+        "major"
       ],
       "enabled": false
+    },
+    {
+      "description": "influxdb minor bumps (2.9 to 2.10) as a manual PR: a person reads the release notes for a storage-engine change before landing, because scrutiny's DB has no backup to restore from. Scrutiny is a denied role, so the group carries the marker.",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "influxdb"
+      ],
+      "matchUpdateTypes": [
+        "minor"
+      ],
+      "groupName": "influxdb (manual — read the release notes for a storage-engine change; scrutiny's DB has no backup; k8s_autodeploy: false)",
+      "rebaseWhen": "conflicted",
+      "schedule": [
+        "before 6am on monday"
+      ],
+      "updateNotScheduled": false,
+      "groupSingleUpdates": true,
+      "automerge": false
     },
     {
       "description": "CrowdSec bouncer Traefik plugin, a WAF component whose bump needs a deliberate traefik redeploy that CI cannot prove loads. Own group, no automerge. The `k8s_autodeploy: false` in the groupName keeps the unattended renovate_agent off the PR, because traefik is a denied role (#1963).",
@@ -1174,9 +1209,10 @@
       "automerge": false
     },
     {
-      "description": "mcp stays on the 1.x line, because 2.0.0 removed mcp.server.fastmcp, which homelab-mcp's app.py and vault-mcp's vault_server.py import. Lift the cap together with a port of both to 2.x. tests/services/apps/test_homelab_mcp_pins.py asserts this rule and the pin agree (#2150).",
+      "description": "mcp stays on the 1.x line, because 2.0.0 removed mcp.server.fastmcp, which homelab-mcp's app.py and vault-mcp's vault_server.py import. Lift the cap together with a port of both to 2.x. tests/services/apps/test_homelab_mcp_pins.py asserts this rule and the pin agree (#2150). pep621 covers pyproject.toml's dev pin, which tests vault_server.py against the same 1.x line; without it Renovate raised mcp 2.x there (#10754). ENFORCED: the `mcp-` rows of scripts/tests/_renovate_rule_rows.py.",
       "matchManagers": [
-        "custom.regex"
+        "custom.regex",
+        "pep621"
       ],
       "matchDatasources": [
         "pypi"
@@ -1306,6 +1342,48 @@
       ],
       "updateNotScheduled": false,
       "rebaseWhen": "conflicted"
+    },
+    {
+      "description": "Read the `apache/airflow` base tag `slim-X.Y.Z-pythonA.B` as a version, so Renovate offers version bumps and not digest bumps alone; the python suffix is the compatibility, so it never changes the interpreter.",
+      "matchPackageNames": [
+        "apache/airflow"
+      ],
+      "versioning": "regex:^slim-(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)-python(?<compatibility>\\d+\\.\\d+)$"
+    },
+    {
+      "description": "Airflow's base tag, its `apache-airflow` pin and its constraints URL in ONE manual PR: the three must name one version, and a base bump runs `airflow db migrate` on the metadata database, which is why the role carries `k8s_autodeploy: false`. ENFORCED: tests/services/apps/test_airflow_pins.py.",
+      "matchPackageNames": [
+        "apache/airflow",
+        "apache-airflow"
+      ],
+      "matchFileNames": [
+        "k8s/roles/airflow/templates/Dockerfile.j2"
+      ],
+      "groupName": "airflow (manual — lockstep: the apache/airflow base tag, apache-airflow and the constraints URL; k8s_autodeploy: false)",
+      "rebaseWhen": "conflicted",
+      "schedule": [
+        "before 6am on monday"
+      ],
+      "updateNotScheduled": false,
+      "groupSingleUpdates": true,
+      "automerge": false
+    },
+    {
+      "description": "The traefik CRDs' vendored copy follows `traefik_crds_k8s_version`. A bump owes a refresh of the copy (`scripts/dev/vendor_manifest.py traefik-crds`), which `vendor_manifest.py --check` names until it is done; tests/k8s/edge/test_traefik_crds.py holds its minor to traefik's image. The `k8s_autodeploy: false` marker keeps the unattended agent off it, because traefik-crds is a denied role.",
+      "matchFileNames": [
+        "k8s/roles/traefik-crds/defaults/main.yml"
+      ],
+      "matchPackageNames": [
+        "traefik/traefik"
+      ],
+      "groupName": "traefik CRDs (manual — refresh the vendored copy: vendor_manifest.py traefik-crds; k8s_autodeploy: false)",
+      "rebaseWhen": "conflicted",
+      "schedule": [
+        "before 6am on monday"
+      ],
+      "updateNotScheduled": false,
+      "groupSingleUpdates": true,
+      "automerge": false
     },
     {
       "description": "jellyfin-ani-sync. NO automerge, and this rule's position is load-bearing: it must stay AFTER the two k8s-plane rules near the top of this array and before the pinDigests rule, because the minor/patch automerge rule already matches the pin and later rules win. The bump is a manual finish: the URL embeds the Jellyfin targetAbi, and the role requires raising jellyfin_k8s_image in the same change.",
@@ -1455,17 +1533,6 @@
         "typing-inspection"
       ],
       "automerge": false
-    },
-    {
-      "description": "No minor or major update for the OpenTelemetry collector. 0.166.0 turns on the exporter.prometheus.DisableResourceToTelemetryConversion gate, which rejects the `resource_to_telemetry_conversion` key in k8s/roles/observability/templates/collector.yaml.j2, so the DaemonSet crash-loops. Remove this rule in the PR that moves the exporter to `resource_constant_labels`.",
-      "matchPackageNames": [
-        "otel/opentelemetry-collector-contrib"
-      ],
-      "matchUpdateTypes": [
-        "major",
-        "minor"
-      ],
-      "enabled": false
     },
     {
       "description": "Turn `pinDigests` back on for the k8s-images and Pi Compose managers' container pins (#3281), because Renovate's regex custom manager ships `pinDigests: false`. groupSlug and group.commitMessageTopic are load-bearing: the built-in `pinDigest` config would put eight services on one branch. POSITION is load-bearing: this rule must stay LAST. It sets neither automerge nor groupName.",

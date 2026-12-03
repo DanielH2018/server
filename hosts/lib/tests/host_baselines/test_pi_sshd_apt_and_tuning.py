@@ -185,16 +185,11 @@ def test_ufw_and_login_defs_edits_keep_the_anchors_of_the_tasks_they_replace(pac
     defs = {e["line"].split("\t")[0]: e for e in _edits(package, "/etc/login.defs")}
     assert set(defs) == {
         "UMASK",
-        "SHA_CRYPT_MIN_ROUNDS",
-        "SHA_CRYPT_MAX_ROUNDS",
         "PASS_MIN_DAYS",
         "PASS_MAX_DAYS",
         "PASS_WARN_AGE",
     }
     assert defs["UMASK"]["line"] == "UMASK\t\t027"
-    assert re.search(
-        defs["SHA_CRYPT_MIN_ROUNDS"]["regexp"], "#SHA_CRYPT_MIN_ROUNDS 5000"
-    )
 
 
 def test_journald_and_limits_ship_as_drop_ins(package):

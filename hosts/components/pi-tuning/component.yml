@@ -113,14 +113,16 @@ lines:
   - {path: /etc/log2ram.conf, line: "COMP_ALG=lz4", regexp: '^#?COMP_ALG=', activate: reboot}
   # The anchor matches only the UTF-8 line, not `# en_US ISO-8859-1` or `# en_US.ISO-8859-15`.
   - {path: /etc/locale.gen, line: "en_US.UTF-8 UTF-8", regexp: '^#?\s*en_US\.UTF-8 UTF-8\s*$', activate: locale-gen}
-  # The hardware watchdog. All three load limits are declared: the daemon fills an unset one from
-  # max-load-1, 3/4 of it for 5 minutes and half for 15. A 15-minute limit of 12 reboots a host
-  # that is busy for half an hour, as it is during a kernel upgrade. The watchdog drop-in lets the
-  # restart finish.
+  # The hardware watchdog resets a hung kernel or a dead daemon; it runs no load test. A limit of 0
+  # disables a test, and all three are declared because the daemon derives an unset one from
+  # max-load-1. The line arm never removes a line, so a dropped declaration would leave its old
+  # limit in place. The watchdog drop-in lets the restart finish.
+  # DECIDED: no load test on daniel-pi (operator, 2026-12-03). Load here counts tasks blocked on
+  # the SD card, so an unattended upgrade passed every limit tried while the board still worked.
   - {path: /etc/watchdog.conf, line: "watchdog-device = /dev/watchdog", regexp: '^#?watchdog-device', activate: "try-restart:watchdog.service"}
-  - {path: /etc/watchdog.conf, line: "max-load-1 = 24", regexp: '^#?max-load-1\s*=', activate: "try-restart:watchdog.service"}
-  - {path: /etc/watchdog.conf, line: "max-load-5 = 24", regexp: '^#?max-load-5\s*=', activate: "try-restart:watchdog.service"}
-  - {path: /etc/watchdog.conf, line: "max-load-15 = 24", regexp: '^#?max-load-15\s*=', activate: "try-restart:watchdog.service"}
+  - {path: /etc/watchdog.conf, line: "max-load-1 = 0", regexp: '^#?max-load-1\s*=', activate: "try-restart:watchdog.service"}
+  - {path: /etc/watchdog.conf, line: "max-load-5 = 0", regexp: '^#?max-load-5\s*=', activate: "try-restart:watchdog.service"}
+  - {path: /etc/watchdog.conf, line: "max-load-15 = 0", regexp: '^#?max-load-15\s*=', activate: "try-restart:watchdog.service"}
   - {path: /etc/sysstat/sysstat, line: "HISTORY=2", regexp: '^#?HISTORY='}
   # acct keeps pacct, an uncompressed pacct.0 and N-1 gzipped generations. The packaged lines are
   # tab-indented, and a regexp that missed one would append its line after the stanza's `}`.

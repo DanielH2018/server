@@ -1,4 +1,4 @@
-"""daniel-pi's watchdog daemon: a restart leaves it running, and its load limits are the declared ones.
+"""daniel-pi's watchdog daemon: a restart leaves it running, and it runs no load test.
 
 The restart test starts, stops and kills two stand-in units in the systemd user manager, because only
 systemd's job queue decides what a restart does to the daemon. The leak guard lists it in
@@ -145,11 +145,10 @@ def load_limits(text: str) -> tuple[int, int, int]:
     return one, declared.get(5, one * 3 // 4), declared.get(15, one // 2)
 
 
-def test_no_longer_load_average_reboots_the_pi_below_the_one_minute_limit(package):
+def test_no_load_average_reboots_the_pi(package):
     text = LIVE_WATCHDOG_LOAD
     assert load_limits(text) == (24, 18, 12)
     for edit in package.lines:
         if edit["path"] == WATCHDOG_CONF:
             text = lines.with_line(text, edit)
-    one, five, fifteen = load_limits(text)
-    assert min(five, fifteen) >= one
+    assert load_limits(text) == (0, 0, 0)
