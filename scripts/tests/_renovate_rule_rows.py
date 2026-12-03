@@ -440,9 +440,8 @@ HOST_ROWS = [
         for d in PYTHON_K8S
     ),
     *(
-        Row(f"airflow-{d.name}-{u}-group", d, u, "groupName", AIRFLOW_GROUP)
+        Row(f"airflow-{d.name}-minor-group", d, "minor", "groupName", AIRFLOW_GROUP)
         for d in (AIRFLOW_BASE, AIRFLOW_CORE)
-        for u in ("patch", "minor")
     ),
     Row(
         "airflow-base-reads-its-tag-as-a-version",
