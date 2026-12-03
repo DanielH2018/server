@@ -5,7 +5,15 @@ import re
 from dataclasses import asdict
 
 from deploy_tools.land_lib import land_status
-from test_deploy_ui_page_js import PAGE, _inflight, _row, page_eval, pytestmark  # noqa: F401
+from test_deploy_ui_page_js import (  # noqa: F401
+    PAGE,
+    STAGES,
+    _change,
+    _inflight,
+    _row,
+    page_eval,
+    pytestmark,
+)
 
 
 def test_every_section_heading_sits_in_a_panel_is_clean():
@@ -109,3 +117,37 @@ def test_a_time_past_its_states_usual_length_is_coloured_is_clean():
     assert usual == "5m 00s" and unwatched == "2h 30m"
     assert 'class="warn-text" title="usually under 5m 00s">5m 01s' in late
     assert 'class="unavail"' in very_late
+
+
+def test_the_count_line_names_no_hidden_finished_row_while_a_filter_shows_them_is_flagged():
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Filtering and sorting the Changes table
+    rows = [
+        _change("5", "ended", 60) | {"key": "pr:5", "finished": True},
+        _change("6", "ended", 9) | {"key": "pr:6"},
+        _change("7", "review", 9) | {"key": "pr:7"},
+    ]
+    body = json.dumps({"changes": rows, "stages": STAGES})
+    plain, ended, both = page_eval(
+        f"[changes({body}), (setChg({{stages: ['ended']}}), changes({body})),"
+        f" (setChg({{finished: true}}), changes({body}))]"
+    )
+    assert "2 of 3 shown · 1 finished hidden" in plain and ">show</button>" in plain
+    for line in (ended, both):
+        assert "2 of 3 shown" in line and "finished" not in line.split("</p>")[0]
+
+
+def test_a_section_heading_folds_from_a_button_that_reports_its_state_is_clean():
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    body = PAGE.read_text().split("<body>")[1].split("<script>")[0]
+    folding = re.findall(r"<section id=\"sec-[^>]*><h2>(.*?)</h2>", body)
+    assert len(folding) == 4 and "<h2 onclick" not in PAGE.read_text()
+    assert all(
+        h.startswith('<button class="head" aria-expanded="true" onclick="toggleFold(')
+        for h in folding
+    )
+    need = json.dumps([{"pr": "7", "label": "ci-red", "needs_action": True}])
+    opened, folded = page_eval(
+        f"[attention({need}), (setFolds(['attention'], true), attention({need}))]"
+    )
+    assert '<button class="head" aria-expanded="true"' in opened
+    assert '<button class="head" aria-expanded="false"' in folded

@@ -301,9 +301,12 @@ no stage names draws no track
 (`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_a_queue_row_shows_how_far_through_the_stages_its_landing_is_is_clean`).
 A viewer can minimize each section, each queue row, each pipeline card, each *Changes* row,
 the gauges and the pipeline's lanes. A landing starts minimized: its queue row shows its PR and
-its state, and its pipeline card shows its PR, until the viewer expands it. A click on a
-section's heading folds the section to its heading, and the *Needs attention* block to its
-count. A queue row's last button folds the row to its PR and state, and
+its state, and its pipeline card shows its PR, until the viewer expands it. A section's
+heading holds a `button`, so a click, Enter or Space folds the section to its heading, and the
+*Needs attention* block to its count. The button's `aria-expanded` says whether the section is
+open
+(`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_a_section_heading_folds_from_a_button_that_reports_its_state_is_clean`).
+A queue row's last button folds the row to its PR and state, and
 `minimize all` in the table's header folds every row. The page keeps what is minimized in
 `localStorage` under `deploy-ui:folded`, per viewer, and forgets a row once its landing leaves
 the queue, and a *Changes* row once its change leaves the table. A queue row and its pipeline
@@ -504,7 +507,10 @@ selection:
 - A row whose landing ended and needs nothing more carries `finished`, and the table leaves
   it out until the count line's `show` control or a toggle on its own stage asks for it
   (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_finished_change_shows_only_when_asked_for_is_flagged`).
-  The count line says how many finished rows are hidden.
+  The count line names the finished rows that the other filters would show, and its control
+  shows or hides them. While a toggle on their own stage shows them, the control changes
+  nothing, so the line names no hidden row and carries no control
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_the_count_line_names_no_hidden_finished_row_while_a_filter_shows_them_is_flagged`).
 - The text box matches the PR number, the title and the batch id, ignoring case
   (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_text_filter_matches_pr_number_title_and_batch_id_is_clean`).
 - A click on the *change*, *stage* or *in state* header sorts by it, and a second click
