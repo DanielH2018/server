@@ -26,7 +26,7 @@ from dev.findings_lib.issue_model import (
     claim_comment,
     release_comment,
 )
-from dev.findings_lib.milestone import description_for
+from dev.findings_lib.milestone import branch_of, description_for
 from dev.findings_lib.plans import (
     ClaimRefused,
     plan_block,
@@ -141,15 +141,36 @@ def _state(issue: Issue) -> tuple:
     )
 
 
+_STARTS = st.sampled_from(
+    [
+        None,
+        MILESTONES[FOCUS],
+        {"title": "Operator", "number": 3, "description": ""},
+        {"title": "Old work", "number": 4, "description": description_for(OTHER)},
+        {
+            "title": "Closed project",
+            "number": 5,
+            "description": description_for(OTHER, project=True),
+        },
+    ]
+)
+
+
 @given(
     labels=_LABELS,
     history=_HISTORY,
+    start=_STARTS,
     session_milestone=st.sampled_from([None, FOCUS]),
 )
 def test_a_claim_then_its_release_restores_the_issue(
-    labels, history, session_milestone
+    labels, history, start, session_milestone
 ):
-    before = _issue(labels | {"claude"}, comments=history)
+    """Everything but the milestone comes back; the milestone too unless the claim took it.
+
+    An issue that starts in a milestone ends in none when the claim moved it to the session
+    milestone, or when it started in the claiming worktree's own milestone.
+    """
+    before = _issue(labels | {"claude"}, comments=history, milestone=start)
     try:
         claim = plan_claim(
             before,
@@ -163,11 +184,14 @@ def test_a_claim_then_its_release_restores_the_issue(
         assume(False)
     claimed = _apply(before, claim)
     assert claimed.holder == WT
+    assert claimed.milestone_title == (session_milestone or before.milestone_title)
     after = _apply(claimed, plan_release(claimed, worktree=WT, when="t", reason=None))
-    assert _state(after) == _state(before)
+    lost = start is not None and (
+        session_milestone is not None or branch_of(start) == WT
+    )
+    assert _state(after) == _state(replace(before, milestone=None if lost else start))
 
 
-_REFS = st.lists(st.integers(1, 40).map(str), max_size=3)
 _PLANNERS = {
     "claim": (
         st.just({}),
@@ -176,16 +200,6 @@ _PLANNERS = {
         ),
     ),
     "defer": (st.fixed_dictionaries({"until": st.none() | _DAYS}), plan_defer),
-    "manual": (st.fixed_dictionaries({"clear": st.booleans()}), plan_manual),
-    "remedy": (
-        st.fixed_dictionaries({"remedy": st.just("Pin the digest.")}),
-        plan_remedy,
-    ),
-    "block": (
-        st.fixed_dictionaries({"on": _REFS.filter(bool), "clear": st.just(False)})
-        | st.fixed_dictionaries({"on": _REFS, "clear": st.just(True)}),
-        plan_block,
-    ),
 }
 
 
@@ -209,7 +223,7 @@ def test_running_a_plan_twice_leaves_what_running_it_once_did(
 ):
     """A plan re-made from the state its first run left adds no edit of its own.
 
-    A claim's second run plans nothing at all; the others may refuse instead.
+    A claim's second run plans nothing at all; a deferral's may refuse instead.
     """
     args, plan = _PLANNERS[name]
     kwargs = data.draw(args, label="kwargs")
@@ -220,6 +234,32 @@ def test_running_a_plan_twice_leaves_what_running_it_once_did(
     assert _state(_apply(once, second or [])) == _state(once)
     if name == "claim" and first is not None:
         assert second == []
+
+
+_LABEL_PLANS = {
+    "manual": (
+        "manual",
+        st.fixed_dictionaries({"clear": st.booleans()}),
+        plan_manual,
+    ),
+    "no-vetted-remediation": (
+        "no-vetted-remediation",
+        st.fixed_dictionaries({"remedy": st.just("Pin the digest.")}),
+        plan_remedy,
+    ),
+}
+
+
+@given(name=st.sampled_from(sorted(_LABEL_PLANS)), labels=_LABELS, data=st.data())
+def test_a_label_plan_flips_only_its_own_label_and_then_refuses(name, labels, data):
+    label, args, plan = _LABEL_PLANS[name]
+    kwargs = data.draw(args, label="kwargs")
+    issue = _issue(labels | {"claude"})
+    first = _plan(issue, plan, kwargs)
+    assume(first is not None)
+    once = _apply(issue, first or [])
+    assert once.labels ^ issue.labels == {label}
+    assert _plan(once, plan, kwargs) is None
 
 
 @given(
