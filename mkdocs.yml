@@ -220,7 +220,7 @@ nav:
           - "ADR-0028 The cluster render supports a closed Jinja subset": adr/0028-the-renderer-supports-a-closed-jinja-subset.md
           - "ADR-0029 Each host is configured by its own package, and Ansible is gone": adr/0029-each-host-is-configured-by-its-own-package-not-ansible.md
           - "ADR-0030 The ansible/ tree is renamed for what it holds": adr/0030-the-ansible-tree-is-renamed-for-what-it-holds.md
-          - "ADR-0037 The renderer keeps Jinja after Ansible": adr/0037-the-renderer-keeps-jinja-after-ansible.md
+          - "ADR-0046 Python builders render the cluster manifests": adr/0046-python-builders-render-the-cluster-manifests.md
           - "ADR-0042 Each variable lives with what it describes": adr/0042-each-variable-lives-with-what-it-describes.md
       - CI and the Repo:
           - "ADR-0024 Code scanning is off": adr/0024-code-scanning-is-off.md
@@ -247,12 +247,14 @@ nav:
           - "ADR-0016 Code scanning stays on default setup (superseded)": adr/0016-code-scanning-stays-on-default-setup.md
           - "ADR-0017 The tree lock guards the tree (superseded)": adr/0017-the-tree-lock-guards-the-tree-not-the-cluster.md
           - "ADR-0018 The repository stays public, CI stays hosted (superseded)": adr/0018-the-repository-stays-public-and-ci-stays-hosted.md
+          - "ADR-0037 The renderer keeps Jinja after Ansible (superseded)": adr/0037-the-renderer-keeps-jinja-after-ansible.md
       # Each is the working-out behind a single ADR, so a reader arrives from the record.
       - Background:
           - Longhorn backup tiering (ADR-0007): adr/background/longhorn-backup-tiering.md
           - NetworkPolicy default-deny (ADR-0009): adr/background/networkpolicy-default-deny.md
           - NetworkPolicy — what each slice settled: adr/background/networkpolicy-slice-answers.md
           - Variable layout migration (ADR-0042): adr/background/variable-layout-migration.md
+          - Renderer options compared (ADR-0046): adr/background/renderer-options-comparison.md
           - Argo and Flux evaluation (ADR-0010): archive/gitops-argo-flux-evaluation.md
   - Deploy, Land and CI:
       - Deploying a change: deploy/deploying.md
