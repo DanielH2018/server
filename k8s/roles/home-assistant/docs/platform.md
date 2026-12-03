@@ -292,7 +292,10 @@ interactive. Rejected, and the reasons are worth keeping because the proposal re
   `stable` slot. To change them, use the Network page, or send `http/config/configure` with the
   whole config. HA stores it as `pending`, restarts, and reverts to `stable` after 5 minutes
   unless `http/config/promote` confirms it. When `cloudflare_ips` changes, update this list
-  the same way. No check compares the live list to `cloudflare_ips` ([#10807](https://github.com/DanielH2018/server/issues/10807)).
+  the same way. monitor-bridge's `ha_trusted_proxies` row reads the `stable` slot every cycle
+  and pages `HomeAssistantTrustedProxiesDrifted` when the list differs from the pod CIDR plus
+  `cloudflare_ips`, or when either flag is off. The command is admin-only, so
+  `monitor_bridge_ha_token` must belong to an admin user.
   - **Smart-plug entity_id renames (2026-06-25, NOT templated — survives deploy, NOT a Z2M re-pair).**
     The 3 room plugs paired with raw Z2M IEEE entity_ids (e.g. `switch.0xffffb40e06088788`); renamed
     in the **HA entity registry** to `switch.air_purifier` / `switch.airgradient_lamp` /
