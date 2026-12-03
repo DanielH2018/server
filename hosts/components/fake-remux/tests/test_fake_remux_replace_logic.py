@@ -416,7 +416,7 @@ def test_a_missing_sonarr_url_disables_the_reconcile_before_any_lookup(tmp_path)
     assert sh.reconcile_once(cfg) == (True, "disabled (no SONARR_URL)")
 
 
-class _AssertNoMutationSonarr:
+class _AssertNoMutationSonarr(sh.Sonarr):
     """Stands in for Sonarr in shadow mode: raises if any mutating endpoint is called."""
 
     def release_search(self, episode_id):
@@ -445,7 +445,7 @@ def test_shadow_mode_performs_zero_sonarr_mutations(tmp_path):
         "LEDGER_FILE": str(ledger_path),
         "FAKE_REMUX_POLICY": str(policy_path),
     }
-    sh.reconcile_once(cfg, sonarr=_AssertNoMutationSonarr())
+    sh.reconcile_once(cfg, sonarr=_AssertNoMutationSonarr("http://unused", "", 0))
     saved = json.loads(ledger_path.read_text())
     assert saved["13"]["state"] != "grabbed"  # never grabbed — shadow mutated nothing
 
@@ -496,17 +496,17 @@ def test_files_for_ledger_covers_grabbed_not_just_importing():
     }
     called = []
 
-    class _StubSonarr:
+    class _StubSonarr(sh.Sonarr):
         def episodefile_by_episode(self, series_id):
             called.append(series_id)
             return {"13": 9999} if series_id == 96 else {}
 
-    files = sh._files_for_ledger(_StubSonarr(), led)
+    files = sh._files_for_ledger(_StubSonarr("http://unused", "", 0), led)
     assert called == [96]  # grabbed series queried; detected series (97) is not
     assert files == {"13": 9999}
 
 
-class _AdoptSonarr:
+class _AdoptSonarr(sh.Sonarr):
     """Live-mode stub where episode 13 is already downloading — searching/grabbing it again would be
     the duplicate the idempotency guard prevents."""
 

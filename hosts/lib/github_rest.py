@@ -14,6 +14,7 @@ import functools
 import importlib.util
 import json
 import os
+import types
 import urllib.request
 from collections.abc import Callable, Mapping
 
@@ -65,7 +66,8 @@ def github_auth_headers(token: str | None) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
 
-def github_get(
+# TODO: https://github.com/DanielH2018/server/issues/10962 - return JsonValue once callers narrow.
+def github_get(  # noqa: ANN201
     path: str,
     token: str | None,
     *,
@@ -134,7 +136,7 @@ def count_github_call(method: str, path: str, token: str | None) -> None:
 
 
 @functools.cache
-def _gh_quota(module_path: str):
+def _gh_quota(module_path: str) -> types.ModuleType | None:
     spec = importlib.util.spec_from_file_location("gh_quota", module_path)
     if spec is None or spec.loader is None:
         return None

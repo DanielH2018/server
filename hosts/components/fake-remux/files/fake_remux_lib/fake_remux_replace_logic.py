@@ -7,46 +7,50 @@ exactly like fake_remux_logic.py is split from fake_remux_scan.py.
 import os
 import re
 import sys
+from collections.abc import Iterable, Mapping
+from typing import Any
 
 # files/ (the install dir on the host): fake_remux_lib's parent.
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from fake_remux_lib import fake_remux_logic as frl
-from fake_remux_lib.fake_remux_ledger import IN_FLIGHT, State, move
+from fake_remux_lib.fake_remux_ledger import IN_FLIGHT, Ledger, State, move
 
 _WRONG_MAP = re.compile(r"wasn.?t requested", re.I)
 _BLOCKED = re.compile(r"blocked till|is disabled|unavailable", re.I)
 
 
-def matches_any(text, needles) -> bool:
+def matches_any(text: str | None, needles: Iterable[object] | None) -> bool:
     t = (text or "").lower()
     return any(str(n).lower() in t for n in (needles or []))
 
 
-def _rejections(rel):
+def _rejections(rel: Mapping[str, Any]) -> list[str]:
     return [str(r) for r in (rel.get("rejections") or [])]
 
 
-def is_wrong_map(rel) -> bool:
+def is_wrong_map(rel: Mapping[str, Any]) -> bool:
     return any(_WRONG_MAP.search(r) for r in _rejections(rel))
 
 
-def is_blocked_indexer(rel) -> bool:
+def is_blocked_indexer(rel: Mapping[str, Any]) -> bool:
     return any(_BLOCKED.search(r) for r in _rejections(rel))
 
 
-def in_size_band(rel, policy) -> bool:
+def in_size_band(rel: Mapping[str, Any], policy: Mapping[str, Any]) -> bool:
     gb = (rel.get("size") or 0) / 1e9
     lo = float(policy.get("min_size_gb", 0))
     hi = float(policy.get("max_size_gb", 1e9))
     return gb == 0 or (lo <= gb <= hi)  # size 0 = unknown → pass
 
 
-def quality_rank(rel) -> int:
+def quality_rank(rel: Mapping[str, Any]) -> int:
     qw = rel.get("qualityWeight")
     return int(qw if qw is not None else (frl.Quality.of(rel).id or 0))
 
 
-def select_replacement(candidates, policy):
+def select_replacement(
+    candidates: Iterable[dict[str, Any]] | None, policy: Mapping[str, Any]
+) -> tuple[dict[str, Any] | None, str]:
     """Best grabbable candidate, or (None, reason).
 
     Rejects only what's decidable from the release metadata; authenticity ('actually the claimed
@@ -68,7 +72,7 @@ def select_replacement(candidates, policy):
     prefer_ix = policy.get("prefer_indexers", [])
     deprio = policy.get("depreference_codecs", [])
 
-    def key(rel):
+    def key(rel: Mapping[str, Any]) -> tuple[int, ...]:
         """Sort key ranking candidates best-first: tier, non-AV1, CF score, group, indexer, seeders."""
         title = rel.get("title", "")
         return (
@@ -83,7 +87,7 @@ def select_replacement(candidates, policy):
     return sorted(viable, key=key)[0], "selected"
 
 
-def is_authentic(probe, policy) -> bool:
+def is_authentic(probe: Mapping[str, Any], policy: Mapping[str, Any]) -> bool:
     """False iff a downloaded file betrays a mislabeled re-encode.
 
     That is: it claims a stream-copy tier (Remux) but its video stream is a consumer re-encode (a
@@ -104,7 +108,7 @@ def is_authentic(probe, policy) -> bool:
     return ev is None
 
 
-def plan_searches(ledger, policy):
+def plan_searches(ledger: Ledger, policy: Mapping[str, Any]) -> list[dict[str, Any]]:
     """Return up to searches_per_tick 'detected' entries to interactive-search this tick.
 
     Oldest first (deterministic), capped so no more than max_concurrent_replacements are in
@@ -130,7 +134,9 @@ def plan_searches(ledger, policy):
     ]
 
 
-def adopt_in_flight(ledger, queue_by_episode, now):
+def adopt_in_flight(
+    ledger: Ledger, queue_by_episode: Mapping[str, Mapping[str, Any]], now: float
+) -> tuple[Ledger, int]:
     """Idempotency guard against a duplicate grab.
 
     A 'detected' entry whose episode ALREADY has a live download in Sonarr's queue was grabbed on an
@@ -165,7 +171,7 @@ def adopt_in_flight(ledger, queue_by_episode, now):
     return out, adopted
 
 
-def prune_history(ledger, retention_days, now):
+def prune_history(ledger: Ledger, retention_days: int, now: float) -> Ledger:
     """Drop 'replaced' entries older than retention_days so the ledger doesn't grow without bound.
 
     'held' entries are kept — they still page until a human resolves them.
@@ -178,7 +184,16 @@ def prune_history(ledger, retention_days, now):
     }
 
 
-def _apply_verdict(out, ep, rec, item, probe, policy, now, actions):
+def _apply_verdict(
+    out: Ledger,
+    ep: str,
+    rec: Mapping[str, Any],
+    item: Mapping[str, Any] | None,
+    probe: Mapping[str, Any],
+    policy: Mapping[str, Any],
+    now: float,
+    actions: list[dict[str, Any]],
+) -> Ledger:
     """Shared verify-and-transition for a completed download.
 
     Authentic -> delete fake + import (-> importing). Else blocklist (if we still have the queue
@@ -224,7 +239,14 @@ def _apply_verdict(out, ep, rec, item, probe, policy, now, actions):
     )
 
 
-def advance(ledger, queue_by_episode, files_by_ep, probes, policy, now):
+def advance(
+    ledger: Ledger,
+    queue_by_episode: Mapping[str, Mapping[str, Any]],
+    files_by_ep: Mapping[str, int | None],
+    probes: Mapping[str, Mapping[str, Any]],
+    policy: Mapping[str, Any],
+    now: float,
+) -> tuple[Ledger, list[dict[str, Any]]]:
     """Advance grabbed→verifying→importing→replaced from observed reality.
 
     Pure: the shell has already grabbed, ffprobed completed downloads (into `probes`, keyed by

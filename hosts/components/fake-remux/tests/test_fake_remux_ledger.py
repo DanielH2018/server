@@ -65,7 +65,7 @@ def test_a_reconcile_on_an_unknown_state_fails_before_it_reaches_sonarr(tmp_path
         "FAKE_REMUX_POLICY": str(policy),
     }
     with pytest.raises(ValueError, match="ledger entry 13"):
-        shell.reconcile_once(cfg, sonarr=object())
+        shell.reconcile_once(cfg, sonarr=shell.Sonarr("http://unused", "", 0))
 
 
 @given(records, queues, probes, files)

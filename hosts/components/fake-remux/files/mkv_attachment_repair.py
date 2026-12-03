@@ -28,6 +28,7 @@ import pathlib
 import subprocess
 import sys
 import time
+from collections.abc import Mapping, Sequence
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mkv_attachment_logic as mal
@@ -71,7 +72,9 @@ def attachment_names(path: pathlib.Path, timeout: int) -> list[str]:
     return [n for n in out.splitlines() if n.strip()]
 
 
-def repair_file(path: pathlib.Path, renames, timeout: int) -> str | None:
+def repair_file(
+    path: pathlib.Path, renames: list[tuple[str, str]], timeout: int
+) -> str | None:
     """Rewrite the header, then re-probe. Returns None on success, else the failure reason.
 
     The re-probe is not ceremony: mkvpropedit exits 0 on a selector that matched nothing, so its
@@ -91,7 +94,9 @@ def repair_file(path: pathlib.Path, renames, timeout: int) -> str | None:
     return None
 
 
-def sweep(cfg, roots, apply_changes: bool):
+def sweep(
+    cfg: Mapping[str, str], roots: list[pathlib.Path], apply_changes: bool
+) -> tuple[bool, str]:
     """(ok, msg). Walks every root, repairs what ffmpeg would reject, reports the counts."""
     timeout = int(cfg.get("MKV_ATTACHMENT_TIMEOUT", cfg.get("HTTP_TIMEOUT", "60")))
     webhook = cfg.get("ARR_DISCORD_WEBHOOK_URL", "")
@@ -146,7 +151,7 @@ def sweep(cfg, roots, apply_changes: bool):
     return mal.verdict(scanned, repaired, failures)
 
 
-def main(argv=None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     """Parse args, sweep the configured (or given) paths, and write the state file.
 
     With `--dry-run`, sweeps and reports without renaming anything and writes no state file.

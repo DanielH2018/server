@@ -37,7 +37,7 @@ class Budget:
         cap: float,
         margin: float = PROJECTION_MARGIN,
         floor: float = WORST_RUN_USD,
-    ):
+    ) -> None:
         self.cap = cap
         self.margin = margin
         self.floor = floor
