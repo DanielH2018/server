@@ -163,6 +163,7 @@ manifests_extra_rollouts:
   - name: karakeep-time-tagger
   - name: karakeep-chrome
     restart_on: []
+    reason: chrome reads no role-rendered config or Secret, and a restart drops any crawl in flight
 
 render_secrets:
   # A fresh value on either reads as everyone logged out or broken search, not a config error.
