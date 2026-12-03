@@ -9,6 +9,7 @@ Run: uv run pytest scripts/dev/tests/fanout_status/test_fanout_operator_waits.py
 import json
 import re
 import subprocess
+from dataclasses import replace
 
 from _fanout_fakes import fake_tools
 from _findings_fakes import operator_comment
@@ -42,8 +43,9 @@ def _issue_json(number, *labels, claimed=False):
     }
 
 
-def _issue(number, *labels, claimed=False):
-    return parse_issue(_issue_json(number, *labels, claimed=claimed))
+def _issue(number, *labels, claimed=False, not_before=None):
+    issue = parse_issue(_issue_json(number, *labels, claimed=claimed))
+    return replace(issue, fields={"Not Before": not_before} if not_before else {})
 
 
 def _no_issues():
@@ -176,10 +178,10 @@ def test_each_issue_lands_in_one_state_and_manual_wins():
     issues = [
         _issue(1),
         _issue(2, claimed=True),
-        _issue(3, "not-before:2026-10-20"),
-        _issue(4, "not-before:2026-10-17"),
+        _issue(3, not_before="2026-10-20"),
+        _issue(4, not_before="2026-10-17"),
         _issue(5, "manual", claimed=True),
-        _issue(6, "manual", "not-before:2026-10-20"),
+        _issue(6, "manual", not_before="2026-10-20"),
         parse_issue(
             {
                 **_issue_json(7, claimed=True),

@@ -15,7 +15,6 @@ from dev.findings_lib.issue_model import (
     LABELS,
     NO_REOPEN,
     NOT_PLANNED_PREFIX,
-    NOT_BEFORE_PREFIX,
     PR_REPO,
     _REOBSERVED,
     Blocker,
@@ -43,9 +42,7 @@ def plan_defer(issue: Issue, *, until: date | None) -> list[list[str]]:
     """Plans the gh argv that records setting, moving or clearing ``issue``'s not-before date.
 
     The date itself is the Not Before issue field, which the caller sets with
-    `gh_calls.set_fields`. This plans the comment the thread reads later, and removes every
-    `not-before:` label still on the issue: `not_before` takes the latest of the field and
-    the labels, so a label left behind would outlive a move to an earlier date or a clear.
+    `gh_calls.set_fields`. This plans the comment the thread reads later.
 
     Args:
         until: the first day the issue may be offered again, or None to clear the deferral.
@@ -58,13 +55,10 @@ def plan_defer(issue: Issue, *, until: date | None) -> list[list[str]]:
     if until is None and issue.not_before is None:
         raise ClaimRefused("not deferred — no Not Before date to clear")
     n = str(issue.number)
-    stale = sorted(x for x in issue.labels if x.startswith(NOT_BEFORE_PREFIX))
-    plans = [["issue", "edit", n, *_flat("--remove-label", stale)]] if stale else []
     note = (
         "Deferral cleared." if until is None else f"Deferred until {until.isoformat()}."
     )
-    plans.append(["issue", "comment", n, "--body", note])
-    return plans
+    return [["issue", "comment", n, "--body", note]]
 
 
 def plan_block(issue: Issue, *, on: list[str], clear: bool) -> list[list[str]]:
@@ -141,8 +135,8 @@ def plan_release_held(
 def plan_manual(issue: Issue, *, clear: bool) -> list[list[str]]:
     """Plans the gh argv that reserves ``issue`` for the operator, or hands it back.
 
-    `next` withholds a `manual` issue and `claim` refuses one. Unlike `not-before:`, nothing
-    expires it, so `--clear` is the only way back. The comment records the change in the
+    `next` withholds a `manual` issue and `claim` refuses one. Unlike a Not Before date,
+    nothing expires it, so `--clear` is the only way back. The comment records the change in the
     thread, as `plan_defer`'s does. Releasing a claim the issue already carries is the
     caller's job (`plan_release_held`), since `reap` skips `manual` issues.
 
@@ -207,10 +201,6 @@ def plan_remedy(issue: Issue, remedy: str) -> list[list[str]]:
     ]
     # Comment first: once the label is gone a rerun refuses, so a failed comment would be lost.
     return [*comment, edit]
-
-
-def _flat(flag: str, values: list[str]) -> list[str]:
-    return [arg for v in values for arg in (flag, v)]
 
 
 def plan_touch(issue: Issue, source: str) -> list[list[str]]:

@@ -14,11 +14,8 @@ from hypothesis import assume, given
 from hypothesis import strategies as st
 
 from dev.findings_lib.issue_model import (
-    KINDS,
     LABELS,
-    NOT_BEFORE_PREFIX,
     PR_REPO,
-    SEVERITIES,
     Blocker,
     Comment,
     Issue,
@@ -31,10 +28,12 @@ from dev.findings_lib.plans import (
     ClaimRefused,
     plan_block,
     plan_claim,
+    plan_close,
     plan_defer,
     plan_manual,
     plan_release,
     plan_remedy,
+    plan_sync_labels,
 )
 
 WT = "worktree-a"
@@ -45,14 +44,7 @@ FOCUS = "Focus"
 MILESTONES = {FOCUS: {"title": FOCUS, "number": 7, "description": description_for(WT)}}
 
 _DAYS = st.integers(-5, 5).map(lambda d: TODAY + timedelta(days=d))
-_KNOWN = st.sampled_from(
-    [
-        *LABELS,
-        *(f"severity/{s}" for s in SEVERITIES),
-        *(f"kind/{k}" for k in KINDS),
-    ]
-)
-_LABEL = _KNOWN | _DAYS.map(lambda d: NOT_BEFORE_PREFIX + d.isoformat()) | st.text()
+_LABEL = st.sampled_from(sorted(LABELS)) | st.text()
 _LABELS = st.frozensets(_LABEL, max_size=6)
 _HISTORY = st.sampled_from(
     [(), (claim_comment(OTHER, None, "t"), release_comment(OTHER, "t", None))]
@@ -276,3 +268,43 @@ def test_clearing_the_blockers_a_block_added_restores_the_blocked_by_state(
     assert {f"#{n}" for n in on} <= set(blocked.open_blockers)
     after = _apply(blocked, plan_block(blocked, on=refs, clear=True))
     assert frozenset(after.blockers) == frozenset(before.blockers)
+
+
+# The label families the issue fields, the issue type and the re-observation count replaced.
+_RETIRED_PREFIXES = ("domain/", "severity/", "kind/", "not-before:")
+
+
+def _retired(name: str) -> bool:
+    return name == "escalated" or name.startswith(_RETIRED_PREFIXES)
+
+
+def _added_labels(plans: list[list[str]]) -> set[str]:
+    return {
+        argv[i + 1]
+        for argv in plans
+        for i, flag in enumerate(argv[:-1])
+        if flag in ("--label", "--add-label")
+    }
+
+
+def test_labels_names_no_retired_label():
+    """`sync-labels` and `open` create every `LABELS` key, so one listed here comes back."""
+    assert _retired("escalated") and _retired("domain/cicd") and not _retired("manual")
+    assert sorted(n for n in LABELS if _retired(n)) == []
+    assert not [n for n in _added_labels(plan_sync_labels(set())) if _retired(n)]
+
+
+_ADDING_PLANS = {
+    **{name: (args, plan) for name, (_, args, plan) in _LABEL_PLANS.items()},
+    "close": (
+        st.fixed_dictionaries({"outcome": st.sampled_from(["refuted", "accepted"])}),
+        lambda issue, outcome: plan_close(issue.number, outcome=outcome, reason="why"),
+    ),
+}
+
+
+@given(name=st.sampled_from(sorted(_ADDING_PLANS)), labels=_LABELS, data=st.data())
+def test_no_plan_adds_a_retired_label(name, labels, data):
+    args, plan = _ADDING_PLANS[name]
+    plans = _plan(_issue(labels | {"claude"}), plan, data.draw(args, label="kwargs"))
+    assert not [n for n in _added_labels(plans or []) if _retired(n)]
