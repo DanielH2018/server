@@ -9,13 +9,14 @@ The load-bearing one: HA's `round` (forgiving_round) uses Python's banker's roun
 (round-half-to-EVEN) and returns an int at precision 0. Jinja's STOCK `round` rounds half away
 from zero and returns a float. fan.jinja's level math lands on .5 midpoints by design, so this
 difference would silently corrupt the tests if we used a bare Jinja2 env. Like HA, a bare
-`round`, `float` or `int` on a non-number raises; only a call with `default=` survives one.
-Pinned by test_ha_round_semantics.py.
+`round`, `float` or `int` on a non-number, or a bare `bool` on a non-boolean, raises; only a
+call with `default=` survives one. Pinned by test_ha_round_semantics.py.
 """
 
 import json
 import math
 from functools import lru_cache
+from numbers import Number
 from pathlib import Path
 from typing import Any
 
@@ -61,20 +62,23 @@ def _forgiving_round(value, precision=0, method="common", default=_SENTINEL):
 
 
 _TRUE = {"true", "yes", "on", "enable", "1"}
-_FALSE = {"false", "no", "off", "disable", "0", "none", ""}
+_FALSE = {"false", "no", "off", "disable", "0"}
 
 
 def _forgiving_bool(value, default=_SENTINEL):
     if isinstance(value, bool):
         return value
-    if value is None:
-        return False
-    s = str(value).strip().lower()
-    if s in _TRUE:
-        return True
-    if s in _FALSE:
-        return False
-    return bool(value) if default is _SENTINEL else default
+    if isinstance(value, Number):
+        return value != 0
+    if isinstance(value, str):
+        s = value.strip().lower()
+        if s in _TRUE:
+            return True
+        if s in _FALSE:
+            return False
+    if default is _SENTINEL:
+        raise ValueError(f"bool got invalid input '{value}'")
+    return default
 
 
 @lru_cache(maxsize=None)

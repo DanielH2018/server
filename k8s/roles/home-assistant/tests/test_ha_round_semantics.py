@@ -1,9 +1,11 @@
 """Pin HA's banker's-rounding semantics so the Jinja harness can never silently drift from
 Home Assistant's forgiving_round (which fan.jinja's .5-midpoint level math depends on), and
-pin that a bare float, int or round raises on a non-number as HA's forgiving filters do."""
+pin that a bare float, int or round raises on a non-number, and a bare bool on a non-boolean,
+as HA's forgiving filters do."""
 
 import pytest
 from jinja_harness import (
+    _forgiving_bool,
     _forgiving_float,
     _forgiving_int,
     _forgiving_round,
@@ -52,3 +54,16 @@ def test_a_bare_int_in_a_template_raises_on_an_unavailable_state():
 
 def test_int_truncates_a_decimal_string_like_ha():
     assert _forgiving_int("42.7") == 42
+
+
+@pytest.mark.parametrize("value", ["unavailable", "none", "", None])
+def test_bare_bool_raises_on_a_non_boolean(value):
+    with pytest.raises(ValueError, match="bool got invalid input"):
+        _forgiving_bool(value)
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"), [("on", True), (" OFF ", False), (2, True), (0.0, False)]
+)
+def test_bool_accepts_what_ha_cv_boolean_accepts(value, expected):
+    assert _forgiving_bool(value) is expected
