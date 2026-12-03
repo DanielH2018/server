@@ -14,7 +14,7 @@ full literal moves through Renovate. A workflow pin on a different minor still f
 import re
 import tomllib
 
-from lib import yaml_fast
+from lib import estate, yaml_fast
 from _helpers import REPO
 from _k8s_render import rendered_build_texts
 
@@ -133,6 +133,13 @@ def test_role_dockerfiles_build_on_the_canonical_python():
     assert not mismatched, (
         f"Dockerfile Python base images disagree with .python-version ({canonical}): {mismatched}"
     )
+
+
+def test_the_hosts_interpreter_is_the_ci_pin():
+    """Renovate moves both in one branch; a host on another patch runs untested code."""
+    ci = {pin for _, pin in _workflow_pins()}
+    assert len(ci) == 1, f"CI pins more than one python-version: {sorted(ci)}"
+    assert str(estate.shared_vars()["host_python_version"]) == ci.pop()
 
 
 def test_a_composite_actions_pin_is_read():
