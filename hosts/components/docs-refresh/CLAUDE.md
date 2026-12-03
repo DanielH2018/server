@@ -16,7 +16,10 @@ the diff through a PR that a detached landing merges.
   succeeded and reports DOWN. A red test suite still exits 1. The timer's enable link arms it,
   and dropping the link from a package version, or reverting this component, stops the timer
   on the install that drops it.
-- **Abort valves:** the unlanded-branch guard, the only one.
+- **Abort valves:** the unlanded-branch guard, the only one. A previous run's PR that
+  conflicts with master does not hold it: every byte is regenerated, so the guard closes the PR
+  and deletes its branch, and the run goes on
+  (`scripts/deploy_tools/publish_pr.py:discard_conflicting`).
 - **Authoritative sources:** the primary checkout's HEAD, which the tree is checked out at and
   cleaned of every untracked and ignored file, and origin's branch list for the
   unlanded-branch guard. The cluster Prometheus is the source of
