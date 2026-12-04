@@ -21,7 +21,6 @@ SONARR_KEY_CONSUMERS = {
     "configarr": "k8s",
     "daniel-box": "host",
     "homepage": "k8s",
-    "janitorr": "k8s",
     "monitor-bridge": "k8s",
     "sonarr": "k8s",
 }

@@ -641,18 +641,12 @@ spec:
           volumeMounts:
             - name: jellyfin-config
               mountPath: /config
-            # BOTH mounts read-only: jellyfin only reads, which caps the blast radius of the
+            # Read-only: jellyfin only reads, which caps the blast radius of the
             # Authelia-less parser.
             # subPath `media`, NOT the root: libraries are /data/tv and /data/movies; the root
             # breaks every playback.
             - name: media
               mountPath: /data
-              subPath: media
-              readOnly: true
-            # THE SAME TREE AGAIN, on purpose: janitorr's leaving-soon symlink targets are
-            # /data/media/tv/...; do not tidy it.
-            - name: media
-              mountPath: /data/media
               subPath: media
               readOnly: true
             # THE WHOLE CACHE, off Longhorn: Longhorn backs up allocated BLOCKS, so a self-rewriting

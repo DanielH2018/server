@@ -2,7 +2,7 @@
 
 `templates/verify/` holds the Job, and the renderer emits it into `jellyfin-verify`. The
 Job's pod requests the same `devic.es/dri` device, adds the same render-node
-group, mounts `media-data` read-only at the same two paths and runs as jellyfin's PUID and PGID.
+group, mounts `media-data` read-only at the same path and runs as jellyfin's PUID and PGID.
 So it proves the wiring of a pod built like jellyfin's, not of the live jellyfin pod, which
 nothing here can reach without `pods/exec`.
 
@@ -34,8 +34,7 @@ from pathlib import Path
 
 from flux_job_verify import Failed, main
 
-# `media/tv` is the second mount, which janitorr's leaving-soon symlinks resolve through.
-LIBRARY_ROOTS = ("tv", "movies", "media/tv")
+LIBRARY_ROOTS = ("tv", "movies")
 # Present only when the volume root is mounted instead of its `media` subdirectory.
 ROOT_ONLY = "torrents"
 # The library root a real file is read from, and how much of it.

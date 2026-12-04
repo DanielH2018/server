@@ -775,7 +775,7 @@ jobs:
           uv run python scripts/renderer/shadow_diff.py roundtrip --out "$RUNNER_TEMP/rt"
           rc=0
           uv run python scripts/renderer/shadow_diff.py roundtrip --out "$RUNNER_TEMP/rt-red" \
-            --role configarr --role janitorr --role home-assistant --red-proof || rc=$?
+            --role configarr --role scrutiny --role home-assistant --red-proof || rc=$?
           echo "roundtrip --red-proof exited $rc"
           [ "$rc" = 1 ]
 

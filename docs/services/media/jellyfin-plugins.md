@@ -29,7 +29,7 @@ Three facts from Jellyfin's 12.0 release notes govern any move across that line:
 - **Legacy authorization is off.** The `X-Emby-Token`, `X-MediaBrowser-Token` and
   `X-Emby-Authorization` headers, the `api_key` query parameter and the `/emby/*` routes stop
   working. A client sends `Authorization: MediaBrowser Token="<key>"` or `?ApiKey=`.
-  `scripts/diagnostics/postflight.py:check_jellyfin_key` and janitorr already do.
+  `scripts/diagnostics/postflight.py:check_jellyfin_key` already does.
 
 SSO-Auth publishes no 12 build; the section below has why it is gone.
 

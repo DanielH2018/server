@@ -88,10 +88,6 @@ template:
             mountPath: /data
             subPath: media
             readOnly: true
-          - name: media
-            mountPath: /data/media
-            subPath: media
-            readOnly: true
     volumes:
       - name: script
         configMap:
