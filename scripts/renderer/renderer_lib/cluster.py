@@ -44,6 +44,7 @@ import jinja2
 
 from renderer.renderer_lib.targets import render_targets, vendored_paths
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.guard_jinja_env import ansible_bool
 from lib.estate import REPO_INVENTORY, Inventory, shared_vars
 from lib.k8s_roles import (
@@ -415,7 +416,7 @@ def render_tag(
     # defaults, which `land.sh`'s cross-role scan would read as the role depending on them.
     # The helper's, the parser's and the verify legs' text come the same way, so a fix to
     # any of them does not redeploy every verifying role.
-    image = _flux_job_image() if verifying or checking else None
+    image = flux_job_image() if verifying or checking else None
     helper = FLUX_JOB_CONNECT.read_text() if verifying or checking else None
     parser = FLUX_JOB_PARSE.read_text() if verifying or checking else None
     legs = FLUX_JOB_VERIFY.read_text() if verifying or checking else None
@@ -499,9 +500,12 @@ def secret_entries(tag: str, value: object, secrets: Mapping) -> list[dict]:
     return entries
 
 
-def _flux_job_image() -> str:
+def flux_job_image() -> str:
     """The `flux_job_image` pin, read from the tree's flux role defaults."""
-    return str(yaml_fast.safe_load(FLUX_DEFAULTS.read_text())["flux_job_image"])
+    defaults = as_object(
+        yaml_fast.safe_load(FLUX_DEFAULTS.read_text()), str(FLUX_DEFAULTS)
+    )
+    return str(defaults["flux_job_image"])
 
 
 def vendored_files(tag: str, roles: Path = K8S_ROLES) -> dict[str, str]:

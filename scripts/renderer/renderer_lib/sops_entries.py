@@ -27,6 +27,7 @@ from pathlib import Path
 import yaml
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from renderer.renderer_lib.bundle import (
     KUSTOMIZATION,
     SUBSTITUTE_OPT_OUT,
@@ -70,8 +71,13 @@ def sops_manifest_problem(name: str, text: str) -> str | None:
         obj = yaml_fast.safe_load(text)
     except yaml.YAMLError as exc:
         return f"the SOPS manifest {name} does not parse: {exc}"
-    meta = (obj.get("metadata") if isinstance(obj, dict) else None) or {}
-    if (meta.get("annotations") or {}).get(SUBSTITUTE_OPT_OUT) != "disabled":
+    meta = as_object(
+        (obj.get("metadata") if isinstance(obj, dict) else None) or {}, "metadata"
+    )
+    if (
+        as_object(meta.get("annotations") or {}, "annotations").get(SUBSTITUTE_OPT_OUT)
+        != "disabled"
+    ):
         return (
             f"the SOPS manifest {name} lacks the annotation {SUBSTITUTE_OPT_OUT}: disabled "
             "in its plaintext metadata, so Flux would substitute into its decrypted values. "
