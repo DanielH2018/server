@@ -3,7 +3,7 @@
 The landing that holds the turn publishes the commit its CI run tests, with the PRs whose
 merges make that commit's tree. Once every one of them has merged, and nothing else has,
 master's tip holds that tree. The one landing that holds the `next` grant stacks its batch
-on that commit and starts its run before the turn frees (`batch.start_ahead`).
+on that commit and starts its run before the turn frees (`batch_ahead.start_ahead`).
 `queue_machine.schedule` decides who is granted, and the lock named `LOCK_NAME`, beside the
 turn's, admits one landing.
 
@@ -14,7 +14,7 @@ tip holds the tree it was stacked on (`queue_state.Keep`).
 
 A holder whose batch's run is red publishes `RED` until it publishes the commit its own run
 tests, which it may never do. The landing that holds the grant drops a run stacked on that
-batch on either record (`batch.start_ahead`), so its runners free before its turn.
+batch on either record (`batch_ahead.start_ahead`), so its runners free before its turn.
 
 The grant is not a safety gate, and neither is the record. A landing that can read neither
 waits for the turn as it did before.

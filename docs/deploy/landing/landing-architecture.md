@@ -101,7 +101,7 @@ this section.
 - **`stall.step` is the shape the rest follows.** It is a pure decision over a frozen
   `Watch`, `stall.on_poll` performs the action it returns, and `StallWait` checks it. The
   merge wait and the queue now have it too. The decisions still outside `core/` are the
-  turn's polling and handoff in `turn.py`, and the batch's stacking and merging in `batch.py`.
+  turn's polling and handoff in `turn.py`, and the batch's stacking in `batch_stack.py` and its merging in `batch.py`.
 
 ## The defects of 2026-11-27 that the gaps between the pieces caused
 
@@ -195,7 +195,7 @@ Each state, and the code that implements it:
   where a holder can stack it, and so does a draft back from a step-out. A green ready head,
   and a landing that lands alone, hold a place with no head, which no holder stacks.
 - **Ahead.** A draft in Queued that holds the `next` grant and started its batch's run on the
-  holder's tip (`batch.start_ahead`). It keeps its place and its ticket, and leaves for
+  holder's tip (`batch_ahead.start_ahead`). It keeps its place and its ticket, and leaves for
   Holding, NoTurn or Merged as Queued does. It goes back to Queued when it drops that run
   before its turn and starts no other.
 - **Holding.** `turn._wait` returned the lock. `slots.refuse_before_run` runs, then
@@ -319,7 +319,7 @@ the landing asks for:
   serial PR stacks nothing and is stacked by nobody. A holder that started its run under
   the `next` grant gets a `Keep` instead, while master's tip holds the tree that run was
   stacked on.
-- **The `next` grant** (`Asks.NEXT`, from `batch.start_ahead`). A `Next` for the oldest
+- **The `next` grant** (`Asks.NEXT`, from `batch_ahead.start_ahead`). A `Next` for the oldest
   draft outside the holder's batch, while a run fits under the cap on concurrent jobs.
 - **The merge** (`Asks.MERGE`, from `slots._ask`). A `Merge`, or the `Barred` of the first
   rule that bars it: the hold, a serial PR's yield to the line, a live serial landing, a

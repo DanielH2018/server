@@ -16,7 +16,7 @@ import pytest
 
 from _land_batch_fakes import OWN, answered, head_of, land, ticket_of, timed
 from _land_fakes import Fakes
-from deploy_tools.land_lib import batch, line, next_grant, slots
+from deploy_tools.land_lib import batch_ahead, batch_stack, line, next_grant, slots
 from deploy_tools.land_lib.outcome import Outcome
 from deploy_tools.land_lib.core import queue_machine
 from deploy_tools.land_lib.core.landing_state import State
@@ -48,7 +48,7 @@ def _waiting(batch_of, turns=(False, True), fetch_rc=(0,), **build):
 def _ask(ln):
     me = Place(OWN, head_of(OWN), 1)
     others = tuple(Place(pr, ticket=int(ticket_of(pr))) for pr in ("6", "7"))
-    return batch.start_ahead(ln, me, others)
+    return batch_ahead.start_ahead(ln, me, others)
 
 
 def _names(hub) -> list[str]:
@@ -66,9 +66,9 @@ def _ahead_run_tree(hub, tip: str) -> frozenset[str]:
 
 def test_a_waiting_draft_stacks_its_batch_on_the_tip_the_holder_published(batch_of):
     ln, hub, _, tip = _waiting(batch_of)
-    release = _ask(ln)
+    release, why = _ask(ln)
 
-    assert release is not None and "try_next" in _names(hub)
+    assert release is not None and why == "" and "try_next" in _names(hub)
     # Stacked on the holder's tip, with the draft behind it, and without the holder's own 6.
     assert hub.tree(hub.branches[f"queue/{OWN}"]) == hub.tree(tip) | {
         head_of(OWN),
@@ -76,8 +76,8 @@ def test_a_waiting_draft_stacks_its_batch_on_the_tip_the_holder_published(batch_
     }
     assert hub.stacked[f"queue/{OWN}"] == [head_of(OWN), head_of("7")]
     (opened,) = hub.batch_prs
-    assert batch.members_line([OWN, "7"]) in opened["body"].splitlines()
-    assert batch.stacked_on_line(AHEAD) in opened["body"].splitlines()
+    assert batch_stack.members_line([OWN, "7"]) in opened["body"].splitlines()
+    assert batch_stack.stacked_on_line(AHEAD) in opened["body"].splitlines()
     assert hub.merged == [] and hub.ever_labelled == set()
 
 
@@ -106,21 +106,84 @@ def _no_tip(hub, the_line) -> None:
     the_line("publish", AHEAD[0], line.NO_HEAD)
 
 
-@pytest.mark.parametrize("state", [_busy, _young, _unlisted, _unreadable, _no_tip])
+@pytest.mark.parametrize(
+    ("state", "why"),
+    [
+        (_busy, "CI jobs are in flight"),
+        (_young, "CI jobs are in flight"),
+        (_unlisted, "CI jobs are in flight"),
+        (_unreadable, "a read the grant needs failed"),
+        (_no_tip, "published no commit to stack on"),
+    ],
+)
 def test_a_draft_starts_no_run_past_the_job_cap_or_with_no_tip_to_stack_on(
-    batch_of, state
+    batch_of, state, why
 ):
     ln, hub, the_line, _ = _waiting(batch_of)
     state(hub, the_line)
-    assert _ask(ln) is None
+    release, said = _ask(ln)
+    assert release is None and why in said
     assert hub.stacked == {} and hub.batch_prs == [] and "try_next" not in _names(hub)
+
+
+def test_a_draft_denied_next_says_why_once_and_records_it_for_the_status(
+    batch_of, capsys
+):
+    ln, hub, the_line, _ = _waiting(batch_of, turns=(False, False, True))
+    _busy(hub, the_line)
+    land(ln)
+    said = [
+        text
+        for text in capsys.readouterr().out.splitlines()
+        if "no next grant: " in text
+    ]
+    assert len(said) == 1 and "CI jobs are in flight" in said[0]
+    records = [json.loads(args[1]) for name, args, _ in hub.calls if name == "record"]
+    assert any(
+        r["state"] == State.QUEUED and r["reason"] == said[0].strip() for r in records
+    )
 
 
 def test_a_draft_starts_no_run_while_another_landing_holds_the_next_grant(batch_of):
     ln, hub, *_ = _waiting(batch_of)
     ln.tools = replace(ln.tools, try_slot=lambda names, cap: None)
-    assert _ask(ln) is None
+    assert _ask(ln) == (None, "another landing holds the next grant")
     assert hub.stacked == {} and ln.ahead_run is None
+
+
+def _releases(ln) -> list:
+    """The lock names of each `next` grant `ln` gives back, in order."""
+    released = []
+    ln.tools = replace(
+        ln.tools, try_slot=lambda names, cap: lambda: released.append(names)
+    )
+    return released
+
+
+def test_a_grant_whose_run_does_not_start_is_given_back_in_the_same_poll(batch_of):
+    # The draft's own head does not merge onto the batch ahead, so no run starts.
+    ln, _, the_line, tip = _waiting(batch_of, conflicts=(head_of(OWN),))
+    released = _releases(ln)
+    release, why = _ask(ln)
+    assert release is None and ln.ahead_run is None
+    assert (
+        released == [[next_grant.LOCK_NAME]] and "did not start; it asks again" in why
+    )
+    # A second failed start on the same tip holds the grant back until the tip changes.
+    release, why = _ask(ln)
+    assert release is None and f"did not start on {tip[:8]}" in why
+    assert _ask(ln) == (None, why) and len(released) == 2
+    the_line("publish", AHEAD[0], head_of(AHEAD[0]), AHEAD[0])
+    assert _ask(ln)[0] is None and len(released) == 3
+
+
+def test_a_start_that_crashed_once_starts_its_run_on_the_next_poll(batch_of):
+    ln, hub, *_ = _waiting(batch_of, crash="POST git/refs")
+    released = _releases(ln)
+    assert _ask(ln)[0] is None and len(released) == 1
+    hub._crash = ""
+    release, why = _ask(ln)
+    assert release is not None and ln.ahead_run is not None and why == ""
 
 
 def _merging(hub, ln, *merged: str):
@@ -236,8 +299,8 @@ def test_a_granted_landing_cancels_its_run_once_the_holder_tests_another_commit(
     # second one was granted on that commit in the same poll, which ended with the wait.
     assert released == [(1, False), (2, False)]
     first, second, *_ = hub.batch_prs
-    assert batch.stacked_on_line(AHEAD) in first["body"]
-    assert batch.stacked_on_line(AHEAD[:1]) in second["body"]
+    assert batch_stack.stacked_on_line(AHEAD) in first["body"]
+    assert batch_stack.stacked_on_line(AHEAD[:1]) in second["body"]
 
 
 def test_a_cancel_that_crashes_still_gives_the_grant_up_and_lands_the_pr(
@@ -310,7 +373,7 @@ def test_a_holder_cancels_its_run_and_stacks_again_when_the_batch_ahead_did_not_
     )
     assert _cancelled_trees(hub) == [_ahead_run_tree(hub, tip)]
     first, second = hub.batch_prs
-    assert batch.stacked_on_line(AHEAD) in first["body"]
+    assert batch_stack.stacked_on_line(AHEAD) in first["body"]
     assert "Stacked on:" not in second["body"]
     # The second stack is on master, with the PR of the batch ahead that did not merge.
     assert hub.merged == [OWN, "6", "7"]
