@@ -41,7 +41,6 @@ from _role_census import role_dirs
 # Members, not just a count, so a fallback that stopped resolving fails by name.
 ROLES_WITH_A_DEFAULT_SERVICE = frozenset(
     {
-        "gluetun-test",
         "airflow",
         "artifacts",
         "authelia",
@@ -75,6 +74,7 @@ ROLES_WITH_A_DEFAULT_SERVICE = frozenset(
         "vault-mcp",
         "vaultwarden",
         "zigbee2mqtt",
+        "zot-pilot",
     }
 )
 
@@ -82,7 +82,6 @@ ROLES_WITH_A_DEFAULT_SERVICE = frozenset(
 # Every one is routed (its entry carries a `hostname`).
 ROLES_WITH_A_DEFAULT_INGRESSROUTE = frozenset(
     {
-        "gluetun-test",
         "airflow",
         "artifacts",
         "authelia",
