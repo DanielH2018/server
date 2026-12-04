@@ -309,6 +309,8 @@ class _Replay:
         serial_owner: The serial landing that last took the replayed serial lock.
         serial_until: When that landing gives the serial lock up.
         past_merge: Each replayed merge's span to its verdict, with the landing it is of.
+        runs: Each CI run the replay starts, which the `next` grant counts.
+        window_runs: Those of `runs` a landing that started in the window starts.
     """
 
     policy: Policy
@@ -323,6 +325,7 @@ class _Replay:
     takes: list[Take] = field(default_factory=list)
     merged: list[tuple[float, float]] = field(default_factory=list)
     runs: list[tuple[float, float]] = field(default_factory=list)
+    window_runs: list[tuple[float, float]] = field(default_factory=list)
     past_merge: list[tuple[float, float, _Waiter]] = field(default_factory=list)
     _seq: itertools.count = field(default_factory=itertools.count)
 
@@ -497,10 +500,10 @@ class _Replay:
             lead, testing = 0.0, hold
         members = self._stack(waiter) if waiter.draft else []
         if testing:
-            self.runs.append((now + lead, now + lead + testing))
+            self._start_run(waiter, now + lead, testing)
         batch = _Batch(members, ask.merged and all(m.ask.merged for m in members))
         if members and not batch.green and ask.merged:
-            self.runs.append((now + hold, now + hold + testing))
+            self._start_run(waiter, now + hold, testing)
             hold += testing
         if batch.green:
             hold += self.member_merge_s * len(members)
@@ -510,7 +513,7 @@ class _Replay:
         if ahead and ahead.green:
             batch.released = max(batch.released, ahead.released + hold - lead - testing)
         elif ahead:
-            self.runs.append((ahead.released + lead, ahead.released + lead + testing))
+            self._start_run(waiter, ahead.released + lead, testing)
             batch.released = ahead.released + hold
         if waiter.landing.kind is Kind.SERIAL and ask.merged:
             drained = self._drained(batch.released, waiter)
@@ -542,6 +545,11 @@ class _Replay:
                 Take(waiter.landing.pr, waiter.asked, now, batch.released, stacked)
             )
         self.at(batch.released, "release", waiter)
+
+    def _start_run(self, waiter: _Waiter, start: float, length: float) -> None:
+        self.runs.append((start, start + length))
+        if not waiter.landing.context:
+            self.window_runs.append((start, start + length))
 
     def _drained(self, merge_at: float, waiter: _Waiter) -> float | None:
         """When the holder merges, waiting in the turn for any `Clears.VERDICTS` bar at `merge_at`.
@@ -625,7 +633,7 @@ def replay(
         waiters.append(waiter)
         sim.at(landing.asks[0].asked, "ask", waiter)
     sim.run()
-    runs = [*own_runs, *sim.runs]
+    runs = [*own_runs, *sim.window_runs]
     return Day(
         policy.name,
         tuple(sim.takes),

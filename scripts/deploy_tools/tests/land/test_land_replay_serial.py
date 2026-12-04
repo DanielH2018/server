@@ -174,3 +174,11 @@ def test_a_serial_landing_from_before_the_window_bars_its_first_landing():
     [take] = day.takes
     assert (take.pr, take.taken >= 160) == ("10032", True)
     assert figures.check(landings, day) == figures.Check(1, 90, 90)
+
+
+def test_a_landing_from_before_the_window_runs_no_ci_the_window_counts():
+    # 10061 started before the window opens at 10 and runs its draft from 5 to 290.
+    lines = [*_draft("10061", 0, 0, 300), *_held("10062", 20, 300, 310)]
+    day = simulator.replay(records.landings(lines, 10, 10_000), TICKETS)
+    assert day.runs == ()
+    assert figures.figures(day).peak_jobs == 0
