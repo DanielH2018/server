@@ -362,8 +362,8 @@ overlaps the holder's run and merges. This is the pipelining of slice 7.
   the pull request.
 - **The grant is a second `flock`,** `homelab-land-next.lock` beside the turn's. The granted
   landing takes it, stacks its own head and the drafts behind it on the holder's tip, and
-  opens the batch's pull request. The body names the batch it is stacked on, so the run's
-  gate stacks those heads first (`tested_tree.py record-batch`).
+  opens the batch's pull request. The body names the batch it is stacked on, so the run
+  stacks those heads first (`tested_tree.py stack-batch`).
   Once its run has started, the granted landing's state record reads Ahead, which is how
   the deploy UI names the landing that holds the grant.
 - **The landing that holds `next` merges nothing.** The grant ends with its wait for the

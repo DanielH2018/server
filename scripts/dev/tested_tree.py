@@ -20,21 +20,22 @@ compare trees, because the tree a pull-request run would check out is the one Gi
 the PR's last push, not the one the batch tested. The landing compares them before it merges,
 and master's run compares them again after (`docs/deploy/ci/ci-throughput.md`).
 
-The run of a landing batch writes those records with `record-batch`. The batch's pull request
-names its members by number, and anyone who can open a pull request could name a head and a
-tree of their choosing. So the command takes numbers only: it reads each member's head from
-GitHub, stacks the heads on the run's base itself (`lib/tree_stack.py`), and records a tree
-on a head only when the last stacked tree is the tree the run tested. One member that is not
-an open pull request from a branch of this repository means no member is recorded.
+The run of a landing batch computes those records with `stack-batch`, in a job that runs
+beside the tests, and the run's gate posts them once every job has passed. The batch's pull
+request names its members by number, and anyone who can open a pull request could name a head
+and a tree of their choosing. So the command takes numbers only: it reads each member's head
+from GitHub, stacks the heads on the run's base itself (`lib/tree_stack.py`), and answers a
+record for a head only when the last stacked tree is the tree the run tested. One member that
+is not an open pull request from a branch of this repository means no member gets a record.
 
 A batch whose landing started its run before its turn is stacked on the batch ahead of it,
 and its body names that batch's pull requests on a `Stacked on:` line (`land_lib/batch_stack.py`).
-The command stacks those heads on the run's base first, open or merged, and records nothing
-on them: their own run did. A member's recorded tree then holds the batch ahead, so it
-matches the member's squash merge only once that batch has merged.
+The command stacks those heads on the run's base first, open or merged, and answers no record
+for them: their own run recorded one. A member's recorded tree then holds the batch ahead, so
+it matches the member's squash merge only once that batch has merged.
 
 It fails safe in every direction: any error, any missing status and any mismatch answers
-`proven=false`, and the run then sweeps in full. `record-batch` records nothing on any
+`proven=false`, and the run then sweeps in full. `stack-batch` answers no record on any
 error. Each command exits 0 in all of those cases, so a broken lookup never turns a run red
 by itself.
 
@@ -44,13 +45,14 @@ diff from that base can affect, where they would otherwise run every module. `ba
 when the tree is proven, when no ancestor in reach is green and on `prove-head`.
 
 `prove` and `prove-head` write `proven=true|false` and `base=<sha or nothing>` to the file
-named by $GITHUB_OUTPUT when that variable is set. Every command prints its answer with the
-reason.
+named by $GITHUB_OUTPUT when that variable is set. `stack-batch` writes
+`records=<number>:<head>:<tree> ...` there, empty when it answers none. Every command prints
+its answer with the reason.
 
 Run: python3 scripts/dev/tested_tree.py prove --repo OWNER/NAME --sha SHA --tree TREE
      python3 scripts/dev/tested_tree.py prove-head --repo OWNER/NAME --head SHA
-     python3 scripts/dev/tested_tree.py record-batch --repo OWNER/NAME --base SHA \
-         --tested-tree TREE --run-url URL      # reads the batch's body from $BATCH_BODY
+     python3 scripts/dev/tested_tree.py stack-batch --repo OWNER/NAME --base SHA \
+         --tested-tree TREE      # reads the batch's body from $BATCH_BODY
 """
 
 import json
@@ -61,6 +63,7 @@ import sys
 import urllib.request
 from collections.abc import Callable, Sequence
 from pathlib import Path
+from typing import NamedTuple
 
 from lib.cli_help import ArgumentParser
 from lib.git import git
@@ -92,10 +95,17 @@ MAX_MEMBERS = 6
 
 _OBJECT_ID = re.compile(r"[0-9a-f]{40}([0-9a-f]{24})?")
 _TIMEOUT_S = 20
-_FETCH_TIMEOUT_S = 120
+_FETCH_TIMEOUT_S = 30
 
 Get = Callable[[str], JsonValue]
-Post = Callable[[str, dict[str, str]], None]
+
+
+class Record(NamedTuple):
+    """The tree a batch's run tested for one member, which the gate records on its head."""
+
+    number: int
+    head: str
+    tree: str
 
 
 def _sha(entry: JsonValue, what: str) -> str:
@@ -281,61 +291,48 @@ def _head(get: Get, repo: str, number: int, merged_counts: bool) -> str | None:
     return _sha(head, "pull.head")
 
 
-def record_batch(
+def stack_batch(
     get: Get,
-    post: Post,
     repo: str,
     members: list[int],
     base: str,
     tested: str,
-    run_url: str,
     cwd: str | Path = ".",
     stacked_on: Sequence[int] = (),
-) -> str:
-    """Record the tree a batch's run tested for each member, on the member's head.
+) -> tuple[list[Record], str]:
+    """The tree a batch's run tested for each member, to record on the member's head.
 
-    `get` maps an API path to its decoded JSON, and `post` sends one JSON body to an API
-    path; both raise on any failure. The repository at `cwd` must hold `base`, and its
-    `origin` must serve the heads of the members and of `stacked_on`.
+    `get` maps an API path to its decoded JSON, and raises on any failure. The repository at
+    `cwd` must hold `base`, and its `origin` must serve the heads of the members and of
+    `stacked_on`.
 
-    Every member is recorded, or none when the batch cannot be read, stacked or matched to
-    the tested tree. A write GitHub refuses partway leaves the earlier records, and each of
-    them is true.
+    Every member gets a record, or none does when the batch cannot be read, stacked or
+    matched to the tested tree.
 
     Args:
         stacked_on: The pull requests of the batch this one was stacked on. Their heads are
             stacked on `base` before the members', and get no record.
 
     Returns:
-        What was recorded, or why nothing was.
+        The members' records in order, and what they hold or why there are none.
     """
     if not members:
-        return "nothing: the pull request's body names no batch members"
+        return [], "nothing: the pull request's body names no batch members"
     numbers = [*stacked_on, *members]
     try:
         heads = []
         for number in numbers:
             head = _head(get, repo, number, merged_counts=number in stacked_on)
             if head is None:
-                return (
+                return [], (
                     f"nothing: #{number} is not an open pull request from a branch of "
                     "this repository"
                 )
             heads.append(head)
         git("fetch", "--no-tags", "origin", *heads, cwd=cwd, timeout=_FETCH_TIMEOUT_S)
         stacked = stack(cwd, base, heads)
-        last = stacked[-1][1]
-        if last != tested:
-            return (
-                f"nothing: the members stack to tree {last[:8]}, and the run tested "
-                f"{tested[:8]}"
-            )
-        heads, stacked = heads[len(stacked_on) :], stacked[len(stacked_on) :]
-        for head, (_, tree) in zip(heads, stacked, strict=True):
-            status = {"state": "success", "context": CONTEXT, "description": tree}
-            post(f"repos/{repo}/statuses/{head}", {**status, "target_url": run_url})
     except Conflict as conflict:
-        return (
+        return [], (
             f"nothing: #{numbers[conflict.index]} does not merge onto the run's base "
             "and the pull requests before it"
         )
@@ -347,46 +344,38 @@ def record_batch(
         AttributeError,
         subprocess.SubprocessError,
     ) as exc:
-        return f"recording failed: {type(exc).__name__}: {exc}"
-    named = (f"#{n} {head[:8]}" for n, head in zip(members, heads, strict=True))
-    return "recorded " + ", ".join(named)
-
-
-def _request(
-    token: str, path: str, body: dict[str, str] | None
-) -> urllib.request.Request:
-    return urllib.request.Request(
-        f"https://api.github.com/{path}",
-        data=None if body is None else json.dumps(body).encode(),
-        headers={
-            "Accept": "application/vnd.github+json",
-            "Authorization": f"Bearer {token}",
-            "X-GitHub-Api-Version": "2022-11-28",
-            "User-Agent": "tested-tree",
-        },
+        return [], f"stacking failed: {type(exc).__name__}: {exc}"
+    last = stacked[-1][1]
+    if last != tested:
+        return [], (
+            f"nothing: the members stack to tree {last[:8]}, and the run tested "
+            f"{tested[:8]}"
+        )
+    own = zip(
+        members, heads[len(stacked_on) :], stacked[len(stacked_on) :], strict=True
     )
-
-
-def _api_post(token: str) -> Post:
-    def post(path: str, body: dict[str, str]) -> None:
-        with urllib.request.urlopen(_request(token, path, body), timeout=_TIMEOUT_S):
-            pass
-
-    return post
+    records = [Record(number, head, tree) for number, head, (_, tree) in own]
+    return records, "stacked " + ", ".join(f"#{r.number} {r.head[:8]}" for r in records)
 
 
 def _api_get(token: str) -> Get:
     def get(path: str) -> JsonValue:
-        request = _request(token, path, None)
+        request = urllib.request.Request(
+            f"https://api.github.com/{path}",
+            headers={
+                "Accept": "application/vnd.github+json",
+                "Authorization": f"Bearer {token}",
+                "X-GitHub-Api-Version": "2022-11-28",
+                "User-Agent": "tested-tree",
+            },
+        )
         with urllib.request.urlopen(request, timeout=_TIMEOUT_S) as response:
             return json.load(response)
 
     return get
 
 
-def main(
-    argv: list[str] | None = None, get: Get | None = None, post: Post | None = None
-) -> int:
+def main(argv: list[str] | None = None, get: Get | None = None) -> int:
     parser = ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
     prove = sub.add_parser("prove", help="answer proven=true|false for one push")
@@ -399,43 +388,40 @@ def main(
     prove_head.add_argument("--repo", required=True, help="OWNER/NAME")
     prove_head.add_argument("--head", required=True, help="the PR's head commit")
     batch = sub.add_parser(
-        "record-batch",
-        help="record what a landing batch's run tested, on each member's head",
+        "stack-batch",
+        help="answer the tree a landing batch's run tested for each member's head",
     )
     batch.add_argument("--repo", required=True, help="OWNER/NAME")
     batch.add_argument("--base", required=True, help="the commit the run merged onto")
     batch.add_argument("--tested-tree", required=True, help="the tree the run tested")
-    batch.add_argument("--run-url", required=True, help="this run's page")
     args = parser.parse_args(argv)
 
-    token = os.environ.get("GITHUB_TOKEN", "")
     if get is None:
-        get = _api_get(token)
-    if args.command == "record-batch":
+        get = _api_get(os.environ.get("GITHUB_TOKEN", ""))
+    if args.command == "stack-batch":
         body = os.environ.get(BODY_ENV, "")
-        told = record_batch(
+        records, told = stack_batch(
             get,
-            post or _api_post(token),
             args.repo,
             batch_members(body),
             args.base,
             args.tested_tree,
-            args.run_url,
             stacked_on=batch_stacked_on(body),
         )
+        answers = ["records=" + " ".join(f"{n}:{h}:{t}" for n, h, t in records)]
         print(told)
-        return 0
-    base = ""
-    if args.command == "prove":
-        run, reason = tested_run(get, args.repo, args.sha, args.tree)
-        proven = bool(run)
-        if not proven:
-            base, base_reason = green_base(get, args.repo, args.sha)
-            reason = f"{reason}; {base_reason}"
     else:
-        proven, reason = head_is_proven(get, args.repo, args.head)
-    answers = [f"proven={'true' if proven else 'false'}", f"base={base}"]
-    print(f"{' '.join(answers)}: {reason}")
+        base = ""
+        if args.command == "prove":
+            run, reason = tested_run(get, args.repo, args.sha, args.tree)
+            proven = bool(run)
+            if not proven:
+                base, base_reason = green_base(get, args.repo, args.sha)
+                reason = f"{reason}; {base_reason}"
+        else:
+            proven, reason = head_is_proven(get, args.repo, args.head)
+        answers = [f"proven={'true' if proven else 'false'}", f"base={base}"]
+        print(f"{' '.join(answers)}: {reason}")
     output = os.environ.get("GITHUB_OUTPUT")
     if output:
         with open(output, "a", encoding="utf-8") as handle:
