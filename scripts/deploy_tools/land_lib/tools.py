@@ -50,6 +50,9 @@ UV_PROJECT_ENVIRONMENT = "UV_PROJECT_ENVIRONMENT"
 # The parent a gate snapshot is made in, and the env var that moves it for a test.
 GATE_TMP_ROOT = f"{fresh.LANDING_CACHE}/land-gate"
 GATE_TMP_ROOT_ENV = "LAND_GATE_TMPDIR"
+# The socket `syslog` sends to, and the env var that moves it for a test.
+SYSLOG_SOCKET = "/dev/log"
+SYSLOG_SOCKET_ENV = "LAND_SYSLOG_SOCKET"
 
 
 @contextlib.contextmanager
@@ -236,13 +239,19 @@ def in_reboot_window() -> bool:
 
 
 def syslog(line: str) -> None:
-    """One logfmt line into syslog, which Alloy ships to Loki for the Landings board."""
-    subprocess.run(
-        ["logger", "-t", "landing-annotation", line],
-        check=True,
-        capture_output=True,
-        timeout=10,
-    )
+    """One logfmt line into syslog, which Alloy ships to Loki for the Landings board.
+
+    Sent from this process, never a `logger` child: a child can exit before journald reads its
+    cgroup, and the line then drops out of `journalctl -u claude-land@<n>`. `<13>` is
+    user.notice, because journald stores nothing below notice. Raises OSError when the socket
+    refuses the line.
+    """
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sock:
+        sock.settimeout(10)
+        sock.sendto(
+            f"<13>landing-annotation[{os.getpid()}]: {line}".encode(),
+            os.environ.get(SYSLOG_SOCKET_ENV, SYSLOG_SOCKET),
+        )
 
 
 def systemctl(*args: str, timeout: float) -> subprocess.CompletedProcess[str]:

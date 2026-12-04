@@ -72,6 +72,16 @@ def test_the_dashboard_is_matched_by_title_and_renovate_author():
     assert dashboard_body([look_alike, DASHBOARD_ISSUE]) == DASHBOARD
 
 
+def test_a_lookalike_renovate_login_is_not_the_dashboard():
+    look_alike = {
+        "title": DASHBOARD_TITLE,
+        "body": "fake",
+        "author": {"login": "renovate-fan"},
+    }
+    with pytest.raises(NoDashboard):
+        dashboard_body([look_alike])
+
+
 def test_an_absent_dashboard_is_refused_not_read_as_empty():
     # An empty body would orphan every branch it names.
     with pytest.raises(NoDashboard):

@@ -7,13 +7,17 @@ for the whole pipeline through land.main. The fakes they build on live in _land_
 Run: uv run pytest scripts/deploy_tools/tests -k land
 """
 
+import os
+import shutil
+import socket
 import sys
+import tempfile
+from collections.abc import Callable, Iterator
 from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
-from _helpers import stub_logger_on_path
 from _land_batch_fakes import GREEN, OWN, GitHub, head_of, ticket_of
 from _land_fakes import (
     PRIMARY,
@@ -60,29 +64,28 @@ def _private_turn_and_slots(tmp_path_factory, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def _no_syslog(tmp_path_factory, monkeypatch):
-    """Put a fake `logger` on PATH so a test run writes nothing to syslog.
+def _no_syslog(tmp_path_factory, monkeypatch) -> None:
+    """Aim every landing's syslog line at a socket nothing listens on, so a test writes none.
 
-    A landing emits one logfmt line through `logger` on every verdict, the `die` paths
-    included. Every test module here that runs the real script against a stubbed `gh` reached
-    the host's syslog that way, shipped to Loki, and landed on the Landings dashboard beside
+    A landing sends one logfmt line to syslog on every verdict, the `die` paths included.
+    Every test module here that runs the real script against a stubbed `gh` reached the
+    host's syslog that way, shipped to Loki, and landed on the Landings dashboard beside
     real landings.
 
-    Unstubbed, fixtures flood the landing annotations in Loki: they were 84% of the board.
+    Unredirected, fixtures flood the landing annotations in Loki: they were 84% of the board.
     They are not merely extra rows. They carry `pr=999`, `pr=939` and `pr=unknown` with
     `verdict=aborted`, so any group-by over the dashboard reports a landing failure rate
     dominated by tests that passed.
 
     Autouse and directory-wide rather than opt-in per test: the modules that run `land.sh`
-    today are not a closed set, and one added later would silently start polluting again. A
-    stubbed `logger` no test calls costs nothing.
-
-    Those modules build their subprocess env from `os.environ` with their own stub dir
-    prepended, so mutating PATH here is inherited by all of them: their `gh` stub still wins
-    for `gh`, and this wins for `logger` over `/usr/bin/logger`.
-    `test_land_annotation_is_intercepted` is the proof the stub is on PATH.
+    today are not a closed set, and one added later would silently start polluting again.
+    Those modules build their subprocess env from `os.environ`, so the variable reaches them
+    too. A send to the unbound path fails, and both callers of `Tools.logger` ignore a
+    failed send. `test_land_annotation_is_intercepted` is the proof a landing honours it.
     """
-    return stub_logger_on_path(tmp_path_factory, monkeypatch)
+    monkeypatch.setenv(
+        tools.SYSLOG_SOCKET_ENV, str(tmp_path_factory.mktemp("syslog") / "unbound")
+    )
 
 
 @pytest.fixture(autouse=True)
@@ -100,9 +103,29 @@ def verdict_record(tmp_path_factory, monkeypatch) -> Path:
 
 
 @pytest.fixture
-def logger_calls(_no_syslog) -> Path:
-    """The file the stubbed `logger` appends to, one line per call."""
-    return _no_syslog
+def syslog_received(monkeypatch) -> Iterator[Callable[[], str]]:
+    """Bind a datagram socket, aim the landing's syslog at it, and yield its reader.
+
+    `mkdtemp` rather than `tmp_path`: an AF_UNIX path holds at most 108 bytes.
+    """
+    root = tempfile.mkdtemp(prefix="land-syslog-")
+    path = os.path.join(root, "log")
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+    sock.bind(path)
+    sock.setblocking(False)
+    monkeypatch.setenv(tools.SYSLOG_SOCKET_ENV, path)
+
+    def received() -> str:
+        datagrams = []
+        while True:
+            try:
+                datagrams.append(sock.recv(65536).decode())
+            except BlockingIOError:
+                return "\n".join(datagrams)
+
+    yield received
+    sock.close()
+    shutil.rmtree(root)
 
 
 @pytest.fixture

@@ -17,6 +17,7 @@ from _probe_health_fixtures import NOW, pods
 
 from diagnostics.probe_lib import health, health_docker, health_rollout
 from diagnostics.probe_lib import health_kubectl
+from diagnostics.probe_lib.health_rollout import Workload, parse_pods
 from lib.exit_codes import PROBE_NOT_APPLICABLE
 
 
@@ -162,28 +163,37 @@ def test_declared_on_pi_fails_closed_on_an_unreadable_inventory(tmp_path):
 
 
 def _deploy(generation=1, observed=1, replicas=1, updated=1, ready=1, available=1):
-    return {
-        "metadata": {"generation": generation},
-        "spec": {"replicas": replicas},
-        "status": {
-            "observedGeneration": observed,
-            "updatedReplicas": updated,
-            "readyReplicas": ready,
-            "availableReplicas": available,
-        },
-    }
+    return Workload.from_item(
+        {
+            "metadata": {"generation": generation},
+            "spec": {"replicas": replicas},
+            "status": {
+                "observedGeneration": observed,
+                "updatedReplicas": updated,
+                "readyReplicas": ready,
+                "availableReplicas": available,
+            },
+        }
+    )
+
+
+def test_a_workload_document_missing_every_field_reads_one_desired_and_zero_counts():
+    """An absent `spec.replicas` is the API's default of 1, and every absent count reads 0."""
+    w = Workload.from_item({})
+    assert (w.desired, w.updated, w.ready, w.available, w.replicas) == (1, 0, 0, 0, 0)
+    assert (w.generation, w.observed_generation, w.pod_selector) == (0, 0, "")
 
 
 def test_k8s_health_rolled_out_and_quiet_exits_zero():
     text, code = health_rollout.format_k8s_health(
-        _deploy(), pods(("app", 0, None)), "freshrss", NOW
+        _deploy(), parse_pods(pods(("app", 0, None))), "freshrss", NOW
     )
     assert code == 0
     assert "1/1 ready" in text
 
 
 def test_k8s_health_missing_deployment_exits_one():
-    text, code = health_rollout.format_k8s_health(None, None, "nope", NOW)
+    text, code = health_rollout.format_k8s_health(None, [], "nope", NOW)
     assert code == 1
     assert "no Deployment" in text
 
@@ -191,7 +201,10 @@ def test_k8s_health_missing_deployment_exits_one():
 def test_k8s_health_stale_generation_exits_one():
     """The controller has not observed the spec change yet, so the OLD pod is what is ready."""
     text, code = health_rollout.format_k8s_health(
-        _deploy(generation=5, observed=4), pods(("app", 0, None)), "freshrss", NOW
+        _deploy(generation=5, observed=4),
+        parse_pods(pods(("app", 0, None))),
+        "freshrss",
+        NOW,
     )
     assert code == 1
     assert "not observed yet" in text
@@ -200,7 +213,7 @@ def test_k8s_health_stale_generation_exits_one():
 def test_k8s_health_incomplete_rollout_exits_one():
     text, code = health_rollout.format_k8s_health(
         _deploy(replicas=2, updated=1, ready=1, available=1),
-        pods(("app", 0, None)),
+        parse_pods(pods(("app", 0, None))),
         "freshrss",
         NOW,
     )
@@ -216,7 +229,7 @@ def test_k8s_health_recent_restart_exits_one_despite_being_ready():
     """
     just_now = "2026-08-16T11:59:30Z"
     text, code = health_rollout.format_k8s_health(
-        _deploy(), pods(("app", 3, just_now)), "kube-state-metrics", NOW
+        _deploy(), parse_pods(pods(("app", 3, just_now))), "kube-state-metrics", NOW
     )
     assert code == 1
     assert "RECENT RESTART" in text and "30s ago" in text
@@ -227,7 +240,7 @@ def test_k8s_health_old_restart_does_not_fail():
     would fail it forever."""
     last_week = "2026-08-09T12:00:00Z"
     text, code = health_rollout.format_k8s_health(
-        _deploy(), pods(("app", 3, last_week)), "freshrss", NOW
+        _deploy(), parse_pods(pods(("app", 3, last_week))), "freshrss", NOW
     )
     assert code == 0
     assert "restarts=3" in text
@@ -243,7 +256,7 @@ def test_k8s_health_unparseable_restart_timestamp_does_not_fail_open():
     assert health_rollout.seconds_since(None, NOW) is None
 
     text, code = health_rollout.format_k8s_health(
-        _deploy(), pods(("app", 1, "2026-08-16T11:59:30")), "freshrss", NOW
+        _deploy(), parse_pods(pods(("app", 1, "2026-08-16T11:59:30"))), "freshrss", NOW
     )
     assert code == 1
     assert "unreadable time" in text
@@ -252,7 +265,7 @@ def test_k8s_health_unparseable_restart_timestamp_does_not_fail_open():
 def test_k8s_health_restart_with_no_laststate_fails_closed():
     """restartCount > 0 with no terminated state is still an unexplained restart."""
     text, code = health_rollout.format_k8s_health(
-        _deploy(), pods(("app", 2, None)), "freshrss", NOW
+        _deploy(), parse_pods(pods(("app", 2, None))), "freshrss", NOW
     )
     assert code == 1
     assert "unreadable time" in text
@@ -262,7 +275,10 @@ def test_k8s_health_checks_every_container_in_the_pod():
     """A sidecar crashlooping while the main container is fine still fails the gate."""
     just_now = "2026-08-16T11:59:00Z"
     text, code = health_rollout.format_k8s_health(
-        _deploy(), pods(("app", 0, None), ("sidecar", 9, just_now)), "n8n", NOW
+        _deploy(),
+        parse_pods(pods(("app", 0, None), ("sidecar", 9, just_now))),
+        "n8n",
+        NOW,
     )
     assert code == 1
     assert "sidecar" in text
@@ -295,7 +311,9 @@ def test_k8s_health_counts_a_native_sidecars_restart():
         2,
         "2026-08-16T11:59:30Z",
     )
-    text, code = health_rollout.format_k8s_health(_deploy(), doc, "registry", NOW)
+    text, code = health_rollout.format_k8s_health(
+        _deploy(), parse_pods(doc), "registry", NOW
+    )
     assert code == 1
     assert "restarts=2" in text and "svc-abc/ghcr-resume restarted 30s ago" in text
 
@@ -305,23 +323,27 @@ def test_k8s_health_ignores_a_plain_init_containers_retries():
     doc = _with_init_container(
         pods(("app", 0, None)), "wait-for-db", None, 2, "2026-08-16T11:59:30Z"
     )
-    text, code = health_rollout.format_k8s_health(_deploy(), doc, "n8n", NOW)
+    text, code = health_rollout.format_k8s_health(
+        _deploy(), parse_pods(doc), "n8n", NOW
+    )
     assert code == 0, text
     assert "restarts=0" in text
 
 
 def _daemonset(generation=1, observed=1, desired=2, updated=2, ready=2, available=2):
-    return {
-        "kind": "DaemonSet",
-        "metadata": {"generation": generation},
-        "status": {
-            "observedGeneration": observed,
-            "desiredNumberScheduled": desired,
-            "updatedNumberScheduled": updated,
-            "numberReady": ready,
-            "numberAvailable": available,
-        },
-    }
+    return Workload.from_item(
+        {
+            "kind": "DaemonSet",
+            "metadata": {"generation": generation},
+            "status": {
+                "observedGeneration": observed,
+                "desiredNumberScheduled": desired,
+                "updatedNumberScheduled": updated,
+                "numberReady": ready,
+                "numberAvailable": available,
+            },
+        }
+    )
 
 
 def test_k8s_health_reads_a_daemonset():
@@ -330,7 +352,7 @@ def test_k8s_health_reads_a_daemonset():
     They carry the same four numbers under different status field names.
     """
     text, code = health_rollout.format_k8s_health(
-        _daemonset(), pods(("app", 0, None)), "alloy", NOW
+        _daemonset(), parse_pods(pods(("app", 0, None))), "alloy", NOW
     )
     assert code == 0
     assert "2/2 ready" in text
@@ -340,7 +362,10 @@ def test_k8s_health_daemonset_missing_a_node_exits_one():
     """Scheduled on 2 nodes, ready on 1 — a Deployment's readyReplicas would read 0 here, so
     the field mapping has to be per-kind rather than a shared default."""
     text, code = health_rollout.format_k8s_health(
-        _daemonset(ready=1, available=1), pods(("app", 0, None)), "alloy", NOW
+        _daemonset(ready=1, available=1),
+        parse_pods(pods(("app", 0, None))),
+        "alloy",
+        NOW,
     )
     assert code == 1
     assert "rollout incomplete" in text
@@ -388,7 +413,6 @@ def test_health_kubectl_imports_nothing_so_its_argv_shapes_need_no_cluster():
         "WORKLOAD_KINDS",
         "k8s_deploy_args",
         "k8s_pods_args",
-        "pod_selector",
     } <= set(vars(health_kubectl))
 
 
@@ -406,7 +430,7 @@ def _target(namespace, kind, name, workload, pods_doc=None):
     `pods_doc`, not `pods`: the parameter would otherwise shadow the `pods()` fixture this
     module imports, and every call site passes `pods()` for it.
     """
-    return (namespace, kind, name, workload, pods_doc)
+    return (namespace, kind, name, workload, parse_pods(pods_doc))
 
 
 def test_role_health_all_present_is_clean():

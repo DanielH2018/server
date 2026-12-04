@@ -1,7 +1,8 @@
 """`probe.py health <svc>` — the post-deploy gate, from a deploy tag to a per-workload verdict.
 
-  - `health_kubectl.py` — the kubectl argument builders and `pod_selector`
-  - `health_rollout.py` — `format_k8s_health`, the Deployment/DaemonSet verdict
+  - `health_kubectl.py` — the kubectl argument builders
+  - `health_rollout.py` — `format_k8s_health`, the Deployment/DaemonSet verdict, and the
+    `Workload` and `Pod` records it reads
   - `health_cronjob.py` — `format_cronjob_health`, the CronJob verdict
   - `health_docker.py`  — the Pi's Docker containers and the ClusterIP lookups
   - `health_vendored.py` — the workloads a role's vendored upstream files declare
@@ -77,9 +78,13 @@ from diagnostics.probe_lib.health_kubectl import (
     k8s_jobs_args,
     k8s_kustomization_args,
     k8s_pods_args,
-    pod_selector,
 )
-from diagnostics.probe_lib.health_rollout import format_k8s_health
+from diagnostics.probe_lib.health_rollout import (
+    Pod,
+    Workload,
+    format_k8s_health,
+    parse_pods,
+)
 from diagnostics.probe_lib.health_vendored import (
     require_a_vendored_workload,
     vendored_targets,
@@ -206,13 +211,12 @@ def role_cronjob_targets(
 
 def format_role_health(
     role: str,
-    checked: Sequence[tuple[str, str, str, dict | None, dict | None]],
+    checked: Sequence[tuple[str, str, str, Workload | None, list[Pod]]],
     now: datetime,
 ) -> tuple[str, int]:
     """(text, exit code) for a role whose manifests declare at least one workload.
 
-    `checked` is [(namespace, kind, name, workload doc or None, pods doc or None)]. A None
-    workload doc is the safety-critical case this function exists for: the role's manifests
+    `checked` is [(namespace, kind, name, workload or None, its pods)]. A None workload is the safety-critical case this function exists for: the role's manifests
     declare that object and the cluster does not have it, which is a failed deploy, so it exits
     1 and never `PROBE_NOT_APPLICABLE`, the code the notifier reads as a skip.
 
@@ -278,21 +282,22 @@ def _read(
 
 def _fetch_workload(
     name: str, namespace: str, cluster: str, tools: Tools = DEFAULT_TOOLS
-) -> tuple[JsonObject | None, JsonObject | None]:
-    """(workload doc or None, pods doc or None) for one name, tried across WORKLOAD_KINDS.
+) -> tuple[Workload | None, list[Pod]]:
+    """(workload or None, its pods) for one name, tried across WORKLOAD_KINDS.
 
     Asking for the wrong kind answers NotFound, so the fallback costs one extra call only
     for the DaemonSets and for a name that matches nothing. Any other failed read raises
     `core.Unreadable` through `_read`.
     """
     for kind in WORKLOAD_KINDS.values():
-        workload = _read(cluster, k8s_deploy_args(name, namespace, kind=kind), tools)
-        if workload:
+        doc = _read(cluster, k8s_deploy_args(name, namespace, kind=kind), tools)
+        if doc:
+            workload = Workload.from_item(doc)
             pods = _read(
-                cluster, k8s_pods_args(name, namespace, pod_selector(workload)), tools
+                cluster, k8s_pods_args(name, namespace, workload.pod_selector), tools
             )
-            return workload, pods
-    return None, None
+            return workload, parse_pods(pods)
+    return None, []
 
 
 def _with_alert_plane(
@@ -548,7 +553,7 @@ def run_health(
         for namespace, kind, name in targets
     ]
     text, code = format_role_health(container, checked, now)
-    ready_at = health_alerts.pods_ready_at([c[4] for c in checked])
+    ready_at = health_alerts.pods_ready_at(pod for c in checked for pod in c[4])
     text, code = _with_alert_plane(container, text, code, ready_at, prom, read)
     print(text)
     return code
