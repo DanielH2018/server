@@ -55,6 +55,7 @@ on:
       - "scripts/deploy_tools/chained_timeout.py"
       - "scripts/deploy_tools/changed_set.py"
       - "scripts/deploy_tools/kustomizations.py"
+      - "scripts/deploy_tools/promotion_window.py"
       - "scripts/lib/cli_help.py"
       - "scripts/lib/container_entry.py"
       - "scripts/lib/estate.py"
