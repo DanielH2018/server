@@ -107,6 +107,7 @@ import statistics
 import sys
 import tomllib
 from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
 # Reach `render_share`, which decides which test modules read the fleet render.
@@ -349,10 +350,25 @@ def _summary(shards: int) -> str:
     return "\n".join(lines)
 
 
-def main(
-    argv: Sequence[str] | None = None,
-    select: Callable[[str], affected_table.Selection] = affected,
-) -> int:
+@dataclass(frozen=True)
+class ShardArgs:
+    """The shard tool's command line."""
+
+    of: int
+    shard: int | None
+    plan: bool
+    planned_legs: int | None
+    out: Path | None
+    changed_since: str | None
+    summary: bool
+    record_runner: list[Path] | None
+    refresh_runner: int | None
+    leg_spread: int | None
+    check_durations: Path | None
+
+
+def parse_args(argv: Sequence[str] | None) -> ShardArgs:
+    """The command line as ShardArgs; exits 64 on a bad one."""
     parser = ArgumentParser(description=(__doc__ or "").partition("\n")[0])
     parser.add_argument(
         "--of", type=int, default=CI_LEGS, help="how many shards in total"
@@ -423,7 +439,44 @@ def main(
             "always exits 0"
         ),
     )
-    args = parser.parse_args(argv)
+    ns = parser.parse_args(argv)
+    if ns.refresh_runner is not None and ns.refresh_runner < 1:
+        parser.error("--refresh-runner needs at least one run")
+    if ns.plan and not ns.changed_since:
+        parser.error("--plan needs --changed-since")
+    if not (
+        ns.check_durations
+        or ns.record_runner
+        or ns.refresh_runner is not None
+        or ns.leg_spread is not None
+        or ns.summary
+        or ns.plan
+        or ns.shard is not None
+    ):
+        parser.error(
+            "one of --shard, --plan, --summary, --record-runner, --refresh-runner, "
+            "--leg-spread or --check-durations is required"
+        )
+    return ShardArgs(
+        of=ns.of,
+        shard=ns.shard,
+        plan=ns.plan,
+        planned_legs=ns.planned_legs,
+        out=ns.out,
+        changed_since=ns.changed_since,
+        summary=ns.summary,
+        record_runner=ns.record_runner,
+        refresh_runner=ns.refresh_runner,
+        leg_spread=ns.leg_spread,
+        check_durations=ns.check_durations,
+    )
+
+
+def main(
+    argv: Sequence[str] | None = None,
+    select: Callable[[str], affected_table.Selection] = affected,
+) -> int:
+    args = parse_args(argv)
 
     if args.check_durations:
         report = args.check_durations.read_text(errors="replace")
@@ -444,8 +497,6 @@ def main(
         print(f"recorded {len(written)} runner weights to {RUNNER_WEIGHTS_PATH}")
         return 0
     if args.refresh_runner is not None:
-        if args.refresh_runner < 1:
-            parser.error("--refresh-runner needs at least one run")
         reports = fetch_runner_logs(args.refresh_runner)
         moved = refresh_runner_weights(reports, census())
         print(
@@ -461,8 +512,7 @@ def main(
         print(_summary(args.of))
         return 0
     if args.plan:
-        if not args.changed_since:
-            parser.error("--plan needs --changed-since")
+        assert args.changed_since
         selection = select(args.changed_since)
         legs = json.dumps(planned_legs(args.of, selection), separators=(",", ":"))
         print(f"legs {legs} of {args.of}: {selection.reason}")
@@ -470,11 +520,7 @@ def main(
             with open(output, "a") as handle:
                 handle.write(f"legs={legs}\n")
         return 0
-    if args.shard is None:
-        parser.error(
-            "one of --shard, --plan, --summary, --record-runner, --refresh-runner, "
-            "--leg-spread or --check-durations is required"
-        )
+    assert args.shard is not None
 
     selection = select(args.changed_since) if args.changed_since else None
     whole = selection is None or selection.full

@@ -444,7 +444,8 @@ def lint(paths: list[Path]) -> list[str]:
     return problems
 
 
-def main(argv: list[str] | None = None) -> int:
+def build_parser() -> ArgumentParser:
+    """The subcommand parser; the eight subcommands take unrelated arguments."""
     parser = ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
     commands = parser.add_subparsers(dest="command", required=True)
     render_cmd = commands.add_parser(
@@ -491,7 +492,11 @@ def main(argv: list[str] | None = None) -> int:
         "placeholders", help="placeholders of each named package root against its keys"
     )
     placeholder_cmd.add_argument("render", type=Path, metavar="RENDER")
-    args = parser.parse_args(argv)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
 
     if args.command == "render":
         return render(args.tree.resolve(), args.out.resolve())

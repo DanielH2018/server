@@ -541,8 +541,8 @@ def pull_reviews(host: str, dest: Path) -> str:
     )
 
 
-def main(argv: list[str] | None = None) -> int:
-    answer_help(__doc__, argv)
+def build_parser() -> ArgumentParser:
+    """The flag parser."""
     parser = ArgumentParser(description="Join merged PRs' stage timestamps")
     default_since = (datetime.now(UTC) - timedelta(days=7)).date().isoformat()
     parser.add_argument(
@@ -579,7 +579,12 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="skip the one jobs call per PR that the queue times need",
     )
-    args = parser.parse_args(argv)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    answer_help(__doc__, argv)
+    args = build_parser().parse_args(argv)
     if args.days is not None:
         args.since = (datetime.now(UTC) - timedelta(days=args.days)).date().isoformat()
 
