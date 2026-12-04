@@ -1174,6 +1174,36 @@ of the user who runs the lander, which is where every coordinator runs.
 - **The root's view can go stale.** The app holds recaps after many wake-ups in a row with
   no operator message. The first two-project run did not record whether that happened.
 
+## The review pipeline's thresholds and labels
+
+The `/issue-fanout` skill tells the orchestrator what a review does to its batch. This section
+holds the pipeline's internals, which the orchestrator takes no action on.
+
+**Thresholds.** The reviewer returns each finding with a severity and a confidence. A `design`
+finding names code the change added that the repo would not miss, and its fix only takes code
+out ([ADR-0038](../../adr/0038-design-is-checked-where-code-is-written.md)). A finding of
+severity medium or worse, or a test the reviewer marks vacuous at any severity, resumes the
+agent for one fix round when its confidence is 0.5 or more. A second reviewer reads only the
+fix. A finding of severity medium or worse at confidence 0.8 or more that survives the fix
+round holds the PR.
+
+**The base check.** Before the review, every batch of this repo runs the PR's new tests with its
+code changes taken out (`scripts/dev/fanout_lib/review/base_check.py`). The reviewer is told
+which tests still pass, and the PR comment counts them.
+
+**Telemetry labels.** Each phase's Claude Code telemetry carries `session_kind`, `fanout_batch`
+and `fanout_phase` labels in Prometheus (`scripts/dev/fanout_lib/telemetry.py:otel_attributes`),
+so spend per batch and phase is one query across both hosts. A plain batch carries
+`session_kind="fanout-batch"` and `fanout_batch`
+(`scripts/dev/fanout_lib/telemetry.py:batch_attributes`), and a review phase carries
+`session_kind="fanout-review"`.
+
+**The local leg's environment.** The batch placed on the host the orchestrator runs from runs
+its `systemd-run --user` and `systemctl --user` under a pinned `XDG_RUNTIME_DIR` and
+`DBUS_SESSION_BUS_ADDRESS` (`scripts/dev/fanout_lib/transport.py:local_env`). An interactive
+session's shell exports neither, and the user bus is unreachable without one, so no command
+needs a prefix.
+
 ## The `/issue-fanout` skill
 
 `.claude/skills/issue-fanout/SKILL.md` owns the five steps (triage, claim, spawn, land, report),

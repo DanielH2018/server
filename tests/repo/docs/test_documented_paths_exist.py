@@ -371,7 +371,6 @@ def test_a_doc_citing_a_real_test_is_clean(tmp_path):
 def test_every_cited_test_exists():
     # fact: .claude/rules/facts.md#Sections and the citation grammar
     # fact: .claude/rules/python-layout.md#A check retires when its subject does
-    # fact: .claude/skills/homelab-review/SKILL.md#7. Synthesize and close the loop (your job once the verdicts are in)
     missing = [
         m.removeprefix(f"{REPO.as_posix()}/") for m in missing_tests(NODE_CORPUS)
     ]
