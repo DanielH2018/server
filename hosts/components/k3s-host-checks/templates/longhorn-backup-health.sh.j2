@@ -146,6 +146,8 @@ else
       LAST_LINE="$line"
     elif [[ "$line" =~ ^detail$'\t'([a-z0-9-]+)$ ]]; then
       DETAILS+=("${BASH_REMATCH[1]}")
+    elif [[ "$line" == log$'\t'* ]]; then
+      echo "${line#log$'\t'}" >&2
     fi
   done <<< "$OUT"
   # STATUS must be `up` or `down` before anything trusts it: a tab-less last line would ping `/fail`

@@ -197,9 +197,8 @@ def _assert_pings_carry_only_the_fixture_key(curl_calls: list[str]) -> None:
 def test_backup_health_kubectl_stderr_does_not_contaminate_the_status(tmp_path):
     """Regression guard, run against the ACTUAL shipped shim.
 
-    With `OUT=$(... 2>&1)`, any stderr byte the reader's own `logger` subprocess writes —
-    `logger: socket /dev/log: ...`, e.g. — lands ahead of the reader's real stdout line once the
-    two streams are merged, silently turning `up` into garbage that the shim records as `down` and
+    With `OUT=$(... 2>&1)`, any stderr byte a subprocess of the reader writes — a kubectl or uv
+    warning, e.g. — lands ahead of the reader's real stdout line once the two streams are merged, silently turning `up` into garbage that the shim records as `down` and
     pings healthchecks.io `/fail` on a backup plane that was fine. This patches in a fake reader
     that writes junk to stderr before printing `up<TAB>ok` and asserts on the verdict the textfile
     write actually receives — proving the fix at the point that matters (what reaches
@@ -255,6 +254,18 @@ def test_backup_health_logs_nothing_on_a_clean_run_with_empty_stderr(tmp_path):
     assert proc.returncode == 0, proc.stderr
     assert verdict == "up"
     assert proc.stderr == ""
+
+
+def test_backup_health_writes_the_readers_log_lines_to_its_journal(tmp_path):
+    """A `log<TAB>` line reaches the shim's stderr bare, and stays out of the verdict and the ping."""
+    proc, verdict, curl_calls = _run_rendered_shim(
+        tmp_path,
+        "printf 'log\\tstatus=up reader note\\n'\nprintf 'up\\tall clean\\n'\n",
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert verdict == "up"
+    assert proc.stderr == "status=up reader note\n"
+    assert not any("reader note" in call for call in curl_calls), curl_calls
 
 
 def test_backup_health_reader_failure_is_logged_on_stderr(tmp_path):

@@ -492,7 +492,7 @@ def build_verdict(
     """Returns (status, msg, push_msg).
 
     `msg` is the full unranked, semicolon-joined problem list (or the green summary) — what the
-    syslog line carries. `push_msg` is what actually goes to Healthchecks: on a DOWN
+    journal line carries. `push_msg` is what actually goes to Healthchecks: on a DOWN
     verdict, the single highest-severity problem plus a count of the rest, so triage isn't glued
     to a long tail (see add()'s rank scale in the shell script).
     """
