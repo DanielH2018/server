@@ -238,6 +238,8 @@ A host filesystem is over 90% full.
 
 `MemAvailable` on daniel-box or daniel-server stayed under 8 GiB for 10 minutes. The floor is
 a typical-day floor, and this alert is its check (`docs/claude/sessions/claude-code-rc-caps.md`).
+The alert keeps firing for 30 minutes after `MemAvailable` recovers, so one pressure incident
+that dips above and below the floor is one episode.
 
 - Read `free -h`, then the top memory cgroups. A fleet whose memory is mostly anon explains it,
   because `MemoryLow` cannot move anon pages out of RAM.
