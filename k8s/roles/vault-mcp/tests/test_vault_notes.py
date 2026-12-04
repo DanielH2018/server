@@ -5,7 +5,7 @@ import pytest
 import yaml
 from _k8s_render import render_role_template
 
-from vault_notes import NoteNotFound, Vault, exclude_paths_from_env
+from vault_notes import NoteNotFound, Vault, WriteRefused, exclude_paths_from_env
 
 NOTES = {
     "Projects/Alpha.md": (
@@ -211,6 +211,96 @@ def test_the_rendered_exclude_list_hides_the_operators_folder(vault):
     }
     with pytest.raises(NoteNotFound):
         rendered.read_note("94 Docs/superpowers/Secret.md")
+
+
+def test_the_server_mounts_the_vault_writable(vault):
+    pod = yaml.safe_load(render_role_template("vault-mcp", "deployment.yaml.j2"))[
+        "spec"
+    ]["template"]
+    (server,) = [c for c in pod["spec"]["containers"] if c["name"] == "vault-mcp"]
+    (mount,) = [m for m in server["volumeMounts"] if m["mountPath"] == "/vault"]
+    assert not mount.get("readOnly", False)
+
+
+def test_create_note_writes_a_new_note_and_its_folders(vault):
+    assert vault.create_note("Inbox/Today/Idea", "A new idea.") == {
+        "path": "Inbox/Today/Idea.md"
+    }
+    assert (vault.root / "Inbox/Today/Idea.md").read_text() == "A new idea.\n"
+    assert vault.read_note("Inbox/Today/Idea")["body"] == "A new idea.\n"
+
+
+def test_create_note_refuses_to_overwrite_a_note(vault):
+    before = (vault.root / "Projects/Beta.md").read_text()
+    with pytest.raises(WriteRefused, match="already exists"):
+        vault.create_note("Projects/Beta.md", "replaced")
+    assert (vault.root / "Projects/Beta.md").read_text() == before
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        ".obsidian/New.md",
+        "Projects/.trash/New.md",
+        "94 Docs/superpowers/New.md",
+        "94 docs/SUPERPOWERS/deep/New.md",
+        "../outside.md",
+        "Projects/New\0.md",
+    ],
+)
+def test_create_note_refuses_a_hidden_or_escaping_path(vault, path):
+    with pytest.raises(NoteNotFound):
+        vault.create_note(path, "text")
+    assert not (vault.root.parent / "outside.md").exists()
+
+
+def test_create_note_refuses_a_path_through_a_symlinked_folder(tmp_path):
+    (tmp_path / "outside").mkdir()
+    (tmp_path / "vault").mkdir()
+    (tmp_path / "vault" / "Out").symlink_to(tmp_path / "outside")
+    with pytest.raises(WriteRefused, match="symlink"):
+        Vault(tmp_path / "vault").create_note("Out/New.md", "text")
+    assert list((tmp_path / "outside").iterdir()) == []
+
+
+@pytest.mark.parametrize("path", ["projects/New.md", "Projects/beta.md"])
+def test_create_note_refuses_a_name_that_differs_from_an_entry_only_by_case(
+    vault, path
+):
+    with pytest.raises(WriteRefused, match="only by case"):
+        vault.create_note(path, "text")
+    assert not (vault.root / "projects").exists()
+
+
+@pytest.mark.parametrize("name", ["a:b", "a|b", "a#b", "a[b]", "a?b"])
+def test_create_note_refuses_a_name_obsidian_refuses(vault, name):
+    with pytest.raises(WriteRefused, match="character"):
+        vault.create_note(f"Projects/{name}.md", "text")
+
+
+def test_append_to_note_adds_text_on_a_new_line_and_keeps_the_rest(vault):
+    note = vault.root / "Reference/Gamma.md"
+    note.write_text("Gamma has no final newline")
+    assert vault.append_to_note("Reference/Gamma", "- appended") == {
+        "path": "Reference/Gamma.md"
+    }
+    vault.append_to_note("Reference/Gamma.md", "- again\n")
+    assert note.read_text() == "Gamma has no final newline\n- appended\n- again\n"
+
+
+@pytest.mark.parametrize("path", [*HIDDEN, "Projects/Missing.md", "../outside.md"])
+def test_append_to_note_refuses_a_missing_hidden_or_escaping_note(vault, path):
+    (vault.root.parent / "outside.md").write_text("outside\n")
+    with pytest.raises(NoteNotFound):
+        vault.append_to_note(path, "text")
+    assert (vault.root.parent / "outside.md").read_text() == "outside\n"
+    if path in HIDDEN:
+        assert (vault.root / path).read_text() == HIDDEN[path]
+
+
+def test_append_to_note_refuses_empty_text(vault):
+    with pytest.raises(WriteRefused):
+        vault.append_to_note("Projects/Beta.md", "")
 
 
 def _vault_of(root, notes):

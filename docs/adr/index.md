@@ -87,10 +87,11 @@ wrong is worth more than the record of one that did not.
 | [0040](0040-dead-names-copied-tests-and-unused-parameters-are-gated.md) | Dead names, copied tests and unused parameters are gated, and blind excepts are not | Accepted | 2026-11-19 |
 | [0041](0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md) | The B2 weekly bucket and the R2 etcd snapshots are locked, and the R2 daily tier is not | Accepted | 2026-11-20 |
 | [0042](0042-each-variable-lives-with-what-it-describes.md) | Each variable lives with what it describes, and inventory/ is dissolved | Accepted | 2026-11-25 |
-| [0043](0043-the-vault-is-exposed-through-an-oauth-remote-mcp-server.md) | The vault is exposed to Claude through an OAuth-protected remote MCP server, read-only | Accepted | 2026-11-28 |
+| [0043](0043-the-vault-is-exposed-through-an-oauth-remote-mcp-server.md) | The vault is exposed to Claude through an OAuth-protected remote MCP server, read-only | Accepted, superseded in part by ADR-0047 | 2026-11-28 |
 | [0044](0044-docs-pages-live-in-directories-that-mirror-the-nav.md) | Docs pages live in directories that mirror the site navigation | Accepted | 2026-12-02 |
 | [0045](0045-a-routed-service-is-gated-unless-it-records-why-not.md) | A routed service sits behind Authelia unless its entry records why it does not | Accepted | 2026-12-02 |
 | [0046](0046-python-builders-render-the-cluster-manifests.md) | Python builders render the cluster manifests, and Jinja keeps the text payloads and host packages | Accepted | 2026-12-03 |
+| [0047](0047-the-vault-connector-may-add-notes-but-not-change-them.md) | The vault connector may add notes and append to them, but not change or delete them | Accepted | 2026-12-04 |
 
 ## The long-form behind a record
 

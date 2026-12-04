@@ -1,9 +1,12 @@
-"""The reads behind vault-mcp's tools, over the markdown vault livesync-cli mirrors.
+"""The reads and writes behind vault-mcp's tools, over the markdown vault livesync-cli mirrors.
 
 Every tool goes through one `Vault`, which owns the rule that hides a path from Claude: a path
 is hidden when any segment starts with `.`, or when it lies under a configured exclude path.
 `Vault.notes` never yields a hidden note, and `Vault.resolve` refuses a hidden path with the
 same error as a missing one, so no tool, search result or backlink can name a hidden note.
+
+The two writes only add text. `Vault.create_note` makes a note that did not exist, and
+`Vault.append_to_note` adds to the end of one that does. Neither overwrites, moves or deletes.
 
 Stdlib and PyYAML only; vault_server.py is the MCP wiring.
 """
@@ -53,6 +56,10 @@ class NoteNotFound(LookupError):
 
     def __init__(self, path: str) -> None:
         super().__init__(f"no note or folder at {path!r}")
+
+
+class WriteRefused(ValueError):
+    """A write the vault does not allow; the message says why."""
 
 
 def _parts(path: str) -> tuple[str, ...]:
@@ -175,6 +182,19 @@ def _snippet(body: str, terms: list[str]) -> str:
     return " ".join(body[start : start + SNIPPET_CHARS].split())
 
 
+# Characters Obsidian refuses in a file name, or that break a wikilink to it, plus control
+# characters. A note named with one fails to sync to a device that refuses it.
+_UNSAFE_NAME = re.compile(r'[\\:*?"<>|#^\[\]\x00-\x1f]')
+
+
+def _note_path(path: str) -> str:
+    return path if path.endswith(NOTE_SUFFIX) else path + NOTE_SUFFIX
+
+
+def _with_newline(text: str) -> str:
+    return text if text.endswith("\n") else text + "\n"
+
+
 def _limit(limit: int) -> int:
     return max(1, min(int(limit), MAX_RESULTS))
 
@@ -212,9 +232,7 @@ class Vault:
         NUL byte, or resolves through a symlink to somewhere outside the vault or hidden
         inside it.
         """
-        parts = _parts(path)
-        if "\0" in path or ".." in parts or self.hidden(parts):
-            raise NoteNotFound(path)
+        parts = self._visible_parts(path)
         full = self.root.joinpath(*parts).resolve()
         if not full.is_relative_to(self.root) or not full.exists():
             raise NoteNotFound(path)
@@ -222,6 +240,13 @@ class Vault:
         if self.hidden(rel):
             raise NoteNotFound(path)
         return full, PurePosixPath(*rel).as_posix() if rel else ""
+
+    def _visible_parts(self, path: str) -> tuple[str, ...]:
+        """The segments of `path`, or NoteNotFound when they hold NUL, `..` or a hidden path."""
+        parts = _parts(path)
+        if "\0" in path or ".." in parts or self.hidden(parts):
+            raise NoteNotFound(path)
+        return parts
 
     def notes(self, under: str = "") -> Iterator[Note]:
         """Every visible note under the folder `under`, parsed. Symlinks are never followed."""
@@ -253,8 +278,7 @@ class Vault:
 
     def note(self, path: str) -> Note:
         """The visible note `path` names, with or without its `.md` suffix."""
-        if not path.endswith(NOTE_SUFFIX):
-            path += NOTE_SUFFIX
+        path = _note_path(path)
         full, rel = self.resolve(path)
         if not full.is_file():
             raise NoteNotFound(path)
@@ -263,6 +287,67 @@ class Vault:
             full.read_text(encoding="utf-8", errors="replace"),
             full.stat().st_mtime,
         )
+
+    def create_note(self, path: str, text: str) -> dict:
+        """Write `text` to a new note at `path`, making its folders. Never overwrites.
+
+        Refuses a hidden path, one outside the vault, a name Obsidian refuses, a path through
+        a symlink, and a segment that differs from an existing entry only by case or Unicode
+        form, which a case-insensitive device would merge with it.
+        """
+        path = _note_path(path)
+        parts = self._visible_parts(path)
+        if any(_UNSAFE_NAME.search(p) for p in parts):
+            raise WriteRefused(f"{path!r} holds a character Obsidian refuses in a name")
+        here = self.root
+        for segment in parts:
+            if not here.is_dir():
+                break
+            folded = _folded((segment,))
+            for entry in here.iterdir():
+                if entry.name != segment and _folded((entry.name,)) == folded:
+                    raise WriteRefused(
+                        f"{path!r} differs from the existing {entry.name!r} only by case"
+                    )
+            here = here / segment
+            if here.is_symlink():
+                raise WriteRefused(f"{path!r} passes through a symlink")
+        full = self.root.joinpath(*parts)
+        try:
+            full.parent.mkdir(parents=True, exist_ok=True)
+        except FileExistsError, NotADirectoryError:
+            raise WriteRefused(
+                f"a file in {path!r} stands where a folder must"
+            ) from None
+        try:
+            with full.open("x", encoding="utf-8") as f:
+                f.write(_with_newline(text) if text else "")
+        except FileExistsError:
+            raise WriteRefused(
+                f"a note already exists at {path!r}; append_to_note adds to it"
+            ) from None
+        return {"path": PurePosixPath(*parts).as_posix()}
+
+    def append_to_note(self, path: str, text: str) -> dict:
+        """Add `text` to the end of the existing note at `path`, on a new line.
+
+        The note's existing text is never changed. Refuses an empty `text`, and a missing,
+        hidden or out-of-vault note with NoteNotFound.
+        """
+        if not text:
+            raise WriteRefused("append_to_note needs text to add")
+        path = _note_path(path)
+        full, rel = self.resolve(path)
+        if not full.is_file():
+            raise NoteNotFound(path)
+        with full.open("a+b") as f:
+            f.seek(0, os.SEEK_END)
+            lead = b""
+            if f.tell():
+                f.seek(-1, os.SEEK_END)
+                lead = b"" if f.read(1) == b"\n" else b"\n"
+            f.write(lead + _with_newline(text).encode())
+        return {"path": rel}
 
     def search(
         self, query: str = "", tag: str = "", path: str = "", limit: int = 20
