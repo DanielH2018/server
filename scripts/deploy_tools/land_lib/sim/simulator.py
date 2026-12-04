@@ -28,6 +28,9 @@ What the replay takes from the record (`sim/records.py`) and what it decides:
   turn itself, and an ask that never held and never merged gives the turn back at once.
 - A batch is green when every PR in it merged in the record. A red batch sends its members
   back to the line to land alone, and a green holder runs its own draft once more.
+- A green holder keeps the turn past its own merge while it merges the batch's members,
+  for `member_merge_s` per member, the window's recorded time in Merged
+  (`records.Ask.merging_members`) over its recorded members.
 - Each landing has the `Kind` its records name (`records.Landing.kind`). A landing that
   takes the turn asks `schedule` for its merge, with no hold and no no-promotion window.
   The serial lock is the replay's own: a serial landing takes it with the turn and holds it
@@ -170,7 +173,8 @@ def recorded(landings: list[Landing]) -> Day:
         for ask in landing.asks:
             taken = ask.asked + ask.queued
             if ask.held is not None:
-                takes.append(Take(landing.pr, ask.asked, taken, taken + ask.held))
+                released = taken + ask.held + ask.merging_members
+                takes.append(Take(landing.pr, ask.asked, taken, released))
                 if ask.testing:
                     runs.append((taken + ask.lead, taken + ask.lead + ask.testing))
             if ask.merged:
@@ -287,6 +291,7 @@ class _Replay:
     """The replay's state as its events move it.
 
     Attributes:
+        member_merge_s: The seconds a green holder keeps the turn for each member it merges.
         serial_owner: The serial landing that last took the replayed serial lock.
         serial_until: When that landing gives the serial lock up.
         past_merge: Each replayed merge's span to its verdict, with the landing it is of.
@@ -294,6 +299,7 @@ class _Replay:
 
     policy: Policy
     hold_for_stacked: float
+    member_merge_s: float
     own_runs: tuple[tuple[float, float], ...]
     serial_owner: _Waiter | None = None
     serial_until: float = -math.inf
@@ -480,6 +486,8 @@ class _Replay:
         if members and not batch.green and ask.merged:
             self.runs.append((now + hold, now + hold + testing))
             hold += testing
+        if batch.green:
+            hold += self.member_merge_s * len(members)
         batch.released = now + hold
         if testing:
             batch.tip_at = max(now + lead, ahead.released if ahead else now)
@@ -556,13 +564,14 @@ def _median(values: list[float]) -> float:
 
 def replay(landings: list[Landing], policy: Policy) -> Day:
     """The window's landings served by `policy`, from their recorded asks."""
-    holds = [
-        a.held for la in landings for a in la.asks if a.draft and a.held is not None
-    ]
+    asks = [a for la in landings for a in la.asks]
+    holds = [a.held for a in asks if a.draft and a.held is not None]
     own_runs = tuple(run for la in landings for run in la.own_runs)
     spans = [la.past_merge for la in landings if la.kind is Kind.SERIAL]
     serial_spans = [span for span in spans if span]
-    sim = _Replay(policy, _median(holds), own_runs)
+    members = sum(1 for a in asks if a.merged and a.held is None)
+    member_merge_s = sum(a.merging_members for a in asks) / members if members else 0.0
+    sim = _Replay(policy, _median(holds), member_merge_s, own_runs)
     waiters = []
     for landing in landings:
         if not landing.asks:
