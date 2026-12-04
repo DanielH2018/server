@@ -135,7 +135,7 @@ stages, with the measurement behind each.
 Loki keeps what a pod wrote after the pod is deleted, rescheduled or lost to a node reboot,
 once Alloy has opened the pod's log file. The two exceptions are at the end of this section.
 
-**HISTORY —** A 2-day window on `{namespace="homelab"}` still answered for dozens of deleted
+**HISTORY —** Measured 2026-09-10, a 2-day window on `{namespace="homelab"}` still answered for dozens of deleted
 ReplicaSet generations. One of them, `speedtest-685455d6d9-fb847`, had been reported as holding nothing.
 
 So an empty result for a pod that went away is a claim about the query, not about the pod,

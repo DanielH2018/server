@@ -207,8 +207,8 @@ operator split the job in two:
   (`k8s/roles/crowdsec/tests/test_home_allowlist.py::test_an_unreachable_wan_is_a_skip_not_a_fault`).
 - **Two distinct global /64s fail the IPv6 lookup** rather than pick one
   (`k8s/roles/crowdsec/tests/test_home_ips_discover.py::test_two_distinct_prefixes_fail_the_lookup_rather_than_pick_one`).
-  daniel-server holds
-  one /64, mixing /64 SLAAC and /128 DHCPv6 addresses inside it. A second /64
+  daniel-server held
+  one /64 on 2026-10-18, mixing /64 SLAAC and /128 DHCPv6 addresses inside it. A second /64
   appearing on daniel-box reads as a DOWN naming the count.
 - **Read it:** `probe.py loki-query '{container="crowdsec-jobs"} |= "crowdsec-home-allowlist"'`
   for the sync, and the newest `crowdsec-home-ips-*` Job's log for the lookup. The lookup's log
@@ -238,7 +238,7 @@ nothing re-proves the ban against that roll.
   read the LAPI log's `GET /v1/decisions/stream` lines from the traefik pod. They are absent
   when the plugin's metrics ticker stalled or the traefik pod cannot reach LAPI.
 - **A 403 in the probe file at a roll is a ban on the Pi, not a restart window.**
-  Every recorded probe 403 follows a ban on `10.0.0.139` in the LAPI log,
+  Every probe 403 from 2026-10-19 to 2026-10-28 follows a ban on `10.0.0.139` in the LAPI log,
   issued by a verify run. The edge refused only the Pi while it was banned,
   and a LAPI restart with no ban produced no 403 for any client. `crowdsecAppsecFailureBlock`
   therefore keeps its default of `true`. `docs/edge/crowdsec-waf-record.md` has the measurements.
