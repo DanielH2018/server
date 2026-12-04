@@ -17,15 +17,13 @@ mounted ConfigMap that connects through `flux_job_connect`.
 Inputs come from the Job's environment: `NODE_NAME`, `K3S_VERSION`, `K3S_SHA256` and
 `K3S_BINARY`. Exit 0 when the binary matches or the node is pending, 1 otherwise.
 
-Run: python3 system_upgrade_verify.py (in the Job; it takes no arguments)
+Run: python3 system_upgrade_verify.py (in the Job; it takes no arguments but --help)
      uv run pytest k8s/roles/system-upgrade/tests/test_system_upgrade_verify.py
 """
 
-import argparse
 import functools
 import hashlib
 import json
-import os
 import sys
 import urllib.error
 import urllib.parse
@@ -33,15 +31,12 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 
 from flux_job_connect import Request, open_url
+from flux_job_verify import Failed, main
 
 API = "https://kubernetes.default.svc"
 TOKEN_FILE = "/var/run/secrets/kubernetes.io/serviceaccount/token"
 # The socket timeout of the one API call, in seconds.
 TIMEOUT = 10
-
-
-class Failed(Exception):
-    """The check failed; the message names the node and what is wrong."""
 
 
 def read_node(name: str, token: str, base: str = API) -> dict:
@@ -99,25 +94,19 @@ def check(node: dict, env: Mapping[str, str]) -> str:
     return f"node {name} runs {version}, and its k3s binary matches {want}"
 
 
-def main(
-    argv: list[str] | None = None,
-    env: Mapping[str, str] | None = None,
-    read: Callable[[str], dict] | None = None,
-) -> int:
-    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
-    parser.parse_args(argv)
-    env = os.environ if env is None else env
-    if read is None:
-        read = functools.partial(read_node, token=Path(TOKEN_FILE).read_text().strip())
+def run(env: Mapping[str, str], read: Callable[[str], dict]) -> list[str]:
+    """Read the Job's node through `read(name)` and check it; the one report line.
 
-    try:
-        line = check(read(env["NODE_NAME"]), env)
-    except Failed as err:
-        print(f"system-upgrade-verify: {err}", file=sys.stderr)
-        return 1
-    print(f"system-upgrade-verify: {line}")
-    return 0
+    Raises:
+        Failed: The read or the check failed.
+    """
+    return [check(read(env["NODE_NAME"]), env)]
+
+
+def _run_in_pod(env: Mapping[str, str]) -> list[str]:
+    token = Path(TOKEN_FILE).read_text().strip()
+    return run(env, functools.partial(read_node, token=token))
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main("system-upgrade-verify", __doc__, _run_in_pod))

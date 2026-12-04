@@ -31,11 +31,10 @@ Environment:
 
 Exit 0 when every check passes, 1 when one fails, naming it.
 
-Run: python3 verify_janitorr.py (in the Job; it takes no arguments)
+Run: python3 verify_janitorr.py (in the Job; it takes no arguments but --help)
      uv run pytest k8s/roles/janitorr/tests/test_verify_janitorr.py
 """
 
-import argparse
 import os
 import re
 import sys
@@ -44,6 +43,7 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 
 from flux_job_connect import open_url, refused
+from flux_job_verify import Failed, main
 
 # The socket timeout of each request, in seconds.
 TIMEOUT = 10
@@ -53,10 +53,6 @@ PROBE_NAME = "zz-k8s-verify-probe.mkv"
 READ_BYTES = 1024
 # The top-level `dry-run:` key under `application:`, two spaces in.
 DRY_RUN_LINE = re.compile(r"^  dry-run:\s*(\S+)", re.M)
-
-
-class Failed(Exception):
-    """A check failed; the message names what is wrong."""
 
 
 def dry_run(config: str, expect_dry: bool) -> str:
@@ -156,7 +152,8 @@ def run(env: Mapping[str, str], opener: Callable = open_url) -> list[str]:
     """Runs the three checks in order and returns their report lines.
 
     Raises:
-        Failed: The first check that failed.
+        Failed: The environment lacks an input, or the first check that failed, a
+            filesystem error in the leaving-soon probe included.
     """
     expect = env.get("JANITORR_EXPECT_DRY_RUN", "")
     if expect not in ("true", "false"):
@@ -164,25 +161,18 @@ def run(env: Mapping[str, str], opener: Callable = open_url) -> list[str]:
     targets = env.get("JANITORR_TARGETS", "").split()
     if not targets:
         raise Failed("JANITORR_TARGETS names no URL to dial")
-    lines = [dry_run(env["JANITORR_CONFIG"], expect == "true")]
+    try:
+        config, media_root = env["JANITORR_CONFIG"], env["MEDIA_ROOT"]
+    except KeyError as err:
+        raise Failed(f"the Job's environment does not set {err}") from err
+    lines = [dry_run(config, expect == "true")]
     lines += [reach(url, opener) for url in targets]
-    lines += leaving_soon(env["MEDIA_ROOT"])
+    try:
+        lines += leaving_soon(media_root)
+    except OSError as err:
+        raise Failed(f"the leaving-soon probe failed: {err}") from err
     return lines
 
 
-def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
-    parser.parse_args(argv)
-    env = os.environ if env is None else env
-    try:
-        lines = run(env)
-    except (Failed, OSError, KeyError) as err:
-        print(f"janitorr-verify: {err}", file=sys.stderr)
-        return 1
-    for line in lines:
-        print(f"janitorr-verify: {line}")
-    return 0
-
-
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main("janitorr-verify", __doc__, run))

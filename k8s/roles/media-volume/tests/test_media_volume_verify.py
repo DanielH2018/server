@@ -1,18 +1,20 @@
 """media-volume's verify Job: its script fails a split volume, and its render passes the census.
 
-The script tests run `media_volume_verify.main` against a temporary volume. The render tests
+The script tests run the Job's entry point against a temporary volume. The render tests
 render a copy of the media-volume role, so one test can move the host path and leave the tree
 alone. ADR-0020 records the decision.
 
 Run: uv run pytest k8s/roles/media-volume/tests/test_media_volume_verify.py
 """
 
+import functools
 import os
 import re
 import shutil
 
 import pytest
 
+import flux_job_verify
 import media_volume_verify
 from lib import yaml_fast
 from lib.k8s_roles import K8S_ROLES
@@ -30,6 +32,14 @@ def _env(data) -> dict[str, str]:
     return {"VERIFY_DATA": str(data), "HOSTNAME": "media-volume-verify-abc"}
 
 
+def _main(env: dict[str, str], link=os.link) -> int:
+    """Run the Job's entry point as its `__main__` block does, with `link` as the link call."""
+    run = functools.partial(media_volume_verify.run, link=link)
+    return flux_job_verify.main(
+        "media-volume-verify", media_volume_verify.__doc__, run, [], env
+    )
+
+
 def _volume(tmp_path):
     data = tmp_path / "data"
     (data / "media" / "tv").mkdir(parents=True)
@@ -40,7 +50,7 @@ def _volume(tmp_path):
 def test_one_filesystem_passes_and_leaves_the_volume_as_found(tmp_path, capsys):
     data = _volume(tmp_path)
     os.utime(data / "media", ns=(1_000_000_000, 1_000_000_000))
-    assert media_volume_verify.main([], _env(data)) == 0
+    assert _main(_env(data)) == 0
     assert "are one filesystem" in capsys.readouterr().out
     assert sorted(p.name for p in (data / "media").iterdir()) == ["tv"]
     assert list((data / "torrents").iterdir()) == []
@@ -50,7 +60,7 @@ def test_one_filesystem_passes_and_leaves_the_volume_as_found(tmp_path, capsys):
 def test_a_fresh_volume_gets_both_directories(tmp_path):
     data = tmp_path / "data"
     data.mkdir()
-    assert media_volume_verify.main([], _env(data)) == 0
+    assert _main(_env(data)) == 0
     assert sorted(p.name for p in data.iterdir()) == ["media", "torrents"]
 
 
@@ -59,7 +69,7 @@ def test_two_filesystems_fail_the_job(tmp_path, capsys):
         raise OSError(media_volume_verify.EXDEV, "Invalid cross-device link")
 
     data = _volume(tmp_path)
-    assert media_volume_verify.main([], _env(data), cross_device) == 1
+    assert _main(_env(data), cross_device) == 1
     assert "are two filesystems" in capsys.readouterr().err
     assert list((data / "torrents").iterdir()) == []
 
@@ -71,12 +81,12 @@ def _copy(src, dst):
 def test_a_wrong_link_count_fails_the_job(tmp_path, capsys):
     # fact: k8s/roles/media-volume/CLAUDE.md#Notable
     """A copy instead of a link leaves each file with one link."""
-    assert media_volume_verify.main([], _env(_volume(tmp_path)), _copy) == 1
+    assert _main(_env(_volume(tmp_path)), _copy) == 1
     assert "link count is 1, expected 2" in capsys.readouterr().err
 
 
 def test_an_unmounted_volume_fails_the_job(tmp_path, capsys):
-    assert media_volume_verify.main([], _env(tmp_path / "absent")) == 1
+    assert _main(_env(tmp_path / "absent")) == 1
     assert "is not mounted" in capsys.readouterr().err
 
 
@@ -84,7 +94,7 @@ def test_a_read_only_volume_fails_the_job(tmp_path, capsys):
     data = _volume(tmp_path)
     (data / "torrents").chmod(0o555)
     try:
-        assert media_volume_verify.main([], _env(data)) == 1
+        assert _main(_env(data)) == 1
     finally:
         (data / "torrents").chmod(0o755)
     assert "is not writable" in capsys.readouterr().err
