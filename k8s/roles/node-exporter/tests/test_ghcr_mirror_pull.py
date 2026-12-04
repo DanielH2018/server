@@ -111,13 +111,15 @@ def test_a_served_manifest_keeps_the_check_green_on_each_side_of_the_node_split(
     assert _write_once(target, out, "daniel-server", DEAD, mirror)[SUCCESS] == "1"
 
 
-def test_the_remote_prefix_is_prepended_to_the_repository(dirs, mirror):
+@pytest.mark.parametrize(
+    ("node", "side"), [("daniel-server", "REMOTE"), ("daniel-box", "LOCAL")]
+)
+def test_the_nodes_prefix_is_prepended_to_the_repository(dirs, mirror, node, side):
     target, out = dirs
-    good = _write_once(
-        target, out, "daniel-server", DEAD, mirror, REMOTE_PREFIX="ghcr/"
-    )
+    endpoints = (mirror, DEAD) if side == "LOCAL" else (DEAD, mirror)
+    good = _write_once(target, out, node, *endpoints, **{f"{side}_PREFIX": "ghcr/"})
     assert good[SUCCESS] == "1"
-    bad = _write_once(target, out, "daniel-server", DEAD, mirror, REMOTE_PREFIX="lscr/")
+    bad = _write_once(target, out, node, *endpoints, **{f"{side}_PREFIX": "lscr/"})
     assert bad[SUCCESS] == "0"
 
 
