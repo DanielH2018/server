@@ -205,6 +205,8 @@ nav:
           - "ADR-0022 The cluster decrypts its own file with its own key": adr/0022-the-cluster-decrypts-its-own-file-with-its-own-key.md
           - "ADR-0033 A game server's replica count is runtime state": adr/0033-game-server-replicas-are-runtime-state.md
           - "ADR-0043 The vault is exposed through an OAuth remote MCP server": adr/0043-the-vault-is-exposed-through-an-oauth-remote-mcp-server.md
+          - "ADR-0047 The vault connector adds notes but never changes them": adr/0047-the-vault-connector-may-add-notes-but-not-change-them.md
+          - "ADR-0048 zot replaces the registry:3 mirrors and registry-gc": adr/0048-zot-replaces-the-registry-3-mirrors-and-registry-gc.md
       - Storage and Backup:
           - "ADR-0006 Longhorn for cluster storage": adr/0006-longhorn-for-cluster-storage.md
           - "ADR-0007 Backup tiering: R2 daily, B2 weekly": adr/0007-backup-tiering-r2-daily-b2-weekly.md
@@ -221,7 +223,6 @@ nav:
           - "ADR-0029 Each host is configured by its own package, and Ansible is gone": adr/0029-each-host-is-configured-by-its-own-package-not-ansible.md
           - "ADR-0030 The ansible/ tree is renamed for what it holds": adr/0030-the-ansible-tree-is-renamed-for-what-it-holds.md
           - "ADR-0046 Python builders render the cluster manifests": adr/0046-python-builders-render-the-cluster-manifests.md
-          - "ADR-0047 zot replaces the registry:3 mirrors and registry-gc": adr/0047-zot-replaces-the-registry-3-mirrors-and-registry-gc.md
           - "ADR-0042 Each variable lives with what it describes": adr/0042-each-variable-lives-with-what-it-describes.md
       - CI and the Repo:
           - "ADR-0024 Code scanning is off": adr/0024-code-scanning-is-off.md

@@ -6,7 +6,8 @@
 #
 # Gives the {{ claude_code_agent_user }} agent user what its home and groups need on every run:
 # the groups it reads the host through, its login profile, git identity and instructions, its
-# commit-signing key, the operator's read-only kubeconfig, its dotfiles source and its clone. On
+# commit-signing key, the operator's read-only kubeconfig and, where the dry run is on, its
+# dry-run copy, its dotfiles source and its clone. On
 # the peers' key host it also names each peer in the agent's ssh config. claude-agent-home writes
 # the keys and the memory seed as the agent.
 # The users arm creates the user itself (/usr/lib/sysusers.d/homelab.conf). The dotfiles sync
@@ -169,6 +170,36 @@ put 0644 ssh-config .ssh/config
 if [ -f "/home/$operator/.kube/config" ]; then
   place "$agent" "$operator" 0600 "/home/$operator/.kube/config" "$home/.kube/config"
 fi
+
+{% if claude_code_agent_dryrun_enabled %}
+# The dry-run kubeconfig: the read-only one with the homelab-dryrun token on its one token line.
+# printf is a builtin, so the token reaches no argv.
+dryrun_token=/run/homelab-secrets/claude-agent/dryrun-token
+if [ -f "/home/$operator/.kube/config" ] && [ -s "$dryrun_token" ]; then
+  token=$(tr -d '[:space:]' < "$dryrun_token")
+  dryrun=$(mktemp)
+  replaced=0
+  while IFS= read -r line || [ -n "$line" ]; do
+    if [[ $line =~ ^([[:space:]]*token:) ]]; then
+      printf '%s %s\n' "${BASH_REMATCH[1]}" "$token"
+      replaced=$((replaced + 1))
+    else
+      printf '%s\n' "$line"
+    fi
+  done < "/home/$operator/.kube/config" > "$dryrun"
+  if [ "$replaced" -ne 1 ]; then
+    rm -f "$dryrun"
+    fail "/home/$operator/.kube/config holds $replaced token lines, not one"
+  fi
+  place "$agent" "$operator" 0600 "$dryrun" "$home/.kube/dryrun-config"
+  rm -f "$dryrun"
+else
+  # A token no longer rendered leaves no copy of the last one behind.
+  drop "$home/.kube/dryrun-config"
+fi
+{% else %}
+drop "$home/.kube/dryrun-config"
+{% endif %}
 
 {% if claude_code_agent_dotfiles %}
 # The dotfiles source. The dotfiles sync applies it on its timer.

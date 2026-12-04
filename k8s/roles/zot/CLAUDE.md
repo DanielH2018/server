@@ -1,7 +1,7 @@
 # zot — the pull-through cache of ghcr.io, lscr.io and docker.io, and a writable local store
 
 zot replaces the `registry` role's three `registry:3` processes and the `registry-gc` host
-component (`docs/adr/0047-zot-replaces-the-registry-3-mirrors-and-registry-gc.md`). See
+component (`docs/adr/0048-zot-replaces-the-registry-3-mirrors-and-registry-gc.md`). See
 repo-root `CLAUDE.md` for shared conventions.
 
 ## At a glance

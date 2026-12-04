@@ -36,7 +36,7 @@ EXPECTED_LABELS = {
     ("karakeep.", 1): "bookmarks",
     ("peanut.", 1): "battery_charge",
     ("peanut.", 2): "ups_status",
-    ("qbittorrent.", 2): "download",
+    ("qui.", 2): "download",
 }
 
 OVERRIDE_RE = re.compile(

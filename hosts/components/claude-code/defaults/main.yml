@@ -260,6 +260,10 @@ claude_code_homelab_ui_credentials: "{{ claude_code_agent_user_home }}/.config/h
 # User-scope registration, not .mcp.json: project scope waits for an approval a phone session cannot
 # give, and would start a second Chromium in every operator session.
 claude_code_agent_homelab_ui_enabled: false
+# Writes ~/.kube/dryrun-config for scripts/validate/cluster_dry_run.py: the operator's read-only
+# kubeconfig with the homelab-dryrun ServiceAccount's token. The token is an output of the host's
+# package.yml, so a host that sets this true carries k3s_dryrun_token in its SOPS file.
+claude_code_agent_dryrun_enabled: false
 # `current` links to the unpacked Node, so the registration's NODE_BIN survives a Node bump;
 # npm's global prefix is that tree, so playwright-mcp lands in the same bin directory.
 claude_code_agent_node_dir: "{{ claude_code_agent_user_home }}/.local/share/node"

@@ -1,5 +1,5 @@
 ---
-id: "0047"
+id: "0048"
 title: zot replaces the three registry:3 processes and registry-gc, and a tagger holds the keep set
 status: Accepted
 date: 2026-12-04
@@ -7,7 +7,7 @@ governs:
   - "k8s/roles/zot/defaults/main.yml#zot's count-based retention plus `keep-` tags from the tagger"
 ---
 
-# ADR-0047: zot replaces the three registry:3 processes and registry-gc, and a tagger holds the keep set
+# ADR-0048: zot replaces the three registry:3 processes and registry-gc, and a tagger holds the keep set
 
 ## Status
 

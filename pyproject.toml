@@ -75,6 +75,8 @@ dev = [                              # `dev` is uv's default group for `uv run`/
   "pyjwt[crypto]",                  # vault-mcp oauth_resource.py checks Authelia's RS256 tokens (test_oauth_resource.py)
   "mcp>=2.3,<3",                    # the MCP servers' real ASGI apps (test_vault_server.py, homelab-mcp's test_cert_expiry_guard.py)
   "httpx",                          # homelab-mcp app.py's own client; mcp 2.x brings httpx2, not httpx
+  "common-expression-language>=0.10", # cel-rust; tests/_admission_cel.py runs the admission policies' CEL.
+  # Not cel-python: it hard-imports google-re2, which has no Python 3.15 wheel.
 ]
 # Local test reruns only, absent from `default-groups`, so CI never installs it. docs/deploy/ci/ci-throughput.md
 # says how to run it. The cap keeps testmon below 2.4.0, which has not been measured here.

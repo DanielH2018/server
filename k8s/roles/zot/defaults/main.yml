@@ -45,7 +45,7 @@ zot_k8s_upstreams:
 zot_k8s_sync_max_retries: 12
 
 # DECIDED: zot's count-based retention plus `keep-` tags from the tagger, in place of
-# registry-gc's offline prune of three registry:3 stores. (ADR-0047)
+# registry-gc's offline prune of three registry:3 stores. (ADR-0048)
 # A `keep-` tag is never removed; the tagger owns those tags.
 # Tag names outside the newest count are removed whatever their age.
 zot_k8s_keep_tags: 3

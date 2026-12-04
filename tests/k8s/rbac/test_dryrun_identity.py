@@ -2,12 +2,13 @@
 
 `k8s/roles/cluster-base/templates/dryrun-rbac.yaml.j2` renders the ServiceAccount, its
 ClusterRole and the admission policy that makes every request it sends a dry run.
-`scripts/validate/cluster_dry_run.py` applies the stub render as that identity. No CEL evaluator
-runs offline, so the policy is held by its shape; a live check follows the first deploy.
+`scripts/validate/cluster_dry_run.py` applies the stub render as that identity. The policy's CEL
+runs here through `tests/_admission_cel.py`.
 
 Run: uv run pytest tests/k8s/rbac/test_dryrun_identity.py
 """
 
+from _admission_cel import verdicts
 from _helpers import REPO, load_defaults
 from _k8s_render import render_role_template
 from lib import yaml_fast
@@ -98,6 +99,18 @@ def test_the_role_grants_create_and_patch_on_no_secret_rbac_or_subresource() -> 
                 assert (group, resource) != ("", "secrets"), rule
 
 
+def _verdicts(
+    policy: dict, username: str, dry_run: bool, resource: str = "configmaps"
+) -> dict[str, bool]:
+    request = {
+        "operation": "CREATE",
+        "dryRun": dry_run,
+        "resource": {"group": "", "resource": resource},
+        "userInfo": {"username": username},
+    }
+    return verdicts(policy, request, {"metadata": {"name": "x"}}, None)
+
+
 def test_the_policy_denies_every_non_dry_run_and_every_secret_request_of_the_identity() -> (
     None
 ):
@@ -121,11 +134,24 @@ def test_the_policy_denies_every_non_dry_run_and_every_secret_request_of_the_ide
     assert [c["expression"] for c in spec["matchConditions"]] == [
         f"request.userInfo.username == '{username}'"
     ]
-    expressions = [v["expression"] for v in spec["validations"]]
-    assert "request.dryRun == true" in expressions
-    assert (
-        "!(request.resource.group == '' && request.resource.resource == 'secrets')"
-        in expressions
-    )
+    refused = {
+        case: [message for message, ok in results.items() if not ok]
+        for case, results in {
+            "dry-run apply": _verdicts(policy, username, dry_run=True),
+            "real apply": _verdicts(policy, username, dry_run=False),
+            "dry-run Secret": _verdicts(
+                policy, username, dry_run=True, resource="secrets"
+            ),
+            "another identity": _verdicts(
+                policy, "system:serviceaccount:flux-system:x", dry_run=False
+            ),
+        }.items()
+    }
+    assert refused["dry-run apply"] == []
+    assert refused["another identity"] == []
+    assert len(refused["real apply"]) == 1, refused
+    assert "dry-run requests only" in refused["real apply"][0]
+    assert len(refused["dry-run Secret"]) == 1, refused
+    assert "never touches a Secret" in refused["dry-run Secret"][0]
     assert binding["spec"]["policyName"] == policy["metadata"]["name"]
     assert binding["spec"]["validationActions"] == ["Deny"]
