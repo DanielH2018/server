@@ -1,8 +1,11 @@
-"""configarr's rules in `pod-producers.yaml` read the Jobs the role renders, at its age limit.
+"""configarr's rules read the Jobs the role renders and the lines configarr logs, at its age limit.
 
-The rule file is plain YAML, so the Job-name pattern and the age limit are literals that mirror
-the role (M1 convention 1). A renamed CronJob would leave the rules reading no Job and staying
-quiet, and a retuned age default would leave the stale rule at the old limit.
+`pod-producers.yaml` judges each Job's exit code, and loki-homelab's `homelab-logs.yaml` judges
+its log. Both rule files are plain YAML, so the Job-name pattern, the line pattern and the age
+limit are literals that mirror the role (M1 convention 1). A renamed CronJob would leave the
+rules reading no Job and staying quiet, a retuned age default would leave a rule at the old
+limit, and an unanchored line pattern would fire on the `Error CFs: 0` summary of a clean sync.
+test_loki_stream_labels.py holds the log rule's container to the one the CronJob declares.
 
 Run: uv run pytest tests/services/alert_rules/test_pod_producer_rule_literals.py
 """
@@ -15,10 +18,23 @@ from _k8s_render import render_role_template
 from lib import yaml_fast
 
 RULES = K8S_ROLES / "observability" / "files" / "rules" / "pod-producers.yaml"
+LOG_RULES = K8S_ROLES / "loki-homelab" / "files" / "rules" / "homelab-logs.yaml"
 DEFAULTS = K8S_ROLES / "configarr" / "defaults" / "main.yml"
 FAILED = "ConfigarrSyncFailed"
 STALE = "ConfigarrSyncStale"
+LOGGED = "ConfigarrSyncLoggedError"
 JOB_NAME = re.compile(r'job_name=~"([^"]+)"')
+LOG_FILTER = re.compile(r"\} \|~ `([^`]+)` \[(\d+)h\]")
+# configarr's own line shapes, read from a live sync's log.
+ERROR_LINES = (
+    "ERROR [10:30:06.662]: Failed syncing CustomFormats",
+    "FATAL [10:30:06.662]: Unhandled error",
+)
+CLEAN_LINES = (
+    "INFO  [10:30:06.662]: Created CFs: 0, Updated CFs: 0, Untouched CFs: 35, Error CFs: 0",
+    "INFO  [21:48:04.703]: Execution Summary (success/failure/skipped) instances: "
+    "SONARR: (1/0/0) - RADARR: (1/0/0)",
+)
 
 
 def rules_by_name(text: str) -> dict[str, dict]:
@@ -26,7 +42,29 @@ def rules_by_name(text: str) -> dict[str, dict]:
     return {rule["alert"]: rule for rule in group["rules"]}
 
 
-def literal_problems(rules: dict[str, dict]) -> list[str]:
+def log_rule_problems(expr: str, limit_s: int) -> list[str]:
+    """What in the log rule's expr misses the role's age limit or configarr's line shapes."""
+    found = LOG_FILTER.search(expr)
+    if not found:
+        return [f"{LOGGED}: expr has no line filter and hour range"]
+    pattern, hours = found.groups()
+    problems = []
+    if int(hours) * 3600 != limit_s:
+        problems.append(f"{LOGGED}: counts over {hours}h, not {limit_s // 3600}h")
+    problems += [
+        f"{LOGGED}: {pattern} misses {line!r}"
+        for line in ERROR_LINES
+        if not re.search(pattern, line)
+    ]
+    problems += [
+        f"{LOGGED}: {pattern} matches {line!r}"
+        for line in CLEAN_LINES
+        if re.search(pattern, line)
+    ]
+    return problems
+
+
+def literal_problems(rules: dict[str, dict], log_rules: dict[str, dict]) -> list[str]:
     """Each rule literal that disagrees with the CronJob and age limit the role renders."""
     [cronjob] = [
         d
@@ -58,11 +96,17 @@ def literal_problems(rules: dict[str, dict]) -> list[str]:
     )
     if f"> {limit}" not in rules[STALE]["expr"]:
         problems.append(f"{STALE}: expr lacks `> {limit}`")
-    return problems
+    return problems + log_rule_problems(log_rules[LOGGED]["expr"], limit)
 
 
 def test_the_configarr_rules_name_what_the_role_renders_is_clean():
-    assert literal_problems(rules_by_name(RULES.read_text())) == []
+    # fact: k8s/roles/configarr/CLAUDE.md#At a glance
+    assert (
+        literal_problems(
+            rules_by_name(RULES.read_text()), rules_by_name(LOG_RULES.read_text())
+        )
+        == []
+    )
 
 
 @pytest.mark.parametrize(
@@ -71,13 +115,24 @@ def test_the_configarr_rules_name_what_the_role_renders_is_clean():
         ("> 93600", "> 86400", STALE),
         ("configarr-([0-9]+|", "configarr-([0-9]+|health-[0-9]+|", FAILED),
         ("configarr-([0-9]+|deploy-gate-", "configarr-(.+|deploy-gate-", STALE),
+        ("[26h]", "[24h]", LOGGED),
+        (r"^[^\w]*(error|fatal)\b", r"(error|fatal)", LOGGED),
     ],
 )
 def test_a_renamed_job_or_retuned_limit_is_flagged(old, new, alert):
-    text = RULES.read_text()
+    path = LOG_RULES if alert == LOGGED else RULES
+    text = path.read_text()
     # Replace only inside the named rule, so a literal shared by two rules cannot hide it.
     head, _, tail = text.partition(f"- alert: {alert}\n")
     body, sep, rest = tail.partition("      - alert:")
     assert old in body, (alert, old)
-    mutated = head + f"- alert: {alert}\n" + body.replace(old, new) + sep + rest
-    assert literal_problems(rules_by_name(mutated))
+    mutated = rules_by_name(
+        head + f"- alert: {alert}\n" + body.replace(old, new) + sep + rest
+    )
+    rules = rules_by_name(RULES.read_text())
+    log_rules = rules_by_name(LOG_RULES.read_text())
+    if alert == LOGGED:
+        log_rules = mutated
+    else:
+        rules = mutated
+    assert literal_problems(rules, log_rules)

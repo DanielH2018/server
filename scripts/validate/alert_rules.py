@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the alert plane's inputs and loki-homelab's Alloy config with the tools that load them.
+"""Check the alert plane's inputs and the Alloy and collector configs with the tools that load them.
 
 A `prometheus.yml` that Prometheus rejects at startup leaves the `Recreate` Deployment with no
 running Prometheus, and monitor-bridge reads that Prometheus every cycle. Neither `check-yaml`
@@ -22,6 +22,7 @@ the render `probe.py health` uses, with secrets stubbed. It extracts each render
 - `amtool template render` of each notification define in `homelab.tmpl` against each group
   under the role's `tests/alertmanager/`, compared with its expected text
   (`scripts/validate/notification_renders.py`).
+- `otelcol-contrib validate` on the collector's `config.yaml` (THE COLLECTOR, below).
 - `pint --offline lint` on the role's `files/rules/`, with `scripts/validate/pint/offline.hcl`.
   pint checks what promtool does not, such as a required label's value. `--offline` skips every
   check that queries a Prometheus, because CI cannot reach the cluster;
@@ -103,10 +104,18 @@ exit before then fails the check, and a process still running after it passes.
 service-account token to read, which shifts the line number of any error after that block by
 one. The run sets `HOSTNAME` because the config reads it.
 
-THE TOOLS. `scripts/validate/alert_tools.sh` provisions promtool and amtool at the observability
-role's image tags, lokitool and alloy at loki-homelab's, and pint at the version it pins, into
-`alert-tools/` under the git common dir, which every worktree of a clone shares. Every tool call
-goes through it.
+THE COLLECTOR. The `otel-collector` DaemonSet loads `config.yaml` from the role's
+`otel-collector-config` ConfigMap, and a key the pinned collector refuses crash-loops it on every
+node. `otelcol-contrib validate`, at the tag of `observability_k8s_collector_image`, unmarshals
+the config and builds its pipelines without starting them, so a Renovate bump to a release that
+refuses a key fails its PR rather than its deploy. The config reads `NODE_NAME`, which the pod
+gets from the downward API, so the run sets it: without it the `resource/node` processor fails
+to build.
+
+THE TOOLS. `scripts/validate/alert_tools.sh` provisions promtool, amtool and otelcol-contrib at
+the observability role's image tags, lokitool and alloy at loki-homelab's, and pint at the
+version it pins, into `alert-tools/` under the git common dir, which every worktree of a clone
+shares. Every tool call goes through it.
 
 `--prove-red` runs each tool command against `PROOFS`, the fixtures in
 `scripts/validate/tests/fixtures/alert_rules/`. It exits 0 only when every tool accepts its
@@ -170,9 +179,10 @@ RENDERED = {
         "alertmanager-config",
     ),
     "homelab.tmpl": ("alertmanager-secret.yaml.j2", "Secret", "alertmanager-config"),
+    "config.yaml": ("collector.yaml.j2", "ConfigMap", "otel-collector-config"),
 }
 
-FLOOR = frozenset({"prometheus.yml", "alertmanager.yml", "homelab.tmpl"})
+FLOOR = frozenset({"prometheus.yml", "alertmanager.yml", "homelab.tmpl", "config.yaml"})
 
 # `{{ .Status }}` is the Watchdog's payload and is required whatever the source holds.
 ALERTMANAGER_SOURCE = ROLE_DIR / "templates" / "alertmanager-secret.yaml.j2"
@@ -221,7 +231,7 @@ class Proof:
     """One tool's red proof: a fixture it must accept and one it must reject.
 
     Attributes:
-        tool: `promtool`, `amtool`, `pint`, `lokitool` or `alloy`.
+        tool: `promtool`, `amtool`, `pint`, `lokitool`, `alloy` or `otelcol-contrib`.
         args: The tool's arguments, ending before the fixture path.
         good: The fixture the tool must accept.
         bad: The fixture the tool must reject.
@@ -292,6 +302,13 @@ PROOFS = (
         "good-alloy.alloy",
         "bad-alloy.alloy",
         "invalid selector syntax for match stage",
+    ),
+    Proof(
+        "otelcol-contrib",
+        ("validate", "--config"),
+        "good-collector.yaml",
+        "bad-collector.yaml",
+        "use resource_constant_labels instead",
     ),
 )
 
@@ -371,28 +388,37 @@ def run_tool(argv: list[str]) -> tuple[int, str]:
         text=True,
         timeout=600,
         check=False,
+        env={**os.environ, "NODE_NAME": "collector-config-check"},
     )
     return proc.returncode, proc.stdout + proc.stderr
 
 
-def rendered_files() -> dict[str, str]:
-    """The text of every file `RENDERED` names, from the role's offline render.
+def rendered_files(
+    role: str = ROLE,
+    rendered: Mapping[str, tuple[str, str, str]] = RENDERED,
+) -> dict[str, str]:
+    """The text of every file `rendered` names, from `role`'s offline render.
 
     A file whose object or key the render does not produce is left out, which `FLOOR` turns
     into a problem rather than a silent skip.
 
+    Args:
+        role: The k8s role to render.
+        rendered: Each file's key, mapped to the template, object kind and object name that
+            carry it; `RENDERED` for the observability role.
+
     Raises:
         RuntimeError: a template failed to render.
     """
-    entries = k8s_entries()
+    role_dir = K8S_ROLES / role
     ctx = render_context(
-        ROLE_DIR, overrides={"container_item": entries[ROLE]}, strict=True
+        role_dir, overrides={"container_item": k8s_entries()[role]}, strict=True
     )
     found = {}
-    for key, (template, kind, name) in RENDERED.items():
-        err, docs = check_template(ROLE, ROLE_DIR / "templates" / template, ctx)
+    for key, (template, kind, name) in rendered.items():
+        err, docs = check_template(role, role_dir / "templates" / template, ctx)
         if err:
-            raise RuntimeError(f"{ROLE}/{template} failed to render: {err}")
+            raise RuntimeError(f"{role}/{template} failed to render: {err}")
         for doc in docs:
             if not isinstance(doc, dict) or doc.get("kind") != kind:
                 continue
@@ -501,23 +527,12 @@ def rendered_alloy_config() -> str:
     Raises:
         RuntimeError: the template failed to render or the ConfigMap carries no such key.
     """
-    entries = k8s_entries()
-    ctx = render_context(
-        LOKI_ROLE_DIR, overrides={"container_item": entries[LOKI_ROLE]}, strict=True
-    )
-    template = LOKI_ROLE_DIR / "templates" / ALLOY_CONFIG_TEMPLATE
-    err, docs = check_template(LOKI_ROLE, template, ctx)
-    if err:
-        raise RuntimeError(
-            f"{LOKI_ROLE}/{ALLOY_CONFIG_TEMPLATE} failed to render: {err}"
-        )
-    for doc in docs:
-        if not isinstance(doc, dict) or doc.get("kind") != "ConfigMap":
-            continue
-        if doc.get("metadata", {}).get("name") == ALLOY_CONFIGMAP:
-            text = (doc.get("data") or {}).get(ALLOY_CONFIG_KEY)
-            if text:
-                return text
+    text = rendered_files(
+        LOKI_ROLE,
+        {ALLOY_CONFIG_KEY: (ALLOY_CONFIG_TEMPLATE, "ConfigMap", ALLOY_CONFIGMAP)},
+    ).get(ALLOY_CONFIG_KEY)
+    if text:
+        return text
     raise RuntimeError(
         f"{LOKI_ROLE}/{ALLOY_CONFIG_TEMPLATE} renders no {ALLOY_CONFIGMAP} ConfigMap with a "
         f"{ALLOY_CONFIG_KEY} key, so nothing checked the Alloy config"
@@ -564,6 +579,10 @@ def tool_checks(
                 "--syntax-only",
                 str(rendered["prometheus.yml"]),
             ]
+        )
+    if "config.yaml" in rendered:
+        checks.append(
+            ["otelcol-contrib", "validate", "--config", str(rendered["config.yaml"])]
         )
     checks += [
         ["promtool", "check", "rules", str(p)] for p in sorted(rules_dir.glob("*.yaml"))

@@ -42,7 +42,7 @@ Usage:
 import os
 import sys
 import time
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path as _Path
@@ -55,16 +55,15 @@ from deploy_tools.runbook_gates_lib.gate_runner import (
     VOLUMES_ARGS,
     Gate,
     cluster_doc,
-    items,
-    name_of,
+    cluster_items,
 )
+from lib.k8s_objects import K8sObject, LonghornSnapshot, LonghornVolume
 from lib.kubectl import DEFAULT_TOOLS, K3S_KUBECONFIG, Tools
 from lib.repo_paths import SECRETS
 from secrets_mgmt.rotation_tools import load_registry
 from secrets_mgmt.secrets_lib.registry_model import Registry, RegistryError
 from secrets_mgmt.secrets_lib.secret_registry import is_record
 
-CLUSTER = "prod"
 RUNBOOK = "docs/deploy/secret-rotation.md"
 
 SECRET = "authelia_storage"
@@ -101,49 +100,36 @@ def not_pinned(registry: Registry, secret: str = SECRET) -> list[str]:
     return found
 
 
-def volume_of(volumes_doc: dict | None, pvc: tuple[str, str] = PVC) -> str | None:
+def volume_of(
+    volumes: Sequence[LonghornVolume], pvc: tuple[str, str] = PVC
+) -> str | None:
     """The Longhorn volume name bound to `namespace/pvc`, or None."""
-    for item in items(volumes_doc):
-        k8s = (item.get("status") or {}).get("kubernetesStatus") or {}
-        if (k8s.get("namespace"), k8s.get("pvcName")) == pvc:
-            return name_of(item)
-    return None
+    return next((volume.name for volume in volumes if volume.pvc == pvc), None)
 
 
-def _creation_epoch(snapshot: dict) -> float | None:
-    raw = str((snapshot.get("status") or {}).get("creationTime") or "")
+def _creation_epoch(snapshot: LonghornSnapshot) -> float | None:
     try:
-        return datetime.fromisoformat(raw).timestamp()
+        return datetime.fromisoformat(snapshot.created).timestamp()
     except ValueError:
         return None
 
 
 def no_fresh_snapshot(
-    volumes_doc: dict | None,
-    snapshots_doc: dict | None,
+    volumes: Sequence[LonghornVolume],
+    snapshots: Sequence[LonghornSnapshot],
+    now: float,
     pvc: tuple[str, str] = PVC,
-    now: float | None = None,
     max_age_s: float = SNAPSHOT_MAX_AGE_S,
 ) -> list[str]:
     """Why no snapshot proves the anchored data is backed up for this rotation, else nothing."""
-    if volumes_doc is None:
-        return ["<could not list volumes.longhorn.io>"]
-    if snapshots_doc is None:
-        return ["<could not list snapshots.longhorn.io>"]
-    volume = volume_of(volumes_doc, pvc)
+    volume = volume_of(volumes, pvc)
     if volume is None:
         return [f"no Longhorn volume is bound to {pvc[0]}/{pvc[1]}"]
-    now = time.time() if now is None else now
     newest: float | None = None
-    for item in items(snapshots_doc):
-        status = item.get("status") or {}
-        if (item.get("spec") or {}).get("volume") != volume:
+    for snapshot in snapshots:
+        if snapshot.volume != volume or not snapshot.ready or snapshot.job:
             continue
-        if status.get("readyToUse") is not True:
-            continue
-        if "RecurringJob" in (status.get("labels") or {}):
-            continue
-        epoch = _creation_epoch(item)
+        epoch = _creation_epoch(snapshot)
         if epoch is not None and (newest is None or epoch > newest):
             newest = epoch
     if newest is None:
@@ -160,11 +146,9 @@ def no_fresh_snapshot(
     return []
 
 
-def authelia_unavailable(deployment_doc: dict | None) -> list[str]:
+def authelia_unavailable(deployment: K8sObject) -> list[str]:
     """Why the Deployment has no available replica, else nothing."""
-    if deployment_doc is None:
-        return [f"<could not get deployment {WORKLOAD[0]}/{WORKLOAD[1]}>"]
-    available = int((deployment_doc.get("status") or {}).get("availableReplicas") or 0)
+    available = int(deployment.status.get("availableReplicas") or 0)
     if available < 1:
         return [f"{WORKLOAD[1]} has {available} available replicas"]
     return []
@@ -186,10 +170,6 @@ def wrong_shell(environ: Mapping[str, str], server_kubeconfig: _Path) -> list[st
 
 
 # ── the runner ──────────────────────────────────────────────────────────────────────────────
-
-
-def _doc(tools: Tools, args: tuple[str, ...]) -> dict:
-    return cluster_doc(CLUSTER, tools, args)
 
 
 @dataclass(frozen=True)
@@ -220,13 +200,14 @@ def _gate_registry(env: Env) -> list[str]:
 
 
 def _gate_snapshot(env: Env) -> list[str]:
-    return no_fresh_snapshot(
-        _doc(env.tools, VOLUMES_ARGS), _doc(env.tools, SNAPSHOTS_ARGS), now=env.now
-    )
+    volumes = cluster_items(env.tools, VOLUMES_ARGS, LonghornVolume.from_item)
+    snapshots = cluster_items(env.tools, SNAPSHOTS_ARGS, LonghornSnapshot.from_item)
+    return no_fresh_snapshot(volumes, snapshots, env.now)
 
 
 def _gate_authelia(env: Env) -> list[str]:
-    return authelia_unavailable(_doc(env.tools, DEPLOYMENT_ARGS))
+    deployment = K8sObject.from_item(cluster_doc(env.tools, DEPLOYMENT_ARGS))
+    return authelia_unavailable(deployment)
 
 
 def _gate_shell(env: Env) -> list[str]:
