@@ -4,6 +4,8 @@ import json
 import re
 import subprocess
 import time
+
+
 from collections.abc import Callable, Iterable, Sequence
 import dataclasses
 from dataclasses import dataclass
@@ -18,6 +20,7 @@ from lib.exit_codes import (
 )
 from deploy_tools.land_lib.detach import result_fields
 from dev.fanout_lib import operator_waits
+from dev.fanout_lib.batch_state import BatchState, tier
 from dev.fanout_lib.branch_pr import PR_URL, BranchPrs, own_pr
 from dev.fanout_lib.brief import LANDS, lands
 from dev.fanout_lib.land_result import VERDICT_LINE, finished, park_line
@@ -34,15 +37,8 @@ BLOCKER = re.compile(r"(?im)^(?:needs input|failed):")
 # `.claude/hooks/fanout-stop.py` copies this pattern too.
 VERDICT = re.compile(r"(?m)^VERDICT:")
 RESULT_TYPE = "result"
-# The state of a batch whose unit ended cleanly but left no report behind it.
-NO_REPORT = "no-report"
-# A clean finish whose final text names a blocker line instead of a PR.
-NEEDS_INPUT = "needs-input"
-NO_PR = "no-pr"
-NO_VERDICT = "no-verdict"
-# `land_result.park_line` wrote its final line; its sub-coordinator re-lands it, so it needs
-# attention and no page.
-PARKED = "parked"
+
+
 PARKED_LINE = re.compile(r"(?im)^parked:")
 LANDER_LOGS = "$HOME/.local/state/fanout-server-lander/logs"
 AWAITING_LANDER = "awaiting the server lander"
@@ -77,7 +73,7 @@ class BatchStatus:
 
     Attributes:
         batch: the batch id.
-        state: running, done, parked, needs-input, no-pr, no-verdict, no-report, or failed.
+        state: the batch's `BatchState`.
             `done` means the final text carries a PR URL, and on the landing host a verdict
             with it.
         pr_url: the PR the final text names, or empty.
@@ -99,7 +95,7 @@ class BatchStatus:
     """
 
     batch: str
-    state: str
+    state: BatchState
     pr_url: str
     final_text: str
     exit_code: int | None
@@ -176,15 +172,15 @@ def _result(report: str) -> dict:
     return {}
 
 
-def final_state(report: str) -> str:
-    """`parked`, `needs-input` or "" for the final text of a `report.json` stream.
+def final_state(report: str) -> BatchState | None:
+    """`PARKED`, `NEEDS_INPUT` or None for the final text of a `report.json` stream.
 
     The two states a batch's own final line names, whatever its unit or its PR says.
     """
     final = str(_result(report).get("result") or "")
     if PARKED_LINE.search(final):
-        return PARKED
-    return NEEDS_INPUT if BLOCKER.search(final) else ""
+        return BatchState.PARKED
+    return BatchState.NEEDS_INPUT if BLOCKER.search(final) else None
 
 
 def parse_status(batches: Sequence[Batch], stdout: str) -> list[BatchStatus]:
@@ -227,7 +223,7 @@ def parse_status(batches: Sequence[Batch], stdout: str) -> list[BatchStatus]:
             VERDICT.search(final) or VERDICT.search(_section(body, "verdict"))
         )
         if props.get("ActiveState") in ("active", "activating"):
-            state = "running"
+            state = BatchState.RUNNING
         elif props.get("Result") == "success" and final and not is_error:
             # A non-empty final text is not a finish: a turn ending on "Next I will open the PR"
             # exits as cleanly as one that opened it.
@@ -240,11 +236,11 @@ def parse_status(batches: Sequence[Batch], stdout: str) -> list[BatchStatus]:
             elif m and lands(b.host, b.repo) and not landed:
                 # Another repo's batch stops at the PR on every host, so its PR URL is the finish;
                 # elsewhere a PR URL only means `gh pr create` returned.
-                state = NO_VERDICT
+                state = BatchState.NO_VERDICT
             elif m:
-                state = "done"
+                state = BatchState.DONE
             else:
-                state = NO_PR
+                state = BatchState.NO_PR
         elif (
             props
             and props.get("Result") == "success"
@@ -257,11 +253,10 @@ def parse_status(batches: Sequence[Batch], stdout: str) -> list[BatchStatus]:
             # own state, not `failed`; the caller reconciles it against a merged PR.
             # `props` must be non-empty (a mangled read parses to empty fields and stays `failed`),
             # and `Result` must be `success` (a `RuntimeMaxSec=` stop records `timeout`).
-            state = NO_REPORT
+            state = BatchState.NO_REPORT
         else:
-            state = (
-                "failed"  # the unit exited non-zero, or the session reported is_error
-            )
+            # The unit exited non-zero, or the session reported is_error.
+            state = BatchState.FAILED
         out.append(
             BatchStatus(
                 b.batch,
@@ -301,7 +296,7 @@ def with_own_pr(
     Only a batch with a url asks the forge, and a `landed` one holds the forge's own
     merged url already.
     """
-    if not s.pr_url or s.state == "landed":
+    if not s.pr_url or s.state == BatchState.LANDED:
         return s
     held = branch_prs(branch, repo)
     prs = None if held is None else held.urls
@@ -314,11 +309,13 @@ def with_own_pr(
         return dataclasses.replace(s, pr_url=found.url, merged=merged)
     if found.unanswered:
         return dataclasses.replace(s, pr_unconfirmed=True)
-    if s.state in ("done", NO_VERDICT):
+    if s.state in (BatchState.DONE, BatchState.NO_VERDICT):
         if not found.problem:
-            return dataclasses.replace(s, state=NO_PR, pr_url="")
+            return dataclasses.replace(s, state=BatchState.NO_PR, pr_url="")
         text = f"needs input: {found.problem}. {s.final_text}"
-        return dataclasses.replace(s, state=NEEDS_INPUT, pr_url="", final_text=text)
+        return dataclasses.replace(
+            s, state=BatchState.NEEDS_INPUT, pr_url="", final_text=text
+        )
     return dataclasses.replace(s, pr_url="")
 
 
@@ -335,12 +332,12 @@ def reconciled(
     from `earlier_prs`, which merged before this launch, belongs to an earlier launch of the
     same branch name and leaves the batch `no-report`.
     """
-    if s.state != NO_REPORT:
+    if s.state != BatchState.NO_REPORT:
         return s
     url = merged_pr(branch, repo)
     if not url or url in earlier_prs():
         return s
-    return dataclasses.replace(s, state="landed", pr_url=url)
+    return dataclasses.replace(s, state=BatchState.LANDED, pr_url=url)
 
 
 def status_line(
@@ -386,9 +383,15 @@ def status_line(
         line += f" {s.pr_url}"
     if s.permission_denials:
         line += f" permission_denials={s.permission_denials}"
-    if state in ("done", PARKED, NEEDS_INPUT, NO_PR, NO_VERDICT):
+    if state in (
+        BatchState.DONE,
+        BatchState.PARKED,
+        BatchState.NEEDS_INPUT,
+        BatchState.NO_PR,
+        BatchState.NO_VERDICT,
+    ):
         line += f" {one_line(s.final_text)}"
-    if state in ("failed", NO_REPORT):
+    if state in (BatchState.FAILED, BatchState.NO_REPORT):
         exit_text = "unknown" if s.exit_code is None else str(s.exit_code)
         line += f" (exit {exit_text})"
         # The page carries only the state and polkit admits a fixed set of names, so an OOM kill or
@@ -398,18 +401,11 @@ def status_line(
         if s.terminal_reason:
             line += f" {s.terminal_reason}"
         line += f" {s.stderr_tail[-300:]}"
-    if state == NO_REPORT:
-        # Tier 1, not 5: nothing here says the work failed, only that neither the unit nor
-        # the forge can say what became of it. A 5 would send an operator to a stderr log
-        # that a finished batch has already deleted along with its worktree.
-        return line + f" no merged PR for {branch}", FANOUT_PLACE_FAILED
-    if state in (NEEDS_INPUT, NO_PR, PARKED):
-        # Tier 1, not 5: the session ended cleanly and its final text is the thing to read. Not 0:
-        # someone has to act.
-        return line, FANOUT_PLACE_FAILED
-    if state == NO_VERDICT:
-        return line + " — land.sh printed no VERDICT", FANOUT_PLACE_FAILED
-    return line, FANOUT_PLACE_BATCH_FAILED if state == "failed" else FANOUT_PLACE_OK
+    if state == BatchState.NO_REPORT:
+        line += f" no merged PR for {branch}"
+    elif state == BatchState.NO_VERDICT:
+        line += " — land.sh printed no VERDICT"
+    return line, tier(state)
 
 
 # Worst first: numeric `max` would rank a timed-out read (75) above a failed batch (5).
@@ -425,9 +421,6 @@ def exit_tier(tiers: Iterable[int]) -> int:
     """The worst of `tiers` by `_TIER_RANK`, or 0 when there are none."""
     present = set(tiers)
     return next((t for t in _TIER_RANK if t in present), FANOUT_PLACE_OK)
-
-
-UNREAD = "unread"
 
 
 def host_statuses(
@@ -522,7 +515,7 @@ def lander_rulings(block: str) -> dict[str, str]:
 def _awaiting(s: BatchStatus, log: str, ruling: str, now: float | None) -> BatchStatus:
     """A batch whose PR the lander has no landing result for: its state without one."""
     if s.merged:
-        return dataclasses.replace(s, state="landed")
+        return dataclasses.replace(s, state=BatchState.LANDED)
     reason = operator_waits.reason_of(ruling)
     overdue = (
         not log.strip()
@@ -542,7 +535,7 @@ def _awaiting(s: BatchStatus, log: str, ruling: str, now: float | None) -> Batch
         minutes = AWAIT_LANDER_S // 60
         text = f"the server lander has not taken #{pr} in {minutes} minutes; {OVERDUE_STEP}"
     text = f"needs input: {text}. Its ruling: {ruling or 'none'}\n{s.pr_url}"
-    return dataclasses.replace(s, state=NEEDS_INPUT, final_text=text)
+    return dataclasses.replace(s, state=BatchState.NEEDS_INPUT, final_text=text)
 
 
 def with_lander_verdict(
@@ -575,11 +568,11 @@ def with_lander_verdict(
     parked = park_line(result, line)
     if parked:
         text = f"{parked}\n{line}\n{s.pr_url}"
-        return dataclasses.replace(s, state=PARKED, final_text=text)
+        return dataclasses.replace(s, state=BatchState.PARKED, final_text=text)
     if finished(result):
-        return dataclasses.replace(s, state="landed")
+        return dataclasses.replace(s, state=BatchState.LANDED)
     text = f"needs input: the server lander's landing ended short.\n{line}\n{s.pr_url}"
-    return dataclasses.replace(s, state=NEEDS_INPUT, final_text=text)
+    return dataclasses.replace(s, state=BatchState.NEEDS_INPUT, final_text=text)
 
 
 def _lander_lands(b: Batch, s: BatchStatus) -> bool:
@@ -591,7 +584,7 @@ def _lander_lands(b: Batch, s: BatchStatus) -> bool:
     return (
         b.repo == SERVER
         and not lands(b.host, b.repo)
-        and s.state == "done"
+        and s.state == BatchState.DONE
         and bool(s.pr_url)
         and not VERDICT.search(s.final_text)
     )
@@ -629,7 +622,7 @@ def with_lander_verdicts(
         if s is not None and pr in logs:
             s = with_lander_verdict(s, logs[pr], rulings.get(pr, ""), now)
         elif s is not None and pr and s.merged:
-            s = dataclasses.replace(s, state="landed")
+            s = dataclasses.replace(s, state=BatchState.LANDED)
         out.append((b, s))
     return out
 
@@ -649,7 +642,9 @@ def landing_holds(
     for (b, before), (_, s) in zip(own, with_lander_verdicts(own, tools), strict=True):
         if s is None or before is None:
             continue
-        if s.state == PARKED or (s.state == NEEDS_INPUT and before.state == "done"):
+        if s.state == BatchState.PARKED or (
+            s.state == BatchState.NEEDS_INPUT and before.state == BatchState.DONE
+        ):
             held[(b.host, b.batch)] = (s.state, s.final_text)
     return held
 
@@ -680,7 +675,9 @@ def collect(
     """
     rows, tiers = [], []
 
-    def row(b: Batch, state: str, line: str, st: BatchStatus | None = None) -> dict:
+    def row(
+        b: Batch, state: BatchState, line: str, st: BatchStatus | None = None
+    ) -> dict:
         return {
             "batch": b.batch,
             "host": b.host,
@@ -695,7 +692,7 @@ def collect(
     for b in run.batches:
         if b.removed_at:
             line = f"{b.batch} on {b.host}: cleaned ({b.removed_at})"
-            rows.append(row(b, "cleaned", line))
+            rows.append(row(b, BatchState.CLEANED, line))
     live = [b for b in run.batches if not b.removed_at]
     read: list[tuple[Batch, BatchStatus | None]] = []
     for b, st in host_statuses(live, tools):
@@ -708,7 +705,7 @@ def collect(
     for b, st in with_lander_verdicts(read, tools, clock()):
         if st is None:
             line = f"{b.batch} on {b.host}: status read timed out"
-            rows.append(row(b, UNREAD, line))
+            rows.append(row(b, BatchState.UNREAD, line))
             tiers.append(FANOUT_PLACE_UNREAD)
             continue
         # Already reconciled, so `status_line` must not ask the forge a second time.

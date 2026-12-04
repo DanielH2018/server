@@ -46,15 +46,16 @@ from collections.abc import Callable
 
 from dev.fanout_lib import manifest as manifest_mod
 from dev.fanout_lib import place
-from dev.fanout_lib.status import UNREAD, exit_tier
+from dev.fanout_lib.batch_state import BatchState
+from dev.fanout_lib.status import exit_tier
 from lib.cli_help import ArgumentParser, refuse_help_under_describe
 from lib.exit_codes import FANOUT_PLACE_BATCH_FAILED, FANOUT_PLACE_OK
 
 TERMINAL = {"finished": 0, "needs-attention": 1, "failed": 5}
 
-_SUCCESS = frozenset({"done", "landed", "cleaned"})
+_SUCCESS = frozenset({BatchState.DONE, BatchState.LANDED, BatchState.CLEANED})
 # A batch still working, or one whose host read timed out: neither has finished.
-_OPEN = frozenset({"running", UNREAD})
+_OPEN = frozenset({BatchState.RUNNING, BatchState.UNREAD})
 
 # (exit tier, the rows `status --json` printed) for one run id.
 StatusReader = Callable[[str], tuple[int, list[dict]]]

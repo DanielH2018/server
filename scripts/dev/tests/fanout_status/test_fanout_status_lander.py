@@ -16,15 +16,14 @@ from dev.fanout_lib.branch_pr import BranchPrs
 from dev.fanout_lib.brief import LANDS
 from dev.fanout_lib.manifest import Batch, Manifest, save
 from dev.fanout_lib.place import main
+from dev.fanout_lib.batch_state import BatchState
 from dev.fanout_lib.status import (
     AWAIT_LANDER_S,
     AWAITING_LANDER,
     LANDER_LOG,
     LANDER_LOGS,
     LANDER_UNIT,
-    NEEDS_INPUT,
     NEXT_STEP,
-    PARKED,
     RULINGS,
     collect,
 )
@@ -56,12 +55,12 @@ def _log(verdict: str, rc: int, cause: str = "-", owner: str = "-") -> str:
         (_log("settled", 0), "landed", "b on daniel-server: landed"),
         (
             _log("deploy-failed", 1, "promote-held", "other"),
-            PARKED,
+            BatchState.PARKED,
             "parked: merged, unverified behind DEPLOY_HOLD aaaa",
         ),
         (
             _log("deploy-failed", 1, "promote-held", "own"),
-            NEEDS_INPUT,
+            BatchState.NEEDS_INPUT,
             "VERDICT: deploy-failed (detail)",
         ),
         ("=== 1500\n", "done", f"done ({AWAITING_LANDER})"),
@@ -75,7 +74,7 @@ def test_a_server_lander_batch_shows_the_landers_verdict(lander, state, shown):
     rows, tier = collect(Manifest("r", "o", [B]), tools, one_line)
     (row,) = rows
     assert (row["state"], shown in row["line"]) == (state, True), row
-    attention = state in (PARKED, NEEDS_INPUT)
+    attention = state in (BatchState.PARKED, BatchState.NEEDS_INPUT)
     assert tier == (FANOUT_PLACE_FAILED if attention else FANOUT_PLACE_OK)
     assert run.host_calls[1][0] == LANDS
 
@@ -135,7 +134,7 @@ def _collect(
 
 def test_a_pr_the_lander_holds_for_a_person_reads_as_the_coordinators(tmp_path):
     row, tier = _collect(_pass(tmp_path, pr=SURFACE))
-    assert (row["state"], tier) == (NEEDS_INPUT, FANOUT_PLACE_FAILED)
+    assert (row["state"], tier) == (BatchState.NEEDS_INPUT, FANOUT_PLACE_FAILED)
     assert (
         f"needs input: {HELD}. Its ruling: it changes the lander's own" in row["line"]
     )
@@ -161,7 +160,7 @@ def test_a_ruling_the_lander_repeats_every_pass_reads_as_the_coordinators(
     tmp_path, pr, record, step
 ):
     row, tier = _collect(_pass(tmp_path, record=record, pr=pr))
-    assert (row["state"], tier) == (NEEDS_INPUT, FANOUT_PLACE_FAILED)
+    assert (row["state"], tier) == (BatchState.NEEDS_INPUT, FANOUT_PLACE_FAILED)
     assert f"the server lander will not land #1500; {step}" in row["line"]
     assert row["awaiting_lander"] is False
 
@@ -181,7 +180,7 @@ def test_a_pr_merged_by_a_hand_run_landing_reads_landed(lander):
     ("age", "lander", "state"),
     [
         (AWAIT_LANDER_S - 1, "=== 1500\n", "done"),
-        (AWAIT_LANDER_S + 1, "=== 1500\n", NEEDS_INPUT),
+        (AWAIT_LANDER_S + 1, "=== 1500\n", BatchState.NEEDS_INPUT),
         (AWAIT_LANDER_S + 1, f"=== 1500\n{LANDER_LOG} land1500-1.log\n", "done"),
     ],
     ids=["inside-the-bound", "past-the-bound", "past-it-with-a-landing-running"],
@@ -189,7 +188,7 @@ def test_a_pr_merged_by_a_hand_run_landing_reads_landed(lander):
 def test_a_batch_awaits_the_lander_only_until_the_bound(age, lander, state):
     row, _tier = _collect(lander, age=age)
     assert (row["state"], row["awaiting_lander"]) == (state, state == "done")
-    if state == NEEDS_INPUT:
+    if state == BatchState.NEEDS_INPUT:
         assert "the server lander has not taken #1500 in 30 minutes" in row["line"]
 
 
@@ -208,7 +207,7 @@ def test_a_landing_log_outranks_the_ruling(tmp_path):
 
 @pytest.mark.parametrize(
     ("unit", "state"),
-    [("inactive", "done"), ("activating", NEEDS_INPUT)],
+    [("inactive", "done"), ("activating", BatchState.NEEDS_INPUT)],
     ids=["the-newest-pass-ended-without-it", "the-newest-pass-still-runs"],
 )
 def test_a_ruling_from_an_earlier_pass_holds_only_while_the_newest_runs(
