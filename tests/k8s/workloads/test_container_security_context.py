@@ -164,12 +164,6 @@ _HOST_OR_NETWORK_ROOT = {
     ("wg-easy", "peer-cluster-drop"),
     ("qbittorrent", "wireguard"),
     ("slskd", "wireguard"),
-    # NET_ADMIN for the throwaway VPN test: gluetun's firewall, the endpoint's wg0, and
-    # the driver signalling root's gluetun and dropping to uid 1000 for its probes.
-    ("gluetun-test", "gluetun"),
-    ("gluetun-test", "driver"),
-    ("gluetun-test", "wireguard"),
-    ("gluetun-test", "control"),
 }
 
 # Deliberately root, declared as such, to fix up ownership before the workload starts.
