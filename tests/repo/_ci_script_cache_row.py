@@ -19,8 +19,9 @@ from _workflow_rows import (
 SCRIPT_CACHES = {
     "scripts/validate/alert_tools.sh": ".git/alert-tools",
     "scripts/validate/vale.sh": "styles/Google",
-    # Provisions Alloy through alert_tools.sh, keeping the zip in ALERT_TOOLS_ARCHIVES.
-    "scripts/validate/alert_rules.py --prove-red": "$RUNNER_TEMP/pinned/alloy",
+    # Provisions Alloy and otelcol-contrib through alert_tools.sh, keeping the archives in
+    # ALERT_TOOLS_ARCHIVES.
+    "scripts/validate/alert_rules.py --prove-red": "$RUNNER_TEMP/pinned/archives",
 }
 PIN_EXPRESSION = re.compile(r"\$\{\{[^}]*\b(?:env\.|steps\.|hashFiles\()")
 
@@ -66,10 +67,10 @@ def _drop_cache(name: str):
     return mutate
 
 
-def _constant_alloy_key(wf: Workflow) -> None:
+def _constant_archives_key(wf: Workflow) -> None:
     for step in steps(wf["jobs"]["hooks"]):
-        if step.get("name") == "Cache the Alloy release zip":
-            step["with"]["key"] = "alloy-zip"
+        if step.get("name") == "Cache the Alloy and collector release archives":
+            step["with"]["key"] = "release-archives"
 
 
 def _script_count(subject: Subject) -> int:
@@ -97,8 +98,8 @@ SCRIPT_DOWNLOADS_ARE_CACHED = Census(
         CI,
         no_alert_tools_cache=_drop_cache("Cache promtool, amtool, pint and lokitool"),
         no_vale_styles_cache=_drop_cache("Cache the Vale style package"),
-        no_alloy_cache=_drop_cache("Cache the Alloy release zip"),
-        constant_alloy_key=_constant_alloy_key,
+        no_archives_cache=_drop_cache("Cache the Alloy and collector release archives"),
+        constant_archives_key=_constant_archives_key,
     ),
     green=(Subject(CI),),
     min_matches=3,
