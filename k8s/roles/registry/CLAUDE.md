@@ -72,10 +72,12 @@ karakeep, which no consumer pulls. See repo-root `CLAUDE.md` for shared conventi
 ## The `ghcr-mirror` is its own Deployment behind the one Service that routes each port by named targetPort
 
 - **The role runs a second registry, `ghcr-mirror`, as a pull-through mirror of `ghcr.io`**
-  (ruled 2026-10-16). Every node's `registries.yaml` names it as the
-  `ghcr.io` mirror (`hosts/components/k3s-server/templates/registries.yaml.j2` and
-  `hosts/components/k3s-agent/templates/registries.yaml.j2`), so a node keeps a
-  LAN copy of each flux-owned GHCR image it pulled and nut can cold-start during a WAN outage.
+  (ruled 2026-10-16). daniel-box's `registries.yaml` names it as the `ghcr.io` mirror
+  (`hosts/components/k3s-server/templates/registries.yaml.j2`), so the node keeps a LAN copy
+  of each flux-owned GHCR image it pulled and nut can cold-start during a WAN outage.
+  daniel-server pulls through zot instead
+  (`hosts/components/k3s-agent/templates/registries.yaml.j2`, `k8s/roles/zot/`), and
+  daniel-box follows before this role's mirrors are deleted.
 - It is its own Deployment, `templates/ghcr-mirror.yaml.j2`, not `REGISTRY_PROXY_*` on the
   push store and not a container in the push store's pod (operator ruling on #5680,
   2026-10-18). A registry in proxy mode refuses every manifest Put and Delete, and a sidecar

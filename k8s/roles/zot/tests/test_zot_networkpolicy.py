@@ -67,6 +67,6 @@ def test_the_break_glass_repository_is_on_zot_and_outside_every_sync_prefix():
     url = _role_context("flux")["flux_break_glass_url"]
     host, repository = url.removeprefix("oci://").split("/", 1)
     assert host == f"zot.{zot['k8s_namespace']}.svc.cluster.local:{zot['k8s_zot_port']}"
-    prefixes = [u["prefix"] for u in zot["zot_k8s_upstreams"]]
+    prefixes = [u["prefix"] for u in zot["k8s_zot_upstreams"]]
     assert prefixes
     assert not any(repository.startswith(f"{p}/") for p in prefixes), repository

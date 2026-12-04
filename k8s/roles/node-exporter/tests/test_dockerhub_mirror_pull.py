@@ -141,7 +141,8 @@ def test_the_sidecar_gets_the_exporters_own_digest_through_the_docker_io_port():
     assert env["REPOSITORY"] == repository.rsplit(":", 1)[0]
     assert env["REFERENCE"] == digest
     assert env["LOCAL_ENDPOINT"].endswith(":5005"), env
-    assert env["REMOTE_ENDPOINT"].endswith(":5005"), env
+    assert env["REMOTE_ENDPOINT"].endswith(":5006"), env
+    assert env["REMOTE_PREFIX"] == "dockerhub/", env
     [mount] = sidecar["volumeMounts"]
     assert env["TEXTFILE_DIR"] == mount["mountPath"]
     [read] = [m for m in exporter["volumeMounts"] if m["name"] == mount["name"]]

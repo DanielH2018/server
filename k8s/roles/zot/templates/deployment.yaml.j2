@@ -2,7 +2,7 @@
 {% from 'security-context.yml.j2' import hardened_security_context with context %}
 {% from 'workload-shell.yml.j2' import spec_shell, pod_shell with context %}
 {% set sync = [] %}
-{% for upstream in zot_k8s_upstreams %}
+{% for upstream in k8s_zot_upstreams %}
 {%   set _ = sync.append({'urls': [upstream.url], 'onDemand': true, 'tlsVerify': true, 'maxRetries': zot_k8s_sync_max_retries, 'retryDelay': '5s', 'syncTimeout': '30m', 'content': [{'prefix': '**', 'destination': '/' + upstream.prefix}]}) %}
 {% endfor %}
 {% set zot_config = {

@@ -39,13 +39,6 @@ k8s_claims:
     # The registry role's three claims together: 30Gi, 40Gi and 10Gi.
     size: 80Gi
 
-# Upstreams zot syncs on demand, each served under `<prefix>/`: zot ignores containerd's `ns=`
-# parameter, so one zot cannot tell two registries' same-named repositories apart otherwise.
-# `host` is the registry name an image ref carries; the tagger maps refs by it.
-zot_k8s_upstreams:
-  - {prefix: ghcr, host: ghcr.io, url: https://ghcr.io}
-  - {prefix: lscr, host: lscr.io, url: https://lscr.io}
-  - {prefix: dockerhub, host: docker.io, url: https://registry-1.docker.io}
 # Retries per image sync. Each cut segment of a blob spends one, and ghcr.io cuts a signed URL
 # after about 8 minutes: about 72 MB at GHCR's slow 0.15 MB/s. tdarr's largest layer, 1008 MB,
 # spans 14 segments at that rate and the whole 1540 MB image 22. A failing upstream spends the
