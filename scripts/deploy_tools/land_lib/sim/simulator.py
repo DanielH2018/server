@@ -100,6 +100,8 @@ RUN_JOBS = (
     (220, 5),
     (260, 2),
 )
+# How far a lone holder's CI run starts from its recorded move into Testing.
+_RUN_START_S = 5.0
 # Added to a serial PR's ticket under `serial-last`: more milliseconds than any epoch holds.
 _BEHIND = 10**15
 
@@ -600,7 +602,8 @@ def replay(
 
     Args:
         actions: The window's Actions runs on every branch but a batch's, the landings' own
-            runs among them.
+            runs among them. A holder that lands alone runs its PR's own CI in the turn,
+            which the replay starts itself, so `_outside_turn` drops that run.
     """
     asks = [a for la in landings for a in la.asks]
     holds = [a.held for a in asks if a.draft and a.held is not None]
@@ -609,7 +612,8 @@ def replay(
     serial_spans = [span for span in spans if span]
     members = sum(1 for a in asks if a.merged and a.held is None)
     member_merge_s = sum(a.merging_members for a in asks) / members if members else 0.0
-    sim = _Replay(policy, _median(holds), member_merge_s, tuple(actions))
+    outside = _outside_turn(actions, asks)
+    sim = _Replay(policy, _median(holds), member_merge_s, outside)
     waiters = []
     for landing in landings:
         if not landing.asks:
@@ -646,6 +650,26 @@ def jobs_at(
             listed = _listed(age)
             jobs += queue_machine.run_jobs(age, listed) if counted else listed
     return jobs
+
+
+def _outside_turn(
+    actions: Sequence[ActionsRun], asks: Sequence[Ask]
+) -> tuple[ActionsRun, ...]:
+    """The `actions` but the CI run of each ask's recorded run in the turn.
+
+    A holder's run starts within `_RUN_START_S` of its move into Testing. A batch's run is
+    on a branch the `actions` leave out, so a CI run of another PR that starts that close
+    to a batch holder's Testing is dropped in its place.
+    """
+    kept = list(actions)
+    for ask in asks:
+        if not ask.testing:
+            continue
+        tested = ask.asked + ask.queued + ask.lead
+        near = [r for r in kept if r.ci and abs(r.started - tested) <= _RUN_START_S]
+        if near:
+            kept.remove(min(near, key=lambda r: abs(r.started - tested)))
+    return tuple(kept)
 
 
 def _listed(age: float) -> int:

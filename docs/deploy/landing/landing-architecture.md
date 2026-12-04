@@ -890,14 +890,14 @@ exercise. Order is middle-out: the contract and the model first, then the code b
     - The merges an hour do not move under any policy. The day's arrivals set them, not the
       turn.
 
-   The window from 2026-12-02 23:40 to 2026-12-03 23:59 UTC reproduces within 10%. The
-   capped `next` grant ran, and `pipelined-capped-6` replays 105930 s against the ledger's
-   113370 s over 200 landings. `tickets-6` replays 110970 s.
+   The window from 2026-12-02 23:40 to 2026-12-03 23:59 UTC does not reproduce. The
+   capped `next` grant ran, and `pipelined-capped-6` replays 99480 s against the ledger's
+   113370 s over 200 landings, 12% short. `tickets-6` replays 110970 s.
     - The replay counts every workflow's Actions run against the job cap, as
       `next_grant.jobs_in_flight` does. That day GitHub started about 150 runs an hour,
       and each run younger than `queue_machine.RUN_FANOUT_S` counts as a peak. Counted
-      so, the replay grants `next` in 23 of 164 takes, against 61 of 179 when it counted
-      the landings' runs alone. Of the 46 PRs a holder merged, 20 fall to the holder the
+      so, the replay grants `next` in 27 of 165 takes, against 61 of 179 when it counted
+      the landings' runs alone. Of the 46 PRs a holder merged, 19 fall to the holder the
       record names, against 12
       ([#11292](https://github.com/DanielH2018/server/issues/11292)).
     - A serial landing that started before the window is not replayed, so the window's
