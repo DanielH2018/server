@@ -1315,14 +1315,19 @@ back to the drafts in the line, the wait the log closes with
 wait. A landing that ends before its merge, such as `merge-conflict` or `pr-ci-red`, therefore
 records the waits it made. `batch` counts the PRs that one run tested for a landing that took
 the turn with a draft, its own included, so `1` means nobody stood in the line behind it.
-`turn_wait` and `batch` are empty for a landing that never reached them; `serial_wait` and
-`yield_wait` read `0`. The board's *Queueing over the range* panel sums `turn_wait`,
-`serial_wait` and `yield_wait`, and the *Landing phases* panel plots all three.
+`batched` is set for a landing that another landing's batch merged. It holds the seconds
+from the start of the batch run that tested its head to its merge. `turn_wait` counts those
+seconds too, so `turn_wait` less `batched` is the landing's queue wait, the measure
+`probe.py queue-wait` reads (`docs/deploy/landing/landing-architecture.md`, *Queue wait*).
+`turn_wait`, `batch` and `batched` are empty for a landing that never reached them;
+`serial_wait` and `yield_wait` read `0`. The board's *Queueing over the range* panel sums
+`turn_wait`, `serial_wait` and `yield_wait`, and the *Landing phases* panel plots all three.
+Neither shows `batched`, because it is a part of `turn_wait` and would count twice.
 
 A landing that moves to a fresh checkout writes no line; the checkout's landing writes the
 only one (`fresh.LEDGER_ENV`). That landing starts from its parent's ledger. Its `wait_merge`
-and `total` add the parent's elapsed seconds (`Ledger.inherited_s`), and its three waits start
-at the parent's. A batch member whose grading moved to a fresh checkout therefore reads its
+and `total` add the parent's elapsed seconds (`Ledger.inherited_s`), and its three waits and
+its `batched` start at the parent's. A batch member whose grading moved to a fresh checkout therefore reads its
 whole time from arm to merge. Its two merge budgets and its `LAND_DEADLINE` cap still count
 from the checkout's own start, as they did before the line carried the parent's time.
 

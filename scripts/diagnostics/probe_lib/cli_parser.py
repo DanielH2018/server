@@ -9,6 +9,7 @@ probe.py, so the dependency runs one way.
 """
 
 import argparse
+from datetime import UTC, date, datetime, timedelta
 
 from diagnostics.probe_lib.core import LOKI_STORE_HELP, LOKI_STORES
 from diagnostics.probe_lib import arr, builder, lander, monitors, host_unit, qbit
@@ -475,4 +476,20 @@ def _build_parser() -> ArgumentParser:
         "split into coordinator and interactive",
     )
     claude_spend.add_argument("--since", default="7d", help="window, e.g. 6h/2d/1w")
+    queue_wait = sub.add_parser(
+        "queue-wait",
+        **_verdict_help(
+            "one UTC day's landing queue wait from the Landings ledger, against #9667's "
+            "bar; exit 3 for a day with fewer than 100 landing attempts",
+            "the day meets the bar",
+            "it misses the bar",
+        ),
+    )
+    yesterday = (datetime.now(UTC) - timedelta(days=1)).date()
+    queue_wait.add_argument(
+        "--day",
+        type=date.fromisoformat,
+        default=yesterday,
+        help="the UTC day, YYYY-MM-DD (default yesterday)",
+    )
     return p

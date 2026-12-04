@@ -103,6 +103,8 @@ class Landing:
         self.tested_on = ""
         self.tested_head = ""
         self.batch: list[Any] = []
+        # When the run that tested `batch` started, in epoch seconds, under the `next` grant too.
+        self.batch_started = 0.0
         # The seconds the run of this landing's batch took, which its merge wait counts.
         self.batched_s = 0
         # The seconds `merge.await_merge` took to merge the PR, the wait for the turn included.

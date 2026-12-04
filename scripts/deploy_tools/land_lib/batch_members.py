@@ -73,13 +73,14 @@ def _wait_without_turn[T](
     raise TurnGivenBack(1, f"PR #{pr} — {why}", error=why)
 
 
-def answer(ln: Landing, member: Member, what: str) -> None:
+def answer(ln: Landing, member: Member, what: line.Answer) -> None:
     """Write `what` into the member's place in the line, for its own landing to read."""
     pr = member.ln.opts.pr
     try:
-        turn.line_of(ln)("answer", pr, member.head, what)
+        turn.line_of(ln)("answer", pr, member.head, *what.words())
     except OSError as exc:
-        say(f"could not write {what or 'no answer'} into PR #{pr}'s place ({exc})")
+        said = what.word or "no answer"
+        say(f"could not write {said} into PR #{pr}'s place ({exc})")
 
 
 def _unfit(member: Landing, head: str) -> str:
@@ -131,7 +132,7 @@ def _left_out(ln: Landing, member: Member, why: str) -> bool:
         return False
     say(f"leaving PR #{member.ln.opts.pr} out of the batch: {why}")
     if why == CONFLICTS_WITH_MASTER:
-        answer(ln, member, line.CONFLICT)
+        answer(ln, member, line.Answer(line.CONFLICT))
     return True
 
 
