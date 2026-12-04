@@ -45,7 +45,7 @@ serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_sub
   `k8s/templates/arr-deployment.yml.j2`, the macro radarr and sonarr render from.
 - Image pin, Renovate stance, resources and log bounds: `defaults/main.yml`.
 
-## The seed Job owns the quality profiles, and Lidarr has no Opus tier by the 2026-11-13 ruling
+## The seed Job owns the quality and release profiles, and Lidarr has no Opus tier by the 2026-11-13 ruling
 
 - **`templates/verify/` holds arr-notification's seed Job.** The renderer emits it into
   `lidarr-verify`, which declares the `Discord (health)` Connect notification over `/api/v1`
@@ -58,6 +58,13 @@ serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_sub
   deletes: `Any` stays. The script splits Lidarr's quality groups into single qualities, because
   `allowed` belongs to a group and `MP3-320` shares one with `AAC-320`. To read what the
   profiles hold, run `probe.py arr lidarr qualityprofile --json`.
+- **The same Job declares one release profile, which refuses Dolby Atmos and E-AC3 releases.**
+  Lidarr's parser reads a title like `[WEB] [E AC3 Atmos 48kHz]` as `MP3-320`, so no quality
+  profile can refuse it. The profile ignores `lidarr_release_ignored_terms` from
+  `defaults/main.yml` for every artist and indexer. Each term is a `/pattern/i` regex that
+  needs no letter or digit beside the word, because Lidarr matches a plain term as a substring
+  and a plain `Atmos` would refuse Atmosphere's albums. A release profile has no name, so the
+  seed adopts the one live profile that ignores a declared term, and fails when two do.
 - **Lidarr has no Opus quality, and the lossy profile allows no Vorbis tier in its place.** The
   operator ruled on 2026-11-13 to drop the "Opus 192 and above" tier, and `AAC-VBR` stands for
   the AAC tier above `AAC-256`. A Lidarr that adds Opus is an edit to `lidarr_quality_profiles`.
@@ -81,8 +88,9 @@ serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_sub
 - **Not wired yet, and why.** Homepage's tiles read each app's key by name, so lidarr has no
   tile.
 - **Lidarr's own state lives in `lidarr.db`:** the root folder and the qBittorrent download
-  client are configured in the UI and survive through the snapshot, not git. The quality
-  profiles are declared by the seed Job above and survive the same way.
+  client are configured in the UI and survive through the snapshot, not git. The seed Job
+  above declares the quality profiles and the release profile, and re-creates them after a
+  revert.
 - **Import lists live in `lidarr.db` too.** Settings, Import Lists offers Last.fm tags,
   Lidarr's curated lists, MusicBrainz series and Spotify. A Last.fm tag list needs no Last.fm
   account. Soularr fetches whatever the lists leave wanted.

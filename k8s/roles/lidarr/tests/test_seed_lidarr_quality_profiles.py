@@ -1,7 +1,8 @@
-"""Lidarr's quality profiles must be declared, not left as UI state.
+"""Lidarr's quality profiles and its release profile must be declared, not left as UI state.
 
-The decision tests drive `find_profile` / `declared_body` / `needs_update`, the three functions
-that choose create, rewrite or no-op. Each rule is an accept/reject pair, so a check that
+The decision tests drive `find_profile` / `declared_body` / `needs_update` and
+`find_release_profile` / `declared_release_profile`, the functions that choose create, rewrite
+or no-op. Each rule is an accept/reject pair, so a check that
 stopped matching fails its own test rather than passing on both halves. The render tests check
 the Job as Flux receives it, and the run test executes the rendered script against a fixture
 API twice.
@@ -29,6 +30,7 @@ from renderer.tests._job_census import problems
 KEY = "fixture-key"
 DEFAULTS = yaml_fast.safe_load((K8S_ROLES / "lidarr/defaults/main.yml").read_text())
 PROFILES = DEFAULTS["lidarr_quality_profiles"]
+TERMS = DEFAULTS["lidarr_release_ignored_terms"]
 
 QUALITIES = [
     (0, "Unknown"),
@@ -189,6 +191,58 @@ def test_drift_from_the_declaration_is_rewritten(mutate) -> None:
     assert seed.needs_update(drifted, declare(drifted, STANDARD))
 
 
+def _release(profile_id: int, ignored: list[str], **fields) -> dict:
+    return {
+        "id": profile_id,
+        "enabled": True,
+        "required": [],
+        "ignored": ignored,
+        "indexerId": 0,
+        "tags": [],
+        **fields,
+    }
+
+
+def test_the_release_profile_sharing_a_declared_term_is_adopted() -> None:
+    ours = _release(4, [TERMS[0], "karaoke"])
+    found = seed.find_release_profile([_release(3, ["live"]), ours], TERMS)
+    assert found is ours
+
+
+def test_a_release_profile_sharing_no_declared_term_is_not_adopted() -> None:
+    assert seed.find_release_profile([_release(3, ["Atmos"])], TERMS) is None
+
+
+def test_two_release_profiles_sharing_declared_terms_fail_the_run() -> None:
+    profiles = [_release(3, [TERMS[0]]), _release(4, [TERMS[1]])]
+    with pytest.raises(seed.SeedError, match=r"\[3, 4\]"):
+        seed.find_release_profile(profiles, TERMS)
+
+
+def test_an_adopted_release_profile_keeps_its_tags_and_required_terms() -> None:
+    existing = _release(
+        4, ["karaoke"], enabled=False, tags=[2], required=["WEB"], indexerId=5
+    )
+    body = seed.declared_release_profile(existing, TERMS)
+    assert body == {**existing, "enabled": True, "ignored": TERMS}
+
+
+def test_a_created_release_profile_applies_to_every_artist_and_indexer() -> None:
+    body = seed.declared_release_profile(None, TERMS)
+    assert body == {
+        "required": [],
+        "indexerId": 0,
+        "tags": [],
+        "enabled": True,
+        "ignored": TERMS,
+    }
+
+
+def test_an_empty_term_list_fails_the_run() -> None:
+    with pytest.raises(seed.SeedError, match="no ignored term"):
+        seed.declared_release_profile(None, [])
+
+
 @pytest.fixture(scope="module")
 def verify_docs(tmp_path_factory) -> list[dict]:
     path = tmp_path_factory.mktemp("stubs") / "stubs.yml"
@@ -231,14 +285,21 @@ def test_the_job_reads_the_key_lidarr_applies_and_the_declared_profiles(
         "key": "api_key",
     }
     assert json.loads(env["LIDARR_QUALITY_PROFILES"]["value"]) == PROFILES
+    assert json.loads(env["LIDARR_RELEASE_IGNORED_TERMS"]["value"]) == TERMS
     assert env["LIDARR_URL"]["value"] == "http://lidarr.homelab.svc.cluster.local:8686"
 
 
 class _Lidarr:
-    """A local server keeping quality profiles as Lidarr's `/api/v1` does, counting writes."""
+    """A local server keeping quality and release profiles as Lidarr's `/api/v1` does.
 
-    def __init__(self, rows: list[dict]):
-        self.rows = copy.deepcopy(rows)
+    `writes` names each write as `<method> <collection>`.
+    """
+
+    def __init__(self, rows: list[dict], releases: list[dict]):
+        self.tables = {
+            "qualityprofile": copy.deepcopy(rows),
+            "releaseprofile": copy.deepcopy(releases),
+        }
         self.writes: list[str] = []
         state = self
 
@@ -254,10 +315,14 @@ class _Lidarr:
             def _body(self):
                 return json.loads(self.rfile.read(int(self.headers["Content-Length"])))
 
+            def _table(self):
+                return self.path.removeprefix("/api/v1/").split("/")[0]
+
             def do_GET(self):
                 bodies = {
-                    "/api/v1/qualityprofile": state.rows,
+                    "/api/v1/qualityprofile": state.tables["qualityprofile"],
                     "/api/v1/qualityprofile/schema": _profile(""),
+                    "/api/v1/releaseprofile": state.tables["releaseprofile"],
                 }
                 if self.headers.get("X-Api-Key") != KEY:
                     self._answer(401, {})
@@ -267,15 +332,17 @@ class _Lidarr:
                     self._answer(200, bodies[self.path])
 
             def do_POST(self):
-                row = {**self._body(), "id": len(state.rows) + 10}
-                state.rows.append(row)
-                state.writes.append("POST")
+                rows = state.tables[self._table()]
+                row = {**self._body(), "id": len(rows) + 10}
+                rows.append(row)
+                state.writes.append(f"POST {self._table()}")
                 self._answer(201, row)
 
             def do_PUT(self):
                 row = self._body()
-                state.rows = [row if r["id"] == row["id"] else r for r in state.rows]
-                state.writes.append("PUT")
+                rows = state.tables[self._table()]
+                rows[:] = [row if r["id"] == row["id"] else r for r in rows]
+                state.writes.append(f"PUT {self._table()}")
                 self._answer(202, row)
 
             def log_message(self, format, *args):
@@ -315,8 +382,9 @@ def _run(job: dict, directory, lidarr: _Lidarr) -> subprocess.CompletedProcess:
 def test_a_second_run_changes_nothing(verify_docs, tmp_path, start) -> None:
     """`homelab/rerun-safe` names this test: the Job's second run writes nothing.
 
-    From Lidarr's shipped `Standard` and `Lossless` the first run updates both, and from an
-    empty list it creates both. `Any` is on the server in the first case and must survive.
+    From Lidarr's shipped `Standard` and `Lossless` and a release profile holding one declared
+    term, the first run updates all three; from empty lists it creates them. `Any` and an
+    unrelated release profile are on the server in the first case and must survive.
     """
     job = _quality_job(verify_docs)
     (volume,) = job["spec"]["template"]["spec"]["volumes"]
@@ -329,16 +397,24 @@ def test_a_second_run_changes_nothing(verify_docs, tmp_path, start) -> None:
     for key, text in configmap["data"].items():
         (tmp_path / key).write_text(text)
     shipped = [_profile("Any", 1), _profile("Lossless", 2), _profile("Standard", 3)]
-    lidarr = _Lidarr(shipped if start == "shipped-profiles" else [])
+    releases = [_release(1, ["karaoke"]), _release(2, [TERMS[0]], enabled=False)]
+    if start == "shipped-profiles":
+        lidarr = _Lidarr(shipped, releases)
+    else:
+        lidarr = _Lidarr([], [])
     try:
         first = _run(job, tmp_path, lidarr)
         assert first.returncode == 0, first.stderr
         verb = "updated" if start == "shipped-profiles" else "created"
+        method = "PUT" if verb == "updated" else "POST"
         assert first.stdout.splitlines() == [
             f"lidarr: quality profile 'Standard' {verb}",
             f"lidarr: quality profile 'Lossless' {verb}",
+            f"lidarr: release profile {verb}",
         ]
-        assert lidarr.writes == ["PUT" if verb == "updated" else "POST"] * 2
+        assert lidarr.writes == [f"{method} qualityprofile"] * 2 + [
+            f"{method} releaseprofile"
+        ]
         second = _run(job, tmp_path, lidarr)
     finally:
         lidarr.close()
@@ -346,9 +422,19 @@ def test_a_second_run_changes_nothing(verify_docs, tmp_path, start) -> None:
     assert second.stdout.splitlines() == [
         "lidarr: quality profile 'Standard' already declares this spec — no change",
         "lidarr: quality profile 'Lossless' already declares this spec — no change",
+        "lidarr: release profile already declares this spec — no change",
     ]
-    assert len(lidarr.writes) == 2
-    by_name = {row["name"]: row for row in lidarr.rows}
+    assert len(lidarr.writes) == 3
+    by_name = {row["name"]: row for row in lidarr.tables["qualityprofile"]}
     assert allowed_names(by_name["Standard"]) == set(STANDARD["allowed"])
     assert allowed_names(by_name["Lossless"]) == {"FLAC"}
     assert ("Any" in by_name) is (start == "shipped-profiles")
+    ignoring = [
+        r
+        for r in lidarr.tables["releaseprofile"]
+        if r["enabled"] and r["ignored"] == TERMS
+    ]
+    assert len(ignoring) == 1
+    assert len(lidarr.tables["releaseprofile"]) == (
+        2 if start == "shipped-profiles" else 1
+    )

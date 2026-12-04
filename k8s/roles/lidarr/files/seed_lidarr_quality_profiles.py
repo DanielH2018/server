@@ -1,8 +1,8 @@
-"""Declare Lidarr's quality profiles instead of leaving them as UI state.
+"""Declare Lidarr's quality profiles and its release profile instead of leaving them as UI state.
 
 WHY THIS EXISTS. A quality profile is a row in `lidarr.db` on the `lidarr-config` claim, so a
 Longhorn revert past its creation, or a recreated claim, drops it silently. This script makes
-the cluster hold the two profiles the repo declares.
+the cluster hold the two quality profiles and the one release profile the repo declares.
 
 IT ADOPTS BY NAME AND NEVER DELETES. Lidarr ships `Any`, `Lossless` and `Standard`. A declared
 profile whose name matches a live one is updated in place, so the shipped `Lossless` and
@@ -22,6 +22,13 @@ that ranks them for upgrades. A group's id and name are dropped; no quality is.
 
 WHAT IT LEAVES ALONE. `minFormatScore`, `cutoffFormatScore` and `formatItems` keep whatever
 the returned body holds, because the update merges into that body rather than building one.
+
+THE RELEASE PROFILE. Lidarr's parser reads a Dolby Atmos E-AC3 release as `MP3-320`, so no
+quality profile can refuse one. A release profile that ignores the declared terms can, for
+every artist and every indexer. A release profile has no name, so the script adopts the one
+live profile whose `ignored` shares a declared term, and fails the run when two do. It sets
+`enabled` and `ignored` on that profile and leaves `required`, `tags` and `indexerId` alone.
+With no match it creates one with no required term, no tag and indexer 0, which means all.
 
 WHERE THE SECRET COMES FROM. `LIDARR_API_KEY` in the process environment, set by the seed Job
 from the `lidarr-exportarr` Secret. Nothing here prints a field value: the output is one line
@@ -117,6 +124,39 @@ def find_profile(profiles: list[dict], name: str) -> dict | None:
     return None
 
 
+def find_release_profile(profiles: list[dict], ignored: list[str]) -> dict | None:
+    """The one live release profile that ignores any of `ignored`, or None.
+
+    Raises:
+        SeedError: two live profiles each ignore a declared term, so which one the seed owns
+            would be a guess.
+    """
+    matches = [p for p in profiles if set(p.get("ignored") or []) & set(ignored)]
+    if len(matches) > 1:
+        ids = sorted(p["id"] for p in matches)
+        raise SeedError(
+            f"release profiles {ids} each ignore a declared term; "
+            "merge them in the UI so one remains"
+        )
+    return matches[0] if matches else None
+
+
+def declared_release_profile(existing: dict | None, ignored: list[str]) -> dict:
+    """`existing` enabled and ignoring exactly `ignored`, or a new profile that does.
+
+    Raises:
+        SeedError: `ignored` is empty, which Lidarr's validator rejects.
+    """
+    if not ignored:
+        raise SeedError("the release profile declares no ignored term")
+    base = (
+        deep_copy(existing)
+        if existing is not None
+        else {"required": [], "indexerId": 0, "tags": []}
+    )
+    return {**base, "enabled": True, "ignored": list(ignored)}
+
+
 def request(
     base_url: str,
     api_key: str,
@@ -161,6 +201,7 @@ def main(argv: list[str] | None = None) -> int:
     base_url = env_or_fail("LIDARR_URL").rstrip("/")
     api_key = env_or_fail("LIDARR_API_KEY")
     declared = json.loads(env_or_fail("LIDARR_QUALITY_PROFILES"))
+    ignored_terms = json.loads(env_or_fail("LIDARR_RELEASE_IGNORED_TERMS"))
 
     live = request(base_url, api_key, "qualityprofile")
     if not isinstance(live, list):
@@ -193,6 +234,26 @@ def main(argv: list[str] | None = None) -> int:
             print(
                 f"lidarr: quality profile {spec['name']!r} already declares this spec — no change"
             )
+
+    live_release = request(base_url, api_key, "releaseprofile")
+    if not isinstance(live_release, list):
+        raise SeedError("GET releaseprofile answered no list")
+    existing = find_release_profile(live_release, ignored_terms)
+    desired = declared_release_profile(existing, ignored_terms)
+    if existing is None:
+        request(base_url, api_key, "releaseprofile", method="POST", body=desired)
+        print("lidarr: release profile created")
+    elif needs_update(existing, desired):
+        request(
+            base_url,
+            api_key,
+            f"releaseprofile/{existing['id']}",
+            method="PUT",
+            body=desired,
+        )
+        print("lidarr: release profile updated")
+    else:
+        print("lidarr: release profile already declares this spec — no change")
     return 0
 
 
