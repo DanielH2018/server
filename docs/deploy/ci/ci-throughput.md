@@ -637,8 +637,8 @@ slots. Two facts about the limit came out of it:
   daniel-server therefore each admit three landings against the one token, and seven were
   live at once that afternoon.
 
-B3's gate rebuilds the trees because the batch's pull request names its members. Anyone who
-can open a pull request could name a head and a tree of their choosing, so the gate takes
+B3's run rebuilds the trees because the batch's pull request names its members. Anyone who
+can open a pull request could name a head and a tree of their choosing, so the run takes
 pull-request numbers only and records what it built.
 
 B3 lands in four steps, each one exercised before the next:
@@ -652,19 +652,23 @@ B3 lands in four steps, each one exercised before the next:
    landing merges a head a batch tested only while master is still the commit the batch
    stacked it on, and master's run compares the tree again after.
 1. **The batch's gate records each member's tree (#8721).** On a PR from a `queue/` branch
-   of this repository, the gate reads the member numbers from the PR's body, rebuilds each stacked
-   tree from the run's base and the members' heads, and records a tree on a head only when
-   the last rebuilt tree is the tree the run tested (`tested_tree.py record-batch`). A
+   of this repository, the `pr_gates` job reads the member numbers from the PR's body,
+   rebuilds each stacked tree from the run's base and the members' heads, and answers a
+   tree for a head only when the last rebuilt tree is the tree the run tested
+   (`tested_tree.py stack-batch`). The gate posts those records once every job has
+   passed. The rebuild runs beside the tests, so the landing does not wait on it: inside
+   the gate it cost 8 to 14 s of checkout and stacking on every batch (#11439). A
    batch whose landing started its run before its turn names the batch it is stacked on in
-   a `Stacked on:` line, and the gate stacks those heads first and records nothing on
+   a `Stacked on:` line, and `pr_gates` stacks those heads first and answers no record for
    them. The
    run tested only that last tree, and the record on an earlier member names a tree the
    run never checked out: the decision under *What a batch proves* accepts that. A batch
-   the gate cannot rebuild is not red: its members land one at a time. A batch's run
-   executes its members' code with a token that can write statuses, so a fork's head must
-   never be stacked. The gate refuses a batch that names one, and that refusal is not the
-   boundary: a pull-request run takes its workflow and its scripts from the merge it tests,
-   so a stacked fork head would supply the gate's own code. The boundaries are who can push
+   the run cannot rebuild is not red: its members land one at a time. A batch's run
+   executes its members' code, and the gate posts what that code answered with a token
+   that can write statuses, so a fork's head must never be stacked. `stack-batch` refuses
+   a batch that names one, and that refusal is not the boundary: a pull-request run takes
+   its workflow and its scripts from the merge it tests, so a stacked fork head would
+   supply the code that answers the records. The boundaries are who can push
    a `queue/` branch and the landing in the next step, which stacks no fork's head. The
    `agent branch fence` ruleset lets only the admin role and Renovate create a branch
    outside `worktree-claude+**`, so only a landing that can already merge to master can

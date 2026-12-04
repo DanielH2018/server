@@ -446,19 +446,46 @@ jobs:
     if: ${{ (needs.prove.result == 'cancelled' || needs.prove.result == 'failure' || (!cancelled() && needs.prove.outputs.proven != 'true')) && github.event.pull_request.draft != true }}
     name: PR gates (cross-plane order + cluster pins)
     runs-on: ubuntu-26.04
-    timeout-minutes: 15  # the two steps' own timeouts sum to 10, plus setup
+    timeout-minutes: 15  # the steps' own timeouts sum to 13, plus setup
     env:
       # Skips pyproject.toml's `lint` group, which no step here runs (test_ci_lint_group.py).
       UV_NO_GROUP: lint
       # Its scripts import only [project] dependencies (test_promote_runtime_imports.py).
       UV_NO_DEV: "1"
+    # The gate records these on the members' heads once every job has passed.
+    outputs:
+      batch-records: ${{ steps.batch.outputs.records }}
     steps:
       # The gates read HEAD^1 and the PR's commits, so the checkout keeps history.
       - uses: actions/checkout@v7.0.1
         if: github.event_name == 'pull_request'
         with:
           fetch-depth: 0
-          persist-credentials: false  # nothing here pushes or fetches
+          persist-credentials: false  # nothing here pushes; the batch step fetches anonymously
+
+      # A landing batch is a pull request from a `queue/` branch of this repository that holds
+      # several PRs stacked on master, and this run is the one run they share
+      # (`docs/deploy/ci/ci-throughput.md`, slice B3). `tested_tree.py stack-batch` reads the
+      # members' numbers from the PR's body, stacks their heads on this run's base itself, and
+      # answers a tree for each head only when the last stacked tree is the tree this run
+      # tested. It stacks here, beside the tests, so the gate that waits on them only posts.
+      # The body travels in the environment, because it is free text. `continue-on-error`: a
+      # batch with no records lands its members one at a time, and a red job would fail a
+      # batch that passed.
+      - name: Stack the batch's members
+        id: batch
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'queue/')
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          PYTHONPATH: scripts
+          GITHUB_TOKEN: ${{ github.token }}
+          BATCH_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          set -euo pipefail
+          python3 scripts/dev/tested_tree.py stack-batch --repo "$GITHUB_REPOSITORY" \
+            --base "$(git rev-parse "$GITHUB_SHA^1")" \
+            --tested-tree "$(git rev-parse "$GITHUB_SHA^{tree}")"
 
       # Python and uv only. Neither gate runs prek.
       - uses: $/.github/actions/setup
@@ -1624,8 +1651,7 @@ jobs:
     if: ${{ always() && github.event.pull_request.draft != true }}
     # `land.sh`'s CI budget sums this chain's timeouts, so the gate names its own.
     timeout-minutes: 5
-    # The job runs no repository code except on a landing batch, a `queue/` branch only a
-    # collaborator can push.
+    # The job checks out nothing and runs no repository code.
     permissions:
       contents: read
       statuses: write
@@ -1701,42 +1727,35 @@ jobs:
             -f state=success -f context=ci/tested-tree -f description="$tree" -f target_url="$RUN_URL"
           echo "Recorded tree $tree on $HEAD_SHA."
 
-      # A landing batch is a pull request from a `queue/` branch of this repository that holds
-      # up to four PRs stacked on master, and this run is the one run they share
-      # (`docs/deploy/ci/ci-throughput.md`, slice B3). `tested_tree.py record-batch` reads the members'
-      # numbers from the PR's body, stacks their heads on this run's base itself, and records a
-      # tree on each head only when the last stacked tree is the tree this run tested. The
-      # body travels in the environment, because it is free text.
-      #
-      # The checkout is this job's only one, and only a batch pays for it. It takes the whole
-      # history without blobs: a merge needs each head's merge base, and git fetches the few
-      # blobs a merge reads. Both steps carry `continue-on-error`, as the record above does:
-      # a batch whose trees are not recorded lands its members one at a time, and a red gate
-      # here would fail a batch that passed. Each has its own timeout for the same reason: a
-      # fetch that hangs would otherwise run into the job's timeout and cancel the gate.
-      - name: Check out the batch's history
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'queue/') && !(needs.prove.result == 'success' && needs.prove.outputs.proven == 'true') && (needs.pytest.outputs.scope == 'full' || needs.pytest.outputs.scope == 'selected')
-        continue-on-error: true
-        timeout-minutes: 2
-        uses: actions/checkout@v7.0.1
-        with:
-          fetch-depth: 0
-          filter: blob:none
-          persist-credentials: false
+      # `pr_gates` stacked a landing batch's members and answered `<number>:<head>:<tree>` for
+      # each, only when the last stacked tree is the tree this run tested; this step runs only
+      # after every job passed. A malformed record posts nothing. The posts run at once, so a
+      # six-member batch costs about one call. `continue-on-error` and its own timeout, as the
+      # record above: a batch whose trees are not recorded lands its members one at a time,
+      # and a red gate here would fail a batch that passed.
       - name: Record the tested tree on each batch member's head
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'queue/') && !(needs.prove.result == 'success' && needs.prove.outputs.proven == 'true') && (needs.pytest.outputs.scope == 'full' || needs.pytest.outputs.scope == 'selected')
         continue-on-error: true
-        timeout-minutes: 2
+        timeout-minutes: 1
         env:
-          PYTHONPATH: scripts
-          GITHUB_TOKEN: ${{ github.token }}
-          BATCH_BODY: ${{ github.event.pull_request.body }}
+          GH_TOKEN: ${{ github.token }}
+          RECORDS: ${{ needs.pr_gates.outputs.batch-records }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          python3 scripts/dev/tested_tree.py record-batch --repo "$GITHUB_REPOSITORY" \
-            --base "$(git rev-parse "$GITHUB_SHA^1")" \
-            --tested-tree "$(git rev-parse "$GITHUB_SHA^{tree}")" --run-url "$RUN_URL"
+          read -ra records <<< "$RECORDS"
+          for record in "${records[@]}"; do
+            [[ $record =~ ^[0-9]+:[0-9a-f]{40}:[0-9a-f]{40}$ ]] || { echo "::warning title=batch::malformed record '$record'"; exit 1; }
+          done
+          pids=()
+          for record in "${records[@]}"; do
+            IFS=: read -r _ head tree <<< "$record"
+            gh api "repos/$GITHUB_REPOSITORY/statuses/$head" --silent \
+              -f state=success -f context=ci/tested-tree -f description="$tree" -f target_url="$RUN_URL" &
+            pids+=("$!")
+          done
+          for pid in "${pids[@]}"; do wait "$pid"; done
+          echo "Recorded ${#records[@]} trees: ${RECORDS:-none}"
 
   renovate-config:
     name: renovate config validator
