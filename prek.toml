@@ -135,14 +135,16 @@ files = "^(k8s/roles/observability/files/dashboards/.*\\.json|k8s/roles/observab
 # loki_homelab_rule_groups and the rendered loki-homelab-rules ConfigMap disagree. alloy boots
 # the pinned Alloy on loki-homelab's rendered config.alloy, because Alloy's parser rejects
 # selectors that Loki accepts and `alloy validate` does not build the components.
-# scripts/validate/alert_tools.sh provisions promtool and amtool at the observability role's
-# image tags, lokitool and alloy at loki-homelab's, and pint at its own pin, into alert-tools/ under the
-# git common dir, shared by every worktree of the clone. CI's `alert_rules.py --prove-red` step
+# otelcol-contrib validates the observability role's rendered collector config, so a collector
+# bump that refuses a key fails its PR rather than crash-looping the DaemonSet.
+# scripts/validate/alert_tools.sh provisions promtool, amtool and otelcol-contrib at the
+# observability role's image tags, lokitool and alloy at loki-homelab's, and pint at its own
+# pin, into alert-tools/ under the git common dir, shared by every worktree of the clone. CI's `alert_rules.py --prove-red` step
 # is the tools' red proof.
 #
 # The `files` regex names every input the hook reads, because a PR run skips a hook no
 # changed file matches: the role's rule, rule-test and Alertmanager sources and the templates
-# that render them; loki-homelab's rule files, their ConfigMap template and its defaults, which
+# that render them, and the collector's template; loki-homelab's rule files, their ConfigMap template and its defaults, which
 # list the groups and pin lokitool's version; the pint configs; its defaults, whose image tags
 # set the tool versions; the inventory and
 # the scrape_jobs filter, which feed prometheus.yml's loops; and the render's import closure,
@@ -150,11 +152,11 @@ files = "^(k8s/roles/observability/files/dashboards/.*\\.json|k8s/roles/observab
 # never races two provisions.
 [[repos.hooks]]
 id = "validate-alert-rules"
-name = "Validate the alert plane and the Alloy config with promtool, amtool, pint, lokitool and alloy"
+name = "Validate the alert plane and the Alloy and collector configs with promtool, amtool, pint, lokitool, alloy and otelcol-contrib"
 entry = "uv run --frozen python scripts/validate/alert_rules.py"
 language = "system"
 pass_filenames = false
-files = "^(hosts/lib/host_lib\\.py|scripts/lib/longhorn_lib/longhorn_backups\\.py|k8s/services\\.yml|scripts/renderer/(renderer_lib/[^/]+|shadow_diff)\\.py|scripts/deploy_tools/(chained_timeout|changed_set|kustomizations)\\.py|scripts/lib/plain_scalar\\.py|k8s/roles/observability/(files/rules|tests/rules|files/alertmanager|tests/alertmanager)/.*|k8s/roles/loki-homelab/(files/rules/.*|templates/(rules-)?configmap\\.yaml\\.j2|templates/config/config\\.alloy\\.j2|defaults/main\\.yml)|k8s/roles/observability/templates/(prometheus|prometheus-rules|alertmanager|alertmanager-secret)\\.yaml\\.j2|k8s/roles/observability/defaults/main\\.yml|(hosts/([^/]+/)?vars|estate/vars|k8s/vars)\\.yml|scripts/renderer/template_filters/[^/]+\\.py|scripts/validate/alert_.*|scripts/validate/notification_renders\\.py|scripts/validate/pint/.*|scripts/validate/render_lib/k8s\\.py|scripts/validate/validate_lib/(ok_lines|k8s_net_rules|k8s_schema|rule_test_parts)\\.py|scripts/lib/(container_entry|inventory_lists|guard_jinja_env|json_types|host_modules|cli_help|exit_codes|estate|git|jinja_comments|k8s_conditions|k8s_context|k8s_lookups|k8s_objects|k8s_role_callers|k8s_roles|k8s_yaml|prom_duration|render_context|render_guard|repo_paths|role_files|yaml_fast)\\.py)$"
+files = "^(hosts/lib/host_lib\\.py|scripts/lib/longhorn_lib/longhorn_backups\\.py|k8s/services\\.yml|scripts/renderer/(renderer_lib/[^/]+|shadow_diff)\\.py|scripts/deploy_tools/(chained_timeout|changed_set|kustomizations)\\.py|scripts/lib/plain_scalar\\.py|k8s/roles/observability/(files/rules|tests/rules|files/alertmanager|tests/alertmanager)/.*|k8s/roles/loki-homelab/(files/rules/.*|templates/(rules-)?configmap\\.yaml\\.j2|templates/config/config\\.alloy\\.j2|defaults/main\\.yml)|k8s/roles/observability/templates/(prometheus|prometheus-rules|alertmanager|alertmanager-secret|collector)\\.yaml\\.j2|k8s/roles/observability/defaults/main\\.yml|(hosts/([^/]+/)?vars|estate/vars|k8s/vars)\\.yml|scripts/renderer/template_filters/[^/]+\\.py|scripts/validate/alert_.*|scripts/validate/notification_renders\\.py|scripts/validate/pint/.*|scripts/validate/render_lib/k8s\\.py|scripts/validate/validate_lib/(ok_lines|k8s_net_rules|k8s_schema|rule_test_parts)\\.py|scripts/lib/(container_entry|inventory_lists|guard_jinja_env|json_types|host_modules|cli_help|exit_codes|estate|git|jinja_comments|k8s_conditions|k8s_context|k8s_lookups|k8s_objects|k8s_role_callers|k8s_roles|k8s_yaml|prom_duration|render_context|render_guard|repo_paths|role_files|yaml_fast)\\.py)$"
 
 # Flag bash's `${#var}` length expansion in a Jinja template, before anything renders it. `{#`
 # opens a Jinja comment, so a shell script inside a `.j2` that writes `${#var}` either fails the

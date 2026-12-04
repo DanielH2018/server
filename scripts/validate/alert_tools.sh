@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Provision promtool, amtool, pint, lokitool and alloy, then run one of them.
+# Provision promtool, amtool, pint, lokitool, alloy and otelcol-contrib, then run one of them.
 #
-# PROMTOOL, AMTOOL, LOKITOOL AND ALLOY FOLLOW THE IMAGE PINS. `observability_k8s_prometheus_image`
-# and `observability_k8s_alertmanager_image` in the observability role's defaults, and
+# PROMTOOL, AMTOOL, LOKITOOL, ALLOY AND OTELCOL-CONTRIB FOLLOW THE IMAGE PINS.
+# `observability_k8s_prometheus_image`, `observability_k8s_alertmanager_image` and
+# `observability_k8s_collector_image` in the observability role's defaults, and
 # `loki_homelab_k8s_image` and `loki_homelab_k8s_alloy_image` in the loki-homelab role's, decide
 # which release is fetched. A
 # Renovate image bump therefore moves the tool in the same PR, and the tool CI checks with is
@@ -12,8 +13,9 @@
 # below is its version, and a Renovate regex manager in renovate.json bumps it.
 #
 # THE SUMS FILE DECIDES WHAT IS UNPACKED. Each archive is checked against its release's sums
-# file, `sha256sums.txt` for Prometheus's projects, `checksums.txt` for pint and `SHA256SUMS`
-# for Loki, before anything unpacks it. A digest missing from the sums file fails the same
+# file, `sha256sums.txt` for Prometheus's projects, `checksums.txt` for pint, `SHA256SUMS`
+# for Loki and the archive's own `.sha256` for the collector, before anything unpacks it. The
+# collector's sums file holds the bare digest with no file name. A digest missing from the sums file fails the same
 # way as a wrong one, so a partial download or a renamed asset never reaches the cache.
 #
 # THE STAMP, NOT THE DIRECTORY, IS THE GUARD. A version directory holding files but no stamp
@@ -40,20 +42,23 @@
 # worktree pruner's few-day age-out. The prune takes the cache lock without waiting, so a run
 # that finds a provision in progress skips it.
 #
-# ALLOY IS PROVISIONED ONLY WHEN ASKED FOR. Its release binary is 570 MB unpacked (167 MB
-# zipped), against about 100 MB for each other tool, and only the Alloy config check runs it.
-# The other four tools do not wait on that fetch.
+# ALLOY AND OTELCOL-CONTRIB ARE PROVISIONED ONLY WHEN ASKED FOR. Alloy's release binary is
+# 570 MB unpacked (167 MB zipped) and the collector's 413 MB (115 MB as a tarball), against
+# about 100 MB for each other tool, and only their config checks run them. The other four tools
+# do not wait on those fetches.
 #
 # ALERT_TOOLS_ARCHIVES KEEPS THE DOWNLOADS. When it names a directory, each verified archive and
 # its sums file are copied to `$ALERT_TOOLS_ARCHIVES/<name>-<version>/`, and a later fetch of
 # that version reads them from there instead of curling. The digest is checked either way. CI
-# points it at a cached directory for Alloy, whose unpacked tree is too large to cache.
+# points it at a cached directory for Alloy and the collector, whose unpacked trees are too
+# large to cache.
 #
 # With no arguments the script provisions the four other tools and exits 0. That is how CI
 # provisions before the hooks run. With `promtool ...`, `amtool ...`, `pint ...`,
-# `lokitool ...` or `alloy ...` it provisions, then runs that tool with the remaining arguments.
+# `lokitool ...`, `alloy ...` or `otelcol-contrib ...` it provisions, then runs that tool with
+# the remaining arguments.
 #
-# Run: scripts/validate/alert_tools.sh [promtool|amtool|pint|lokitool|alloy [arg ...]]
+# Run: scripts/validate/alert_tools.sh [promtool|amtool|pint|lokitool|alloy|otelcol-contrib [arg ...]]
 set -euo pipefail
 
 if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
@@ -126,7 +131,7 @@ prune_superseded() {
 # Globals:
 #   cache, tmp (set while a fetch is in progress), ALERT_TOOLS_ARCHIVES (optional)
 # Arguments:
-#   The cache name (prometheus, alertmanager, pint or loki), its version, the release download
+#   The cache name (prometheus, alertmanager, pint, loki, alloy or otelcol-contrib), its version, the release download
 #   URL, the archive's name without its extension, that extension (`tar.gz` or `zip`), the
 #   sums file's name, the binary's path inside the archive, and the name to install it under.
 # Outputs:
@@ -166,7 +171,7 @@ provision() {
       curl -fsSL --retry 5 --retry-delay 10 --speed-limit 1024 --speed-time 60 -o "$tmp/$base.$ext" "$url/$base.$ext"
       curl -fsSL --retry 5 --retry-delay 10 --speed-limit 1024 --speed-time 60 -o "$tmp/$sums" "$url/$sums"
     fi
-    want="$(awk -v f="$base.$ext" '$2 == f {print $1}' "$tmp/$sums")"
+    want="$(awk -v f="$base.$ext" '$2 == f || NF == 1 {print $1}' "$tmp/$sums")"
     got="$(sha256sum "$tmp/$base.$ext" | cut -d' ' -f1)"
     if [[ -z "$want" || "$want" != "$got" ]]; then
       echo "alert_tools.sh: $base.$ext has sha256 $got, and $sums lists '${want:-nothing}'" >&2
@@ -225,8 +230,16 @@ case "${1:-}" in
       "alloy-linux-$arch" zip SHA256SUMS "alloy-linux-$arch" alloy
     tool="$cache/alloy-$alloy_version/alloy"
     ;;
+  otelcol-contrib)
+    collector_version="$(image_version "$defaults" observability_k8s_collector_image)"
+    collector_base="otelcol-contrib_${collector_version}_linux_$arch"
+    provision otelcol-contrib "$collector_version" \
+      "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v$collector_version" \
+      "$collector_base" tar.gz "$collector_base.tar.gz.sha256" otelcol-contrib otelcol-contrib
+    tool="$cache/otelcol-contrib-$collector_version/otelcol-contrib"
+    ;;
   *)
-    echo "alert_tools.sh: unknown tool '$1'; expected promtool, amtool, pint, lokitool or alloy" >&2
+    echo "alert_tools.sh: unknown tool '$1'; expected promtool, amtool, pint, lokitool, alloy or otelcol-contrib" >&2
     exit 2
     ;;
 esac

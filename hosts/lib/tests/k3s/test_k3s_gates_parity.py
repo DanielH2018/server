@@ -21,7 +21,8 @@ from _k3s_gates_fixtures import (
     with_routes,
 )
 from deploy_tools.runbook_gates_lib import gate_runner, k3s_upgrade
-from lib.k8s_objects import K8sObject
+from lib.k8s_objects import K8sObject, LonghornVolume
+from lib.longhorn_lib import longhorn_backups
 from lib.kubectl import CLUSTER_NODES
 
 import k3s_gates
@@ -52,7 +53,19 @@ NODE_FIXTURES = {
 
 
 def runbook_volumes(doc):
-    return gate_runner.unsafe_volumes(doc)
+    return gate_runner.unsafe_volumes(
+        [LonghornVolume.from_item(item) for item in doc["items"]]
+    )
+
+
+def runbook_backups(doc):
+    return k3s_upgrade.in_flight_backups(longhorn_backups.from_items(doc["items"]))
+
+
+def runbook_nodes(doc):
+    return k3s_upgrade.nodes_not_ready(
+        [K8sObject.from_item(item) for item in doc["items"]]
+    )
 
 
 def disagreements(gates) -> list[str]:
@@ -64,11 +77,11 @@ def disagreements(gates) -> list[str]:
             found.append(f"volumes/{name}")
     for name, doc in BACKUP_FIXTURES.items():
         refused = bool(gates.check_backups(fake_get(with_routes(backups=doc))))
-        if refused != bool(k3s_upgrade.in_flight_backups(doc)):
+        if refused != bool(runbook_backups(doc)):
             found.append(f"backups/{name}")
     for name, doc in NODE_FIXTURES.items():
         refused = bool(gates.check_nodes(fake_get(with_routes(nodes=doc))))
-        if refused != bool(k3s_upgrade.nodes_not_ready(doc)):
+        if refused != bool(runbook_nodes(doc)):
             found.append(f"nodes/{name}")
     return found
 
@@ -88,10 +101,10 @@ def test_the_fixture_set_has_both_verdicts_for_each_predicate():
     """Non-vacuity: a set where the runbook only ever passes would let any script agree."""
     assert any(runbook_volumes(d) for d in VOLUME_FIXTURES.values())
     assert not all(runbook_volumes(d) for d in VOLUME_FIXTURES.values())
-    assert any(k3s_upgrade.in_flight_backups(d) for d in BACKUP_FIXTURES.values())
-    assert not all(k3s_upgrade.in_flight_backups(d) for d in BACKUP_FIXTURES.values())
-    assert any(k3s_upgrade.nodes_not_ready(d) for d in NODE_FIXTURES.values())
-    assert not all(k3s_upgrade.nodes_not_ready(d) for d in NODE_FIXTURES.values())
+    assert any(runbook_backups(d) for d in BACKUP_FIXTURES.values())
+    assert not all(runbook_backups(d) for d in BACKUP_FIXTURES.values())
+    assert any(runbook_nodes(d) for d in NODE_FIXTURES.values())
+    assert not all(runbook_nodes(d) for d in NODE_FIXTURES.values())
 
 
 def test_a_copy_that_accepts_a_degraded_volume_fails_the_parity_comparison():

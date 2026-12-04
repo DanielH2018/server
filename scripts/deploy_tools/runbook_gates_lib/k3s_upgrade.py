@@ -31,26 +31,26 @@ Usage:
 """
 
 import sys
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from typing import TextIO
 
 
 from deploy_tools.runbook_gates_lib import gate_runner
 from deploy_tools.runbook_gates_lib.gate_runner import (
+    CLUSTER,
     EX_UNAVAILABLE,
     LONGHORN_NS,
     VOLUMES_ARGS,
     Gate,
     Unreadable,
-    cluster_doc,
-    items as _items,
-    name_of as _name,
+    cluster_items,
     unsafe_volumes,
 )
 from deploy_tools.land_lib.pin_gate import hold_problem
 from deploy_tools.land_lib.pin_reads import PinReads
 from deploy_tools.land_lib.pin_reads import Unreadable as HoldUnreadable
-from lib.k8s_conditions import NO_CONDITION, ConditionStatus, parse_conditions
+from lib.k8s_conditions import NO_CONDITION, ConditionStatus
+from lib.k8s_objects import K8sObject, LonghornVolume
 from lib.kubectl import CLUSTER_NODES, DEFAULT_TOOLS, Tools
 
 # The Backup CR reader the backup-health cron ships; it imports host_lib.
@@ -58,7 +58,6 @@ from lib import host_modules
 
 from lib.longhorn_lib import longhorn_backups
 
-CLUSTER = "prod"
 RUNBOOK = "docs/recovery/upgrades/k3s-upgrade.md"
 
 # In-flight backup states (`New`, `Pending`, `InProgress`) can be aborted by a restart; "" is a
@@ -73,19 +72,13 @@ NODES_ARGS = ("get", "nodes", "-o", "json")
 __all__ = ["EX_UNAVAILABLE", "Unreadable", "unsafe_volumes"]
 
 
-# Each gate returns its offenders; empty passes. `None` from kubectl_json is an offender too, so a
-# failed read never passes.
-
-
-def in_flight_backups(doc: dict | None) -> list[str]:
+def in_flight_backups(backups: Sequence[longhorn_backups.Backup]) -> list[str]:
     """`name (state)` for every backup whose state is not in `SETTLED_BACKUP`."""
-    if doc is None:
-        return [f"<could not list {longhorn_backups.RESOURCE}>"]
-    found = []
-    for backup in longhorn_backups.from_items(_items(doc)):
-        if backup.state not in SETTLED_BACKUP:
-            found.append(f"{backup.name} ({backup.state or 'no state yet'})")
-    return found
+    return [
+        f"{backup.name} ({backup.state or 'no state yet'})"
+        for backup in backups
+        if backup.state not in SETTLED_BACKUP
+    ]
 
 
 def deploy_hold(read: Callable[[], str | None]) -> list[str]:
@@ -106,14 +99,12 @@ def deploy_hold(read: Callable[[], str | None]) -> list[str]:
 
 
 def nodes_not_ready(
-    doc: dict | None, expected: Iterable[str] = CLUSTER_NODES[CLUSTER]
+    nodes: Sequence[K8sObject], expected: Iterable[str] = CLUSTER_NODES[CLUSTER]
 ) -> list[str]:
     """`name (reason)` for every expected node that is missing or whose Ready condition is not True."""
-    if doc is None:
-        return ["<could not list nodes>"]
-    seen: dict[str, ConditionStatus] = {}
-    for item in _items(doc):
-        seen[_name(item)] = parse_conditions(item).get("Ready", NO_CONDITION).status
+    seen: dict[str, ConditionStatus] = {
+        node.name: node.conditions.get("Ready", NO_CONDITION).status for node in nodes
+    }
     found = []
     for name in sorted(expected):
         status = seen.get(name)
@@ -127,16 +118,14 @@ def nodes_not_ready(
 # ── the runner ──────────────────────────────────────────────────────────────────────────────
 
 
-def _doc(tools: Tools, args: tuple[str, ...]) -> dict:
-    return cluster_doc(CLUSTER, tools, args)
-
-
 def _gate_volumes(tools: Tools, _read_hold: Callable[[], str | None]) -> list[str]:
-    return unsafe_volumes(_doc(tools, VOLUMES_ARGS))
+    return unsafe_volumes(cluster_items(tools, VOLUMES_ARGS, LonghornVolume.from_item))
 
 
 def _gate_backups(tools: Tools, _read_hold: Callable[[], str | None]) -> list[str]:
-    return in_flight_backups(_doc(tools, BACKUPS_ARGS))
+    return in_flight_backups(
+        cluster_items(tools, BACKUPS_ARGS, longhorn_backups.from_item)
+    )
 
 
 def _gate_hold(_tools: Tools, read_hold: Callable[[], str | None]) -> list[str]:
@@ -144,7 +133,7 @@ def _gate_hold(_tools: Tools, read_hold: Callable[[], str | None]) -> list[str]:
 
 
 def _gate_nodes(tools: Tools, _read_hold: Callable[[], str | None]) -> list[str]:
-    return nodes_not_ready(_doc(tools, NODES_ARGS))
+    return nodes_not_ready(cluster_items(tools, NODES_ARGS, K8sObject.from_item))
 
 
 # Order is the runbook's, and the exit code is the position. Append; never reorder.

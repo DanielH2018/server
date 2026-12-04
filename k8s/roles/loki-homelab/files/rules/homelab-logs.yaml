@@ -186,3 +186,20 @@ groups:
             The cloudflare-ddns-proxied pod logged neither "already up to date" nor a record
             change for 15 minutes, so the proxied apex record is not being kept current. Read the
             cloudflare-ddns-proxied pod's log in the homelab namespace.
+      # A sync that exits 0 after logging an error passes ConfigarrSyncFailed, which reads the exit
+      # code alone. The pattern is anchored to configarr's `ERROR  [hh:mm:ss]:` level prefix, so
+      # `Error CFs: 0` in an INFO line never matches. 26h is configarr_k8s_max_age_hours, pinned
+      # by tests/services/alert_rules/test_pod_producer_rule_literals.py.
+      - alert: ConfigarrSyncLoggedError
+        expr: >-
+          sum(count_over_time({job="k8s", container="configarr"} |~ `(?i)^[^\w]*(error|fatal)\b` [26h])) > 0
+        labels:
+          severity: warning
+          service: configarr
+        annotations:
+          summary: 'configarr: a sync logged an ERROR or FATAL line in the last 26 hours.'
+          description: >-
+            configarr logged {{ $value }} ERROR or FATAL lines in the last 26 hours, though its
+            Job may have exited 0. It stays firing until the line is 26 hours old, even after a
+            clean sync. `kubectl -n homelab get jobs` lists the configarr Jobs; read the newest
+            one's log.

@@ -17,6 +17,12 @@ other name could fire a routed triage alert
 
 Flux applies the role (its entry is in `k8s/services.yml`).
 
+**A collector image bump is checked against the rendered config before it merges.** The
+`validate-alert-rules` hook runs `otelcol-contrib validate`, at the tag of
+`observability_k8s_collector_image`, on the rendered `otel-collector-config` ConfigMap's
+`config.yaml` (`scripts/validate/alert_rules.py`). A key the new release refuses fails the PR,
+not the DaemonSet.
+
 The `observability-verify` Job reads the pin back from the live DaemonSet and fails without it.
 It lives in `templates/verify/` and runs `files/observability_verify.py` with `get` on the
 `otel-collector` DaemonSet and no other grant.

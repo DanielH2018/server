@@ -1,0 +1,17 @@
+# Accepted by `otelcol-contrib validate`: the collector's metrics pipeline, with every resource
+# attribute carried as a label through `resource_constant_labels`.
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 127.0.0.1:4317
+exporters:
+  prometheus:
+    endpoint: 127.0.0.1:8889
+    resource_constant_labels:
+      included: ["*"]
+service:
+  pipelines:
+    metrics:
+      receivers: [otlp]
+      exporters: [prometheus]
