@@ -504,7 +504,7 @@ def _kept(ln: Landing, head: str) -> int | None:
             _discard_ahead(ln, cancel=not tested)
     except (*hub.GH_FAILED, gh_read.GhReadFailed) as exc:
         say(f"could not keep the run PR #{pr} started before its turn ({exc})")
-        return run.waited if tested else None
+        return run.waited if base else None
     return run.waited
 
 

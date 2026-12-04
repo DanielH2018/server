@@ -319,7 +319,7 @@ def test_a_holder_whose_master_read_fails_cancels_its_run_and_stacks_again(
     ln.tools = _merging(hub, ln, *AHEAD)
     land(ln)
     assert "could not keep the run" in capsys.readouterr().out
-    assert _cancelled_trees(hub)[0] == _ahead_run_tree(hub, tip)
+    assert _cancelled_trees(hub) == [_ahead_run_tree(hub, tip)]
     assert len(hub.batch_prs) == 2
 
 
