@@ -243,24 +243,24 @@ def test_run_flux_exits_unreadable_on_a_failed_read(capsys):
 
 def test_wait_is_ready_at_the_commit_the_source_serves():
     state = flux.wait_state([_source(), _ks("sonarr")], "sonarr", None)
-    assert state["state"] == "ready"
+    assert state.state == flux.WaitState.READY
 
 
 def test_wait_stays_open_while_behind_or_on_a_dependency():
     items = [_source(), _ks("sonarr", "False", "DependencyNotReady", applied=OLD)]
-    assert flux.wait_state(items, "sonarr", None)["state"] == "progressing"
+    assert flux.wait_state(items, "sonarr", None).state == flux.WaitState.PROGRESSING
 
 
 def test_wait_stays_open_on_a_ready_kustomization_that_has_not_observed_its_spec():
     items = [_source(), _ks("sonarr", observed=3)]
-    assert flux.wait_state(items, "sonarr", None)["state"] == "progressing"
+    assert flux.wait_state(items, "sonarr", None).state == flux.WaitState.PROGRESSING
 
 
 def test_wait_fails_on_a_failed_apply_of_the_expected_commit():
     items = [_source(), _ks("sonarr", "False", "HealthCheckFailed", applied=OLD)]
     state = flux.wait_state(items, "sonarr", NEW[:7])
-    assert state["state"] == "failed"
-    assert "HealthCheckFailed" in state["detail"]
+    assert state.state == flux.WaitState.FAILED
+    assert "HealthCheckFailed" in state.detail
 
 
 def test_wait_does_not_fail_on_a_failure_at_another_commit():
@@ -269,7 +269,7 @@ def test_wait_does_not_fail_on_a_failure_at_another_commit():
         _source(OLD),
         _ks("sonarr", "False", "HealthCheckFailed", applied=OLD),
     ]
-    assert flux.wait_state(items, "sonarr", NEW)["state"] == "progressing"
+    assert flux.wait_state(items, "sonarr", NEW).state == flux.WaitState.PROGRESSING
 
 
 def test_wait_does_not_fail_before_the_source_artifact_was_attempted():
@@ -283,7 +283,7 @@ def test_wait_does_not_fail_before_the_source_artifact_was_attempted():
             attempted="prod@sha256:b",
         ),
     ]
-    assert flux.wait_state(items, "sonarr", None)["state"] == "progressing"
+    assert flux.wait_state(items, "sonarr", None).state == flux.WaitState.PROGRESSING
 
 
 def test_wait_fails_on_a_dependency_that_failed():
@@ -294,8 +294,8 @@ def test_wait_fails_on_a_dependency_that_failed():
         _ks("configarr", "False", "DependencyNotReady", depends_on=["sonarr"]),
     ]
     state = flux.wait_state(items, "configarr", None)
-    assert state["state"] == "failed"
-    assert "sonarr" in state["detail"]
+    assert state.state == flux.WaitState.FAILED
+    assert "sonarr" in state.detail
 
 
 def test_wait_fails_on_a_dependency_held_by_a_failed_one():
@@ -305,7 +305,7 @@ def test_wait_fails_on_a_dependency_held_by_a_failed_one():
         _ks("sonarr-verify", "False", "DependencyNotReady", depends_on=["sonarr"]),
         _ks("configarr", "False", "DependencyNotReady", depends_on=["sonarr-verify"]),
     ]
-    assert flux.wait_state(items, "configarr", None)["state"] == "failed"
+    assert flux.wait_state(items, "configarr", None).state == flux.WaitState.FAILED
 
 
 def test_wait_does_not_fail_on_a_dependency_failure_at_an_older_artifact():
@@ -315,7 +315,7 @@ def test_wait_does_not_fail_on_a_dependency_failure_at_an_older_artifact():
         _ks("sonarr", "False", "HealthCheckFailed", attempted="prod@sha256:b"),
         _ks("configarr", "False", "DependencyNotReady", depends_on=["sonarr"]),
     ]
-    assert flux.wait_state(items, "configarr", None)["state"] == "progressing"
+    assert flux.wait_state(items, "configarr", None).state == flux.WaitState.PROGRESSING
 
 
 def test_wait_is_ready_at_a_later_commit_that_holds_the_expected_one():
@@ -324,7 +324,7 @@ def test_wait_is_ready_at_a_later_commit_that_holds_the_expected_one():
     state = flux.wait_state(
         items, "sonarr", OLD, contains=lambda c, a: (c, a) == (NEW, OLD)
     )
-    assert state["state"] == "ready"
+    assert state.state == flux.WaitState.READY
 
 
 def test_wait_without_a_revision_stays_open_until_a_reset_to_an_older_commit_applies():
@@ -333,22 +333,26 @@ def test_wait_without_a_revision_stays_open_until_a_reset_to_an_older_commit_app
     state = flux.wait_state(
         items, "sonarr", None, contains=lambda c, a: (c, a) == (NEW, OLD)
     )
-    assert state["state"] == "progressing"
+    assert state.state == flux.WaitState.PROGRESSING
 
 
 def test_wait_stays_open_at_a_later_commit_that_does_not_hold_the_expected_one():
     items = [_source(), _ks("sonarr")]
     state = flux.wait_state(items, "sonarr", OLD, contains=lambda c, a: False)
-    assert state["state"] == "progressing"
+    assert state.state == flux.WaitState.PROGRESSING
 
 
 def test_wait_ends_on_a_suspended_kustomization():
     items = [_source(), _ks("sonarr", suspend=True)]
-    assert flux.wait_state(items, "sonarr", None)["state"] == "suspended"
+    assert flux.wait_state(items, "sonarr", None).state == flux.WaitState.SUSPENDED
 
 
 def test_wait_states_map_to_the_terminal_codes():
-    assert flux_wait.describe()["terminal"] == {"ready": 0, "failed": 1, "suspended": 3}
+    assert flux_wait.describe()["terminal"] == {
+        flux.WaitState.READY: 0,
+        flux.WaitState.FAILED: 1,
+        flux.WaitState.SUSPENDED: 3,
+    }
 
 
 def test_flux_wait_exits_nonzero_on_a_failed_read(capsys):

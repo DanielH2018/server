@@ -3,11 +3,19 @@
 It reads every PR's newest landing record on both landing hosts, through
 `probe.py landing-verdicts`' own `gather`, and counts the distinct PRs whose final verdict in the
 window was each failing verdict. A verdict that several PRs end on points at the pipeline, not
-at one PR, so it is cited at its member of `land_lib/outcome.py:Verdict`.
+at one PR, so it is cited at its member of `land_lib/outcome.py:Verdict`. A landing whose
+recorded cause says it ended on the PR or on a hold, rather than on the pipeline, is not
+counted (`NOT_FAILURE_CAUSES`).
+
+One verdict is one gap, whatever its causes, so the finding's title and budget stay the
+verdict's. Its detail counts the PRs by cause and cites each cause at its member of
+`land_lib/outcome.py:Cause`, because the causes of one verdict have different owners and
+remedies. A record written before the cause was recorded counts as `unrecorded`.
 """
 
 import re
 import socket
+from collections import Counter
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -31,6 +39,14 @@ NOT_FAILURES = frozenset(
         outcome.Verdict.PR_CI_RED,
     }
 )
+# DECIDED: a held promotion is not counted. One DEPLOY_HOLD ends every PR merged while it
+# stands, so one hold read as five failures in a week, and the failure that set it (a soak, a
+# reconcile) is counted on its own landing. A refusal for a missing approval or a closed PR
+# describes the PR, like MERGE_CONFLICT above.
+NOT_FAILURE_CAUSES = outcome.PROMOTION_CAUSES | {
+    outcome.Cause.NEEDS_APPROVAL,
+    outcome.Cause.PR_CLOSED,
+}
 TITLE_SUFFIX = " ends landings across PRs past its weekly budget"
 WHAT = "landing verdict(s) over their weekly PR budget, last 7d"
 SCOPE = "land.sh"
@@ -54,6 +70,7 @@ class Landing:
         rc: the landing's exit code.
         line: the `VERDICT:` line.
         host: the host that recorded it.
+        cause: the landing's `outcome.Cause`, or "" for none or a record that predates it.
     """
 
     pr: str
@@ -61,6 +78,7 @@ class Landing:
     rc: int
     line: str
     host: str
+    cause: str = ""
 
     @property
     def verdict(self) -> str | None:
@@ -77,15 +95,19 @@ def parse(rows: list[dict]) -> list[Landing]:
             int(r.get("rc") or 0),
             str(r.get("line", "")),
             str(r.get("host", "?")),
+            str(r.get("cause") or ""),
         )
         for r in rows
         if r.get("at") is not None
     ]
 
 
-def verdict_cite(verdict: str, text: str) -> str | None:
-    """The `path:line` of `verdict`'s member in `outcome.py`'s text, or None. Pure."""
-    m = re.search(rf'^\s+\w+ = "{re.escape(verdict)}"$', text, re.MULTILINE)
+def member_cite(value: str, text: str) -> str | None:
+    """The `path:line` of the member whose value is `value` in `outcome.py`'s text, or None. Pure.
+
+    A `Verdict` and a `Cause` never share a value, so one search serves both.
+    """
+    m = re.search(rf'^\s+\w+ = "{re.escape(value)}"$', text, re.MULTILINE)
     return f"{OUTCOME_PATH}:{text.count(chr(10), 0, m.start()) + 1}" if m else None
 
 
@@ -103,13 +125,15 @@ def find_gaps(rows: list[Landing], now: float, outcome_text: str = "") -> list[G
             continue
         if now - row.at > WINDOW_DAYS * 86400 or row.verdict in NOT_FAILURES:
             continue
+        if row.cause in NOT_FAILURE_CAUSES:
+            continue
         by_verdict.setdefault(row.verdict, []).append(row)
     gaps = []
     for verdict, hits in by_verdict.items():
         if len(hits) < PR_BUDGET:
             continue
         hits.sort(key=lambda r: r.at, reverse=True)
-        cite = verdict_cite(verdict, outcome_text)
+        cite = member_cite(verdict, outcome_text)
         gaps.append(
             Gap(
                 name=f"landing-{verdict}",
@@ -118,7 +142,7 @@ def find_gaps(rows: list[Landing], now: float, outcome_text: str = "") -> list[G
                 starts=tuple(r.at for r in hits),
                 budget=PR_BUDGET,
                 severity="medium",
-                detail=_detail(verdict, hits, now, cite),
+                detail=_detail(verdict, hits, now, cite, outcome_text),
                 cite=cite,
                 verify=f"`backprop.py landings` no longer lists landing-{verdict}",
                 domain="cicd",
@@ -128,11 +152,25 @@ def find_gaps(rows: list[Landing], now: float, outcome_text: str = "") -> list[G
     return gaps
 
 
-def _detail(verdict: str, hits: list[Landing], now: float, cite: str | None) -> str:
+def _by_cause(hits: list[Landing], outcome_text: str) -> list[str]:
+    """One line per cause among `hits`, most PRs first, each cited at its `Cause` member."""
+    lines = []
+    counts = Counter(r.cause for r in hits)
+    for cause, n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])):
+        cite = member_cite(cause, outcome_text) if cause else None
+        where = f", declared at `{cite}`" if cite else ""
+        lines.append(f"- cause {cause or 'unrecorded'}: {n} PR(s){where}")
+    return lines
+
+
+def _detail(
+    verdict: str, hits: list[Landing], now: float, cite: str | None, outcome_text: str
+) -> str:
     until = datetime.fromtimestamp(now, UTC).strftime("%Y-%m-%d %H:%M")
     rows = [
         f"- #{r.pr} on {r.host}, "
-        f"{datetime.fromtimestamp(r.at, UTC).strftime('%m-%d %H:%M')}: `{r.line[:160]}`"
+        f"{datetime.fromtimestamp(r.at, UTC).strftime('%m-%d %H:%M')}, "
+        f"cause {r.cause or 'unrecorded'}: `{r.line[:160]}`"
         for r in hits[:15]
     ]
     return "\n".join(
@@ -141,13 +179,15 @@ def _detail(verdict: str, hits: list[Landing], now: float, cite: str | None) -> 
             f"{WINDOW_DAYS} days to {until} UTC. Its budget is {PR_BUDGET} PRs. Each PR counts "
             "once, by its newest landing, so a PR that later settled is not counted.",
             "",
+            *_by_cause(hits, outcome_text),
+            "",
             *rows,
             "",
             f"The verdict is declared at `{cite}`." if cite else "",
             "",
             "To list them, run `uv run python scripts/diagnostics/probe.py landing-verdicts "
-            "--all`. The verdict line carries no cause, so read each PR's landing log to "
-            "tell which cause recurs.",
+            "--all`. Each row names the cause its landing recorded; for an unrecorded one, "
+            "read the PR's landing log.",
         ]
     )
 

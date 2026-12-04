@@ -46,7 +46,7 @@ def test_a_leftover_the_fix_head_no_longer_holds_is_carried_unverified_not_left(
     assert record["remaining"] == []
     assert [f["title"] for f in record["unverified"]] == ["still off by one"]
     # Nothing is left, so nothing is filed.
-    assert "file" not in [phase for _, _, phase in run.claude]
+    assert run.opened == []
 
 
 def test_a_leftover_without_a_quote_or_a_file_at_the_fix_head_is_unverified(tmp_path):

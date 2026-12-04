@@ -41,7 +41,7 @@ TWO_YIELDS = Landing(
 @given(_serial_landing())
 @example(TWO_YIELDS)
 def test_a_serial_landing_keeps_an_ask_from_its_first_to_its_last(landing):
-    asks = simulator._replayed_asks(landing)
+    asks = simulator._replayed_asks(landing, ())
     assert asks, landing
     assert asks[0].asked == landing.asks[0].asked
     assert (asks[-1].held, asks[-1].merged) == (

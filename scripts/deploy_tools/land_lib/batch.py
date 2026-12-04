@@ -23,17 +23,20 @@ run tests beside the line (`next_grant.py`): its batch's tip, or its own PR's he
 master's tip is that head's ancestor (`stale_base.update_for_run`). One waiting draft at a
 time holds the `next` grant (`start_ahead`), stacks its own batch on that commit and opens
 its pull request, so its run overlaps the holder's run and merges. It merges nothing under the grant. While it waits,
-it reads the holder's record on each poll. A record that names another commit means the
-batch ahead never reaches master: the holder's batch turned red and its own run publishes
-its own head. The landing then cancels its run, drops the branch and gives the grant up
-(`_drop_ahead`). A record that names no commit means nothing, because a holder writes none
-both when its batch turns red and when it gives the turn up after its merges. Once it holds
+it reads the holder's record on each poll. A record that reads `next_grant.RED` or names
+another commit means the batch ahead never reaches master. The holder writes `RED` when its
+batch turns red, and replaces it with its own head when it publishes the commit its own run
+tests. The landing then cancels its run, drops the branch and gives the grant up
+(`_drop_ahead`). A record that names no commit keeps the run, because a holder writes none
+when it gives the turn up after its merges. Once it holds
 the turn, `queue_machine.schedule` keeps that run only while master's tip holds the tree the run
 was stacked on, which is so once every PR of the batch ahead has merged and nothing else
 has (`_kept`). The batch then merges on that master commit as any batch does. Otherwise the
 run stands for nothing: a red batch ahead, a member of it that did not merge and a merge
-from outside the turn each leave master with another tree, and the landing stacks its batch
-again on the master of its turn.
+from outside the turn each leave master with another tree, and the landing cancels the run
+and stacks its batch again on the master of its turn. A landing that goes on without the
+turn cancels the run too. A kept run is never cancelled: its gate job can still be queued
+when its run reads green, and that job writes the members' tested-tree records.
 
 What the label must never do. A labelled run on a head that carries a record skips every
 job, and it compares no tree. So a PR is labelled only by the landing that is about to merge
@@ -267,7 +270,7 @@ def _test(ln: Landing, run: Run, base: str, head: str) -> None:
     ln.transitions.enter(State.TESTING)
     run.waited, why = hub.await_run(ln, run.tip)
     if why:
-        next_grant.publish(ln, the_line, None)
+        next_grant.publish(ln, the_line, next_grant.RED)
         say(
             f"the batch is not green: {why}; PR #{pr}'s own run says whether "
             "the red PR is its own or one of the others"
@@ -380,10 +383,13 @@ def start_ahead(
             if grants == [Read(Fact.AHEAD)]:
                 tip = next_grant.read(turn.line_of(ln))
                 queue = replace(
-                    queue, ahead=tip.prs if tip else (), tip=tip.sha if tip else ""
+                    queue,
+                    ahead=tip.prs if tip else (),
+                    tip=tip.sha if tip else "",
+                    ahead_red=bool(tip and tip.red),
                 )
-            elif grants == [Drop()]:
-                _drop_ahead(ln, queue.tip)
+            elif grants == [Drop()] and tip:
+                _drop_ahead(ln, tip)
                 queue = replace(queue, run_on="")
             elif grants == [ReadKind(queue.me)]:
                 kind, _ = slots.kind_of(ln, me.head)
@@ -403,24 +409,24 @@ def start_ahead(
     return release
 
 
-def _drop_ahead(ln: Landing, tip: str) -> None:
+def _drop_ahead(ln: Landing, tip: next_grant.Tip) -> None:
     """Cancel the run this landing started under the `next` grant, and give the grant up.
 
     Args:
-        tip: The commit the turn's holder published in place of the one the run was
-            stacked on.
+        tip: What the turn's holder published in place of the commit the run was stacked
+            on: `next_grant.RED`, or another commit.
     """
     run: Run = ln.ahead_run
+    if tip.red:
+        why = f"the batch it was stacked on, {run.on[:8]}, is red"
+    else:
+        why = f"the landing that holds the turn tests {tip.sha[:8]}, not {run.on[:8]}"
     say(
-        f"the run PR #{ln.opts.pr} started before its turn stands for nothing: the "
-        f"landing that holds the turn tests {tip[:8]}, not {run.on[:8]}; cancelling "
-        "the run and giving the next grant up"
+        f"the run PR #{ln.opts.pr} started before its turn stands for nothing: {why}; "
+        "cancelling the run and giving the next grant up"
     )
     try:
-        try:
-            hub.cancel_runs(ln, run.tip)
-        finally:
-            _discard_ahead(ln)
+        _discard_ahead(ln, cancel=True)
     except Exception as exc:
         # DECIDED: a batch never fails the landing that forms it.
         say(f"could not cancel PR #{ln.opts.pr}'s run before its turn ({exc!r})")
@@ -429,10 +435,23 @@ def _drop_ahead(ln: Landing, tip: str) -> None:
         release()
 
 
-def _discard_ahead(ln: Landing) -> None:
-    """Delete the branch of the run this landing started under the `next` grant, if any."""
+def _discard_ahead(ln: Landing, *, cancel: bool) -> None:
+    """Delete the branch of the run this landing started under the `next` grant, if any.
+
+    Deleting the branch closes the run's pull request, which leaves its CI runs going.
+
+    Args:
+        cancel: Whether to cancel those CI runs first. Only a caller that drops the run
+            passes True. A kept run's gate job can still be queued when `await_ci` reads
+            the run green, and that job writes the members' tested-tree records.
+    """
     run, ln.ahead_run = ln.ahead_run, None
-    if run:
+    if not run:
+        return
+    try:
+        if cancel:
+            hub.cancel_runs(ln, run.tip)
+    finally:
         hub.drop_branch(ln, run.branch, may_be_gone=True)
 
 
@@ -443,7 +462,8 @@ def _kept(ln: Landing, head: str) -> int | None:
     was stacked on: every PR of the batch ahead has merged and nothing else has. The batch
     then merges on that master commit, as one stacked on it would. A run with members is
     dropped when the landing's code lags master, which the batch ahead may have moved:
-    `batch_members.choose` then hands the turn to a fresh checkout, as for any batch.
+    `batch_members.choose` then hands the turn to a fresh checkout, as for any batch. A run
+    dropped for either reason has its CI runs cancelled; a kept run never does.
 
     Returns:
         The seconds the landing waited on the run in its turn, or None when it started no
@@ -455,6 +475,7 @@ def _kept(ln: Landing, head: str) -> int | None:
     pr = ln.opts.pr
     queue = QueueState(Place(pr, head), Asks.MEMBERS, stacked_on=run.on_tree)
     base = ""
+    dropped = False
     try:
         try:
             while (grants := queue_machine.schedule(queue)) == [Read(Fact.MASTER)]:
@@ -468,9 +489,10 @@ def _kept(ln: Landing, head: str) -> int | None:
             elif run.members:
                 why = classify.code_lags_master(ln)
             if why:
+                dropped = True
                 say(
                     f"the run PR #{pr} started before its turn stands for nothing: {why}; "
-                    "the batch is stacked again"
+                    "cancelling the run, and the batch is stacked again"
                 )
                 return None
             say(
@@ -478,7 +500,7 @@ def _kept(ln: Landing, head: str) -> int | None:
             )
             _test(ln, run, base, head)
         finally:
-            _discard_ahead(ln)
+            _discard_ahead(ln, cancel=dropped)
     except (*hub.GH_FAILED, gh_read.GhReadFailed) as exc:
         say(f"could not keep the run PR #{pr} started before its turn ({exc})")
         return run.waited if base else None
@@ -572,7 +594,8 @@ def forming(ln: Landing, take_turn: merge.TakeTurn) -> merge.TakeTurn:
 
     While that draft waits for the turn, the landing asks for the `next` grant
     (`start_ahead`). Once it holds the turn it keeps the run it started under the grant, or
-    forms its batch then (`_kept`), and a run it does not keep loses its branch.
+    forms its batch then (`_kept`), and a run it does not keep loses its branch and its CI
+    runs.
     """
 
     def take(draft: str) -> tuple[bool, int]:
@@ -605,7 +628,8 @@ def forming(ln: Landing, take_turn: merge.TakeTurn) -> merge.TakeTurn:
                     ln.tested_on, ln.batch = "", []
                 in_turn = ln.holds_turn()
         finally:
-            _discard_ahead(ln)
+            # `_kept` takes every run it settles, so a run left here was never kept.
+            _discard_ahead(ln, cancel=True)
         return in_turn, waited + ln.batched_s
 
     ln.announce_run = partial(_announce, ln)

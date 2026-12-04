@@ -59,6 +59,7 @@ KUBERNETES_OPENAPI = "https://raw.githubusercontent.com/kubernetes/kubernetes/{t
 # (docs/archive/deploy/d1-flux-installed.md).
 CORE_GROUP_FILES = [
     "api__v1_openapi.json",
+    "apis__admissionregistration.k8s.io__v1_openapi.json",
     "apis__apiextensions.k8s.io__v1_openapi.json",
     "apis__apps__v1_openapi.json",
     "apis__batch__v1_openapi.json",

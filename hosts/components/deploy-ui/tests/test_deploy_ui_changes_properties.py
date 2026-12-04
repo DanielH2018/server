@@ -25,7 +25,7 @@ from hypothesis import strategies as st
 
 from deploy_ui_lib import deploy_ui_changes as changes
 from deploy_ui_lib import deploy_ui_states as states
-from deploy_ui_lib.deploy_ui_gates import GreenRun, Prod
+from deploy_ui_lib.deploy_ui_gates import Gates, GreenRun, Hold, MasterCI, Prod
 
 NOW = 1_764_300_000.0
 _AGO = st.integers(min_value=0, max_value=7200)
@@ -102,3 +102,39 @@ def test_a_ci_red_landing_clears_once_prod_holds_a_commit_pushed_after_its_merge
     merged_ago = landing[0]
     promoted = [green > lag for pushed, green in runs if pushed < merged_ago]
     assert place.needs_action is not any(promoted)
+
+
+@given(read_ago=_AGO, lag=_AGO, landing=_LANDING, runs=st.lists(_RUN, max_size=3))
+def test_a_commit_that_went_green_after_the_exporters_read_never_clears_a_ci_red_landing(
+    status, read_ago, lag, landing, runs
+):
+    answer = {
+        "data": {
+            "result": [
+                {"metric": {"__name__": f"homelab_deploy_{name}"}, "value": [NOW, v]}
+                for name, v in (
+                    ("hold_active", "0"),
+                    ("unpromoted_age_seconds", str(lag)),
+                    ("read_timestamp_seconds", str(NOW - read_ago)),
+                )
+            ]
+        }
+    }
+    green_runs = tuple(GreenRun(NOW - pushed, NOW - green) for pushed, green in runs)
+    master = MasterCI("green", "ok", "", "", green_runs)
+    prod = Gates(Hold.parse(json.dumps(answer)), "", master, "").prod()
+    merged_ago, ago = landing
+    record = states.Ended(
+        "74",
+        "daniel-box",
+        "verdict",
+        Verdict.CI_RED,
+        NOW - ago,
+        "",
+        frozenset({"a"}),
+        next_action(Verdict.CI_RED, "", 1) or "",
+        NOW - merged_ago,
+    )
+    place = changes._ended_place(record, status, changes.MERGED, prod)
+    held = [g > read_ago + lag for p, g in runs if p < merged_ago]
+    assert place.needs_action is not any(held)

@@ -1,0 +1,127 @@
+"""The review pipeline's answer to a landing that ended `pr-ci-red` after the batch had ended.
+
+WHY. A PR the pipeline did not land is landed by hand after its unit has stopped. When that
+landing ends `pr-ci-red`, no unit is left to resume, and a coordinator's session may not push
+to the batch's branch. `fanout.py place resume` starts a unit that runs `Pipeline.run_resume`,
+which calls `repair` with that landing's `VERDICT:` line.
+
+THE RESUME. The implementer is resumed once, as the `ci-fix` phase `review_ci` runs, with
+each failed check's name and log tail. A resume that pushes nothing re-runs the failed jobs
+once, as it does there. A head that CI no longer reads as red, because a later run passed, is
+landed again with no resume.
+
+DECIDED: a CI fix pushed after the batch ended gets a delta review before it lands.
+The in-pipeline resume (`review_ci.ci_gate`) skips one because the next CI run judges the
+fix. Here the batch has ended and nobody watches the fix land, and a fix that makes a check
+pass by weakening a test is green in CI. A fresh reviewer reads the fix as the
+`review-ci-fix` phase, told that CI judges the failed checks, and a confident finding of
+medium severity or worse holds the PR, as one left after the fix round does.
+
+THE BOUND. One resume, and only with `LAND_MARGIN_S` of run time left, checked before the
+resume and again before the re-land. A second `pr-ci-red` ends `needs input:` with the
+failed checks named.
+"""
+
+from functools import partial
+
+
+from dev.fanout_lib.brief import lands
+from dev.fanout_lib.land_result import reland_command
+from dev.fanout_lib.review.batch_run import BatchRun
+from dev.fanout_lib.review.delta_confirm import split_confirmed
+from dev.fanout_lib.review.review_ci import (
+    ci_fix,
+    failing_checks,
+    land_draft,
+    pr_head,
+    server_lands,
+)
+from dev.fanout_lib.review.review_land import (
+    LAND_MARGIN_S,
+    PR_CI_RED,
+    Landing,
+    out_of_time,
+)
+from dev.fanout_lib.review.review_prompts import ci_fix_review_prompt
+from dev.fanout_lib.review.review_record import (
+    actionable,
+    findings_of,
+    held_for_findings,
+    issues_section,
+)
+
+
+def _needs_input(pr: str, why: str) -> dict:
+    return {"type": "result", "is_error": False, "result": f"needs input: {why}.\n{pr}"}
+
+
+def _review(
+    pipe: BatchRun, line: str, checks: list[str], before: str, after: str
+) -> dict | None:
+    """Have a fresh reviewer read the CI fix; a `needs input:` report if it holds the PR."""
+    record = pipe.record
+    delta = pipe._claude(
+        "review-ci-fix",
+        pipe._reviewer(),
+        ci_fix_review_prompt(
+            issues_section(pipe.brief), pipe.range_base, before, after, line, checks
+        ),
+    )
+    left, error = findings_of(delta)
+    if left is None:
+        record.review_error = f"CI fix review: {error}"
+        why = f"the review of the CI fix did not complete ({error}), so the PR was not landed again"
+        return _needs_input(record.pr, why)
+    confirmed, unverified = split_confirmed(
+        actionable(left), partial(pipe._read_at, after)
+    )
+    record.remaining += confirmed
+    record.unverified += unverified
+    record.head = after
+    return held_for_findings(record, pipe.state_dir, "the CI fix")
+
+
+def repair(pipe: BatchRun, landing: Landing) -> tuple[Landing, dict | None]:
+    """Resume the implementer once for the red CI `landing` ended on, review, and land again.
+
+    `pipe.record` names the PR, and `pipe.session` the implementer's session.
+
+    Returns the landing that ended last, and the `needs input:` report that ends the batch
+    when one does; else None.
+    """
+    record, repo = pipe.record, pipe.target.repo
+    number = record.pr.rstrip("/").rsplit("/", 1)[-1]
+    failures = failing_checks(pipe.run, number, repo)
+    checks = [f.name for f in failures]
+    if failures:
+        if not pipe.session:
+            why = (
+                f"its CI is red ({', '.join(checks)}), and no session is left to resume"
+            )
+            return landing, _needs_input(record.pr, why)
+        if pipe.time_left() < LAND_MARGIN_S:
+            return landing, out_of_time(record.pr)
+        before = pr_head(pipe.run, record.pr, repo)
+        ci_fix(pipe, landing.line, failures)
+        after = pr_head(pipe.run, record.pr, repo)
+        if after and after != before:
+            held = _review(pipe, landing.line, checks, before, after)
+            if held:
+                return landing, held
+    head = pr_head(pipe.run, record.pr, repo)
+    if not lands(pipe.host, repo) and not server_lands(pipe, head):
+        why = (
+            f"the CI fix of {record.pr} passed its review at head {head[:8]}, and the "
+            f"pipeline did not land it: {record.land_hold}. Land it with "
+            f"`{reland_command(number)}`"
+        )
+        return landing, _needs_input(record.pr, why)
+    if pipe.time_left() < LAND_MARGIN_S:
+        return landing, out_of_time(record.pr)
+    record.ci_resumed = True
+    landing, stopped = land_draft(pipe)
+    if not stopped and landing.verdict == PR_CI_RED:
+        names = ", ".join(f.name for f in failing_checks(pipe.run, number, repo))
+        why = f"CI is red again after the one resume for it: {names or 'an unnamed check'}"
+        return landing, _needs_input(record.pr, why)
+    return landing, stopped

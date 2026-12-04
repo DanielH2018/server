@@ -11,7 +11,7 @@ import subprocess
 
 import pytest
 
-from deploy_tools.land_lib import gh_read, merge, policy, stale_base
+from deploy_tools.land_lib import merge, policy, stale_base
 from deploy_tools.land_lib.outcome import Outcome
 from deploy_tools.land_lib.pr_json import parse_file
 from lib import gh_rate_limit
@@ -167,11 +167,11 @@ def test_a_rate_limited_read_waits_and_continues(landing):
 
 def test_a_read_still_rate_limited_after_its_waits_refuses(landing):
     ln, calls = landing()
-    _reads(ln, [RATE_LIMITED] * (gh_read.RATE_LIMIT_WAITS + 1))
+    _reads(ln, [RATE_LIMITED] * (gh_rate_limit.WAITS + 1))
     with pytest.raises(Outcome) as exc:
         ln.view("headRefOid")
     assert "rate limit" in exc.value.error
-    assert _sleeps(calls) == [gh_rate_limit.SECONDARY_WAIT_S] * gh_read.RATE_LIMIT_WAITS
+    assert _sleeps(calls) == [gh_rate_limit.SECONDARY_WAIT_S] * gh_rate_limit.WAITS
 
 
 GRAPHQL_RATE_LIMITED = subprocess.CalledProcessError(

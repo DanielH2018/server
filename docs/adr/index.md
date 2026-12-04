@@ -81,7 +81,7 @@ wrong is worth more than the record of one that did not.
 | [0034](0034-github-quota-is-budgeted-per-session-in-the-wrappers.md) | GitHub quota is budgeted per session, inside the wrappers that already run gh | Accepted | 2026-11-14 |
 | [0035](0035-skeptic-and-implementer-carry-no-maxturns.md) | The skeptic and implementer agents carry no turn cap | Accepted | 2026-11-14 |
 | [0036](0036-a-selected-run-proves-its-tree-and-a-nightly-sweep-is-the-net.md) | A selected pull-request run proves its tree, and a nightly sweep is the net for a stale row | Accepted | 2026-11-19 |
-| [0037](0037-the-renderer-keeps-jinja-after-ansible.md) | The renderer keeps Jinja after Ansible, and sheds the Ansible model instead | Accepted | 2026-11-19 |
+| [0037](0037-the-renderer-keeps-jinja-after-ansible.md) | The renderer keeps Jinja after Ansible, and sheds the Ansible model instead | Superseded by ADR-0046 | 2026-11-19 |
 | [0038](0038-design-is-checked-where-code-is-written.md) | Design is checked where code is written, and a design finding only takes code out | Accepted | 2026-11-19 |
 | [0039](0039-scripts-is-installed-in-place.md) | scripts/ is installed in place as the one import root, and each tree's own root goes first | Accepted | 2026-11-19 |
 | [0040](0040-dead-names-copied-tests-and-unused-parameters-are-gated.md) | Dead names, copied tests and unused parameters are gated, and blind excepts are not | Accepted | 2026-11-19 |
@@ -90,10 +90,11 @@ wrong is worth more than the record of one that did not.
 | [0043](0043-the-vault-is-exposed-through-an-oauth-remote-mcp-server.md) | The vault is exposed to Claude through an OAuth-protected remote MCP server, read-only | Accepted | 2026-11-28 |
 | [0044](0044-docs-pages-live-in-directories-that-mirror-the-nav.md) | Docs pages live in directories that mirror the site navigation | Accepted | 2026-12-02 |
 | [0045](0045-a-routed-service-is-gated-unless-it-records-why-not.md) | A routed service sits behind Authelia unless its entry records why it does not | Accepted | 2026-12-02 |
+| [0046](0046-python-builders-render-the-cluster-manifests.md) | Python builders render the cluster manifests, and Jinja keeps the text payloads and host packages | Accepted | 2026-12-03 |
 
 ## The long-form behind a record
 
-Five decisions were worked out at length before they were compressed into a record. Three of
+Six decisions were worked out at length before they were compressed into a record. Four of
 those documents stay live under *Background* in the site navigation, and two sit in the
 archive, because the record states the decision and the document holds the evidence for it:
 
@@ -102,5 +103,6 @@ archive, because the record states the decision and the document holds the evide
 | [Longhorn backup tiering](background/longhorn-backup-tiering.md) | [ADR-0007](0007-backup-tiering-r2-daily-b2-weekly.md), [ADR-0008](0008-16-mib-longhorn-blocks.md), [ADR-0041](0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md) |
 | [NetworkPolicy default-deny](background/networkpolicy-default-deny.md) | [ADR-0009](0009-networkpolicy-default-deny-ingress.md) |
 | [Variable layout migration](background/variable-layout-migration.md) | [ADR-0042](0042-each-variable-lives-with-what-it-describes.md) |
+| [Renderer options compared](background/renderer-options-comparison.md) | [ADR-0046](0046-python-builders-render-the-cluster-manifests.md) |
 | [Argo and Flux evaluation](../archive/gitops-argo-flux-evaluation.md) | [ADR-0010](0010-pull-based-gitops-over-argo-and-flux.md) |
 | [Self-hosted runner spike](../archive/self-hosted-runner-spike.md) | [ADR-0018](0018-the-repository-stays-public-and-ci-stays-hosted.md) |

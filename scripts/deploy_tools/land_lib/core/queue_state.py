@@ -80,6 +80,10 @@ class Clears(Enum):
     LINE_EMPTIES = "line-empties"
 
 
+# The bars a landing waits out with the turn given back (`Landing.without_turn`).
+OUT_OF_TURN = frozenset({Clears.SERIAL_ENDS, Clears.LINE_EMPTIES})
+
+
 class Rule(Enum):
     """The rule that bars a merge."""
 
@@ -137,6 +141,8 @@ class QueueState:
             () when it published none. No other landing stacks one of them.
         tip: The commit the turn's holder published, read with `ahead`, or "" when it
             published none.
+        ahead_red: Whether the turn's holder published that its batch's run is red, read
+            with `ahead`. Its record then names no commit until its own run's.
         jobs: The CI jobs to count as in flight: `queue_machine.run_jobs` of each live run.
         holds_next: Whether `me` holds the `next` grant.
         stacked_on: The tree of the tip the landing's own batch was stacked on under the
@@ -158,6 +164,7 @@ class QueueState:
     past_merge: bool | None = None
     ahead: tuple[str, ...] | None = None
     tip: str = ""
+    ahead_red: bool = False
     jobs: int | None = None
     holds_next: bool = False
     stacked_on: str = ""

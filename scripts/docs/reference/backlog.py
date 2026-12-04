@@ -37,7 +37,13 @@ from datetime import date
 from pathlib import Path
 
 from dev.findings_lib.gh_calls import load_backlog_issues
-from dev.findings_lib.issue_model import DOMAINS, issue_rows, sort_key, today_utc
+from dev.findings_lib.issue_model import (
+    DOMAINS,
+    SETTLED_LABELS,
+    issue_rows,
+    sort_key,
+    today_utc,
+)
 from lib.cli_help import ArgumentParser
 from lib.docs_provenance import finish_generator, generated_banner, md_cell
 
@@ -54,7 +60,7 @@ def render_markdown(rows: list[dict], today: date | None = None) -> str:
     """
     parts = [generated_banner(SOURCE), "# Backlog\n"]
     open_rows = [r for r in rows if r["state"] == "OPEN"]
-    settled = [r for r in rows if r.get("outcome") in ("accepted", "refuted")]
+    settled = [r for r in rows if r.get("outcome") in SETTLED_LABELS]
     unruled = [r for r in rows if r.get("outcome") == "not planned"]
     parts.append(
         "Findings Claude confirmed and did not fix in the session that found them, filed "

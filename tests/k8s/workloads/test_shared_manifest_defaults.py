@@ -24,6 +24,7 @@ Run: uv run pytest tests/k8s/workloads/test_shared_manifest_defaults.py
 
 import hashlib
 from collections import defaultdict
+from pathlib import Path
 
 import pytest
 
@@ -224,11 +225,32 @@ def test_two_roles_sharing_a_digest_are_flagged():
 )
 def test_a_role_taking_the_default_ships_no_template_of_its_own(basename, role):
     """The role's own template wins, so one left behind would make the fallback dead code."""
-    own = K8S_ROLES / role / "templates" / f"{basename}.j2"
-    assert not own.is_file(), (
-        f"{role} ships its own {basename}.j2 again while still listed as taking the shared "
-        "default. Drop it from the census in this file, or delete the template."
-    )
+    assert not (problem := own_template_problem(K8S_ROLES, role, basename)), problem
+
+
+def own_template_problem(roles: Path, role: str, basename: str) -> str | None:
+    """Why `role` cannot be counted as taking the shared `basename` default, or None."""
+    if not (roles / role).is_dir():
+        return (
+            f"{role} has no k8s/roles/{role}/ directory, so this case checks nothing."
+        )
+    if (roles / role / "templates" / f"{basename}.j2").is_file():
+        return (
+            f"{role} ships its own {basename}.j2 again while still listed as taking the "
+            "shared default. Drop it from the census in this file, or delete the template."
+        )
+    return None
+
+
+def test_a_census_role_with_no_role_directory_is_flagged(tmp_path):
+    (tmp_path / "kept" / "templates").mkdir(parents=True)
+    (tmp_path / "own" / "templates").mkdir(parents=True)
+    (tmp_path / "own" / "templates" / "service.yaml.j2").touch()
+    assert own_template_problem(tmp_path, "kept", "service.yaml") is None
+    gone = own_template_problem(tmp_path, "gone", "service.yaml")
+    own = own_template_problem(tmp_path, "own", "service.yaml")
+    assert gone is not None and "no k8s/roles/gone/" in gone
+    assert own is not None and "ships its own" in own
 
 
 def test_a_default_route_carries_the_authelia_middleware_for_a_gated_entry():

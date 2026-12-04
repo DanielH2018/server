@@ -473,9 +473,9 @@ def test_the_newest_record_of_a_pr_decides(tmp_path):
 
 def test_the_timer_command_is_a_fanout_subcommand():
     assert Path(autoland.__file__).name == "autoland.py"
-    from dev.fanout import COMMANDS
+    from dev.fanout import MODULES
 
-    assert COMMANDS["land-server"] == "dev.fanout_lib.autoland"
+    assert MODULES["land-server"] == "dev.fanout_lib.autoland"
 
 
 def test_the_record_names_the_head_the_last_reviewer_read(tmp_path):

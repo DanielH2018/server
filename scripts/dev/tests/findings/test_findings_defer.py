@@ -1,8 +1,7 @@
 """A not-before date: `defer` sets it, `open --not-before` files with it, `next` and `list`
 show it, and it expires by comparison rather than by anyone clearing it.
 
-The date is the Not Before issue field. A `not-before:` label still counts, for sessions on a
-pre-field checkout, and the later of the two wins.
+The date is the Not Before issue field.
 
 `main(...)` reads the real clock, so the end-to-end cases use dates far enough either side of
 today that the verdict cannot flip: 2099 is still deferred, 2000 is long past.
@@ -36,32 +35,11 @@ def _field_writes(calls) -> list[str]:
 # --- the reader -------------------------------------------------------------------------------
 
 
-def test_a_later_label_from_a_pre_field_session_still_withholds_the_issue():
-    issue = _deferred(1288, "2026-09-12", labels=["not-before:2026-09-20"])
-    assert typed(issue).not_before == date(2026, 9, 20)
-
-
 def test_an_unparseable_date_counts_as_no_deferral():
-    assert (
-        typed(_deferred(1288, "soon", labels=["not-before:later"])).not_before is None
-    )
+    assert typed(_deferred(1288, "soon")).not_before is None
 
 
 # --- the planner ------------------------------------------------------------------------------
-
-
-def test_defer_removes_every_not_before_label_so_none_outlives_the_field():
-    issue = make_issue(1288, labels=["not-before:2026-09-12", "not-before:2026-09-20"])
-    plans = plan_defer(typed(issue), until=date(2026, 9, 1))
-    assert plans[0] == [
-        "issue",
-        "edit",
-        "1288",
-        "--remove-label",
-        "not-before:2026-09-12",
-        "--remove-label",
-        "not-before:2026-09-20",
-    ]
 
 
 def test_defer_clear_on_an_undeferred_issue_is_refused():

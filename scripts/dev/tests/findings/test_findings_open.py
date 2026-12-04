@@ -21,7 +21,7 @@ from dev.findings_lib.issue_model import (
 )
 from dev.findings_lib.plans import plan_open
 
-_LABELS = ["claude", "severity/high", "kind/gap"]
+_LABELS = ["claude", "manual"]
 _HOLDER = "worktree-issue-3"
 
 
@@ -278,15 +278,6 @@ def _mutations(calls) -> list[str]:
         for c in calls.gh_json
         if c[:2] == ["api", "graphql"] and c[3].startswith("query=mutation")
     ]
-
-
-def test_the_issue_type_outranks_a_kind_label():
-    issue = {**make_issue(1, labels=["kind/improvement"]), "issueType": {"name": "Gap"}}
-    assert typed(issue).kind == "gap"
-
-
-def test_an_addition_label_from_a_pre_type_session_reads_as_feature():
-    assert typed(make_issue(1, labels=["kind/addition"])).kind == "feature"
 
 
 def test_open_cli_types_the_new_issue_and_labels_no_kind(tmp_path, make_tools):

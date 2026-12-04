@@ -473,7 +473,8 @@ def packages(out: Path, host: str | None, name: str | None) -> int:
     return RENDER_OK
 
 
-def main(argv: list[str] | None = None) -> int:
+def build_parser() -> ArgumentParser:
+    """The subcommand parser; `cluster`, `host` and `package` share almost no flags."""
     parser = ArgumentParser(description=(__doc__ or "").partition("\n")[0])
     commands = parser.add_subparsers(dest="command", required=True)
     render = commands.add_parser(
@@ -534,6 +535,11 @@ def main(argv: list[str] | None = None) -> int:
     package.add_argument(
         "--out", type=Path, required=True, metavar="DIR", help="the directory to write"
     )
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
     args = parser.parse_args(argv)
     if getattr(args, "shared_only", False) and (args.roles or args.secret_stubs):
         parser.error(

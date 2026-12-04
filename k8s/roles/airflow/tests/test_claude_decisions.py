@@ -108,6 +108,16 @@ def test_a_dialogless_user_decision_is_a_prompt_only_in_the_cli():
     assert outcomes(event("decision", 30, "user_permanent")) == ["unresolved"]
 
 
+def test_an_offset_less_stamp_is_refused():
+    naive = {
+        **event("decision", 0, "user_temporary"),
+        "event_timestamp": "2026-09-27T14:00:00",
+    }
+
+    with pytest.raises(ValueError, match="no UTC offset"):
+        cd.classify([naive])
+
+
 class FakeLoki:
     """Answers a range query with `lines(start_ns, end_ns)` events, one stream each."""
 

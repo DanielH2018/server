@@ -2,8 +2,8 @@
 
 A rate-limit 403 is not an answer about the request. The shared token spends 5000 core calls an
 hour, and a landing that refused on the 403 was relaunched by hand, which spent more. A caller
-that reads through `gh` sleeps through `wait_out` and retries after it; one that reads the
-REST API itself asks `http_wait`. A caller that runs `gh` and reads its exit code hands the
+that reads through `gh` asks `refusal_wait` for the wait, sleeps through it with `wait_out` and
+retries after it; one that reads the REST API itself asks `http_wait`. A caller that runs `gh` and reads its exit code hands the
 call to `retried`, which waits out each refusal and runs the call again. Each long wait sleeps
 through `sleep_until_reset`, which ends it at the quota's reset. A caller that reports a refused write asks `remedy` for the next
 step.
@@ -42,57 +42,68 @@ WAITS = 3
 _SLACK_S = 2
 
 
+class Wait(NamedTuple):
+    """How long a call GitHub refused for its rate waits, and the quota the wait is for.
+
+    Attributes:
+        seconds: the wait.
+        quota: the spent quota's name, such as `core`, for `sleep_until_reset`; "" for a
+          secondary limit.
+    """
+
+    seconds: int
+    quota: str = ""
+
+
 def is_rate_limited(why: str) -> bool:
     """Is this gh stderr GitHub refusing the caller for its request rate?"""
     return bool(_RATE_LIMITED.search(why))
 
 
-def wait_s(
+def refusal_wait(
     why: str,
     run: Callable[..., subprocess.CompletedProcess] = subprocess.run,
     now: Callable[[], float] = time.time,
-) -> int:
-    """Seconds to wait before a call that failed with `why` is worth repeating.
+) -> Wait:
+    """How long a call that failed with `why` waits before it is worth repeating.
 
     A spent hourly quota waits until its reset, which `gh api rate_limit` reports and GitHub
     does not count against the quota. A GraphQL refusal reads the `graphql` quota, any other
     `core`'s. A secondary limit waits `SECONDARY_WAIT_S`.
     """
     if _SECONDARY.search(why):
-        return SECONDARY_WAIT_S
-    quota = _quota(why, _reader(run))
+        return Wait(SECONDARY_WAIT_S)
+    name = _quota_name(why)
+    quota = _named_quota(name, _reader(run))
     if quota is None:
-        return UNKNOWN_RESET_WAIT_S
-    _name, remaining, reset = quota
-    return SECONDARY_WAIT_S if remaining > 0 else _until(reset, now())
+        return Wait(UNKNOWN_RESET_WAIT_S, name)
+    remaining, reset = quota
+    if remaining > 0:
+        return Wait(SECONDARY_WAIT_S)
+    return Wait(_until(reset, now()), name)
 
 
 def wait_out(
-    why: str,
+    wait: Wait,
     sleep: Callable[[float], None],
     say: Callable[[str], None] = lambda _line: None,
     run: Callable[..., subprocess.CompletedProcess] = subprocess.run,
     now: Callable[[], float] = time.time,
 ) -> None:
-    """Sleep until a call that failed with `why` is worth repeating.
-
-    The wait starts as `wait_s` and sleeps through `sleep_until_reset` on the quota `why`
-    names.
+    """Sleep through `wait`, ending it early once its quota has reset (`sleep_until_reset`).
 
     Args:
-        why: gh's stderr for the refused call.
+        wait: the wait `refusal_wait` gave for the refused call.
         sleep: sleeps for the seconds it is given.
         say: gets a line as the wait starts, and another when it ends early. Each line reads
           after the name of the refused call.
         run: runs `gh api rate_limit`.
         now: the epoch time a reset is measured from.
     """
-    total = wait_s(why, run, now)
-    say(f"hit the GitHub rate limit; waiting {total}s")
-    name = _quota_name(why)
-    slept = sleep_until_reset(name, total, sleep, _reader(run), now)
-    if slept < total:
-        say(f"stopped waiting after {slept}s: the {name} quota has reset")
+    say(f"hit the GitHub rate limit; waiting {wait.seconds}s")
+    slept = sleep_until_reset(wait.quota, wait.seconds, sleep, _reader(run), now)
+    if slept < wait.seconds:
+        say(f"stopped waiting after {slept}s: the {wait.quota} quota has reset")
 
 
 def retried(
@@ -116,7 +127,7 @@ def retried(
     for _ in range(WAITS):
         if proc.returncode == 0 or not is_rate_limited(proc.stderr or ""):
             break
-        wait_out(proc.stderr, sleep, run=run)
+        wait_out(refusal_wait(proc.stderr, run), sleep, run=run)
         proc = call()
     return proc
 
@@ -230,22 +241,9 @@ def _named_quota(name: str, read: Callable[[str], object]) -> tuple[int, int] | 
         return None
 
 
-class HttpWait(NamedTuple):
-    """How long a REST read GitHub refused waits, and the quota the wait is for.
-
-    Attributes:
-        seconds: the wait.
-        quota: the spent quota's name, such as `core`, for `sleep_until_reset`; "" for a
-          secondary limit.
-    """
-
-    seconds: int
-    quota: str = ""
-
-
 def http_wait(
     error: urllib.error.HTTPError, now: Callable[[], float] = time.time
-) -> HttpWait | None:
+) -> Wait | None:
     """The wait before a REST read GitHub refused with `error`; None if no rate limit.
 
     A spent quota answers 403 or 429 with `X-RateLimit-Remaining: 0` and waits until
@@ -258,13 +256,13 @@ def http_wait(
     headers = error.headers or {}
     retry_after = headers.get("Retry-After")
     if retry_after and retry_after.isdigit():
-        return HttpWait(max(1, min(MAX_WAIT_S, int(retry_after))))
+        return Wait(max(1, min(MAX_WAIT_S, int(retry_after))))
     if headers.get("X-RateLimit-Remaining") == "0":
         reset = headers.get("X-RateLimit-Reset", "")
         seconds = _until(int(reset), now()) if reset.isdigit() else UNKNOWN_RESET_WAIT_S
-        return HttpWait(seconds, headers.get("X-RateLimit-Resource") or "core")
+        return Wait(seconds, headers.get("X-RateLimit-Resource") or "core")
     if error.code == 429 or is_rate_limited(_body(error)):
-        return HttpWait(SECONDARY_WAIT_S)
+        return Wait(SECONDARY_WAIT_S)
     return None
 
 

@@ -349,7 +349,8 @@ overlaps the holder's run and merges. This is the pipelining of slice 7.
   holder with no batch it is the PR's head, once the turn updated the branch from master.
   A holder whose branch needed no update publishes its head when master's tip is that
   head's ancestor (`stale_base.update_for_run`). The holder publishes no commit when it
-  takes the turn, when its batch is red and when it gives the turn up.
+  takes the turn and when it gives the turn up. When its batch is red, it writes `red` in
+  place of the commit (`next_grant.RED`) until it publishes its own run's commit.
 - **`schedule` grants `next`** to a draft when the holder published a tip, no fresh place
   outside the holder's batch holds an older ticket, the PR is not serial, and the jobs in
   flight plus one run's peak fit under `queue_machine.JOB_CAP`. The landing reads the tip
@@ -372,12 +373,14 @@ overlaps the holder's run and merges. This is the pipelining of slice 7.
   that asks while it holds the grant (`Rule.NEXT`), and `slots.refuse_before_merge` refuses
   it.
 - **Before the turn, it drops a run on a red batch.** The granted landing reads the
-  holder's record on each poll. `schedule` answers `Drop` once the record names a commit
-  other than the one the run was stacked on: the holder's batch turned red, and its own run
-  publishes its own head. The landing cancels the run's CI runs
-  (`batch_github.cancel_runs`), deletes its branch, gives the grant up and asks for it
-  again on the same poll. A record that names no commit keeps the run, because a holder
-  writes none both when its batch turns red and when it gives the turn up after its merges.
+  holder's record on each poll. `schedule` answers `Drop` once the record reads `red` or
+  names a commit other than the one the run was stacked on. Either means the holder's batch
+  turned red: `red` until the holder publishes its own run's commit, and that commit after.
+  A holder whose head is behind master with no path moved never publishes its own commit,
+  so `red` is the only record that drops its run before the turn. The landing cancels the
+  run's CI runs (`batch_github.cancel_runs`), deletes its branch, gives the grant up and
+  asks for it again on the same poll. A record that names no commit keeps the run, because
+  a holder writes none when it gives the turn up after its merges.
   A cancelled run reads as no verdict for its commit, never as red
   (`ci_verdict._CI_NO_VERDICT_CONCLUSIONS`), and nothing waits on that commit once its
   branch is gone.
@@ -385,9 +388,12 @@ overlaps the holder's run and merges. This is the pipelining of slice 7.
   master's tip holds the tree the run was stacked on: every PR ahead merged, and nothing
   else did. The batch then merges on that master commit as any batch does. A red batch
   ahead, a member of it that did not merge, and a merge from outside the turn each leave
-  another tree. The landing then deletes the run's branch and forms its batch on the
-  master of its turn. A run with members is also dropped when the landing's code lags
-  master, so a member still merges under the code that admitted it.
+  another tree. The landing then cancels the run's CI runs, deletes its branch and forms
+  its batch on the master of its turn. A run with members is also dropped when the
+  landing's code lags master, so a member still merges under the code that admitted it.
+  A landing that goes on without the turn cancels the run the same way. A kept run is
+  never cancelled: `await_ci` can read it green while its gate job is still queued, and
+  that job writes the members' tested-tree records.
 - **A stale tip costs a run, never a merge.** A holder that dies leaves its record behind
   until the next holder takes the turn. A run stacked on it fails the `Keep` rule.
 
@@ -508,7 +514,10 @@ every one after every step.
   concurrent jobs, and serial-last, which orders a serial PR behind every other landing in
   the line. Each landing carries the `Kind` its line into `queued` names, so a holder stacks
   no serial draft, and the replay asks `schedule` for each holder's merge to decide a serial
-  PR's yield to the line. Each row reports the total turn
+  PR's yield to the line. A serial landing takes the replay's serial lock with the turn and
+  holds it past its merge for as long as its record ran to its verdict, and a holder whose
+  merge that lock bars gives the turn back until it frees. A landing that hands off reads as one landing with the fresh
+  checkout's landing that continues it (`sim/records.py`). Each row reports the total turn
   wait and its percentiles, the percentiles of each landing's time from its first ask to its
   merge, the merges an hour, the peak of concurrent CI jobs and the poll gap. The time to the
   merge is the figure to compare. A policy that only lets a landing take the turn sooner, as
@@ -843,9 +852,9 @@ exercise. Order is middle-out: the contract and the model first, then the code b
       ledger held no wait for a landing that handed its turn over, so the transition
       records' total for the window is 13830 s. Since
       [#10735](https://github.com/DanielH2018/server/issues/10735) the fresh checkout's
-      landing starts its `turn_wait` at its parent's (`fresh.LEDGER_ENV`). The replay
-      still pairs that line with no landing, so a hand-over counts on neither side of its
-      check ([#10861](https://github.com/DanielH2018/server/issues/10861)).
+      landing starts its `turn_wait` at its parent's (`fresh.LEDGER_ENV`), and since
+      [#10861](https://github.com/DanielH2018/server/issues/10861) the replay pairs that
+      line with the landing that handed off.
     - In that window, batches of 4 replay as batches of 6 do, because almost no holder
       stacked a draft that day.
     - The median time from a first ask to a merge is 541 s under `tickets-6`, and pushed

@@ -54,7 +54,7 @@ def _text(lines):
 @example([("garbage", '{"pr": "1", "at": 1e999, "rc": 0, "line": "x"}')])
 @given(st.lists(_line, max_size=30))
 def test_parse_keeps_the_last_line_of_each_pr_and_skips_garbage(lines):
-    last = {r["pr"]: r for kind, r in lines if kind == "valid"}
+    last = {r["pr"]: {**r, "cause": ""} for kind, r in lines if kind == "valid"}
     by_pr = sorted(parse(_text(lines)), key=lambda r: r["pr"])
     assert by_pr == sorted(last.values(), key=lambda r: r["pr"])
 

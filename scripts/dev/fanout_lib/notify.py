@@ -28,11 +28,8 @@ import sys as _sys
 from dev.fanout_lib.brief import _snapshot_root, _worktree_path
 from dev.fanout_lib.manifest import Batch
 from dev.fanout_lib.target import HEADLESS_PYTHON, Target, branch_name
+from dev.fanout_lib.batch_state import BatchState
 from dev.fanout_lib.status import (
-    NEEDS_INPUT,
-    NO_PR,
-    NO_REPORT,
-    NO_VERDICT,
     VERDICT,
     BatchStatus,
     parse_status,
@@ -44,7 +41,13 @@ from lib.exit_codes import OK
 
 # `done`, `landed` and `parked` do not page: the sub-coordinator that owns a parked batch re-lands
 # it once the hold clears.
-PAGED_STATES = ("failed", NEEDS_INPUT, NO_PR, NO_VERDICT, NO_REPORT)
+PAGED_STATES = (
+    BatchState.FAILED,
+    BatchState.NEEDS_INPUT,
+    BatchState.NO_PR,
+    BatchState.NO_VERDICT,
+    BatchState.NO_REPORT,
+)
 NO_COORDINATOR = "no-coordinator"
 # Every state the polkit rule admits; a test holds the two equal.
 ALERT_STATES = (*PAGED_STATES, NO_COORDINATOR)

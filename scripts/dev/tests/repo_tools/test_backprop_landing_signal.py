@@ -7,12 +7,13 @@ NOW = datetime(2026, 12, 3, tzinfo=UTC).timestamp()
 DAY = 86400.0
 OUTCOME = (
     'class Verdict:\n    SETTLED = "settled"\n    DEPLOY_FAILED = "deploy-failed"\n'
+    'class Cause:\n    SOAK_FAILED = "soak-failed"\n    TAG_MISS = "tag-miss"\n'
 )
 
 
-def _row(pr, verdict, days_ago=1.0, rc=1, host="daniel-box"):
+def _row(pr, verdict, days_ago=1.0, rc=1, host="daniel-box", cause=""):
     return Landing(
-        str(pr), NOW - DAY * days_ago, rc, f"VERDICT: {verdict} (PR #{pr})", host
+        str(pr), NOW - DAY * days_ago, rc, f"VERDICT: {verdict} (PR #{pr})", host, cause
     )
 
 
@@ -38,3 +39,54 @@ def test_pipeline_successes_pr_specific_verdicts_old_rows_and_live_refusals_are_
         *[_row(n, "refused", rc=75) for n in (13, 14, 15)],
     ]
     assert landing_signal.find_gaps(rows, NOW, OUTCOME) == []
+
+
+def test_held_promotions_and_refusals_that_describe_the_pr_are_not_counted():
+    rows = [
+        *[_row(n, "deploy-failed", cause="promote-held") for n in (1, 2, 3)],
+        *[_row(n, "refused", cause="needs-approval") for n in (4, 5)],
+        _row(6, "refused", cause="pr-closed"),
+    ]
+    assert landing_signal.find_gaps(rows, NOW, OUTCOME) == []
+
+
+def test_a_failed_soak_and_a_cause_less_record_still_count():
+    rows = [
+        _row(1, "deploy-failed", cause="soak-failed"),
+        *[_row(n, "deploy-failed") for n in (2, 3)],
+    ]
+    gaps = landing_signal.find_gaps(rows, NOW, OUTCOME)
+    assert [(g.name, g.count) for g in gaps] == [("landing-deploy-failed", 3)]
+    assert (
+        "cause soak-failed" in gaps[0].detail and "cause unrecorded" in gaps[0].detail
+    )
+
+
+def test_a_gap_counts_its_prs_by_cause_and_cites_each_cause():
+    rows = [
+        *[_row(n, "deploy-failed", cause="soak-failed") for n in (1, 2)],
+        _row(3, "deploy-failed", cause="tag-miss"),
+        _row(4, "deploy-failed"),
+    ]
+    (gap,) = landing_signal.find_gaps(rows, NOW, OUTCOME)
+    by_cause = [line for line in gap.detail.splitlines() if line.startswith("- cause ")]
+    assert by_cause == [
+        "- cause soak-failed: 2 PR(s), declared at "
+        "`scripts/deploy_tools/land_lib/outcome.py:5`",
+        "- cause unrecorded: 1 PR(s)",
+        "- cause tag-miss: 1 PR(s), declared at "
+        "`scripts/deploy_tools/land_lib/outcome.py:6`",
+    ]
+
+
+def test_parse_reads_the_recorded_cause():
+    rows = [
+        {
+            "pr": "1",
+            "at": NOW,
+            "rc": 1,
+            "line": "VERDICT: refused",
+            "cause": "pr-closed",
+        }
+    ]
+    assert [r.cause for r in landing_signal.parse(rows)] == ["pr-closed"]
