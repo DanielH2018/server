@@ -382,6 +382,10 @@ ROWS += (
         ),
         allow=MappingProxyType(
             {
+                "hosts/components/aide-scan/templates/aide-check.sh.j2": (
+                    "`--accept` runs by hand under no unit, and its one `logger` line is the "
+                    "journal's record that someone accepted a new baseline"
+                ),
                 "hosts/components/hypervisor/templates/etcd-restore-drill-vm.sh.j2": (
                     "its rehearsal and bootstrap modes run by hand under tags of their own, "
                     "and each line it logs is also echoed to the unit's stdout or stderr"

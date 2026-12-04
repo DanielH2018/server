@@ -286,6 +286,8 @@ def _run_check(
                 tmp_path / "bin",
                 **{
                     "apt-get": "echo 'E: no network in the suite' >&2\nexit 100\n",
+                    # `--accept` runs under no unit, so it logs through `logger`.
+                    "logger": 'echo "logger $*" >&2\n',
                     **(stubs or {}),
                 },
             ),

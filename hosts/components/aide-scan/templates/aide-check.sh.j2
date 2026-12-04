@@ -264,7 +264,7 @@ if [[ "$MODE" == accept ]]; then
     echo "nothing to accept: needs both ${AIDE_DIR}/aide.db and a non-empty ${AIDE_DIR}/aide.db.new from the last run" >&2
     exit 1
   fi
-  echo "baseline accepted by hand; the next run reports against it" >&2
+  logger -p daemon.notice -t aide-check "baseline accepted by hand; the next run reports against it"
   echo "accepted ${AIDE_DIR}/aide.db.new as the baseline; the alert clears on the next run"
   exit 0
 fi

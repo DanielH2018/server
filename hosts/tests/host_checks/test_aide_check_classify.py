@@ -399,7 +399,12 @@ def test_accept_moves_the_reviewed_database_into_place(tmp_path):
     )
     assert code == 0 and not ran and pushed == []
     assert (tmp_path / "aide-db" / "aide.db").read_text() == "reviewed\n"
-    assert any("baseline accepted by hand" in line for line in logged), logged
+    assert any(
+        line.startswith("logger ")
+        and "-t aide-check" in line
+        and "baseline accepted by hand" in line
+        for line in logged
+    ), logged
 
 
 def test_accept_refuses_while_a_scan_holds_the_lock(tmp_path):
