@@ -24,6 +24,20 @@ def test_start_files_the_branch_claims_and_open_pr_under_the_new_milestone():
     assert not any(c[:3] == ["issue", "edit", "1140"] for c in calls.gh)
 
 
+@pytest.mark.parametrize(("state", "moved"), [("open", False), ("closed", True)])
+def test_start_files_a_claim_out_of_an_operator_milestone_only_once_it_closed(
+    state, moved
+):
+    operator = {"title": "Operator", "number": 3, "state": state, "description": ""}
+    mine = {
+        **make_issue(1132, comments=[claim_comment(WT, None, "t")]),
+        "milestone": operator,
+    }
+    tools, calls = build_tools(Fakes(issues=[mine], api={MILESTONES: [[operator]]}))
+    assert main(["milestone", "start", "Focus", "--worktree", WT], tools) == 0
+    assert (["issue", "edit", "1132", "--milestone", "Focus"] in calls.gh) == moved
+
+
 def test_status_says_how_to_start_when_the_branch_has_no_milestone(capsys):
     tools, calls = build_tools(Fakes(api={MILESTONES: []}))
     assert main(["milestone", "status", "--worktree", WT], tools) == 0
