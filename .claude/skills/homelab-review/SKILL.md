@@ -422,22 +422,6 @@ control is the "fires on nothing" case the repo warns about, and it reads exactl
   (run-local note → memory → CLAUDE.md rule → executable check) with a trigger attached, since the
   ladder without one is what produced the counters. A class whose remedy stayed prose is the class
   that comes back.
-- **The ladder retires a check as well as adding one, and the retirement lands in the same PR as
-  the thing that obsoleted it.** Promotion has a trigger (run 3, above) and retirement had none,
-  so checks only ever accumulated: in the 90 days to 2026-09-28 the repo added 889 test files and
-  deleted 62, while the service count held near 50. Delete a check when either of two things is
-  true — **its subject is gone** (the code, rule or failure shape it watches no longer exists), or
-  **a census or schema check already covers it** (`_k8s_render`'s censuses, and
-  the strict OpenAPI validation of `validate-render-templates`' k8s family, are the usual coverers here). Drop the
-  check's `ENFORCED` citation in the prose in the same PR, or
-  `tests/repo/docs/test_documented_paths_exist.py::test_every_cited_test_exists` fails on the
-  dangling node id. Say in the PR body which of the two conditions applied and where the coverage
-  now sits; "it still passes" is not a reason to keep a check, because a check over a subject that
-  no longer exists passes by construction.
-- **A test that pins a skill's restatement of a tool's enum retires with the tool's own
-  contract.** Until the tool prints the enum, the skill's copy is the only place an operator
-  reads it, so the pin stays. Once the tool prints it, retire the pin and the copy in that PR.
-  #3023 did this for the deploy and land skills.
 - **End the report with a `## For the invoking session` section.** The invoking session holds
   none of this skill's text, so the section carries everything it must act on:
   - the drafted `review-<date>-state` ledger, the drafted standing-list fold and the ledger
