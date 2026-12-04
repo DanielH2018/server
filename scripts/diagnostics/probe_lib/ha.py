@@ -25,7 +25,7 @@ from diagnostics.probe_lib.core import (
     ha_resolve,
 )
 
-from lib.json_types import JsonObject, JsonValue, as_object, as_object_list
+from lib.json_types import JsonObject, JsonValue, as_object, as_object_list, text_or
 from lib.repo_paths import REPO
 
 # Under `k8s`, not `containers`: HA runs on the cluster.
@@ -342,10 +342,9 @@ def ha_trace(
         sock.close()
 
 
-def _slug(name: JsonValue) -> str:
+def _slug(name: str) -> str:
     """HA-style slug: lowercase, non-alphanumerics collapsed to single `_`."""
-    text = name if isinstance(name, str) else ""
-    return re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_")
+    return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
 
 
 def _attributes(state: JsonObject) -> JsonObject:
@@ -371,7 +370,7 @@ def match_automation(states: Iterable[JsonObject], query: str) -> JsonObject | N
             return s
         if attrs.get("id") == query:
             return s
-        if _slug(attrs.get("friendly_name")) == query:
+        if _slug(text_or(attrs.get("friendly_name"))) == query:
             return s
     return None
 
