@@ -27,8 +27,7 @@ spec:
       containers:
         - name: ical-proxy
           image: {{ ical_proxy_k8s_image }}
-          # Built in-cluster to a mutable :latest, so pull explicitly.
-          imagePullPolicy: Always
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 5000
           env:

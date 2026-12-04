@@ -38,7 +38,7 @@ spec:
       containers:
         - name: n8n-runners
           image: {{ n8n_k8s_runners_image }}
-          imagePullPolicy: Always
+          imagePullPolicy: IfNotPresent
           # Pinned uid: the image's `USER runner` could move to 0 on a rebuild, and this workload
           # runs arbitrary workflow code.
 {{ hardened_security_context(writable_root="not tried read-only", non_root=true, run_as_user=1000) }}
