@@ -10,7 +10,7 @@ from itertools import pairwise
 import pytest
 
 from deploy_tools import land_replay
-from deploy_tools.land_lib.sim import simulator
+from deploy_tools.land_lib.sim import jobs, simulator
 from deploy_tools.land_lib.sim.records import Ask, Landing
 from lib.exit_codes import TEMP_FAIL
 
@@ -27,15 +27,13 @@ def _run_line(name: str, branch: str, started: str, updated: str) -> str:
 
 
 # The hours `read_actions` reads for a window that starts and ends at one moment.
-HOURS_READ = (land_replay.ACTIONS_LEAD_S + land_replay.TAIL_S) // 3600
+HOURS_READ = (land_replay.ACTIONS_LEAD_S + 2 * land_replay.TAIL_S) // 3600
 
 
 def test_an_actions_run_reads_as_its_span_and_whether_it_is_ci():
     line = _run_line("CI", "worktree-x", "2026-12-03T13:00:00Z", "2026-12-03T13:05:00Z")
     start = datetime(2026, 12, 3, 13, tzinfo=UTC).timestamp()
-    assert land_replay.actions_run(line) == simulator.ActionsRun(
-        start, start + 300, ci=True
-    )
+    assert land_replay.actions_run(line) == jobs.ActionsRun(start, start + 300, ci=True)
     other = _run_line(
         "promote", "master", "2026-12-03T13:00:00Z", "2026-12-03T13:00:10Z"
     )
@@ -51,7 +49,7 @@ def test_a_batch_branchs_run_is_left_to_the_replay():
     assert land_replay.actions_run(line) is None
 
 
-def test_the_actions_runs_are_read_an_hour_at_a_time_from_before_the_window():
+def test_the_actions_runs_are_read_an_hour_at_a_time_from_before_the_context():
     since = datetime(2026, 12, 3, 12, tzinfo=UTC)
     asked = []
 
@@ -61,7 +59,8 @@ def test_the_actions_runs_are_read_an_hour_at_a_time_from_before_the_window():
 
     land_replay.read_actions(since, since, query)
     assert len(asked) == HOURS_READ
-    assert asked[0][0] == since - timedelta(seconds=land_replay.ACTIONS_LEAD_S)
+    lead = land_replay.TAIL_S + land_replay.ACTIONS_LEAD_S
+    assert asked[0][0] == since - timedelta(seconds=lead)
     assert all(a[1] == b[0] for a, b in pairwise(asked))
 
 
@@ -92,18 +91,18 @@ LONE_HOLDER = [
 ]
 
 
-def _draft_taken(actions: tuple[simulator.ActionsRun, ...]) -> float:
+def _draft_taken(actions: tuple[jobs.ActionsRun, ...]) -> float:
     return simulator.replay(LONE_HOLDER, CAPPED, actions).takes[1].taken
 
 
 def test_a_lone_holders_own_run_counts_once_against_the_next_grant():
     # The replay starts 10001's run itself, so the same run as GitHub lists it is dropped
     # and the draft is granted at 230, as with no Actions run at all.
-    own = simulator.ActionsRun(6.0, 290.0, ci=True)
+    own = jobs.ActionsRun(6.0, 290.0, ci=True)
     assert _draft_taken((own,)) == _draft_taken(()) == 230
 
 
 def test_a_ci_run_that_starts_apart_from_a_holders_testing_still_counts():
     # Beside it the grant waits for the holder's own run to end at 290.
-    other = simulator.ActionsRun(35.0, 400.0, ci=True)
+    other = jobs.ActionsRun(35.0, 400.0, ci=True)
     assert _draft_taken((other,)) == 290

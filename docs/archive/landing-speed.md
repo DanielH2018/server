@@ -329,7 +329,7 @@ under `queue_machine.JOB_CAP`.
 A count of the jobs GitHub lists is too low early in a run. Run 46185526643 listed 9 jobs
 from 90 to 120 s in and 14 at 130 s, when its host-package legs were created. So
 `queue_machine.run_jobs` counts a run younger than `RUN_FANOUT_S`, 150 s, as a full peak.
-`simulator.RUN_JOBS` is that run's shape, the slower of the two, so the replay counts
+`jobs.RUN_JOBS` is that run's shape, the slower of the two, so the replay counts
 every run as one with a host change.
 
 ## A check on drafts before the landing

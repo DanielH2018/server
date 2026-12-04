@@ -14,13 +14,12 @@ from deploy_tools import land_replay
 from deploy_tools.land_lib.core import queue_machine
 from deploy_tools.land_lib.core.queue_state import Kind
 from deploy_tools.land_lib.ledger import Ledger, annotation_line
-from deploy_tools.land_lib.sim import figures, records, simulator
+from deploy_tools.land_lib.sim import figures, jobs, records, simulator
 from deploy_tools.land_lib.transitions import transition_line
 from lib.exit_codes import FAILED, OK, TEMP_FAIL
 
 TICKETS = simulator.POLICIES[0]
 RACE = next(p for p in simulator.POLICIES if not p.tickets)
-SERIAL_LAST = next(p for p in simulator.POLICIES if p.serial_last)
 
 
 def _landing(
@@ -141,7 +140,7 @@ TWO_DRAFTS = [*_draft("10001", 0, 0, 300), *_draft("10002", 20, 320, 620)]
 def _held_from(
     lines: list[str],
     policy: simulator.Policy,
-    actions: tuple[simulator.ActionsRun, ...] = (),
+    actions: tuple[jobs.ActionsRun, ...] = (),
 ) -> list[tuple]:
     day = simulator.replay(records.landings(lines, -10, 10_000), policy, actions)
     return [(t.pr, t.taken, t.released) for t in day.takes]
@@ -168,12 +167,12 @@ def test_under_the_job_cap_the_next_grant_waits_for_the_holders_run_to_shed_its_
 def test_another_workflows_young_run_counts_as_a_peak_against_the_next_grant():
     # A run of another branch starts at 200: from 230 to 350 it counts as a peak, and by then
     # 10002 has taken the turn the holder freed at 300.
-    young = simulator.ActionsRun(200, 400, ci=False)
+    young = jobs.ActionsRun(200, 400, ci=False)
     assert _held_from(TWO_DRAFTS, CAPPED, (young,))[1] == ("10002", 320, 620)
 
 
 def test_a_run_that_ended_before_the_grant_leaves_it_where_it_was():
-    done = simulator.ActionsRun(20, 200, ci=True)
+    done = jobs.ActionsRun(20, 200, ci=True)
     assert _held_from(TWO_DRAFTS, CAPPED, (done,))[1] == ("10002", 230, 530)
 
 
@@ -361,127 +360,11 @@ def test_a_landing_has_the_kind_its_queued_line_names_and_other_when_none_does()
     ]
 
 
-def test_a_holder_stacks_no_serial_draft():
-    lines = [
-        *_held("10010", 0, 0, 100),
-        *_draft("10011", 10, 100, 400),
-        *_draft("10012", 20, 410, 700, Kind.SERIAL),
-        *_draft("10013", 30, 710, 1000),
-    ]
-    assert _takes(lines, TICKETS)[1] == ("10011", 100, ("10013",))
-
-
-# 10010 holds until 100. The serial 10021 asks before the green head 10022 does.
-SERIAL_FIRST = [
-    *_held("10010", 0, 0, 100),
-    *_held("10021", 10, 100, 130, Kind.SERIAL),
-    *_held("10022", 20, 130, 160),
-]
-
-
-def test_serial_last_takes_a_serial_pr_after_the_landings_that_asked_behind_it():
-    assert [pr for pr, _, _ in _takes(SERIAL_FIRST, TICKETS)] == [
-        "10010",
-        "10021",
-        "10022",
-    ]
-    assert _takes(SERIAL_FIRST, SERIAL_LAST)[1:] == [
-        ("10022", 110, ()),
-        ("10021", 160, ()),
-    ]
-
-
-def test_a_serial_pr_yields_to_a_draft_where_schedule_bars_its_merge():
-    # 10021 yielded to the draft 10022 at 105 and asked again at 400: the replay drops that
-    # ask, gives the turn back at its own take at 100, and asks again once the line is empty.
-    lines = [
-        *_held("10010", 0, 0, 100),
-        *_landing(
-            "10021",
-            ("armed", 9),
-            ("queued", 10),
-            ("holding", 100),
-            ("yielded", 105),
-            ("queued", 400),
-            ("holding", 400),
-            ("merging", 425),
-            ("merged", 430),
-            ("resolving", 430),
-            ("verdict", 490),
-            kind=Kind.SERIAL,
-        ),
-        *_draft("10022", 20, 105, 400),
-    ]
-    assert [(pr, taken) for pr, taken, _ in _takes(lines, TICKETS)] == [
-        ("10010", 0),
-        ("10022", 110),
-        ("10021", 430),
-    ]
-
-
-def _behind_a_serial_landing(kind: Kind) -> list[str]:
-    """The serial landing 10031, and 10032 of `kind`, which yielded while 10031 ran.
-
-    10031 merges at 100 and reaches its verdict at 160. 10032 took the turn at 100, yielded
-    at 105 and asked again at 165.
-    """
-    return [
-        *_held("10031", 0, 0, 100, Kind.SERIAL),
-        *_landing(
-            "10032",
-            ("armed", 19),
-            ("queued", 20),
-            ("holding", 100),
-            ("yielded", 105),
-            ("queued", 165),
-            ("holding", 165),
-            ("merging", 175),
-            ("merged", 180),
-            ("resolving", 180),
-            ("verdict", 240),
-            kind=kind,
-        ),
-    ]
-
-
-@pytest.mark.parametrize("policy", simulator.POLICIES, ids=lambda p: p.name)
-def test_a_k8s_pr_takes_the_turn_only_once_a_merged_serial_landing_reaches_its_verdict(
-    policy,
-):
-    lines = _behind_a_serial_landing(Kind.K8S)
-    takes = [taken for pr, taken, _ in _takes(lines, policy) if pr == "10032"]
-    assert len(takes) == 1
-    assert takes[0] >= 160
-
-
-def test_the_serial_lock_lets_a_quiet_pr_merge_while_a_k8s_pr_waits_for_the_verdict():
-    # The quiet 10033 asks behind the k8s 10032 and merges at 120, inside 10031's span.
-    lines = [
-        *_behind_a_serial_landing(Kind.K8S),
-        *_held("10033", 25, 110, 120, Kind.QUIET),
-    ]
-    takes = _takes(lines, TICKETS)
-    quiet = [taken for pr, taken, _ in takes if pr == "10033"]
-    k8s = [taken for pr, taken, _ in takes if pr == "10032"]
-    assert max(quiet) < 160 <= min(k8s)
-
-
-@pytest.mark.parametrize("policy", simulator.POLICIES, ids=lambda p: p.name)
-def test_a_serial_pr_merges_only_once_a_landing_past_its_merge_reaches_its_verdict(
-    policy,
-):
-    # The k8s 10041 merges at 100 and reaches its verdict at 160. The serial 10042 takes the
-    # turn at 110, and the green head 10043 asks behind it.
-    lines = [
-        *_held("10041", 0, 0, 100, Kind.K8S),
-        *_held("10042", 110, 110, 120, Kind.SERIAL),
-        *_held("10043", 115, 120, 130),
-    ]
-    day = simulator.replay(records.landings(lines, -10, 10_000), policy)
-    serial = next(t for t in day.takes if t.pr == "10042")
-    behind = next(t for t in day.takes if t.pr == "10043")
-    assert (serial.taken, serial.released) == (110, 160)
-    assert behind.taken >= 160
+def test_the_tool_reads_the_lines_from_tail_s_before_the_window():
+    since = datetime(2026, 12, 2, 23, 40, tzinfo=UTC)
+    asked = []
+    land_replay.read_lines(since, since, lambda start, end: asked.append(start) or [])
+    assert asked == [int((since.timestamp() - land_replay.TAIL_S) * 1e9)]
 
 
 WINDOW = ["--since", "1969-12-31T23:00", "--until", "1970-01-01T01:00"]

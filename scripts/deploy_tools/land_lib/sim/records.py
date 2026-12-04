@@ -34,6 +34,10 @@ matched to the landing of its host and PR whose Verdict transition it follows wi
 
 A landing's `Kind` is the one its last line into Queued names. A line written before the
 lines named one reads as `Kind.OTHER`, which every rule of the queue lets stack and merge.
+
+A landing that started before the window is context (`Landing.context`). The replay serves its
+holds of the turn, its serial lock and its span past its merge, which can bar the window's
+first landings, and counts none of its own figures.
 """
 
 import itertools
@@ -128,6 +132,7 @@ class Landing:
         past_merge: When its PR merged and when it reached its verdict, in epoch seconds, or
             None when the record shows either not. A serial landing holds the serial lock
             through it.
+        context: Whether it started before the window, so it only bars the window's landings.
     """
 
     host: str
@@ -137,6 +142,7 @@ class Landing:
     ledger_wait: int | None = None
     kind: Kind = Kind.OTHER
     past_merge: tuple[float, float] | None = None
+    context: bool = False
 
 
 @dataclass(frozen=True)
@@ -357,16 +363,17 @@ def _past_merge(steps: list[Transition]) -> tuple[float, float] | None:
 
 
 def landings(lines: list[str], since: float, until: float) -> list[Landing]:
-    """The landings that started in [`since`, `until`), each with its finished asks.
+    """The landings among `lines` that started before `until`, each with its finished asks.
 
-    A landing starts at the transition with no `from`, and the processes that continue it
-    after a hand-off belong to it wherever they start. A landing that made no ask and ran no
-    CI of its own is left out.
+    A landing that started before `since` is context, so the lines' own start bounds how far
+    back the context reaches. A landing starts at the transition with no `from`, and the
+    processes that continue it after a hand-off belong to it wherever they start. A landing
+    that made no ask and ran no CI of its own is left out.
     """
     moves, ledgered = read(lines)
     found = []
     for steps in _chains(_runs(moves)):
-        if not since <= steps[0].at < until:
+        if steps[0].at >= until:
             continue
         own = tuple(
             (step.at, after.at)
@@ -387,6 +394,7 @@ def landings(lines: list[str], since: float, until: float) -> list[Landing]:
                     wait,
                     kind,
                     _past_merge(steps),
+                    context=steps[0].at < since,
                 )
             )
     return found

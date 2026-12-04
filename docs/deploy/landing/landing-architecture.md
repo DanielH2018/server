@@ -514,13 +514,17 @@ every one after every step.
   holds it past its merge for as long as its record ran to its verdict, and a holder whose
   merge that lock bars gives the turn back until it frees. Every replayed merge is past its
   merge for as long as its record ran to its verdict, and a serial holder whose merge finds
-  one waits in the turn until the last of them reaches its verdict. A holder that merged its
+  one waits in the turn until the last of them reaches its verdict. As `slots._wait_out`
+  does, it waits `queue_machine.DRAIN_S` at most, and past that the landing is refused and
+  gives the turn back unmerged. The tool also replays the landings that started up to
+  `TAIL_S` before the window, so a serial landing still running at `--since` bars the
+  window's first landings, and counts none of their figures. A holder that merged its
   PR keeps the turn in `merged` while it merges its batch's members. The replay keeps each
   replayed batch's holder in the turn for the window's mean time a member took, once per
   member, because a policy changes which members a batch holds. The tool also reads the
   window's GitHub Actions runs, and a policy under the job cap counts every one of them but
   a batch's, as the landing counts every workflow's runs before a `next` grant
-  (`scripts/deploy_tools/land_lib/sim/simulator.py:actions_jobs`). A landing that hands off
+  (`scripts/deploy_tools/land_lib/sim/jobs.py:actions_jobs`). A landing that hands off
   reads as one landing with the fresh
   checkout's landing that continues it (`sim/records.py`). Each row reports the total turn
   wait and its percentiles, the percentiles of each landing's time from its first ask to its
@@ -925,8 +929,8 @@ exercise. Order is middle-out: the contract and the model first, then the code b
       turn.
 
    The window from 2026-12-02 23:40 to 2026-12-03 23:59 UTC reproduces within 10%. The
-   capped `next` grant ran, and `pipelined-capped-6` replays 104880 s against the ledger's
-   113370 s over 200 landings. `tickets-6` replays 110970 s.
+   capped `next` grant ran, and `pipelined-capped-6` replays 108120 s against the ledger's
+   113370 s over 200 landings. `tickets-6` replays 161400 s.
     - The replay counts every workflow's Actions run against the job cap, as
       `next_grant.jobs_in_flight` does. That day GitHub started about 150 runs an hour,
       and each run younger than `queue_machine.RUN_FANOUT_S` counts as a peak. Counted
@@ -934,13 +938,18 @@ exercise. Order is middle-out: the contract and the model first, then the code b
       the landings' runs alone. Of the 46 PRs a holder merged, 19 fall to the holder the
       record names, against 12
       ([#11292](https://github.com/DanielH2018/server/issues/11292)).
-    - A serial landing that started before the window is not replayed, so the window's
-      first half hour waits less than the record shows
+    - The replay serves the 54 landings that started in the six hours before the window.
+      Without them, the landings that started from 23:40 to 01:00 replay 12630 s of turn
+      wait against the ledger's 21390 s, because a serial landing that started before
+      23:40 bars nothing. With them they replay 22650 s
       ([#11329](https://github.com/DanielH2018/server/issues/11329)).
+    - A policy that did not run carries into the window the backlog it builds over those
+      six hours. That is why `tickets-6` replays 161400 s here, against 110940 s with no
+      landing before the window.
 1. **Pipelining** ([#10578](https://github.com/DanielH2018/server/issues/10578)), built on
    the operator's go-ahead of 2026-11-28. *The `next` grant* above has the design. The
    replay of 2026-11-28 from 14:52 to 21:00 UTC, with each run's jobs counted by
-   `simulator.RUN_JOBS`:
+   `jobs.RUN_JOBS`:
     - With the job cap applied (`pipelined-capped-6`), 10 of 47 takes started their run
       before the turn. The mean time from a first ask to a merge falls from 919 s to 877 s,
       and the median from 541 s to 457 s. The turn wait falls from 15030 s to 13740 s. The
