@@ -15,6 +15,7 @@ import pytest
 from deploy_tools.land_lib import land_status
 from deploy_tools.land_lib.outcome import (
     PROMOTION_CAUSES,
+    SOAK_CAUSES,
     Cause,
     Next,
     Verdict,
@@ -49,6 +50,7 @@ def _place(
     landing: tuple[int, int],
     lag: int | None,
     runs: list[tuple[int, int]],
+    soaked: int | None,
 ) -> changes.Place:
     merged_ago, ago = landing
     action = next_action(verdict, cause, 1) or ""
@@ -66,6 +68,7 @@ def _place(
     prod = Prod(
         None if lag is None else NOW - lag,
         tuple(GreenRun(NOW - pushed, NOW - green) for pushed, green in runs),
+        None if soaked is None else NOW - soaked,
     )
     return changes._ended_place(record, status, changes.MERGED, prod)
 
@@ -76,16 +79,20 @@ def _place(
     landing=_LANDING,
     lag=st.none() | _AGO,
     runs=st.lists(_RUN, max_size=3),
+    soaked=st.none() | _AGO,
 )
 def test_a_promotion_clears_only_a_landing_whose_commit_it_deployed(
-    status, verdict, cause, landing, lag, runs
+    status, verdict, cause, landing, lag, runs, soaked
 ):
-    place = _place(status, verdict, cause, landing, lag, runs)
+    place = _place(status, verdict, cause, landing, lag, runs, soaked)
     action = next_action(verdict, cause, 1)
     if action is Next.DONE or not place.finished:
         return
-    assert lag is not None
     merged_ago, ago = landing
+    if cause in SOAK_CAUSES:
+        assert soaked is not None and soaked < merged_ago
+        return
+    assert lag is not None
     covered = ago > lag
     pushed_later = any(pushed < merged_ago and green > lag for pushed, green in runs)
     assert (cause in PROMOTION_CAUSES and covered) or (
@@ -98,7 +105,7 @@ def test_a_ci_red_landing_clears_once_prod_holds_a_commit_pushed_after_its_merge
     status, landing, runs
 ):
     lag = 0
-    place = _place(status, Verdict.CI_RED, "", landing, lag, runs)
+    place = _place(status, Verdict.CI_RED, "", landing, lag, runs, None)
     merged_ago = landing[0]
     promoted = [green > lag for pushed, green in runs if pushed < merged_ago]
     assert place.needs_action is not any(promoted)
@@ -138,3 +145,48 @@ def test_a_commit_that_went_green_after_the_exporters_read_never_clears_a_ci_red
     place = changes._ended_place(record, status, changes.MERGED, prod)
     held = [g > read_ago + lag for p, g in runs if p < merged_ago]
     assert place.needs_action is not any(held)
+
+
+@given(
+    held=st.booleans(),
+    lag=_AGO,
+    last_good_ago=st.none() | _AGO,
+    landing=_LANDING,
+    runs=st.lists(_RUN, max_size=3),
+)
+def test_a_failed_soak_clears_only_once_last_good_passes_its_merge_with_no_hold(
+    status, held, lag, last_good_ago, landing, runs
+):
+    series = [
+        ("hold_active", "1" if held else "0"),
+        ("unpromoted_age_seconds", str(lag)),
+        ("read_timestamp_seconds", str(NOW)),
+    ]
+    if last_good_ago is not None:
+        series.append(("last_good_pushed_timestamp_seconds", str(NOW - last_good_ago)))
+    answer = {
+        "data": {
+            "result": [
+                {"metric": {"__name__": f"homelab_deploy_{name}"}, "value": [NOW, v]}
+                for name, v in series
+            ]
+        }
+    }
+    green_runs = tuple(GreenRun(NOW - pushed, NOW - green) for pushed, green in runs)
+    master = MasterCI("green", "ok", "", "", green_runs)
+    prod = Gates(Hold.parse(json.dumps(answer)), "", master, "").prod()
+    merged_ago, ago = landing
+    record = states.Ended(
+        "11171",
+        "daniel-box",
+        "verdict",
+        Verdict.DEPLOY_FAILED,
+        NOW - ago,
+        Cause.SOAK_FAILED,
+        frozenset({"a"}),
+        next_action(Verdict.DEPLOY_FAILED, Cause.SOAK_FAILED, 1) or "",
+        NOW - merged_ago,
+    )
+    place = changes._ended_place(record, status, changes.MERGED, prod)
+    soaked_past = last_good_ago is not None and last_good_ago < merged_ago
+    assert place.needs_action is not (soaked_past and not held)

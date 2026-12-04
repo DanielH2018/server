@@ -219,7 +219,7 @@ readiness arms and `FluxSuspended` quiet ([#4809](https://github.com/DanielH2018
 
 The `deploy-pipeline` rule group,
 `k8s/roles/observability/files/rules/deploy-pipeline.yaml`, pages on `promote`'s own
-state. monitor-bridge reads that state each 300-second cycle and serves it as six gauges, one
+state. monitor-bridge reads that state each 300-second cycle and serves it as seven gauges, one
 series each, which the `deploy-pipeline` scrape job collects. The rules read five of them:
 
 - `homelab_deploy_hold_active` reads 1 while `DEPLOY_HOLD` reads anything but `none`.
@@ -238,6 +238,12 @@ The sixth, `homelab_deploy_read_timestamp_seconds`, is the epoch second the cycl
 state. No rule reads it. The deploy page reads it beside
 `homelab_deploy_unpromoted_age_seconds`, the age it dates
 (`hosts/components/deploy-ui/CLAUDE.md`, *Needs attention*).
+
+The seventh, `homelab_deploy_last_good_pushed_timestamp_seconds`, is the epoch second
+`last-good`'s commit was pushed to master. No rule reads it either. The deploy page reads it
+to clear a landing whose soak failed once a later soak passed past its merge. It has no
+series while `last-good` does not exist or its commit is off the page of green runs the
+exporter reads.
 
 Every rule carries `service="deploy-pipeline"`. That value names no deploy tag, so no
 `probe.py health` gate reads these alerts, and a standing hold cannot fail the `flux` role's

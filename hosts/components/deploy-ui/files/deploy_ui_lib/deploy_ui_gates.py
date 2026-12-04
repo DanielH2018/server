@@ -24,7 +24,7 @@ GREEN_PAGE = 20
 
 HOLD_QUERY = (
     '{__name__=~"homelab_deploy_(hold_active|hold_age_seconds|unpromoted_age_seconds'
-    '|read_timestamp_seconds)",job="deploy-pipeline"}'
+    '|read_timestamp_seconds|last_good_pushed_timestamp_seconds)",job="deploy-pipeline"}'
 )
 MASTER_CI = (
     "gh",
@@ -56,11 +56,14 @@ class Hold:
             reading. It is the cycle's read time less the unpromoted age, never the time of
             the scrape or of this read, so a commit that went green after the cycle is never
             counted as held.
+        last_good_pushed_at: the epoch second `last-good`'s commit was pushed to master, or
+            None when the exporter has no reading.
     """
 
     active: bool
     age_s: int
     promoted_before: float | None
+    last_good_pushed_at: float | None
 
     @classmethod
     def parse(cls, raw: str) -> "Hold":
@@ -82,6 +85,9 @@ class Hold:
             active=found["homelab_deploy_hold_active"] == 1,
             age_s=int(found.get("homelab_deploy_hold_age_seconds", 0)),
             promoted_before=None if lag is None or read_at is None else read_at - lag,
+            last_good_pushed_at=found.get(
+                "homelab_deploy_last_good_pushed_timestamp_seconds"
+            ),
         )
 
 
@@ -153,10 +159,14 @@ class Prod:
             is in `prod`, or None while the exporter's gauge cannot be read.
         green_runs: each run that passed in the newest page of master CI runs; empty while
             master CI cannot be read.
+        soaked_through: the epoch second `last-good`'s commit was pushed, or None while a
+            hold stands, or the hold or `last-good` cannot be read. No soak passes under a
+            hold, and a hold a failed soak set stands until the operator clears it.
     """
 
     promoted_before: float | None
     green_runs: tuple[GreenRun, ...]
+    soaked_through: float | None
 
     def holds_green_before(self, at: float) -> bool:
         """Whether `prod` holds every master commit that went green before `at`."""
@@ -172,6 +182,16 @@ class Prod:
             for r in self.green_runs
         )
 
+    def soaked_past(self, at: float) -> bool:
+        """Whether a soak passed on a master commit pushed after `at`, with no hold standing.
+
+        `promote` moves `last-good` only once a soak passes. Master is linear, so a commit
+        pushed after `at` contains every commit pushed before it. A soak that passes on a
+        commit pushed at `at` itself does not count, so a merge commit that soaks again
+        keeps its row until a later commit soaks.
+        """
+        return self.soaked_through is not None and at < self.soaked_through
+
 
 @dataclass(frozen=True)
 class Gates:
@@ -183,10 +203,12 @@ class Gates:
     master_ci_unavailable: str
 
     def prod(self) -> Prod:
-        """What `prod` holds, from the exporter's last cycle and master's green runs."""
+        """What `prod` and `last-good` hold, from the exporter's last cycle and master's runs."""
+        hold = self.hold
         return Prod(
-            self.hold.promoted_before if self.hold else None,
+            hold.promoted_before if hold else None,
             self.master_ci.green_runs if self.master_ci else (),
+            hold.last_good_pushed_at if hold and not hold.active else None,
         )
 
 

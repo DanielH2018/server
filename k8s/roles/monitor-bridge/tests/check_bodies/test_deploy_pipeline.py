@@ -17,6 +17,7 @@ import pytest
 
 import deploy_pipeline
 from _deploy_pipeline_fakes import (
+    LAST_GOOD,
     NEWER,
     NOW,
     OLDER,
@@ -127,6 +128,33 @@ def test_a_failed_read_drops_only_the_gauges_it_feeds(piped):
     assert [p for p in problems if p.startswith("unpromoted: ")]
 
 
+LAST_GOOD_PUSHED = "homelab_deploy_last_good_pushed_timestamp_seconds"
+
+
+def test_last_goods_commit_on_the_runs_page_exports_when_it_was_pushed_is_clean(piped):
+    runs = [green_run(PROD, 1800, 1700), green_run(LAST_GOOD, 9000, 8800)]
+    found = gauges(piped, github(runs=runs, last_good=manifest_bytes(LAST_GOOD)))
+    assert found[LAST_GOOD_PUSHED] == NOW - 9000
+
+
+def test_last_good_off_the_runs_page_or_missing_exports_no_series_is_flagged(piped):
+    off_page = github(last_good=manifest_bytes(LAST_GOOD))
+    found, problems = deploy_pipeline.collect(piped, off_page, NOW)
+    assert LAST_GOOD_PUSHED not in found and problems == []
+    found, problems = deploy_pipeline.collect(piped, github(last_good=None), NOW)
+    assert LAST_GOOD_PUSHED not in found and problems == []
+
+
+def test_a_failed_last_good_read_drops_only_its_own_gauge_is_flagged(piped):
+    found, problems = deploy_pipeline.collect(
+        piped, github(fail="/manifests/last-good"), NOW
+    )
+    assert LAST_GOOD_PUSHED not in found
+    assert found["homelab_deploy_unpromoted_age_seconds"] == 0
+    assert found["homelab_deploy_prod_digest_match"] == 1
+    assert [p for p in problems if p.startswith("last-good: ")]
+
+
 def test_an_empty_token_reads_nothing_and_exports_nothing(cfg):
     assert cfg.DEPLOY_PIPELINE_GITHUB_TOKEN == ""
     src = FakeSources()
@@ -171,7 +199,7 @@ def test_a_cycle_sends_three_gets_to_github_and_nothing_else(piped):
 
     def opener(request, timeout):
         sent.append(request)
-        if request.full_url.endswith("/manifests/prod"):
+        if "/manifests/" in request.full_url:
             return _Response(manifest_bytes())
         [body] = [b for frag, b in answers.items() if frag in request.full_url]
         return _Response(json.dumps(body).encode())
@@ -181,7 +209,7 @@ def test_a_cycle_sends_three_gets_to_github_and_nothing_else(piped):
     assert found["homelab_deploy_unpromoted_age_seconds"] == 500
     assert {r.get_method() for r in sent} == {"GET"}
     assert len([r for r in sent if r.host == "api.github.com"]) == 3
-    assert len([r for r in sent if r.host == "ghcr.io"]) == 2
+    assert len([r for r in sent if r.host == "ghcr.io"]) == 3
 
 
 def test_an_unchanged_github_read_is_answered_from_the_etag_cache(piped):
@@ -202,7 +230,7 @@ def test_an_unchanged_github_read_is_answered_from_the_etag_cache(piped):
 
     def opener(request, timeout):
         sent.append(request)
-        if request.full_url.endswith("/manifests/prod"):
+        if "/manifests/" in request.full_url:
             return _Response(manifest_bytes())
         [(frag, body)] = [(f, b) for f, b in answers.items() if f in request.full_url]
         etag = 'W/"%s"' % frag
@@ -233,7 +261,7 @@ def test_the_etag_cache_keeps_only_the_most_recently_read_urls():
     assert list(cache) == urls[1:]
 
 
-def test_the_endpoint_serves_the_six_gauges_and_nothing_else(piped):
+def test_the_endpoint_serves_the_seven_gauges_and_nothing_else(piped):
     # fact: k8s/roles/monitor-bridge/CLAUDE.md#The two exporters
     exposition = deploy_pipeline.Exposition()
     found, _ = deploy_pipeline.collect(piped, github(), NOW)
@@ -254,6 +282,7 @@ def test_the_endpoint_serves_the_six_gauges_and_nothing_else(piped):
     assert sorted(line.split()[0] for line in series) == [
         "homelab_deploy_hold_active",
         "homelab_deploy_hold_age_seconds",
+        "homelab_deploy_last_good_pushed_timestamp_seconds",
         "homelab_deploy_prod_digest_match",
         "homelab_deploy_read_timestamp_seconds",
         "homelab_deploy_reboot_window_active",

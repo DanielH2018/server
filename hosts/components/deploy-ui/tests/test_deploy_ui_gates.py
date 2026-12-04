@@ -19,6 +19,9 @@ HELD = json.dumps(
                 _series("homelab_deploy_hold_age_seconds", "7500"),
                 _series("homelab_deploy_unpromoted_age_seconds", "60"),
                 _series("homelab_deploy_read_timestamp_seconds", "1796323800"),
+                _series(
+                    "homelab_deploy_last_good_pushed_timestamp_seconds", "1796320000"
+                ),
             ]
         }
     }
@@ -59,6 +62,7 @@ def test_one_read_answers_the_hold_from_prometheus_and_master_ci_from_gh_is_clea
         "active": True,
         "age_s": 7500,
         "promoted_before": 1796323740.0,
+        "last_good_pushed_at": 1796320000.0,
     }
     assert found["master_ci"] == {
         "state": "red",

@@ -1,7 +1,7 @@
-"""The deploy-pipeline exporter: six gauges on the `promote` workflow's state, for Prometheus.
+"""The deploy-pipeline exporter: seven gauges on the `promote` workflow's state, for Prometheus.
 
 `promote` keeps its state in GitHub and GHCR, where nothing pages: the repository variables
-DEPLOY_HOLD and PROD_DIGEST, master's green CI runs, and the `prod` tag. Each cycle `collect`
+DEPLOY_HOLD and PROD_DIGEST, master's green CI runs, and the `prod` and `last-good` tags. Each cycle `collect`
 reads that state, and `Exposition` serves the result to observability's `deploy-pipeline`
 scrape job, whose rule group pages on it:
 
@@ -19,17 +19,22 @@ scrape job, whose rule group pages on it:
 - `homelab_deploy_read_timestamp_seconds` is the epoch second the cycle measured the ages to.
   No rule reads it. The deploy page reads it beside the unpromoted age, because every scrape
   until the next cycle re-reads the same body, so a scrape's own time is later than the read.
+- `homelab_deploy_last_good_pushed_timestamp_seconds` is the epoch second `last-good`'s commit
+  was pushed to master, from its green run's `created_at`. `promote` moves `last-good` only
+  after a soak passes, and master is linear, so `last-good` contains every commit pushed
+  before it. No rule reads it: the deploy page reads it to clear a landing whose soak failed.
+  It has no series while `last-good` does not exist or its commit is not on the runs page.
 
 This family serves gauges of its own beside the check verdicts. It reads no Prometheus,
 so no reachability gate applies to it, and it runs after every check has run.
 
 Per cycle it sends three GETs to api.github.com (the variables, master's green CI runs, one
-compare) and two to ghcr.io (an anonymous pull token, the `prod` manifest). Each api.github.com
+compare) and three to ghcr.io (an anonymous pull token, the `prod` and `last-good` manifests). Each api.github.com
 GET carries the ETag of its URL's last answer, and GitHub answers an unchanged read with a 304
 that its primary rate limit does not count, so a cycle with nothing new spends no core calls.
 It sends no other method, so it changes nothing even with a token that could. A read that fails, and a variable
 that does not exist, export no series for the gauges they feed rather than a 0, and
-DeployPipelineExporterAbsent pages a gauge that stays missing.
+DeployPipelineExporterAbsent pages each gauge it names that stays missing.
 
 Design: docs/archive/deploy/d2-first-leaf.md, *The deploy-pipeline exporter and its
 alerts*.
@@ -49,6 +54,7 @@ from bridge.types import JsonValue, as_object, as_object_list
 
 # The pod carries each scripts/deploy_tools/ module below at /app/deploy_tools/.
 from deploy_tools import forge_state, promotion_window
+from deploy_tools.artifact_retention import LAST_GOOD_TAG, PROD_TAG
 from lib.check_exporter import MetricsEndpoint
 
 CI_RUNS = (
@@ -85,6 +91,10 @@ GAUGES = (
         "homelab_deploy_read_timestamp_seconds",
         "Epoch second this cycle read promote's state, which the ages are measured to.",
     ),
+    (
+        "homelab_deploy_last_good_pushed_timestamp_seconds",
+        "Epoch second the last-good tag's commit was pushed to master.",
+    ),
 )
 
 
@@ -108,8 +118,13 @@ def read_variables(cfg: Config, src: Sources) -> dict[str, forge_state.Variable]
     )
 
 
-def read_prod(src: Sources) -> tuple[str, str] | None:
-    """`prod`'s `(digest, commit)` from GHCR, or None when the tag does not exist.
+def read_token(src: Sources) -> str:
+    """An anonymous GHCR pull token, which reads every tag of the artifact."""
+    return str(as_object(src.get_json(forge_state.token_url()), "GHCR token")["token"])
+
+
+def read_tag(src: Sources, token: str, tag: str) -> tuple[str, str] | None:
+    """`tag`'s `(digest, commit)` from GHCR, or None when the tag does not exist.
 
     The digest is the sha256 of the manifest bytes the registry serves, which is what
     `Docker-Content-Digest` reports. The commit comes from the revision annotation.
@@ -117,10 +132,9 @@ def read_prod(src: Sources) -> tuple[str, str] | None:
     Raises:
         ValueError: the manifest carries no `master@sha1:<40 hex>` revision.
     """
-    token = as_object(src.get_json(forge_state.token_url()), "GHCR token")["token"]
     try:
         body = src.get_bytes(
-            forge_state.manifest_url("prod"),
+            forge_state.manifest_url(tag),
             {
                 "Authorization": "Bearer %s" % token,
                 "Accept": forge_state.MANIFEST_ACCEPT,
@@ -130,7 +144,7 @@ def read_prod(src: Sources) -> tuple[str, str] | None:
         if e.code == 404:
             return None
         raise
-    manifest = as_object(json.loads(body), "prod manifest")
+    manifest = as_object(json.loads(body), "%s manifest" % tag)
     commit = forge_state.commit_of(manifest.get("annotations"))
     return "sha256:" + hashlib.sha256(body).hexdigest(), commit
 
@@ -153,17 +167,11 @@ def prod_contains(cfg: Config, src: Sources, commit: str, prod_commit: str) -> b
     return body.get("status") in ("ahead", "identical")
 
 
-def unpromoted_age(
-    cfg: Config, src: Sources, prod_commit: str | None, now: float
-) -> float:
-    """Seconds since the oldest green master commit that `prod` lacks went green, or 0.
+def read_green(cfg: Config, src: Sources) -> dict[str, tuple[float, float]]:
+    """Each commit on the newest page of master's green CI runs, to `(pushed, went green)`.
 
-    Master is linear, so ordering the green runs by `created_at`, the push time, orders their
-    commits. The candidates are the runs pushed after `prod`'s own, or every listed run when
-    `prod`'s commit is not on the page. The compare call then checks the oldest candidate
-    against `prod`, so a page that misses `prod`'s run cannot report a commit `prod` already
-    holds. The age runs from `updated_at`, when the run went green and the commit became
-    promotable, rather than from the commit date.
+    Master is linear, so ordering the runs by `created_at`, the push time, orders their
+    commits. A commit run twice keeps its earliest push.
     """
     body = as_object(
         src.get_json_cached(CI_RUNS % RUNS_PER_PAGE, _api_headers(cfg)), "runs"
@@ -176,8 +184,27 @@ def unpromoted_age(
         pushed, greened = _time(run["created_at"]), _time(run["updated_at"])
         if sha not in green or pushed < green[sha][0]:
             green[sha] = (pushed, greened)
-    if prod_commit in green:
-        candidates = {s: t for s, t in green.items() if t[0] > green[prod_commit][0]}
+    return green
+
+
+def unpromoted_age(
+    cfg: Config,
+    src: Sources,
+    green: Mapping[str, tuple[float, float]],
+    prod_commit: str | None,
+    now: float,
+) -> float:
+    """Seconds since the oldest green master commit that `prod` lacks went green, or 0.
+
+    The candidates are the runs in `green` pushed after `prod`'s own, or every listed run when
+    `prod`'s commit is not on the page. The compare call then checks the oldest candidate
+    against `prod`, so a page that misses `prod`'s run cannot report a commit `prod` already
+    holds. The age runs from when the run went green and the commit became promotable,
+    rather than from the commit date.
+    """
+    prod_run = green.get(prod_commit) if prod_commit is not None else None
+    if prod_run is not None:
+        candidates = {s: t for s, t in green.items() if t[0] > prod_run[0]}
     else:
         candidates = green
     if not candidates:
@@ -252,21 +279,40 @@ def collect(
         problems.append("the variable %s does not exist" % hold_name)
     prod: tuple[str, str] | None = None
     prod_read = False
+    token: str | None = None
     try:
-        prod = read_prod(src)
+        token = read_token(src)
+        prod = read_tag(src, token, PROD_TAG)
         prod_read = True
     except Exception as e:
         problems.append("prod: %s" % e)
+    last_good: tuple[str, str] | None = None
+    if token is not None:
+        try:
+            last_good = read_tag(src, token, LAST_GOOD_TAG)
+        except Exception as e:
+            problems.append("last-good: %s" % e)
     if prod_read and variables is not None and digest_name in variables:
         live = forge_state.NO_HOLD if prod is None else prod[0]
         recorded = variables[digest_name].value
         gauges["homelab_deploy_prod_digest_match"] = 1.0 if recorded == live else 0.0
     elif variables is not None and digest_name not in variables:
         problems.append("the variable %s does not exist" % digest_name)
+    if not (prod_read or last_good):
+        return gauges, problems
+    try:
+        green = read_green(cfg, src)
+    except Exception as e:
+        problems.append("unpromoted: %s" % e)
+        return gauges, problems
+    if last_good is not None and last_good[1] in green:
+        gauges["homelab_deploy_last_good_pushed_timestamp_seconds"] = green[
+            last_good[1]
+        ][0]
     if prod_read:
         try:
             gauges["homelab_deploy_unpromoted_age_seconds"] = unpromoted_age(
-                cfg, src, None if prod is None else prod[1], now
+                cfg, src, green, None if prod is None else prod[1], now
             )
         except Exception as e:
             problems.append("unpromoted: %s" % e)
@@ -289,7 +335,7 @@ def render(gauges: Mapping[str, float]) -> bytes:
 class Exposition(MetricsEndpoint):
     """The body the scrape endpoint serves: the last cycle's gauges, and nothing else.
 
-    No process or runtime families: the series budget prices this job at the six gauges plus
+    No process or runtime families: the series budget prices this job at the seven gauges plus
     Prometheus's five automatic series. A thread serving `MetricsEndpoint.serve`'s listener reads
     the body while the loop's thread replaces it, so both go through one lock.
     """
