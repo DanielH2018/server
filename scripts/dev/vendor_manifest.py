@@ -58,6 +58,7 @@ from lib.repo_paths import K8S_ROLES
 from lib import yaml_fast
 from lib.cli_help import ArgumentParser, error
 from lib.exit_codes import FAILED, OK, USAGE_ERROR
+from lib.json_types import as_object, JsonObject, as_list, text_or
 
 from validate.asset_pins import Fetcher, fetch
 
@@ -82,7 +83,7 @@ class Vendored:
         return self.role.joinpath(*UPSTREAM, self.name)
 
 
-def _render(template: str, context: dict) -> str:
+def _render(template: str, context: JsonObject) -> str:
     env = jinja2.Environment(undefined=jinja2.StrictUndefined, autoescape=False)
     return env.from_string(template).render(context)
 
@@ -96,12 +97,14 @@ def pins_of(role: _Path) -> list[Vendored]:
     defaults_file = role / "defaults" / "main.yml"
     if not defaults_file.is_file():
         return []
-    defaults = yaml_fast.safe_load(defaults_file.read_text()) or {}
+    defaults = as_object(
+        yaml_fast.safe_load(defaults_file.read_text()) or {}, str(defaults_file)
+    )
     pins = []
     for key, items in defaults.items():
         if not key.endswith(KEY_SUFFIX):
             continue
-        for item in items or []:
+        for item in as_list(items or [], key):
             if (
                 not isinstance(item, dict)
                 or not item.get("name")
@@ -186,10 +189,15 @@ def _object_keys(text: bytes) -> set[tuple[str, str, str, str]]:
         if not isinstance(doc, dict) or "kind" not in doc:
             continue
         api = str(doc.get("apiVersion", ""))
-        meta = doc.get("metadata") or {}
+        meta = as_object(doc.get("metadata") or {}, "metadata")
         group = api.rsplit("/", 1)[0] if "/" in api else ""
         keys.add(
-            (group, doc["kind"], meta.get("namespace") or "", meta.get("name") or "")
+            (
+                group,
+                text_or(doc["kind"]),
+                text_or(meta.get("namespace")),
+                text_or(meta.get("name")),
+            )
         )
     return keys
 

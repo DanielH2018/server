@@ -321,7 +321,7 @@ Forcing `registry-gc` is not free: it takes the ghcr-mirror offline while the GC
 containerd pulls every ghcr.io image straight from GHCR until it scales back up, and a WAN
 outage in that window leaves no source to pull them from. Run it with the WAN up, or wait for Sunday.
 
-A failed ping is logged locally (`logger -t <script>`, or the job's stderr) and nowhere else,
+A failed ping is logged locally, on the job's stderr in its unit's journal, and nowhere else,
 which is deliberate — a ping that cannot leave the house is precisely the case Healthchecks.io
 catches by silence.
 

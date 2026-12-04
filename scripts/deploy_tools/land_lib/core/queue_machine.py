@@ -68,7 +68,7 @@ SLOTS = 6
 # budgets.
 DRAIN_S = 2400
 # How many PRs one batch holds, the holder's own included; the batch's gate reads no more.
-# DECIDED: 6. The operator raised it from 4 on 2026-11-27 (docs/deploy/landing/landing-speed.md): every batch
+# DECIDED: 6. The operator raised it from 4 on 2026-11-27 (docs/archive/landing-speed.md): every batch
 # in that day's burst was full while 10 or more PRs stood in line. A larger batch is red more
 # often, and a red batch splits; lower it from the red-batch rate.
 MAX_STACKED = 6
@@ -77,7 +77,7 @@ MAX_STACKED = 6
 # fits under the cap beside the jobs in flight.
 JOB_CAP = 20
 # The most jobs one CI run keeps queued or running at once. The full runs measured peaked at
-# 9 to 15 (docs/deploy/landing/landing-speed.md, *A run's jobs in flight*).
+# 9 to 15 (docs/archive/landing-speed.md, *A run's jobs in flight*).
 RUN_PEAK_JOBS = 15
 # The seconds after its start in which a CI run may still create jobs. The legs that wait on
 # a build started 100 to 130 s into the runs measured.
@@ -135,13 +135,13 @@ def _members(queue: QueueState, max_stacked: int) -> list[Grant]:
     left_out = queue.unfit | set(queue.ahead or ())
     grants: list[Grant] = []
     for place in sorted((p for p in queue.places or () if p.head), key=_order):
+        if len(grants) >= max_stacked - 1:
+            break
         if place.pr in left_out or place.kind in _ALONE:
             continue
         if place.kind is None:
             return [*grants, ReadKind(place)]
         grants.append(Stack(place))
-        if len(grants) == max_stacked - 1:
-            break
     return grants
 
 
@@ -154,10 +154,10 @@ def _next(queue: QueueState) -> list[Grant]:
     batch is granted. A serial PR lands alone, with a run on the master of its own turn.
     The cheapest read comes first: the tip, then the PR's files, then the jobs in flight.
 
-    A landing that holds the grant with a run gets a `Drop` once the holder publishes a
-    commit other than the one the run was stacked on, and nothing while it publishes that
-    commit or none. A holder publishes none both when its batch turns red and when it gives
-    the turn up after its merges, so only another commit tells the two apart.
+    A landing that holds the grant with a run gets a `Drop` once the holder publishes that
+    its batch is red, or a commit other than the one the run was stacked on. It gets
+    nothing while the holder publishes that commit or none. A holder publishes none when it
+    gives the turn up after its merges, when master may hold the tree the run tests.
     """
     me = queue.me
     if not me.head:
@@ -165,7 +165,8 @@ def _next(queue: QueueState) -> list[Grant]:
     if queue.ahead is None:
         return [Read(Fact.AHEAD)]
     if queue.run_on:
-        return [Drop()] if queue.tip not in ("", queue.run_on) else []
+        moved = queue.ahead_red or queue.tip not in ("", queue.run_on)
+        return [Drop()] if moved else []
     if not queue.ahead or me.pr in queue.ahead:
         return []
     others = (p for p in queue.places or () if p.pr not in queue.ahead)

@@ -266,6 +266,13 @@ def _every_need_skipped(*proves: tuple[str, str | None]) -> list[CheckRun]:
 @given(_heads())
 @example(_every_need_skipped(("completed", "cancelled")))
 @example(_every_need_skipped(_SUCCESS, _SKIPPED))
+@example(
+    [
+        CheckRun(CI_PROVE_JOB, *_SUCCESS, 1),
+        *(CheckRun(n, *_SKIPPED, 1) for n in CI_GATE_NEEDS_JOBS - CI_PYTEST_LEGS),
+        CheckRun(_PYTEST_MATRIX_SKIP, *_SKIPPED, 1),
+    ]
+)
 def test_a_passing_head_has_every_planned_need_passed_or_excused(head):
     if jobs_verdict(head) == "pass":
         assert _unexcused_needs(head) == []

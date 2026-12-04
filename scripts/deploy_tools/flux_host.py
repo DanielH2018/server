@@ -1,6 +1,6 @@
 """The two host-side boundaries `promote.py land-wait` crosses on daniel-box.
 
-`FluxHost` reads the Flux Kustomizations with the read-only `kubectl`, and writes the `logger`
+`FluxHost` reads the Flux Kustomizations with the read-only `kubectl`, and sends the syslog
 line that records a settled promotion as a deploy annotation. `promote_lib/wait.py` starts no
 subprocess itself, as `promote.py` starts none (`forge.py` holds their GitHub and GHCR
 calls), so both process boundaries live here. A GitHub runner never constructs one.
@@ -15,6 +15,7 @@ from collections.abc import Callable
 
 
 from lib import kubectl as _kubectl
+from lib import syslog_socket
 
 from deploy_tools.forge import ForgeError
 
@@ -31,15 +32,13 @@ class KubectlSetupError(ForgeError):
 
 
 class FluxHost:
-    """The read-only `kubectl` and `logger` on the host that runs `promote.py land-wait`."""
+    """The read-only `kubectl` and the syslog socket on the host that runs `promote.py land-wait`."""
 
     def __init__(
         self,
         kubectl: Callable[..., subprocess.CompletedProcess] = _kubectl.kubectl,
-        run: Callable[..., subprocess.CompletedProcess] = subprocess.run,
     ) -> None:
         self._kubectl = kubectl
-        self._run = run
 
     def kustomizations(self) -> list[dict]:
         """Every Kustomization in `FLUX_NAMESPACE`, as `kubectl get -o json` lists them.
@@ -83,15 +82,10 @@ class FluxHost:
         return items
 
     def log(self, tag: str, line: str) -> None:
-        """Write `line` to syslog under `tag`. Fire-and-forget: a failed `logger` is ignored.
+        """Send `line` to syslog under `tag`. Fire-and-forget: a refused send is ignored.
 
-        `logger` is absent in a container and can fail on a full disk, and neither may turn a
-        promotion that settled into a reported failure.
+        A container has no `/dev/log`, and a full journal can refuse the datagram. Neither may
+        turn a promotion that settled into a reported failure.
         """
-        with contextlib.suppress(OSError, subprocess.SubprocessError):
-            self._run(
-                ["logger", "-t", tag, line],
-                stderr=subprocess.DEVNULL,
-                check=False,
-                timeout=10,
-            )
+        with contextlib.suppress(OSError):
+            syslog_socket.send(tag, line)

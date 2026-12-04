@@ -38,9 +38,10 @@ from datetime import datetime
 
 
 from diagnostics.probe_lib import alertmanager_api, core
+from diagnostics.probe_lib.health_rollout import Pod
 from diagnostics.probe_lib.obs_api import prom_query_url
 from lib.json_types import JsonObject, JsonValue, as_list, as_object, as_object_list
-from lib.k8s_conditions import ConditionStatus, parse_conditions
+from lib.k8s_conditions import ConditionStatus
 
 type SeriesKey = frozenset[tuple[str, str]]
 type Query = Callable[[str], list[JsonObject]]
@@ -59,9 +60,18 @@ def to_float(value: JsonValue) -> float:
     raise ValueError(f"expected a number, got {type(value).__name__}")
 
 
-def sample_raw(series: JsonObject) -> JsonValue:
-    """The value half of an instant-query series' `[timestamp, value]` pair."""
-    return as_list(series["value"], "series value")[1]
+def sample_raw(series: JsonObject) -> str:
+    """The value half of an instant-query series' `[timestamp, value]` pair.
+
+    Prometheus encodes a sample's value as a string, so `NaN` and `+Inf` survive JSON.
+
+    Raises:
+        ValueError: the value is not a string.
+    """
+    value = as_list(series["value"], "series value")[1]
+    if not isinstance(value, str):
+        raise ValueError(f"expected a sample string, got {type(value).__name__}")
+    return value
 
 
 def sample_value(series: JsonObject) -> float:
@@ -464,17 +474,12 @@ def epoch(stamp: str | None) -> int | None:
     return int(when.timestamp()) if when.tzinfo else None
 
 
-def pods_ready_at(pods_docs: Iterable[JsonObject | None]) -> int | None:
-    """The newest Ready transition across the pods in `pods_docs`, in epoch seconds, or None."""
-    ready = [
-        parse_conditions(pod).get("Ready")
-        for doc in pods_docs
-        for pod in as_object_list((doc or {}).get("items"), "pods items")
-    ]
+def pods_ready_at(pods: Iterable[Pod]) -> int | None:
+    """The newest Ready transition across `pods`, in epoch seconds, or None."""
     times = [
-        epoch(cond.last_transition)
-        for cond in ready
-        if cond is not None and cond.status is ConditionStatus.TRUE
+        epoch(pod.ready.last_transition)
+        for pod in pods
+        if pod.ready is not None and pod.ready.status is ConditionStatus.TRUE
     ]
     times = [t for t in times if t is not None]
     return max(times) if times else None

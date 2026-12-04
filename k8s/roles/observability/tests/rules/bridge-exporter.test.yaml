@@ -1127,35 +1127,36 @@ tests:
                 monitor-bridge log names which failed: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN b2_object_lock '`.
               runbook_url: https://docs.daniel-hunter.com/adr/background/longhorn-backup-tiering/
 
-  # JanitorrErrorsFound has no `for:`: a down row fires at once. The row reads no node-exporter
+  # MaintainerrErrorsFound has no `for:`: a down row fires at once. The row reads no node-exporter
   # series, so a dead `node` target does not hold it.
   - interval: 1m
     input_series:
-      - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="janitorr"}
+      - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="maintainerr"}
         values: "0x5"
       - series: up{job="node",instance="daniel-server:9100"}
         values: "0x5"
     alert_rule_test:
       - eval_time: 1m
-        alertname: JanitorrErrorsFound
+        alertname: MaintainerrErrorsFound
         exp_alerts:
           - exp_labels:
               job: monitor-bridge
               instance: monitor-bridge.homelab.svc:9181
-              check: janitorr
+              check: maintainerr
               severity: warning
-              service: janitorr
+              service: maintainerr
             exp_annotations:
-              summary: 'janitorr: logged a scheduled-task error in the last 12 hours.'
+              summary: 'maintainerr: logged an error in the last 12 hours.'
               description: >-
-                janitorr logged "Unexpected error occurred in scheduled task" past its startup
-                grace. A failed Prometheus or Loki read leaves the row up. Read `kubectl -n homelab
-                logs deploy/monitor-bridge | grep 'DOWN janitorr '`, then janitorr's own log.
+                Maintainerr logged an ERROR or FATAL line past its startup grace, such as a refused
+                rule run or collection action. A failed Prometheus or Loki read leaves the row up.
+                Read `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN maintainerr '`,
+                then Maintainerr's own log.
   - interval: 1m
     input_series:
-      - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="janitorr"}
+      - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="maintainerr"}
         values: "1x5"
     alert_rule_test:
       - eval_time: 1m
-        alertname: JanitorrErrorsFound
+        alertname: MaintainerrErrorsFound
         exp_alerts: []

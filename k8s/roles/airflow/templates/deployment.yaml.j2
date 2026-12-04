@@ -29,7 +29,7 @@ spec:
       containers:
         - name: airflow
           image: {{ airflow_k8s_image }}
-          imagePullPolicy: Always
+          imagePullPolicy: IfNotPresent
           args: ["airflow", "api-server", "--port", "{{ container_item.port }}", "--workers", "1"]
           ports:
             - containerPort: {{ container_item.port }}

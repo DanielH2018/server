@@ -529,9 +529,11 @@ selection:
 
 ## Writes
 
-The page's writes are `cancel` and the game actions. A cancel emits one logfmt line via
-`logger -t deploy-ui`
-(`hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_writes.py:audit`). The page shows
+The page's writes are `cancel` and the game actions. A cancel writes one logfmt line to the
+daemon's stderr, which the unit's journal keeps under the tag `deploy-ui`
+(`hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_writes.py:audit`). A `logger`
+child would exit before journald tied its line to the unit, so `journalctl -u deploy-ui`
+could miss it. The page shows
 the hold as a gauge and gates no write on it: `land.sh` meets `DEPLOY_HOLD` on its own. A PR that bumps a forward-only pin
 is refused before it merges
 (`scripts/deploy_tools/tests/land_deploy/test_land_pin_gate.py::test_a_bump_is_refused_unless_deploy_hold_reads_none`).
@@ -627,7 +629,7 @@ them where the panel sets them.
   reason (`hosts/components/deploy-ui/tests/test_deploy_ui_game_control.py::test_a_refused_start_scales_nothing_is_flagged`);
   stop stays allowed (`hosts/components/deploy-ui/tests/test_deploy_ui_game_control.py::test_a_refused_game_can_still_be_stopped_is_clean`).
   The registry is `estate/vars.yml:game_servers`.
-- Every action writes one audit line through `logger -t deploy-ui`:
+- Every action writes one audit line through `audit`, as a cancel does:
   `action=game-<action> game=<name>`, and the restart's outcome as
   `action=game-restart game=<name> result=started|left-stopped`
   (`hosts/components/deploy-ui/tests/test_deploy_ui_game_control.py::test_a_restart_stops_the_game_then_starts_it_again_is_clean`).

@@ -33,6 +33,7 @@ from pathlib import Path
 
 
 from lib import yaml_fast
+from lib.json_types import as_list, as_object
 from lib.repo_paths import REPO
 
 
@@ -65,13 +66,14 @@ def workflow_run_steps(repo: Path = REPO) -> list[tuple[str, str]]:
     """(location, run text) for every `run:` step in a workflow job."""
     out = []
     for wf in workflow_files(repo):
-        data = yaml_fast.safe_load(wf.read_text()) or {}
-        for job_name, job in (data.get("jobs") or {}).items():
-            for i, step in enumerate(job.get("steps") or []):
-                run = step.get("run")
+        data = as_object(yaml_fast.safe_load(wf.read_text()) or {}, str(wf))
+        for job_name, job in as_object(data.get("jobs") or {}, "jobs").items():
+            steps = as_list(as_object(job, "job").get("steps") or [], "steps")
+            for i, step in enumerate(steps):
+                run = as_object(step, "step").get("run")
                 if run:
                     loc = f"{wf.relative_to(repo)} job {job_name!r} step {i}"
-                    out.append((loc, run))
+                    out.append((loc, str(run)))
     return out
 
 

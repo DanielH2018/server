@@ -14,6 +14,7 @@ SyslogLevel=notice
 Type=oneshot
 User={{ sys_user }}
 ExecStart=/usr/lib/homelab/loki-read-route-health
+SyslogIdentifier=loki-read-route-health
 # Only Restart=always and Restart=on-success are refused for Type=oneshot (systemd 255).
 Restart=on-failure
 RestartSec=15min

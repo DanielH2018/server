@@ -1,0 +1,86 @@
+{#
+  The pre-merge dry-run identity: `scripts/validate/cluster_dry_run.py` applies a stub render as
+  this ServiceAccount with `--dry-run=server`, so the `claude` agent user, which holds no age key,
+  can check a branch against the API server before it merges.
+
+  RBAC grants `create` and `patch` on the resources the render emits, because a server-side
+  apply is a PATCH that creates a missing object. The admission policy below makes every one of
+  those a dry run: it matches every request this ServiceAccount makes and denies each whose
+  `request.dryRun` is false. RBAC grants no `get`, `list`, `delete`, subresource, Secret, RBAC or
+  admissionregistration object. A server-side dry run returns the merged live object, so a Secret
+  would come back with its live keys; the policy refuses Secrets for that reason even in a dry run.
+  A ValidatingAdmissionPolicy never sees a write to a policy or its binding, which is why RBAC
+  grants none.
+
+  failurePolicy Fail makes an evaluation error a refusal. Deleting the token Secret only rotates
+  the token, because Flux re-applies it. To retire the identity, revert this template, then delete
+  its live objects (**operator-only**: cluster-base never prunes).
+#}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ cluster_base_dryrun_sa_name }}
+  namespace: {{ cluster_base_dryrun_sa_namespace }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ cluster_base_dryrun_sa_name }}-token
+  namespace: {{ cluster_base_dryrun_sa_namespace }}
+  annotations:
+    kubernetes.io/service-account.name: {{ cluster_base_dryrun_sa_name }}
+type: kubernetes.io/service-account-token
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ cluster_base_dryrun_sa_name }}
+rules:
+{% for group, resources in cluster_base_dryrun_resources | dictsort %}
+  - apiGroups: ["{{ group }}"]
+    resources: {{ resources | to_json }}
+    verbs: ["create", "patch"]
+{% endfor %}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ cluster_base_dryrun_sa_name }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ cluster_base_dryrun_sa_name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ cluster_base_dryrun_sa_name }}
+    namespace: {{ cluster_base_dryrun_sa_namespace }}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ cluster_base_dryrun_sa_name }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["*"]
+        apiVersions: ["*"]
+        resources: ["*/*"]
+        operations: ["*"]
+  matchConditions:
+    - name: dryrun-service-account
+      expression: "request.userInfo.username == 'system:serviceaccount:{{ cluster_base_dryrun_sa_namespace }}:{{ cluster_base_dryrun_sa_name }}'"
+  validations:
+    - expression: "request.dryRun == true"
+      message: "the dry-run identity makes dry-run requests only"
+    - expression: "!(request.resource.group == '' && request.resource.resource == 'secrets')"
+      message: "the dry-run identity never touches a Secret: a dry run returns its live keys"
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ cluster_base_dryrun_sa_name }}
+spec:
+  policyName: {{ cluster_base_dryrun_sa_name }}
+  validationActions: [Deny]

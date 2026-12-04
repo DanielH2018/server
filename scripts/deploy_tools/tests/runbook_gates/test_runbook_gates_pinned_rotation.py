@@ -10,6 +10,7 @@ from datetime import UTC, date, datetime
 import pytest
 from _gates_fakes import fake_tools
 from deploy_tools.runbook_gates_lib import pinned_rotation as gates
+from lib.k8s_objects import K8sObject, LonghornSnapshot, LonghornVolume
 from secrets_mgmt.rotation_tools import load_registry
 from secrets_mgmt.secrets_lib.registry_model import Entry, Registry
 
@@ -54,6 +55,18 @@ VOLUMES = {"items": [_volume(VOLUME, "homelab", "authelia-config")]}
 FRESH = {"items": [_snapshot(VOLUME, NOW - HOUR)]}
 PINNED = Registry({gates.SECRET: Entry("pinned", date(2025, 6, 27))})
 AVAILABLE = _deployment(1)
+
+
+def _no_fresh_snapshot(volumes: dict, snapshots: dict) -> list[str]:
+    return gates.no_fresh_snapshot(
+        [LonghornVolume.from_item(item) for item in volumes["items"]],
+        [LonghornSnapshot.from_item(item) for item in snapshots["items"]],
+        NOW,
+    )
+
+
+def _authelia_unavailable(deployment: dict) -> list[str]:
+    return gates.authelia_unavailable(K8sObject.from_item(deployment))
 
 
 def _registry_yaml(tier: str) -> str:
@@ -126,7 +139,7 @@ def test_a_registry_that_does_not_parse_fails_gate_1(registry, plain_shell):
 
 
 def test_a_fresh_hand_taken_snapshot_is_clean():
-    assert gates.no_fresh_snapshot(VOLUMES, FRESH, now=NOW) == []
+    assert _no_fresh_snapshot(VOLUMES, FRESH) == []
 
 
 def test_a_recurring_stale_or_unready_snapshot_does_not_count():
@@ -137,17 +150,17 @@ def test_a_recurring_stale_or_unready_snapshot_does_not_count():
             _snapshot("pvc-other", NOW - 60),
         ]
     }
-    found = gates.no_fresh_snapshot(VOLUMES, doc, now=NOW)
+    found = _no_fresh_snapshot(VOLUMES, doc)
     assert len(found) == 1 and "take one in the Longhorn UI first" in found[0]
     stale = {"items": [_snapshot(VOLUME, NOW - 3 * HOUR)]}
-    assert gates.no_fresh_snapshot(VOLUMES, stale, now=NOW) == [
+    assert _no_fresh_snapshot(VOLUMES, stale) == [
         "the newest hand-taken snapshot of authelia-config is 3.0 h old (window 2 h) — "
         "take a fresh one"
     ]
 
 
 def test_a_pvc_with_no_volume_is_flagged():
-    found = gates.no_fresh_snapshot({"items": []}, FRESH, now=NOW)
+    found = _no_fresh_snapshot({"items": []}, FRESH)
     assert found == ["no Longhorn volume is bound to homelab/authelia-config"]
 
 
@@ -155,14 +168,14 @@ def test_a_pvc_with_no_volume_is_flagged():
 
 
 def test_an_available_replica_is_clean():
-    assert gates.authelia_unavailable(_deployment(1)) == []
+    assert _authelia_unavailable(_deployment(1)) == []
 
 
 def test_no_available_replica_is_flagged():
-    assert gates.authelia_unavailable(_deployment(0)) == [
+    assert _authelia_unavailable(_deployment(0)) == [
         "authelia has 0 available replicas"
     ]
-    assert gates.authelia_unavailable({"status": {}}) == [
+    assert _authelia_unavailable({"status": {}}) == [
         "authelia has 0 available replicas"
     ]
 
@@ -179,12 +192,6 @@ def test_a_claude_session_or_another_host_is_flagged(plain_shell, tmp_path):
     assert len(found) == 2
     assert "run the commands on daniel-box" in found[0]
     assert "transcribed" in found[1]
-
-
-def test_a_failed_read_never_passes_a_gate():
-    assert gates.no_fresh_snapshot(None, FRESH, now=NOW)
-    assert gates.no_fresh_snapshot(VOLUMES, None, now=NOW)
-    assert gates.authelia_unavailable(None)
 
 
 # ── the runner: order, stop, exit code ──────────────────────────────────────────────────────

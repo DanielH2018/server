@@ -20,29 +20,24 @@ Inputs come from the Job's environment: `OTLP_NAMESPACE`, `OTLP_DAEMONSET` and
 `OTLP_HOST_IP`. `OBSERVABILITY_RENDER_DIGEST8` is in the spec only to rename the Job, and the
 script prints it. Exit 0 when every hostPort is pinned, 1 otherwise, naming the port.
 
-Run: python3 observability_verify.py (in the Job; it takes no arguments)
+Run: python3 observability_verify.py (in the Job; it takes no arguments but --help)
      uv run pytest k8s/roles/observability/tests/test_observability_verify.py
 """
 
-import argparse
 import functools
 import json
-import os
 import sys
 import urllib.error
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
 from flux_job_connect import Request, open_url
+from flux_job_verify import Failed, main
 
 API = "https://kubernetes.default.svc"
 TOKEN_FILE = "/var/run/secrets/kubernetes.io/serviceaccount/token"
 # The socket timeout of the one API call, in seconds.
 TIMEOUT = 10
-
-
-class Failed(Exception):
-    """The check failed; the message names what is wrong."""
 
 
 def read_daemonset(namespace: str, name: str, token: str, base: str = API) -> dict:
@@ -116,27 +111,10 @@ def run(env: Mapping[str, str], read: Callable[[str, str], dict]) -> list[str]:
     ]
 
 
-def main(
-    argv: list[str] | None = None,
-    env: Mapping[str, str] | None = None,
-    read: Callable[[str, str], dict] | None = None,
-) -> int:
-    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
-    parser.parse_args(argv)
-    if read is None:
-        read = functools.partial(
-            read_daemonset, token=Path(TOKEN_FILE).read_text().strip()
-        )
-
-    try:
-        lines = run(os.environ if env is None else env, read)
-    except Failed as err:
-        print(f"observability-verify: {err}", file=sys.stderr)
-        return 1
-    for line in lines:
-        print(f"observability-verify: {line}")
-    return 0
+def _run_in_pod(env: Mapping[str, str]) -> list[str]:
+    token = Path(TOKEN_FILE).read_text().strip()
+    return run(env, functools.partial(read_daemonset, token=token))
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main("observability-verify", __doc__, _run_in_pod))

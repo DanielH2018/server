@@ -11,7 +11,6 @@ class's remedy is the thing to reach for, not another memory entry.
 **Deleting a detector is a remedy here, not a regression.** A detector retires when its subject
 is gone or when a census or schema check already covers it. `.claude/rules/python-layout.md`
 (*A check retires when its subject does*) owns the conditions and the citation rule.
-`.claude/skills/homelab-review/SKILL.md` step 7 carries the trigger that fires during a review.
 Retiring the last detector a row cites is a different move: that row's coverage drops, so edit
 the table to say so rather than leaving the cell empty.
 `tests/repo/docs/test_failure_class_detectors.py` fails a row that lost its citation.

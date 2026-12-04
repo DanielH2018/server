@@ -55,7 +55,10 @@ from lib.exit_codes import RENOVATE_SWEEP_GH_FAILED
 
 from lib.gh import gh as _gh
 from lib.git import git as _git
+from lib import host_modules
 from lib.repo_paths import REPO
+
+from renovate_identity import is_renovate_login, login
 
 BRANCH_PREFIX = "renovate/"
 PRUNE_COMMAND = "uv run python scripts/dev/renovate_branch_sweep.py --prune"
@@ -89,20 +92,21 @@ class NoDashboard(RuntimeError):
 def dashboard_body(issues: list[dict]) -> str:
     """The open Dependency Dashboard's body, from a title search.
 
-    Matched by title AND a renovate author, the way `renovate_notify` matches it, so a
-    look-alike issue a human opened is not read as the dashboard. `gh`'s bot login is
-    `app/renovate`; the notifier reads the REST payload, where it is `renovate[bot]`.
+    Matched by title AND an author `renovate_identity.is_renovate_login` admits, the test
+    `renovate_notify` applies, so a look-alike issue from another account, `renovate-fan`
+    included, is not read as the dashboard. `gh` names the account under `author`.
 
     Raises:
         NoDashboard: no issue matched. Loud on purpose: an empty body would make every
             branch the dashboard speaks for read as an orphan.
     """
     for issue in issues:
-        login = (issue.get("author") or {}).get("login", "")
-        if issue.get("title") == DASHBOARD_TITLE and "renovate" in login:
+        if issue.get("title") == DASHBOARD_TITLE and is_renovate_login(
+            login(issue.get("author"))
+        ):
             return issue.get("body") or ""
     raise NoDashboard(
-        f"no open issue titled {DASHBOARD_TITLE!r} by a renovate author; "
+        f"no open issue titled {DASHBOARD_TITLE!r} by Renovate; "
         "refusing to grade branches against an empty dashboard"
     )
 

@@ -154,7 +154,7 @@ def test_the_census_finds_every_promote_lib_member():
 )
 def test_promote_imports_the_adapter_and_no_http_library_is_clean(module):
     """Each module split out of promote.py holds the same boundary: `promote_lib/wait.py`
-    (`land-wait`), whose kubectl and logger go through `flux_host.py`; `promote_lib/verify_promotion.py`
+    (`land-wait`), whose kubectl and syslog go through `flux_host.py`; `promote_lib/verify_promotion.py`
     (`verify`), whose status reads go through forge; `promote_lib/prune.py` (`prune`);
     `promote_lib/forward_only.py`, whose PR and status reads are `promote.Reads` fields;
     `promote_lib/reads.py`, which builds those fields over forge; and

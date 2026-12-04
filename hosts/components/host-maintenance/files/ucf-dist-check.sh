@@ -30,7 +30,7 @@ esac
 # the Pi) ships it.
 # shellcheck source=/dev/null
 source "${HOMELAB_LIB_DIR:-/usr/lib/homelab}/homelab-check-lib.sh" || {
-  logger -t ucf-dist "homelab-check-lib.sh missing — install the host package"
+  echo "homelab-check-lib.sh missing — install the host package" >&2
   exit 1
 }
 
@@ -49,7 +49,7 @@ NOW=$(date +%s)
 if ! FOUND=$(find "$ETC_DIR" -xdev \( -name '*.ucf-dist' -o -name '*.dpkg-dist' \) -printf '%C@ %p\n' 2>&1); then
   echo "find ${ETC_DIR} failed: ${FOUND}"
   write_check_textfile ucf-dist 0 "$NOW" "$DEADLINE_S" ||
-    logger -t ucf-dist "textfile write failed"
+    echo "textfile write failed" >&2
   exit 1
 fi
 OVERDUE=$(awk -v cutoff=$((NOW - GRACE_S)) \
@@ -64,6 +64,6 @@ write_check_textfile ucf-dist "$SUCCESS" "$NOW" "$DEADLINE_S" \
   "# HELP homelab_ucf_dist_pending_files *.ucf-dist and *.dpkg-dist copies under /etc older than a day at the check's last run." \
   "# TYPE homelab_ucf_dist_pending_files gauge" \
   "homelab_ucf_dist_pending_files{check=\"ucf-dist\"} $COUNT" || {
-  logger -t ucf-dist "textfile write failed"
+  echo "textfile write failed" >&2
   exit 1
 }

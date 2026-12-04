@@ -16,8 +16,9 @@ for that to keep working, and each fails silently on its own:
 * The render task actually resolves the shared source. A `src` that lost the fallback fails the
   deploy loudly for those 25 roles, but only on a deploy — nothing else runs that task.
 
-The last test is the verify-by: no two roles carry a byte-identical
-`templates/service.yaml.j2`, or a byte-identical `templates/ingressroute.yaml.j2`.
+The verify-by: no two roles carry a byte-identical `templates/service.yaml.j2` or
+`templates/ingressroute.yaml.j2`, and no role's own template renders the text the shared
+default renders for it.
 
 Run: uv run pytest tests/k8s/workloads/test_shared_manifest_defaults.py
 """
@@ -33,7 +34,7 @@ from lib.k8s_roles import (
     shared_default_templates,
 )
 from _helpers import K8S_ROLES, SHARED_TPL
-from _k8s_render import render_role_template
+from _k8s_render import host_context, render_role_template
 from _role_census import role_dirs
 
 
@@ -60,6 +61,7 @@ ROLES_WITH_A_DEFAULT_SERVICE = frozenset(
         "littlelink",
         "livesync",
         "loki-homelab",
+        "maintainerr",
         "navidrome",
         "peanut",
         "prowlarr",
@@ -73,6 +75,7 @@ ROLES_WITH_A_DEFAULT_SERVICE = frozenset(
         "vault-mcp",
         "vaultwarden",
         "zigbee2mqtt",
+        "zot-pilot",
     }
 )
 
@@ -81,20 +84,27 @@ ROLES_WITH_A_DEFAULT_SERVICE = frozenset(
 ROLES_WITH_A_DEFAULT_INGRESSROUTE = frozenset(
     {
         "airflow",
+        "artifacts",
+        "authelia",
         "bazarr",
         "bento-pdf",
         "code-server",
+        "deploy-ui",
+        "docs",
         "headlamp",
         "home-assistant",
         "homepage",
         "jellyfin",
+        "karma",
         "lidarr",
         "littlelink",
+        "maintainerr",
         "pihole",
         "prowlarr",
         "qbittorrent",
         "qui",
         "radarr",
+        "scrutiny",
         "seerr",
         "slskd",
         "sonarr",
@@ -205,6 +215,95 @@ def test_no_two_roles_ship_a_byte_identical_template(basename):
         f"k8s/templates/{template} render it, moving whatever they differed on onto the "
         "containers_list entry."
     )
+
+
+# Roles whose own template the render comparison must reach, so an empty candidate set fails.
+MUST_COMPARE = {
+    "service.yaml": frozenset({"tdarr", "pihole"}),
+    "ingressroute.yaml": frozenset({"freshrss", "crowdsec"}),
+}
+
+
+def roles_with_their_own_template(basename: str) -> set[str]:
+    """Each role with a port on its entry and its own `<basename>.j2`: what the default could replace."""
+    with_a_port = {e["name"] for e in host_context()["services"] if e.get("port")}
+    return {
+        d.name
+        for d in role_dirs()
+        if d.name in with_a_port and (d / "templates" / f"{basename}.j2").is_file()
+    }
+
+
+def renders_the_default(
+    role: str, basename: str, templates: Path | None = None
+) -> bool:
+    """Whether `<basename>.j2` in `templates` renders, for `role`, the shared default's text."""
+    template, _census = SHARED_DEFAULT_CENSUS[basename]
+    own = render_role_template(role, f"{basename}.j2", templates=templates)
+    return own == render_role_template(role, template)
+
+
+@pytest.mark.parametrize("basename", sorted(SHARED_DEFAULT_CENSUS))
+def test_no_role_template_renders_what_the_shared_default_renders(basename):
+    """A comment or a `| default(...)` hides a copy from the byte check; the render does not."""
+    template, _census = SHARED_DEFAULT_CENSUS[basename]
+    compared = roles_with_their_own_template(basename)
+    assert MUST_COMPARE[basename] <= compared, (
+        f"the comparison no longer reaches {sorted(MUST_COMPARE[basename] - compared)}"
+    )
+    same = sorted(r for r in compared if renders_the_default(r, basename))
+    assert not same, (
+        f"these roles' own {basename}.j2 renders what k8s/templates/{template} renders: "
+        f"{same}. Delete each, add the role to the census in this file, and move any "
+        "comment that still holds to the role's CLAUDE.md."
+    )
+
+
+_COMMENTED_ROUTE = """{% from 'ingressroute.yml.j2' import ingressroute with context %}
+---
+{# A note for the maintainer. #}
+{{ ingressroute(
+    container_item.name,
+    container_item.hostname | default(container_item.name),
+    container_item.port,
+  )
+}}
+"""
+
+_COMMENTED_SERVICE = """{% from 'service.yml.j2' import service with context %}
+---
+{# A note for the maintainer. #}
+{{ service(container_item.name, container_item.port) -}}
+"""
+
+
+@pytest.mark.parametrize(
+    ("basename", "role", "source", "same"),
+    [
+        ("ingressroute.yaml", "karma", _COMMENTED_ROUTE, True),
+        (
+            "ingressroute.yaml",
+            "karma",
+            _COMMENTED_ROUTE.replace(
+                "container_item.port,", "container_item.port, public=false,"
+            ),
+            False,
+        ),
+        ("service.yaml", "bazarr", _COMMENTED_SERVICE, True),
+        (
+            "service.yaml",
+            "bazarr",
+            _COMMENTED_SERVICE.replace("{# A note", "# A rendered note.\n{# A note"),
+            False,
+        ),
+    ],
+    ids=["route-copy", "route-lan-only", "service-copy", "service-rendered-comment"],
+)
+def test_a_copy_of_the_default_is_flagged_and_a_variant_is_not(
+    tmp_path, basename, role, source, same
+):
+    (tmp_path / f"{basename}.j2").write_text(source)
+    assert renders_the_default(role, basename, templates=tmp_path) is same
 
 
 def test_two_roles_sharing_a_digest_are_flagged():

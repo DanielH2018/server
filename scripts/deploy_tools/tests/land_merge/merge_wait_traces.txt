@@ -7184,6 +7184,7 @@ gh:files,headRefOid
 logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
 line "join" "999" "bbbbbbbbbb" ""
 try_turn
+host_tests "999" "bbbbbbbbbb"
 say "  waiting for the landing turn: another landing is between its CI run and its merge (`probe.py landing` lists the landings in flight)"
 sleep 30
 line "stand" "999" "bbbbbbbbbb" "1"

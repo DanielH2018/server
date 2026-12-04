@@ -35,6 +35,7 @@ from lib.cli_help import ArgumentParser
 from lib.exit_codes import FAILED, OK
 from lib.k8s_conditions import ConditionStatus
 from lib.estate import shared_vars
+from lib.json_types import as_object, as_object_list, text_or
 from lib.repo_paths import K8S_ROLES
 from renderer.deletion_drill import (
     FLUX_DEFAULTS,
@@ -46,11 +47,10 @@ from renderer.deletion_drill import (
     _render_flux,
     _write_all,
     bundle,
-    drill_image,
     production_root,
 )
 from renderer.homelab_render import secret_keys
-from renderer.renderer_lib.cluster import render_tag
+from renderer.renderer_lib.cluster import flux_job_image, render_tag
 from renderer.renderer_lib.namespace import namespace_documents
 from renderer.renderer_lib.placeholders import placeholder_vars
 
@@ -72,7 +72,12 @@ IMAGE_LINE = re.compile(r"^\s+image: (\S+)$", re.MULTILINE)
 def kit_images() -> list[str]:
     """The three controller images `gotk-components.yaml` pins, then the registry's image."""
     controllers = IMAGE_LINE.findall(COMPONENTS.read_text())
-    registry = yaml_fast.safe_load(REGISTRY_DEFAULTS.read_text())["registry_k8s_image"]
+    defaults = as_object(
+        yaml_fast.safe_load(REGISTRY_DEFAULTS.read_text()), str(REGISTRY_DEFAULTS)
+    )
+    registry = defaults["registry_k8s_image"]
+    if not isinstance(registry, str):
+        raise ValueError(f"{REGISTRY_DEFAULTS}: registry_k8s_image is not a string")
     return [*controllers, registry]
 
 
@@ -156,10 +161,12 @@ def registry_files() -> dict[str, str]:
     """
     files = {}
     for name, text in render_tag("registry", _stubs()).files.items():
-        docs = [d for d in yaml_fast.safe_load_all(text) if d]
+        docs = [as_object(d, name) for d in yaml_fast.safe_load_all(text) if d]
         pinned = False
         for doc in docs:
-            pod = doc.get("spec", {}).get("template", {}).get("spec", {})
+            spec = as_object(doc.get("spec") or {}, f"{name} spec")
+            template = as_object(spec.get("template") or {}, f"{name} template")
+            pod = as_object(template.get("spec") or {}, f"{name} pod spec")
             pinned |= pod.pop("nodeSelector", None) is not None
         files[name] = yaml.safe_dump_all(docs, sort_keys=False) if pinned else text
     return files
@@ -191,17 +198,21 @@ def push_store_volumes(files: dict[str, str]) -> tuple[dict[str, str], list[dict
     Raises:
         ValueError: The render holds no `registry` Deployment, or it mounts no claim.
     """
-    docs = [
-        d
+    documents = [
+        as_object(d, "registry render document")
         for text in files.values()
         for d in yaml_fast.safe_load_all(text)
-        if d and d.get("kind") in ("Deployment", "PersistentVolumeClaim")
+        if d
+    ]
+    docs = [
+        d for d in documents if d.get("kind") in ("Deployment", "PersistentVolumeClaim")
     ]
     deployment = next(
         (
             d
             for d in docs
-            if (d["kind"], d["metadata"]["name"]) == ("Deployment", REGISTRY_DEPLOYMENT)
+            if (d["kind"], as_object(d["metadata"], "metadata")["name"])
+            == ("Deployment", REGISTRY_DEPLOYMENT)
         ),
         None,
     )
@@ -209,33 +220,40 @@ def push_store_volumes(files: dict[str, str]) -> tuple[dict[str, str], list[dict
         raise ValueError(
             f"the registry render holds no Deployment {REGISTRY_DEPLOYMENT}"
         )
-    pod = deployment["spec"]["template"]["spec"]
+    template = as_object(
+        as_object(deployment["spec"], "Deployment spec")["template"], "pod template"
+    )
+    pod = as_object(template["spec"], "pod spec")
     mounted = {
-        v["persistentVolumeClaim"]["claimName"]
-        for v in pod.get("volumes", [])
+        text_or(as_object(v["persistentVolumeClaim"], "volume claim")["claimName"])
+        for v in as_object_list(pod.get("volumes"), "pod volumes")
         if "persistentVolumeClaim" in v
     }
     if not mounted:
         raise ValueError(f"Deployment {REGISTRY_DEPLOYMENT} mounts no claim")
-    security = pod.get("securityContext", {})
+    security = as_object(pod.get("securityContext") or {}, "securityContext")
     volumes, dirs = {}, []
     for claim in docs:
-        name = claim["metadata"]["name"]
+        meta = as_object(claim["metadata"], "claim metadata")
+        name = text_or(meta["name"])
         if claim["kind"] != "PersistentVolumeClaim" or name not in mounted:
             continue
         path = f"{VOLUME_ROOT}/{name}"
+        spec = as_object(claim["spec"], "claim spec")
         volumes[f"pv-{name}.yaml"] = yaml.safe_dump(
             {
                 "apiVersion": "v1",
                 "kind": "PersistentVolume",
                 "metadata": {"name": f"break-glass-{name}"},
                 "spec": {
-                    "capacity": claim["spec"]["resources"]["requests"],
-                    "accessModes": claim["spec"]["accessModes"],
-                    "storageClassName": claim["spec"]["storageClassName"],
+                    "capacity": as_object(spec["resources"], "claim resources")[
+                        "requests"
+                    ],
+                    "accessModes": spec["accessModes"],
+                    "storageClassName": spec["storageClassName"],
                     "persistentVolumeReclaimPolicy": "Retain",
                     "claimRef": {
-                        "namespace": claim["metadata"]["namespace"],
+                        "namespace": meta["namespace"],
                         "name": name,
                     },
                     "hostPath": {"path": path, "type": "Directory"},
@@ -281,7 +299,9 @@ def break_glass_source(pubkey: str) -> tuple[dict, dict]:
         d for d in sync if (d["kind"], d["metadata"]["name"]) == ("OCIRepository", ROOT)
     )
     source["spec"]["interval"] = "15s"
-    name = yaml_fast.safe_load(FLUX_DEFAULTS.read_text())["flux_break_glass_secret"]
+    name = as_object(
+        yaml_fast.safe_load(FLUX_DEFAULTS.read_text()), str(FLUX_DEFAULTS)
+    )["flux_break_glass_secret"]
     secret = next(d for d in secrets if d["metadata"]["name"] == name)
     return source, secret
 
@@ -309,7 +329,7 @@ def build(out: Path, pubkey: str) -> None:
     _write_all(out / "prereq", prereq_files())
     write_volumes(out / "volumes")
     _write_all(out / "registry", registry)
-    _write_all(out / "bundle", bundle((FRESH,), drill_image(), keep_pvcs=False))
+    _write_all(out / "bundle", bundle((FRESH,), flux_job_image(), keep_pvcs=False))
     _write_all(
         out / "hand",
         {

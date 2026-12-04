@@ -95,34 +95,16 @@ ERROR_REPORT = (
 # closed pipe prints bash's `write error: Broken pipe` rather than dying silently.
 IGNORING_SIGPIPE = ("sh", "-c", 'trap "" PIPE; exec "$0" "$@"')
 
-LOGGER_STUB = """\
-#!/bin/sh
-tag=""
-while [ $# -gt 0 ]; do
-  case "$1" in
-    -t) tag=$2; shift 2 ;;
-    -p) shift 2 ;;
-    *) break ;;
-  esac
-done
-if [ $# -gt 0 ]; then
-  printf '%s: %s\\n' "$tag" "$*" >> "$LOGGER_OUT"
-else
-  while IFS= read -r line; do printf '%s: %s\\n' "$tag" "$line" >> "$LOGGER_OUT"; done
-fi
-"""
 
-
-def verdict_of(logged: list[str], tag: str) -> list[str]:
-    """The [status, message] pair of the `status=` line a script logged under `tag`, or [] if none.
+def verdict_of(lines: list[str]) -> list[str]:
+    """The [status, message] pair of the first `status=` line a script wrote to stderr, or [].
 
     The scans push nothing since M6 batch B9's Cutover-2, so the logged verdict is the one place
     a run's status and message are readable.
     """
-    prefix = f"{tag}: status="
-    for line in logged:
-        if line.startswith(prefix):
-            status, _, message = line.removeprefix(prefix).partition(" ")
+    for line in lines:
+        if line.startswith("status="):
+            status, _, message = line.removeprefix("status=").partition(" ")
             return [status, message]
     return []
 
@@ -191,7 +173,7 @@ def _run_check(
     with an `apt-get` stub that fails, so a copy no test keeps is never fetched.
     The script's stderr lands in `tmp_path / "stderr"`. Returns (exit code, the verdict as a
     [status, message] pair read from the `status=` line the script logs, or [] when it logged
-    none, logged lines, whether aide ran).
+    none, the lines the script wrote to stderr, whether aide ran).
     """
     body = render_shell_script(
         *SCRIPT,
@@ -285,7 +267,7 @@ def _run_check(
         .replace(REAL_ORIGINALS, f"ORIGINALS={copies}")
     )
     script = write_exec(tmp_path / "aide-check.sh", body)
-    logged, ran = (tmp_path / n for n in ("logged", "ran"))
+    ran = tmp_path / "ran"
     textfile_dir = tmp_path / "textfile"
     textfile_dir.mkdir(exist_ok=True)
     with open(lock_file, "w") as holder:
@@ -298,18 +280,18 @@ def _run_check(
             env={
                 **os.environ,
                 "TEXTFILE_DIR": str(textfile_dir),
-                "LOGGER_OUT": str(logged),
                 "AIDE_RAN": str(ran),
             },
             stub_bin=fake_bin(
                 tmp_path / "bin",
-                logger=LOGGER_STUB,
                 **{
                     "apt-get": "echo 'E: no network in the suite' >&2\nexit 100\n",
+                    # `--accept` runs under no unit, so it logs through `logger`.
+                    "logger": 'echo "logger $*" >&2\n',
                     **(stubs or {}),
                 },
             ),
         )
     (tmp_path / "stderr").write_text(result.stderr)
-    lines = logged.read_text().splitlines() if logged.exists() else []
-    return result.returncode, verdict_of(lines, "aide-check"), lines, ran.exists()
+    lines = result.stderr.splitlines()
+    return result.returncode, verdict_of(lines), lines, ran.exists()

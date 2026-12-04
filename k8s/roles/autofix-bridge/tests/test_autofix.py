@@ -1,6 +1,7 @@
 import importlib.util
 import json
 import pathlib
+import urllib.parse
 import urllib.request
 
 import pytest
@@ -393,11 +394,13 @@ def test_run_once_held_branch_makes_zero_mutating_calls(monkeypatch, delivered):
     assert posts == ([msg] if delivered else [msg, msg])
 
 
-def test_a_queue_poll_with_no_body_raises_naming_the_app(monkeypatch):
+def test_a_queue_poll_with_no_body_fails_the_cycle_naming_the_app(monkeypatch):
     _configure_sonarr_only(monkeypatch, lambda url, **kwargs: None)
 
-    with pytest.raises(ValueError, match="Sonarr queue returned no JSON object"):
-        autofix.run_once(autofix.CycleState())
+    assert autofix.run_once(autofix.CycleState()) == (
+        False,
+        "autofix-bridge error: Sonarr queue returned no JSON object",
+    )
 
 
 def test_a_malformed_record_fails_the_cycle_before_any_action(monkeypatch):
@@ -416,6 +419,42 @@ def test_a_malformed_record_fails_the_cycle_before_any_action(monkeypatch):
     assert (ok, msg) == (False, "autofix-bridge error: queue record has no id")
     assert state.streaks == {key: autofix.GRACE_CYCLES - 1}
     assert calls == []
+
+
+def test_an_unreachable_sonarr_still_runs_the_lidarr_actuator(monkeypatch):
+    dead = {
+        "hash": "ab" * 20,
+        "name": "Album",
+        "state": "stalledDL",
+        "progress": 0.5,
+        "time_active": 3 * 3600,
+        "last_activity": 0,
+    }
+    answers = {
+        "/api/v2/transfer/info": {"dht_nodes": 300},
+        "/api/v2/torrents/info": [dead],
+        "/api/v1/queue": {
+            "totalRecords": 1,
+            "records": [{"id": 9, "downloadId": dead["hash"]}],
+        },
+    }
+
+    def request(url, method="GET", headers=None, data=None):
+        path = urllib.parse.urlsplit(url).path
+        if path not in answers:
+            raise OSError("connection refused: %s" % url)
+        return answers[path]
+
+    _configure_sonarr_only(monkeypatch, request)
+    lidarr = autofix.LidarrActuator(
+        lidarr=("http://lidarr", "k"), qbt=("http://qbt", "k"), dry_run=True, post=print
+    )
+
+    ok, msg = autofix.run_once(autofix.CycleState(), lidarr)
+
+    assert ok is False
+    assert msg.startswith("autofix-bridge error: connection refused: http://sonarr")
+    assert msg.endswith("; lidarr 1 dead, 0 untracked, 1 checked, would remove 0")
 
 
 def test_an_unchanged_held_set_is_not_a_change():

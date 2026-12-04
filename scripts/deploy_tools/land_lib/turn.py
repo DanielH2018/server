@@ -48,8 +48,8 @@ the line until the holder's own run settles it, and lands alone if it takes the 
 One waiting draft at a time holds the `next` grant, a second lock beside the turn's
 (`next_grant.py`). It starts its batch's CI run stacked on the commit the turn's holder
 tests, so the run overlaps the holder's run and merges. It merges nothing under the grant.
-It cancels that run and gives the grant up once the holder publishes another commit
-(`batch._drop_ahead`). Once it holds the turn it keeps that run only while master's tip holds the tree the run was
+It cancels that run and gives the grant up once the holder publishes that its batch is red
+or another commit (`batch._drop_ahead`). Once it holds the turn it keeps that run only while master's tip holds the tree the run was
 stacked on, and otherwise cancels the run and stacks again (`batch._kept`). A landing that
 goes on without the turn cancels the run too.
 
@@ -122,16 +122,16 @@ def _lock(path: str) -> int | None:
         The locked descriptor, or None while another landing holds the lock.
 
     Raises:
-        OSError: The file can be neither opened nor created.
+        OSError: The file can be neither opened nor created, or is a link.
     """
     try:
-        fd = os.open(path, os.O_RDONLY)
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     except FileNotFoundError:
         try:
             fd = os.open(path, os.O_RDONLY | os.O_CREAT | os.O_EXCL, 0o644)
             os.fchmod(fd, 0o644)  # a umask of 077 would lock every other user out
         except FileExistsError:
-            fd = os.open(path, os.O_RDONLY)
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError as exc:
@@ -618,7 +618,9 @@ def _wait(
     waiting asks for the `next` grant (`ln.start_ahead`), under which the landing starts its
     batch's run on the tip the holder tests, and enters Ahead once that run has started. A
     later poll asks again, and goes back to Queued when the run stands for nothing and no
-    new run starts. The grant ends with this wait. Each poll adds its seconds
+    new run starts. The grant ends with this wait. The first such poll for a draft head on
+    `TURN_HOST` also starts that head's host test run, which only logs (`host_tests.py`).
+    Each poll adds its seconds
     to `ln.ledger.turn_wait` as it passes, so a landing that ends during the wait, or after
     it, still records the wait.
 
@@ -692,6 +694,13 @@ def _wait(
                 )
                 ln.transitions.enter(State.NO_TURN)
                 return None, waited
+            if (
+                draft
+                and draft != ln.host_tests_head
+                and is_turn_host(ln.tools.hostname())
+            ):
+                ln.host_tests_head = draft
+                ln.tools.host_tests(o.pr, draft, o.primary)
             if draft and ln.start_ahead:
                 ln.give_up_next = ln.start_ahead(me, others)
                 ahead = ln.give_up_next and ln.ahead_run

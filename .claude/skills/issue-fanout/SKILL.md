@@ -248,14 +248,12 @@ either host a PR the pipeline lands stays a draft until its landing. A daniel-se
 server lander's rule holds for a person also stays a draft with no CI, and that person's
 `land.sh` marks it ready at its turn. Any other PR the pipeline does not land is
 marked ready after the review and its fix round, so CI runs once, on the reviewed head.
-A fresh reviewer then reads only the issue text and the diff, and returns findings with
-a severity and a confidence. A `design` finding names code the change added that the repo
-would not miss, and its fix only takes code out
-([ADR-0038](../../../docs/adr/0038-design-is-checked-where-code-is-written.md)). A finding of severity medium or worse, or a test the reviewer
-marks vacuous at any severity, resumes the agent for one fix round when its
-confidence is 0.5 or more, and a second reviewer reads only the fix. A finding of
-severity medium or worse at confidence 0.8 or more that survives the fix round holds the PR:
-the batch ends `needs input:`, naming the finding, and nothing lands it. Otherwise the
+A fresh reviewer then reads only the issue text and the diff. A finding above the fix
+threshold resumes the agent for one fix round, and a finding above the stricter hold
+threshold that survives the round holds the PR: the batch ends `needs input:`, naming the
+finding, and nothing lands it. A finding below both thresholds lands with the PR.
+`docs/claude/sessions/issue-claiming-and-fanout.md` (*The review pipeline's thresholds and
+labels*) has the severity and confidence each threshold needs. Otherwise the
 pipeline lands the draft with `land.sh` itself
 (`scripts/dev/fanout_lib/review/review_ci.py:land_draft`), from a fresh detached checkout of `origin/master` rather than the batch worktree, whose landing code a master change since launch would make stale.
 On daniel-server it does so only when the PR passes the server lander's PR rule
@@ -286,15 +284,6 @@ again. A wait that spends its 35 minutes with no verdict also ends `needs input:
 head's checks are still running, which extends it to 60 minutes. Only this repo's daniel-server batches wait; a daniel-box batch
 reads its run from its landing, and another repo's batch has no wait. The review's counts and costs go on the PR as
 a comment, with only the actionable findings listed and security findings as a count only. The full record goes to `~/.local/state/fanout-review/`.
-Each phase's Claude Code telemetry also carries `session_kind`, `fanout_batch` and
-`fanout_phase` labels in Prometheus (`scripts/dev/fanout_lib/telemetry.py:otel_attributes`),
-so spend per batch and phase is one query across both hosts. A plain batch carries
-`session_kind="fanout-batch"` and `fanout_batch`
-(`scripts/dev/fanout_lib/telemetry.py:batch_attributes`), and a review phase carries
-`session_kind="fanout-review"`.
-Before the review, every batch of this repo runs the PR's new tests with its code changes
-taken out (`scripts/dev/fanout_lib/review/base_check.py`). The reviewer is told which still pass, and
-the PR comment counts them.
 `scripts/dev/fanout_lib/review/review.py` has the phases and the reasons for them. Lint and tests
 stay with the implementer; only the slow model review moves out. The fallback `Agent(...)`
 path below has no review phase.
@@ -460,13 +449,10 @@ review phase and its landing. Relaunch the abandoned batch's exact issues, so th
 with it the branch name, is the same. A GitHub read that fails refuses the batch and releases
 its claims, because a fresh branch would orphan the PR.
 
-**daniel-server is refused as a host until its signing key is registered.** The repo ruleset
-requires a verified commit signature, and `launch` drops a host whose `user.signingkey` is not
-among the account's registered signing keys (`read` prints `signing=ok|unverified|unknown` per
-host). daniel-server's key stays `unverified` until the operator adds it
-(`gh ssh-key add ~/.ssh/id_ed25519.pub --type signing`, needing the `admin:ssh_signing_key`
-scope, or GitHub → Settings → SSH and GPG keys → New signing key); until then every batch lands
-on daniel-box. Nothing in the repo can register the key from inside a session.
+**A host whose signing key is not registered gets no batch.** The repo ruleset requires a
+verified commit signature, so `launch` drops a host whose `user.signingkey` is not among the
+account's registered signing keys. `read` prints `signing=ok|unverified|unknown` per host.
+Registering a key is the operator's step: nothing in a session can do it.
 
 The comparison is against the live account list, read with
 `gh api /users/<login>/ssh_signing_keys` — the public per-user endpoint, because
@@ -481,7 +467,8 @@ that, the server-batch lander on daniel-box runs the same clean over every live 
 `ubuntu`'s at most every 6 hours (`scripts/dev/fanout_lib/clean.py:sweep_runs`). It stops
 running a batch's leg once `scripts/dev/fanout_lib/manifest.py:SWEEP_KEPT_LIMIT` cleans in a
 row kept it with the same line, and `runs`
-lists such a batch as `sweep-stopped`. Read its unlanded commits, then `place abandon` it or
+lists such a batch as `sweep-stopped`. Once its tree is gone and its issues are all closed, the
+sweep records it as removed and the row goes. Read its unlanded commits, then `place abandon` it or
 open a PR for them. A batch `clean` never reaches falls to the weekly worktree sweep, which reads its `fanout-<batch>` lock
 as dead once the unit is inactive and the lock is a day old (`scripts/lib/fanout_lock.py`). It
 removes each worktree once its branch is merged into `origin/master` (or its tip is an ancestor of
@@ -505,11 +492,6 @@ batch's claims; an open PR the agent left still withholds its issues from `next`
 agent already started is not stopped with its unit: it runs in its own `land<pr>-<pid>.scope`
 or `deploy-<pid>.scope`, so a stopped batch never leaves an apply half done.
 `systemctl --user list-units 'land*' 'deploy-*'` lists them.
-
-The local leg — the batch placed on the host you run from — runs its `systemd-run --user` and
-`systemctl --user` under a pinned `XDG_RUNTIME_DIR` / `DBUS_SESSION_BUS_ADDRESS`
-(`transport.local_env`), because an interactive session's shell exports neither and the user
-bus is unreachable without one. No prefix on the command is needed.
 
 **Width is bounded by memory, measured, not by a number here.** Each batch costs one 2 GiB
 reservation (`RESERVATION_BYTES` in `scripts/dev/fanout_lib/placement.py`). Every agent runs

@@ -35,8 +35,7 @@ spec:
       initContainers:
         - name: mods
           image: {{ valheim_k8s_mods_image }}
-          # Always: the image is pushed to a mutable :latest, so a cached one hides a mod bump.
-          imagePullPolicy: Always
+          imagePullPolicy: IfNotPresent
           command:
             - sh
             - -eu

@@ -8,6 +8,7 @@ import subprocess
 import pytest
 
 from _land_fakes import MERGE_SHA, PRIMARY, Fakes, annotations, build_tools
+from deploy_tools.land_lib.outcome import VerdictFile
 from deploy_tools.land_lib.tools import Classifier
 from deploy_tools.promote_lib.wait import WaitResult, WaitVerdict
 
@@ -97,7 +98,7 @@ def test_an_unexpected_exception_still_prints_and_records_a_verdict(tmp_path, ca
 
     expected = "VERDICT: refused (PR #7 — the landing raised ZeroDivisionError: division by zero)"
     assert capsys.readouterr().out.splitlines()[-1] == expected
-    assert verdict_file.read_text() == expected + "\n"
+    assert VerdictFile.parse(verdict_file.read_text()) == VerdictFile(expected)
     assert [(e["pr"], e["rc"], e["line"]) for e in verdict_log.latest()] == [
         ("7", 1, expected)
     ]
@@ -264,8 +265,8 @@ def test_a_failed_read_or_close_ends_the_verdict_line_cc_wait_prints(
     verdict_file = tmp_path / "999.verdict"
     fakes = _sonarr_settled(**failing)
     rc, *_ = land_run(["--verdict-file", str(verdict_file)], fakes)
-    line, *rest = verdict_file.read_text().splitlines()
-    assert rc == 0 and line.startswith("VERDICT: settled (") and not rest
+    line = VerdictFile.parse(verdict_file.read_text()).line
+    assert rc == 0 and line.startswith("VERDICT: settled (") and "\n" not in line
     assert wanted in line
 
 

@@ -73,12 +73,7 @@ def run(tmp_path, overrides=None, rules=(), **env):
     bindir = tmp_path / "bin"
     body = body.replace(CHECK_LIB, str(REAL_CHECK_LIB))
     script = write_exec(tmp_path / "claude-guardrail-audit", body)
-    journal = tmp_path / "journal"
-    fake_bin(
-        bindir,
-        auditctl=AUDITCTL,
-        logger='#!/usr/bin/env bash\nshift 2\nprintf "%s\\n" "$*" >> "$LOGGER_OUT"\n',
-    )
+    fake_bin(bindir, auditctl=AUDITCTL)
     rules_file = tmp_path / "rules"
     rules_file.write_text("".join(f"{r}\n" for r in rules))
     (tmp_path / "textfile").mkdir(exist_ok=True)
@@ -87,7 +82,6 @@ def run(tmp_path, overrides=None, rules=(), **env):
         env={
             **os.environ,
             "PATH": path_with(bindir),
-            "LOGGER_OUT": str(journal),
             "TEXTFILE_DIR": str(tmp_path / "textfile"),
             "AUDIT_RULES": str(rules_file),
             **env,
@@ -100,7 +94,7 @@ def run(tmp_path, overrides=None, rules=(), **env):
         m
         for m in map(
             re.compile(r"status=(up|down) (.*)").fullmatch,
-            journal.read_text().splitlines(),
+            proc.stderr.splitlines(),
         )
         if m
     ][-1:]

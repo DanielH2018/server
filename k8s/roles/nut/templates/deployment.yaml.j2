@@ -26,9 +26,7 @@ spec:
       containers:
         - name: nut
           image: {{ nut_k8s_image }}
-{# Pulls `Always`: the in-cluster registry's tags are mutable, so a node's cached copy can be stale.
-   A Jinja comment, so an edit never changes nut's render. #}
-          imagePullPolicy: Always
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 3493
               # Loopback publish for the HOST's secondary upsmon, which runs the real

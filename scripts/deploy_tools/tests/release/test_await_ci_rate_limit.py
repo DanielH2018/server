@@ -11,6 +11,7 @@ from deploy_tools import await_ci
 from lib import gh_rate_limit
 import pytest
 from ci_verdict import CheckRun
+from github_rest import JsonValue
 
 INTERVAL_S = 20
 RESET = 4_000_000_000
@@ -87,6 +88,16 @@ def test_a_rate_limit_wait_ends_once_the_quota_has_calls_again(rate_limited):
 
     slept = _wait_through(rate_limited, read_quota)
     assert sum(slept) == 2 * gh_rate_limit.RECHECK_S
+
+
+def test_quota_of_returns_the_named_quota():
+    body: JsonValue = {"resources": {"core": {"remaining": 7, "reset": RESET}}}
+    assert await_ci.quota_of(body, "core") == {"remaining": 7, "reset": RESET}
+
+
+def test_quota_of_refuses_a_body_without_resources():
+    with pytest.raises(ValueError, match=r"rate_limit\.resources"):
+        await_ci.quota_of({"message": "x"}, "core")
 
 
 def test_a_rate_limit_403_is_not_read_as_a_pending_verdict(rate_limited):

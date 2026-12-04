@@ -175,9 +175,7 @@ def _reported_success(
     script = write_exec(tmp_path / "producer", text)
     result = run(
         ["bash", str(script)],
-        stub_bin=fake_bin(
-            tmp_path / "bin", systemctl=SYSTEMCTL_STUB, logger="exit 0\n"
-        ),
+        stub_bin=fake_bin(tmp_path / "bin", systemctl=SYSTEMCTL_STUB),
         env={
             "PATH": "/usr/bin:/bin",
             "STUB_WATCHDOG_STATE": state,

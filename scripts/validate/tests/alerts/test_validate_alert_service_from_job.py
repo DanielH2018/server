@@ -186,6 +186,34 @@ def test_a_job_with_a_target_that_sets_no_service_is_flagged(tmp_path, job, expe
     assert "carries no service label" in problems[0], problems
 
 
+@pytest.mark.parametrize(
+    ("config", "expected"),
+    [
+        ([{"job_name": "x"}], {}),
+        ({"scrape_configs": {"job_name": "x"}}, {}),
+        (
+            {"scrape_configs": [{"job_name": "x", "static_configs": "targets"}]},
+            {"x": "has no static targets"},
+        ),
+        (
+            {
+                "scrape_configs": [
+                    {
+                        "job_name": "x",
+                        "static_configs": _LABELLED_TARGETS,
+                        "relabel_configs": {"action": "labelmap"},
+                    }
+                ]
+            },
+            {"x": None},
+        ),
+    ],
+    ids=["document-list", "scrape-configs-mapping", "static-string", "relabel-mapping"],
+)
+def test_a_wrong_shaped_prometheus_yml_reads_without_raising(config, expected):
+    assert alert_conventions.service_jobs(yaml.safe_dump(config)) == expected
+
+
 def test_a_blackbox_style_relabel_that_leaves_service_alone_is_clean(tmp_path):
     """The multi-target rewrite M4's job needs writes only `__param_*`, `instance` and
     `__address__`, and a labeldrop elsewhere leaves `service` and `job` in place."""

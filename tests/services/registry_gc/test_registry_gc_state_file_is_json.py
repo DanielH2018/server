@@ -4,7 +4,7 @@
 error text. An operator reads the file with `jq` after a run, so a message that breaks the JSON
 breaks that read on the run whose message mattered.
 
-`finish()` is sliced out of the RENDERED script and run with `curl`, `logger` and `kuma_push`
+`finish()` is sliced out of the RENDERED script and run with `curl` and `kuma_push`
 stubbed as shell functions. The `curl` stub is load-bearing: `finish()` reads the unit's
 `healthchecks_ping_key` credential whenever it is readable, so a run with the credential and no
 stub would send a real `/fail` ping to the live `registry-gc` dead-man.
@@ -34,7 +34,6 @@ STATE_FILE={shlex.quote(str(state))}
 PUSH_TOKEN=
 STATUS={shlex.quote(status)}
 curl() {{ :; }}
-logger() {{ :; }}
 kuma_push() {{ :; }}
 {FINISH}
 finish
@@ -67,7 +66,6 @@ STATE_FILE={shlex.quote(str(tmp_path / "state.json"))}
 STATUS={shlex.quote(status)}
 MSG=done
 curl() {{ printf '%s\\n' "${{@: -1}}" >> {shlex.quote(str(calls))}; }}
-logger() {{ :; }}
 write_check_textfile() {{ :; }}
 {FINISH}
 finish

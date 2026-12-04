@@ -455,7 +455,7 @@ def _add_manifest_root(parser: argparse.ArgumentParser) -> None:
     )
 
 
-def main(argv: Sequence[str] | None = None, tools: Tools | None = None) -> int:
+def build_parser() -> ArgumentParser:
     summary = (__doc__ or "").partition("\n")[0]
     p = ArgumentParser(prog="fanout.py place", description=summary, allow_abbrev=False)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -567,10 +567,14 @@ def main(argv: Sequence[str] | None = None, tools: Tools | None = None) -> int:
     clean_one_parser.add_argument("branch")
     clean_one_parser.add_argument("--repo", default=SERVER)
     clean_one_parser.set_defaults(fn=clean_mod.cmd_clean_one)
-    args = p.parse_args(argv)
+    return p
+
+
+def main(argv: Sequence[str] | None = None, tools: Tools | None = None) -> int:
+    args = build_parser().parse_args(argv)
     # Checked here, not caught around the call: a mistyped run-id deserves one line, while the same
     # error deeper inside is a real fault and keeps its traceback.
-    if args.cmd in run_parsers:
+    if "run_id" in vars(args):
         if refused := manifest_mod.unreadable(args.run_id, args.manifest_root):
             error(refused)
             return FANOUT_PLACE_BAD_ARGS

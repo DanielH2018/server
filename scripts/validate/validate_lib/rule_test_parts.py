@@ -21,6 +21,7 @@ from pathlib import Path
 import yaml
 
 from lib import prom_duration, yaml_fast
+from lib.json_types import as_list
 
 TESTS_KEY = "tests:\n"
 GROUP_START = "  - "
@@ -106,7 +107,7 @@ def split_rule_test(
     text = source.read_text()
     doc = yaml_fast.safe_load(text)
     groups = doc.get("tests") if isinstance(doc, dict) else None
-    if not isinstance(groups, list):
+    if not isinstance(doc, dict) or not isinstance(groups, list):
         return [(source, [])]
     lines = text.splitlines(keepends=True)
     starts = _group_starts(lines, len(groups))
@@ -126,8 +127,8 @@ def split_rule_test(
         load[part] += sum(costs[i] for i in cluster)
     header = {key: value for key, value in doc.items() if key != "tests"}
     header["rule_files"] = [
-        str((source.parent / rule_file).resolve())
-        for rule_file in doc.get("rule_files") or []
+        str((source.parent / str(rule_file)).resolve())
+        for rule_file in as_list(doc.get("rule_files") or [], "rule_files")
     ]
     stem = source.name.removesuffix(".test.yaml")
     written = []

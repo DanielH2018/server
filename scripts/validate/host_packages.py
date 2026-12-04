@@ -74,6 +74,7 @@ from lib import host_modules
 from lib import yaml_fast
 from lib.cli_help import ArgumentParser
 from lib.git import git
+from lib.json_types import as_object
 from validate.validate_lib import package_roots
 from validate.validate_lib.host_specs import NfpmSpec, load_nfpm
 
@@ -278,7 +279,8 @@ def job_differs(before: str | None, after: str, job: str) -> bool:
     def parsed(text: str | None) -> object:
         if text is None:
             return None
-        return (yaml_fast.safe_load(text) or {}).get("jobs", {}).get(job)
+        workflow = as_object(yaml_fast.safe_load(text) or {}, "document")
+        return as_object(workflow.get("jobs") or {}, "jobs").get(job)
 
     return parsed(before) != parsed(after)
 
@@ -444,7 +446,8 @@ def lint(paths: list[Path]) -> list[str]:
     return problems
 
 
-def main(argv: list[str] | None = None) -> int:
+def build_parser() -> ArgumentParser:
+    """The subcommand parser; the eight subcommands take unrelated arguments."""
     parser = ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
     commands = parser.add_subparsers(dest="command", required=True)
     render_cmd = commands.add_parser(
@@ -491,7 +494,11 @@ def main(argv: list[str] | None = None) -> int:
         "placeholders", help="placeholders of each named package root against its keys"
     )
     placeholder_cmd.add_argument("render", type=Path, metavar="RENDER")
-    args = parser.parse_args(argv)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
 
     if args.command == "render":
         return render(args.tree.resolve(), args.out.resolve())
