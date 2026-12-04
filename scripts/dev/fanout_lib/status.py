@@ -218,7 +218,7 @@ def parse_status(batches: Sequence[Batch], stdout: str) -> list[BatchStatus]:
         # done.
         is_error = bool(result.get("is_error"))
         code_text = props.get("ExecMainStatus", "")
-        code = int(code_text) if code_text.isdigit() else None
+        code = int(code_text) if code_text.isascii() and code_text.isdigit() else None
         ended = _section(body, "ended").strip()
         m = PR_URL.search(final)
         # Either the agent echoed the verdict or the land log holds it; the log keeps a
@@ -274,7 +274,7 @@ def parse_status(batches: Sequence[Batch], stdout: str) -> list[BatchStatus]:
                 permission_denials=len(result.get("permission_denials") or []),
                 terminal_reason=str(result.get("terminal_reason") or ""),
                 unit_result=props.get("Result", ""),
-                ended_at=float(ended) if ended.isdigit() else None,
+                ended_at=float(ended) if ended.isascii() and ended.isdigit() else None,
             )
         )
     return out

@@ -5,7 +5,7 @@ import textwrap
 import pytest
 
 from lib.facts.atoms import Ambiguous, backrefs, hash_atom
-from lib.facts.citations import Citation
+from lib.facts.citations import Citation, parse_citations
 
 
 def _write(repo, rel, text):
@@ -116,6 +116,44 @@ def test_symbol_class_and_missing(tmp_path):
     _write(tmp_path, "m.py", PY)
     assert hash_atom(Citation("symbol", "m.py:Gate", "m.py", "Gate"), tmp_path)
     assert hash_atom(Citation("symbol", "m.py:nope", "m.py", "nope"), tmp_path) is None
+
+
+ENUM_PY = """
+    from enum import StrEnum
+
+
+    class Verdict(StrEnum):
+        UNHEALTHY = "unhealthy"
+        SETTLED = "settled"
+
+
+    def run():
+        pass
+"""
+
+
+def test_symbol_enum_member_resolves_and_hashes_its_value(tmp_path):
+    _write(tmp_path, "m.py", ENUM_PY)
+    (parsed,), _ = parse_citations("`a/m.py:Verdict.UNHEALTHY`")
+    assert (parsed.form, parsed.path, parsed.selector) == (
+        "symbol",
+        "a/m.py",
+        "Verdict.UNHEALTHY",
+    )
+    c = Citation("symbol", "m.py:Verdict.UNHEALTHY", "m.py", "Verdict.UNHEALTHY")
+    h1 = hash_atom(c, tmp_path)
+    assert h1 is not None
+    _write(tmp_path, "m.py", ENUM_PY.replace('"unhealthy"', '"sick"'))
+    assert h1 != hash_atom(c, tmp_path)
+
+
+@pytest.mark.parametrize(
+    "selector", ["Verdict.BLOCKED", "Nope.UNHEALTHY", "run.UNHEALTHY"]
+)
+def test_symbol_member_with_a_missing_member_or_class_is_none(tmp_path, selector):
+    _write(tmp_path, "m.py", ENUM_PY)
+    c = Citation("symbol", f"m.py:{selector}", "m.py", selector)
+    assert hash_atom(c, tmp_path) is None
 
 
 def test_symbol_bound_by_tuple_unpacking_resolves_to_the_statement(tmp_path):

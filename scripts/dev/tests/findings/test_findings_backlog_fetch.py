@@ -13,11 +13,8 @@ distinction under test here, so these tests answer gh themselves.
 
 from _findings_fakes import make_issue
 from dev.findings_lib.boundaries import FindingsTools
-from dev.findings_lib.gh_calls import (
-    SETTLED_LABELS,
-    load_backlog_issues,
-)
-from dev.findings_lib.issue_model import NO_REOPEN
+from dev.findings_lib.gh_calls import load_backlog_issues
+from dev.findings_lib.issue_model import SETTLED_LABELS
 from lib.json_types import JsonValue
 
 
@@ -69,12 +66,3 @@ def test_an_issue_carrying_both_settled_labels_comes_back_once():
     both = make_issue(7, state="CLOSED", labels=SETTLED_LABELS)
     tools, _ = _tools(lambda argv: [] if _query(argv)[0] == "open" else [both])
     assert [i.number for i in load_backlog_issues(tools)] == [7]
-
-
-def test_the_settled_labels_are_the_pair_that_refuses_a_reopen():
-    """Non-vacuity: the fetch and `open`'s do-not-re-file rule read the same two labels.
-
-    A third not-planned outcome added to `NO_REOPEN` alone would render in the settled table
-    for anyone who fetched the whole register, and silently vanish from this one.
-    """
-    assert set(SETTLED_LABELS) == set(NO_REOPEN)

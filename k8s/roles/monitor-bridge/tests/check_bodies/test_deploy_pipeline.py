@@ -90,7 +90,9 @@ def test_a_green_run_prod_lacks_sets_the_age_from_when_it_went_green(piped):
         green_run(PROD, 10800, 10600),
     ]
     src = github(runs=runs, compare="behind")
-    assert gauges(piped, src)["homelab_deploy_unpromoted_age_seconds"] == 8800
+    found = gauges(piped, src)
+    assert found["homelab_deploy_unpromoted_age_seconds"] == 8800
+    assert found["homelab_deploy_read_timestamp_seconds"] == NOW
     assert "/compare/%s...%s" % (OLDER, PROD) in src.queries("get_json_cached")[-1]
 
 
@@ -119,6 +121,7 @@ def test_a_failed_read_drops_only_the_gauges_it_feeds(piped):
         "homelab_deploy_hold_active",
         "homelab_deploy_hold_age_seconds",
         "homelab_deploy_prod_digest_match",
+        "homelab_deploy_read_timestamp_seconds",
         "homelab_deploy_reboot_window_active",
     }
     assert [p for p in problems if p.startswith("unpromoted: ")]
@@ -230,7 +233,7 @@ def test_the_etag_cache_keeps_only_the_most_recently_read_urls():
     assert list(cache) == urls[1:]
 
 
-def test_the_endpoint_serves_the_five_gauges_and_nothing_else(piped):
+def test_the_endpoint_serves_the_six_gauges_and_nothing_else(piped):
     # fact: k8s/roles/monitor-bridge/CLAUDE.md#The two exporters
     exposition = deploy_pipeline.Exposition()
     found, _ = deploy_pipeline.collect(piped, github(), NOW)
@@ -252,6 +255,7 @@ def test_the_endpoint_serves_the_five_gauges_and_nothing_else(piped):
         "homelab_deploy_hold_active",
         "homelab_deploy_hold_age_seconds",
         "homelab_deploy_prod_digest_match",
+        "homelab_deploy_read_timestamp_seconds",
         "homelab_deploy_reboot_window_active",
         "homelab_deploy_unpromoted_age_seconds",
     ]
