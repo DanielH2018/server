@@ -86,7 +86,7 @@ def test_the_selector_roster_covers_the_known_selectors(cfg):
 
 
 def test_loki_selectors_use_real_stream_labels(cfg):
-    # fact: k8s/roles/monitor-bridge/CLAUDE.md#Traps
+    # fact: k8s/roles/monitor-bridge/CLAUDE.md#The Alloy k8s pod streams have no `app` label, so a fail-open arm reads a wrong selector as health
     for name in _logql_selector_names(cfg):
         selector = getattr(cfg, name)
         unknown = _selector_labels(selector) - LOKI_STREAM_LABELS

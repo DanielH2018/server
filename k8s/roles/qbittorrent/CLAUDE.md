@@ -19,22 +19,24 @@ finding and why the prefs plane is shaped this way.
   (media-local))
 <!-- /generated_from -->
 
-- **What "state coupled outside the volume" means:** a snapshot revert of `qbittorrent-config`
-  cannot undo what the tracker and the `/data/torrents` tree already saw. `media-data` is the
-  shared claim — mounted here, owned elsewhere.
-- **Flux applies it.** Its `containers_list` entry is
-  in `k8s/services.yml`, so nothing applies it by hand. A merged change
-  reaches the cluster when `promote` publishes and verifies the next bundle. `k8s_autodeploy: false`
-  still stops Renovate's
-  automerge of a pin bump.
-- **The Mullvad account reaches the pod through a SOPS manifest.** `mullvad_account` is all
-  digits, which no Flux placeholder can carry as a string, so `render_sops_manifests` ships
-  `mullvad-account-secret.yaml` as a SOPS-encrypted copy, and the `qbittorrent`
-  Kustomization renders `decryption`.
+## Don't debug a login by retrying it: five failed logins lock the client out
 
-## Traps
+qBittorrent 5.2.3 answers a successful `POST /api/v2/auth/login` with **HTTP 204 and an empty
+body**, where older builds answered `200 "Ok."` — so a client checking for that string rejects a
+login that succeeded. Check for the `QBT_SID` cookie instead, as
+`k8s/roles/qbittorrent/files/qbittorrent_job.py:SESSION_COOKIE` does; a bad password sets none.
+`web_ui_max_auth_fail_count` is 5, so don't debug a login by retrying it.
 
-### A VPN kill-switch outlives the container it fenced
+## Read live state with `probe.py qbit`, which sends a bearer key and never logs in
+
+To read torrents, preferences or transfer state, run `probe.py qbit <api-path>`, for example
+`probe.py qbit 'torrents/info?category=lidarr' --json` or `probe.py qbit app/preferences`. It sends
+SOPS `qbittorrent_api_key` as a bearer header and never logs in, so it cannot trip the lockout
+(`scripts/diagnostics/probe_lib/qbit.py`). The key has full WebUI rights. The probe sends only GET,
+which qBittorrent 5 refuses for any endpoint that changes state. Only one key exists at a
+time, so regenerating it in the WebUI breaks the probe until SOPS holds the new one.
+
+## A VPN kill-switch outlives the container it fenced
 
 The mod's iptables rules live in the **pod's** network namespace, which survives a container
 restart, and the sidecar's own mod fetch and Mullvad API call route through the dead `wg0` they
@@ -45,7 +47,7 @@ human
 (`tests/services/media/test_qbittorrent_sidecar_resets_the_netns.py::test_the_sidecar_runs_the_reset_before_init_and_keeps_init_as_pid_1`),
 and `delete pod` is the escape hatch if that reset is ever removed.
 
-## The sidecar resets the netns on every start
+## The sidecar resets the netns on every start: the gate goes up before the tunnel comes down
 
 `files/netns-reset.sh` is the wireguard container's entrypoint wrapper, mounted from the
 `qbittorrent-netns-reset` ConfigMap and running before the image's s6 init. It clears the wg0 link,
@@ -71,6 +73,21 @@ the pod's default route.
   `tests/services/network/test_netns_reset_restores_resolv_conf.py` holds it.
 - **The reset does not fetch the mod or bring the tunnel up.** A start whose API call still fails
   restarts every ~5 minutes on the startup probe, gate holding.
+
+## How the role deploys: Flux applies it, and the Mullvad account arrives as a SOPS manifest
+
+- **What "state coupled outside the volume" means:** a snapshot revert of `qbittorrent-config`
+  cannot undo what the tracker and the `/data/torrents` tree already saw. `media-data` is the
+  shared claim — mounted here, owned elsewhere.
+- **Flux applies it.** Its `containers_list` entry is
+  in `k8s/services.yml`, so nothing applies it by hand. A merged change
+  reaches the cluster when `promote` publishes and verifies the next bundle. `k8s_autodeploy: false`
+  still stops Renovate's
+  automerge of a pin bump.
+- **The Mullvad account reaches the pod through a SOPS manifest.** `mullvad_account` is all
+  digits, which no Flux placeholder can carry as a string, so `render_sops_manifests` ships
+  `mullvad-account-secret.yaml` as a SOPS-encrypted copy, and the `qbittorrent`
+  Kustomization renders `decryption`.
 
 ## The modcache, and the lock file it can leave behind
 
@@ -151,23 +168,6 @@ the docs page has why.
   an overlap is harmless.
 - **No daniel-box cron runs it.** `homelab-reconcile` removed the old cron and its script from
   daniel-box.
-
-### The login trap
-
-qBittorrent 5.2.3 answers a successful `POST /api/v2/auth/login` with **HTTP 204 and an empty
-body**, where older builds answered `200 "Ok."` — so a client checking for that string rejects a
-login that succeeded. Check for the `QBT_SID` cookie instead, as
-`k8s/roles/qbittorrent/files/qbittorrent_job.py:SESSION_COOKIE` does; a bad password sets none.
-`web_ui_max_auth_fail_count` is 5, so don't debug a login by retrying it.
-
-### Reading live state: `probe.py qbit`
-
-To read torrents, preferences or transfer state, run `probe.py qbit <api-path>`, for example
-`probe.py qbit 'torrents/info?category=lidarr' --json` or `probe.py qbit app/preferences`. It sends
-SOPS `qbittorrent_api_key` as a bearer header and never logs in, so it cannot trip the lockout
-(`scripts/diagnostics/probe_lib/qbit.py`). The key has full WebUI rights. The probe sends only GET,
-which qBittorrent 5 refuses for any endpoint that changes state. Only one key exists at a
-time, so regenerating it in the WebUI breaks the probe until SOPS holds the new one.
 
 ## The Flux Jobs in `templates/verify/`
 

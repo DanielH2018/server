@@ -97,7 +97,7 @@ def test_a_crd_schema_is_keyed_by_group_lowercased_kind_and_version(tmp_path):
 
 
 def test_every_vendored_crd_schema_matches_its_manifest():
-    # fact: k8s/roles/flux/CLAUDE.md#The vendored install
+    # fact: k8s/roles/flux/CLAUDE.md#`files/gotk-components.yaml` is generated, never hand-edited: regenerate it to bump Flux
     # fact: k8s/roles/traefik-crds/CLAUDE.md#At a glance
     served = served_crd_schemas(crd_manifests())
     stale = [

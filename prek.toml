@@ -316,6 +316,7 @@ files = '''(?x)^(
   | k8s/services\.yml
   | docs/claude/claude-tooling\.md
   | docs/deploy/deploying\.md
+  | docs/services/media/configarr-anime-profile\.md
   | hosts/components/claude-code/CLAUDE\.md
   | hosts/components/claude-code/defaults/main\.yml
   | hosts/components/claude-code/templates/claude-triage-pins\.j2

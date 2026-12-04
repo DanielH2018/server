@@ -1,0 +1,30 @@
+# configarr record — the Anime local custom formats and the cutoff
+
+Working-out moved off `k8s/roles/configarr/CLAUDE.md`, which a session reads on every touch of
+the role. The role doc keeps the rules. This page keeps the table of the four local custom
+formats (CFs) Configarr manages in Sonarr's `Anime` profile, and why `cutoffFormatScore` stays
+at 400.
+
+## The four local custom formats
+
+| Local CF | Match | Score in Anime | Effect |
+|---|---|---|---|
+| `Fake/Mislabeled Remux Groups` | release group `^(NTRX)$` | **-10000** | rejected (profile `minFormatScore=0`) |
+| `Trusted Anime Groups` | `^(TTGA)$`, `^(LostYears)$` | **+200** | preferred on upgrade |
+| `Anime English-Sub Groups` | `^(SubsPlease\|Erai-raws\|ASW\|EMBER\|ToonsHub)$` | **+300** | prefer releases that ship English soft subtitles |
+| `Anime Multi-Sub / Dual-Audio (title)` | release title `Multi-Sub`/`Dual-Audio` | **+100** | milder English-sub preference by title tag |
+
+## Why `cutoffFormatScore` is 400
+
+**`cutoffFormatScore` is 400, set in Sonarr's DB — NOT Configarr (2026-07-17).** A raw grab
+loses the +300/+100 English-sub bonus, so it scores in the low hundreds, stays under the
+cutoff and keeps upgrading until Sonarr finds a subbed release. **Only the +300
+`Anime English-Sub Groups` path is guaranteed to clear 400** — a listed-group sub lands ≥400,
+and a release that trips only the milder +100 title CF scores ~105 and stays *permanently*
+upgrade-eligible. That is intended: the cutoff stays 400 so such an episode keeps searching.
+The accepted cost (2026-07-18 review) is ongoing RSS/search churn for it plus a hard delete
+on each upgrade — Sonarr's recycle bin is off, so an upgrade has no undo. The live CF
+definitions stay in Sonarr's DB (on its Longhorn PVC, backed up to B2).
+`k8s/roles/configarr/files/baseline/anime-profile.json` is a read-only snapshot of the Anime
+profile and its CF scores, and `anime-cf-scores.json` beside it lists the 52 non-zero scores
+— this repo's only git record of them, documentation rather than something applied.

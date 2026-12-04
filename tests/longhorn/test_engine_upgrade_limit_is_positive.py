@@ -57,7 +57,7 @@ def test_the_real_render_is_clean() -> None:
 
 
 def test_a_zero_limit_is_flagged() -> None:
-    # fact: k8s/roles/longhorn/CLAUDE.md#At a glance
+    # fact: k8s/roles/longhorn/CLAUDE.md#Editing: a bump is the upgrade, a Setting edit is live, and a removed object stays until the operator deletes it
     assert _limit_offences([_setting("longhorn", "0")]) != []
 
 

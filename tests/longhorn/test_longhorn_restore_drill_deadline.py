@@ -54,7 +54,7 @@ def test_the_deadline_clears_the_restore_timeout_plus_the_probe_bound() -> None:
 
 def test_the_pass_line_reports_the_probe_time_the_bound_limits(tmp_path: Path) -> None:
     """The log is where an operator reads the probe's headroom under its bound."""
-    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#What the drill is and what it writes (the autonomous-role contract)
+    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#Required evidence is the pod log; the runner image is BusyBox
     run = harness(tmp_path, ["some-config"])
     proc = run(restore="pass")
     assert proc.returncode == 0, proc.stderr

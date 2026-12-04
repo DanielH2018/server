@@ -16,6 +16,84 @@ verbatim-prompts store this role's LAN route
 - **Claim:** `loki-homelab-data` (no backup (StorageClass longhorn-nobackup))
 <!-- /generated_from -->
 
+## A new rule file joins `loki_homelab_rule_groups` in the same commit, and every rules edit restarts Loki
+
+Loki's ruler evaluates the LogQL rules in `k8s/roles/loki-homelab/files/rules/` and sends each
+firing alert to Alertmanager in the observability namespace, on its Service at port 9093
+(`k8s/roles/loki-homelab/templates/configmap.yaml.j2`).
+
+- **A new rule file joins the list in the same commit.** The template names each file rather
+  than globbing, so a file the list omits never reaches the ruler. The `validate-alert-rules`
+  hook fails when the files, the list and the rendered keys disagree
+  (`scripts/validate/tests/alerts/test_validate_alert_rules.py::test_a_loki_rule_file_the_list_does_not_name_is_flagged`),
+  and it parses every expression with `lokitool`
+  (`scripts/validate/tests/alerts/test_validate_alert_rules.py::test_a_lokitool_rejection_of_a_loki_rule_file_is_flagged`).
+- **Every rules edit restarts Loki.** The Loki Deployment mounts the rules ConfigMap
+  (`k8s/roles/loki-homelab/templates/deployment.yaml.j2`), so the
+  renderer's restart checksum moves and the `Recreate` pod rolls, which restarts the ruler.
+  Alloy does not mount it and does not roll. When a config edit rolls Alloy, it resumes from
+  its positions file, so a restart costs an ingestion pause, not lost lines.
+- **The ruler's alerts never reach Prometheus.** It writes `ALERTS` only to a remote-write
+  target, and Prometheus runs without a remote-write receiver. So `probe.py health
+  loki-homelab` cannot see a log rule's alert; read the ruler's own `loki_prometheus_*`
+  metrics instead.
+- **The group interval sets the query load.** `homelab-logs` evaluates every 5m
+  (`k8s/roles/loki-homelab/files/rules/homelab-logs.yaml`), the
+  monitor-bridge `INTERVAL`, rather than Loki's 1m default. Each evaluation is a range query
+  on this Loki.
+- **The tenant directory is a ConfigMap mount.** `templates/rules-configmap.yaml.j2` renders
+  the `loki-homelab-rules` ConfigMap, one key per group in `loki_homelab_rule_groups`
+  (`k8s/roles/loki-homelab/defaults/main.yml:loki_homelab_rule_groups`). The
+  Deployment mounts it at `/etc/loki-rules/fake`, because `fake` is the tenant Loki uses when
+  `auth_enabled` is false. The ruler's scratch copy, `rule_path`, sits on the claim.
+
+## A LogQL selector in Alloy is a double-quoted string, never a backtick one
+
+Alloy's match-stage
+parser rejects a backtick string that Loki accepts, and that crash-looped the DaemonSet on
+2026-10-29. The `validate-alert-rules` hook boots the pinned Alloy on the rendered config
+(`scripts/validate/alert_rules.py:run_alloy_load`), because `alloy validate` never builds
+the stages and so accepts the bad selector.
+
+## The `job` label values are not this role's to choose; `loki_streams` renders them
+
+They render from `loki_streams` in
+`estate/vars.yml`, shared with the Pi's Alloy and with every selector that reads them
+(#3740). `tests/services/scraping/test_loki_stream_labels.py` fails when an emitted value
+and the consumers' values drift apart.
+
+## A `stage.replace` redacts the capture group only, and each stage is prospective
+
+Each `stage.replace` stage redacts credentials on the way in and substitutes the
+capture group only, so the rest of the record survives. The credential patterns it covers are
+in `docs/monitoring/observability/loki-homelab-pipelines.md`, with the tests that run them.
+Each stage is prospective: a record shipped before it still carries
+the value for the 744h retention window, and `kubectl logs` still shows it, because Alloy
+reads the pod's log file and never rewrites it.
+
+## The host stage only extracts the `program` label and adds no stage, so the line stays untouched
+
+The
+`loki.process "host"` stage extracts the rsyslog tag from syslog and authlog lines (#6163).
+It runs only `stage.regex` and `stage.labels`, because the host rules' line filters and the `event=`
+logfmt queries read the raw rsyslog line. `tests/k8s/alloy/test_alloy_labels_host_program.py` fails on a missing
+label or an added stage.
+
+## Pod lines carry a `level` structured-metadata field, never a label
+
+The last stages of
+`loki.process "pods"` file the line's own level token as `debug`, `info`, `warn`,
+`error` or `fatal`. A line with no token carries no field.
+`tests/k8s/alloy/test_alloy_tags_pod_log_level.py` runs the rendered stages over real line shapes.
+
+## The renderer's restart checksum rolls each workload when a ConfigMap it mounts changes
+
+The Loki Deployment mounts `loki-homelab-config` and `loki-homelab-rules`. The Alloy
+DaemonSet mounts `loki-homelab-config` only, so a config edit rolls both and a rules edit
+rolls Loki alone.
+
+## What the role persists, who reads it, and how Flux rolls it
+
 - **A separate `ingressroute-push` router**
   (`k8s/roles/loki-homelab/templates/ingressroute-push.yaml.j2`) is daniel-pi's push-only door.
 - **Persists:** `loki-homelab-data` (`longhorn-nobackup`, 5Gi) — logs, `744h` retention (`168h` for `{job="k8s-audit"}`, #8591); treated
@@ -49,141 +127,10 @@ verbatim-prompts store this role's LAN route
   promotion. Deleting the Kustomization deletes them too, because the tag takes the default
   deletion policy (`scripts/renderer/renderer_lib/bundle.py:DELETING_SUFFIXES`).
 
-## Notable
+## The pipelines that drop, label or ship a stream are catalogued on a docs page
 
-- **The renderer's restart checksum rolls each workload when a ConfigMap it mounts changes.**
-  The Loki Deployment mounts `loki-homelab-config` and `loki-homelab-rules`. The Alloy
-  DaemonSet mounts `loki-homelab-config` only, so a config edit rolls both and a rules edit
-  rolls Loki alone.
-
-- Alloy replaced Promtail on 2026-09-02 (Promtail reached end of life 2026-03-02).
-
-- **The `job` label values are not this role's to choose.** They render from `loki_streams` in
-  `estate/vars.yml`, shared with the Pi's Alloy and with every selector that reads them
-  (#3740). `tests/services/scraping/test_loki_stream_labels.py` fails when an emitted value
-  and the consumers' values drift apart.
-
-- **`stage.replace` stages redact credentials on the way in.** Each substitutes the
-  capture group only, so the rest of the record survives:
-  - Home Assistant's cast `refresh_token`, which a failed cast logs (issue #3015) unless HA's
-    own `logger.filters` drops the record first, so this stage is the backstop.
-  - Prowlarr's `apikey=` in the *arr Torznab error URLs (#6276).
-  - The token half of any Discord webhook URL, which Flux's notification-controller logs when
-    a post fails. This stage is unscoped, because other workloads hold Discord webhook URLs
-    too.
-  - Home Assistant's `/api/webhook/<id>` in Traefik's access lines. A mobile_app
-    registration's id authenticates the companion app.
-  - PeaNUT's `AUTH_SECRET`. PeaNUT prints it at every start, whether it generated the secret
-    or read it from the environment, so setting the env var does not stop the line.
-  - Credential-bearing query parameters in the `access-log-rotate` container's Traefik lines:
-    `api_key` and `apikey` in any letter case, `access_token`, `token` and `code`, plus the
-    Subsonic `u`, `t`, `s` and `p` under `/rest/` only, because `p=` is pagination elsewhere.
-    The parameter name stays, so a count by name still works.
-
-  `tests/k8s/alloy/_alloy_pods_pipeline.py` runs the rendered stages over a line, scoped as
-  Alloy scopes them, and the `test_alloy_redacts_*` files under `tests/k8s/` fail on
-  either half. `scripts/diagnostics/probe_lib/core.py:redact_log_secrets` carries the same
-  patterns for output.
-  `tests/k8s/alloy/test_alloy_redacts_access_log_query_credentials.py` also fails when the
-  access-log stages and `redact_log_secrets` redact different names. Each stage is prospective: a record shipped before it still carries
-  the value for the 744h retention window, and `kubectl logs` still shows it, because Alloy
-  reads the pod's log file and never rewrites it.
-
-- **Pod lines carry a `level` structured-metadata field, never a label.** The last stages of
-  `loki.process "pods"` read the line's own level token in logfmt, logrus, JSON, loguru, ANSI,
-  bracketed, timestamp-prefixed and klog shapes. They file it as `debug`, `info`, `warn`,
-  `error` or `fatal`, so `{namespace="homelab"} | level="error"` filters every format at once.
-  A line with no token carries no field. Loki's own `detected_level` guesses from bare words,
-  and filed a `[WRN] ... error receiving data` line as an error.
-  `tests/k8s/alloy/test_alloy_tags_pod_log_level.py` runs the rendered stages over real line shapes.
-
-- **The access-log drop keeps a person's 302 and drops a pod's.** blackbox-exporter's
-  `http_sso_302` module probes every SSO-gated name from the pod CIDR, and those probes were
-  about 35,000 of 37,000 302s a day. The drop counts as `traefik_pod_probe_302` in
-  `loki_process_dropped_lines_total`. `tests/services/traefik/test_traefik_access_log_drop.py` holds
-  both halves.
-
-- **The Flux controllers' and the CrowdSec LAPI's routine info lines are dropped here**
-  (#8988), because a level flag on either app would also hide lines worth keeping. Flux at
-  `--log-level=error` loses its warnings. CrowdSec logs a ban and a `WAF block:` at info, so a
-  global warn level hides them. Each drop names one success shape; Flux's applies that changed
-  an object, its dispatched failure events and CrowdSec's non-2xx LAPI calls still ship.
-  `tests/k8s/alloy/test_alloy_drops_routine_success_lines.py` holds each shape both ways, through
-  `dropped_by` in `tests/k8s/alloy/_alloy_pods_pipeline.py`. blackbox-exporter, exportarr and
-  karakeep run at warn in their own config instead. The Pi's Alloy drops docker-proxy's 2xx
-  request lines and keeps its 403s and 503s
-  (`hosts/lib/tests/pi_compose/test_pi_compose_alloy.py::test_a_proxy_denial_or_dead_socket_line_still_ships`).
-
-- **Host lines carry a `program` label, and the line itself is untouched.** The
-  `loki.process "host"` stage extracts the rsyslog tag from syslog and authlog lines (#6163).
-  `HostLogErrors` counts syslog's fatal-pattern lines per machine and program over 6h, and
-  `HostOutOfMemoryKill` pages on the first host-wide OOM kill, on daniel-pi too through its
-  journal.log arm.
-  `HostFilesystemRemountedReadOnly` pages on the first ext4 read-only remount, over a 1h range
-  that outlasts the weekly reboot's mute. It catches a remount that clears while the node
-  hosting Prometheus boots, before any scrape. A remount that persists is
-  `KubeletCSIMountReadOnly`'s, since this rule stores nothing when loki-homelab's own claim is
-  the read-only one. The stage runs
-  only `stage.regex` and `stage.labels`, because those rules' line filters and the `event=`
-  logfmt queries read the raw rsyslog line. `tests/k8s/alloy/test_alloy_labels_host_program.py` fails on a missing
-  label or an added stage. A `uv run` cron logs under the tag `uv`, so the line names the script.
-
-- **k3s's own log ships warnings and worse only, as `{job="k3s"}` on each node** (#6177).
-  `/var/log/k3s.log` is kept out of the journal and syslog on purpose, and Alloy tails the file
-  directly. The `loki.process "k3s"` stage drops every line without a warn, error or fatal
-  level, and it drops kube-router's per-sync IPv6 ipBlock warning by name. That warning was
-  95% of the remaining volume. An empty stream on a quiet day is the filter working, so nothing
-  watches this stream for freshness. No rule reads it: kubelet's `Failed to start node shutdown
-  manager` line is the diagnosis a reader looks up, and the alert reads the lock itself
-  (`hosts/components/k3s-server/files/kubelet-shutdown-lock-check.sh`), because kubelet logs
-  nothing on success. `tests/k8s/alloy/test_alloy_ships_k3s_log.py` runs the
-  filter over real line shapes and holds the path to the `k3s_log_file` both k3s host components
-  carry.
-  **A selector is a double-quoted LogQL string, never a backtick one.** Alloy's match-stage
-  parser rejects a backtick string that Loki accepts, and that crash-looped the DaemonSet on
-  2026-10-29. The `validate-alert-rules` hook boots the pinned Alloy on the rendered config
-  (`scripts/validate/alert_rules.py:run_alloy_load`), because `alloy validate` never builds
-  the stages and so accepts the bad selector.
-
-- **auditd's log ships as `{job="audit"}` on each node** (server#8250). It carries the
-  records of the Claude Code guardrail watches that `claude-guardrail-audit` loads, under the
-  keys `claude-guardrail` and `claude-memory`. The `loki.process "host_audit"` stage drops the
-  kernel's BPF, netfilter and systemd-service records and their unkeyed SYSCALL lines, which
-  were about 15000 of 27000 lines in 10 hours on daniel-box. One event spans several lines that
-  share `msg=audit(<time>:<serial>)`, so find the key on the SYSCALL line, then read the PATH
-  line with the same serial. `tests/k8s/alloy/test_alloy_ships_audit_log.py` runs the drops
-  over real line shapes.
-
-## Ruler
-
-Loki's ruler evaluates the LogQL rules in `k8s/roles/loki-homelab/files/rules/` and sends each
-firing alert to Alertmanager in the observability namespace, on its Service at port 9093
-(`k8s/roles/loki-homelab/templates/configmap.yaml.j2`).
-
-- **The tenant directory is a ConfigMap mount.** `templates/rules-configmap.yaml.j2` renders
-  the `loki-homelab-rules` ConfigMap, one key per group in `loki_homelab_rule_groups`
-  (`k8s/roles/loki-homelab/defaults/main.yml:loki_homelab_rule_groups`). The
-  Deployment mounts it at `/etc/loki-rules/fake`, because `fake` is the tenant Loki uses when
-  `auth_enabled` is false. The ruler's scratch copy, `rule_path`, sits on the claim.
-- **A new rule file joins the list in the same commit.** The template names each file rather
-  than globbing, so a file the list omits never reaches the ruler. The `validate-alert-rules`
-  hook fails when the files, the list and the rendered keys disagree
-  (`scripts/validate/tests/alerts/test_validate_alert_rules.py::test_a_loki_rule_file_the_list_does_not_name_is_flagged`),
-  and it parses every expression with `lokitool`
-  (`scripts/validate/tests/alerts/test_validate_alert_rules.py::test_a_lokitool_rejection_of_a_loki_rule_file_is_flagged`).
-- **The group interval sets the query load.** `homelab-logs` evaluates every 5m
-  (`k8s/roles/loki-homelab/files/rules/homelab-logs.yaml`), the
-  monitor-bridge `INTERVAL`, rather than Loki's 1m default. Each evaluation is a range query
-  on this Loki.
-- **Every rules edit restarts Loki.** The Loki Deployment mounts the rules ConfigMap
-  (`k8s/roles/loki-homelab/templates/deployment.yaml.j2`), so the
-  renderer's restart checksum moves and the `Recreate` pod rolls, which restarts the ruler.
-  Alloy does not mount it and does not roll. When a config edit rolls Alloy, it resumes from
-  its positions file, so a restart costs an ingestion pause, not lost lines.
-- **The ruler's alerts never reach Prometheus.** It writes `ALERTS` only to a remote-write
-  target, and Prometheus runs without a remote-write receiver. So `probe.py health
-  loki-homelab` cannot see a log rule's alert; read the ruler's own `loki_prometheus_*`
-  metrics instead.
+`docs/monitoring/observability/loki-homelab-pipelines.md` lists the access-log, Flux, CrowdSec, k3s and auditd
+stages, with the measurement behind each.
 
 ## A departed pod's logs survive it — an empty result is usually the query
 
