@@ -38,11 +38,10 @@ MEMBERS = frozenset(
         ("authelia", "authelia-redis"),
     }
 )
-# scrutiny and janitorr mount their Secret as a volume; pihole-exporter's tag renders no Secret.
+# scrutiny mounts its Secret as a volume; pihole-exporter's tag renders no Secret.
 NOT_MEMBERS = frozenset(
     {
         ("scrutiny", "scrutiny-influxdb"),
-        ("janitorr", "janitorr"),
         ("pihole-exporter", "pihole-exporter"),
     }
 )

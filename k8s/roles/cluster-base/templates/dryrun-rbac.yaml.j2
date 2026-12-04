@@ -6,11 +6,11 @@
   RBAC grants `create` and `patch` on the resources the render emits, because a server-side
   apply is a PATCH that creates a missing object. The admission policy below makes every one of
   those a dry run: it matches every request this ServiceAccount makes and denies each whose
-  `request.dryRun` is false. RBAC grants no `get`, `list`, `delete`, subresource, Secret, RBAC or
-  admissionregistration object. A server-side dry run returns the merged live object, so a Secret
-  would come back with its live keys; the policy refuses Secrets for that reason even in a dry run.
-  A ValidatingAdmissionPolicy never sees a write to a policy or its binding, which is why RBAC
-  grants none.
+  `request.dryRun` is false. RBAC grants no `get`, `list`, `delete`, subresource, Secret or RBAC
+  object, and on admissionregistration only `create` on a ValidatingAdmissionPolicy, which the
+  DECIDED marker on that rule bounds. A server-side dry run returns the merged live object, so a
+  Secret would come back with its live keys; the policy refuses Secrets for that reason even in a
+  dry run. A ValidatingAdmissionPolicy never sees a write to a policy or its binding.
 
   failurePolicy Fail makes an evaluation error a refusal. Deleting the token Secret only rotates
   the token, because Flux re-applies it. To retire the identity, revert this template, then delete
@@ -42,6 +42,21 @@ rules:
     resources: {{ resources | to_json }}
     verbs: ["create", "patch"]
 {% endfor %}
+{#
+  DECIDED: the identity may `create` a ValidatingAdmissionPolicy, and nothing more on
+  admissionregistration (operator ruling on #11393, 2026-12-04). `cluster_dry_run.py` sends each
+  policy with `kubectl create --dry-run=server`, so the API server compiles its CEL before a
+  merge. The policy below does not guard this grant: the API server exempts writes to admission
+  policies and bindings from every API-defined policy (`isExcludedFromAPIHooks` in
+  k8s.io/apiserver `policy/generic/plugin.go`), so a create without `--dry-run` succeeds. The
+  grant stays safe because a policy enforces nothing without a binding, the identity can create,
+  change or delete no binding, and a create cannot change or remove a live policy. The residual
+  risk: a created policy stays live until the operator deletes it, and one created under the
+  name of a binding whose policy is gone, or of a policy a later render adds, takes effect.
+#}
+  - apiGroups: ["admissionregistration.k8s.io"]
+    resources: ["validatingadmissionpolicies"]
+    verbs: ["create"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding

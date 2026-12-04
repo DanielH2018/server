@@ -71,6 +71,26 @@ def test_a_stand_reads_every_other_fresh_waiting_place_with_its_ticket(
     assert _waiting(the_line) == [f"10 {HEAD} 0", f"7 {HEAD} 5", f"9 {MOVED} 3"]
 
 
+def test_a_stand_reads_the_conflict_a_place_recorded_for_its_own_head_until_it_leaves(
+    the_line, tmp_path
+):
+    tip = "c" * 40
+    the_line("join", "9", MOVED, "3")
+    the_line("join", "8", HEAD, "4")
+    the_line("conflict", "9", MOVED, tip)
+    # A record for a head the place no longer names stands for nothing.
+    the_line("conflict", "8", MOVED, tip)
+    _, others = line.Place(the_line, "7", print).stand(HEAD)
+    assert {(p.pr, p.ticket, p.conflicts_on) for p in others} == {
+        ("9", 3, tip),
+        ("8", 4, ""),
+    }
+    the_line("leave", "9")
+    the_line("join", "9", MOVED, "3")
+    assert "9 3" in the_line("stand", "7", HEAD, "5").splitlines()
+    assert not (tmp_path / "line" / f"9.{os.getuid()}.conflict").exists()
+
+
 def test_an_answer_keeps_a_places_ticket_and_an_older_landings_format(
     the_line, tmp_path
 ):

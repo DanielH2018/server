@@ -8,6 +8,7 @@ red halves are stripped on revision 1 only.
 Run: uv run pytest scripts/renderer/tests/flux_jobs/test_deletion_drill.py
 """
 
+import json
 import re
 
 import pytest
@@ -122,6 +123,15 @@ def test_the_production_root_is_the_roles_root():
     root = drill.production_root()
     assert root["spec"]["path"] == "./flux"
     assert root["spec"]["sourceRef"]["name"] == "homelab"
+
+
+def test_the_drills_zot_serves_the_roles_config_with_anonymous_reads_and_one_writer():
+    config = json.loads(drill.zot_config())
+    (repos,) = config["http"]["accessControl"]["repositories"].values()
+    assert repos["anonymousPolicy"] == ["read"]
+    (writer,) = repos["policies"]
+    assert "create" in writer["actions"]
+    assert config["http"]["auth"]["htpasswd"]["path"]
 
 
 def test_the_drill_source_has_no_verify_and_reads_plain_http():

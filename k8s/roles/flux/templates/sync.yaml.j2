@@ -19,8 +19,8 @@ metadata:
 spec:
   interval: 1m
 {% if flux_break_glass | bool %}
-  # The break-glass form: the plain-HTTP in-cluster registry and the operator's key in place of the
-  # keyless identity.
+  # The break-glass form: zot over plain HTTP, read anonymously, and the operator's key in place of
+  # the keyless identity.
   url: {{ flux_break_glass_url }}
   insecure: true
   ref:

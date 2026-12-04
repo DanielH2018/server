@@ -204,3 +204,85 @@ def test_a_section_heading_folds_from_a_button_that_reports_its_state_is_clean()
         " setFolds(['sec-queue'], false), seen)"
     )
     assert flips == [["aria-expanded", "false"], ["aria-expanded", "true"]]
+
+
+def test_a_batch_phase_reads_ci_as_capitals_and_a_verdict_keeps_its_form_is_clean():
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    phase, verdict, ci_verdict, waits = page_eval(
+        "[stateWord({label: 'ci-fix', tone: ''}),"
+        " stateWord({label: 'deploy-failed', tone: 'bad'}),"
+        " stateWord({label: 'ci-red', tone: 'bad'}), waitsOn('its ci-fix session')]"
+    )
+    assert phase == "<b>CI-Fix</b>"
+    assert verdict.endswith(">deploy-failed</span>")
+    assert ci_verdict.endswith(">CI-red</span>")
+    assert waits == "its CI-fix session"
+    pr_verdict, pr_batch, finished = page_eval(
+        "[stateWord({label: 'pr-ci-red', tone: 'bad'}),"
+        " stateWord({label: 'no-pr', tone: ''}),"
+        " landings({landings: [{name: 'l.log', pr: '7', mtime: 0,"
+        " verdict: {verdict: 'pr-ci-red', tone: 'bad'}}]})]"
+    )
+    assert pr_verdict.endswith(">PR-CI-red</span>")
+    assert pr_batch == "<b>no-PR</b>"
+    assert '<span class="chip tone-bad">PR-CI-red</span>' in finished
+
+
+def test_a_verdict_pill_keeps_its_hyphenated_text_on_one_line_is_clean():
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    chip = re.search(r"^\.chip\{([^}]*)\}", PAGE.read_text(), re.M)
+    assert chip and "white-space:nowrap" in chip.group(1)
+
+
+def test_every_text_control_is_a_pill_button_and_changes_rows_fold_both_ways_is_clean():
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    page = PAGE.read_text()
+    assert 'class="link"' not in page and "button.link" not in page
+    assert '<button class="plain" onclick="closeConsole()">close</button>' in page
+    done = [
+        {"name": f"l{n}.log", "pr": str(n), "mtime": 0, "verdict": None}
+        for n in range(6)
+    ]
+    finished = page_eval(f"landings({json.dumps({'landings': done})})")
+    assert (
+        '<button class="plain" onclick="setFin({all:true})">show all 6</button>'
+        in finished
+    )
+    rows = [
+        _change("5", "ended", 60) | {"key": "pr:5", "finished": True},
+        _change("7", "review", 9) | {"key": "pr:7"},
+    ]
+    body = json.dumps({"changes": rows, "stages": STAGES})
+    plain, filtered, shut, reopened = page_eval(
+        f"[changes({body}), (setChg({{text: '7'}}), changes({body})),"
+        f" (setFolds(chgShown, true), changes({body})),"
+        f" (setFolds(chgShown, false), changes({body}))]"
+    )
+    assert (
+        '<button class="plain" onclick="setChg({finished:true})">show</button>' in plain
+    )
+    assert '<button class="plain" onclick="clearChg()">' in filtered
+    group = plain.split('<div class="tabs end"><span class="mute">rows</span>')[1]
+    group = group.split("</div>")[0]
+    assert group == (
+        '<button class="plain" onclick="setFolds(chgShown,false)">expand all</button>'
+        '<button class="plain" onclick="setFolds(chgShown,true)">minimize all</button>'
+    )
+    assert plain.index("minimize all") < plain.index("<table>")
+    assert '<tr class="mini">' in shut and '<tr class="mini">' not in reopened
+
+
+def test_the_view_and_row_controls_are_pill_buttons_in_two_groups_is_clean():
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    body = json.dumps(_inflight([_row("1", "turn"), _row("2", "waiting", 1)]))
+    html = page_eval(f"(lastInflight=null, queue({body}))")
+    view = html.split('<div class="tabs"><span class="mute">view</span>')[1]
+    view = view.split("</div>")[0]
+    rows = html.split('<div class="tabs end"><span class="mute">rows</span>')[1]
+    rows = rows.split("</div>")[0]
+    assert view.count('<button class="plain"') == 2
+    assert "hide the gauges" in view and "hide the pipeline" in view
+    assert rows.count('<button class="plain"') == 2
+    assert "expand all" in rows and "minimize all" in rows
+    assert html.index("minimize all") < html.index("<table>")
+    assert 'class="link"' not in html

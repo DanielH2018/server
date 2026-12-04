@@ -41,16 +41,6 @@ def _role(name: str, path: str) -> str:
     return f"k8s/roles/{name}/{path}"
 
 
-def _rungs(path: _Path) -> str:
-    """The free-disk keys every `*-expiration` map holds, as "5, 10 and 25"."""
-    blocks = re.findall(r"-expiration:\n((?: +\d+: .*\n)+)", path.read_text())
-    key_sets = {tuple(re.findall(r"(\d+):", block)) for block in blocks}
-    if len(key_sets) != 1:
-        raise ValueError(f"the expiration maps disagree on their rungs: {key_sets}")
-    *head, last = key_sets.pop()
-    return f"{', '.join(head)} and {last}"
-
-
 def _captured(pattern: str, text: str) -> str:
     found = re.search(pattern, text)
     if found is None:
@@ -97,23 +87,9 @@ VALUES = rows(
         ],
         "scripts/renderer/job_files/flux_job_connect.py": [
             (
-                _role("arr-notification", "CLAUDE.md"),
+                "docs/services/media/arr-notification-before-state.md",
                 r"retries for (\d+) seconds",
                 constant("RETRY_SECONDS"),
-            ),
-        ],
-        _role("janitorr", "templates/config/application.yml.j2"): [
-            (
-                _role("janitorr", "CLAUDE.md"),
-                r"The rungs are ([\d, ]+\s+and \d+)",
-                _rungs,
-            ),
-        ],
-        "hosts/components/k3s-host-checks/defaults/main.yml": [
-            (
-                _role("janitorr", "CLAUDE.md"),
-                r"threshold of (\d+)% used",
-                key("k3s_disk_max_pct"),
             ),
         ],
         _CONFIGARR_CONFIG: [

@@ -143,6 +143,10 @@ class Landing:
         # The run this landing last failed to start under the `next` grant
         # (`queue_state.FailedStart`), or None.
         self.next_failed_start: Any = None
+        # Ends the landing `merge-conflict` before a try of the turn with the draft head it
+        # is given, when master holds a conflict found under the `next` grant
+        # (`batch_ahead.refuse_conflict`); `batch.forming` sets it.
+        self.refuse_before_turn: Callable[[str], None] = lambda head: None
         # Gives the `next` grant up; set only while this landing holds it, and `schedule`
         # bars its merge for as long.
         self.give_up_next: Callable[[], None] | None = None

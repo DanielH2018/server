@@ -317,6 +317,7 @@ files = '''(?x)^(
   | docs/claude/claude-tooling\.md
   | docs/deploy/deploying\.md
   | docs/services/media/configarr-anime-profile\.md
+  | docs/services/media/arr-notification-before-state\.md
   | hosts/components/claude-code/CLAUDE\.md
   | hosts/components/claude-code/defaults/main\.yml
   | hosts/components/claude-code/templates/claude-triage-pins\.j2
@@ -326,11 +327,9 @@ files = '''(?x)^(
   | hosts/components/deploy-ui/CLAUDE\.md
   | hosts/components/deploy-ui/files/deploy_ui\.html
   | hosts/components/docs-refresh/templates/docs-refresh\.sh\.j2
-  | hosts/components/k3s-host-checks/defaults/main\.yml
   | hosts/components/renovate-notify/files/pending_logic\.py
   | hosts/components/worktree-sweep/units/homelab-worktree-sweep\.timer
   | hosts/daniel-box/vars\.yml
-  | k8s/roles/arr-notification/CLAUDE\.md
   | k8s/roles/autofix-bridge/CLAUDE\.md
   | k8s/roles/autofix-bridge/templates/deployment\.yaml\.j2
   | k8s/roles/bento-pdf/CLAUDE\.md
@@ -351,8 +350,6 @@ files = '''(?x)^(
   | k8s/roles/gpu-exporter/CLAUDE\.md
   | k8s/roles/ical-proxy/CLAUDE\.md
   | k8s/roles/ical-proxy/templates/deployment\.yaml\.j2
-  | k8s/roles/janitorr/CLAUDE\.md
-  | k8s/roles/janitorr/templates/config/application\.yml\.j2
   | k8s/roles/jellyfin/CLAUDE\.md
   | k8s/roles/jellyfin/defaults/main\.yml
   | k8s/roles/loki-homelab/CLAUDE\.md

@@ -41,7 +41,7 @@ Run: uv run python scripts/renderer/shadow_diff.py stubs --out /tmp/r1-stubs.yml
      uv run python scripts/renderer/shadow_diff.py diff BASE_RENDER HEAD_RENDER
      uv run python scripts/renderer/shadow_diff.py fluxprobe --out /tmp/r2-probe
      uv run python scripts/renderer/shadow_diff.py roundtrip --out /tmp/r2-roundtrip \\
-         --role configarr --role janitorr --role home-assistant
+         --role configarr --role scrutiny --role home-assistant
      uv run pytest scripts/renderer/tests
 """
 

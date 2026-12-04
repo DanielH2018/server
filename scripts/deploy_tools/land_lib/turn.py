@@ -59,8 +59,8 @@ cannot reach `TURN_HOST`, goes on without it and merges as a landing without the
 Every landing that merges its PR directly takes the turn. A merge made outside `land.sh` can
 still move master under the holder.
 
-A holder whose landing code lags master forms no batch (`batch._members`). When it holds the
-turn as a lock on this host, it hands the turn to a landing of the same PR from a fresh checkout
+A holder whose landing code lags master forms no batch (`batch_members.choose`). When it holds
+the turn as a lock on this host, it hands the turn to a landing of the same PR from a fresh checkout
 of origin/master instead (`HandOver`). The new landing inherits the locked descriptor through
 `fresh.TURN_FD_ENV`, so no other landing takes the turn in between. From then on the turn
 ends with the new landing, not with the one that handed it over. A landing that took a turn
@@ -627,7 +627,9 @@ def _wait(
     batch's run on the tip the holder tests, and enters Ahead once that run has started. A
     later poll asks again, and goes back to Queued when the run stands for nothing and no
     new run starts. A poll that leaves the draft with no grant writes why as the state
-    record's `reason`. The grant ends with this wait. The first such poll for a draft head on
+    record's `reason`. Each poll with a draft first lets `ln.refuse_before_turn` end the
+    landing `merge-conflict`, for a head that conflict found under the grant has reached
+    master. The grant ends with this wait. The first such poll for a draft head on
     `TURN_HOST` also starts that head's host test run, which only logs (`host_tests.py`).
     Each poll adds its seconds
     to `ln.ledger.turn_wait` as it passes, so a landing that ends during the wait, or after
@@ -649,6 +651,8 @@ def _wait(
     ln.transitions.enter(State.QUEUED)
     try:
         while True:
+            # Before the stand: the ssh session it opens waits only 3 heartbeats to try.
+            ln.refuse_before_turn(draft)
             answer, others = poll.stand(draft)
             if answer.word == line.MERGED:
                 _merged_by_holder(ln, answer)
@@ -679,17 +683,16 @@ def _wait(
             if release:
                 # `answer` is read after the lock: the holder may have answered after this
                 # poll's stand, and frees the turn just after writing `merged`.
-                if answer.word == line.MERGED:
+                if answer.word in (line.MERGED, line.CONFLICT):
                     release()
+                    if answer.word == line.CONFLICT:
+                        _conflicts(ln)
                     _merged_by_holder(ln, answer)
                     return None, waited
-                if answer.word == line.CONFLICT:
-                    release()
-                    _conflicts(ln)
                 # `split`: the batch's holder stepped out of the turn before its own run decided.
                 if answer.word in (line.ALONE, line.SPLIT):
                     _lands_alone(ln)
-                say(f"took the landing turn after {waited}s")
+                say(f"took the landing turn after {waited}s", at=ln.tools.now())
                 ln.transitions.enter(State.HOLDING)
                 return release, waited
             if waited >= o.merge_timeout:
@@ -778,7 +781,7 @@ def held(ln: Landing) -> Generator[Callable[[str], tuple[bool, int]]]:
 
     def step_out[T](wait: Callable[[], T], reason: str) -> T:
         give_back()
-        say(f"gave the landing turn back {reason}")
+        say(f"gave the landing turn back {reason}", at=ln.tools.now())
         ln.transitions.enter(State.YIELDED, reason)
         got = wait()
         take("" if ln.lands_alone else ln.line_head)

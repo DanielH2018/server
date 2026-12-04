@@ -31,7 +31,6 @@ SLICE_2_ROLES = {
     "qbittorrent",
     "bazarr",
     "tdarr",
-    "janitorr",
     "monitor-bridge",
     "autofix-bridge",
     "configarr",
