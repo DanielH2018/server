@@ -48,8 +48,8 @@ the line until the holder's own run settles it, and lands alone if it takes the 
 One waiting draft at a time holds the `next` grant, a second lock beside the turn's
 (`next_grant.py`). It starts its batch's CI run stacked on the commit the turn's holder
 tests, so the run overlaps the holder's run and merges. It merges nothing under the grant.
-It cancels that run and gives the grant up once the holder publishes another commit
-(`batch._drop_ahead`). Once it holds the turn it keeps that run only while master's tip holds the tree the run was
+It cancels that run and gives the grant up once the holder publishes that its batch is red
+or another commit (`batch._drop_ahead`). Once it holds the turn it keeps that run only while master's tip holds the tree the run was
 stacked on, and otherwise cancels the run and stacks again (`batch._kept`). A landing that
 goes on without the turn cancels the run too.
 
