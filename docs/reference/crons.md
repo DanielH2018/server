@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/crons.py
-generated_at: 2026-12-03 18:17 UTC
-generated_sha: 9e98a9fb7
+generated_at: 2026-12-04 06:17 UTC
+generated_sha: ad2c46b7f
 ---
 
 !!! warning "Generated file — do not edit"
@@ -12,7 +12,7 @@ generated_sha: 9e98a9fb7
 
 # Scheduled jobs
 
-69 job(s) scheduled by the host packages' timers.
+70 job(s) scheduled by the host packages' timers.
 
 !!! warning "The state column is a heuristic"
     It is judged from the command text, and nothing in a unit declares its own blast radius. A job that runs a wrapper script reads as "read the script" rather than being guessed at. Treat it as a pointer, not an authority.
@@ -62,6 +62,7 @@ generated_sha: 9e98a9fb7
 | homelab-github-ruleset-drift.timer | `OnCalendar=*-*-* 06:40:00` | daniel-box | `root` | read the script | `hosts/components/github-checks/units/homelab-github-ruleset-drift.timer.j2` |
 | homelab-infra-map.timer | `OnCalendar=*-*-* *:00,15,30,45:00` | daniel-box | `ubuntu` | read the script | `hosts/components/infra-map/units/homelab-infra-map.timer` |
 | homelab-k3s-restart.timer | `OnCalendar=Mon..Fri *-*-02..31 11:32:00` | daniel-box | `root` | yes (restart) | `hosts/components/k3s-restart/units/homelab-k3s-restart.timer.j2` |
+| homelab-kernel-upgrade.timer | `OnCalendar=Sun *-*-* 06:00:00 UTC` | daniel-pi | `root` | read the script | `hosts/components/pi-tuning/units/homelab-kernel-upgrade.timer.j2` |
 | homelab-kubelet-shutdown-lock.timer | `OnCalendar=*:0/5` | daniel-box, daniel-server | `root` | read the script | `hosts/components/k3s-server/units/homelab-kubelet-shutdown-lock.timer` |
 | homelab-log2ram-hold.timer | `OnCalendar=*-*-* 05:05:00` | daniel-pi | `root` | read the script | `hosts/components/pi-tuning/units/homelab-log2ram-hold.timer` |
 | homelab-loki-route-witness.timer | `OnCalendar=*-*-* *:23:00` | daniel-box, daniel-server | `ubuntu` | read the script | `hosts/components/loki-route-witness/units/homelab-loki-route-witness.timer` |
