@@ -31,10 +31,13 @@ Seerr request. It replaced janitorr. See repo-root `CLAUDE.md` for shared conven
 - **The role ships no Secret.** Maintainerr reads every connection from its database, which
   its settings pages write. Enter the in-cluster URLs: `http://jellyfin:8096`,
   `http://sonarr:8989`, `http://radarr:7878` and `http://seerr:5055`. A public hostname sends
-  the calls into Authelia's forward-auth, which answers 302. Sonarr's, Radarr's and Seerr's
+  the calls into Authelia's forward-auth, which answers 302. Sonarr's and Radarr's
   NetworkPolicies admit `app: maintainerr` through `netpol_from` on their entries in
   `k8s/services.yml`. Jellyfin's `:8096` admits every source
   (`k8s/roles/netpol-baseline/templates/networkpolicy-jellyfin.yaml.j2`).
+- **Seerr's fence does not admit Maintainerr yet.** Issue #11236 adds the `netpol_from` entry,
+  which the render-diff gate holds to a PR of its own. Until it lands, leave Seerr out of
+  Maintainerr's settings: its refused reads log at ERROR and page through the health row.
 - **Deletion off is runtime state, not repo config.** A collection's action lives in the
   database, so no template can hold it off. Bring the role up in this order:
   1. Create each rule's collection with the action *Do nothing* (`DO_NOTHING`).
