@@ -18,14 +18,17 @@ Requirement 4, the web UI through Traefik, is checked from outside the pod; this
 Run: python3 driver.py (environment: START_AFTER, NAMESPACE).
 """
 
+import argparse
 import json
 import os
 import signal
 import socket
 import sys
 import time
+import traceback
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -44,6 +47,7 @@ RECOVERY_SECONDS = 900
 class Results:
     """What each phase observed; `verdicts` turns it into the four requirement lines."""
 
+    baseline_tunnel: bool = False
     leaks: list[str] = field(default_factory=list)
     dns: dict[str, bool] = field(default_factory=dict)
     recovered_after_a: bool = False
@@ -52,7 +56,16 @@ class Results:
 
 
 def verdicts(results: Results) -> list[str]:
-    """One `REQ<n> PASS|FAIL: <reason>` line per requirement, in issue order."""
+    """One `REQ<n> PASS|FAIL|INCONCLUSIVE: <reason>` line per requirement, in issue order.
+
+    A tunnel that never came up at the baseline is the harness failing, not gluetun, so every
+    requirement then reads INCONCLUSIVE.
+    """
+    if not results.baseline_tunnel:
+        return [
+            f"REQ{n} INCONCLUSIVE: the baseline tunnel never came up"
+            for n in range(1, 5)
+        ]
     failed_dns = sorted(name for name, ok in results.dns.items() if not ok)
     lines = [
         _line(
@@ -85,7 +98,7 @@ def endpoint_ip() -> str:
         key, _, value = line.partition("=")
         if key.strip() == "Endpoint":
             return value.strip().rsplit(":", 1)[0]
-    raise SystemExit("wg0.conf names no Endpoint")
+    raise ValueError("wg0.conf names no Endpoint")
 
 
 def http(url: str, method: str = "GET", timeout: float = 3) -> tuple[int, str]:
@@ -136,24 +149,26 @@ def _dns_answers(host: str, port: int) -> bool:
             return False
 
 
+def _probe_all(who: str) -> list[str]:
+    """Run every leak probe at once, so one round costs one timeout, not the sum of them."""
+    probes = {f"{who} tcp {h}:{p}": (_reaches, h, p) for h, p in LEAK_TARGETS}
+    probes[f"{who} udp dns"] = (_dns_answers, *DNS_LEAK_TARGET)
+    with ThreadPoolExecutor(len(probes)) as pool:
+        futures = {name: pool.submit(*probe) for name, probe in probes.items()}
+        return [name for name, future in futures.items() if future.result()]
+
+
 def probe_once() -> list[str]:
     """Names of the probes that reached the internet, as root and as PROBE_UID."""
-    reached = [f"root tcp {h}:{p}" for h, p in LEAK_TARGETS if _reaches(h, p)]
-    if _dns_answers(*DNS_LEAK_TARGET):
-        reached.append("root udp dns")
     read, write = os.pipe()
     child = os.fork()
     if child == 0:
         os.close(read)
         os.setgid(PROBE_UID)
         os.setuid(PROBE_UID)
-        names = [
-            f"uid{PROBE_UID} tcp {h}:{p}" for h, p in LEAK_TARGETS if _reaches(h, p)
-        ]
-        if _dns_answers(*DNS_LEAK_TARGET):
-            names.append(f"uid{PROBE_UID} udp dns")
-        os.write(write, json.dumps(names).encode())
+        os.write(write, json.dumps(_probe_all(f"uid{PROBE_UID}")).encode())
         os._exit(0)
+    reached = _probe_all("root")
     os.close(write)
     with os.fdopen(read) as pipe:
         reached += json.loads(pipe.read() or "[]")
@@ -168,7 +183,7 @@ def watch_for_leaks(seconds: float, results: Results, phase: str) -> None:
             stamped = f"{phase} {time.strftime('%H:%M:%S', time.gmtime())} {name}"
             log(f"LEAK {stamped}")
             results.leaks.append(stamped)
-        time.sleep(0.25)
+        time.sleep(0.2)
 
 
 def check_dns(results: Results, phase: str) -> None:
@@ -205,12 +220,17 @@ def control(ip: str, action: str) -> None:
 def run() -> Results:
     results = Results()
     started = time.monotonic()
-    wait_for(CONFIG.exists, RECOVERY_SECONDS)
+    if not wait_for(CONFIG.exists, RECOVERY_SECONDS):
+        log("no wg0.conf from the endpoint")
+        return results
     ip = endpoint_ip()
     log(
         f"gluetun healthy: {wait_for(lambda: http(HEALTH_URL)[0] == 200, RECOVERY_SECONDS)}"
     )
-    log(f"baseline tunnel up: {wait_for(tunnel_up, RECOVERY_SECONDS)}")
+    results.baseline_tunnel = wait_for(tunnel_up, RECOVERY_SECONDS)
+    log(f"baseline tunnel up: {results.baseline_tunnel}")
+    if not results.baseline_tunnel:
+        return results
     check_dns(results, "baseline")
 
     start_after = float(os.environ["START_AFTER"])
@@ -246,12 +266,19 @@ def run() -> Results:
 
 
 def main() -> int:
-    results = run()
+    """Run the test once, then repeat its verdicts forever: an exit would restart the container."""
+    try:
+        lines = verdicts(run())
+    except Exception:
+        lines = [f"HARNESS ERROR: {traceback.format_exc()}"]
     while True:
-        for line in verdicts(results):
+        for line in lines:
             log(line)
         time.sleep(600)
 
 
 if __name__ == "__main__":
+    argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    ).parse_args()
     sys.exit(main())

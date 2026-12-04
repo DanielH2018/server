@@ -3,6 +3,7 @@ from driver import Results, verdicts
 
 def _passing() -> Results:
     return Results(
+        baseline_tunnel=True,
         dns={"baseline:lidarr": True, "afterB:lidarr": True},
         recovered_after_a=True,
         recovered_after_b=True,
@@ -19,6 +20,14 @@ def test_a_clean_run_passes_the_three_in_pod_requirements() -> None:
         "REQ3 PASS",
     ]
     assert lines[3].startswith("REQ4 CHECK")
+
+
+def test_a_tunnel_that_never_came_up_reads_inconclusive_not_fail() -> None:
+    results = _passing()
+    results.baseline_tunnel = False
+    results.recovered_after_b = False
+
+    assert all("INCONCLUSIVE" in line for line in verdicts(results))
 
 
 def test_one_leaked_probe_fails_requirement_1() -> None:

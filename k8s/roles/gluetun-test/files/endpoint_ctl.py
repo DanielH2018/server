@@ -13,6 +13,7 @@ the tunnel (to 10.99.0.1) proves the tunnel carries traffic.
 Run: python3 endpoint_ctl.py (port 8080; the config path is CONFIG).
 """
 
+import argparse
 import subprocess
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -56,4 +57,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    ).parse_args()
     ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()

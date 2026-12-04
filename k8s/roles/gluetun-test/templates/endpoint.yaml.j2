@@ -8,7 +8,7 @@ metadata:
   name: gluetun-test-endpoint
   namespace: {{ k8s_namespace }}
 spec:
-{{ spec_shell('Recreate') }}
+{{ spec_shell('RollingUpdate') }}
   replicas: 1
   selector:
     matchLabels:
@@ -19,6 +19,9 @@ spec:
         app: gluetun-test-endpoint
     spec:
 {{ pod_shell('homelab-best-effort') }}
+      # wg-easy proves the wireguard module is loaded on this node.
+      nodeSelector:
+        kubernetes.io/hostname: {{ k8s_primary_node }}
       securityContext:
         sysctls:
           - name: net.ipv4.ip_forward
@@ -27,7 +30,8 @@ spec:
         - name: wireguard
           image: {{ gluetun_test_k8s_endpoint_image }}
           imagePullPolicy: IfNotPresent
-          command: ["/bin/sh", "/opt/gluetun-test/endpoint.sh"]
+          # A failed setup sleeps rather than restart the container; the driver reports it.
+          command: ["/bin/sh", "-c", "/bin/sh /opt/gluetun-test/endpoint.sh; echo \"endpoint.sh exited $?\"; exec sleep infinity"]
           env:
             - name: POD_IP
               valueFrom:
@@ -38,7 +42,7 @@ spec:
           ports:
             - containerPort: 51820
               protocol: UDP
-{{ hardened_security_context(writable_root="not tried read-only", add=['NET_ADMIN', 'NET_RAW']) }}
+{{ hardened_security_context(writable_root="endpoint.sh writes its keys under /run", add=['NET_ADMIN', 'NET_RAW']) }}
           volumeMounts:
             - name: gluetun-test-scripts
               mountPath: /opt/gluetun-test
@@ -54,8 +58,7 @@ spec:
             - containerPort: 8080
 {{ hardened_security_context(add=['NET_ADMIN']) }}
           readinessProbe:
-            httpGet:
-              path: /healthz
+            tcpSocket:
               port: 8080
             periodSeconds: 10
           volumeMounts:

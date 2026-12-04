@@ -1,5 +1,5 @@
 #!/bin/sh
-# Bring up a throwaway WireGuard endpoint for the gluetun test pod, then idle.
+# Bring up a throwaway WireGuard endpoint for the gluetun test pod.
 #
 # Generates a fresh server and client keypair on every start, so no key lives in the repo or in
 # SOPS. Writes the client's wg-quick config to /shared/wg0.conf, which endpoint_ctl.py serves to
@@ -53,4 +53,3 @@ EOF
 chmod 0644 /shared/wg0.conf
 
 echo "[endpoint] wg0 up on ${POD_IP}:51820; client config written"
-exec sleep infinity

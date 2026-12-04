@@ -10,7 +10,7 @@ metadata:
   name: gluetun-test
   namespace: {{ k8s_namespace }}
 spec:
-{{ spec_shell('Recreate') }}
+{{ spec_shell('RollingUpdate') }}
   replicas: 1
   selector:
     matchLabels:
@@ -22,6 +22,9 @@ spec:
         netpol-baseline: enforced
     spec:
 {{ pod_shell('homelab-best-effort') }}
+      # wg-easy proves the wireguard module is loaded on this node.
+      nodeSelector:
+        kubernetes.io/hostname: {{ k8s_primary_node }}
       shareProcessNamespace: true
       initContainers:
         - name: fetch-config
@@ -50,6 +53,9 @@ spec:
           image: {{ gluetun_test_k8s_gluetun_image }}
           imagePullPolicy: IfNotPresent
           restartPolicy: Always
+          # Not exec: the shell sleeps after a gluetun exit rather than restart the container,
+          # and its cmdline names gluetun-entrypoint, so the driver's kill takes both.
+          command: ["/bin/sh", "-c", "/gluetun-entrypoint; echo \"gluetun exited $?\"; sleep infinity"]
           env:
             - name: VPN_SERVICE_PROVIDER
               value: custom
