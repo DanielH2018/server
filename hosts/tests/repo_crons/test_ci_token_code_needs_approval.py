@@ -6,8 +6,11 @@ approval list names it.
 
 A write-token job also posts what another job's step answered, and that code decides what the
 token writes. `POSTED_STEPS` names those steps. Its scripts and imports are walked the same
-way, and the link is asserted in both directions: the token job must still read each named
-step's output, and must read no output of a step the census does not name.
+way, and the link is asserted in both directions for `TOKEN_JOBS`: the token job must still read
+each named step's output, and must read no output of a step the census does not name. Other
+write-token jobs, such as promote.yml's `tag` and `settle`, read outputs of unlisted steps and
+are not checked; whether to widen the census to them is the open question in
+https://github.com/DanielH2018/server/issues/11461.
 
 Run: uv run pytest hosts/tests/repo_crons/test_ci_token_code_needs_approval.py
 """
@@ -18,6 +21,7 @@ import os
 import re
 import sys
 
+import pytest
 from _helpers import REPO
 from _setup_render import render_component_text
 from deploy_tools.land_lib import policy
@@ -130,31 +134,83 @@ def test_an_unlisted_import_of_a_token_step_is_flagged(tmp_path) -> None:
     assert unlisted == ["scripts/lib/tree_stack.py"]
 
 
-def test_a_token_job_posts_the_output_of_exactly_the_named_steps() -> None:
+def assert_link(workflows: dict[str, dict]) -> None:
+    """The token jobs of `workflows` post the output of exactly the `POSTED_STEPS`."""
     posted = {
         (name, *pair)
         for name, job_name in TOKEN_JOBS.items()
-        for pair in posted_steps(_workflow(name), job_name)
+        for pair in posted_steps(workflows[name], job_name)
     }
     assert posted == POSTED_STEPS
 
 
-def test_a_link_that_moves_or_widens_is_flagged() -> None:
-    workflow = _workflow("ci.yml")
-    assert posted_steps(workflow, "prek") == {("pr_gates", "batch")}
+def test_a_token_job_posts_the_output_of_exactly_the_named_steps() -> None:
+    assert_link({name: _workflow(name) for name in TOKEN_JOBS})
 
-    stopped = copy.deepcopy(workflow)
-    for step in stopped["jobs"]["prek"]["steps"]:
+
+def test_a_link_that_stops_or_widens_is_flagged() -> None:
+    workflows = {name: _workflow(name) for name in TOKEN_JOBS}
+
+    stopped = copy.deepcopy(workflows)
+    for step in stopped["ci.yml"]["jobs"]["prek"]["steps"]:
         step.get("env", {}).pop("RECORDS", None)
-    assert posted_steps(stopped, "prek") == set()
+    with pytest.raises(AssertionError):
+        assert_link(stopped)
 
-    widened = copy.deepcopy(workflow)
-    widened["jobs"]["pr_gates"]["outputs"]["extra"] = "${{ steps.other.outputs.value }}"
-    post = next(
-        s for s in widened["jobs"]["prek"]["steps"] if "RECORDS" in s.get("env", {})
-    )
+    widened = copy.deepcopy(workflows)
+    ci = widened["ci.yml"]
+    ci["jobs"]["pr_gates"]["outputs"]["extra"] = "${{ steps.other.outputs.value }}"
+    post = next(s for s in ci["jobs"]["prek"]["steps"] if "RECORDS" in s.get("env", {}))
     post["env"]["EXTRA"] = "${{ needs.pr_gates.outputs.extra }}"
-    assert posted_steps(widened, "prek") == {
-        ("pr_gates", "batch"),
-        ("pr_gates", "other"),
+    with pytest.raises(AssertionError):
+        assert_link(widened)
+
+
+_TOKEN = "${{ github.token }}"
+_READ = "${{ needs.producer.outputs.stepped }}"
+
+
+@pytest.mark.parametrize(
+    ("job_env", "step", "posted"),
+    [
+        ({}, {"env": {"GH_TOKEN": _TOKEN, "X": _READ}}, {("producer", "s")}),
+        (
+            {},
+            {"env": {"GH_TOKEN": _TOKEN}, "run": f"echo {_READ}"},
+            {("producer", "s")},
+        ),
+        ({}, {"env": {"GH_TOKEN": _TOKEN}, "with": {"x": _READ}}, {("producer", "s")}),
+        ({"X": _READ}, {"env": {"GH_TOKEN": _TOKEN}}, {("producer", "s")}),
+        ({"GH_TOKEN": _TOKEN}, {"env": {"X": _READ}}, {("producer", "s")}),
+        (
+            {},
+            {"env": {"GH_TOKEN": _TOKEN, "X": "${{ needs.producer.outputs.bare }}"}},
+            {("producer", "outputs.bare")},
+        ),
+        ({}, {"env": {"X": _READ}}, set()),
+        ({}, {"if": _READ, "env": {"GH_TOKEN": _TOKEN}}, set()),
+    ],
+    ids=[
+        "env",
+        "run",
+        "with",
+        "job-env-read",
+        "job-env-token",
+        "no-step",
+        "no-token",
+        "if",
+    ],
+)
+def test_a_token_step_posts_what_it_reads_from_env_run_or_with(job_env, step, posted):
+    workflow = {
+        "jobs": {
+            "producer": {
+                "outputs": {
+                    "stepped": "${{ steps.s.outputs.v }}",
+                    "bare": "${{ inputs.x }}",
+                }
+            },
+            "token": {"env": job_env, "steps": [step]},
+        }
     }
+    assert posted_steps(workflow, "token") == posted
