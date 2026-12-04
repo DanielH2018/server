@@ -68,7 +68,6 @@ VERIFY_CALLERS = frozenset(
         "lidarr-verify",
         "prowlarr-verify",
         "qbittorrent-reach-probe",
-        "janitorr-verify",
         "traefik-precheck",
     }
 )
