@@ -234,11 +234,15 @@ def _resolve_setting(
             continue
         if "matchDatasources" in rule and datasource not in rule["matchDatasources"]:
             continue
-        if "matchPackageNames" in rule and not any(
-            re.search(n[1:-1], dep_name)
-            if n.startswith("/") and n.endswith("/")
-            else n == dep_name
-            for n in rule["matchPackageNames"]
+        if any(
+            key in rule
+            and not any(
+                re.search(n[1:-1], dep_name)
+                if n.startswith("/") and n.endswith("/")
+                else n == dep_name
+                for n in rule[key]
+            )
+            for key in ("matchPackageNames", "matchDepNames")
         ):
             continue
         if "matchUpdateTypes" in rule and update_type not in rule["matchUpdateTypes"]:
