@@ -385,6 +385,20 @@ def _run_reader_against(stub, tmp_path, **env_overrides):
     )
 
 
+def verdict(stdout: str) -> str:
+    """The reader's `up|down<TAB>msg` line: the last line of its stdout."""
+    return stdout.splitlines()[-1]
+
+
+def logged(stdout: str) -> str:
+    """The messages of the reader's `log<TAB>` lines, one per line, as the wrapper writes them."""
+    return "\n".join(
+        line.removeprefix("log\t")
+        for line in stdout.splitlines()
+        if line.startswith("log\t")
+    )
+
+
 def _grace_pair_stub_kubectl(
     tmp_path,
     created_ts: str,
