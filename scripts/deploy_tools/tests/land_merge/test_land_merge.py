@@ -176,6 +176,17 @@ _WRAPPED_STRAY = (
 )
 
 
+@pytest.mark.parametrize(
+    "body",
+    [
+        "Why: the PR that\ncloses #10112 removes the role.",
+        "Note: this change\ncloses #5 as a side effect.",
+    ],
+)
+def test_a_wrapped_keyword_under_a_label_line_is_stray(body):
+    assert len(closing_refs.stray_commit_refs([_commit(body)])) == 1
+
+
 def test_a_wrapped_mid_sentence_keyword_in_a_commit_is_stray():
     assert closing_refs.stray_commit_refs([_commit(_WRAPPED_STRAY)]) == [
         "Add a throwaway role: The role is a throwaway, and the PR that "

@@ -193,8 +193,9 @@ def stray_closing_refs(body: str) -> list[str]:
 
 # A line that opens a list item or a quote starts a new line of its own.
 _ITEM_START = re.compile(r"^\s*(?:[-*+>]|\d+[.)])\s")
-# git's trailer shape, `Key: value`; nothing continues one.
-_TRAILER = re.compile(r"^[A-Za-z][\w-]*:\s")
+# A trailer line, which nothing continues: a hyphenated key (`Co-Authored-By: …`) or a lone
+# issue reference (`Refs: #3`). A `Why: the PR that` label is prose and is continued.
+_TRAILER = re.compile(r"^[A-Za-z]\w*(?:-\w+)+:\s|^[A-Za-z]\w*:\s*#\d+$")
 
 
 def _unwrap(message: str) -> list[str]:

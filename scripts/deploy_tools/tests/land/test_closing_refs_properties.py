@@ -21,13 +21,15 @@ _WORDS = st.lists(_WORD, min_size=1, max_size=12).map(" ".join)
 _KEYWORD = st.sampled_from(["closes", "Closes", "fixes", "fixed", "resolves", "close:"])
 _ISSUE = st.integers(min_value=1, max_value=99999)
 _WIDTH = st.integers(min_value=10, max_value=100)
+# A paragraph may open with a prose label, which is not a trailer.
+_LABELLED = st.tuples(st.sampled_from(["", "Why: ", "Note: "]), _WORDS).map("".join)
 
 
 def _commit(body: str) -> list[CommitMessage]:
     return [{"messageHeadline": "Change a role", "messageBody": body}]
 
 
-@given(_WORDS, _KEYWORD, _ISSUE, _WORDS, _WIDTH)
+@given(_LABELLED, _KEYWORD, _ISSUE, _WORDS, _WIDTH)
 def test_a_mid_sentence_keyword_is_stray_at_any_wrap(
     before, keyword, issue, after, width
 ):
