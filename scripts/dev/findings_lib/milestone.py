@@ -401,6 +401,19 @@ def held_issues(
     return [i for i in issues if i.milestone_title == title]
 
 
+def keeps_its_issues(milestone: object, open_now: frozenset[int]) -> bool:
+    """Whether ``milestone`` is open and no branch owns it, as one the operator set is.
+
+    No claim or `start` files an issue out of such a milestone: `release` would not put it
+    back. ``open_now`` is `open_numbers`.
+    """
+    return (
+        isinstance(milestone, dict)
+        and branch_of(milestone) is None
+        and milestone.get("number") in open_now
+    )
+
+
 def open_numbers(repo: str, *, gh_json: GhJson = real_gh_json) -> frozenset[int]:
     """The numbers of ``repo``'s open milestones.
 

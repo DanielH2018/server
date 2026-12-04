@@ -21,6 +21,7 @@ from deploy_tools.land_lib.outcome import Outcome
 from deploy_tools.land_lib.core import queue_machine
 from deploy_tools.land_lib.core.landing_state import State
 from deploy_tools.land_lib.core.queue_state import Place
+from lib.exit_codes import CI_RED
 
 # The other landing's batch, which holds the turn while this landing's own PR waits.
 AHEAD = ("5", "6")
@@ -227,6 +228,22 @@ def test_a_cancel_that_crashes_still_gives_the_grant_up_and_lands_the_pr(
     assert released == [(1, False), (2, False)] and OWN in hub.merged
 
 
+def _red_and_no_commit_published(hub, the_line) -> None:
+    the_line("publish", AHEAD[0], "red")
+
+
+def test_a_granted_landing_cancels_its_run_once_the_holder_publishes_its_batch_red(
+    batch_of, capsys
+):
+    hub, first_tip, released = _second_poll(batch_of, _red_and_no_commit_published)
+    assert "is red; cancelling the run and giving the next grant up" in (
+        capsys.readouterr().out
+    )
+    assert hub.cancelled == [first_tip]
+    # Dropped on the poll that read the record, with no second grant: red names no tip.
+    assert released == [(1, False)] and len(hub.batch_prs) == 2
+
+
 def _merged_and_no_tip_published(hub, the_line) -> None:
     hub.merge_outside(*AHEAD)
     the_line("publish", AHEAD[0], line.NO_HEAD)
@@ -371,6 +388,17 @@ def test_a_holder_whose_head_is_behind_master_with_no_path_moved_publishes_none(
 ):
     ln, hub, the_line = batch_of(fakes=Fakes(behind_by=3))
     assert _published_at_merge(ln, hub, the_line) == [None]
+
+
+def test_a_red_batchs_holder_with_no_commit_of_its_own_publishes_red_as_it_merges(
+    batch_of,
+):
+    # Behind master with no path moved, the holder never publishes its own run's commit.
+    ln, hub, the_line = batch_of(
+        drafts=("7",), run=[(CI_RED, "CI RED")], fakes=Fakes(behind_by=3)
+    )
+    assert _published_at_merge(ln, hub, the_line) == [next_grant.RED]
+    assert next_grant.read(the_line) is None
 
 
 def test_the_jobs_in_flight_are_the_unfinished_jobs_of_every_live_run(batch_of):

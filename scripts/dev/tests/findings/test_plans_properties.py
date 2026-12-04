@@ -152,14 +152,16 @@ _STARTS = st.sampled_from(
     history=_HISTORY,
     start=_STARTS,
     session_milestone=st.sampled_from([None, FOCUS]),
+    open_milestones=st.frozensets(st.sampled_from([3, 4])),
 )
 def test_a_claim_then_its_release_restores_the_issue(
-    labels, history, start, session_milestone
+    labels, history, start, session_milestone, open_milestones
 ):
     """Everything but the milestone comes back; the milestone too unless the claim took it.
 
     An issue that starts in a milestone ends in none when the claim moved it to the session
-    milestone, or when it started in the claiming worktree's own milestone.
+    milestone, or when it started in the claiming worktree's own milestone. One in an open
+    milestone no branch owns stays there through both.
     """
     before = _issue(labels | {"claude"}, comments=history, milestone=start)
     try:
@@ -170,16 +172,21 @@ def test_a_claim_then_its_release_restores_the_issue(
             when="t",
             today=TODAY,
             milestone=session_milestone,
+            open_milestones=open_milestones,
         )
     except ClaimRefused:
         assume(False)
     claimed = _apply(before, claim)
     assert claimed.holder == WT
-    assert claimed.milestone_title == (session_milestone or before.milestone_title)
-    after = _apply(claimed, plan_release(claimed, worktree=WT, when="t", reason=None))
-    lost = start is not None and (
-        session_milestone is not None or branch_of(start) == WT
+    kept = (
+        start is not None
+        and branch_of(start) is None
+        and start["number"] in open_milestones
     )
+    moved_to = None if kept else session_milestone
+    assert claimed.milestone_title == (moved_to or before.milestone_title)
+    after = _apply(claimed, plan_release(claimed, worktree=WT, when="t", reason=None))
+    lost = start is not None and (moved_to is not None or branch_of(start) == WT)
     assert _state(after) == _state(replace(before, milestone=None if lost else start))
 
 
@@ -187,7 +194,13 @@ _PLANNERS = {
     "claim": (
         st.just({}),
         lambda issue: plan_claim(
-            issue, worktree=WT, session=None, when="t", today=TODAY, milestone=FOCUS
+            issue,
+            worktree=WT,
+            session=None,
+            when="t",
+            today=TODAY,
+            milestone=FOCUS,
+            open_milestones=frozenset(),
         ),
     ),
     "defer": (st.fixed_dictionaries({"until": st.none() | _DAYS}), plan_defer),

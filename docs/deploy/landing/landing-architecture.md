@@ -349,7 +349,8 @@ overlaps the holder's run and merges. This is the pipelining of slice 7.
   holder with no batch it is the PR's head, once the turn updated the branch from master.
   A holder whose branch needed no update publishes its head when master's tip is that
   head's ancestor (`stale_base.update_for_run`). The holder publishes no commit when it
-  takes the turn, when its batch is red and when it gives the turn up.
+  takes the turn and when it gives the turn up. When its batch is red, it writes `red` in
+  place of the commit (`next_grant.RED`) until it publishes its own run's commit.
 - **`schedule` grants `next`** to a draft when the holder published a tip, no fresh place
   outside the holder's batch holds an older ticket, the PR is not serial, and the jobs in
   flight plus one run's peak fit under `queue_machine.JOB_CAP`. The landing reads the tip
@@ -372,12 +373,14 @@ overlaps the holder's run and merges. This is the pipelining of slice 7.
   that asks while it holds the grant (`Rule.NEXT`), and `slots.refuse_before_merge` refuses
   it.
 - **Before the turn, it drops a run on a red batch.** The granted landing reads the
-  holder's record on each poll. `schedule` answers `Drop` once the record names a commit
-  other than the one the run was stacked on: the holder's batch turned red, and its own run
-  publishes its own head. The landing cancels the run's CI runs
-  (`batch_github.cancel_runs`), deletes its branch, gives the grant up and asks for it
-  again on the same poll. A record that names no commit keeps the run, because a holder
-  writes none both when its batch turns red and when it gives the turn up after its merges.
+  holder's record on each poll. `schedule` answers `Drop` once the record reads `red` or
+  names a commit other than the one the run was stacked on. Either means the holder's batch
+  turned red: `red` until the holder publishes its own run's commit, and that commit after.
+  A holder whose head is behind master with no path moved never publishes its own commit,
+  so `red` is the only record that drops its run before the turn. The landing cancels the
+  run's CI runs (`batch_github.cancel_runs`), deletes its branch, gives the grant up and
+  asks for it again on the same poll. A record that names no commit keeps the run, because
+  a holder writes none when it gives the turn up after its merges.
   A cancelled run reads as no verdict for its commit, never as red
   (`ci_verdict._CI_NO_VERDICT_CONCLUSIONS`), and nothing waits on that commit once its
   branch is gone.

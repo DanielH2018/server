@@ -27,6 +27,7 @@ from dev.fanout_lib.manifest import (
 )
 from dev.fanout_lib.place import main
 from _fanout_fakes import as_operator, fake_tools, ok
+from dev.findings_lib.issue_model import Issue, IssueState
 
 B1 = Batch("1", "daniel-box", "/w1", "worktree-fanout-1", "fanout-1", [1], "t")
 B2 = Batch("2", "daniel-server", "/w2", "worktree-fanout-2", "fanout-2", [2], "t")
@@ -289,3 +290,31 @@ def test_a_unit_still_active_never_stops_the_sweep(tmp_path):
     for _ in range(SWEEP_KEPT_LIMIT + 2):
         _sweep(tools, (), tmp_path)
     assert len(calls.calls) == SWEEP_KEPT_LIMIT + 2
+
+
+def _stopped_then_gone(tmp_path, state):
+    """B2 stopped by the sweep, its tree since removed, and its issue in `state`."""
+    manifest = _manifest(tmp_path, [B2])
+    issues = [Issue(2, "t", state)]
+    tools, calls = fake_tools(answers={"daniel-server": ok(UNMERGED)}, issues=issues)
+    for _ in range(SWEEP_KEPT_LIMIT + 1):
+        _sweep(tools, (), tmp_path)
+    calls.answers["daniel-server"] = ok("gone\n")
+    return manifest, tools
+
+
+def test_a_stopped_batch_whose_tree_is_gone_and_issues_closed_is_retired(tmp_path):
+    manifest, tools = _stopped_then_gone(tmp_path, IssueState.CLOSED)
+    lines = _sweep(tools, (), tmp_path)
+    assert not manifest_path(manifest.run_id, tmp_path).exists()
+    assert lines[:1] == [
+        "clean 20260101T000010Z: 2 on daniel-server: its tree /w2 is gone and its "
+        "issues are closed, so the sweep records it removed; branch worktree-fanout-2 "
+        "is left as it is"
+    ]
+
+
+def test_a_stopped_batch_whose_tree_is_gone_but_an_issue_is_open_is_kept(tmp_path):
+    manifest, tools = _stopped_then_gone(tmp_path, IssueState.OPEN)
+    _sweep(tools, (), tmp_path)
+    assert manifest_path(manifest.run_id, tmp_path).exists()
