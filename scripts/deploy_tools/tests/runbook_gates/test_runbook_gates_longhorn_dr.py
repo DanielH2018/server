@@ -10,6 +10,7 @@ import json
 import pytest
 from _gates_fakes import fake_tools
 from deploy_tools.runbook_gates_lib import longhorn_dr as gates
+from lib.k8s_objects import BackupTarget, LonghornVolume
 
 from lib.repo_paths import REPO as _REPO
 from lib.proc_testing import run
@@ -67,6 +68,18 @@ SYNCED = {
 NO_VOLUMES = {"items": []}
 
 
+def _targets(doc: dict) -> list[BackupTarget]:
+    return [BackupTarget.from_item(item) for item in doc["items"]]
+
+
+def _backup_volumes(doc: dict) -> list[gates.BackupVolume]:
+    return [gates.BackupVolume.from_item(item) for item in doc["items"]]
+
+
+def _volumes(doc: dict) -> list[LonghornVolume]:
+    return [LonghornVolume.from_item(item) for item in doc["items"]]
+
+
 def _run(targets=BOTH_ARMED, backup_volumes=SYNCED, volumes=NO_VOLUMES):
     tools = fake_tools(
         {
@@ -84,7 +97,7 @@ def _run(targets=BOTH_ARMED, backup_volumes=SYNCED, volumes=NO_VOLUMES):
 
 
 def test_both_targets_armed_and_available_is_clean():
-    assert gates.unreachable_targets(BOTH_ARMED, gates.REQUIRED_TARGETS) == []
+    assert gates.unreachable_targets(_targets(BOTH_ARMED), gates.REQUIRED_TARGETS) == []
 
 
 def test_a_b2_only_bring_up_is_flagged():
@@ -94,10 +107,12 @@ def test_a_b2_only_bring_up_is_flagged():
             _target("r2", "", False),
         ]
     }
-    assert gates.unreachable_targets(doc, gates.REQUIRED_TARGETS) == [
+    assert gates.unreachable_targets(_targets(doc), gates.REQUIRED_TARGETS) == [
         "r2 (disarmed: backupTargetURL is empty)"
     ]
-    assert gates.unreachable_targets({"items": []}, gates.REQUIRED_TARGETS) == [
+    assert gates.unreachable_targets(
+        _targets({"items": []}), gates.REQUIRED_TARGETS
+    ) == [
         "default (no such backup target)",
         "r2 (no such backup target)",
     ]
@@ -107,21 +122,21 @@ def test_a_b2_only_bring_up_is_flagged():
 
 
 def test_a_backup_volume_on_every_target_is_clean():
-    assert gates.unsynced_targets(SYNCED) == []
+    assert gates.unsynced_targets(_backup_volumes(SYNCED)) == []
 
 
 def test_a_target_with_no_backup_volume_is_flagged():
     doc = {"items": [_backup_volume("x", "default", None)]}
-    found = gates.unsynced_targets(doc)
+    found = gates.unsynced_targets(_backup_volumes(doc))
     assert len(found) == 1 and found[0].startswith("r2 (no BackupVolume yet")
-    assert len(gates.unsynced_targets({"items": []})) == 2
+    assert len(gates.unsynced_targets(_backup_volumes({"items": []}))) == 2
 
 
 # ── gate 3: nothing provisioned empty ───────────────────────────────────────────────────────
 
 
 def test_no_live_volume_or_a_restored_one_is_clean():
-    assert gates.provisioned_empty(SYNCED, NO_VOLUMES) == []
+    assert gates.provisioned_empty(_backup_volumes(SYNCED), _volumes(NO_VOLUMES)) == []
     restored = {
         "items": [
             _volume(
@@ -129,7 +144,7 @@ def test_no_live_volume_or_a_restored_one_is_clean():
             )
         ]
     }
-    assert gates.provisioned_empty(SYNCED, restored) == []
+    assert gates.provisioned_empty(_backup_volumes(SYNCED), _volumes(restored)) == []
 
 
 def test_an_empty_volume_under_a_backed_up_name_is_flagged():
@@ -139,7 +154,7 @@ def test_an_empty_volume_under_a_backed_up_name_is_flagged():
             _volume("pvc-new-2", ("homelab", "no-backup-here")),
         ]
     }
-    assert gates.provisioned_empty(SYNCED, live) == [
+    assert gates.provisioned_empty(_backup_volumes(SYNCED), _volumes(live)) == [
         "homelab/bazarr-config is bound to pvc-new-1, provisioned empty — "
         "a deploy ran before the restore (backup volume pvc-old-a-1234)"
     ]
@@ -147,7 +162,7 @@ def test_an_empty_volume_under_a_backed_up_name_is_flagged():
 
 def test_the_original_volume_an_etcd_restore_brings_back_is_flagged_as_such():
     live = {"items": [_volume("pvc-old-a", ("homelab", "bazarr-config"))]}
-    assert gates.provisioned_empty(SYNCED, live) == [
+    assert gates.provisioned_empty(_backup_volumes(SYNCED), _volumes(live)) == [
         "homelab/bazarr-config is bound to its original volume pvc-old-a, "
         "never lost or brought back as an object by an etcd restore — a healthy one "
         "needs no restore; delete a faulted one before restoring pvc-old-a-1234"
@@ -155,21 +170,15 @@ def test_the_original_volume_an_etcd_restore_brings_back_is_flagged_as_such():
 
 
 def test_a_backup_volume_without_a_pvc_label_has_no_name_to_collide_with():
-    assert gates.pvc_of_backup(_backup_volume("x", "default", None)) is None
-    assert (
-        gates.pvc_of_backup({"status": {"labels": {"KubernetesStatus": "not json"}}})
-        is None
+    def pvc(item: dict) -> tuple[str, str] | None:
+        return gates.BackupVolume.from_item(item).pvc
+
+    assert pvc(_backup_volume("x", "default", None)) is None
+    assert pvc({"status": {"labels": {"KubernetesStatus": "not json"}}}) is None
+    assert pvc(_backup_volume("x", "default", ("homelab", "bazarr-config"))) == (
+        "homelab",
+        "bazarr-config",
     )
-    assert gates.pvc_of_backup(
-        _backup_volume("x", "default", ("homelab", "bazarr-config"))
-    ) == ("homelab", "bazarr-config")
-
-
-def test_a_failed_read_never_passes_a_gate():
-    assert gates.unreachable_targets(None, gates.REQUIRED_TARGETS)
-    assert gates.unsynced_targets(None)
-    assert gates.provisioned_empty(None, NO_VOLUMES)
-    assert gates.provisioned_empty(SYNCED, None)
 
 
 # ── the runner: order, stop, exit code ──────────────────────────────────────────────────────

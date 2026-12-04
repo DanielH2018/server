@@ -41,6 +41,7 @@ Usage:
 
 import sys
 import time
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path as _Path
 from typing import TextIO
@@ -51,16 +52,16 @@ from deploy_tools.runbook_gates_lib.gate_runner import (
     LONGHORN_NS,
     TARGETS_ARGS,
     VOLUMES_ARGS,
+    CLUSTER,
     Gate,
     Unreadable,
-    cluster_doc,
-    items,
-    name_of,
+    cluster_items,
     unreachable_targets,
     unsafe_volumes,
 )
 from lib import yaml_fast
 from lib.json_types import as_object
+from lib.k8s_objects import BackupTarget, K8sObject, LonghornVolume, VolumeState
 from lib.kubectl import DEFAULT_TOOLS, Tools, kubectl
 from lib.repo_paths import K3S_HOST_CHECKS_DEFAULTS
 
@@ -70,7 +71,6 @@ from lib import host_modules
 from lib.longhorn_lib import longhorn_backups
 from lib.longhorn_lib import longhorn_restore_drill_stamps as drill_stamps
 
-CLUSTER = "prod"
 RUNBOOK = "docs/recovery/upgrades/longhorn-upgrade.md"
 
 MAX_AGE_KEY = "k3s_longhorn_restore_drill_max_age_days"
@@ -79,7 +79,7 @@ NAMESPACE_KEY = "k3s_longhorn_restore_drill_namespace"
 # The target the runbook's own block names. Others (`r2`) are checked when armed.
 REQUIRED_TARGETS = (longhorn_backups.B2_TARGET,)
 
-SETTLED_STATES = frozenset({"attached", "detached"})
+SETTLED_STATES = frozenset({VolumeState.ATTACHED, VolumeState.DETACHED})
 
 ENGINE_IMAGES_ARGS = (
     "-n",
@@ -110,39 +110,39 @@ def restore_drill_namespace(defaults_file: _Path = K3S_HOST_CHECKS_DEFAULTS) -> 
     return str(defaults[NAMESPACE_KEY])
 
 
-def drill_stamps_doc(tools: Tools, namespace: str) -> dict | None:
-    """The drill's stamp ConfigMap, None when it does not exist, `Unreadable` when the read failed."""
+def read_drill_stamps(tools: Tools, namespace: str) -> drill_stamps.DrillStamps:
+    """The drill's stamps from its ConfigMap in `namespace`; an absent ConfigMap has no success.
+
+    Raises:
+        Unreadable: kubectl failed, or printed something that is not a ConfigMap.
+    """
     args = ("-n", namespace, *drill_stamps.CONFIGMAP_GET_ARGS)
     proc = kubectl(CLUSTER, *args, tools=tools)
     if proc.returncode != 0:
         detail = (proc.stderr or proc.stdout).strip()[:160] or "(no output)"
         raise Unreadable(f"`kubectl {' '.join(args)}` failed: {detail}")
     try:
-        return drill_stamps.parse_configmap(proc.stdout)
+        configmap = drill_stamps.parse_configmap(proc.stdout)
     except ValueError as exc:
         raise Unreadable(f"`kubectl {' '.join(args)}` returned {exc}") from None
+    return drill_stamps.from_configmap(configmap, namespace)
 
 
 def stale_restore_drill(
-    max_age_s: float,
-    now: float | None = None,
-    stamps_doc: dict | None = None,
-    namespace: str = "",
+    stamps: drill_stamps.DrillStamps, max_age_s: float, now: float
 ) -> list[str]:
     """Why the drill stamp does not prove a recent restore, or nothing when it does.
 
-    `stamps_doc` is the drill's stamp ConfigMap, None when it does not exist. Its `last-success`
-    is one unix epoch. Absent or unparseable is a failure, not a skip: a drill that has never
-    passed is the state most worth reporting.
+    `last-success` is one unix epoch. Absent or unparseable is a failure, not a skip: a drill
+    that has never passed is the state most worth reporting.
     """
-    stamps = drill_stamps.from_configmap(stamps_doc, namespace)
     if stamps.last_success is None:
         return [f"<{stamps.where} does not exist — no restore drill has ever passed>"]
     try:
         epoch = float(stamps.last_success.strip())
     except ValueError as exc:
         return [f"<cannot read an epoch from {stamps.where}: {exc}>"]
-    age_s = (time.time() if now is None else now) - epoch
+    age_s = now - epoch
     if age_s > max_age_s:
         return [
             f"last restore drill passed {age_s / 86400:.1f} days ago "
@@ -151,43 +151,59 @@ def stale_restore_drill(
     return []
 
 
-def unaccounted_volumes(doc: dict | None) -> list[str]:
-    """`name (state)` for a volume mid-flight, plus `unsafe_volumes` for the robustness."""
-    if doc is None:
-        return ["<could not list volumes.longhorn.io>"]
-    found = []
-    for item in items(doc):
-        state = str((item.get("status") or {}).get("state", ""))
-        if state not in SETTLED_STATES:
-            found.append(f"{name_of(item)} (state={state or 'none reported'})")
-    return found + unsafe_volumes(doc)
+def unaccounted_volumes(volumes: Sequence[LonghornVolume]) -> list[str]:
+    """`name (state)` for a volume mid-flight, plus `unsafe_volumes` for the robustness.
+
+    A state `VolumeState` does not know reads as `unknown`, which is not settled.
+    """
+    found = [
+        f"{volume.name} (state={volume.state})"
+        for volume in volumes
+        if volume.state not in SETTLED_STATES
+    ]
+    return found + unsafe_volumes(volumes)
 
 
-def lagging_engine_images(doc: dict | None) -> list[str]:
+@dataclass(frozen=True)
+class EngineImage:
+    """One `engineimages.longhorn.io` object.
+
+    Attributes:
+        image: `.spec.image`, or `.metadata.name` when the spec names none.
+        state: `.status.state`, raw; "" when unreported.
+        refs: `.status.refCount`, the engines still running this image.
+    """
+
+    image: str
+    state: str
+    refs: int
+
+    @classmethod
+    def from_item(cls, item: Mapping) -> EngineImage:
+        """One entry of `kubectl get engineimages.longhorn.io -o json`'s `.items`."""
+        obj = K8sObject.from_item(item)
+        return cls(
+            image=str(obj.spec.get("image") or obj.name),
+            state=str(obj.status.get("state") or ""),
+            refs=int(obj.status.get("refCount") or 0),
+        )
+
+
+def lagging_engine_images(images: Sequence[EngineImage]) -> list[str]:
     """Engine images not `deployed`, and every referenced image when more than one is."""
-    if doc is None:
-        return ["<could not list engineimages.longhorn.io>"]
     found = []
     referenced = []
-    for item in items(doc):
-        status = item.get("status") or {}
-        image = str((item.get("spec") or {}).get("image") or name_of(item))
-        state = str(status.get("state", ""))
-        if state != "deployed":
-            found.append(f"{image} (state={state or 'none reported'})")
-        refs = int(status.get("refCount") or 0)
-        if refs > 0:
-            referenced.append(f"{image} ({refs} references)")
+    for engine in images:
+        if engine.state != "deployed":
+            found.append(f"{engine.image} (state={engine.state or 'none reported'})")
+        if engine.refs > 0:
+            referenced.append(f"{engine.image} ({engine.refs} references)")
     if len(referenced) > 1:
         found.extend(referenced)
     return found
 
 
 # ── the runner ──────────────────────────────────────────────────────────────────────────────
-
-
-def _doc(tools: Tools, args: tuple[str, ...]) -> dict:
-    return cluster_doc(CLUSTER, tools, args)
 
 
 @dataclass(frozen=True)
@@ -208,20 +224,23 @@ class Env:
 
 
 def _gate_target(env: Env) -> list[str]:
-    return unreachable_targets(_doc(env.tools, TARGETS_ARGS), REQUIRED_TARGETS)
+    targets = cluster_items(env.tools, TARGETS_ARGS, BackupTarget.from_item)
+    return unreachable_targets(targets, REQUIRED_TARGETS)
 
 
 def _gate_drill(env: Env) -> list[str]:
-    doc = drill_stamps_doc(env.tools, env.namespace)
-    return stale_restore_drill(env.max_age_s, env.now, doc, env.namespace)
+    stamps = read_drill_stamps(env.tools, env.namespace)
+    return stale_restore_drill(stamps, env.max_age_s, env.now)
 
 
 def _gate_volumes(env: Env) -> list[str]:
-    return unaccounted_volumes(_doc(env.tools, VOLUMES_ARGS))
+    volumes = cluster_items(env.tools, VOLUMES_ARGS, LonghornVolume.from_item)
+    return unaccounted_volumes(volumes)
 
 
 def _gate_engines(env: Env) -> list[str]:
-    return lagging_engine_images(_doc(env.tools, ENGINE_IMAGES_ARGS))
+    images = cluster_items(env.tools, ENGINE_IMAGES_ARGS, EngineImage.from_item)
+    return lagging_engine_images(images)
 
 
 # Order is the runbook's, and the exit code is the position. Append; never reorder.
