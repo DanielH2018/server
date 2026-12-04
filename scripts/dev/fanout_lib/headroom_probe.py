@@ -13,8 +13,11 @@ decides with `place.placement`, the two calls `launch` makes, over `--batches` p
 names. So `room` here and `launch`'s exit 3 cannot disagree on memory headroom, the live-batch
 cap, the ssh budget or the signing gate. It reads `launch_gates.over_landing_queue` first, the
 one gate a drained landing queue clears, and a deep queue reads `full` before any ssh or
-`gh api` call. The gates that read issue bodies (labels, solo-only, shared files, a live
-claim) are not read: no wait clears them.
+`gh api` call. A landing count that cannot be read also reads `full`, with the read error as
+the detail: launch goes ahead without the gate then, but an unreadable count is no proof
+that the queue drained, and a wait that ended `room` on it sent launches to a refusal.
+The gates that read issue bodies (labels, solo-only, shared files, a live claim) are not
+read: no wait clears them.
 
 A launch holds `fanout_lib.launch_lock` while it places. A read taken then would count the
 manifests before that launch saved its batches, so the probe reads nothing and reports `full`
@@ -22,13 +25,16 @@ naming the holder. Every waiter that wakes on one freed slot would otherwise rea
 
 THE STATE.
 
-    full             (open)  launch would place nothing; the detail is launch's own reason
+    full             (open)  launch would place nothing, or the probe cannot tell; the
+                             detail is launch's own reason or the read that failed
     room             0       launch would place every one of the N batches
     no-signing-host  6       no readable host signs commits GitHub verifies
 
-`full` is launch's own refusal. `place.placement` skips a host at its live-batch cap and
-places on the next host with memory headroom, so `room` means some host has both. With
-every host out of one or the other, `full` carries the refusal launch prints.
+`full` is launch's own refusal, with one exception: when the landing count cannot be read,
+`launch` fails open and would place, but the probe holds and names the failed read.
+`place.placement` skips a host at its live-batch cap and places on the next host with
+memory headroom, so `room` means some host has both. With every host out of one or the
+other, `full` carries the refusal launch prints.
 
 A host that cannot be read drops out, as in launch, and is named in the detail. No readable
 host, or an unreadable GitHub signing-key list, is a failed read: the probe exits 1 and
@@ -115,9 +121,9 @@ def read(
         return Reading(State.FULL, f"launch lock held by {launching}")
     err = io.StringIO()
     with contextlib.redirect_stderr(err):
-        deep = over_landing_queue(tools)
+        deep = over_landing_queue(tools, hold_unreadable=True)
     if deep:
-        return Reading(State.FULL, " | ".join(_messages(err.getvalue(), "error")))
+        return Reading(State.FULL, " | ".join(_messages(err.getvalue(), "error"))[:600])
     queue_warnings = _messages(err.getvalue(), "warning")
     registered = registered_keys(tools)
     if isinstance(registered, str):
