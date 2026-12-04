@@ -894,62 +894,33 @@ un-rebuildable, so the last good copy is the only one, and a failing backup leav
 - Read the annotation `homelab/check-message` on the `pi-peer-backup-verdict` ConfigMap.
 - Then run `kubectl -n homelab logs` on the newest `pi-peer-backup` Job.
 
-## Registry mirrors
-
-### `GhcrMirrorScaledToZero`
-
-The ghcr-mirror Deployment has wanted zero replicas for 2 hours, or Prometheus has no
-kube-state-metrics scrape job. While the mirror is down, containerd pulls ghcr.io images
-straight from GHCR, so a WAN outage leaves no source to pull them from.
-
-- `registry-gc.sh` scales the mirror to zero for its garbage collection and holds it there for
-  about 25 minutes at most. A longer hold means a run died before its restore step.
-- Run `journalctl -t registry-gc` on daniel-box, and confirm no `registry-gc.sh` is running.
-- Restore the mirror with `kubectl -n homelab scale deploy/ghcr-mirror --replicas=1`.
-- The rule also fires when Prometheus has no `kube-state-metrics` scrape job, because nothing
-  can then read the replica count. `ScrapeTargetDown` pages for the missing scrape.
-
-### `DockerhubMirrorScaledToZero`
-
-The dockerhub-mirror Deployment has wanted zero replicas for 2 hours, or Prometheus has no
-kube-state-metrics scrape job. While the mirror is down, containerd pulls docker.io images
-straight from Docker Hub, so a WAN outage leaves no source to pull them from.
-
-- `registry-gc.sh` scales this mirror to zero after the ghcr-mirror's phase, with the same hold
-  of about 25 minutes at most. A longer hold means a run died before its restore step.
-- Run `journalctl -t registry-gc` on daniel-box, and confirm no `registry-gc.sh` is running.
-- Restore the mirror with `kubectl -n homelab scale deploy/dockerhub-mirror --replicas=1`.
-- The rule also fires when Prometheus has no `kube-state-metrics` scrape job.
+## Image pulls through zot
 
 ### `GhcrMirrorPullFailed`
 
 The `ghcr-mirror-pull` check on a node has failed for 45 minutes. The node-exporter sidecar
-GETs nut's manifest through the node's ghcr.io mirror endpoint every 600 seconds. containerd
-falls back to GHCR past a broken mirror, so nothing breaks until a WAN outage, when nut cannot
+GETs nut's manifest through zot, under its `ghcr/` prefix, every 600 seconds. containerd falls
+back to GHCR past a broken zot, so nothing breaks until a WAN outage, when nut cannot
 cold-start.
 
 - The GET failed in one of three ways: the endpoint refused it, it timed out, or it answered an
   error. The check also fails when the `nut-ghcr-mirror-probe` ConfigMap names no tag.
 - Read the `ghcr-mirror-pull` container log of the node-exporter pod on the alert's `origin`
   node.
-- Then read the ghcr-mirror pod, its NetworkPolicy and the node's `registries.yaml`.
-- The 45-minute hold rides out the weekly garbage collection. A mirror that GC left at zero
-  also pages `GhcrMirrorScaledToZero`.
+- Then read zot's pod and log, its NetworkPolicy and the node's `registries.yaml`.
 
 ### `DockerhubMirrorPullFailed`
 
 The `dockerhub-mirror-pull` check on a node has failed for 45 minutes. The sidecar GETs
-node-exporter's own manifest, by digest, through the node's docker.io mirror endpoint.
-containerd falls back to Docker Hub past a broken mirror, so nothing breaks until a WAN outage,
-when a pod whose image is not on its node cannot start.
+node-exporter's own manifest, by digest, through zot under its `dockerhub/` prefix. containerd
+falls back to Docker Hub past a broken zot, so nothing breaks until a WAN outage, when a pod
+whose image is not on its node cannot start.
 
 - The GET failed in one of three ways: the endpoint refused it, it timed out, or it answered an
   error.
 - Read the `dockerhub-mirror-pull` container log of the node-exporter pod on the alert's
   `origin` node.
-- Then read the dockerhub-mirror pod, its NetworkPolicy and the node's `registries.yaml`.
-- The 45-minute hold rides out the weekly garbage collection, which holds this mirror at zero
-  for the same bounded window.
+- Then read zot's pod and log, its NetworkPolicy and the node's `registries.yaml`.
 
 
 ## GitHub checks

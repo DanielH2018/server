@@ -113,7 +113,7 @@ def resolve_vars[T](value: T, variables: dict[str, Any], _depth: int = 0) -> T |
         return str(variables[name])
 
     resolved = _JINJA_VAR.sub(replace, value)
-    # Values can reference other templated values (k8s_registry_pull_host).
+    # Values can reference other templated values (k8s_ghcr_pull_host).
     if resolved != value and _depth < 5 and _JINJA_VAR.search(resolved):
         return resolve_vars(resolved, variables, _depth + 1)
     return resolved

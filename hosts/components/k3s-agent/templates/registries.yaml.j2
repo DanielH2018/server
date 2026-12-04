@@ -1,20 +1,8 @@
 # Shipped by the homelab-{{ inventory_hostname }} package (hosts/components/k3s-agent), do not edit
 # on the host.
 #
-# Tells containerd how to reach the in-cluster registry. Without this entry containerd tries
-# HTTPS against localhost:5000, gets a plain-HTTP response, and every pod referencing a
-# locally-built image sits in ImagePullBackOff with a TLS handshake error that reads like a
-# certificate problem rather than a scheme mismatch.
-#
-# The mirror KEYS equal the k3s-server component's, so one image reference
-# ({{ k8s_registry_pull_host }}/<name>:<tag>) is node-portable. The ENDPOINT differs: an agent
-# reaches the registry Service's pinned ClusterIP over flannel, plain HTTP inside the vxlan (an
-# accepted trade-off, see k8s_registry_cluster_ip in k8s/vars.yml), where the registry node
-# reaches the loopback hostPort.
+# Tells containerd to pull ghcr.io, lscr.io and docker.io through zot's pinned ClusterIP.
 mirrors:
-  "{{ k8s_registry_pull_host }}":
-    endpoint:
-      - "http://{{ k8s_registry_cluster_ip }}:{{ k8s_registry_port }}"
   # zot caches every upstream under its own prefix, so each mirror rewrites the image name into
   # that prefix. containerd tries zot first, then the upstream itself with no rewrite, because
   # k3s keeps the default endpoint: a down zot never blocks a pull.

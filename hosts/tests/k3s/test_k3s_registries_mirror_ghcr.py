@@ -26,21 +26,6 @@ def _mirrors(host: str) -> dict:
     return yaml_fast.safe_load(rendered)["mirrors"]
 
 
-@pytest.mark.parametrize(
-    ("host", "address"),
-    [
-        ("daniel-box", "localhost"),
-        ("daniel-server", VARS["k8s_registry_cluster_ip"]),
-    ],
-)
-def test_the_push_store_mirror_keeps_its_endpoint(host, address):
-    """The upstream entries are beside the push store's, not in place of it."""
-    port = VARS["k8s_registry_port"]
-    push = _mirrors(host).get(f"localhost:{port}")
-    assert push, f"{host}'s registries.yaml lost the push store's mirror"
-    assert push["endpoint"] == [f"http://{address}:{port}"], push
-
-
 def _zot_sync_prefixes() -> dict[str, str]:
     """Each upstream URL zot syncs, and the prefix its sync config stores it under."""
     docs = yaml_fast.safe_load_all(render_role_template("zot", "deployment.yaml.j2"))
@@ -63,7 +48,7 @@ def test_each_node_pulls_each_upstream_through_zot_under_its_sync_prefix(host, a
     endpoint = f"http://{address}:{VARS['k8s_zot_port']}"
     mirrors = _mirrors(host)
     prefixes = _zot_sync_prefixes()
-    assert {"ghcr.io", "lscr.io", "docker.io"} <= set(mirrors), sorted(mirrors)
+    assert set(mirrors) == {"ghcr.io", "lscr.io", "docker.io"}, sorted(mirrors)
     for upstream in VARS["k8s_zot_upstreams"]:
         mirror = mirrors[upstream["host"]]
         assert mirror["endpoint"] == [endpoint], mirror

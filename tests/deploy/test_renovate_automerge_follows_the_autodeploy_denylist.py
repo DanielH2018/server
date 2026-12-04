@@ -22,8 +22,6 @@ key and Flux applies them all with no denylist check. That path is
 safe in this rule only while every `_image:` pin in k8s/vars.yml belongs to denied roles, so the
 census below reads each pin's Jinja readers out of the role trees and asserts they are all
 denied. A pin no role reads fails too: an unmappable pin must not pass as "not eligible".
-The `registry-gc` component's defaults are the other: they copy registry's pins, and
-`scripts/tests/test_renovate_host_file_copies.py` holds each copy resolving like its source.
 
 A second rule carries the same marker for a denied role's BASE image. The
 denylist rule is scoped to the custom.regex manager over `defaults/main.yml`, so it never sees
@@ -69,7 +67,6 @@ FIRST_PER_PACKAGE_MANUAL_GROUP_PREFIX = "crowdsec bouncer plugin (manual"
 
 # Fixed here, not tolerated as "any extra": another path has to be argued for.
 K8S_VARS_REL = K8S_VARS.relative_to(REPO).as_posix()
-HOST_FILES_REL = "hosts/components/registry-gc/defaults/main.yml"
 _K8S_ROLES = REPO / "k8s" / "roles"
 
 KNOWN_GROUP_VARS_PINS = frozenset({"crowdsec_k8s_image"})
@@ -82,8 +79,8 @@ _LOAD_BEARING = frozenset({"traefik", "authelia", "code-server"})
 
 
 def expected_match_file_names(denylist: set[str]) -> list[str]:
-    """The denylist as Renovate must spell it: group_vars, the host-files copy, then each denied role."""
-    return [K8S_VARS_REL, HOST_FILES_REL] + [
+    """The denylist as Renovate must spell it: group_vars, then each denied role."""
+    return [K8S_VARS_REL] + [
         f"k8s/roles/{role}/defaults/main.yml" for role in sorted(denylist)
     ]
 

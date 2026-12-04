@@ -96,7 +96,6 @@ plugins:
         artifacts-star-list.md: services/artifacts-star-list.md
         airflow-warehouse-plan.md: services/airflow-warehouse.md
         services/airflow-warehouse-plan.md: services/airflow-warehouse.md
-        registry-push-store-gc.md: services/registry-push-store-gc.md
         jellyfin-plugins.md: services/media/jellyfin-plugins.md
         jellyfin-attachment-latency.md: services/media/jellyfin-attachment-latency.md
         qbittorrent-vpn-and-prefs.md: services/media/qbittorrent-vpn-and-prefs.md
@@ -304,7 +303,6 @@ nav:
       - Email to RSS: services/email-to-rss.md
       - artifacts star list: services/artifacts-star-list.md
       - Airflow warehouse: services/airflow-warehouse.md
-      - Registry push store collection: services/registry-push-store-gc.md
       - karakeep image and prepull record: services/karakeep-image-and-prepull-record.md
       - homelab-mcp deploy path: services/homelab-mcp-deploy-path.md
       - code-server image and volume record: services/code-server-image-and-volumes.md

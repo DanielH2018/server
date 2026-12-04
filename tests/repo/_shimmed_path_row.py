@@ -170,7 +170,6 @@ PREPENDED_PATHS = Census(
     must_find=frozenset(
         {
             "hosts/components/hypervisor/templates/etcd-restore-drill-vm.sh.j2",
-            "hosts/components/registry-gc/templates/registry-gc.sh.j2",
         }
     ),
 )

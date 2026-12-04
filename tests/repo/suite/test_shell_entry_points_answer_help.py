@@ -10,8 +10,8 @@ exits 0, before any lock, network call or write. The usual form is
 one `awk` over `$0` printing the comment lines under the shebang.
 
 WHY THE TEXT IS CHECKED BEFORE THE RUN. A script that has no help path does its real work when
-this test runs it, and these are cron jobs: `docs-refresh` pushes a branch and `registry-gc`
-deletes blobs. So a file whose text never mentions `--help` fails here unexecuted. The run
+this test runs it, and these are cron jobs: `docs-refresh` pushes a branch. So a file whose
+text never mentions `--help` fails here unexecuted. The run
 still decides, because a script can mention the flag and still do work before it looks.
 
 Run: uv run pytest tests/repo/suite/test_shell_entry_points_answer_help.py
@@ -40,7 +40,6 @@ MUST_FIND = frozenset(
         "hosts/components/pi-peer-backup-target/pi-peer-backup-shell.sh",
         ".claude/hooks/run-hook.sh",
         "components/k3s-host-checks/longhorn-backup-health.sh.j2",
-        "components/registry-gc/registry-gc.sh.j2",
         "components/docs-refresh/docs-refresh.sh.j2",
     }
 )

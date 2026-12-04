@@ -141,7 +141,6 @@ _PR_617_FILES = [
     "k8s/roles/peanut/defaults/main.yml",
     "k8s/roles/prowlarr/defaults/main.yml",
     "k8s/roles/qbittorrent/defaults/main.yml",
-    "k8s/roles/registry/defaults/main.yml",
     "k8s/roles/scrutiny/defaults/main.yml",
     "k8s/roles/sonarr/defaults/main.yml",
     "k8s/roles/terraria-stats/defaults/main.yml",

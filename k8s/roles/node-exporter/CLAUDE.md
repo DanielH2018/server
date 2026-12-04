@@ -89,7 +89,8 @@ mounted at `/textfile` and read by `--collector.textfile.directory`. A host prod
   `k8s/vars.yml:k8s_zot_upstreams` gives ghcr.io or docker.io. The tag comes from nut's
   `nut-ghcr-mirror-probe` ConfigMap, the one ConfigMap this pod names from another role's
   render. It is mounted as an optional directory, so a new tag arrives without a roll and a
-  missing ConfigMap writes a down verdict. The registry role's `CLAUDE.md` names the two alerts.
+  missing ConfigMap writes a down verdict. observability's `GhcrMirrorPullFailed` and
+  `GhcrMirrorPullNotReporting` page on it.
 - **The sidecar producer: `dockerhub-mirror-pull.prom`.** The `dockerhub-mirror-pull`
   container runs the same script against the node's docker.io mirror endpoint, zot under
   its docker.io prefix. It sets `CHECK`, `REPOSITORY` and `REFERENCE` in its

@@ -312,9 +312,6 @@ containers_list:
         port: 9222
         from: [karakeep]
         role_owned: true
-  - name: registry
-    # Unauthenticated registry: an ingress would put push access on the LAN.
-    tier: platform
   - name: n8n
     weekly_backup_claims: {n8n-data: 0, n8n-files: 5}  # Sun, Fri
     hostname: "n8n"

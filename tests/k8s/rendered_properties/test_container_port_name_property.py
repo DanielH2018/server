@@ -15,7 +15,7 @@ from _workload_property_rows import POD_KINDS
 from test_rendered_properties import PROPERTIES
 
 # A real role, because some rows read the role's directory.
-_ROLE = "registry"
+_ROLE = "zot"
 _TPL = "zz-port-name-fixture.yaml.j2"
 _OFFENDER = f"{_ROLE}/{_TPL} ["
 _VALID = "dockerhub"

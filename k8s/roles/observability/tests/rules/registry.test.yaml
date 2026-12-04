@@ -8,56 +8,29 @@ rule_files:
   - ../../files/rules/registry.yaml
 evaluation_interval: 1m
 tests:
-  # The zero-series case: no input at all, so the kube-state-metrics job is missing.
+  # The zero-series case: no check file from either node, so both absent arms fire.
   - interval: 1m
     input_series: []
     alert_rule_test:
-      - eval_time: 121m
-        alertname: GhcrMirrorScaledToZero
+      - eval_time: 51m
+        alertname: GhcrMirrorPullNotReporting
         exp_alerts:
           - exp_labels:
-              job: kube-state-metrics
+              check: ghcr-mirror-pull
+              origin: daniel-box
               service: registry
               severity: warning
-            exp_annotations: &annotations
-              summary: 'registry: the ghcr-mirror Deployment has wanted zero replicas for 2 hours.'
-              description: "homelab/ghcr-mirror has been scaled to zero for 2 hours, or kube-state-metrics is unscraped. A registry-gc.sh run probably died before its restore. Check `journalctl -t registry-gc` on daniel-box and that no run is active, then `kubectl -n homelab scale deploy/ghcr-mirror --replicas=1`."
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#ghcrmirrorscaledtozero
-
-  # A GC run holds the mirror at zero for 25 minutes and restores it: nothing fires.
-  - interval: 1m
-    input_series:
-      - series: 'up{job="kube-state-metrics", instance="kube-state-metrics:8080"}'
-        values: '1x180'
-      - series: 'kube_deployment_spec_replicas{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="ghcr-mirror"}'
-        values: '0x25 1x155'
-    alert_rule_test:
-      - alertname: GhcrMirrorScaledToZero
-        eval_time: 180m
-        exp_alerts: []
-
-  # A run killed before its restore leaves the mirror at zero. It fires after the 2h hold.
-  - interval: 1m
-    input_series:
-      - series: 'up{job="kube-state-metrics", instance="kube-state-metrics:8080"}'
-        values: '1x180'
-      - series: 'kube_deployment_spec_replicas{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="ghcr-mirror"}'
-        values: '0x180'
-    alert_rule_test:
-      - alertname: GhcrMirrorScaledToZero
-        eval_time: 119m
-        exp_alerts: []
-      - alertname: GhcrMirrorScaledToZero
-        eval_time: 121m
-        exp_alerts:
+            exp_annotations:
+              summary: 'daniel-box: the ghcr.io mirror pull check has stopped reporting.'
+              description: "No ghcr-mirror-pull verdict newer than 50 minutes reached Prometheus from daniel-box's textfile collector, so nothing is watching whether the node's ghcr.io mirror endpoint serves pulls. Read the log of the node-exporter pod's `ghcr-mirror-pull` container on daniel-box."
           - exp_labels:
-              job: kube-state-metrics
-              instance: kube-state-metrics:8080
-              namespace: homelab
-              deployment: ghcr-mirror
+              check: ghcr-mirror-pull
+              origin: daniel-server
               service: registry
               severity: warning
-            exp_annotations: *annotations
+            exp_annotations:
+              summary: 'daniel-server: the ghcr.io mirror pull check has stopped reporting.'
+              description: "No ghcr-mirror-pull verdict newer than 50 minutes reached Prometheus from daniel-server's textfile collector, so nothing is watching whether the node's ghcr.io mirror endpoint serves pulls. Read the log of the node-exporter pod's `ghcr-mirror-pull` container on daniel-server."
 
   - interval: 1m
     input_series:
@@ -90,7 +63,7 @@ tests:
             exp_annotations:
               summary: >-
                 daniel-server: cannot pull nut's manifest through its ghcr.io mirror endpoint.
-              description: "The ghcr-mirror-pull check on daniel-server has failed for 45 minutes: nut's manifest GET via the node's ghcr.io mirror failed, or the probe ConfigMap has no tag. Read the `ghcr-mirror-pull` log of the node-exporter pod on daniel-server, then the ghcr-mirror pod and registries.yaml."
+              description: "The ghcr-mirror-pull check on daniel-server has failed for 45 minutes: nut's manifest GET via the node's ghcr.io mirror failed, or the probe ConfigMap has no tag. Read the `ghcr-mirror-pull` log of the node-exporter pod on daniel-server, then zot's pod and log and the node's registries.yaml."
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#ghcrmirrorpullfailed
       - eval_time: 46m
         alertname: GhcrMirrorPullNotReporting
@@ -189,7 +162,7 @@ tests:
               severity: warning
             exp_annotations:
               summary: 'daniel-box: cannot pull a manifest through its docker.io mirror endpoint.'
-              description: "The dockerhub-mirror-pull check on daniel-box has failed for 45 minutes: a manifest GET via the node's docker.io mirror failed. Read the `dockerhub-mirror-pull` log of the node-exporter pod on daniel-box, then the dockerhub-mirror pod and registries.yaml."
+              description: "The dockerhub-mirror-pull check on daniel-box has failed for 45 minutes: a manifest GET via the node's docker.io mirror failed. Read the `dockerhub-mirror-pull` log of the node-exporter pod on daniel-box, then zot's pod and log and the node's registries.yaml."
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#dockerhubmirrorpullfailed
       - eval_time: 46m
         alertname: GhcrMirrorPullFailed
@@ -246,71 +219,6 @@ tests:
               summary: 'daniel-box: the docker.io mirror pull check has stopped reporting.'
               description: "No dockerhub-mirror-pull verdict newer than 50 minutes reached Prometheus from daniel-box's textfile collector, so nothing is watching whether the node's docker.io mirror endpoint serves pulls. Read the log of the node-exporter pod's `dockerhub-mirror-pull` container on daniel-box."
 
-  - interval: 1m
-    input_series:
-      - series: 'up{job="kube-state-metrics", instance="kube-state-metrics:8080"}'
-        values: '1x180'
-      - series: 'kube_deployment_spec_replicas{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="dockerhub-mirror"}'
-        values: '0x180'
-      - series: 'kube_deployment_spec_replicas{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="ghcr-mirror"}'
-        values: '1x180'
-    alert_rule_test:
-      - alertname: DockerhubMirrorScaledToZero
-        eval_time: 119m
-        exp_alerts: []
-      - alertname: GhcrMirrorScaledToZero
-        eval_time: 121m
-        exp_alerts: []
-      - alertname: DockerhubMirrorScaledToZero
-        eval_time: 121m
-        exp_alerts:
-          - exp_labels:
-              job: kube-state-metrics
-              instance: kube-state-metrics:8080
-              namespace: homelab
-              deployment: dockerhub-mirror
-              service: registry
-              severity: warning
-            exp_annotations:
-              summary: >-
-                registry: the dockerhub-mirror Deployment has wanted zero replicas for 2 hours.
-              description: "homelab/dockerhub-mirror has been scaled to zero for 2 hours, or kube-state-metrics is unscraped. A registry-gc.sh run probably died before its restore. Check `journalctl -t registry-gc` on daniel-box and that no run is active, then `kubectl -n homelab scale deploy/dockerhub-mirror --replicas=1`."
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#dockerhubmirrorscaledtozero
-
-  # A GC phase holds the dockerhub-mirror at zero for 25 minutes and restores it: nothing fires.
-  - interval: 1m
-    input_series:
-      - series: 'up{job="kube-state-metrics", instance="kube-state-metrics:8080"}'
-        values: '1x180'
-      - series: 'kube_deployment_spec_replicas{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="dockerhub-mirror"}'
-        values: '1x30 0x25 1x125'
-    alert_rule_test:
-      - alertname: DockerhubMirrorScaledToZero
-        eval_time: 180m
-        exp_alerts: []
-
-  # A GC run ends down: RegistryGcFailed fires at once, while the up verdict before it was quiet.
-  - interval: 1m
-    input_series:
-      - series: 'homelab_check_success{check="registry-gc", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '1x5 0x5'
-    alert_rule_test:
-      - eval_time: 5m
-        alertname: RegistryGcFailed
-        exp_alerts: []
-      - eval_time: 6m
-        alertname: RegistryGcFailed
-        exp_alerts:
-          - exp_labels:
-              check: registry-gc
-              instance: daniel-box
-              job: node
-              origin: daniel-box
-              service: registry
-              severity: warning
-            exp_annotations:
-              summary: 'registry: the weekly garbage collection did not complete.'
-              description: "registry-gc.sh on daniel-box ended with status=down: a keep set was skipped, a mirror pod did not stop, a GC Job timed out, a mirror did not come back, or another run held the lock. Run `journalctl -t registry-gc` on daniel-box, then read the registry-gc-* Job logs and the two mirror Deployments."
   # The newest finished tagger run failed after an older success: ZotTaggerFailed fires.
   - interval: 1m
     input_series:

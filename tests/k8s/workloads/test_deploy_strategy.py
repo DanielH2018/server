@@ -115,8 +115,6 @@ _RECREATE = {
     ("qbittorrent", "qbittorrent"): "VPN killswitch iptables live in the pod netns",
     ("slskd", "slskd"): "VPN killswitch iptables live in the pod netns",
     ("registry", "registry"): "hostPort is node-exclusive",
-    ("registry", "ghcr-mirror"): "hostPort is node-exclusive",
-    ("registry", "dockerhub-mirror"): "hostPort is node-exclusive",
     ("zot", "zot"): "hostPort is node-exclusive",
     # ── in-process state ──
     (

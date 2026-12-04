@@ -153,7 +153,7 @@ def test_a_built_image_still_on_the_mutable_alias_is_flagged():
 
 
 def test_a_ghcr_image_nothing_builds_is_out_of_scope():
-    assert offenders([_doc(f"{GHCR}/registry-selftest:probe")]) == []
+    assert offenders([_doc(f"{GHCR}/selftest:probe")]) == []
 
 
 def test_an_upstream_image_is_out_of_scope():

@@ -99,7 +99,7 @@ from renderer.renderer_lib.cluster import (
     tag_context,
     write_cluster,
 )
-from renderer.renderer_lib.images import TAGS_FILE, check_images, ghcr_refs, image_files
+from renderer.renderer_lib.images import TAGS_FILE, check_images, image_files
 from renderer.renderer_lib.prune_label import label_tags
 from renderer.renderer_lib.cronjob_gate import attach_gates
 from renderer.renderer_lib.prepull import attach_prepulls
@@ -273,7 +273,7 @@ def _stub_cluster(
         keys = secret_keys()
         placeholder = render(tags, keys)
         rendered = stamp_restarts(
-            ghcr_refs(rendered, placeholder.images),
+            rendered,
             placeholder,
             keys,
             source_digests(source_file),
@@ -320,8 +320,7 @@ def _placeholder_cluster(
             )
             return RENDER_FAILED
         published = [t.tag for t in result.tags] if roles else []
-        tags = ghcr_refs(result.tags, result.images)
-        tags = stamp_restarts(tags, result, keys, source_digests(source_file))
+        tags = stamp_restarts(result.tags, result, keys, source_digests(source_file))
         tags = copy_sops_manifests(
             label_tags(tags), result.sops_manifests, published, manifests_dir
         )

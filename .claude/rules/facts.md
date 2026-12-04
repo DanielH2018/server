@@ -120,7 +120,7 @@ row to show it. Some lint rules therefore read the prose itself.
   The pins are the `*_image` keys in role defaults and inventory vars, plus the `image:` lines
   in the Pi's compose templates. A tag no pin carries reads as stale, and the message names
   the pin's variable and file. A tag that matches still restates a value Renovate moves, so
-  name the variable instead (`registry` (`registry_k8s_image`)). It stays a warning because
+  name the variable instead (`ghcr.io/project-zot/zot` (`zot_k8s_image`)). It stays a warning because
   a Renovate PR cannot edit prose and must not arrive red (#4012). A `generated_from` block
   is skipped, since it regenerates from the pin. A version that is not an `image:tag` span is
   out of scope, such as speedtest's upstream `v1.14.7`: its pin is `latest@sha256`, so the

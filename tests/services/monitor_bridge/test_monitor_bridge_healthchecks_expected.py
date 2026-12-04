@@ -30,7 +30,6 @@ WIRED_SLUGS = frozenset(
         "alertmanager-watchdog",
         "etcd-snapshot-offbox",
         "pi-peer-backup",
-        "registry-gc",
         "weekly-reboot-daniel-box",
         "weekly-reboot-daniel-server",
         "weekly-reboot-daniel-pi",

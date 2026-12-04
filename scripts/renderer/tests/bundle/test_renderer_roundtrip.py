@@ -287,10 +287,10 @@ def test_the_flux_crds_that_opt_out_of_substitution_are_clean(
 def test_a_render_with_nothing_substituting_is_refused(
     flux_on_path, tmp_path, capsys, extra
 ):
-    # registry renders no secret reference. Without this refusal the green run exited 0 with
+    # node-exporter renders no secret reference. Without this refusal the green run exited 0 with
     # `0 substituting`, and the red run's setup error exited 1, which CI's red half accepts.
     out = tmp_path / "rt"
-    assert _main("roundtrip", "--out", str(out), "--role", "registry", *extra) == 2
+    assert _main("roundtrip", "--out", str(out), "--role", "node-exporter", *extra) == 2
     captured = capsys.readouterr()
     assert "no rendered directory substitutes" in captured.err
     assert "roundtrip:" not in captured.out

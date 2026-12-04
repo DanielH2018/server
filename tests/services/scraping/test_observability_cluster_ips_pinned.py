@@ -38,7 +38,6 @@ CROSS_ROLE_PINS = {
     "observability_prometheus_cluster_ip": DEFAULTS,
     "observability_tempo_cluster_ip": DEFAULTS,
     "dns_k8s_cluster_ip": K8S_VARS,
-    "k8s_registry_cluster_ip": K8S_VARS,
 }
 
 # An address outside k3s's Service CIDR is rejected by the API server at apply time.

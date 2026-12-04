@@ -28,7 +28,7 @@ _IMAGE_RE = re.compile(
 
 # Same, for a k8s role default's `<var>_image: repo:tag[@sha256:...]` — optionally quoted,
 # optionally trailing a YAML comment. A Jinja-templated value (registry-built images like
-# n8n_k8s_image: "{{ k8s_registry_pull_host }}/n8n:latest") has a space inside the quotes, so the
+# n8n_k8s_image: "{{ k8s_ghcr_pull_host }}/n8n:{{ ... }}") has a space inside the quotes, so the
 # bare-ref group can't reach the closing quote/comment and the whole line fails to match — those
 # are deliberately not a smoke target (no stable upstream ref to pull; see BUILT_IMAGES
 # in scripts/test_renovate_managers.py).
