@@ -232,6 +232,19 @@ def test_more_dead_than_the_cap_drains_longest_idle_first_instead_of_holding(ser
     assert apps.removed() == list(range(cap + 2, 0, -1))
 
 
+def test_an_unreachable_qbittorrent_fails_the_cycle_but_keeps_the_arr_verdict():
+    actuator = autofix.LidarrActuator(
+        lidarr=("http://127.0.0.1:9", "lidarr-key"),
+        qbt=("http://127.0.0.1:9", "qbt-key"),
+        post=_Posts(),
+    )
+    ok, msg = autofix.run_once(autofix.CycleState(), actuator)
+    assert ok is False
+    assert msg.startswith(
+        "arr auto-block disabled (no API keys); autofix-bridge error: "
+    )
+
+
 def test_the_cycle_runs_the_lidarr_actuator_beside_sonarr_and_radarr(serve):
     apps = _Apps([_torrent(1, last_activity=0)])
     actuator = serve(apps)

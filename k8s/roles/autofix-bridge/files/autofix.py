@@ -421,12 +421,15 @@ def run_once(
     """One cycle of every actuator over `state`, the `CycleState` the loop carries between cycles.
 
     Returns (ok, msg) for the cycle's verdict: the Sonarr and Radarr verdict, with the Lidarr
-    actuator's summary appended when it is enabled. Raises as `run_arr_queues` and
-    `run_lidarr` do.
+    actuator's appended when it is enabled. Each actuator's exception becomes its own DOWN
+    (`cycle_verdict`), so one app's outage neither skips nor hides the other actuator.
     """
-    ok, msg = run_arr_queues(state)
+    ok, msg = cycle_verdict(state, run_arr_queues)
     if lidarr.enabled:
-        msg = "%s; %s" % (msg, run_lidarr(state, time.time(), lidarr))
+        lidarr_ok, lidarr_msg = cycle_verdict(
+            state, lambda s: (True, run_lidarr(s, time.time(), lidarr))
+        )
+        ok, msg = ok and lidarr_ok, "%s; %s" % (msg, lidarr_msg)
     return ok, msg
 
 

@@ -59,6 +59,9 @@ blocklists the release and searches again.
   `GRACE_CYCLES`. Past `MAX_ACTIONS_PER_CYCLE` grace-met torrents, the cycle removes the
   longest idle and leaves the rest to the next cycle. A dead torrent never clears itself, so a
   hold would never release.
+- **Its own failure.** An unreachable Lidarr or qbittorrent fails the cycle's verdict, and
+  the message still carries the Sonarr and Radarr verdict beside the error. An unreachable
+  Sonarr or Radarr does not stop the Lidarr actuator.
 - **Turning it off.** An empty `LIDARR_API_KEY` or `QBT_API_KEY` turns the actuator off and
   leaves Sonarr and Radarr running. `DRY_RUN` covers it as it covers the other two.
 
