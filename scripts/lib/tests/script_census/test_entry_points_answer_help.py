@@ -285,8 +285,7 @@ REFUSED_BOUNDARY = {
     "grafana.export_grafana_dashboards": (subprocess, "run", _refuse_every_subprocess),
     "dev.smoke_extract": (sys, "stdin", io.StringIO("+    image: nginx:1.27\n")),
     "validate.refresh_vendored_schemas": (
-        importlib.import_module("validate.refresh_vendored_schemas"),
-        "SCHEMA_DIR",
+        "validate.refresh_vendored_schemas.SCHEMA_DIR",
         REPO / "pyproject.toml" / "schemas",
     ),
 }
