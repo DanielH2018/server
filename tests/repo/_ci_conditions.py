@@ -1,9 +1,9 @@
 """ci.yml's jobs, and its `if:` conditions evaluated as GitHub would for one event."""
 
 from _helpers import REPO
-from lib import yaml_fast
+from _workflow_rows import CI, jobs, load
 
-CI_WORKFLOW = REPO / ".github" / "workflows" / "ci.yml"
+CI_WORKFLOW = REPO / CI
 # The draft arm skips every job on a draft PR; `test_ci_skips_draft_prs` says why.
 DRAFT_ARM = "github.event.pull_request.draft != true"
 LABELLED = "contains(github.event.pull_request.labels.*.name, 'landing-batch')"
@@ -11,8 +11,8 @@ SAME_REPO = "github.event.pull_request.head.repo.full_name == github.repository"
 QUEUE_BRANCH = "startsWith(github.head_ref, 'queue/')"
 
 
-def ci_jobs() -> dict:
-    return yaml_fast.safe_load(CI_WORKFLOW.read_text())["jobs"]
+def ci_jobs() -> dict[str, dict]:
+    return jobs(load(CI))
 
 
 def evaluate(condition: str, event: str, **facts: object) -> bool:
