@@ -100,11 +100,13 @@ class Track:
         id: Lidarr's track id.
         recording: The track's MusicBrainz recording.
         title: Its title, normalised by `normalise`.
+        has_file: Whether the library already holds a file for it.
     """
 
     id: int
     recording: str
     title: str
+    has_file: bool = False
 
 
 @dataclass(frozen=True)
@@ -257,7 +259,13 @@ def parse_tracks(rows: object) -> list[Track]:
     if not isinstance(rows, list):
         raise ValueError("Lidarr's track answered no list")
     return [
-        Track(t["id"], t["foreignRecordingId"], normalise(t["title"])) for t in rows
+        Track(
+            t["id"],
+            t["foreignRecordingId"],
+            normalise(t["title"]),
+            bool(t.get("hasFile")),
+        )
+        for t in rows
     ]
 
 
@@ -289,16 +297,20 @@ def fit(files: list[File], releases: dict[int, list[Track]]) -> Fit | None:
 
     A file covers a track with the same recording, or failing that the same title. A release
     fits when the files cover every track, or every track but one of a release of at least
-    `MIN_TRACKS_FOR_A_GAP`, and no more than `MAX_STRAY_FILES` files are left over. Among the
+    `MIN_TRACKS_FOR_A_GAP`, and no more than `MAX_STRAY_FILES` files are left over. A track the
+    library already holds counts as covered, and its file is never imported again. Among the
     releases that fit, the fewest missing tracks win, then the fewest stray files.
     """
     fits = []
     for release_id, tracks in releases.items():
         matched, unused = _match(files, tracks)
-        missing = len(tracks) - len(matched)
+        held = {t.id for t in tracks if t.has_file}
+        covered = {track_id for _, track_id in matched} | held
+        missing = len(tracks) - len(covered)
         allowed = 1 if len(tracks) >= MIN_TRACKS_FOR_A_GAP else 0
-        if matched and missing <= allowed and len(unused) <= MAX_STRAY_FILES:
-            fits.append(Fit(release_id, matched, missing, len(unused)))
+        new = [(f, track_id) for f, track_id in matched if track_id not in held]
+        if new and missing <= allowed and len(unused) <= MAX_STRAY_FILES:
+            fits.append(Fit(release_id, new, missing, len(unused)))
     return min(fits, key=lambda f: (f.missing, f.stray), default=None)
 
 
@@ -321,9 +333,13 @@ def plan(request: Request, lidarr: tuple[str, str], item: FailedImport) -> Plan:
     album = request("%s/api/v1/album/%d" % (url, item.album_id), headers=headers)
     if not isinstance(album, dict):
         raise ValueError("Lidarr's album answered no object")
-    if (album.get("statistics") or {}).get("trackFileCount"):
+    stats = album.get("statistics") or {}
+    if (
+        stats.get("trackCount")
+        and stats.get("trackFileCount", 0) >= stats["trackCount"]
+    ):
         return Plan(
-            item, BLOCKLIST, "album already has files, so this was a failed upgrade"
+            item, BLOCKLIST, "album is already complete, so this was a failed upgrade"
         )
     files = parse_files(
         request(

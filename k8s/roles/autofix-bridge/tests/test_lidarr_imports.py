@@ -122,16 +122,16 @@ def test_a_failure_with_any_other_message_or_none_is_not_a_candidate():
 class _Lidarr:
     """Answers like Lidarr for one failed download per album id, and keeps the writes.
 
-    Album `n` has `tracks[n]` on release `n`, the download holds `files[n]`, and an album in
-    `has_files` already has track files. A download in `imported` shows a trackFileImported
-    event in its history.
+    Album `n` has `tracks[n]` on release `n`, the download holds `files[n]`, and a track id in
+    `held` already has a file in the library. A download in `imported` shows a
+    trackFileImported event in its history.
     """
 
     def __init__(self, records: list[dict], files: dict, tracks: dict):
         self.records = records
         self.files = files
         self.tracks = tracks
-        self.has_files: set[int] = set()
+        self.held: set[int] = set()
         self.imported: set[str] = set()
         self.commands: list[dict] = []
         self.deletes: list[tuple[dict, dict]] = []
@@ -160,7 +160,10 @@ class _Lidarr:
             return 200, {
                 "id": n,
                 "artistId": 500 + n,
-                "statistics": {"trackFileCount": 9 if n in self.has_files else 0},
+                "statistics": {
+                    "trackFileCount": sum(t.id in self.held for t in self.tracks[n]),
+                    "trackCount": len(self.tracks[n]),
+                },
                 "releases": [{"id": n, "trackCount": len(self.tracks[n])}],
             }
         if path == "/api/v1/manualimport":
@@ -181,7 +184,12 @@ class _Lidarr:
         if path == "/api/v1/track":
             n = int(query["albumReleaseId"][0])
             return 200, [
-                {"id": t.id, "foreignRecordingId": t.recording, "title": t.title}
+                {
+                    "id": t.id,
+                    "foreignRecordingId": t.recording,
+                    "title": t.title,
+                    "hasFile": t.id in self.held,
+                }
                 for t in self.tracks[n]
             ]
         return 404, {}
@@ -302,14 +310,25 @@ def test_an_import_that_still_shows_failed_is_dismissed_once_history_shows_it_im
     assert len(app.commands) == 1
 
 
-def test_a_failed_upgrade_is_blocklisted_not_imported(serve):
+def test_a_download_for_a_complete_album_is_blocklisted_not_imported(serve):
     app = _one_album()
-    app.has_files.add(1)
+    app.held = {t.id for t in app.tracks[1]}
     actuator = serve(app)
     _cycles(actuator, autofix.CycleState(), autofix.GRACE_CYCLES)
     assert app.commands == []
     ((query, _),) = app.deletes
     assert query["blocklist"] == ["true"]
+
+
+def test_a_download_for_a_partial_album_imports_only_the_tracks_it_lacks(serve):
+    # fact: k8s/roles/autofix-bridge/CLAUDE.md#Autonomous-role contract (it changes state with no human in the loop)
+    app = _one_album()
+    app.held = {101, 102, 103}
+    actuator = serve(app)
+    _cycles(actuator, autofix.CycleState(), autofix.GRACE_CYCLES)
+    (command,) = app.commands
+    assert sorted(f["trackIds"][0] for f in command["files"]) == list(range(104, 111))
+    assert app.deletes == []
 
 
 def test_a_download_that_fits_no_release_is_blocklisted(serve):

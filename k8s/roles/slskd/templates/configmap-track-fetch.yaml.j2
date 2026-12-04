@@ -1,0 +1,19 @@
+{#
+  The track-fetch sidecar's script, which the Deployment mounts at /app/track_fetch.py.
+
+  Rendered here, as autofix-bridge's modules are, so the renderer's `checksum/restart` hashes it
+  into the pod template and an edit rolls the pod. The script lives in files/, never templates/,
+  because scripts/validate/render_lib/k8s.py renders every *.j2 under templates/ as a manifest.
+
+  Keep comments at column 0 and above the document: an indented comment would land inside the
+  block scalar.
+#}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: slskd-track-fetch
+  namespace: {{ k8s_namespace }}
+data:
+  track_fetch.py: |
+{{ lookup('file', role_file('files/track_fetch.py')) | indent(4, true) }}
