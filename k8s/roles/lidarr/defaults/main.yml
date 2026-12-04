@@ -69,6 +69,19 @@ lidarr_quality_profiles:
     allowed:
       - FLAC
 
+# The terms the seed Job's release profile ignores, for every artist and indexer. Lidarr's
+# parser reads a Dolby Atmos E-AC3 release ("[WEB] [E AC3 Atmos 48kHz]") as MP3-320, which
+# `Standard` allows, and navidrome's clients play multichannel E-AC3 poorly or not at all.
+#
+# DECIDED: each term is a `/pattern/i` regex that needs no letter or digit on either side, not
+# a plain term. Lidarr matches a plain term as a case-insensitive substring, so a plain `Atmos`
+# would also refuse every release by the band Atmosphere. `\b` is not used because it counts
+# `_` as a word character and misses `Album_Atmos_WEB`. The second term covers `E AC3`,
+# `EAC3`, `E-AC3`, `E.AC3`, `E_AC3` and `E-AC-3`.
+lidarr_release_ignored_terms:
+  - '/(?<![a-z0-9])atmos(?![a-z0-9])/i'
+  - '/(?<![a-z0-9])e[-. _]?ac-?3(?![a-z0-9])/i'
+
 k8s_claims:
   - name: "{{ lidarr_k8s_claim }}"
     storage_class: "{{ lidarr_k8s_storage_class }}"
