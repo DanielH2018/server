@@ -228,8 +228,8 @@ def test_the_wait_probe_wakes_on_a_pr_the_lander_holds(tmp_path):
         return wait_probe.read_status(run_id, lambda argv: main([*argv, *root], tools))
 
     reading = wait_probe.read(["20260101T000010Z"], status)
-    assert reading["state"] == "needs-attention"
-    assert HELD in reading["detail"]
+    assert reading.state == "needs-attention"
+    assert HELD in reading.detail
 
 
 def test_the_wait_probe_stays_open_while_the_runs_last_batch_awaits_the_lander(
@@ -243,7 +243,7 @@ def test_the_wait_probe_stays_open_while_the_runs_last_batch_awaits_the_lander(
         root = ["--manifest-root", str(tmp_path / "runs")]
         return wait_probe.read_status(run_id, lambda argv: main([*argv, *root], tools))
 
-    assert wait_probe.read(["20260101T000010Z"], status) == {
+    assert json.loads(wait_probe.read(["20260101T000010Z"], status).to_json()) == {
         "state": "running",
         "detail": "0 running; 0 finished; 1 awaiting the server lander",
     }
