@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/secrets.py
-generated_at: 2026-12-04 06:17 UTC
-generated_sha: ad2c46b7f
+generated_at: 2026-12-04 18:17 UTC
+generated_sha: 7ddcf33fc
 ---
 
 !!! warning "Generated file — do not edit"
@@ -12,7 +12,7 @@ generated_sha: ad2c46b7f
 
 # Secrets
 
-123 secret(s) in the rotation registry (`secrets/secret_rotation.yml`).
+125 secret(s) in the rotation registry (`secrets/secret_rotation.yml`).
 
 !!! note "Names and dates only"
     This page is generated from the plaintext rotation registry. No secret VALUE is read here, and the generator never opens the encrypted store or invokes the decryption tool — a test enforces that.
@@ -86,6 +86,7 @@ needs a human to mint the new value in the app, then `sops set` it.
 | `homelab_mcp_token` | 2025-09-01 | 2026-08-10 | -116 |
 | `homepage_ha_token` | 2025-09-14 | 2026-08-28 | -98 |
 | `jellyfin_api_key` | 2026-09-10 | 2027-08-15 | 254 |
+| `k3s_dryrun_token` | 2026-12-04 | 2027-11-05 | 336 |
 | `k3s_readonly_token` | 2026-01-20 | 2027-01-14 | 41 |
 | `karakeep_homepage_api_key` | 2026-03-03 | 2027-02-03 | 61 |
 | `karakeep_meili_master_key` | 2026-02-17 | 2027-01-25 | 52 |
@@ -127,6 +128,7 @@ needs a human to mint the new value in the app, then `sops set` it.
 | `speedtest_app_key` | 2025-08-25 | 2026-07-29 | -128 |
 | `uptimerobot_api_key` | 2026-03-30 | 2027-03-27 | 113 |
 | `valheim_server_pass` | 2026-08-30 | 2027-08-01 | 240 |
+| `zot_writer_password` | 2026-09-18 | 2027-09-12 | 282 |
 
 ## external
 
