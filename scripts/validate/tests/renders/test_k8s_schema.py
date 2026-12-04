@@ -358,11 +358,12 @@ _OPEN_WIDGET_SCHEMA = json.dumps(
 )
 
 
-def test_a_known_key_under_an_open_vendored_schema_is_clean(tmp_path):
+def test_a_null_optional_key_under_an_open_vendored_schema_is_clean(tmp_path):
+    # The API server prunes an explicit null on an optional field, so the strict load admits it.
     schema = tmp_path / "example.com" / "widget_v1.json"
     schema.parent.mkdir()
     schema.write_text(_OPEN_WIDGET_SCHEMA)
-    widget = {"apiVersion": "example.com/v1", "kind": "Widget", "spec": {"size": 1}}
+    widget = {"apiVersion": "example.com/v1", "kind": "Widget", "spec": {"size": None}}
     assert crd_schema_error(widget, tmp_path) is None
 
 
