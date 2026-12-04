@@ -4,6 +4,8 @@ Run: uv run pytest scripts/deploy_tools/tests/land/test_land_line.py
 """
 
 import os
+import subprocess
+import sys
 
 import pytest
 
@@ -245,6 +247,31 @@ def test_the_tip_is_the_newest_holders_record_of_any_user_and_takes_no_place(
     the_line("publish", "7", line.NO_HEAD)
     assert the_line("tip") == f"7 {line.NO_HEAD}"
     assert _waiting(the_line) == [f"7 {HEAD} 1"]
+
+
+def test_a_link_or_a_fifo_at_a_places_name_is_read_as_no_place_without_blocking(
+    the_line, tmp_path
+):
+    lines = tmp_path / "line"
+    the_line("join", "7", HEAD, "5")
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.write_text(f"{MOVED} @3\n")
+    (lines / "9").symlink_to(elsewhere)
+    os.mkfifo(lines / "8")
+    os.mkfifo(lines / f"tip.{os.getuid() + 1}")
+
+    def turn_host(*args: str) -> str:
+        done = subprocess.run(
+            [sys.executable, "-c", line._REMOTE, str(lines), *args],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=True,
+        )
+        return done.stdout.strip()
+
+    assert turn_host("stand", "7", HEAD, "5") == "5"
+    assert turn_host("tip") == ""
 
 
 def test_a_turn_host_that_does_not_answer_the_line_raises_oserror(
