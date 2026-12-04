@@ -384,7 +384,7 @@ ROWS += (
             {
                 "hosts/components/hypervisor/templates/etcd-restore-drill-vm.sh.j2": (
                     "its rehearsal and bootstrap modes run by hand under tags of their own, "
-                    "and under the unit its `log` echoes every verdict to stdout as well"
+                    "and each line it logs is also echoed to the unit's stdout or stderr"
                 ),
                 "hosts/components/pi-peer-backup-target/pi-peer-backup-shell.sh": (
                     "an ssh forced command: its stderr goes to the remote client, not a journal"
