@@ -29,7 +29,7 @@ reviewed and unlanded, and the report carries the command that lands it.
 
 A BATCH THAT HAS ENDED. A PR the pipeline did not land is landed by hand after its unit has
 stopped, and a conflict there has no unit to resume. `fanout.py place resume` starts one
-that runs `Pipeline.run_conflict`, which calls `resolve` with that landing's `VERDICT:` line.
+that runs `Pipeline.run_resume`, which calls `resolve` with that landing's `VERDICT:` line.
 `fanout_lib/resume.py` holds the command and its per-batch limit.
 """
 
@@ -149,7 +149,7 @@ def _left_reviewed(pipe: BatchRun, after: str) -> dict:
 def resolve(pipe: BatchRun, landing: Landing) -> tuple[Landing, dict | None]:
     """Resume the implementer once for the conflict `landing` ended on, review, and land again.
 
-    `land_resolving` calls it for a landing the pipeline ran, and `Pipeline.run_conflict`
+    `land_resolving` calls it for a landing the pipeline ran, and `Pipeline.run_resume`
     for one that ran after the batch had ended. `pipe.record` names the PR and the head the
     last review read, and `pipe.session` the implementer's session.
 

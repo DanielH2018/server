@@ -448,7 +448,7 @@ def awaits_ci(host: str, target: Target) -> bool:
     return target.is_server and not lands(host, target.repo)
 
 
-def _ci_fix(pipe: BatchRun, line: str, failures: list[Failure]) -> Phase:
+def ci_fix(pipe: BatchRun, line: str, failures: list[Failure]) -> Phase:
     """Resume the implementer for a red run, and re-run the failed jobs if it pushed nothing."""
     record, repo = pipe.record, pipe.target.repo
     record.ci_resumed = True
@@ -493,7 +493,7 @@ def land_draft(pipe: BatchRun) -> tuple[Landing, dict | None]:
     # `conflict_resume` lands a second time, with the one resume for a red run spent.
     if landing.verdict != PR_CI_RED or record.ci_resumed or not pipe.session:
         return landing, None
-    _ci_fix(pipe, landing.line, failing_checks(pipe.run, pr, repo))
+    ci_fix(pipe, landing.line, failing_checks(pipe.run, pr, repo))
     if pipe.time_left() < LAND_MARGIN_S:
         return landing, out_of_time(record.pr)
     fixed = pr_head(pipe.run, record.pr, repo)
@@ -514,8 +514,9 @@ def land_draft(pipe: BatchRun) -> tuple[Landing, dict | None]:
     return landing, None
 
 
-# DECIDED: the CI resume gets no delta review. It repairs a check CI named, and the next CI run
-# is the independent verdict on it.
+# DECIDED: the CI resume inside a running batch gets no delta review. It repairs a check CI
+# named, and the next CI run is the independent verdict on it. `ci_resume` reviews a fix pushed
+# after the batch ended.
 def ci_gate(pipe: BatchRun, last: Phase) -> tuple[Phase, dict | None]:
     """Wait for the PR's CI and resume the implementer once on red.
 
@@ -538,7 +539,7 @@ def ci_gate(pipe: BatchRun, last: Phase) -> tuple[Phase, dict | None]:
 
     result = wait()
     if result.state == FAILED and pipe.session:
-        fix = _ci_fix(pipe, result.line, result.failures)
+        fix = ci_fix(pipe, result.line, result.failures)
         last = fix if PR_URL.search(fix.text) else last
         result = wait()
     again = _again(record)

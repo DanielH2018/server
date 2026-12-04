@@ -1,0 +1,82 @@
+"""The resumed unit `place resume` starts for a landing that ended `pr-ci-red` after the batch.
+
+The fake runner answers the PR's `statusCheckRollup` with `run.rollup`, its head with `bbb`
+before the `ci-fix` phase and `ccc` after it when `run.fix_pushes`, and each landing's log with
+the next of `run.verdicts`.
+
+Run: uv run pytest scripts/dev/tests/fanout_review/test_fanout_review_ci_resume.py
+"""
+
+import json
+
+from _review_fakes import PR, _finding, _pipeline, _report
+from dev.fanout_lib import review_unit
+from dev.fanout_lib.launch import RESUME_FLAG, RESUME_REQUEST
+
+RED = "VERDICT: pr-ci-red (PR #4000 cannot merge: its own CI is red)"
+JOB_URL = "https://github.com/DanielH2018/server/actions/runs/9/job/777"
+CLEAN = _report(structured={"summary": "", "findings": []})
+
+
+def _ended(tmp_path, reports, red=True):
+    """A batch whose unit has ended, its first session on disk, and a red landing named."""
+    pipeline, run = _pipeline(tmp_path, reports)
+    first = _report(f"Opened {PR}", session="sid-9")
+    (tmp_path / ".fanout" / "implement.json").write_text(json.dumps(first))
+    (tmp_path / RESUME_REQUEST).write_text(json.dumps({"pr": PR, "line": RED}))
+    if red:
+        run.rollup = [
+            {"name": "pytest", "conclusion": "FAILURE", "detailsUrl": JOB_URL}
+        ]
+        run.job_logs = {"777": "FAILED test_x.py::test_y - assert 1 == 2\n"}
+    run.fix_pushes = True
+    return pipeline, run
+
+
+def _phases(run):
+    return [phase for _, _, phase in run.claude]
+
+
+def _landings(run):
+    return [c for c in run.lands if c[0].endswith("land.sh")]
+
+
+def test_a_red_landing_resumes_the_first_session_reviews_the_fix_and_lands(tmp_path):
+    pipeline, run = _ended(tmp_path, [_report(f"Fixed the test. {PR}"), CLEAN])
+    final = review_unit.run(pipeline, [RESUME_FLAG])
+    assert final["result"] == f"VERDICT: settled (deployed)\n{PR}"
+    assert _phases(run) == ["ci-fix", "review"]
+    argv, prompt, _ = run.claude[0]
+    assert argv[-2:] == ["--resume", "sid-9"]
+    assert RED in prompt and "assert 1 == 2" in prompt
+    review = run.claude[1][1]
+    assert "git diff bbb..ccc" in review and "- `pytest`" in review
+    assert len(_landings(run)) == 1 and pipeline.record.resumed
+
+
+def test_a_confident_finding_on_the_fix_holds_the_pr(tmp_path):
+    held = _report(structured={"summary": "", "findings": [_finding("Test skipped")]})
+    pipeline, run = _ended(tmp_path, [_report(f"Fixed. {PR}"), held])
+    final = review_unit.run(pipeline, [RESUME_FLAG])
+    assert final["result"].startswith(
+        "needs input: the review left a confident medium-or-worse finding after "
+        "the CI fix, so the PR was not landed: Test skipped"
+    )
+    assert not _landings(run)
+
+
+def test_a_second_red_landing_ends_needs_input_naming_the_checks(tmp_path):
+    pipeline, run = _ended(tmp_path, [_report(f"Fixed. {PR}"), CLEAN])
+    run.verdicts = [RED]
+    final = review_unit.run(pipeline, [RESUME_FLAG])
+    assert final["result"] == (
+        f"needs input: CI is red again after the one resume for it: pytest.\n{PR}"
+    )
+    assert _phases(run).count("ci-fix") == 1 and len(_landings(run)) == 1
+
+
+def test_a_head_ci_no_longer_reads_as_red_is_landed_with_no_resume(tmp_path):
+    pipeline, run = _ended(tmp_path, [], red=False)
+    final = review_unit.run(pipeline, [RESUME_FLAG])
+    assert final["result"] == f"VERDICT: settled (deployed)\n{PR}"
+    assert _phases(run) == [] and len(_landings(run)) == 1
