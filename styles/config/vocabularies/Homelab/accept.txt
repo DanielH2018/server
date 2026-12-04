@@ -687,7 +687,6 @@ fontconfig
 shm
 rebuildable
 promtool
-blackhole
 ownerless
 reboot's
 promote's

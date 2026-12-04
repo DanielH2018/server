@@ -208,16 +208,13 @@ walks the tree with inheritance.
 
 ## A warning that fires for 48 hours pages as a critical; a rule opts out with `escalate: "false"`
 
-`WarningUnresolved` in `files/rules/alerting-meta.yaml` reads firing warnings from `ALERTS` and
-escalates each one that holds for 48 hours, so it reaches Discord and email instead of repeating
-in Discord alone (#8218). To silence one escalation, match `escalated_from`. Shadow
+*Warning escalation*, earlier on this page, covers how `WarningUnresolved` escalates. Shadow
 and drill alerts never escalate, and neither does a rule labelled `escalate: "false"`:
 `DeployHoldActive`, `FluxSuspended`, and the weekly scans' `AideCheckFailed` and
 `RkhunterScanFailed`, which hold until someone reviews the scan by hand.
 `tests/services/alertmanager/test_warning_escalation_exemptions.py` holds that exempt set to the
-rules. Prometheus cannot see an inhibit, so each inhibit whose target is a warning has a copy in
-`templates/alertmanager-secret.yaml.j2` that holds the escalation, and the same test module
-fails an inhibit with no copy.
+rules, and fails an inhibit on a warning with no copy in
+`templates/alertmanager-secret.yaml.j2`.
 
 ## A new host is one host-table entry: edit `files/rule-tables/`, run the generator, commit both
 
@@ -240,31 +237,17 @@ inventory host has no host-table entry, so every host pages for its reconcile an
 `files/rules/scrape-targets.yaml` gives each rule a literal `service`, because a static scrape
 job has no other source for it. The last rule catches a job that none of the others names, with
 `service="unmapped"`. `tests/services/alert_rules/test_scrape_target_rule_jobs.py` fails until every
-rendered job is in exactly one named rule. Each rule has a `ScrapeTargetFlapping` twin with
-the same job matcher and `service`, and
-`tests/services/alert_rules/test_scrape_target_flap_rule.py` holds the two sets equal.
-An Alertmanager inhibit per dead-exporter alert holds back `ScrapeTargetDown`, so one dead
-exporter pages once. The inhibits and their tests are in the catalogue.
+rendered job is in exactly one named rule. *Scrape-target rules and their inhibits*, earlier on
+this page, covers each rule's `ScrapeTargetFlapping` twin and the inhibits that make one dead
+exporter page once.
 
 ## `HostCheckOverdue` is the host checks' catch-all deadman, never a replacement for a pair
 
-One rule per host compares each check's timestamp with the
-`homelab_check_deadline_seconds` the check declares, so a new producer is covered before
-its own `Failed`/`NotReporting` pair exists (#6166). It cannot see a file that is gone,
-because only a check's name says which series should exist, and it fires beside every
-pair's stale arm. An Alertmanager inhibit keyed on `check` and `origin` mutes it wherever a
-`*NotReporting` pair fires, shadow or not, so it pages alone only for a producer with no
-pair (#6186).
-
-`SystemdUnitsFailed` fires once per failed unit. A unit whose `OnFailure=` Discord hook had
-paged when the check first found it failed carries `paged_by="homelab-alert"` until it
-recovers, and the label never changes mid-failure, because a changed label set would resolve
-the firing alert. A blackhole route in `templates/alertmanager-secret.yaml.j2`
-takes that label, so the unit pages once, and `WarningUnresolved` drops the label so its
-escalation still pages
-(`tests/services/alertmanager/test_alertmanager_routing.py::test_a_unit_failure_its_hook_already_paged_reaches_only_the_blackhole`).
-A check that writes a verdict exits 0 on a DOWN, as the weekly scans and `systemd-units` itself
-do, so its unit fails only when no verdict was written and the verdict never pages twice.
+*HostCheckOverdue and the systemd-units check*, earlier on this page, holds the full text. A
+pair still matters because `HostCheckOverdue` cannot see a file that is gone, and an inhibit
+mutes it wherever a `*NotReporting` pair fires.
+`tests/services/alertmanager/test_alertmanager_routing.py::test_a_unit_failure_its_hook_already_paged_reaches_only_the_blackhole`
+holds the route that keeps a hook-paged unit failure from paging twice.
 
 ## An Alertmanager config edit stays in Jinja raw blocks, and a rule group ships only once named
 
