@@ -107,7 +107,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def _upstream_headers(self) -> dict[str, str] | None:
         """The headers to send upstream, or None when the client's token no longer works."""
-        headers = {k: v for k in FORWARDED if (v := self.headers.get(k))}
+        # regclient sends one Accept line per media type; ghcr.io 404s a manifest whose type is absent.
+        headers = {
+            k: ", ".join(values)
+            for k in FORWARDED
+            if (values := self.headers.get_all(k))
+        }
         if local := self._local_token():
             upstream = self.port.tokens.upstream(local)
             if upstream is None:
