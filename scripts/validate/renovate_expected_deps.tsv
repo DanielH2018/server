@@ -221,6 +221,8 @@ regex	k8s/roles/vaultwarden/defaults/main.yml	vaultwarden/server	docker	digest	-
 regex	k8s/roles/wg-easy/defaults/main.yml	ghcr.io/wg-easy/wg-easy	docker	digest	-
 regex	k8s/roles/zigbee2mqtt/defaults/main.yml	alpine	docker	digest	-
 regex	k8s/roles/zigbee2mqtt/defaults/main.yml	ghcr.io/koenkk/zigbee2mqtt	docker	digest	-
+regex	k8s/roles/zot/defaults/main.yml	ghcr.io/project-zot/zot	docker	digest	-
+regex	k8s/roles/zot/defaults/main.yml	python	docker	digest	-
 regex	prek.toml	gitleaks/gitleaks	github-releases	-	-
 regex	prek.toml	pre-commit/pre-commit-hooks	github-releases	-	-
 regex	prek.toml	shellcheck-py/shellcheck-py	github-releases	-	-
