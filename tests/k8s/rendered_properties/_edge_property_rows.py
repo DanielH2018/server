@@ -108,6 +108,8 @@ _TRAEFIK_MUST_FIND = frozenset(
         "Middleware/traefik/rate-limit-proxied",
         "Middleware/traefik/rate-limit-public-livesync",
         "Middleware/traefik/rate-limit-public-livesync-proxied",
+        "Middleware/traefik/rate-limit-tft-assistant",
+        "Middleware/traefik/rate-limit-tft-assistant-proxied",
         "TLSOption/traefik/modern",
         "TLSOption/traefik/cloudflare-origin-pull",
         "TLSOption/observability/cloudflare-origin-pull",
