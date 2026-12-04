@@ -125,7 +125,7 @@ rolls Loki alone.
   ClusterRoleBinding, so dropping one
   from `k8s/roles/loki-homelab/templates/alloy-daemonset.yaml.j2` deletes it live at the next
   promotion. Deleting the Kustomization deletes them too, because the tag takes the default
-  deletion policy (`scripts/renderer/renderer_lib/bundle.py:DELETING_SUFFIXES`).
+  deletion policy (`scripts/renderer/renderer_lib/bundle.py:flux_files`).
 
 ## The pipelines that drop, label or ship a stream are catalogued on a docs page
 

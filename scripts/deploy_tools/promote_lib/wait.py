@@ -85,7 +85,7 @@ from deploy_tools import forge
 from deploy_tools import forge_state
 from deploy_tools.chained_timeout import OCI_INTERVAL_S, seconds
 from renderer.renderer_lib.bundle import FLUX_NAMESPACE, SHARED_KINDS
-from renderer.renderer_lib.ordering import split_kind
+from lib.tag_kinds import split_kind
 from deploy_tools.changed_set import (
     ROOT,
     SOAK,

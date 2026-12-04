@@ -11,6 +11,7 @@ Run: uv run pytest scripts/renderer/tests/secrets/test_renderer_sops_manifests.p
 import pytest
 
 from lib import yaml_fast
+from lib.tag_kinds import VERIFY
 from renderer import homelab_render, shadow_diff
 from renderer.renderer_lib.bundle import KUSTOMIZATION, SUBSTITUTE_OPT_OUT
 from renderer.renderer_lib.cluster import RenderedTag, select_tags
@@ -255,7 +256,7 @@ def test_copying_a_sops_manifest_keeps_the_tags_verify_directory(tmp_path):
         f"kind: Secret\nmetadata:\n  annotations:\n    {SUBSTITUTE_OPT_OUT}: disabled\n"
     )
     verify = {"job.yaml": "kind: Job\n", KUSTOMIZATION: "resources: [job.yaml]\n"}
-    tag = RenderedTag(HA, {KUSTOMIZATION: "resources: []\n"}, verify=verify)
+    tag = RenderedTag(HA, {KUSTOMIZATION: "resources: []\n"}, {VERIFY: verify})
     (copied,) = copy_sops_manifests([tag], {HA: {ENTRY: None}}, [HA], tmp_path)
     assert name in copied.files
-    assert copied.verify == verify
+    assert copied.kinds[VERIFY] == verify

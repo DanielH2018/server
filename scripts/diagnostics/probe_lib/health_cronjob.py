@@ -17,6 +17,7 @@ from datetime import datetime
 
 from diagnostics.probe_lib.health_rollout import seconds_since
 from lib.k8s_conditions import ConditionStatus, parse_conditions
+from lib.tag_kinds import VERIFY, split_kind
 
 # probe.py runs as `homelab-readonly`, which cannot create jobs, so this module only reads the
 # CronJob and its existing Jobs. The gate run itself is a Job Flux applies in `<tag>-verify`.
@@ -72,7 +73,7 @@ def _is_flux_gate_job(job: Mapping, cronjob_name: str) -> bool:
     if not name.startswith(prefix) or not _DIGEST8.match(name[len(prefix) :]):
         return False
     applier = (meta.get("labels") or {}).get(FLUX_OWNER_LABEL) or ""
-    return applier.endswith("-verify")
+    return split_kind(applier)[1] is VERIFY
 
 
 def latest_owned_job(jobs_doc: Mapping | None, cronjob_name: str) -> Mapping | None:

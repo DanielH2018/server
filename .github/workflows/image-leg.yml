@@ -83,6 +83,7 @@ on:
       - "scripts/lib/render_guard.py"
       - "scripts/lib/repo_paths.py"
       - "scripts/lib/role_files.py"
+      - "scripts/lib/tag_kinds.py"
       - "scripts/lib/yaml_fast.py"
       - "scripts/renderer/homelab_render.py"
       - "scripts/renderer/shadow_diff.py"

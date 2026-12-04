@@ -13,6 +13,7 @@ from deploy_tools.bundle_gates import source
 from lib import yaml_fast
 from lib.exit_codes import RENDER_FAILED, RENDER_OK
 from lib.k8s_roles import role_defaults
+from lib.tag_kinds import DEFERRED
 from renderer import homelab_render, shadow_diff
 from renderer.renderer_lib.bundle import CLUSTER_VARS_FILE, bundle_files
 from renderer.renderer_lib.roundtrip import render_sides, stub_passes
@@ -135,7 +136,7 @@ def test_flux_prune_false_renders_prune_false(tmp_path):
 
 def _deferred_pair(roles) -> list[tuple[str, bool, str]]:
     """`(name, prune, timeout)` of `TAG` and `TAG-deferred` as a placeholder render writes them."""
-    tag = RenderedTag(TAG, _rendered().files, _rendered().files)
+    tag = RenderedTag(TAG, _rendered().files, {DEFERRED: _rendered().files})
     result = apply_placeholders([tag], ("email",))
     directories = {n: f for t in result.tags for n, f in t.directories().items()}
     files = bundle_files(

@@ -19,6 +19,7 @@ import pytest
 from _k8s_render import render_role_template
 from lib import yaml_fast
 from lib.repo_paths import K8S_ROLES
+from lib.tag_kinds import DEFERRED
 from renderer.homelab_render import secret_keys
 from renderer.renderer_lib.cluster import render_tag
 from renderer.renderer_lib.environment import RenderError
@@ -87,7 +88,7 @@ def _placeholders() -> dict[str, object]:
 
 
 def test_the_renderer_renders_the_flux_role_with_the_lever_off():
-    assert "sync.yaml" in render_tag("flux", _placeholders()).deferred
+    assert "sync.yaml" in render_tag("flux", _placeholders()).kinds[DEFERRED]
 
 
 def test_the_renderer_refuses_flux_sync_suspend_true_in_the_roles_defaults(tmp_path):

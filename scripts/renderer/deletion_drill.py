@@ -44,6 +44,7 @@ from lib.k8s_conditions import (
     parse_conditions,
 )
 from lib.repo_paths import K8S_ROLES
+from lib.tag_kinds import DEFERRED
 from renderer.homelab_render import secret_keys
 from renderer.renderer_lib.bundle import flux_files, kustomization_text
 from renderer.renderer_lib.cluster import flux_job_image, render_tag
@@ -183,7 +184,7 @@ def drill_source(registry: str) -> dict:
 def _render_flux(overrides: Mapping[str, str]) -> tuple[list[dict], list[dict]]:
     """The flux role's sync documents and Secret documents, rendered with `overrides`."""
     rendered = render_tag("flux", {**placeholder_vars(secret_keys()), **overrides})
-    sync = yaml_fast.safe_load_all(rendered.deferred["sync.yaml"])
+    sync = yaml_fast.safe_load_all(rendered.kinds[DEFERRED]["sync.yaml"])
     secret = yaml_fast.safe_load_all(rendered.files["secret.yaml"])
     return (
         [as_object(d, "flux sync document") for d in sync if d],

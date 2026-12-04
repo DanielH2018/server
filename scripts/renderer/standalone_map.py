@@ -30,7 +30,7 @@ from lib.exit_codes import FAILED, OK
 from renderer.homelab_render import secret_keys
 from renderer.renderer_lib.cluster import select_tags
 from renderer.renderer_lib.environment import RenderError
-from renderer.renderer_lib.ordering import split_kind
+from lib.tag_kinds import split_kind
 from renderer.renderer_lib.placeholders import (
     GUARD_MAP,
     PlaceholderRender,
