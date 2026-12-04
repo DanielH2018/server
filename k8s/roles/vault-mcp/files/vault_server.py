@@ -87,7 +87,7 @@ _transport_security = (
 
 
 @mcp.tool()
-async def search(
+def search(
     query: str = "", tag: str = "", path: str = "", limit: int = 20
 ) -> list[dict]:
     """Full-text search of the vault's notes; every word of `query` must appear.
@@ -95,31 +95,31 @@ async def search(
     `tag` keeps notes with that tag (or a nested child tag), `path` keeps notes under that
     folder. Returns each match's path, title and a snippet, best match first.
     """
-    return await run_in_threadpool(VAULT.search, query, tag=tag, path=path, limit=limit)
+    return VAULT.search(query, tag=tag, path=path, limit=limit)
 
 
 @mcp.tool()
-async def read_note(path: str) -> dict:
+def read_note(path: str) -> dict:
     """One note's body, frontmatter, tags and outgoing links, by its vault-relative path."""
-    return await run_in_threadpool(VAULT.read_note, path)
+    return VAULT.read_note(path)
 
 
 @mcp.tool()
-async def list_folder(path: str = "") -> list[dict]:
+def list_folder(path: str = "") -> list[dict]:
     """The folders, notes and other files directly inside a vault folder (root by default)."""
-    return await run_in_threadpool(VAULT.list_folder, path)
+    return VAULT.list_folder(path)
 
 
 @mcp.tool()
-async def recent_notes(limit: int = 20) -> list[dict]:
+def recent_notes(limit: int = 20) -> list[dict]:
     """The most recently modified notes, newest first."""
-    return await run_in_threadpool(VAULT.recent_notes, limit)
+    return VAULT.recent_notes(limit)
 
 
 @mcp.tool()
-async def backlinks(path: str) -> list[dict]:
+def backlinks(path: str) -> list[dict]:
     """The notes that link to the note at `path`."""
-    return await run_in_threadpool(VAULT.backlinks, path)
+    return VAULT.backlinks(path)
 
 
 _OPEN_PATHS = frozenset({"/health", "/health/jwks", *OAUTH.metadata_paths()})

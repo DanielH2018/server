@@ -37,9 +37,10 @@ See repo-root `CLAUDE.md` for shared conventions.
 - **The `vault-mcp` container serves the vault read-only over MCP on port 8000.** It mounts
   the vault claim with `readOnly: true`, so no tool can write a note, and it reads what the
   daemon writes. Its tools are `search`, `read_note`, `list_folder`, `recent_notes` and
-  `backlinks` (`k8s/roles/vault-mcp/files/vault_server.py`). Each tool is `async` and reads the
-  vault in a worker thread, because an `async` tool runs on the event loop, where a full-vault
-  walk would stall `/health` past its readiness probe's 1s timeout. The image builds from
+  `backlinks` (`k8s/roles/vault-mcp/files/vault_server.py`). Each tool is a plain `def`, and
+  the MCP SDK runs each sync tool in a worker thread. An `async` tool runs on the event loop,
+  where a full-vault walk would stall `/health` past its readiness probe's 1s timeout. The
+  image builds from
   `templates/Dockerfile.j2` and runs `files/vault_server.py` as `app.py`.
 - **`k8s/roles/vault-mcp/files/vault_notes.py:Vault` owns what Claude may not see.** A path
   segment that starts with `.` is hidden at any depth, whatever the list says. Each
