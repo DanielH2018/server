@@ -162,8 +162,9 @@ def _next(queue: QueueState) -> list[Grant]:
     gives the turn up after its merges, when master may hold the tree the run tests.
 
     A waiting draft that is not granted gets the `Withheld` of the rule that refuses it. A
-    landing that was granted on a commit and started no run there is withheld until the
-    holder publishes another, so it does not stack again on every poll.
+    draft whose head did not merge onto the holder's commit under the grant is withheld
+    until the holder publishes another commit or the head changes, so it does not stack
+    again on every poll.
     """
     me = queue.me
     if not me.head:
@@ -181,8 +182,8 @@ def _next(queue: QueueState) -> list[Grant]:
     older = min((p for p in others if _order(p) < _order(me)), key=_order, default=None)
     if older:
         return [Withheld(NextRule.OLDER_TICKET, older)]
-    if queue.failed_on and queue.tip == queue.failed_on:
-        return [Withheld(NextRule.START_FAILED)]
+    if queue.conflicts_on == (queue.tip, me.head):
+        return [Withheld(NextRule.CONFLICTS)]
     if me.kind is None:
         return [ReadKind(me)]
     if me.kind in _ALONE:

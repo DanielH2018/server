@@ -342,6 +342,7 @@ def _start(ln: Landing, head: str, tip: next_grant.Tip) -> Run | None:
             return None
         on_tree = hub.tree_of(ln, tip.sha)
         run = _open(ln, head, tip.sha, choose(ln, head, tip.prs), tip.prs)
+        ln.next_conflicts_on = None if run else (tip.sha, head)
         if run:
             run.on, run.on_tree = tip.sha, on_tree
     except Exception as exc:
@@ -379,10 +380,10 @@ def _withheld(grants: list[Grant], queue: QueueState) -> str:
                 f"{queue_machine.RUN_PEAK_JOBS} would pass the cap of "
                 f"{queue_machine.JOB_CAP}"
             )
-        case [Withheld(rule=NextRule.START_FAILED)]:
+        case [Withheld(rule=NextRule.CONFLICTS)]:
             return (
-                f"its run did not start on {queue.tip[:8]}, and it asks again once the "
-                "landing that holds the turn tests another commit"
+                f"its head does not merge onto {queue.tip[:8]}, and it asks again once the "
+                "landing that holds the turn tests another commit or its head changes"
             )
     return ""
 
@@ -398,8 +399,9 @@ def start_ahead(
     `ln.ahead_run` for `_kept`. While the landing holds the grant with a run, each call
     reads the holder's tip again. When `schedule` drops the run, this cancels it, gives the
     grant up (`_drop_ahead`) and asks for the grant again in the same call. A grant under
-    which no run starts is given up in the same call, and `schedule` withholds the next one
-    until the holder publishes another commit (`ln.next_failed_on`).
+    which no run starts is given up in the same call. When the draft's head did not merge
+    onto the holder's commit, `schedule` withholds the next grant until that commit or the
+    head changes (`ln.next_conflicts_on`); any other failure asks again on the next poll.
 
     Args:
         me: This landing's place, with its draft's head and its ticket.
@@ -411,7 +413,7 @@ def start_ahead(
     """
     run_on = ln.ahead_run.on if ln.ahead_run else ""
     queue = QueueState(
-        me, Asks.NEXT, others, run_on=run_on, failed_on=ln.next_failed_on
+        me, Asks.NEXT, others, run_on=run_on, conflicts_on=ln.next_conflicts_on
     )
     tip = None
     try:
@@ -447,8 +449,9 @@ def start_ahead(
     if ln.ahead_run:
         return release, ""
     release()
-    ln.next_failed_on = tip.sha
-    return None, _withheld([Withheld(NextRule.START_FAILED)], queue)
+    if ln.next_conflicts_on == (tip.sha, me.head):
+        return None, _withheld([Withheld(NextRule.CONFLICTS)], queue)
+    return None, "its run did not start, and it asks again on the next poll"
 
 
 def _drop_ahead(ln: Landing, tip: next_grant.Tip) -> None:

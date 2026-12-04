@@ -138,9 +138,9 @@ class Landing:
         self.start_ahead: (
             Callable[[Any, Any], tuple[Callable[[], None] | None, str]] | None
         ) = None
-        # The commit the holder published on which this landing was granted `next` and
-        # started no run, or "".
-        self.next_failed_on = ""
+        # The holder's commit and this landing's head that did not merge onto it under the
+        # `next` grant, or None.
+        self.next_conflicts_on: tuple[str, str] | None = None
         # Gives the `next` grant up; set only while this landing holds it, and `schedule`
         # bars its merge for as long.
         self.give_up_next: Callable[[], None] | None = None

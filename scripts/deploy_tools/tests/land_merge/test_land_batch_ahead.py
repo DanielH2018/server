@@ -160,10 +160,23 @@ def test_a_grant_whose_run_does_not_start_is_given_back_in_the_same_poll(batch_o
     )
     release, why = _ask(ln)
     assert release is None and ln.ahead_run is None
-    assert released == [[next_grant.LOCK_NAME]] and f"did not start on {tip[:8]}" in why
+    assert released == [[next_grant.LOCK_NAME]] and f"merge onto {tip[:8]}" in why
     # The next poll on the same tip asks for no grant, and one on another tip asks again.
     assert _ask(ln) == (None, why) and len(released) == 1
     the_line("publish", AHEAD[0], head_of(AHEAD[0]), AHEAD[0])
+    assert _ask(ln)[0] is None and len(released) == 2
+
+
+def test_a_grant_whose_start_crashed_is_asked_for_again_on_the_next_poll(batch_of):
+    ln, *_ = _waiting(batch_of, crash="POST git/refs")
+    released = []
+    ln.tools = replace(
+        ln.tools, try_slot=lambda names, cap: lambda: released.append(names)
+    )
+    assert _ask(ln) == (
+        None,
+        "its run did not start, and it asks again on the next poll",
+    )
     assert _ask(ln)[0] is None and len(released) == 2
 
 

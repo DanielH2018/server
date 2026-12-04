@@ -113,8 +113,8 @@ class NextRule(Enum):
     LANDS_ALONE = "lands-alone"
     # The jobs in flight leave no room under the cap for one more run's peak.
     JOB_CAP = "job-cap"
-    # The landing's run did not start on the commit the holder still publishes.
-    START_FAILED = "start-failed"
+    # The draft's head did not merge onto the commit the holder still publishes.
+    CONFLICTS = "conflicts"
 
 
 @dataclass(frozen=True)
@@ -165,8 +165,8 @@ class QueueState:
             `next` grant, or "" for a landing that started no such run.
         run_on: For `Asks.NEXT`, the commit that the run `me` started under the `next` grant
             was stacked on, or "" while it holds no such run.
-        failed_on: For `Asks.NEXT`, the commit on which `me` was last granted and started no
-            run, or "".
+        conflicts_on: For `Asks.NEXT`, the holder's commit and `me`'s head with which `me`
+            was last granted and found its head does not merge onto that commit, or None.
         master: The tree of master's tip.
     """
 
@@ -187,7 +187,7 @@ class QueueState:
     holds_next: bool = False
     stacked_on: str = ""
     run_on: str = ""
-    failed_on: str = ""
+    conflicts_on: tuple[str, str] | None = None
     master: str | None = None
 
 
