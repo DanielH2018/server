@@ -113,7 +113,7 @@ def test_the_policy_denies_every_non_dry_run_and_every_secret_request_of_the_ide
         {
             "apiGroups": ["*"],
             "apiVersions": ["*"],
-            "resources": ["*", "*/*"],
+            "resources": ["*/*"],
             "operations": ["*"],
         }
     ]
