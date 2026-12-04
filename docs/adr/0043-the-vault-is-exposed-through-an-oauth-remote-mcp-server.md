@@ -13,7 +13,9 @@ governs: []
 Accepted on 2026-11-28. Slices 0 to 3 of the vault connector are built. The operator ruled the
 same day that the connector starts read-only and may gain write access later. Slice 4
 ([#10535](https://github.com/DanielH2018/server/issues/10535), edits with no delete) is
-deferred, not rejected. The `livesync-data` claim is on the weekly B2 tier
+deferred, not rejected. On 2026-12-04 the operator ruled to add writes in two steps, and
+[ADR-0047](0047-the-vault-connector-may-add-notes-but-not-change-them.md) supersedes the
+read-only server below with append-only writes. The `livesync-data` claim is on the weekly B2 tier
 ([#10532](https://github.com/DanielH2018/server/issues/10532)).
 
 The plan this record replaces is
