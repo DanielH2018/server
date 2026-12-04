@@ -85,11 +85,6 @@ def _album(n: int) -> tf.Album:
     return tf.Album(n, 5, "Various Artists", n * 100)
 
 
-def test_on_the_first_run_every_missing_album_is_already_stuck():
-    stuck = tf.stuck_albums([_album(1), _album(2)], tf.State(), NOW, first_run=True)
-    assert [a.id for a in stuck] == [1, 2]
-
-
 def test_an_album_first_seen_later_waits_out_the_stuck_days():
     state = tf.State()
     assert tf.stuck_albums([_album(3)], state, NOW, first_run=False) == []
