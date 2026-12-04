@@ -1,6 +1,6 @@
 """`cluster_dry_run.py` dry-runs the stub render and never sends a Secret, RBAC or admission object.
 
-Run: uv run pytest scripts/validate/tests/renders/test_cluster_dry_run.py
+Run: uv run pytest scripts/validate/tests/renders/test_validate_cluster_dry_run.py
 """
 
 import subprocess
