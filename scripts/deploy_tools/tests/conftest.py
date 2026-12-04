@@ -28,6 +28,7 @@ from _land_fakes import (
     make_landing,
 )
 from deploy_tools.land_lib import line, options, tools, turn
+from lib import syslog_socket
 from lib.proc_testing import fake_bin, path_with
 
 LAND_ENV_KNOBS = (
@@ -82,9 +83,12 @@ def _no_syslog(tmp_path_factory, monkeypatch) -> None:
     Those modules build their subprocess env from `os.environ`, so the variable reaches them
     too. A send to the unbound path fails, and both callers of `Tools.logger` ignore a
     failed send. `test_land_annotation_is_intercepted` is the proof a landing honours it.
+    `promote.py land-wait`'s deploy annotation goes through the same socket, so its tests
+    send nothing to the host's syslog either.
     """
     monkeypatch.setenv(
-        tools.SYSLOG_SOCKET_ENV, str(tmp_path_factory.mktemp("syslog") / "unbound")
+        syslog_socket.SYSLOG_SOCKET_ENV,
+        str(tmp_path_factory.mktemp("syslog") / "unbound"),
     )
 
 
@@ -104,7 +108,7 @@ def verdict_record(tmp_path_factory, monkeypatch) -> Path:
 
 @pytest.fixture
 def syslog_received(monkeypatch) -> Iterator[Callable[[], str]]:
-    """Bind a datagram socket, aim the landing's syslog at it, and yield its reader.
+    """Bind a datagram socket, aim `lib.syslog_socket` at it, and yield its reader.
 
     `mkdtemp` rather than `tmp_path`: an AF_UNIX path holds at most 108 bytes.
     """
@@ -113,7 +117,7 @@ def syslog_received(monkeypatch) -> Iterator[Callable[[], str]]:
     sock = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
     sock.bind(path)
     sock.setblocking(False)
-    monkeypatch.setenv(tools.SYSLOG_SOCKET_ENV, path)
+    monkeypatch.setenv(syslog_socket.SYSLOG_SOCKET_ENV, path)
 
     def received() -> str:
         datagrams = []
