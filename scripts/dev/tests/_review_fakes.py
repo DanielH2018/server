@@ -103,9 +103,24 @@ class FakeRunner:
         self.conflicts = []
         # Whether the `conflict` resume pushed the head it left in the worktree.
         self.resolution_pushed = True
+        # Each `findings.py open` call, and the issue number the next one prints.
+        self.opened = []
+        self.next_issue = 9
+        self.pr_body = "Closes #1345"
+        self.pr_edits = []
 
     def __call__(self, argv, stdin):
         argv = unprefixed(argv)
+        if argv[0] == "uv" and "open" in argv:
+            self.opened.append(argv)
+            number, self.next_issue = self.next_issue, self.next_issue + 1
+            out = f"#{number} created  https://github.com/o/r/issues/{number}\n"
+            return subprocess.CompletedProcess(argv, 0, out, "")
+        if argv[:3] == ["gh", "pr", "view"] and argv[-2:] == ["-q", ".body"]:
+            return subprocess.CompletedProcess(argv, 0, self.pr_body + "\n", "")
+        if argv[:3] == ["gh", "pr", "edit"]:
+            self.pr_edits.append(stdin)
+            return subprocess.CompletedProcess(argv, 0, "", "")
         if argv[0] == "git":
             self.git.append(argv[3:])
             if argv[3] == "show":
