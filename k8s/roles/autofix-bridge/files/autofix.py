@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""autofix-bridge — auto-remediation sidecar for Sonarr/Radarr (queue-blocklist + fake-remux modules).
+"""autofix-bridge — auto-remediation sidecar for Sonarr, Radarr and Lidarr queues.
 
 The mutating twin of the read-only monitor-bridge. Each cycle it polls Sonarr's and Radarr's
 own /api/v3/queue, classifies items as auto-block candidates (the narrow hard-bad +
 malware-signature classes), tracks a consecutive-cycle streak in-process for a grace period,
 caps the per-cycle blast radius, then — unless DRY_RUN — DELETEs the item with blocklist=true
 (removes from client + blocklists the release) and fires a series/movie re-search so the *arr
-grabs a clean replacement. Health -> the `homelab_check_*` gauges Prometheus scrapes; each
+grabs a clean replacement. The Lidarr actuator (`lidarr_stalls.py`) does the same for a music
+torrent qBittorrent reports dead, on its own streaks (`run_lidarr`). Health -> the `homelab_check_*` gauges Prometheus scrapes; each
 action -> the *arr Discord webhook. Stdlib only (python:3.15-alpine); config is env-driven so this stays testable.
 
 Fake-remux detection moved OUT of this sidecar (2026-07-17) to the host-plane fake_remux_scan.py:
@@ -29,6 +30,8 @@ Environment (all optional; deployment.yaml.j2 sets them, the credentials from th
     GRACE_CYCLES               consecutive cycles an item must stay bad (default 3)
     MAX_ACTIONS_PER_CYCLE      per-cycle cap on actions (default 5)
     SONARR_URL, SONARR_API_KEY, RADARR_URL, RADARR_API_KEY   the *arr endpoints
+    LIDARR_URL, LIDARR_API_KEY, QBT_URL, QBT_API_KEY         the Lidarr actuator's endpoints;
+                              an empty key turns that actuator off
     ARR_DISCORD_WEBHOOK_URL    Discord webhook for each action
     HEARTBEAT_FILE            file touched after every cycle (default /tmp/heartbeat)
     CHECK_EXPORTER_PORT       port that serves the cycle's verdict as `homelab_check_*` gauges
@@ -45,6 +48,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
 import bridge.common
+import lidarr_stalls
 from lib import check_exporter
 from bridge.common import HTTP_TIMEOUT, _env, clamp_discord, only_title_holds, sanitize
 
@@ -58,6 +62,10 @@ SONARR_URL = _env("SONARR_URL", "http://sonarr:8989").rstrip("/")
 SONARR_API_KEY = _env("SONARR_API_KEY", "")
 RADARR_URL = _env("RADARR_URL", "http://radarr:7878").rstrip("/")
 RADARR_API_KEY = _env("RADARR_API_KEY", "")
+LIDARR_URL = _env("LIDARR_URL", "http://lidarr:8686").rstrip("/")
+LIDARR_API_KEY = _env("LIDARR_API_KEY", "")
+QBT_URL = _env("QBT_URL", "http://qbittorrent:8080").rstrip("/")
+QBT_API_KEY = _env("QBT_API_KEY", "")
 
 
 def _dry_run_enabled(val: object) -> bool:
@@ -225,24 +233,32 @@ def item_reason(item: QueueItem) -> str:
     return "; ".join(item.messages) or item.status or item.state or "warning"
 
 
-def eligible(
-    candidate_keys: set[str], streaks: dict[str, int], grace: int, max_actions: int
-) -> tuple[list[str], list[str]]:
-    """Pure grace + blast-radius decision. MUTATES `streaks` in place.
+def grace_met(
+    candidate_keys: set[str], streaks: dict[str, int], grace: int
+) -> list[str]:
+    """Advances the streaks by one cycle and returns the sorted keys whose streak reached `grace`.
 
-    - increments the streak of each key that is a candidate THIS cycle;
-    - drops keys that are no longer candidates (streak resets to 0);
-    - a key is grace-met once its streak >= grace;
-    Returns (to_act, held): the sorted grace-met keys to act on, OR — when more than
-    max_actions are grace-met at once (a systemic mass-flag) — ([], all grace-met keys),
-    so the loop acts on NONE and alerts instead.
+    MUTATES `streaks`: each key that is a candidate this cycle gains one, and a key that is no
+    longer a candidate is dropped, so its streak restarts from 0.
     """
     for k in list(streaks):
         if k not in candidate_keys:
             del streaks[k]
     for k in candidate_keys:
         streaks[k] = streaks.get(k, 0) + 1
-    met = sorted(k for k, n in streaks.items() if n >= grace)
+    return sorted(k for k, n in streaks.items() if n >= grace)
+
+
+def eligible(
+    candidate_keys: set[str], streaks: dict[str, int], grace: int, max_actions: int
+) -> tuple[list[str], list[str]]:
+    """Pure grace + blast-radius decision. MUTATES `streaks` in place (`grace_met`).
+
+    Returns (to_act, held): the sorted grace-met keys to act on, OR — when more than
+    max_actions are grace-met at once (a systemic mass-flag) — ([], all grace-met keys),
+    so the loop acts on NONE and alerts instead.
+    """
+    met = grace_met(candidate_keys, streaks, grace)
     if len(met) > max_actions:
         return [], met
     return met, []
@@ -322,12 +338,14 @@ class CycleState:
 
     Attributes:
         streaks: item_key -> consecutive cycles the item has been a candidate.
+        lidarr_streaks: the same for the Lidarr actuator, which no Sonarr or Radarr hold stops.
         posted_hold: the held item keys the last hold alert named. A cycle that holds nothing
           empties it, so a hold that recurs alerts again.
     """
 
     def __init__(self, streaks: dict[str, int] | None = None) -> None:
         self.streaks = {} if streaks is None else streaks
+        self.lidarr_streaks: dict[str, int] = {}
         self.posted_hold: frozenset[str] = frozenset()
 
     def hold_changed(self, held: Iterable[str]) -> bool:
@@ -375,8 +393,77 @@ def post_discord(msg: str) -> bool:
     return True
 
 
-def run_once(state: CycleState) -> tuple[bool, str]:
-    """One poll+decide+act cycle over `state`, the `CycleState` the loop carries between cycles.
+@dataclass(frozen=True)
+class LidarrActuator:
+    """Where the Lidarr actuator reads and writes, and where its reports go.
+
+    Attributes:
+        lidarr: Lidarr's (base URL, API key).
+        qbt: qBittorrent's (base URL, WebUI API key).
+        dry_run: report what it would remove and remove nothing.
+        post: delivers one report; a test passes a recorder.
+    """
+
+    lidarr: tuple[str, str] = (LIDARR_URL, LIDARR_API_KEY)
+    qbt: tuple[str, str] = (QBT_URL, QBT_API_KEY)
+    dry_run: bool = DRY_RUN
+    post: Callable[[str], object] = post_discord
+
+    @property
+    def enabled(self) -> bool:
+        """Whether both keys are set; an empty one turns this actuator off alone."""
+        return bool(self.lidarr[1] and self.qbt[1])
+
+
+def run_once(
+    state: CycleState, lidarr: LidarrActuator = LidarrActuator()
+) -> tuple[bool, str]:
+    """One cycle of every actuator over `state`, the `CycleState` the loop carries between cycles.
+
+    Returns (ok, msg) for the cycle's verdict: the Sonarr and Radarr verdict, with the Lidarr
+    actuator's summary appended when it is enabled. Raises as `run_arr_queues` and
+    `run_lidarr` do.
+    """
+    ok, msg = run_arr_queues(state)
+    if lidarr.enabled:
+        msg = "%s; %s" % (msg, run_lidarr(state, time.time(), lidarr))
+    return ok, msg
+
+
+def run_lidarr(state: CycleState, now: float, actuator: LidarrActuator) -> str:
+    """One Lidarr cycle: removes the grace-met dead torrents, longest idle first, up to the cap.
+
+    Returns the cycle's summary clause. Raises on an unreachable app or a failed removal, which
+    cycle_verdict() converts to a descriptive `down`. A DHT refusal is no failure: it names
+    nothing dead, so every Lidarr streak restarts.
+    """
+    found = lidarr_stalls.scan(_request, actuator.lidarr, actuator.qbt, now)
+    met = set(
+        grace_met({r.key for r in found.dead}, state.lidarr_streaks, GRACE_CYCLES)
+    )
+    # DECIDED: Lidarr drains up to the cap each cycle instead of holding every item over it.
+    # A dead torrent never clears itself, so a hold would never release, and the DHT refusal
+    # is this actuator's check for a systemic cause.
+    due = [r for r in found.dead if r.key in met][:MAX_ACTIONS_PER_CYCLE]
+    for record in due:
+        if not actuator.dry_run:
+            lidarr_stalls.remove(_request, actuator.lidarr, record)
+        report = format_action(
+            actuator.dry_run,
+            lidarr_stalls.APP,
+            record.torrent.name,
+            record.reason(now),
+            state.lidarr_streaks[record.key],
+            GRACE_CYCLES,
+        )
+        bridge.common.log(report)
+        actuator.post(report)
+    verb = "would remove" if actuator.dry_run else "removed"
+    return "%s, %s %d" % (found.summary(), verb, len(due))
+
+
+def run_arr_queues(state: CycleState) -> tuple[bool, str]:
+    """One Sonarr and Radarr poll+decide+act cycle over `state`.
 
     A held set posts to Discord once delivered, and again only when its membership changes.
 

@@ -1,10 +1,10 @@
-"""lidarr's stall sweep: it removes only torrents that ran for hours with no data, and only armed.
+"""autofix-bridge's Lidarr actuator: it removes only torrents that ran for hours with no data.
 
-The run tests drive `sweep` against one local server that answers qBittorrent's
+The cycle tests drive `autofix.run_lidarr` against one local server that answers qBittorrent's
 `transfer/info` and `torrents/info` and Lidarr's `queue` and `queue/bulk`, and records each
 DELETE it receives.
 
-Run: uv run pytest k8s/roles/lidarr/tests/test_sweep_lidarr_stalls.py
+Run: uv run pytest k8s/roles/autofix-bridge/tests/test_lidarr_stalls.py
 """
 
 import json
@@ -14,13 +14,11 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-import sweep_lidarr_stalls as sweep
-from lib.repo_paths import REPO
-from renderer.tests._job_census import script_offence
+import autofix
+import lidarr_stalls as stalls
 
 NOW = 1_800_000_000
 HOUR = 3600
-SCRIPT = REPO / "k8s/roles/lidarr/files/sweep_lidarr_stalls.py"
 
 
 def _torrent(n: int, **over) -> dict:
@@ -36,7 +34,7 @@ def _torrent(n: int, **over) -> dict:
 
 
 def _dead(row: dict) -> bool:
-    return sweep.is_dead(sweep.parse_torrents([row])[0], NOW)
+    return stalls.is_dead(stalls.parse_torrents([row])[0], NOW)
 
 
 def test_a_stalled_torrent_that_ran_for_hours_with_no_data_is_dead():
@@ -59,33 +57,25 @@ def test_a_downloading_torrent_is_not_dead():
     assert not _dead(_torrent(1, state="downloading"))
 
 
-def test_the_plan_removes_the_longest_idle_first_up_to_the_cap():
-    rows = [
-        _torrent(n, last_activity=NOW - (2 + n) * HOUR)
-        for n in range(sweep.MAX_REMOVALS + 3)
-    ]
+def test_the_dead_are_ordered_longest_idle_first_and_the_untracked_counted():
+    rows = [_torrent(n, last_activity=NOW - (2 + n) * HOUR) for n in range(3)]
     rows.append(_torrent(99))
     ids = {r["hash"]: n for n, r in enumerate(rows) if r["name"] != "Album 99"}
-    result = sweep.plan(sweep.parse_torrents(rows), ids, NOW)
-    assert [r.torrent.name for r in result.removals][:2] == ["Album 12", "Album 11"]
-    assert len(result.removals) == sweep.MAX_REMOVALS
-    assert (result.over_cap, result.untracked) == (3, 1)
+    found = stalls.judge(stalls.parse_torrents(rows), ids, NOW)
+    assert [r.torrent.name for r in found.dead] == ["Album 2", "Album 1", "Album 0"]
+    assert (found.untracked, found.checked) == (1, 4)
 
 
 def test_a_short_queue_page_is_refused():
     page = {"totalRecords": 2, "records": [{"id": 1, "downloadId": "AB"}]}
-    with pytest.raises(sweep.SweepError):
-        sweep.queue_ids(page)
+    with pytest.raises(ValueError, match="holds 2 records"):
+        stalls.queue_ids(page)
 
 
-@pytest.mark.parametrize("read", [sweep.parse_torrents, sweep.queue_ids])
+@pytest.mark.parametrize("read", [stalls.parse_torrents, stalls.queue_ids])
 def test_an_empty_answer_is_refused(read):
-    with pytest.raises(sweep.SweepError, match="answered no"):
+    with pytest.raises(ValueError, match="answered no"):
         read(None)
-
-
-def test_the_script_passes_the_job_census_helper_rules():
-    assert script_offence(SCRIPT.name, SCRIPT.read_text()) == []
 
 
 class _Apps:
@@ -124,12 +114,22 @@ class _Apps:
         ]
         return 200, {"totalRecords": len(records), "records": records}
 
+    def removed(self) -> list[int]:
+        return [i for _, body in self.deletes for i in body["ids"]]
+
+
+class _Posts(list):
+    def __call__(self, msg: str) -> bool:
+        self.append(msg)
+        return True
+
 
 @pytest.fixture
 def serve():
+    """Serves an `_Apps` and returns a live actuator pointed at it, which records its posts."""
     servers = []
 
-    def start(apps: _Apps) -> dict[str, str]:
+    def start(apps: _Apps, dry_run: bool = False) -> autofix.LidarrActuator:
         class Handler(BaseHTTPRequestHandler):
             def _reply(self):
                 url = urlsplit(self.path)
@@ -156,12 +156,12 @@ def serve():
         threading.Thread(target=server.serve_forever, daemon=True).start()
         servers.append(server)
         url = f"http://127.0.0.1:{server.server_port}"
-        return {
-            "LIDARR_URL": url,
-            "LIDARR_API_KEY": "lidarr-key",
-            "QBT_URL": url,
-            "QBT_API_KEY": "qbt-key",
-        }
+        return autofix.LidarrActuator(
+            lidarr=(url, "lidarr-key"),
+            qbt=(url, "qbt-key"),
+            dry_run=dry_run,
+            post=_Posts(),
+        )
 
     yield start
     for server in servers:
@@ -169,10 +169,20 @@ def serve():
         server.server_close()
 
 
-def test_an_armed_run_removes_the_dead_with_blocklist_and_research(serve, capsys):
+def _cycles(
+    actuator: autofix.LidarrActuator, state: autofix.CycleState, n: int
+) -> list[str]:
+    return [autofix.run_lidarr(state, NOW, actuator) for _ in range(n)]
+
+
+def test_a_dead_torrent_is_removed_with_blocklist_and_research_once_grace_is_met(serve):
+    # fact: k8s/roles/autofix-bridge/CLAUDE.md#Autonomous-role contract (it changes state with no human in the loop)
     apps = _Apps([_torrent(1), _torrent(2, last_activity=NOW - 60)])
-    env = {**serve(apps), "ARMED": "true"}
-    assert sweep.sweep(env, NOW) == 0
+    actuator = serve(apps)
+    state = autofix.CycleState()
+    _cycles(actuator, state, autofix.GRACE_CYCLES - 1)
+    assert apps.deletes == []
+    assert _cycles(actuator, state, 1)[0].endswith("removed 1")
     ((query, body),) = apps.deletes
     assert body == {"ids": [1]}
     assert query == {
@@ -180,27 +190,63 @@ def test_an_armed_run_removes_the_dead_with_blocklist_and_research(serve, capsys
         "blocklist": ["true"],
         "skipRedownload": ["false"],
     }
-    assert capsys.readouterr().out.startswith("lidarr stall sweep: 1 removed,")
+    assert actuator.post == [
+        "Blocklisted + re-searched [Lidarr] Album 1 — "
+        "stalledDL, 50%, running 3.0h, no data for 2.0h (3/3)"
+    ]
 
 
-def test_an_unarmed_run_reports_and_removes_nothing(serve, capsys):
+def test_a_dry_run_cycle_reports_and_removes_nothing(serve):
     apps = _Apps([_torrent(1)])
-    assert sweep.sweep(serve(apps), NOW) == 0
+    actuator = serve(apps, dry_run=True)
+    _cycles(actuator, autofix.CycleState(), autofix.GRACE_CYCLES)
     assert apps.deletes == []
-    assert "would remove: Album 1" in capsys.readouterr().out
+    assert actuator.post[0].startswith("WOULD blocklist [Lidarr] Album 1")
 
 
-def test_a_run_with_too_few_dht_nodes_refuses_before_any_removal(serve):
-    apps = _Apps([_torrent(1)], dht_nodes=0)
-    with pytest.raises(sweep.SweepError):
-        sweep.sweep({**serve(apps), "ARMED": "true"}, NOW)
+def test_too_few_dht_nodes_removes_nothing_and_restarts_the_streaks(serve):
+    apps = _Apps([_torrent(1)])
+    actuator = serve(apps)
+    state = autofix.CycleState()
+    _cycles(actuator, state, autofix.GRACE_CYCLES - 1)
+    apps.dht_nodes = 0
+    (summary,) = _cycles(actuator, state, 1)
+    assert summary.startswith("lidarr refused: qBittorrent reports 0 DHT nodes")
+    assert state.lidarr_streaks == {}
+    apps.dht_nodes = 300
+    _cycles(actuator, state, autofix.GRACE_CYCLES - 1)
     assert apps.deletes == []
 
 
-def test_a_second_run_removes_nothing(serve):
-    # fact: k8s/roles/lidarr/CLAUDE.md#Autonomous-role contract
+def test_more_dead_than_the_cap_drains_longest_idle_first_instead_of_holding(serve):
+    cap = autofix.MAX_ACTIONS_PER_CYCLE
+    apps = _Apps(
+        [_torrent(n, last_activity=NOW - (2 + n) * HOUR) for n in range(1, cap + 3)]
+    )
+    actuator = serve(apps)
+    state = autofix.CycleState()
+    _cycles(actuator, state, autofix.GRACE_CYCLES)
+    assert apps.removed() == list(range(cap + 2, 2, -1))
+    _cycles(actuator, state, 1)
+    assert apps.removed()[cap:] == [2, 1]
+
+
+def test_the_cycle_runs_the_lidarr_actuator_beside_sonarr_and_radarr(serve):
+    apps = _Apps([_torrent(1, last_activity=0)])
+    actuator = serve(apps)
+    state = autofix.CycleState()
+    verdicts = [autofix.run_once(state, actuator) for _ in range(autofix.GRACE_CYCLES)]
+    assert verdicts[-1] == (
+        True,
+        "arr auto-block disabled (no API keys); "
+        "lidarr 1 dead, 0 untracked, 1 checked, removed 1",
+    )
+    assert apps.removed() == [1]
+
+
+def test_a_second_cycle_removes_nothing_more(serve):
     apps = _Apps([_torrent(1), _torrent(2)])
-    env = {**serve(apps), "ARMED": "true"}
-    assert sweep.sweep(env, NOW) == 0
-    assert sweep.sweep(env, NOW) == 0
-    assert [body["ids"] for _, body in apps.deletes] == [[1, 2]]
+    actuator = serve(apps)
+    state = autofix.CycleState()
+    _cycles(actuator, state, autofix.GRACE_CYCLES + 1)
+    assert apps.removed() == [1, 2]
