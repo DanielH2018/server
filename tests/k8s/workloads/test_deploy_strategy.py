@@ -124,7 +124,6 @@ _RECREATE = {
         "monitor-bridge",
     ): "grace-cycle and hysteresis streaks are in-process",
     ("autofix-bridge", "autofix-bridge"): "candidate-grace streaks are in-process",
-    ("janitorr", "janitorr"): "two instances would both walk the library",
     ("game-stats", "valheim-stats"): "in-process aggregation state on an RWO PVC",
     # ── ingress / DNS topology ──
     ("traefik", "traefik"): (

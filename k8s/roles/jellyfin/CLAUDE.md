@@ -82,7 +82,7 @@ The `jellyfin-snapshot-cap` Job patches `spec.snapshotMaxSize` on the volume bac
 ## How the workload is wired: storage, GPU, LAN address, the pre-pull and the verify Jobs
 
 - **Persists:** `jellyfin-config` (`longhorn`, backed up, 8Gi) — the library database, artwork
-  and trickplay data. `media-data` (from `k8s/media-volume`) is mounted read-only, twice.
+  and trickplay data. `media-data` (from `k8s/media-volume`) is mounted read-only at `/data`.
 - **The cast photos, `/config/data/metadata/People`, are a writable `media-data` subPath**
   (`k8s/roles/jellyfin/defaults/main.yml:jellyfin_k8s_people_dir`), so they are never backed
   up. The operator ruled on 2026-12-03 that re-fetchable art leaves backup. The `relocate-people`

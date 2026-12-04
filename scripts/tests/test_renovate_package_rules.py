@@ -66,7 +66,6 @@ DIGEST_RULE = "Digest bumps on the k8s plane"
 # A k8s image update with no release timestamp raises instead of pending forever.
 NO_TIMESTAMP_DIGESTS = [
     k8s_image("lscr.io/linuxserver/qbittorrent", "qbittorrent"),
-    k8s_image("ghcr.io/schaka/janitorr", "janitorr"),
     k8s_image("favonia/cloudflare-ddns", "cloudflare-ddns"),
 ]
 SONARR = k8s_image("lscr.io/linuxserver/sonarr", "sonarr", tag="develop-5.")

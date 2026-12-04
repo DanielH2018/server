@@ -1,12 +1,12 @@
 {#
-  lidarr's quality profile seed as a post-apply mutation Job, in `lidarr-verify` beside the
+  lidarr's quality and release profile seed as a post-apply mutation Job, in `lidarr-verify` beside the
   Discord notification seed; `k8s/templates/digest-job.yml.j2` has its shape. The renderer
   emits it from `templates/verify/`, the pod carries the `lidarr-verify` label that lidarr's
   `netpol_from` admits, and the spec embeds a digest of the rendered Deployment so the seed
   runs again on every revision that rolls lidarr.
 
-  DECIDED: the profiles come from `lidarr_quality_profiles` in this role's defaults, rendered
-  as one JSON env value. The script holds no profile, so changing what lidarr allows is an
+  DECIDED: the profiles come from `lidarr_quality_profiles` and `lidarr_release_ignored_terms`
+  in this role's defaults, each rendered as one JSON env value. The script holds no profile, so changing what lidarr allows is an
   edit to that one list and renames the Job.
 
   DECIDED: the API key comes from `lidarr-exportarr`, which lidarr's own render applies, as the
@@ -19,8 +19,8 @@
 {% set head %}
 backoffLimit: 1
 # Below the 600s `manifests_rollout_timeout_default` every `<tag>-verify` Kustomization takes.
-# One list, then at most one schema read and one write per profile, 30s each, plus the
-# helper's 60s of retries on the first connect.
+# A quality-profile list, a schema read and a write per quality profile, then a release-profile
+# list and one write: seven calls of 30s at most, plus the helper's 60s of retries on connect.
 activeDeadlineSeconds: 300
 {% endset %}
 {% set label_note %}
@@ -36,6 +36,8 @@ activeDeadlineSeconds: 300
       key: api_key
 - name: LIDARR_QUALITY_PROFILES
   value: {{ lidarr_quality_profiles | to_json | to_json }}
+- name: LIDARR_RELEASE_IGNORED_TERMS
+  value: {{ lidarr_release_ignored_terms | to_json | to_json }}
 # Renames the Job whenever lidarr's Deployment changes; see the note above.
 - name: LIDARR_DEPLOYMENT_DIGEST8
   value: "{{ deployment_digest8 }}"

@@ -4,8 +4,9 @@ A local `registry` (`registry_k8s_image`), the push store, that holds the images
 in-cluster build Job pushed before promote's `images` job
 (`scripts/deploy_tools/ci_images.py`) took the builds to GHCR. Every consumer pulls from GHCR
 (`scripts/renderer/renderer_lib/images.py:ghcr_text`), so the store serves only
-the verify Job's seed (`k8s/roles/registry/files/registry_verify.py:seed`), and break-glass
-pushes its artifact there (`docs/recovery/break-glass.md`). It also holds the old images
+the verify Job's seed (`k8s/roles/registry/files/registry_verify.py:seed`). Break-glass
+pushes its artifact to zot instead (`k8s/roles/flux/defaults/main.yml:flux_break_glass_url`).
+It also holds the old images
 of n8n, homelab-mcp, ical-proxy, nut, pi-peer-backup, code-server, terraria, valheim and
 karakeep, which no consumer pulls. See repo-root `CLAUDE.md` for shared conventions.
 
@@ -61,9 +62,9 @@ karakeep, which no consumer pulls. See repo-root `CLAUDE.md` for shared conventi
   control. `templates/networkpolicy.yaml.j2` admits three sources. This role's self-test Jobs
   push. Each node's `cni0`/`flannel.1` gateway address carries
   containerd's pulls, which arrive SNAT'd to it, so only an `ipBlock` can admit them.
-  `flux-system`'s source-controller fetches the break-glass artifact (#6046).
-  `k8s/roles/registry/templates/networkpolicy.yaml.j2:DECIDED: a standing grant for source-controller`
-  has why that grant stands rather than being applied by hand at break-glass time.
+  `flux-system`'s source-controller is admitted too, a grant from when break-glass read this
+  registry; it goes with the role
+  (`k8s/roles/registry/templates/networkpolicy.yaml.j2:DECIDED: a standing grant for source-controller`).
 - **`registry-data` is `longhorn-nobackup`**, 10Gi. Every stored image rebuilds from a
   Dockerfile in this repo, so backing it up would spend B2 transactions on bytes a rebuild
   regenerates.

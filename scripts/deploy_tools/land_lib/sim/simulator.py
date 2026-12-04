@@ -2,7 +2,7 @@
 
 The replay holds no rule of the queue. Each poll of a waiting landing asks `schedule` for the
 turn, as `turn._wait` does, and each holder with a draft asks it for the drafts to stack, as
-`batch._members` does. A `Policy` changes only what a landing reads, how it hears of a grant,
+`batch_members.choose` does. A `Policy` changes only what a landing reads, how it hears of a grant,
 and the batch size `schedule` is given:
 
 - `tickets` reads every other fresh ticket, as the queue has done since 2026-11-28 14:52 UTC;

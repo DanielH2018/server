@@ -207,9 +207,6 @@ containers_list:
   - name: configarr
     depends_on: [sonarr, radarr]
 
-  - name: janitorr
-    depends_on: [media-volume, sonarr, radarr, jellyfin]
-
   - name: observability
     # Grafana only. The other workloads hold prompt content, so none gets an ingress route.
     hostname: "grafana"

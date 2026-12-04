@@ -229,8 +229,9 @@ The first drill's record, a false green and its re-dispatch, is in `docs/deploy/
 
 ## The break-glass source form
 
-`flux_break_glass: true` renders the OCIRepository `homelab` against the in-cluster registry
-instead of GHCR. It reads the registry over plain HTTP and verifies against the Secret
+`flux_break_glass: true` renders the OCIRepository `homelab` against zot's local
+`homelab-manifests` repository instead of GHCR. It reads zot anonymously over plain HTTP, so it
+names no pull credential, and verifies against the Secret
 `flux-break-glass-key`, which holds the public half of the operator's break-glass cosign key and
 nothing else. The default is `false`, and `tests/k8s/flux/test_flux_sync.py` pins the
 production render. Normal operation reads the Secret nowhere, because the production source
