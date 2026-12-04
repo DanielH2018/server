@@ -150,6 +150,18 @@ outputs:
     link: false
     format: json
     when: claude_code_agent_user_enabled and claude_code_agent_homelab_ui_enabled
+  # claude-agent-setup reads it as root and writes the agent's ~/.kube/dryrun-config from it.
+  - src: "component:templates/agent-dryrun-token.j2"
+    path: /var/lib/claude/.kube/dryrun-config
+    destination: claude-agent/dryrun-token
+    owner: root
+    group: root
+    mode: "0600"
+    keys: [k3s_dryrun_token]
+    persist: false
+    link: false
+    dependents: [homelab-claude-agent.service]
+    when: claude_code_agent_user_enabled and claude_code_agent_dryrun_enabled
 maintainer_scripts: [preinst, postinst, prerm]
 enable:
   homelab-updater.timer: timers.target

@@ -143,6 +143,25 @@ def test_a_host_with_homelab_ui_off_removes_the_agents_login(box, server):
     assert UI_LOGIN_REMOVAL in server.files[SETUP][0].decode()
 
 
+DRYRUN_TOKEN = "claude-agent/dryrun-token"
+DRYRUN_REMOVAL = 'drop "$home/.kube/dryrun-config"'
+
+
+def test_the_box_renders_the_dryrun_token_where_the_setup_reads_it(box):
+    rows = json.loads(box.files["/usr/lib/homelab/secrets.json"][0])["outputs"]
+    (row,) = [r for r in rows if r["destination"] == DRYRUN_TOKEN]
+    assert (row["owner"], row["mode"]) == ("root", "0600")
+    setup = box.files[SETUP][0].decode()
+    assert f"/run/homelab-secrets/{DRYRUN_TOKEN}" in setup
+    assert DRYRUN_REMOVAL not in setup
+
+
+def test_the_server_names_no_dryrun_token_and_removes_the_agents_dryrun_config(server):
+    rows = json.loads(server.files["/usr/lib/homelab/secrets.json"][0])["outputs"]
+    assert DRYRUN_TOKEN not in {r["destination"] for r in rows}
+    assert DRYRUN_REMOVAL in server.files[SETUP][0].decode()
+
+
 def test_the_package_installs_no_link_into_the_agents_home(box, server):
     # A link the package installed would put root's write inside the agent-owned directory.
     for package in (box, server):
