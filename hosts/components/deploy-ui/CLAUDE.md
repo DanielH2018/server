@@ -304,7 +304,7 @@ title and the master CI read below.
   The package apply and the checkout sync stay on separate timers (operator ruling).
   A verb the checkout has but whose print lacks a key the daemon reads is a lag too, and it
   exits 0. Each key added to the read after `promotion_causes` (`promotion`, `regraded_by`,
-  `merged_at`) therefore reads, while absent, as the value that keeps every flag on
+  `merged_at`, `soak_causes`) therefore reads, while absent, as the value that keeps every flag on
   *Needs attention*, and the panel stays up
   (`hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_a_status_from_a_checkout_older_than_the_daemon_reads_and_keeps_every_flag_is_clean`).
 - A daniel-box landing's row links its log, joined to its `land` row by PR number: the record's
@@ -487,7 +487,7 @@ whatever its last verdict said:
 
 A merged PR's landing also stops needing an action once a later deploy settled it.
 `hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_changes.py:_settled_later` holds
-the three rules, and each matches a fact `land.sh --status` exports, so the daemon copies no
+the four rules, and each matches a fact `land.sh --status` exports, so the daemon copies no
 cause, verdict or `next` token. `prod`'s side comes from one typed reading,
 `hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_gates.py:Prod`. The deploy-pipeline
 exporter gives the age of the oldest green master commit `prod` lacks, as
@@ -540,6 +540,21 @@ An exporter that serves the age without its time reads as no reading, which keep
   Once `prod` lags by more than a page of runs, the row keeps its flag.
   A `ci-red` landing with cause `own-red` turned master red itself, and its `next` is a fix,
   so no promotion settles it.
+- **Its soak failed, and `last-good` names a commit pushed after its merge while no hold
+  stands.** The record's `cause` is in the read's `soak_causes`: `deploy-failed` with cause
+  `soak-failed`, whose `next` is the operator. `promote` moves `last-good` only after a soak
+  passes, so `last-good` past the merge commit means a later soak passed on a master that
+  contains it. The deploy-pipeline exporter reads `last-good` beside `prod`, and serves the
+  push time of its commit as `homelab_deploy_last_good_pushed_timestamp_seconds`, which the
+  gate read takes from Prometheus with the hold. A row clears once that push time is after
+  `merged_at`
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_changes_soak.py::test_a_merged_failed_soak_clears_once_last_good_passes_its_merge_is_clean`).
+  `prod` alone never clears it, because `prod` holds the merge commit from the moment the
+  soak fails. A `last-good` pushed before the merge, a hold that still stands, and a gauge
+  with no series each keep the flag
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_changes_soak.py::test_a_merged_failed_soak_keeps_its_flag_until_last_good_passes_its_merge_is_flagged`).
+  A soak that passes on the merge commit itself may not clear it, because GitHub can date
+  that commit's push before `merged_at`; the row then waits for a later commit to soak.
 - **A later landing that gated every one of its tags ended with the verdict that regrades
   it.** The read's `regraded_by` maps `unhealthy` to `settled`. The later landing's tags must
   cover the record's, and a record with no tags is never regraded

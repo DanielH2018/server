@@ -51,7 +51,9 @@ import contextlib
 import os
 import pwd
 import re
+import shlex
 import signal
+import stat
 import sys
 import time
 import traceback
@@ -79,6 +81,8 @@ from lib.detach_fork import (  # noqa: F401 -- the record readers are this modul
 # operator's 0007 umask shut the `claude` user out.
 LOG_DIR_ENV = "CLAUDE_JOB_DIR"
 FALLBACK_LOG_DIR = Path("/tmp/homelab-landings")
+# Replaces the per-user fallback directory; the tests set it, and fanout-stop.py reads it too.
+LOG_ROOT_ENV = "LAND_LOG_ROOT"
 
 _VERDICT_LINE = re.compile(r"^VERDICT:.*$", re.MULTILINE)
 _RESULT_LINE = re.compile(r"^LAND-RESULT: (.*)$", re.MULTILINE)
@@ -114,8 +118,85 @@ def default_log_dir() -> Path:
     job_dir = os.environ.get(LOG_DIR_ENV)
     if job_dir:
         return Path(job_dir) / "tmp"
+    return _user_log_dir()
+
+
+def _user_log_dir() -> Path:
+    root = os.environ.get(LOG_ROOT_ENV)
+    if root:
+        return Path(root)
     user = pwd.getpwuid(os.geteuid()).pw_name
     return FALLBACK_LOG_DIR.with_name(f"{FALLBACK_LOG_DIR.name}-{user}")
+
+
+class UntrustedLogDir(Exception):
+    """A batch's log directory exists and is not a plain directory this user owns."""
+
+
+def batch_log_path(worktree: str | Path) -> Path:
+    """Where the landings of the fan-out batch in `worktree` write their logs. Reads nothing.
+
+    The directory is `<checkout>-fanout-<batch>` under the per-user landing directory, outside
+    the worktree, so `place clean` leaves the logs behind and the `/tmp` age rule removes them
+    (`docs/claude/sessions/issue-claiming-and-fanout.md`, *A batch's landing log*). The
+    checkout's directory name qualifies the batch, because a worktree is
+    `<checkout>/.claude/worktrees/fanout-<batch>` and batch ids collide across repos. The batch
+    has a directory of its own because its readers glob `land*.log` and mean the batch's
+    landings alone. `$CLAUDE_JOB_DIR` is ignored: a reader on the dispatcher's side cannot
+    know a batch session's job directory.
+
+    This names the path for a command that runs on another host. A reader on this host calls
+    `batch_log_dir`.
+    """
+    path = Path(worktree)
+    return _user_log_dir() / f"{path.parent.parent.parent.name}-{path.name}"
+
+
+def batch_log_dir(worktree: str | Path) -> Path:
+    """`batch_log_path`, once it is absent or a plain directory this user owns.
+
+    The `VERDICT:` line in a log decides whether a batch finished, and the path is
+    predictable in a shared `/tmp`, so a symlink or another user's directory there is
+    refused rather than read.
+
+    Raises:
+        UntrustedLogDir: the path exists and is a symlink, not a directory, or owned by
+            another user.
+    """
+    path = batch_log_path(worktree)
+    try:
+        found = path.lstat()
+    except FileNotFoundError:
+        return path
+    except OSError as exc:
+        raise UntrustedLogDir(f"{path} cannot be read: {exc.strerror}") from exc
+    if not stat.S_ISDIR(found.st_mode) or found.st_uid != os.geteuid():
+        raise UntrustedLogDir(
+            f"{path} is not a directory this user owns (a symlink, another type or another "
+            "owner), so its landing logs are not read; move it aside"
+        )
+    return path
+
+
+def trusted_dir_test(path: Path) -> str:
+    """The shell test `batch_log_dir` makes, for a command that runs on the batch's host."""
+    quoted = shlex.quote(str(path))
+    return f"[ -d {quoted} ] && [ ! -L {quoted} ] && [ -O {quoted} ]"
+
+
+def fresh_batch_log_dir_command(worktree: str | Path) -> str:
+    """The shell that gives a new batch an empty, private log directory.
+
+    An existing directory is renamed to `<dir>.<UTC stamp>`, never deleted: it may hold the
+    `merged after` line of a landed batch of the same name, and the `/tmp` age rule ages the
+    renamed copy out as it does any other log.
+    """
+    quoted = shlex.quote(str(batch_log_path(worktree)))
+    return (
+        f"{{ ! {{ [ -e {quoted} ] || [ -L {quoted} ]; }} || "
+        f'mv {quoted} {quoted}."$(date -u +%Y%m%dT%H%M%SZ)"; }} && '
+        f"mkdir -p -m 0700 {quoted}"
+    )
 
 
 def verdict_in(log: Path) -> str | None:

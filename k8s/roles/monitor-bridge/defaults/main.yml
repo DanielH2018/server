@@ -74,6 +74,7 @@ monitor_bridge_modules:
 # the list above.
 # An edit to one changes this role's render, so `promote` rolls the pod.
 monitor_bridge_script_modules:
+  - deploy_tools/artifact_retention.py
   - deploy_tools/forge_state.py
   - deploy_tools/promotion_window.py
   - lib/check_exporter.py
