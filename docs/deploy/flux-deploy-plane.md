@@ -1324,7 +1324,7 @@ promotion verifying across the reboot would therefore hold.
   A skipped run leaves the window's commits for the run the next merge starts.
 - **`land-wait`.** Each poll inside the window moves the give-up deadline to the window's end
   plus the base timeout, and prints when the window ends. `land-wait` holds no T's bundle,
-  so it reads the widest window any T has, `chained_timeout.VERIFY_CAP_S`. A `land.sh`
+  so it reads the widest window any T has, `promotion_window.VERIFY_CAP_S`. A `land.sh`
   deadline still caps the wait.
 
 ### The timeout follows the chain
@@ -1366,7 +1366,7 @@ the `--concurrent` the role renders, less the soak's worker.
 A `dependsOn` naming a Kustomization the bundle does not hold, or a cycle, fails `verify`
 with no verdict, and `settle` holds it as `<T> unverified`.
 
-**The cap.** The derived timeout is capped at 5.5 hours, `chained_timeout.VERIFY_CAP_S`. A
+**The cap.** The derived timeout is capped at 5.5 hours, `promotion_window.VERIFY_CAP_S`. A
 `verify` job that its own `timeout-minutes` stops leaves no verdict, and `settle` writes
 `<T> unverified`, which names no Kustomization. At the cap `verify` prints `failed` with the
 names that never passed, and `settle` writes that hold like any other timeout. Three limits
@@ -1413,7 +1413,7 @@ A wait shorter than a verification is safe and costs a promotion. `decide` gives
   `flux-deferred` moved it from 32016s, and D5 step 30's `homelab-namespace`, which every
   tag rendering into `homelab` depends on, moved it from 32256s. H2.3b's `longhorn-restore-drill`,
   which waits on `homelab-namespace` and `longhorn`, moved it from 33006s to 33126s. The soak's wait is therefore clamped at the
-  cap, as `verify`'s is, and the `# DECIDED:` at `chained_timeout.py:VERIFY_CAP_S` records
+  cap, as `verify`'s is, and the `# DECIDED:` at `promotion_window.py:VERIFY_CAP_S` records
   why the clamp stands (#5868).
 
 ## The bundle
