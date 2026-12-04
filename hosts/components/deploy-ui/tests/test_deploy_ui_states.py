@@ -233,7 +233,7 @@ def test_output_that_is_not_a_status_is_named_not_shown_empty_is_flagged():
     assert found.turn is None
 
 
-def test_a_landing_that_ended_in_the_last_hour_shows_toned_by_its_verdict_is_clean(
+def test_the_inflight_read_names_the_pr_of_each_landing_that_ended_in_the_last_hour_is_clean(
     app, records
 ):
     # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
@@ -244,8 +244,4 @@ def test_a_landing_that_ended_in_the_last_hour_shows_toned_by_its_verdict_is_cle
     ):
         _landing(records, pr, "daniel-box", [(State.QUEUED, ended - 10)])
         Transitions(pr, _Tools("daniel-box", line.here(records), ended)).end(verdict)
-    rows = _inflight(app)["ended"]
-    assert [(r["pr"], r["verdict"], r["tone"], r["ended_s"]) for r in rows] == [
-        ("2", "unhealthy", "bad", 30),
-        ("1", "settled", "ok", 60),
-    ]
+    assert _inflight(app)["ended_prs"] == ["2", "1"]

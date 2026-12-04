@@ -94,9 +94,9 @@ The `r2_etcd_lock` row is the bridge's only write. Every other row reads.
 `files/verdict_export.py` serves the check verdicts, each down row's failing members and the
 domain registration's days left
 (`k8s/roles/monitor-bridge/files/verdict_export.py:CheckExposition`), and
-`files/deploy_pipeline.py` serves five `homelab_deploy_*` gauges from the `promote` workflow's
+`files/deploy_pipeline.py` serves six `homelab_deploy_*` gauges from the `promote` workflow's
 state
-(`k8s/roles/monitor-bridge/tests/check_bodies/test_deploy_pipeline.py::test_the_endpoint_serves_the_five_gauges_and_nothing_else`).
+(`k8s/roles/monitor-bridge/tests/check_bodies/test_deploy_pipeline.py::test_the_endpoint_serves_the_six_gauges_and_nothing_else`).
 Each has its own port and scrape job (`k8s/roles/monitor-bridge/files/cli.py:main`). The
 internals page has their series and wiring.
 
