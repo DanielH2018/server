@@ -508,7 +508,9 @@ every one after every step.
   no serial draft, and the replay asks `schedule` for each holder's merge to decide a serial
   PR's yield to the line. A serial landing takes the replay's serial lock with the turn and
   holds it past its merge for as long as its record ran to its verdict, and a holder whose
-  merge that lock bars gives the turn back until it frees. A landing that hands off reads as one landing with the fresh
+  merge that lock bars gives the turn back until it frees. Every replayed merge is past its
+  merge for as long as its record ran to its verdict, and a serial holder whose merge finds
+  one waits in the turn until the last of them reaches its verdict. A landing that hands off reads as one landing with the fresh
   checkout's landing that continues it (`sim/records.py`). Each row reports the total turn
   wait and its percentiles, the percentiles of each landing's time from its first ask to its
   merge, the merges an hour, the peak of concurrent CI jobs and the poll gap. The time to the
