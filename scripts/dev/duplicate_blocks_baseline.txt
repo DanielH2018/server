@@ -14,10 +14,8 @@ k8s/roles/airflow/files/dags/claude_decisions_rollup.py 1
 k8s/roles/airflow/files/dags/prom_daily_rollup.py 1
 k8s/roles/monitor-bridge/files/checks/healthchecks.py 1
 k8s/roles/monitor-bridge/files/checks/uptime_robot.py 1
-k8s/roles/monitor-bridge/files/deploy_pipeline.py 2
 scripts/docs/reference/scripts.py 1
 scripts/docs/reference/secrets.py 1
 scripts/home_assistant/validate_ha_config.py 1
-scripts/lib/check_exporter.py 2
 scripts/renderer/job_files/flux_job_parse.py 1
 scripts/renderer/renderer_lib/var_aliases.py 1
