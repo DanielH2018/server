@@ -60,6 +60,7 @@ from deploy_tools.runbook_gates_lib.gate_runner import (
     unsafe_volumes,
 )
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.kubectl import DEFAULT_TOOLS, Tools, kubectl
 from lib.repo_paths import K3S_HOST_CHECKS_DEFAULTS
 
@@ -95,13 +96,18 @@ ENGINE_IMAGES_ARGS = (
 
 def restore_drill_max_age_s(defaults_file: _Path = K3S_HOST_CHECKS_DEFAULTS) -> float:
     """The drill's freshness window in seconds, read from the k3s role's defaults."""
-    defaults = yaml_fast.safe_load(defaults_file.read_text())
-    return float(defaults[MAX_AGE_KEY]) * 86400
+    defaults = as_object(
+        yaml_fast.safe_load(defaults_file.read_text()), defaults_file.name
+    )
+    return float(str(defaults[MAX_AGE_KEY])) * 86400
 
 
 def restore_drill_namespace(defaults_file: _Path = K3S_HOST_CHECKS_DEFAULTS) -> str:
     """The namespace of the drill's stamp ConfigMap, read from the k3s role's defaults."""
-    return str(yaml_fast.safe_load(defaults_file.read_text())[NAMESPACE_KEY])
+    defaults = as_object(
+        yaml_fast.safe_load(defaults_file.read_text()), defaults_file.name
+    )
+    return str(defaults[NAMESPACE_KEY])
 
 
 def drill_stamps_doc(tools: Tools, namespace: str) -> dict | None:

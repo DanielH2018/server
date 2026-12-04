@@ -63,6 +63,7 @@ from lib import removes_object, yaml_fast
 from lib.cli_help import ArgumentParser
 from renderer.renderer_lib.targets import render_targets
 from lib.git import extract, git_env, git_stdout
+from lib.json_types import as_object
 from lib.k8s_roles import role_dirs
 from lib.render_guard import k8s_services
 from lib.repo_paths import REPO
@@ -320,7 +321,9 @@ def snapshot(
         for tag in names
         if tag in dirs
     }
-    group = yaml_fast.safe_load((tree / CLUSTER_VARS).read_text())
+    group = as_object(
+        yaml_fast.safe_load((tree / CLUSTER_VARS).read_text()), str(CLUSTER_VARS)
+    )
     objects, unpruned = _objects(dirs)
     return Snapshot(
         renders=renders,
