@@ -557,8 +557,8 @@ An exporter that serves the age without its time reads as no reading, which keep
   soak fails. A `last-good` pushed before the merge, a hold that still stands, and a gauge
   with no series each keep the flag
   (`hosts/components/deploy-ui/tests/test_deploy_ui_changes_soak.py::test_a_merged_failed_soak_keeps_its_flag_until_last_good_passes_its_merge_is_flagged`).
-  A soak that passes on the merge commit itself does not clear it, so the row waits for a
-  later commit to soak.
+  A soak that passes on the merge commit itself may not clear it, because GitHub can date
+  that commit's push before `merged_at`; the row then waits for a later commit to soak.
 - **A later landing that gated every one of its tags ended with the verdict that regrades
   it.** The read's `regraded_by` maps `unhealthy` to `settled`. The later landing's tags must
   cover the record's, and a record with no tags is never regraded

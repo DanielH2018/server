@@ -186,9 +186,8 @@ class Prod:
         """Whether a soak passed on a master commit pushed after `at`, with no hold standing.
 
         `promote` moves `last-good` only once a soak passes. Master is linear, so a commit
-        pushed after `at` contains every commit pushed before it. A soak that passes on a
-        commit pushed at `at` itself does not count, so a merge commit that soaks again
-        keeps its row until a later commit soaks.
+        pushed after `at` contains every commit pushed before it. A merge commit that soaks
+        again counts only if GitHub dated its push after `at`.
         """
         return self.soaked_through is not None and at < self.soaked_through
 

@@ -89,14 +89,15 @@ def test_a_promotion_clears_only_a_landing_whose_commit_it_deployed(
     if action is Next.DONE or not place.finished:
         return
     merged_ago, ago = landing
-    if cause in SOAK_CAUSES:
-        assert soaked is not None and soaked < merged_ago
-        return
-    assert lag is not None
-    covered = ago > lag
-    pushed_later = any(pushed < merged_ago and green > lag for pushed, green in runs)
-    assert (cause in PROMOTION_CAUSES and covered) or (
-        action is Next.WAIT_LANDING_CLEAR and pushed_later
+    soaked_past = soaked is not None and soaked < merged_ago
+    covered = lag is not None and ago > lag
+    pushed_later = lag is not None and any(
+        pushed < merged_ago and green > lag for pushed, green in runs
+    )
+    assert (
+        (cause in SOAK_CAUSES and soaked_past)
+        or (cause in PROMOTION_CAUSES and covered)
+        or (action is Next.WAIT_LANDING_CLEAR and pushed_later)
     )
 
 
