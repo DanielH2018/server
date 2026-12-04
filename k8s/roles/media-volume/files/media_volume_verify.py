@@ -11,22 +11,23 @@ one claim mounted once, the link cannot fail today. The check is a regression gu
 day someone gives torrents and media separate volumes. Its first run also proves the static PV
 binds, its nodeAffinity resolves, and the media stack's uid can write to it.
 
-The Job reaches no Service and no API, so it opens no connection and imports no
-`flux_job_connect`. `os.link` is a syscall, not a process, which the Job census allows. Inputs
+The Job reaches no Service and no API, so it opens no connection. It carries `flux_job_connect`
+only because `flux_job_verify`, whose `main` reports the check, imports it. `os.link` is a syscall, not a process, which the Job census allows. Inputs
 come from the Job's environment: `VERIFY_DATA`, the claim's mount. `MEDIA_VOLUME_RENDER_DIGEST8`
 is in the spec only to rename the Job, and the script prints it. The probe file is named after
 the pod's `HOSTNAME`, so two runs never collide. Exit 0 when the link holds, 1 when it does not,
 naming why.
 
-Run: python3 media_volume_verify.py (in the Job; it takes no arguments)
+Run: python3 media_volume_verify.py (in the Job; it takes no arguments but --help)
      uv run pytest k8s/roles/media-volume/tests/test_media_volume_verify.py
 """
 
-import argparse
 import os
 import sys
 from collections.abc import Callable, Mapping
 from pathlib import Path
+
+from flux_job_verify import Failed, main
 
 # errno.EXDEV on Linux. The Job census's ALLOWED_IMPORTS holds no `errno`.
 EXDEV = 18
@@ -34,10 +35,6 @@ EXDEV = 18
 
 # The link call, a seam for the tests: they pass a link that fails as two filesystems do.
 Link = Callable[[Path, Path], None]
-
-
-class Failed(Exception):
-    """The check failed; the message names why."""
 
 
 def check_hardlink(data: Path, probe: str, link: Link = os.link) -> str:
@@ -92,22 +89,5 @@ def run(env: Mapping[str, str], link: Link = os.link) -> list[str]:
     ]
 
 
-def main(
-    argv: list[str] | None = None,
-    env: Mapping[str, str] | None = None,
-    link: Link = os.link,
-) -> int:
-    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
-    parser.parse_args(argv)
-    try:
-        lines = run(os.environ if env is None else env, link)
-    except Failed as err:
-        print(f"media-volume-verify: {err}", file=sys.stderr)
-        return 1
-    for line in lines:
-        print(f"media-volume-verify: {line}")
-    return 0
-
-
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main("media-volume-verify", __doc__, run))

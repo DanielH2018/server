@@ -20,6 +20,7 @@ from _role_files_rows import DASHBOARDS_IN_EXPORTER_FORM, ROLE_PYTHON_HAS_TESTS
 from _row_table import Census, Subject, check, proof_problems, tracked
 from _secrets_config_rows import SECRETS_CONFIG_ROWS
 from _services_comments_row import NO_DESCRIBED_SERVICES
+from _verify_scripts_row import VERIFY_SCRIPTS_USE_FLUX_JOB_VERIFY
 from _template_macro_rows import TEMPLATE_MACRO_ROWS
 
 
@@ -424,6 +425,7 @@ ROWS = (
     *DEFAULTS_AND_INVENTORY_ROWS,
     *TEMPLATE_MACRO_ROWS,
     NO_DESCRIBED_SERVICES,
+    VERIFY_SCRIPTS_USE_FLUX_JOB_VERIFY,
 )
 
 _IDS = [row.name for row in ROWS]
