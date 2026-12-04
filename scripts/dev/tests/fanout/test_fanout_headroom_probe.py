@@ -5,6 +5,7 @@ Run: uv run pytest scripts/dev/tests/fanout/test_fanout_headroom_probe.py
 
 import json
 import os
+from urllib.error import URLError
 
 import pytest
 
@@ -191,6 +192,15 @@ def test_a_deep_landing_queue_reads_full_until_it_drains(tmp_path):
         _tools(ROOMY, ROOMY, landings=MAX_LANDINGS_IN_FLIGHT), 1, None, tmp_path
     )
     assert drained.state == headroom_probe.State.ROOM
+
+
+def test_a_landing_count_that_cannot_be_read_reads_full_naming_the_read(tmp_path):
+    unread = headroom_probe.read(
+        _tools(ROOMY, ROOMY, landings=URLError("connection refused")), 1, None, tmp_path
+    )
+    assert unread.state == headroom_probe.State.FULL
+    assert "could not read how many landings are in flight" in unread.detail
+    assert "connection refused" in unread.detail
 
 
 def test_cc_wait_reads_afresh_for_every_wait(capsys):

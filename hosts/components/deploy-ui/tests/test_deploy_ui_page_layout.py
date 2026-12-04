@@ -60,22 +60,41 @@ def test_a_queue_row_shows_how_far_through_the_stages_its_landing_is_is_clean():
     assert 'class="dead"' in dead and unstaged == ""
 
 
-def test_a_landing_is_minimized_until_expanded_and_the_pipeline_until_shown_is_clean():
+def test_a_landing_is_open_until_minimized_and_the_pipeline_until_hidden_is_clean():
     # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
     rows = [_row("1", "turn"), _row("2", "waiting", 1)]
     body = json.dumps(
         _inflight(rows) | {"locks_watched": ["a.lock"], "ended_prs": ["8"]}
     )
-    default, changed, pruned = page_eval(
+    default, changed, reopened, pruned = page_eval(
         f"(lastInflight=null, [queue({body}),"
-        f" (setFolds(['pr:2'],false), setFolds(['pipeline'],true), queue({body})),"
-        f" (setFolds(['pr:8','pr:9'],false), inflight({body}), [...folded])])"
+        f" (setFolds(['pr:2'],true), setFolds(['pipeline'],true), queue({body})),"
+        f" (setFolds(['pr:1','pr:2'],false), queue({body})),"
+        f" (setFolds(['pr:2','pr:8','pr:9'],true), inflight({body}), [...folded])])"
     )
-    assert default.count('<tr class="mini">') == 2 and "expand all" in default
-    assert 'class="card turn mini"' in default and 'class="pipe"' in default
-    assert changed.count('<tr class="mini">') == 1 and "minimize all" in changed
+    assert '<tr class="mini">' not in default and 'class="card turn"' in default
+    assert "expand all" in default and "minimize all" in default
+    assert changed.count('<tr class="mini">') == 1
     assert 'class="pipe"' not in changed and "show the pipeline" in changed
-    assert sorted(pruned) == ["open:pr:2", "open:pr:8", "pipeline"]
+    assert '<tr class="mini">' not in reopened
+    assert sorted(pruned) == ["pipeline", "pr:2", "pr:8"]
+
+
+def test_a_minimized_queue_row_keeps_its_place_and_time_in_state_is_clean():
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    body = json.dumps(_inflight([_row("2", "waiting", 1)]))
+    row = page_eval(f"(setFolds(['pr:2'],true), queue({body}))").split(
+        '<tr class="mini">'
+    )[1]
+    assert '<td class="t">waiting #1</td>' in row
+    assert '<td class="t" data-l="in state">1m 05s</td>' in row
+
+
+def test_a_stored_expanded_landing_from_the_minimized_default_is_dropped_is_flagged():
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    stored = json.dumps(["open:pr:5", "pr:6", "sec-finished", "chg:pr:7"])
+    kept = page_eval(f"[...readFolds({json.dumps(stored)})]")
+    assert sorted(kept) == ["chg:pr:7", "pr:6", "sec-finished"]
 
 
 def test_a_changes_row_names_its_branch_and_folds_to_its_pr_and_state_is_clean():

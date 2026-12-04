@@ -54,6 +54,8 @@ LAND_MARGIN_S = 90 * 60
 # A wait started with less than this left on the unit's run time could be cut off mid-wait.
 WAIT_MARGIN_S = 600
 TAIL_LINES = 40
+FETCH_RACE = "incorrect old value provided"
+FETCH_ATTEMPTS = 3
 
 
 @dataclass
@@ -123,17 +125,24 @@ def _fresh_checkout(
     """A detached worktree at `base` for this PR's landing, and why it could not be made.
 
     It lives in the batch worktree's `.fanout` directory, which git ignores. It shares the
-    batch worktree's refs, so the fetch here is the one `land.sh` compares against.
+    batch worktree's refs, so the fetch here is the one `land.sh` compares against. Another
+    worktree's fetch can move `origin/<base>` first, which git reports as `FETCH_RACE`, so a
+    fetch that fails that way is retried up to `FETCH_ATTEMPTS` times and any other failure
+    is returned at once.
     """
     path = worktree / ".fanout" / f"land-checkout-{pr}"
     _release(run, worktree, path)
-    for args in (
-        ("fetch", "--quiet", "origin", base.split("/", 1)[1]),
-        ("worktree", "add", "--detach", str(path), base),
-    ):
-        done = _git(run, worktree, *args)
-        if done.returncode != 0:
-            return path, _tail(done.stdout + done.stderr)
+    fetch = ("fetch", "--quiet", "origin", base.split("/", 1)[1])
+    done = _git(run, worktree, *fetch)
+    for _ in range(FETCH_ATTEMPTS - 1):
+        if done.returncode == 0 or FETCH_RACE not in done.stdout + done.stderr:
+            break
+        done = _git(run, worktree, *fetch)
+    if done.returncode != 0:
+        return path, _tail(done.stdout + done.stderr)
+    added = _git(run, worktree, "worktree", "add", "--detach", str(path), base)
+    if added.returncode != 0:
+        return path, _tail(added.stdout + added.stderr)
     return path, ""
 
 

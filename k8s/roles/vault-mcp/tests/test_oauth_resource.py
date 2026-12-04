@@ -331,7 +331,7 @@ def _authelia_urls(config):
 
 
 def test_authelia_grants_the_audience_and_issuer_the_rendered_server_requires():
-    # fact: k8s/roles/authelia/CLAUDE.md#OIDC clients
+    # fact: k8s/roles/authelia/CLAUDE.md#OIDC clients: Grafana stays `one_factor`, and `vault-mcp` is a public client
     oauth, config = _rendered_server_and_authelia()
     (client,) = [
         c

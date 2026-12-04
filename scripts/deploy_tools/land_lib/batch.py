@@ -135,6 +135,8 @@ class Run:
     Attributes:
         tip: The branch's tip, which the run tests.
         members: The drafts the branch stacks behind the holder's own.
+        started: When the landing opened the batch's pull request, which starts the run, in
+            epoch seconds.
         on: For a run started under the `next` grant, the commit the branch was created
             on. "" for a run stacked on master's tip.
         on_tree: The tree of `on`, or "".
@@ -144,6 +146,7 @@ class Run:
     branch: str
     tip: str
     members: list[Member]
+    started: float
     on: str = ""
     on_tree: str = ""
     waited: int = 0
@@ -206,7 +209,7 @@ def _stack(
             )
         else:
             say(f"leaving PR #{pr} out of the batch: {CONFLICTS_WITH_MASTER}")
-            answer(ln, member, line.CONFLICT)
+            answer(ln, member, line.Answer(line.CONFLICT))
     return tip
 
 
@@ -255,7 +258,7 @@ def _open(
         f"body={body}",
         jq="{number}",
     )
-    return Run(branch, tip, members)
+    return Run(branch, tip, members, ln.tools.now())
 
 
 def _test(ln: Landing, run: Run, base: str, head: str) -> None:
@@ -284,10 +287,11 @@ def _test(ln: Landing, run: Run, base: str, head: str) -> None:
         ln.transitions.enter(State.SPLIT)
         ln.lands_alone, ln.split_members = True, run.members
         for member in run.members:
-            answer(ln, member, line.SPLIT)
+            answer(ln, member, line.Answer(line.SPLIT))
         return
     hub.label(ln, pr)
     ln.tested_on, ln.tested_head, ln.batch = base, head, run.members
+    ln.batch_started = run.started
     say(
         f"the batch is green after {run.waited}s; merging {_named(numbers)} in that order"
     )
@@ -569,7 +573,7 @@ def _settle(ln: Landing, own_red: bool) -> None:
     else:
         say(f"PR #{ln.opts.pr}'s own run was not red, so {named} each land alone")
     for member in members:
-        answer(ln, member, "" if own_red else line.ALONE)
+        answer(ln, member, line.Answer("" if own_red else line.ALONE))
 
 
 def _merge_member(ln: Landing, member: Member, before: Landing) -> str:
@@ -625,7 +629,8 @@ def _merge_members(ln: Landing) -> None:
         if why:
             say(f"PR #{pr} is not merged ({why}); it and the PRs after it land alone")
             return
-        answer(ln, member, line.MERGED)
+        tested_s = int(ln.tools.now() - ln.batch_started)
+        answer(ln, member, line.Answer(line.MERGED, tested_s))
         ln.transitions.progress(merged, len(ln.batch), "batch members merged")
         left -= member.ln.merge_wait_s
         before = member.ln

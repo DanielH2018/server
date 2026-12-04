@@ -72,7 +72,7 @@ environment:
   route without it carries `auth_exempt` on its `containers_list` entry in `k8s/services.yml`, and
   that entry should say why
 - Access rules come from `auth_exempt` and `auth_tier` on the `containers_list` entries
-  (`k8s/roles/authelia/CLAUDE.md`, *Access control comes from containers_list*). Check them for an
+  (`k8s/roles/authelia/CLAUDE.md`, *A service's tier is `auth_tier` on its `containers_list` entry, and an entry without one fails the render*). Check them for an
   exemption with no reason, or a tier lower than the service needs
 
 ### CrowdSec

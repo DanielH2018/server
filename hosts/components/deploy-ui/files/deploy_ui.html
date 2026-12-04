@@ -176,7 +176,7 @@ function pipeline(b){if(!b.turn)return '';const live=b.landings,t=b.turn,holder=
   const lanes=[...b.stages.filter(s=>s.live),...(other.length?[{name:'other',states:other}]:[])];
   const card=l=>{const cls=l.alive===false?'dead':l.alive===null?'unknown':l.queue==='turn'?'turn':l.pr===t.next.pr?'ahead':'';
     const behind=l.pr===t.next.pr&&holder&&holder.pr!==l.pr?` · run in flight behind ${prLink(holder.pr)}`:'';
-    return `<div class="card ${cls}${isMini('pr:'+l.pr)?' mini':''}">${foldBtn('pr:'+l.pr)}${prLink(l.pr)}<span class="rest">${l.title?` <span class="mute">${esc(l.title)}</span>`:''}<br><span class="mute">${esc(l.host)} · ${aged(l.state,l.in_state_s)}</span>${prog(l.progress)+why(l.reason)}<br><span class="cap">${inBatch(l)?esc(l.label)+' · ':''}${queueWord(l)}${behind}</span></span></div>`;};
+    return `<div class="card ${cls}${folded.has('pr:'+l.pr)?' mini':''}">${foldBtn('pr:'+l.pr)}${prLink(l.pr)}<span class="rest">${l.title?` <span class="mute">${esc(l.title)}</span>`:''}<br><span class="mute">${esc(l.host)} · ${aged(l.state,l.in_state_s)}</span>${prog(l.progress)+why(l.reason)}<br><span class="cap">${inBatch(l)?esc(l.label)+' · ':''}${queueWord(l)}${behind}</span></span></div>`;};
   const group=l=>holder&&l.pr===holder.pr&&t.batch?`<div class="batch"><span class="mute">batch ${t.batch.prs.map(prLink).join(' ')}</span>${card(l)}${live.filter(inBatch).map(card).join('')}</div>`:card(l);
   const row=s=>{const c=live.filter(l=>l.state===s.state&&!inBatch(l)).map(group).join('');
     return c?`<div class="st busy">${esc(s.label)}</div>${c}`:'';};
@@ -193,10 +193,10 @@ const track=(l,stages)=>{const at=stages.findIndex(s=>s.states.some(x=>x.state==
 function queue(b){const q=b.landings;const run=pr=>b.runs.find(r=>r.kind==='land'&&r.pr===pr);
   const head=(b.landings_unavailable?`<p class="unavail">unavailable: ${esc(b.landings_unavailable)}</p>`:'')+(b.landings_lagging?`<p class="mute">${esc(b.landings_lagging)}</p>`:'')+pipeline(b);
   if(!q.length)return head+(b.landings_lagging?'':'<p class="mute">no landings in flight</p>');
-  const keys=q.map(l=>'pr:'+l.pr),allMini=keys.every(isMini);
-  return head+`<table><tr><th>PR</th><th>queue</th><th>state</th><th>in state</th><th><button class="link" onclick='setFolds(${esc(JSON.stringify(keys))},${!allMini})'>${allMini?'expand':'minimize'} all</button></th></tr>`+q.map(l=>{const r=run(l.pr),mini=isMini('pr:'+l.pr);
+  const keys=esc(JSON.stringify(q.map(l=>'pr:'+l.pr)));
+  return head+`<p><button class="link" onclick='setFolds(${keys},false)'>expand all</button><button class="link" onclick='setFolds(${keys},true)'>minimize all</button></p><table><tr><th>PR</th><th>queue</th><th>state</th><th>in state</th><th></th></tr>`+q.map(l=>{const r=run(l.pr),mini=folded.has('pr:'+l.pr);
     const path=l.history.map(h=>h.label).join(' → ');
-    return `<tr${mini?' class="mini"':''}><td class="w">${prLink(l.pr)}<div class="rest">${l.title?`<span class="mute">${esc(l.title)}</span><br>`:''}<span class="mute">${esc(l.host)}</span></div></td><td class="t"><span class="rest">${queueWord(l)}</span></td><td class="at"><b>${esc(l.label)}</b><span class="rest">${prog(l.progress)+why(l.reason)}</span><div class="rest">${track(l,b.stages||[])}${path?`<div class="latest" title="${esc(path)}">${esc(path)}</div>`:''}</div></td><td class="t" data-l="in state"><span class="rest">${aged(l.state,l.in_state_s)}</span></td><td class="t"><span class="rest">${r?runButtons(r)+' ':''}</span>${foldBtn('pr:'+l.pr)}</td></tr>`;}).join('')+'</table>';}
+    return `<tr${mini?' class="mini"':''}><td class="w">${prLink(l.pr)}<div class="rest">${l.title?`<span class="mute">${esc(l.title)}</span><br>`:''}<span class="mute">${esc(l.host)}</span></div></td><td class="t">${queueWord(l)}</td><td class="at"><b>${esc(l.label)}</b><span class="rest">${prog(l.progress)+why(l.reason)}</span><div class="rest">${track(l,b.stages||[])}${path?`<div class="latest" title="${esc(path)}">${esc(path)}</div>`:''}</div></td><td class="t" data-l="in state">${aged(l.state,l.in_state_s)}</td><td class="t"><span class="rest">${r?runButtons(r)+' ':''}</span>${foldBtn('pr:'+l.pr)}</td></tr>`;}).join('')+'</table>';}
 // A landing's log and its cancel, wherever its row is drawn.
 const runButtons=r=>(r.log?`<button onclick="openLog('${esc(base(r.log))}')">log</button> `:'')+`<button class="danger" onclick="cancelRun(${r.pid},'${esc(r.pr)}')">cancel</button>`;
 // The process table repeats the queue's landings, so it stays folded unless it holds a row the queue
@@ -204,7 +204,7 @@ const runButtons=r=>(r.log?`<button onclick="openLog('${esc(base(r.log))}')">log
 let runsOpen=false;
 function inflight(b){lastInflight=b;
   usual=b.usual_s||{};
-  if(!b.landings_unavailable){const gone=[...folded].filter(k=>k.startsWith('open:pr:')&&![...b.landings.map(l=>l.pr),...b.ended_prs].some(pr=>'open:pr:'+pr===k));if(gone.length){gone.forEach(k=>folded.delete(k));saveFolds();}}
+  if(!b.landings_unavailable){const gone=[...folded].filter(k=>k.startsWith('pr:')&&![...b.landings.map(l=>l.pr),...b.ended_prs].some(pr=>'pr:'+pr===k));if(gone.length){gone.forEach(k=>folded.delete(k));saveFolds();}}
   const held=b.runs.filter(r=>r.locks.length);running=new Set(b.runs.filter(r=>r.log).map(r=>base(r.log)));
   landRuns=b.runs.filter(r=>r.kind==='land'&&r.log).map(r=>({name:base(r.log),pr:r.pr,title:r.title}));renderTabs();
   const extra=!b.locks_watched.length||held.length>0||b.runs.some(r=>r.kind!=='land'||!b.landings.some(l=>l.pr===r.pr));
@@ -230,26 +230,25 @@ const CHG_KEY='deploy-ui:changes';
 const CHG_SORTS={stage:(c,stages)=>stages.includes(c.stage)?stages.indexOf(c.stage):null,in_state:c=>c.in_state_s,change:c=>c.pr?Number(c.pr):null};
 const hostOf=c=>c.batch?c.batch.host:'';
 const strings=v=>Array.isArray(v)?v.filter(x=>typeof x==='string'):[];
-// What the viewer minimized: a section by its element id, a Changes row as chg:<key>, the
-// gauges and the pipeline's lanes by name. A landing (pr:<n>, its queue row and its card) is
-// minimized unless the viewer expanded it, so the set holds open:pr:<n> for the expanded ones.
-// A per-browser preference, guarded like FIN_KEY's.
+// What the viewer minimized: a section by its element id, a Changes row as chg:<key>, a landing
+// (its queue row and its card) as pr:<n>, the gauges and the pipeline's lanes by name.
+// A per-browser preference, guarded like FIN_KEY's. An open:pr:<n> key cannot tell a minimized
+// landing from an untouched one, so it is dropped.
 const FOLD_KEY='deploy-ui:folded';
+function readFolds(raw){let v=[];try{v=JSON.parse(raw||'[]');}catch(e){}return new Set(strings(v).filter(k=>!k.startsWith('open:')));}
 let folded=new Set();
-try{folded=new Set(strings(JSON.parse(localStorage.getItem(FOLD_KEY)||'[]')));}catch(e){}
+try{folded=readFolds(localStorage.getItem(FOLD_KEY));}catch(e){}
 const saveFolds=()=>{try{localStorage.setItem(FOLD_KEY,JSON.stringify([...folded]));}catch(e){}};
 const isSection=k=>k==='attention'||k.startsWith('sec-');
 function showSection(k){const s=document.getElementById(k);if(!s)return;folded.has(k)?s.setAttribute('data-folded',''):s.removeAttribute('data-folded');
   s.querySelector('h2>button.head')?.setAttribute('aria-expanded',String(!folded.has(k)));}
 // A finished-landings section that is minimized is not polled, so opening it reads at once.
-const isLanding=k=>k.startsWith('pr:');
-const isMini=k=>isLanding(k)?!folded.has('open:'+k):folded.has(k);
-function setFolds(keys,on){keys.forEach(k=>{const [held,add]=isLanding(k)?['open:'+k,!on]:[k,on];add?folded.add(held):folded.delete(held);});saveFolds();keys.filter(isSection).forEach(showSection);
+function setFolds(keys,on){keys.forEach(k=>on?folded.add(k):folded.delete(k));saveFolds();keys.filter(isSection).forEach(showSection);
   if(keys.some(k=>!isSection(k))){if(lastInflight)document.getElementById('inflight').innerHTML=inflight(lastInflight);
     if(lastChanges)document.getElementById('changes').innerHTML=changes(lastChanges);}
   if(!on&&keys.includes('sec-finished'))refresh();}
-const toggleFold=k=>setFolds([k],!isMini(k));
-const foldBtn=k=>`<button class="plain fold" data-k="${esc(k)}" title="${isMini(k)?'expand':'minimize'}" onclick="toggleFold(this.dataset.k)">${isMini(k)?'+':'&minus;'}</button>`;
+const toggleFold=k=>setFolds([k],!folded.has(k));
+const foldBtn=k=>`<button class="plain fold" data-k="${esc(k)}" title="${folded.has(k)?'expand':'minimize'}" onclick="toggleFold(this.dataset.k)">${folded.has(k)?'+':'&minus;'}</button>`;
 // A time in a state turns yellow past the length the daemon measured as usual for it, and red
 // past twice that. A state the daemon has not watched often enough is never coloured.
 let usual={};
@@ -276,7 +275,7 @@ function clearChg(){document.getElementById('chgText').value='';setChg(readChg(n
 const waitsOn=t=>{const m=/#(\d+)/.exec(t);return m?`<span title="${esc(t)}">${prLink(m[1])}</span>`:esc(t);};
 function attention(rows){const need=rows.filter(c=>c.needs_action);
   if(!need.length)return '<p class="clear">nothing needs you</p>';
-  return `<h2 class="unavail"><button class="head" aria-expanded="${!isMini('attention')}" onclick="toggleFold('attention')">Needs attention <span class="mute">${need.length}</span></button></h2><table>`+need.map(c=>`<tr><td class="w">${prLink(c.pr)}${c.title?`<br><span class="mute">${esc(c.title)}</span>`:''}</td><td class="t">${stateWord(c)}</td><td class="t">${c.in_state_s==null?'':dur(c.in_state_s)}</td><td data-l="waits on">${waitsOn(c.waits_on)}</td></tr>`).join('')+'</table>';}
+  return `<h2 class="unavail"><button class="head" aria-expanded="${!folded.has('attention')}" onclick="toggleFold('attention')">Needs attention <span class="mute">${need.length}</span></button></h2><table>`+need.map(c=>`<tr><td class="w">${prLink(c.pr)}${c.title?`<br><span class="mute">${esc(c.title)}</span>`:''}</td><td class="t">${stateWord(c)}</td><td class="t">${c.in_state_s==null?'':dur(c.in_state_s)}</td><td data-l="waits on">${waitsOn(c.waits_on)}</td></tr>`).join('')+'</table>';}
 const stateWord=c=>c.tone?`<span class="chip tone-${esc(c.tone)}">${esc(c.label)}</span>`:`<b>${esc(c.label)}</b>`;
 let chgRead=false,chgOk=false,chgShown=[];
 function changes(b){lastChanges=b;chgRead=true;chgOk=true;

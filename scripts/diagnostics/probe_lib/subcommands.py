@@ -39,6 +39,7 @@ from diagnostics.probe_lib.metrics import run_query
 from diagnostics.probe_lib.monitors import run_monitors
 from diagnostics.probe_lib.pi_plane import run_pi_containers, run_targets
 from diagnostics.probe_lib.qbit import run_qbit
+from diagnostics.probe_lib.queue_wait import run_queue_wait
 from diagnostics.probe_lib.push_rules import run_push_rules
 from diagnostics.probe_lib.readonly_rbac import run_readonly_rbac
 from diagnostics.probe_lib.shed_set import run_shed_set
@@ -221,6 +222,13 @@ SUBCOMMANDS = [
         "claude_spend",
         run_claude_spend,
     ),
+    (
+        "queue-wait",
+        "one UTC day's landing queue wait from the Landings ledger, against #9667's bar "
+        "(exit 1 when the day misses it, 3 for a day with fewer than 100 landing attempts)",
+        "queue_wait",
+        run_queue_wait,
+    ),
 ]
 
 # Routed by hand because the callable answers only some invocations; the rest stream through
@@ -249,6 +257,7 @@ VERDICT_SUBCOMMANDS = frozenset(
         "builder",
         "unit",
         "uptime-robot",
+        "queue-wait",
     }
 )
 VERDICT_HA_SUBCOMMANDS = frozenset({"verify-automations", "verify-entities"})

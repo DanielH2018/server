@@ -29,10 +29,13 @@ The direct merge copies every `Removes-Object:` line on the PR's commits into th
 it sends (`squash_body`), so `promote.py decide` finds each one on master whatever the repo's
 squash default is.
 
---arm-merge also refuses a PR whose body carries a closing keyword outside a `Closes #N` line,
-before any merge call. A "Filed and not fixed: #N" line closes #N on merge, because GitHub
-reads the keyword and not the sentence around it. `closing_refs.stray_closing_refs` owns
-the rule.
+--arm-merge also refuses a PR whose body or commit messages carry a closing keyword outside a
+`Closes #N` line, before any merge call. A "Filed and not fixed: #N" line closes #N on merge,
+because GitHub reads the keyword and not the sentence around it. GitHub builds the squash
+commit's body from the commit messages, so a commit carries the same risk as the body.
+--await-merge checks the body and the commits again where it reads the commits for the squash
+body, because a `gh pr edit` or a commit pushed after --arm-merge reaches the merge too.
+`closing_refs.refuse_stray` owns the rule.
 
 --arm-merge refuses while the repo is not public, before any merge call. On the free plan GitHub
 enforces no ruleset on a private repo, so the direct merge would go through without the CI
@@ -239,7 +242,9 @@ def arm_merge(ln: Landing) -> None:
         ln.ledger.cause = Cause.PR_CLOSED
         ln.die(f"PR #{pr} was closed without merging — nothing to arm", 1)
     _require_author(ln)
-    closing_refs.refuse_stray(ln, view.get("body") or "")
+    closing_refs.refuse_stray(
+        ln, view.get("body") or "", ln.view("commits").get("commits", [])
+    )
     _refuse_private_repo(ln)
     if ln.opts.policy_active:
         ln.pinned_head = policy.check(ln)
@@ -617,7 +622,10 @@ def _call(ln: Landing, take_turn: TakeTurn, action: act.Action) -> act.Observati
         case act.RecheckPins(pins=pins):
             pin_gate.recheck_before_merge(ln, list(pins))
         case act.ReadCommits():
-            return act.CommitsRead(tuple(ln.view("commits").get("commits", [])))
+            view = ln.view("body,commits")
+            commits = view.get("commits", [])
+            closing_refs.refuse_stray(ln, view.get("body") or "", commits)
+            return act.CommitsRead(tuple(commits))
         case act.ReadTested(head=head):
             interrupted, ln.turn_interrupted = ln.turn_interrupted, False
             return act.Tested(stale_base.batch_tested(ln, head), interrupted)

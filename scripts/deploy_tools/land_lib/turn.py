@@ -452,12 +452,12 @@ class _SeparateCalls:
     ) -> None:
         self._place, self._try = place, try_turn
 
-    def stand(self, head: str) -> tuple[str, tuple[queue_state.Place, ...]]:
+    def stand(self, head: str) -> tuple[line.Answer, tuple[queue_state.Place, ...]]:
         return self._place.stand(head)
 
-    def take(self) -> tuple[Callable[[], None] | None, str]:
+    def take(self) -> tuple[Callable[[], None] | None, line.Answer]:
         release = self._try()
-        return release, self._place.answer() if release else ""
+        return release, self._place.answer() if release else line.Answer()
 
     def close(self) -> None:
         pass
@@ -506,11 +506,11 @@ class _OneSession:
             raise
         return reply
 
-    def stand(self, head: str) -> tuple[str, tuple[queue_state.Place, ...]]:
+    def stand(self, head: str) -> tuple[line.Answer, tuple[queue_state.Place, ...]]:
         """`line.Place.stand` in a session that stays open for `take`."""
         return self._place.stand(head, through=self._run)
 
-    def take(self) -> tuple[SshLock | None, str]:
+    def take(self) -> tuple[SshLock | None, line.Answer]:
         """Try the lock in the session the stand opened, and end it unless the lock is held.
 
         A poll whose stand opened no session, because the line failed, tries the lock in a
@@ -524,7 +524,8 @@ class _OneSession:
             OSError: The turn host did not answer the try, or could not open the lock file.
         """
         if self._open is None:
-            return try_take_over_ssh([self._lock], 1, self._host, self._beat), ""
+            lock = try_take_over_ssh([self._lock], 1, self._host, self._beat)
+            return lock, line.Answer()
         session, end = self._open
         self._open = None
         stdin, stdout = session.stdin, session.stdout
@@ -542,10 +543,10 @@ class _OneSession:
                 stop()
                 end()
 
-            return SshLock(session, release), " ".join(said[1:])
+            return SshLock(session, release), line.Answer.read(said[1:])
         end()
         if said == ["busy"]:
-            return None, ""
+            return None, line.Answer()
         raise OSError(
             f"ssh {self._host}: answered {' '.join(said)!r} to a try of the lock"
         )
@@ -601,6 +602,13 @@ def _conflicts(ln: Landing) -> NoReturn:
     )
 
 
+def _merged_by_holder(ln: Landing, answer: line.Answer) -> None:
+    """Record that the holder of the turn merged this landing's PR with its batch."""
+    say(f"the landing that holds the turn merged PR #{ln.opts.pr} with its own")
+    ln.ledger.batched = answer.batch_s
+    ln.transitions.enter(State.MERGED)
+
+
 def _lands_alone(ln: Landing) -> None:
     say(f"a batch that tested PR #{ln.opts.pr} was not green; it lands alone")
     ln.lands_alone = True
@@ -642,13 +650,12 @@ def _wait(
     try:
         while True:
             answer, others = poll.stand(draft)
-            if answer == line.MERGED:
-                say(f"the landing that holds the turn merged PR #{o.pr} with its own")
-                ln.transitions.enter(State.MERGED)
+            if answer.word == line.MERGED:
+                _merged_by_holder(ln, answer)
                 return None, waited
-            if answer == line.CONFLICT:
+            if answer.word == line.CONFLICT:
                 _conflicts(ln)
-            if answer == line.ALONE:
+            if answer.word == line.ALONE:
                 _lands_alone(ln)
                 draft = ""
                 _, others = poll.stand(draft)
@@ -672,18 +679,15 @@ def _wait(
             if release:
                 # `answer` is read after the lock: the holder may have answered after this
                 # poll's stand, and frees the turn just after writing `merged`.
-                if answer == line.MERGED:
+                if answer.word == line.MERGED:
                     release()
-                    say(
-                        f"the landing that holds the turn merged PR #{o.pr} with its own"
-                    )
-                    ln.transitions.enter(State.MERGED)
+                    _merged_by_holder(ln, answer)
                     return None, waited
-                if answer == line.CONFLICT:
+                if answer.word == line.CONFLICT:
                     release()
                     _conflicts(ln)
                 # `split`: the batch's holder stepped out of the turn before its own run decided.
-                if answer in (line.ALONE, line.SPLIT):
+                if answer.word in (line.ALONE, line.SPLIT):
                     _lands_alone(ln)
                 say(f"took the landing turn after {waited}s")
                 ln.transitions.enter(State.HOLDING)

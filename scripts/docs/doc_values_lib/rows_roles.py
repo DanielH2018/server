@@ -28,6 +28,7 @@ _PIHOLE_NETPOL = "k8s/roles/netpol-baseline/templates/networkpolicy-pihole.yaml.
 _ADMIN_UI_PORT = r"# The admin UI[\s\S]*?- port: (\d+)"
 _NODE_EXPORTER = "k8s/roles/node-exporter/CLAUDE.md"
 _CONFIGARR = "k8s/roles/configarr/CLAUDE.md"
+_CONFIGARR_PROFILE = "docs/services/media/configarr-anime-profile.md"
 _CONFIGARR_CONFIG = "k8s/roles/configarr/templates/config/config.yml.j2"
 _LOKI = "k8s/roles/loki-homelab/CLAUDE.md"
 
@@ -117,22 +118,22 @@ VALUES = rows(
         ],
         _CONFIGARR_CONFIG: [
             (
-                _CONFIGARR,
+                _CONFIGARR_PROFILE,
                 r"\*\*([-+]\d+)\*\* \| rejected",
                 _cf_score("local-fake-remux-groups"),
             ),
             (
-                _CONFIGARR,
+                _CONFIGARR_PROFILE,
                 r"\*\*([-+]\d+)\*\* \| preferred on upgrade",
                 _cf_score("local-anime-trusted-groups"),
             ),
             (
-                _CONFIGARR,
+                _CONFIGARR_PROFILE,
                 r"\*\*([-+]\d+)\*\* \| prefer releases",
                 _cf_score("local-anime-english-sub-groups"),
             ),
             (
-                _CONFIGARR,
+                _CONFIGARR_PROFILE,
                 r"\*\*([-+]\d+)\*\* \| milder",
                 _cf_score("local-anime-multisub-tags"),
             ),
@@ -140,7 +141,7 @@ VALUES = rows(
         _role("configarr", "files/baseline/anime-cf-scores.json"): [
             (_CONFIGARR, r"\*\*(\d+) scored bespoke", _scored_formats),
             (_CONFIGARR, r"the (\d+) bespoke CFs", _scored_formats),
-            (_CONFIGARR, r"lists the (\d+) non-zero", _scored_formats),
+            (_CONFIGARR_PROFILE, r"lists the (\d+) non-zero", _scored_formats),
         ],
         _role("configarr", "files/baseline/anime-profile.json"): [
             (

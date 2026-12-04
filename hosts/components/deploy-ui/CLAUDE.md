@@ -41,6 +41,47 @@ because the daemon's `homelab-games` token can change the replica count of the D
 - Remove the `deploy-ui` entry from `containers_list` in `k8s/services.yml` and
   deploy, which drops the route (`k8s/roles/deploy-ui/`) and `deploy.local`.
 
+## A new Python file needs `activate: "try-restart:deploy-ui.service"`, or the daemon keeps the old code
+
+The host package applies it: a merge that changes this component reaches daniel-box when the
+builder publishes the next `homelab-daniel-box`. dpkg only installs the files, so every Python
+file entry in `component.yml` carries `activate: "try-restart:deploy-ui.service"`, and reconcile
+restarts the daemon when one of them changed. A new Python file needs the same action, or the
+daemon keeps running the old code (ENFORCED:
+`hosts/lib/tests/host_baselines/test_deploy_ui_component.py::test_a_changed_python_file_restarts_the_daemon_is_clean`).
+The HTML needs no action, because the daemon reads it on each request.
+
+Tests: `uv run pytest hosts/components/deploy-ui/tests hosts/lib/tests/host_baselines/test_deploy_ui_component.py`.
+
+## The page only cancels and runs game actions; the hold is cleared with `gh`, never from the page
+
+The page's writes are `cancel` and the game actions. A cancel writes one logfmt line to the
+daemon's stderr, which the unit's journal keeps under the tag `deploy-ui`
+(`hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_writes.py:audit`). A `logger`
+child would exit before journald tied its line to the unit, so `journalctl -u deploy-ui`
+could miss it. The page shows
+the hold as a gauge and gates no write on it: `land.sh` meets `DEPLOY_HOLD` on its own. A PR that bumps a forward-only pin
+is refused before it merges
+(`scripts/deploy_tools/tests/land_deploy/test_land_pin_gate.py::test_a_bump_is_refused_unless_deploy_hold_reads_none`).
+Any other landing under the hold merges and ends `deploy-failed` with cause `promote-held`
+(`scripts/deploy_tools/tests/promote/test_promote_land_wait.py::test_a_hold_set_before_the_merge_ends_the_wait_at_the_first_poll`).
+The hold is cleared with `gh variable set DEPLOY_HOLD --body none`, never from this page.
+
+The page asks before it cancels a landing, naming the PR, as it does before a game action
+(`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_cancel_asks_first_and_posts_only_on_a_yes_is_flagged`).
+It shows a write's answer in words: the daemon's own sentence, or
+`refused (<status>): <reason>` in red
+(`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_write_answer_reads_as_words_not_a_status_and_json_is_clean`).
+
+The page has no `land` button, by operator ruling on 2026-12-03; `docs/deploy/landing/landing-architecture.md` has the history.
+
+## Rules for editing the daemon and the page
+
+- A section added to the page sits inside a `section.panel`, or it draws unstyled (*Landing queue*).
+- A panel reads the daemon's cached reads and adds no poll and no GitHub call (*Landing queue*, *Changes*).
+- Only a `land` row is cancellable, and the daemon removes no landing record (*In flight*, *Landing queue*).
+- A read that exits with a usage line is a lagging checkout, not a failure; the shared mapping owns it (*Landing queue*).
+
 ## In flight
 
 The lock panel reads the git-tree lock only; the turn's locks are the *Landing queue*'s. The
@@ -301,19 +342,26 @@ the landing's own are filled, its own is lit, and it is red for a landing that d
 no stage names draws no track
 (`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_a_queue_row_shows_how_far_through_the_stages_its_landing_is_is_clean`).
 A viewer can minimize each section, each queue row, each pipeline card, each *Changes* row,
-the gauges and the pipeline's lanes. A landing starts minimized: its queue row shows its PR and
-its state, and its pipeline card shows its PR, until the viewer expands it. A section's
+the gauges and the pipeline's lanes. A landing starts open. A minimized queue row shows its PR,
+its place in the queue, its state and its time in state
+(`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_a_minimized_queue_row_keeps_its_place_and_time_in_state_is_clean`),
+and a minimized pipeline card shows its PR. A section's
 heading holds a `button`, so a click, Enter or Space folds the section to its heading, and the
 *Needs attention* block to its count. The button's `aria-expanded` says whether the section is
 open
 (`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_a_section_heading_folds_from_a_button_that_reports_its_state_is_clean`).
-A queue row's last button folds the row to its PR and state, and
-`minimize all` in the table's header folds every row. The page keeps what is minimized in
+A queue row's last button folds the row, and the line above the table holds `expand all` and
+`minimize all`, which open or fold every row. The line sits outside the table because a narrow
+screen hides the table's header. The page keeps what is minimized in
 `localStorage` under `deploy-ui:folded`, per viewer, and forgets a row once its landing leaves
 the queue, and a *Changes* row once its change leaves the table. A queue row and its pipeline
 card share one key, so minimizing one minimizes the other. A minimized section is still polled, so the status strip stays current. The one
 exception is *Recently finished landings*, which is read when it is opened
-(`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_a_landing_is_minimized_until_expanded_and_the_pipeline_until_shown_is_clean`).
+(`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_a_landing_is_open_until_minimized_and_the_pipeline_until_hidden_is_clean`).
+Until 2026-12 a landing started minimized, and the page stored `open:pr:<n>` for each landing the
+viewer expanded. That shape cannot tell a viewer's minimize from the default, so the page drops
+every `open:` key when it reads the store, and each such landing comes up open
+(`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_a_stored_expanded_landing_from_the_minimized_default_is_dropped_is_flagged`).
 A time in a state turns yellow past that state's usual length and red past twice it, in the
 queue, the pipeline cards and *Changes*, and its tooltip names the length. No reader keeps a
 state's expected length, so the daemon measures it
@@ -528,30 +576,6 @@ selection:
   is set, it carries one control that clears them all and restores the server's order
   (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_the_table_says_how_many_rows_it_shows_and_offers_one_clear_is_clean`).
 
-## Writes
-
-The page's writes are `cancel` and the game actions. A cancel writes one logfmt line to the
-daemon's stderr, which the unit's journal keeps under the tag `deploy-ui`
-(`hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_writes.py:audit`). A `logger`
-child would exit before journald tied its line to the unit, so `journalctl -u deploy-ui`
-could miss it. The page shows
-the hold as a gauge and gates no write on it: `land.sh` meets `DEPLOY_HOLD` on its own. A PR that bumps a forward-only pin
-is refused before it merges
-(`scripts/deploy_tools/tests/land_deploy/test_land_pin_gate.py::test_a_bump_is_refused_unless_deploy_hold_reads_none`).
-Any other landing under the hold merges and ends `deploy-failed` with cause `promote-held`
-(`scripts/deploy_tools/tests/promote/test_promote_land_wait.py::test_a_hold_set_before_the_merge_ends_the_wait_at_the_first_poll`).
-The hold is cleared with `gh variable set DEPLOY_HOLD --body none`, never from this page.
-
-The page asks before it cancels a landing, naming the PR, as it does before a game action
-(`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_cancel_asks_first_and_posts_only_on_a_yes_is_flagged`).
-It shows a write's answer in words: the daemon's own sentence, or
-`refused (<status>): <reason>` in red
-(`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_write_answer_reads_as_words_not_a_status_and_json_is_clean`).
-
-**HISTORY —** until 2026-12-03 the *Open pull requests* table carried a `land` button, which
-ran `land.sh --pr <n> --since <sha>` detached. That form follows a PR someone already merged,
-so it could not land an open one, and the operator ruled to remove it.
-
 ## Landing logs
 
 The page shows any landing's log: a "log" button on each `land` row in
@@ -674,18 +698,9 @@ rather than split (#6202,
 value is narrowed to `[\w.@-]` first, because `logfmt` quotes a newline without escaping it.
 The line is unit-tested.
 
-## Deploy
+## Libs, the open-PR CI column and verifying a deploy
 
-The host package applies it: a merge that changes this component reaches daniel-box when the
-builder publishes the next `homelab-daniel-box`. dpkg only installs the files, so every Python
-file entry in `component.yml` carries `activate: "try-restart:deploy-ui.service"`, and reconcile
-restarts the daemon when one of them changed. A new Python file needs the same action, or the
-daemon keeps running the old code (ENFORCED:
-`hosts/lib/tests/host_baselines/test_deploy_ui_component.py::test_a_changed_python_file_restarts_the_daemon_is_clean`).
-The HTML needs no action, because the daemon reads it on each request.
 `host_lib.py` and `ci_verdict.py` are `lib:` entries from `hosts/lib/`. The open-PR table's CI
 column is `hosts/lib/ci_verdict.py:checks_verdict` over each PR's status rollup, or `none` for
 a PR with no check. To verify, run
 `curl -s http://<daniel-box server_ip>:<deploy_ui_port>/api/inflight` from the box.
-
-Tests: `uv run pytest hosts/components/deploy-ui/tests hosts/lib/tests/host_baselines/test_deploy_ui_component.py`.

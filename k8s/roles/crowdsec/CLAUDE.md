@@ -16,17 +16,33 @@ dashboard and the dashboard findings.
 - **Claim:** `crowdsec-db` (no backup (listed in k3s_longhorn_nobackup_volumes))
 <!-- /generated_from -->
 
-- **Flux applies it.** Its `containers_list` entry
-  is in `k8s/services.yml`, so nothing applies it by hand. A merged
-  change reaches the cluster when `promote` publishes and verifies the next bundle.
-- **Traefik's entry declares `depends_on: [crowdsec]`**, so the LAPI is up before the bouncer
-  that needs its credential.
-- **`auth_exempt`** — bouncers authenticate with their own API keys, and `crowdsec-db`
-  is on the no-backup tier because decisions expire and re-derive from logs.
-- **The `crowdsec-prepull` Kustomization pulls the engine pod's three images before the
-  `Recreate`**, so the LAPI serves through a 510 MB Docker Hub pull (`flux_prepull_timeout` in
-  `defaults/main.yml`, #5867). The pod's `nodeSelector` pins it to `k8s_primary_node`, and the
-  Job copies that pin, so the images land on the node the pod runs on.
+## The `lapi-register` initContainer holds the LAPI down if it fails
+
+Machine registration and the two allowlist creates run in the `lapi-register` initContainer of
+`k8s/roles/crowdsec/templates/deployment.yaml.j2`, against `crowdsec-db` before the LAPI
+serves (#5741). cscli writes the SQLite file directly, and
+`k8s/roles/crowdsec/tests/test_jobs_image.py::test_the_lapi_register_init_runs_against_a_fresh_database_with_no_lapi`
+runs the rendered script in the pinned image with no network. That module runs in
+`.github/workflows/image-leg.yml`, which blocks no merge, so read its result on a pull request
+that changes this role or either image pin. The script tolerates only an
+allowlist that already exists. Any other failure leaves the pod in `Init:Error`, the LAPI out
+of its Service for every bouncer, and the `crowdsec` Kustomization's wait red. Read
+`kubectl -n homelab logs deploy/crowdsec -c lapi-register` first.
+
+## Never `cscli bouncers delete k8straefik@<ip>`: LAPI adds a bouncer row per Traefik pod IP, and an hourly job prunes them
+
+LAPI creates a `k8straefik@<pod IP>` row per new client IP, and every Traefik restart brings one.
+The `crowdsec-jobs` sidecar runs `files/bouncer_prune.py` hourly to clear them. Two rules: **`cscli bouncers delete k8straefik@<ip>` is not the tool** (it exits 0 without
+deleting, and deleting the parent takes every row holding the key), and **the module refuses to
+prune unless a `k8straefik*` row pulled in the last 50 minutes**, because pruning the last row
+makes LAPI answer 403 to the edge. Read a run with
+`probe.py loki-query '{container="crowdsec-jobs"} |= "crowdsec-bouncer-prune"'`.
+
+Any other client of the bouncer key would add rows too, and a fresh `last_pull` on one of them
+would satisfy that survivor check while the edge is not pulling. traefik's bouncer-key
+precheck sends `HEAD /v1/decisions` for that reason: LAPI answers a HEAD from the key's hash
+alone, adding no row and stamping no `last_pull`. The `DECIDED:` note in
+`k8s/roles/traefik/files/traefik_bouncer_key_precheck.py` cites the upstream code.
 
 ## The two operator allowlists, and how to unban yourself
 
@@ -58,6 +74,21 @@ period. To lift a ban by hand (a Claude session cannot; the read-only ServiceAcc
 sudo k3s kubectl -n homelab exec deploy/crowdsec -c crowdsec -- cscli decisions delete --ip <ip>
 ```
 
+## `UnmarshalJSON : unexpected end of JSON input` is a partial-line read the engine image fixes
+
+The tailer read a Traefik access-log line before Traefik finished writing it. Each occurrence
+was one request the WAF never saw, about 0.05% of traffic, and the syslog sources
+(`k8s/roles/crowdsec/templates/node-agent-acquis.yaml.j2`) lost lines silently.
+
+Only the engine binary fixes it. crowdsecurity/crowdsec#4678 sets `CompleteLines: true` on the
+file datasource's tailer, and every release from v1.8.2 carries it. `CompleteLines` is not an
+`acquis.yaml` key, so nothing in this repo can set it. `crowdsec_k8s_image` (set in
+`k8s/vars.yml`) has pinned a release carrying the fix since #2124.
+A recurrence therefore means the pinned image lost the fix, not that a config changed.
+`docs/edge/crowdsec-waf-record.md` has the measurements and the dates. To check, run
+`probe.py loki-query '{container="crowdsec-agent"} |= "UnmarshalJSON"' --since 24h`, which
+returns nothing while the fix holds.
+
 ## The authenticated-app whitelist keeps normal use from scoring
 
 `files/crowdsec-authenticated-app-whitelist.yaml` is a parse-time whitelist that both agent
@@ -78,6 +109,20 @@ The Traefik agent also installs the hub's `crowdsecurity/jellyfin-whitelist`, fr
 `k8s/roles/traefik/defaults/main.yml:traefik_k8s_agent_parsers`.
 `tests/test_authenticated_app_whitelist.py` derives the router names from the render, so a
 renamed route fails there rather than exempting nothing.
+
+## Flux applies it, Traefik depends on it, and `crowdsec-prepull` pulls the engine images first
+
+- **Flux applies it.** Its `containers_list` entry
+  is in `k8s/services.yml`, so nothing applies it by hand. A merged
+  change reaches the cluster when `promote` publishes and verifies the next bundle.
+- **Traefik's entry declares `depends_on: [crowdsec]`**, so the LAPI is up before the bouncer
+  that needs its credential.
+- **`auth_exempt`** — bouncers authenticate with their own API keys, and `crowdsec-db`
+  is on the no-backup tier because decisions expire and re-derive from logs.
+- **The `crowdsec-prepull` Kustomization pulls the engine pod's three images before the
+  `Recreate`**, so the LAPI serves through a 510 MB Docker Hub pull (`flux_prepull_timeout` in
+  `defaults/main.yml`, #5867). The pod's `nodeSelector` pins it to `k8s_primary_node`, and the
+  Job copies that pin, so the images land on the node the pod runs on.
 
 ## The `crowdsec-jobs` sidecar runs four jobs beside the LAPI
 
@@ -221,52 +266,7 @@ operator confirmed its evidence channel on 2026-10-18.
 - **A failed Job holds the revision.** Any non-zero exit, a home-ips run's included, fails
   `crowdsec-verify`, and the soak does not pass.
 
-## Traps
-
-### The `lapi-register` initContainer holds the LAPI down if it fails
-
-Machine registration and the two allowlist creates run in the `lapi-register` initContainer of
-`k8s/roles/crowdsec/templates/deployment.yaml.j2`, against `crowdsec-db` before the LAPI
-serves (#5741). cscli writes the SQLite file directly, and
-`k8s/roles/crowdsec/tests/test_jobs_image.py::test_the_lapi_register_init_runs_against_a_fresh_database_with_no_lapi`
-runs the rendered script in the pinned image with no network. That module runs in
-`.github/workflows/image-leg.yml`, which blocks no merge, so read its result on a pull request
-that changes this role or either image pin. The script tolerates only an
-allowlist that already exists. Any other failure leaves the pod in `Init:Error`, the LAPI out
-of its Service for every bouncer, and the `crowdsec` Kustomization's wait red. Read
-`kubectl -n homelab logs deploy/crowdsec -c lapi-register` first.
-
-### LAPI adds a bouncer row per Traefik pod IP, and an hourly job prunes them
-
-LAPI creates a `k8straefik@<pod IP>` row per new client IP, and every Traefik restart brings one.
-The `crowdsec-jobs` sidecar runs `files/bouncer_prune.py` hourly to clear them. Two rules: **`cscli bouncers delete k8straefik@<ip>` is not the tool** (it exits 0 without
-deleting, and deleting the parent takes every row holding the key), and **the module refuses to
-prune unless a `k8straefik*` row pulled in the last 50 minutes**, because pruning the last row
-makes LAPI answer 403 to the edge. Read a run with
-`probe.py loki-query '{container="crowdsec-jobs"} |= "crowdsec-bouncer-prune"'`.
-
-Any other client of the bouncer key would add rows too, and a fresh `last_pull` on one of them
-would satisfy that survivor check while the edge is not pulling. traefik's bouncer-key
-precheck sends `HEAD /v1/decisions` for that reason: LAPI answers a HEAD from the key's hash
-alone, adding no row and stamping no `last_pull`. The `DECIDED:` note in
-`k8s/roles/traefik/files/traefik_bouncer_key_precheck.py` cites the upstream code.
-
-### `UnmarshalJSON : unexpected end of JSON input` is a partial-line read the engine image fixes
-
-The tailer read a Traefik access-log line before Traefik finished writing it. Each occurrence
-was one request the WAF never saw, about 0.05% of traffic, and the syslog sources
-(`k8s/roles/crowdsec/templates/node-agent-acquis.yaml.j2`) lost lines silently.
-
-Only the engine binary fixes it. crowdsecurity/crowdsec#4678 sets `CompleteLines: true` on the
-file datasource's tailer, and every release from v1.8.2 carries it. `CompleteLines` is not an
-`acquis.yaml` key, so nothing in this repo can set it. `crowdsec_k8s_image` (set in
-`k8s/vars.yml`) has pinned a release carrying the fix since #2124.
-A recurrence therefore means the pinned image lost the fix, not that a config changed.
-`docs/edge/crowdsec-waf-record.md` has the measurements and the dates. To check, run
-`probe.py loki-query '{container="crowdsec-agent"} |= "UnmarshalJSON"' --since 24h`, which
-returns nothing while the fix holds.
-
-## Which Prometheus job covers which agent
+## Read the Prometheus job before writing a CrowdSec query, because `node` is not a CrowdSec label
 
 Four CrowdSec containers run here and one job in
 `k8s/roles/observability/templates/prometheus.yaml.j2` covers each: `crowdsec` (the engine pod, LAPI

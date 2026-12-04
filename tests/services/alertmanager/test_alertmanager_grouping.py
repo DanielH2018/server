@@ -65,7 +65,7 @@ def test_a_hold_by_design_without_its_daily_route_is_flagged():
 
 @pytest.mark.parametrize("name", sorted(rule_sets("host-checks.yaml", shadow=False)))
 def test_a_host_plane_alert_groups_by_alertname_alone(name):
-    # fact: k8s/roles/observability/CLAUDE.md#Alert plane
+    # fact: k8s/roles/observability/CLAUDE.md#One fault on every host is one message, so each grouping route nests the paging routes
     labels, receivers = PAGING[name]
     assert inherited("group_by", labels) == [["alertname"]] * len(receivers)
 

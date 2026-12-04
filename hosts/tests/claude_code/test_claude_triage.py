@@ -262,7 +262,7 @@ def test_the_rule_and_the_runner_agree_on_the_episode_id_and_states() -> None:
 
 def test_the_artifacts_pod_mounts_the_report_tree_the_host_creates() -> None:
     """The host plane creates the tree and the Flux plane mounts it; one path, two owners."""
-    # fact: k8s/roles/artifacts/CLAUDE.md#At a glance
+    # fact: k8s/roles/artifacts/CLAUDE.md#Where the pod runs, what it serves and which host directories it mounts
     env = template_env(ROLE / "templates")
     module = env.get_template("claude-triage-pins.j2").make_module(role_context(ROLE))
     report_dir, ctl_home = (getattr(module, n) for n in ("report_dir", "ctl_home"))

@@ -237,3 +237,12 @@ therefore served the page without settings for the container's whole life, at 1/
 from the config the pod can read. The catch branch of `getStaticProps` is a DIFFERENT failure
 and logs `<index>`; the baked page came from the success path and logs nothing, so a pod-log gate
 cannot see this one.
+
+## Incident record behind the config-edit rules
+
+The rules in `k8s/roles/homepage/CLAUDE.md` state what to do. This section keeps the incidents that produced four of them.
+
+- **`ingress: false` in `mode: cluster`.** The pod logged an RBAC denial on every page load for its whole life, until #1428 and #1459 found the cause. The denials buried the widget errors that matter.
+- **A widget credential in `key:`, not `url:`.** `jellyfin_api_key` leaked through a query string during the 2026-09-09 Jellyfin crash loop (#1499), and the operator rotated it on 2026-09-10.
+- **The Longhorn widget URL lives in `settings.yaml.j2`.** PR #1391 shipped a `url:` beside the display options in `widgets.yaml.j2`, and the tile rendered empty with the Deployment at 1/1.
+- **The tile list is curated.** On 2026-09-09 nine link tiles were added, and the operator had them removed again the same day. They are routed and reachable, and the operator does not want them on the dashboard.

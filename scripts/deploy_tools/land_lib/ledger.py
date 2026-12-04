@@ -58,6 +58,10 @@ class Ledger:
     serial_wait: int = 0
     # Seconds this serial PR gave the turn back to the drafts in the line (`slots._wait_out`).
     yield_wait: int = 0
+    # For a PR another landing's batch merged, the seconds from the start of the batch run that
+    # tested its head to its merge, as the holder wrote them beside `merged` (`line.Answer`).
+    # `turn_wait` counts them too; `turn_wait` less these is the landing's queue wait.
+    batched: int | None = None
 
     def __setattr__(self, name: str, value: object) -> None:
         """Coerce a `cause` outside `outcome.CAUSES` to `Cause.INVALID`; "" is no cause.
@@ -148,5 +152,6 @@ def annotation_line(ledger: Ledger, rc: int, total: float) -> str:
             "batch": _count(ledger.batch),
             "serial_wait": ledger.serial_wait,
             "yield_wait": ledger.yield_wait,
+            "batched": _count(ledger.batched),
         }
     )

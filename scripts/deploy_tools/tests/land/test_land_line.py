@@ -91,6 +91,31 @@ def test_an_answer_reaches_the_landing_that_stands_with_that_head(the_line):
     assert _waiting(the_line) == [f"7 {MOVED} 1"]
 
 
+def test_the_seconds_beside_merged_reach_the_landing_and_keep_its_place_out_of_the_line(
+    the_line,
+):
+    the_line("join", "7", HEAD, "1")
+    the_line("join", "9", MOVED, "2")
+    the_line("answer", "7", HEAD, *line.Answer(line.MERGED, 840).words())
+    first = the_line("stand", "7", HEAD, "1").splitlines()[0].split()
+    assert line.Answer.read(first[1:]) == line.Answer(line.MERGED, 840)
+    assert the_line("stand", "9", MOVED, "2").splitlines()[1:] == []
+    assert _waiting(the_line) == [f"9 {MOVED} 2"]
+
+
+@pytest.mark.parametrize(
+    ("words", "read"),
+    [
+        pytest.param([], line.Answer(), id="no-answer"),
+        pytest.param([line.MERGED], line.Answer(line.MERGED), id="older-holder"),
+        pytest.param([line.MERGED, "x"], line.Answer(line.MERGED), id="not-seconds"),
+        pytest.param([line.ALONE], line.Answer(line.ALONE), id="alone"),
+    ],
+)
+def test_an_answer_with_no_seconds_beside_it_reads_none(words, read):
+    assert line.Answer.read(words) == read
+
+
 def test_a_second_answer_leaves_the_first_in_place(the_line):
     the_line("join", "7", HEAD, "1")
     the_line("answer", "7", HEAD, line.MERGED)

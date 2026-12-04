@@ -32,6 +32,10 @@ becomes a named invariant with a test.
   line, for at most the first of its two merge budgets
   ([#10284](https://github.com/DanielH2018/server/issues/10284)). `queue_machine._yields`
   holds the rule, inside `schedule`.
+- **Ruled, 2026-12-04: the turn is held to queue wait, not turn wait**
+  ([#9667](https://github.com/DanielH2018/server/issues/9667)). A batch member's own CI run
+  is not counted as waiting for the turn. *Queue wait* under *What a turn costs* holds the
+  measure and the bar.
 
 Slice 1 is built: `land_lib/transitions.py` writes the state and transition records.
 Slice 2 is built: `land_lib/core/queue_machine.py` holds the turn's ordering decisions, which
@@ -510,13 +514,17 @@ every one after every step.
   holds it past its merge for as long as its record ran to its verdict, and a holder whose
   merge that lock bars gives the turn back until it frees. Every replayed merge is past its
   merge for as long as its record ran to its verdict, and a serial holder whose merge finds
-  one waits in the turn until the last of them reaches its verdict. A holder that merged its
+  one waits in the turn until the last of them reaches its verdict. As `slots._wait_out`
+  does, it waits `queue_machine.DRAIN_S` at most, and past that the landing is refused and
+  gives the turn back unmerged. The tool also replays the landings that started up to
+  `TAIL_S` before the window, so a serial landing still running at `--since` bars the
+  window's first landings, and counts none of their figures. A holder that merged its
   PR keeps the turn in `merged` while it merges its batch's members. The replay keeps each
   replayed batch's holder in the turn for the window's mean time a member took, once per
   member, because a policy changes which members a batch holds. The tool also reads the
   window's GitHub Actions runs, and a policy under the job cap counts every one of them but
   a batch's, as the landing counts every workflow's runs before a `next` grant
-  (`scripts/deploy_tools/land_lib/sim/simulator.py:actions_jobs`). A landing that hands off
+  (`scripts/deploy_tools/land_lib/sim/jobs.py:actions_jobs`). A landing that hands off
   reads as one landing with the fresh
   checkout's landing that continues it (`sim/records.py`). Each row reports the total turn
   wait and its percentiles, the percentiles of each landing's time from its first ask to its
@@ -618,6 +626,36 @@ green batches of 2026-11-26 and 2026-11-27 whose logs are clean show where they 
   60 s, and each member's by 30 s. Both are whole polls of 30 s. A turn that merged four PRs
   took 510 s, and about 150 s of it was the gap between a check finishing and the next poll.
 - **A batch merged 2.5 PRs on average**, against a limit of 4.
+
+### Queue wait
+
+The operator ruled on 2026-12-04 that the landing turn is held to queue wait. The ruling
+restates the bar of [#9667](https://github.com/DanielH2018/server/issues/9667), and D9 does
+not change.
+
+- **Turn wait counts a member's own CI run.** Under D9 a draft's one CI run happens inside
+  a turn. A landing that another landing's batch merges waits in `turn._wait` until that
+  merge, so the ledger's `turn_wait` holds the holder's batch run, which is the member's
+  own run. On 2026-12-03 from 12:30 UTC, the 51 landings merged by another landing's batch
+  read a turn-wait p90 of 1470 s, against 630 s for the 60 that held a turn of their own.
+- **Queue wait is turn wait less that run.** For a landing that another landing's batch
+  merged, the ledger's `batched` field holds the seconds from the start of the batch run
+  that tested its head to its merge. The holder writes them beside `merged` in the
+  member's place in the line (`line.Answer`), counted from when it opened the batch's pull
+  request, so a run kept from the `next` grant counts from before the holder's turn. Queue
+  wait is `turn_wait` less `batched`. For a landing with a turn of its own, `batched` is
+  empty and queue wait equals turn wait.
+- **The bar.** On a day with 100 or more landing attempts, the merged landings' queue wait,
+  summed, is under half of their `wait_merge`, summed. The p90 of their queue wait is under
+  600 s.
+- **The ledger is the source, not the detach logs.** The ledger's `wait_merge` carries a
+  fresh-checkout parent's time over (`fresh.LEDGER_ENV`). A detach log's `merged after`
+  restarts at zero in the fresh checkout's landing.
+
+To read a day against the bar, run
+`uv run python scripts/diagnostics/probe.py queue-wait --day YYYY-MM-DD`. It exits 0 when the
+day meets the bar, 1 when it misses it, and 3 for a day with fewer than 100 attempts. A line
+logged before the ledger carried `batched` reads its queue wait as its whole turn wait.
 
 ### The holder polls every 10 s
 
@@ -831,6 +869,9 @@ does not depend on Loki to show a landing that is deploying Loki.
   never blank.
 - The phase stops coming from log sentences, and that derivation is deleted.
 - `hosts/components/deploy-ui/CLAUDE.md` changes in the PR that changes the page.
+- **HISTORY —** until 2026-12-03 the deploy UI's *Open pull requests* table carried a `land`
+  button, which ran `land.sh --pr <n> --since <sha>` detached. That form follows a PR someone
+  already merged, so it could not land an open one, and the operator ruled to remove it.
 
 ## The plan, in slices
 
@@ -891,8 +932,8 @@ exercise. Order is middle-out: the contract and the model first, then the code b
       turn.
 
    The window from 2026-12-02 23:40 to 2026-12-03 23:59 UTC reproduces within 10%. The
-   capped `next` grant ran, and `pipelined-capped-6` replays 104880 s against the ledger's
-   113370 s over 200 landings. `tickets-6` replays 110970 s.
+   capped `next` grant ran, and `pipelined-capped-6` replays 108120 s against the ledger's
+   113370 s over 200 landings. `tickets-6` replays 161400 s.
     - The replay counts every workflow's Actions run against the job cap, as
       `next_grant.jobs_in_flight` does. That day GitHub started about 150 runs an hour,
       and each run younger than `queue_machine.RUN_FANOUT_S` counts as a peak. Counted
@@ -900,13 +941,18 @@ exercise. Order is middle-out: the contract and the model first, then the code b
       the landings' runs alone. Of the 46 PRs a holder merged, 19 fall to the holder the
       record names, against 12
       ([#11292](https://github.com/DanielH2018/server/issues/11292)).
-    - A serial landing that started before the window is not replayed, so the window's
-      first half hour waits less than the record shows
+    - The replay serves the 54 landings that started in the six hours before the window.
+      Without them, the landings that started from 23:40 to 01:00 replay 12630 s of turn
+      wait against the ledger's 21390 s, because a serial landing that started before
+      23:40 bars nothing. With them they replay 22650 s
       ([#11329](https://github.com/DanielH2018/server/issues/11329)).
+    - A policy that did not run carries into the window the backlog it builds over those
+      six hours. That is why `tickets-6` replays 161400 s here, against 110940 s with no
+      landing before the window.
 1. **Pipelining** ([#10578](https://github.com/DanielH2018/server/issues/10578)), built on
    the operator's go-ahead of 2026-11-28. *The `next` grant* above has the design. The
    replay of 2026-11-28 from 14:52 to 21:00 UTC, with each run's jobs counted by
-   `simulator.RUN_JOBS`:
+   `jobs.RUN_JOBS`:
     - With the job cap applied (`pipelined-capped-6`), 10 of 47 takes started their run
       before the turn. The mean time from a first ask to a merge falls from 919 s to 877 s,
       and the median from 541 s to 457 s. The turn wait falls from 15030 s to 13740 s. The

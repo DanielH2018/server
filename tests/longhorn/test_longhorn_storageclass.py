@@ -161,7 +161,7 @@ def test_the_patch_targets_the_configmap_the_upstream_file_declares():
 
 def test_the_class_differs_from_upstreams_only_by_the_replica_count():
     # A release that adds a parameter fails here until the patch carries it.
-    # fact: k8s/roles/longhorn/CLAUDE.md#At a glance
+    # fact: k8s/roles/longhorn/CLAUDE.md#Each patch equals its defaults key; a class with a secret parameter needs two patches removed first
     drift = _drift_from_upstream(
         _class_in(_upstream_configmap()), _class_in(_patched_configmap())
     )

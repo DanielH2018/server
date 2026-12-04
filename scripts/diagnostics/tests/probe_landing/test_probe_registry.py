@@ -39,6 +39,7 @@ EXPECTED_MODULES = frozenset(
         "pi_plane",
         "push_rules",
         "qbit",
+        "queue_wait",
         "readonly_rbac",
         "shed_set",
         "takeover",
@@ -75,7 +76,7 @@ def test_list_flag_prints_every_subcommand_with_a_description(capsys):
     assert probe.main(["--list"]) == 0
     out = capsys.readouterr().out
     lines = out.strip().splitlines()
-    assert len(lines) == len(subcommands.SUBCOMMANDS) == 32
+    assert len(lines) == len(subcommands.SUBCOMMANDS) == 33
     for name, description, _module, _func in subcommands.SUBCOMMANDS:
         assert any(line.startswith(name) and description in line for line in lines), (
             name,

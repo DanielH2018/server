@@ -41,7 +41,6 @@ def _refused_green_head(landing, pending_checks, completed_suites):
                         "headRefOid": "c592b53c",
                     }
                 ],
-                "commits": {"commits": []},
             },
             await_ci=[(0, "c592b53c: CI green")],
             gh_merge_rc=[1],

@@ -199,21 +199,26 @@ def over_live_batch_cap(
     return over
 
 
-def over_landing_queue(tools: Tools) -> bool:
+def over_landing_queue(tools: Tools, *, hold_unreadable: bool = False) -> bool:
     """Print and return True when more than `MAX_LANDINGS_IN_FLIGHT` landings are in flight.
 
     A batch launched into a deep landing queue waits longer for the landing turn and meets a
     master that moved further, so it conflicts more. `cc-wait fanout-headroom` reads this gate
-    too, so the wait it names ends once the queue drains. A read that fails holds nothing, as
-    the landing's own reads fail open, and says so on stderr.
+    too, so the wait it names ends once the queue drains.
+
+    A read that fails holds nothing by default, as the landing's own reads fail open, and
+    says so on stderr: a launch that waited on a dead daemon would never start. The wait
+    passes `hold_unreadable`, because an unreadable count is no evidence that the queue
+    drained. It then returns True and prints the read error.
     """
     try:
         depth = tools.landings()
     except Exception as exc:
-        warn(
-            f"could not read how many landings are in flight ({type(exc).__name__}: "
-            f"{exc}); launching without the landing-queue gate"
-        )
+        unread = f"could not read how many landings are in flight ({type(exc).__name__}: {exc})"
+        if hold_unreadable:
+            error(f"{unread}; the queue is not known to have drained")
+            return True
+        warn(f"{unread}; launching without the landing-queue gate")
         return False
     if depth <= MAX_LANDINGS_IN_FLIGHT:
         return False

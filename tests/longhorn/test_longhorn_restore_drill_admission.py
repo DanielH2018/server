@@ -37,7 +37,7 @@ def _prefix(validations: list[str]) -> str:
 def test_the_drill_pv_carries_the_prefix_and_driver_the_policy_requires(
     tmp_path: Path,
 ) -> None:
-    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#What the drill is and what it writes (the autonomous-role contract)
+    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#An admission policy narrows the drill's writes; no test evaluates its CEL
     validations = _validations()
     (driver,) = {
         d for e in validations for d in re.findall(r"csi\.driver == '([^']+)'", e)
@@ -58,7 +58,7 @@ def test_the_drill_pv_carries_the_prefix_and_driver_the_policy_requires(
 def test_the_probe_pod_mounts_only_allowlisted_volumes_and_no_token(
     tmp_path: Path,
 ) -> None:
-    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#What the drill is and what it writes (the autonomous-role contract)
+    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#An admission policy narrows the drill's writes; no test evaluates its CEL
     validations = _validations()
     (volume_rule,) = [e for e in validations if "object.spec.volumes.all" in e]
     allowed = set(re.findall(r"has\(v\.(\w+)\)", volume_rule))
@@ -81,7 +81,7 @@ def test_the_probe_pod_mounts_only_allowlisted_volumes_and_no_token(
 def test_the_drill_volume_and_claim_carry_the_label_and_binding_the_policy_requires(
     tmp_path: Path,
 ) -> None:
-    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#What the drill is and what it writes (the autonomous-role contract)
+    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#An admission policy narrows the drill's writes; no test evaluates its CEL
     validations = _validations()
     ((label, value),) = {
         m

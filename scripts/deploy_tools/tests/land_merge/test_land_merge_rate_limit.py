@@ -204,7 +204,7 @@ def test_a_ci_read_refused_inside_the_turn_gives_the_turn_back_for_its_wait(land
 
 def test_a_head_master_moved_past_during_the_wait_rejoins_the_line_unmerged(landing):
     ln, calls = turn_landing(landing, compare=[[], MASTER_MOVED[0]])
-    _refuse_once(ln, "commits")
+    _refuse_once(ln, "body,commits")
     land_in_turn(ln)
     assert _turn_order(calls) == [
         "try_turn",

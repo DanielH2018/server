@@ -14,7 +14,7 @@ from dataclasses import replace
 
 import pytest
 
-from _land_batch_fakes import OWN, head_of, land, ticket_of
+from _land_batch_fakes import OWN, answered, head_of, land, ticket_of, timed
 from _land_fakes import Fakes
 from deploy_tools.land_lib import batch, line, next_grant, slots
 from deploy_tools.land_lib.outcome import Outcome
@@ -218,6 +218,27 @@ def test_a_holder_keeps_the_run_it_started_once_master_holds_the_tip_it_stacked_
     # The grant ended, with the wait for the turn, before this landing merged anything.
     assert merged_at_release == [[]]
     assert f"queue/{OWN}" not in hub.branches
+
+
+def test_a_kept_runs_seconds_beside_merged_count_from_before_the_holders_turn(batch_of):
+    ln, hub, the_line, _ = _waiting(batch_of)
+    ln.tools = _merging(hub, ln, *AHEAD)
+    noted = timed(ln, hub)
+    took = []
+    try_turn = ln.tools.try_turn
+
+    def noting_the_take():
+        release = try_turn()
+        if release:
+            took.append(ln.tools.now())
+        return release
+
+    ln.tools = replace(ln.tools, try_turn=noting_the_take)
+    land(ln)
+    assert hub.merged == [OWN, "7"]
+    assert noted["opened"] < took[0]
+    tested_s = int(noted["7"] - noted["opened"])
+    assert answered(the_line, "7") == line.Answer(line.MERGED, tested_s)
 
 
 def test_a_draft_that_started_its_run_under_next_waits_in_ahead_until_its_turn(
