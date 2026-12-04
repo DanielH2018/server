@@ -161,7 +161,7 @@ class FailedStart:
 
     @staticmethod
     def after(
-        last: "FailedStart | None", tip: str, head: str, conflict_tree: str = ""
+        last: "FailedStart | None", tip: str, head: str, conflict_tree: str
     ) -> "FailedStart":
         """The failure that follows `last`: one more try on its tip and head, else the first."""
         again = last is not None and (last.tip, last.head) == (tip, head)
