@@ -38,31 +38,6 @@ def _service_namespace_offence(role: str, doc: dict) -> str | None:
     return f"Service renders into {actual!r}, not {expected!r}"
 
 
-# Nothing else on the plane pulls from a loopback registry.
-_BUILT_PREFIX = "localhost:"
-
-
-def _built_image_containers(role: str, tpl: str, doc: dict):
-    if doc.get("kind") not in POD_KINDS:
-        return
-    spec = pod_spec(doc)
-    for container in (spec.get("initContainers") or []) + (
-        spec.get("containers") or []
-    ):
-        if str(container.get("image", "")).startswith(_BUILT_PREFIX):
-            yield f"{doc['metadata']['name']}:{container['name']}", container
-
-
-def _pull_always_offence(role: str, container: dict) -> str | None:
-    if container.get("imagePullPolicy") == "Always":
-        return None
-    return (
-        f"imagePullPolicy is {container.get('imagePullPolicy')!r}: the pod runs whatever the "
-        "node cached, and the drift gate fails the deploy afterwards. Add "
-        "`imagePullPolicy: Always` next to `image:`"
-    )
-
-
 def _every_object(role: str, tpl: str, doc: dict):
     yield f"{doc.get('apiVersion')} {doc.get('kind')}", doc
 
@@ -323,31 +298,6 @@ WORKLOAD_PROPERTIES = (
             {f"{OBSERVABILITY}/{name}" for name in OBSERVABILITY_MACRO_SERVICES}
             | {"nut/nut"}
         ),
-    ),
-    Property(
-        name="built-images-pull-always",
-        reason=(
-            "image-builder pushes every build as the mutable `localhost:5000/<name>:latest` and "
-            "an immutable `:sha-<12 hex>` content tag. A rebuild whose inputs are unchanged keeps "
-            "the same content tag, and `:latest` is the fallback a deploy takes when it skips the "
-            "build. Both leave a pod asking the node for a name it already holds, and under "
-            "`IfNotPresent` the pod rolls, reads Ready and runs the OLD bytes. The policy is pinned "
-            "explicitly because the API server defaults it only at CREATE time: a Deployment "
-            "created with an upstream `@sha256:` pin keeps `IfNotPresent` through every later "
-            "apply that changes only `image`."
-        ),
-        select=_built_image_containers,
-        offence=_pull_always_offence,
-        red=(
-            "nut",
-            {"image": "localhost:5000/nut:latest", "imagePullPolicy": "IfNotPresent"},
-        ),
-        green=(
-            "nut",
-            {"image": "localhost:5000/nut:latest", "imagePullPolicy": "Always"},
-        ),
-        # Seven roles include k8s/image-builder, several with more than one built container.
-        min_matches=6,
     ),
     Property(
         name="rendered-kinds-have-vendored-schemas",

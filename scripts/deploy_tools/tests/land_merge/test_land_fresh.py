@@ -82,6 +82,7 @@ def test_a_fresh_landing_handed_the_turn_inherits_its_descriptor(primary):
 @dataclasses.dataclass(frozen=True)
 class _HeldOverSsh:
     session: int | None
+    log: Path | None = None
 
 
 def test_a_fresh_landing_inherits_its_parents_pr_lock_session(primary):
@@ -95,6 +96,19 @@ def test_a_fresh_landing_inherits_its_parents_pr_lock_session(primary):
     [inherit] = seen
     assert 11 in inherit["pass_fds"]
     assert inherit["env"][fresh.PR_LOCK_FD_ENV] == "11"
+
+
+def test_a_fresh_landing_is_told_its_detached_parents_log(primary, tmp_path):
+    seen: list = []
+
+    def popen(argv, **inherit):
+        seen.append(inherit)
+        return _exits(0)
+
+    log = tmp_path / "land.log"
+    fresh.land_fresh(primary, ["--pr", "7"], pr_lock=_HeldOverSsh(11, log), popen=popen)
+    [inherit] = seen
+    assert inherit["env"][fresh.PR_LOCK_LOG_ENV] == str(log)
 
 
 def test_a_fresh_landing_is_told_its_parents_ledger(primary):

@@ -393,13 +393,8 @@ def report(trigger: str, decision: Decision, github_output: str | None) -> int:
     return FAILED if decision.verdict == "error" else OK
 
 
-def main(
-    argv: list[str] | None = None,
-    f: forge.Forge | None = None,
-    now: datetime | None = None,
-    post: Callable[[str], None] | None = None,
-    sleep: Callable[[float], None] = time.sleep,
-) -> int:
+def build_parser() -> ArgumentParser:
+    """The subcommand parser; each subcommand reads its own flags, so no one dataclass fits."""
     parser = ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
@@ -441,7 +436,17 @@ def main(
     reset.add_parser(commands)
     wait.add_parser(commands, REPO)
     bundle_census.add_parsers(commands)
-    args = parser.parse_args(argv)
+    return parser
+
+
+def main(
+    argv: list[str] | None = None,
+    f: forge.Forge | None = None,
+    now: datetime | None = None,
+    post: Callable[[str], None] | None = None,
+    sleep: Callable[[float], None] = time.sleep,
+) -> int:
+    args = build_parser().parse_args(argv)
     if args.command in bundle_census.COMMANDS:
         code = bundle_census.run(args)
         if args.command == "check-bundle" and args.against_prod:

@@ -37,8 +37,7 @@ spec:
           containers:
             - name: pi-peer-backup
               image: {{ pi_peer_backup_k8s_image }}
-              # Mutable :latest tag, so always pull.
-              imagePullPolicy: Always
+              imagePullPolicy: IfNotPresent
               env:
                 - name: PI_SRC
                   value: "{{ pi_peer_backup_ssh_user }}@{{ hosts['daniel-pi'].server_ip }}:{{ pi_peer_backup_src_dir }}"

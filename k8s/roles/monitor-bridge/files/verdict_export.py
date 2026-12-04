@@ -22,9 +22,9 @@ The value is the end state's verdict, taken before suppression
 gate reads down exports 0 with a fresh timestamp and its body is not called.
 
 The three `homelab_check_*` series take their names and HELP text from
-`scripts/lib/check_exporter.py`, which the pod mounts at `lib/check_exporter.py`. It reuses
-`deploy_pipeline.Exposition`'s listener, on its own port so each scrape job sees only its own
-family.
+`scripts/lib/check_exporter.py`, which the pod mounts at `lib/check_exporter.py`. It serves
+through that module's `MetricsEndpoint` listener, as `deploy_pipeline.Exposition` does, on its
+own port so each scrape job sees only its own family.
 """
 
 import threading

@@ -4,8 +4,9 @@
 
   The renderer emits this directory into `system-upgrade-verify`, which depends on
   `system-upgrade` and so runs once the Plans read Current at the pin. A Job that fails turns
-  `flux/system-upgrade-verify` red, which holds promotion. The renderer passes `flux_job_image`
-  and `flux_job_connect`, the helper's text, to every `templates/verify/` file (`render_tag`).
+  `flux/system-upgrade-verify` red, which holds promotion. The renderer passes `flux_job_image`,
+  `flux_job_connect`, the helper's text, and `flux_job_verify`, the shared verify legs' text, to
+  every `templates/verify/` file (`render_tag`).
 
   The script comes from this role's ConfigMap, not the host's `/usr/lib/homelab/`: the Job
   census admits only `python3 <mount>/<key>.py` from a mounted ConfigMap whose scripts connect
@@ -26,6 +27,7 @@
 {% set data = {
   script_name: lookup('file', role_file('files/' + script_name), rstrip=False),
   'flux_job_connect.py': flux_job_connect,
+  'flux_job_verify.py': flux_job_verify,
 } %}
 {% set configmap_name = 'system-upgrade-verify-' + ({'data': data, 'binaryData': {}} | to_json(sort_keys=True, separators=(',', ':')) | hash('sha256'))[:8] %}
 ---

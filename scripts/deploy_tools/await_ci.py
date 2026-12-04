@@ -52,7 +52,7 @@ from ci_verdict import (
     parse_check_runs,
     parse_check_suites,
 )
-from github_rest import github_get, github_token
+from github_rest import JsonValue, as_object, github_get, github_token
 
 CI_REPO = "DanielH2018/server"
 
@@ -166,14 +166,27 @@ def lookup_token() -> str | None:
     return github_token(os.environ, subprocess.run)
 
 
-def _read_quota(name: str) -> object:
+def _read_quota(name: str) -> JsonValue:
     """One quota's `.resources.<name>` object from GitHub, read as `fetch_check_runs` reads.
 
     An anonymous read gets the quota of this host's address, which an anonymous wait spends.
     GitHub counts no `rate_limit` read against a quota.
     """
-    got = github_get("rate_limit", lookup_token(), user_agent="await-ci")
-    return got["resources"][name]
+    return quota_of(
+        github_get("rate_limit", lookup_token(), user_agent="await-ci"), name
+    )
+
+
+def quota_of(body: JsonValue, name: str) -> JsonValue:
+    """`.resources.<name>` of a `rate_limit` body, or None when it lacks that quota.
+
+    Raises:
+        ValueError: the body, or its `resources`, is not a JSON object.
+    """
+    resources = as_object(
+        as_object(body, "rate_limit").get("resources"), "rate_limit.resources"
+    )
+    return resources.get(name)
 
 
 def poll_interval(requested: int, authenticated: bool, timeout_s: int) -> int:

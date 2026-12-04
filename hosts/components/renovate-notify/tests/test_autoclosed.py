@@ -21,15 +21,17 @@ def _closed(
     login="renovate[bot]",
 ):
     """A closed-pulls entry shaped like #4586's, the PR the issue measured."""
-    return {
-        "number": number,
-        "title": title,
-        "html_url": "https://github.com/o/r/pull/%d" % number,
-        "head": {"ref": branch},
-        "user": {"login": login},
-        "closed_at": closed_at,
-        "merged_at": merged_at,
-    }
+    return nl.Pull.from_rest(
+        {
+            "number": number,
+            "title": title,
+            "html_url": "https://github.com/o/r/pull/%d" % number,
+            "head": {"ref": branch, "sha": "c0ffee"},
+            "user": {"login": login},
+            "closed_at": closed_at,
+            "merged_at": merged_at,
+        }
+    )
 
 
 def test_dashboard_branches_reads_every_marker_in_the_captured_body():

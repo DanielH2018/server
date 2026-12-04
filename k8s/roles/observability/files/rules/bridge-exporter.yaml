@@ -389,17 +389,18 @@ groups:
             Bay and 1337x are ignored as chronic flappers. The monitor-bridge log names the
             indexer.
             Its DOWN line: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN prowlarr_indexers '`.
-      - alert: JanitorrErrorsFound
-        expr: homelab_check_success{job="monitor-bridge", check="janitorr"} == 0
+      - alert: MaintainerrErrorsFound
+        expr: homelab_check_success{job="monitor-bridge", check="maintainerr"} == 0
         labels:
           severity: warning
-          service: janitorr
+          service: maintainerr
         annotations:
-          summary: 'janitorr: logged a scheduled-task error in the last 12 hours.'
+          summary: 'maintainerr: logged an error in the last 12 hours.'
           description: >-
-            janitorr logged "Unexpected error occurred in scheduled task" past its startup
-            grace. A failed Prometheus or Loki read leaves the row up. Read `kubectl -n homelab
-            logs deploy/monitor-bridge | grep 'DOWN janitorr '`, then janitorr's own log.
+            Maintainerr logged an ERROR or FATAL line past its startup grace, such as a refused
+            rule run or collection action. A failed Prometheus or Loki read leaves the row up.
+            Read `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN maintainerr '`,
+            then Maintainerr's own log.
       - alert: SmartHealthFailing
         expr: homelab_check_success{job="monitor-bridge", check="scrutiny"} == 0
         for: 10m

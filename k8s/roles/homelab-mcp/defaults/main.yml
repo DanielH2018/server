@@ -2,9 +2,9 @@
 homelab_mcp_k8s_image: "{{ k8s_registry_pull_host }}/homelab-mcp:{{ k8s_built_image_tags.get('homelab-mcp', 'latest') }}"
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# Stateless RollingUpdate Deployment, no PVC, readinessProbe. The image tag is a mutable
-# :latest built in-cluster (imagePullPolicy: Always), not an upstream tag Renovate can bump
-# blind — every rebuild is this repo's own image-builder run, not a vendor's release.
+# Stateless RollingUpdate Deployment, no PVC, readinessProbe. The image is built by this repo
+# from templates/Dockerfile.j2 to a content tag, not an upstream tag Renovate can bump
+# blind — every rebuild is this repo's own promotion, not a vendor's release.
 k8s_autodeploy: true
 k8s_autodeploy_reason: "stateless RollingUpdate Deployment, no PVC, readinessProbe, in-cluster-built image under this repo's own control. NOTHING CAN TRIGGER AN AUTOMERGE: homelab_mcp_k8s_image is a registry-built <pull-host>/homelab-mcp ref, listed in REGISTRY_BUILT_IMAGES (scripts/tests/test_renovate_managers.py) — no upstream ref for Renovate to compare against and no version for it to offer. Only templates/Dockerfile.j2's FROM line moves, and every automerge rule in renovate.json is custom.regex-only, so that dockerfile-manager bump never automerges. The stance is correct and harmless, not active"
 

@@ -22,6 +22,7 @@ from lib.cli_help import ArgumentParser
 from lib import yaml_fast
 from lib.estate import REPO_INVENTORY, Estate, Inventory
 from lib.inventory_lists import K8S_HOST
+from lib.json_types import as_object, as_list
 from lib.repo_paths import REPO
 
 UNKNOWN = "unknown"
@@ -42,7 +43,11 @@ def _components(name: str, hosts_root: Path) -> list[str] | None:
     spec = hosts_root / name / "package.yml"
     if not spec.is_file():
         return None
-    return (yaml_fast.safe_load(spec.read_text()) or {}).get("components") or []
+    package = as_object(yaml_fast.safe_load(spec.read_text()) or {}, str(spec))
+    return [
+        str(component)
+        for component in as_list(package.get("components") or [], f"{name} components")
+    ]
 
 
 def _package(name: str, components: list[str] | None) -> str:

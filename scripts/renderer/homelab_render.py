@@ -72,6 +72,7 @@ from pathlib import Path
 
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.cli_help import ArgumentParser
 from lib.exit_codes import RENDER_FAILED, RENDER_OK, RENDER_REFUSED
 from lib.repo_paths import CLUSTER_VARS_SOURCE, K8S_ROLES, SECRETS as SECRETS_DIR
@@ -134,7 +135,9 @@ MANIFESTS_DIR = SECRETS_DIR / "cluster-manifests"
 
 def secret_keys(secrets: Path = SECRETS) -> list[str]:
     """The secret key names a render replaces, read from the ciphertext file's keys alone."""
-    return homelab_stub_keys(yaml_fast.safe_load(secrets.read_text()))
+    return homelab_stub_keys(
+        as_object(yaml_fast.safe_load(secrets.read_text()), str(secrets))
+    )
 
 
 def unstubbed(stubs: dict, secrets: Path = SECRETS) -> list[str]:
@@ -473,7 +476,8 @@ def packages(out: Path, host: str | None, name: str | None) -> int:
     return RENDER_OK
 
 
-def main(argv: list[str] | None = None) -> int:
+def build_parser() -> ArgumentParser:
+    """The subcommand parser; `cluster`, `host` and `package` share almost no flags."""
     parser = ArgumentParser(description=(__doc__ or "").partition("\n")[0])
     commands = parser.add_subparsers(dest="command", required=True)
     render = commands.add_parser(
@@ -534,6 +538,11 @@ def main(argv: list[str] | None = None) -> int:
     package.add_argument(
         "--out", type=Path, required=True, metavar="DIR", help="the directory to write"
     )
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
     args = parser.parse_args(argv)
     if getattr(args, "shared_only", False) and (args.roles or args.secret_stubs):
         parser.error(

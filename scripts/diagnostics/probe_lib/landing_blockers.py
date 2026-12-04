@@ -191,8 +191,10 @@ def deploy_ui_url(host_vars: Path | None = None) -> str:
     """
     # Call-time: the `landing-clear` cc-wait source imports this module outside the venv.
     from lib import yaml_fast
+    from lib.json_types import as_object
 
-    data = yaml_fast.safe_load((host_vars or host_vars_file(LANDING_HOST)).read_text())
+    source = host_vars or host_vars_file(LANDING_HOST)
+    data = as_object(yaml_fast.safe_load(source.read_text()), source.name)
     return f"http://{data['server_ip']}:{DEPLOY_UI_PORT}"
 
 
@@ -438,9 +440,6 @@ def queue_line(row: dict) -> str:
 def format_text(snap: dict) -> str:
     """The snapshot as lines for a terminal, one blank line between sections."""
 
-    def known(value: dict | None, render: Callable[[dict], str]) -> str:
-        return "unknown" if value is None else render(value)
-
     sections = [
         [f"{len(snap['blockers'])} landing blocker(s)"]
         + [f"  ✗ {b}" for b in snap["blockers"]]
@@ -450,11 +449,11 @@ def format_text(snap: dict) -> str:
         for line in hold_lines(snap)
         if line.startswith("prod:") or not line.endswith(": none")
     ]
-    if snap["ci"] is None or snap["ci"]["state"] != "green":
-        state.append(
-            "master CI: "
-            + known(snap["ci"], lambda c: f"{c['state']} {c['sha']}".strip())
-        )
+    ci = snap["ci"]
+    if ci is None:
+        state.append("master CI: unknown")
+    elif ci["state"] != "green":
+        state.append(f"master CI: {ci['state']} {ci['sha']}".strip())
     serial = snap.get("serial")
     if serial and serial["live"]:
         who = f"PR #{serial['pr']}'s" if _PR_NUMBER.fullmatch(serial["pr"]) else "a"

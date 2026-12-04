@@ -37,13 +37,12 @@ with slack. Inputs come from the Job's environment: `LAPI_URL`, `LAPI_MACHINE`,
 `LAPI_PASSWORD`, `BAN_IP`, `BAN_DURATION`, `PROMETHEUS_URL`, `WINDOW_SECONDS` and
 `OUTAGE_GRACE_SECONDS`. Exit 0 when the edge enforced the ban, 1 otherwise, naming the hop.
 
-Run: python3 crowdsec_verify.py (in the Job; it takes no arguments)
+Run: python3 crowdsec_verify.py (in the Job; it takes no arguments but --help)
      uv run pytest k8s/roles/crowdsec/tests/test_crowdsec_verify.py
 """
 
-import argparse
+import functools
 import json
-import os
 import sys
 import time
 import urllib.error
@@ -53,6 +52,7 @@ from datetime import UTC, datetime
 
 from flux_job_connect import Request, open_url
 from flux_job_parse import Series, parse_prom_vector
+from flux_job_verify import Failed, main
 
 COUNTER = "loki_process_custom_crowdsec_edge_probe_total"
 CHANNEL_UP = 'up{job="alloy-pi"}'
@@ -64,10 +64,6 @@ ENVIRONMENTAL = (
     "Once the Pi is scraped again, delete this Job and clear the hold"
     " (docs/recovery/drills/volume-snapshot-drills.md, *A verify Job that failed for an environmental reason*)"
 )
-
-
-class Failed(Exception):
-    """A hop failed; the message names it."""
 
 
 class Http:
@@ -238,89 +234,76 @@ def run(
     clock: Callable[[], float] = time.monotonic,
     sleep: Callable[[float], None] = time.sleep,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
-) -> str:
+) -> list[str]:
     """Ban, wait for the edge's 403s, and lift; the line that proves the edge enforced it.
 
     Raises:
-        Failed: A hop failed; the message names it.
+        Failed: A hop failed, or a call got no answer; the message names it. The lift has
+            already been tried when a call after the ban fails.
     """
     ip, prom = env["BAN_IP"], env["PROMETHEUS_URL"]
     grace = float(env["OUTAGE_GRACE_SECONDS"])
-    while not channel_up(http, prom):
-        if grace <= 0:
-            raise Failed(
-                'the evidence channel: up{job="alloy-pi"} stayed below 1 through the'
-                f" {int(float(env['OUTAGE_GRACE_SECONDS']))}s grace, so Prometheus cannot"
-                f" read the Pi's probe counter; the edge was not tested. {ENVIRONMENTAL}"
-            )
-        sleep(POLL_SECONDS)
-        grace -= POLL_SECONDS
-    before = counts(http, prom)
-    lapi = Lapi(http, env["LAPI_URL"], env["LAPI_MACHINE"], env["LAPI_PASSWORD"])
-    lapi.ban(ip, env["BAN_DURATION"], now())
     try:
-        if not lapi.banned(ip):
-            raise Failed(f"LAPI holds no active decision for {ip} after the ban")
-        deadline = clock() + float(env["WINDOW_SECONDS"])
-        rises: dict[str, float] = {}
-        paused = 0.0
-        while True:
-            rises = increase(before, counts(http, prom))
-            if rises.get("403"):
-                return f"the edge answered 403 to {ip} {int(rises['403'])} time(s) while banned"
-            if clock() >= deadline:
-                break
-            sleep(POLL_SECONDS)
-            # A poll that finds the scrape down does not count against the window.
-            if grace > 0 and not channel_up(http, prom):
-                step = min(POLL_SECONDS, grace)
-                deadline, grace, paused = deadline + step, grace - step, paused + step
-        window = int(float(env["WINDOW_SECONDS"]))
-        if not channel_up(http, prom) or not rises:
-            if paused:
+        while not channel_up(http, prom):
+            if grace <= 0:
                 raise Failed(
-                    f'the evidence channel: up{{job="alloy-pi"}} was below 1 for {int(paused)}s'
-                    f" of the window, and no 403 from {ip} was counted by the grace's end;"
-                    f" the edge was not tested. {ENVIRONMENTAL}"
+                    'the evidence channel: up{job="alloy-pi"} stayed below 1 through the'
+                    f" {int(float(env['OUTAGE_GRACE_SECONDS']))}s grace, so Prometheus cannot"
+                    f" read the Pi's probe counter; the edge was not tested. {ENVIRONMENTAL}"
                 )
+            sleep(POLL_SECONDS)
+            grace -= POLL_SECONDS
+        before = counts(http, prom)
+        lapi = Lapi(http, env["LAPI_URL"], env["LAPI_MACHINE"], env["LAPI_PASSWORD"])
+        lapi.ban(ip, env["BAN_DURATION"], now())
+        try:
+            if not lapi.banned(ip):
+                raise Failed(f"LAPI holds no active decision for {ip} after the ban")
+            deadline = clock() + float(env["WINDOW_SECONDS"])
+            rises: dict[str, float] = {}
+            paused = 0.0
+            while True:
+                rises = increase(before, counts(http, prom))
+                if rises.get("403"):
+                    return [
+                        f"the edge answered 403 to {ip} {int(rises['403'])} time(s)"
+                        " while banned"
+                    ]
+                if clock() >= deadline:
+                    break
+                sleep(POLL_SECONDS)
+                # A poll that finds the scrape down does not count against the window.
+                if grace > 0 and not channel_up(http, prom):
+                    step = min(POLL_SECONDS, grace)
+                    deadline, grace, paused = (
+                        deadline + step,
+                        grace - step,
+                        paused + step,
+                    )
+            window = int(float(env["WINDOW_SECONDS"]))
+            if not channel_up(http, prom) or not rises:
+                if paused:
+                    raise Failed(
+                        f'the evidence channel: up{{job="alloy-pi"}} was below 1 for'
+                        f" {int(paused)}s of the window, and no 403 from {ip} was counted by"
+                        f" the grace's end; the edge was not tested. {ENVIRONMENTAL}"
+                    )
+                raise Failed(
+                    f"the evidence channel: no probe answer from {ip} was counted in"
+                    f' {window}s, or up{{job="alloy-pi"}} fell; the edge was not tested'
+                )
+            seen = ", ".join(f"{s} x{int(n)}" for s, n in sorted(rises.items()))
             raise Failed(
-                f"the evidence channel: no probe answer from {ip} was counted in {window}s,"
-                ' or up{job="alloy-pi"} fell; the edge was not tested'
+                f"the edge: LAPI holds the ban on {ip}, but the edge answered {seen} and no"
+                f" 403 in {window}s. Either the bouncer has not pulled since the ban (the"
+                " LAPI log's GET /v1/decisions/stream lines show its pulls) or the edge does"
+                " not consult it"
             )
-        seen = ", ".join(f"{s} x{int(n)}" for s, n in sorted(rises.items()))
-        raise Failed(
-            f"the edge: LAPI holds the ban on {ip}, but the edge answered {seen} and no"
-            f" 403 in {window}s. Either the bouncer has not pulled since the ban (the LAPI"
-            " log's GET /v1/decisions/stream lines show its pulls) or the edge does not"
-            " consult it"
-        )
-    finally:
-        lapi.lift(ip)
-
-
-def main(
-    argv: list[str] | None = None,
-    env: Mapping[str, str] | None = None,
-    http: Http | None = None,
-) -> int:
-    parser = argparse.ArgumentParser(description=(__doc__ or "").partition("\n")[0])
-    parser.parse_args(argv)
-    try:
-        line = run(os.environ if env is None else env, http or Http())
-    except Failed as err:
-        print(f"crowdsec-verify: {err}", file=sys.stderr)
-        return 1
+        finally:
+            lapi.lift(ip)
     except OSError as err:
-        # Report a transport failure as a verdict, not a traceback; the `finally` in `run` has
-        # already tried the lift.
-        print(
-            f"crowdsec-verify: a call got no answer: {err!r}",
-            file=sys.stderr,
-        )
-        return 1
-    print(f"crowdsec-verify: {line}")
-    return 0
+        raise Failed(f"a call got no answer: {err!r}") from err
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main("crowdsec-verify", __doc__, functools.partial(run, http=Http())))

@@ -32,6 +32,10 @@ series to Sonarr, and reads Jellyfin's library to show each request's state. See
   NetworkPolicies admit `app: seerr` through `netpol_from` on their entries in
   `k8s/services.yml`. Jellyfin's `:8096` admits every source
   (`k8s/roles/netpol-baseline/templates/networkpolicy-jellyfin.yaml.j2`).
+- **Seerr renders its own fence** (`templates/networkpolicy.yaml.j2`), which admits Traefik and
+  maintainerr, Seerr's one in-cluster caller. Maintainerr reads requests for its rules and
+  clears the request of each title it deletes. The entry sets `netpol_role_owned: true`, so
+  netpol-baseline renders no second copy.
 - **Seerr adds a series with Sonarr's V3 `POST /api/v3/series`, and Sonarr runs the v5
   beta.** A source read of Sonarr's `develop` branch on 2026-12-03 found that the V3
   `AddSeries` handler still binds every field Seerr sends. `languageProfileId` is a
@@ -45,5 +49,5 @@ series to Sonarr, and reads Jellyfin's library to show each request's state. See
 
 ## Editing
 
-- Manifests: `templates/`. The Service and the IngressRoute render from `k8s/templates/service-default.yaml.j2` and `k8s/templates/ingressroute-default.yaml.j2`, off the containers_list entry.
+- Manifests: `templates/`. The NetworkPolicy's callers are `netpol_from:` on the entry. The Service and the IngressRoute render from `k8s/templates/service-default.yaml.j2` and `k8s/templates/ingressroute-default.yaml.j2`, off the containers_list entry.
 - Image pin, Renovate stance, resources, uid and the claim: `defaults/main.yml`.

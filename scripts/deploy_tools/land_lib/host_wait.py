@@ -72,6 +72,7 @@ from lib.progress import OnChange
 from deploy_tools.land_lib.tools import gate_snapshot
 from lib import snapshot_uv, yaml_fast
 from lib.git import git as run_git
+from lib.json_types import as_list
 from lib.repo_paths import REPO, K8S_ROLES
 from lib.systemd_timer import timer_settings
 
@@ -205,7 +206,7 @@ def depends_of(tree: HostTree) -> set[str]:
         return set()
     return {
         re.split(r"[\s(]", str(dep).strip(), maxsplit=1)[0]
-        for dep in spec.get("depends") or []
+        for dep in as_list(spec.get("depends") or [], "nfpm.yaml depends")
     }
 
 

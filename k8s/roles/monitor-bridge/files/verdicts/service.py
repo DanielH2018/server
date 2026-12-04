@@ -361,39 +361,39 @@ def ha_ban_verdict(banned_count: float | None, window: str) -> tuple[bool, str]:
     )
 
 
-def janitorr_window_s(uptime_s: float, window_s: float, grace_s: float) -> float:
-    """How far back to count janitorr's errors, so its boot race is never inside the window.
+def maintainerr_window_s(uptime_s: float, window_s: float, grace_s: float) -> float:
+    """How far back to count Maintainerr's errors, so its boot race is never inside the window.
 
     Past grace the slice is capped at `uptime - grace`, the moment the race is over, so a
-    janitorr that restarted 20 minutes ago does not carry its startup errors for 12 hours.
+    Maintainerr that restarted 20 minutes ago does not carry its startup errors for 12 hours.
     """
     return min(window_s, uptime_s - grace_s)
 
 
-def janitorr_errors(
+def maintainerr_errors(
     count: float | None, uptime_s: float | None, window_s: float, grace_s: float
 ) -> tuple[bool, str]:
-    """Decide janitorr's scheduled-task health from its post-startup error count.
+    """Decide Maintainerr's health from its post-startup error count.
 
-    The benign post-boot 503 race logs the same line as a real failure, so it is told apart by
-    time alone.
+    After a node reboot Maintainerr can boot before Jellyfin and the *arrs answer, and logs the
+    failed reads at ERROR as it would a real failure, so the two are told apart by time alone.
 
     Args:
       count: matching log lines in the window, or None when Loki holds none.
       uptime_s: seconds since the running container started, or None with no running pod. That
-        reads as up: the Workload Health rules own a janitorr that is not running.
+        reads as up: the Workload Health rules own a Maintainerr that is not running.
       window_s: the longest slice counted.
       grace_s: seconds after a container start in which errors do not count.
     """
     if uptime_s is None:
-        return True, "no running janitorr pod, error check skipped"
+        return True, "no running maintainerr pod, error check skipped"
     if uptime_s <= grace_s:
         return True, "startup grace, up %.0fs (<= %.0fs)" % (uptime_s, grace_s)
     n = int(count or 0)
     if n:
         return False, (
-            "%d janitorr scheduled-task error(s) in the last %.0fm; see "
-            "`kubectl -n homelab logs deploy/janitorr`"
-            % (n, janitorr_window_s(uptime_s, window_s, grace_s) / 60.0)
+            "%d maintainerr error(s) in the last %.0fm; see "
+            "`kubectl -n homelab logs deploy/maintainerr`"
+            % (n, maintainerr_window_s(uptime_s, window_s, grace_s) / 60.0)
         )
-    return True, "no janitorr errors (up %.1fh)" % (uptime_s / 3600.0)
+    return True, "no maintainerr errors (up %.1fh)" % (uptime_s / 3600.0)

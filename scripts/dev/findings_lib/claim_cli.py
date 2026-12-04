@@ -34,7 +34,7 @@ from dev.findings_lib.claim import (
 )
 from dev.findings_lib.gh_calls import _load_issue, load_issues, run
 from dev.findings_lib.issue_model import now_iso, today_utc
-from dev.findings_lib.milestone import reservations
+from dev.findings_lib.milestone import branch_of, open_numbers, reservations
 from dev.findings_lib.plans import (
     ClaimRefused,
     plan_claim,
@@ -102,6 +102,9 @@ def cmd_claim(args: argparse.Namespace, tools: FindingsTools) -> int:
     # in 30s.
     batch_holds = functools.cache(lambda: tools.batch_holds(args.numbers))
     peer_trees = functools.cache(tools.peer_trees)
+    open_now = functools.cache(
+        lambda: open_numbers(tools.owner_name, gh_json=tools.gh_json)
+    )
     refused = False
     for number in args.numbers:
         issue = _load_issue(number, tools)
@@ -150,6 +153,13 @@ def cmd_claim(args: argparse.Namespace, tools: FindingsTools) -> int:
                 session=args.session,
                 when=now_iso(),
                 today=today_utc(),
+                # Only an issue in a milestone no branch owns spends the read.
+                open_milestones=(
+                    open_now()
+                    if issue.milestone is not None
+                    and branch_of(issue.milestone) is None
+                    else frozenset()
+                ),
                 milestone=milestone,
                 reserved_by=reserved_by,
             )

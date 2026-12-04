@@ -20,7 +20,9 @@ master's code. The child inherits the turn's locked descriptor, named in `TURN_F
 
 The child landing is for the parent's own PR, so it takes no PR lock of its own. A parent that
 holds the PR lock over ssh passes the session's stdin pipe, named in `PR_LOCK_FD_ENV`, so the
-child reads whether that session ended before its merge (`pr_lock.keep`).
+child reads whether that session ended before its merge (`pr_lock.keep`). A detached parent
+also passes its log, named in `PR_LOCK_LOG_ENV`, so the record the child writes when it takes
+the lock back names the log its output goes to.
 
 Only the child writes the landing's ledger line, so it starts its ledger from its parent's,
 passed in `LEDGER_ENV`. Its line adds the parent's elapsed seconds to `wait_merge` and `total`,
@@ -66,6 +68,8 @@ TURN_FD_ENV = "LAND_TURN_FD"
 # The ssh session pipe that holds the parent's PR lock, which a child landing adopts
 # (`pr_lock.take`).
 PR_LOCK_FD_ENV = "LAND_PR_LOCK_FD"
+# The detached parent's log, which a child landing names when it takes the PR lock back.
+PR_LOCK_LOG_ENV = "LAND_PR_LOCK_LOG"
 # The parent landing's elapsed seconds and waits, which the child's ledger starts from.
 LEDGER_ENV = "LAND_PARENT_LEDGER"
 # Set for the landing `land_fresh` runs, which refuses where its parent re-ran.
@@ -104,6 +108,9 @@ class PrLock(Protocol):
 
     @property
     def session(self) -> int | None: ...
+
+    @property
+    def log(self) -> Path | None: ...
 
 
 class GradeFresh(Exception):
@@ -207,7 +214,7 @@ def land_fresh(
       parent: the caller's `parent_ledger`, which the child's ledger starts from; "" for a
         caller with no ledger of its own.
       pr_lock: the caller's PR lock; the child landing inherits its ssh session's pipe
-        (`Held.session`), and so reads whether the lock ended.
+        (`Held.session`), and so reads whether the lock ended, and its log (`Held.log`).
       stop_wait_s: how long a stopped landing waits for its child before killing it.
 
     Returns:
@@ -243,6 +250,8 @@ def land_fresh(
             if fd is not None:
                 fds.append(fd)
                 env[name] = str(fd)
+        if session is not None and pr_lock and pr_lock.log:
+            env[PR_LOCK_LOG_ENV] = str(pr_lock.log)
         inherit: dict = {
             "env": env,
             "pass_fds": tuple(fds),

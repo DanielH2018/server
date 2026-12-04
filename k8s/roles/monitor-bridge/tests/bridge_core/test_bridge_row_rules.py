@@ -236,7 +236,7 @@ def test_each_gate_value_holds_the_rows_its_rules_were_placed_for():
             "speedtest",
             "ha_trusted_proxies",
         },
-        "prometheus": {"host_packages", "janitorr"},
+        "prometheus": {"host_packages", "maintainerr"},
         None: {"arr_queue", "ha_heartbeat"},
     }
 
@@ -285,7 +285,7 @@ MUTATIONS = {
         lambda rule: rule.update(expr=rule["expr"].replace(EXPORTER_EXCLUSION, "")),
     ),
     "a row outside the node exporter gains its exclusion": (
-        "janitorr",
+        "maintainerr",
         lambda rule: rule.update(expr=f"{rule['expr']} {EXPORTER_EXCLUSION}"),
     ),
     "runbook_url links another page": (

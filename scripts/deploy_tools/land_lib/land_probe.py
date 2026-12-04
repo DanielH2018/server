@@ -40,6 +40,7 @@ THE NEXT ACTION ENDS THE DETAIL. cc-wait prints only the state and the detail, s
 import json
 import re
 import sys
+from enum import StrEnum
 from pathlib import Path
 
 from deploy_tools.land_lib import detach
@@ -52,18 +53,35 @@ from deploy_tools.land_lib.outcome import (
     Verdict,
 )
 from lib.cli_help import ArgumentParser, refuse_help_under_describe
+from lib.wait_reading import Reading
+
+
+class State(StrEnum):
+    LANDED = "landed"
+    FAILED = "failed"
+    BAD_ARGUMENTS = "bad-arguments"
+    GAVE_UP = "gave-up"
+    DEFERRED = "deferred"
+    DIED = "died"
+    RUNNING = "running"
+
 
 # land.sh's exit code -> the state that ends the wait. Every code land.sh documents is here.
-_STATE_BY_RC = {0: "landed", 1: "failed", 64: "bad-arguments", 75: "gave-up"}
+_STATE_BY_RC = {
+    0: State.LANDED,
+    1: State.FAILED,
+    64: State.BAD_ARGUMENTS,
+    75: State.GAVE_UP,
+}
 
 # `gave-up` is land.sh's 75, remapped; `deferred` is the one 75 that is not a resume point.
-TERMINAL = {
-    "landed": 0,
-    "failed": 1,
-    "bad-arguments": 64,
-    "gave-up": 3,
-    "deferred": 4,
-    "died": 1,
+TERMINAL: dict[State, int] = {
+    State.LANDED: 0,
+    State.FAILED: 1,
+    State.BAD_ARGUMENTS: 64,
+    State.GAVE_UP: 3,
+    State.DEFERRED: 4,
+    State.DIED: 1,
 }
 
 _VERDICT_TOKEN = re.compile(r"^VERDICT: (\S+)")
@@ -108,7 +126,7 @@ def describe(log: Path) -> dict:
     return {"terminal": TERMINAL, "watch": [str(log.parent)], "interval_s": 10}
 
 
-def read(log: Path, now: float | None = None) -> dict:
+def read(log: Path, now: float | None = None) -> Reading[State]:
     """The landing's state: terminal once it recorded a code, or once it died without one."""
     code = detach.recorded_code(log)
     if code is None:
@@ -117,18 +135,18 @@ def read(log: Path, now: float | None = None) -> dict:
         if pid is not None and not detach.alive(pid):
             code = detach.recorded_code(log)
             if code is None:
-                return {
-                    "state": "died",
-                    "detail": f"the landing (pid {pid}) died without recording an exit code; "
+                return Reading(
+                    State.DIED,
+                    f"the landing (pid {pid}) died without recording an exit code; "
                     f"read {log}",
-                }
+                )
         # No pid and no code past the start grace: nothing will ever write the code.
         if pid is None and detach.never_started(log, now):
-            return {
-                "state": "died",
-                "detail": f"the landing recorded neither a pid nor an exit code and its log has "
+            return Reading(
+                State.DIED,
+                f"the landing recorded neither a pid nor an exit code and its log has "
                 f"not changed for {detach.START_GRACE_S}s: it never started; read {log}",
-            }
+            )
     if code is not None:
         # A stop that names no verdict (64) leaves its reason only on the `land:` line.
         error = detach.error_in(log)
@@ -137,19 +155,16 @@ def read(log: Path, now: float | None = None) -> dict:
             or (error and f"{error}; read {log}")
             or f"no VERDICT line; read {log}"
         )
-        state = _STATE_BY_RC.get(code, "failed")
-        if state == "gave-up" and _is_plain_deferral(log, verdict):
-            state = "deferred"
+        state = _STATE_BY_RC.get(code, State.FAILED)
+        if state == State.GAVE_UP and _is_plain_deferral(log, verdict):
+            state = State.DEFERRED
         detail = verdict if code in _STATE_BY_RC else f"exit code {code}: {verdict}"
         action = (detach.result_in(log) or {}).get("next")
         if action:
             detail += f"; next={action}"
-        return {"state": state, "detail": detail}
+        return Reading(state, detail)
     phases = _PHASE.findall(log.read_text(errors="replace"))
-    return {
-        "state": "running",
-        "detail": " ".join(phases[-1].split()) if phases else str(log),
-    }
+    return Reading(State.RUNNING, " ".join(phases[-1].split()) if phases else str(log))
 
 
 def _is_plain_deferral(log: Path, verdict: str) -> bool:
@@ -184,7 +199,7 @@ def main(argv: list[str] | None = None) -> int:
     except NoLanding as exc:
         print(f"land_probe: {exc}", file=sys.stderr)
         return 1
-    print(json.dumps(describe(log) if ns.describe else read(log)))
+    print(json.dumps(describe(log)) if ns.describe else read(log).to_json())
     return 0
 
 

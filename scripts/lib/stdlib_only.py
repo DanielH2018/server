@@ -49,6 +49,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from lib import repo_paths, role_installs, yaml_fast
+from lib.json_types import as_list, as_object
 from lib.repo_paths import K8S_ROLES, REPO, ROLE_MODULES
 
 HOOKS = REPO / ".claude" / "hooks"
@@ -101,11 +102,18 @@ def _wait_entries() -> list[tuple[Path, tuple[str, ...]]]:
 def _workflow_entries() -> list[tuple[Path, tuple[str, ...], bool]]:
     found = []
     for workflow in sorted(WORKFLOWS.glob("*.yml")):
-        doc = yaml_fast.safe_load(workflow.read_text(encoding="utf-8"))
-        for job in (doc.get("jobs") or {}).values():
-            for step in job.get("steps") or []:
-                env = {**(doc.get("env") or {}), **(job.get("env") or {})}
-                env |= step.get("env") or {}
+        doc = as_object(
+            yaml_fast.safe_load(workflow.read_text(encoding="utf-8")), str(workflow)
+        )
+        for job_value in as_object(doc.get("jobs") or {}, "jobs").values():
+            job = as_object(job_value, "job")
+            for step_value in as_list(job.get("steps") or [], "steps"):
+                step = as_object(step_value, "step")
+                env = {
+                    **as_object(doc.get("env") or {}, "env"),
+                    **as_object(job.get("env") or {}, "env"),
+                }
+                env |= as_object(step.get("env") or {}, "env")
                 rooted = "scripts" in str(env.get("PYTHONPATH", ""))
                 run = str(step.get("run", "")).replace("\\\n", " ")
                 for line in run.splitlines():

@@ -9,7 +9,7 @@ every hook command pointed at that copy (`pointed_settings`). The SessionStart h
 exception: a held phase does not register it (`UNHELD_EVENTS` says why).
 
 DECIDED: in this repo's batch, every phase that starts after the implementer ran (review, fix,
-review-delta, land, file) runs with `--setting-sources user`. Another repo's batch keeps its
+review-delta, land) runs with `--setting-sources user`. Another repo's batch keeps its
 project settings: the pipeline holds no copy of that repo's hooks, so dropping the source would
 drop its guards. The flag also drops the project `CLAUDE.md`
 and the project skills from a fresh session. A resumed session already holds `CLAUDE.md` in its

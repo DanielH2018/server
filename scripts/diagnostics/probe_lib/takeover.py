@@ -36,7 +36,14 @@ from pathlib import Path
 
 from diagnostics.probe_lib.core import Unreadable
 from lib import yaml_fast
-from lib.json_types import JsonObject, JsonValue, object_or_empty, text_or
+from lib.json_types import (
+    JsonObject,
+    JsonValue,
+    as_list,
+    as_object,
+    object_or_empty,
+    text_or,
+)
 from lib.kubectl import DEFAULT_CLUSTER, MissingKubectl, kubectl, kubectl_argv
 from lib.repo_paths import SCRIPTS
 
@@ -308,10 +315,16 @@ def render_tag(tag: str, out: Path) -> list[JsonObject]:
         kustomization = directory / "kustomization.yaml"
         if not kustomization.is_file():
             continue
-        kustomized = yaml_fast.safe_load(kustomization.read_text()) or {}
-        for resource in kustomized.get("resources") or ():
-            path = directory / resource
-            docs += [d for d in yaml_fast.safe_load_all(path.read_text()) if d]
+        kustomized = as_object(
+            yaml_fast.safe_load(kustomization.read_text()) or {}, str(kustomization)
+        )
+        for resource in as_list(kustomized.get("resources") or [], f"{tag} resources"):
+            path = directory / str(resource)
+            docs += [
+                as_object(d, f"{path.name} document")
+                for d in yaml_fast.safe_load_all(path.read_text())
+                if d
+            ]
     return docs
 
 

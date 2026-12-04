@@ -1,0 +1,37 @@
+---
+# Renovate's k8s-defaults manager tracks this pin. Keep the tag alongside a digest
+# (`repo:tag@sha256:...`) if you pin by digest — a bare `repo@sha256:...` freezes the image
+# with no update signal at all.
+maintainerr_k8s_image: ghcr.io/maintainerr/maintainerr:3.33.0@sha256:124b53cfec9c17dae03a69243b0a2e7b6de740150112b5210b784ce8fa0a2852
+
+# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
+# Maintainerr deletes real media through Sonarr and Radarr, and its release notes regularly change
+# which items a rule or a season scope matches, so a person reads each bump before it merges.
+# It also migrates its SQLite database (maintainerr.sqlite on maintainerr-data) on boot, so Flux's
+# maintainerr-snapshot Job snapshots the claim before each revision applies.
+k8s_autodeploy: false
+k8s_autodeploy_reason: "deletes real media — a release can change which titles a rule matches, so each bump is read before it merges"
+k8s_autodeploy_snapshot_pvcs: [maintainerr-data]
+
+# maintainerr.sqlite (rules, collections, the Sonarr, Radarr, Jellyfin and Seerr connections with
+# their API keys), the logs, and the UI bundle start.sh restages on every boot. Nothing else
+# re-derives the rules or the collections' hold timers.
+maintainerr_k8s_claim: maintainerr-data
+
+# A NestJS server plus sharp for poster overlays. Upstream states no RAM figure, and a first deploy
+# that OOMs crashloops into the soak, so the limit leaves room.
+maintainerr_k8s_cpu_limit: "1"
+maintainerr_k8s_mem_limit: 1024Mi
+maintainerr_k8s_cpu_request: "50m"
+maintainerr_k8s_mem_request: 256Mi
+
+# The uid the container runs as, pinned rather than left to the image's named user.
+# `tests/k8s/workloads/test_container_security_context.py::test_every_asserting_container_pins_a_uid`
+# requires it: a pod asserting runAsNonRoot with no runAsUser still passes admission after a
+# tag bump moves that named user to a different uid. The image's `USER node` is 1000.
+maintainerr_k8s_uid: 1000
+
+k8s_claims:
+  - name: "{{ maintainerr_k8s_claim }}"
+    storage_class: longhorn
+    size: 1Gi

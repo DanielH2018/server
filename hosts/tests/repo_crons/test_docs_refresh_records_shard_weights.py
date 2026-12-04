@@ -125,7 +125,7 @@ def test_a_successful_weight_step_reaches_the_crons_output(tmp_path, message):
     """A successful step's report is the only record of what it moved.
 
     Runs the rendered step with a stub `uv` that exits 0. The step ends at its closing
-    unindented `fi`, and `alert` and `logger` count as output.
+    unindented `fi`, and `alert` counts as output.
     """
     step = re.search(rf"^{message}=.*?^fi$", SCRIPT, re.M | re.S)
     assert step, f"{TEMPLATE.name} lost the {message} step"
@@ -133,7 +133,6 @@ def test_a_successful_weight_step_reaches_the_crons_output(tmp_path, message):
     stubs = fake_bin(
         tmp_path / "bin",
         uv=f"echo 'wrote 1 row: {moved}'\n",
-        logger='echo "$@"\n',
     )
 
     result = run(

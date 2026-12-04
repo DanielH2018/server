@@ -14,7 +14,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 
 import pytest
-from hypothesis import settings
+from hypothesis import given, settings
 from hypothesis import strategies as st
 from hypothesis.stateful import (
     RuleBasedStateMachine,
@@ -24,6 +24,7 @@ from hypothesis.stateful import (
     run_state_machine_as_test,
 )
 
+from deploy_tools.land_lib import next_grant
 from deploy_tools.land_lib.core import invariants, queue_machine
 from deploy_tools.land_lib.core.queue_machine import JOB_CAP, RUN_PEAK_JOBS
 from deploy_tools.land_lib.core.queue_state import (
@@ -99,12 +100,31 @@ def test_no_other_landing_is_granted_next(grants):
     assert grants == []
 
 
-def test_a_granted_landing_drops_its_run_only_once_the_holder_publishes_another_commit():
+def test_a_granted_landing_drops_its_run_once_the_holder_publishes_red_or_another_commit():
     assert _asked(run_on="c1", tip="c2") == [Drop()]
+    assert _asked(run_on="c1", tip="", ahead=(), ahead_red=True) == [Drop()]
     assert _asked(run_on="c1", tip="c1") == []
-    # The holder publishes no commit when its batch turns red, and when it has merged.
+    # The holder publishes no commit once it has merged.
     assert _asked(run_on="c1", tip="", ahead=()) == []
     assert _asked(run_on="c1", ahead=None) == [Read(Fact.AHEAD)]
+
+
+_COMMIT_ID = st.text("0123456789abcdef", min_size=1, max_size=40)
+
+
+@given(run_on=_COMMIT_ID, tip=_COMMIT_ID | st.just(""))
+def test_a_granted_run_is_dropped_whenever_the_holder_published_red(run_on, tip):
+    assert _asked(run_on=run_on, tip=tip, ahead=(), ahead_red=True) == [Drop()]
+
+
+@given(
+    holder=st.integers(min_value=1, max_value=99999),
+    word=st.just("red")
+    | st.text("-abcdefghijklmnopqrstuvwxyz", min_size=1, max_size=8),
+)
+def test_a_holder_record_reads_as_red_exactly_when_its_one_word_is_red(holder, word):
+    read = next_grant.read(lambda op: f"{holder} {word}\n")
+    assert read == (next_grant.RED if word == "red" else None)
 
 
 def _holder(**read) -> list[Grant]:
@@ -146,6 +166,7 @@ OVER_CAP = "a draft waited for the jobs in flight to fit under the cap"
 RED_AHEAD = "the batch ahead of a started run was red"
 NEXT_BARRED = "the landing that holds the next grant asked to merge, and was barred"
 DROPPED = "a landing dropped the run it started on a red batch, before its turn"
+DROPPED_ON_RED = "a landing dropped its run on a holder that published red"
 
 Schedule = Callable[[QueueState], list[Grant]]
 Tree = frozenset[str]
@@ -169,7 +190,8 @@ class Batch:
             (`stale_base.batch_tested`).
         own_run: Once the run is red, the tree the holder's own run tests, which it publishes
             in place of the batch's tip. None for a batch of the holder's PR alone, whose red
-            run is the holder's own.
+            run is the holder's own, and for a holder that publishes no commit of its own.
+        red: Whether the holder published `next_grant.RED` and no commit of its own after it.
     """
 
     prs: tuple[str, ...]
@@ -177,6 +199,7 @@ class Batch:
     green: bool | None = None
     merges_on: Tree = frozenset()
     own_run: Tree | None = None
+    red: bool = False
 
     @property
     def tip(self) -> Tree:
@@ -241,16 +264,17 @@ class Pipeline:
             others,
             ahead=ahead,
             tip=_id(tip) if tip else "",
+            ahead_red=self.batch.red,
             jobs=self.jobs,
         )
         if self.ahead_run:
             on = self.ahead_run.on
             if self.schedule(replace(queue, run_on=_id(on))) != [Drop()]:
-                if on in self.red_tips and tip not in (None, on):
+                if on in self.red_tips and (self.batch.red or tip not in (None, on)):
                     self.held_on_red += 1
                 return
             self.next_holder = self.ahead_run = None
-            self.record(DROPPED)
+            self.record(DROPPED_ON_RED if self.batch.red else DROPPED)
         if self.schedule(queue) != [Next()]:
             if ahead and self.jobs > ROOM:
                 self.record(OVER_CAP)
@@ -286,7 +310,8 @@ class Pipeline:
         self.batch.merges_on = self.master
         self.waiting = [p for p in self.waiting if p.pr not in self.batch.prs]
 
-    def run_ends(self, green: bool) -> None:
+    def run_ends(self, green: bool, publishes_own: bool = True) -> None:
+        """The holder's run ends; on red, `publishes_own` says whether it publishes its own."""
         assert self.batch is not None
         self.batch.green = green
         if green:
@@ -295,7 +320,10 @@ class Pipeline:
         self.red_tips.add(self.batch.tip)
         if len(self.batch.prs) > 1:
             assert self.holder is not None
-            self.batch.own_run = self.master | {self.holder.pr}
+            if publishes_own:
+                self.batch.own_run = self.master | {self.holder.pr}
+            else:
+                self.batch.red = True
         if self.ahead_run:
             self.record(RED_AHEAD)
 
@@ -390,9 +418,14 @@ class NextGrant(RuleBasedStateMachine):
             self.every_waiting_draft_polls()
 
     @precondition(lambda self: self.queue.batch and self.queue.batch.green is None)
-    @rule()
-    def the_holders_run_ends_red(self):
-        self.queue.run_ends(False)
+    @rule(publishes_own=st.booleans())
+    def the_holders_run_ends_red(self, publishes_own):
+        """A red batch's holder publishes its own run's commit, or never does.
+
+        The line polls as the holder publishes, so the landing that holds the grant reads it.
+        """
+        self.queue.run_ends(False, publishes_own)
+        self.every_waiting_draft_polls()
 
     @precondition(lambda self: self.queue.batch and self.queue.batch.green is False)
     @rule()
@@ -458,6 +491,12 @@ class KeepsARunStackedOnARedBatch(NextGrant):
     )
 
 
+class KeepsARunWhileTheHolderPublishesRed(NextGrant):
+    schedule = _breaks(
+        Asks.NEXT, lambda queue: queue_machine.schedule(replace(queue, ahead_red=False))
+    )
+
+
 class MergesWhileItHoldsNext(NextGrant):
     schedule = _breaks(
         Asks.MERGE,
@@ -471,6 +510,7 @@ class MergesWhileItHoldsNext(NextGrant):
         KeepsARunWhoseTipMasterMovedOff,
         StartsARunPastTheJobCap,
         KeepsARunStackedOnARedBatch,
+        KeepsARunWhileTheHolderPublishesRed,
         MergesWhileItHoldsNext,
     ],
 )
@@ -480,7 +520,11 @@ def test_the_machine_fails_a_rule_that_breaks_an_invariant(machine):
 
 
 def test_the_generated_queues_reach_every_event():
-    """Non-vacuity: a generator that never started a run would pass every invariant."""
+    """Non-vacuity: a generator that never started a run would pass every invariant.
+
+    The two drops are pinned below instead: each is reached in only a few of the generated
+    runs, so a change to the generator can stop drawing them.
+    """
     seen: set[str] = set()
 
     class Recording(NextGrant):
@@ -488,12 +532,23 @@ def test_the_generated_queues_reach_every_event():
             seen.add(event)
 
     run_state_machine_as_test(Recording, settings=STEPS)
-    assert seen == {
-        STARTED,
-        KEPT,
-        RESTACKED,
-        OVER_CAP,
-        RED_AHEAD,
-        DROPPED,
-        NEXT_BARRED,
-    }
+    assert {STARTED, KEPT, RESTACKED, OVER_CAP, RED_AHEAD, NEXT_BARRED} <= seen
+
+
+@pytest.mark.parametrize(
+    ("publishes_own", "event", "mutant"),
+    [
+        (True, DROPPED, KeepsARunStackedOnARedBatch),
+        (False, DROPPED_ON_RED, KeepsARunWhileTheHolderPublishesRed),
+    ],
+)
+def test_a_landing_drops_its_run_on_a_red_batch(publishes_own, event, mutant):
+    """A holder's batch of two goes red while a third draft's run waits on its tip."""
+    for machine, holds_on_red in ((mutant, True), (NextGrant, False)):
+        state, seen = machine(), set()
+        state.queue.record = seen.add
+        for polls in (False, True, True):
+            state.a_draft_arrives(polls=polls)
+        state.the_holders_run_ends_red(publishes_own=publishes_own)
+        assert bool(state.queue.held_on_red) is holds_on_red
+    assert event in seen

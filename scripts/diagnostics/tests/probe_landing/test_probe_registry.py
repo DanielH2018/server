@@ -64,6 +64,13 @@ def test_registry_completeness_guard_rejects_an_unregistered_stub():
         stub.assert_complete(EXPECTED_MODULES)
 
 
+@pytest.mark.parametrize("argv", [[], ["--lst"]])
+def test_no_subcommand_or_a_mistyped_flag_is_a_usage_error(argv):
+    with pytest.raises(SystemExit) as refused:
+        probe.main(argv)
+    assert refused.value.code == 64
+
+
 def test_list_flag_prints_every_subcommand_with_a_description(capsys):
     assert probe.main(["--list"]) == 0
     out = capsys.readouterr().out

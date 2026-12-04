@@ -14,5 +14,5 @@ ExecStartPre=+/usr/bin/systemd-tmpfiles --create /usr/lib/tmpfiles.d/homelab-art
 RuntimeDirectory=homelab-sync-artifacts
 RuntimeDirectoryMode=0700
 ExecStart=/usr/lib/homelab/sync-artifacts
-# The cron's `| logger -t sync-artifacts`, which journalctl -t and Loki read.
+# The tag journalctl -t and Loki read.
 SyslogIdentifier=sync-artifacts

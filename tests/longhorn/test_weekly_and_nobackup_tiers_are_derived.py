@@ -42,6 +42,7 @@ _REPLACED_WEEKLY = {
     "homelab/lidarr-config": 6,
     "homelab/livesync-data": 0,
     "homelab/seerr-config": 3,
+    "homelab/maintainerr-data": 1,
     "homelab/qui-config": 4,
 }
 

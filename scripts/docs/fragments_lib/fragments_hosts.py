@@ -16,6 +16,7 @@ from pathlib import Path as _Path
 
 from lib import yaml_fast
 from lib.estate import Estate
+from lib.json_types import as_object, as_object_list
 from lib.repo_paths import K8S_ROLES, REPO
 
 PI_TUNING = REPO / "hosts" / "components" / "pi-tuning"
@@ -206,10 +207,12 @@ def render_pi_log2ram(values: dict[str, str]) -> str:
 
 
 def _pi_log2ram() -> tuple[str, list[str]]:
-    spec = yaml_fast.safe_load((PI_TUNING / "component.yml").read_text())
+    spec = as_object(
+        yaml_fast.safe_load((PI_TUNING / "component.yml").read_text()), "pi-tuning"
+    )
     values = dict(
-        edit["line"].split("=", 1)
-        for edit in spec["lines"]
+        str(edit["line"]).split("=", 1)
+        for edit in as_object_list(spec["lines"], "pi-tuning lines")
         if edit["path"] == "/etc/log2ram.conf"
     )
     return render_pi_log2ram(values), [_rel(PI_TUNING / "component.yml")]

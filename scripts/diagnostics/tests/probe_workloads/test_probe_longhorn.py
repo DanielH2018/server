@@ -149,19 +149,34 @@ def test_parse_longhorn_listing_ignores_unrelated_and_malformed_lines():
 def test_format_longhorn_summary_fails_when_a_volume_has_no_data_blocks():
     """Metadata without blocks is the silent-corruption case worth exiting non-zero on."""
     vols = {"pvc-empty": {"blocks": 0, "block_bytes": 0, "cfgs": 3}}
-    text, code = b2_api.format_longhorn_summary(vols)
+    text, code = b2_api.format_longhorn_summary(vols, {})
     assert code == 1
     assert "NO DATA BLOCKS" in text and "pvc-empty" in text
 
 
 def test_format_longhorn_summary_passes_when_every_volume_has_blocks():
-    text, code = b2_api.format_longhorn_summary(b2_api.parse_longhorn_listing(LSF))
+    text, code = b2_api.format_longhorn_summary(b2_api.parse_longhorn_listing(LSF), {})
     assert code == 0
     assert "pvc-authelia" in text and "NO DATA BLOCKS" not in text
 
 
+def test_format_longhorn_summary_ignores_an_empty_volume_that_backs_up_off_b2():
+    """A volume moved to the R2 tier leaves its B2 volume.cfg behind with no blocks."""
+    vols = {"pvc-moved": {"blocks": 0, "block_bytes": 0, "cfgs": 1}}
+    text, code = b2_api.format_longhorn_summary(vols, {"pvc-moved": "r2"})
+    assert code == 0
+    assert "NO DATA BLOCKS" not in text and "pvc-moved (target r2)" in text
+
+
+@pytest.mark.parametrize("target", ["default", ""])
+def test_format_longhorn_summary_still_fails_an_empty_volume_on_b2_or_no_target(target):
+    vols = {"pvc-empty": {"blocks": 0, "block_bytes": 0, "cfgs": 1}}
+    text, code = b2_api.format_longhorn_summary(vols, {"pvc-empty": target})
+    assert code == 1 and "NO DATA BLOCKS for: pvc-empty" in text
+
+
 def test_format_longhorn_summary_treats_no_objects_as_failure():
-    text, code = b2_api.format_longhorn_summary({})
+    text, code = b2_api.format_longhorn_summary({}, {})
     assert code == 1 and "no Longhorn backup objects" in text
 
 

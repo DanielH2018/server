@@ -41,6 +41,7 @@ through `gh api`. At a 180s interval that is 40 calls an hour.
 import json
 import sys
 from collections.abc import Callable
+from enum import StrEnum
 from subprocess import CompletedProcess
 
 from deploy_tools import forge_state
@@ -49,11 +50,19 @@ from diagnostics.probe_lib.promote_state import LIVE_PROMOTE_READS
 from lib.cli_help import ArgumentParser, refuse_help_under_describe
 from lib.exit_codes import FAILED, OK
 from lib.gh import gh
+from lib.wait_reading import Reading
 
 from lib import host_modules
 from ci_verdict import WorkflowRun, ci_state
 
-TERMINAL = {"clear": OK, "gh-unauthenticated": FAILED}
+
+class State(StrEnum):
+    BLOCKED = "blocked"
+    CLEAR = "clear"
+    GH_UNAUTHENTICATED = "gh-unauthenticated"
+
+
+TERMINAL: dict[State, int] = {State.CLEAR: OK, State.GH_UNAUTHENTICATED: FAILED}
 GH_AUTH_REQUIRED = 4
 INTERVAL_S = 180
 READ_TIMEOUT_S = 20
@@ -93,7 +102,7 @@ def _master_ci_run(
 def read(
     deploy_hold: Callable[[], str | None] = LIVE_PROMOTE_READS.deploy_hold,
     master_ci_run: Callable[[], WorkflowRun | None] = _master_ci_run,
-) -> dict:
+) -> Reading[State]:
     """The landing's state now, as cc-wait's state and detail.
 
     Args:
@@ -103,10 +112,9 @@ def read(
     try:
         run = master_ci_run()
     except NoGhLogin as exc:
-        return {
-            "state": "gh-unauthenticated",
-            "detail": " ".join(str(exc).split())[:DETAIL_MAX],
-        }
+        return Reading(
+            State.GH_UNAUTHENTICATED, " ".join(str(exc).split())[:DETAIL_MAX]
+        )
     hold = deploy_hold()
     ci = {
         "state": ci_state(run),
@@ -115,16 +123,19 @@ def read(
     }
     found = blockers({"promote": {"deploy_hold": hold}, "ci": ci})
     if found:
-        return {"state": "blocked", "detail": " | ".join(found)[:DETAIL_MAX]}
+        return Reading(State.BLOCKED, " | ".join(found)[:DETAIL_MAX])
     detail = f"DEPLOY_HOLD {hold or 'none'}; master CI {ci['state']} {ci['sha']}"
-    return {"state": "clear", "detail": detail.strip()}
+    return Reading(State.CLEAR, detail.strip())
 
 
 def describe() -> dict:
     return {"terminal": TERMINAL, "interval_s": INTERVAL_S}
 
 
-def main(argv: list[str] | None = None, read_state: Callable[[], dict] = read) -> int:
+def main(
+    argv: list[str] | None = None,
+    read_state: Callable[[], Reading[State]] = read,
+) -> int:
     parser = ArgumentParser(
         prog="landing_clear.py", description=(__doc__ or "").partition("\n")[0]
     )
@@ -135,7 +146,7 @@ def main(argv: list[str] | None = None, read_state: Callable[[], dict] = read) -
         print(json.dumps(describe()))
         return 0
     try:
-        print(json.dumps(read_state()))
+        print(read_state().to_json())
     except Exception as exc:
         print(f"landing_clear: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 1

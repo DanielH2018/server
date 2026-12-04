@@ -371,13 +371,16 @@ _RULE_CONTAINERS = {
     "cloudflare-ddns": ("cloudflare-ddns", "deployment-direct.yaml.j2"),
     "home-assistant": ("home-assistant", "deployment.yaml.j2"),
     "soularr": ("slskd", "deployment.yaml.j2"),
+    "configarr": ("configarr", "cronjob.yaml.j2"),
 }
 
 
 def _declared_containers(role: str, template: str) -> set[str]:
     names = set()
     for doc in yaml_fast.safe_load_all(render_role_template(role, template)):
-        pod = ((doc or {}).get("spec") or {}).get("template", {}).get("spec") or {}
+        spec = (doc or {}).get("spec") or {}
+        spec = spec.get("jobTemplate", {}).get("spec") or spec
+        pod = spec.get("template", {}).get("spec") or {}
         names |= {c["name"] for c in pod.get("containers", [])}
     return names
 

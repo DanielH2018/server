@@ -33,6 +33,7 @@ from pathlib import Path as _Path
 
 import yaml
 from lib import yaml_fast
+from lib.json_types import as_object, text_or
 from lib.cli_help import ArgumentParser
 from lib.exit_codes import FAILED, OK
 from lib.k8s_conditions import (
@@ -44,7 +45,7 @@ from lib.k8s_conditions import (
 from lib.repo_paths import K8S_ROLES
 from renderer.homelab_render import secret_keys
 from renderer.renderer_lib.bundle import flux_files, kustomization_text
-from renderer.renderer_lib.cluster import render_tag
+from renderer.renderer_lib.cluster import flux_job_image, render_tag
 from renderer.renderer_lib.placeholders import placeholder_vars
 from renderer.renderer_lib.prune_label import PRUNE_DISABLED, PRUNE_LABEL, label
 
@@ -75,11 +76,6 @@ VERIFICATION_WORDS = re.compile(r"verif|signature|cosign", re.IGNORECASE)
 
 
 # --- Building the bundles -------------------------------------------------------------
-
-
-def drill_image() -> str:
-    """The image every fixture Deployment runs: the flux role's `flux_job_image` pin."""
-    return yaml_fast.safe_load(FLUX_DEFAULTS.read_text())["flux_job_image"]
 
 
 def strip_marker(text: str) -> str:
@@ -146,9 +142,15 @@ def bundle(
 
 def rendered_policy(files: Mapping[str, str], tag: str) -> str:
     """The `deletionPolicy` the bundle's Kustomization for `tag` declares, or `default`."""
-    docs = yaml_fast.safe_load_all(files[f"flux/{tag}.yaml"])
-    spec = next(d for d in docs if d["metadata"]["name"] == tag)["spec"]
-    return spec.get("deletionPolicy", "default")
+    docs = (
+        as_object(d, f"flux/{tag}.yaml")
+        for d in yaml_fast.safe_load_all(files[f"flux/{tag}.yaml"])
+    )
+    kustomization = next(
+        d for d in docs if as_object(d["metadata"], "metadata")["name"] == tag
+    )
+    spec = as_object(kustomization["spec"], f"Kustomization {tag} spec")
+    return text_or(spec.get("deletionPolicy"), "default")
 
 
 def marker_configmap(name: str) -> dict[str, str]:
@@ -182,7 +184,10 @@ def _render_flux(overrides: Mapping[str, str]) -> tuple[list[dict], list[dict]]:
     rendered = render_tag("flux", {**placeholder_vars(secret_keys()), **overrides})
     sync = yaml_fast.safe_load_all(rendered.deferred["sync.yaml"])
     secret = yaml_fast.safe_load_all(rendered.files["secret.yaml"])
-    return [d for d in sync if d], [d for d in secret if d]
+    return (
+        [as_object(d, "flux sync document") for d in sync if d],
+        [as_object(d, "flux secret document") for d in secret if d],
+    )
 
 
 def break_glass_documents(registry: str, repo: str, pubkey: str) -> tuple[dict, dict]:
@@ -225,7 +230,7 @@ def _write_all(root: Path, files: Mapping[str, str]) -> None:
 
 def build(out: Path, registry: str, pubkey: str, red_pubkey: str) -> None:
     """Write `rev1/`, `rev2/`, `bg/`, `bg-red/`, `hand/` and `expect.json` under `out`."""
-    image = drill_image()
+    image = flux_job_image()
     rev1 = bundle(TAGS, image, keep_pvcs=True)
     rev2 = bundle((KEEP,), image, keep_pvcs=False)
     green = bundle((KEEP,), image, keep_pvcs=False, extra=marker_configmap(BG_MARKER))

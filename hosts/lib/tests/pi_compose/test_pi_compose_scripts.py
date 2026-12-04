@@ -43,15 +43,17 @@ def test_adopt_removes_a_same_name_container_from_another_project(pi):
 
     assert result.returncode == 0, result.stderr
     assert removals(pi) == ["rm -f alloy"]
-    assert pi.logger == ["-t compose-adopt removing alloy, started by project alloy"]
+    assert result.stderr.splitlines() == ["removing alloy, started by project alloy"]
 
 
 def test_adopt_leaves_a_container_already_in_homelab_alone(pi):
     pi.containers = {"alloy": "homelab"}
 
-    assert pi.adopt().returncode == 0
+    result = pi.adopt()
+
+    assert result.returncode == 0
     assert removals(pi) == []
-    assert pi.logger == []
+    assert result.stderr == ""
 
 
 def test_adopt_never_touches_a_name_the_project_does_not_declare(pi):
@@ -64,9 +66,11 @@ def test_adopt_never_touches_a_name_the_project_does_not_declare(pi):
 def test_adopt_removes_a_same_name_container_that_carries_no_project_label(pi):
     pi.containers = {"alloy": ""}
 
-    assert pi.adopt().returncode == 0
+    result = pi.adopt()
+
+    assert result.returncode == 0
     assert removals(pi) == ["rm -f alloy"]
-    assert pi.logger == ["-t compose-adopt removing alloy, started by project none"]
+    assert result.stderr.splitlines() == ["removing alloy, started by project none"]
 
 
 def test_adopt_runs_config_only_as_services_and_the_check_flags_a_bare_config(

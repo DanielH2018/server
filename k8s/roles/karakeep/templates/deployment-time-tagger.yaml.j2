@@ -28,10 +28,7 @@ spec:
         # because liveness needs a successful run.
         - name: wait-for-karakeep
           image: {{ karakeep_k8s_tagger_image }}
-          # Built in-cluster, so `Always` rather than the `IfNotPresent` an unchanged content tag
-          # would otherwise take from the node's cache — see the
-          # `built-images-pull-always` row of tests/k8s/rendered_properties/_workload_property_rows.py.
-          imagePullPolicy: Always
+          imagePullPolicy: IfNotPresent
           command:
             - python3
             - -c
@@ -49,7 +46,7 @@ spec:
       containers:
         - name: time-tagger
           image: {{ karakeep_k8s_tagger_image }}
-          imagePullPolicy: Always
+          imagePullPolicy: IfNotPresent
           # Runtime deps are version-pinned rather than floating so a container start does not
           # silently re-resolve them to whatever is newest on PyPI — the same silent drift the
           # base-image digest pin closes, one layer down. Renovate tracks each pin via a custom

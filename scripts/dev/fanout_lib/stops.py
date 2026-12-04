@@ -15,8 +15,9 @@ from pathlib import Path
 
 
 from dev.fanout_lib.review.api import RECORD_NAME, SAVED_FORMAT
+from dev.fanout_lib.batch_state import BatchState
 
-STOPPED = ("needs-input", "failed")
+STOPPED = (BatchState.NEEDS_INPUT, BatchState.FAILED)
 # The blocker line as the summary prints it.
 LINE_CHARS = 120
 

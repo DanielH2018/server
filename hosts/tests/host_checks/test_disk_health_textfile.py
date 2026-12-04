@@ -4,8 +4,8 @@ ADR-0026 records the decision: the producer metric
 contract's three `homelab_check_*` series, an atomic 0644 write and a boot-grace run that writes
 nothing. PR 5 removed the Kuma push, so the library stub records any `kuma_push` call and every
 case asserts there is none. The real template is rendered and run under bash. Its check library
-and its env file are repointed at stubs, and `df`, `curl`,
-`logger` and `date` are stubbed on PATH, so neither the runner's uptime, its disk nor its clock
+and its env file are repointed at stubs, and `df`, `curl`
+and `date` are stubbed on PATH, so neither the runner's uptime, its disk nor its clock
 decides a case. The assertions read the file the run leaves in `TEXTFILE_DIR`.
 """
 
@@ -59,7 +59,6 @@ def _run(tmp_path, used_pct=40, boot_grace=False, textfile_dir=None):
         df=_df(used_pct),
         curl="exit 0\n",
         date=f"echo {EPOCH}\n",
-        logger=f'echo "$@" >> "{tmp_path / "logged"}"\n',
     )
     env = {
         "TEXTFILE_DIR": str(textfile_dir),
@@ -67,7 +66,8 @@ def _run(tmp_path, used_pct=40, boot_grace=False, textfile_dir=None):
         "BOOT_GRACE": "1" if boot_grace else "0",
         "PATH": "/usr/bin:/bin",
     }
-    run(["bash", str(script)], env=env, stub_bin=stubs, check=True)
+    result = run(["bash", str(script)], env=env, stub_bin=stubs, check=True)
+    (tmp_path / "logged").write_text(result.stderr)
     pushes = [tuple(p.split("\n")[:2]) for p in pushed.read_text().split(SEP) if p]
     return textfile_dir, pushes
 

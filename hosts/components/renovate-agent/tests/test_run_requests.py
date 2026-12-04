@@ -196,7 +196,7 @@ def test_the_next_nomination_lands_after_one_that_ends_well(tmp_path, verdict):
 @pytest.mark.parametrize(
     "verdict, result",
     [
-        ("VERDICT: failed (PR #71, health gate red)", "exit-code"),
+        ("VERDICT: unhealthy (PR #71, health gate red)", "exit-code"),
         (
             "VERDICT: refused (PR #71 is merged, and this landing graded nothing)",
             "exit-code",

@@ -13,6 +13,7 @@ from dev.fanout_lib.launch_gates import MAX_LANDINGS_IN_FLIGHT
 from dev.findings_lib.issue_model import Issue, IssueState
 from dev.fanout_lib.manifest import Batch, Manifest, save
 from dev.fanout_lib.place import main as place_main
+from lib.wait_reading import Reading
 from _fanout_fakes import HOST_KEY, fake_tools, ok
 
 GIB = 1024**3
@@ -62,49 +63,47 @@ def _server_at_its_cap(root):
 
 def test_roomy_hosts_with_no_live_batches_is_room(tmp_path):
     reading = headroom_probe.read(_tools(ROOMY, ROOMY), 1, None, tmp_path)
-    assert reading["state"] == "room"
-    assert "would place on" in reading["detail"]
+    assert reading.state == headroom_probe.State.ROOM
+    assert "would place on" in reading.detail
 
 
 def test_no_memory_headroom_on_either_host_is_full(tmp_path):
     reading = headroom_probe.read(_tools(TIGHT, TIGHT), 1, None, tmp_path)
-    assert reading["state"] == "full"
-    assert reading["detail"].startswith("no headroom for batch 1")
+    assert reading.state == headroom_probe.State.FULL
+    assert reading.detail.startswith("no headroom for batch 1")
 
 
 def test_the_roomiest_host_at_its_batch_cap_falls_back_to_the_next_host(tmp_path):
     """The wait ends `room` on the host launch will use, not on one launch then refuses."""
     _box_at_its_cap(tmp_path)
     reading = headroom_probe.read(_tools(ROOMY, SMALLER), 1, None, tmp_path)
-    assert reading == {
-        "state": "room",
-        "detail": "1 batch(es) would place on daniel-server",
-    }
+    assert reading == Reading(
+        headroom_probe.State.ROOM, "1 batch(es) would place on daniel-server"
+    )
 
 
 def test_every_host_with_memory_at_its_batch_cap_is_full(tmp_path):
     _box_at_its_cap(tmp_path)
     _server_at_its_cap(tmp_path)
     reading = headroom_probe.read(_tools(ROOMY, SMALLER), 1, None, tmp_path)
-    assert reading["state"] == "full"
-    assert "daniel-box already holds 6 live batch(es)" in reading["detail"]
-    assert "daniel-server already holds 6 live batch(es)" in reading["detail"]
+    assert reading.state == headroom_probe.State.FULL
+    assert "daniel-box already holds 6 live batch(es)" in reading.detail
+    assert "daniel-server already holds 6 live batch(es)" in reading.detail
 
 
 def test_a_launch_pinned_to_the_host_with_a_free_slot_is_room(tmp_path):
     _box_at_its_cap(tmp_path)
     reading = headroom_probe.read(_tools(ROOMY, SMALLER), 1, "daniel-server", tmp_path)
-    assert reading == {
-        "state": "room",
-        "detail": "1 batch(es) would place on daniel-server",
-    }
+    assert reading == Reading(
+        headroom_probe.State.ROOM, "1 batch(es) would place on daniel-server"
+    )
 
 
 def test_no_host_signing_verifiably_ends_the_wait_no_signing_host(tmp_path):
     tools = _tools(ROOMY, ROOMY, signing_keys=frozenset())
     reading = headroom_probe.read(tools, 1, None, tmp_path)
-    assert reading["state"] == "no-signing-host"
-    assert "signs commits GitHub verifies" in reading["detail"]
+    assert reading.state == headroom_probe.State.NO_SIGNING_HOST
+    assert "signs commits GitHub verifies" in reading.detail
 
 
 def test_no_readable_host_is_a_failed_read_not_full(tmp_path):
@@ -131,7 +130,7 @@ def test_the_wait_agrees_with_what_launch_does(
         _box_at_its_cap(tmp_path)
     if "server" in at_cap:
         _server_at_its_cap(tmp_path)
-    assert headroom_probe.read(_tools(box, server), 1, None, tmp_path)["state"] == state
+    assert headroom_probe.read(_tools(box, server), 1, None, tmp_path).state == state
     argv = ["launch", "--batch", "1", "--manifest-root", str(tmp_path)]
     assert place_main(argv, _tools(box, server)) == launch_exit
 
@@ -158,28 +157,27 @@ def test_a_wait_right_after_a_launch_fills_the_last_slot_reads_full(tmp_path):
         )[0]
 
     before = headroom_probe.read(tools(), 1, "daniel-box", tmp_path)
-    assert before == {
-        "state": "room",
-        "detail": "1 batch(es) would place on daniel-box",
-    }
+    assert before == Reading(
+        headroom_probe.State.ROOM, "1 batch(es) would place on daniel-box"
+    )
     root = ["--manifest-root", str(tmp_path)]
     assert place_main(["launch", "--batch", "1", *root], tools()) == 0
 
     after = headroom_probe.read(tools(), 1, "daniel-box", tmp_path)
-    assert after["state"] == "full"
-    assert "daniel-box already holds 6 live batch(es) (1 in run" in after["detail"]
+    assert after.state == headroom_probe.State.FULL
+    assert "daniel-box already holds 6 live batch(es) (1 in run" in after.detail
     assert place_main(["launch", "--batch", "2", *root], tools()) == 3
 
 
 def test_a_wait_reads_full_while_a_launch_holds_the_lock(tmp_path):
     with launch_lock.held(tmp_path, lambda: "20260101T000010Z"):
         during = headroom_probe.read(_tools(ROOMY, ROOMY), 1, None, tmp_path)
-    assert during == {
-        "state": "full",
-        "detail": f"launch lock held by pid {os.getpid()} (run 20260101T000010Z)",
-    }
+    assert during == Reading(
+        headroom_probe.State.FULL,
+        f"launch lock held by pid {os.getpid()} (run 20260101T000010Z)",
+    )
     after = headroom_probe.read(_tools(ROOMY, ROOMY), 1, None, tmp_path)
-    assert after["state"] == "room"
+    assert after.state == headroom_probe.State.ROOM
 
 
 def test_a_deep_landing_queue_reads_full_until_it_drains(tmp_path):
@@ -187,12 +185,12 @@ def test_a_deep_landing_queue_reads_full_until_it_drains(tmp_path):
     deep = headroom_probe.read(
         _tools(ROOMY, ROOMY, landings=MAX_LANDINGS_IN_FLIGHT + 1), 1, None, tmp_path
     )
-    assert deep["state"] == "full"
-    assert f"{MAX_LANDINGS_IN_FLIGHT + 1} landings are in flight" in deep["detail"]
+    assert deep.state == headroom_probe.State.FULL
+    assert f"{MAX_LANDINGS_IN_FLIGHT + 1} landings are in flight" in deep.detail
     drained = headroom_probe.read(
         _tools(ROOMY, ROOMY, landings=MAX_LANDINGS_IN_FLIGHT), 1, None, tmp_path
     )
-    assert drained["state"] == "room"
+    assert drained.state == headroom_probe.State.ROOM
 
 
 def test_cc_wait_reads_afresh_for_every_wait(capsys):
@@ -209,4 +207,4 @@ def test_the_declared_states_keep_cc_wait_s_contract():
     codes = set(headroom_probe.TERMINAL.values())
     assert not {2, 75} & codes
     assert any(code != 0 for code in codes)
-    assert "full" not in headroom_probe.TERMINAL
+    assert headroom_probe.State.FULL not in headroom_probe.TERMINAL

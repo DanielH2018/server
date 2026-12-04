@@ -19,6 +19,7 @@ import os
 import shutil
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 from collections.abc import Callable, Iterable, Generator, Sequence
@@ -32,7 +33,7 @@ from pathlib import Path as _Path
 from deploy_tools.chained_timeout import VERIFY_CAP_S
 from deploy_tools import await_ci
 from deploy_tools.land_lib import land_flux, land_tags, land_tested_base
-from deploy_tools.land_lib import detach, fresh, own_checkout, verdict_log
+from deploy_tools.land_lib import detach, fresh, handoff, own_checkout, verdict_log
 from deploy_tools.land_lib.health_gate import GateResult, gate as health_gate
 from deploy_tools.promote_lib import reboot_window
 from lib.exit_codes import CI_DISARMED
@@ -41,6 +42,7 @@ from deploy_tools.land_lib.land_tags import Derivation
 from lib.gh import gh, gh_json
 from lib.json_types import JsonValue
 from lib.git import git
+from lib import syslog_socket
 
 # scripts/deploy_tools -- where land.py and the imported helpers live.
 HERE = _Path(__file__).resolve().parents[1]
@@ -191,6 +193,43 @@ def ci_passed(sha: str) -> bool | None:
     return verdict is await_ci.CIVerdict.PASS
 
 
+def spawn_host_tests(
+    pr: str,
+    head: str,
+    primary: Path,
+    popen: Callable[..., object] = subprocess.Popen,
+) -> None:
+    """Start `host_tests` for `pr` at `head` in a user scope; a failed start is ignored.
+
+    The scope moves the run into the user manager's cgroup, so a lander unit that stops when
+    its landing ends does not kill the run with it. A lander unit sets no XDG_RUNTIME_DIR,
+    which `systemd-run --user` reads to find the user bus; the landing users linger.
+    """
+    env = {**os.environ}
+    env.setdefault("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
+    with contextlib.suppress(OSError):
+        popen(
+            [
+                "systemd-run",
+                "--user",
+                "--scope",
+                "--quiet",
+                "--collect",
+                sys.executable,
+                "-m",
+                "deploy_tools.land_lib.host_tests",
+                pr,
+                head,
+                str(primary),
+            ],
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+
+
 def in_reboot_window() -> bool:
     """Whether now is inside the weekly reboot's no-promotion window."""
     schedule = reboot_window.read_schedule(REPO)
@@ -198,13 +237,12 @@ def in_reboot_window() -> bool:
 
 
 def syslog(line: str) -> None:
-    """One logfmt line into syslog, which Alloy ships to Loki for the Landings board."""
-    subprocess.run(
-        ["logger", "-t", "landing-annotation", line],
-        check=True,
-        capture_output=True,
-        timeout=10,
-    )
+    """One logfmt line into syslog, which Alloy ships to Loki for the Landings board.
+
+    Sent from this process by `lib.syslog_socket.send`, so the line stays in
+    `journalctl -u claude-land@<n>`. Raises OSError when the socket refuses the line.
+    """
+    syslog_socket.send("landing-annotation", line)
 
 
 def systemctl(*args: str, timeout: float) -> subprocess.CompletedProcess[str]:
@@ -312,6 +350,8 @@ class Tools:
     systemctl: Callable[..., subprocess.CompletedProcess[str]] = systemctl
     # Its other boundary: follows the unit's journal, so its phase lines reach the handoff's log.
     follow_journal: Callable[[str, float], subprocess.Popen[str]] = follow_journal
+    # Where the unit writes its `<unit>/<pr>.verdict`.
+    unit_state_root: Path = handoff.STATE_ROOT
     hostname: Callable[[], str] = socket.gethostname
     logger: Callable[[str], None] = syslog
     # Appends `(pr, rc, line, cause)` to the per-user record `probe.py landing-verdicts` reads.
@@ -328,6 +368,8 @@ class Tools:
     # Whether now is inside the weekly reboot's no-promotion window.
     in_reboot_window: Callable[[], bool] = in_reboot_window
     wait_for_hosts: Callable[..., None] | None = None
+    # Starts a draft's detached host test run, from `(pr, head, primary)`.
+    host_tests: Callable[[str, str, Path], None] = spawn_host_tests
 
 
 @dataclass(frozen=True)

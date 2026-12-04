@@ -44,8 +44,8 @@ See repo-root `CLAUDE.md` for shared conventions.
 
 ## Editing
 
-- Manifests: `templates/`. The Service renders from `k8s/templates/service-default.yaml.j2`;
-  the IngressRoute is the role's own.
+- Manifests: `templates/`. The Service renders from `k8s/templates/service-default.yaml.j2`,
+  and the IngressRoute from `k8s/templates/ingressroute-default.yaml.j2`.
 - Karma's config: `templates/config/karma.yaml.j2`, embedded in `templates/configmap.yaml.j2`.
   The renderer's restart annotation rolls the pod on a change.
 - Image pin, Renovate stance, resources, uid and severities: `defaults/main.yml`.

@@ -13,6 +13,10 @@ from functools import cache
 
 import pytest
 from _config_rows import CONFIG_ROWS
+from _host_logging_rows import (
+    HOST_PYTHON_LOGS_TO_ITS_UNITS_STREAM,
+    HOST_SCRIPTS_LOG_TO_THEIR_UNITS_STREAM,
+)
 from _shimmed_path_row import PREPENDED_PATHS, RESET_PATHS, SHIMMED_PATHS
 from _test_script_bodies_row import TEST_SCRIPT_BODIES
 from _component_contract_row import COMPONENT_TIMERS_CARRY_A_CONTRACT
@@ -25,6 +29,7 @@ from _kuma_push_row import AFFECTED_TABLE, NOTHING_SHIPPED_PUSHES_TO_UPTIME_KUMA
 from _prek_files_paths_row import PREK_FILES_PATHS_RESOLVE
 from _role_python_paths_row import ROLE_FILES_CITE_REAL_PYTHON_PATHS
 from _unit_kubeconfig_row import UNITS_REACHING_THE_CLUSTER_SET_KUBECONFIG
+from _vocabulary_row import VOCABULARY_COPIES_IMPORT_THEIR_OWNER
 from _read_only_skill_writes_row import READ_ONLY_REVIEW_SKILLS_WRITE_NO_TRACKED_FILE
 from _review_ledger_glob_row import REVIEW_SKILLS_LIST_LEDGERS_FROM_ANY_USERS_STORE
 from _archived_plan_citations_row import SHIPPED_FILES_CITE_NO_TARGET_ARCHITECTURE_STUB
@@ -90,6 +95,8 @@ def _missing_macro_offence(subject: Subject) -> list[str]:
 
 # `.items()` anywhere on a line, unless that line also sorts.
 UNSORTED_ITEMS = re.compile(r"\.items\(\)(?![^\n]*\bsort\b)")
+
+# A `logger` call outside a comment line: the word, then a flag or a here-string.
 
 STANDING_SLUG = "review-standing-decisions"
 # The surfaces a review primes from; each must name the slug the memory store holds.
@@ -337,6 +344,7 @@ ROWS = (
     ),
 )
 
+ROWS += (HOST_SCRIPTS_LOG_TO_THEIR_UNITS_STREAM, HOST_PYTHON_LOGS_TO_ITS_UNITS_STREAM)
 ROWS += CONFIG_ROWS
 ROWS += (
     SHIMMED_PATHS,
@@ -351,6 +359,7 @@ ROWS += (
     PREK_FILES_PATHS_RESOLVE,
     ROLE_FILES_CITE_REAL_PYTHON_PATHS,
     UNITS_REACHING_THE_CLUSTER_SET_KUBECONFIG,
+    VOCABULARY_COPIES_IMPORT_THEIR_OWNER,
     REVIEW_SKILLS_LIST_LEDGERS_FROM_ANY_USERS_STORE,
     READ_ONLY_REVIEW_SKILLS_WRITE_NO_TRACKED_FILE,
     COMMENTS_CITE_NO_TICKET,

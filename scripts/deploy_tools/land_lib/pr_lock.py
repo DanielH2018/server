@@ -27,7 +27,8 @@ another `land.sh` for its own PR, from a fresh checkout (`fresh.py`), names the 
 `HELD_ENV`, and that child takes no lock of its own. When the parent holds the lock over ssh,
 the child inherits the session's stdin pipe, named in `fresh.PR_LOCK_FD_ENV`, and adopts the
 lock (`_adopted`). The parent goes on writing the heartbeat and keeps its record. The child
-reads whether the session ended before its merge, and takes the lock again itself.
+reads whether the session ended before its merge, and takes the lock again itself. A detached
+parent names its log in `fresh.PR_LOCK_LOG_ENV`, so the child's new record names it too.
 
 The lock is not a safety gate. A landing that cannot reach `TURN_HOST` or open the file goes
 on without it. A lock held over ssh ends early when its ssh session does, such as when the
@@ -56,7 +57,7 @@ from pathlib import Path
 from lib.exit_codes import LAND_GAVE_UP
 
 from deploy_tools.land_lib import turn
-from deploy_tools.land_lib.fresh import PR_LOCK_FD_ENV
+from deploy_tools.land_lib.fresh import PR_LOCK_FD_ENV, PR_LOCK_LOG_ENV
 from deploy_tools.land_lib.landing import Landing
 from deploy_tools.land_lib.outcome import Cause, Verdict, say
 from deploy_tools.land_lib.serial_lock import (
@@ -81,16 +82,16 @@ def _lock(path: str) -> tuple[int | None, str]:
         lock.
 
     Raises:
-        OSError: The file can be neither opened nor created.
+        OSError: The file can be neither opened nor created, or is a link.
     """
     try:
-        fd = os.open(path, os.O_RDWR)
+        fd = os.open(path, os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK)
     except FileNotFoundError:
         try:
             fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_EXCL, 0o666)
             os.fchmod(fd, 0o666)  # the umask would keep another user's record out
         except FileExistsError:
-            fd = os.open(path, os.O_RDWR)
+            fd = os.open(path, os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
@@ -227,9 +228,10 @@ class Held:
         hostname: str,
         taken: _Taken,
         grab: Callable[[], _Taken | str],
+        log: Path | None = None,
     ) -> None:
         self._pr, self._hostname, self._grab = pr, hostname, grab
-        self._log: Path | None = None
+        self._log = log
         self._passed_on = False
         # Kept referenced: in a fork, their pipes name descriptors the fork closed, which a
         # later session may reuse, and a pipe that is collected closes its descriptor.
@@ -289,6 +291,11 @@ class Held:
             self._stop_beat = self._taken.beat()
 
         return start
+
+    @property
+    def log(self) -> Path | None:
+        """The log of the detached landing that holds the lock; None without `--detach`."""
+        return self._log
 
     def lost(self) -> bool:
         """Whether the lock has ended unasked: its ssh session ended (`turn.session_ended`)."""
@@ -470,8 +477,11 @@ def take(
         return _take_over_ssh(path, beat)
 
     if os.environ.get(HELD_ENV) == pr:
+        log = os.environ.pop(PR_LOCK_LOG_ENV, "")
         session = _inherited_session()
-        return None if session is None else Held(pr, hostname, _adopted(session), grab)
+        if session is None:
+            return None
+        return Held(pr, hostname, _adopted(session), grab, Path(log) if log else None)
     try:
         got = grab()
     except (OSError, subprocess.SubprocessError) as exc:

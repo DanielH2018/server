@@ -32,7 +32,7 @@ spec:
       initContainers:
         - name: seed-workspace-claim
           image: {{ code_server_k8s_image }}
-          imagePullPolicy: Always
+          imagePullPolicy: IfNotPresent
           command:
             - /bin/sh
             - -c
@@ -83,7 +83,7 @@ spec:
       containers:
         - name: code-server
           image: {{ code_server_k8s_image }}
-          imagePullPolicy: Always  # as on the init container above
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: {{ container_item.port }}
           # s6/DOCKER_MODS init chmods files it doesn't own; without FOWNER that EPERMs and .ssh

@@ -394,12 +394,14 @@ def test_the_ghcr_prefix_is_where_ci_images_pushes():
 def test_a_render_whose_ghcr_ref_pulls_always_writes_nothing(tmp_path):
     """The red half end to end: `check_images` refuses before any write."""
 
-    def to_ghcr(result):
+    def to_ghcr_pulling_always(result):
         (tag,) = result.tags
         files = {
-            name: text.replace("localhost:5000/nut:", "ghcr.io/danielh2018/nut:")
+            name: text.replace(
+                "localhost:5000/nut:", "ghcr.io/danielh2018/nut:"
+            ).replace("imagePullPolicy: IfNotPresent", "imagePullPolicy: Always")
             for name, text in tag.files.items()
         }
         return replace(result, tags=[replace(tag, files=files)])
 
-    _refused_writing_nothing(tmp_path, to_ghcr)
+    _refused_writing_nothing(tmp_path, to_ghcr_pulling_always)

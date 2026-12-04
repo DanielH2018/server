@@ -12,6 +12,10 @@ a record a dead holder left names a commit only until the next holder takes the 
 stacked on such a commit is never merged on: its landing keeps the run only while master's
 tip holds the tree it was stacked on (`queue_state.Keep`).
 
+A holder whose batch's run is red publishes `RED` until it publishes the commit its own run
+tests, which it may never do. The landing that holds the grant drops a run stacked on that
+batch on either record (`batch.start_ahead`), so its runners free before its turn.
+
 The grant is not a safety gate, and neither is the record. A landing that can read neither
 waits for the turn as it did before.
 """
@@ -40,10 +44,18 @@ class Tip:
     Attributes:
         sha: The commit. Master's tip holds its tree once every PR in `prs` has merged.
         prs: The PRs whose merges make that tree, in the order they merge.
+        red: Whether this is `RED`, which names no commit and no PR.
     """
 
     sha: str
     prs: tuple[str, ...]
+    red: bool = False
+
+
+# The holder's batch's run is red, and the holder tests no commit of its own yet.
+RED = Tip("", (), red=True)
+# The word the record holds in place of a commit for `RED`.
+_RED_WORD = "red"
 
 
 def publish(ln: Landing, the_line: line.Line, tip: Tip | None) -> None:
@@ -52,7 +64,12 @@ def publish(ln: Landing, the_line: line.Line, tip: Tip | None) -> None:
     A line that cannot be written is said and changes nothing else: no landing stacks on a
     record it cannot read.
     """
-    words = (tip.sha, *tip.prs) if tip else (line.NO_HEAD,)
+    if tip is None:
+        words = (line.NO_HEAD,)
+    elif tip.red:
+        words = (_RED_WORD,)
+    else:
+        words = (tip.sha, *tip.prs)
     try:
         the_line("publish", ln.opts.pr, *words)
     except (OSError, ValueError) as exc:
@@ -60,12 +77,14 @@ def publish(ln: Landing, the_line: line.Line, tip: Tip | None) -> None:
 
 
 def read(the_line: line.Line) -> Tip | None:
-    """The commit the turn's holder published, or None when it published none.
+    """The commit the turn's holder published, `RED`, or None when it published neither.
 
     Raises:
         OSError: The line cannot be read.
     """
     _, *words = the_line("tip").split() or [""]
+    if words == [_RED_WORD]:
+        return RED
     if not words or not _COMMIT.fullmatch(words[0]):
         return None
     prs = tuple(words[1:])

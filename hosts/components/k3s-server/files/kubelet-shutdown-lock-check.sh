@@ -24,7 +24,7 @@ esac
 # The packaged unit sets HOMELAB_LIB_DIR to /usr/lib/homelab, where check-lib ships it.
 # shellcheck source=/dev/null
 source "${HOMELAB_LIB_DIR:-/usr/lib/homelab}/homelab-check-lib.sh" || {
-  logger -t kubelet-shutdown-lock "homelab-check-lib.sh missing — install the host package"
+  echo "homelab-check-lib.sh missing — install the host package" >&2
   exit 1
 }
 
@@ -34,7 +34,7 @@ DEADLINE_S=900
 if ! LOCKS=$(systemd-inhibit --list --no-legend --no-pager 2>&1); then
   echo "systemd-inhibit --list failed: ${LOCKS}"
   write_check_textfile kubelet-shutdown-lock 0 "$(date +%s)" "$DEADLINE_S" \
-    || logger -t kubelet-shutdown-lock "textfile write failed"
+    || echo "textfile write failed" >&2
   exit 1
 fi
 
@@ -49,6 +49,6 @@ fi
 
 # A missing lock is the verdict, not this unit's failure.
 write_check_textfile kubelet-shutdown-lock "$SUCCESS" "$(date +%s)" "$DEADLINE_S" || {
-  logger -t kubelet-shutdown-lock "textfile write failed"
+  echo "textfile write failed" >&2
   exit 1
 }

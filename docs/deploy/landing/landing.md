@@ -96,7 +96,9 @@ Three landings still end `refused` before the merge, with nothing merged:
   landing. A landing of the PR started anywhere else is still refused, `cause=landing-live`.
   When the stale landing holds the lock over ssh, the fresh checkout's landing inherits the
   session's stdin pipe (`LAND_PR_LOCK_FD`). Before its merge, it reads whether that session
-  ended and takes the lock again, as any landing does (`pr_lock.keep`).
+  ended and takes the lock again, as any landing does (`pr_lock.keep`). Under `--detach` it
+  also inherits the log's path (`LAND_PR_LOCK_LOG`), so the record it writes then names that
+  log, and a refused landing of the PR prints the `cc-wait land <n> --log <path>` command.
 - **The landing turn, the slots and the serial lock.** The comparison runs before the
   landing asks for the turn, stands in the line or takes a slot, so the stale landing holds
   none of them and loses no place. The fresh checkout's landing takes each as any landing
@@ -446,6 +448,17 @@ jobs. Every landing that merges its PR directly takes the turn.
   with batches. To see who holds the grant, read
   `/run/lock/homelab-land-line/tip.<uid>` and `/proc/locks` on daniel-box; the deploy UI
   does not show it ([#10743](https://github.com/DanielH2018/server/issues/10743)).
+- A draft that waits in line on daniel-box starts one detached run of its affected tests
+  there, on the merge of its head onto master (`land_lib/host_tests.py`). At most 2 such
+  runs hold a slot at once, and a run that finds both held is skipped. The run gates
+  nothing. Its false-red rate is unmeasured, and ADR-0032 names four ways a host verdict
+  can differ from the hosted one. Each run appends to
+  `~/.local/state/homelab/host-test-verdicts.jsonl` beside `landing-verdicts.jsonl`. It
+  writes the host's verdict and the failed node ids as soon as its tests end. It writes a
+  second line with the head's hosted verdict once CI gives one. The run is a transient
+  `systemd-run --user --scope`, so a lander unit that stops when its landing ends leaves it
+  running. Its scope sits under `user@<uid>.service`, which `systemctl --user list-units
+  'run-*.scope'` lists.
 - A holder tells a draft in the line that it conflicts with master. A draft that GitHub
   reads as `CONFLICTING`, or that does not stack and then does not merge onto master by
   itself on a throwaway branch, gets `conflict` in its place (`batch._stack`). Its landing
@@ -630,7 +643,8 @@ makes every landing need `LAND_APPROVER`'s approval of the head, whatever paths 
 The lander in `renovate-agent` sets both after its own floor check, which exempts digest-only image
 bumps that a path list would refuse. With any of these but `LAND_APPROVER` set, every merge path is pinned to the head SHA the checks read. A push after the checks fails
 the landing, and a re-run checks the new head. `--verdict-file <path>` writes `PENDING`, then
-the landing's one result line, for a unit to hand on to the agent that started it. A landing
+the landing's result line and a `cause=` line, for a unit to hand on to the agent that started
+it (`land_lib/outcome.py:VerdictFile`). A landing
 that sets neither setting is unchanged, and `--any-author` lifts neither.
 `homelab-claude-land@<n>.service` (the `claude-code` component's template, shipped in daniel-box's
 host package) sets all four for the `claude` agent user's PRs, and a polkit rule lets that user
@@ -1287,7 +1301,7 @@ deployed it a minute later (issue #1544).
 
 ## The annotation, and the Landings board
 
-Every run writes one logfmt line to syslog on exit (`logger -t landing-annotation`): the PR, the
+Every run sends one logfmt line to syslog on exit, under the `landing-annotation` tag: the PR, the
 merge SHA, the verdict, and seconds spent in each phase — `wait_merge`, `wait_ci`, `deploy`,
 `total`. `deploy` runs from master CI's answer to the end of the promotion wait. Three more
 fields measure the queueing before the merge. `turn_wait` is the seconds the landing spent
@@ -1302,8 +1316,8 @@ wait. A landing that ends before its merge, such as `merge-conflict` or `pr-ci-r
 records the waits it made. `batch` counts the PRs that one run tested for a landing that took
 the turn with a draft, its own included, so `1` means nobody stood in the line behind it.
 `turn_wait` and `batch` are empty for a landing that never reached them; `serial_wait` and
-`yield_wait` read `0`. The board's *Queueing over the range* panel sums `turn_wait` and
-`serial_wait`.
+`yield_wait` read `0`. The board's *Queueing over the range* panel sums `turn_wait`,
+`serial_wait` and `yield_wait`, and the *Landing phases* panel plots all three.
 
 A landing that moves to a fresh checkout writes no line; the checkout's landing writes the
 only one (`fresh.LEDGER_ENV`). That landing starts from its parent's ledger. Its `wait_merge`

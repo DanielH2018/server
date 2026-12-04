@@ -5,7 +5,7 @@ import subprocess
 
 from lib import host_modules
 from ci_verdict import WorkflowRun
-from dev.ci_slot_cost import job_times
+from dev.ci_slot_cost import Job, JobTimes, job_times
 from dev.pipeline_timeline import (
     ci_by_branch,
     concurrency,
@@ -185,11 +185,13 @@ def test_first_ci_is_the_first_run_that_reached_a_verdict():
 
 
 def _job(created, started, completed):
-    return {
-        "created_at": f"2026-10-18T19:{created}Z",
-        "started_at": started and f"2026-10-18T19:{started}Z",
-        "completed_at": completed and f"2026-10-18T19:{completed}Z",
-    }
+    return Job.from_row(
+        {
+            "created_at": f"2026-10-18T19:{created}Z",
+            "started_at": started and f"2026-10-18T19:{started}Z",
+            "completed_at": completed and f"2026-10-18T19:{completed}Z",
+        }
+    )
 
 
 def test_the_queue_is_the_longest_wait_any_job_had_for_a_runner():
@@ -198,8 +200,8 @@ def test_the_queue_is_the_longest_wait_any_job_had_for_a_runner():
         _job("29:37", "35:37", "38:37"),
         _job("29:37", None, None),
     ]
-    assert job_times(jobs) == {"ci_queue_min": 6.0, "ci_wall_min": 9.0}
-    assert job_times([]) == {"ci_queue_min": None, "ci_wall_min": None}
+    assert job_times(jobs) == JobTimes(ci_queue_min=6.0, ci_wall_min=9.0)
+    assert job_times([]) == JobTimes()
 
 
 def test_a_revert_names_the_pr_it_reverted_and_a_mention_does_not():
@@ -223,7 +225,7 @@ def test_join_carries_the_ci_and_revert_fields_to_the_reverted_pr():
          "headRefName": "revert-5378", "body": "Reverts DanielH2018/server#5378"},
     ]  # fmt: skip
     ci = ci_by_branch([_run(9, "worktree-ci-images", "failure", 1)])
-    jobs = {9: {"ci_queue_min": 6.0, "ci_wall_min": 9.0}}
+    jobs = {9: JobTimes(ci_queue_min=6.0, ci_wall_min=9.0)}
     original, revert = join(prs, [], {}, {}, {}, ci, jobs)
     assert original["reverted_by"] == 5390
     assert (original["first_ci"], original["ci_queue_min"]) == ("failure", 6.0)

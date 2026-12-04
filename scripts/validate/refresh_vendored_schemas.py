@@ -7,6 +7,18 @@ manifests against, the CRD schemas it checks custom resources against, and Authe
 configuration schema that ``tests/services/authelia/test_authelia_config_schema.py`` checks the
 rendered portal config against.
 
+THE CRD SCHEMAS COME FROM THE CRDS THIS REPO APPLIES. Each is the ``openAPIV3Schema`` of one
+version of a CustomResourceDefinition in a role's vendored upstream manifest (the
+``*vendored_manifests`` pins that ``dev/vendor_manifest.py`` keeps, and flux's
+``gotk-components.yaml``), with every ``description`` dropped. So the check validates against
+the CRD the cluster serves at the repo's pinned Flux, Traefik, MetalLB, Longhorn and
+system-upgrade-controller releases, and a release bump moves the schema in the same PR once this
+script runs. A third-party catalog tracks upstream's main branch instead, ahead of some pins and
+behind others. The schemas are written open, as the CRD declares them;
+``validate_lib/k8s_schema.py:strict_schema`` closes them when they are loaded, as it does the
+core schemas. ``test_every_vendored_crd_schema_matches_its_manifest`` fails when a manifest
+moved and this script did not run.
+
 THE CORE SCHEMAS COME FROM KUBERNETES ITSELF. They are the per-group files under
 ``api/openapi-spec/v3/`` in the kubernetes/kubernetes repo, at the tag ``k3s_version`` names, so
 the check validates against the API the cluster actually runs, and a new minor needs nothing but
@@ -40,15 +52,14 @@ import urllib.request
 from collections.abc import Sequence
 from pathlib import Path
 
+from dev.vendor_manifest import pins_of, roles_in
+from lib import yaml_fast
 from lib.cli_help import answer_help
-from lib.repo_paths import SYSTEM_UPGRADE_DEFAULTS
-
-# datreeio/CRDs-catalog publishes one JSON Schema per CRD kind, laid out by API group. It is the
-# schema source kubeconform's own docs point at, so the layout is a de-facto convention rather
-# than one project's choice.
-CATALOG = "https://raw.githubusercontent.com/datreeio/CRDs-catalog/main"
+from lib.json_types import JsonObject, as_list, as_object
+from lib.repo_paths import K8S_ROLES, SYSTEM_UPGRADE_DEFAULTS
 
 SCHEMA_DIR = Path(__file__).resolve().parent / "schemas"
+FLUX_COMPONENTS = K8S_ROLES / "flux" / "files" / "gotk-components.yaml"
 KUBERNETES_OPENAPI = "https://raw.githubusercontent.com/kubernetes/kubernetes/{tag}/api/openapi-spec/v3/{name}"
 
 # The apiVersions this repo renders, as upstream names their files. Kept in step with the tree by
@@ -59,6 +70,7 @@ KUBERNETES_OPENAPI = "https://raw.githubusercontent.com/kubernetes/kubernetes/{t
 # (docs/archive/deploy/d1-flux-installed.md).
 CORE_GROUP_FILES = [
     "api__v1_openapi.json",
+    "apis__admissionregistration.k8s.io__v1_openapi.json",
     "apis__apiextensions.k8s.io__v1_openapi.json",
     "apis__apps__v1_openapi.json",
     "apis__batch__v1_openapi.json",
@@ -169,6 +181,64 @@ def vendor_core_file(body: bytes) -> bytes:
     return (json.dumps(vendored, separators=(",", ":")) + "\n").encode()
 
 
+def served_crd_schemas(
+    manifests: Sequence[Path],
+) -> dict[tuple[str, str, str], JsonObject]:
+    """The ``openAPIV3Schema`` of every CRD version in ``manifests``, by (group, kind, version).
+
+    The kind is lower-cased, as `VENDORED` and the schema file names spell it.
+    """
+    schemas = {}
+    for path in manifests:
+        for doc in yaml_fast.safe_load_all(path.read_bytes()):
+            if (
+                not isinstance(doc, dict)
+                or doc.get("kind") != "CustomResourceDefinition"
+            ):
+                continue
+            spec = as_object(doc["spec"], f"{path.name}: spec")
+            group = str(spec["group"])
+            kind = str(as_object(spec["names"], "names")["kind"]).lower()
+            for version in as_list(spec["versions"], "versions"):
+                version = as_object(version, "version")
+                schema = as_object(version["schema"], "schema")
+                schemas[(group, kind, str(version["name"]))] = as_object(
+                    schema["openAPIV3Schema"], "openAPIV3Schema"
+                )
+    return schemas
+
+
+def crd_manifests() -> list[Path]:
+    """Every file in the tree that the cluster's CustomResourceDefinitions are applied from."""
+    return [pin.path for role in roles_in() for pin in pins_of(role)] + [
+        FLUX_COMPONENTS
+    ]
+
+
+def vendor_crd_schema(schema: JsonObject) -> bytes:
+    """The vendored form of one CRD version's schema: descriptions dropped, indented to diff."""
+    return (json.dumps(without_descriptions(schema), indent=2) + "\n").encode()
+
+
+def refresh_crds() -> int:
+    """Vendor the schema of every CRD kind in `VENDORED` from the repo's manifests. Returns failures."""
+    served = served_crd_schemas(crd_manifests())
+    failures = 0
+    for group, kind, version in VENDORED:
+        name = f"{group}/{kind}_{version}.json"
+        schema = served.get((group, kind, version))
+        if schema is None:
+            print(f"  [FAIL] {name}: no vendored manifest defines it", file=sys.stderr)
+            failures += 1
+            continue
+        vendored = vendor_crd_schema(schema)
+        dest = SCHEMA_DIR / name
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(vendored)
+        print(f"  [ok]   {name} ({len(vendored)} bytes)")
+    return failures
+
+
 def fetch(url: str) -> bytes:
     with urllib.request.urlopen(url, timeout=30) as resp:
         return resp.read()
@@ -207,44 +277,42 @@ def refresh_core() -> int:
     return failures
 
 
-def main(argv: Sequence[str] = ()) -> int:
-    """Download every vendored schema and write it under `schemas/`.
+def refresh_authelia() -> int:
+    """Vendor Authelia's configuration schema at `AUTHELIA_SCHEMA_MINOR`. Returns failures."""
+    name = "/".join(AUTHELIA_SCHEMA_PATH)
+    dest = SCHEMA_DIR / name
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        body = fetch(AUTHELIA_SCHEMA_URL)
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        print(f"  [FAIL] {name}: {exc}", file=sys.stderr)
+        return 1
+    # Written as bytes, unparsed: the validator is what must be able to load it, and a
+    # reformat here would make every refresh a diff even when nothing upstream changed.
+    dest.write_bytes(body)
+    print(f"  [ok]   {name} ({len(body)} bytes)")
+    return 0
 
-    The CRD schemas in `VENDORED` come from the CRDs-catalog; Authelia's configuration schema
-    comes from its own site at the minor `AUTHELIA_SCHEMA_MINOR` pins.
+
+def main(argv: Sequence[str] = ()) -> int:
+    """Write every vendored schema under `schemas/`.
+
+    The core schemas and Authelia's are downloaded; the CRD schemas in `VENDORED` are read from
+    the repo's vendored CRD manifests.
 
     Returns:
-        0 if every schema downloaded, 1 if any failed.
+        0 if every schema was written, 1 if any failed.
     """
     # Before any download: `--help` ran a full refresh until this line, so the entry-point
     # help test rewrote the vendored schemas on every run and failed on any refused fetch.
     answer_help(__doc__, list(argv))
     SCHEMA_DIR.mkdir(exist_ok=True)
-    failures = refresh_core()
-    targets = [
-        (f"{group}/{kind}_{version}.json", f"{CATALOG}/{group}/{kind}_{version}.json")
-        for group, kind, version in VENDORED
-    ]
-    targets.append(("/".join(AUTHELIA_SCHEMA_PATH), AUTHELIA_SCHEMA_URL))
-    for name, url in targets:
-        dest = SCHEMA_DIR / name
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            body = fetch(url)
-        except (urllib.error.URLError, TimeoutError, OSError) as exc:
-            print(f"  [FAIL] {name}: {exc}", file=sys.stderr)
-            failures += 1
-            continue
-        # Written as bytes, unparsed: the validator is what must be able to load it, and a
-        # reformat here would make every refresh a diff even when nothing upstream changed.
-        dest.write_bytes(body)
-        print(f"  [ok]   {name} ({len(body)} bytes)")
-
-    total = len(targets) + len(CORE_GROUP_FILES)
+    failures = refresh_core() + refresh_crds() + refresh_authelia()
+    total = len(CORE_GROUP_FILES) + len(VENDORED) + 1
     print(
         f"\n{total - failures}/{total} schema(s) refreshed into "
         f"{SCHEMA_DIR.relative_to(Path.cwd()) if SCHEMA_DIR.is_relative_to(Path.cwd()) else SCHEMA_DIR}."
-        "\nA non-empty `git diff` under that directory is upstream drift — review it as you "
+        "\nA non-empty `git diff` under that directory is drift — review it as you "
         "would any dependency bump."
     )
     return 1 if failures else 0

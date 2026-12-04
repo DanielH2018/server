@@ -38,6 +38,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from lib.inventory_lists import K8S_NODES
 from lib.json_types import JsonObject, JsonValue, object_or_empty
 
 # ── which cluster a kubectl serves ──────────────────────────────────────────────────────────
@@ -59,7 +60,7 @@ from lib.json_types import JsonObject, JsonValue, object_or_empty
 # The operator ruled that a staging cluster may come back, so the entry
 # and its callers stay as they are rather than being re-derived later.
 CLUSTER_NODES = {
-    "prod": frozenset({"daniel-box", "daniel-server"}),
+    "prod": frozenset(K8S_NODES),
     "stage": frozenset({"daniel-stage"}),
 }
 # Names CLUSTER_NODES may carry that no inventory host line declares. Retiring a cluster's
