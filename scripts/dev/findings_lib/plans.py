@@ -10,7 +10,12 @@ from datetime import date
 
 from collections.abc import Mapping
 
-from dev.findings_lib.milestone import branch_of, is_group, is_project
+from dev.findings_lib.milestone import (
+    branch_of,
+    is_group,
+    is_project,
+    keeps_its_issues,
+)
 from dev.findings_lib.issue_model import (
     LABELS,
     NO_REOPEN,
@@ -315,11 +320,7 @@ def plan_claim(
         )
     n = str(issue.number)
     filed = issue.milestone_title == milestone
-    kept = (
-        issue.milestone is not None
-        and branch_of(issue.milestone) is None
-        and issue.milestone.get("number") in open_milestones
-    )
+    kept = keeps_its_issues(issue.milestone, open_milestones)
     file_under = (
         [["issue", "edit", n, "--milestone", milestone]]
         if milestone and not filed and not kept and not reserved_by
