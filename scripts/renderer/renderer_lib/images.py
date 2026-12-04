@@ -32,7 +32,7 @@ import jinja2
 import yaml
 
 from lib import yaml_fast
-from lib.json_types import object_or_empty
+from lib.json_types import as_object
 from lib.repo_paths import K8S_ROLES
 from renderer.renderer_lib.bundle import CLUSTER_DIR, FLUX_DIR, KUSTOMIZATION
 from renderer.renderer_lib.cluster import RenderedTag, RenderRefused, tag_context
@@ -304,7 +304,7 @@ def paths_into_images(files: Mapping[str, str]) -> list[str]:
         for doc in yaml_fast.safe_load_all(text):
             if not isinstance(doc, dict):
                 continue
-            spec_path = object_or_empty(doc.get("spec")).get("path")
+            spec_path = as_object(doc.get("spec") or {}, "spec").get("path")
             if (
                 parts[0] == FLUX_DIR
                 and isinstance(spec_path, str)

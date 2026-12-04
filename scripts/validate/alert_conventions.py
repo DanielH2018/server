@@ -47,7 +47,7 @@ from pathlib import Path
 import yaml
 
 from lib import prom_duration, yaml_fast
-from lib.json_types import as_list, object_or_empty
+from lib.json_types import as_object, as_list
 from lib.repo_paths import K8S_ROLES
 from validate.validate_lib.rule_test_parts import group_cost
 
@@ -212,7 +212,7 @@ def service_jobs(prometheus_yml: str | None) -> dict[str, str | None]:
     promtool's synthetic input series in condition 3 would not show it.
     """
     try:
-        config = object_or_empty(yaml_fast.safe_load(prometheus_yml or ""))
+        config = as_object(yaml_fast.safe_load(prometheus_yml or "") or {}, "document")
     except yaml.YAMLError:
         return {}
     jobs = {}
@@ -246,7 +246,8 @@ def service_jobs(prometheus_yml: str | None) -> dict[str, str | None]:
         elif not static:
             jobs[name] = "has no static targets"
         elif not all(
-            object_or_empty(item.get("labels")).get("service") for item in static
+            as_object(item.get("labels") or {}, "labels").get("service")
+            for item in static
         ):
             jobs[name] = "has a target whose labels set no service"
         else:

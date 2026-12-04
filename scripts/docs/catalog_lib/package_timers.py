@@ -17,7 +17,7 @@ from pathlib import Path as _Path
 from pathlib import PurePosixPath
 
 from lib import yaml_fast
-from lib.json_types import as_object_list, object_or_empty
+from lib.json_types import as_object, as_object_list
 from lib.systemd_timer import calendar_fires, span_s, timer_settings
 from renderer.renderer_lib import host as host_mode
 
@@ -53,7 +53,7 @@ def _component_timers(hosts_root: _Path) -> dict[str, tuple[str, str | None]]:
     """Each timer's name mapped to the file declaring it and its component's `role:`."""
     found: dict[str, tuple[str, str | None]] = {}
     for spec in sorted(hosts_root.glob("components/*/component.yml")):
-        data = object_or_empty(yaml_fast.safe_load(spec.read_text()))
+        data = as_object(yaml_fast.safe_load(spec.read_text()) or {}, str(spec))
         role = data.get("role")
         for entry in as_object_list(data.get("files"), f"{spec.parent.name} files"):
             dst = PurePosixPath(str(entry.get("dst", "")))

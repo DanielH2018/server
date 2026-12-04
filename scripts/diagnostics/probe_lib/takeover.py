@@ -315,7 +315,9 @@ def render_tag(tag: str, out: Path) -> list[JsonObject]:
         kustomization = directory / "kustomization.yaml"
         if not kustomization.is_file():
             continue
-        kustomized = object_or_empty(yaml_fast.safe_load(kustomization.read_text()))
+        kustomized = as_object(
+            yaml_fast.safe_load(kustomization.read_text()) or {}, str(kustomization)
+        )
         for resource in as_list(kustomized.get("resources") or [], f"{tag} resources"):
             path = directory / str(resource)
             docs += [

@@ -47,7 +47,7 @@ import yaml
 from renderer.renderer_lib.manifest_yaml import dump
 
 from lib import yaml_fast
-from lib.json_types import object_or_empty
+from lib.json_types import as_object
 from lib.exit_codes import SHADOW_DIFFERENT, SHADOW_OK
 from lib.repo_paths import K8S_ROLES
 from renderer.renderer_lib.cluster import (
@@ -157,10 +157,10 @@ def documents(output: str) -> list[str]:
 def object_name(doc: str) -> str:
     """`Kind/namespace/name` of one YAML document, for a report line."""
     try:
-        obj = object_or_empty(yaml_fast.safe_load(doc))
+        obj = as_object(yaml_fast.safe_load(doc) or {}, "document")
     except yaml.YAMLError:
         return "an unparseable document"
-    meta = object_or_empty(obj.get("metadata"))
+    meta = as_object(obj.get("metadata") or {}, "metadata")
     return f"{obj.get('kind')}/{meta.get('namespace', '')}/{meta.get('name')}"
 
 

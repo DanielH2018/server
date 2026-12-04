@@ -27,7 +27,7 @@ from pathlib import Path
 
 
 from lib import yaml_fast
-from lib.json_types import JsonObject, as_list, object_or_empty
+from lib.json_types import as_object, JsonObject, as_list
 
 # DECIDED: module-level and one-way in practice, not deferred — checks are a pure function of
 # the model, so this edge is the real dependency, not an artifact of split order. The reverse
@@ -207,14 +207,19 @@ def mediator_reason_errors(config: dict) -> list[str]:
 def load_external_entities() -> set[str]:
     if not EXTERNAL_YAML.is_file():
         return set()
-    doc = object_or_empty(yaml_fast.safe_load(EXTERNAL_YAML.read_text()))
+    doc = as_object(
+        yaml_fast.safe_load(EXTERNAL_YAML.read_text()) or {}, str(EXTERNAL_YAML)
+    )
     return {str(entity) for entity in as_list(doc.get("entities", []), "entities")}
 
 
 def load_external_services() -> set[str]:
     if not EXTERNAL_SERVICES_YAML.is_file():
         return set()
-    doc = object_or_empty(yaml_fast.safe_load(EXTERNAL_SERVICES_YAML.read_text()))
+    doc = as_object(
+        yaml_fast.safe_load(EXTERNAL_SERVICES_YAML.read_text()) or {},
+        str(EXTERNAL_SERVICES_YAML),
+    )
     return {str(service) for service in as_list(doc.get("services", []), "services")}
 
 
@@ -230,7 +235,10 @@ SANCTIONED_YAML = STATE_DIR / "sanctioned_writers.yml"
 def load_expected_override_writers() -> JsonObject:
     if not EXPECTED_OVERRIDE_WRITERS.is_file():
         return {}
-    return object_or_empty(yaml_fast.safe_load(EXPECTED_OVERRIDE_WRITERS.read_text()))
+    return as_object(
+        yaml_fast.safe_load(EXPECTED_OVERRIDE_WRITERS.read_text()) or {},
+        str(EXPECTED_OVERRIDE_WRITERS),
+    )
 
 
 def override_writer_errors(writes: dict, expected: dict) -> list[str]:
@@ -391,7 +399,9 @@ def alias_collision_errors(config: dict) -> list[str]:
 def load_sanctioned_writers() -> JsonObject:
     if not SANCTIONED_YAML.is_file():
         return {}
-    return object_or_empty(yaml_fast.safe_load(SANCTIONED_YAML.read_text()))
+    return as_object(
+        yaml_fast.safe_load(SANCTIONED_YAML.read_text()) or {}, str(SANCTIONED_YAML)
+    )
 
 
 def single_writer_errors(writes: dict, sanctioned: dict) -> list[str]:

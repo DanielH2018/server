@@ -44,7 +44,7 @@ def vendored_targets(
     # Deferred, as health.py defers its render imports: most probe.py subcommands never
     # resolve a role, and PyYAML would otherwise load on every one of them.
     from lib import yaml_fast
-    from lib.json_types import object_or_empty
+    from lib.json_types import as_object
 
     found: dict[tuple[str, str | None], str] = {}
     patched = []
@@ -61,7 +61,7 @@ def vendored_targets(
             kind = doc.get("kind")
             if not isinstance(kind, str) or kind not in kinds:
                 continue
-            meta = object_or_empty(doc.get("metadata"))
+            meta = as_object(doc.get("metadata") or {}, "metadata")
             name = meta.get("name")
             namespace = meta.get("namespace")
             key = (kind, name if isinstance(name, str) else None)

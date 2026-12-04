@@ -41,7 +41,7 @@ import yaml
 from renderer.renderer_lib.manifest_yaml import dump, dump_all
 
 from lib import prom_duration, yaml_fast
-from lib.json_types import as_object, as_object_list, object_or_empty
+from lib.json_types import as_object, as_object_list
 from lib.git import git_stdout
 from renderer.renderer_lib.documents import parse_documents
 from lib.estate import shared_vars
@@ -140,12 +140,12 @@ def longest_for(rules: Path = RULES) -> dict[str | None, int]:
     found: dict[str | None, int] = {}
     for path in sorted(rules.glob("*.yaml")) if rules.is_dir() else ():
         try:
-            document = object_or_empty(yaml_fast.safe_load(path.read_text()))
+            document = as_object(yaml_fast.safe_load(path.read_text()) or {}, str(path))
         except yaml.YAMLError as exc:
             raise ValueError(f"{path.name} is not YAML: {exc}") from exc
         for group in as_object_list(document.get("groups"), f"{path.name} groups"):
             for rule in as_object_list(group.get("rules"), f"{path.name} rules"):
-                labels = object_or_empty(rule.get("labels"))
+                labels = as_object(rule.get("labels") or {}, "labels")
                 if (
                     "alert" not in rule
                     or rule["alert"] == "Watchdog"

@@ -21,7 +21,7 @@ import yaml
 from lib.cli_help import ArgumentParser
 
 from lib import yaml_fast
-from lib.json_types import JsonObject, as_list, as_object_list, object_or_empty
+from lib.json_types import as_object, JsonObject, as_list, as_object_list
 
 from home_assistant.validate_ha_config import ROLE_DIR, HAConfigLoader, assemble_config
 
@@ -402,7 +402,10 @@ def config_services(config: dict) -> set[str]:
 def load_external_services() -> set[str]:
     if not EXTERNAL_SERVICES_YAML.is_file():
         return set()
-    doc = object_or_empty(yaml_fast.safe_load(EXTERNAL_SERVICES_YAML.read_text()))
+    doc = as_object(
+        yaml_fast.safe_load(EXTERNAL_SERVICES_YAML.read_text()) or {},
+        str(EXTERNAL_SERVICES_YAML),
+    )
     return {str(service) for service in as_list(doc.get("services", []), "services")}
 
 

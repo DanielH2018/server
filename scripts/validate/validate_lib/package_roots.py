@@ -28,7 +28,7 @@ import tempfile
 from pathlib import Path
 
 from lib import yaml_fast
-from lib.json_types import object_or_empty
+from lib.json_types import as_object
 from validate.validate_lib.host_specs import load_nfpm
 
 NAMED = (
@@ -112,7 +112,9 @@ def host_keys(root: Path) -> set[str]:
     """The key names of the root's SOPS files, which sit in plaintext beside the ciphertext."""
     keys: set[str] = set()
     for sops in sorted((root / SOPS_DIR).glob("*.sops.yaml")):
-        keys |= set(object_or_empty(yaml_fast.safe_load(sops.read_text()))) - {"sops"}
+        keys |= set(
+            as_object(yaml_fast.safe_load(sops.read_text()) or {}, str(sops))
+        ) - {"sops"}
     return keys
 
 

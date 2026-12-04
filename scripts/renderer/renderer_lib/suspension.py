@@ -17,7 +17,7 @@ from collections.abc import Mapping
 import yaml
 
 from lib import yaml_fast
-from lib.json_types import object_or_empty
+from lib.json_types import as_object
 
 SYNC_SUSPEND_KEY = "flux_sync_suspend"
 
@@ -63,7 +63,7 @@ def suspend_false(files: Mapping[str, str]) -> list[str]:
                 and isinstance(spec, dict)
                 and spec.get("suspend") is False
             ):
-                name = object_or_empty(doc.get("metadata")).get("name", "?")
+                name = as_object(doc.get("metadata") or {}, "metadata").get("name", "?")
                 found.append(f"{path} {doc.get('kind')}/{name}")
     return found
 

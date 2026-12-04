@@ -52,7 +52,7 @@ from lib import yaml_fast
 from lib.cli_help import ArgumentParser
 from lib.exit_codes import FAILED, OK
 from lib.git import git
-from lib.json_types import as_object, object_or_empty
+from lib.json_types import as_object
 from lib.plain_scalar import refused as standalone_refused
 from lib.repo_paths import REPO
 from secrets_mgmt.cluster_vars_check import (
@@ -287,7 +287,7 @@ def build_manifest(entry: ManifestEntry, values: dict) -> dict:
     obj = as_object(yaml_fast.safe_load(entry.text), entry.name)
     placed = set()
     for field in ("data", "stringData"):
-        section = object_or_empty(obj.get(field))
+        section = as_object(obj.get(field) or {}, str(field))
         for name, text in section.items():
             text = str(text)
             for key in entry.keys:

@@ -35,7 +35,7 @@ from lib.cli_help import ArgumentParser
 from lib.exit_codes import FAILED, OK
 from lib.k8s_conditions import ConditionStatus
 from lib.estate import shared_vars
-from lib.json_types import as_object, as_object_list, object_or_empty, text_or
+from lib.json_types import as_object, as_object_list, text_or
 from lib.repo_paths import K8S_ROLES
 from renderer.deletion_drill import (
     FLUX_DEFAULTS,
@@ -164,8 +164,9 @@ def registry_files() -> dict[str, str]:
         docs = [as_object(d, name) for d in yaml_fast.safe_load_all(text) if d]
         pinned = False
         for doc in docs:
-            template = object_or_empty(object_or_empty(doc.get("spec")).get("template"))
-            pod = object_or_empty(template.get("spec"))
+            spec = as_object(doc.get("spec") or {}, f"{name} spec")
+            template = as_object(spec.get("template") or {}, f"{name} template")
+            pod = as_object(template.get("spec") or {}, f"{name} pod spec")
             pinned |= pod.pop("nodeSelector", None) is not None
         files[name] = yaml.safe_dump_all(docs, sort_keys=False) if pinned else text
     return files
@@ -230,7 +231,7 @@ def push_store_volumes(files: dict[str, str]) -> tuple[dict[str, str], list[dict
     }
     if not mounted:
         raise ValueError(f"Deployment {REGISTRY_DEPLOYMENT} mounts no claim")
-    security = object_or_empty(pod.get("securityContext"))
+    security = as_object(pod.get("securityContext") or {}, "securityContext")
     volumes, dirs = {}, []
     for claim in docs:
         meta = as_object(claim["metadata"], "claim metadata")

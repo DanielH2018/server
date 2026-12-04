@@ -46,7 +46,7 @@ from jinja2.exceptions import TemplateSyntaxError
 
 from lib import yaml_fast
 from lib.cli_help import answer_help
-from lib.json_types import as_list, object_or_empty
+from lib.json_types import as_object, as_list
 
 from lib.repo_paths import K8S_ROLES
 
@@ -241,9 +241,9 @@ def _root_files(role_dir: Path) -> list[str]:
     """The root file list the ConfigMap ships: `home_assistant_root_files`, else _ROOT_FILES."""
     defaults = role_dir / "defaults" / "main.yml"
     if defaults.is_file():
-        listed = object_or_empty(yaml_fast.safe_load(defaults.read_text())).get(
-            "home_assistant_root_files"
-        )
+        listed = as_object(
+            yaml_fast.safe_load(defaults.read_text()) or {}, str(defaults)
+        ).get("home_assistant_root_files")
         if listed:
             return [str(name) for name in as_list(listed, "home_assistant_root_files")]
     return list(_ROOT_FILES)
@@ -425,7 +425,7 @@ def shipped_dir_list_errors(role_dir: Path) -> list[str]:
     defaults = role_dir / "defaults" / "main.yml"
     if not defaults.is_file():
         return []
-    values = object_or_empty(yaml_fast.safe_load(defaults.read_text()))
+    values = as_object(yaml_fast.safe_load(defaults.read_text()) or {}, str(defaults))
     errors = []
     for subdir, (var, patterns) in _SHIPPED_DIR_LISTS.items():
         listed = values.get(var)

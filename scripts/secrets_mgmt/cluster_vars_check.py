@@ -28,7 +28,7 @@ import yaml
 
 
 from lib import yaml_fast
-from lib.json_types import as_list, as_object, object_or_empty, text_or
+from lib.json_types import as_list, as_object, text_or
 
 # Printed after every failing check: deleting a dropped key's line by hand keeps the names green and
 # breaks the SOPS MAC.
@@ -322,7 +322,7 @@ def file_recipients(text: str, dotenv: bool) -> set[str]:
             if re.fullmatch(r"sops_age__list_\d+__map_recipient", k)
         }
     obj = as_object(yaml_fast.safe_load(text) or {}, "SOPS file")
-    sops = object_or_empty(obj.get("sops"))
+    sops = as_object(obj.get("sops") or {}, "sops")
     return {
         text_or(as_object(entry, "sops age entry").get("recipient"))
         for entry in as_list(sops.get("age") or [], "sops age list")

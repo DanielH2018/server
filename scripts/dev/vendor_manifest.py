@@ -58,7 +58,7 @@ from lib.repo_paths import K8S_ROLES
 from lib import yaml_fast
 from lib.cli_help import ArgumentParser, error
 from lib.exit_codes import FAILED, OK, USAGE_ERROR
-from lib.json_types import JsonObject, as_list, object_or_empty, text_or
+from lib.json_types import as_object, JsonObject, as_list, text_or
 
 from validate.asset_pins import Fetcher, fetch
 
@@ -97,7 +97,9 @@ def pins_of(role: _Path) -> list[Vendored]:
     defaults_file = role / "defaults" / "main.yml"
     if not defaults_file.is_file():
         return []
-    defaults = object_or_empty(yaml_fast.safe_load(defaults_file.read_text()))
+    defaults = as_object(
+        yaml_fast.safe_load(defaults_file.read_text()) or {}, str(defaults_file)
+    )
     pins = []
     for key, items in defaults.items():
         if not key.endswith(KEY_SUFFIX):
@@ -187,7 +189,7 @@ def _object_keys(text: bytes) -> set[tuple[str, str, str, str]]:
         if not isinstance(doc, dict) or "kind" not in doc:
             continue
         api = str(doc.get("apiVersion", ""))
-        meta = object_or_empty(doc.get("metadata"))
+        meta = as_object(doc.get("metadata") or {}, "metadata")
         group = api.rsplit("/", 1)[0] if "/" in api else ""
         keys.add(
             (
