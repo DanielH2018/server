@@ -1,26 +1,32 @@
 {
   "properties": {
+    "apiVersion": {
+      "type": "string"
+    },
+    "kind": {
+      "type": "string"
+    },
+    "metadata": {
+      "type": "object"
+    },
     "spec": {
       "properties": {
         "channel": {
-          "nullable": true,
           "type": "string"
         },
         "concurrency": {
+          "format": "int64",
           "type": "integer"
         },
         "cordon": {
           "type": "boolean"
         },
         "drain": {
-          "nullable": true,
           "properties": {
             "deleteEmptydirData": {
-              "nullable": true,
               "type": "boolean"
             },
             "deleteLocalData": {
-              "nullable": true,
               "type": "boolean"
             },
             "disableEviction": {
@@ -30,64 +36,66 @@
               "type": "boolean"
             },
             "gracePeriod": {
-              "nullable": true,
+              "format": "int32",
               "type": "integer"
             },
             "ignoreDaemonSets": {
-              "nullable": true,
               "type": "boolean"
             },
             "podSelector": {
-              "nullable": true,
               "properties": {
                 "matchExpressions": {
                   "items": {
                     "properties": {
                       "key": {
-                        "nullable": true,
                         "type": "string"
                       },
                       "operator": {
-                        "nullable": true,
                         "type": "string"
                       },
                       "values": {
                         "items": {
-                          "nullable": true,
                           "type": "string"
                         },
-                        "nullable": true,
-                        "type": "array"
+                        "type": "array",
+                        "x-kubernetes-list-type": "atomic"
                       }
                     },
-                    "type": "object",
-                    "additionalProperties": false
+                    "required": [
+                      "key",
+                      "operator"
+                    ],
+                    "type": "object"
                   },
-                  "nullable": true,
-                  "type": "array"
+                  "type": "array",
+                  "x-kubernetes-list-type": "atomic"
                 },
                 "matchLabels": {
                   "additionalProperties": {
-                    "nullable": true,
                     "type": "string"
                   },
-                  "nullable": true,
                   "type": "object"
                 }
               },
               "type": "object",
-              "additionalProperties": false
+              "x-kubernetes-map-type": "atomic"
             },
             "skipWaitForDeleteTimeout": {
               "type": "integer"
             },
             "timeout": {
-              "nullable": true,
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "string"
+                }
+              ],
               "x-kubernetes-int-or-string": true
             }
           },
-          "type": "object",
-          "additionalProperties": false
+          "type": "object"
         },
         "exclusive": {
           "type": "boolean"
@@ -96,912 +104,865 @@
           "items": {
             "properties": {
               "name": {
-                "nullable": true,
+                "default": "",
                 "type": "string"
               }
             },
             "type": "object",
-            "additionalProperties": false
+            "x-kubernetes-map-type": "atomic"
           },
-          "nullable": true,
           "type": "array"
         },
         "jobActiveDeadlineSecs": {
-          "nullable": true,
+          "format": "int64",
           "type": "integer"
         },
         "nodeSelector": {
-          "nullable": true,
           "properties": {
             "matchExpressions": {
               "items": {
                 "properties": {
                   "key": {
-                    "nullable": true,
                     "type": "string"
                   },
                   "operator": {
-                    "nullable": true,
                     "type": "string"
                   },
                   "values": {
                     "items": {
-                      "nullable": true,
                       "type": "string"
                     },
-                    "nullable": true,
-                    "type": "array"
+                    "type": "array",
+                    "x-kubernetes-list-type": "atomic"
                   }
                 },
-                "type": "object",
-                "additionalProperties": false
+                "required": [
+                  "key",
+                  "operator"
+                ],
+                "type": "object"
               },
-              "nullable": true,
-              "type": "array"
+              "type": "array",
+              "x-kubernetes-list-type": "atomic"
             },
             "matchLabels": {
               "additionalProperties": {
-                "nullable": true,
                 "type": "string"
               },
-              "nullable": true,
               "type": "object"
             }
           },
           "type": "object",
-          "additionalProperties": false
+          "x-kubernetes-map-type": "atomic"
         },
         "postCompleteDelay": {
-          "nullable": true,
           "type": "string"
         },
+        "postCompleteLabels": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
         "prepare": {
-          "nullable": true,
           "properties": {
             "args": {
               "items": {
-                "nullable": true,
                 "type": "string"
               },
-              "nullable": true,
               "type": "array"
             },
             "command": {
               "items": {
-                "nullable": true,
                 "type": "string"
               },
-              "nullable": true,
               "type": "array"
             },
             "envFrom": {
               "items": {
                 "properties": {
                   "configMapRef": {
-                    "nullable": true,
                     "properties": {
                       "name": {
-                        "nullable": true,
+                        "default": "",
                         "type": "string"
                       },
                       "optional": {
-                        "nullable": true,
                         "type": "boolean"
                       }
                     },
                     "type": "object",
-                    "additionalProperties": false
+                    "x-kubernetes-map-type": "atomic"
                   },
                   "prefix": {
-                    "nullable": true,
                     "type": "string"
                   },
                   "secretRef": {
-                    "nullable": true,
                     "properties": {
                       "name": {
-                        "nullable": true,
+                        "default": "",
                         "type": "string"
                       },
                       "optional": {
-                        "nullable": true,
                         "type": "boolean"
                       }
                     },
                     "type": "object",
-                    "additionalProperties": false
+                    "x-kubernetes-map-type": "atomic"
                   }
                 },
-                "type": "object",
-                "additionalProperties": false
+                "type": "object"
               },
-              "nullable": true,
               "type": "array"
             },
             "envs": {
               "items": {
                 "properties": {
                   "name": {
-                    "nullable": true,
                     "type": "string"
                   },
                   "value": {
-                    "nullable": true,
                     "type": "string"
                   },
                   "valueFrom": {
-                    "nullable": true,
                     "properties": {
                       "configMapKeyRef": {
-                        "nullable": true,
                         "properties": {
                           "key": {
-                            "nullable": true,
                             "type": "string"
                           },
                           "name": {
-                            "nullable": true,
+                            "default": "",
                             "type": "string"
                           },
                           "optional": {
-                            "nullable": true,
                             "type": "boolean"
                           }
                         },
+                        "required": [
+                          "key"
+                        ],
                         "type": "object",
-                        "additionalProperties": false
+                        "x-kubernetes-map-type": "atomic"
                       },
                       "fieldRef": {
-                        "nullable": true,
                         "properties": {
                           "apiVersion": {
-                            "nullable": true,
                             "type": "string"
                           },
                           "fieldPath": {
-                            "nullable": true,
                             "type": "string"
                           }
                         },
+                        "required": [
+                          "fieldPath"
+                        ],
                         "type": "object",
-                        "additionalProperties": false
+                        "x-kubernetes-map-type": "atomic"
                       },
                       "fileKeyRef": {
-                        "nullable": true,
                         "properties": {
                           "key": {
-                            "nullable": true,
                             "type": "string"
                           },
                           "optional": {
-                            "nullable": true,
+                            "default": false,
                             "type": "boolean"
                           },
                           "path": {
-                            "nullable": true,
                             "type": "string"
                           },
                           "volumeName": {
-                            "nullable": true,
                             "type": "string"
                           }
                         },
+                        "required": [
+                          "key",
+                          "path",
+                          "volumeName"
+                        ],
                         "type": "object",
-                        "additionalProperties": false
+                        "x-kubernetes-map-type": "atomic"
                       },
                       "resourceFieldRef": {
-                        "nullable": true,
                         "properties": {
                           "containerName": {
-                            "nullable": true,
                             "type": "string"
                           },
                           "divisor": {
-                            "nullable": true,
-                            "type": "string"
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ],
+                            "pattern": "^(\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$",
+                            "x-kubernetes-int-or-string": true
                           },
                           "resource": {
-                            "nullable": true,
                             "type": "string"
                           }
                         },
+                        "required": [
+                          "resource"
+                        ],
                         "type": "object",
-                        "additionalProperties": false
+                        "x-kubernetes-map-type": "atomic"
                       },
                       "secretKeyRef": {
-                        "nullable": true,
                         "properties": {
                           "key": {
-                            "nullable": true,
                             "type": "string"
                           },
                           "name": {
-                            "nullable": true,
+                            "default": "",
                             "type": "string"
                           },
                           "optional": {
-                            "nullable": true,
                             "type": "boolean"
                           }
                         },
+                        "required": [
+                          "key"
+                        ],
                         "type": "object",
-                        "additionalProperties": false
+                        "x-kubernetes-map-type": "atomic"
                       }
                     },
-                    "type": "object",
-                    "additionalProperties": false
+                    "type": "object"
                   }
                 },
-                "type": "object",
-                "additionalProperties": false
+                "required": [
+                  "name"
+                ],
+                "type": "object"
               },
-              "nullable": true,
               "type": "array"
             },
             "image": {
-              "nullable": true,
               "type": "string"
             },
             "securityContext": {
-              "nullable": true,
               "properties": {
                 "allowPrivilegeEscalation": {
-                  "nullable": true,
                   "type": "boolean"
                 },
                 "appArmorProfile": {
-                  "nullable": true,
                   "properties": {
                     "localhostProfile": {
-                      "nullable": true,
                       "type": "string"
                     },
                     "type": {
-                      "nullable": true,
                       "type": "string"
                     }
                   },
-                  "type": "object",
-                  "additionalProperties": false
+                  "required": [
+                    "type"
+                  ],
+                  "type": "object"
                 },
                 "capabilities": {
-                  "nullable": true,
                   "properties": {
                     "add": {
                       "items": {
-                        "nullable": true,
                         "type": "string"
                       },
-                      "nullable": true,
-                      "type": "array"
+                      "type": "array",
+                      "x-kubernetes-list-type": "atomic"
                     },
                     "drop": {
                       "items": {
-                        "nullable": true,
                         "type": "string"
                       },
-                      "nullable": true,
-                      "type": "array"
+                      "type": "array",
+                      "x-kubernetes-list-type": "atomic"
                     }
                   },
-                  "type": "object",
-                  "additionalProperties": false
+                  "type": "object"
                 },
                 "privileged": {
-                  "nullable": true,
                   "type": "boolean"
                 },
                 "procMount": {
-                  "nullable": true,
                   "type": "string"
                 },
                 "readOnlyRootFilesystem": {
-                  "nullable": true,
                   "type": "boolean"
                 },
                 "runAsGroup": {
-                  "nullable": true,
+                  "format": "int64",
                   "type": "integer"
                 },
                 "runAsNonRoot": {
-                  "nullable": true,
                   "type": "boolean"
                 },
                 "runAsUser": {
-                  "nullable": true,
+                  "format": "int64",
                   "type": "integer"
                 },
                 "seLinuxOptions": {
-                  "nullable": true,
                   "properties": {
                     "level": {
-                      "nullable": true,
                       "type": "string"
                     },
                     "role": {
-                      "nullable": true,
                       "type": "string"
                     },
                     "type": {
-                      "nullable": true,
                       "type": "string"
                     },
                     "user": {
-                      "nullable": true,
                       "type": "string"
                     }
                   },
-                  "type": "object",
-                  "additionalProperties": false
+                  "type": "object"
                 },
                 "seccompProfile": {
-                  "nullable": true,
                   "properties": {
                     "localhostProfile": {
-                      "nullable": true,
                       "type": "string"
                     },
                     "type": {
-                      "nullable": true,
                       "type": "string"
                     }
                   },
-                  "type": "object",
-                  "additionalProperties": false
+                  "required": [
+                    "type"
+                  ],
+                  "type": "object"
                 },
                 "windowsOptions": {
-                  "nullable": true,
                   "properties": {
                     "gmsaCredentialSpec": {
-                      "nullable": true,
                       "type": "string"
                     },
                     "gmsaCredentialSpecName": {
-                      "nullable": true,
                       "type": "string"
                     },
                     "hostProcess": {
-                      "nullable": true,
                       "type": "boolean"
                     },
                     "runAsUserName": {
-                      "nullable": true,
                       "type": "string"
                     }
                   },
-                  "type": "object",
-                  "additionalProperties": false
+                  "type": "object"
                 }
               },
-              "type": "object",
-              "additionalProperties": false
+              "type": "object"
             },
             "volumes": {
               "items": {
                 "properties": {
                   "destination": {
-                    "nullable": true,
                     "type": "string"
                   },
                   "name": {
-                    "nullable": true,
                     "type": "string"
                   },
                   "source": {
-                    "nullable": true,
                     "type": "string"
                   }
                 },
-                "type": "object",
-                "additionalProperties": false
+                "required": [
+                  "destination",
+                  "name",
+                  "source"
+                ],
+                "type": "object"
               },
-              "nullable": true,
               "type": "array"
             }
           },
-          "type": "object",
-          "additionalProperties": false
+          "required": [
+            "image"
+          ],
+          "type": "object"
         },
         "priorityClassName": {
-          "nullable": true,
           "type": "string"
         },
         "secrets": {
           "items": {
             "properties": {
               "defaultMode": {
-                "nullable": true,
+                "format": "int32",
                 "type": "integer"
               },
               "ignoreUpdates": {
                 "type": "boolean"
               },
               "name": {
-                "nullable": true,
                 "type": "string"
               },
               "path": {
-                "nullable": true,
                 "type": "string"
               }
             },
-            "type": "object",
-            "additionalProperties": false
+            "required": [
+              "name",
+              "path"
+            ],
+            "type": "object"
           },
-          "nullable": true,
           "type": "array"
         },
         "serviceAccountName": {
-          "nullable": true,
           "type": "string"
         },
         "tolerations": {
           "items": {
             "properties": {
               "effect": {
-                "nullable": true,
                 "type": "string"
               },
               "key": {
-                "nullable": true,
                 "type": "string"
               },
               "operator": {
-                "nullable": true,
                 "type": "string"
               },
               "tolerationSeconds": {
-                "nullable": true,
+                "format": "int64",
                 "type": "integer"
               },
               "value": {
-                "nullable": true,
                 "type": "string"
               }
             },
-            "type": "object",
-            "additionalProperties": false
+            "type": "object"
           },
-          "nullable": true,
           "type": "array"
         },
         "upgrade": {
-          "nullable": true,
           "properties": {
             "args": {
               "items": {
-                "nullable": true,
                 "type": "string"
               },
-              "nullable": true,
               "type": "array"
             },
             "command": {
               "items": {
-                "nullable": true,
                 "type": "string"
               },
-              "nullable": true,
               "type": "array"
             },
             "envFrom": {
               "items": {
                 "properties": {
                   "configMapRef": {
-                    "nullable": true,
                     "properties": {
                       "name": {
-                        "nullable": true,
+                        "default": "",
                         "type": "string"
                       },
                       "optional": {
-                        "nullable": true,
                         "type": "boolean"
                       }
                     },
                     "type": "object",
-                    "additionalProperties": false
+                    "x-kubernetes-map-type": "atomic"
                   },
                   "prefix": {
-                    "nullable": true,
                     "type": "string"
                   },
                   "secretRef": {
-                    "nullable": true,
                     "properties": {
                       "name": {
-                        "nullable": true,
+                        "default": "",
                         "type": "string"
                       },
                       "optional": {
-                        "nullable": true,
                         "type": "boolean"
                       }
                     },
                     "type": "object",
-                    "additionalProperties": false
+                    "x-kubernetes-map-type": "atomic"
                   }
                 },
-                "type": "object",
-                "additionalProperties": false
+                "type": "object"
               },
-              "nullable": true,
               "type": "array"
             },
             "envs": {
               "items": {
                 "properties": {
                   "name": {
-                    "nullable": true,
                     "type": "string"
                   },
                   "value": {
-                    "nullable": true,
                     "type": "string"
                   },
                   "valueFrom": {
-                    "nullable": true,
                     "properties": {
                       "configMapKeyRef": {
-                        "nullable": true,
                         "properties": {
                           "key": {
-                            "nullable": true,
                             "type": "string"
                           },
                           "name": {
-                            "nullable": true,
+                            "default": "",
                             "type": "string"
                           },
                           "optional": {
-                            "nullable": true,
                             "type": "boolean"
                           }
                         },
+                        "required": [
+                          "key"
+                        ],
                         "type": "object",
-                        "additionalProperties": false
+                        "x-kubernetes-map-type": "atomic"
                       },
                       "fieldRef": {
-                        "nullable": true,
                         "properties": {
                           "apiVersion": {
-                            "nullable": true,
                             "type": "string"
                           },
                           "fieldPath": {
-                            "nullable": true,
                             "type": "string"
                           }
                         },
+                        "required": [
+                          "fieldPath"
+                        ],
                         "type": "object",
-                        "additionalProperties": false
+                        "x-kubernetes-map-type": "atomic"
                       },
                       "fileKeyRef": {
-                        "nullable": true,
                         "properties": {
                           "key": {
-                            "nullable": true,
                             "type": "string"
                           },
                           "optional": {
-                            "nullable": true,
+                            "default": false,
                             "type": "boolean"
                           },
                           "path": {
-                            "nullable": true,
                             "type": "string"
                           },
                           "volumeName": {
-                            "nullable": true,
                             "type": "string"
                           }
                         },
+                        "required": [
+                          "key",
+                          "path",
+                          "volumeName"
+                        ],
                         "type": "object",
-                        "additionalProperties": false
+                        "x-kubernetes-map-type": "atomic"
                       },
                       "resourceFieldRef": {
-                        "nullable": true,
                         "properties": {
                           "containerName": {
-                            "nullable": true,
                             "type": "string"
                           },
                           "divisor": {
-                            "nullable": true,
-                            "type": "string"
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ],
+                            "pattern": "^(\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$",
+                            "x-kubernetes-int-or-string": true
                           },
                           "resource": {
-                            "nullable": true,
                             "type": "string"
                           }
                         },
+                        "required": [
+                          "resource"
+                        ],
                         "type": "object",
-                        "additionalProperties": false
+                        "x-kubernetes-map-type": "atomic"
                       },
                       "secretKeyRef": {
-                        "nullable": true,
                         "properties": {
                           "key": {
-                            "nullable": true,
                             "type": "string"
                           },
                           "name": {
-                            "nullable": true,
+                            "default": "",
                             "type": "string"
                           },
                           "optional": {
-                            "nullable": true,
                             "type": "boolean"
                           }
                         },
+                        "required": [
+                          "key"
+                        ],
                         "type": "object",
-                        "additionalProperties": false
+                        "x-kubernetes-map-type": "atomic"
                       }
                     },
-                    "type": "object",
-                    "additionalProperties": false
+                    "type": "object"
                   }
                 },
-                "type": "object",
-                "additionalProperties": false
+                "required": [
+                  "name"
+                ],
+                "type": "object"
               },
-              "nullable": true,
               "type": "array"
             },
             "image": {
-              "nullable": true,
               "type": "string"
             },
             "securityContext": {
-              "nullable": true,
               "properties": {
                 "allowPrivilegeEscalation": {
-                  "nullable": true,
                   "type": "boolean"
                 },
                 "appArmorProfile": {
-                  "nullable": true,
                   "properties": {
                     "localhostProfile": {
-                      "nullable": true,
                       "type": "string"
                     },
                     "type": {
-                      "nullable": true,
                       "type": "string"
                     }
                   },
-                  "type": "object",
-                  "additionalProperties": false
+                  "required": [
+                    "type"
+                  ],
+                  "type": "object"
                 },
                 "capabilities": {
-                  "nullable": true,
                   "properties": {
                     "add": {
                       "items": {
-                        "nullable": true,
                         "type": "string"
                       },
-                      "nullable": true,
-                      "type": "array"
+                      "type": "array",
+                      "x-kubernetes-list-type": "atomic"
                     },
                     "drop": {
                       "items": {
-                        "nullable": true,
                         "type": "string"
                       },
-                      "nullable": true,
-                      "type": "array"
+                      "type": "array",
+                      "x-kubernetes-list-type": "atomic"
                     }
                   },
-                  "type": "object",
-                  "additionalProperties": false
+                  "type": "object"
                 },
                 "privileged": {
-                  "nullable": true,
                   "type": "boolean"
                 },
                 "procMount": {
-                  "nullable": true,
                   "type": "string"
                 },
                 "readOnlyRootFilesystem": {
-                  "nullable": true,
                   "type": "boolean"
                 },
                 "runAsGroup": {
-                  "nullable": true,
+                  "format": "int64",
                   "type": "integer"
                 },
                 "runAsNonRoot": {
-                  "nullable": true,
                   "type": "boolean"
                 },
                 "runAsUser": {
-                  "nullable": true,
+                  "format": "int64",
                   "type": "integer"
                 },
                 "seLinuxOptions": {
-                  "nullable": true,
                   "properties": {
                     "level": {
-                      "nullable": true,
                       "type": "string"
                     },
                     "role": {
-                      "nullable": true,
                       "type": "string"
                     },
                     "type": {
-                      "nullable": true,
                       "type": "string"
                     },
                     "user": {
-                      "nullable": true,
                       "type": "string"
                     }
                   },
-                  "type": "object",
-                  "additionalProperties": false
+                  "type": "object"
                 },
                 "seccompProfile": {
-                  "nullable": true,
                   "properties": {
                     "localhostProfile": {
-                      "nullable": true,
                       "type": "string"
                     },
                     "type": {
-                      "nullable": true,
                       "type": "string"
                     }
                   },
-                  "type": "object",
-                  "additionalProperties": false
+                  "required": [
+                    "type"
+                  ],
+                  "type": "object"
                 },
                 "windowsOptions": {
-                  "nullable": true,
                   "properties": {
                     "gmsaCredentialSpec": {
-                      "nullable": true,
                       "type": "string"
                     },
                     "gmsaCredentialSpecName": {
-                      "nullable": true,
                       "type": "string"
                     },
                     "hostProcess": {
-                      "nullable": true,
                       "type": "boolean"
                     },
                     "runAsUserName": {
-                      "nullable": true,
                       "type": "string"
                     }
                   },
-                  "type": "object",
-                  "additionalProperties": false
+                  "type": "object"
                 }
               },
-              "type": "object",
-              "additionalProperties": false
+              "type": "object"
             },
             "volumes": {
               "items": {
                 "properties": {
                   "destination": {
-                    "nullable": true,
                     "type": "string"
                   },
                   "name": {
-                    "nullable": true,
                     "type": "string"
                   },
                   "source": {
-                    "nullable": true,
                     "type": "string"
                   }
                 },
-                "type": "object",
-                "additionalProperties": false
+                "required": [
+                  "destination",
+                  "name",
+                  "source"
+                ],
+                "type": "object"
               },
-              "nullable": true,
               "type": "array"
             }
           },
-          "type": "object",
-          "additionalProperties": false
+          "required": [
+            "image"
+          ],
+          "type": "object"
         },
         "version": {
-          "nullable": true,
           "type": "string"
         },
         "window": {
-          "nullable": true,
           "properties": {
             "days": {
               "items": {
-                "nullable": true,
+                "enum": [
+                  "0",
+                  "su",
+                  "sun",
+                  "sunday",
+                  "1",
+                  "mo",
+                  "mon",
+                  "monday",
+                  "2",
+                  "tu",
+                  "tue",
+                  "tuesday",
+                  "3",
+                  "we",
+                  "wed",
+                  "wednesday",
+                  "4",
+                  "th",
+                  "thu",
+                  "thursday",
+                  "5",
+                  "fr",
+                  "fri",
+                  "friday",
+                  "6",
+                  "sa",
+                  "sat",
+                  "saturday"
+                ],
                 "type": "string"
               },
-              "nullable": true,
+              "minItems": 1,
               "type": "array"
             },
             "endTime": {
-              "nullable": true,
               "type": "string"
             },
             "startTime": {
-              "nullable": true,
               "type": "string"
             },
             "timeZone": {
-              "nullable": true,
               "type": "string"
             }
           },
-          "type": "object",
-          "additionalProperties": false
+          "type": "object"
         }
       },
-      "type": "object",
-      "additionalProperties": false
+      "required": [
+        "upgrade"
+      ],
+      "type": "object"
     },
     "status": {
       "properties": {
         "applying": {
           "items": {
-            "nullable": true,
             "type": "string"
           },
-          "nullable": true,
           "type": "array"
         },
         "conditions": {
           "items": {
             "properties": {
               "lastTransitionTime": {
-                "nullable": true,
                 "type": "string"
               },
               "lastUpdateTime": {
-                "nullable": true,
                 "type": "string"
               },
               "message": {
-                "nullable": true,
                 "type": "string"
               },
               "reason": {
-                "nullable": true,
                 "type": "string"
               },
               "status": {
-                "nullable": true,
                 "type": "string"
               },
               "type": {
-                "nullable": true,
                 "type": "string"
               }
             },
-            "type": "object",
-            "additionalProperties": false
+            "required": [
+              "status",
+              "type"
+            ],
+            "type": "object"
           },
-          "nullable": true,
-          "type": "array"
+          "type": "array",
+          "x-kubernetes-list-map-keys": [
+            "type"
+          ],
+          "x-kubernetes-list-type": "map"
         },
         "latestHash": {
-          "nullable": true,
           "type": "string"
         },
         "latestVersion": {
-          "nullable": true,
           "type": "string"
         }
       },
-      "type": "object",
-      "additionalProperties": false
+      "type": "object"
     }
   },
   "type": "object"
