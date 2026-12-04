@@ -1,4 +1,4 @@
-"""The deploy-pipeline exporter: five gauges on the `promote` workflow's state, for Prometheus.
+"""The deploy-pipeline exporter: six gauges on the `promote` workflow's state, for Prometheus.
 
 `promote` keeps its state in GitHub and GHCR, where nothing pages: the repository variables
 DEPLOY_HOLD and PROD_DIGEST, master's green CI runs, and the `prod` tag. Each cycle `collect`
@@ -16,6 +16,9 @@ scrape job, whose rule group pages on it:
 - `homelab_deploy_reboot_window_active` reads 1 inside the weekly reboot's no-promotion window,
   where `promote.py decide` defers every promotion, so PromotionStalled stays quiet there. It
   reads no remote state, only the `WEEKLY_REBOOT_*` schedule.
+- `homelab_deploy_read_timestamp_seconds` is the epoch second the cycle measured the ages to.
+  No rule reads it. The deploy page reads it beside the unpromoted age, because every scrape
+  until the next cycle re-reads the same body, so a scrape's own time is later than the read.
 
 This family serves gauges of its own beside the check verdicts. It reads no Prometheus,
 so no reachability gate applies to it, and it runs after every check has run.
@@ -82,6 +85,10 @@ GAUGES = (
     (
         "homelab_deploy_reboot_window_active",
         "1 inside the weekly reboot's no-promotion window, where promote defers.",
+    ),
+    (
+        "homelab_deploy_read_timestamp_seconds",
+        "Epoch second this cycle read promote's state, which the ages are measured to.",
     ),
 )
 
@@ -236,11 +243,12 @@ def collect(
     """
     if not cfg.DEPLOY_PIPELINE_GITHUB_TOKEN:
         return {}, ["DEPLOY_PIPELINE_GITHUB_TOKEN is empty, so nothing is read"]
-    # Read from the schedule alone, so a failed GitHub read never drops it.
+    # Read from the schedule and the clock alone, so a failed GitHub read never drops them.
     gauges: dict[str, float] = {
         "homelab_deploy_reboot_window_active": 1.0
         if in_reboot_window(cfg, now)
-        else 0.0
+        else 0.0,
+        "homelab_deploy_read_timestamp_seconds": now,
     }
     problems: list[str] = []
     variables = None
@@ -297,7 +305,7 @@ def render(gauges: Mapping[str, float]) -> bytes:
 class Exposition:
     """The body the scrape endpoint serves: the last cycle's gauges, and nothing else.
 
-    No process or runtime families: the series budget prices this job at the five gauges plus
+    No process or runtime families: the series budget prices this job at the six gauges plus
     Prometheus's five automatic series. A thread serving `serve`'s listener reads the body while
     the loop's thread replaces it, so both go through one lock.
     """
