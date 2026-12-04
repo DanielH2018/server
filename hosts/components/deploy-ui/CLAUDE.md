@@ -300,19 +300,26 @@ the landing's own are filled, its own is lit, and it is red for a landing that d
 no stage names draws no track
 (`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_a_queue_row_shows_how_far_through_the_stages_its_landing_is_is_clean`).
 A viewer can minimize each section, each queue row, each pipeline card, each *Changes* row,
-the gauges and the pipeline's lanes. A landing starts minimized: its queue row shows its PR and
-its state, and its pipeline card shows its PR, until the viewer expands it. A section's
+the gauges and the pipeline's lanes. A landing starts open. A minimized queue row shows its PR,
+its place in the queue, its state and its time in state
+(`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_a_minimized_queue_row_keeps_its_place_and_time_in_state_is_clean`),
+and a minimized pipeline card shows its PR. A section's
 heading holds a `button`, so a click, Enter or Space folds the section to its heading, and the
 *Needs attention* block to its count. The button's `aria-expanded` says whether the section is
 open
 (`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_a_section_heading_folds_from_a_button_that_reports_its_state_is_clean`).
-A queue row's last button folds the row to its PR and state, and
-`minimize all` in the table's header folds every row. The page keeps what is minimized in
+A queue row's last button folds the row, and the line above the table holds `expand all` and
+`minimize all`, which open or fold every row. The line sits outside the table because a narrow
+screen hides the table's header. The page keeps what is minimized in
 `localStorage` under `deploy-ui:folded`, per viewer, and forgets a row once its landing leaves
 the queue, and a *Changes* row once its change leaves the table. A queue row and its pipeline
 card share one key, so minimizing one minimizes the other. A minimized section is still polled, so the status strip stays current. The one
 exception is *Recently finished landings*, which is read when it is opened
-(`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_a_landing_is_minimized_until_expanded_and_the_pipeline_until_shown_is_clean`).
+(`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_a_landing_is_open_until_minimized_and_the_pipeline_until_hidden_is_clean`).
+Until 2026-12 a landing started minimized, and the page stored `open:pr:<n>` for each landing the
+viewer expanded. That shape cannot tell a viewer's minimize from the default, so the page drops
+every `open:` key when it reads the store, and each such landing comes up open
+(`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_a_stored_expanded_landing_from_the_minimized_default_is_dropped_is_flagged`).
 A time in a state turns yellow past that state's usual length and red past twice it, in the
 queue, the pipeline cards and *Changes*, and its tooltip names the length. No reader keeps a
 state's expected length, so the daemon measures it
