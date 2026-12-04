@@ -592,8 +592,9 @@ restarting, and leaves a report to read later. The four rulings:
   storm of monitors going down together gets one run.
 
 `hosts/components/claude-code/CLAUDE.md` holds the operating contracts for `claude-triage@` and
-`homelab-claude-restart@`: scope, evidence and the next-run review. This section holds the
-design and the operator's rulings behind them.
+`homelab-claude-restart@`: scope, identity, mode, abort valves, evidence and the next-run
+review, each tied to its test. This section holds the design, the operator's rulings and the
+operator's drills. Where the two overlap, the contract is the one to change.
 
 A timer running as the triage controller is the trigger. It polls Prometheus for alerts that started firing. A webhook into the host was rejected. Host services bind to loopback, so a webhook
 would need a non-loopback port, a firewall rule, and a network input that starts Claude.
@@ -847,27 +848,14 @@ An allowlist entry must be:
 
 The broker the rulings call `claude-restart@` ships as `homelab-claude-restart@<name>.service`,
 because reconcile stops and retires only `homelab-*` units. It runs `files/claude_restart.py`
-as root on daniel-box, behind `claude_code_restart_enabled`. The instance is its only input, a key of `restart_allowlist` in
-`templates/claude-triage-pins.j2`. The script takes the namespace and the Deployment from that
-entry and refuses, in order:
+as root on daniel-box. The instance is its only input, a key of `restart_allowlist` in
+`templates/claude-triage-pins.j2`. The contract's *Abort valves* and *Evidence* list what it
+refuses and what each run leaves behind.
 
-- `hold`: `/etc/claude-restart/hold` exists;
-- `not-listed`: the name is not on the allowlist;
-- `muted`: the mute around the weekly reboot is open, so a failed restart would page nobody;
-- `rate`: the workload was restarted in the last 24 hours, or three restarts ran this UTC day;
-- `busy`: the Deployment is mid-rollout, or its Flux Kustomization is not Ready.
-
-Otherwise it runs `kubectl rollout restart --field-manager=claude-restart`, waits up to 10
-minutes for the rollout, and compares the Deployment's generation before and after.
-Flux's `kustomize-controller` takes over the fields of every manager whose name starts with `kubectl`
+The restart runs under the field manager `claude-restart`, not kubectl's own. Flux's
+`kustomize-controller` takes over the fields of every manager whose name starts with `kubectl`
 (`docs/deploy/flux-deploy-plane.md`, *What a takeover strips*), so a restart under kubectl's own
 manager would be undone at the next apply and roll the pod a second time.
-
-Every run ends in one `RESTART-RESULT:` line, in the journal under `claude-restart` and in
-`/var/lib/claude-restart/verdict`. A restart, done or failed, is a line in
-`/var/lib/claude-restart/log.jsonl` and one Discord post, and a failed one pages through
-`homelab-alert@`. A refusal exits 0 and posts nothing, so asking for a refused name cannot
-page Discord.
 
 Besides root, only the triage controller starts the unit. The operator ruled on 2026-11-20
 that `claude-triage-ctl` is the caller: the 2026-10-15 ruling names the agent, and the
@@ -919,10 +907,7 @@ sudo -u claude-triage-ctl systemctl start homelab-claude-restart@docs; cat /var/
 sudo -u claude systemctl start homelab-claude-restart@docs
 ```
 
-To hold the
-broker without a landing, run `sudo touch /etc/claude-restart/hold`, and remove the file to
-release it. To switch the broker off, set `claude_code_restart_enabled: false` and let the
-next package version install. The log stays.
+The contract's *Mode* has the hold file and the switch that takes the broker off.
 
 ## The operator's dotfiles
 
