@@ -39,8 +39,13 @@ Secret holds.
 - **`templates/dryrun-rbac.yaml.j2` renders the pre-merge dry-run identity**, `homelab-dryrun`.
   Its ClusterRole grants `create` and `patch` on `cluster_base_dryrun_resources`, and its
   ValidatingAdmissionPolicy denies it every request that is not a dry run and every request on
-  a Secret. `scripts/validate/cluster_dry_run.py` runs as it. A kind the render starts emitting
-  needs its resource in that list:
+  a Secret. `scripts/validate/cluster_dry_run.py` runs as it. The ClusterRole also grants
+  `create` alone on a ValidatingAdmissionPolicy, so the dry run can make the API server compile
+  each policy's CEL. The identity's own admission policy does not guard this grant, because the
+  API server exempts writes to admission policies from every API-defined policy. The marker
+  `k8s/roles/cluster-base/templates/dryrun-rbac.yaml.j2:DECIDED: the identity may` says why the
+  grant is safe. A kind the render starts applying needs its
+  resource in `cluster_base_dryrun_resources`:
   `tests/k8s/rbac/test_dryrun_identity.py::test_every_kind_the_dry_run_applies_is_granted`
   fails until it is there. `docs/claude/sessions/claude-agent-user.md`, *A pre-merge dry run*,
   has the operator's setup.

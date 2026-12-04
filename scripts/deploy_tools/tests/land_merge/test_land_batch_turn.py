@@ -20,6 +20,18 @@ LIMITED = subprocess.CalledProcessError(
 )
 
 
+def test_the_turn_is_taken_and_given_up_on_lines_stamped_with_the_landings_clock(
+    batch_of, capsys
+):
+    ln, *_ = batch_of(drafts=("7",))
+    ln.tools = replace(ln.tools, now=lambda: 1796308083.0)
+    land(ln)
+    out = capsys.readouterr().out
+    assert "  2026-12-03T14:28:03Z took the landing turn after 0s\n" in out
+    assert "  2026-12-03T14:28:03Z testing #999 #7 in one run" in out
+    assert "  2026-12-03T14:28:03Z giving the landing turn up\n" in out
+
+
 def test_a_holder_stacks_its_batch_only_once_it_holds_the_turn_again(batch_of):
     ln, hub, _ = batch_of(drafts=("7",))
     refused = []

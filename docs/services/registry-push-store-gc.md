@@ -30,8 +30,7 @@ image manifest, not an index, so deleting a tag's manifest leaves no child manif
 to keep its layers marked. An index would need each child in its `manifests[]` deleted too.
 The tagged manifests named 3.91 GB of the claim's 3.98 GB, so the untagged revisions that
 plain `garbage-collect` keeps hold well under 0.1 GB. The flag would also delete
-any manifest the store holds by digest alone, such as a signature stored as an OCI referrer, and
-the store keeps the break-glass artifact and its signature (`docs/recovery/break-glass.md`).
+any manifest the store holds by digest alone, such as a signature stored as an OCI referrer.
 
 ## 1. See what fills the store
 
@@ -70,9 +69,6 @@ Keep every manifest in this list. Delete nothing else in step 3 without a reason
     ```
 
 - **`registry-selftest:verify`.** The push check writes it on every run.
-- **The whole `homelab-manifests` repository, if it exists.** Break-glass pushes its artifact
-  and cosign signature there (`docs/recovery/break-glass.md`, *GitHub, GHCR or Sigstore is
-  unreachable*). The store held no such repository on 2026-10-25.
 - **Every repository a workload still names.** The renderer rewrites a flux-owned role's
   `localhost:5000/<name>` to GHCR, so this list normally names only the current seed. Read the
   pod templates, not the pods: a CronJob between runs and a Deployment scaled to zero have
@@ -142,8 +138,7 @@ sudo k3s kubectl -n homelab wait --for=delete pod -l app=registry --timeout=120s
 IMAGE="$(kubectl -n homelab get deploy registry -o jsonpath='{.spec.template.spec.containers[0].image}')"
 ```
 
-While the registry is down, no node can pull from `localhost:5000`, and break-glass has no
-source to push to. No other workload notices, provided step 2's pod list was empty.
+While the registry is down, no node can pull from `localhost:5000`. No other workload notices, provided step 2's pod list was empty.
 
 Apply this Job. Each field matches the retired `gc-job.yaml.j2`, which commit `766ec76b4`
 deleted:

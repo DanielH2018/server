@@ -36,6 +36,12 @@ asks for the `next` grant last read from GitHub (`next_grant.jobs_in_flight`). E
 landings write their own file. The file's mtime, on the turn host's clock, is when the count
 was read, and a reader takes the newest.
 
+The directory also holds a waiting draft's conflict record, `<pr>.<uid>.conflict`: the
+commit the holder published and the draft's head, which does not merge onto it, as the
+draft's landing found under the `next` grant (`batch_ahead.start_ahead`). Every user's stand
+reads it beside the place, for that head only, so a younger draft may take the grant past it
+(`queue_machine._next`). Leaving the line removes it.
+
 The directory also holds each landing's state record (`transitions.py`), `<pr>.<uid>.state`,
 written through the same operations and the same ssh session as a place. The uid in the name
 keeps a landing from ever replacing another user's record, which the sticky bit refuses. Each
@@ -122,8 +128,11 @@ def _op(directory: str, op: str, *args: str) -> str:
       then a `<pr> <ticket>` line for each
       other PR's place, of any user, that is fresh within `FRESH_S` and whose landing still
       waits. A place with no ticket reads as ticket 0, and one whose ticket is not a number is
-      left out, here and in `waiting`.
-    - `leave <pr>` removes the place.
+      left out, here and in `waiting`. A third word on that line is the commit `conflict`
+      recorded for the head the place names.
+    - `leave <pr>` removes the place, and this user's `conflict` record for the PR.
+    - `conflict <pr> <head> <sha>` replaces this user's record for the PR,
+      `<pr>.<uid>.conflict`, with the commit `sha` that `head` does not merge onto.
     - `waiting <fresh_s>` returns a `<pr> <head> <ticket>` line for each draft's place of this
       user that is fresh and has no answer, and removes this user's stale places.
     - `answer <pr> <head> <what>...` writes the words `what` into the place, if it still
@@ -154,6 +163,7 @@ def _op(directory: str, op: str, *args: str) -> str:
         "publish",
         "tip",
         "jobs",
+        "conflict",
     )
     if op not in ops:
         raise ValueError(f"no such operation on the line: {op}")
@@ -200,7 +210,14 @@ def _op(directory: str, op: str, *args: str) -> str:
     def tickets(pr: str, ticket: str, answer: str) -> str:
         rows = [f"{ticket} {answer}".rstrip()]
         oldest = time.time() - FRESH_S
-        for name in sorted(os.listdir(directory)):
+        names = sorted(os.listdir(directory))
+        conflicts = {}
+        for name in names:
+            if name.endswith(".conflict"):
+                said = words(name, anyone=True)
+                if len(said) == 2:
+                    conflicts[(name.partition(".")[0], said[1])] = said[0]
+        for name in names:
             if not number(name) or name == pr:
                 continue
             try:
@@ -209,11 +226,12 @@ def _op(directory: str, op: str, *args: str) -> str:
             except OSError:
                 continue
             place = words(name, anyone=True)
-            _, theirs, said, _ = parse(place)
+            head, theirs, said, _ = parse(place)
             if not place or said in ("merged", "conflict"):
                 continue
             if not theirs or number(theirs):
-                rows.append(f"{name} {theirs or 0}")
+                on = conflicts.get((name, head), "")
+                rows.append(f"{name} {theirs or 0} {on}".rstrip())
         return "\n".join(rows)
 
     def replace(name: str, text: str) -> None:
@@ -249,6 +267,9 @@ def _op(directory: str, op: str, *args: str) -> str:
     if op == "jobs":
         replace(f"jobs.{os.getuid()}", f"{args[0]}\n")
         return ""
+    if op == "conflict":
+        replace(f"{args[0]}.{os.getuid()}.conflict", f"{args[2]} {args[1]}\n")
+        return ""
     if op == "tip":
         newest, found = -1, ""
         for name in os.listdir(directory):
@@ -274,6 +295,10 @@ def _op(directory: str, op: str, *args: str) -> str:
     if op == "leave":
         if words(args[0]):
             os.unlink(f"{directory}/{args[0]}")
+        try:
+            os.unlink(f"{directory}/{args[0]}.{os.getuid()}.conflict")
+        except FileNotFoundError:
+            pass
         return ""
     if op == "waiting":
         oldest = time.time() - float(args[0])
@@ -417,7 +442,7 @@ class Place:
 
         Returns:
             What the holder of the turn answered, and the other PRs' fresh places, each with
-            its ticket.
+            its ticket and the commit its conflict record names for its head.
         """
         op = "stand" if self._head == head else "join"
         self._head = head
@@ -428,7 +453,10 @@ class Place:
             return Answer(), ()
         first, *rows = (row.split() for row in reply.splitlines())
         self.ticket = int(first[0])
-        others = tuple(queue_state.Place(pr, ticket=int(t)) for pr, t in rows)
+        others = tuple(
+            queue_state.Place(pr, ticket=int(t), conflicts_on=" ".join(on))
+            for pr, t, *on in rows
+        )
         return Answer.read(first[1:]), others
 
     def answer(self) -> Answer:

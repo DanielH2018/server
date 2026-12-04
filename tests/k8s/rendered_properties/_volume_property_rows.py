@@ -39,8 +39,8 @@ VOLUME_PROPERTIES = (
         name="pods-with-fsgroup-skip-the-ownership-walk",
         reason=(
             "With fsGroup and no fsGroupChangePolicy, the kubelet walks a volume and resets "
-            "group ownership on every file each time the pod mounts it. janitorr mounts the "
-            "shared `media-data` library read-write, so its restart cost grows with the library "
+            "group ownership on every file each time the pod mounts it, so a pod on a large "
+            "volume such as the shared `media-data` library pays a restart cost that grows with it "
             "(#8220). `OnRootMismatch` skips the walk once the volume root carries the group, "
             "and still chowns a fresh root-owned volume such as navidrome's Longhorn claim. "
             "`pod_shell` emits it beside `fs_group`; a pod that writes its securityContext by "
@@ -48,10 +48,10 @@ VOLUME_PROPERTIES = (
         ),
         select=_fs_group_pods,
         offence=_fs_group_walk_offence,
-        red=("janitorr", {"fsGroup": 1000}),
-        green=("janitorr", {"fsGroup": 1000, "fsGroupChangePolicy": "OnRootMismatch"}),
-        more_red=(("janitorr", {"fsGroup": 1000, "fsGroupChangePolicy": "Always"}),),
-        must_find=frozenset({"Deployment/janitorr", "Deployment/navidrome"}),
+        red=("navidrome", {"fsGroup": 1000}),
+        green=("navidrome", {"fsGroup": 1000, "fsGroupChangePolicy": "OnRootMismatch"}),
+        more_red=(("navidrome", {"fsGroup": 1000, "fsGroupChangePolicy": "Always"}),),
+        must_find=frozenset({"Deployment/maintainerr", "Deployment/navidrome"}),
         allow=MappingProxyType(
             {
                 f"Deployment/{name}": (

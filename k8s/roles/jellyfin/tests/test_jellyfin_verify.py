@@ -27,7 +27,7 @@ TAG = "jellyfin"
 ROLE_PATH = re.compile(r"\bk8s/roles/([^/'\"]+)/")
 
 
-def _library(tmp_path, roots=("tv", "movies", "media/tv")):
+def _library(tmp_path, roots=("tv", "movies")):
     data = tmp_path / "data"
     for root in roots:
         (data / root).mkdir(parents=True)
@@ -67,9 +67,9 @@ def test_a_missing_render_node_fails_the_job(tmp_path, capsys):
 
 
 def test_a_missing_library_root_fails_the_job(tmp_path, capsys):
-    data = _library(tmp_path, roots=("tv", "movies"))
+    data = _library(tmp_path, roots=("tv",))
     assert _main(_env(tmp_path, data=data)) == 1
-    assert "the library roots ['media/tv'] are not under" in capsys.readouterr().err
+    assert "the library roots ['movies'] are not under" in capsys.readouterr().err
 
 
 def test_the_volume_root_mounted_in_place_of_media_fails_the_job(tmp_path, capsys):
@@ -82,7 +82,7 @@ def test_the_volume_root_mounted_in_place_of_media_fails_the_job(tmp_path, capsy
 
 def test_a_library_with_no_file_to_read_fails_the_job(tmp_path, capsys):
     data = tmp_path / "data"
-    for root in ("tv", "movies", "media/tv"):
+    for root in ("tv", "movies"):
         (data / root).mkdir(parents=True)
     assert _main(_env(tmp_path, data=data)) == 1
     assert "no .mkv file under" in capsys.readouterr().err
@@ -189,7 +189,7 @@ def test_the_census_fails_the_cap_job_without_its_rerun_safe_test(flipped):
     )
 
 
-def test_the_verify_job_runs_as_jellyfin_with_its_device_and_both_library_mounts(
+def test_the_verify_job_runs_as_jellyfin_with_its_device_and_the_library_mount(
     flipped,
 ):
     pod = _job(flipped, "jellyfin-verify-")["spec"]["template"]["spec"]
@@ -202,7 +202,7 @@ def test_the_verify_job_runs_as_jellyfin_with_its_device_and_both_library_mounts
         for m in container["volumeMounts"]
         if m["name"] == "media"
     ]
-    assert media == [("/data", "media", True), ("/data/media", "media", True)]
+    assert media == [("/data", "media", True)]
     assert pod["automountServiceAccountToken"] is False
     flux = yaml_fast.safe_load((K8S_ROLES / "flux/defaults/main.yml").read_text())
     assert container["image"] == flux["flux_job_image"]
