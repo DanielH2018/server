@@ -28,6 +28,7 @@ import yaml
 
 
 from lib import yaml_fast
+from lib.json_types import as_list, as_object, object_or_empty, text_or
 
 # Printed after every failing check: deleting a dropped key's line by hand keeps the names green and
 # breaks the SOPS MAC.
@@ -281,8 +282,8 @@ def _mac_fields(text: str, dotenv: bool) -> tuple[object, object, object]:
         pairs = dotenv_pairs(text)
         body = sorted((k, v) for k, v in pairs.items() if not is_sops_metadata(k))
         return body, pairs.get("sops_mac"), pairs.get("sops_lastmodified")
-    obj = yaml_fast.safe_load(text) or {}
-    meta = obj.pop("sops", None) or {}
+    obj = as_object(yaml_fast.safe_load(text) or {}, "cluster file")
+    meta = as_object(obj.pop("sops", None) or {}, "sops metadata")
     return obj, meta.get("mac"), meta.get("lastmodified")
 
 
@@ -299,7 +300,7 @@ def mac_proxy_problems(
         return []
     try:
         now, then = _mac_fields(text, dotenv), _mac_fields(base, dotenv)
-    except yaml.YAMLError, AttributeError:
+    except yaml.YAMLError, ValueError:
         return [f"{label} or its base version does not parse"]
     if now[0] == then[0]:
         return []
@@ -320,9 +321,11 @@ def file_recipients(text: str, dotenv: bool) -> set[str]:
             for k, v in dotenv_pairs(text).items()
             if re.fullmatch(r"sops_age__list_\d+__map_recipient", k)
         }
-    obj = yaml_fast.safe_load(text) or {}
+    obj = as_object(yaml_fast.safe_load(text) or {}, "SOPS file")
+    sops = object_or_empty(obj.get("sops"))
     return {
-        entry.get("recipient") for entry in (obj.get("sops") or {}).get("age") or []
+        text_or(as_object(entry, "sops age entry").get("recipient"))
+        for entry in as_list(sops.get("age") or [], "sops age list")
     }
 
 
@@ -332,8 +335,10 @@ def rule_recipients(sops_config: str, rel_to_config: str) -> set[str] | None:
     SOPS matches each rule's `path_regex` in order and takes the first match
     (`parseCreationRuleForFile` in sops `config/config.go`). None when no rule matches.
     """
-    for rule in (yaml_fast.safe_load(sops_config) or {}).get("creation_rules") or []:
-        if re.search(rule.get("path_regex", ""), rel_to_config):
+    config = as_object(yaml_fast.safe_load(sops_config) or {}, "sops config")
+    for item in as_list(config.get("creation_rules") or [], "creation_rules"):
+        rule = as_object(item, "creation rule")
+        if re.search(text_or(rule.get("path_regex")), rel_to_config):
             return {key.strip() for key in str(rule.get("age", "")).split(",") if key}
     return None
 
@@ -541,7 +546,7 @@ def manifest_problems(name: str, text: str, rendered: str | None) -> list[str]:
 
 def ciphertexts(secrets_text: str) -> dict[str, str]:
     """Each `secrets.yml` key's raw `ENC[...]` string, from the encrypted file alone."""
-    data = yaml_fast.safe_load(secrets_text) or {}
+    data = as_object(yaml_fast.safe_load(secrets_text) or {}, "secrets.yml")
     return {k: v for k, v in data.items() if k != "sops" and isinstance(v, str)}
 
 

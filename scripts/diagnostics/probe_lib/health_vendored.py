@@ -44,8 +44,9 @@ def vendored_targets(
     # Deferred, as health.py defers its render imports: most probe.py subcommands never
     # resolve a role, and PyYAML would otherwise load on every one of them.
     from lib import yaml_fast
+    from lib.json_types import object_or_empty
 
-    found = {}
+    found: dict[tuple[str, str | None], str] = {}
     patched = []
     for path in vendored_files(role_dir):
         try:
@@ -55,14 +56,23 @@ def vendored_targets(
                 f"{role_dir.name}/{path.name} does not parse: {exc}"
             ) from exc
         for doc in docs:
-            if not isinstance(doc, dict) or doc.get("kind") not in kinds:
+            if not isinstance(doc, dict):
                 continue
-            meta = doc.get("metadata") or {}
-            key = (doc["kind"], meta.get("name"))
+            kind = doc.get("kind")
+            if not isinstance(kind, str) or kind not in kinds:
+                continue
+            meta = object_or_empty(doc.get("metadata"))
+            name = meta.get("name")
+            namespace = meta.get("namespace")
+            key = (kind, name if isinstance(name, str) else None)
             if path.parent.name == "patches":
                 patched.append((path.name, key))
             else:
-                found[key] = meta.get("namespace") or default_namespace
+                found[key] = (
+                    namespace
+                    if isinstance(namespace, str) and namespace
+                    else default_namespace
+                )
     for name, (kind, workload) in patched:
         if (kind, workload) not in found:
             raise RuntimeError(

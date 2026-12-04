@@ -17,6 +17,7 @@ import tempfile
 from pathlib import Path
 
 from lib import yaml_fast
+from lib.json_types import as_list, as_object, text_or
 from lib.repo_paths import K8S_ROLES, REPO
 from renderer.renderer_lib.host_sources import SHARED_FILES
 
@@ -48,7 +49,9 @@ def _defaults(role: Path) -> dict[str, str]:
         else None
     )
     return {
-        k: v for k, v in (data or {}).items() if isinstance(v, str) and "{{" not in v
+        k: v
+        for k, v in as_object(data or {}, str(path)).items()
+        if isinstance(v, str) and "{{" not in v
     }
 
 
@@ -87,15 +90,22 @@ def install_map() -> dict[str, tuple[Path, Path]]:
 
     # A component installs a script by `src:` and a shared module by `lib:` or `shared:`.
     for component in sorted(COMPONENTS.glob("*/component.yml")):
-        data = yaml_fast.safe_load(component.read_text(encoding="utf-8")) or {}
-        for entry in data.get("files") or []:
+        data = as_object(
+            yaml_fast.safe_load(component.read_text(encoding="utf-8")) or {},
+            str(component),
+        )
+        for item in as_list(data.get("files") or [], f"{component} files"):
+            entry = as_object(item, f"{component} files entry")
+            dst = text_or(entry["dst"])
             src = str(entry.get("src", ""))
             if src.endswith(".py") and ":" not in src:
-                add(entry["dst"], component.parent / src, component)
-            if entry.get("lib"):
-                add(entry["dst"], REPO / "hosts" / "lib" / entry["lib"], component)
-            if entry.get("shared") in SHARED_FILES:
-                add(entry["dst"], REPO / SHARED_FILES[entry["shared"]], component)
+                add(dst, component.parent / src, component)
+            lib = text_or(entry.get("lib"))
+            if lib:
+                add(dst, REPO / "hosts" / "lib" / lib, component)
+            shared = text_or(entry.get("shared"))
+            if shared in SHARED_FILES:
+                add(dst, REPO / SHARED_FILES[shared], component)
     return found
 
 

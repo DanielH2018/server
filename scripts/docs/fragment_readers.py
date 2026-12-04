@@ -17,7 +17,7 @@ from collections.abc import Sequence
 from pathlib import Path as _Path
 
 from lib import yaml_fast
-from lib.json_types import JsonValue
+from lib.json_types import JsonValue, as_list, object_or_empty
 from lib.repo_paths import REPO
 
 
@@ -41,7 +41,12 @@ def hosts_listing_component(
         path.parent.name
         for path in hosts_dir.glob("*/package.yml")
         if component
-        in (yaml_fast.safe_load(path.read_text()) or {}).get("components", [])
+        in as_list(
+            object_or_empty(yaml_fast.safe_load(path.read_text())).get(
+                "components", []
+            ),
+            f"{path.parent.name} components",
+        )
     )
 
 

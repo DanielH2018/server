@@ -54,6 +54,7 @@ from pathlib import Path
 import yaml
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.cli_help import ArgumentParser
 from lib.repo_paths import SECRETS as SECRETS_DIR
 from lib.exit_codes import SHADOW_OK, SHADOW_REFUSED
@@ -100,7 +101,9 @@ def stub_vars(secrets: Path = SECRETS) -> dict[str, object]:
             replace the other.
     """
     # Parsed for its keys only. The values are SOPS ciphertext and are never read.
-    keys = homelab_stub_keys(yaml_fast.safe_load(secrets.read_text()))
+    keys = homelab_stub_keys(
+        as_object(yaml_fast.safe_load(secrets.read_text()), str(secrets))
+    )
     stubs: dict[str, object] = {key: homelab_secret_stub(key) for key in keys}
     if SENTINEL in stubs:
         raise ValueError(f"{SENTINEL} is both a secret key and the stub-run sentinel")
@@ -185,7 +188,9 @@ def _roundtrip(
         return _refused("roundtrip", str(exc))
     except (OSError, ValueError) as exc:
         return _refused("roundtrip", f"the guard map {guard_map} does not read: {exc}")
-    keys = homelab_stub_keys(yaml_fast.safe_load(SECRETS.read_text()))
+    keys = homelab_stub_keys(
+        as_object(yaml_fast.safe_load(SECRETS.read_text()), str(SECRETS))
+    )
     passes = stub_passes(stub_vars(), keys, guarded)
     # Every failure before the builds is a refusal, never exit 1. CI's red half accepts only
     # exit 1, so a setup failure or an empty substituting set cannot pass as a red proof.

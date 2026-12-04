@@ -52,6 +52,7 @@ from lib import yaml_fast
 from lib.cli_help import ArgumentParser
 from lib.exit_codes import FAILED, OK
 from lib.git import git
+from lib.json_types import as_object, object_or_empty
 from lib.plain_scalar import refused as standalone_refused
 from lib.repo_paths import REPO
 from secrets_mgmt.cluster_vars_check import (
@@ -283,24 +284,27 @@ def build_manifest(entry: ManifestEntry, values: dict) -> dict:
     """
     from renderer.renderer_lib.placeholders import sentinel
 
-    obj = yaml_fast.safe_load(entry.text)
+    obj = as_object(yaml_fast.safe_load(entry.text), entry.name)
     placed = set()
     for field in ("data", "stringData"):
-        for name, text in (obj.get(field) or {}).items():
+        section = object_or_empty(obj.get(field))
+        for name, text in section.items():
             text = str(text)
             for key in entry.keys:
                 if sentinel(key) in text:
                     text = text.replace(sentinel(key), str(values[key]))
                     placed.add(key)
-            obj[field][name] = text
+            section[name] = text
     if placed != entry.keys:
         raise ValueError(
             f"{entry.name}: the template does not hold {sorted(entry.keys - placed)} as "
             "plain text in a data or stringData value"
         )
-    obj.setdefault("metadata", {}).setdefault("annotations", {})[SUBSTITUTE_OPT_OUT] = (
-        "disabled"
+    metadata = as_object(obj.setdefault("metadata", {}), f"{entry.name} metadata")
+    annotations = as_object(
+        metadata.setdefault("annotations", {}), f"{entry.name} annotations"
     )
+    annotations[SUBSTITUTE_OPT_OUT] = "disabled"
     return obj
 
 

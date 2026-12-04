@@ -41,6 +41,12 @@ import yaml
 from renderer.renderer_lib.manifest_yaml import dump, dump_all
 
 from lib import prom_duration, yaml_fast
+from lib.json_types import (
+    JsonValue,
+    as_object,
+    as_object_list,
+    object_or_empty,
+)
 from lib.git import git_stdout
 from renderer.renderer_lib.documents import parse_documents
 from lib.estate import shared_vars
@@ -113,7 +119,7 @@ def resolve_revision(given: str | None, repo: Path = REPO) -> str:
     return found
 
 
-def prometheus_seconds(duration: str) -> int:
+def prometheus_seconds(duration: JsonValue) -> int:
     """A Prometheus duration such as `15m` or `1h30m`, in seconds.
 
     Raises:
@@ -139,12 +145,12 @@ def longest_for(rules: Path = RULES) -> dict[str | None, int]:
     found: dict[str | None, int] = {}
     for path in sorted(rules.glob("*.yaml")) if rules.is_dir() else ():
         try:
-            groups = (yaml_fast.safe_load(path.read_text()) or {}).get("groups") or []
+            document = object_or_empty(yaml_fast.safe_load(path.read_text()))
         except yaml.YAMLError as exc:
             raise ValueError(f"{path.name} is not YAML: {exc}") from exc
-        for group in groups:
-            for rule in group.get("rules") or []:
-                labels = rule.get("labels") or {}
+        for group in as_object_list(document.get("groups"), f"{path.name} groups"):
+            for rule in as_object_list(group.get("rules"), f"{path.name} rules"):
+                labels = object_or_empty(rule.get("labels"))
                 if (
                     "alert" not in rule
                     or rule["alert"] == "Watchdog"
@@ -390,9 +396,10 @@ def soak_files(
                             # D5.3b3's annotation query selects `container="soak"`.
                             "name": SOAK,
                             "image": str(
-                                yaml_fast.safe_load(FLUX_DEFAULTS.read_text())[
-                                    "flux_job_image"
-                                ]
+                                as_object(
+                                    yaml_fast.safe_load(FLUX_DEFAULTS.read_text()),
+                                    str(FLUX_DEFAULTS),
+                                )["flux_job_image"]
                             ),
                             "command": ["python3", f"{MOUNT}/{SCRIPT.name}"],
                             "args": [part for pair in args.items() for part in pair],

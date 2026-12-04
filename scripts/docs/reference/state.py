@@ -46,6 +46,7 @@ from pathlib import Path
 import yaml
 from lib.cli_help import ArgumentParser
 from lib import yaml_fast
+from lib.json_types import object_or_empty
 
 from docs.catalog_lib import package_timers
 from docs.reference import crons as crons_mod
@@ -225,7 +226,7 @@ def _k3s_default_var(
         data = yaml_fast.safe_load(defaults_path.read_text())
     except OSError, yaml.YAMLError:
         return None
-    value = (data or {}).get(name)
+    value = object_or_empty(data).get(name)
     return str(value) if value is not None else None
 
 

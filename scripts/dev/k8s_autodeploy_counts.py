@@ -26,6 +26,7 @@ from lib.repo_paths import K8S_ROLES
 
 from lib import yaml_fast
 from lib.cli_help import ArgumentParser
+from lib.json_types import object_or_empty
 from lib.k8s_roles import k8s_autodeploy_denylist, role_dirs
 
 
@@ -36,7 +37,7 @@ def eligible_roles() -> list[str]:
         defaults = entry / "defaults" / "main.yml"
         if not defaults.is_file():
             continue
-        data = yaml_fast.safe_load(defaults.read_text()) or {}
+        data = object_or_empty(yaml_fast.safe_load(defaults.read_text()))
         if bool(data.get("k8s_autodeploy")):
             names.append(entry.name)
     return names

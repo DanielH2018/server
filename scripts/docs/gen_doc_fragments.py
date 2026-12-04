@@ -177,8 +177,12 @@ def _crowdsec_agent_liveness() -> tuple[str, list[str]]:
 
 
 def _etcd_offbox_retention() -> tuple[str, list[str]]:
-    spec = yaml_fast.safe_load(K3S_SERVER_COMPONENT.read_text())
-    retention = spec["defaults"]["k3s_server_config"]["etcd-snapshot-retention"]
+    spec = as_object(
+        yaml_fast.safe_load(K3S_SERVER_COMPONENT.read_text()), K3S_SERVER_COMPONENT.name
+    )
+    defaults = as_object(spec["defaults"], "k3s-server defaults")
+    config = as_object(defaults["k3s_server_config"], "k3s_server_config")
+    retention = int(str(config["etcd-snapshot-retention"]))
     return render_etcd_offbox_retention(retention), [
         str(K3S_SERVER_COMPONENT.relative_to(REPO))
     ]

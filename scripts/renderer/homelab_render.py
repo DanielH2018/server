@@ -72,6 +72,7 @@ from pathlib import Path
 
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.cli_help import ArgumentParser
 from lib.exit_codes import RENDER_FAILED, RENDER_OK, RENDER_REFUSED
 from lib.repo_paths import CLUSTER_VARS_SOURCE, K8S_ROLES, SECRETS as SECRETS_DIR
@@ -134,7 +135,9 @@ MANIFESTS_DIR = SECRETS_DIR / "cluster-manifests"
 
 def secret_keys(secrets: Path = SECRETS) -> list[str]:
     """The secret key names a render replaces, read from the ciphertext file's keys alone."""
-    return homelab_stub_keys(yaml_fast.safe_load(secrets.read_text()))
+    return homelab_stub_keys(
+        as_object(yaml_fast.safe_load(secrets.read_text()), str(secrets))
+    )
 
 
 def unstubbed(stubs: dict, secrets: Path = SECRETS) -> list[str]:

@@ -133,11 +133,15 @@ def load_nfpm(path: Path) -> NfpmSpec:
             not a list of mappings each carrying a `dst`.
     """
     raw = yaml_fast.safe_load(path.read_text())
-    if not isinstance(raw, dict) or not isinstance(raw.get("name"), str):
+    name = raw.get("name") if isinstance(raw, dict) else None
+    if not isinstance(raw, dict) or not isinstance(name, str):
         raise ValueError(f"{path} is not an nfpm spec with a `name`")
     contents = raw.get("contents") or []
-    if not isinstance(contents, list) or not all(
-        isinstance(entry, dict) and "dst" in entry for entry in contents
-    ):
+    entries = (
+        tuple(e for e in contents if isinstance(e, dict) and "dst" in e)
+        if isinstance(contents, list)
+        else ()
+    )
+    if not isinstance(contents, list) or len(entries) != len(contents):
         raise ValueError(f"{path}: `contents` must be a list of entries with a `dst`")
-    return NfpmSpec(name=raw["name"], contents=tuple(contents))
+    return NfpmSpec(name=name, contents=entries)

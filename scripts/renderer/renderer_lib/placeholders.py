@@ -47,6 +47,7 @@ from pathlib import Path
 import yaml
 
 from lib import yaml_fast
+from lib.json_types import as_list, object_or_empty
 from lib.repo_paths import JOB_FILES, K8S_ROLES
 from renderer.renderer_lib.cluster import (
     KUSTOMIZATION,
@@ -83,8 +84,11 @@ def sops_manifests(tag: str, roles: Path = K8S_ROLES) -> list[str]:
     defaults = roles / tag / "defaults" / "main.yml"
     if not defaults.is_file():
         return []
-    values = yaml_fast.safe_load(defaults.read_text()) or {}
-    return [str(name) for name in values.get(SOPS_MANIFESTS_VAR) or []]
+    values = object_or_empty(yaml_fast.safe_load(defaults.read_text()))
+    listed = as_list(
+        values.get(SOPS_MANIFESTS_VAR) or [], f"{defaults} {SOPS_MANIFESTS_VAR}"
+    )
+    return [str(name) for name in listed]
 
 
 def exclude_sops_manifests(
@@ -169,9 +173,9 @@ def substitution_disabled(doc: str) -> bool:
         obj = yaml_fast.safe_load(doc)
     except yaml.YAMLError:
         return False
-    meta = (obj.get("metadata") if isinstance(obj, dict) else None) or {}
+    meta = object_or_empty(obj.get("metadata") if isinstance(obj, dict) else None)
     return any(
-        (meta.get(field) or {}).get(SUBSTITUTE_OPT_OUT) == "disabled"
+        object_or_empty(meta.get(field)).get(SUBSTITUTE_OPT_OUT) == "disabled"
         for field in ("labels", "annotations")
     )
 
@@ -195,7 +199,7 @@ def documents(text: str) -> list[tuple[str, str]]:
         except yaml.YAMLError:
             obj = None
         if isinstance(obj, dict):
-            meta = obj.get("metadata") or {}
+            meta = object_or_empty(obj.get("metadata"))
             found.append((f"{obj.get('kind')}/{meta.get('name')}", piece))
         else:
             found.append(("no document", piece))

@@ -30,6 +30,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from lib import plain_scalar, yaml_fast
+from lib.json_types import object_or_empty
 from lib.exit_codes import SHADOW_DIFFERENT, SHADOW_OK
 from renderer.renderer_lib.cluster import KUSTOMIZATION, kustomization_text
 from renderer.renderer_lib.roundtrip import (
@@ -155,9 +156,9 @@ def _built(
 def _data(output: str, kind: str) -> dict:
     """The `data` or `stringData` of the one object of `kind` in a build output."""
     for doc in documents(output):
-        obj = yaml_fast.safe_load(doc) or {}
+        obj = object_or_empty(yaml_fast.safe_load(doc))
         if obj.get("kind") == kind:
-            return obj.get("data") or obj.get("stringData") or {}
+            return object_or_empty(obj.get("data") or obj.get("stringData"))
     return {}
 
 

@@ -74,6 +74,7 @@ from lib import host_modules
 from lib import yaml_fast
 from lib.cli_help import ArgumentParser
 from lib.git import git
+from lib.json_types import object_or_empty
 from validate.validate_lib import package_roots
 from validate.validate_lib.host_specs import NfpmSpec, load_nfpm
 
@@ -278,7 +279,8 @@ def job_differs(before: str | None, after: str, job: str) -> bool:
     def parsed(text: str | None) -> object:
         if text is None:
             return None
-        return (yaml_fast.safe_load(text) or {}).get("jobs", {}).get(job)
+        workflow = object_or_empty(yaml_fast.safe_load(text))
+        return object_or_empty(workflow.get("jobs")).get(job)
 
     return parsed(before) != parsed(after)
 

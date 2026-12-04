@@ -20,6 +20,7 @@ from pathlib import Path
 import yaml
 
 from lib import yaml_fast
+from lib.json_types import object_or_empty
 
 CLUSTER = "cluster"
 # A stub token, as `homelab_secret_stub` builds it.
@@ -50,7 +51,7 @@ def _secret_data_values(text: str) -> Iterable[str]:
     for doc in docs:
         if not isinstance(doc, dict) or doc.get("kind") != "Secret":
             continue
-        for value in (doc.get("data") or {}).values():
+        for value in object_or_empty(doc.get("data")).values():
             try:
                 yield base64.b64decode(str(value), validate=True).decode(
                     "utf-8", errors="replace"

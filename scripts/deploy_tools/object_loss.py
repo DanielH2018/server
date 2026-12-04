@@ -30,6 +30,7 @@ import yaml
 
 
 from lib import yaml_fast
+from lib.json_types import object_or_empty
 
 from deploy_tools.promote_lib.prune import ReadError
 from renderer.renderer_lib.bundle import CLUSTER_DIR
@@ -77,7 +78,7 @@ def bundle_documents(files: dict[str, bytes]) -> Iterator[tuple[str, str, dict]]
                 _KUSTOMIZE_API
             ):
                 continue
-            meta = doc.get("metadata") or {}
+            meta = object_or_empty(doc.get("metadata"))
             if doc.get("kind") and meta.get("name"):
                 ident = f"{doc['kind']}/{meta.get('namespace') or ''}/{meta['name']}"
                 yield ident, parts[1], doc
