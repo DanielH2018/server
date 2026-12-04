@@ -23,16 +23,19 @@ MANIFEST_TYPES = (
         lambda types: st.integers(1, len(types)).map(lambda n: types[:n])
     ),
     agent=st.sampled_from(["", "distribution/v3.1.2"]),
+    token=st.sampled_from(["", "Bearer djE6cmF5ZGFr"]),
 )
-def test_every_accept_line_reaches_upstream_in_its_order(accepts, agent):
+def test_every_accept_line_reaches_upstream_in_its_order(accepts, agent, token):
     headers = Message()
     for accept in accepts:
         headers["Accept"] = accept
     if agent:
         headers["User-Agent"] = agent
+    if token:
+        headers["Authorization"] = token
 
     sent = ghcr_resume_proxy.forwarded(headers)
 
     assert sent["Accept"].split(", ") == list(accepts)
     assert sent.get("User-Agent") == (agent or None)
-    assert "Authorization" not in sent
+    assert sent.get("Authorization") == (token or None)
