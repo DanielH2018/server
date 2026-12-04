@@ -48,6 +48,8 @@ The root runs in the primary checkout and stays thin. It does eight things:
   Raise a tier when the task has no vetted remedy, touches a privilege boundary, or a cheaper
   session already failed at it. To raise a session that is under-sized, ask the operator to
   run the app's `set_session_model` or `set_session_effort`, which need the operator.
+- **Title a session for its subject.** A `start_session` title names the project or task
+  alone. The role goes in the brief, never in a "Sub-coordinator:" or "Slice N:" prefix.
 - **Carry the operator's launch approval in the brief, and never originate one.** When the
   operator told you to start the project, quote the words that named it, exactly as typed,
   and state the grouping rules (*Approval*). For a project you chose yourself, or grouping
@@ -271,7 +273,9 @@ from outside the project's milestone. A new milestone is a new project and a new
 ## Recap
 
 End every turn with this block, first in whatever you write last. The session above you
-receives only the first 400 characters. Keep the block under 300.
+receives only the first 400 characters. Keep the block under 300. Anything the parent
+must act on, such as an `asks:` item with its options, a review's ruling or a stop, also
+goes in a `SendMessage` to the parent.
 
 ```text
 state: running | blocked | parked N | needs you

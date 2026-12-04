@@ -142,7 +142,9 @@ cost and what the reviewer found.
 batch, why they're split this way, and why a batch sits off `opus-medium` — and wait.
 Spawning several agents is not a routine action. One session does not stop here: a
 sub-coordinator whose brief carries the operator's launch approval, as the `coordinate`
-skill's *Approval* section defines it.
+skill's *Approval* section defines it. The operator's approval of the grouping covers every
+refill under the same rules, issues filed during the fan-out included. Report each refill in
+one line.
 
 Done when: every issue `next` returned is in exactly one batch or named as
 held for the next wave, no two batches share a role, no two batches share a cited file, at
