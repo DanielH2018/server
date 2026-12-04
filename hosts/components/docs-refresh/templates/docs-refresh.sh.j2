@@ -147,7 +147,7 @@ build_docs_failure() {
 # Only the two call sites that reach out use it, so a generator or commit failure is never
 # suppressed.
 reachout_down() { # msg
-  reachout_verdict docs-refresh {{ wan_probe_urls | join(' ') }}
+  reachout_verdict {{ wan_probe_urls | join(' ') }}
   PUSH_STATUS="$REACHOUT_STATUS"
   alert "${REACHOUT_NOTE}$1"
 }

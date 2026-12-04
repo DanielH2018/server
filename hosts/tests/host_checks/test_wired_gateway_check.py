@@ -20,7 +20,6 @@ Run: uv run pytest hosts/tests/host_checks/test_wired_gateway_check.py
 import os
 import re
 
-from _aide_check_run import LOGGER_STUB
 from _helpers import K8S_ROLES, REPO
 from _host_packages import HOSTS, package, shipped_text
 from lib import yaml_fast
@@ -49,7 +48,6 @@ def _run(tmp_path, ping_rc: int) -> tuple[int, dict[str, str], str]:
     argv = tmp_path / "ping-argv"
     stubs = fake_bin(
         tmp_path / "bin",
-        logger=LOGGER_STUB,
         ping=f'echo "$*" > "{argv}"\nexit {ping_rc}\n',
         ip='echo "10.0.0.1 INCOMPLETE"\n',
     )
@@ -59,7 +57,6 @@ def _run(tmp_path, ping_rc: int) -> tuple[int, dict[str, str], str]:
             **os.environ,
             "HOMELAB_LIB_DIR": str(CHECK_LIB.parent),
             "TEXTFILE_DIR": str(textfile),
-            "LOGGER_OUT": str(tmp_path / "logged"),
             "WIRED_LINK": "eno1",
             "WIRED_GATEWAY": "10.0.0.1",
         },

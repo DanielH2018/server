@@ -83,7 +83,7 @@ done
 
 # shellcheck source=/dev/null
 source {{ aide_scan_host_lib_dir }}/homelab-check-lib.sh || {
-  logger -t aide-check "homelab-check-lib.sh missing — install the host package"
+  echo "homelab-check-lib.sh missing — install the host package" >&2
   exit 1
 }
 
@@ -209,10 +209,10 @@ DETAIL_MAX_ENTRIES=50
 # journal and from forwarding. Returns 1 when the textfile write failed, so no verdict reached
 # Prometheus.
 report() {
-  logger -p daemon.notice -t aide-check "status=${STATUS} ${MSG}"
+  echo "status=${STATUS} ${MSG}" >&2
   write_check_textfile aide-check "$([[ "$STATUS" == up ]] && echo 1 || echo 0)" "$(date +%s)" "$DEADLINE_S" \
     && return
-  logger -t aide-check "textfile write failed (status=${STATUS})"
+  echo "textfile write failed (status=${STATUS})" >&2
   return 1
 }
 
@@ -238,7 +238,7 @@ copy_accounts() {
   mkdir -m 0700 "$AIDE_DIR/accounts.new" || return 0
   for name in passwd group shadow gshadow; do
     install -m 0600 "$FS_ROOT/etc/$name" "$AIDE_DIR/accounts.new/$name" 2>/dev/null \
-      || logger -t aide-check "could not copy /etc/${name}; its next change pages"
+      || echo "could not copy /etc/${name}; its next change pages" >&2
   done
 }
 
@@ -264,7 +264,7 @@ if [[ "$MODE" == accept ]]; then
     echo "nothing to accept: needs both ${AIDE_DIR}/aide.db and a non-empty ${AIDE_DIR}/aide.db.new from the last run" >&2
     exit 1
   fi
-  logger -p daemon.notice -t aide-check "baseline accepted by hand; the next run reports against it"
+  echo "baseline accepted by hand; the next run reports against it" >&2
   echo "accepted ${AIDE_DIR}/aide.db.new as the baseline; the alert clears on the next run"
   exit 0
 fi
@@ -652,7 +652,7 @@ unexplained_entries() {
 # moved is always this run's.
 rm -f "$AIDE_DIR/aide.db.new"
 copy_accounts
-line_edit_paths | "$AIDE_ORIGINALS" seed "$ORIGINALS" "$DPKG_DIR/status" 2>&1 | logger -p daemon.notice -t aide-check
+line_edit_paths | "$AIDE_ORIGINALS" seed "$ORIGINALS" "$DPKG_DIR/status" >&2
 START=$SECONDS
 REPORT=$(/usr/bin/nice -n19 /usr/bin/ionice -c3 /usr/bin/aide --config="$AIDE_CONF" --update 2>&1)
 RC=$?
@@ -689,14 +689,14 @@ tree_summary() {
       }'
 }
 TREES=$(tree_summary)
-[[ -z "$TREES" ]] || printf '%s\n' "$TREES" | logger -p daemon.notice -t aide-check
+[[ -z "$TREES" ]] || printf '%s\n' "$TREES" >&2
 
 # awk reads all of its input, where head would close the pipe early and printf would log a
 # broken-pipe error.
 REPORT_LINES=$(printf '%s\n' "$REPORT" | wc -l)
-printf '%s\n' "$REPORT" | awk -v max="$REPORT_MAX_LINES" 'NR <= max' | logger -t aide
+printf '%s\n' "$REPORT" | awk -v max="$REPORT_MAX_LINES" 'NR <= max' >&2
 if ((REPORT_LINES > REPORT_MAX_LINES)); then
-  logger -t aide "report truncated: logged ${REPORT_MAX_LINES} of ${REPORT_LINES} lines; run aide --config=${AIDE_CONF} --check by hand for the rest"
+  echo "report truncated: logged ${REPORT_MAX_LINES} of ${REPORT_LINES} lines; run aide --config=${AIDE_CONF} --check by hand for the rest" >&2
 fi
 
 # One count from the report's Summary block. The match requires a number after the colon,
@@ -758,7 +758,7 @@ elif ((RC >= 1 && RC <= 7)); then
   # Entry lines the parser cannot read are never judged, so they must not read as "all explained".
   if [[ -z "$ADDED" || -z "$REMOVED" || -z "$CHANGED" ]] || ((ENTRIES != ADDED + REMOVED + CHANGED)); then
     STATUS=down
-    MSG="aide-check read ${ENTRIES} entries from a report that counts ${COUNTS}, so the report is not in the format it parses and nothing was judged (exit ${RC}, run ${RUN_TIME}); compare the entry lines journalctl -t aide shows with SUMMARY_WIDTH in aide-check"
+    MSG="aide-check read ${ENTRIES} entries from a report that counts ${COUNTS}, so the report is not in the format it parses and nothing was judged (exit ${RC}, run ${RUN_TIME}); compare the entry lines journalctl -t aide-check shows with SUMMARY_WIDTH in aide-check"
   # A classifier that fails has judged nothing, so it must not read as "all explained".
   elif ! UNEXPLAINED=$(unexplained_entries); then
     STATUS=down
@@ -768,22 +768,22 @@ elif ((RC >= 1 && RC <= 7)); then
     UNEXPLAINED_COUNT=$(printf '%s\n' "$UNEXPLAINED" | wc -l)
     printf '%s\n' "$UNEXPLAINED" \
       | awk -v max="$UNEXPLAINED_MAX_LINES" 'NR <= max { print "unexplained: " $0 }' \
-      | logger -p daemon.notice -t aide-check
+      >&2
     # Logged apart from the capped report, which can stop before an unexplained entry or its block.
     printf '%s\n' "$UNEXPLAINED" | awk -v max="$DETAIL_MAX_ENTRIES" 'NR <= max { sub(/ \([^()]*\)$/, ""); print }' \
-      | entry_details | awk '{ print "detail: " $0 }' | logger -p daemon.notice -t aide-check
+      | entry_details | awk '{ print "detail: " $0 }' >&2
     NAMED=$(printf '%s\n' "$UNEXPLAINED" | awk -v max="$MSG_PATHS" 'NR <= max' | paste -sd ';' -)
     MSG="${UNEXPLAINED_COUNT} changes no package explains: ${NAMED} (${COUNTS}, exit ${RC}, run ${RUN_TIME}); journalctl -t aide-check lists them; once reviewed, run aide-check --accept"
   else
     STATUS=up
-    MSG="differences from the baseline, every one explained or outside the paged trees: ${COUNTS} (exit ${RC}, run ${RUN_TIME}); journalctl -t aide lists them"
+    MSG="differences from the baseline, every one explained or outside the paged trees: ${COUNTS} (exit ${RC}, run ${RUN_TIME}); journalctl -t aide-check lists them"
   fi
 else
   STATUS=down
   # The first line that names an error, else the first line of output at all.
   DETAIL=$(printf '%s\n' "$REPORT" | awk '!found && tolower($0) ~ /error/ { sub(/^[[:space:]]+/, ""); print; found = 1 }')
   [[ -n "$DETAIL" ]] || DETAIL=$(printf '%s\n' "$REPORT" | awk '!found && NF { sub(/^[[:space:]]+/, ""); print; found = 1 }')
-  MSG="aide exited ${RC}, so the check did not complete: ${DETAIL:-no output} (run ${RUN_TIME}); journalctl -t aide"
+  MSG="aide exited ${RC}, so the check did not complete: ${DETAIL:-no output} (run ${RUN_TIME}); journalctl -t aide-check"
 fi
 
 if [[ "$STATUS" == up ]] && ! advance_baseline; then

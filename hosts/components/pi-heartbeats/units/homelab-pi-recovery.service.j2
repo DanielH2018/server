@@ -11,4 +11,5 @@ User={{ sys_user }}
 # The script's docker calls need the socket's group; nothing else adds sys_user to it.
 SupplementaryGroups=docker
 ExecStart=/usr/lib/homelab/pi-recovery-health
+SyslogIdentifier=pi-recovery-health
 LogsDirectory=pi-health

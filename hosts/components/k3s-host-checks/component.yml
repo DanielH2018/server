@@ -1,6 +1,6 @@
 # The host checks that watch the backup plane and the root disk on the k3s server. One timer
-# starts each oneshot, and each logs to the journal under its `logger` tag, which the reader's
-# checks 9 and 10 and Loki match.
+# starts each oneshot, and each logs to the journal under its unit's SyslogIdentifier, which the
+# reader's checks 9 and 10 and Loki match.
 #
 # A package that lists this component also lists `check-lib`, whose library each script sources,
 # `secrets-unit`, and the credential `healthchecks_ping_key`. The drill's gate and the three B2 timers

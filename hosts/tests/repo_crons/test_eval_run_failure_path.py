@@ -192,7 +192,7 @@ def test_every_arm_that_leaves_the_commit_unpublished_keeps_the_sweep():
 
 
 def _alert(log_text: str, tmp_path: Path) -> str:
-    """The message say_failure would pass to logger for a run that wrote `log_text`."""
+    """The message say_failure would log for a run that wrote `log_text`."""
     log = tmp_path / "commit.log"
     log.write_text(log_text)
     # Single quotes are literal to bash and a pytest tmp_path holds none, so the path needs no other
@@ -331,7 +331,7 @@ def _keep(tmp_path: Path, n: int, archive: Path) -> None:
     reports, log = _sweep(tmp_path, n)
     # `date` is pinned per sweep so the archive names are distinct and ordered, as a week apart.
     _bash(
-        f"logger() {{ :; }}; date() {{ printf '20261{n:03d}T020000Z'; }}; "
+        f"date() {{ printf '20261{n:03d}T020000Z'; }}; "
         f"REPORT_DIR={reports}; LOG={log}; keep_sweep_output",
         tmp_path,
         archive.parent,

@@ -47,12 +47,9 @@ def _series(textfile_dir, check) -> dict[str, str]:
 def _env(tmp_path, **extra):
     textfile_dir = tmp_path / "textfile"
     textfile_dir.mkdir(exist_ok=True)
-    bin_dir = fake_bin(
-        tmp_path / "bin", date=f"echo {EPOCH}\n", logger='echo "$@" >> "$LOGGED"\n'
-    )
+    bin_dir = fake_bin(tmp_path / "bin", date=f"echo {EPOCH}\n")
     env = {
         "TEXTFILE_DIR": str(textfile_dir),
-        "LOGGED": str(tmp_path / "logged"),
         "PATH": path_with(bin_dir),
         **extra,
     }
@@ -98,8 +95,7 @@ def _run_trap(tmp_path, check, status):
         "on_exit\n",
     )
     result = run(["bash", str(driver)], env=env, check=True)
-    with (tmp_path / "logged").open("a") as logged:
-        logged.write(result.stderr)
+    (tmp_path / "logged").write_text(result.stderr)
     return textfile_dir, deadline
 
 
@@ -170,6 +166,7 @@ def _run_audit(tmp_path, audit_rc=0, kit_rc=0):
     stubs = fake_bin(tmp_path / "bin", gh="exit 0\n")
     env["PATH"] = path_with(stubs)
     result = run([str(script)], env=env, check=False)
+    (tmp_path / "logged").write_text(result.stderr)
     return textfile_dir, result.returncode
 
 
@@ -208,7 +205,7 @@ def test_a_stale_recovery_kit_is_flagged(tmp_path):
         ]
         == "0"
     )
-    assert "-t recovery-kit status=down the kit is stale" in _logged(tmp_path)
+    assert "recovery-kit: status=down the kit is stale" in _logged(tmp_path)
     assert "--extra-down" not in (tmp_path / "uv-argv").read_text()
     assert (
         _series(textfile_dir, "secret-rotation-audit")[

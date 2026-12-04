@@ -6,7 +6,7 @@ list-only etcd drill, and the renovate notifier and agent each write `<check>.pr
 `other-setup-checks.yaml` read. Each case runs the rendered script, or the rendered function or
 unit line that writes the verdict, against the REAL library from the role tree: a CI runner has
 no /usr/lib/homelab/homelab-check-lib.sh, and daniel-box does, so a case that ran the script as-is
-would pass here and fail there. `uv`, `upsc`, `systemctl`, `date` and `logger` are stubs.
+would pass here and fail there. `uv`, `upsc`, `systemctl` and `date` are stubs.
 
 Each case pins that the file carries success 1 for an up verdict and 0 for a down one, the
 stamped time and the rendered deadline.
@@ -60,12 +60,10 @@ def _env(tmp_path, check, stubs=None):
     bin_dir = fake_bin(
         tmp_path / "bin",
         date=f"echo {EPOCH}\n",
-        logger='echo "$@" >> "$LOGGED"\n',
         **(stubs or {}),
     )
     env = {
         "TEXTFILE_DIR": str(textfile_dir),
-        "LOGGED": str(tmp_path / "logged"),
         "CHECK_UNDER_TEST": check,
         "PATH": path_with(bin_dir),
     }
@@ -96,7 +94,10 @@ def _run_ups(tmp_path, unit_state="active"):
         "ups-secondary-health",
         stubs={"systemctl": f"echo {unit_state}\n", "upsc": "echo OL\n"},
     )
-    run(["bash", str(write_exec(tmp_path / "ups.sh", body))], env=env, check=True)
+    result = run(
+        ["bash", str(write_exec(tmp_path / "ups.sh", body))], env=env, check=True
+    )
+    (tmp_path / "logged").write_text(result.stderr)
     return textfile_dir
 
 
@@ -136,7 +137,10 @@ def _run_fake_remux(tmp_path):
         assert literal in body, f"fake-remux-health.sh no longer references {literal}"
     body = body.replace(CHECK_LIB_PATH, str(CHECK_LIB)).replace("/usr/bin/uv", str(uv))
     textfile_dir, env = _env(tmp_path, "unused")
-    run(["bash", str(write_exec(tmp_path / "fr.sh", body))], env=env, check=True)
+    result = run(
+        ["bash", str(write_exec(tmp_path / "fr.sh", body))], env=env, check=True
+    )
+    (tmp_path / "logged").write_text(result.stderr)
     return textfile_dir
 
 
@@ -164,7 +168,7 @@ def test_each_fake_remux_state_file_gets_its_own_verdict_and_status_line(tmp_pat
 def _run_drill_reports(tmp_path):
     """Call the rendered `report` and `report_fence` functions, lifted out of the orchestrator.
 
-    `logger` records each call, so the run's order of status lines and textfiles is readable.
+    The orchestrator still reports through `logger`, so a stub records each call.
     """
     body = render_shell_script(
         "components", "hypervisor", "etcd-restore-drill-vm.sh.j2", OVERRIDES
@@ -180,7 +184,10 @@ def _run_drill_reports(tmp_path):
     for name in ("CHECK_DRILL", "CHECK_FENCE", "DEADLINE_S", "TAG"):
         [constant] = re.findall(rf"^{name}=.*$", body, re.M)
         constants.append(constant)
-    textfile_dir, env = _env(tmp_path, "unused")
+    textfile_dir, env = _env(
+        tmp_path, "unused", stubs={"logger": 'echo "$@" >> "$LOGGED"\n'}
+    )
+    env["LOGGED"] = str(tmp_path / "logged")
     driver = (
         "set -uo pipefail\n"
         f"source {CHECK_LIB}\n"
@@ -272,7 +279,8 @@ def _run_seed(tmp_path, stamp=None):
     script = write_exec(
         tmp_path / "seed.sh", body.replace(CHECK_LIB_PATH, str(CHECK_LIB))
     )
-    run(["bash", str(script)], env=env, check=True)
+    result = run(["bash", str(script)], env=env, check=True)
+    (tmp_path / "logged").write_text(result.stderr)
     return textfile_dir
 
 
@@ -342,7 +350,6 @@ def _run_unit_line(tmp_path, check, lib, bin_dir_env):
         *argv[:2],
         f"PATH={stubs}:/usr/bin:/bin",
         f"TEXTFILE_DIR={bin_dir_env['TEXTFILE_DIR']}",
-        f"LOGGED={bin_dir_env['LOGGED']}",
         *argv[3:-1],
         argv[-1].replace(CHECK_LIB_PATH, str(lib)),
     ]
@@ -374,7 +381,7 @@ def test_a_missing_library_logs_and_exits_zero_so_the_unit_never_fails_over_tele
     done = _run_unit_line(tmp_path, check, tmp_path / "absent.sh", env)
 
     assert done.returncode == 0
-    assert "textfile write failed" in (tmp_path / "logged").read_text()
+    assert "textfile write failed" in done.stderr
     assert not list(textfile_dir.iterdir())
 
 

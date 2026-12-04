@@ -10,6 +10,7 @@ Run: uv run pytest tests/repo/census_rows/test_census_rows_text.py
 
 import re
 from functools import cache
+from types import MappingProxyType
 
 import pytest
 from _config_rows import CONFIG_ROWS
@@ -91,6 +92,9 @@ def _missing_macro_offence(subject: Subject) -> list[str]:
 
 # `.items()` anywhere on a line, unless that line also sorts.
 UNSORTED_ITEMS = re.compile(r"\.items\(\)(?![^\n]*\bsort\b)")
+
+# A `logger` call outside a comment line: the word, then a flag or a here-string.
+_LOGGER_CALL = re.compile(r"^(?!\s*#)(?:.*[^\w-])?logger\s+(?:-|<<<)")
 
 STANDING_SLUG = "review-standing-decisions"
 # The surfaces a review primes from; each must name the slug the memory store holds.
@@ -338,6 +342,57 @@ ROWS = (
     ),
 )
 
+ROWS += (
+    Census(
+        name="host-scripts-log-to-their-units-stream",
+        reason=(
+            "A short-lived `logger` process often exits before journald reads its cgroup, so "
+            "its line carries the tag but no `_SYSTEMD_UNIT`, and `journalctl -u` and "
+            "`systemctl status` show the unit failing with no cause (#11137). A script a unit "
+            "runs writes its lines to stderr, which the unit's stream keeps under its "
+            "SyslogIdentifier. An allowed file is one whose stderr reaches no unit's journal."
+        ),
+        files=lambda: [
+            rel
+            for rel in tracked("hosts/components/*")
+            if "/tests/" not in rel and not rel.endswith((".md", ".py"))
+        ],
+        offence=lines_matching(_LOGGER_CALL),
+        red=(
+            Subject("a.sh.j2", 'logger -t disk-health "status=${STATUS} ${MSG}"'),
+            Subject("a.sh", '  || logger -p daemon.notice -t x "write failed"'),
+            Subject("a.sh", "printf '%s\\n' \"$OUT\" | logger -t aide"),
+            Subject("a.service", "ExecStartPost=/bin/sh -c 'x || logger -t y \"z\"'"),
+        ),
+        green=(
+            Subject("a.sh", 'echo "status=${STATUS} ${MSG}" >&2'),
+            Subject(
+                "a.sh",
+                "# A cron that pipes into `logger -t aide` reports logger's exit",
+            ),
+            Subject("a.sh", "journal_logger_tag=x"),
+        ),
+        min_matches=480,
+        must_find=frozenset(
+            {
+                "hosts/components/check-lib/files/homelab-check-lib.sh",
+                "hosts/components/k3s-host-checks/templates/disk-health.sh.j2",
+                "hosts/components/pi-compose/compose-adopt",
+            }
+        ),
+        allow=MappingProxyType(
+            {
+                "hosts/components/hypervisor/templates/etcd-restore-drill-vm.sh.j2": (
+                    "its rehearsal and bootstrap modes run by hand under tags of their own, "
+                    "and under the unit its `log` echoes every verdict to stdout as well"
+                ),
+                "hosts/components/pi-peer-backup-target/pi-peer-backup-shell.sh": (
+                    "an ssh forced command: its stderr goes to the remote client, not a journal"
+                ),
+            }
+        ),
+    ),
+)
 ROWS += CONFIG_ROWS
 ROWS += (
     SHIMMED_PATHS,
