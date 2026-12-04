@@ -67,6 +67,8 @@ zot_k8s_tagger_platform: linux/amd64
 zot_k8s_tagger_new_per_run: 3
 # Past zot's 30m sync timeout, so one slow image fails its ref rather than the run. A run cut
 # here leaves its syncs to zot, and the next run tags them.
-zot_k8s_tagger_deadline_seconds: 3000
-# At least one period plus the deadline, so `probe.py health` always finds the newest Job.
-zot_k8s_tagger_job_ttl_seconds: 7200
+zot_k8s_tagger_deadline_seconds: 2000
+# At least one period plus the deadline, so `probe.py health` always finds the newest Job, and
+# at most the 2700s tests/k8s/flux/test_reboot_window_cronjobs_age_out.py allows a run the
+# weekly reboot interrupts.
+zot_k8s_tagger_job_ttl_seconds: 2700
