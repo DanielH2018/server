@@ -72,7 +72,7 @@ real, and tears everything down.
 - **Next-run review.** Before widening scope, read the last week of pod logs for the retries
   and the `FAIL:` lines.
 
-## An admission policy narrows the drill's writes; no test evaluates its CEL
+## An admission policy narrows the drill's writes; a test evaluates its CEL
 
 - **An admission policy narrows the PV, Volume, PVC and pod writes.** RBAC cannot match a name
   prefix, so the ClusterRole grants create, patch and delete on every PersistentVolume, the Roles
@@ -95,12 +95,16 @@ real, and tears everything down.
   kubectl's message in the `FAIL:` line. ENFORCED:
   `tests/k8s/rbac/test_rbac_against_script_drill.py::test_the_admission_policy_matches_every_pv_and_pod_write_the_script_makes`,
   `tests/k8s/rbac/test_rbac_against_script_drill.py::test_the_admission_policy_denies_for_the_drill_service_account_alone`,
-  `tests/longhorn/test_longhorn_restore_drill_admission.py::test_the_drill_pv_carries_the_prefix_and_driver_the_policy_requires`,
-  `tests/longhorn/test_longhorn_restore_drill_admission.py::test_the_probe_pod_mounts_only_allowlisted_volumes_and_no_token`,
-  `tests/longhorn/test_longhorn_restore_drill_admission.py::test_the_drill_volume_and_claim_carry_the_label_and_binding_the_policy_requires`.
-  Those tests compare the policy's literals with what the script creates. No test evaluates
-  the CEL itself. To check it live, run a server-side dry run as the drill's ServiceAccount,
-  which is operator-only.
+  `tests/longhorn/test_longhorn_restore_drill_admission.py::test_every_write_the_drill_makes_is_admitted`,
+  `tests/longhorn/test_longhorn_restore_drill_admission.py::test_every_validation_negated_refuses_the_drills_writes`,
+  `tests/longhorn/test_longhorn_restore_drill_admission.py::test_a_write_outside_the_drills_shape_is_refused_by_its_one_rule`.
+  Those tests evaluate the policy's CEL with cel-rust (`tests/_admission_cel.py`) against the
+  Volume, PV, claim and probe pod a passing run of the script creates, and against one changed
+  field per guarded clause. Keep the CEL to what cel-rust and the API server's cel-go evaluate
+  alike: `has`, `all`, `in`, `startsWith`, `==`, list `+` and the ternary operator. The
+  evaluator does not type-check the CEL against the API schema, so a type error still surfaces
+  only when the API server receives the policy. To check that, run a server-side dry run as the
+  drill's ServiceAccount, which is operator-only.
 
 ## A SIGKILL leaves leftovers; a stuck one blocks every nightly drill
 
