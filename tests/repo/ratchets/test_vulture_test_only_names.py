@@ -31,7 +31,7 @@ TEST_ONLY_NAMES = (
     ("scripts/lib/stdlib_only.py", "runtime_import"),
     ("scripts/renderer/renderer_lib/restart.py", "any_pod_template"),
     ("scripts/deploy_tools/land_lib/options.py", "ENV_KNOBS"),
-    ("scripts/deploy_tools/promote_lib/reboot_window.py", "end_cron"),
+    ("scripts/deploy_tools/promotion_window.py", "end_cron"),
     ("scripts/diagnostics/grafana_panel_report.py", "worth_renavigating"),
     ("scripts/lib/role_installs.py", "no_project_spans"),
     ("scripts/validate/render_lib/setup_plane.py", "standalone_templates"),

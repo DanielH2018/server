@@ -127,7 +127,7 @@ def test_no_routed_alert_reads_a_series_a_session_can_send_is_clean(
     alert, collector_job
 ) -> None:
     # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
-    # fact: k8s/roles/observability/CLAUDE.md#observability — the cluster metrics plane plus the Claude Code telemetry stack (k3s, daniel-box)
+    # fact: k8s/roles/observability/CLAUDE.md#Prometheus keeps only the `claude_code_*` names from the collector, so a forged series fires no alert
     for name, ruler, expr in alert_rules():
         if name == alert and ruler == "prometheus":
             assert forgeable_names(expr, collector_job) == [], (alert, expr)

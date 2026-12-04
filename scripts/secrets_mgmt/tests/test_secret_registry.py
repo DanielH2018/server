@@ -248,7 +248,7 @@ def test_the_live_registry_marks_exactly_the_three_record_keys():
     Secret and prefers it, the only bazarr_api_key reference in the tree is a
     monitor-bridge reader, and nothing in the tree reads promote_token (the
     GitHub repository secret holds the credential)."""
-    # fact: k8s/roles/flux/CLAUDE.md#Tokens
+    # fact: k8s/roles/flux/CLAUDE.md#`PROMOTE_TOKEN` and the GitHub App credentials rotate operator-only, and each reaches the cluster differently
     assert record_names(load_registry(str(REGISTRY))) == [
         "authelia_password",
         "bazarr_api_key",

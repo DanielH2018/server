@@ -18,7 +18,33 @@ and `d5-bulk-move.md`.
 - **Claims:** none (no PVC)
 <!-- /generated_from -->
 
-## The vendored install
+## `flux` renders `prune: false` and `flux-deferred` renders `prune: true`, so a dropped CRD stays until the operator deletes it
+
+- **`flux` renders `prune: false`, and `flux-deferred` renders `prune: true`.** The components
+  carry Flux's own CRDs. A controller upgrade whose components drop a CRD would otherwise
+  delete that CRD and every object of its kind, and `deletionPolicy: Orphan` covers only a
+  delete of the Kustomization itself. The cost is traefik-crds': an object a later upgrade
+  drops stays until the operator deletes it (**operator-only**).
+  `scripts/renderer/tests/bundle/test_renderer_crd_census.py` names `flux` as a member. The lever
+  reaches `flux` alone (`scripts/renderer/renderer_lib/bundle.py:flux_files`, its decision
+  marker), so a sync object the render drops is pruned.
+
+## The suspend lever is gone: the renderer refuses `flux_sync_suspend: true`, so the operator suspends by hand
+
+The renderer refuses `flux_sync_suspend: true` (`scripts/renderer/renderer_lib/suspension.py`),
+and `sync.yaml.j2` renders no `spec.suspend`. Flux applies these objects itself, so a suspend
+from the render would stop the OCIRepository that has to fetch the commit clearing it. An
+explicit `false` would take the field back from a hand suspend at the next reconcile of
+`flux-deferred`. To stop everything, the operator suspends the OCIRepository `homelab` by hand,
+with its resume beside it: `docs/deploy/flux-deploy-plane.md`, *Recovering Flux by hand*.
+
+## No agent token ever carries `write:packages`
+
+- **No agent token ever carries `write:packages`.** Pushing an artifact, signing it and moving
+  the `prod` tag happen only in the promote workflow's code-free jobs, under that job's
+  `GITHUB_TOKEN` (`tests/repo/_promote_workflow.py:PERMISSIONS`). An agent session's token never holds the scope.
+
+## `files/gotk-components.yaml` is generated, never hand-edited: regenerate it to bump Flux
 
 `files/gotk-components.yaml` is the output of the pipeline on its first line: `flux install
 --export` for the three controllers, a gawk filter that drops three documents, and a perl
@@ -116,39 +142,13 @@ has the full reason. The release record would otherwise owe all three a restart 
 NetworkPolicy edit, or after a rotation of either Secret that `templates/secret.yaml.j2` renders or
 of the SOPS manifest `templates/github-status-secret.yaml.j2`.
 
-**HISTORY — Memory, an idle floor.** On 2026-10-13, with no source configured, `kubectl top
-pod -n flux-system` read source-controller at 16Mi, kustomize-controller at 18Mi and
-notification-controller at 24Mi, beside a 64Mi request each. That was the floor for a root
-that applied nothing.
-
-**HISTORY — Memory, following `prod`.** Later on 2026-10-13, three hours after the root first
-followed `prod`, the working set was higher. The three controllers requested 192Mi in all,
-64Mi each, and each was limited to 1Gi. The peak is the largest
-`container_memory_working_set_bytes{namespace="flux-system",container="manager"}` over those
-three hours:
-
-| Controller | `kubectl top` at 03:46Z | Three-hour peak |
-|---|---|---|
-| kustomize-controller | 63Mi | 70.1Mi |
-| source-controller | 24Mi | 29.8Mi |
-| notification-controller | 27Mi | 27.8Mi |
-
-**HISTORY —** kustomize-controller ran above its 64Mi request while it applied an empty
-root. The node had room, and the 1Gi limit was about fourteen times the peak, so the request
-stayed at 64Mi until a measurement under load.
-
-**HISTORY — Memory, under full load.** On 2026-10-23 the operator deleted the
-kustomize-controller pod, and its replacement reconciled about 115 Kustomizations from cold. A
-promote in the same hour applied a new bundle revision to every Kustomization. Over that hour
-`probe.py metric` read a peak working set of 174002176 B, about 166 MiB. The steady working set
-is 145 to 155 MiB. The pod it replaced read a 24-hour peak of 176783360 B. The 63Mi to 70.1Mi
-figure above was an empty root, so it understates the load by more than half.
-
-**kustomize-controller's request covers its full-load peak.** A request of 64Mi falls short
+**kustomize-controller's request covers its full-load peak of about 166 MiB.** A request of 64Mi falls short
 of that peak by 2.3 times, so `flux_controller_resources` (`k8s/roles/flux/defaults/main.yml:flux_controller_resources`)
 raises kustomize-controller's request to 192Mi, which covers the peak with about 15
 percent headroom. The limit stays at 1Gi. source-controller and notification-controller keep
 64Mi, because the full-load measurement covered only kustomize-controller.
+
+The idle-floor and following-`prod` measurements are in `docs/deploy/flux-deploy-plane.md`, *Flux controller memory, measured*.
 
 ## What Flux follows
 
@@ -159,14 +159,6 @@ statuses and Discord errors. `docs/deploy/flux-deploy-plane.md` describes each o
 - **It is a deferred file, applied after the CRDs.** The renderer writes it into
   `cluster/flux-deferred/`, and the Kustomization `flux-deferred` depends on `flux`, so the
   CRDs that `components.yaml` carries exist before Flux applies these objects.
-- **`flux` renders `prune: false`, and `flux-deferred` renders `prune: true`.** The components
-  carry Flux's own CRDs. A controller upgrade whose components drop a CRD would otherwise
-  delete that CRD and every object of its kind, and `deletionPolicy: Orphan` covers only a
-  delete of the Kustomization itself. The cost is traefik-crds': an object a later upgrade
-  drops stays until the operator deletes it (**operator-only**).
-  `scripts/renderer/tests/bundle/test_renderer_crd_census.py` names `flux` as a member. The lever
-  reaches `flux` alone (`scripts/renderer/renderer_lib/bundle.py:flux_files`, its decision
-  marker), so a sync object the render drops is pruned.
 - **The source is pinned.**
   `scripts/renderer/tests/manifests/test_renderer_bootstrap_documents.py` fails a render whose
   OCIRepositories move off `oci://ghcr.io/danielh2018/homelab-manifests`, `prod` and
@@ -176,15 +168,6 @@ statuses and Discord errors. `docs/deploy/flux-deploy-plane.md` describes each o
   the regular expressions the OCIRepository matches, and `scripts/deploy_tools/forge.py` holds
   the same identity for `promote.py`'s `cosign verify`.
   `tests/k8s/flux/test_flux_sync.py` fails a drift between the two.
-
-## The suspend lever is gone
-
-The renderer refuses `flux_sync_suspend: true` (`scripts/renderer/renderer_lib/suspension.py`),
-and `sync.yaml.j2` renders no `spec.suspend`. Flux applies these objects itself, so a suspend
-from the render would stop the OCIRepository that has to fetch the commit clearing it. An
-explicit `false` would take the field back from a hand suspend at the next reconcile of
-`flux-deferred`. To stop everything, the operator suspends the OCIRepository `homelab` by hand,
-with its resume beside it: `docs/deploy/flux-deploy-plane.md`, *Recovering Flux by hand*.
 
 ## The verify drill
 
@@ -208,20 +191,10 @@ that the digest has no referrer and no legacy `.sig` tag
 (`tests/repo/ci_workflows/test_promote_drill_workflow.py::test_the_refusal_step_passes_only_on_a_registry_that_holds_no_signature`). GHCR serves no referrers API, so
 cosign keeps a digest's bundle in the referrers tag `sha256-<hex>`.
 
-**HISTORY — The drill ran on 2026-10-13.** The first dispatch was a false green: `verify-drill`
-read Ready=True with its signature verified (#4820), because the drill ran at the commit
-`prod` already carried and its digest equalled `prod`'s signed digest. The re-dispatch
-pushed `sha256:5bac820c…bb97` unsigned. At 04:45:39Z `verify-drill` read Ready=False with
-"failed to verify the signature using provider 'cosign keyless': no signatures found", and
-`homelab` stayed Ready. `deploy-errors` posted nothing to Discord, because it names only the
-OCIRepository `homelab`. `FluxNotReady` stayed quiet for the same reason, and
-`ALERTS{alertname=~"Flux.*"}` returned no data. The lever then went back to `false`.
+The first drill's record, a false green and its re-dispatch, is in `docs/deploy/flux-deploy-plane.md`, *The first verify drill*.
 
-## Tokens
+## `PROMOTE_TOKEN` and the GitHub App credentials rotate operator-only, and each reaches the cluster differently
 
-- **No agent token ever carries `write:packages`.** Pushing an artifact, signing it and moving
-  the `prod` tag happen only in the promote workflow's code-free jobs, under that job's
-  `GITHUB_TOKEN` (`tests/repo/_promote_workflow.py:PERMISSIONS`). An agent session's token never holds the scope.
 - **`PROMOTE_TOKEN` rotation (operator-only).** The promote workflow reads `DEPLOY_HOLD` and
   writes `PROD_DIGEST` with the repository secret `PROMOTE_TOKEN`, a fine-grained token with
   Variables read and write on two repositories, `DanielH2018/server` and

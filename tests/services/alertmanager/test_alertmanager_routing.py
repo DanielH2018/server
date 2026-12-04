@@ -335,7 +335,7 @@ def unmuted(labels: dict[str, str], tree: dict | None = None) -> list[str]:
 
 @pytest.mark.parametrize("severity", sorted(PAGING))
 def test_every_route_a_paging_alert_reaches_is_muted(severity):
-    # fact: k8s/roles/observability/CLAUDE.md#Alert plane
+    # fact: k8s/roles/observability/CLAUDE.md#The weekly reboot mutes every paging route, never the Watchdog, and the Pi has an earlier mute
     labels, receivers = PAGING[severity]
     assert [r["receiver"] for r in reached(route_tree(), labels)] == receivers
     assert unmuted(labels) == []
@@ -359,7 +359,7 @@ def test_every_route_a_shadow_alert_reaches_is_the_blackhole(name):
 
 
 def test_a_unit_failure_its_hook_already_paged_reaches_only_the_blackhole():
-    # fact: k8s/roles/observability/CLAUDE.md#Alert plane
+    # fact: k8s/roles/observability/CLAUDE.md#`HostCheckOverdue` is the host checks' catch-all deadman, never a replacement for a pair
     failed = {
         "alertname": "SystemdUnitsFailed",
         "severity": "warning",

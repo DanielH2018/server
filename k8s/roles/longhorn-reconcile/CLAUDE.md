@@ -24,28 +24,15 @@ Deployment write here.
 - **Claims:** none (no PVC)
 <!-- /generated_from -->
 
-- **Flux applies it.** Its `containers_list` entry is in `k8s/services.yml` and
-  `depends_on: [longhorn]`, because its objects live in the `longhorn-system` namespace that
-  `longhorn`'s vendored file creates. It is a tag of its own, not part of `longhorn`, because its ConfigMap
-  renders from `containers_list`: inside `longhorn`, every claim or tier change would change a
-  forward-only tag. This tag is not forward-only and prunes by default.
-- **`NEVER_SHED` omits the tag and it has no `tier:`.** It renders a CronJob and nothing to
-  scale, so `probe.py shed-set` names it on its "nothing to scale" line.
-- **Three templates.** `templates/cronjob.yaml.j2` is the job, `templates/configmap.yaml.j2`
-  carries the script, `flux_job_connect.py` and `tiers.json`, and `templates/rbac.yaml.j2` is
-  the ServiceAccount and its grants.
-- **`tiers.json` is the role's three tier lists.** `k8s/roles/longhorn-reconcile/defaults/main.yml`
-  derives `k3s_longhorn_r2_volumes`, `k3s_longhorn_weekly_volumes` and
-  `k3s_longhorn_nobackup_volumes` from `containers_list` with `longhorn_r2_claims`,
-  `longhorn_weekly_claims` and `longhorn_nobackup_claims`. The ConfigMap renders the three keys,
-  and the docs generators, the catalogue and the tier tests resolve the same expressions through
-  `scripts/lib/service_tiers.py:resolved_tier_lists`.
-  `tests/test_longhorn_reconcile_render.py::test_the_configmap_tiers_are_the_three_lists_of_the_role_defaults`
-  holds the two forms equal. The script reads `r2` for each Volume's `spec.backupTargetName`
-  and `weekly` and `nobackup` for the group labels.
-- **Claims are `namespace/pvcName`.** The script reads the PVC a Volume CR serves from
-  `status.kubernetesStatus`. A volume that serves none reads as `/`, is on no list, and is
-  left alone.
+## Don't write Deployments from this job, don't delete the role, and never change a group label by a byte
+
+- **A second writer to the CSI sidecars' `resources` restarts the flip-flop.** The two tests
+  named in the opening paragraph keep this job off the four containers.
+- **Deleting the role deletes the CronJob.** The tag takes the default deletion policy, so the
+  CronJob goes with the Kustomization, and nothing else writes the labels.
+- **The group names are a contract with the RecurringJobs.** A one-byte change in a label drops
+  a volume out of its job with nothing failing. `tests/test_longhorn_reconcile.py` types the
+  labels out and holds them equal to `scripts/renderer/template_filters/longhorn_groups.py`.
 
 ## What it writes, and how often (the autonomous-role contract)
 
@@ -89,6 +76,9 @@ authority is written here to keep a later edit from widening it.
   holds the table, and
   `tests/test_longhorn_reconcile.py::test_the_target_names_are_the_ones_setup_k3s_and_the_readers_use`
   holds the names to `longhorn_lib/longhorn_backups.py`.
+
+## Report-only first; RBAC stays at list and patch; a volume on two lists or in no group is never guessed at
+
 - **Report-only first.** `longhorn_reconcile.py --report-only` makes the same two reads and
   prints `would patch ...` lines with no write. Run it with a read-only credential before a
   change to the script or to a tier list; on a converged cluster it prints no `would patch`
@@ -117,15 +107,27 @@ authority is written here to keep a later edit from widening it.
   Remove the volume from the no-backup class by hand first. One that also carries `default` or
   a shard ends in its shard alone, because keeping `no-backup` would stop its backups.
 
-## Traps
+## How the tag is built: its own Flux tag, three templates, and the tier lists in tiers.json
 
-- **A second writer to the CSI sidecars' `resources` restarts the flip-flop.** longhorn-manager
-  sets those four containers' `resources` to exactly what the Setting names and clears the
-  rest. `tests/test_longhorn_reconcile.py::test_a_run_reads_and_writes_no_deployment` and
-  `tests/test_longhorn_reconcile_render.py::test_the_role_grants_nothing_on_deployments` keep
-  this job off them.
-- **Deleting the role deletes the CronJob.** The tag takes the default deletion policy, so the
-  CronJob goes with the Kustomization, and nothing else writes the labels.
-- **The group names are a contract with the RecurringJobs.** A one-byte change in a label drops
-  a volume out of its job with nothing failing. `tests/test_longhorn_reconcile.py` types the
-  labels out and holds them equal to `scripts/renderer/template_filters/longhorn_groups.py`.
+- **Flux applies it.** Its `containers_list` entry is in `k8s/services.yml` and
+  `depends_on: [longhorn]`, because its objects live in the `longhorn-system` namespace that
+  `longhorn`'s vendored file creates. It is a tag of its own, not part of `longhorn`, because its ConfigMap
+  renders from `containers_list`: inside `longhorn`, every claim or tier change would change a
+  forward-only tag. This tag is not forward-only and prunes by default.
+- **`NEVER_SHED` omits the tag and it has no `tier:`.** It renders a CronJob and nothing to
+  scale, so `probe.py shed-set` names it on its "nothing to scale" line.
+- **Three templates.** `templates/cronjob.yaml.j2` is the job, `templates/configmap.yaml.j2`
+  carries the script, `flux_job_connect.py` and `tiers.json`, and `templates/rbac.yaml.j2` is
+  the ServiceAccount and its grants.
+- **`tiers.json` is the role's three tier lists.** `k8s/roles/longhorn-reconcile/defaults/main.yml`
+  derives `k3s_longhorn_r2_volumes`, `k3s_longhorn_weekly_volumes` and
+  `k3s_longhorn_nobackup_volumes` from `containers_list` with `longhorn_r2_claims`,
+  `longhorn_weekly_claims` and `longhorn_nobackup_claims`. The ConfigMap renders the three keys,
+  and the docs generators, the catalogue and the tier tests resolve the same expressions through
+  `scripts/lib/service_tiers.py:resolved_tier_lists`.
+  `tests/test_longhorn_reconcile_render.py::test_the_configmap_tiers_are_the_three_lists_of_the_role_defaults`
+  holds the two forms equal. The script reads `r2` for each Volume's `spec.backupTargetName`
+  and `weekly` and `nobackup` for the group labels.
+- **Claims are `namespace/pvcName`.** The script reads the PVC a Volume CR serves from
+  `status.kubernetesStatus`. A volume that serves none reads as `/`, is on no list, and is
+  left alone.

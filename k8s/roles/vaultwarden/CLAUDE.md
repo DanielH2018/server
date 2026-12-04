@@ -39,6 +39,21 @@ See repo-root `CLAUDE.md` for shared conventions.
   pod subnet, where Traefik is pinned. The header keys the login rate limit, so a wider value
   lets a caller pick its own bucket. If Traefik moves node, every client shares one bucket
   until this follows it.
+- **No CrowdSec scenario watches Vaultwarden logins, by decision.** A failed login appears
+  only in Vaultwarden's own log. Traefik's access log, which the Traefik CrowdSec sidecar
+  reads, records it as an ordinary response on `/identity/connect/token`. On this route a
+  scenario could ban nothing useful. `local/home-whitelist`
+  (`k8s/roles/crowdsec/files/crowdsec-whitelist.yaml`) exempts the LAN. A ban on wg-easy's pod
+  IP cuts off every WireGuard peer, because wg-easy masquerades them all to that one address.
+  Vaultwarden's own login rate limit already throttles, keyed by the `X-Real-IP` it trusts
+  from Traefik's node. The operator set it aside on 2026-12-03, and the `DECIDED:` marker at
+  `k8s/roles/vaultwarden/defaults/main.yml:vaultwarden_k8s_allowed_sources` records it.
+  Revisit if the route admits anything beyond the LAN and WireGuard, or if WireGuard peers
+  come to arrive with per-peer source IPs. No test fails when the allowlist admits a public
+  address, so whoever widens it must check this bullet. Building it takes three steps: set `LOG_FILE` on a shared emptyDir, add a
+  CrowdSec sidecar on the `crowdsec_k8s_sidecar_agents` pattern in
+  `k8s/templates/crowdsec-agent.yml.j2`, and add a hub collection or a local parser and
+  scenario. The repo has no local scenario yet.
 - **Signups are off and `/admin` is disabled.** No `ADMIN_TOKEN` is set, so nothing can delete
   a stray account. To register, set `vaultwarden_k8s_signups_allowed: true` and narrow
   `vaultwarden_k8s_allowed_sources` to the registering device's /32 in the same PR. Land it,

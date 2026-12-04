@@ -41,7 +41,7 @@ def test_a_corrupt_database_fails_the_drill_and_stamps_no_success(
     tmp_path: Path,
 ) -> None:
     """FLAGGED half: a database failing integrity_check is a drill failure."""
-    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#What the drill is and what it writes (the autonomous-role contract)
+    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#The probe checks every SQLite file and Postgres directory
     run = harness(tmp_path, [PVC])
     log = _probe_log(
         "sqlite ok app.db",
@@ -105,7 +105,7 @@ def _make_db(path: Path, rows: int = 2000) -> None:
 
 def test_the_probe_reports_a_corrupt_database_as_bad(tmp_path: Path) -> None:
     """FLAGGED half of the program: overwritten pages are reported, never passed."""
-    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#What the drill is and what it writes (the autonomous-role contract)
+    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#The probe checks every SQLite file and Postgres directory
     root = tmp_path / "drill"
     root.mkdir()
     _make_db(root / "good.db")
@@ -146,7 +146,7 @@ def test_the_probe_pod_runs_the_program_over_a_read_only_mount(tmp_path: Path) -
 
 def test_the_scratch_copy_is_capped_at_the_candidate_size_cap(tmp_path: Path) -> None:
     """A database copied for the read-write check cannot grow the node's ephemeral storage unbounded."""
-    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#What the drill is and what it writes (the autonomous-role contract)
+    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#The probe checks every SQLite file and Postgres directory
     run = harness(tmp_path, [PVC])
     proc = run(restore="pass")
     assert proc.returncode == 0, proc.stderr

@@ -301,7 +301,7 @@ def _unpack(docs: list[dict], directory) -> None:
 def test_lidarr_seeds_over_api_v1_and_only_v1(flipped, tmp_path, served, seeds):
     """Lidarr serves `/api/v1`: a server answering only that path is seeded, one answering only
     sonarr's `/api/v3` is refused, so the script cannot have kept its old hardcoded version."""
-    # fact: k8s/roles/arr-notification/CLAUDE.md#Tests
+    # fact: k8s/roles/arr-notification/CLAUDE.md#Tests: every rule is an accept/reject pair, and a second Job run must write nothing
     _unpack(flipped["lidarr"], tmp_path)
     arr = _Arr([], served)
     try:
@@ -326,7 +326,7 @@ def _drifted(app: str) -> dict:
 @pytest.mark.parametrize("app", APPS)
 def test_a_second_run_changes_nothing(flipped, tmp_path, app, start):
     """`homelab/rerun-safe` names this test: the Job's second run writes nothing."""
-    # fact: k8s/roles/arr-notification/CLAUDE.md#Tests
+    # fact: k8s/roles/arr-notification/CLAUDE.md#Tests: every rule is an accept/reject pair, and a second Job run must write nothing
     _unpack(flipped[app], tmp_path)
     arr = _Arr([] if start == "no-row" else [_drifted(app)], API_VERSIONS[app])
     try:

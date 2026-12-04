@@ -19,6 +19,76 @@ reads for its native etcd snapshot uploads to R2.
 - **Claims:** none (no PVC)
 <!-- /generated_from -->
 
+## The incident levers (what the arm flags do)
+
+- **Normal path: a disarm PR.** Set `k3s_longhorn_backup_armed: false` (or
+  `k3s_longhorn_r2_armed: false`) and land it. The target renders a blank `backupTargetURL`, and
+  Flux enforces the blank on every reconcile. Arming unconditionally would resurrect a blanked
+  target and restart the B2 transaction-cap spiral, so a blank survives every apply until the
+  flag returns to `true`. The flag's comment in `defaults/main.yml` has the spiral's mechanism.
+  This tag never sets `flux_suspend`, and `render_diff_gates.py` refuses a render change to a
+  tag that is suspended at the PR's base.
+- **Three cases defeat the normal path.** A disarm cannot promote while `DEPLOY_HOLD` holds
+  anything but `none`, a spiral can outrun a merge, and a promoted disarm does not apply while
+  `longhorn` is not Ready. `docs/recovery/break-glass.md` carries the **operator-only** BackupTarget
+  break-glass for all three: annotate both targets with
+  `kustomize.toolkit.fluxcd.io/reconcile=disabled`, patch each URL blank, land the disarm PR and
+  clear the hold, then wait until `status.lastAppliedOriginRevision` names the disarm commit or a
+  descendant before removing the annotation.
+- **The monitor stays red while the annotation is in force.** The backup-health reader reports
+  an annotated target as a problem and never as a disarm, so a forgotten break-glass cannot sit
+  behind a green monitor. `probe.py landing` lists the annotation on both targets.
+- **A disarmed target is named, not hidden.** The verdict's `DISARMED:` note carries it.
+
+## What it writes (the autonomous-role contract)
+
+The RecurringJobs are this role's only state-changing actuator. Flux applies them with no human
+in the loop, and the contract is written here so a later edit cannot quietly widen it.
+
+- **Scope.** `daily-backup` (group `default`) backs up every volume that has no job of its own,
+  so opting OUT is the explicit act: the `no-backup` group, assigned by the `longhorn` role's
+  `templates/storageclass-nobackup.yaml.j2`. Each `weekly-backup-d<N>` job backs up the volumes
+  `longhorn-reconcile` labels with its shard. The jobs delete old backups through their `retain`
+  counts, and only the backups of that job.
+- **The `trim` job is no backup tier.** It runs `filesystem-trim` at `k3s_longhorn_trim_cron` (06:10
+  UTC) with `groups: []`, and a volume joins it through the per-job label
+  `recurring-job.longhorn.io/trim` that `longhorn-reconcile` sets. A `trim` group would read as a
+  backup tier to the restore drill and the reapers, and the `DECIDED:` marker in
+  `templates/longhorn-recurringjob.yaml.j2` says why. It deletes no backup. Its abort valve is
+  longhorn-manager itself: the job runs inside the manager, so a manager that is not ready runs no
+  trim. Checks 9 and 10 of the `k3s-host-checks` backup health read its pod log and its CronJob.
+- **Arming.** `k3s_longhorn_backup_armed` and `k3s_longhorn_r2_armed` blank one target each. A
+  retired flag existed for a cluster with no real credentials. No host set it, and staging, the
+  one such cluster, was retired on 2026-09-29.
+- **Abort valve.** The weekly tier is sharded across weekdays, so no day's deletions reach the
+  B2 transaction cap (`docs/adr/background/longhorn-backup-tiering.md`).
+- **Next-run review.** `probe.py b2-budget` recomputes the projected spend from the live
+  bucket. Run it after adding a volume. Its daily timer's `OVER BUDGET:` line turns
+  `k3s-host-checks` backup health DOWN (checks 9 and 10).
+
+## Editing: render the tag before you push
+
+- Render the tag before you push (`scripts/renderer/homelab_render.py`):
+  `uv run python scripts/renderer/homelab_render.py cluster --out <dir> --role longhorn-backup`.
+
+## pollInterval stays 0s, no flat weekly job exists, and removing a job needs an operator delete
+
+- **`pollInterval` is `0s` on both targets.** A poll costs a metadata GET per volume per retained
+  backup, and a failing target retries far faster than its interval
+  (`k3s_longhorn_backupstore_poll_interval` and `k3s_longhorn_r2_poll_interval` in
+  `defaults/main.yml`).
+- **Flux declares three fields of `default`** (`backupTargetURL`, `credentialSecret`,
+  `pollInterval`). longhorn-manager creates the object and writes the rest, and the render never
+  takes those fields.
+- **No flat `weekly-backup` job exists.** The seven weekday shards carry the weekly tier.
+  Removing a job from this tag leaves it live (`flux_prune: false`), so the PR that removes one
+  carries an **operator-only** delete.
+- **On a new cluster, bootstrap step 6 applies this tag.** It creates both targets and their
+  Secrets, and step 1 confirms that `prod`'s render arms both. Step 7 then forces the
+  backupstore sync (`docs/deploy/flux-deploy-plane.md`, *Bootstrapping Flux on a rebuilt cluster*).
+
+## Forward-only and never pruned; secrets substituted from cluster vars; etcd Secret stays in kube-system
+
 - **Flux applies it.** Its `containers_list` entry is in `k8s/services.yml` and
   `depends_on: [longhorn]`, because `longhorn`'s vendored file defines the BackupTarget and
   RecurringJob CRDs. While `longhorn` is not Ready, this tag applies nothing, so a disarm PR promotes and does
@@ -49,77 +119,9 @@ reads for its native etcd snapshot uploads to R2.
   costs an upload and never a control-plane boot. Its `etcd-s3-region` reads
   `k3s_longhorn_r2_region`. ENFORCED:
   `tests/longhorn/test_longhorn_backup_render.py::test_the_etcd_s3_secret_lands_in_kube_system_with_flux_substitution_only_there`.
-
-## The incident levers (what the arm flags do)
-
-- **Normal path: a disarm PR.** Set `k3s_longhorn_backup_armed: false` (or
-  `k3s_longhorn_r2_armed: false`) and land it. The target renders a blank `backupTargetURL`, and
-  Flux enforces the blank on every reconcile. Arming unconditionally would resurrect a blanked
-  target and restart the B2 transaction-cap spiral, so a blank survives every apply until the
-  flag returns to `true`. The flag's comment in `defaults/main.yml` has the spiral's mechanism.
-  This tag never sets `flux_suspend`, and `render_diff_gates.py` refuses a render change to a
-  tag that is suspended at the PR's base.
-- **Three cases defeat the normal path.** A disarm cannot promote while `DEPLOY_HOLD` holds
-  anything but `none`, a spiral can outrun a merge, and a promoted disarm does not apply while
-  `longhorn` is not Ready. `docs/recovery/break-glass.md` carries the **operator-only** BackupTarget
-  break-glass for all three: annotate both targets with
-  `kustomize.toolkit.fluxcd.io/reconcile=disabled`, patch each URL blank, land the disarm PR and
-  clear the hold, then wait until `status.lastAppliedOriginRevision` names the disarm commit or a
-  descendant before removing the annotation.
-- **The monitor stays red while the annotation is in force.** The backup-health reader reports
-  an annotated target as a problem and never as a disarm, so a forgotten break-glass cannot sit
-  behind a green monitor. `probe.py landing` lists the annotation on both targets.
-- **A disarmed target is named, not hidden.** The verdict's `DISARMED:` note carries it.
-
-## Notable
-
-- **`pollInterval` is `0s` on both targets.** A poll costs a metadata GET per volume per retained
-  backup, and a failing target retries far faster than its interval
-  (`k3s_longhorn_backupstore_poll_interval` and `k3s_longhorn_r2_poll_interval` in
-  `defaults/main.yml`).
-- **Flux declares three fields of `default`** (`backupTargetURL`, `credentialSecret`,
-  `pollInterval`). longhorn-manager creates the object and writes the rest, and the render never
-  takes those fields.
-- **No flat `weekly-backup` job exists.** The seven weekday shards carry the weekly tier.
-  Removing a job from this tag leaves it live (`flux_prune: false`), so the PR that removes one
-  carries an **operator-only** delete.
-- **On a new cluster, bootstrap step 6 applies this tag.** It creates both targets and their
-  Secrets, and step 1 confirms that `prod`'s render arms both. Step 7 then forces the
-  backupstore sync (`docs/deploy/flux-deploy-plane.md`, *Bootstrapping Flux on a rebuilt cluster*).
-
-## What it writes (the autonomous-role contract)
-
-The RecurringJobs are this role's only state-changing actuator. Flux applies them with no human
-in the loop, and the contract is written here so a later edit cannot quietly widen it.
-
-- **Scope.** `daily-backup` (group `default`) backs up every volume that has no job of its own,
-  so opting OUT is the explicit act: the `no-backup` group, assigned by the `longhorn` role's
-  `templates/storageclass-nobackup.yaml.j2`. Each `weekly-backup-d<N>` job backs up the volumes
-  `longhorn-reconcile` labels with its shard. The jobs delete old backups through their `retain`
-  counts, and only the backups of that job.
-- **The `trim` job is no backup tier.** It runs `filesystem-trim` at `k3s_longhorn_trim_cron` (06:10
-  UTC) with `groups: []`, and a volume joins it through the per-job label
-  `recurring-job.longhorn.io/trim` that `longhorn-reconcile` sets. A `trim` group would read as a
-  backup tier to the restore drill and the reapers, and the `DECIDED:` marker in
-  `templates/longhorn-recurringjob.yaml.j2` says why. It deletes no backup. Its abort valve is
-  longhorn-manager itself: the job runs inside the manager, so a manager that is not ready runs no
-  trim. Checks 9 and 10 of the `k3s-host-checks` backup health read its pod log and its CronJob.
-- **Arming.** `k3s_longhorn_backup_armed` and `k3s_longhorn_r2_armed` blank one target each. A
-  retired flag existed for a cluster with no real credentials. No host set it, and staging, the
-  one such cluster, was retired on 2026-09-29.
-- **Abort valve.** The weekly tier is sharded across weekdays, so no day's deletions reach the
-  B2 transaction cap (`docs/adr/background/longhorn-backup-tiering.md`).
-- **Next-run review.** `probe.py b2-budget` recomputes the projected spend from the live
-  bucket. Run it after adding a volume. Its daily timer's `OVER BUDGET:` line turns
-  `k3s-host-checks` backup health DOWN (checks 9 and 10).
-
-## Editing
-
 - Manifests: `k8s/roles/longhorn-backup/templates/longhorn-b2-secret.yaml.j2`,
   `k8s/roles/longhorn-backup/templates/longhorn-r2-secret.yaml.j2`,
   `k8s/roles/longhorn-backup/templates/k3s-etcd-snapshot-s3-secret.yaml.j2`,
   `k8s/roles/longhorn-backup/templates/longhorn-backuptarget-default.yaml.j2`,
   `k8s/roles/longhorn-backup/templates/longhorn-backuptarget-r2.yaml.j2`
   and `k8s/roles/longhorn-backup/templates/longhorn-recurringjob.yaml.j2`.
-- Render the tag before you push (`scripts/renderer/homelab_render.py`):
-  `uv run python scripts/renderer/homelab_render.py cluster --out <dir> --role longhorn-backup`.

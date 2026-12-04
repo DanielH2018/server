@@ -23,7 +23,8 @@ def peak_jobs(runs: Sequence[tuple[float, float]]) -> int:
     return max((jobs_at(runs, at) for at in steps), default=0)
 
 
-def _rank(values: list[int], q: float) -> int:
+def rank(values: list[int], q: float) -> int:
+    """The nearest-rank `q` quantile of `values`, 0 for none."""
     ordered = sorted(values)
     return ordered[max(0, math.ceil(q * len(ordered)) - 1)] if ordered else 0
 
@@ -99,11 +100,11 @@ def figures(day: Day) -> Figures:
     return Figures(
         policy=day.name,
         turn_wait_s=sum(waits),
-        wait_p50_s=_rank(waits, 0.5),
-        wait_p90_s=_rank(waits, 0.9),
+        wait_p50_s=rank(waits, 0.5),
+        wait_p90_s=rank(waits, 0.9),
         wait_max_s=max(waits, default=0),
-        to_merge_p50_s=_rank(to_merge, 0.5),
-        to_merge_p90_s=_rank(to_merge, 0.9),
+        to_merge_p50_s=rank(to_merge, 0.5),
+        to_merge_p90_s=rank(to_merge, 0.9),
         merges=len(day.merged),
         merges_per_h=round(len(day.merged) / span_h, 2) if span_h > 0 else 0.0,
         peak_jobs=peak_jobs(day.runs),
