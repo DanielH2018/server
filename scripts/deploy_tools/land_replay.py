@@ -18,8 +18,9 @@ A landing belongs to the window it started in. The query reads `TAIL_S` past `--
 a landing that started just before it still finishes.
 
 The policy that ran is the queue's code at the time: the race before tickets merged at
-2026-11-28 14:52 UTC (`race-6`), and tickets with batches of six since (`tickets-6`). A
-window across that time reproduces neither.
+2026-11-28 14:52 UTC (`race-6`), tickets with batches of six until the capped `next` grant
+merged at 2026-11-29 00:32 UTC (`tickets-6`), and `pipelined-capped-6` since. A window
+across either time reproduces no policy.
 
 Exits 0 when the replay reproduces the ledger, 1 when it does not or the window holds no
 landing, and 75 when Loki cannot be read or returns as many lines as the query's limit.

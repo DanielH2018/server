@@ -1,20 +1,26 @@
-"""Properties of the asks the replay serves for a serial landing, over generated records.
+"""Properties of the asks the replay reads and serves, over generated records.
 
 A serial PR's asks that ended in a yield join the ask after them, because the replay asks
 `schedule` for the yield itself. Whatever the yields, the landing keeps an ask that starts
 where its first one did and ends as its last one did, and every policy replays it. Whatever
 landings run before it, a serial PR merges while no other landing is past its merge.
+A holder that merged its PR keeps the turn in Merged while it merges its batch's members.
+Its hold ends at its own merge, and the time in Merged is kept apart from it, whatever the
+members' merge times.
 The property tests run under the profile `tests/hypothesis_profiles.py` loads.
 
 Run: uv run pytest scripts/deploy_tools/tests/land/test_land_replay_properties.py
 """
 
+from itertools import pairwise
+
 from hypothesis import example, given
 from hypothesis import strategies as st
 
 from deploy_tools.land_lib.core.queue_state import Kind
-from deploy_tools.land_lib.sim import simulator
+from deploy_tools.land_lib.sim import records, simulator
 from deploy_tools.land_lib.sim.records import Ask, Landing
+from deploy_tools.land_lib.transitions import transition_line
 
 
 @st.composite
@@ -92,3 +98,51 @@ def test_a_serial_pr_never_merges_while_another_landing_is_past_its_merge(landin
             if t.pr != "10050"
         ]
         assert not any(start <= serial < end for start, end in spans), policy.name
+
+
+def _lines(pr: str, steps: list[tuple[str, float]]) -> list[str]:
+    moves = pairwise([("", steps[0][1]), *steps])
+    return [
+        f"{at:.6f} daniel-box landing-annotation[1]: "
+        + transition_line(pr, before, after, at, "", None)
+        for (before, _), (after, at) in moves
+    ]
+
+
+@st.composite
+def _batch(
+    draw: st.DrawFn,
+) -> tuple[list[str], tuple[float, float], list[tuple[float, float]]]:
+    """A holder's and its members' lines, its hold and time in Merged, each member's ask and merge."""
+    taken = float(draw(st.integers(0, 600)))
+    tested = draw(st.booleans())
+    merged = taken + draw(st.integers(10, 900))
+    out = merged + draw(st.integers(1, 900))
+    steps = [("armed", -1.0), ("queued", 0.0), ("holding", taken)]
+    steps += [("testing", taken + 5)] if tested else []
+    steps += [("merging", merged - 5), ("merged", merged), ("resolving", out)]
+    lines = _lines("10001", [*steps, ("verdict", out + 60)])
+    members = []
+    for n in range(draw(st.integers(0, 5))):
+        asked = float(draw(st.integers(1, int(taken) + 1)))
+        at = float(draw(st.integers(int(merged), int(out))))
+        members.append((asked, at))
+        lines += _lines(
+            f"1010{n}", [("armed", asked - 1), ("queued", asked), ("merged", at)]
+        )
+    return lines, (merged - taken, out - merged), members
+
+
+@given(_batch())
+def test_a_holders_time_merging_its_members_is_kept_apart_from_its_hold(batch):
+    lines, (hold, merging), members = batch
+    holder, *stacked = records.landings(lines, -10, 10_000)
+    assert [(a.held, a.merging_members, a.merged) for a in holder.asks] == [
+        (hold, merging, True)
+    ]
+    got = [
+        (a.asked, a.asked + a.queued, a.held, a.merged)
+        for la in stacked
+        for a in la.asks
+    ]
+    assert sorted(got) == sorted((asked, at, None, True) for asked, at in members)

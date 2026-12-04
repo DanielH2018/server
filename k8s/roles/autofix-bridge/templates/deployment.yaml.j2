@@ -60,6 +60,10 @@ spec:
               value: http://sonarr.{{ k8s_namespace }}.svc.cluster.local:8989
             - name: RADARR_URL
               value: http://radarr.{{ k8s_namespace }}.svc.cluster.local:7878
+            - name: LIDARR_URL
+              value: http://lidarr.{{ k8s_namespace }}.svc.cluster.local:8686
+            - name: QBT_URL
+              value: http://qbittorrent.{{ k8s_namespace }}.svc.cluster.local:8080
           envFrom:
             - secretRef:
                 name: autofix-bridge-env

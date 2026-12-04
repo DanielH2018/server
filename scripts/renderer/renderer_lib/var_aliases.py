@@ -24,7 +24,7 @@ from jinja2 import nodes
 
 from lib import yaml_fast
 from lib.estate import REPO_INVENTORY
-from lib.json_types import JsonValue
+from lib.jinja_strings import jinja_strings
 from lib.repo_paths import K8S_ROLES
 from renderer.renderer_lib.jinja_uses import lookup_argument, vars_lookup
 
@@ -91,18 +91,6 @@ def var_tag(path: Path) -> str:
     return path.parent.parent.name if path.parent.name == "defaults" else "vars"
 
 
-def _jinja_strings(value: JsonValue) -> Iterable[str]:
-    if isinstance(value, str):
-        if "{{" in value or "{%" in value:
-            yield value
-    elif isinstance(value, dict):
-        for item in value.values():
-            yield from _jinja_strings(item)
-    elif isinstance(value, list):
-        for item in value:
-            yield from _jinja_strings(item)
-
-
 def vars_file_refusals(
     keys: frozenset[str], files: list[Path], env: jinja2.Environment
 ) -> list[tuple[Path, str, str]]:
@@ -116,7 +104,7 @@ def vars_file_refusals(
     for path in files:
         data = yaml_fast.safe_load(path.read_text()) or {}
         for name, value in data.items() if isinstance(data, dict) else ():
-            for text in _jinja_strings(value):
+            for text in jinja_strings(value):
                 refused += [
                     (path, key, f"{name}: {form}")
                     for key, form in _named_keys(env.parse(text), keys)
