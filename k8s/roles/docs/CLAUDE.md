@@ -2,7 +2,7 @@
 
 Serves the built MkDocs Material site over `docs/`
 (`k8s/roles/docs/defaults/main.yml:docs_host_site_dir`), behind Traefik and Authelia
-(`k8s/roles/docs/templates/ingressroute.yaml.j2`), so the repo's runbooks, design documents
+(`k8s/templates/ingressroute-default.yaml.j2`), so the repo's runbooks, design documents
 and generated reference pages are readable in a browser.
 
 ## At a glance
@@ -17,11 +17,14 @@ and generated reference pages are readable in a browser.
 - **Host:** pinned to `daniel-box` (`docs_k8s_node`), because it bind-mounts that host's built
   site.
 - **Serves:** `docs_host_site_dir` (`/home/<user>/docs-site`), read-only.
-- **Public as well as LAN** — the `ingressroute()` call passes no `public` argument, and the
-  macro defaults to public. The route was LAN-only until 2026-08-24, and
-  `templates/ingressroute.yaml.j2` carries the reasoning for the flip. Everything under
-  `docs/` is served, so what is excluded from the build is a publishing decision — see
+- **Public as well as LAN.** The role's `containers_list` entry sets no `public_route`, so
+  the shared route renders both names. The route was LAN-only until 2026-08-24. Everything
+  under `docs/` is served, so what is excluded from the build is a publishing decision — see
   `mkdocs.yml`'s `exclude_docs`.
+- **Authelia gates every path.** The route is one Host rule with no bypass prefix, so
+  `/healthz` and `/build-info.json` sit behind Authelia too. A bypass prefix would put an
+  unauthenticated endpoint on the internet. The readiness probe dials the pod directly, so it
+  needs none.
 - **Built by:** `scripts/docs/build_docs.py`, run by `homelab-docs-refresh.service`. **Not by this role** —
   a deploy renders manifests, it does not rebuild the site.
 - **Flux applies it.** Its `containers_list` entry is
