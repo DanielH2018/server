@@ -26,6 +26,8 @@ DIGEST = "sha256:" + hashlib.sha256(BLOB_DATA).hexdigest()
 BLOB_PATH = f"/v2/danielh2018/nut/blobs/{DIGEST}"
 MANIFEST_PATH = "/v2/danielh2018/nut/manifests/latest"
 MANIFEST = b'{"schemaVersion":2}'
+MANIFEST_TYPE = "application/vnd.oci.image.manifest.v1+json"
+INDEX_TYPE = "application/vnd.oci.image.index.v1+json"
 UPSTREAM_TOKEN = "ghcr-token"
 
 
@@ -61,7 +63,11 @@ class _GhcrHandler(BaseHTTPRequestHandler):
         elif path == BLOB_PATH:
             self._send(307, Location=f"{here}/signed/{DIGEST}")
         elif path == MANIFEST_PATH:
-            self._send(200, MANIFEST)
+            accept = self.headers.get("Accept")
+            if accept is not None and MANIFEST_TYPE not in accept:
+                self._send(404, b"{}")
+            else:
+                self._send(200, MANIFEST)
         else:
             self._send(404, b"{}")
 
@@ -120,6 +126,23 @@ def test_a_manifest_passes_through_on_the_ports_own_token(ghcr):
         token = _token(port)
         assert token != UPSTREAM_TOKEN
         assert _get(port, MANIFEST_PATH, token)[::2] == (200, MANIFEST)
+
+
+def test_every_accept_line_reaches_upstream(ghcr):
+    # regclient lists the index type first, on its own line, as a child manifest's request does.
+    with _port(ghcr) as port:
+        token = _token(port)
+        conn = http.client.HTTPConnection("127.0.0.1", port.server_port, timeout=10)
+        conn.putrequest("GET", MANIFEST_PATH)
+        conn.putheader("Authorization", f"Bearer {token}")
+        conn.putheader("Accept", INDEX_TYPE)
+        conn.putheader("Accept", MANIFEST_TYPE)
+        conn.endheaders()
+        resp = conn.getresponse()
+        try:
+            assert (resp.status, resp.read()) == (200, MANIFEST)
+        finally:
+            conn.close()
 
 
 def test_a_blob_is_cut_halfway_on_its_first_cuts_gets_then_served_whole(ghcr):
