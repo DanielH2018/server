@@ -16,6 +16,7 @@ from dev.findings import main
 from dev.fanout_lib.target import REGISTER_CHECKOUTS
 from dev.findings_lib.issue_model import claim_comment
 from dev.findings_lib import new_issue_probe
+from lib.wait_reading import Reading
 
 TODAY = date(2026, 11, 14)
 REG = "repos/DanielH2018/server"
@@ -79,12 +80,12 @@ def test_a_wait_with_no_after_ends_only_on_an_issue_filed_after_it_began(tmp_pat
     baseline = tmp_path / "b.json"
     tools, _ = _tools([_rest_issue(7), _rest_issue(5)])
     first = new_issue_probe.read(tools, None, baseline, TODAY)
-    assert first == {"state": "none", "detail": "no new free issue above #7"}
+    assert first == Reading(new_issue_probe.State.NONE, "no new free issue above #7")
 
     tools, _ = _tools([_rest_issue(8), _rest_issue(7), _rest_issue(5)])
     second = new_issue_probe.read(tools, None, baseline, TODAY)
-    assert second["state"] == "new"
-    assert [i["number"] for i in json.loads(second["detail"])["issues"]] == [8]
+    assert second.state == new_issue_probe.State.NEW
+    assert [i["number"] for i in json.loads(second.detail)["issues"]] == [8]
 
 
 def test_a_free_issue_above_after_ends_the_wait_naming_what_a_launch_needs(tmp_path):
@@ -103,8 +104,8 @@ def test_a_free_issue_above_after_ends_the_wait_naming_what_a_launch_needs(tmp_p
     ]
     tools, _ = _tools(issues)
     reading = new_issue_probe.read(tools, 5, tmp_path / "b.json", TODAY)
-    assert reading["state"] == "new"
-    assert json.loads(reading["detail"]) == {
+    assert reading.state == new_issue_probe.State.NEW
+    assert json.loads(reading.detail) == {
         "after": 5,
         "issues": [
             {
@@ -160,8 +161,8 @@ def test_a_new_issue_next_would_not_offer_keeps_the_wait_open(tmp_path, case):
     issue, api, worktrees = case()
     tools, _ = _tools([issue, _rest_issue(5)], worktrees=worktrees, **api)
     reading = new_issue_probe.read(tools, 5, tmp_path / "b.json", TODAY)
-    assert reading["state"] == "none"
-    assert reading["detail"].startswith("no new free issue above #5")
+    assert reading.state == new_issue_probe.State.NONE
+    assert reading.detail.startswith("no new free issue above #5")
 
 
 def test_a_blocker_rest_returns_without_a_state_is_refused_not_read_as_unblocked(
@@ -211,13 +212,13 @@ def test_a_project_wait_ends_on_an_older_issue_milestone_add_files(tmp_path):
     baseline = tmp_path / "b.json"
     tools, calls = _tools([_held(8)], **{f"{REG}/milestones": [[BACKUPS]]})
     first = new_issue_probe.read_project(tools, "Backups", baseline, TODAY)
-    assert first["state"] == "none"
+    assert first.state == new_issue_probe.State.NONE
     assert any("milestone=9" in argv[1] for argv in calls.gh_json)
 
     tools, _ = _tools([_held(8), _held(3)], **{f"{REG}/milestones": [[BACKUPS]]})
     second = new_issue_probe.read_project(tools, "Backups", baseline, TODAY)
-    assert second["state"] == "new"
-    assert [i["number"] for i in json.loads(second["detail"])["issues"]] == [3]
+    assert second.state == new_issue_probe.State.NEW
+    assert [i["number"] for i in json.loads(second.detail)["issues"]] == [3]
 
 
 def test_a_resumed_project_wait_ends_on_an_issue_added_before_the_resume(
@@ -239,7 +240,9 @@ def test_a_project_wait_stays_open_on_the_free_issues_it_started_with(tmp_path):
     tools, _ = _tools([_held(8), _held(3)], **{f"{REG}/milestones": [[BACKUPS]]})
     new_issue_probe.read_project(tools, "Backups", baseline, TODAY)
     again = new_issue_probe.read_project(tools, "Backups", baseline, TODAY)
-    assert again == {"state": "none", "detail": "no new free issue in `Backups`"}
+    assert again == Reading(
+        new_issue_probe.State.NONE, "no new free issue in `Backups`"
+    )
 
 
 def test_after_with_a_milestone_title_is_refused(capsys):

@@ -17,6 +17,7 @@ import pytest
 
 from deploy_tools.land_lib import land_probe, outcome
 from deploy_tools.land_lib.outcome import PROMOTE_TIMEOUT_NOTE
+from lib.wait_reading import Reading
 
 _SHIM = Path(__file__).resolve().parents[4] / ".claude" / "wait-sources" / "land"
 
@@ -46,8 +47,8 @@ def dead_pid():
 def test_a_landing_that_gave_up_ends_the_wait_with_3_not_75(tmp_path):
     """75 is cc-wait's "re-run this wait"; land.sh's own 75 means "re-run land.sh"."""
     log = landing(tmp_path, "VERDICT: merge-timeout (PR #939)\n", rc=75)
-    assert land_probe.read(log)["state"] == "gave-up"
-    assert land_probe.TERMINAL["gave-up"] == 3
+    assert land_probe.read(log).state == land_probe.State.GAVE_UP
+    assert land_probe.TERMINAL[land_probe.State.GAVE_UP] == 3
 
 
 def test_a_plain_deferral_ends_the_wait_as_deferred_not_gave_up(tmp_path):
@@ -55,8 +56,8 @@ def test_a_plain_deferral_ends_the_wait_as_deferred_not_gave_up(tmp_path):
     log = landing(
         tmp_path, "VERDICT: deferred (PR #939 — landed, not yet applied)\n", rc=75
     )
-    assert land_probe.read(log)["state"] == "deferred"
-    assert land_probe.TERMINAL["deferred"] == 4
+    assert land_probe.read(log).state == land_probe.State.DEFERRED
+    assert land_probe.TERMINAL[land_probe.State.DEFERRED] == 4
 
 
 def test_the_result_line_decides_the_verdict_over_the_prose(tmp_path):
@@ -67,7 +68,7 @@ def test_the_result_line_decides_the_verdict_over_the_prose(tmp_path):
         "VERDICT: reworded (PR #939 — landed, not yet applied)\n",
         rc=75,
     )
-    assert land_probe.read(log)["state"] == "deferred"
+    assert land_probe.read(log).state == land_probe.State.DEFERRED
 
 
 def test_the_wait_s_detail_ends_with_the_landing_s_next_action(tmp_path):
@@ -78,7 +79,7 @@ def test_the_wait_s_detail_ends_with_the_landing_s_next_action(tmp_path):
         "VERDICT: pr-ci-red (PR #939 cannot merge: its own CI is red)\n",
         rc=1,
     )
-    assert land_probe.read(log)["detail"].endswith("; next=fix-and-rerun")
+    assert land_probe.read(log).detail.endswith("; next=fix-and-rerun")
 
 
 def test_a_promote_timeout_cause_gave_up_without_its_note(tmp_path):
@@ -89,7 +90,7 @@ def test_a_promote_timeout_cause_gave_up_without_its_note(tmp_path):
         "VERDICT: deferred (PR #939 — no promotion covered it)\n",
         rc=75,
     )
-    assert land_probe.read(log)["state"] == "gave-up"
+    assert land_probe.read(log).state == land_probe.State.GAVE_UP
 
 
 def test_a_host_deferral_whose_updater_is_not_due_gave_up(tmp_path):
@@ -100,7 +101,7 @@ def test_a_host_deferral_whose_updater_is_not_due_gave_up(tmp_path):
         "VERDICT: deferred (PR #939 — start the updater on daniel-pi)\n",
         rc=75,
     )
-    assert land_probe.read(log)["state"] == "gave-up"
+    assert land_probe.read(log).state == land_probe.State.GAVE_UP
 
 
 def test_a_deferral_no_promotion_covered_still_gave_up(tmp_path):
@@ -110,7 +111,7 @@ def test_a_deferral_no_promotion_covered_still_gave_up(tmp_path):
         f"{PROMOTE_TIMEOUT_NOTE}\nVERDICT: deferred (PR #939 — no promotion covered it)\n",
         rc=75,
     )
-    assert land_probe.read(log)["state"] == "gave-up"
+    assert land_probe.read(log).state == land_probe.State.GAVE_UP
 
 
 def test_a_deferral_whose_health_gate_could_not_read_still_gave_up(tmp_path):
@@ -120,7 +121,7 @@ def test_a_deferral_whose_health_gate_could_not_read_still_gave_up(tmp_path):
         f"{outcome.UNREADABLE_GATE_NOTE}\nVERDICT: deferred (PR #939 — gate unreadable)\n",
         rc=75,
     )
-    assert land_probe.read(log)["state"] == "gave-up"
+    assert land_probe.read(log).state == land_probe.State.GAVE_UP
 
 
 def test_a_deferral_whose_gate_tree_was_stale_still_gave_up(tmp_path):
@@ -130,7 +131,7 @@ def test_a_deferral_whose_gate_tree_was_stale_still_gave_up(tmp_path):
         f"{outcome.STALE_GATE_NOTE}\nVERDICT: deferred (PR #939 — gate tree stale)\n",
         rc=75,
     )
-    assert land_probe.read(log)["state"] == "gave-up"
+    assert land_probe.read(log).state == land_probe.State.GAVE_UP
 
 
 def test_a_refusal_without_a_verdict_reports_its_land_line(tmp_path):
@@ -142,8 +143,8 @@ def test_a_refusal_without_a_verdict_reports_its_land_line(tmp_path):
         rc=1,
     )
     state = land_probe.read(log)
-    assert state["state"] == "failed"
-    assert state["detail"].startswith(
+    assert state.state == land_probe.State.FAILED
+    assert state.detail.startswith(
         "land: the body closes #12, an issue it does not fix; read "
     )
 
@@ -156,37 +157,36 @@ def test_a_multi_line_refusal_is_reported_whole(tmp_path):
         "Rewrite the reference, then re-run this."
     )
     log = landing(tmp_path, f"== arm  arming\n{message}\n", rc=1)
-    assert land_probe.read(log)["detail"] == f"{message}; read {log}"
+    assert land_probe.read(log).detail == f"{message}; read {log}"
 
 
 def test_a_land_warning_ends_at_the_next_phase(tmp_path):
     log = landing(tmp_path, "land: a warning\n== 4/6  deploying\n", rc=1)
-    assert land_probe.read(log)["detail"] == f"land: a warning; read {log}"
+    assert land_probe.read(log).detail == f"land: a warning; read {log}"
 
 
 def test_a_landing_with_neither_line_says_so(tmp_path):
     log = landing(tmp_path, "== 0/6  waiting\n", rc=1)
-    assert land_probe.read(log)["detail"] == f"no VERDICT line; read {log}"
+    assert land_probe.read(log).detail == f"no VERDICT line; read {log}"
 
 
 def test_a_running_landing_reports_its_newest_phase(tmp_path):
     log = landing(
         tmp_path, "== arm  arming\n== 0/6  waiting for PR #939 to merge\n  merged\n"
     )
-    assert land_probe.read(log) == {
-        "state": "running",
-        "detail": "0/6 waiting for PR #939 to merge",
-    }
+    assert land_probe.read(log) == Reading(
+        land_probe.State.RUNNING, "0/6 waiting for PR #939 to merge"
+    )
 
 
 def test_a_landing_whose_pid_died_without_a_code_died(tmp_path, dead_pid):
     log = landing(tmp_path, "== 4/6  deploying\n", pid=dead_pid)
-    assert land_probe.read(log)["state"] == "died"
+    assert land_probe.read(log).state == land_probe.State.DIED
 
 
 def test_a_live_landing_without_a_code_is_still_running(tmp_path):
     log = landing(tmp_path, "== 4/6  deploying\n", pid=os.getpid())
-    assert land_probe.read(log)["state"] == "running"
+    assert land_probe.read(log).state == land_probe.State.RUNNING
 
 
 def test_a_landing_with_neither_pid_nor_code_past_the_grace_died(tmp_path):
@@ -194,7 +194,7 @@ def test_a_landing_with_neither_pid_nor_code_past_the_grace_died(tmp_path):
     log = landing(tmp_path, "")
     stale = EPOCH - land_probe.detach.START_GRACE_S - 1
     os.utime(log, (stale, stale))
-    assert land_probe.read(log, now=EPOCH)["state"] == "died"
+    assert land_probe.read(log, now=EPOCH).state == land_probe.State.DIED
 
 
 def test_the_newest_log_for_the_pr_is_the_landing(tmp_path):
@@ -249,4 +249,4 @@ def test_a_gate_note_beside_a_causeless_result_line_stays_a_plain_deferral(
         f"{note}\nVERDICT: deferred (PR #939 — landed, not yet applied)\n",
         rc=75,
     )
-    assert land_probe.read(log)["state"] == "deferred"
+    assert land_probe.read(log).state == land_probe.State.DEFERRED
