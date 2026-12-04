@@ -218,8 +218,8 @@ def burst_public_hostname_problem(stage: list[str]) -> str | None:
     fixed = targets[0].replace(host, host.replace(_PUBLIC_SUFFIX, _LAN_SUFFIX), 1)
     return (
         f"Burst-testing {targets[0]} egresses to Cloudflare and back through the homelab's own "
-        "CrowdSec edge, so it looks like an attack from this address — a 2026-08-06 run of 120 "
-        "requests tripped http-crawl-non_statics and http-probing at once and 403'd every "
+        "CrowdSec edge, so it looks like an attack from this address: a burst of about 120 "
+        "requests trips http-crawl-non_statics and http-probing at once and 403s every "
         f"*{_PUBLIC_SUFFIX} for everyone at home. Use the `.local.` name, which stays on the LAN "
         "and still traverses the full route: " + fixed
     )
@@ -393,7 +393,7 @@ def pr_body_problem(stage: list[str], cwd: Path, command: str) -> str | None:
             return None
         return (
             "`gh pr create --fill` with no body takes the body from the commits and skips "
-            f"`{_PR_TEMPLATE}`, so the body gets rewritten after the PR opens (#3963). "
+            f"`{_PR_TEMPLATE}`, so the body gets rewritten after the PR opens. "
             "Write the template's sections to a file and pass it as well: "
             "`gh pr create --fill --body-file <path>`. gh keeps the commit title and uses the "
             f"file for the body. To print the template, run `cat {_PR_TEMPLATE}`."
@@ -406,7 +406,7 @@ def pr_body_problem(stage: list[str], cwd: Path, command: str) -> str | None:
     return (
         f"This PR body skips {len(missing)} section(s) of `{_PR_TEMPLATE}`: {names}. "
         f"To print the template, run `cat {_PR_TEMPLATE}`. Fit the body to it before the PR "
-        "opens rather than rewriting it after (#3963). Keep every `## ` heading verbatim and "
+        "opens rather than rewriting it after. Keep every `## ` heading verbatim and "
         "fill or delete the comments under each, then rerun the same command."
     )
 
