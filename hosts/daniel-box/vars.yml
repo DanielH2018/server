@@ -53,6 +53,7 @@ claude_code_lander_enabled: true
 claude_code_triage_enabled: true
 claude_code_config_render_enabled: true
 claude_code_agent_homelab_ui_enabled: true
+claude_code_agent_dryrun_enabled: true
 # Background jobs and fan-out still start as ubuntu; the login caps leave user-1000.slice.
 # claude-cgroup-metrics.sh counts uid-1000 `claude` processes; no alert rule reads that count.
 claude_code_login_uids: []
