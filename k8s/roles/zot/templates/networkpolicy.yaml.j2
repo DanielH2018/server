@@ -1,0 +1,28 @@
+---
+# zot has no auth, so reaching its port is pushing and deleting there. Two kinds of caller:
+# containerd, a host process whose pulls arrive SNAT'd to daniel-box's cni0 gateway over the
+# loopback hostPort or to daniel-server's flannel.1 address over the ClusterIP, which only an
+# ipBlock admits; and the tagger's pods.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: zot
+  namespace: {{ k8s_namespace }}
+spec:
+  podSelector:
+    matchLabels:
+      app: zot
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - ipBlock:
+            cidr: {{ k3s_cni0_gateways[0] }}
+        - ipBlock:
+            cidr: {{ k3s_flannel_node_ips[1] }}
+        - podSelector:
+            matchLabels:
+              app: zot-tagger
+      ports:
+        - protocol: TCP
+          port: {{ k8s_zot_port }}

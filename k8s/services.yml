@@ -559,6 +559,7 @@ containers_list:
     # DECIDED: two_factor, because the UI sets a collection to delete media through Sonarr and
     # Radarr, so a stolen password alone could empty the library.
     auth_tier: two_factor
-  - name: zot-pilot
-    port: 5010
+  - name: zot
+    # Unauthenticated registry: an ingress would put push and delete access on the LAN.
+    tier: platform
   - name: netpol-baseline

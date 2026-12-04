@@ -664,9 +664,12 @@ Deezer
 Lidarr
 slskd
 Soularr
+Soulseek
 btrfs
 hardlink(s|ed)?
 overlayfs
 reflinks?
 rerere
 backprop
+zot('s)?
+regclient

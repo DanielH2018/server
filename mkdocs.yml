@@ -206,6 +206,7 @@ nav:
           - "ADR-0033 A game server's replica count is runtime state": adr/0033-game-server-replicas-are-runtime-state.md
           - "ADR-0043 The vault is exposed through an OAuth remote MCP server": adr/0043-the-vault-is-exposed-through-an-oauth-remote-mcp-server.md
           - "ADR-0047 The vault connector adds notes but never changes them": adr/0047-the-vault-connector-may-add-notes-but-not-change-them.md
+          - "ADR-0048 zot replaces the registry:3 mirrors and registry-gc": adr/0048-zot-replaces-the-registry-3-mirrors-and-registry-gc.md
       - Storage and Backup:
           - "ADR-0006 Longhorn for cluster storage": adr/0006-longhorn-for-cluster-storage.md
           - "ADR-0007 Backup tiering: R2 daily, B2 weekly": adr/0007-backup-tiering-r2-daily-b2-weekly.md

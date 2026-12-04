@@ -65,6 +65,33 @@ blocklists the release and searches again.
 - **Turning it off.** An empty `LIDARR_API_KEY` or `QBT_API_KEY` turns the actuator off and
   leaves Sonarr and Radarr running. `DRY_RUN` covers it as it covers the other two.
 
+## The Lidarr backlog search: missing albums, a batch at a time
+
+Lidarr searches an album's indexers once, when the album is added. Its scheduled tasks hold
+RSS sync and no backlog search, so an album nothing matched on its first search is never
+searched on the torrent indexers again. Soularr covers Soulseek on its own loop. The
+sidecar's fourth actuator, `files/lidarr_backlog.py`, covers the torrent indexers. The
+operator ruled it on #11395.
+
+- **What it sends.** One `AlbumSearch` command through `/api/v1/command`, naming up to
+  `BACKLOG_BATCH` (10) monitored missing albums. Never-searched albums go first, then the
+  least recently searched (`k8s/roles/autofix-bridge/files/lidarr_backlog.py:choose`). An
+  album with a Lidarr queue record is skipped, because a search for it would only re-grab
+  what is queued. The actuator never sends `MissingAlbumSearch`, which searches every
+  missing album at once.
+- **How it is paced.** Lidarr's own `lastSearchTime` is the clock. No batch goes out while
+  any missing album was searched within `BACKLOG_INTERVAL` (6 hours), so a pod restart does
+  not search again early. The process also holds its own copy of the interval after each
+  batch, so a Lidarr that records no search time cannot turn it into a search every cycle.
+  About 90 missing albums take about two days to rotate.
+- **Its report.** Each batch posts one Discord line naming its albums. A held cycle posts
+  nothing and adds `backlog held: <album> searched <N>h ago` to the cycle's verdict.
+- **What it cannot fix.** A search only grabs what the `Standard` profile approves. On
+  2026-12-04 Lidarr approved no release for ten of the twelve albums Soulseek excludes, and
+  for *1* it approved only other Beatles albums whose titles carry a year.
+- **Turning it off.** `BACKLOG_BATCH=0` or an empty `LIDARR_API_KEY` turns it off alone.
+  `DRY_RUN` covers it as it covers the others.
+
 ## The host plane, and the prune that has no successor
 
 The two fake-remux timers run on daniel-box from `hosts/components/fake-remux`, whose `CLAUDE.md` owns their schedule, lock and contract. The disk-autoprune cron retired on 2026-08-14 with no successor: nothing prunes disk on the cluster nodes, so monitor-bridge's Root Disk pager is alerting without remediation, deliberately.
