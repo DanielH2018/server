@@ -137,8 +137,11 @@ spec:
               value: "{{ k8s_registry_node }}"
             - name: LOCAL_ENDPOINT
               value: "http://localhost:{{ k8s_registry_ghcr_mirror_port }}"
+            # Every node but the registry node pulls through zot, under its prefix for the upstream.
             - name: REMOTE_ENDPOINT
-              value: "http://{{ k8s_registry_cluster_ip }}:{{ k8s_registry_ghcr_mirror_port }}"
+              value: "http://{{ k8s_zot_cluster_ip }}:{{ k8s_zot_port }}"
+            - name: REMOTE_PREFIX
+              value: "{{ (k8s_zot_upstreams | selectattr('host', 'equalto', 'ghcr.io') | first).prefix }}/"
 {{ hardened_security_context(non_root=true, run_as_user=65534) }}
           volumeMounts:
             - name: node-exporter-ghcr-mirror-probe
@@ -176,8 +179,11 @@ spec:
               value: "{{ k8s_registry_node }}"
             - name: LOCAL_ENDPOINT
               value: "http://localhost:{{ k8s_registry_dockerhub_mirror_port }}"
+            # Every node but the registry node pulls through zot, under its prefix for the upstream.
             - name: REMOTE_ENDPOINT
-              value: "http://{{ k8s_registry_cluster_ip }}:{{ k8s_registry_dockerhub_mirror_port }}"
+              value: "http://{{ k8s_zot_cluster_ip }}:{{ k8s_zot_port }}"
+            - name: REMOTE_PREFIX
+              value: "{{ (k8s_zot_upstreams | selectattr('host', 'equalto', 'docker.io') | first).prefix }}/"
 {{ hardened_security_context(non_root=true, run_as_user=65534) }}
           volumeMounts:
             - name: node-exporter-dockerhub-mirror-textfile
