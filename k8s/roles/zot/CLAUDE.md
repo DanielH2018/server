@@ -1,0 +1,80 @@
+# zot — the pull-through cache of ghcr.io, lscr.io and docker.io, and a writable local store
+
+zot replaces the `registry` role's three `registry:3` processes and the `registry-gc` host
+component (`docs/adr/0048-zot-replaces-the-registry-3-mirrors-and-registry-gc.md`). See
+repo-root `CLAUDE.md` for shared conventions.
+
+## At a glance
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+- **Applied by:** Flux, through `promote`; `land.sh --tags=zot` gates the rollout
+- **Images:** `ghcr.io/project-zot/zot` (`zot_k8s_image`), `python` (`zot_k8s_tagger_image`)
+- **Route:** none (no `templates/ingressroute.yaml.j2`)
+- **Claim:** `zot-data` (no backup (StorageClass longhorn-nobackup))
+<!-- /generated_from -->
+
+## Notable
+
+- **No node pulls through it yet.** No `registries.yaml` names it until slice 3,
+  [#11378](https://github.com/DanielH2018/server/issues/11378), cuts both nodes over. Until
+  then a fault here reaches no workload.
+- **Every upstream is served under a prefix**: `ghcr/`, `lscr/` and `dockerhub/`, from
+  `k8s/roles/zot/defaults/main.yml:zot_k8s_upstreams`. zot ignores containerd's `ns=`
+  parameter, so one zot cannot tell `linuxserver/x` on lscr.io from `linuxserver/x` on
+  docker.io without a prefix. A repository outside every prefix is local only, so a push
+  there never triggers a sync.
+- **A GET by tag asks upstream every time; a GET by a digest zot holds does not.** A GET of a
+  digest zot lacks syncs the whole image before it answers, into the store's `.sync`
+  directory. The claim, not memory, bounds the largest image.
+- **Retention keeps a `keep-` tag forever and counts everything else.** zot files each tag
+  under the first rule whose pattern matches it, so a `keep-` tag takes no count slot. An
+  untagged manifest goes once it is outside the newest `zot_k8s_keep_untagged` and older
+  than `zot_k8s_retention_delay`. A tag name goes once it is outside the newest
+  `zot_k8s_keep_tags`, whatever its age. Slice 2,
+  [#11377](https://github.com/DanielH2018/server/issues/11377), closes that for the built
+  images that run by tag.
+  `k8s/roles/zot/defaults/main.yml:DECIDED: zot's count-based retention plus` has the ruling.
+- **The pinned ClusterIP and port are global** (`k8s/vars.yml:k8s_zot_cluster_ip`,
+  `k8s/vars.yml:k8s_zot_port`), because daniel-server's `registries.yaml` names them and
+  containerd resolves no cluster DNS.
+- **The NetworkPolicy admits containerd's two arrival addresses and the tagger.** Pulls on
+  daniel-box come over the loopback hostPort as its cni0 gateway. Pulls on daniel-server come
+  over the ClusterIP as its flannel.1 address. The pod is in
+  `k8s/roles/netpol-baseline/defaults/main.yml:netpol_baseline_exempt_workloads`.
+
+## What the tagger writes (the autonomous-role contract)
+
+The `zot-tagger` CronJob runs `k8s/roles/zot/files/zot_tagger.py` on
+`k8s/roles/zot/defaults/main.yml:zot_k8s_tagger_schedule`, with `concurrencyPolicy: Forbid`.
+It changes zot's tags with no human in the loop, so its authority is written here to keep a
+later edit from widening it.
+
+- **Scope:** it pushes `keep-<digest hex>` tags onto the manifests of every live ghcr.io,
+  lscr.io and docker.io ref, and onto each index's `zot_k8s_tagger_platform` child. It deletes
+  `keep-` tags whose digest no workload names. It never deletes a manifest and never touches
+  a tag without the `keep-` prefix. It never reads a repository outside an upstream prefix,
+  such as break-glass's.
+- **Authoritative source:** the `image` and `imageID` of every pod, Deployment, StatefulSet,
+  DaemonSet, CronJob and Job, read through a read-only ClusterRole
+  (`k8s/roles/zot/templates/tagger-rbac.yaml.j2`).
+  `tests/k8s/rbac/test_rbac_against_rest_script.py::test_the_zot_tagger_role_grants_every_call_its_script_makes`
+  holds the grant to the calls the script makes.
+- **Abort valves:** an unreadable workload list fails the run before any tag changes. A run
+  that finds no upstream ref deletes nothing. A repository in which any ref failed or waited
+  for budget is not swept.
+- **Rate:** each upstream syncs at most `zot_k8s_tagger_new_per_run` digests zot lacks per
+  run, because Docker Hub's anonymous limit is shared with the nodes' own pulls.
+- **Evidence:** each failure is a `failed:` line in the Job log, and the last line counts the
+  run. A run with any failure exits 1. No alert reads it before slice 3, when the tagger
+  becomes load-bearing.
+- **Reverse:** a deleted `keep-` tag leaves its manifest untagged for at least
+  `zot_k8s_retention_delay`. The next run re-tags anything a workload names again.
+
+## Editing
+
+- Manifests: `k8s/roles/zot/templates/`. `service.yaml.j2` pins the ClusterIP, so the shared
+  default Service does not render. No IngressRoute: an unauthenticated registry stays off the
+  LAN.
+- zot's config is built in `k8s/roles/zot/templates/deployment.yaml.j2` from
+  `k8s/roles/zot/defaults/main.yml`: the image pin, Renovate stance, resources, uid, claim,
+  upstreams, retention and the tagger's settings.
+- The tagger is tested by `k8s/roles/zot/tests/test_zot_tagger.py`.

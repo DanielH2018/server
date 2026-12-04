@@ -1,0 +1,74 @@
+---
+# Renovate's k8s-defaults manager tracks this pin. Keep the tag alongside a digest
+# (`repo:tag@sha256:...`) if you pin by digest — a bare `repo@sha256:...` freezes the image
+# with no update signal at all.
+zot_k8s_image: ghcr.io/project-zot/zot:v2.1.23@sha256:9d3de83ac2099e6f4843045b4c9b65b7e8baf40f92d28f54906dee9d4d390fd7
+# The tagger's interpreter: standard library only, as flux_job_connect.py requires.
+zot_k8s_tagger_image: python:3.15-alpine@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
+
+# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
+# `lib.k8s_roles.k8s_autodeploy_denylist` raises on a role that declares neither. The reason is what makes the stance reviewable, so replace the text below
+# with the property that actually decides it.
+k8s_autodeploy: false
+k8s_autodeploy_reason: "zot becomes every node's pull path, and a version bump can change its retention or sync behaviour, which deletes or refetches cached images"
+
+# zot syncs a missing image into its store's `.sync` directory before it answers, so the claim,
+# not memory, bounds the largest image.
+zot_k8s_cpu_limit: "1"
+zot_k8s_mem_limit: 1Gi
+zot_k8s_cpu_request: "50m"
+zot_k8s_mem_request: 128Mi
+
+# The uid the container runs as, pinned rather than left to the image's named user.
+# `tests/k8s/workloads/test_container_security_context.py::test_every_asserting_container_pins_a_uid`
+# requires it: a pod asserting runAsNonRoot with no runAsUser still passes admission after a
+# tag bump moves that named user to a different uid. Read the image's own uid and set it here.
+# The image's own user is 0; zot needs no privilege beyond its store.
+zot_k8s_uid: 1000
+
+zot_k8s_claim: zot-data
+k8s_claims:
+  - name: "{{ zot_k8s_claim }}"
+    storage_class: longhorn-nobackup
+    no_backup_reason: a pull-through cache and a break-glass push target, refilled from the upstreams and the repo
+    # The registry role's three claims together: 30Gi, 40Gi and 10Gi.
+    size: 80Gi
+
+# Upstreams zot syncs on demand, each served under `<prefix>/`: zot ignores containerd's `ns=`
+# parameter, so one zot cannot tell two registries' same-named repositories apart otherwise.
+# `host` is the registry name an image ref carries; the tagger maps refs by it.
+zot_k8s_upstreams:
+  - {prefix: ghcr, host: ghcr.io, url: https://ghcr.io}
+  - {prefix: lscr, host: lscr.io, url: https://lscr.io}
+  - {prefix: dockerhub, host: docker.io, url: https://registry-1.docker.io}
+# Retries per image sync. Each cut segment of a blob spends one.
+zot_k8s_sync_max_retries: 12
+
+# DECIDED: zot's count-based retention plus `keep-` tags from the tagger, in place of
+# registry-gc's offline prune of three registry:3 stores. (ADR-0048)
+# A `keep-` tag is never removed; the tagger owns those tags.
+# Tag names outside the newest count are removed whatever their age.
+zot_k8s_keep_tags: 3
+# Untagged manifests outside the newest count are removed once older than the delay.
+zot_k8s_keep_untagged: 10
+# Longer than any gap between tagger runs, so a digest synced just before a run is never
+# removed before that run tags it.
+zot_k8s_retention_delay: 24h
+zot_k8s_gc_interval: 1h
+
+# The keep-set tagger CronJob (files/zot_tagger.py). It reads the cluster, so it must not fire
+# inside daniel-box's k3s restart window (`k3s_restart_window`); `*/5` would fire inside it.
+# hosts/lib/tests/k3s/test_k3s_restart_window.py fails a schedule that does.
+zot_k8s_tagger_schedule: "*/10 * * * *"
+# The platform both nodes run; the tagger tags only this child of an index.
+zot_k8s_tagger_platform: linux/amd64
+# Digests zot lacks that one run syncs per upstream. Docker Hub allows 100 anonymous manifest
+# GETs an hour per address, and each sync spends two: 3 every 10 minutes spends about 36.
+zot_k8s_tagger_new_per_run: 3
+# Past zot's 30m sync timeout, so one slow image fails its ref rather than the run. A run cut
+# here leaves its syncs to zot, and the next run tags them.
+zot_k8s_tagger_deadline_seconds: 2000
+# At least one period plus the deadline, so `probe.py health` always finds the newest Job, and
+# at most the 2700s tests/k8s/flux/test_reboot_window_cronjobs_age_out.py allows a run the
+# weekly reboot interrupts.
+zot_k8s_tagger_job_ttl_seconds: 2700

@@ -18,6 +18,7 @@ netpol_baseline_exempt_workloads:
   - ghcr-mirror     # k8s/roles/registry/templates/ghcr-mirror.yaml.j2
   - dockerhub-mirror  # k8s/roles/registry/templates/dockerhub-mirror.yaml.j2
   - zot-pilot       # k8s/roles/zot-pilot/templates/networkpolicy.yaml.j2
+  - zot             # k8s/roles/zot/templates/networkpolicy.yaml.j2
   # Exempt because the baseline admits every port and this one is unauthenticated DevTools.
   - karakeep-chrome
 

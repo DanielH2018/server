@@ -1,0 +1,40 @@
+{#
+  The tagger's identity (templates/tagger.yaml.j2). It lists six workload kinds in every
+  namespace to read the images they name, so the grant is a ClusterRole, and it is read-only.
+  tests/k8s/rbac/test_rbac_against_rest_script.py runs the module's main with a recording
+  client and holds this grant to the calls it records.
+#}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: zot-tagger
+  namespace: {{ k8s_namespace }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: zot-tagger
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [list]
+  - apiGroups: [apps]
+    resources: [deployments, statefulsets, daemonsets]
+    verbs: [list]
+  - apiGroups: [batch]
+    resources: [cronjobs, jobs]
+    verbs: [list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: zot-tagger
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: zot-tagger
+subjects:
+  - kind: ServiceAccount
+    name: zot-tagger
+    namespace: {{ k8s_namespace }}
