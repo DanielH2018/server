@@ -20,6 +20,10 @@ from deploy_tools.land_lib.pr_json import CommitMessage
 _WORD = st.text(alphabet="abeghmnptu", min_size=1, max_size=8)
 _WORDS = st.lists(_WORD, min_size=1, max_size=12).map(" ".join)
 _KEYWORD = st.sampled_from(["closes", "Closes", "fixes", "fixed", "resolves", "close:"])
+# The wrapped tail of a sentence, which no deliberate close line is.
+_LOWER_KEYWORD = st.sampled_from(["closes", "fixes", "fixed", "resolves", "close:"])
+# A deliberate close line opens capitalised.
+_CLOSE_LINE = st.sampled_from(["Closes", "Fixes", "Fixed", "Resolves", "Close:"])
 _ISSUE = st.integers(min_value=1, max_value=99999)
 _WIDTH = st.integers(min_value=10, max_value=100)
 # A paragraph may open with a prose label, hyphenated or not, which is not a trailer.
@@ -37,6 +41,14 @@ def test_a_mid_sentence_keyword_is_stray_at_any_wrap(
     before, keyword, issue, after, width
 ):
     body = textwrap.fill(f"{before} {keyword} #{issue} {after}.", width=width)
+    assert len(closing_refs.stray_commit_refs(_commit(body))) == 1
+
+
+@given(_LABELLED, _LOWER_KEYWORD, _ISSUE, _WIDTH)
+def test_a_sentence_ending_on_its_keyword_is_stray_at_any_wrap(
+    before, keyword, issue, width
+):
+    body = textwrap.fill(f"{before} {keyword} #{issue}.", width=width)
     assert len(closing_refs.stray_commit_refs(_commit(body))) == 1
 
 
@@ -74,7 +86,7 @@ def test_a_close_line_under_a_list_item_is_clean_at_any_wrap(
     assert closing_refs.stray_commit_refs(_commit(body)) == []
 
 
-@given(_TRAILER, _KEYWORD, _ISSUE)
+@given(_TRAILER, _CLOSE_LINE, _ISSUE)
 def test_a_close_line_under_a_trailer_is_clean(trailer, keyword, issue):
     body = f"{trailer}\n{keyword} #{issue}"
     assert closing_refs.stray_commit_refs(_commit(body)) == []

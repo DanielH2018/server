@@ -21,6 +21,8 @@ def _commit(body: str) -> CommitMessage:
         "- the PR that\n  closes #10112 removes the role.",
         "Follow-up: the PR that\ncloses #5 removes it.",
         "Re-run: the PR\nfixes #8 later.",
+        "Re-run: the PR that\ncloses #5.",
+        "Follow-up: drop the role; the change\nfixes #5.",
     ],
 )
 def test_a_wrapped_keyword_continuing_a_line_is_stray(body):

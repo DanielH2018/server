@@ -196,9 +196,10 @@ _ITEM_START = re.compile(r"^\s*(?:[-*+>]|\d+[.)])\s")
 # A trailer-shaped line: a hyphenated key (`Co-Authored-By: …`) or a line of issue references
 # (`Refs #3`, `Refs: #3, #4`, `Closes #3 (the first half)`). A prose label such as
 # `Follow-up: the PR that` has the same shape, so only a whole paragraph of them is trailers.
+# A reference line opens capitalised: a lowercase `closes #5.` is the tail of a wrapped sentence.
 _TRAILER = re.compile(
     r"^[A-Za-z]\w*(?:-\w+)+:\s"
-    r"|^[A-Za-z][\w-]*:?\s+#\d+(?:[,\s]+#\d+)*(?:\s*\([^)]*\))?[.,;]?$"
+    r"|^[A-Z][\w-]*:?\s+#\d+(?:[,\s]+#\d+)*(?:\s*\([^)]*\))?[.,;]?$"
 )
 _PARAGRAPH_BREAK = re.compile(r"\n[ \t]*\n")
 
