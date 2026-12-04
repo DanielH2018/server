@@ -57,8 +57,10 @@
   `hosts/components/pi-tuning/templates/apt-kernel-window.conf` keeps them out of the daily
   unattended upgrade, and the unit runs `apt-get install --only-upgrade linux-raspi` and
   nothing else. `homelab-apt-autoremove` removes the old kernels on Sunday at 02:00.
-- **Mode:** the timer's enable link in this package arms it, on Sunday at 06:00 UTC
-  (`hosts/components/pi-tuning/units/homelab-kernel-upgrade.timer:DECIDED: Sunday 06:00 UTC`).
+- **Mode:** the timer's enable link in this package arms it,
+  `estate/vars.yml:pi_kernel_upgrade_lead_minutes` before the weekly reboot's cron, which is
+  Sunday at 06:00 UTC
+  (`hosts/components/pi-tuning/units/homelab-kernel-upgrade.timer.j2:DECIDED: Sunday 06:00 UTC`).
   Dropping the link from a package version stops the timer on the install that drops it, and
   kernel packages then wait for a hand start of the service. Dropping the apt drop-in returns
   them to the daily unattended upgrade.

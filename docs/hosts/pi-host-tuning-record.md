@@ -425,8 +425,10 @@ Three pieces of the `pi-tuning` component carry it:
   `Unattended-Upgrade::Remove-Unused-Kernel-Packages` to `false`. The patterns name
   `linux-raspi` and the versioned image, headers, modules, tools and ZFS-module packages.
   `linux-firmware`, `linux-libc-dev` and `linux-tools-common` stay in the daily run.
-- `homelab-kernel-upgrade.timer` starts `homelab-kernel-upgrade.service` on Sunday at 06:00
-  UTC. The service runs `apt-get install --only-upgrade linux-raspi`, and the 07:30 weekly
+- `homelab-kernel-upgrade.timer` starts `homelab-kernel-upgrade.service`
+  `pi_kernel_upgrade_lead_minutes` (90) before the cron of the weekly reboot, which is Sunday at 06:00
+  UTC. The template `hosts/components/pi-tuning/units/homelab-kernel-upgrade.timer.j2` derives
+  the slot from the reboot schedule. The service runs `apt-get install --only-upgrade linux-raspi`, and the 07:30 weekly
   reboot boots the new kernel. The service is ordered before `homelab-reboot.service`, so the
   reboot waits for an install that runs past 07:30.
 - The Sunday 02:00 `homelab-apt-autoremove` removes the kernels the previous install left
