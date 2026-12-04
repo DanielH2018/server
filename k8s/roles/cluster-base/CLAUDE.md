@@ -36,6 +36,14 @@ Secret holds.
   `cluster_base_readonly_sa_namespace`.
   `tests/k8s/flux/test_cluster_base_mirrors_the_k3s_identity.py::test_each_mirrored_pair_is_equal`
   holds each pair equal, so a rename changes both sides in one PR.
+- **`templates/dryrun-rbac.yaml.j2` renders the pre-merge dry-run identity**, `homelab-dryrun`.
+  Its ClusterRole grants `create` and `patch` on `cluster_base_dryrun_resources`, and its
+  ValidatingAdmissionPolicy denies it every request that is not a dry run and every request on
+  a Secret. `scripts/validate/cluster_dry_run.py` runs as it. A kind the render starts emitting
+  needs its resource in that list:
+  `tests/k8s/rbac/test_dryrun_identity.py::test_every_kind_the_dry_run_applies_is_granted`
+  fails until it is there. `docs/claude/sessions/claude-agent-user.md`, *A pre-merge dry run*,
+  has the operator's setup.
 - **`k3s_readonly_crd_api_groups` lives in this role's defaults.** It keeps its `k3s_` name
   because the key's readers are in this role alone. `headlamp_k8s_crd_api_groups` mirrors it.
 - **`templates/skip-probe-configmap.yaml.j2` is inert on purpose.** It proves that

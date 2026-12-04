@@ -26,7 +26,7 @@ so each row names the section that holds its rules.
 | 4 | The phone host `claude-rc.service` runs as `claude` | [The phone host and `claude_code_user`](#the-phone-host-and-claude_code_user) | Built. daniel-box still runs it as `ubuntu`: `hosts/daniel-box/vars.yml:claude_code_user`. |
 | 5 | The homelab-ui login, the agent's browser, and a fan-out agent on daniel-server | [The fan-out agent on daniel-server](#the-fan-out-agent-on-daniel-server), [The homelab-ui login](#the-homelab-ui-login), [The agent's own browser](#the-agents-own-browser) | Built. Peer users were dropped. |
 | 6 | Retire Claude sessions as `ubuntu` | [Sessions that start as `claude`](#sessions-that-start-as-claude) | Plain `claude` in `~/server` starts as `claude` (dotfiles #853), and the caps render for both users. Background jobs and fan-out still start as `ubuntu`. |
-| 7 | A pre-merge dry run without secrets | [#11280](https://github.com/DanielH2018/server/issues/11280) | Optional, not built |
+| 7 | A pre-merge dry run without secrets | [A pre-merge dry run](#a-pre-merge-dry-run) | Built. The operator writes the agent's dry-run kubeconfig by hand. |
 | Triage | A monitor alert starts an unattended run that diagnoses, fixes, lands and reports | [Alert-triggered triage](#alert-triggered-triage) | Slices 1 and 2 built: a run started by hand works on daniel-box, and the poller runs in shadow mode. |
 
 Each part ends in a check that can be run and a variable that turns it back off.
@@ -910,6 +910,32 @@ sudo -u claude systemctl start homelab-claude-restart@docs
 
 The contract's *Mode* has the hold file and the switch that takes the broker off.
 
+## A pre-merge dry run
+
+`scripts/validate/cluster_dry_run.py` checks a branch's k8s render against the API server
+before it merges, with no secret decrypted. It renders the tags in stub mode, so each secret
+renders as its stub. It then runs `kubectl apply --server-side --dry-run=server` as the
+`homelab-dryrun` ServiceAccount, and prints one count line and kubectl's errors.
+
+- **`cluster-base` renders the identity** in
+  `k8s/roles/cluster-base/templates/dryrun-rbac.yaml.j2`. Its ClusterRole grants `create` and
+  `patch` on the resources `cluster_base_dryrun_resources` lists, and nothing else.
+- **A ValidatingAdmissionPolicy denies the identity every request whose `request.dryRun` is
+  false**, and every request on a Secret. A server-side dry run returns the merged live object,
+  so a Secret would come back with its live keys.
+- **The script skips Secrets, RBAC objects and admission objects.** The count line names how
+  many of each it skipped, so the dry run does not check them.
+- **An object in a namespace the branch adds fails with `NotFound`.** A dry-run Namespace is
+  never created, so the objects inside it have nowhere to go.
+- **`--kubeconfig` names the kubeconfig**, by default `~/.kube/dryrun-config`.
+  `tests/k8s/rbac/test_dryrun_identity.py` holds the grant to every kind the render emits.
+
+To give the agent the dry run, the operator writes its kubeconfig once the `cluster-base`
+change has landed (**operator-only**). The operator's read-only kubeconfig is the template:
+copy it to `/var/lib/claude/.kube/dryrun-config`, owned by `claude` with mode `0600`, and
+replace its token with the one in the `kube-system/homelab-dryrun-token` Secret. Reading that
+Secret needs the admin kubeconfig, because the read-only identity cannot read Secrets.
+
 ## The operator's dotfiles
 
 The agent takes the operator's dotfiles through chezmoi, with the dotfiles repo's `agent` flag on.
@@ -1014,13 +1040,13 @@ operator can log in as `claude`, so only the operator can run the checks that st
 | Fan-out agent and homelab-ui (slice 5) | As `claude` on daniel-box, `uv run python scripts/dev/fanout.py place read` prints a reading for both hosts, each with `signing=ok`. For the login alone, `uv run python scripts/diagnostics/ui_login.py && uv run python scripts/diagnostics/ui_login.py --verify homepage` succeeds, and homelab-ui renders a service page. | `claude_agent_ssh_login_enabled: false` in daniel-server's host_vars removes the key and the group. `claude_code_agent_user_enabled: false` there also expires the account and stops its linger. `claude_code_agent_homelab_ui_enabled: false` removes the browser, and deleting the `claude-agent` block from the authelia role revokes the login. |
 | Sessions as `claude` (slice 6) | Starting `claude` as `ubuntu` shows up as `claude_uid_processes{uid="1000"}` within one 30-second timer interval. | Delete the two lines in daniel-box's host_vars. `claude_code_login_uids` returns to uid 1000, and an empty `claude_code_watch_uids` stops the series. |
 | rootq socket | After `claude-rc.service` restarts, in a session as `claude` on each host: `rootq-socket nft` prints the host's ruleset (several chains, not an empty one), `rootq-socket cat /etc/shadow` and `rootq-socket cat /etc/netplan/../shadow` exit 2, and `id` lists `homelab-rootq`. As `ubuntu`, `rootq nft` still works through sudo. | Removing the four `homelab-rootq` socket entries from `hosts/components/claude-code/component.yml` removes the socket, its units, the helper and the client from the next package version. The operator's `rootq` stays. |
+| Pre-merge dry run (slice 7) | As `claude`, `uv run python scripts/validate/cluster_dry_run.py --role cluster-base` exits 0 and prints its count line. With the dry-run kubeconfig, `kubectl --kubeconfig ~/.kube/dryrun-config -n homelab create configmap dryrun-probe` is denied by the `homelab-dryrun` policy, and the same command with `--dry-run=server` succeeds. | Delete `/var/lib/claude/.kube/dryrun-config` to take the dry run away from the agent. To retire the identity, revert `k8s/roles/cluster-base/templates/dryrun-rbac.yaml.j2`, then delete its live objects (**operator-only**: `cluster-base` never prunes). Deleting only the token Secret rotates the token, because Flux re-applies it. |
 | dotfiles | A scratch run of the sync script as `claude` against the dotfiles branch applies the agent variant, leaves `~/.claude` at the mode it started with and keeps a pre-existing `.profile` and `.gitconfig`. The rendered `settings.json` carries every guard hook with `SUDO_ASKPASS` unset, `CLAUDE_ARTIFACTS_HOST=daniel-box-claude` and `OTEL_RESOURCE_ATTRIBUTES=process.owner=claude`. A second run is a no-op with an empty `chezmoi diff`. A source that predates the flag makes the script exit 1 and apply nothing. | Set `claude_code_agent_dotfiles: false` in that host's `host_vars`; the default is true. The next package version there drops the timer and its units. |
 
 ## What the `claude` user cannot do
 
 | Capability | Why | Where it goes instead |
 |---|---|---|
-| A dry run against the cluster before a merge | It needs decrypted SOPS values, and the agent has no age key | Merged work deploys through the lander ([Landing through the lander](#landing-through-the-lander)). A pre-merge dry run is [#11280](https://github.com/DanielH2018/server/issues/11280). |
 | The `probe.py` subcommands that read a credential from SOPS: `arr`, `qbit`, `ha`, `ha-state`, `b2-longhorn` and `b2-budget`, plus `postflight.py` and `ui_login.py` | `core.sops_extract` decrypts the credential, and the agent has no age key. The failure says so and exits 75. | The operator. `probe.py health` reads no SOPS value and works for the agent. The domain and the B2 bucket come from inventory, so `b2-longhorn --dry-run` and `b2-budget --dry-run` work for the agent too. |
 | `sudo` | No sudo rights and no `SUDO_ASKPASS` helper | The operator, or a host package after a merge |
 | Adding or rotating a secret | `sops` needs the data key to write a value | The operator. Key names stay readable, because SOPS encrypts values only. |
