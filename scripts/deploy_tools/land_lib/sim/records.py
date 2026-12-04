@@ -8,7 +8,8 @@ replays the asks through `queue_machine.schedule`.
 What the replay takes as given, because no policy of the queue changes it:
 
 - when each landing first asked for the turn, its ticket;
-- how long it held the turn each time, from Holding to the state it left the turn for;
+- how long it held the turn each time, from Holding to the state it left the turn for. A
+  holder that merged its PR holds the turn through Merged, where it merges its batch's members;
 - whether it used the turn for a draft's CI run (Testing), which makes it stackable;
 - how long it stayed out of the turn between two asks (Yielded, Rejoining);
 - each own CI run outside the turn (OwnRun), at its recorded time;
@@ -53,9 +54,16 @@ _LINE = re.compile(
 LEDGER_S = 5.0
 # How long after a HandedOff transition its continuation may start; the record shows 1-3 s.
 HANDOFF_S = 60.0
-# The states in which a landing holds the turn.
+# The states in which a landing holds the turn. A holder merges its batch's members in Merged.
 _IN_TURN = frozenset(
-    {State.HOLDING, State.TESTING, State.SPLIT, State.PROVING, State.MERGING}
+    {
+        State.HOLDING,
+        State.TESTING,
+        State.SPLIT,
+        State.PROVING,
+        State.MERGING,
+        State.MERGED,
+    }
 )
 # The states of one wait for the turn: Ahead is that wait under the `next` grant.
 _WAITING = frozenset({State.QUEUED, State.AHEAD})
@@ -259,7 +267,7 @@ def _asks(steps: list[Transition]) -> tuple[Ask, ...]:
             asks.append(
                 ask.close(
                     step.at - ask.taken,
-                    step.after == State.MERGED,
+                    step.before == State.MERGED,
                     step.after == State.YIELDED,
                 )
             )

@@ -54,6 +54,7 @@ def _held(
         ("holding", taken),
         ("merging", released - 5),
         ("merged", released),
+        ("resolving", released),
         ("verdict", released + 60),
         kind=kind,
     )
@@ -71,6 +72,7 @@ def _draft(
         ("testing", taken + 5),
         ("merging", released - 10),
         ("merged", released),
+        ("resolving", released),
         ("verdict", released + 60),
         kind=kind,
     )
@@ -152,6 +154,26 @@ def test_under_the_job_cap_the_next_grant_waits_for_the_holders_run_to_shed_its_
     assert _held_from(TWO_DRAFTS, CAPPED)[1] == ("10002", 230, 530)
 
 
+def test_a_holder_holds_the_turn_while_it_merges_its_members():
+    # 10001 merges at 300 and its stacked member 10002 at 420, then leaves Merged at 425.
+    holder = _landing(
+        "10001",
+        ("armed", -1),
+        ("queued", 0),
+        ("holding", 0),
+        ("testing", 5),
+        ("merging", 290),
+        ("merged", 300),
+        ("resolving", 425),
+        ("verdict", 480),
+    )
+    member = _landing("10002", ("armed", 19), ("queued", 20), ("merged", 420))
+    lines = [*holder, *member, *_held("10003", 30, 430, 440)]
+    held = records.landings(lines, -10, 10_000)[0]
+    assert [(a.held, a.merged) for a in held.asks] == [(425, True)]
+    assert _held_from(lines, TICKETS)[0] == ("10001", 0, 425)
+
+
 def test_a_wait_under_the_next_grant_reads_as_one_ask_of_a_draft():
     lines = _landing(
         "10002",
@@ -161,6 +183,7 @@ def test_a_wait_under_the_next_grant_reads_as_one_ask_of_a_draft():
         ("holding", 320),
         ("merging", 610),
         ("merged", 620),
+        ("resolving", 620),
         ("verdict", 680),
     )
     (landing,) = records.landings(lines, -10, 10_000)
@@ -178,6 +201,7 @@ def test_a_wait_that_drops_its_run_under_the_next_grant_reads_as_one_ask():
         ("holding", 320),
         ("merging", 610),
         ("merged", 620),
+        ("resolving", 620),
         ("verdict", 680),
     )
     (landing,) = records.landings(lines, -10, 10_000)
@@ -223,6 +247,7 @@ HANDED_OVER = [
         ("testing", 325),
         ("merging", 590),
         ("merged", 600),
+        ("resolving", 600),
         ("verdict", 660),
     ),
 ]
@@ -234,7 +259,7 @@ GRADED_FRESH = [
         ("holding", 320),
         ("merging", 590),
         ("merged", 600),
-        ("resolving", 601),
+        ("resolving", 600),
         ("handed-off", 602),
     ),
     *_landing("10005", ("resolving", 603), ("master-ci", 640), ("verdict", 660)),
@@ -339,6 +364,7 @@ def test_a_serial_pr_yields_to_a_draft_where_schedule_bars_its_merge():
             ("holding", 400),
             ("merging", 425),
             ("merged", 430),
+            ("resolving", 430),
             ("verdict", 490),
             kind=Kind.SERIAL,
         ),
@@ -369,6 +395,7 @@ def _behind_a_serial_landing(kind: Kind) -> list[str]:
             ("holding", 165),
             ("merging", 175),
             ("merged", 180),
+            ("resolving", 180),
             ("verdict", 240),
             kind=kind,
         ),

@@ -510,7 +510,9 @@ every one after every step.
   holds it past its merge for as long as its record ran to its verdict, and a holder whose
   merge that lock bars gives the turn back until it frees. Every replayed merge is past its
   merge for as long as its record ran to its verdict, and a serial holder whose merge finds
-  one waits in the turn until the last of them reaches its verdict. A landing that hands off reads as one landing with the fresh
+  one waits in the turn until the last of them reaches its verdict. A holder that merged its
+  PR holds the turn until it leaves `merged`, because it merges its batch's members there.
+  A landing that hands off reads as one landing with the fresh
   checkout's landing that continues it (`sim/records.py`). Each row reports the total turn
   wait and its percentiles, the percentiles of each landing's time from its first ask to its
   merge, the merges an hour, the peak of concurrent CI jobs and the poll gap. The time to the
@@ -865,7 +867,7 @@ exercise. Order is middle-out: the contract and the model first, then the code b
    on 2026-11-28, so that day replays as two windows:
     - Before 14:52 the race ran, and `race-6` replays 1710 s of turn wait against the
       ledger's 1620 s, over 20 landings.
-    - From 14:52 to 21:00 tickets ran, and `tickets-6` replays 12090 s against the ledger's
+    - From 14:52 to 21:00 tickets ran, and `tickets-6` replays 12330 s against the ledger's
       11580 s, over 35 landings. Both are within the tool's 10% tolerance. That day's
       ledger held no wait for a landing that handed its turn over, so the transition
       records' total for the window is 13830 s. Since
@@ -886,7 +888,7 @@ exercise. Order is middle-out: the contract and the model first, then the code b
    `simulator.RUN_JOBS`:
     - With the job cap applied (`pipelined-capped-6`), 10 of 47 takes started their run
       before the turn. The mean time from a first ask to a merge falls from 919 s to 877 s,
-      and the median from 541 s to 457 s. The turn wait falls from 14550 s to 9510 s. The
+      and the median from 541 s to 457 s. The turn wait falls from 15120 s to 9870 s. The
       peak stays at the 28 jobs the window reaches without pipelining, when a PR's own run
       overlaps a batch's. The replay counts the jobs with `queue_machine.run_jobs`, as the
       landing does, so a grant waits about 220 s into a run with a host change.
