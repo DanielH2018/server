@@ -8,6 +8,7 @@ fixture's small role doc to push it over the budget.
 Run: uv run pytest .claude/hooks/tests/instructions/test_inject_nested_docs_head.py
 """
 
+import os
 import re
 
 import test_inject_nested_docs as base
@@ -219,3 +220,29 @@ def test_notice_for_a_line_limited_doc_states_the_line_budget(repo):
     assert "200 lines" in notice and "-char" not in notice
     assert _mod._fits_inline("\n".join(lines[:budget]), header)
     assert not _mod._fits_inline("\n".join(lines[: budget + 1]), header)
+
+
+CLAUDE_CODE_DOC = "hosts/components/claude-code/CLAUDE.md"
+
+
+def test_the_claude_code_head_gives_every_autonomous_role_contract_a_rule_line():
+    """The contracts sit past the cut, so each unit's own rule line must land in the head."""
+    with open(os.path.join(base._REPO, CLAUDE_CODE_DOC), encoding="utf-8") as fh:
+        text = fh.read()
+    headings = re.findall(r"^## Autonomous-role contract \((.*)$", text, re.MULTILINE)
+    units = [unit for heading in headings for unit in re.findall(r"`([^`]+)`", heading)]
+    assert "claude-triage@" in units and len(units) >= 14
+    block = _mod.render(
+        base._REPO,
+        CLAUDE_CODE_DOC,
+        CLAUDE_CODE_DOC,
+        _mod.INLINE_MAX_CHARS - len(_mod._PREAMBLE),
+        _mod.INLINE_MAX_LINES - _mod._PREAMBLE.count("\n"),
+    )
+    assert block is not None
+    rule_lines = [
+        line
+        for line in block.split(_mod._CUT_LINE)[0].splitlines()
+        if line.startswith("  - `")
+    ]
+    assert [u for u in units if not any(f"`{u}`" in line for line in rule_lines)] == []
