@@ -41,14 +41,22 @@ zot_k8s_upstreams:
   - {prefix: ghcr, host: ghcr.io, url: https://ghcr.io}
   - {prefix: lscr, host: lscr.io, url: https://lscr.io}
   - {prefix: dockerhub, host: docker.io, url: https://registry-1.docker.io}
-# Retries per image sync. Each cut segment of a blob spends one.
-zot_k8s_sync_max_retries: 12
+# Retries per image sync. Each cut segment of a blob spends one, and ghcr.io cuts a signed URL
+# after about 8 minutes: about 72 MB at GHCR's slow 0.15 MB/s. tdarr's largest layer, 1008 MB,
+# spans 14 segments at that rate and the whole 1540 MB image 22. A failing upstream spends the
+# retries 5s apart before zot answers 503 and containerd falls back past it.
+zot_k8s_sync_max_retries: 100
 
 # DECIDED: zot's count-based retention plus `keep-` tags from the tagger, in place of
 # registry-gc's offline prune of three registry:3 stores. (ADR-0048)
 # A `keep-` tag is never removed; the tagger owns those tags.
 # Tag names outside the newest count are removed whatever their age.
 zot_k8s_keep_tags: 3
+# The count for the built images under `k8s_ghcr_pull_host`, which run by tag
+# (scripts/renderer/renderer_lib/images.py:ghcr_text), so a WAN-outage pull needs the tag name
+# itself. The renderer names each repository's newest build, so a named tag goes only after this
+# many newer builds of it were pulled through zot.
+zot_k8s_keep_built_tags: 10
 # Untagged manifests outside the newest count are removed once older than the delay.
 zot_k8s_keep_untagged: 10
 # Longer than any gap between tagger runs, so a digest synced just before a run is never

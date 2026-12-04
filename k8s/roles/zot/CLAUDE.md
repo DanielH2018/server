@@ -1,6 +1,6 @@
 # zot — the pull-through cache of ghcr.io, lscr.io and docker.io, and a writable local store
 
-zot replaces the `registry` role's three `registry:3` processes and the `registry-gc` host
+zot replaces the `registry` role's three `registry` (`registry_k8s_image`) processes and the `registry-gc` host
 component (`docs/adr/0048-zot-replaces-the-registry-3-mirrors-and-registry-gc.md`). See
 repo-root `CLAUDE.md` for shared conventions.
 
@@ -29,9 +29,12 @@ repo-root `CLAUDE.md` for shared conventions.
   under the first rule whose pattern matches it, so a `keep-` tag takes no count slot. An
   untagged manifest goes once it is outside the newest `zot_k8s_keep_untagged` and older
   than `zot_k8s_retention_delay`. A tag name goes once it is outside the newest
-  `zot_k8s_keep_tags`, whatever its age. Slice 2,
-  [#11377](https://github.com/DanielH2018/server/issues/11377), closes that for the built
-  images that run by tag.
+  `zot_k8s_keep_tags`, whatever its age. A pull of that name then fails during a WAN outage,
+  so the built images, which run by tag, keep the newest `zot_k8s_keep_built_tags` under a
+  policy of their own. zot applies the first policy whose pattern matches a repository, so
+  that policy comes first.
+  `k8s/roles/zot/tests/test_zot_config.py::test_a_built_image_keeps_more_tag_names_than_a_third_party_one`
+  holds it.
   `k8s/roles/zot/defaults/main.yml:DECIDED: zot's count-based retention plus` has the ruling.
 - **The pinned ClusterIP and port are global** (`k8s/vars.yml:k8s_zot_cluster_ip`,
   `k8s/vars.yml:k8s_zot_port`), because daniel-server's `registries.yaml` names them and
