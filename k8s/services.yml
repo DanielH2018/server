@@ -554,6 +554,10 @@ containers_list:
     # DECIDED: two_factor on both names by operator ruling 2026-12-02 (#10813); requesters then
     # log in with their Jellyfin account.
     auth_tier: two_factor
+    netpol_role_owned: true
+    netpol_from:
+      - traefik
+      - maintainerr  # reads requests for its rules and clears those of the titles it deletes
   - name: qui
     weekly_backup_claims: {qui-config: 4}  # Thu, beside the qbittorrent-config it restores with
     hostname: "qui"
