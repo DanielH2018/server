@@ -47,7 +47,7 @@ from pathlib import Path
 import yaml
 
 from lib import prom_duration, yaml_fast
-from lib.json_types import as_object, as_list
+from lib.json_types import object_or_empty
 from lib.repo_paths import K8S_ROLES
 from validate.validate_lib.rule_test_parts import group_cost
 
@@ -212,11 +212,12 @@ def service_jobs(prometheus_yml: str | None) -> dict[str, str | None]:
     promtool's synthetic input series in condition 3 would not show it.
     """
     try:
-        config = as_object(yaml_fast.safe_load(prometheus_yml or "") or {}, "document")
+        config = yaml_fast.safe_load(prometheus_yml or "")
     except yaml.YAMLError:
         return {}
+    scrape_configs = config.get("scrape_configs") if isinstance(config, dict) else None
     jobs = {}
-    for job in as_list(config.get("scrape_configs") or [], "scrape_configs"):
+    for job in scrape_configs if isinstance(scrape_configs, list) else []:
         if not isinstance(job, dict) or "job_name" not in job:
             continue
         name = str(job["job_name"])
@@ -225,16 +226,18 @@ def service_jobs(prometheus_yml: str | None) -> dict[str, str | None]:
             for key in job
             if key.endswith("_sd_configs") and key != "static_configs"
         )
+        static_configs = job.get("static_configs")
         static = [
             item
-            for item in as_list(job.get("static_configs") or [], "static_configs")
+            for item in (static_configs if isinstance(static_configs, list) else [])
             if isinstance(item, dict)
         ]
         relabelled = next(
             (
                 f"{why} in {section}"
                 for section in RELABEL_SECTIONS
-                for rule in as_list(job.get(section) or [], section)
+                if isinstance(rules := job.get(section), list)
+                for rule in rules
                 if (why := relabel_problem(rule))
             ),
             None,
@@ -246,8 +249,7 @@ def service_jobs(prometheus_yml: str | None) -> dict[str, str | None]:
         elif not static:
             jobs[name] = "has no static targets"
         elif not all(
-            as_object(item.get("labels") or {}, "labels").get("service")
-            for item in static
+            object_or_empty(item.get("labels")).get("service") for item in static
         ):
             jobs[name] = "has a target whose labels set no service"
         else:
