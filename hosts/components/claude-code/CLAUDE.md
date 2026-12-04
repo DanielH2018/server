@@ -26,19 +26,19 @@
   - `claude-pipeline-timeline`: a failed pull joins the last copy, a failed `gh` read pages, and the unit's start timeout bounds a run.
 
 This component ships Claude Code's host setup. Its `templates/`, `files/` and
-`defaults/main.yml` sit beside this file (#6773). The renderer loads
+`defaults/main.yml` sit beside this file. The renderer loads
 `defaults/main.yml` beneath `component.yml`'s `defaults:`, and each host's `package.yml` reaches
 the component's templates and defaults with `component: claude-code`. This file holds the rules
 for what they render. `docs/claude/sessions/claude-code-rc-caps.md` holds the record behind them.
 
 ## The host packages own it: an edit here changes both hosts' next package version
 
-`hosts/components/claude-code/` ships Claude Code's host half in `homelab-daniel-server` (H7.39)
-and `homelab-daniel-box` (H7.40): the Remote Control host, the background resume, the cgroup
+`hosts/components/claude-code/` ships Claude Code's host half in `homelab-daniel-server`
+and `homelab-daniel-box`: the Remote Control host, the background resume, the cgroup
 metrics, the caps, the two alerts, rootq, the agent user and its home, the agent's lander, the
 server-batch lander, the pipeline timeline, the weekly runs summary, the memory store copy, the takeover check, triage,
 the homelab-ui browser toolchain, and the artifacts node's peer sync and OTLP-door heartbeat.
-The operator's own Claude Code install is the dotfiles repo's (H7.38).
+The operator's own Claude Code install is the dotfiles repo's.
 
 - **The component renders its own `templates/` and copies its own `files/`.** An edit here
   changes both hosts' next package version.
@@ -72,7 +72,7 @@ The operator's own Claude Code install is the dotfiles repo's (H7.38).
   daniel-box's agent key, so the component's `claude_agent_peer_public_key` default carries its
   public half. `claude-agent-setup` installs exactly that one line as the agent's authorized_keys,
   so a rotation replaces the old key. Once the toggle is false, the setup script removes the file
-  and the agent leaves `ssh-users`. A blank key leaves the file Ansible wrote.
+  and the agent leaves `ssh-users`. A blank key leaves the file as it is.
 - **The lander's name and settings are pinned in `templates/claude-land-pins.j2`.** The unit,
   the polkit rule and the agent's profile import it, so no inventory value repoints the
   lander. A block var would pin nothing here, because the host package renderer puts the
@@ -92,7 +92,7 @@ The operator's own Claude Code install is the dotfiles repo's (H7.38).
   as the agent. The seed is the one step that reads as root: root copies the operator's store
   into a private staging directory, and the agent copies it from there. Where `claude_code_user`
   is the agent, it runs while the agent has no `MEMORY.md`, and on the first run after a run as
-  the operator if the stores differ; that copy replaces the agent's store (#8074). A run as the
+  the operator if the stores differ; that copy replaces the agent's store. A run as the
   operator sets `claude_code_agent_memory_seed_stale`, a root-owned flag outside the home. Root
   still has to set the operator's group and the setgid bit on the agent's directories and to
   place a few files, so
@@ -128,8 +128,7 @@ The operator's own Claude Code install is the dotfiles repo's (H7.38).
   each `pytest-of-<user>` tree at one day, against Ubuntu's 10 days for the rest of `/tmp`.
   `systemd-tmpfiles-clean.timer` runs the cleanup daily.
   ENFORCED: `hosts/tests/claude_code/test_claude_tmp_age.py`.
-- **Not packaged:** the operator's own Claude Code install, which the dotfiles repo owns since
-  H7.38.
+- **Not packaged:** the operator's own Claude Code install, which the dotfiles repo owns.
   ENFORCED: `hosts/lib/tests/host_baselines/test_claude_code_component.py`,
   `hosts/lib/tests/host_baselines/test_claude_code_on_daniel_box.py`,
   `hosts/lib/tests/host_baselines/test_claude_agent_browser.py`.
@@ -156,14 +155,14 @@ directory.
 
 - **That value reaches the alert unit through an `EnvironmentFile=`, never the unit body.**
 - **It pages a login dead at start, not one that dies mid-run**, which leaves the host
-  `active`. `docs/claude/sessions/claude-code-rc-caps.md` has why (#4618).
-- **A session that ends on an API error pages through `claude-stop-alert@<cause>.service`**
-  (#6021), which the package ships with `templates/50-claude-stop-alert.rules.j2`, which
+  `active`. `docs/claude/sessions/claude-code-rc-caps.md` has why.
+- **A session that ends on an API error pages through `claude-stop-alert@<cause>.service`**,
+  which the package ships with `templates/50-claude-stop-alert.rules.j2`, which
   lets the operator and each agent user start. The StopFailure hook in the dotfiles repo runs as
   a user that cannot read the webhook, so it starts the instance, named by the error cause in
   `[a-z0-9_]+`. ENFORCED: `hosts/tests/claude_code/test_claude_stop_alert.py`.
 - **A timer that stops firing pages through a textfile, because `OnFailure=` sees only a failed
-  run** (#6165). The clone, dotfiles and memory syncs, the agent's worktree sweep, the triage
+  run**. The clone, dotfiles and memory syncs, the agent's worktree sweep, the triage
   poller and the fan-out server lander write `<unit>.prom` from the `ExecStartPost=` in `templates/timer-textfile.j2`.
   Observability's `host-checks.yaml` pages a stale file as `Claude<Check>NotReporting` on each
   host that arms the timer. The deadline derives from the timer's period, which must stay
@@ -184,7 +183,7 @@ directory.
 - **`PATH` must name `/usr/local/bin`**, as with cron: without it a spawned session loses `kubectl`
   and `uv` and reports an **empty cluster** rather than failing. The operator's unit also names
   fnm's default alias, because `~/.zshrc` returns before fnm in the non-interactive shell a
-  session snapshots, so a session has no `node` without it (#7972).
+  session snapshots, so a session has no `node` without it.
 - **No `MemoryMax`**: systemd applies it to the whole cgroup, so one runaway session takes the
   OOM kill for every session.
 - **`claude_code_rc_capacity` bounds session count, not memory**, and `MemoryHigh` throttles rather
@@ -240,8 +239,7 @@ ENFORCED: `hosts/tests/claude_code/test_claude_fleet_slice_cap.py`.
 `claude_code_bg_resume_user` (the operator). Claude Code's background supervisor runs on demand,
 and nothing starts it at boot. After a reboot it shows each background session the shutdown
 killed as failed until someone attaches, replies or runs `claude respawn`. Until then the
-session has no process, so its Remote Control entry on the phone is dead. On 2026-10-25 the
-sessions waited five hours, until the operator ran `claude agents`.
+session has no process, so its Remote Control entry on the phone is dead.
 
 - **What it respawns:** each worker in `~/.claude/daemon/roster.json` that
   `claude agents --json --all` lists as a background session with no `pid`. The roster holds
@@ -296,10 +294,10 @@ mode, which only logs. The templates, runner and poller are on the lander's appr
 `claude_code_rc_workdir` follow it, and the unit is sandboxed only when it is not `sys_user`.
 The sandbox hides `/home`, `/root` and `/run/user`, then binds back `/run/user/<uid>` and points
 `XDG_RUNTIME_DIR` and `DBUS_SESSION_BUS_ADDRESS` at it, so `systemd-run --user` works from a
-phone session (#6764). The uid is `claude_code_user_uid`, which has no default: a host that
+phone session. The uid is `claude_code_user_uid`, which has no default: a host that
 sets `claude_code_user` to the agent sets it in `hosts/<host>/vars.yml` to the uid its `package.yml` declares.
 The operator's unit carries no sandbox but sets the same two variables, at `/run/user/<uid>` for
-`claude_code_login_uid` (#6868). It reads that var rather than `claude_code_user_uid`, which
+`claude_code_login_uid`. It reads that var rather than `claude_code_user_uid`, which
 daniel-box keeps at the agent's uid through a rollback to `ubuntu`. Only the agent's unit orders
 on `user@<uid>.service`: the operator's binds nothing, so a late manager fails nothing, and a
 `Wants=` would start the operator's manager on a host where the operator does not linger.
@@ -308,11 +306,8 @@ on `user@<uid>.service`: the operator's binds nothing, so a late manager fails n
 
 `homelab-sync-artifacts.timer` (the peer artifact sync) and `homelab-claude-otel-health.timer`
 (the OTLP-door heartbeat) ship only on `claude_code_artifacts_node` (daniel-box), in its host
-package. They were the role's crons `Sync peer Claude artifacts` and `Claude Code telemetry
-health` until H7.40's fourth slice, which retired the cron files and the scripts that embedded the
-push tokens. Each timer fires every N minutes of its `*/N` minute default, and its
-unit's `SyslogIdentifier=` keeps the tag the cron's `logger -t` wrote, `sync-artifacts` or
-`claude-otel-health`. Loki keeps each run's `status=` line under that tag.
+package. Each timer fires every N minutes of its `*/N` minute default, and its
+unit's `SyslogIdentifier=` sets the tag, `sync-artifacts` or `claude-otel-health`. Loki keeps each run's `status=` line under that tag.
 `k8s/roles/artifacts/CLAUDE.md` documents how the sync behaves, and the heartbeat's
 template carries why it is a host timer at all.
 
@@ -335,12 +330,11 @@ template carries why it is a host timer at all.
 
 ## Autonomous-role contract (`claude-guardrail-audit`, the audit watches on the guardrail paths)
 
-server#8250, the host half of dotfiles#967's slice 2. `homelab-claude-guardrail-audit.timer`
-runs `hosts/components/claude-code/templates/claude-guardrail-audit.sh.j2` as root on both hosts.
+`homelab-claude-guardrail-audit.timer` runs `hosts/components/claude-code/templates/claude-guardrail-audit.sh.j2` as root on both hosts.
 
 - **Scope:** auditd watches under the keys `claude-guardrail` and `claude-memory`, one per
   path in `claude_code_guardrail_audit_paths` and `claude_code_guardrail_audit_memory_dirs`
-  that exists. Each run loads a missing watch and removes one the lists no longer name. It
+  that exists. Each run loads a missing watch and removes one the lists do not name. It
   touches no rule under any other key, so the host-hardening watches stay as they are
   (`hosts/tests/repo_crons/test_claude_guardrail_audit.py::test_a_watch_the_list_dropped_is_removed_and_other_keys_are_kept`).
 - **Why a timer, not a rules file:** `augenrules` stops at the first watch whose directory is
@@ -350,7 +344,7 @@ runs `hosts/components/claude-code/templates/claude-guardrail-audit.sh.j2` as ro
   reaches a run that removes every watch under both keys and reports up
   (`hosts/tests/repo_crons/test_claude_guardrail_audit.py::test_disarming_removes_every_watch_under_both_keys`).
 - **Abort valves:** a run stops at its first failed `auditctl` read and reports down, loading
-  nothing. It removes a watch only under its own two keys, and only one the lists no longer
+  nothing. It removes a watch only under its own two keys, and only one the lists do not
   name.
 - **Evidence:** a `status=` line under `journalctl -t claude-guardrail-audit`, and
   `claude-guardrail-audit.prom`. `ClaudeGuardrailAuditFailed` pages a stopped auditd
@@ -368,7 +362,7 @@ runs `hosts/components/claude-code/templates/claude-guardrail-audit.sh.j2` as ro
 
 ## Autonomous-role contract (`claude-guardrail-ack`, the post for each unexplained guardrail change)
 
-server#8250 slice 2. `homelab-claude-guardrail-ack.timer` runs
+`homelab-claude-guardrail-ack.timer` runs
 `hosts/components/claude-code/files/claude_guardrail_ack.py` as root on both hosts, two minutes
 after each audit run (`hosts/components/claude-code/units/homelab-claude-guardrail-ack.timer.j2`).
 
@@ -380,11 +374,11 @@ after each audit run (`hosts/components/claude-code/units/homelab-claude-guardra
   (`hosts/components/claude-code/tests/test_claude_guardrail_ack.py::test_a_change_that_matches_the_dotfiles_main_render_is_not_posted`), or when a
   settings.json change touches only `claude_code_guardrail_ack_quiet_settings_keys`
   (`hosts/components/claude-code/tests/test_claude_guardrail_ack.py::test_claude_codes_own_model_write_is_quiet_and_a_permissions_change_is_posted`).
-  The operator ruled on 2026-11-13 to post only the rest. The run fetches that `.deb` with
+  The run posts only the rest. It fetches that `.deb` with
   `apt-get download`, which checks it against the signed index. A package installed with
   `dpkg -i` matches its own md5sums but not a published `.deb`, so its change posts with the
-  installed version (#8415,
-  `hosts/components/claude-code/tests/test_claude_guardrail_ack.py::test_a_hand_installed_package_change_is_posted_with_both_versions`). Reconcile's `applied.json`
+  installed version
+  (`hosts/components/claude-code/tests/test_claude_guardrail_ack.py::test_a_hand_installed_package_change_is_posted_with_both_versions`). Reconcile's `applied.json`
   cannot make that split: the postinst starts reconcile, which records the hand-installed
   version as well. A posted diff masks any line naming a
   token, a secret, a password, an API key, a webhook, a credential, a cookie, a bearer or an
@@ -403,13 +397,12 @@ after each audit run (`hosts/components/claude-code/units/homelab-claude-guardra
   `claude-guardrail-ack.prom`, which `ClaudeGuardrailAckFailed` and
   `ClaudeGuardrailAckNotReporting` read. The auditd record of the same change names the
   writing process.
-- **Next-run review:** after a week, read the posts. A post with an obvious source, such as a
-  tool that rewrites settings.json, is a candidate for a new explanation rather than a mute.
+- **Tuning:** a post with an obvious source, such as a tool that rewrites settings.json, is a
+  candidate for a new explanation rather than a mute.
 
 ## Autonomous-role contract (`claude-dotfiles-mirror`, the verified dotfiles tag for T2)
 
-dotfiles#967 D13, the root half of the T2 config source. `homelab-claude-dotfiles-mirror.timer`
-runs `hosts/components/claude-code/files/claude_dotfiles_mirror.py` as root on both hosts.
+`homelab-claude-dotfiles-mirror.timer`, the root half of the T2 config source, runs `hosts/components/claude-code/files/claude_dotfiles_mirror.py` as root on both hosts.
 
 - **Scope:** a bare mirror of the dotfiles repo under `/var/lib/homelab-claude-dotfiles-mirror`,
   which only root writes. Each run fetches, takes the newest tag, and records its name and
@@ -421,8 +414,7 @@ runs `hosts/components/claude-code/files/claude_dotfiles_mirror.py` as root on b
   git runs with no system or global config, so nothing in the mirror changes how it checks
   (`hosts/components/claude-code/files/claude_dotfiles_mirror.py:git`).
 - **The signer:** `hosts/components/claude-code/templates/claude-dotfiles-allowed-signers.j2` holds one key, the operator's
-  "Daniel Box Key", as a literal the inventory cannot override. The operator chose that key on
-  2026-11-13. The template and the script are on the lander's approval list
+  "Daniel Box Key", as a literal the inventory cannot override. The template and the script are on the lander's approval list
   (`hosts/tests/claude_code/test_claude_lander.py::test_the_approval_list_land_sh_reads_is_the_floor`).
 - **Mode:** `claude_code_dotfiles_mirror_enabled`. False drops the timer, its units, the config
   and the signers file from the next package version, and keeps the mirror and the record.
@@ -434,17 +426,10 @@ runs `hosts/components/claude-code/files/claude_dotfiles_mirror.py` as root on b
 - **Evidence:** a `status=` line under `journalctl -t claude-dotfiles-mirror`, and
   `claude-dotfiles-mirror.prom`, which `ClaudeDotfilesMirrorFailed` and
   `ClaudeDotfilesMirrorNotReporting` read.
-- **Next-run review:** read 2026-12-03. The operator pushed one tag, `t2-1`, and the run of
-  2026-11-14 verified it at `9336e81db8d3`. Every later run reports it as already verified. The
-  first week (2026-11-14 to 2026-11-21) held no `status=down` line. Five runs between 2026-11-22
-  and 2026-11-29 reported `down`, each with `cannot fetch` and a connection or DNS error
-  against github.com, and the next run of each came up. After the operator's next tag, check
-  that the run which first sees it logs `verified tag`. `claude-config-render` renders T2's
-  config from this record.
 
 ## Autonomous-role contract (`claude-config-render`, T2's Claude Code config from the verified tag)
 
-dotfiles#967 D13 and I7. `homelab-claude-config-render.timer` runs
+`homelab-claude-config-render.timer` runs
 `hosts/components/claude-code/files/claude_config_render.py` on daniel-box every 15 minutes, in
 two steps of one unit.
 
@@ -461,8 +446,7 @@ two steps of one unit.
   overlay is `hosts/components/renovate-agent/files/claude-settings-overlay.json`. Each overlay
   carries its hooks, the `sudo` and self-edit denies, and bypass mode off. The result goes to
   `/var/lib/homelab-claude-config/current/<overlay>.json`, which each session passes with
-  `--settings`. The `t2-1` render publishes exactly the settings the sessions ran with before
-  (`hosts/components/claude-code/tests/test_claude_config_render.py::test_the_t2_1_render_publishes_the_settings_each_session_ran_before`).
+  `--settings`.
 - **Fail closed:** a session refuses to start without its published file
   (`hosts/components/claude-code/tests/test_claude_triage_session.py::test_no_session_starts_without_the_published_settings`,
   `hosts/lib/claude_config_lock.py:hold_settings`).
@@ -480,12 +464,10 @@ two steps of one unit.
 - **Evidence:** a `status=` line for each step under `journalctl -t claude-config-render`.
   `/var/lib/homelab-claude-config/current/source.json` names the published commit. A failed
   run pages through `homelab-alert@`.
-- **Next-run review:** after the first tag bump past `t2-1`, diff the published files against
-  the previous version under `versions/`.
 
 ## Autonomous-role contract (`claude-weekly-summary`, one post a week about the unattended runs)
 
-dotfiles#967 C7. `homelab-claude-weekly-summary.timer` runs
+`homelab-claude-weekly-summary.timer` runs
 `hosts/components/claude-code/files/claude_weekly_summary.py` as root on daniel-box every Monday
 at 09:00 UTC, and 10 minutes after each activation of the timer.
 
@@ -527,8 +509,6 @@ at 09:00 UTC, and 10 minutes after each activation of the timer.
   and `claude-weekly-summary.prom`, which `ClaudeWeeklySummaryFailed` and
   `ClaudeWeeklySummaryNotReporting` read. The deadline is a week plus an hour, 608400 seconds
   (`tests/services/alert_rules/test_b6a_rule_literals.py::test_the_weekly_summary_rules_carry_the_deadline_its_config_renders_is_clean`).
-- **Next-run review:** when C2's autopr-repair profile starts writing records, add its source
-  and check the first post that carries it.
 
 Applying it: a new version of daniel-box's host package, which its updater installs.
 
@@ -556,7 +536,7 @@ Applying it: a new version of daniel-box's host package, which its updater insta
 
 - **Scope:** `rsync --delete` of `claude_code_memory_sync_dir` (follows `claude_code_user`) to
   `claude_code_memory_sync_target_dir` (the operator's store)
-  on `claude_code_memory_sync_target`, one-way, by the operator's decision (#3123). The copy
+  on `claude_code_memory_sync_target`, one-way, by the operator's decision. The copy
   strips every write bit from the target (`--chmod=a-w`), so a memory a daniel-server session
   tries to write fails at once; `docs/claude/sessions/claude-memory-sync.md` has why.
 - **Mode:** `claude_code_memory_sync_enabled`, true only in `hosts/daniel-box/vars.yml`; false
@@ -586,14 +566,13 @@ Applying it: a new version of daniel-box's host package, which its updater insta
   The broker's wait runs inside the run's wall clock, which adds the broker's pinned timeout
   (`hosts/tests/claude_code/test_claude_triage.py::test_the_run_outlasts_the_session_and_the_restart_it_waits_for`).
   A run that asked for a restart keeps its state, so the page's closed list of states is
-  unchanged; the broker posts each restart to Discord itself. A fix landed through
-  `homelab-claude-land@` is a later slice, under the operator's 2026-10-15 rulings.
+  unchanged; the broker posts each restart to Discord itself.
 - **Identity:** the controller, `claude-triage-ctl`, runs the poller and the runner and alone may
   start the units (`hosts/tests/claude_code/test_claude_triage.py::test_the_poller_runs_as_the_controller`).
   The session user, `claude-triage`, holds no GitHub token and no start right,
   and reads the clone and its toolchain read-only
   (`hosts/tests/claude_code/test_claude_triage.py::test_the_session_shares_only_read_access_with_the_controller`).
-  Neither is `claude` (dotfiles#967's I1).
+  Neither is `claude`.
   The session reaches the network only through the T2 egress proxy,
   `hosts/components/t2-egress/`, whose nftables fence refuses every other connection its uid
   opens, and whose squid admits only the hosts its config lists. Its kubeconfig names the API
@@ -650,7 +629,7 @@ Applying it: a new version of daniel-box's host package, which its updater insta
 
 ## Autonomous-role contract (`homelab-claude-restart@`, a restart of one allowlisted Deployment)
 
-Triage slice 3 (#9387). `homelab-claude-restart@<name>.service` runs
+`homelab-claude-restart@<name>.service` runs
 `hosts/components/claude-code/files/claude_restart.py` as root on daniel-box.
 `docs/claude/sessions/claude-agent-user.md`, *The restart allowlist*, has the design and the operator's rulings.
 
@@ -676,7 +655,7 @@ Triage slice 3 (#9387). `homelab-claude-restart@<name>.service` runs
 - **Identity:** root, because only root reads the k3s admin kubeconfig. Besides root, only
   the triage controller, `claude-triage-ctl`, may start the unit, and it may only start it:
   `hosts/components/claude-code/templates/50-claude-restart.rules.j2` admits no other user and
-  no other verb, by the operator's 2026-11-20 ruling
+  no other verb, by the operator's ruling
   (`hosts/tests/claude_code/test_claude_restart_broker.py::test_only_the_triage_controller_may_start_the_broker_and_only_start_it`).
   Neither `claude` nor the triage session user can: a triage run asks through its result, and
   the runner starts the unit. The rule admits an instance only in the
@@ -710,9 +689,8 @@ Triage slice 3 (#9387). `homelab-claude-restart@<name>.service` runs
   failed, because kubectl prints success for an identity that cannot write
   (`hosts/components/claude-code/tests/test_claude_restart.py::test_a_restart_that_changed_no_generation_fails_and_still_counts`).
   A refusal exits 0 and posts nothing.
-- **Next-run review:** after the first real restart, wait one Flux reconcile and check that
-  the Deployment holds one new ReplicaSet, not two. Before listing another workload, read
-  `log.jsonl` for what the restarts of `docs` did.
+- **Next-run review:** before listing another workload, read `log.jsonl` for what the restarts
+  of `docs` did.
 
 Applying it: a new version of daniel-box's host package, which its updater installs.
 
@@ -758,17 +736,14 @@ worktree-sweep component's script, as the agent user in its clone an hour after 
 - **Evidence:** `journalctl -u homelab-claude-worktree-sweep` holds the `--brief` lines. The
   unit imports no Healthchecks.io key, so the agent never holds it: a failed run pages through
   `homelab-alert@`, and `claude-worktree-sweep.prom` pages a timer that stopped.
-- **Next-run review:** after the first run on each host, check that
-  `/var/lib/claude/server/.claude/worktrees` holds only trees whose PRs are open.
 
 ## Autonomous-role contract (`claude-fanout-server-lander`, a landing with no session behind it)
 
-Issue #5496. A daniel-server fan-out batch stops at its PR, and this timer lands the PRs that
-qualify. The operator approved it on 2026-10-18. Since option B of `docs/deploy/ci/ci-throughput.md`
-(2026-11-15), a daniel-server review batch lands its own draft when
-`scripts/dev/fanout_lib/own_surface.py:pr_problems` passes it, so this timer sees only the PRs
-that rule holds, which stay drafts with no CI gate and which it leaves for a person, and plain
-batches. `homelab-claude-land@` cannot do it: that unit
+A daniel-server fan-out batch stops at its PR, and this timer lands the PRs that qualify. A
+daniel-server review batch lands its own draft when
+`scripts/dev/fanout_lib/own_surface.py:pr_problems` passes it, so this timer sees only plain
+batches and the PRs that rule holds, which stay drafts with no CI gate and which it leaves for
+a person. `homelab-claude-land@` cannot do it: that unit
 admits only the `claude` user and pins the author and branch prefix of the agent's PRs, while a
 server batch runs as `ubuntu` on `worktree-fanout-<batch>`.
 
@@ -781,11 +756,11 @@ server batch runs as `ubuntu` on `worktree-fanout-<batch>`.
   no `needs input` or `Do not merge` text. A `--no-review` batch writes no record, so it never
   lands. Neither does a PR touching the landing path's code (`scripts/deploy_tools/`, `scripts/lib/`), the
   fan-out tooling, `secrets/`, `.github/`, `.claude/` or this component. One narrowing
-  applies (#5659). A PR passes when its only `pyproject.toml` change is to
+  applies. A PR passes when its only `pyproject.toml` change is to
   `[tool.pytest.ini_options].testpaths`, judged by parsing the file at the merge base and at the
   head, and a read or parse failure holds it. Each landing runs from its own `origin/master` worktree under
   `~/.local/state/fanout-server-lander/checkouts/`, never from the primary checkout.
-- **Worktree sweep (#8575):** at most every 6 hours
+- **Worktree sweep:** at most every 6 hours
   (`scripts/dev/fanout_lib/autoland.py:clean_landed`), a pass also runs `place clean`'s legs
   over every live run manifest in `ubuntu`'s `~/.claude/fanout/`, newest first, for up to 15
   minutes (`scripts/dev/fanout_lib/clean.py:sweep_runs`). It runs no leg for a batch whose
@@ -798,7 +773,7 @@ server batch runs as `ubuntu` on `worktree-fanout-<batch>`.
   or a process still in the tree clears it, since either ends without anyone acting. A stopped
   batch whose tree is gone and whose issues are all closed is recorded as removed, its branch
   left as it is (`scripts/dev/fanout_lib/gone_trees.py:retire_gone_trees`).
-- **Coordinator check (#9533):** each pass ends with
+- **Coordinator check:** each pass ends with
   `scripts/dev/fanout_lib/coordinators.py:report`. It lists the worktrees locked for a
   coordinator project, and for each one no live process holds, the batches that read `parked`
   or that this lander will not land. A project with such a batch pages the operator once,
@@ -810,13 +785,13 @@ server batch runs as `ubuntu` on `worktree-fanout-<batch>`.
   line and never changes the exit status. `--dry-run` logs the page it would send.
 - **Primary:** the unit's working directory and `--primary` are `claude_code_operator_checkout`,
   which `ubuntu` owns. They are never `claude_code_rc_workdir`, the agent's clone on daniel-box:
-  git refuses that clone as dubious ownership, and `ubuntu` cannot write to it (#5861).
+  git refuses that clone as dubious ownership, and `ubuntu` cannot write to it.
 - **Mode:** `claude_code_fanout_server_lander_enabled`, true only in `hosts/daniel-box/vars.yml`.
   Setting it to false drops the timer and its units from the next package version, and every
-  server batch stops at its PR again. `fanout.py land-server --dry-run` judges and logs
+  server batch stops at its PR. `fanout.py land-server --dry-run` judges and logs
   without starting anything.
 - **Abort valves:** a run starts every eligible PR, and the landing turn and the landing slots
-  order and bound the landings (#8823). A PR is started once: a log in `~/.local/state/fanout-server-lander/logs/`, or
+  order and bound the landings. A PR is started once: a log in `~/.local/state/fanout-server-lander/logs/`, or
   a live `land.py --pr <n>` process on daniel-box, skips it. `land.sh` refuses a second
   landing of a PR while one is live on either host, and the lander logs that start as
   `another landing has it`. The unit sets
@@ -843,13 +818,13 @@ service's cgroup only, so a system unit's default kill would end it when the one
 Each pass also stamps every PR held for a counted reason into
 `~/.local/state/fanout-server-lander/operator-waits.json`: `{"pr", "reason", "since"}` on the
 first pass that sees the hold, and `until` on the first pass that does not
-(`operator_waits.restamp`, #5682). `pipeline_timeline.py` joins the stamps into `waited_h`. The
-gauge above counts the waits that are open now; the stamps say which PR's wait ended when. A
+(`operator_waits.restamp`). `pipeline_timeline.py` joins the stamps into `waited_h`. The
+gauge above counts the open waits; the stamps say which PR's wait ended when. A
 stamp has the pass's 10-minute resolution, and a closed one is kept 60 days.
 
 ## Autonomous-role contract (`claude-pipeline-timeline`, a daily snapshot of the PR timeline)
 
-Issue #5661. `scripts/dev/pipeline_timeline.py` joins each merged PR's stamps into one row.
+`scripts/dev/pipeline_timeline.py` joins each merged PR's stamps into one row.
 Two inputs are in daniel-box's journal, which keeps about ten days (`SystemMaxUse=1G`), so a day
 nobody ran the joiner was lost. This timer runs it daily as `ubuntu`.
 
@@ -871,16 +846,13 @@ nobody ran the joiner was lost. This timer runs it daily as `ubuntu`.
 - **Evidence:** `journalctl -u homelab-claude-pipeline-timeline` holds the summary; a failure
   pages Discord through `homelab-alert@`, and `claude-pipeline-timeline.prom` pages a
   timer that stopped (`ClaudePipelineTimelineNotReporting`, a 174900-second deadline).
-- **Next-run review:** after a week, check that the snapshot files hold one run a day, and that
-  rows for daniel-server PRs carry `phases_min`. An empty `phases_min` means the pull failed
-  on the first run and no copy exists yet.
 
 Applying it: a new version of daniel-box's host package, which its updater installs.
 
 ## The root helpers: read `docs/claude/claude-tooling.md` before you change a helper, its allowlist or its grant
 
 `docs/claude/claude-tooling.md` holds both grants. The takeover check
-(`claude_code_takeover_check_enabled`) runs a D5 flip PR's dry runs as root on daniel-box.
+(`claude_code_takeover_check_enabled`) runs a takeover PR's dry runs as root on daniel-box.
 rootq reads root-only host state through a sudo line, and the
 agent user reaches it through `homelab-rootq.socket`. Read that page before you change a
 helper, its allowlist or its grant.

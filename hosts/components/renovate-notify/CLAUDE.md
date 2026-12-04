@@ -23,7 +23,7 @@ Four signals, read from the same repo, each blind to what the others see:
 | PR digest | open PRs (`actionable`) | a PR that will never merge on its own — automerge off, CI failing, conflicting |
 | Dashboard staleness | the dashboard issue's `updated_at` | Renovate itself stopped. With no PRs the digest reads as a cleared backlog, so this is the only fail-loud arm |
 | Dashboard problems | the dashboard issue's **body** | a dependency that silently stops receiving updates while everything reads green |
-| Autoclosed | recently closed PRs | a PR Renovate closed unmerged while the dashboard still lists its update (#4630) |
+| Autoclosed | recently closed PRs | a PR Renovate closed unmerged while the dashboard still lists its update |
 
 **The third arm parses two independently rendered blocks**, and missing either is invisible:
 `find_dashboard_problems` unions a parser for each. `docs/services/renovate/renovate-notify-internals.md` has
@@ -32,10 +32,10 @@ both blocks and why a lookup failure leaves the other two arms quiet.
 ## The stuck-pending clock, and the two ways it goes inert
 
 A fifth arm reads the dashboard's `## Pending Status Checks` section and pages when an item
-outlives its `minimumReleaseAge` plus `PENDING_GRACE_DAYS` (issue #886). It measures dwell, so
+outlives its `minimumReleaseAge` plus `PENDING_GRACE_DAYS`. It measures dwell, so
 it needs state: `/var/lib/renovate-notify/pending_seen.json` holds two first-seen epochs per
 item, written on every run that finds the dashboard. A run that misses it keeps the file,
-because a rewrite from zero parsed items would restart every clock (#9437). That state is the arm's single point of failure, failing silently two
+because a rewrite from zero parsed items would restart every clock. That state is the arm's single point of failure, failing silently two
 ways: **a renamed marker empties the parse**, and **a lost `pending_seen.json` restarts every
 clock at zero** and reads exactly like the intended bootstrap. `pending_state_lost` tells the
 two apart using `last_run`.
@@ -65,8 +65,8 @@ failed Discord post retries next run (`hosts/components/renovate-notify/files/re
 
 ## Liveness, and the sandbox
 
-`ExecStartPost` writes the `renovate-notify` textfile to node_exporter's textfile directory (M6 batch
-B4) and runs only when `ExecStart` succeeded, so a crash pages twice:
+`ExecStartPost` writes the `renovate-notify` textfile to node_exporter's textfile directory
+and runs only when `ExecStart` succeeded, so a crash pages twice:
 `OnFailure=homelab-alert@%n.service`, and `RenovateNotifyNotReporting` once the file is
 older than its 36h deadline. **That verdict watches the notifier, not Renovate**, and greens
 whatever Discord did. The `+` prefix runs that one line outside the sandbox, because

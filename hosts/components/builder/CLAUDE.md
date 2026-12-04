@@ -1,11 +1,9 @@
 # `hosts/components/builder` — the host-package builder and its apt repository (daniel-box)
 
-The builder half of target-architecture slice H3, whose plan is
-`docs/archive/host/h3-pi-pilot.md`. It builds the host packages from master, signs
-them, and serves the apt repository the hosts' updater reads. daniel-box's package ships it.
-The `failure-alert` component ships the page that
-a failed run opens. This file holds the rules for the component; the plan's *The builder and the
-repository (daniel-box)* holds the design.
+The builder builds the host packages from master, signs them, and serves the apt repository
+the hosts' updater reads. daniel-box's package ships it. The `failure-alert` component ships the
+page that a failed run opens. This file holds the rules and the design for the component, and
+`docs/deploy/host-packages.md` holds its runbook.
 
 ## What the component installs
 
@@ -29,14 +27,11 @@ repository (daniel-box)* holds the design.
   commit on, its walk bound, the repo and the Prometheus URLs, and no secret.
 - `/usr/lib/homelab/publish-textfile` and `/usr/lib/homelab/builder-fingerprint`, both root-owned.
 - `homelab-builder.service` and `homelab-builder.timer` (every 2 minutes),
-  `homelab-repo-sign.service` and `homelab-apt-repo.service`. The units keep the names the Ansible
-  copies had. The package's own enable links live under `/usr/lib/systemd/system`.
+  `homelab-repo-sign.service` and `homelab-apt-repo.service`. The package's own enable links live under `/usr/lib/systemd/system`.
 - Two ufw rules, one per peer's `server_ip`, on port 8791. The rule admits the two peer hosts and
   every pod on daniel-server, because flannel masquerades a pod's traffic to an address outside the
   pod CIDR to that node's LAN IP. That reach is accepted: the repository serves only signed, public
-  packages, and nothing at L3 tells the host apart from its pods. The Ansible rules carried a
-  comment, which a ufw spec cannot hold, so the `legacy:` entries name it and `replaced_by` the
-  declared rules. The arm relabels the live rules in place.
+  packages, and nothing at L3 tells the host apart from its pods.
 
 **The builder's token is a credential.** The unit's `LoadCredential=` line puts it in the
 unit's credentials directory as `github_token`, and `homelab-secrets` writes the source file from the SOPS key
@@ -45,10 +40,10 @@ unit's credentials directory as `github_token`, and `homelab-secrets` writes the
 
 **The fingerprint file is written on every run.** The builder cannot read the signer's 0700 GnuPG
 home, so `builder-fingerprint` runs as root from an `ExecStartPre=+` line, reads the key as
-`homelab-signer`, and writes `/etc/homelab-builder/archive-key.fpr` at 0644 with M3's write rule. A
+`homelab-signer`, and writes `/etc/homelab-builder/archive-key.fpr` at 0644. A
 home with no signing key removes the file and exits 0, so the builder then refuses with
 `reason="keyring"`. A home with two keys fails the run. A restored key therefore regenerates the file
-on the builder's next run, with no Ansible apply.
+on the builder's next run.
 
 **The three tools come from packages.** nfpm and uv are pinned in `hosts/packages/homelab-tools/`, and
 `hosts/lib/tests/package_builder/test_builder_component.py::test_the_nfpm_pin_is_ci_s` holds nfpm equal to CI's
@@ -63,7 +58,7 @@ with downloads allowed for that one call. `render()` passes it to `uv run --pyth
 renders on `HOMELAB_PYTHON`, and a pin that is not a dotted version, or an install that fails,
 reads `reason="build"`. The unit that pins a new interpreter ships in `homelab-daniel-box`, which
 only this render builds, so a render on the unit's pin would wait on the package that carries
-that pin (#7023).
+that pin.
 
 **The package does not generate the signing key.**
 `docs/recovery/break-glass.md` item 9 holds the restore, and the rebuild procedure that generates a fresh key.
@@ -96,12 +91,12 @@ killed in between leaves the next run a record that matches the disk. `published
 render as a copy that preserves symlinks, and the comparison reads a symlink's target text. A
 link that dangles inside its own render, such as the Pi package's
 `timers.target.wants/homelab-updater.timer`, therefore copies and compares like any other file
-(2026-10-23). The signer's own refusals are a separate path: a refused set moves to
+The signer's own refusals are a separate path: a refused set moves to
 `refused/`, and the signer's alert pages it.
 
 The verdict reads every page of the commit's check runs, because a failing re-run on page 2
 would otherwise grade a red commit green. A read short of the listing's `total_count` grades
-`pending`, which is never cached (#5991).
+`pending`, which is never cached.
 
 The anchor is master plus a green CI verdict, and nothing more. The `# DECIDED:` marker in the
 script cites ADR-0021:
@@ -117,11 +112,11 @@ nfpm failure at the chosen commit. ADR-0021 records the closed list. `tools` is 
 that fails after a refusal is logged, and the run keeps the refusal's reason. A failing run exits 1 once per reason and tip,
 then 0 on a repeat, so `OnFailure=` pages once for each condition. A refusal that came from an
 exception writes one stderr line, which systemd puts in the journal: the reason, the exception's type
-and message, its cause and the call chain that raised it (#6074). The journal keeps that line
+and message, its cause and the call chain that raised it. The journal keeps that line
 only because both units set `SyslogLevel=notice`: host-tuning's journald drop-in stores notice
-and above, and a unit's output defaults to info (#6127). ENFORCED:
+and above, and a unit's output defaults to info. ENFORCED:
 `hosts/lib/tests/package_builder/test_builder_component.py::test_both_units_keep_a_state_directory_at_0711_and_log_at_notice`.
-A failed fetch exits 0 and writes nothing: the fetch timestamp then ages, which H3.5c's fetch-age arm pages on.
+A failed fetch exits 0 and writes nothing: the fetch timestamp then ages, which the fetch-age rule pages on.
 
 ## The `homelab-tools` step (H3.11)
 
@@ -157,14 +152,14 @@ daniel-box or daniel-server could do, and daniel-box runs this builder (`# DECID
 `CANARY_ORDER`).
 
 While a gate is open the series also carries `host`, the canary's host. monitor-bridge pages a
-gate that stays open past the 7200 s floor every reason shares (#6919). The shared packages under `packages/` never wait. The run records the gate
+gate that stays open past the 7200 s floor every reason shares. The shared packages under `packages/` never wait. The run records the gate
 `{host, sha}` and the deferred directories in `state.json`, and moves the gate to each newer
 canary version it stages. While the gate is open the builder builds no other host package, and
 the unbuilt-since series reads `reason="canary"` with the gate's commit as `sha`. A hold or a
 failure keeps its own reason.
 
 The gate closes at the start of a run, after the hold check. A gate whose host is not in
-`CANARY_ORDER`, such as one an older builder opened, closes at once. Otherwise it closes in one
+`CANARY_ORDER` closes at once. Otherwise it closes in one
 of two ways. The operator's
 root-owned `/etc/homelab-builder/release` can name the gate's commit or a descendant, and then
 Prometheus is not asked. Otherwise the builder reads `homelab_host_applied_info` and
@@ -223,10 +218,11 @@ start waits for a signer still running and never rewrites `staged/` under it.
 - **The interpreter.** The unit runs the host's `/usr/bin/python3`, because the signer cannot
   read the builder's pinned interpreter under its 0700 state directory. The script is
   stdlib-only. The signer takes its `log` and its atomic write from the `host_lib.py` installed
-  beside it, so that file is stdlib-only too (#6202). Each host package depends on
+  beside it, so that file is stdlib-only too. Each host package depends on
   `python3 (>= 3.14)`, the floor both files keep.
-- **The sandbox.** The plan's *Sandboxing* list plus `PrivateNetwork=yes`, writing only
-  `/var/lib/homelab-signer` and `staged/`.
+- **The sandbox.** The directives that
+  `hosts/lib/tests/package_builder/test_builder_component.py::test_each_unit_carries_the_plans_sandbox`
+  holds, plus `PrivateNetwork=yes`, writing only `/var/lib/homelab-signer` and `staged/`.
 
 The signer opens `staged/` once with `O_DIRECTORY|O_NOFOLLOW` and reaches every entry through
 that descriptor, because the builder owns the directory `staged/` sits in. A `staged/` that is
