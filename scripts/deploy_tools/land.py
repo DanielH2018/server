@@ -170,7 +170,13 @@ from deploy_tools.land_lib import (
 from deploy_tools.land_lib.landing import Landing
 from deploy_tools.land_lib.ledger import Ledger, annotation_line, result_line
 from deploy_tools.land_lib.options import HANDOFF_ENV, Options, parse_args
-from deploy_tools.land_lib.outcome import Cause, Outcome, Verdict, VerdictFile
+from deploy_tools.land_lib.outcome import (
+    PENDING,
+    Cause,
+    Outcome,
+    Verdict,
+    VerdictFile,
+)
 from deploy_tools.land_lib.tools import Classifier, Tools
 from deploy_tools.land_lib.core.landing_state import State
 
@@ -405,7 +411,7 @@ def _land(
     # PENDING first, so a reader never takes an earlier landing's line for this one's.
     line = "STOPPED: rc=1 the landing raised before it reached a verdict"
     if opts.verdict_file:
-        VerdictFile("PENDING").write(opts.verdict_file)
+        VerdictFile(PENDING).write(opts.verdict_file)
     try:
         outcome = pipeline.run(ln)
         rc = outcome.rc

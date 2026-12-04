@@ -355,6 +355,8 @@ class Outcome(Exception):
 
 # Opens a verdict file's last line, which holds the landing's `Cause`.
 _CAUSE_PREFIX = "cause="
+# A verdict file's whole text while its landing runs.
+PENDING = "PENDING"
 
 
 @dataclass(frozen=True)
@@ -385,7 +387,9 @@ class VerdictFile:
         """Replace `path` with this, whole: a reader sees the old file or the new one, never half."""
         target = Path(path)
         tmp = target.with_name(target.name + ".tmp")
-        tmp.write_text(f"{self.line}\n{_CAUSE_PREFIX}{self.cause}\n")
+        # A one-line PENDING keeps a reader that predates the cause line on its no-verdict path.
+        cause = "" if self.line == PENDING else f"{_CAUSE_PREFIX}{self.cause}\n"
+        tmp.write_text(f"{self.line}\n{cause}")
         tmp.replace(target)
 
 

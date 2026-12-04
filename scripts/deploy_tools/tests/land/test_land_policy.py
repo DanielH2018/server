@@ -246,7 +246,7 @@ def test_the_verdict_file_reads_pending_until_the_landing_ends(monkeypatch, tmp_
         tools=tools,
         classifier=build_classifier(fakes, calls),
     )
-    assert seen and {VerdictFile.parse(text).line for text in seen} == {"PENDING"}
+    assert seen and set(seen) == {"PENDING\n"}
     assert VerdictFile.parse(verdict.read_text()).line.startswith("VERDICT: ")
 
 

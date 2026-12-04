@@ -32,7 +32,7 @@ from pathlib import Path as _Path
 from deploy_tools.land_lib import verdict_map
 from deploy_tools.land_lib.core.landing_state import State
 from deploy_tools.land_lib.options import Options
-from deploy_tools.land_lib.outcome import Outcome, Verdict, VerdictFile
+from deploy_tools.land_lib.outcome import PENDING, Outcome, Verdict, VerdictFile
 from lib.exit_codes import LAND_FAILED, LAND_GAVE_UP
 
 # The unit's StateDirectory parent: `<unit>@.service` writes `/var/lib/<unit>/<pr>.verdict`.
@@ -171,7 +171,7 @@ def land_through_unit(
         verdict.read_text() if after is not None and after != before else ""
     )
     line = written.line
-    if not line or line == "PENDING":
+    if not line or line == PENDING:
         why = started.stderr.strip() or (
             f"Result={_status(systemctl, instance).get('Result') or '<unknown>'}"
         )
