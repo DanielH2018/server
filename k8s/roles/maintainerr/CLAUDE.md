@@ -1,8 +1,8 @@
-# maintainerr — rule-driven library cleanup through Sonarr, Radarr, Jellyfin and Seerr
+# maintainerr — rule-driven library cleanup through Sonarr, Radarr and Jellyfin
 
 Maintainerr collects the titles its rules match into a collection, holds each one for the
-collection's set number of days, then acts on it through Sonarr or Radarr and clears its
-Seerr request. It replaced janitorr. See repo-root `CLAUDE.md` for shared conventions.
+collection's set number of days, then acts on it through Sonarr or Radarr. It replaced
+janitorr. See repo-root `CLAUDE.md` for shared conventions.
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
@@ -20,7 +20,7 @@ Seerr request. It replaced janitorr. See repo-root `CLAUDE.md` for shared conven
   media (`k8s/services.yml` holds the `DECIDED:` marker on the entry). Maintainerr's docs name
   no login of its own.
 - **`maintainerr-data` holds all of Maintainerr's state**: `maintainerr.sqlite` with the rules,
-  the collections and their hold timers, and the Sonarr, Radarr, Jellyfin and Seerr
+  the collections and their hold timers, and the Sonarr, Radarr and Jellyfin
   connections with their API keys. The `maintainerr-snapshot` Job snapshots the claim before
   each revision applies, because Maintainerr migrates the database on boot.
 - **The pod prefers daniel-server.** Maintainerr deletes media only through the Sonarr and
@@ -30,9 +30,8 @@ Seerr request. It replaced janitorr. See repo-root `CLAUDE.md` for shared conven
 
 - **The role ships no Secret.** Maintainerr reads every connection from its database, which
   its settings pages write. Enter the in-cluster URLs: `http://jellyfin:8096`,
-  `http://sonarr:8989`, `http://radarr:7878` and `http://seerr:5055`. A public hostname sends
-  the calls into Authelia's forward-auth, which answers 302. Sonarr's, Radarr's and Seerr's
-  NetworkPolicies admit `app: maintainerr` through `netpol_from` on their entries in
+  `http://sonarr:8989` and `http://radarr:7878`. A public hostname sends the calls into
+  Authelia's forward-auth, which answers 302. Sonarr's and Radarr's NetworkPolicies admit `app: maintainerr` through `netpol_from` on their entries in
   `k8s/services.yml`. Jellyfin's `:8096` admits every source
   (`k8s/roles/netpol-baseline/templates/networkpolicy-jellyfin.yaml.j2`).
 - **Deletion off is runtime state, not repo config.** A collection's action lives in the
