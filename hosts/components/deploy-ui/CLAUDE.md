@@ -595,8 +595,10 @@ The daemon refuses a dismiss for any other landing with 409
   in `dismissed.json` under `DEPLOY_UI_LOGS`, which a restart keeps
   (`hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_dismissals.py:Dismissals`,
   `hosts/components/deploy-ui/tests/test_deploy_ui_dismissals.py::test_a_dismissal_survives_a_daemon_restart_is_clean`).
-  A dismissal it cannot store answers 503 and leaves the flag
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_dismissals.py::test_a_dismissal_the_daemon_cannot_store_is_refused_is_flagged`).
+  A dismissal it cannot store, or cannot check because the status read failed, answers 503
+  and leaves the flag
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_dismissals.py::test_a_dismissal_the_daemon_cannot_store_is_refused_is_flagged`,
+  `hosts/components/deploy-ui/tests/test_deploy_ui_dismissals.py::test_a_failed_status_read_drops_no_dismissal_is_flagged`).
 - **A dismissal is keyed to the landing, not the PR.** The key is the record's PR, host and
   the time it named its verdict (`hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_states.py:Ended.landing`),
   so a later landing of the PR is a new row and shows its flag. The daemon drops a dismissal

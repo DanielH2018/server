@@ -130,8 +130,11 @@ def test_a_dismissal_the_daemon_cannot_store_is_refused_is_flagged(tmp_path, by_
 def test_a_failed_status_read_drops_no_dismissal_is_flagged(by_hand):
     # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
     app = _app(by_hand)
-    _press(app, "/api/dismiss", _row(app)["dismiss"])
-    _app(by_hand, status_fails=True).change_view.changes()
+    key = _row(app)["dismiss"]
+    _press(app, "/api/dismiss", key)
+    failing = _app(by_hand, status_fails=True)
+    failing.change_view.changes()
+    assert _press(failing, "/api/dismiss", key)[0] == 503
     assert not _row(_app(by_hand))["needs_action"]
 
 

@@ -154,9 +154,11 @@ class ChangeView:
         takes it, as the row's `dismiss` key names it. The check reads no GitHub.
 
         Raises:
-            Unavailable: the dismissal cannot be stored.
+            Unavailable: the status read failed, or the dismissal cannot be stored.
         """
         key, found = str(body.get("landing") or ""), self._status()
+        if found.turn is None:
+            raise Unavailable(found.unavailable or found.lagging)
         record = next((r for r in found.ended if r.landing == key), None)
         action = found.next_actions.get(record.next) if record else None
         if record is None or not (action and action.by_hand):
