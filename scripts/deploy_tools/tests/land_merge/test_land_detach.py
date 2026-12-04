@@ -409,9 +409,8 @@ def test_the_log_dir_falls_back_outside_a_claude_session(monkeypatch):
     refuses this user's log.
     """
     monkeypatch.delenv(detach.LOG_DIR_ENV, raising=False)
-    parent = detach.log_path("7").parent
     user = pwd.getpwuid(os.geteuid()).pw_name
-    assert parent == detach.FALLBACK_LOG_DIR.with_name(
+    assert detach.default_log_dir() == detach.FALLBACK_LOG_DIR.with_name(
         f"{detach.FALLBACK_LOG_DIR.name}-{user}"
     )
 
