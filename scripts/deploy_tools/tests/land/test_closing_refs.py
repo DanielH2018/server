@@ -19,6 +19,8 @@ def _commit(body: str) -> CommitMessage:
         "Why: the PR that\ncloses #10112 removes the role.",
         "Note: this change\ncloses #5 as a side effect.",
         "- the PR that\n  closes #10112 removes the role.",
+        "Follow-up: the PR that\ncloses #5 removes it.",
+        "Re-run: the PR\nfixes #8 later.",
     ],
 )
 def test_a_wrapped_keyword_continuing_a_line_is_stray(body):
@@ -42,6 +44,7 @@ def test_a_wrapped_mid_sentence_keyword_in_a_commit_is_stray():
         "Filed for later: #10112",
         "Bump vale\n- Closes #5",
         "Co-Authored-By: A <a@b.c>\nFixes #5",
+        "Signed-off-by: A <a@b.c>\nCo-Authored-By: B <b@c.d>\nCloses #5",
         "Refs: #3\nCloses #5",
         "Refs #1364\nCloses #1727",
         "Closes #2419 (the primitives half)\nCloses #2440",

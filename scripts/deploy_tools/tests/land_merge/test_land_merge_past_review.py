@@ -218,3 +218,27 @@ def test_a_merge_copies_every_removes_object_line_into_the_body(landing):
         "\n\nRemoves-Object: ClusterRole//bento-reader\n"
         "Removes-Object: IngressRoute/homelab/bento-pdf\n"
     )
+
+
+def test_a_commit_pushed_after_arming_that_would_close_an_issue_stops_the_merge(
+    landing,
+):
+    """The squash takes every commit on the CI-checked head, not the ones --arm-merge read."""
+    stray = {
+        "messageHeadline": "Drop the role",
+        "messageBody": "The PR that\ncloses #5 removes the role.",
+    }
+    ln, calls = _left_for_a_direct_merge(
+        landing,
+        ["OPEN MERGEABLE aaaa", "MERGED MERGEABLE aaaa"],
+        [(0, "CI green")],
+        commits=[stray],
+    )
+    with pytest.raises(Outcome) as exc:
+        merge.await_merge(ln)
+    assert exc.value.rc == 1
+    assert (
+        "commit Drop the role: The PR that closes #5 removes the role."
+        in exc.value.error
+    )
+    assert not [c for c in calls if c[0] == "gh"]

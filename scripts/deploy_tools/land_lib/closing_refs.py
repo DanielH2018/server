@@ -193,35 +193,47 @@ def stray_closing_refs(body: str) -> list[str]:
 
 # A line that opens a list item or a quote starts a new line of its own.
 _ITEM_START = re.compile(r"^\s*(?:[-*+>]|\d+[.)])\s")
-# A trailer line, which nothing continues: a hyphenated key (`Co-Authored-By: …`) or a line of
-# issue references (`Refs #3`, `Refs: #3, #4`, `Closes #3 (the first half)`). A
-# `Why: the PR that` label is prose and is continued.
+# A trailer-shaped line: a hyphenated key (`Co-Authored-By: …`) or a line of issue references
+# (`Refs #3`, `Refs: #3, #4`, `Closes #3 (the first half)`). A prose label such as
+# `Follow-up: the PR that` has the same shape, so only a whole paragraph of them is trailers.
 _TRAILER = re.compile(
     r"^[A-Za-z]\w*(?:-\w+)+:\s"
     r"|^[A-Za-z][\w-]*:?\s+#\d+(?:[,\s]+#\d+)*(?:\s*\([^)]*\))?[.,;]?$"
 )
+_PARAGRAPH_BREAK = re.compile(r"\n[ \t]*\n")
 
 
 def _unwrap(message: str) -> list[str]:
     """`message`'s lines with each hard-wrapped continuation joined onto the line it continues.
 
-    A line continues the one above unless it is blank, follows a blank line or a trailer, or
-    opens a list item or a quote. A list item or a quote is continued only by an indented
-    line, its hanging indent, so a `Closes #N` line directly under a list stays its own line.
+    A paragraph whose every line is trailer-shaped is a trailer block, as git reads one, and
+    keeps its lines. In any other paragraph a line continues the one above unless it opens a
+    list item or a quote. A list item or a quote is continued only by an indented line, its
+    hanging indent, so a `Closes #N` line directly under a list stays its own line.
     """
     lines: list[str] = []
-    joinable = False
-    in_item = False
-    for raw in message.splitlines():
-        text = " ".join(raw.split())
-        hangs = raw[:1].isspace() or not in_item
-        if joinable and text and hangs and not _ITEM_START.match(raw):
-            lines[-1] = f"{lines[-1]} {text}"
+    for paragraph in _PARAGRAPH_BREAK.split(message):
+        raws = [raw for raw in paragraph.splitlines() if raw.strip()]
+        texts = [" ".join(raw.split()) for raw in raws]
+        if all(_TRAILER.match(text) for text in texts):
+            lines += texts
         else:
-            lines.append(text)
-        joinable = bool(text) and not _TRAILER.match(lines[-1])
-        in_item = bool(_ITEM_START.match(lines[-1]))
+            lines += _join_wrapped(raws, texts)
+        lines.append("")
     return lines
+
+
+def _join_wrapped(raws: list[str], texts: list[str]) -> list[str]:
+    """One prose paragraph's lines, each wrapped line joined onto the line it continues."""
+    joined: list[str] = []
+    for raw, text in zip(raws, texts, strict=True):
+        in_item = bool(joined) and _ITEM_START.match(joined[-1]) is not None
+        hangs = raw[:1].isspace() or not in_item
+        if joined and hangs and not _ITEM_START.match(raw):
+            joined[-1] = f"{joined[-1]} {text}"
+        else:
+            joined.append(text)
+    return joined
 
 
 def stray_commit_refs(commits: list[CommitMessage]) -> list[str]:
@@ -252,20 +264,22 @@ def stray_commit_refs(commits: list[CommitMessage]) -> list[str]:
     return found
 
 
-def refuse_stray(ln: Landing, body: str) -> None:
+def refuse_stray(ln: Landing, body: str, commits: list[CommitMessage]) -> None:
     """Die when the PR body or a commit message carries a closing reference it may not mean.
-
-    `body` is the PR body. The commits are read here, because GitHub builds the squash
-    commit's body from their messages.
 
     Runs beside `_require_author`, before any merge call, because the damage happens AT the
     merge and is not undone by one: reopening the issue is a hand step the operator only takes
     once they notice. The session that hits this is usually not the session that wrote the
     body — the fan-out agent opens the PR on daniel-server and daniel-box lands it — so the
     message says what to rewrite rather than assuming the reader chose the wording.
+
+    Args:
+        ln: the landing, which dies on a stray reference.
+        body: the PR body, or '' where only the commits are checked.
+        commits: the PR's commits, whose messages GitHub builds the squash body from.
     """
     in_body = stray_closing_refs(body)
-    in_commits = stray_commit_refs(ln.view("commits").get("commits", []))
+    in_commits = stray_commit_refs(commits)
     if not in_body and not in_commits:
         return
     listed = [f"body: {line}" for line in in_body]

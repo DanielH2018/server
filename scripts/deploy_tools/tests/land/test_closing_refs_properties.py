@@ -22,8 +22,10 @@ _WORDS = st.lists(_WORD, min_size=1, max_size=12).map(" ".join)
 _KEYWORD = st.sampled_from(["closes", "Closes", "fixes", "fixed", "resolves", "close:"])
 _ISSUE = st.integers(min_value=1, max_value=99999)
 _WIDTH = st.integers(min_value=10, max_value=100)
-# A paragraph may open with a prose label, which is not a trailer.
-_LABELLED = st.tuples(st.sampled_from(["", "Why: ", "Note: "]), _WORDS).map("".join)
+# A paragraph may open with a prose label, hyphenated or not, which is not a trailer.
+_LABELLED = st.tuples(
+    st.sampled_from(["", "Why: ", "Note: ", "Follow-up: ", "Re-run: "]), _WORDS
+).map("".join)
 
 
 def _commit(body: str) -> list[CommitMessage]:
