@@ -15,6 +15,12 @@
     'retention': {
       'delay': zot_k8s_retention_delay,
       'policies': [{
+        'repositories': ['ghcr/' + k8s_ghcr_pull_host.split('/', 1)[1] + '/**'],
+        'deleteReferrers': false,
+        'deleteUntagged': true,
+        'keepTags': [{'patterns': ['^keep-']}, {'mostRecentlyPushedCount': zot_k8s_keep_built_tags}],
+        'keepUntagged': {'mostRecentlyPushedCount': zot_k8s_keep_untagged},
+      }, {
         'repositories': ['**'],
         'deleteReferrers': false,
         'deleteUntagged': true,
