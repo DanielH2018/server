@@ -120,7 +120,7 @@ def test_both_not_reporting_rules_carry_the_scripts_deadline(tmp_path, mirror):
         assert re.findall(r"\[(\d+)s\]", rule["expr"]) == [deadline]
 
 
-def test_the_sidecar_gets_the_exporters_own_digest_through_the_docker_io_port():
+def test_the_sidecar_gets_the_exporters_own_digest_through_zot_on_both_nodes():
     [ds] = [
         d
         for d in yaml_fast.safe_load_all(
@@ -140,8 +140,9 @@ def test_the_sidecar_gets_the_exporters_own_digest_through_the_docker_io_port():
     assert env["CHECK"] == CHECK
     assert env["REPOSITORY"] == repository.rsplit(":", 1)[0]
     assert env["REFERENCE"] == digest
-    assert env["LOCAL_ENDPOINT"].endswith(":5005"), env
-    assert env["REMOTE_ENDPOINT"].endswith(":5005"), env
+    assert env["LOCAL_ENDPOINT"] == "http://localhost:5006", env
+    assert env["REMOTE_ENDPOINT"].endswith(":5006"), env
+    assert env["LOCAL_PREFIX"] == env["REMOTE_PREFIX"] == "dockerhub/", env
     [mount] = sidecar["volumeMounts"]
     assert env["TEXTFILE_DIR"] == mount["mountPath"]
     [read] = [m for m in exporter["volumeMounts"] if m["name"] == mount["name"]]

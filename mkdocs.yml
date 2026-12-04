@@ -314,6 +314,7 @@ nav:
           - qbittorrent VPN and prefs: services/media/qbittorrent-vpn-and-prefs.md
           - arr-notification before-state: services/media/arr-notification-before-state.md
           - configarr Anime profile: services/media/configarr-anime-profile.md
+          - prowlarr deploy and sizing: services/media/prowlarr-deploy-and-sizing.md
       - Games:
           - game-stats internals: services/games/game-stats-internals.md
           - Valheim modding: services/games/valheim-modding.md
@@ -332,6 +333,7 @@ nav:
       - Drills:
           - volume-snapshot drill record: recovery/drills/volume-snapshot-drills.md
           - volume-revert drill and sizing: recovery/drills/volume-revert-drill-and-sizing.md
+          - longhorn-restore-drill record: recovery/drills/longhorn-restore-drill-record.md
   - Claude Tooling:
       - Claude tooling reference: claude/claude-tooling.md
       - Claude shell permissions: claude/claude-shell-permissions.md

@@ -84,16 +84,18 @@ mounted at `/textfile` and read by `--collector.textfile.directory`. A host prod
   container runs `k8s/roles/node-exporter/files/ghcr-mirror-pull.sh`, inlined the same
   way. Every 600 s it GETs nut's manifest through the node's ghcr.io mirror endpoint with
   busybox's wget, and writes the verdict into the `node-exporter-ghcr-mirror-textfile`
-  emptyDir. It lives here because this pod is hostNetwork, so the GET reaches the registry's
+  emptyDir. It lives here because this pod is hostNetwork, so the GET reaches zot's
   fence from the node grant containerd's pulls use, where a pod-network check is refused.
-  `NODE_NAME`, from the downward API, picks the endpoint: the loopback hostPort on
-  `k8s_registry_node`, the pinned ClusterIP elsewhere. The tag comes from nut's
+  `NODE_NAME`, from the downward API, picks the endpoint: zot's loopback hostPort on
+  `k8s_registry_node`, and zot's pinned ClusterIP elsewhere. zot serves each upstream under a
+  prefix, so the sidecar prepends `LOCAL_PREFIX` or `REMOTE_PREFIX`, the prefix
+  `k8s/vars.yml:k8s_zot_upstreams` gives ghcr.io or docker.io. The tag comes from nut's
   `nut-ghcr-mirror-probe` ConfigMap, the one ConfigMap this pod names from another role's
   render. It is mounted as an optional directory, so a new tag arrives without a roll and a
   missing ConfigMap writes a down verdict. The registry role's `CLAUDE.md` names the two alerts.
 - **The sidecar producer: `dockerhub-mirror-pull.prom` (#6535).** The `dockerhub-mirror-pull`
-  container runs the same script against the node's docker.io mirror endpoint, on
-  `k8s_registry_dockerhub_mirror_port`. It sets `CHECK`, `REPOSITORY` and `REFERENCE` in its
+  container runs the same script against the node's docker.io mirror endpoint, zot under
+  its docker.io prefix. It sets `CHECK`, `REPOSITORY` and `REFERENCE` in its
   environment, so it reads no ConfigMap: it GETs the exporter's own image,
   `node_exporter_k8s_image`, by digest. A digest GET is served from the mirror's store once
   cached, so the check spends none of Docker Hub's anonymous pull limit. It writes into the

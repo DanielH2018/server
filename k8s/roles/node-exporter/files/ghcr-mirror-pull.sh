@@ -27,6 +27,9 @@
 #   REGISTRY_NODE   the node that runs the mirror, which reaches it on the loopback hostPort
 #   LOCAL_ENDPOINT  the mirror endpoint on REGISTRY_NODE
 #   REMOTE_ENDPOINT the mirror endpoint on every other node, the pinned ClusterIP
+# Optional: LOCAL_PREFIX and REMOTE_PREFIX, prepended to the repository at that endpoint, with
+# its trailing slash: zot serves each upstream under a prefix, which containerd's registries.yaml
+# `rewrite` adds for its own pulls.
 # Optional: CHECK (the check's name and file name, default ghcr-mirror-pull), REPOSITORY and
 # REFERENCE (a tag or digest; when REPOSITORY is set, TARGET_DIR is not read), TARGET_DIR
 # (default /ghcr-mirror-probe), TEXTFILE_DIR (default /ghcr-mirror-textfile), INTERVAL_S
@@ -55,8 +58,10 @@ ACCEPT=application/vnd.oci.image.index.v1+json,application/vnd.oci.image.manifes
 
 if [ "${NODE_NAME:-}" = "${REGISTRY_NODE:-}" ]; then
   ENDPOINT=${LOCAL_ENDPOINT:-}
+  PREFIX=${LOCAL_PREFIX:-}
 else
   ENDPOINT=${REMOTE_ENDPOINT:-}
+  PREFIX=${REMOTE_PREFIX:-}
 fi
 
 verdict() {
@@ -77,7 +82,7 @@ verdict() {
     echo 0
     return
   fi
-  url="$ENDPOINT/v2/$repository/manifests/$tag"
+  url="$ENDPOINT/v2/$PREFIX$repository/manifests/$tag"
   # busybox wget exits non-zero on a refused connect, a timeout and any status other than 2xx.
   if error=$(wget -q -T "$TIMEOUT_S" -O /dev/null --header "Accept: $ACCEPT" "$url" 2>&1); then
     echo 1

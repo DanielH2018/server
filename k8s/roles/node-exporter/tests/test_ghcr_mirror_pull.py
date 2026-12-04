@@ -25,6 +25,8 @@ from lib.proc_testing import run
 SCRIPT = K8S_ROLES / "node-exporter" / "files" / "ghcr-mirror-pull.sh"
 RULES = K8S_ROLES / "observability" / "files" / "rules" / "registry.yaml"
 SERVED = "/v2/danielh2018/nut/manifests/sha-0123456789ab"
+# The same manifest as zot serves it, under its ghcr.io prefix.
+SERVED_UNDER_PREFIX = "/v2/ghcr/danielh2018/nut/manifests/sha-0123456789ab"
 # A port nothing listens on: the endpoint of the side of the node split a test must not use.
 DEAD = "http://127.0.0.1:9"
 
@@ -34,7 +36,7 @@ class _Mirror(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         accept = self.headers.get("Accept", "")
-        ok = self.path == SERVED and (
+        ok = self.path in (SERVED, SERVED_UNDER_PREFIX) and (
             "application/vnd.docker.distribution.manifest.v2+json" in accept
         )
         self.send_response(200 if ok else 404)
@@ -66,7 +68,7 @@ def dirs(tmp_path: Path) -> tuple[Path, Path]:
 
 
 def _write_once(
-    target: Path, out: Path, node: str, local: str, remote: str
+    target: Path, out: Path, node: str, local: str, remote: str, **extra: str
 ) -> dict[str, str]:
     """Run the script once on `node`, with daniel-box as the registry node."""
     # leakguard shims a system wget; this one only talks to the loopback mirror.
@@ -86,6 +88,7 @@ def _write_once(
         "TIMEOUT_S": "5",
         "ONCE": "1",
         "PATH": f"{bin_dir}:/usr/bin:/bin",
+        **extra,
     }
     result = run(["sh", str(SCRIPT)], env=env, check=False)
     assert result.returncode == 0, result.stderr
@@ -106,6 +109,18 @@ def test_a_served_manifest_keeps_the_check_green_on_each_side_of_the_node_split(
     target, out = dirs
     assert _write_once(target, out, "daniel-box", mirror, DEAD)[SUCCESS] == "1"
     assert _write_once(target, out, "daniel-server", DEAD, mirror)[SUCCESS] == "1"
+
+
+@pytest.mark.parametrize(
+    ("node", "side"), [("daniel-server", "REMOTE"), ("daniel-box", "LOCAL")]
+)
+def test_the_nodes_prefix_is_prepended_to_the_repository(dirs, mirror, node, side):
+    target, out = dirs
+    endpoints = (mirror, DEAD) if side == "LOCAL" else (DEAD, mirror)
+    good = _write_once(target, out, node, *endpoints, **{f"{side}_PREFIX": "ghcr/"})
+    assert good[SUCCESS] == "1"
+    bad = _write_once(target, out, node, *endpoints, **{f"{side}_PREFIX": "lscr/"})
+    assert bad[SUCCESS] == "0"
 
 
 def test_a_refused_endpoint_turns_the_check_red(dirs, mirror):

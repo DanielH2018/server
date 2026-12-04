@@ -44,7 +44,10 @@ Secret holds.
   each policy's CEL. The identity's own admission policy does not guard this grant, because the
   API server exempts writes to admission policies from every API-defined policy. The marker
   `k8s/roles/cluster-base/templates/dryrun-rbac.yaml.j2:DECIDED: the identity may` says why the
-  grant is safe. A kind the render starts applying needs its
+  grant is safe. The `every-admission-binding-names-a-rendered-policy` row of
+  `tests/k8s/rendered_properties/_security_property_rows.py` fails a render with a
+  ValidatingAdmissionPolicyBinding whose policy the render lacks, so a created policy cannot
+  fill a waiting binding. A kind the render starts applying needs its
   resource in `cluster_base_dryrun_resources`:
   `tests/k8s/rbac/test_dryrun_identity.py::test_every_kind_the_dry_run_applies_is_granted`
   fails until it is there. `docs/claude/sessions/claude-agent-user.md`, *A pre-merge dry run*,
