@@ -135,6 +135,25 @@ def as_object_list(value: JsonValue, what: str) -> list[JsonObject]:
     return [as_object(entry, f"{what}[{i}]") for i, entry in enumerate(value)]
 
 
+def as_int(value: JsonValue, what: str) -> int:
+    """``value`` as a JSON integer, or ``ValueError`` naming ``what`` and the type received."""
+    if not isinstance(value, int) or isinstance(value, bool):
+        raise ValueError(f"{what}: expected an integer, got {type(value).__name__}")
+    return value
+
+
+def as_str(value: JsonValue, what: str) -> str:
+    """``value`` as a JSON string, or ``ValueError`` naming ``what`` and the type received."""
+    if not isinstance(value, str):
+        raise ValueError(f"{what}: expected a string, got {type(value).__name__}")
+    return value
+
+
+def text_or(value: JsonValue, default: str = "") -> str:
+    """``value`` when it is a JSON string, else ``default``; for a field that may be absent."""
+    return value if isinstance(value, str) else default
+
+
 def count_github_call(method: str, path: str, token: str | None) -> None:
     """Count one REST request in the host's gh-quota ledger, under the token that sends it.
 

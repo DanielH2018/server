@@ -8,6 +8,7 @@ import pytest
 import renovate_notify as rn
 import builder_ci_grade
 from ci_verdict import CIVerdict
+from github_rest import JsonObject
 
 from lib import yaml_fast
 
@@ -143,7 +144,7 @@ def test_discord_returns_false_without_webhook():
 # walks the pages sees a run past the first 30.
 
 _SHA = "c0ffee"
-_OPEN_PR = {
+_OPEN_PR: JsonObject = {
     "number": 7,
     "title": "chore(deps): update thing",
     "html_url": "https://github.com/o/r/pull/7",
@@ -204,6 +205,13 @@ def test_a_failing_31st_check_run_makes_the_pr_ci_read_failing(monkeypatch):
     pr = rn.build_pr("o/r", _OPEN_PR)
 
     assert pr.ci is CIVerdict.FAIL
+
+
+def test_a_pull_with_a_null_head_raises_naming_the_field(monkeypatch):
+    monkeypatch.setattr(urllib.request, "urlopen", _fake_github([], total_count=0))
+
+    with pytest.raises(ValueError, match="pull #7 head: expected a JSON object"):
+        rn.build_pr("o/r", {**_OPEN_PR, "head": None})
 
 
 def test_a_check_runs_read_short_of_total_count_is_not_read_as_green(monkeypatch):

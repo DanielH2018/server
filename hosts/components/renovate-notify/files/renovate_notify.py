@@ -33,10 +33,13 @@ from ci_verdict import checks_verdict, parse_check_runs, parse_rollup
 from github_rest import (
     JsonObject,
     JsonValue,
+    as_int,
     as_object,
     as_object_list,
+    as_str,
     github_get,
     github_token,
+    text_or,
 )
 from host_lib import atomic_write, discord_post, log, parse_env_file
 from notify_logic import (
@@ -99,7 +102,7 @@ def get(path: str) -> JsonValue:
     return github_get(path, _token, user_agent=USER_AGENT)
 
 
-def build_pr(repo: str, pr: dict) -> PR:
+def build_pr(repo: str, pr: JsonObject) -> PR:
     """Build a PR record for one open Renovate pull, fetching its detail, CI, and dead paths.
 
     Args:
@@ -108,14 +111,20 @@ def build_pr(repo: str, pr: dict) -> PR:
 
     Returns:
         The PR dataclass, with `dead_paths` populated only when the PR is conflicting.
+
+    Raises:
+        ValueError: the pull has no integer `number` or no string `head.sha`.
     """
-    n = pr["number"]
+    n = as_int(pr.get("number"), "pull number")
     detail = as_object(get("repos/%s/pulls/%d" % (repo, n)), "pull #%d" % n)
     # mergeable_state "dirty" = conflicting; mergeable False likewise. null = unknown -> not conflicting.
     conflicting = (
         detail.get("mergeable_state") == "dirty" or detail.get("mergeable") is False
     )
-    sha = pr["head"]["sha"]
+    sha = as_str(
+        as_object(pr.get("head"), "pull #%d head" % n).get("sha"),
+        "pull #%d head.sha" % n,
+    )
     # A PR's CI is two disjoint sources: the Checks API and the legacy Commit Status API.
     runs = parse_check_runs(
         read_check_pages(
@@ -132,17 +141,17 @@ def build_pr(repo: str, pr: dict) -> PR:
     )
     return PR(
         number=n,
-        title=pr.get("title", "").strip(),
-        url=pr.get("html_url", ""),
-        automerge=parse_automerge(pr.get("body") or ""),
+        title=text_or(pr.get("title")).strip(),
+        url=text_or(pr.get("html_url")),
+        automerge=parse_automerge(text_or(pr.get("body"))),
         ci=checks_verdict([*runs, *statuses]),
         conflicting=conflicting,
-        created_at=pr.get("created_at", ""),
+        created_at=text_or(pr.get("created_at")),
         dead_paths=dead_paths(repo, n, pr) if conflicting else None,
     )
 
 
-def dead_paths(repo: str, n: int, pr: dict) -> tuple[str, ...]:
+def dead_paths(repo: str, n: int, pr: JsonObject) -> tuple[str, ...]:
     """The PR's changed files that no longer exist on the base branch, if ALL of them are gone.
 
     Only called for conflicting PRs — it is one extra API call each, and the question is
@@ -154,7 +163,11 @@ def dead_paths(repo: str, n: int, pr: dict) -> tuple[str, ...]:
     deleted" would otherwise be indistinguishable, which is the failure shape this whole check
     exists to fix.
     """
-    base = ((pr.get("base") or {}).get("ref")) or "master"
+    base_branch = pr.get("base")
+    base = (
+        text_or(base_branch.get("ref") if isinstance(base_branch, dict) else None)
+        or "master"
+    )
     try:
         files = as_object_list(
             get("repos/%s/pulls/%d/files?per_page=100" % (repo, n)), "files of #%d" % n
@@ -197,7 +210,13 @@ def autoclosed_candidates(repo: str, now: datetime) -> list[JsonObject]:
         get("search/issues?q=%s&per_page=100" % urllib.parse.quote(query)), "search"
     )
     return [
-        as_object(get("repos/%s/pulls/%d" % (repo, hit["number"])), "autoclosed pull")
+        as_object(
+            get(
+                "repos/%s/pulls/%d"
+                % (repo, as_int(hit.get("number"), "search hit number"))
+            ),
+            "autoclosed pull",
+        )
         for hit in as_object_list(hits.get("items", []), "search.items")
     ]
 
