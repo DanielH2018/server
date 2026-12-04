@@ -1,6 +1,6 @@
 """Holds the landing-annotation chain together end to end.
 
-    land.py  --logger-->  syslog  --alloy-->  Loki  <--  Landings dashboard
+    land.py  --/dev/log-->  syslog  --alloy-->  Loki  <--  Landings dashboard
 
 land_lib/ledger.py writes one logfmt line per landing; the Landings dashboard unwraps named
 fields out of it. The two are edited independently, and nothing else checks that the field
