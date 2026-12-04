@@ -25,75 +25,73 @@ metrics plane (Prometheus, kube-state-metrics and Grafana). Cluster LOGS are the
 
 ## A summary reads `<service or host>: <what is wrong>` and fits its cap once rendered
 
-Quote or fold the YAML scalar, because a summary holds a `: `. A templated summary needs a
-promtool case whose `exp_annotations` asserts its render
-(`tests/services/alert_rules/test_alert_runbook_urls.py`).
+Quote or fold the YAML scalar. A templated summary needs a promtool case that asserts its render
+(`tests/services/alert_rules/test_alert_runbook_urls.py::test_every_alert_summary_fits_the_cap_once_rendered_is_clean`).
 
 ## To change the notification text, edit homelab.tmpl and rewrite the renders
 
-Edit `files/alertmanager/homelab.tmpl`, run
-`uv run python scripts/validate/alert_rules.py --write-renders`, and review the rewritten
-`.txt` files under `k8s/roles/observability/tests/alertmanager/`.
+Then run `scripts/validate/alert_rules.py --write-renders` and review the rewritten `.txt`
+files (`scripts/validate/notification_renders.py:render_problems`).
 
 ## The weekly reboot mutes every paging route, never the Watchdog, and the Pi has an earlier mute
 
-Never write the `weekly-reboot` or `pi-kernel-upgrade` interval as a literal: both derive from
-`estate/vars.yml`. A new paging route carries the mute.
+Never write either mute interval as a literal; both derive from `estate/vars.yml`
+(`tests/services/alertmanager/test_alertmanager_reboot_mute.py::test_moving_the_reboot_moves_the_mute`).
 
 ## One fault on every host is one message, so each grouping route nests the paging routes
 
-A new paging route nests inside each grouping route, because an alert stops at the first route
-it matches.
+An alert stops at the first route it matches
+(`tests/services/alertmanager/test_alertmanager_grouping.py::test_a_host_plane_alert_groups_by_alertname_alone`).
 
 ## A warning that fires for 48 hours pages as a critical; a rule opts out with `escalate: "false"`
 
-`WarningUnresolved` escalates a warning held for 48 hours. An inhibit whose target is a warning
-needs a copy in `templates/alertmanager-secret.yaml.j2`, because Prometheus cannot see it.
+An inhibit on a warning needs a copy in `templates/alertmanager-secret.yaml.j2`
+(`tests/services/alertmanager/test_warning_escalation_exemptions.py`).
 
 ## A new host is one host-table entry: edit `files/rule-tables/`, run the generator, commit both
 
-Never hand-edit `files/rules/host-checks.yaml` or `hosts.yaml`. Edit the table entry, run
-`scripts/dev/gen_host_rules.py`, and commit the table and the rule file together.
+Run `scripts/dev/gen_host_rules.py`, never a hand edit of the rule files
+(`scripts/dev/tests/repo_tools/test_gen_host_rules.py::test_the_committed_rule_files_are_the_render_of_their_tables_is_clean`).
 
 ## A new scrape job needs a line in exactly one `ScrapeTargetDown` rule
 
-Add the job to one rule in `files/rules/scrape-targets.yaml` and to its `ScrapeTargetFlapping`
-twin.
+Add the job to one rule in `files/rules/scrape-targets.yaml` and to its flapping twin
+(`tests/services/alert_rules/test_scrape_target_rule_jobs.py`).
 
 ## `HostCheckOverdue` is the host checks' catch-all deadman, never a replacement for a pair
 
-A new host check still gets its own `Failed`/`NotReporting` pair. A check that writes a verdict
-exits 0 on a DOWN, so its unit fails only when no verdict was written.
+A new host check still gets its own `Failed`/`NotReporting` pair
+(`tests/services/alertmanager/test_alertmanager_routing.py::test_a_unit_failure_its_hook_already_paged_reaches_only_the_blackhole`).
 
 ## An Alertmanager config edit stays in Jinja raw blocks, and a rule group ships only once named
 
-Keep every Go template expression in a Jinja raw block. A new file in `files/rules/` needs a
-promtool test in `tests/rules/` and an entry in `observability_rule_groups`.
+A new file in `files/rules/` needs a promtool test in `tests/rules/` and an
+`observability_rule_groups` entry.
 
 ## `hosts.yaml` carries no `ScrapeTargetDown` inhibit, by decision, so a dead exporter pages once
 
-Do not add one: the `DECIDED:` marker in the table's header holds the reason.
+Do not add one; see the table header's `DECIDED:` marker.
 
 ## A new routed entry rolls Prometheus, because `blackbox-ingress` renders one target per entry
 
-An entry opts out of the probe with `probe: false`.
+An entry opts out with `probe: false` (`tests/services/scraping/test_blackbox_ingress_targets.py`).
 
 ## A per-workload alert takes its `service` label from a recording rule, and Jobs run `restartPolicy: Never`
 
-Read `service` from `files/rules/workload-service.yaml`, and keep every rendered Job on
-`restartPolicy: Never`.
+Its overrides live in `files/rules/workload-service.yaml`
+(`tests/k8s/workloads/test_workload_service_overrides.py`).
 
 ## Prometheus keeps only the `claude_code_*` names from the collector, so a forged series fires no alert
 
-A routed triage alert never reads a series a fenced session can send.
+A routed triage alert never reads one
+(`hosts/tests/claude_code/test_claude_triage_alert_inputs.py::test_no_routed_alert_reads_a_series_a_session_can_send_is_clean`).
 
 ## Content logging is on, so Loki's retention is as sensitive as the transcripts
 
 Keep the OTLP port bound to loopback
 (`k8s/roles/observability/defaults/main.yml:observability_otlp_host_ip`).
 
-`docs/monitoring/alerting/alert-plane-rules.md` holds the full text of each alert-plane rule
-above, with its tests, its catalogue and its history.
+`docs/monitoring/alerting/alert-plane-rules.md` holds each rule's full text.
 
 ## Run `claude -p` on the quiet host before investigating its collector: an idle stack looks broken
 

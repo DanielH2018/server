@@ -18,18 +18,16 @@ and the *Mode* bullet below says why.
 - **Claim:** `${DRILL}` (no declared tier (runtime claim named by a shell variable))
 <!-- /generated_from -->
 
-- **Flux applies it**, as a tag of its own with `depends_on: [longhorn]`. The drill's objects
-  live in `homelab`, which the disaster-recovery order creates after `longhorn`, so they never
-  move into the `longhorn` tag
-  (`tests/k8s/flux/test_step6_tags_render_into_created_namespaces.py`). The tag renders no
-  Namespace.
-- **Keep both annotations on the stamp ConfigMap**, `ssa: IfNotPresent` and `prune: disabled`,
-  so Flux never reverts or prunes the drill's stamps. Deleting the ConfigMap is
-  **operator-only**.
-- **Keep `longhorn_drill_namespace` equal to `k3s_longhorn_restore_drill_namespace`.**
+- **Flux applies it**, as a tag of its own with `depends_on: [longhorn]`. Its objects live in
+  `homelab`, which the disaster-recovery order creates after `longhorn`
+  (`tests/k8s/flux/test_step6_tags_render_into_created_namespaces.py`). It renders no Namespace.
+- **Keep both annotations on the stamp ConfigMap**, `ssa: IfNotPresent` and `prune: disabled`
+  (`tests/k8s/flux/test_restore_drill_stamps.py::test_the_stamp_configmap_renders_empty_with_both_annotations`).
+  Deleting the ConfigMap is **operator-only**.
+- **Keep `longhorn_drill_namespace` equal to `k3s_longhorn_restore_drill_namespace`**
+  (`tests/k8s/flux/test_restore_drill_stamps.py::test_the_stamp_namespace_equals_the_host_drills`).
 
-`docs/recovery/drills/longhorn-restore-drill-record.md` holds the full text of each section
-below, with the tests that enforce it.
+`docs/recovery/drills/longhorn-restore-drill-record.md` holds each section's full text.
 
 ## What the drill is and what it writes (the autonomous-role contract)
 
@@ -38,62 +36,57 @@ The CronJob `longhorn-restore-drill` (`templates/cronjob.yaml.j2`) runs
 volume into a NEW volume, checks the data in a throwaway pod, and tears everything down.
 
 - **Scope.** It creates and deletes only objects named `restore-drill-<pvc>`, sweeps older
-  `restore-drill-` leftovers, and patches the stamp ConfigMap. It never touches the live
-  volume. `templates/rbac.yaml.j2` grants exactly the calls the script makes.
-- **Mode.** `suspend` in `templates/cronjob.yaml.j2` is the lever, and it is `false`. The
-  CronJob is the only runner. Setting `suspend: true` again is the first step of any revert
-  that restores the host cron, because two runners tear down each other's restore.
+  leftovers, and patches the stamp ConfigMap. It never touches the live volume.
+  `templates/rbac.yaml.j2` grants exactly the calls the script makes
+  (`tests/k8s/rbac/test_rbac_against_script_drill.py::test_the_drill_role_grants_every_call_its_script_makes`).
+- **Mode.** `suspend` in `templates/cronjob.yaml.j2` is the lever, and it is `false`
+  (`tests/longhorn/test_longhorn_restore_drill_deadline.py::test_the_cronjob_is_unsuspended_and_never_overlaps`).
+  Setting it `true` is the first step of any revert that restores the host cron.
 - **Abort valves.** `activeDeadlineSeconds` is the restore timeout plus the probe's 300-second
-  bound plus a 600-second margin, and SIGTERM runs `cleanup` through the TERM trap.
+  bound plus a 600-second margin
+  (`tests/longhorn/test_longhorn_restore_drill_deadline.py::test_the_deadline_clears_the_restore_timeout_plus_the_probe_bound`).
 - **Hand runs are operator-only.** A pinned run stamps `success.<pvc>` and not `last-success`.
-- **Next-run review.** Before widening scope, read the last week of pod logs for the retries
-  and the `FAIL:` lines.
+- **Next-run review.** Before widening scope, read a week of pod logs for retries and `FAIL:`.
 
 ## An admission policy narrows the drill's writes; a test evaluates its CEL
 
-- **A new write in the script needs a matching clause in `templates/admission-policy.yaml.j2`.**
-  The policy refuses any PV, Volume, claim or pod write by the drill's ServiceAccount that is
-  not the shape the script creates, because RBAC cannot match a name prefix.
-- **Keep the CEL to what cel-rust and cel-go evaluate alike:** `has`, `all`, `in`,
-  `startsWith`, `==`, list `+` and the ternary operator. The tests evaluate it with
-  `tests/_admission_cel.py` but do not type-check it; only an operator-run server-side dry run
-  does.
+- **A new write in the script needs a matching clause in `templates/admission-policy.yaml.j2`**
+  (`tests/longhorn/test_longhorn_restore_drill_admission.py::test_every_write_the_drill_makes_is_admitted`).
+- **Keep the CEL to `has`, `all`, `in`, `startsWith`, `==`, list `+` and the ternary**, which
+  cel-rust and cel-go evaluate alike. Only an operator-run dry run type-checks it.
 
 ## A SIGKILL leaves leftovers; a stuck one blocks every nightly drill
 
-- **The next run sweeps each leftover older than the deadline plus grace**, and logs a
-  `SWEPT:` line. A delete that fails keeps the Volume and fails the run, so a stuck leftover
-  blocks every nightly drill until someone removes it.
-- **The drill's Volume stays in the `no-backup` group**, so a leftover is never backed up.
+- **The next run sweeps each leftover past the deadline plus grace**
+  (`tests/longhorn/test_longhorn_restore_drill_state.py::test_the_next_run_sweeps_a_leftover_past_the_deadline_and_grace`).
+  A delete that fails fails the run, so a stuck leftover blocks every nightly drill.
 
 ## Three bounds: operator pin, empty-restore waiver, one retry
 
-- **An operator pin, an empty-restore waiver with a size ceiling and one retry per failure
-  bound the drill.** `docs/hosts/k3s-node-plane-crons-and-incidents.md` derives them, and a
-  test holds each.
+- **An operator pin, an empty-restore waiver and one retry bound the drill**
+  (`tests/longhorn/test_longhorn_restore_drill_retry.py::test_a_retry_already_spent_leaves_the_rotation_alone`).
+  `docs/hosts/k3s-node-plane-crons-and-incidents.md` derives them.
 
 ## The schedule is the post-deploy gate; no gate Job runs a restore
 
-- **Never add a `flux_cronjob_gates` copy of the drill.** A copy would run a real restore
-  beside the scheduled one. The CronJob's `homelab/gate: schedule` makes
-  `probe.py health longhorn-restore-drill` read the newest firing.
+- **Never add a `flux_cronjob_gates` copy of the drill**, which would run a second real
+  restore. `homelab/gate: schedule` makes `probe.py health` read the newest firing
+  (`scripts/diagnostics/tests/probe_health/test_probe_health_cronjob_schedule_gate.py::test_no_job_past_one_schedule_period_of_the_apply_fails`).
 
 ## The probe checks every SQLite file and Postgres directory
 
-- **Every SQLite file must pass `PRAGMA integrity_check`, and every Postgres data directory
-  must start and answer a `pg_class` query**, or the run fails before the success stamps.
-- **The `postgres` probe container runs `airflow_k8s_postgres_image`**, so an Airflow
-  Postgres major upgrade moves the drill with it.
-- **The scratch emptyDir's `sizeLimit` is `k3s_longhorn_restore_drill_max_actual_bytes`**,
-  so a copied database always fits.
+- **Every SQLite file must pass `PRAGMA integrity_check`, and every Postgres directory must
+  start**, or the run fails before the success stamps
+  (`tests/longhorn/test_longhorn_restore_drill_sqlite.py::test_a_corrupt_database_fails_the_drill_and_stamps_no_success`).
+- **The `postgres` container runs `airflow_k8s_postgres_image`**, so an Airflow major
+  upgrade moves the drill.
 
 ## Required evidence is the pod log; the runner image is BusyBox
 
-- **Read the verdict lines with `probe.py loki-query '{container="longhorn-restore-drill"}'`.**
-  Compare `probe=<n>s` against the 300-second bound before raising it. Backup health's checks
-  7 and 8 read the stamps, so a drill that stops running pages through the stamp.
-- **The runner image's `mktemp`, `date`, `sort` and `stat` are BusyBox applets.** Write the
-  script for BusyBox; the script tests run inside that digest.
+- **Read the verdict lines with `probe.py loki-query '{container="longhorn-restore-drill"}'`**,
+  and compare `probe=<n>s` with the 300-second bound before raising it.
+- **Write the script for BusyBox `mktemp`, `date`, `sort` and `stat`**
+  (`tests/longhorn/test_longhorn_restore_drill_image.py::test_a_suffixed_mktemp_template_passes_on_the_host_and_fails_under_the_image`).
 
 ## The drill's keys live in defaults/main.yml; the census names its ConfigMap and CronJob
 
