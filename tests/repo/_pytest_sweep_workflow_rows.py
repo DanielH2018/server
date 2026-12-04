@@ -389,8 +389,8 @@ PYTEST_SWEEP_ROWS = (
                 "CI's tests import the dotfiles `claude_worktree` at `DOTFILES_SHA`, and ty and "
                 "pyright read its signatures from the `lint` group's copy at the "
                 "`[tool.uv.sources]` rev. Two different commits would type-check against an "
-                "interface the tests do not run. Renovate's dotfiles manager moves both literals "
-                "in one PR; `uv.lock` still needs a `uv lock` on that branch."
+                "interface the tests do not run. Renovate's `DanielH2018/dotfiles` group moves "
+                "both literals and `uv.lock` in one PR."
             ),
             offence=judge(_dotfiles_pin_problems),
             red=mutants(

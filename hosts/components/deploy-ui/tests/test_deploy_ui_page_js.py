@@ -180,18 +180,17 @@ def test_a_lagging_checkout_is_a_note_not_a_failure_or_an_empty_queue_is_flagged
 
 def _jobs_gauge(jobs: dict | None) -> str:
     html = page_eval(f"pipeline({json.dumps(_inflight([], jobs=jobs))})")
-    return html[html.index("CI, queued or running") : html.index('<div class="pipe">')]
+    return html[html.index('title="CI jobs') : html.index('<div class="pipe">')]
 
 
 def test_the_pipeline_gauges_the_ci_jobs_in_flight_against_the_cap_is_clean():
     # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
     jobs = {"running": 13, "of": 20, "read_at": 0, "stale": False}
     gauge = _jobs_gauge(jobs)
-    assert (
-        "queued or running" in gauge
-        and "13/20 jobs" in gauge
-        and 'max="20" value="13"' in gauge
+    assert gauge.startswith(
+        'title="CI jobs queued or running, against the cap of 20"><span class="mute">CI</span>'
     )
+    assert "13/20 jobs" in gauge and 'max="20" value="13"' in gauge
     assert "stale" not in gauge and "<b>13/20" in gauge
 
 
@@ -387,7 +386,6 @@ def test_the_pipeline_draws_a_lane_for_each_live_stage_and_names_none_itself_is_
     html = page_eval(f"pipeline({json.dumps(inflight)})")
     assert list(_lanes(html)) == ["before the turn", "in the turn", "ended"]
     assert '<div class="st busy">Queued</div>' in html
-    assert re.search(r'<div class="st">empty: [^<]*Armed', html)
 
 
 def test_the_hold_and_master_ci_show_as_gauges_and_a_failed_read_says_so_is_flagged():

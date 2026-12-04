@@ -274,7 +274,35 @@ IMAGE_ROWS = [
     ),
     Row("influxdb-minor-automerge", INFLUXDB, "minor", "automerge", False),
 ]
-ROWS = [*HOST_ROWS, *IMAGE_ROWS]
+
+# The dotfiles commit is pinned in CI's pytest-tools action and in pyproject's uv source.
+DOTFILES_CI = Dep(
+    "DanielH2018/dotfiles", ".github/actions/pytest-tools/action.yml", "git-refs"
+)
+DOTFILES_UV = Dep("claude-worktree", "pyproject.toml", "git-refs", manager="pep621")
+DOTFILES_RULE = "The DanielH2018/dotfiles pin, in one PR"
+DOTFILES_ROWS = [
+    *(
+        Row(
+            f"dotfiles-{d.manager}-group",
+            d,
+            "digest",
+            "groupName",
+            Has("DanielH2018/dotfiles", "uv.lock"),
+            shares="dotfiles",
+        )
+        for d in (DOTFILES_CI, DOTFILES_UV)
+    ),
+    Row(
+        "dotfiles-rule-before-the-actions-rule-splits-the-pins",
+        DOTFILES_CI,
+        "digest",
+        "groupName",
+        "{{depName}}",
+        rules=moved(DOTFILES_RULE, before="CI toolchain and docs-lint pins"),
+    ),
+]
+ROWS = [*HOST_ROWS, *IMAGE_ROWS, *DOTFILES_ROWS]
 
 
 @pytest.mark.parametrize("row", ROWS, ids=lambda r: r.id)

@@ -26,6 +26,9 @@ BLOB_DATA = bytes(range(256)) * 4096  # 1 MiB
 DIGEST = "sha256:" + hashlib.sha256(BLOB_DATA).hexdigest()
 BLOB_PATH = f"/v2/flaresolverr/flaresolverr/blobs/{DIGEST}"
 MANIFEST = b'{"schemaVersion":2}'
+INDEX_TYPE = "application/vnd.oci.image.index.v1+json"
+INDEX_DIGEST = "sha256:" + "7d" * 32
+INDEX_PATH = f"/v2/raydak-labs/configarr/manifests/{INDEX_DIGEST}"
 
 
 class FakeGhcr(ThreadingHTTPServer):
@@ -91,6 +94,8 @@ class _GhcrHandler(BaseHTTPRequestHandler):
             self._send(307, Location=f"/signed/{DIGEST}?se=soon")
         elif self.path.endswith("/manifests/latest"):
             self._send(200, MANIFEST, Docker_Content_Digest="sha256:abc")
+        elif self.path == INDEX_PATH and INDEX_TYPE in self.headers.get("Accept", ""):
+            self._send(200, MANIFEST, Content_Type=INDEX_TYPE)
         else:
             self._send(404, b"{}")
 
@@ -205,6 +210,21 @@ def test_a_client_without_a_token_authenticates_through_the_proxys_own_realm(pro
     token = ghcr_resume_proxy.fetch_token(headers["WWW-Authenticate"], timeout=5)
     status, _, body = _get(proxy, BLOB_PATH, Authorization=f"Bearer {token}")
     assert (status, body) == (200, BLOB_DATA)
+
+
+def test_an_index_is_served_when_its_type_is_not_the_first_accept_line(proxy):
+    # distribution adds one Accept line per manifest type, in Go's random map order.
+    conn = http.client.HTTPConnection("127.0.0.1", proxy.server_address[1], timeout=10)
+    conn.putrequest("GET", INDEX_PATH)
+    conn.putheader("Authorization", "Bearer first")
+    conn.putheader("Accept", "application/vnd.docker.distribution.manifest.v2+json")
+    conn.putheader("Accept", INDEX_TYPE)
+    conn.endheaders()
+    resp = conn.getresponse()
+    try:
+        assert (resp.status, resp.read()) == (200, MANIFEST)
+    finally:
+        conn.close()
 
 
 def test_a_manifest_passes_through_unchanged(proxy):

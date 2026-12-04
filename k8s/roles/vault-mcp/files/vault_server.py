@@ -1,14 +1,16 @@
-"""vault-mcp: read-only MCP server over the Obsidian vault livesync-cli mirrors into /vault.
+"""vault-mcp: MCP server over the Obsidian vault livesync-cli mirrors into /vault.
 
-Streamable-HTTP MCP server. Every tool is a read. The vault claim is mounted read-only, so no
-code path here can write a note. Every request except a GET of `/health`, `/health/jwks` or
+Streamable-HTTP MCP server. Five tools read. Two write, and both only add text:
+`create_note` makes a new note and `append_to_note` adds to the end of one. No tool
+overwrites, moves or deletes a note. livesync-cli pushes a write to every Obsidian device,
+and LiveSync's revision history undoes a bad one. Every request except a GET of `/health`, `/health/jwks` or
 the protected-resource metadata needs an Authelia access token, which oauth_resource.py checks;
 one without gets 401 and the challenge claude.ai's connector follows to sign in.
 `/health/jwks` answers 503 while Authelia's signing keys are stale, for blackbox to probe.
 An authenticated request answered 400 logs a warning naming its transport headers, its JSON-RPC
 method and the server's reason, never its body or token, so a refused MCP handshake explains
 itself.
-The hide rule and every read live in vault_notes.py; this file is the wiring.
+The hide rule, every read and both writes live in vault_notes.py; this file is the wiring.
 
 Usage:
 
@@ -49,6 +51,7 @@ if __name__ == "__main__":
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
+from mcp.types import ToolAnnotations
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import Headers
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -86,7 +89,13 @@ _transport_security = (
 )
 
 
-@mcp.tool()
+_READS = ToolAnnotations(read_only_hint=True)
+_ADDS = ToolAnnotations(
+    read_only_hint=False, destructive_hint=False, idempotent_hint=False
+)
+
+
+@mcp.tool(annotations=_READS)
 def search(
     query: str = "", tag: str = "", path: str = "", limit: int = 20
 ) -> list[dict]:
@@ -98,28 +107,49 @@ def search(
     return VAULT.search(query, tag=tag, path=path, limit=limit)
 
 
-@mcp.tool()
+@mcp.tool(annotations=_READS)
 def read_note(path: str) -> dict:
     """One note's body, frontmatter, tags and outgoing links, by its vault-relative path."""
     return VAULT.read_note(path)
 
 
-@mcp.tool()
+@mcp.tool(annotations=_READS)
 def list_folder(path: str = "") -> list[dict]:
     """The folders, notes and other files directly inside a vault folder (root by default)."""
     return VAULT.list_folder(path)
 
 
-@mcp.tool()
+@mcp.tool(annotations=_READS)
 def recent_notes(limit: int = 20) -> list[dict]:
     """The most recently modified notes, newest first."""
     return VAULT.recent_notes(limit)
 
 
-@mcp.tool()
+@mcp.tool(annotations=_READS)
 def backlinks(path: str) -> list[dict]:
     """The notes that link to the note at `path`."""
     return VAULT.backlinks(path)
+
+
+# DECIDED: the write tools only add text; no tool deletes, overwrites or moves a note.
+# (ADR-0047)
+@mcp.tool(annotations=_ADDS)
+def create_note(path: str, text: str) -> dict:
+    """Creates a new Obsidian note at `path` holding `text`; never overwrites a note.
+
+    Makes any missing folders. Refuses when a note already exists at `path`. The new note
+    syncs to every Obsidian device.
+    """
+    return VAULT.create_note(path, text)
+
+
+@mcp.tool(annotations=_ADDS)
+def append_to_note(path: str, text: str) -> dict:
+    """Adds `text` to the end of the existing Obsidian note at `path`, on a new line.
+
+    Changes none of the note's existing text. The edit syncs to every Obsidian device.
+    """
+    return VAULT.append_to_note(path, text)
 
 
 _OPEN_PATHS = frozenset({"/health", "/health/jwks", *OAUTH.metadata_paths()})

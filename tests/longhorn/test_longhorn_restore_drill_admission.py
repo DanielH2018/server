@@ -1,101 +1,56 @@
-"""The PV and probe pod the drill creates carry the literals its admission policy requires.
+"""The drill's admission policy admits every object the drill writes and refuses each other shape.
 
-No CEL evaluator runs here, so these tests read the policy's literals: the name prefix in every
-`startsWith`, the CSI driver, the Volume's group label and the volume types its allowlist
-names. They compare those literals with the objects a passing run of the rendered script hands
-to `kubectl`. A policy
-literal the script does not produce refuses every nightly drill under `Deny`.
+The objects are the ones a passing run of the rendered script hands to `kubectl`: the Volume,
+PV and claim from its `apply`, and the probe pod from the `--overrides` of its `run`. Each one
+is evaluated against every validation, for every operation the policy matches on its resource,
+by the CEL evaluator in `tests/_admission_cel.py`. A refused case changes one field of a real
+object and expects exactly one validation to refuse it.
 
 Run: uv run pytest tests/longhorn/test_longhorn_restore_drill_admission.py
 """
 
+import copy
 import json
 import re
-from pathlib import Path
 
+import pytest
+from _admission_cel import negated, verdicts
 from _k8s_render import render_role_template
 from _restore_drill import harness
 from lib import yaml_fast
+from renderer.template_filters.longhorn_groups import longhorn_backup_name
+
+# Each resource the policy matches -> (API group, the kind the drill applies it as).
+RESOURCES = {
+    "persistentvolumes": ("", "PersistentVolume"),
+    "persistentvolumeclaims": ("", "PersistentVolumeClaim"),
+    "volumes": ("longhorn.io", "Volume"),
+    "pods": ("", "Pod"),
+}
+REMOVE = object()
 
 
-def _validations() -> list[str]:
+def _policy() -> dict:
     docs = yaml_fast.safe_load_all(
         render_role_template("longhorn-restore-drill", "admission-policy.yaml.j2")
     )
     (policy,) = [d for d in docs if d and d["kind"] == "ValidatingAdmissionPolicy"]
-    return [v["expression"] for v in policy["spec"]["validations"]]
+    return policy
 
 
-def _prefix(validations: list[str]) -> str:
-    prefixes = {
-        p for e in validations for p in re.findall(r"startsWith\('([^']+)'\)", e)
-    }
-    assert len(prefixes) == 1, prefixes
-    return prefixes.pop()
-
-
-def test_the_drill_pv_carries_the_prefix_and_driver_the_policy_requires(
-    tmp_path: Path,
-) -> None:
-    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#An admission policy narrows the drill's writes; no test evaluates its CEL
-    validations = _validations()
-    (driver,) = {
-        d for e in validations for d in re.findall(r"csi\.driver == '([^']+)'", e)
-    }
-    run = harness(tmp_path, ["some-config"])
-    proc = run(restore="pass")
-    assert proc.returncode == 0, proc.stderr
-    (pv,) = [
-        d
-        for d in yaml_fast.safe_load_all((run.fixtures / "applied.yaml").read_text())
-        if d and d["kind"] == "PersistentVolume"
-    ]
-    assert pv["metadata"]["name"].startswith(_prefix(validations))
-    assert pv["spec"]["csi"]["driver"] == driver
-    assert pv["spec"]["csi"]["volumeHandle"] == pv["metadata"]["name"]
-
-
-def test_the_probe_pod_mounts_only_allowlisted_volumes_and_no_token(
-    tmp_path: Path,
-) -> None:
-    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#An admission policy narrows the drill's writes; no test evaluates its CEL
-    validations = _validations()
-    (volume_rule,) = [e for e in validations if "object.spec.volumes.all" in e]
-    allowed = set(re.findall(r"has\(v\.(\w+)\)", volume_rule))
-    run = harness(tmp_path, ["some-config"])
-    proc = run(restore="pass")
-    assert proc.returncode == 0, proc.stderr
-    (call,) = [c for c in run.calls if " run " in c]
-    pod = json.loads(call.split("--overrides=", 1)[1])["spec"]
-    assert pod["automountServiceAccountToken"] is False
-    kinds = {k for v in pod["volumes"] for k in v if k != "name"}
-    assert kinds and kinds <= allowed, (kinds, allowed)
-    prefix = _prefix(validations)
-    assert all(
-        v["persistentVolumeClaim"]["claimName"].startswith(prefix)
-        for v in pod["volumes"]
-        if "persistentVolumeClaim" in v
+def _username(policy: dict) -> str:
+    (condition,) = policy["spec"]["matchConditions"]
+    match = re.fullmatch(
+        r"request\.userInfo\.username == '([^']+)'", condition["expression"]
     )
+    assert match, condition
+    return match.group(1)
 
 
-def test_the_drill_volume_and_claim_carry_the_label_and_binding_the_policy_requires(
-    tmp_path: Path,
-) -> None:
-    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#An admission policy narrows the drill's writes; no test evaluates its CEL
-    validations = _validations()
-    ((label, value),) = {
-        m
-        for e in validations
-        for m in re.findall(r"object\.metadata\.labels\['([^']+)'\] == '([^']+)'", e)
-    }
-    (volume_rule,) = [e for e in validations if label in e]
-    assert "!has(object.spec.dataSource)" in volume_rule
-    (claim_rule,) = [e for e in validations if "object.spec.volumeName" in e]
-    assert "object.spec.volumeName == object.metadata.name" in claim_rule
-    assert {"dataSource", "dataSourceRef"} <= set(
-        re.findall(r"!has\(object\.spec\.(\w+)\)", claim_rule)
-    )
-    run = harness(tmp_path, ["some-config"])
+@pytest.fixture(scope="module")
+def drill_objects(tmp_path_factory: pytest.TempPathFactory) -> dict[str, dict]:
+    """The Volume, PV, claim and probe pod a passing drill run creates, keyed by resource."""
+    run = harness(tmp_path_factory.mktemp("drill"), ["some-config"])
     proc = run(restore="pass")
     assert proc.returncode == 0, proc.stderr
     applied = {
@@ -103,10 +58,325 @@ def test_the_drill_volume_and_claim_carry_the_label_and_binding_the_policy_requi
         for d in yaml_fast.safe_load_all((run.fixtures / "applied.yaml").read_text())
         if d
     }
-    volume, claim = applied["Volume"], applied["PersistentVolumeClaim"]
-    assert volume["metadata"]["name"].startswith(_prefix(validations))
-    assert volume["metadata"]["labels"][label] == value
-    assert "dataSource" not in volume["spec"]
-    assert claim["spec"]["volumeName"] == claim["metadata"]["name"]
-    assert claim["metadata"]["name"].startswith(_prefix(validations))
-    assert not {"dataSource", "dataSourceRef"} & claim["spec"].keys()
+    (call,) = [c for c in run.calls if " run " in c]
+    name = re.search(r" run (\S+) ", call)
+    assert name, call
+    overrides = json.loads(call.split("--overrides=", 1)[1])
+    pod = {"kind": "Pod", "metadata": {"name": name.group(1)}, **overrides}
+    by_kind = {**applied, "Pod": pod}
+    return {resource: by_kind[kind] for resource, (_, kind) in RESOURCES.items()}
+
+
+def _cases(policy: dict) -> list[tuple[str, str]]:
+    """Every (resource, operation) the policy matches."""
+    cases = [
+        (resource, operation)
+        for rule in policy["spec"]["matchConstraints"]["resourceRules"]
+        for resource in rule["resources"]
+        for operation in rule["operations"]
+    ]
+    assert {resource for resource, _ in cases} == RESOURCES.keys(), cases
+    return cases
+
+
+def _evaluate(
+    policy: dict, resource: str, operation: str, obj: dict
+) -> dict[str, bool]:
+    group, _ = RESOURCES[resource]
+    request = {
+        "operation": operation,
+        "resource": {"group": group, "resource": resource},
+        "userInfo": {"username": _username(policy)},
+    }
+    new = None if operation == "DELETE" else obj
+    old = None if operation == "CREATE" else obj
+    results = verdicts(policy, request, new, old)
+    assert results, "the drill's own ServiceAccount did not meet the match condition"
+    return results
+
+
+def _pod_forms(pod: dict) -> list[dict]:
+    """The pod as the drill sends it, and as the ServiceAccount admission plugin passes it on."""
+    defaulted = copy.deepcopy(pod)
+    defaulted["spec"]["serviceAccountName"] = "default"
+    return [pod, defaulted]
+
+
+def _objects_per_case(
+    policy: dict, drill_objects: dict[str, dict]
+) -> list[tuple[str, str, dict]]:
+    return [
+        (resource, operation, obj)
+        for resource, operation in _cases(policy)
+        for obj in (
+            _pod_forms(drill_objects[resource])
+            if resource == "pods"
+            else [drill_objects[resource]]
+        )
+    ]
+
+
+def test_every_write_the_drill_makes_is_admitted(
+    drill_objects: dict[str, dict],
+) -> None:
+    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#An admission policy narrows the drill's writes; a test evaluates its CEL
+    policy = _policy()
+    for resource, operation, obj in _objects_per_case(policy, drill_objects):
+        results = _evaluate(policy, resource, operation, obj)
+        refused = [message for message, ok in results.items() if not ok]
+        assert refused == [], (resource, operation, refused)
+
+
+def test_every_validation_negated_refuses_the_drills_writes(
+    drill_objects: dict[str, dict],
+) -> None:
+    """Red half: each expression wrapped in `!( … )` refuses every write the drill makes."""
+    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#An admission policy narrows the drill's writes; a test evaluates its CEL
+    flipped = negated(_policy())
+    for resource, operation, obj in _objects_per_case(flipped, drill_objects):
+        results = _evaluate(flipped, resource, operation, obj)
+        admitted = [message for message, ok in results.items() if ok]
+        assert admitted == [], (resource, operation, admitted)
+
+
+LIVE = "pvc-live"
+NO_BACKUP_LABEL = longhorn_backup_name("label_prefix") + longhorn_backup_name(
+    "no_backup_group"
+)
+PRIVILEGED = {"securityContext": {"privileged": True}}
+
+# (id, resource, operation, edits as (path, value), a fragment of the one refusing message).
+# A path step is a key or a list index; REMOVE deletes the key.
+REFUSED = [
+    (
+        "pv-name",
+        "persistentvolumes",
+        "CREATE",
+        [(("metadata", "name"), LIVE), (("spec", "csi", "volumeHandle"), LIVE)],
+        "objects named restore-drill-*",
+    ),
+    (
+        "pv-delete-name",
+        "persistentvolumes",
+        "DELETE",
+        [(("metadata", "name"), LIVE)],
+        "objects named restore-drill-*",
+    ),
+    (
+        "pv-handle",
+        "persistentvolumes",
+        "CREATE",
+        [(("spec", "csi", "volumeHandle"), LIVE)],
+        "volumeHandle is its own name",
+    ),
+    (
+        "pv-handle-update",
+        "persistentvolumes",
+        "UPDATE",
+        [(("spec", "csi", "volumeHandle"), LIVE)],
+        "volumeHandle is its own name",
+    ),
+    (
+        "pv-driver",
+        "persistentvolumes",
+        "CREATE",
+        [(("spec", "csi", "driver"), "rancher.io/local-path")],
+        "volumeHandle is its own name",
+    ),
+    (
+        "claim-volume-name",
+        "persistentvolumeclaims",
+        "CREATE",
+        [(("spec", "volumeName"), LIVE)],
+        "of its own name",
+    ),
+    (
+        "claim-data-source",
+        "persistentvolumeclaims",
+        "CREATE",
+        [(("spec", "dataSource"), {"kind": "PersistentVolumeClaim", "name": LIVE})],
+        "of its own name",
+    ),
+    (
+        "claim-data-source-ref",
+        "persistentvolumeclaims",
+        "UPDATE",
+        [(("spec", "dataSourceRef"), {"kind": "PersistentVolumeClaim", "name": LIVE})],
+        "of its own name",
+    ),
+    (
+        "claim-delete-name",
+        "persistentvolumeclaims",
+        "DELETE",
+        [(("metadata", "name"), LIVE)],
+        "objects named restore-drill-*",
+    ),
+    (
+        "volume-label-missing",
+        "volumes",
+        "CREATE",
+        [(("metadata", "labels", NO_BACKUP_LABEL), REMOVE)],
+        "backup group label",
+    ),
+    (
+        "volume-label-value",
+        "volumes",
+        "UPDATE",
+        [(("metadata", "labels", NO_BACKUP_LABEL), "disabled")],
+        "backup group label",
+    ),
+    (
+        "volume-data-source",
+        "volumes",
+        "CREATE",
+        [(("spec", "dataSource"), f"vol://{LIVE}")],
+        "backup group label",
+    ),
+    (
+        "volume-delete-name",
+        "volumes",
+        "DELETE",
+        [(("metadata", "name"), LIVE)],
+        "objects named restore-drill-*",
+    ),
+    (
+        "pod-delete-name",
+        "pods",
+        "DELETE",
+        [(("metadata", "name"), LIVE)],
+        "objects named restore-drill-*",
+    ),
+    (
+        "pod-privileged",
+        "pods",
+        "CREATE",
+        [(("spec", "containers", 0, "securityContext"), {"privileged": True})],
+        "no privileged container",
+    ),
+    (
+        "pod-privileged-init",
+        "pods",
+        "CREATE",
+        [
+            (
+                ("spec", "initContainers"),
+                [{"name": "init", "image": "busybox", **PRIVILEGED}],
+            )
+        ],
+        "no privileged container",
+    ),
+    (
+        "pod-host-network",
+        "pods",
+        "CREATE",
+        [(("spec", "hostNetwork"), True)],
+        "shares no host namespace",
+    ),
+    (
+        "pod-host-pid",
+        "pods",
+        "CREATE",
+        [(("spec", "hostPID"), True)],
+        "shares no host namespace",
+    ),
+    (
+        "pod-host-ipc",
+        "pods",
+        "CREATE",
+        [(("spec", "hostIPC"), True)],
+        "shares no host namespace",
+    ),
+    (
+        "pod-service-account",
+        "pods",
+        "CREATE",
+        [(("spec", "serviceAccountName"), "longhorn-restore-drill")],
+        "mounts no token",
+    ),
+    (
+        "pod-token-mounted",
+        "pods",
+        "CREATE",
+        [(("spec", "automountServiceAccountToken"), True)],
+        "mounts no token",
+    ),
+    (
+        "pod-token-unset",
+        "pods",
+        "CREATE",
+        [(("spec", "automountServiceAccountToken"), REMOVE)],
+        "mounts no token",
+    ),
+    (
+        "pod-host-path",
+        "pods",
+        "CREATE",
+        [(("spec", "volumes", 1), {"name": "scratch", "hostPath": {"path": "/"}})],
+        "mounts only emptyDir volumes",
+    ),
+    (
+        "pod-live-claim",
+        "pods",
+        "CREATE",
+        [(("spec", "volumes", 0, "persistentVolumeClaim", "claimName"), LIVE)],
+        "mounts only emptyDir volumes",
+    ),
+    (
+        "pod-secret-env",
+        "pods",
+        "CREATE",
+        [
+            (
+                ("spec", "containers", 0, "env"),
+                [
+                    {
+                        "name": "T",
+                        "valueFrom": {"secretKeyRef": {"name": "s", "key": "k"}},
+                    }
+                ],
+            )
+        ],
+        "reads no Secret",
+    ),
+    (
+        "pod-secret-env-from",
+        "pods",
+        "CREATE",
+        [(("spec", "containers", 1, "envFrom"), [{"secretRef": {"name": "s"}}])],
+        "reads no Secret",
+    ),
+]
+
+
+def _edited(obj: dict, edits: list[tuple[tuple, object]]) -> dict:
+    """A copy of `obj` with each edit applied."""
+    changed = copy.deepcopy(obj)
+    for path, value in edits:
+        *parents, last = path
+        target = changed
+        for step in parents:
+            target = target[step]
+        if value is REMOVE:
+            del target[last]
+        else:
+            target[last] = value
+    return changed
+
+
+@pytest.mark.parametrize(
+    ("resource", "operation", "edits", "fragment"),
+    [pytest.param(*case[1:], id=case[0]) for case in REFUSED],
+)
+def test_a_write_outside_the_drills_shape_is_refused_by_its_one_rule(
+    drill_objects: dict[str, dict],
+    resource: str,
+    operation: str,
+    edits: list[tuple[tuple, object]],
+    fragment: str,
+) -> None:
+    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#An admission policy narrows the drill's writes; a test evaluates its CEL
+    policy = _policy()
+    changed = _edited(drill_objects[resource], edits)
+    results = _evaluate(policy, resource, operation, changed)
+    refused = [message for message, ok in results.items() if not ok]
+    assert len(refused) == 1 and fragment in refused[0], refused

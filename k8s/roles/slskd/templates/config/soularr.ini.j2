@@ -30,12 +30,14 @@ minimum_search_interval = 5
 search_retry_wait_hours = 0
 allowed_filetypes = {{ slskd_k8s_soularr_filetypes }}
 ignored_users =
-album_prepend_artist = False
+{# A title-only query for a generic title fills slskd's 100-response cap with other albums. #}
+album_prepend_artist = True
 search_type = incrementing_page
 number_of_albums_to_grab = 10
 title_blacklist =
-search_blacklist =
-search_source = missing
+{# Strips the prepended compilation artist: Soulseek folders name it "VA", not "Various Artists". #}
+search_blacklist = Various Artists
+search_source = all
 failed_import_denylist = True
 ignore_failed_users = False
 failed_user_ignore_hours = 168
