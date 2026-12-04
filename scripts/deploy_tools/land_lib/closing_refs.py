@@ -276,7 +276,7 @@ def refuse_stray(ln: Landing, body: str, commits: list[CommitMessage]) -> None:
 
     Args:
         ln: the landing, which dies on a stray reference.
-        body: the PR body, or '' where only the commits are checked.
+        body: the PR body.
         commits: the PR's commits, whose messages GitHub builds the squash body from.
     """
     in_body = stray_closing_refs(body)
