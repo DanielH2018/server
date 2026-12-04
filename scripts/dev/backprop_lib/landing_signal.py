@@ -6,10 +6,16 @@ window was each failing verdict. A verdict that several PRs end on points at the
 at one PR, so it is cited at its member of `land_lib/outcome.py:Verdict`. A landing whose
 recorded cause says it ended on the PR or on a hold, rather than on the pipeline, is not
 counted (`NOT_FAILURE_CAUSES`).
+
+One verdict is one gap, whatever its causes, so the finding's title and budget stay the
+verdict's. Its detail counts the PRs by cause and cites each cause at its member of
+`land_lib/outcome.py:Cause`, because the causes of one verdict have different owners and
+remedies. A record written before the cause was recorded counts as `unrecorded`.
 """
 
 import re
 import socket
+from collections import Counter
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -96,9 +102,12 @@ def parse(rows: list[dict]) -> list[Landing]:
     ]
 
 
-def verdict_cite(verdict: str, text: str) -> str | None:
-    """The `path:line` of `verdict`'s member in `outcome.py`'s text, or None. Pure."""
-    m = re.search(rf'^\s+\w+ = "{re.escape(verdict)}"$', text, re.MULTILINE)
+def member_cite(value: str, text: str) -> str | None:
+    """The `path:line` of the member whose value is `value` in `outcome.py`'s text, or None. Pure.
+
+    A `Verdict` and a `Cause` never share a value, so one search serves both.
+    """
+    m = re.search(rf'^\s+\w+ = "{re.escape(value)}"$', text, re.MULTILINE)
     return f"{OUTCOME_PATH}:{text.count(chr(10), 0, m.start()) + 1}" if m else None
 
 
@@ -124,7 +133,7 @@ def find_gaps(rows: list[Landing], now: float, outcome_text: str = "") -> list[G
         if len(hits) < PR_BUDGET:
             continue
         hits.sort(key=lambda r: r.at, reverse=True)
-        cite = verdict_cite(verdict, outcome_text)
+        cite = member_cite(verdict, outcome_text)
         gaps.append(
             Gap(
                 name=f"landing-{verdict}",
@@ -133,7 +142,7 @@ def find_gaps(rows: list[Landing], now: float, outcome_text: str = "") -> list[G
                 starts=tuple(r.at for r in hits),
                 budget=PR_BUDGET,
                 severity="medium",
-                detail=_detail(verdict, hits, now, cite),
+                detail=_detail(verdict, hits, now, cite, outcome_text),
                 cite=cite,
                 verify=f"`backprop.py landings` no longer lists landing-{verdict}",
                 domain="cicd",
@@ -143,7 +152,20 @@ def find_gaps(rows: list[Landing], now: float, outcome_text: str = "") -> list[G
     return gaps
 
 
-def _detail(verdict: str, hits: list[Landing], now: float, cite: str | None) -> str:
+def _by_cause(hits: list[Landing], outcome_text: str) -> list[str]:
+    """One line per cause among `hits`, most PRs first, each cited at its `Cause` member."""
+    lines = []
+    counts = Counter(r.cause for r in hits)
+    for cause, n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])):
+        cite = member_cite(cause, outcome_text) if cause else None
+        where = f", declared at `{cite}`" if cite else ""
+        lines.append(f"- cause {cause or 'unrecorded'}: {n} PR(s){where}")
+    return lines
+
+
+def _detail(
+    verdict: str, hits: list[Landing], now: float, cite: str | None, outcome_text: str
+) -> str:
     until = datetime.fromtimestamp(now, UTC).strftime("%Y-%m-%d %H:%M")
     rows = [
         f"- #{r.pr} on {r.host}, "
@@ -156,6 +178,8 @@ def _detail(verdict: str, hits: list[Landing], now: float, cite: str | None) -> 
             f"{len(hits)} PRs ended their landing on `VERDICT: {verdict}` in the "
             f"{WINDOW_DAYS} days to {until} UTC. Its budget is {PR_BUDGET} PRs. Each PR counts "
             "once, by its newest landing, so a PR that later settled is not counted.",
+            "",
+            *_by_cause(hits, outcome_text),
             "",
             *rows,
             "",

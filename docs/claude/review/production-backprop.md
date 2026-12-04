@@ -66,6 +66,12 @@ landings. The verdict log records each landing's `VERDICT:` line and its cause, 
 finding names the cause beside each PR. A record written before the cause was recorded names
 none and still counts; its landing log has the cause.
 
+One verdict is one gap, so the finding's title and budget stay the verdict's. Its detail
+counts the verdict's PRs by cause and cites each cause's member of
+`scripts/deploy_tools/land_lib/outcome.py:Cause`, because two causes of one verdict, such as
+`promote-held` and `soak-failed` beside `deploy-failed`, have different owners and remedies.
+A record with no cause is counted as `unrecorded`.
+
 ## Nightly sweep failures
 
 `backprop.py sweep` reads the last week of `.github/workflows/pytest-sweep.yml` runs on
