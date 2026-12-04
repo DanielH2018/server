@@ -16,6 +16,7 @@ from _row_table import Census, Subject
 from lib import host_modules
 from ci_verdict import CIVerdict
 from deploy_tools.land_lib.outcome import Verdict
+from dev.fanout_lib.batch_state import BatchState
 from dev.findings_lib.issue_model import SETTLED_LABELS
 from lib.container_entry import SERVICE_TIERS
 from lib.inventory_lists import K8S_NODES, host_names
@@ -47,6 +48,9 @@ VOCABULARIES = (
         "scripts/deploy_tools/land_lib/outcome.py:Verdict", frozenset(Verdict), True
     ),
     Vocabulary("hosts/lib/ci_verdict.py:CIVerdict", frozenset(CIVerdict), True),
+    Vocabulary(
+        "scripts/dev/fanout_lib/batch_state.py:BatchState", frozenset(BatchState), True
+    ),
     Vocabulary(
         "scripts/dev/findings_lib/issue_model.py:SETTLED_LABELS",
         frozenset(SETTLED_LABELS),
@@ -110,6 +114,7 @@ VOCABULARY_COPIES_IMPORT_THEIR_OWNER = Census(
         Subject("a.py", 'GOES_ON = ("settled", "nothing-to-deploy")\n'),
         Subject("b.py", 'NODES = {"daniel-server", "daniel-box"}\n'),
         Subject("c.py", 'TIERS = ["two_factor", "one_factor"]\n'),
+        Subject("d.py", 'SETTLED = frozenset({"landed", "cleaned"})\n'),
     ),
     green=(
         Subject(

@@ -276,3 +276,22 @@ def test_the_plan_runs_on_the_standard_library_and_python_3_14(tmp_path):
     assert REPO / "scripts/dev/affected_lib/table.py" in ours
     for module in ours:
         ast.parse(module.read_text(), str(module), feature_version=(3, 14))
+
+
+def test_the_command_line_parses_into_typed_fields():
+    args = pytest_shard.parse_args(
+        ["--shard", "2", "--of", "4", "--changed-since", "origin/master", "--out", "f"]
+    )
+    assert (args.shard, args.of, args.changed_since, args.out) == (
+        2,
+        4,
+        "origin/master",
+        Path("f"),
+    )
+    assert (args.plan, args.summary, args.planned_legs) == (False, False, None)
+
+
+def test_a_command_line_naming_no_action_is_refused():
+    with pytest.raises(SystemExit) as refused:
+        pytest_shard.parse_args(["--of", "4"])
+    assert refused.value.code == 64

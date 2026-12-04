@@ -350,7 +350,7 @@ spec:
       storage: ${SIZE}
 YAML
 
-$KUBECTL apply -f "$MANIFEST" >/dev/null 2>&1 || fail "could not create the drill volume"
+APPLY_ERR=$($KUBECTL apply -f "$MANIFEST" 2>&1 >/dev/null) || fail "could not create the drill volume: ${APPLY_ERR}"
 
 # Poll, not `kubectl wait`: restoreRequired is a status field, not a Condition.
 DEADLINE=$(( $(date +%s) + {{ k3s_longhorn_restore_drill_timeout_s }} ))
@@ -492,7 +492,7 @@ OVERRIDES=$(jq -nc --arg name "${DRILL}-probe" --arg image "{{ k3s_longhorn_rest
   --arg claim "$DRILL" --arg sh "$PROBE_SH" --arg py "$SQLITE_CHECK" \
   --arg scratch_limit "{{ k3s_longhorn_restore_drill_max_actual_bytes }}" \
   --arg pg_image "{{ postgres_image }}" --arg pg "$PG_CHECK" \
-  '{spec: {restartPolicy: "Never",
+  '{spec: {restartPolicy: "Never", automountServiceAccountToken: false,
     containers: [{name: $name, image: $image, command: ["sh", "-c", $sh],
       env: [{name: "SQLITE_CHECK", value: $py}],
       volumeMounts: [{name: "d", mountPath: "/drill", readOnly: true},
@@ -504,9 +504,9 @@ OVERRIDES=$(jq -nc --arg name "${DRILL}-probe" --arg image "{{ k3s_longhorn_rest
     volumes: [{name: "d", persistentVolumeClaim: {"claimName": $claim}},
               {name: "scratch", emptyDir: {sizeLimit: $scratch_limit}}]}}') \
   || fail "could not build the probe pod spec"
-$KUBECTL -n "$PVC_NS" run "${DRILL}-probe" --restart=Never \
+RUN_ERR=$($KUBECTL -n "$PVC_NS" run "${DRILL}-probe" --restart=Never \
   --image={{ k3s_longhorn_restore_drill_image }} \
-  --overrides="$OVERRIDES" >/dev/null 2>&1 || fail "could not create the probe pod"
+  --overrides="$OVERRIDES" 2>&1 >/dev/null) || fail "could not create the probe pod: ${RUN_ERR}"
 
 # `probe=<n>s` in the verdict line is the time the bound below limits, image pull included.
 # DECIDED: the probe bound stays 300 s, MEASURED at probe=15-26 s across 17 drilled volumes.

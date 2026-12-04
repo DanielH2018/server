@@ -21,6 +21,7 @@ from backup.b2_drain import (
     parse_volume_list,
     live_object_count,
     main,
+    parse_args,
     volume_of,
     volume_prefix,
 )
@@ -316,3 +317,19 @@ def test_an_apply_that_deleted_consumes_the_listing(run, tmp_path):
     listing = _dry_run_saving_listing(run, tmp_path, versions)
     assert run(FakeBucket(versions), "--listing-file", str(listing), "--apply") == 0
     assert not listing.exists()
+
+
+def test_the_command_line_parses_into_typed_fields():
+    args = parse_args(["--live-volumes-file", "live", "--volumes", "a,b", "--apply"])
+    assert (args.volumes, args.volumes_file, args.apply, args.fresh_listing) == (
+        "a,b",
+        None,
+        True,
+        False,
+    )
+
+
+def test_a_command_line_naming_no_volume_source_is_refused():
+    with pytest.raises(SystemExit) as refused:
+        parse_args(["--live-volumes-file", "live"])
+    assert refused.value.code == 64

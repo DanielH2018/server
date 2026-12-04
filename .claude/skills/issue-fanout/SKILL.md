@@ -481,7 +481,8 @@ that, the server-batch lander on daniel-box runs the same clean over every live 
 `ubuntu`'s at most every 6 hours (`scripts/dev/fanout_lib/clean.py:sweep_runs`). It stops
 running a batch's leg once `scripts/dev/fanout_lib/manifest.py:SWEEP_KEPT_LIMIT` cleans in a
 row kept it with the same line, and `runs`
-lists such a batch as `sweep-stopped`. Read its unlanded commits, then `place abandon` it or
+lists such a batch as `sweep-stopped`. Once its tree is gone and its issues are all closed, the
+sweep records it as removed and the row goes. Read its unlanded commits, then `place abandon` it or
 open a PR for them. A batch `clean` never reaches falls to the weekly worktree sweep, which reads its `fanout-<batch>` lock
 as dead once the unit is inactive and the lock is a day old (`scripts/lib/fanout_lock.py`). It
 removes each worktree once its branch is merged into `origin/master` (or its tip is an ancestor of
