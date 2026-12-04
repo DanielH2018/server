@@ -24,7 +24,7 @@ the blocklist this way (#10835). `is_candidate` skips an `importBlocked` item wh
 `ARR_TITLE_HOLD_GRACE_H`.
 
 **A fourth valve was retired because it was inert.** `CLIENT_ERROR_PATTERNS` exempted a bare
-`error` whose `errorMessage` named a download-client outage. It went on 2026-09-18 (#1951)
+`error` whose `errorMessage` named a download-client outage. The sidecar dropped it on 2026-09-18
 after all three of its premises were checked at the pinned Sonarr `4.0.19.2979` and Radarr
 `6.3.0.10514`:
 
@@ -34,8 +34,8 @@ after all three of its premises were checked at the pinned Sonarr `4.0.19.2979` 
 - `trackedDownloadStatus=error` is written only by `RejectedImportService`.
 - None of the valve's five phrases is a string either app writes into `errorMessage`.
 
-**A future *arr bump re-opens the question.** Re-run #1951's verify-by against the new tag
-before trusting the bare-`error` branch.
+**A future *arr bump re-opens the question.** Re-check the three premises above against the new
+tag before trusting the bare-`error` branch.
 
 ## The Lidarr actuator: dead music torrents
 
