@@ -39,6 +39,7 @@ import time
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
 
+from lib.inventory_lists import K8S_NODES
 from renderer.renderer_lib import host as host_mode
 from validate.validate_lib.host_container import CaseRun, CaseFailed, Container, expect
 from validate.validate_lib.host_fixtures import build
@@ -49,7 +50,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from renderer.renderer_lib.host_package import Package
 
-NODES = ("daniel-server", "daniel-box")
+NODES = K8S_NODES
 NAME = "install {host}'s real package, and no unit fails"
 # claude-agent-home runs openssh-client's ssh-keygen.
 SERVER_PACKAGES = ("netplan.io", "nftables", "openssh-client")

@@ -27,7 +27,8 @@ from lib.container_entry import SERVICE_TIERS
 
 # `home-critical` is what the house and SSO stop working without, and the set the daily R2 backup
 # tier derives from.
-TIER_GROUPS = {"home-critical": ("home-edge", "home-automation")}
+HOME_CRITICAL = "home-critical"
+TIER_GROUPS = {HOME_CRITICAL: ("home-edge", "home-automation")}
 
 
 # Plumbing tags the lost-node break-glass must never scale down: CoreDNS at zero stops cluster DNS,

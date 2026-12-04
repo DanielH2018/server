@@ -22,6 +22,7 @@ from dev.findings_lib.issue_model import (
     _LIST_FIELDS,
     PR_REPO,
     REGISTER_AUTHOR,
+    SETTLED_LABELS,
     Blocker,
     Comment,
     Issue,
@@ -297,8 +298,6 @@ def load_issues(
         _warn_at_the_comment_cap(_operator_issues(issues)), tools or FindingsTools()
     )
 
-
-SETTLED_LABELS = ("refuted", "accepted")
 
 UNRULED_CLOSE_SEARCH = "reason:not-planned " + " ".join(
     f"-label:{label}" for label in SETTLED_LABELS

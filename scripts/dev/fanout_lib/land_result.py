@@ -9,8 +9,10 @@ the `next` field where the line has one, which is `land_lib/outcome.py:NEXT`'s r
 import re
 from collections.abc import Mapping
 
-# Restated from `land_lib.outcome` and `promote_lib.wait` because a batch's unit runs without
-# the project's dependencies those import. `scripts/dev/tests/fanout/test_fanout_land_result.py`
+from deploy_tools.land_lib.outcome import NEXT, Next
+
+# Restated from `land_lib.outcome` and `promote_lib.wait`; a batch's unit runs without the
+# project's dependencies `wait` imports. `scripts/dev/tests/fanout/test_fanout_land_result.py`
 # pins each word to its source.
 NEXT_DONE = "done"
 NEXT_RERUN = "rerun"
@@ -22,7 +24,11 @@ HOLD_OTHER = "other"
 # The verdicts whose `NEXT` row is `done`, for a reader that has a `VERDICT:` line and no
 # `LAND-RESULT:` line with a `next` field. `deferred` is finished: a host's updater applies
 # its package, and cc-wait ends it with exit 4, not 0.
-FINISHED_VERDICTS = frozenset({"settled", "nothing-to-deploy", "deferred"})
+FINISHED_VERDICTS = frozenset(
+    verdict
+    for (verdict, cause), action in NEXT.items()
+    if cause is None and action == Next.DONE
+)
 
 VERDICT_LINE = re.compile(r"(?m)^VERDICT: (\S+).*$")
 _VERDICT_DETAIL = re.compile(r"^VERDICT: \S+ \((.*)\)$")
