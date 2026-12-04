@@ -146,7 +146,7 @@ class Landing:
         # Gives the `next` grant up; set only while this landing holds it, and `schedule`
         # bars its merge for as long.
         self.give_up_next: Callable[[], None] | None = None
-        # The run this landing started under the `next` grant (`batch.Run`), until it holds
+        # The run this landing started under the `next` grant (`batch_stack.Run`), until it holds
         # the turn and keeps or discards it.
         self.ahead_run: Any = None
         # Told the head a branch update made, once the turn has started that head's run.

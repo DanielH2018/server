@@ -3,7 +3,7 @@
 A table for the grant, a table for the run a holder keeps, and a state machine. The machine
 stands in for the I/O around `schedule`: one holder of the turn, one holder of the grant,
 master as the PRs merged into it, and each run as the tree it tested. It asks `schedule` for
-the grant, for the run to keep and for the merge, as `batch.start_ahead`, `batch._kept` and
+the grant, for the run to keep and for the merge, as `batch_ahead.start_ahead`, `batch_ahead._kept` and
 `slots._ask` do, and checks
 the predicates in `core/invariants.py` at every start and every merge.
 
@@ -227,7 +227,7 @@ class Pipeline:
         return tuple(g.place.pr for g in grants if isinstance(g, Stack))
 
     def poll(self, me: Place) -> None:
-        """A waiting draft asks for the turn's `next` grant, as `batch.start_ahead` does.
+        """A waiting draft asks for the turn's `next` grant, as `batch_ahead.start_ahead` does.
 
         The landing that holds the grant with a run asks too, and drops the run on a `Drop`.
         """

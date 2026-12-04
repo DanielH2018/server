@@ -16,7 +16,7 @@ import pytest
 
 from _land_batch_fakes import OWN, answered, head_of, land, ticket_of, timed
 from _land_fakes import Fakes
-from deploy_tools.land_lib import batch, line, next_grant, slots
+from deploy_tools.land_lib import batch_ahead, batch_stack, line, next_grant, slots
 from deploy_tools.land_lib.outcome import Outcome
 from deploy_tools.land_lib.core import queue_machine
 from deploy_tools.land_lib.core.landing_state import State
@@ -48,7 +48,7 @@ def _waiting(batch_of, turns=(False, True), fetch_rc=(0,), **build):
 def _ask(ln):
     me = Place(OWN, head_of(OWN), 1)
     others = tuple(Place(pr, ticket=int(ticket_of(pr))) for pr in ("6", "7"))
-    return batch.start_ahead(ln, me, others)
+    return batch_ahead.start_ahead(ln, me, others)
 
 
 def _names(hub) -> list[str]:
@@ -76,8 +76,8 @@ def test_a_waiting_draft_stacks_its_batch_on_the_tip_the_holder_published(batch_
     }
     assert hub.stacked[f"queue/{OWN}"] == [head_of(OWN), head_of("7")]
     (opened,) = hub.batch_prs
-    assert batch.members_line([OWN, "7"]) in opened["body"].splitlines()
-    assert batch.stacked_on_line(AHEAD) in opened["body"].splitlines()
+    assert batch_stack.members_line([OWN, "7"]) in opened["body"].splitlines()
+    assert batch_stack.stacked_on_line(AHEAD) in opened["body"].splitlines()
     assert hub.merged == [] and hub.ever_labelled == set()
 
 
@@ -299,8 +299,8 @@ def test_a_granted_landing_cancels_its_run_once_the_holder_tests_another_commit(
     # second one was granted on that commit in the same poll, which ended with the wait.
     assert released == [(1, False), (2, False)]
     first, second, *_ = hub.batch_prs
-    assert batch.stacked_on_line(AHEAD) in first["body"]
-    assert batch.stacked_on_line(AHEAD[:1]) in second["body"]
+    assert batch_stack.stacked_on_line(AHEAD) in first["body"]
+    assert batch_stack.stacked_on_line(AHEAD[:1]) in second["body"]
 
 
 def test_a_cancel_that_crashes_still_gives_the_grant_up_and_lands_the_pr(
@@ -373,7 +373,7 @@ def test_a_holder_cancels_its_run_and_stacks_again_when_the_batch_ahead_did_not_
     )
     assert _cancelled_trees(hub) == [_ahead_run_tree(hub, tip)]
     first, second = hub.batch_prs
-    assert batch.stacked_on_line(AHEAD) in first["body"]
+    assert batch_stack.stacked_on_line(AHEAD) in first["body"]
     assert "Stacked on:" not in second["body"]
     # The second stack is on master, with the PR of the batch ahead that did not merge.
     assert hub.merged == [OWN, "6", "7"]

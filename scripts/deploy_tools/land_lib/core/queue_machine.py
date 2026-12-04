@@ -3,7 +3,7 @@
 `schedule` is one pure function over what a landing has read of the queue
 (`queue_state.QueueState`). `turn._wait` asks it before each try of the lock,
 `batch._members` asks it for the drafts to stack, `slots._ask` asks it whether a PR may
-merge, and `batch.start_ahead` asks it for the `next` grant. It asks for each fact it needs with a `Read` or a `ReadKind`, in the order the rules
+merge, and `batch_ahead.start_ahead` asks it for the `next` grant. It asks for each fact it needs with a `Read` or a `ReadKind`, in the order the rules
 need them, so a landing reads nothing a rule did not ask for. The landing fails each read
 open (`live_limit.fail_open`): a read that fails bars nothing.
 

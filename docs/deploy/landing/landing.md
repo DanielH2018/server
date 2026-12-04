@@ -461,7 +461,7 @@ jobs. Every landing that merges its PR directly takes the turn.
   'run-*.scope'` lists.
 - A holder tells a draft in the line that it conflicts with master. A draft that GitHub
   reads as `CONFLICTING`, or that does not stack and then does not merge onto master by
-  itself on a throwaway branch, gets `conflict` in its place (`batch._stack`). Its landing
+  itself on a throwaway branch, gets `conflict` in its place (`batch_stack._stack`). Its landing
   ends `merge-conflict` on its next poll, instead of waiting out the line to learn it at
   its turn. On 2026-11-26 PR 10235 conflicted from 14:53, one minute before its landing
   started, and waited until 17:23 to learn it. GitHub's `mergeable` alone did not read

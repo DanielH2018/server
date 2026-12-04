@@ -5,7 +5,7 @@ the holder would have been allowed to land: `merge.arm_merge` runs on it with th
 options, the landing policy included. Its own landing ran the same checks with its own
 options before it stood in the line. `queue_machine.schedule` names the drafts to stack,
 oldest first, and leaves a serial PR (`live_limit.kind`) in the line. A fork's branch is left
-there too. `batch.py` stacks, tests and merges the members this module chooses.
+there too. `batch_stack.py` stacks and tests the members this module chooses, and `batch.py` merges them.
 
 A member's gh read that GitHub refuses for its rate waits out the limit with the holder's
 turn given back (`Landing.without_turn`), and ends the batch (`TurnGivenBack`).

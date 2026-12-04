@@ -5,7 +5,7 @@ not read is None there, and `schedule` asks for it with a `Read` or a `ReadKind`
 builds the state from what it reads: `turn._wait` from its own place and the fresh tickets
 its stand reads, `batch._members` from the drafts' places the line lists (`line.py`), and
 `slots._ask` from the hold, the no-promotion window, the serial lock and the slots, and
-`batch.start_ahead` from the tip the turn's holder published and the CI jobs in flight.
+`batch_ahead.start_ahead` from the tip the turn's holder published and the CI jobs in flight.
 """
 
 from dataclasses import dataclass
