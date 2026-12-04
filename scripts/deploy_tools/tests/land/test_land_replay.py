@@ -154,24 +154,43 @@ def test_under_the_job_cap_the_next_grant_waits_for_the_holders_run_to_shed_its_
     assert _held_from(TWO_DRAFTS, CAPPED)[1] == ("10002", 230, 530)
 
 
-def test_a_holder_holds_the_turn_while_it_merges_its_members():
-    # 10001 merges at 300 and its stacked member 10002 at 420, then leaves Merged at 425.
-    holder = _landing(
+# 10000 holds the turn until 100. 10001 then holds it for its draft, merges at 300, and
+# merges the members 10002 and 10003 until it leaves Merged at 420: 60 s for each member.
+STACKED = [
+    *_held("10000", 0, 0, 100),
+    *_landing(
         "10001",
-        ("armed", -1),
-        ("queued", 0),
-        ("holding", 0),
-        ("testing", 5),
+        ("armed", 9),
+        ("queued", 10),
+        ("holding", 100),
+        ("testing", 105),
         ("merging", 290),
         ("merged", 300),
-        ("resolving", 425),
+        ("resolving", 420),
         ("verdict", 480),
+    ),
+    *_landing("10002", ("armed", 19), ("queued", 20), ("merged", 360)),
+    *_landing("10003", ("armed", 24), ("queued", 25), ("merged", 420)),
+]
+
+
+def test_a_holders_hold_ends_at_its_merge_and_its_members_merging_is_kept_apart():
+    holder = records.landings(STACKED, -10, 10_000)[1]
+    assert [(a.held, a.merging_members, a.merged) for a in holder.asks] == [
+        (200, 120, True)
+    ]
+
+
+def test_a_replayed_holder_keeps_the_turn_for_each_member_its_batch_stacks():
+    landings = records.landings(STACKED, -10, 10_000)
+    stacked = simulator.replay(landings, TICKETS).takes[1]
+    assert (stacked.pr, stacked.released, stacked.stacked) == (
+        "10001",
+        420,
+        ("10002", "10003"),
     )
-    member = _landing("10002", ("armed", 19), ("queued", 20), ("merged", 420))
-    lines = [*holder, *member, *_held("10003", 30, 430, 440)]
-    held = records.landings(lines, -10, 10_000)[0]
-    assert [(a.held, a.merged) for a in held.asks] == [(425, True)]
-    assert _held_from(lines, TICKETS)[0] == ("10001", 0, 425)
+    pair = simulator.replay(landings, replace(TICKETS, max_stacked=2)).takes[1]
+    assert (pair.pr, pair.released, pair.stacked) == ("10001", 360, ("10002",))
 
 
 def test_a_wait_under_the_next_grant_reads_as_one_ask_of_a_draft():

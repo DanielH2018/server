@@ -4,8 +4,9 @@ A serial PR's asks that ended in a yield join the ask after them, because the re
 `schedule` for the yield itself. Whatever the yields, the landing keeps an ask that starts
 where its first one did and ends as its last one did, and every policy replays it. Whatever
 landings run before it, a serial PR merges while no other landing is past its merge.
-A holder that merged its PR holds the turn through Merged, where it merges its batch's
-members, so its hold ends at the step out of Merged whatever the members' merge times.
+A holder that merged its PR keeps the turn in Merged while it merges its batch's members.
+Its hold ends at its own merge, and the time in Merged is kept apart from it, whatever the
+members' merge times.
 The property tests run under the profile `tests/hypothesis_profiles.py` loads.
 
 Run: uv run pytest scripts/deploy_tools/tests/land/test_land_replay_properties.py
@@ -109,8 +110,10 @@ def _lines(pr: str, steps: list[tuple[str, float]]) -> list[str]:
 
 
 @st.composite
-def _batch(draw: st.DrawFn) -> tuple[list[str], float, list[tuple[float, float]]]:
-    """A holder's lines and its members', the holder's hold, and each member's ask and merge."""
+def _batch(
+    draw: st.DrawFn,
+) -> tuple[list[str], tuple[float, float], list[tuple[float, float]]]:
+    """A holder's and its members' lines, its hold and time in Merged, each member's ask and merge."""
     taken = float(draw(st.integers(0, 600)))
     tested = draw(st.booleans())
     merged = taken + draw(st.integers(10, 900))
@@ -127,14 +130,16 @@ def _batch(draw: st.DrawFn) -> tuple[list[str], float, list[tuple[float, float]]
         lines += _lines(
             f"1010{n}", [("armed", asked - 1), ("queued", asked), ("merged", at)]
         )
-    return lines, out - taken, members
+    return lines, (merged - taken, out - merged), members
 
 
 @given(_batch())
-def test_a_holder_holds_the_turn_through_merged_whatever_its_members(batch):
-    lines, hold, members = batch
+def test_a_holders_time_merging_its_members_is_kept_apart_from_its_hold(batch):
+    lines, (hold, merging), members = batch
     holder, *stacked = records.landings(lines, -10, 10_000)
-    assert [(a.held, a.merged) for a in holder.asks] == [(hold, True)]
+    assert [(a.held, a.merging_members, a.merged) for a in holder.asks] == [
+        (hold, merging, True)
+    ]
     got = [
         (a.asked, a.asked + a.queued, a.held, a.merged)
         for la in stacked
