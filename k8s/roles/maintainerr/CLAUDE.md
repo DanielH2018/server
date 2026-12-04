@@ -41,9 +41,10 @@ Seerr request. It replaced janitorr. See repo-root `CLAUDE.md` for shared conven
   1. Check that the first rule pass collects only the titles its rules name.
   1. Wait for one hold period to end, and check what Maintainerr would have acted on.
   1. Then switch the collection to a delete or unmonitor action.
-- **Sonarr runs the v5 beta, and Maintainerr's Sonarr calls were read against it, not run.**
-  No check sends them, so after each Sonarr bump read them again before a collection deletes.
-  Issue #11225 tracks a sonarr-verify check for the reads. A source read of Maintainerr
+- **Sonarr runs the v5 beta, and sonarr-verify sends Maintainerr's Sonarr reads, not its
+  writes.** `k8s/roles/sonarr/files/sonarr_verify.py:check_maintainerr` fails a Sonarr
+  revision whose series or episode answer lacks a field Maintainerr reads. No check sends the
+  writes, so after each Sonarr bump read them again before a collection deletes. A source read of Maintainerr
   `v3.33.0` and Sonarr `v5.0.0.3041` on 2026-12-04 found every call binding to a V3 handler
   that v5 still ships:
   - `PUT series/` sends the whole series with no id in the path. `[RestPutById]` routes
