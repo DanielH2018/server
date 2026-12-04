@@ -148,6 +148,12 @@ def test_a_draft_starts_its_run_under_the_next_grant_and_merges_after_the_holder
     assert _held_from(TWO_DRAFTS, PIPELINED) == [("10001", 0, 300), ("10002", 20, 320)]
 
 
+def test_a_landing_under_the_next_grant_waits_until_the_holder_gives_the_turn_back():
+    # 10002 takes the `next` grant at 20 and waits in Ahead until 10001 releases at 300.
+    day = simulator.replay(records.landings(TWO_DRAFTS, -10, 10_000), PIPELINED)
+    assert day.waits == (0, simulator.counted(300 - 20))
+
+
 def test_under_the_job_cap_the_next_grant_waits_for_the_holders_run_to_shed_its_jobs():
     # 10002 polls every 30 s from 20. At 230 the run ahead is 225 s old and holds 5 jobs,
     # the first poll at which a run's peak fits beside it under the cap.

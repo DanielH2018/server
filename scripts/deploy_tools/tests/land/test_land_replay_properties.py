@@ -7,11 +7,14 @@ landings run before it, a serial PR merges while no other landing is past its me
 A holder that merged its PR keeps the turn in Merged while it merges its batch's members.
 Its hold ends at its own merge, and the time in Merged is kept apart from it, whatever the
 members' merge times.
+A landing's turn wait runs until the holder ahead of it gives the turn back, whether it took
+the turn or the `next` grant under a pipelined policy.
 The property tests run under the profile `tests/hypothesis_profiles.py` loads.
 
 Run: uv run pytest scripts/deploy_tools/tests/land/test_land_replay_properties.py
 """
 
+import math
 from itertools import pairwise
 
 from hypothesis import example, given
@@ -98,6 +101,39 @@ def test_a_serial_pr_never_merges_while_another_landing_is_past_its_merge(landin
             if t.pr != "10050"
         ]
         assert not any(start <= serial < end for start, end in spans), policy.name
+
+
+@st.composite
+def _drafts(draw: st.DrawFn) -> list[Landing]:
+    """Landings that each run a draft in the turn and merge, so a pipelined policy grants `next`."""
+    landings = []
+    for at in range(draw(st.integers(2, 5))):
+        asked = float(draw(st.integers(0, 600)))
+        held = float(draw(st.integers(20, 600)))
+        ask = Ask(
+            asked, 0.0, held=held, draft=True, merged=True, lead=5.0, testing=held - 10
+        )
+        landings.append(Landing("daniel-box", str(10060 + at), (ask,)))
+    return landings
+
+
+@given(_drafts())
+def test_a_landing_waits_until_the_turn_ahead_of_it_is_given_back(landings):
+    asked = {la.pr: la.asks[0].asked for la in landings}
+    for policy in simulator.POLICIES:
+        if policy.pushed:
+            continue
+        day = simulator.replay(landings, policy)
+        waits = dict(zip(asked, day.waits, strict=True))
+        stacked = {pr for t in day.takes for pr in t.stacked}
+        given_back = -math.inf
+        for take in day.takes:
+            if take.pr not in stacked:
+                start = max(take.taken, given_back)
+                assert waits[take.pr] == simulator.counted(start - take.asked), (
+                    policy.name
+                )
+            given_back = max(given_back, take.released)
 
 
 def _lines(pr: str, steps: list[tuple[str, float]]) -> list[str]:

@@ -51,6 +51,8 @@ What the replay takes from the record (`sim/records.py`) and what it decides:
   dropped where it falls among the yields the replay decides.
 
 The turn wait counts whole polls, as `turn._wait` counts it into the ledger's `turn_wait`.
+A landing that takes the `next` grant waits until the holder ahead of it gives the turn back,
+because `turn._wait` counts its polls in Ahead too.
 """
 
 import heapq
@@ -471,8 +473,9 @@ class _Replay:
         )
 
     def _take(self, now: float, waiter: _Waiter) -> None:
-        self._leave(now, waiter)
         ahead = self.holders[-1].batch if self.holders else None
+        # Under the `next` grant the landing waits on in Ahead until the holder gives the turn back.
+        self._leave(max(now, ahead.released) if ahead else now, waiter)
         self.holders.append(waiter)
         ask = waiter.ask
         hold, lead, testing = ask.held, ask.lead, ask.testing
