@@ -7,8 +7,8 @@ landings run before it, a serial PR merges while no other landing is past its me
 A holder that merged its PR keeps the turn in Merged while it merges its batch's members.
 Its hold ends at its own merge, and the time in Merged is kept apart from it, whatever the
 members' merge times.
-A landing's turn wait runs until the holder ahead of it gives the turn back, whether it took
-the turn or the `next` grant under a pipelined policy.
+A landing's turn wait runs to its first poll after the holder ahead of it gives the turn back,
+whether it took the turn or the `next` grant under a pipelined policy.
 The property tests run under the profile `tests/hypothesis_profiles.py` loads.
 
 Run: uv run pytest scripts/deploy_tools/tests/land/test_land_replay_properties.py
@@ -21,6 +21,7 @@ from hypothesis import example, given
 from hypothesis import strategies as st
 
 from deploy_tools.land_lib.core.queue_state import Kind
+from deploy_tools.land_lib.options import MERGE_POLL_S
 from deploy_tools.land_lib.sim import records, simulator
 from deploy_tools.land_lib.sim.records import Ask, Landing
 from deploy_tools.land_lib.transitions import transition_line
@@ -130,9 +131,8 @@ def test_a_landing_waits_until_the_turn_ahead_of_it_is_given_back(landings):
         for take in day.takes:
             if take.pr not in stacked:
                 start = max(take.taken, given_back)
-                assert waits[take.pr] == simulator.counted(start - take.asked), (
-                    policy.name
-                )
+                polls = math.ceil((start - take.asked) / MERGE_POLL_S)
+                assert waits[take.pr] == polls * MERGE_POLL_S, policy.name
             given_back = max(given_back, take.released)
 
 

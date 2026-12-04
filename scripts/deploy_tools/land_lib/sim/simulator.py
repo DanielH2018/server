@@ -51,8 +51,9 @@ What the replay takes from the record (`sim/records.py`) and what it decides:
   dropped where it falls among the yields the replay decides.
 
 The turn wait counts whole polls, as `turn._wait` counts it into the ledger's `turn_wait`.
-A landing that takes the `next` grant waits until the holder ahead of it gives the turn back,
-because `turn._wait` counts its polls in Ahead too.
+A landing that takes the `next` grant waits until its first poll after the holder ahead of it
+gives the turn back, because `turn._wait` counts its polls in Ahead too and takes the turn at
+a poll.
 """
 
 import heapq
@@ -165,6 +166,11 @@ class Day:
 def counted(seconds: float) -> int:
     """`seconds` of waiting as `turn._wait` counts them: whole polls slept."""
     return MERGE_POLL_S * int((seconds + 0.001) // MERGE_POLL_S)
+
+
+def first_poll(asked: float, at: float) -> float:
+    """The first poll at or after `at` of a landing that asked at `asked` and polls every `MERGE_POLL_S`."""
+    return asked + MERGE_POLL_S * math.ceil((at - asked - 0.001) / MERGE_POLL_S)
 
 
 def recorded(landings: list[Landing]) -> Day:
@@ -474,8 +480,9 @@ class _Replay:
 
     def _take(self, now: float, waiter: _Waiter) -> None:
         ahead = self.holders[-1].batch if self.holders else None
-        # Under the `next` grant the landing waits on in Ahead until the holder gives the turn back.
-        self._leave(max(now, ahead.released) if ahead else now, waiter)
+        # Under the `next` grant the landing waits on in Ahead until its first poll after the release.
+        left = max(now, first_poll(waiter.asked, ahead.released)) if ahead else now
+        self._leave(left, waiter)
         self.holders.append(waiter)
         ask = waiter.ask
         hold, lead, testing = ask.held, ask.lead, ask.testing
