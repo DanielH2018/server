@@ -80,3 +80,14 @@ def test_a_head_ci_no_longer_reads_as_red_is_landed_with_no_resume(tmp_path):
     final = review_unit.run(pipeline, [RESUME_FLAG])
     assert final["result"] == f"VERDICT: settled (deployed)\n{PR}"
     assert _phases(run) == [] and len(_landings(run)) == 1
+
+
+def test_a_resumed_landing_keeps_the_first_reviews_operator_ruling(tmp_path):
+    pipeline, run = _ended(tmp_path, [_report(f"Fixed. {PR}"), CLEAN])
+    state = tmp_path / "state"
+    state.mkdir()
+    saved = {"head": "bbb", "operator_ask": "Rule on the grant."}
+    (state / "1345-20261204T000000Z.json").write_text(json.dumps(saved))
+    final = review_unit.run(pipeline, [RESUME_FLAG])
+    assert not _landings(run)
+    assert "the review asks the operator to rule: Rule on the grant." in final["result"]

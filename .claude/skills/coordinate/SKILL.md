@@ -199,6 +199,10 @@ from you. `place status` names the ones that do.
   not pass, and one whose review did not complete. `done (awaiting the server lander:
   <ruling>)` is the lander's to clear. After 30 minutes with no landing started, it reads
   `needs-input: the server lander has not taken #N`, and the PR is yours.
+- **A batch ending `needs-input: operator ruling asked` waits on the operator, not on you.**
+  Its review or its PR body asked for a ruling (`scripts/dev/fanout_lib/operator_hold.py:hold`).
+  Put it under `asks:` with the reason the line names, and land it only after the operator
+  rules.
 - **Re-land each `parked` PR.** Run `cc-wait landing-clear`, then the `land.sh` command the
   park line names. A park line that opens `another landing has it` is the exception: run
   the `cc-wait land` command it quotes and read that landing's verdict. A park line ending

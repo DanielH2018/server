@@ -48,6 +48,9 @@ FINDINGS_SCHEMA = {
     "type": "object",
     "properties": {
         "summary": {"type": "string"},
+        # The ruling only the operator can give, "" when none; `operator_hold.hold` refuses
+        # the landing while it is set.
+        "operator_ruling": {"type": "string"},
         "findings": {
             "type": "array",
             "items": {
@@ -93,7 +96,7 @@ FINDINGS_SCHEMA = {
             },
         },
     },
-    "required": ["summary", "findings"],
+    "required": ["summary", "findings", "operator_ruling"],
 }
 
 
