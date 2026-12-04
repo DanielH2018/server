@@ -191,31 +191,52 @@ def stray_closing_refs(body: str) -> list[str]:
     return found
 
 
-_PARAGRAPH_BREAK = re.compile(r"\n[ \t]*\n")
+# A line that opens a list item or a quote starts a new line of its own.
+_ITEM_START = re.compile(r"^\s*(?:[-*+>]|\d+[.)])\s")
+# git's trailer shape, `Key: value`; nothing continues one.
+_TRAILER = re.compile(r"^[A-Za-z][\w-]*:\s")
+
+
+def _unwrap(message: str) -> list[str]:
+    """`message`'s lines with each hard-wrapped continuation joined onto the line it continues.
+
+    A line continues the one above unless it is blank, follows a blank line or a trailer, or
+    opens a list item or a quote.
+    """
+    lines: list[str] = []
+    joinable = False
+    for raw in message.splitlines():
+        text = " ".join(raw.split())
+        if joinable and text and not _ITEM_START.match(raw):
+            lines[-1] = f"{lines[-1]} {text}"
+        else:
+            lines.append(text)
+        joinable = bool(text) and not _TRAILER.match(lines[-1])
+    return lines
 
 
 def stray_commit_refs(commits: list[CommitMessage]) -> list[str]:
-    """Each paragraph of `commits`' messages whose closing keyword is not deliberate.
+    """Each unwrapped line of `commits`' messages whose closing keyword is not deliberate.
 
     GitHub builds the squash commit's body from these messages, so a stray keyword in one
     closes its issue on merge just as one in the PR body does. A commit body is hard-wrapped,
     which can put a mid-sentence `closes #N` at the start of a line, where the line rule reads
-    it as deliberate. So each paragraph is unwrapped onto one line before
-    `stray_closing_refs` reads it.
+    it as deliberate. So each wrapped line is joined back onto the line it continues
+    (`_unwrap`) before `stray_closing_refs` reads it. A keyword line under an unpunctuated
+    prose line is joined too, and so flagged: the wrap cannot be told apart from it.
 
     Returns:
-        `<headline>: <unwrapped paragraph>` per offending paragraph, in commit order,
-        without duplicates.
+        `<headline>: <unwrapped line>` per offending line, in commit order, without
+        duplicates.
     """
     found: list[str] = []
     for commit in commits:
         headline = commit.get("messageHeadline", "")
         message = f"{headline}\n\n{commit.get('messageBody', '')}"
-        for paragraph in _PARAGRAPH_BREAK.split(message):
-            for line in stray_closing_refs(" ".join(paragraph.split())):
-                entry = f"{headline}: {line}"
-                if entry not in found:
-                    found.append(entry)
+        for line in stray_closing_refs("\n".join(_unwrap(message))):
+            entry = f"{headline}: {line}"
+            if entry not in found:
+                found.append(entry)
     return found
 
 

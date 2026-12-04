@@ -190,6 +190,9 @@ def test_a_wrapped_mid_sentence_keyword_in_a_commit_is_stray():
         "The role is a throwaway.\nCloses #10112.",
         "- Closes #1\n- Closes #2",
         "Filed for later: #10112",
+        "Bump vale\n- Closes #5",
+        "Co-Authored-By: A <a@b.c>\nFixes #5",
+        "Refs: #3\nCloses #5",
     ],
 )
 def test_a_deliberate_close_in_a_commit_is_clean(body):
