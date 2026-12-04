@@ -45,13 +45,14 @@ zot_pilot_k8s_upstreams:
 
 # One fault sidecar port per fault-table row, each served under `<name>/`.
 # cuts: GETs of each blob of 1 MiB or more closed halfway. expire_s: token lifetime, which a
-# cut waits out. revoke: a blob GET revokes its token although it stated 300 s.
+# cut waits out; at least 60, since a client reads a shorter expires_in as 60 s.
+# revoke: a blob GET revokes its token although it stated 300 s.
 zot_pilot_k8s_fault_modes:
   - {name: pass, port: 6001, cuts: 0, max_retries: 12}
   - {name: cut3, port: 6002, cuts: 3, max_retries: 12}
   - {name: cut7, port: 6003, cuts: 7, max_retries: 12}
   - {name: cut7r3, port: 6004, cuts: 7, max_retries: 3}
-  - {name: expire, port: 6005, cuts: 1, expire_s: 15, max_retries: 12}
+  - {name: expire, port: 6005, cuts: 1, expire_s: 75, max_retries: 12}
   - {name: revoke, port: 6006, cuts: 1, revoke: true, max_retries: 12}
 
 # Count-based retention, short intervals so the keep-set case runs inside the pilot.
