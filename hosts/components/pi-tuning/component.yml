@@ -55,6 +55,7 @@ enable:
   # docs/hosts/pi-host-tuning-record.md has the planned-upgrade steps.
   homelab-log2ram-hold.service: multi-user.target
   homelab-log2ram-hold.timer: timers.target
+  homelab-kernel-upgrade.timer: timers.target
 files:
   # DECIDED: the patched copy drops `--sparse`, never `--inplace` and never USE_RSYNC=false.
   # Log2Ram ships both syncs as `rsync -aXv --sparse --inplace --no-whole-file
@@ -97,6 +98,11 @@ files:
   - {src: templates/homelab-log2ram.logrotate, dst: /etc/logrotate.d/homelab-log2ram}
   - {src: templates/needrestart-homelab.conf, dst: /etc/needrestart/conf.d/50-homelab.conf}
   - {src: templates/apt-archives.conf, dst: /etc/apt/apt.conf.d/60homelab-pi-archives}
+  # Kernel packages install on Sunday, never in the daily unattended upgrade. The drop-in sorts
+  # after the shared 52unattended-upgrades-local, whose kernel-removal setting it overrides.
+  - {src: templates/apt-kernel-window.conf, dst: /etc/apt/apt.conf.d/53homelab-pi-kernel-window}
+  - {src: units/homelab-kernel-upgrade.service, dst: /usr/lib/systemd/system/homelab-kernel-upgrade.service}
+  - {src: units/homelab-kernel-upgrade.timer.j2, dst: /usr/lib/systemd/system/homelab-kernel-upgrade.timer}
   # vm.swappiness above 100 is valid on kernel 5.8+: compressing idle anon pages beats re-reading
   # file pages. vm.page-cluster=0 disables swap readahead.
   - {src: templates/90-homelab-pi-tuning.conf, dst: /etc/sysctl.d/90-homelab-pi-tuning.conf, activate: sysctl}
