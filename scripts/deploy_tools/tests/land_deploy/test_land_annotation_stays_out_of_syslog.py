@@ -13,7 +13,7 @@ import os
 import subprocess
 from pathlib import Path
 
-from deploy_tools.land_lib import tools
+from lib import syslog_socket
 from lib.proc_testing import fake_bin, path_with
 
 _LAND_SH = Path(__file__).resolve().parents[2] / "land.sh"
@@ -109,6 +109,6 @@ def test_the_suite_never_aims_syslog_at_the_hosts_socket():
     quietly back to writing syslog.
     """
     assert (
-        os.environ.get(tools.SYSLOG_SOCKET_ENV, tools.SYSLOG_SOCKET)
-        != tools.SYSLOG_SOCKET
+        os.environ.get(syslog_socket.SYSLOG_SOCKET_ENV, syslog_socket.SYSLOG_SOCKET)
+        != syslog_socket.SYSLOG_SOCKET
     )

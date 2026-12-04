@@ -68,7 +68,7 @@ HOST_PYTHON_LOGS_TO_ITS_UNITS_STREAM = Census(
         "The Python half of host-scripts-log-to-their-units-stream: a `logger` child is "
         "short-lived, so its line can lose `_SYSTEMD_UNIT` and drop out of `journalctl -u`. "
         "A host program writes to stderr, hands its lines to a wrapper that does, or sends "
-        "them to the syslog socket itself, as the lander's `land_lib/tools.py:syslog` does."
+        "them to the syslog socket itself through `lib/syslog_socket.py:send`."
     ),
     files=lambda: [
         rel
@@ -92,13 +92,6 @@ HOST_PYTHON_LOGS_TO_ITS_UNITS_STREAM = Census(
             "hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_writes.py",
             "hosts/components/k3s-host-checks/files/longhorn_backup_health.py",
             "scripts/deploy_tools/land_lib/tools.py",
-        }
-    ),
-    allow=MappingProxyType(
-        {
-            "scripts/deploy_tools/flux_host.py": (
-                "its deploy annotation still runs `logger`; #11323 moves it to the socket"
-            ),
         }
     ),
 )

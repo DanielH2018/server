@@ -3,13 +3,13 @@
 The chain has four links in three languages, and every break in it is SILENT — Grafana renders
 an annotation query that matches nothing exactly as it renders one with no deploys to show:
 
-    promote.py land-wait          --logger-->  syslog  (promote_lib/wait.py, flux_host.py)
+    promote.py land-wait          --/dev/log-->  syslog  (promote_lib/wait.py, flux_host.py)
     the soak Job (flux_soak.py)   --stdout-->  its pod log, the cluster's annotation (D5.3b3)
     alloy                         --ships-->   loki-homelab
     dashboards                    --query-->   that Loki, by datasource uid, one query each
 
 So the things worth pinning are the joins, not the parts. A test that only checked "land-wait
-calls logger" would pass while the query looked for a different string.
+sends a line" would pass while the query looked for a different string.
 
 This is the same failure class as HA_BAN_SELECTOR, which shipped selecting on an `app` label
 the shipper does not emit and reported "no ip_ban events" through a window containing a real ban.
@@ -36,7 +36,7 @@ def test_the_query_matches_what_the_emitters_actually_log():
     """The join that nothing else can check.
 
     The emitters and the annotation query are edited independently, in different languages. If
-    the line filter in the expr stops matching the text `logger` writes, every board keeps
+    the line filter in the expr stops matching the text land-wait sends, every board keeps
     rendering and silently shows no deploys.
     """
     expr = load_defaults(_ROLE)["observability_deploy_annotation_expr"]
@@ -127,14 +127,14 @@ def test_both_deploy_paths_annotate():
 
 
 def test_annotating_can_never_fail_a_good_deploy():
-    """`logger` is absent in a container and can fail on a full disk.
+    """A container has no `/dev/log`, and a full journal can refuse the datagram.
 
     Neither may turn a successful deploy into a reported failure.
     """
     flux_host = _FLUX_HOST.read_text()
     log = flux_host.split("    def log(", 1)[1].split("\n    def ", 1)[0]
     assert "contextlib.suppress(OSError" in log, (
-        "land-wait's logger call must swallow a missing or failing logger"
+        "land-wait's syslog send must swallow a refused datagram"
     )
 
 
