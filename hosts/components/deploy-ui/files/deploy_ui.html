@@ -11,7 +11,8 @@ header{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap;margin:0 4px 18
 h1{font-size:24px;letter-spacing:-.01em;margin:0}
 a{color:var(--blue);text-underline-offset:2px}
 /* Every label, value, button and cell opens with a capital, whatever case its source sends. A cell
-   that opens with code keeps the code's own case. */
+   that opens with code keeps the code's own case. `word` in the script owns what a first letter
+   cannot carry: an initialism, and the capital on each part of a hyphenated batch phase. */
 td:not(:has(>code:first-child))::first-letter,button:not(.tab)::first-letter,.tab[onclick*=stages]::first-letter,.tabs>.mute::first-letter,p::first-letter,summary::first-letter,.chip::first-letter,.gauge>*::first-letter,.st::first-letter,#status>*::first-letter,.cap::first-letter{text-transform:uppercase}
 .gauge>span.mute,.tabs>.mute,.cap{display:inline-block}
 
@@ -64,7 +65,7 @@ button.link{background:none;border:0;color:var(--blue);font-size:12px;font-weigh
 
 .chip{display:inline-block;font-size:12px;font-weight:700;padding:1px 9px;border-radius:999px;background:color-mix(in srgb,currentColor 14%,transparent)}
 .chip.tone-ok{color:var(--green)}.chip.tone-warn{color:var(--yellow)}.chip.tone-bad{color:var(--red)}.chip.tone-none{color:var(--sub)}
-.tabs{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0 10px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0 10px}.tabs.end{justify-content:flex-end}
 .tab{background:var(--surface0);color:var(--text);font-weight:500;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tab.on{background:var(--blue);color:var(--crust)}.tabs .mute{font-size:12px;margin:0 2px 0 6px}.tabs .mute:first-child{margin-left:0}
 input.filter{background:var(--base);color:var(--text);border:1px solid var(--line);border-radius:999px;padding:6px 14px;width:280px;margin:0 0 4px;font:14px system-ui,sans-serif}
@@ -131,6 +132,9 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const REPO='https://github.com/DanielH2018/server';
 const PR_URL=REPO+'/pull/';
 const prLink=n=>`<a href="${PR_URL}${encodeURIComponent(n)}" target="_blank" rel="noopener">#${esc(n)}</a>`;
+// A value the daemon sends, as the page shows it: `ci` reads as the initialism, and a batch phase
+// (`parts`) opens each hyphenated part with a capital. A verdict keeps its own form past its first letter.
+const word=(s,parts)=>{const w=String(s).replace(/\bci\b/gi,'CI');return esc(parts?w.replace(/-([a-z])/g,(_,c)=>'-'+c.toUpperCase()):w);};
 const ago=t=>{const s=Math.max(0,Date.now()/1000-t);return s<90?`${Math.round(s)}s ago`:s<5400?`${Math.round(s/60)}m ago`:`${Math.round(s/3600)}h ago`;};
 let running=new Set();
 async function post(path,payload){const r=await fetch(path,{method:'POST',headers:H,body:JSON.stringify(payload)});const t=await r.text();
@@ -176,14 +180,14 @@ function pipeline(b){if(!b.turn)return '';const live=b.landings,t=b.turn,holder=
   const lanes=[...b.stages.filter(s=>s.live),...(other.length?[{name:'other',states:other}]:[])];
   const card=l=>{const cls=l.alive===false?'dead':l.alive===null?'unknown':l.queue==='turn'?'turn':l.pr===t.next.pr?'ahead':'';
     const behind=l.pr===t.next.pr&&holder&&holder.pr!==l.pr?` · run in flight behind ${prLink(holder.pr)}`:'';
-    return `<div class="card ${cls}${folded.has('pr:'+l.pr)?' mini':''}">${foldBtn('pr:'+l.pr)}${prLink(l.pr)}<span class="rest">${l.title?` <span class="mute">${esc(l.title)}</span>`:''}<br><span class="mute">${esc(l.host)} · ${aged(l.state,l.in_state_s)}</span>${prog(l.progress)+why(l.reason)}<br><span class="cap">${inBatch(l)?esc(l.label)+' · ':''}${queueWord(l)}${behind}</span></span></div>`;};
+    return `<div class="card ${cls}${folded.has('pr:'+l.pr)?' mini':''}">${foldBtn('pr:'+l.pr)}${prLink(l.pr)}<span class="rest">${l.title?` <span class="mute">${esc(l.title)}</span>`:''}<br><span class="mute">${esc(l.host)} · ${aged(l.state,l.in_state_s)}</span>${prog(l.progress)+why(l.reason)}<br><span class="cap">${inBatch(l)?word(l.label)+' · ':''}${queueWord(l)}${behind}</span></span></div>`;};
   const group=l=>holder&&l.pr===holder.pr&&t.batch?`<div class="batch"><span class="mute">batch ${t.batch.prs.map(prLink).join(' ')}</span>${card(l)}${live.filter(inBatch).map(card).join('')}</div>`:card(l);
   const row=s=>{const c=live.filter(l=>l.state===s.state&&!inBatch(l)).map(group).join('');
     return c?`<div class="st busy">${esc(s.label)}</div>${c}`:'';};
   const lane=n=>`<div class="lane"><h3>${esc(n.name)}</h3>${n.states.map(row).join('')}</div>`;
   const shut=folded.has('pipeline');
   const noGauges=folded.has('gauges');
-  return (noGauges?'':gauges(t,holder,b.gates))+(shut?'':'<div class="pipe">'+lanes.map(lane).join('')+'</div>')+`<p><button class="link" onclick="toggleFold('gauges')">${noGauges?'show':'hide'} the gauges</button><button class="link" onclick="toggleFold('pipeline')">${shut?'show':'hide'} the pipeline</button></p>`;}
+  return (noGauges?'':gauges(t,holder,b.gates))+(shut?'':'<div class="pipe">'+lanes.map(lane).join('')+'</div>')+`<div class="tabs"><span class="mute">view</span><button class="plain" onclick="toggleFold('gauges')">${noGauges?'show':'hide'} the gauges</button><button class="plain" onclick="toggleFold('pipeline')">${shut?'show':'hide'} the pipeline</button></div>`;}
 // Where a landing stands among the daemon's stages: one segment a stage, those before its own filled.
 const track=(l,stages)=>{const at=stages.findIndex(s=>s.states.some(x=>x.state===l.state));if(at<0)return '';
   return `<div class="track" title="${esc(stages[at].name)}, stage ${at+1} of ${stages.length}">`+stages.map((s,i)=>`<i class="${i<at?'done':i>at?'':l.alive===false?'dead':'now'}"></i>`).join('')+'</div>';};
@@ -192,9 +196,9 @@ function queue(b){const q=b.landings;const run=pr=>b.runs.find(r=>r.kind==='land
   const head=(b.landings_unavailable?`<p class="unavail">unavailable: ${esc(b.landings_unavailable)}</p>`:'')+(b.landings_lagging?`<p class="mute">${esc(b.landings_lagging)}</p>`:'')+pipeline(b);
   if(!q.length)return head+(b.landings_lagging?'':'<p class="mute">no landings in flight</p>');
   const keys=esc(JSON.stringify(q.map(l=>'pr:'+l.pr)));
-  return head+`<p><button class="link" onclick='setFolds(${keys},false)'>expand all</button><button class="link" onclick='setFolds(${keys},true)'>minimize all</button></p><table><tr><th>PR</th><th>queue</th><th>state</th><th>in state</th><th></th></tr>`+q.map(l=>{const r=run(l.pr),mini=folded.has('pr:'+l.pr);
+  return head+`<div class="tabs end"><span class="mute">rows</span><button class="plain" onclick='setFolds(${keys},false)'>expand all</button><button class="plain" onclick='setFolds(${keys},true)'>minimize all</button></div><table><tr><th>PR</th><th>queue</th><th>state</th><th>in state</th><th></th></tr>`+q.map(l=>{const r=run(l.pr),mini=folded.has('pr:'+l.pr);
     const path=l.history.map(h=>h.label).join(' → ');
-    return `<tr${mini?' class="mini"':''}><td class="w">${prLink(l.pr)}<div class="rest">${l.title?`<span class="mute">${esc(l.title)}</span><br>`:''}<span class="mute">${esc(l.host)}</span></div></td><td class="t">${queueWord(l)}</td><td class="at"><b>${esc(l.label)}</b><span class="rest">${prog(l.progress)+why(l.reason)}</span><div class="rest">${track(l,b.stages||[])}${path?`<div class="latest" title="${esc(path)}">${esc(path)}</div>`:''}</div></td><td class="t" data-l="in state">${aged(l.state,l.in_state_s)}</td><td class="t"><span class="rest">${r?runButtons(r)+' ':''}</span>${foldBtn('pr:'+l.pr)}</td></tr>`;}).join('')+'</table>';}
+    return `<tr${mini?' class="mini"':''}><td class="w">${prLink(l.pr)}<div class="rest">${l.title?`<span class="mute">${esc(l.title)}</span><br>`:''}<span class="mute">${esc(l.host)}</span></div></td><td class="t">${queueWord(l)}</td><td class="at"><b>${word(l.label)}</b><span class="rest">${prog(l.progress)+why(l.reason)}</span><div class="rest">${track(l,b.stages||[])}${path?`<div class="latest" title="${esc(path)}">${esc(path)}</div>`:''}</div></td><td class="t" data-l="in state">${aged(l.state,l.in_state_s)}</td><td class="t"><span class="rest">${r?runButtons(r)+' ':''}</span>${foldBtn('pr:'+l.pr)}</td></tr>`;}).join('')+'</table>';}
 // A landing's log and its cancel, wherever its row is drawn.
 const runButtons=r=>(r.log?`<button onclick="openLog('${esc(base(r.log))}')">log</button> `:'')+`<button class="danger" onclick="cancelRun(${r.pid},'${esc(r.pr)}')">cancel</button>`;
 // The process table repeats the queue's landings, so it stays folded unless it holds a row the queue
@@ -275,11 +279,11 @@ function sortChg(k){setChg(chg.sort===k?{desc:!chg.desc}:{sort:k,desc:false});}
 function clearChg(){document.getElementById('chgText').value='';setChg(readChg(null));}
 // The changes that stand still until someone acts: a failed or unfinished landing, a dead one, a red PR.
 // What a change waits on reads as the PR it names, when it names one; the sentence is the tooltip.
-const waitsOn=t=>{const m=/#(\d+)/.exec(t);return m?`<span title="${esc(t)}">${prLink(m[1])}</span>`:esc(t);};
+const waitsOn=t=>{const m=/#(\d+)/.exec(t);return m?`<span title="${esc(t)}">${prLink(m[1])}</span>`:word(t);};
 function attention(rows){const need=rows.filter(c=>c.needs_action);
   if(!need.length)return '<p class="clear">nothing needs you</p>';
   return `<h2 class="unavail"><button class="head" aria-expanded="${!folded.has('attention')}" onclick="toggleFold('attention')">Needs attention <span class="mute">${need.length}</span></button></h2><table>`+need.map(c=>`<tr><td class="w">${prLink(c.pr)}${c.title?`<br><span class="mute">${esc(c.title)}</span>`:''}</td><td class="t">${stateWord(c)}</td><td class="t">${c.in_state_s==null?'':dur(c.in_state_s)}</td><td data-l="waits on">${waitsOn(c.waits_on)}</td></tr>`).join('')+'</table>';}
-const stateWord=c=>c.tone?`<span class="chip tone-${esc(c.tone)}">${esc(c.label)}</span>`:`<b>${esc(c.label)}</b>`;
+const stateWord=c=>c.tone?`<span class="chip tone-${esc(c.tone)}">${word(c.label)}</span>`:`<b>${word(c.label,true)}</b>`;
 let chgRead=false,chgOk=false,chgShown=[];
 function changes(b){lastChanges=b;chgRead=true;chgOk=true;
   const gone=[...folded].filter(k=>k.startsWith('chg:')&&!b.changes.some(c=>'chg:'+c.key===k));if(gone.length){gone.forEach(k=>folded.delete(k));saveFolds();}
