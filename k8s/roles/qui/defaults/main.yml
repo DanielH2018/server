@@ -8,7 +8,7 @@ qui_k8s_image: ghcr.io/autobrr/qui:v1.37.0@sha256:73e662791712a01dd1f7565b21792a
 # Migrating state: qui migrates its SQLite database (qui.db on qui-config) on boot, and the
 # Deployment is Recreate on a ReadWriteOnce claim. Flux's qui-snapshot Job snapshots the claim
 # before each revision applies, and the operator reverts it through
-# docs/recovery/drills/volume-snapshot-drills.md after a failed one, as for seerr.
+# docs/recovery/drills/volume-snapshot-drills.md after a failed one, as for bazarr.
 k8s_autodeploy: true
 k8s_autodeploy_reason: "migrating state — Recreate + RWO SQLite PVC, protected by the qui-snapshot Job before each revision and an operator revert to it after a failed one. WEIGHED: qui re-encrypts its stored qBittorrent credential one way on some upgrades, so a revert without the snapshot leaves the instance unable to log in until the credential is entered again"
 k8s_autodeploy_snapshot_pvcs: [qui-config]
