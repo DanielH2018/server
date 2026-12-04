@@ -452,7 +452,7 @@ The batch states are shown as `fanout.py board` names them, and the daemon branc
 `running` flag. The page renders the names the daemon sends and holds no list of its own.
 
 `hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_change_view.py:ChangeView` does the
-reads. It runs `fanout.py board` in the primary checkout here, and over ssh on each host in
+reads, and takes a row's `dismiss` and `restore` (*Needs attention*). It runs `fanout.py board` in the primary checkout here, and over ssh on each host in
 `DEPLOY_UI_FANOUT_REMOTES`, because an orchestrator keeps its run manifests in its own home. It
 caches the batches for `board_cache_s`, so every open tab shares one read. A read that fails
 is named in `batches_unavailable` and leaves the rows the other sources give, with their batch
