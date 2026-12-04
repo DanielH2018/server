@@ -55,6 +55,8 @@ Usage:
 import os
 import sys
 import time
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path as _Path
 from typing import TextIO
 
@@ -62,13 +64,12 @@ from typing import TextIO
 from deploy_tools.runbook_gates_lib import gate_runner
 from deploy_tools.runbook_gates_lib.gate_runner import (
     Gate,
-    cluster_doc,
-    items,
+    cluster_items,
     stamp_dir_missing,
 )
+from lib.k8s_objects import K8sObject
 from lib.kubectl import DEFAULT_TOOLS, Tools
 
-CLUSTER = "prod"
 RUNBOOK = "docs/recovery/k3s-etcd-restore.md"
 
 SNAPSHOT_FILES_ARGS = ("get", "etcdsnapshotfiles.k3s.cattle.io", "-o", "json")
@@ -170,18 +171,46 @@ def unusable_snapshot_name(name: str) -> list[str]:
     return []
 
 
-def snapshot_not_restorable(name: str, doc: dict | None) -> list[str]:
+@dataclass(frozen=True)
+class EtcdSnapshotFile:
+    """One `etcdsnapshotfiles.k3s.cattle.io` object.
+
+    Attributes:
+        name: `.spec.snapshotName`, what `--cluster-reset-restore-path` takes.
+        location: `.spec.location`, a `file://` or `s3://` URL.
+        ready: `.status.readyToUse`; None when k3s wrote no boolean. Only True clears a restore.
+        error: `.status.error.message`, k3s's reason it is not ready, stripped.
+    """
+
+    name: str
+    location: str
+    ready: bool | None
+    error: str
+
+    @classmethod
+    def from_item(cls, item: Mapping) -> EtcdSnapshotFile:
+        """One entry of `kubectl get etcdsnapshotfiles.k3s.cattle.io -o json`'s `.items`."""
+        obj = K8sObject.from_item(item)
+        error = obj.status.get("error") or {}
+        ready = obj.status.get("readyToUse")
+        return cls(
+            name=str(obj.spec.get("snapshotName") or ""),
+            location=str(obj.spec.get("location") or ""),
+            ready=ready if isinstance(ready, bool) else None,
+            error=str(error.get("message") or "").strip(),
+        )
+
+
+def snapshot_not_restorable(
+    name: str, snapshots: Sequence[EtcdSnapshotFile]
+) -> list[str]:
     """Why the cluster's `ETCDSnapshotFile` for `name` does not clear a restore.
 
     Unknown and not-`readyToUse` are separate offenders. An unknown name lists what the
     cluster DOES record, because the two ways to get here need different fixes: a typo, or a
     bucket whose snapshots k3s has not reconciled into CRs.
     """
-    known: dict[str, dict] = {}
-    for item in items(doc):
-        snapshot = str((item.get("spec") or {}).get("snapshotName") or "")
-        if snapshot:
-            known[snapshot] = item
+    known = {snapshot.name: snapshot for snapshot in snapshots if snapshot.name}
     record = known.get(name)
     if record is None:
         recorded = ", ".join(sorted(known)) if known else "no snapshots at all"
@@ -191,13 +220,10 @@ def snapshot_not_restorable(name: str, doc: dict | None) -> list[str]:
             "the runbook's *Listing what is available*, run as root, reads the bucket itself: "
             "`k3s etcd-snapshot list` while k3s runs, a SigV4 ListObjectsV2 once it is stopped"
         ]
-    status = record.get("status") or {}
-    if status.get("readyToUse") is not True:
-        message = str((status.get("error") or {}).get("message") or "").strip()
-        location = str((record.get("spec") or {}).get("location") or "?")
+    if record.ready is not True:
         return [
-            f"{name} reports readyToUse={status.get('readyToUse')} (location {location})"
-            + (f": {message}" if message else "")
+            f"{name} reports readyToUse={record.ready} (location {record.location or '?'})"
+            + (f": {record.error}" if record.error else "")
         ]
     return []
 
@@ -224,7 +250,7 @@ def _gate_snapshot(
     if unusable:
         return unusable
     return snapshot_not_restorable(
-        snapshot, cluster_doc(CLUSTER, tools, SNAPSHOT_FILES_ARGS)
+        snapshot, cluster_items(tools, SNAPSHOT_FILES_ARGS, EtcdSnapshotFile.from_item)
     )
 
 

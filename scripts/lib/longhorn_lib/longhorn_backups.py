@@ -29,6 +29,7 @@ Typical usage example:
 """
 
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 import sys as _sys
@@ -96,7 +97,7 @@ class Backup:
         state: `.status.state`, such as `Completed`, `InProgress` or `Error`.
         job: `.status.labels.RecurringJob`, the job that produced it; empty for a manual one.
         size: `.status.size`, a decimal byte count as a string.
-        claim: the PVC name inside `.status.labels.KubernetesStatus`; see `_recorded_claim`.
+        claim: the PVC name inside `.status.labels.KubernetesStatus`; see `recorded_pvc`.
         error: `.status.error`, Longhorn's reason for an `Error` state.
     """
 
@@ -115,28 +116,31 @@ class Backup:
         return self.state == COMPLETED
 
 
-def _recorded_claim(labels: dict) -> str:
-    """The PVC name Longhorn recorded in a Backup's labels, or "" when it recorded none.
+def recorded_pvc(labels: Mapping) -> tuple[str, str]:
+    """`(namespace, pvcName)` Longhorn recorded in a backup's labels; each is "" when unrecorded.
 
-    Longhorn writes the PVC into `KubernetesStatus` as a JSON STRING, not as a struct. Parsing
-    it and comparing the field keeps `n8n-data` from also matching `n8n-data-something`, which
-    a substring search over the string would. A label that is absent, not JSON, or not an
-    object reads as "no claim recorded".
+    Longhorn writes the PVC into `KubernetesStatus` as a JSON STRING, not as a struct, on a
+    Backup and a BackupVolume alike. Parsing it and comparing the field keeps `n8n-data` from
+    also matching `n8n-data-something`, which a substring search over the string would. A label
+    that is absent, not JSON, or not an object reads as "no claim recorded".
     """
     raw = labels.get("KubernetesStatus", "")
     if not isinstance(raw, str) or not raw:
-        return ""
+        return "", ""
     try:
         doc = json.loads(raw)
     except ValueError:
-        return ""
+        return "", ""
     if not isinstance(doc, dict):
-        return ""
-    name = doc.get("pvcName", "")
-    return name if isinstance(name, str) else ""
+        return "", ""
+    namespace, name = doc.get("namespace", ""), doc.get("pvcName", "")
+    return (
+        namespace if isinstance(namespace, str) else "",
+        name if isinstance(name, str) else "",
+    )
 
 
-def from_item(item: dict) -> Backup:
+def from_item(item: Mapping) -> Backup:
     """One Backup object as a `Backup`, from a list's `.items` or a single read."""
     status = item.get("status") or {}
     labels = status.get("labels") or {}
@@ -147,7 +151,7 @@ def from_item(item: dict) -> Backup:
         state=str(status.get("state") or ""),
         job=str(labels.get("RecurringJob") or ""),
         size=str(status.get("size") or ""),
-        claim=_recorded_claim(labels),
+        claim=recorded_pvc(labels)[1],
         error=str(status.get("error") or ""),
     )
 
