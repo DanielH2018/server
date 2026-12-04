@@ -664,6 +664,7 @@ Deezer
 Lidarr
 slskd
 Soularr
+Soulseek
 btrfs
 hardlink(s|ed)?
 overlayfs
