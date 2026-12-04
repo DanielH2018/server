@@ -132,6 +132,11 @@ class Ended:
             history=tuple((str(s), float(t)) for s, t in raw.get("history", ())),
         )
 
+    @property
+    def landing(self) -> str:
+        """The key of this one landing: a later landing of the same PR has another."""
+        return f"{self.pr}.{self.host}.{self.since}"
+
 
 @dataclass(frozen=True)
 class NextAction:
@@ -141,11 +146,14 @@ class NextAction:
         finished: whether the action needs nothing more.
         promotion: whether a later promotion of a green commit pushed after the landing's
             merge settles the action.
+        by_hand: whether the operator does the action by hand, so the page lets the operator
+            dismiss the row once it is done.
     """
 
     label: str
     finished: bool
     promotion: bool
+    by_hand: bool
 
 
 @dataclass(frozen=True)
@@ -202,7 +210,10 @@ class Status:
             },
             next_actions={
                 str(n): NextAction(
-                    str(a["label"]), bool(a["finished"]), bool(a.get("promotion"))
+                    str(a["label"]),
+                    bool(a["finished"]),
+                    bool(a.get("promotion")),
+                    bool(a.get("by_hand")),
                 )
                 for n, a in raw["next"].items()
             },

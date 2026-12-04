@@ -67,13 +67,12 @@ from lib.json_types import as_object
 from lib.k8s_roles import role_dirs
 from lib.render_guard import k8s_services
 from lib.repo_paths import REPO
+from lib.tag_kinds import DEFERRED, split_kind
 from renderer.renderer_lib.bundle import DIGESTS, SHARED_KINDS
 from renderer.renderer_lib.cluster import NAMESPACE_ROLE_VARS
 from renderer.renderer_lib.ordering import (
-    DEFERRED_SUFFIX,
     Ordering,
     kustomization_edges,
-    split_kind,
 )
 
 from renderer.template_filters.toposort import K8S_APPLIES_LAST, build_k8s_dep_map
@@ -130,7 +129,7 @@ class Snapshot:
         directories = {name: {} for name in self.renders} | dict(self.deferred)
         edges = kustomization_edges(self.deps, directories, ordering)
         return frozenset().union(
-            *(edges[n].kept for n in (tag, tag + DEFERRED_SUFFIX) if n in edges)
+            *(edges[n].kept for n in (tag, DEFERRED.name(tag)) if n in edges)
         )
 
 
@@ -313,10 +312,7 @@ def snapshot(
     renders = {
         tag: _digest(
             {f"{tag}/{k}": v for k, v in dirs[tag].items()}
-            | {
-                f"deferred/{k}": v
-                for k, v in dirs.get(tag + DEFERRED_SUFFIX, {}).items()
-            }
+            | {f"deferred/{k}": v for k, v in dirs.get(DEFERRED.name(tag), {}).items()}
         )
         for tag in names
         if tag in dirs
@@ -328,7 +324,7 @@ def snapshot(
     return Snapshot(
         renders=renders,
         deps=build_k8s_dep_map(k8s, str(roles_dir)),
-        deferred={n: f for n, f in dirs.items() if n.endswith(DEFERRED_SUFFIX)},
+        deferred={n: f for n, f in dirs.items() if n.endswith(DEFERRED.suffix)},
         namespace_roles={
             str(group[var]): role
             for var, role in NAMESPACE_ROLE_VARS.items()

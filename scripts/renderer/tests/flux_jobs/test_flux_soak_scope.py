@@ -15,13 +15,7 @@ import pytest
 
 import flux_soak
 from _soak_world import OTHER, R, T0, W, World, alert, answered, iso, run
-from renderer.renderer_lib.ordering import (
-    DEFERRED_SUFFIX,
-    PRECHECK_SUFFIX,
-    PREPULL_SUFFIX,
-    SNAPSHOT_SUFFIX,
-    VERIFY_SUFFIX,
-)
+from lib.tag_kinds import TAG_KINDS
 
 
 @pytest.fixture
@@ -224,10 +218,4 @@ def test_the_revision_check_reads_the_origin_key(world, tmp_path, named, code):
 
 
 def test_the_reserved_suffixes_match_the_renderers():
-    assert set(flux_soak.RESERVED_SUFFIXES) == {
-        DEFERRED_SUFFIX,
-        SNAPSHOT_SUFFIX,
-        PREPULL_SUFFIX,
-        PRECHECK_SUFFIX,
-        VERIFY_SUFFIX,
-    }
+    assert set(flux_soak.RESERVED_SUFFIXES) == {kind.suffix for kind in TAG_KINDS}

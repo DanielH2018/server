@@ -30,6 +30,7 @@ from renderer.renderer_lib.environment import RenderError, render_file, renderer
 from renderer.shadow_diff import stub_vars
 from lib.k8s_roles import SKIP_ROLES, k8s_entries
 from lib.repo_paths import K8S_ROLES
+from lib.tag_kinds import DEFERRED
 
 
 def _stubs(overrides: dict | None) -> dict:
@@ -64,7 +65,7 @@ def _roles(only: frozenset[str] | None = None):
 
 def _tag_texts(role: str, tag: RenderedTag):
     """(role, template name, rendered TEXT) for each manifest in one role's `RenderedTag`."""
-    for files in (tag.files, tag.deferred):
+    for files in (tag.files, tag.kinds.get(DEFERRED, {})):
         for name, text in sorted(files.items()):
             if name != KUSTOMIZATION:
                 yield role, tag.sources[name], text

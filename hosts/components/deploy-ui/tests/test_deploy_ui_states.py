@@ -219,11 +219,11 @@ def test_a_status_from_a_checkout_older_than_the_daemon_reads_and_keeps_every_fl
     printed = asdict(land_status.read(lock_dir, "daniel-box", NOW))
     del printed["regraded_by"], printed["soak_causes"], printed["ended"][0]["merged_at"]
     for action in printed["next"].values():
-        del action["promotion"]
+        del action["promotion"], action["by_hand"]
     found = states.StatusReader(lambda *_a, **_k: json.dumps(printed), 5)()
     assert (found.unavailable, found.lagging, found.regraded_by) == ("", "", {})
     assert found.soak_causes == frozenset()
-    assert not any(a.promotion for a in found.next_actions.values())
+    assert not any(a.promotion or a.by_hand for a in found.next_actions.values())
     assert [r.merged_at for r in found.ended] == [None]
 
 

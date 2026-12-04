@@ -25,6 +25,7 @@ from _jinja_env import render_expr
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
 from renderer.renderer_lib.context import load_stubs
+from lib.tag_kinds import VERIFY
 
 JELLYFIN = K8S_ROLES / "jellyfin"
 CAP_SCRIPT = JELLYFIN / "files" / "jellyfin_snapshot_cap.py"
@@ -120,7 +121,9 @@ def test_the_cap_job_actually_applies_the_cap(tmp_path):
         defaults["jellyfin_k8s_snapshot_max_size"],
         jellyfin_k8s_size=defaults["jellyfin_k8s_size"],
     )
-    job = cluster.render_tag("jellyfin", load_stubs(stubs_file)).verify["cap.yaml"]
+    job = cluster.render_tag("jellyfin", load_stubs(stubs_file)).kinds[VERIFY][
+        "cap.yaml"
+    ]
     assert re.search(rf"name: CAP_MAX_SIZE\s+value: ['\"]?{cap}['\"]?\s", job), (
         "the rendered cap Job no longer carries jellyfin_k8s_snapshot_max_size — the cap is "
         "declared in defaults and applied to nothing, so the live volume stays uncapped"

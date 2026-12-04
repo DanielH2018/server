@@ -274,7 +274,7 @@ def test_an_opt_in_naming_no_rendered_cronjob_fails_the_render(tmp_path):
         tmp_path, defaults="\nflux_cronjob_gates:\n  nightly:\n    kind: verify\n"
     )
     tag = RenderedTag(
-        TAG, {"cronjob.yaml": "kind: CronJob\nmetadata:\n  name: other\n"}, {}
+        TAG, {"cronjob.yaml": "kind: CronJob\nmetadata:\n  name: other\n"}
     )
     with pytest.raises(RenderError, match=r"names \['nightly'\]"):
         attach_gates([tag], [TAG], roles)
@@ -288,13 +288,13 @@ DOLLAR_CRONJOB = (
 
 
 def test_a_gate_copying_a_dollar_from_a_substituting_directory_is_refused():
-    tag = RenderedTag("sync", {"cronjob.yaml": DOLLAR_CRONJOB}, {})
+    tag = RenderedTag("sync", {"cronjob.yaml": DOLLAR_CRONJOB})
     with pytest.raises(RenderError, match="escaped text"):
         gate_files(tag, {"sync": {"kind": "verify"}}, substitutes=True)
 
 
 def test_a_gate_copying_a_dollar_from_a_plain_directory_keeps_it():
-    tag = RenderedTag("sync", {"cronjob.yaml": DOLLAR_CRONJOB}, {})
+    tag = RenderedTag("sync", {"cronjob.yaml": DOLLAR_CRONJOB})
     files = gate_files(tag, {"sync": {"kind": "verify"}}, substitutes=False)
     assert "$$HOME" in files["sync-deploy-gate.yaml"]
 

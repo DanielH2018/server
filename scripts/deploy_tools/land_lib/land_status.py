@@ -588,11 +588,14 @@ class NextAction:
         promotion: Whether the action waits only on master CI or DEPLOY_HOLD to clear, so
             that a later promotion of a green commit pushed after the landing's merge
             (`Record.merged_at`) deploys its merge commit.
+        by_hand: Whether the action is a step the operator does by hand, which no read can
+            see done, so the deploy UI lets the operator dismiss the row once it is.
     """
 
     label: str
     finished: bool
     promotion: bool
+    by_hand: bool
 
 
 @dataclass(frozen=True)
@@ -649,7 +652,12 @@ def read(lock_dir: Path, hostname: str, now: float) -> Status:
         stages=stages(),
         verdicts={v: Hint(*hint) for v, hint in HINTS.items()},
         next={
-            n: NextAction(text, n is Next.DONE, n is Next.WAIT_LANDING_CLEAR)
+            n: NextAction(
+                text,
+                n is Next.DONE,
+                n is Next.WAIT_LANDING_CLEAR,
+                n is Next.APPLY_BY_HAND,
+            )
             for n, text in NEXT_LABELS.items()
         },
         promotion_causes=tuple(sorted(PROMOTION_CAUSES)),

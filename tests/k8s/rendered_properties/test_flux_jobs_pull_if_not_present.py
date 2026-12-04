@@ -16,6 +16,7 @@ from _helpers import K8S_ROLES
 from _image_property_rows import IMAGE_PROPERTIES
 from _property_table import check
 from lib import yaml_fast
+from lib.tag_kinds import PRECHECK, VERIFY
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
 from renderer.renderer_lib.context import load_stubs
@@ -45,7 +46,10 @@ def flux_job_docs(tmp_path_factory) -> list[tuple[str, str, dict]]:
     docs = []
     for role in roles:
         rendered = cluster.render_tag(role, stubs)
-        for name, text in {**rendered.verify, **rendered.precheck}.items():
+        for name, text in {
+            **rendered.kinds.get(VERIFY, {}),
+            **rendered.kinds.get(PRECHECK, {}),
+        }.items():
             if name == "kustomization.yaml":
                 continue
             for doc in yaml_fast.safe_load_all(text):

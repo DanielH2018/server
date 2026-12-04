@@ -26,7 +26,7 @@ from lib.k8s_roles import K8S_ROLES, RoleDefaults, role_defaults
 from renderer import homelab_render
 from renderer.renderer_lib.bundle import CLUSTER_VARS_FILE, KUSTOMIZATION
 from lib.k8s_roles import k8s_tags
-from renderer.renderer_lib.ordering import split_kind
+from lib.tag_kinds import split_kind
 
 DOTENV = "peanut_password=ENC[AES256_GCM,data:eA==,iv:aQ==,tag:dA==,type:str]\n"
 CRD = (

@@ -20,8 +20,8 @@ from renderer.renderer_lib.bundle import (
     bundle_files,
     digests,
 )
+from lib.tag_kinds import TAG_KINDS
 from renderer.renderer_lib.ordering import (
-    TAG_KIND_SUFFIXES,
     Ordering,
     dependency_cycle,
     kustomization_edges,
@@ -250,7 +250,7 @@ def test_a_tags_kinds_follow_it_in_its_file_in_suffix_order():
 
 
 POLICY_TAGS = ["bento-pdf", "flux", "pihole"]
-PIHOLE_KINDS = [f"pihole{suffix}" for suffix in TAG_KIND_SUFFIXES]
+PIHOLE_KINDS = [kind.name("pihole") for kind in TAG_KINDS]
 # The Kustomizations of `_policy_bundle` that take the default deletion policy.
 SWITCHED = ["bento-pdf", "pihole", "pihole-snapshot", "pihole-prepull"]
 
@@ -262,7 +262,7 @@ def _policy_bundle() -> dict[str, str]:
         for name in (
             "flux",
             "flux-deferred",
-            *(f"pihole{suffix}" for suffix in TAG_KIND_SUFFIXES),
+            *PIHOLE_KINDS,
         )
     }
     return bundle_files(directories, {}, POLICY_TAGS, TIMEOUT, DOTENV)

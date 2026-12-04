@@ -211,8 +211,8 @@ def scan(
     return judge(torrents, queue_ids(page), now)
 
 
-def remove(request: Request, lidarr: tuple[str, str], record: DeadRecord) -> None:
-    """Removes `record` from Lidarr and qBittorrent, blocklists it, and lets Lidarr search again."""
+def remove(request: Request, lidarr: tuple[str, str], queue_id: int) -> None:
+    """Removes a queue record from Lidarr and qBittorrent, blocklists it, and searches again."""
     lidarr_url, lidarr_key = lidarr
     query = urllib.parse.urlencode(
         {"removeFromClient": "true", "blocklist": "true", "skipRedownload": "false"}
@@ -221,5 +221,5 @@ def remove(request: Request, lidarr: tuple[str, str], record: DeadRecord) -> Non
         "%s/api/v1/queue/bulk?%s" % (lidarr_url, query),
         method="DELETE",
         headers={"X-Api-Key": lidarr_key},
-        data={"ids": [record.queue_id]},
+        data={"ids": [queue_id]},
     )
