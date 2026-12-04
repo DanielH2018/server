@@ -19,7 +19,6 @@ from dev.fanout_lib.brief import (
     fence_for,
 )
 from dev.fanout_lib.review.review_land import LAND_SH, Landing
-from dev.fanout_lib.review.review_record import Record, is_held
 
 HYGIENE_SKILL = (
     Path.home() / ".claude" / "skills" / "test-scenario-hygiene" / "SKILL.md"
@@ -324,19 +323,6 @@ the quote against `{after}`; a finding without a quote that the file holds there
 as unverified and does not hold the PR.
 
 {issues}
-"""
-
-
-def file_prompt(record: Record) -> str:
-    public = [f for f in record.remaining if not is_held(f)]
-    return f"""The review of {record.pr} is finished. These findings were not resolved. File
-each with `findings.py open --review-leftover`, and add `Filed for later: #N` to the PR body
-with `gh pr edit`.
-Do not merge or land.
-
-{_as_data("The unresolved findings", public)}
-
-End your final message with the PR URL.
 """
 
 
