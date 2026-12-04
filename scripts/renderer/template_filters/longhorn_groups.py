@@ -28,10 +28,10 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from lib.longhorn_lib import longhorn_backups
-from renderer.template_filters.service_tier import tier_entries
+from renderer.template_filters.service_tier import HOME_CRITICAL, tier_entries
 
 # The tier group whose `backup_claims` the daily R2 tier holds: home-edge and home-automation.
-R2_TIER = "home-critical"
+R2_TIER = HOME_CRITICAL
 
 
 _SHARDS = range(longhorn_backups.WEEKLY_SHARDS)
