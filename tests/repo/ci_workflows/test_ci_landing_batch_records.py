@@ -67,6 +67,11 @@ def test_a_batch_step_cannot_turn_its_job_red_or_outlast_it(job, name):
     assert step["timeout-minutes"] < ci_jobs()[job]["timeout-minutes"]
 
 
+def test_a_hung_fetch_ends_inside_the_stacking_step_with_the_scripts_message():
+    step_s = _step("pr_gates", STACK_STEP)["timeout-minutes"] * 60
+    assert tested_tree._FETCH_TIMEOUT_S + tested_tree._TIMEOUT_S < step_s
+
+
 def test_the_stacking_step_gets_the_runs_base_and_tree_and_the_body_as_data(tmp_path):
     jobs = ci_jobs()
     stack = _step("pr_gates", STACK_STEP)

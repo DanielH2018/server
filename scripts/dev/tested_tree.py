@@ -95,7 +95,7 @@ MAX_MEMBERS = 6
 
 _OBJECT_ID = re.compile(r"[0-9a-f]{40}([0-9a-f]{24})?")
 _TIMEOUT_S = 20
-_FETCH_TIMEOUT_S = 120
+_FETCH_TIMEOUT_S = 30
 
 Get = Callable[[str], JsonValue]
 
