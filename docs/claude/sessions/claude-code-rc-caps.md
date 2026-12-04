@@ -429,8 +429,9 @@ They predate the cap.
 The k3s-server component sets `CATTLE_ELECTION_LEASE_DURATION`,
 `CATTLE_ELECTION_RENEW_DEADLINE` and `CATTLE_ELECTION_RETRY_PERIOD` in `50-homelab.conf`, from
 the same `k3s_leader_*` values as the components' flags. Wrangler v3.7.0, which k3s
-v1.37.2+k3s1 vendors, reads them at start. That narrows the exits without stopping them: the
-23:36 exit lost a 45 s lease. What bounds the fleet so that k3s keeps its file pages is the
+v1.37.2+k3s1 vendors, reads them at start. That gives the supervisor the components' margin.
+No measurement shows it would have saved the four supervisor exits. The same margin did not save
+kube-controller-manager at 23:36, which lost a 45 s lease. What bounds the fleet so that k3s keeps its file pages is the
 operator's decision ([#11411](https://github.com/DanielH2018/server/issues/11411)).
 
 To check the supervisor's timings after the next restart window, read the unit's environment:

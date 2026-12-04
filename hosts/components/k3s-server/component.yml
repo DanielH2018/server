@@ -66,8 +66,11 @@ defaults:
   # leases through the CATTLE_ELECTION_* environment in 50-homelab.conf. The elector that
   # misses its renew deadline exits, and k3s exits 1 with it: a component logs an E-level
   # `leaderelection lost`, the supervisor a fatal `leaderelection lost for k3s-etcd`. The renew
-  # deadline sits above the longest stall measured before such an exit (42 s); the upstream
-  # defaults are 10 s for a component and 30 s for the supervisor. A crash leaves the lease
+  # deadline sits above the longest gap in k3s's log before such an exit (42 s); the upstream
+  # defaults are 10 s for a component and 30 s for the supervisor. That is a floor, not a
+  # guarantee: a 45 s lease has been lost with no log gap over 25 s, because renew
+  # calls time out while etcd is slow. A deadline does not keep k3s up under memory pressure,
+  # and no measurement shows a longer one would. A crash leaves the lease
   # held, so the restarted elector waits up to the lease duration before it leads again. Each
   # elector refuses to start unless lease > renew > 1.2 x retry. Go duration strings.
   k3s_leader_lease_duration: 60s

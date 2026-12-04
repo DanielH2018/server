@@ -75,7 +75,7 @@ LEADER_ELECTING_COMPONENTS = (
     "kube-cloud-controller-manager-arg",
 )
 # Seconds: the longest gap in /var/log/k3s.log measured before a `leaderelection lost` exit.
-LONGEST_MEASURED_STALL_S = 42
+LONGEST_LOG_GAP_S = 42
 
 
 def cli_flags(argv: list[str]) -> list[tuple[str, str]]:
@@ -231,10 +231,10 @@ def electors(config: dict, drop_in: str) -> dict[str, dict[str, str]]:
 
 
 def leader_election_problems(timings: dict[str, dict[str, str]]) -> list[str]:
-    """Each leader elector must outlast a stalled control plane, or k3s exits 1.
+    """Each leader elector must start, and renew past the longest measured log gap.
 
-    An elector refuses to start unless lease > renew > 1.2 x retry, and a stall longer
-    than the renew deadline costs it the lease.
+    An elector refuses to start unless lease > renew > 1.2 x retry. A renew deadline above
+    the log gap is a floor: a 45 s lease has been lost with no gap over 25 s.
     """
     problems = []
     for elector, values in timings.items():
@@ -249,14 +249,14 @@ def leader_election_problems(timings: dict[str, dict[str, str]]) -> list[str]:
             problems.append(
                 f"{elector}: lease {lease}s > renew {renew}s > 1.2 x retry {retry}s fails"
             )
-        if renew <= LONGEST_MEASURED_STALL_S:
+        if renew <= LONGEST_LOG_GAP_S:
             problems.append(
-                f"{elector}: renew deadline {renew}s does not outlast a {LONGEST_MEASURED_STALL_S}s stall"
+                f"{elector}: renew deadline {renew}s is not above the {LONGEST_LOG_GAP_S}s log gap"
             )
     return problems
 
 
-def test_every_leader_elector_outlasts_the_measured_stall():
+def test_every_renew_deadline_exceeds_the_longest_log_gap():
     timings = electors(rendered_config(), rendered_file(DROP_IN))
     assert leader_election_problems(timings) == []
 
