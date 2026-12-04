@@ -38,7 +38,7 @@ esac
 # the Pi) ships it.
 # shellcheck source=/dev/null
 source "${HOMELAB_LIB_DIR:-/usr/lib/homelab}/homelab-check-lib.sh" || {
-  logger -t systemd-units "homelab-check-lib.sh missing — install the host package"
+  echo "homelab-check-lib.sh missing — install the host package" >&2
   exit 1
 }
 
@@ -49,7 +49,7 @@ DEADLINE_S=900
 if ! FAILED=$(systemctl --system list-units --state=failed --no-legend --plain 2>&1); then
   echo "systemctl list-units failed: ${FAILED}"
   write_check_textfile systemd-units 0 "$(date +%s)" "$DEADLINE_S" \
-    || logger -t systemd-units "textfile write failed"
+    || echo "textfile write failed" >&2
   exit 1
 fi
 UNITS=$(awk 'NF { print $1 }' <<<"$FAILED")
@@ -114,7 +114,7 @@ if ! {
     { ((${#STATE[@]} == 0)) || printf '%s\n' "${STATE[@]}"; } >"$tmp" &&
     mv "$tmp" "$STATE_FILE"
 }; then
-  logger -t systemd-units "cannot write ${STATE_FILE}"
+  echo "cannot write ${STATE_FILE}" >&2
 fi
 
 # A failed unit is the verdict, not this unit's failure: exiting 1 would list the checker beside it.
@@ -123,6 +123,6 @@ write_check_textfile systemd-units "$SUCCESS" "$(date +%s)" "$DEADLINE_S" \
   "# TYPE homelab_systemd_failed_units gauge" \
   "homelab_systemd_failed_units{check=\"systemd-units\"} $COUNT" \
   "${PER_UNIT[@]}" || {
-  logger -t systemd-units "textfile write failed"
+  echo "textfile write failed" >&2
   exit 1
 }

@@ -40,9 +40,9 @@ Usage:
     uv run python scripts/deploy_tools/runbook_gates.py longhorn-dr
 """
 
-import json
 import sys
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from typing import TextIO
 
 
@@ -52,11 +52,10 @@ from deploy_tools.runbook_gates_lib.gate_runner import (
     TARGETS_ARGS,
     VOLUMES_ARGS,
     Gate,
-    cluster_doc,
-    items,
-    name_of,
+    cluster_items,
     unreachable_targets,
 )
+from lib.k8s_objects import BackupTarget, K8sObject, LonghornVolume
 from lib.kubectl import DEFAULT_TOOLS, Tools
 
 # The backup target names, shared with the backup-health cron; it imports host_lib.
@@ -64,7 +63,6 @@ from lib import host_modules
 
 from lib.longhorn_lib import longhorn_backups
 
-CLUSTER = "prod"
 RUNBOOK = "docs/recovery/longhorn-disaster-recovery.md"
 
 # Both targets must hold what they hold for a full recovery; the upgrade runbook needs only B2.
@@ -83,17 +81,41 @@ BACKUP_VOLUMES_ARGS = (
 # ── the gates, as pure verdicts over what the cluster answered ──────────────────────────────
 
 
-def _target_of(backup_volume: dict) -> str:
-    return str((backup_volume.get("spec") or {}).get("backupTargetName") or "")
+@dataclass(frozen=True)
+class BackupVolume:
+    """One `backupvolumes.longhorn.io` object.
+
+    Attributes:
+        name: `.metadata.name`.
+        target: `.spec.backupTargetName`, the backup target that holds it.
+        volume: `.spec.volumeName`, the volume its backups were taken of.
+        pvc: `(namespace, pvcName)` from the `KubernetesStatus` label Longhorn writes, or None
+            when it names no PVC. A volume never bound to a PVC has no name to collide with.
+    """
+
+    name: str
+    target: str
+    volume: str
+    pvc: tuple[str, str] | None
+
+    @classmethod
+    def from_item(cls, item: Mapping) -> BackupVolume:
+        """One entry of `kubectl get backupvolumes.longhorn.io -o json`'s `.items`."""
+        obj = K8sObject.from_item(item)
+        namespace, claim = longhorn_backups.recorded_pvc(obj.status.get("labels") or {})
+        return cls(
+            name=obj.name,
+            target=str(obj.spec.get("backupTargetName") or ""),
+            volume=str(obj.spec.get("volumeName") or ""),
+            pvc=(namespace, claim) if namespace and claim else None,
+        )
 
 
 def unsynced_targets(
-    backup_volumes_doc: dict | None, required: Iterable[str] = REQUIRED_TARGETS
+    backup_volumes: Sequence[BackupVolume], required: Iterable[str] = REQUIRED_TARGETS
 ) -> list[str]:
     """Required targets with no `BackupVolume` — the sync has not happened for them."""
-    if backup_volumes_doc is None:
-        return ["<could not list backupvolumes.longhorn.io>"]
-    synced = {_target_of(item) for item in items(backup_volumes_doc)}
+    synced = {backup_volume.target for backup_volume in backup_volumes}
     return [
         f"{name} (no BackupVolume yet — force Backup → Sync in the Longhorn UI)"
         for name in required
@@ -101,29 +123,8 @@ def unsynced_targets(
     ]
 
 
-def pvc_of_backup(backup_volume: dict) -> tuple[str, str] | None:
-    """`(namespace, pvcName)` from the `KubernetesStatus` label Longhorn writes, or None.
-
-    The label is a JSON document in a string. A backup volume without one (a volume that was
-    never bound to a PVC) has no name to collide with.
-    """
-    raw = ((backup_volume.get("status") or {}).get("labels") or {}).get(
-        "KubernetesStatus"
-    )
-    if not raw:
-        return None
-    try:
-        k8s = json.loads(raw)
-    except TypeError, ValueError:
-        return None
-    namespace, pvc = k8s.get("namespace"), k8s.get("pvcName")
-    if not namespace or not pvc:
-        return None
-    return str(namespace), str(pvc)
-
-
 def provisioned_empty(
-    backup_volumes_doc: dict | None, volumes_doc: dict | None
+    backup_volumes: Sequence[BackupVolume], volumes: Sequence[LonghornVolume]
 ) -> list[str]:
     """Live volumes bound to a backed-up PVC's name that were not created from a backup.
 
@@ -131,26 +132,17 @@ def provisioned_empty(
     an etcd restore (or a cluster that never lost it) brings back. It is reported with that
     cause, since "a deploy ran first" would send the operator after the wrong fault.
     """
-    if backup_volumes_doc is None:
-        return ["<could not list backupvolumes.longhorn.io>"]
-    if volumes_doc is None:
-        return ["<could not list volumes.longhorn.io>"]
-    backed_up: dict[tuple[str, str], tuple[str, str]] = {}
-    for item in items(backup_volumes_doc):
-        pvc = pvc_of_backup(item)
-        if pvc is not None:
-            original = str((item.get("spec") or {}).get("volumeName") or "")
-            backed_up.setdefault(pvc, (name_of(item), original))
+    backed_up: dict[tuple[str, str], BackupVolume] = {}
+    for backup_volume in backup_volumes:
+        if backup_volume.pvc is not None:
+            backed_up.setdefault(backup_volume.pvc, backup_volume)
     found = []
-    for item in items(volumes_doc):
-        k8s = (item.get("status") or {}).get("kubernetesStatus") or {}
-        pvc = (str(k8s.get("namespace") or ""), str(k8s.get("pvcName") or ""))
-        if pvc not in backed_up:
+    for volume in volumes:
+        pvc = volume.pvc
+        if pvc not in backed_up or volume.from_backup:
             continue
-        if (item.get("spec") or {}).get("fromBackup"):
-            continue
-        backup_volume, original = backed_up[pvc]
-        if original and name_of(item) == original:
+        backup_volume, original = backed_up[pvc].name, backed_up[pvc].volume
+        if original and volume.name == original:
             found.append(
                 f"{pvc[0]}/{pvc[1]} is bound to its original volume {original}, "
                 f"never lost or brought back as an object by an etcd restore — a healthy one "
@@ -158,7 +150,7 @@ def provisioned_empty(
             )
             continue
         found.append(
-            f"{pvc[0]}/{pvc[1]} is bound to {name_of(item)}, provisioned empty — "
+            f"{pvc[0]}/{pvc[1]} is bound to {volume.name}, provisioned empty — "
             f"a deploy ran before the restore (backup volume {backup_volume})"
         )
     return found
@@ -167,22 +159,22 @@ def provisioned_empty(
 # ── the runner ──────────────────────────────────────────────────────────────────────────────
 
 
-def _doc(tools: Tools, args: tuple[str, ...]) -> dict:
-    return cluster_doc(CLUSTER, tools, args)
+def _backup_volumes(tools: Tools) -> list[BackupVolume]:
+    return cluster_items(tools, BACKUP_VOLUMES_ARGS, BackupVolume.from_item)
 
 
 def _gate_targets(tools: Tools) -> list[str]:
-    return unreachable_targets(_doc(tools, TARGETS_ARGS), REQUIRED_TARGETS)
+    targets = cluster_items(tools, TARGETS_ARGS, BackupTarget.from_item)
+    return unreachable_targets(targets, REQUIRED_TARGETS)
 
 
 def _gate_synced(tools: Tools) -> list[str]:
-    return unsynced_targets(_doc(tools, BACKUP_VOLUMES_ARGS))
+    return unsynced_targets(_backup_volumes(tools))
 
 
 def _gate_not_provisioned(tools: Tools) -> list[str]:
-    return provisioned_empty(
-        _doc(tools, BACKUP_VOLUMES_ARGS), _doc(tools, VOLUMES_ARGS)
-    )
+    volumes = cluster_items(tools, VOLUMES_ARGS, LonghornVolume.from_item)
+    return provisioned_empty(_backup_volumes(tools), volumes)
 
 
 # Order is the runbook's, and the exit code is the position. Append; never reorder.

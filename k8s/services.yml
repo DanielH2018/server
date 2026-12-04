@@ -136,7 +136,7 @@ containers_list:
       - lidarr
       - qbittorrent-reach-probe
       - qbittorrent-prefs-check
-      - lidarr-stall-sweep
+      - autofix-bridge
       - qui
     homepage_widget: true
   - name: radarr
@@ -493,7 +493,7 @@ containers_list:
       - prowlarr
       - slskd
       - lidarr-verify
-      - lidarr-stall-sweep
+      - autofix-bridge
     homepage_widget: true
   - name: slskd
     depends_on: [media-volume]
@@ -563,12 +563,6 @@ containers_list:
     hostname: "qui"
     port: 7476
     auth_tier: one_factor
-  - name: gluetun-test
-    hostname: "gluetun-test"
-    port: 8080
-    auth_exempt: "throwaway LAN-only test pod serving a static marker page for #10112"
-    public_route: false
-    probe: false
   - name: maintainerr
     weekly_backup_claims: {maintainerr-data: 1}  # Mon
     # Orders the first apply only; Maintainerr reads all four from its database, not at boot.
@@ -578,4 +572,6 @@ containers_list:
     # DECIDED: two_factor, because the UI sets a collection to delete media through Sonarr and
     # Radarr, so a stolen password alone could empty the library.
     auth_tier: two_factor
+  - name: zot-pilot
+    port: 5010
   - name: netpol-baseline

@@ -1,21 +1,22 @@
-"""The artifacts peer sync writes stderr once per outage and logs its verdict every run.
+"""The artifacts peer sync logs its outage line once per outage and its verdict every run.
 
 `sync-artifacts` runs every 5 minutes on daniel-box and pulls daniel-server's artifact tree.
-Its unit sends the job's stderr to the journal, so a line on every failure would duplicate the
-per-run journal line rather than mark the outage. Two
+Its unit sends the job's stderr to the journal under the `sync-artifacts` tag. Two
 failure shapes matter. One is the peer being unreachable, which is ordinary — daniel-server is
 not always on. The other is `bind [127.0.0.1]:8182: Address already in use`, a LocalForward
 this host's ssh config attaches to that peer, which `ClearAllForwardings=yes` drops because
 rsync's transport needs no forward.
 
-The script is run for real here, with `rsync` and `logger` stubbed as exported bash functions —
-bash resolves a function name before it searches PATH. What the runs prove is the streak: every
-failure reaches the journal, and only the run that REACHES the threshold writes to stderr, so a
-peer that stays down writes that line once rather than every 5 minutes.
+The script is run for real here, with `rsync` stubbed as an exported bash function — bash
+resolves a function name before it searches PATH. What the runs prove is the streak: every
+failed run logs `failed (consecutive run N)`, and only the run that REACHES the threshold logs
+the `sync-artifacts: <peer> has failed N consecutive runs` outage line, so a peer that stays
+down logs that line once rather than every 5 minutes. A recovery logs `recovered after N failed
+run(s)`, and a healthy run logs only its status line.
 
-Every run also logs a `status=<up|down>` line under the `sync-artifacts` tag, which the logger
-stub records with the rest of the journal. The script pushes nothing to Kuma (M6 batch B6a's
-Cutover-2); `hosts/lib/tests/host_baselines/test_claude_artifacts_node_timers.py` holds that.
+Every run also logs a `status=<up|down>` line, and the runner collects each run's stderr as the
+journal. The script pushes nothing to Kuma (M6 batch B6a's Cutover-2);
+`hosts/lib/tests/host_baselines/test_claude_artifacts_node_timers.py` holds that.
 """
 
 import os
@@ -51,7 +52,6 @@ RSYNC_STUB = (
     'case "$(cat "$SYNC_ARTIFACTS_STUB")" in fail) return 1 ;; '
     'push-fail) [[ "$*" == *"$SYNC_ARTIFACTS_STARS"* ]] && return 1 ;; esac; return 0'
 )
-LOGGER_STUB = 'printf "%s\\n" "$*" >>"$SYNC_ARTIFACTS_JOURNAL"'
 
 
 @dataclass
@@ -109,63 +109,63 @@ def _runner(tmp_path: Path) -> _Runner:
 
     def run(outcome: str, **extra_env: str) -> subprocess.CompletedProcess:
         stub.write_text(outcome)
-        return launch(
+        proc = launch(
             ["bash", str(script)],
             env={
                 "PATH": os.environ["PATH"],
                 "SYNC_ARTIFACTS_STATE_DIR": str(tmp_path),
                 "SYNC_ARTIFACTS_STUB": str(stub),
-                "SYNC_ARTIFACTS_JOURNAL": str(journal),
                 "SYNC_ARTIFACTS_CHECK_LIB": str(CHECK_LIB),
                 "TEXTFILE_DIR": str(textfile),
                 "SYNC_ARTIFACTS_CALLS": str(calls),
                 "SYNC_ARTIFACTS_STARS": str(stars),
                 "BASH_FUNC_rsync%%": f"() {{ {RSYNC_STUB}; }}",
-                "BASH_FUNC_logger%%": f"() {{ {LOGGER_STUB}; }}",
                 **extra_env,
             },
         )
+        with journal.open("a") as lines:
+            lines.write(proc.stderr)
+        return proc
 
     return _Runner(run, journal, calls, stars, textfile / "sync-artifacts.prom")
 
 
-def test_a_sustained_outage_writes_stderr_on_the_threshold_run_alone(tmp_path):
+def test_a_sustained_outage_logs_the_outage_line_on_the_threshold_run_alone(tmp_path):
     run = _runner(tmp_path)
     runs = [run("fail") for _ in range(THRESHOLD + 3)]
-    alerted = [bool(proc.stderr) for proc in runs]
-    assert alerted.count(True) == 1, alerted
-    assert alerted.index(True) == THRESHOLD - 1, alerted
-    stderr = runs[THRESHOLD - 1].stderr
-    assert PEER in stderr and str(THRESHOLD) in stderr, stderr
-    # Every run still reached the journal, which is where an outage is actually readable.
+    outage = [f"sync-artifacts: {PEER} has failed" in proc.stderr for proc in runs]
+    assert outage.count(True) == 1, outage
+    assert outage.index(True) == THRESHOLD - 1, outage
+    assert f"has failed {THRESHOLD} consecutive runs" in runs[THRESHOLD - 1].stderr
+    # Every run still logs its own failure, which is where an outage is actually readable.
     assert run.journal.read_text().count("failed (consecutive run") == THRESHOLD + 3
 
 
 def test_a_recovery_resets_the_streak(tmp_path):
     """Without the reset, one long outage would leave the counter past the threshold forever.
 
-    A later outage would then never write the line — the counter would step straight past the `-eq` test
-    that arms the alert.
+    A later outage would then never log the outage line — the counter would step straight past
+    the `-eq` test that logs it.
     """
     run = _runner(tmp_path)
     for _ in range(THRESHOLD):
         run("fail")
-    assert not run("ok").stderr
-    assert "recovered after %d failed run(s)" % THRESHOLD in run.journal.read_text()
+    recovery = run("ok").stderr
+    assert "recovered after %d failed run(s)" % THRESHOLD in recovery
+    assert "has failed" not in recovery
 
-    alerted = [bool(run("fail").stderr) for _ in range(THRESHOLD)]
-    assert alerted.count(True) == 1, alerted
-    assert alerted.index(True) == THRESHOLD - 1, alerted
+    outage = [f"has failed {THRESHOLD}" in run("fail").stderr for _ in range(THRESHOLD)]
+    assert outage.count(True) == 1, outage
+    assert outage.index(True) == THRESHOLD - 1, outage
 
 
-def test_a_successful_run_is_silent_on_both_streams(tmp_path):
+def test_a_healthy_run_logs_only_its_status_line(tmp_path):
     run = _runner(tmp_path)
     proc = run("ok")
     assert proc.returncode == 0
-    assert not proc.stdout and not proc.stderr, proc
-    # The verdict line is the only journal line a healthy run leaves.
+    assert not proc.stdout, proc
+    assert proc.stderr.splitlines() == [f"status=up {PEER} synced"], proc
     assert run.verdict_lines() == [f"up {PEER} synced"]
-    assert len(run.journal.read_text().splitlines()) == 1
 
 
 def test_a_healthy_run_logs_up(tmp_path):
@@ -183,7 +183,7 @@ def test_the_verdict_stays_up_below_the_threshold_and_names_the_streak(tmp_path)
 
 
 def test_the_verdict_goes_down_at_the_threshold_and_stays_down_past_it(tmp_path):
-    """Past the threshold matters: the stderr line's `-eq` test would turn the verdict up again."""
+    """Past the threshold matters: the outage line's `-eq` test would turn the verdict up again."""
     # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`sync-artifacts`, a mirror of another host's tree)
     run = _runner(tmp_path)
     for _ in range(THRESHOLD + 3):
@@ -335,7 +335,6 @@ def test_a_sync_leaves_the_peer_directory_at_the_packaged_mode(tmp_path):
             "SYNC_ARTIFACTS_SSH": PEER_SSH,
             "SYNC_ARTIFACTS_REAL_RSYNC": real_rsync,
             "BASH_FUNC_rsync%%": f"() {{ {LOCAL_RSYNC_STUB}; }}",
-            "BASH_FUNC_logger%%": "() { :; }",
         },
     )
     assert proc.returncode == 0, proc

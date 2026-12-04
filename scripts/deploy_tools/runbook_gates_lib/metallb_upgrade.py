@@ -29,14 +29,14 @@ from typing import TextIO
 
 
 from deploy_tools.runbook_gates_lib import gate_runner
-from deploy_tools.runbook_gates_lib.gate_runner import Gate, cluster_doc
+from deploy_tools.runbook_gates_lib.gate_runner import Gate, cluster_items
 from deploy_tools.runbook_gates_lib.k3s_upgrade import (
-    CLUSTER,
     LIVE_HOLD,
     NODES_ARGS,
     deploy_hold,
     nodes_not_ready,
 )
+from lib.k8s_objects import K8sObject
 from lib.kubectl import DEFAULT_TOOLS, Tools
 
 # No MetalLB runbook exists; the plan section that defines these gates is the one to read.
@@ -48,7 +48,7 @@ def _gate_hold(_tools: Tools, read_hold: Callable[[], str | None]) -> list[str]:
 
 
 def _gate_nodes(tools: Tools, _read_hold: Callable[[], str | None]) -> list[str]:
-    return nodes_not_ready(cluster_doc(CLUSTER, tools, NODES_ARGS))
+    return nodes_not_ready(cluster_items(tools, NODES_ARGS, K8sObject.from_item))
 
 
 # Order is the gate number. Append; never reorder.

@@ -15,8 +15,13 @@ import pytest
 from deploy_tools import land  # loads the landing's modules, which gate_hits reads
 from _land_fakes import PRIMARY, Fakes, build_classifier, build_tools
 from deploy_tools.land_lib import merge, policy
-from deploy_tools.land_lib.options import PRIMARY_ENV, REQUIRE_BRANCH_PREFIX_ENV
-from deploy_tools.land_lib.outcome import Outcome
+from deploy_tools.land_lib.options import (
+    APPROVAL_PATHS_ENV,
+    APPROVER_ENV,
+    PRIMARY_ENV,
+    REQUIRE_BRANCH_PREFIX_ENV,
+)
+from deploy_tools.land_lib.outcome import Outcome, VerdictFile
 from deploy_tools.land_lib.pr_json import parse_file
 
 HEAD = "c" * 40
@@ -217,7 +222,8 @@ def test_the_verdict_file_holds_one_line_naming_the_refusal(
         _fakes(branch={"headRefName": "worktree-fix-3612"}),
     )
     assert rc == 1
-    (line,) = verdict.read_text().splitlines()
+    line = VerdictFile.parse(verdict.read_text()).line
+    assert "\n" not in line
     assert line.startswith("VERDICT: refused (PR #999 — refused by the landing policy:")
 
 
@@ -241,8 +247,7 @@ def test_the_verdict_file_reads_pending_until_the_landing_ends(monkeypatch, tmp_
         classifier=build_classifier(fakes, calls),
     )
     assert seen and set(seen) == {"PENDING\n"}
-    (line,) = verdict.read_text().splitlines()
-    assert line.startswith("VERDICT: ")
+    assert VerdictFile.parse(verdict.read_text()).line.startswith("VERDICT: ")
 
 
 APPROVER = "operator-login"
@@ -296,6 +301,19 @@ def test_an_unapproved_approval_path_is_recorded_as_needs_approval(landing, tmp_
     with pytest.raises(Outcome):
         merge.arm_merge(ln)
     assert ln.ledger.cause == "needs-approval"
+
+
+def test_the_verdict_file_carries_the_landings_cause(land_run, monkeypatch, tmp_path):
+    """The lander unit's caller records this cause in its own verdict log."""
+    monkeypatch.setenv(REQUIRE_BRANCH_PREFIX_ENV, PREFIX)
+    monkeypatch.setenv(APPROVAL_PATHS_ENV, _approval_paths(tmp_path))
+    monkeypatch.setenv(APPROVER_ENV, APPROVER)
+    verdict = tmp_path / "999.verdict"
+    land_run(
+        ["--arm-merge", "--await-merge", "--verdict-file", str(verdict)],
+        _fakes(pr_files=_CHANGES_AN_APPROVAL_PATH, pr_reviews=[]),
+    )
+    assert VerdictFile.parse(verdict.read_text()).cause == "needs-approval"
 
 
 def test_the_approvers_approval_of_the_head_lifts_the_refusal(landing, tmp_path):

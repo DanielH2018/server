@@ -105,10 +105,10 @@ DEADLINE_S=626400
 on_exit() {
   rm -rf "${REPORT_DIR:-}"
   rm -f "${LOG:-}" "${COMBINED:-}" "${TREND_OUT:-}"
-  logger -t eval-run "status=${PUSH_STATUS} ${PUSH_MSG}"
+  echo "status=${PUSH_STATUS} ${PUSH_MSG}" >&2
   # Every exit path reaches this trap, so every run writes the textfile.
   write_check_textfile eval-run "$([ "$PUSH_STATUS" = up ] && echo 1 || echo 0)" "$(date +%s)" "$DEADLINE_S" \
-    || logger -t eval-run "textfile write failed (status=${PUSH_STATUS})"
+    || echo "textfile write failed (status=${PUSH_STATUS})" >&2
 }
 trap on_exit EXIT
 
@@ -118,13 +118,13 @@ trap on_exit EXIT
 # function is undefined.
 # shellcheck source=/dev/null
 source /usr/lib/homelab/homelab-check-lib.sh || {
-  logger -t eval-run "homelab-check-lib.sh missing — reinstall homelab-daniel-box"
+  echo "homelab-check-lib.sh missing — reinstall homelab-daniel-box" >&2
   exit 1
 }
 
-alert() { logger -t eval-run "$1"; PUSH_MSG="$1"; }
+alert() { echo "$1" >&2; PUSH_MSG="$1"; }
 
-# logger takes one line, so flatten and cap -- the full text stays in the file until the run ends.
+# Each line is its own journal entry, so flatten and cap -- the full text stays in the file until the run ends.
 #
 # FILTER BEFORE THE TAIL, for the commit call site. prek runs every hook and keeps going past a
 # failure, printing Passed and Skipped lines after it, and mkdocs-strict is the last hook -- so a
@@ -185,7 +185,7 @@ keep_sweep_output() {
   local dest
   dest="$SWEEP_ARCHIVE/$(date -u +%Y%m%dT%H%M%SZ)"
   if ! mkdir -p "$dest" 2>/dev/null; then
-    logger -t eval-run "could not create ${dest}; this sweep's per-run output is not kept"
+    echo "could not create ${dest}; this sweep's per-run output is not kept" >&2
     return 0
   fi
   # No glob match means every agent died before writing a report; the console log says why.
@@ -194,7 +194,7 @@ keep_sweep_output() {
   # The names are fixed-width UTC stamps, so their sorted order is age order.
   find "$SWEEP_ARCHIVE" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sort \
     | head -n "-$SWEEPS_KEPT" | xargs -r rm -rf --
-  logger -t eval-run "per-run output kept at ${dest}"
+  echo "per-run output kept at ${dest}" >&2
 }
 
 # Copies the tree's evals/history.json outside the tree, for a run that leaves its commit
@@ -361,7 +361,7 @@ PUB_MSG="$("$UV" run --frozen python scripts/deploy_tools/publish_pr.py publish 
   --prefix "$PR_BRANCH_PREFIX" --title "evals: record weekly hermetic eval sweep" \
   --body "$PR_BODY" 2>&1)"
 PUB_RC=$?
-# 2>&1 also captures uv's resolver chatter, and logger takes one line: flatten and cap.
+# 2>&1 also captures uv's resolver chatter, and each line is its own journal entry: flatten and cap.
 # Not bash's `${PUB_MSG: -400}`: a negative offset larger than the string returns the EMPTY string.
 PUB_MSG="$(printf '%s' "$PUB_MSG" | tr '\n' ' ' | tail -c 400)"
 if [ "$PUB_RC" -eq 1 ]; then
@@ -374,7 +374,7 @@ if [ "$PUB_RC" -ne 0 ]; then
   exit 1
 fi
 
-logger -t eval-run "regenerated, committed, $PUB_MSG"
+echo "regenerated, committed, $PUB_MSG" >&2
 if [ "$REGRESSED" -eq 1 ]; then
   PUSH_STATUS=down
   PUSH_MSG="${PUB_MSG%%; landing PR #*}; one or more eval cases REGRESSED — see the PR body"

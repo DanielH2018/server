@@ -1,19 +1,33 @@
-"""Properties of the asks the replay serves for a serial landing, over generated records.
+"""Properties of the asks the replay reads and serves, over generated records.
 
 A serial PR's asks that ended in a yield join the ask after them, because the replay asks
 `schedule` for the yield itself. Whatever the yields, the landing keeps an ask that starts
-where its first one did and ends as its last one did, and every policy replays it.
+where its first one did and ends as its last one did, and every policy replays it. Whatever
+landings run before it, a serial PR merges while no other landing is past its merge.
+A holder that merged its PR keeps the turn in Merged while it merges its batch's members.
+Its hold ends at its own merge, and the time in Merged is kept apart from it, whatever the
+members' merge times.
+A landing's turn wait runs to its first poll after the holder ahead of it gives the turn back,
+whether it took the turn or the `next` grant under a pipelined policy. Under the job cap, no
+landing takes the `next` grant while another workflow's run is young enough to count as a
+peak.
 The property tests run under the profile `tests/hypothesis_profiles.py` loads.
 
 Run: uv run pytest scripts/deploy_tools/tests/land/test_land_replay_properties.py
 """
 
+import math
+from itertools import pairwise
+
 from hypothesis import example, given
 from hypothesis import strategies as st
 
+from deploy_tools.land_lib.core import queue_machine
 from deploy_tools.land_lib.core.queue_state import Kind
-from deploy_tools.land_lib.sim import simulator
+from deploy_tools.land_lib.options import MERGE_POLL_S
+from deploy_tools.land_lib.sim import records, simulator
 from deploy_tools.land_lib.sim.records import Ask, Landing
+from deploy_tools.land_lib.transitions import transition_line
 
 
 @st.composite
@@ -56,3 +70,159 @@ def test_every_policy_replays_a_serial_landing_whatever_its_yields(landing):
     for policy in simulator.POLICIES:
         day = simulator.replay([landing], policy)
         assert len(day.waits) == 1, policy.name
+
+
+@st.composite
+def _serial_among_merges(draw: st.DrawFn) -> list[Landing]:
+    landings = []
+    for at in range(draw(st.integers(1, 4))):
+        asked = float(draw(st.integers(0, 600)))
+        held = float(draw(st.integers(1, 300)))
+        to_verdict = float(draw(st.integers(1, 900)))
+        kind = Kind.SERIAL if at == 0 else draw(st.sampled_from([Kind.K8S, Kind.OTHER]))
+        ask = Ask(asked, 0.0, 0.0, held, merged=True)
+        landings.append(
+            Landing(
+                "daniel-box",
+                str(10050 + at),
+                (ask,),
+                kind=kind,
+                past_merge=(0.0, to_verdict),
+            )
+        )
+    return landings
+
+
+@given(_serial_among_merges())
+def test_a_serial_pr_never_merges_while_another_landing_is_past_its_merge(landings):
+    to_verdict = {la.pr: la.past_merge[1] for la in landings}
+    for policy in simulator.POLICIES:
+        takes = simulator.replay(landings, policy).takes
+        serial = next(t.released for t in takes if t.pr == "10050")
+        spans = [
+            (t.released, t.released + to_verdict[t.pr])
+            for t in takes
+            if t.pr != "10050"
+        ]
+        assert not any(start <= serial < end for start, end in spans), policy.name
+
+
+@st.composite
+def _drafts(draw: st.DrawFn) -> list[Landing]:
+    """Landings that each run a draft in the turn and merge, so a pipelined policy grants `next`."""
+    landings = []
+    for at in range(draw(st.integers(2, 5))):
+        asked = float(draw(st.integers(0, 600)))
+        held = float(draw(st.integers(20, 600)))
+        ask = Ask(
+            asked, 0.0, held=held, draft=True, merged=True, lead=5.0, testing=held - 10
+        )
+        landings.append(Landing("daniel-box", str(10060 + at), (ask,)))
+    return landings
+
+
+@given(_drafts())
+def test_a_landing_waits_until_the_turn_ahead_of_it_is_given_back(landings):
+    asked = {la.pr: la.asks[0].asked for la in landings}
+    for policy in simulator.POLICIES:
+        if policy.pushed:
+            continue
+        day = simulator.replay(landings, policy)
+        waits = dict(zip(asked, day.waits, strict=True))
+        stacked = {pr for t in day.takes for pr in t.stacked}
+        given_back = -math.inf
+        for take in day.takes:
+            if take.pr not in stacked:
+                start = max(take.taken, given_back)
+                polls = math.ceil((start - take.asked) / MERGE_POLL_S)
+                assert waits[take.pr] == polls * MERGE_POLL_S, policy.name
+            given_back = max(given_back, take.released)
+
+
+def _lines(pr: str, steps: list[tuple[str, float]]) -> list[str]:
+    moves = pairwise([("", steps[0][1]), *steps])
+    return [
+        f"{at:.6f} daniel-box landing-annotation[1]: "
+        + transition_line(pr, before, after, at, "", None)
+        for (before, _), (after, at) in moves
+    ]
+
+
+@st.composite
+def _batch(
+    draw: st.DrawFn,
+) -> tuple[list[str], tuple[float, float], list[tuple[float, float]]]:
+    """A holder's and its members' lines, its hold and time in Merged, each member's ask and merge."""
+    taken = float(draw(st.integers(0, 600)))
+    tested = draw(st.booleans())
+    merged = taken + draw(st.integers(10, 900))
+    out = merged + draw(st.integers(1, 900))
+    steps = [("armed", -1.0), ("queued", 0.0), ("holding", taken)]
+    steps += [("testing", taken + 5)] if tested else []
+    steps += [("merging", merged - 5), ("merged", merged), ("resolving", out)]
+    lines = _lines("10001", [*steps, ("verdict", out + 60)])
+    members = []
+    for n in range(draw(st.integers(0, 5))):
+        asked = float(draw(st.integers(1, int(taken) + 1)))
+        at = float(draw(st.integers(int(merged), int(out))))
+        members.append((asked, at))
+        lines += _lines(
+            f"1010{n}", [("armed", asked - 1), ("queued", asked), ("merged", at)]
+        )
+    return lines, (merged - taken, out - merged), members
+
+
+@given(_batch())
+def test_a_holders_time_merging_its_members_is_kept_apart_from_its_hold(batch):
+    lines, (hold, merging), members = batch
+    holder, *stacked = records.landings(lines, -10, 10_000)
+    assert [(a.held, a.merging_members, a.merged) for a in holder.asks] == [
+        (hold, merging, True)
+    ]
+    got = [
+        (a.asked, a.asked + a.queued, a.held, a.merged)
+        for la in stacked
+        for a in la.asks
+    ]
+    assert sorted(got) == sorted((asked, at, None, True) for asked, at in members)
+
+
+_CAPPED = next(p for p in simulator.POLICIES if p.capped)
+# 10001 runs its draft from 5 and merges at 300; the draft 10002 asks behind it at 20.
+_PIPELINE = [
+    Landing(
+        "daniel-box",
+        "10001",
+        (Ask(0.0, 0.0, held=300.0, draft=True, merged=True, lead=5.0, testing=285.0),),
+    ),
+    Landing(
+        "daniel-box",
+        "10002",
+        (Ask(20.0, 0.0, held=300.0, draft=True, merged=True, testing=290.0),),
+    ),
+]
+_ACTIONS = st.lists(
+    st.builds(
+        lambda start, length, ci: simulator.ActionsRun(start, start + length, ci),
+        st.integers(0, 400).map(float),
+        st.integers(1, 600).map(float),
+        st.booleans(),
+    ),
+    max_size=4,
+)
+
+
+@given(_ACTIONS)
+@example([simulator.ActionsRun(200.0, 400.0, ci=False)])
+def test_no_next_grant_falls_in_another_runs_first_fanout(actions):
+    holder, draft = simulator.replay(_PIPELINE, _CAPPED, actions).takes
+    if draft.taken >= holder.released:
+        return
+    young = [
+        run
+        for run in actions
+        if run.started
+        <= draft.taken
+        < min(run.ended, run.started + queue_machine.RUN_FANOUT_S)
+    ]
+    assert not young, draft.taken

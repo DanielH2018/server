@@ -60,7 +60,7 @@ tests:
               summary: 'daniel-server: /boot/efi is 92% full.'
               description: "daniel-server has its /boot/efi filesystem over 90% full. Longhorn stops scheduling replicas on a node at 75%. Read `df -h` on the host."
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#hostdiskfull
-  # HostMemoryHigh. box is 95% used and fires; server at 85% does not.
+  # HostMemoryHigh. box is 95% used, pending before 5m and firing after; server at 85% does not.
   - interval: 1m
     input_series:
       - series: 'node_memory_MemAvailable_bytes{instance="daniel-box", job="node", origin="daniel-box"}'
@@ -73,7 +73,10 @@ tests:
         values: '100x10'
     alert_rule_test:
       - alertname: HostMemoryHigh
-        eval_time: 5m
+        eval_time: 4m
+        exp_alerts: []
+      - alertname: HostMemoryHigh
+        eval_time: 6m
         exp_alerts:
           - exp_labels:
               instance: daniel-box
@@ -84,6 +87,20 @@ tests:
             exp_annotations:
               summary: 'daniel-box: memory is 95% used.'
               description: "daniel-box has less than 10% of its memory available. Per-container OOM kills are ContainerOOMKilled's. Read `free -h` and the top memory cgroups on the host."
+  # HostMemoryHigh. A 2-minute spike to 95% used on box never fires.
+  - interval: 1m
+    input_series:
+      - series: 'node_memory_MemAvailable_bytes{instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '20x3 5x2 20x10'
+      - series: 'node_memory_MemTotal_bytes{instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '100x15'
+    alert_rule_test:
+      - alertname: HostMemoryHigh
+        eval_time: 5m
+        exp_alerts: []
+      - alertname: HostMemoryHigh
+        eval_time: 10m
+        exp_alerts: []
   # HostMemoryAvailableLow. box has 6 GiB available for 15m and fires; server has 9 GiB and does not.
   - interval: 1m
     input_series:
@@ -108,6 +125,28 @@ tests:
               summary: 'daniel-box: 6GiB of memory is available.'
               description: "daniel-box has had under 8 GiB of memory available for 10 minutes. The fleet's anon memory is past what MemoryLow can protect against. Read `free -h` and the top memory cgroups on the host."
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#hostmemoryavailablelow
+  # HostMemoryAvailableLow. box recovers to 10 GiB at 15m after firing, holds for 30m, then resolves.
+  - interval: 1m
+    input_series:
+      - series: 'node_memory_MemAvailable_bytes{instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '6442450944x15 10737418240x45'
+    alert_rule_test:
+      - alertname: HostMemoryAvailableLow
+        eval_time: 40m
+        exp_alerts:
+          - exp_labels:
+              instance: daniel-box
+              job: node
+              origin: daniel-box
+              service: daniel-box
+              severity: warning
+            exp_annotations:
+              summary: 'daniel-box: 6GiB of memory is available.'
+              description: "daniel-box has had under 8 GiB of memory available for 10 minutes. The fleet's anon memory is past what MemoryLow can protect against. Read `free -h` and the top memory cgroups on the host."
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#hostmemoryavailablelow
+      - alertname: HostMemoryAvailableLow
+        eval_time: 50m
+        exp_alerts: []
   # HostMetricsMissing. box is scraped and publishes / and memory but not /boot, /boot/efi, the
   # Processor cooling devices or the timex series, so those four arms fire after 15m. server's exporter is
   # dead (up 0) and publishes nothing: that is ScrapeTargetDown's, so no arm fires for it.

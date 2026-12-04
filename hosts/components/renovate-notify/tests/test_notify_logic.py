@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 
 import notify_logic as nl
 from ci_verdict import CIVerdict
+from github_rest import JsonObject
 
 
 def _pr(
@@ -238,11 +239,18 @@ def test_dashboard_stale_boundary_not_yet_stale():
     assert nl.dashboard_stale("2026-06-18T00:00:00Z", now=now) is False
 
 
-def _issue(title, login="renovate[bot]", updated="2026-06-25T00:00:00Z", pr=False):
-    d = {"title": title, "user": {"login": login}, "updated_at": updated}
+def _issue(
+    title, login="renovate[bot]", updated="2026-06-25T00:00:00Z", pr=False, body=None
+):
+    d: JsonObject = {
+        "title": title,
+        "user": {"login": login},
+        "updated_at": updated,
+        "body": body,
+    }
     if pr:
         d["pull_request"] = {"url": "x"}
-    return d
+    return nl.Issue.from_rest(d)
 
 
 def test_find_dashboard_returns_updated_at():
@@ -303,8 +311,7 @@ def test_parse_repository_problems_section_absent_is_empty():
 
 
 def test_find_dashboard_problems_populates_from_dashboard_body():
-    issues = [_issue("Dependency Dashboard")]
-    issues[0]["body"] = _PROBLEMS_BODY
+    issues = [_issue("Dependency Dashboard", body=_PROBLEMS_BODY)]
     assert nl.find_dashboard_problems(issues) == {
         "WARN: Failed to look up docker package ghcr.io/karakeep-app/karakeep",
         'WARN: Invalid schedule: "on the last day of the month"',
@@ -316,8 +323,12 @@ def test_find_dashboard_problems_no_dashboard_is_empty():
 
 
 def test_find_dashboard_problems_dashboard_without_section_is_empty():
-    issues = [_issue("Dependency Dashboard")]
-    issues[0]["body"] = "Nothing wrong here.\n\n## Detected Dependencies\n"
+    issues = [
+        _issue(
+            "Dependency Dashboard",
+            body="Nothing wrong here.\n\n## Detected Dependencies\n",
+        )
+    ]
     assert nl.find_dashboard_problems(issues) == set()
 
 
@@ -383,14 +394,14 @@ def test_parse_dependency_lookup_failures_matches_the_older_callout_marker():
 
 
 def test_find_dashboard_problems_surfaces_lookup_callout():
-    issues = [_issue("Dependency Dashboard")]
-    issues[0]["body"] = _LOOKUP_WARNING_BODY
+    issues = [_issue("Dependency Dashboard", body=_LOOKUP_WARNING_BODY)]
     assert nl.find_dashboard_problems(issues) == _LOOKUP_FAILURES
 
 
 def test_find_dashboard_problems_unions_both_sources():
-    issues = [_issue("Dependency Dashboard")]
-    issues[0]["body"] = _PROBLEMS_BODY + _LOOKUP_WARNING_BODY
+    issues = [
+        _issue("Dependency Dashboard", body=_PROBLEMS_BODY + _LOOKUP_WARNING_BODY)
+    ]
     problems = nl.find_dashboard_problems(issues)
     assert problems == _LOOKUP_FAILURES | {
         "WARN: Failed to look up docker package ghcr.io/karakeep-app/karakeep",

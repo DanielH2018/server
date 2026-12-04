@@ -508,12 +508,23 @@ every one after every step.
   no serial draft, and the replay asks `schedule` for each holder's merge to decide a serial
   PR's yield to the line. A serial landing takes the replay's serial lock with the turn and
   holds it past its merge for as long as its record ran to its verdict, and a holder whose
-  merge that lock bars gives the turn back until it frees. A landing that hands off reads as one landing with the fresh
+  merge that lock bars gives the turn back until it frees. Every replayed merge is past its
+  merge for as long as its record ran to its verdict, and a serial holder whose merge finds
+  one waits in the turn until the last of them reaches its verdict. A holder that merged its
+  PR keeps the turn in `merged` while it merges its batch's members. The replay keeps each
+  replayed batch's holder in the turn for the window's mean time a member took, once per
+  member, because a policy changes which members a batch holds. The tool also reads the
+  window's GitHub Actions runs, and a policy under the job cap counts every one of them but
+  a batch's, as the landing counts every workflow's runs before a `next` grant
+  (`scripts/deploy_tools/land_lib/sim/simulator.py:actions_jobs`). A landing that hands off
+  reads as one landing with the fresh
   checkout's landing that continues it (`sim/records.py`). Each row reports the total turn
   wait and its percentiles, the percentiles of each landing's time from its first ask to its
   merge, the merges an hour, the peak of concurrent CI jobs and the poll gap. The time to the
-  merge is the figure to compare. A policy that only lets a landing take the turn sooner, as
-  pipelining does, cuts the turn wait without moving the merge.
+  merge is the figure to compare. The turn wait counts a landing's time under the `next`
+  grant until it takes the turn, as `turn._wait` counts its polls in Ahead. Pipelining starts
+  a landing's run before its turn, so its gain shows in the time to the merge. It cuts the
+  turn wait only where it changes which batches form and when they take the turn.
   The first line says whether the policy that ran reproduces the `turn_wait` the Landings
   ledger recorded for the window's landings, within 10%. A policy change is compared before
   it is built. Serial-last needs each landing's `Kind`, which the records do not carry
@@ -863,7 +874,7 @@ exercise. Order is middle-out: the contract and the model first, then the code b
    on 2026-11-28, so that day replays as two windows:
     - Before 14:52 the race ran, and `race-6` replays 1710 s of turn wait against the
       ledger's 1620 s, over 20 landings.
-    - From 14:52 to 21:00 tickets ran, and `tickets-6` replays 12090 s against the ledger's
+    - From 14:52 to 21:00 tickets ran, and `tickets-6` replays 12270 s against the ledger's
       11580 s, over 35 landings. Both are within the tool's 10% tolerance. That day's
       ledger held no wait for a landing that handed its turn over, so the transition
       records' total for the window is 13830 s. Since
@@ -878,19 +889,33 @@ exercise. Order is middle-out: the contract and the model first, then the code b
       every policy.
     - The merges an hour do not move under any policy. The day's arrivals set them, not the
       turn.
+
+   The window from 2026-12-02 23:40 to 2026-12-03 23:59 UTC reproduces within 10%. The
+   capped `next` grant ran, and `pipelined-capped-6` replays 104880 s against the ledger's
+   113370 s over 200 landings. `tickets-6` replays 110970 s.
+    - The replay counts every workflow's Actions run against the job cap, as
+      `next_grant.jobs_in_flight` does. That day GitHub started about 150 runs an hour,
+      and each run younger than `queue_machine.RUN_FANOUT_S` counts as a peak. Counted
+      so, the replay grants `next` in 27 of 165 takes, against 61 of 179 when it counted
+      the landings' runs alone. Of the 46 PRs a holder merged, 19 fall to the holder the
+      record names, against 12
+      ([#11292](https://github.com/DanielH2018/server/issues/11292)).
+    - A serial landing that started before the window is not replayed, so the window's
+      first half hour waits less than the record shows
+      ([#11329](https://github.com/DanielH2018/server/issues/11329)).
 1. **Pipelining** ([#10578](https://github.com/DanielH2018/server/issues/10578)), built on
    the operator's go-ahead of 2026-11-28. *The `next` grant* above has the design. The
    replay of 2026-11-28 from 14:52 to 21:00 UTC, with each run's jobs counted by
    `simulator.RUN_JOBS`:
     - With the job cap applied (`pipelined-capped-6`), 10 of 47 takes started their run
       before the turn. The mean time from a first ask to a merge falls from 919 s to 877 s,
-      and the median from 541 s to 457 s. The turn wait falls from 14550 s to 9510 s. The
+      and the median from 541 s to 457 s. The turn wait falls from 15030 s to 13740 s. The
       peak stays at the 28 jobs the window reaches without pipelining, when a PR's own run
       overlaps a batch's. The replay counts the jobs with `queue_machine.run_jobs`, as the
       landing does, so a grant waits about 220 s into a run with a host change.
-    - With no cap (`pipelined-6`), 15 takes start early, the mean falls to 824 s and the
-      peak rises to 41 jobs. The median rises to 569 s, because a batch that starts early
-      stacks fewer drafts. The median moves by one landing's place among 33 merges, so the
+    - With no cap (`pipelined-6`), 15 takes start early, the mean falls to 824 s, the
+      turn wait falls to 12000 s and the peak rises to 41 jobs. The median rises to 569 s,
+      because a batch that starts early stacks fewer drafts. The median moves by one landing's place among 33 merges, so the
       mean is the steadier figure.
     - The replay lets every holder with a run publish a tip. The code publishes none for a
       holder whose branch update failed or did not show in time, or whose head is behind

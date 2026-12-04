@@ -685,7 +685,6 @@
         "k8s/roles/dri-device-plugin/defaults/main.yml",
         "k8s/roles/flux/defaults/main.yml",
         "k8s/roles/game-stats/defaults/main.yml",
-        "k8s/roles/gluetun-test/defaults/main.yml",
         "k8s/roles/image-builder/defaults/main.yml",
         "k8s/roles/janitorr/defaults/main.yml",
         "k8s/roles/karakeep/defaults/main.yml",
@@ -717,6 +716,7 @@
         "k8s/roles/volume-snapshot/defaults/main.yml",
         "k8s/roles/wg-easy/defaults/main.yml",
         "k8s/roles/zigbee2mqtt/defaults/main.yml",
+        "k8s/roles/zot-pilot/defaults/main.yml",
         "hosts/components/registry-gc/defaults/main.yml"
       ],
       "groupName": "k8s images (manual — k8s_autodeploy: false, so a person merges it through land.sh)",

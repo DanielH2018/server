@@ -18,7 +18,6 @@ Run: uv run pytest hosts/tests/host_checks/test_kubelet_shutdown_lock_check.py
 import os
 import re
 
-from _aide_check_run import LOGGER_STUB
 from _helpers import K8S_ROLES, REPO
 from _host_packages import HOSTS, package, shipped_text
 from lib import yaml_fast
@@ -55,7 +54,6 @@ def _run(tmp_path, listed: str, rc: int = 0) -> tuple[int, dict[str, str]]:
     (tmp_path / "listed").write_text(listed)
     stubs = fake_bin(
         tmp_path / "bin",
-        logger=LOGGER_STUB,
         **{"systemd-inhibit": f'cat "{tmp_path / "listed"}"\nexit {rc}\n'},
     )
     result = run(
@@ -64,7 +62,6 @@ def _run(tmp_path, listed: str, rc: int = 0) -> tuple[int, dict[str, str]]:
             **os.environ,
             "HOMELAB_LIB_DIR": str(CHECK_LIB.parent),
             "TEXTFILE_DIR": str(textfile),
-            "LOGGER_OUT": str(tmp_path / "logged"),
         },
         stub_bin=stubs,
     )

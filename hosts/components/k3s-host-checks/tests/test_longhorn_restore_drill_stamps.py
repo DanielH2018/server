@@ -20,6 +20,7 @@ from _longhorn_reader_stubs import (
     _green_path_stub_kubectl,
     _rfc3339,
     _run_reader_against,
+    verdict,
 )
 
 NOW = 1_800_000_000.0
@@ -107,7 +108,7 @@ def test_reader_is_up_on_a_fresh_configmap_with_every_candidate_seen(tmp_path):
     proc = _run_reader_against(stub, tmp_path, STUB_DRILL_CM=cm)
 
     assert proc.returncode == 0, proc.stderr
-    assert proc.stdout.startswith("up\t"), proc.stdout
+    assert verdict(proc.stdout).startswith("up\t"), proc.stdout
 
 
 def test_reader_pages_on_a_stale_configmap_stamp(tmp_path):

@@ -34,7 +34,8 @@ run. A session on a store with no write bit starts and reads the index as before
 The contract (scope, mode, abort valve and evidence) is the *Autonomous-role contract
 (`claude-memory-sync` ...)* section of `hosts/components/claude-code/CLAUDE.md`. The unit runs
 as `sys_user`, so ssh uses that user's key and the far files keep their owner. The source is the
-agent's store when `claude_code_user` is the agent, as `docs/claude/sessions/claude-agent-user.md` (slice 4)
+agent's store when `claude_code_user` is the agent, as `docs/claude/sessions/claude-agent-user.md`,
+*The phone host and `claude_code_user`*,
 describes.
 
 ## Checking it

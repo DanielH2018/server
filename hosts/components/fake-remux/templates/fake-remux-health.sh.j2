@@ -24,7 +24,7 @@ done
 
 # shellcheck source=/dev/null
 source /usr/lib/homelab/homelab-check-lib.sh || {
-  logger -t fake-remux-health "homelab-check-lib.sh missing — the check-lib component ships it"
+  echo "homelab-check-lib.sh missing — the check-lib component ships it" >&2
   exit 1
 }
 
@@ -57,10 +57,10 @@ for i in "${!LABELS[@]}"; do
     MSG="${LINE#*$'\t'}"
   fi
   # The status line is the durable record of the message: the local record of the verdict, readable in Loki with `probe.py loki-query`.
-  logger -t fake-remux-health "status=${STATUS} ${LABELS[$i]}: ${MSG}"
+  echo "status=${STATUS} ${LABELS[$i]}: ${MSG}" >&2
   # The textfile carries the verdict. A failed write logs and the loop goes on.
   SUCCESS=0
   [[ "$STATUS" == "up" ]] && SUCCESS=1
   write_check_textfile "${CHECKS[$i]}" "$SUCCESS" "$(date +%s)" "$DEADLINE_S" \
-    || logger -t fake-remux-health "textfile write to ${TEXTFILE_DIR} failed (${CHECKS[$i]} status=${STATUS})"
+    || echo "textfile write to ${TEXTFILE_DIR} failed (${CHECKS[$i]} status=${STATUS})" >&2
 done

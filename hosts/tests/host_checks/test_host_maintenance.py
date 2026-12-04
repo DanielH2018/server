@@ -25,7 +25,6 @@ from _host_packages import package, shipped_text
 from lib import yaml_fast
 from lib.estate import shared_vars
 from lib.proc_testing import fake_bin, run, write_exec
-from _aide_check_run import LOGGER_STUB
 from test_aide_check import _textfile
 
 SCRIPT = (
@@ -69,7 +68,6 @@ def _run(tmp_path, job: str, rc: int):
     textfile.mkdir()
     stubs = fake_bin(
         tmp_path / "bin",
-        logger=LOGGER_STUB,
         **{"apt-get": f"exit {rc}\n"},
         fwupdmgr=f'[ "$1" = refresh ] && exit 0\nexit {rc}\n',
         dpkg=DPKG_STUB,
@@ -80,7 +78,6 @@ def _run(tmp_path, job: str, rc: int):
             **os.environ,
             "HOMELAB_LIB_DIR": str(CHECK_LIB.parent),
             "TEXTFILE_DIR": str(textfile),
-            "LOGGER_OUT": str(tmp_path / "logged"),
             "PURGE_RC": str(rc),
         },
         stub_bin=stubs,

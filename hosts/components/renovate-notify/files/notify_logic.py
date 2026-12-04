@@ -9,9 +9,10 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from ci_verdict import CIVerdict
+from github_rest import JsonObject, as_object, as_str, text_or
 from host_lib import DISCORD_MAX, clamp_discord
 from pending_logic import PENDING_HEADER
-from renovate_identity import RenovatePR, is_renovate
+from renovate_identity import RenovatePR, is_renovate_login, login
 
 # Renovate rewrites its Dependency Dashboard issue on every run (~daily on this repo's
 # daily schedule + at-any-time security/lockfile runs). If the dashboard goes stale or
@@ -20,6 +21,83 @@ from renovate_identity import RenovatePR, is_renovate
 # "backlog cleared". 8 days = comfortably past the run cadence without false-firing.
 DASHBOARD_STALE_DAYS = 8
 DASHBOARD_TITLE = "Dependency Dashboard"
+
+
+@dataclass(frozen=True)
+class Pull:
+    """One REST `pulls` object, from the open-pulls list or a single-pull read.
+
+    Attributes:
+        identity: number, author and head branch, which say whether Renovate opened it.
+        head_sha: the head commit, whose CI the digest grades.
+        base_ref: the base branch; "master" when the payload names none.
+        title: "" when absent, as are url, body, created_at and closed_at.
+        merged: whether GitHub records a merge time.
+    """
+
+    identity: RenovatePR
+    head_sha: str
+    base_ref: str
+    title: str
+    url: str
+    body: str
+    created_at: str
+    closed_at: str
+    merged: bool
+
+    @classmethod
+    def from_rest(cls, payload: JsonObject) -> "Pull":
+        """Parse one pull, failing here rather than in a later reader.
+
+        Raises:
+            ValueError: `head` is not an object, or `number`, `head.ref` or `head.sha` is
+                missing or of the wrong type.
+        """
+        head = as_object(payload.get("head"), "pull #%s head" % payload.get("number"))
+        identity = RenovatePR.from_rest(payload)
+        base = payload.get("base")
+        return cls(
+            identity=identity,
+            head_sha=as_str(head.get("sha"), "pull #%d head.sha" % identity.number),
+            base_ref=text_or(base.get("ref") if isinstance(base, dict) else None)
+            or "master",
+            title=text_or(payload.get("title")).strip(),
+            url=text_or(payload.get("html_url")),
+            body=text_or(payload.get("body")),
+            created_at=text_or(payload.get("created_at")),
+            closed_at=text_or(payload.get("closed_at")),
+            merged=bool(payload.get("merged_at")),
+        )
+
+
+@dataclass(frozen=True)
+class Issue:
+    """One REST `issues` object; GitHub's issues list carries PRs too.
+
+    Attributes:
+        title: "" when absent, as are updated_at and body.
+        author: the creator's login, or None when the payload names none.
+        is_pull_request: whether the item is a PR rather than an issue.
+    """
+
+    title: str
+    author: str | None
+    is_pull_request: bool
+    updated_at: str
+    body: str
+
+    @classmethod
+    def from_rest(cls, payload: JsonObject) -> "Issue":
+        """Parse one issue. Never raises: a missing or mistyped field reads as empty."""
+        user = payload.get("user")
+        name = login(user) if isinstance(user, dict) else None
+        return cls(
+            title=text_or(payload.get("title")),
+            author=name if isinstance(name, str) else None,
+            is_pull_request=bool(payload.get("pull_request")),
+            updated_at=text_or(payload.get("updated_at")),
+            body=text_or(payload.get("body")),
+        )
 
 
 @dataclass(frozen=True)
@@ -43,27 +121,28 @@ class PR:
     dead_paths: tuple[str, ...] | None = None
 
 
-def _find_dashboard_issue(issues: list[dict]) -> dict | None:
-    """Return the raw Dependency Dashboard issue dict, or None if absent.
+def _find_dashboard_issue(issues: list[Issue]) -> Issue | None:
+    """Return the Dependency Dashboard issue, or None if absent.
 
-    Fed GitHub's `/issues` payload (which also lists PRs — those carry a `pull_request`
-    key and are skipped). Matches the dashboard by title AND a renovate-bot author, so a
+    Fed GitHub's `/issues` payload, which also lists PRs; those are skipped. Matches the dashboard by title AND a renovate-bot author, so a
     human-created look-alike issue can't be mistaken for it. Shared by find_dashboard
     (staleness) and find_dashboard_problems (Repository Problems section) so both read
     the same issue. Pure — unit-tested without HTTP.
     """
     for it in issues:
-        if it.get("pull_request"):
-            continue
-        if it.get("title") == DASHBOARD_TITLE and is_renovate(it.get("user")):
+        if (
+            not it.is_pull_request
+            and it.title == DASHBOARD_TITLE
+            and is_renovate_login(it.author)
+        ):
             return it
     return None
 
 
-def find_dashboard(issues: list[dict]) -> str | None:
+def find_dashboard(issues: list[Issue]) -> str | None:
     """Return the Renovate Dependency Dashboard issue's `updated_at`, or None if absent."""
     issue = _find_dashboard_issue(issues)
-    return issue.get("updated_at") if issue else None
+    return issue.updated_at if issue else None
 
 
 REPOSITORY_PROBLEMS_HEADER = "## Repository Problems"
@@ -128,7 +207,7 @@ def parse_dependency_lookup_failures(body: str) -> set[str]:
     return set()
 
 
-def find_dashboard_problems(issues: list[dict]) -> set[str]:
+def find_dashboard_problems(issues: list[Issue]) -> set[str]:
     """Union of the dashboard's two silent-stall signals, both read off the same issue body.
 
     The "## Repository Problems" section (see parse_repository_problems) and the
@@ -139,7 +218,7 @@ def find_dashboard_problems(issues: list[dict]) -> set[str]:
     issue = _find_dashboard_issue(issues)
     if issue is None:
         return set()
-    body = issue.get("body") or ""
+    body = issue.body
     return parse_repository_problems(body) | parse_dependency_lookup_failures(body)
 
 
@@ -376,14 +455,14 @@ def dashboard_headers_unrecognized(body: str) -> bool:
     return not any(h in body for h in KNOWN_DASHBOARD_HEADERS)
 
 
-def dashboard_body(issues: list[dict]) -> str | None:
+def dashboard_body(issues: list[Issue]) -> str | None:
     """The dashboard issue's raw body, or None when no dashboard issue exists.
 
     Distinct from `""`: an empty body is a parse problem, an absent dashboard is already
     reported by `dashboard_stale`.
     """
     issue = _find_dashboard_issue(issues)
-    return None if issue is None else (issue.get("body") or "")
+    return None if issue is None else issue.body
 
 
 DASHBOARD_UNPARSEABLE_MSG = (
@@ -422,7 +501,7 @@ class Autoclosed:
 
 
 def find_autoclosed(
-    closed_pulls: list[dict],
+    closed_pulls: list[Pull],
     open_branches: set[str],
     body: str,
     now: datetime | None = None,
@@ -437,7 +516,7 @@ def find_autoclosed(
     lookback window, the dashboard still names its branch, and no open PR carries that branch.
 
     Args:
-        closed_pulls: entries from the closed-pulls list payload.
+        closed_pulls: closed pulls, as `Pull.from_rest` reads them.
         open_branches: `head.ref` of every open PR; a reopened or re-raised PR clears the item.
         body: the dashboard issue body.
         now: the reference time, injectable for tests.
@@ -447,24 +526,20 @@ def find_autoclosed(
     listed = dashboard_branches(body)
     out = []
     for pr in closed_pulls:
-        head = RenovatePR.from_rest(pr)
-        title = (pr.get("title") or "").strip()
-        closed_at = pr.get("closed_at") or ""
+        head = pr.identity
         if (
             not head.is_renovate
-            or pr.get("merged_at")
-            or not title.endswith(AUTOCLOSED_SUFFIX)
-            or not closed_at
+            or pr.merged
+            or not pr.title.endswith(AUTOCLOSED_SUFFIX)
+            or not pr.closed_at
             or head.head_ref not in listed
             or head.head_ref in open_branches
         ):
             continue
-        closed = datetime.fromisoformat(closed_at)
+        closed = datetime.fromisoformat(pr.closed_at)
         if (now - closed).total_seconds() > lookback_days * 86400:
             continue
-        out.append(
-            Autoclosed(head.number, title, pr.get("html_url", ""), head.head_ref)
-        )
+        out.append(Autoclosed(head.number, pr.title, pr.url, head.head_ref))
     return sorted(out, key=lambda a: a.number)
 
 

@@ -1,6 +1,6 @@
 """Typed views of the kubectl objects several readers share.
 
-Three records: any object (`K8sObject`), a Longhorn Volume and a Longhorn BackupTarget.
+Four records: any object (`K8sObject`), a Longhorn Volume, Snapshot and BackupTarget.
 The module imports with the stdlib alone (`lib/stdlib_only.py`), so a YAML reader parses first:
 `renderer/renderer_lib/documents.py:parse_documents` does it for a rendered manifest.
 
@@ -93,12 +93,18 @@ class LonghornVolume:
         groups: every RecurringJob group a `<GROUP_LABEL_PREFIX><group>` label names, in label
             order. kubectl emits keys sorted.
         state: `.status.state`.
+        robustness: `.status.robustness`, raw, so a value no allow-list knows stays visible.
+        pvc: `(namespace, pvcName)` from `.status.kubernetesStatus`; each is "" when unbound.
+        from_backup: whether `.spec.fromBackup` names the backup the volume was restored from.
     """
 
     name: str
     labels: Mapping[str, str]
     groups: tuple[str, ...]
     state: VolumeState
+    robustness: str
+    pvc: tuple[str, str]
+    from_backup: bool
 
     @property
     def group(self) -> str | None:
@@ -109,6 +115,7 @@ class LonghornVolume:
     def from_item(cls, item: Mapping) -> LonghornVolume:
         """One entry of `kubectl get volumes.longhorn.io -o json`'s `.items`, or a single read."""
         obj = K8sObject.from_item(item)
+        bound = obj.status.get("kubernetesStatus") or {}
         return cls(
             name=obj.name,
             labels=obj.labels,
@@ -118,6 +125,44 @@ class LonghornVolume:
                 if key.startswith(GROUP_LABEL_PREFIX)
             ),
             state=VolumeState(obj.status.get("state")),
+            robustness=str(obj.status.get("robustness") or ""),
+            pvc=(str(bound.get("namespace") or ""), str(bound.get("pvcName") or "")),
+            from_backup=bool(obj.spec.get("fromBackup")),
+        )
+
+
+@dataclass(frozen=True)
+class LonghornSnapshot:
+    """One `snapshots.longhorn.io` object.
+
+    Attributes:
+        name: `.metadata.name`.
+        volume: `.spec.volume`, the Longhorn volume it was taken of.
+        created: `.status.creationTime`, raw RFC 3339.
+        job: `.status.labels.RecurringJob`, the job that took it; "" for a hand-taken one.
+        removed: whether `.status.markRemoved` is set. An unpopulated one is absent, not false.
+        ready: whether `.status.readyToUse` is exactly true.
+    """
+
+    name: str
+    volume: str
+    created: str
+    job: str
+    removed: bool
+    ready: bool
+
+    @classmethod
+    def from_item(cls, item: Mapping) -> LonghornSnapshot:
+        """One entry of `kubectl get snapshots.longhorn.io -o json`'s `.items`."""
+        obj = K8sObject.from_item(item)
+        labels = obj.status.get("labels") or {}
+        return cls(
+            name=obj.name,
+            volume=str(obj.spec.get("volume") or ""),
+            created=str(obj.status.get("creationTime") or ""),
+            job=str(labels.get("RecurringJob") or ""),
+            removed=bool(obj.status.get("markRemoved")),
+            ready=obj.status.get("readyToUse") is True,
         )
 
 

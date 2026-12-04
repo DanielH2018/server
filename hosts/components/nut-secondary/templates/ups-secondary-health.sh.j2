@@ -47,7 +47,7 @@ done
 
 # shellcheck source=/dev/null
 source /usr/lib/homelab/homelab-check-lib.sh || {
-  logger -t ups-secondary-health "homelab-check-lib.sh missing — the check-lib component ships it"
+  echo "homelab-check-lib.sh missing — the check-lib component ships it" >&2
   exit 1
 }
 
@@ -97,10 +97,10 @@ fi
 
 # Unconditional: the durable record of the verdict message, which Loki keeps.
 # NOTICE, not INFO: journald caps MaxLevelStore=notice, dropping info lines before rsyslog.
-logger -p daemon.notice -t ups-secondary-health "status=${STATUS} ${MSG}"
+echo "status=${STATUS} ${MSG}" >&2
 
 # The textfile carries the verdict. A failed write logs.
 SUCCESS=0
 [[ "$STATUS" == "up" ]] && SUCCESS=1
 write_check_textfile ups-secondary-health "$SUCCESS" "$(date +%s)" "$DEADLINE_S" \
-  || logger -t ups-secondary-health "textfile write to ${TEXTFILE_DIR} failed (status=${STATUS})"
+  || echo "textfile write to ${TEXTFILE_DIR} failed (status=${STATUS})" >&2
