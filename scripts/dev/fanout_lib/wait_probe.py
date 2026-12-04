@@ -42,6 +42,7 @@ import io
 import json
 import sys
 from collections.abc import Callable
+from enum import StrEnum
 
 
 from dev.fanout_lib import manifest as manifest_mod
@@ -50,8 +51,21 @@ from dev.fanout_lib.batch_state import BatchState
 from dev.fanout_lib.status import exit_tier
 from lib.cli_help import ArgumentParser, refuse_help_under_describe
 from lib.exit_codes import FANOUT_PLACE_BATCH_FAILED, FANOUT_PLACE_OK
+from lib.wait_reading import Reading
 
-TERMINAL = {"finished": 0, "needs-attention": 1, "failed": 5}
+
+class State(StrEnum):
+    RUNNING = "running"
+    FINISHED = "finished"
+    NEEDS_ATTENTION = "needs-attention"
+    FAILED = "failed"
+
+
+TERMINAL: dict[State, int] = {
+    State.FINISHED: 0,
+    State.NEEDS_ATTENTION: 1,
+    State.FAILED: 5,
+}
 
 _SUCCESS = frozenset({BatchState.DONE, BatchState.LANDED, BatchState.CLEANED})
 # A batch still working, or one whose host read timed out: neither has finished.
@@ -94,7 +108,7 @@ def describe() -> dict:
     return {"terminal": TERMINAL, "interval_s": 90, "remote": True}
 
 
-def read(run_ids: list[str], status: StatusReader = read_status) -> dict:
+def read(run_ids: list[str], status: StatusReader = read_status) -> Reading[State]:
     """The runs' state: `running` until no batch runs or awaits the lander, then the worst tier's."""
     tiers: list[int] = []
     running: list[str] = []
@@ -127,19 +141,19 @@ def read(run_ids: list[str], status: StatusReader = read_status) -> dict:
             detail += f"; {len(awaiting)} awaiting the server lander"
         if stuck:
             detail += f" ({', '.join(stuck)})"
-        return {"state": "running", "detail": detail}
+        return Reading(State.RUNNING, detail)
     attention = [line for _batch, state, line in finished if state not in _SUCCESS]
     # By name, not `>=`: `status` exits 75 for a timed-out read, larger than 5.
     worst = exit_tier(tiers)
     state = (
-        "failed"
+        State.FAILED
         if worst == FANOUT_PLACE_BATCH_FAILED
-        else "finished"
+        else State.FINISHED
         if worst == FANOUT_PLACE_OK
-        else "needs-attention"
+        else State.NEEDS_ATTENTION
     )
     detail = " | ".join(attention) or f"{len(finished)} batches finished"
-    return {"state": state, "detail": detail[:600]}
+    return Reading(state, detail[:600])
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -157,7 +171,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"fanout_probe: no fan-out run {run_id!r}: {exc}", file=sys.stderr)
             return 1
     try:
-        print(json.dumps(describe() if ns.describe else read(ns.run_ids)))
+        print(json.dumps(describe()) if ns.describe else read(ns.run_ids).to_json())
     except Unreadable as exc:
         print(f"fanout_probe: {exc}", file=sys.stderr)
         return 1

@@ -3,6 +3,8 @@
 Run: uv run pytest scripts/dev/tests/test_wait_probe.py
 """
 
+import json
+
 import pytest
 
 from dev.fanout_lib import place
@@ -33,13 +35,16 @@ def row(batch: str, state: str, line: str = "", awaiting: bool = False) -> dict:
 def test_a_running_batch_keeps_the_wait_open_and_counts_the_finished_ones():
     rows = [row("a", "running"), row("b", "done"), row("c", "landed")]
     reading = wait_probe.read(["r1"], status(r1=(0, rows)))
-    assert reading == {"state": "running", "detail": "1 running; 2 finished"}
+    assert json.loads(reading.to_json()) == {
+        "state": "running",
+        "detail": "1 running; 2 finished",
+    }
 
 
 def test_a_finished_batch_needing_a_hand_is_named_while_others_run():
     rows = [row("a", "running"), row("b", "needs-input"), row("c", "landed")]
     reading = wait_probe.read(["r1"], status(r1=(1, rows)))
-    assert reading == {
+    assert json.loads(reading.to_json()) == {
         "state": "running",
         "detail": "1 running; 2 finished (b needs-input)",
     }
@@ -48,13 +53,16 @@ def test_a_finished_batch_needing_a_hand_is_named_while_others_run():
 def test_every_batch_done_is_finished_and_counts_them():
     rows = [row("a", "done"), row("b", "landed")]
     reading = wait_probe.read(["r1"], status(r1=(0, rows)))
-    assert reading == {"state": "finished", "detail": "2 batches finished"}
+    assert json.loads(reading.to_json()) == {
+        "state": "finished",
+        "detail": "2 batches finished",
+    }
 
 
 def test_a_done_batch_awaiting_the_server_lander_keeps_the_wait_open():
     rows = [row("a", "done", awaiting=True), row("b", "landed")]
     reading = wait_probe.read(["r1"], status(r1=(0, rows)))
-    assert reading == {
+    assert json.loads(reading.to_json()) == {
         "state": "running",
         "detail": "0 running; 1 finished; 1 awaiting the server lander",
     }
@@ -70,22 +78,22 @@ def test_a_batch_needing_a_hand_ends_needs_attention_with_its_line():
     line = "b on daniel-box: needs-input needs input: which host?"
     rows = [row("a", "landed"), row("b", "needs-input", line)]
     reading = wait_probe.read(["r1"], status(r1=(1, rows)))
-    assert reading == {"state": "needs-attention", "detail": line}
+    assert json.loads(reading.to_json()) == {"state": "needs-attention", "detail": line}
 
 
 def test_a_failed_batch_ends_failed():
     rows = [row("a", "failed")]
-    assert wait_probe.read(["r1"], status(r1=(5, rows)))["state"] == "failed"
+    assert wait_probe.read(["r1"], status(r1=(5, rows))).state == "failed"
 
 
 def test_a_host_whose_status_read_timed_out_keeps_the_wait_open():
     rows = [row("a", BatchState.UNREAD), row("b", "landed")]
-    assert wait_probe.read(["r1"], status(r1=(1, rows)))["state"] == "running"
+    assert wait_probe.read(["r1"], status(r1=(1, rows))).state == "running"
 
 
 def test_several_runs_are_one_wait():
     readers = status(r1=(0, [row("a", "landed")]), r2=(0, [row("b", "running")]))
-    assert wait_probe.read(["r1", "r2"], readers)["state"] == "running"
+    assert wait_probe.read(["r1", "r2"], readers).state == "running"
 
 
 def test_read_status_reads_the_json_rows_status_prints(tmp_path):
@@ -124,7 +132,10 @@ def test_a_run_whose_last_batch_was_cleaned_reads_finished(tmp_path):
     """`clean` retires the manifest rather than deleting it, so the read is no error (#4907)."""
     _clean_every_batch(tmp_path, "20261017T004858Z")
     state = wait_probe.read(["20261017T004858Z"], _status_under(tmp_path))
-    assert state == {"state": "finished", "detail": "1 batches finished"}
+    assert json.loads(state.to_json()) == {
+        "state": "finished",
+        "detail": "1 batches finished",
+    }
 
 
 def test_a_cleaned_run_keeps_the_watch_on_a_live_one(tmp_path):
@@ -138,7 +149,7 @@ def test_a_cleaned_run_keeps_the_watch_on_a_live_one(tmp_path):
         )
 
     state = wait_probe.read(["20261017T004858Z", "20261017T010000Z"], readers)
-    assert state["state"] == "running"
+    assert state.state == "running"
 
 
 def test_a_run_id_that_never_existed_is_unreadable_not_finished(tmp_path):
