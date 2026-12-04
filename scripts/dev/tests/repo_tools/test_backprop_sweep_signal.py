@@ -2,6 +2,7 @@ from datetime import UTC, datetime
 
 from dev.backprop_lib import sweep_signal
 from dev.backprop_lib.sweep_signal import Failure, SweepRun
+from lib.json_types import JsonValue
 
 NOW = datetime(2026, 12, 3, tzinfo=UTC).timestamp()
 DAY = 86400.0
@@ -40,3 +41,21 @@ def test_runs_that_fail_with_no_test_named_are_a_gap_against_the_workflow():
 def test_runs_older_than_the_window_are_not_counted():
     runs = [_run(1, 1, [_fail(0)]), _run(2, 8, [_fail(0)])]
     assert sweep_signal.find_gaps(runs, NOW) == []
+
+
+def test_a_file_fixed_before_a_green_run_is_not_a_gap():
+    runs = [_run(1, 1, failed=False), _run(2, 2, [_fail(0)]), _run(3, 3, [_fail(0)])]
+    assert sweep_signal.find_gaps(runs, NOW) == []
+
+
+def test_a_cancelled_run_is_not_read_as_green():
+    stamp = datetime.fromtimestamp(NOW - DAY, UTC).isoformat()
+    doc: JsonValue = {
+        "workflow_runs": [
+            {"id": 1, "created_at": stamp, "conclusion": "cancelled"},
+            {"id": 2, "created_at": stamp, "conclusion": "failure"},
+        ],
+        "jobs": [],
+    }
+    runs = sweep_signal.read_runs(NOW, api=lambda path: doc)
+    assert [(r.run_id, r.failed) for r in runs] == [(2, True)]
