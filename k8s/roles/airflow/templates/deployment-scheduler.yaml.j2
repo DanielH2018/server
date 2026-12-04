@@ -28,7 +28,7 @@ spec:
       initContainers:
         - name: airflow-db-migrate
           image: {{ airflow_k8s_image }}
-          imagePullPolicy: Always
+          imagePullPolicy: IfNotPresent
           args: ["airflow", "db", "migrate"]
 {{ hardened_security_context(non_root=true) }}
           env:
@@ -39,7 +39,7 @@ spec:
       containers:
         - name: airflow-scheduler
           image: {{ airflow_k8s_image }}
-          imagePullPolicy: Always
+          imagePullPolicy: IfNotPresent
           args: ["airflow", "scheduler"]
           ports:
             - containerPort: {{ health.port }}

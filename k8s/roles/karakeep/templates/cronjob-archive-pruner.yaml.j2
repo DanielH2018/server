@@ -35,7 +35,7 @@ spec:
               # Stdlib-only script: nothing installs at start, so the root filesystem stays
               # read-only.
               image: {{ karakeep_k8s_tagger_image }}
-              imagePullPolicy: Always
+              imagePullPolicy: IfNotPresent
               command:
                 - python3
                 - /script/karakeep_archive_pruner.py
