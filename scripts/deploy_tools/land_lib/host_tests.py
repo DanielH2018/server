@@ -27,6 +27,8 @@ while one holds the PR's lock, which covers a landing that re-runs from a fresh 
 
 THE RUN OUTLIVES NOTHING. It is a child in its own session, not a unit. A landing run by a
 lander unit takes it down when the unit stops, and that run then logs nothing.
+
+Usage: host_tests.py <pr> <head sha> <primary checkout>
 """
 
 import contextlib
@@ -46,6 +48,7 @@ from deploy_tools.land_lib.serial_lock import LOCK_DIR, TURN_DIR_ENV
 from deploy_tools.land_lib.tools import ci_passed as read_ci
 from dev import pytest_shard
 from dev.affected_lib import table as affected_table
+from lib.cli_help import answer_help
 from lib.git import git as _git
 
 LOG_NAME = "host-test-verdicts.jsonl"
@@ -300,4 +303,5 @@ def _in_checkout(
 
 
 if __name__ == "__main__":
+    answer_help(__doc__)
     run(sys.argv[1], sys.argv[2], Path(sys.argv[3]))
