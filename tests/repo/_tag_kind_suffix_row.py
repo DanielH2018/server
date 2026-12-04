@@ -35,10 +35,4 @@ TAG_KIND_SUFFIXES_ARE_OWNED = Census(
     ),
     min_matches=100,
     must_find=frozenset({"scripts/diagnostics/probe_lib/flux.py"}),
-    allow={
-        "scripts/renderer/job_files/flux_soak.py": (
-            "a Job file staged beside its siblings with no copy of tag_kinds.py (#11449); "
-            "test_flux_soak_scope.py pins its RESERVED_SUFFIXES to TAG_KINDS"
-        ),
-    },
 )

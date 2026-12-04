@@ -391,6 +391,7 @@ def _soak(changed_set: str | None = None) -> dict:
         "soak_pods.py": SIBLINGS["soak_pods.py"].read_text(),
         "flux_job_parse.py": SIBLINGS["flux_job_parse.py"].read_text(),
         "k8s_conditions.py": SIBLINGS["k8s_conditions.py"].read_text(),
+        "tag_kinds.py": SIBLINGS["tag_kinds.py"].read_text(),
         "changed_set.py": changed_set or SIBLINGS["changed_set.py"].read_text(),
     }
     if changed_set == "":
