@@ -34,7 +34,13 @@ def test_a_holder_asks_for_no_more_than_its_batch_leaves_room_for(max_stacked, k
 _prs = st.sampled_from(["10", "20", "30", "40"])
 _commits = st.sampled_from(["c1", "c2"])
 _heads = st.sampled_from(["head-20", "head-21"])
-_failed = st.builds(FailedStart, _commits, _heads, st.integers(1, START_TRIES + 1))
+_failed = st.builds(
+    FailedStart,
+    _commits,
+    _heads,
+    st.integers(1, START_TRIES + 1),
+    st.sampled_from(["", "tree"]),
+)
 
 
 @given(
@@ -63,8 +69,37 @@ def test_a_waiting_draft_is_granted_next_or_told_the_rule_that_withholds_it(
     ), grants
 
 
+@given(
+    tip=_commits,
+    places=st.lists(
+        st.tuples(st.integers(0, 50), st.sampled_from(["", "c1", "c2"])), max_size=4
+    ),
+)
+def test_next_passes_over_exactly_the_older_drafts_whose_heads_conflict_on_the_tip(
+    tip, places
+):
+    others = tuple(
+        Place(str(100 + n), f"head-{n}", ticket, Kind.K8S, conflicts_on=on)
+        for n, (ticket, on) in enumerate(places)
+    )
+    queue = QueueState(
+        Place("20", "head-20", 20, Kind.K8S),
+        Asks.NEXT,
+        others,
+        ahead=("10",),
+        tip=tip,
+        jobs=0,
+    )
+    older = [
+        p for p in others if (p.ticket, p.pr) < (20, "20") and p.conflicts_on != tip
+    ]
+    first = min(older, key=lambda p: (p.ticket, p.pr), default=None)
+    expected = Withheld(NextRule.OLDER_TICKET, first) if first else Next()
+    assert queue_machine.schedule(queue) == [expected]
+
+
 @given(tip=_commits, head=_heads, failed_start=_failed)
-def test_a_draft_is_withheld_next_only_after_its_tries_on_this_tip_and_head(
+def test_a_draft_is_withheld_next_after_its_tries_or_a_conflict_on_this_tip_and_head(
     tip, head, failed_start
 ):
     queue = QueueState(
@@ -76,8 +111,11 @@ def test_a_draft_is_withheld_next_only_after_its_tries_on_this_tip_and_head(
         jobs=0,
         failed_start=failed_start,
     )
-    held = (failed_start.tip, failed_start.head) == (tip, head) and (
-        failed_start.tries >= START_TRIES
-    )
-    expected = Withheld(NextRule.START_FAILED) if held else Next()
+    here = (failed_start.tip, failed_start.head) == (tip, head)
+    if here and failed_start.conflict_tree:
+        expected = Withheld(NextRule.CONFLICTS)
+    elif here and failed_start.tries >= START_TRIES:
+        expected = Withheld(NextRule.START_FAILED)
+    else:
+        expected = Next()
     assert queue_machine.schedule(queue) == [expected]

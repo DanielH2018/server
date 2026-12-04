@@ -119,7 +119,7 @@ def _open(
     Returns:
         The run, or None when nothing was opened: the landing's own head does not merge
         onto `base`, or no member is left and `base` is master's tip, where the PR's own
-        run tests the same tree.
+        run tests the same tree. With `ahead` named, None means the head does not merge.
     """
     pr = ln.opts.pr
     branch = f"queue/{pr}"
@@ -164,7 +164,10 @@ def _test(ln: Landing, run: Run, base: str, head: str) -> None:
     numbers = [pr, *(member.ln.opts.pr for member in run.members)]
     the_line = turn.line_of(ln)
     next_grant.publish(ln, the_line, next_grant.Tip(run.tip, tuple(numbers)))
-    say(f"testing {_named(numbers)} in one run, stacked on {base[:8]} as {run.branch}")
+    say(
+        f"testing {_named(numbers)} in one run, stacked on {base[:8]} as {run.branch}",
+        at=ln.tools.now(),
+    )
     ln.ledger.batch = len(numbers)
     ln.transitions.enter(State.TESTING)
     run.waited, why = hub.await_run(ln, run.tip)
@@ -172,7 +175,8 @@ def _test(ln: Landing, run: Run, base: str, head: str) -> None:
         next_grant.publish(ln, the_line, next_grant.RED)
         say(
             f"the batch is not green: {why}; PR #{pr}'s own run says whether "
-            "the red PR is its own or one of the others"
+            "the red PR is its own or one of the others",
+            at=ln.tools.now(),
         )
         ln.transitions.enter(State.SPLIT)
         ln.lands_alone, ln.split_members = True, run.members
@@ -183,5 +187,6 @@ def _test(ln: Landing, run: Run, base: str, head: str) -> None:
     ln.tested_on, ln.tested_head, ln.batch = base, head, run.members
     ln.batch_started = run.started
     say(
-        f"the batch is green after {run.waited}s; merging {_named(numbers)} in that order"
+        f"the batch is green after {run.waited}s; merging {_named(numbers)} in that order",
+        at=ln.tools.now(),
     )

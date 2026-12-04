@@ -66,7 +66,7 @@ TAIL_S = 6 * 3600
 ACTIONS_LIMIT = 1000
 # A run created this long before the replay's first landing may still be in flight as it runs.
 ACTIONS_LEAD_S = 3600
-# The branch a landing pushes its batch to (`batch.py`); the replay starts those runs itself.
+# The branch a landing pushes its batch to (`batch_stack._stack`); the replay starts its runs.
 _BATCH_BRANCH = "queue/"
 _CI_WORKFLOW = "CI"
 _ACTIONS_JQ = ".workflow_runs[] | {name, head_branch, run_started_at, updated_at}"

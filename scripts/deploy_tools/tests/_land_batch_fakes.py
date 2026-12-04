@@ -11,7 +11,9 @@ from datetime import UTC, datetime
 from itertools import pairwise
 from typing import Any
 
-from deploy_tools.land_lib import batch, line, pr_json, turn
+from _land_fakes import Fakes
+from deploy_tools.land_lib import batch, batch_ahead, line, pr_json, turn
+from deploy_tools.land_lib.core.queue_state import Place
 from deploy_tools.land_lib.tools import CiVerdict
 from lib.exit_codes import CI_GREEN, CI_PENDING, CI_RED
 
@@ -334,6 +336,56 @@ def timed(ln, hub) -> dict[str, float]:
         line=the_line,
     )
     return noted
+
+
+# The other landing's batch, which holds the turn while this landing's own PR waits.
+AHEAD = ("5", "6")
+
+
+def waiting_behind(batch_of, turns=(False, True), fetch_rc=(0,), **build):
+    """PR 999 waiting for a turn that `AHEAD`'s landing holds, with 7 in the line behind it.
+
+    Returns the landing, the repository model, the line and the tip the holder published.
+    """
+    ln, hub, the_line = batch_of(
+        drafts=("7",),
+        fakes=Fakes(turn=list(turns), fetch_rc=list(fetch_rc)),
+        over={"6": {}},
+        **build,
+    )
+    # 6 still stands in the line: its holder merges it, so no other landing stacks it.
+    the_line("join", "6", head_of("6"), ticket_of("6"))
+    tip = hub.tip_of(*AHEAD)
+    the_line("publish", AHEAD[0], tip, *AHEAD)
+    return ln, hub, the_line, tip
+
+
+def ask_next(ln):
+    """PR 999's ask for the `next` grant, with 6 and 7 as the other places."""
+    me = Place(OWN, head_of(OWN), 1)
+    others = tuple(Place(pr, ticket=int(ticket_of(pr))) for pr in ("6", "7"))
+    return batch_ahead.start_ahead(ln, me, others)
+
+
+def releases(ln) -> list:
+    """The lock names of each `next` grant `ln` gives back, in order."""
+    released = []
+    ln.tools = replace(
+        ln.tools, try_slot=lambda names, cap: lambda: released.append(names)
+    )
+    return released
+
+
+def merging_ahead(hub, ln, *merged: str):
+    """`ln.tools`, with the holder's batch merging `merged` during the landing's first sleep."""
+    slept = []
+
+    def sleep(seconds):
+        if not slept:
+            hub.merge_outside(*merged)
+        slept.append(seconds)
+
+    return replace(ln.tools, sleep=sleep)
 
 
 def standing(the_line) -> list[tuple[str, str]]:

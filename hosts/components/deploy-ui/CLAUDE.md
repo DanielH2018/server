@@ -330,7 +330,12 @@ The *Needs attention* block is the one exception: it styles itself, tinted red w
 lists a change and one quiet line while it lists none.
 The stylesheet opens every label, value, button and table cell with a capital, so a word its
 source sends in lower case, such as a verdict or a stage, needs no change there. A host's
-name and a cell that opens with code keep their own case.
+name and a cell that opens with code keep their own case. A first letter cannot carry the
+rest, so the script's `word` renders a value the daemon sends: `ci` as a whole word reads
+`CI`, and a batch phase, the state of a *Changes* row with no verdict, opens each hyphenated
+part with a capital, so `ci-fix` reads `CI-Fix`. A verdict keeps its form past the first
+letter, `Deploy-failed`, apart from its initialism, `CI-red`
+(`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_a_batch_phase_reads_ci_as_capitals_and_a_verdict_keeps_its_form_is_clean`).
 A status strip under the title states the page in one line and stays in view while the page
 scrolls: the count of landings in flight, the count of changes that need someone, the deploy
 hold, master CI, and the age of the queue read. The age reads `stale, read 75s ago` once
@@ -351,9 +356,12 @@ heading holds a `button`, so a click, Enter or Space folds the section to its he
 *Needs attention* block to its count. The button's `aria-expanded` says whether the section is
 open
 (`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_a_section_heading_folds_from_a_button_that_reports_its_state_is_clean`).
-A queue row's last button folds the row, and the line above the table holds `expand all` and
-`minimize all`, which open or fold every row. The line sits outside the table because a narrow
-screen hides the table's header. The page keeps what is minimized in
+A queue row's last button folds the row. `expand all` and `minimize all` open or fold every
+row, and sit together above the table at its right, the side of the fold column. They sit
+outside the table because a narrow screen hides the table's header. `hide the gauges` and
+`hide the pipeline` sit together under the pipeline view. Each pair is a group of the page's
+quiet `plain` pill buttons, labelled `rows` and `view`, and wraps inside the panel
+(`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_the_view_and_row_controls_are_pill_buttons_in_two_groups_is_clean`). The page keeps what is minimized in
 `localStorage` under `deploy-ui:folded`, per viewer, and forgets a row once its landing leaves
 the queue, and a *Changes* row once its change leaves the table. A queue row and its pipeline
 card share one key, so minimizing one minimizes the other. A minimized section is still polled, so the status strip stays current

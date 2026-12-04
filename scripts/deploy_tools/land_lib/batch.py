@@ -96,7 +96,12 @@ from deploy_tools.land_lib import (
     stale_base,
     turn,
 )
-from deploy_tools.land_lib.batch_ahead import _discard_ahead, _kept, start_ahead
+from deploy_tools.land_lib.batch_ahead import (
+    _discard_ahead,
+    _kept,
+    refuse_conflict,
+    start_ahead,
+)
 from deploy_tools.land_lib.batch_members import (
     MEMBER_TIMEOUT_S,
     Member,
@@ -158,9 +163,10 @@ def _settle(ln: Landing, own_red: bool) -> None:
         return
     named = " ".join(f"#{member.ln.opts.pr}" for member in members)
     if own_red:
-        say(f"PR #{ln.opts.pr}'s own run is red too, so {named} go back to the line")
+        why = f"PR #{ln.opts.pr}'s own run is red too, so {named} go back to the line"
     else:
-        say(f"PR #{ln.opts.pr}'s own run was not red, so {named} each land alone")
+        why = f"PR #{ln.opts.pr}'s own run was not red, so {named} each land alone"
+    say(why, at=ln.tools.now())
     for member in members:
         answer(ln, member, line.Answer("" if own_red else line.ALONE))
 
@@ -238,7 +244,11 @@ def forming(ln: Landing, take_turn: merge.TakeTurn) -> merge.TakeTurn:
     seconds of the batch's run count as seconds in line.
 
     While that draft waits for the turn, the landing asks for the `next` grant
-    (`start_ahead`), and says why it holds none each time that reason changes. Once it holds the turn it keeps the run it started under the grant, or
+    (`start_ahead`), and says why it holds none each time that reason changes. A draft whose
+    head did not merge onto the holder's commit under the grant ends `merge-conflict` before
+    its turn once master holds that commit's tree (`refuse_conflict`). The same check runs
+    again as the turn's first step, before the branch update, for a holder that freed the
+    turn between a poll's read of master and its try of the lock. Once it holds the turn it keeps the run it started under the grant, or
     forms its batch then (`_kept`), and a run it does not keep loses its branch and its CI
     runs.
     """
@@ -263,6 +273,8 @@ def forming(ln: Landing, take_turn: merge.TakeTurn) -> merge.TakeTurn:
             ln.start_ahead = None
         try:
             if in_turn and draft:
+                # The holder may have freed the turn after this poll's check read master.
+                refuse_conflict(ln, draft)
                 # The tip the last holder published is not this landing's.
                 next_grant.publish(ln, turn.line_of(ln), None)
                 # Before the draft's run, so a PR its merge would be refused spends no run.
@@ -288,6 +300,7 @@ def forming(ln: Landing, take_turn: merge.TakeTurn) -> merge.TakeTurn:
         return in_turn, waited + ln.batched_s
 
     ln.announce_run = partial(_announce, ln)
+    ln.refuse_before_turn = partial(refuse_conflict, ln)
     return take
 
 
@@ -324,3 +337,4 @@ def land(ln: Landing, take_turn: merge.TakeTurn) -> None:
         # Whatever this landing published stands for nothing once it gives the turn up.
         if ln.holds_turn():
             next_grant.publish(ln, turn.line_of(ln), None)
+            say("giving the landing turn up", at=ln.tools.now())

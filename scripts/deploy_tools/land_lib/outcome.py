@@ -14,6 +14,7 @@ runtime check in `Outcome.__init__` stays for a value that arrives from outside.
 
 import sys
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
 
@@ -393,9 +394,17 @@ class VerdictFile:
         tmp.replace(target)
 
 
-def say(text: str) -> None:
-    """A two-space-indented progress line, the shape the skill quotes."""
-    print(f"  {text}")
+def say(text: str, at: float | None = None) -> None:
+    """A two-space-indented progress line, the shape the skill quotes.
+
+    Args:
+        at: When the step it reports happened, in epoch seconds. The line then opens with
+            that time in UTC, so the seconds a step of the turn took can be read off the log.
+    """
+    stamp = (
+        "" if at is None else f"{datetime.fromtimestamp(at, UTC):%Y-%m-%dT%H:%M:%SZ} "
+    )
+    print(f"  {stamp}{text}")
 
 
 # What a `deferred` with cause `promote-timeout` means, printed by `promotion.wait_on_promotion`.
