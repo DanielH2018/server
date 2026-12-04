@@ -54,6 +54,7 @@ groups:
         /
           node_memory_MemTotal_bytes{origin="daniel-box"}
       ) > 90
+    for: 5m
     labels:
       severity: warning
       service: daniel-box
@@ -71,6 +72,7 @@ groups:
         /
           node_memory_MemTotal_bytes{origin="daniel-server"}
       ) > 90
+    for: 5m
     labels:
       severity: warning
       service: daniel-server
@@ -83,6 +85,7 @@ groups:
     expr: |
       node_memory_MemAvailable_bytes{origin="daniel-box"} < 8 * 1024 * 1024 * 1024
     for: 10m
+    keep_firing_for: 30m
     labels:
       severity: warning
       service: daniel-box
@@ -98,6 +101,7 @@ groups:
     expr: |
       node_memory_MemAvailable_bytes{origin="daniel-server"} < 8 * 1024 * 1024 * 1024
     for: 10m
+    keep_firing_for: 30m
     labels:
       severity: warning
       service: daniel-server
