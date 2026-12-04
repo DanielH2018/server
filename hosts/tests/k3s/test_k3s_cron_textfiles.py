@@ -5,7 +5,7 @@ writes the three `homelab_check_*` series through the library's `write_check_tex
 Cutover-2 the textfile is the whole verdict: no producer sources kuma-push-lib.sh, reads a Kuma
 push credential or pushes. The real template is rendered and run under bash with the real
 library, so the file the case reads is the file the collector would. Only the WAN and boot-grace
-probes, `uv`, `git`, `curl` and `logger` are stubs, and no Kuma credential file exists in the
+probes, `uv`, `git` and `curl` are stubs, and no Kuma credential file exists in the
 harness, so every case also proves that a host without one still writes its verdict.
 The deadline literals are pinned to the
 render in tests/services/alert_rules/test_b1_rule_literals.py.
@@ -65,11 +65,10 @@ def _run(
     bin_dir = fake_bin(
         tmp_path / "bin",
         curl="exit 0\n",
-        logger=f'echo "$@" >> "{tmp_path / "logged"}"\n',
         **(stubs or {}),
     )
     write_exec(uv, uv_body)
-    run(
+    result = run(
         ["bash", str(script)],
         env={
             "TEXTFILE_DIR": str(textfile_dir),
@@ -79,6 +78,7 @@ def _run(
         stub_bin=bin_dir,
         check=True,
     )
+    (tmp_path / "logged").write_text(result.stderr)
     return textfile_dir
 
 

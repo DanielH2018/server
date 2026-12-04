@@ -93,7 +93,7 @@ def test_reachout_verdict_pages_when_the_wan_answers_and_skips_when_it_does_not(
     tmp_path,
 ):
     # ACCEPT and REJECT halves: a stub curl that succeeds, then one that fails.
-    probe = 'logger() { :; }\nreachout_verdict t https://a.example\necho "$REACHOUT_STATUS|$REACHOUT_NOTE"'
+    probe = 'reachout_verdict https://a.example\necho "$REACHOUT_STATUS|$REACHOUT_NOTE"'
     answers = _bash(tmp_path, f"curl() {{ return 0; }}\n{probe}")
     refuses = _bash(tmp_path, f"curl() {{ return 7; }}\n{probe}")
     assert answers.stdout == "down|\n"
@@ -108,8 +108,6 @@ def _wan_probe(tmp_path, urls, rcs):
     """
     calls = tmp_path / "calls"
     calls.write_text("")
-    logs = tmp_path / "logs"
-    logs.write_text("")
     result = _bash(
         tmp_path,
         f"""RCS=({" ".join(str(rc) for rc in rcs)})
@@ -118,8 +116,7 @@ curl() {{
   echo x >> "{calls}"
   return "${{RCS[$idx]}}"
 }}
-logger() {{ shift; echo "$*" >> "{logs}"; }}
-wan_reachable test-tag {" ".join(urls)}
+wan_reachable {" ".join(urls)}
 echo "rc=$?"
 """,
     )
@@ -127,7 +124,7 @@ echo "rc=$?"
     return (
         result.stdout.strip(),
         len(calls.read_text().splitlines()),
-        logs.read_text().splitlines(),
+        result.stderr.splitlines(),
     )
 
 
@@ -185,14 +182,14 @@ def test_every_internet_fetching_cron_probes_the_shared_endpoint_list(
 
 
 def test_a_cron_with_no_call_or_with_its_own_urls_is_flagged():
-    assert _probes_only_the_shared_list(f"reachout_verdict t {SENTINEL_URL}\n")
-    assert not _probes_only_the_shared_list(f"# reachout_verdict t {SENTINEL_URL}\n")
-    assert not _probes_only_the_shared_list("reachout_verdict t https://a.example\n")
+    assert _probes_only_the_shared_list(f"reachout_verdict {SENTINEL_URL}\n")
+    assert not _probes_only_the_shared_list(f"# reachout_verdict {SENTINEL_URL}\n")
+    assert not _probes_only_the_shared_list("reachout_verdict https://a.example\n")
 
 
 def test_boot_grace_active_fails_open_on_a_host_past_the_grace(tmp_path):
     # A grace of 0 can never exceed uptime, so the guard must let the check run.
-    result = _bash(tmp_path, "logger() { :; }\nboot_grace_active 0 t")
+    result = _bash(tmp_path, "boot_grace_active 0")
     assert result.returncode == 1
 
 
@@ -212,7 +209,7 @@ def _unguarded_sources(text):
 
 def test_a_source_without_a_failing_guard_is_caught_and_a_guarded_one_is_not():
     unguarded = f"source {LIB_PATH}\n"
-    guarded = f"source {LIB_PATH} || {{\n  logger -t x missing\n  exit 1\n}}\n"
+    guarded = f"source {LIB_PATH} || {{\n  echo missing >&2\n  exit 1\n}}\n"
     assert _unguarded_sources(unguarded) == [1]
     assert _unguarded_sources(guarded) == []
 

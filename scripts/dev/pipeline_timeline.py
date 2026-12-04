@@ -93,7 +93,7 @@ from pathlib import Path
 
 
 from deploy_tools.land_lib.outcome import Verdict
-from dev.ci_slot_cost import job_times
+from dev.ci_slot_cost import JobTimes, job_times, read_jobs
 from dev.fanout_lib import operator_waits
 from dev.fanout_lib.ci_reruns import NO_RERUN, rerun_fields, rerun_line
 from dev.fanout_lib.review.api import RECORD_NAME, SAVED_FORMAT
@@ -259,15 +259,9 @@ def ci_by_branch(runs: list[WorkflowRun]) -> dict[str, dict]:
     return out
 
 
-def read_job_times(run_id: int) -> dict:
+def read_job_times(run_id: int) -> JobTimes:
     """`job_times` for one CI run, read from the Actions jobs API."""
-    listed = gh_json(
-        "api", f"repos/{{owner}}/{{repo}}/actions/runs/{run_id}/jobs?per_page=100"
-    )
-    found = listed.get("jobs") if isinstance(listed, dict) else None
-    return job_times(
-        [j for j in found if isinstance(j, dict)] if isinstance(found, list) else []
-    )
+    return job_times(read_jobs(run_id, gh_json))
 
 
 def reverts(prs: list[dict]) -> dict[int, int]:
@@ -324,7 +318,7 @@ def join(
     holds: dict[int, dict],
     reviews: dict[int, dict],
     ci: dict[str, dict] | None = None,
-    jobs: dict[int, dict] | None = None,
+    jobs: dict[int, JobTimes] | None = None,
     waits: list[dict] | None = None,
 ) -> list[dict]:
     """One row per merged PR, with every stamp found and the gaps between them.
@@ -346,7 +340,7 @@ def join(
         landing = landings.get(n, {})
         runs = (ci or {}).get(str(pr.get("headRefName")), {})
         last_run = runs.get("last_run")
-        times = jobs.get(last_run, {}) if jobs and last_run is not None else {}
+        times = jobs.get(last_run, JobTimes()) if jobs and last_run else JobTimes()
         merged_at = _epoch(pr["mergedAt"])
         stamps = {
             "issue_created": created.get(review.get("issue")),
@@ -373,8 +367,8 @@ def join(
                 **holds.get(n, {"held_by": "", "held_h": None}),
                 "first_ci": runs.get("first_ci"),
                 "ci_runs": runs.get("ci_runs", 0),
-                "ci_queue_min": times.get("ci_queue_min"),
-                "ci_wall_min": times.get("ci_wall_min"),
+                "ci_queue_min": times.ci_queue_min,
+                "ci_wall_min": times.ci_wall_min,
                 "reverted_by": reverted.get(n),
                 "review_findings": review.get("review_findings"),
                 "fix_rounds": review.get("fix_rounds"),
@@ -599,7 +593,7 @@ def main(argv: list[str] | None = None) -> int:
         "--limit", "5000", "--created", f">={(since - ISSUE_LOOKBACK).date().isoformat()}",
         "--json", "databaseId,headBranch,conclusion,createdAt",
     ))])  # fmt: skip
-    jobs: dict = {}
+    jobs: dict[int, JobTimes] = {}
     if not args.no_ci_jobs:
         wanted = {
             ci[b]["last_run"]

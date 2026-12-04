@@ -21,6 +21,6 @@ for name in $names; do
   [ -n "$line" ] || continue
   owner=${line#*	}
   [ "$owner" = homelab ] && continue
-  logger -t compose-adopt "removing $name, started by project ${owner:-none}"
+  echo "removing $name, started by project ${owner:-none}" >&2
   docker rm -f "$name" >/dev/null
 done

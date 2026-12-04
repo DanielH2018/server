@@ -36,13 +36,13 @@ done
 
 # shellcheck source=/dev/null
 source /usr/lib/homelab/homelab-check-lib.sh || {
-  logger -t loki-read-route-health "homelab-check-lib.sh missing — the check-lib component ships it"
+  echo "homelab-check-lib.sh missing — the check-lib component ships it" >&2
   exit 1
 }
 
 # A boot on the slot reports the route down while k3s starts: exit 1 without a verdict so
 # Restart=on-failure reruns it.
-if boot_grace_active {{ loki_route_witness_boot_grace_s }} loki-read-route-health; then
+if boot_grace_active {{ loki_route_witness_boot_grace_s }}; then
   exit 1
 fi
 
@@ -67,10 +67,10 @@ fi
 
 # Unconditional: the textfile keeps only the current verdict, so this line is the durable record.
 # NOTICE, not INFO: journald caps MaxLevelStore=notice.
-logger -p daemon.notice -t loki-read-route-health "status=${STATUS} ${MSG}"
+echo "status=${STATUS} ${MSG}" >&2
 
 write_check_textfile loki-read-route-health "$([[ "$STATUS" == up ]] && echo 1 || echo 0)" "$(date +%s)" "$DEADLINE_S" \
-  || logger -t loki-read-route-health "textfile write failed (status=${STATUS})"
+  || echo "textfile write failed (status=${STATUS})" >&2
 
 # Exit 1 after a down verdict so Restart=on-failure reruns the check until the route answers.
 [[ "$STATUS" == up ]] || exit 1

@@ -22,11 +22,11 @@ Run: uv run pytest hosts/tests/host_checks/test_rkhunter_check.py
 import os
 import re
 
-from _aide_check_run import LOGGER_STUB, verdict_of
 from _helpers import REPO
 from _host_packages import HOSTS, package, shipped_text
 from _shell_render import render_shell_script
 from lib.proc_testing import fake_bin, run, write_exec
+from _aide_check_run import verdict_of
 from test_aide_check import _textfile
 
 SCRIPT = ("components", "integrity-scans", "rkhunter-check.sh.j2")
@@ -114,7 +114,7 @@ def _run_check(
         .replace(REAL_RKHUNTER, str(rkhunter))
     )
     script = write_exec(tmp_path / "rkhunter-check.sh", body)
-    logged, ran = (tmp_path / n for n in ("logged", "ran"))
+    ran = tmp_path / "ran"
     textfile_dir = tmp_path / "textfile"
     textfile_dir.mkdir(exist_ok=True)
     result = run(
@@ -122,13 +122,12 @@ def _run_check(
         env={
             **os.environ,
             "TEXTFILE_DIR": str(textfile_dir),
-            "LOGGER_OUT": str(logged),
             "RKH_RAN": str(ran),
         },
-        stub_bin=fake_bin(tmp_path / "bin", logger=LOGGER_STUB),
+        stub_bin=fake_bin(tmp_path / "bin"),
     )
-    lines = logged.read_text().splitlines() if logged.exists() else []
-    return result.returncode, verdict_of(lines, "rkhunter-check"), lines, ran.exists()
+    lines = result.stderr.splitlines()
+    return result.returncode, verdict_of(lines), lines, ran.exists()
 
 
 def test_a_clean_scan_pushes_up(tmp_path):
@@ -156,9 +155,7 @@ def test_a_warning_pushes_down_naming_the_first(tmp_path):
     assert "1 warnings, 0 suspect files, 0 possible rootkits (exit 1" in pushed[1]
     assert "User 'claude' has been added to the passwd file." in pushed[1], pushed[1]
     assert code == 0
-    assert (
-        "rkhunter: Warning: User 'claude' has been added to the passwd file." in logged
-    )
+    assert "Warning: User 'claude' has been added to the passwd file." in logged
 
 
 def test_each_verdict_is_written_to_the_textfile_with_the_tiles_deadline(tmp_path):
@@ -197,9 +194,7 @@ def test_an_error_exit_that_writes_no_log_pushes_down(tmp_path):
     assert "Invalid option specified: --bogus" in pushed[1], pushed[1]
     assert code == 0
     # The durable record of the verdict, which Loki keeps.
-    assert any(line.startswith("rkhunter-check: status=down ") for line in logged), (
-        logged
-    )
+    assert any(line.startswith("status=down ") for line in logged), logged
 
 
 def test_last_weeks_log_does_not_pass_for_this_run(tmp_path):
