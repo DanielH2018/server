@@ -87,7 +87,7 @@ VALUES = rows(
         ],
         "scripts/renderer/job_files/flux_job_connect.py": [
             (
-                _role("arr-notification", "CLAUDE.md"),
+                "docs/services/media/arr-notification-before-state.md",
                 r"retries for (\d+) seconds",
                 constant("RETRY_SECONDS"),
             ),

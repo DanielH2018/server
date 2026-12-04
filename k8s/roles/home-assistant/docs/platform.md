@@ -358,3 +358,42 @@ To read a large pull after its Pod events expire, use Prometheus:
 
 Read them soon after the rollout. Prometheus' `7GiB` retention size ends the window before its
 `30d` retention time: on 2026-11-05 its oldest sample was 21.5 days old.
+
+## How the role deploys: pinned image, Flux apply, pre-apply snapshot, port 8123 without Authelia
+
+- **Pinned + Renovate-managed**, NOT `:latest`. HA is stateful with monthly,
+  occasionally-breaking releases, so it belongs in the critical/stateful tier (like jellyfin
+  and the *arr stack) — bump via Renovate PRs, which track the tag through the
+  `/linuxserver/` regex.
+- **This role is both the workload and the config-authoring home** — validate-ha-config, the
+  macro tests, `sanctioned_writers.yml` and the skills all anchor here, and its ConfigMap
+  ships `files/` into the cluster. Edit HA config in the role, then merge; `promote` applies it.
+- **Flux applies it.** Its `containers_list` entry
+  is in `k8s/services.yml`, so nothing applies it by hand, and a
+  merged change reaches the cluster when `promote` publishes and verifies the next bundle. The
+  Deployment is `Recreate`, so a
+  change that rolls it takes HA down for the length of the pod restart, about 2 minutes. The
+  `home-assistant-prepull` Kustomization pulls the 720 MB image onto the node before that
+  restart, so the old pod serves through the pull (`flux_prepull_timeout` in
+  `defaults/main.yml`, #5855). `docs/platform.md` has the outages a cold pull caused (#4188).
+- **The `home-assistant-snapshot` Job snapshots `home-assistant-config` before each revision
+  applies**. The home-assistant Kustomization depends on `home-assistant-snapshot`, so
+  a revision applies only after the snapshot is ready; `docs/deploy/flux-deploy-plane.md` lists the
+  Job's checks. A failed revision that changes home-assistant writes the stateful hold, and
+  `promote` does not reset `prod`, because the failed image may already have migrated the
+  config volume. Nothing reverts the claim on its own: the operator follows the revert
+  runbook in `docs/recovery/drills/volume-snapshot-drills.md`. A revert invalidates a companion-app token minted
+  after the snapshot, which forces that device to re-authenticate. `k8s_autodeploy: true` still
+  lets Renovate automerge the image bump.
+- **The Google project id in `secrets.yaml` and the Google service-account Secret substitute from
+  `homelab-cluster-vars`.** Their values are `${<key>}` placeholders in the published
+  render, and Flux substitutes the values from the `homelab-cluster-vars` Secret. A rotation
+  reaches the cluster only through `cluster_vars.py write`.
+- **Its snapshot and rollout.** The `home-assistant-snapshot` Job takes the pre-apply
+  snapshot, and the Kustomization's `wait` holds the rollout.
+- **Port 8123, no Authelia**, so the companion app works unchanged. MQTT goes via the
+  in-cluster `mosquitto` Service, NUT via the in-cluster `nut` Service (admitted by
+  `k8s/roles/netpol-baseline/templates/networkpolicy-nut.yaml.j2`).
+- **Pinned to `k8s_primary_node`** with the home-critical chain, beside mosquitto and the
+  VIPs (#3452):
+  `k8s/roles/home-assistant/templates/deployment.yaml.j2:DECIDED: every Deployment of a home-critical`.
