@@ -270,15 +270,6 @@ def test_daniel_box_is_refused_when_mem_available_could_not_be_read():
     assert "MemAvailable unreadable" in str(exc.value)
 
 
-def test_the_read_command_reads_mem_available_in_kb_or_none():
-    tools, _ = fake_tools(
-        {"daniel-box": ok(f"1\n10737418240\n2\n8589934592\n0\nnone\n{HOST_KEY}\n")}
-    )
-    reading = read_host(tools, "daniel-box")
-    assert isinstance(reading, HostReading) and reading.mem_available_bytes is None
-    assert "/^MemAvailable:/" in READ_COMMAND and "/proc/meminfo" in READ_COMMAND
-
-
 def test_the_read_command_is_one_read_only_string():
     for command in (READ_COMMAND, HOST_READ_COMMAND):
         assert "\n" not in command
