@@ -1,7 +1,7 @@
 """`scripts/validate/alert_rules.py`'s Python phase, with the tools faked.
 
-The pytest shards install no promtool, amtool, pint or lokitool, so every tool call here goes
-through a fake runner. What the tools themselves reject is proven by CI's `alert_rules.py
+The pytest shards install no promtool, amtool, pint, lokitool, alloy or otelcol-contrib, so
+every tool call here goes through a fake runner. What the tools themselves reject is proven by CI's `alert_rules.py
 --prove-red` step, which runs the real binaries against the fixtures under
 `fixtures/alert_rules/`.
 
@@ -297,6 +297,7 @@ def test_every_proof_names_fixtures_that_exist():
         ("pint", *alert_rules.PINT_ARGS),
         ("lokitool", "rules", "lint", "--dry-run"),
         ("alloy", "run"),
+        ("otelcol-contrib", "validate", "--config"),
     }
     # promtool test rules has two proofs; the second shows condition 3 of the third `service` source
     # rests on promtool.
