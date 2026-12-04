@@ -5,11 +5,8 @@ Prints one tab-separated line per state file — `up<TAB>msg` or `down<TAB>msg` 
 turn into a textfile verdict. Always exits 0: a DOWN is data to report, not a crash, and the wrapper needs the
 message either way.
 
-Why this is generic when configarr's and janitorr's readers were bespoke: those two had to be
-(configarr reads a k8s Job, janitorr reads pod logs and container uptime). This is the *third*
-instance of a different and much simpler problem — a host cron writes `{ts,ok,msg}` and
-monitor-bridge reads it over a `:ro` bind mount, which stops working the moment the cron changes
-host. `disk_prune`, `fake_remux`, `fake_remux_replace`, `verify`, `pi_peers` and half a dozen more
+Why this is generic: a host cron writes `{ts,ok,msg}` and monitor-bridge reads it over a `:ro`
+bind mount, which stops working the moment the cron changes host. `disk_prune`, `fake_remux`, `fake_remux_replace`, `verify`, `pi_peers` and half a dozen more
 in check.py are all literally this shape, so the port is a parameter, not a rewrite.
 
 Runs on daniel-box via `uv run --no-project --python <pin>` (host_python_version in

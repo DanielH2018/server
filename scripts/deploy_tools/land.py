@@ -56,7 +56,7 @@ Usage::
     land.sh --pr 574 --tags sonarr,radarr    # skip derivation, scope by hand
     land.sh --pr 574 --arm-merge --await-merge --detach && cc-wait land 574
                                              # the one-command form: own logfile, shared wait
-    land.sh --pr 574 --detach --log-dir .fanout && cc-wait land 574 --log-dir .fanout
+    land.sh --pr 574 --detach --log-dir logs && cc-wait land 574 --log-dir logs
                                              # put the log somewhere else
     land.sh --pr 574 --arm-merge --await-merge --fresh
                                              # land from a checkout of origin/master this

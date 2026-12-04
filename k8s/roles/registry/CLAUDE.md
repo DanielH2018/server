@@ -72,12 +72,10 @@ karakeep, which no consumer pulls. See repo-root `CLAUDE.md` for shared conventi
 ## The `ghcr-mirror` is its own Deployment behind the one Service that routes each port by named targetPort
 
 - **The role runs a second registry, `ghcr-mirror`, as a pull-through mirror of `ghcr.io`**
-  (ruled 2026-10-16). daniel-box's `registries.yaml` names it as the `ghcr.io` mirror
-  (`hosts/components/k3s-server/templates/registries.yaml.j2`), so the node keeps a LAN copy
-  of each flux-owned GHCR image it pulled and nut can cold-start during a WAN outage.
-  daniel-server pulls through zot instead
-  (`hosts/components/k3s-agent/templates/registries.yaml.j2`, `k8s/roles/zot/`), and
-  daniel-box follows before this role's mirrors are deleted.
+  (ruled 2026-10-16). No node's `registries.yaml` names it: both nodes pull ghcr.io, lscr.io
+  and docker.io through zot (`hosts/components/k3s-server/templates/registries.yaml.j2`,
+  `hosts/components/k3s-agent/templates/registries.yaml.j2`, `k8s/roles/zot/`), and this
+  role's mirrors wait for deletion.
 - It is its own Deployment, `templates/ghcr-mirror.yaml.j2`, not `REGISTRY_PROXY_*` on the
   push store and not a container in the push store's pod (operator ruling on #5680,
   2026-10-18). A registry in proxy mode refuses every manifest Put and Delete, and a sidecar
@@ -173,8 +171,8 @@ karakeep, which no consumer pulls. See repo-root `CLAUDE.md` for shared conventi
 ## lscr.io pulls go through the ghcr-mirror, and the keep set strips both prefixes
 
 - **lscr.io pulls go through the ghcr-mirror too** (#6257). lscr.io serves ghcr.io's
-  `linuxserver/*` repositories with ghcr.io's token realm and the same digests, so every node's
-  `registries.yaml` names the ghcr-mirror's endpoint for `lscr.io` as well. The proxy caches
+  `linuxserver/*` repositories with ghcr.io's token realm and the same digests, so the
+  ghcr-mirror served `lscr.io` pulls as well. The proxy caches
   them under their ghcr.io path, so `registry-gc.sh` strips both prefixes when it builds the
   keep set and the warm list. Without that, the prune would delete a digest-pinned lscr.io
   image once its repository held more than the kept revisions.
@@ -184,9 +182,8 @@ karakeep, which no consumer pulls. See repo-root `CLAUDE.md` for shared conventi
 - **A third registry, `dockerhub-mirror`, is the pull-through mirror of `docker.io`** (#6257).
   It is `templates/dockerhub-mirror.yaml.j2`: its own Deployment, NetworkPolicy and claim
   (`registry_k8s_dockerhub_mirror_claim`, 40Gi, `longhorn-nobackup`), on
-  `k8s_registry_dockerhub_mirror_port` (5005) behind the same Service. `registries.yaml` names
-  it as the `docker.io` mirror. It also takes repeat pulls off Docker Hub's anonymous rate
-  limit.
+  `k8s_registry_dockerhub_mirror_port` (5005) behind the same Service. No node's
+  `registries.yaml` names it any more.
 - It has no resume sidecar. The cut transfer that sidecar repairs is ghcr.io's signed blob
   URL expiring.
 - Its TTL is zero, and the weekly GC collects it as it does the ghcr-mirror (#6536).
@@ -225,8 +222,9 @@ karakeep, which no consumer pulls. See repo-root `CLAUDE.md` for shared conventi
   to `ghcr.io` past a broken mirror, so nothing else notices one while the WAN is up.
   node-exporter's `ghcr-mirror-pull` sidecar
   (`k8s/roles/node-exporter/files/ghcr-mirror-pull.sh`) GETs nut's manifest every
-  600s through the endpoint the node's `registries.yaml` names. The pod is hostNetwork, so
-  the request reaches this role's fence from the same node grant containerd's pulls use. nut's
+  600s through the endpoint the node's `registries.yaml` names, which is zot on both nodes. The
+  pod is hostNetwork, so the request reaches zot's NetworkPolicy from the same node grant
+  containerd's pulls use. nut's
   role renders the tag to GET, in `k8s/roles/nut/templates/ghcr-mirror-probe-configmap.yaml.j2`.
   Observability's `GhcrMirrorPullFailed` pages a node whose check has failed for 45 minutes,
   past the longest GC hold, and `GhcrMirrorPullNotReporting` pages a node whose check file

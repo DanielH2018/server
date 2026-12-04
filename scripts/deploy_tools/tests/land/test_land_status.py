@@ -447,7 +447,7 @@ def test_an_ended_row_carries_its_cause_tags_and_next_action_is_clean(
     )
 
 
-def test_a_held_promotions_cause_is_listed_and_a_ci_red_landings_is_not_is_flagged(
+def test_held_promotion_and_soak_causes_are_listed_and_a_ci_red_landings_is_not_is_flagged(
     lock_dir, records
 ):
     held = _landing(records, "6", "daniel-box", [(State.PROMOTING, NOW - 30)])
@@ -459,6 +459,7 @@ def test_a_held_promotions_cause_is_listed_and_a_ci_red_landings_is_not_is_flagg
     red.end(Verdict.CI_RED, Ending(Cause.OWN_RED, ("radarr",), Next.FIX_AND_RERUN))
     _landing(records, "8", "daniel-box", [(State.TESTING, NOW - 9)]).end("refused")
     found = _printed(lock_dir)
+    assert found["soak_causes"] == ["soak-failed"]
     causes = found["promotion_causes"]
     assert causes == ["promote-held", "promote-timeout"]
     listed = {r["pr"]: (r["cause"] in causes, r["merged_at"]) for r in found["ended"]}

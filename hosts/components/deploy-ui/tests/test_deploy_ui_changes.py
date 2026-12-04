@@ -222,21 +222,29 @@ def _left_app(
     unpromoted_s: int,
     green: tuple[tuple[int, int], ...] = (),
     read_ago: int = 0,
+    last_good_ago: int | None = None,
+    held: bool = False,
 ):
     """An app whose GitHub names how each PR left the list and master's CI runs.
 
     `prod` lagged by `unpromoted_s` at the exporter's last cycle, `read_ago` seconds ago.
     Master's newest run failed, and each run after it passed: `green` holds each one's
-    seconds since its push and since it went green.
+    seconds since its push and since it went green. `last-good`'s commit was pushed
+    `last_good_ago` seconds ago, or the exporter has no reading of it.
     """
     app = make_app()
     listed = app.run
     series = [
         {"metric": {"__name__": f"homelab_deploy_{name}"}, "value": [0, str(value)]}
         for name, value in (
-            ("hold_active", 0),
+            ("hold_active", int(held)),
             ("unpromoted_age_seconds", unpromoted_s),
             ("read_timestamp_seconds", NOW - read_ago),
+            *(
+                ()
+                if last_good_ago is None
+                else (("last_good_pushed_timestamp_seconds", NOW - last_good_ago),)
+            ),
         )
     ]
     runs = [
