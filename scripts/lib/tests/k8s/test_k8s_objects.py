@@ -1,6 +1,7 @@
 from lib.k8s_objects import (
     BackupTarget,
     K8sObject,
+    LonghornSnapshot,
     LonghornVolume,
     VolumeState,
 )
@@ -53,6 +54,47 @@ def test_a_volume_with_no_group_label_has_no_group():
     )
     assert volume.group is None
     assert volume.state is VolumeState.ATTACHED
+
+
+def test_a_volume_reads_its_robustness_claim_and_restore_source():
+    volume = LonghornVolume.from_item(
+        {
+            "metadata": {"name": "pvc-a"},
+            "spec": {"fromBackup": "s3://bucket?backup=b&volume=v"},
+            "status": {
+                "robustness": "degraded",
+                "kubernetesStatus": {"namespace": "homelab", "pvcName": "app-config"},
+            },
+        }
+    )
+    assert (volume.robustness, volume.pvc, volume.from_backup) == (
+        "degraded",
+        ("homelab", "app-config"),
+        True,
+    )
+    unbound = LonghornVolume.from_item({"metadata": {"name": "pvc-b"}})
+    assert (unbound.robustness, unbound.pvc, unbound.from_backup) == (
+        "",
+        ("", ""),
+        False,
+    )
+
+
+def test_a_snapshot_is_ready_only_when_ready_to_use_is_exactly_true():
+    item = {
+        "metadata": {"name": "snap-1"},
+        "spec": {"volume": "pvc-a"},
+        "status": {
+            "readyToUse": True,
+            "creationTime": "2026-12-01T00:00:00Z",
+            "labels": {"RecurringJob": "daily-backup"},
+        },
+    }
+    assert LonghornSnapshot.from_item(item) == LonghornSnapshot(
+        "snap-1", "pvc-a", "2026-12-01T00:00:00Z", "daily-backup", False, True
+    )
+    item["status"]["readyToUse"] = "true"
+    assert not LonghornSnapshot.from_item(item).ready
 
 
 def test_a_blank_target_url_reads_disarmed_and_only_a_true_available_counts():
