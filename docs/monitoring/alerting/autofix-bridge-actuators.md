@@ -92,6 +92,37 @@ operator ruled it on #11395.
 - **Turning it off.** `BACKLOG_BATCH=0` or an empty `LIDARR_API_KEY` turns it off alone.
   `DRY_RUN` covers it as it covers the others.
 
+## The Lidarr failed-import actuator: import what fits, blocklist the rest
+
+Lidarr's automatic import refuses a whole album for small mismatches. One bundled bonus file
+that matches no track does it, as does a download whose files Lidarr spreads across two
+releases of the album, or one missing track. The download then sits in the queue as
+`importFailed` until someone runs Manual Import by hand. The sidecar's fifth actuator,
+`files/lidarr_imports.py`, does that step instead.
+
+- **Which items it touches.** An `importFailed` record whose every message is one of the
+  match failures in `MATCH_FAILURES`: unmatched or missing tracks, an album match under 80%,
+  not an upgrade, or fewer tracks than the existing release. Any other message, such as a
+  path or permission error, leaves the item alone, so a systemic failure never reaches
+  the blocklist. The item must stay failed for `GRACE_CYCLES`.
+- **How it finds the release.** It reads the download through Lidarr's manual-import view,
+  which names the recording each file matched. Then it compares the files with each release
+  of the album whose track count is close (`k8s/roles/autofix-bridge/files/lidarr_imports.py:fit`).
+  A file pairs with a track of the same recording, and otherwise with a track of the same
+  title, because MusicBrainz can give one song a different recording on each release. A
+  release fits when every track is covered, or all but one on a release of 8 or more tracks,
+  with at most 2 files left over.
+- **What it does.**
+  - **A fit** is imported with Lidarr's `ManualImport` command, pinned to that release.
+    Lidarr marks the download imported once every file the command names imports.
+  - **No fit, or an album that already has files,** means removal with blocklist and
+    re-search, as the dead-torrent actuator does. A failed upgrade is never imported over
+    the files the album has.
+  - **A download Lidarr's history shows imported** but whose record lingers is dismissed,
+    with no blocklist and no search.
+- **Its report.** One Discord line per action, naming the release and the counts behind it.
+- **Turning it off.** An empty `LIDARR_API_KEY` turns it off, and `DRY_RUN` covers it.
+
 ## The host plane, and the prune that has no successor
 
 The two fake-remux timers run on daniel-box from `hosts/components/fake-remux`, whose `CLAUDE.md` owns their schedule, lock and contract. The disk-autoprune cron retired on 2026-08-14 with no successor: nothing prunes disk on the cluster nodes, so monitor-bridge's Root Disk pager is alerting without remediation, deliberately.

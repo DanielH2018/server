@@ -64,7 +64,7 @@ class Pick:
         return "backlog %d of %d missing" % (len(self.albums), self.missing)
 
 
-def _records(page: object, what: str) -> list[dict]:
+def full_records(page: object, what: str) -> list[dict]:
     """The records of one full Lidarr page.
 
     Raises:
@@ -98,7 +98,7 @@ def parse_missing(page: object) -> list[Album]:
                 else None
             ),
         )
-        for r in _records(page, "wanted/missing")
+        for r in full_records(page, "wanted/missing")
     ]
 
 
@@ -109,7 +109,9 @@ def queued_album_ids(page: object) -> frozenset[int]:
         ValueError: The answer is not a full page.
     """
     return frozenset(
-        r["albumId"] for r in _records(page, "queue") if r.get("albumId") is not None
+        r["albumId"]
+        for r in full_records(page, "queue")
+        if r.get("albumId") is not None
     )
 
 

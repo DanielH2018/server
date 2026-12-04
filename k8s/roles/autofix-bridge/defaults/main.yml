@@ -15,6 +15,9 @@ autofix_bridge_modules:
   - name: lidarr_backlog.py
     path: lidarr_backlog.py
     src: "{{ role_file('files/lidarr_backlog.py') }}"
+  - name: lidarr_imports.py
+    path: lidarr_imports.py
+    src: "{{ role_file('files/lidarr_imports.py') }}"
   - name: bridge_common.py
     path: bridge/common.py
     src: "{{ role_file('files/bridge/common.py', role='monitor-bridge') }}"
