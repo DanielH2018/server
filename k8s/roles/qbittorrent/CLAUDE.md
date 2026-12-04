@@ -40,8 +40,7 @@ time, so regenerating it in the WebUI breaks the probe until SOPS holds the new 
 
 The mod's iptables rules live in the **pod's** network namespace, which survives a container
 restart, and the sidecar's own mod fetch and Mullvad API call route through the dead `wg0` they
-fence — so a dropped tunnel sustains itself until someone deletes the pod (9 hours on 2026-08-16,
-3.5 days on 2026-09-13, #1838) unless the reset below runs. It presents as a restart loop rather
+fence — so a dropped tunnel sustains itself until someone deletes the pod (for as long as 3.5 days) unless the reset below runs. It presents as a restart loop rather
 than an error, because the init container exits **0**. The netns reset below clears it without a
 human
 (`tests/services/media/test_qbittorrent_sidecar_resets_the_netns.py::test_the_sidecar_runs_the_reset_before_init_and_keeps_init_as_pid_1`),
@@ -56,20 +55,20 @@ the pod's default route.
 
 - **The gate goes up before the tunnel comes down, and that order is the privacy argument.** Its
   first act is one atomic `iptables-restore` installing the uid-owner REJECT, and **a failed restore
-  exits 1 and touches nothing** — the old deadlock, never a leak.
+  exits 1 and touches nothing** — a deadlock, never a leak.
 - **The gate exempts fwmark 51820, and must.** WireGuard's carrier packets still belong to
   qbittorrent's socket, so a gate without that exemption leaves a Ready pod at `DHT: 0 nodes`.
   `tests/services/media/test_qbittorrent_sidecar_resets_the_netns.py` holds it.
 - **A failed tunnel start deletes the pod's default route, and the reset puts it back.** LSIO's
   `svc-wireguard` runs `ip route del default` when `wg-quick up` fails, such as on Mullvad's
-  `KEY_LIMIT_REACHED`. Every later start then had no route to CoreDNS or Mullvad until a pod delete
-  (#8402). The reset stashes the route in routing table 51819 and re-adds it from there. The table
+  `KEY_LIMIT_REACHED`. Every later start then has no route to CoreDNS or Mullvad until a pod delete.
+  The reset stashes the route in routing table 51819 and re-adds it from there. The table
   sits below 51820 because wg-quick counts its own table and fwmark up from 51820.
 - **A SIGKILLed tunnel leaves the pod's resolv.conf at Mullvad's resolver, and the reset puts the
   kubelet's back.** The kubelet bind-mounts one resolv.conf into every container of the pod, and
   only LSIO's graceful finish script removes wg-quick's `resolvconf -a wg0` entry. A start that
   finds no openresolv signature saves the file to `/config/.netns-reset-resolv.conf`. A start
-  that finds the signature writes that copy back (#8489).
+  that finds the signature writes that copy back.
   `tests/services/network/test_netns_reset_restores_resolv_conf.py` holds it.
 - **The reset does not fetch the mod or bring the tunnel up.** A start whose API call still fails
   restarts every ~5 minutes on the startup probe, gate holding.
@@ -92,11 +91,11 @@ the pod's default route.
 ## The modcache, and the lock file it can leave behind
 
 The shared sidecar macro, `k8s/templates/wireguard-sidecar.yml.j2`, mounts the config claim again
-at `/modcache` (`subPath: modcache`), and that one mount is the whole fix: `docker-mods.v3` already falls back to a cached tarball when the registry
-lookup fails, and before the mount the cache died with each pod. **A cold cache still fetches over
+at `/modcache` (`subPath: modcache`), so the mod cache outlives each pod. `docker-mods.v3` falls
+back to a cached tarball when the registry lookup fails. **A cold cache still fetches over
 the network** — survivable, not impossible.
 
-Its one new failure mode: a pod killed mid-download leaves `/modcache/<name>.lock` behind, and later
+Its one failure mode: a pod killed mid-download leaves `/modcache/<name>.lock` behind, and later
 starts **wait on it and then skip the mod** — *the same symptom as the outage this cache prevents*.
 The verify Job warns rather than fails on a lock, which is legitimate mid-download
 (`k8s/roles/qbittorrent/tests/test_qbittorrent_job.py::test_a_modcache_lock_beside_a_tarball_warns_and_passes`). If the sidecar
@@ -112,14 +111,14 @@ PVC, so **a WebUI change to any of them is live state no render reproduces and a
 silently reverts.**
 
 `k8s/roles/qbittorrent/files/apply_prefs.py:DESIRED` is the repo-side source of truth for the
-settings tuned for throughput on 2026-08-26. It diffs before writing
+settings tuned for throughput. It diffs before writing
 (`k8s/roles/qbittorrent/files/apply_prefs.py:diff_prefs`), sends only the keys that differ, and
 reads back to prove the write, so a second run reports "nothing to do".
 
 **`DESIRED` also holds the excluded-file-name list, which is not a throughput setting.**
 qBittorrent marks a file matching `*.exe`, `*.7z`, `*.iso` or another pattern in
 `k8s/roles/qbittorrent/files/apply_prefs.py:EXCLUDED_FILE_NAMES` "do not
-download" when a torrent is added (#6274). A fake episode that is only such a file then
+download" when a torrent is added. A fake episode that is only such a file then
 downloads and seeds nothing. Sonarr still flags the empty download, so Arr Queue Warnings still
 pages and a human still removes it. RAR volumes are on the list too, because nothing in this
 stack unpacks them, so a RAR release cannot be imported anyway
@@ -132,7 +131,7 @@ torrent below the `slow_torrent_*` rates for the inactive timer stops counting a
 `max_active_torrents` is libtorrent's `active_limit`, and that cap counts slow torrents too. So it
 sits well above `max_active_downloads`, and a queued torrent can start beside the dead ones
 (`k8s/roles/qbittorrent/tests/test_apply_prefs.py::test_a_dead_swarm_does_not_hold_a_download_slot`).
-With both caps at 10, 10 music torrents with no peers held every slot while 95 waited behind them.
+With both caps equal, music torrents with no peers hold every slot while the rest wait behind them.
 The slow-rate thresholds and the timer stay live state on the PVC. A dead torrent still never
 completes: removing it with blocklist in Lidarr is what gets a different release searched.
 
@@ -166,8 +165,7 @@ the docs page has why.
   rather than the sidecar's startup window. It carries no ownerReference to the CronJob, so
   `concurrencyPolicy: Forbid` does not keep the 06:37 firing off it; the check only reads, so
   an overlap is harmless.
-- **No daniel-box cron runs it.** `homelab-reconcile` removed the old cron and its script from
-  daniel-box.
+- **No daniel-box cron runs it.**
 
 ## The Flux Jobs in `templates/verify/`
 
@@ -201,7 +199,7 @@ beside the drift check's gate Job
   (`k8s/roles/qbittorrent/tests/test_qbittorrent_job.py::test_the_job_applies_the_preferences_apply_prefs_holds`),
   renders the directory through the Job census, and runs each check against a
   stand-in WebUI.
-- **The first live run proves two assumptions, and each fails closed.** A PUID-1000 pod lists
+- **The Job proves two assumptions, and each fails closed.** A PUID-1000 pod lists
   the sidecar's mod cache through a second read-only mount of the ReadWriteOnce claim, and
   qBittorrent reports a non-empty `last_external_address_v4` within 120 seconds
   (`k8s/roles/qbittorrent/files/qbittorrent_job.py:EXTERNAL_WAIT_SECONDS`). If either is

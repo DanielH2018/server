@@ -35,13 +35,11 @@ LAN-only **Docker** wg-easy, on an older version with a different auth model.
   LAN: revert the change that rolled the pod and land the revert. The operator must not be
   connected through wg-easy when it rolls.
 - **Its rollout.** The Kustomization's `wait` holds the `wg-easy` rollout.
-- **HISTORY —** An orphaned `wg-easy-env` Secret from the earlier deploy is deleted by hand,
-  because no prune reaches a Secret.
 
 ## The traps, all of which are written out at their own lines in the role
 
 Read the source comments rather than trusting a summary — this section exists to tell you they are
-there, because a reader who has only seen the Docker role's doc will not expect them.
+there, because a reader who skims the role will not expect them.
 
 - **`INSECURE=true` is correct here and is not a downgrade of the external route.** Traefik
   terminates TLS at the edge and proxies plain HTTP to the pod, so without it v15 refuses the
@@ -49,7 +47,7 @@ there, because a reader who has only seen the Docker role's doc will not expect 
   Authelia-fronted. See `templates/deployment.yaml.j2`.
 - **The admin credential is NOT in SOPS.** v15 owns it in a SQLite DB under `/etc/wireguard`,
   created once through the setup wizard. Rotation is `cli db:admin:reset` inside the pod, which
-  is why `secrets/secret_rotation.yml` no longer carries `wg_easy_password_hash`.
+  is why `secrets/secret_rotation.yml` carries no `wg_easy_password_hash`.
 - **A rebuild from an empty volume is a MANUAL step, not a redeploy.** The wizard is the only
   v14→v15 import path, the CLI has no import command, and the `INIT_*` unattended variables skip
   the wizard *and* the import together — minting a fresh server keypair that invalidates every
@@ -61,9 +59,9 @@ there, because a reader who has only seen the Docker role's doc will not expect 
   that allow-list, which would be a k3s server-arg change plus a restart of both nodes — on the
   sole remote-access path. The UI still *displays* IPv6 addresses it will not route.
 - **Client-facing settings live in the app's DB, not in this repo.** `WG_HOST`, `WG_PORT`,
-  `WG_DEFAULT_DNS` and the keepalive were all v14 environment keys and were removed at the
-  upgrade. `container_item.default_dns` in host_vars stays only as the record of what the value
-  should be; nothing renders it any more.
+  `WG_DEFAULT_DNS` and the keepalive are not environment keys in v15.
+  `container_item.default_dns` in host_vars stays only as the record of what the value
+  should be; nothing renders it.
 
 ## Peer reach: the LAN, not the cluster networks
 

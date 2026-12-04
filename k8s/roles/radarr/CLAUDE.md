@@ -45,19 +45,19 @@ when both paths share one mount.
   the Kustomization's `wait` holds the rollout. arr-notification's seed Job in
   `radarr-verify` declares the Discord notification (*Notable*). The seed Job's `lookup()`s
   are what make radarr a caller of arr-notification in
-  `scripts/lib/k8s_role_callers.py:role_callers` (#5561).
+  `scripts/lib/k8s_role_callers.py:role_callers`.
 
 ## Notable
 
 - **The rollout waits 660s, above the shared default.** A first boot installing DOCKER_MODS takes up to 10
   minutes. `k8s/roles/radarr/defaults/main.yml:manifests_rollout_timeout` is the one place
   that budget is written, as a literal role default because the renderer reads Flux's
-  `timeout` only from one (#5464). The template's
+  `timeout` only from one. The template's
   `progressDeadlineSeconds` reads it through `radarr_k8s_rollout_timeout` — see
-  `k8s/roles/sonarr/CLAUDE.md` for why the deadline has to move with the budget (#2370).
+  `k8s/roles/sonarr/CLAUDE.md` for why the deadline has to move with the budget.
 - **`templates/verify/` holds arr-notification's seed Job.** The renderer emits it into
   `radarr-verify`, which holds only that Job and its `radarr-verify` ServiceAccount. The Job's
-  pod carries `app: radarr-verify`, which radarr's `netpol_from` lists (#5535).
+  pod carries `app: radarr-verify`, which radarr's `netpol_from` lists.
   `k8s/roles/arr-notification/CLAUDE.md` has the Job's design.
 - **Log churn, not log size, drives PVC growth** — `radarr_k8s_log_level`/`_log_rotate` cap
   upstream's noisier defaults; see `k8s/roles/sonarr/defaults/main.yml` for the shared
@@ -67,5 +67,5 @@ when both paths share one mount.
 
 - Manifest: `templates/deployment.yaml.j2` — a single call to the shared
   `k8s/templates/arr-deployment.yml.j2` macro, which radarr and sonarr both render from
-  (#2871). Change the body there; change an argument here. The macro's header says why
+  Change the body there; change an argument here. The macro's header says why
   prowlarr is not a caller.

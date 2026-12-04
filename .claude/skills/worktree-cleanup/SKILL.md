@@ -114,22 +114,15 @@ The fix is `chezmoi apply` on that host, after a `git pull --ff-only` of its dot
 HEAD **or its upstream**, and the upstream half is what makes it look inconsistent on a
 squash-merged branch.
 
-**HISTORY —** Observed both ways on 2026-08-21: `worktree-gitops-eval-doc`, squash-merged
-minutes earlier, deleted cleanly because the local `refs/remotes/origin/<branch>` had not been
-pruned yet and still carried the tip — even though GitHub had already deleted the remote branch.
-Four older squash-merged branches were refused, their tracking refs having since been pruned.
-
-So the window in which `-d` works closes at the next `git fetch --prune`, not at the merge. After
-that only `-D` does. A refusal is information: it tells you the tracking ref is gone, not that the
+A squash-merged branch deletes cleanly with `-d` only while the local
+`refs/remotes/origin/<branch>` still carries its tip, even after GitHub deleted the remote
+branch. So the window in which `-d` works closes at the next `git fetch --prune`, not at the
+merge. After that only `-D` does. A refusal is information: it tells you the tracking ref is gone, not that the
 work is unlanded.
 
 **`-D` is not reliably denied by the classifier.** Treat the classifier as judging the
 situation rather than the flag — don't hand the operator a chore you can finish, and don't assume
 the call in advance either way.
-
-**HISTORY —** It was approved twice on 2026-08-27
-(`worktree-pi-detached-container-arm`, `worktree-cron-kubeconfig-guard`), in both cases where the
-session had just merged the PR whose head was that branch tip.
 
 The pruner tries `-d` first, so git arbitrates where it can, and falls back to `-D` only for a
 branch its own containment ladder has already settled, and only while the branch still points

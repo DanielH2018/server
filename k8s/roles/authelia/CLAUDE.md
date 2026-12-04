@@ -35,8 +35,8 @@ redis incident, the notifier's history and the OIDC derivations are in
   which refuses that config at boot.
 - **Three init containers seed the crowdsec-agent sidecar, not its entrypoint**, running hub →
   config → data. `crowdsec-hub-install` going FIRST is load-bearing, and **exit 23 is the only
-  status the rsync tolerates**. Verify by the sidecar's restart count — one restart failed every
-  deploy's health gate until #1173. ENFORCED:
+  status the rsync tolerates**. Verify by the sidecar's restart count, because one restart fails the
+  deploy's health gate. ENFORCED:
   `tests/services/crowdsec/test_crowdsec_config_install_seeds_staged_tree.py`,
   `tests/services/crowdsec/test_crowdsec_hub_install_stages_the_hub_tree.py`.
 
@@ -69,7 +69,7 @@ A service's policy is the `auth_tier: one_factor | two_factor` on its gated entr
 `k8s/services.yml`, not a rule in this role. `templates/config-secret.yaml.j2` renders
 one rule per tier from those entries through `template_filters/authelia_access.py`, plus one scoped
 bypass, Karma's pair and two wildcards. A generated rule names only the LAN name, so
-the public name keeps the `*.<domain>` wildcard's `two_factor` whatever the entry declares (#2057).
+the public name keeps the `*.<domain>` wildcard's `two_factor` whatever the entry declares.
 
 **`karma.local.<domain>` and `karma.<domain>` are the `subject:`-scoped rules.** Karma can silence a
 page, so each host takes `two_factor` for `group:admins`, and a `deny` rule for the same domain
@@ -103,7 +103,7 @@ policy, PKCE, grant types, consent, the consent page's client name and the 7d li
 `k8s/roles/vault-mcp/tests/test_oauth_resource.py::test_authelia_grants_the_audience_and_issuer_the_rendered_server_requires`
 holds the client and the server to the same URL and issuer.
 
-**`vault-mcp` is a public client, with no secret.** The operator ruled so on 2026-11-28. As a
+**`vault-mcp` is a public client, with no secret.** The operator ruled so. As a
 confidential client, its token calls from claude.ai failed with "The provided client secret did
 not match the registered client secret." The operator showed that the server side was right in
 three ways. The SOPS plaintext validated against its PBKDF2 digest. The digest Authelia loaded
@@ -121,10 +121,9 @@ started, because in a flow an attacker starts, the attacker holds the verifier. 
 attacker-started flow, plus a leak of the callback URL within the code's 1m lifespan, therefore
 yields a token at Authelia's public token endpoint. A dynamic-registration proxy would be no
 stronger, because it would register any caller too. The vault-mcp server pins the operator's
-`sub` ([#10721](https://github.com/DanielH2018/server/issues/10721)), which refuses a token
+`sub`, which refuses a token
 issued to any other Authelia user. It does not refuse a tricked approval, because that token
-carries the operator's own `sub`. The filed
-[#10722](https://github.com/DanielH2018/server/issues/10722) limits consent
+carries the operator's own `sub`. The operator ruled out limiting consent
 approvals to known networks.
 
 **A connector in use never asks for 2FA again.** The `vault_mcp` lifespan gives a refresh token
@@ -149,8 +148,7 @@ Either way, an access token already issued stays valid for up to its 1h lifespan
 vault-mcp server checks the RS256 token offline and does not introspect.
 
 The signing key has a Secret of its own, `authelia-oidc-jwk` from
-`templates/oidc-jwk-secret.yaml.j2`, because Flux strips the newlines from a placeholder's value
-(target slice R2, PR 7). The role lists that file in `render_sops_manifests`, so a placeholder
+`templates/oidc-jwk-secret.yaml.j2`, because Flux strips the newlines from a placeholder's value. The role lists that file in `render_sops_manifests`, so a placeholder
 render leaves it out. The Deployment mounts it at `/oidc-jwk`, and `jwks[].key` reads it with a
 `secret` expression under Authelia's `template` config filter, which `X_AUTHELIA_CONFIG_FILTERS`
 turns on. All three sit behind the lever.
@@ -171,7 +169,7 @@ session, remember-me included.
 - **The store is an emptyDir and persists nothing**, so a node reboot or an image bump still logs
   everyone out — and a Longhorn volume here would be a backed-up disk of session credentials.
 - **Rotating `authelia_redis_password` or editing redis.conf rolls redis** through its
-  restart checksum (#7575), which logs everyone out once. **The rollback lever** is `authelia_k8s_redis_sessions: false` plus a redeploy.
+  restart checksum, which logs everyone out once. **The rollback lever** is `authelia_k8s_redis_sessions: false` plus a redeploy.
 - **Verify by surviving a restart, not by a health gate.** `probe.py health authelia` reads green on
   the in-memory version: log in with remember-me ticked, roll the Deployment, reload a route.
 
@@ -206,9 +204,8 @@ the container in `templates/deployment.yaml.j2`. ENFORCED:
   lands without `--tags`, as
   step 4 of *Authelia user passwords* in `docs/deploy/secret-rotation.md` describes.
 - **The hashing block must render the nested form with `variant: argon2id`** — the legacy flat form
-  multiplied `memory` by 1024 and passed validation silently (#1621). ENFORCED:
+  multiplied `memory` by 1024 and passed validation silently. ENFORCED:
   `tests/services/authelia/test_authelia_config_schema.py`.
 - **Revoking Claude's two_factor reach** is deleting the `claude-ui` block from
   `templates/config-secret.yaml.j2` and redeploying. The rules are domain-scoped except
-  Alertmanager's, which `claude-ui` passes through its `admins` group by the operator's ruling
-  of 2026-11-05 (#7249).
+  Alertmanager's, which `claude-ui` passes through its `admins` group by the operator's ruling.

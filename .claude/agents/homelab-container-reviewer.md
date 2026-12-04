@@ -22,12 +22,11 @@ highest-signal findings.
   annotation wherever a ConfigMap/Secret change must roll the pod. `k8s/roles/sonarr/` and
   `k8s/roles/freshrss/` are good reference shapes.
 - **One trap to respect:** for **stale Secret keys**, see `.claude/rules/k8s-templates.md`,
-  *Removing a key from a Secret template*. (The k8s deploy play toposorts `containers_list` on
-  derived Traefik-CRD and authelia edges, so a new entry's position no longer needs checking.)
-- **Egress NetworkPolicies are enforced, except in the first seconds of a pod's life** (ADR-0009,
-  amended 2026-11-25). Never report one as a control over a pod that dials as it starts.
-- **Retired Compose roles live in git history only.** H5.12 deleted `ansible/roles/containers/`.
-  daniel-pi's Docker services are the `compose_services` entries in `hosts/daniel-pi/vars.yml`,
+  *Removing a key from a Secret template*. The renderer derives deploy order from Traefik-CRD
+  and authelia edges, so a new `containers_list` entry's position needs no check.
+- **Egress NetworkPolicies are enforced, except in the first seconds of a pod's life**
+  (ADR-0009). Never report one as a control over a pod that dials as it starts.
+- **There is no Ansible role for Compose services.** daniel-pi's Docker services are the `compose_services` entries in `hosts/daniel-pi/vars.yml`,
   which its `homelab-daniel-pi` package deploys as one Compose project.
 - **Docker (daniel-pi only)** — the source of truth is
   `hosts/components/pi-compose/services/<svc>/compose.yaml.j2`. Always cite that path, never
@@ -40,8 +39,8 @@ highest-signal findings.
 - **The service set + per-service shape** (port, `auth_exempt` or `auth_tier` on k8s, `use_authelia` on the Pi, networks) live in
   `k8s/services.yml` `containers_list` for the cluster and in
   `hosts/daniel-pi/vars.yml` `compose_services` for the Pi.
-- **Pinning:** **Watchtower is retired** — nothing auto-updates any more. Every image is
-  pin-and-Renovate-managed, and residual `watchtower.enable=false` labels are dead metadata
+- **Pinning:** **No Watchtower runs**, so nothing auto-updates. Renovate manages every image
+  pin, and residual `watchtower.enable=false` labels are dead metadata
   (don't flag them as missing elsewhere). A tag with no digest is a reproducibility
   finding; `repo:latest@sha256:…` is pinned and is not one.
 - Probes expected where the image supports one; PUID/PGID 1000, TZ America/Chicago. On the Pi's

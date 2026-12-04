@@ -18,8 +18,8 @@ entry.
   package renders them from `hosts/components/pi-compose/services/<name>/`, and the Pi's updater
   installs a merged change (`docs/deploy/host-packages.md`).
 
-`daniel-server` and `daniel-box` have had **no Docker since 2026-08-14** — never verify a
-deploy there with a `docker` command; it doesn't exist on those hosts.
+`daniel-server` and `daniel-box` have **no Docker**: never verify a deploy there with a
+`docker` command.
 
 ## Checking a k8s change before it merges
 

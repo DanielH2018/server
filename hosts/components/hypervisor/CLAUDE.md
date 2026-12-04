@@ -8,14 +8,14 @@ them — the staging reap, the subnet census, the inert UFW attempt, the fence's
 collisions, what ships into the drill guest, and why nothing in the cluster reads this drill's
 local stamp.
 
-- **Host:** `homelab-daniel-server` alone lists this component (H7.34), and no inventory flag gates
+- **Host:** `homelab-daniel-server` alone lists this component, and no inventory flag gates
   it.
 - **What a package cannot ship, `etcd-drill-prepare` makes before each run:** the checksum-pinned
   base image, the guest's pinned host key, the seed ISO that embeds its private half, and the
   stamp and log directories. It keeps the operator's `libvirt` and `kvm` groups too. Its failure
   fails the run, and the rule on the drill's textfile pages when the next verdict is overdue.
 - **libvirt's `default` network stays off:** a third firewall-state writer beside flannel and
-  kube-router otherwise. Reconcile removed its autostart link, and `etcd-drill-prepare`
+  kube-router otherwise. Reconcile removes its autostart link, and `etcd-drill-prepare`
   stops it. The libvirt arm never touches an object it did not declare.
 - **To take it away:** drop the component from `hosts/daniel-server/package.yml`. The arm undefines
   the network and the filter it recorded, and the timer stops. The packages and `/var/lib/libvirt`
@@ -34,14 +34,14 @@ guest booting on a dynamic address the orchestrator never gets an answer from.
 ENFORCED by `tests/staging/test_staging_network.py` — nothing else in the repo
 validates libvirt XML.
 
-## The egress fence is an nwfilter, and the first attempt was not
+## The egress fence is an nwfilter
 
 `component.yml` declares a libvirt nwfilter, `staging-egress-fence`, dropping guest traffic to
 `lan_subnet`, `k3s_pod_cidr` or `k3s_service_cidr`; the domain's `<interface>` references it by
 name. Without it the guest reaches production masqueraded as daniel-server.
 
-**A UFW `route deny` was tried first here, and it was inert**: libvirt's own FORWARD accept is
-reached first. Don't re-derive it; the docs page has why.
+**A UFW `route deny` is inert here**: libvirt's own FORWARD accept is reached first. The docs
+page has why.
 
 Three mechanics decide whether a change lands:
 
@@ -63,7 +63,7 @@ aborts the run with nothing staged.
 
 - **The control target is load-bearing**: the two cluster targets (the `kubernetes` Service, a
   pod IP) carry a host-side control leg, and a refusal from BOTH sides means the target moved or
-  a NetworkPolicy now refuses daniel-server too. A Service-CIDR target must be one daniel-server
+  a NetworkPolicy refuses daniel-server too. A Service-CIDR target must be one daniel-server
   reaches, per `hosts/components/hypervisor/defaults/main.yml:DECIDED: the kubernetes Service`.
 - **The pod target is the first `cni0` neighbour daniel-server pings**, because a STALE entry can
   name a finished Job's pod.
@@ -78,7 +78,7 @@ against stub dials — one test per verdict.
 ## Autonomous-role contract (the monthly drill creates and destroys a guest)
 
 One timer here changes state: `homelab-etcd-restore-drill.timer`, the monthly root job that runs
-the FULL etcd restore drill (issue #1175, path 1; long form `docs/recovery/k3s-etcd-restore.md`) in the one
+the FULL etcd restore drill (long form `docs/recovery/k3s-etcd-restore.md`) in the one
 guest this host builds. `etcd-drill-prepare` prepares that guest, `etcd-drill`, and it is
 **transient, never defined**, so no restored etcd database, token copy or R2 credential outlives
 a run. Its host key is pinned, not accepted on first connect.
@@ -103,7 +103,7 @@ a run. Its host key is pinned, not accepted on first connect.
   `etcd-restore-drill-vm.prom` (the drill) and `etcd-restore-drill-egress-fence.prom` (the fence
   leg) in node_exporter's textfile directory, with a deadline from
   `etcd_drill_full_deadline_s`. The rules in
-  `k8s/roles/observability/files/rules/other-setup-checks.yaml` read them (M6 batch B4), and the run's
+  `k8s/roles/observability/files/rules/other-setup-checks.yaml` read them, and the run's
   `status=` and `fence=` syslog lines carry the messages.
 - **Next-run review:** read the last run's directory before changing the cadence or what ships
   into the guest. `tests/staging/test_etcd_drill_vm.py` pins the fence, the host key, no

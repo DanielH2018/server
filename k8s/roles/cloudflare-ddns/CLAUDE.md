@@ -42,7 +42,7 @@ conventions.
   (`scripts/renderer/tests/manifests/test_renderer_restart.py::test_cloudflare_ddns_two_deployments_each_get_the_annotation`).
   `k8s/roles/cloudflare-ddns/defaults/main.yml:manifests_extra_rollouts` also names both.
 - Neither Deployment pushes a heartbeat, so the rules below are the only watch on them.
-- favonia's image serves no metrics, so two rule families watch it and page since M6 batch B7's Cutover-1b.
+- favonia's image serves no metrics, so two rule families watch it and page.
   `CloudflareDdnsUnavailable` in observability's `pods` group
   (`k8s/roles/observability/files/rules/pods.yaml`) reads each Deployment's available
   replicas. `CloudflareDdnsDirectUpdateSilent` and `CloudflareDdnsProxiedUpdateSilent` in

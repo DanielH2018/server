@@ -1,7 +1,7 @@
 # longhorn-ui — the door in front of the upstream Longhorn UI
 
 Route-only role. Longhorn itself (namespace, Deployments, Services) is the `longhorn` role's
-vendored upstream manifest (H1.5a, `k8s/roles/longhorn/files/upstream/longhorn.yaml`), which
+vendored upstream manifest (`k8s/roles/longhorn/files/upstream/longhorn.yaml`), which
 Flux applies — this role adds only the IngressRoute and the middlewares it references, nothing
 else (`k8s/roles/longhorn-ui/defaults/main.yml:manifests_exclude_files`).
 

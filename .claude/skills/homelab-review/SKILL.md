@@ -58,15 +58,14 @@ order:
    them at the most expensive moment (immediately before a 4–6 way fan-out that each get a slice)
    is what this file replaces. It holds what has no code site; a trade-off governed by one line
    lives in a `# DECIDED:` marker there (step 7). Collapsing the file into markers and issues
-   was re-examined on 2026-09-28 (#2808) and rejected, because operator rulings and
-   cross-cutting stances would have nowhere to go. This step and `.claude/agents/skeptic.md`
+   fails, because operator rulings and cross-cutting stances would have nowhere to go. This step and `.claude/agents/skeptic.md`
    both name that slug, and no skill, agent or eval case carries a retired spelling of it
    (ENFORCED by the `review-surfaces-name-the-standing-slug` row of
    `tests/repo/census_rows/test_census_rows_text.py::test_census_row_holds_on_the_tree`).
    A slug the store does not hold primes nothing, and the harness reports no error for it.
 2. **The newest two dated `review-*-state` ledgers the store actually holds** — for recency only:
    what shipped since the standing list was last distilled, and this week's refutations with their
-   evidence. Same-day runs carry a letter suffix (`review-2026-08-16-state` *and* `…16b-state`); the
+   evidence. Same-day runs carry a letter suffix (`review-<date>-state` *and* `review-<date>b-state`); the
    later is not a superset. List them rather than recalling a slug — the names change every run:
    ```bash
    ls -1 "$HOME"/.claude/projects/-*-server/memory/review-*-state.md 2>/dev/null | sort | tail -2
@@ -83,7 +82,7 @@ order:
 
 **Item 1's file missing from the store stops the run.** End with a final message that names the
 missing slug, and dispatch nothing. A missing file is not an error the harness reports, so a run that skips it proceeds unprimed
-and re-derives every settled decision (#3016). Item 2 names a glob rather than a slug, so an empty
+and re-derives every settled decision. Item 2 names a glob rather than a slug, so an empty
 match is a state and not a stop — the stop there is a ledger `MEMORY.md` indexes that the store
 no longer holds, which means the index and the store have drifted.
 
@@ -106,9 +105,8 @@ settled reasoning or suppress a live finding:
 
 That last section is closed to new rows: an open or recurring finding is a GitHub Issue, filed
 with `findings.py open` and re-observed with `findings.py touch`. It is in the table because
-rows written before 2026-09-02 are still there, and because of how the section misfired: two
-open findings sat under a *do not re-flag* heading with only their prose saying they were open,
-so a reviewer extracting the section's list would have suppressed both. **A barred remediation
+legacy rows remain, and because an open finding under a *do not re-flag* heading is suppressed
+by a reviewer extracting that section's list. **A barred remediation
 is not a settled finding** — a row that prohibits a fix while calling the underlying gap real
 belongs in an issue, and step 7 files it.
 
@@ -161,7 +159,7 @@ must include:
 - the **`# DECIDED:` rule**: before flagging anything in a role, `grep -rn '# DECIDED:'` that role's
   tree and its `CLAUDE.md`. A `# DECIDED:` marker records a trade-off that was analysed and settled,
   with the reasoning at that line. Re-deriving one costs the operator real time — two reviewers
-  re-derived the `restore_sha` prefix trade-off in a single run on 2026-08-22, against an analysis
+  re-derived the `restore_sha` prefix trade-off in a single run, against an analysis
   written out in the `gitops_deploy` role page (`docs/archive/gitops-deploy-role.md`) specifically to stop it. A marker is still a prior, not a
   verdict: contradict it only with new evidence at a cited `file:line`, and say which marker you are
   contradicting;
@@ -207,9 +205,6 @@ skeptic's job is to *resolve the fact* against live state, which the reviewer co
 A lead the skeptic resolves becomes a finding at the tier the resolved fact supports, or a
 refutation; one the skeptic cannot resolve ships in the report as a lead, never as a finding.
 
-**HISTORY —** (Adapted from the `needs_validation` verdict in `cloudflare/security-audit-skill`, whose
-2026-09-17 trial on this repo produced 8 leads against 1 confirmed finding.)
-
 ## 5. Collect, then deduplicate (before anything is verified)
 **Manifest what came back first.** List every agent you dispatched in step 3 and, next to each,
 whether it returned findings, returned an explicit "clean", or returned nothing. An agent that
@@ -227,13 +222,10 @@ issues that need different fixes are two findings, even at one service. A merged
 highest severity of its inputs and lists every agent that raised it.
 
 ## 6. Adversarially verify High/Medium findings (before they reach the report)
-**HISTORY —** Reviews here have a misfire history (an Authelia `trusted_proxies` proposal that would have
-crash-looped it; a PEP-758 `except X, Y:` misread as a syntax bug; and in the 2026-08-15 run both a
-proposed `N8N_PROXY_HOPS` change and a Pi `:latest`-pinning "fix" would have caused damage) — a
-wrong finding and a missed one both cost the operator, so a skeptic checks each High/Medium finding
-and reviewers need not pre-filter.
+A wrong finding and a missed one both cost the operator, so a skeptic checks each High/Medium
+finding and reviewers need not pre-filter.
 
-So: for each deduplicated High/Medium
+For each deduplicated High/Medium
 finding, and for each `NEEDS VALIDATION` lead from step 4, dispatch one **`skeptic`** agent, all
 in one parallel message. A lead's brief names the exact fact to resolve and the owner-observed
 check the reviewer proposed; the skeptic runs that check against live state and returns
@@ -281,13 +273,9 @@ refuting is cheap and always defensible, confirming carries the risk this skill 
 uncertainty resolves downward and the downward path is one-way. It has produced an invented
 refutation.
 
-**HISTORY —** Asked to rule on "qbittorrent's main container has no livenessProbe", a skeptic
-announced it had read the real template rather than trust the prompt, then returned REFUTED citing
-"39 lines, an httpGet livenessProbe on the qbittorrent container at lines 24-30". The file is
-**183 lines**; its only `livenessProbe` is at `:91`, inside the **wireguard** container, while the
-qbittorrent container at `:116` has a `readinessProbe` at `:160` and no liveness check. The finding
-was live and the refutation was fabricated, and one `grep` settled it. (Those line numbers
-describe the file as it stood then; `6cc352588` added the missing probe on 2026-09-17.)
+**HISTORY —** A skeptic once returned REFUTED for a missing `livenessProbe`, citing a line range
+in a template it said it had read. The cited range did not exist, the finding was live, and one
+`grep` settled it.
 
 "The decisive check wasn't
 run" is a reason to run it, not a verdict — and when reading a past ledger, treat its refuted list
@@ -299,7 +287,7 @@ that rests on a comment, a name, or a "by design" claim is not done until it is 
 executable code.
 
 **Ask whether a fix's evidence is on the same side as the defect.** A verdict has to be discriminating,
-not merely available. The staging egress fence (2026-08-27) was a UFW `route deny`, and the evidence
+not merely available. A staging egress fence was a UFW `route deny`, and the evidence
 offered for it was that `ufw status` listed the rule — host-side evidence for a claim about what the
 *guest* could reach, with the disputed chain sitting between the two. It was inert, and the probe from
 inside the guest found the production VIP, the k3s API and an unauthenticated admin UI still answering.
@@ -315,9 +303,9 @@ control is the "fires on nothing" case the repo warns about, and it reads exactl
   security + backups + network) — this is the main value of synthesizing over relaying.
 - **Vet every remediation before you recommend it — the fix-skeptic pass.** Findings get step 6 and
   recommendations get nothing, which is the one review-loop gap still producing new memory entries.
-  The ledgers measure it: 6 of 14 proposed fixes refuted and 5 more corrected (2026-08-25), 5 of 13
-  unsafe (2026-08-24). Over those same runs priming drove findings to 15 confirmed / 0 refuted and
-  left fix quality flat — priming feeds the pass that exists. So dispatch one **`skeptic`** per
+  The ledgers measure it: in two runs, 6 of 14 and 5 of 13 proposed fixes were refuted, corrected
+  or unsafe, while priming drove findings to 15 confirmed / 0 refuted and left fix quality flat.
+  Priming feeds the pass that exists. So dispatch one **`skeptic`** per
   recommended remediation, all in one parallel message, sized to the finder exactly as step 6 sizes
   its own. Each answers one question:
 
@@ -329,11 +317,11 @@ control is the "fires on nothing" case the repo warns about, and it reads exactl
   finding. The finding ships marked **no vetted remediation**, which is a more useful report line
   than a fix the operator has to revert.
 
-  Two shapes have already reached the operator, and they are what this pass exists to catch:
-  - **Laundering.** A 2026-08-25 proposal closed its finding by changing what got measured.
+  Two shapes reach the operator, and they are what this pass exists to catch:
+  - **Laundering.** A proposal closes its finding by changing what gets measured.
   - **A false-GREEN worse than the false-RED it fixes.** Two independent reviewers in one run
     proposed adding `restore-drill` to the stamp task's tags, which would have declared five
-    templates current that the run never rendered (2026-08-24). The safe direction was to *drop* a
+    templates current that the run never rendered. The safe direction was to *drop* a
     tag, not add one.
 
   An unvetted remediation is not a recommendation. Report the finding without one.

@@ -6,7 +6,7 @@ and API `k8s/roles/deploy-ui/` routes to. It reads the landing queue with `land.
 and the open PRs with `gh`. It starts no landing and no deploy: a landing starts from a
 terminal or a session, and Flux applies every service. Its one write to a landing is
 `cancel`. The page stays as the one browser view of landings in progress (operator
-ruling, 2026-11-06). It also starts and stops the game servers, through the scale-only
+ruling). It also starts and stops the game servers, through the scale-only
 `homelab-games` identity (ADR-0033).
 
 ## Trust
@@ -21,13 +21,13 @@ visible decision:
   containers_list entry, rendered into the authelia role's access_control rules.
   ENFORCED: `tests/services/authelia/test_authelia_access_tiers.py`.
 
-DECIDED: a pod inside the cluster reaches the daemon without Authelia. Accepted 2026-09-10 —
+DECIDED: a pod inside the cluster reaches the daemon without Authelia. Accepted because
 a hostile pod already has kubectl-adjacent reach. Nothing stops it at the network layer:
 netpol-baseline is INGRESS ONLY (`k8s/roles/netpol-baseline/templates/networkpolicy.yaml.j2`),
 so pod egress is unfenced on this cluster.
 Every POST also needs `X-Deploy-UI: 1` so a cross-site form cannot ride the Authelia cookie.
 
-DECIDED: such a pod can also start and stop the game servers. Accepted 2026-11-14 with ADR-0033,
+DECIDED: such a pod can also start and stop the game servers. Accepted with ADR-0033,
 because the daemon's `homelab-games` token can change the replica count of the Deployments
 `game_servers` lists and nothing else.
 
@@ -78,7 +78,7 @@ It shows a write's answer in words: the daemon's own sentence, or
 `refused (<status>): <reason>` in red
 (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_write_answer_reads_as_words_not_a_status_and_json_is_clean`).
 
-The page has no `land` button, by operator ruling on 2026-12-03; `docs/deploy/landing/landing-architecture.md` has the history.
+The page has no `land` button, by operator ruling; `docs/deploy/landing/landing-architecture.md` has the history.
 
 ## Rules for editing the daemon and the page
 
@@ -292,23 +292,21 @@ title and the master CI read below.
 - **A checkout that lags the daemon** is a note, not a failure. The host package restarts
   the daemon on new code, and `homelab-checkout-sync` pulls master into the primary checkout
   on its own timer, so for up to one sync interval the daemon can call a verb the
-  checkout's code does not have yet: about one minute on 2026-12-03, when `--status` was
-  new. A read that exits 64 with a `usage:` line sets `landings_lagging`, which the page
+  checkout's code does not have yet. A read that exits 64 with a `usage:` line sets `landings_lagging`, which the page
   shows as a plain note that the checkout has not synced the code this daemon calls and
   that the panel fills in at the next `homelab-checkout-sync`, with no "no landings in
   flight" line beneath it. Every other exit still sets `landings_unavailable`
   (`hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_a_checkout_without_the_status_verb_is_named_lagging_not_unavailable_is_flagged`,
   `hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_lagging_checkout_is_a_note_not_a_failure_or_an_empty_queue_is_flagged`).
   `hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_reads.py:UsageErrors` owns the
-  mapping, and `App._out` calls it for every command, so a new read gets it without a copy.
+  mapping, and `App._out` calls it for every command, so every read gets it without a copy.
   A command's usage error reads as a lag only for
   `hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_reads.py:LAG_GRACE_S`, which is
   longer than one checkout-sync interval. Past it, the checkout is ahead of the daemon, the
   daemon builds a wrong argv, or checkout-sync is parked, so the read sets
   `landings_unavailable` with the usage line. An answer from the command resets the clock
   (`hosts/components/deploy-ui/tests/test_deploy_ui_reads.py::test_a_usage_error_past_a_checkout_sync_is_unavailable_not_a_lag_is_flagged`).
-  The package apply and the checkout sync stay on separate timers (operator ruling,
-  2026-12-03).
+  The package apply and the checkout sync stay on separate timers (operator ruling).
   A verb the checkout has but whose print lacks a key the daemon reads is a lag too, and it
   exits 0. Each key added to the read after `promotion_causes` (`promotion`, `regraded_by`,
   `merged_at`, `soak_causes`, a `next` action's `by_hand`) therefore reads, while absent, as the
@@ -389,9 +387,8 @@ folded when neither that marker nor `sec-finished` is stored
 Its heading counts the finished landings its rows hold, `5 ended`, and reads `not read` when
 the read fails
 (`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_the_finished_heading_counts_the_landings_its_rows_hold_is_clean`).
-Until 2026-12 a landing started minimized, and the page stored `open:pr:<n>` for each landing the
-viewer expanded. That shape cannot tell a viewer's minimize from the default, so the page drops
-every `open:` key when it reads the store, and each such landing comes up open
+The page drops every stored `open:` key when it reads the store, because such a key cannot tell
+a viewer's minimize from the default, so each landing comes up open
 (`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_a_stored_expanded_landing_from_the_minimized_default_is_dropped_is_flagged`).
 A time in a state turns yellow past that state's usual length and red past twice it, in the
 queue, the pipeline cards and *Changes*, and its tooltip names the length. No reader keeps a
@@ -460,12 +457,11 @@ column blank
 (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_failed_batch_read_is_named_and_leaves_the_pr_row_is_flagged`).
 A host that does not answer for its batches is named the same way, and blanks the batch state
 of its rows. A host whose checkout does not have the `board` verb yet is named in
-`batches_lagging` instead, as on the *Landing queue*: on 2026-11-28 daniel-server's checkout
-lagged the daemon by about five minutes
+`batches_lagging` instead, as on the *Landing queue*
 (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_checkout_without_the_board_verb_is_named_lagging_not_unavailable_is_flagged`).
 A batch that stopped more than a day ago with no open PR and no landing is not shown. A merge
 drops a PR from the PR list, so the daemon remembers each branch's PR for its life.
-A row whose PR the list no longer holds takes its title from the titles the in-flight panel
+A row whose PR the list does not hold takes its title from the titles the in-flight panel
 fetched. For a row that still has none, the view asks `App._pr_title` for one title a read
 (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_landed_change_the_pr_list_dropped_gets_its_title_and_needs_nothing_is_clean`).
 
@@ -650,8 +646,8 @@ selection:
   direction
   (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_the_in_state_sort_puts_a_row_with_no_time_last_both_ways_is_clean`).
 - The page keeps the selection in `localStorage` under `deploy-ui:changes` and applies it at
-  every render, so it survives the 10 s poll and a reload. A saved stage the server no longer
-  sends is ignored, and a malformed saved value falls back to the default
+  every render, so it survives the 10 s poll and a reload. A saved stage the server does not
+  send is ignored, and a malformed saved value falls back to the default
   (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_saved_stage_the_server_no_longer_sends_is_ignored_is_flagged`).
 - A line above the table says how many rows are shown of how many. While any filter or sort
   is set, it carries one control that clears them all and restores the server's order
@@ -742,7 +738,7 @@ them where the panel sets them.
 
 ## Usage count
 
-The daemon writes one logfmt line per request to its unit journal (#2864), under the syslog
+The daemon writes one logfmt line per request to its unit journal, under the syslog
 tag `deploy-ui` (`SyslogIdentifier=` in
 `hosts/components/deploy-ui/templates/deploy-ui.service.j2`):
 `request method=GET path=/ status=200 user=<Remote-User>`. The exception is a successful `GET`
@@ -757,7 +753,7 @@ string is dropped, so a log path never reaches the journal
 
 A client that closes the connection mid-response adds a line,
 `client-disconnected method=GET path=/ status=200 user=<Remote-User>`, in place of a
-`BrokenPipeError` traceback that HostLogErrors would count (#7921). It opens with a word
+`BrokenPipeError` traceback that HostLogErrors would count. It opens with a word
 other than `request`, so the count below does not see the request twice
 (`hosts/components/deploy-ui/tests/test_deploy_ui_app.py::test_client_closing_mid_response_logs_one_line_no_traceback_is_flagged`).
 
@@ -774,8 +770,8 @@ journald on daniel-box is capped at 1G (`SystemMaxUse`,
 `hosts/lib/tests/host_baselines/test_pi_sshd_apt_and_tuning.py::test_journald_and_limits_ship_as_drop_ins`), which held entries back to
 2026-07-31 on 2026-09-30, so a 30-day window fits. `hosts/components/deploy-ui/files/deploy_ui.py:request_line`
 formats the line with host_lib's `logfmt`, so a path holding a space or a quote is quoted
-rather than split (#6202,
-`hosts/components/deploy-ui/tests/test_deploy_ui_app.py::test_request_line_quotes_a_path_logfmt_would_split_is_flagged`). The component installs `host_lib.py` beside the daemon for it. The `user`
+rather than split
+(`hosts/components/deploy-ui/tests/test_deploy_ui_app.py::test_request_line_quotes_a_path_logfmt_would_split_is_flagged`). The component installs `host_lib.py` beside the daemon for it. The `user`
 value is narrowed to `[\w.@-]` first, because `logfmt` quotes a newline without escaping it.
 The line is unit-tested.
 

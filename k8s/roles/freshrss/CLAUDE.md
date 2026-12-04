@@ -13,7 +13,7 @@ FreshRSS with a small nginx feed-cache Deployment beside it
 <!-- /generated_from -->
 
 - **The nginx Deployment `freshrss-feed-cache` is the feed cache.**
-- **Host: daniel-box (k8s), since 2026-08-05 — slice 2.** This role's ConfigMap embeds
+- **Host: daniel-box (k8s).** This role's ConfigMap embeds
   `files/nginx-feed-cache.conf`. Edit the cache conf / extensions HERE, then merge; `promote`
   applies it.
 - **Port:** 80

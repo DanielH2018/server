@@ -18,7 +18,7 @@ tighter or looser allow-list than the baseline
   (`templates/verify/job.yaml.j2`, rendered as `netpol-baseline-verify`) that verifies the
   policies actually fence what they claim to. Its legs and its readiness gate both read the
   target table `netpol_baseline_probe_targets` in `defaults/main.yml`. Add a target as a row
-  there, never as a second Job (#3813).
+  there, never as a second Job.
 - **Pins no image.** The Job runs the image the renderer passes every verify Job
   (`flux_job_image`), so an image bump cannot change this role.
 - **`netpol_baseline_scope: namespace`** — the baseline selects every pod in the namespace
@@ -34,8 +34,8 @@ tighter or looser allow-list than the baseline
   port 80 to a different pod port, so those rows set `service_port` for the leg to dial and
   keep `port` as the pod port the fence names. The table comment in `defaults/main.yml` has
   the columns.
-- **The observability policies are deferred** (#3591). The role's prune is armed, and the
-  armed apply's `-n homelab` refuses a document in another namespace (#3575). So
+- **The observability policies are deferred.** The role's prune is armed, and the
+  armed apply's `-n homelab` refuses a document in another namespace. So
   `networkpolicy-observability`, `-prometheus`, `-loki` and `-alertmanager` render into
   `netpol-baseline-observability/`, which the renderer emits as `netpol-baseline-deferred`.
   A new template rendering outside `k8s_namespace` must join `manifests_deferred_files` in
@@ -49,10 +49,10 @@ tighter or looser allow-list than the baseline
   while nothing is fenced. A scope typo falls through to the label selector. The role's tasks
   asserted the values before they applied anything. Flux runs no task, so `LEVER_ASSERTS` in
   `tests/test_netpol_baseline_flux_gates.py` holds the same predicates and applies them to the
-  render context, which CI runs before a typo can merge (#5685).
+  render context, which CI runs before a typo can merge.
 - **The exempt-workload list is read as an exact set, live** — a name absent from the cluster
   is a widening about to happen; a cluster workload missing from the list is fenced by
-  nothing. The two disagreed for ~16 hours during slice 4.5. The `exempt` check of the verify
+  nothing. The `exempt` check of the verify
   Job's `gate` initContainer lists the `netpol-baseline-exempt` pods in each
   namespace-scoped baseline's namespace. It runs after the apply, so drift fails the Job and
   the revision's soak acts on it.
@@ -67,7 +67,7 @@ tighter or looser allow-list than the baseline
   hold the role until every other rollout is Ready.
 - **A failed workload change leaves these policies unapplied.** The role depends on every
   other tag, so a revision whose workload change fails its `wait` never reaches
-  `netpol-baseline` or its verify Job. The flip PR repeats D4's drill on this edge.
+  `netpol-baseline` or its verify Job.
 - **Flux applies it.** The `containers_list` entry
   is in `k8s/services.yml`, so nothing applies it by hand, and a
   merged change reaches the cluster when `promote` publishes and verifies the next bundle.
@@ -96,7 +96,7 @@ needs, decides which one.
   file here reads one of them.
   Each one but `networkpolicy-callers.yaml.j2` also opens with a `DECIDED:` marker naming the
   shape the callers model below cannot express: an ipBlock, a from-less open port, UDP, a
-  second port, a cross-namespace peer or a non-`app:` peer (#3701). The
+  second port, a cross-namespace peer or a non-`app:` peer. The
   `bespoke-netpol-says-why-it-is-not-a-callers-fence`
   row of `tests/repo/census_rows/test_census_rows_roles.py` fails on one that does not.
 - **As data on the `containers_list` entry**, when the fence is one port and a list of caller
@@ -120,7 +120,7 @@ needs, decides which one.
     headlamp's single-caller fence is `netpol_from` on its entry with `netpol_role_owned: true`,
     and flaresolverr's calls the macro directly because its port is a prowlarr role default.
   - A backend that the pod's startup waits on ships with the pod. The precedents are
-    authelia's session store (#1609) and the scrutiny and karakeep backends (#1620).
+    authelia's session store and the scrutiny and karakeep backends.
     authelia's and karakeep's are `netpol_fences` items with `role_owned: true`, each rendered
     through the macro by a template in that role.
   - The additive caller rules of the *arr stack and qbittorrent live with the workload they

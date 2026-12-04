@@ -18,8 +18,8 @@ Secret holds.
 - **Claims:** none (no PVC)
 <!-- /generated_from -->
 
-- **Flux applies it.** Its `containers_list` entry is in `k8s/services.yml`
-  from its first commit. A rebuilt cluster applies it by hand before it installs Flux, as step 2 of
+- **Flux applies it.** Its `containers_list` entry is in `k8s/services.yml`.
+  A rebuilt cluster applies it by hand before it installs Flux, as step 2 of
   `docs/recovery/longhorn-disaster-recovery.md`'s *Procedure (fresh host, total loss)*.
 - **The tag renders `prune: false`** (`flux_prune: false`, with the `DECIDED:` marker beside it
   in `defaults/main.yml`). A render that drops a PriorityClass or the identity leaves it serving.
@@ -63,4 +63,4 @@ Secret holds.
   `tests/k8s/flux/test_flux_priority_classes_come_from_cluster_base.py::test_every_flux_priority_class_is_built_in_or_rendered_here`
   holds that, because the hand apply of step 2 is what lets Flux's pods admit.
 - **The role's templates carry the `DECIDED:` markers** about `globalDefault` and
-  PodDisruptionBudgets; they moved here with `templates/priorityclass.yaml.j2` from the k3s setup role, since deleted.
+  PodDisruptionBudgets, in `templates/priorityclass.yaml.j2`.

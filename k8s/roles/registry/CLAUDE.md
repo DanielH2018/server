@@ -26,8 +26,8 @@ karakeep, which no consumer pulls. See repo-root `CLAUDE.md` for shared conventi
 - The ghcr-mirror renders no `replicas:`. The GC scales it to zero, and a rendered field would give the
   apply, and later Flux, a claim on it that restores the pod mid-GC.
 - **Nothing but `registry-gc.sh` writes the mirror's `spec.replicas`**, an exception the
-  operator accepted to single-owner field ownership (#5732). The exception covers the
-  dockerhub-mirror's `spec.replicas` too (#6536). The script is a host script in the
+  operator accepted to single-owner field ownership. The exception covers the
+  dockerhub-mirror's `spec.replicas` too. The script is a host script in the
   `registry-gc` host component.
 - **No deploy restores the mirror.** Flux renders no `replicas:` for the mirror, so a mirror
   a stopped GC left at zero stays there until the next GC run restores it.
@@ -45,7 +45,7 @@ karakeep, which no consumer pulls. See repo-root `CLAUDE.md` for shared conventi
   It still grows. The verify Job's seed adds each new `flux_job_image` pin under a new tag. Each upstream rebuild of
   `registry_k8s_probe_source` adds a copy too. Nothing reclaims either, because only
   `garbage-collect` frees blobs.
-  - **The `PVCFull` rule's page is the bound** (#5752). It pages when a claim passes
+  - **The `PVCFull` rule's page is the bound.** It pages when a claim passes
     85%, and `registry-data` is not in its `persistentvolumeclaim!~` exclusion. At about 1 GiB a year of pins,
     it pages years before the claim fills.
     `tests/services/alert_rules/test_storage_rule_literals.py::test_no_uncollected_claim_is_excluded_from_the_fullness_page`
@@ -53,7 +53,7 @@ karakeep, which no consumer pulls. See repo-root `CLAUDE.md` for shared conventi
     the procedure. The operator untags what nothing runs while the registry serves, then
     suspends the `registry` Kustomization before scaling `deploy/registry` to zero, so Flux
     cannot restore the pod mid-GC. A plain `garbage-collect` Job runs, and the resume scales
-    the registry back up. `docs/services/registry-push-store-gc.md`, *Measurements behind the registry role*, holds the sizes measured in October 2026.
+    the registry back up. `docs/services/registry-push-store-gc.md`, *Measurements behind the registry role*, holds the measured sizes.
 
 ## No `REGISTRY_AUTH`: network reachability to `k8s_registry_port` is the access control, and `registry-data` is `longhorn-nobackup`
 
@@ -61,8 +61,7 @@ karakeep, which no consumer pulls. See repo-root `CLAUDE.md` for shared conventi
   control. `templates/networkpolicy.yaml.j2` admits three sources. This role's self-test Jobs
   push. Each node's `cni0`/`flannel.1` gateway address carries
   containerd's pulls, which arrive SNAT'd to it, so only an `ipBlock` can admit them.
-  `flux-system`'s source-controller is admitted too, a grant from when break-glass read this
-  registry; it goes with the role
+  `flux-system`'s source-controller is admitted too, a standing grant that goes with the role
   (`k8s/roles/registry/templates/networkpolicy.yaml.j2:DECIDED: a standing grant for source-controller`).
 - **`registry-data` is `longhorn-nobackup`**, 10Gi. Every stored image rebuilds from a
   Dockerfile in this repo, so backing it up would spend B2 transactions on bytes a rebuild
@@ -70,14 +69,13 @@ karakeep, which no consumer pulls. See repo-root `CLAUDE.md` for shared conventi
 
 ## The `ghcr-mirror` is its own Deployment behind the one Service that routes each port by named targetPort
 
-- **The role runs a second registry, `ghcr-mirror`, as a pull-through mirror of `ghcr.io`**
-  (ruled 2026-10-16). No node's `registries.yaml` names it: both nodes pull ghcr.io, lscr.io
+- **The role runs a second registry, `ghcr-mirror`, as a pull-through mirror of `ghcr.io`.**
+  No node's `registries.yaml` names it: both nodes pull ghcr.io, lscr.io
   and docker.io through zot (`hosts/components/k3s-server/templates/registries.yaml.j2`,
   `hosts/components/k3s-agent/templates/registries.yaml.j2`, `k8s/roles/zot/`), and this
   role's mirrors wait for deletion.
 - It is its own Deployment, `templates/ghcr-mirror.yaml.j2`, not `REGISTRY_PROXY_*` on the
-  push store and not a container in the push store's pod (operator ruling on #5680,
-  2026-10-18). A registry in proxy mode refuses every manifest Put and Delete, and a sidecar
+  push store and not a container in the push store's pod. A registry in proxy mode refuses every manifest Put and Delete, and a sidecar
   could only be collected by scaling `deploy/registry`.
   `k8s/roles/registry/templates/ghcr-mirror.yaml.j2:DECIDED: its own Deployment` has
   the trade-off.
@@ -95,7 +93,7 @@ karakeep, which no consumer pulls. See repo-root `CLAUDE.md` for shared conventi
 
 ## The weekly GC is the mirrors' only reclaim, and its prune keeps manifest revisions, not tags
 
-- The TTL is zero, so only the weekly GC reclaims the store (#5541). A proxy refuses
+- The TTL is zero, so only the weekly GC reclaims the store. A proxy refuses
   manifest DELETE, so `hosts/components/registry-gc/templates/ghcr-mirror-gc-job.yaml.j2`'s Job, `registry-gc-ghcr-mirror`, edits
   the store offline. `registry-gc.sh` runs it with only `deploy/ghcr-mirror` scaled to zero.
   Its `prune` initContainer runs `hosts/components/registry-gc/files/ghcr-mirror-prune.sh`, and its
@@ -118,10 +116,10 @@ karakeep, which no consumer pulls. See repo-root `CLAUDE.md` for shared conventi
 
 ## The mirror reaches ghcr.io through a native sidecar that resumes a cut blob, so the mirror starts only after its port answers
 
-- **The mirror reaches ghcr.io through a sidecar that resumes a cut blob** (#6401).
+- **The mirror reaches ghcr.io through a sidecar that resumes a cut blob**.
   ghcr.io's signed blob URL expires mid-transfer, on HTTP/1.1 and HTTP/2 alike, after about
   8 minutes. distribution's proxy refetches from byte 0 and never resumes, and containerd
-  does not fall back on a short body (#5654). While GHCR is slow, a cold blob over about
+  does not fall back on a short body. While GHCR is slow, a cold blob over about
   200 MB therefore never completes through distribution alone. The
   measured GHCR rates are in the comment above `REGISTRY_PROXY_REMOTEURL` in
   `templates/ghcr-mirror.yaml.j2`.
@@ -131,7 +129,7 @@ karakeep, which no consumer pulls. See repo-root `CLAUDE.md` for shared conventi
   - `ghcr-resume` is a native sidecar: an initContainer with `restartPolicy: Always` and a
     startupProbe that dials its port. distribution's `NewApp` dials the remote once at start
     and panics on a refused connection. As a peer container, `ghcr-resume` lost that race,
-    so the mirror restarted on every rollout and failed `probe.py health registry` (#7792).
+    so the mirror restarted on every rollout and failed `probe.py health registry`.
     The startupProbe holds the mirror's start until the port answers.
     `tests/k8s/edge/test_registry_ghcr_mirror.py::test_the_resume_sidecar_listens_before_the_mirror_starts`
     holds it.
@@ -139,12 +137,12 @@ karakeep, which no consumer pulls. See repo-root `CLAUDE.md` for shared conventi
     `https://ghcr.io/token` realm to its own `http://127.0.0.1:<port>/token`, which it
     relays back to ghcr.io. distribution's `realmAllowed` drops a bearer realm on another
     host than `REGISTRY_PROXY_REMOTEURL`, so with ghcr.io's realm it sent every request
-    without a token and cached nothing from 2026-10-29 until #6955.
+    without a token and cached nothing.
   - The sidecar joins every `Accept` line into one value before it relays a request
     (`files/ghcr_resume_proxy.py:forwarded`). distribution sends one line per manifest
     type in random order, and ghcr.io answers 404 for a manifest whose type the value
-    leaves out. Forwarding only the first line 404'd most index-by-digest pulls, and
-    containerd fetched those from ghcr.io uncached (#11342).
+    leaves out. Forwarding only the first line would 404 most index-by-digest pulls, and
+    containerd would fetch those from ghcr.io uncached.
   - It answers a blob GET
     itself. After a cut it asks ghcr.io for a fresh signed URL, with a fresh anonymous
     token if the old one expired, and continues with `Range: bytes=<sent>-`.
@@ -169,23 +167,23 @@ karakeep, which no consumer pulls. See repo-root `CLAUDE.md` for shared conventi
 
 ## lscr.io pulls go through the ghcr-mirror, and the keep set strips both prefixes
 
-- **lscr.io pulls go through the ghcr-mirror too** (#6257). lscr.io serves ghcr.io's
+- **lscr.io pulls go through the ghcr-mirror too.** lscr.io serves ghcr.io's
   `linuxserver/*` repositories with ghcr.io's token realm and the same digests, so the
-  ghcr-mirror served `lscr.io` pulls as well. The proxy caches
+  ghcr-mirror serves `lscr.io` pulls as well. The proxy caches
   them under their ghcr.io path, so `registry-gc.sh` strips both prefixes when it builds the
   keep set and the warm list. Without that, the prune would delete a digest-pinned lscr.io
   image once its repository held more than the kept revisions.
 
 ## The `dockerhub-mirror` is a third registry with its own claim, a TTL of zero and its own GC phase
 
-- **A third registry, `dockerhub-mirror`, is the pull-through mirror of `docker.io`** (#6257).
+- **A third registry, `dockerhub-mirror`, is the pull-through mirror of `docker.io`.**
   It is `templates/dockerhub-mirror.yaml.j2`: its own Deployment, NetworkPolicy and claim
   (`registry_k8s_dockerhub_mirror_claim`, 40Gi, `longhorn-nobackup`), on
   `k8s_registry_dockerhub_mirror_port` (5005) behind the same Service. No node's
-  `registries.yaml` names it any more.
+  `registries.yaml` names it.
 - It has no resume sidecar. The cut transfer that sidecar repairs is ghcr.io's signed blob
   URL expiring.
-- Its TTL is zero, and the weekly GC collects it as it does the ghcr-mirror (#6536).
+- Its TTL is zero, and the weekly GC collects it as it does the ghcr-mirror.
   distribution counts a TTL from the fetch from Docker Hub, and a pull served from the store
   never moves it, so any TTL deletes a cached image one TTL after its first fetch while a pod
   still runs it.
@@ -211,13 +209,13 @@ karakeep, which no consumer pulls. See repo-root `CLAUDE.md` for shared conventi
   counts manifest GETs. A cold first warm may therefore be refused partway. Each refusal is a
   named failure that leaves the run up, and the store fills over the following weeks.
 - node-exporter's `dockerhub-mirror-pull` sidecar proves it serves pulls, as the
-  `ghcr-mirror-pull` sidecar below does for the ghcr-mirror (#6535). It GETs the exporter's
+  `ghcr-mirror-pull` sidecar below does for the ghcr-mirror. It GETs the exporter's
   own image by digest through port 5005, and observability's `DockerhubMirrorPullFailed` and
   `DockerhubMirrorPullNotReporting` page on it.
 
 ## A sidecar on every node proves the mirror serves pulls, because containerd falls back past a broken mirror
 
-- **A sidecar on every node proves the mirror serves pulls** (#5542). containerd falls back
+- **A sidecar on every node proves the mirror serves pulls.** containerd falls back
   to `ghcr.io` past a broken mirror, so nothing else notices one while the WAN is up.
   node-exporter's `ghcr-mirror-pull` sidecar
   (`k8s/roles/node-exporter/files/ghcr-mirror-pull.sh`) GETs nut's manifest every
@@ -236,13 +234,12 @@ karakeep, which no consumer pulls. See repo-root `CLAUDE.md` for shared conventi
 - The GC run reports two ways: the off-site healthchecks.io `registry-gc` dead-man and the
   `registry-gc` textfile that observability's `RegistryGcFailed` and `RegistryGcNotReporting`
   read.
-  - Both rules are `warning`, the deleted tile's channel mix. Their deadline is the script's
-    `DEADLINE_S`, which equals the deleted tile's interval.
+  - Both rules are `warning`, and their deadline is the script's `DEADLINE_S`.
 
 ## The GC job manifests stage in `/etc/rancher/k3s/manifests/registry-jobs/`, not in the role's manifest directory
 
 - **The job manifests stage in `/etc/rancher/k3s/manifests/registry-jobs/`, not in this
-  role's own manifest directory** (#1669). Their `-job.yaml` suffix keeps them out of the derived list. The two mirror GC manifests are
+  role's own manifest directory.** Their `-job.yaml` suffix keeps them out of the derived list. The two mirror GC manifests are
   the ones that mattered: `registry-gc.sh` reads them at run time, so the prune left a window in
   which GC failed on a missing manifest. daniel-box's package ships them, the script, the state
   directory and the timer from `hosts/components/registry-gc/`, because a Flux-owned role runs
@@ -261,7 +258,7 @@ karakeep, which no consumer pulls. See repo-root `CLAUDE.md` for shared conventi
     image. It copies `flux_job_image`'s linux/amd64 image into the push store under a tag
     named for the pin's digest, reading Docker Hub only when the store lacks that tag.
   - `pull`, and `pull-agent` on a cluster with an agent node, run that copy from
-    `k8s_registry_pull_host`, so the pod starting is the proof (ruling on #5680). On a first
+    `k8s_registry_pull_host`, so the pod starting is the proof . On a first
     run they wait in ImagePullBackOff until the push has seeded it. The `DECIDED:` comment
     in `templates/verify/job.yaml.j2` has the deadline arithmetic.
   - `isolation` proves all three ports refuse `app: registry-verify`.

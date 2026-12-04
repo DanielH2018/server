@@ -19,7 +19,7 @@ conventions.
 - **Every http module sends `Accept: */*`.** Authelia answers an SSO-gated name with 302 only to a
   request whose Accept header admits it, and with 401 to one that carries none. blackbox sends
   no Accept unless the module sets one. Without the header, `http_sso_302` reads all 23 SSO
-  targets as down while they serve. The same holds for M6 batch B8's `http_401` and
+  targets as down while they serve. The same holds for the `http_401` and
   keyword modules. ENFORCED:
   the `blackbox-exporter-http-modules-send-accept-any` row of
   `tests/repo/_config_file_rows.py:CONFIG_FILE_ROWS`.
@@ -45,7 +45,7 @@ conventions.
   The PR is reviewed and merged by hand, and `promote` applies it after the merge.
 - **`netpol-baseline: enforced`, with no route.** Its only caller is the `prometheus` pod,
   which the baseline admits. The probes are egress, which the baseline does not fence. The
-  targets of the `blackbox-extra` job (M6 batch B8) are ingress to the probed pods, so
+  targets of the `blackbox-extra` job are ingress to the probed pods, so
   mosquitto's and nut's policies and ical-proxy's `netpol_from` admit `blackbox-exporter`.
 
 ## Editing

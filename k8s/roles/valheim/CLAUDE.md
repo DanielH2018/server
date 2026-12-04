@@ -1,9 +1,5 @@
 # valheim (k8s) — Valheim dedicated server
 
-**HISTORY —** Archived on Docker 2026-01-07, reactivated 2026-08-13 **straight onto k3s**. The archived
-compose role and its reactivation recipe (deleted in #2385) describe a topology that no
-longer exists.
-
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=valheim` gates the rollout
@@ -27,11 +23,10 @@ longer exists.
 - **Storage:** two claims on deliberately different backup postures —
   `valheim-config` (`longhorn`, **backed up**) for worlds/lists/prefs, and
   `valheim-server` (`longhorn-nobackup`) for the SteamCMD install. The install claim is 20Gi
-  for a game update's transient peak; at 10Gi the 2026-09-17 update hit ENOSPC (#1866), and
+  for a game update's transient peak; at 10Gi a game update hit ENOSPC, and
   the `# DECIDED:` block at `valheim_k8s_server_size` in `defaults/main.yml` has the numbers.
   The `PVCBelowFreeFloor` rule pages while the claim has less than
-  `valheim_k8s_server_update_transient_bytes` (3 GiB) free, whatever its percentage reads
-  (#1875).
+  `valheim_k8s_server_update_transient_bytes` (3 GiB) free, whatever its percentage reads.
 - **Auth:** none possible — a raw UDP game protocol reaches no Traefik, Authelia or CrowdSec
   chain, so the join password is the only access control.
 - **Flux applies it.** Its `containers_list` entry is
@@ -39,8 +34,8 @@ longer exists.
   change reaches the cluster when `promote` publishes and verifies the next bundle. `k8s_autodeploy:
   false` still stops Renovate's
   automerge of the wrapper bump. The Deployment is `Recreate`, so a change that rolls it takes
-  the server down until the new pod passes its startup probe: 2m16s from pod start to Ready on
-  the 2026-10-14 roll, with the install claim already populated. Every roll restarts the
+  the server down until the replacement pod passes its startup probe: about 2m16s from pod start
+  to Ready, with the install claim already populated. Every roll restarts the
   console that game-stats' `valheim-stats` tails, which closes each open session at the
   restart line.
 - **Started and stopped from deploy.local's Games panel** (ADR-0033). The Deployment renders no
@@ -65,9 +60,8 @@ longer exists.
 
 ## Notable
 
-- **The join password lives in SOPS as `valheim_server_pass`.** The value it replaced was
-  hardcoded in this public repo, and the plaintext is still in the git log, so treat it as
-  burned.
+- **The join password lives in SOPS as `valheim_server_pass`.** An earlier value was
+  hardcoded in this public repo and stays in the git log, so treat it as burned.
 - **The probes read `/proc/net/udp6`,** not the TCP table and not `/proc/net/udp` alone:
   Valheim is UDP and binds v6, so a copied TCP-table probe can never pass. It is a kernel-side
   bind check, so a Ready pod proves the port is bound and nothing more.
@@ -79,13 +73,13 @@ longer exists.
   rules `K8sDeploymentZeroAvailable` and `K8sContainerCrashLooping` instead, and a port monitor added here would sit permanently red on a closed TCP port.
 - **First rollout is slow** — SteamCMD downloads ~1.8 G before anything binds, and
   `k8s/roles/valheim/defaults/main.yml:manifests_rollout_timeout` is the budget that
-  Flux's `timeout` and `progressDeadlineSeconds` both read (#2409). It is a literal role
-  default because the renderer reads no include var: as an include var, the flip would have
-  left Flux at the 600s default. `valheim_k8s_rollout_timeout` names it for the template.
+  Flux's `timeout` and `progressDeadlineSeconds` both read. It is a literal role
+  default because the renderer reads no include var: as an include var, it would leave Flux
+  at the 600s default. `valheim_k8s_rollout_timeout` names it for the template.
   `/opt/valheim` is a PVC so that download happens once.
 - **The hourly world zips go to the NOBACKUP claim** (`BACKUPS_DIRECTORY`). At the image's
-  default they sat on the backed-up claim, and every weekly Longhorn backup re-uploaded the
-  whole rotation until the storage-cap alert tripped in 2026-09.
+  default they would sit on the backed-up claim, and every weekly Longhorn backup would
+  re-upload the whole rotation.
 - **The live world is `Midgard`, a modded world**; a vanilla server cannot be relied on to
   read it. The previous `Dedicated` world is untouched while another is selected, so reverting
   is `valheim_k8s_world_name` back to it. `valheim-stats` totals are all-time by design.

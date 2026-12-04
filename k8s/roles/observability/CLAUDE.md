@@ -2,7 +2,7 @@
 
 This role holds Claude telemetry (the collector, Tempo and the Loki here) and the cluster's
 metrics plane (Prometheus, kube-state-metrics and Grafana). Cluster LOGS are the exception:
-`loki-homelab` holds those, separate by decision KL1. Flux applies the role.
+`loki-homelab` holds those, separate by decision. Flux applies the role.
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
@@ -131,7 +131,7 @@ applies the whole object.
 
 ## One config change, one restart
 
-This role sets `manifests_rollout: ''`, and each workload carries its own trigger (#2858). A
+This role sets `manifests_rollout: ''`, and each workload carries its own trigger. A
 ConfigMap edit rolls its own pod: the template hashes the ConfigMap body into that pod template
 as `checksum/config` (`k8s/templates/checksum-annotation.yml.j2`). A Secret edit rolls
 through the renderer's restart annotation, which hashes the Secrets a pod template
@@ -161,13 +161,12 @@ as a directory and runs with `--config.auto-reload`, so a rule edit reloads in p
 rolls the `Recreate` pod
 (`k8s/roles/observability/templates/prometheus.yaml.j2:DECIDED: rules reload in place`).
 Grafana's file provisioner re-reads the dashboard ConfigMaps from their mounts every 30
-seconds, so a board edit rolls nothing either. Both hold after the flip too. The renderer's
+seconds, so a board edit rolls nothing either. The renderer's
 restart annotation hashes the ConfigMaps a pod mounts, but it skips every name in
 `scripts/renderer/renderer_lib/restart.py:RELOADED_IN_PLACE`. Without that list, a board edit
-would restart the `Recreate` grafana pod once the dashboards join the bundle, and a rule edit
-would restart Prometheus.
+would restart the `Recreate` grafana pod, and a rule edit would restart Prometheus.
 `scripts/renderer/tests/manifests/test_renderer_self_rollout_restart.py::test_a_board_or_rule_edit_after_the_flip_moves_no_restart_value`
-renders the flipped role and holds both values still across such an edit.
+renders the role and holds both values still across such an edit.
 
 Every entry declares `restart_on: []`, which the renderer ignores for a self-rollout entry.
 
@@ -212,20 +211,19 @@ the one route `alertmanager.local.<domain>` keeps.
 ## The `observability-prepull` Kustomization pulls Grafana's image alone, before its `Recreate`
 
 The dashboards serve through a 482 MB Docker Hub pull (`flux_prepull_timeout` in
-`defaults/main.yml`, #5867). `flux_prepull_workloads` scopes the Job to Grafana alone (#5875).
+`defaults/main.yml`). `flux_prepull_workloads` scopes the Job to Grafana alone.
 The other Deployments pin no node, and the Loki, Tempo and kube-state-metrics images carry no
 `sh` for the Job's script. Grafana prefers `k8s_primary_node` so the Job has a node to copy. A
 pod the scheduler sends elsewhere after the Job ran pays the cold pull.
 
-The alert plane's catalogue, inhibit list and cutover history are in `docs/monitoring/alerting/alert-plane-rules.md`.
+The alert plane's catalogue, inhibit list and history are in `docs/monitoring/alerting/alert-plane-rules.md`.
 
 ## Eviction tiers
 
 DECIDED: observability tiers — Prometheus and Alertmanager are `homelab-critical`; the other
-pod templates are `homelab-best-effort` (#1851). Prometheus earns tier 1 because tier-1
+pod templates are `homelab-best-effort`. Prometheus earns tier 1 because tier-1
 monitor-bridge reads it every cycle via `PROMETHEUS_URL`. Alertmanager earns it because it is
-the paging path, which the operator accepted on 2026-10-12 (#4693, the M1 plan's open question
-1). The exporters stay tier 4 — a lost one surfaces loudly as `up == 0`.
+the paging path, which the operator accepted. The exporters stay tier 4 — a lost one surfaces loudly as `up == 0`.
 `tests/k8s/workloads/test_pod_template_hygiene.py` holds every long-running pod template to one
 of the four classes.
 
@@ -242,7 +240,7 @@ guard to track. A kind added to the config needs `list` and `watch` in the Clust
 `docs/deploy/flux-deploy-plane.md` has the labels, and why `suspended` is absent rather than `"false"`.
 A Kustomization's `content_digest` label is the tag's own rendered-content digest. It is what
 `probe.py health` matches a flux-owned tag's reference time on, because `revision` moves on
-every master commit (#5338).
+every master commit.
 
 ## Grafana logs in through Authelia (OIDC), and the admin form stays on
 

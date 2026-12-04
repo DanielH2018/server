@@ -43,7 +43,7 @@ conventions.
   the Kustomization's `wait` holds the rollout. The `sonarr-verify` Job runs the library
   reads. arr-notification's seed Job beside it declares the Discord notification
   (*Notable*). The seed Job's `lookup()`s are what make sonarr a caller of arr-notification
-  in `scripts/lib/k8s_role_callers.py:role_callers` (#5561).
+  in `scripts/lib/k8s_role_callers.py:role_callers`.
 
 ## Notable
 
@@ -61,7 +61,7 @@ conventions.
   parameter exists to keep it off radarr and prowlarr, whose collectors have no block behind
   it. `test_only_sonarr_enables_the_additional_metrics_collector` asserts both halves.
 - **`templates/deployment.yaml.j2` is one call to a shared macro.** The body sonarr and
-  radarr share lives in `k8s/templates/arr-deployment.yml.j2` (#2871); the two roles
+  radarr share lives in `k8s/templates/arr-deployment.yml.j2`; the two roles
   differ only in the arguments they pass. `additional_metrics=true` is sonarr's alone.
 - **`templates/verify/job.yaml.j2` is sonarr's verify Job, which proves the library loaded.**
   A running pod alone proves nothing about a broken import. The renderer emits the Job into
@@ -76,7 +76,7 @@ conventions.
   failed sonarr revision, so it holds like any other. Its first connection goes through the
   `flux_job_connect` helper. It reads the key from the `sonarr-exportarr` Secret; the
   `DECIDED:` note in `job.yaml.j2` says why. Its pod carries `app: sonarr-verify`, which
-  sonarr's `netpol_from` lists (#5535), so the fence admits it. `tests/test_sonarr_verify.py`
+  sonarr's `netpol_from` lists, so the fence admits it. `tests/test_sonarr_verify.py`
   renders the directory, runs the Job census over it, and runs the rendered script against a
   fixture API. `notification.yaml.j2` beside it is arr-notification's seed Job, which shares
   the directory, the ServiceAccount and the pod label; `k8s/roles/arr-notification/CLAUDE.md`
@@ -104,9 +104,9 @@ conventions.
 - **The rollout budget is 660s.** A first boot installing the striptracks DOCKER_MODS takes up
   to 10 minutes. `k8s/roles/sonarr/defaults/main.yml:manifests_rollout_timeout` is the
   one place that budget is written, as a literal role default because the renderer reads Flux's
-  `timeout` only from one (#5464). The template's `progressDeadlineSeconds` reads it through
+  `timeout` only from one. The template's `progressDeadlineSeconds` reads it through
   `sonarr_k8s_rollout_timeout`. The deadline has to move with the budget, or the rollout fails
-  at the 600s Kubernetes default whatever the wait allows (#2370).
+  at the 600s Kubernetes default whatever the wait allows.
 
 ## Rolling back Sonarr
 
@@ -118,8 +118,8 @@ image together. Every step is operator-only.
    `docs/recovery/drills/volume-snapshot-drills.md`, *Branch 1*. On a stateful hold, follow that runbook
    instead of the steps below.
 
-2. Take the digest8 from the pre-v5 snapshot's name. The move to v5 applied on 2026-11-25
-   (PR #10143) behind `autodeploy-sonarr-978c1de9-config-20261125215041`, so its digest8 is
+2. Take the digest8 from the pre-v5 snapshot's name. The move to v5 applied
+   behind `autodeploy-sonarr-978c1de9-config-20261125215041`, so its digest8 is
    `978c1de9`. List the names with
    `kubectl -n longhorn-system get snapshots.longhorn.io | grep autodeploy-sonarr`. The Job
    keeps the newest three, so three later sonarr revisions prune it.
@@ -138,6 +138,6 @@ image together. Every step is operator-only.
 5. Once `homelab` holds that revision, resume `sonarr-snapshot`, then `sonarr`.
 
 If the snapshot is gone, restore the last B2 weekly backup taken before v5
-(`backup-656b27f018934d75`, 2026-11-21) instead; its age is the data lost. Sonarr's own
+(`backup-656b27f018934d75`) instead; its age is the data lost. Sonarr's own
 zips under `/config/Backups` sit on the same volume, so they cover a bad database but not a
 lost volume. A v4 zip there restores through Sonarr's UI only on a v4 image.

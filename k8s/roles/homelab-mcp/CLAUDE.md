@@ -4,9 +4,6 @@ Serves the 20 `@mcp.tool()` functions in `files/app.py`, all read-only.
 `docs/services/homelab-mcp-deploy-path.md`, *The tool groups*, names them. See repo-root
 `CLAUDE.md` for shared conventions.
 
-**HISTORY —** Rehomed here from daniel-server (Phase E, 2026-08-13) — the last
-routed tenant of the retired Docker edge.
-
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=homelab-mcp` gates the rollout
@@ -39,7 +36,7 @@ routed tenant of the retired Docker edge.
   (`k8s/roles/vault-mcp/defaults/main.yml:image_builder_builds`).
   An edit to it moves both content tags, so the next promotion rebuilds both images.
 - **Every Prometheus and Loki read goes through `obs_api`**, the client probe.py and
-  postflight share (`scripts/diagnostics/probe_lib/obs_api.py`, #2860). The image carries it
+  postflight share (`scripts/diagnostics/probe_lib/obs_api.py`). The image carries it
   flat at `/app/obs_api.py`, so it stays stdlib-only with no first-party import;
   `scripts/diagnostics/tests/probe_alerts/test_obs_api.py` imports it with `scripts/` off the path. The file
   is part of the build context, so a merged edit to it alone moves homelab-mcp's content tag,

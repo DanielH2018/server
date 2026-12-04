@@ -35,7 +35,7 @@ and the decisions behind them.
 ## `auth_exempt` leaves Jellyfin's local accounts as the only authentication; re-raising it is a decision
 
 - **`auth_exempt` — no forward-auth middleware on a public route**, so **nothing but
-  Jellyfin's own local accounts authenticates it** since SSO-Auth was removed (#1674).
+  Jellyfin's own local accounts authenticates it**, because the SSO-Auth plugin is not installed.
   Removing `auth_exempt` breaks native clients, so re-raising it is a decision.
 
 ## Dropping a plugin installer is not a removal, and plugin configuration is dashboard state on the PVC
@@ -43,11 +43,11 @@ and the decisions behind them.
 - **Plugin configuration is dashboard state on the PVC and stays there** — Media Cleaner's deletion
   rules (it **deletes media files** by rule) and Webhook's destination live under
   `/config/data/plugins/configurations/`. Pinning changes the version, not what it points at.
-- **`sweep-unlisted-plugins` removes every plugin this role does not install** (#2873), because
+- **`sweep-unlisted-plugins` removes every plugin this role does not install**, because
   **dropping an installer is not a removal**: Jellyfin scans the PVC directory every start.
   `tests/services/jellyfin/test_jellyfin_plugin_allowlist.py` holds its `KEEP` tuple equal to
   the set the installers write.
-- **Each installer holds its own version on every start** (#2905), outside the `already
+- **Each installer holds its own version on every start**, outside the `already
   installed` branch a restart takes, and `autoUpdate: false` goes into the plugin's `meta.json`.
   `tests/services/jellyfin/test_jellyfin_plugin_pins_hold_across_a_restart.py` runs all five
   installers against a seeded directory.
@@ -61,7 +61,7 @@ The `jellyfin-snapshot-cap` Job patches `spec.snapshotMaxSize` on the volume bac
 
 - **A rebuilt volume stays uncapped until the next revision that rolls jellyfin**, because the
   patch runs after the claim applies
-  (`k8s/roles/jellyfin/templates/verify/cap.yaml.j2:DECIDED: under Flux the cap runs in`, #3387).
+  (`k8s/roles/jellyfin/templates/verify/cap.yaml.j2:DECIDED: under Flux the cap runs in`).
 - **The cap is a mutation Job, `templates/verify/cap.yaml.j2`.** It resolves the volume from
   the claim's `spec.volumeName`
   (`k8s/roles/jellyfin/files/jellyfin_snapshot_cap.py:volume_name`) and patches only a differing
@@ -74,7 +74,7 @@ The `jellyfin-snapshot-cap` Job patches `spec.snapshotMaxSize` on the volume bac
   (`tests/longhorn/test_jellyfin_snapshot_max_size.py::test_the_cap_stays_legal_when_the_pvc_is_raised`).
 - **A reached cap refuses, it does not prune**, and `k8s/volume-snapshot` snapshots before it
   prunes — so a cap tight enough to be hit would latch the deploy and the weekly Longhorn backup
-  together (#1560), so the cap stays loose.
+  together, so the cap stays loose.
 - **The pre-apply snapshot stays armed.** `k8s_autodeploy: true` is justified *by* that snapshot in
   `k8s/roles/jellyfin/defaults/main.yml:k8s_autodeploy_reason`, so disarming it turns Renovate's
   automerge off for the fleet's only GPU workload, a larger trade than bounding backend growth.
@@ -85,13 +85,13 @@ The `jellyfin-snapshot-cap` Job patches `spec.snapshotMaxSize` on the volume bac
   and trickplay data. `media-data` (from `k8s/media-volume`) is mounted read-only at `/data`.
 - **The cast photos, `/config/data/metadata/People`, are a writable `media-data` subPath**
   (`k8s/roles/jellyfin/defaults/main.yml:jellyfin_k8s_people_dir`), so they are never backed
-  up. The operator ruled on 2026-12-03 that re-fetchable art leaves backup. The `relocate-people`
+  up. The operator ruled that re-fetchable art leaves backup. The `relocate-people`
   init container (`k8s/templates/relocate-dir.yml.j2`) moves any copy still on the claim. A
   restore of `jellyfin-config` brings back no cast photos, and Jellyfin downloads them again on
   the next metadata refresh.
 - **GPU:** requests the `devic.es/dri` extended resource. `jellyfin-verify` opens the render node
-  from a pod built like jellyfin's on every revision that rolls it. The flip dropped the VAAPI encode and
-  the HDR tone-mapping checks, which needed `pods/exec` (operator ruling on #5451). M2's
+  from a pod built like jellyfin's on every revision that rolls it. Its checks omit the VAAPI encode and
+  the HDR tone-mapping check, which need `pods/exec` (operator ruling).
   `K8sExtendedResourceMissing` is the other hardware signal.
 - **LAN address:** a MetalLB LoadBalancer Service on a fixed IP, typed into TV and phone clients
   by hand and asserted after apply — a MetalLB misconfiguration otherwise moves the Service to an
@@ -103,7 +103,7 @@ The `jellyfin-snapshot-cap` Job patches `spec.snapshotMaxSize` on the volume bac
   the pre-apply Longhorn snapshot `k8s/volume-snapshot` takes on `jellyfin-config` (restorable by
   `scripts/backup/volume_revert.py`) is what makes that safe. `media-data` is mounted but **not** covered by that revert.
 - **The `jellyfin-prepull` Kustomization pulls the images before the `Recreate`**, so the old pod
-  serves through a 340 MB pull from GHCR (`flux_prepull_timeout` in `defaults/main.yml`, #5855).
+  serves through a 340 MB pull from GHCR (`flux_prepull_timeout` in `defaults/main.yml`).
   The pull Job copies the pod's placement, so the pod names its node with a required affinity
   on the same `k8s_primary_node` media-data's PV pins. That pin moves no pod.
 - SSDP/DLNA discovery is deliberately unsupported: MetalLB's L2 mode does not carry multicast,
@@ -114,4 +114,4 @@ The `jellyfin-snapshot-cap` Job patches `spec.snapshotMaxSize` on the volume bac
   Deployment, so every change that rolls jellyfin renames them and Flux runs them again.
   `tests/test_jellyfin_verify.py` renders the Jobs through the Job census.
   `docs/services/media/jellyfin-plugins.md`, *What the verify Jobs check*, has the checks and
-  why the VAAPI encode and the HDR tone-mapping check have no Job form (#5451).
+  why the VAAPI encode and the HDR tone-mapping check have no Job form.

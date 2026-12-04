@@ -18,8 +18,8 @@ namespace that runs a ReplicaSet. See repo-root `CLAUDE.md` for shared conventio
 
 ## Notable
 
-- **The CronJobs delete the ReplicaSet pods a reboot or a k3s restart leaves Failed**
-  (#6367). Two kubelet paths make one, and nothing else deletes it, because the
+- **The CronJobs delete the ReplicaSet pods a reboot or a k3s restart leaves Failed**.
+  Two kubelet paths make one, and nothing else deletes it, because the
   controller-manager's `terminated-pod-gc-threshold` is 12500 pods. Kubelet's graceful node
   shutdown (`hosts/components/k3s-server/`) stops every running pod before a reboot and marks it
   `Failed` with reason `Terminated`, so every weekly reboot leaves one beside each replacement,
@@ -36,7 +36,7 @@ namespace that runs a ReplicaSet. See repo-root `CLAUDE.md` for shared conventio
   Lowering the GC threshold instead was rejected, because PodGC also deletes the Job pods
   whose logs the health readers read.
 - **The `failed-pod-reaper-addons` CronJob reaps every other namespace that runs a ReplicaSet, and
-  deletes every Failed Job pod in `kube-system` and `longhorn-system`** (#6460). It runs the
+  deletes every Failed Job pod in `kube-system` and `longhorn-system`**. It runs the
   same script from `kube-system`. `failed_pod_reaper_tombstone_namespaces` lists the
   namespaces it reaps for tombstones only, and
   `tests/k8s/flux/test_failed_pods_outside_homelab_have_a_cleanup.py::test_every_namespace_that_runs_a_replicaset_has_a_tombstone_reaper`
@@ -54,10 +54,9 @@ namespace that runs a ReplicaSet. See repo-root `CLAUDE.md` for shared conventio
   and the `homelab` reaper's account holds no grant outside `homelab`. `system-upgrade` is not
   listed: the SUC controller's `SYSTEM_UPGRADE_JOB_TTL_SECONDS_AFTER_FINISH` of 900 ages its
   Plan Jobs out.
-- **The reapers are a role of their own, not part of dri-device-plugin** (#10778). They began
-  there for the GPU admission rejects alone. The graceful-shutdown tombstones in every
-  namespace and the add-on Job pods are the larger job, and the script, both CronJobs and the
-  python pin moved together, so the split added no second image pin.
+- **The reapers are a role of their own, not part of dri-device-plugin.**
+  The graceful-shutdown tombstones in every namespace and the add-on Job pods are a larger job
+  than the GPU admission rejects alone.
 
 ## What it writes (the autonomous-role contract)
 

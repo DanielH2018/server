@@ -25,7 +25,7 @@ secret, no volume (`k8s/roles/gpu-exporter/defaults/main.yml:manifests_exclude_f
 - **The render honours the role's `manifests_exclude_files`,** so the bundle holds no
   Service.
 
-## The two nodes have different GPUs, and #1446 named the wrong one
+## The two nodes have different GPUs, so the exporter follows the pods
 
 Measured 2026-09-10:
 
@@ -34,11 +34,11 @@ Measured 2026-09-10:
 | daniel-box | AMD Phoenix3 (`1002:1900`) | `amdgpu` | `card1` |
 | daniel-server | Intel TigerLake Iris Xe (`8086:9a49`) | `i915` | `card0` |
 
-The issue asked for an `intel_gpu_top`-based exporter. That would have instrumented
-daniel-server — where, on the day it was filed, **no transcoding was happening**. jellyfin and
+An `intel_gpu_top`-based exporter would instrument daniel-server, where
+**no transcoding happens**. jellyfin and
 tdarr both request `devic.es/dri`
 (`tests/services/media/test_dri_resource_name_agrees.py::test_every_consumer_requests_the_same_resource_name`)
-and both were scheduled on daniel-box, the AMD node. Both are pinned to `k8s_primary_node` by a required node affinity
+and both are scheduled on daniel-box, the AMD node. Both are pinned to `k8s_primary_node` by a required node affinity
 (`k8s/roles/jellyfin/templates/deployment.yaml.j2`, `k8s/roles/tdarr/templates/deployment.yaml.j2`),
 so a change to that pin moves them both.
 Hence a driver-agnostic exporter that follows the pods.
@@ -78,7 +78,7 @@ sysfs" — a flat zero looks identical to a broken read path otherwise
 - **Unprivileged**, unlike the `dri-device-plugin` DaemonSet it complements. Every file read is
   `-r--r--r--`, so the pod runs as 65534 with a read-only `/host/sys` and no capability.
 - **Cards are discovered, never indexed.** The numbers differ per node and are not stable —
-  daniel-box's `card1` node was created at the 2026-09-09 20:10 reboot.
+  daniel-box's `card1` node was created at a reboot.
 - **`card[0-9]*` also matches connectors** (`card1-DP-1`, `card1-Writeback-1`). They are told
   apart by having no `device/driver` link, and `Path.resolve()` on a missing path returns it
   rather than raising — so the existence check comes first. Getting that wrong reported nine

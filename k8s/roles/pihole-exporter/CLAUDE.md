@@ -72,7 +72,7 @@ renders itself. `pihole-env` is the pihole role's, so `defaults/main.yml` declar
 it under `manifests_outside_secrets` with its one key, `pihole_password`. The renderer hashes
 that key's `cluster-vars.source` digest into this Deployment's restart checksum annotation
 (`scripts/renderer/renderer_lib/restart.py:outside_secrets`). The rotation commit moves the
-digest, and Flux rolls the pod when it applies that revision (#5416).
+digest, and Flux rolls the pod when it applies that revision.
 
 The declaration also makes `secret_rotation.py consumers pihole_password` list this role,
 because the census greps role files for the key name. A stale password still shows as

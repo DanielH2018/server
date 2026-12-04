@@ -17,7 +17,7 @@ serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_sub
 - **Stable branch only.** `lidarr_k8s_image` in `k8s/roles/lidarr/defaults/main.yml` tracks
   LSIO's stable stream. Lidarr cannot move
   from nightly or the plugins branch back to stable without restoring its database, so a
-  Soulseek plugin that needs another branch is a decision for #8192, not an image bump.
+  Soulseek plugin that needs another branch is a decision, not an image bump.
 - **The API key comes from SOPS.** `lidarr_api_key` reaches the pod through the
   `lidarr-exportarr` Secret (`k8s/roles/lidarr/defaults/main.yml:render_secrets`), and the
   shared macro's `api_key_secret` argument (`k8s/templates/arr-deployment.yml.j2`) sets
@@ -33,7 +33,7 @@ serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_sub
   `/data/media/music`, and
   downloads land under `/data/torrents/lidarr`, so an import is a hardlink.
 - **`/config/MediaCover` is a `media-data` subPath, so the album art is never backed up**
-  (`k8s/roles/lidarr/defaults/main.yml:lidarr_k8s_mediacover_dir`). After the music import the
+  (`k8s/roles/lidarr/defaults/main.yml:lidarr_k8s_mediacover_dir`). The
   covers held 694 MB, the largest item in the B2 weekly bucket. The `relocate-mediacover` init
   container (`k8s/templates/relocate-dir.yml.j2`) moves any copy still on the config claim on
   the next start. A restore of `lidarr-config` therefore brings back no covers, and Lidarr
@@ -45,14 +45,13 @@ serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_sub
   `k8s/templates/arr-deployment.yml.j2`, the macro radarr and sonarr render from.
 - Image pin, Renovate stance, resources and log bounds: `defaults/main.yml`.
 
-## The seed Job owns the quality and release profiles, and Lidarr has no Opus tier by the 2026-11-13 ruling
+## The seed Job owns the quality and release profiles, and Lidarr has no Opus tier by the operator's ruling
 
 - **`templates/verify/` holds arr-notification's seed Job.** The renderer emits it into
   `lidarr-verify`, which declares the `Discord (health)` Connect notification over `/api/v1`
   (the script picks the version per app). The Job's pod carries `app: lidarr-verify`, which
   lidarr's `netpol_from` lists. `k8s/roles/arr-notification/CLAUDE.md` has the design.
-- **`templates/verify/quality-profiles.yaml.j2` declares the two quality profiles decided on
-  #8190**, from `lidarr_quality_profiles` in `defaults/main.yml`, through
+- **`templates/verify/quality-profiles.yaml.j2` declares the two quality profiles**, from `lidarr_quality_profiles` in `defaults/main.yml`, through
   `files/seed_lidarr_quality_profiles.py` at `/api/v1/qualityprofile`. It adopts Lidarr's shipped
   `Standard` (the lossy profile) and `Lossless` by name, creates one that is missing, and never
   deletes: `Any` stays. The script splits Lidarr's quality groups into single qualities, because
@@ -69,7 +68,7 @@ serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_sub
   carrying that term whatever its other terms, so rewriting every declared term updates the
   same profile, and it fails when two carry it.
 - **Lidarr has no Opus quality, and the lossy profile allows no Vorbis tier in its place.** The
-  operator ruled on 2026-11-13 to drop the "Opus 192 and above" tier, and `AAC-VBR` stands for
+  operator ruled to drop the "Opus 192 and above" tier, and `AAC-VBR` stands for
   the AAC tier above `AAC-256`. A Lidarr that adds Opus is an edit to `lidarr_quality_profiles`.
   The same ruling sets `upgradeAllowed` true on `Standard` and false on `Lossless`.
 

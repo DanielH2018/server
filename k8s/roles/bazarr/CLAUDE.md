@@ -47,8 +47,6 @@ shared conventions.
   gateways) — without it monitor-bridge's health check gets refused. The caller list is
   `netpol_from` on bazarr's `containers_list` entry, rendered through the shared
   `networkpolicy` macro (`scripts/renderer/template_filters/homepage_tiles.py:netpol_callers`).
-- **HISTORY —** the refusal happened on the health check's first three cycles (2026-08-29),
-  before the policy existed.
 
 ## Subtitle providers — PVC state, recorded here because the repo cannot hold it
 
@@ -104,5 +102,5 @@ library.
   the route's hostname, port, Authelia gate and public opt-out are the `containers_list`
   entry's.
 - **The route is LAN-only.** The entry in `k8s/services.yml` sets `public_route: false`,
-  so no public name renders whatever `k8s_public_route` says. The operator ruled it on
-  2026-11-15 (#8514): WireGuard covers remote use.
+  so no public name renders whatever `k8s_public_route` says. The operator ruled it:
+  WireGuard covers remote use.
