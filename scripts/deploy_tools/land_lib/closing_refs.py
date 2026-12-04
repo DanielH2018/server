@@ -14,8 +14,10 @@ GitHub closes the issues a moment after the merge, so an open reference is read 
 can be re-run days later. An issue in another repo stays open, because `gh issue close <n>` would
 close this repo's issue of the same number.
 
-`refuse_stray` runs before the merge instead: it refuses a body whose closing keyword is
-not its own `Closes #N` line, because GitHub closes the issue such a line names.
+`refuse_stray` runs before the merge instead: it refuses a body or a commit message whose
+closing keyword is not its own `Closes #N` line, because GitHub closes the issue such a line
+names. A commit message counts because GitHub builds the squash commit's body from the commit
+messages, and closes an issue named there as it does one named in the PR body.
 """
 
 import re
@@ -24,6 +26,7 @@ from lib.json_types import JsonObject, as_object, as_object_list
 from deploy_tools.land_lib import gh_read
 from deploy_tools.land_lib.landing import Landing
 from deploy_tools.land_lib.outcome import say
+from deploy_tools.land_lib.pr_json import CommitMessage
 
 GRACE_S = 15
 
@@ -188,8 +191,39 @@ def stray_closing_refs(body: str) -> list[str]:
     return found
 
 
+_PARAGRAPH_BREAK = re.compile(r"\n[ \t]*\n")
+
+
+def stray_commit_refs(commits: list[CommitMessage]) -> list[str]:
+    """Each paragraph of `commits`' messages whose closing keyword is not deliberate.
+
+    GitHub builds the squash commit's body from these messages, so a stray keyword in one
+    closes its issue on merge just as one in the PR body does. A commit body is hard-wrapped,
+    which can put a mid-sentence `closes #N` at the start of a line, where the line rule reads
+    it as deliberate. So each paragraph is unwrapped onto one line before
+    `stray_closing_refs` reads it.
+
+    Returns:
+        `<headline>: <unwrapped paragraph>` per offending paragraph, in commit order,
+        without duplicates.
+    """
+    found: list[str] = []
+    for commit in commits:
+        headline = commit.get("messageHeadline", "")
+        message = f"{headline}\n\n{commit.get('messageBody', '')}"
+        for paragraph in _PARAGRAPH_BREAK.split(message):
+            for line in stray_closing_refs(" ".join(paragraph.split())):
+                entry = f"{headline}: {line}"
+                if entry not in found:
+                    found.append(entry)
+    return found
+
+
 def refuse_stray(ln: Landing, body: str) -> None:
-    """Die when the PR body carries a closing reference that is not its own `Closes #N` line.
+    """Die when the PR body or a commit message carries a closing reference it may not mean.
+
+    `body` is the PR body. The commits are read here, because GitHub builds the squash
+    commit's body from their messages.
 
     Runs beside `_require_author`, before any merge call, because the damage happens AT the
     merge and is not undone by one: reopening the issue is a hand step the operator only takes
@@ -197,16 +231,27 @@ def refuse_stray(ln: Landing, body: str) -> None:
     body — the fan-out agent opens the PR on daniel-server and daniel-box lands it — so the
     message says what to rewrite rather than assuming the reader chose the wording.
     """
-    stray = stray_closing_refs(body)
-    if not stray:
+    in_body = stray_closing_refs(body)
+    in_commits = stray_commit_refs(ln.view("commits").get("commits", []))
+    if not in_body and not in_commits:
         return
-    lines = "\n  ".join(stray)
+    listed = [f"body: {line}" for line in in_body]
+    listed += [f"commit {line}" for line in in_commits]
+    remedy = [
+        "Rewrite each reference without a closing keyword in front of the number — "
+        '"Filed for later: #N" — or move a deliberate close onto its own `Closes #N` line.'
+    ]
+    if in_body:
+        remedy.append("Fix the body with `gh pr edit`.")
+    if in_commits:
+        remedy.append(
+            "A commit message becomes part of the squash commit's body: reword that commit "
+            "on a fresh branch and open a new PR from it, rather than force-pushing this one."
+        )
+    lines = "\n  ".join(listed)
     ln.die(
-        f"PR #{ln.opts.pr}'s body carries a closing keyword that is not a `Closes #N` line, "
+        f"PR #{ln.opts.pr} carries a closing keyword that is not a `Closes #N` line, "
         f"so merging it closes an issue this PR may not have fixed (issue #2513):\n"
-        f"  {lines}\n"
-        "Rewrite the reference without a closing keyword in front of the number — "
-        '"Filed for later: #N" — or move a deliberate close onto its own `Closes #N` line, '
-        "then `gh pr edit` the body and re-run this.",
+        f"  {lines}\n" + " ".join(remedy) + " Then re-run this.",
         1,
     )

@@ -24,6 +24,7 @@ import pytest
 from _land_fakes import Fakes
 from deploy_tools.land_lib import closing_refs, merge, stall
 from deploy_tools.land_lib.outcome import Outcome
+from deploy_tools.land_lib.pr_json import CommitMessage
 
 _OPEN = {"state": "OPEN", "title": "Bump vale to 3.19.0", "body": "Closes #12\n"}
 
@@ -162,6 +163,55 @@ def test_arm_merge_refuses_a_body_that_would_close_an_unfixed_issue(landing):
         merge.arm_merge(ln)
     assert exc.value.rc == 1 and "Filed and not fixed: #2509" in exc.value.error
     # The refusal must happen BEFORE the merge call: reopening the issue is a hand step.
+    assert not [c for c in calls if c[0] == "gh"]
+
+
+def _commit(body: str) -> CommitMessage:
+    return {"messageHeadline": "Add a throwaway role", "messageBody": body}
+
+
+# A mid-sentence keyword, wrapped so it starts a line.
+_WRAPPED_STRAY = (
+    "The role is a throwaway, and the PR that\ncloses #10112 removes the role.\n"
+)
+
+
+def test_a_wrapped_mid_sentence_keyword_in_a_commit_is_stray():
+    assert closing_refs.stray_commit_refs([_commit(_WRAPPED_STRAY)]) == [
+        "Add a throwaway role: The role is a throwaway, and the PR that "
+        "closes #10112 removes the role."
+    ]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "Closes #10112",
+        "The role is a throwaway.\nCloses #10112.",
+        "- Closes #1\n- Closes #2",
+        "Filed for later: #10112",
+    ],
+)
+def test_a_deliberate_close_in_a_commit_is_clean(body):
+    assert closing_refs.stray_commit_refs([_commit(body)]) == []
+
+
+def test_arm_merge_refuses_a_clean_body_whose_commit_would_close_an_issue(landing):
+    """GitHub builds the squash body from the commits, so their keywords close issues too."""
+    ln, calls = landing(
+        Fakes(
+            gh_views={
+                "state,title,body,reviewDecision": {**_OPEN, "body": "See #10112.\n"},
+                "commits": {"commits": [_commit(_WRAPPED_STRAY)]},
+            }
+        ),
+        arm_merge=True,
+    )
+    with pytest.raises(Outcome) as exc:
+        merge.arm_merge(ln)
+    assert exc.value.rc == 1
+    assert "commit Add a throwaway role: " in exc.value.error
+    assert "the PR that closes #10112 removes the role." in exc.value.error
     assert not [c for c in calls if c[0] == "gh"]
 
 
