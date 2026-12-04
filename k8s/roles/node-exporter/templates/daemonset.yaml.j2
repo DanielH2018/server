@@ -135,9 +135,12 @@ spec:
                   fieldPath: spec.nodeName
             - name: REGISTRY_NODE
               value: "{{ k8s_registry_node }}"
+            # Every node pulls through zot, under its prefix for the upstream: the registry node on
+            # zot's loopback hostPort, the others on its pinned ClusterIP.
             - name: LOCAL_ENDPOINT
-              value: "http://localhost:{{ k8s_registry_ghcr_mirror_port }}"
-            # Every node but the registry node pulls through zot, under its prefix for the upstream.
+              value: "http://localhost:{{ k8s_zot_port }}"
+            - name: LOCAL_PREFIX
+              value: "{{ (k8s_zot_upstreams | selectattr('host', 'equalto', 'ghcr.io') | first).prefix }}/"
             - name: REMOTE_ENDPOINT
               value: "http://{{ k8s_zot_cluster_ip }}:{{ k8s_zot_port }}"
             - name: REMOTE_PREFIX
@@ -177,9 +180,12 @@ spec:
                   fieldPath: spec.nodeName
             - name: REGISTRY_NODE
               value: "{{ k8s_registry_node }}"
+            # Every node pulls through zot, under its prefix for the upstream: the registry node on
+            # zot's loopback hostPort, the others on its pinned ClusterIP.
             - name: LOCAL_ENDPOINT
-              value: "http://localhost:{{ k8s_registry_dockerhub_mirror_port }}"
-            # Every node but the registry node pulls through zot, under its prefix for the upstream.
+              value: "http://localhost:{{ k8s_zot_port }}"
+            - name: LOCAL_PREFIX
+              value: "{{ (k8s_zot_upstreams | selectattr('host', 'equalto', 'docker.io') | first).prefix }}/"
             - name: REMOTE_ENDPOINT
               value: "http://{{ k8s_zot_cluster_ip }}:{{ k8s_zot_port }}"
             - name: REMOTE_PREFIX
