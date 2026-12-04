@@ -42,3 +42,13 @@ def test_a_built_image_keeps_more_tag_names_than_a_third_party_one():
     assert _count(built) > _count(third_party)
     for policy in (built, third_party):
         assert policy["keepTags"][0] == {"patterns": ["^keep-"]}
+
+
+def test_anyone_may_read_and_only_the_writer_may_write():
+    # fact: k8s/roles/zot/CLAUDE.md#Notable
+    http = _config()["http"]
+    (rule,) = http["accessControl"]["repositories"].values()
+    assert rule["anonymousPolicy"] == ["read"]
+    (writer,) = rule["policies"]
+    assert {"create", "update", "delete"} <= set(writer["actions"])
+    assert http["auth"]["htpasswd"]["path"].startswith("/etc/zot-auth/")

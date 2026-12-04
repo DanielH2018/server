@@ -19,8 +19,8 @@ from dev.fanout_lib.place import main
 from _fanout_fakes import HOST_KEY, fake_tools, ok
 
 PREFIXES = ("fanout.py: error: ", "fanout.py: warning: ")
-HEADROOM = f"1\n12884901888\n1\n12884901888\n0\n{HOST_KEY}\n"
-FULL = f"12884901888\n12884901888\n12884901888\n12884901888\n0\n{HOST_KEY}\n"
+HEADROOM = f"1\n12884901888\n1\n12884901888\n0\n33554432\n{HOST_KEY}\n"
+FULL = f"12884901888\n12884901888\n12884901888\n12884901888\n0\n33554432\n{HOST_KEY}\n"
 ISSUES = [
     Issue(n, str(n), IssueState.OPEN, body="body", labels=frozenset({"claude"}))
     for n in (1, 2)

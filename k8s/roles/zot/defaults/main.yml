@@ -3,6 +3,11 @@
 # (`repo:tag@sha256:...`) if you pin by digest — a bare `repo@sha256:...` freezes the image
 # with no update signal at all.
 zot_k8s_image: ghcr.io/project-zot/zot:v2.1.23@sha256:9d3de83ac2099e6f4843045b4c9b65b7e8baf40f92d28f54906dee9d4d390fd7
+# The zot-htpasswd init container's `htpasswd`, which hashes the writer's password with bcrypt.
+zot_k8s_htpasswd_image: httpd:2.4-alpine@sha256:32bd0639bcc4917ef1fd9363a1d9dd2dd9c498565118b062a10d51e43a5c3a24
+# The one user that may write: the tagger and a break-glass push. Its password is the SOPS key
+# `zot_writer_password`. Everyone else may only read.
+zot_k8s_writer_user: homelab-writer
 # The tagger's interpreter: standard library only, as flux_job_connect.py requires.
 zot_k8s_tagger_image: python:3.15-alpine@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
 
