@@ -425,7 +425,39 @@ def test_a_batchs_log_dir_is_its_own_directory_outside_the_worktree(monkeypatch)
     expected = detach.FALLBACK_LOG_DIR.with_name(
         f"{detach.FALLBACK_LOG_DIR.name}-{user}"
     )
-    assert detach.batch_log_dir(worktree) == expected / "fanout-4602"
+    assert detach.batch_log_path(worktree) == expected / "server-fanout-4602"
+
+
+def test_two_repos_batches_of_one_id_get_two_directories():
+    """Batch ids are issue numbers, which collide across repos."""
+    server = "/home/ubuntu/server/.claude/worktrees/fanout-763"
+    dotfiles = "/home/ubuntu/.local/share/chezmoi/.claude/worktrees/fanout-763"
+    assert detach.batch_log_path(server) != detach.batch_log_path(dotfiles)
+
+
+def test_a_batch_log_dir_that_is_absent_or_ours_is_returned(monkeypatch, tmp_path):
+    monkeypatch.setenv(detach.LOG_ROOT_ENV, str(tmp_path))
+    worktree = tmp_path / "server" / ".claude" / "worktrees" / "fanout-1"
+    assert detach.batch_log_dir(worktree) == detach.batch_log_path(worktree)
+    detach.batch_log_path(worktree).mkdir()
+    assert detach.batch_log_dir(worktree) == detach.batch_log_path(worktree)
+
+
+@pytest.mark.parametrize("kind", ["symlink", "file", "foreign-owner"])
+def test_a_batch_log_dir_that_is_not_ours_is_refused(kind, monkeypatch, tmp_path):
+    monkeypatch.setenv(detach.LOG_ROOT_ENV, str(tmp_path))
+    worktree = tmp_path / "server" / ".claude" / "worktrees" / "fanout-1"
+    path = detach.batch_log_path(worktree)
+    if kind == "symlink":
+        (tmp_path / "planted").mkdir()
+        path.symlink_to(tmp_path / "planted")
+    elif kind == "file":
+        path.write_text("")
+    else:
+        path.mkdir()
+        monkeypatch.setattr(os, "geteuid", lambda: os.stat(path).st_uid + 1)
+    with pytest.raises(detach.UntrustedLogDir, match="not a directory this user owns"):
+        detach.batch_log_dir(worktree)
 
 
 def test_the_tmp_age_rule_removes_a_batch_log_past_the_bound_and_keeps_a_younger_one(
@@ -448,7 +480,7 @@ def test_the_tmp_age_rule_removes_a_batch_log_past_the_bound_and_keeps_a_younger
     assert rule[0][5] == "10d"
     root = tmp_path / "root"
     monkeypatch.setenv(detach.LOG_ROOT_ENV, str(root / "tmp" / "landings"))
-    log = detach.log_path("4000", detach.batch_log_dir(root / "fanout-9"))
+    log = detach.log_path("4000", detach.batch_log_path(root / "fanout-9"))
 
     def clean(age: str) -> None:
         conf_file = tmp_path / f"{age}.conf"

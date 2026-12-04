@@ -776,20 +776,25 @@ claims. `resume` names this relaunch when it refuses a cleaned batch or a gone w
 
 ### A batch's landing log
 
-A batch's landing logs sit in `/tmp/homelab-landings-<user>/fanout-<batch>/`, outside its
-worktree (`scripts/deploy_tools/land_lib/detach.py:batch_log_dir`). `place clean` removes the
-worktree and leaves the directory, so the `merged after Ns, Ns of it waiting for the landing
-turn` line stays readable on the batch's host after the clean. A fan-out landing's `--log-dir`
-in the brief, in `review_land.land` and in the `apply_prompt` that resumes the implementer is
-that directory, and `status`, `resume`, `notify` and the `fanout-stop` hook read it.
+A batch's landing logs sit in `/tmp/homelab-landings-<user>/<checkout>-fanout-<batch>/`, outside
+its worktree (`scripts/deploy_tools/land_lib/detach.py:batch_log_path`). `<checkout>` is the
+repo checkout's directory name, so a dotfiles batch `763` and a server batch `763` do not share
+a directory. `place clean` removes the worktree and leaves the directory, so the `merged after
+Ns, Ns of it waiting for the landing turn` line stays readable on the batch's host after the
+clean. A fan-out landing's `--log-dir` in the brief, in `review_land.land` and in the
+`apply_prompt` that resumes the implementer is that directory, and `status`, `resume`, `notify`
+and the `fanout-stop` hook read it. Each refuses a directory that is a symlink, not a
+directory, or owned by another user (`detach.batch_log_dir`).
 
-- **Retention.** The distro's `q /tmp 10d` age rule removes a file 10 days after its newest
-  access, and a reboot empties the tmpfs sooner. `docs/deploy/landing/landing.md` has the
-  rule. The deploy UI's landing log list reads `/tmp/homelab-landings-<user>` without its
-  subdirectories, so it does not list a batch's logs.
-- **A relaunch starts clean.** `launch.create_worktree_command` removes the directory once
-  its `exists` check passes, because the logs outlive the worktree and a batch of the same name
-  relaunched after `abandon` would otherwise read the earlier batch's `VERDICT:` as its own.
+- **Retention.** The logs stay until the next reboot or 10 days, whichever comes first.
+  `docs/deploy/landing/landing.md` has the rule, the reason a week is enough, the size and the
+  `LAND_LOG_ROOT` test seam. The deploy UI's landing log list reads
+  `/tmp/homelab-landings-<user>` without its subdirectories, so it does not list a batch's logs.
+- **A relaunch starts clean.** `launch.create_worktree_command` renames an existing directory to
+  `<dir>.<UTC stamp>` once its `exists` check passes, and makes a new one with mode 0700. The
+  logs outlive the worktree, so a batch of the same name relaunched after `abandon` would
+  otherwise read the earlier batch's `VERDICT:` as its own. The rename keeps the earlier batch's
+  `merged after` line for the same retention.
 
 ### A parked batch
 

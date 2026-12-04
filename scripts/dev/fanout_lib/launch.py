@@ -10,7 +10,7 @@ from enum import Enum
 from pathlib import Path as _Path
 
 
-from deploy_tools.land_lib.detach import batch_log_dir
+from deploy_tools.land_lib.detach import fresh_batch_log_dir_command
 from dev.fanout_lib.branch_pr import OpenPr
 from dev.fanout_lib.manifest import Batch
 from dev.fanout_lib.notify import stop_post
@@ -256,7 +256,7 @@ def create_worktree_command(
     wt = worktree_path(batch, target)
     steps = [
         exists_check_command(batch, target),
-        f"rm -rf {batch_log_dir(wt)}",
+        _step(fresh_batch_log_dir_command(wt), "log directory"),
         _step(f"git -C {target.checkout} fetch origin", "fetch"),
         ""
         if origin is OriginBranch.OPEN_PR

@@ -18,7 +18,7 @@ from lib.exit_codes import (
     FANOUT_PLACE_OK,
     FANOUT_PLACE_UNREAD,
 )
-from deploy_tools.land_lib.detach import batch_log_dir, result_fields
+from deploy_tools.land_lib.detach import batch_log_path, result_fields, trusted_dir_test
 from dev.fanout_lib import operator_waits
 from dev.fanout_lib.batch_state import BatchState, tier
 from dev.fanout_lib.branch_pr import PR_URL, BranchPrs, own_pr
@@ -112,6 +112,7 @@ class BatchStatus:
 
 
 def _one(b: Batch) -> str:
+    logs = batch_log_path(b.worktree)
     return (
         f"{unit_props_command(b)}; "
         f"echo '--- stderr'; tail -c 2000 {b.worktree}/.fanout/stderr.log 2>/dev/null; "
@@ -119,8 +120,8 @@ def _one(b: Batch) -> str:
         f"echo; echo '--- ended'; stat -c %Y {b.worktree}/.fanout/report.json 2>/dev/null; "
         # A batch can land correctly and not echo the verdict into its final message, so read the
         # landing's own record.
-        f"echo; echo '--- verdict'; "
-        f"grep -h '^VERDICT:' {batch_log_dir(b.worktree)}/land*.log 2>/dev/null | tail -n 1"
+        f"echo; echo '--- verdict'; {trusted_dir_test(logs)} && "
+        f"grep -h '^VERDICT:' {logs}/land*.log 2>/dev/null | tail -n 1"
     )
 
 

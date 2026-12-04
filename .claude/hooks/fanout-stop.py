@@ -78,6 +78,7 @@ import json
 import os
 import pwd
 import re
+import stat
 import sys
 from pathlib import Path
 from typing import IO
@@ -108,12 +109,33 @@ LANDINGS_DIR = "/tmp/homelab-landings"
 LOG_ROOT_ENV = "LAND_LOG_ROOT"
 
 
-def batch_log_dir(root: Path) -> Path:
-    """Where the batch in `root` writes its landing logs; copies `detach.batch_log_dir`."""
+class UntrustedLogDir(Exception):
+    """Mirrors `detach.UntrustedLogDir`."""
+
+
+def batch_log_path(root: Path) -> Path:
+    """Where the batch in `root` writes its landing logs; copies `detach.batch_log_path`."""
     base = os.environ.get(LOG_ROOT_ENV)
     if not base:
         base = f"{LANDINGS_DIR}-{pwd.getpwuid(os.geteuid()).pw_name}"
-    return Path(base) / root.name
+    return Path(base) / f"{root.parent.parent.parent.name}-{root.name}"
+
+
+def batch_log_dir(root: Path) -> Path:
+    """`batch_log_path`, once it is absent or ours; copies `detach.batch_log_dir`."""
+    path = batch_log_path(root)
+    try:
+        found = path.lstat()
+    except FileNotFoundError:
+        return path
+    except OSError as exc:
+        raise UntrustedLogDir(f"{path} cannot be read: {exc.strerror}") from exc
+    if not stat.S_ISDIR(found.st_mode) or found.st_uid != os.geteuid():
+        raise UntrustedLogDir(
+            f"{path} is not a directory this user owns (a symlink, another type or another "
+            "owner), so its landing logs are not read"
+        )
+    return path
 
 
 def fanout_root(cwd: str) -> Path | None:
@@ -166,8 +188,11 @@ def open_item(
         )
     if not lands:
         return None
-    if VERDICT.search(message) or (root is not None and _landed(root)):
-        return None
+    try:
+        if VERDICT.search(message) or (root is not None and _landed(root)):
+            return None
+    except UntrustedLogDir as refused:
+        return f"your final message names no `VERDICT:` line, and {refused}"
     return (
         "your final message names a PR but no `VERDICT:` line, and no `land<n>.log` in "
         "the batch's landing log directory holds one — the PR is open and the landing "

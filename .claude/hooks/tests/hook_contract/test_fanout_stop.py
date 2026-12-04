@@ -15,6 +15,8 @@ import os
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(
     0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 )
@@ -159,10 +161,37 @@ def test_a_verdict_in_the_land_log_finishes_a_batch_that_reported_tersely(
     assert _stop(other, FINISHED) is not None
 
 
-def test_the_hook_reads_the_directory_the_landing_writes_to():
-    """The hook cannot import `detach`, so this holds its copy of `batch_log_dir` equal."""
-    worktree = "/home/ubuntu/server/.claude/worktrees/fanout-4602"
-    assert _mod.batch_log_dir(Path(worktree)) == detach.batch_log_dir(worktree)
+@pytest.mark.parametrize(
+    "worktree",
+    [
+        "/home/ubuntu/server/.claude/worktrees/fanout-4602",
+        "/home/ubuntu/.local/share/chezmoi/.claude/worktrees/fanout-4602",
+    ],
+)
+def test_the_hook_reads_the_directory_the_landing_writes_to(worktree):
+    """The hook cannot import `detach`, so this holds its copy of `batch_log_path` equal."""
+    assert _mod.batch_log_path(Path(worktree)) == detach.batch_log_path(worktree)
+
+
+@pytest.mark.parametrize("kind", ["symlink", "foreign-owner"])
+def test_a_log_directory_that_is_not_ours_is_refused_not_read(
+    kind, tmp_path, monkeypatch
+):
+    monkeypatch.setenv(detach.LOG_ROOT_ENV, str(tmp_path / "landings"))
+    root = _fanout_tree(tmp_path / "fanout-1", LANDING_BRIEF)
+    logs = _mod.batch_log_path(root)
+    logs.parent.mkdir(parents=True)
+    if kind == "symlink":
+        planted = tmp_path / "planted"
+        planted.mkdir()
+        (planted / "land1.log").write_text("VERDICT: settled\n")
+        logs.symlink_to(planted)
+    else:
+        logs.mkdir()
+        (logs / "land1.log").write_text("VERDICT: settled\n")
+        monkeypatch.setattr(os, "geteuid", lambda: os.stat(logs).st_uid + 1)
+    reason = _stop(root, FINISHED)
+    assert reason and "not a directory this user owns" in reason
 
 
 def test_a_landing_batch_may_still_stop_on_a_blocker_line(tmp_path):

@@ -30,7 +30,12 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from deploy_tools.land_lib.detach import batch_log_dir, result_fields, result_in
+from deploy_tools.land_lib.detach import (
+    UntrustedLogDir,
+    batch_log_dir,
+    result_fields,
+    result_in,
+)
 from deploy_tools.land_lib.outcome import Verdict
 from dev.fanout_lib.land_result import (
     VERDICT_LINE,
@@ -161,7 +166,10 @@ def land(
     runs, and after a verdict in `RESUME_VERDICTS`, for the resumed implementer's re-land.
     """
     pr = pr_url.rstrip("/").rsplit("/", 1)[-1]
-    log_dir = batch_log_dir(worktree)
+    try:
+        log_dir = batch_log_dir(worktree)
+    except UntrustedLogDir as refused:
+        return Landing(1, tail=str(refused))
     checkout, why = _fresh_checkout(run, worktree, base, pr)
     if why:
         _release(run, worktree, checkout)

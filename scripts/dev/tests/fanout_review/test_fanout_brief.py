@@ -51,7 +51,7 @@ def test_daniel_box_brief_lands_and_daniel_server_brief_stops_at_the_pr():
         r'--log-dir "([^"]+)" && cc-wait land <n> --log-dir "([^"]+)"', box
     )
     assert dirs and dirs.group(1) == dirs.group(2)
-    assert dirs.group(1) == str(detach.batch_log_dir(_worktree_path("1345-1386")))
+    assert dirs.group(1) == str(detach.batch_log_path(_worktree_path("1345-1386")))
     assert "land.sh" not in server and "gh pr create" in server
     assert "do not merge" in server.lower()
 

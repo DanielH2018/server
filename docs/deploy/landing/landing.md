@@ -15,15 +15,30 @@ resolves `--since` and redirects the log, and its docstring explains why the chi
 is the authority rather than a grep for `VERDICT:`. `cc-wait`'s `land` source
 (`scripts/deploy_tools/land_lib/land_probe.py`) does the waiting.
 
-**A detach log is kept at most 10 days.** It sits in `$CLAUDE_JOB_DIR/tmp`, or in
-`/tmp/homelab-landings-<user>` without one. A fan-out batch's logs sit in that directory's
-`fanout-<batch>` subdirectory (`detach.batch_log_dir`), which `place clean` does not remove. No
-repo code prunes them. The distro's `q /tmp 1777 root root 10d` rule in
-`/usr/lib/tmpfiles.d/tmp.conf` removes a file 10 days after its newest access, change or
-modification, and `systemd-tmpfiles-clean.timer` applies it once a day. `/tmp` is a tmpfs on
-both Claude hosts, so a reboot removes the logs sooner. The log holds the `merged after Ns, Ns
-of it waiting for the landing turn` line, so it is the record of a landing's turn wait for that
-long. `scripts/deploy_tools/tests/land_merge/test_land_detach.py` runs the rule over a planted
+**A detach log is kept until the next reboot or 10 days, whichever comes first.** It sits in
+`$CLAUDE_JOB_DIR/tmp`, or in `/tmp/homelab-landings-<user>` without one. A fan-out batch's logs
+sit in that directory's `<checkout>-fanout-<batch>` subdirectory (`detach.batch_log_path`), which
+`place clean` does not remove. `<checkout>` is the repo checkout's directory name, because batch
+ids collide across repos. The launch creates the directory with mode 0700, and renames an
+earlier batch's directory of the same name to `<dir>.<UTC stamp>` rather than deleting it.
+`detach.batch_log_dir` refuses a directory that is a symlink, not a directory, or owned by
+another user.
+
+- **The bound.** No repo code prunes the logs. The distro's `q /tmp 1777 root root 10d` rule in
+  `/usr/lib/tmpfiles.d/tmp.conf` removes a file 10 days after its newest access, change or
+  modification, and `systemd-tmpfiles-clean.timer` applies it once a day. `/tmp` is a tmpfs on
+  both Claude hosts, and the weekly reboot empties it, so a log lives about 7 days at most. A
+  `status` read refreshes the access time, so a batch that is still being read keeps its log.
+- **Why a week is enough.** `status`, `resume` and the stop hook read a batch's log within the
+  batch's own life. #9667's queue-wait measure (`probe.py queue-wait`) reads the Landings ledger
+  in Loki, not these logs, so the logs are a cross-check on the `merged after` line.
+- **Size.** On daniel-box, 412 logs total 1.41 MB, with a median of 3.1 KB and a maximum of
+  12.3 KB.
+- **`LAND_LOG_ROOT`** replaces the per-user directory for every path above, `default_log_dir`
+  included. It is a test seam. `hosts/components/deploy-ui/files/deploy_ui.py` ignores it and
+  reads `/tmp/homelab-landings-<user>`.
+
+`scripts/deploy_tools/tests/land_merge/test_land_detach.py` runs the age rule over a planted
 batch directory.
 
 **`cc-wait` waits at most 570s, which fits a foreground Bash call.** It then exits 75 with the

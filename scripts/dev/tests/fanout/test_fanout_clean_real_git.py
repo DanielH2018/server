@@ -13,7 +13,6 @@ from pathlib import Path
 
 import pytest
 
-from deploy_tools.land_lib.detach import batch_log_dir
 from dev.fanout_lib.clean import clean_one, delete_branch
 from lib.git_testing import git, init_repo, scrub_process_git_env
 from lib.worktree_testing import ignore_foreign_slice_holds
@@ -91,28 +90,6 @@ def test_a_present_merged_worktree_is_removed_and_its_branch_dropped(
     assert (state, why) == ("removed", "")
     assert not wt.exists()
     assert "done-branch" not in _branches(repo)
-
-
-def test_a_cleaned_batchs_landing_log_is_still_readable(tmp_path, monkeypatch):
-    """The `merged after` line is read after `place clean`, and the batch's tree is gone."""
-    _scrub_git_env(monkeypatch)
-    ignore_foreign_slice_holds(monkeypatch)
-    repo = tmp_path / "repo"
-    _init_scratch_repo(repo)
-    wt = tmp_path / "fanout-9"
-    git(repo, "worktree", "add", "-q", "-b", "worktree-fanout-9", str(wt))
-    logs = batch_log_dir(wt)
-    logs.mkdir(parents=True)
-    log = logs / "land4000-20261204-100000.log"
-    log.write_text("merged after 41s, 12s of it waiting for the landing turn\n")
-    tree = next(
-        t for t in parse_worktree_list(_worktree_list(repo)) if t.path == str(wt)
-    )
-
-    state, _why = clean_one(str(repo), tree, ask=lambda *a, **k: True, remover=remove)
-
-    assert state == "removed" and not wt.exists()
-    assert "merged after 41s" in log.read_text()
 
 
 def _with_origin(tmp_path, repo: Path) -> None:

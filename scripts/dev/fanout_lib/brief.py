@@ -202,7 +202,7 @@ issues once it has landed. Print the PR URL as the last line of your final messa
     if host == LANDS:
         # `--log-dir`, not $CLAUDE_JOB_DIR, which may be unset for a headless `claude -p` under
         # systemd-run. The directory outlives the worktree, and `status.py` greps it for the verdict.
-        log_dir = detach.batch_log_dir(_worktree_path(batch))
+        log_dir = detach.batch_log_path(_worktree_path(batch))
         return f"""## Landing
 Land with ONE command (the `land-after-merge` skill); do not hand-poll CI. `land.sh --detach`
 forks the landing into its own logfile and returns, and `cc-wait land` waits on it:
