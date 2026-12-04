@@ -23,7 +23,7 @@ the pin is physical and never unwinds (`k8s/roles/nut/templates/deployment.yaml.
   pulled. GHCR or the mirror is needed only for a new content tag, or after kubelet's image
   garbage collection removed the image. A mirror that has already served the tag lets a cold
   pull succeed during a WAN outage. The image is
-  41.65 MB in four layers. Its largest layer (28.2 MB) pulls at 0.36-0.45 MB/s
+  41.65 MB in four layers. On 2026-10-18 its largest layer (28.2 MB) pulled at 0.36-0.45 MB/s
   from GHCR or through a cold mirror, and in 0.4 s from a warm one. A cold pull of the whole
   image takes about two minutes, well inside Flux's default 600s `timeout`.
 - **The role also renders `nut-ghcr-mirror-probe`**, a ConfigMap holding the repository and
@@ -84,7 +84,7 @@ secondary mode, which `upsmon.conf(5)` documents for **primary** mode only. Henc
 `nut_onbatt_shutdown_delay` (300 s, `defaults/main.yml`) decides how long a blip is ridden out
 before a planned stop. The end of the battery is a *different* trigger: `AT LOWBATT * EXECUTE
 lowbatt` raises FSD as soon as the UPS asserts LB (`battery.charge.low` 10,
-`battery.runtime.low` 120). Measured runtime is 987 s at 43 % load, so 300 leaves
+`battery.runtime.low` 120). Measured runtime on 2026-08-28 was 987 s at 43 % load, so 300 leaves
 roughly 11 minutes for the poweroffs. `hosts/tests/host_config/test_nut_host_secondary.py` asserts the
 delay stays inside that band while a host beyond `ups_host` is armed.
 

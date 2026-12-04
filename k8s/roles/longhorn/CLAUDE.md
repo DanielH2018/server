@@ -49,7 +49,7 @@ A bad apply here detaches volumes under every stateful service while host probes
   which the manager recreates from the ConfigMap.
 - **`manifests_rollout_timeout` is `10m`** (`defaults/main.yml`). The DaemonSet rolls one
   pod at a time, so a roll is two pod starts in sequence. Both pods restarting at once with the
-  image cached measured 36s, which is one pod's start. A version bump also cold-pulls the image on each node in turn,
+  image cached measured 36s on 2026-10-22, which is one pod's start. A version bump also cold-pulls the image on each node in turn,
   and the Kustomization's `wait: true` waits for the driver deployer and both Deployments too.
   A timeout on this forward-only tag writes `DEPLOY_HOLD`, so the value carries that headroom.
 - **`NEVER_SHED` names the tag** in `scripts/renderer/template_filters/service_tier.py`. The role is

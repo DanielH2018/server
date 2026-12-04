@@ -63,7 +63,8 @@ Tdarr, transcoding through the node's AMD VAAPI device (`devic.es/dri`,
 - **The rollout budget is the 600s default.** The literal
   `k8s/roles/tdarr/defaults/main.yml:manifests_rollout_timeout` is Flux's `timeout`,
   and the template's `progressDeadlineSeconds` reads it through `tdarr_k8s_rollout_timeout`,
-  so the deadline moves with the wait. A cold pull of the 1432 MiB image takes 25m37s;
+  so the deadline moves with the wait. A cold pull of the 1432 MiB image took 25m37s on
+  2026-10-08;
   `tdarr-prepull`, below, keeps that pull out of the rollout budget.
 - **`tdarr-prepull` pulls the image before the Recreate.** `Recreate` stops the old pod
   first, so without the pre-pull tdarr is down for the whole 25-minute pull. The renderer adds

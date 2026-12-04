@@ -55,7 +55,7 @@ on the `bazarr-config` PVC, so a grep of the tree proves nothing either way — 
 "the repo describes the deployment" property does not hold here. This section is the record
 instead. It is a reading, not a declaration: change a provider in the UI and this goes stale.
 
-Read from the live API (`GET /api/system/settings` -> `general.enabled_providers`,
+Read from the live API on **2026-09-10** (`GET /api/system/settings` -> `general.enabled_providers`,
 cross-checked against `GET /api/providers`, authed with the SOPS `bazarr_api_key`):
 
 | Provider | Status |
@@ -84,12 +84,12 @@ curl -sS -H "X-API-KEY: <bazarr_api_key>" http://<pod-ip>:6767/api/providers
 **Not adopted.** The Whisper provider transcribes the audio track when no published subtitle
 exists, which is the anime and foreign-audio case the other three miss — but there is no such
 case outstanding here. `GET /api/episodes/wanted` and `GET /api/movies/wanted` both returned
-`"total": 0`: the three providers satisfy the only language profile with nothing
+`"total": 0` on 2026-09-10: the three providers satisfy the only language profile with nothing
 missing. Against that, Whisper needs an ASR sidecar (`whisperai.endpoint` is already stubbed at
 `http://whisper:9001` in Bazarr's own defaults, pointing at nothing) and a CPU budget on
 `daniel-box` (`k8s/vars.yml:k8s_primary_node`), which is also the node running
 the GPU transcoder and most other workloads. So
-the cost is real and the measured benefit is zero. **Revisit when a wanted count stays
+the cost is real and the benefit was zero on 2026-09-10. **Revisit when a wanted count stays
 non-zero** — that is the measurement that would change the answer, not a judgement about the
 library.
 

@@ -27,7 +27,7 @@ secret, no volume (`k8s/roles/gpu-exporter/defaults/main.yml:manifests_exclude_f
 
 ## The two nodes have different GPUs, so the exporter follows the pods
 
-Measured:
+Measured 2026-09-10:
 
 | Node | GPU | Driver | Card |
 |---|---|---|---|

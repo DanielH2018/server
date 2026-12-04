@@ -160,6 +160,8 @@ stays in an instruction file only when it explains a rule that still applies the
 cut to one or two sentences. Narrative that explains no rule in force moves to `docs/`, or is
 cut when `docs/` or git history already holds it. An issue number, a date or a plan-slice code
 that changes nothing a reader does belongs in the commit message, not in the instruction file.
+A measurement or a reading of live state keeps its date, because the date tells the reader how
+stale the number may be.
 
 ## Commands
 

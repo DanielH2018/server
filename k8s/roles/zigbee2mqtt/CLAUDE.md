@@ -86,14 +86,14 @@ See repo-root `CLAUDE.md` for shared conventions.
   software-side alert on `binary_sensor.zigbee2mqtt_bridge_connection_state` (the home-assistant role's
   `zigbee_bridge_offline` automation, fed by Z2M's MQTT Last-Will). It triggers on the 2-min
   `binary_sensor.zigbee_bridge_offline` detector, which re-arms at every HA start.
-- **Why the container restarts: three exit classes, read from Loki.** Loki lines carry pod-local time from the `TZ` env; alerts are UTC.
+- **Why the container restarts: three exit classes, read from Loki 2026-10-15 to 2026-11-14.** Loki lines carry pod-local time from the `TZ` env; alerts are UTC.
   - *Coordinator socket reset.* The SLZB drops the link with `Port Error: read ECONNRESET`, Z2M
     logs `Adapter disconnected` and exits code 2, and the next start connects within 2 s. The
     device stays up. 8 events. `Z2M_WATCHDOG` in `templates/deployment.yaml.j2` restarts the
     stack in-process for these, so they do not count as container restarts.
   - *Coordinator off the network.* `read ETIMEDOUT`, then `connect EHOSTUNREACH` for 11 to 42
-    minutes, and a crash loop behind it. The SLZB's
-    own `uptime` (`http://<slzb_ip>/ha_sensors`) resets at the end of such an outage, so
+    minutes, and a crash loop behind it (2026-10-18, 2026-10-27 twice, 2026-11-11). The SLZB's
+    own `uptime` (`http://<slzb_ip>/ha_sensors`) reset at the end of the 2026-11-11 outage, so
     the device lost power or rebooted. Most of the restart count is these loops, and the fix is
     on the device side: its power and switch port. `ExtraProbeFailed` pages for them.
   - *Broker not ready at first start.* `MQTT failed to connect` (`ECONNREFUSED` or `connack
@@ -115,7 +115,7 @@ procedure yet, so treat the restore behaviour below as read from the source, not
 
 ### The coordinator's recorded firmware
 
-The SLZB's own API reports this, from `http://<slzb_ip>/ha_info`:
+The SLZB's own API reported this on 2026-11-14, from `http://<slzb_ip>/ha_info`:
 
 | Field | Value |
 |---|---|

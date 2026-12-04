@@ -58,7 +58,7 @@ The init containers' working-out is `docs/edge/crowdsec-waf-record.md`.
   deadlock in one revision, so a change that removes the peer switches the Job off first;
   the default's `DECIDED:` comment has the chain.
   `tests/test_traefik_bouncer_key_precheck.py` pins the request and the render.
-- **Do not re-run the outage to see the red path — it is measured.**
+- **Do not re-run the outage to see the red path — it is measured** (2026-09-10).
   Every container restart re-downloads the plugin, so the shared `/plugins-storage` emptyDir
   short-circuits nothing.
 - **The bouncer runs with `metricsUpdateIntervalSeconds: 0`**, because nothing reads its usage
