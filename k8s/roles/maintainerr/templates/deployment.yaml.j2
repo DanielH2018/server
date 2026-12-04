@@ -1,0 +1,64 @@
+{% from 'container-resources.yml.j2' import container_resources with context %}
+{% from 'security-context.yml.j2' import hardened_security_context with context %}
+{% from 'workload-shell.yml.j2' import spec_shell, pod_shell with context %}
+{% from 'pod-affinity.yml.j2' import node_affinity_preference with context %}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: maintainerr
+  namespace: {{ k8s_namespace }}
+spec:
+  # Recreate: the data PVC is ReadWriteOnce, and two instances would both act on the library.
+{{ spec_shell('Recreate') }}
+  replicas: 1
+  selector:
+    matchLabels:
+      app: maintainerr
+  template:
+    metadata:
+      labels:
+        app: maintainerr
+        netpol-baseline: enforced
+    spec:
+{{ pod_shell('homelab-best-effort', run_as_user=maintainerr_k8s_uid, run_as_group=maintainerr_k8s_uid, fs_group=maintainerr_k8s_uid) }}
+{# Maintainerr acts on media only through the Sonarr, Radarr and Jellyfin APIs and mounts no
+   media-data, so nothing pins it to daniel-box, which runs short of memory. #}
+{{ node_affinity_preference('daniel-server') }}
+      containers:
+        - name: maintainerr
+          image: {{ maintainerr_k8s_image }}
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: {{ container_item.port }}
+          env:
+            - name: TZ
+              value: "{{ tz }}"
+{{ hardened_security_context(non_root=true) }}
+          volumeMounts:
+            # The database, the logs and the UI bundle start.sh copies and rewrites on every boot.
+            - name: maintainerr-data
+              mountPath: /opt/data
+            - name: maintainerr-tmp
+              mountPath: /tmp
+          readinessProbe:
+            httpGet:
+              path: /api/health/ready
+              port: {{ container_item.port }}
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /api/health/live
+              port: {{ container_item.port }}
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            timeoutSeconds: 3
+{{ container_resources(cpu_limit=maintainerr_k8s_cpu_limit, mem_limit=maintainerr_k8s_mem_limit, cpu_request=maintainerr_k8s_cpu_request, mem_request=maintainerr_k8s_mem_request) }}
+      volumes:
+        - name: maintainerr-data
+          persistentVolumeClaim:
+            claimName: {{ maintainerr_k8s_claim }}
+        - name: maintainerr-tmp
+          emptyDir: {}

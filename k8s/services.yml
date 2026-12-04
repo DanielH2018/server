@@ -113,15 +113,14 @@ containers_list:
     netpol_role_owned: true
     netpol_from:
       - traefik
-      - janitorr
       - configarr
       - monitor-bridge
       - autofix-bridge
       - bazarr
       - prowlarr
       - seerr  # adds the series a user requests
+      - maintainerr  # unmonitors and deletes what its rules collect
       - sonarr-verify
-      - janitorr-verify
     homepage_widget: true
   - name: qbittorrent
     weekly_backup_claims: {qbittorrent-config: 4}  # Thu
@@ -152,15 +151,14 @@ containers_list:
     netpol_role_owned: true
     netpol_from:
       - traefik
-      - janitorr
       - configarr
       - monitor-bridge
       - autofix-bridge
       - bazarr
       - prowlarr
       - seerr  # adds the movie a user requests
+      - maintainerr  # unmonitors and deletes what its rules collect
       - radarr-verify
-      - janitorr-verify
     homepage_widget: true
   - name: prowlarr
     weekly_backup_claims: {prowlarr-config: 4}  # Thu
@@ -556,11 +554,24 @@ containers_list:
     # DECIDED: two_factor on both names by operator ruling 2026-12-02 (#10813); requesters then
     # log in with their Jellyfin account.
     auth_tier: two_factor
+    netpol_role_owned: true
+    netpol_from:
+      - traefik
+      - maintainerr  # reads requests for its rules and clears those of the titles it deletes
   - name: qui
     weekly_backup_claims: {qui-config: 4}  # Thu, beside the qbittorrent-config it restores with
     hostname: "qui"
     port: 7476
     auth_tier: one_factor
+  - name: maintainerr
+    weekly_backup_claims: {maintainerr-data: 1}  # Mon
+    # Orders the first apply only; Maintainerr reads all four from its database, not at boot.
+    depends_on: [sonarr, radarr, jellyfin, seerr]
+    hostname: "maintainerr"
+    port: 6246
+    # DECIDED: two_factor, because the UI sets a collection to delete media through Sonarr and
+    # Radarr, so a stolen password alone could empty the library.
+    auth_tier: two_factor
   - name: zot-pilot
     port: 5010
   - name: netpol-baseline

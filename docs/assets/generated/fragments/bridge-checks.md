@@ -5,7 +5,7 @@
 | `arr_queue` | none |  |  |
 | `bazarr` | `startup_grace` |  |  |
 | `prowlarr_indexers` | `startup_grace` |  |  |
-| `janitorr` | `prometheus` |  |  |
+| `maintainerr` | `prometheus` |  |  |
 | `host_packages` | `prometheus` |  | `deploy/host-packages` |
 | `scrutiny` | `startup_grace` | yes | `monitoring/alerting/alert-runbooks` |
 | `ha_heartbeat` | none |  |  |

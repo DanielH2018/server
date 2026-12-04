@@ -52,10 +52,10 @@ VERIFY_SCRIPTS_USE_FLUX_JOB_VERIFY = Census(
             "# class Failed(Exception) lives in flux_job_verify\n",
         ),
     ),
-    min_matches=13,
+    min_matches=12,
     must_find=frozenset(
         {
-            "k8s/roles/janitorr/files/verify_janitorr.py",
+            "k8s/roles/media-volume/files/media_volume_verify.py",
             "k8s/roles/crowdsec/files/crowdsec_verify.py",
             "k8s/roles/tdarr/files/tdarr_verify.py",
         }

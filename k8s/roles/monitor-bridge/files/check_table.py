@@ -45,7 +45,7 @@ CHECKS: tuple[PushCheck, ...] = (
     PushCheck(name="arr_queue", fn=service.check_arr_queue),
     PushCheck(name="bazarr", fn=service.check_bazarr, gate="startup_grace"),
     PushCheck(name="prowlarr_indexers", fn=service.check_prowlarr_indexers, gate="startup_grace"),
-    PushCheck(name="janitorr", fn=service.check_janitorr, gate="prometheus"),
+    PushCheck(name="maintainerr", fn=service.check_maintainerr, gate="prometheus"),
     # Under EXPORTER_DEPENDENT["node"] in check.py as well.
     PushCheck(name="host_packages", fn=host_packages.check_host_packages, gate="prometheus", runbook="deploy/host-packages"),
     PushCheck(name="scrutiny", fn=host_thermal.check_scrutiny, gate="startup_grace", critical=True, runbook="monitoring/alerting/alert-runbooks"),
