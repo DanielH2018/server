@@ -944,7 +944,8 @@ renders as its stub. It then runs `kubectl apply --server-side --dry-run=server`
 - To rotate the token, the operator copies it into `secrets.yml` again and runs
   `host_secrets.py sync daniel-box` (**operator-only**). Reading the Secret needs the admin
   kubeconfig, because the read-only identity cannot read Secrets.
-- Setting the toggle false removes the file at the next setup run.
+- The setup removes the file when the toggle is false, and when the token or the read-only
+  kubeconfig is missing, so the agent never keeps a copy of a token the host no longer renders.
 
 ## The operator's dotfiles
 

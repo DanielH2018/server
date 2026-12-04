@@ -225,10 +225,13 @@ def test_a_kubeconfig_without_one_token_line_fails_the_run_and_writes_no_dryrun_
     assert not (agent_home["home"] / ".kube" / "dryrun-config").exists()
 
 
-def test_with_no_dryrun_token_rendered_the_setup_writes_no_dryrun_config(
+def test_a_token_no_longer_rendered_removes_the_dryrun_config_it_wrote(
     rendered, agent_home
 ):
+    dryrun = agent_home["home"] / ".kube" / "dryrun-config"
+    assert run_setup(rendered).returncode == 0
+    assert dryrun.is_file()
     agent_home["dryrun_token"].unlink()
     result = run_setup(rendered)
     assert result.returncode == 0, result.stderr
-    assert not (agent_home["home"] / ".kube" / "dryrun-config").exists()
+    assert not dryrun.exists()

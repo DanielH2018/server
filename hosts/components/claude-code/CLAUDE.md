@@ -88,7 +88,7 @@ The operator's own Claude Code install is the dotfiles repo's (H7.38).
   Its token, `k3s_dryrun_token`, is an output of daniel-box's `package.yml` that renders under
   `/run/homelab-secrets` and only root reads. `claude-agent-setup` copies the operator's
   read-only kubeconfig with that token on its one `token:` line to `~/.kube/dryrun-config`, and
-  `drop` removes the file while the toggle is false. `docs/claude/sessions/claude-agent-user.md`,
+  `drop` removes the file while the toggle is false or either input is missing. `docs/claude/sessions/claude-agent-user.md`,
   *A pre-merge dry run*, has the rest.
 - **The homelab-ui browser is `homelab-claude-agent-browser.service`**, a oneshot run as the
   agent, which `homelab-claude-agent-browser.timer` starts 10 minutes after boot and every six

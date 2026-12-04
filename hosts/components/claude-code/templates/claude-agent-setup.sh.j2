@@ -193,6 +193,9 @@ if [ -f "/home/$operator/.kube/config" ] && [ -s "$dryrun_token" ]; then
   fi
   place "$agent" "$operator" 0600 "$dryrun" "$home/.kube/dryrun-config"
   rm -f "$dryrun"
+else
+  # A token no longer rendered leaves no copy of the last one behind.
+  drop "$home/.kube/dryrun-config"
 fi
 {% else %}
 drop "$home/.kube/dryrun-config"
