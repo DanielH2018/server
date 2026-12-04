@@ -738,9 +738,9 @@ reviewer reads the fix as the `review-ci-fix` phase, and the pipeline lands the 
   and a PR with no landing log whose branch merges cleanly.
 - **Where it reads the verdict.** `land.sh --detach` writes `land<pr>-<stamp>.log`, and
   the newest stamp is the PR's last landing. The command reads the batch's own log in its
-  worktree's `.fanout/`, the directory this session's `land.sh --detach` writes to (the
-  one `cc-wait land` reads), and the logs of the server lander. So run it from the session whose
-  `land.sh` found the conflict. `--log <path>` names a log anywhere else. The verdict is the
+  landing log directory (*A batch's landing log*), the logs in the directory this session's
+  `land.sh --detach` writes to (the one `cc-wait land` reads), and the logs of the server
+  lander. So run it from the session whose `land.sh` found the conflict. `--log <path>` names a log anywhere else. The verdict is the
   `LAND-RESULT:` line's `verdict` field
   (`scripts/dev/fanout_lib/resume.py:LandingLog`).
 - **How the unit starts.** On the batch's own host, under the launch lock from the first
@@ -773,6 +773,28 @@ rather than open one (`scripts/dev/fanout_lib/brief.py:CONTINUING_HEADING`). The
 its review phase and its landing. The branch name comes from the batch id, so relaunch the
 abandoned batch's exact issues. A GitHub read that fails refuses the batch and releases its
 claims. `resume` names this relaunch when it refuses a cleaned batch or a gone worktree.
+
+### A batch's landing log
+
+A batch's landing logs sit in `/tmp/homelab-landings-<user>/<checkout>-fanout-<batch>/`, outside
+its worktree (`scripts/deploy_tools/land_lib/detach.py:batch_log_path`). `<checkout>` is the
+repo checkout's directory name, so a dotfiles batch `763` and a server batch `763` do not share
+a directory. `place clean` removes the worktree and leaves the directory, so the `merged after
+Ns, Ns of it waiting for the landing turn` line stays readable on the batch's host after the
+clean. A fan-out landing's `--log-dir` in the brief, in `review_land.land` and in the
+`apply_prompt` that resumes the implementer is that directory, and `status`, `resume`, `notify`
+and the `fanout-stop` hook read it. Each refuses a directory that is a symlink, not a
+directory, or owned by another user (`detach.batch_log_dir`).
+
+- **Retention.** The logs stay until the next reboot or 10 days, whichever comes first.
+  `docs/deploy/landing/landing.md` has the rule, the reason a week is enough, the size and the
+  `LAND_LOG_ROOT` test seam. The deploy UI's landing log list reads
+  `/tmp/homelab-landings-<user>` without its subdirectories, so it does not list a batch's logs.
+- **A relaunch starts clean.** `launch.create_worktree_command` renames an existing directory to
+  `<dir>.<UTC stamp>` once its `exists` check passes, and makes a new one with mode 0700. The
+  logs outlive the worktree, so a batch of the same name relaunched after `abandon` would
+  otherwise read the earlier batch's `VERDICT:` as its own. The rename keeps the earlier batch's
+  `merged after` line for the same retention.
 
 ### A parked batch
 

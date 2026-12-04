@@ -21,6 +21,9 @@ failed, because a short listing would make their signatures look orphaned.
 
 The plan is docs/archive/deploy/d1-flux-installed.md, *Decisions*, *Old artifact
 versions are pruned daily (D1.7)*.
+
+It imports nothing outside the standard library. monitor-bridge's pod ships it
+(`k8s/roles/monitor-bridge/defaults/main.yml:monitor_bridge_script_modules`) for the tag names.
 """
 
 import re

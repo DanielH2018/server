@@ -11,11 +11,19 @@ Run: uv run pytest scripts/dev/tests -k findings
 import pytest
 from _findings_fakes import build_tools, make_issue
 
+from deploy_tools.land_lib import detach
+
 
 @pytest.fixture(autouse=True)
 def _no_worktree_prefix(monkeypatch):
     """Run as the agent user, whose profile sets it, the fan-out tests read the operator's names."""
     monkeypatch.delenv("CLAUDE_WORKTREE_PREFIX", raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _batch_landing_logs_in_tmp(monkeypatch, tmp_path_factory):
+    """Keep a batch's landing logs out of the real `/tmp/homelab-landings-<user>`."""
+    monkeypatch.setenv(detach.LOG_ROOT_ENV, str(tmp_path_factory.mktemp("landings")))
 
 
 @pytest.fixture

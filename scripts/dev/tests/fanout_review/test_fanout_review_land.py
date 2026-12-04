@@ -12,6 +12,7 @@ import subprocess
 import pytest
 
 from _review_fakes import PR, _pipeline, _report
+from deploy_tools.land_lib.detach import batch_log_dir
 from deploy_tools.land_lib.ledger import Ledger, result_line
 from deploy_tools.land_lib import pr_lock
 from deploy_tools.land_lib.outcome import VERDICTS, Cause, Outcome
@@ -90,6 +91,7 @@ def test_a_needs_manual_apply_verdict_resumes_the_implementer_with_the_log(tmp_p
     assert run.verdict in prompt and "waiting for CI" in prompt
     # The review brief never carried the apply-owed section, so the prompt does.
     assert "MANUAL APPLY PENDING" in prompt
+    assert f'--log-dir "{batch_log_dir(tmp_path)}"' in prompt
 
 
 def test_the_re_land_a_resumed_implementer_gets_runs_land_sh_from_the_fresh_checkout(
@@ -133,7 +135,7 @@ def test_a_landing_still_running_at_the_deadline_names_the_wait_to_resume(tmp_pa
     final = pipeline.run_all()
     assert len(run.lands) == 2
     assert final["result"].startswith("needs input: the landing of")
-    assert "cc-wait land 4000 --log-dir" in final["result"]
+    assert f"cc-wait land 4000 --log-dir {batch_log_dir(tmp_path)}" in final["result"]
 
 
 def test_every_verdict_the_review_acts_on_is_one_land_sh_emits():

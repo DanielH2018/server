@@ -395,7 +395,9 @@ def test_resume_takes_a_landing_that_ended_with_its_ci_red(tmp_path):
 
 def test_the_batchs_own_landing_decides_when_it_is_newer_than_a_sessions(tmp_path):
     # A session's `land.sh` settled, then the batch's own landing conflicted.
-    own = f"/w/fanout-7/.fanout/land4000-20261120-110000.log\n{CONFLICT_LOG}"
+    own = (
+        f"/tmp/homelab-landings-u/fanout-7/land4000-20261120-110000.log\n{CONFLICT_LOG}"
+    )
     settled = "LAND-RESULT: verdict=settled\nVERDICT: settled (deployed)\n"
     reads = [_host_read(own_log=own), ok("free\n"), ok(HEADROOM), ok("")]
     code, run = _resume(tmp_path, reads=reads, landing=settled)

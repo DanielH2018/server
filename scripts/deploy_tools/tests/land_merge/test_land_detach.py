@@ -19,6 +19,7 @@ import json
 import os
 import pwd
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -32,7 +33,7 @@ from deploy_tools.land_lib import land_probe
 from deploy_tools.land_lib import detach
 
 from lib.git_testing import scrubbed_env
-from lib.proc_testing import fake_bin, path_with
+from lib.proc_testing import fake_bin, path_with, run
 
 _LAND_SH = Path(__file__).resolve().parents[2] / "land.sh"
 BUSCTL_REFUSED = (
@@ -413,6 +414,83 @@ def test_the_log_dir_falls_back_outside_a_claude_session(monkeypatch):
     assert detach.default_log_dir() == detach.FALLBACK_LOG_DIR.with_name(
         f"{detach.FALLBACK_LOG_DIR.name}-{user}"
     )
+
+
+def test_a_batchs_log_dir_is_its_own_directory_outside_the_worktree(monkeypatch):
+    """A batch's readers glob `land*.log`, so a session's `$CLAUDE_JOB_DIR` must not move it."""
+    monkeypatch.setenv(detach.LOG_DIR_ENV, "/somewhere/else")
+    monkeypatch.delenv(detach.LOG_ROOT_ENV, raising=False)
+    worktree = "/home/ubuntu/server/.claude/worktrees/fanout-4602"
+    user = pwd.getpwuid(os.geteuid()).pw_name
+    expected = detach.FALLBACK_LOG_DIR.with_name(
+        f"{detach.FALLBACK_LOG_DIR.name}-{user}"
+    )
+    assert detach.batch_log_path(worktree) == expected / "server-fanout-4602"
+
+
+def test_two_repos_batches_of_one_id_get_two_directories():
+    """Batch ids are issue numbers, which collide across repos."""
+    server = "/home/ubuntu/server/.claude/worktrees/fanout-763"
+    dotfiles = "/home/ubuntu/.local/share/chezmoi/.claude/worktrees/fanout-763"
+    assert detach.batch_log_path(server) != detach.batch_log_path(dotfiles)
+
+
+def test_a_batch_log_dir_that_is_absent_or_ours_is_returned(monkeypatch, tmp_path):
+    monkeypatch.setenv(detach.LOG_ROOT_ENV, str(tmp_path))
+    worktree = tmp_path / "server" / ".claude" / "worktrees" / "fanout-1"
+    assert detach.batch_log_dir(worktree) == detach.batch_log_path(worktree)
+    detach.batch_log_path(worktree).mkdir()
+    assert detach.batch_log_dir(worktree) == detach.batch_log_path(worktree)
+
+
+@pytest.mark.parametrize("kind", ["symlink", "file", "foreign-owner"])
+def test_a_batch_log_dir_that_is_not_ours_is_refused(kind, monkeypatch, tmp_path):
+    monkeypatch.setenv(detach.LOG_ROOT_ENV, str(tmp_path))
+    worktree = tmp_path / "server" / ".claude" / "worktrees" / "fanout-1"
+    path = detach.batch_log_path(worktree)
+    if kind == "symlink":
+        (tmp_path / "planted").mkdir()
+        path.symlink_to(tmp_path / "planted")
+    elif kind == "file":
+        path.write_text("")
+    else:
+        path.mkdir()
+        monkeypatch.setattr(os, "geteuid", lambda: os.stat(path).st_uid + 1)
+    with pytest.raises(detach.UntrustedLogDir, match="not a directory this user owns"):
+        detach.batch_log_dir(worktree)
+
+
+def test_the_tmp_age_rule_removes_a_batch_log_past_the_bound_and_keeps_a_younger_one(
+    tmp_path, monkeypatch
+):
+    """The 10 days of `docs/deploy/landing/landing.md` are the distro's `q /tmp` rule.
+
+    The rule's age field is the bound. An age of 0 stands for a log past it, as in
+    `hosts/tests/claude_code/test_claude_tmp_age.py`.
+    """
+    tmpfiles = shutil.which("systemd-tmpfiles")
+    conf = Path("/usr/lib/tmpfiles.d/tmp.conf")
+    rule = (
+        [f.split() for f in conf.read_text().splitlines() if f.startswith("q /tmp ")]
+        if conf.is_file()
+        else []
+    )
+    if tmpfiles is None or not rule:
+        pytest.skip("this host has no systemd-tmpfiles `q /tmp` rule")
+    assert rule[0][5] == "10d"
+    root = tmp_path / "root"
+    monkeypatch.setenv(detach.LOG_ROOT_ENV, str(root / "tmp" / "landings"))
+    log = detach.log_path("4000", detach.batch_log_path(root / "fanout-9"))
+
+    def clean(age: str) -> None:
+        conf_file = tmp_path / f"{age}.conf"
+        conf_file.write_text(f"e /tmp - - - {age}\n")
+        run([tmpfiles, f"--root={root}", "--clean", str(conf_file)], check=True)
+
+    clean(rule[0][5])
+    assert log.exists()
+    clean("0")
+    assert not log.exists()
 
 
 def test_the_verdict_is_read_out_of_the_log(tmp_path):

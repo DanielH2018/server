@@ -261,6 +261,9 @@ def _settled_later(record: states.Ended, status: states.Status, prod: Prod) -> s
       settled once `prod` holds every master commit that was green when it ended.
     - A landing that waits on master CI or the hold to clear is settled once `prod` holds a
       green commit pushed after its merge, which contains its merge commit.
+    - A landing whose soak failed is settled once `last-good`, which a passing soak moves,
+      names a commit pushed after its merge, and no hold stands. `prod` alone settles
+      nothing here: it holds the merge commit from the moment the soak fails.
     - A landing regraded by a later one is settled once a later landing that gated every
       one of its tags ended with the verdict that regrades it.
 
@@ -274,6 +277,9 @@ def _settled_later(record: states.Ended, status: states.Status, prod: Prod) -> s
     pushed_later = merged_at is not None and prod.holds_green_pushed_after(merged_at)
     if action and action.promotion and pushed_later:
         return "nothing: a later promotion deployed a green commit pushed after it"
+    soaked = merged_at is not None and prod.soaked_past(merged_at)
+    if record.cause in status.soak_causes and soaked:
+        return "nothing: a later promotion's soak passed on a commit pushed after it"
     passed = status.regraded_by.get(record.verdict)
     if passed and record.tags:
         for r in status.ended:
