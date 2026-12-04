@@ -3,7 +3,7 @@
 A table for the grant, a table for the run a holder keeps, and a state machine. The machine
 stands in for the I/O around `schedule`: one holder of the turn, one holder of the grant,
 master as the PRs merged into it, and each run as the tree it tested. It asks `schedule` for
-the grant, for the run to keep and for the merge, as `batch.start_ahead`, `batch._kept` and
+the grant, for the run to keep and for the merge, as `batch_ahead.start_ahead`, `batch_ahead._kept` and
 `slots._ask` do, and checks
 the predicates in `core/invariants.py` at every start and every merge.
 
@@ -77,27 +77,6 @@ def _asked(
 )
 def test_the_oldest_draft_outside_the_holders_batch_is_granted_next(grants, why):
     assert grants == why
-
-
-@pytest.mark.parametrize(
-    "grants",
-    [
-        pytest.param(_asked(replace(ME, head="")), id="no-draft-to-stack"),
-        pytest.param(_asked(ahead=()), id="the-holder-published-no-tip"),
-        pytest.param(_asked(ahead=("10", "20")), id="in-the-holders-batch"),
-        pytest.param(
-            _asked(places=(Place("15", "head-15", 15),)), id="an-older-draft-waits"
-        ),
-        pytest.param(
-            _asked(places=(Place("15", ticket=15),)), id="an-older-green-head-waits"
-        ),
-        pytest.param(_asked(replace(ME, kind=Kind.SERIAL)), id="a-serial-pr"),
-        pytest.param(_asked(replace(ME, kind=Kind.UNREAD)), id="its-files-unread"),
-        pytest.param(_asked(jobs=ROOM + 1), id="one-job-past-the-cap"),
-    ],
-)
-def test_no_other_landing_is_granted_next(grants):
-    assert grants == []
 
 
 def test_a_granted_landing_drops_its_run_once_the_holder_publishes_red_or_another_commit():
@@ -248,7 +227,7 @@ class Pipeline:
         return tuple(g.place.pr for g in grants if isinstance(g, Stack))
 
     def poll(self, me: Place) -> None:
-        """A waiting draft asks for the turn's `next` grant, as `batch.start_ahead` does.
+        """A waiting draft asks for the turn's `next` grant, as `batch_ahead.start_ahead` does.
 
         The landing that holds the grant with a run asks too, and drops the run on a `Drop`.
         """

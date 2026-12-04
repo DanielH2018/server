@@ -681,7 +681,7 @@ B3 lands in four steps, each one exercised before the next:
       waiting. A landing reads and answers only the places its own user wrote. For a
       landing on daniel-server that user is the one its ssh logs in as on daniel-box.
     - **The batch.** A landing with a draft that takes the turn stacks up to three more
-      drafts from the line behind its own (`land_lib/batch.py`). It builds the stack on
+      drafts from the line behind its own (`land_lib/batch.py`). It builds the stack (`land_lib/batch_stack.py`) on
       GitHub: a `queue/<its PR>` branch at master's tip, then one call to the `merges`
       endpoint for each head. It opens the batch's pull request and waits for its run. On
       green it labels and merges its own PR. It then takes each member in the order they
