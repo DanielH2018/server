@@ -165,6 +165,31 @@ def test_arm_merge_refuses_a_body_that_would_close_an_unfixed_issue(landing):
     assert not [c for c in calls if c[0] == "gh"]
 
 
+_STRAY_COMMIT = {
+    "messageHeadline": "Add a throwaway role",
+    "messageBody": "The role is a throwaway, and the PR that\ncloses #10112 removes the role.\n",
+}
+
+
+def test_arm_merge_refuses_a_clean_body_whose_commit_would_close_an_issue(landing):
+    """GitHub builds the squash body from the commits, so their keywords close issues too."""
+    ln, calls = landing(
+        Fakes(
+            gh_views={
+                "state,title,body,reviewDecision": {**_OPEN, "body": "See #10112.\n"},
+                "commits": {"commits": [_STRAY_COMMIT]},
+            }
+        ),
+        arm_merge=True,
+    )
+    with pytest.raises(Outcome) as exc:
+        merge.arm_merge(ln)
+    assert exc.value.rc == 1
+    assert "commit Add a throwaway role: " in exc.value.error
+    assert "the PR that closes #10112 removes the role." in exc.value.error
+    assert not [c for c in calls if c[0] == "gh"]
+
+
 @pytest.mark.parametrize("review", ["", "REVIEW_REQUIRED"])
 def test_arm_merge_refuses_while_the_repo_is_private(landing, review):
     """No ruleset is enforced on a private free-plan repo, so the direct merge arm_merge
