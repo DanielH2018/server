@@ -13,8 +13,15 @@
 #
 # The empty `ExecStart=` clears the installer's command line, flags included, and the bare
 # `k3s server` reads its flags from /etc/rancher/k3s/config.yaml.d/50-homelab.yaml.
+#
+# The CATTLE_ELECTION_* lines time k3s's own `k3s` and `k3s-etcd` leases, which no flag
+# reaches: wrangler's leader package reads them at start. component.yml beside
+# `k3s_leader_lease_duration` says why they match the embedded components' flags.
 [Service]
 StandardOutput=append:{{ k3s_log_file }}
 StandardError=inherit
+Environment=CATTLE_ELECTION_LEASE_DURATION={{ k3s_leader_lease_duration }}
+Environment=CATTLE_ELECTION_RENEW_DEADLINE={{ k3s_leader_renew_deadline }}
+Environment=CATTLE_ELECTION_RETRY_PERIOD={{ k3s_leader_retry_period }}
 ExecStart=
 ExecStart=/usr/local/bin/k3s server
