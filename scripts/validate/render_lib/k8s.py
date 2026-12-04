@@ -10,8 +10,9 @@ stub in place of each secret. Structural check only: no SOPS access is needed.
 Every parsed object is then validated against the Kubernetes OpenAPI schema for
 ``K8S_SCHEMA_VERSION``, vendored from Kubernetes itself and made strict, so an undefined field is
 an error. That is the check ``--dry-run`` makes against the live API server, made offline
-instead: no cluster, and on a PR. A CRD is checked against its vendored catalog schema, and one
-with neither is reported as skipped rather than passed.
+instead: no cluster, and on a PR. A CRD is checked against the schema vendored from its
+CustomResourceDefinition, made strict the same way, and one with neither is reported as skipped
+rather than passed.
 
 Also cross-checks every ``persistentVolumeClaim.claimName`` against the PVC names actually
 rendered across the whole tree (a Deployment mounting a PVC nothing declares passes admission —
