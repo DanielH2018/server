@@ -207,6 +207,7 @@ def _shadowing_offence(subject: Subject) -> list[str]:
 
 # A quoted flag tested against `argv` or `sys.argv` by membership. The `-h`/`--help` guard
 # compares a bound name, so it never matches.
+_CHILD_ARGV = "the flag is on a claude command line the pipeline builds"
 _ARGV_FLAG_TEST = re.compile(r"""["']-[\w-]+["']\s+(?:not\s+)?in\s+(?:sys\.)?argv\b""")
 
 ROWS = (
@@ -453,11 +454,9 @@ ROWS = (
         min_matches=100,
         must_find=frozenset({"k8s/roles/autofix-bridge/files/autofix.py"}),
         allow={
-            "scripts/dev/fanout_lib/review/batch_run.py": "tracked in #10240",
-            "scripts/dev/fanout_lib/review/held_hooks.py": "tracked in #10240",
-            "scripts/lib/cli_help.py": (
-                "refuse_help_under_describe reads a probe's argv ahead of that probe's parser"
-            ),
+            "scripts/dev/fanout_lib/review/batch_run.py": _CHILD_ARGV,
+            "scripts/dev/fanout_lib/review/held_hooks.py": _CHILD_ARGV,
+            "scripts/lib/cli_help.py": "reads a probe's argv before that probe's parser runs",
         },
     ),
     NO_PASS_THROUGH_FUNCTIONS,
