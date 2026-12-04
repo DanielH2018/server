@@ -6,6 +6,7 @@ fakes in `_land_fakes.py`.
 """
 
 import subprocess
+from dataclasses import replace
 from datetime import UTC, datetime
 from itertools import pairwise
 from typing import Any
@@ -282,6 +283,57 @@ def answers(the_line, *prs) -> list[str]:
     """What each PR's own landing reads in its place on its next poll."""
     replies = [the_line("stand", pr, head_of(pr), ticket_of(pr)) for pr in prs]
     return [(reply.splitlines()[0].split()[1:] or [""])[0] for reply in replies]
+
+
+def answered(the_line, pr: str) -> line.Answer:
+    """The whole answer PR `pr`'s own landing reads in its place, seconds included."""
+    reply = the_line("stand", pr, head_of(pr), ticket_of(pr))
+    return line.Answer.read(reply.splitlines()[0].split()[1:])
+
+
+# How long the clock `timed` drives says a batch's run took.
+RUN_S = 300
+
+
+def timed(ln, hub) -> dict[str, float]:
+    """Drive `ln.tools.now` from a clock that only `sleep` and a batch's run move.
+
+    Returns what it notes as the landing goes: `opened`, when the holder opened a batch's pull
+    request, and each PR's number, when the holder answered that PR's place `merged`.
+    """
+    t, noted = [0.0], {}
+    tools = ln.tools
+
+    def sleep(seconds):
+        t[0] += seconds
+        tools.sleep(seconds)
+
+    def gh_json(*args, **kwargs):
+        opened = len(hub.batch_prs)
+        done = tools.gh_json(*args, **kwargs)
+        if len(hub.batch_prs) > opened:
+            noted["opened"] = t[0]
+        return done
+
+    def await_ci(sha, timeout, on_checks):
+        if sha in hub.branches.values():
+            t[0] += RUN_S
+        return tools.await_ci(sha, timeout, on_checks)
+
+    def the_line(op, *args):
+        if op == "answer" and line.MERGED in args:
+            noted[args[0]] = t[0]
+        return tools.line(op, *args)
+
+    ln.tools = replace(
+        tools,
+        now=lambda: t[0],
+        sleep=sleep,
+        gh_json=gh_json,
+        await_ci=await_ci,
+        line=the_line,
+    )
+    return noted
 
 
 def standing(the_line) -> list[tuple[str, str]]:
