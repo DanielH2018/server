@@ -232,8 +232,8 @@ const hostOf=c=>c.batch?c.batch.host:'';
 const strings=v=>Array.isArray(v)?v.filter(x=>typeof x==='string'):[];
 // What the viewer minimized: a section by its element id, a Changes row as chg:<key>, a landing
 // (its queue row and its card) as pr:<n>, the gauges and the pipeline's lanes by name.
-// A per-browser preference, guarded like FIN_KEY's. An open:pr:<n> key is an expanded landing
-// from when landings started minimized; it cannot tell a minimize from that default, so it is dropped.
+// A per-browser preference, guarded like FIN_KEY's. An open:pr:<n> key cannot tell a minimized
+// landing from an untouched one, so it is dropped.
 const FOLD_KEY='deploy-ui:folded';
 function readFolds(raw){let v=[];try{v=JSON.parse(raw||'[]');}catch(e){}return new Set(strings(v).filter(k=>!k.startsWith('open:')));}
 let folded=new Set();
