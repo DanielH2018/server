@@ -507,7 +507,7 @@ dispatcher has posted the `Worked by` comment naming your branch on each of them
 File it with {findings} (flags: `findings.py open --help`). Never leave it unmentioned.
 Name it in the PR body as `Filed for later: #N`. A closing keyword before the number — close,
 fixes, resolved and the rest, with or without a colon — closes that issue when the PR merges,
-whatever the sentence around it says: "Filed and not fixed: #2509" closed #2509 (issue #2513).
+whatever the sentence around it says.
 The landing refuses a body that carries one before it arms the merge.
 
 {ISSUES_HEADING}

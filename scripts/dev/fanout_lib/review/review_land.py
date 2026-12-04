@@ -31,6 +31,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from deploy_tools.land_lib.detach import result_fields, result_in
+from deploy_tools.land_lib.outcome import Verdict
 from dev.fanout_lib.land_result import (
     VERDICT_LINE,
     finished,
@@ -40,7 +41,9 @@ from dev.fanout_lib.land_result import (
 from dev.fanout_lib.review.processes import Runner
 
 LAND_SH = Path("scripts") / "deploy_tools" / "land.sh"
-RESUME_VERDICTS = frozenset({"unhealthy", "deploy-failed", "needs-manual-apply"})
+RESUME_VERDICTS = frozenset(
+    {Verdict.UNHEALTHY, Verdict.DEPLOY_FAILED, Verdict.NEEDS_MANUAL_APPLY}
+)
 PR_CI_RED = "pr-ci-red"
 MERGE_CONFLICT = "merge-conflict"
 # cc-wait's "still running, re-run this wait". land.sh's own give-up reaches it as 3.

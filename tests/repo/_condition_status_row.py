@@ -10,7 +10,7 @@ from _helpers import REPO
 from _row_table import Census, Subject, lines_matching, tracked
 
 
-def _python_sources() -> list[str]:
+def python_sources() -> list[str]:
     """Every tracked Python module under `scripts/`, `hosts/` and `k8s/roles/`, tests aside.
 
     A host script installed by its bare name, such as `hosts/lib/homelab-k3s-restart`, has no
@@ -37,7 +37,7 @@ CONDITION_STATUS_IS_PARSED = Census(
         "a role's Job that cannot import the checkout ships `scripts/lib/k8s_conditions.py` "
         "under a `lib/` beside it, as `k3s-gates` does."
     ),
-    files=_python_sources,
+    files=python_sources,
     offence=lines_matching(
         re.compile(
             r"""(==|!=)\s*["'](True|False|Unknown)["']|["'](True|False|Unknown)["']\s*(==|!=)"""

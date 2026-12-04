@@ -23,8 +23,8 @@ CACHE_S = 60
 GREEN_PAGE = 20
 
 HOLD_QUERY = (
-    '{__name__=~"homelab_deploy_(hold_active|hold_age_seconds|unpromoted_age_seconds)",'
-    'job="deploy-pipeline"}'
+    '{__name__=~"homelab_deploy_(hold_active|hold_age_seconds|unpromoted_age_seconds'
+    '|read_timestamp_seconds)",job="deploy-pipeline"}'
 )
 MASTER_CI = (
     "gh",
@@ -51,14 +51,16 @@ class Hold:
     Attributes:
         active: whether the variable reads anything but `none`.
         age_s: the seconds since it was last written while a hold stands, else 0.
-        unpromoted_s: the seconds since the oldest green master commit that `prod` does not
-            hold went green, 0 when `prod` holds them all, None when the exporter has no
-            reading.
+        promoted_before: the epoch second before which every master commit that went green
+            is in `prod`, as of the exporter's last cycle, or None when the exporter has no
+            reading. It is the cycle's read time less the unpromoted age, never the time of
+            the scrape or of this read, so a commit that went green after the cycle is never
+            counted as held.
     """
 
     active: bool
     age_s: int
-    unpromoted_s: int | None
+    promoted_before: float | None
 
     @classmethod
     def parse(cls, raw: str) -> "Hold":
@@ -74,12 +76,12 @@ class Hold:
         }
         if "homelab_deploy_hold_active" not in found:
             raise ValueError("Prometheus has no homelab_deploy_hold_active series")
+        lag = found.get("homelab_deploy_unpromoted_age_seconds")
+        read_at = found.get("homelab_deploy_read_timestamp_seconds")
         return cls(
             active=found["homelab_deploy_hold_active"] == 1,
             age_s=int(found.get("homelab_deploy_hold_age_seconds", 0)),
-            unpromoted_s=int(found["homelab_deploy_unpromoted_age_seconds"])
-            if "homelab_deploy_unpromoted_age_seconds" in found
-            else None,
+            promoted_before=None if lag is None or read_at is None else read_at - lag,
         )
 
 
@@ -180,11 +182,10 @@ class Gates:
     master_ci: MasterCI | None
     master_ci_unavailable: str
 
-    def prod(self, now: float) -> Prod:
-        """What `prod` holds at `now`, from the exporter's gauge and master's green runs."""
-        lag = self.hold.unpromoted_s if self.hold else None
+    def prod(self) -> Prod:
+        """What `prod` holds, from the exporter's last cycle and master's green runs."""
         return Prod(
-            None if lag is None else now - lag,
+            self.hold.promoted_before if self.hold else None,
             self.master_ci.green_runs if self.master_ci else (),
         )
 

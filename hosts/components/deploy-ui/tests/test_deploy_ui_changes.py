@@ -221,11 +221,13 @@ def _left_app(
     states: dict[str, str],
     unpromoted_s: int,
     green: tuple[tuple[int, int], ...] = (),
+    read_ago: int = 0,
 ):
     """An app whose GitHub names how each PR left the list and master's CI runs.
 
-    `prod` lags by `unpromoted_s`. Master's newest run failed, and each run after it passed:
-    `green` holds each one's seconds since its push and since it went green.
+    `prod` lagged by `unpromoted_s` at the exporter's last cycle, `read_ago` seconds ago.
+    Master's newest run failed, and each run after it passed: `green` holds each one's
+    seconds since its push and since it went green.
     """
     app = make_app()
     listed = app.run
@@ -234,6 +236,7 @@ def _left_app(
         for name, value in (
             ("hold_active", 0),
             ("unpromoted_age_seconds", unpromoted_s),
+            ("read_timestamp_seconds", NOW - read_ago),
         )
     ]
     runs = [
@@ -368,6 +371,16 @@ def test_a_merged_ci_red_pr_clears_once_prod_holds_a_green_commit_pushed_after_i
     app = _left_app(make_app, {"74": "MERGED"}, 0, ((300, 100),))
     rows = {r["pr"]: r for r in app.change_view.changes()["changes"]}
     assert not rows["74"]["needs_action"] and "pushed after" in rows["74"]["waits_on"]
+
+
+def test_a_commit_that_went_green_after_the_exporters_last_cycle_is_not_held_by_prod_is_flagged(
+    tmp_path, make_app
+):
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
+    _ci_red(tmp_path)
+    app = _left_app(make_app, {"74": "MERGED"}, 0, ((300, 100),), read_ago=200)
+    rows = {r["pr"]: r for r in app.change_view.changes()["changes"]}
+    assert rows["74"]["needs_action"]
 
 
 def test_a_later_merge_awaiting_its_promotion_does_not_reflag_a_cleared_ci_red_pr_is_clean(

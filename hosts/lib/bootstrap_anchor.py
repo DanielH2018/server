@@ -12,12 +12,14 @@ Usage: bootstrap_anchor.py <clone> <sha> --repo OWNER/NAME
 Exit codes: 0 anchored; 1 refused, naming the half (`first-parent` or `ci`); 64 usage.
 """
 
+import argparse
 import json
 import subprocess
 import sys
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
+from typing import NoReturn
 
 import yaml
 
@@ -88,14 +90,28 @@ def judge(
     return None
 
 
+class _Parser(argparse.ArgumentParser):
+    def error(self, message: str) -> NoReturn:
+        self.print_usage(sys.stderr)
+        self.exit(64, f"{self.prog}: error: {message}\n")
+
+
+def parse_args(argv: list[str]) -> argparse.Namespace:
+    p = _Parser(
+        prog="bootstrap_anchor.py",
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        allow_abbrev=False,
+    )
+    p.add_argument("clone", type=Path)
+    p.add_argument("sha")
+    p.add_argument("--repo", required=True, metavar="OWNER/NAME")
+    return p.parse_args(argv)
+
+
 def main(argv: list[str]) -> int:
-    if "--help" in argv or "-h" in argv:
-        print(__doc__)
-        return 0
-    if len(argv) != 4 or argv[2] != "--repo":
-        print(__doc__, file=sys.stderr)
-        return 64
-    clone, sha, repo = Path(argv[0]), argv[1], argv[3]
+    args = parse_args(argv)
+    clone, sha, repo = args.clone, args.sha, args.repo
     tree = HERE.parents[1]
     problem = judge(
         sha,

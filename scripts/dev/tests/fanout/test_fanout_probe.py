@@ -8,7 +8,7 @@ import pytest
 from dev.fanout_lib import place
 from dev.fanout_lib import wait_probe
 from dev.fanout_lib.manifest import Batch, Manifest, save
-from dev.fanout_lib.status import UNREAD
+from dev.fanout_lib.batch_state import BatchState
 from _fanout_fakes import fake_tools, ok
 
 
@@ -79,7 +79,7 @@ def test_a_failed_batch_ends_failed():
 
 
 def test_a_host_whose_status_read_timed_out_keeps_the_wait_open():
-    rows = [row("a", UNREAD), row("b", "landed")]
+    rows = [row("a", BatchState.UNREAD), row("b", "landed")]
     assert wait_probe.read(["r1"], status(r1=(1, rows)))["state"] == "running"
 
 
