@@ -27,8 +27,9 @@ HOST_PLANE = "host"
 # component a consumer.
 _COMPONENTS = os.path.join("hosts", "components")
 # `collections/` is vendored third-party; the registry and secrets file name every secret, so
-# counting them would make the check vacuous.
-_CENSUS_SKIP = ("collections",)
+# counting them would make the check vacuous. `__pycache__` is bytecode, never a render, and CI
+# restores it from older runs, so it can still hold the strings of a deleted role's tests.
+_CENSUS_SKIP = ("collections", "__pycache__")
 # The guard map names about 150 keys and renders none: the guard writes nothing, so a rotation owes
 # `manifests` no redeploy.
 _CENSUS_SKIP_FILES = {
