@@ -14,6 +14,7 @@ from functools import lru_cache
 
 from secrets_mgmt.rotation_tools import REPO
 from lib import yaml_fast
+from lib.json_types import as_list, as_object
 from lib.k8s_lookups import k8s_lookup_map
 
 
@@ -97,8 +98,10 @@ def _packages_by_component(repo: str) -> dict[str, list[str]]:
         if not os.path.isfile(spec_path):
             continue
         with open(spec_path, encoding="utf-8") as handle:
-            spec = yaml_fast.safe_load(handle.read())
-        for component in (spec or {}).get("components") or []:
+            spec = as_object(yaml_fast.safe_load(handle.read()) or {}, spec_path)
+        for component in as_list(
+            spec.get("components") or [], f"{spec_path} components"
+        ):
             listed.setdefault(str(component), []).append(host)
     return listed
 

@@ -18,6 +18,7 @@ import yaml
 
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from secrets_mgmt.rotation_tools import RotationTools
 from secrets_mgmt.secrets_lib.registry_model import Registry
 
@@ -307,7 +308,9 @@ def ciphertext_at(
     Never decrypts: the `diff=sops` textconv driver rewrites diff output only, so `git show
     <rev>:<path>` streams the raw blob.
     """
-    data = yaml_fast.safe_load(tools.git("show", f"{rev}:{path}")) or {}
+    data = as_object(
+        yaml_fast.safe_load(tools.git("show", f"{rev}:{path}")) or {}, f"{rev}:{path}"
+    )
     return {k: str(v) for k, v in data.items() if k != "sops"}
 
 

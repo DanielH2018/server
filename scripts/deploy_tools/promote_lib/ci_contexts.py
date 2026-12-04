@@ -40,16 +40,14 @@ def read_ci_contexts(path: Path) -> list[str]:
     except (OSError, yaml.YAMLError) as err:
         raise ReadError(f"{path}: {err}") from err
     value = data.get(CI_CONTEXTS_KEY) if isinstance(data, dict) else None
-    if (
-        not isinstance(value, list)
-        or not value
-        or not all(isinstance(name, str) and name.strip() for name in value)
-    ):
+    listed = value if isinstance(value, list) else []
+    names = [name for name in listed if isinstance(name, str) and name.strip()]
+    if not names or len(names) != len(listed):
         raise ReadError(
             f"{CI_CONTEXTS_KEY} in {path} must be a non-empty list of non-empty strings, "
             f"not {value!r}"
         )
-    return value
+    return names
 
 
 def ci_check(f: forge.Forge, repo: Path, sha: str) -> int:

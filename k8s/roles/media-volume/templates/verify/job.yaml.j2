@@ -10,7 +10,9 @@
   applies*): the ConfigMap's in `configmap_digest8` of its data, the Job's in
   `job_spec_digest8` of its spec. Each is computed here from the same JSON those functions
   hash, so the spec is written once as YAML text, parsed for the hash and emitted verbatim.
-  The renderer passes `flux_job_image` to every `templates/verify/` file (`render_tag`).
+  The renderer passes `flux_job_image`, `flux_job_connect`, the helper's text, and
+  `flux_job_verify`, the shared verify legs' text, to every `templates/verify/` file
+  (`render_tag`). The script imports `flux_job_verify`, which imports the helper.
 
   DECIDED: the spec embeds a digest of the rendered PersistentVolume and StorageClass, because
   the role renders no Deployment whose roll could rename the Job. Those two documents are what
@@ -24,7 +26,11 @@
 #}
 {% set script_name = 'media_volume_verify.py' %}
 {% set script_dir = '/verify' %}
-{% set data = {script_name: lookup('file', role_file('files/' + script_name), rstrip=False)} %}
+{% set data = {
+  script_name: lookup('file', role_file('files/' + script_name), rstrip=False),
+  'flux_job_connect.py': flux_job_connect,
+  'flux_job_verify.py': flux_job_verify,
+} %}
 {% set configmap_name = 'media-volume-verify-' + ({'data': data, 'binaryData': {}} | to_json(sort_keys=True, separators=(',', ':')) | hash('sha256'))[:8] %}
 {% set render_digest8 = ((lookup('template', 'pv.yaml.j2') + lookup('template', 'storageclass.yaml.j2')) | hash('sha256'))[:8] %}
 {% set spec_text %}
@@ -100,7 +106,9 @@ metadata:
   name: {{ configmap_name }}
   namespace: {{ k8s_namespace }}
 data:
-  {{ script_name }}: {{ data[script_name] | to_json }}
+{% for key, text in data | dictsort %}
+  {{ key }}: {{ text | to_json }}
+{% endfor %}
 ---
 apiVersion: batch/v1
 kind: Job

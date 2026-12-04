@@ -22,6 +22,7 @@ import yaml
 
 from lib import yaml_fast
 from lib.git import git
+from lib.json_types import as_object
 from secrets_mgmt.secrets_lib.registry_model import (
     Registry,
     dump_registry,
@@ -50,7 +51,7 @@ def today() -> dt.date:
 def sops_names(path: str = SECRETS_FILE) -> list[str]:
     """Top-level secret keys from the (encrypted) store — values stay encrypted."""
     with open(path) as fh:
-        data = yaml_fast.safe_load(fh) or {}
+        data = as_object(yaml_fast.safe_load(fh) or {}, path)
     return sorted(k for k in data if k != "sops")
 
 

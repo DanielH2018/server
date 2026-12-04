@@ -11,6 +11,7 @@ the passes that stamp restarts and swap in placeholders.
 
 import contextlib
 import functools
+from pathlib import Path
 
 import jinja2
 
@@ -183,7 +184,10 @@ def host_context() -> dict:
 
 
 def render_role_template(
-    role: str, template: str, overrides: dict | None = None
+    role: str,
+    template: str,
+    overrides: dict | None = None,
+    templates: Path | None = None,
 ) -> str:
     """One role's template rendered as text, with `overrides` laid over the role's context.
 
@@ -200,13 +204,16 @@ def render_role_template(
     resolves, so a default derived from an overridden flag (traefik's `k8s_claims` from
     `traefik_k8s_manage_acme`) follows the flag. A name no layer supplies fails the render, so
     a guard passes every variable a caller role hands over.
+
+    `templates` replaces the role's own `templates/` directory, so a guard can render a
+    template it wrote to a scratch directory with a real role's context.
     """
     ctx = (
         _inventory_context(role)
         if not overrides
         else _template_context(role, overrides)
     )
-    env = renderer_env(K8S_ROLES / role / "templates", ctx)
+    env = renderer_env(templates or K8S_ROLES / role / "templates", ctx)
     try:
         return render_file(env, template, ctx)
     except jinja2.TemplateError as exc:

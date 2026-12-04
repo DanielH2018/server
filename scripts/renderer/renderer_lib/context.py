@@ -15,6 +15,7 @@ Typical usage example:
 from pathlib import Path
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.container_entry import ContainerEntry
 from lib.estate import REPO_INVENTORY, Inventory
 from lib.render_context import render_context
@@ -27,7 +28,7 @@ from renderer.template_filters.toposort import build_k8s_dep_map, toposort_conta
 
 def load_stubs(path: Path) -> dict:
     """The variables of a stub file that `shadow_diff.py stubs` wrote."""
-    return yaml_fast.safe_load(path.read_text()) or {}
+    return as_object(yaml_fast.safe_load(path.read_text()) or {}, str(path))
 
 
 def sorted_services(

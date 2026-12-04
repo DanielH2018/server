@@ -133,7 +133,7 @@ git merge-base origin/master FETCH_HEAD
 
 A PR the check fails is closed, not rebased: its content is already on master. Ticking the
 rebase box on #1742 and #1749 was consumed and moved neither branch. Why Renovate reuses the
-leftover branch is the undetermined half of #1755; §8 lists that branch for deletion.
+leftover branch is the undetermined half of #1755; §8 censuses that branch.
 
 For each PR read the file list and the diff — `gh pr diff <n> --name-only`, then
 `gh pr diff <n> | grep -E '^[-+]' | grep -vE '^(\+\+\+|---)'`. The files decide the class:
@@ -142,7 +142,7 @@ For each PR read the file list and the diff — `gh pr diff <n> --name-only`, th
 |---|---|---|
 | `uv.lock` | lock file maintenance | merge; nothing to deploy |
 | `k8s/roles/*/defaults/main.yml` | k8s image pin | merge, land with the role's tag |
-| same, **title or branch** carries `(manual — k8s_autodeploy: false, …)` — the branch slugifies it to `k8s_autodeploy-false`, and for a single-dependency group that can be the only place it lands (#2641). `groupSingleUpdates: true` on every rule carrying the marker puts it in the title of a PR raised since #2646 (the denylist and base-image rules) or #2654 (the per-package rules); a PR raised before that still titles bare | k8s image pin marked `k8s_autodeploy: false` | nothing to finish; merge through `land.sh`, which deploys it from the merge commit — a bare merge leaves it to the drift monitor (#1886). **An interactive session's job only**: the unattended `renovate_agent` leaves this class open and names the `land.sh` command in its digest, because the denial reason is that a failed deploy here (authelia, traefik, crowdsec) is one `probe.py health` cannot see, so a person is the review (#1939). A title whose parenthetical ENDS with `; k8s_autodeploy: false` after its own work order (`crowdsec bouncer plugin`, `meilisearch`, `karakeep time-tagger pip deps`, `n8n`) is a per-package rule on a denied role (#1963): the work order in front of the marker decides the handling — *When to stop and say so* below — and the marker only says who may land it |
+| same, marked `k8s_autodeploy: false` (read the title and the branch slug `k8s_autodeploy-false`) | k8s image pin marked `k8s_autodeploy: false` | nothing to finish; merge through `land.sh`, which deploys it from the merge commit. **An interactive session's job only**: the unattended `renovate_agent` leaves it open. A parenthetical that ends with `; k8s_autodeploy: false` after its own work order follows that work order (*When to stop and say so*) |
 | `k8s/vars.yml`, same title | a cross-role image pin (`crowdsec_k8s_image`, read by crowdsec, traefik and authelia) | same as the row above: `promote` re-renders every tag reading the key, and `land.sh` gates the tags the promotion's changed set names |
 | `hosts/components/*/defaults/main.yml` | host plane | often `manual —`; check the rule |
 | `k8s/roles/*/templates/Dockerfile*.j2` | in-cluster-built image | merge, land, then verify the pod took the rebuild |
@@ -151,6 +151,9 @@ For each PR read the file list and the diff — `gh pr diff <n> --name-only`, th
 | `.github/workflows/*`, title `CI runner image` | CI runner image | the PR run proves almost nothing about it — sweep the branch first, §3 *A runner-image bump* |
 | `.github/workflows/promote.yml`, `prune-artifacts.yml` and `flux-deletion-drill.yml`, title or branch `cosign (manual — …)` | the `COSIGN_VERSION`/`COSIGN_SHA256` pin of the cosign binary that signs the promoted artifact | not CI-only: Flux's source-controller verifies the signatures this release writes, and the PR run signs nothing. Leave it open for a person, as *When to stop and say so* describes; a bump the controller cannot verify stops every promotion (#4767) |
 | anything else | read the rule | see below |
+
+The unattended run leaves a `k8s_autodeploy: false` PR to a person because a failed deploy of
+authelia, traefik or crowdsec is one `probe.py health` cannot see.
 
 **A denied role's image bumps arrive as one batched PR.** `k8s images (manual — …)` holds
 every denied role's image bumps from one Monday window, and `k8s base images (manual — …)`
@@ -299,20 +302,8 @@ inside its soak, naming `renovate/stability-days` and writing nothing
 branch within a cycle. Do not hand-edit the digest: the next Renovate
 run would rewrite it anyway.
 
-**A PR still inside its `minimumReleaseAge` is not rebased, whatever the box says.** Its
-`renovate/stability-days` check reads pending, and Renovate skips updating that branch until
-the soak ends. A rebase request is not consent to bypass the soak. Renovate answers the tick
-with a "Rebase not applied" comment on the PR and leaves the box ticked. The comment says
-Renovate rebases the branch once its update has met those checks. #2335 sat CONFLICTING for 38 hours this way (issue #2368),
-and an agent read the stall as a broken rebase. Wait for the soak rather than ticking again.
-The branch's `unpend-branch` checkbox on issue #3 does not shorten the soak either: it forces a
-PR, and that PR still reads `renovate/stability-days: pending` (§0).
-
-`renovate_rebase.py` now enforces that paragraph rather than relying on you to remember it: it
-reads the PR's status rollup, and on a pending `renovate/stability-days` it names the soak and
-exits 3 without ticking (#2630,
-`scripts/dev/tests/repo_tools/test_renovate_rebase.py::test_main_names_the_soak_on_a_pr_whose_box_is_already_ticked`). It refuses even where the box is unticked, so that exit 0
-never reads as "the rebase is coming" while the soak holds it.
+`renovate_rebase.py` refuses (exit 3) while `renovate/stability-days` reads pending; wait for
+the soak rather than re-ticking.
 
 A box Renovate left ticked through the soak should still be honoured. Renovate rereads the box
 on every run, and its comment promises the rebase once the soak clears. If a run after the soak
@@ -354,67 +345,30 @@ the skill's verdict table says what to do with the line each prints.
 
 ## 8. Census the branches no PR and no dashboard entry speaks for
 
-A `renovate/*` branch outlives the PR that carried it, and the cause is a ruleset, not
-neglect. The "Default" branch ruleset (17358590) applies `deletion` and `non_fast_forward` to
-every ref with an admin-only bypass, so GitHub refuses the app's own delete after a merge and
-its force-push on a rebase: the rule-suites API (`gh api
-repos/DanielH2018/server/rulesets/rule-suites?time_period=week`) logged 26 `renovate[bot]`
-refusals in the month to 2026-09-11, retried on every Renovate run. `delete_branch_on_merge`
-runs as the merging actor, so a branch the operator merged is deleted and a branch Renovate
-merged is not. That survivor is the stale-green automerge of §1 (#1759). The fix is the
-`refs/heads/renovate/**` exclusion on that ruleset, which `github-ruleset-drift.sh` alerts on
-when missing; once it is in place Renovate deletes these itself and this census should come
-back empty. Such a branch reads `diverged` against master and is invisible to every arm of
-`renovate-notify` by construction: the notifier reads open PRs and the Dependency Dashboard,
-and an orphan branch appears in neither. Nothing else reports it, so census it here.
+A `renovate/*` branch can outlive the PR that carried it, and no arm of `renovate-notify`
+reports it: the notifier reads open PRs and the Dependency Dashboard, and an orphan branch is
+in neither. Census it here.
 
 ```bash
 uv run python scripts/dev/renovate_branch_sweep.py            # the orphan list, report only
 ```
 
-The report ends with the exact `--prune` command for the branches it listed.
+Sort each listed branch into a class before you say anything about it. `git fetch -q origin`
+then `git diff origin/master...origin/<branch> | grep -E '^\+[^+]'` names the file and the
+value the branch writes. Then read that key's value **on master**, because a three-dot diff
+renders the `-` side from the merge base and inherits §1's trap:
 
-Both of its readings are deliberately wider than the markers and authors seen on any one day
-(#1629). The dashboard match is `[a-z-]+-branch=` rather than the three verbs issue #3 happened
-to carry, because Renovate emits other section markers with their own `<verb>-branch=` prefix
-and an unmatched one makes every branch in that section read as an orphan. The open-PR list
-carries no `--author` filter, because the question is whether ANY open PR speaks for the branch
-— §4's pattern of rebasing the bot's commit onto your own branch opens exactly such a PR. Both
-errors ran toward over-reporting, so neither ever hid an orphan; the script's docstring carries
-the same two decisions at the line.
-
-Twelve branches answered that on 2026-09-10, and nine branches with an empty orphan set answered
-it later the same day — the branches were pruned in between, so treat the count as a reading
-rather than a baseline. Sort each one into a class before you say anything
-about it. `git fetch -q origin` then
-`git diff origin/master...origin/<branch> | grep -E '^\+[^+]'` names the file and the value the
-branch writes — then read that key's value **on master**, because a three-dot diff renders the
-`-` side from the merge base and inherits §1's trap:
-
-1. **Settled.** Master is at, or ahead of, the value the branch writes — merge residue, or a
-   bump a later one overtook. Nothing is pending and nothing is lost. Eight of the twelve were
-   residue and three more were overtaken, `renovate/prek` writing `prek==0.5.0` against a
-   master already on 0.5.2.
-2. **A bump for a dependency master no longer has.** `renovate/k8s-image-grafanapromtail` bumps
-   `grafana/promtail` in `k8s/roles/loki-homelab/defaults/main.yml`; that file pins
-   `grafana/alloy` now, and no k8s role pins promtail at all. The bump has nothing to land on.
+1. **Settled.** Master is at, or ahead of, the value the branch writes: merge residue, or a
+   bump a later one overtook. Nothing is pending and nothing is lost.
+2. **A bump for a dependency master no longer has.** The file the branch edits no longer pins
+   that dependency, so the bump has nothing to land on.
 3. **A pending update that lost its dashboard entry.** The dependency still exists in the tree
    and master's pin is behind what the branch writes. This is the only class that costs
-   anything, and it is §0's failure with the dashboard row gone too — file a finding naming the
-   dependency and the version master is stuck on.
+   anything: file a finding naming the dependency and the version master is stuck on.
 
-**Report the list; never delete a branch.** A branch with no PR is not proof the work on it is
-gone, and a sweep is the operator's call. When the operator asks for one,
-`renovate_branch_sweep.py --prune <branch> [<branch> ...]` runs `git push origin --delete
-<branch>` for each branch you name, and that is the whole of it. Name only the branches you
-classified: `--prune` re-runs the census and deletes a named branch only while it is still an
-orphan, so a branch that gained a PR or dashboard entry since the report is skipped with a line
-saying so (exit 0), and a branch orphaned since the report is never deleted unseen. A bare
-`--prune` is a usage error (exit 64). Do not reach for a config
-fix instead: Renovate's own `pruneStaleBranches` defaults to true and should already remove an
-orphan branch it created, and why it has not here is undetermined — the Mend hosted run log is
-not readable from a session, the same limit §0 names. Name the orphan list in the run's
-closing summary so the count is visible over time.
+**Report the list; never delete a branch.** Run `--prune` only when the operator asks for a
+sweep: `renovate_branch_sweep.py --prune <branch> [<branch> ...]`, naming only the branches
+you classified. Name the orphan list in the run's closing summary.
 
 ## When to stop and say so
 

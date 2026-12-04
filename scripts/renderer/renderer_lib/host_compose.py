@@ -40,6 +40,7 @@ from collections.abc import Callable, Iterable
 from pathlib import Path, PurePosixPath
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from renderer.renderer_lib.cluster import RenderRefused
 from renderer.renderer_lib.host_outputs import COMPOSE_ROOT
 from renderer.renderer_lib.host_package import Package
@@ -221,7 +222,8 @@ def external_networks(package: Package) -> list[str]:
         path = PurePosixPath(dst)
         if not (path.is_relative_to(COMPOSE_ROOT) and path.name == COMPOSE_FILE):
             continue
-        networks = (yaml_fast.safe_load(content.decode()) or {}).get("networks") or {}
+        compose = as_object(yaml_fast.safe_load(content.decode()) or {}, "document")
+        networks = as_object(compose.get("networks") or {}, "networks")
         for key, spec in networks.items():
             if isinstance(spec, dict) and spec.get("external") is True:
                 names.add(str(spec.get("name", key)))

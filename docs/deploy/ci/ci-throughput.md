@@ -517,7 +517,7 @@ measurements stand behind the ruling:
 The cost is the one this phase accepted when it gave each PR one run: the author of a draft
 gets no hosted verdict until the landing. A `prek`-only check on drafts would have caught
 none of the red landings of 2026-11-27
-([Landing speed](../landing/landing-speed.md#a-check-on-drafts-before-the-landing)).
+([Landing speed](../../archive/landing-speed.md#a-check-on-drafts-before-the-landing)).
 With `LAND_BATCH=0` a landing forms no batch.
 Its draft still stands in the line, so another landing can stack it.
 
@@ -566,7 +566,7 @@ The slices:
    turn, marks a draft PR ready, updates its branch and merges after that one run
    ([Landing a merged PR](../landing/landing.md)). The turn spans both hosts. D9 ruled on the two steps that followed: sessions open their PRs
    as drafts, and a daniel-box fan-out batch lands its PR as a draft.
-1. **B3, landed.** Batches of up to four, raised to six on 2026-11-27 (`docs/deploy/landing/landing-speed.md`). The landing that holds the turn opens one pull
+1. **B3, landed.** Batches of up to four, raised to six on 2026-11-27 (`docs/archive/landing-speed.md`). The landing that holds the turn opens one pull
    request that holds the batch's heads stacked on master, and that PR's run is the batch's
    one full run. Its gate rebuilds each stacked tree from master and the heads and records
    it on each head. Each member then merges in turn, and its own run and master's prove the

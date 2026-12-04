@@ -21,6 +21,7 @@ from pathlib import Path
 from lib import yaml_fast
 from lib.cli_help import ArgumentParser
 from lib.git import git, git_stdout
+from lib.json_types import as_object
 from lib.repo_paths import REPO, SYSTEM_UPGRADE_DEFAULTS
 
 CLEAN, REFUSED, UNJUDGED = 0, 1, 2
@@ -49,7 +50,7 @@ def keys_at(sha: str, path: str, repo: Path, introducing: bool = False) -> dict:
     """The two keys at `sha`. The base side may lack the sum: the PR that adds it is clean."""
     try:
         shown = git("show", f"{sha}:{path}", cwd=repo)
-        data = yaml_fast.safe_load(shown.stdout)
+        data = as_object(yaml_fast.safe_load(shown.stdout), path)
         if introducing and SUM_KEY not in data:
             return {VERSION_KEY: data[VERSION_KEY], SUM_KEY: None}
         return {k: data[k] for k in (VERSION_KEY, SUM_KEY)}

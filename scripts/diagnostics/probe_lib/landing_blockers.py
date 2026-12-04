@@ -191,8 +191,10 @@ def deploy_ui_url(host_vars: Path | None = None) -> str:
     """
     # Call-time: the `landing-clear` cc-wait source imports this module outside the venv.
     from lib import yaml_fast
+    from lib.json_types import as_object
 
-    data = yaml_fast.safe_load((host_vars or host_vars_file(LANDING_HOST)).read_text())
+    source = host_vars or host_vars_file(LANDING_HOST)
+    data = as_object(yaml_fast.safe_load(source.read_text()), source.name)
     return f"http://{data['server_ip']}:{DEPLOY_UI_PORT}"
 
 

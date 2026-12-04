@@ -46,6 +46,7 @@ from jinja2.exceptions import TemplateSyntaxError
 
 from lib import yaml_fast
 from lib.cli_help import answer_help
+from lib.json_types import as_object, as_list
 
 from lib.repo_paths import K8S_ROLES
 
@@ -240,11 +241,11 @@ def _root_files(role_dir: Path) -> list[str]:
     """The root file list the ConfigMap ships: `home_assistant_root_files`, else _ROOT_FILES."""
     defaults = role_dir / "defaults" / "main.yml"
     if defaults.is_file():
-        listed = (yaml_fast.safe_load(defaults.read_text()) or {}).get(
-            "home_assistant_root_files"
-        )
+        listed = as_object(
+            yaml_fast.safe_load(defaults.read_text()) or {}, str(defaults)
+        ).get("home_assistant_root_files")
         if listed:
-            return list(listed)
+            return [str(name) for name in as_list(listed, "home_assistant_root_files")]
     return list(_ROOT_FILES)
 
 
@@ -424,23 +425,24 @@ def shipped_dir_list_errors(role_dir: Path) -> list[str]:
     defaults = role_dir / "defaults" / "main.yml"
     if not defaults.is_file():
         return []
-    values = yaml_fast.safe_load(defaults.read_text()) or {}
+    values = as_object(yaml_fast.safe_load(defaults.read_text()) or {}, str(defaults))
     errors = []
     for subdir, (var, patterns) in _SHIPPED_DIR_LISTS.items():
         listed = values.get(var)
         if listed is None:
             continue
+        listed_names = {str(name) for name in as_list(listed, var)}
         directory = role_dir / "files" / subdir
         on_disk = sorted(
             p.name for pattern in patterns for p in directory.glob(pattern)
         )
         shown = f"files/{subdir}/" if subdir else "files/"
-        for name in sorted(set(on_disk) - set(listed)):
+        for name in sorted(set(on_disk) - listed_names):
             errors.append(
                 f"{shown}{name} is not in {var} (defaults/main.yml): "
                 "the ConfigMap would not carry it"
             )
-        for name in sorted(set(listed) - set(on_disk)):
+        for name in sorted(listed_names - set(on_disk)):
             errors.append(
                 f"{var} names {name} but {shown} has no such file: "
                 "the ConfigMap lookup would fail the deploy"
