@@ -10,10 +10,12 @@ THE RUN ONLY LOGS. ADR-0032 found four causes of a host verdict that differs fro
 one: the locale, tools the host has installed, a step only the workflow runs, and files only
 the host has. The run removes two of them: it sets CI's locale and tests a clean checkout of
 the merge with its own venv. The other two stay, so nothing reads the run's verdict but a
-person measuring its false-red rate. Each run appends one JSON line to `LOG_NAME`, beside the
-landing verdict record (`verdict_log.default_path`): the host's verdict, the failed node ids,
-and the hosted verdict of the same head once `tools.ci_passed` reads one. A run that never
-reads a hosted verdict, as for a head only a landing batch tested, records `hosted: null`.
+person measuring its false-red rate. Each run appends to `LOG_NAME`, beside the landing
+verdict record (`verdict_log.default_path`). Its `host` line, with the failed node ids, is
+written as soon as the tests end. A `hosted` line for the same PR and head follows once
+`tools.ci_passed` reads CI's verdict, which a red hosted run usually gives before the landing
+ends. A head with no `hosted` line keeps its verdict on GitHub, so a reader joining the two
+reads the head's check-runs there; a head only a landing batch tested has none.
 
 WHAT IT TESTS. A detached checkout of origin/master with the PR's head merged in, which is
 the tree a pull-request run tests. The selection is the one CI's `pytest` legs make on a pull
@@ -22,11 +24,13 @@ more than `MAX_MODULES`, is skipped and logged: a whole run beside a landing hol
 2 GiB on daniel-box.
 
 HOW MANY AT ONCE. At most `SLOTS` runs hold a slot lock at once (ADR-0032). A run that finds
-every slot held logs `skipped` and does not queue. A second run of the same PR exits at once
-while one holds the PR's lock, which covers a landing that re-runs from a fresh checkout.
+every slot held logs `skipped` and does not queue. A second run of the same PR and head exits
+at once while one holds its lock (`run_lock_name`), which covers a landing that re-runs from a
+fresh checkout. A new head of the PR gets a run of its own.
 
 THE RUN OUTLIVES NOTHING. It is a child in its own session, not a unit. A landing run by a
-lander unit takes it down when the unit stops, and that run then logs nothing.
+lander unit takes it down when the unit stops. A run cut short in its tests logs no `host`
+line, and one cut short while it polls CI logs no `hosted` line.
 
 Usage: host_tests.py <pr> <head sha> <primary checkout>
 """
@@ -229,19 +233,14 @@ def await_hosted(
     return None
 
 
-def record(pr: str, head: str, result: Result, hosted: str | None, path: Path) -> None:
-    """Append one run's line to `path`; a write that fails is ignored, as `verdict_log` does."""
-    entry = {
-        "pr": pr,
-        "head": head,
-        "at": int(time.time()),
-        "host": result.verdict.value,
-        "why": result.why,
-        "failed": list(result.failed),
-        "modules": result.modules,
-        "seconds": result.seconds,
-        "hosted": hosted,
-    }
+def record(pr: str, head: str, fields: dict[str, object]) -> None:
+    """Append one line for `pr` at `head` to `log_path()`; a failed write is ignored.
+
+    A run writes its `host` line as soon as its tests end, and a `hosted` line once it reads
+    CI's verdict for the head. A reader joins the two on `pr` and `head`.
+    """
+    path = log_path()
+    entry = {"pr": pr, "head": head, "at": int(time.time()), **fields}
     with contextlib.suppress(OSError):
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("a") as fh:
@@ -257,10 +256,10 @@ def run(
     sleep: Callable[[float], None] = time.sleep,
     git: Git = _git,
 ) -> None:
-    """Run `pr`'s host tests at `head` under a slot, then log them beside the hosted verdict."""
+    """Run `pr`'s host tests at `head` under a slot, log them, then log the hosted verdict."""
     directory = lock_dir()
     directory.mkdir(parents=True, exist_ok=True)
-    mine = turn._lock(str(directory / f"homelab-host-tests-pr-{pr}.lock"))
+    mine = turn._lock(str(directory / run_lock_name(pr, head)))
     if mine is None:
         return
     try:
@@ -272,10 +271,28 @@ def run(
                 result = _in_checkout(pr, head, primary, test, git)
             finally:
                 os.close(slot)
-        hosted = await_hosted(head, ci_passed, sleep)
-        record(pr, head, result, hosted, log_path())
+        record(
+            pr,
+            head,
+            {
+                "host": result.verdict.value,
+                "why": result.why,
+                "failed": list(result.failed),
+                "modules": result.modules,
+                "seconds": result.seconds,
+            },
+        )
+        if result.verdict in (Verdict.GREEN, Verdict.RED):
+            hosted = await_hosted(head, ci_passed, sleep)
+            if hosted:
+                record(pr, head, {"hosted": hosted})
     finally:
         os.close(mine)
+
+
+def run_lock_name(pr: str, head: str) -> str:
+    """The lock one run of `pr` at `head` holds, so a new head of the PR gets a run of its own."""
+    return f"homelab-host-tests-pr-{pr}-{head[:12]}.lock"
 
 
 def _in_checkout(

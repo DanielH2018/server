@@ -6,6 +6,8 @@ Run: uv run pytest scripts/deploy_tools/tests/land/test_land_host_tests.py
 import json
 import os
 import subprocess
+
+import pytest
 from dataclasses import replace
 from pathlib import Path
 
@@ -104,10 +106,15 @@ def test_a_head_that_does_not_merge_onto_master_reads_error(tmp_path):
     assert "git merge failed: merge broke" in result.why
 
 
-def _run(tmp_path, ci_passed=lambda head: False):
+@pytest.fixture(autouse=True)
+def _checkouts_under_tmp(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+
+
+def _run(tmp_path, ci_passed=lambda head: False, head=HEAD):
     host_tests.run(
         "7",
-        HEAD,
+        head,
         tmp_path,
         test=lambda pr, head, checkout, primary: Result(Verdict.RED, failed=("t::x",)),
         ci_passed=ci_passed,
@@ -123,19 +130,30 @@ def _logged(verdict_record) -> list[dict]:
     return [json.loads(line) for line in path.read_text().splitlines()]
 
 
-def test_a_run_logs_its_verdict_beside_the_hosted_one(
-    tmp_path, verdict_record, monkeypatch
+def test_a_run_logs_its_verdict_then_the_hosted_one_for_the_same_head(
+    tmp_path, verdict_record
 ):
-    monkeypatch.setenv("HOME", str(tmp_path))
     _run(tmp_path)
-    [entry] = _logged(verdict_record)
-    assert (entry["pr"], entry["head"], entry["host"], entry["hosted"]) == (
+    host, hosted = _logged(verdict_record)
+    assert (host["pr"], host["head"], host["host"], host["failed"]) == (
         "7",
         HEAD,
         "red",
-        "red",
+        ["t::x"],
     )
-    assert entry["failed"] == ["t::x"]
+    assert (hosted["pr"], hosted["head"], hosted["hosted"]) == ("7", HEAD, "red")
+
+
+def test_a_run_killed_while_it_polls_ci_has_already_logged_its_verdict(
+    tmp_path, verdict_record
+):
+    def killed(head):
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        _run(tmp_path, ci_passed=killed)
+    [host] = _logged(verdict_record)
+    assert host["host"] == "red"
 
 
 def test_a_run_that_finds_every_slot_held_logs_skipped(tmp_path, verdict_record):
@@ -151,14 +169,28 @@ def test_a_run_that_finds_every_slot_held_logs_skipped(tmp_path, verdict_record)
     assert entry["host"] == "skipped"
 
 
-def test_a_second_run_of_the_same_pr_logs_nothing(tmp_path, verdict_record):
-    fd = turn._lock(str(host_tests.lock_dir() / "homelab-host-tests-pr-7.lock"))
+def _holding_a_run_of(head: str) -> int:
+    fd = turn._lock(str(host_tests.lock_dir() / host_tests.run_lock_name("7", head)))
     assert fd is not None
+    return fd
+
+
+def test_a_second_run_of_the_same_head_logs_nothing(tmp_path, verdict_record):
+    fd = _holding_a_run_of(HEAD)
     try:
         _run(tmp_path)
     finally:
         os.close(fd)
     assert _logged(verdict_record) == []
+
+
+def test_a_new_head_runs_while_the_old_head_still_polls_ci(tmp_path, verdict_record):
+    fd = _holding_a_run_of(HEAD)
+    try:
+        _run(tmp_path, head="b" * 40)
+    finally:
+        os.close(fd)
+    assert {entry["head"] for entry in _logged(verdict_record)} == {"b" * 40}
 
 
 def test_a_head_with_no_hosted_verdict_by_the_deadline_logs_none():
