@@ -14,24 +14,6 @@ See repo-root `CLAUDE.md` for shared conventions, and
 - **Claim:** `home-assistant-config` (daily -> R2)
 <!-- /generated_from -->
 
-## Traps: a disappeared entity passes validation, and nobody proposes a reset on `homeassistant` start again
-
-- **The entity-reference check is blind to a DISAPPEARANCE.** It resolves against a snapshot
-  (`state/external_entities.yml`) that only `ha_state_model.py refresh` rewrites, so a name
-  that stopped existing reads like one that resolves. Three features sat inert behind clean
-  validation for weeks in 2026-08. Run `probe.py ha verify-entities` as a post-deploy gate,
-  and fix the config before refreshing the snapshot.
-- **`| float(0)` and `unknown` in an exclusion list hide a dead entity**, converting a crash
-  into a permanent wrong answer. Treat both idioms as suspects when reviewing HA Jinja.
-- **HA lists Repairs only over the WebSocket API**, so a probe or a clear needs a WebSocket
-  client. `k8s/roles/home-assistant/docs/testing-and-tooling.md` has how to clear one.
-- **After an unclean shutdown, a deploy's restart can restore stale overrides.** HA restores
-  `bedroom_sleep_mode` and `bedroom_manual_off` from before its last clean save, so the bedroom
-  can come back in a mode it already left. The operator chose not to add a reset on
-  `homeassistant` start: the Tap Dial's exit-sleep action and the morning reset clear it. Do not
-  propose the on-start reset again without new evidence. `bedroom_fan_manual` is not affected,
-  because `bedroom_fan_startup_reconcile` in `files/automations/fan-and-air.yaml` rebuilds it.
-
 ## The one convention that breaks edits
 
 - **Automations, scenes, scripts, template sensors and shared Jinja macros are COPIED, not
@@ -56,23 +38,6 @@ See repo-root `CLAUDE.md` for shared conventions, and
   (`scripts/renderer/renderer_lib/restart.py:RESTART_ANNOTATION`) rolls the Deployment that
   `k8s/roles/home-assistant/defaults/main.yml:manifests_rollout` names (~120s).
 
-## Edit config in `files/`; merge the PR and `promote` applies it, so nothing applies it by hand
-
-- HA cfg: `files/` (shipped into the cluster by `k8s/roles/home-assistant/`; only
-  `templates/config/secrets.yaml.j2` is rendered)
-- The Google service account JSON has its own Secret, `templates/google-sa-secret.yaml.j2`;
-  `docs/platform.md` has the wiring.
-- Deploy: merge the PR, and `promote` applies it. Nothing applies it by hand. After the apply, run the health + loaded-config gates of
-  `/ha-edit-automation` (`probe.py ha verify-automations`).
-
-## New math goes in a tested macro, never inline in an automation
-
-- **New math goes in a macro with a test, never inline in an automation.** A macro ships only
-  once `home_assistant_template_files` names it, and the validator fails the prek hook until
-  it does.
-- **The test harness mirrors HA's `round`, which is banker's rounding.** The fan curve lands
-  on `.5` midpoints by design, so stock Jinja rounding would silently disagree.
-
 ## Never hand-edit the derived state model; `probe.py ha verify-automations` is the post-deploy gate
 
 - **The `home-assistant-engineer` agent and two skills** carry the authoring workflow
@@ -90,6 +55,37 @@ See repo-root `CLAUDE.md` for shared conventions, and
   `bedroom_manual_off`, `bedroom_fan_manual` and `bedroom_sleep_mode`
   (`scripts/home_assistant/tests/test_ha_state_checks.py::test_override_writer_errors_flags_undeclared_writer`).
 
+## Traps: a disappeared entity passes validation, and nobody proposes a reset on `homeassistant` start again
+
+- **The entity-reference check is blind to a DISAPPEARANCE.** It resolves against a snapshot
+  (`state/external_entities.yml`) that only `ha_state_model.py refresh` rewrites, so a name
+  that stopped existing reads like one that resolves. Three features sat inert behind clean
+  validation for weeks in 2026-08. Run `probe.py ha verify-entities` as a post-deploy gate,
+  and fix the config before refreshing the snapshot.
+- **`| float(0)` and `unknown` in an exclusion list hide a dead entity**, converting a crash
+  into a permanent wrong answer. Treat both idioms as suspects when reviewing HA Jinja.
+- **HA lists Repairs only over the WebSocket API**, so a probe or a clear needs a WebSocket
+  client. `k8s/roles/home-assistant/docs/testing-and-tooling.md` has how to clear one.
+- **After an unclean shutdown, a deploy's restart can restore stale `bedroom_sleep_mode` and
+  `bedroom_manual_off`.** The operator chose not to add a reset on `homeassistant` start,
+  because the Tap Dial's exit-sleep action and the morning reset clear them. Do not propose it
+  again without new evidence. `bedroom_fan_startup_reconcile` rebuilds `bedroom_fan_manual`.
+
+## Edit config in `files/`; merge the PR and `promote` applies it, so nothing applies it by hand
+
+- Only `templates/config/secrets.yaml.j2` is rendered. The Google service account JSON has
+  its own Secret, `templates/google-sa-secret.yaml.j2`.
+- After the apply, run the gates of `/ha-edit-automation` (`probe.py ha verify-automations`).
+  `k8s/roles/home-assistant/docs/platform.md` has the deploy path and the Secret wiring.
+
+## New math goes in a tested macro, never inline in an automation
+
+- **New math goes in a macro with a test, never inline in an automation.** A macro ships only
+  once `home_assistant_template_files` names it, and the validator fails the prek hook until
+  it does.
+- **The test harness mirrors HA's `round`, which is banker's rounding.** The fan curve lands
+  on `.5` midpoints by design, so stock Jinja rounding would silently disagree.
+
 ## Where things are documented
 
 This file holds the at-a-glance facts, the copy-not-template convention (the trap that
@@ -103,42 +99,3 @@ because a role doc is loaded on every task in this directory whether it is neede
 | Threshold alerts, `bedroom_notify` routing, away-hold, UPS/CO2/sensor-offline alerts | [`k8s/roles/home-assistant/docs/alerts-and-notifications.md`](docs/alerts-and-notifications.md) |
 | Fan control, the YAML dashboard, outdoor AQI + window advisor | [`k8s/roles/home-assistant/docs/climate-and-air.md`](docs/climate-and-air.md) |
 | The tested macros, the scenario harness, `probe.py ha`, the state model, the entity-snapshot trap | [`k8s/roles/home-assistant/docs/testing-and-tooling.md`](docs/testing-and-tooling.md) |
-
-## How the role deploys: pinned image, Flux apply, pre-apply snapshot, port 8123 without Authelia
-
-- **Pinned + Renovate-managed**, NOT `:latest`. HA is stateful with monthly,
-  occasionally-breaking releases, so it belongs in the critical/stateful tier (like jellyfin
-  and the *arr stack) — bump via Renovate PRs, which track the tag through the
-  `/linuxserver/` regex.
-- **This role is both the workload and the config-authoring home** — validate-ha-config, the
-  macro tests, `sanctioned_writers.yml` and the skills all anchor here, and its ConfigMap
-  ships `files/` into the cluster. Edit HA config HERE, then merge; `promote` applies it.
-- **Flux applies it.** Its `containers_list` entry
-  is in `k8s/services.yml`, so nothing applies it by hand, and a
-  merged change reaches the cluster when `promote` publishes and verifies the next bundle. The
-  Deployment is `Recreate`, so a
-  change that rolls it takes HA down for the length of the pod restart, about 2 minutes. The
-  `home-assistant-prepull` Kustomization pulls the 720 MB image onto the node before that
-  restart, so the old pod serves through the pull (`flux_prepull_timeout` in
-  `defaults/main.yml`, #5855). `docs/platform.md` has the outages a cold pull caused (#4188).
-- **The `home-assistant-snapshot` Job snapshots `home-assistant-config` before each revision
-  applies**. The home-assistant Kustomization depends on `home-assistant-snapshot`, so
-  a revision applies only after the snapshot is ready; `docs/deploy/flux-deploy-plane.md` lists the
-  Job's checks. A failed revision that changes home-assistant writes the stateful hold, and
-  `promote` does not reset `prod`, because the failed image may already have migrated the
-  config volume. Nothing reverts the claim on its own: the operator follows the revert
-  runbook in `docs/recovery/drills/volume-snapshot-drills.md`. A revert invalidates a companion-app token minted
-  after the snapshot, which forces that device to re-authenticate. `k8s_autodeploy: true` still
-  lets Renovate automerge the image bump.
-- **The Google project id in `secrets.yaml` and the Google service-account Secret substitute from
-  `homelab-cluster-vars`.** Their values are `${<key>}` placeholders in the published
-  render, and Flux substitutes the values from the `homelab-cluster-vars` Secret. A rotation
-  reaches the cluster only through `cluster_vars.py write`.
-- **Its snapshot and rollout.** The `home-assistant-snapshot` Job takes the pre-apply
-  snapshot, and the Kustomization's `wait` holds the rollout.
-- **Port 8123, no Authelia**, so the companion app works unchanged. MQTT goes via the
-  in-cluster `mosquitto` Service, NUT via the in-cluster `nut` Service (admitted by
-  `k8s/roles/netpol-baseline/templates/networkpolicy-nut.yaml.j2`).
-- **Pinned to `k8s_primary_node`** with the home-critical chain, beside mosquitto and the
-  VIPs (#3452):
-  `k8s/roles/home-assistant/templates/deployment.yaml.j2:DECIDED: every Deployment of a home-critical`.

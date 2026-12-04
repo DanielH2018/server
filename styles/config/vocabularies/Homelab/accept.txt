@@ -153,7 +153,7 @@ Alertmanager
 [Cc]hezmoi
 [Cc]onfigarr
 [Ee]tcd
-[Ff]laresolverr
+[Ff]lare[Ss]olverr
 [Ff]reshrss
 [Hh]ealthchecks
 [Jj]anitorr
@@ -171,7 +171,7 @@ Mullvad
 [Pp]romtail
 [Nn]avidrome
 [Pp]rowlarr
-[Qq]bittorrent
+[Qq][Bb]ittorrent
 [Rr]adarr
 [Ss]onarr
 [Ss]peedtest
@@ -568,7 +568,7 @@ Emby's
 [Ll]ogrus
 klog
 fd
-[Bb]usybox
+[Bb]usy[Bb]ox
 [Cc]ontainerPort
 [Ee]ntrypoint's
 [Ee]nrichers
@@ -674,3 +674,20 @@ backprop
 zot('s)?
 regclient
 htpasswd
+
+# Role-doc reasons moved to docs pages (#11368): container, probe and alerting terms
+chowns?
+musl
+linuxserver
+desyncs?
+rescans?
+[Pp]repull
+preinit
+fontconfig
+shm
+rebuildable
+promtool
+blackhole
+ownerless
+reboot's
+promote's
