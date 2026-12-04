@@ -886,18 +886,16 @@ exercise. Order is middle-out: the contract and the model first, then the code b
       turn.
 
    The window from 2026-12-02 23:40 to 2026-12-03 23:59 UTC does not reproduce. The capped
-   `next` grant ran, and `pipelined-capped-6` replays 63000 s against the ledger's 113370 s
-   over 200 landings. `tickets-6` replays 102180 s. Three gaps in the model carry the
+   `next` grant ran, and `pipelined-capped-6` replays 67020 s against the ledger's 113370 s
+   over 200 landings. `tickets-6` replays 110970 s. Three gaps in the model carry the
    difference:
-    - The replay grants `next` in 63 of 182 takes, where the live queue took it in 38 of
+    - The replay grants `next` in 61 of 179 takes, where the live queue took it in 38 of
       279 ([#10839](https://github.com/DanielH2018/server/issues/10839)).
     - The replay ends a `next`-grant landing's wait at the grant, where `turn._wait` counts
       it to the turn ([#11300](https://github.com/DanielH2018/server/issues/11300)).
     - The replay stacks other batches than the live queue did. Of the 46 PRs a holder
-      merged, the replay gives 5 the same holder
-      ([#11292](https://github.com/DanielH2018/server/issues/11292)). A serial PR also does
-      not wait in the turn for landings past their merge
-      ([#11161](https://github.com/DanielH2018/server/issues/11161)).
+      merged, the replay gives 6 the same holder
+      ([#11292](https://github.com/DanielH2018/server/issues/11292)).
 1. **Pipelining** ([#10578](https://github.com/DanielH2018/server/issues/10578)), built on
    the operator's go-ahead of 2026-11-28. *The `next` grant* above has the design. The
    replay of 2026-11-28 from 14:52 to 21:00 UTC, with each run's jobs counted by
