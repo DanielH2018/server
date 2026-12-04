@@ -17,7 +17,7 @@ import pytest
 from deploy_tools import land
 from deploy_tools.land_lib import handoff
 from deploy_tools.land_lib.options import HANDOFF_ENV, PRIMARY_ENV
-from deploy_tools.land_lib.outcome import VERDICTS
+from deploy_tools.land_lib.outcome import VERDICTS, Cause, VerdictFile
 from deploy_tools.land_lib.tools import Tools
 from lib.exit_codes import LAND_BAD_ARGS, LAND_GAVE_UP
 
@@ -28,11 +28,14 @@ LANDED = "VERDICT: settled (PR #3633, tags: none)"
 
 
 class FakeSystemctl:
-    """`systemctl start` writes `line` (None writes nothing); `show` answers `status`."""
+    """`systemctl start` writes `line` and `cause` (None writes nothing); `show` answers `status`."""
 
-    def __init__(self, verdict: Path, line=None, status=None, stderr="", raises=None):
+    def __init__(
+        self, verdict: Path, line=None, status=None, stderr="", raises=None, cause=""
+    ):
         self.verdict = verdict
         self.line = line
+        self.cause = cause
         self.status = status or {"Result": "success", "ExecMainStatus": "0"}
         self.stderr = stderr
         self.raises = raises
@@ -45,7 +48,7 @@ class FakeSystemctl:
                 raise self.raises
             if self.line is not None:
                 self.verdict.parent.mkdir(parents=True, exist_ok=True)
-                self.verdict.write_text(self.line + "\n")
+                VerdictFile(self.line, self.cause).write(str(self.verdict))
             return subprocess.CompletedProcess(
                 args, 1 if self.stderr else 0, "", self.stderr
             )
@@ -85,7 +88,7 @@ def _tools(**seams) -> Tools:
 
 def _hand_off(tmp_path, follow=None, **fake):
     systemctl = FakeSystemctl(tmp_path / UNIT / f"{PR}.verdict", **fake)
-    rc, _line = handoff.land_through_unit(
+    rc, _result = handoff.land_through_unit(
         PR,
         UNIT,
         systemctl,
@@ -328,3 +331,21 @@ def test_a_start_that_outlasts_the_wait_is_a_handoff_timeout(tmp_path, capsys):
     """Its own verdict, not one naming a cause the handoff cannot know (#4451)."""
     _hand_off(tmp_path, raises=subprocess.TimeoutExpired("systemctl", 1))
     assert _printed_verdicts(capsys.readouterr().out) == ["handoff-timeout"]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [LANDED, "STOPPED: rc=1 PR #3633 — refused by the landing policy: needs approval"],
+    ids=["verdict", "stopped"],
+)
+def test_a_handed_off_landing_records_the_units_cause_in_this_users_verdict_log(
+    monkeypatch, tmp_path, line
+):
+    from deploy_tools.land_lib import verdict_log
+
+    monkeypatch.setenv(HANDOFF_ENV, UNIT)
+    systemctl = FakeSystemctl(
+        tmp_path / UNIT / f"{PR}.verdict", line=line, cause=Cause.NEEDS_APPROVAL
+    )
+    land.main(["--pr", PR], tools=_tools(systemctl=systemctl, unit_state_root=tmp_path))
+    assert [e["cause"] for e in verdict_log.latest()] == [Cause.NEEDS_APPROVAL]
