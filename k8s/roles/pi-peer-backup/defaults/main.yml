@@ -1,9 +1,9 @@
 ---
-pi_peer_backup_k8s_image: "{{ k8s_registry_pull_host }}/pi-peer-backup:{{ k8s_built_image_tags.get('pi-peer-backup', 'latest') }}"
+pi_peer_backup_k8s_image: "{{ k8s_ghcr_pull_host }}/pi-peer-backup:{{ k8s_built_image_tags.get('pi-peer-backup', 'latest') }}"
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 k8s_autodeploy: true
-k8s_autodeploy_reason: "CronJob gated on every revision by a gate Job in pi-peer-backup-verify, which proves the new image RUNS and fails the revision on a run that exits non-zero; the gate Job has no ownerReference, so concurrencyPolicy Forbid cannot keep a scheduled run off it, but the rsync mirror is retention-free, so the extra run is idempotent. NOTHING CAN TRIGGER AN AUTOMERGE: the only pin, pi_peer_backup_k8s_image, is a registry-built image listed in REGISTRY_BUILT_IMAGES (scripts/tests/test_renovate_managers.py) — no upstream ref for Renovate to compare against and no version for it to offer — so what moves is the FROM in templates/Dockerfile.j2, and every automerge rule in renovate.json is custom.regex-only, so that dockerfile-manager bump never automerges. The stance is correct and harmless, not active."
+k8s_autodeploy_reason: "CronJob gated on every revision by a gate Job in pi-peer-backup-verify, which proves the new image RUNS and fails the revision on a run that exits non-zero; the gate Job has no ownerReference, so concurrencyPolicy Forbid cannot keep a scheduled run off it, but the rsync mirror is retention-free, so the extra run is idempotent. NOTHING CAN TRIGGER AN AUTOMERGE: the only pin, pi_peer_backup_k8s_image, is a registry-built image listed in BUILT_IMAGES (scripts/tests/test_renovate_managers.py) — no upstream ref for Renovate to compare against and no version for it to offer — so what moves is the FROM in templates/Dockerfile.j2, and every automerge rule in renovate.json is custom.regex-only, so that dockerfile-manager bump never automerges. The stance is correct and harmless, not active."
 
 pi_peer_backup_k8s_claim: pi-peer-backup-data
 # Plain `longhorn`, not -nobackup: the Saturday B2 shard is this volume's reason to exist.

@@ -30,7 +30,7 @@ spec:
       restartPolicy: Never
       # registry-ghcr-mirror is RWO and attached where the ghcr-mirror pod runs.
       nodeSelector:
-        kubernetes.io/hostname: {{ k8s_registry_node }}
+        kubernetes.io/hostname: {{ k8s_zot_node }}
       # Matches the ghcr-mirror Deployment, which owns the store's files as 1000:1000.
       securityContext:
         runAsUser: 1000

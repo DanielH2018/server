@@ -34,7 +34,7 @@ KNOWN_SERVICES = frozenset(
         ),
         ("alpine", "alpine"),
         ("localhost:5000/valheim:latest", "localhost:5000/valheim"),
-        ("{{ k8s_registry_pull_host }}/n8n:latest", "<k8s_registry_pull_host>/n8n"),
+        ("{{ k8s_ghcr_pull_host }}/n8n:sha-0123456789ab", "<k8s_ghcr_pull_host>/n8n"),
     ],
 )
 def test_image_repository_drops_the_tag_and_digest(ref, repository):
@@ -54,17 +54,17 @@ def test_image_vars_reads_the_role_defaults_then_a_hoisted_group_var():
 
 
 @pytest.mark.parametrize(
-    ("name", "repository"),
+    ("ref", "repository"),
     [
-        ("terraria", "ghcr.io/danielh2018/terraria"),
-        # Only a built image moves to GHCR; no role builds this one.
-        ("selftest", "<k8s_registry_pull_host>/selftest"),
+        (
+            "{{ k8s_ghcr_pull_host }}/terraria:sha-0123456789ab",
+            "ghcr.io/danielh2018/terraria",
+        ),
+        ("{{ other_host }}/terraria:sha-0123456789ab", "<other_host>/terraria"),
     ],
 )
-def test_pulled_repository_moves_only_a_built_image(name, repository):
-    ref = f"{{{{ k8s_registry_pull_host }}}}/{name}:sha-0123456789ab"
-    built = frozenset({"terraria"})
-    assert g.pulled_repository(ref, built=built) == repository
+def test_pulled_repository_resolves_only_the_ghcr_host(ref, repository):
+    assert g.pulled_repository(ref) == repository
 
 
 def test_the_ghcr_prefix_matches_the_renderers():

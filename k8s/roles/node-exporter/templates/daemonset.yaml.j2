@@ -134,7 +134,7 @@ spec:
                 fieldRef:
                   fieldPath: spec.nodeName
             - name: REGISTRY_NODE
-              value: "{{ k8s_registry_node }}"
+              value: "{{ k8s_zot_node }}"
             # Every node pulls through zot, under its prefix for the upstream: the registry node on
             # zot's loopback hostPort, the others on its pinned ClusterIP.
             - name: LOCAL_ENDPOINT
@@ -179,7 +179,7 @@ spec:
                 fieldRef:
                   fieldPath: spec.nodeName
             - name: REGISTRY_NODE
-              value: "{{ k8s_registry_node }}"
+              value: "{{ k8s_zot_node }}"
             # Every node pulls through zot, under its prefix for the upstream: the registry node on
             # zot's loopback hostPort, the others on its pinned ClusterIP.
             - name: LOCAL_ENDPOINT

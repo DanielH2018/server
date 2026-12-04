@@ -835,7 +835,7 @@ jobs:
           if git diff --quiet "origin/$BASE_REF...HEAD" -- \
               k8s/roles/flux/defaults/main.yml \
               k8s/roles/flux/files/gotk-components.yaml \
-              k8s/roles/registry/defaults/main.yml \
+              k8s/roles/zot/defaults/main.yml \
               hosts/packages/homelab-tools/package.yml \
               scripts/secrets_mgmt/cluster_vars.py \
               scripts/secrets_mgmt/cluster_vars_check.py \
@@ -900,8 +900,9 @@ jobs:
           kubectl version --client
 
       # The registry sits on kind's docker network, so source-controller reaches it by container
-      # name and the runner pushes through the published port. Its image is read from the
-      # registry role's pin, registry_k8s_image, so this job holds no copy of it. The node
+      # name and the runner pushes through the published port. It is zot on the image's own
+      # config, which serves port 5000 and takes anonymous pushes, read from the zot role's pin,
+      # zot_k8s_image, so this job holds no copy of it. The node
       # image is one the pinned kind release lists, on k3s_version's Kubernetes minor:
       # tests/repo/ci_workflows/test_kind_node_image_follows_k3s.py holds the minor, and Renovate
       # offers it patch and digest bumps only.
@@ -912,7 +913,7 @@ jobs:
           KIND_NODE_IMAGE: kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
         run: |
           set -euo pipefail
-          registry_image=$(awk '/^registry_k8s_image:/ {print $2}' k8s/roles/registry/defaults/main.yml)
+          registry_image=$(awk '/^zot_k8s_image:/ {print $2}' k8s/roles/zot/defaults/main.yml)
           [ -n "$registry_image" ]
           kind create cluster --name proof --image "$KIND_NODE_IMAGE" --wait 120s
           docker run -d --name kind-registry --network kind -p 127.0.0.1:5001:5000 "$registry_image"

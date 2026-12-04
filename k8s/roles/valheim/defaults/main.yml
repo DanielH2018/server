@@ -30,7 +30,7 @@ valheim_k8s_bepinex: "{{ 'true' if valheim_k8s_mods | length > 0 else 'false' }}
 
 # Baked into an image so a Thunderstore outage cannot silently bring the server up vanilla. Name
 # `valheim`, not `valheim-mods`: k8s_built_image_tags keys the tag by the built image's name.
-valheim_k8s_mods_image: "{{ k8s_registry_pull_host }}/valheim:{{ k8s_built_image_tags.get('valheim', 'latest') }}"
+valheim_k8s_mods_image: "{{ k8s_ghcr_pull_host }}/valheim:{{ k8s_built_image_tags.get('valheim', 'latest') }}"
 
 # Every entry is a Thunderstore release, pinned by version AND sha256 — the build verifies the
 # checksum before it unpacks, so a re-uploaded archive fails the build instead of reaching the

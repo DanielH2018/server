@@ -54,7 +54,7 @@ spec:
         netpol-baseline-exempt: "true"
     spec:
       nodeSelector:
-        kubernetes.io/hostname: {{ k8s_registry_node }}
+        kubernetes.io/hostname: {{ k8s_zot_node }}
 {{ pod_shell(services | tier_priority_class('registry'), run_as_user=1000, run_as_group=1000, fs_group=1000) }}
       initContainers:
         # Pod-loopback upstream. Native sidecar: its startupProbe holds the mirror's start, because
@@ -100,7 +100,7 @@ spec:
             - name: ghcr-mirror
               containerPort: {{ k8s_registry_ghcr_mirror_port }}
               # Loopback only: without hostIP the pull-through cache is open to the LAN.
-              hostIP: {{ k8s_registry_host_ip }}
+              hostIP: {{ k8s_zot_host_ip }}
               hostPort: {{ k8s_registry_ghcr_mirror_port }}
 {{ hardened_security_context(non_root=true) }}
           env:

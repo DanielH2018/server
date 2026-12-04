@@ -1,7 +1,7 @@
 """The role glance names GHCR for a k8s role's built image.
 
 A k8s role's built image is pulled from GHCR at its content tag (D5.4b), so its Image line
-names the GHCR repository rather than the in-cluster registry its defaults name.
+names the GHCR repository rather than the `k8s_ghcr_pull_host` variable its defaults name.
 """
 
 import shutil
@@ -42,7 +42,7 @@ def test_a_flux_owned_built_image_glance_names_its_ghcr_repository(tmp_path, nam
 
     line = _image_line(tmp_path, name)
     assert f"`{images.GHCR}/{name}`" in line, line
-    assert "<k8s_registry_pull_host>" not in line, line
+    assert "<k8s_ghcr_pull_host>" not in line, line
 
 
 def test_a_flux_owned_role_swaps_only_its_built_image_for_ghcr(tmp_path):
@@ -51,14 +51,4 @@ def test_a_flux_owned_role_swaps_only_its_built_image_for_ghcr(tmp_path):
     line = _image_line(tmp_path, "valheim")
     assert "`ghcr.io/community-valheim-tools/valheim-server`" in line, line
     assert f"`{images.GHCR}/valheim`" in line, line
-    assert "<k8s_registry_pull_host>" not in line, line
-
-
-def test_built_image_names_skips_a_retired_roles_pycache_shell(tmp_path):
-    # A deleted role leaves `<role>/tests/__pycache__/` on disk, which git never removes.
-    shutil.copytree(g.K8S_ROLES / "valheim", tmp_path / "valheim")
-    debris = tmp_path / "retired" / "tests" / "__pycache__"
-    debris.mkdir(parents=True)
-    (debris / "test_retired.cpython-312.pyc").write_bytes(b"")
-
-    assert "valheim" in g.built_image_names(tmp_path)
+    assert "<k8s_ghcr_pull_host>" not in line, line

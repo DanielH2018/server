@@ -15,7 +15,7 @@ The server has 20 `@mcp.tool()` functions in `files/app.py`, all read-only, in t
 
 ## The image build and rollout
 
-Flux's render pulls `ghcr.io/danielh2018/homelab-mcp:<content tag>`, with `imagePullPolicy: IfNotPresent`. The role's defaults still name the in-cluster registry. The `images` job of `promote` builds the image from `templates/Dockerfile.j2` and the role's `files/`.
+Flux's render pulls `ghcr.io/danielh2018/homelab-mcp:<content tag>`, with `imagePullPolicy: IfNotPresent`. The role's defaults name it through `k8s_ghcr_pull_host`. The `images` job of `promote` builds the image from `templates/Dockerfile.j2` and the role's `files/`.
 
 The `images` job of `promote` (`scripts/deploy_tools/ci_images.py`) builds the image and pushes it to GHCR. The renderer writes the build context to `DIR/images/homelab-mcp/` and its content tag to `DIR/images/tags.json`, and the Deployment's ref reads the same tag. The role's `manifests_rollout: homelab-mcp` names the Deployment that the Kustomization's `wait` holds and that the renderer stamps the restart checksum on.
 

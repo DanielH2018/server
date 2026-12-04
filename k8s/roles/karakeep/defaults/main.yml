@@ -32,7 +32,7 @@ karakeep_k8s_meili_image: getmeili/meilisearch:v1.55.0@sha256:ff546679970126f882
 #
 # `k8s_built_image_tags` is a play-scoped fact k8s/image-builder publishes, so the `.get` fallback
 # is what a deploy that skipped the build renders — see that role's CLAUDE.md.
-karakeep_k8s_tagger_image: "{{ k8s_registry_pull_host }}/karakeep:{{ k8s_built_image_tags.get('karakeep', 'latest') }}"
+karakeep_k8s_tagger_image: "{{ k8s_ghcr_pull_host }}/karakeep:{{ k8s_built_image_tags.get('karakeep', 'latest') }}"
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 # Three independent reasons, not one: (1) stateful — a meilisearch bump migrates the index in

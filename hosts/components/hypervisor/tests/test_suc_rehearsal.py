@@ -46,7 +46,7 @@ def test_the_pins_come_from_the_checkout_whichever_role_holds_them():
         pins["k3s_version"] in pins["installer_url"]
         and "{{" not in pins["installer_url"]
     )
-    assert pins["registry_image"].startswith("registry:")
+    assert pins["registry_image"].startswith("ghcr.io/project-zot/zot:")
     assert pins["flux_url"].endswith("_linux_amd64.tar.gz")
     assert len(pins["installer_sha256"]) == len(pins["flux_sha256"]) == 64
 
