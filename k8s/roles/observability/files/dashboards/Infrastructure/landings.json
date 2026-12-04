@@ -14,7 +14,7 @@
         "type": "loki",
         "uid": "bf4q19tuivta8e"
       },
-      "description": "Seconds spent in each phase, one colour per phase. A point is the longest landing in its interval, so on a wide range two landings close together show as one. `keep` drops the labels logfmt extracts, which otherwise make each landing its own series. A tall wait_merge is PR CI or a PR nobody armed; a tall wait_ci is the master sweep; a tall deploy is rollout and stabilisation waits. turn_wait, serial_wait and yield_wait are the queueing inside wait_merge: the wait for the landing turn, the wait in line behind a serial landing, and the time a serial PR gave the turn back to the drafts in the line.",
+      "description": "Seconds spent in each phase, one colour per phase. A point is the longest landing in its interval, so on a wide range two landings close together show as one. `keep` drops the labels logfmt extracts, which otherwise make each landing its own series. A tall wait_merge is PR CI or a PR nobody armed; a tall wait_ci is the master sweep; a tall deploy is rollout and stabilisation waits. turn_wait, serial_wait, yield_wait and drain_wait are the queueing inside wait_merge: the wait for the landing turn, the wait in line behind a serial landing, the time a serial PR gave the turn back to the drafts in the line, and the time a serial PR held the turn while it waited for the verdicts of the landings past their merge.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -111,6 +111,15 @@
           "expr": "max_over_time({job=\"syslog\"} |= \"event=landing\" | logfmt | pr !~ \"^(939|999|999999|unknown)$\" | keep yield_wait | unwrap yield_wait [$__interval])",
           "legendFormat": "yield_wait",
           "refId": "G"
+        },
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "bf4q19tuivta8e"
+          },
+          "expr": "max_over_time({job=\"syslog\"} |= \"event=landing\" | logfmt | pr !~ \"^(939|999|999999|unknown)$\" | keep drain_wait | unwrap drain_wait [$__interval])",
+          "legendFormat": "drain_wait",
+          "refId": "H"
         }
       ],
       "title": "Landing phases",
@@ -260,7 +269,7 @@
         "type": "loki",
         "uid": "bf4q19tuivta8e"
       },
-      "description": "Seconds every landing in the range spent queueing, summed. turn_wait is the wait for the landing turn, every ask counted; serial_wait is the wait in line for a serial landing to end; yield_wait is the time a serial PR gave the turn back to the drafts in the line. A landing that ends before its merge records all three, so the sums count the waits of merge-conflict and pr-ci-red landings too.",
+      "description": "Seconds every landing in the range spent queueing, summed. turn_wait is the wait for the landing turn, every ask counted; serial_wait is the wait in line for a serial landing to end; yield_wait is the time a serial PR gave the turn back to the drafts in the line; drain_wait is the time a serial PR held the turn while it waited for the verdicts of the landings past their merge. A landing that ends before its merge records all four, so the sums count the waits of merge-conflict and pr-ci-red landings too.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -311,6 +320,18 @@
               {
                 "id": "displayName",
                 "value": "total yield_wait"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "D"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "total drain_wait"
               }
             ]
           }
@@ -367,6 +388,16 @@
           "legendFormat": "total yield_wait",
           "queryType": "instant",
           "refId": "C"
+        },
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "bf4q19tuivta8e"
+          },
+          "expr": "sum_over_time({job=\"syslog\"} |= \"event=landing\" | logfmt | pr !~ \"^(939|999|999999|unknown)$\" | keep drain_wait | unwrap drain_wait [$__range])",
+          "legendFormat": "total drain_wait",
+          "queryType": "instant",
+          "refId": "D"
         }
       ],
       "title": "Queueing over the range",

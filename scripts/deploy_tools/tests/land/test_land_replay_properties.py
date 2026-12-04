@@ -137,6 +137,47 @@ def test_a_serial_pr_merges_only_once_no_other_landing_is_past_its_merge(landing
             assert in_turn <= held + queue_machine.DRAIN_S, policy.name
 
 
+@given(
+    net=st.integers(1, 300),
+    drain_wait=st.integers(0, 600),
+    to_verdict=st.integers(1, queue_machine.DRAIN_S),
+)
+def test_a_serial_hold_replays_without_the_drain_it_waited_live(
+    net, drain_wait, to_verdict
+):
+    # The k8s 10052 merges at 100. The serial 10053 asks at 110 and held the turn `net`
+    # seconds plus the `drain_wait` it waited live for verdicts.
+    landings = [
+        Landing(
+            "daniel-box",
+            "10052",
+            (Ask(0.0, 0.0, 0.0, 100.0, merged=True),),
+            kind=Kind.K8S,
+            past_merge=(0.0, float(to_verdict)),
+        ),
+        Landing(
+            "daniel-box",
+            "10053",
+            (
+                Ask(
+                    110.0,
+                    0.0,
+                    0.0,
+                    float(net + drain_wait),
+                    merged=True,
+                    drain_wait=float(drain_wait),
+                ),
+            ),
+            kind=Kind.SERIAL,
+            past_merge=(0.0, 60.0),
+        ),
+    ]
+    for policy in simulator.POLICIES:
+        day = simulator.replay(landings, policy)
+        serial = next(t for t in day.takes if t.pr == "10053")
+        assert serial.released == max(serial.taken + net, 100 + to_verdict), policy.name
+
+
 @st.composite
 def _with_context(draw: st.DrawFn) -> tuple[list[Landing], int]:
     """Landings of every kind in the order they asked, and how many of the first are context."""

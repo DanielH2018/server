@@ -19,10 +19,11 @@ _SECONDS = st.integers(min_value=0, max_value=10**6)
     serial_wait=_SECONDS,
     yield_wait=_SECONDS,
     batched=st.none() | _SECONDS,
+    drain_wait=_SECONDS,
     child_start=_SECONDS,
 )
 def test_a_child_ledger_holds_its_parents_elapsed_time_and_waits(
-    elapsed, turn_wait, serial_wait, yield_wait, batched, child_start
+    elapsed, turn_wait, serial_wait, yield_wait, batched, drain_wait, child_start
 ):
     parent = Ledger(
         pr="7",
@@ -31,6 +32,7 @@ def test_a_child_ledger_holds_its_parents_elapsed_time_and_waits(
         serial_wait=serial_wait,
         yield_wait=yield_wait,
         batched=batched,
+        drain_wait=drain_wait,
     )
     child = Ledger(pr="7", t_start=float(child_start))
     with pytest.MonkeyPatch.context() as m:
@@ -42,4 +44,5 @@ def test_a_child_ledger_holds_its_parents_elapsed_time_and_waits(
         child.serial_wait,
         child.yield_wait,
         child.batched,
-    ) == (turn_wait, serial_wait, yield_wait, batched)
+        child.drain_wait,
+    ) == (turn_wait, serial_wait, yield_wait, batched, drain_wait)
