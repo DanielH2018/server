@@ -1,21 +1,9 @@
 # CrowdSec record — the incidents, the measurements and the sidecar agent seeding
 
-Working-out moved off `k8s/roles/crowdsec/CLAUDE.md` (#2991), which a session reads on
+Working-out moved off `k8s/roles/crowdsec/CLAUDE.md`, which a session reads on
 every touch of the WAF. The role doc keeps the rules; this page keeps the incident each rule was
 written after, the measurements behind the numbers, how the traefik and authelia sidecar agents are
 seeded, and what the removed Metabase dashboard showed.
-
-## The rollout race the `rollout status` gate closed
-
-The `rollout status` gate ahead of the LAPI tasks (PR #229, 2026-08-16) closed a race between the
-"Register the remote agent machines on the LAPI" task and the manifests' rollout-restart, which
-deliberately does not wait. `no_log: true` on that task censors the error body, so a surviving
-failure reads as an opaque "Module failed: non-zero return code" and looks like a credential or RBAC
-problem. A `kubectl wait --for=condition=Available` gate would not have helped, because the pod is
-single-replica and the old pod satisfies the condition.
-
-If the signature returns, wait for `kubectl -n homelab get pods` to show `crowdsec` at `1/1`, then
-re-run. The second pass rolls nothing and succeeds.
 
 ## The parser whitelist the remote allowlist supersedes
 

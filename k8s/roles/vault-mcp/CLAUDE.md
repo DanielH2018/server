@@ -99,8 +99,8 @@ See repo-root `CLAUDE.md` for shared conventions.
   deployment passes it as `VAULT_MCP_ISSUER`, every token's required `iss`.
   `k8s/roles/vault-mcp/tests/test_oauth_resource.py::test_the_server_and_authelia_take_the_issuer_from_one_variable`
   renders both with another value and fails when either stops reading it.
-- **Claude Code does not sign in to this connector, by the operator's ruling of
-  2026-11-28.** Claude Code redirects to a loopback address on a random port, and the
+- **Claude Code does not sign in to this connector, by the operator's ruling.**
+  Claude Code redirects to a loopback address on a random port, and the
   `vault-mcp` client registers only claude.ai's callback. Register no loopback redirect and
   no second client for it.
 - **A background thread fetches the JWKS from `auth.local.<domain>`, through Traefik.**
@@ -126,7 +126,7 @@ See repo-root `CLAUDE.md` for shared conventions.
 - **The decisions are in
   `docs/adr/0043-the-vault-is-exposed-through-an-oauth-remote-mcp-server.md` and
   `docs/adr/0047-the-vault-connector-may-add-notes-but-not-change-them.md`.** The server
-  only adds text by the operator's ruling of 2026-12-04. Replacing a section and moving a
+  only adds text, by the operator's ruling. Replacing a section and moving a
   note are held for the operator in
   [#11358](https://github.com/DanielH2018/server/issues/11358).
 - **No CrowdSec allowlist covers claude.ai.** Anthropic's range `160.79.104.0/21` is shared by
@@ -136,15 +136,13 @@ See repo-root `CLAUDE.md` for shared conventions.
 - **The connector signs in as a public client, with no secret.** As a confidential client,
   claude.ai's token calls failed, although the stored secret and its digest agreed. Authelia
   answered "The provided client secret did not match the registered client secret." The
-  operator ruled on
-  2026-11-28 to make the client public (`k8s/roles/authelia/CLAUDE.md`, *OIDC clients*). To
+  operator ruled to make the client public (`k8s/roles/authelia/CLAUDE.md`, *OIDC clients*). To
   add the connector on claude.ai, give the Client ID `vault-mcp` and leave the secret blank.
   The consent click is then the guard against an attacker-started sign-in, because PKCE
-  protects only a flow the real client started. The pinned operator `sub`
-  ([#10721](https://github.com/DanielH2018/server/issues/10721)) refuses another user's token
-  at the vault. [#10722](https://github.com/DanielH2018/server/issues/10722) limits consent
-  approvals to known networks.
-- **The LAN bearer route is gone.** A client that sends the old static token gets 401 and signs
+  protects only a flow the real client started. The pinned operator `sub` refuses another
+  user's token at the vault. Approvals are not limited to known networks, because
+  Authelia sees every approval through Cloudflare as the home's public address.
+- **The route takes no static bearer token.** A client that sends one gets 401 and signs
   in through OAuth.
 - **Two open PRs that add a secret always conflict.** SOPS keeps one MAC over the whole of
   `secrets/secrets.yml`, and `cluster_vars.py write` rewrites the cluster-vars files, so git

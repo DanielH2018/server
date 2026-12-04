@@ -1,6 +1,6 @@
 ---
 name: web-to-rss
-description: Subscribe FreshRSS to a blog or site that has no RSS feed by scraping it — find a hidden feed, else write FreshRSS "HTML + XPath" or "XML + XPath" rules, check them against the live page, and hand over an OPML to import. Use when the user says a site "doesn't have RSS", wants to "follow" or "get updates from" a blog, pastes a blog URL to subscribe to, or when a scraped FreshRSS feed stops getting new items or shows an XPath error.
+description: Subscribe FreshRSS to a blog or site that has no RSS feed by scraping it — find a hidden feed, else write FreshRSS XPath rules, check them against the live page, and hand over an OPML to import. Use when a site "doesn't have RSS", when the user wants to follow a blog, or when a scraped feed stops updating or shows an XPath error.
 ---
 
 Turn a site without a feed into a FreshRSS subscription. FreshRSS (`k8s/roles/freshrss/`)
@@ -101,5 +101,5 @@ their account, so ask first.
 
 The site changed its markup. Ask the user to export the feed from FreshRSS (Subscription
 management → Import / export → Export), then run `check` on that file. The `error:` line names
-the rule that broke (`scripts/freshrss/scrape_feed.py:check_outline`). Redo step 1, because the site may now publish a feed or have moved its
+the rule that broke (`scripts/freshrss/scrape_feed.py:check_outline`). Redo step 1, because the site may publish a feed or have moved its
 posts behind JavaScript.

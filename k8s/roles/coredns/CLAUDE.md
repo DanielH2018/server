@@ -13,9 +13,9 @@ the bundle from GHCR. A bad apply here stops name resolution, and host probes st
 - **Claims:** none (no PVC)
 <!-- /generated_from -->
 
-- **Flux applies it.** Its `containers_list` entry is in `k8s/services.yml`
-  from its first commit. The `.skip` marker that stops k3s reconciling its addon is the
-  `homelab-daniel-box` package's since H6.4a (`hosts/components/k3s-server/`). On a new
+- **Flux applies it.** Its `containers_list` entry is in `k8s/services.yml`.
+  The `.skip` marker that stops k3s reconciling its addon is the
+  `homelab-daniel-box` package's (`hosts/components/k3s-server/`). On a rebuilt
   cluster the marker goes back only once Deployment `coredns` exists: `docs/deploy/host-packages.md`,
   *Rebuilding daniel-box*, has that step.
 - **The templates are derived, not vendored.** They come from k3s's `manifests/coredns.yaml`
@@ -50,11 +50,10 @@ the bundle from GHCR. A bad apply here stops name resolution, and host probes st
   lower. CoreDNS at zero replicas stops cluster DNS, and Flux then cannot fetch the bundle that
   restores it. `_SYSTEM_TIER` in `tests/k8s/workloads/test_pod_template_hygiene.py` records the
   class.
-- **The pod template differs from the k3s addon in four fields** (H1.4), each forced by a
+- **The pod template differs from the k3s addon in four fields**, each forced by a
   fleet guard: `enableServiceLinks: false`, the pod-level `runAsNonRoot: true` with
   `runAsUser: 65532`, `limits.cpu: "1"`, and `drop: [ALL]` where upstream spells `all`. The
-  pinned image declares `USER 65532:65532`, so the uid pin asserts what it already does. The
-  takeover rolls the single replica once, at the promote.
+  pinned image declares `USER 65532:65532`, so the uid pin asserts what it already does.
 - **The break-glass is in `docs/recovery/upgrades/k3s-upgrade.md`** (**operator-only**): annotate the CoreDNS
   objects `kustomize.toolkit.fluxcd.io/reconcile=disabled`, apply the last-good render by hand,
   then fix forward. `probe.py landing` lists any CoreDNS object still carrying the annotation.

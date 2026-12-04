@@ -47,13 +47,13 @@ what is specific to the host timers: the schedule, the lock, and the contract be
 - **Required evidence:** every action lands in the ledger and `outcomes.jsonl`; a live
   replacement is Discord-alerted. A post the host could not deliver waits in
   `/var/lib/autofix-fake-remux/discord-spool/` and goes out, marked as delayed, at the end of
-  the next run of any of the three crons, so within 15 minutes of the network returning (#3905). `fake-remux-health` (every `fake_remux_health_cron_minute`)
+  the next run of any of the three crons, so within 15 minutes of the network returning. `fake-remux-health` (every `fake_remux_health_cron_minute`)
   writes one textfile verdict per state file (`fake-remux-scan`, `fake-remux-replace`,
   `mkv-attachment-repair`) to node_exporter's textfile directory, with max-ages derived from
   each cron's own cadence (`fake_remux_*_max_age_hours` — a grace shorter than the gap flaps,
   one much longer clears the DOWN it exists to make sticky) and a deadline of two health periods
   plus 300 s rendered from `fake_remux_health_cron_minute`. The rules in
-  `k8s/roles/observability/files/rules/other-setup-checks.yaml` read them (M6 batch B4),
+  `k8s/roles/observability/files/rules/other-setup-checks.yaml` read them,
   and a `status=` syslog line per state file carries the message.
 - **Next-run review:** before widening scope (a looser detection threshold, a higher cap,
   a second library root), read `outcomes.jsonl` and the Discord log for what the previous
@@ -66,10 +66,9 @@ what is specific to the host timers: the schedule, the lock, and the contract be
   pure cores. The package installs it as `fake_remux_lib/` beside the entrypoint.
 - **The scan and the reconcile move together.** Scan and reconcile share one ledger; repointing one half
   without the other leaves entries nobody acts on, or actions with no seed.
-- **Config paths are the ones autofix-bridge used**, on purpose: both scripts fall back to
-  `/etc/autofix-fake-remux/config.env`, so the units carry no override. A first attempt
-  at renaming them read a config that did not exist and reported `disabled (no Sonarr API
-  key)` — green, scanning nothing. The output is a link into `/run/homelab-secrets`, so a host
+- **Config paths stay at `/etc/autofix-fake-remux/config.env`**: both scripts fall back to
+  it, so the units carry no override. A renamed path reads a config that does not exist and
+  reports `disabled (no Sonarr API key)` — green, scanning nothing. The output is a link into `/run/homelab-secrets`, so a host
   SOPS file lacking the key leaves it dangling, and the scripts read that the same way. Each
   media unit's `AssertPathExists=` fails the start instead, and `fake-remux-health` reports
   the state file aging.

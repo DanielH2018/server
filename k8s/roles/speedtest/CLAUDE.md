@@ -29,7 +29,7 @@ repo-root `CLAUDE.md` for shared conventions.
   changes speedtest writes the stateful hold, and `promote` does not reset `prod`. Nothing
   reverts the claim on its own: the operator follows the revert runbook in
   `docs/recovery/drills/volume-snapshot-drills.md`. `k8s_autodeploy: true` still lets Renovate automerge the
-  digest bump. speedtest is the role D5's Wave B revert drill breaks on purpose.
+  digest bump. The revert drill breaks speedtest on purpose.
 - **The APP_KEY Secret substitutes from `homelab-cluster-vars`.** `speedtest_app_key` is a
   `${<key>}` placeholder in the published render. Flux substitutes the value from the
   `homelab-cluster-vars` Secret, which it decrypts from `secrets/cluster-vars.sops.env`.
@@ -40,26 +40,22 @@ repo-root `CLAUDE.md` for shared conventions.
   value rolls the pod.
 - **Its snapshot and rollout.** The `speedtest-snapshot` Job takes the pre-apply snapshot,
   and the Kustomization's `wait` holds the rollout.
-- **REQUIRED one-time post-deploy step (#996):** log in at `speedtest.local.<domain>`, open
+- **REQUIRED one-time post-deploy step:** log in at `speedtest.local.<domain>`, open
   **Settings -> Data Integration**, and turn on **Prometheus**. Without this the
   `speedtest` scrape job in observability's `prometheus.yaml.j2` returns 404 forever — see
   below for why this cannot be set any other way.
 
 ## Notable
 
-- **HISTORY —** Was the original slice-1 auto-deploy pilot, paused for the same `Recreate` + RWO PVC
-  shape every other \*arr-adjacent role was held back for; the snapshot/revert machinery
-  added in slice 7b is what let it re-enable.
-
 - The image is pinned `tag@sha256` rather than a bare digest, deliberately
   (`speedtest_k8s_image` in `k8s/roles/speedtest/defaults/main.yml`): Renovate's
   k8s-defaults manager tracks the tag to raise digest-bump PRs, and a bare `@sha256`
   pin would freeze with no update signal.
 
-- **Prometheus scrape (#996) needs the manual UI toggle above — there is no declarative
+- **The Prometheus scrape needs the manual UI toggle above — there is no declarative
   alternative in upstream v1.14.7 (LSIO ls166), the build last checked; re-check after a major bump.** monitor-bridge's `speedtest` check
   (`k8s/roles/monitor-bridge/files/checks/host_edge.py:check_speedtest`) reads the app's REST API and exports an up/down verdict, not the speed — a
-  degradation (the 2026-09-03 78.8 Mbps DOWN, itself below the worst-ever
+  degradation (a 78.8 Mbps download, itself below the worst-ever
   119 Mbps this pinned server had returned) had no history. The image natively exposes
   `/prometheus` (`speedtest_tracker_download_bits`, `_upload_bits`, `_ping_ms`, etc.,
   labeled by server/ISP), scraped by the `speedtest` job that observability's

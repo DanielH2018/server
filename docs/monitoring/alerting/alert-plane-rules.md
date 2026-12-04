@@ -2,13 +2,13 @@
 
 This page holds the catalogue and the cutover history behind the alert-plane rules in
 `k8s/roles/observability/CLAUDE.md`. That file keeps the rules a session follows when it edits
-the alert plane. This page lists which rule file holds which alerts, which inhibits mute which
-alerts, and which M6 batch moved each group to paging.
+the alert plane. This page lists which rule file holds which alerts and which inhibits mute which
+alerts.
 
 ## Alertmanager and kube-state-metrics wiring
 
 kube-state-metrics collects ConfigMaps for one annotation, `homelab/check-verdict`, and CronJobs
-for their last successful time. The pi-peer-backup CronJob writes the annotation (M6 B7), and
+for their last successful time. The pi-peer-backup CronJob writes the annotation, and
 the `pods` rule group reads it beside the autofix-bridge exporter and
 the cloudflare-ddns Deployments' availability. The Prometheus job drops
 every other ConfigMap and CronJob family. The ClusterRole's ConfigMap `list` grant cannot be
@@ -108,34 +108,28 @@ sets equal.
 - `AutofixBridgeDown` holds the `ScrapeTargetDown` rule for the same job through an inhibit in
   `alertmanager-secret.yaml.j2`, so one dead exporter pages once.
 
-## Which rule file pages since which M6 batch
+## Which rule file holds which rules
 
-- `files/rules/scrape-targets.yaml` and `files/rules/log-pipeline.yaml` page since M6's batch A3
-  Cutover-b.
-- The two k3s-cron rule pairs in `files/rules/host-checks.yaml` page since M6's batch B1
-  Cutover-1b.
-- `files/rules/initial-setup-checks.yaml`, `other-setup-checks.yaml` and `pod-producers.yaml` hold
-  the rules of M6 batches B2, B4 and B6b, and they page since the combined Cutover-1b.
-  `EtcdRestoreDrillFailed` is critical, so a failed monthly drill pages Discord and email until
-  a drill run passes.
+- `files/rules/scrape-targets.yaml` and `files/rules/log-pipeline.yaml` hold the scrape-target
+  and log-pipeline rules.
+- `files/rules/host-checks.yaml` holds the two k3s-cron rule pairs.
+- `files/rules/initial-setup-checks.yaml`, `other-setup-checks.yaml` and `pod-producers.yaml`
+  hold the setup-check and pod-producer rules. `EtcdRestoreDrillFailed` is critical, so a
+  failed monthly drill pages Discord and email until a drill run passes.
 - `files/rules/extra-probes.yaml` holds the rules for the 14 hand-written probes
   and the Pi's port arm. Its per-target alerts take `service` from the `blackbox-extra` and
-  `blackbox-pi-ports` scrape jobs, so their rule labels carry none, and they page since M6's batch B8
-  Cutover-b.
+  `blackbox-pi-ports` scrape jobs, so their rule labels carry none.
 - `files/rules/pods.yaml` holds the rules for autofix-bridge, the two
-  cloudflare-ddns Deployments and the pi-peer-backup CronJob, and they page since M6's batch B7
-  Cutover-1b.
-- M6's temporary no-pager guard rule, which paged a tile that was gone while its replacement rule was
-  still shadow, left with B9's Cutover-1b, the last batch to hold a term in it.
+  cloudflare-ddns Deployments and the pi-peer-backup CronJob.
 
 ## hosts.yaml
 
 `files/rules/hosts.yaml` holds the host rules, one copy per host. Its disk, memory,
 temperature and UPS rules replace monitor-bridge's `disk`, `memory`, `host_temp` and `ups`
-checks and page since M6's batch A1 Cutover-b. Its Pi pressure rules replace the Prometheus half
-of `pi_pressure` and page since B8's. `HostClockUnsynchronised` ports no bridge check: it pages
-a host whose kernel reports its clock as not synchronized, or more than 0.5s off, for 15 minutes
-(#8518). The generator renders each host its own copy, as for `host-checks`.
+checks. Its Pi pressure rules replace the Prometheus half
+of `pi_pressure`. `HostClockUnsynchronised` ports no bridge check: it pages
+a host whose kernel reports its clock as not synchronized, or more than 0.5s off, for 15 minutes.
+The generator renders each host its own copy, as for `host-checks`.
 
 ## blackbox-ingress
 

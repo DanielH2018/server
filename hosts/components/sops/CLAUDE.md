@@ -2,16 +2,15 @@
 
 The component ships `/usr/bin/sops`, which execs the pinned binary
 `hosts/packages/homelab-tools/package.yml` installs at `/usr/lib/homelab/bin/sops`. It makes the
-package depend on `age`. All three host packages list it. `homelab-reconcile` removed the old
-`/usr/local/bin/sops` from every host, because `/usr/local/bin` comes first on `PATH`.
+package depend on `age`. All three host packages list it. `homelab-reconcile` removes any
+`/usr/local/bin/sops`, because `/usr/local/bin` comes first on `PATH`.
 `hosts/bootstrap-host.sh` creates the host's own age key, `/etc/homelab/age.key`, which
 `homelab-secrets` decrypts the host's SOPS file with.
 
 ## Rules the files do not state
 
 - **DR:** the user-home age keys are in no automated backup, because nothing outside a
-  Longhorn volume is. The operator backed them up out-of-band on 2026-06-06. Since 2026-06-11
-  `secrets/.sops.yaml` also lists an off-box recovery recipient, whose private half is only in
+  Longhorn volume is. `secrets/.sops.yaml` lists an off-box recovery recipient, whose private half is only in
   the operator's password manager, so the secrets survive losing every host key.
   `docs/recovery/break-glass.md` records which hosts keep a user-home key.
 - **Three creation rules, four kinds of file.** `secrets/.sops.yaml` holds two cluster rules

@@ -155,6 +155,14 @@ the thing it names is gone, and the marker says so. A history bullet takes its i
 continuation lines and nested bullets with it; a history paragraph ends at the next blank line.
 `scripts/lib/facts/citations.py:HISTORY_MARKER` is the one definition.
 
+The marker exempts a paragraph from the lint, but not from load cost. A `**HISTORY —` paragraph
+stays in an instruction file only when it explains a rule that still applies there, and it is
+cut to one or two sentences. Narrative that explains no rule in force moves to `docs/`, or is
+cut when `docs/` or git history already holds it. An issue number, a date or a plan-slice code
+that changes nothing a reader does belongs in the commit message, not in the instruction file.
+A measurement or a reading of live state keeps its date, because the date tells the reader how
+stale the number may be.
+
 ## Commands
 
 - `fact_status.py lint [--changed-since <ref>]` reports the citations that cannot be support

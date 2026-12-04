@@ -18,7 +18,7 @@ and generated reference pages are readable in a browser.
   site.
 - **Serves:** `docs_host_site_dir` (`/home/<user>/docs-site`), read-only.
 - **Public as well as LAN.** The role's `containers_list` entry sets no `public_route`, so
-  the shared route renders both names. The route was LAN-only until 2026-08-24. Everything
+  the shared route renders both names. Everything
   under `docs/` is served, so what is excluded from the build is a publishing decision — see
   `mkdocs.yml`'s `exclude_docs`.
 - **Authelia gates every path.** The route is one Host rule with no bypass prefix, so

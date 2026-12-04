@@ -30,7 +30,7 @@ Tdarr, transcoding through the node's AMD VAAPI device (`devic.es/dri`,
 
 - **The image pin carries a version tag, so a major release reads as one.** Upstream tags
   every release on ghcr.io, and the `:latest` digest pin it replaced hid Tdarr v3 inside a
-  bare digest bump (#4555). A version bump is still a manual landing: the denylist keeps
+  bare digest bump. A version bump is still a manual landing: the denylist keeps
   Renovate's automerge off.
 - **The Deployment pins the engine to Rust and Tdarr's own auth off.** A 2.x server picks its
   engine from upstream on every start. The Rust engine migrated the library DB out of the
@@ -55,7 +55,7 @@ Tdarr, transcoding through the node's AMD VAAPI device (`devic.es/dri`,
   The VAAPI encode through tdarr's own ffmpeg has no Job form, because the Job image has no
   ffmpeg and the Job census forbids spawning a process and opening a socket.
   `tests/test_tdarr_verify.py` renders the role and runs the Job census over the Job.
-- **The VAAPI encode is the Deployment's `vaapi-encode` initContainer (#5451, option 1).** It
+- **The VAAPI encode is the Deployment's `vaapi-encode` initContainer.** It
   runs tdarr's own ffmpeg in tdarr's image, as tdarr's PUID, with the same device request, so
   a broken driver or ffmpeg build keeps tdarr from starting. A failed encode holds the pod in
   Init, so the `tdarr` Kustomization fails its health check at the timeout; read the init
@@ -64,8 +64,9 @@ Tdarr, transcoding through the node's AMD VAAPI device (`devic.es/dri`,
   `k8s/roles/tdarr/defaults/main.yml:manifests_rollout_timeout` is Flux's `timeout`,
   and the template's `progressDeadlineSeconds` reads it through `tdarr_k8s_rollout_timeout`,
   so the deadline moves with the wait. A cold pull of the 1432 MiB image took 25m37s on
-  2026-10-08 (#3689); `tdarr-prepull`, below, keeps that pull out of the rollout budget.
-- **`tdarr-prepull` pulls the image before the Recreate (#3875).** `Recreate` stops the old pod
+  2026-10-08;
+  `tdarr-prepull`, below, keeps that pull out of the rollout budget.
+- **`tdarr-prepull` pulls the image before the Recreate.** `Recreate` stops the old pod
   first, so without the pre-pull tdarr is down for the whole 25-minute pull. The renderer adds
   the Kustomization because `k8s/roles/tdarr/defaults/main.yml:flux_prepull_timeout`
   is set (`scripts/renderer/renderer_lib/prepull.py`), and `tdarr` depends on it. Its Job

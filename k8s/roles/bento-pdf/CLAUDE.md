@@ -29,8 +29,6 @@ conventions.
   scratch dirs (`k8s/roles/bento-pdf/templates/deployment.yaml.j2`). An `emptyDir` has no mode
   setting and mounts `0755` root-owned, so without the matching `fsGroup` the container hits
   `EPERM` on write.
-- **HISTORY —** Pinned the same image tag as the retired Docker role while both existed, so a behavior
-  difference between the two was never the image. #2385 deleted that role from the tree.
 
 ## Editing
 

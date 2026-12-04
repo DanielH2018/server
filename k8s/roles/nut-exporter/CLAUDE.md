@@ -24,9 +24,9 @@ no volume, no route, no secret (`k8s/roles/nut-exporter/templates/deployment.yam
 
 ## Why it exists separately from `nut`
 
-**HISTORY —** Before this role, UPS state reached Grafana only as `hass_*` series — Prometheus scraped Home
-Assistant's `/api/prometheus`, and HA's NUT integration was the only thing talking to upsd. That
-routes a power-loss signal through a workload the UPS itself protects. These series do not.
+Without this role, UPS state reaches Grafana only as `hass_*` series, which Prometheus scrapes
+from Home Assistant's `/api/prometheus`. That routes a power-loss signal through a workload the
+UPS itself protects. These series do not.
 
 It is **not** a sidecar in the nut pod, deliberately. That pod is `privileged`, holds the UPS's
 USB device, is pinned to daniel-server for that reason, uses `Recreate`, and is the pod half of
@@ -39,7 +39,7 @@ and its `k8s_autodeploy` stance is `true` where `nut`'s is `false`
 ## It holds no credential, and that is upsd's design
 
 upsd permits reading variables anonymously; authentication gates the upsmon roles and instant
-commands, not `LIST VAR`. Confirmed on daniel-server 2026-09-10 — `upsc apc-ups@127.0.0.1`
+commands, not `LIST VAR`. Confirmed on daniel-server — `upsc apc-ups@127.0.0.1`
 returns every variable with no credentials — and the nut pod's own livenessProbe already relies
 on it (`k8s/roles/nut/templates/deployment.yaml.j2`). So there is no `upsd.users` entry for this
 workload (`k8s/roles/nut/templates/config-secret.yaml.j2`) and nothing to rotate. Do not add one

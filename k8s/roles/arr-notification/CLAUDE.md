@@ -73,12 +73,12 @@ templates, and those lookups are each app's only edge to this role
   `k8s/templates/arr-notification-seed.yml.j2`).
 - **The Job also reruns when `arr_discord_webhook_url` rotates.** Its spec embeds the
   `cluster-vars.source` digest of that key (`ARR_WEBHOOK_DIGEST8`), so a rotation alone renames
-  the Job and the seed writes the new URL into each app's database (#8602). The rendered
+  the Job and the seed writes the new URL into each app's database. The rendered
   `<app>-notification` Secret cannot carry the rotation, because its placeholder text does not
   move when the key does, and a test holds it
   (`k8s/roles/arr-notification/tests/test_seed_job.py::test_a_webhook_rotation_alone_renames_the_seed_job`).
 - **The fence peers are in place.** The Job's pod carries `app: <app>-verify`, and
-  each app's `netpol_from` lists that label (#5535). `tests/test_seed_job.py` checks that the
+  each app's `netpol_from` lists that label. `tests/test_seed_job.py` checks that the
   Job's pod is one its app's fence admits
   (`k8s/roles/arr-notification/tests/test_seed_job.py::test_the_apps_fence_admits_every_flipped_job`).
 

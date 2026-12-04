@@ -13,7 +13,7 @@ the File System Access API. See repo-root `CLAUDE.md` for shared conventions.
 <!-- /generated_from -->
 
 - **Digest-pinned `:latest`**, built by the fork below
-- **Host:** daniel-box or daniel-server (k8s), preference only — added 2026-08-26
+- **Host:** daniel-box or daniel-server (k8s), preference only
 - **State:** none. No Secret, no PVC, no backup job — the pod serves files and holds nothing
 - **Flux applies it.** Its `containers_list` entry is in `k8s/services.yml`,
   so nothing applies it by hand, and a merged change reaches

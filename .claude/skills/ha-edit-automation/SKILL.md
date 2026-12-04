@@ -9,10 +9,9 @@ is the source of truth — **HA UI edits are overwritten on deploy.** Read the r
 (editing gotchas) and `SETUP.md` (how the bedroom suite fits together) before changing
 interdependent logic. Run everything from the repo root (your worktree).
 
-HA itself moved to the k3s cluster at slice-5 B3, but **the edit path did not change**: the
-`k8s/roles/home-assistant/` role copies these same files verbatim into ConfigMaps, so
-this role stays the only place to change config. What changed is where you deploy from
-(daniel-box) and how you verify (a rollout and the pod, not a container) — see step 5.
+HA runs on the k3s cluster. The `k8s/roles/home-assistant/` role copies these files verbatim
+into ConfigMaps, so this role is the only place to change config. You deploy from daniel-box
+and verify with a rollout and the pod, not a container — see step 5.
 
 ## 1. Pick the right file
 
@@ -143,9 +142,6 @@ The change reaches the cluster when its PR merges and `promote` publishes it (Co
      **fix the config first and refresh the snapshot second**: `refresh` alone drops the ids and
      makes the validator start failing on the still-present config refs, which is the desired
      signal, not a fix.
-     - **HISTORY —** On 2026-08-16 two Pixel sensors disappeared and three bedroom features sat
-       inert behind a clean validation — `states()` on a missing entity renders `unknown`, which
-       the automation's own exclusion list swallowed.
    - Edited an automation → `probe.py ha automation <id-or-alias>` must find it, and
      `last_triggered` must advance once you trigger it.
    - Edited an entity/template → `probe.py ha state <entity_id>` — value present and

@@ -18,9 +18,7 @@ Reviews of this homelab have a misfire history, and each of these was proposed a
 
 - an Authelia `trusted_proxies` change that would have crash-looped it;
 - a PEP-758 `except X, Y:` misread as a syntax bug;
-- `N8N_PROXY_HOPS: 1`, which would have broken public XFF handling — Cloudflare is a real hop;
-- **HISTORY —** pinning the Pi's `:latest` images, which a CI test explicitly forbade until
-  Watchtower retired on 2026-08-09.
+- `N8N_PROXY_HOPS: 1`, which would have broken public XFF handling — Cloudflare is a real hop.
 
 A wrong finding costs the operator more than a missed one. That is why you exist.
 

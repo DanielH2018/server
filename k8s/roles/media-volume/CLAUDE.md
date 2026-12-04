@@ -34,9 +34,7 @@ and slskd mounts it read-only too. No route — infra role, no Deployment of its
   `hosts/daniel-box/tmpfiles.d/homelab-media-volume.conf.j2`, created at boot and by
   `bootstrap-host.sh`. `hosts/daniel-box/package.yml` holds a copy of `media_volume_host_path`,
   and `hosts/lib/tests/host_baselines/test_box_k3s_host_half.py` holds the copy equal to this role's default.
-- **HISTORY —** the library was seeded once, at the 2026-08 migration, by an opt-in rsync from
-  daniel-server's `containers/data`. That directory no longer exists, so D5 deleted the seeding
-  tasks rather than move them. Nothing backs the library up.
+- **Nothing backs the library up.** No task seeds it either.
 
 ## Notable
 
@@ -52,10 +50,6 @@ and slskd mounts it read-only too. No route — infra role, no Deployment of its
   `k8s/roles/media-volume/templates/verify/job.yaml.j2:DECIDED: the spec embeds a digest` has why.
   `k8s/roles/media-volume/tests/test_media_volume_verify.py` renders the role and runs the Job
   census over it.
-- **HISTORY —** until the flip, a hardlink probe Job rendered into
-  `/etc/rancher/k3s/manifests/media-volume-probe` on daniel-box and ran on every deploy. The
-  flip deleted its tasks and template. The staged file stays on the node with no reader; k3s
-  auto-applies only its own server manifests directory, so it changes nothing.
 - Directory `mode:` is deliberately unset on the host paths
   (`hosts/daniel-box/tmpfiles.d/homelab-media-volume.conf.j2`): the library keeps the modes it
   came with from daniel-server, and pinning one would flip them on every apply.

@@ -7,9 +7,6 @@ Flux applies it through `promote`, and nothing applies it by hand. Its two image
 from `k8s/roles/n8n/templates/Dockerfile.j2`, `k8s/roles/n8n/templates/Dockerfile-runners.j2` and
 `k8s/roles/n8n/templates/config/n8n-task-runners.json.j2`.
 
-**HISTORY —** n8n moved to k3s on 2026-08-06 (#5546). The Docker role's compose template is
-gone, and only git history has it; `containers/n8n/data` is on disk.
-
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=n8n` gates the rollout
@@ -32,7 +29,7 @@ gone, and only git history has it; `containers/n8n/data` is on disk.
   IfNotPresent`.
 - **The new images are pulled before the old pod stops.** `n8n` is `Recreate`, and a base
   bump re-pulls about 465 MB from GHCR. GHCR served it at 0.15-0.36 MB/s on 2026-10-17 and at
-  44-98 MB/s on 2026-10-24 (#5654). The budget is sized for the slow rate, so the role sets
+  44-98 MB/s on 2026-10-24. The budget is sized for the slow rate, so the role sets
   `flux_prepull_timeout: 3600s`. The render adds the `n8n-prepull` Kustomization, and `n8n`
   depends on it. Its one Job runs all three images the two Deployments pull: n8n, n8n-runners
   and the runners' `alpine` init container. The Job copies the pods' placement, a
@@ -51,9 +48,9 @@ gone, and only git history has it; `containers/n8n/data` is on disk.
 - **Host:** daniel-box · **Port:** 5678 · **Depends on:** traefik, authelia
 - **Network:** the cluster pod network. The broker binds `0.0.0.0:5679` (n8n has no
   per-interface bind option), so the `n8n-broker` NetworkPolicy in
-  `templates/networkpolicy.yaml.j2` is what fences 5679 to `app: n8n-runners`. Since 2026-09-17
-  the same policy fences 5678 to `app: traefik` and `app: monitor-bridge` (#1926); before that
-  any pod could reach the web port and skip Authelia, CrowdSec and the rate-limit.
+  `templates/networkpolicy.yaml.j2` is what fences 5679 to `app: n8n-runners`.
+  The same policy fences 5678 to `app: traefik` and `app: monitor-bridge`, so no other pod
+  can reach the web port and skip Authelia, CrowdSec and the rate-limit.
   The `n8n-verify` Job (`templates/verify/job.yaml.j2`, running `files/n8n_verify.py`)
   verifies both fences after every apply; Flux runs it in the `n8n-verify` Kustomization once
   `n8n` reads Ready. `n8n_runner_auth_token` is the second layer, not the only one.
@@ -72,8 +69,7 @@ gone, and only git history has it; `containers/n8n/data` is on disk.
 - Update both images by merging a change to their build inputs, not through Watchtower. The
   runners image `COPY`s exactly one file, `n8n-task-runners.json.j2`, staged via
   the `image_builder_context` of its `image_builder_builds` entry; the context key must match the `COPY` path exactly.
-- **The one npm package both images add, `fuzzball`, is pinned by exact version** (#2213,
-  #5391). One renovate.json regex manager reads both pins over the npm datasource and opens a
+- **The one npm package both images add, `fuzzball`, is pinned by exact version**. One renovate.json regex manager reads both pins over the npm datasource and opens a
   manual PR in its own `n8n fuzzball` group; a merged bump moves both content tags, and
   `promote` builds and rolls them. `tests/services/apps/test_n8n_build_is_pinned.py` refuses a bare or
   ranged install in either Dockerfile and asserts the manager's matchString finds both pins.
@@ -90,8 +86,8 @@ gone, and only git history has it; `containers/n8n/data` is on disk.
 
 ## Community node packages are PVC state this repo cannot describe
 
-`N8N_COMMUNITY_PACKAGES_ENABLED=true` in `deployment.yaml.j2` since 2026-09-10 (#1449), with
-the two sibling scope flags set beside it (#1588); the template carries the reasoning for each.
+`N8N_COMMUNITY_PACKAGES_ENABLED=true` in `deployment.yaml.j2`, with
+the two sibling scope flags set beside it; the template carries the reasoning for each.
 
 n8n npm-installs each package under `/home/node/.n8n/nodes`, a child of the `n8n-data` PVC, so
 a package survives a restart, a rebuild and a redeploy — and **nothing in this repo records
@@ -105,9 +101,9 @@ Authelia. `docs/services/n8n-community-packages.md` has the whole account.
 ## Every digest bump appends a row to `base-pin-history.tsv`
 
 The `FROM`s pin a channel tag with a digest beside it, so a bump changes 64 hex characters and
-no version string, and the diff cannot show which way the version moved. Renovate PR #1440
-(2026-09-09) proposed the 2.37.9 digests over the running 2.37.10 — a downgrade — and passed
-all nine checks; a human resolving each digest by hand caught it (#1493).
+no version string, and the diff cannot show which way the version moved. Renovate can propose
+the digests of an older version over the running one, a downgrade that passes every check
+unless someone resolves each digest by hand.
 
 `base-pin-history.tsv` records the version behind each adopted digest, append-only; its header
 carries the registry commands for resolving one.

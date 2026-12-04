@@ -15,13 +15,13 @@ challenges for the indexers by rendering attacker-supplied pages in a headless b
 - **Claim:** `prowlarr-config` (weekly -> B2 (default target))
 <!-- /generated_from -->
 
-## Editing: the route is LAN-only by the operator's ruling of 2026-11-15, and WireGuard covers remote use
+## Editing: the route is LAN-only by the operator's ruling, and WireGuard covers remote use
 
 - Manifest: `k8s/roles/prowlarr/templates/deployment.yaml.j2`,
   `k8s/roles/prowlarr/templates/deployment-flaresolverr.yaml.j2`
 - **The route is LAN-only.** The entry in `k8s/services.yml` sets `public_route: false`,
   and the shared `k8s/templates/ingressroute-default.yaml.j2` renders no public name from it
-  whatever `k8s_public_route` says. The operator ruled it on 2026-11-15 (#8514): WireGuard
+  whatever `k8s_public_route` says. The operator ruled it: WireGuard
   covers remote use.
 
 ## Traps: stale API-key copies, a revert's indexer IDs, flaresolverr's fence and its burst-sized memory

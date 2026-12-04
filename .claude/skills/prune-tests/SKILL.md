@@ -1,6 +1,6 @@
 ---
 name: prune-tests
-description: Prune tests that guard no behaviour from a directory of this repo's suite. Use on "prune / trim / thin the tests", "this test guards nothing", "these tests are copies", "a test still asserts something stays removed", or when a suite directory has grown and nobody can say what each test protects. Covers tests already on master; `test-scenario-hygiene` covers the tests a session added.
+description: Prune tests that guard no behaviour from a directory of this repo's suite. Use to prune or thin tests, when a test guards nothing or asserts that something stays removed, or when a suite directory has grown and nobody can say what each test protects. Covers tests already on master; `test-scenario-hygiene` covers the tests a session added.
 argument-hint: "[path]"
 allowed-tools: Bash, Read, Edit, Grep, Glob
 ---

@@ -100,20 +100,19 @@ the caps or the schedule cannot quietly widen it.
   that names Renovate's GitHub logins). **Never** a landing of a PR that changes a path on
   `files/t2-approval-floor`, the one list every T2 lander reads, other than by a digest-only
   image bump, or whose branch
-  another account pushed to, without the operator's approval of its head (dotfiles#967 slice
-  1). The lander pins `land.sh` to the head it checked through `LAND_REQUIRE_HEAD`, and refuses
+  another account pushed to, without the operator's approval of its head. The lander pins `land.sh` to the head it checked through `LAND_REQUIRE_HEAD`, and refuses
   a soak status `renovate[bot]` did not post (ENFORCED:
   `hosts/components/renovate-agent/tests/test_renovate_floor.py`).
   **Never** a push or merge by the session: its token has no
   contents write, so a `manual —` work order ends as a hand-off in the digest
   (`hosts/tests/repo_crons/test_renovate_agent_identity.py` pins the user and the token's route).
   **Never** a session in the primary
-  checkout or in a tree it can write: it works in the controller's clone, read-only, and **never a PR whose title OR BRANCH carries `k8s_autodeploy: false`**
-  (#1939). That phrase is renovate.json's denylist marker, not a work order: the roles behind it
+  checkout or in a tree it can write: it works in the controller's clone, read-only, and **never a PR whose title OR BRANCH carries `k8s_autodeploy: false`**.
+  That phrase is renovate.json's denylist marker, not a work order: the roles behind it
   (authelia, traefik, crowdsec, …) are denied because a failed deploy is one `probe.py health`
   cannot see, so the "look" the denial asks for is a person and not this session's gated land.
   The prompt leaves such a PR open and puts its `land.sh` command in the digest, and reads
-  `headRefName` beside the title because the marker can survive in the branch alone (#2641).
+  `headRefName` beside the title because the marker can survive in the branch alone.
   The lander reads the denied roles from `scripts/dev/k8s_autodeploy_counts.py --denylist` in
   the primary checkout, and refuses when that command fails or prints no list.
   `hosts/tests/repo_crons/test_renovate_agent_unit.py` pins that the prompt names the same marker
@@ -138,16 +137,16 @@ the caps or the schedule cannot quietly widen it.
   must never be the one that binds.
 - **Required evidence:** a Discord digest whose headline is the before/after PR delta, plus the
   `renovate-agent.prom` verdict, written only on exit 0 to node_exporter's textfile directory
-  from a root-run `ExecStartPost` (M6 batch B4): the agent's own user has no write there and must
+  from a root-run `ExecStartPost`: the agent's own user has no write there and must
   not gain it. `RenovateAgentNotReporting` reads it. `docs/services/renovate/renovate-agent-bounds-and-digest.md`
   has the full delta vocabulary, the crash path, and why a `permission denials:` line is the one
   to act on.
   A digest the host could not deliver waits in `<STATE_DIR>/discord-spool/` and goes out,
-  marked as delayed, at the start of the next daily tick, a quiet skip included (#3905).
+  marked as delayed, at the start of the next daily tick, a quiet skip included.
   The session's transcript is kept as `<STATE_DIR>/transcripts/<run time>.jsonl`, the newest 30
   of them, and the digest names it.
 - **Next-run review:** before raising a cap or widening the prompt, read the last week's
   digests for what the sessions actually resolved and what they timed out on. The session's
   own 2700-second wall clock in `templates/renovate-agent-pins.j2` is an estimate from runs
-  that still landed in-session; after the first armed week, compare it with the sessions'
-  `duration_ms` in `last_session.json`.
+  that landed in-session, and `duration_ms` in `last_session.json` holds each session's
+  measured time.

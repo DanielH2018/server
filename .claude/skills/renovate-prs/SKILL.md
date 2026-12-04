@@ -26,22 +26,19 @@ leave it within their `minimumReleaseAge` — 3 days for a digest bump, 7 for a 
 (`hosts/components/renovate-notify/files/pending_logic.py:DIGEST_SOAK_DAYS`, `hosts/components/renovate-notify/files/pending_logic.py:VERSION_SOAK_DAYS`). The
 one exception is the nginx alpine digests (`nginx`, `nginxinc/nginx-unprivileged`), which soak
 1 day (the `nginx-` rows of `scripts/tests/test_renovate_package_rules.py::test_each_row_resolves_as_the_table_says`): upstream re-pushes those tags about every 3.6 days, and a 3-day soak restarted on each
-re-push left an automerge window the daily Renovate run usually missed (#2886). `renovate-notify`
+re-push left an automerge window the daily Renovate run usually missed. `renovate-notify`
 measures those two rows against the 1-day soak (`hosts/components/renovate-notify/files/pending_logic.py:FAST_DIGEST_SOAK_DAYS`), so their stuck
 threshold is 8 days, not 10.
-A digest with no release timestamp skips the soak entirely (#3368). Only Docker Hub returns a
+A digest with no release timestamp skips the soak entirely. Only Docker Hub returns a
 timestamp, and only for a tag that names a version. So a GHCR or lscr.io digest, or a digest on
 `latest`, `alpine` or `jvm-stable`, has none. The k8s digest rule sets
 `minimumReleaseAgeBehaviour: timestamp-optional`, so Renovate raises those at once
 (the `no-timestamp-` digest rows of `scripts/tests/test_renovate_package_rules.py::test_each_row_resolves_as_the_table_says`). Without it
-they sat in Pending Status Checks indefinitely. A version bump on GHCR, lscr.io or gcr.io has
+they sit in Pending Status Checks indefinitely. A version bump on GHCR, lscr.io or gcr.io has
 no timestamp either, so the k8s version rule sets the same behaviour for `docker` minor and
-patch bumps (#3370,
-the `no-timestamp-` version rows of `scripts/tests/test_renovate_package_rules.py::test_each_row_resolves_as_the_table_says`). Such a bump raises on its first run with no soak; a Docker Hub version
+patch bumps
+(the `no-timestamp-` version rows of `scripts/tests/test_renovate_package_rules.py::test_each_row_resolves_as_the_table_says`). Such a bump raises on its first run with no soak; a Docker Hub version
 bump keeps its 7 days.
-
-**HISTORY —** Measured 2026-09-02, seven had not: grafana/promtail sat there for 111 days against a 7-day
-soak, so the homelab ran promtail 3.3.0 that whole time (issue #886).
 
 `renovate-notify` measures each item's continuous dwell in that section and posts a Discord
 digest naming any that passes its soak plus a 7-day grace (`hosts/components/renovate-notify/files/pending_logic.py:PENDING_GRACE_DAYS`). To see the section without waiting
@@ -53,15 +50,11 @@ gh issue view 3 --json body -q .body | sed -n '/## Pending Status Checks/,/^## /
 
 **Do not tick a stuck item's checkbox on issue #3 to clear it.** The tick forces the branch and
 the PR, but it does not end the soak. Whatever holds the item in Pending Status Checks also
-holds the forced PR at `renovate/stability-days: pending`, so the PR cannot land. On 2026-10-03
-the 12 items the digest listed were ticked. Renovate opened #3330 through #3340 and refreshed
-#2335, every one of them still pending, and all 11 new PRs were closed unmerged the same day
-(#3365).
+holds the forced PR at `renovate/stability-days: pending`, so the PR cannot land.
 
 **Report a stuck item instead.** Name its branch, its dwell and its soak in your summary, and
-check it against the no-release-timestamp cause above. What is known: tdarr is re-pushed faster than its 3-day soak, but four
-other images target digests 4 to 13 days old that Renovate still reads as pending, so re-push
-churn is not the general cause. Renovate runs here as the Mend hosted app, whose run log lives
+check it against the no-release-timestamp cause above. Re-push churn is not the general cause:
+images whose digests are 4 to 13 days old still read as pending. Renovate runs here as the Mend hosted app, whose run log lives
 on developer.mend.io and is not readable from a session.
 
 **Tick a box only to make a held update visible as a PR on purpose.** Treat that PR as one that
@@ -95,29 +88,29 @@ gh pr list --author app/renovate --state open --limit 50 \
 
 Any PR whose `baseRefOid` is not that SHA is triaged as stale: tick its rebase checkbox (§5)
 and read the diff only after Renovate has refreshed the branch. Two of six open Renovate PRs
-failed this on 2026-09-10, and both were raised within seven minutes of each other, so **the
-tell is the age of the merge base, not the age of the PR**:
+failed this in one batch, and both were raised within seven minutes of each other, so **the
+tell is the age of the merge base, not the age of the PR**. Two shapes occur:
 
-- #1513 — body table `0.5.0` → `0.5.2`, branch writes `prek==0.5.0` into
-  `.github/workflows/ci.yml`, which is what master already held. Merged as-is it lands nothing
-  behind a green CI. A tooling pin that silently no-ops has no repo-side guard.
-- #1507 — body table `307d606` → `f98bb7c` for `n8nio/n8n`, branch writes a digest resolving
-  to 2.37.9 against a live 2.37.10. That downgrade is caught by
-  `test_the_ledger_last_entry_is_the_live_pin`, but only after the ledger row is appended.
+- The body table shows a bump, and the branch writes the version master already holds. Merged
+  as-is it lands nothing behind a green CI, and a tooling pin that silently no-ops has no
+  repo-side guard.
+- The body table shows a digest bump, and the branch writes a digest older than the live pin.
+  `test_the_ledger_last_entry_is_the_live_pin` catches that downgrade, but only after the
+  ledger row is appended.
 
 A `manual —` PR is the exception: a stale base is expected there. Its rule lets Renovate push to
 it only in the Monday window, never to rebase on a master move (`rebaseWhen: "conflicted"`,
-`updateNotScheduled: false`, #4011). Each push reruns a CI run that stays red until a person
+`updateNotScheduled: false`). Each push reruns a CI run that stays red until a person
 pushes the manual half. So a manual PR can also sit a few releases behind upstream until Monday.
 Do not tick its box during triage. A tick forces an update outside the window too. A PR with a half to finish gets its refresh
 from §4, whose finisher rebases the branch onto master first. A manual PR with nothing to finish
 (an image pin, ansible-core, k3s) still gets §5's tick right before it lands, which costs one
 CI run per landing rather than one per master move.
 
-**A PR whose merge would land nothing is failed by CI, not by this step.** #1741 and #1743
-automerged on 2026-09-11 ten seconds after opening, so no session triaged them (#1755). Renovate
-had reused the previous bump's branch under the next version's title, and master already held
-its content. The `hooks` job's scoping step now exits non-zero when the merge-ref diff against
+**A PR whose merge would land nothing is failed by CI, not by this step.** Renovate can reuse
+the previous bump's branch under the next version's title, and master already holds its content.
+Such a PR automerges seconds after opening, so no session triages it. The `hooks` job's scoping
+step exits non-zero when the merge-ref diff against
 master is empty, which fails the `prek` gate; `test_ci_empty_pr_merge_fails.py` proves it.
 That shape defeats the `baseRefOid` tell above — GitHub reports where master stood when the
 PR opened, a few commits back, while the branch's real merge base is a day old. When a PR's
@@ -131,9 +124,9 @@ git fetch -q origin "<headRefName>"
 git merge-base origin/master FETCH_HEAD
 ```
 
-A PR the check fails is closed, not rebased: its content is already on master. Ticking the
-rebase box on #1742 and #1749 was consumed and moved neither branch. Why Renovate reuses the
-leftover branch is the undetermined half of #1755; §8 censuses that branch.
+A PR the check fails is closed, not rebased: its content is already on master, and a ticked
+rebase box is consumed without moving the branch. Why Renovate reuses the leftover branch is
+undetermined; §8 censuses that branch.
 
 For each PR read the file list and the diff — `gh pr diff <n> --name-only`, then
 `gh pr diff <n> | grep -E '^[-+]' | grep -vE '^(\+\+\+|---)'`. The files decide the class:
@@ -146,10 +139,10 @@ For each PR read the file list and the diff — `gh pr diff <n> --name-only`, th
 | `k8s/vars.yml`, same title | a cross-role image pin (`crowdsec_k8s_image`, read by crowdsec, traefik and authelia) | same as the row above: `promote` re-renders every tag reading the key, and `land.sh` gates the tags the promotion's changed set names |
 | `hosts/components/*/defaults/main.yml` | host plane | often `manual —`; check the rule |
 | `k8s/roles/*/templates/Dockerfile*.j2` | in-cluster-built image | merge, land, then verify the pod took the rebuild |
-| `hosts/components/pi-compose/services/*/compose.yaml.j2` | a Pi Compose image pin | autoheal's and docker-proxy's digest bumps automerge, and the Pi's updater installs the next package. A `pi image wg-easy (manual — …)` or `grafana/alloy (manual — lockstep …)` PR waits for a person: land it through `land.sh`, which waits for the Pi to install the package, then read the running image with `ssh daniel-pi "docker inspect <service> --format '{{.Image}}'"` and compare it with the digest in the service's `compose.yaml.j2`. `docker ps --format '{{.Image}}'` is no substitute, because it prints the tag and the Pi's local `latest` can point at an older image than the running one (#7089) |
+| `hosts/components/pi-compose/services/*/compose.yaml.j2` | a Pi Compose image pin | autoheal's and docker-proxy's digest bumps automerge, and the Pi's updater installs the next package. A `pi image wg-easy (manual — …)` or `grafana/alloy (manual — lockstep …)` PR waits for a person: land it through `land.sh`, which waits for the Pi to install the package, then read the running image with `ssh daniel-pi "docker inspect <service> --format '{{.Image}}'"` and compare it with the digest in the service's `compose.yaml.j2`. `docker ps --format '{{.Image}}'` is no substitute, because it prints the tag and the Pi's local `latest` can point at an older image than the running one |
 | `prek.toml`, `.github/workflows/*` | tooling | merge; CI is the only consumer |
 | `.github/workflows/*`, title `CI runner image` | CI runner image | the PR run proves almost nothing about it — sweep the branch first, §3 *A runner-image bump* |
-| `.github/workflows/promote.yml`, `prune-artifacts.yml` and `flux-deletion-drill.yml`, title or branch `cosign (manual — …)` | the `COSIGN_VERSION`/`COSIGN_SHA256` pin of the cosign binary that signs the promoted artifact | not CI-only: Flux's source-controller verifies the signatures this release writes, and the PR run signs nothing. Leave it open for a person, as *When to stop and say so* describes; a bump the controller cannot verify stops every promotion (#4767) |
+| `.github/workflows/promote.yml`, `prune-artifacts.yml` and `flux-deletion-drill.yml`, title or branch `cosign (manual — …)` | the `COSIGN_VERSION`/`COSIGN_SHA256` pin of the cosign binary that signs the promoted artifact | not CI-only: Flux's source-controller verifies the signatures this release writes, and the PR run signs nothing. Leave it open for a person, as *When to stop and say so* describes; a bump the controller cannot verify stops every promotion |
 | anything else | read the rule | see below |
 
 The unattended run leaves a `k8s_autodeploy: false` PR to a person because a failed deploy of
@@ -167,21 +160,18 @@ down every route or LAN DNS.
 **Read the title and the branch together**, with `gh pr list --author app/renovate --json
 number,title,headRefName`. The parenthetical is the fastest tell, but Renovate keeps the group
 name in the title only for a group holding more than one dependency: a single-dependency group is
-titled `Update <dep> …` and its group name survives only in the branch slug (#2641). #2620 read
-`Update klutchell/unbound Docker tag to v1.26.1` and its branch is what named it a denied role's
-pin. A title reading `Update n8n (manual — append
+titled `Update <dep> …` and its group name survives only in the branch slug. A PR titled
+`Update klutchell/unbound Docker tag to v1.26.1` is a denied role's pin only by its branch. A title reading `Update n8n (manual — append
 each resolved version to base-pin-history.tsv; lockstep: app + task runners; k8s_autodeploy: false)` names its group,
 and the group name is the work order — here, resolve each new digest to its
 `org.opencontainers.image.version` label and append a row to
 `k8s/roles/n8n/base-pin-history.tsv`, whose header carries the commands. A digest
-bump changes no version string, so the diff alone cannot tell an upgrade from a downgrade: PR
-#1440 proposed a lockstep downgrade through nine green checks (issue #1493).
+bump changes no version string, so the diff alone cannot tell an upgrade from a downgrade, and
+a lockstep downgrade passes every green check.
 
 **A body naming a package the diff never touches is a triage signal, not a merge blocker.**
-#939 opened titled "Update dependency prek to v0.5.0" with prek's release notes attached, but
-its diff touched only the Vale binary pin — a second instance of the jellyfin-ani-sync class
-below, this time from a group branch Renovate reused across two unrelated deps. Retitle to
-match the diff and merge the real content.
+Renovate can reuse a group branch across two unrelated deps, so a PR titled for one tool
+carries another's pin. Retitle to match the diff and merge the real content.
 
 ## 2. Read the rule that produced the PR
 
@@ -207,7 +197,7 @@ or the specific artifact the rule says Renovate cannot produce.
 appears in a URL more than once — or where a *different* value in the same string is coupled to
 it — the rewritten URL is wrong and CI cannot tell, because nothing in the pipeline fetches it.
 
-The 2026-09-02 case: `jellyfin-ani-sync` release assets are named
+Example: `jellyfin-ani-sync` release assets are named
 `<targetAbi>.-.ani-sync_<version>.zip`. Renovate bumped `v4.1` → `v4.4` and `4.1.0.0` →
 `4.4.0.0`, leaving `10.11.6.` — a URL that 404s, next to a checksum still belonging to the old
 release, for a plugin whose ABI the pinned server then rejects. Three defects, green CI.
@@ -260,8 +250,7 @@ sweeps the old image.
 
 The dispatched run takes the full-sweep path in every job, because each one reads a dispatch as a
 push. Dispatch the branch and never master: a red dispatch run pins the required context red on
-that master SHA, and `hosts/lib/ci_verdict.py` reads the worst outcome of every run sharing the name
-(#2366).
+that master SHA, and `hosts/lib/ci_verdict.py` reads the worst outcome of every run sharing the name.
 
 ## 4. Finish the incomplete ones in a worktree
 
@@ -313,8 +302,8 @@ leaves the box ticked and the branch unrebased, re-request it:
 uv run python scripts/dev/renovate_rebase.py --retick <n>
 ```
 
-`--retick` writes the box unticked, then ticked, as two separate edits (#2655,
-`scripts/dev/tests/repo_tools/test_renovate_rebase.py::test_retick_unticks_then_reticks_a_spent_box_after_the_soak`). It refuses with
+`--retick` writes the box unticked, then ticked, as two separate edits
+(`scripts/dev/tests/repo_tools/test_renovate_rebase.py::test_retick_unticks_then_reticks_a_spent_box_after_the_soak`). It refuses with
 exit 3 unless `renovate/stability-days` reads SUCCESS, so it cannot spend a tick during the
 soak (`scripts/dev/tests/repo_tools/test_renovate_rebase.py::test_retick_refuses_a_pr_still_soaking`). If the second edit fails, the box is left unticked; a plain run ticks it
 (`scripts/dev/tests/repo_tools/test_renovate_rebase.py::test_retick_names_the_unticked_box_when_the_second_edit_fails`).
@@ -323,7 +312,7 @@ soak (`scripts/dev/tests/repo_tools/test_renovate_rebase.py::test_retick_refuses
 
 Land each PR with the [`land-after-merge` invocation](../land-after-merge/SKILL.md#the-invocation),
 run as written there. Its `--arm-merge` merges inside the script
-itself, so no session answers the permission prompt a bare `gh pr merge` raises (issue #979).
+itself, so no session answers the permission prompt a bare `gh pr merge` raises.
 The unattended daily run lands through `renovate-agent-land@<n>.service` instead, as its
 prompt says, because its own token cannot merge
 (`hosts/tests/repo_crons/test_renovate_agent_identity.py::test_the_runner_lands_through_the_lander_the_polkit_rule_admits`).
@@ -375,8 +364,8 @@ you classified. Name the orphan list in the run's closing summary.
   a DB format migration (`meilisearch`), a WAF component needing a deliberate redeploy
   (`crowdsec bouncer plugin`). Report what the rule asks for and leave the PR open. The
   `; k8s_autodeploy: false` those two also carry does not change this: it is the marker that
-  keeps the unattended `renovate_agent` off them (#1963,
-  `hosts/components/renovate-agent/tests/test_land_renovate_pr.py::test_each_check_refuses_the_pr_that_breaks_it`),
+  keeps the unattended `renovate_agent` off them
+  (`hosts/components/renovate-agent/tests/test_land_renovate_pr.py::test_each_check_refuses_the_pr_that_breaks_it`),
   not a second work order.
 - The new version's release notes name a breaking change. Renovate does not read them; you do.
 - A landing hits a genuine hold — `CLAUDE.md` → *When to wait* governs, not this skill.

@@ -47,7 +47,7 @@ claim in one run shares it. `autodeploy-<tag>-<digest8>-<claim>` survives as a *
   `autodeploy-<tag>-`, and the cluster-wide reaper skips a snapshot with no `RecurringJob`
   label, which no `autodeploy-*` snapshot carries.
 - **A name must stay under 63 bytes.** Past that, Longhorn's webhook denies every DELETE through
-  every route and nothing removes the CR. Thirteen needed a webhook bypass by hand (#2734).
+  every route and nothing removes the CR. Thirteen needed a webhook bypass by hand.
 
 ## Pruning is asynchronous, and a lingering CR is normal
 
@@ -71,7 +71,7 @@ A PVC the inventory lists and the cluster lacks fails the Job, naming it
 (`scripts/renderer/tests/flux_jobs/test_flux_snapshot.py::test_a_claim_the_inventory_lists_and_the_cluster_lacks_fails_naming_the_pvc`).
 
 Longhorn snapshots a detached volume with healthy replicas, so a detached claim takes the
-ordinary path (#2740).
+ordinary path.
 
 ## Reverting through volume_revert.py
 

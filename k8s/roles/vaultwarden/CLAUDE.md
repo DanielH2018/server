@@ -46,7 +46,7 @@ See repo-root `CLAUDE.md` for shared conventions.
   (`k8s/roles/crowdsec/files/crowdsec-whitelist.yaml`) exempts the LAN. A ban on wg-easy's pod
   IP cuts off every WireGuard peer, because wg-easy masquerades them all to that one address.
   Vaultwarden's own login rate limit already throttles, keyed by the `X-Real-IP` it trusts
-  from Traefik's node. The operator set it aside on 2026-12-03, and the `DECIDED:` marker at
+  from Traefik's node. The operator set it aside, and the `DECIDED:` marker at
   `k8s/roles/vaultwarden/defaults/main.yml:vaultwarden_k8s_allowed_sources` records it.
   Revisit if the route admits anything beyond the LAN and WireGuard, or if WireGuard peers
   come to arrive with per-peer source IPs. No test fails when the allowlist admits a public

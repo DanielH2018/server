@@ -57,16 +57,16 @@ SMART trend history (`k8s/roles/scrutiny/templates/web.yaml.j2`,
 
 ## Notable
 
-- **`networkpolicy-influxdb.yaml.j2` ships in THIS role, not in netpol-baseline** (#1620).
+- **`networkpolicy-influxdb.yaml.j2` ships in THIS role, not in netpol-baseline**.
   scrutiny-web EXITS rather than degrades when InfluxDB is unreachable: it calls
   `/api/v2/setup` during AppEngine.Setup and `panic(err)`s on a connection error instead of
   retrying (upstream `webapp/backend/pkg/web/middleware/repository.go`, read against upstream
-  master 2026-09-06). `wait-for-influxdb` in `web.yaml.j2` holds the web container for up to
+  master). `wait-for-influxdb` in `web.yaml.j2` holds the web container for up to
   60 x 2s until InfluxDB answers, so with the policy absent the pod fails init after two
   minutes. Without that init container a shared restart costs a crash and a `restarts=1` that
   fails `probe.py health scrutiny`'s 180s window. A probe cannot cover this, because the panic
-  happens before either probe runs. Same class as authelia's session store
-  (#1609). `tests/services/apps/test_scrutiny_influxdb_policy.py` pins the co-location, the
+  happens before either probe runs. Same class as authelia's session store.
+  `tests/services/apps/test_scrutiny_influxdb_policy.py` pins the co-location, the
   port and the file's place in the role's resolved `manifests_files`. The policy carries no `netpol_baseline_enforced` branch:
   that lever is a netpol-baseline role default and role defaults are role-scoped, so it does not
   resolve here.
@@ -82,10 +82,10 @@ SMART trend history (`k8s/roles/scrutiny/templates/web.yaml.j2`,
   `device_status`, which is the same SMART self-assessment and the same Scrutiny attribute
   thresholds scrutiny's own alert fired on. It also covers freshness, wear and temperature,
   it exports an up/down verdict, and it pages when the collector stops reporting at all.
-  The shoutrrr `SCRUTINY_NOTIFY_URLS` path went on 2026-09-28 (#2832) because it was a
-  second page for one failed disk, and it added no threshold the bridge lacks.
+  The shoutrrr `SCRUTINY_NOTIFY_URLS` path is off because it would be a
+  second page for one failed disk, and it adds no threshold the bridge lacks.
 - **Do not re-add a notify path here without moving `check_scrutiny` out of the way first.**
-  Two senders on one threshold is the state #2832 removed. Two upstream traps make re-adding
+  Two senders on one threshold page twice for one disk. Two upstream traps make re-adding
   it look easier than it is: the env key is top-level `notify.urls`, so
   `SCRUTINY_WEB_NOTIFY_URLS` (the shape the neighbouring `SCRUTINY_WEB_INFLUXDB_*` keys
   suggest) boots clean and notifies nothing; and `notify.level` is deprecated upstream and

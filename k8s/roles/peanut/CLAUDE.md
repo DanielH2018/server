@@ -41,7 +41,7 @@ UPS state of its own; the physical UPS is USB-attached to daniel-server via the 
 
 - **`alpine` init container, not the app image**, seeds `/config/settings.yml` from the
   Secret (`k8s/roles/peanut/templates/deployment.yaml.j2`) — PeaNUT's own image has no `cp`
-  binary (`StartError` at first deploy, 2026-08-12).
+  binary, so the pod fails with `StartError`.
 - **`fsGroup: 1000`, no `runAsUser` pin.** The image's own non-root `node` user serves the
   page, so pinning a UID here would be an unrelated behavior change. `fsGroup` makes the
   `/app/config` `emptyDir` writable as a supplementary group regardless of which UID the image

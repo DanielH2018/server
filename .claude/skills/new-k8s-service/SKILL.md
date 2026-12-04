@@ -21,7 +21,7 @@ uv run python scripts/dev/new_k8s_service.py <name> \
 ```
 
 That appends the `containers_list` entry and writes `templates/deployment.yaml.j2`, the one
-manifest the role ships (#4298). The role has no `tasks/`. Beside the template go a
+manifest the role ships. The role has no `tasks/`. Beside the template go a
 `defaults/main.yml` holding the image pin, Renovate stance, resources and uid, and a
 `CLAUDE.md`. It then runs the role-glance generator over the new doc. Its output renders clean through `prek run --all-files` with no hand edits.
 
@@ -32,20 +32,19 @@ prints the missing rows and the `scripts/validate/renovate_extract.py` `write` c
 regenerates the table from the report. To check before pushing, run
 `scripts/validate/renovate_config.sh extract` from the repository root.
 
-**Copying a sibling is what this replaced** (#2855). A sibling's files carry its narration, and
-that narration is dated — littlelink's Deployment cited a Compose template that had not existed
-since 2026-08-14. Read the generated files before you extend them; the TODOs in the CLAUDE.md
-are the parts only you can write.
+**Do not copy a sibling.** A sibling's files carry its narration, and that narration goes
+stale. Read the generated files before you extend them; the TODOs in the CLAUDE.md are the
+parts only you can write.
 
 **No `service.yaml.j2` is written, and none is needed.** The renderer renders
-`k8s/templates/service-default.yaml.j2` for a role that ships none (#2872), reading the
+`k8s/templates/service-default.yaml.j2` for a role that ships none, reading the
 name and port off the `containers_list` entry. A Service needing a named port or a sidecar's
 port says so on the entry, with `service_port_name` or `service_extra_ports`. Anything beyond
 that — a selector that differs from the name, a LoadBalancer, a pinned clusterIP — means
 writing the role its own `templates/service.yaml.j2`, which always wins over the default.
 `k8s/templates/service.yml.j2`'s header lists every disqualifier and the role behind it.
 
-**No `ingressroute.yaml.j2` is written either** (#3043). The renderer renders
+**No `ingressroute.yaml.j2` is written either.** The renderer renders
 `k8s/templates/ingressroute-default.yaml.j2` the same way, reading the name, `hostname`,
 `port` and `auth_exempt` off the entry. A route needing anything the entry does not carry —
 an extra middleware, a second hostname, `public=false`, a bypass prefix, a render condition —
@@ -83,7 +82,7 @@ through the macro's `run_as_user`/`fs_group`/`non_root` arguments — a pod that
 or supplementalGroups writes the whole block itself and passes none of them. ENFORCED by
 the `workload-shell-comes-from-the-macros` row of `tests/repo/census_rows/test_census_rows_roles.py`, which refuses an owned field
 written out by hand. The container-level `securityContext` is `hardened_security_context`
-from `security-context.yml.j2`, as before. A CronJob's containers sit one level deeper, under
+from `security-context.yml.j2`. A CronJob's containers sit one level deeper, under
 `jobTemplate`, and take the 14-space twins `job_hardened_security_context` and
 `job_container_resources` instead.
 

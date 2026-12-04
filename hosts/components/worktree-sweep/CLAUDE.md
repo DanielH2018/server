@@ -28,7 +28,8 @@
   `scripts/lib/_claude_worktree.py:REQUIRED_INTERFACE`, so a host with no copy, or a copy older
   than this repo was written for, fails the run and pages
   (`hosts/tests/repo_crons/test_worktree_sweep_cron_reports_its_exit.py::test_a_host_with_no_pruner_fails_the_run_and_pings_the_failure`).
-  daniel-server's dotfiles checkout needs a `git pull --ff-only` before its `chezmoi apply`.
+  On daniel-server, run `git pull --ff-only` in the dotfiles checkout before `chezmoi apply`, so the
+  pruner copy meets `--require`.
 - **A checkout with no policy file fails the run.** Without `.claude/prune-worktrees.json` the
   pruner keeps every fan-out tree and exits 0, so the script skips the pruner and exits 66
   (`hosts/tests/repo_crons/test_worktree_sweep_cron_reports_its_exit.py::test_a_checkout_with_no_policy_file_fails_the_run_and_pings_the_failure`).

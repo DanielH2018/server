@@ -2,13 +2,11 @@
 
 Flux's source-controller, kustomize-controller and notification-controller, in the
 `flux-system` namespace. They follow the promoted artifact `prod`, and Flux applies this role
-too, as `flux bootstrap` would arrange (D5 step 29): the `flux` Kustomization applies the
+too, as `flux bootstrap` would arrange: the `flux` Kustomization applies the
 components, and `flux-deferred` applies the sync objects, the root among them. The root
 applies `flux-deferred` in turn. `sops-age` stays operator-created bootstrap material. A rebuilt
-cluster gets Flux from `docs/deploy/flux-deploy-plane.md`'s *Bootstrapping Flux on a rebuilt cluster*.
-That page is the
-operator's view; the slice plans are `docs/archive/deploy/d1-flux-installed.md`
-and `d5-bulk-move.md`.
+cluster gets Flux from `docs/deploy/flux-deploy-plane.md`'s *Bootstrapping Flux on a rebuilt cluster*,
+which is the operator's view.
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
@@ -30,7 +28,7 @@ and `d5-bulk-move.md`.
   reaches `flux` alone (`scripts/renderer/renderer_lib/bundle.py:flux_files`, its decision
   marker), so a sync object the render drops is pruned.
 
-## The suspend lever is gone: the renderer refuses `flux_sync_suspend: true`, so the operator suspends by hand
+## The renderer refuses `flux_sync_suspend: true`, so the operator suspends by hand
 
 The renderer refuses `flux_sync_suspend: true` (`scripts/renderer/renderer_lib/suspension.py`),
 and `sync.yaml.j2` renders no `spec.suspend`. Flux applies these objects itself, so a suspend
@@ -74,10 +72,10 @@ so a regeneration diffs as the pipeline plus upstream's change.
   `.github/workflows/bootstrap-drill.yml` and in `.github/workflows/flux-deletion-drill.yml`.
   So the CLI that pushes and tags the artifact and the CLI that proves the round trip move
   with the controllers. Each job restores the CLI tarball from an `actions/cache` keyed on that
-  pin and fetches the release only on a miss (#7778). `sops_manifest_type_proof` also applies
-  this file as it stands to a kind cluster, so a regeneration re-runs D3.3d's in-cluster proof
-  on the new controller images. A `# renovate:` comment above each pin is what Renovate reads,
-  and `scripts/tests/test_renovate_flux_cli.py` fails a pin that lost it (#4822). For a bump by
+  pin and fetches the release only on a miss. `sops_manifest_type_proof` also applies
+  this file as it stands to a kind cluster, so a regeneration re-runs the in-cluster proof
+  on the controller images. A `# renovate:` comment above each pin is what Renovate reads,
+  and `scripts/tests/test_renovate_flux_cli.py` fails a pin that lost it. For a bump by
   hand, set every pin and the homelab-tools `flux` blocks yourself.
   The `promote-flux-cli-matches-the-controllers` row of
   `tests/repo/census_rows/test_census_rows_workflows.py` fails a drift.
@@ -91,7 +89,7 @@ so a regeneration diffs as the pipeline plus upstream's change.
 ## How the render meets the fleet guards
 
 DECIDED: the vendored Deployments meet each fleet guard by a render-time patch, never by an
-exemption row, with one exception. From the target architecture's slice D5 on, these
+exemption row, with one exception. These
 controllers apply every service, and an exemption would be a lasting hole for that workload.
 `templates/components.yaml.j2` passes the file through the `flux_components` filter
 (`scripts/renderer/template_filters/flux_components.py`), which:
@@ -184,10 +182,9 @@ promotion.
 **What the dispatch checks.** `publish` pushes with `--reproducible`, so a drill at the commit
 `prod` already carries would reuse `prod`'s signed digest. The drill push therefore carries the
 annotation `io.homelab.verify-drill=true`, so no signed push carries its digest, and the
-dispatch fails unless `cosign verify` refuses that digest (#4826,
-`tests/repo/ci_workflows/test_promote_drill_workflow.py::test_the_drill_path_holds_every_property`). The refusal alone proves
-nothing, because cosign (the `COSIGN_VERSION` pin in `.github/workflows/promote.yml`) reads a registry error on its bundle probe as "no bundle"
-(#4829). The dispatch therefore also reads the registry itself, and fails unless it answers
+dispatch fails unless `cosign verify` refuses that digest
+(`tests/repo/ci_workflows/test_promote_drill_workflow.py::test_the_drill_path_holds_every_property`). The refusal alone proves
+nothing, because cosign (the `COSIGN_VERSION` pin in `.github/workflows/promote.yml`) reads a registry error on its bundle probe as "no bundle". The dispatch therefore also reads the registry itself, and fails unless it answers
 that the digest has no referrer and no legacy `.sig` tag
 (`tests/repo/ci_workflows/test_promote_drill_workflow.py::test_the_refusal_step_passes_only_on_a_registry_that_holds_no_signature`). GHCR serves no referrers API, so
 cosign keeps a digest's bundle in the referrers tag `sha256-<hex>`.
@@ -208,7 +205,7 @@ The first drill's record, a false green and its re-dispatch, is in `docs/deploy/
   (`scripts/secrets_mgmt/tests/test_secret_registry.py::test_the_live_registry_marks_exactly_the_three_record_keys`).
 - **GitHub App credentials rotation (operator-only).** notification-controller posts commit
   statuses as a GitHub App, which has a rate limit of its own, so a drained operator quota
-  cannot stop a `flux/*` status post (#8023). The App has Commit statuses read and write, no
+  cannot stop a `flux/*` status post. The App has Commit statuses read and write, no
   webhook, and an installation on `DanielH2018/server` and `DanielH2018/dotfiles`. The SOPS
   keys `flux_github_app_id`, `flux_github_app_installation_id` and
   `flux_github_app_private_key` hold its App ID, its Installation ID and its PEM private key.
