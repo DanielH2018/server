@@ -455,8 +455,10 @@ jobs. Every landing that merges its PR directly takes the turn.
   can differ from the hosted one. Each run appends to
   `~/.local/state/homelab/host-test-verdicts.jsonl` beside `landing-verdicts.jsonl`. It
   writes the host's verdict and the failed node ids as soon as its tests end. It writes a
-  second line with the head's hosted verdict once CI gives one. A lander unit that stops
-  first ends the run, so a head with no second line keeps its hosted verdict on GitHub.
+  second line with the head's hosted verdict once CI gives one. The run is a transient
+  `systemd-run --user --scope`, so a lander unit that stops when its landing ends leaves it
+  running. Its scope sits under `user@<uid>.service`, which `systemctl --user list-units
+  'run-*.scope'` lists.
 - A holder tells a draft in the line that it conflicts with master. A draft that GitHub
   reads as `CONFLICTING`, or that does not stack and then does not merge onto master by
   itself on a throwaway branch, gets `conflict` in its place (`batch._stack`). Its landing

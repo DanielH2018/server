@@ -192,11 +192,28 @@ def ci_passed(sha: str) -> bool | None:
     return verdict is await_ci.CIVerdict.PASS
 
 
-def spawn_host_tests(pr: str, head: str, primary: Path) -> None:
-    """Start `host_tests` for `pr` at `head` in a detached process; a failed start is ignored."""
+def spawn_host_tests(
+    pr: str,
+    head: str,
+    primary: Path,
+    popen: Callable[..., object] = subprocess.Popen,
+) -> None:
+    """Start `host_tests` for `pr` at `head` in a user scope; a failed start is ignored.
+
+    The scope moves the run into the user manager's cgroup, so a lander unit that stops when
+    its landing ends does not kill the run with it. A lander unit sets no XDG_RUNTIME_DIR,
+    which `systemd-run --user` reads to find the user bus; the landing users linger.
+    """
+    env = {**os.environ}
+    env.setdefault("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
     with contextlib.suppress(OSError):
-        subprocess.Popen(
+        popen(
             [
+                "systemd-run",
+                "--user",
+                "--scope",
+                "--quiet",
+                "--collect",
                 sys.executable,
                 "-m",
                 "deploy_tools.land_lib.host_tests",
@@ -204,6 +221,7 @@ def spawn_host_tests(pr: str, head: str, primary: Path) -> None:
                 head,
                 str(primary),
             ],
+            env=env,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,

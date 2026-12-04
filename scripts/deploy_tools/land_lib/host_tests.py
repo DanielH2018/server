@@ -28,9 +28,10 @@ every slot held logs `skipped` and does not queue. A second run of the same PR a
 at once while one holds its lock (`run_lock_name`), which covers a landing that re-runs from a
 fresh checkout. A new head of the PR gets a run of its own.
 
-THE RUN OUTLIVES NOTHING. It is a child in its own session, not a unit. A landing run by a
-lander unit takes it down when the unit stops. A run cut short in its tests logs no `host`
-line, and one cut short while it polls CI logs no `hosted` line.
+THE RUN OUTLIVES ITS LANDING. It runs in a transient user scope (`tools.spawn_host_tests`),
+not in the landing's cgroup, so a lander unit that stops when its landing ends leaves it
+running. A reboot still ends it: a run cut short in its tests logs no `host` line, and one
+cut short while it polls CI logs no `hosted` line.
 
 Usage: host_tests.py <pr> <head sha> <primary checkout>
 """

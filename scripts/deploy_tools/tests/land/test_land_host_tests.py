@@ -6,14 +6,13 @@ Run: uv run pytest scripts/deploy_tools/tests/land/test_land_host_tests.py
 import json
 import os
 import subprocess
-
-import pytest
 from dataclasses import replace
 from pathlib import Path
 
+import pytest
 
 from _land_turn_fakes import HEAD, OPEN, land_in_turn, turn_landing
-from deploy_tools.land_lib import host_tests, turn
+from deploy_tools.land_lib import host_tests, tools, turn
 from deploy_tools.land_lib.host_tests import Result, Verdict
 from dev.affected_lib.table import Selection
 
@@ -49,6 +48,20 @@ def test_a_draft_waiting_off_the_turn_host_starts_no_host_run(landing):
     ln.tools = replace(ln.tools, hostname=lambda: "daniel-server")
     land_in_turn(ln)
     assert _started(calls) == []
+
+
+def test_the_run_starts_in_a_user_scope_a_stopping_lander_unit_leaves_running(
+    monkeypatch,
+):
+    monkeypatch.delenv("XDG_RUNTIME_DIR", raising=False)
+    started = []
+    tools.spawn_host_tests(
+        "7", HEAD, PRIMARY, popen=lambda argv, **kw: started.append((argv, kw))
+    )
+    [(argv, kw)] = started
+    assert argv[:3] == ["systemd-run", "--user", "--scope"]
+    assert argv[-4:] == ["deploy_tools.land_lib.host_tests", "7", HEAD, str(PRIMARY)]
+    assert kw["env"]["XDG_RUNTIME_DIR"] == f"/run/user/{os.getuid()}"
 
 
 def _git(failing: str = ""):
