@@ -146,13 +146,21 @@ class Landing:
 
 
 @dataclass(frozen=True)
-class _Ledgered:
-    """One landing's ledger line: where and when it was logged, and its `turn_wait`."""
+class Ledgered:
+    """One landing's ledger line (`ledger.annotation_line`): where and when it was logged.
+
+    Attributes:
+        at: When the line was logged, in epoch seconds.
+        turn_wait, wait_merge, batched: The ledger's fields of those names, None when empty.
+            `wait_merge` is empty for a landing that merged nothing.
+    """
 
     host: str
     pr: str
     at: float
     turn_wait: int | None
+    wait_merge: int | None = None
+    batched: int | None = None
 
 
 def _kind(value: str) -> Kind | None:
@@ -173,7 +181,12 @@ def _epoch(stamp: str) -> float | None:
         return None
 
 
-def _read(lines: list[str]) -> tuple[list[Transition], list[_Ledgered]]:
+def _seconds(fields: dict[str, str], name: str) -> int | None:
+    value = fields.get(name, "")
+    return int(value) if value.isdigit() else None
+
+
+def read(lines: list[str]) -> tuple[list[Transition], list[Ledgered]]:
     """The transitions among `lines` in the order of their `at`, and the ledger lines."""
     moves, ledgered = [], []
     for line in lines:
@@ -198,14 +211,21 @@ def _read(lines: list[str]) -> tuple[list[Transition], list[_Ledgered]]:
                 )
             )
         elif event == ledger.EVENT and (logged := _epoch(m["ts"])) is not None:
-            wait = fields.get("turn_wait", "")
-            turn_wait = int(wait) if wait.isdigit() else None
-            ledgered.append(_Ledgered(m["host"], pr, logged, turn_wait))
+            ledgered.append(
+                Ledgered(
+                    m["host"],
+                    pr,
+                    logged,
+                    _seconds(fields, "turn_wait"),
+                    _seconds(fields, "wait_merge"),
+                    _seconds(fields, "batched"),
+                )
+            )
     moves.sort(key=lambda t: t.at)
     return moves, ledgered
 
 
-def _ledger_wait(steps: list[Transition], ledgered: list[_Ledgered]) -> int | None:
+def _ledger_wait(steps: list[Transition], ledgered: list[Ledgered]) -> int | None:
     """The `turn_wait` of the ledger line logged within `LEDGER_S` of the landing's verdict."""
     last = steps[-1]
     if last.after != State.VERDICT:
@@ -350,7 +370,7 @@ def landings(lines: list[str], since: float, until: float) -> list[Landing]:
     processes that continue it after a hand-off belong to it wherever they start. A landing
     that made no ask and ran no CI of its own is left out.
     """
-    moves, ledgered = _read(lines)
+    moves, ledgered = read(lines)
     found = []
     for steps in _chains(_runs(moves)):
         if steps[0].at >= until:

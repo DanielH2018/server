@@ -32,6 +32,10 @@ becomes a named invariant with a test.
   line, for at most the first of its two merge budgets
   ([#10284](https://github.com/DanielH2018/server/issues/10284)). `queue_machine._yields`
   holds the rule, inside `schedule`.
+- **Ruled, 2026-12-04: the turn is held to queue wait, not turn wait**
+  ([#9667](https://github.com/DanielH2018/server/issues/9667)). A batch member's own CI run
+  is not counted as waiting for the turn. *Queue wait* under *What a turn costs* holds the
+  measure and the bar.
 
 Slice 1 is built: `land_lib/transitions.py` writes the state and transition records.
 Slice 2 is built: `land_lib/core/queue_machine.py` holds the turn's ordering decisions, which
@@ -622,6 +626,36 @@ green batches of 2026-11-26 and 2026-11-27 whose logs are clean show where they 
   60 s, and each member's by 30 s. Both are whole polls of 30 s. A turn that merged four PRs
   took 510 s, and about 150 s of it was the gap between a check finishing and the next poll.
 - **A batch merged 2.5 PRs on average**, against a limit of 4.
+
+### Queue wait
+
+The operator ruled on 2026-12-04 that the landing turn is held to queue wait. The ruling
+restates the bar of [#9667](https://github.com/DanielH2018/server/issues/9667), and D9 does
+not change.
+
+- **Turn wait counts a member's own CI run.** Under D9 a draft's one CI run happens inside
+  a turn. A landing that another landing's batch merges waits in `turn._wait` until that
+  merge, so the ledger's `turn_wait` holds the holder's batch run, which is the member's
+  own run. On 2026-12-03 from 12:30 UTC, the 51 landings merged by another landing's batch
+  read a turn-wait p90 of 1470 s, against 630 s for the 60 that held a turn of their own.
+- **Queue wait is turn wait less that run.** For a landing that another landing's batch
+  merged, the ledger's `batched` field holds the seconds from the start of the batch run
+  that tested its head to its merge. The holder writes them beside `merged` in the
+  member's place in the line (`line.Answer`), counted from when it opened the batch's pull
+  request, so a run kept from the `next` grant counts from before the holder's turn. Queue
+  wait is `turn_wait` less `batched`. For a landing with a turn of its own, `batched` is
+  empty and queue wait equals turn wait.
+- **The bar.** On a day with 100 or more landing attempts, the merged landings' queue wait,
+  summed, is under half of their `wait_merge`, summed. The p90 of their queue wait is under
+  600 s.
+- **The ledger is the source, not the detach logs.** The ledger's `wait_merge` carries a
+  fresh-checkout parent's time over (`fresh.LEDGER_ENV`). A detach log's `merged after`
+  restarts at zero in the fresh checkout's landing.
+
+To read a day against the bar, run
+`uv run python scripts/diagnostics/probe.py queue-wait --day YYYY-MM-DD`. It exits 0 when the
+day meets the bar, 1 when it misses it, and 3 for a day with fewer than 100 attempts. A line
+logged before the ledger carried `batched` reads its queue wait as its whole turn wait.
 
 ### The holder polls every 10 s
 

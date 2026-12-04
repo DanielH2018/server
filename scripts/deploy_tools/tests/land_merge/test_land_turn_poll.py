@@ -54,7 +54,7 @@ def test_a_poll_that_may_take_a_free_turn_stands_and_locks_in_one_ssh_command(
     answer, others = poll.stand(HEAD)
     held, after = poll.take()
     assert held is not None
-    assert (answer, after) == ("", "")
+    assert (answer, after) == (line.Answer(), line.Answer())
     assert [(p.pr, p.ticket) for p in others] == [("9", 5)]
     assert turn.try_take(tmp_path / "turn.lock") is None
     assert (tmp_path / "line" / "7").read_text().split()[0] == HEAD
@@ -71,7 +71,7 @@ def test_a_poll_whose_try_finds_the_turn_held_gets_no_lock(tmp_path, commands):
     assert holder is not None
     poll = _poll(tmp_path)
     poll.stand(HEAD)
-    assert poll.take() == (None, "")
+    assert poll.take() == (None, line.Answer())
     assert _ran(commands) == 1
     holder()
 
@@ -80,10 +80,10 @@ def test_a_poll_reads_the_answer_the_holder_wrote_after_its_stand(tmp_path, comm
     poll = _poll(tmp_path)
     poll.stand(HEAD)
     # The holder merged this PR with its own, answered its place, and freed the turn.
-    line.here(tmp_path / "line")("answer", "7", HEAD, line.MERGED)
+    line.here(tmp_path / "line")("answer", "7", HEAD, line.MERGED, "312")
     held, answer = poll.take()
     assert held is not None
-    assert answer == line.MERGED
+    assert answer == line.Answer(line.MERGED, 312)
     held()
 
 
@@ -93,10 +93,10 @@ def test_a_poll_whose_stand_fails_on_the_turn_host_still_takes_the_lock(
     # A file where the line's directory should be: the stand raises once ssh has connected.
     (tmp_path / "line").write_text("")
     poll = _poll(tmp_path)
-    assert poll.stand(HEAD) == ("", ())
+    assert poll.stand(HEAD) == (line.Answer(), ())
     held, answer = poll.take()
     assert held is not None
-    assert answer == ""
+    assert answer == line.Answer()
     assert turn.try_take(tmp_path / "turn.lock") is None
     assert "waiting for the turn without it" in capsys.readouterr().out
     held()
@@ -111,7 +111,7 @@ def test_a_poll_whose_turn_host_does_not_answer_raises_on_the_try(
     )
     monkeypatch.setenv("PATH", path_with(stubs))
     poll = _poll(tmp_path)
-    assert poll.stand(HEAD) == ("", ())
+    assert poll.stand(HEAD) == (line.Answer(), ())
     with pytest.raises(OSError, match="ssh turn-host: ssh: no route"):
         poll.take()
 
