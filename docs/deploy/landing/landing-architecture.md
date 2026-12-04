@@ -513,7 +513,10 @@ every one after every step.
   one waits in the turn until the last of them reaches its verdict. A holder that merged its
   PR keeps the turn in `merged` while it merges its batch's members. The replay keeps each
   replayed batch's holder in the turn for the window's mean time a member took, once per
-  member, because a policy changes which members a batch holds. A landing that hands off
+  member, because a policy changes which members a batch holds. The tool also reads the
+  window's GitHub Actions runs, and a policy under the job cap counts every one of them but
+  a batch's, as the landing counts every workflow's runs before a `next` grant
+  (`scripts/deploy_tools/land_lib/sim/simulator.py:actions_jobs`). A landing that hands off
   reads as one landing with the fresh
   checkout's landing that continues it (`sim/records.py`). Each row reports the total turn
   wait and its percentiles, the percentiles of each landing's time from its first ask to its
@@ -887,15 +890,19 @@ exercise. Order is middle-out: the contract and the model first, then the code b
     - The merges an hour do not move under any policy. The day's arrivals set them, not the
       turn.
 
-   The window from 2026-12-02 23:40 to 2026-12-03 23:59 UTC does not reproduce. The capped
-   `next` grant ran, and `pipelined-capped-6` replays 76680 s against the ledger's 113370 s
-   over 200 landings. `tickets-6` replays 110970 s. Two gaps in the model carry the
-   difference:
-    - The replay grants `next` in 61 of 179 takes, where the live queue took it in 38 of
-      279 ([#10839](https://github.com/DanielH2018/server/issues/10839)).
-    - The replay stacks other batches than the live queue did. Of the 46 PRs a holder
-      merged, the replay gives 6 the same holder
+   The window from 2026-12-02 23:40 to 2026-12-03 23:59 UTC reproduces within 10%. The
+   capped `next` grant ran, and `pipelined-capped-6` replays 105930 s against the ledger's
+   113370 s over 200 landings. `tickets-6` replays 110970 s.
+    - The replay counts every workflow's Actions run against the job cap, as
+      `next_grant.jobs_in_flight` does. That day GitHub started about 150 runs an hour,
+      and each run younger than `queue_machine.RUN_FANOUT_S` counts as a peak. Counted
+      so, the replay grants `next` in 23 of 164 takes, against 61 of 179 when it counted
+      the landings' runs alone. Of the 46 PRs a holder merged, 20 fall to the holder the
+      record names, against 12
       ([#11292](https://github.com/DanielH2018/server/issues/11292)).
+    - A serial landing that started before the window is not replayed, so the window's
+      first half hour waits less than the record shows
+      ([#11329](https://github.com/DanielH2018/server/issues/11329)).
 1. **Pipelining** ([#10578](https://github.com/DanielH2018/server/issues/10578)), built on
    the operator's go-ahead of 2026-11-28. *The `next` grant* above has the design. The
    replay of 2026-11-28 from 14:52 to 21:00 UTC, with each run's jobs counted by

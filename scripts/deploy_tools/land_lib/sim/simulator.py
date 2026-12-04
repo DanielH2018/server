@@ -15,7 +15,10 @@ and the batch size `schedule` is given:
   moment. It counts no job, so it is the gain with no cap on concurrent jobs;
 - `pipelined-capped` is the same, with the jobs in flight counted against
   `queue_machine.JOB_CAP` by `queue_machine.run_jobs`, the function the landing counts them
-  with before it starts a run under the grant;
+  with before it starts a run under the grant. It counts the batch runs the replay starts
+  and every other Actions run of the window, in every workflow, as the landing does
+  (`actions_jobs`). A run younger than `queue_machine.RUN_FANOUT_S` counts as a peak, so a
+  run of any workflow that starts then holds the grant back;
 - `serial-last` gives a serial PR a ticket behind every other place, so it takes the turn
   only once no other landing stands in the line.
 
@@ -130,6 +133,22 @@ POLICIES = (
     Policy(f"pipelined-capped-{queue_machine.MAX_STACKED}", depth=2, capped=True),
     Policy(f"serial-last-{queue_machine.MAX_STACKED}", serial_last=True),
 )
+
+
+@dataclass(frozen=True)
+class ActionsRun:
+    """One GitHub Actions run outside the turn's batch runs, as GitHub lists it.
+
+    Attributes:
+        started: When it started, in epoch seconds.
+        ended: When GitHub last updated it, which for a finished run is when it finished.
+        ci: Whether it is a run of the CI workflow, whose jobs `RUN_JOBS` counts. A run of any
+            other workflow keeps one job in flight.
+    """
+
+    started: float
+    ended: float
+    ci: bool
 
 
 @dataclass(frozen=True)
@@ -300,6 +319,8 @@ class _Replay:
 
     Attributes:
         member_merge_s: The seconds a green holder keeps the turn for each member it merges.
+        actions: The window's Actions runs, which the `next` grant counts beside the batch
+            runs the replay starts.
         serial_owner: The serial landing that last took the replayed serial lock.
         serial_until: When that landing gives the serial lock up.
         past_merge: Each replayed merge's span to its verdict, with the landing it is of.
@@ -308,7 +329,7 @@ class _Replay:
     policy: Policy
     hold_for_stacked: float
     member_merge_s: float
-    own_runs: tuple[tuple[float, float], ...]
+    actions: tuple[ActionsRun, ...]
     serial_owner: _Waiter | None = None
     serial_until: float = -math.inf
     events: list[tuple[float, int, int, str, _Waiter]] = field(default_factory=list)
@@ -444,13 +465,13 @@ class _Replay:
         if ahead is None or now < ahead.tip_at:
             return False
         prs = (self.holders[-1].landing.pr, *(m.landing.pr for m in ahead.members))
-        runs = (*self.own_runs, *self.runs)
+        jobs = jobs_at(self.runs, now, counted=True) + actions_jobs(self.actions, now)
         state = QueueState(
             waiter.place(self.policy),
             Asks.NEXT,
             self._others(waiter),
             ahead=prs,
-            jobs=jobs_at(runs, now, counted=True) if self.policy.capped else 0,
+            jobs=jobs if self.policy.capped else 0,
         )
         return queue_machine.schedule(state) == [Next()]
 
@@ -572,8 +593,15 @@ def _median(values: list[float]) -> float:
     return ordered[len(ordered) // 2] if ordered else 0.0
 
 
-def replay(landings: list[Landing], policy: Policy) -> Day:
-    """The window's landings served by `policy`, from their recorded asks."""
+def replay(
+    landings: list[Landing], policy: Policy, actions: Sequence[ActionsRun] = ()
+) -> Day:
+    """The window's landings served by `policy`, from their recorded asks.
+
+    Args:
+        actions: The window's Actions runs on every branch but a batch's, the landings' own
+            runs among them.
+    """
     asks = [a for la in landings for a in la.asks]
     holds = [a.held for a in asks if a.draft and a.held is not None]
     own_runs = tuple(run for la in landings for run in la.own_runs)
@@ -581,7 +609,7 @@ def replay(landings: list[Landing], policy: Policy) -> Day:
     serial_spans = [span for span in spans if span]
     members = sum(1 for a in asks if a.merged and a.held is None)
     member_merge_s = sum(a.merging_members for a in asks) / members if members else 0.0
-    sim = _Replay(policy, _median(holds), member_merge_s, own_runs)
+    sim = _Replay(policy, _median(holds), member_merge_s, tuple(actions))
     waiters = []
     for landing in landings:
         if not landing.asks:
@@ -615,6 +643,24 @@ def jobs_at(
     for start, end in runs:
         if start <= now < end:
             age = now - start
-            listed = next(n for since, n in reversed(RUN_JOBS) if age >= since)
+            listed = _listed(age)
             jobs += queue_machine.run_jobs(age, listed) if counted else listed
+    return jobs
+
+
+def _listed(age: float) -> int:
+    return next(n for since, n in reversed(RUN_JOBS) if age >= since)
+
+
+def actions_jobs(actions: Sequence[ActionsRun], now: float) -> int:
+    """The jobs the landing counts for the `actions` in flight at `now`, before a `next` grant.
+
+    It counts every workflow's run, as `next_grant.jobs_in_flight` does, by
+    `queue_machine.run_jobs`: a run younger than `queue_machine.RUN_FANOUT_S` as a peak.
+    """
+    jobs = 0
+    for run in actions:
+        if run.started <= now < run.ended:
+            age = now - run.started
+            jobs += queue_machine.run_jobs(age, _listed(age) if run.ci else 1)
     return jobs

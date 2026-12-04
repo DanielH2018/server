@@ -138,8 +138,12 @@ CAPPED = next(p for p in simulator.POLICIES if p.capped)
 TWO_DRAFTS = [*_draft("10001", 0, 0, 300), *_draft("10002", 20, 320, 620)]
 
 
-def _held_from(lines: list[str], policy: simulator.Policy) -> list[tuple]:
-    day = simulator.replay(records.landings(lines, -10, 10_000), policy)
+def _held_from(
+    lines: list[str],
+    policy: simulator.Policy,
+    actions: tuple[simulator.ActionsRun, ...] = (),
+) -> list[tuple]:
+    day = simulator.replay(records.landings(lines, -10, 10_000), policy, actions)
     return [(t.pr, t.taken, t.released) for t in day.takes]
 
 
@@ -159,6 +163,18 @@ def test_under_the_job_cap_the_next_grant_waits_for_the_holders_run_to_shed_its_
     # 10002 polls every 30 s from 20. At 230 the run ahead is 225 s old and holds 5 jobs,
     # the first poll at which a run's peak fits beside it under the cap.
     assert _held_from(TWO_DRAFTS, CAPPED)[1] == ("10002", 230, 530)
+
+
+def test_another_workflows_young_run_counts_as_a_peak_against_the_next_grant():
+    # A run of another branch starts at 200: from 230 to 350 it counts as a peak, and by then
+    # 10002 has taken the turn the holder freed at 300.
+    young = simulator.ActionsRun(200, 400, ci=False)
+    assert _held_from(TWO_DRAFTS, CAPPED, (young,))[1] == ("10002", 320, 620)
+
+
+def test_a_run_that_ended_before_the_grant_leaves_it_where_it_was():
+    done = simulator.ActionsRun(20, 200, ci=True)
+    assert _held_from(TWO_DRAFTS, CAPPED, (done,))[1] == ("10002", 230, 530)
 
 
 # 10000 holds the turn until 100. 10001 then holds it for its draft, merges at 300, and
@@ -471,8 +487,15 @@ def test_a_serial_pr_merges_only_once_a_landing_past_its_merge_reaches_its_verdi
 WINDOW = ["--since", "1969-12-31T23:00", "--until", "1970-01-01T01:00"]
 
 
+def _no_runs(start: datetime, end: datetime) -> list[str]:
+    return []
+
+
 def test_the_tool_prints_the_check_and_every_policys_figures_as_json(capsys):
-    assert land_replay.main([*WINDOW, "--json"], lambda start, end: LEDGERED) == OK
+    assert (
+        land_replay.main([*WINDOW, "--json"], lambda start, end: LEDGERED, _no_runs)
+        == OK
+    )
     printed = json.loads(capsys.readouterr().out)
     assert printed["reproduces"] is True
     assert printed["check"] == {"landings": 3, "replayed_s": 600, "ledger_s": 600}
@@ -484,7 +507,7 @@ def test_the_tool_prints_the_check_and_every_policys_figures_as_json(capsys):
 
 def test_the_tool_leads_with_the_check_and_exits_1_when_the_ledger_disagrees(capsys):
     lines = [*THREE, _ledger("10002", 330, 900), _ledger("10003", 345, 900)]
-    assert land_replay.main(WINDOW, lambda start, end: lines) == FAILED
+    assert land_replay.main(WINDOW, lambda start, end: lines, _no_runs) == FAILED
     out = capsys.readouterr().out.splitlines()
     assert "tickets-6 does not reproduce the ledger's turn_wait" in out[0]
     assert "(600 s against 1800 s over 2 landings)" in out[0]
