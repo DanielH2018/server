@@ -12,12 +12,17 @@ Run: uv run pytest tests/k8s/edge/test_alertmanager_read_route.py
 """
 
 from lib import yaml_fast
-from _manifest_guards import ALL_VARS_VALUES, K8S, _render, _role_context
+from _manifest_guards import (
+    ALL_VARS_VALUES,
+    K8S,
+    _render,
+    _role_context,
+    _route_template,
+)
 
 TEMPLATE = (
     K8S / "observability" / "templates" / "alertmanager-read-ingressroute.yaml.j2"
 )
-KARMA_TEMPLATE = K8S / "karma" / "templates" / "ingressroute.yaml.j2"
 KARMA_ENTRY = {"name": "karma", "hostname": "karma", "port": 8080}
 
 
@@ -63,13 +68,19 @@ def test_the_door_admits_the_lan_and_both_host_source_families():
     assert "ClientIP(`10.42.0.0/16`)" not in match, match
 
 
+def _routes_by_name(entry: dict) -> dict[str, dict]:
+    template = _route_template(entry["name"])
+    assert template is not None, f"{entry['name']} renders no IngressRoute"
+    ctx = _role_context(
+        entry["name"], domain="example.com", k8s_public_route=True, container_item=entry
+    )
+    docs = [d for d in yaml_fast.safe_load_all(_render(template, **ctx)) if d]
+    return {d["metadata"]["name"]: d["spec"]["routes"][0] for d in docs}
+
+
 def test_karma_names_authelia_on_both_its_lan_and_public_routes():
     # fact: k8s/roles/karma/CLAUDE.md#Notable
-    ctx = _role_context(
-        "karma", domain="example.com", k8s_public_route=True, container_item=KARMA_ENTRY
-    )
-    docs = [d for d in yaml_fast.safe_load_all(_render(KARMA_TEMPLATE, **ctx)) if d]
-    matches = {d["metadata"]["name"]: d["spec"]["routes"][0] for d in docs}
+    matches = _routes_by_name(KARMA_ENTRY)
     assert set(matches) == {"karma", "karma-public"}, matches
     assert matches["karma"]["match"] == "Host(`karma.local.example.com`)"
     assert matches["karma-public"]["match"] == "Host(`karma.example.com`)"
@@ -80,17 +91,7 @@ def test_karma_names_authelia_on_both_its_lan_and_public_routes():
 
 
 def test_deploy_ui_names_authelia_on_both_its_lan_and_public_routes():
-    entry = {
-        "name": "deploy-ui",
-        "hostname": "deploy",
-        "port": 8790,
-    }
-    template = K8S / "deploy-ui" / "templates" / "ingressroute.yaml.j2"
-    ctx = _role_context(
-        "deploy-ui", domain="example.com", k8s_public_route=True, container_item=entry
-    )
-    docs = [d for d in yaml_fast.safe_load_all(_render(template, **ctx)) if d]
-    matches = {d["metadata"]["name"]: d["spec"]["routes"][0] for d in docs}
+    matches = _routes_by_name({"name": "deploy-ui", "hostname": "deploy", "port": 8790})
     assert set(matches) == {"deploy-ui", "deploy-ui-public"}, matches
     assert matches["deploy-ui-public"]["match"] == "Host(`deploy.example.com`)"
     for name, route in matches.items():

@@ -23,6 +23,13 @@ how that sync behaves.
   setup plane's (below), so Flux creates none of them.
 - **Its rollout.** The Kustomization's `wait` holds the rollout. The restart checksum the
   renderer stamps on the Deployment rolls the pod, so a ConfigMap edit reaches it.
+- **Public as well as LAN.** The role's `containers_list` entry sets no `public_route`, so
+  `k8s/templates/ingressroute-default.yaml.j2` renders both names, each behind the `authelia`
+  middleware. A session's link is the only way anyone reaches an artifact, so a LAN-only link
+  fails wherever the reader is. A LAN-only route would also hang on login: Authelia picks its
+  portal by the request's domain (the `cookies:` list in `k8s/roles/authelia/`), so a LAN-only
+  route sends every login through `auth.local.<domain>`. Where that portal is unreachable,
+  the page hangs on the redirect while the service serves fine.
 - **Host:** pinned to `daniel-box` (`artifacts_k8s_node`), because it bind-mounts that host's own
   artifact tree.
 - **Serves:** a generated index plus the files under `artifacts_host_dir`
