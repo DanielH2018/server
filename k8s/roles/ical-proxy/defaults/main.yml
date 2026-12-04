@@ -1,5 +1,5 @@
 ---
-ical_proxy_k8s_image: "{{ k8s_registry_pull_host }}/ical-proxy:{{ k8s_built_image_tags.get('ical-proxy', 'latest') }}"  # Renovate offers no version for this ref — see k8s_autodeploy_reason
+ical_proxy_k8s_image: "{{ k8s_ghcr_pull_host }}/ical-proxy:{{ k8s_built_image_tags.get('ical-proxy', 'latest') }}"  # Renovate offers no version for this ref — see k8s_autodeploy_reason
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 # Stateless RollingUpdate Deployment, no PVC, readinessProbe. Internal-only (no public route),

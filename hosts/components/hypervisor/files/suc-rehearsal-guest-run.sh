@@ -118,7 +118,7 @@ metadata: {name: registry, namespace: kube-system}
 spec:
   hostNetwork: true
   containers:
-    - {name: registry, image: "$1", env: [{name: REGISTRY_HTTP_ADDR, value: "0.0.0.0:5000"}]}
+    - {name: registry, image: "$1"}
 EOF
   "${KUBECTL[@]}" -n kube-system wait --for=condition=Ready pod/registry --timeout=240s \
     || die "the registry never read Ready"

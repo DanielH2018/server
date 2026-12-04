@@ -9,7 +9,7 @@ from collections.abc import Callable, Iterator
 from _k8s_render import pod_spec
 from _property_table import Property
 from _workload_property_rows import POD_KINDS
-from renderer.renderer_lib.images import BUILT_REF
+from renderer.renderer_lib.images import GHCR_REF
 
 _DIGEST = "@sha256:"
 
@@ -32,7 +32,7 @@ def _digest_pinned_containers(role: str, tpl: str, doc: dict):
 
 
 def _built_image_containers(role: str, tpl: str, doc: dict):
-    yield from _containers_whose_image(doc, BUILT_REF.fullmatch)
+    yield from _containers_whose_image(doc, GHCR_REF.fullmatch)
 
 
 def _pull_if_not_present_offence(role: str, container: dict) -> str | None:
@@ -251,30 +251,30 @@ IMAGE_PROPERTIES = (
     Property(
         name="built-images-pull-if-not-present",
         reason=(
-            "A built image's ref is `<pull host>/<name>:sha-<12 hex>`, a content tag over its "
-            "build context, so the bytes behind it never change. The renderer's `ghcr_text` "
-            "points the ref at GHCR and replaces the policy with `IfNotPresent`, and "
-            "`pull_policy_offences` refuses `Always` on what it writes. This row holds the "
-            "template to the same value, so a reader of the role sees the policy the cluster "
-            "runs rather than an `Always` the rewrite discards."
+            "A built image's ref is `ghcr.io/danielh2018/<name>:sha-<12 hex>`, a content tag "
+            "over its build context, so the bytes behind it never change and a cached copy is "
+            "always right. `Always` would fail every restart during a GHCR or WAN outage. "
+            "The renderer's `pull_policy_offences` refuses it on the bundle, and this row holds "
+            "each template to `IfNotPresent` so a reader of the role sees the policy the "
+            "cluster runs."
         ),
         select=_built_image_containers,
         offence=_pull_if_not_present_offence,
         red=(
             "nut",
             {
-                "image": "localhost:5000/nut:sha-d0a3fa1b70e8",
+                "image": "ghcr.io/danielh2018/nut:sha-d0a3fa1b70e8",
                 "imagePullPolicy": "Always",
             },
         ),
         green=(
             "nut",
             {
-                "image": "localhost:5000/nut:sha-d0a3fa1b70e8",
+                "image": "ghcr.io/danielh2018/nut:sha-d0a3fa1b70e8",
                 "imagePullPolicy": "IfNotPresent",
             },
         ),
-        more_red=(("nut", {"image": "localhost:5000/nut:sha-d0a3fa1b70e8"}),),
+        more_red=(("nut", {"image": "ghcr.io/danielh2018/nut:sha-d0a3fa1b70e8"}),),
         # 20 built-image containers render across ten roles.
         min_matches=18,
         must_find=frozenset(

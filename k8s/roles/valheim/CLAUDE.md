@@ -58,10 +58,9 @@ longer exists.
   operator runs after a hand rotation. The renderer stamps a restart checksum on the
   Deployment, so a changed value rolls the pod.
 - **Its image build and rollout.** The `images` job builds the mods image and pushes
-  `ghcr.io/danielh2018/valheim:<content tag>`. The defaults name
-  `<k8s_registry_pull_host>/valheim`; the renderer rewrites the `mods` initContainer's ref to
-  the GHCR one with `imagePullPolicy: IfNotPresent`
-  (`scripts/renderer/renderer_lib/images.py:ghcr_refs`). The server image is third-party and
+  `ghcr.io/danielh2018/valheim:<content tag>`. The defaults name it through
+  `k8s_ghcr_pull_host`, and the `mods` initContainer pulls it with `imagePullPolicy:
+  IfNotPresent`. The server image is third-party and
   keeps its own ref. The Kustomization's `wait` holds the rollout.
 
 ## Notable

@@ -16,16 +16,16 @@ the pin is physical and never unwinds (`k8s/roles/nut/templates/deployment.yaml.
 
 - **Flux's render pulls `ghcr.io/danielh2018/nut:<content tag>`**, with `imagePullPolicy:
   IfNotPresent`, and the *Image* line above names that repository. The role's defaults
-  still name the in-cluster registry. The image is built from
+  name it through `k8s_ghcr_pull_host`. The image is built from
   `templates/Dockerfile.j2` (debian:bookworm-slim + nut). Config is **not** baked in, because
   the image is public on GHCR and `upsd.users` carries passwords. It mounts from the
   `nut-config` Secret, and the entrypoint stages it to `/etc/nut`.
-- **Pull path:** daniel-server's containerd asks the in-cluster registry's ghcr.io pull-through
-  mirror on port 5002 first, through the agent-side `registries.yaml` entry, and then ghcr.io
-  itself. Under `IfNotPresent`, a restart on daniel-server uses the image the last rollout
-  pulled. GHCR or the mirror is needed only for a new content tag, or after kubelet's image
-  garbage collection removed the image. A mirror that has already served the tag lets a cold
-  pull succeed during a WAN outage, the case D5 Open question 2 kept the mirror for. The image is
+- **Pull path:** each node's containerd asks zot first, through its `registries.yaml` entry
+  for ghcr.io, and then ghcr.io itself. Under `IfNotPresent`, a restart uses the image the
+  last rollout pulled. GHCR or zot is needed only for a new content tag, or after kubelet's
+  image garbage collection removed the image. zot holds every digest the cluster runs under a
+  `keep-` tag, so a cold pull succeeds during a WAN outage, the case D5 Open question 2 kept
+  a mirror for. The image is
   41.65 MB in four layers. On 2026-10-18 its largest layer (28.2 MB) pulled at 0.36-0.45 MB/s
   from GHCR or through a cold mirror, and in 0.4 s from a warm one. A cold pull of the whole
   image takes about two minutes, well inside Flux's default 600s `timeout`.

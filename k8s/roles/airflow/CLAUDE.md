@@ -9,7 +9,7 @@ the catalogue of what each DAG loads.
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=airflow` gates the rollout
 - **Images:** `ghcr.io/danielh2018/airflow` (`airflow_k8s_image`),
-  `<k8s_ghcr_pull_host>/airflow` (`airflow_k8s_task_image`), `postgres`
+  `ghcr.io/danielh2018/airflow` (`airflow_k8s_task_image`), `postgres`
   (`airflow_k8s_postgres_image`)
 - **Route:** `airflow.<domain>` · `airflow.local.<domain>`, Authelia two_factor
 - **Claim:** `airflow-postgres-data` (daily -> R2)

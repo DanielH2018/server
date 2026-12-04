@@ -8,7 +8,7 @@ variable, from daniel-box sonarr's ClusterIP (pod on daniel-box) answers 200 whi
 The registry survives that because its policy admits BOTH families by hand: daniel-box's cni0
 gateway for a same-node pull, and daniel-server's flannel.1 address for the agent's containerd
 pulling across the overlay. That pairing is correct only while the registry pod sits on
-daniel-box, and nothing tied the two together — `k8s_registry_node` is a nodeSelector in
+daniel-box, and nothing tied the two together — `k8s_zot_node` is a nodeSelector in
 `deployment.yaml.j2` while the grants are two unrelated role defaults. Repointing the pin at
 daniel-server would leave daniel-box's own pulls arriving as `10.42.0.0` and denied, with the
 selftest job the only thing to say so.
@@ -65,7 +65,7 @@ def test_the_two_address_lists_are_indexed_by_the_same_node():
 
 
 def test_the_grants_match_the_pinned_node_is_clean():
-    pinned = DEFAULTS["k8s_registry_node"]
+    pinned = DEFAULTS["k8s_zot_node"]
     assert pinned in PROD_NODES, (
         f"the registry is pinned to {pinned!r}, which is not one of the prod nodes this guard "
         f"knows the addresses of ({PROD_NODES}) — add it to both inventory lists and here"
@@ -91,9 +91,7 @@ def test_the_pair_for_the_other_node_is_flagged():
     like from the passing side.
     """
     other = (
-        PROD_NODES[1]
-        if DEFAULTS["k8s_registry_node"] == PROD_NODES[0]
-        else PROD_NODES[0]
+        PROD_NODES[1] if DEFAULTS["k8s_zot_node"] == PROD_NODES[0] else PROD_NODES[0]
     )
     cni0, flannel = _expected_grants(other)
     committed = (
@@ -102,7 +100,7 @@ def test_the_pair_for_the_other_node_is_flagged():
     )
     assert committed != (cni0, flannel), (
         f"the committed grants {committed} are the pair for a registry pinned to {other}, not to "
-        f"{DEFAULTS['k8s_registry_node']}"
+        f"{DEFAULTS['k8s_zot_node']}"
     )
 
 

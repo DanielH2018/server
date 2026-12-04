@@ -86,10 +86,8 @@ from docs.catalog_lib.catalog_facts import auth_tier, k8s_route
 from docs.catalog_lib.catalog_model import K3S_DEFAULTS, K8S_ROLES
 from lib.cli_help import ArgumentParser
 from lib.estate import REPO_INVENTORY, Estate, Inventory, role_defaults
-from lib.k8s_roles import role_dirs
 from lib.render_guard import entry_tags
 from lib.repo_paths import REPO
-from renderer.renderer_lib.task_inputs import image_builder_sites
 
 SELF = "scripts/docs/gen_role_glance.py"
 HEADING = "## At a glance"
@@ -128,9 +126,8 @@ _JINJA_VAR_RE = re.compile(r"\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}")
 def image_repository(ref: str) -> str:
     """`lscr.io/linuxserver/sonarr:4.0.19@sha256:…` -> `lscr.io/linuxserver/sonarr`.
 
-    A Jinja variable in the ref is kept as `<name>`: `{{ k8s_registry_pull_host }}/n8n:latest`
-    is an in-cluster build, and `<k8s_registry_pull_host>/n8n` says so without pretending to
-    know the host.
+    A Jinja variable in the ref is kept as `<name>`: `{{ k8s_ghcr_pull_host }}/n8n:sha-…`
+    becomes `<k8s_ghcr_pull_host>/n8n`.
     """
     ref = _DIGEST_RE.sub("", ref.strip())
     ref = _JINJA_VAR_RE.sub(lambda m: f"<{m.group(1)}>", ref)
@@ -166,27 +163,15 @@ def image_vars(
     return found
 
 
-def built_image_names(k8s_roles: Path = K8S_ROLES) -> frozenset[str]:
-    """Every image a role in `k8s_roles` builds, by its `image_builder_name`."""
-    return frozenset(
-        str(site.vars["image_builder_name"])
-        for role in role_dirs(k8s_roles)
-        for site in image_builder_sites(role)
-        if "image_builder_name" in site.vars
-    )
-
-
-def pulled_repository(ref: str, *, built: frozenset[str]) -> str:
+def pulled_repository(ref: str) -> str:
     """The repository a render of the role pulls `ref` from.
 
-    `ghcr_refs` moves every tag's built-image refs to GHCR in the render, and leaves the
-    role's defaults on the in-cluster registry (D5.4b). So the defaults name the wrong
-    repository for exactly those refs, and this one swap mirrors the render's. Every other
-    image keeps its own host, as it does in the render.
+    A built image's default names its GHCR host through `k8s_ghcr_pull_host`, which this
+    resolves so the line names the repository rather than the variable.
     """
     repo = image_repository(ref)
     host, _, name = repo.partition("/")
-    if host == "<k8s_registry_pull_host>" and name in built:
+    if host == "<k8s_ghcr_pull_host>":
         return f"{GHCR}/{name}"
     return repo
 
@@ -201,14 +186,12 @@ def glance_lines(
     k3s_defaults: Path = K3S_DEFAULTS,
     claim_classes: dict[str, str | None] | None = None,
     tiers: LonghornTiers | None = None,
-    built: frozenset[str] | None = None,
 ) -> list[str]:
     """The block's bullet lines for one deployed k8s role, unwrapped.
 
     `claim_classes` is `claim_index(k8s_roles)` and `tiers` the Longhorn tier lists, both
     built once by the caller that renders every role; built here for a single-role call,
-    whose tier lists derive the R2 set from the repo's service list. `built` is
-    `built_image_names(k8s_roles)`, built here when the caller passes none.
+    whose tier lists derive the R2 set from the repo's service list.
     """
     name = entry["name"]
     defaults = role_defaults(role_dir)
@@ -218,11 +201,7 @@ def glance_lines(
     images = image_vars(name, defaults, group_vars)
     if images:
         label = "Image" if len(images) == 1 else "Images"
-        if built is None:
-            built = built_image_names(k8s_roles)
-        pins = ", ".join(
-            f"`{pulled_repository(ref, built=built)}` (`{var}`)" for var, ref in images
-        )
+        pins = ", ".join(f"`{pulled_repository(ref)}` (`{var}`)" for var, ref in images)
         lines.append(f"- **{label}:** {pins}")
 
     route = k8s_route(entry, k8s_roles, inventory)
@@ -345,7 +324,6 @@ def stale_k8s_docs(
     claim_classes = claim_index(k8s_roles)
     entries = estate.k8s_entries()
     tiers = load_longhorn_tier_lists(k3s_defaults, group_vars, list(entries.values()))
-    built = built_image_names(k8s_roles)
     stale: list[str] = []
     for entry in entries.values():
         name = entry["name"]
@@ -360,7 +338,6 @@ def stale_k8s_docs(
                 k3s_defaults=k3s_defaults,
                 claim_classes=claim_classes,
                 tiers=tiers,
-                built=built,
             )
         )
         if _refresh(role_dir / "CLAUDE.md", block, write=write):
