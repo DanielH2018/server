@@ -14,7 +14,7 @@ before. Flux posts no timestamp that `verify` reads, so the poll that first read
 stands in for the time it was posted, which it trails by at most one poll.
 
 DECIDED: the grace is a fixed 15 minutes, not `verify`'s timeout. That timeout runs to hours
-(`chained_timeout.VERIFY_CAP_S`), and a real `flux` failure would hold that long. 15 minutes
+(`promotion_window.VERIFY_CAP_S`), and a real `flux` failure would hold that long. 15 minutes
 is the controller's rollout plus one 10-minute reconcile interval for the soak to re-run.
 The names are fixed too. Notification-controller's status description carries only the event
 reason, so `verify` cannot tell the replaced pod's "health check failed" from a real one, and

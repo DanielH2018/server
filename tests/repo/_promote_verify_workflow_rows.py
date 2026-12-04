@@ -11,7 +11,7 @@ The three limits move together. `verify`'s `timeout-minutes` holds the capped de
 leaves no verdict, and `settle` writes `<T> unverified`, a hold only an operator clears.
 """
 
-from deploy_tools import chained_timeout
+from deploy_tools import promotion_window
 from _promote_workflow import job, promote_row, step_by
 from _row_table import Census
 from _workflow_rows import PROMOTE, condition, judge, mutants, steps
@@ -131,7 +131,7 @@ def _webhook_token_problems(wf: dict) -> list[str]:
 def _verify_cap_problems(wf: dict) -> list[str]:
     if (
         _minutes(wf, "verify") * 60
-        <= chained_timeout.VERIFY_CAP_S + verify_promotion.POLL_S
+        <= promotion_window.VERIFY_CAP_S + verify_promotion.POLL_S
     ):
         return [
             "verify: its timeout-minutes cannot hold the capped derived timeout, so the "

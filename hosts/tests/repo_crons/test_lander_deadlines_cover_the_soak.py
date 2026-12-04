@@ -42,7 +42,7 @@ import pytest
 from _setup_render import render_component_text
 from deploy_tools.bundle_census import published_tags
 from deploy_tools.land_lib import handoff, options, promotion
-from deploy_tools.chained_timeout import VERIFY_CAP_S
+from deploy_tools.promotion_window import VERIFY_CAP_S
 from deploy_tools.land_lib.landing import Landing
 from deploy_tools.promote_lib import reboot_window, wait
 from lib import yaml_fast
