@@ -766,7 +766,9 @@ server batch runs as `ubuntu` on `worktree-fanout-<batch>`.
   the same line gets no more legs: the sweep logs one line naming `place abandon`, and `place
   runs` lists the batch as `sweep-stopped`. A changed `kept:` line, an open PR on the branch or
   a merged PR newer than the one recorded at the stop restarts the count. A unit still active
-  or a process still in the tree clears it, since either ends without anyone acting.
+  or a process still in the tree clears it, since either ends without anyone acting. A stopped
+  batch whose tree is gone and whose issues are all closed is recorded as removed, its branch
+  left as it is (`scripts/dev/fanout_lib/gone_trees.py:retire_gone_trees`).
 - **Coordinator check (#9533):** each pass ends with
   `scripts/dev/fanout_lib/coordinators.py:report`. It lists the worktrees locked for a
   coordinator project, and for each one no live process holds, the batches that read `parked`
