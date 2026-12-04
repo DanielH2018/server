@@ -12,6 +12,7 @@ import collections
 import functools
 
 from diagnostics.probe_lib import health, health_kubectl, health_render
+from diagnostics.probe_lib.health_rollout import Workload
 from lib.k8s_roles import SKIP_ROLES, is_manifest_template
 from lib.render_context import render_context
 from lib.repo_paths import K8S_ROLES
@@ -180,7 +181,7 @@ def _workload(name, selector, template=None):
 
 def test_pod_selector_matches_a_workloads_own_labels():
     assert (
-        health_kubectl.pod_selector(_workload("grafana", {"app": "grafana"}))
+        Workload.from_item(_workload("grafana", {"app": "grafana"})).pod_selector
         == "app=grafana"
     )
 
@@ -191,7 +192,7 @@ def test_pod_selector_is_flagged_when_it_would_differ_from_the_name():
     pihole-2's Deployment selects `app: pihole`. `app=pihole-2` matches no pods at all, and
     `app=pihole` matches BOTH piholes'.
     """
-    selector = health_kubectl.pod_selector(_workload("pihole-2", {"app": "pihole"}))
+    selector = Workload.from_item(_workload("pihole-2", {"app": "pihole"})).pod_selector
     assert selector == "app=pihole"
     assert selector != "app=pihole-2"
 
@@ -204,12 +205,12 @@ def test_pod_selector_separates_two_instances_sharing_one_selector():
     reading the template is what makes each instance's query match only its own pods.
     """
     shared = {"app": "pihole"}
-    one = health_kubectl.pod_selector(
+    one = Workload.from_item(
         _workload("pihole", shared, {"app": "pihole", "instance": "pihole"})
-    )
-    two = health_kubectl.pod_selector(
+    ).pod_selector
+    two = Workload.from_item(
         _workload("pihole-2", shared, {"app": "pihole", "instance": "pihole-2"})
-    )
+    ).pod_selector
     assert one == "app=pihole,instance=pihole"
     assert two == "app=pihole,instance=pihole-2"
     assert one != two
@@ -228,7 +229,7 @@ def test_pod_selector_is_flagged_when_it_reads_only_the_shared_selector():
         {"app": "pihole", "instance": "pihole-2"},
     ]
     selectors = {
-        health_kubectl.pod_selector(_workload("pihole", shared, template))
+        Workload.from_item(_workload("pihole", shared, template)).pod_selector
         for template in templates
     }
     assert len(selectors) == 2
@@ -241,9 +242,9 @@ def test_pod_selector_is_never_wider_than_the_workloads_own_selector():
     template = {"app": "pihole", "instance": "pihole-2", "netpol-baseline": "enforced"}
     built = dict(
         pair.split("=", 1)
-        for pair in health_kubectl.pod_selector(
+        for pair in Workload.from_item(
             _workload("pihole-2", selector, template)
-        ).split(",")
+        ).pod_selector.split(",")
     )
     assert selector.items() <= built.items()
 
@@ -251,7 +252,7 @@ def test_pod_selector_is_never_wider_than_the_workloads_own_selector():
 def test_pod_selector_falls_back_rather_than_matching_every_pod():
     """A workload with no selector is rejected by the k8s API, so this is unreachable — but an
     empty `-l` would query the whole namespace, which is worse than the old guess."""
-    assert health_kubectl.pod_selector({}) == ""
+    assert Workload.from_item({}).pod_selector == ""
     assert "app=pihole-2" in health_kubectl.k8s_pods_args("pihole-2", "homelab", "")
 
 
@@ -302,7 +303,7 @@ def test_every_rendered_workload_yields_a_usable_pod_selector():
     assert len(workloads) > 50, len(workloads)
     for role, doc in workloads:
         name = (doc.get("metadata") or {}).get("name")
-        assert health_kubectl.pod_selector(doc), (
+        assert Workload.from_item(doc).pod_selector, (
             f"{role}/{name} declares no matchLabels"
         )
 
@@ -317,7 +318,7 @@ def test_no_two_rendered_workloads_share_a_pod_selector():
     by_selector = collections.defaultdict(list)
     for role, doc in _rendered_workloads():
         name = (doc.get("metadata") or {}).get("name")
-        by_selector[health_kubectl.pod_selector(doc)].append(f"{role}/{name}")
+        by_selector[Workload.from_item(doc).pod_selector].append(f"{role}/{name}")
     shared = {sel: names for sel, names in by_selector.items() if len(names) > 1}
     assert not shared, shared
 
@@ -332,7 +333,7 @@ def test_a_workload_selecting_labels_other_than_its_own_name_still_exists():
     divergent = {
         (role, (doc.get("metadata") or {}).get("name"))
         for role, doc in _rendered_workloads()
-        if health_kubectl.pod_selector(doc)
+        if Workload.from_item(doc).pod_selector
         != f"app={(doc.get('metadata') or {}).get('name')}"
     }
     assert ("pihole", "pihole-2") in divergent, divergent
