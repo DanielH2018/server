@@ -248,11 +248,12 @@ either host a PR the pipeline lands stays a draft until its landing. A daniel-se
 server lander's rule holds for a person also stays a draft with no CI, and that person's
 `land.sh` marks it ready at its turn. Any other PR the pipeline does not land is
 marked ready after the review and its fix round, so CI runs once, on the reviewed head.
-A fresh reviewer then reads only the issue text and the diff, and a finding it raises resumes
-the agent for one fix round. A finding that survives the fix round holds the PR: the batch
-ends `needs input:`, naming the finding, and nothing lands it.
+A fresh reviewer then reads only the issue text and the diff. A finding above the fix
+threshold resumes the agent for one fix round, and a finding above the stricter hold
+threshold that survives the round holds the PR: the batch ends `needs input:`, naming the
+finding, and nothing lands it. A finding below both thresholds lands with the PR.
 `docs/claude/sessions/issue-claiming-and-fanout.md` (*The review pipeline's thresholds and
-labels*) has the severity and confidence thresholds. Otherwise the
+labels*) has the severity and confidence each threshold needs. Otherwise the
 pipeline lands the draft with `land.sh` itself
 (`scripts/dev/fanout_lib/review/review_ci.py:land_draft`), from a fresh detached checkout of `origin/master` rather than the batch worktree, whose landing code a master change since launch would make stale.
 On daniel-server it does so only when the PR passes the server lander's PR rule
