@@ -331,11 +331,15 @@ lists a change and one quiet line while it lists none.
 The stylesheet opens every label, value, button and table cell with a capital, so a word its
 source sends in lower case, such as a verdict or a stage, needs no change there. A host's
 name and a cell that opens with code keep their own case. A first letter cannot carry the
-rest, so the script's `word` renders a value the daemon sends: `ci` as a whole word reads
-`CI`, and a batch phase, the state of a *Changes* row with no verdict, opens each hyphenated
-part with a capital, so `ci-fix` reads `CI-Fix`. A verdict keeps its form past the first
-letter, `Deploy-failed`, apart from its initialism, `CI-red`
+rest, so the script's `word` renders a value the daemon sends: `ci` and `pr` as whole words
+read `CI` and `PR`, and a batch phase, the state of a *Changes* row with no verdict, opens each
+hyphenated part with a capital, so `ci-fix` reads `CI-Fix`. A verdict keeps its form past the
+first letter, `Deploy-failed`, apart from its initialisms, `PR-CI-red`, in *Changes*, *Needs
+attention* and *Recently finished landings*
 (`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_a_batch_phase_reads_ci_as_capitals_and_a_verdict_keeps_its_form_is_clean`).
+`word` holds initialisms only, never a list of state names. A verdict pill is one token and
+stays on one line, so a narrow cell widens rather than break it at a hyphen
+(`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_a_verdict_pill_keeps_its_hyphenated_text_on_one_line_is_clean`).
 A status strip under the title states the page in one line and stays in view while the page
 scrolls: the count of landings in flight, the count of changes that need someone, the deploy
 hold, master CI, and the age of the queue read. The age reads `stale, read 75s ago` once
@@ -361,7 +365,12 @@ row, and sit together above the table at its right, the side of the fold column.
 outside the table because a narrow screen hides the table's header. `hide the gauges` and
 `hide the pipeline` sit together under the pipeline view. Each pair is a group of the page's
 quiet `plain` pill buttons, labelled `rows` and `view`, and wraps inside the panel
-(`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_the_view_and_row_controls_are_pill_buttons_in_two_groups_is_clean`). The page keeps what is minimized in
+(`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_the_view_and_row_controls_are_pill_buttons_in_two_groups_is_clean`).
+*Changes* carries the same `rows` pair above its table, for the rows it shows. Every other
+text control is a `plain` pill too: `show all N` in *Recently finished landings*, the count
+line's `show` and `clear filters and sort` in *Changes*, and the console's `close`. The page
+has no bare-text button
+(`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_every_text_control_is_a_pill_button_and_changes_rows_fold_both_ways_is_clean`). The page keeps what is minimized in
 `localStorage` under `deploy-ui:folded`, per viewer, and forgets a row once its landing leaves
 the queue, and a *Changes* row once its change leaves the table. A queue row and its pipeline
 card share one key, so minimizing one minimizes the other. A minimized section is still polled, so the status strip stays current

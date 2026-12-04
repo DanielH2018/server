@@ -217,6 +217,59 @@ def test_a_batch_phase_reads_ci_as_capitals_and_a_verdict_keeps_its_form_is_clea
     assert verdict.endswith(">deploy-failed</span>")
     assert ci_verdict.endswith(">CI-red</span>")
     assert waits == "its CI-fix session"
+    pr_verdict, pr_batch, finished = page_eval(
+        "[stateWord({label: 'pr-ci-red', tone: 'bad'}),"
+        " stateWord({label: 'no-pr', tone: ''}),"
+        " landings({landings: [{name: 'l.log', pr: '7', mtime: 0,"
+        " verdict: {verdict: 'pr-ci-red', tone: 'bad'}}]})]"
+    )
+    assert pr_verdict.endswith(">PR-CI-red</span>")
+    assert pr_batch == "<b>no-PR</b>"
+    assert '<span class="chip tone-bad">PR-CI-red</span>' in finished
+
+
+def test_a_verdict_pill_keeps_its_hyphenated_text_on_one_line_is_clean():
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    chip = re.search(r"^\.chip\{([^}]*)\}", PAGE.read_text(), re.M)
+    assert chip and "white-space:nowrap" in chip.group(1)
+
+
+def test_every_text_control_is_a_pill_button_and_changes_rows_fold_both_ways_is_clean():
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    page = PAGE.read_text()
+    assert 'class="link"' not in page and "button.link" not in page
+    assert '<button class="plain" onclick="closeConsole()">close</button>' in page
+    done = [
+        {"name": f"l{n}.log", "pr": str(n), "mtime": 0, "verdict": None}
+        for n in range(6)
+    ]
+    finished = page_eval(f"landings({json.dumps({'landings': done})})")
+    assert (
+        '<button class="plain" onclick="setFin({all:true})">show all 6</button>'
+        in finished
+    )
+    rows = [
+        _change("5", "ended", 60) | {"key": "pr:5", "finished": True},
+        _change("7", "review", 9) | {"key": "pr:7"},
+    ]
+    body = json.dumps({"changes": rows, "stages": STAGES})
+    plain, filtered, shut, reopened = page_eval(
+        f"[changes({body}), (setChg({{text: '7'}}), changes({body})),"
+        f" (setFolds(chgShown, true), changes({body})),"
+        f" (setFolds(chgShown, false), changes({body}))]"
+    )
+    assert (
+        '<button class="plain" onclick="setChg({finished:true})">show</button>' in plain
+    )
+    assert '<button class="plain" onclick="clearChg()">' in filtered
+    group = plain.split('<div class="tabs end"><span class="mute">rows</span>')[1]
+    group = group.split("</div>")[0]
+    assert group == (
+        '<button class="plain" onclick="setFolds(chgShown,false)">expand all</button>'
+        '<button class="plain" onclick="setFolds(chgShown,true)">minimize all</button>'
+    )
+    assert plain.index("minimize all") < plain.index("<table>")
+    assert '<tr class="mini">' in shut and '<tr class="mini">' not in reopened
 
 
 def test_the_view_and_row_controls_are_pill_buttons_in_two_groups_is_clean():
