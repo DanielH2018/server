@@ -376,6 +376,35 @@ systemctl show -p MemorySwapMax k3s.service
 cat /sys/fs/cgroup/system.slice/k3s.service/memory.swap.max
 ```
 
+### Fan-out placement holds the floor on daniel-box
+
+The operator ruled on 2026-12-04 (option 2 of
+[#11411](https://github.com/DanielH2018/server/issues/11411)) that fan-out placement holds
+the 8 GiB `MemAvailable` floor on daniel-box. The fleet cap and `k3s.service`'s
+`MemoryLow` stay as they are.
+
+- **The cgroup caps did not see the load of 2026-12-03.** Between 23:25 and 23:36 UTC,
+  six batches per host and `pyright` processes of 2-2.6 GiB each ran. The fleet held
+  13-15 GiB of anon, under its 20 GiB cap. Host `MemAvailable` fell to 1.4-2.5 GiB, etcd
+  stalled, and k3s exited five times.
+- **`scripts/dev/fanout_lib/placement.py:headroom` reads `MemAvailable` on daniel-box.**
+  It admits a batch only if at least 8 GiB would remain after the batch's 2 GiB
+  reservation. Each batch placed in the same run spends another reservation against the
+  floor. `MEMAVAILABLE_FLOOR_BYTES` carries the `DECIDED` marker.
+- **The read is the placement read's seventh line.** It rides the same ssh connection as
+  the cgroup reads, once per placement decision. An unreadable `MemAvailable` refuses
+  daniel-box.
+- **daniel-server keeps the cgroup rule alone.** It runs no control plane, and its
+  `MemAvailable` stayed at or above 20.7 GiB on 2026-11-20.
+
+A lower fleet cap would have stalled interactive sessions, and `MemoryMin` risks a global
+OOM, so the operator chose neither. The Verify-by of #11411 is that a fan-out load like
+2026-12-03's leaves `NRestarts` on `k3s.service` unchanged:
+
+```bash
+systemctl show -p NRestarts k3s.service
+```
+
 ## The fleet's CPU weight
 
 The same drop-in sets `CPUWeight=` from `claude_code_fleet_cpu_weight`. At the root cgroup,
