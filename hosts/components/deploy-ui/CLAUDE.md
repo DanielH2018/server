@@ -234,15 +234,16 @@ title and the master CI read below.
   card, and the card of the `next` holder names the landing whose run it is stacked behind. A
   state no stage names gets a lane of its own, by its raw name
   (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_the_pipeline_shows_each_landing_in_its_stage_with_the_pair_overlapping_is_clean`).
-  A lane names the states that hold no landing on one line, `empty: …`, so it is as tall
-  as its cards.
+  A lane draws only its occupied states, so a lane with no landing is its heading alone. A
+  failed read draws no lane at all, only its `unavailable` line.
   `/api/inflight` carries the PR of each landing that ended within `ENDED_SHOWN_S` as
   `ended_prs`
   (`hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_the_inflight_read_names_the_pr_of_each_landing_that_ended_in_the_last_hour_is_clean`).
   The page reads it only to keep an ended landing's fold key while its PR is in it.
-- **The CI jobs queued or running** show as a gauge of `queue_machine.JOB_CAP`, labelled so
-  because a count past the cap is jobs waiting in GitHub's queue, and the daemon makes
-  no GitHub call for them. A landing that asks for the `next` grant counts the jobs
+- **The CI jobs queued or running** show as a gauge of `queue_machine.JOB_CAP`, labelled
+  `CI`. Its `title` says the count is jobs queued or running against the cap, because a count
+  past the cap is jobs waiting in GitHub's queue, and the daemon makes no GitHub call for them
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_the_pipeline_gauges_the_ci_jobs_in_flight_against_the_cap_is_clean`). A landing that asks for the `next` grant counts the jobs
   (`scripts/deploy_tools/land_lib/next_grant.py:jobs_in_flight`) and writes the count beside
   the line as `jobs.<uid>`. The file's mtime is when the count was read
   (`scripts/deploy_tools/tests/land_merge/test_land_batch_ahead.py::test_the_jobs_in_flight_are_written_beside_the_line_for_the_deploy_ui`).
@@ -354,9 +355,16 @@ A queue row's last button folds the row, and the line above the table holds `exp
 screen hides the table's header. The page keeps what is minimized in
 `localStorage` under `deploy-ui:folded`, per viewer, and forgets a row once its landing leaves
 the queue, and a *Changes* row once its change leaves the table. A queue row and its pipeline
-card share one key, so minimizing one minimizes the other. A minimized section is still polled, so the status strip stays current. The one
-exception is *Recently finished landings*, which is read when it is opened
+card share one key, so minimizing one minimizes the other. A minimized section is still polled, so the status strip stays current
 (`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_a_landing_is_open_until_minimized_and_the_pipeline_until_hidden_is_clean`).
+*Recently finished landings* starts minimized, and every other section starts open. The
+store lists minimized keys, so it cannot tell an untouched section from an opened one on its
+own: the page writes `shown:sec-finished` while a viewer has the section open, and reads it
+folded when neither that marker nor `sec-finished` is stored
+(`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_finished_landings_start_minimized_until_the_viewer_opens_them_is_clean`).
+Its heading counts the finished landings its rows hold, `5 ended`, and reads `not read` when
+the read fails
+(`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_the_finished_heading_counts_the_landings_its_rows_hold_is_clean`).
 Until 2026-12 a landing started minimized, and the page stored `open:pr:<n>` for each landing the
 viewer expanded. That shape cannot tell a viewer's minimize from the default, so the page drops
 every `open:` key when it reads the store, and each such landing comes up open

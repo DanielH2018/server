@@ -121,7 +121,7 @@ button{padding:6px 14px}.gauges{grid-template-columns:repeat(2,1fr)}#status{top:
 <section id="sec-queue" class="panel"><h2><button class="head" aria-expanded="true" onclick="toggleFold('sec-queue')">Landing queue</button></h2><div id="inflight"></div></section>
 <section id="viewer" class="panel log" hidden><h2>Landing log <span class="mute" style="font-size:12px;font-weight:400">[ and ] switch</span></h2><div id="vtabs" class="tabs"></div><div id="vhead" class="vhead"></div><div id="vsteps" class="steps"></div>
 <div id="logbody"></div><div id="vverdict"></div><div id="vbar" class="bar"></div></section>
-<section id="sec-finished" class="panel finished"><h2><button class="head" aria-expanded="true" onclick="toggleFold('sec-finished')">Recently finished landings</button></h2><div id="landings"></div></section>
+<section id="sec-finished" class="panel finished"><h2><button class="head" aria-expanded="true" onclick="toggleFold('sec-finished')">Recently finished landings <span id="finCount" class="mute"></span></button></h2><div id="landings"></div></section>
 <section id="sec-changes" class="panel changes"><h2><button class="head" aria-expanded="true" onclick="toggleFold('sec-changes')">Changes</button></h2><input id="chgText" class="filter" placeholder="filter by PR, title or batch" oninput="setChg({text:this.value})"><div id="changes"></div></section>
 <section id="sec-games" class="panel games"><h2><button class="head" aria-expanded="true" onclick="toggleFold('sec-games')">Game servers</button></h2><div id="games"></div></section>
 <section id="console" class="panel games" hidden><h2>Console <button class="link" onclick="closeConsole()">close</button></h2><div id="conbody"></div></section>
@@ -165,7 +165,7 @@ function gauges(t,holder,g){const lock=(name,held,pr)=>`<div class="gauge${held?
   return `<div class="gauges">${lock('landing turn',t.turn_held,holder&&holder.pr)}${lock('next grant',t.next.held,t.next.pr)}${lock('serial lock',t.serial.held,t.serial.pr)}<div class="gauge${t.slots.used?' on':''}"><span class="mute">slots</span>${capped(t.slots.used,t.slots.of,'in use')}${capMeter(t.slots.used,t.slots.of)}</div>${jobsGauge(t.jobs)}${gateGauges(g)}</div>`;}
 // The CI jobs a landing asking for the next grant last counted; it writes no count while none asks,
 // so a stale count is no alarm: it reads muted, with its age and no bar.
-const jobsGauge=j=>`<div class="gauge${j&&!j.stale&&j.running?' on':''}"><span class="mute">CI, queued or running</span>${!j?'<b>not counted</b>':j.stale?`<b class="mute">${j.running}/${j.of} jobs</b><span class="mute">read ${ago(j.read_at)}</span>`:capped(j.running,j.of,'jobs')+capMeter(j.running,j.of)}</div>`;
+const jobsGauge=j=>`<div class="gauge${j&&!j.stale&&j.running?' on':''}" title="CI jobs queued or running${j?`, against the cap of ${j.of}`:''}"><span class="mute">CI</span>${!j?'<b>not counted</b>':j.stale?`<b class="mute">${j.running}/${j.of} jobs</b><span class="mute">read ${ago(j.read_at)}</span>`:capped(j.running,j.of,'jobs')+capMeter(j.running,j.of)}</div>`;
 // One lane per live stage the daemon sends, one row per state, a card per landing in that state.
 // The holder's batch members show inside its card's group; a state no stage names gets a lane.
 let lastInflight=null;
@@ -180,9 +180,7 @@ function pipeline(b){if(!b.turn)return '';const live=b.landings,t=b.turn,holder=
   const group=l=>holder&&l.pr===holder.pr&&t.batch?`<div class="batch"><span class="mute">batch ${t.batch.prs.map(prLink).join(' ')}</span>${card(l)}${live.filter(inBatch).map(card).join('')}</div>`:card(l);
   const row=s=>{const c=live.filter(l=>l.state===s.state&&!inBatch(l)).map(group).join('');
     return c?`<div class="st busy">${esc(s.label)}</div>${c}`:'';};
-  // The states that hold no landing read as one line, so a lane is as tall as its cards.
-  const lane=n=>{const empty=n.states.filter(s=>!row(s)).map(s=>esc(s.label));
-    return `<div class="lane"><h3>${esc(n.name)}</h3>${n.states.map(row).join('')}${empty.length?`<div class="st">empty: ${empty.join(' · ')}</div>`:''}</div>`;};
+  const lane=n=>`<div class="lane"><h3>${esc(n.name)}</h3>${n.states.map(row).join('')}</div>`;
   const shut=folded.has('pipeline');
   const noGauges=folded.has('gauges');
   return (noGauges?'':gauges(t,holder,b.gates))+(shut?'':'<div class="pipe">'+lanes.map(lane).join('')+'</div>')+`<p><button class="link" onclick="toggleFold('gauges')">${noGauges?'show':'hide'} the gauges</button><button class="link" onclick="toggleFold('pipeline')">${shut?'show':'hide'} the pipeline</button></p>`;}
@@ -218,7 +216,9 @@ let fin={all:false},lastLandings=null;
 try{Object.assign(fin,JSON.parse(localStorage.getItem(FIN_KEY)||'{}'));}catch(e){}
 function setFin(change){Object.assign(fin,change);try{localStorage.setItem(FIN_KEY,JSON.stringify(fin));}catch(e){}renderFin();}
 function renderFin(){const el=document.getElementById('landings');if(lastLandings)el.innerHTML=landings(lastLandings);else panel('landings','/api/landings',landings);}
-function landings(b){lastLandings=b;const done=b.landings.filter(l=>!running.has(l.name));
+let finRead=false;
+function landings(b){lastLandings=b;finRead=true;const done=b.landings.filter(l=>!running.has(l.name));
+  document.getElementById('finCount').innerHTML=`${done.length} ended`;
   if(!done.length)return '<p class="mute">no landing ended in the last day</p>';
   const shown=fin.all?done:done.slice(0,FIN_SHOWN);
   const more=done.length>FIN_SHOWN?`<tr><td colspan="4"><button class="link" onclick="setFin({all:${!fin.all}})">${fin.all?'show the latest '+FIN_SHOWN:'show all '+done.length}</button></td></tr>`:'';
@@ -234,19 +234,22 @@ const strings=v=>Array.isArray(v)?v.filter(x=>typeof x==='string'):[];
 // (its queue row and its card) as pr:<n>, the gauges and the pipeline's lanes by name.
 // A per-browser preference, guarded like FIN_KEY's. An open:pr:<n> key cannot tell a minimized
 // landing from an untouched one, so it is dropped.
-const FOLD_KEY='deploy-ui:folded';
-function readFolds(raw){let v=[];try{v=JSON.parse(raw||'[]');}catch(e){}return new Set(strings(v).filter(k=>!k.startsWith('open:')));}
-let folded=new Set();
+// A section in FOLDED_FIRST starts minimized. The store marks one the viewer opened as
+// shown:<id>, so an untouched section and an opened one read apart. The marker lives only in
+// the store: in memory, `folded` holds every section that is minimized.
+const FOLD_KEY='deploy-ui:folded',FOLDED_FIRST=['sec-finished'];
+function readFolds(raw){let v=[];try{v=JSON.parse(raw||'[]');}catch(e){}const keys=strings(v).filter(k=>!k.startsWith('open:'));
+  return new Set([...keys.filter(k=>!k.startsWith('shown:')),...FOLDED_FIRST.filter(k=>!keys.includes('shown:'+k))]);}
+const storedFolds=()=>[...folded,...FOLDED_FIRST.filter(k=>!folded.has(k)).map(k=>'shown:'+k)];
+let folded=readFolds(null);
 try{folded=readFolds(localStorage.getItem(FOLD_KEY));}catch(e){}
-const saveFolds=()=>{try{localStorage.setItem(FOLD_KEY,JSON.stringify([...folded]));}catch(e){}};
+const saveFolds=()=>{try{localStorage.setItem(FOLD_KEY,JSON.stringify(storedFolds()));}catch(e){}};
 const isSection=k=>k==='attention'||k.startsWith('sec-');
 function showSection(k){const s=document.getElementById(k);if(!s)return;folded.has(k)?s.setAttribute('data-folded',''):s.removeAttribute('data-folded');
   s.querySelector('h2>button.head')?.setAttribute('aria-expanded',String(!folded.has(k)));}
-// A finished-landings section that is minimized is not polled, so opening it reads at once.
 function setFolds(keys,on){keys.forEach(k=>on?folded.add(k):folded.delete(k));saveFolds();keys.filter(isSection).forEach(showSection);
   if(keys.some(k=>!isSection(k))){if(lastInflight)document.getElementById('inflight').innerHTML=inflight(lastInflight);
-    if(lastChanges)document.getElementById('changes').innerHTML=changes(lastChanges);}
-  if(!on&&keys.includes('sec-finished'))refresh();}
+    if(lastChanges)document.getElementById('changes').innerHTML=changes(lastChanges);}}
 const toggleFold=k=>setFolds([k],!folded.has(k));
 const foldBtn=k=>`<button class="plain fold" data-k="${esc(k)}" title="${folded.has(k)?'expand':'minimize'}" onclick="toggleFold(this.dataset.k)">${folded.has(k)?'+':'&minus;'}</button>`;
 // A time in a state turns yellow past the length the daemon measured as usual for it, and red
@@ -392,7 +395,7 @@ function statusLine(b,c,age){if(!b||age==null)return '<span class="mute">reading
 let readAt=null,statusShown='';
 function renderStatus(){const h=statusLine(lastInflight,chgOk?lastChanges:null,readAt==null?null:Date.now()/1000-readAt);
   if(h!==statusShown){statusShown=h;document.getElementById('status').innerHTML=h;}}
-function refresh(){panel('games','/api/games',gameServers);pollConsole();panel('inflight','/api/inflight',b=>{readAt=Date.now()/1000;return inflight(b);}).then(()=>{if(!folded.has('sec-finished'))panel('landings','/api/landings',landings);});chgRead=false;panel('changes','/api/changes',changes).then(()=>{if(!chgRead){chgOk=false;document.getElementById('attention').innerHTML='<p class="unavail">what needs attention is unknown: the Changes read failed</p>';}});}
+function refresh(){panel('games','/api/games',gameServers);pollConsole();panel('inflight','/api/inflight',b=>{readAt=Date.now()/1000;return inflight(b);}).then(()=>{finRead=false;return panel('landings','/api/landings',landings);}).then(()=>{if(!finRead)document.getElementById('finCount').innerHTML='<span class="unavail">not read</span>';});chgRead=false;panel('changes','/api/changes',changes).then(()=>{if(!chgRead){chgOk=false;document.getElementById('attention').innerHTML='<p class="unavail">what needs attention is unknown: the Changes read failed</p>';}});}
 [...folded].filter(isSection).forEach(showSection);
 function fromHash(){const m=location.hash.match(/^#log\/(.+)$/);if(m&&decodeURIComponent(m[1])!==view.name)openLog(decodeURIComponent(m[1]));}
 window.addEventListener('hashchange',fromHash);fromHash();
