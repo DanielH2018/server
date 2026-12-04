@@ -267,7 +267,7 @@ uses the day's numbers.
 - **PR CI.** Batching shares a run among up to 6 PRs, 4 before 2026-11-27. The run's 281 s
   median is not the bottleneck. GitHub's 20-job cap was not binding either: see *Runner use
   and queue order* below. The operator ruled out a paid plan on 2026-11-20.
-  [ADR-0032](../../adr/0032-cis-heavy-jobs-may-run-on-runner-pods.md) allows runner pods for CI's
+  [ADR-0032](../adr/0032-cis-heavy-jobs-may-run-on-runner-pods.md) allows runner pods for CI's
   two heavy jobs, and none is built.
 
 ## Runner use and queue order
@@ -302,7 +302,7 @@ That is 1 to 2 minutes of turn per batch, too little to build for.
 **The turn had no ordering on 2026-11-27.** Each waiting landing polled a non-blocking lock
 every 30 s (`turn._wait`), so the first poll after a release took the turn. The holder stacked
 drafts in PR-number order (`sorted(os.listdir)` in `line.py`), not in arrival order. Slice 3
-of [the landing architecture](landing-architecture.md) replaced both with tickets. Three landings ran
+of [the landing architecture](../deploy/landing/landing-architecture.md) replaced both with tickets. Three landings ran
 out the 5520 s merge budget while later arrivals took the turn or were stacked. Not every one
 of those waits comes from the ordering: #10482 is serial, so no batch can carry it, and #10449's
 wait includes a serial wait. A proposed architecture, on branch `claude/landing-architecture`,
@@ -311,7 +311,7 @@ models the queue so the effect of the ordering is measured before a change is bu
 ## A run's jobs in flight
 
 Six full `ci.yml` runs of 2026-11-28 were read job by job, at the request that slice 7 of
-[the landing architecture](landing-architecture.md) keep a second run under GitHub's cap of
+[the landing architecture](../deploy/landing/landing-architecture.md) keep a second run under GitHub's cap of
 20 concurrent jobs. A job counts from its creation to its end, queued or running.
 
 - Three runs with no host change, 46198967388, 46189269477 and 46183978263, have 12 jobs.
@@ -356,7 +356,7 @@ have caught most of the reds, and neither spends a runner slot or changes D9:
    on #10521 proposes. CI's own selection held each failing test, so a host run of the same
    selection holds all seven. Its false-red rate is unmeasured, so the first build only logs
    its verdict beside the hosted one, and at most about 2 such runs go at once
-   ([ADR-0032](../../adr/0032-cis-heavy-jobs-may-run-on-runner-pods.md)).
+   ([ADR-0032](../adr/0032-cis-heavy-jobs-may-run-on-runner-pods.md)).
 
 ### The day's red landings, by cause
 
