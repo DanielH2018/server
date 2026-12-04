@@ -27,25 +27,27 @@ import sys
 from lib.cli_help import ArgumentParser
 from lib.exit_codes import USAGE_ERROR
 
-COMMANDS = {
-    "place": "dev.fanout_lib.place",
-    "probe": "dev.fanout_lib.wait_probe",
-    "headroom": "dev.fanout_lib.headroom_probe",
-    "review": "dev.fanout_lib.review_unit",
-    "stats": "dev.fanout_lib.review_stats",
-    "land-server": "dev.fanout_lib.autoland",
-    "board": "dev.fanout_lib.batch_board",
-}
+LIB = "dev.fanout_lib"
 
-_HELP = {
-    "place": "place, claim, watch, stop and clean fan-out batches",
-    "probe": "the `fanout` source for cc-wait",
-    "headroom": "the `fanout-headroom` source for cc-wait",
-    "review": "run one `launch --review` batch: implement, review, fix, land",
-    "stats": "sum the fan-out review records",
-    "land-server": "land the safe PRs of finished daniel-server batches",
-    "board": "each standing batch's state and phase as JSON, for deploy-ui",
-}
+COMMANDS = (
+    ("place", "place", "place, claim, watch, stop and clean fan-out batches"),
+    ("probe", "wait_probe", "the `fanout` source for cc-wait"),
+    ("headroom", "headroom_probe", "the `fanout-headroom` source for cc-wait"),
+    (
+        "review",
+        "review_unit",
+        "run one `launch --review` batch: implement, review, fix, land",
+    ),
+    ("stats", "review_stats", "sum the fan-out review records"),
+    ("land-server", "autoland", "land the safe PRs of finished daniel-server batches"),
+    (
+        "board",
+        "batch_board",
+        "each standing batch's state and phase as JSON, for deploy-ui",
+    ),
+)
+
+MODULES = {name: f"{LIB}.{module}" for name, module, _ in COMMANDS}
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -54,19 +56,19 @@ def _parser() -> argparse.ArgumentParser:
         description=(__doc__ or "").partition("\n")[0],
         allow_abbrev=False,
         formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog="\n".join(f"  {name:<13}{text}" for name, text in _HELP.items()),
+        epilog="\n".join(f"  {name:<13}{text}" for name, _, text in COMMANDS),
     )
-    p.add_argument("command", choices=list(COMMANDS))
+    p.add_argument("command", choices=list(MODULES))
     return p
 
 
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else list(argv)
-    if not argv or argv[0] not in COMMANDS:
+    if not argv or argv[0] not in MODULES:
         # `--help` exits 0 with the command list; anything else is a usage error, exit 64.
         _parser().parse_args(argv[:1])
         return USAGE_ERROR
-    return importlib.import_module(COMMANDS[argv[0]]).main(argv[1:])
+    return importlib.import_module(MODULES[argv[0]]).main(argv[1:])
 
 
 if __name__ == "__main__":

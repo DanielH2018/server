@@ -31,6 +31,8 @@ PI_HOST = "daniel-pi"
 # same host as LANDING_HOST, but a different fact: moving the landing host would not move the
 # cluster's primary node.
 K8S_HOST = "daniel-box"
+# The production k3s nodes: the hosts whose host_vars set `k3s_node_static_link`.
+K8S_NODES = ("daniel-box", "daniel-server")
 
 
 def host_vars_file(host: str, host_vars: Path = HOST_VARS) -> Path:

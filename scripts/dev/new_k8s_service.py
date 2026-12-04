@@ -54,9 +54,10 @@ from lib.cli_help import ArgumentParser
 from lib.repo_paths import K8S_ROLES, K8S_SERVICES, REPO
 
 
+from renderer.template_filters.authelia_access import AUTH_TIERS
 from renderer.template_filters.toposort import K8S_APPLIES_LAST
 
-AUTH_TIERS = ("one_factor", "two_factor")
+
 STRATEGIES = ("RollingUpdate", "Recreate")
 
 PRIORITY_CLASSES = (
@@ -300,7 +301,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--authelia",
-        choices=AUTH_TIERS,
+        choices=sorted(AUTH_TIERS),
         help="the Authelia tier of the route; two_factor when omitted. Pick two_factor for "
         "anything a stolen password alone can act on.",
     )

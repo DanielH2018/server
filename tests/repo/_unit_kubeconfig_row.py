@@ -29,7 +29,7 @@ _USER = re.compile(r"^User=(.*)$", re.M)
 _EXEC_START = re.compile(r"^ExecStart=(.*)$", re.M)
 _TOKEN = re.compile(r"[^\s\"']+")
 _REPO_SCRIPT = re.compile(r"\bscripts/[\w./-]+\.(?:py|sh)\b")
-# A module path a dispatcher hands to `importlib.import_module`, as `fanout.py` does.
+# A module path a dispatcher hands to `importlib.import_module`, whole or as `fanout.py`'s `LIB` prefix.
 _DOTTED_MODULE = re.compile(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+")
 _SHELL_KUBECTL = re.compile(r"(?:^|[\s/\"'(])kubectl\b")
 # A string constant naming the kubectl binary: `kubectl`, a path to it, or `k3s kubectl`.
@@ -155,7 +155,32 @@ def _python_facts(path: Path, runs: bool) -> tuple[bool, tuple[Path, ...]]:
                 leads.append(REPO / value)
             if runs and _DOTTED_MODULE.fullmatch(value):
                 leads += filter(None, [_resolve_import(value, path)])
+    if runs:
+        leads += _registry_rows(tree, path)
     return reaches, tuple(p for p in leads if p.is_file())
+
+
+def _registry_rows(tree: ast.Module, path: Path) -> list[Path]:
+    """Modules a registry row `("review", "review_unit", ...)` names under a dotted `LIB`."""
+    prefixes = [
+        node.value.value
+        for node in tree.body
+        if isinstance(node, ast.Assign)
+        and isinstance(node.value, ast.Constant)
+        and isinstance(node.value.value, str)
+        and _DOTTED_MODULE.fullmatch(node.value.value)
+    ]
+    stems = [
+        node.elts[1].value
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Tuple)
+        and len(node.elts) >= 2
+        and isinstance(node.elts[1], ast.Constant)
+        and isinstance(node.elts[1].value, str)
+        and node.elts[1].value.isidentifier()
+    ]
+    found = (_resolve_import(f"{p}.{s}", path) for p in prefixes for s in stems)
+    return [p for p in found if p is not None]
 
 
 @cache

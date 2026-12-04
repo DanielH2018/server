@@ -405,9 +405,13 @@ runs `hosts/components/claude-code/files/claude_dotfiles_mirror.py` as root on b
 - **Evidence:** a `status=` line under `journalctl -t claude-dotfiles-mirror`, and
   `claude-dotfiles-mirror.prom`, which `ClaudeDotfilesMirrorFailed` and
   `ClaudeDotfilesMirrorNotReporting` read.
-- **Next-run review:** after 2026-11-21, read the first week of `status=` lines and check that
-  each tag the operator pushed was verified. `claude-config-render` renders T2's config from
-  this record.
+- **Next-run review:** read 2026-12-03. The operator pushed one tag, `t2-1`, and the run of
+  2026-11-14 verified it at `9336e81db8d3`. Every later run reports it as already verified. The
+  first week (2026-11-14 to 2026-11-21) held no `status=down` line. Five runs between 2026-11-22
+  and 2026-11-29 reported `down`, each with `cannot fetch` and a connection or DNS error
+  against github.com, and the next run of each came up. After the operator's next tag, check
+  that the run which first sees it logs `verified tag`. `claude-config-render` renders T2's
+  config from this record.
 
 ## Autonomous-role contract (`claude-config-render`, T2's Claude Code config from the verified tag)
 

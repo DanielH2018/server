@@ -12,7 +12,8 @@ from dataclasses import replace
 
 from _land_batch_fakes import OWN, answers, land
 from _land_fakes import Fakes
-from deploy_tools.land_lib import gh_read, pr_json
+from deploy_tools.land_lib import pr_json
+from lib import gh_rate_limit
 
 LIMITED = subprocess.CalledProcessError(
     1, "gh", stderr="gh: You have exceeded a secondary rate limit. (HTTP 403)"
@@ -45,7 +46,7 @@ def test_a_holder_stacks_its_batch_only_once_it_holds_the_turn_again(batch_of):
 
 def test_a_holder_whose_turn_a_rate_limit_wait_lost_forms_no_batch(batch_of, capsys):
     ln, hub, _ = batch_of(drafts=("7",), fakes=Fakes(turn=[True, False]))
-    refusals = iter(range(gh_read.RATE_LIMIT_WAITS + 2))
+    refusals = iter(range(gh_rate_limit.WAITS + 2))
 
     def gh_json(*args, **kwargs):
         if "files,headRefOid" in args and next(refusals, None) is not None:

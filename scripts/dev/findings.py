@@ -141,8 +141,7 @@ once the issue exists, because `gh issue create` cannot set one; re-running the 
 repairs a failed write. Every loader in
 `findings_lib/gh_calls.py` reads them with `attach_fields`, and a failed read fails the
 command rather than reading as "nothing is deferred". `open --kind` sets the issue type in
-the same write: Gap, Improvement or Feature. A `severity/`, `not-before:` or `kind/` label
-still counts as a fallback, for sessions on a pre-field checkout.
+the same write: Gap, Improvement or Feature.
 
 DEFERRING AN ISSUE. `defer <n> --until <date>` (or `open --not-before <date>`) sets the issue's Not Before
 field. `next` and `claim` withhold it while today is before that date and offer it ON the date, with

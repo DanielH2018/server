@@ -28,13 +28,13 @@ THE PHASES, each one `claude -p` in the batch's worktree:
    that ends `pr-ci-red` resumes the implementer once, as the `ci-fix` phase, and the PR is
    landed again. A landing that ends `merge-conflict` resumes it once as the `conflict`
    phase, a fresh reviewer reads the resolution, and the PR is landed again
-   (`conflict_resume`). `run_conflict` runs that step alone, for a conflict found by a
-   landing run after the batch had ended. The implementer is resumed as the `apply` phase only for a
-   verdict that needs a decision. Before the landing, and on every other host instead of it, a session
-   resumes to file what is left.
+   (`conflict_resume`). `run_resume` runs one of those two steps alone, for a landing run
+   after the batch had ended; there a fresh reviewer reads a CI fix too (`ci_resume`). The implementer is resumed as the `apply` phase only for a
+   verdict that needs a decision. Before the landing, and on every other host instead of it, the
+   pipeline files what is left with `findings.py open` (`leftovers`), with no session.
 5b. CI wait — on a host that does not land, for this repo's batch only, `review_ci`
-   waits for the PR's CI with `cc-wait gh-ci --pr` before the comment and before the filing
-   session. A red verdict resumes the implementer once, as the `ci-fix` phase, with each failed
+   waits for the PR's CI with `cc-wait gh-ci --pr` before the comment and before the leftovers
+   are filed. A red verdict resumes the implementer once, as the `ci-fix` phase, with each failed
    check's name and log tail, and the wait runs again on the new head. A resume that pushed
    nothing re-runs the failed jobs once before that wait. A batch still red, or given no
    verdict within `review_ci.CI_WAIT_S` (`CI_WAIT_MAX_S` while its checks are still running),
@@ -76,11 +76,11 @@ from dev.fanout_lib.branch_pr import OwnPr, needs_input_report, worktree_own_pr
 from dev.fanout_lib.brief import lands
 from dev.fanout_lib.review.batch_run import BatchRun
 from dev.fanout_lib.review.review_prompts import (
-    file_prompt,
     apply_prompt,
     review_prompt,
 )
 from dev.fanout_lib.review.fix_round import fix_rounds
+from dev.fanout_lib.review.leftovers import file_leftovers
 from dev.fanout_lib.review.base_check import BaseCheck
 from dev.fanout_lib.review.processes import reaping
 from dev.fanout_lib.review.review_ci import (
@@ -89,10 +89,13 @@ from dev.fanout_lib.review.review_ci import (
     ready_gate,
     server_lands,
 )
+from dev.fanout_lib.land_result import last_verdict
+from dev.fanout_lib.review.ci_resume import repair
 from dev.fanout_lib.review.conflict_resume import land_resolving, resolve
 from dev.fanout_lib.review.review_land import (
     LAND_MARGIN_S,
     MERGE_CONFLICT,
+    PR_CI_RED,
     Landing,
     out_of_time,
     release,
@@ -209,9 +212,10 @@ class Pipeline(BatchRun):
             if self.time_left() < LAND_MARGIN_S:
                 return out_of_time(self.record.pr)
             # Filed before the merge, so the PR body names each leftover's issue.
-            self._file_leftovers()
+            file_leftovers(self)
             return self._landed(*land_resolving(self))
-        return self._file_leftovers() or last.report
+        file_leftovers(self)
+        return last.report
 
     def _landed(self, landing: Landing, stopped: dict | None) -> dict:
         """The batch's final report after its last landing, resuming for a verdict that needs it."""
@@ -227,17 +231,19 @@ class Pipeline(BatchRun):
         finally:
             release(self.run, self.worktree, landing)
 
-    def run_conflict(self, pr: str, line: str) -> dict:
-        """Resolve a `merge-conflict` that a landing run after the batch ended stopped on.
+    def run_resume(self, pr: str, line: str) -> dict:
+        """Repair what a landing run after the batch ended stopped on, then land again.
 
-        `fanout.py place resume` starts the unit that calls this in place of `run_all`. It
-        runs `conflict_resume.resolve` and nothing before it: the implementer's session is
-        the one the first run left in `.fanout/implement.json`, and the reviewed head is the
-        one the batch's newest record names, or the worktree's head when it names none.
+        `fanout.py place resume` starts the unit that calls this in place of `run_all`. A
+        `pr-ci-red` line runs `ci_resume.repair`, and any other line, a `merge-conflict` one
+        included, runs `conflict_resume.resolve`. Nothing runs before it: the implementer's
+        session is the one the first run left in `.fanout/implement.json`, and the reviewed
+        head is the one the batch's newest record names, or the worktree's head when it
+        names none.
 
         Args:
             pr: the batch's PR URL.
-            line: the `VERDICT:` line of the landing that found the conflict.
+            line: the `VERDICT:` line of the landing that stopped.
 
         Returns:
             The report the unit writes to `report.json`, as `run_all` returns it.
@@ -258,13 +264,12 @@ class Pipeline(BatchRun):
             "rev-parse", "HEAD"
         )
         self.range_base = self._git("merge-base", record.head, self.target.base)
-        final = self._landed(*resolve(self, Landing(1, MERGE_CONFLICT, line)))
+        verdict = last_verdict(line)[0]
+        if verdict == PR_CI_RED:
+            ended = repair(self, Landing(1, PR_CI_RED, line))
+        else:
+            ended = resolve(self, Landing(1, MERGE_CONFLICT, line))
+        final = self._landed(*ended)
         record.settle(final, has_pr=True)
         self._save()
         return final
-
-    def _file_leftovers(self) -> dict | None:
-        """Resume the implementer to file the public leftovers; its report, or None if none."""
-        if any(not is_held(f) for f in self.record.remaining) and self.session:
-            return self._claude("file", self._resume(), file_prompt(self.record)).report
-        return None

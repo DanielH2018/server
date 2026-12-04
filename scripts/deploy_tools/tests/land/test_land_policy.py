@@ -283,6 +283,21 @@ def test_without_an_approver_no_review_is_read(landing, tmp_path):
     assert not [c for c in calls if c[0] == "gh:reviews"]
 
 
+def test_an_unapproved_approval_path_is_recorded_as_needs_approval(landing, tmp_path):
+    fakes = _fakes(pr_files=_CHANGES_AN_APPROVAL_PATH, pr_reviews=[])
+    ln, _ = landing(
+        fakes,
+        arm_merge=True,
+        await_merge=True,
+        require_branch_prefix=PREFIX,
+        approval_paths=_approval_paths(tmp_path),
+        approver=APPROVER,
+    )
+    with pytest.raises(Outcome):
+        merge.arm_merge(ln)
+    assert ln.ledger.cause == "needs-approval"
+
+
 def test_the_approvers_approval_of_the_head_lifts_the_refusal(landing, tmp_path):
     ln, calls = _arm_approval_path(
         landing, tmp_path, [_review("APPROVED")], approver=APPROVER

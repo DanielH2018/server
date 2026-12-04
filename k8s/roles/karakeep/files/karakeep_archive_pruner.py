@@ -151,7 +151,15 @@ def check_shape(bookmarks: list[dict]) -> None:
 
 
 def parse_ts(value: str) -> datetime:
-    return datetime.fromisoformat(value)
+    """A Karakeep `modifiedAt` stamp as an aware datetime.
+
+    Raises:
+        ValueError: `value` does not parse, or has no UTC offset and would read as local time.
+    """
+    when = datetime.fromisoformat(value)
+    if when.tzinfo is None:
+        raise ValueError(f"timestamp {value!r} has no UTC offset")
+    return when
 
 
 def display_title(bookmark: dict) -> str:

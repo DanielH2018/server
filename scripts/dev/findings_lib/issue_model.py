@@ -31,8 +31,10 @@ DOMAINS = (
     "home-assistant",
 )
 
-# `refuted` and `accepted` close as not planned and are never reopened or re-filed.
-NO_REOPEN = frozenset(("refuted", "accepted"))
+# `refuted` and `accepted` close as not planned and are never reopened or re-filed. An issue
+# carrying both reads as the first.
+SETTLED_LABELS = ("refuted", "accepted")
+NO_REOPEN = frozenset(SETTLED_LABELS)
 
 LABELS: dict[str, tuple[str, str]] = {
     "claude": ("cba6f7", "Filed by Claude via scripts/dev/findings.py"),
@@ -56,14 +58,8 @@ SEVERITY_FIELD, NOT_BEFORE_FIELD = "Severity", "Not Before"
 DOMAIN_FIELD = "Domain"
 SEVERITY_OPTIONS = {s: s.capitalize() for s in SEVERITIES}
 KIND_TYPES = {"gap": "Gap", "improvement": "Improvement", "feature": "Feature"}
-# The labels that held the same two values. Sessions still on a pre-field checkout write only
-# these, so the readers below take them as a fallback.
-# TODO: https://github.com/DanielH2018/server/issues/9120 - delete with the labels.
-NOT_BEFORE_PREFIX = "not-before:"
-SEVERITY_PREFIX = "severity/"
-KIND_PREFIX = "kind/"
 
-# DECIDED: the underscore-prefixed names below, and `_prefixed` further down, cross a module
+# DECIDED: the underscore-prefixed names below cross a module
 # boundary on purpose. They moved out of findings.py byte-for-byte, changing no behaviour;
 # renaming them would have turned that move into a rewrite. The underscore still carries what
 # it did before — internal to the findings modules, not an API another script may import.
@@ -190,27 +186,15 @@ class Issue:
 
     @property
     def severity(self) -> str | None:
-        """This issue's severity as one of `SEVERITIES`, or None.
-
-        Read from the Severity issue field, falling back to a `severity/<level>` label.
-        """
+        """This issue's severity as one of `SEVERITIES`, read from the Severity field, or None."""
         held = self.fields.get(SEVERITY_FIELD)
-        if held:
-            return held.lower()
-        return _prefixed(self.labels, SEVERITY_PREFIX)
+        return held.lower() if held else None
 
     @property
     def kind(self) -> str | None:
-        """This issue's kind as one of `KINDS`, or None.
-
-        Read from the issue type, falling back to a `kind/<kind>` label, where `addition`
-        was the name for `feature`.
-        """
+        """This issue's kind as one of `KINDS`, read from the issue type, or None."""
         by_type = {name: k for k, name in KIND_TYPES.items()}
-        if self.issue_type in by_type:
-            return by_type[self.issue_type]
-        label = _prefixed(self.labels, KIND_PREFIX)
-        return "feature" if label == "addition" else label
+        return by_type.get(self.issue_type or "")
 
     @property
     def not_before(self) -> date | None:
@@ -222,26 +206,14 @@ class Issue:
         expires on its own — the callers compare it to today and nobody has to clear it,
         which is what `manual` lacks.
 
-        A `not-before:<YYYY-MM-DD>` label counts too, and the LATEST of the field and every
-        such label wins, so a session on a pre-field checkout that defers by label still
-        withholds the issue, and a stray earlier date cannot un-defer it. A value whose date
-        does not parse counts as no deferral: `issue_rows` feeds the docs cron, which must
-        not fall over on a hand-typed label.
+        A value whose date does not parse counts as no deferral: `issue_rows` feeds the docs
+        cron, which must not fall over on one malformed value.
         """
         held = self.fields.get(NOT_BEFORE_FIELD)
-        texts = [held] if held else []
-        texts += [
-            name[len(NOT_BEFORE_PREFIX) :]
-            for name in self.labels
-            if name.startswith(NOT_BEFORE_PREFIX)
-        ]
-        days = []
-        for text in texts:
-            try:
-                days.append(date.fromisoformat(text))
-            except ValueError:
-                continue
-        return max(days) if days else None
+        try:
+            return date.fromisoformat(held) if held else None
+        except ValueError:
+            return None
 
     def deferred_on(self, today: date) -> bool:
         """Whether this issue is withheld on ``today``. `not-before: D` means workable ON D."""
@@ -736,18 +708,6 @@ def pr_refs(bodies: list[str], repo: str = PR_REPO) -> set[int]:
     }
 
 
-def _prefixed(names: frozenset[str], prefix: str) -> str | None:
-    """The first label under ``prefix``, alphabetically.
-
-    Iterating the set directly would pick an arbitrary one of two `severity/*` labels, so
-    the same issue could render two different rows on two runs.
-    """
-    for n in sorted(names):
-        if n.startswith(prefix):
-            return n[len(prefix) :]
-    return None
-
-
 _STATE_REASONS = {
     "COMPLETED": "fixed",
     "NOT_PLANNED": "not planned",
@@ -764,7 +724,7 @@ def close_outcome(issue: Issue) -> str:
     """
     if issue.is_open:
         return "open"
-    for settled in ("refuted", "accepted"):
+    for settled in SETTLED_LABELS:
         if settled in issue.labels:
             return settled
     reason = issue.state_reason

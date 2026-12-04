@@ -138,8 +138,7 @@ otherwise and prints the offending line, because GitHub closes an issue named af
 **After a squash merge, reset the branch before any follow-up commit.** Run
 `cd <your worktree> && git fetch origin && git reset --hard origin/master`, then commit the
 follow-up work. A plain push from the old branch recreates the deleted remote branch with the
-pre-squash commits, so the follow-up PR opens CONFLICTING and GitHub runs no checks on it
-(PR #543).
+pre-squash commits, so the follow-up PR opens CONFLICTING and GitHub runs no checks on it.
 
 ## Reading the verdict
 
@@ -150,15 +149,20 @@ carries the same outcome as logfmt for a script to read. `hold_sha` and `hold_ow
 merge commit. `next` is the next action as one token, the landing's row of
 `land_lib/outcome.py:NEXT`, and `cc-wait land` ends its line with it. `docs/deploy/landing/landing.md`,
 *The `LAND-RESULT:` line*, has each field. `land.sh --help` lists the closed vocabulary;
-`land_lib/outcome.py:Verdict` is where it is defined. Seven of them need a decision from you:
+`land_lib/outcome.py:Verdict` is where it is defined. The fan-out pipeline resumes its agent
+for three of them: `scripts/deploy_tools/land_lib/outcome.py:Verdict.UNHEALTHY`,
+`scripts/deploy_tools/land_lib/outcome.py:Verdict.DEPLOY_FAILED` and
+`scripts/deploy_tools/land_lib/outcome.py:Verdict.NEEDS_MANUAL_APPLY`. Eight verdicts need a
+decision from you:
 
 | Verdict | What to do |
 |---|---|
 | `settled` | Exercise the thing you actually changed. The gate sees the workload, not your change. |
+| `unhealthy` | The deploy went out, but a changed workload failed its health gate, and the lines above the verdict name it. Fix the workload in a new PR. |
 | `needs-manual-apply` | **Read every remediation line, not the first.** One PR can reach two, and each prints its own. |
 | `deferred` | The landing gave up waiting. With cause `promote-timeout`, no promotion covered a flux-owned tag in time: read the `promote` workflow's failed `publish` jobs first, then re-run. With cause `gate-unreadable` or `gate-stale`, the health gate could not read its store or its tree was older than origin/master, so the deploy went ungraded: re-run `land.sh`. |
 | `deferred`, for a host | A PR that changes a host's package waits for that host to apply it. When the line names the updater's start command (cause `updater-not-due`, `next=operator`), the host's timer is not armed yet, or its next fire is more than 45 minutes away. Starting the updater needs root, so report the command to the operator and stop. Once the operator has started it, re-run the same `land.sh` command: its first query finds the host settled. |
-| `refused` | The landing stopped before it deployed anything, and the detail says why: the landing policy, a closed PR, changes requested, a read that failed. Fix what it names, then re-run. When it names landing code older than master's (cause `master-moved`, `next=rerun`), the landing already re-ran from a fresh checkout and master moved again: re-run the same command. |
+| `refused` | The landing stopped before it deployed anything, and the detail says why: the landing policy, a closed PR, changes requested, a read that failed. Fix what it names, then re-run. When it names landing code older than master's (cause `master-moved`, `next=rerun`), the landing already re-ran from a fresh checkout and master moved again: re-run the same command. Cause `needs-approval` (`next=operator`) waits on the operator's review of the head. |
 | `ci-unproven` | GitHub never ran CI for the merge commit, and no later master commit can stand in for it, so a re-run alone never converges. The detail names the tip and the way out. When no commit has run CI, dispatch it with `gh workflow run ci.yml --ref master`, dispatch `promote` for the tip once CI is green, and re-run. When a red commit sits between the merge commit and a green one, dispatch `promote` for the tip with the `gh workflow run promote.yml` command it prints. `promote` refuses a commit without green CI, so no route skips CI. |
 | `unbuilt` | A host the landing would defer on has no package published at or after the merge, and the builder reports a failing reason, so no updater fire can apply it. Read `uv run python scripts/diagnostics/probe.py builder`, fix the builder, then re-run the same `land.sh` command. |
 | `handoff-timeout` | The lander unit outlived land.sh's wait and may still be running. Re-run the same command; it waits on the unit again rather than starting a second landing. |

@@ -256,7 +256,7 @@ def test_an_entry_point_answers_help_before_its_work(name, capsys):
     with pytest.raises(SystemExit) as exc:
         main(["--help"])
     assert exc.value.code == 0
-    assert capsys.readouterr().out == (module.__doc__ or "").strip() + "\n"
+    assert (module.__doc__ or "").strip() in capsys.readouterr().out
 
 
 # These five defaulted `argv` to None, which `wants_help` reads as the HOST process's

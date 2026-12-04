@@ -12,6 +12,7 @@ from diagnostics.probe_lib import landing_blockers
 import pytest
 from deploy_tools.land_lib import serial_lock, turn
 from ci_verdict import WorkflowRun
+from lib.wait_reading import Reading
 
 RUN_URL = "https://github.com/DanielH2018/server/actions/runs/123"
 
@@ -36,19 +37,18 @@ def _fail():
 
 
 def test_no_hold_and_a_green_master_is_clear():
-    assert _read() == {
-        "state": "clear",
-        "detail": "DEPLOY_HOLD none; master CI green c3640004",
-    }
+    assert _read() == Reading(
+        landing_clear.State.CLEAR, "DEPLOY_HOLD none; master CI green c3640004"
+    )
 
 
 def test_an_absent_hold_variable_is_no_hold():
-    assert _read(hold=None)["state"] == "clear"
+    assert _read(hold=None).state == landing_clear.State.CLEAR
 
 
 def test_a_red_master_blocks_and_names_the_run():
     state = _read(run=_run(conclusion="failure"))
-    assert state == {"state": "blocked", "detail": f"master CI is red: {RUN_URL}"}
+    assert state == Reading(landing_clear.State.BLOCKED, f"master CI is red: {RUN_URL}")
 
 
 @pytest.mark.parametrize(
@@ -57,12 +57,12 @@ def test_a_red_master_blocks_and_names_the_run():
     ids=["pending", "cancelled"],
 )
 def test_a_pending_or_cancelled_master_is_not_a_blocker(run):
-    assert _read(run=run)["state"] == "clear"
+    assert _read(run=run).state == landing_clear.State.CLEAR
 
 
 def test_both_blockers_are_named():
     state = _read(hold="abc1234", run=_run(conclusion="failure"))
-    assert state["detail"] == (
+    assert state.detail == (
         f"DEPLOY_HOLD is set; `probe.py landing` names it | master CI is red: {RUN_URL}"
     )
 
@@ -106,8 +106,8 @@ def test_no_gh_login_ends_the_wait_as_gh_unauthenticated():
         deploy_hold=lambda: pytest.fail("hold read after a gh exit 4"),
         master_ci_run=_ci_read(4, stderr="To get started with GitHub CLI"),
     )
-    assert state["state"] == "gh-unauthenticated"
-    assert state["state"] in landing_clear.TERMINAL
+    assert state.state == landing_clear.State.GH_UNAUTHENTICATED
+    assert state.state in landing_clear.TERMINAL
 
 
 def test_any_other_gh_failure_is_a_failed_read(capsys):
@@ -122,7 +122,9 @@ def test_any_other_gh_failure_is_a_failed_read(capsys):
 
 def test_a_master_with_no_ci_run_reads_pending():
     state = landing_clear.read(lambda: "none", _ci_read(0, '{"workflow_runs": []}'))
-    assert state == {"state": "clear", "detail": "DEPLOY_HOLD none; master CI pending"}
+    assert state == Reading(
+        landing_clear.State.CLEAR, "DEPLOY_HOLD none; master CI pending"
+    )
 
 
 def _hold(directory, name):
@@ -180,4 +182,4 @@ def test_the_probe_and_the_wait_agree_a_live_serial_landing_blocks_nothing(
     wait = landing_clear.read(lambda: "none", _run)
     end()
     assert snap["serial"] == {"live": True, "pr": "9418"}
-    assert (snap["blockers"], wait["state"]) == ([], "clear")
+    assert (snap["blockers"], wait.state) == ([], landing_clear.State.CLEAR)

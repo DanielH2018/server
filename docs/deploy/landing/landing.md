@@ -96,7 +96,9 @@ Three landings still end `refused` before the merge, with nothing merged:
   landing. A landing of the PR started anywhere else is still refused, `cause=landing-live`.
   When the stale landing holds the lock over ssh, the fresh checkout's landing inherits the
   session's stdin pipe (`LAND_PR_LOCK_FD`). Before its merge, it reads whether that session
-  ended and takes the lock again, as any landing does (`pr_lock.keep`).
+  ended and takes the lock again, as any landing does (`pr_lock.keep`). Under `--detach` it
+  also inherits the log's path (`LAND_PR_LOCK_LOG`), so the record it writes then names that
+  log, and a refused landing of the PR prints the `cc-wait land <n> --log <path>` command.
 - **The landing turn, the slots and the serial lock.** The comparison runs before the
   landing asks for the turn, stands in the line or takes a slot, so the stale landing holds
   none of them and loses no place. The fresh checkout's landing takes each as any landing
@@ -438,8 +440,8 @@ jobs. Every landing that merges its PR directly takes the turn.
   20-job cap. Its log prints `holding the next grant: started the run of #N ... before the
   turn`. It merges nothing until it holds the turn. Then it prints `keeping the run` when
   master holds the tree the run was stacked on, and merges its batch. Otherwise it prints
-  `the run PR #N started before its turn stands for nothing: ...; the batch is stacked
-  again`, and forms its batch on master as any holder does. When the holder's batch turns
+  `the run PR #N started before its turn stands for nothing: ...; cancelling the run, and
+  the batch is stacked again`, and forms its batch on master as any holder does. When the holder's batch turns
   red first, the waiting draft prints `... stands for nothing: the landing that holds the
   turn tests <commit>, not <commit>; cancelling the run and giving the next grant up` on
   its next poll, before its turn. `LAND_BATCH=0` turns this off
@@ -1038,7 +1040,9 @@ A field the landing never reached reads `-`.
 
 - `verdict`, `cause` and `exit` are the landing's verdict, its cause and its exit code.
   Cause `landing-live` beside `refused` and exit 75 means no landing started, because
-  another landing of the PR is live (*One landing of a PR at a time*). Three more causes
+  another landing of the PR is live (*One landing of a PR at a time*). Cause `pr-closed`
+  beside `refused` means the PR was closed without merging; it keeps `refused`'s
+  `next=fix-and-rerun`, and backprop's landing signal does not count it. Four more causes
   exist only to change `next`:
     - `updater-not-due` beside `deferred`: a host's updater timer is not armed, or its next
       fire is more than 45 minutes away, so the detail names the updater's start command.
@@ -1046,6 +1050,8 @@ A field the landing never reached reads `-`.
       its first parent, so this PR's change turned master red.
     - `master-moved` beside `refused` and exit 1: the landing already re-ran from a fresh
       checkout, and master moved past its landing code again before the merge.
+    - `needs-approval` beside `refused`: the landing policy needs the operator's approval,
+      and the operator's latest review does not approve the head, so `next=operator`.
 - `sha` is the merge commit's first 8 characters, and `merge` is the whole commit. A landing
   that merged nothing prints `-` for both.
 - `tags` counts the tags the landing waited on. After the promotion wait that is every tag

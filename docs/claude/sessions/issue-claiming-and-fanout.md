@@ -64,21 +64,15 @@ A kind is the issue's type: `open --kind gap` sets Gap, `improvement` sets Impro
 Settings > Planning > Issue types.
 A domain is the Domain issue field, one option per reviewer domain in
 `scripts/dev/findings_lib/issue_model.py:DOMAINS`, which `open --domain` sets. The
-operator created it on 2026-11-22, and `scripts/dev/fill_domain.py` copied the old labels
-into it.
+operator created it on 2026-11-22.
 
 All four replaced labels: one `not-before:<YYYY-MM-DD>` label per date, three `severity/*`,
-three `kind/*`, where `kind/addition` was the name for `feature`, and seven `domain/*`.
+three `kind/*` and seven `domain/*`. No reader takes a label for any of the four.
 `gh issue list --json` returns the type as `issueType`.
 `gh issue list --json` cannot return an issue field, so every loader in
 `findings_lib/gh_calls.py` adds them with `attach_fields`, one aliased GraphQL read per 100
 issues (0.79s and one point for 113 issues, measured 2026-11-19). A failed read fails the
 command, because an issue missing its date reads as not deferred, and `next` would offer it.
-Until [#9120](https://github.com/DanielH2018/server/issues/9120) closes, the readers still
-take a `not-before:`, `severity/` or `kind/` label as a fallback, the later date winning,
-because a session on a pre-field checkout writes only labels. Domain has no fallback: it
-gates no selection, so an issue a pre-field checkout files shows no domain until the next
-`fill_domain.py` run (`docs/claude/review/github-label-audit.md`, slice 2).
 
 Issue search filters a field directly, as `field."not before":>2026-12-01`, which a dated
 label never allowed. The "Deferred, by date" table on the generated backlog page still lists
@@ -710,18 +704,25 @@ uv run python scripts/dev/fanout.py place resume <run-id> <batch>
 ```
 
 The unit runs the resume, the review of the resolution and the re-land described above, and
-no other phase. `scripts/dev/fanout_lib/review/review.py:Pipeline.run_conflict` and the
+no other phase. `scripts/dev/fanout_lib/review/review.py:Pipeline.run_resume` and the
 pipeline's own resume both call `scripts/dev/fanout_lib/review/conflict_resume.py:resolve`,
 so the two share one prompt and one review.
 
+The same command resumes a batch whose landing ended `pr-ci-red` after the unit stopped.
+The unit runs the `ci-fix` phase with each failed check's name and log tail, a fresh
+reviewer reads the fix as the `review-ci-fix` phase, and the pipeline lands the PR again
+(`scripts/dev/fanout_lib/review/ci_resume.py:repair`). A second red landing ends
+`needs input:` with the failed checks named.
+
 - **What it resumes.** A batch of this repo whose unit has stopped, whose worktree still
-  stands, whose PR is open, and whose newest landing ended `merge-conflict`. A PR with no
+  stands, whose PR is open, and whose newest landing ended `merge-conflict` or
+  `pr-ci-red`. A PR with no
   landing log is resumed when its branch conflicts with master, which the command reads
   with `git merge-tree` in the batch's worktree
   (`scripts/dev/fanout_lib/resume.py:unlanded_conflict`). It refuses anything else with the
   reason and the command that fits: a running batch, a cleaned batch, a missing worktree, a
   merged or closed PR, a PR whose landing lock is held
-  (`scripts/deploy_tools/land_lib/pr_lock.py`), a newest verdict that is not a conflict,
+  (`scripts/deploy_tools/land_lib/pr_lock.py`), a newest verdict that is neither a conflict nor a red CI run,
   and a PR with no landing log whose branch merges cleanly.
 - **Where it reads the verdict.** `land.sh --detach` writes `land<pr>-<stamp>.log`, and
   the newest stamp is the PR's last landing. The command reads the batch's own log in its
@@ -742,8 +743,9 @@ so the two share one prompt and one review.
   `needs input:` with the reviewed head and the `land.sh` command, and its sub-coordinator
   lands it.
 - **The bound.** `scripts/dev/fanout_lib/resume.py:MAX_RESUMES` resumes per batch, counted
-  in the run manifest as `conflict_resumes`. Past it the command refuses and names the
-  conflicting files, and the branch is a person's to resolve or the batch is abandoned.
+  in the run manifest as `conflict_resumes` whichever verdict each one answered. Past it
+  the command refuses and names the conflicting files, and the branch is a person's to
+  repair or the batch is abandoned.
 
 `status`, `place runs` and `cc-wait fanout` read the unit's state, so a resumed batch reads
 `running` and then the state of its new report.

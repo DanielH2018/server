@@ -9,6 +9,7 @@ import pytest
 
 from lib.inventory_lists import (
     K8S_HOST,
+    K8S_NODES,
     PI_HOST,
     host_names,
     host_vars_file,
@@ -37,6 +38,12 @@ def test_the_real_inventory_declares_the_three_hosts():
 def test_role_host_constants_name_the_host_the_inventory_arms():
     """The literal stands in for a package read; this keeps it equal to it."""
     assert hosts_listing_component("pi-docker") == [PI_HOST]
+
+
+def test_k8s_nodes_are_the_hosts_that_set_a_k3s_node_link():
+    estate = Estate(REPO_INVENTORY)
+    linked = [h for h in estate.hosts() if "k3s_node_static_link" in estate.own_vars(h)]
+    assert sorted(K8S_NODES) == sorted(linked)
 
 
 def hosts_declaring_k8s(inventory: Inventory = REPO_INVENTORY) -> tuple[str, ...]:

@@ -14,7 +14,8 @@ from pathlib import Path as _Path
 
 from dev.fanout_lib.brief import ISSUES_HEADING
 from dev.fanout_lib.sizing import DEFAULT, REVIEWER, Rung
-from dev.fanout_lib.status import BLOCKER, NO_PR
+from dev.fanout_lib.batch_state import BatchState
+from dev.fanout_lib.status import BLOCKER
 
 ACTIONABLE_SEVERITIES = frozenset({"critical", "high", "medium"})
 # DECIDED: 0.5, not 0.6 (#3675). Judged against 86 batches' records, 5 of the 6 medium findings
@@ -105,7 +106,7 @@ def outcome(report: dict, has_pr: bool) -> str:
         return (
             "needs-input" if blocker.group(0).lower().startswith("needs") else "failed"
         )
-    return "pr" if has_pr else NO_PR
+    return "pr" if has_pr else BatchState.NO_PR
 
 
 def blocker(report: dict) -> str:

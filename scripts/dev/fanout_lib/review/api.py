@@ -12,6 +12,7 @@ from dev.fanout_lib.review.review import Pipeline
 from dev.fanout_lib.review.review_land import (
     LAND_SH,
     MERGE_CONFLICT,
+    PR_CI_RED,
     VERDICT_LINE,
     login,
 )
@@ -25,6 +26,7 @@ __all__ = [
     "CONFIDENCE_FLOOR",
     "LAND_SH",
     "MERGE_CONFLICT",
+    "PR_CI_RED",
     "RECORD_NAME",
     "SAVED_FORMAT",
     "STATE_DIR",

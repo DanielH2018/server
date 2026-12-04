@@ -83,8 +83,13 @@ def test_a_host_plane_alert_without_its_grouping_route_is_flagged():
 
 
 def host_plane_matcher(tree: dict) -> str:
-    [route] = [r for r in tree["routes"] if r.get("group_by") == ["alertname"]]
-    [matcher] = route["matchers"]
+    [matcher] = [
+        m
+        for r in tree["routes"]
+        if r.get("group_by") == ["alertname"]
+        for m in r["matchers"]
+        if m.startswith("service=~")
+    ]
     return matcher
 
 

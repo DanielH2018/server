@@ -212,6 +212,44 @@ def test_a_landing_with_no_ledger_line_counts_on_neither_side():
     assert not _check(THREE).reproduces
 
 
+# 10005 waits behind 10001 from 20 to 320 and hands off; only its continuation logs a ledger line.
+HANDED_OVER = [
+    *_landing(
+        "10005", ("armed", 19), ("queued", 20), ("holding", 320), ("handed-off", 321)
+    ),
+    *_landing(
+        "10005",
+        ("armed", 322),
+        ("testing", 325),
+        ("merging", 590),
+        ("merged", 600),
+        ("verdict", 660),
+    ),
+]
+GRADED_FRESH = [
+    *_landing(
+        "10005",
+        ("armed", 19),
+        ("queued", 20),
+        ("holding", 320),
+        ("merging", 590),
+        ("merged", 600),
+        ("resolving", 601),
+        ("handed-off", 602),
+    ),
+    *_landing("10005", ("resolving", 603), ("master-ci", 640), ("verdict", 660)),
+]
+
+
+@pytest.mark.parametrize("handed", [HANDED_OVER, GRADED_FRESH], ids=["turn", "grading"])
+def test_a_handed_off_landing_counts_the_turn_wait_its_continuation_logged(handed):
+    lines = [*_draft("10001", 0, 0, 300), *handed, _ledger("10005", 600, 300)]
+    landing = records.landings(lines, -10, 10_000)[1]
+    (ask,) = landing.asks
+    assert (ask.queued, ask.held, ask.merged) == (300, 280, True)
+    assert _check(lines) == simulator.Check(landings=1, replayed_s=300, ledger_s=300)
+
+
 def test_the_figures_of_a_replay_and_of_its_record():
     landings = records.landings(THREE, -10, 10_000)
     want = simulator.Figures(
@@ -311,6 +349,52 @@ def test_a_serial_pr_yields_to_a_draft_where_schedule_bars_its_merge():
         ("10022", 110),
         ("10021", 430),
     ]
+
+
+def _behind_a_serial_landing(kind: Kind) -> list[str]:
+    """The serial landing 10031, and 10032 of `kind`, which yielded while 10031 ran.
+
+    10031 merges at 100 and reaches its verdict at 160. 10032 took the turn at 100, yielded
+    at 105 and asked again at 165.
+    """
+    return [
+        *_held("10031", 0, 0, 100, Kind.SERIAL),
+        *_landing(
+            "10032",
+            ("armed", 19),
+            ("queued", 20),
+            ("holding", 100),
+            ("yielded", 105),
+            ("queued", 165),
+            ("holding", 165),
+            ("merging", 175),
+            ("merged", 180),
+            ("verdict", 240),
+            kind=kind,
+        ),
+    ]
+
+
+@pytest.mark.parametrize("policy", simulator.POLICIES, ids=lambda p: p.name)
+def test_a_k8s_pr_takes_the_turn_only_once_a_merged_serial_landing_reaches_its_verdict(
+    policy,
+):
+    lines = _behind_a_serial_landing(Kind.K8S)
+    takes = [taken for pr, taken, _ in _takes(lines, policy) if pr == "10032"]
+    assert len(takes) == 1
+    assert takes[0] >= 160
+
+
+def test_the_serial_lock_lets_a_quiet_pr_merge_while_a_k8s_pr_waits_for_the_verdict():
+    # The quiet 10033 asks behind the k8s 10032 and merges at 120, inside 10031's span.
+    lines = [
+        *_behind_a_serial_landing(Kind.K8S),
+        *_held("10033", 25, 110, 120, Kind.QUIET),
+    ]
+    takes = _takes(lines, TICKETS)
+    quiet = [taken for pr, taken, _ in takes if pr == "10033"]
+    k8s = [taken for pr, taken, _ in takes if pr == "10032"]
+    assert max(quiet) < 160 <= min(k8s)
 
 
 WINDOW = ["--since", "1969-12-31T23:00", "--until", "1970-01-01T01:00"]

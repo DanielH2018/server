@@ -27,6 +27,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from lib import gh_rate_limit
+from lib.gh import gh
 
 PR_SET_CHILD_SUBREAPER = 36
 
@@ -42,7 +43,8 @@ def run_process(
 ) -> subprocess.CompletedProcess:
     """Run `argv` with `stdin` and return the finished process, whatever its exit code.
 
-    A `gh` call GitHub refuses for its rate is waited out and run again
+    A `gh` call runs through `lib.gh.gh`, so the session's quota ledger counts it and it never
+    prompts. One GitHub refuses for its rate is waited out and run again
     (`lib.gh_rate_limit.retried`), because the phases read a failed `gh` read as an answer:
     an empty head reads as "the resume pushed nothing".
 
@@ -52,12 +54,12 @@ def run_process(
         run: starts the process; tests pass a fake.
         sleep: sleeps through a rate-limit wait; tests pass a fake.
     """
-
-    def once() -> subprocess.CompletedProcess:
+    if argv[:1] != ["gh"]:
         return run(argv, input=stdin, capture_output=True, text=True, check=False)
 
-    if argv[:1] != ["gh"]:
-        return once()
+    def once() -> subprocess.CompletedProcess:
+        return gh(*argv[1:], check=False, timeout=None, input=stdin, run=run)
+
     return gh_rate_limit.retried(once, sleep, run=run)
 
 

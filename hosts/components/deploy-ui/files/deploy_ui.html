@@ -23,9 +23,10 @@ h2{display:flex;align-items:center;gap:10px;font-size:16px;letter-spacing:-.005e
 h2::before{content:"";flex:none;width:10px;height:10px;border-radius:3px;background:var(--accent)}
 h2 .mute{font-weight:500}
 /* A heading with a click minimizes its section; the chevron at its right edge says which way it is. */
-h2[onclick]{cursor:pointer;user-select:none}
-h2[onclick]::after{content:"";flex:none;margin-left:auto;width:7px;height:7px;border-right:2px solid var(--mute);border-bottom:2px solid var(--mute);transform:rotate(45deg);transition:transform .15s}
-[data-folded]>h2{margin-bottom:0}[data-folded]>h2::after{transform:rotate(-45deg)}
+h2>button.head{all:unset;display:flex;align-items:center;gap:10px;flex:1;cursor:pointer;user-select:none}
+h2>button.head:focus-visible{outline:2px solid var(--accent);outline-offset:4px;border-radius:4px}
+h2>button.head::after{content:"";flex:none;margin-left:auto;width:7px;height:7px;border-right:2px solid var(--mute);border-bottom:2px solid var(--mute);transform:rotate(45deg);transition:transform .15s}
+[data-folded]>h2{margin-bottom:0}[data-folded]>h2>button.head::after{transform:rotate(-45deg)}
 section[data-folded]>:not(h2),#attention[data-folded]>table,.mini .rest{display:none}
 button.fold{padding:4px 10px}.card .fold{float:right;padding:0 7px;margin:1px 0 0 6px;font-size:11px}
 td.w code{font-size:12px}
@@ -117,12 +118,12 @@ button{padding:6px 14px}.gauges{grid-template-columns:repeat(2,1fr)}#status{top:
 <header><h1>Deploy queue</h1><div id="msg"></div></header>
 <nav id="status"></nav>
 <div id="attention"></div>
-<section id="sec-queue" class="panel"><h2 onclick="foldClick(event,'sec-queue')">Landing queue</h2><div id="inflight"></div></section>
+<section id="sec-queue" class="panel"><h2><button class="head" aria-expanded="true" onclick="toggleFold('sec-queue')">Landing queue</button></h2><div id="inflight"></div></section>
 <section id="viewer" class="panel log" hidden><h2>Landing log <span class="mute" style="font-size:12px;font-weight:400">[ and ] switch</span></h2><div id="vtabs" class="tabs"></div><div id="vhead" class="vhead"></div><div id="vsteps" class="steps"></div>
 <div id="logbody"></div><div id="vverdict"></div><div id="vbar" class="bar"></div></section>
-<section id="sec-finished" class="panel finished"><h2 onclick="foldClick(event,'sec-finished')">Recently finished landings</h2><div id="landings"></div></section>
-<section id="sec-changes" class="panel changes"><h2 onclick="foldClick(event,'sec-changes')">Changes</h2><input id="chgText" class="filter" placeholder="filter by PR, title or batch" oninput="setChg({text:this.value})"><div id="changes"></div></section>
-<section id="sec-games" class="panel games"><h2 onclick="foldClick(event,'sec-games')">Game servers</h2><div id="games"></div></section>
+<section id="sec-finished" class="panel finished"><h2><button class="head" aria-expanded="true" onclick="toggleFold('sec-finished')">Recently finished landings</button></h2><div id="landings"></div></section>
+<section id="sec-changes" class="panel changes"><h2><button class="head" aria-expanded="true" onclick="toggleFold('sec-changes')">Changes</button></h2><input id="chgText" class="filter" placeholder="filter by PR, title or batch" oninput="setChg({text:this.value})"><div id="changes"></div></section>
+<section id="sec-games" class="panel games"><h2><button class="head" aria-expanded="true" onclick="toggleFold('sec-games')">Game servers</button></h2><div id="games"></div></section>
 <section id="console" class="panel games" hidden><h2>Console <button class="link" onclick="closeConsole()">close</button></h2><div id="conbody"></div></section>
 <script>
 const H={'X-Deploy-UI':'1','Content-Type':'application/json'};
@@ -203,7 +204,7 @@ const runButtons=r=>(r.log?`<button onclick="openLog('${esc(base(r.log))}')">log
 let runsOpen=false;
 function inflight(b){lastInflight=b;
   usual=b.usual_s||{};
-  if(!b.landings_unavailable){const gone=[...folded].filter(k=>k.startsWith('open:pr:')&&![...b.landings,...(b.ended||[])].some(l=>'open:pr:'+l.pr===k));if(gone.length){gone.forEach(k=>folded.delete(k));saveFolds();}}
+  if(!b.landings_unavailable){const gone=[...folded].filter(k=>k.startsWith('open:pr:')&&![...b.landings.map(l=>l.pr),...b.ended_prs].some(pr=>'open:pr:'+pr===k));if(gone.length){gone.forEach(k=>folded.delete(k));saveFolds();}}
   const held=b.runs.filter(r=>r.locks.length);running=new Set(b.runs.filter(r=>r.log).map(r=>base(r.log)));
   landRuns=b.runs.filter(r=>r.kind==='land'&&r.log).map(r=>({name:base(r.log),pr:r.pr,title:r.title}));renderTabs();
   const extra=!b.locks_watched.length||held.length>0||b.runs.some(r=>r.kind!=='land'||!b.landings.some(l=>l.pr===r.pr));
@@ -238,7 +239,8 @@ let folded=new Set();
 try{folded=new Set(strings(JSON.parse(localStorage.getItem(FOLD_KEY)||'[]')));}catch(e){}
 const saveFolds=()=>{try{localStorage.setItem(FOLD_KEY,JSON.stringify([...folded]));}catch(e){}};
 const isSection=k=>k==='attention'||k.startsWith('sec-');
-function showSection(k){const s=document.getElementById(k);if(!s)return;folded.has(k)?s.setAttribute('data-folded',''):s.removeAttribute('data-folded');}
+function showSection(k){const s=document.getElementById(k);if(!s)return;folded.has(k)?s.setAttribute('data-folded',''):s.removeAttribute('data-folded');
+  s.querySelector('h2>button.head')?.setAttribute('aria-expanded',String(!folded.has(k)));}
 // A finished-landings section that is minimized is not polled, so opening it reads at once.
 const isLanding=k=>k.startsWith('pr:');
 const isMini=k=>isLanding(k)?!folded.has('open:'+k):folded.has(k);
@@ -252,7 +254,6 @@ const foldBtn=k=>`<button class="plain fold" data-k="${esc(k)}" title="${isMini(
 // past twice that. A state the daemon has not watched often enough is never coloured.
 let usual={};
 const aged=(state,s)=>{const u=usual[state];return !u||s<=u?dur(s):`<span class="${s>2*u?'unavail':'warn-text'}" title="usually under ${dur(u)}">${dur(s)}</span>`;};
-function foldClick(e,k){if(!e.target.closest('button,a,input'))toggleFold(k);}
 function readChg(raw){let s={};try{s=JSON.parse(raw||'{}')||{};}catch(e){}
   return {stages:strings(s.stages),hosts:strings(s.hosts),text:typeof s.text==='string'?s.text:'',sort:Object.hasOwn(CHG_SORTS,s.sort)?s.sort:'',desc:s.desc===true,finished:s.finished===true};}
 let chg=readChg(null),lastChanges=null;
@@ -275,7 +276,7 @@ function clearChg(){document.getElementById('chgText').value='';setChg(readChg(n
 const waitsOn=t=>{const m=/#(\d+)/.exec(t);return m?`<span title="${esc(t)}">${prLink(m[1])}</span>`:esc(t);};
 function attention(rows){const need=rows.filter(c=>c.needs_action);
   if(!need.length)return '<p class="clear">nothing needs you</p>';
-  return `<h2 class="unavail" onclick="foldClick(event,'attention')">Needs attention <span class="mute">${need.length}</span></h2><table>`+need.map(c=>`<tr><td class="w">${prLink(c.pr)}${c.title?`<br><span class="mute">${esc(c.title)}</span>`:''}</td><td class="t">${stateWord(c)}</td><td class="t">${c.in_state_s==null?'':dur(c.in_state_s)}</td><td data-l="waits on">${waitsOn(c.waits_on)}</td></tr>`).join('')+'</table>';}
+  return `<h2 class="unavail"><button class="head" aria-expanded="${!isMini('attention')}" onclick="toggleFold('attention')">Needs attention <span class="mute">${need.length}</span></button></h2><table>`+need.map(c=>`<tr><td class="w">${prLink(c.pr)}${c.title?`<br><span class="mute">${esc(c.title)}</span>`:''}</td><td class="t">${stateWord(c)}</td><td class="t">${c.in_state_s==null?'':dur(c.in_state_s)}</td><td data-l="waits on">${waitsOn(c.waits_on)}</td></tr>`).join('')+'</table>';}
 const stateWord=c=>c.tone?`<span class="chip tone-${esc(c.tone)}">${esc(c.label)}</span>`:`<b>${esc(c.label)}</b>`;
 let chgRead=false,chgOk=false,chgShown=[];
 function changes(b){lastChanges=b;chgRead=true;chgOk=true;
@@ -284,7 +285,8 @@ function changes(b){lastChanges=b;chgRead=true;chgOk=true;
     +['landings','batches'].map(k=>b[k+'_lagging']?`<p class="mute">${k}: ${esc(b[k+'_lagging'])}</p>`:'').join('');
   if(!b.changes.length)return notes+'<p class="mute">no open changes</p>';
   const rows=viewChanges(b.changes,b.stages,chg),hosts=[...new Set(['',...(b.hosts||[]),...b.changes.map(hostOf),...chg.hosts])].sort();
-  const hid=b.changes.filter(c=>c.finished).length;
+  // The rows the finished toggle adds or removes under the other filters, not every finished row.
+  const hid=Math.abs(rows.length-viewChanges(b.changes,b.stages,{...chg,finished:!chg.finished}).length);
   const toggle=(field,v,label)=>`<button class="tab${chg[field].includes(v)?' on':''}" data-v="${esc(v)}" onclick="toggleChg('${field}',this.dataset.v)">${esc(label)}</button>`;
   const th=(k,label)=>`<th class="sort" onclick="sortChg('${k}')">${label}${chg.sort===k?(chg.desc?' &#9660;':' &#9650;'):''}</th>`;
   const set=chg.stages.length||chg.hosts.length||chg.text||chg.sort;

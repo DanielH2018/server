@@ -45,8 +45,8 @@ import contextlib
 import io
 import json
 import sys
+from enum import StrEnum
 from pathlib import Path
-
 
 from dev.fanout_lib import launch_lock
 from dev.fanout_lib import manifest as manifest_mod
@@ -56,8 +56,19 @@ from dev.fanout_lib.placement import HostReading
 from dev.fanout_lib.transport import HOSTS, Tools, registered_keys
 from lib.cli_help import ArgumentParser, refuse_help_under_describe
 from lib.exit_codes import FANOUT_PLACE_NO_SIGNING_HOST
+from lib.wait_reading import Reading
 
-TERMINAL = {"room": 0, "no-signing-host": FANOUT_PLACE_NO_SIGNING_HOST}
+
+class State(StrEnum):
+    FULL = "full"
+    ROOM = "room"
+    NO_SIGNING_HOST = "no-signing-host"
+
+
+TERMINAL: dict[State, int] = {
+    State.ROOM: 0,
+    State.NO_SIGNING_HOST: FANOUT_PLACE_NO_SIGNING_HOST,
+}
 
 
 class Unreadable(Exception):
@@ -86,7 +97,7 @@ def _decide(
 
 def read(
     tools: Tools, batches: int, pin: str | None, root: Path = manifest_mod.MANIFEST_DIR
-) -> dict:
+) -> Reading[State]:
     """Whether a launch of `batches` batches would place, as cc-wait's state and detail.
 
     Args:
@@ -101,15 +112,12 @@ def read(
     """
     launching = launch_lock.holder(root)
     if launching is not None:
-        return {"state": "full", "detail": f"launch lock held by {launching}"}
+        return Reading(State.FULL, f"launch lock held by {launching}")
     err = io.StringIO()
     with contextlib.redirect_stderr(err):
         deep = over_landing_queue(tools)
     if deep:
-        return {
-            "state": "full",
-            "detail": " | ".join(_messages(err.getvalue(), "error")),
-        }
+        return Reading(State.FULL, " | ".join(_messages(err.getvalue(), "error")))
     queue_warnings = _messages(err.getvalue(), "warning")
     registered = registered_keys(tools)
     if isinstance(registered, str):
@@ -122,7 +130,7 @@ def read(
     warnings = queue_warnings + _messages(err.getvalue(), "warning")
     if good == FANOUT_PLACE_NO_SIGNING_HOST:
         detail = " | ".join(_messages(err.getvalue(), "error") + warnings)
-        return {"state": "no-signing-host", "detail": detail[:600]}
+        return Reading(State.NO_SIGNING_HOST, detail[:600])
     if isinstance(good, int):
         raise Unreadable(" | ".join(warnings) or "no host could be read")
     names = [str(n) for n in range(1, batches + 1)]
@@ -130,8 +138,8 @@ def read(
     if placed is not None:
         where = ", ".join(sorted({host for _, host in placed}))
         detail = f"{batches} batch(es) would place on {where}"
-        return {"state": "room", "detail": "; ".join([detail, *warnings])[:600]}
-    return {"state": "full", "detail": " | ".join(errors + warnings)[:600]}
+        return Reading(State.ROOM, "; ".join([detail, *warnings])[:600])
+    return Reading(State.FULL, " | ".join(errors + warnings)[:600])
 
 
 def describe() -> dict:
@@ -167,7 +175,7 @@ def main(argv: list[str] | None = None, tools: Tools | None = None) -> int:
         print(json.dumps(describe()))
         return 0
     try:
-        print(json.dumps(read(tools or Tools(), ns.batches, ns.host)))
+        print(read(tools or Tools(), ns.batches, ns.host).to_json())
     except Unreadable as exc:
         print(f"fanout_headroom: {exc}", file=sys.stderr)
         return 1

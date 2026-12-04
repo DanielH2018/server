@@ -4,11 +4,18 @@
 A new file trips these guards wherever it lands, and each red in CI costs a full round trip.
 A fan-out brief and a hand-run session both call this script, so the list has one home.
 
-    uv run python scripts/dev/repo_guards.py                    # takes one to two minutes
+    uv run python scripts/dev/repo_guards.py                    # takes two to three minutes
     uv run python scripts/dev/repo_guards.py --drop-candidates  # what the list could lose
     uv run python scripts/dev/repo_guards.py --drop-candidates --cited  # what tests/ could lose
 
-After the guards, the run prints advice for the branch: each instruction-file section that
+After the guards, two CI checks run over the whole branch. The render-diff gate judges it from
+its merge base with origin/master, so an object a role stops rendering needs a
+`Removes-Object:` trailer before the PR opens. Pyright reports errors in the Python files the
+branch changed, because a clean `git merge` runs no commit hook and can bring in an error no
+commit made. It reads only those files: a whole-project run holds about 2.6 GB, and several
+batches run this script at once on one host.
+
+Then the run prints advice for the branch: each instruction-file section that
 cites code the branch changed and whose prose it left unchanged, each name the branch
 removed that a doc or a comment still uses, and a count of what the branch adds with each
 new name that nothing outside tests calls and each new function that takes or returns a raw
@@ -25,7 +32,8 @@ deletes nothing: a check that never fails can still be load-bearing, so the oper
 which go. GitHub keeps an Actions log for 90 days by default, so a longer window reads most red
 attempts as unreadable.
 
-Exit codes: pytest's own when running the guards; from `--drop-candidates`, 0 the proposal
+Exit codes: pytest's own when running the guards, or 1 when the guards pass and a CI check
+fails or finds no merge base; from `--drop-candidates`, 0 the proposal
 printed and 1 a `gh` call failed; and 64 for bad arguments.
 """
 
@@ -167,17 +175,54 @@ def advice(repo: Path = REPO, sources: tuple[tuple[str, Source], ...] = ADVICE) 
     return "\n".join(blocks)
 
 
-def run_guards(run: Run = subprocess.run, advice: Callable[[], str] = advice) -> int:
-    """Run every guard under pytest from the repo root and return pytest's exit code.
+def ci_checks(base: str, changed_py: list[str]) -> tuple[tuple[str, list[str]], ...]:
+    """Each CI check a branch must pass, as its name and argv, judged from ``base``.
 
-    The lines of ``advice`` follow pytest's output and never change the exit code.
+    Pyright runs over ``changed_py`` alone, and not at all when the branch changed no Python.
+    """
+    gate = [sys.executable, "scripts/validate/render_diff_gates.py", "--base", base]
+    pyright = [sys.executable, "-m", "pyright", "--level", "error", *changed_py]
+    return (("render-diff gate", gate),) + (
+        (("pyright", pyright),) if changed_py else ()
+    )
+
+
+def run_ci_checks(run: Run = subprocess.run) -> list[str]:
+    """Run every CI check from the branch's merge base, and return one line per failure."""
+    found = run(
+        ["git", "merge-base", NOTICE_REF, "HEAD"],
+        cwd=REPO,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    if found.returncode != 0:
+        return [f"CI checks not run: no merge base with {NOTICE_REF}; is it fetched?"]
+    base = found.stdout.strip()
+    diff = ["git", "diff", "--name-only", "--diff-filter=d", base, "HEAD", "--", "*.py"]
+    changed = run(diff, cwd=REPO, check=False, capture_output=True, text=True)
+    failed = []
+    for name, argv in ci_checks(base, changed.stdout.split()):
+        code = run(argv, cwd=REPO, check=False).returncode
+        if code:
+            failed.append(f"{name} failed (exit {code})")
+    return failed
+
+
+def run_guards(run: Run = subprocess.run, advice: Callable[[], str] = advice) -> int:
+    """Run every guard under pytest, then every CI check, and return the first failure's code.
+
+    The lines of ``advice`` follow and never change the exit code.
     """
     argv = [sys.executable, "-m", "pytest", "-q", "-n", "auto", *GUARDS]
     code = run(argv, cwd=REPO, check=False).returncode
+    failed = run_ci_checks(run)
+    for line in failed:
+        print(line)
     text = advice()
     if text:
         print(text)
-    return code
+    return code or (FAILED if failed else OK)
 
 
 Survey = Callable[[date, date, str | None], tuple[set[str], int]]
