@@ -88,6 +88,8 @@ def test_the_drill_volume_and_claim_carry_the_label_and_binding_the_policy_requi
         for e in validations
         for m in re.findall(r"object\.metadata\.labels\['([^']+)'\] == '([^']+)'", e)
     }
+    (volume_rule,) = [e for e in validations if label in e]
+    assert "!has(object.spec.dataSource)" in volume_rule
     (claim_rule,) = [e for e in validations if "object.spec.volumeName" in e]
     assert "object.spec.volumeName == object.metadata.name" in claim_rule
     assert {"dataSource", "dataSourceRef"} <= set(
@@ -104,6 +106,7 @@ def test_the_drill_volume_and_claim_carry_the_label_and_binding_the_policy_requi
     volume, claim = applied["Volume"], applied["PersistentVolumeClaim"]
     assert volume["metadata"]["name"].startswith(_prefix(validations))
     assert volume["metadata"]["labels"][label] == value
+    assert "dataSource" not in volume["spec"]
     assert claim["spec"]["volumeName"] == claim["metadata"]["name"]
     assert claim["metadata"]["name"].startswith(_prefix(validations))
     assert not {"dataSource", "dataSourceRef"} & claim["spec"].keys()

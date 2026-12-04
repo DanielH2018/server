@@ -89,7 +89,8 @@ real, and tears everything down.
   `restore-drill-*`, use the `driver.longhorn.io` CSI driver, and carry its own name as its
   `volumeHandle`, so it cannot point at a live Longhorn volume. Each Volume and claim must be
   named `restore-drill-*`, read from the old object on a delete, because deleting a live Volume
-  loses its data. Each Volume must carry the `no-backup` group label. Each claim must bind the PV
+  loses its data. Each Volume must carry the `no-backup` group label and no `dataSource`, which
+  would clone a live Longhorn volume. Each claim must bind the PV
   of its own name and carry no `dataSource` or `dataSourceRef`, so it cannot clone a live claim.
   Each pod must be named
   `restore-drill-*` and run as the default ServiceAccount with no token mounted. It may mount

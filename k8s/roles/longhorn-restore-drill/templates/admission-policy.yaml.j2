@@ -13,7 +13,9 @@
   point at a live Longhorn volume. A pod's claims must carry the prefix for the same reason.
   A claim must bind the PV of its own name and carry no data source, because a dataSource or
   dataSourceRef clones a live claim. A Volume must sit in the no-backup group, or the daily
-  backup tick would back up a leftover the sweep then cannot delete the Backup of.
+  backup tick would back up a leftover the sweep then cannot delete the Backup of. A Volume
+  carries no dataSource either, because a Longhorn `vol://` or `snap://` source clones a live
+  volume.
   The probe pod sets automountServiceAccountToken false, so admission injects no token volume and
   the pod's volumes can be an allowlist.
 #}
@@ -74,8 +76,9 @@ spec:
     - expression: >-
         !variables.isVolumeWrite ||
         (has(object.metadata.labels) && '{{ 'label_prefix' | longhorn_backup_name }}{{ 'no_backup_group' | longhorn_backup_name }}' in object.metadata.labels
-         && object.metadata.labels['{{ 'label_prefix' | longhorn_backup_name }}{{ 'no_backup_group' | longhorn_backup_name }}'] == 'enabled')
-      message: "a restore drill Longhorn Volume carries the {{ 'no_backup_group' | longhorn_backup_name }} backup group label"
+         && object.metadata.labels['{{ 'label_prefix' | longhorn_backup_name }}{{ 'no_backup_group' | longhorn_backup_name }}'] == 'enabled'
+         && (!has(object.spec.dataSource) || object.spec.dataSource == ''))
+      message: "a restore drill Longhorn Volume carries the {{ 'no_backup_group' | longhorn_backup_name }} backup group label and clones no data source"
     - expression: >-
         !variables.isPodCreate ||
         variables.podContainers.all(c, !has(c.securityContext) || !has(c.securityContext.privileged) || !c.securityContext.privileged)
