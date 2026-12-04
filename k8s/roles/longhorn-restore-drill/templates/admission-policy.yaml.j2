@@ -1,0 +1,75 @@
+{#
+  Narrows the drill's writes past what RBAC can: rbac.yaml.j2 grants create, patch and delete on
+  every PersistentVolume and create and delete on every pod in its namespace, because RBAC cannot
+  match a name prefix. Each rule below is the shape longhorn-restore-drill.sh.j2 creates.
+  tests/k8s/rbac/test_rbac_against_script_drill.py holds the policy to every PV and pod write
+  the script makes.
+
+  The match condition names the drill's ServiceAccount alone, so a rule here can refuse only the
+  drill; Flux and the controllers never meet it. failurePolicy Fail makes an evaluation error a
+  refusal, which the drill reports as a FAIL: line.
+
+  A PV's volumeHandle must equal its name. Name and driver alone would let a `restore-drill-` PV
+  point at a live Longhorn volume. A pod's claims must carry the prefix for the same reason.
+  Volume types are denied, never allowlisted: admission adds the projected token volume before
+  this policy runs.
+#}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: longhorn-restore-drill
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        resources: [persistentvolumes]
+        operations: [CREATE, UPDATE, DELETE]
+      - apiGroups: [""]
+        apiVersions: [v1]
+        resources: [pods]
+        operations: [CREATE, DELETE]
+  matchConditions:
+    - name: restore-drill-service-account
+      expression: "request.userInfo.username == 'system:serviceaccount:{{ longhorn_drill_namespace }}:longhorn-restore-drill'"
+  variables:
+    - name: isPV
+      expression: "request.resource.resource == 'persistentvolumes'"
+    - name: isPodCreate
+      expression: "request.resource.resource == 'pods' && request.operation == 'CREATE'"
+    - name: name
+      expression: "request.operation == 'DELETE' ? oldObject.metadata.name : object.metadata.name"
+  validations:
+    - expression: "variables.name.startsWith('restore-drill-')"
+      message: "the restore drill writes only objects named restore-drill-*"
+    - expression: >-
+        !variables.isPV || request.operation == 'DELETE' ||
+        (has(object.spec.csi) && object.spec.csi.driver == 'driver.longhorn.io'
+         && object.spec.csi.volumeHandle == object.metadata.name)
+      message: "a restore drill PV is a driver.longhorn.io CSI volume whose volumeHandle is its own name"
+    - expression: >-
+        !variables.isPodCreate ||
+        (object.spec.containers.all(c, !has(c.securityContext) || !has(c.securityContext.privileged) || !c.securityContext.privileged)
+         && (!has(object.spec.initContainers) || object.spec.initContainers.all(c, !has(c.securityContext) || !has(c.securityContext.privileged) || !c.securityContext.privileged)))
+      message: "a restore drill pod runs no privileged container"
+    - expression: >-
+        !variables.isPodCreate ||
+        (!(has(object.spec.hostNetwork) && object.spec.hostNetwork)
+         && !(has(object.spec.hostPID) && object.spec.hostPID)
+         && !(has(object.spec.hostIPC) && object.spec.hostIPC))
+      message: "a restore drill pod shares no host namespace"
+    - expression: >-
+        !variables.isPodCreate || !has(object.spec.volumes) ||
+        object.spec.volumes.all(v, !has(v.hostPath)
+          && (!has(v.persistentVolumeClaim) || v.persistentVolumeClaim.claimName.startsWith('restore-drill-')))
+      message: "a restore drill pod mounts no hostPath volume and no claim outside restore-drill-*"
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: longhorn-restore-drill
+spec:
+  policyName: longhorn-restore-drill
+  validationActions: [Deny]

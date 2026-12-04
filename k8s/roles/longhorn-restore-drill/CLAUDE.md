@@ -2,7 +2,8 @@
 
 The tag that holds the nightly restore drill's cluster objects: the empty ConfigMap
 `longhorn-restore-drill-stamps` (`k8s/roles/longhorn-restore-drill/templates/stamps-configmap.yaml.j2`),
-the script ConfigMap, the CronJob, the ServiceAccount and the RBAC. The CronJob's `suspend` is
+the script ConfigMap, the CronJob, the ServiceAccount, the RBAC and the admission policy that
+narrows it. The CronJob's `suspend` is
 `false`
 (`tests/longhorn/test_longhorn_restore_drill_deadline.py::test_the_cronjob_is_unsuspended_and_never_overlaps`),
 and the *Mode* bullet below says why.
@@ -79,6 +80,21 @@ real, and tears everything down.
   holds that, and
   `tests/k8s/rbac/test_rbac_against_script_drill.py::test_a_drill_role_without_the_volume_delete_wait_is_flagged`
   is its red half.
+- **An admission policy narrows the PV and pod writes.** RBAC cannot match a name prefix, so the
+  ClusterRole grants create, patch and delete on every PersistentVolume, and the Role grants
+  create and delete on every pod in `homelab`. The ValidatingAdmissionPolicy in
+  `templates/admission-policy.yaml.j2` refuses, in `Deny` mode, any such write by the drill's
+  ServiceAccount that is not the shape the script creates. Each PV must be named
+  `restore-drill-*`, use the `driver.longhorn.io` CSI driver, and carry its own name as its
+  `volumeHandle`, so it cannot point at a live Longhorn volume. Each pod must be named
+  `restore-drill-*`, run no privileged container, share no host namespace, and mount no
+  hostPath and no claim outside `restore-drill-*`. The policy's match condition names that
+  ServiceAccount alone, so it never refuses Flux. The Volume and PVC grants stay unscoped.
+  ENFORCED:
+  `tests/k8s/rbac/test_rbac_against_script_drill.py::test_the_admission_policy_matches_every_pv_and_pod_write_the_script_makes`,
+  `tests/k8s/rbac/test_rbac_against_script_drill.py::test_the_admission_policy_denies_for_the_drill_service_account_alone`.
+  No test evaluates the CEL. To check it live, run a server-side dry run as the drill's
+  ServiceAccount, which is operator-only.
 - **The drill's three bounds** are an operator pin, an empty-restore waiver with a size ceiling and
   one retry per failure. `docs/hosts/k3s-node-plane-crons-and-incidents.md` derives them, and a test
   holds each. ENFORCED:
