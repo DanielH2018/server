@@ -49,7 +49,7 @@ THE VERDICT. Every expected status `success` is `good`, and `prod` naming anothe
 missing status, or a `pending` one, keeps the wait going and never reads as success. A status
 read that fails is retried at the next poll. The timeout is derived from T's
 bundle and its changed set (`chained_timeout.promote_timeout`), and capped at
-`chained_timeout.VERIFY_CAP_S`.
+`promotion_window.VERIFY_CAP_S`.
 
 THE STORAGE ROLLOUT. While `longhorn` is expected, a failure of any other name is provisional
 until `flux/longhorn` has read `success` for a grace, or `longhorn` overruns its own timeout
@@ -154,7 +154,7 @@ POLL_S = 30
 # queueing, so the wait outlasts any run still verifying
 # (the `promote-verify-and-settle-fit-inside-decides-wait` row of
 # tests/repo/census_rows/test_census_rows_workflows.py). `verify`'s limit sits just above
-# `chained_timeout.VERIFY_CAP_S`, so this is 335 + 5 + 10 minutes, and the `promote` job that holds it fits
+# `promotion_window.VERIFY_CAP_S`, so this is 335 + 5 + 10 minutes, and the `promote` job that holds it fits
 # inside GitHub's 6-hour job limit with 10 minutes to spare.
 IN_FLIGHT_WAIT_S = 350 * 60
 IN_FLIGHT_POLL_S = 30

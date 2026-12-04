@@ -40,15 +40,15 @@ import json
 import threading
 import urllib.error
 from collections.abc import Mapping
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 import bridge.common
 from bridge.config import Config
 from bridge.sources import Sources
 from bridge.types import JsonValue, as_object, as_object_list
 
-# The pod carries scripts/deploy_tools/forge_state.py at /app/deploy_tools/forge_state.py.
-from deploy_tools import forge_state
+# The pod carries each scripts/deploy_tools/ module below at /app/deploy_tools/.
+from deploy_tools import forge_state, promotion_window
 from lib.check_exporter import MetricsEndpoint
 
 CI_RUNS = (
@@ -59,11 +59,6 @@ CI_RUNS = (
 # commits waiting `prod`'s run falls off the page and the gauge under-reads;
 # PromotionStalled fires at 2 hours, and 20 merges in 2 hours has not happened.
 RUNS_PER_PAGE = 20
-# `chained_timeout.VERIFY_CAP_S`, the ceiling of every target's verify timeout, restated for the
-# same reason as the names above. The reboot window opens one target's timeout before the
-# reboot, and the exporter holds no target, so it reports the widest window any target has, as
-# `land-wait` does. tests/check_bodies/test_deploy_pipeline_reboot_window.py holds it to chained_timeout's.
-VERIFY_CAP_S = 330 * 60
 
 GAUGES = (
     (
@@ -196,32 +191,21 @@ def unpromoted_age(
 def in_reboot_window(cfg: Config, now: float) -> bool:
     """Whether `now` falls inside the weekly reboot's no-promotion window for the widest target.
 
-    The same window `scripts/deploy_tools/promote_lib/reboot_window.py:window` derives, which
-    the pod cannot import: it opens `VERIFY_CAP_S` before the reboot and closes, exclusive, when
-    M2's mute ends, so the scheduled `promote` run at the end promotes rather than defers. The
-    schedule is UTC, as `reboot_window.read_schedule` requires, and the pod's `TZ` is not, so
-    the clock is read in UTC explicitly. tests/check_bodies/test_deploy_pipeline_reboot_window.py sweeps a
-    week against `reboot_window.window` to hold the two equal.
+    The exporter holds no target, so it reads the window at `VERIFY_CAP_S`, as `land-wait`
+    does. The pod's `TZ` is not UTC, so the clock is read in UTC explicitly.
     """
-    clock = datetime.fromtimestamp(now, UTC)
-    # datetime counts weekdays from Monday, cron from Sunday.
-    cron_day = (clock.weekday() + 1) % 7
-    back = timedelta(days=(cron_day - cfg.WEEKLY_REBOOT_WEEKDAY) % 7)
-    fire = (clock - back).replace(
-        hour=cfg.WEEKLY_REBOOT_HOUR,
+    schedule = promotion_window.Schedule(
         minute=cfg.WEEKLY_REBOOT_MINUTE,
-        second=0,
-        microsecond=0,
+        hour=cfg.WEEKLY_REBOOT_HOUR,
+        weekday=cfg.WEEKLY_REBOOT_WEEKDAY,
+        delay_min=cfg.WEEKLY_REBOOT_SHUTDOWN_DELAY_MIN,
+        recovery_min=cfg.WEEKLY_REBOOT_MUTE_RECOVERY_MIN,
     )
-    for week in (-1, 0, 1):
-        reboot = fire + timedelta(
-            weeks=week, minutes=cfg.WEEKLY_REBOOT_SHUTDOWN_DELAY_MIN
-        )
-        start = reboot - timedelta(seconds=VERIFY_CAP_S)
-        end = reboot + timedelta(minutes=cfg.WEEKLY_REBOOT_MUTE_RECOVERY_MIN)
-        if start <= clock < end:
-            return True
-    return False
+    clock = datetime.fromtimestamp(now, UTC)
+    return (
+        promotion_window.window(schedule, promotion_window.VERIFY_CAP_S, clock)
+        is not None
+    )
 
 
 def collect(
