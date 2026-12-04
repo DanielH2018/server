@@ -678,13 +678,13 @@ htpasswd
 # Role-doc reasons moved to docs pages (#11368): container, probe and alerting terms
 chowns?
 musl
-linuxserver
+[Ll]inux[Ss]erver
 desyncs?
 rescans?
 [Pp]repull
 preinit
 fontconfig
-shm
+[Ss][Hh][Mm]
 rebuildable
 promtool
 ownerless
