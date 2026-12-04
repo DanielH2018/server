@@ -11,7 +11,7 @@ from dev.fanout_lib import headroom_probe, wait_probe
 from dev.fanout_lib.transport import MUX_PERSIST_S, SSH_OPTS, _argv, control_dir
 from _fanout_fakes import HOST_KEY, fake_tools, ok
 
-HEADROOM = f"1\n12884901888\n1\n12884901888\n0\n{HOST_KEY}\n"
+HEADROOM = f"1\n12884901888\n1\n12884901888\n0\n33554432\n{HOST_KEY}\n"
 ISSUES = [
     Issue(
         n, f"issue {n}", IssueState.OPEN, body=f"body {n}", labels=frozenset({"claude"})

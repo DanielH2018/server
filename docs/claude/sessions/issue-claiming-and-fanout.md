@@ -613,6 +613,15 @@ decides and a host the fleet number alone would allow can still be refused. Each
 spends one 2 GiB reservation (`RESERVATION_BYTES` in `scripts/dev/fanout_lib/placement.py`),
 and the host with the most left takes the next batch.
 
+On daniel-box, the control-plane node, placement also reads the host's `MemAvailable`. It
+admits a batch only if at least 8 GiB would remain after the batch's reservation
+([#11411](https://github.com/DanielH2018/server/issues/11411)). k3s runs outside both cgroups,
+so only the host-wide number sees its share. An unreadable `MemAvailable` refuses daniel-box,
+and daniel-server keeps the cgroup rule alone. `fanout.py place read` prints the value as
+`mem_available=`. The reading cannot see a batch launched a minute ago that has not grown
+yet; the live-batch cap (`launch_gates.py:over_live_batch_cap`) covers that gap.
+`docs/claude/sessions/claude-code-rc-caps.md` records the episode behind the floor.
+
 Each batch unit also carries its own runaway limits on memory, swap and PIDs, set in
 `systemd_run_command` in `scripts/dev/fanout_lib/launch.py`. The memory limit is a multiple of
 the reservation, so a batch that placement priced as normal never reaches it. A batch that
@@ -1225,5 +1234,6 @@ Three facts from that protocol shape the skill:
   failure to report.
 - **Width follows memory headroom, not a count.** `scripts/dev/fanout.py place` reads the
   `user.slice` and `user-1000.slice` caps and places each batch on the host with the most left.
+  On daniel-box it also keeps 8 GiB of `MemAvailable` free after each batch.
   `MemoryHigh` throttles rather than kills, so an over-wide fan-out stalls the host, as it did
   on 2026-09-05 (issue #1264).

@@ -431,13 +431,41 @@ The k3s-server component sets `CATTLE_ELECTION_LEASE_DURATION`,
 the same `k3s_leader_*` values as the components' flags. Wrangler v3.7.0, which k3s
 v1.37.2+k3s1 vendors, reads them at start. That gives the supervisor the components' margin.
 No measurement shows it would have saved the four supervisor exits. The same margin did not save
-kube-controller-manager at 23:36, which lost a 45 s lease. What bounds the fleet so that k3s keeps its file pages is the
-operator's decision ([#11411](https://github.com/DanielH2018/server/issues/11411)).
+kube-controller-manager at 23:36, which lost a 45 s lease. Fan-out placement bounds the fleet
+so that k3s keeps its file pages, as *Fan-out placement holds the floor on daniel-box* records.
 
 To check the supervisor's timings after the next restart window, read the unit's environment:
 
 ```bash
 systemctl show -p Environment k3s.service
+```
+
+### Fan-out placement holds the floor on daniel-box
+
+The operator ruled on 2026-12-04 (option 2 of
+[#11411](https://github.com/DanielH2018/server/issues/11411)) that fan-out placement holds
+the 8 GiB `MemAvailable` floor on daniel-box. The fleet cap and `k3s.service`'s
+`MemoryLow` stay as they are.
+
+- **The cgroup caps did not see the load of 2026-12-03.** *The repeat on 2026-12-03, with
+  the swap cap in force* has the figures: the fleet's `memory.current` stayed under its
+  20 GiB `MemoryHigh` while host `MemAvailable` fell to 1.4 GiB.
+- **`scripts/dev/fanout_lib/placement.py:headroom` reads `MemAvailable` on daniel-box.**
+  It admits a batch only if at least 8 GiB would remain after the batch's 2 GiB
+  reservation. Each batch placed in the same run spends another reservation against the
+  floor. `MEMAVAILABLE_FLOOR_BYTES` carries the `DECIDED` marker.
+- **The read is the placement read's seventh line.** It rides the same ssh connection as
+  the cgroup reads, once per placement decision. An unreadable `MemAvailable` refuses
+  daniel-box.
+- **daniel-server keeps the cgroup rule alone.** It runs no control plane, and its
+  `MemAvailable` stayed at or above 20.7 GiB on 2026-11-20.
+
+A lower fleet cap would have stalled interactive sessions, and `MemoryMin` risks a global
+OOM, so the operator chose neither. The Verify-by of #11411 is that a fan-out load like
+2026-12-03's leaves `NRestarts` on `k3s.service` unchanged:
+
+```bash
+systemctl show -p NRestarts k3s.service
 ```
 
 ## The fleet's CPU weight

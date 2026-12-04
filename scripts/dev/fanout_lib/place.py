@@ -155,10 +155,12 @@ def cmd_read(_args: argparse.Namespace, tools: Tools) -> int:
     # `unknown` means the registered-key read itself failed, which `launch` refuses on.
     registered = registered_keys(tools)
     for r in good:
-        # Placement scores the tighter of the fleet and plane caps.
+        # Placement scores the tighter of the fleet and plane caps, and on the control-plane
+        # host the MemAvailable floor too.
         print(
             f"{r.host}: fleet cap={r.cap_bytes} current={r.current_bytes} "
             f"plane cap={r.plane_cap_bytes} current={r.plane_current_bytes} "
+            f"mem_available={r.mem_available_bytes} "
             f"agents={r.live_agents} "
             f"signing={signing_mod.read_verdict(r.host, r.signing_key, registered)}"
         )

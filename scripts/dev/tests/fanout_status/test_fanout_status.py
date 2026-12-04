@@ -26,7 +26,7 @@ B = Batch(
     [1],
     "t",
 )
-HEADROOM = f"1\n12884901888\n1\n12884901888\n0\n{HOST_KEY}\n"
+HEADROOM = f"1\n12884901888\n1\n12884901888\n0\n33554432\n{HOST_KEY}\n"
 
 RUNNING = "=== b\nActiveState=active\nResult=success\nExecMainStatus=0\n--- stderr\n--- report\n"
 LANDED = "--- verdict\nVERDICT: settled\n"
@@ -254,7 +254,7 @@ def test_cli_launch_places_and_starts_the_agent_with_one_launch_call(tmp_path):
 
 def test_cli_launch_reports_no_headroom_when_the_host_is_uncapped(tmp_path):
     tools, run = fake_tools(
-        answers={"daniel-box": ok(f"1\nmax\n1\nmax\n0\n{HOST_KEY}\n")},
+        answers={"daniel-box": ok(f"1\nmax\n1\nmax\n0\n33554432\n{HOST_KEY}\n")},
         issues=[Issue(1, "t", IssueState.OPEN, body="b", labels=frozenset({"claude"}))],
     )
     assert _launch(tools, tmp_path) == 3

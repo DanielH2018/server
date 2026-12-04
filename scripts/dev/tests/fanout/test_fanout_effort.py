@@ -18,7 +18,7 @@ from dev.fanout_lib.sizing import LADDER, by_name, size
 from _fanout_fakes import HOST_KEY, fake_tools, ok
 from _review_fakes import _pipeline
 
-HEADROOM = f"1\n12884901888\n1\n12884901888\n0\n{HOST_KEY}\n"
+HEADROOM = f"1\n12884901888\n1\n12884901888\n0\n33554432\n{HOST_KEY}\n"
 TOP = by_name("fable-xhigh")
 
 
