@@ -80,23 +80,30 @@ real, and tears everything down.
   holds that, and
   `tests/k8s/rbac/test_rbac_against_script_drill.py::test_a_drill_role_without_the_volume_delete_wait_is_flagged`
   is its red half.
-- **An admission policy narrows the PV and pod writes.** RBAC cannot match a name prefix, so the
-  ClusterRole grants create, patch and delete on every PersistentVolume, and the Role grants
-  create and delete on every pod in `homelab`. The ValidatingAdmissionPolicy in
+- **An admission policy narrows the PV, Volume, PVC and pod writes.** RBAC cannot match a name
+  prefix, so the ClusterRole grants create, patch and delete on every PersistentVolume, the Roles
+  grant create, patch and delete on every Longhorn Volume and every claim in `homelab`, and create
+  and delete on every pod there. The ValidatingAdmissionPolicy in
   `templates/admission-policy.yaml.j2` refuses, in `Deny` mode, any such write by the drill's
   ServiceAccount that is not the shape the script creates. Each PV must be named
   `restore-drill-*`, use the `driver.longhorn.io` CSI driver, and carry its own name as its
-  `volumeHandle`, so it cannot point at a live Longhorn volume. Each pod must be named
+  `volumeHandle`, so it cannot point at a live Longhorn volume. Each Volume and claim must be
+  named `restore-drill-*`, read from the old object on a delete, because deleting a live Volume
+  loses its data. Each Volume must carry the `no-backup` group label and no `dataSource`, which
+  would clone a live Longhorn volume. Each claim must bind the PV
+  of its own name and carry no `dataSource` or `dataSourceRef`, so it cannot clone a live claim.
+  Each pod must be named
   `restore-drill-*` and run as the default ServiceAccount with no token mounted. It may mount
   only emptyDir volumes and `restore-drill-*` claims, read no Secret into its environment, run
   no privileged container, and share no host namespace. The probe pod sets
   `automountServiceAccountToken: false` for that reason. The policy's match condition names the
   drill's ServiceAccount alone, so it never refuses Flux. A refused create fails the run with
-  kubectl's message in the `FAIL:` line. The Volume and PVC grants stay unscoped. ENFORCED:
+  kubectl's message in the `FAIL:` line. ENFORCED:
   `tests/k8s/rbac/test_rbac_against_script_drill.py::test_the_admission_policy_matches_every_pv_and_pod_write_the_script_makes`,
   `tests/k8s/rbac/test_rbac_against_script_drill.py::test_the_admission_policy_denies_for_the_drill_service_account_alone`,
   `tests/longhorn/test_longhorn_restore_drill_admission.py::test_the_drill_pv_carries_the_prefix_and_driver_the_policy_requires`,
-  `tests/longhorn/test_longhorn_restore_drill_admission.py::test_the_probe_pod_mounts_only_allowlisted_volumes_and_no_token`.
+  `tests/longhorn/test_longhorn_restore_drill_admission.py::test_the_probe_pod_mounts_only_allowlisted_volumes_and_no_token`,
+  `tests/longhorn/test_longhorn_restore_drill_admission.py::test_the_drill_volume_and_claim_carry_the_label_and_binding_the_policy_requires`.
   Those tests compare the policy's literals with what the script creates. No test evaluates
   the CEL itself. To check it live, run a server-side dry run as the drill's ServiceAccount,
   which is operator-only.

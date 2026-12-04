@@ -47,12 +47,19 @@ import subprocess
 import sys as _sys
 import time
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from datetime import datetime
 
 
 from lib.cli_help import ArgumentParser, answer_help
 from lib.gh import gh_json
-from lib.json_types import JsonValue, as_object, as_object_list
+from lib.json_types import (
+    JsonObject,
+    JsonValue,
+    as_object,
+    as_object_list,
+    text_or,
+)
 
 CI_WORKFLOW = "ci.yml"
 CI_BRANCH = "master"
@@ -66,56 +73,196 @@ RUN_WINDOW = 200
 _ACTION_SHA = re.compile(r"@[0-9a-f]{40}\b")
 
 
-def _epoch(iso: str | None) -> float | None:
+def _epoch(iso: str) -> float | None:
     return datetime.fromisoformat(iso).timestamp() if iso else None
 
 
-def job_spans(jobs: list[dict]) -> list[dict]:
-    """The jobs that held a runner, each as its name, family and three timestamps.
+@dataclass(frozen=True)
+class Step:
+    """One step of a job, as the Actions jobs API lists it.
 
-    Args:
-        jobs: the `jobs` list of the Actions API's `runs/{id}/jobs` response.
+    Attributes:
+        name: the step's name with any action's pinned SHA cut out, so one action pinned at
+            two SHAs reads as one step.
+        conclusion: `success`, `skipped` and the rest; "" while the step has not finished.
+        started: epoch seconds; None before the step starts.
+        finished: epoch seconds; None before the step ends.
+    """
 
-    Returns:
-        One dict per job that started and finished, with `name`, `family`, `queued`,
-        `started` and `finished` (epoch seconds), its `conclusion` and its raw `steps`. A skipped job is left
-        out: the API stamps it as finishing before it started.
+    name: str
+    conclusion: str
+    started: float | None
+    finished: float | None
+
+    @classmethod
+    def from_row(cls, row: JsonObject) -> Step:
+        """One entry of a job's `steps`; a missing field reads as "" or None."""
+        return cls(
+            name=_ACTION_SHA.sub("", text_or(row.get("name"))),
+            conclusion=text_or(row.get("conclusion")),
+            started=_epoch(text_or(row.get("started_at"))),
+            finished=_epoch(text_or(row.get("completed_at"))),
+        )
+
+    @property
+    def skipped(self) -> bool:
+        return self.conclusion == "skipped"
+
+
+@dataclass(frozen=True)
+class Job:
+    """One job of a CI run, as the Actions jobs API lists it.
+
+    Attributes:
+        name: the job's name, such as `pytest (shard 3)`.
+        conclusion: `success`, `skipped` and the rest; "" while the job has not finished.
+        created: epoch seconds GitHub created the job's record, once the jobs it needs ended.
+        started: epoch seconds a runner took the job.
+        completed: epoch seconds the job ended.
+        steps: the job's steps in order.
+    """
+
+    name: str
+    conclusion: str
+    created: float | None
+    started: float | None
+    completed: float | None
+    steps: tuple[Step, ...]
+
+    @classmethod
+    def from_row(cls, row: JsonObject) -> Job:
+        """One entry of the jobs response's `jobs`; a missing field reads as "" or None.
+
+        Raises:
+            ValueError: `steps` is present but not a list of objects.
+        """
+        return cls(
+            name=text_or(row.get("name")),
+            conclusion=text_or(row.get("conclusion")),
+            created=_epoch(text_or(row.get("created_at"))),
+            started=_epoch(text_or(row.get("started_at"))),
+            completed=_epoch(text_or(row.get("completed_at"))),
+            steps=tuple(
+                Step.from_row(step)
+                for step in as_object_list(row.get("steps"), f"{row.get('name')} steps")
+            ),
+        )
+
+    @property
+    def skipped(self) -> bool:
+        return self.conclusion == "skipped"
+
+
+@dataclass(frozen=True)
+class Span:
+    """A job that held a runner: it started and finished, and was not skipped.
+
+    Attributes:
+        name: the job's name.
+        conclusion: the job's conclusion.
+        queued: epoch seconds the job was created.
+        started: epoch seconds a runner took it.
+        finished: epoch seconds it ended, never before `started`.
+        steps: the job's steps.
+    """
+
+    name: str
+    conclusion: str
+    queued: float
+    started: float
+    finished: float
+    steps: tuple[Step, ...]
+
+    @property
+    def family(self) -> str:
+        """The name before ` (`, so every `pytest (shard N)` leg is one `pytest` family."""
+        return self.name.split(" (", 1)[0]
+
+    @property
+    def slot_s(self) -> float:
+        return self.finished - self.started
+
+    @property
+    def is_pytest_leg(self) -> bool:
+        return self.name.startswith(PYTEST_PREFIX)
+
+
+@dataclass(frozen=True)
+class JobTimes:
+    """One run's longest runner wait and its span, in minutes; None when no job ran."""
+
+    ci_queue_min: float | None = None
+    ci_wall_min: float | None = None
+
+
+@dataclass(frozen=True)
+class FamilyCost:
+    """One job family's figures; over several runs each is the median of the runs'.
+
+    Attributes:
+        jobs: how many of the family's jobs held a runner.
+        slot_s: the seconds they held runners for.
+        wait_median_s: their median queue wait; None when every one was carried over.
+    """
+
+    jobs: float
+    slot_s: float
+    wait_median_s: float | None
+
+
+@dataclass(frozen=True)
+class RunCost:
+    """What one CI run cost the runner pool.
+
+    Attributes:
+        jobs: how many jobs held a runner.
+        slot_s: the seconds they held runners for.
+        waits: each job's queue wait, carried-over jobs left out.
+        families: the figures per job family.
+        leg_outside_s: each pytest leg's seconds outside `SUITE_STEP`.
+        leg_steps: each such leg's seconds per other step, with a `NO_STEP` entry.
+        empty_legs_s: the slot-seconds of each empty pytest leg.
+    """
+
+    jobs: int
+    slot_s: float
+    waits: list[float]
+    families: dict[str, FamilyCost]
+    leg_outside_s: list[float]
+    leg_steps: list[dict[str, float]]
+    empty_legs_s: list[float]
+
+
+def job_spans(jobs: list[Job]) -> list[Span]:
+    """The jobs that held a runner.
+
+    A skipped job is left out: the API stamps it as finishing before it started. So is a job
+    missing a timestamp.
     """
     spans = []
     for job in jobs:
-        queued, started = _epoch(job.get("created_at")), _epoch(job.get("started_at"))
-        finished = _epoch(job.get("completed_at"))
-        if job.get("conclusion") == "skipped":
+        queued, started, finished = job.created, job.started, job.completed
+        if job.skipped:
             continue
         if queued is None or started is None or finished is None or finished < started:
             continue
-        name = str(job.get("name", ""))
         spans.append(
-            {
-                "name": name,
-                "family": name.split(" (", 1)[0],
-                "queued": queued,
-                "started": started,
-                "finished": finished,
-                "conclusion": job.get("conclusion"),
-                "steps": job.get("steps") or [],
-            }
+            Span(job.name, job.conclusion, queued, started, finished, job.steps)
         )
     return spans
 
 
-def job_times(jobs: list[dict]) -> dict:
+def job_times(jobs: list[Job]) -> JobTimes:
     """One run's longest runner wait and its span, in minutes, from its jobs' timestamps."""
     spans = job_spans(jobs)
     if not spans:
-        return {"ci_queue_min": None, "ci_wall_min": None}
-    return {
-        "ci_queue_min": round(max(s["started"] - s["queued"] for s in spans) / 60, 1),
-        "ci_wall_min": round(
-            (max(s["finished"] for s in spans) - min(s["queued"] for s in spans)) / 60,
-            1,
+        return JobTimes()
+    return JobTimes(
+        ci_queue_min=round(max(s.started - s.queued for s in spans) / 60, 1),
+        ci_wall_min=round(
+            (max(s.finished for s in spans) - min(s.queued for s in spans)) / 60, 1
         ),
-    }
+    )
 
 
 def p90(values: list[float]) -> float:
@@ -125,18 +272,17 @@ def p90(values: list[float]) -> float:
     return statistics.quantiles(values, n=10, method="inclusive")[-1]
 
 
-def leg_is_empty(span: dict) -> bool:
+def leg_is_empty(span: Span) -> bool:
     """Whether a pytest leg skipped its suite step because its selection held no module.
 
     A failed leg whose earlier step failed also skips its suite step, so it is not empty.
     """
-    return span.get("conclusion") == "success" and any(
-        str(step.get("name", "")) == SUITE_STEP and step.get("conclusion") == "skipped"
-        for step in span["steps"]
+    return span.conclusion == "success" and any(
+        step.name == SUITE_STEP and step.skipped for step in span.steps
     )
 
 
-def leg_setup(span: dict) -> tuple[float, dict[str, float]] | None:
+def leg_setup(span: Span) -> tuple[float, dict[str, float]] | None:
     """A pytest leg's seconds outside `Run the test suite`, and each other step's seconds.
 
     The step seconds carry a `NO_STEP` entry for the part of the leg's span no step covers.
@@ -144,59 +290,55 @@ def leg_setup(span: dict) -> tuple[float, dict[str, float]] | None:
     setup.
     """
     suite, steps = None, {}
-    for step in span["steps"]:
-        began, ended = _epoch(step.get("started_at")), _epoch(step.get("completed_at"))
-        if began is None or ended is None:
+    for step in span.steps:
+        if step.started is None or step.finished is None:
             continue
-        name = _ACTION_SHA.sub("", str(step.get("name", "")))
-        if name == SUITE_STEP:
-            if step.get("conclusion") == "skipped":
+        if step.name == SUITE_STEP:
+            if step.skipped:
                 return None
-            suite = ended - began
+            suite = step.finished - step.started
         else:
-            steps[name] = steps.get(name, 0.0) + ended - began
+            steps[step.name] = steps.get(step.name, 0.0) + step.finished - step.started
     if suite is None:
         return None
-    outside = span["finished"] - span["started"] - suite
+    outside = span.slot_s - suite
     steps[NO_STEP] = max(0.0, outside - sum(steps.values()))
     return outside, steps
 
 
-def _waits(spans: list[dict]) -> list[float]:
+def _waits(spans: list[Span]) -> list[float]:
     """Queue waits of the spans created before they started, which drops carried-over jobs."""
-    return [s["started"] - s["queued"] for s in spans if s["started"] >= s["queued"]]
+    return [s.started - s.queued for s in spans if s.started >= s.queued]
 
 
 def _median_or_none(values: list[float]) -> float | None:
     return statistics.median(values) if values else None
 
 
-def run_cost(jobs: list[dict]) -> dict:
+def run_cost(jobs: list[Job]) -> RunCost:
     """One run's slot-seconds, queue waits and pytest-leg setup, from its jobs list."""
     spans = job_spans(jobs)
-    by_family: dict[str, list[dict]] = {}
+    by_family: dict[str, list[Span]] = {}
     for span in spans:
-        by_family.setdefault(span["family"], []).append(span)
-    pytest_spans = [s for s in spans if s["name"].startswith(PYTEST_PREFIX)]
+        by_family.setdefault(span.family, []).append(span)
+    pytest_spans = [s for s in spans if s.is_pytest_leg]
     legs = [setup for s in pytest_spans if (setup := leg_setup(s)) is not None]
-    return {
-        "jobs": len(spans),
-        "slot_s": sum(s["finished"] - s["started"] for s in spans),
-        "waits": _waits(spans),
-        "families": {
-            family: {
-                "jobs": len(members),
-                "slot_s": sum(s["finished"] - s["started"] for s in members),
-                "wait_median_s": _median_or_none(_waits(members)),
-            }
+    return RunCost(
+        jobs=len(spans),
+        slot_s=sum(s.slot_s for s in spans),
+        waits=_waits(spans),
+        families={
+            family: FamilyCost(
+                jobs=len(members),
+                slot_s=sum(s.slot_s for s in members),
+                wait_median_s=_median_or_none(_waits(members)),
+            )
             for family, members in by_family.items()
         },
-        "leg_outside_s": [outside for outside, _ in legs],
-        "leg_steps": [steps for _, steps in legs],
-        "empty_legs_s": [
-            s["finished"] - s["started"] for s in pytest_spans if leg_is_empty(s)
-        ],
-    }
+        leg_outside_s=[outside for outside, _ in legs],
+        leg_steps=[steps for _, steps in legs],
+        empty_legs_s=[s.slot_s for s in pytest_spans if leg_is_empty(s)],
+    )
 
 
 def _wait_line(waits: list[float]) -> str:
@@ -219,23 +361,23 @@ def _setup_lines(outside: list[float], steps: list[dict[str, float]]) -> list[st
     ] + [f"  {seconds:6.1f}s  {name}" for seconds, name in medians if seconds >= 0.5]
 
 
-def empty_leg_line(costs: list[dict]) -> str:
+def empty_leg_line(costs: list[RunCost]) -> str:
     """How many pytest legs over `costs` ran empty, and the slot-seconds they held."""
-    empty = [seconds for c in costs for seconds in c["empty_legs_s"]]
+    empty = [seconds for c in costs for seconds in c.empty_legs_s]
     if not empty:
         return f"empty pytest legs: none in {len(costs)} run(s)"
-    runs = sum(1 for c in costs if c["empty_legs_s"])
+    runs = sum(1 for c in costs if c.empty_legs_s)
     return (
         f"empty pytest legs: {len(empty)} in {runs} of {len(costs)} run(s), "
         f"{sum(empty):.0f} slot-seconds"
     )
 
 
-def head_line(run_id: int, cost: dict) -> str:
+def head_line(run_id: int, cost: RunCost) -> str:
     """One run's totals on one line."""
     return (
-        f"run {run_id}: {cost['jobs']} jobs, {cost['slot_s']:.0f} slot-seconds, "
-        f"{_wait_line(cost['waits'])}"
+        f"run {run_id}: {cost.jobs} jobs, {cost.slot_s:.0f} slot-seconds, "
+        f"{_wait_line(cost.waits)}"
     )
 
 
@@ -243,56 +385,50 @@ def _wait_cell(wait: float | None) -> str:
     return "   -" if wait is None else f"{wait:4.0f}s"
 
 
-def _family_lines(families: dict[str, dict]) -> list[str]:
+def _family_lines(families: dict[str, FamilyCost]) -> list[str]:
     return [
-        f"  {f['slot_s']:6.0f} slot-s  {f['jobs']:>2.0f} job(s)  "
-        f"median wait {_wait_cell(f['wait_median_s'])}  {family}"
-        for family, f in sorted(families.items(), key=lambda kv: -kv[1]["slot_s"])
+        f"  {f.slot_s:6.0f} slot-s  {f.jobs:>2.0f} job(s)  "
+        f"median wait {_wait_cell(f.wait_median_s)}  {family}"
+        for family, f in sorted(families.items(), key=lambda kv: -kv[1].slot_s)
     ]
 
 
-def render(run_id: int, cost: dict) -> str:
+def render(run_id: int, cost: RunCost) -> str:
     """The report for one run: totals, one line per family by slot-seconds, the leg setup."""
     return "\n".join(
         [
             head_line(run_id, cost),
-            *_family_lines(cost["families"]),
-            *_setup_lines(cost["leg_outside_s"], cost["leg_steps"]),
+            *_family_lines(cost.families),
+            *_setup_lines(cost.leg_outside_s, cost.leg_steps),
             empty_leg_line([cost]),
         ]
     )
 
 
-def render_pooled(costs: list[dict]) -> str:
+def _pooled_family(members: list[FamilyCost]) -> FamilyCost:
+    waits = [f.wait_median_s for f in members if f.wait_median_s is not None]
+    return FamilyCost(
+        jobs=statistics.median(f.jobs for f in members),
+        slot_s=statistics.median(f.slot_s for f in members),
+        wait_median_s=_median_or_none(waits),
+    )
+
+
+def render_pooled(costs: list[RunCost]) -> str:
     """One summary over several runs, each family's figures the median of its runs."""
-    waits = [w for c in costs for w in c["waits"]]
+    waits = [w for c in costs for w in c.waits]
     head = (
         f"{len(costs)} runs: median "
-        f"{statistics.median(c['slot_s'] for c in costs):.0f} slot-seconds, "
+        f"{statistics.median(c.slot_s for c in costs):.0f} slot-seconds, "
         f"{_wait_line(waits)}"
     )
-    names = {name for c in costs for name in c["families"]}
+    names = {name for c in costs for name in c.families}
     families = {
-        name: {
-            key: statistics.median(
-                c["families"][name][key] for c in costs if name in c["families"]
-            )
-            for key in ("jobs", "slot_s")
-        }
-        | {
-            "wait_median_s": _median_or_none(
-                [
-                    w
-                    for c in costs
-                    if (w := c["families"].get(name, {}).get("wait_median_s"))
-                    is not None
-                ]
-            )
-        }
+        name: _pooled_family([c.families[name] for c in costs if name in c.families])
         for name in names
     }
-    outside = [o for c in costs for o in c["leg_outside_s"]]
-    steps = [s for c in costs for s in c["leg_steps"]]
+    outside = [o for c in costs for o in c.leg_outside_s]
+    steps = [s for c in costs for s in c.leg_steps]
     return "\n".join(
         [
             head,
@@ -308,34 +444,37 @@ def _stderr_line(error: subprocess.CalledProcessError) -> str:
     return lines[-1].strip() if lines else f"gh exited {error.returncode}"
 
 
-def _fetch(
+def _fetch[T](
     what: str,
     args: Sequence[str],
+    parse: Callable[[JsonValue], T],
     gh_json: Callable[..., JsonValue],
     retry_pause: float,
-) -> JsonValue:
-    """Run `gh_json(*args)`, retrying once after `retry_pause` seconds.
+) -> T:
+    """Run `gh_json(*args)` and parse its output, retrying the call once after `retry_pause` seconds.
 
     Raises:
         RuntimeError: both calls failed; the message names `what` and gh's last stderr line.
+        ValueError: `parse` refused the output.
     """
     try:
         try:
-            return gh_json(*args)
+            listed = gh_json(*args)
         except subprocess.CalledProcessError:
             time.sleep(retry_pause)
-            return gh_json(*args)
+            listed = gh_json(*args)
     except subprocess.CalledProcessError as error:
         raise RuntimeError(
             f"gh could not read {what}: {_stderr_line(error)}"
         ) from error
+    return parse(listed)
 
 
 def read_jobs(
     run_id: int,
     gh_json: Callable[..., JsonValue] = gh_json,
     retry_pause: float = 5.0,
-) -> list[dict]:
+) -> list[Job]:
     """The jobs of CI run `run_id`, from the Actions jobs API.
 
     Raises:
@@ -343,8 +482,16 @@ def read_jobs(
         ValueError: the response is not an object holding a `jobs` list of objects.
     """
     path = f"repos/{{owner}}/{{repo}}/actions/runs/{run_id}/jobs?per_page=100"
-    listed = _fetch(f"the jobs of run {run_id}", ("api", path), gh_json, retry_pause)
-    return as_object_list(as_object(listed, "the jobs response").get("jobs"), "jobs")
+    listed = _fetch(
+        f"the jobs of run {run_id}",
+        ("api", path),
+        lambda body: as_object_list(
+            as_object(body, "the jobs response").get("jobs"), "jobs"
+        ),
+        gh_json,
+        retry_pause,
+    )
+    return [Job.from_row(row) for row in listed]
 
 
 def recent_runs(
@@ -352,7 +499,7 @@ def recent_runs(
     pull_requests: bool = False,
     gh_json: Callable[..., JsonValue] = gh_json,
     retry_pause: float = 5.0,
-) -> dict[int, list[dict]]:
+) -> dict[int, list[Job]]:
     """The jobs of the newest `count` green runs that ran a pytest leg.
 
     Args:
@@ -372,16 +519,22 @@ def recent_runs(
         f"run list --workflow {CI_WORKFLOW} {source}"
         f" --status success --limit {RUN_WINDOW} --json databaseId"
     ).split()
-    listed = as_object_list(
-        _fetch("the run list", args, gh_json, retry_pause) or [], "the run list"
+    listed = _fetch(
+        "the run list",
+        args,
+        lambda body: [
+            int(str(run.get("databaseId")))
+            for run in as_object_list(body, "the run list")
+        ],
+        gh_json,
+        retry_pause,
     )
-    found: dict[int, list[dict]] = {}
-    for run in listed:
+    found: dict[int, list[Job]] = {}
+    for run_id in listed:
         if len(found) == count:
             break
-        run_id = int(str(run["databaseId"]))
         jobs = read_jobs(run_id, gh_json, retry_pause)
-        if any(s["name"].startswith(PYTEST_PREFIX) for s in job_spans(jobs)):
+        if any(s.is_pytest_leg for s in job_spans(jobs)):
             found[run_id] = jobs
     if len(found) < count:
         raise RuntimeError(
