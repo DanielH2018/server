@@ -3,8 +3,6 @@
 ## Rules for editing this component, each with the section that holds its reason
 
 - Never name a fleet unit's or user manager's drop-in `50-homelab.conf`: its change restarts the manager and ends sessions (*The fleet bound*).
-- A host that lists this component lists `worktree-sweep` too, or the sweep timer fails (*`claude-worktree-sweep`* contract).
-- Only the operator touches `/etc/claude-restart/hold` or arms `claude_code_triage_poll_mode` past `shadow` (*`homelab-claude-restart@`*, *`claude-triage@`*).
 - Pin the lander's, triage's and the restart broker's settings in their `-pins.j2` files; those and `component.yml` are on the lander's approval list (*The host packages own it*).
 - Pass `--spawn=`, name `/usr/local/bin` in `PATH`, set no `MemoryMax`, never set swap max 0, and keep the pytest worker cap equal to chezmoi's `settings.json` (*Unit traps*).
 - Stop any hand-run Remote Control host before a deploy; a `Slice=` change drops its sessions (*Activating it*).
@@ -12,7 +10,20 @@
 - Keep textfile timer periods at `<N>min` and artifacts timer defaults at `*/N`; alert deadlines derive from them, and a key the k8s roles also read is edited in both (*Monitoring*).
 - Root writes nothing in the agent's home that the agent could replace with a link (*The host packages own it*).
 - Keep the comment-only `zprofile` block declared (*The fleet bound*).
-- Each unattended unit's rules are its own *Autonomous-role contract* section below.
+- Each unattended unit's rules are its own *Autonomous-role contract* section below. The main rule of each:
+  - `claude-guardrail-audit`: it adds and removes watches only under the `claude-guardrail` and `claude-memory` keys, and a failed `auditctl` read stops the run.
+  - `claude-guardrail-ack`: it posts only a change that no `.deb` md5, `main` dotfiles render or quiet settings key explains. A failed post retries next run.
+  - `claude-dotfiles-mirror`: it records a tag only when the operator's key signed it and it descends from the last record.
+  - `claude-config-render`: it renders only the verified commit, a refused publish keeps the last version, and no session starts without its file.
+  - `claude-weekly-summary`: one post per ISO week; a week already posted posts nothing, and a failed post records nothing.
+  - `sync-artifacts`: only on the artifacts node, one run at a time, deleting only what the peer already deleted.
+  - `claude-memory-sync`: one-way and read-only at the target, skipped while the source `MEMORY.md` is empty.
+  - `claude-triage@`: the poll mode stays `shadow` until the operator arms it, and `claude-triage-pins.j2` pins the cost, turn, time and daily-run caps.
+  - `homelab-claude-restart@`: one restart per workload per 24 hours and three a UTC day; only the operator touches `/etc/claude-restart/hold`.
+  - `claude-clone-sync` and `claude-dotfiles-sync`: the clone sync skips unless the clone is a clean `master`; the dotfiles sync refuses a source without the agent variant.
+  - `claude-worktree-sweep`: a host that lists this component lists `worktree-sweep` too, or the unit fails.
+  - `claude-fanout-server-lander`: it starts each eligible PR once, and `land.sh` pins the merge to the head it checked.
+  - `claude-pipeline-timeline`: a failed pull joins the last copy, a failed `gh` read pages, and `TimeoutStartSec=30min` bounds a run.
 
 This component ships Claude Code's host setup. Its `templates/`, `files/` and
 `defaults/main.yml` sit beside this file (#6773). The renderer loads
