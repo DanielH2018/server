@@ -76,14 +76,17 @@ def test_the_dashboard_is_read_from_one_request_filtered_to_renovate(monkeypatch
 
 
 def test_every_page_of_open_pulls_is_read(monkeypatch):
-    pages = {"1": [{"number": n} for n in range(100)], "2": [{"number": 100}]}
+    def pull(n):
+        return {"number": n, "head": {"ref": "b%d" % n, "sha": "s%d" % n}}
+
+    pages = {"1": [pull(n) for n in range(100)], "2": [pull(100)]}
 
     def fake_urlopen(req, timeout=None):
         page = urllib.parse.parse_qs(urllib.parse.urlsplit(req.full_url).query)["page"]
         return _FakeJson(pages[page[0]])
 
     monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
-    assert len(rn.get_open("o/r", "pulls")) == 101
+    assert len(rn.open_pulls("o/r")) == 101
 
 
 def test_an_open_pulls_page_that_is_not_an_array_raises_naming_the_page(monkeypatch):
@@ -91,14 +94,25 @@ def test_an_open_pulls_page_that_is_not_an_array_raises_naming_the_page(monkeypa
         urllib.request, "urlopen", lambda req, timeout=None: _FakeJson({"message": "x"})
     )
     with pytest.raises(ValueError, match="open pulls page 1"):
-        rn.get_open("o/r", "pulls")
+        rn.open_pulls("o/r")
+
+
+def test_an_open_pull_without_a_head_sha_raises_at_the_read_naming_the_field(
+    monkeypatch,
+):
+    pull = {"number": 7, "head": {"ref": "renovate/thing"}}
+    monkeypatch.setattr(
+        urllib.request, "urlopen", lambda req, timeout=None: _FakeJson([pull])
+    )
+    with pytest.raises(ValueError, match=r"pull #7 head\.sha"):
+        rn.open_pulls("o/r")
 
 
 def test_a_files_listing_that_is_not_an_array_reads_as_no_dead_paths(monkeypatch):
     monkeypatch.setattr(
         urllib.request, "urlopen", lambda req, timeout=None: _FakeJson({"message": "x"})
     )
-    assert rn.dead_paths("o/r", 7, {"base": {"ref": "master"}}) == ()
+    assert rn.dead_paths("o/r", notify_logic.Pull.from_rest(_OPEN_PR)) == ()
 
 
 def test_discord_returns_true_on_2xx(monkeypatch):
@@ -202,16 +216,14 @@ def test_a_failing_31st_check_run_makes_the_pr_ci_read_failing(monkeypatch):
     runs = [_run(i) for i in range(1, 31)] + [_run(31, "failure")]
     monkeypatch.setattr(urllib.request, "urlopen", _fake_github(runs, total_count=31))
 
-    pr = rn.build_pr("o/r", _OPEN_PR)
+    pr = rn.build_pr("o/r", notify_logic.Pull.from_rest(_OPEN_PR))
 
     assert pr.ci is CIVerdict.FAIL
 
 
-def test_a_pull_with_a_null_head_raises_naming_the_field(monkeypatch):
-    monkeypatch.setattr(urllib.request, "urlopen", _fake_github([], total_count=0))
-
+def test_a_pull_with_a_null_head_raises_naming_the_field():
     with pytest.raises(ValueError, match="pull #7 head: expected a JSON object"):
-        rn.build_pr("o/r", {**_OPEN_PR, "head": None})
+        notify_logic.Pull.from_rest({**_OPEN_PR, "head": None})
 
 
 def test_a_check_runs_read_short_of_total_count_is_not_read_as_green(monkeypatch):
@@ -220,7 +232,7 @@ def test_a_check_runs_read_short_of_total_count_is_not_read_as_green(monkeypatch
     monkeypatch.setattr(urllib.request, "urlopen", _fake_github(runs, total_count=31))
 
     try:
-        pr = rn.build_pr("o/r", _OPEN_PR)
+        pr = rn.build_pr("o/r", notify_logic.Pull.from_rest(_OPEN_PR))
     except ValueError:
         return  # a refused read, the way builder_ci_grade.read_check_pages refuses one
     assert pr.ci is not CIVerdict.PASS
@@ -255,4 +267,6 @@ def test_a_failing_31st_commit_status_makes_the_pr_ci_read_failing(monkeypatch):
 
     monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
 
-    assert rn.build_pr("o/r", _OPEN_PR).ci is CIVerdict.FAIL
+    assert (
+        rn.build_pr("o/r", notify_logic.Pull.from_rest(_OPEN_PR)).ci is CIVerdict.FAIL
+    )

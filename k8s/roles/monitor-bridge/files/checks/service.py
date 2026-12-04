@@ -1,6 +1,6 @@
 """Service checks for monitor-bridge.
 
-Covers n8n, the *arrs, Bazarr, Prowlarr, janitorr and the Home Assistant
+Covers n8n, the *arrs, Bazarr, Prowlarr, Maintainerr and the Home Assistant
 heartbeat with its ip_ban arm.
 
 Slice 7 of the check.py split. Reads config as `cfg.X`, queries through its `src` argument
@@ -23,8 +23,8 @@ from verdicts.service import (
     ha_ban_verdict,
     ha_heartbeat_fresh,
     indexers_down,
-    janitorr_errors,
-    janitorr_window_s,
+    maintainerr_errors,
+    maintainerr_window_s,
     n8n_update_streaks,
     n8n_verdict,
     queue_warnings,
@@ -236,37 +236,39 @@ def check_bazarr(cfg: Config, src: Sources) -> tuple[bool, str]:
     )
 
 
-def check_janitorr(
+def check_maintainerr(
     cfg: Config, src: Sources, now: float | None = None
 ) -> tuple[bool, str]:
-    """janitorr's scheduled-task errors since its startup grace (see janitorr_errors).
+    """Maintainerr's ERROR and FATAL log lines since its startup grace (see maintainerr_errors).
 
     The running container's start time comes from kube-state-metrics, the error lines from Loki.
     A failed read leaves the row up with the error in its message.
 
-    # DECIDED: fails OPEN on a Prometheus or Loki error. JanitorrErrorsFound has no `for:`, so
-    # a failing read would page a Loki or Prometheus outage as a janitorr fault; those outages
+    # DECIDED: fails OPEN on a Prometheus or Loki error. MaintainerrErrorsFound has no `for:`, so
+    # a failing read would page a Loki or Prometheus outage as a Maintainerr fault; those outages
     # page through their own rules, and the window re-counts the missed lines once Loki answers.
     """
     try:
         started = src.prom_scalar(
-            'max(kube_pod_container_state_started{namespace="homelab",container="janitorr"})'
+            'max(kube_pod_container_state_started{namespace="homelab",container="maintainerr"})'
         )
         if started is None:
-            return janitorr_errors(
-                None, None, cfg.JANITORR_WINDOW_S, cfg.JANITORR_STARTUP_GRACE_S
+            return maintainerr_errors(
+                None, None, cfg.MAINTAINERR_WINDOW_S, cfg.MAINTAINERR_STARTUP_GRACE_S
             )
         uptime_s = (now if now is not None else time.time()) - started
         count = None
-        if uptime_s > cfg.JANITORR_STARTUP_GRACE_S:
-            window_s = janitorr_window_s(
-                uptime_s, cfg.JANITORR_WINDOW_S, cfg.JANITORR_STARTUP_GRACE_S
+        if uptime_s > cfg.MAINTAINERR_STARTUP_GRACE_S:
+            window_s = maintainerr_window_s(
+                uptime_s, cfg.MAINTAINERR_WINDOW_S, cfg.MAINTAINERR_STARTUP_GRACE_S
             )
-            count = src.loki_count(cfg.JANITORR_ERROR_SELECTOR, "%ds" % int(window_s))
+            count = src.loki_count(
+                cfg.MAINTAINERR_ERROR_SELECTOR, "%ds" % int(window_s)
+            )
     except Exception as e:
-        return True, "janitorr error check unavailable (%s)" % e
-    return janitorr_errors(
-        count, uptime_s, cfg.JANITORR_WINDOW_S, cfg.JANITORR_STARTUP_GRACE_S
+        return True, "maintainerr error check unavailable (%s)" % e
+    return maintainerr_errors(
+        count, uptime_s, cfg.MAINTAINERR_WINDOW_S, cfg.MAINTAINERR_STARTUP_GRACE_S
     )
 
 

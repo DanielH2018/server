@@ -4,22 +4,35 @@
 file under the test-module length cap; the rules for what makes a row are in its docstring.
 """
 
+from collections.abc import Callable, Iterator
+
 from _k8s_render import pod_spec
 from _property_table import Property
 from _workload_property_rows import POD_KINDS
+from renderer.renderer_lib.images import BUILT_REF
 
 _DIGEST = "@sha256:"
 
 
-def _digest_pinned_containers(role: str, tpl: str, doc: dict):
+def _containers_whose_image(
+    doc: dict, matches: Callable[[str], object]
+) -> Iterator[tuple[str, dict]]:
     if doc.get("kind") not in POD_KINDS:
         return
     spec = pod_spec(doc)
     for container in (spec.get("initContainers") or []) + (
         spec.get("containers") or []
     ):
-        if _DIGEST in str(container.get("image", "")):
+        if matches(str(container.get("image", ""))):
             yield f"{doc['metadata']['name']}:{container['name']}", container
+
+
+def _digest_pinned_containers(role: str, tpl: str, doc: dict):
+    yield from _containers_whose_image(doc, lambda image: _DIGEST in image)
+
+
+def _built_image_containers(role: str, tpl: str, doc: dict):
+    yield from _containers_whose_image(doc, BUILT_REF.fullmatch)
 
 
 def _pull_if_not_present_offence(role: str, container: dict) -> str | None:
@@ -27,7 +40,7 @@ def _pull_if_not_present_offence(role: str, container: dict) -> str | None:
     if policy == "IfNotPresent":
         return None
     return (
-        f"imagePullPolicy is {policy!r} on a digest-pinned image, so a restart with the "
+        f"imagePullPolicy is {policy!r} on an immutable image ref, so a restart with the "
         "registry unreachable cannot start the container the node already holds. Add "
         "`imagePullPolicy: IfNotPresent` next to `image:`"
     )
@@ -233,6 +246,39 @@ IMAGE_PROPERTIES = (
                 "peanut:peanut",
                 "cloudflare-ddns-direct:cloudflare-ddns",
             }
+        ),
+    ),
+    Property(
+        name="built-images-pull-if-not-present",
+        reason=(
+            "A built image's ref is `<pull host>/<name>:sha-<12 hex>`, a content tag over its "
+            "build context, so the bytes behind it never change. The renderer's `ghcr_text` "
+            "points the ref at GHCR and replaces the policy with `IfNotPresent`, and "
+            "`pull_policy_offences` refuses `Always` on what it writes. This row holds the "
+            "template to the same value, so a reader of the role sees the policy the cluster "
+            "runs rather than an `Always` the rewrite discards."
+        ),
+        select=_built_image_containers,
+        offence=_pull_if_not_present_offence,
+        red=(
+            "nut",
+            {
+                "image": "localhost:5000/nut:sha-d0a3fa1b70e8",
+                "imagePullPolicy": "Always",
+            },
+        ),
+        green=(
+            "nut",
+            {
+                "image": "localhost:5000/nut:sha-d0a3fa1b70e8",
+                "imagePullPolicy": "IfNotPresent",
+            },
+        ),
+        more_red=(("nut", {"image": "localhost:5000/nut:sha-d0a3fa1b70e8"}),),
+        # 20 built-image containers render across ten roles.
+        min_matches=18,
+        must_find=frozenset(
+            {"nut:nut", "valheim:mods", "karakeep-archive-pruner:archive-pruner"}
         ),
     ),
 )

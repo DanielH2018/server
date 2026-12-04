@@ -30,8 +30,7 @@ spec:
       containers:
         - name: n8n
           image: {{ n8n_k8s_image }}
-          # Mutable tag: without Always a rebuilt image is never picked up.
-          imagePullPolicy: Always
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: {{ container_item.port }}
             - containerPort: {{ n8n_k8s_broker_port }}

@@ -83,8 +83,7 @@ spec:
 {{ container_resources(cpu_limit=vault_mcp_k8s_cpu_limit, mem_limit=vault_mcp_k8s_mem_limit, cpu_request=vault_mcp_k8s_cpu_request, mem_request=vault_mcp_k8s_mem_request) }}
         - name: vault-mcp
           image: {{ vault_mcp_k8s_image }}
-          # A rebuild can reuse the tag, so pod creation must re-pull.
-          imagePullPolicy: Always
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: {{ container_item.port }}
 {{ hardened_security_context(non_root=true) }}

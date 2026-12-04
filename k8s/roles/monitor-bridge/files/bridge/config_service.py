@@ -45,9 +45,9 @@ class ServiceConfig:
     HA_BAN_WINDOW: str
     HA_BAN_SELECTOR: str
     HA_TRUSTED_PROXIES_EXPECTED: frozenset[str]
-    JANITORR_WINDOW_S: float
-    JANITORR_STARTUP_GRACE_S: float
-    JANITORR_ERROR_SELECTOR: str
+    MAINTAINERR_WINDOW_S: float
+    MAINTAINERR_STARTUP_GRACE_S: float
+    MAINTAINERR_ERROR_SELECTOR: str
     DEPLOY_PIPELINE_GITHUB_TOKEN: str = field(repr=False)
     DEPLOY_PIPELINE_PORT: int
     CHECK_EXPORTER_PORT: int
@@ -146,11 +146,12 @@ def service_config(
             for c in _env("HA_TRUSTED_PROXIES_EXPECTED").split(",")
             if c.strip()
         ),
-        # janitorr logs its benign post-boot 503 race and a real failure as the same line, so the
-        # row counts it only past the startup grace.
-        JANITORR_WINDOW_S=_num("JANITORR_WINDOW_H") * 3600,
-        JANITORR_STARTUP_GRACE_S=_num("JANITORR_STARTUP_GRACE_S"),
-        JANITORR_ERROR_SELECTOR='{namespace="homelab",container="janitorr"} |= "Unexpected error occurred in scheduled task"',
+        # Maintainerr logs a failed read during its post-boot race and a real failure at the same
+        # level, so the row counts them only past the startup grace. The console wraps the level
+        # in colour codes, and a substring match reads through them.
+        MAINTAINERR_WINDOW_S=_num("MAINTAINERR_WINDOW_H") * 3600,
+        MAINTAINERR_STARTUP_GRACE_S=_num("MAINTAINERR_STARTUP_GRACE_S"),
+        MAINTAINERR_ERROR_SELECTOR='{namespace="homelab",container="maintainerr"} |~ `\\[(ERROR|FATAL)\\]`',
         # The token is read-only, so the env-secret carries it. Empty disables reads: the listener
         # still serves with no series, and DeployPipelineExporterAbsent pages.
         DEPLOY_PIPELINE_GITHUB_TOKEN=_env("DEPLOY_PIPELINE_GITHUB_TOKEN"),

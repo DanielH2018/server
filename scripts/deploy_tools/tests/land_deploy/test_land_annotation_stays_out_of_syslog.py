@@ -1,20 +1,20 @@
-"""The `_no_syslog` fixture must actually intercept land.sh's annotation.
+"""The `_no_syslog` fixture must actually keep land.sh's annotation out of syslog.
 
 Run: uv run pytest scripts/deploy_tools/tests/land_deploy/test_land_annotation_stays_out_of_syslog.py
 
-A fixture that stops being on PATH — because a test module builds its own env from scratch,
-or because `land.sh` starts calling `logger` by absolute path — fails OPEN: the run stays
-green and the annotations quietly reach syslog again. That is the exact shape the repo's
-"a new check ships with a proof it can go RED" rule exists for, so the assertions below are a
-pair: one that the stub captured land.sh's real annotation, one that the annotation is the
-landing line rather than any stray `logger` call.
+A redirect that stops taking effect — because a test module builds its own env from scratch,
+or because `land.sh` stops reading the variable — fails OPEN: the run stays green and the
+annotations quietly reach syslog again. So the assertions below are a pair: one that a socket
+the variable names received land.sh's real annotation, one that the suite's variable never
+names the host's socket.
 """
 
 import os
 import subprocess
 from pathlib import Path
 
-from lib.proc_testing import fake_bin, path_with, run
+from lib import syslog_socket
+from lib.proc_testing import fake_bin, path_with
 
 _LAND_SH = Path(__file__).resolve().parents[2] / "land.sh"
 _LAND_SH_CHECKOUT = _LAND_SH.resolve().parents[2]
@@ -68,11 +68,11 @@ def _run_land(tmp_path: Path) -> subprocess.CompletedProcess[str]:
     )
 
 
-def test_land_annotation_is_intercepted(tmp_path, logger_calls):
-    """The stub caught the landing line, so nothing reached the host's syslog.
+def test_land_annotation_is_intercepted(tmp_path, syslog_received):
+    """The redirected socket caught the landing line, so nothing reached the host's syslog.
 
-    This is the non-vacuity half: `logger_calls` being empty would mean either that land.sh
-    never annotated (so the fixture proves nothing) or that the real `logger` took the call.
+    This is the non-vacuity half: an empty socket would mean either that land.sh never
+    annotated (so the fixture proves nothing) or that the line went to the host's socket.
     Both are failures.
     """
     result = _run_land(tmp_path)
@@ -80,11 +80,12 @@ def test_land_annotation_is_intercepted(tmp_path, logger_calls):
     assert "unparseable gh output" not in result.stderr, result.stderr
     assert "already merged; --arm-merge is a no-op" in result.stdout, result.stdout
 
-    captured = logger_calls.read_text()
+    captured = syslog_received()
     assert captured.strip(), (
-        "the stubbed logger recorded nothing — either land.sh no longer annotates, or the "
-        "real /usr/bin/logger took the call and this run reached syslog"
+        "the redirected socket received nothing — either land.sh no longer annotates, or "
+        "it ignored the variable and this run reached syslog"
     )
+    assert "<13>landing-annotation[" in captured
     assert "event=landing" in captured
     assert "pr=939" in captured
 
@@ -101,12 +102,13 @@ def test_land_annotation_is_intercepted(tmp_path, logger_calls):
     )
 
 
-def test_the_stub_is_what_resolves_for_logger(logger_calls):
-    """`logger` on PATH is the stub, not the host binary.
+def test_the_suite_never_aims_syslog_at_the_hosts_socket():
+    """The rejecting half: the autouse redirect is set, and not to the host's socket.
 
-    The rejecting half. If the fixture's PATH mutation stopped taking effect, this resolves to
-    /usr/bin/logger and fails, rather than every other test in the directory going quietly
-    back to writing syslog.
+    If `_no_syslog` stopped setting the variable, every other test in the directory would go
+    quietly back to writing syslog.
     """
-    resolved = run(["sh", "-c", "command -v logger"], check=True).stdout.strip()
-    assert "logger-stub" in resolved, f"logger resolved to {resolved}, not the stub"
+    assert (
+        os.environ.get(syslog_socket.SYSLOG_SOCKET_ENV, syslog_socket.SYSLOG_SOCKET)
+        != syslog_socket.SYSLOG_SOCKET
+    )

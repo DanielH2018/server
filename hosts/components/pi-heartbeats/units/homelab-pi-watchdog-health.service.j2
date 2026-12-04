@@ -8,5 +8,6 @@ Type=oneshot
 SyslogLevel=notice
 User={{ sys_user }}
 ExecStart=/usr/lib/homelab/pi-watchdog-health
+SyslogIdentifier=pi-watchdog-health
 # /var/log/pi-health holds health.log. systemd creates it, owned by User=.
 LogsDirectory=pi-health

@@ -694,6 +694,7 @@
         "k8s/roles/longhorn-backup/defaults/main.yml",
         "k8s/roles/longhorn-restore-drill/defaults/main.yml",
         "k8s/roles/longhorn-ui/defaults/main.yml",
+        "k8s/roles/maintainerr/defaults/main.yml",
         "k8s/roles/metallb/defaults/main.yml",
         "k8s/roles/monitor-bridge/defaults/main.yml",
         "k8s/roles/mosquitto/defaults/main.yml",

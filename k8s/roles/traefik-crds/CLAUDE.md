@@ -22,7 +22,11 @@ every routed role reaches the CRDs through its edge to `traefik`
 - **A minor traefik image bump needs a refresh of the copy.**
   `tests/k8s/edge/test_traefik_crds.py` fails when traefik's image minor differs from
   `traefik_crds_k8s_version`'s, and when traefik renders a `traefik.io` kind the copy lacks.
-  The refresh command sits above the pin.
+  The refresh command sits above the pin. After it, run
+  `uv run python scripts/validate/refresh_vendored_schemas.py`, which takes the IngressRoute,
+  Middleware and TLSOption schemas the render check uses from the new copy.
+  `scripts/validate/tests/renders/test_refresh_vendored_schemas.py::test_every_vendored_crd_schema_matches_its_manifest`
+  fails until it runs.
 - **Why a tag of its own** (#5666). `scripts/renderer/renderer_lib/cluster.py:attach_vendored`
   refuses a tag that vendors files while its render holds a placeholder, so no `${` in
   upstream bytes reaches Flux's substitution. traefik's render holds six, and `email` is read

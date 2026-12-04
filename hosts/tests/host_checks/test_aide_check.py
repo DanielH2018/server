@@ -86,7 +86,7 @@ def test_an_error_exit_pushes_down_with_aides_error_line(tmp_path):
     assert code == 0
     assert (tmp_path / "aide-db" / "aide.db").read_text() == "last week\n"
     # The durable record of the verdict, which Loki keeps.
-    assert any(line.startswith("aide-check: status=down ") for line in logged), logged
+    assert any(line.startswith("status=down ") for line in logged), logged
 
 
 def test_a_held_lock_pushes_down_without_starting_a_second_scan(tmp_path):
@@ -95,7 +95,7 @@ def test_a_held_lock_pushes_down_without_starting_a_second_scan(tmp_path):
     assert not ran, "a second aide scan started beside the one holding the lock"
     assert pushed[0] == "down", pushed
     assert "previous aide-check run still holds" in pushed[1]
-    assert any(line.startswith("aide-check: status=down") for line in logged), logged
+    assert any(line.startswith("status=down") for line in logged), logged
     assert code == 0
 
 
@@ -146,16 +146,14 @@ def test_the_check_logs_its_verdict_and_still_runs_without_a_credential(tmp_path
 
 def test_a_long_report_is_capped_with_a_line_saying_so(tmp_path):
     _, _, logged, _ = _run_check(tmp_path, DIFF_REPORT, rc=1, cap=3)
-    report_lines = [line for line in logged if line.startswith("aide: ")]
+    first = logged.index("Start timestamp: 2026-10-19 03:00:01 +0000 (AIDE 0.19.2)")
+    report_lines = logged[first : first + 4]
     assert report_lines[:3] == [
-        "aide: Start timestamp: 2026-10-19 03:00:01 +0000 (AIDE 0.19.2)",
-        "aide: AIDE found differences between database and filesystem!!",
-        "aide: ",
+        "Start timestamp: 2026-10-19 03:00:01 +0000 (AIDE 0.19.2)",
+        "AIDE found differences between database and filesystem!!",
+        "",
     ], report_lines
-    assert report_lines[3].startswith("aide: report truncated: logged 3 of "), (
-        report_lines
-    )
-    assert len(report_lines) == 4, report_lines
+    assert report_lines[3].startswith("report truncated: logged 3 of "), report_lines
 
 
 def test_the_report_is_counted_by_tree_before_the_cap_drops_entries(tmp_path):
@@ -169,16 +167,15 @@ def test_the_report_is_counted_by_tree_before_the_cap_drops_entries(tmp_path):
         detail="\nFile: /etc/tool.conf\n Size      : 1 | 2\n",
     )
     _, verdict, logged, _ = _run_check(tmp_path, report, rc=7, cap=3)
-    summary = [line for line in logged if line.startswith("aide-check: ")]
-    assert summary[0] == (
-        "aide-check: report by tree: 25 added, 1 removed, 2 changed in 23 trees of up to "
+    header = logged.index(
+        "report by tree: 25 added, 1 removed, 2 changed in 23 trees of up to "
         "three levels; the 15 with the most entries:"
-    ), summary
-    assert summary[1:3] == [
-        "aide-check:   /home/ubuntu/.claude: 6 (5 added, 1 removed, 0 changed)",
-        "aide-check:   /etc: 1 (0 added, 0 removed, 1 changed)",
-    ], summary
-    trees = [line for line in summary if line.startswith("aide-check:   ")]
+    )
+    assert logged[header + 1 : header + 3] == [
+        "  /home/ubuntu/.claude: 6 (5 added, 1 removed, 0 changed)",
+        "  /etc: 1 (0 added, 0 removed, 1 changed)",
+    ], logged
+    trees = [line for line in logged if line.startswith("  /")]
     assert len(trees) == 15, trees
     assert verdict[0] == "up", verdict
 

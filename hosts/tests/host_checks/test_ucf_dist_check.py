@@ -17,7 +17,6 @@ Run: uv run pytest hosts/tests/host_checks/test_ucf_dist_check.py
 import os
 import re
 
-from _aide_check_run import LOGGER_STUB
 from _helpers import K8S_ROLES, REPO
 from _host_packages import HOSTS, package, shipped_text
 from lib import yaml_fast
@@ -45,7 +44,7 @@ def _run(tmp_path, clock_offset_s: int = 0):
     textfile = tmp_path / "textfile"
     textfile.mkdir(exist_ok=True)
     now = int(script.stat().st_ctime) + clock_offset_s
-    stubs = fake_bin(tmp_path / "bin", logger=LOGGER_STUB, date=f"echo {now}\n")
+    stubs = fake_bin(tmp_path / "bin", date=f"echo {now}\n")
     result = run(
         [str(script)],
         env={
@@ -53,7 +52,6 @@ def _run(tmp_path, clock_offset_s: int = 0):
             "HOMELAB_LIB_DIR": str(CHECK_LIB.parent),
             "TEXTFILE_DIR": str(textfile),
             "ETC_DIR": str(tmp_path / "etc"),
-            "LOGGER_OUT": str(tmp_path / "logged"),
         },
         stub_bin=stubs,
     )

@@ -522,9 +522,8 @@ def test_the_machine_fails_a_rule_that_breaks_an_invariant(machine):
 def test_the_generated_queues_reach_every_event():
     """Non-vacuity: a generator that never started a run would pass every invariant.
 
-    The two drops are pinned below instead: each needs one of a few hundred generated runs,
-    and Hypothesis mixes constants from every loaded module into its draws, so a test
-    session that imports other modules first can draw none of them.
+    The two drops are pinned below instead: each is reached in only a few of the generated
+    runs, so a change to the generator can stop drawing them.
     """
     seen: set[str] = set()
 

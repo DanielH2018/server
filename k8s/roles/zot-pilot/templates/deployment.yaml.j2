@@ -17,7 +17,7 @@
     'gc': true,
     'gcDelay': '1m',
     'gcInterval': zot_pilot_k8s_gc_interval,
-    'retention': {'delay': '1m', 'policies': [{'repositories': ['**'], 'deleteReferrers': false, 'deleteUntagged': true, 'keepTags': [keep], 'keepUntagged': keep}]},
+    'retention': {'delay': '1m', 'policies': [{'repositories': ['**'], 'deleteReferrers': false, 'deleteUntagged': true, 'keepTags': [{'patterns': ['^keep-']}, keep], 'keepUntagged': keep}]},
   },
   'http': {'address': '0.0.0.0', 'port': container_item.port | string, 'writeTimeout': '30m', 'compat': ['docker2s2']},
   'log': {'level': 'info'},

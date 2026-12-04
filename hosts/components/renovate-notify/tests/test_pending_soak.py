@@ -117,7 +117,11 @@ def test_dashboard_headers_unrecognized_is_flagged_on_a_renamed_section():
 
 
 def test_dashboard_body_distinguishes_absent_from_empty():
-    issues = [{"title": "Dependency Dashboard", "user": {"login": "renovate[bot]"}}]
+    issues = [
+        nl.Issue.from_rest(
+            {"title": "Dependency Dashboard", "user": {"login": "renovate[bot]"}}
+        )
+    ]
     assert nl.dashboard_body(issues) == ""
     assert nl.dashboard_body([]) is None
 

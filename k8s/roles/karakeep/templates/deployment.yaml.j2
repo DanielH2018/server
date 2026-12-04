@@ -30,7 +30,7 @@ spec:
           # The time-tagger's image, reused because it is the only image this role has with a
           # python3 and no s6 init.
           image: {{ karakeep_k8s_tagger_image }}
-          imagePullPolicy: Always
+          imagePullPolicy: IfNotPresent
           command:
             - python3
             - -c

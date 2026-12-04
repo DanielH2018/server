@@ -7,6 +7,8 @@ from lib.json_types import JsonValue
 
 from dev.ci_slot_cost import (
     NO_STEP,
+    FamilyCost,
+    Job,
     empty_leg_line,
     head_line,
     main,
@@ -43,6 +45,10 @@ def _job(name, created, started, completed, conclusion="success", steps=()):
     }
 
 
+def _cost(rows: list[dict]):
+    return run_cost([Job.from_row(row) for row in rows])
+
+
 def _leg(shard: int, created: int, started: int, suite: tuple[int, int]) -> dict:
     return _job(
         f"pytest (shard {shard})",
@@ -62,7 +68,7 @@ def _leg(shard: int, created: int, started: int, suite: tuple[int, int]) -> dict
 
 
 def test_a_jobs_wait_runs_from_its_creation_and_a_skipped_job_holds_no_slot():
-    cost = run_cost(
+    cost = _cost(
         [
             _job("prove the pushed tree was tested", 0, 2, 10),
             _job("host_packages_bootstrap (24.04, 3.12)", 10, 70, 370),
@@ -72,19 +78,17 @@ def test_a_jobs_wait_runs_from_its_creation_and_a_skipped_job_holds_no_slot():
         ]
     )
 
-    assert cost["jobs"] == 3
-    assert cost["slot_s"] == 8 + 300 + 300
-    assert sorted(cost["waits"]) == [2, 20, 60]
-    assert cost["families"]["host_packages_bootstrap"] == {
-        "jobs": 2,
-        "slot_s": 600,
-        "wait_median_s": 40,
-    }
-    assert "hooks" not in cost["families"]
+    assert cost.jobs == 3
+    assert cost.slot_s == 8 + 300 + 300
+    assert sorted(cost.waits) == [2, 20, 60]
+    assert cost.families["host_packages_bootstrap"] == FamilyCost(
+        jobs=2, slot_s=600, wait_median_s=40
+    )
+    assert "hooks" not in cost.families
 
 
 def test_a_job_carried_over_from_an_earlier_attempt_keeps_its_slot_seconds_but_has_no_wait():
-    cost = run_cost(
+    cost = _cost(
         [
             _job("pytest (shard 1)", 100, 10, 70),
             _job("pytest (shard 2)", 100, 130, 190),
@@ -92,26 +96,26 @@ def test_a_job_carried_over_from_an_earlier_attempt_keeps_its_slot_seconds_but_h
         ]
     )
 
-    assert cost["jobs"] == 3
-    assert cost["slot_s"] == 180
-    assert cost["waits"] == [30]
-    assert cost["families"]["pytest"]["wait_median_s"] == 30
-    assert cost["families"]["hooks"]["wait_median_s"] is None
+    assert cost.jobs == 3
+    assert cost.slot_s == 180
+    assert cost.waits == [30]
+    assert cost.families["pytest"].wait_median_s == 30
+    assert cost.families["hooks"].wait_median_s is None
     assert head_line(1, cost).endswith("queue wait p50 30s, p90 30s")
 
 
 def test_a_legs_setup_is_its_span_outside_the_suite_step_with_action_shas_folded():
-    cost = run_cost([_leg(1, 0, 5, (20, 140)), _leg(2, 0, 9, (30, 150))])
+    cost = _cost([_leg(1, 0, 5, (20, 140)), _leg(2, 0, 9, (30, 150))])
 
     # Leg 1 holds its runner 5..142 and its suite 20..140; leg 2 holds 9..152, suite 30..150.
     # Leg 2's steps end at 150, so its last 2s belong to no step.
-    assert cost["leg_outside_s"] == [17, 23]
-    assert cost["leg_steps"][1] == {
+    assert cost.leg_outside_s == [17, 23]
+    assert cost.leg_steps[1] == {
         "Run actions/checkout@v7.0.1": 6,
         "Run DanielH2018/server/.github/actions/setup": 15,
         NO_STEP: 2,
     }
-    assert cost["families"]["pytest"]["jobs"] == 2
+    assert cost.families["pytest"].jobs == 2
 
 
 def _empty_leg(
@@ -133,7 +137,7 @@ def _empty_leg(
 
 
 def test_an_empty_leg_is_counted_apart_and_kept_out_of_the_setup_median():
-    selected = run_cost(
+    selected = _cost(
         [
             _leg(1, 0, 5, (20, 140)),
             _empty_leg(2, 0, 10, 40),
@@ -141,10 +145,10 @@ def test_an_empty_leg_is_counted_apart_and_kept_out_of_the_setup_median():
             _empty_leg(4, 0, 20, 50, conclusion="failure"),
         ]
     )
-    full = run_cost([_leg(1, 0, 5, (20, 140))])
+    full = _cost([_leg(1, 0, 5, (20, 140))])
 
-    assert selected["leg_outside_s"] == [17]
-    assert selected["empty_legs_s"] == [30, 30]
+    assert selected.leg_outside_s == [17]
+    assert selected.empty_legs_s == [30, 30]
     assert empty_leg_line([selected, full]) == (
         "empty pytest legs: 2 in 1 of 2 run(s), 60 slot-seconds"
     )
@@ -157,7 +161,7 @@ def test_the_p90_interpolates_between_ranks_and_takes_a_single_value_as_is():
 
 
 def test_the_head_line_carries_slot_seconds_and_both_quantiles():
-    cost = run_cost([_job(f"pytest (shard {n})", 0, n, n + 100) for n in range(1, 11)])
+    cost = _cost([_job(f"pytest (shard {n})", 0, n, n + 100) for n in range(1, 11)])
 
     assert head_line(7, cost) == (
         "run 7: 10 jobs, 1000 slot-seconds, queue wait p50 6s, p90 9s"

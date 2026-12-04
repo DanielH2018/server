@@ -1,0 +1,79 @@
+# maintainerr — rule-driven library cleanup through Sonarr, Radarr, Jellyfin and Seerr
+
+Maintainerr collects the titles its rules match into a collection, holds each one for the
+collection's set number of days, then acts on it through Sonarr or Radarr and clears its
+Seerr request. It replaced janitorr. See repo-root `CLAUDE.md` for shared conventions.
+
+## At a glance
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+- **Applied by:** Flux, through `promote`; `land.sh --tags=maintainerr` gates the rollout
+- **Image:** `ghcr.io/maintainerr/maintainerr` (`maintainerr_k8s_image`)
+- **Route:** `maintainerr.<domain>` · `maintainerr.local.<domain>`, Authelia two_factor
+- **Claim:** `maintainerr-data` (weekly -> B2 (default target))
+<!-- /generated_from -->
+
+- **Never run it beside janitorr.** Two deleters on one library act on each other's state.
+  janitorr's Deployment renders at `replicas: 0`
+  (`k8s/roles/janitorr/templates/deployment.yaml.j2`), and sonarr's and radarr's fences no
+  longer admit it. Issue #11224 removes the janitorr role.
+- **The route sits behind Authelia two_factor**, because the UI can set a collection to delete
+  media (`k8s/services.yml` holds the `DECIDED:` marker on the entry). Maintainerr's docs name
+  no login of its own.
+- **`maintainerr-data` holds all of Maintainerr's state**: `maintainerr.sqlite` with the rules,
+  the collections and their hold timers, and the Sonarr, Radarr, Jellyfin and Seerr
+  connections with their API keys. The `maintainerr-snapshot` Job snapshots the claim before
+  each revision applies, because Maintainerr migrates the database on boot.
+- **The pod prefers daniel-server.** Maintainerr deletes media only through the Sonarr and
+  Radarr APIs, so it mounts no `media-data`; its own file writes stay under `/opt/data`.
+
+## Notable
+
+- **The role ships no Secret.** Maintainerr reads every connection from its database, which
+  its settings pages write. Enter the in-cluster URLs: `http://jellyfin:8096`,
+  `http://sonarr:8989`, `http://radarr:7878` and `http://seerr:5055`. A public hostname sends
+  the calls into Authelia's forward-auth, which answers 302. Sonarr's, Radarr's and Seerr's
+  NetworkPolicies admit `app: maintainerr` through `netpol_from` on their entries in
+  `k8s/services.yml`. Jellyfin's `:8096` admits every source
+  (`k8s/roles/netpol-baseline/templates/networkpolicy-jellyfin.yaml.j2`).
+- **Deletion off is runtime state, not repo config.** A collection's action lives in the
+  database, so no template can hold it off. Bring the role up in this order:
+  1. Create each rule's collection with the action *Do nothing* (`DO_NOTHING`).
+  1. Check that the first rule pass collects only the titles its rules name.
+  1. Wait for one hold period to end, and check what Maintainerr would have acted on.
+  1. Then switch the collection to a delete or unmonitor action.
+- **Sonarr runs the v5 beta, and sonarr-verify sends Maintainerr's Sonarr reads, not its
+  writes.** `k8s/roles/sonarr/files/sonarr_verify.py:check_maintainerr` fails a Sonarr
+  revision whose series or episode answer lacks a field Maintainerr reads. No check sends the
+  writes, so after each Sonarr bump read them again before a collection deletes. A source read of Maintainerr
+  `v3.33.0` and Sonarr `v5.0.0.3041` on 2026-12-04 found every call binding to a V3 handler
+  that v5 still ships:
+  - `PUT series/` sends the whole series with no id in the path. `[RestPutById]` routes
+    `{id:int?}`, and `Series.ApplyChanges` copies `Seasons`, so a season unmonitor takes
+    effect.
+  - `PUT episode/{id}` sends the whole episode, and `SetEpisodeMonitored` reads only
+    `Monitored`.
+  - `PUT series/editor` sends `seriesIds`, `tags` and `applyTags`, which `SaveAll` binds.
+  - `DELETE series/{id}?deleteFiles=&addImportListExclusion=` and `DELETE episodefile/{id}`
+    match `DeleteSeries` and `DeleteEpisodeFile`.
+- **Its health signal is monitor-bridge's `maintainerr` row**
+  (`k8s/roles/monitor-bridge/files/checks/service.py:check_maintainerr`), every 5 minutes. It
+  counts `[ERROR]` and `[FATAL]` lines in Maintainerr's log in Loki, past a 10-minute startup
+  grace, over the last 12 hours. `MaintainerrErrorsFound` in observability's
+  `bridge-exporter.yaml` pages a down row. The grace exists because Maintainerr can boot before
+  Jellyfin answers after a node reboot, and logs the failed read at ERROR. The probes read
+  `/api/health/live` and `/api/health/ready`, and the ready probe also checks the database.
+- **A disk-pressure rule keys on gigabytes, not on a percentage.** janitorr deleted harder as
+  free space fell, down to Longhorn's 25% floor on daniel-box's root LV. Maintainerr's Sonarr
+  and Radarr rules offer *Remaining disk space (GB)*, so a rule that replaces those rungs states
+  the floor in GB. `DiskHealthFailed` at 75% used
+  (`hosts/components/k3s-host-checks/defaults/main.yml:k3s_disk_max_pct`) still pages either
+  way.
+- **The root filesystem is read-only**, with an `emptyDir` at `/tmp`. Every file Maintainerr
+  writes, including the UI bundle `start.sh` restages on each boot, goes under `DATA_DIR`
+  (`/opt/data`).
+
+## Editing
+
+- Manifests: `templates/`. The Service and the IngressRoute render from `k8s/templates/service-default.yaml.j2` and `k8s/templates/ingressroute-default.yaml.j2`, off the containers_list entry.
+- Image pin, Renovate stance, resources, uid and the claim: `defaults/main.yml`.
+- Read the health row: `uv run python scripts/diagnostics/probe.py monitors --checks maintainerr`.

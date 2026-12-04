@@ -1,6 +1,6 @@
 """registry-gc's second phase, which prunes and warms the dockerhub-mirror store.
 
-The functions are sliced out of the RENDERED script and run with `k3s`, `curl` and `logger`
+The functions are sliced out of the RENDERED script and run with `k3s` and `curl`
 stubbed as shell functions that log each call, as test_registry_gc_ghcr_mirror.py does for the
 ghcr-mirror's phase.
 
@@ -141,7 +141,6 @@ curl() {{
     */blobs/*) printf 1000000 ;;
   esac
 }}
-logger() {{ cat > /dev/null; }}
 finish() {{ printf '%s|%s' "$STATUS" "$MSG" > {shlex.quote(str(tmp_path / "result"))}; }}
 {FUNCTIONS}
 trap scale_up_and_report EXIT

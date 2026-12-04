@@ -26,7 +26,10 @@ shared conventions.
   `k8s/roles/zot-pilot/defaults/main.yml:zot_pilot_k8s_fault_modes` configures it.
   `k8s/roles/zot-pilot/files/zot_fault_proxy.py` has the modes.
 - **Retention is count-based**, `zot_pilot_k8s_keep_revisions` per repository, tagged and
-  untagged, on a short GC interval, so the keep-set case runs inside the pilot.
+  untagged, on a short GC interval, so the keep-set case runs inside the pilot. A tag
+  starting `keep-` is never removed. zot files each tag under the first rule whose pattern
+  matches it, so a `keep-` tag takes none of the count's slots. Pushing such a tag onto a
+  digest is how a keep-set tagger would protect what the cluster runs.
 - **A repository outside every prefix is local only.** A push to one, as break-glass does,
   never triggers a sync.
 

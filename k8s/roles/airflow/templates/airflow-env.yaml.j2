@@ -86,7 +86,7 @@
 {% macro wait_for_migrations() %}
         - name: airflow-wait-for-migrations
           image: {{ airflow_k8s_image }}
-          imagePullPolicy: Always
+          imagePullPolicy: IfNotPresent
           args: ["airflow", "db", "check-migrations", "--migration-wait-timeout", "600"]
 {{ hardened_security_context(non_root=true) }}
           env:

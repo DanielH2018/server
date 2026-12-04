@@ -54,6 +54,12 @@ so a regeneration diffs as the pipeline plus upstream's change.
   hand, set every pin and the homelab-tools `flux` blocks yourself.
   The `promote-flux-cli-matches-the-controllers` row of
   `tests/repo/census_rows/test_census_rows_workflows.py` fails a drift.
+- **A regeneration also refreshes the CRD schemas.** The render check validates Flux objects
+  against schemas taken from this file's CRDs. To move them with the controllers, run
+  `uv run python scripts/validate/refresh_vendored_schemas.py` in the bump PR and review the
+  diff under `scripts/validate/schemas/`.
+  `scripts/validate/tests/renders/test_refresh_vendored_schemas.py::test_every_vendored_crd_schema_matches_its_manifest`
+  fails until it runs.
 
 ## How the render meets the fleet guards
 

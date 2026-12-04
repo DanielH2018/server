@@ -72,11 +72,14 @@ MODULES = frozenset(
         "pin_gate",
         "pin_reads",
         "verdict_log",
+        "host_tests",
         "transitions",
         "land_status",
         "verdict_map",
         "sim/records",
+        "sim/jobs",
         "sim/simulator",
+        "sim/figures",
         *CORE,
     }
 )
@@ -104,6 +107,9 @@ ALLOWED = {
     },
     # The record `probe.py landing-verdicts` reads; a leaf, written through `Tools`.
     "verdict_log": set(),
+    # A detached process no landing imports: its checkout, its slot locks, its log and its
+    # read of the hosted verdict.
+    "host_tests": {"fresh", "turn", "verdict_log", "serial_lock", "tools"},
     # The PR JSON types are a leaf: `Landing.view` returns them and the policy reads them.
     "pr_json": set(),
     # The retry around a read-only gh call: `Landing.view` uses it, and it prints with `say`.
@@ -307,12 +313,15 @@ ALLOWED = {
     "core/landing_machine": {"core/landing_actions", "core/landing_state"},
     # The replay simulator: recorded transitions in, `schedule` deciding, no landing run.
     "sim/records": {"core/landing_state", "core/queue_state", "ledger", "transitions"},
+    "sim/jobs": {"sim/records", "core/queue_machine"},
     "sim/simulator": {
         "options",
+        "sim/jobs",
         "sim/records",
         "core/queue_machine",
         "core/queue_state",
     },
+    "sim/figures": {"sim/jobs", "sim/records", "sim/simulator"},
 }
 
 

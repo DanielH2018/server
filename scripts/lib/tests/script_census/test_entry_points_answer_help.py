@@ -43,8 +43,6 @@ import os
 import re
 import subprocess
 import sys
-import urllib.error
-import urllib.request
 
 import pytest
 
@@ -274,25 +272,21 @@ HOST_ARGV_DEFAULTERS = (
 )
 
 
-def _refuse_every_download(url, timeout=None):
-    raise urllib.error.URLError(f"no network in this test: {url}")
-
-
 def _refuse_every_subprocess(argv, *args, **kwargs):
     return subprocess.CompletedProcess(
         argv, 1, stdout="", stderr="no cluster in this test"
     )
 
 
-# The boundary each job crosses once it is past the help check, refused at the stdlib so the
-# job fails there instead of reaching a cluster or a network.
+# The boundary each job crosses once it is past the help check, refused so the job fails there
+# instead of reaching a cluster, a network or the tracked tree. The schema refresher's is its
+# output directory, set under a regular file so its first mkdir fails.
 REFUSED_BOUNDARY = {
     "grafana.export_grafana_dashboards": (subprocess, "run", _refuse_every_subprocess),
     "dev.smoke_extract": (sys, "stdin", io.StringIO("+    image: nginx:1.27\n")),
     "validate.refresh_vendored_schemas": (
-        urllib.request,
-        "urlopen",
-        _refuse_every_download,
+        "validate.refresh_vendored_schemas.SCHEMA_DIR",
+        REPO / "pyproject.toml" / "schemas",
     ),
 }
 
