@@ -126,8 +126,9 @@ otherwise; none of the values below are secrets themselves, only names and locat
    the repo, CI or a host, and its only use is the scenario below. The kit also holds image
    archives for a rebuilt cluster that cannot reach GHCR or Docker Hub, refreshed with the
    bundle. It holds the three Flux controller images that
-   `k8s/roles/flux/files/gotk-components.yaml` pins at `flux_version`, and the
-   registry's image (`registry_k8s_image`). Each archive is the pinned image's whole index as an
+   `k8s/roles/flux/files/gotk-components.yaml` pins at `flux_version`, and zot's two images:
+   zot itself (`zot_k8s_image`) and the `zot-htpasswd` init container's
+   (`zot_k8s_htpasswd_image`). Each archive is the pinned image's whole index as an
    OCI layout, because the manifests name the index digest. Docker's classic image store saves
    one platform's image under a manifest of its own, so a node that imports that archive holds
    the image under a digest no Deployment names. crane writes the same archive whichever store
@@ -928,16 +929,17 @@ For a second person without deep familiarity with the repo:
 `promote` runs on GitHub, the artifact lives on GHCR, and the OCIRepository verifies keyless
 against the `promote` identity. While any of the three is down, no local path writes the
 cluster, because no local script applies a k8s workload. This runbook publishes one artifact
-to the in-cluster registry, signs it with the break-glass key, and points the OCIRepository at
-it. The kind drill `.github/workflows/flux-deletion-drill.yml` runs cases `break-glass` and
+to zot's local `homelab-manifests` repository, signs it with the break-glass key, and points
+the OCIRepository at it. The kind drill `.github/workflows/flux-deletion-drill.yml` runs cases `break-glass` and
 `break-glass-red` against the flux role's own break-glass templates. It does not run the
 steps below on production.
 
 1. Clone item 8's repo bundle and commit the change to apply on top of it.
 1. Commit the break-glass source form: set `flux_break_glass: true` in
-   `k8s/roles/flux/defaults/main.yml`. The OCIRepository `homelab` then names the
-   in-cluster registry (`flux_break_glass_url`), reads it over plain HTTP, and verifies against
-   the Secret `flux-break-glass-key` instead of the keyless identity.
+   `k8s/roles/flux/defaults/main.yml`. The OCIRepository `homelab` then names zot
+   (`k8s/roles/flux/defaults/main.yml:flux_break_glass_url`), reads it anonymously over plain
+   HTTP, and verifies against the Secret `flux-break-glass-key` instead of the keyless
+   identity.
 1. Check that the commit to render equals or descends from the commit that the cluster's
    OCIRepository status names in `org.opencontainers.image.revision`. Item 8's bundle is
    refreshed only with the age-key backup, so it can predate `prod`; `secrets/recovery_kit.yml`
@@ -946,16 +948,29 @@ steps below on production.
    check, render from a surviving host checkout that holds that commit.
 1. Render with `homelab-render cluster` in placeholder mode, as the `render` job in
    `.github/workflows/promote.yml` does.
-1. On daniel-box, push the rendered bundle to the registry's loopback port with the pinned
-   `flux` CLI, then sign the digest it prints with the kit's private half. Sigstore is
-   unreachable by assumption, so the signature skips the transparency log:
+1. On daniel-box, push the rendered bundle to zot's loopback port with the pinned `flux`
+   CLI, then sign the digest it prints with the kit's private half. Sigstore is unreachable by
+   assumption, so the signature skips the transparency log.
+
+   zot lets anyone read but only its writer push, so the push and the signature both need
+   the writer's credential. The user is `zot_k8s_writer_user` (`homelab-writer`), and the
+   password is the SOPS key `zot_writer_password`. GitHub is down, so decrypt it from the
+   `secrets/secrets.yml` in step 1's clone of the kit's bundle. On daniel-box the operator's
+   user-home age key decrypts it, and on a rebuilt host the recovery age key (item 1) does
+   (*The age keys*). The decrypt is **operator-only**: an agent never runs it. `cosign login`
+   stores the credential in a throwaway `DOCKER_CONFIG`, which `flux push artifact` and
+   `cosign sign` both read, so the password never appears on a command line:
 
    ```bash
-   digest="$(flux push artifact oci://localhost:5000/homelab-manifests:break-glass \
+   export DOCKER_CONFIG="$(mktemp -d)"
+   sops -d --extract '["zot_writer_password"]' secrets/secrets.yml \
+     | cosign login localhost:5006 -u homelab-writer --password-stdin
+   digest="$(flux push artifact oci://localhost:5006/homelab-manifests:break-glass \
      --path=out --source=break-glass --revision="break-glass@sha1:$(git rev-parse HEAD)" \
      --insecure-registry --output=json | jq -r .digest)"
    cosign sign --key break-glass.key --tlog-upload=false --use-signing-config=false \
-     --allow-http-registry --yes "localhost:5000/homelab-manifests@$digest"
+     --allow-http-registry --yes "localhost:5006/homelab-manifests@$digest"
+   rm -rf "$DOCKER_CONFIG" && unset DOCKER_CONFIG
    ```
 
 1. Apply the rendered OCIRepository `homelab` and the Secret `flux-break-glass-key` by hand.
@@ -968,8 +983,8 @@ steps below on production.
 longer matches `PROD_DIGEST`. That is expected. The break-glass path neither reads nor clears
 `DEPLOY_HOLD`, which needs GitHub.
 
-**A fresh or rebuilt cluster needs more steps first.** It holds neither the in-cluster
-registry nor the Flux controllers. Run these after the render and before the push:
+**A fresh or rebuilt cluster needs more steps first.** It holds neither zot nor the Flux
+controllers. Run these after the render and before the push:
 
 1. Import item 8's image archives on each node with
    `sudo k3s ctr -n k8s.io images import --all-platforms <archive>`. Leave out `--digests`: it
@@ -979,10 +994,9 @@ registry nor the Flux controllers. Run these after the render and before the pus
    reference.
 1. Apply the rendered `cluster/cluster-base/` and `cluster/homelab-namespace/` directories, as
    `docs/deploy/flux-deploy-plane.md`'s *Bootstrapping Flux on a rebuilt cluster* applies them. Flux's
-   pods and the registry's pod name the PriorityClass `homelab-critical`, and the registry runs
-   in the `homelab` Namespace.
+   pods and zot's pod name a homelab PriorityClass, and zot runs in the `homelab` Namespace.
 1. Install the Flux controllers as step 3 of that section does, and wait for all three.
-1. Bind the registry's push-store claim to a hostPath PersistentVolume. The claim names
+1. Bind zot's claim to a hostPath PersistentVolume. The claim names
    `longhorn-nobackup`, which no fresh cluster serves before Longhorn runs, and k3s here
    disables its bundled local-path provisioner. Write the PersistentVolume with:
 
@@ -990,26 +1004,40 @@ registry nor the Flux controllers. Run these after the render and before the pus
    uv run python scripts/deploy_tools/fresh_cluster_drill.py volumes --out volumes/
    ```
 
-   It writes one PV per claim that `deployment/registry` mounts (`registry-data`), pre-bound
-   to it by `claimRef`. Each PV copies the claim's class, size and access modes, so the claim
-   binds although no StorageClass serves it. The command prints a `sudo install -d` line per
-   PV. Run each line on daniel-box, the registry's node, before the apply. A hostPath volume
+   It writes one PV per claim that `deployment/zot` mounts (`zot-data`), pre-bound to it by
+   `claimRef`. Each PV copies the claim's class, size and access modes, so the claim binds
+   although no StorageClass serves it. The command prints a `sudo install -d` line per PV. Run
+   each line on daniel-box, zot's node, before the apply. A hostPath volume
    ignores the pod's `fsGroup`, so the directory must already belong to the pod's user, and
    the PV's `type: Directory` refuses to mount a missing one. Then run
    `kubectl apply -f volumes/`.
-1. Apply the rendered `cluster/registry/` directory, and wait for `deployment/registry` in
-   `homelab`. The two mirrors' claims stay Pending, and the mirror pods with them, until
-   Longhorn runs. The push does not need them.
+1. Create zot's writer Secret, then apply zot's render without its Secret. A placeholder
+   render leaves the Secret's value a placeholder. Applying `cluster/zot/` as rendered would
+   overwrite the real Secret, and zot's `zot-htpasswd` init container would hash the
+   placeholder. The decrypt is the push step's, and as **operator-only**:
 
-The push store keeps its hostPath PV after Longhorn comes up, because a bound claim never
-moves. Once Longhorn serves `longhorn-nobackup`, move the claim back to Longhorn. Nothing in it
-needs keeping, because a break-glass push sends the whole artifact again:
+   ```bash
+   sops -d --extract '["zot_writer_password"]' secrets/secrets.yml | tr -d '\n' \
+     | kubectl -n homelab create secret generic zot-writer --from-file=password=/dev/stdin
+   uv run python scripts/deploy_tools/fresh_cluster_drill.py zot --out zot/
+   kubectl apply -k zot/
+   ```
 
-1. Scale `deployment/registry` in `homelab` to zero.
-1. Delete the `registry-data` claim and the `break-glass-registry-data` PV. The PV's reclaim
-   policy is `Retain`, so the delete leaves the directory alone.
-1. Let Flux reconcile the registry. It recreates the claim on Longhorn and restores the
-   rendered `replicas: 1`.
+   Wait for `deployment/zot` in `homelab`. The `zot-tagger` CronJob's pods cannot pull their
+   image, which the kit does not hold, until Docker Hub answers. The push does not need them.
+   Once Flux applies the bundle, its own `zot-writer` Secret carries the same value from SOPS.
+
+zot keeps its hostPath PV after Longhorn comes up, because a bound claim never moves. Once
+Longhorn serves `longhorn-nobackup`, move the claim back to Longhorn. Nothing in it needs
+keeping: a break-glass push sends the whole artifact again, and zot refills its cache from the
+upstreams. While zot is at zero, each node's containerd falls back past it to the upstream
+registries, so run these only while those answer:
+
+1. Scale `deployment/zot` in `homelab` to zero.
+1. Delete the `zot-data` claim and the `break-glass-zot-data` PV. The PV's reclaim policy is
+   `Retain`, so the delete leaves the directory alone.
+1. Let Flux reconcile zot. It recreates the claim on Longhorn and restores the rendered
+   `replicas: 1`.
 1. Remove `/var/lib/homelab-break-glass/` on daniel-box.
 
 `flux-deletion-drill`'s case `fresh-cluster` is written to run these steps on a kind cluster
@@ -1017,12 +1045,14 @@ that resolves no name outside the cluster. Neither the node nor a pod resolves o
 CoreDNS forwards to a dead port, so source-controller cannot reach ghcr.io or Sigstore by
 name. A control on the node and one in a pod check this before the case is judged. The case
 was added on 2026-11-08 (#7669), so read its `case=fresh-cluster` line in the latest run
-before you rely on it. The case binds the push store's claim with the same `volumes` command
-and no StorageClass for `longhorn-nobackup`. It differs from a rebuild in four ways. The case
+before you rely on it. The case binds zot's claim with the same `volumes` command and no
+StorageClass for `longhorn-nobackup`. It creates the `zot-writer` Secret from a throwaway
+password, applies the same `zot` output, and pushes with that password in a `DOCKER_CONFIG`
+written by `cosign login`. It differs from a rebuild in four ways. The case
 runs `ctr images import` and the volume's `install -d` in the node over `docker exec`, so k3s's
 image import directory is not drilled. The case applies the vendored
 `gotk-components.yaml`, as the drill's other cases do, rather than the role's rendered
-`components.yaml`. The case drops the registry's node pin, because no kind node is daniel-box. The runner
+`components.yaml`. The case drops zot's node pin, because no kind node is daniel-box. The runner
 pushes through a `kubectl port-forward` instead of the node's loopback port.
 
 **The way back to GHCR.** Re-pointing at GHCR first applies `prod`, which predates the
@@ -1034,10 +1064,10 @@ emergency change, and silently reverts it. So order the steps:
 1. Confirm every Kustomization is Ready at `prod`'s origin revision and that
    `ProdMovedOutsidePromote` has cleared.
 
-The registry's NetworkPolicy admits source-controller on the push port at all times, so
-neither direction applies or deletes a policy by hand.
-`k8s/roles/registry/templates/networkpolicy.yaml.j2` has the trade-off, in its
-`DECIDED:` marker for that rule.
+zot's NetworkPolicy admits source-controller on zot's port at all times, so neither
+direction applies or deletes a policy by hand.
+`k8s/roles/zot/templates/networkpolicy.yaml.j2` has the trade-off, in its `DECIDED:` marker for
+that rule.
 
 ## Documented vs drilled
 
@@ -1051,7 +1081,7 @@ what each source records — not what "should" have happened.
 | SOPS decrypt with the recovery age key alone (no host key) | **Yes, once.** Passed 2026-11-20 on daniel-server, which holds no key for `secrets.yml`. The operator cloned the repo from GitHub, and the decrypt failed with no key loaded. With the recovery key in the shell's environment and no other key present, `sops` decrypted `longhorn_b2_endpoint`. A first attempt loaded the cluster key by mistake and failed, which is why item 1 says how to tell the two apart. Not drilled: the same decrypt from item 8's bundle instead of GitHub. | [#8522](https://github.com/DanielH2018/server/issues/8522); the steps are *Annual drill* below |
 | SOPS onboarding (`age-keygen` → `sops updatekeys` → onboard) | **Yes, routinely** — the standard way every host (daniel-pi, whose key was removed on 2026-10-03, and daniel-box) was onboarded. Never specifically exercised as a *total-loss* recovery (starting from the recovery key rather than a host's own fresh key). | `docs/recovery/host-bring-up.md` §5; the `sops_setup` role created the key until H7.24b |
 | daniel-pi rebuild from a blank SD card (*daniel-pi must be rebuilt from a blank SD card*) | **No, and waived.** The operator ruled on 2026-11-08 not to run the rebuild at the Pi's console ([#7505](https://github.com/DanielH2018/server/issues/7505)). CI's bootstrap cases run the script in a container against stub or simulated installs, so they cover neither the console steps nor the WireGuard restore. | `scripts/validate/validate_lib/bootstrap_repo_case.py` |
-| Break-glass promotion (*GitHub, GHCR or Sigstore is unreachable*) | **Partly.** `flux-deletion-drill` verifies a bundle signed with a throwaway key through the flux role's break-glass source form on a kind cluster, and refuses one signed with another key. Its `fresh-cluster` case, added on 2026-11-08 (#7669), is written to run the fresh-cluster steps on a second kind cluster that resolves no name outside the cluster, on the node or in a pod: the controllers and the registry run from image archives, and the registry role's render serves the bundle at `flux_break_glass_url`. Read its `case=fresh-cluster` line in the latest run before you count it as drilled. Not drilled: the runbook on production, source-controller's fetch through the registry's NetworkPolicy (kind enforces none), k3s's image import directory, and the way back from the hostPath PV to Longhorn. | `.github/workflows/flux-deletion-drill.yml`, cases `break-glass`, `break-glass-red` and `fresh-cluster` |
+| Break-glass promotion (*GitHub, GHCR or Sigstore is unreachable*) | **Partly.** `flux-deletion-drill` verifies a bundle signed with a throwaway key through the flux role's break-glass source form on a kind cluster, and refuses one signed with another key. Its `fresh-cluster` case, added on 2026-11-08 (#7669), is written to run the fresh-cluster steps on a second kind cluster that resolves no name outside the cluster, on the node or in a pod: the controllers and zot run from image archives, and the zot role's render serves the bundle at `flux_break_glass_url`. Every case pushes to zot with a throwaway writer password and reads it anonymously, and the drill fails if zot takes a push with no credential. Read its `case=fresh-cluster` line in the latest run before you count it as drilled. Not drilled: the runbook on production, the `sops` decrypt of `zot_writer_password`, source-controller's fetch through zot's NetworkPolicy, k3s's image import directory, and the way back from the hostPath PV to Longhorn. | `.github/workflows/flux-deletion-drill.yml`, cases `break-glass`, `break-glass-red` and `fresh-cluster` |
 | Rebuilding a cluster node on the package path (`docs/deploy/host-packages.md`) | **No.** Its guest drill is **operator-only** and waits for the k3s upgrade. CI runs `bootstrap-host.sh` only as far as a simulated install. | `docs/archive/host/h7-delete-ansible.md`, *The proofs* |
 | Recovery from a deleted or emptied backup store (*a backup store was deleted or emptied*) | **No.** The locks it depends on are not yet confirmed: ADR-0041 is Proposed until its scratch-bucket step passes. No run has un-hidden B2 versions or restored from them. | [ADR-0041](../adr/0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md); [#9699](https://github.com/DanielH2018/server/issues/9699) |
 | Full total-loss sequence end to end (etcd + Longhorn + redeploy, in order, on hardware with nothing pre-existing) | **No.** Each piece above has partial or full drill coverage on its own; the sequence has not been run together. | inferred from the above — no doc claims otherwise |

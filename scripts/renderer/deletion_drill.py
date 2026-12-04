@@ -13,13 +13,14 @@ The bundles come from the renderer's own writers, never from a hand-written Kust
 drill therefore proves that the form the renderer writes is one that Flux honours. It does not
 run the `homelab-render cluster` CLI, which renders the repo's own tree.
 
-- `build` writes `rev1/`, `rev2/`, `bg/` and `bg-red/` (the artifacts the registry serves),
-  `hand/` (the documents applied by hand) and `expect.json`.
+- `build` writes `rev1/`, `rev2/`, `bg/` and `bg-red/` (the artifacts zot serves), `hand/`
+  (the documents applied by hand), `zot/config.json` (the zot role's own config, which the
+  workflow's zot container serves) and `expect.json`.
 - `check <case>` prints one `case=<name> verdict=<pass|fail>` line, then one problem per line,
   and exits 1 when there is any.
 
 Run (the workflow's form):
-    uv run python scripts/renderer/deletion_drill.py build --registry kind-registry:5000 \
+    uv run python scripts/renderer/deletion_drill.py build --registry kind-zot:5006 \
         --bg-pubkey bg.pub --bg-red-pubkey red.pub --out DIR
 """
 
@@ -221,6 +222,14 @@ def production_root() -> dict:
     )
 
 
+def zot_config() -> str:
+    """The zot role's own `config.json`: anonymous reads, and writes for the writer alone."""
+    text = render_tag("zot", placeholder_vars(secret_keys())).files["deployment.yaml"]
+    docs = [as_object(d, "zot document") for d in yaml_fast.safe_load_all(text) if d]
+    config_map = next(d for d in docs if d["kind"] == "ConfigMap")
+    return text_or(as_object(config_map["data"], "zot-config data")["config.json"])
+
+
 def _write_all(root: Path, files: Mapping[str, str]) -> None:
     for name, text in files.items():
         path = root / name
@@ -250,6 +259,7 @@ def build(out: Path, registry: str, pubkey: str, red_pubkey: str) -> None:
             "bg-red-ocirepository.yaml": dump(red_source, sort_keys=False),
         },
     )
+    _write_all(out / "zot", {"config.json": zot_config()})
     expect = {"policy": rendered_policy(rev1, AS_RENDERED)}
     (out / "expect.json").write_text(json.dumps(expect) + "\n")
 
