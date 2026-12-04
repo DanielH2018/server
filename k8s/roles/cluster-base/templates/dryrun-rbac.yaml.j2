@@ -53,6 +53,9 @@ rules:
   change or delete no binding, and a create cannot change or remove a live policy. The residual
   risk: a created policy stays live until the operator deletes it, and one created under the
   name of a binding whose policy is gone, or of a policy a later render adds, takes effect.
+  The `every-admission-binding-names-a-rendered-policy` row of
+  tests/k8s/rendered_properties/_security_property_rows.py fails a render with a binding whose
+  policy it does not render, which closes the first case at its only source.
 #}
   - apiGroups: ["admissionregistration.k8s.io"]
     resources: ["validatingadmissionpolicies"]
