@@ -15,8 +15,8 @@ shared conventions.
 - **The Deployment renders at `replicas: 0`**
   (`k8s/roles/janitorr/templates/deployment.yaml.j2`). Do not scale it up: two deleters on one
   library act on each other's state, and sonarr's and radarr's fences no longer admit it.
-- **The role stays only until Flux has pruned its verify objects.** `janitorr-verify` is an
-  `Orphan` Kustomization, so its two templates under `templates/verify/` render empty, and its
+- **The role stays only until Flux has pruned its verify objects.** The role's verify Kustomization,
+  janitorr-verify, is an `Orphan` Kustomization, so its two templates under `templates/verify/` render empty, and its
   inventory prune deletes the Job, the ConfigMap and the ServiceAccount
   (`docs/deploy/flux-deploy-plane.md`, *Retiring a flux-owned service*). The renderer refuses an
   emptied main-kind template, so the Deployment and the `janitorr-config` Secret stay. Issue

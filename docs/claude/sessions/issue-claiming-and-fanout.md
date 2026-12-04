@@ -655,6 +655,9 @@ fail open
 The `fanout-headroom` wait source checks the same gate before its host reads, so it reads
 `full` until the queue drains
 (`scripts/dev/tests/fanout/test_fanout_headroom_probe.py::test_a_deep_landing_queue_reads_full_until_it_drains`).
+It does not fail open: a count it cannot read also reads `full`, with the read error as the
+detail, because an unreadable count does not show that the queue drained
+(`scripts/dev/tests/fanout/test_fanout_headroom_probe.py::test_a_landing_count_that_cannot_be_read_reads_full_naming_the_read`).
 A `--repo` launch for another register is not held, because its PR never enters `land.sh`.
 
 ### A batch whose landing conflicts with master
