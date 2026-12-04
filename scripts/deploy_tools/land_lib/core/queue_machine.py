@@ -135,13 +135,13 @@ def _members(queue: QueueState, max_stacked: int) -> list[Grant]:
     left_out = queue.unfit | set(queue.ahead or ())
     grants: list[Grant] = []
     for place in sorted((p for p in queue.places or () if p.head), key=_order):
+        if len(grants) >= max_stacked - 1:
+            break
         if place.pr in left_out or place.kind in _ALONE:
             continue
         if place.kind is None:
             return [*grants, ReadKind(place)]
         grants.append(Stack(place))
-        if len(grants) == max_stacked - 1:
-            break
     return grants
 
 
