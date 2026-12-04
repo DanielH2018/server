@@ -9,14 +9,26 @@ Run: uv run pytest tests/k8s/rbac/test_dryrun_identity.py
 """
 
 from _helpers import REPO, load_defaults
-from _k8s_render import render_role_template, rendered_docs
+from _k8s_render import render_role_template
 from lib import yaml_fast
-from validate.cluster_dry_run import SKIPPED_GROUPS, api_group, is_skipped
+from validate.cluster_dry_run import (
+    SKIPPED_GROUPS,
+    api_group,
+    is_skipped,
+    render_selection,
+)
 
 CLUSTER_BASE = REPO / "k8s/roles/cluster-base"
-# Kinds the census must find, so a render that stops yielding them cannot pass vacuously.
+# Kinds the census must find, so a render that stops yielding them cannot pass vacuously. The
+# Jobs come only from the generated `-precheck`, `-verify` and `-prepull` tags, which a
+# per-role render leaves out.
 MUST_FIND = frozenset(
-    {("apps", "Deployment"), ("", "ConfigMap"), ("traefik.io", "IngressRoute")}
+    {
+        ("apps", "Deployment"),
+        ("", "ConfigMap"),
+        ("traefik.io", "IngressRoute"),
+        ("batch", "Job"),
+    }
 )
 
 
@@ -40,9 +52,11 @@ def _ungranted(
     }
 
 
-def _rendered_kinds() -> set[tuple[str, str]]:
+def _applied_kinds() -> set[tuple[str, str]]:
+    """The kinds of what `cluster_dry_run.py` sends kubectl for a full render."""
     return {
-        (api_group(doc["apiVersion"]), doc["kind"]) for _, _, doc in rendered_docs()
+        (api_group(doc["apiVersion"]), doc["kind"])
+        for doc in render_selection(None).applied
     }
 
 
@@ -59,7 +73,7 @@ def _docs() -> dict[str, dict]:
 def test_every_kind_the_dry_run_applies_is_granted() -> None:
     """A kind the ClusterRole omits fails the dry run as Forbidden, not as a manifest error."""
     # fact: k8s/roles/cluster-base/CLAUDE.md#At a glance
-    kinds = _rendered_kinds()
+    kinds = _applied_kinds()
     assert MUST_FIND <= kinds, MUST_FIND - kinds
     granted = load_defaults(CLUSTER_BASE)["cluster_base_dryrun_resources"]
     assert _ungranted(kinds, granted) == set()

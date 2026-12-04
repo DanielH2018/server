@@ -12,8 +12,9 @@
   A ValidatingAdmissionPolicy never sees a write to a policy or its binding, which is why RBAC
   grants none.
 
-  failurePolicy Fail makes an evaluation error a refusal. Revoke the identity by deleting the
-  token Secret and the ServiceAccount (**operator-only**; cluster-base never prunes).
+  failurePolicy Fail makes an evaluation error a refusal. Deleting the token Secret only rotates
+  the token, because Flux re-applies it. To retire the identity, revert this template, then delete
+  its live objects (**operator-only**: cluster-base never prunes).
 #}
 ---
 apiVersion: v1

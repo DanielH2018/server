@@ -19,6 +19,8 @@ the renderer's when the render fails.
 Run: uv run python scripts/validate/cluster_dry_run.py --role cluster-base
 """
 
+import contextlib
+import io
 import subprocess
 import sys
 import tempfile
@@ -78,8 +80,15 @@ def select(docs: Iterable[dict]) -> Selection:
     return Selection(applied, skipped)
 
 
-def rendered_docs(cluster_dir: Path) -> list[dict]:
-    """Every document under `cluster_dir`'s tag directories, Kustomization listings excluded."""
+class RenderFailed(Exception):
+    """The stub render refused or failed; `code` is the renderer's exit code."""
+
+    def __init__(self, code: int) -> None:
+        super().__init__(f"homelab-render exited {code}")
+        self.code = code
+
+
+def _docs_under(cluster_dir: Path) -> list[dict]:
     return [
         doc
         for path in sorted(cluster_dir.glob("*/*.yaml"))
@@ -87,6 +96,28 @@ def rendered_docs(cluster_dir: Path) -> list[dict]:
         for doc in yaml_fast.safe_load_all(path.read_text())
         if isinstance(doc, dict)
     ]
+
+
+def render_selection(roles: list[str] | None) -> Selection:
+    """Render `roles`, or every tag, in stub mode and select what the dry run applies.
+
+    The render covers the generated `-precheck`, `-verify`, `-prepull` and `-snapshot` tags too.
+    The renderer's own output is printed only when it fails.
+
+    Raises:
+        RenderFailed: the render refused or failed.
+    """
+    with tempfile.TemporaryDirectory(prefix="cluster-dry-run-") as scratch:
+        root = Path(scratch)
+        stubs = root / "stubs.yml"
+        stubs.write_text(stub_file_text())
+        chatter = io.StringIO()
+        with contextlib.redirect_stdout(chatter):
+            code = homelab_render.cluster(root / "render", roles, stubs)
+        if code != homelab_render.RENDER_OK:
+            print(chatter.getvalue(), end="")
+            raise RenderFailed(code)
+        return select(_docs_under(root / "render" / "cluster"))
 
 
 def apply_argv(kubeconfig: Path) -> list[str]:
@@ -132,14 +163,10 @@ def main(
     )
     parser.add_argument("--kubeconfig", type=Path, default=DEFAULT_KUBECONFIG)
     args = parser.parse_args(argv)
-    with tempfile.TemporaryDirectory(prefix="cluster-dry-run-") as scratch:
-        root = Path(scratch)
-        stubs = root / "stubs.yml"
-        stubs.write_text(stub_file_text())
-        code = homelab_render.cluster(root / "render", args.role, stubs)
-        if code != homelab_render.RENDER_OK:
-            return code
-        selection = select(rendered_docs(root / "render" / "cluster"))
+    try:
+        selection = render_selection(args.role)
+    except RenderFailed as exc:
+        return exc.code
     proc = run(
         apply_argv(args.kubeconfig),
         input=yaml.safe_dump_all(selection.applied, sort_keys=False),
@@ -147,7 +174,7 @@ def main(
         text=True,
         check=False,
     )
-    print(count_line(selection))
+    print(count_line(selection), flush=True)
     if proc.stderr.strip():
         print(proc.stderr.rstrip(), file=sys.stderr)
     return proc.returncode
