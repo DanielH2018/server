@@ -63,7 +63,7 @@ tests:
             exp_annotations:
               summary: >-
                 daniel-server: cannot pull nut's manifest through its ghcr.io mirror endpoint.
-              description: "The ghcr-mirror-pull check on daniel-server has failed for 45 minutes: nut's manifest GET via the node's ghcr.io mirror failed, or the probe ConfigMap has no tag. Read the `ghcr-mirror-pull` log of the node-exporter pod on daniel-server, then zot's pod and log and the node's registries.yaml."
+              description: "The ghcr-mirror-pull check on daniel-server has failed for 45 minutes: nut's manifest GET via the node's ghcr.io mirror failed, or the probe ConfigMap has no tag. Read the `ghcr-mirror-pull` log of the node-exporter pod on daniel-server, then zot's log and the node's registries.yaml."
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#ghcrmirrorpullfailed
       - eval_time: 46m
         alertname: GhcrMirrorPullNotReporting
@@ -162,7 +162,7 @@ tests:
               severity: warning
             exp_annotations:
               summary: 'daniel-box: cannot pull a manifest through its docker.io mirror endpoint.'
-              description: "The dockerhub-mirror-pull check on daniel-box has failed for 45 minutes: a manifest GET via the node's docker.io mirror failed. Read the `dockerhub-mirror-pull` log of the node-exporter pod on daniel-box, then zot's pod and log and the node's registries.yaml."
+              description: "The dockerhub-mirror-pull check on daniel-box has failed for 45 minutes: a manifest GET via the node's docker.io mirror failed. Read the `dockerhub-mirror-pull` log of the node-exporter pod on daniel-box, then zot's log and the node's registries.yaml."
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#dockerhubmirrorpullfailed
       - eval_time: 46m
         alertname: GhcrMirrorPullFailed

@@ -18,7 +18,7 @@ groups:
             The ghcr-mirror-pull check on {{ $labels.origin }} has failed for 45 minutes: nut's
             manifest GET via the node's ghcr.io mirror failed, or the probe ConfigMap has
             no tag. Read the `ghcr-mirror-pull` log of the node-exporter pod on
-            {{ $labels.origin }}, then zot's pod and log and the node's registries.yaml.
+            {{ $labels.origin }}, then zot's log and the node's registries.yaml.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#ghcrmirrorpullfailed
       # Per node, because the absent arm cannot name a node it never saw. The 3000s literals equal
       # DEADLINE_S in ghcr-mirror-pull.sh (test_ghcr_mirror_pull.py); `unless` leaves a dead
@@ -74,7 +74,7 @@ groups:
             The dockerhub-mirror-pull check on {{ $labels.origin }} has failed for 45 minutes:
             a manifest GET via the node's docker.io mirror failed. Read the
             `dockerhub-mirror-pull` log of the node-exporter pod on {{ $labels.origin }}, then
-            zot's pod and log and the node's registries.yaml.
+            zot's log and the node's registries.yaml.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#dockerhubmirrorpullfailed
       # The 3000s literals equal DEADLINE_S in ghcr-mirror-pull.sh, which this sidecar also runs
       # (test_dockerhub_mirror_pull.py).

@@ -106,7 +106,7 @@ def test_a_rollback_lever_value_is_clean(stubs, overrides):
 HOMELAB = {
     "namespace": "homelab",
     "variable": "netpol_baseline_exempt_workloads",
-    "apps": ["headlamp", "registry"],
+    "apps": ["headlamp", "zot"],
 }
 OBSERVABILITY = {
     "namespace": "observability",
@@ -136,14 +136,14 @@ def test_the_exact_exempt_set_is_clean():
     get, paths = _reader(
         {
             "homelab": [
-                _pod("registry-a", "registry"),
-                _pod("registry-b", "registry"),
+                _pod("zot-a", "zot"),
+                _pod("zot-b", "zot"),
                 _pod("headlamp-a", "headlamp"),
             ]
         }
     )
     assert verify.exempt([HOMELAB, OBSERVABILITY], get) == [
-        "exempt ok: homelab exempts exactly headlamp, registry",
+        "exempt ok: homelab exempts exactly headlamp, zot",
         "exempt ok: observability exempts exactly nothing",
     ]
     assert paths[0] == (
@@ -155,12 +155,12 @@ def test_the_exact_exempt_set_is_clean():
     ("pods", "message"),
     [
         (
-            {"homelab": [_pod("registry-a", "registry")]},
+            {"homelab": [_pod("zot-a", "zot")]},
             r"homelab: headlamp carries no exemption",
         ),
         (
             {
-                "homelab": [_pod("h", "headlamp"), _pod("r", "registry")],
+                "homelab": [_pod("h", "headlamp"), _pod("r", "zot")],
                 "observability": [_pod("loki-0", "loki")],
             },
             r"observability: loki is exempt but not in "
@@ -170,7 +170,7 @@ def test_the_exact_exempt_set_is_clean():
             {
                 "homelab": [
                     _pod("h", "headlamp"),
-                    _pod("r", "registry"),
+                    _pod("r", "zot"),
                     _pod("stray-0"),
                 ]
             },
@@ -259,7 +259,7 @@ def test_the_flipped_job_checks_each_namespace_scoped_baseline(stubs):
             "apps": [],
         },
     ]
-    assert "registry" in sets[0]["apps"]
+    assert "zot" in sets[0]["apps"]
 
 
 def test_a_label_scoped_baseline_drops_its_check_and_its_pod_grant(stubs):

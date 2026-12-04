@@ -11,7 +11,7 @@ from renderer.renderer_lib.cluster import tag_context
 
 NOBACKUP_CLASS = "longhorn-nobackup"
 # Claims the census must find, so a renamed key or a moved role cannot pass on an empty set.
-KNOWN_NOBACKUP_CLAIMS = frozenset({"karakeep-meili", "registry-data", "grafana-data"})
+KNOWN_NOBACKUP_CLAIMS = frozenset({"karakeep-meili", "zot-data", "grafana-data"})
 
 
 def unreasoned(claims: list[dict]) -> list[str]:

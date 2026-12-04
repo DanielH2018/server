@@ -40,7 +40,6 @@ _DECLARED = frozenset(
         "prowlarr",
         "qbittorrent",
         "radarr",
-        "registry",
         "scrutiny",
         "sonarr",
         "terraria-stats",
@@ -167,7 +166,7 @@ def test_pr_617_derives_its_services_and_not_the_shared_roles():
     assert source == "pr"
     assert "manifests" not in tags
     assert "volume-claim" not in tags
-    assert len(tags) == 22
+    assert len(tags) == 21
     assert {"sonarr", "jellyfin", "traefik", "n8n"} <= set(tags)
 
 

@@ -40,10 +40,10 @@ _ARMED_ROLES = frozenset(_armed_roles())
 
 
 def test_every_caller_arms_the_prune_but_the_decided_exclusions() -> None:
-    """registry, the first armed role, and observability, armed in its own namespace, are the
+    """zot, armed by the default, and observability, armed in its own namespace, are the
     named members: a census that stopped finding the tags would pass on an empty set."""
     callers = k8s_tags()
-    assert {"registry", "observability"} <= _ARMED_ROLES
+    assert {"zot", "observability"} <= _ARMED_ROLES
     assert callers - _ARMED_ROLES == _UNARMED_ROLES, (
         f"unarmed callers {sorted(callers - _ARMED_ROLES)} differ from the decided exclusions "
         f"{sorted(_UNARMED_ROLES)}. A role is armed unless it sets `manifests_prune: false`; "
