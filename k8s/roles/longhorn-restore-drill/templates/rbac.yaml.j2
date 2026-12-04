@@ -10,7 +10,7 @@
 
   Kubernetes RBAC cannot narrow `create` by name, and `resourceNames` match exact names only, so
   the PV and Volume grants cannot be scoped to the `restore-drill-` prefix. admission-policy.yaml.j2
-  holds the PV and pod writes to that prefix; the Volume and PVC grants stay unscoped. The
+  holds the PV, Volume, PVC and pod writes to that prefix. The
   `homelab` Role covers every claim the drill can pick. A backed-up claim in another namespace fails its slot as Forbidden,
   and check 8 reports it unproven after the coverage window.
 
