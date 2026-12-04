@@ -8,12 +8,17 @@ replays the asks through `queue_machine.schedule`.
 What the replay takes as given, because no policy of the queue changes it:
 
 - when each landing first asked for the turn, its ticket;
-- how long it held the turn each time, from Holding to the state it left the turn for;
+- how long it held the turn each time, from Holding to the state it left the turn for, or
+  to its merge for a PR it merged;
 - whether it used the turn for a draft's CI run (Testing), which makes it stackable;
 - how long it stayed out of the turn between two asks (Yielded, Rejoining);
 - each own CI run outside the turn (OwnRun), at its recorded time;
 - how long it ran from its merge to its verdict, which a serial landing holds the serial
   lock through.
+
+A holder that merged its PR keeps the turn through Merged, where it merges the members of the
+batch it stacked. That time depends on the batch, which a policy changes, so an ask carries
+it apart from its hold (`Ask.merging_members`).
 
 A landing that hands off (HandedOff) goes on in a land.sh process from a fresh checkout, which
 starts within `HANDOFF_S` of the hand-off: from Armed, holding the turn it was handed
@@ -55,7 +60,14 @@ LEDGER_S = 5.0
 HANDOFF_S = 60.0
 # The states in which a landing holds the turn.
 _IN_TURN = frozenset(
-    {State.HOLDING, State.TESTING, State.SPLIT, State.PROVING, State.MERGING}
+    {
+        State.HOLDING,
+        State.TESTING,
+        State.SPLIT,
+        State.PROVING,
+        State.MERGING,
+        State.MERGED,
+    }
 )
 # The states of one wait for the turn: Ahead is that wait under the `next` grant.
 _WAITING = frozenset({State.QUEUED, State.AHEAD})
@@ -88,6 +100,8 @@ class Ask:
         yielded: Whether the landing gave the turn back from it into Yielded.
         lead: The seconds from taking the turn to the start of its CI run in the turn.
         testing: The seconds that run took, in Testing; 0 when it ran none.
+        merging_members: The seconds it kept the turn in Merged after its own merge, while
+            it merged the members of its batch.
     """
 
     asked: float
@@ -99,6 +113,7 @@ class Ask:
     lead: float = 0.0
     testing: float = 0.0
     yielded: bool = False
+    merging_members: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -210,8 +225,11 @@ class _Open:
     lead: float = 0.0
     tested_from: float = 0.0
     testing: float = 0.0
+    merged_at: float = 0.0
 
-    def close(self, held: float | None, merged: bool, yielded: bool = False) -> Ask:
+    def close(self, at: float | None, merged: bool, yielded: bool = False) -> Ask:
+        """The finished ask, whose turn ended at `at`, or None when it never took the turn."""
+        held = None if at is None else (self.merged_at or at) - self.taken
         return Ask(
             asked=self.asked,
             queued=self.queued,
@@ -222,6 +240,9 @@ class _Open:
             lead=self.lead,
             testing=self.testing,
             yielded=yielded,
+            merging_members=at - self.merged_at
+            if at is not None and self.merged_at
+            else 0.0,
         )
 
 
@@ -254,12 +275,14 @@ def _asks(steps: list[Transition]) -> tuple[Ask, ...]:
                 ask.tested_from = step.at
             if step.before == State.TESTING:
                 ask.testing += step.at - ask.tested_from
+            if step.after == State.MERGED:
+                ask.merged_at = step.at
             if step.after in _IN_TURN or step.before not in _IN_TURN:
                 continue
             asks.append(
                 ask.close(
-                    step.at - ask.taken,
-                    step.after == State.MERGED,
+                    step.at,
+                    step.before == State.MERGED,
                     step.after == State.YIELDED,
                 )
             )
