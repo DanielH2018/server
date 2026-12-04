@@ -4,8 +4,10 @@ It reads the last week of `pytest-sweep.yml` runs on master. pytest's `--github-
 each failing test into a check-run annotation whose title is the test's node id and whose path
 and line are where its assertion raised, so a failed run's annotations name its failures
 without reading a log. Failures group by the file where they raised, so several tests that fail
-in one shared helper are one gap. A file that failures raised in on at least NIGHT_BUDGET
-nights is a gap, cited at that file. A failed run whose annotations name no
+in one shared helper are one gap. Only the runs after the newest green run count, so a fixed
+file drops out on its first green night. A file that failures raised in on at least
+NIGHT_BUDGET of those nights is a gap, cited at that file. A cancelled run has no verdict and
+is not read. A failed run whose annotations name no
 test still counts, against the workflow, so a sweep that breaks before pytest is not read as
 clean.
 
@@ -13,6 +15,7 @@ clean.
 reports a test that keeps failing, which that issue does not track.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -68,9 +71,17 @@ class SweepRun:
     failures: tuple[Failure, ...]
 
 
+def _since_green(runs: list[SweepRun], now: float) -> list[SweepRun]:
+    """The window's runs newer than its newest green run, or all of them with none green."""
+    window = [r for r in runs if now - r.created_s <= WINDOW_DAYS * 86400]
+    green = max((r.created_s for r in window if not r.failed), default=float("-inf"))
+    return [r for r in window if r.created_s > green]
+
+
 def find_gaps(runs: list[SweepRun], now: float) -> list[Gap]:
-    """The test files that failed on at least NIGHT_BUDGET nights in the window. Pure."""
-    recent = [r for r in runs if now - r.created_s <= WINDOW_DAYS * 86400 and r.failed]
+    """The test files that failed on NIGHT_BUDGET nights since the newest green run. Pure."""
+    counted = _since_green(runs, now)
+    recent = [r for r in counted if r.failed]
     by_file: dict[str, list[tuple[SweepRun, Failure]]] = {}
     for run in recent:
         if not run.failures:
@@ -93,7 +104,7 @@ def find_gaps(runs: list[SweepRun], now: float) -> list[Gap]:
                 starts=tuple(run.created_s for run, _ in hits),
                 budget=NIGHT_BUDGET,
                 severity="medium" if len(hits) == len(recent) else "low",
-                detail=_detail(test_file, hits, runs, now),
+                detail=_detail(test_file, hits, len(counted), now),
                 cite=WORKFLOW if unattributed else test_file,
                 verify=f"`backprop.py sweep` no longer lists {test_file}",
                 domain="cicd",
@@ -106,14 +117,14 @@ def find_gaps(runs: list[SweepRun], now: float) -> list[Gap]:
 def _detail(
     test_file: str,
     hits: list[tuple[SweepRun, Failure]],
-    runs: list[SweepRun],
+    counted: int,
     now: float,
 ) -> str:
     until = datetime.fromtimestamp(now, UTC).strftime("%Y-%m-%d %H:%M")
-    window = [r for r in runs if now - r.created_s <= WINDOW_DAYS * 86400]
     if test_file == UNATTRIBUTED:
         head = (
-            f"{len(hits)} nightly sweep runs failed in the {WINDOW_DAYS} days to {until} UTC "
+            f"{len(hits)} nightly sweep runs failed since the last green run, in the "
+            f"{WINDOW_DAYS} days to {until} UTC, "
             "with no failing test in their annotations, so they broke before or outside "
             "pytest. Its budget is "
             f"{NIGHT_BUDGET} nights."
@@ -121,7 +132,8 @@ def _detail(
     else:
         head = (
             f"Tests failed in `{test_file}` on {len(hits)} of the nightly sweep's "
-            f"{len(window)} runs in the {WINDOW_DAYS} days to {until} UTC. Its budget is "
+            f"{counted} runs since the last green run, in the {WINDOW_DAYS} days to {until} "
+            "UTC. Its budget is "
             f"{NIGHT_BUDGET} nights."
         )
     rows = [
@@ -150,13 +162,13 @@ def _api(path: str) -> JsonValue:
         raise Unreadable(f"gh api {path}: {str(e)[-200:]}") from e
 
 
-def _failures(run_id: int) -> tuple[Failure, ...]:
-    jobs = _api(f"repos/{REPO_SLUG}/actions/runs/{run_id}/jobs")
+def _failures(run_id: int, api: Callable[[str], JsonValue]) -> tuple[Failure, ...]:
+    jobs = api(f"repos/{REPO_SLUG}/actions/runs/{run_id}/jobs")
     out = []
     for job in as_object_list(as_object(jobs, "jobs").get("jobs", []), "jobs"):
         if job.get("conclusion") != "failure":
             continue
-        notes = _api(
+        notes = api(
             f"repos/{REPO_SLUG}/check-runs/{job['id']}/annotations?per_page=100"
         )
         for a in as_object_list(notes or [], "annotations"):
@@ -175,21 +187,25 @@ def _failures(run_id: int) -> tuple[Failure, ...]:
     return tuple(out)
 
 
-def read_runs(now: float) -> list[SweepRun]:
+def read_runs(now: float, api: Callable[[str], JsonValue] = _api) -> list[SweepRun]:
     """The completed sweep runs on master in the window, each failed one with its failures."""
-    doc = _api(
+    doc = api(
         f"repos/{REPO_SLUG}/actions/workflows/pytest-sweep.yml/runs"
         "?branch=master&status=completed&per_page=20"
     )
     runs = []
     for r in as_object_list(as_object(doc, "runs").get("workflow_runs", []), "runs"):
         created = datetime.fromisoformat(str(r["created_at"])).timestamp()
-        if now - created > WINDOW_DAYS * 86400:
+        conclusion = r.get("conclusion")
+        if now - created > WINDOW_DAYS * 86400 or conclusion not in (
+            "success",
+            "failure",
+        ):
             continue
-        failed = r.get("conclusion") == "failure"
+        failed = conclusion == "failure"
         run_id = int(str(r["id"]))
         runs.append(
-            SweepRun(run_id, created, failed, _failures(run_id) if failed else ())
+            SweepRun(run_id, created, failed, _failures(run_id, api) if failed else ())
         )
     if not runs:
         raise Unreadable(f"no completed {WORKFLOW} run on master in {WINDOW_DAYS}d")
