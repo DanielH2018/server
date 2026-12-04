@@ -7,12 +7,12 @@
 
   The match condition names the drill's ServiceAccount alone, so a rule here can refuse only the
   drill; Flux and the controllers never meet it. failurePolicy Fail makes an evaluation error a
-  refusal, which the drill reports as a FAIL: line.
+  refusal, which the drill reports as a FAIL: line carrying kubectl's message.
 
   A PV's volumeHandle must equal its name. Name and driver alone would let a `restore-drill-` PV
   point at a live Longhorn volume. A pod's claims must carry the prefix for the same reason.
-  Volume types are denied, never allowlisted: admission adds the projected token volume before
-  this policy runs.
+  The probe pod sets automountServiceAccountToken false, so admission injects no token volume and
+  the pod's volumes can be an allowlist.
 #}
 ---
 apiVersion: admissionregistration.k8s.io/v1
@@ -41,6 +41,8 @@ spec:
       expression: "request.resource.resource == 'pods' && request.operation == 'CREATE'"
     - name: name
       expression: "request.operation == 'DELETE' ? oldObject.metadata.name : object.metadata.name"
+    - name: podContainers
+      expression: "object.spec.containers + (has(object.spec.initContainers) ? object.spec.initContainers : [])"
   validations:
     - expression: "variables.name.startsWith('restore-drill-')"
       message: "the restore drill writes only objects named restore-drill-*"
@@ -51,8 +53,7 @@ spec:
       message: "a restore drill PV is a driver.longhorn.io CSI volume whose volumeHandle is its own name"
     - expression: >-
         !variables.isPodCreate ||
-        (object.spec.containers.all(c, !has(c.securityContext) || !has(c.securityContext.privileged) || !c.securityContext.privileged)
-         && (!has(object.spec.initContainers) || object.spec.initContainers.all(c, !has(c.securityContext) || !has(c.securityContext.privileged) || !c.securityContext.privileged)))
+        variables.podContainers.all(c, !has(c.securityContext) || !has(c.securityContext.privileged) || !c.securityContext.privileged)
       message: "a restore drill pod runs no privileged container"
     - expression: >-
         !variables.isPodCreate ||
@@ -61,10 +62,21 @@ spec:
          && !(has(object.spec.hostIPC) && object.spec.hostIPC))
       message: "a restore drill pod shares no host namespace"
     - expression: >-
+        !variables.isPodCreate ||
+        ((!has(object.spec.serviceAccountName) || object.spec.serviceAccountName == 'default')
+         && has(object.spec.automountServiceAccountToken) && !object.spec.automountServiceAccountToken)
+      message: "a restore drill pod runs as the default ServiceAccount and mounts no token"
+    - expression: >-
         !variables.isPodCreate || !has(object.spec.volumes) ||
-        object.spec.volumes.all(v, !has(v.hostPath)
-          && (!has(v.persistentVolumeClaim) || v.persistentVolumeClaim.claimName.startsWith('restore-drill-')))
-      message: "a restore drill pod mounts no hostPath volume and no claim outside restore-drill-*"
+        object.spec.volumes.all(v, has(v.emptyDir)
+          || (has(v.persistentVolumeClaim) && v.persistentVolumeClaim.claimName.startsWith('restore-drill-')))
+      message: "a restore drill pod mounts only emptyDir volumes and restore-drill-* claims"
+    - expression: >-
+        !variables.isPodCreate ||
+        variables.podContainers.all(c,
+          (!has(c.env) || c.env.all(e, !has(e.valueFrom) || !has(e.valueFrom.secretKeyRef)))
+          && (!has(c.envFrom) || c.envFrom.all(f, !has(f.secretRef))))
+      message: "a restore drill pod reads no Secret into its environment"
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding

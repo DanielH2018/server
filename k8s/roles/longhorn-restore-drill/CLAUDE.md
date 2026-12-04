@@ -87,14 +87,19 @@ real, and tears everything down.
   ServiceAccount that is not the shape the script creates. Each PV must be named
   `restore-drill-*`, use the `driver.longhorn.io` CSI driver, and carry its own name as its
   `volumeHandle`, so it cannot point at a live Longhorn volume. Each pod must be named
-  `restore-drill-*`, run no privileged container, share no host namespace, and mount no
-  hostPath and no claim outside `restore-drill-*`. The policy's match condition names that
-  ServiceAccount alone, so it never refuses Flux. The Volume and PVC grants stay unscoped.
-  ENFORCED:
+  `restore-drill-*` and run as the default ServiceAccount with no token mounted. It may mount
+  only emptyDir volumes and `restore-drill-*` claims, read no Secret into its environment, run
+  no privileged container, and share no host namespace. The probe pod sets
+  `automountServiceAccountToken: false` for that reason. The policy's match condition names the
+  drill's ServiceAccount alone, so it never refuses Flux. A refused create fails the run with
+  kubectl's message in the `FAIL:` line. The Volume and PVC grants stay unscoped. ENFORCED:
   `tests/k8s/rbac/test_rbac_against_script_drill.py::test_the_admission_policy_matches_every_pv_and_pod_write_the_script_makes`,
-  `tests/k8s/rbac/test_rbac_against_script_drill.py::test_the_admission_policy_denies_for_the_drill_service_account_alone`.
-  No test evaluates the CEL. To check it live, run a server-side dry run as the drill's
-  ServiceAccount, which is operator-only.
+  `tests/k8s/rbac/test_rbac_against_script_drill.py::test_the_admission_policy_denies_for_the_drill_service_account_alone`,
+  `tests/longhorn/test_longhorn_restore_drill_admission.py::test_the_drill_pv_carries_the_prefix_and_driver_the_policy_requires`,
+  `tests/longhorn/test_longhorn_restore_drill_admission.py::test_the_probe_pod_mounts_only_allowlisted_volumes_and_no_token`.
+  Those tests compare the policy's literals with what the script creates. No test evaluates
+  the CEL itself. To check it live, run a server-side dry run as the drill's ServiceAccount,
+  which is operator-only.
 - **The drill's three bounds** are an operator pin, an empty-restore waiver with a size ceiling and
   one retry per failure. `docs/hosts/k3s-node-plane-crons-and-incidents.md` derives them, and a test
   holds each. ENFORCED:
