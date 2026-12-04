@@ -25,6 +25,7 @@ from renderer import shadow_diff
 from renderer.renderer_lib import cluster
 from renderer.renderer_lib.context import load_stubs
 from renderer.tests._job_census import problems
+from lib.tag_kinds import VERIFY
 
 TAG = "registry"
 SEED_TAG = "python-0123456789ab"
@@ -219,7 +220,7 @@ def policy(flipped_tag) -> dict:
 
 
 def test_the_tree_renders_registry_verify_now_that_flux_owns_it(stubs):
-    assert sorted(cluster.render_tag(TAG, stubs).verify) == [
+    assert sorted(cluster.render_tag(TAG, stubs).kinds[VERIFY]) == [
         "job.yaml",
         "kustomization.yaml",
         "rbac.yaml",
@@ -400,7 +401,9 @@ def test_each_pull_job_runs_the_seeded_copy_from_the_push_store_on_its_node(
 
 def test_a_single_node_cluster_renders_no_agent_pull_job(stubs, tmp_path):
     """A Job pinned to a node that does not exist stays Pending until its deadline fails it."""
-    docs = _docs(_flipped_render({**stubs, "k3s_agent_node_ips": []}, tmp_path).verify)
+    docs = _docs(
+        _flipped_render({**stubs, "k3s_agent_node_ips": []}, tmp_path).kinds[VERIFY]
+    )
     assert _job(docs, "pull")
     assert [
         doc["metadata"]["name"]
@@ -419,7 +422,7 @@ def test_the_pull_deadline_outlasts_the_push_plus_kubelets_pull_backoff(flipped)
 def test_a_policy_only_change_renames_both_jobs(stubs, tmp_path):
     """The fence is what the isolation Job tests, so editing it alone makes Flux run it again."""
     renders = [
-        _docs(_flipped_render(stubs, tmp_path / str(n), edit_policy=edit).verify)
+        _docs(_flipped_render(stubs, tmp_path / str(n), edit_policy=edit).kinds[VERIFY])
         for n, edit in enumerate((False, True))
     ]
     for check in ("push", "isolation"):

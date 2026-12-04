@@ -21,6 +21,7 @@ from renderer import shadow_diff
 from renderer.renderer_lib import cluster
 from renderer.renderer_lib.context import load_stubs
 from renderer.tests._job_census import problems
+from lib.tag_kinds import VERIFY
 
 TAG = "jellyfin"
 # A path into a role's tree, as any lookup names it; group 1 is the role.
@@ -112,7 +113,7 @@ def _flip(stubs, roles_dir, **overrides) -> dict[str, list[dict]]:
     return {
         f"{TAG}-verify": [
             doc
-            for name, text in sorted(rendered.verify.items())
+            for name, text in sorted(rendered.kinds[VERIFY].items())
             if name != "kustomization.yaml"
             for doc in yaml_fast.safe_load_all(text)
             if doc
@@ -136,7 +137,7 @@ def _job(flipped, prefix: str) -> dict:
 
 def test_the_tree_renders_jellyfin_verify(stubs, flipped):
     """The flip moved both Jobs to `templates/verify/`, so the tree's own render emits them."""
-    rendered = cluster.render_tag(TAG, stubs).verify
+    rendered = cluster.render_tag(TAG, stubs).kinds[VERIFY]
     assert f"{TAG}-verify" in flipped
     assert {"job.yaml", "cap.yaml"} <= {name.removesuffix(".j2") for name in rendered}
 

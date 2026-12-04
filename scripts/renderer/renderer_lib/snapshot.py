@@ -25,7 +25,7 @@ that could pass Longhorn's 63-byte delete limit.
 import json
 import re
 from collections.abc import Iterable, Mapping
-from dataclasses import replace
+from lib.tag_kinds import SNAPSHOT
 from pathlib import Path
 
 from renderer.renderer_lib.manifest_yaml import dump, dump_all
@@ -385,5 +385,5 @@ def attach_snapshots(
             script,
             helper,
         )
-        attached.append(replace(tag, snapshot=files))
+        attached.append(tag.with_kind(SNAPSHOT, files))
     return attached

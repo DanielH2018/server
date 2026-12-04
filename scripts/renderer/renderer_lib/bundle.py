@@ -9,9 +9,11 @@ A placeholder render with `--role` writes, for each tag it names:
   `render_sops_manifests`, whose SOPS manifests the renderer copies into `cluster/<tag>/`
   (C3 *Per-role fields*, D3.3c). A tag that renders a per-tag kind's directory, such as
   `<tag>-snapshot`, gets that Kustomization as a further document of the file, in
-  `TAG_KIND_SUFFIXES` order (D4.2, D5.1a1). `<tag>` takes `prune` from the role's defaults,
+  `TAG_KINDS` order (D4.2, D5.1a1). `<tag>` takes `prune` from the role's defaults,
   and `<tag>` and `<tag>-deferred` take `timeout`, where `role_defaults` finds them (C3
-  *Per-role fields*). `<tag>-deferred` always renders `prune: true`.
+  *Per-role fields*). `<tag>-deferred` always renders `prune: true`. `<tag>` and each kind
+  `TagKind.deleted_with_role` marks take Flux's default deletion policy, and every other
+  Kustomization keeps `Orphan` (C3 *Deletion policy*).
   A role that sets `flux_suspend: true` renders `suspend: true` on every one of its tag's
   Kustomizations (C3 *Suspension*, D5.1b);
 - `DIR/flux/<kind>.yaml` and `DIR/cluster/<kind>/` for each `SHARED_KINDS` member: `cluster-vars`,
@@ -57,24 +59,18 @@ from renderer.renderer_lib.manifest_yaml import dump, dump_all
 
 from lib.k8s_roles import RoleDefaults, role_defaults
 from lib.repo_paths import K8S_ROLES
+from lib.tag_kinds import TAG_KINDS, TagKind, Timeout, split_kind
 from renderer.renderer_lib.bundle_readme import BUNDLE_README, README
 from renderer.renderer_lib.namespace import HOMELAB_NAMESPACE, namespace_documents
 from renderer.renderer_lib.suspension import refuse_suspend_false, suspends_tag
 from renderer.renderer_lib.ordering import (
-    DEFERRED_SUFFIX,
     NO_EDGES,
     NO_ORDERING,
-    PRECHECK_SUFFIX,
-    PREPULL_SUFFIX,
-    SNAPSHOT_SUFFIX,
     SUSPENDED_DEPS,
-    TAG_KIND_SUFFIXES,
-    VERIFY_SUFFIX,
     Edges,
     Ordering,
     dependency_cycle,
     kustomization_edges,
-    split_kind,
     substitution,
     verify_timeout,
 )
@@ -92,9 +88,6 @@ UNCLASSIFIED = "_unclassified"
 # The root Kustomization the flux role applies. It reads `./flux`, so it applies every file
 # `flux/kustomization.yaml` lists.
 ROOT = "homelab"
-# The suffixes of the Kustomizations that take the default deletion policy, `<tag>`'s own
-# among them. Every other Kustomization keeps `Orphan` (C3 *Deletion policy*).
-DELETING_SUFFIXES = ("", SNAPSHOT_SUFFIX, PREPULL_SUFFIX)
 FLUX_NAMESPACE = "flux-system"
 # C3's one substitution Secret. D3 produces it, and D2.6c's source gate refuses a tag that
 # names it until a Kustomization in the same bundle generates it.
@@ -171,7 +164,7 @@ def reserved_tags(
     (D4.2, D5.1a1).
     """
     names = {ROOT} | set(kinds) | RESERVED_NAMES
-    return sorted(t for t in set(tags) if t in names or t.endswith(TAG_KIND_SUFFIXES))
+    return sorted(t for t in set(tags) if t in names or split_kind(t)[1] is not None)
 
 
 def kustomization_text(files: Iterable[str]) -> str:
@@ -331,7 +324,7 @@ def flux_files(
         substitutes: Each Kustomization the published tags own mapped to whether it
             substitutes: `<tag>` for each tag, and `<tag><suffix>` for each per-tag kind
             whose directory the tag renders. Those follow `<tag>` in `flux/<tag>.yaml`, in
-            `TAG_KIND_SUFFIXES` order.
+            `TAG_KINDS` order.
         timeout: The `timeout` every Kustomization sets unless `defaults` or `waits` names
             its own.
         shared: The shared kinds' `flux/` files by bundle path, which the root lists beside
@@ -351,18 +344,20 @@ def flux_files(
     defaults = defaults or {}
     waits = waits or {}
     files = {}
-    for tag in sorted(n for n in substitutes if not split_kind(n)[1]):
-        names = [tag] + [
-            tag + suffix for suffix in TAG_KIND_SUFFIXES if tag + suffix in substitutes
+    for tag in sorted(n for n in substitutes if split_kind(n)[1] is None):
+        names: list[tuple[str, TagKind | None]] = [(tag, None)]
+        names += [
+            (kind.name(tag), kind)
+            for kind in TAG_KINDS
+            if kind.name(tag) in substitutes
         ]
         own = defaults.get(tag, RoleDefaults())
-        role_own = {tag, tag + DEFERRED_SUFFIX}
         docs = [
             tag_kustomization(
                 name,
                 substitutes[name],
                 (own.timeout or timeout)
-                if name in role_own
+                if kind is None or kind.timeout is Timeout.ROLE
                 else waits.get(name, timeout),
                 name in decrypting,
                 edges.get(name, NO_EDGES),
@@ -378,9 +373,9 @@ def flux_files(
                 (contents or {}).get(name) if name == tag else None,
                 list(own.health_check_exprs) if name == tag else None,
                 orphan=tag == FLUX_TAG
-                or name.removeprefix(tag) not in DELETING_SUFFIXES,
+                or (kind is not None and not kind.deleted_with_role),
             )
-            for name in names
+            for name, kind in names
         ]
         files[f"{FLUX_DIR}/{tag}.yaml"] = dump_all(docs)
     files |= dict(shared or {})
@@ -401,8 +396,8 @@ def _name_of(path: str) -> tuple[str, bool] | None:
     """
     parts = path.split("/")
     if len(parts) >= 3 and parts[0] == CLUSTER_DIR:
-        name, suffix = split_kind(parts[1])
-        return name, not suffix
+        name, kind = split_kind(parts[1])
+        return name, kind is None
     if len(parts) == 2 and parts[0] == FLUX_DIR and parts[1].endswith(".yaml"):
         return parts[1].removesuffix(".yaml"), False
     return None
@@ -546,15 +541,15 @@ def bundle_files(
     """
     tags = sorted(set(tags))
     defaults, problems = role_defaults(tags, roles)
-    waits = {
-        tag + PREPULL_SUFFIX: own.prepull_timeout
-        for tag, own in defaults.items()
-        if own.prepull_timeout
-    }
+    waits = {}
     for tag in tags:
-        for suffix in (VERIFY_SUFFIX, PRECHECK_SUFFIX):
-            if tag + suffix in directories:
-                waits[tag + suffix] = verify_timeout(directories[tag + suffix], timeout)
+        own = defaults.get(tag, RoleDefaults())
+        for kind in TAG_KINDS:
+            name = kind.name(tag)
+            if kind.timeout is Timeout.PREPULL and own.prepull_timeout:
+                waits[name] = own.prepull_timeout
+            elif kind.timeout is Timeout.JOB_DEADLINES and name in directories:
+                waits[name] = verify_timeout(directories[name], timeout)
     if problems:
         raise ValueError("; ".join(problems))
     per_directory, substituting = substitution(tags, directories, key_sets)

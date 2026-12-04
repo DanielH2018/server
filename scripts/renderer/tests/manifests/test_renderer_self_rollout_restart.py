@@ -21,7 +21,8 @@ from lib.exit_codes import RENDER_OK
 from renderer.renderer_lib.documents import parse_documents
 from lib.repo_paths import K8S_ROLES
 from renderer import homelab_render
-from renderer.renderer_lib.cluster import DEFERRED_SUFFIX, select_tags, tag_context
+from lib.tag_kinds import DEFERRED
+from renderer.renderer_lib.cluster import select_tags, tag_context
 from renderer.renderer_lib.placeholders import PlaceholderRender, render_placeholders
 from renderer.renderer_lib.restart import (
     RESTART_ANNOTATION,
@@ -47,7 +48,7 @@ OBSERVABILITY_STAMPED = frozenset(
 def _workloads(out: Path, tag: str) -> dict[str, dict]:
     """Each Deployment, DaemonSet or StatefulSet in `tag`'s directories, by name."""
     found = {}
-    for directory in (tag, tag + DEFERRED_SUFFIX):
+    for directory in (tag, DEFERRED.name(tag)):
         for path in sorted((out / "cluster" / directory).glob("*.yaml")):
             for obj, _ in parse_documents([path.read_text()]):
                 template = pod_template(obj)
@@ -172,7 +173,7 @@ def test_no_self_rollout_of_a_flux_owned_role_is_left_without_a_trigger_is_clean
 def test_pihole_2_with_its_annotation_removed_is_flagged(renders, tmp_path):
     out = tmp_path / "out"
     shutil.copytree(renders["base"], out)
-    path = out / "cluster" / f"pihole{DEFERRED_SUFFIX}" / "deployment-2.yaml"
+    path = out / "cluster" / DEFERRED.name("pihole") / "deployment-2.yaml"
     text = path.read_text()
     kept = [line for line in text.splitlines(True) if RESTART_ANNOTATION not in line]
     assert len(kept) == len(text.splitlines()) - 1
@@ -188,7 +189,7 @@ def test_an_alertmanager_secret_edit_moves_alertmanager_alone(renders):
 
 def test_a_pihole_config_map_edit_moves_both_instances(renders):
     """Instance 2's annotation renders in `pihole-deferred`, which D4 orders after `pihole`."""
-    deferred = renders["base"] / "cluster" / f"pihole{DEFERRED_SUFFIX}"
+    deferred = renders["base"] / "cluster" / DEFERRED.name("pihole")
     assert RESTART_ANNOTATION in (deferred / "deployment-2.yaml").read_text()
     before = _values(renders["base"], "pihole")
     after = _values(renders["edited"], "pihole")

@@ -26,6 +26,7 @@ from renderer import shadow_diff
 from renderer.renderer_lib import cluster
 from renderer.renderer_lib.context import load_stubs
 from renderer.tests._job_census import problems
+from lib.tag_kinds import VERIFY
 
 TAG = "headlamp"
 # A path into a role's tree, as any lookup names it; group 1 is the role.
@@ -183,7 +184,7 @@ def _policy(docs: list[dict], name: str) -> dict:
 
 def test_the_tree_renders_headlamp_verify(stubs):
     """The renderer emits the Job that replaced the Ansible isolation probe."""
-    assert cluster.render_tag(TAG, stubs).verify != {}
+    assert cluster.render_tag(TAG, stubs).kinds[VERIFY] != {}
 
 
 def test_the_flipped_job_passes_every_job_census_row(flipped):
@@ -327,9 +328,11 @@ def test_the_flipped_job_runs_the_flux_job_image_without_a_token(flipped):
 def test_a_headlamp_policy_only_change_renames_the_job(stubs, tmp_path):
     """The policy is what the Job tests, so editing it alone makes Flux run the Job again."""
     names = [
-        _job(_docs(_flipped_copy(tmp_path / str(n), stubs, edit_policy=edit).verify))[
-            "metadata"
-        ]["name"]
+        _job(
+            _docs(
+                _flipped_copy(tmp_path / str(n), stubs, edit_policy=edit).kinds[VERIFY]
+            )
+        )["metadata"]["name"]
         for n, edit in enumerate((False, True))
     ]
     assert names[0] != names[1]

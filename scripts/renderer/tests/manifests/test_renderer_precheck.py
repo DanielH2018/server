@@ -31,12 +31,9 @@ from renderer.renderer_lib.bundle import (
     reserved_tags,
 )
 from renderer.renderer_lib.digest8 import configmap_digest8, job_spec_digest8
-from renderer.renderer_lib.ordering import (
-    TAG_KIND_SUFFIXES,
-    Ordering,
-    kustomization_edges,
-    split_kind,
-)
+from lib import tag_kinds
+from lib.tag_kinds import TAG_KINDS, split_kind
+from renderer.renderer_lib.ordering import Ordering, kustomization_edges
 from renderer.renderer_lib.placeholders import render_placeholders
 
 DOTENV = "peanut_password=ENC[AES256_GCM,data:eA==,iv:aQ==,tag:dA==,type:str]\n"
@@ -222,7 +219,7 @@ def test_a_precheck_kind_follows_its_tag_in_suffix_order():
     assert PIHOLE_PRECHECK in names
     held = set(_prechecking())
     assert names == ["pihole"] + [
-        "pihole" + suffix for suffix in TAG_KIND_SUFFIXES if "pihole" + suffix in held
+        kind.name("pihole") for kind in TAG_KINDS if kind.name("pihole") in held
     ]
     precheck = next(
         d
@@ -234,7 +231,7 @@ def test_a_precheck_kind_follows_its_tag_in_suffix_order():
 
 
 def test_split_kind_reads_a_precheck_directory_as_its_tags():
-    assert split_kind(PIHOLE_PRECHECK) == ("pihole", "-precheck")
+    assert split_kind(PIHOLE_PRECHECK) == ("pihole", tag_kinds.PRECHECK)
 
 
 def test_a_tag_ending_in_the_precheck_suffix_takes_a_reserved_name():

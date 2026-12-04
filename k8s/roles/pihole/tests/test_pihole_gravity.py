@@ -25,6 +25,7 @@ from renderer.renderer_lib.bundle import bundle_files
 from renderer.renderer_lib.context import load_stubs
 from renderer.renderer_lib.restart import pod_references
 from renderer.tests._job_census import problems
+from lib.tag_kinds import VERIFY
 
 TAG = "pihole"
 PASSWORD = "hunter2"
@@ -372,8 +373,8 @@ def test_a_change_that_rolls_a_pihole_or_moves_the_declaration_renames_the_job(
     edit, stubs, tmp_path
 ):
     """A config edit rolls both instances through `checksum/restart` and leaves the Job text alone."""
-    before = _job(_docs(_render_tree_copy(tmp_path / "a", stubs).verify))
-    after = _job(_docs(_render_tree_copy(tmp_path / "b", stubs, edit).verify))
+    before = _job(_docs(_render_tree_copy(tmp_path / "a", stubs).kinds[VERIFY]))
+    after = _job(_docs(_render_tree_copy(tmp_path / "b", stubs, edit).kinds[VERIFY]))
     assert before["metadata"]["name"] != after["metadata"]["name"]
 
 

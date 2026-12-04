@@ -26,6 +26,7 @@ from renderer import shadow_diff
 from renderer.renderer_lib import cluster
 from renderer.renderer_lib.context import load_stubs
 from renderer.tests._job_census import problems
+from lib.tag_kinds import VERIFY
 
 TAG = "n8n"
 # A path into a role's tree, as any lookup names it; group 1 is the role.
@@ -195,7 +196,7 @@ def _env_of(job: dict) -> dict[str, str]:
 
 def test_the_tree_renders_n8n_verify(stubs, flipped_tag):
     """The flip moved the Job to `templates/verify/`, so the tree's own render emits it."""
-    assert cluster.render_tag(TAG, stubs).verify == flipped_tag.verify != {}
+    assert cluster.render_tag(TAG, stubs).kinds[VERIFY] == flipped_tag.verify != {}
 
 
 def test_the_flipped_job_passes_every_job_census_row(flipped):
@@ -339,7 +340,7 @@ def test_the_flipped_job_runs_the_flux_job_image_without_a_token(flipped):
 def test_a_policy_only_change_renames_the_job(stubs, tmp_path):
     """The policy is what the Job tests, so editing it alone makes Flux run the Job again."""
     names = [
-        _job(_docs(_flip(tmp_path / str(n), stubs, edit_policy=edit).verify))[
+        _job(_docs(_flip(tmp_path / str(n), stubs, edit_policy=edit).kinds[VERIFY]))[
             "metadata"
         ]["name"]
         for n, edit in enumerate((False, True))

@@ -24,7 +24,6 @@ so a hung run fails on its own deadline.
 
 import copy
 from collections.abc import Iterable, Mapping
-from dataclasses import replace
 from pathlib import Path
 
 from renderer.renderer_lib.manifest_yaml import dump
@@ -37,7 +36,7 @@ from renderer.renderer_lib.cluster import RenderedTag
 from renderer.renderer_lib.digest8 import job_spec_digest8
 from renderer.renderer_lib.environment import RenderError
 from lib.k8s_roles import role_defaults
-from renderer.renderer_lib.ordering import VERIFY_SUFFIX, split_kind
+from lib.tag_kinds import VERIFY, split_kind
 from renderer.renderer_lib.restart import any_pod_template
 from renderer.renderer_lib.snapshot import role_digest8
 
@@ -129,10 +128,10 @@ def is_gate_copy(
         directory: The `cluster/` directory that holds it.
         bundle: Each `cluster/` directory of the bundle, mapped to its documents.
     """
-    tag, suffix = split_kind(directory)
+    tag, kind = split_kind(directory)
     template = any_pod_template(K8sObject.from_item(job)) or {}
     annotations = (template.get("metadata") or {}).get("annotations") or {}
-    if suffix != VERIFY_SUFFIX or ROLE_DIGEST8 not in annotations:
+    if kind is not VERIFY or ROLE_DIGEST8 not in annotations:
         return False
     own = _pod_template(template)
     for doc in bundle.get(tag, []):
@@ -155,7 +154,7 @@ def _cronjobs(files: Mapping[str, str]) -> dict[str, K8sObject]:
 def gate_files(
     tag: RenderedTag, gates: Mapping[str, Mapping], substitutes: bool = False
 ) -> dict[str, str]:
-    """`tag.verify` with one `<cronjob>-deploy-gate.yaml` per gate, and its kustomization.
+    """`tag`'s `-verify` files with one `<cronjob>-deploy-gate.yaml` per gate, and its kustomization.
 
     Args:
         tag: The rendered tag whose CronJobs the gates copy.
@@ -176,7 +175,7 @@ def gate_files(
             f"{tag.tag}'s flux_cronjob_gates names {missing}, which it renders no CronJob for"
         )
     digest8 = role_digest8(tag)
-    files = {k: v for k, v in tag.verify.items() if k != KUSTOMIZATION}
+    files = {k: v for k, v in tag.kinds.get(VERIFY, {}).items() if k != KUSTOMIZATION}
     for name, gate in sorted(gates.items()):
         out = f"{name}-deploy-gate.yaml"
         if out in files:
@@ -217,9 +216,9 @@ def attach_gates(
         tag: own.cronjob_gates for tag, own in defaults.items() if own.cronjob_gates
     }
     return [
-        replace(
-            tag,
-            verify=gate_files(tag, gates[tag.tag], bool((key_sets or {}).get(tag.tag))),
+        tag.with_kind(
+            VERIFY,
+            gate_files(tag, gates[tag.tag], bool((key_sets or {}).get(tag.tag))),
         )
         if tag.tag in gates
         else tag

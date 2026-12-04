@@ -27,6 +27,7 @@ from renderer.renderer_lib import cluster
 from renderer.renderer_lib.context import load_stubs
 from renderer.renderer_lib.restart import pod_references
 from renderer.tests._job_census import problems
+from lib.tag_kinds import VERIFY
 
 TAG = "qbittorrent"
 COOKIE = "QBT_SID_8080=s3ss10n"
@@ -267,7 +268,7 @@ def _jobs(docs: list[dict]) -> dict[str, dict]:
 
 def test_the_tree_renders_qbittorrent_verify(stubs, flipped_tag):
     """The flip moved both Jobs to `templates/verify/`, so the tree's own render emits them."""
-    assert cluster.render_tag(TAG, stubs).verify == flipped_tag.verify != {}
+    assert cluster.render_tag(TAG, stubs).kinds[VERIFY] == flipped_tag.verify != {}
 
 
 def test_the_flipped_jobs_pass_every_job_census_row(flipped):
@@ -359,7 +360,9 @@ def _render_tree_copy(tmp_path, stubs, edit=None) -> list[dict]:
     shutil.copy(SECRETS / "cluster-vars.source", tree / "secrets")
     if edit:
         edit(tree)
-    return _docs(cluster.render_tag(TAG, stubs, roles=tree / "k8s" / "roles").verify)
+    return _docs(
+        cluster.render_tag(TAG, stubs, roles=tree / "k8s" / "roles").kinds[VERIFY]
+    )
 
 
 def _edit_netns_reset(tree) -> None:

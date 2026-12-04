@@ -22,6 +22,7 @@ from lib.repo_paths import SECRETS
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
 from renderer.renderer_lib.context import load_stubs
+from lib.tag_kinds import PRECHECK, VERIFY
 
 TAG = "pihole"
 NAMESPACE = "homelab"
@@ -320,11 +321,11 @@ def test_the_guard_renames_exactly_when_instance_1_rolls(
     # The edit reached the render: the gravity Job reads every roll input of both instances.
     if case != "yaml-comment":
         assert (
-            _jobs(after.verify)["pihole-gravity"]
+            _jobs(after.kinds[VERIFY])["pihole-gravity"]
             != _jobs(guard_tag.verify)["pihole-gravity"]
         )
     renamed = (
-        _jobs(after.precheck)["pihole-sibling-guard"]["metadata"]["name"]
+        _jobs(after.kinds[PRECHECK])["pihole-sibling-guard"]["metadata"]["name"]
         != _jobs(guard_tag.precheck)["pihole-sibling-guard"]["metadata"]["name"]
     )
     assert renamed is renames

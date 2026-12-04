@@ -26,6 +26,7 @@ from renderer import shadow_diff
 from renderer.renderer_lib import cluster
 from renderer.renderer_lib.context import load_stubs
 from renderer.tests._job_census import problems
+from lib.tag_kinds import VERIFY
 
 TAG = "observability"
 # A path into a role's tree, as any lookup names it; group 1 is the role.
@@ -177,7 +178,7 @@ def _collector(rendered: cluster.RenderedTag) -> dict:
 
 def test_the_tree_renders_observability_verify(stubs):
     """The renderer emits the Job that replaced the Ansible readback."""
-    assert cluster.render_tag(TAG, stubs).verify != {}
+    assert cluster.render_tag(TAG, stubs).kinds[VERIFY] != {}
 
 
 def test_the_flipped_job_passes_every_job_census_row(flipped):
@@ -257,7 +258,11 @@ def test_a_collector_only_change_renames_the_job(stubs, tmp_path):
     """The DaemonSet is what the Job reads, so editing it alone makes Flux run the Job again."""
     names = [
         _job(
-            _docs(_flipped_copy(tmp_path / str(n), stubs, edit_collector=edit).verify)
+            _docs(
+                _flipped_copy(tmp_path / str(n), stubs, edit_collector=edit).kinds[
+                    VERIFY
+                ]
+            )
         )["metadata"]["name"]
         for n, edit in enumerate((False, True))
     ]
