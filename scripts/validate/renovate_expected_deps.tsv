@@ -106,6 +106,7 @@ regex	k8s/roles/docs/defaults/main.yml	nginxinc/nginx-unprivileged	docker	digest
 regex	k8s/roles/dri-device-plugin/defaults/main.yml	ghcr.io/squat/generic-device-plugin	docker	digest	-
 regex	k8s/roles/failed-pod-reaper/defaults/main.yml	python	docker	digest	-
 regex	k8s/roles/flux/defaults/main.yml	fluxcd/flux2	github-releases	-	-
+regex	k8s/roles/flux/defaults/main.yml	gcr.io/go-containerregistry/crane	docker	digest	-
 regex	k8s/roles/flux/defaults/main.yml	python	docker	digest	-
 regex	k8s/roles/freshrss/defaults/main.yml	lscr.io/linuxserver/freshrss	docker	digest	-
 regex	k8s/roles/freshrss/defaults/main.yml	nginx	docker	digest	-
@@ -187,7 +188,6 @@ regex	k8s/roles/qui/defaults/main.yml	ghcr.io/autobrr/qui	docker	digest	-
 regex	k8s/roles/radarr/defaults/main.yml	ghcr.io/onedr0p/exportarr	docker	digest	-
 regex	k8s/roles/radarr/defaults/main.yml	lscr.io/linuxserver/radarr	docker	digest	-
 regex	k8s/roles/registry/defaults/main.yml	alpine	docker	digest	-
-regex	k8s/roles/registry/defaults/main.yml	gcr.io/go-containerregistry/crane	docker	digest	-
 regex	k8s/roles/registry/defaults/main.yml	python	docker	digest	-
 regex	k8s/roles/registry/defaults/main.yml	registry	docker	digest	-
 regex	k8s/roles/scrutiny/defaults/main.yml	ghcr.io/analogj/scrutiny	docker	digest	-

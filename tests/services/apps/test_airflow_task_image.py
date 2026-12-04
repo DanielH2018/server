@@ -1,7 +1,7 @@
-"""Airflow's task pods run the scheduler's image, at the GHCR ref the renderer rewrites it to.
+"""Airflow's task pods run the scheduler's image, at its GHCR ref.
 
-The pod template is ConfigMap text, which `images.py:ghcr_text` never rewrites, so the role
-writes the GHCR ref itself (`k8s/roles/airflow/defaults/main.yml:airflow_k8s_task_image`).
+The pod template is ConfigMap text, so the role writes the ref into it
+(`k8s/roles/airflow/defaults/main.yml:airflow_k8s_image`).
 """
 
 from _k8s_render import rendered_docs
@@ -34,9 +34,8 @@ def test_the_task_pod_template_names_the_schedulers_image_at_ghcr():
     pod = yaml_fast.safe_load(template["data"]["pod-template.yaml"])
     (base,) = pod["spec"]["containers"]
 
-    name_and_tag = scheduler_image.split("/", 1)[1]
-    assert name_and_tag.startswith("airflow:sha-")
-    assert base["image"] == f"{GHCR}/{name_and_tag}"
+    assert scheduler_image.startswith(f"{GHCR}/airflow:sha-"), scheduler_image
+    assert base["image"] == scheduler_image
 
 
 def test_the_ghcr_pull_host_variable_is_the_renderers_ghcr_host():

@@ -14,11 +14,9 @@ from dataclasses import dataclass
 from hypothesis import example, given
 from hypothesis import strategies as st
 
+from lib.tag_kinds import DEFERRED, PRECHECK, TAG_KINDS
 from renderer.renderer_lib.bundle import SHARED_KINDS
 from renderer.renderer_lib.ordering import (
-    DEFERRED_SUFFIX,
-    PRECHECK_SUFFIX,
-    TAG_KIND_SUFFIXES,
     Edges,
     Ordering,
     dependency_cycle,
@@ -78,8 +76,11 @@ def cases(draw) -> Case:
         precheck_namespaces = [
             ns for ns in NAMESPACES if POOL.index(namespace_roles.get(ns, tag)) <= index
         ]
-        for suffix in ("", *draw(st.sets(st.sampled_from(TAG_KIND_SUFFIXES)))):
-            allowed = precheck_namespaces if suffix == PRECHECK_SUFFIX else NAMESPACES
+        for suffix in (
+            "",
+            *draw(st.sets(st.sampled_from([kind.suffix for kind in TAG_KINDS]))),
+        ):
+            allowed = precheck_namespaces if suffix == PRECHECK.suffix else NAMESPACES
             namespace = st.none() | st.sampled_from(allowed) if allowed else st.none()
             named = draw(st.lists(namespace, max_size=2))
             directories[tag + suffix] = _files(named)
@@ -97,7 +98,7 @@ def cases(draw) -> Case:
 
 def _deferring(*tags: str) -> Case:
     """Each of `tags` rendering `<tag>` and `<tag>-deferred`, all of them applies-last."""
-    names = [name for tag in tags for name in (tag, tag + DEFERRED_SUFFIX)]
+    names = [name for tag in tags for name in (tag, DEFERRED.name(tag))]
     return Case(
         list(tags),
         {name: _files(["homelab"]) for name in names},
@@ -129,7 +130,7 @@ def test_the_graph_is_acyclic_but_for_a_precheck_in_its_own_tags_namespace(case)
         name: set(edge.kept | edge.suspended) for name, edge in case.edges().items()
     }
     for tag in case.tags:
-        precheck = tag + PRECHECK_SUFFIX
+        precheck = PRECHECK.name(tag)
         owners = {
             case.ordering.namespace_roles.get(ns)
             for ns in case.namespaces.get(precheck, ())
@@ -147,15 +148,15 @@ def test_an_applies_last_tag_depends_on_the_deferred_apply_of_each_tag_outside_a
 ):
     edges = case.edges()
     deferred = {
-        tag + DEFERRED_SUFFIX
+        DEFERRED.name(tag)
         for tag in case.tags
-        if tag + DEFERRED_SUFFIX in case.directories
+        if DEFERRED.name(tag) in case.directories
         and tag not in case.ordering.applies_last
     }
 
     for tag in case.ordering.applies_last:
         named = edges[tag].kept | edges[tag].suspended
-        assert {n for n in named if n.endswith(DEFERRED_SUFFIX)} == deferred
+        assert {n for n in named if n.endswith(DEFERRED.suffix)} == deferred
 
 
 @given(case=cases(), data=st.data())

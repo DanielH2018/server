@@ -399,6 +399,8 @@ class App:
     WRITES: ClassVar[dict[str, str]] = {
         "/api/cancel": "cancel",
         "/api/game": "games.game_action",
+        "/api/dismiss": "change_view.dismiss",
+        "/api/restore": "change_view.restore",
     }
 
     def get(self, path: str) -> tuple[int, str]:

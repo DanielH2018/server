@@ -18,7 +18,7 @@ from pathlib import PurePosixPath
 import pytest
 
 from lib.repo_paths import K8S_VARS, REPO
-from validate.renovate_extract import IMAGE_DEFAULTS, REGISTRY_BUILT_IMAGES
+from validate.renovate_extract import IMAGE_DEFAULTS, BUILT_IMAGES
 from _renovate import (
     EXPECTED_DEPS,
     _PACKAGE_RULES,
@@ -100,7 +100,7 @@ def test_no_k8s_role_image_is_disabled_by_a_package_rule() -> None:
         rel_path = str(f.relative_to(_REPO))
         for line in f.read_text().splitlines():
             m = re.match(r"\s*(\w*_image):\s*[\"']?([^\s\"'#]+)", line)
-            if not m or m.group(1) in REGISTRY_BUILT_IMAGES:
+            if not m or m.group(1) in BUILT_IMAGES:
                 continue
             rule = _is_disabled_by_packagerule(
                 _image_tag(m.group(2)), rel_path, disabling_rules

@@ -8,7 +8,8 @@ caps the per-cycle blast radius, then — unless DRY_RUN — DELETEs the item wi
 (removes from client + blocklists the release) and fires a series/movie re-search so the *arr
 grabs a clean replacement. The Lidarr actuator (`lidarr_stalls.py`) does the same for a music
 torrent qBittorrent reports dead, on its own streaks (`run_lidarr`), and `lidarr_backlog.py`
-searches Lidarr's indexers for a few missing albums every few hours (`run_backlog`). Health -> the `homelab_check_*` gauges Prometheus scrapes; each
+searches Lidarr's indexers for a few missing albums every few hours (`run_backlog`), and
+`lidarr_imports.py` imports or blocklists Lidarr's failed imports (`run_imports`). Health -> the `homelab_check_*` gauges Prometheus scrapes; each
 action -> the *arr Discord webhook. Stdlib only (python:3.15-alpine); config is env-driven so this stays testable.
 
 Fake-remux detection moved OUT of this sidecar (2026-07-17) to the host-plane fake_remux_scan.py:
@@ -52,6 +53,7 @@ from dataclasses import dataclass
 
 import bridge.common
 import lidarr_backlog
+import lidarr_imports
 import lidarr_stalls
 from lib import check_exporter
 from bridge.common import HTTP_TIMEOUT, _env, clamp_discord, only_title_holds, sanitize
@@ -349,6 +351,7 @@ class CycleState:
           empties it, so a hold that recurs alerts again.
         backlog_after: epoch seconds before which this process sends no backlog search, even
           if Lidarr's search times have not moved.
+        import_streaks: the same as `streaks`, for Lidarr's failed imports.
     """
 
     def __init__(self, streaks: dict[str, int] | None = None) -> None:
@@ -356,6 +359,7 @@ class CycleState:
         self.lidarr_streaks: dict[str, int] = {}
         self.posted_hold: frozenset[str] = frozenset()
         self.backlog_after = 0.0
+        self.import_streaks: dict[str, int] = {}
 
     def hold_changed(self, held: Iterable[str]) -> bool:
         """Records `held` as this cycle's held keys; True when they differ from the last cycle's."""
@@ -371,6 +375,7 @@ def _request(
     method: str = "GET",
     headers: dict[str, str] | None = None,
     data: dict | None = None,
+    timeout: float = HTTP_TIMEOUT,
 ) -> object:
     """One HTTP call. Always sends a User-Agent (Discord Cloudflare 1010-403s without one)."""
     hdrs = {"User-Agent": "autofix-bridge"}
@@ -381,7 +386,7 @@ def _request(
         body = json.dumps(data).encode()
         hdrs["Content-Type"] = "application/json"
     req = urllib.request.Request(url, headers=hdrs, data=body, method=method)
-    with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as resp:
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
         raw = resp.read()
         return json.loads(raw) if raw else None
 
@@ -448,10 +453,31 @@ class BacklogActuator:
         return bool(self.lidarr[1]) and self.batch > 0
 
 
+@dataclass(frozen=True)
+class ImportsActuator:
+    """Where the Lidarr failed-import actuator reads and writes, and where its reports go.
+
+    Attributes:
+        lidarr: Lidarr's (base URL, API key).
+        dry_run: report what it would import or blocklist and change nothing.
+        post: delivers one report; a test passes a recorder.
+    """
+
+    lidarr: tuple[str, str] = (LIDARR_URL, LIDARR_API_KEY)
+    dry_run: bool = DRY_RUN
+    post: Callable[[str], object] = post_discord
+
+    @property
+    def enabled(self) -> bool:
+        """Whether the Lidarr key is set."""
+        return bool(self.lidarr[1])
+
+
 def run_once(
     state: CycleState,
     lidarr: LidarrActuator = LidarrActuator(),
     backlog: BacklogActuator = BacklogActuator(),
+    imports: ImportsActuator = ImportsActuator(),
 ) -> tuple[bool, str]:
     """One cycle of every actuator over `state`, the `CycleState` the loop carries between cycles.
 
@@ -470,7 +496,42 @@ def run_once(
             state, lambda s: (True, run_backlog(s, time.time(), backlog))
         )
         ok, msg = ok and backlog_ok, "%s; %s" % (msg, backlog_msg)
+    if imports.enabled:
+        imports_ok, imports_msg = cycle_verdict(
+            state, lambda s: (True, run_imports(s, imports))
+        )
+        ok, msg = ok and imports_ok, "%s; %s" % (msg, imports_msg)
     return ok, msg
+
+
+def run_imports(state: CycleState, actuator: ImportsActuator) -> str:
+    """One failed-import cycle: imports, blocklists or dismisses the grace-met items, up to the cap.
+
+    Returns the cycle's summary clause. Raises on an unreachable Lidarr or a failed write, which
+    cycle_verdict() converts to a descriptive `down`.
+    """
+    failed = lidarr_imports.scan(_request, actuator.lidarr)
+    met = set(grace_met({f.key for f in failed}, state.import_streaks, GRACE_CYCLES))
+    # DECIDED: failed imports drain up to the cap like dead torrents, because neither clears itself.
+    due = [f for f in failed if f.key in met][:MAX_ACTIONS_PER_CYCLE]
+    done = dict.fromkeys(lidarr_imports.VERBS, 0)
+    for item in due:
+        decision = lidarr_imports.plan(_request, actuator.lidarr, item)
+        streak = state.import_streaks[item.key]
+        report = decision.report(actuator.dry_run, streak, GRACE_CYCLES)
+        if not actuator.dry_run:
+            lidarr_imports.carry_out(_request, actuator.lidarr, decision)
+            if decision.action == lidarr_imports.IMPORT:
+                # The command runs asynchronously, so the item restarts its grace; if it still
+                # shows as failed then, Lidarr's history decides between dismiss and blocklist.
+                del state.import_streaks[item.key]
+        done[decision.action] += 1
+        bridge.common.log(report)
+        actuator.post(report)
+    return "imports %d failed, %s" % (
+        len(failed),
+        ", ".join("%d %s" % (n, action) for action, n in done.items()),
+    )
 
 
 def run_backlog(state: CycleState, now: float, actuator: BacklogActuator) -> str:
@@ -518,7 +579,7 @@ def run_lidarr(state: CycleState, now: float, actuator: LidarrActuator) -> str:
     due = [r for r in found.dead if r.key in met][:MAX_ACTIONS_PER_CYCLE]
     for record in due:
         if not actuator.dry_run:
-            lidarr_stalls.remove(_request, actuator.lidarr, record)
+            lidarr_stalls.remove(_request, actuator.lidarr, record.queue_id)
         report = format_action(
             actuator.dry_run,
             lidarr_stalls.APP,

@@ -39,10 +39,9 @@ claim are unchanged. The Terraria half retired on 2026-12-03 with the Terraria s
   pure stdlib, so a build would add a layer and change nothing that runs.
   The exposition stays hand-written rather than prometheus_client for the same reason
   (`k8s/roles/game-stats/defaults/main.yml:DECIDED: stock python`).
-  **Not because a built image could not be pulled here.** The in-cluster `registry` serves a
-  cross-node pull — `k8s/vars.yml:k8s_registry_pull_host` is one
-  mirror key every node's `registries.yaml` carries, and `k8s/roles/ical-proxy/` is
-  the live proof. An earlier version of this bullet claimed the opposite and would have
+  **Not because a built image could not be pulled here.** Every node pulls a built image
+  from GHCR (`k8s/vars.yml:k8s_ghcr_pull_host`), and `k8s/roles/ical-proxy/` is the live
+  proof. An earlier version of this bullet claimed the opposite and would have
   talked a sibling role out of a build it could have (#2703).
 - **The script ConfigMap is a rendered template** (#5444):
   `templates/configmap-valheim.yaml.j2` embeds the

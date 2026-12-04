@@ -28,9 +28,9 @@ Every edge is generated, never hand-written, from an `Ordering` the caller reads
 
 `substitution` decides which Kustomizations substitute, and so which take the `cluster-vars`
 edge. `bundle.py` adds that edge and fails the render on a cycle, because Flux would
-hold every Kustomization on it at `DependencyNotReady`. Beside the per-tag kinds' suffixes,
-`verify_files` reads which roles call for `<tag>-verify` and `precheck_files` which call for
-`<tag>-precheck`. A role's `flux_cronjob_gates`, `flux_verify_after`, `flux_prepull_timeout`
+hold every Kustomization on it at `DependencyNotReady`. `lib/tag_kinds.py` defines the per-tag
+kinds. `verify_files` reads which roles call for `<tag>-verify` and `precheck_files` which
+call for `<tag>-precheck`. A role's `flux_cronjob_gates`, `flux_verify_after`, `flux_prepull_timeout`
 and `flux_prepull_workloads` are `lib.k8s_roles.RoleDefaults` fields. Like `bundle.py`, this module imports
 neither Ansible nor Jinja. The plan is docs/archive/deploy/d4-ordering.md, *The
 renderer writes `dependsOn`*.
@@ -44,33 +44,20 @@ from pathlib import Path
 
 from lib.k8s_roles import WHOLE_DURATION
 from lib.repo_paths import K8S_ROLES
+from lib.tag_kinds import (
+    DEFERRED,
+    PRECHECK,
+    TAG_KINDS,
+    VERIFY,
+    Edge,
+    TagKind,
+    split_kind,
+)
 from renderer.renderer_lib.documents import parse_documents
 from renderer.renderer_lib.namespace import HOMELAB_NAMESPACE
 
-# The suffix of a tag's deferred apply: its directory under `cluster/` and its Kustomization.
-# A deploy tag may not end in it (`bundle.reserved_tags`).
-DEFERRED_SUFFIX = "-deferred"
-SNAPSHOT_SUFFIX = "-snapshot"
-VERIFY_SUFFIX = "-verify"
-PREPULL_SUFFIX = "-prepull"
-PRECHECK_SUFFIX = "-precheck"
-# The order each kind's document follows `<tag>`'s in `flux/<tag>.yaml`; the publish census expects
-# exactly it.
-TAG_KIND_SUFFIXES = (
-    DEFERRED_SUFFIX,
-    SNAPSHOT_SUFFIX,
-    PREPULL_SUFFIX,
-    PRECHECK_SUFFIX,
-    VERIFY_SUFFIX,
-)
 # So a hung Job fails on its own deadline before Flux reports a bare timeout.
 VERIFY_DEADLINE_MARGIN_S = 60
-# Verify templates live in `templates/verify/`; the manifests role derives its file lists from
-# top-level `templates/*.yaml.j2` alone, so Ansible never renders them.
-VERIFY_TEMPLATES_DIR = "verify"
-# Precheck Jobs render into `cluster/<tag>-precheck/`, which `<tag>` depends on, so a failing check
-# holds the role at its previous revision; Ansible never renders them.
-PRECHECK_TEMPLATES_DIR = "precheck"
 
 
 # Comma-separated, sorted edges a `dependsOn` leaves out because the tag's role sets
@@ -125,7 +112,7 @@ NO_ORDERING = Ordering()
 
 
 def verify_files(
-    tags: Iterable[str], roles: Path = K8S_ROLES, directory: str = VERIFY_TEMPLATES_DIR
+    tags: Iterable[str], roles: Path = K8S_ROLES, kind: TagKind = VERIFY
 ) -> dict[str, list[str]]:
     """The verify manifests each tag's role ships, by basename, empty for a role that ships none.
 
@@ -133,13 +120,16 @@ def verify_files(
     `<tag>-verify`. The renderer (`renderer_lib/cluster.py`) and the publish census
     (`deploy_tools/bundle_census.py`) read this one function, so the directory the renderer
     writes and the Kustomization the census allows cannot disagree. `RoleDefaults.cronjob_gates` is the
-    other input that calls for `<tag>-verify`. `directory` names another role-owned
-    directory of `templates/` read the same way (`precheck_files`).
+    other input that calls for `<tag>-verify`. `kind` names another kind whose
+    `template_dir` is read the same way (`precheck_files`).
+
+    Raises:
+        ValueError: `kind` renders from no `templates/` directory.
     """
     return {
         tag: sorted(
             p.name.removesuffix(".j2")
-            for p in (roles / tag / "templates" / directory).glob("*.yaml.j2")
+            for p in kind.templates(roles / tag / "templates").glob("*.yaml.j2")
         )
         for tag in sorted(set(tags))
     }
@@ -153,7 +143,7 @@ def precheck_files(
     A role ships them as `templates/precheck/<name>.j2`, and a non-empty list calls for
     `<tag>-precheck`. Nothing else does.
     """
-    return verify_files(tags, roles, PRECHECK_TEMPLATES_DIR)
+    return verify_files(tags, roles, PRECHECK)
 
 
 def verify_timeout(files: Mapping[str, str], default: str) -> str:
@@ -181,18 +171,6 @@ def verify_timeout(files: Mapping[str, str], default: str) -> str:
     return default if hours * 3600 + minutes * 60 + secs >= floor else f"{floor}s"
 
 
-def split_kind(name: str) -> tuple[str, str]:
-    """The tag a Kustomization or directory name belongs to, and its per-tag suffix.
-
-    The suffix is '' for the tag's own name. A deploy tag never ends in a suffix
-    (`bundle.reserved_tags`), so the split is unambiguous.
-    """
-    for suffix in TAG_KIND_SUFFIXES:
-        if name.endswith(suffix):
-            return name.removesuffix(suffix), suffix
-    return name, ""
-
-
 def substitution(
     tags: Iterable[str],
     directories: Mapping[str, object],
@@ -215,7 +193,7 @@ def substitution(
     per_directory = {
         name: bool(key_sets.get(name))
         for tag in tags
-        for name in (tag, *(tag + suffix for suffix in TAG_KIND_SUFFIXES))
+        for name in (tag, *(kind.name(tag) for kind in TAG_KINDS))
         if name in directories
     }
     substituting = {
@@ -264,7 +242,7 @@ def kustomization_edges(
             unknown[name] = wanted - known
         return wanted & known
 
-    deferring = [tag for tag in tags if tag + DEFERRED_SUFFIX in directories]
+    deferring = [tag for tag in tags if DEFERRED.name(tag) in directories]
     edges = {}
     for tag in tags:
         kept = existing(tag, set(ordering.deps.get(tag, ())) - {tag})
@@ -276,13 +254,13 @@ def kustomization_edges(
             # fences, so netpol-baseline waiting on another tag's `-verify` would run that Job
             # before the fences it dials are applied. A snapshot gates only its own tag.
             kept |= {
-                other + DEFERRED_SUFFIX
+                DEFERRED.name(other)
                 for other in deferring
                 if other not in ordering.applies_last
             }
         if ordering.workload_namespace and ordering.workload_namespace in {
             ns
-            for name in (tag, *(tag + suffix for suffix in TAG_KIND_SUFFIXES))
+            for name in (tag, *(kind.name(tag) for kind in TAG_KINDS))
             if name in directories
             for ns in _namespaces(directories[name])
         }:
@@ -291,7 +269,7 @@ def kustomization_edges(
             kept.add(HOMELAB_NAMESPACE)
         edges[tag] = Edges(frozenset(kept))
     for tag in deferring:
-        name = tag + DEFERRED_SUFFIX
+        name = DEFERRED.name(tag)
         wanted = {
             ordering.namespace_roles[ns]
             for ns in _namespaces(directories[name])
@@ -302,19 +280,19 @@ def kustomization_edges(
         # Each predecessor copies `<tag>`'s edges before `<tag>` gains any, so neither depends on
         # itself or the other.
         before = [
-            tag + suffix
-            for suffix in (SNAPSHOT_SUFFIX, PREPULL_SUFFIX, PRECHECK_SUFFIX)
-            if tag + suffix in directories
+            kind.name(tag)
+            for kind in TAG_KINDS
+            if kind.edge is Edge.BEFORE_TAG and kind.name(tag) in directories
         ]
         for name in before:
             edges[name] = edges[tag]
-        if tag + PRECHECK_SUFFIX in directories:
+        if PRECHECK.name(tag) in directories:
             # A role's own checks apply before the role, so a namespace they name must exist
             # first. DECIDED: the tag itself is not subtracted, as `-deferred` subtracts it. A
             # precheck in a namespace its own tag creates then forms the cycle
             # `<tag>-precheck -> <tag>`, and `bundle_files` refuses the render, where dropping
             # the edge would leave the Job failing on a fresh cluster with no namespace.
-            name = tag + PRECHECK_SUFFIX
+            name = PRECHECK.name(tag)
             wanted = {
                 ordering.namespace_roles[ns]
                 for ns in _namespaces(directories[name])
@@ -322,17 +300,15 @@ def kustomization_edges(
             }
             edges[name] = Edges(edges[name].kept | existing(name, wanted))
         edges[tag] = Edges(edges[tag].kept | set(before))
-        if tag + VERIFY_SUFFIX in directories:
+        if VERIFY.name(tag) in directories:
             # A tag outside the render is kept by its own name, as a tag's edge onto it is.
-            name = tag + VERIFY_SUFFIX
+            name = VERIFY.name(tag)
             wanted = set(ordering.verify_after.get(tag, ())) - {tag}
             after = {
-                other + DEFERRED_SUFFIX
-                if other + DEFERRED_SUFFIX in directories
-                else other
+                DEFERRED.name(other) if DEFERRED.name(other) in directories else other
                 for other in existing(name, wanted)
             }
-            last = tag + DEFERRED_SUFFIX if tag + DEFERRED_SUFFIX in edges else tag
+            last = DEFERRED.name(tag) if DEFERRED.name(tag) in edges else tag
             edges[name] = Edges(frozenset({last} | after))
     if unknown:
         raise ValueError(

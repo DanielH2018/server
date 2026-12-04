@@ -79,7 +79,7 @@ from deploy_tools import forge
 from deploy_tools.changed_set import own_digests
 from deploy_tools.promote_lib.prune import ReadError
 from deploy_tools.promote_lib.verify_promotion import VerifyVerdict
-from renderer.renderer_lib.ordering import split_kind
+from lib.tag_kinds import split_kind
 
 STATEFUL_FILE = "stateful.json"
 SUSPENDED = "suspended-changed="

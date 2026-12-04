@@ -113,7 +113,7 @@ STATE_FILE="${STATE_DIR}/state.json"
 MIRROR_STAMP="${STATE_DIR}/ghcr-mirror-down"
 LOCK_FILE={{ registry_k8s_gc_lock_file }}
 # Loopback hostPort: this unit runs on the registry node, which reaches it there.
-MIRROR_URL="http://{{ k8s_registry_host_ip }}:{{ k8s_registry_ghcr_mirror_port }}"
+MIRROR_URL="http://{{ k8s_zot_host_ip }}:{{ k8s_registry_ghcr_mirror_port }}"
 # Every manifest type a registry can store, as node-exporter's mirror pull checks send.
 ACCEPT=application/vnd.oci.image.index.v1+json,application/vnd.oci.image.manifest.v1+json,application/vnd.docker.distribution.manifest.list.v2+json,application/vnd.docker.distribution.manifest.v2+json
 WARM_BUDGET_S={{ registry_gc_ghcr_mirror_warm_budget_s }}
@@ -128,7 +128,7 @@ use_dockerhub_store() {
   MIRROR_KEEP_CM=registry-gc-dockerhub-mirror-keep
   MIRROR_JOB_MANIFEST=$DOCKERHUB_JOB_MANIFEST
   MIRROR_STAMP="${STATE_DIR}/dockerhub-mirror-down"
-  MIRROR_URL="http://{{ k8s_registry_host_ip }}:{{ k8s_registry_dockerhub_mirror_port }}"
+  MIRROR_URL="http://{{ k8s_zot_host_ip }}:{{ k8s_registry_dockerhub_mirror_port }}"
   WARM_BUDGET_S={{ registry_gc_dockerhub_mirror_warm_budget_s }}
   WARM_REFS=""
   MIRROR_STARTED=0 MIRROR_DONE=0 MIRROR_DOWN=0 MIRROR_NOTE="" MIRROR_MSG=""

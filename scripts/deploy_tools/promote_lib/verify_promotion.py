@@ -118,7 +118,7 @@ from deploy_tools.promote_lib.verify_handoff import read_handoff, read_recorded
 
 # Re-exported, as `verify.write_handoff`, for `promote.py`'s `hand_off`.
 from deploy_tools.promote_lib.verify_handoff import write_handoff as write_handoff
-from renderer.renderer_lib.ordering import split_kind
+from lib.tag_kinds import split_kind
 
 DIGESTS_FILE = "digests.json"
 KUSTOMIZATION_API = "kustomize.toolkit.fluxcd.io/v1"

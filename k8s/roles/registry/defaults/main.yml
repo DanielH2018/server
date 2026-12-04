@@ -70,7 +70,6 @@ registry_k8s_gc_ttl_s: 604800
 # registry-gc.sh holds this flock; the deploy's restore takes it without waiting, so never mid-GC.
 registry_k8s_gc_lock_file: /run/lock/registry-gc.lock
 
-registry_k8s_crane_image: gcr.io/go-containerregistry/crane:v0.22.1@sha256:1f968817b95790bed063f71175aa6b8ff879fa17064020415f3e18bb6e6a36e1
 # Not an image the fleet runs, so a failure cannot mean "that image changed".
 registry_k8s_probe_source: alpine:3.22
 registry_k8s_probe_repo: registry-selftest
@@ -94,7 +93,7 @@ registry_k8s_netpol_cni_gateway: "{{ k3s_cni0_gateways[0] }}"
 # SNAT'd to this; admitted so built images can run on that node (first consumer: nut).
 #
 # This pair is the pinned node's own cni0 gateway plus the OTHER node's flannel.1 address, and it
-# is correct only while the pod stays pinned where `k8s_registry_node` puts it. Nothing but a test
+# is correct only while the pod stays pinned where `k8s_zot_node` puts it. Nothing but a test
 # tied the three together — the pin is a nodeSelector in deployment.yaml.j2, these are two role
 # defaults — so repointing the pin at daniel-server would leave daniel-box's own pulls arriving as
 # 10.42.0.0 and denied, with the selftest job the only caller that says so (#1725). ENFORCED by

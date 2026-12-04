@@ -142,6 +142,9 @@ async function post(path,payload){const r=await fetch(path,{method:'POST',header
 const said=(status,text)=>status<300?text:`refused (${status}): ${text}`;
 // Cancelling sends SIGTERM to a landing, so it asks first and names the PR.
 function cancelRun(pid,pr){if(confirm(`cancel the landing of #${pr}?`))post('/api/cancel',{pid});}
+// A row the daemon marks dismissable carries dismiss; a dismissed one says when and carries restore.
+const dismissCtl=c=>c.dismissed_at!=null?`<span class="mute">dismissed ${ago(c.dismissed_at)}</span> <button class="plain" data-k="${esc(c.dismiss)}" onclick="post('/api/restore',{landing:this.dataset.k})">restore</button>`
+  :c.dismiss?`<button class="plain" data-k="${esc(c.dismiss)}" onclick="post('/api/dismiss',{landing:this.dataset.k})">dismiss</button>`:'';
 async function panel(id,path,render){const el=document.getElementById(id);try{const r=await fetch(path);const b=await r.json();
   el.innerHTML=b.unavailable?`<span class="unavail">unavailable: ${esc(b.unavailable)}</span>`:render(b);}catch(e){el.innerHTML=`<span class="unavail">unavailable: ${esc(e)}</span>`;}}
 const base=p=>p.split('/').pop();
@@ -281,12 +284,12 @@ function clearChg(){document.getElementById('chgText').value='';setChg(readChg(n
 const waitsOn=t=>{const m=/#(\d+)/.exec(t);return m?`<span title="${esc(t)}">${prLink(m[1])}</span>`:word(t);};
 function attention(rows){const need=rows.filter(c=>c.needs_action);
   if(!need.length)return '<p class="clear">nothing needs you</p>';
-  return `<h2 class="unavail"><button class="head" aria-expanded="${!folded.has('attention')}" onclick="toggleFold('attention')">Needs attention <span class="mute">${need.length}</span></button></h2><table>`+need.map(c=>`<tr><td class="w">${prLink(c.pr)}${c.title?`<br><span class="mute">${esc(c.title)}</span>`:''}</td><td class="t">${stateWord(c)}</td><td class="t">${c.in_state_s==null?'':dur(c.in_state_s)}</td><td data-l="waits on">${waitsOn(c.waits_on)}</td></tr>`).join('')+'</table>';}
+  return `<h2 class="unavail"><button class="head" aria-expanded="${!folded.has('attention')}" onclick="toggleFold('attention')">Needs attention <span class="mute">${need.length}</span></button></h2><table>`+need.map(c=>`<tr><td class="w">${prLink(c.pr)}${c.title?`<br><span class="mute">${esc(c.title)}</span>`:''}</td><td class="t">${stateWord(c)}</td><td class="t">${c.in_state_s==null?'':dur(c.in_state_s)}</td><td data-l="waits on">${waitsOn(c.waits_on)}</td><td class="t">${dismissCtl(c)}</td></tr>`).join('')+'</table>';}
 const stateWord=c=>c.tone?`<span class="chip tone-${esc(c.tone)}">${word(c.label)}</span>`:`<b>${word(c.label,true)}</b>`;
 let chgRead=false,chgOk=false,chgShown=[];
 function changes(b){lastChanges=b;chgRead=true;chgOk=true;
   const gone=[...folded].filter(k=>k.startsWith('chg:')&&!b.changes.some(c=>'chg:'+c.key===k));if(gone.length){gone.forEach(k=>folded.delete(k));saveFolds();}
-  document.getElementById('attention').innerHTML=attention(b.changes);const notes=['prs','landings','batches'].map(k=>b[k+'_unavailable']?`<p class="unavail">${k} unavailable: ${esc(b[k+'_unavailable'])}</p>`:'').join('')
+  document.getElementById('attention').innerHTML=attention(b.changes);const notes=['prs','landings','batches','dismissals'].map(k=>b[k+'_unavailable']?`<p class="unavail">${k} unavailable: ${esc(b[k+'_unavailable'])}</p>`:'').join('')
     +['landings','batches'].map(k=>b[k+'_lagging']?`<p class="mute">${k}: ${esc(b[k+'_lagging'])}</p>`:'').join('');
   if(!b.changes.length)return notes+'<p class="mute">no open changes</p>';
   const rows=viewChanges(b.changes,b.stages,chg),hosts=[...new Set(['',...(b.hosts||[]),...b.changes.map(hostOf),...chg.hosts])].sort();
@@ -298,7 +301,7 @@ function changes(b){lastChanges=b;chgRead=true;chgOk=true;
   chgShown=rows.map(c=>'chg:'+c.key);
   const bar=`<div class="tabs"><span class="mute">stage</span>${b.stages.map(s=>toggle('stages',s,s)).join('')}<span class="mute">host</span>${hosts.map(h=>toggle('hosts',h,h||'No batch')).join('')}</div>`
     +`<p class="mute">${rows.length} of ${b.changes.length} shown${hid?` · ${chg.finished?'':hid+' finished hidden '}<button class="plain" onclick="setChg({finished:${!chg.finished}})">${chg.finished?'hide the '+hid+' finished':'show'}</button>`:''}${set?' <button class="plain" onclick="clearChg()">clear filters and sort</button>':''}</p>`;
-  return notes+bar+`<div class="tabs end"><span class="mute">rows</span><button class="plain" onclick="setFolds(chgShown,false)">expand all</button><button class="plain" onclick="setFolds(chgShown,true)">minimize all</button></div><table><tr>${th('change','change')}${th('stage','stage')}<th>state</th>${th('in_state','in state')}<th>waits on</th><th>batch</th><th></th></tr>`+rows.map(c=>`<tr${folded.has('chg:'+c.key)?' class="mini"':''}><td class="w">${c.pr?prLink(c.pr):'batch '+esc(c.batch.id)}<div class="rest">${c.title?`<span class="mute">${esc(c.title)}</span><br>`:''}${c.branch?`<code>${esc(c.branch)}</code>`:''}</div></td><td class="t">${esc(c.stage)}</td><td>${stateWord(c)}</td><td class="t">${c.in_state_s==null?'':aged(c.state,c.in_state_s)}</td><td data-l="waits on"><div class="rest">${waitsOn(c.waits_on)}</div></td><td data-l="batch"><div class="rest">${c.batch?`<span title="${esc(c.batch.host)}${c.batch.state?' · '+esc(c.batch.state):''}">${esc(c.batch.id)}</span>`:''}</div></td><td class="t">${foldBtn('chg:'+c.key)}</td></tr>`).join('')+'</table>';}
+  return notes+bar+`<div class="tabs end"><span class="mute">rows</span><button class="plain" onclick="setFolds(chgShown,false)">expand all</button><button class="plain" onclick="setFolds(chgShown,true)">minimize all</button></div><table><tr>${th('change','change')}${th('stage','stage')}<th>state</th>${th('in_state','in state')}<th>waits on</th><th>batch</th><th></th></tr>`+rows.map(c=>`<tr${folded.has('chg:'+c.key)?' class="mini"':''}><td class="w">${c.pr?prLink(c.pr):'batch '+esc(c.batch.id)}<div class="rest">${c.title?`<span class="mute">${esc(c.title)}</span><br>`:''}${c.branch?`<code>${esc(c.branch)}</code>`:''}</div></td><td class="t">${esc(c.stage)}</td><td>${stateWord(c)}</td><td class="t">${c.in_state_s==null?'':aged(c.state,c.in_state_s)}</td><td data-l="waits on"><div class="rest">${waitsOn(c.waits_on)}</div></td><td data-l="batch"><div class="rest">${c.batch?`<span title="${esc(c.batch.host)}${c.batch.state?' · '+esc(c.batch.state):''}">${esc(c.batch.id)}</span>`:''}</div></td><td class="t"><span class="rest">${dismissCtl(c)} </span>${foldBtn('chg:'+c.key)}</td></tr>`).join('')+'</table>';}
 
 // The landing viewer keeps its own state and its own 2-second poll, so the 10-second panel
 // refresh never redraws it, and it keeps showing a landing after its in-flight row is gone.

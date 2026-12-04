@@ -14,7 +14,7 @@ The `Recreate` rollout then pays only the container start, not the 20-50 minute 
 
 ## How the image, snapshot and rollout fit together
 
-The defaults name `<k8s_registry_pull_host>/code-server`. The renderer rewrites both refs to the GHCR one with `imagePullPolicy: IfNotPresent` (`scripts/renderer/renderer_lib/images.py:ghcr_refs`). The `code-server-snapshot` Job takes the pre-apply snapshot, and the Kustomization's `wait` holds the rollout.
+The defaults name `ghcr.io/danielh2018/code-server` through `k8s_ghcr_pull_host`, and both refs pull it with `imagePullPolicy: IfNotPresent`. The `code-server-snapshot` Job takes the pre-apply snapshot, and the Kustomization's `wait` holds the rollout.
 
 The role declares `k8s_autodeploy_snapshot_pvcs`, so the render adds the `code-server-snapshot` Kustomization, and `code-server` depends on it. Its Job, `snapshot-code-server-<digest8>`, snapshots `code-server-config` and `code-server-workspace` and must pass before `code-server` applies (`docs/deploy/flux-deploy-plane.md`, *The snapshot Job*).
 

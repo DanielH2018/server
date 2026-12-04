@@ -3,7 +3,7 @@
 # (`repo:tag@sha256:...`) if you pin by digest — a bare `repo@sha256:...` freezes the image
 # with no update signal at all.
 vault_mcp_k8s_livesync_cli_image: ghcr.io/vrtmrz/livesync-cli:1.0.53-cli@sha256:d409e7cc857d5714f8b13a897217b3c487dc149c8cea1671b0dc307d97ecb7b3
-vault_mcp_k8s_image: "{{ k8s_registry_pull_host }}/vault-mcp:{{ k8s_built_image_tags.get('vault-mcp', 'latest') }}"
+vault_mcp_k8s_image: "{{ k8s_ghcr_pull_host }}/vault-mcp:{{ k8s_built_image_tags.get('vault-mcp', 'latest') }}"
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 k8s_autodeploy: false

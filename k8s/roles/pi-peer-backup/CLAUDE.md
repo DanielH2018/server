@@ -22,9 +22,9 @@ weekly shard (weekly-backup-d6) carries it to B2; the pi-peer-backup entry's
   private key arrives as the SOPS manifest `pi-peer-backup.ssh-key-secret.sops.yaml`.
 - **Shape:** CronJob 23:00 (America/Chicago), built image (alpine + rsync/ssh/curl + the
   script), any node. The promote workflow's `images` job builds the image and pushes
-  `ghcr.io/danielh2018/pi-peer-backup` under its content tag. The defaults name
-  `<k8s_registry_pull_host>`; the renderer rewrites the ref to GHCR with `imagePullPolicy:
-  IfNotPresent`. The image is 8.9 MB, so a cold pull is short.
+  `ghcr.io/danielh2018/pi-peer-backup` under its content tag. The defaults name it through
+  `k8s_ghcr_pull_host`, with `imagePullPolicy: IfNotPresent`. The image is 8.9 MB, so a cold
+  pull is short.
 - **The Pi half is in the Pi's host package.** The forced-command wrapper and the authorized
   public key are installed on daniel-pi by the `pi-peer-backup-target` component of
   `homelab-daniel-pi` (`hosts/components/pi-peer-backup-target/`). The component's

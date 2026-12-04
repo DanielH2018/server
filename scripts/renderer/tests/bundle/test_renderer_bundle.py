@@ -14,6 +14,7 @@ import pytest
 from deploy_tools.changed_set import changed_set
 from lib import yaml_fast
 from lib.exit_codes import RENDER_BAD_ARGS, RENDER_OK, RENDER_REFUSED
+from lib.tag_kinds import DEFERRED
 from renderer import homelab_render
 from renderer.renderer_lib.bundle import (
     DIGESTS,
@@ -110,7 +111,9 @@ def test_a_tag_holding_no_placeholder_gets_neither_and_keeps_a_literal_dollar_br
 
 def _pihole(main: str, deferred: str) -> RenderedTag:
     return RenderedTag(
-        "pihole", _tag("pihole", main).files, _tag("pihole-deferred", deferred).files
+        "pihole",
+        _tag("pihole", main).files,
+        {DEFERRED: _tag("pihole-deferred", deferred).files},
     )
 
 

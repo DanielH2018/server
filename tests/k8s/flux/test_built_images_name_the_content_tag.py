@@ -25,11 +25,12 @@ from _helpers import K8S_ROLES
 from _role_census import role_dirs
 from _k8s_render import pod_spec, rendered_docs
 from lib.render_guard import BASE_CONTEXT, BUILT_IMAGE_TAG_STUBS
+from renderer.renderer_lib.images import GHCR
 from renderer.renderer_lib.task_inputs import image_builder_sites
 
 _POD_KINDS = frozenset({"Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob"})
 
-_BUILT_PREFIX = "localhost:"
+_BUILT_PREFIX = f"{GHCR}/"
 
 _CONTENT_TAG_RE = re.compile(r"^sha-[0-9a-f]{12}$")
 
@@ -72,7 +73,7 @@ def built_image_refs(docs) -> list[tuple[str, str, str]]:
                 image = str(container.get("image", ""))
                 if not image.startswith(_BUILT_PREFIX):
                     continue
-                # Pushed by the registry role's selftest Job, not image-builder, so it has no
+                # GHCR holds images that image-builder does not build, and they have no
                 # content tag.
                 if image.rsplit("/", 1)[-1].rsplit(":", 1)[0] not in names:
                     continue
@@ -123,7 +124,7 @@ def test_every_built_image_pin_names_the_content_tag():
     assert not bad, (
         "an in-cluster-built image is pinned to the mutable `:latest` alias. Read the content "
         "tag instead, so the Deployment spec names the bytes the pod runs: "
-        "`{{ k8s_registry_pull_host }}/<name>:{{ k8s_built_image_tags.get('<name>', "
+        "`{{ k8s_ghcr_pull_host }}/<name>:{{ k8s_built_image_tags.get('<name>', "
         "'latest') }}`. Offending pins: " + ", ".join(bad)
     )
 
@@ -142,17 +143,17 @@ def _doc(image: str) -> tuple[str, str, dict]:
 
 
 def test_a_built_image_naming_a_content_tag_is_clean():
-    assert offenders([_doc("localhost:5000/nut:sha-0123456789ab")]) == []
+    assert offenders([_doc(f"{GHCR}/nut:sha-0123456789ab")]) == []
 
 
 def test_a_built_image_still_on_the_mutable_alias_is_flagged():
-    assert offenders([_doc("localhost:5000/nut:latest")]) == [
-        "r/deployment.yaml.j2: localhost:5000/nut:latest"
+    assert offenders([_doc(f"{GHCR}/nut:latest")]) == [
+        f"r/deployment.yaml.j2: {GHCR}/nut:latest"
     ]
 
 
-def test_a_registry_image_nothing_builds_is_out_of_scope():
-    assert offenders([_doc("localhost:5000/registry-selftest:probe")]) == []
+def test_a_ghcr_image_nothing_builds_is_out_of_scope():
+    assert offenders([_doc(f"{GHCR}/registry-selftest:probe")]) == []
 
 
 def test_an_upstream_image_is_out_of_scope():

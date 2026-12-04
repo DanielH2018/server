@@ -75,7 +75,7 @@ NO_TIMESTAMP_VERSIONS = [
     SONARR,
     k8s_image("lscr.io/linuxserver/homeassistant", "home-assistant"),
     k8s_image("ghcr.io/raydak-labs/configarr", "configarr"),
-    k8s_image("gcr.io/go-containerregistry/crane", "registry"),
+    k8s_image("gcr.io/go-containerregistry/crane", "flux"),
 ]
 OPTIONAL = "timestamp-optional"
 INFLUXDB = k8s_image("influxdb", "scrutiny")

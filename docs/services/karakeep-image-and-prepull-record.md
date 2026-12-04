@@ -111,8 +111,8 @@ The in-cluster time-tagger image is 91.3 MB in six layers. On 2026-10-18 its lar
   merged bump moves the content tag, and promote's `images` job builds
   `ghcr.io/danielh2018/karakeep` and rolls the pods that run it. `renovate.json`'s
   denylist-marker rule lists the file because this role is `k8s_autodeploy: false`. The
-  defaults name `<k8s_registry_pull_host>`; the renderer rewrites the ref to GHCR with
-  `imagePullPolicy: IfNotPresent`, and the glance prints the GHCR repository. A cold pull stays
+  defaults name it through `k8s_ghcr_pull_host`, with `imagePullPolicy: IfNotPresent`, and
+  the glance prints the GHCR repository. A cold pull stays
   inside the 1200s budget (`docs/services/karakeep-image-and-prepull-record.md` has the
   measurement), and `karakeep-prepull` pulls it before `karakeep` applies, so the `Recreate` pod
   is not down for that pull.

@@ -16,7 +16,6 @@ from diagnostics.probe_lib import flux
 from lib.exit_codes import PROBE_UNREADABLE
 from lib.json_types import JsonObject, as_object
 from lib.k8s_conditions import ConditionStatus
-from renderer.renderer_lib.ordering import TAG_KIND_SUFFIXES
 
 OLD = "613ab5028cd4974a6f0247400e58749705719a72"
 NEW = "86d0ba5cae25b3a595cfa69ce5d29dd07460e56b"
@@ -58,10 +57,6 @@ def _ks(
             ],
         },
     }
-
-
-def test_the_suffixes_match_the_renderers():
-    assert flux.TAG_KIND_SUFFIXES == TAG_KIND_SUFFIXES
 
 
 def test_a_tag_selects_its_per_tag_kinds_and_soak_and_no_other_tag():

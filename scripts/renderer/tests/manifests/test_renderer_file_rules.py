@@ -12,6 +12,7 @@ import pytest
 
 from renderer.renderer_lib.targets import render_targets
 from lib import yaml_fast
+from lib.tag_kinds import DEFERRED
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
 from renderer.renderer_lib.context import load_stubs
@@ -51,7 +52,7 @@ def test_an_armed_role_takes_the_shared_defaults_and_labels_every_document(stubs
         assert labels and set(labels) == {"littlelink"}, name
     kinds = {doc["kind"] for doc in _docs(rendered.files["ingressroute.yaml"])}
     assert kinds == {"IngressRoute"}
-    assert rendered.deferred == {}
+    assert DEFERRED not in rendered.kinds
 
 
 def test_an_unarmed_role_renders_without_the_label(stubs):
@@ -69,12 +70,14 @@ def test_a_deferred_file_renders_unlabelled_into_its_own_directory(stubs):
         "manifests_deferred_files"
     ]
     rendered = cluster.render_tag("headlamp", stubs)
-    assert sorted(rendered.deferred) == sorted([*deferred, cluster.KUSTOMIZATION])
+    assert sorted(rendered.kinds[DEFERRED]) == sorted(
+        [*deferred, cluster.KUSTOMIZATION]
+    )
     assert not set(deferred) & set(rendered.files)
     for name in deferred:
-        labels = _labels(rendered.deferred[name])
+        labels = _labels(rendered.kinds[DEFERRED][name])
         assert labels and set(labels) == {None}, name
-    kustomization = yaml_fast.safe_load(rendered.deferred[cluster.KUSTOMIZATION])
+    kustomization = yaml_fast.safe_load(rendered.kinds[DEFERRED][cluster.KUSTOMIZATION])
     assert kustomization["resources"] == sorted(deferred)
     assert sorted(rendered.directories()) == [
         "headlamp",

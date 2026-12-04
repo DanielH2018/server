@@ -12,6 +12,7 @@ import pytest
 
 from lib import yaml_fast
 from lib.exit_codes import RENDER_OK
+from lib.tag_kinds import DEFERRED
 from renderer import homelab_render
 from renderer.renderer_lib.bundle import CLUSTER_VARS_FILE
 from renderer.renderer_lib.cluster import RenderedTag
@@ -93,10 +94,10 @@ def test_a_document_labelled_with_another_value_is_flagged():
 
 
 def test_every_directory_of_a_tag_is_labelled():
-    tag = RenderedTag("a", {"claim.yaml": CLAIM}, {"ns.yaml": NAMESPACE})
+    tag = RenderedTag("a", {"claim.yaml": CLAIM}, {DEFERRED: {"ns.yaml": NAMESPACE}})
     (a,) = label_tags([tag])
     assert _labels(a.files["claim.yaml"])[0][PRUNE_LABEL] == PRUNE_DISABLED
-    assert _labels(a.deferred["ns.yaml"])[0][PRUNE_LABEL] == PRUNE_DISABLED
+    assert _labels(a.kinds[DEFERRED]["ns.yaml"])[0][PRUNE_LABEL] == PRUNE_DISABLED
 
 
 @pytest.mark.parametrize("mode", ["placeholder", "stub"])

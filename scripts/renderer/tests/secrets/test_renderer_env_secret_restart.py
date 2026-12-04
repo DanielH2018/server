@@ -21,7 +21,7 @@ from lib.k8s_objects import K8sObject
 from lib.k8s_roles import k8s_tags
 from render_share import placeholder_renderer
 from renderer import homelab_render
-from renderer.renderer_lib.cluster import DEFERRED_SUFFIX
+from lib.tag_kinds import DEFERRED
 from lib.repo_paths import K8S_ROLES
 from renderer.renderer_lib.cluster import tag_context
 from renderer.renderer_lib.restart import RESTART_ANNOTATION, pod_template
@@ -49,7 +49,7 @@ NOT_MEMBERS = frozenset(
 
 def _documents(out: Path, tag: str) -> list[tuple[Path, dict]]:
     found = []
-    for directory in (tag, tag + DEFERRED_SUFFIX):
+    for directory in (tag, DEFERRED.name(tag)):
         for path in sorted((out / "cluster" / directory).rglob("*.yaml")):
             for obj in yaml_fast.safe_load_all(path.read_text()):
                 if isinstance(obj, dict):

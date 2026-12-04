@@ -46,6 +46,7 @@ from lib.git import git_stdout
 from renderer.renderer_lib.documents import parse_documents
 from lib.estate import shared_vars
 from lib.repo_paths import JOB_FILES, K8S_ROLES, REPO, SCRIPTS
+from lib.tag_kinds import DEFERRED, split_kind
 from renderer.renderer_lib.bundle import (
     CLUSTER_DIR,
     FLUX_DIR,
@@ -57,11 +58,9 @@ from renderer.renderer_lib.bundle import (
 )
 from renderer.renderer_lib.digest8 import configmap_digest8, job_spec_digest8
 from renderer.renderer_lib.ordering import (
-    DEFERRED_SUFFIX,
     NO_EDGES,
     Edges,
     drop_suspended,
-    split_kind,
 )
 
 SOAK = "soak"
@@ -197,7 +196,7 @@ def service_map(
             "for": max(longest.get(tag, 0), anywhere),
             "namespaces": sorted(
                 _namespaces(directories.get(tag, {}))
-                | _namespaces(directories.get(tag + DEFERRED_SUFFIX, {}))
+                | _namespaces(directories.get(DEFERRED.name(tag), {}))
             ),
         }
         for tag in sorted(set(tags))

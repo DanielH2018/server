@@ -27,6 +27,7 @@ from renderer.renderer_lib import cluster
 from renderer.renderer_lib.context import load_stubs
 from renderer.renderer_lib.cronjob_gate import GATE_INFIX, RERUN_SAFE, attach_gates
 from renderer.tests._job_census import problems
+from lib import tag_kinds
 
 TAG = "prowlarr"
 VERIFY = f"{TAG}-verify"
@@ -61,7 +62,7 @@ def _docs(texts: dict[str, str]) -> list[dict]:
 def _render(stubs, roles=K8S_ROLES) -> dict[str, list[dict]]:
     """`cluster/prowlarr/` and `cluster/prowlarr-verify/` with the gate Jobs attached."""
     (tag,) = attach_gates([cluster.render_tag(TAG, stubs, roles=roles)], [TAG], roles)
-    return {TAG: _docs(tag.files), VERIFY: _docs(tag.verify)}
+    return {TAG: _docs(tag.files), VERIFY: _docs(tag.kinds[tag_kinds.VERIFY])}
 
 
 @pytest.fixture(scope="module")

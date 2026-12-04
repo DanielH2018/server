@@ -27,13 +27,14 @@ the container's name, because it names the *check* and the rules select it. A gr
 
 ## Never fork a second copy of a shared module here, and a setting never goes in the Secret
 
-- Sidecar: `files/autofix.py` and the Lidarr actuators' `files/lidarr_stalls.py` and
-  `files/lidarr_backlog.py`, mounted from a ConfigMap along with monitor-bridge's
-  `bridge/common.py` and `scripts/lib/check_exporter.py`, the check exporter, at
-  `lib/check_exporter.py` (`defaults/main.yml`'s `autofix_bridge_modules` names all five).
+- Sidecar: `files/autofix.py` and the Lidarr actuators' `files/lidarr_stalls.py`,
+  `files/lidarr_backlog.py` and `files/lidarr_imports.py`, mounted from a ConfigMap along
+  with monitor-bridge's `bridge/common.py` and `scripts/lib/check_exporter.py`, the check
+  exporter, at `lib/check_exporter.py` (`defaults/main.yml`'s `autofix_bridge_modules` names
+  all six).
   **Never fork a second copy of either shared module here**; edit it where it lives.
   `templates/script-configmap.yaml.j2` embeds every module into the rendered ConfigMap
-  `autofix-bridge-script`, so an edit to any of the five changes this role's render, and an
+  `autofix-bridge-script`, so an edit to any of the six changes this role's render, and an
   edit to `check_exporter.py` rolls the crowdsec and monitor-bridge pods too. The renderer's restart annotation (`RESTART_ANNOTATION` in
   `scripts/renderer/renderer_lib/restart.py`) hashes the ConfigMap into the pod template. `scripts/renderer/tests/manifests/test_renderer_autofix_bridge_script.py` holds both the
   embed and the checksum.
@@ -66,7 +67,14 @@ This is a **change-producing autonomous role**, so its authority is written down
 here must satisfy this summary.
 
 - **Scope / exclusions:** *arr queue remediation, Lidarr's dead torrents, Lidarr's backlog
-  search and fake-remux replacement, and nothing else. The backlog search sends one
+  search, Lidarr's failed imports and fake-remux replacement, and nothing else. The
+  failed-import actuator acts **only** on an item whose every message is a match failure
+  (`k8s/roles/autofix-bridge/tests/test_lidarr_imports.py::test_a_failure_that_is_not_a_match_failure_is_left_alone`),
+  so a full disk or a permission error is never blocklisted. It **never** imports onto an
+  album that already has files, and **never** blocklists a download whose files Lidarr's
+  history shows imported: that one is dismissed
+  (`k8s/roles/autofix-bridge/tests/test_lidarr_imports.py::test_an_import_that_still_shows_failed_is_dismissed_once_history_shows_it_imported`).
+  The backlog search sends one
   `AlbumSearch` for at most `BACKLOG_BATCH` missing albums, and **never** while any missing
   album was searched within `BACKLOG_INTERVAL`
   (`k8s/roles/autofix-bridge/tests/test_lidarr_backlog.py::test_an_album_searched_within_the_interval_holds_the_whole_batch`)
@@ -121,7 +129,9 @@ here must satisfy this summary.
    `files/lidarr_stalls.py`, removes Lidarr's dead torrents; an empty `LIDARR_API_KEY` turns
    that one off alone. Its fourth, `files/lidarr_backlog.py`, searches Lidarr's indexers for
    a batch of missing albums every few hours, because Lidarr itself searches an album only
-   when it is added; `BACKLOG_BATCH=0` turns it off alone. **LIVE
+   when it is added; `BACKLOG_BATCH=0` turns it off alone. Its fifth,
+   `files/lidarr_imports.py`, imports a failed Lidarr import whose files fit one release, and
+   blocklists one that fits none. **LIVE
    (`DRY_RUN=false`)** since 2026-07-06, bounded by `GRACE_CYCLES=3`,
    `MAX_ACTIONS_PER_CYCLE=5` and `DANGEROUS_MSG_PATTERNS`. A fourth valve,
    `CLIENT_ERROR_PATTERNS`, was retired 2026-09-18 (#1951) as inert at the pinned *arr
