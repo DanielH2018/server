@@ -3,7 +3,10 @@
 A serial PR's asks that ended in a yield join the ask after them, because the replay asks
 `schedule` for the yield itself. Whatever the yields, the landing keeps an ask that starts
 where its first one did and ends as its last one did, and every policy replays it. Whatever
-landings run before it, a serial PR merges while no other landing is past its merge.
+landings run before it, a serial PR merges while no other landing is past its merge, and one
+that gives up its wait for their verdicts after `queue_machine.DRAIN_S` merges nothing.
+A landing that started before the window changes no other landing's replay, and none of its
+own takes or waits count.
 A holder that merged its PR keeps the turn in Merged while it merges its batch's members.
 Its hold ends at its own merge, and the time in Merged is kept apart from it, whatever the
 members' merge times.
@@ -17,6 +20,7 @@ Run: uv run pytest scripts/deploy_tools/tests/land/test_land_replay_properties.p
 """
 
 import math
+from dataclasses import replace
 from itertools import pairwise
 
 from hypothesis import example, given
@@ -25,7 +29,7 @@ from hypothesis import strategies as st
 from deploy_tools.land_lib.core import queue_machine
 from deploy_tools.land_lib.core.queue_state import Kind
 from deploy_tools.land_lib.options import MERGE_POLL_S
-from deploy_tools.land_lib.sim import records, simulator
+from deploy_tools.land_lib.sim import jobs, records, simulator
 from deploy_tools.land_lib.sim.records import Ask, Landing
 from deploy_tools.land_lib.transitions import transition_line
 
@@ -78,7 +82,7 @@ def _serial_among_merges(draw: st.DrawFn) -> list[Landing]:
     for at in range(draw(st.integers(1, 4))):
         asked = float(draw(st.integers(0, 600)))
         held = float(draw(st.integers(1, 300)))
-        to_verdict = float(draw(st.integers(1, 900)))
+        to_verdict = float(draw(st.integers(1, 2 * queue_machine.DRAIN_S)))
         kind = Kind.SERIAL if at == 0 else draw(st.sampled_from([Kind.K8S, Kind.OTHER]))
         ask = Ask(asked, 0.0, 0.0, held, merged=True)
         landings.append(
@@ -93,18 +97,96 @@ def _serial_among_merges(draw: st.DrawFn) -> list[Landing]:
     return landings
 
 
+def _serial_behind(to_verdict: float) -> list[Landing]:
+    """The serial 10050, ready to merge at 120 behind the k8s 10051's merge at 100."""
+    return [
+        Landing(
+            "daniel-box",
+            "10050",
+            (Ask(110.0, 0.0, 0.0, 10.0, merged=True),),
+            kind=Kind.SERIAL,
+            past_merge=(0.0, 60.0),
+        ),
+        Landing(
+            "daniel-box",
+            "10051",
+            (Ask(0.0, 0.0, 0.0, 100.0, merged=True),),
+            kind=Kind.K8S,
+            past_merge=(0.0, to_verdict),
+        ),
+    ]
+
+
 @given(_serial_among_merges())
-def test_a_serial_pr_never_merges_while_another_landing_is_past_its_merge(landings):
+@example(_serial_behind(queue_machine.DRAIN_S + 600))
+def test_a_serial_pr_merges_only_once_no_other_landing_is_past_its_merge(landings):
     to_verdict = {la.pr: la.past_merge[1] for la in landings}
+    held = landings[0].asks[0].held
     for policy in simulator.POLICIES:
-        takes = simulator.replay(landings, policy).takes
-        serial = next(t.released for t in takes if t.pr == "10050")
+        day = simulator.replay(landings, policy)
+        serial = next(t for t in day.takes if t.pr == "10050")
         spans = [
             (t.released, t.released + to_verdict[t.pr])
-            for t in takes
+            for t in day.takes
             if t.pr != "10050"
         ]
-        assert not any(start <= serial < end for start, end in spans), policy.name
+        barred = any(start <= serial.released < end for start, end in spans)
+        assert len(day.merged) == len(landings) - barred, policy.name
+        if policy.depth == 1:
+            in_turn = serial.released - serial.taken
+            assert in_turn <= held + queue_machine.DRAIN_S, policy.name
+
+
+@st.composite
+def _with_context(draw: st.DrawFn) -> tuple[list[Landing], int]:
+    """Landings of every kind in the order they asked, and how many of the first are context."""
+    landings = []
+    asked = sorted(draw(st.lists(st.integers(0, 900), min_size=2, max_size=5)))
+    for at, first in enumerate(asked):
+        held = float(draw(st.integers(1, 300)))
+        kind = draw(st.sampled_from([Kind.SERIAL, Kind.K8S, Kind.QUIET, Kind.OTHER]))
+        to_verdict = float(draw(st.integers(1, 900)))
+        ask = Ask(float(first), 0.0, 0.0, held, merged=True)
+        span = (0.0, to_verdict)
+        landings.append(
+            Landing("daniel-box", str(10070 + at), (ask,), kind=kind, past_merge=span)
+        )
+    return landings, draw(st.integers(1, len(landings) - 1))
+
+
+# The serial 10070 started before the window and bars the k8s 10071 until its verdict.
+_SERIAL_AT_THE_START = (
+    [
+        Landing(
+            "daniel-box",
+            "10070",
+            (Ask(0.0, 0.0, 0.0, 100.0, merged=True),),
+            kind=Kind.SERIAL,
+            past_merge=(0.0, 600.0),
+        ),
+        Landing(
+            "daniel-box",
+            "10071",
+            (Ask(50.0, 0.0, 0.0, 10.0, merged=True),),
+            kind=Kind.K8S,
+            past_merge=(0.0, 60.0),
+        ),
+    ],
+    1,
+)
+
+
+@given(_with_context())
+@example(_SERIAL_AT_THE_START)
+def test_a_landing_before_the_window_bars_the_window_and_counts_in_none_of_it(drawn):
+    landings, before = drawn
+    marked = [replace(la, context=at < before) for at, la in enumerate(landings)]
+    window = {la.pr for la in landings[before:]}
+    for policy in simulator.POLICIES:
+        whole = simulator.replay(landings, policy)
+        day = simulator.replay(marked, policy)
+        assert day.waits == whole.waits[before:], policy.name
+        assert day.takes == tuple(t for t in whole.takes if t.pr in window)
 
 
 @st.composite
@@ -203,7 +285,7 @@ _PIPELINE = [
 ]
 _ACTIONS = st.lists(
     st.builds(
-        lambda start, length, ci: simulator.ActionsRun(start, start + length, ci),
+        lambda start, length, ci: jobs.ActionsRun(start, start + length, ci),
         st.integers(0, 400).map(float),
         st.integers(1, 600).map(float),
         st.booleans(),
@@ -213,7 +295,7 @@ _ACTIONS = st.lists(
 
 
 @given(_ACTIONS)
-@example([simulator.ActionsRun(200.0, 400.0, ci=False)])
+@example([jobs.ActionsRun(200.0, 400.0, ci=False)])
 def test_no_next_grant_falls_in_another_runs_first_fanout(actions):
     holder, draft = simulator.replay(_PIPELINE, _CAPPED, actions).takes
     if draft.taken >= holder.released:

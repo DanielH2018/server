@@ -14,11 +14,13 @@ A landing that hands off is paired with the ledger line of the fresh checkout's 
 continues it. A landing whose ledger line holds no `turn_wait`, such as a hand-off logged
 before that line carried its parent's wait (2026-12-02), counts on neither side. Then it prints one row for the record and one for each policy: the
 total turn wait and its percentiles over the landings, the percentiles of each landing's time
-from its first ask to its merge, the merges an hour, the peak of concurrent CI jobs and the poll gap a pushed grant would remove. The jobs are counted by `simulator.RUN_JOBS`. A policy that only
+from its first ask to its merge, the merges an hour, the peak of concurrent CI jobs and the poll gap a pushed grant would remove. The jobs are counted by `jobs.RUN_JOBS`. A policy that only
 moves a take earlier cuts the turn wait without moving the merge.
 
 A landing belongs to the window it started in. The query reads `TAIL_S` past `--until`, so
-a landing that started just before it still finishes.
+a landing that started just before it still finishes. It reads `TAIL_S` before `--since` too:
+the landings that started then are replayed as context, so a serial landing still running at
+`--since` bars the window's first landings, and none of their own figures count.
 
 The policy that ran is the queue's code at the time: the race before tickets merged at
 2026-11-28 14:52 UTC (`race-6`), tickets with batches of six until the capped `next` grant
@@ -37,7 +39,7 @@ import sys
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
-from deploy_tools.land_lib.sim import figures, records, simulator
+from deploy_tools.land_lib.sim import figures, jobs, records, simulator
 from diagnostics.probe_lib.core import Unreadable, fetch_parsed, loki_endpoint
 from diagnostics.probe_lib.obs_api import loki_query_url
 from lib.cli_help import ArgumentParser
@@ -62,7 +64,7 @@ TAIL_S = 6 * 3600
 # GitHub lists at most 1000 runs for a query filtered by `created`, so the runs are read an
 # hour at a time.
 ACTIONS_LIMIT = 1000
-# A run created this long before --since may still be in flight inside the window.
+# A run created this long before the replay's first landing may still be in flight as it runs.
 ACTIONS_LEAD_S = 3600
 # The branch a landing pushes its batch to (`batch.py`); the replay starts those runs itself.
 _BATCH_BRANCH = "queue/"
@@ -105,14 +107,15 @@ def loki_lines(response: JsonValue) -> list[str]:
 def read_lines(
     since: datetime, until: datetime, query: Callable[[int, int], list[str]] = _loki
 ) -> list[str]:
-    """The transition lines from `since` to `TAIL_S` past `until`, read by `query`.
+    """The transition lines from `TAIL_S` before `since` to `TAIL_S` past `until`, read by `query`.
 
     Raises:
         probe_lib.core.Unreadable: Loki did not answer.
         SystemExit: `TEMP_FAIL`, when Loki returned `LIMIT` lines, which may not be all.
     """
+    start = since - timedelta(seconds=TAIL_S)
     end = until + timedelta(seconds=TAIL_S)
-    lines = query(int(since.timestamp() * 1e9), int(end.timestamp() * 1e9))
+    lines = query(int(start.timestamp() * 1e9), int(end.timestamp() * 1e9))
     if len(lines) >= LIMIT:
         print(
             f"land_replay: Loki returned {len(lines)} lines, its limit; narrow the window",
@@ -139,12 +142,12 @@ def _actions(start: datetime, end: datetime) -> list[str]:
     return done.stdout.splitlines()
 
 
-def actions_run(line: str) -> simulator.ActionsRun | None:
+def actions_run(line: str) -> jobs.ActionsRun | None:
     """The run one line of `_actions` names, or None for a run of a batch's branch."""
     run = as_object(json.loads(line), "Actions run")
     if text_or(run.get("head_branch")).startswith(_BATCH_BRANCH):
         return None
-    return simulator.ActionsRun(
+    return jobs.ActionsRun(
         _when(text_or(run.get("run_started_at"))).timestamp(),
         _when(text_or(run.get("updated_at"))).timestamp(),
         run.get("name") == _CI_WORKFLOW,
@@ -155,15 +158,17 @@ def read_actions(
     since: datetime,
     until: datetime,
     query: Callable[[datetime, datetime], list[str]] = _actions,
-) -> list[simulator.ActionsRun]:
-    """The Actions runs created from `ACTIONS_LEAD_S` before `since` to `TAIL_S` past `until`.
+) -> list[jobs.ActionsRun]:
+    """The Actions runs created from `ACTIONS_LEAD_S` before the context's start to `TAIL_S` past `until`.
+
+    The context starts `TAIL_S` before `since`, as `read_lines` reads it.
 
     Raises:
         probe_lib.core.Unreadable: GitHub did not answer.
         SystemExit: `TEMP_FAIL`, when an hour's query returned `ACTIONS_LIMIT` runs, which may
             not be all.
     """
-    start = since - timedelta(seconds=ACTIONS_LEAD_S)
+    start = since - timedelta(seconds=TAIL_S + ACTIONS_LEAD_S)
     end = until + timedelta(seconds=TAIL_S)
     runs = []
     while start < end:
@@ -219,7 +224,8 @@ def main(
     landings = records.landings(
         read_lines(args.since, until, query), args.since.timestamp(), until.timestamp()
     )
-    if not landings:
+    window = [la for la in landings if not la.context]
+    if not window:
         print(
             f"no landing started from {args.since:%Y-%m-%d %H:%M} to {until:%Y-%m-%d %H:%M} UTC"
         )
@@ -241,10 +247,10 @@ def main(
             )
         )
         return OK if ok else FAILED
-    asks = sum(len(la.asks) for la in landings)
+    asks = sum(len(la.asks) for la in window)
     verdict = "reproduces" if ok else "does not reproduce"
     print(
-        f"{len(landings)} landings, {asks} asks, {args.since:%Y-%m-%d %H:%M} to "
+        f"{len(window)} landings, {asks} asks, {args.since:%Y-%m-%d %H:%M} to "
         f"{until:%Y-%m-%d %H:%M} UTC: {args.ran} {verdict} the ledger's turn_wait within "
         f"{figures.TOLERANCE:.0%} ({held.replayed_s} s against {held.ledger_s} s over "
         f"{held.landings} landings)"
