@@ -110,16 +110,21 @@ from deploy_tools.land_lib.core.queue_state import (
     Asks,
     Drop,
     Fact,
+    Grant,
     Keep,
+    Kind,
     Next,
+    NextRule,
     Place,
     QueueState,
     Read,
     ReadKind,
+    Withheld,
 )
 from deploy_tools.land_lib.landing import BRANCH, Landing
 from deploy_tools.land_lib.outcome import Outcome, Verdict, say
 from deploy_tools.land_lib.core.landing_state import State
+from lib.progress import OnChange
 
 
 @dataclass
@@ -353,9 +358,38 @@ def _start(ln: Landing, head: str, tip: next_grant.Tip) -> Run | None:
     return run
 
 
+def _withheld(grants: list[Grant], queue: QueueState) -> str:
+    """Why `schedule` withholds the `next` grant, completing "no next grant: "; else ""."""
+    match grants:
+        case [Withheld(rule=NextRule.NO_TIP)] if queue.ahead_red:
+            return "the landing that holds the turn published that its batch is red"
+        case [Withheld(rule=NextRule.NO_TIP)]:
+            return "the landing that holds the turn published no commit to stack on"
+        case [Withheld(rule=NextRule.IN_BATCH)]:
+            return "the landing that holds the turn tests this PR in its batch"
+        case [Withheld(rule=NextRule.OLDER_TICKET, before=Place(pr=pr))]:
+            return f"PR #{pr} asked for the turn first"
+        case [Withheld(rule=NextRule.LANDS_ALONE)] if queue.me.kind is Kind.SERIAL:
+            return "a serial PR lands alone"
+        case [Withheld(rule=NextRule.LANDS_ALONE)]:
+            return "its files could not be read, so it lands alone"
+        case [Withheld(rule=NextRule.JOB_CAP)]:
+            return (
+                f"{queue.jobs} CI jobs are in flight, and a run's peak of "
+                f"{queue_machine.RUN_PEAK_JOBS} would pass the cap of "
+                f"{queue_machine.JOB_CAP}"
+            )
+        case [Withheld(rule=NextRule.START_FAILED)]:
+            return (
+                f"its run did not start on {queue.tip[:8]}, and it asks again once the "
+                "landing that holds the turn tests another commit"
+            )
+    return ""
+
+
 def start_ahead(
     ln: Landing, me: Place, others: tuple[Place, ...]
-) -> Callable[[], None] | None:
+) -> tuple[Callable[[], None] | None, str]:
     """Ask for the `next` grant, or keep it, and under it start this landing's batch early.
 
     `turn._wait` calls this on each poll that leaves a draft waiting.
@@ -363,19 +397,22 @@ def start_ahead(
     fails grants nothing and keeps what the landing holds. The run it starts is left in
     `ln.ahead_run` for `_kept`. While the landing holds the grant with a run, each call
     reads the holder's tip again. When `schedule` drops the run, this cancels it, gives the
-    grant up (`_drop_ahead`) and asks for the grant again in the same call.
+    grant up (`_drop_ahead`) and asks for the grant again in the same call. A grant under
+    which no run starts is given up in the same call, and `schedule` withholds the next one
+    until the holder publishes another commit (`ln.next_failed_on`).
 
     Args:
         me: This landing's place, with its draft's head and its ticket.
         others: The other fresh places, as the landing's stand read them.
 
     Returns:
-        The call that gives the grant up, or None while the landing is not granted.
+        The call that gives the grant up, or None while the landing is not granted; and why
+        the landing holds no grant, in words that complete "no next grant: ", or "".
     """
-    if ln.give_up_next and not ln.ahead_run:
-        return ln.give_up_next
     run_on = ln.ahead_run.on if ln.ahead_run else ""
-    queue = QueueState(me, Asks.NEXT, others, run_on=run_on)
+    queue = QueueState(
+        me, Asks.NEXT, others, run_on=run_on, failed_on=ln.next_failed_on
+    )
     tip = None
     try:
         while True:
@@ -400,13 +437,18 @@ def start_ahead(
             else:
                 break
         if ln.give_up_next or tip is None or grants != [Next()]:
-            return ln.give_up_next
+            return ln.give_up_next, _withheld(grants, queue)
         release = slots.lock_of(ln)([next_grant.LOCK_NAME], 1)
-    except (OSError, KeyError, *hub.GH_FAILED):
-        return ln.give_up_next
-    if release:
-        ln.ahead_run = _start(ln, me.head, tip)
-    return release
+    except (OSError, KeyError, *hub.GH_FAILED) as exc:
+        return ln.give_up_next, f"a read the grant needs failed ({exc})"
+    if not release:
+        return None, "another landing holds the next grant"
+    ln.ahead_run = _start(ln, me.head, tip)
+    if ln.ahead_run:
+        return release, ""
+    release()
+    ln.next_failed_on = tip.sha
+    return None, _withheld([Withheld(NextRule.START_FAILED)], queue)
 
 
 def _drop_ahead(ln: Landing, tip: next_grant.Tip) -> None:
@@ -586,6 +628,11 @@ def _merge_members(ln: Landing) -> None:
         before = member.ln
 
 
+def _say_withheld(pr: str, why: str) -> None:
+    if why:
+        say(f"no next grant for PR #{pr}: {why}")
+
+
 def forming(ln: Landing, take_turn: merge.TakeTurn) -> merge.TakeTurn:
     """`take_turn`, forming the batch once the landing holds the turn for a draft.
 
@@ -594,14 +641,23 @@ def forming(ln: Landing, take_turn: merge.TakeTurn) -> merge.TakeTurn:
     seconds of the batch's run count as seconds in line.
 
     While that draft waits for the turn, the landing asks for the `next` grant
-    (`start_ahead`). Once it holds the turn it keeps the run it started under the grant, or
+    (`start_ahead`), and says why it holds none each time that reason changes. Once it holds the turn it keeps the run it started under the grant, or
     forms its batch then (`_kept`), and a run it does not keep loses its branch and its CI
     runs.
     """
 
     def take(draft: str) -> tuple[bool, int]:
         batches = bool(draft) and ln.opts.batch and not ln.lands_alone
-        ln.start_ahead = partial(start_ahead, ln) if batches else None
+        withheld = OnChange(partial(_say_withheld, ln.opts.pr))
+
+        def ask(
+            me: Place, others: tuple[Place, ...]
+        ) -> tuple[Callable[[], None] | None, str]:
+            release, why = start_ahead(ln, me, others)
+            withheld(why)
+            return release, why
+
+        ln.start_ahead = ask if batches else None
         try:
             in_turn, waited = take_turn(draft)
         finally:

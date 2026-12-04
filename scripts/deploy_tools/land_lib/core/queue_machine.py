@@ -46,6 +46,7 @@ from deploy_tools.land_lib.core.queue_state import (
     Kind,
     Merge,
     Next,
+    NextRule,
     Place,
     QueueState,
     Read,
@@ -55,6 +56,7 @@ from deploy_tools.land_lib.core.queue_state import (
     Stack,
     TakeSerialLock,
     Turn,
+    Withheld,
 )
 
 # DECIDED: 6. The operator set it on 2026-11-15 (D10 in docs/deploy/ci/ci-throughput.md): on 2026-11-14,
@@ -158,6 +160,10 @@ def _next(queue: QueueState) -> list[Grant]:
     its batch is red, or a commit other than the one the run was stacked on. It gets
     nothing while the holder publishes that commit or none. A holder publishes none when it
     gives the turn up after its merges, when master may hold the tree the run tests.
+
+    A waiting draft that is not granted gets the `Withheld` of the rule that refuses it. A
+    landing that was granted on a commit and started no run there is withheld until the
+    holder publishes another, so it does not stack again on every poll.
     """
     me = queue.me
     if not me.head:
@@ -167,19 +173,24 @@ def _next(queue: QueueState) -> list[Grant]:
     if queue.run_on:
         moved = queue.ahead_red or queue.tip not in ("", queue.run_on)
         return [Drop()] if moved else []
-    if not queue.ahead or me.pr in queue.ahead:
-        return []
+    if not queue.ahead:
+        return [Withheld(NextRule.NO_TIP)]
+    if me.pr in queue.ahead:
+        return [Withheld(NextRule.IN_BATCH)]
     others = (p for p in queue.places or () if p.pr not in queue.ahead)
-    if any(_order(place) < _order(me) for place in others):
-        return []
+    older = min((p for p in others if _order(p) < _order(me)), key=_order, default=None)
+    if older:
+        return [Withheld(NextRule.OLDER_TICKET, older)]
+    if queue.failed_on and queue.tip == queue.failed_on:
+        return [Withheld(NextRule.START_FAILED)]
     if me.kind is None:
         return [ReadKind(me)]
     if me.kind in _ALONE:
-        return []
+        return [Withheld(NextRule.LANDS_ALONE)]
     if queue.jobs is None:
         return [Read(Fact.JOBS)]
     if queue.jobs + RUN_PEAK_JOBS > JOB_CAP:
-        return []
+        return [Withheld(NextRule.JOB_CAP)]
     return [Next()]
 
 
@@ -265,7 +276,9 @@ def schedule(queue: QueueState, max_stacked: int = MAX_STACKED) -> list[Grant]:
         to stack, in order, then a `ReadKind` when the next draft's kind is not read; or a
         `Keep`, or the `Read` of master's tree, for a holder whose run started under the
         `next` grant. For `Asks.NEXT`, a `Next`; a `Drop` for a landing whose run under the
-        grant stands for nothing; the read the next rule needs; or nothing. For
+        grant stands for nothing; the read the next rule needs; the `Withheld` of the rule
+        that refuses a waiting draft; or nothing for a landing with no draft, or with a run
+        that stands. For
         `Asks.MERGE`, one grant: a `Merge`, the `Barred` of the first rule that bars it, the
         `Read` the next rule needs, or a `TakeSerialLock`.
     """

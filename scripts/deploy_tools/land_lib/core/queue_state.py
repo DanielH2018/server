@@ -101,6 +101,22 @@ class Rule(Enum):
     NEXT = "next"
 
 
+class NextRule(Enum):
+    """The rule that withholds the `next` grant from a waiting draft."""
+
+    # The turn's holder published no commit to stack on, or published that its batch is red.
+    NO_TIP = "no-tip"
+    # The turn's holder stacked the draft in its own batch.
+    IN_BATCH = "in-batch"
+    OLDER_TICKET = "older-ticket"
+    # A serial PR, or one whose files could not be read.
+    LANDS_ALONE = "lands-alone"
+    # The jobs in flight leave no room under the cap for one more run's peak.
+    JOB_CAP = "job-cap"
+    # The landing's run did not start on the commit the holder still publishes.
+    START_FAILED = "start-failed"
+
+
 @dataclass(frozen=True)
 class Place:
     """One landing in the queue.
@@ -149,6 +165,8 @@ class QueueState:
             `next` grant, or "" for a landing that started no such run.
         run_on: For `Asks.NEXT`, the commit that the run `me` started under the `next` grant
             was stacked on, or "" while it holds no such run.
+        failed_on: For `Asks.NEXT`, the commit on which `me` was last granted and started no
+            run, or "".
         master: The tree of master's tip.
     """
 
@@ -169,6 +187,7 @@ class QueueState:
     holds_next: bool = False
     stacked_on: str = ""
     run_on: str = ""
+    failed_on: str = ""
     master: str | None = None
 
 
@@ -210,6 +229,19 @@ class Drop:
     master never holds the run's tree. The landing cancels the run, gives the grant up and
     asks again.
     """
+
+
+@dataclass(frozen=True)
+class Withheld:
+    """A rule keeps the waiting draft from the `next` grant now.
+
+    Attributes:
+        rule: The rule.
+        before: For `NextRule.OLDER_TICKET`, the place that holds the older ticket.
+    """
+
+    rule: NextRule
+    before: Place | None = None
 
 
 @dataclass(frozen=True)
@@ -259,4 +291,5 @@ Grant = (
     | Read
     | ReadKind
     | Barred
+    | Withheld
 )

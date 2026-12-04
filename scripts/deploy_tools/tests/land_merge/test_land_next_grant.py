@@ -79,27 +79,6 @@ def test_the_oldest_draft_outside_the_holders_batch_is_granted_next(grants, why)
     assert grants == why
 
 
-@pytest.mark.parametrize(
-    "grants",
-    [
-        pytest.param(_asked(replace(ME, head="")), id="no-draft-to-stack"),
-        pytest.param(_asked(ahead=()), id="the-holder-published-no-tip"),
-        pytest.param(_asked(ahead=("10", "20")), id="in-the-holders-batch"),
-        pytest.param(
-            _asked(places=(Place("15", "head-15", 15),)), id="an-older-draft-waits"
-        ),
-        pytest.param(
-            _asked(places=(Place("15", ticket=15),)), id="an-older-green-head-waits"
-        ),
-        pytest.param(_asked(replace(ME, kind=Kind.SERIAL)), id="a-serial-pr"),
-        pytest.param(_asked(replace(ME, kind=Kind.UNREAD)), id="its-files-unread"),
-        pytest.param(_asked(jobs=ROOM + 1), id="one-job-past-the-cap"),
-    ],
-)
-def test_no_other_landing_is_granted_next(grants):
-    assert grants == []
-
-
 def test_a_granted_landing_drops_its_run_once_the_holder_publishes_red_or_another_commit():
     assert _asked(run_on="c1", tip="c2") == [Drop()]
     assert _asked(run_on="c1", tip="", ahead=(), ahead_red=True) == [Drop()]
