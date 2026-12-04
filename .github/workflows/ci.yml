@@ -204,8 +204,8 @@ jobs:
       # vale_<version>_Linux_64-bit.tar.gz, equal to the amd64 `vale` pin in
       # hosts/packages/homelab-tools/package.yml (tests/repo/ci_workflows/test_vale_matches_the_ci_pin.py).
       # renovate: datasource=github-release-attachments depName=vale-cli/vale
-      VALE_VERSION: v3.28.1
-      VALE_SHA256: 068954ad869ebec24b8dec6ebcd1cbb1fd5f5a83e966a35baedfae8b2cdc093a
+      VALE_VERSION: v3.29.0
+      VALE_SHA256: 00356ae1bacd1160aa415664f3ed0d34ce9ef5319c61d31123a97366ea1a2f64
     steps:
       - uses: actions/checkout@v7.0.1
         with:
