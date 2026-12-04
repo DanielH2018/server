@@ -31,6 +31,7 @@ CONFIG_MAP_FILE = "script-configmap.yaml"
 MODULES = {
     "autofix.py": K8S_ROLES / "autofix-bridge/files/autofix.py",
     "lidarr_stalls.py": K8S_ROLES / "autofix-bridge/files/lidarr_stalls.py",
+    "lidarr_backlog.py": K8S_ROLES / "autofix-bridge/files/lidarr_backlog.py",
     "bridge_common.py": K8S_ROLES / "monitor-bridge/files/bridge/common.py",
     "lib_check_exporter.py": SCRIPTS / "lib/check_exporter.py",
 }
