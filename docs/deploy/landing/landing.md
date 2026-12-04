@@ -1304,8 +1304,8 @@ wait. A landing that ends before its merge, such as `merge-conflict` or `pr-ci-r
 records the waits it made. `batch` counts the PRs that one run tested for a landing that took
 the turn with a draft, its own included, so `1` means nobody stood in the line behind it.
 `turn_wait` and `batch` are empty for a landing that never reached them; `serial_wait` and
-`yield_wait` read `0`. The board's *Queueing over the range* panel sums `turn_wait` and
-`serial_wait`.
+`yield_wait` read `0`. The board's *Queueing over the range* panel sums `turn_wait`,
+`serial_wait` and `yield_wait`, and the *Landing phases* panel plots all three.
 
 A landing that moves to a fresh checkout writes no line; the checkout's landing writes the
 only one (`fresh.LEDGER_ENV`). That landing starts from its parent's ledger. Its `wait_merge`
