@@ -291,27 +291,28 @@ class Vault:
     def create_note(self, path: str, text: str) -> dict:
         """Write `text` to a new note at `path`, making its folders. Never overwrites.
 
-        Refuses a hidden path, one outside the vault, a name Obsidian refuses, a path through
-        a symlink, and a segment that differs from an existing entry only by case or Unicode
-        form, which a case-insensitive device would merge with it.
+        Refuses a hidden path, one outside the vault, a new name Obsidian refuses, a path
+        through a symlink, and a segment that differs from an existing entry only by case or
+        Unicode form, which a case-insensitive device would merge with it.
         """
         path = _note_path(path)
         parts = self._visible_parts(path)
-        if any(_UNSAFE_NAME.search(p) for p in parts):
-            raise WriteRefused(f"{path!r} holds a character Obsidian refuses in a name")
         here = self.root
         for segment in parts:
-            if not here.is_dir():
-                break
-            folded = _folded((segment,))
-            for entry in here.iterdir():
-                if entry.name != segment and _folded((entry.name,)) == folded:
-                    raise WriteRefused(
-                        f"{path!r} differs from the existing {entry.name!r} only by case"
-                    )
+            if here.is_dir():
+                folded = _folded((segment,))
+                for entry in here.iterdir():
+                    if entry.name != segment and _folded((entry.name,)) == folded:
+                        raise WriteRefused(
+                            f"{path!r} differs from the existing {entry.name!r} only by case"
+                        )
             here = here / segment
             if here.is_symlink():
                 raise WriteRefused(f"{path!r} passes through a symlink")
+            if not here.exists() and _UNSAFE_NAME.search(segment):
+                raise WriteRefused(
+                    f"{segment!r} holds a character Obsidian refuses in a name"
+                )
         full = self.root.joinpath(*parts)
         try:
             full.parent.mkdir(parents=True, exist_ok=True)

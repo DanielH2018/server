@@ -278,6 +278,11 @@ def test_create_note_refuses_a_name_obsidian_refuses(vault, name):
         vault.create_note(f"Projects/{name}.md", "text")
 
 
+def test_create_note_writes_under_an_existing_folder_whose_name_it_would_refuse(vault):
+    (vault.root / "C#").mkdir()
+    assert vault.create_note("C#/New", "text") == {"path": "C#/New.md"}
+
+
 def test_append_to_note_adds_text_on_a_new_line_and_keeps_the_rest(vault):
     note = vault.root / "Reference/Gamma.md"
     note.write_text("Gamma has no final newline")
