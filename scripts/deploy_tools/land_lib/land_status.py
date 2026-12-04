@@ -39,6 +39,7 @@ from deploy_tools.land_lib.outcome import (
     NEXT_LABELS,
     PROMOTION_CAUSES,
     REGRADED_BY,
+    SOAK_CAUSES,
     Next,
 )
 from deploy_tools.land_lib.transitions import Progress
@@ -609,6 +610,9 @@ class Status:
             A row whose cause is not listed, "" included, says nothing about promotion.
         regraded_by: Each verdict that a later landing of the same tags settles, to the
             verdict that landing ends with (`outcome.REGRADED_BY`).
+        soak_causes: The causes, as an `ended` row names them, of a merged landing whose soak
+            failed, which a later soak that passes past its merge commit settles
+            (`outcome.SOAK_CAUSES`).
     """
 
     landings: tuple[Landing, ...]
@@ -620,6 +624,7 @@ class Status:
     next: dict[str, NextAction]
     promotion_causes: tuple[str, ...]
     regraded_by: dict[str, str]
+    soak_causes: tuple[str, ...]
 
 
 def read(lock_dir: Path, hostname: str, now: float) -> Status:
@@ -649,6 +654,7 @@ def read(lock_dir: Path, hostname: str, now: float) -> Status:
         },
         promotion_causes=tuple(sorted(PROMOTION_CAUSES)),
         regraded_by={str(v): str(by) for v, by in REGRADED_BY.items()},
+        soak_causes=tuple(sorted(SOAK_CAUSES)),
     )
 
 

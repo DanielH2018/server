@@ -163,6 +163,8 @@ class Status:
             its green merge commit.
         regraded_by: each verdict a later landing of the same tags settles, to the verdict
             that landing ends with.
+        soak_causes: each cause of a merged landing whose soak failed, which a later soak
+            that passed past its merge commit settles.
     """
 
     landings: tuple[Landing, ...]
@@ -174,6 +176,7 @@ class Status:
     next_actions: dict[str, NextAction]
     promotion_causes: frozenset[str] = frozenset()
     regraded_by: Mapping[str, str] = field(default_factory=dict)
+    soak_causes: frozenset[str] = frozenset()
     lagging: str = ""
 
     @classmethod
@@ -207,6 +210,7 @@ class Status:
             regraded_by={
                 str(v): str(by) for v, by in (raw.get("regraded_by") or {}).items()
             },
+            soak_causes=frozenset(str(c) for c in raw.get("soak_causes") or ()),
         )
 
     @classmethod
