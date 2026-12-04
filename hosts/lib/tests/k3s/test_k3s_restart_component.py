@@ -22,6 +22,7 @@ from renderer.renderer_lib.host_sources import lib_source
 # Every key the daniel-box package names: a credential outside secrets.yml fails the render.
 _KEYS = (
     "k3s_readonly_token: x\n"
+    "k3s_dryrun_token: x\n"
     "docs_refresh_push_token: x\n"
     "homelab_eval_push_token: x\n"
     "anthropic_api_key: x\n"
