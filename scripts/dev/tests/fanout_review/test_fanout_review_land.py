@@ -18,6 +18,7 @@ from deploy_tools.land_lib.outcome import VERDICTS, Cause, Outcome
 from deploy_tools.promote_lib.wait import hold_owner
 from dev.fanout_lib.land_result import FINISHED_VERDICTS
 from dev.fanout_lib.review.review_land import (
+    _fresh_checkout,
     MERGE_CONFLICT,
     PR_CI_RED,
     RESUME_VERDICTS,
@@ -305,3 +306,40 @@ def test_a_checkout_that_cannot_be_made_is_needs_input_and_starts_no_landing(tmp
     assert run.lands == []
     assert final["result"].startswith("needs input: land.sh printed no VERDICT")
     assert "fatal: no space left" in final["result"]
+
+
+RACE = "error: fetching ref refs/remotes/origin/master failed: incorrect old value provided"
+
+
+def _fetch_outcomes(*results):
+    """A runner whose fetches return `results` in turn and whose other git calls succeed."""
+    pending = list(results)
+    calls = []
+
+    def run(argv, stdin):
+        calls.append(argv)
+        if "fetch" in argv:
+            return pending.pop(0)
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    return run, calls
+
+
+def test_a_fetch_that_loses_the_race_for_origin_master_is_retried(tmp_path):
+    run, calls = _fetch_outcomes(
+        subprocess.CompletedProcess([], 1, "", RACE),
+        subprocess.CompletedProcess([], 0, "", ""),
+    )
+    path, why = _fresh_checkout(run, tmp_path, "origin/master", "4000")
+    assert why == ""
+    assert len([argv for argv in calls if "fetch" in argv]) == 2
+    assert calls[-1][-5:] == ["worktree", "add", "--detach", str(path), "origin/master"]
+
+
+def test_any_other_fetch_error_is_returned_after_one_attempt(tmp_path):
+    run, calls = _fetch_outcomes(
+        subprocess.CompletedProcess([], 128, "", "fatal: unable to access remote")
+    )
+    _, why = _fresh_checkout(run, tmp_path, "origin/master", "4000")
+    assert "unable to access remote" in why
+    assert [argv for argv in calls if "fetch" in argv] == calls[-1:]
