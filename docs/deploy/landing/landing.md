@@ -1301,7 +1301,7 @@ deployed it a minute later (issue #1544).
 
 ## The annotation, and the Landings board
 
-Every run writes one logfmt line to syslog on exit (`logger -t landing-annotation`): the PR, the
+Every run sends one logfmt line to syslog on exit, under the `landing-annotation` tag: the PR, the
 merge SHA, the verdict, and seconds spent in each phase — `wait_merge`, `wait_ci`, `deploy`,
 `total`. `deploy` runs from master CI's answer to the end of the promotion wait. Three more
 fields measure the queueing before the merge. `turn_wait` is the seconds the landing spent
