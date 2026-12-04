@@ -139,7 +139,13 @@ karakeep, which no consumer pulls. See repo-root `CLAUDE.md` for shared conventi
     `https://ghcr.io/token` realm to its own `http://127.0.0.1:<port>/token`, which it
     relays back to ghcr.io. distribution's `realmAllowed` drops a bearer realm on another
     host than `REGISTRY_PROXY_REMOTEURL`, so with ghcr.io's realm it sent every request
-    without a token and cached nothing from 2026-10-29 until #6955. It answers a blob GET
+    without a token and cached nothing from 2026-10-29 until #6955.
+  - The sidecar joins every `Accept` line into one value before it relays a request
+    (`files/ghcr_resume_proxy.py:forwarded`). distribution sends one line per manifest
+    type in random order, and ghcr.io answers 404 for a manifest whose type the value
+    leaves out. Forwarding only the first line 404'd most index-by-digest pulls, and
+    containerd fetched those from ghcr.io uncached (#11342).
+  - It answers a blob GET
     itself. After a cut it asks ghcr.io for a fresh signed URL, with a fresh anonymous
     token if the old one expired, and continues with `Range: bytes=<sent>-`.
   - A resumed answer that is not a 206 starting at that offset aborts the response short,

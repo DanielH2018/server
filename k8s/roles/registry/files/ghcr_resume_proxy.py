@@ -25,6 +25,7 @@ import json
 import os
 import re
 import sys
+from email.message import Message
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import cast
 from urllib.parse import urlencode, urljoin, urlsplit
@@ -96,6 +97,15 @@ def fetch_token(challenge: str, timeout: float) -> str | None:
     return body.get("token") or body.get("access_token")
 
 
+def forwarded(headers: Message) -> dict[str, str]:
+    """Return the client headers relayed upstream, each header's lines joined into one value.
+
+    distribution sends one `Accept` line per manifest type, in Go's random map order, and
+    ghcr.io answers 404 for a manifest whose type the `Accept` value leaves out.
+    """
+    return {k: ", ".join(v) for k in FORWARDED if (v := headers.get_all(k))}
+
+
 class Upstream:
     """One blob's upstream, which reopens it at any offset.
 
@@ -161,9 +171,6 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args: object) -> None:
         sys.stderr.write("ghcr-resume: " + (format % args) + "\n")
 
-    def _headers(self) -> dict[str, str]:
-        return {k: v for k in FORWARDED if (v := self.headers.get(k))}
-
     def do_HEAD(self) -> None:
         self._relay("HEAD")
 
@@ -183,7 +190,7 @@ class Handler(BaseHTTPRequestHandler):
             self.close_connection = True
 
     def _relay(self, method: str) -> None:
-        headers = self._headers()
+        headers = forwarded(self.headers)
         if wanted := self.headers.get("Range"):
             headers["Range"] = wanted
         try:
@@ -229,7 +236,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def _blob(self, digest: str, start: int, ranged: bool) -> None:
         upstream = Upstream(
-            self.proxy.upstream, self.path, self._headers(), self.proxy.read_timeout
+            self.proxy.upstream,
+            self.path,
+            forwarded(self.headers),
+            self.proxy.read_timeout,
         )
         try:
             resp = upstream.open(start, refresh=False)
