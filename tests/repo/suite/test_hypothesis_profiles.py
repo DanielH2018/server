@@ -3,7 +3,11 @@
 Run: uv run pytest tests/repo/suite/test_hypothesis_profiles.py
 """
 
-from hypothesis import settings
+import importlib
+import sys
+
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 
 def test_ci_replays_fixed_inputs_and_sweep_draws_fresh_ones_and_more_of_them():
@@ -18,3 +22,27 @@ def test_a_run_loads_the_profile_its_flag_names_and_ci_without_one(request):
     named = request.config.getoption("hypothesis_profile")
 
     assert settings.get_current_profile_name() == (named or "ci")
+
+
+def test_ci_draws_the_same_inputs_whatever_local_modules_the_session_loaded(
+    tmp_path, monkeypatch
+):
+    def draws() -> list[int]:
+        drawn: list[int] = []
+
+        @given(st.integers())
+        def record(value):
+            drawn.append(value)
+
+        record()
+        return drawn
+
+    before = draws()
+    (tmp_path / "planted_constants.py").write_text(
+        "\n".join(f"C{n} = {n * 7919 + 104729}" for n in range(200)) + "\n"
+    )
+    monkeypatch.syspath_prepend(tmp_path)
+    monkeypatch.delitem(sys.modules, "planted_constants", raising=False)
+    importlib.import_module("planted_constants")
+
+    assert draws() == before
