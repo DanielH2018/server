@@ -198,8 +198,8 @@ IMAGE_PROPERTIES = (
             "policy is pinned explicitly on every digest ref, not only on `:latest` ones. "
             "On 2026-10-22 the WAN was down 17:01-18:22 UTC and qbittorrent "
             "(`lscr.io/linuxserver/qbittorrent:latest@sha256:`) restarted into 71 minutes of "
-            "ImagePullBackOff with the digest already on the node (#6136). Built images "
-            "(`localhost:`) carry no digest and keep `Always`, per `built-images-pull-always`."
+            "ImagePullBackOff with the digest already on the node (#6136). Built images carry no "
+            "digest; `ghcr_refs` gives their GHCR content-tag refs `IfNotPresent` instead."
         ),
         select=_digest_pinned_containers,
         offence=_pull_if_not_present_offence,

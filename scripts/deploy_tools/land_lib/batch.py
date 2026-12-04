@@ -462,8 +462,9 @@ def _kept(ln: Landing, head: str) -> int | None:
     was stacked on: every PR of the batch ahead has merged and nothing else has. The batch
     then merges on that master commit, as one stacked on it would. A run with members is
     dropped when the landing's code lags master, which the batch ahead may have moved:
-    `batch_members.choose` then hands the turn to a fresh checkout, as for any batch. A run
-    dropped for either reason has its CI runs cancelled; a kept run never does.
+    `batch_members.choose` then hands the turn to a fresh checkout, as for any batch. Every
+    exit before `_test` starts, an exception included, drops the run and cancels its CI
+    runs. Once `_test` has started, the run's CI runs are never cancelled.
 
     Returns:
         The seconds the landing waited on the run in its turn, or None when it started no
@@ -475,7 +476,7 @@ def _kept(ln: Landing, head: str) -> int | None:
     pr = ln.opts.pr
     queue = QueueState(Place(pr, head), Asks.MEMBERS, stacked_on=run.on_tree)
     base = ""
-    dropped = False
+    tested = False
     try:
         try:
             while (grants := queue_machine.schedule(queue)) == [Read(Fact.MASTER)]:
@@ -489,7 +490,6 @@ def _kept(ln: Landing, head: str) -> int | None:
             elif run.members:
                 why = classify.code_lags_master(ln)
             if why:
-                dropped = True
                 say(
                     f"the run PR #{pr} started before its turn stands for nothing: {why}; "
                     "cancelling the run, and the batch is stacked again"
@@ -498,9 +498,10 @@ def _kept(ln: Landing, head: str) -> int | None:
             say(
                 f"{BRANCH} holds the tree PR #{pr}'s run was stacked on; keeping the run"
             )
+            tested = True
             _test(ln, run, base, head)
         finally:
-            _discard_ahead(ln, cancel=dropped)
+            _discard_ahead(ln, cancel=not tested)
     except (*hub.GH_FAILED, gh_read.GhReadFailed) as exc:
         say(f"could not keep the run PR #{pr} started before its turn ({exc})")
         return run.waited if base else None

@@ -33,7 +33,7 @@ from pathlib import Path as _Path
 from deploy_tools.chained_timeout import VERIFY_CAP_S
 from deploy_tools import await_ci
 from deploy_tools.land_lib import land_flux, land_tags, land_tested_base
-from deploy_tools.land_lib import detach, fresh, own_checkout, verdict_log
+from deploy_tools.land_lib import detach, fresh, handoff, own_checkout, verdict_log
 from deploy_tools.land_lib.health_gate import GateResult, gate as health_gate
 from deploy_tools.promote_lib import reboot_window
 from lib.exit_codes import CI_DISARMED
@@ -350,6 +350,8 @@ class Tools:
     systemctl: Callable[..., subprocess.CompletedProcess[str]] = systemctl
     # Its other boundary: follows the unit's journal, so its phase lines reach the handoff's log.
     follow_journal: Callable[[str, float], subprocess.Popen[str]] = follow_journal
+    # Where the unit writes its `<unit>/<pr>.verdict`.
+    unit_state_root: Path = handoff.STATE_ROOT
     hostname: Callable[[], str] = socket.gethostname
     logger: Callable[[str], None] = syslog
     # Appends `(pr, rc, line, cause)` to the per-user record `probe.py landing-verdicts` reads.
