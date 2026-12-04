@@ -154,10 +154,10 @@ def _next(queue: QueueState) -> list[Grant]:
     batch is granted. A serial PR lands alone, with a run on the master of its own turn.
     The cheapest read comes first: the tip, then the PR's files, then the jobs in flight.
 
-    A landing that holds the grant with a run gets a `Drop` once the holder publishes a
-    commit other than the one the run was stacked on, and nothing while it publishes that
-    commit or none. A holder publishes none both when its batch turns red and when it gives
-    the turn up after its merges, so only another commit tells the two apart.
+    A landing that holds the grant with a run gets a `Drop` once the holder publishes that
+    its batch is red, or a commit other than the one the run was stacked on. It gets
+    nothing while the holder publishes that commit or none. A holder publishes none when it
+    gives the turn up after its merges, when master may hold the tree the run tests.
     """
     me = queue.me
     if not me.head:
@@ -165,7 +165,8 @@ def _next(queue: QueueState) -> list[Grant]:
     if queue.ahead is None:
         return [Read(Fact.AHEAD)]
     if queue.run_on:
-        return [Drop()] if queue.tip not in ("", queue.run_on) else []
+        moved = queue.ahead_red or queue.tip not in ("", queue.run_on)
+        return [Drop()] if moved else []
     if not queue.ahead or me.pr in queue.ahead:
         return []
     others = (p for p in queue.places or () if p.pr not in queue.ahead)
