@@ -50,7 +50,7 @@ def test_the_mute_covers_the_window_at_the_committed_schedule():
     ],
 )
 def test_moving_the_reboot_moves_the_mute(overrides):
-    # fact: k8s/roles/observability/CLAUDE.md#Alert plane
+    # fact: k8s/roles/observability/CLAUDE.md#The weekly reboot mutes every paging route, never the Watchdog, and the Pi has an earlier mute
     mute = mute_minutes(**overrides)
     assert mute == window_minutes(**overrides)
     assert mute != mute_minutes()
@@ -77,7 +77,7 @@ def test_the_kernel_mute_runs_from_the_pi_install_to_the_reboot_mute(overrides):
 
 def test_the_pi_kernel_install_starts_when_its_mute_opens():
     """The timer and the mute read one variable, so the install never starts unmuted."""
-    # fact: k8s/roles/observability/CLAUDE.md#Alert plane
+    # fact: k8s/roles/observability/CLAUDE.md#The weekly reboot mutes every paging route, never the Watchdog, and the Pi has an earlier mute
     timer = (
         host_mode.render_host("daniel-pi")
         .files["/usr/lib/systemd/system/homelab-kernel-upgrade.timer"][0]

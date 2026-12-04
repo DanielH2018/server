@@ -23,6 +23,50 @@ how that sync behaves.
   setup plane's (below), so Flux creates none of them.
 - **Its rollout.** The Kustomization's `wait` holds the rollout. The restart checksum the
   renderer stamps on the Deployment rolls the pod, so a ConfigMap edit reaches it.
+
+## The server's code lives in dotfiles, and this role pins its image
+
+The same program runs on every workstation as a loopback server and here as the pod, so one
+repo owns it: `DanielH2018/dotfiles`, under `home/private_dot_claude/hooks/artifact-server/`.
+**A change to what the server does is a dotfiles PR**, never an edit here.
+
+- **How a change reaches the pod.** A dotfiles merge that touches the server publishes
+  `0.1.<run number>` (`.github/workflows/artifact-server-image.yml` there). Renovate opens the
+  digest bump in this repo. `k8s_autodeploy: false` keeps that PR from automerging, so a person
+  reads each bump before it reaches the internet-facing pod.
+- **This role supplies configuration only:** the mounts, the node pin, the env values and the
+  service list in the `artifacts-server` ConfigMap, mounted at `/config`. Mounting anything at
+  `/app` would hide the image's modules.
+- **Every request must carry an allowed Host.** The server refuses any `Host` or `Origin` not in
+  `artifacts_allowed_origins`, so both probes send `artifacts.local.<domain>`. Traefik passes
+  the client's Host through unchanged.
+- **The pod never enables a workstation write path.** Trash, bare-path links and the
+  repository facet stay off, and every artifact tree mounts read-only
+  (`tests/services/apps/test_artifacts_manifests.py::test_the_deployment_keeps_the_pod_read_only_is_clean`).
+
+## Retiring a service adds its name to `artifacts_retired_services`, never drops it from the index
+
+`k8s/roles/artifacts/defaults/main.yml:artifacts_retired_services` exists so an artifact
+*about* a retired service stays findable by name — a document reviewing the kopia retirement is
+only searchable if `kopia` is still a recognised term
+(`tests/services/apps/test_artifacts_manifests.py::test_the_service_list_is_json_and_holds_the_platform_names`).
+**Retiring a service should ADD its name there**, not drop it from
+`artifacts_platform_services`. That is the opposite of the usual cleanup instinct, which is why
+it is called out here.
+
+## A new scheduled generator declares `artifact:origin` itself, not through a filename prefix
+
+Every index entry carries an `origin`: `scheduled` for an artifact a headless run wrote with no
+operator in the session, `session` for everything else. The GUI's origin filter reads it, and a
+`scheduled` card shows a chip. A generator declares it with
+`<meta name="artifact:origin" content="scheduled">`, or `origin: scheduled` in Markdown
+frontmatter. An artifact that declares nothing is `session`, unless its filename starts with an
+entry in the server's list of scheduled filename prefixes (in dotfiles), which covers the
+changelog-watch artifacts written before the field existed. **A new scheduled generator in this
+repo declares its origin rather than asking for a prefix there.**
+
+## Where the pod runs, what it serves and which host directories it mounts
+
 - **Public as well as LAN.** The role's `containers_list` entry sets no `public_route`, so
   `k8s/templates/ingressroute-default.yaml.j2` renders both names, each behind the `authelia`
   middleware. A session's link is the only way anyone reaches an artifact, so a LAN-only link
@@ -35,9 +79,6 @@ how that sync behaves.
 - **Serves:** a generated index plus the files under `artifacts_host_dir`
   (`~/.claude/artifacts`, daniel-box's own) and `artifacts_peer_dir`
   (`~/.claude/artifacts-peer`, everything pulled from peers).
-- **The server's code is not in this repo.** The dotfiles repo owns it, with its tests, and
-  publishes it as `ghcr.io/danielh2018/artifact-server`; this role pins that image. The next
-  section has how a change reaches the pod.
 - **The star button counts down to the prune.** The button shows the days left once seven or
   fewer remain, counting from the file's mtime plus `artifacts_retention_days`. Only a tree in
   `artifacts_swept_hosts` counts down, because no sweep prunes daniel-server's or the agent
@@ -113,48 +154,7 @@ Consequences worth knowing before debugging a missing artifact:
   verdict means an old peer artifact really is the newest one the peer has. The script's `DECIDED:`
   comment carries the reasoning.
 
-## The server's code lives in dotfiles, and this role pins its image
-
-The same program runs on every workstation as a loopback server and here as the pod, so one
-repo owns it: `DanielH2018/dotfiles`, under `home/private_dot_claude/hooks/artifact-server/`.
-**A change to what the server does is a dotfiles PR**, never an edit here.
-
-- **How a change reaches the pod.** A dotfiles merge that touches the server publishes
-  `0.1.<run number>` (`.github/workflows/artifact-server-image.yml` there). Renovate opens the
-  digest bump in this repo. `k8s_autodeploy: false` keeps that PR from automerging, so a person
-  reads each bump before it reaches the internet-facing pod.
-- **This role supplies configuration only:** the mounts, the node pin, the env values and the
-  service list in the `artifacts-server` ConfigMap, mounted at `/config`. Mounting anything at
-  `/app` would hide the image's modules.
-- **Every request must carry an allowed Host.** The server refuses any `Host` or `Origin` not in
-  `artifacts_allowed_origins`, so both probes send `artifacts.local.<domain>`. Traefik passes
-  the client's Host through unchanged.
-- **The pod never enables a workstation write path.** Trash, bare-path links and the
-  repository facet stay off, and every artifact tree mounts read-only
-  (`tests/services/apps/test_artifacts_manifests.py::test_the_deployment_keeps_the_pod_read_only_is_clean`).
-
-## Retiring a service does not remove it from the index
-
-`k8s/roles/artifacts/defaults/main.yml:artifacts_retired_services` exists so an artifact
-*about* a retired service stays findable by name — a document reviewing the kopia retirement is
-only searchable if `kopia` is still a recognised term
-(`tests/services/apps/test_artifacts_manifests.py::test_the_service_list_is_json_and_holds_the_platform_names`).
-**Retiring a service should ADD its name there**, not drop it from
-`artifacts_platform_services`. That is the opposite of the usual cleanup instinct, which is why
-it is called out here.
-
-## A scheduled generator declares `artifact:origin`
-
-Every index entry carries an `origin`: `scheduled` for an artifact a headless run wrote with no
-operator in the session, `session` for everything else. The GUI's origin filter reads it, and a
-`scheduled` card shows a chip. A generator declares it with
-`<meta name="artifact:origin" content="scheduled">`, or `origin: scheduled` in Markdown
-frontmatter. An artifact that declares nothing is `session`, unless its filename starts with an
-entry in the server's list of scheduled filename prefixes (in dotfiles), which covers the
-changelog-watch artifacts written before the field existed. **A new scheduled generator in this
-repo declares its origin rather than asking for a prefix there.**
-
-## Pruning
+## Pruning deletes an artifact after 30 days; a generated script must be `chmod +x` or it ages out
 
 Artifacts age out after 30 days without an update, so a doc that keeps being refreshed as work
 lands stays put and an abandoned one clears itself. **Executable files are never pruned** — a

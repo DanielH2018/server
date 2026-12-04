@@ -6,6 +6,73 @@ custom-format definitions, where recyclarr is TRaSH-guide-only. It holds the two
 profiles the retired `recyclarr` role synced, plus Sonarr's "Anime" profile
 (`k8s/roles/configarr/templates/config/config.yml.j2`).
 
+## At a glance
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+- **Applied by:** Flux, through `promote`; `land.sh --tags=configarr` gates the rollout
+- **Image:** `ghcr.io/raydak-labs/configarr` (`configarr_k8s_image`)
+- **Route:** none (no `templates/ingressroute.yaml.j2`)
+- **Claims:** none (no PVC)
+<!-- /generated_from -->
+
+## Edit sync config in `templates/config/config.yml.j2`; merging deploys it through the gate Job
+
+- Sync config: `templates/config/config.yml.j2`
+
+- Refresh the Anime baseline snapshot:
+
+  ```bash
+  uv run python scripts/diagnostics/probe.py arr sonarr "/api/v3/qualityprofile" --json \
+    | jq '.[]|select(.name=="Anime")' > k8s/roles/configarr/files/baseline/anime-profile.json
+  ```
+
+- Deploy: merge the change. `promote` publishes the revision, and Flux runs the gate Job
+  `configarr-deploy-gate-<spec digest8>` in `configarr-verify`, so the edit syncs immediately.
+
+- Verify a sync: `kubectl -n homelab get jobs -l app=configarr`, then `kubectl -n homelab logs
+  job/<newest>` — a healthy run lists the managed CFs and reports no errors.
+
+- Unit tests: `uv run pytest k8s/roles/configarr/tests`.
+
+## Scope: `delete_unmanaged_custom_formats` stays OFF, and Configarr manages only four local Anime CFs
+
+`delete_unmanaged_custom_formats` is **OFF** everywhere
+(`k8s/roles/configarr/templates/config/config.yml.j2`): Configarr never deletes a CF it did
+not create.
+
+- **Sonarr `WEB-1080p` profile** — guide-backed, via recyclarr `include:` templates
+  (`sonarr-v4-quality-profile-web-1080p` / `sonarr-v4-custom-formats-web-1080p`).
+
+- **Radarr `HD Bluray + WEB` profile** — guide-backed, via recyclarr `include:` templates
+  (`radarr-quality-profile-hd-bluray-web` / `radarr-custom-formats-hd-bluray-web`).
+
+- **Sonarr `Anime` profile** — the operator's own scheme: **52 scored bespoke
+  `Anime Profile N_N_N` custom formats**, plus TRaSH-style CFs (WEB tiers, streaming tags,
+  `Bad Dual Groups`, …). Configarr manages **only** four local CFs and their scores here:
+  `Fake/Mislabeled Remux Groups` (-10000, rejected because the profile's `minFormatScore` is
+  0), `Trusted Anime Groups` (+200), `Anime English-Sub Groups` (+300) and
+  `Anime Multi-Sub / Dual-Audio (title)` (+100).
+  `docs/services/media/configarr-anime-profile.md` has the match and effect of each.
+
+  The two English-sub CFs are **positive-only** by design: with `minFormatScore=0` a negative
+  score would reject a subs-less release outright, breaking the intended "grab raw when it's the
+  only option, then let Bazarr/Whisper add subs" fallback. Configarr reconciles the four local
+  CFs above and nothing else — the 52 bespoke CFs and their scores are untouched.
+
+  **`cutoffFormatScore` is 400, set in Sonarr's DB — NOT Configarr.** Leave it at 400, so a
+  release that trips only the +100 title CF stays upgrade-eligible and keeps searching. The
+  same page has why, and the accepted cost of the hard delete on each upgrade.
+
+**Accepted trade-off from the recyclarr port:** `include:`'s `reset_unmatched_scores` makes
+Configarr authoritative for scores *inside the guide profiles it syncs*, which is why the
+cutover reset 3 Radarr CFs from a stray `-10000` to `0`. The guide profiles are the source of
+truth now, and this reaches only `WEB-1080p` and `HD Bluray + WEB` — never the bespoke Anime
+scheme.
+
+**To extend the Anime defense:** add release groups to the `^(NTRX)$` alternation, or a new
+local CF, in `templates/config/config.yml.j2`. A `quality_profiles` block for the Anime
+profile would make Configarr authoritative over it and revert UI edits, so weigh that against
+the bespoke scheme first.
+
 ## Why the Anime local CFs exist
 
 Sonarr parses quality and codec from the release **title** at grab time, so no codec custom
@@ -15,13 +82,7 @@ reputation**.
 **HISTORY —** A `[NTRX] … (BD Remux 1080p AVC …)` grab in 2026-07 shipped a long-GOP HEVC
 x265 re-encode instead, which made Jellyfin buffer and seek slowly.
 
-## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
-- **Applied by:** Flux, through `promote`; `land.sh --tags=configarr` gates the rollout
-- **Image:** `ghcr.io/raydak-labs/configarr` (`configarr_k8s_image`)
-- **Route:** none (no `templates/ingressroute.yaml.j2`)
-- **Claims:** none (no PVC)
-<!-- /generated_from -->
+## How the role runs: a nightly CronJob, a gate Job per revision, and the alert rules that judge the sync
 
 - **Flux applies it.** Its `containers_list` entry is
   in `k8s/services.yml`, so nothing applies it by hand. A merged change
@@ -62,74 +123,3 @@ x265 re-encode instead, which made Jellyfin buffer and seek slowly.
   and the revision does not pass its soak. The copy carries no ownerReference to the CronJob, so `concurrencyPolicy:
   Forbid` no longer keeps a scheduled 04:30 firing off a gate run; the sync converges, so an
   overlap writes nothing twice.
-
-## Scope — what configarr manages
-
-`delete_unmanaged_custom_formats` is **OFF** everywhere
-(`k8s/roles/configarr/templates/config/config.yml.j2`): Configarr never deletes a CF it did
-not create.
-
-- **Sonarr `WEB-1080p` profile** — guide-backed, via recyclarr `include:` templates
-  (`sonarr-v4-quality-profile-web-1080p` / `sonarr-v4-custom-formats-web-1080p`).
-
-- **Radarr `HD Bluray + WEB` profile** — guide-backed, via recyclarr `include:` templates
-  (`radarr-quality-profile-hd-bluray-web` / `radarr-custom-formats-hd-bluray-web`).
-
-- **Sonarr `Anime` profile** — the operator's own scheme: **52 scored bespoke
-  `Anime Profile N_N_N` custom formats**, plus TRaSH-style CFs (WEB tiers, streaming tags,
-  `Bad Dual Groups`, …). Configarr manages **only** these four local CFs and their scores here:
-
-  | Local CF | Match | Score in Anime | Effect |
-  |---|---|---|---|
-  | `Fake/Mislabeled Remux Groups` | release group `^(NTRX)$` | **-10000** | rejected (profile `minFormatScore=0`) |
-  | `Trusted Anime Groups` | `^(TTGA)$`, `^(LostYears)$` | **+200** | preferred on upgrade |
-  | `Anime English-Sub Groups` | `^(SubsPlease\|Erai-raws\|ASW\|EMBER\|ToonsHub)$` | **+300** | prefer releases that ship English softsubs |
-  | `Anime Multi-Sub / Dual-Audio (title)` | release title `Multi-Sub`/`Dual-Audio` | **+100** | milder English-sub preference by title tag |
-
-  The two English-sub CFs are **positive-only** by design: with `minFormatScore=0` a negative
-  score would reject a subs-less release outright, breaking the intended "grab raw when it's the
-  only option, then let Bazarr/Whisper add subs" fallback. Configarr reconciles the four local
-  CFs above and nothing else — the 52 bespoke CFs and their scores are untouched.
-
-  **`cutoffFormatScore` is 400, set in Sonarr's DB — NOT Configarr (2026-07-17).** A raw grab
-  loses the +300/+100 English-sub bonus, so it scores in the low hundreds, stays under the
-  cutoff and keeps upgrading until Sonarr finds a subbed release. **Only the +300
-  `Anime English-Sub Groups` path is guaranteed to clear 400** — a listed-group sub lands ≥400,
-  and a release that trips only the milder +100 title CF scores ~105 and stays *permanently*
-  upgrade-eligible. That is intended: the cutoff stays 400 so such an episode keeps searching.
-  The accepted cost (2026-07-18 review) is ongoing RSS/search churn for it plus a hard delete
-  on each upgrade — Sonarr's recycle bin is off, so an upgrade has no undo. The live CF
-  definitions stay in Sonarr's DB (on its Longhorn PVC, backed up to B2).
-  `k8s/roles/configarr/files/baseline/anime-profile.json` is a read-only snapshot of the Anime
-  profile and its CF scores, and `anime-cf-scores.json` beside it lists the 52 non-zero scores
-  — this repo's only git record of them, documentation rather than something applied.
-
-**Accepted trade-off from the recyclarr port:** `include:`'s `reset_unmatched_scores` makes
-Configarr authoritative for scores *inside the guide profiles it syncs*, which is why the
-cutover reset 3 Radarr CFs from a stray `-10000` to `0`. The guide profiles are the source of
-truth now, and this reaches only `WEB-1080p` and `HD Bluray + WEB` — never the bespoke Anime
-scheme.
-
-**To extend the Anime defense:** add release groups to the `^(NTRX)$` alternation, or a new
-local CF, in `templates/config/config.yml.j2`. A `quality_profiles` block for the Anime
-profile would make Configarr authoritative over it and revert UI edits, so weigh that against
-the bespoke scheme first.
-
-## Editing
-
-- Sync config: `templates/config/config.yml.j2`
-
-- Refresh the Anime baseline snapshot:
-
-  ```bash
-  uv run python scripts/diagnostics/probe.py arr sonarr "/api/v3/qualityprofile" --json \
-    | jq '.[]|select(.name=="Anime")' > k8s/roles/configarr/files/baseline/anime-profile.json
-  ```
-
-- Deploy: merge the change. `promote` publishes the revision, and Flux runs the gate Job
-  `configarr-deploy-gate-<spec digest8>` in `configarr-verify`, so the edit syncs immediately.
-
-- Verify a sync: `kubectl -n homelab get jobs -l app=configarr`, then `kubectl -n homelab logs
-  job/<newest>` — a healthy run lists the managed CFs and reports no errors.
-
-- Unit tests: `uv run pytest k8s/roles/configarr/tests`.

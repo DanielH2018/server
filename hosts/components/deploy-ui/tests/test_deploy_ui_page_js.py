@@ -418,7 +418,7 @@ def test_the_hold_and_master_ci_show_as_gauges_and_a_failed_read_says_so_is_flag
 
 
 def test_a_cancel_asks_first_and_posts_only_on_a_yes_is_flagged():
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Writes
+    # fact: hosts/components/deploy-ui/CLAUDE.md#The page only cancels and runs game actions; the hold is cleared with `gh`, never from the page
     posted = (
         "(() => {{ const sent = []; globalThis.post = (path, body) => sent.push([path, body]);"
         " globalThis.confirm = text => (sent.push(text), {answer});"
@@ -433,7 +433,7 @@ def test_a_cancel_asks_first_and_posts_only_on_a_yes_is_flagged():
 
 
 def test_a_write_answer_reads_as_words_not_a_status_and_json_is_clean():
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Writes
+    # fact: hosts/components/deploy-ui/CLAUDE.md#The page only cancels and runs game actions; the hold is cleared with `gh`, never from the page
     answers = "[said(200, 'sent SIGTERM to 7'), said(409, 'busy')]"
     assert page_eval(answers) == ["sent SIGTERM to 7", "refused (409): busy"]
 

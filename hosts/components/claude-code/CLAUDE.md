@@ -8,7 +8,40 @@ for what they render.
 
 `docs/claude/sessions/claude-code-rc-caps.md` holds the record behind the rules below.
 
-## The host packages own it
+## Rules for editing this component, each with the section that holds its reason
+
+- **Never name a drop-in `50-homelab.conf` for a fleet unit or a user manager.** Reconcile
+  restarts a unit whose `50-homelab.conf` changes, and restarting a user manager ends that
+  user's sessions (*The fleet bound*).
+- **A host that lists this component lists `worktree-sweep` too.** Without it,
+  `homelab-claude-worktree-sweep.timer` fails on a missing script (*`claude-worktree-sweep`*
+  contract).
+- **Only the operator holds the restart broker or arms triage.** `sudo touch
+  /etc/claude-restart/hold` is operator-only, and arming `claude_code_triage_poll_mode` past
+  `shadow` needs the operator's approval (*`homelab-claude-restart@`* and *`claude-triage@`*
+  contracts).
+- **Pin the lander's, triage's and the restart broker's settings in their `-pins.j2` files.**
+  No inventory value repoints them, and the pins files and `component.yml` are on the
+  lander's approval list (*The host packages own it*).
+- **Pass `--spawn=` explicitly, name `/usr/local/bin` in `PATH`, and set no `MemoryMax`.**
+  `claude_code_rc_memory_swap_max` is never 0, and the pytest worker cap stays equal here and in
+  chezmoi's `settings.json` (*Unit traps*).
+- **Stop any hand-run Remote Control host before a deploy.** A change to `Slice=` also drops the
+  RC host's sessions at the deploy (*Activating it*, *The fleet bound*).
+- **Take a toggle's subject back through the package, never an apply.** The subject's entries carry
+  the toggle's `when:`, and the PR that disarms a timer deletes its `NotReporting` rule (*The host
+  packages own it*, *Monitoring*).
+- **Keep each textfile timer's period at `<N>min`, and each artifacts timer's default at `*/N`.**
+  The alert deadlines derive from them, and a change to a key the k8s roles also read edits both
+  roles (*Monitoring*, *The artifacts node's two timers*).
+- **Root writes nothing in the agent's home that the agent could have replaced with a link.**
+  `claude-agent-setup` opens each directory first (*The host packages own it*).
+- **Keep the comment-only `zprofile` block declared.** The lines arm never removes a block, and
+  aide-check explains only a declared one (*The fleet bound*).
+- **Each unattended unit's contract is its own *Autonomous-role contract* section.** It holds the
+  unit's scope, mode, abort valves, evidence and next-run review, with the tests that pin them.
+
+## The host packages own it: an edit here changes both hosts' next package version
 
 `hosts/components/claude-code/` ships Claude Code's host half in `homelab-daniel-server` (H7.39)
 and `homelab-daniel-box` (H7.40): the Remote Control host, the background resume, the cgroup
@@ -110,7 +143,7 @@ The operator's own Claude Code install is the dotfiles repo's (H7.38).
 `/remote-control` **inside a session** publishes that session to the phone. `claude rc` **from a
 shell** spawns sessions **on demand** up to `--capacity`, so only it lets the phone create one.
 
-## Activating it
+## Activating it: stop any hand-run host before deploying, and re-check the trust dialog after an upgrade
 
 `claude_code_rc_enabled: true` enables and starts the host; back to `false` stops **and** disables
 it and its restart timer, which is the rollback. `hosts/tests/claude_code/test_claude_rc_unit.py` pins both directions.
@@ -120,7 +153,7 @@ One prerequisite Ansible cannot check, the trust dialog, is in `docs/claude/sess
 **Stop any hand-run host before deploying**: it and the service compete for one account and
 directory.
 
-## What monitoring does and does not cover
+## Monitoring: keep timer periods at `<N>min`, and delete a timer's rule in the PR that disarms it
 
 `OnFailure=homelab-claude-rc-alert.service` pages Discord when the host **crashes**, reusing the shared
 `discord_alert_webhook`.
@@ -144,7 +177,7 @@ directory.
   auto-update would page from the install until its first run. `claude-cgroup-metrics` writes
   none either, because a stopped sampler shows as a flat line on the dashboards.
 
-## Traps already paid for
+## Unit traps: pass `--spawn=`, name `/usr/local/bin` in `PATH`, set no `MemoryMax`, never swap max 0
 
 `hosts/tests/claude_code/test_claude_rc_unit.py` enforces every unit-shape rule here;
 `hosts/tests/claude_code/test_claude_login_slice_caps.py` and
@@ -182,7 +215,7 @@ directory.
   check's `NotReporting` alert. The `host-check-textfiles-go-through-host-lib` row of
   `tests/repo/census_rows/test_census_rows_python.py` refuses a hand-written series.
 
-## The fleet bound, and why it lives on `user.slice`
+## The fleet bound lives on `user.slice`; a drop-in named `50-homelab.conf` ends sessions
 
 `claude_code_fleet_memory_high` / `claude_code_fleet_swap_max` bound both Claude cgroups on
 `user.slice`, their shared parent.
@@ -848,7 +881,7 @@ nobody ran the joiner was lost. This timer runs it daily as `ubuntu`.
 
 Applying it: a new version of daniel-box's host package, which its updater installs.
 
-## The root helpers: the takeover check and rootq
+## The root helpers: read `docs/claude/claude-tooling.md` before you change a helper, its allowlist or its grant
 
 `docs/claude/claude-tooling.md` holds both grants. The takeover check
 (`claude_code_takeover_check_enabled`) runs a D5 flip PR's dry runs as root on daniel-box.

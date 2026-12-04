@@ -3,10 +3,6 @@
 The homelab's **auto-remediation home** — where a read-only monitor-bridge signal earns a
 sanctioned automatic *fix* (`k8s/roles/autofix-bridge/files/autofix.py`).
 
-**HISTORY —** Renamed from `arr-autoblock` (2026-07-06) to stop proliferating a
-sidecar per fix, and moved in-cluster at the Docker uninstall (2026-08-14) with its behaviour
-and contract unchanged.
-
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=autofix-bridge` gates the rollout
@@ -15,28 +11,6 @@ and contract unchanged.
 - **Claims:** none (no PVC)
 <!-- /generated_from -->
 
-- **Stdlib only**, no web UI, no Authelia
-- **Host:** daniel-box — pinned by `nodeSelector`, so a daniel-server drain or cold boot
-  cannot take the remediation loop down with it
-- **Reaches:** `sonarr:8989`, `radarr:7878` and `lidarr:8686` (queue read, blocklist and
-  search writes), `qbittorrent:8080` (torrent and DHT reads for the Lidarr actuator) and the
-  *arr Discord webhook
-- **Depends on:** sonarr, radarr, lidarr and qbittorrent, at runtime
-- **Flux applies it.** Its `containers_list` entry
-  is in `k8s/services.yml`, so nothing applies it by hand, and a
-  merged change reaches the cluster when `promote` publishes and verifies the next bundle. The
-  Deployment is `Recreate` with one
-  replica, so a roll stops the loop until the new pod starts. It has no readinessProbe, so the
-  Kustomization's `wait` reads the pod Ready as soon as its container starts.
-- **The env Secret substitutes from `homelab-cluster-vars`.** The Discord webhook and
-  the Sonarr, Radarr, Lidarr and qBittorrent API keys are `${<key>}` placeholders in the published
-  render. Flux substitutes the values from the `homelab-cluster-vars` Secret, which it
-  decrypts from `secrets/cluster-vars.sops.env`. The Kustomization depends on
-  `cluster-vars`, so a rotated value is live before autofix-bridge reconciles, and the restart
-  checksum rolls the pod. A rotation reaches the cluster only through `cluster_vars.py write`.
-- **Its rollout.** The Kustomization's `wait` holds the rollout. The restart checksum the
-  renderer stamps on the Deployment rolls the pod.
-
 ## What belongs here
 
 Remediation of an app's runtime state lives here: a queue record, a download, a release to
@@ -44,6 +18,47 @@ blocklist. Reconciliation of a role's own config stays with that role, as `prowl
 `qbittorrent-prefs-check`, `karakeep-archive-pruner`, `crowdsec-home-ips` and
 `dri-admission-reaper` do. A new remediation is an actuator in one of the two planes below,
 never a CronJob of its own.
+
+## The exporter's `check` label is `arr-autoblock` on purpose, so a grep hit on it is not a missed rename
+
+**RENAME GOTCHA — don't "fix" it:** the exporter's `check` label is `arr-autoblock`, not
+the container's name, because it names the *check* and the rules select it. A grep hitting
+`arr-autoblock` here is CORRECT, not a missed rename.
+
+## Never fork a second copy of a shared module here, and a setting never goes in the Secret
+
+- Sidecar: `files/autofix.py` and the Lidarr actuator's `files/lidarr_stalls.py`, mounted from
+  a ConfigMap along with monitor-bridge's `bridge/common.py` and
+  `scripts/lib/check_exporter.py`, the check exporter, at `lib/check_exporter.py`
+  (`defaults/main.yml`'s `autofix_bridge_modules` names all four).
+  **Never fork a second copy of either shared module here**; edit it where it lives.
+  `templates/script-configmap.yaml.j2` embeds every module into the rendered ConfigMap
+  `autofix-bridge-script`, so an edit to any of the four changes this role's render, and an
+  edit to `check_exporter.py` rolls the crowdsec and monitor-bridge pods too. The renderer's restart annotation (`RESTART_ANNOTATION` in
+  `scripts/renderer/renderer_lib/restart.py`) hashes the ConfigMap into the pod template. `scripts/renderer/tests/manifests/test_renderer_autofix_bridge_script.py` holds both the
+  embed and the checksum.
+- Manifests: `templates/deployment.yaml.j2`, which carries every setting as an `env` value,
+  the `autofix-bridge-env` Secret from
+  `k8s/roles/autofix-bridge/defaults/main.yml:render_secrets`, which carries only the
+  credentials, and
+  `templates/script-configmap.yaml.j2`. A setting never goes in the Secret: Flux's typed patch
+  reads a Secret's quoted `"300"` back as a number and refuses it (#5574).
+- The two fake-remux crons live in `hosts/components/fake-remux/files/`;
+  `docs/monitoring/alerting/autofix-bridge-actuators.md` carries the command that runs either by hand safely.
+- Tests: `uv run pytest k8s/roles/autofix-bridge/tests` and `uv run pytest
+  hosts/components/fake-remux/tests`.
+
+## The journald cap is not owned here, because a `60-` drop-in from elsewhere would override it
+
+The `host-tuning` component ships it as
+`/etc/systemd/journald.conf.d/50-homelab.conf` (`hosts/components/host-tuning/component.yml`).
+systemd merges drop-ins last-wins-by-filename, so a `60-` drop-in from anywhere else would
+silently override it.
+
+## Don't re-propose the rejected auto-fix candidates
+
+Prowlarr indexers, b2, recyclarr
+and targets were surveyed and refused (`docs/monitoring/alerting/autofix-bridge-actuators.md`).
 
 ## Autonomous-role contract (it changes state with no human in the loop)
 
@@ -119,44 +134,40 @@ here must satisfy this summary.
 `docs/monitoring/alerting/autofix-bridge-actuators.md` has each actuator's mechanics, the evidence that retired
 `CLIENT_ERROR_PATTERNS`, the tunables and the policy file's selection knobs.
 
-## Notable
+## Where it runs, what it reaches and how Flux applies it
 
-- **The cycle's verdict is exported** (M6 batch B7). `files/autofix.py` serves
-  `homelab_check_success`, `homelab_check_last_run_timestamp_seconds` and
-  `homelab_check_deadline_seconds`, labelled `check="arr-autoblock"`, on
-  `CHECK_EXPORTER_PORT` through the shared `scripts/lib/check_exporter.py`. The `autofix-bridge` item on this
-  role's `containers_list` entry renders the scrape job, the Service in
-  `templates/service.yaml.j2` and the container port. A cycle that raises records 0. The `pods` rule group (`ArrAutoBlockFailing`,
-  `AutofixBridgeDown`, `AutofixBridgeStale`) reads it and pages since B7's Cutover-1b.
-- **RENAME GOTCHA — don't "fix" it:** the exporter's `check` label is `arr-autoblock`, not
-  the container's name, because it names the *check* and the rules select it. A grep hitting
-  `arr-autoblock` here is CORRECT, not a missed rename.
-- **journald cap is NOT owned here.** The `host-tuning` component ships it as
-  `/etc/systemd/journald.conf.d/50-homelab.conf` (`hosts/components/host-tuning/component.yml`).
-  systemd merges drop-ins last-wins-by-filename, so a `60-` drop-in from anywhere else would
-  silently override it.
-- **Don't re-propose the rejected auto-fix candidates** — prowlarr indexers, b2, recyclarr
-  and targets were surveyed and refused (`docs/monitoring/alerting/autofix-bridge-actuators.md`).
+- **Stdlib only**, no web UI, no Authelia
+- **Host:** daniel-box — pinned by `nodeSelector`, so a daniel-server drain or cold boot
+  cannot take the remediation loop down with it
+- **Reaches:** `sonarr:8989`, `radarr:7878` and `lidarr:8686` (queue read, blocklist and
+  search writes), `qbittorrent:8080` (torrent and DHT reads for the Lidarr actuator) and the
+  *arr Discord webhook
+- **Depends on:** sonarr, radarr, lidarr and qbittorrent, at runtime
+- **Flux applies it.** Its `containers_list` entry
+  is in `k8s/services.yml`, so nothing applies it by hand, and a
+  merged change reaches the cluster when `promote` publishes and verifies the next bundle. The
+  Deployment is `Recreate` with one
+  replica, so a roll stops the loop until the new pod starts. It has no readinessProbe, so the
+  Kustomization's `wait` reads the pod Ready as soon as its container starts.
+- **The env Secret substitutes from `homelab-cluster-vars`.** The Discord webhook and
+  the Sonarr, Radarr, Lidarr and qBittorrent API keys are `${<key>}` placeholders in the published
+  render. Flux substitutes the values from the `homelab-cluster-vars` Secret, which it
+  decrypts from `secrets/cluster-vars.sops.env`. The Kustomization depends on
+  `cluster-vars`, so a rotated value is live before autofix-bridge reconciles, and the restart
+  checksum rolls the pod. A rotation reaches the cluster only through `cluster_vars.py write`.
+- **Its rollout.** The Kustomization's `wait` holds the rollout. The restart checksum the
+  renderer stamps on the Deployment rolls the pod.
 
-## Editing & testing
+## The cycle's verdict is exported on `CHECK_EXPORTER_PORT`, and a cycle that raises records 0
 
-- Sidecar: `files/autofix.py` and the Lidarr actuator's `files/lidarr_stalls.py`, mounted from
-  a ConfigMap along with monitor-bridge's `bridge/common.py` and
-  `scripts/lib/check_exporter.py`, the check exporter, at `lib/check_exporter.py`
-  (`defaults/main.yml`'s `autofix_bridge_modules` names all four).
-  **Never fork a second copy of either shared module here**; edit it where it lives.
-  `templates/script-configmap.yaml.j2` embeds every module into the rendered ConfigMap
-  `autofix-bridge-script`, so an edit to any of the four changes this role's render, and an
-  edit to `check_exporter.py` rolls the crowdsec and monitor-bridge pods too. The renderer's restart annotation (`RESTART_ANNOTATION` in
-  `scripts/renderer/renderer_lib/restart.py`) hashes the ConfigMap into the pod template. `scripts/renderer/tests/manifests/test_renderer_autofix_bridge_script.py` holds both the
-  embed and the checksum.
-- Manifests: `templates/deployment.yaml.j2`, which carries every setting as an `env` value,
-  the `autofix-bridge-env` Secret from
-  `k8s/roles/autofix-bridge/defaults/main.yml:render_secrets`, which carries only the
-  credentials, and
-  `templates/script-configmap.yaml.j2`. A setting never goes in the Secret: Flux's typed patch
-  reads a Secret's quoted `"300"` back as a number and refuses it (#5574).
-- The two fake-remux crons live in `hosts/components/fake-remux/files/`;
-  `docs/monitoring/alerting/autofix-bridge-actuators.md` carries the command that runs either by hand safely.
-- Tests: `uv run pytest k8s/roles/autofix-bridge/tests` and `uv run pytest
-  hosts/components/fake-remux/tests`.
+The verdict export came with M6 batch B7. `files/autofix.py` serves
+`homelab_check_success`, `homelab_check_last_run_timestamp_seconds` and
+`homelab_check_deadline_seconds`, labelled `check="arr-autoblock"`, on
+`CHECK_EXPORTER_PORT` through the shared `scripts/lib/check_exporter.py`. The `autofix-bridge` item on this
+role's `containers_list` entry renders the scrape job, the Service in
+`templates/service.yaml.j2` and the container port. A cycle that raises records 0. The `pods` rule group (`ArrAutoBlockFailing`,
+`AutofixBridgeDown`, `AutofixBridgeStale`) reads it and pages since B7's Cutover-1b.
+
+**HISTORY —** Renamed from `arr-autoblock` (2026-07-06) to stop proliferating a
+sidecar per fix, and moved in-cluster at the Docker uninstall (2026-08-14) with its behaviour
+and contract unchanged.

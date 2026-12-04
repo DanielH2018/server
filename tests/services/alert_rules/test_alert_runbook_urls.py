@@ -271,13 +271,14 @@ HOSTS = ("daniel-box",)
 
 
 def test_every_alert_summary_opens_with_its_service_or_host_is_clean():
+    # fact: k8s/roles/observability/CLAUDE.md#A summary reads `<service or host>: <what is wrong>` and fits its cap once rendered
     alerts = _alerts()
     assert CRITICAL <= {rule["alert"] for _name, rule in alerts}
     assert summary_problems(alerts, host_names()) == []
 
 
 def test_every_alert_summary_fits_the_cap_once_rendered_is_clean():
-    # fact: k8s/roles/observability/CLAUDE.md#Alert plane
+    # fact: k8s/roles/observability/CLAUDE.md#A summary reads `<service or host>: <what is wrong>` and fits its cap once rendered
     alerts = _alerts()
     rendered = _rendered_summaries()
     sources = {

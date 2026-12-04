@@ -22,9 +22,43 @@ A bad apply here detaches volumes under every stateful service while host probes
   `k3s_longhorn_version` and the `longhorn_vendored_manifests` item in `defaults/main.yml`.
   `scripts/dev/vendor_manifest.py` checks the pin and refreshes the copy. The refresh command
   sits above the pin. No render may fetch a URL.
+
+## Editing: a bump is the upgrade, a Setting edit is live, and a removed object stays until the operator deletes it
+
 - **Merging a bump of `k3s_longhorn_version` is the upgrade.** `land.sh`
   runs the `longhorn-upgrade` gates before it merges, Longhorn supports no downgrade and one
   minor per hop, so read `docs/recovery/upgrades/longhorn-upgrade.md` before you bump the pin.
+- **The engine-upgrade limit stays above 0.** Upstream ships `0`, which leaves engines on the old
+  image after an upgrade, and this repo sets `3`.
+  `tests/longhorn/test_engine_upgrade_limit_is_positive.py::test_a_zero_limit_is_flagged`
+  fails a render that sets `0`, and `docs/recovery/upgrades/longhorn-upgrade.md` step 4 relies on it.
+- **A change to a Setting is a change to the live value once the tag promotes.** A hand patch is
+  reverted at the next reconcile. To fire the integrity check early, land a one-shot schedule
+  and then its revert (the comment on `k3s_longhorn_snapshot_data_integrity_cronjob` has the
+  reason).
+- **The file declares no `caBundle`, no webhook configuration and no Secret.** Under
+  server-side apply a field the render does not declare stays with the controller that writes
+  it, so the role needs no patch for a runtime-written field.
+- **The tag renders `prune: false`** (`flux_prune: false`, with the `DECIDED:` marker beside it
+  in `defaults/main.yml`). A render that dropped a CRD would make Flux delete every Volume of
+  its kind. The cost: an object removed from the render, or retired by a later release, stays
+  live until the operator deletes it (**operator-only**).
+- **A StorageClass whose parameters change needs an operator delete.** StorageClass parameters are
+  immutable, and no automation deletes the class when its parameters differ. If the manager does not
+  replace a class whose ConfigMap changed, the fix is an **operator-only** delete of the class,
+  which the manager recreates from the ConfigMap.
+- **`manifests_rollout_timeout` is `10m`** (`defaults/main.yml`). The DaemonSet rolls one
+  pod at a time, so a roll is two pod starts in sequence. Both pods restarting at once with the
+  image cached measured 36s on 2026-10-22 (#5922), which is one pod's start. A version bump also cold-pulls the image on each node in turn,
+  and the Kustomization's `wait: true` waits for the driver deployer and both Deployments too.
+  A timeout on this forward-only tag writes `DEPLOY_HOLD`, so the value carries that headroom.
+- **`NEVER_SHED` names the tag** in `scripts/renderer/template_filters/service_tier.py`. The role is
+  untiered, and the lost-node break-glass must not scale the storage control plane down.
+  `tests/k8s/workloads/test_shed_set_is_derived_from_tier.py::test_never_shed_matches_the_untiered_roles_that_never_prune`
+  holds the set equal to the untiered roles that set `flux_prune: false`.
+
+## Each patch equals its defaults key; a class with a secret parameter needs two patches removed first
+
 - **Nine patches change upstream objects**, all under `files/patches/`. The renderer lists them
   as the Kustomization's `patches:`, and each names its target by kind, name and namespace.
   - `longhorn-manager.yaml` adds a memory request and no limit to the manager container.
@@ -116,34 +150,6 @@ A bad apply here detaches volumes under every stateful service while host probes
   builds its pod with only the CPU requirement, and no Setting, annotation or CR field carries
   memory. An admission mutation could add one but is rejected. The `DECIDED:` marker beside
   `k3s_longhorn_csi_sidecar_memory_request` in `defaults/main.yml` has the reasons.
-- **The engine-upgrade limit stays above 0.** Upstream ships `0`, which leaves engines on the old
-  image after an upgrade, and this repo sets `3`.
-  `tests/longhorn/test_engine_upgrade_limit_is_positive.py::test_a_zero_limit_is_flagged`
-  fails a render that sets `0`, and `docs/recovery/upgrades/longhorn-upgrade.md` step 4 relies on it.
-- **A change to a Setting is a change to the live value once the tag promotes.** A hand patch is
-  reverted at the next reconcile. To fire the integrity check early, land a one-shot schedule
-  and then its revert (the comment on `k3s_longhorn_snapshot_data_integrity_cronjob` has the
-  reason).
-- **The file declares no `caBundle`, no webhook configuration and no Secret.** Under
-  server-side apply a field the render does not declare stays with the controller that writes
-  it, so the role needs no patch for a runtime-written field.
-- **The tag renders `prune: false`** (`flux_prune: false`, with the `DECIDED:` marker beside it
-  in `defaults/main.yml`). A render that dropped a CRD would make Flux delete every Volume of
-  its kind. The cost: an object removed from the render, or retired by a later release, stays
-  live until the operator deletes it (**operator-only**).
-- **A StorageClass whose parameters change needs an operator delete.** StorageClass parameters are
-  immutable, and no automation deletes the class when its parameters differ. If the manager does not
-  replace a class whose ConfigMap changed, the fix is an **operator-only** delete of the class,
-  which the manager recreates from the ConfigMap.
-- **`manifests_rollout_timeout` is `10m`** (`defaults/main.yml`). The DaemonSet rolls one
-  pod at a time, so a roll is two pod starts in sequence. Both pods restarting at once with the
-  image cached measured 36s on 2026-10-22 (#5922), which is one pod's start. A version bump also cold-pulls the image on each node in turn,
-  and the Kustomization's `wait: true` waits for the driver deployer and both Deployments too.
-  A timeout on this forward-only tag writes `DEPLOY_HOLD`, so the value carries that headroom.
-- **`NEVER_SHED` names the tag** in `scripts/renderer/template_filters/service_tier.py`. The role is
-  untiered, and the lost-node break-glass must not scale the storage control plane down.
-  `tests/k8s/workloads/test_shed_set_is_derived_from_tier.py::test_never_shed_matches_the_untiered_roles_that_never_prune`
-  holds the set equal to the untiered roles that set `flux_prune: false`.
 
 ## Host tasks and the backup plane
 

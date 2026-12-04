@@ -831,6 +831,9 @@ does not depend on Loki to show a landing that is deploying Loki.
   never blank.
 - The phase stops coming from log sentences, and that derivation is deleted.
 - `hosts/components/deploy-ui/CLAUDE.md` changes in the PR that changes the page.
+- **HISTORY —** until 2026-12-03 the deploy UI's *Open pull requests* table carried a `land`
+  button, which ran `land.sh --pr <n> --since <sha>` detached. That form follows a PR someone
+  already merged, so it could not land an open one, and the operator ruled to remove it.
 
 ## The plan, in slices
 

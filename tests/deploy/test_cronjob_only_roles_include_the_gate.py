@@ -138,6 +138,6 @@ def test_the_schedule_gate_marker_names_exactly_the_ungated_roles():
     A marked CronJob with a gate Job would hide a missing gate run, and an exempt one without
     the marker reads unhealthy until its first scheduled run and every revision after.
     """
-    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#What the drill is and what it writes (the autonomous-role contract)
+    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#The schedule is the post-deploy gate; no gate Job runs a restore
     census = _cronjob_only_census()
     assert _schedule_gated_roles(census) == UNGATED_BY_DESIGN
