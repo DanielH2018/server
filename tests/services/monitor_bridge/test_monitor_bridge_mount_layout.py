@@ -145,17 +145,18 @@ def test_autofix_bridge_mount_layout_imports(tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("key", "module"),
+    ("key", "error"),
     [
-        ("bridge_config.py", "bridge.config"),
-        ("deploy_tools_forge_state.py", "deploy_tools"),
+        ("bridge_config.py", "No module named 'bridge.config'"),
+        ("deploy_tools_forge_state.py", "cannot import name 'forge_state'"),
+        ("deploy_tools_promotion_window.py", "cannot import name 'promotion_window'"),
     ],
 )
-def test_a_module_missing_from_the_mount_is_caught(tmp_path, key, module):
+def test_a_module_missing_from_the_mount_is_caught(tmp_path, key, error):
     """Red-proof: the layout check fails when one shipped module never reaches /app.
 
-    `forge_state.py` comes from scripts/, not files/, so it is the case a ship list of files/
-    alone would miss.
+    The `deploy_tools_*` modules come from scripts/, not files/, so they are the case a ship
+    list of files/ alone would miss.
     """
     app = tmp_path / "app"
     items = [
@@ -166,4 +167,4 @@ def test_a_module_missing_from_the_mount_is_caught(tmp_path, key, module):
     _lay_out(app, items, _monitor_bridge_sources())
     proc = _import_from(app, "cli")
     assert proc.returncode != 0
-    assert f"No module named '{module}'" in proc.stderr, proc.stderr
+    assert error in proc.stderr, proc.stderr

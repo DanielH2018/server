@@ -19,7 +19,8 @@ from lib import yaml_fast
 from lib.repo_paths import REPO
 
 from deploy_tools import promote
-from deploy_tools.chained_timeout import VERIFY_CAP_S
+from deploy_tools import promotion_window
+from deploy_tools.promotion_window import VERIFY_CAP_S
 from deploy_tools.promote_lib import reboot_window
 from deploy_tools.promote_lib import verify_handoff
 from deploy_tools.promote_lib import verify_promotion as vp
@@ -50,7 +51,7 @@ def world(tmp_path):
     return World(tmp_path)
 
 
-def _schedule(text: str, tmp_path: Path) -> reboot_window.Schedule:
+def _schedule(text: str, tmp_path: Path) -> promotion_window.Schedule:
     path = tmp_path / reboot_window.SOURCE
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
@@ -86,22 +87,22 @@ def test_the_window_derives_from_the_reboot_variables_is_clean(tmp_path):
     committed = _schedule(REBOOT_YAML, tmp_path / "committed")
     two_and_a_half_hours = 150 * 60
     at_0510 = SUNDAY.replace(hour=5, minute=10)
-    assert reboot_window.window(committed, two_and_a_half_hours, at_0510) == (
+    assert promotion_window.window(committed, two_and_a_half_hours, at_0510) == (
         SUNDAY.replace(hour=5, minute=5),
         END,
     )
-    assert reboot_window.window(committed, two_and_a_half_hours, END) is None
+    assert promotion_window.window(committed, two_and_a_half_hours, END) is None
 
     moved = _schedule(
         REBOOT_YAML.replace("weekly_reboot_hour: 7", "weekly_reboot_hour: 9"),
         tmp_path / "moved",
     )
-    assert reboot_window.window(moved, two_and_a_half_hours, at_0510) is None
-    assert reboot_window.window(moved, two_and_a_half_hours, at_0510.replace(hour=7))
+    assert promotion_window.window(moved, two_and_a_half_hours, at_0510) is None
+    assert promotion_window.window(moved, two_and_a_half_hours, at_0510.replace(hour=7))
 
 
 def test_the_live_inventory_names_every_variable_the_window_reads():
-    assert isinstance(reboot_window.read_schedule(REPO), reboot_window.Schedule)
+    assert isinstance(reboot_window.read_schedule(REPO), promotion_window.Schedule)
 
 
 @pytest.mark.parametrize(
@@ -124,7 +125,9 @@ def test_an_unusable_schedule_is_a_read_error(tmp_path, edit):
 
 def test_the_workflows_cron_is_the_derived_window_end_is_clean():
     workflow = yaml_fast.safe_load(WORKFLOW.read_text(encoding="utf-8"))
-    assert _cron(workflow) == reboot_window.end_cron(reboot_window.read_schedule(REPO))
+    assert _cron(workflow) == promotion_window.end_cron(
+        reboot_window.read_schedule(REPO)
+    )
 
 
 def test_a_reboot_moved_without_the_cron_is_flagged(tmp_path):
@@ -132,15 +135,15 @@ def test_a_reboot_moved_without_the_cron_is_flagged(tmp_path):
     moved = _schedule(
         REBOOT_YAML.replace("weekly_reboot_hour: 7", "weekly_reboot_hour: 9"), tmp_path
     )
-    assert reboot_window.end_cron(moved) == "15 10 * * 0"
-    assert _cron(workflow) != reboot_window.end_cron(moved)
+    assert promotion_window.end_cron(moved) == "15 10 * * 0"
+    assert _cron(workflow) != promotion_window.end_cron(moved)
 
 
 def test_a_window_that_ends_past_midnight_moves_the_crons_day(tmp_path):
     late = _schedule(
         REBOOT_YAML.replace("weekly_reboot_hour: 7", "weekly_reboot_hour: 23"), tmp_path
     )
-    assert reboot_window.end_cron(late) == "15 0 * * 1"
+    assert promotion_window.end_cron(late) == "15 0 * * 1"
 
 
 # -- decide --------------------------------------------------------------------------------
@@ -254,12 +257,14 @@ def test_a_merge_inside_the_window_gives_up_from_its_end_not_from_the_merge(caps
 def test_land_waits_live_window_is_the_widest_any_t_has():
     schedule = reboot_window.read_schedule(REPO)
     opened = SUNDAY.replace(hour=7, minute=35) - timedelta(seconds=VERIFY_CAP_S)
-    assert reboot_window.remaining(schedule, VERIFY_CAP_S, opened) == (
+    assert promotion_window.remaining(schedule, VERIFY_CAP_S, opened) == (
         int((END - opened).total_seconds()),
         END,
     )
     assert (
-        reboot_window.remaining(schedule, VERIFY_CAP_S, opened - timedelta(minutes=1))
+        promotion_window.remaining(
+            schedule, VERIFY_CAP_S, opened - timedelta(minutes=1)
+        )
         is None
     )
 

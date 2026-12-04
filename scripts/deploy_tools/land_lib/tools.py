@@ -30,11 +30,11 @@ from typing import Any, NamedTuple, Protocol
 
 from pathlib import Path as _Path
 
-from deploy_tools.chained_timeout import VERIFY_CAP_S
 from deploy_tools import await_ci
 from deploy_tools.land_lib import land_flux, land_tags, land_tested_base
 from deploy_tools.land_lib import detach, fresh, handoff, own_checkout, verdict_log
 from deploy_tools.land_lib.health_gate import GateResult, gate as health_gate
+from deploy_tools import promotion_window
 from deploy_tools.promote_lib import reboot_window
 from lib.exit_codes import CI_DISARMED
 from lib.repo_paths import REPO
@@ -233,7 +233,12 @@ def spawn_host_tests(
 def in_reboot_window() -> bool:
     """Whether now is inside the weekly reboot's no-promotion window."""
     schedule = reboot_window.read_schedule(REPO)
-    return reboot_window.window(schedule, VERIFY_CAP_S, datetime.now(UTC)) is not None
+    return (
+        promotion_window.window(
+            schedule, promotion_window.VERIFY_CAP_S, datetime.now(UTC)
+        )
+        is not None
+    )
 
 
 def syslog(line: str) -> None:

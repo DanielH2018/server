@@ -14,6 +14,7 @@ from collections.abc import Iterable
 
 from deploy_tools.changed_set import ROOT, SOAK
 from deploy_tools.kustomizations import kustomization_graph
+from deploy_tools.promotion_window import VERIFY_CAP_S
 
 # Values of the objects the bundle does not carry, from k8s/roles/flux/templates/sync.yaml.j2;
 # test_chained_timeout.py fails a drift.
@@ -26,22 +27,6 @@ REQUEUE_DEPENDENCY_S = 30
 # Workers kustomize-controller reconciles at once; a changed set larger than this queues in rounds.
 # tests/k8s/workloads/test_flux_role.py fails a drift from `k8s_rollout_batch_width` plus one.
 CONCURRENT = 5
-# The ceiling of every derived timeout, 5.5 hours. GitHub stops a hosted job at 6 hours, and a
-# `verify` stopped by its job limit leaves no verdict, so `settle` writes `<T> unverified`,
-# which names no Kustomization. Capping here makes `verify` print `failed` first, naming the
-# names (d4-ordering.md, *The cap*). The three workflow limits are sized from this figure
-# (the `promote-verify-timeout-holds-the-capped-derived-timeout` row of
-# tests/repo/census_rows/test_census_rows_workflows.py).
-# DECIDED: the clamp stands although the published bundle's all-changed chain is past it
-# (#5868: 39492s with 138 Kustomizations, soak included, against 19800s). `verify`'s own wait is the same
-# `promote_timeout`, so it stops at this cap too. Lifting only the soak's rendered wait would
-# let the soak outlast a `verify` that has already written `failed=<names>`, and would pass no
-# promotion. The soak's wait cannot shrink to the chain of what changed either: the render
-# cannot know R's changed set (renderer_lib/soak.py). A narrow revision stays well under the
-# cap. A revision that changes every tag at once, such as a renderer change, can fail at the
-# cap, and the hold names the Kustomizations that had not settled. The remedy is a `verify`
-# that re-enters rather than holding one runner, which is d4-ordering.md's Open question 14.
-VERIFY_CAP_S = 330 * 60
 
 _DURATION = re.compile(r"(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?")
 

@@ -23,6 +23,11 @@ vaultwarden_k8s_primary_node_pod_cidr: 10.42.0.0/24
 # WireGuard peers arrive as wg-easy's pod IP, which changes on every restart, and no cheap change
 # gives wg-easy a stable source. The /24 also admits every other pod on that node, which the
 # master password, 2FA and the login rate limit still face; the whole pod CIDR is refused.
+# DECIDED: no CrowdSec scenario watches Vaultwarden logins while this list admits only the LAN
+# and the primary node's pods (operator, 2026-12-03). A ban here could hit only a LAN address,
+# which local/home-whitelist exempts, or wg-easy's one pod IP, which cuts off every WireGuard
+# peer. Revisit if this list admits anything beyond the LAN and WireGuard, or if WireGuard peers
+# come to arrive with per-peer source IPs; the role's CLAUDE.md says what building it takes.
 vaultwarden_k8s_allowed_sources:
   - "{{ lan_subnet }}"
   - "{{ vaultwarden_k8s_primary_node_pod_cidr }}"

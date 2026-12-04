@@ -3,7 +3,7 @@
 `promote.py decide` defers every promotion inside the window `promote_lib/reboot_window.py`
 derives from the `weekly_reboot_*` variables, so a green commit merged early on Sunday waits
 past PromotionStalled's 2 hours with no hold. The exporter holds no target's verify timeout, so
-it reports the widest window any target has, `chained_timeout.VERIFY_CAP_S` (5.5 hours) before
+it reports the widest window any target has, `promotion_window.VERIFY_CAP_S` (5.5 hours) before
 the reboot, the one `land-wait` reads. At the committed schedule (07:30 cron, a 5-minute
 shutdown delay, 40 minutes of recovery) that is Sunday 02:05 to 08:15 UTC, end exclusive.
 
@@ -12,7 +12,6 @@ Run: uv run pytest k8s/roles/monitor-bridge/tests/check_bodies/test_deploy_pipel
 
 from dataclasses import replace
 from datetime import datetime, timezone
-from datetime import timedelta
 
 import pytest
 
@@ -21,8 +20,6 @@ from _bridge_env import blank_stubs
 from _deploy_pipeline_fakes import github
 from _k8s_render import render_pod_env
 from bridge.config import load_config
-from deploy_tools import chained_timeout
-from deploy_tools.promote_lib import reboot_window
 
 GAUGE = "homelab_deploy_reboot_window_active"
 
@@ -76,42 +73,3 @@ def test_the_endpoint_serves_the_window_gauge(piped):
         if not line.startswith("#")
     ]
     assert GAUGE in series
-
-
-def test_the_cap_matches_chained_timeouts():
-    """The pod cannot import chained_timeout.py, so the restated cap is held to its figure."""
-    assert deploy_pipeline.VERIFY_CAP_S == chained_timeout.VERIFY_CAP_S
-
-
-@pytest.mark.parametrize(
-    "hour, minute, weekday",
-    [(7, 30, 0), (13, 30, 0), (1, 0, 0), (23, 50, 6)],
-    ids=["committed", "midday", "window-opens-saturday", "window-crosses-into-sunday"],
-)
-def test_the_gauge_agrees_with_promotes_window_across_a_week(
-    piped, hour, minute, weekday
-):
-    """Every 5 minutes of a week, the gauge reads 1 exactly where `decide` defers the widest T."""
-    cfg = replace(
-        piped,
-        WEEKLY_REBOOT_HOUR=hour,
-        WEEKLY_REBOOT_MINUTE=minute,
-        WEEKLY_REBOOT_WEEKDAY=weekday,
-    )
-    schedule = reboot_window.Schedule(
-        minute=minute,
-        hour=hour,
-        weekday=weekday,
-        delay_min=cfg.WEEKLY_REBOOT_SHUTDOWN_DELAY_MIN,
-        lead_min=0,
-        recovery_min=cfg.WEEKLY_REBOOT_MUTE_RECOVERY_MIN,
-    )
-    start = datetime(2026, 10, 12, tzinfo=timezone.utc)
-    instants = [start + timedelta(minutes=5 * k) for k in range(7 * 24 * 12)]
-    found = [deploy_pipeline.in_reboot_window(cfg, t.timestamp()) for t in instants]
-    expected = [
-        reboot_window.window(schedule, chained_timeout.VERIFY_CAP_S, t) is not None
-        for t in instants
-    ]
-    assert found == expected
-    assert any(found)
