@@ -1,33 +1,18 @@
-"""The weekly reboot's no-promotion window, for `decide`, `land-wait` and `promote.yml`'s cron.
+"""The weekly reboot's schedule, read from the checkout, and `decide`'s deferral inside its window.
 
-The reboot kills the soak Job's pod, recreates pods and fires critical rules after T0, and M2's
-`weekly-reboot` mute is an Alertmanager route, so it silences nothing `verify` reads. A
-promotion verifying across the reboot would therefore hold, and only the operator clears a
-hold. So no promotion runs into it (docs/archive/deploy/d5-bulk-move.md, *The
-stateful hold, its post, and the reset input*).
-
-THE WINDOW for a target T opens T's derived verify timeout before the reboot, so a promotion
-that starts just before it still finishes verifying first, and closes when M2's mute ends:
-
-    reboot = the cron's fire + weekly_reboot_shutdown_delay_minutes
-    start  = reboot - T's timeout
-    end    = reboot + weekly_reboot_mute_recovery_minutes      (exclusive)
-
-The end is exclusive, so the scheduled run that fires at the end promotes rather than defers.
-`weekly_reboot_mute_lead_minutes` opens the mute 10 minutes before the reboot, inside every
-window, so it shortens none of them.
+`deploy_tools/promotion_window.py` derives the window from a `Schedule`; this module reads that
+`Schedule` from the checkout and words `decide`'s deferral.
 
 THE INPUTS are the reboot cron's own variables in `estate/vars.yml`, read
 from the checkout the way `bundle_census.published_tags` reads the inventory, so moving the
 reboot moves the window. `promote.yml`'s `schedule:` cron is a literal GitHub reads, so a test
-derives it here (`end_cron`) and fails when the two differ.
+derives it with `promotion_window.end_cron` and fails when the two differ.
 
 Run: uv run python scripts/deploy_tools/promote.py decide   (the window is read inside)
 """
 
 from collections.abc import Callable
-from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 
 import yaml
@@ -37,6 +22,7 @@ from lib import yaml_fast
 from lib.repo_paths import ESTATE_VARS, REPO
 
 from deploy_tools.promote_lib.prune import ReadError
+from deploy_tools.promotion_window import Schedule, window
 
 # The file, relative to the checkout `--repo` names.
 SOURCE = ESTATE_VARS.relative_to(REPO)
@@ -47,29 +33,9 @@ _INTEGERS = {
     # Cron day-of-week, 0 = Sunday.
     "weekly_reboot_weekday": (0, 6),
     "weekly_reboot_shutdown_delay_minutes": (0, 24 * 60),
-    "weekly_reboot_mute_lead_minutes": (0, 24 * 60),
     "weekly_reboot_mute_recovery_minutes": (0, 24 * 60),
 }
 TIMEZONE_KEY = "weekly_reboot_timezone"
-
-
-@dataclass(frozen=True)
-class Schedule:
-    """The weekly reboot as estate/vars.yml states it.
-
-    Attributes:
-        minute, hour, weekday: the reboot cron's fields, `weekday` 0 for Sunday.
-        delay_min: the minutes from the cron's fire to the reboot.
-        lead_min: the minutes M2's mute opens before the cron fires.
-        recovery_min: the minutes M2's mute stays open after the reboot.
-    """
-
-    minute: int
-    hour: int
-    weekday: int
-    delay_min: int
-    lead_min: int
-    recovery_min: int
 
 
 def read_schedule(repo: Path) -> Schedule:
@@ -102,40 +68,6 @@ def read_schedule(repo: Path) -> Schedule:
     return Schedule(*values)
 
 
-def _fires(schedule: Schedule, now: datetime) -> list[datetime]:
-    """The cron's fires in the week before `now`'s, in its week, and in the week after."""
-    cron_day = (now.weekday() + 1) % 7  # datetime counts from Monday, cron from Sunday
-    back = timedelta(days=(cron_day - schedule.weekday) % 7)
-    fire = (now - back).replace(
-        hour=schedule.hour, minute=schedule.minute, second=0, microsecond=0
-    )
-    return [fire + timedelta(weeks=k) for k in (-1, 0, 1)]
-
-
-def window(
-    schedule: Schedule, timeout_s: int, now: datetime
-) -> tuple[datetime, datetime] | None:
-    """The window `(start, end)` that holds `now`, for a target whose timeout is `timeout_s`.
-
-    None when `now` is outside every window.
-    """
-    now = now.astimezone(UTC)
-    for fire in _fires(schedule, now):
-        reboot = fire + timedelta(minutes=schedule.delay_min)
-        start = reboot - timedelta(seconds=timeout_s)
-        end = reboot + timedelta(minutes=schedule.recovery_min)
-        if start <= now < end:
-            return start, end
-    return None
-
-
-def end_cron(schedule: Schedule) -> str:
-    """The `schedule:` cron, in UTC, that fires when the window ends."""
-    fire = _fires(schedule, datetime(2026, 1, 4, tzinfo=UTC))[1]
-    end = fire + timedelta(minutes=schedule.delay_min + schedule.recovery_min)
-    return f"{end.minute} {end.hour} * * {(end.weekday() + 1) % 7}"
-
-
 def deferral(
     schedule: Callable[[], Schedule],
     timeout_s: Callable[[], int],
@@ -163,15 +95,3 @@ def deferral(
         f"{end:%H:%M} UTC for a {seconds // 60}-minute verify timeout; the scheduled "
         "run at its end promotes master's tip"
     )
-
-
-def remaining(
-    schedule: Schedule, timeout_s: int, now: datetime
-) -> tuple[int, datetime] | None:
-    """`(seconds until the window ends, its end)` when `now` is inside one, else None.
-
-    `land-wait` reads it with `chained_timeout.VERIFY_CAP_S`, the widest window any T has,
-    because it holds no T's bundle, and a T later than its merge may promote it.
-    """
-    held = window(schedule, timeout_s, now)
-    return None if held is None else (int((held[1] - now).total_seconds()), held[1])

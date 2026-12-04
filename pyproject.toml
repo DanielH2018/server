@@ -31,7 +31,7 @@ default-groups = ["dev", "lint"]     # `uv run` installs both; UV_NO_DEV drops o
 # `rev` equals DOTFILES_SHA in .github/actions/pytest-tools/action.yml, the copy CI's tests import, so
 # the checkers read the signatures the tests run (tests/repo/ci_workflows/test_dotfiles_pins_agree.py).
 [tool.uv.sources]
-claude-worktree = { git = "https://github.com/DanielH2018/dotfiles", rev = "b68631284bea9abeef01efab1a29a77802e80226", subdirectory = "home/dot_local/share/claude-worktree" }
+claude-worktree = { git = "https://github.com/DanielH2018/dotfiles", rev = "4751262446ae5769a1978de461f926d3ebd87704", subdirectory = "home/dot_local/share/claude-worktree" }
 
 [tool.uv.extra-build-variables]
 pyyaml = { PYYAML_FORCE_LIBYAML = "1" }

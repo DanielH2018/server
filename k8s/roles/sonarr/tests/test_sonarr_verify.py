@@ -32,16 +32,12 @@ GOOD_FOLDERS = [{"path": "/data/media/tv", "accessible": True, "freeSpace": 2 * 
 
 
 def _show(sid: int, path: str, size: int, files: int) -> dict:
-    """A series as sonarr's v3 API answers it, with every field janitorr parses."""
+    """A series as sonarr's v3 API answers it, with every field Maintainerr reads."""
     return {
-        **dict.fromkeys(("title", "cleanTitle", "titleSlug"), path.rsplit("/", 1)[-1]),
-        **dict.fromkeys(("monitored", "seasonFolder"), True),
-        **dict.fromkeys(
-            ("id", "qualityProfileId", "tvMazeId", "tvRageId", "tvdbId"), sid
-        ),
-        "imdbId": None,
+        "id": sid,
+        "monitored": True,
+        "tvdbId": sid,
         "path": path,
-        "rootFolderPath": "/data/media/tv",
         "seasons": [
             {
                 "seasonNumber": 1,
@@ -49,9 +45,6 @@ def _show(sid: int, path: str, size: int, files: int) -> dict:
                 "statistics": {"episodeFileCount": files},
             }
         ],
-        "seriesType": "standard",
-        "tags": [],
-        "year": 2020,
         "statistics": {"sizeOnDisk": size},
     }
 
@@ -60,31 +53,19 @@ GOOD_SERIES = [
     _show(1, "/data/media/tv/Show", 5 * 2**30, 2),
     _show(2, "/data/media/tv/Other", 0, 0),
 ]
-PATHS = {"droppedPath": "/data/torrents/a.mkv", "importedPath": "/data/media/tv/a.mkv"}
-IDS = {"seriesId": 1, "seasonNumber": 1}
-EVENT = {"id": 31, "episodeId": 5, "quality": {}, "data": PATHS, "seriesId": 1}
-IMPORT = {
-    **EVENT,
-    "eventType": "downloadFolderImported",
-    "date": "2026-11-01T12:00:00Z",
-}
-EPISODE = {"id": 5, **IDS, "episodeNumber": 1}
-EPISODE_FILE = {"id": 7, **IDS, "path": "/data/media/tv/a.mkv"}
-# janitorr's reads, keyed by the path and query it sends.
+EPISODE = {"id": 5, "seasonNumber": 1, "monitored": True, "episodeFileId": 7}
+SHOW = "/api/v3/series/1"
+EPISODES = "/api/v3/episode?seriesId=1&seasonNumber=1"
+ONE_EPISODE = "/api/v3/episode/5"
+EPISODE_FILES = "/api/v3/episodefile?seriesId=1"
+HISTORY = "/api/v3/history/series?seriesId=1"
+# Maintainerr's reads, keyed by the path and query it sends.
 GOOD_API = {
-    "/api/v3/tag": [{"id": 1, "label": "janitorr-keep"}],
-    "/api/v3/qualityprofile": [
-        {"id": 1, "name": "HD", "upgradeAllowed": True, "items": [{}]}
-    ],
-    "/api/v3/history/series?seriesId=1&seasonNumber=1": [
-        {**IMPORT, "id": 30, "eventType": "grabbed", "data": {}},
-        IMPORT,
-    ],
-    "/api/v3/episode?seriesId=1&seasonNumber=1": [
-        {**EPISODE, "hasFile": True, "episodeFileId": 7},
-        {**EPISODE, "id": 6, "episodeNumber": 2, "hasFile": False, "episodeFileId": 0},
-    ],
-    "/api/v3/episodefile/7": EPISODE_FILE,
+    SHOW: GOOD_SERIES[0],
+    EPISODES: [EPISODE, {**EPISODE, "id": 6, "monitored": False, "episodeFileId": 0}],
+    ONE_EPISODE: EPISODE,
+    EPISODE_FILES: [{"id": 7, "seasonNumber": 1}],
+    HISTORY: [{"id": 30, "eventType": "grabbed"}],
 }
 
 
@@ -197,8 +178,11 @@ def test_an_intact_library_passes(script_dir):
     assert result.returncode == 0, result.stderr
     assert "root folders resolve inside the pod: /data/media/tv" in result.stdout
     assert "2 series, every path under /data, and 5.0 GiB" in result.stdout
-    assert "janitorr's reads answer as it parses them: 2 series" in result.stdout
-    assert "series 1 season 1's import, episodes and file" in result.stdout
+    assert "Maintainerr's reads answer as it reads them: 2 series" in result.stdout
+    assert (
+        "series 1's series, season 1's episodes, an episode, files and history"
+        in result.stdout
+    )
     assert KEY not in result.stdout + result.stderr
 
 
@@ -249,99 +233,86 @@ def test_a_broken_library_fails_the_job(script_dir, folders, series, message):
     assert message in result.stderr
 
 
-HISTORY = "/api/v3/history/series?seriesId=1&seasonNumber=1"
-EPISODES = "/api/v3/episode?seriesId=1&seasonNumber=1"
+MAINTAINERR = "sonarr no longer answers as Maintainerr reads it"
 
 
 @pytest.mark.parametrize(
     ("series", "api", "message"),
     [
         (
-            [{k: v for k, v in GOOD_SERIES[0].items() if k != "tvMazeId"}],
+            [{**GOOD_SERIES[0], "tvdbId": None}],
             {},
-            "series[0].tvMazeId is missing, not int",
-        ),
-        (
-            [{**GOOD_SERIES[0], "seasonFolder": 1}],
-            {},
-            "series[0].seasonFolder is int, not bool",
+            "series[0].tvdbId is null, not int",
         ),
         (
             GOOD_SERIES,
-            {"/api/v3/tag": [{"id": 1, "name": "janitorr-keep"}]},
-            "tag[0].label is missing, not str",
+            {SHOW: {**GOOD_SERIES[0], "seasons": [{"seasonNumber": 1}]}},
+            "series/{id} 1 seasons[0].monitored is missing, not bool",
         ),
         (
             GOOD_SERIES,
-            {HISTORY: [{**IMPORT, "eventType": "downloadImported"}]},
-            "history names event types ['downloadImported'] that sonarr did not have",
+            {EPISODES: [{k: v for k, v in EPISODE.items() if k != "monitored"}]},
+            "episode[0].monitored is missing, not bool",
         ),
         (
             GOOD_SERIES,
-            {HISTORY: [{**IMPORT, "date": "2026-11-01T12:00:00+00:00"}]},
-            "history date '2026-11-01T12:00:00+00:00' is not an ISO time ending in Z",
+            {ONE_EPISODE: {**EPISODE, "episodeFileId": None}},
+            "episode/{id}[0].episodeFileId is null, not int",
         ),
         (
             GOOD_SERIES,
-            {HISTORY: [{k: v for k, v in IMPORT.items() if k != "episodeId"}]},
-            "history[0].episodeId is missing, not int",
+            {EPISODE_FILES: [{"seasonNumber": 1}]},
+            "episodefile[0].id is missing, not int",
         ),
         (
             GOOD_SERIES,
-            {EPISODES: [{**EPISODE, "hasFile": True, "episodeFileId": None}]},
-            "episode with a file[0].episodeFileId is null, not int",
+            {HISTORY: {"records": []}},
+            "GET /api/v3/history/series?seriesId=1 answered with JSON that is not a list",
         ),
         (
             GOOD_SERIES,
-            {"/api/v3/episodefile/7": {**EPISODE_FILE, "path": None}},
-            "episodefile[0].path is null, not str",
-        ),
-        (
-            GOOD_SERIES,
-            {"/api/v3/episodefile/7": [EPISODE_FILE]},
-            "GET /api/v3/episodefile/7 answered with JSON that is not a dict",
+            {SHOW: [GOOD_SERIES[0]]},
+            "GET /api/v3/series/1 answered with JSON that is not a dict",
         ),
     ],
     ids=[
-        "series-field-removed",
         "series-field-retyped",
-        "tag-field-renamed",
-        "import-event-renamed",
-        "date-format-changed",
-        "history-field-removed",
-        "no-episode-file-id",
-        "episodefile-field-removed",
-        "episodefile-not-an-object",
+        "single-series-season-field-removed",
+        "episode-field-removed",
+        "single-episode-field-retyped",
+        "episodefile-id-removed",
+        "history-not-a-list",
+        "single-series-not-an-object",
     ],
 )
-def test_an_answer_janitorr_cannot_parse_fails_the_job(
+def test_an_answer_maintainerr_cannot_read_fails_the_job(
     script_dir, series, api, message
 ):
     result = _run(script_dir, series=series, api=api)
     assert result.returncode == 1
     assert message in result.stderr
+    if "answered with JSON" not in message:
+        assert MAINTAINERR in result.stderr
 
 
 @pytest.mark.parametrize(
-    ("api", "message"),
+    ("series", "api", "message"),
     [
         (
-            {HISTORY: [{**IMPORT, "eventType": "seriesFolderImported"}]},
-            "no season with files holds a `downloadFolderImported` import",
+            [{**GOOD_SERIES[0], "seasons": []}],
+            {},
+            "no season holds a file, so the per-series reads go unchecked",
         ),
         (
-            {EPISODES: [{**EPISODE, "hasFile": False, "episodeFileId": 0}]},
-            "series 1 season 1's import and episodes",
-        ),
-        (
-            {HISTORY: [{**IMPORT, "eventType": "episodeFileImported"}, IMPORT]},
-            "series 1 season 1's import, episodes and file",
+            GOOD_SERIES,
+            {EPISODES: []},
+            "series 1's series, files and history; its season 1 lists no episode",
         ),
     ],
-    ids=["library-imported-from-disk", "season-files-gone", "event-type-added"],
+    ids=["no-season-with-files", "season-lists-no-episode"],
 )
-def test_library_state_janitorr_handles_passes(script_dir, api, message):
-    result = _run(script_dir, api=api)
+def test_library_state_maintainerr_handles_passes(script_dir, series, api, message):
+    result = _run(script_dir, series=series, api=api)
     assert result.returncode == 0, result.stderr
     assert message in result.stdout
 
