@@ -21,6 +21,7 @@ from lib.repo_paths import K3S_HOST_CHECKS_DEFAULTS
 from renderer.renderer_lib import host as host_mode
 
 CONFIG = "/etc/rancher/k3s/config.yaml.d/50-homelab.yaml"
+DROP_IN = "/usr/lib/systemd/system/k3s.service.d/50-homelab.conf"
 
 MERGE_BASE_ARGS = [
     "server",
@@ -74,7 +75,7 @@ LEADER_ELECTING_COMPONENTS = (
     "kube-cloud-controller-manager-arg",
 )
 # Seconds: the longest gap in /var/log/k3s.log measured before a `leaderelection lost` exit.
-LONGEST_MEASURED_STALL_S = 42
+LONGEST_LOG_GAP_S = 42
 
 
 def cli_flags(argv: list[str]) -> list[tuple[str, str]]:
@@ -112,9 +113,17 @@ def config_flags(config: dict) -> list[tuple[str, str]]:
 
 
 @functools.cache
+def rendered_package():
+    return host_mode.render_host("daniel-box")
+
+
+def rendered_file(path: str) -> str:
+    return rendered_package().files[path][0].decode()
+
+
+@functools.cache
 def rendered_config() -> dict:
-    package = host_mode.render_host("daniel-box")
-    return yaml_fast.safe_load(package.files[CONFIG][0].decode())
+    return yaml_fast.safe_load(rendered_file(CONFIG))
 
 
 def test_the_packaged_flags_equal_the_merge_base_command_line():
@@ -186,36 +195,70 @@ def test_the_server_starts_image_gc_below_the_longhorn_floor():
     assert image_gc_problems(rendered_config()) == []
 
 
-def leader_election_problems(config: dict) -> list[str]:
-    """Each leader-electing component must outlast a stalled control plane, or k3s exits 1.
+TIMINGS = ("lease-duration", "renew-deadline", "retry-period")
+SUPERVISOR = "k3s supervisor"
+# wrangler v3.7.0's pkg/leader reads these at start for k3s's own `k3s` and `k3s-etcd` leases.
+SUPERVISOR_ENV = {
+    "lease-duration": "CATTLE_ELECTION_LEASE_DURATION",
+    "renew-deadline": "CATTLE_ELECTION_RENEW_DEADLINE",
+    "retry-period": "CATTLE_ELECTION_RETRY_PERIOD",
+}
 
-    The component refuses to start unless lease > renew > 1.2 x retry, and a stall longer
-    than the renew deadline costs it the lease.
+
+def electors(config: dict, drop_in: str) -> dict[str, dict[str, str]]:
+    """Each leader elector's rendered timings, keyed by `TIMINGS` name.
+
+    The embedded components read theirs from config.yaml.d, and the supervisor from the
+    `Environment=` lines of k3s.service's drop-in. A timing an elector lacks is absent.
     """
-    problems = []
+    found = {}
     for key in LEADER_ELECTING_COMPONENTS:
         args = dict(item.partition("=")[::2] for item in config.get(key, []))
+        found[key] = {
+            name: args[f"leader-elect-{name}"]
+            for name in TIMINGS
+            if f"leader-elect-{name}" in args
+        }
+    env = {}
+    for line in drop_in.splitlines():
+        if line.startswith("Environment="):
+            var, _, value = line.removeprefix("Environment=").partition("=")
+            env[var] = value
+    found[SUPERVISOR] = {
+        name: env[var] for name, var in SUPERVISOR_ENV.items() if var in env
+    }
+    return found
+
+
+def leader_election_problems(timings: dict[str, dict[str, str]]) -> list[str]:
+    """Each leader elector must start, and renew past the longest measured log gap.
+
+    An elector refuses to start unless lease > renew > 1.2 x retry. A renew deadline above
+    the log gap is a floor: a 45 s lease has been lost with no gap over 25 s.
+    """
+    problems = []
+    for elector, values in timings.items():
         try:
             lease, renew, retry = (
-                int(args[f"leader-elect-{name}"].removesuffix("s"))
-                for name in ("lease-duration", "renew-deadline", "retry-period")
+                int(values[name].removesuffix("s")) for name in TIMINGS
             )
         except KeyError, ValueError:
-            problems.append(f"{key} lacks whole-second leader-elect timings")
+            problems.append(f"{elector} lacks whole-second leader-election timings")
             continue
         if not lease > renew > 1.2 * retry:
             problems.append(
-                f"{key}: lease {lease}s > renew {renew}s > 1.2 x retry {retry}s fails"
+                f"{elector}: lease {lease}s > renew {renew}s > 1.2 x retry {retry}s fails"
             )
-        if renew <= LONGEST_MEASURED_STALL_S:
+        if renew <= LONGEST_LOG_GAP_S:
             problems.append(
-                f"{key}: renew deadline {renew}s does not outlast a {LONGEST_MEASURED_STALL_S}s stall"
+                f"{elector}: renew deadline {renew}s is not above the {LONGEST_LOG_GAP_S}s log gap"
             )
     return problems
 
 
-def test_every_leader_electing_component_outlasts_the_measured_stall():
-    assert leader_election_problems(rendered_config()) == []
+def test_every_renew_deadline_exceeds_the_longest_log_gap():
+    timings = electors(rendered_config(), rendered_file(DROP_IN))
+    assert leader_election_problems(timings) == []
 
 
 def test_timings_the_component_refuses_are_flagged():
@@ -225,6 +268,17 @@ def test_timings_the_component_refuses_are_flagged():
         "leader-elect-renew-deadline=60s",
         "leader-elect-retry-period=5s",
     ]
-    assert leader_election_problems(config) == [
+    assert leader_election_problems(electors(config, rendered_file(DROP_IN))) == [
         "kube-scheduler-arg: lease 45s > renew 60s > 1.2 x retry 5s fails"
+    ]
+
+
+def test_a_supervisor_left_at_wranglers_defaults_is_flagged():
+    drop_in = "\n".join(
+        line
+        for line in rendered_file(DROP_IN).splitlines()
+        if not line.startswith("Environment=CATTLE_ELECTION_")
+    )
+    assert leader_election_problems(electors(rendered_config(), drop_in)) == [
+        f"{SUPERVISOR} lacks whole-second leader-election timings"
     ]

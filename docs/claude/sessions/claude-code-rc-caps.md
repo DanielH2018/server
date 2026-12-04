@@ -316,7 +316,8 @@ k3s on daniel-box exited at 16:20:31 and 16:36:04 UTC
 leader lease. The k3s log carries no fatal line because the component that loses its lease
 logs `leaderelection lost` at error level, then calls `klog.FlushAndExit(1)`, which takes the
 whole k3s process down. Any of the three embedded components that elect a leader can do it:
-kube-controller-manager, kube-scheduler and the cloud-controller-manager.
+kube-controller-manager, kube-scheduler and the cloud-controller-manager. k3s's own two
+leases can too, as *The repeat on 2026-12-03, with the swap cap in force* records.
 
 The memory figures follow the earlier repeats. In the 10 minutes before 16:20 and the 6 minutes
 before 16:36, host `MemAvailable` fell to 1.9 GiB and 2.3 GiB. k3s held 1.78 GiB and 1.68 GiB of
@@ -346,8 +347,10 @@ The operator ruled on two questions on 2026-12-03.
   ships `MemorySwapMax=0` in `60-homelab-memory-swap-max.conf`, from `k3s_memory_swap_max`.
   k3s-agent does not ship it. k3s's anon stays in RAM, and its file pages stay reclaimable.
 - **`user.slice` gets no systemd-oomd kill**
-  ([#10000](https://github.com/DanielH2018/server/issues/10000)). The question returns if k3s
-  exits on a lost lease with the swap cap in force.
+  ([#10000](https://github.com/DanielH2018/server/issues/10000)). The ruling named one
+  condition for revisiting it: k3s exiting on a lost lease with the swap cap in force. That
+  happened five times on 2026-12-03, as *The repeat on 2026-12-03, with the swap cap in force*
+  below records.
 
 The data behind them, read on 2026-12-03:
 
@@ -374,6 +377,67 @@ To verify the swap cap, read the unit's value and the kernel's:
 ```bash
 systemctl show -p MemorySwapMax k3s.service
 cat /sys/fs/cgroup/system.slice/k3s.service/memory.swap.max
+```
+
+### The repeat on 2026-12-03, with the swap cap in force
+
+k3s on daniel-box exited five times between 23:25 and 23:36 UTC on 2026-12-03
+([#10119](https://github.com/DanielH2018/server/issues/10119)). The free issue fan-out ran six
+batches per host, beside two tooling sessions. The swap cap had been live since 13:27 that day,
+when `homelab-daniel-box` 0.8751 installed it. Each exit followed a lost lease:
+
+| Exit | Lease lost | Renew deadline |
+|---|---|---|
+| 23:25:15 | `k3s-etcd` | 30 s |
+| 23:26:19 | `k3s-etcd` | 30 s |
+| 23:30:24 | `k3s` | 30 s |
+| 23:32:14 | `k3s` | 30 s |
+| 23:36:19 | kube-controller-manager | 45 s |
+
+The figures come from Prometheus. Pressure and faults are two-minute rates:
+
+| | 23:20 | 23:26 | 23:32 | 23:36 |
+|---|---|---|---|---|
+| Fleet anon (GiB) | 8.5 | 13.6 | 12.8 | 14.9 |
+| Fleet `memory.current` (GiB), against its 20 GiB `MemoryHigh` | 10.8 | 14.7 | 16.6 | 16.3 |
+| `system.slice` anon (GiB) | 2.03 | 0.50 | 1.28 | 1.82 |
+| `system.slice` file (GiB) | 1.07 | 0.35 | 0.19 | 0.13 |
+| `kubepods.slice` anon (GiB) | 6.0 | 6.2 | 5.7 | 5.9 |
+| Host `MemAvailable` (GiB) | 7.7 | 3.6 | 1.7 | 1.4 |
+| Memory pressure, full | 0.00 | 0.34 | 0.35 | 0.08 |
+| Major faults per second | 540 | 11,800 | 7,500 | 4,700 |
+
+- **The swap cap held.** `system.slice` held at most 0.32 GiB of swap in the 30 minutes to
+  23:36, against the 1.8 GiB k3s alone held on 2026-11-26. Its anon stayed in RAM, except
+  where an exit freed it, as at 23:26.
+- **The stall moved to file pages.** `system.slice`'s file pages fell to an eighth of their
+  size. k3s's binary and etcd's memory-mapped database are among them. etcd applies took up to
+  6 s.
+- **The fleet's `MemoryHigh` never acted.** The fleet held its full 2 GiB swap share and up to
+  14.9 GiB of anon, and its `memory.current` stayed below 20 GiB. Anon and kernel memory across
+  the three planes came to about 24 GiB of the 27.7 GiB box.
+- **Four of the five exits were k3s's own supervisor leases.** k3s holds two leases besides
+  the three components': `k3s`, for its own controllers, and `k3s-etcd`, for its etcd
+  controllers. Wrangler's leader package runs them and logs a fatal
+  `leaderelection lost for <lease>` when one is lost. `k3s_leader_election_args` never reached
+  them, so they kept wrangler's 30 s renew deadline.
+
+The `memory peak` and `memory swap peak` that systemd logged at each exit, 10G and 1.9G, are
+the cgroup's lifetime peaks, as *The repeat on 2026-11-27, and the longer lease* explains.
+They predate the cap.
+
+The k3s-server component sets `CATTLE_ELECTION_LEASE_DURATION`,
+`CATTLE_ELECTION_RENEW_DEADLINE` and `CATTLE_ELECTION_RETRY_PERIOD` in `50-homelab.conf`, from
+the same `k3s_leader_*` values as the components' flags. Wrangler v3.7.0, which k3s
+v1.37.2+k3s1 vendors, reads them at start. That gives the supervisor the components' margin.
+No measurement shows it would have saved the four supervisor exits. The same margin did not save
+kube-controller-manager at 23:36, which lost a 45 s lease. What bounds the fleet so that k3s keeps its file pages is the
+operator's decision ([#11411](https://github.com/DanielH2018/server/issues/11411)).
+
+To check the supervisor's timings after the next restart window, read the unit's environment:
+
+```bash
+systemctl show -p Environment k3s.service
 ```
 
 ## The fleet's CPU weight

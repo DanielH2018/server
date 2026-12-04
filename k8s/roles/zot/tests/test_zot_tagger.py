@@ -156,7 +156,6 @@ def run(kube, zot, new_per_run=10):
         ),
         ("alpine", ("dockerhub/library/alpine", "latest", None)),
         ("quay.io/metallb/speaker:v0.16.2", None),
-        ("localhost:5000/registry-selftest:x", None),
         (digest(3), None),
     ],
 )
@@ -264,3 +263,8 @@ def test_refs_past_an_upstreams_cap_wait_and_their_repository_is_not_swept(capsy
     assert zot.tags("dockerhub/library/x") == sorted([keep(90), keep(93)])
     assert zot.tags("ghcr/a/b") == [keep(94)]
     assert "2 deferred to a later run" in capsys.readouterr().out
+
+
+def test_the_tagger_sends_the_writers_credential_as_basic_auth():
+    header = zot_tagger.basic_auth({"ZOT_USER": "w", "ZOT_PASSWORD": "p:q"})
+    assert header == {"Authorization": "Basic dzpwOnE="}
