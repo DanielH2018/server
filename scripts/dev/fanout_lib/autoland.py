@@ -120,6 +120,7 @@ for p in sorted(d.glob("*.json")):
         "ci_gate": r.get("ci_gate"),
         "remaining": len(r.get("remaining") or []),
         "head": r.get("head"),
+        "operator_ask": r.get("operator_ask") or "",
     }})
 print(json.dumps(out))
 """
@@ -231,7 +232,9 @@ def problems(
     if head != reviewed:
         return f"the head moved since the review ({reviewed[:8]} -> {head[:8]})"
     # Before the CI gate: a PR this rule holds stays a draft with no CI gate (`person_lands`).
-    held = own_surface.pr_problems(pr, str(rec.get("batch")), pyproject_ok)
+    held = own_surface.pr_problems(
+        pr, str(rec.get("batch")), pyproject_ok, str(rec.get("operator_ask") or "")
+    )
     if held:
         return held
     if not str(rec.get("ci_gate") or "").startswith("passed"):

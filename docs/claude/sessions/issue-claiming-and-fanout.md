@@ -1070,6 +1070,23 @@ sub-coordinator through one path for both hosts. The server lander
 (`scripts/dev/fanout_lib/autoland.py`) keeps two cases: a `--no-review` batch, which stops
 at its PR, and a review batch whose PR the rule holds.
 
+A PR that waits on an operator ruling is landed by no path, on either host.
+`scripts/dev/fanout_lib/operator_hold.py:hold` is the one check: `land_draft` asks it before
+every landing, and `own_surface.pr_problems` asks it for `server_lands` and the server lander.
+It holds a PR in four cases:
+
+- The reviewer set `operator_ruling` in its structured output. The record keeps it as
+  `operator_ask`, and a `place resume` landing reads it back from the newest record.
+- The PR body has an unchecked box under a heading that names an operator or before-merge step.
+- The PR body has a line from `operator_hold.py:HOLD_WORDING`, such as "Do not land this PR
+  until the operator rules again".
+- The PR body could not be read.
+
+On daniel-box the batch ends `needs input: operator ruling asked, so the pipeline did not
+land the PR: <reason>`, and `land_hold` in its record names the reason. On daniel-server the
+PR stays a draft, and `place status` reads `needs-input: the server lander will not land #N`
+with that reason. The sub-coordinator puts either one under `asks:`, not under failures.
+
 | Server batch outcome | Who acts |
 |---|---|
 | A review batch whose PR passes the rule | The batch, through its own `land.sh`. A park reaches the sub-coordinator as it does for a daniel-box batch. |

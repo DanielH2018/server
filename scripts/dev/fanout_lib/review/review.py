@@ -23,7 +23,9 @@ THE PHASES, each one `claude -p` in the batch's worktree:
    waits for its CI run. A PR the server lander's rule holds for a person stays a draft, and
    that person's `land.sh` marks it ready at its turn.
 5. land — on the deploy host, the pipeline lands the PR as the draft it is
-   (`review_ci.land_draft`, which runs `land.sh` through `review_land`). The landing marks it
+   (`review_ci.land_draft`, which runs `land.sh` through `review_land`). A PR that waits on
+   an operator ruling (`operator_hold.hold`) is not landed, and the batch ends
+   `needs input: operator ruling asked`. The landing marks it
    ready or tests it in a landing batch, so its first CI run is the one it merges on. A landing
    that ends `pr-ci-red` resumes the implementer once, as the `ci-fix` phase, and the PR is
    landed again. A landing that ends `merge-conflict` resumes it once as the `conflict`
@@ -110,7 +112,7 @@ from dev.fanout_lib.review.review_record import (
     held_for_findings,
     is_held,
     issues_section,
-    reviewed_head,
+    last_review,
 )
 
 
@@ -174,7 +176,7 @@ class Pipeline(BatchRun):
         review = self._claude(
             "review", self._reviewer(), review_prompt(issues, base, head, passing)
         )
-        found, error = findings_of(review)
+        found, error = findings_of(review, self.record)
         self.record.review_error = error
         self.record.findings = found or []
         self.record.actionable = actionable(self.record.findings)
@@ -240,7 +242,8 @@ class Pipeline(BatchRun):
         included, runs `conflict_resume.resolve`. Nothing runs before it: the implementer's
         session is the one the first run left in `.fanout/implement.json`, and the reviewed
         head is the one the batch's newest record names, or the worktree's head when it
-        names none.
+        names none. That record's `operator_ask` carries over, so the landing still holds
+        for it.
 
         Args:
             pr: the batch's PR URL.
@@ -261,9 +264,9 @@ class Pipeline(BatchRun):
         self.session = (
             str(first.get("session_id") or "") if isinstance(first, dict) else ""
         )
-        record.head = reviewed_head(self.state_dir, self.batch) or self._git(
-            "rev-parse", "HEAD"
-        )
+        reviewed = last_review(self.state_dir, self.batch)
+        record.head = reviewed.head or self._git("rev-parse", "HEAD")
+        record.operator_ask = reviewed.operator_ask
         self.range_base = self._git("merge-base", record.head, self.target.base)
         verdict = last_verdict(line)[0]
         if verdict == PR_CI_RED:
