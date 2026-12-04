@@ -11,11 +11,13 @@ HELP text:
 Four transports carry the series, and each stays:
 
 1. `Exposition` below, an HTTP `/metrics` listener for a pod that runs periodic jobs. The
-   crowdsec-jobs sidecar (`k8s/roles/crowdsec/files/crowdsec_jobs.py`) and autofix-bridge
+   listener is `MetricsEndpoint.serve`, which every exporter in a pod that mounts this file
+   serves its body through. The crowdsec-jobs sidecar
+   (`k8s/roles/crowdsec/files/crowdsec_jobs.py`) and autofix-bridge
    (`k8s/roles/autofix-bridge/files/autofix.py`) serve it, and each pod mounts this file at
    `lib/check_exporter.py`.
 2. monitor-bridge's `k8s/roles/monitor-bridge/files/verdict_export.py`, which serves one row per
-   check-table entry on `deploy_pipeline.Exposition`'s listener and imports the series from here.
+   check-table entry on its own `MetricsEndpoint` listener and imports the series from here.
 3. Annotations on a ConfigMap, which kube-state-metrics exports as `kube_configmap_annotations`.
    pi-peer-backup's `pull-pi-peers.sh` writes `homelab/check-verdict` that way, and the `pods`
    rule group reads the label rather than these series.
@@ -36,6 +38,7 @@ Typical usage example:
 
 import threading
 import time
+from abc import ABC, abstractmethod
 from collections.abc import Mapping
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -56,7 +59,46 @@ DEADLINE = (
 )
 
 
-class Exposition:
+class MetricsEndpoint(ABC):
+    """A `/metrics` listener that serves whatever `body()` returns at the time of each scrape."""
+
+    @abstractmethod
+    def body(self) -> bytes:
+        """The text a scrape receives."""
+
+    def serve(self, port: int) -> ThreadingHTTPServer:
+        """Serve `GET /metrics` on `port`, on all addresses, from a daemon thread.
+
+        Returns:
+          The server, already serving. A pod never stops it; a test calls `shutdown()`.
+
+        Raises:
+          OSError: the port could not be bound.
+        """
+        endpoint = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self) -> None:
+                if self.path.split("?", 1)[0] != "/metrics":
+                    self.send_error(404)
+                    return
+                body = endpoint.body()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain; version=0.0.4")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, format: str, *args: object) -> None:
+                # A scrape a minute would put a line a minute into the container log.
+                pass
+
+        server = ThreadingHTTPServer(("0.0.0.0", port), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        return server
+
+
+class Exposition(MetricsEndpoint):
     """The scrape body for periodic jobs' verdicts. A run replaces its job's row in place.
 
     Before a job's first run its timestamp is the exporter's start and it has no success
@@ -100,31 +142,3 @@ class Exposition:
                 for tag, value in sorted(values.items())
             ]
         return ("\n".join(lines) + "\n").encode()
-
-    def serve(self, port: int) -> ThreadingHTTPServer:
-        """Serve `GET /metrics` on `port`, on all addresses, from a daemon thread.
-
-        Raises:
-          OSError: the port could not be bound.
-        """
-        exposition = self
-
-        class Handler(BaseHTTPRequestHandler):
-            def do_GET(self) -> None:
-                if self.path.split("?", 1)[0] != "/metrics":
-                    self.send_error(404)
-                    return
-                body = exposition.body()
-                self.send_response(200)
-                self.send_header("Content-Type", "text/plain; version=0.0.4")
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
-
-            def log_message(self, format: str, *args: object) -> None:
-                # A scrape a minute would put a line a minute into the container log.
-                pass
-
-        server = ThreadingHTTPServer(("0.0.0.0", port), Handler)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        return server
