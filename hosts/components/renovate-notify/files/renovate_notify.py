@@ -30,7 +30,14 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import renovate_identity
 from builder_ci_grade import read_check_pages
 from ci_verdict import checks_verdict, parse_check_runs, parse_rollup
-from github_rest import github_get, github_token
+from github_rest import (
+    JsonObject,
+    JsonValue,
+    as_object,
+    as_object_list,
+    github_get,
+    github_token,
+)
 from host_lib import atomic_write, discord_post, log, parse_env_file
 from notify_logic import (
     AUTOCLOSED_LOOKBACK_DAYS,
@@ -87,8 +94,7 @@ def cfg() -> dict[str, str]:
     return parse_env_file(CONFIG)
 
 
-# TODO: https://github.com/DanielH2018/server/issues/10962 - return JsonValue once callers narrow.
-def get(path: str):  # noqa: ANN201
+def get(path: str) -> JsonValue:
     """GET one REST path with the token `main` looked up once; see github_rest.github_get."""
     return github_get(path, _token, user_agent=USER_AGENT)
 
@@ -104,7 +110,7 @@ def build_pr(repo: str, pr: dict) -> PR:
         The PR dataclass, with `dead_paths` populated only when the PR is conflicting.
     """
     n = pr["number"]
-    detail = get("repos/%s/pulls/%d" % (repo, n))
+    detail = as_object(get("repos/%s/pulls/%d" % (repo, n)), "pull #%d" % n)
     # mergeable_state "dirty" = conflicting; mergeable False likewise. null = unknown -> not conflicting.
     conflicting = (
         detail.get("mergeable_state") == "dirty" or detail.get("mergeable") is False
@@ -150,7 +156,9 @@ def dead_paths(repo: str, n: int, pr: dict) -> tuple[str, ...]:
     """
     base = ((pr.get("base") or {}).get("ref")) or "master"
     try:
-        files = get("repos/%s/pulls/%d/files?per_page=100" % (repo, n))
+        files = as_object_list(
+            get("repos/%s/pulls/%d/files?per_page=100" % (repo, n)), "files of #%d" % n
+        )
     except Exception as exc:
         log("dead_paths: could not list files for #%d: %s" % (n, exc))
         return ()
@@ -158,8 +166,8 @@ def dead_paths(repo: str, n: int, pr: dict) -> tuple[str, ...]:
         return ()
     gone = []
     for f in files:
-        path = f.get("filename", "")
-        if not path:
+        path = f.get("filename")
+        if not isinstance(path, str) or not path:
             continue
         try:
             get("repos/%s/contents/%s?ref=%s" % (repo, path, base))
@@ -171,7 +179,7 @@ def dead_paths(repo: str, n: int, pr: dict) -> tuple[str, ...]:
     return tuple(gone)
 
 
-def autoclosed_candidates(repo: str, now: datetime) -> list[dict]:
+def autoclosed_candidates(repo: str, now: datetime) -> list[JsonObject]:
     """Full pull payloads for Renovate PRs autoclosed inside the lookback window.
 
     One search query bounded by close date, then one detail call per hit for `head.ref`, which
@@ -185,10 +193,12 @@ def autoclosed_candidates(repo: str, now: datetime) -> list[dict]:
         "repo:%s is:pr is:closed is:unmerged author:%s in:title autoclosed "
         "closed:>=%s" % (repo, renovate_identity.GH_AUTHOR, since)
     )
-    hits = get("search/issues?q=%s&per_page=100" % urllib.parse.quote(query))
+    hits = as_object(
+        get("search/issues?q=%s&per_page=100" % urllib.parse.quote(query)), "search"
+    )
     return [
-        get("repos/%s/pulls/%d" % (repo, hit["number"]))
-        for hit in hits.get("items", [])
+        as_object(get("repos/%s/pulls/%d" % (repo, hit["number"])), "autoclosed pull")
+        for hit in as_object_list(hits.get("items", []), "search.items")
     ]
 
 
@@ -265,22 +275,25 @@ def write_pending_seen(path: str, seen: dict[str, float]) -> None:
     atomic_write(path, json.dumps(seen, sort_keys=True))
 
 
-def get_open(repo: str, kind: str) -> list[dict]:
+def get_open(repo: str, kind: str) -> list[JsonObject]:
     """Return every open item of `kind` ("pulls" or "issues"), paging newest first.
 
     One page misses the oldest items once more than 100 are open, and the oldest are the
     stuck PRs. Stops at a short page or MAX_OPEN_PAGES.
     """
-    items: list[dict] = []
+    items: list[JsonObject] = []
     for page in range(1, MAX_OPEN_PAGES + 1):
-        batch = get("repos/%s/%s?state=open&per_page=100&page=%d" % (repo, kind, page))
+        batch = as_object_list(
+            get("repos/%s/%s?state=open&per_page=100&page=%d" % (repo, kind, page)),
+            "open %s page %d" % (kind, page),
+        )
         items += batch
         if len(batch) < 100:
             break
     return items
 
 
-def renovate_issues(repo: str) -> list[dict]:
+def renovate_issues(repo: str) -> list[JsonObject]:
     """Renovate's open issues and PRs, oldest first, in one request: the dashboard's source.
 
     Not a walk of every open issue: the dashboard is the oldest open item, so it sits on the
@@ -288,9 +301,12 @@ def renovate_issues(repo: str) -> list[dict]:
     Renovate's own open PRs share the creator filter, and oldest-first puts the dashboard at
     the top of the one page.
     """
-    return get(
-        "repos/%s/issues?state=open&creator=%s&sort=created&direction=asc&per_page=100"
-        % (repo, urllib.parse.quote(renovate_identity.BOT_LOGIN))
+    return as_object_list(
+        get(
+            "repos/%s/issues?state=open&creator=%s&sort=created&direction=asc&per_page=100"
+            % (repo, urllib.parse.quote(renovate_identity.BOT_LOGIN))
+        ),
+        "renovate issues",
     )
 
 

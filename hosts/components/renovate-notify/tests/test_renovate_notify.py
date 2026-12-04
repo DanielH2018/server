@@ -4,6 +4,7 @@ import urllib.request
 from pathlib import Path
 
 import notify_logic
+import pytest
 import renovate_notify as rn
 import builder_ci_grade
 from ci_verdict import CIVerdict
@@ -82,6 +83,21 @@ def test_every_page_of_open_pulls_is_read(monkeypatch):
 
     monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
     assert len(rn.get_open("o/r", "pulls")) == 101
+
+
+def test_an_open_pulls_page_that_is_not_an_array_raises_naming_the_page(monkeypatch):
+    monkeypatch.setattr(
+        urllib.request, "urlopen", lambda req, timeout=None: _FakeJson({"message": "x"})
+    )
+    with pytest.raises(ValueError, match="open pulls page 1"):
+        rn.get_open("o/r", "pulls")
+
+
+def test_a_files_listing_that_is_not_an_array_reads_as_no_dead_paths(monkeypatch):
+    monkeypatch.setattr(
+        urllib.request, "urlopen", lambda req, timeout=None: _FakeJson({"message": "x"})
+    )
+    assert rn.dead_paths("o/r", 7, {"base": {"ref": "master"}}) == ()
 
 
 def test_discord_returns_true_on_2xx(monkeypatch):
