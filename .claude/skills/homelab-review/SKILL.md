@@ -66,9 +66,10 @@ order:
 2. **The newest two dated `review-*-state` ledgers the store actually holds** — for recency only:
    what shipped since the standing list was last distilled, and this week's refutations with their
    evidence. Same-day runs carry a letter suffix (`review-<date>-state` *and* `review-<date>b-state`); the
-   later is not a superset. List them rather than recalling a slug — the names change every run:
+   later is not a superset. List them rather than recalling a slug — the names change every run.
+   The listing drops `/ha-review`'s `review-<date>-ha-state` ledgers, which cover another scope:
    ```bash
-   ls -1 "$HOME"/.claude/projects/-*-server/memory/review-*-state.md 2>/dev/null | sort | tail -2
+   ls -1 "$HOME"/.claude/projects/-*-server/memory/review-*-state.md 2>/dev/null | grep -v -- '-ha-state' | sort | tail -2
    ```
    **Zero ledgers is a valid state, not a missing file.** Step 7 deletes a ledger once its durable
    rows are folded into the standing list, so an empty match means nothing has shipped since the

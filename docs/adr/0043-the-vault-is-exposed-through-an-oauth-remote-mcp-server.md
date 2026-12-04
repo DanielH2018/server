@@ -18,6 +18,13 @@ deferred, not rejected. On 2026-12-04 the operator ruled to add writes in two st
 read-only server below with append-only writes. The `livesync-data` claim is on the weekly B2 tier
 ([#10532](https://github.com/DanielH2018/server/issues/10532)).
 
+Amended on 2026-12-04. The operator ruled on 2026-12-02 to drop the network limit on consent
+approvals that [#10722](https://github.com/DanielH2018/server/issues/10722) proposed, so the
+*Consequences* bullet on the consent click no longer promises that follow-up. The decision is
+unchanged. Authelia sees every approval, including the operator's own and WireGuard peers', as the
+home's public address, so a network rule would deny every consent. The consent click and the
+[#10721](https://github.com/DanielH2018/server/issues/10721) `sub` pin remain the guards.
+
 The plan this record replaces is
 [archived](../archive/obsidian-vault-connector-plan.md). The role's traps are in
 `k8s/roles/vault-mcp/CLAUDE.md`.

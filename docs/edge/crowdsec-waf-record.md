@@ -5,6 +5,9 @@ every touch of the WAF. The role doc keeps the rules; this page keeps the incide
 written after, the measurements behind the numbers, how the traefik and authelia sidecar agents are
 seeded, and what the removed Metabase dashboard showed.
 
+This page is the one home for CrowdSec provenance: its issue tags and dates stay here so that the
+role doc and the other edge docs can drop theirs.
+
 ## The parser whitelist the remote allowlist supersedes
 
 `crowdsec-trusted-remote-whitelist.yaml` is a parser whitelist of pinned /32s, written before
