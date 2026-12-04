@@ -110,6 +110,7 @@ from deploy_tools.land_lib.core.queue_state import (
     Asks,
     Drop,
     Fact,
+    FailedStart,
     Grant,
     Keep,
     Kind,
@@ -342,7 +343,6 @@ def _start(ln: Landing, head: str, tip: next_grant.Tip) -> Run | None:
             return None
         on_tree = hub.tree_of(ln, tip.sha)
         run = _open(ln, head, tip.sha, choose(ln, head, tip.prs), tip.prs)
-        ln.next_conflicts_on = None if run else (tip.sha, head)
         if run:
             run.on, run.on_tree = tip.sha, on_tree
     except Exception as exc:
@@ -380,10 +380,10 @@ def _withheld(grants: list[Grant], queue: QueueState) -> str:
                 f"{queue_machine.RUN_PEAK_JOBS} would pass the cap of "
                 f"{queue_machine.JOB_CAP}"
             )
-        case [Withheld(rule=NextRule.CONFLICTS)]:
+        case [Withheld(rule=NextRule.START_FAILED)]:
             return (
-                f"its head does not merge onto {queue.tip[:8]}, and it asks again once the "
-                "landing that holds the turn tests another commit or its head changes"
+                f"its run did not start on {queue.tip[:8]} in {queue_machine.START_TRIES} "
+                "tries; it waits for another commit from the turn's holder or a new head"
             )
     return ""
 
@@ -399,9 +399,9 @@ def start_ahead(
     `ln.ahead_run` for `_kept`. While the landing holds the grant with a run, each call
     reads the holder's tip again. When `schedule` drops the run, this cancels it, gives the
     grant up (`_drop_ahead`) and asks for the grant again in the same call. A grant under
-    which no run starts is given up in the same call. When the draft's head did not merge
-    onto the holder's commit, `schedule` withholds the next grant until that commit or the
-    head changes (`ln.next_conflicts_on`); any other failure asks again on the next poll.
+    which no run starts is given up in the same call, and the failure is counted
+    (`ln.next_failed_start`). `schedule` withholds the grant once starts on one holder
+    commit and draft head have failed `queue_machine.START_TRIES` times in a row.
 
     Args:
         me: This landing's place, with its draft's head and its ticket.
@@ -413,7 +413,7 @@ def start_ahead(
     """
     run_on = ln.ahead_run.on if ln.ahead_run else ""
     queue = QueueState(
-        me, Asks.NEXT, others, run_on=run_on, conflicts_on=ln.next_conflicts_on
+        me, Asks.NEXT, others, run_on=run_on, failed_start=ln.next_failed_start
     )
     tip = None
     try:
@@ -449,9 +449,9 @@ def start_ahead(
     if ln.ahead_run:
         return release, ""
     release()
-    if ln.next_conflicts_on == (tip.sha, me.head):
-        return None, _withheld([Withheld(NextRule.CONFLICTS)], queue)
-    return None, "its run did not start, and it asks again on the next poll"
+    ln.next_failed_start = FailedStart.after(ln.next_failed_start, tip.sha, me.head)
+    held = queue_machine.schedule(replace(queue, failed_start=ln.next_failed_start))
+    return None, _withheld(held, queue) or "its run did not start; it asks again"
 
 
 def _drop_ahead(ln: Landing, tip: next_grant.Tip) -> None:

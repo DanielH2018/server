@@ -151,33 +151,39 @@ def test_a_draft_starts_no_run_while_another_landing_holds_the_next_grant(batch_
     assert hub.stacked == {} and ln.ahead_run is None
 
 
+def _releases(ln) -> list:
+    """The lock names of each `next` grant `ln` gives back, in order."""
+    released = []
+    ln.tools = replace(
+        ln.tools, try_slot=lambda names, cap: lambda: released.append(names)
+    )
+    return released
+
+
 def test_a_grant_whose_run_does_not_start_is_given_back_in_the_same_poll(batch_of):
     # The draft's own head does not merge onto the batch ahead, so no run starts.
     ln, _, the_line, tip = _waiting(batch_of, conflicts=(head_of(OWN),))
-    released = []
-    ln.tools = replace(
-        ln.tools, try_slot=lambda names, cap: lambda: released.append(names)
-    )
+    released = _releases(ln)
     release, why = _ask(ln)
     assert release is None and ln.ahead_run is None
-    assert released == [[next_grant.LOCK_NAME]] and f"merge onto {tip[:8]}" in why
-    # The next poll on the same tip asks for no grant, and one on another tip asks again.
-    assert _ask(ln) == (None, why) and len(released) == 1
+    assert (
+        released == [[next_grant.LOCK_NAME]] and "did not start; it asks again" in why
+    )
+    # A second failed start on the same tip holds the grant back until the tip changes.
+    release, why = _ask(ln)
+    assert release is None and f"did not start on {tip[:8]}" in why
+    assert _ask(ln) == (None, why) and len(released) == 2
     the_line("publish", AHEAD[0], head_of(AHEAD[0]), AHEAD[0])
-    assert _ask(ln)[0] is None and len(released) == 2
+    assert _ask(ln)[0] is None and len(released) == 3
 
 
-def test_a_grant_whose_start_crashed_is_asked_for_again_on_the_next_poll(batch_of):
-    ln, *_ = _waiting(batch_of, crash="POST git/refs")
-    released = []
-    ln.tools = replace(
-        ln.tools, try_slot=lambda names, cap: lambda: released.append(names)
-    )
-    assert _ask(ln) == (
-        None,
-        "its run did not start, and it asks again on the next poll",
-    )
-    assert _ask(ln)[0] is None and len(released) == 2
+def test_a_start_that_crashed_once_starts_its_run_on_the_next_poll(batch_of):
+    ln, hub, *_ = _waiting(batch_of, crash="POST git/refs")
+    released = _releases(ln)
+    assert _ask(ln)[0] is None and len(released) == 1
+    hub._crash = ""
+    release, why = _ask(ln)
+    assert release is not None and ln.ahead_run is not None and why == ""
 
 
 def _merging(hub, ln, *merged: str):

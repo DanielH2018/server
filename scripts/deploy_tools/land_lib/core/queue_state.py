@@ -113,8 +113,9 @@ class NextRule(Enum):
     LANDS_ALONE = "lands-alone"
     # The jobs in flight leave no room under the cap for one more run's peak.
     JOB_CAP = "job-cap"
-    # The draft's head did not merge onto the commit the holder still publishes.
-    CONFLICTS = "conflicts"
+    # The draft's run did not start, `queue_machine.START_TRIES` times in a row, on the
+    # commit the holder still publishes and the draft's head.
+    START_FAILED = "start-failed"
 
 
 @dataclass(frozen=True)
@@ -134,6 +135,27 @@ class Place:
     head: str = ""
     ticket: int = 0
     kind: Kind | None = None
+
+
+@dataclass(frozen=True)
+class FailedStart:
+    """A run that did not start under the `next` grant, and how often in a row it failed.
+
+    Attributes:
+        tip: The commit the holder published, which the run was to stack on.
+        head: The draft's head.
+        tries: The starts in a row that failed on this `tip` and `head`.
+    """
+
+    tip: str
+    head: str
+    tries: int
+
+    @staticmethod
+    def after(last: "FailedStart | None", tip: str, head: str) -> "FailedStart":
+        """The failure that follows `last`: one more try on its tip and head, else the first."""
+        again = last is not None and (last.tip, last.head) == (tip, head)
+        return FailedStart(tip, head, last.tries + 1 if last and again else 1)
 
 
 @dataclass(frozen=True)
@@ -165,8 +187,8 @@ class QueueState:
             `next` grant, or "" for a landing that started no such run.
         run_on: For `Asks.NEXT`, the commit that the run `me` started under the `next` grant
             was stacked on, or "" while it holds no such run.
-        conflicts_on: For `Asks.NEXT`, the holder's commit and `me`'s head with which `me`
-            was last granted and found its head does not merge onto that commit, or None.
+        failed_start: For `Asks.NEXT`, the run `me` last failed to start under the grant,
+            or None.
         master: The tree of master's tip.
     """
 
@@ -187,7 +209,7 @@ class QueueState:
     holds_next: bool = False
     stacked_on: str = ""
     run_on: str = ""
-    conflicts_on: tuple[str, str] | None = None
+    failed_start: FailedStart | None = None
     master: str | None = None
 
 

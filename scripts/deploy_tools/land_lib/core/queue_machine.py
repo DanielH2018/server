@@ -85,6 +85,10 @@ RUN_PEAK_JOBS = 15
 # a build started 100 to 130 s into the runs measured.
 RUN_FANOUT_S = 150
 
+# The starts in a row under the `next` grant that may fail on one holder commit and draft
+# head: a second try outlasts a transient GitHub error, and a lasting failure stops there.
+START_TRIES = 2
+
 # The kinds of PR that change a k8s role, which a hold and the no-promotion window bar.
 _RENDERS = (Kind.K8S, Kind.SERIAL)
 # The kinds no batch holds. A serial PR lands alone (`invariants.serial_lands_alone`).
@@ -162,9 +166,9 @@ def _next(queue: QueueState) -> list[Grant]:
     gives the turn up after its merges, when master may hold the tree the run tests.
 
     A waiting draft that is not granted gets the `Withheld` of the rule that refuses it. A
-    draft whose head did not merge onto the holder's commit under the grant is withheld
-    until the holder publishes another commit or the head changes, so it does not stack
-    again on every poll.
+    draft whose run failed to start `START_TRIES` times in a row on the holder's commit is
+    withheld until the holder publishes another commit or the head changes, so a failure
+    that lasts does not repeat its GitHub writes on every poll.
     """
     me = queue.me
     if not me.head:
@@ -182,8 +186,10 @@ def _next(queue: QueueState) -> list[Grant]:
     older = min((p for p in others if _order(p) < _order(me)), key=_order, default=None)
     if older:
         return [Withheld(NextRule.OLDER_TICKET, older)]
-    if queue.conflicts_on == (queue.tip, me.head):
-        return [Withheld(NextRule.CONFLICTS)]
+    failed = queue.failed_start
+    if failed and (failed.tip, failed.head) == (queue.tip, me.head):
+        if failed.tries >= START_TRIES:
+            return [Withheld(NextRule.START_FAILED)]
     if me.kind is None:
         return [ReadKind(me)]
     if me.kind in _ALONE:
