@@ -13,7 +13,9 @@ decides with `place.placement`, the two calls `launch` makes, over `--batches` p
 names. So `room` here and `launch`'s exit 3 cannot disagree on memory headroom, the live-batch
 cap, the ssh budget or the signing gate. It reads `launch_gates.over_landing_queue` first, the
 one gate a drained landing queue clears, and a deep queue reads `full` before any ssh or
-`gh api` call. The gates that read issue bodies (labels, solo-only, shared files, a live
+`gh api` call. A landing count that cannot be read also reads `full`, with the read error as
+the detail: launch goes ahead without the gate then, but an unreadable count is no proof
+that the queue drained, and a wait that ended `room` on it sent launches to a refusal. The gates that read issue bodies (labels, solo-only, shared files, a live
 claim) are not read: no wait clears them.
 
 A launch holds `fanout_lib.launch_lock` while it places. A read taken then would count the
@@ -115,7 +117,7 @@ def read(
         return Reading(State.FULL, f"launch lock held by {launching}")
     err = io.StringIO()
     with contextlib.redirect_stderr(err):
-        deep = over_landing_queue(tools)
+        deep = over_landing_queue(tools, hold_unreadable=True)
     if deep:
         return Reading(State.FULL, " | ".join(_messages(err.getvalue(), "error")))
     queue_warnings = _messages(err.getvalue(), "warning")
