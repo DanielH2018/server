@@ -41,10 +41,10 @@ _COMPARE_PATHS = "[.files[]? | .filename, (.previous_filename // empty)]"
 def batch_tested(ln: Landing, head: str) -> bool:
     """Whether a landing batch tested the merge of `head` onto the master of this moment.
 
-    `batch.py` records the head it stacked in `ln.tested_head` and the master commit it
-    stacked that head on in `ln.tested_on`. While `head` is that head and master is that
-    commit, the squash merge makes the tree the batch's run tested, so no rule here has
-    anything to judge. Once either has moved, or master cannot be read, the batch's run
+    `batch_stack._test` records the head it stacked in `ln.tested_head` and the master
+    commit it stacked that head on in `ln.tested_on`. While `head` is that head and master
+    is that commit, the squash merge makes the tree the batch's run tested, so no rule here
+    has anything to judge. Once either has moved, or master cannot be read, the batch's run
     stands for nothing: `ln.tested_on` is cleared, and the rules below judge the head as
     they judge any other.
     """
@@ -196,7 +196,8 @@ def update_branch(ln: Landing, head: str, moved: list[str]) -> None:
     shown = _shown(moved)
     say(
         f"{BRANCH} changed {len(moved)} path(s) since PR #{ln.opts.pr}'s base ({shown}); "
-        f"updating its branch so CI tests it against {BRANCH} before the merge"
+        f"updating its branch so CI tests it against {BRANCH} before the merge",
+        at=ln.tools.now(),
     )
     try:
         ln.tools.gh(
@@ -393,5 +394,5 @@ def rejoin_in_turn(ln: Landing, head: str, conflicting: bool) -> bool:
     if not (ln.give_back_turn and rejoin_line(ln, head, conflicting)):
         return False
     ln.give_back_turn()
-    say("gave the landing turn back to wait in the line as a draft")
+    say("gave the landing turn back to wait in the line as a draft", at=ln.tools.now())
     return True

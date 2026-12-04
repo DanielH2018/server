@@ -2,7 +2,7 @@
 
 `schedule` is one pure function over what a landing has read of the queue
 (`queue_state.QueueState`). `turn._wait` asks it before each try of the lock,
-`batch._members` asks it for the drafts to stack, `slots._ask` asks it whether a PR may
+`batch_members.choose` asks it for the drafts to stack, `slots._ask` asks it whether a PR may
 merge, and `batch_ahead.start_ahead` asks it for the `next` grant. It asks for each fact it needs with a `Read` or a `ReadKind`, in the order the rules
 need them, so a landing reads nothing a rule did not ask for. The landing fails each read
 open (`live_limit.fail_open`): a read that fails bars nothing.
@@ -28,7 +28,8 @@ Inside the window no landing reaches its verdict, so no bar clears there.
 
 The `next` grant lets one waiting draft start its batch's CI run before the turn frees,
 stacked on the tip the turn's holder tests. It goes to the oldest ticket outside the
-holder's batch, and only while the run fits under GitHub's cap on concurrent jobs. The
+holder's batch, passing over a draft whose head does not merge onto that tip, and only while
+the run fits under GitHub's cap on concurrent jobs. The
 landing that holds it merges nothing. While it waits, it drops that run once the holder
 publishes another commit (`Drop`), because master never holds the tree of a red batch.
 Once it holds the turn, it keeps that run only while master's tip holds the tree the run
@@ -157,7 +158,11 @@ def _next(queue: QueueState) -> list[Grant]:
     The draft's run would test a tree that holds the holder's batch, so the grant needs a
     tip the holder published. A place with an older ticket takes the turn first, and its
     merge would move master off that tip, so only the oldest ticket outside the holder's
-    batch is granted. A serial PR lands alone, with a run on the master of its own turn.
+    batch is granted. A place whose head does not merge onto that tip is passed over: its
+    turn most likely ends `merge-conflict` and merges nothing, so a younger draft's run on
+    the tip can still be kept. It keeps its ticket, and with it the turn's order. Every
+    other older place, a serial or unread one or one whose start failed, withholds the
+    grant. A serial PR lands alone, with a run on the master of its own turn.
     The cheapest read comes first: the tip, then the PR's files, then the jobs in flight.
 
     A landing that holds the grant with a run gets a `Drop` once the holder publishes that
@@ -168,7 +173,8 @@ def _next(queue: QueueState) -> list[Grant]:
     A waiting draft that is not granted gets the `Withheld` of the rule that refuses it. A
     draft whose run failed to start `START_TRIES` times in a row on the holder's commit is
     withheld until the holder publishes another commit or the head changes, so a failure
-    that lasts does not repeat its GitHub writes on every poll.
+    that lasts does not repeat its GitHub writes on every poll. A draft whose head did not
+    merge onto the holder's commit is withheld on its first failure, until either changes.
     """
     me = queue.me
     if not me.head:
@@ -182,12 +188,20 @@ def _next(queue: QueueState) -> list[Grant]:
         return [Withheld(NextRule.NO_TIP)]
     if me.pr in queue.ahead:
         return [Withheld(NextRule.IN_BATCH)]
-    others = (p for p in queue.places or () if p.pr not in queue.ahead)
+    # DECIDED: 2026-12-04, the operator ruled that a younger draft takes the grant past an
+    # older one whose head conflicts with the holder's batch, and in no other case.
+    others = (
+        p
+        for p in queue.places or ()
+        if p.pr not in queue.ahead and p.conflicts_on != queue.tip
+    )
     older = min((p for p in others if _order(p) < _order(me)), key=_order, default=None)
     if older:
         return [Withheld(NextRule.OLDER_TICKET, older)]
     failed = queue.failed_start
     if failed and (failed.tip, failed.head) == (queue.tip, me.head):
+        if failed.conflict_tree:
+            return [Withheld(NextRule.CONFLICTS)]
         if failed.tries >= START_TRIES:
             return [Withheld(NextRule.START_FAILED)]
     if me.kind is None:
