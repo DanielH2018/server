@@ -70,7 +70,7 @@ def excluded_uncollected(text: str) -> list[str]:
 
 
 def test_no_uncollected_claim_is_excluded_from_the_fullness_page():
-    # fact: k8s/roles/registry/CLAUDE.md#Notable
+    # fact: k8s/roles/registry/CLAUDE.md#The GC never collects the push store, because Flux would restore `deploy/registry` mid-GC
     assert excluded_uncollected(RULES.read_text()) == []
 
 

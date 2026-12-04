@@ -53,7 +53,7 @@ def _run_task(tmp_path, task_status: int) -> subprocess.CompletedProcess[str]:
 
 
 def test_the_executors_args_reach_the_entrypoint_and_its_status_is_the_pods(tmp_path):
-    # fact: k8s/roles/airflow/CLAUDE.md#Operating it
+    # fact: k8s/roles/airflow/CLAUDE.md#Read a task's state from Airflow and its log from Loki
     result = _run_task(tmp_path, task_status=3)
 
     assert (tmp_path / "args").read_text().splitlines() == TASK_ARGS
@@ -61,7 +61,7 @@ def test_the_executors_args_reach_the_entrypoint_and_its_status_is_the_pods(tmp_
 
 
 def test_the_task_pod_outlives_alloys_file_sync_after_the_task_exits(tmp_path):
-    # fact: k8s/roles/airflow/CLAUDE.md#Operating it
+    # fact: k8s/roles/airflow/CLAUDE.md#Read a task's state from Airflow and its log from Loki
     _run_task(tmp_path, task_status=0)
 
     slept = int((tmp_path / "slept").read_text())

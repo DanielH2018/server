@@ -3,8 +3,8 @@
 `flux_soak.py` judges R through a `Reads`, which a test replaces with fixtures, and the Job
 builds the live one with `live_reads`. Every connection goes through
 `flux_job_connect.open_url`, and the API server's CA reaches `urlopen` through `SSL_CERT_FILE`,
-which the Job sets. A read raises `TransientError` for a 5xx or a dropped connection,
-which `flux_soak` retries until its wait deadline, and `SoakError` for any other failure.
+which the Job sets. A read raises `TransientError` for a 5xx, a dropped connection or
+a timeout, which `flux_soak` retries until its wait deadline, and `SoakError` for any other failure.
 
 Run: imported only, by `flux_soak.py`, which the soak Job's ConfigMap carries it beside.
 """
@@ -30,20 +30,22 @@ class SoakError(Exception):
 
 
 class TransientError(SoakError):
-    """A read failed with a 5xx or a dropped connection, so a later read may succeed."""
+    """A read failed with a 5xx, a dropped connection or a timeout, so a later read may succeed."""
 
 
 def transient(err: OSError) -> bool:
-    """Whether `err` is a 5xx answer or a refused, reset or aborted connection.
+    """Whether `err` is a 5xx answer, a refused, reset or aborted connection, or a timeout.
 
     A k3s upgrade restarts the API server under the soak, which then answers 503 or drops
-    the connection for a few seconds. A 4xx is a real refusal and stays fatal.
+    the connection for a few seconds, and a loaded API server times a read out. A server
+    that stays unreadable still fails the soak at its deadline. A 4xx is a real refusal and
+    stays fatal.
     """
     if isinstance(err, urllib.error.HTTPError):
         return err.code >= 500
     if isinstance(err, urllib.error.URLError):
-        return isinstance(err.reason, ConnectionError)
-    return isinstance(err, ConnectionError)
+        return isinstance(err.reason, ConnectionError | TimeoutError)
+    return isinstance(err, ConnectionError | TimeoutError)
 
 
 def parse_time(text: str) -> float:

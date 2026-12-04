@@ -205,6 +205,7 @@ nav:
           - "ADR-0022 The cluster decrypts its own file with its own key": adr/0022-the-cluster-decrypts-its-own-file-with-its-own-key.md
           - "ADR-0033 A game server's replica count is runtime state": adr/0033-game-server-replicas-are-runtime-state.md
           - "ADR-0043 The vault is exposed through an OAuth remote MCP server": adr/0043-the-vault-is-exposed-through-an-oauth-remote-mcp-server.md
+          - "ADR-0047 The vault connector adds notes but never changes them": adr/0047-the-vault-connector-may-add-notes-but-not-change-them.md
       - Storage and Backup:
           - "ADR-0006 Longhorn for cluster storage": adr/0006-longhorn-for-cluster-storage.md
           - "ADR-0007 Backup tiering: R2 daily, B2 weekly": adr/0007-backup-tiering-r2-daily-b2-weekly.md
@@ -276,10 +277,12 @@ nav:
           - Healthchecks.io deadman: monitoring/alerting/healthchecks-io-deadman.md
           - Uptime Robot monitors: monitoring/alerting/uptime-robot-monitors.md
           - autofix-bridge actuators: monitoring/alerting/autofix-bridge-actuators.md
+          - Alert plane rule catalogue: monitoring/alerting/alert-plane-rules.md
       - Observability:
           - observability record: monitoring/observability/observability-dashboards.md
           - monitor-bridge internals: monitoring/observability/monitor-bridge-internals.md
           - monitor-bridge check record: monitoring/observability/monitor-bridge-checks.md
+          - loki-homelab pipeline catalogue: monitoring/observability/loki-homelab-pipelines.md
   - Edge and Access:
       - WireGuard private access: edge/wireguard-private-homelab-access.md
       - Security tools: edge/security-tools.md
@@ -301,10 +304,15 @@ nav:
       - artifacts star list: services/artifacts-star-list.md
       - Airflow warehouse: services/airflow-warehouse.md
       - Registry push store collection: services/registry-push-store-gc.md
+      - karakeep image and prepull record: services/karakeep-image-and-prepull-record.md
+      - homelab-mcp deploy path: services/homelab-mcp-deploy-path.md
+      - code-server image and volume record: services/code-server-image-and-volumes.md
       - Media:
           - Jellyfin plugins: services/media/jellyfin-plugins.md
           - Jellyfin font attachment latency: services/media/jellyfin-attachment-latency.md
           - qbittorrent VPN and prefs: services/media/qbittorrent-vpn-and-prefs.md
+          - arr-notification before-state: services/media/arr-notification-before-state.md
+          - configarr Anime profile: services/media/configarr-anime-profile.md
       - Games:
           - game-stats internals: services/games/game-stats-internals.md
           - Valheim modding: services/games/valheim-modding.md

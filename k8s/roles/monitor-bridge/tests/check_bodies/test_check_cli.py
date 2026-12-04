@@ -187,7 +187,7 @@ def test_check_flag_names_one_row_without_its_gate():
     """`--check b2_storage` alone runs that row: the gate it names is not in `only`, so it
     reads as up and does not run, which is the filter the operator asked for.
     """
-    # fact: k8s/roles/monitor-bridge/CLAUDE.md#Editing & testing
+    # fact: k8s/roles/monitor-bridge/CLAUDE.md#A shared test helper goes under `tests/`, never beside `cli.py`; the smoke test is operator-only
     ran = []
     wired = _silence(ran, names=("b2_reachable", "b2_storage", "n8n"))
     assert cli.main(["--once", "--check", "b2_storage"], **wired) == 0

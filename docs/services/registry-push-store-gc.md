@@ -4,7 +4,7 @@ Use this page when the `PVCFull` alert pages on `registry-data`, the push
 store's claim. Nothing collects that store on a schedule. Its weekly GC was retired in D5,
 because the GC scaled `deploy/registry` to zero and Flux renders that Deployment's
 `replicas: 1`. Flux's drift correction would restore the pod in the middle of the collection.
-`k8s/roles/registry/CLAUDE.md`, *Notable*, has the growth rate and why the page is
+`k8s/roles/registry/CLAUDE.md`, *The GC never collects the push store, because Flux would restore `deploy/registry` mid-GC*, has the growth rate and why the page is
 the bound.
 
 This procedure collects the store without that race. The operator suspends the Kustomization
@@ -244,3 +244,20 @@ log:
 ```bash
 sudo k3s kubectl -n homelab delete job registry-gc-push-store
 ```
+
+## Measurements behind the registry role
+
+The registry role's `CLAUDE.md` states the rules. This section keeps the figures measured in
+October 2026 behind them.
+
+- **Seed size.** The verify Job's seed of one `flux_job_image` pin measured 20.38 MB compressed
+  on 2026-10-19.
+- **Push store fullness.** On 2026-10-24 the `registry-data` claim was 38% full (3.98 GB). At
+  about 1 GiB a year of pins, the `PVCFull` page arrives years before the claim fills.
+- **Push store contents.** On 2026-10-25 the store held one seed. The bytes were ten
+  repositories of images built before their roles moved to GHCR.
+- **GHCR transfer rate.** GHCR served 0.15-0.45 MB/s from 2026-10-17 to 2026-10-19, and
+  44-98 MB/s on 2026-10-24. At the slow rate, a cold blob over about 200 MB never completes
+  through distribution alone, which is why the ghcr-mirror reaches GHCR through the resume sidecar.
+- **ghcr-mirror warm.** On 2026-10-24 a cold warm fetched 354 blobs (6.2 GB) in 133s, and a
+  second pass took 49s.

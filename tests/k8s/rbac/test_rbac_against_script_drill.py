@@ -106,7 +106,7 @@ UNSCOPED_WRITES = {
 
 def test_the_admission_policy_matches_every_pv_and_pod_write_the_script_makes() -> None:
     """A PV, Volume, PVC or pod write the policy does not match reaches the API on RBAC alone."""
-    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#What the drill is and what it writes (the autonomous-role contract)
+    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#An admission policy narrows the drill's writes; a test evaluates its CEL
     policy, _ = _admission_policy()
     writes = {
         (group, resource, ADMISSION_OPERATIONS[verb])
@@ -130,7 +130,7 @@ def test_the_admission_policy_matches_every_pv_and_pod_write_the_script_makes() 
 
 def test_the_admission_policy_denies_for_the_drill_service_account_alone() -> None:
     """The policy refuses, never only audits, and only the identity rbac.yaml.j2 binds meets it."""
-    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#What the drill is and what it writes (the autonomous-role contract)
+    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#An admission policy narrows the drill's writes; a test evaluates its CEL
     policy, binding = _admission_policy()
     account = next(
         doc

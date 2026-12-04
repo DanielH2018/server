@@ -246,14 +246,12 @@
     },
     {
       "customType": "regex",
-      "description": "The dotfiles commit the CI pytest job checks out (`DOTFILES_SHA` in .github/actions/pytest-tools/action.yml, #2812), and the `claude-worktree` rev in pyproject.toml's [tool.uv.sources], which the `pytest-tools-dotfiles-pin-is-the-type-checkers-pin` census row holds to the same commit. A pin rather than `main` keeps an unrelated dotfiles commit from turning server CI red, and a person reads each bump's CI run before merging. Both matches share one depName, so one branch moves both literals. uv.lock still needs `uv lock` on that branch, and the `uv-lock-check` prek hook fails until it has run.",
+      "description": "The dotfiles commit the CI pytest job checks out (`DOTFILES_SHA` in .github/actions/pytest-tools/action.yml, #2812). A pin rather than `main` keeps an unrelated dotfiles commit from turning server CI red, and a person reads each bump's CI run before merging. The `claude-worktree` rev in pyproject.toml's [tool.uv.sources] must name the same commit (the `pytest-tools-dotfiles-pin-is-the-type-checkers-pin` census row). The built-in pep621 manager owns that rev, because it also rewrites uv.lock, so this manager does not match pyproject.toml. The `DanielH2018/dotfiles` packageRule puts both deps on one branch (#10946).",
       "managerFilePatterns": [
-        "/(^|/)\\.github/actions/pytest-tools/action\\.yml$/",
-        "/^pyproject\\.toml$/"
+        "/(^|/)\\.github/actions/pytest-tools/action\\.yml$/"
       ],
       "matchStrings": [
-        "DOTFILES_SHA:\\s*(?<currentDigest>[a-f0-9]{40})",
-        "claude-worktree = \\{ git = \"https://github\\.com/DanielH2018/dotfiles\", rev = \"(?<currentDigest>[a-f0-9]{40})\""
+        "DOTFILES_SHA:\\s*(?<currentDigest>[a-f0-9]{40})"
       ],
       "depNameTemplate": "DanielH2018/dotfiles",
       "packageNameTemplate": "https://github.com/DanielH2018/dotfiles",
@@ -565,6 +563,14 @@
         "hosts/bootstrap-host.sh"
       ],
       "groupName": "{{depName}}"
+    },
+    {
+      "description": "The DanielH2018/dotfiles pin, in one PR (#10946): the custom.regex `DOTFILES_SHA` in .github/actions/pytest-tools/action.yml and the pep621 `claude-worktree` git source in pyproject.toml, whose PR also carries uv.lock. The `pytest-tools-dotfiles-pin-is-the-type-checkers-pin` census row fails on either alone. It sits after the `.github/actions/**` rule, whose `{{depName}}` group would split them.",
+      "matchDepNames": [
+        "DanielH2018/dotfiles",
+        "claude-worktree"
+      ],
+      "groupName": "DanielH2018/dotfiles (lockstep: DOTFILES_SHA + claude-worktree rev + uv.lock)"
     },
     {
       "description": "The two kind pins of CI's `sops_manifest_type_proof` job, in one PR (#5173), because each kind release lists the node images it built. It sits after the `.github/workflows/**` rule, whose `{{depName}}` group would split them.",

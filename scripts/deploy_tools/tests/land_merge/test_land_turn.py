@@ -146,13 +146,14 @@ def test_a_draft_the_holder_of_the_turn_merged_stops_waiting_and_merges_nothing(
         polls=(MERGED,),
         start=(OPEN, MERGED),
         turn=[False],
-        line=["", line.MERGED],
+        line=["", f"{line.MERGED} 412"],
         merge_poll=7,
     )
     land_in_turn(ln)
     # No ready flip, no merge and no turn to give up: the holder did all three.
     assert call_order(calls) == ["try_turn"]
     assert line_calls(calls)[-1] == ("leave", "999")
+    assert ln.ledger.batched == 412
     out = capsys.readouterr().out
     assert "the landing that holds the turn merged PR #999 with its own" in out
     assert "merged after 7s, 7s of it waiting for the landing turn" in out
@@ -191,11 +192,12 @@ def test_a_draft_merged_by_the_holder_that_frees_the_turn_gives_it_straight_back
         polls=(MERGED,),
         start=(OPEN, MERGED),
         turn=[False, True],
-        line=["", "", line.MERGED],
+        line=["", "", f"{line.MERGED} 412"],
     )
     with turn.held(ln) as take_turn:
         assert take_turn(HEAD)[0] is False
     assert call_order(calls) == ["try_turn", "try_turn", "release_turn"]
+    assert ln.ledger.batched == 412
     out = capsys.readouterr().out
     assert "the landing that holds the turn merged PR #999 with its own" in out
     assert "took the landing turn" not in out

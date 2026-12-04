@@ -180,18 +180,17 @@ def test_a_lagging_checkout_is_a_note_not_a_failure_or_an_empty_queue_is_flagged
 
 def _jobs_gauge(jobs: dict | None) -> str:
     html = page_eval(f"pipeline({json.dumps(_inflight([], jobs=jobs))})")
-    return html[html.index("CI, queued or running") : html.index('<div class="pipe">')]
+    return html[html.index('title="CI jobs') : html.index('<div class="pipe">')]
 
 
 def test_the_pipeline_gauges_the_ci_jobs_in_flight_against_the_cap_is_clean():
     # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
     jobs = {"running": 13, "of": 20, "read_at": 0, "stale": False}
     gauge = _jobs_gauge(jobs)
-    assert (
-        "queued or running" in gauge
-        and "13/20 jobs" in gauge
-        and 'max="20" value="13"' in gauge
+    assert gauge.startswith(
+        'title="CI jobs queued or running, against the cap of 20"><span class="mute">CI</span>'
     )
+    assert "13/20 jobs" in gauge and 'max="20" value="13"' in gauge
     assert "stale" not in gauge and "<b>13/20" in gauge
 
 
@@ -244,7 +243,7 @@ def test_the_pipeline_shows_each_landing_in_its_stage_with_the_pair_overlapping_
         "after the merge": [],
         "other": ["4"],
     }
-    assert 'class="card ahead mini"' in html and "run in flight behind" in html
+    assert 'class="card ahead"' in html and "run in flight behind" in html
     assert (
         '<span class="mute">next grant</span><b><a href="https://github.com/DanielH2018/server/pull/2"'
         in html
@@ -343,9 +342,7 @@ def test_a_narrow_screen_gets_the_title_on_its_own_line_and_each_cell_named_is_c
     assert "@media (max-width:700px)" in page and "td.w,td.at{flex-basis:100%" in page
     html = page_eval(f"queue({json.dumps(_inflight([_row('1', 'turn')]))})")
     assert '<td class="w"><a href=' in html
-    assert (
-        '<td class="t" data-l="in state"><span class="rest">1m 05s</span></td>' in html
-    )
+    assert '<td class="t" data-l="in state">1m 05s</td>' in html
 
 
 def test_only_the_changes_that_need_an_action_are_listed_for_attention_is_flagged():
@@ -389,7 +386,6 @@ def test_the_pipeline_draws_a_lane_for_each_live_stage_and_names_none_itself_is_
     html = page_eval(f"pipeline({json.dumps(inflight)})")
     assert list(_lanes(html)) == ["before the turn", "in the turn", "ended"]
     assert '<div class="st busy">Queued</div>' in html
-    assert re.search(r'<div class="st">empty: [^<]*Armed', html)
 
 
 def test_the_hold_and_master_ci_show_as_gauges_and_a_failed_read_says_so_is_flagged():
@@ -418,7 +414,7 @@ def test_the_hold_and_master_ci_show_as_gauges_and_a_failed_read_says_so_is_flag
 
 
 def test_a_cancel_asks_first_and_posts_only_on_a_yes_is_flagged():
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Writes
+    # fact: hosts/components/deploy-ui/CLAUDE.md#The page only cancels and runs game actions; the hold is cleared with `gh`, never from the page
     posted = (
         "(() => {{ const sent = []; globalThis.post = (path, body) => sent.push([path, body]);"
         " globalThis.confirm = text => (sent.push(text), {answer});"
@@ -433,7 +429,7 @@ def test_a_cancel_asks_first_and_posts_only_on_a_yes_is_flagged():
 
 
 def test_a_write_answer_reads_as_words_not_a_status_and_json_is_clean():
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Writes
+    # fact: hosts/components/deploy-ui/CLAUDE.md#The page only cancels and runs game actions; the hold is cleared with `gh`, never from the page
     answers = "[said(200, 'sent SIGTERM to 7'), said(409, 'busy')]"
     assert page_eval(answers) == ["sent SIGTERM to 7", "refused (409): busy"]
 

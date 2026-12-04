@@ -128,7 +128,7 @@ def test_the_resume_sidecar_listens_before_the_mirror_starts():
     the registry health gate. A native sidecar's startupProbe holds every regular container until
     it passes, so the probe must dial the port the mirror's remote names.
     """
-    # fact: k8s/roles/registry/CLAUDE.md#Notable
+    # fact: k8s/roles/registry/CLAUDE.md#The mirror reaches ghcr.io through a native sidecar that resumes a cut blob, so the mirror starts only after its port answers
     pod = _pod(_deployments()["ghcr-mirror"])
     assert "ghcr-resume" not in {c["name"] for c in pod["containers"]}
     (resume,) = [c for c in pod["initContainers"] if c["name"] == "ghcr-resume"]

@@ -123,6 +123,8 @@ def test_every_other_request_without_a_token_gets_the_challenge(app, method, pat
         ("list_folder", {}, []),
         ("recent_notes", {}, []),
         ("backlinks", {"path": "x"}, []),
+        ("create_note", {"path": "x", "text": "y"}, {}),
+        ("append_to_note", {"path": "x", "text": "y"}, {}),
     ],
 )
 def test_a_tool_reads_the_vault_off_the_event_loop(
@@ -144,6 +146,15 @@ def test_a_tool_reads_the_vault_off_the_event_loop(
 
     asyncio.run(call_while_the_loop_ticks())
     assert seen_during_read == [True]
+
+
+def test_only_the_write_tools_are_marked_as_changing_the_vault(app):
+    server = sys.modules["vault_server"]
+    tools = asyncio.run(server.mcp.list_tools())
+    writes = {t.name for t in tools if not t.annotations.read_only_hint}
+    assert writes == {"create_note", "append_to_note"}
+    assert len(tools) == 7
+    assert not any(t.annotations.destructive_hint for t in tools if t.name in writes)
 
 
 @pytest.fixture

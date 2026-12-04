@@ -376,6 +376,7 @@ def _run(docs, directory, prowlarr: _Prowlarr) -> subprocess.CompletedProcess:
 
 def test_a_second_run_writes_nothing(bundle, tmp_path):
     """`homelab/rerun-safe` names this test: stale keys are written once, then left alone."""
+    # fact: k8s/roles/prowlarr/CLAUDE.md#Traps: stale API-key copies, a revert's indexer IDs, flaresolverr's fence and its burst-sized memory
     prowlarr = _Prowlarr(
         {"Sonarr": "stale", "Radarr": "stale", "Lidarr": KEYS["Lidarr"]}
     )

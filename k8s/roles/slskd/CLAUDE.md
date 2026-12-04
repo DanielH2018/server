@@ -42,6 +42,20 @@ into `media/music`.
   "database or disk is full", which Soularr logs as an HTTP 500. The key has no environment variable,
   so it reaches slskd in the `slskd-options` ConfigMap at `SLSKD_CONFIG`. Deleting rows does
   not shrink the SQLite file, so a database that filled the claim once keeps its size.
+- **slskd can hang mid-disconnect.** Its server connection then reads `Disconnecting` in
+  `/api/v0/server` and never reconnects. Every search returns 409, so Soularr logs a
+  `Traceback` per search and trips `WorkloadLogErrors`. The liveness probe restarts slskd after
+  5 minutes in that state (`tests/services/media/test_slskd_liveness.py`). It ignores a plain
+  logged-out state, which slskd's own reconnect backoff handles.
+- **Soularr searches for the artist and the title together** (`album_prepend_artist`). slskd
+  stops a search at 100 responses, and a title-only query for a generic title such as *BEST
+  ONE* or *Again* fills those with other albums. `search_blacklist` strips `Various Artists`
+  back out of a compilation's query, because Soulseek folders name it `VA`. Soularr also
+  searches cutoff-unmet albums (`search_source = all`), since Lidarr runs no backlog search
+  of its own. `tests/services/media/test_slskd_soularr_search.py` pins all three.
+- **Soulseek returns nothing for some artists.** Its server sends clients a list of excluded
+  search phrases, and peers drop matching results. A Beatles or Gorillaz album returns zero
+  results on every search, so only the torrent path can find it.
 - **`k8s_autodeploy: false`**, as qbittorrent's: a bump that breaks the tunnel gate fails the
   first revision and sets `DEPLOY_HOLD` for the fleet.
 

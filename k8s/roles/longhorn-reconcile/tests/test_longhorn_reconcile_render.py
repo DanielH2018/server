@@ -90,7 +90,7 @@ def test_the_cronjob_runs_hourly_and_never_overlaps_itself():
 
 
 def test_the_role_grants_nothing_on_deployments():
-    # fact: k8s/roles/longhorn-reconcile/CLAUDE.md#Traps
+    # fact: k8s/roles/longhorn-reconcile/CLAUDE.md#Don't write Deployments from this job, don't delete the role, and never change a group label by a byte
     # fact: k8s/roles/longhorn-reconcile/CLAUDE.md#longhorn-reconcile — the hourly job that holds each volume in its backup tier
     rules = [
         r for d in _docs("rbac.yaml.j2") if d["kind"] == "Role" for r in d["rules"]

@@ -62,7 +62,7 @@ def test_every_registered_tool_has_a_call(app):
 
 @pytest.mark.parametrize("tool", TOOL_CALLS)
 def test_a_tool_waits_on_its_backend_off_the_event_loop(app, monkeypatch, tool):
-    # fact: k8s/roles/homelab-mcp/CLAUDE.md#Notable
+    # fact: k8s/roles/homelab-mcp/CLAUDE.md#A tool is a plain `def`, because an `async def` tool runs on the event loop and must not block
     loop_ran = threading.Event()
     seen_during_wait = []
 

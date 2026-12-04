@@ -125,7 +125,7 @@ def test_never_shed_matches_the_untiered_roles_that_never_prune():
     cluster DNS, and Flux then cannot fetch the bundle that restores it.
     """
     # fact: k8s/roles/cluster-base/CLAUDE.md#At a glance
-    # fact: k8s/roles/longhorn/CLAUDE.md#At a glance
+    # fact: k8s/roles/longhorn/CLAUDE.md#Editing: a bump is the upgrade, a Setting edit is live, and a removed object stays until the operator deletes it
     # fact: k8s/roles/metallb/CLAUDE.md#At a glance
     entries = list(k8s_entries().values())
     assert sum(not e.get("tier") for e in entries) >= 20

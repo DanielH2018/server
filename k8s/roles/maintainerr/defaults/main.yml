@@ -13,7 +13,7 @@ k8s_autodeploy: false
 k8s_autodeploy_reason: "deletes real media — a release can change which titles a rule matches, so each bump is read before it merges"
 k8s_autodeploy_snapshot_pvcs: [maintainerr-data]
 
-# maintainerr.sqlite (rules, collections, the Sonarr, Radarr, Jellyfin and Seerr connections with
+# maintainerr.sqlite (rules, collections, the Sonarr, Radarr and Jellyfin connections with
 # their API keys), the logs, and the UI bundle start.sh restages on every boot. Nothing else
 # re-derives the rules or the collections' hold timers.
 maintainerr_k8s_claim: maintainerr-data

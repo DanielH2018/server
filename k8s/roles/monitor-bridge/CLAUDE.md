@@ -28,6 +28,53 @@ source is reached by in-cluster Service name.
 credential reaches the pod only after `cluster_vars.py write`
 (`scripts/secrets_mgmt/cluster_vars.py:write`, operator-only).
 
+## Adding a module means adding its path to `monitor_bridge_modules`, or the pod dies at import on its next roll
+
+Add the path in `defaults/main.yml`.
+Each entry renders as its own ConfigMap, and a module missing from the list kills the pod at
+import on its next roll; `tests/services/monitor_bridge/test_monitor_bridge_modules.py` catches that.
+A stdlib-only module the pod shares with `scripts/` stays there and goes in
+`monitor_bridge_script_modules`, which ships it at its path under `scripts/`: promote's names
+come from `scripts/deploy_tools/forge_state.py` that way, never from a copy here.
+
+## A shared test helper goes under `tests/`, never beside `cli.py`; the smoke test is operator-only
+
+Unit tests are `uv run pytest k8s/roles/monitor-bridge/tests`, one file per domain.
+Every `.py` in `files/` is
+production code to `tests/services/monitor_bridge/test_monitor_bridge_modules.py:_runtime_modules`. Smoke test
+one pass with
+`sudo k3s kubectl -n homelab exec deploy/monitor-bridge -- python /app/cli.py --once`
+(**operator-only**); `--check <name>` runs a gated check without its gate, which reads as up
+(`k8s/roles/monitor-bridge/tests/check_bodies/test_check_cli.py::test_check_flag_names_one_row_without_its_gate`).
+A session's `kubectl` cannot exec, so it reads the live pass's result with `probe.py monitors`.
+`probe.py monitors --checks [name]` prints each row's value, last-run age and note: a held
+streak, a skip behind a down gate, staleness, or a missing rule. A down row names each alert
+that selects it. A live row that the probe's own checkout lacks reads `not in this checkout`,
+because that checkout's rules file predates the row
+(`scripts/diagnostics/probe_lib/monitor_checks.py:report`).
+
+## The Alloy k8s pod streams have no `app` label, so a fail-open arm reads a wrong selector as health
+
+A selector written from the `-l app=`
+habit matches nothing and a fail-open arm reads that as health.
+`tests/_loki_streams.py:LOKI_STREAM_LABELS` and
+`k8s/roles/monitor-bridge/tests/check_bodies/test_check_loki.py::test_loki_selectors_use_real_stream_labels`
+pin the vocabulary.
+
+## Read a `kubectl logs --timestamps` prefix as UTC, because the runtime stamps the log lines
+
+The runtime stamps the log lines, not `bridge.common.log`
+(`k8s/roles/monitor-bridge/files/bridge/common.py:log`).
+
+## A new arm folds into an existing check; a new check needs one table row, one body and one rule
+
+**A new arm folds into an existing check by default**; prove its selector against a live source
+first. **A new check is one `check_table.py` row and one `check_*` body, plus a rule in
+observability's `bridge-exporter.yaml`** for it to page
+(`k8s/roles/monitor-bridge/files/check_table.py:CHECKS`). The rule's labels, `for:` and
+`runbook_url` follow the row's columns
+(`k8s/roles/monitor-bridge/tests/bridge_core/test_bridge_row_rules.py::test_every_rows_rule_follows_its_row`).
+
 ## Gates and hysteresis
 
 Two reachability gate rows run first each cycle and skip their dependents, so one outage pages
@@ -67,13 +114,6 @@ Three conventions hold across all of them:
   (`k8s/roles/monitor-bridge/defaults/main.yml:render_secrets`) holds only credentials, because Flux's typed patch reads a
   Secret's quoted `"300"` back as a number and refuses it (#5574;
   `scripts/renderer/tests/bundle/test_renderer_string_values_census.py::test_no_substituting_directory_holds_a_value_that_unquotes_to_a_non_string`).
-
-**A new arm folds into an existing check by default**; prove its selector against a live source
-first. **A new check is one `check_table.py` row and one `check_*` body, plus a rule in
-observability's `bridge-exporter.yaml`** for it to page
-(`k8s/roles/monitor-bridge/files/check_table.py:CHECKS`). The rule's labels, `for:` and
-`runbook_url` follow the row's columns
-(`k8s/roles/monitor-bridge/tests/bridge_core/test_bridge_row_rules.py::test_every_rows_rule_follows_its_row`).
 
 ## Autonomous-role contract (the one row that writes)
 
@@ -119,13 +159,8 @@ arguments). `check_table.py` imports only `bridge.types` and the `checks.*` bodi
 fields but `fn` are literals, because `scripts/renderer/template_filters/py_table.py` parses the table
 without running it.
 
-**Adding a module means adding its path to `monitor_bridge_modules`** in `defaults/main.yml`.
-Each entry renders as its own ConfigMap, and a module missing from the list kills the pod at
-import on its next roll; `tests/services/monitor_bridge/test_monitor_bridge_modules.py` catches that.
-A stdlib-only module the pod shares with `scripts/` stays there and goes in
-`monitor_bridge_script_modules`, which ships it at its path under `scripts/`: promote's names
-come from `scripts/deploy_tools/forge_state.py` that way, never from a copy here.
-The internals page says why it is one ConfigMap per module and which module stays off the list.
+The internals page says why it is one ConfigMap per module and which module stays off the
+`monitor_bridge_modules` list.
 
 ## Configuration is a parameter, not a module global
 
@@ -139,30 +174,3 @@ URL (`k8s/roles/monitor-bridge/files/cli.py:main`,
 (`k8s/roles/monitor-bridge/tests/check_bodies/test_check_cli.py::test_a_rendered_key_missing_from_the_env_is_recorded_rather_than_defaulted`);
 the `cfg` fixture is that render (`k8s/roles/monitor-bridge/tests/conftest.py:cfg`). A
 `verdicts/` module reads no `cfg` at all.
-
-## Editing & testing
-
-Unit tests are `uv run pytest k8s/roles/monitor-bridge/tests`, one file per domain.
-**A shared test helper goes under `tests/`, never beside `cli.py`** — every `.py` in `files/` is
-production code to `tests/services/monitor_bridge/test_monitor_bridge_modules.py:_runtime_modules`. Smoke test
-one pass with
-`sudo k3s kubectl -n homelab exec deploy/monitor-bridge -- python /app/cli.py --once`
-(**operator-only**); `--check <name>` runs a gated check without its gate, which reads as up
-(`k8s/roles/monitor-bridge/tests/check_bodies/test_check_cli.py::test_check_flag_names_one_row_without_its_gate`).
-A session's `kubectl` cannot exec, so it reads the live pass's result with `probe.py monitors`.
-`probe.py monitors --checks [name]` prints each row's value, last-run age and note: a held
-streak, a skip behind a down gate, staleness, or a missing rule. A down row names each alert
-that selects it. A live row that the probe's own checkout lacks reads `not in this checkout`,
-because that checkout's rules file predates the row
-(`scripts/diagnostics/probe_lib/monitor_checks.py:report`).
-
-## Traps
-
-- **The Alloy k8s pod streams have no `app` label**, so a selector written from the `-l app=`
-  habit matches nothing and a fail-open arm reads that as health.
-  `tests/_loki_streams.py:LOKI_STREAM_LABELS` and
-  `k8s/roles/monitor-bridge/tests/check_bodies/test_check_loki.py::test_loki_selectors_use_real_stream_labels`
-  pin the vocabulary.
-- **The runtime stamps the log lines, not `bridge.common.log`**
-  (`k8s/roles/monitor-bridge/files/bridge/common.py:log`) — read a `kubectl logs
-  --timestamps` prefix as UTC.

@@ -39,7 +39,13 @@ serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_sub
   the next start. A restore of `lidarr-config` therefore brings back no covers, and Lidarr
   downloads them again on its next artist refresh.
 
-## Notable
+## Edit the manifest through the shared arr macro and the pins in `defaults/main.yml`
+
+- Manifest: `templates/deployment.yaml.j2`, a single call to
+  `k8s/templates/arr-deployment.yml.j2`, the macro radarr and sonarr render from.
+- Image pin, Renovate stance, resources and log bounds: `defaults/main.yml`.
+
+## The seed Job owns the quality profiles, and Lidarr has no Opus tier by the 2026-11-13 ruling
 
 - **`templates/verify/` holds arr-notification's seed Job.** The renderer emits it into
   `lidarr-verify`, which declares the `Discord (health)` Connect notification over `/api/v1`
@@ -56,14 +62,9 @@ serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_sub
   operator ruled on 2026-11-13 to drop the "Opus 192 and above" tier, and `AAC-VBR` stands for
   the AAC tier above `AAC-256`. A Lidarr that adds Opus is an edit to `lidarr_quality_profiles`.
   The same ruling sets `upgradeAllowed` true on `Standard` and false on `Lossless`.
-- **Not wired yet, and why.** Homepage's tiles read each app's key by name, so lidarr has no
-  tile.
-- **Lidarr's own state lives in `lidarr.db`:** the root folder and the qBittorrent download
-  client are configured in the UI and survive through the snapshot, not git. The quality
-  profiles are declared by the seed Job above and survive the same way.
-- **Import lists live in `lidarr.db` too.** Settings, Import Lists offers Last.fm tags,
-  Lidarr's curated lists, MusicBrainz series and Spotify. A Last.fm tag list needs no Last.fm
-  account. Soularr fetches whatever the lists leave wanted.
+
+## No import list takes All Artist Albums; a library list takes Specific Album
+
 - **A list's Monitor setting decides whether it downloads anything.** The choices are None,
   Specific Album and All Artist Albums. A discovery list (Last.fm, curated, Spotify Followed
   Artists) takes None, with Monitor New Albums set to None or New Albums. A library list
@@ -74,6 +75,20 @@ serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_sub
 - **Spotify Playlists turns each track into its album.** A 300-track playlist can add up to
   300 wanted albums, compilations included. Liked Songs is not offered as a playlist; copy it
   into an ordinary playlist first.
+
+## The root folder, the download client and the import lists are UI state in `lidarr.db`
+
+- **Not wired yet, and why.** Homepage's tiles read each app's key by name, so lidarr has no
+  tile.
+- **Lidarr's own state lives in `lidarr.db`:** the root folder and the qBittorrent download
+  client are configured in the UI and survive through the snapshot, not git. The quality
+  profiles are declared by the seed Job above and survive the same way.
+- **Import lists live in `lidarr.db` too.** Settings, Import Lists offers Last.fm tags,
+  Lidarr's curated lists, MusicBrainz series and Spotify. A Last.fm tag list needs no Last.fm
+  account. Soularr fetches whatever the lists leave wanted.
+
+## The Spotify lists sign in through Lidarr's proxy, and one failing list never reaches Discord
+
 - **The Spotify lists sign in through Lidarr's own proxy, `spotify.lidarr.audio`.** Lidarr
   has no field for a Spotify client ID of its own, so no Spotify developer app or SOPS secret
   is involved. The refresh token sits in each list's settings in `lidarr.db`, and it renews
@@ -85,14 +100,8 @@ serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_sub
   keeps warnings out of `Discord (health)`. With a Last.fm list beside the Spotify ones, an
   expired Spotify token shows only on Lidarr's System, Status page.
 
-## Stalled downloads
+## Stalled downloads belong to autofix-bridge; this role ships none of it
 
 autofix-bridge's Lidarr actuator removes a torrent whose swarm is dead, so Lidarr blocklists
 the release and searches again (`k8s/roles/autofix-bridge/files/lidarr_stalls.py`).
 `k8s/roles/autofix-bridge/CLAUDE.md` holds its contract, and this role ships none of it.
-
-## Editing
-
-- Manifest: `templates/deployment.yaml.j2`, a single call to
-  `k8s/templates/arr-deployment.yml.j2`, the macro radarr and sonarr render from.
-- Image pin, Renovate stance, resources and log bounds: `defaults/main.yml`.

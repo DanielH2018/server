@@ -227,7 +227,7 @@ def test_rust_is_pinned_with_a_checksum() -> None:
 
 
 def test_cargo_writes_stay_off_the_backed_up_claim() -> None:
-    # fact: k8s/roles/code-server/CLAUDE.md#Notable
+    # fact: k8s/roles/code-server/CLAUDE.md#Rust is one pinned toolchain with no rustup; cargo writes only to the config volume
     deployment = rendered_k8s_text("code-server", "deployment.yaml.j2")
     for mount in BACKED_UP_MOUNTS:
         assert f"mountPath: {mount}\n" in deployment, (
