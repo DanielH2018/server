@@ -105,3 +105,23 @@ bounds what a leaked one is worth.
 To change the length, edit `lifespans.custom.headlamp`. Every other client keeps the global
 lifespans. `test_headlamp_login_lasts_eighteen_hours` in
 `tests/k8s/edge/test_k8s_headlamp_oidc.py` pins the value.
+
+## The negative self-test and the deferred observability RBAC
+
+The `headlamp-verify` Job in `k8s/roles/headlamp/templates/verify/` must FAIL to reach headlamp from a non-traefik pod, which proves `networkpolicy.yaml.j2` fences it.
+
+The Job runs `files/headlamp_verify.py`. Traefik's port must answer, as the control, so a failure is attributable to the policy rather than to DNS or a dead pod. Headlamp's port must refuse. The pod carries `app: headlamp-verify`, which headlamp's fence must never admit.
+
+The Job spec embeds a digest of headlamp's rendered NetworkPolicy and Deployment, so an edit to either makes Flux run it again. `job.yaml.j2` carries the caller census, and `tests/test_headlamp_verify.py` renders the Job through the Job census and checks both fences against the pod.
+
+The observability RBAC is the `headlamp-deferred` document. The renderer emits `rbac-observability.yaml` into `headlamp-deferred`, whose Kustomization depends on `headlamp` and on `observability`, which is flux-owned and so exists as a Kustomization.
+
+`headlamp_k8s_session_ttl: 86400` sets how long a browser session survives before Headlamp re-reads the ServiceAccount token.
+
+## Why the dashboard uses the OIDC Group
+
+Under OIDC, Headlamp does not authorise: it forwards the browser's `id_token` and the API server decides. The login arrives as a `User` in a `Group` carrying none of the ServiceAccount's RBAC, which is why the Group is bound everywhere the ServiceAccount is. The dashboard has used the Group since 2026-09-10.
+
+The API server accepts those tokens from an `AuthenticationConfiguration` trusting Authelia, which the `homelab-daniel-box` package ships (`hosts/components/k3s-server/`).
+
+`headlamp_k8s_oidc_group` is two things concatenated: the API server's groups prefix plus the Authelia group. The prefix stops an Authelia group name from reading as a built-in `system:` group.

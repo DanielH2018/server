@@ -4,7 +4,7 @@ from home_assistant import ha_state_checks as hsm
 
 
 def test_override_writer_errors_flags_undeclared_writer():
-    # fact: k8s/roles/home-assistant/CLAUDE.md#Claude tooling for this role
+    # fact: k8s/roles/home-assistant/CLAUDE.md#Never hand-edit the derived state model; `probe.py ha verify-automations` is the post-deploy gate
     # fact: .claude/skills/ha-edit-automation/SKILL.md#3b. Regenerate the state model if you changed who writes what
     # fact: .claude/agents/home-assistant-engineer.md#Method
     writes = {
@@ -243,7 +243,7 @@ def test_single_writer_still_flags_unsanctioned_writer():
 
 
 def test_freshness_errors_flag_stale_committed_file(tmp_path, monkeypatch):
-    # fact: k8s/roles/home-assistant/CLAUDE.md#Claude tooling for this role
+    # fact: k8s/roles/home-assistant/CLAUDE.md#Never hand-edit the derived state model; `probe.py ha verify-automations` is the post-deploy gate
     # point the artifact paths at a temp dir with deliberately-wrong content
     # fact: .claude/skills/ha-edit-automation/SKILL.md#3b. Regenerate the state model if you changed who writes what
     monkeypatch.setattr(hsm, "DERIVED_YAML", tmp_path / "derived_state.yml")

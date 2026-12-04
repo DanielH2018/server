@@ -45,7 +45,7 @@ def test_a_postgres_directory_that_does_not_start_fails_the_drill(
     tmp_path: Path,
 ) -> None:
     """FLAGGED half: a data directory with no catalog answer is a drill failure."""
-    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#What the drill is and what it writes (the autonomous-role contract)
+    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#The probe checks every SQLite file and Postgres directory
     run = harness(tmp_path, [PVC])
     log = _probe_log(
         "postgres bad pgdata: FATAL: incorrect checksum in control file",
@@ -166,7 +166,7 @@ def test_a_snapshot_with_a_stale_pid_file_starts_and_answers_the_catalog() -> No
 @pytest.mark.usefixtures("docker_available")
 def test_a_truncated_pg_control_fails_the_drill(tmp_path: Path) -> None:
     """The probe reports the directory bad, and the drill fed that log stamps no success."""
-    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#What the drill is and what it writes (the autonomous-role contract)
+    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#The probe checks every SQLite file and Postgres directory
     control = "/drill/pgdata/global/pg_control"
     probe = _run_in_image(f"head -c 16 {control} >/tmp/c && cat /tmp/c >{control}")
     assert probe.returncode == 0, probe.stderr

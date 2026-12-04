@@ -123,7 +123,7 @@ def _deadline_and_grace() -> int:
 def test_the_next_run_sweeps_a_leftover_past_the_deadline_and_grace(
     tmp_path: Path,
 ) -> None:
-    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#What the drill is and what it writes (the autonomous-role contract)
+    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#A SIGKILL leaves leftovers; a stuck one blocks every nightly drill
     run = harness(tmp_path, [A])
     add_drill_volume(run, f"restore-drill-{B}", _OLD - _deadline_and_grace() - 1)
 
@@ -145,7 +145,7 @@ def test_the_next_run_sweeps_a_leftover_past_the_deadline_and_grace(
 def test_the_drill_volume_is_created_out_of_the_default_backup_group(
     tmp_path: Path,
 ) -> None:
-    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#What the drill is and what it writes (the autonomous-role contract)
+    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#A SIGKILL leaves leftovers; a stuck one blocks every nightly drill
     run = harness(tmp_path, [A])
 
     run(env=_FROZEN_CLOCK)
@@ -158,7 +158,7 @@ def test_the_drill_volume_is_created_out_of_the_default_backup_group(
 
 
 def test_a_volume_a_live_run_can_hold_is_not_swept(tmp_path: Path) -> None:
-    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#What the drill is and what it writes (the autonomous-role contract)
+    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#A SIGKILL leaves leftovers; a stuck one blocks every nightly drill
     run = harness(tmp_path, [A])
     add_drill_volume(run, f"restore-drill-{B}", _OLD - _deadline_and_grace())
 
@@ -172,7 +172,7 @@ def test_a_volume_a_live_run_can_hold_is_not_swept(tmp_path: Path) -> None:
 def test_a_leftover_that_cannot_be_removed_fails_the_run_before_any_restore(
     tmp_path: Path, kind: str
 ) -> None:
-    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#What the drill is and what it writes (the autonomous-role contract)
+    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#A SIGKILL leaves leftovers; a stuck one blocks every nightly drill
     run = harness(tmp_path, [A])
     add_drill_volume(run, f"restore-drill-{B}", _OLD - _deadline_and_grace() - 1)
 

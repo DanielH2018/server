@@ -236,7 +236,7 @@ def test_an_admins_member_reaches_a_silence_ui_at_two_factor():
 def test_a_user_outside_admins_is_denied_a_silence_ui():
     """claude-agent has no groups and holds a one_factor session. Without the `deny` rule
     it would skip the subject-scoped rule and fall through to the `*.local` wildcard."""
-    # fact: k8s/roles/authelia/CLAUDE.md#Access control comes from containers_list
+    # fact: k8s/roles/authelia/CLAUDE.md#A service's tier is `auth_tier` on its `containers_list` entry, and an entry without one fails the render
     # fact: k8s/roles/karma/CLAUDE.md#Notable
     rules = _rendered_rules()
     host = _karma_host(rules)
@@ -247,6 +247,7 @@ def test_a_user_outside_admins_is_denied_a_silence_ui():
 def test_the_public_silence_ui_admits_admins_only_from_any_source():
     """Without the public `deny`, a non-admin falls through to the `*.<domain>` wildcard at
     two_factor and reaches the silence UI from the internet."""
+    # fact: k8s/roles/authelia/CLAUDE.md#A service's tier is `auth_tier` on its `containers_list` entry, and an entry without one fails the render
     rules = _rendered_rules()
     host = _karma_host(rules).replace(".local.", ".", 1)
     assert _policy(rules, host, "1.2.3.4", groups=("admins",)) == "two_factor"

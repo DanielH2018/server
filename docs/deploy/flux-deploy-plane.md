@@ -2209,3 +2209,44 @@ notification-controller posts statuses as that App, so the posts draw on the App
 limit and never on the operator's 5,000 requests per hour. The keys live only in SOPS and
 reach the cluster as the SOPS manifest for the Secret `flux-github-status`. The flux role's
 `CLAUDE.md` has the rotation steps.
+
+## Flux controller memory, measured
+
+**HISTORY — Memory, an idle floor.** On 2026-10-13, with no source configured, `kubectl top
+pod -n flux-system` read `source-controller` at 16Mi, `kustomize-controller` at 18Mi and
+notification-controller at 24Mi, beside a 64Mi request each. That was the floor for a root
+that applied nothing.
+
+**HISTORY — Memory, following `prod`.** Later on 2026-10-13, three hours after the root first
+followed `prod`, the working set was higher. The three controllers requested 192Mi in all,
+64Mi each, and each was limited to 1Gi. The peak is the largest
+`container_memory_working_set_bytes{namespace="flux-system",container="manager"}` over those
+three hours:
+
+| Controller | `kubectl top` at 03:46Z | Three-hour peak |
+|---|---|---|
+| `kustomize-controller` | 63Mi | 70.1Mi |
+| source-controller | 24Mi | 29.8Mi |
+| notification-controller | 27Mi | 27.8Mi |
+
+**HISTORY —** `kustomize-controller` ran above its 64Mi request while it applied an empty
+root. The node had room, and the 1Gi limit was about fourteen times the peak, so the request
+stayed at 64Mi until a measurement under load.
+
+**HISTORY — Memory, under full load.** On 2026-10-23 the operator deleted the
+`kustomize-controller` pod, and its replacement reconciled about 115 Kustomizations from cold. A
+promote in the same hour applied a new bundle revision to every Kustomization. Over that hour
+`probe.py metric` read a peak working set of 174002176 B, about 166 MiB. The steady working set
+is 145 to 155 MiB. The pod it replaced read a 24-hour peak of 176783360 B. The 63Mi to 70.1Mi
+figure above was an empty root, so it understates the load by more than half.
+
+## The first verify drill
+
+**HISTORY — The drill ran on 2026-10-13.** The first dispatch was a false green: `verify-drill`
+read Ready=True with its signature verified (#4820), because the drill ran at the commit
+`prod` already carried and its digest equalled `prod`'s signed digest. The re-dispatch
+pushed `sha256:5bac820c…bb97` unsigned. At 04:45:39Z `verify-drill` read Ready=False with
+"failed to verify the signature using provider 'cosign keyless': no signatures found," and
+`homelab` stayed Ready. `deploy-errors` posted nothing to Discord, because it names only the
+OCIRepository `homelab`. `FluxNotReady` stayed quiet for the same reason, and
+`ALERTS{alertname=~"Flux.*"}` returned no data. The lever then went back to `false`.

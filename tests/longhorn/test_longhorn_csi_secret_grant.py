@@ -127,7 +127,7 @@ def test_a_class_naming_no_csi_secret_is_clean():
 
 
 def test_no_longhorn_class_needs_the_dropped_grant():
-    # fact: k8s/roles/longhorn/CLAUDE.md#At a glance
+    # fact: k8s/roles/longhorn/CLAUDE.md#Each patch equals its defaults key; a class with a secret parameter needs two patches removed first
     # The delete patches are safe only while no class asks a CSI sidecar to read a Secret.
     classes = _longhorn_classes()
     assert NAMED_CLASSES <= {c["metadata"]["name"] for c in classes}
@@ -139,7 +139,7 @@ def test_upstreams_secret_grant_is_flagged():
 
 
 def test_the_patched_render_is_clean():
-    # fact: k8s/roles/longhorn/CLAUDE.md#At a glance
+    # fact: k8s/roles/longhorn/CLAUDE.md#Each patch equals its defaults key; a class with a secret parameter needs two patches removed first
     assert _secret_grants(_docs(UPSTREAM.read_text()), _patch_docs()) == []
 
 

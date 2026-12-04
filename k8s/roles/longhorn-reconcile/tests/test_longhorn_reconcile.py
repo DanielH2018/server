@@ -342,7 +342,7 @@ def test_a_converged_cluster_reports_nothing_to_change_in_report_only(env, capsy
 
 
 def test_a_run_reads_and_writes_no_deployment(env, capsys):
-    # fact: k8s/roles/longhorn-reconcile/CLAUDE.md#Traps
+    # fact: k8s/roles/longhorn-reconcile/CLAUDE.md#Don't write Deployments from this job, don't delete the role, and never change a group label by a byte
     # fact: k8s/roles/longhorn-reconcile/CLAUDE.md#longhorn-reconcile — the hourly job that holds each volume in its backup tier
     """The CSI sidecars' request is the `longhorn` role's Setting, and the manager owns it.
 

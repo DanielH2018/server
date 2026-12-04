@@ -41,7 +41,7 @@ def facts() -> dict[str, dict]:
 
 
 def test_the_committed_rule_files_are_the_render_of_their_tables_is_clean():
-    # fact: k8s/roles/observability/CLAUDE.md#Alert plane
+    # fact: k8s/roles/observability/CLAUDE.md#A new host is one host-table entry: edit `files/rule-tables/`, run the generator, commit both
     assert g.main(["--check"]) == 0
 
 

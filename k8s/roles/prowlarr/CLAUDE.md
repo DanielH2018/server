@@ -15,6 +15,33 @@ challenges for the indexers by rendering attacker-supplied pages in a headless b
 - **Claim:** `prowlarr-config` (weekly -> B2 (default target))
 <!-- /generated_from -->
 
+## Editing: the route is LAN-only by the operator's ruling of 2026-11-15, and WireGuard covers remote use
+
+- Manifest: `k8s/roles/prowlarr/templates/deployment.yaml.j2`,
+  `k8s/roles/prowlarr/templates/deployment-flaresolverr.yaml.j2`
+- **The route is LAN-only.** The entry in `k8s/services.yml` sets `public_route: false`,
+  and the shared `k8s/templates/ingressroute-default.yaml.j2` renders no public name from it
+  whatever `k8s_public_route` says. The operator ruled it on 2026-11-15 (#8514): WireGuard
+  covers remote use.
+
+## Autonomous-role contract
+
+The `prowlarr-app-keys` CronJob writes Prowlarr's database with no human in the loop.
+
+- **Scope.** It PUTs the `apiKey` field of the one Sonarr, Radarr and Lidarr application
+  entry, and only when Prowlarr's own test of that entry fails on `ApiKey`. It never creates or
+  deletes an entry.
+- **Mode and arming.** Always armed. To stop it, remove the CronJob and its gate entry in
+  `defaults/main.yml`; the per-revision gate goes with it.
+- **Abort valves.** Any test failure other than the key, and an app with no entry or two, fail
+  the run before any write. `activeDeadlineSeconds` bounds a hung run.
+- **Required evidence.** Each run logs one count line, `prowlarr applications: N keys written`,
+  in Loki; `ProwlarrAppSyncFailing` pages when the keys stay wrong.
+- **Next-run review.** A run that writes a key outside a revert or a rotation means something
+  else rewrites Prowlarr's entries; find it before widening the scope.
+
+## How the role deploys: Flux applies it, a snapshot Job guards `prowlarr-config`, and `-lsNN` tags hide breaking bumps
+
 - **The `-lsNN` linuxserver tag scheme** means a breaking bump can hide as a routine patch
   bump. `prowlarr_k8s_flaresolverr_image` is its own Deployment, and `prowlarr_k8s_exportarr_image` is a sidecar in the prowlarr pod.
 - **Port:** 9696
@@ -37,7 +64,7 @@ challenges for the indexers by rendering attacker-supplied pages in a headless b
   `prowlarr-verify` Kustomization runs the flaresolverr isolation probe, the seed Job that
   writes the Discord notification, and the app-keys seed's gate Job.
 
-## Notable
+## Traps: stale API-key copies, a revert's indexer IDs, flaresolverr's fence and its burst-sized memory
 
 - **Prowlarr keeps its own copy of each app's API key.** Settings → Apps stores the Sonarr,
   Radarr and Lidarr keys in Prowlarr's database. A stale copy fails every indexer push with a
@@ -110,28 +137,3 @@ challenges for the indexers by rendering attacker-supplied pages in a headless b
 - **Log churn, not log size, drives PVC growth.** `prowlarr_k8s_log_level`/`_log_rotate`
   override upstream's noisier defaults; see `k8s/roles/sonarr/defaults/main.yml` for the full
   rationale, shared across the *arr roles.
-
-## Autonomous-role contract
-
-The `prowlarr-app-keys` CronJob writes Prowlarr's database with no human in the loop.
-
-- **Scope.** It PUTs the `apiKey` field of the one Sonarr, Radarr and Lidarr application
-  entry, and only when Prowlarr's own test of that entry fails on `ApiKey`. It never creates or
-  deletes an entry.
-- **Mode and arming.** Always armed. To stop it, remove the CronJob and its gate entry in
-  `defaults/main.yml`; the per-revision gate goes with it.
-- **Abort valves.** Any test failure other than the key, and an app with no entry or two, fail
-  the run before any write. `activeDeadlineSeconds` bounds a hung run.
-- **Required evidence.** Each run logs one count line, `prowlarr applications: N keys written`,
-  in Loki; `ProwlarrAppSyncFailing` pages when the keys stay wrong.
-- **Next-run review.** A run that writes a key outside a revert or a rotation means something
-  else rewrites Prowlarr's entries; find it before widening the scope.
-
-## Editing
-
-- Manifest: `k8s/roles/prowlarr/templates/deployment.yaml.j2`,
-  `k8s/roles/prowlarr/templates/deployment-flaresolverr.yaml.j2`
-- **The route is LAN-only.** The entry in `k8s/services.yml` sets `public_route: false`,
-  and the shared `k8s/templates/ingressroute-default.yaml.j2` renders no public name from it
-  whatever `k8s_public_route` says. The operator ruled it on 2026-11-15 (#8514): WireGuard
-  covers remote use.
