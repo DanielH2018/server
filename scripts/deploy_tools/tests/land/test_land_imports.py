@@ -247,7 +247,7 @@ ALLOWED = {
         # The stale-code refusals name `--fresh` as their remedy.
         "fresh",
     },
-    "closing_refs": {"gh_read", "landing", "outcome"},
+    "closing_refs": {"gh_read", "landing", "outcome", "pr_json"},
     "ci": {"landing", "outcome", "transitions"},
     "deploy": {
         "landing",
