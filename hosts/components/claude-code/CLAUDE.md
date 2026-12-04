@@ -18,12 +18,12 @@
   - `claude-weekly-summary`: one post per ISO week; a week already posted posts nothing, and a failed post records nothing.
   - `sync-artifacts`: only on the artifacts node, one run at a time, deleting only what the peer already deleted.
   - `claude-memory-sync`: one-way and read-only at the target, skipped while the source `MEMORY.md` is empty.
-  - `claude-triage@`: the poll mode stays `shadow` until the operator arms it, and `claude-triage-pins.j2` pins the cost, turn, time and daily-run caps.
-  - `homelab-claude-restart@`: one restart per workload per 24 hours and three a UTC day; only the operator touches `/etc/claude-restart/hold`.
+  - `claude-triage@`: only the operator arms the poll mode past its pinned value, and `claude-triage-pins.j2` pins the cost, turn, time and daily-run caps.
+  - `homelab-claude-restart@`: its per-workload and daily restart caps are pins no inventory value moves, and only the operator touches `/etc/claude-restart/hold`.
   - `claude-clone-sync` and `claude-dotfiles-sync`: the clone sync skips unless the clone is a clean `master`; the dotfiles sync refuses a source without the agent variant.
   - `claude-worktree-sweep`: a host that lists this component lists `worktree-sweep` too, or the unit fails.
   - `claude-fanout-server-lander`: it starts each eligible PR once, and `land.sh` pins the merge to the head it checked.
-  - `claude-pipeline-timeline`: a failed pull joins the last copy, a failed `gh` read pages, and `TimeoutStartSec=30min` bounds a run.
+  - `claude-pipeline-timeline`: a failed pull joins the last copy, a failed `gh` read pages, and the unit's start timeout bounds a run.
 
 This component ships Claude Code's host setup. Its `templates/`, `files/` and
 `defaults/main.yml` sit beside this file (#6773). The renderer loads
