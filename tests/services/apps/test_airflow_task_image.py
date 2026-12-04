@@ -1,7 +1,7 @@
 """Airflow's task pods run the scheduler's image, at its GHCR ref.
 
-The pod template is ConfigMap text, so the role writes the ref itself
-(`k8s/roles/airflow/defaults/main.yml:airflow_k8s_task_image`).
+The pod template is ConfigMap text, so the role writes the ref into it
+(`k8s/roles/airflow/defaults/main.yml:airflow_k8s_image`).
 """
 
 from _k8s_render import rendered_docs

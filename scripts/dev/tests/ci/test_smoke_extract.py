@@ -79,7 +79,7 @@ def test_k8s_default_image_var_strips_quotes_and_trailing_comment():
 def test_k8s_default_jinja_templated_image_is_skipped():
     # Registry-built images (n8n, ical-proxy, homelab-mcp, code-server) have no stable upstream
     # ref for image-smoke to pull — their FROM line is what Renovate tracks (see
-    # REGISTRY_BUILT_IMAGES in test_renovate_managers.py). The Jinja value has a space inside
+    # BUILT_IMAGES in test_renovate_managers.py). The Jinja value has a space inside
     # its quotes, so the k8s-default regex can't reach a closing quote/comment and never matches.
     diff = '+n8n_k8s_image: "{{ k8s_registry_pull_host }}/n8n:latest"\n'
     assert extract_changed_images(diff) == []

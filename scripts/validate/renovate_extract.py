@@ -69,12 +69,11 @@ TABLE_HEADER = (
     "# manager\tfile\tdepName\tdatasource\tdigest\tpackageName\n"
 )
 
-# Images this repo builds and pushes to the node-local registry. Renovate watches each one's
-# Dockerfile FROM instead, so the `_image:` key itself has nothing to track.
-REGISTRY_BUILT_IMAGES = frozenset(
+# Images this repo builds and pushes to GHCR. Renovate watches each one's Dockerfile FROM
+# instead, so the `_image:` key itself has nothing to track.
+BUILT_IMAGES = frozenset(
     {
         "airflow_k8s_image",
-        "airflow_k8s_task_image",
         "n8n_k8s_image",
         "n8n_k8s_runners_image",
         "ical_proxy_k8s_image",
@@ -392,9 +391,7 @@ def pin_lines(
 
     for path in files:
         if any(fnmatch(path, g) for g in IMAGE_DEFAULTS):
-            add(
-                path, read(path), _IMAGE_LINE, "an `_image:` key", REGISTRY_BUILT_IMAGES
-            )
+            add(path, read(path), _IMAGE_LINE, "an `_image:` key", BUILT_IMAGES)
         if path == CONTROL_PLANE_DEFAULTS:
             add(path, read(path), _CONTROL_PLANE_LINE, "a control-plane version")
         if not path.endswith((".md", ".py")) and path != "renovate.json":

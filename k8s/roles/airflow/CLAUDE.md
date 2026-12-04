@@ -8,8 +8,7 @@ the catalogue of what each DAG loads.
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=airflow` gates the rollout
-- **Images:** `ghcr.io/danielh2018/airflow` (`airflow_k8s_image`),
-  `ghcr.io/danielh2018/airflow` (`airflow_k8s_task_image`), `postgres`
+- **Images:** `ghcr.io/danielh2018/airflow` (`airflow_k8s_image`), `postgres`
   (`airflow_k8s_postgres_image`)
 - **Route:** `airflow.<domain>` · `airflow.local.<domain>`, Authelia two_factor
 - **Claim:** `airflow-postgres-data` (daily -> R2)
@@ -80,11 +79,10 @@ the catalogue of what each DAG loads.
   superuser, so only the api-server, scheduler and dag-processor hold its password.
   `k8s/roles/airflow/templates/pod-template.yaml.j2` gives task pods the execution-API URL
   and the `warehouse` connection as `warehouse_writer`, which owns that database alone and
-  cannot connect to `airflow`. Their image is the
-  GHCR ref written out, because the renderer's GHCR rewrite does not reach ConfigMap text
-  (`k8s/roles/airflow/defaults/main.yml:DECIDED: the task pods' image is the GHCR ref`).
+  cannot connect to `airflow`. Their image is the scheduler's, `airflow_k8s_image`, written
+  into the ConfigMap's text.
   `tests/services/apps/test_airflow_task_image.py::test_the_task_pod_template_names_the_schedulers_image_at_ghcr`
-  holds it to the scheduler's.
+  holds the two equal.
 - **Three additive fences.** `k8s/roles/airflow/templates/networkpolicy.yaml.j2` admits
   `airflow-task` and `airflow-dag-processor` to 8080, from the entry's `netpol_from`. The same
   file admits `blackbox-exporter` to the scheduler's health server on 8974, from the entry's
