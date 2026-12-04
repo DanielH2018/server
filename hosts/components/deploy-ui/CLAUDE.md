@@ -168,8 +168,9 @@ title and the master CI read below.
   A landing in `yielded` also shows the record's `reason`, what it gave the turn back to wait
   for, such as the serial landing's PR or the seconds to a quota's reset
   (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_stepped_out_landing_shows_what_it_waits_for_in_its_row_and_card_is_clean`).
-  The *Changes* row and `probe.py landing` name it too. A record without the field reads as
-  no reason.
+  The *Changes* row and `probe.py landing` name it too. A waiting draft's record carries
+  why it holds no `next` grant in the same field, which the page shows the same way. A
+  record without the field reads as no reason.
   `LABELS` holds a label for every member of
   `scripts/deploy_tools/land_lib/core/landing_state.py:State`
   (`scripts/deploy_tools/tests/land/test_land_status.py::test_every_landing_state_has_a_label_is_clean`), and a state it does not know reads

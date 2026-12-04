@@ -10,8 +10,11 @@ Each state change writes two records:
   it writes its place in the line. It is one JSON object: `pr`, `host`, `pid`, `state`,
   `since` (epoch seconds), `history` (each state before it, with its `since`), `progress`
   (`done`, `total` and `what`, or null), `verdict`, `reason`, `cause`, `tags` and `next`.
-  `reason` is "" in every state but `yielded`, where it names what the landing gave the turn
-  back to wait for, in the words that complete "gave the landing turn back". The record stays
+  `reason` is "" but in two states. In `yielded` it names what the landing gave the turn
+  back to wait for, in the words that complete "gave the landing turn back". In `queued`
+  and `ahead` it names why the waiting draft holds no `next` grant, in a sentence that
+  starts "no next grant: " (`batch.forming`), or is "". A changed reason in the same
+  state rewrites the record and writes no transition line. The record stays
   after the verdict and names it, with the rest of its `Ending`: `cause`, `tags` and `next`
   are "", an empty list and "" in every other state. A record whose `pid` is gone and whose
   state is not `verdict` is a landing that died. A PR landed by two users has a record from
@@ -122,7 +125,9 @@ class Transitions:
         self.kind: Kind | None = None
 
     def enter(self, state: State, reason: str = "") -> None:
-        """Move into `state`, unless the landing is already in it or has its verdict.
+        """Move into `state`, unless the landing has its verdict.
+
+        A landing already in `state` writes only a changed `reason`, and no transition line.
 
         Args:
             reason: What the landing waits for in `state`; the next state clears it.
@@ -147,7 +152,12 @@ class Transitions:
 
     def _move(self, state: State, verdict: str, reason: str, ending: Ending) -> None:
         tools = self._tools
-        if tools is None or state is self.state or self.state is State.VERDICT:
+        if tools is None or self.state is State.VERDICT:
+            return
+        if state is self.state:
+            if reason != self._reason:
+                self._reason = reason
+                self._write()
             return
         before = self.state
         if before is not None:

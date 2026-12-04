@@ -176,7 +176,8 @@ class Record:
     Attributes:
         history: Each state before `state`, oldest first, with the epoch second it began.
         since: The epoch second the landing entered `state`.
-        reason: What a landing in `yielded` gave the turn back to wait for, or "". A record
+        reason: What a landing in `yielded` gave the turn back to wait for, or why a draft in
+            `queued` or `ahead` holds no `next` grant, or "". A record
             a landing on older code wrote has no such field, which reads as "".
         cause, tags, next: An ended landing's `transitions.Ending`, its verdict's cause, its
             deploy tags and its `next` action. Each reads as "" or no tags before the verdict,
@@ -415,7 +416,8 @@ class Landing:
         queue: `turn`, `waiting`, `stepped-out`, or "" for a landing out of the queue.
         position: The waiting landing's rank from 1, or None.
         merged: Whether its state comes after the merge (`AFTER_MERGE`).
-        reason: What a stepped-out landing waits for, or "".
+        reason: What a stepped-out landing waits for, why a waiting draft holds no `next`
+            grant, or "" (`Record.reason`).
     """
 
     pr: str
