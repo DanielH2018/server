@@ -29,10 +29,11 @@ The direct merge copies every `Removes-Object:` line on the PR's commits into th
 it sends (`squash_body`), so `promote.py decide` finds each one on master whatever the repo's
 squash default is.
 
---arm-merge also refuses a PR whose body carries a closing keyword outside a `Closes #N` line,
-before any merge call. A "Filed and not fixed: #N" line closes #N on merge, because GitHub
-reads the keyword and not the sentence around it. `closing_refs.stray_closing_refs` owns
-the rule.
+--arm-merge also refuses a PR whose body or commit messages carry a closing keyword outside a
+`Closes #N` line, before any merge call. A "Filed and not fixed: #N" line closes #N on merge,
+because GitHub reads the keyword and not the sentence around it. GitHub builds the squash
+commit's body from the commit messages, so a commit carries the same risk as the body.
+`closing_refs.refuse_stray` owns the rule.
 
 --arm-merge refuses while the repo is not public, before any merge call. On the free plan GitHub
 enforces no ruleset on a private repo, so the direct merge would go through without the CI
