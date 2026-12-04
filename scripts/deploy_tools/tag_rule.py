@@ -41,7 +41,7 @@ from renderer.renderer_lib.bundle import (
     KUSTOMIZATION,
     SHARED_KINDS,
 )
-from renderer.renderer_lib.ordering import split_kind
+from lib.tag_kinds import split_kind
 
 # The trailing slash keeps PersistentVolumeClaim out.
 _PERSISTENT_VOLUME = "PersistentVolume/"

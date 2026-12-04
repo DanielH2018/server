@@ -20,6 +20,7 @@ import io
 import pytest
 
 import _k8s_render
+from lib.tag_kinds import DEFERRED, PRECHECK, VERIFY
 from renderer.renderer_lib import cluster
 from renderer.renderer_lib.bundle import KUSTOMIZATION
 from renderer.shadow_diff import stub_vars
@@ -194,12 +195,14 @@ def test_a_tag_the_renderer_refuses_is_flagged():
     assert "[FAIL] traefik: traefik: refused" in err
 
 
-@pytest.mark.parametrize("field", ["files", "deferred", "verify", "precheck"])
-def test_invalid_yaml_in_any_rendered_directory_is_flagged(field):
-    written = {"files": {}, field: {"bad.yaml": "kind: [\n"}}
+@pytest.mark.parametrize("kind", [None, DEFERRED, VERIFY, PRECHECK])
+def test_invalid_yaml_in_any_rendered_directory_is_flagged(kind):
+    bad = {"bad.yaml": "kind: [\n"}
 
     def render(tag, stubs):
-        return cluster.RenderedTag(tag, **written)
+        if kind is None:
+            return cluster.RenderedTag(tag, bad)
+        return cluster.RenderedTag(tag, {}, {kind: bad})
 
     failures, err = _run_with_render(render)
     assert failures

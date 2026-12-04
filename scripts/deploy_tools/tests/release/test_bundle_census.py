@@ -15,6 +15,7 @@ from deploy_tools import promote
 from lib import yaml_fast
 from lib.exit_codes import FAILED, OK, RENDER_OK
 from lib.repo_paths import K8S_ROLES
+from lib.tag_kinds import DEFERRED, PREPULL, SNAPSHOT, VERIFY
 from renderer import homelab_render
 from renderer.renderer_lib.bundle import (
     DIGESTS,
@@ -210,14 +211,14 @@ def test_check_bundle_fails_an_empty_service_list_on_the_floor(tmp_path, capsys)
 
 def test_a_deferring_tags_file_holding_its_deferred_document_is_clean(tmp_path):
     out = _bundle(tmp_path, ["pihole"], deferring=["pihole"])
-    assert bundle_census.census(out, ["pihole"], deferring=["pihole"]) == []
+    assert bundle_census.census(out, ["pihole"], granted={DEFERRED: ["pihole"]}) == []
 
 
 def test_a_third_document_in_a_deferring_tags_file_is_flagged(tmp_path):
     out = _bundle(tmp_path, ["pihole"], deferring=["pihole"])
     path = out / "flux" / "pihole.yaml"
     path.write_text(path.read_text() + "---\n" + path.read_text().split("---\n")[0])
-    found = bundle_census.census(out, ["pihole"], deferring=["pihole"])
+    found = bundle_census.census(out, ["pihole"], granted={DEFERRED: ["pihole"]})
     assert len(found) == 1
     assert (
         "not exactly the Kustomization pihole then the Kustomization pihole-deferred"
@@ -235,7 +236,7 @@ def test_a_deferred_document_for_a_tag_that_defers_nothing_is_flagged(tmp_path):
 
 def test_a_deferring_tag_with_no_deferred_directory_is_flagged(tmp_path):
     out = _bundle(tmp_path, ["pihole"])
-    found = bundle_census.census(out, ["pihole"], deferring=["pihole"])
+    found = bundle_census.census(out, ["pihole"], granted={DEFERRED: ["pihole"]})
     assert (
         "cluster/pihole-deferred/ is missing: pihole's inputs call for pihole-deferred and "
         "it renders no such directory"
@@ -248,7 +249,7 @@ def test_a_deferred_document_applying_another_directory_is_flagged(tmp_path):
     path.write_text(
         path.read_text().replace("path: ./cluster/pihole-deferred", "path: ./cluster/x")
     )
-    assert bundle_census.census(out, ["pihole"], deferring=["pihole"]) == [
+    assert bundle_census.census(out, ["pihole"], granted={DEFERRED: ["pihole"]}) == [
         "flux/pihole.yaml's pihole-deferred applies './cluster/x', not "
         "./cluster/pihole-deferred"
     ]
@@ -279,7 +280,10 @@ def test_a_deferred_files_value_that_is_not_a_literal_list_is_a_problem(tmp_path
 
 def test_a_snapshot_tags_file_holding_its_snapshot_document_is_clean(tmp_path):
     out = _bundle(tmp_path, ["speedtest"], kinds=["speedtest-snapshot"])
-    assert bundle_census.census(out, ["speedtest"], snapshotting=["speedtest"]) == []
+    assert (
+        bundle_census.census(out, ["speedtest"], granted={SNAPSHOT: ["speedtest"]})
+        == []
+    )
 
 
 def test_a_snapshot_document_for_a_tag_that_declares_no_claims_is_flagged(tmp_path):
@@ -297,10 +301,12 @@ def test_every_kind_in_suffix_order_is_clean(tmp_path):
         bundle_census.census(
             out,
             ["pihole"],
-            deferring=["pihole"],
-            snapshotting=["pihole"],
-            verifying=["pihole"],
-            prepulling=["pihole"],
+            granted={
+                DEFERRED: ["pihole"],
+                SNAPSHOT: ["pihole"],
+                VERIFY: ["pihole"],
+                PREPULL: ["pihole"],
+            },
         )
         == []
     )
@@ -308,7 +314,7 @@ def test_every_kind_in_suffix_order_is_clean(tmp_path):
 
 def test_a_verifying_tag_with_no_verify_directory_is_flagged(tmp_path):
     out = _bundle(tmp_path, ["bento-pdf"])
-    found = bundle_census.census(out, ["bento-pdf"], verifying=["bento-pdf"])
+    found = bundle_census.census(out, ["bento-pdf"], granted={VERIFY: ["bento-pdf"]})
     assert (
         "cluster/bento-pdf-verify/ is missing: bento-pdf's inputs call for "
         "bento-pdf-verify and it renders no such directory"

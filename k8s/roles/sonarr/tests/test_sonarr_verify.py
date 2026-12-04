@@ -23,6 +23,7 @@ from renderer import shadow_diff
 from renderer.renderer_lib import cluster
 from renderer.renderer_lib.context import load_stubs
 from renderer.tests._job_census import problems
+from lib.tag_kinds import VERIFY
 
 TAG = "sonarr"
 # A path into a role's tree, as any lookup names it; group 1 is the role.
@@ -81,7 +82,7 @@ def _flip(stubs, overrides=None) -> list[dict]:
     rendered = cluster.render_tag(TAG, {**stubs, **(overrides or {})})
     return [
         doc
-        for name, text in sorted(rendered.verify.items())
+        for name, text in sorted(rendered.kinds[VERIFY].items())
         if name != "kustomization.yaml"
         for doc in yaml_fast.safe_load_all(text)
         if doc

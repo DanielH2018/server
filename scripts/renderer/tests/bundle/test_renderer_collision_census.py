@@ -21,7 +21,7 @@ from lib.exit_codes import RENDER_OK
 from render_share import placeholder_renderer
 from renderer import homelab_render
 from renderer.renderer_lib.bundle import CLUSTER_VARS_FILE, KUSTOMIZATION
-from renderer.renderer_lib.ordering import split_kind
+from lib.tag_kinds import split_kind
 
 Key = tuple[str, str, str, str]
 

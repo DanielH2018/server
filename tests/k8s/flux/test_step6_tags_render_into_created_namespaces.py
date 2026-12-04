@@ -19,7 +19,7 @@ import pytest
 from lib import yaml_fast
 from renderer import homelab_render
 from renderer.renderer_lib.bundle import CLUSTER_DIR, KUSTOMIZATION
-from renderer.renderer_lib.ordering import TAG_KIND_SUFFIXES
+from lib.tag_kinds import TAG_KINDS
 
 # A literal set, so a tag added to or dropped from step 6 is a change to this file.
 STEP_6_TAGS = frozenset(
@@ -33,8 +33,8 @@ LONGHORN_MEMBER = ("DaemonSet", "longhorn-manager", "longhorn-system")
 def _objects(out: Path, tag: str) -> list[dict]:
     """The documents of `tag`'s directories the files their kustomizations list hold."""
     docs = []
-    for suffix in ("", *TAG_KIND_SUFFIXES):
-        directory = out / CLUSTER_DIR / f"{tag}{suffix}"
+    for name in (tag, *(kind.name(tag) for kind in TAG_KINDS)):
+        directory = out / CLUSTER_DIR / name
         if not (directory / KUSTOMIZATION).is_file():
             continue
         listing = yaml_fast.safe_load((directory / KUSTOMIZATION).read_text())

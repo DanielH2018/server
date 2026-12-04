@@ -50,8 +50,8 @@ from lib import yaml_fast
 from lib.json_types import as_object
 from lib.exit_codes import SHADOW_DIFFERENT, SHADOW_OK
 from lib.repo_paths import K8S_ROLES
+from lib.tag_kinds import DEFERRED
 from renderer.renderer_lib.cluster import (
-    DEFERRED_SUFFIX,
     RenderedTag,
     attach_vendored,
     render_tag,
@@ -255,7 +255,7 @@ class Report:
     sops_documents: int = 0
 
     def lines(self) -> list[str]:
-        deferred = sum(d.endswith(DEFERRED_SUFFIX) for d in self.directories)
+        deferred = sum(d.endswith(DEFERRED.suffix) for d in self.directories)
         lines = list(self.differences)
         if self.sops_documents != self.sops_entries:
             lines.append(

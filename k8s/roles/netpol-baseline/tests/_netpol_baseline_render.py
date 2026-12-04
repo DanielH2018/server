@@ -5,6 +5,7 @@ Shared by test_netpol_baseline_verify.py and test_netpol_baseline_flux_gates.py.
 
 from lib import yaml_fast
 from lib.k8s_roles import K8S_ROLES
+from lib.tag_kinds import VERIFY
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
 from renderer.renderer_lib.context import load_stubs
@@ -28,7 +29,7 @@ def verify_render(stubs, overrides=None):
 def docs(rendered) -> list[dict]:
     return [
         doc
-        for name, text in sorted(rendered.verify.items())
+        for name, text in sorted(rendered.kinds[VERIFY].items())
         if name != "kustomization.yaml"
         for doc in yaml_fast.safe_load_all(text)
         if doc

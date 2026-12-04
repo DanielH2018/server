@@ -70,6 +70,7 @@ ALLOWED_LIB = frozenset(
         "lib.removes_object",
         "lib.repo_paths",
         "lib.summary",
+        "lib.tag_kinds",
         "lib.yaml_fast",
     }
 )

@@ -23,7 +23,7 @@ from renderer.renderer_lib.bundle import (
     digests,
     own_digests,
 )
-from renderer.renderer_lib.ordering import TAG_KIND_SUFFIXES
+from lib.tag_kinds import TAG_KINDS
 
 _TAGS = ("a", "b", "c")
 _KINDS = (*sorted(SHARED_KINDS), "no-rule")
@@ -40,7 +40,7 @@ _paths = st.one_of(
     st.builds(
         lambda name, suffix, leaf: f"{CLUSTER_DIR}/{name}{suffix}/{leaf}",
         st.sampled_from(_NAMES),
-        st.sampled_from(("", *TAG_KIND_SUFFIXES)),
+        st.sampled_from(("", *(kind.suffix for kind in TAG_KINDS))),
         st.sampled_from(("f", "sub/g")),
     ),
     st.builds(lambda name: f"{FLUX_DIR}/{name}.yaml", st.sampled_from(_NAMES)),
@@ -81,7 +81,7 @@ def _owner(path: str) -> str | None:
     """The name whose `cluster/<name><suffix>/` or `flux/<name>.yaml` holds `path`."""
     parts = path.split("/")
     if len(parts) >= 3 and parts[0] == CLUSTER_DIR:
-        suffix = next((s for s in TAG_KIND_SUFFIXES if parts[1].endswith(s)), "")
+        suffix = next((k.suffix for k in TAG_KINDS if parts[1].endswith(k.suffix)), "")
         return parts[1].removesuffix(suffix)
     if len(parts) == 2 and parts[0] == FLUX_DIR and parts[1].endswith(".yaml"):
         return parts[1].removesuffix(".yaml")

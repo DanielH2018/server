@@ -24,6 +24,7 @@ from _helpers import K8S_ROLES
 from _k8s_render import host_context, pod_template, rendered_docs
 from renderer.template_filters.homepage_tiles import netpol_callers
 from lib import yaml_fast
+from lib.tag_kinds import PRECHECK, VERIFY
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
 from renderer.renderer_lib.context import load_stubs
@@ -87,7 +88,10 @@ def verify_pod_labels(tmp_path_factory) -> set[str]:
     }
     for role in sorted(roles):
         rendered = cluster.render_tag(role, stubs)
-        for name, text in [*rendered.verify.items(), *rendered.precheck.items()]:
+        for name, text in [
+            *rendered.kinds.get(VERIFY, {}).items(),
+            *rendered.kinds.get(PRECHECK, {}).items(),
+        ]:
             for doc in yaml_fast.safe_load_all(text):
                 if name != "kustomization.yaml" and doc and doc["kind"] == "Job":
                     labels.add(pod_template(doc)["metadata"]["labels"]["app"])

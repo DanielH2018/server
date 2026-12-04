@@ -4,6 +4,7 @@ Run: uv run pytest scripts/renderer/tests/secrets/test_renderer_placeholders.py
 """
 
 from renderer import homelab_render
+from lib.tag_kinds import DEFERRED
 from renderer.renderer_lib.cluster import RenderedTag
 from renderer.renderer_lib.placeholders import (
     apply_placeholders,
@@ -61,12 +62,12 @@ def test_a_directory_with_a_secret_escapes_and_one_without_does_not():
 
 
 def test_a_deferred_directory_gets_its_own_key_set():
-    rendered = [RenderedTag("t", {"f.yaml": "a: x\n"}, {"g.yaml": TEXT})]
+    rendered = [RenderedTag("t", {"f.yaml": "a: x\n"}, {DEFERRED: {"g.yaml": TEXT}})]
     result = apply_placeholders(rendered, [KEY])
     assert result.key_sets == {"t": frozenset(), "t-deferred": frozenset({KEY})}
     (tag,) = result.tags
     assert tag.files == {"f.yaml": "a: x\n"}
-    assert "${" + KEY + "}" in tag.deferred["g.yaml"]
+    assert "${" + KEY + "}" in tag.kinds[DEFERRED]["g.yaml"]
 
 
 def test_pihole_substitutes_and_its_deferred_directory_does_not():
