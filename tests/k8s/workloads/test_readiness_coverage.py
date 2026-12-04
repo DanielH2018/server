@@ -64,6 +64,10 @@ _NO_READINESS = {
         "soularr",
     ): "a poll loop with no port; readiness would gate slskd's Service",
     (
+        "slskd",
+        "track-fetch",
+    ): "a poll loop with no port; readiness would gate slskd's Service",
+    (
         "tft-assistant",
         "tft-assistant-crawler",
     ): "a crawl loop with no port; the web container beside it carries the page's probe",

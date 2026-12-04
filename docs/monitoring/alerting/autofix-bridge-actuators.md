@@ -115,9 +115,10 @@ releases of the album, or one missing track. The download then sits in the queue
 - **What it does.**
   - **A fit** is imported with Lidarr's `ManualImport` command, pinned to that release.
     Lidarr marks the download imported once every file the command names imports.
-  - **No fit, or an album that already has files,** means removal with blocklist and
+  - **No fit, or an album that is already complete,** means removal with blocklist and
     re-search, as the dead-torrent actuator does. A failed upgrade is never imported over
-    the files the album has.
+    the files the album has. On a partial album, such as one the track-fetch sidecar in
+    `k8s/roles/slskd/` filled in part, only the tracks the library lacks are imported.
   - **A download Lidarr's history shows imported** but whose record lingers is dismissed,
     with no blocklist and no search.
 - **Its report.** One Discord line per action, naming the release and the counts behind it.

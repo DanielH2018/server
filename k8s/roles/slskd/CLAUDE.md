@@ -10,7 +10,8 @@ into `media/music`.
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=slskd` gates the rollout
 - **Images:** `slskd/slskd` (`slskd_k8s_image`), `ghcr.io/mrusse/soularr`
-  (`slskd_k8s_soularr_image`), `lscr.io/linuxserver/wireguard` (`slskd_k8s_wireguard_image`)
+  (`slskd_k8s_soularr_image`), `lscr.io/linuxserver/wireguard` (`slskd_k8s_wireguard_image`),
+  `python` (`slskd_k8s_track_fetch_image`)
 - **Route:** `slskd.local.<domain>` (LAN only), Authelia one_factor
 - **Claims:** `slskd-config` (no backup (StorageClass longhorn-nobackup)), `media-data` (not
   Longhorn (media-local))
@@ -56,8 +57,41 @@ into `media/music`.
 - **Soulseek returns nothing for some artists.** Its server sends clients a list of excluded
   search phrases, and peers drop matching results. A Beatles or Gorillaz album returns zero
   results on every search, so only the torrent path can find it.
+- **The track-fetch sidecar fetches a stuck album one track at a time**
+  (`k8s/roles/slskd/files/track_fetch.py`). A missing album that Soularr and Lidarr have not
+  found within `STUCK_DAYS` of its first being seen is stuck, typically a compilation or box
+  set no one shares whole. The sidecar searches slskd for its missing tracks one per search,
+  downloads a file whose name carries the title and whose length matches the track's, and
+  imports it onto that one track. The album stays wanted until it is complete. Soularr
+  clears slskd's completed transfers every run, so the sidecar watches for the file on disk,
+  not for the transfer. Its state file is `track-fetch.json` at the root of `slskd-config`.
 - **`k8s_autodeploy: false`**, as qbittorrent's: a bump that breaks the tunnel gate fails the
   first revision and sets `DEPLOY_HOLD` for the fleet.
+
+## Autonomous-role contract for track-fetch
+
+The sidecar downloads files and imports them into the library with no human in the loop.
+
+- **Scope / exclusions:** missing tracks of monitored Lidarr albums that have been missing
+  for `STUCK_DAYS`, and nothing else. It **never** imports a file unless Lidarr's own tag
+  match names the same track or a track of the same title; otherwise it deletes the file
+  (`k8s/roles/slskd/tests/test_track_fetch.py::test_a_file_whose_tags_name_another_song_is_deleted_not_imported`).
+  It **never** touches a track that already has a file.
+- **Mode:** `slskd_k8s_track_fetch_dry_run` in `k8s/roles/slskd/defaults/main.yml`. Dry run
+  searches and logs each match, and downloads and imports nothing
+  (`k8s/roles/slskd/tests/test_track_fetch.py::test_a_dry_run_downloads_and_imports_nothing`).
+- **Authoritative sources:** Lidarr's `wanted/missing` and `track?albumReleaseId=` for what
+  is wanted, slskd's search responses for what exists, and Lidarr's manual-import tag match
+  for what a downloaded file is.
+- **Abort valves:** `SEARCHES_PER_CYCLE` searches every `INTERVAL`, one track per album in
+  turn, so a 382-track box set cannot take the budget. A track that finds nothing waits
+  `RETRY_HOURS`, doubling up to `MAX_RETRY_DAYS`. A disconnected slskd (HTTP 409) ends the
+  cycle. A download that has not arrived in 6 hours is dropped.
+- **Required evidence:** each cycle logs one `track-fetch:` summary line, and each match,
+  import and deletion logs its own line. The liveness probe restarts a loop whose heartbeat
+  is an hour old.
+- **Next-run review:** before switching dry run off, read a day of `WOULD fetch` lines and
+  check that the files named are the songs Lidarr wants.
 
 ## Editing
 
