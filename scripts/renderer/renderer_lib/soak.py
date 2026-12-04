@@ -41,12 +41,7 @@ import yaml
 from renderer.renderer_lib.manifest_yaml import dump, dump_all
 
 from lib import prom_duration, yaml_fast
-from lib.json_types import (
-    JsonValue,
-    as_object,
-    as_object_list,
-    object_or_empty,
-)
+from lib.json_types import as_object, as_object_list, object_or_empty
 from lib.git import git_stdout
 from renderer.renderer_lib.documents import parse_documents
 from lib.estate import shared_vars
@@ -119,7 +114,7 @@ def resolve_revision(given: str | None, repo: Path = REPO) -> str:
     return found
 
 
-def prometheus_seconds(duration: JsonValue) -> int:
+def prometheus_seconds(duration: str) -> int:
     """A Prometheus duration such as `15m` or `1h30m`, in seconds.
 
     Raises:
@@ -166,7 +161,7 @@ def longest_for(rules: Path = RULES) -> dict[str | None, int]:
                     continue
                 service = labels.get("service")
                 key = None if service is None or "{{" in str(service) else str(service)
-                wait = prometheus_seconds(rule["for"]) if "for" in rule else 0
+                wait = prometheus_seconds(str(rule["for"])) if "for" in rule else 0
                 found[key] = max(found.get(key, 0), wait)
     return found
 
