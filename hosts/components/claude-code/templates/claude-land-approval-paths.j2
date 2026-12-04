@@ -96,9 +96,12 @@ uv.toml
 .python-version
 # CI, which decides what "green" means for the merge.
 .github/
-# The code two CI jobs run while a step holds a write-scoped token: each script and every module it
-# imports.
-# A test derives the set from the two jobs, so a new script or import fails until listed.
+# The code that decides what a CI job's write-scoped token writes: each script and every module it
+# imports. A file is here for one of two reasons. A step that holds the token runs it, or a step
+# of a job without a write-scoped token answered something the token job posts, as `pr_gates` stacks a
+# landing batch's members and the gate records the trees it answered.
+# A test derives the set from the token jobs and the steps they post, so a new script or import
+# fails until listed.
 scripts/dev/tested_tree.py
 scripts/deploy_tools/ci_images.py
 scripts/lib/cli_help.py
