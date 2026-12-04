@@ -1010,7 +1010,8 @@ controllers. Run these after the render and before the push:
    each line on daniel-box, zot's node, before the apply. A hostPath volume
    ignores the pod's `fsGroup`, so the directory must already belong to the pod's user, and
    the PV's `type: Directory` refuses to mount a missing one. Then run
-   `kubectl apply -f volumes/`.
+   `sudo k3s kubectl apply -f volumes/`. Plain `kubectl` on daniel-box is read-only, so each
+   write in these steps goes through k3s's admin kubeconfig.
 1. Create zot's writer Secret, then apply zot's render without its Secret. A placeholder
    render leaves the Secret's value a placeholder. Applying `cluster/zot/` as rendered would
    overwrite the real Secret, and zot's `zot-htpasswd` init container would hash the
@@ -1018,9 +1019,9 @@ controllers. Run these after the render and before the push:
 
    ```bash
    sops -d --extract '["zot_writer_password"]' secrets/secrets.yml | tr -d '\n' \
-     | kubectl -n homelab create secret generic zot-writer --from-file=password=/dev/stdin
+     | sudo k3s kubectl -n homelab create secret generic zot-writer --from-file=password=/dev/stdin
    uv run python scripts/deploy_tools/fresh_cluster_drill.py zot --out zot/
-   kubectl apply -k zot/
+   sudo k3s kubectl apply -k zot/
    ```
 
    Wait for `deployment/zot` in `homelab`. The `zot-tagger` CronJob's pods cannot pull their
