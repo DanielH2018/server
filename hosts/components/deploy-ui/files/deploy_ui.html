@@ -60,10 +60,9 @@ button:hover{filter:brightness(1.08)}button:focus-visible,input:focus-visible,su
 button.danger{background:transparent;color:var(--red);border-color:color-mix(in srgb,var(--red) 55%,transparent)}
 button.danger:hover{background:var(--red);color:var(--crust);filter:none}
 button.warn{background:var(--yellow)}button.plain{background:var(--surface0);color:var(--text)}
-button.link{background:none;border:0;color:var(--blue);font-size:12px;font-weight:500;padding:0 6px}
 .unavail{color:var(--red)}.warn-text{color:var(--yellow)}.clear{color:var(--green)}.mute{color:var(--mute)}
 
-.chip{display:inline-block;font-size:12px;font-weight:700;padding:1px 9px;border-radius:999px;background:color-mix(in srgb,currentColor 14%,transparent)}
+.chip{display:inline-block;white-space:nowrap;font-size:12px;font-weight:700;padding:1px 9px;border-radius:999px;background:color-mix(in srgb,currentColor 14%,transparent)}
 .chip.tone-ok{color:var(--green)}.chip.tone-warn{color:var(--yellow)}.chip.tone-bad{color:var(--red)}.chip.tone-none{color:var(--sub)}
 .tabs{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0 10px}.tabs.end{justify-content:flex-end}
 .tab{background:var(--surface0);color:var(--text);font-weight:500;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -125,16 +124,16 @@ button{padding:6px 14px}.gauges{grid-template-columns:repeat(2,1fr)}#status{top:
 <section id="sec-finished" class="panel finished"><h2><button class="head" aria-expanded="true" onclick="toggleFold('sec-finished')">Recently finished landings <span id="finCount" class="mute"></span></button></h2><div id="landings"></div></section>
 <section id="sec-changes" class="panel changes"><h2><button class="head" aria-expanded="true" onclick="toggleFold('sec-changes')">Changes</button></h2><input id="chgText" class="filter" placeholder="filter by PR, title or batch" oninput="setChg({text:this.value})"><div id="changes"></div></section>
 <section id="sec-games" class="panel games"><h2><button class="head" aria-expanded="true" onclick="toggleFold('sec-games')">Game servers</button></h2><div id="games"></div></section>
-<section id="console" class="panel games" hidden><h2>Console <button class="link" onclick="closeConsole()">close</button></h2><div id="conbody"></div></section>
+<section id="console" class="panel games" hidden><h2>Console <button class="plain" onclick="closeConsole()">close</button></h2><div id="conbody"></div></section>
 <script>
 const H={'X-Deploy-UI':'1','Content-Type':'application/json'};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const REPO='https://github.com/DanielH2018/server';
 const PR_URL=REPO+'/pull/';
 const prLink=n=>`<a href="${PR_URL}${encodeURIComponent(n)}" target="_blank" rel="noopener">#${esc(n)}</a>`;
-// A value the daemon sends, as the page shows it: `ci` reads as the initialism, and a batch phase
+// A value the daemon sends, as the page shows it: `ci` and `pr` read as initialisms, and a batch phase
 // (`parts`) opens each hyphenated part with a capital. A verdict keeps its own form past its first letter.
-const word=(s,parts)=>{const w=String(s).replace(/\bci\b/gi,'CI');return esc(parts?w.replace(/-([a-z])/g,(_,c)=>'-'+c.toUpperCase()):w);};
+const word=(s,parts)=>{const w=String(s).replace(/\b(?:ci|pr)\b/gi,m=>m.toUpperCase());return esc(parts?w.replace(/-([a-z])/g,(_,c)=>'-'+c.toUpperCase()):w);};
 const ago=t=>{const s=Math.max(0,Date.now()/1000-t);return s<90?`${Math.round(s)}s ago`:s<5400?`${Math.round(s/60)}m ago`:`${Math.round(s/3600)}h ago`;};
 let running=new Set();
 async function post(path,payload){const r=await fetch(path,{method:'POST',headers:H,body:JSON.stringify(payload)});const t=await r.text();
@@ -225,8 +224,8 @@ function landings(b){lastLandings=b;finRead=true;const done=b.landings.filter(l=
   document.getElementById('finCount').innerHTML=`${done.length} ended`;
   if(!done.length)return '<p class="mute">no landing ended in the last day</p>';
   const shown=fin.all?done:done.slice(0,FIN_SHOWN);
-  const more=done.length>FIN_SHOWN?`<tr><td colspan="4"><button class="link" onclick="setFin({all:${!fin.all}})">${fin.all?'show the latest '+FIN_SHOWN:'show all '+done.length}</button></td></tr>`:'';
-  return '<table><tr><th>PR</th><th>ended</th><th>verdict</th><th></th></tr>'+shown.map(l=>`<tr><td class="w">${l.pr?prLink(l.pr):'<span class="mute">no PR</span>'}${l.title?`<br><span class="mute">${esc(l.title)}</span>`:''}</td><td class="t" data-l="ended">${ago(l.mtime)}</td><td>${l.verdict?`<span class="chip tone-${esc(l.verdict.tone)}">${esc(l.verdict.verdict)}</span>`:'<span class="mute">ended without a verdict</span>'}</td><td><button onclick="openLog('${esc(l.name)}')">log</button></td></tr>`).join('')+more+'</table>';}
+  const more=done.length>FIN_SHOWN?`<tr><td colspan="4"><button class="plain" onclick="setFin({all:${!fin.all}})">${fin.all?'show the latest '+FIN_SHOWN:'show all '+done.length}</button></td></tr>`:'';
+  return '<table><tr><th>PR</th><th>ended</th><th>verdict</th><th></th></tr>'+shown.map(l=>`<tr><td class="w">${l.pr?prLink(l.pr):'<span class="mute">no PR</span>'}${l.title?`<br><span class="mute">${esc(l.title)}</span>`:''}</td><td class="t" data-l="ended">${ago(l.mtime)}</td><td>${l.verdict?`<span class="chip tone-${esc(l.verdict.tone)}">${word(l.verdict.verdict)}</span>`:'<span class="mute">ended without a verdict</span>'}</td><td><button onclick="openLog('${esc(l.name)}')">log</button></td></tr>`).join('')+more+'</table>';}
 // Every stage and state name comes from the daemon; the page copies no list of them.
 // The Changes table's filter and sort are a per-browser preference, kept and guarded like FIN_KEY's.
 // A sort key of null places the row last in either direction.
@@ -296,10 +295,10 @@ function changes(b){lastChanges=b;chgRead=true;chgOk=true;
   const toggle=(field,v,label)=>`<button class="tab${chg[field].includes(v)?' on':''}" data-v="${esc(v)}" onclick="toggleChg('${field}',this.dataset.v)">${esc(label)}</button>`;
   const th=(k,label)=>`<th class="sort" onclick="sortChg('${k}')">${label}${chg.sort===k?(chg.desc?' &#9660;':' &#9650;'):''}</th>`;
   const set=chg.stages.length||chg.hosts.length||chg.text||chg.sort;
-  chgShown=rows.map(c=>'chg:'+c.key);const allMini=chgShown.every(k=>folded.has(k));
+  chgShown=rows.map(c=>'chg:'+c.key);
   const bar=`<div class="tabs"><span class="mute">stage</span>${b.stages.map(s=>toggle('stages',s,s)).join('')}<span class="mute">host</span>${hosts.map(h=>toggle('hosts',h,h||'No batch')).join('')}</div>`
-    +`<p class="mute">${rows.length} of ${b.changes.length} shown${hid?` · ${chg.finished?'':hid+' finished hidden '}<button class="link" onclick="setChg({finished:${!chg.finished}})">${chg.finished?'hide the '+hid+' finished':'show'}</button>`:''}${set?' <button class="link" onclick="clearChg()">clear filters and sort</button>':''}</p>`;
-  return notes+bar+`<table><tr>${th('change','change')}${th('stage','stage')}<th>state</th>${th('in_state','in state')}<th>waits on</th><th>batch</th><th><button class="link" onclick="setFolds(chgShown,${!allMini})">${allMini?'expand':'minimize'} all</button></th></tr>`+rows.map(c=>`<tr${folded.has('chg:'+c.key)?' class="mini"':''}><td class="w">${c.pr?prLink(c.pr):'batch '+esc(c.batch.id)}<div class="rest">${c.title?`<span class="mute">${esc(c.title)}</span><br>`:''}${c.branch?`<code>${esc(c.branch)}</code>`:''}</div></td><td class="t">${esc(c.stage)}</td><td>${stateWord(c)}</td><td class="t">${c.in_state_s==null?'':aged(c.state,c.in_state_s)}</td><td data-l="waits on"><div class="rest">${waitsOn(c.waits_on)}</div></td><td data-l="batch"><div class="rest">${c.batch?`<span title="${esc(c.batch.host)}${c.batch.state?' · '+esc(c.batch.state):''}">${esc(c.batch.id)}</span>`:''}</div></td><td class="t">${foldBtn('chg:'+c.key)}</td></tr>`).join('')+'</table>';}
+    +`<p class="mute">${rows.length} of ${b.changes.length} shown${hid?` · ${chg.finished?'':hid+' finished hidden '}<button class="plain" onclick="setChg({finished:${!chg.finished}})">${chg.finished?'hide the '+hid+' finished':'show'}</button>`:''}${set?' <button class="plain" onclick="clearChg()">clear filters and sort</button>':''}</p>`;
+  return notes+bar+`<div class="tabs end"><span class="mute">rows</span><button class="plain" onclick="setFolds(chgShown,false)">expand all</button><button class="plain" onclick="setFolds(chgShown,true)">minimize all</button></div><table><tr>${th('change','change')}${th('stage','stage')}<th>state</th>${th('in_state','in state')}<th>waits on</th><th>batch</th><th></th></tr>`+rows.map(c=>`<tr${folded.has('chg:'+c.key)?' class="mini"':''}><td class="w">${c.pr?prLink(c.pr):'batch '+esc(c.batch.id)}<div class="rest">${c.title?`<span class="mute">${esc(c.title)}</span><br>`:''}${c.branch?`<code>${esc(c.branch)}</code>`:''}</div></td><td class="t">${esc(c.stage)}</td><td>${stateWord(c)}</td><td class="t">${c.in_state_s==null?'':aged(c.state,c.in_state_s)}</td><td data-l="waits on"><div class="rest">${waitsOn(c.waits_on)}</div></td><td data-l="batch"><div class="rest">${c.batch?`<span title="${esc(c.batch.host)}${c.batch.state?' · '+esc(c.batch.state):''}">${esc(c.batch.id)}</span>`:''}</div></td><td class="t">${foldBtn('chg:'+c.key)}</td></tr>`).join('')+'</table>';}
 
 // The landing viewer keeps its own state and its own 2-second poll, so the 10-second panel
 // refresh never redraws it, and it keeps showing a landing after its in-flight row is gone.
