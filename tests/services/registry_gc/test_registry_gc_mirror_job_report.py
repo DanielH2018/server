@@ -1,7 +1,7 @@
 """registry-gc's report on a mirror's GC Job (#7918).
 
-`report_mirror_job()` is sliced out of the RENDERED script and run with `k3s`, `logger` and
-`sleep` stubbed as shell functions.
+`report_mirror_job()` is sliced out of the RENDERED script and run with `k3s` and `sleep`
+stubbed as shell functions; its journal lines are its stderr.
 
   * the wait ends on the Job's Failed condition as well as Complete. A failed Job never
     completes, so waiting on Complete alone held the mirror at zero for the whole deadline.
@@ -61,10 +61,9 @@ k3s() {{
     *" logs "*" gc "*) printf 'level=info msg="marking manifest"\\n' ;;
   esac
 }}
-logger() {{ printf 'logger %s\\n' "$(cat)" >> {shlex.quote(str(calls))}; }}
 sleep() {{ printf 'sleep %s\\n' "$1" >> {shlex.quote(str(calls))}; }}
 {REPORT}
-report_mirror_job
+report_mirror_job 2>> {shlex.quote(str(calls))}
 rc=$?
 printf '%s\\n%s' "$rc" "$MIRROR_MSG"
 """
@@ -128,12 +127,10 @@ def test_a_failed_job_ends_the_wait_and_journals_its_exit(tmp_path):
     )
     assert not any(c.startswith("sleep") for c in calls), calls
     assert (
-        "logger registry-gc-ghcr-mirror failed: prune exit=0 reason=Completed; "
+        "registry-gc-ghcr-mirror failed: prune exit=0 reason=Completed; "
         "gc exit=137 reason=OOMKilled" in calls
     ), calls
-    assert (
-        'logger registry-gc-ghcr-mirror gc: level=info msg="marking manifest"' in calls
-    )
+    assert 'registry-gc-ghcr-mirror gc: level=info msg="marking manifest"' in calls
 
 
 def test_a_running_job_is_polled_until_it_completes(tmp_path):

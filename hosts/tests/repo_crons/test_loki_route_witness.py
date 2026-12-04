@@ -18,7 +18,7 @@ Run: uv run pytest hosts/tests/repo_crons/test_loki_route_witness.py
 
 import os
 
-from lib.proc_testing import fake_bin, path_with, run, write_exec
+from lib.proc_testing import run, write_exec
 from _helpers import REPO
 from _shell_render import render_shell_script, rendered_shell_text
 from lib.estate import shared_vars
@@ -68,7 +68,6 @@ def _run_witness(tmp_path, route_rc: int) -> int:
         'case "$*" in *loki_route_health.py*) echo verdict; exit "$STUB_ROUTE_RC" ;;'
         " *) echo body ;; esac\n",
     )
-    binstub = fake_bin(tmp_path / "bin", logger="#!/bin/sh\nexit 0\n")
     body = body.replace(CHECK_LIB_PATH, str(CHECK_LIB)).replace(UV_PATH, str(uv))
     script = write_exec(tmp_path / "loki-read-route-health.sh", body)
     (tmp_path / "textfile").mkdir()
@@ -76,7 +75,6 @@ def _run_witness(tmp_path, route_rc: int) -> int:
         [str(script)],
         env={
             **os.environ,
-            "PATH": path_with(binstub),
             "STUB_ROUTE_RC": str(route_rc),
             "TEXTFILE_DIR": str(tmp_path / "textfile"),
         },

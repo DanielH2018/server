@@ -22,7 +22,7 @@ import re
 import pytest
 from _shell_render import render_shell_script, rendered_shell_text
 from lib import yaml_fast
-from lib.proc_testing import fake_bin, run
+from lib.proc_testing import run
 from lib.repo_paths import REPO
 
 _CHECK_LIB_PATH = "/usr/lib/homelab/homelab-check-lib.sh"
@@ -71,7 +71,7 @@ def test_the_script_does_not_hold_the_api_key():
 
 
 def _run_script(tmp_path, key_text: str | None):
-    """Run the rendered script whole, with `logger` stubbed to print what it would log.
+    """Run the rendered script whole; its status line lands on stderr.
 
     `sys_user` points at a home that does not exist, so a run that gets past the key gate stops
     at `cd "$REPO"` before any git, gh or paid API call.
@@ -109,7 +109,6 @@ def _run_script(tmp_path, key_text: str | None):
             "ANTHROPIC_API_KEY": "inherited-from-the-caller",
             "TEXTFILE_DIR": str(tmp_path / "textfile"),
         },
-        stub_bin=fake_bin(tmp_path / "bin", logger='printf "%s\\n" "$*"\n'),
     )
 
 
@@ -118,8 +117,8 @@ def test_a_run_with_no_credential_is_a_no_op_reporting_up(tmp_path):
     assert result.returncode == 0, result.stderr
     assert (
         "status=up eval-run: skipped, no anthropic_api_key secret configured"
-        in result.stdout
-    ), result.stdout
+        in result.stderr
+    ), result.stderr
     prom = (tmp_path / "textfile" / "eval-run.prom").read_text()
     assert 'homelab_check_success{check="eval-run"} 1' in prom, prom
 
@@ -127,16 +126,16 @@ def test_a_run_with_no_credential_is_a_no_op_reporting_up(tmp_path):
 def test_a_run_with_an_empty_credential_is_a_no_op_reporting_up(tmp_path):
     result = _run_script(tmp_path, key_text="")
     assert result.returncode == 0, result.stderr
-    assert "status=up eval-run: skipped, no anthropic_api_key" in result.stdout
+    assert "status=up eval-run: skipped, no anthropic_api_key" in result.stderr
 
 
 def test_a_run_with_a_key_credential_gets_past_the_gate(tmp_path):
     """The red half: without it the no-op tests above pass on a script that never arms."""
     result = _run_script(tmp_path, key_text=KEY_SENTINEL)
-    assert "skipped, no anthropic_api_key" not in result.stdout, result.stdout
+    assert "skipped, no anthropic_api_key" not in result.stderr, result.stderr
     assert "status=down eval-run: /home/eval-run-test-no-such-user/server missing" in (
-        result.stdout
-    ), result.stdout
+        result.stderr
+    ), result.stderr
 
 
 def test_the_script_is_gated_on_the_api_key():

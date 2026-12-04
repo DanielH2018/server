@@ -2,9 +2,8 @@
 
 The tests here render `longhorn-backup-health.sh.j2` and — for most of them — RUN the
 rendered script, with every external seam (the Python reader, the check library,
-`boot_grace_active`, the ping-key file, `curl`) replaced by a fixture. `conftest.py` in this
-directory puts a stubbed `logger` first on PATH, which is what keeps these runs out of the
-host's syslog.
+`boot_grace_active`, the ping-key file, `curl`) replaced by a fixture. The shim logs on
+stderr, which its unit's journal keeps, so each run's log is the process's stderr.
 
 Run: uv run pytest scripts/validate/tests/renders/test_backup_health_shim.py
 """
@@ -71,14 +70,14 @@ def test_backup_health_bakes_no_arm_or_schedule_input():
 def test_backup_health_logs_unconditionally_even_when_the_reader_itself_breaks():
     """The reader logs its own verdict on a normal run — but on THIS branch it never got that far.
 
-    Without a `logger` call inside the `if ! OUT=$(...)` branch, the one failure mode where the
+    Without a log line inside the `if ! OUT=$(...)` branch, the one failure mode where the
     local journalctl trail matters most (the Python reader crashing, or `uv` itself missing) is
     the one case that leaves no record at all.
     """
     ctx = v.template_context(BACKUP_HEALTH)
     rendered = render_shipped_text(BACKUP_HEALTH, ctx)
     reader_failed_branch = rendered.split("if [[ $RC -ne 0", 1)[1].split("else", 1)[0]
-    assert "logger -t longhorn-backup-health" in reader_failed_branch
+    assert 'echo "status=${STATUS} ${MSG}" >&2' in reader_failed_branch
 
 
 def test_backup_health_shim_exports_every_env_var_the_reader_requires():
@@ -195,9 +194,7 @@ def _assert_pings_carry_only_the_fixture_key(curl_calls: list[str]) -> None:
     )
 
 
-def test_backup_health_kubectl_stderr_does_not_contaminate_the_status(
-    tmp_path, logger_calls
-):
+def test_backup_health_kubectl_stderr_does_not_contaminate_the_status(tmp_path):
     """Regression guard, run against the ACTUAL shipped shim.
 
     With `OUT=$(... 2>&1)`, any stderr byte the reader's own `logger` subprocess writes —
@@ -208,8 +205,8 @@ def test_backup_health_kubectl_stderr_does_not_contaminate_the_status(
     write actually receives — proving the fix at the point that matters (what reaches
     Prometheus) rather than just that the fix's source text exists.
 
-    On this path the shim DOES call `logger`. A shim that called it only on the failure branch
-    would silently drop this exact stderr (a green run with something on stderr); see
+    On this path the shim DOES log the reader's stderr. A shim that logged it only on the failure
+    branch would silently drop this exact stderr (a green run with something on stderr); see
     test_backup_health_logs_stderr_on_a_successful_run right below for that half in isolation.
     """
     proc, verdict, curl_calls = _run_rendered_shim(
@@ -223,15 +220,15 @@ def test_backup_health_kubectl_stderr_does_not_contaminate_the_status(
         f"stderr contamination reached STATUS: got {verdict!r}, "
         f"stdout={proc.stdout!r} stderr={proc.stderr!r}"
     )
-    lines = logger_calls.read_text().splitlines()
+    lines = proc.stderr.splitlines()
     assert any("No such file or directory" in line for line in lines), lines
     _assert_pings_carry_only_the_fixture_key(curl_calls)
 
 
-def test_backup_health_logs_stderr_on_a_successful_run(tmp_path, logger_calls):
+def test_backup_health_logs_stderr_on_a_successful_run(tmp_path):
     """A clean run's stderr must reach the local trail too.
 
-    If only the `if [[ $RC -ne 0 ...` branch called `logger`, a kubectl RBAC warning or a uv
+    If only the `if [[ $RC -ne 0 ...` branch logged it, a kubectl RBAC warning or a uv
     resolution warning on an otherwise-green tick would be captured into ERR and then silently
     discarded, since the success branch never reads it. journalctl would show nothing for the
     one case where "the run succeeded, but something on stderr is worth knowing" is exactly the
@@ -244,14 +241,12 @@ def test_backup_health_logs_stderr_on_a_successful_run(tmp_path, logger_calls):
     )
     assert proc.returncode == 0, proc.stderr
     assert verdict == "up"
-    lines = logger_calls.read_text().splitlines()
+    lines = proc.stderr.splitlines()
     assert any("pin resolution took a fallback path" in line for line in lines), lines
 
 
-def test_backup_health_logs_nothing_on_a_clean_run_with_empty_stderr(
-    tmp_path, logger_calls
-):
-    """The clean half of the pair above: no stderr, no logger call — the guard must not fire on
+def test_backup_health_logs_nothing_on_a_clean_run_with_empty_stderr(tmp_path):
+    """The clean half of the pair above: no stderr, no stderr log line — the guard must not fire on
     nothing, which would otherwise mask the one case (an actual failure) it exists to explain.
     """
     proc, verdict, _curl_calls = _run_rendered_shim(
@@ -259,29 +254,23 @@ def test_backup_health_logs_nothing_on_a_clean_run_with_empty_stderr(
     )
     assert proc.returncode == 0, proc.stderr
     assert verdict == "up"
-    assert logger_calls.read_text() == ""
+    assert proc.stderr == ""
 
 
-def test_backup_health_reader_failure_is_logged_through_the_stub(
-    tmp_path, logger_calls
-):
-    """A reader that exits nonzero is pushed DOWN and logged, and the log hits the stub.
+def test_backup_health_reader_failure_is_logged_on_stderr(tmp_path):
+    """A reader that exits nonzero is pushed DOWN and logged.
 
     The end-to-end half of `test_backup_health_logs_unconditionally_even_when_the_reader_itself_
-    breaks`, which only asserts the `logger` call's source text sits in the right branch. It is
-    also the non-vacuity proof for this directory's `_no_syslog` fixture: the shim's `logger`
-    is the one call on any tested path, so an empty `logger_calls` here would mean the stub is
-    no longer first on PATH and the real syslog took it.
+    breaks`, which only asserts the log line's source text sits in the right branch.
     """
     proc, verdict, curl_calls = _run_rendered_shim(
         tmp_path, "printf 'Traceback: the reader broke\\n' >&2\nexit 1\n"
     )
     assert proc.returncode == 0, proc.stderr
     assert verdict == "down"
-    lines = logger_calls.read_text().splitlines()
+    lines = proc.stderr.splitlines()
     assert lines == [
-        "-t longhorn-backup-health status=down longhorn backup health reader failed: "
-        "Traceback: the reader broke"
+        "status=down longhorn backup health reader failed: Traceback: the reader broke"
     ], lines
     _assert_pings_carry_only_the_fixture_key(curl_calls)
 
@@ -290,7 +279,7 @@ def test_backup_health_reader_failure_is_logged_through_the_stub(
 
 
 def test_backup_health_a_recognized_down_status_reaches_the_textfile_unchanged(
-    tmp_path, logger_calls
+    tmp_path,
 ):
     """The clean half: a real DOWN from the reader must reach the textfile verbatim."""
     proc, verdict, curl_calls = _run_rendered_shim(
@@ -301,9 +290,7 @@ def test_backup_health_a_recognized_down_status_reaches_the_textfile_unchanged(
     _assert_pings_carry_only_the_fixture_key(curl_calls)
 
 
-def test_backup_health_a_tabless_last_line_is_flagged_not_pushed_as_is(
-    tmp_path, logger_calls
-):
+def test_backup_health_a_tabless_last_line_is_flagged_not_pushed_as_is(tmp_path):
     """The flagged half. A stray final stdout line with no tab would make STATUS the whole
     line — neither "up" nor "down" — written to the textfile as-is; `[[ "$STATUS" == "up" ]]`
     then reads false and pings healthchecks.io `/fail` on a status no reader defines.
@@ -313,15 +300,13 @@ def test_backup_health_a_tabless_last_line_is_flagged_not_pushed_as_is(
     )
     assert proc.returncode == 0, proc.stderr
     assert verdict == "down"
-    lines = logger_calls.read_text().splitlines()
+    lines = proc.stderr.splitlines()
     assert any("unrecognized status" in line for line in lines), lines
     # And it must page — the whole point of catching this rather than pushing it as-is.
     assert any("/fail" in call for call in curl_calls), curl_calls
 
 
-def test_backup_health_a_verdict_split_across_lines_still_names_its_cause(
-    tmp_path, logger_calls
-):
+def test_backup_health_a_verdict_split_across_lines_still_names_its_cause(tmp_path):
     """A newline inside the verdict's message must not hide the cause behind its own tail.
 
     A kubectl error's newline left `(+N more ...)` as the last
@@ -342,9 +327,7 @@ def test_backup_health_a_verdict_split_across_lines_still_names_its_cause(
 # ── an unchecked mktemp must not go unexplained ──────────────────────────────────────────────
 
 
-def test_backup_health_a_failing_mktemp_is_named_in_the_pushed_message(
-    tmp_path, logger_calls
-):
+def test_backup_health_a_failing_mktemp_is_named_in_the_pushed_message(tmp_path):
     """A full or read-only /tmp must be reported as ITSELF, not as an opaque reader failure with
     no clue why. `mktemp` is stubbed to fail — the same PATH seam `curl` already uses.
     """
@@ -355,7 +338,7 @@ def test_backup_health_a_failing_mktemp_is_named_in_the_pushed_message(
     )
     assert proc.returncode == 0, proc.stderr
     assert verdict == "down"
-    lines = logger_calls.read_text().splitlines()
+    lines = proc.stderr.splitlines()
     assert any("mktemp" in line for line in lines), lines
     _assert_pings_carry_only_the_fixture_key(curl_calls)
 
@@ -363,7 +346,7 @@ def test_backup_health_a_failing_mktemp_is_named_in_the_pushed_message(
 # ── the uptime-kuma-alive ping is gone ───────────────────────────────────────────────────────
 
 
-def test_backup_health_pings_only_its_own_healthchecks_slug(tmp_path, logger_calls):
+def test_backup_health_pings_only_its_own_healthchecks_slug(tmp_path):
     """M6 batch B1's Cutover-2 removed the second ping, so the
     script sends the one `longhorn-backup-health` ping and nothing that names `uptime-kuma-alive`
     or reads `KUMA_PUSH_OK`."""
@@ -378,9 +361,7 @@ def test_backup_health_pings_only_its_own_healthchecks_slug(tmp_path, logger_cal
     assert not [c for c in curl_calls if "uptime-kuma-alive" in c]
 
 
-def test_backup_health_writes_its_verdict_with_no_kuma_credentials(
-    tmp_path, logger_calls
-):
+def test_backup_health_writes_its_verdict_with_no_kuma_credentials(tmp_path):
     """The token-gate early exit went with the push: a host with no `kuma-push.env` still
     writes the textfile, so the NotReporting rule has something to read."""
     proc, verdict, _curl_calls = _run_rendered_shim(

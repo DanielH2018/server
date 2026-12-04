@@ -35,11 +35,11 @@ def test_an_unexplained_entry_logs_its_detail_past_the_report_cap(tmp_path):
     )
     _, pushed, logged, _ = _run_check(tmp_path, report, rc=4, cap=3)
     assert pushed[0] == "down", pushed
-    details = [line for line in logged if line.startswith("aide-check: detail: ")]
+    details = [line for line in logged if line.startswith("detail: ")]
     assert details == [
-        f"aide-check: detail: /etc/sudoers.d/extra: {CHANGED_CONTENT}",
-        "aide-check: detail: /etc/sudoers.d/extra: Size: 4 | 8",
-        "aide-check: detail: /etc/sudoers.d/extra: SHA256: "
+        f"detail: /etc/sudoers.d/extra: {CHANGED_CONTENT}",
+        "detail: /etc/sudoers.d/extra: Size: 4 | 8",
+        "detail: /etc/sudoers.d/extra: SHA256: "
         "LIsI2lzmA5jh8Zrw5dzMdE3ydLgmq+WF6rpoxSVDSAY= | w/nIwoOisfLxiW8noBy+PN3Aydk/dS5GOQNaD1s29ug=",
     ], details
 

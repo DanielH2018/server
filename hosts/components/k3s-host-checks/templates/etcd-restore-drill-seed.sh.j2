@@ -24,14 +24,14 @@ STAMP_DIR=${STAMP_DIR:-/var/lib/etcd-restore-drill}
 [[ -e "${TEXTFILE_DIR}/${CHECK}.prom" ]] && exit 0
 epoch=$(sed -n 's/^epoch=//p' "${STAMP_DIR}/last-success-list-only" 2>/dev/null | head -n 1)
 if [[ ! "$epoch" =~ ^[0-9]+$ ]]; then
-  logger -t etcd-restore-drill "seed: no list-only pass stamped, so no verdict is seeded"
+  echo "seed: no list-only pass stamped, so no verdict is seeded" >&2
   exit 0
 fi
 
 # shellcheck source=/dev/null
 source /usr/lib/homelab/homelab-check-lib.sh || {
-  logger -t etcd-restore-drill "seed: homelab-check-lib.sh missing — the check-lib component ships it"
+  echo "seed: homelab-check-lib.sh missing — the check-lib component ships it" >&2
   exit 1
 }
 CHECK_DURATION_S=0 write_check_textfile "$CHECK" 1 "$epoch" {{ k3s_etcd_restore_drill_deadline_s }} \
-  || logger -t etcd-restore-drill "seed: textfile write to ${TEXTFILE_DIR} failed"
+  || echo "seed: textfile write to ${TEXTFILE_DIR} failed" >&2

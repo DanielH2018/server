@@ -55,7 +55,7 @@ export GH_PROMPT_DISABLED=1 GH_NO_UPDATE_NOTIFIER=1
 
 # shellcheck source=/dev/null
 source /usr/lib/homelab/homelab-check-lib.sh || {
-  logger -t github-interaction-limit "homelab-check-lib.sh missing — the check-lib component ships it"
+  echo "homelab-check-lib.sh missing — the check-lib component ships it" >&2
   exit 1
 }
 
@@ -65,9 +65,9 @@ source /usr/lib/homelab/homelab-check-lib.sh || {
 DEADLINE_S=90000
 
 push() { # up|down msg
-  logger -t github-interaction-limit "status=$1 $2"
+  echo "status=$1 $2" >&2
   write_check_textfile github-interaction-limit "$([[ "$1" == up ]] && echo 1 || echo 0)" "$(date +%s)" "$DEADLINE_S" \
-    || logger -t github-interaction-limit "textfile write failed (status=$1)"
+    || echo "textfile write failed (status=$1)" >&2
 }
 
 WANT_LIMIT="{{ github_interaction_limit }}"

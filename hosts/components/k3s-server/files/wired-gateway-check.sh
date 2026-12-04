@@ -25,7 +25,7 @@ esac
 # The packaged unit sets HOMELAB_LIB_DIR to /usr/lib/homelab, where check-lib ships it.
 # shellcheck source=/dev/null
 source "${HOMELAB_LIB_DIR:-/usr/lib/homelab}/homelab-check-lib.sh" || {
-  logger -t wired-gateway "homelab-check-lib.sh missing — install the host package"
+  echo "homelab-check-lib.sh missing — install the host package" >&2
   exit 1
 }
 
@@ -47,6 +47,6 @@ else
 fi
 
 write_check_textfile wired-gateway "$SUCCESS" "$(date +%s)" "$DEADLINE_S" || {
-  logger -t wired-gateway "textfile write failed"
+  echo "textfile write failed" >&2
   exit 1
 }

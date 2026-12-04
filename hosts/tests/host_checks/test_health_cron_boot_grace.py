@@ -47,8 +47,7 @@ def _run_guard(uptime: str, grace: int) -> int:
     script = f"""
     source {LIB}
     cut() {{ {uptime}; }}
-    logger() {{ :; }}
-    boot_grace_active {grace} test-tag
+    boot_grace_active {grace}
     """
     return run(["bash", "-c", script]).returncode
 

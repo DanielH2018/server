@@ -4,8 +4,8 @@ M6 batch B6a replaced the `k3s Telemetry OTLP Door` Kuma tile with `OtlpDoorClos
 `OtlpDoorNotReporting` (observability's host-checks.yaml), and its Cutover-2 dropped the Kuma push.
 `hosts/lib/tests/host_baselines/test_claude_artifacts_node_timers.py` holds that the script pushes nothing.
 
-The rendered script runs under bash with the real check library sourced from the tree, `logger`
-stubbed to record the journal line, and `timeout` stubbed on PATH to answer the TCP probe, so
+The rendered script runs under bash with the real check library sourced from the tree, and
+`timeout` stubbed on PATH to answer the TCP probe, so
 neither the runner's network nor its clock decides a case.
 """
 
@@ -29,7 +29,6 @@ def _run(tmp_path, door_open: bool, minute: str | None = None):
     body = render_shell_script(*TEMPLATE, overrides=overrides)
     assert CHECK_LIB in body, f"claude-otel-health.sh.j2 no longer sources {CHECK_LIB}"
 
-    journal = tmp_path / "journal"
     textfile = tmp_path / "textfile"
     textfile.mkdir()
     script = write_exec(
@@ -38,21 +37,15 @@ def _run(tmp_path, door_open: bool, minute: str | None = None):
     stubs = fake_bin(
         tmp_path / "bin",
         timeout=f"exit {0 if door_open else 1}\n",
-        logger=(
-            "#!/usr/bin/env bash\n"
-            "shift 2  # -t <tag>\n"
-            'printf \'%s\\n\' "$*" >> "$LOGGER_OUT"\n'
-        ),
     )
     env = {
         "TEXTFILE_DIR": str(textfile),
-        "LOGGER_OUT": str(journal),
         "PATH": "/usr/bin:/bin",
     }
-    run(["bash", str(script)], env=env, stub_bin=stubs, check=True)
+    result = run(["bash", str(script)], env=env, stub_bin=stubs, check=True)
     lines = (textfile / PROM).read_text().splitlines()
     series = dict(line.rsplit(" ", 1) for line in lines if not line.startswith("#"))
-    return series, journal.read_text().splitlines()
+    return series, result.stderr.splitlines()
 
 
 def test_an_open_door_writes_success_one_and_the_derived_deadline(tmp_path):
