@@ -43,8 +43,14 @@ x265 re-encode instead, which made Jellyfin buffer and seek slowly.
   its dead-man monitor, and that role's CLAUDE.md has the other side of the choice.
   `tests/services/alert_rules/test_pod_producer_rule_literals.py` pins the name pattern and
   the age limit to the role.
-- **The rules judge the exit code alone.** A sync that exits 0 after logging an error reads as
-  a success. Nothing reads configarr's log for an ERROR line (#11066).
+- **A Loki rule judges the log, because the exit code can lie.** A sync can log an error and
+  still exit 0, which `ConfigarrSyncFailed` reads as a success. `ConfigarrSyncLoggedError`, in
+  `k8s/roles/loki-homelab/files/rules/homelab-logs.yaml`, fires on any line with an `ERROR` or
+  `FATAL` level prefix in the configarr container's log over the last 26h. The pattern is
+  anchored to the line start, so the `Error CFs: 0` count inside an INFO line never matches.
+  The alert stays firing until the error line is 26h old, even after a clean sync.
+  `tests/services/alert_rules/test_pod_producer_rule_literals.py::test_the_configarr_rules_name_what_the_role_renders_is_clean`
+  pins the window to `configarr_k8s_max_age_hours` and the pattern to configarr's line shapes.
 - **`flux_cronjob_gates` in `defaults/main.yml` names the gate Job.** The renderer copies the
   CronJob's `jobTemplate` into `configarr-verify` as `configarr-deploy-gate-<spec digest8>`.
   It replaced the `k8s/cronjob-gate` run at configarr's flip. The gate is a post-apply
