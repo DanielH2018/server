@@ -41,7 +41,6 @@ import threading
 import urllib.error
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import bridge.common
 from bridge.config import Config
@@ -50,6 +49,7 @@ from bridge.types import JsonValue, as_object, as_object_list
 
 # The pod carries scripts/deploy_tools/forge_state.py at /app/deploy_tools/forge_state.py.
 from deploy_tools import forge_state
+from lib.check_exporter import MetricsEndpoint
 
 CI_RUNS = (
     forge_state.API + "/actions/workflows/ci.yml/runs"
@@ -302,12 +302,12 @@ def render(gauges: Mapping[str, float]) -> bytes:
     return ("\n".join(lines) + "\n").encode() if lines else b""
 
 
-class Exposition:
+class Exposition(MetricsEndpoint):
     """The body the scrape endpoint serves: the last cycle's gauges, and nothing else.
 
     No process or runtime families: the series budget prices this job at the six gauges plus
-    Prometheus's five automatic series. A thread serving `serve`'s listener reads the body while
-    the loop's thread replaces it, so both go through one lock.
+    Prometheus's five automatic series. A thread serving `MetricsEndpoint.serve`'s listener reads
+    the body while the loop's thread replaces it, so both go through one lock.
     """
 
     def __init__(self) -> None:
@@ -324,37 +324,6 @@ class Exposition:
         """The body a scrape receives."""
         with self._lock:
             return self._body
-
-    def serve(self, port: int) -> ThreadingHTTPServer:
-        """Serve `GET /metrics` on `port`, on all addresses, from a daemon thread.
-
-        Returns:
-          The server, already serving. The pod never stops it; a test calls `shutdown()`.
-
-        Raises:
-          OSError: the port could not be bound.
-        """
-        exposition = self
-
-        class Handler(BaseHTTPRequestHandler):
-            def do_GET(self) -> None:
-                if self.path.split("?", 1)[0] != "/metrics":
-                    self.send_error(404)
-                    return
-                body = exposition.body()
-                self.send_response(200)
-                self.send_header("Content-Type", "text/plain; version=0.0.4")
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
-
-            def log_message(self, format: str, *args: object) -> None:
-                # A scrape a minute would put a line a minute into Loki for nothing.
-                pass
-
-        server = ThreadingHTTPServer(("0.0.0.0", port), Handler)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        return server
 
 
 def refresh(cfg: Config, src: Sources, exposition: Exposition, now: float) -> None:

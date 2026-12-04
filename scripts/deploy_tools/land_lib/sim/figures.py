@@ -1,0 +1,109 @@
+"""The figures that compare replayed policies over one window, and the check of a replay.
+
+`figures` sums what a `simulator.Day` came to; `check` holds the replay of the policy that
+ran against the `turn_wait` the window's ledger lines recorded.
+"""
+
+import math
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+from deploy_tools.land_lib.sim.records import Landing
+from deploy_tools.land_lib.sim.simulator import RUN_JOBS, Day, jobs_at
+
+# How far the replayed turn wait may fall from the ledger's `turn_wait`, under the policy that
+# ran, before the replay reads as not reproducing its window.
+TOLERANCE = 0.10
+
+
+def peak_jobs(runs: Sequence[tuple[float, float]]) -> int:
+    """The most jobs in flight at one moment, which falls where some run's count steps up."""
+    steps = (start + since for start, _ in runs for since, _ in RUN_JOBS)
+    return max((jobs_at(runs, at) for at in steps), default=0)
+
+
+def _rank(values: list[int], q: float) -> int:
+    ordered = sorted(values)
+    return ordered[max(0, math.ceil(q * len(ordered)) - 1)] if ordered else 0
+
+
+@dataclass(frozen=True)
+class Figures:
+    """The figures that compare policies over one window.
+
+    Attributes:
+        turn_wait_s: Every landing's turn wait, summed.
+        to_merge_p50_s: The median of each merged landing's seconds from its first ask for
+            the turn to its merge. A policy that lets a landing take the turn sooner without
+            merging it sooner cuts the turn wait and leaves this alone.
+        poll_gap_s: The seconds the turn stood free while the landing that took it next
+            waited, which a pushed grant removes.
+        peak_jobs: The most CI jobs in flight at one moment, each run counted by `RUN_JOBS`.
+    """
+
+    policy: str
+    turn_wait_s: int
+    wait_p50_s: int
+    wait_p90_s: int
+    wait_max_s: int
+    to_merge_p50_s: int
+    to_merge_p90_s: int
+    merges: int
+    merges_per_h: float
+    peak_jobs: int
+    poll_gap_s: int
+
+
+@dataclass(frozen=True)
+class Check:
+    """A replay's turn wait against the ledger's, over the landings whose ledger line has one."""
+
+    landings: int
+    replayed_s: int
+    ledger_s: int
+
+    @property
+    def reproduces(self) -> bool:
+        """Whether the replayed wait is within `TOLERANCE` of the ledger's; never over none."""
+        within = abs(self.replayed_s - self.ledger_s) <= TOLERANCE * self.ledger_s
+        return self.landings > 0 and within
+
+
+def check(landings: list[Landing], day: Day) -> Check:
+    """`day`'s turn wait, replayed from `landings`, against the `turn_wait` their ledger recorded.
+
+    A landing with no ledger value, such as a hand-off logged before a continuation's ledger
+    line carried its parent's wait (2026-12-02), counts on neither side.
+    """
+    asked = [la for la in landings if la.asks]
+    pairs = [
+        (wait, la.ledger_wait)
+        for la, wait in zip(asked, day.waits, strict=True)
+        if la.ledger_wait is not None
+    ]
+    return Check(len(pairs), sum(w for w, _ in pairs), sum(led for _, led in pairs))
+
+
+def figures(day: Day) -> Figures:
+    """What `day` came to, by the figures that compare policies."""
+    gaps, free = [], -math.inf
+    for take in day.takes:
+        gaps.append(max(0.0, take.taken - max(free, take.asked)))
+        free = max(free, take.released)
+    first = min((t.asked for t in day.takes), default=0.0)
+    span_h = (max((m for _, m in day.merged), default=first) - first) / 3600
+    waits = list(day.waits)
+    to_merge = [int(merged - asked) for asked, merged in day.merged]
+    return Figures(
+        policy=day.name,
+        turn_wait_s=sum(waits),
+        wait_p50_s=_rank(waits, 0.5),
+        wait_p90_s=_rank(waits, 0.9),
+        wait_max_s=max(waits, default=0),
+        to_merge_p50_s=_rank(to_merge, 0.5),
+        to_merge_p90_s=_rank(to_merge, 0.9),
+        merges=len(day.merged),
+        merges_per_h=round(len(day.merged) / span_h, 2) if span_h > 0 else 0.0,
+        peak_jobs=peak_jobs(day.runs),
+        poll_gap_s=int(sum(gaps)),
+    )
