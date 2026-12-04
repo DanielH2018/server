@@ -59,6 +59,7 @@ from lib.k8s_roles import (
 )
 from lib.render_guard import SHARED_TPL, k8s_services
 from lib.repo_paths import JOB_FILES, K8S_ROLES, K8S_SERVICES
+from lib.tag_kinds import DEFERRED, PRECHECK, TAG_KINDS, VERIFY, TagKind
 from renderer.renderer_lib.bundle import (
     KUSTOMIZATION,
     SHARED_KINDS,
@@ -73,18 +74,7 @@ from renderer.renderer_lib.environment import (
     renderer_env,
 )
 from renderer.renderer_lib.key_models import key_errors, keys_model
-from renderer.renderer_lib.ordering import (
-    DEFERRED_SUFFIX,
-    PRECHECK_SUFFIX,
-    PRECHECK_TEMPLATES_DIR,
-    PREPULL_SUFFIX,
-    SNAPSHOT_SUFFIX,
-    VERIFY_SUFFIX,
-    VERIFY_TEMPLATES_DIR,
-    Ordering,
-    precheck_files,
-    verify_files,
-)
+from renderer.renderer_lib.ordering import Ordering, precheck_files, verify_files
 from renderer.renderer_lib.suspension import SYNC_SUSPEND_KEY, sync_suspend_refusal
 from renderer.renderer_lib.task_inputs import derived_facts, render_defaults
 
@@ -121,43 +111,33 @@ class RenderedTag:
     Attributes:
         tag: The deploy tag, and the directory's name under `DIR/cluster/`.
         files: Each file's name mapped to its rendered text, `kustomization.yaml` included.
-        deferred: The same for `DIR/cluster/<tag>-deferred/`, empty for a role that defers
-            nothing.
-        snapshot: The same for `DIR/cluster/<tag>-snapshot/`, which `snapshot.attach_snapshots`
-            adds last, for a published tag with snapshot claims (D5.2a).
-        prepull: The same for `DIR/cluster/<tag>-prepull/`, which `prepull.attach_prepulls`
-            adds, for a published tag whose role sets `flux_prepull_timeout`.
-        verify: The same for `DIR/cluster/<tag>-verify/`, empty for a role that ships no
-            `templates/verify/` (D5.1a1).
-        precheck: The same for `DIR/cluster/<tag>-precheck/`, empty for a role that ships no
-            `templates/precheck/`.
-        sources: Each rendered file of `files` and `deferred` mapped to the basename of the
+        kinds: The same for each per-tag kind's `DIR/cluster/<tag><suffix>/`. A kind the tag
+            renders nothing for maps to nothing or to an empty dict. `-deferred` holds the
+            role's `manifests_deferred_files`, `-verify` and `-precheck` its
+            `templates/verify/` and `templates/precheck/` Jobs (D5.1a1).
+            `snapshot.attach_snapshots` adds `-snapshot` last, for a published tag with
+            snapshot claims (D5.2a), and `prepull.attach_prepulls` adds `-prepull`, for a
+            published tag whose role sets `flux_prepull_timeout`.
+        sources: Each rendered file of `files` and `-deferred` mapped to the basename of the
             template it renders from, such as `service-default.yaml.j2` for `service.yaml`.
     """
 
     tag: str
     files: dict[str, str]
-    deferred: dict[str, str] = field(default_factory=dict)
-    snapshot: dict[str, str] = field(default_factory=dict)
-    prepull: dict[str, str] = field(default_factory=dict)
-    verify: dict[str, str] = field(default_factory=dict)
-    precheck: dict[str, str] = field(default_factory=dict)
+    kinds: dict[TagKind, dict[str, str]] = field(default_factory=dict)
     sources: dict[str, str] = field(default_factory=dict)
 
     def directories(self) -> dict[str, dict[str, str]]:
         """Each directory name under `DIR/cluster/` mapped to the files it holds."""
-        dirs = {self.tag: self.files}
-        if self.deferred:
-            dirs[self.tag + DEFERRED_SUFFIX] = self.deferred
-        if self.snapshot:
-            dirs[self.tag + SNAPSHOT_SUFFIX] = self.snapshot
-        if self.prepull:
-            dirs[self.tag + PREPULL_SUFFIX] = self.prepull
-        if self.precheck:
-            dirs[self.tag + PRECHECK_SUFFIX] = self.precheck
-        if self.verify:
-            dirs[self.tag + VERIFY_SUFFIX] = self.verify
-        return dirs
+        return {self.tag: self.files} | {
+            kind.name(self.tag): self.kinds[kind]
+            for kind in TAG_KINDS
+            if self.kinds.get(kind)
+        }
+
+    def with_kind(self, kind: TagKind, files: dict[str, str]) -> "RenderedTag":
+        """This tag with `kind`'s directory holding `files`."""
+        return replace(self, kinds=self.kinds | {kind: files})
 
     def with_directories(self, dirs: Mapping[str, dict[str, str]]) -> "RenderedTag":
         """This tag holding `dirs`, a map shaped as `directories` returns it.
@@ -168,11 +148,11 @@ class RenderedTag:
         return replace(
             self,
             files=dirs[self.tag],
-            deferred=dirs.get(self.tag + DEFERRED_SUFFIX, {}),
-            snapshot=dirs.get(self.tag + SNAPSHOT_SUFFIX, {}),
-            prepull=dirs.get(self.tag + PREPULL_SUFFIX, {}),
-            verify=dirs.get(self.tag + VERIFY_SUFFIX, {}),
-            precheck=dirs.get(self.tag + PRECHECK_SUFFIX, {}),
+            kinds={
+                kind: dirs[kind.name(self.tag)]
+                for kind in TAG_KINDS
+                if kind.name(self.tag) in dirs
+            },
         )
 
 
@@ -339,7 +319,7 @@ def render_tag(
     """Render every file the manifests role writes for `tag`, with a `kustomization.yaml` each.
 
     The role's `templates/verify/` and `templates/precheck/` render too, into
-    `RenderedTag.verify` and `RenderedTag.precheck`.
+    the `-verify` and `-precheck` entries of `RenderedTag.kinds`.
 
     Args:
         tag: The deploy tag.
@@ -420,12 +400,9 @@ def render_tag(
     helper = FLUX_JOB_CONNECT.read_text() if verifying or checking else None
     parser = FLUX_JOB_PARSE.read_text() if verifying or checking else None
     legs = FLUX_JOB_VERIFY.read_text() if verifying or checking else None
-    jobs = {}
-    for kind, names in (
-        (VERIFY_TEMPLATES_DIR, verifying),
-        (PRECHECK_TEMPLATES_DIR, checking),
-    ):
-        jobs[kind] = {
+    kinds = {DEFERRED: later} if later else {}
+    for kind, names in ((VERIFY, verifying), (PRECHECK, checking)):
+        jobs = {
             name: render(
                 src,
                 name,
@@ -436,18 +413,14 @@ def render_tag(
                 flux_job_parse=parser,
                 flux_job_verify=legs,
             )
-            for name, src in _sources(tag, names, True, templates / kind).items()
+            for name, src in _sources(
+                tag, names, True, kind.templates(templates)
+            ).items()
         }
-        if jobs[kind]:
-            jobs[kind][KUSTOMIZATION] = kustomization_text(list(jobs[kind]))
-    return RenderedTag(
-        tag,
-        rendered,
-        later,
-        verify=jobs[VERIFY_TEMPLATES_DIR],
-        precheck=jobs[PRECHECK_TEMPLATES_DIR],
-        sources=sources,
-    )
+        if jobs:
+            jobs[KUSTOMIZATION] = kustomization_text(list(jobs))
+            kinds[kind] = jobs
+    return RenderedTag(tag, rendered, kinds, sources=sources)
 
 
 _SecretEntry = keys_model("SecretEntry", ("name", "namespace", "string_data"))

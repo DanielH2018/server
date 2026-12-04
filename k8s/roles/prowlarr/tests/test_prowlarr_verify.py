@@ -26,6 +26,7 @@ from renderer import shadow_diff
 from renderer.renderer_lib import cluster
 from renderer.renderer_lib.context import load_stubs
 from renderer.tests._job_census import problems
+from lib.tag_kinds import VERIFY
 
 TAG = "prowlarr"
 # A path into a role's tree, as any lookup names it; group 1 is the role.
@@ -178,7 +179,7 @@ def flipped_tag(stubs) -> cluster.RenderedTag:
 
 @pytest.fixture(scope="module")
 def flipped(flipped_tag) -> list[dict]:
-    return _docs(flipped_tag.verify)
+    return _docs(flipped_tag.kinds[VERIFY])
 
 
 def _job(docs: list[dict]) -> dict:
@@ -332,9 +333,11 @@ def test_the_flipped_job_runs_the_flux_job_image_without_a_token(flipped):
 def test_a_flaresolverr_policy_only_change_renames_the_job(stubs, tmp_path):
     """The policy is what the Job tests, so editing it alone makes Flux run the Job again."""
     names = [
-        _job(_docs(_render_copy(tmp_path / str(n), stubs, edit_policy=edit).verify))[
-            "metadata"
-        ]["name"]
+        _job(
+            _docs(
+                _render_copy(tmp_path / str(n), stubs, edit_policy=edit).kinds[VERIFY]
+            )
+        )["metadata"]["name"]
         for n, edit in enumerate((False, True))
     ]
     assert names[0] != names[1]

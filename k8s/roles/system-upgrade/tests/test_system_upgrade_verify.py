@@ -24,6 +24,7 @@ from renderer import shadow_diff
 from renderer.renderer_lib import cluster
 from renderer.renderer_lib.context import load_stubs
 from renderer.tests._job_census import problems
+from lib.tag_kinds import VERIFY
 
 TAG = "system-upgrade"
 # A path into a role's tree, as any lookup names it; group 1 is the role.
@@ -112,7 +113,7 @@ def _render_copy(roles: Path, stubs, edit=None) -> list[dict]:
     defaults = roles / TAG / "defaults/main.yml"
     if edit:
         defaults.write_text(edit(defaults.read_text()))
-    return _docs(cluster.render_tag(TAG, stubs, roles=roles).verify)
+    return _docs(cluster.render_tag(TAG, stubs, roles=roles).kinds[VERIFY])
 
 
 def _docs(texts: dict[str, str]) -> list[dict]:
@@ -136,7 +137,7 @@ def _env_of(job: dict) -> dict[str, str]:
 
 @pytest.fixture(scope="module")
 def rendered(stubs) -> list[dict]:
-    return _docs(cluster.render_tag(TAG, stubs).verify)
+    return _docs(cluster.render_tag(TAG, stubs).kinds[VERIFY])
 
 
 def test_the_render_passes_every_job_census_row(rendered):

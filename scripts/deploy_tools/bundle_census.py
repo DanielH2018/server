@@ -8,7 +8,7 @@ nothing and `prod` stays where it was. `report` runs the source, host and no-stu
   `SHARED_KINDS` member, and nothing else;
 - `flux/kustomization.yaml` lists exactly the other files in `flux/`;
 - each `<name>.yaml` holds exactly the Kustomization `<name>`, with path `./cluster/<name>`,
-  then each per-tag kind its role's inputs call for, in `TAG_KIND_SUFFIXES` order, each with
+  then each per-tag kind its role's inputs call for, in `TAG_KINDS` order, each with
   path `./cluster/<name><suffix>` (the per-file rule, D4.3 and D5.1a1): `-deferred` when the
   role sets `manifests_deferred_files`, `-snapshot` when it declares
   `k8s_autodeploy_snapshot_pvcs`, `-prepull` when it sets `flux_prepull_timeout`,
@@ -53,7 +53,7 @@ Run: uv run python scripts/deploy_tools/promote.py check-bundle out
 import argparse
 import json
 import sys
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 
 
@@ -75,16 +75,16 @@ from renderer.renderer_lib.bundle import (
     UNCLASSIFIED,
     reserved_tags,
 )
-from renderer.renderer_lib.ordering import (
-    DEFERRED_SUFFIX,
-    PRECHECK_SUFFIX,
-    PREPULL_SUFFIX,
-    SNAPSHOT_SUFFIX,
-    TAG_KIND_SUFFIXES,
-    VERIFY_SUFFIX,
-    precheck_files,
-    verify_files,
+from lib.tag_kinds import (
+    DEFERRED,
+    PRECHECK,
+    PREPULL,
+    SNAPSHOT,
+    TAG_KINDS,
+    VERIFY,
+    TagKind,
 )
+from renderer.renderer_lib.ordering import precheck_files, verify_files
 from renderer.renderer_lib.task_inputs import render_defaults
 
 
@@ -229,16 +229,16 @@ def _index_problems(flux: Path, held: set[str]) -> list[str]:
     ]
 
 
-def _kustomization_problems(flux: Path, name: str, suffixes: list[str]) -> list[str]:
+def _kustomization_problems(flux: Path, name: str, kinds: list[TagKind]) -> list[str]:
     """What is wrong with `flux/<name>.yaml` under the per-file rule.
 
     It must hold exactly the Kustomization `name`, then `<name><suffix>` for each of
-    `suffixes` in order, each applying its own directory under `cluster/`.
+    `kinds` in order, each applying its own directory under `cluster/`.
     """
     docs = _documents(flux / f"{name}.yaml")
     if isinstance(docs, str):
         return [f"{FLUX_DIR}/{name}.yaml {docs}"]
-    names = [name] + [name + suffix for suffix in suffixes]
+    names = [name] + [kind.name(name) for kind in kinds]
     found = [
         (d.get("apiVersion"), d.get("kind"), (d.get("metadata") or {}).get("name"))
         if isinstance(d, dict)
@@ -281,11 +281,7 @@ def census(
     out: Path,
     published: Iterable[str],
     kinds: Iterable[str] = SHARED_KINDS,
-    deferring: Iterable[str] = (),
-    snapshotting: Iterable[str] = (),
-    verifying: Iterable[str] = (),
-    prepulling: Iterable[str] = (),
-    prechecking: Iterable[str] = (),
+    granted: Mapping[TagKind, Iterable[str]] | None = None,
 ) -> list[str]:
     """Every way the bundle at `out` differs from the allowlist, one line each.
 
@@ -293,26 +289,16 @@ def census(
         out: The bundle root, holding `flux/`, `cluster/` and `digests.json`.
         published: The published tags, from the inventory.
         kinds: The shared kinds.
-        deferring: The published tags that defer files, from their roles (`deferring_tags`).
-        snapshotting: The published tags that declare snapshot claims (`snapshot_tags`).
-        prepulling: The published tags whose role sets `flux_prepull_timeout`
-            (`prepull_tags`).
-        verifying: The published tags with a verify or post-apply mutation Job
-            (`verifying_tags`).
-        prechecking: The published tags with a pre-apply check Job (`prechecking_tags`).
+        granted: Each per-tag kind mapped to the tags whose role's inputs call for it
+            (`report` reads them). A kind it does not map is granted to no tag.
 
     A shared kind has no per-tag kind.
     """
     published, kinds = set(published), set(kinds)
-    granted = {
-        DEFERRED_SUFFIX: set(deferring) & published,
-        SNAPSHOT_SUFFIX: set(snapshotting) & published,
-        PREPULL_SUFFIX: set(prepulling) & published,
-        PRECHECK_SUFFIX: set(prechecking) & published,
-        VERIFY_SUFFIX: set(verifying) & published,
-    }
-    suffixes = {
-        tag: [s for s in TAG_KIND_SUFFIXES if tag in granted[s]] for tag in published
+    granted = {kind: set(tags) & published for kind, tags in (granted or {}).items()}
+    called = {
+        tag: [kind for kind in TAG_KINDS if tag in granted.get(kind, ())]
+        for tag in published
     }
     names = published | kinds
     reserved = [
@@ -337,17 +323,17 @@ def census(
         found += _index_problems(flux, held)
     for name in sorted(names):
         if f"{name}.yaml" in held:
-            found += _kustomization_problems(flux, name, suffixes.get(name, []))
+            found += _kustomization_problems(flux, name, called.get(name, []))
     found += [
         f"{CLUSTER_DIR}/{name}/ is missing: {name} is published and renders no directory"
         for name in sorted(names)
         if not (out / CLUSTER_DIR / name / KUSTOMIZATION).is_file()
     ] + [
-        f"{CLUSTER_DIR}/{tag}{suffix}/ is missing: {tag}'s inputs call for {tag}{suffix} "
-        "and it renders no such directory"
+        f"{CLUSTER_DIR}/{kind.name(tag)}/ is missing: {tag}'s inputs call for "
+        f"{kind.name(tag)} and it renders no such directory"
         for tag in sorted(published)
-        for suffix in suffixes[tag]
-        if not (out / CLUSTER_DIR / f"{tag}{suffix}" / KUSTOMIZATION).is_file()
+        for kind in called[tag]
+        if not (out / CLUSTER_DIR / kind.name(tag) / KUSTOMIZATION).is_file()
     ]
     return reserved + found + _digests_problems(out, names)
 
@@ -463,11 +449,13 @@ def report(
     problems += census(
         out,
         published,
-        deferring=deferring,
-        snapshotting=snapshotting,
-        verifying=verifying_tags(published, roles) | gating,
-        prepulling=prepulling,
-        prechecking=prechecking_tags(published, roles),
+        granted={
+            DEFERRED: deferring,
+            SNAPSHOT: snapshotting,
+            PREPULL: prepulling,
+            PRECHECK: prechecking_tags(published, roles),
+            VERIFY: verifying_tags(published, roles) | gating,
+        },
     )
     problems += member_census(out, published)
     problems += bundle_gates.gates(out, published)

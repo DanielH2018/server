@@ -20,6 +20,7 @@ from renderer import shadow_diff
 from renderer.renderer_lib import cluster
 from renderer.renderer_lib.context import load_stubs
 from renderer.tests._job_census import problems
+from lib.tag_kinds import VERIFY
 
 TAG = "tdarr"
 # A path into a role's tree, as any lookup names it; group 1 is the role.
@@ -99,7 +100,7 @@ def flipped(stubs, tmp_path_factory) -> dict[str, list[dict]]:
     return {
         f"{TAG}-verify": [
             doc
-            for name, text in sorted(rendered.verify.items())
+            for name, text in sorted(rendered.kinds[VERIFY].items())
             if name != "kustomization.yaml"
             for doc in yaml_fast.safe_load_all(text)
             if doc
@@ -109,8 +110,8 @@ def flipped(stubs, tmp_path_factory) -> dict[str, list[dict]]:
 
 def test_the_tree_renders_tdarr_verify(stubs, tmp_path):
     """The flip moved the Job to `templates/verify/`, so the tree's own render emits it."""
-    own = cluster.render_tag(TAG, stubs).verify
-    assert own == _flipped_render(stubs, tmp_path).verify != {}
+    own = cluster.render_tag(TAG, stubs).kinds[VERIFY]
+    assert own == _flipped_render(stubs, tmp_path).kinds[VERIFY] != {}
 
 
 def test_the_flipped_job_passes_every_job_census_row(flipped):
@@ -178,7 +179,7 @@ def test_a_deployment_change_renames_the_job(stubs, tmp_path):
         rendered = _flipped_render(
             stubs, tmp_path / image.rsplit(":", 1)[1], {"tdarr_k8s_image": image}
         )
-        docs = yaml_fast.safe_load_all(rendered.verify["job.yaml"])
+        docs = yaml_fast.safe_load_all(rendered.kinds[VERIFY]["job.yaml"])
         names.append(
             next(d for d in docs if d and d["kind"] == "Job")["metadata"]["name"]
         )

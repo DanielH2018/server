@@ -32,6 +32,7 @@ from renderer.renderer_lib import cluster
 from renderer.renderer_lib.context import load_stubs
 from renderer.renderer_lib.restart import pod_references
 from renderer.tests._job_census import problems
+from lib.tag_kinds import DEFERRED, VERIFY
 
 TAG = "crowdsec"
 PI = "10.0.0.139"
@@ -296,7 +297,7 @@ def flipped_tag(stubs, tmp_path_factory) -> cluster.RenderedTag:
 
 @pytest.fixture(scope="module")
 def flipped(flipped_tag) -> list[dict]:
-    return _docs(flipped_tag.verify)
+    return _docs(flipped_tag.kinds[VERIFY])
 
 
 def _job(docs: list[dict]) -> dict:
@@ -310,7 +311,7 @@ def _env_of(job: dict) -> dict[str, str]:
 
 
 def test_the_tree_renders_crowdsec_verify(stubs):
-    verify = cluster.render_tag(TAG, stubs).verify
+    verify = cluster.render_tag(TAG, stubs).kinds[VERIFY]
     assert _job(_docs(verify))["metadata"]["name"].startswith("crowdsec-verify-")
 
 
@@ -378,7 +379,7 @@ def _policy(stubs, name: str) -> dict:
     rendered = cluster.render_tag("netpol-baseline", stubs)
     (policy,) = [
         doc
-        for doc in _docs({**rendered.files, **rendered.deferred})
+        for doc in _docs({**rendered.files, **rendered.kinds[DEFERRED]})
         if doc["kind"] == "NetworkPolicy" and doc["metadata"]["name"] == name
     ]
     return policy
@@ -435,7 +436,7 @@ def _rotate_the_bouncer_key(role) -> None:
 )
 def test_a_change_that_rolls_the_pod_renames_the_job(edit, flipped, stubs, tmp_path):
     """Each rolls crowdsec through `checksum/restart` and leaves the Deployment's text alone."""
-    after = _docs(_render_tree_copy(tmp_path, stubs, edit).verify)
+    after = _docs(_render_tree_copy(tmp_path, stubs, edit).kinds[VERIFY])
     before_env, after_env = _env_of(_job(flipped)), _env_of(_job(after))
     assert before_env["CROWDSEC_ROLL_DIGEST8"] != after_env["CROWDSEC_ROLL_DIGEST8"]
     assert _job(flipped)["metadata"]["name"] != _job(after)["metadata"]["name"]

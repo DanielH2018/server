@@ -43,12 +43,12 @@ import re
 from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path, PurePosixPath
 
-from lib import yaml_fast
+from lib import tag_kinds, yaml_fast
 from lib.repo_paths import REPO
 from renderer.renderer_lib.bundle import CLUSTER_DIR
 from renderer.renderer_lib.cronjob_gate import is_gate_copy
 from renderer.renderer_lib.digest8 import configmap_digest8, job_spec_digest8
-from renderer.renderer_lib import ordering, prepull
+from renderer.renderer_lib import prepull
 
 # DECIDED: a Job declares its kind in this annotation on the Job's own `metadata`, which the
 # plan does not name. Verify and mutation Jobs share `<tag>-verify`, so nothing else tells a
@@ -66,11 +66,11 @@ BACKOFF = {
     "precheck": 0,
     "verify": 0,
 }
-ADMITTED = {
-    ordering.SNAPSHOT_SUFFIX: frozenset({"snapshot"}),
-    ordering.PREPULL_SUFFIX: frozenset({"prepull"}),
-    ordering.PRECHECK_SUFFIX: frozenset({"precheck"}),
-    ordering.VERIFY_SUFFIX: frozenset({"verify", "mutation"}),
+ADMITTED: dict[tag_kinds.TagKind | None, frozenset[str]] = {
+    tag_kinds.SNAPSHOT: frozenset({"snapshot"}),
+    tag_kinds.PREPULL: frozenset({"prepull"}),
+    tag_kinds.PRECHECK: frozenset({"precheck"}),
+    tag_kinds.VERIFY: frozenset({"verify", "mutation"}),
 }
 HELPER = REPO / "scripts/renderer/job_files/flux_job_connect.py"
 # Modules a script may import, each carried beside it (`IMPORTS`) as a byte-identical copy.
@@ -229,7 +229,7 @@ def admitted(directory: str) -> frozenset[str]:
     """The Job kinds a Kustomization directory may hold."""
     if directory == SOAK:
         return frozenset({SOAK})
-    return ADMITTED.get(ordering.split_kind(directory)[1], frozenset())
+    return ADMITTED.get(tag_kinds.split_kind(directory)[1], frozenset())
 
 
 def _annotations(doc: Mapping) -> Mapping:

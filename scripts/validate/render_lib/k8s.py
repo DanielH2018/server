@@ -98,12 +98,7 @@ def _manifests(rendered: "RenderedTag") -> list[tuple[str, str]]:
 
     return [
         (name, text)
-        for files in (
-            rendered.files,
-            rendered.deferred,
-            rendered.verify,
-            rendered.precheck,
-        )
+        for files in rendered.directories().values()
         for name, text in files.items()
         if name != KUSTOMIZATION
     ]

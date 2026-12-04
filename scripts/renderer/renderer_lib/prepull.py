@@ -61,7 +61,7 @@ the way it reads a Python script.
 """
 
 from collections.abc import Iterable, Mapping
-from dataclasses import replace
+from lib.tag_kinds import PREPULL
 from pathlib import Path
 
 import json
@@ -309,5 +309,5 @@ def attach_prepulls(
             attached.append(tag)
             continue
         pulls = targets(tag.tag, tag.files, own.prepull_workloads)
-        attached.append(replace(tag, prepull=prepull_files(tag.tag, pulls)))
+        attached.append(tag.with_kind(PREPULL, prepull_files(tag.tag, pulls)))
     return attached

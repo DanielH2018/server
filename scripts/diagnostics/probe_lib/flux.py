@@ -47,6 +47,7 @@ from lib.git import git
 from lib.k8s_conditions import NO_CONDITION, ConditionStatus, parse_conditions
 from lib.json_types import JsonObject
 from lib.kubectl import DEFAULT_CLUSTER, MissingKubectl, kubectl_argv, kubectl_json
+from lib.tag_kinds import TAG_KINDS
 from lib.wait_reading import Reading
 
 FLUX_NAMESPACE = "flux-system"
@@ -67,9 +68,6 @@ FLUX_HELP = (
 )
 FLUX_TAGS_HELP = "deploy tags, as `land.sh --tags` takes them"
 
-# Cannot import renderer_lib's TAG_KIND_SUFFIXES: this module runs under cc-wait with no PyYAML.
-# A test pins them equal.
-TAG_KIND_SUFFIXES = ("-deferred", "-snapshot", "-prepull", "-precheck", "-verify")
 # The shared Kustomization every promotion that holds a tag also waits on.
 SOAK = "soak"
 
@@ -240,7 +238,7 @@ def select(names: list[str], tags: list[str]) -> tuple[list[str], list[str]]:
     for tag in tags:
         if tag not in present:
             missing.append(tag)
-        for name in [tag, *(tag + suffix for suffix in TAG_KIND_SUFFIXES)]:
+        for name in [tag, *(kind.name(tag) for kind in TAG_KINDS)]:
             if name in present and name not in chosen:
                 chosen.append(name)
     if SOAK in present and SOAK not in chosen:
