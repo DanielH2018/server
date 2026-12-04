@@ -19,9 +19,9 @@ from datetime import datetime
 
 from dev.fanout_lib import manifest as manifest_mod
 from dev.fanout_lib.manifest import Batch
+from dev.fanout_lib.batch_state import BatchState
 from dev.fanout_lib.status import (
     STATUS_TIMEOUT_S,
-    UNREAD,
     BatchStatus,
     parse_status,
     status_command,
@@ -122,8 +122,8 @@ def _row(b: Batch, s: BatchStatus | None, facts: dict[str, str]) -> BoardRow:
         branch=b.branch,
         issues=b.issues,
         launched_at=launched,
-        state=s.state if s else UNREAD,
-        running=None if s is None else s.state == "running",
+        state=s.state if s else BatchState.UNREAD,
+        running=None if s is None else s.state == BatchState.RUNNING,
         phase=facts.get("phase", ""),
         phase_since=float(since) if since.isdigit() else None,
         ended_at=s.ended_at if s else None,
