@@ -109,6 +109,43 @@ def test_only_a_landing_waiting_on_an_apply_by_hand_is_dismissed_is_flagged(
     assert _row(app, "76")["needs_action"] and _row(app)["needs_action"]
 
 
+def test_a_dismiss_for_a_row_that_carries_none_is_refused_is_flagged(tmp_path, by_hand):
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
+    key = _row(_app(by_hand))["dismiss"]
+    closed = _left_app(by_hand, {"77": "CLOSED"}, 0)
+    assert key not in {r["dismiss"] for r in closed.change_view.changes()["changes"]}
+    assert _press(closed, "/api/dismiss", key)[0] == 409
+    assert not (tmp_path / "logs" / FILE_NAME).exists()
+
+
+def test_a_partial_status_read_drops_no_dismissal_is_flagged(tmp_path, by_hand):
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
+    app = _app(by_hand)
+    _press(app, "/api/dismiss", _row(app)["dismiss"])
+    (record,) = _records(tmp_path).glob("77.*.state")
+    record.chmod(0)
+    try:
+        partial = _app(by_hand).change_view.changes()
+    finally:
+        record.chmod(0o644)
+    assert partial["landings_unavailable"]
+    assert "77" not in {r["pr"] for r in partial["changes"]}
+    assert not _row(_app(by_hand))["needs_action"]
+
+
+def test_a_prune_the_daemon_cannot_write_is_named_is_flagged(tmp_path, by_hand):
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
+    app = _app(by_hand)
+    key = _row(app)["dismiss"]
+    _press(app, "/api/dismiss", key)
+    expired = {key: NOW, "70.daniel-box.1.0": NOW}
+    (tmp_path / "logs" / FILE_NAME).write_text(json.dumps(expired))
+    (tmp_path / "logs" / f".{FILE_NAME}.tmp").mkdir()
+    body = _app(by_hand).change_view.changes()
+    assert FILE_NAME in body["dismissals_unavailable"]
+    assert not {r["pr"]: r for r in body["changes"]}["77"]["needs_action"]
+
+
 def test_an_unreadable_store_keeps_every_flag_is_flagged(tmp_path, by_hand):
     # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
     app = _app(by_hand)

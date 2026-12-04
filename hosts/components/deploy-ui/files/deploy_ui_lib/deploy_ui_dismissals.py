@@ -30,16 +30,30 @@ class Dismissals:
         self.path = path
         self._lock = threading.Lock()
 
-    def read(self) -> tuple[dict[str, float], str]:
-        """Each dismissed landing's key and when, and why the file could not be read, or "".
+    def read(self, lasting: set[str] | None = None) -> tuple[dict[str, float], str]:
+        """Each dismissed landing's key and when, and why the file failed, or "".
 
         A file that cannot be read reads as no dismissal, so every row keeps its flag.
+
+        Args:
+            lasting: the landings whose record lasts; each dismissal of another landing is
+                dropped. Pass it only from a complete read of the records, because a failed
+                one would drop every dismissal. A prune that cannot be written still answers
+                the dismissals it kept, and names the failure.
         """
         with self._lock:
             try:
-                return self._load(), ""
+                found = self._load()
             except Unavailable as exc:
                 return {}, str(exc)
+            if lasting is None or not found.keys() - lasting:
+                return found, ""
+            found = {k: at for k, at in found.items() if k in lasting}
+            try:
+                self._save(found)
+            except Unavailable as exc:
+                return found, str(exc)
+            return found, ""
 
     def dismiss(self, key: str, at: float) -> None:
         """Store `key` as dismissed at `at`.
@@ -63,20 +77,6 @@ class Dismissals:
             del found[key]
             self._save(found)
             return True
-
-    def keep_only(self, keys: set[str]) -> None:
-        """Drop each dismissal whose landing is not in `keys`, the landings whose record lasts.
-
-        The caller passes only a complete read of the records, because a failed one would
-        drop every dismissal. A file that cannot be read or written is left as it is.
-        """
-        with self._lock:
-            try:
-                found = self._load()
-                if found.keys() - keys:
-                    self._save({k: at for k, at in found.items() if k in keys})
-            except Unavailable:
-                pass
 
     def _load(self) -> dict[str, float]:
         try:

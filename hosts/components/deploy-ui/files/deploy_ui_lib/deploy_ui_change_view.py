@@ -90,6 +90,8 @@ class ChangeView:
         self._board_lock = threading.Lock()
         self._board_cache: tuple[float, Board] | None = None
         self.dismissals = Dismissals(config.log_dir / FILE_NAME)
+        # Each `dismiss` key the last `changes()` rows carried, to its row's PR.
+        self._dismissable: dict[str, str] = {}
 
     def changes(self) -> dict:
         """The rows, the stage names in the pipeline's order, and why a source was not read.
@@ -106,9 +108,10 @@ class ChangeView:
         found = self._status()
         board = self._board()
         prod = self._gates().prod()
-        if not found.unavailable and not found.lagging:
-            self.dismissals.keep_only({r.landing for r in found.ended})
-        dismissed, dismissals_unavailable = self.dismissals.read()
+        complete = not found.unavailable and not found.lagging
+        dismissed, dismissals_unavailable = self.dismissals.read(
+            {r.landing for r in found.ended} if complete else None
+        )
 
         def rows_now() -> list:
             return change_rows(
@@ -135,6 +138,7 @@ class ChangeView:
         if untitled is not None:
             row = rows[untitled]
             rows[untitled] = dataclasses.replace(row, title=self._fetch_title(row.pr))
+        self._dismissable = {r.dismiss: r.pr for r in rows if r.dismiss}
         return {
             "changes": [dataclasses.asdict(r) for r in rows],
             "stages": [str(s) for s in Stage],
@@ -150,8 +154,8 @@ class ChangeView:
     def dismiss(self, body: dict) -> tuple[int, str]:
         """Store that the operator applied by hand what the landing `body["landing"]` names.
 
-        Only an ended landing in the status read whose `next` action is an apply by hand
-        takes it, as the row's `dismiss` key names it. The check reads no GitHub.
+        Only a key a row of the last `changes()` read carried as `dismiss` takes it, so the
+        rows decide which landings are dismissable. The check reads no GitHub.
 
         Raises:
             Unavailable: the status read failed, or the dismissal cannot be stored.
@@ -159,13 +163,12 @@ class ChangeView:
         key, found = str(body.get("landing") or ""), self._status()
         if found.turn is None:
             raise Unavailable(found.unavailable or found.lagging)
-        record = next((r for r in found.ended if r.landing == key), None)
-        action = found.next_actions.get(record.next) if record else None
-        if record is None or not (action and action.by_hand):
+        pr = self._dismissable.get(key)
+        if pr is None:
             return 409, f"{key!r} is not a landing that waits on an apply by hand"
         self.dismissals.dismiss(key, self.now())
-        writes.audit(f"action=dismiss pr={record.pr} landing={key}")
-        return 200, f"dismissed #{record.pr}: the apply by hand is done"
+        writes.audit(f"action=dismiss pr={pr} landing={key}")
+        return 200, f"dismissed #{pr}: the apply by hand is done"
 
     def restore(self, body: dict) -> tuple[int, str]:
         """Drop the dismissal of the landing `body["landing"]` names, which flags it again.
