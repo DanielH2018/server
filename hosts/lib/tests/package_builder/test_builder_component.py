@@ -227,7 +227,7 @@ def test_the_settings_carry_the_shared_ci_contexts_and_the_prometheus_cluster_ip
     package,
 ):
     # fact: hosts/components/builder/CLAUDE.md#Autonomous-role contract (the builder and the signer publish host packages with no human in the loop)
-    # fact: hosts/components/builder/CLAUDE.md#The rollout gate (H3.12)
+    # fact: hosts/components/builder/CLAUDE.md#The rollout gate
     # fact: hosts/components/builder/CLAUDE.md#What the component installs
     settings = dict(
         line.split("=", 1)

@@ -118,7 +118,7 @@ and above, and a unit's output defaults to info. ENFORCED:
 `hosts/lib/tests/package_builder/test_builder_component.py::test_both_units_keep_a_state_directory_at_0711_and_log_at_notice`.
 A failed fetch exits 0 and writes nothing: the fetch timestamp then ages, which the fetch-age rule pages on.
 
-## The `homelab-tools` step (H3.11)
+## The `homelab-tools` step
 
 The render of `hosts/packages/homelab-tools/` holds pins and no binaries: one tree per
 architecture, each with an `nfpm.yaml` and a `tools.json`. The `arm64` tree pins only the tools
@@ -142,7 +142,7 @@ CI's `host_packages_build` job calls the same function through `host_packages.py
 `hosts/lib/tests/package_builder/test_host_package_builder_tools.py::test_a_binary_whose_digest_differs_from_its_pin_builds_nothing_and_reads_tools`
 holds the refusal.
 
-## The rollout gate (H3.12)
+## The rollout gate
 
 daniel-server is the only canary. A run whose changed set holds daniel-server's package and
 another host's (`hosts/<host>/`) stages daniel-server's alone and defers the rest. Once the gate
@@ -183,7 +183,7 @@ holds the two equal. The code is
 `hosts/lib/builder_rollout_gate.py`, and `docs/deploy/host-packages.md`
 has the override's runbook step.
 
-## The signer and the publish (H3.5b)
+## The signer and the publish
 
 `homelab-repo-sign.service` runs `hosts/lib/homelab_repo_sign.py` as `homelab-signer`. It has no
 timer: the builder unit's `OnSuccess=` starts it after every builder run that exits 0, a held
