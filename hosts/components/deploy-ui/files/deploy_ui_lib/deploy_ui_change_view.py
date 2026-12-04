@@ -4,6 +4,9 @@ The fan-out batches come from `fanout.py board`, run in the primary checkout her
 over ssh on each host in `Config.fanout_remotes`, because an orchestrator keeps its run
 manifests in its own home. They are cached for `Config.board_cache_s`, so every open tab
 shares one read.
+
+The view also takes the page's two writes on a row, `dismiss` and `restore`, which the
+daemon keeps in `deploy_ui_dismissals`.
 """
 
 import dataclasses
@@ -20,8 +23,10 @@ from deploy_ui_lib.deploy_ui_changes import (
     Stage,
     change_rows,
 )
+from deploy_ui_lib.deploy_ui_dismissals import FILE_NAME, Dismissals
 from deploy_ui_lib.deploy_ui_gates import Gates
 from deploy_ui_lib import deploy_ui_reads as reads
+from deploy_ui_lib import deploy_ui_writes as writes
 from deploy_ui_lib import deploy_ui_states as states
 from deploy_ui_lib.deploy_ui_reads import CheckoutLags, Unavailable
 
@@ -84,6 +89,7 @@ class ChangeView:
         self._branch_prs: dict[str, str] = {}
         self._board_lock = threading.Lock()
         self._board_cache: tuple[float, Board] | None = None
+        self.dismissals = Dismissals(config.log_dir / FILE_NAME)
 
     def changes(self) -> dict:
         """The rows, the stage names in the pipeline's order, and why a source was not read.
@@ -100,6 +106,9 @@ class ChangeView:
         found = self._status()
         board = self._board()
         prod = self._gates().prod()
+        if not found.unavailable and not found.lagging:
+            self.dismissals.keep_only({r.landing for r in found.ended})
+        dismissed, dismissals_unavailable = self.dismissals.read()
 
         def rows_now() -> list:
             return change_rows(
@@ -111,6 +120,7 @@ class ChangeView:
                 now,
                 self._left,
                 prod,
+                dismissed,
             )
 
         rows = rows_now()
@@ -134,7 +144,38 @@ class ChangeView:
             "landings_lagging": found.lagging,
             "batches_unavailable": board.unavailable,
             "batches_lagging": board.lagging,
+            "dismissals_unavailable": dismissals_unavailable,
         }
+
+    def dismiss(self, body: dict) -> tuple[int, str]:
+        """Store that the operator applied by hand what the landing `body["landing"]` names.
+
+        Only an ended landing in the status read whose `next` action is an apply by hand
+        takes it, as the row's `dismiss` key names it. The check reads no GitHub.
+
+        Raises:
+            Unavailable: the dismissal cannot be stored.
+        """
+        key, found = str(body.get("landing") or ""), self._status()
+        record = next((r for r in found.ended if r.landing == key), None)
+        action = found.next_actions.get(record.next) if record else None
+        if record is None or not (action and action.by_hand):
+            return 409, f"{key!r} is not a landing that waits on an apply by hand"
+        self.dismissals.dismiss(key, self.now())
+        writes.audit(f"action=dismiss pr={record.pr} landing={key}")
+        return 200, f"dismissed #{record.pr}: the apply by hand is done"
+
+    def restore(self, body: dict) -> tuple[int, str]:
+        """Drop the dismissal of the landing `body["landing"]` names, which flags it again.
+
+        Raises:
+            Unavailable: the dismissal cannot be read or dropped.
+        """
+        key = str(body.get("landing") or "")
+        if not self.dismissals.restore(key):
+            return 409, f"{key!r} is not a dismissed landing"
+        writes.audit(f"action=restore landing={key}")
+        return 200, f"restored {key}: it needs its apply by hand again"
 
     def _see_left(self, gone: set[str]) -> bool:
         """Ask GitHub how each flagged PR in `gone` left the open list; whether any answered.

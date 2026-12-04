@@ -110,6 +110,9 @@ class Place:
         tone: the tone `land.sh --status` gives an ended landing's verdict, or "".
         needs_action: whether the change stands still until someone acts on it.
         finished: whether its landing ended and needs nothing more.
+        dismiss: the key of the landing the operator can dismiss or restore, or "" for a row
+            whose open action is not an apply by hand.
+        dismissed_at: the epoch second the operator dismissed it, or None.
     """
 
     stage: Stage
@@ -121,6 +124,8 @@ class Place:
     tone: str = ""
     needs_action: bool = False
     finished: bool = False
+    dismiss: str = ""
+    dismissed_at: float | None = None
 
 
 @dataclass(frozen=True)
@@ -150,6 +155,8 @@ class ChangeRow:
     tone: str
     needs_action: bool
     finished: bool
+    dismiss: str
+    dismissed_at: float | None
     batch: BatchCell | None
 
 
@@ -178,6 +185,8 @@ def _change(
         tone=place.tone,
         needs_action=place.needs_action,
         finished=place.finished,
+        dismiss=place.dismiss,
+        dismissed_at=place.dismissed_at,
         batch=None
         if b is None
         else BatchCell(b.batch, b.host, "" if b.running is None else b.state),
@@ -215,7 +224,11 @@ CLOSED, MERGED = "CLOSED", "MERGED"
 
 
 def _ended_place(
-    record: states.Ended, status: states.Status, left_as: str, prod: Prod
+    record: states.Ended,
+    status: states.Status,
+    left_as: str,
+    prod: Prod,
+    dismissed: Mapping[str, float],
 ) -> Place:
     """An ended landing's place.
 
@@ -224,10 +237,15 @@ def _ended_place(
     out of reach of a fix or a re-run, so its row needs nothing. A merged PR's row needs
     nothing once a later deploy settled its landing, as `_settled_later` rules.
 
+    A row whose open action is an apply by hand can be dismissed, because no read sees the
+    apply. A dismissed row needs nothing, and is not finished, so it stays on the table with
+    the time it was dismissed.
+
     Args:
         status: the `land.sh --status` read the record came from.
         left_as: `CLOSED` or `MERGED` once the PR has left the open list, else "".
         prod: which green master commits `prod` holds.
+        dismissed: each dismissed landing's key, to when it was dismissed.
     """
     action = status.next_actions.get(record.next)
     tone = status.hint(record.verdict)[0]
@@ -240,6 +258,10 @@ def _ended_place(
         unfinished, waits = False, "nothing: the PR was closed without merging"
     elif unfinished and settled:
         unfinished, waits = False, settled
+    dismiss = record.landing if unfinished and action and action.by_hand else ""
+    dismissed_at = dismissed.get(dismiss) if dismiss else None
+    if dismissed_at is not None:
+        unfinished, waits = False, "nothing: the operator applied it by hand"
     verdict = record.verdict
     return Place(
         Stage.ENDED,
@@ -250,7 +272,9 @@ def _ended_place(
         record.next,
         tone,
         unfinished,
-        not unfinished,
+        not unfinished and dismissed_at is None,
+        dismiss,
+        dismissed_at,
     )
 
 
@@ -330,6 +354,7 @@ def change_rows(
     now: float,
     left: Mapping[str, str],
     prod: Prod,
+    dismissed: Mapping[str, float],
 ) -> list[ChangeRow]:
     """One row per open change, ordered by stage, then by how long it has been in its state.
 
@@ -344,6 +369,7 @@ def change_rows(
         now: the epoch second the rows are measured at.
         left: each PR known to have left the open list for good, to `CLOSED` or `MERGED`.
         prod: which green master commits `prod` holds.
+        dismissed: each landing the operator dismissed, by its key, to when.
 
     Returns:
         A change's newest source decides its stage: a live landing beats a running batch,
@@ -370,7 +396,7 @@ def change_rows(
             place = _batch_place(b)
         elif verdict:
             left_as = "" if prs is None or pr in open_prs else left.get(pr, "")
-            place = _ended_place(verdict, status, left_as, prod)
+            place = _ended_place(verdict, status, left_as, prod, dismissed)
             aged = now - verdict.since > FINISHED_S
             if place.finished and pr not in open_prs and aged:
                 continue

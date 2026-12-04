@@ -53,9 +53,13 @@ The HTML needs no action, because the daemon reads it on each request.
 
 Tests: `uv run pytest hosts/components/deploy-ui/tests hosts/lib/tests/host_baselines/test_deploy_ui_component.py`.
 
-## The page only cancels and runs game actions; the hold is cleared with `gh`, never from the page
+## The page cancels, runs game actions and dismisses a row; the hold is cleared with `gh`, never from the page
 
-The page's writes are `cancel` and the game actions. A cancel writes one logfmt line to the
+The page's writes are `cancel`, the game actions, and `dismiss` and `restore` on a row of
+*Needs attention* (*Needs attention*). Every write passes the same guard,
+`hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_writes.py:write_allowed`: a POST
+with the `X-Deploy-UI: 1` header and a JSON body. A write the daemon cannot carry out answers
+503. A cancel, a dismiss and a restore each write one logfmt line to the
 daemon's stderr, which the unit's journal keeps under the tag `deploy-ui`
 (`hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_writes.py:audit`). A `logger`
 child would exit before journald tied its line to the unit, so `journalctl -u deploy-ui`
@@ -69,6 +73,7 @@ The hold is cleared with `gh variable set DEPLOY_HOLD --body none`, never from t
 
 The page asks before it cancels a landing, naming the PR, as it does before a game action
 (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_cancel_asks_first_and_posts_only_on_a_yes_is_flagged`).
+A dismiss and a restore do not ask, because each undoes the other.
 It shows a write's answer in words: the daemon's own sentence, or
 `refused (<status>): <reason>` in red
 (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_write_answer_reads_as_words_not_a_status_and_json_is_clean`).
@@ -306,7 +311,8 @@ title and the master CI read below.
   2026-12-03).
   A verb the checkout has but whose print lacks a key the daemon reads is a lag too, and it
   exits 0. Each key added to the read after `promotion_causes` (`promotion`, `regraded_by`,
-  `merged_at`, `soak_causes`) therefore reads, while absent, as the value that keeps every flag on
+  `merged_at`, `soak_causes`, a `next` action's `by_hand`) therefore reads, while absent, as the
+  value that keeps every flag on
   *Needs attention*, and the panel stays up
   (`hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_a_status_from_a_checkout_older_than_the_daemon_reads_and_keeps_every_flag_is_clean`).
 - A daniel-box landing's row links its log, joined to its `land` row by PR number: the record's
@@ -569,8 +575,41 @@ An exporter that serves the age without its time reads as no reading, which keep
   and so are a secret to apply by hand, a host's updater that is not due and a host package
   the builder has not published. Nothing the daemon can read cheaply says such a change is
   healthy or applied, so the row shows its age until a later landing of the PR replaces it.
+  An apply by hand is the one the operator can clear, by the row's `dismiss` below.
 - **Landed again.** The status read keeps a PR's newest record, so a later landing replaces
   the verdict.
+
+A row whose open action is an apply by hand carries `dismiss`, in *Needs attention* and in
+*Changes*, because no read can see that the apply ran (operator ruling, 2026-12-04). The
+daemon decides which rows carry it from the `by_hand` flag `land.sh --status` gives each
+`next` action, `scripts/deploy_tools/land_lib/land_status.py:NextAction`, so neither the
+page nor the daemon names a verdict. Pressing it states that the operator did the apply. The
+row leaves *Needs attention* with `needs_action` false, and stays in *Changes*, not
+`finished`, with the time it was dismissed and a `restore` that flags it again
+(`hosts/components/deploy-ui/tests/test_deploy_ui_dismissals.py::test_a_dismissed_row_needs_nothing_and_stays_until_restored_is_clean`,
+`hosts/components/deploy-ui/tests/test_deploy_ui_dismissals.py::test_a_by_hand_row_carries_dismiss_and_a_dismissed_one_restore_is_clean`).
+The daemon refuses a dismiss for any other landing with 409
+(`hosts/components/deploy-ui/tests/test_deploy_ui_dismissals.py::test_only_a_landing_waiting_on_an_apply_by_hand_is_dismissed_is_flagged`).
+
+- **The daemon keeps each dismissal, not the browser,** so every viewer sees it. It lives
+  in `dismissed.json` under `DEPLOY_UI_LOGS`, which a restart keeps
+  (`hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_dismissals.py:Dismissals`,
+  `hosts/components/deploy-ui/tests/test_deploy_ui_dismissals.py::test_a_dismissal_survives_a_daemon_restart_is_clean`).
+  A dismissal it cannot store answers 503 and leaves the flag
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_dismissals.py::test_a_dismissal_the_daemon_cannot_store_is_refused_is_flagged`).
+- **A dismissal is keyed to the landing, not the PR.** The key is the record's PR, host and
+  the time it named its verdict (`hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_states.py:Ended.landing`),
+  so a later landing of the PR is a new row and shows its flag. The daemon drops a dismissal
+  once its landing leaves a status read that read every record. A failed or partial read
+  drops none
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_dismissals.py::test_a_later_landing_of_the_same_pr_shows_its_flag_again_is_flagged`,
+  `hosts/components/deploy-ui/tests/test_deploy_ui_dismissals.py::test_a_failed_status_read_drops_no_dismissal_is_flagged`).
+- **A file the daemon cannot read blanks nothing:** every row keeps its flag, and
+  `/api/changes` names the failure in `dismissals_unavailable`
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_dismissals.py::test_an_unreadable_store_keeps_every_flag_is_flagged`).
+- **A dismissal changes what the page shows and nothing else.** No landing code reads the
+  file, and it edits no state record, verdict or verdict log. A press makes no GitHub call:
+  the daemon checks the key against the cached `land.sh --status` read.
 
 With no such row the block reads `nothing needs you`. While the Changes read fails it says
 that what needs attention is unknown. An ended row carries its verdict's `tone` from
