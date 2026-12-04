@@ -5112,7 +5112,7 @@ reach A6-7a, fail the bijection test and lose its only pager.
     - **The state.** The first poll on the new code drops every `kuma:` key from
       `poll-state.json` and opens no episode for it. Without that step, a Kuma key that
       was down stays down for good, because no source can recover it any more.
-    - **The docs.** *Slice 2: the poller* in `docs/claude/sessions/claude-agent-user.md`, the poller's
+    - **The docs.** *The poller* in `docs/claude/sessions/claude-agent-user.md`, the poller's
       module docstring, and the component's `CLAUDE.md` describe one input.
     - **Order.** B-10 lands after Phase A, when every Kuma pager has an `ALERTS` rule, so the
       `ALERTS` path sees each fall the Kuma path saw. It lands before C-1a, which deletes
