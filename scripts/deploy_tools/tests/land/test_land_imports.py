@@ -72,6 +72,7 @@ MODULES = frozenset(
         "pin_gate",
         "pin_reads",
         "verdict_log",
+        "host_tests",
         "transitions",
         "land_status",
         "verdict_map",
@@ -105,6 +106,9 @@ ALLOWED = {
     },
     # The record `probe.py landing-verdicts` reads; a leaf, written through `Tools`.
     "verdict_log": set(),
+    # A detached process no landing imports: its checkout, its slot locks, its log and its
+    # read of the hosted verdict.
+    "host_tests": {"fresh", "turn", "verdict_log", "serial_lock", "tools"},
     # The PR JSON types are a leaf: `Landing.view` returns them and the policy reads them.
     "pr_json": set(),
     # The retry around a read-only gh call: `Landing.view` uses it, and it prints with `say`.

@@ -448,6 +448,17 @@ jobs. Every landing that merges its PR directly takes the turn.
   with batches. To see who holds the grant, read
   `/run/lock/homelab-land-line/tip.<uid>` and `/proc/locks` on daniel-box; the deploy UI
   does not show it ([#10743](https://github.com/DanielH2018/server/issues/10743)).
+- A draft that waits in line on daniel-box starts one detached run of its affected tests
+  there, on the merge of its head onto master (`land_lib/host_tests.py`). At most 2 such
+  runs hold a slot at once, and a run that finds both held is skipped. The run gates
+  nothing. Its false-red rate is unmeasured, and ADR-0032 names four ways a host verdict
+  can differ from the hosted one. Each run appends to
+  `~/.local/state/homelab/host-test-verdicts.jsonl` beside `landing-verdicts.jsonl`. It
+  writes the host's verdict and the failed node ids as soon as its tests end. It writes a
+  second line with the head's hosted verdict once CI gives one. The run is a transient
+  `systemd-run --user --scope`, so a lander unit that stops when its landing ends leaves it
+  running. Its scope sits under `user@<uid>.service`, which `systemctl --user list-units
+  'run-*.scope'` lists.
 - A holder tells a draft in the line that it conflicts with master. A draft that GitHub
   reads as `CONFLICTING`, or that does not stack and then does not merge onto master by
   itself on a throwaway branch, gets `conflict` in its place (`batch._stack`). Its landing
