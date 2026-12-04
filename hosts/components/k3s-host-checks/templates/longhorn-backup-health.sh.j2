@@ -19,7 +19,7 @@
 #
 # DECIDED: a host cron, not a monitor-bridge check (#3287). The bridge is an in-cluster pod on
 # daniel-box, and checks 9-10 have an in-cluster path: Alloy ships daniel-box's /var/log/syslog
-# to loki-homelab, where the `logger` lines check 9 matches are queryable,
+# to loki-homelab, where the status lines check 9 matches are queryable,
 # and /etc/cron.d is reachable over a hostPath. What a fold would cost:
 #   - Checks 1-8 read Longhorn CRs through kubectl. The bridge has no ServiceAccount or RBAC and
 #     never calls the Kubernetes API, so a fold adds a cluster-read grant to the alerting pod and
@@ -60,7 +60,7 @@ done
 
 # shellcheck source=/dev/null
 source /usr/lib/homelab/homelab-check-lib.sh || {
-  logger -t longhorn-backup-health "homelab-check-lib.sh missing — the check-lib component ships it"
+  echo "homelab-check-lib.sh missing — the check-lib component ships it" >&2
   exit 1
 }
 
@@ -84,7 +84,7 @@ export KUBECONFIG=/home/{{ sys_user }}/.kube/config
 # skip is no failure.
 # A skipped run writes and pings nothing; DEADLINE_S and the dead-man's grace cover exactly one
 # skipped slot.
-if boot_grace_active {{ k3s_health_cron_boot_grace_s }} longhorn-backup-health; then
+if boot_grace_active {{ k3s_health_cron_boot_grace_s }}; then
   exit 0
 fi
 
@@ -131,7 +131,7 @@ DETAILS=()
 if ! ERR_FILE=$(mktemp /tmp/longhorn-backup-health.XXXXXX); then
   STATUS=down
   MSG="longhorn backup health reader failed: mktemp could not create a stderr capture file"
-  logger -t longhorn-backup-health "status=${STATUS} ${MSG}"
+  echo "status=${STATUS} ${MSG}" >&2
 else
   OUT=$(/usr/bin/uv run --no-project --no-python-downloads --python {{ host_python_version }} /usr/lib/homelab/longhorn-backup-health/longhorn_backup_health.py 2>"$ERR_FILE")
   RC=$?
@@ -156,7 +156,7 @@ else
     MSG="longhorn backup health reader failed: ${ERR:-${OUT:-(no output)}}"
     # The reader never logged its verdict on this path, so log here: it is the failure with no other
     # journalctl record.
-    logger -t longhorn-backup-health "status=${STATUS} ${MSG}"
+    echo "status=${STATUS} ${MSG}" >&2
   else
     STATUS="${LAST_LINE%%$'\t'*}"
     MSG="${LAST_LINE#*$'\t'}"
@@ -164,13 +164,13 @@ else
       # The whole output, flattened: what the reader printed ahead of the last line is the only
       # explanation.
       FLAT_OUT="${OUT//$'\n'/ | }"
-      logger -t longhorn-backup-health "status=down reader printed an unrecognized status: ${FLAT_OUT}"
+      echo "status=down reader printed an unrecognized status: ${FLAT_OUT}" >&2
       MSG="longhorn backup health reader printed an unrecognized status: ${FLAT_OUT}"
       STATUS=down
       DETAILS=()
     elif [[ -n "$ERR" ]]; then
       # A green run's stderr may hold a kubectl RBAC or uv warning; log it too.
-      logger -t longhorn-backup-health "status=${STATUS} stderr: ${ERR}"
+      echo "status=${STATUS} stderr: ${ERR}" >&2
     fi
   fi
 fi
@@ -191,7 +191,7 @@ if [[ "$STATUS" == "down" && -n "${DETAILS[*]}" ]]; then
   done
 fi
 write_check_textfile longhorn-backup-health "$SUCCESS" "$(date +%s)" "$DEADLINE_S" "${DETAIL_LINES[@]}" \
-  || logger -t longhorn-backup-health "textfile write to ${TEXTFILE_DIR} failed (status=${STATUS})"
+  || echo "textfile write to ${TEXTFILE_DIR} failed (status=${STATUS})" >&2
 
 # Off-site dead-man's switch: Prometheus runs on this cluster, so hc-ping.com alerts on the silence.
 # Skipped with no key. A credential, not inlined: this script is 0755.
@@ -206,7 +206,7 @@ if [[ -n "$HC_PING_KEY" ]]; then
   [[ "$STATUS" == "up" ]] || HC_URL="${HC_URL}/fail"
   # `-fs` without `-S`, stderr discarded: `--retry` warnings would be cron-mailed from a successful
   # run.
-  # The `|| logger` below reports a real failure.
+  # The `||` line below reports a real failure.
   curl -fs --max-time 10 --retry 3 --data-raw "$MSG" "$HC_URL" >/dev/null 2>&1 \
-    || logger -t longhorn-backup-health "healthchecks ping failed (status=${STATUS})"
+    || echo "healthchecks ping failed (status=${STATUS})" >&2
 fi

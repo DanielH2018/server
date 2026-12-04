@@ -19,7 +19,6 @@ import os
 import re
 
 import pytest
-from _aide_check_run import LOGGER_STUB
 from _helpers import K8S_ROLES, REPO
 from _host_packages import HOSTS, package, shipped_text
 from lib import yaml_fast
@@ -59,7 +58,6 @@ def _run(tmp_path, listed: str, rc: int = 0, shown: dict[str, str] | None = None
         (show_dir / unit).write_text(props)
     stubs = fake_bin(
         tmp_path / "bin",
-        logger=LOGGER_STUB,
         systemctl=(
             f'if [ "$1" = show ]; then for u; do :; done; cat "{show_dir}/$u" 2>/dev/null; exit 0; fi\n'
             f'cat "{tmp_path / "listed"}"\nexit {rc}\n'
@@ -72,7 +70,6 @@ def _run(tmp_path, listed: str, rc: int = 0, shown: dict[str, str] | None = None
             "HOMELAB_LIB_DIR": str(CHECK_LIB.parent),
             "TEXTFILE_DIR": str(textfile),
             "STATE_DIRECTORY": str(tmp_path / "state"),
-            "LOGGER_OUT": str(tmp_path / "logged"),
         },
         stub_bin=stubs,
     )

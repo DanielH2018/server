@@ -79,6 +79,7 @@ done
 # shellcheck source=/dev/null
 source /usr/lib/homelab/homelab-check-lib.sh || {
   logger -t etcd-restore-drill-vm "homelab-check-lib.sh missing — the check-lib component ships it"
+  echo "homelab-check-lib.sh missing — the check-lib component ships it" >&2
   exit 1
 }
 
@@ -160,7 +161,10 @@ write_verdict() {
   [[ "${REHEARSE:-0}" == 1 ]] && return 0
   [[ "$status" == "up" ]] && success=1
   write_check_textfile "$check" "$success" "$(date +%s)" "$DEADLINE_S" \
-    || logger -t "$TAG" "textfile write to ${TEXTFILE_DIR} failed (${check} status=${status})"
+    || {
+      logger -t "$TAG" "textfile write to ${TEXTFILE_DIR} failed (${check} status=${status})"
+      log "textfile write to ${TEXTFILE_DIR} failed (${check} status=${status})"
+    }
 }
 
 # The syslog line is unconditional: it is the only record of the message, and Loki keeps it.
@@ -634,6 +638,7 @@ main() {
   # The flag is the timer's switch; the by-hand rehearsal uses no R2 credential, so it ignores it.
   if [[ "$ARMED" != "1" && "$REHEARSE" != 1 ]]; then
     logger -t "$TAG" "disarmed (hypervisor_etcd_drill_armed=false); nothing run"
+    log "disarmed (hypervisor_etcd_drill_armed=false); nothing run"
     exit 0
   fi
 

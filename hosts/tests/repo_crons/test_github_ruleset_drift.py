@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run github-ruleset-drift.sh for real against a stubbed GitHub and a recording journal.
+"""Run github-ruleset-drift.sh for real against a stubbed GitHub and its stderr recorded.
 
 Exercised rather than pattern-matched, for the reason the repo keeps relearning: what breaks in
 a drift check is its BRANCHING — which conditions report up, which report down, and whether an
@@ -120,7 +120,7 @@ def test_an_unreachable_api_reports_unverified_not_clean(tmp_path):
 
 
 def _journal(tmp_path):
-    path = tmp_path / "journal.out"
+    path = tmp_path / "stderr.out"
     return path.read_text().splitlines() if path.exists() else []
 
 

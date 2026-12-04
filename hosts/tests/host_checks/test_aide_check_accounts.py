@@ -286,7 +286,7 @@ def test_an_account_change_the_users_arm_does_not_declare_is_flagged(
 ):
     _, pushed, logged, _ = _run_check(tmp_path, _entries(path), rc=4, **setup)
     assert pushed[0] == "down", pushed
-    assert f"aide-check: unexplained: {path} ({reason})" in logged, logged
+    assert f"unexplained: {path} ({reason})" in logged, logged
     _assert_no_hash(logged)
 
 

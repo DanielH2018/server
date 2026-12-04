@@ -230,11 +230,10 @@ k3s() {{
     *" get job "*) printf '%s' "$FINISHED" ;;
   esac
 }}
-logger() {{ printf 'logger %s\\n' "$(cat)" >> {shlex.quote(str(calls))}; }}
 {JOURNAL}
 {START}
 {RESTORE}
-restore_mirror_store
+restore_mirror_store 2>> {shlex.quote(str(calls))}
 """
     env = {**os.environ, "FINISHED": finished, "PRUNED_LINE": PRUNED_LINE}
     run(["bash", "-c", script], env=env, check=True)
@@ -249,8 +248,8 @@ def _index(calls: list[str], needle: str) -> int:
 def test_an_unfinished_mirror_job_is_journaled_then_deleted_before_scale_up(tmp_path):
     calls = _restore(tmp_path, finished="")
 
-    assert f"logger {PRUNED_LINE}" in calls, calls
-    journal = _index(calls, f"logger {PRUNED_LINE}")
+    assert PRUNED_LINE in calls, calls
+    journal = _index(calls, PRUNED_LINE)
     delete = _index(calls, "delete job registry-gc-ghcr-mirror")
     scale = _index(calls, "scale deploy/ghcr-mirror --replicas=1")
     assert journal < delete < scale, calls
@@ -260,7 +259,7 @@ def test_an_unfinished_mirror_job_is_journaled_then_deleted_before_scale_up(tmp_
 def test_a_finished_mirror_job_is_journaled_and_kept_for_its_log(tmp_path):
     calls = _restore(tmp_path, finished="1")
 
-    assert f"logger {PRUNED_LINE}" in calls, calls
+    assert PRUNED_LINE in calls, calls
     assert not any("delete job" in c for c in calls), calls
 
 
@@ -290,7 +289,6 @@ k3s() {{
     *" rollout status "*) return "${{ROLLOUT_RC:-0}}" ;;
   esac
 }}
-logger() {{ cat > /dev/null; }}
 {_curl_stub(calls)}
 {WARM}
 {KEEP_SET}
@@ -446,10 +444,9 @@ MIRROR_UPSTREAM=ghcr.io
 WARM_BUDGET_S={budget}
 WARM_REFS="$REFS"
 MIRROR_MSG="ghcr-mirror: 0 revision(s) pruned"
-logger() {{ printf 'logger %s\\n' "$*" >> {shlex.quote(str(calls))}; }}
 {_curl_stub(calls)}
 {WARM}
-warm_mirror
+warm_mirror 2>> {shlex.quote(str(calls))}
 printf '%s' "$MIRROR_MSG"
 """
     env = {**os.environ, "REFS": refs, "FAIL_BLOB": fail_blob}
@@ -475,7 +472,7 @@ def test_warm_gets_each_distinct_amd64_blob_once_through_the_mirror(tmp_path):
 def test_a_blob_that_fails_to_warm_is_named_and_the_rest_still_warm(tmp_path):
     calls, msg = _warm(tmp_path, "idx:1\nplain@2\nmissing:9", fail_blob=OWN)
 
-    journal = [c for c in calls if c.startswith("logger ")]
+    journal = [c for c in calls if not c.startswith("curl ")]
     assert any(f"plain@{OWN}" in c for c in journal), journal
     assert any("missing 9" in c for c in journal), journal
     assert "warmed 2 blob(s)" in msg, msg
