@@ -30,6 +30,11 @@ _POD_KINDS = {"Deployment", "DaemonSet", "StatefulSet"}
 
 # (role, container) -> why this container has no readinessProbe.
 _NO_READINESS = {
+    ("gluetun-test", "driver"): "a throwaway test driver that serves nothing",
+    (
+        "gluetun-test",
+        "wireguard",
+    ): "a throwaway test endpoint; its control container gates the Service",
     # A sidecar probe gates the whole pod's Service, since pod Ready is the AND of all containers.
     (
         "traefik",
@@ -128,6 +133,22 @@ _NO_READINESS = {
 
 # (role, container) -> why this container has no livenessProbe.
 _NO_LIVENESS = {
+    (
+        "gluetun-test",
+        "driver",
+    ): "a throwaway test whose restart would reset its own results",
+    (
+        "gluetun-test",
+        "gluetun-test",
+    ): "a throwaway marker page; a restart would count against the soak",
+    (
+        "gluetun-test",
+        "control",
+    ): "a throwaway test endpoint; a restart would count against the soak",
+    (
+        "gluetun-test",
+        "wireguard",
+    ): "a throwaway test endpoint; a restart would count against the soak",
     (
         "vault-mcp",
         "livesync-cli",

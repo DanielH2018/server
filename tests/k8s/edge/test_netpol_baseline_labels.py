@@ -46,6 +46,8 @@ BORN_FENCED_ROLES = {
     # Serves one static page it builds from Riot's API. Traefik is its only caller, and its calls
     # out are egress, which the baseline does not fence.
     "tft-assistant",
+    # A throwaway VPN-sidecar test pod: Traefik reaches its marker page; its VPN and probe traffic is egress.
+    "gluetun-test",
     "navidrome",
     "nut-exporter",
     "pihole-exporter",

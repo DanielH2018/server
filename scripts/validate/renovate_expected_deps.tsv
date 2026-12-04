@@ -110,6 +110,9 @@ regex	k8s/roles/flux/defaults/main.yml	python	docker	digest	-
 regex	k8s/roles/freshrss/defaults/main.yml	lscr.io/linuxserver/freshrss	docker	digest	-
 regex	k8s/roles/freshrss/defaults/main.yml	nginx	docker	digest	-
 regex	k8s/roles/game-stats/defaults/main.yml	python	docker	digest	-
+regex	k8s/roles/gluetun-test/defaults/main.yml	lscr.io/linuxserver/wireguard	docker	digest	-
+regex	k8s/roles/gluetun-test/defaults/main.yml	python	docker	digest	-
+regex	k8s/roles/gluetun-test/defaults/main.yml	qmcgaw/gluetun	docker	digest	-
 regex	k8s/roles/gpu-exporter/defaults/main.yml	python	docker	digest	-
 regex	k8s/roles/headlamp/defaults/main.yml	alpine	docker	digest	-
 regex	k8s/roles/headlamp/defaults/main.yml	ghcr.io/headlamp-k8s/headlamp	docker	digest	-
