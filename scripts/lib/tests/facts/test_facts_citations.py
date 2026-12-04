@@ -21,7 +21,6 @@ from lib.facts.citations import (
     spans,
     tracked_files,
 )
-from lib.repo_paths import REPO
 
 _DOC = """intro `scripts/lib/git.py`
 
@@ -482,14 +481,15 @@ def test_repo_docs_lists_every_tracked_instruction_file(tmp_path):
     assert repo_docs(tmp_path) == [tmp_path / rel for rel in tracked]
 
 
-def test_a_real_history_bullet_is_masked_and_its_neighbours_are_not():
-    """A bullet from a live doc. Its continuation lines go with it; the next bullet stays.
-
-    The convention was set by wg-easy's role doc, which H5.9 deleted, so this reads
-    media-volume's two history bullets.
-    """
-    text = (REPO / "k8s/roles/media-volume/CLAUDE.md").read_text()
-    assert "\n- " + HISTORY_MARKER in text
+def test_a_history_bullet_is_masked_and_its_neighbours_are_not():
+    """A wrapped bullet's continuation lines go with it; the bullets either side stay."""
+    text = (
+        "- **Flux applies it.** The renderer emits `templates/`.\n"
+        f"- {HISTORY_MARKER} until the flip, a probe Job rendered into\n"
+        "  `/etc/rancher/k3s/manifests/media-volume-probe` and ran on every deploy. The\n"
+        "  flip deleted `tasks/sync.yml`, seeded once, at the 2026-08 migration.\n"
+        "- Directory `mode:` is deliberately unset on the host paths.\n"
+    )
     masked = mask_history(text)
     assert "seeded once, at the 2026-08 migration" not in masked
     assert "tasks/sync.yml" not in masked
