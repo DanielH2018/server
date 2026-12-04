@@ -220,19 +220,8 @@ def _fluxprobe(out: Path, red_proof: bool) -> int:
     return report.exit_code()
 
 
-def main(
-    argv: list[str] | None = None,
-    render: Callable[
-        [Path, list[str], list[str], list[StubPass]], Sides
-    ] = render_sides,
-) -> int:
-    """Run one subcommand and return its exit code.
-
-    Args:
-        argv: The command line, or `sys.argv[1:]` when None.
-        render: `roundtrip`'s `render_sides`. A test passes one that reuses a tag's renders
-            across its tests, which a fresh process never could.
-    """
+def build_parser() -> ArgumentParser:
+    """The subcommand parser; the five subcommands take unrelated arguments."""
     parser = ArgumentParser(description=(__doc__ or "").partition("\n")[0])
     commands = parser.add_subparsers(dest="command", required=True)
     stubs = commands.add_parser(
@@ -288,7 +277,23 @@ def main(
         action="store_true",
         help="also expect an output no fixture yields, so a working probe exits 1",
     )
-    args = parser.parse_args(argv)
+    return parser
+
+
+def main(
+    argv: list[str] | None = None,
+    render: Callable[
+        [Path, list[str], list[str], list[StubPass]], Sides
+    ] = render_sides,
+) -> int:
+    """Run one subcommand and return its exit code.
+
+    Args:
+        argv: The command line, or `sys.argv[1:]` when None.
+        render: `roundtrip`'s `render_sides`. A test passes one that reuses a tag's renders
+            across its tests, which a fresh process never could.
+    """
+    args = build_parser().parse_args(argv)
 
     if args.command == "digest":
         return _digest(args.dir)

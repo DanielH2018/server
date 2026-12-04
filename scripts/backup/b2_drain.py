@@ -44,6 +44,7 @@ import sys
 import tempfile
 from collections import defaultdict
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path as _Path
 
@@ -227,19 +228,20 @@ def load_listing(
     return versions, f"{int(age // 60)} min old, {len(versions)} versions"
 
 
-def main(
-    argv: list[str] | None = None,
-    open_session: Callable[[str, str], B2Session] = B2Session,
-) -> int:
-    """Parse args, drain the requested volumes' B2 prefixes, and report the result.
+@dataclass(frozen=True)
+class DrainArgs:
+    """The drain's command line."""
 
-    Without ``--apply`` this only reports what a drain would delete. Exits 64 on a
-    missing credential, an unreadable input file or no volumes named; 2 on a ``DrainError``
-    (including a failed post-delete verification) or a B2 API failure; exits 1 if any
-    requested volume was refused (e.g. still live); exits 0 otherwise. ``open_session``
-    builds the authorized session from the key id and application key; tests pass one bound
-    to a fake transport.
-    """
+    live_volumes_file: str
+    volumes: str | None
+    volumes_file: str | None
+    apply: bool
+    listing_file: str | None
+    fresh_listing: bool
+
+
+def parse_args(argv: list[str] | None) -> DrainArgs:
+    """The command line as DrainArgs; exits 64 on a bad one."""
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--live-volumes-file", required=True)
     source = parser.add_mutually_exclusive_group(required=True)
@@ -266,7 +268,31 @@ def main(
         action="store_true",
         help="list the store afresh even when a reusable saved listing exists",
     )
-    args = parser.parse_args(argv)
+    ns = parser.parse_args(argv)
+    return DrainArgs(
+        live_volumes_file=ns.live_volumes_file,
+        volumes=ns.volumes,
+        volumes_file=ns.volumes_file,
+        apply=ns.apply,
+        listing_file=ns.listing_file,
+        fresh_listing=ns.fresh_listing,
+    )
+
+
+def main(
+    argv: list[str] | None = None,
+    open_session: Callable[[str, str], B2Session] = B2Session,
+) -> int:
+    """Parse args, drain the requested volumes' B2 prefixes, and report the result.
+
+    Without ``--apply`` this only reports what a drain would delete. Exits 64 on a
+    missing credential, an unreadable input file or no volumes named; 2 on a ``DrainError``
+    (including a failed post-delete verification) or a B2 API failure; exits 1 if any
+    requested volume was refused (e.g. still live); exits 0 otherwise. ``open_session``
+    builds the authorized session from the key id and application key; tests pass one bound
+    to a fake transport.
+    """
+    args = parse_args(argv)
 
     try:
         key_id, app_key = os.environ["B2_KEY_ID"], os.environ["B2_APP_KEY"]
@@ -282,7 +308,7 @@ def main(
             print(f"cannot read {args.volumes_file}: {exc}", file=sys.stderr)
             return B2_DRAIN_BAD_ARGS
     else:
-        raw = args.volumes
+        raw = args.volumes or ""
     requested = parse_volume_list(raw)
     if not requested:
         print("no volumes were named", file=sys.stderr)
