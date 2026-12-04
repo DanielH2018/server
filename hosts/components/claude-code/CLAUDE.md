@@ -1,45 +1,24 @@
 # `hosts/components/claude-code` — Claude Code's host half (daniel-server and daniel-box)
 
+## Rules for editing this component, each with the section that holds its reason
+
+- Never name a fleet unit's or user manager's drop-in `50-homelab.conf`: its change restarts the manager and ends sessions (*The fleet bound*).
+- A host that lists this component lists `worktree-sweep` too, or the sweep timer fails (*`claude-worktree-sweep`* contract).
+- Only the operator touches `/etc/claude-restart/hold` or arms `claude_code_triage_poll_mode` past `shadow` (*`homelab-claude-restart@`*, *`claude-triage@`*).
+- Pin the lander's, triage's and the restart broker's settings in their `-pins.j2` files; those and `component.yml` are on the lander's approval list (*The host packages own it*).
+- Pass `--spawn=`, name `/usr/local/bin` in `PATH`, set no `MemoryMax`, never set swap max 0, and keep the pytest worker cap equal to chezmoi's `settings.json` (*Unit traps*).
+- Stop any hand-run Remote Control host before a deploy; a `Slice=` change drops its sessions (*Activating it*).
+- Take a toggle's subject back through the package, never an apply; a disarming PR deletes its `NotReporting` rule (*Monitoring*).
+- Keep textfile timer periods at `<N>min` and artifacts timer defaults at `*/N`; alert deadlines derive from them, and a key the k8s roles also read is edited in both (*Monitoring*).
+- Root writes nothing in the agent's home that the agent could replace with a link (*The host packages own it*).
+- Keep the comment-only `zprofile` block declared (*The fleet bound*).
+- Each unattended unit's rules are its own *Autonomous-role contract* section below.
+
 This component ships Claude Code's host setup. Its `templates/`, `files/` and
 `defaults/main.yml` sit beside this file (#6773). The renderer loads
 `defaults/main.yml` beneath `component.yml`'s `defaults:`, and each host's `package.yml` reaches
 the component's templates and defaults with `component: claude-code`. This file holds the rules
-for what they render.
-
-`docs/claude/sessions/claude-code-rc-caps.md` holds the record behind the rules below.
-
-## Rules for editing this component, each with the section that holds its reason
-
-- **Never name a drop-in `50-homelab.conf` for a fleet unit or a user manager.** Reconcile
-  restarts a unit whose `50-homelab.conf` changes, and restarting a user manager ends that
-  user's sessions (*The fleet bound*).
-- **A host that lists this component lists `worktree-sweep` too.** Without it,
-  `homelab-claude-worktree-sweep.timer` fails on a missing script (*`claude-worktree-sweep`*
-  contract).
-- **Only the operator holds the restart broker or arms triage.** `sudo touch
-  /etc/claude-restart/hold` is operator-only, and arming `claude_code_triage_poll_mode` past
-  `shadow` needs the operator's approval (*`homelab-claude-restart@`* and *`claude-triage@`*
-  contracts).
-- **Pin the lander's, triage's and the restart broker's settings in their `-pins.j2` files.**
-  No inventory value repoints them, and the pins files and `component.yml` are on the
-  lander's approval list (*The host packages own it*).
-- **Pass `--spawn=` explicitly, name `/usr/local/bin` in `PATH`, and set no `MemoryMax`.**
-  `claude_code_rc_memory_swap_max` is never 0, and the pytest worker cap stays equal here and in
-  chezmoi's `settings.json` (*Unit traps*).
-- **Stop any hand-run Remote Control host before a deploy.** A change to `Slice=` also drops the
-  RC host's sessions at the deploy (*Activating it*, *The fleet bound*).
-- **Take a toggle's subject back through the package, never an apply.** The subject's entries carry
-  the toggle's `when:`, and the PR that disarms a timer deletes its `NotReporting` rule (*The host
-  packages own it*, *Monitoring*).
-- **Keep each textfile timer's period at `<N>min`, and each artifacts timer's default at `*/N`.**
-  The alert deadlines derive from them, and a change to a key the k8s roles also read edits both
-  roles (*Monitoring*, *The artifacts node's two timers*).
-- **Root writes nothing in the agent's home that the agent could have replaced with a link.**
-  `claude-agent-setup` opens each directory first (*The host packages own it*).
-- **Keep the comment-only `zprofile` block declared.** The lines arm never removes a block, and
-  aide-check explains only a declared one (*The fleet bound*).
-- **Each unattended unit's contract is its own *Autonomous-role contract* section.** It holds the
-  unit's scope, mode, abort valves, evidence and next-run review, with the tests that pin them.
+for what they render. `docs/claude/sessions/claude-code-rc-caps.md` holds the record behind them.
 
 ## The host packages own it: an edit here changes both hosts' next package version
 
