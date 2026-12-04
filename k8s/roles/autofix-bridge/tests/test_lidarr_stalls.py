@@ -205,6 +205,7 @@ def test_a_dry_run_cycle_reports_and_removes_nothing(serve):
 
 
 def test_too_few_dht_nodes_removes_nothing_and_restarts_the_streaks(serve):
+    # fact: k8s/roles/autofix-bridge/CLAUDE.md#Autonomous-role contract (it changes state with no human in the loop)
     apps = _Apps([_torrent(1)])
     actuator = serve(apps)
     state = autofix.CycleState()
