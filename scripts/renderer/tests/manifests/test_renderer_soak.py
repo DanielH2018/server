@@ -154,6 +154,14 @@ def test_an_unreadable_for_fails_the_render(tmp_path):
         soak.longest_for(rules)
 
 
+def test_a_rules_file_that_is_not_a_mapping_fails_the_render(tmp_path):
+    rules = tmp_path / "rules"
+    rules.mkdir()
+    (rules / "listed.yaml").write_text(yaml.safe_dump([{"name": "g", "rules": []}]))
+    with pytest.raises(ValueError, match=r"listed\.yaml"):
+        soak.longest_for(rules)
+
+
 def test_the_shipped_rules_give_mosquitto_its_metric_verify():
     """D5's verify-on-a-metric conversion: MosquittoLanAddressNotPinned, a 5m warning."""
     assert soak.longest_for().get("mosquitto") == 300

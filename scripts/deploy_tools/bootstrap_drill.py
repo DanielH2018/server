@@ -28,6 +28,7 @@ import yaml
 from lib import yaml_fast
 from lib.cli_help import ArgumentParser
 from lib.exit_codes import FAILED, OK
+from lib.json_types import JsonObject, as_object
 from lib.k8s_conditions import (
     NO_CONDITION,
     Condition,
@@ -148,7 +149,7 @@ def _kustomize_dir(*resources: str) -> str:
 
 def build(
     out: Path,
-    sync_docs: list[dict],
+    sync_docs: list[JsonObject],
     registry: str,
     encrypt: Callable[[str], str],
 ) -> None:
@@ -326,7 +327,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
     if args.command == "build":
-        docs = [d for d in yaml_fast.safe_load_all(args.sync.read_text()) if d]
+        docs = [
+            as_object(d, f"{args.sync} document")
+            for d in yaml_fast.safe_load_all(args.sync.read_text())
+            if d
+        ]
         args.out.mkdir(parents=True)
         build(args.out, docs, args.registry,
               lambda text: sops_encrypt(text, args.age_recipient, args.out))  # fmt: skip

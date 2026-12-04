@@ -66,7 +66,7 @@ plugins:
         secret-rotation.md: deploy/secret-rotation.md
         landing.md: deploy/landing/landing.md
         landing-architecture.md: deploy/landing/landing-architecture.md
-        landing-speed.md: deploy/landing/landing-speed.md
+        landing-speed.md: archive/landing-speed.md
         promote-failure-record.md: deploy/landing/promote-failure-record.md
         ci-throughput.md: deploy/ci/ci-throughput.md
         github-quota.md: deploy/ci/github-quota.md
@@ -265,7 +265,6 @@ nav:
       - Landing:
           - Landing a merged PR: deploy/landing/landing.md
           - Landing architecture: deploy/landing/landing-architecture.md
-          - Landing speed: deploy/landing/landing-speed.md
           - promote failure record: deploy/landing/promote-failure-record.md
       - The Repo and CI:
           - CI throughput: deploy/ci/ci-throughput.md
