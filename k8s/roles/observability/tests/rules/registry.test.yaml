@@ -311,3 +311,59 @@ tests:
             exp_annotations:
               summary: 'registry: the weekly garbage collection did not complete.'
               description: "registry-gc.sh on daniel-box ended with status=down: a keep set was skipped, a mirror pod did not stop, a GC Job timed out, a mirror did not come back, or another run held the lock. Run `journalctl -t registry-gc` on daniel-box, then read the registry-gc-* Job logs and the two mirror Deployments."
+  # The newest finished tagger run failed after an older success: ZotTaggerFailed fires.
+  - interval: 1m
+    input_series:
+      - series: kube_job_status_start_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",job_name="zot-tagger-29940050"}
+        values: 100x20
+      - series: kube_job_status_succeeded{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",job_name="zot-tagger-29940050"}
+        values: 1x20
+      - series: kube_job_status_start_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",job_name="zot-tagger-29940060"}
+        values: 200x20
+      - series: kube_job_status_failed{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",job_name="zot-tagger-29940060"}
+        values: 1x20
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ZotTaggerFailed
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: zot
+            exp_annotations:
+              summary: 'zot: the newest keep-set tagger run failed.'
+              description: "The newest finished zot-tagger Job failed, so a live image may have no keep- tag and zot's retention can delete it. Read `kubectl -n homelab get jobs -l app=zot-tagger`, then the `failed:` lines in `kubectl -n homelab logs job/<that Job>`."
+  # A success newer than the failure keeps ZotTaggerFailed quiet.
+  - interval: 1m
+    input_series:
+      - series: kube_job_status_start_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",job_name="zot-tagger-29940050"}
+        values: 100x20
+      - series: kube_job_status_failed{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",job_name="zot-tagger-29940050"}
+        values: 1x20
+      - series: kube_job_status_start_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",job_name="zot-tagger-29940060"}
+        values: 200x20
+      - series: kube_job_status_succeeded{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",job_name="zot-tagger-29940060"}
+        values: 1x20
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ZotTaggerFailed
+        exp_alerts: []
+  # A success at the evaluation time stays quiet; one an hour old fires after its hold.
+  - interval: 1m
+    input_series:
+      - series: up{job="kube-state-metrics",instance="kube-state-metrics:8080"}
+        values: 1x100
+      - series: kube_job_status_completion_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",job_name="zot-tagger-29940050"}
+        values: 0x100
+    alert_rule_test:
+      - eval_time: 1h5m
+        alertname: ZotTaggerStale
+        exp_alerts: []
+      - eval_time: 1h15m
+        alertname: ZotTaggerStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: zot
+            exp_annotations:
+              summary: 'zot: no keep-set tagger run has succeeded in an hour.'
+              description: "No zot-tagger Job has succeeded in an hour, so the CronJob is suspended, not scheduling, or every recent run failed, and new live images get no keep- tag. Read `kubectl -n homelab get cronjob zot-tagger` and `kubectl -n homelab get jobs -l app=zot-tagger`."

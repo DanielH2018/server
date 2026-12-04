@@ -61,16 +61,25 @@ defaults:
     - "audit-log-maxage={{ k3s_audit_log_maxage }}"
     - "audit-log-maxbackup={{ k3s_audit_log_maxbackup }}"
     - "audit-log-maxsize={{ k3s_audit_log_maxsize }}"
-  # Leader-election timings for the three embedded components that elect a leader. The
-  # component that misses its renew deadline exits, and k3s exits 1 with it, logging only an
-  # E-level `leaderelection lost`. The renew deadline sits above the longest stall measured
-  # before such an exit (42 s); the upstream default is 10 s. A crash leaves the lease held,
-  # so the restarted component waits up to the lease duration before it leads again. The
-  # component refuses to start unless lease > renew > 1.2 x retry.
+  # Leader-election timings for every lease k3s holds. Five electors take them: the three
+  # embedded components through `k3s_leader_election_args`, and k3s's own `k3s` and `k3s-etcd`
+  # leases through the CATTLE_ELECTION_* environment in 50-homelab.conf. The elector that
+  # misses its renew deadline exits, and k3s exits 1 with it: a component logs an E-level
+  # `leaderelection lost`, the supervisor a fatal `leaderelection lost for k3s-etcd`. The renew
+  # deadline sits above the longest gap in k3s's log before such an exit (42 s); the upstream
+  # defaults are 10 s for a component and 30 s for the supervisor. That is a floor, not a
+  # guarantee: a 45 s lease has been lost with no log gap over 25 s, because renew
+  # calls time out while etcd is slow. A deadline does not keep k3s up under memory pressure,
+  # and no measurement shows a longer one would. A crash leaves the lease
+  # held, so the restarted elector waits up to the lease duration before it leads again. Each
+  # elector refuses to start unless lease > renew > 1.2 x retry. Go duration strings.
+  k3s_leader_lease_duration: 60s
+  k3s_leader_renew_deadline: 45s
+  k3s_leader_retry_period: 5s
   k3s_leader_election_args:
-    - leader-elect-lease-duration=60s
-    - leader-elect-renew-deadline=45s
-    - leader-elect-retry-period=5s
+    - "leader-elect-lease-duration={{ k3s_leader_lease_duration }}"
+    - "leader-elect-renew-deadline={{ k3s_leader_renew_deadline }}"
+    - "leader-elect-retry-period={{ k3s_leader_retry_period }}"
   # The k3s server's flags. templates/50-homelab.yaml.j2 renders this mapping as
   # /etc/rancher/k3s/config.yaml.d/50-homelab.yaml, and 50-homelab.conf runs a bare
   # `k3s server`, so this mapping is the server's whole configuration. A key is a flag name
