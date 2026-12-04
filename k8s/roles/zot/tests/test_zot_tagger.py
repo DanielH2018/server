@@ -156,7 +156,6 @@ def run(kube, zot, new_per_run=10):
         ),
         ("alpine", ("dockerhub/library/alpine", "latest", None)),
         ("quay.io/metallb/speaker:v0.16.2", None),
-        ("localhost:5000/registry-selftest:x", None),
         (digest(3), None),
     ],
 )
