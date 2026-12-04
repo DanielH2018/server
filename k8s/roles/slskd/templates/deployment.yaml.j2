@@ -110,11 +110,22 @@ spec:
               port: {{ container_item.port }}
             initialDelaySeconds: 10
             periodSeconds: 10
+{# DECIDED: liveness fails on a server connection held in Disconnecting, not on a logged-out
+   one. slskd can hang mid-disconnect, never raising Disconnected, so its own reconnect never
+   runs and every search returns 409; only a restart clears it. Logged-out is ordinary:
+   reconnect backoff reaches 5 minutes, and a DNS outage held it for 24. #}
           livenessProbe:
-            tcpSocket:
-              port: {{ container_item.port }}
+            exec:
+              command:
+                - sh
+                - -c
+                - >-
+                  server=$(wget -q -T 4 -O - http://127.0.0.1:{{ container_item.port }}/api/v0/server) || exit 1;
+                  case "$server" in *'"state":"Disconnecting"'*) exit 1;; esac
             initialDelaySeconds: 60
-            periodSeconds: 30
+            periodSeconds: 60
+            timeoutSeconds: 5
+            failureThreshold: 5
 {{ container_resources(cpu_limit=slskd_k8s_cpu_limit, mem_limit=slskd_k8s_mem_limit, cpu_request=slskd_k8s_cpu_request, mem_request=slskd_k8s_mem_request) }}
         - name: soularr
           image: {{ slskd_k8s_soularr_image }}

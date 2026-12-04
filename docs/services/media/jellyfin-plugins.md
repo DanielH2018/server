@@ -164,3 +164,27 @@ page keeps the headroom measurement. About 1.9 GiB of live snapshots on 2026-09-
 the 16 GiB cap, so the latch in #1560 is unreachable at that headroom. `actualSize` was not used
 to size the cap, because it counts allocated blocks including the snapshot chain, so it
 overshoots what the filesystem holds.
+
+## What the verify Jobs check
+
+`k8s/roles/jellyfin/templates/verify/job.yaml.j2` runs `files/jellyfin_verify.py`, which makes two checks: the render node opens, and the library sits at the depth Jellyfin's database expects, with a real file readable.
+
+The Job's pod is built like jellyfin's, with the same device request, render group, PUID and both read-only `media-data` mounts. It checks that wiring and not the live pod. It dials no Service and no API, so it needs no fence peer and no Role.
+
+The VAAPI encode and the HDR tone-mapping check have no Job form. The Job image has no `ffmpeg`, and the Job census forbids spawning a process and opening a socket. The operator ruled on #5451 that the flip drops both.
+
+`cap.yaml.j2` is the snapshot cap, as a mutation Job. Both Jobs' specs embed a digest of jellyfin's rendered Deployment, so every change that rolls jellyfin renames them and Flux runs them again. `tests/test_jellyfin_verify.py` renders the Jobs through the Job census.
+
+## Why the cast photos left the backup
+
+The cast photos under `/config/data/metadata/People` held 245 MB of the `jellyfin-config` claim's 410 MB, and they grow with every new show. Jellyfin downloads them again on the next metadata refresh, so the operator ruled on 2026-12-03 that they leave backup.
+
+## How the installers sweep and hold plugin versions
+
+`sweep-unlisted-plugins` removes every plugin this role does not install (#2873). Dropping an installer is not a removal, because the install wrote `<Name>_<Version>` onto the PVC and Jellyfin scans that directory every start. The sweep runs before the installers and skips `configurations/` by name. It matches names, not versions by design, so a newer directory that `Update Plugins` downloaded survives it. The per-start hold below removes that one.
+
+Each installer holds its own version on every start (#2905), through two steps that both sit outside the `already installed` branch, which is the branch a restart takes. The superseded sweep removes every `<Name>_*` directory the pin does not name. `autoUpdate: false` goes into the plugin's `meta.json`, which stops the fetch recurring, because it defaults to true. The sweep runs after the download, so a failed install leaves the working version in place.
+
+Media Cleaner and Webhook ship a zip with its own `meta.json`, which the installer unpacks as is. Intro Skipper and Merge Versions ship a DLL-only zip, so the init container writes `meta.json`, or Jellyfin invents one from the directory name.
+
+Intro Skipper tags `10.11/v...` and `12.0/v...` in parallel. Each Webhook major targets one Jellyfin line. Merge Versions tags the release line by Jellyfin version. Media Cleaner encodes the server ABI in the fourth segment of its version.

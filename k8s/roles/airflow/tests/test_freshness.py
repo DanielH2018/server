@@ -50,6 +50,7 @@ def test_a_fresh_warehouse_pings_success_and_a_stale_one_pings_fail():
 
 
 def test_every_dag_that_records_its_check_is_watched():
+    # fact: k8s/roles/airflow/CLAUDE.md#Read a task's state from Airflow and its log from Loki
     recording = {
         dag_id
         for path in DAGS.glob("*.py")

@@ -10,11 +10,33 @@ from dataclasses import replace
 
 import pytest
 
-from _land_batch_fakes import GREEN, OWN, answers, head_of, land
+from _land_batch_fakes import (
+    GREEN,
+    OWN,
+    RUN_S,
+    answered,
+    answers,
+    head_of,
+    land,
+    timed,
+)
 from deploy_tools.land_lib import batch_members, line
 from deploy_tools.land_lib.outcome import Outcome
 from deploy_tools.land_lib.tools import CiVerdict
 from lib.exit_codes import CI_PENDING
+
+
+def test_the_holder_writes_beside_merged_the_seconds_since_its_batchs_run_started(
+    batch_of,
+):
+    ln, hub, the_line = batch_of(drafts=("7", "9"))
+    noted = timed(ln, hub)
+    land(ln)
+    assert hub.merged == [OWN, "7", "9"]
+    for pr in ("7", "9"):
+        tested_s = int(noted[pr] - noted["opened"])
+        assert answered(the_line, pr) == line.Answer(line.MERGED, tested_s)
+        assert tested_s >= RUN_S
 
 
 def test_a_member_whose_landing_left_the_line_ends_the_batch_there(batch_of, capsys):

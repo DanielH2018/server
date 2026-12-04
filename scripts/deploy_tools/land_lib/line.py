@@ -10,7 +10,7 @@ older code wrote holds no ticket and reads as older than every ticket.
 A landing that waits with a draft that has had no CI run also names the head it would test.
 The landing that holds the turn can then test those heads with its own, stacked in one CI run,
 and merge them (`docs/deploy/ci/ci-throughput.md`, slice B3). It writes what became of a PR into that
-PR's file, and the landing that stands there reads it on its next poll. A place with no draft
+PR's file, and the landing that stands there reads it on its next poll (`Answer`). A place with no draft
 names `NO_HEAD`, and no holder stacks it.
 
 A place counts while its landing keeps it fresh, once every merge poll. A landing that dies
@@ -49,7 +49,8 @@ import shlex
 import stat
 import subprocess
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 from deploy_tools.land_lib.core import queue_state
@@ -75,6 +76,33 @@ _SSH_TIMEOUT_S = 30
 type Line = Callable[..., str]
 
 
+@dataclass(frozen=True)
+class Answer:
+    """What the holder of the turn wrote into a landing's place.
+
+    Attributes:
+        word: `MERGED`, `ALONE`, `SPLIT` or `CONFLICT`; "" for no answer.
+        batch_s: Beside `MERGED`, the seconds from the start of the batch run that tested the
+            place's head to its merge. None when the holder wrote none, as older code did.
+    """
+
+    word: str = ""
+    batch_s: int | None = None
+
+    @classmethod
+    def read(cls, words: Sequence[str]) -> "Answer":
+        """The answer whose words a `stand` reply's first line holds after its ticket."""
+        word, *after = list(words) or [""]
+        seconds = after[0] if after else ""
+        return cls(
+            word, int(seconds) if seconds.isascii() and seconds.isdigit() else None
+        )
+
+    def words(self) -> tuple[str, ...]:
+        """The words the `answer` operation writes into the place for this answer."""
+        return (self.word, *(() if self.batch_s is None else (str(self.batch_s),)))
+
+
 def _op(directory: str, op: str, *args: str) -> str:
     """Run one operation on the line kept in `directory`.
 
@@ -84,21 +112,23 @@ def _op(directory: str, op: str, *args: str) -> str:
     own `python3`.
 
     A place holds its head, then `@<ticket>` when its landing has a ticket, then the answer,
-    if any.
+    if any, then the words the holder wrote after it.
 
     - `join <pr> <head> <ticket>` writes the PR's place anew, with no answer. An empty ticket
       is replaced by the turn host's clock, in nanoseconds.
     - `stand <pr> <head> <ticket>` refreshes the place. A place that is missing, or names
       another head or ticket, is written anew.
-    - Both return `<ticket> <answer>` on the first line, then a `<pr> <ticket>` line for each
+    - Both return `<ticket> <answer>` on the first line, the answer's later words after it,
+      then a `<pr> <ticket>` line for each
       other PR's place, of any user, that is fresh within `FRESH_S` and whose landing still
       waits. A place with no ticket reads as ticket 0, and one whose ticket is not a number is
       left out, here and in `waiting`.
     - `leave <pr>` removes the place.
     - `waiting <fresh_s>` returns a `<pr> <head> <ticket>` line for each draft's place of this
       user that is fresh and has no answer, and removes this user's stale places.
-    - `answer <pr> <head> <what>` writes `what` into the place, if it still names `head`
-      and holds no answer yet or `split`. An empty `what` leaves the place unanswered.
+    - `answer <pr> <head> <what>...` writes the words `what` into the place, if it still
+      names `head` and holds no answer yet or `split`. An empty `what` leaves the place
+      unanswered.
     - `record <pr> <text>` replaces this user's state record for the PR, `<pr>.<uid>.state`,
       with `text`, and removes this user's other records last written more than
       `RECORD_KEPT_S` ago.
@@ -160,11 +190,12 @@ def _op(directory: str, op: str, *args: str) -> str:
         except OSError:
             return []
 
-    def parse(place: list[str]) -> tuple[str, str, str]:
-        """A place's head, ticket and answer, each "" when the place holds none."""
+    def parse(place: list[str]) -> tuple[str, str, str, list[str]]:
+        """A place's head, ticket and answer, each "" when it holds none, and the words after the answer."""
         tickets = [w[1:] for w in place[1:] if w.startswith("@")]
         answers = [w for w in place[1:] if not w.startswith("@")]
-        return (place or [""])[0], (tickets or [""])[0], (answers or [""])[0]
+        head, ticket = (place or [""])[0], (tickets or [""])[0]
+        return head, ticket, (answers or [""])[0], answers[1:]
 
     def tickets(pr: str, ticket: str, answer: str) -> str:
         rows = [f"{ticket} {answer}".rstrip()]
@@ -178,7 +209,7 @@ def _op(directory: str, op: str, *args: str) -> str:
             except OSError:
                 continue
             place = words(name, anyone=True)
-            _, theirs, said = parse(place)
+            _, theirs, said, _ = parse(place)
             if not place or said in ("merged", "conflict"):
                 continue
             if not theirs or number(theirs):
@@ -233,13 +264,13 @@ def _op(directory: str, op: str, *args: str) -> str:
     if op in ("join", "stand"):
         pr, head, ticket = args
         ticket = ticket or str(time.time_ns())
-        held, kept, answer = parse(words(pr))
+        held, kept, answer, after = parse(words(pr))
         if op == "join" or (held, kept) != (head, ticket):
             write(pr, head, f"@{ticket}")
-            answer = ""
+            answer, after = "", []
         else:
             os.utime(f"{directory}/{pr}")
-        return tickets(pr, ticket, answer)
+        return tickets(pr, ticket, " ".join([answer, *after]))
     if op == "leave":
         if words(args[0]):
             os.unlink(f"{directory}/{args[0]}")
@@ -258,7 +289,7 @@ def _op(directory: str, op: str, *args: str) -> str:
             except OSError:
                 # A landing left the line between the listing and this read.
                 continue
-            head, ticket, answer = parse(words(name))
+            head, ticket, answer, _ = parse(words(name))
             if (
                 head not in ("", NO_HEAD)
                 and not answer
@@ -266,10 +297,10 @@ def _op(directory: str, op: str, *args: str) -> str:
             ):
                 found.append(f"{name} {head} {ticket or 0}")
         return "\n".join(found)
-    pr, head, what = args
-    held, ticket, answer = parse(words(pr))
+    pr, head, *what = args
+    held, ticket, answer, _ = parse(words(pr))
     if held == head and answer in ("", "split"):
-        write(pr, head, *([f"@{ticket}"] if ticket else []), *([what] if what else []))
+        write(pr, head, *([f"@{ticket}"] if ticket else []), *(w for w in what if w))
     return ""
 
 
@@ -371,7 +402,7 @@ class Place:
 
     def stand(
         self, head: str, through: Line | None = None
-    ) -> tuple[str, tuple[queue_state.Place, ...]]:
+    ) -> tuple[Answer, tuple[queue_state.Place, ...]]:
         """Take the place with `head`, or refresh it, and read the line.
 
         A stand with a head other than the last one's starts the place anew, so an answer
@@ -394,15 +425,15 @@ class Place:
             op, self._pr, head or NO_HEAD, str(self.ticket or ""), through=through
         )
         if not reply:
-            return "", ()
+            return Answer(), ()
         first, *rows = (row.split() for row in reply.splitlines())
         self.ticket = int(first[0])
         others = tuple(queue_state.Place(pr, ticket=int(t)) for pr, t in rows)
-        return (first[1] if len(first) > 1 else ""), others
+        return Answer.read(first[1:]), others
 
-    def answer(self) -> str:
-        """What the holder of the turn answered this landing's place; "" when it has none."""
-        return self.stand(self._head)[0] if self._head is not None else ""
+    def answer(self) -> Answer:
+        """What the holder of the turn answered this landing's place."""
+        return self.stand(self._head)[0] if self._head is not None else Answer()
 
     def leave(self) -> None:
         """Give the place up, keeping the ticket for the next stand and trying a failed line again."""

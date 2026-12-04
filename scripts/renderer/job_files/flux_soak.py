@@ -16,10 +16,10 @@ notification-controller posts as `flux/soak`. In order, it:
    It prints the pending names whenever they change. Each poll takes the set from a fresh
    list and also waits on the root, because that list settles only once the root has applied
    and pruned R's Kustomizations. Each poll re-runs step 1's check, so the Job exits 1 once
-   `homelab` stops holding R. Until the deadline, steps 1 to 3 read a 5xx or a dropped
-   connection from the API server as "not ready yet" and retry it, because a k3s upgrade
-   restarts the API server under the soak, and step 4's pod reads retry it for as long; a
-   4xx still fails;
+   `homelab` stops holding R. Until the deadline, steps 1 to 3 read a 5xx, a dropped
+   connection or a timeout from the API server as "not ready yet" and retry it, because a
+   k3s upgrade restarts the API server under the soak and a loaded one times a read out, and
+   step 4's pod reads retry it for as long; a 4xx still fails;
 4. waits W past the latest first Ready among the pods R created, then fails on a restart after
    a pod's first Ready, on a pod it cannot map or order, and on a critical or `verify="true"`
    alert activated after T0. A pod with no series of its own whose workload maps to a service

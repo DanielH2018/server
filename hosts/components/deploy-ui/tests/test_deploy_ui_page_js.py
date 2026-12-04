@@ -244,7 +244,7 @@ def test_the_pipeline_shows_each_landing_in_its_stage_with_the_pair_overlapping_
         "after the merge": [],
         "other": ["4"],
     }
-    assert 'class="card ahead mini"' in html and "run in flight behind" in html
+    assert 'class="card ahead"' in html and "run in flight behind" in html
     assert (
         '<span class="mute">next grant</span><b><a href="https://github.com/DanielH2018/server/pull/2"'
         in html
@@ -343,9 +343,7 @@ def test_a_narrow_screen_gets_the_title_on_its_own_line_and_each_cell_named_is_c
     assert "@media (max-width:700px)" in page and "td.w,td.at{flex-basis:100%" in page
     html = page_eval(f"queue({json.dumps(_inflight([_row('1', 'turn')]))})")
     assert '<td class="w"><a href=' in html
-    assert (
-        '<td class="t" data-l="in state"><span class="rest">1m 05s</span></td>' in html
-    )
+    assert '<td class="t" data-l="in state">1m 05s</td>' in html
 
 
 def test_only_the_changes_that_need_an_action_are_listed_for_attention_is_flagged():
@@ -418,7 +416,7 @@ def test_the_hold_and_master_ci_show_as_gauges_and_a_failed_read_says_so_is_flag
 
 
 def test_a_cancel_asks_first_and_posts_only_on_a_yes_is_flagged():
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Writes
+    # fact: hosts/components/deploy-ui/CLAUDE.md#The page only cancels and runs game actions; the hold is cleared with `gh`, never from the page
     posted = (
         "(() => {{ const sent = []; globalThis.post = (path, body) => sent.push([path, body]);"
         " globalThis.confirm = text => (sent.push(text), {answer});"
@@ -433,7 +431,7 @@ def test_a_cancel_asks_first_and_posts_only_on_a_yes_is_flagged():
 
 
 def test_a_write_answer_reads_as_words_not_a_status_and_json_is_clean():
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Writes
+    # fact: hosts/components/deploy-ui/CLAUDE.md#The page only cancels and runs game actions; the hold is cleared with `gh`, never from the page
     answers = "[said(200, 'sent SIGTERM to 7'), said(409, 'busy')]"
     assert page_eval(answers) == ["sent SIGTERM to 7", "refused (409): busy"]
 

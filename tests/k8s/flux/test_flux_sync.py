@@ -283,7 +283,7 @@ def test_the_github_status_provider_authenticates_as_a_github_app():
 
     A PAT in `token` would draw on the operator's own 5,000 requests per hour.
     """
-    # fact: k8s/roles/flux/CLAUDE.md#Tokens
+    # fact: k8s/roles/flux/CLAUDE.md#`PROMOTE_TOKEN` and the GitHub App credentials rotate operator-only, and each reaches the cluster differently
     pem = "-----BEGIN RSA PRIVATE KEY-----\nAAAA\nBBBB\n-----END RSA PRIVATE KEY-----\n"
     text = render_role_template(
         "flux",

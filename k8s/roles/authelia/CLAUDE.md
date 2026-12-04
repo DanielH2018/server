@@ -13,6 +13,47 @@ redis incident, the notifier's history and the OIDC derivations are in
 - **Claim:** `authelia-config` (daily -> R2)
 <!-- /generated_from -->
 
+## Five boot-breaking traps: `disable_startup_check` level, `{{`, cookie order, redirect URL, init containers
+
+- **`disable_startup_check: true` is deliberate, and it belongs to `notifier`, not to
+  `notifier.smtp`** — one level deeper is valid YAML that renders and lints clean and then fails to
+  boot. Authelia probes SMTP at boot and refuses to start when that fails, which under `Recreate`
+  takes SSO down for the fleet. The `DECIDED:` marker sits at the line. ENFORCED:
+  `tests/services/alertmanager/test_smtp_wiring.py`.
+- **With OIDC on, the config file is a Go template, so it may hold one `{{` only.** A secret value
+  holding `{{` would stop Authelia starting. `cluster_vars.py write` refuses a `{{` in any
+  value, naming the key and never the value. `oidc-jwk-secret.yaml` must stay in the `manifests_files` expression,
+  because a passed list wins whole. Log level `trace` writes each filtered config, the key
+  included, to the log as base64. ENFORCED:
+  `tests/services/authelia/test_authelia_oidc_jwk_secret.py`.
+- **The `local.` cookie must stay first in `session.cookies`.** Authelia takes the first cookie
+  domain that matches the request, so with the public entry first a `.local` login lands on the
+  public cookie. Each entry needs its own `name`, or the two sessions overwrite each other.
+  `.local` one_factor works only because LAN requests arrive from internal IPs; a login through
+  Cloudflare arrives from a public IP and is forced to two_factor.
+- **A cookie whose `default_redirection_url` equals its `authelia_url` crash-loops Authelia**,
+  which refuses that config at boot.
+- **Three init containers seed the crowdsec-agent sidecar, not its entrypoint**, running hub →
+  config → data. `crowdsec-hub-install` going FIRST is load-bearing, and **exit 23 is the only
+  status the rsync tolerates**. Verify by the sidecar's restart count — one restart failed every
+  deploy's health gate until #1173. ENFORCED:
+  `tests/services/crowdsec/test_crowdsec_config_install_seeds_staged_tree.py`,
+  `tests/services/crowdsec/test_crowdsec_hub_install_stages_the_hub_tree.py`.
+
+## A 431 behind SSO is Authelia's read buffer, and `authelia_session*` is a cookie name, not a secret
+
+- **`authelia_session*` is a cookie name, not a secret name.** The session secret is
+  `authelia_secret`, tracked in `secrets/secret_rotation.yml` at tier `assisted`; the
+  `authelia_session*` strings are cookie names
+  (`k8s/roles/authelia/defaults/main.yml:authelia_k8s_cookie_name`), so the registry holds
+  no such key and that absence is not an untracked credential.
+- **A 431 with Traefik's `OriginStatus: 0` behind SSO is Authelia's read buffer**, not the
+  backend. forwardAuth sends Authelia the full URI and cookies, and fasthttp rejects a request
+  larger than `server.buffers.read` (16384 in `templates/config-secret.yaml.j2`). The Pi-hole
+  query log's long URLs hit it. Raise the buffer rather than chase the backend.
+
+## The portal is `auth_exempt`, routes name the `authelia` chain, and the claim is on the daily R2 tier
+
 - **`auth_exempt` on its own entry**, since it is the middleware every other route calls.
   Gating the login portal behind a login would be a redirect loop. The route renders from
   `k8s/templates/ingressroute-default.yaml.j2`, so `rate-limit` still applies.
@@ -22,7 +63,7 @@ redis incident, the notifier's history and the OIDC derivations are in
   `authelia-forwardauth` directly; the same unit is copied into the longhorn-ui and observability
   namespaces. ENFORCED: `tests/k8s/edge/test_forwardauth_rebuilds_request_target.py`.
 
-## Access control comes from containers_list
+## A service's tier is `auth_tier` on its `containers_list` entry, and an entry without one fails the render
 
 A service's policy is the `auth_tier: one_factor | two_factor` on its gated entry in
 `k8s/services.yml`, not a rule in this role. `templates/config-secret.yaml.j2` renders
@@ -43,7 +84,7 @@ and `tests/services/authelia/test_authelia_access_tiers.py::test_the_public_sile
 the wildcard by omission. ENFORCED:
 `tests/services/authelia/test_authelia_access_tiers.py`.
 
-## OIDC clients
+## OIDC clients: Grafana stays `one_factor`, and `vault-mcp` is a public client
 
 Four relying parties, in `templates/config-secret.yaml.j2` behind `authelia_k8s_manage_oidc`:
 `jellyfin`, `grafana`, `headlamp` and `vault-mcp`. **Grafana must stay `one_factor`** — `two_factor` stalls the
@@ -114,7 +155,7 @@ render leaves it out. The Deployment mounts it at `/oidc-jwk`, and `jwks[].key` 
 `secret` expression under Authelia's `template` config filter, which `X_AUTHELIA_CONFIG_FILTERS`
 turns on. All three sit behind the lever.
 
-## Sessions live in redis
+## Sessions live in redis; verify by surviving a restart, not by a health gate
 
 `session.redis` in `templates/config-secret.yaml.j2` points at the `authelia-redis` Deployment this
 role also deploys. Without it the provider is in-memory and every roll of the portal destroys every
@@ -134,43 +175,7 @@ session, remember-me included.
 - **Verify by surviving a restart, not by a health gate.** `probe.py health authelia` reads green on
   the in-memory version: log in with remember-me ticked, roll the Deployment, reload a route.
 
-## Traps
-
-- **`disable_startup_check: true` is deliberate, and it belongs to `notifier`, not to
-  `notifier.smtp`** — one level deeper is valid YAML that renders and lints clean and then fails to
-  boot. Authelia probes SMTP at boot and refuses to start when that fails, which under `Recreate`
-  takes SSO down for the fleet. The `DECIDED:` marker sits at the line. ENFORCED:
-  `tests/services/alertmanager/test_smtp_wiring.py`.
-- **With OIDC on, the config file is a Go template, so it may hold one `{{` only.** A secret value
-  holding `{{` would stop Authelia starting. `cluster_vars.py write` refuses a `{{` in any
-  value, naming the key and never the value. `oidc-jwk-secret.yaml` must stay in the `manifests_files` expression,
-  because a passed list wins whole. Log level `trace` writes each filtered config, the key
-  included, to the log as base64. ENFORCED:
-  `tests/services/authelia/test_authelia_oidc_jwk_secret.py`.
-- **`authelia_session*` is a cookie name, not a secret name.** The session secret is
-  `authelia_secret`, tracked in `secrets/secret_rotation.yml` at tier `assisted`; the
-  `authelia_session*` strings are cookie names
-  (`k8s/roles/authelia/defaults/main.yml:authelia_k8s_cookie_name`), so the registry holds
-  no such key and that absence is not an untracked credential.
-- **The `local.` cookie must stay first in `session.cookies`.** Authelia takes the first cookie
-  domain that matches the request, so with the public entry first a `.local` login lands on the
-  public cookie. Each entry needs its own `name`, or the two sessions overwrite each other.
-  `.local` one_factor works only because LAN requests arrive from internal IPs; a login through
-  Cloudflare arrives from a public IP and is forced to two_factor.
-- **A cookie whose `default_redirection_url` equals its `authelia_url` crash-loops Authelia**,
-  which refuses that config at boot.
-- **A 431 with Traefik's `OriginStatus: 0` behind SSO is Authelia's read buffer**, not the
-  backend. forwardAuth sends Authelia the full URI and cookies, and fasthttp rejects a request
-  larger than `server.buffers.read` (16384 in `templates/config-secret.yaml.j2`). The Pi-hole
-  query log's long URLs hit it. Raise the buffer rather than chase the backend.
-- **Three init containers seed the crowdsec-agent sidecar, not its entrypoint**, running hub →
-  config → data. `crowdsec-hub-install` going FIRST is load-bearing, and **exit 23 is the only
-  status the rsync tolerates**. Verify by the sidecar's restart count — one restart failed every
-  deploy's health gate until #1173. ENFORCED:
-  `tests/services/crowdsec/test_crowdsec_config_install_seeds_staged_tree.py`,
-  `tests/services/crowdsec/test_crowdsec_hub_install_stages_the_hub_tree.py`.
-
-## The `claude-ui` user
+## The `claude-ui` user: rotate a password and its digest together, because a bad digest locks every user out
 
 The users database holds the operator, `claude-ui` and `claude-agent`. `claude-ui` is the identity the
 headless UI tier logs in as to reach the `two_factor` services without a code off a phone.

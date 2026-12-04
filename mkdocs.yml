@@ -276,10 +276,12 @@ nav:
           - Healthchecks.io deadman: monitoring/alerting/healthchecks-io-deadman.md
           - Uptime Robot monitors: monitoring/alerting/uptime-robot-monitors.md
           - autofix-bridge actuators: monitoring/alerting/autofix-bridge-actuators.md
+          - Alert plane rule catalogue: monitoring/alerting/alert-plane-rules.md
       - Observability:
           - observability record: monitoring/observability/observability-dashboards.md
           - monitor-bridge internals: monitoring/observability/monitor-bridge-internals.md
           - monitor-bridge check record: monitoring/observability/monitor-bridge-checks.md
+          - loki-homelab pipeline catalogue: monitoring/observability/loki-homelab-pipelines.md
   - Edge and Access:
       - WireGuard private access: edge/wireguard-private-homelab-access.md
       - Security tools: edge/security-tools.md
@@ -301,10 +303,15 @@ nav:
       - artifacts star list: services/artifacts-star-list.md
       - Airflow warehouse: services/airflow-warehouse.md
       - Registry push store collection: services/registry-push-store-gc.md
+      - karakeep image and prepull record: services/karakeep-image-and-prepull-record.md
+      - homelab-mcp deploy path: services/homelab-mcp-deploy-path.md
+      - code-server image and volume record: services/code-server-image-and-volumes.md
       - Media:
           - Jellyfin plugins: services/media/jellyfin-plugins.md
           - Jellyfin font attachment latency: services/media/jellyfin-attachment-latency.md
           - qbittorrent VPN and prefs: services/media/qbittorrent-vpn-and-prefs.md
+          - arr-notification before-state: services/media/arr-notification-before-state.md
+          - configarr Anime profile: services/media/configarr-anime-profile.md
       - Games:
           - game-stats internals: services/games/game-stats-internals.md
           - Valheim modding: services/games/valheim-modding.md

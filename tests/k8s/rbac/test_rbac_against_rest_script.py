@@ -247,7 +247,7 @@ def _reconcile_rbac() -> list[dict]:
 def test_the_longhorn_reconcile_role_grants_every_call_its_script_makes(
     monkeypatch, tmp_path
 ) -> None:
-    # fact: k8s/roles/longhorn-reconcile/CLAUDE.md#What it writes, and how often (the autonomous-role contract)
+    # fact: k8s/roles/longhorn-reconcile/CLAUDE.md#Report-only first; RBAC stays at list and patch; a volume on two lists or in no group is never guessed at
     needs = rest_needs(_reconcile_calls(monkeypatch, tmp_path))
     # The script lists once and never reads one volume.
     assert needs == {
