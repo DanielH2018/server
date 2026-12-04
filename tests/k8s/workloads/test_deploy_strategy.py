@@ -119,6 +119,7 @@ _RECREATE = {
     ("registry", "ghcr-mirror"): "hostPort is node-exclusive",
     ("registry", "dockerhub-mirror"): "hostPort is node-exclusive",
     ("zot-pilot", "zot-pilot"): "hostPort is node-exclusive",
+    ("zot", "zot"): "hostPort is node-exclusive",
     # ── in-process state ──
     (
         "monitor-bridge",

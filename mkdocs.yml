@@ -221,6 +221,7 @@ nav:
           - "ADR-0029 Each host is configured by its own package, and Ansible is gone": adr/0029-each-host-is-configured-by-its-own-package-not-ansible.md
           - "ADR-0030 The ansible/ tree is renamed for what it holds": adr/0030-the-ansible-tree-is-renamed-for-what-it-holds.md
           - "ADR-0046 Python builders render the cluster manifests": adr/0046-python-builders-render-the-cluster-manifests.md
+          - "ADR-0047 zot replaces the registry:3 mirrors and registry-gc": adr/0047-zot-replaces-the-registry-3-mirrors-and-registry-gc.md
           - "ADR-0042 Each variable lives with what it describes": adr/0042-each-variable-lives-with-what-it-describes.md
       - CI and the Repo:
           - "ADR-0024 Code scanning is off": adr/0024-code-scanning-is-off.md

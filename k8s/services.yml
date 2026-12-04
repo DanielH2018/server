@@ -574,4 +574,7 @@ containers_list:
     auth_tier: two_factor
   - name: zot-pilot
     port: 5010
+  - name: zot
+    # Unauthenticated registry: an ingress would put push and delete access on the LAN.
+    tier: platform
   - name: netpol-baseline

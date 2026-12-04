@@ -1,0 +1,90 @@
+{% from 'container-resources.yml.j2' import job_container_resources with context %}
+{% from 'security-context.yml.j2' import job_hardened_security_context with context %}
+{# files/zot_tagger.py holds what a run does; this file schedules it. #}
+{% set prefixes = {} %}
+{% for upstream in zot_k8s_upstreams %}
+{%   set _ = prefixes.update({upstream.host: upstream.prefix}) %}
+{% endfor %}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: zot-tagger
+  namespace: {{ k8s_namespace }}
+data:
+  zot_tagger.py: |
+{{ lookup('file', role_file('files/zot_tagger.py')) | indent(4, true) }}
+  flux_job_connect.py: |
+{{ lookup('file', repo_file('scripts/renderer/job_files/flux_job_connect.py')) | indent(4, true) }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: zot-tagger
+  namespace: {{ k8s_namespace }}
+spec:
+  schedule: "{{ zot_k8s_tagger_schedule }}"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  # A missed run is not made up: the next one reads the workloads again.
+  startingDeadlineSeconds: 300
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    metadata:
+      labels:
+        app: zot-tagger
+    spec:
+      activeDeadlineSeconds: {{ zot_k8s_tagger_deadline_seconds }}
+      # No retry: the next run is one period away.
+      backoffLimit: 0
+      ttlSecondsAfterFinished: {{ zot_k8s_tagger_job_ttl_seconds }}
+      template:
+        metadata:
+          labels:
+            app: zot-tagger
+            netpol-baseline: enforced
+        spec:
+          restartPolicy: Never
+          enableServiceLinks: false
+          serviceAccountName: zot-tagger
+          automountServiceAccountToken: true
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            seccompProfile:
+              type: RuntimeDefault
+          priorityClassName: homelab-best-effort
+          containers:
+            - name: zot-tagger
+              image: {{ zot_k8s_tagger_image }}
+              imagePullPolicy: IfNotPresent
+              command: ["python3", "/jobs/zot_tagger.py"]
+              env:
+                - name: ZOT_URL
+                  value: "http://zot.{{ k8s_namespace }}.svc.cluster.local:{{ k8s_zot_port }}"
+                - name: ZOT_UPSTREAMS
+                  value: {{ prefixes | to_json(sort_keys=True) | to_json }}
+                - name: ZOT_PLATFORM
+                  value: "{{ zot_k8s_tagger_platform }}"
+                - name: ZOT_NEW_PER_RUN
+                  value: "{{ zot_k8s_tagger_new_per_run }}"
+                # The API server's CA, which the automounted token volume carries.
+                - name: SSL_CERT_FILE
+                  value: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+                # The ConfigMap mount is read-only, so Python cannot write __pycache__ there.
+                - name: PYTHONDONTWRITEBYTECODE
+                  value: "1"
+                - name: PYTHONUNBUFFERED
+                  value: "1"
+{{ job_hardened_security_context() }}
+              volumeMounts:
+                - name: zot-tagger-code
+                  mountPath: /jobs
+                  readOnly: true
+{{ job_container_resources(cpu_limit='200m', mem_limit='128Mi', cpu_request='10m', mem_request='48Mi') }}
+          volumes:
+            - name: zot-tagger-code
+              configMap:
+                name: zot-tagger

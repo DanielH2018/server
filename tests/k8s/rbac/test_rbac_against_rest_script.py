@@ -384,3 +384,61 @@ def test_the_workload_namespace_reaper_holds_no_grant_outside_homelab() -> None:
     the homelab account must not reach it."""
     scopes = {g[0] for g in grants(_reaper_rbac(), "homelab", "failed-pod-reaper")}
     assert scopes == {"homelab"}
+
+
+def _zot_tagger_calls(monkeypatch) -> list[tuple[str, str]]:
+    """The keep-set tagger's API calls on a run that reads one workload list each."""
+    monkeypatch.syspath_prepend(str(K8S_ROLES / "zot" / "files"))
+    script = importlib.import_module("zot_tagger")
+    calls = []
+
+    class Recorder(script.Http):
+        def __init__(self):
+            super().__init__("https://api", {}, 1)
+
+        def call(self, method, path, body=None, headers=None):
+            calls.append((method, path))
+            return 200, {}, b'{"items": []}'
+
+    env = {
+        "ZOT_UPSTREAMS": '{"ghcr.io": "ghcr"}',
+        "ZOT_PLATFORM": "linux/amd64",
+        "ZOT_NEW_PER_RUN": "1",
+    }
+    script.main([], env, Recorder(), script.Zot(Recorder()))
+    return [call for call in calls if not call[1].startswith("/v2/")]
+
+
+def _zot_tagger_rbac() -> list[dict]:
+    return list(
+        yaml_fast.safe_load_all(render_role_template("zot", "tagger-rbac.yaml.j2"))
+    )
+
+
+def test_the_zot_tagger_role_grants_every_call_its_script_makes(monkeypatch) -> None:
+    # fact: k8s/roles/zot/CLAUDE.md#What the tagger writes (the autonomous-role contract)
+    needs = rest_needs(_zot_tagger_calls(monkeypatch))
+    assert needs == {
+        (None, group, resource, "list", None)
+        for group, resource in (
+            ("", "pods"),
+            ("apps", "deployments"),
+            ("apps", "statefulsets"),
+            ("apps", "daemonsets"),
+            ("batch", "cronjobs"),
+            ("batch", "jobs"),
+        )
+    }
+    assert missing(needs, grants(_zot_tagger_rbac(), "homelab", "zot-tagger")) == []
+
+
+def test_the_zot_tagger_role_without_jobs_is_flagged(monkeypatch) -> None:
+    needs = rest_needs(_zot_tagger_calls(monkeypatch))
+    docs = _zot_tagger_rbac()
+    for doc in docs:
+        for rule in doc.get("rules") or []:
+            if rule["resources"] == ["cronjobs", "jobs"]:
+                rule["resources"] = ["cronjobs"]
+    assert missing(needs, grants(docs, "homelab", "zot-tagger")) == [
+        (None, "batch", "jobs", "list", None)
+    ]
