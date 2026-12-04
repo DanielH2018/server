@@ -16,14 +16,16 @@ for that to keep working, and each fails silently on its own:
 * The render task actually resolves the shared source. A `src` that lost the fallback fails the
   deploy loudly for those 25 roles, but only on a deploy — nothing else runs that task.
 
-The last test is the verify-by: no two roles carry a byte-identical
-`templates/service.yaml.j2`, or a byte-identical `templates/ingressroute.yaml.j2`.
+The verify-by: no two roles carry a byte-identical `templates/service.yaml.j2` or
+`templates/ingressroute.yaml.j2`, and no role's own template renders the text the shared
+default renders for it.
 
 Run: uv run pytest tests/k8s/workloads/test_shared_manifest_defaults.py
 """
 
 import hashlib
 from collections import defaultdict
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -33,7 +35,7 @@ from lib.k8s_roles import (
     shared_default_templates,
 )
 from _helpers import K8S_ROLES, SHARED_TPL
-from _k8s_render import render_role_template
+from _k8s_render import host_context, render_role_template
 from _role_census import role_dirs
 
 
@@ -82,6 +84,7 @@ ROLES_WITH_A_DEFAULT_INGRESSROUTE = frozenset(
     {
         "airflow",
         "artifacts",
+        "authelia",
         "bazarr",
         "bento-pdf",
         "code-server",
@@ -210,6 +213,40 @@ def test_no_two_roles_ship_a_byte_identical_template(basename):
         f"k8s/templates/{template} render it, moving whatever they differed on onto the "
         "containers_list entry."
     )
+
+
+def own_templates_rendering_the_default(
+    basename: str, render: Callable[[str, str], str] = render_role_template
+) -> list[str]:
+    """Each role whose own `<basename>.j2` renders the same text as the shared default."""
+    template, _census = SHARED_DEFAULT_CENSUS[basename]
+    with_a_port = {e["name"] for e in host_context()["services"] if e.get("port")}
+    return sorted(
+        d.name
+        for d in role_dirs()
+        if d.name in with_a_port
+        and (d / "templates" / f"{basename}.j2").is_file()
+        and render(d.name, f"{basename}.j2") == render(d.name, template)
+    )
+
+
+@pytest.mark.parametrize("basename", sorted(SHARED_DEFAULT_CENSUS))
+def test_no_role_template_renders_what_the_shared_default_renders(basename):
+    """A comment or a `| default(...)` hides a copy from the byte check; the render does not."""
+    template, _census = SHARED_DEFAULT_CENSUS[basename]
+    same = own_templates_rendering_the_default(basename)
+    assert not same, (
+        f"these roles' own {basename}.j2 renders what k8s/templates/{template} renders: "
+        f"{same}. Delete each, add the role to the census in this file, and move any "
+        "comment that still holds to the role's CLAUDE.md."
+    )
+
+
+def test_a_template_rendering_the_default_is_flagged():
+    flagged = own_templates_rendering_the_default(
+        "ingressroute.yaml", render=lambda role, _tpl: role
+    )
+    assert "freshrss" in flagged, flagged
 
 
 def test_two_roles_sharing_a_digest_are_flagged():
