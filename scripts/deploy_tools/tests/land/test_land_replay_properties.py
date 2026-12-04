@@ -97,19 +97,44 @@ def _serial_among_merges(draw: st.DrawFn) -> list[Landing]:
     return landings
 
 
+def _serial_behind(to_verdict: float) -> list[Landing]:
+    """The serial 10050, ready to merge at 120 behind the k8s 10051's merge at 100."""
+    return [
+        Landing(
+            "daniel-box",
+            "10050",
+            (Ask(110.0, 0.0, 0.0, 10.0, merged=True),),
+            kind=Kind.SERIAL,
+            past_merge=(0.0, 60.0),
+        ),
+        Landing(
+            "daniel-box",
+            "10051",
+            (Ask(0.0, 0.0, 0.0, 100.0, merged=True),),
+            kind=Kind.K8S,
+            past_merge=(0.0, to_verdict),
+        ),
+    ]
+
+
 @given(_serial_among_merges())
+@example(_serial_behind(queue_machine.DRAIN_S + 600))
 def test_a_serial_pr_merges_only_once_no_other_landing_is_past_its_merge(landings):
     to_verdict = {la.pr: la.past_merge[1] for la in landings}
+    held = landings[0].asks[0].held
     for policy in simulator.POLICIES:
         day = simulator.replay(landings, policy)
-        serial = next(t.released for t in day.takes if t.pr == "10050")
+        serial = next(t for t in day.takes if t.pr == "10050")
         spans = [
             (t.released, t.released + to_verdict[t.pr])
             for t in day.takes
             if t.pr != "10050"
         ]
-        barred = any(start <= serial < end for start, end in spans)
+        barred = any(start <= serial.released < end for start, end in spans)
         assert len(day.merged) == len(landings) - barred, policy.name
+        if policy.depth == 1:
+            in_turn = serial.released - serial.taken
+            assert in_turn <= held + queue_machine.DRAIN_S, policy.name
 
 
 @st.composite
