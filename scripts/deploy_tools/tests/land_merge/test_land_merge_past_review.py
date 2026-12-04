@@ -96,12 +96,12 @@ def test_a_pr_with_changes_requested_is_refused_before_any_merge(landing):
     assert not ln.direct_merge_subject
 
 
-def _left_for_a_direct_merge(landing, states, ci, merge_rc=(0,), commits=()):
+def _left_for_a_direct_merge(landing, states, ci, merge_rc=(0,), commits=(), body=""):
     ln, calls = landing(
         Fakes(
             gh_views={
                 "state,mergeable,headRefOid": _wait(states),
-                "commits": {"commits": list(commits)},
+                "body,commits": {"body": body, "commits": list(commits)},
             },
             await_ci=ci,
             gh_merge_rc=list(merge_rc),
@@ -241,4 +241,19 @@ def test_a_commit_pushed_after_arming_that_would_close_an_issue_stops_the_merge(
         "commit Drop the role: The PR that closes #5 removes the role."
         in exc.value.error
     )
+    assert not [c for c in calls if c[0] == "gh"]
+
+
+def test_a_body_edited_after_arming_that_would_close_an_issue_stops_the_merge(landing):
+    """GitHub reads the body at the merge, not the one --arm-merge read."""
+    ln, calls = _left_for_a_direct_merge(
+        landing,
+        ["OPEN MERGEABLE aaaa", "MERGED MERGEABLE aaaa"],
+        [(0, "CI green")],
+        body="Filed for later. The PR that closes #5 removes the role.\n",
+    )
+    with pytest.raises(Outcome) as exc:
+        merge.await_merge(ln)
+    assert exc.value.rc == 1
+    assert "body: Filed for later. The PR that closes #5" in exc.value.error
     assert not [c for c in calls if c[0] == "gh"]

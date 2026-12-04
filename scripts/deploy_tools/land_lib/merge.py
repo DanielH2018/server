@@ -33,8 +33,9 @@ squash default is.
 `Closes #N` line, before any merge call. A "Filed and not fixed: #N" line closes #N on merge,
 because GitHub reads the keyword and not the sentence around it. GitHub builds the squash
 commit's body from the commit messages, so a commit carries the same risk as the body.
---await-merge checks the commits again where it reads them for the squash body, because a
-commit pushed after --arm-merge is squashed too. `closing_refs.refuse_stray` owns the rule.
+--await-merge checks the body and the commits again where it reads the commits for the squash
+body, because a `gh pr edit` or a commit pushed after --arm-merge reaches the merge too.
+`closing_refs.refuse_stray` owns the rule.
 
 --arm-merge refuses while the repo is not public, before any merge call. On the free plan GitHub
 enforces no ruleset on a private repo, so the direct merge would go through without the CI
@@ -621,8 +622,9 @@ def _call(ln: Landing, take_turn: TakeTurn, action: act.Action) -> act.Observati
         case act.RecheckPins(pins=pins):
             pin_gate.recheck_before_merge(ln, list(pins))
         case act.ReadCommits():
-            commits = ln.view("commits").get("commits", [])
-            closing_refs.refuse_stray(ln, "", commits)
+            view = ln.view("body,commits")
+            commits = view.get("commits", [])
+            closing_refs.refuse_stray(ln, view.get("body") or "", commits)
             return act.CommitsRead(tuple(commits))
         case act.ReadTested(head=head):
             interrupted, ln.turn_interrupted = ln.turn_interrupted, False
