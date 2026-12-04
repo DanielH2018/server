@@ -6,6 +6,7 @@ Run: uv run pytest tests/repo/suite/test_hypothesis_profiles.py
 import importlib
 import sys
 
+import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
@@ -27,6 +28,9 @@ def test_a_run_loads_the_profile_its_flag_names_and_ci_without_one(request):
 def test_ci_draws_the_same_inputs_whatever_local_modules_the_session_loaded(
     tmp_path, monkeypatch
 ):
+    if settings.get_current_profile_name() != "ci":
+        pytest.skip("only the ci profile draws fixed inputs")
+
     def draws() -> list[int]:
         drawn: list[int] = []
 
