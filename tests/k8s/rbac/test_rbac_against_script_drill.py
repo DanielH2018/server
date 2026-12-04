@@ -4,7 +4,8 @@
 This file holds the case for the real role: the Roles and the ClusterRole that
 `k8s/roles/longhorn-restore-drill/templates/rbac.yaml.j2` renders against the set the
 real script derives, and the red half that drops `watch` on volumes. The admission policy
-that narrows the PV and pod grants past what RBAC can is held to the same derived set.
+that narrows the PV, Volume, PVC and pod grants past what RBAC can is held to the same derived
+set.
 
 Run: uv run pytest tests/k8s/rbac/test_rbac_against_script_drill.py
 """
@@ -94,23 +95,33 @@ def _admission_policy() -> tuple[dict, dict]:
     ]
 
 
+# The kinds RBAC grants writes on with no name scope, as (API group, resource).
+UNSCOPED_WRITES = {
+    ("", "persistentvolumes"),
+    ("", "persistentvolumeclaims"),
+    ("", "pods"),
+    ("longhorn.io", "volumes"),
+}
+
+
 def test_the_admission_policy_matches_every_pv_and_pod_write_the_script_makes() -> None:
-    """A PV or pod write the policy does not match reaches the API on RBAC's unscoped grant alone."""
+    """A PV, Volume, PVC or pod write the policy does not match reaches the API on RBAC alone."""
     # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#What the drill is and what it writes (the autonomous-role contract)
     policy, _ = _admission_policy()
     writes = {
-        (resource, ADMISSION_OPERATIONS[verb])
+        (group, resource, ADMISSION_OPERATIONS[verb])
         for _, group, resource, verb, _ in shell_needs(
             _drill_script(), DRILL_NAMESPACES
         )
-        if group == ""
-        and resource in ("persistentvolumes", "pods")
-        and verb in ADMISSION_OPERATIONS
+        if (group, resource) in UNSCOPED_WRITES and verb in ADMISSION_OPERATIONS
     }
-    assert {resource for resource, _ in writes} == {"persistentvolumes", "pods"}, writes
+    assert {(group, resource) for group, resource, _ in writes} == UNSCOPED_WRITES, (
+        writes
+    )
     matched = {
-        (resource, operation)
+        (group, resource, operation)
         for rule in policy["spec"]["matchConstraints"]["resourceRules"]
+        for group in rule["apiGroups"]
         for resource in rule["resources"]
         for operation in rule["operations"]
     }
