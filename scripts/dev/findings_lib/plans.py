@@ -259,6 +259,7 @@ def plan_claim(
     session: str | None,
     when: str,
     today: date,
+    open_milestones: frozenset[int],
     milestone: str | None = None,
     reserved_by: Mapping[str, object] | None = None,
 ) -> list[list[str]]:
@@ -266,8 +267,12 @@ def plan_claim(
 
     ``milestone`` is the title of the worktree's session milestone, which an issue edit
     files the issue under. None, for a branch that never ran `milestone start`, files it
-    under nothing. An issue in another branch's open project stays there; one a closed
-    milestone left behind moves.
+    under nothing. An issue in another branch's open project stays there, and so does one
+    in an open milestone these tools did not make, such as one the operator set by hand:
+    `plan_release` would not put it back. One a closed milestone left behind moves.
+
+    ``open_milestones`` holds the numbers of the repo's open milestones, from
+    `milestone.open_numbers`. Only an issue in a milestone no branch owns reads it.
 
     ``reserved_by`` is the open project that `milestone.reservations` says reserves the
     issue against ``worktree``, or None. A claim ``worktree`` already holds stands.
@@ -310,9 +315,14 @@ def plan_claim(
         )
     n = str(issue.number)
     filed = issue.milestone_title == milestone
+    kept = (
+        issue.milestone is not None
+        and branch_of(issue.milestone) is None
+        and issue.milestone.get("number") in open_milestones
+    )
     file_under = (
         [["issue", "edit", n, "--milestone", milestone]]
-        if milestone and not filed and not reserved_by
+        if milestone and not filed and not kept and not reserved_by
         else []
     )
     held = issue.holder
