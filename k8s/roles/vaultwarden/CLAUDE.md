@@ -49,9 +49,8 @@ See repo-root `CLAUDE.md` for shared conventions.
   from Traefik's node. The operator set it aside on 2026-12-03, and the `DECIDED:` marker at
   `k8s/roles/vaultwarden/defaults/main.yml:vaultwarden_k8s_allowed_sources` records it.
   Revisit if the route admits anything beyond the LAN and WireGuard, or if WireGuard peers
-  come to arrive with per-peer source IPs. Widening the allowlist fails
-  `tests/services/apps/test_vaultwarden_gate.py::test_the_rendered_allowlist_admits_only_the_primary_nodes_pods_is_clean`,
-  which leads here. Building it takes three steps: set `LOG_FILE` on a shared emptyDir, add a
+  come to arrive with per-peer source IPs. No test fails when the allowlist admits a public
+  address, so whoever widens it must check this bullet. Building it takes three steps: set `LOG_FILE` on a shared emptyDir, add a
   CrowdSec sidecar on the `crowdsec_k8s_sidecar_agents` pattern in
   `k8s/templates/crowdsec-agent.yml.j2`, and add a hub collection or a local parser and
   scenario. The repo has no local scenario yet.
