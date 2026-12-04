@@ -15,6 +15,7 @@ from collections.abc import Iterable, Mapping
 from diagnostics.probe_lib.core import DEFAULT_TIMEOUT, Unreadable
 
 from lib.b2 import B2Error, B2Session, Transport, http_json
+from lib.longhorn_lib import longhorn_backups
 
 LONGHORN_PREFIX = "longhorn"
 
@@ -103,12 +104,18 @@ def parse_longhorn_listing(lines: Iterable[str]) -> dict[str, dict[str, int]]:
 
 def format_longhorn_summary(
     vols: Mapping[str, Mapping[str, int]],
+    targets: Mapping[str, str],
 ) -> tuple[str, int]:
-    """Render the per-volume table; non-zero exit if any volume has metadata but no data."""
+    """Render the per-volume table; non-zero exit if any volume has metadata but no data.
+
+    `targets` maps volume name to its live `spec.backupTargetName`. A volume whose target is
+    named and is not B2 backs up elsewhere, so its B2 metadata without blocks is left over
+    from before the move, not a failed backup. A missing or blank target still fails.
+    """
     if not vols:
         return "no Longhorn backup objects found under the prefix", 1
     width = max(len(n) for n in vols)
-    rows, bad = [], []
+    rows, bad, off_b2 = [], [], []
     for name in sorted(vols):
         v = vols[name]
         rows.append(
@@ -116,8 +123,16 @@ def format_longhorn_summary(
             % (width, name, v["blocks"], v["block_bytes"] / 1e6, v["cfgs"])
         )
         if v["blocks"] == 0:
-            bad.append(name)
+            target = targets.get(name)
+            if target and target != longhorn_backups.B2_TARGET:
+                off_b2.append("%s (target %s)" % (name, target))
+            else:
+                bad.append(name)
     out = "\n".join(rows)
+    if off_b2:
+        out += "\n\nmetadata only, ignored because the volume backs up off B2: %s" % (
+            ", ".join(off_b2)
+        )
     if bad:
         out += "\n\nNO DATA BLOCKS for: %s — metadata only, not restorable" % ", ".join(
             bad
