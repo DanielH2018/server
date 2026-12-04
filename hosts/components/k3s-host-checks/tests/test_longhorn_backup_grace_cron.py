@@ -21,6 +21,7 @@ from _longhorn_reader_stubs import (
     _reader_env,
     _rfc3339,
     reader_argv,
+    verdict,
 )
 
 
@@ -78,7 +79,7 @@ def test_well_formed_cron_graces_the_new_volume(tmp_path):
         timeout=30,
     )
     assert proc.returncode == 0, proc.stderr
-    assert proc.stdout.startswith("up\t"), proc.stdout
+    assert verdict(proc.stdout).startswith("up\t"), proc.stdout
     assert "awaiting their first scheduled backup" in proc.stdout, proc.stdout
 
 
@@ -105,6 +106,6 @@ def test_a_volume_moved_into_the_tier_is_graced_from_its_tier_since_stamp(tmp_pa
         reader_argv(now=NOW), capture_output=True, text=True, env=env, timeout=30
     )
     assert proc.returncode == 0, proc.stderr
-    assert proc.stdout.startswith("up\t"), proc.stdout
+    assert verdict(proc.stdout).startswith("up\t"), proc.stdout
     assert "awaiting their first scheduled backup" in proc.stdout, proc.stdout
     assert "default/new-data" in proc.stdout, proc.stdout

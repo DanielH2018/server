@@ -31,12 +31,12 @@ a schedule can disagree with it. A target that carries the reconcile-disabled an
 problem the reader reports, never a disarm.
 Prints `up<TAB>msg` or `down<TAB>msg` and exits 0. Ahead of that line it prints one
 `detail<TAB><class>` line per problem class the run found, a fixed slug naming the check
-section (`_ProblemClasses`), which the wrapper writes as a `homelab_check_detail` series.
+section (`_ProblemClasses`), which the wrapper writes as a `homelab_check_detail` series, and
+one `log<TAB><message>` line per message for the wrapper to write to the unit's journal.
 """
 
 import json
 import os
-import subprocess
 import sys
 import time
 from pathlib import Path
@@ -315,26 +315,13 @@ def _fetch_trim_cronjob() -> tuple[bool, dict | None]:
     return isinstance(body, dict), body if isinstance(body, dict) else None
 
 
-def _syslog(message: str) -> None:
-    """Writes one line to syslog via `logger`, never raising and never touching our own stdio.
+def _log(message: str) -> None:
+    """Prints one `log<TAB><message>` line, which the wrapper writes to the unit's journal.
 
-    stdout/stderr are explicitly sent to DEVNULL rather than inherited. The wrapper captures
-    this reader as `OUT=$(... 2>"$ERR")`; if `logger` itself wrote anything to its own stdout or
-    stderr (a missing /dev/log socket, e.g.), inheriting our fds would put that text into the
-    same stream the wrapper reads the verdict from — a contamination path
-    (`logger: socket /dev/log: ...` turning an `up` into a false DOWN). check=False
-    only silences logger's own nonzero exit; a missing `logger` binary raises OSError, caught
-    here too, since neither failure may take this reader down over its own logging call.
+    Not stderr: the wrapper reads the reader's stderr as a failure signal. Newlines are
+    flattened, because the wrapper reads stdout line by line and drops an untagged line.
     """
-    try:
-        subprocess.run(
-            ["logger", "-t", "longhorn-backup-health", message],
-            check=False,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-    except OSError:
-        pass
+    print("log\t" + message.replace("\n", " | "), flush=True)
 
 
 class _ProblemClasses:
@@ -430,7 +417,7 @@ def main(now: float | None = None) -> int:
     run_hhmm = cluster_state.run_times(job_crons or {})
     for job, hhmm in run_hhmm.items():
         if hhmm is None and job_crons:
-            _syslog(
+            _log(
                 f"RecurringJob {job} has cron {job_crons.get(job)!r}, which has no minute "
                 "and hour; disabling that tier's first-run grace"
             )
@@ -635,7 +622,7 @@ def main(now: float | None = None) -> int:
         push_msg = msg
 
     # Log the FULL verdict before printing the ranked one, so a DOWN leaves a journalctl trail.
-    _syslog(f"status={status} {msg}")
+    _log(f"status={status} {msg}")
 
     for name in classes.names:
         print(f"detail\t{name}")
