@@ -32,6 +32,7 @@ MODULES = {
     "autofix.py": K8S_ROLES / "autofix-bridge/files/autofix.py",
     "lidarr_stalls.py": K8S_ROLES / "autofix-bridge/files/lidarr_stalls.py",
     "lidarr_backlog.py": K8S_ROLES / "autofix-bridge/files/lidarr_backlog.py",
+    "lidarr_imports.py": K8S_ROLES / "autofix-bridge/files/lidarr_imports.py",
     "bridge_common.py": K8S_ROLES / "monitor-bridge/files/bridge/common.py",
     "lib_check_exporter.py": SCRIPTS / "lib/check_exporter.py",
 }
