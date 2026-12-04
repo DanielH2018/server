@@ -75,7 +75,7 @@ done
 
 # shellcheck source=/dev/null
 source /usr/lib/homelab/homelab-check-lib.sh || {
-  logger -t registry-gc "homelab-check-lib.sh missing — install homelab-daniel-box on this host"
+  echo "homelab-check-lib.sh missing — install homelab-daniel-box on this host" >&2
   exit 1
 }
 
@@ -146,7 +146,7 @@ finish() {
   chmod 0644 "$STATE_FILE"
 
   write_check_textfile registry-gc "$([[ "$STATUS" == up ]] && echo 1 || echo 0)" "$(date +%s)" \
-    "$DEADLINE_S" || logger -t registry-gc "textfile write failed (status=${STATUS})"
+    "$DEADLINE_S" || echo "textfile write failed (status=${STATUS})" >&2
 
   # Prometheus runs on the cluster this mutates, so an outage silences the textfile and its rules.
   # Names mirror longhorn-backup-health.sh.j2: test_healthchecks_pings.py selects by HC_PING_KEY.
@@ -159,7 +159,7 @@ finish() {
     [[ "$STATUS" == "up" ]] || HC_URL="${HC_URL}/fail"
     # No `-S`, stderr discarded — see longhorn-backup-health.sh.j2.
     curl -fs --max-time 10 --retry 3 --data-raw "$MSG" "$HC_URL" >/dev/null 2>&1 \
-      || logger -t registry-gc "healthchecks ping failed (status=${STATUS})"
+      || echo "healthchecks ping failed (status=${STATUS})" >&2
   fi
 }
 
@@ -219,7 +219,7 @@ journal_mirror_prune() {
   lines=$($KUBECTL logs "job/${MIRROR_JOB}" -c prune 2>/dev/null \
             | grep -E '^(pruned|keeping|could not) ')
   [[ -n "$lines" ]] || return 0
-  logger -t registry-gc <<<"$lines"
+  printf '%s\n' "$lines" >&2
   printf '%s\n' "$lines"
 }
 
@@ -295,8 +295,8 @@ journal_mirror_failure() {
                2>/dev/null)
   logs=$($KUBECTL logs "job/${MIRROR_JOB}" -c gc --tail=20 2>/dev/null)
   [[ -n "$states" ]] || states="no terminated container found"
-  logger -t registry-gc <<<"${MIRROR_JOB} failed: ${states//$'\n'/; }"
-  [[ -z "$logs" ]] || logger -t registry-gc <<<"${MIRROR_JOB} gc: ${logs//$'\n'/$'\n'${MIRROR_JOB} gc: }"
+  printf '%s\n' "${MIRROR_JOB} failed: ${states//$'\n'/; }" >&2
+  [[ -z "$logs" ]] || printf '%s\n' "${MIRROR_JOB} gc: ${logs//$'\n'/$'\n'${MIRROR_JOB} gc: }" >&2
   printf '%s\n' "$states"
 }
 
@@ -325,7 +325,7 @@ report_mirror_job() {
 # The stamp goes down before the scale-down, so the next run repairs a run killed after it.
 collect_mirror_store() {
   write_mirror_keep_set || return 1
-  [[ -n "$MIRROR_NOTE" ]] && logger -t registry-gc "$MIRROR_NOTE"
+  [[ -n "$MIRROR_NOTE" ]] && echo "$MIRROR_NOTE" >&2
   if ! mkdir -p "$STATE_DIR" || ! : > "$MIRROR_STAMP"; then
     MIRROR_MSG="could not write ${MIRROR_STAMP} — aborted before scaling down"
     return 1
@@ -392,7 +392,7 @@ warm_mirror() {
     fi
     if ! blobs=$(mirror_blob_digests "$repo" "$id"); then
       failed=$((failed + 1))
-      logger -t registry-gc "could not read the manifest of ${repo} ${id} through ${MIRROR_DEPLOY}"
+      echo "could not read the manifest of ${repo} ${id} through ${MIRROR_DEPLOY}" >&2
       continue
     fi
     for blob in $blobs; do
@@ -409,7 +409,7 @@ warm_mirror() {
         bytes=$((bytes + got))
       else
         failed=$((failed + 1))
-        logger -t registry-gc "could not warm ${repo}@${blob} through ${MIRROR_DEPLOY}"
+        echo "could not warm ${repo}@${blob} through ${MIRROR_DEPLOY}" >&2
       fi
     done
   done <<<"$WARM_REFS"
@@ -423,7 +423,7 @@ warm_mirror() {
 # A run that died between scale-down and restore left the stamp; its Job may still be pruning.
 restore_stranded_mirror() {
   [[ -e "$MIRROR_STAMP" ]] || return 0
-  logger -t registry-gc "a previous run left deploy/${MIRROR_DEPLOY} scaled down — restoring it first"
+  echo "a previous run left deploy/${MIRROR_DEPLOY} scaled down — restoring it first" >&2
   MIRROR_STARTED=1
   MIRROR_DOWN=1
   restore_mirror_store

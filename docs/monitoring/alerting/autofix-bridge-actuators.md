@@ -37,6 +37,34 @@ after all three of its premises were checked at the pinned Sonarr `4.0.19.2979` 
 **A future *arr bump re-opens the question.** Re-run #1951's verify-by against the new tag
 before trusting the bare-`error` branch.
 
+## The Lidarr actuator: dead music torrents
+
+Lidarr never fails a stalled download. A torrent whose swarm has no peers stays in its queue
+forever, and Lidarr searches for no other release. The sidecar's third actuator,
+`files/lidarr_stalls.py`, removes such a torrent each cycle through Lidarr's
+`/api/v1/queue/bulk` with `removeFromClient`, `blocklist` and `skipRedownload=false`, so Lidarr
+blocklists the release and searches again.
+
+- **What counts as dead.** qbittorrent reports the torrent `stalledDL` or `metaDL` in its
+  `lidarr` category. It has run for 2 hours and received no data for 1 hour
+  (`k8s/roles/autofix-bridge/files/lidarr_stalls.py:is_dead`).
+- **Why it reads qbittorrent.** Lidarr's `added` is the grab time, and a torrent can wait hours
+  in qbittorrent's queue before it starts. Only qbittorrent's `time_active` counts running time,
+  so a magnet that has just started is never removed in its first minutes.
+- **The DHT valve.** A cycle that reads fewer than 10 DHT nodes names nothing dead, because a
+  dropped VPN tunnel stalls every torrent at once. Every Lidarr streak restarts, and the
+  cycle's verdict stays up.
+- **Its own streaks, and a drain instead of a hold.** The actuator keeps its streaks apart
+  from Sonarr's and Radarr's, so their hold never stops it. A torrent must stay dead for
+  `GRACE_CYCLES`. Past `MAX_ACTIONS_PER_CYCLE` grace-met torrents, the cycle removes the
+  longest idle and leaves the rest to the next cycle. A dead torrent never clears itself, so a
+  hold would never release.
+- **Its own failure.** An unreachable Lidarr or qbittorrent fails the cycle's verdict, and
+  the message still carries the Sonarr and Radarr verdict beside the error. An unreachable
+  Sonarr or Radarr does not stop the Lidarr actuator.
+- **Turning it off.** An empty `LIDARR_API_KEY` or `QBT_API_KEY` turns the actuator off and
+  leaves Sonarr and Radarr running. `DRY_RUN` covers it as it covers the other two.
+
 ## The host plane, and the prune that has no successor
 
 The two fake-remux timers run on daniel-box from `hosts/components/fake-remux`, whose `CLAUDE.md` owns their schedule, lock and contract. The disk-autoprune cron retired on 2026-08-14 with no successor: nothing prunes disk on the cluster nodes, so monitor-bridge's Root Disk pager is alerting without remediation, deliberately.

@@ -18,9 +18,10 @@ and contract unchanged.
 - **Stdlib only**, no web UI, no Authelia
 - **Host:** daniel-box — pinned by `nodeSelector`, so a daniel-server drain or cold boot
   cannot take the remediation loop down with it
-- **Reaches:** `sonarr:8989` and `radarr:7878` (queue read, blocklist and search writes) and
-  the *arr Discord webhook
-- **Depends on:** sonarr and radarr, at runtime
+- **Reaches:** `sonarr:8989`, `radarr:7878` and `lidarr:8686` (queue read, blocklist and
+  search writes), `qbittorrent:8080` (torrent and DHT reads for the Lidarr actuator) and the
+  *arr Discord webhook
+- **Depends on:** sonarr, radarr, lidarr and qbittorrent, at runtime
 - **Flux applies it.** Its `containers_list` entry
   is in `k8s/services.yml`, so nothing applies it by hand, and a
   merged change reaches the cluster when `promote` publishes and verifies the next bundle. The
@@ -28,7 +29,7 @@ and contract unchanged.
   replica, so a roll stops the loop until the new pod starts. It has no readinessProbe, so the
   Kustomization's `wait` reads the pod Ready as soon as its container starts.
 - **The env Secret substitutes from `homelab-cluster-vars`.** The Discord webhook and
-  the two *arr API keys are `${<key>}` placeholders in the published
+  the Sonarr, Radarr, Lidarr and qBittorrent API keys are `${<key>}` placeholders in the published
   render. Flux substitutes the values from the `homelab-cluster-vars` Secret, which it
   decrypts from `secrets/cluster-vars.sops.env`. The Kustomization depends on
   `cluster-vars`, so a rotated value is live before autofix-bridge reconciles, and the restart
@@ -36,12 +37,23 @@ and contract unchanged.
 - **Its rollout.** The Kustomization's `wait` holds the rollout. The restart checksum the
   renderer stamps on the Deployment rolls the pod.
 
+## What belongs here
+
+Remediation of an app's runtime state lives here: a queue record, a download, a release to
+blocklist. Reconciliation of a role's own config stays with that role, as `prowlarr-app-keys`,
+`qbittorrent-prefs-check`, `karakeep-archive-pruner`, `crowdsec-home-ips` and
+`dri-admission-reaper` do. A new remediation is an actuator in one of the two planes below,
+never a CronJob of its own.
+
 ## Autonomous-role contract (it changes state with no human in the loop)
 
 This is a **change-producing autonomous role**, so its authority is written down and a change
 here must satisfy this summary.
 
-- **Scope / exclusions:** *arr queue remediation and fake-remux replacement, and nothing else.
+- **Scope / exclusions:** *arr queue remediation, Lidarr's dead torrents and fake-remux
+  replacement, and nothing else. **Never** a Lidarr torrent that has run under 2 hours or
+  received data in the last hour, and never one outside qBittorrent's `lidarr` category
+  (`k8s/roles/autofix-bridge/files/lidarr_stalls.py:is_dead`).
   **Never** a delete before the replacement is ffprobe-verified genuine
   (`hosts/components/fake-remux/tests/test_fake_remux_replace_logic.py::test_advance_fake_replacement_blocklists_and_retries_original_untouched`),
   **never** a legit
@@ -58,13 +70,20 @@ here must satisfy this summary.
   `hosts/daniel-box/vars.yml:autofix_fake_remux_replace_mode`). Returning either
   plane to report-only is one env flip, merged (the sidecar's reaches the pod through
   `promote`) or deployed (fake-remux's through daniel-box's package) — preserve that.
-- **Authoritative sources:** the *arr `/api/v3/queue` (`k8s/roles/autofix-bridge/files/autofix.py:run_once`)
-  and ffprobe truth, never a cached guess.
+- **Authoritative sources:** the *arr `/api/v3/queue` (`k8s/roles/autofix-bridge/files/autofix.py:run_arr_queues`),
+  Lidarr's `/api/v1/queue` with qBittorrent's `torrents/info` and `transfer/info`
+  (`k8s/roles/autofix-bridge/files/lidarr_stalls.py:scan`), and ffprobe truth, never a
+  cached guess.
 - **Abort valves:** `GRACE_CYCLES`, plus `MAX_ACTIONS_PER_CYCLE` / `MAX_PER_SCAN` — a mass
   match reads as a systemic cause, so it acts on **none** and alerts. The sidecar alerts once
   per change of the held set, not every cycle
   (`k8s/roles/autofix-bridge/tests/test_autofix.py::test_run_once_held_branch_makes_zero_mutating_calls`,
   `hosts/components/fake-remux/tests/test_fake_remux_logic.py::test_seed_ledger_adds_new_and_blasts_over_cap`).
+  The Lidarr actuator keeps its own streaks and drains instead: past the cap it removes the
+  longest idle and leaves the rest to the next cycle
+  (`k8s/roles/autofix-bridge/files/autofix.py:DECIDED: Lidarr drains up to the cap`). Its
+  systemic-cause valve is the DHT count: under 10 nodes it removes nothing
+  (`k8s/roles/autofix-bridge/tests/test_lidarr_stalls.py::test_too_few_dht_nodes_removes_nothing_and_restarts_the_streaks`).
 - **Required evidence:** every cycle records a verdict a monitor reads. The sidecar exports
   it to Prometheus (`k8s/roles/autofix-bridge/files/autofix.py:report_cycle`), and each
   fake-remux cron writes a `{ts,ok,msg}` state file that `fake-remux-health` reads
@@ -76,7 +95,9 @@ here must satisfy this summary.
 ## Two actuator planes (the load-bearing design point — don't merge them)
 
 1. **Containerized HTTP-API plane** — the zero-privilege sidecar (`files/autofix.py`), which
-   polls the *arr queues and auto-blocklists stuck or poisoned items. **LIVE
+   polls the *arr queues and auto-blocklists stuck or poisoned items. Its third actuator,
+   `files/lidarr_stalls.py`, removes Lidarr's dead torrents; an empty `LIDARR_API_KEY` turns
+   that one off alone. **LIVE
    (`DRY_RUN=false`)** since 2026-07-06, bounded by `GRACE_CYCLES=3`,
    `MAX_ACTIONS_PER_CYCLE=5` and `DANGEROUS_MSG_PATTERNS`. A fourth valve,
    `CLIENT_ERROR_PATTERNS`, was retired 2026-09-18 (#1951) as inert at the pinned *arr
@@ -119,12 +140,13 @@ here must satisfy this summary.
 
 ## Editing & testing
 
-- Sidecar: `files/autofix.py`, mounted from a ConfigMap along with monitor-bridge's
-  `bridge/common.py` and `scripts/lib/check_exporter.py`, the check exporter, at
-  `lib/check_exporter.py` (`defaults/main.yml`'s `autofix_bridge_modules` names all three).
+- Sidecar: `files/autofix.py` and the Lidarr actuator's `files/lidarr_stalls.py`, mounted from
+  a ConfigMap along with monitor-bridge's `bridge/common.py` and
+  `scripts/lib/check_exporter.py`, the check exporter, at `lib/check_exporter.py`
+  (`defaults/main.yml`'s `autofix_bridge_modules` names all four).
   **Never fork a second copy of either shared module here**; edit it where it lives.
   `templates/script-configmap.yaml.j2` embeds every module into the rendered ConfigMap
-  `autofix-bridge-script`, so an edit to any of the three changes this role's render, and an
+  `autofix-bridge-script`, so an edit to any of the four changes this role's render, and an
   edit to `check_exporter.py` rolls the crowdsec and monitor-bridge pods too. The renderer's restart annotation (`RESTART_ANNOTATION` in
   `scripts/renderer/renderer_lib/restart.py`) hashes the ConfigMap into the pod template. `scripts/renderer/tests/manifests/test_renderer_autofix_bridge_script.py` holds both the
   embed and the checksum.

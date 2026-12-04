@@ -16,7 +16,7 @@ LoadCredential=anthropic_api_key:/run/credstore/anthropic_api_key
 # The cron's PATH and HOME: node (through fnm), uv, git and gh resolve without a login shell.
 Environment=PATH=/usr/local/bin:/usr/bin:/bin
 Environment=HOME=/home/{{ sys_user }}
-# The journal replaces the cron's mail. The script logs through `logger -t eval-run` as well.
+# The journal replaces the cron's mail. The script's own lines go to stderr, under this tag.
 SyslogIdentifier=eval-run
 # A multi-agent sweep runs for minutes to an hour. The cron had no limit; the unit bounds it.
 TimeoutStartSec=6h

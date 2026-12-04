@@ -29,7 +29,7 @@ done
 
 # shellcheck source=/dev/null
 source {{ integrity_scans_host_lib_dir }}/homelab-check-lib.sh || {
-  logger -t rkhunter-check "homelab-check-lib.sh missing — install the host package"
+  echo "homelab-check-lib.sh missing — install the host package" >&2
   exit 1
 }
 
@@ -49,7 +49,7 @@ OUTPUT=$(/usr/bin/nice -n19 /usr/bin/ionice -c3 /usr/bin/rkhunter --check --noco
 RC=$?
 RUN_TIME="$(((SECONDS - START) / 60))m"
 
-[[ -n "$OUTPUT" ]] && printf '%s\n' "$OUTPUT" | logger -t rkhunter
+[[ -n "$OUTPUT" ]] && printf '%s\n' "$OUTPUT" >&2
 
 SUMMARY=""
 if [[ -r "$RKHUNTER_LOG" ]] && (($(stat -c %Y "$RKHUNTER_LOG") >= START_EPOCH)); then
@@ -77,7 +77,7 @@ if [[ -z "$SUMMARY" ]]; then
   # The first line that names an error, else the first line of output at all.
   DETAIL=$(printf '%s\n' "$OUTPUT" | awk 'tolower($0) ~ /error|invalid/ { sub(/^[[:space:]]+/, ""); print; exit }')
   [[ -n "$DETAIL" ]] || DETAIL=$(printf '%s\n' "$OUTPUT" | awk 'NF { sub(/^[[:space:]]+/, ""); print; exit }')
-  MSG="rkhunter exited ${RC} and this run wrote no summary to ${RKHUNTER_LOG}, so the scan did not complete: ${DETAIL:-no output} (run ${RUN_TIME}); journalctl -t rkhunter"
+  MSG="rkhunter exited ${RC} and this run wrote no summary to ${RKHUNTER_LOG}, so the scan did not complete: ${DETAIL:-no output} (run ${RUN_TIME}); journalctl -t rkhunter-check"
 else
   ROOTKITS=$(summary_count "Possible rootkits")
   SUSPECT=$(summary_count "Suspect files")
@@ -106,10 +106,10 @@ fi
 
 # Unconditional, so a DOWN leaves a record in syslog and Loki. NOTICE, not INFO:
 # journald caps MaxLevelStore=notice, dropping info lines.
-logger -p daemon.notice -t rkhunter-check "status=${STATUS} ${MSG}"
+echo "status=${STATUS} ${MSG}" >&2
 
 # A DOWN is the verdict, not this unit's failure: exiting 1 would also page SystemdUnitsFailed.
 write_check_textfile rkhunter-check "$([[ "$STATUS" == up ]] && echo 1 || echo 0)" "$(date +%s)" "$DEADLINE_S" || {
-  logger -t rkhunter-check "textfile write failed (status=${STATUS})"
+  echo "textfile write failed (status=${STATUS})" >&2
   exit 1
 }

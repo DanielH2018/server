@@ -32,7 +32,7 @@ done
 
 # shellcheck source=/dev/null
 source /usr/lib/homelab/homelab-check-lib.sh || {
-  logger -t etcd-snapshot-offbox "homelab-check-lib.sh missing — the check-lib component ships it"
+  echo "homelab-check-lib.sh missing — the check-lib component ships it" >&2
   exit 1
 }
 
@@ -56,22 +56,22 @@ push_healthchecks() {
     [[ "$status" == "up" ]] || url="${url}/fail"
     # No `-S`, stderr discarded — see longhorn-backup-health.sh.j2.
     curl -fs --max-time 10 --retry 3 "$url" >/dev/null 2>&1 \
-      || logger -t etcd-snapshot-offbox "healthchecks ping failed (status=${status})"
+      || echo "healthchecks ping failed (status=${status})" >&2
   fi
 }
 
 # Every exit path reports through here, and the log line is UNCONDITIONAL — see
-# longhorn-backup-health.sh.j2 for the full rationale. Short version: the `|| logger` inside the ping helper only fires when the curl itself
+# longhorn-backup-health.sh.j2 for the full rationale. Short version: the `||` log line inside the ping helper only fires when the curl itself
 # fails, so a successfully-pinged status leaves no durable local record. That makes journald
 # silence ambiguous — a run that succeeded quietly and a cron that never fired look identical —
 # and that line is the check's only history in Loki.
 report() {
   local status="$1" msg="$2" success=0
-  logger -t etcd-snapshot-offbox "status=${status} ${msg}"
+  echo "status=${status} ${msg}" >&2
   # Every exit path reports here; the textfile is written before the ping, which must not delay it.
   [[ "$status" == "up" ]] && success=1
   write_check_textfile etcd-snapshot-offbox "$success" "$(date +%s)" "$DEADLINE_S" \
-    || logger -t etcd-snapshot-offbox "textfile write to ${TEXTFILE_DIR} failed (status=${status})"
+    || echo "textfile write to ${TEXTFILE_DIR} failed (status=${status})" >&2
   push_healthchecks "$status"
 }
 

@@ -1,7 +1,7 @@
 """A scratch Pi for the compose-run and compose-adopt tests: a stub `docker` that logs its argv.
 
-`Pi` lays out the files the scripts read under a scratch `HOMELAB_ROOT`, puts stubs for `docker`,
-`dpkg-query` and `logger` first on PATH, and runs a script against them. The stub `docker` answers
+`Pi` lays out the files the scripts read under a scratch `HOMELAB_ROOT`, puts stubs for `docker`
+and `dpkg-query` first on PATH, and runs a script against them. The stub `docker` answers
 from files in its state directory, so a test sets up a case by writing one file.
 
 The `*_problems` functions are the checks each test applies. A test applies each to the real
@@ -40,7 +40,6 @@ case "$*" in
 esac
 """
 DPKG_QUERY = '#!/bin/sh\nprintf "%s" "$(cat "$STUB/version")"\n'
-LOGGER = '#!/bin/sh\nprintf "%s\\n" "$*" >> "$STUB/logger.log"\n'
 
 
 class Pi:
@@ -53,7 +52,7 @@ class Pi:
         self.textfiles = tmp_path / "textfile"
         for directory in (self.stub, self.bin, self.textfiles):
             directory.mkdir()
-        fake_bin(self.bin, docker=DOCKER, **{"dpkg-query": DPKG_QUERY}, logger=LOGGER)
+        fake_bin(self.bin, docker=DOCKER, **{"dpkg-query": DPKG_QUERY})
         self.compose = self.root / "usr/lib/homelab/compose"
         self.compose.mkdir(parents=True)
         (self.compose / "compose.yaml").write_text("name: homelab\ninclude: []\n")
@@ -123,11 +122,6 @@ class Pi:
     @property
     def log(self) -> list[str]:
         return (self.stub / "argv.log").read_text().splitlines()
-
-    @property
-    def logger(self) -> list[str]:
-        path = self.stub / "logger.log"
-        return path.read_text().splitlines() if path.exists() else []
 
     @property
     def prom_path(self) -> Path:

@@ -4,41 +4,41 @@
 #
 # Consumers source it with `|| exit 1`, so a host that misses it fails its check loudly instead of
 # reporting green. docs/archive/monitoring/m6-retire-kuma.md (*B0, B5, B7 and B8*) gives the plan.
+#
+# A check logs to stderr, never through `logger`: journald often cannot tie a short-lived `logger`
+# process to its unit, so `journalctl -u` loses the line. The unit's stream keeps stderr under its
+# SyslogIdentifier, and its SyslogLevel=notice keeps it past journald's MaxLevelStore=notice.
 
 # Fails OPEN: an unreadable /proc/uptime returns non-zero, so the caller runs its check.
 boot_grace_active() {
-  local grace="$1" tag="$2" up
+  local grace="$1" up
   up=$(cut -d. -f1 </proc/uptime 2>/dev/null) || return 1
   [ -n "$up" ] || return 1
   [ "$up" -lt "$grace" ] || return 1
-  logger -t "$tag" "boot grace: uptime ${up}s < ${grace}s — skipped, dead-man grace covers it"
+  echo "boot grace: uptime ${up}s < ${grace}s — skipped, dead-man grace covers it" >&2
   return 0
 }
 
 # No URL at all returns true, because a gate that cannot probe must report a fault, not suppress
 # one.
 wan_reachable() {
-  local tag="$1"
-  shift
   [ "$#" -gt 0 ] || return 0
   local url
   for url in "$@"; do
     curl -fs --max-time 5 -o /dev/null "$url" 2>/dev/null && return 0
   done
-  logger -t "$tag" "WAN probe: no endpoint answered ($*)"
+  echo "WAN probe: no endpoint answered ($*)" >&2
   return 1
 }
 
 # REACHOUT_STATUS is `down` when the WAN answers (the source refused: a real fault), `up` when no
 # endpoint answers (the WAN check owns that page); REACHOUT_NOTE is empty on `down`.
 reachout_verdict() {
-  local tag="$1"
-  shift
   # shellcheck disable=SC2034  # read by the sourcing script, not by this file
   REACHOUT_STATUS=down
   # shellcheck disable=SC2034  # read by the sourcing script, not by this file
   REACHOUT_NOTE=""
-  if ! wan_reachable "$tag" "$@"; then
+  if ! wan_reachable "$@"; then
     # shellcheck disable=SC2034  # read by the sourcing script, not by this file
     REACHOUT_STATUS=up
     # shellcheck disable=SC2034  # read by the sourcing script, not by this file

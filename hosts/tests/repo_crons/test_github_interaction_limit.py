@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run github-interaction-limit.sh for real against a stubbed GitHub and a recording journal.
+"""Run github-interaction-limit.sh for real against a stubbed GitHub, reading its stderr.
 
 Same harness shape as test_github_ruleset_drift.py, for the same reason: what breaks in a
 re-arm cron is its BRANCHING — whether a PUT that never happened can read as "armed". Every case
@@ -93,21 +93,11 @@ def _run(
         ),
     )
 
-    journal = tmp_path / "journal.out"
-    fake_bin(
-        binstub,
-        logger=(
-            "#!/usr/bin/env bash\n"
-            "shift 2  # -t <tag>\n"
-            'printf \'%s\\n\' "$*" >> "$LOGGER_OUT"\n'
-        ),
-    )
     textfile_dir = tmp_path / "textfile"
     textfile_dir.mkdir(exist_ok=True)
     env = {
         **os.environ,
         "PATH": path_with(binstub),
-        "LOGGER_OUT": str(journal),
         "TEXTFILE_DIR": str(textfile_dir),
     }
     proc = subprocess.run(
@@ -116,7 +106,7 @@ def _run(
     argv = argv_out.read_text().splitlines() if argv_out.exists() else []
     verdicts = (
         re.fullmatch(r"status=(up|down) (.*)", line)
-        for line in (journal.read_text().splitlines() if journal.exists() else [])
+        for line in proc.stderr.splitlines()
     )
     last = [m for m in verdicts if m][-1:]
     assert last, f"the script logged no status=<up|down> verdict; stderr: {proc.stderr}"

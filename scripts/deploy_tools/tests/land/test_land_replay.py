@@ -14,7 +14,7 @@ from deploy_tools import land_replay
 from deploy_tools.land_lib.core import queue_machine
 from deploy_tools.land_lib.core.queue_state import Kind
 from deploy_tools.land_lib.ledger import Ledger, annotation_line
-from deploy_tools.land_lib.sim import records, simulator
+from deploy_tools.land_lib.sim import figures, records, simulator
 from deploy_tools.land_lib.transitions import transition_line
 from lib.exit_codes import FAILED, OK, TEMP_FAIL
 
@@ -54,6 +54,7 @@ def _held(
         ("holding", taken),
         ("merging", released - 5),
         ("merged", released),
+        ("resolving", released),
         ("verdict", released + 60),
         kind=kind,
     )
@@ -71,6 +72,7 @@ def _draft(
         ("testing", taken + 5),
         ("merging", released - 10),
         ("merged", released),
+        ("resolving", released),
         ("verdict", released + 60),
         kind=kind,
     )
@@ -152,6 +154,45 @@ def test_under_the_job_cap_the_next_grant_waits_for_the_holders_run_to_shed_its_
     assert _held_from(TWO_DRAFTS, CAPPED)[1] == ("10002", 230, 530)
 
 
+# 10000 holds the turn until 100. 10001 then holds it for its draft, merges at 300, and
+# merges the members 10002 and 10003 until it leaves Merged at 420: 60 s for each member.
+STACKED = [
+    *_held("10000", 0, 0, 100),
+    *_landing(
+        "10001",
+        ("armed", 9),
+        ("queued", 10),
+        ("holding", 100),
+        ("testing", 105),
+        ("merging", 290),
+        ("merged", 300),
+        ("resolving", 420),
+        ("verdict", 480),
+    ),
+    *_landing("10002", ("armed", 19), ("queued", 20), ("merged", 360)),
+    *_landing("10003", ("armed", 24), ("queued", 25), ("merged", 420)),
+]
+
+
+def test_a_holders_hold_ends_at_its_merge_and_its_members_merging_is_kept_apart():
+    holder = records.landings(STACKED, -10, 10_000)[1]
+    assert [(a.held, a.merging_members, a.merged) for a in holder.asks] == [
+        (200, 120, True)
+    ]
+
+
+def test_a_replayed_holder_keeps_the_turn_for_each_member_its_batch_stacks():
+    landings = records.landings(STACKED, -10, 10_000)
+    stacked = simulator.replay(landings, TICKETS).takes[1]
+    assert (stacked.pr, stacked.released, stacked.stacked) == (
+        "10001",
+        420,
+        ("10002", "10003"),
+    )
+    pair = simulator.replay(landings, replace(TICKETS, max_stacked=2)).takes[1]
+    assert (pair.pr, pair.released, pair.stacked) == ("10001", 360, ("10002",))
+
+
 def test_a_wait_under_the_next_grant_reads_as_one_ask_of_a_draft():
     lines = _landing(
         "10002",
@@ -161,6 +202,7 @@ def test_a_wait_under_the_next_grant_reads_as_one_ask_of_a_draft():
         ("holding", 320),
         ("merging", 610),
         ("merged", 620),
+        ("resolving", 620),
         ("verdict", 680),
     )
     (landing,) = records.landings(lines, -10, 10_000)
@@ -178,6 +220,7 @@ def test_a_wait_that_drops_its_run_under_the_next_grant_reads_as_one_ask():
         ("holding", 320),
         ("merging", 610),
         ("merged", 620),
+        ("resolving", 620),
         ("verdict", 680),
     )
     (landing,) = records.landings(lines, -10, 10_000)
@@ -189,26 +232,26 @@ def test_a_green_head_is_granted_no_run_before_its_turn():
     assert _held_from(THREE, PIPELINED) == _held_from(THREE, TICKETS)
 
 
-def _check(lines: list[str]) -> simulator.Check:
+def _check(lines: list[str]) -> figures.Check:
     landings = records.landings(lines, -10, 10_000)
-    return simulator.check(landings, simulator.replay(landings, TICKETS))
+    return figures.check(landings, simulator.replay(landings, TICKETS))
 
 
 def test_a_replay_under_the_policy_that_ran_reproduces_the_ledgers_turn_wait():
     held = _check(LEDGERED)
-    assert held == simulator.Check(landings=3, replayed_s=600, ledger_s=600)
+    assert held == figures.Check(landings=3, replayed_s=600, ledger_s=600)
     assert held.reproduces
 
 
 def test_a_ledger_past_the_tolerance_does_not_reproduce():
     lines = [*THREE, _ledger("10002", 330, 600), _ledger("10003", 345, 600)]
     held = _check(lines)
-    assert held == simulator.Check(landings=2, replayed_s=600, ledger_s=1200)
+    assert held == figures.Check(landings=2, replayed_s=600, ledger_s=1200)
     assert not held.reproduces
 
 
 def test_a_landing_with_no_ledger_line_counts_on_neither_side():
-    assert _check(LEDGERED[:-1]) == simulator.Check(2, 300, 300)
+    assert _check(LEDGERED[:-1]) == figures.Check(2, 300, 300)
     assert not _check(THREE).reproduces
 
 
@@ -223,6 +266,7 @@ HANDED_OVER = [
         ("testing", 325),
         ("merging", 590),
         ("merged", 600),
+        ("resolving", 600),
         ("verdict", 660),
     ),
 ]
@@ -234,7 +278,7 @@ GRADED_FRESH = [
         ("holding", 320),
         ("merging", 590),
         ("merged", 600),
-        ("resolving", 601),
+        ("resolving", 600),
         ("handed-off", 602),
     ),
     *_landing("10005", ("resolving", 603), ("master-ci", 640), ("verdict", 660)),
@@ -247,12 +291,12 @@ def test_a_handed_off_landing_counts_the_turn_wait_its_continuation_logged(hande
     landing = records.landings(lines, -10, 10_000)[1]
     (ask,) = landing.asks
     assert (ask.queued, ask.held, ask.merged) == (300, 280, True)
-    assert _check(lines) == simulator.Check(landings=1, replayed_s=300, ledger_s=300)
+    assert _check(lines) == figures.Check(landings=1, replayed_s=300, ledger_s=300)
 
 
 def test_the_figures_of_a_replay_and_of_its_record():
     landings = records.landings(THREE, -10, 10_000)
-    want = simulator.Figures(
+    want = figures.Figures(
         policy=TICKETS.name,
         turn_wait_s=600,
         wait_p50_s=300,
@@ -265,8 +309,8 @@ def test_the_figures_of_a_replay_and_of_its_record():
         peak_jobs=queue_machine.RUN_PEAK_JOBS,
         poll_gap_s=25,
     )
-    assert simulator.figures(simulator.replay(landings, TICKETS)) == want
-    assert simulator.figures(simulator.recorded(landings)) == replace(
+    assert figures.figures(simulator.replay(landings, TICKETS)) == want
+    assert figures.figures(simulator.recorded(landings)) == replace(
         want, policy="recorded"
     )
 
@@ -339,6 +383,7 @@ def test_a_serial_pr_yields_to_a_draft_where_schedule_bars_its_merge():
             ("holding", 400),
             ("merging", 425),
             ("merged", 430),
+            ("resolving", 430),
             ("verdict", 490),
             kind=Kind.SERIAL,
         ),
@@ -369,6 +414,7 @@ def _behind_a_serial_landing(kind: Kind) -> list[str]:
             ("holding", 165),
             ("merging", 175),
             ("merged", 180),
+            ("resolving", 180),
             ("verdict", 240),
             kind=kind,
         ),
@@ -395,6 +441,24 @@ def test_the_serial_lock_lets_a_quiet_pr_merge_while_a_k8s_pr_waits_for_the_verd
     quiet = [taken for pr, taken, _ in takes if pr == "10033"]
     k8s = [taken for pr, taken, _ in takes if pr == "10032"]
     assert max(quiet) < 160 <= min(k8s)
+
+
+@pytest.mark.parametrize("policy", simulator.POLICIES, ids=lambda p: p.name)
+def test_a_serial_pr_merges_only_once_a_landing_past_its_merge_reaches_its_verdict(
+    policy,
+):
+    # The k8s 10041 merges at 100 and reaches its verdict at 160. The serial 10042 takes the
+    # turn at 110, and the green head 10043 asks behind it.
+    lines = [
+        *_held("10041", 0, 0, 100, Kind.K8S),
+        *_held("10042", 110, 110, 120, Kind.SERIAL),
+        *_held("10043", 115, 120, 130),
+    ]
+    day = simulator.replay(records.landings(lines, -10, 10_000), policy)
+    serial = next(t for t in day.takes if t.pr == "10042")
+    behind = next(t for t in day.takes if t.pr == "10043")
+    assert (serial.taken, serial.released) == (110, 160)
+    assert behind.taken >= 160
 
 
 WINDOW = ["--since", "1969-12-31T23:00", "--until", "1970-01-01T01:00"]
