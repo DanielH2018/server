@@ -80,24 +80,10 @@ sentence?**
   contradiction; it does not establish one.
 
 ## What a true finding looks like
-An audit on 2026-10-10 found six stale sentences, and every one had one of three shapes. Expect
-most true findings to look like these:
-
-- **A version restated in prose.** The doc names an image version, and Renovate has since bumped
-  the pin, so the pinned value in the template or defaults file is the contradicting line.
-- **A retired host described as live.** The doc describes a host as a running staging guest, and
-  that host was retired on 2026-09-28. The contradicting line is the inventory or host_vars that
-  no longer carries it, or the retirement itself.
-- **A Docker container pair on a host that no longer runs Docker for it.** The doc describes a
-  Compose service pair on a host, and that host's `containers_list` or the role's k8s templates
-  show the workload runs on k3s instead.
-
-The lint now catches the first two shapes in an instruction file. `retired-host` matches the
-host prefix `scripts/lib/facts/lint.py:host_pattern` derives from the inventory, and it is an
-error, so such a sentence fails CI before it lands. `version-as-fact`
-(`scripts/lib/facts/lint.py:_version_facts`) is a warning, and tier 1 brings it to you. The
-third shape has no rule. The Pi's Compose services are the `hosts/daniel-pi/vars.yml:compose_services`
-list, and any other host's workloads are k3s roles.
+The lint catches restated versions and retired hosts; what reaches you is mostly prose the lint
+cannot read, such as a dead path, a renamed key, or a Docker-era mechanism described as live.
+The Pi's Compose services are the `hosts/daniel-pi/vars.yml:compose_services` list, and any
+other host's workloads are k3s roles.
 
 ## Output
 Group findings **High / Medium / Low** by what breaks if a reader trusts the stale sentence. High
