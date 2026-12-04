@@ -1,9 +1,9 @@
 """Every landing's verdict, one JSON line per landing, in a file that outlives the session.
 
 WHY IT EXISTS (issue #6325). A landing prints its `VERDICT:` line to stdout, and the only
-places that line persisted were the caller's: a `--detach` log under `$CLAUDE_JOB_DIR/tmp`, a
-fan-out worktree's `.fanout/`, or the harness's background-task output file. All three vanish
-with the session or the worktree, and the third is a harness internal. Between 2026-10-12 and
+places that line persisted were the caller's: a `--detach` log under `$CLAUDE_JOB_DIR/tmp`, or
+the harness's background-task output file. Both vanish with the session, and the second is a
+harness internal. Between 2026-10-12 and
 2026-10-24, five orchestrator sessions grepped those task files for `VERDICT` over 60 times.
 `probe.py landing-verdicts [<pr>]` reads this file instead.
 

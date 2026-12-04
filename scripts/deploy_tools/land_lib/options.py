@@ -140,7 +140,7 @@ class Options:
     # `--detach` forks the landing into a logfile and returns; `cc-wait land <pr>` is the wait.
     detach: bool = False
     # Empty means `$CLAUDE_JOB_DIR/tmp`, or `detach.FALLBACK_LOG_DIR` outside a Claude session. The
-    # fan-out passes `.fanout/`, which `fanout_lib/status.py` greps.
+    # fan-out passes `detach.batch_log_dir`, which `fanout_lib/status.py` greps.
     log_dir: str = ""
     # `--regate <pr>`: re-run a merged pin bump's gates and re-post its status, no landing.
     regate: bool = False

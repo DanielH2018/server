@@ -72,6 +72,7 @@ import json
 from dataclasses import asdict
 from datetime import UTC, datetime
 
+from deploy_tools.land_lib.detach import batch_log_dir
 from dev.fanout_lib.branch_pr import OwnPr, needs_input_report, worktree_own_pr
 from dev.fanout_lib.brief import lands
 from dev.fanout_lib.review.batch_run import BatchRun
@@ -224,7 +225,7 @@ class Pipeline(BatchRun):
             if stopped:
                 return stopped
             if landing.resumes and self.session:
-                log_dir = str(self.worktree / ".fanout")
+                log_dir = str(batch_log_dir(self.worktree))
                 prompt = apply_prompt(self.record.pr, landing, log_dir)
                 return self._claude("apply", self._resume(), prompt).report
             return landing_report(self.record.pr, landing)

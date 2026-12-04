@@ -7,7 +7,7 @@ The issue-fanout skill's required-contents list (its step 3) is the source; keep
 import re
 from collections.abc import Collection, Sequence
 
-
+from deploy_tools.land_lib import detach
 from dev.fanout_lib.branch_pr import OpenPr
 from dev.fanout_lib.target import (
     SERVER,
@@ -201,8 +201,8 @@ issues once it has landed. Print the PR URL as the last line of your final messa
 """
     if host == LANDS:
         # `--log-dir`, not $CLAUDE_JOB_DIR, which may be unset for a headless `claude -p` under
-        # systemd-run; `.fanout/` is where `status.py` greps for the verdict.
-        log_dir = f"{_worktree_path(batch)}/.fanout"
+        # systemd-run. The directory outlives the worktree, and `status.py` greps it for the verdict.
+        log_dir = detach.batch_log_dir(_worktree_path(batch))
         return f"""## Landing
 Land with ONE command (the `land-after-merge` skill); do not hand-poll CI. `land.sh --detach`
 forks the landing into its own logfile and returns, and `cc-wait land` waits on it:

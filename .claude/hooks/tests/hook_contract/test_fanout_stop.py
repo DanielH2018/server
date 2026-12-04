@@ -13,11 +13,13 @@ import io
 import json
 import os
 import sys
+from pathlib import Path
 
 sys.path.insert(
     0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 )
 from _hook_common import parse_payload
+from deploy_tools.land_lib import detach
 from dev.fanout_lib import status
 from dev.fanout_lib.brief import ISSUES_HEADING, render_brief
 from dev.findings_lib.issue_model import Issue, IssueState
@@ -138,14 +140,29 @@ def test_a_landing_batch_is_allowed_once_a_verdict_exists(tmp_path):
     assert not (root / ".fanout" / "stop-blocks").exists()
 
 
-def test_a_verdict_in_the_land_log_finishes_a_batch_that_reported_tersely(tmp_path):
-    root = _fanout_tree(tmp_path, LANDING_BRIEF)
-    (root / ".fanout" / "land1.log").write_text("deploying...\nVERDICT: settled\n")
+def _land_log(root, text):
+    logs = _mod.batch_log_dir(root)
+    logs.mkdir(parents=True, exist_ok=True)
+    (logs / "land1.log").write_text(text)
+
+
+def test_a_verdict_in_the_land_log_finishes_a_batch_that_reported_tersely(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setenv(detach.LOG_ROOT_ENV, str(tmp_path / "landings"))
+    root = _fanout_tree(tmp_path / "fanout-1", LANDING_BRIEF)
+    _land_log(root, "deploying...\nVERDICT: settled\n")
     assert _stop(root, FINISHED) is None
     # The rejecting half: a log with no verdict in it leaves the batch owing one.
-    other = _fanout_tree(tmp_path / "other", LANDING_BRIEF)
-    (other / ".fanout" / "land1.log").write_text("deploying...\n")
+    other = _fanout_tree(tmp_path / "fanout-2", LANDING_BRIEF)
+    _land_log(other, "deploying...\n")
     assert _stop(other, FINISHED) is not None
+
+
+def test_the_hook_reads_the_directory_the_landing_writes_to():
+    """The hook cannot import `detach`, so this holds its copy of `batch_log_dir` equal."""
+    worktree = "/home/ubuntu/server/.claude/worktrees/fanout-4602"
+    assert _mod.batch_log_dir(Path(worktree)) == detach.batch_log_dir(worktree)
 
 
 def test_a_landing_batch_may_still_stop_on_a_blocker_line(tmp_path):

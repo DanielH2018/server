@@ -18,7 +18,7 @@ from lib.exit_codes import (
     FANOUT_PLACE_OK,
     FANOUT_PLACE_UNREAD,
 )
-from deploy_tools.land_lib.detach import result_fields
+from deploy_tools.land_lib.detach import batch_log_dir, result_fields
 from dev.fanout_lib import operator_waits
 from dev.fanout_lib.batch_state import BatchState, tier
 from dev.fanout_lib.branch_pr import PR_URL, BranchPrs, own_pr
@@ -120,7 +120,7 @@ def _one(b: Batch) -> str:
         # A batch can land correctly and not echo the verdict into its final message, so read the
         # landing's own record.
         f"echo; echo '--- verdict'; "
-        f"grep -h '^VERDICT:' {b.worktree}/.fanout/land*.log 2>/dev/null | tail -n 1"
+        f"grep -h '^VERDICT:' {batch_log_dir(b.worktree)}/land*.log 2>/dev/null | tail -n 1"
     )
 
 

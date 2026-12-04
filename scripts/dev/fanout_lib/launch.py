@@ -10,6 +10,7 @@ from enum import Enum
 from pathlib import Path as _Path
 
 
+from deploy_tools.land_lib.detach import batch_log_dir
 from dev.fanout_lib.branch_pr import OpenPr
 from dev.fanout_lib.manifest import Batch
 from dev.fanout_lib.notify import stop_post
@@ -253,15 +254,15 @@ def create_worktree_command(
     # unit name, which lib.fanout_lock.REASON matches. Without it a merged, clean tree is removable
     # while the unit still runs.
     wt = worktree_path(batch, target)
-    adopt = origin is OriginBranch.OPEN_PR
     steps = [
         exists_check_command(batch, target),
+        f"rm -rf {batch_log_dir(wt)}",
         _step(f"git -C {target.checkout} fetch origin", "fetch"),
         ""
-        if adopt
+        if origin is OriginBranch.OPEN_PR
         else remote_branch_command(batch, target, origin is OriginBranch.MERGED),
         exclude_fanout_command(target),
-        worktree_add_command(batch, target, adopt),
+        worktree_add_command(batch, target, origin is OriginBranch.OPEN_PR),
         _step(
             f"git -C {target.checkout} worktree lock "
             f"--reason {unit_name(batch, target)} {wt}",

@@ -3,6 +3,7 @@
 import json
 import subprocess
 
+from deploy_tools.land_lib.detach import batch_log_dir
 from dev.fanout_lib.review.base_check import BaseCheck
 from dev.fanout_lib.brief import render_brief
 from dev.findings_lib.issue_model import Issue, IssueState
@@ -213,7 +214,9 @@ class FakeRunner:
         self.lands.append(command)
         if command[0].endswith("land.sh"):
             if self.land_rc == 0:
-                log = self.worktree / ".fanout" / "land4000-20261010T000000Z.log"
+                logs = batch_log_dir(self.worktree)
+                logs.mkdir(parents=True, exist_ok=True)
+                log = logs / "land4000-20261010T000000Z.log"
                 verdict = self.verdicts.pop(0) if self.verdicts else self.verdict
                 log.write_text(f"  waiting for CI\n{verdict}\n")
             return subprocess.CompletedProcess(

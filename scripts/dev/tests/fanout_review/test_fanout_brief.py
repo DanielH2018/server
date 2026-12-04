@@ -11,6 +11,7 @@ import json
 import re
 
 from _review_fakes import _pipeline
+from deploy_tools.land_lib import detach
 from dev.fanout_lib.branch_pr import OpenPr
 from dev.fanout_lib.brief import (
     CONTINUING_HEADING,
@@ -18,6 +19,7 @@ from dev.fanout_lib.brief import (
     DESIGN_RULES,
     PROPERTY_HEADING,
     PROPERTY_RULE,
+    _worktree_path,
     relevant_health,
     render_brief,
 )
@@ -42,13 +44,14 @@ def test_daniel_box_brief_lands_and_daniel_server_brief_stops_at_the_pr():
     server = render_brief(ISSUES, "daniel-server", "1345-1386", "worktree-orch", [])
     assert "land.sh" in box and "--detach" in box and "&& cc-wait land <n>" in box
     assert "--await-verdict" not in box
-    assert "--log-dir" in box and ".fanout" in box and "$CLAUDE_JOB_DIR" not in box
+    assert "--log-dir" in box and "$CLAUDE_JOB_DIR" not in box
     # `cc-wait land` finds the log only in the directory land.sh wrote it, so both halves need the
     # same --log-dir.
     dirs = re.search(
         r'--log-dir "([^"]+)" && cc-wait land <n> --log-dir "([^"]+)"', box
     )
     assert dirs and dirs.group(1) == dirs.group(2)
+    assert dirs.group(1) == str(detach.batch_log_dir(_worktree_path("1345-1386")))
     assert "land.sh" not in server and "gh pr create" in server
     assert "do not merge" in server.lower()
 

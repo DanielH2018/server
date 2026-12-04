@@ -15,6 +15,17 @@ resolves `--since` and redirects the log, and its docstring explains why the chi
 is the authority rather than a grep for `VERDICT:`. `cc-wait`'s `land` source
 (`scripts/deploy_tools/land_lib/land_probe.py`) does the waiting.
 
+**A detach log is kept at most 10 days.** It sits in `$CLAUDE_JOB_DIR/tmp`, or in
+`/tmp/homelab-landings-<user>` without one. A fan-out batch's logs sit in that directory's
+`fanout-<batch>` subdirectory (`detach.batch_log_dir`), which `place clean` does not remove. No
+repo code prunes them. The distro's `q /tmp 1777 root root 10d` rule in
+`/usr/lib/tmpfiles.d/tmp.conf` removes a file 10 days after its newest access, change or
+modification, and `systemd-tmpfiles-clean.timer` applies it once a day. `/tmp` is a tmpfs on
+both Claude hosts, so a reboot removes the logs sooner. The log holds the `merged after Ns, Ns
+of it waiting for the landing turn` line, so it is the record of a landing's turn wait for that
+long. `scripts/deploy_tools/tests/land_merge/test_land_detach.py` runs the rule over a planted
+batch directory.
+
 **`cc-wait` waits at most 570s, which fits a foreground Bash call.** It then exits 75 with the
 command that resumes the wait. Re-run that command, never `land.sh`: a live landing of the PR
 refuses a second one (*One landing of a PR at a time*). The predecessor, `--await-verdict`, waited up to 1200s, past the 600s foreground limit,

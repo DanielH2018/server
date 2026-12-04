@@ -79,6 +79,8 @@ from lib.detach_fork import (  # noqa: F401 -- the record readers are this modul
 # operator's 0007 umask shut the `claude` user out.
 LOG_DIR_ENV = "CLAUDE_JOB_DIR"
 FALLBACK_LOG_DIR = Path("/tmp/homelab-landings")
+# Replaces the per-user fallback directory; the tests set it, and fanout-stop.py reads it too.
+LOG_ROOT_ENV = "LAND_LOG_ROOT"
 
 _VERDICT_LINE = re.compile(r"^VERDICT:.*$", re.MULTILINE)
 _RESULT_LINE = re.compile(r"^LAND-RESULT: (.*)$", re.MULTILINE)
@@ -114,8 +116,28 @@ def default_log_dir() -> Path:
     job_dir = os.environ.get(LOG_DIR_ENV)
     if job_dir:
         return Path(job_dir) / "tmp"
+    return _user_log_dir()
+
+
+def _user_log_dir() -> Path:
+    root = os.environ.get(LOG_ROOT_ENV)
+    if root:
+        return Path(root)
     user = pwd.getpwuid(os.geteuid()).pw_name
     return FALLBACK_LOG_DIR.with_name(f"{FALLBACK_LOG_DIR.name}-{user}")
+
+
+def batch_log_dir(worktree: str | Path) -> Path:
+    """Where the landings of the fan-out batch in `worktree` write their logs. Creates nothing.
+
+    The directory is `fanout-<batch>` under the per-user landing directory, outside the
+    worktree, so `place clean` leaves the logs behind and the `/tmp` age rule removes them
+    (`docs/claude/sessions/issue-claiming-and-fanout.md`, *A batch's landing log*). The batch
+    has a directory of its own because its readers glob `land*.log` and mean the batch's
+    landings alone. `$CLAUDE_JOB_DIR` is ignored: a reader on the dispatcher's side cannot
+    know a batch session's job directory.
+    """
+    return _user_log_dir() / Path(worktree).name
 
 
 def verdict_in(log: Path) -> str | None:

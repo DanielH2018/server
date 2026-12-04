@@ -25,6 +25,7 @@ from pathlib import Path
 import sys as _sys
 
 
+from deploy_tools.land_lib.detach import batch_log_dir
 from dev.fanout_lib.brief import _snapshot_root, _worktree_path
 from dev.fanout_lib.manifest import Batch
 from dev.fanout_lib.target import HEADLESS_PYTHON, Target, branch_name
@@ -94,7 +95,7 @@ def _tail(path: Path, size: int = 2000) -> str:
 def _last_verdict(fanout: Path) -> str:
     lines = [
         line
-        for log in sorted(fanout.glob("land*.log"))
+        for log in sorted(batch_log_dir(fanout.parent).glob("land*.log"))
         for line in _tail(log, 1 << 20).splitlines()
         if VERDICT.match(line)
     ]

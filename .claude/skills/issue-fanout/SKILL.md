@@ -396,7 +396,8 @@ Its line starts `parked:` and names the re-land. Run `cc-wait landing-clear`, th
 
 **`no-verdict` is a daniel-box batch that opened its PR and never finished landing it.** On
 that host `done` needs a `VERDICT:` line too — in the final text, or in the batch's
-`.fanout/land<n>.log`, which `status` reads over the same ssh call. Without it the PR is open
+`land<n>.log` in the batch's landing log directory (`docs/claude/sessions/issue-claiming-and-fanout.md`,
+*A batch's landing log*), which `status` reads over the same ssh call. Without it the PR is open
 and nothing says it merged or deployed, so the line exits 1 and carries the PR URL to land by
 hand. A `failed` line names systemd's `Result` whenever the unit did not succeed:
 `result=oom-kill` means the kernel killed the batch at its memory limit, and `result=timeout`
