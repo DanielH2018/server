@@ -135,7 +135,7 @@ def _sync_rule_job_names() -> set[str]:
 
 
 def test_the_reconcile_gate_is_a_rerun_safe_mutation_the_sync_rules_count(rendered):
-    # fact: k8s/roles/configarr/CLAUDE.md#At a glance
+    # fact: k8s/roles/configarr/CLAUDE.md#How the role runs: a nightly CronJob, a gate Job per revision, and the alert rules that judge the sync
     job = _gate(rendered, "configarr")
     assert job["metadata"]["name"].startswith(f"configarr{GATE_INFIX}")
     assert job["metadata"]["annotations"] == {
@@ -184,7 +184,7 @@ def test_the_gate_passes_the_job_census(rendered):
 
 
 def test_a_second_sync_reports_no_change(rendered):
-    # fact: k8s/roles/configarr/CLAUDE.md#At a glance
+    # fact: k8s/roles/configarr/CLAUDE.md#How the role runs: a nightly CronJob, a gate Job per revision, and the alert rules that judge the sync
     config = _config(rendered)
     # Non-vacuity: the render carries the four local definitions and both instances.
     assert len(config["customFormatDefinitions"]) == 4

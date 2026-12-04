@@ -26,7 +26,7 @@ See repo-root `CLAUDE.md` for shared conventions.
   WebUI login. qui encrypts that password with the session secret in its `config.toml` on
   `qui-config`, which qui writes on its first start, so a restore of the claim brings both
   back together. qBittorrent locks its WebUI after 5 failed logins
-  (`k8s/roles/qbittorrent/CLAUDE.md`, *The login trap*), so check the password before you
+  (`k8s/roles/qbittorrent/CLAUDE.md`, *Don't debug a login by retrying it*), so check the password before you
   save the instance.
 - **qui reaches qBittorrent only because qbittorrent's fence lists it.** `qui` is in the
   qbittorrent entry's `netpol_from` in `k8s/services.yml`. Without it the pod reads Ready and

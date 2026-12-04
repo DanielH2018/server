@@ -19,7 +19,7 @@ from lib.repo_paths import REPO
 from deploy_tools import forge
 from deploy_tools import forge_state
 from deploy_tools.artifact_retention import LAST_GOOD_TAG, PROD_TAG
-from deploy_tools.chained_timeout import VERIFY_CAP_S
+from deploy_tools import promotion_window
 from deploy_tools.promote_lib import reboot_window
 from deploy_tools.promote_lib.wait import (
     ANCESTOR_WALK_MAX,
@@ -115,8 +115,8 @@ def live_wait_reads(
         published_ancestor=lambda sha: _published_ancestor(f, repo, sha),
         in_flight=lambda: _in_flight(f),
         soak=lambda sha: _soak_status(f, sha),
-        reboot_window=lambda: reboot_window.remaining(
-            reboot_window.read_schedule(REPO), VERIFY_CAP_S, now()
+        reboot_window=lambda: promotion_window.remaining(
+            reboot_window.read_schedule(REPO), promotion_window.VERIFY_CAP_S, now()
         ),
         annotate=lambda line: host.log(ANNOTATION_TAG, line),
         sleep=time.sleep,

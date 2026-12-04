@@ -157,3 +157,11 @@ signal, not a regression, but it is not a fix.
 A defensive `| float(0)` or an `unknown` in an exclusion list converts a dead entity from a
 crash into a permanent wrong answer. When reviewing HA Jinja, treat both idioms as places a
 disappearance can hide.
+
+## Clearing a Repairs issue
+
+HA lists Repairs only over the WebSocket API (`repairs/list_issues`); no REST endpoint lists
+them. `scripts/diagnostics/probe_lib/ha.py` has a stdlib WebSocket client to reuse. A
+`service_not_found` repair survives both the fix and a restart. Clear it with
+`POST /api/repairs/issues/fix` (domain and issue id), then
+`POST /api/repairs/issues/fix/<flow_id>`.

@@ -79,7 +79,7 @@ def test_the_unit_hands_the_daemon_the_games_their_token_loki_and_a_kubeconfig(
 
 
 def test_a_changed_python_file_restarts_the_daemon_is_clean(package, manifest):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Deploy
+    # fact: hosts/components/deploy-ui/CLAUDE.md#A new Python file needs `activate: "try-restart:deploy-ui.service"`, or the daemon keeps the old code
     code = [
         dst
         for dst in package.files

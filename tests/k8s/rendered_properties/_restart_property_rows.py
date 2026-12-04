@@ -79,7 +79,7 @@ RESTART_PROPERTIES = (
             "nothing to read there. `OnFailure` restarts it in place, which would put a "
             "restarting pod outside the workload-service mapping. Keep Never, or add the "
             "Job hop to files/rules/workload-service.yaml first; "
-            "k8s/roles/observability/CLAUDE.md, 'Alert plane', has the reasoning."
+            "k8s/roles/observability/CLAUDE.md, 'A per-workload alert takes its service label', has the reasoning."
         ),
         select=_job_pod_specs,
         offence=_restart_policy_offence,

@@ -46,7 +46,7 @@ def test_a_failed_attempt_is_redrilled_ahead_of_the_rotation(drill) -> None:
 
 def test_a_retry_already_spent_leaves_the_rotation_alone(drill) -> None:
     """The bound: one retry per failed attempt, so a broken volume cannot take every night."""
-    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#What the drill is and what it writes (the autonomous-role contract)
+    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#Three bounds: operator pin, empty-restore waiver, one retry
     drill.seed({f"retries.{FAILED}": _FAILED_AT + 1})
     assert selected(drill, drill()) == OLDEST
 

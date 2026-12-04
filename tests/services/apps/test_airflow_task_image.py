@@ -16,7 +16,7 @@ def _airflow_docs():
 
 
 def test_the_task_pod_template_names_the_schedulers_image_at_ghcr():
-    # fact: k8s/roles/airflow/CLAUDE.md#At a glance
+    # fact: k8s/roles/airflow/CLAUDE.md#How the role is built: four Deployments, DAGs baked into the image, three additive fences
     docs = _airflow_docs()
     scheduler = next(
         d

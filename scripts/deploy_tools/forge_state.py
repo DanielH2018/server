@@ -15,7 +15,7 @@ do not, and every request `promote.py` makes goes through `forge.py`
 connection.
 
 It imports nothing outside the standard library. monitor-bridge's pod ships it at
-`/app/deploy_tools/forge_state.py`, beside no other first-party module
+`/app/deploy_tools/forge_state.py`
 (`k8s/roles/monitor-bridge/defaults/main.yml:monitor_bridge_script_modules`), so the pod imports
 it by the same dotted name a checkout does.
 """

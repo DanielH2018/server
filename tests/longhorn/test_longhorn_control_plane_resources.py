@@ -94,7 +94,7 @@ def test_manager_patch_sets_a_request_and_no_limit():
 def test_manager_patch_holds_the_value_of_the_defaults_key():
     # A kustomize patch is copied verbatim and cannot read a variable, so the key in the role's
     # defaults is only as true as this test makes it.
-    # fact: k8s/roles/longhorn/CLAUDE.md#At a glance
+    # fact: k8s/roles/longhorn/CLAUDE.md#Each patch equals its defaults key; a class with a secret parameter needs two patches removed first
     resources = _container_resources(_manager_patch())
     assert resources["requests"]["memory"] == str(
         LONGHORN_DEFAULT_VALUES["k3s_longhorn_manager_memory_request"]
@@ -142,7 +142,7 @@ def test_global_manager_patch_names_the_global_manager_container():
 
 
 def test_global_manager_patch_requests_the_defaults_value_and_no_limit():
-    # fact: k8s/roles/longhorn/CLAUDE.md#At a glance
+    # fact: k8s/roles/longhorn/CLAUDE.md#Each patch equals its defaults key; a class with a secret parameter needs two patches removed first
     # Upstream ships the Deployment with no `resources`.
     resources = _container_resources(_global_manager_patch())
     _assert_request_only(resources)
@@ -152,7 +152,7 @@ def test_global_manager_patch_requests_the_defaults_value_and_no_limit():
 
 
 def test_global_manager_patch_holds_the_replicas_of_the_defaults_key():
-    # fact: k8s/roles/longhorn/CLAUDE.md#At a glance
+    # fact: k8s/roles/longhorn/CLAUDE.md#Each patch equals its defaults key; a class with a secret parameter needs two patches removed first
     assert (
         _global_manager_patch()["spec"]["replicas"]
         == LONGHORN_DEFAULT_VALUES["k3s_longhorn_global_manager_replicas"]
@@ -185,7 +185,7 @@ def _docs(path) -> list[dict]:
 
 
 def test_the_manager_daemonset_rolls_one_pod_at_a_time():
-    # fact: k8s/roles/longhorn/CLAUDE.md#At a glance
+    # fact: k8s/roles/longhorn/CLAUDE.md#Each patch equals its defaults key; a class with a secret parameter needs two patches removed first
     # The manager pods serve the admission webhook; upstream's `maxUnavailable: 100%` replaces both
     # at once, failing claim dry runs. One pod down at a time keeps the other serving.
     patches = [d for path in sorted(PATCHES.glob("*.y*ml")) for d in _docs(path)]
@@ -222,7 +222,7 @@ def _request(key: str) -> dict:
 
 
 def test_the_csi_setting_requests_the_defaults_values_for_every_csi_component():
-    # fact: k8s/roles/longhorn/CLAUDE.md#At a glance
+    # fact: k8s/roles/longhorn/CLAUDE.md#Each patch equals its defaults key; a class with a secret parameter needs two patches removed first
     # Exact equality: longhorn-manager compares each entry with the live `resources`, so an extra
     # `limits: {}` rolls the object every tick.
     sidecar = _request("k3s_longhorn_csi_sidecar_memory_request")
@@ -239,7 +239,7 @@ def test_the_csi_setting_requests_the_defaults_values_for_every_csi_component():
 
 
 def test_no_vendored_longhorn_workload_runs_besteffort():
-    # fact: k8s/roles/longhorn/CLAUDE.md#At a glance
+    # fact: k8s/roles/longhorn/CLAUDE.md#Each patch equals its defaults key; a class with a secret parameter needs two patches removed first
     assert besteffort_workloads(LONGHORN_ROLE) == []
 
 
@@ -297,7 +297,7 @@ def _workload_container(
 def test_unsized_upstream_containers_get_the_defaults_requests_and_limits(
     patch, kind, name, section, container, key
 ):
-    # fact: k8s/roles/longhorn/CLAUDE.md#At a glance
+    # fact: k8s/roles/longhorn/CLAUDE.md#Each patch equals its defaults key; a class with a secret parameter needs two patches removed first
     # Upstream ships no `resources`, so the patch's block is what Flux applies; a refresh that adds
     # some fails the first assertion.
     assert "resources" not in _workload_container(

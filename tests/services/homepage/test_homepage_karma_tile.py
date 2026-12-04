@@ -39,7 +39,7 @@ def unshared_filters(widget: dict, defaults: list[str]) -> list[str]:
 
 
 def test_each_tile_request_sends_karmas_default_filters():
-    # fact: k8s/roles/homepage/CLAUDE.md#Notable
+    # fact: k8s/roles/homepage/CLAUDE.md#Block headings are renamed in CSS; Karma sends its own filters; Longhorn is configured across two files
     defaults = _karma_default_filters()
     widgets = _karma_tile_widgets()
     assert len(widgets) == 2, widgets

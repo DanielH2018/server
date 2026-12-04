@@ -25,6 +25,7 @@ from deploy_tools import forge
 from deploy_tools import forge_state
 from deploy_tools.artifact_retention import LAST_GOOD_TAG, PROD_TAG
 from deploy_tools.promote_lib import forward_only, reboot_window
+from deploy_tools.promotion_window import Schedule
 from deploy_tools.promote_lib.ci_contexts import CI_CONTEXTS_SOURCE, read_ci_contexts
 from deploy_tools.promote_lib.prune import ReadError
 
@@ -91,7 +92,7 @@ class Reads:
     gate_status: Callable[[str], tuple[str, datetime] | None]
     statuses: Callable[[str], dict[str, str]]
     other_runs: Callable[[], list[WorkflowRun]]
-    reboot: Callable[[], reboot_window.Schedule]
+    reboot: Callable[[], Schedule]
     now: Callable[[], datetime] = lambda: datetime.now(UTC)
     sleep: Callable[[float], None] = time.sleep
     clock: Callable[[], float] = time.monotonic
