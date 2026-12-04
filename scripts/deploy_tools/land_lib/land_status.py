@@ -13,8 +13,7 @@ fail. Off the turn host it refuses, because that host's directory holds no landi
 
 Any user can create a file in the line's sticky directory, so the reader opens a file without
 following a link or blocking, and reads only a regular file of at most `MAX_RECORD_BYTES`.
-It does not read through `line._op`, which creates the directory and opens a file at a
-place's name whatever it is. A file that is not a record is skipped. A record this user
+It does not read through `line._op`, which creates the directory. A file that is not a record is skipped. A record this user
 cannot read is counted in `unavailable`, because the landing would otherwise vanish.
 
 Typical usage example:
