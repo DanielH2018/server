@@ -73,20 +73,34 @@ def test_get_json_raises_on_a_5xx(server):
     caught.value.close()
 
 
-def test_imports_with_only_its_own_directory_on_the_path():
-    """homelab-mcp's image carries obs_api.py flat at /app, with no `scripts/` beside it.
+def _import_flat(directory: Path):
+    """`import obs_api` with `directory` as the only first-party sys.path entry, as in the image.
 
-    A first-party import added here would pass every host-side test, because pytest puts
-    `scripts/` on the path, and crash the pod at import. `-I` drops the cwd, PYTHONPATH and
-    user site, so the module's own directory is the only first-party entry, as in the image.
+    homelab-mcp's image carries obs_api.py flat at /app, with no `scripts/` beside it and only
+    the standard library. `-I` drops the cwd, PYTHONPATH and user site. `-S` skips
+    site-packages, whose editable-install `.pth` would put `scripts/` on the path.
     """
-    probe_lib = Path(obs_api.__file__).resolve().parent
-    out = proc_testing.run(
+    return proc_testing.run(
         [
             sys.executable,
             "-I",
+            "-S",
             "-c",
-            f"import sys; sys.path.insert(0, {str(probe_lib)!r}); import obs_api",
+            f"import sys; sys.path.insert(0, {str(directory)!r}); import obs_api",
         ]
     )
+
+
+def test_imports_with_only_its_own_directory_on_the_path():
+    """A first-party import here passes every host-side test and crashes the pod at start."""
+    out = _import_flat(Path(obs_api.__file__).resolve().parent)
     assert out.returncode == 0, out.stderr
+
+
+def test_a_first_party_import_fails_the_flat_import(tmp_path):
+    """Red-proof: the flat import cannot reach a module under `scripts/`."""
+    source = Path(obs_api.__file__).read_text()
+    (tmp_path / "obs_api.py").write_text("from lib import git\n" + source)
+    out = _import_flat(tmp_path)
+    assert out.returncode != 0
+    assert "No module named 'lib'" in out.stderr, out.stderr
