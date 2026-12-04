@@ -1,6 +1,6 @@
 """janitorr's Flux verify Job: each check fails its broken case, and the Job sees what janitorr does.
 
-The script tests run `verify_janitorr.main` against a config file, a stand-in for the three
+The script tests run the Job's entry point against a config file, a stand-in for the three
 apps, and a media tree under `tmp_path`. The render tests render a copy of the role, so a test
 can edit the copy and leave the tree alone. ADR-0020 records the decision.
 
@@ -17,6 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
+import flux_job_verify
 import verify_janitorr
 from flux_job_connect import open_url
 from lib import yaml_fast
@@ -86,6 +87,13 @@ def _env(tmp_path, apps, media, config=LIVE_CONFIG, expect="false") -> dict:
     }
 
 
+def _main(env: dict) -> int:
+    """Run the Job's entry point as its `__main__` block does."""
+    return flux_job_verify.main(
+        "janitorr-verify", verify_janitorr.__doc__, verify_janitorr.run, [], env
+    )
+
+
 def _probe(media) -> str:
     return str(media / "media" / "leaving-soon" / "tv" / PROBE)
 
@@ -93,7 +101,7 @@ def _probe(media) -> str:
 def test_a_live_pod_that_reaches_the_apps_and_resolves_its_link_passes(
     tmp_path, apps, media, capsys
 ):
-    assert verify_janitorr.main([], _env(tmp_path, apps, media)) == 0
+    assert _main(_env(tmp_path, apps, media)) == 0
     out = capsys.readouterr().out
     assert "dry-run ok: janitorr's config says `dry-run: false`" in out
     assert out.count("reach ok:") == 3
@@ -105,15 +113,15 @@ def test_a_live_config_fails_when_the_role_renders_janitorr_dry(
     tmp_path, apps, media, capsys
 ):
     env = _env(tmp_path, apps, media, expect="true")
-    assert verify_janitorr.main([], env) == 1
+    assert _main(env) == 1
     assert "it would delete real media" in capsys.readouterr().err
     env = _env(tmp_path, apps, media, config=DRY_CONFIG, expect="true")
-    assert verify_janitorr.main([], env) == 0
+    assert _main(env) == 0
 
 
 def test_a_config_with_no_dry_run_line_fails(tmp_path, apps, media, capsys):
     env = _env(tmp_path, apps, media, config="application:\n  leaving-soon: 14d\n")
-    assert verify_janitorr.main([], env) == 1
+    assert _main(env) == 1
     assert "has no `  dry-run:` line" in capsys.readouterr().err
 
 
@@ -122,7 +130,7 @@ def test_a_refused_app_fails_the_reach_check():
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     opener = partial(open_url, retry_seconds=0)
-    with pytest.raises(verify_janitorr.Failed, match="UNREACHABLE"):
+    with pytest.raises(flux_job_verify.Failed, match="UNREACHABLE"):
         verify_janitorr.reach(f"http://127.0.0.1:{port}/ping", opener)
 
 
@@ -133,7 +141,7 @@ def test_a_link_whose_target_does_not_resolve_fails_and_is_removed(
     episode = next((media / "media" / "tv").rglob("*.mkv"))
     episode.unlink()
     episode.symlink_to(tmp_path / "gone.mkv")
-    assert verify_janitorr.main([], _env(tmp_path, apps, media)) == 1
+    assert _main(_env(tmp_path, apps, media)) == 1
     assert "does not resolve in jellyfin's mount layout" in capsys.readouterr().err
     assert not os.path.lexists(_probe(media))
 
@@ -141,7 +149,7 @@ def test_a_link_whose_target_does_not_resolve_fails_and_is_removed(
 @pytest.mark.skipif(os.geteuid() == 0, reason="root reads a mode-0 file")
 def test_a_target_that_resolves_but_cannot_be_read_fails(tmp_path, apps, media, capsys):
     next((media / "media" / "tv").rglob("*.mkv")).chmod(0)
-    assert verify_janitorr.main([], _env(tmp_path, apps, media)) == 1
+    assert _main(_env(tmp_path, apps, media)) == 1
     assert "resolves but cannot be read" in capsys.readouterr().err
     assert not os.path.lexists(_probe(media))
 
@@ -150,15 +158,30 @@ def test_a_probe_a_killed_run_left_behind_is_replaced(tmp_path, apps, media, cap
     probe = media / "media" / "leaving-soon" / "tv" / PROBE
     probe.parent.mkdir(parents=True)
     probe.symlink_to(tmp_path / "stale.mkv")
-    assert verify_janitorr.main([], _env(tmp_path, apps, media)) == 0
+    assert _main(_env(tmp_path, apps, media)) == 0
     assert "removed a probe a killed run left" in capsys.readouterr().out
     assert not os.path.lexists(probe)
 
 
 def test_a_library_with_no_episode_fails(tmp_path, apps, capsys):
     (tmp_path / "data" / "media" / "tv").mkdir(parents=True)
-    assert verify_janitorr.main([], _env(tmp_path, apps, tmp_path / "data")) == 1
+    assert _main(_env(tmp_path, apps, tmp_path / "data")) == 1
     assert "no .mkv under" in capsys.readouterr().err
+
+
+def test_an_unset_input_fails_the_job_naming_it(tmp_path, apps, media, capsys):
+    env = _env(tmp_path, apps, media)
+    del env["MEDIA_ROOT"]
+    assert _main(env) == 1
+    assert "the Job's environment does not set 'MEDIA_ROOT'" in capsys.readouterr().err
+
+
+def test_a_probe_directory_it_cannot_create_fails_the_job(
+    tmp_path, apps, media, capsys
+):
+    (media / "media" / "leaving-soon").write_text("a file where the directory goes\n")
+    assert _main(_env(tmp_path, apps, media)) == 1
+    assert "the leaving-soon probe failed:" in capsys.readouterr().err
 
 
 @pytest.fixture(scope="module")
