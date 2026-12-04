@@ -42,7 +42,13 @@ What the replay takes from the record (`sim/records.py`) and what it decides:
 - Every landing whose PR merges is past its merge from its replayed merge for as long as its
   record ran from its merge to its verdict. `schedule` bars a serial PR's merge while any
   such span lasts (`Clears.VERDICTS`), so a serial holder waits in the turn until the last
-  of them ends, and merges then.
+  of them ends, and merges then. As `slots._wait_out` does, it waits `queue_machine.DRAIN_S`
+  at most: past that the landing is refused, gives the turn back with its PR unmerged, and
+  asks no more. Its recorded hold still holds whatever drain it waited live, which the replay
+  cannot tell apart from the rest of the hold.
+- A landing that started before the window (`records.Landing.context`) takes part in the
+  replay, so its turn, its serial lock and its span past its merge bar the window's
+  landings. Its takes, waits and merges count in none of the `Day`'s figures.
 - A landing the answer bars to wait with the turn given back (`queue_state.OUT_OF_TURN`),
   for a serial PR's yield to the line or for a live serial landing, gives the turn back at
   once, and asks again once a poll finds the bar cleared. The replay therefore drops the
@@ -83,25 +89,14 @@ from deploy_tools.land_lib.core.queue_state import (
     Turn,
 )
 from deploy_tools.land_lib.options import CI_TIMEOUT_S, MERGE_POLL_S
+from deploy_tools.land_lib.sim.jobs import (
+    ActionsRun,
+    actions_jobs,
+    jobs_at,
+    outside_turn,
+)
 from deploy_tools.land_lib.sim.records import Ask, Landing
 
-# The jobs GitHub lists as queued or running for one CI run, by the seconds since it started.
-# It is the shape of a run with a host change, the slowest of the full runs measured to shed
-# its jobs (docs/archive/landing-speed.md, *A run's jobs in flight*): its second wave of legs starts
-# 130 s in. The replay overcounts a lighter run.
-RUN_JOBS = (
-    (0, 9),
-    (10, 13),
-    (60, 11),
-    (90, 9),
-    (130, queue_machine.RUN_PEAK_JOBS),
-    (180, 12),
-    (200, 8),
-    (220, 5),
-    (260, 2),
-)
-# How far a lone holder's CI run starts from its recorded move into Testing.
-_RUN_START_S = 5.0
 # Added to a serial PR's ticket under `serial-last`: more milliseconds than any epoch holds.
 _BEHIND = 10**15
 
@@ -135,22 +130,6 @@ POLICIES = (
     Policy(f"pipelined-capped-{queue_machine.MAX_STACKED}", depth=2, capped=True),
     Policy(f"serial-last-{queue_machine.MAX_STACKED}", serial_last=True),
 )
-
-
-@dataclass(frozen=True)
-class ActionsRun:
-    """One GitHub Actions run outside the turn's batch runs, as GitHub lists it.
-
-    Attributes:
-        started: When it started, in epoch seconds.
-        ended: When GitHub last updated it, which for a finished run is when it finished.
-        ci: Whether it is a run of the CI workflow, whose jobs `RUN_JOBS` counts. A run of any
-            other workflow keeps one job in flight.
-    """
-
-    started: float
-    ended: float
-    ci: bool
 
 
 @dataclass(frozen=True)
@@ -195,7 +174,8 @@ def first_poll(asked: float, at: float) -> float:
 
 
 def recorded(landings: list[Landing]) -> Day:
-    """The window as its records show it."""
+    """The window as its records show it, without the landings that started before it."""
+    landings = [la for la in landings if not la.context]
     takes, merged, runs = [], [], []
     for landing in landings:
         runs.extend(landing.own_runs)
@@ -306,6 +286,8 @@ class _Batch:
     Attributes:
         tip_at: When the holder publishes the tip its run tests: once the run has started
             and the holder holds the turn. Never, for a holder that starts no run.
+        refused: Whether the holder's landing ended at `released` with its PR unmerged,
+            because its wait in the turn for the verdicts passed `queue_machine.DRAIN_S`.
     """
 
     members: list[_Waiter]
@@ -313,6 +295,7 @@ class _Batch:
     released: float = 0.0
     settled: bool = False
     tip_at: float = math.inf
+    refused: bool = False
 
 
 @dataclass
@@ -530,12 +513,19 @@ class _Replay:
             self.runs.append((ahead.released + lead, ahead.released + lead + testing))
             batch.released = ahead.released + hold
         if waiter.landing.kind is Kind.SERIAL and ask.merged:
-            batch.released = self._drained(batch.released, waiter)
+            drained = self._drained(batch.released, waiter)
+            batch.refused = drained is None
+            batch.green = batch.green and not batch.refused
+            if drained is None:
+                batch.released += queue_machine.DRAIN_S
+            else:
+                batch.released = drained
+        merges = ask.merged and not batch.refused
         span = waiter.landing.past_merge
-        if waiter.landing.kind is Kind.SERIAL and ask.merged and span:
+        if waiter.landing.kind is Kind.SERIAL and merges and span:
             self.serial_owner = waiter
             self.serial_until = batch.released + span[1] - span[0]
-        merging = [waiter] if ask.merged else []
+        merging = [waiter] if merges else []
         merging += members if batch.green else []
         for merger in merging:
             if merger.landing.past_merge:
@@ -547,21 +537,25 @@ class _Replay:
             member.batch = batch
         waiter.batch = batch
         stacked = tuple(m.landing.pr for m in members)
-        self.takes.append(
-            Take(waiter.landing.pr, waiter.asked, now, batch.released, stacked)
-        )
+        if not waiter.landing.context:
+            self.takes.append(
+                Take(waiter.landing.pr, waiter.asked, now, batch.released, stacked)
+            )
         self.at(batch.released, "release", waiter)
 
-    def _drained(self, merge_at: float, waiter: _Waiter) -> float:
+    def _drained(self, merge_at: float, waiter: _Waiter) -> float | None:
         """When the holder merges, waiting in the turn for any `Clears.VERDICTS` bar at `merge_at`.
 
         Returns:
-            `merge_at`, or the last verdict of the landings past their merge that bar it.
+            `merge_at`, or the last verdict of the landings past their merge that bar it, or
+            None when that verdict comes more than `queue_machine.DRAIN_S` after `merge_at`,
+            which refuses the landing.
         """
         bar = self._merge_bar(merge_at, waiter)
         if bar is None or bar.clears is not Clears.VERDICTS:
             return merge_at
-        return max(self._past_merge_ends(merge_at, waiter))
+        last = max(self._past_merge_ends(merge_at, waiter))
+        return last if last - merge_at <= queue_machine.DRAIN_S else None
 
     def _stack(self, holder: _Waiter) -> list[_Waiter]:
         drafts = {w.landing.pr: w for w in self.line if w.draft and w.batch is None}
@@ -580,14 +574,20 @@ class _Replay:
         if batch is not None:
             batch.settled = True
             if batch.green:
-                self.merged.extend((m.asks[0].asked, now) for m in batch.members)
+                self._count_merges(now, batch.members)
         if waiter.ask.merged:
-            self.merged.append((waiter.asks[0].asked, now))
+            if batch is None or not batch.refused:
+                self._count_merges(now, [waiter])
         elif waiter.index + 1 < len(waiter.asks):
             waiter.index += 1
             self.at(now + waiter.ask.gap, "ask", waiter)
         if self.policy.pushed:
             self._push(now)
+
+    def _count_merges(self, now: float, waiters: list[_Waiter]) -> None:
+        self.merged.extend(
+            (w.asks[0].asked, now) for w in waiters if not w.landing.context
+        )
 
 
 def _median(values: list[float]) -> float:
@@ -600,19 +600,21 @@ def replay(
 ) -> Day:
     """The window's landings served by `policy`, from their recorded asks.
 
+    The landings that started before the window are served too, and counted in no figure.
+
     Args:
         actions: The window's Actions runs on every branch but a batch's, the landings' own
             runs among them. A holder that lands alone runs its PR's own CI in the turn,
-            which the replay starts itself, so `_outside_turn` drops that run.
+            which the replay starts itself, so `jobs.outside_turn` drops that run.
     """
     asks = [a for la in landings for a in la.asks]
     holds = [a.held for a in asks if a.draft and a.held is not None]
-    own_runs = tuple(run for la in landings for run in la.own_runs)
+    own_runs = tuple(run for la in landings if not la.context for run in la.own_runs)
     spans = [la.past_merge for la in landings if la.kind is Kind.SERIAL]
     serial_spans = [span for span in spans if span]
     members = sum(1 for a in asks if a.merged and a.held is None)
     member_merge_s = sum(a.merging_members for a in asks) / members if members else 0.0
-    outside = _outside_turn(actions, asks)
+    outside = outside_turn(actions, asks)
     sim = _Replay(policy, _median(holds), member_merge_s, outside)
     waiters = []
     for landing in landings:
@@ -627,64 +629,7 @@ def replay(
     return Day(
         policy.name,
         tuple(sim.takes),
-        tuple(w.waited for w in waiters),
+        tuple(w.waited for w in waiters if not w.landing.context),
         tuple(sim.merged),
         tuple(runs),
     )
-
-
-def jobs_at(
-    runs: Sequence[tuple[float, float]], now: float, counted: bool = False
-) -> int:
-    """The jobs the `runs` in flight at `now` keep queued or running, by `RUN_JOBS`.
-
-    Args:
-        counted: Whether to count each run as the landing counts it before it starts a run
-            under the `next` grant (`queue_machine.run_jobs`): a run that may still create
-            jobs as its peak.
-    """
-    jobs = 0
-    for start, end in runs:
-        if start <= now < end:
-            age = now - start
-            listed = _listed(age)
-            jobs += queue_machine.run_jobs(age, listed) if counted else listed
-    return jobs
-
-
-def _outside_turn(
-    actions: Sequence[ActionsRun], asks: Sequence[Ask]
-) -> tuple[ActionsRun, ...]:
-    """The `actions` but the CI run of each ask's recorded run in the turn.
-
-    A holder's run starts within `_RUN_START_S` of its move into Testing. A batch's run is
-    on a branch the `actions` leave out, so a CI run of another PR that starts that close
-    to a batch holder's Testing is dropped in its place.
-    """
-    kept = list(actions)
-    for ask in asks:
-        if not ask.testing:
-            continue
-        tested = ask.asked + ask.queued + ask.lead
-        near = [r for r in kept if r.ci and abs(r.started - tested) <= _RUN_START_S]
-        if near:
-            kept.remove(min(near, key=lambda r: abs(r.started - tested)))
-    return tuple(kept)
-
-
-def _listed(age: float) -> int:
-    return next(n for since, n in reversed(RUN_JOBS) if age >= since)
-
-
-def actions_jobs(actions: Sequence[ActionsRun], now: float) -> int:
-    """The jobs the landing counts for the `actions` in flight at `now`, before a `next` grant.
-
-    It counts every workflow's run, as `next_grant.jobs_in_flight` does, by
-    `queue_machine.run_jobs`: a run younger than `queue_machine.RUN_FANOUT_S` as a peak.
-    """
-    jobs = 0
-    for run in actions:
-        if run.started <= now < run.ended:
-            age = now - run.started
-            jobs += queue_machine.run_jobs(age, _listed(age) if run.ci else 1)
-    return jobs
