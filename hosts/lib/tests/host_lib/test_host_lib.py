@@ -37,7 +37,7 @@ def _import_alone(directory: Path) -> subprocess.CompletedProcess:
 
 
 def test_host_lib_imports_with_no_sibling_module(tmp_path):
-    # configarr's and janitorr's health pods and every /opt copy carry host_lib.py alone.
+    # configarr's health pod and every /opt copy carry host_lib.py alone.
     shutil.copy(host_lib.__file__, tmp_path / "host_lib.py")
     proc = _import_alone(tmp_path)
     assert proc.returncode == 0, proc.stderr

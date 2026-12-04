@@ -1,8 +1,8 @@
 # maintainerr — rule-driven library cleanup through Sonarr, Radarr and Jellyfin
 
 Maintainerr collects the titles its rules match into a collection, holds each one for the
-collection's set number of days, then acts on it through Sonarr or Radarr. It replaced
-janitorr. See repo-root `CLAUDE.md` for shared conventions.
+collection's set number of days, then acts on it through Sonarr or Radarr. See
+repo-root `CLAUDE.md` for shared conventions.
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
@@ -12,10 +12,8 @@ janitorr. See repo-root `CLAUDE.md` for shared conventions.
 - **Claim:** `maintainerr-data` (weekly -> B2 (default target))
 <!-- /generated_from -->
 
-- **Never run it beside janitorr.** Two deleters on one library act on each other's state.
-  janitorr's Deployment renders at `replicas: 0`
-  (`k8s/roles/janitorr/templates/deployment.yaml.j2`), and sonarr's and radarr's fences no
-  longer admit it. Issue #11224 removes the janitorr role.
+- **It is the library's only deleter.** Two deleters on one library act on each other's
+  state, so retire Maintainerr before another cleanup tool goes in.
 - **The route sits behind Authelia two_factor**, because the UI can set a collection to delete
   media (`k8s/services.yml` holds the `DECIDED:` marker on the entry). Maintainerr's docs name
   no login of its own.
@@ -61,10 +59,10 @@ janitorr. See repo-root `CLAUDE.md` for shared conventions.
   `bridge-exporter.yaml` pages a down row. The grace exists because Maintainerr can boot before
   Jellyfin answers after a node reboot, and logs the failed read at ERROR. The probes read
   `/api/health/live` and `/api/health/ready`, and the ready probe also checks the database.
-- **A disk-pressure rule keys on gigabytes, not on a percentage.** janitorr deleted harder as
-  free space fell, down to Longhorn's 25% floor on daniel-box's root LV. Maintainerr's Sonarr
-  and Radarr rules offer *Remaining disk space (GB)*, so a rule that replaces those rungs states
-  the floor in GB. `DiskHealthFailed` at 75% used
+- **A disk-pressure rule keys on gigabytes, not on a percentage.** `/srv/media` shares
+  daniel-box's root LV with Longhorn, which stops scheduling below 25% available. Maintainerr's
+  Sonarr and Radarr rules offer *Remaining disk space (GB)*, so a rule states that floor in
+  GB. `DiskHealthFailed` at 75% used
   (`hosts/components/k3s-host-checks/defaults/main.yml:k3s_disk_max_pct`) still pages either
   way.
 - **The root filesystem is read-only**, with an `emptyDir` at `/tmp`. Every file Maintainerr

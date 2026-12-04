@@ -179,7 +179,7 @@ per item, and exits non-zero naming what's still pending. A service this host do
 reports SKIP. Run it once Flux has applied the host's workloads, and again after working through the list.
 
 1. **Seed the *arr API keys.** `sonarr_api_key`, `radarr_api_key`, `prowlarr_api_key` and
-   `jellyfin_api_key` in SOPS are what configarr, janitorr, homepage, monitor-bridge and
+   `jellyfin_api_key` in SOPS are what configarr, homepage, monitor-bridge and
    autofix-bridge authenticate with — but a fresh *arr generates its own random key on first
    start. Either paste the SOPS value into each app's Settings → General, or stop the
    container and write it into `config.xml`'s `<ApiKey>`. Skip this and every consumer 401s

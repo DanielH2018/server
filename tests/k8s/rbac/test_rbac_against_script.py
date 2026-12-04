@@ -148,9 +148,7 @@ def test_an_all_namespaces_read_under_a_clusterrole_is_clean() -> None:
     assert _gaps(needs, _role([_INGRESSROUTES], namespace=None)) == []
 
 
-_LOGS = [
-    ["k3s", "kubectl", "-n", "homelab", "logs", "deploy/janitorr", "--tail", "200"]
-]
+_LOGS = [["k3s", "kubectl", "-n", "homelab", "logs", "deploy/sonarr", "--tail", "200"]]
 _POD_LOG_READS = [
     {"apiGroups": [""], "resources": ["pods"], "verbs": ["list"]},
     {"apiGroups": [""], "resources": ["pods/log"], "verbs": ["get"]},
@@ -159,7 +157,7 @@ _POD_LOG_READS = [
 
 def test_logs_of_a_deployment_with_no_deployment_grant_is_flagged() -> None:
     assert _gaps(recorded_needs(_LOGS), _role(_POD_LOG_READS)) == [
-        ("homelab", "apps", "deployments", "get", "janitorr")
+        ("homelab", "apps", "deployments", "get", "sonarr")
     ]
 
 

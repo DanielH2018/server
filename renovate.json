@@ -692,7 +692,6 @@
         "k8s/roles/flux/defaults/main.yml",
         "k8s/roles/game-stats/defaults/main.yml",
         "k8s/roles/image-builder/defaults/main.yml",
-        "k8s/roles/janitorr/defaults/main.yml",
         "k8s/roles/karakeep/defaults/main.yml",
         "k8s/roles/livesync/defaults/main.yml",
         "k8s/roles/loki-homelab/defaults/main.yml",
