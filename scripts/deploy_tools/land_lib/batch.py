@@ -246,7 +246,9 @@ def forming(ln: Landing, take_turn: merge.TakeTurn) -> merge.TakeTurn:
     While that draft waits for the turn, the landing asks for the `next` grant
     (`start_ahead`), and says why it holds none each time that reason changes. A draft whose
     head did not merge onto the holder's commit under the grant ends `merge-conflict` before
-    its turn once master holds that commit's tree (`refuse_conflict`). Once it holds the turn it keeps the run it started under the grant, or
+    its turn once master holds that commit's tree (`refuse_conflict`). The same check runs
+    again as the turn's first step, before the branch update, for a holder that freed the
+    turn between a poll's read of master and its try of the lock. Once it holds the turn it keeps the run it started under the grant, or
     forms its batch then (`_kept`), and a run it does not keep loses its branch and its CI
     runs.
     """
@@ -271,6 +273,8 @@ def forming(ln: Landing, take_turn: merge.TakeTurn) -> merge.TakeTurn:
             ln.start_ahead = None
         try:
             if in_turn and draft:
+                # The holder may have freed the turn after this poll's check read master.
+                refuse_conflict(ln, draft)
                 # The tip the last holder published is not this landing's.
                 next_grant.publish(ln, turn.line_of(ln), None)
                 # Before the draft's run, so a PR its merge would be refused spends no run.

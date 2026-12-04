@@ -24,6 +24,7 @@ from _land_batch_fakes import (
     waiting_behind,
 )
 from deploy_tools.land_lib.core import queue_machine
+from deploy_tools.land_lib.landing import BRANCH
 from deploy_tools.land_lib.outcome import Outcome, Verdict
 from deploy_tools.land_lib.core.queue_state import (
     Asks,
@@ -133,3 +134,23 @@ def test_a_conflicting_draft_ends_merge_conflict_before_its_turn(
         verdict = exc.verdict
     assert (verdict == Verdict.MERGE_CONFLICT) is not takes_its_turn
     assert ("took the landing turn" in capsys.readouterr().out) is takes_its_turn
+
+
+def test_a_conflict_that_reaches_master_between_the_check_and_the_take_ends_the_turn_first(
+    batch_of, capsys
+):
+    ln, hub, *_ = waiting_behind(batch_of, conflicts=(head_of(OWN),))
+    try_turn = ln.tools.try_turn
+
+    def take_as_the_holder_merges():
+        release = try_turn()
+        if release:
+            hub.merge_outside(*AHEAD)
+        return release
+
+    ln.tools = replace(ln.tools, try_turn=take_as_the_holder_merges)
+    with pytest.raises(Outcome) as ended:
+        land(ln)
+    assert ended.value.verdict == Verdict.MERGE_CONFLICT
+    assert f"whose tree {BRANCH} now holds" in ended.value.error
+    assert "updating its branch" not in capsys.readouterr().out

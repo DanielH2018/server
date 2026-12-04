@@ -428,8 +428,11 @@ front draft does in its own turn:
   The landing then confirms the conflict with a merge onto master's tip, and ends
   `merge-conflict` before it takes the turn, the verdict the turn's branch update would
   have reached. A failed read, a tree that differs or a head that merges lets it take its
-  turn as before. On 2026-12-03, 11013's turn spent up to 46 s to reach the conflict its
-  log had named while it waited
+  turn as before. The holder can free the turn between a poll's read of master and that
+  poll's try of the lock, so `batch.forming` runs the same check once more as the turn's
+  first step. That costs the turn one read and one merge, before the branch update and
+  before the draft's own CI run. On 2026-12-03, 11013's turn spent up to 46 s to reach
+  the conflict its log had named while it waited
   ([#11354](https://github.com/DanielH2018/server/issues/11354)).
 
 The deliberate changes of behaviour are these. A draft's batch run can start while another

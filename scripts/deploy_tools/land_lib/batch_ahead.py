@@ -203,7 +203,8 @@ def _record_conflict(ln: Landing, head: str, tip: str) -> None:
 def refuse_conflict(ln: Landing, head: str) -> None:
     """End this landing `merge-conflict` before its turn, when master holds the conflict.
 
-    `turn._wait` calls this before each try of the turn. A draft whose head did not merge
+    `turn._wait` calls this before each try of the turn, and `batch.forming` once more as the
+    turn's first step, before the branch update. A draft whose head did not merge
     onto the holder's commit under the `next` grant would end so in its turn, at the branch
     update, once master's tip holds that commit's tree. This reads master's tree only while
     such a conflict stands for `head`, and confirms it with a merge onto master's tip, so a
