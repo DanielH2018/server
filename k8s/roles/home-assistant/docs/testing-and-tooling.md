@@ -36,9 +36,11 @@ bare Jinja2 environment carrying the handful of overrides the macros use, most i
 HA's `round`, which is **banker's** rounding (`forgiving_round`, round-half-to-even, int at
 precision 0) rather than Jinja's stock half-away-from-zero float. The fan level math lands on
 `.5` midpoints by design, so this is load-bearing, and `test_ha_round_semantics.py` pins it.
-Like HA, a bare `round` on a non-number such as `unavailable` raises, and only
-`round(0, default=x)` survives one, so a test that renders an automation's `variables:` step
-with a sensor down sees the crash HA would log.
+Like HA, a bare `round`, `float` or `int` on a non-number such as `unavailable` raises, as
+does a bare `bool` on anything but a boolean, a number or one of HA's boolean words. Only a
+call with a default (`round(0, default=x)`, `float(0)`, `int(0)`, `bool(false)`) survives
+one, so a test that renders an automation's `variables:` step with a sensor down sees the
+crash HA would log.
 `test_fan_macros.py` carries an old-inline-vs-macro equivalence grid (8.8k points) as a
 permanent behaviour-preservation guard against the curve being changed in only one place.
 
