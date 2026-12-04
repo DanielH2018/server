@@ -46,6 +46,7 @@ bit keeps every other user, the deploy UI's reader included, from removing them.
 import inspect
 import os
 import shlex
+import stat
 import subprocess
 import time
 from collections.abc import Callable
@@ -77,8 +78,8 @@ type Line = Callable[..., str]
 def _op(directory: str, op: str, *args: str) -> str:
     """Run one operation on the line kept in `directory`.
 
-    It names nothing but `os`, `time`, `FRESH_S`, `NO_HEAD` and `RECORD_KEPT_S`, and uses no
-    syntax newer than
+    It names nothing but `os`, `stat`, `time`, `FRESH_S`, `NO_HEAD` and `RECORD_KEPT_S`, and
+    uses no syntax newer than
     Python 3.10, because `over_ssh` and `turn._POLL` run this source under the turn host's
     own `python3`.
 
@@ -140,12 +141,21 @@ def _op(directory: str, op: str, *args: str) -> str:
         pass
 
     def words(name: str, anyone: bool = False) -> list[str]:
-        """The words of the place `name`; none when it is not this user's, unless `anyone`."""
-        path = f"{directory}/{name}"
+        """The words of the place `name`; none when it is not this user's, unless `anyone`.
+
+        Any user can leave a file at a place's name, so a link, a FIFO or anything else
+        that is not a regular file holds none, and the read neither follows nor blocks.
+        """
         try:
-            if not anyone and os.lstat(path).st_uid != os.getuid():
-                return []
-            with open(path, encoding="utf-8", errors="replace") as handle:
+            fd = os.open(
+                f"{directory}/{name}", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+            )
+            with open(fd, encoding="utf-8", errors="replace") as handle:
+                status = os.fstat(fd)
+                if not stat.S_ISREG(status.st_mode):
+                    return []
+                if not anyone and status.st_uid != os.getuid():
+                    return []
                 return handle.read().split()
         except OSError:
             return []
@@ -282,7 +292,7 @@ def at_turn_host(hostname: str, directory: Path = DIR) -> Line:
 
 
 # `_op` and the names it reads, for a script that runs it on `TURN_HOST` (`turn._POLL` too).
-OP_SOURCE = f"""import os, sys, time
+OP_SOURCE = f"""import os, stat, sys, time
 FRESH_S = {FRESH_S}
 NO_HEAD = {NO_HEAD!r}
 RECORD_KEPT_S = {RECORD_KEPT_S}

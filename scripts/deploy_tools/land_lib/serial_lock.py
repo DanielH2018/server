@@ -77,16 +77,16 @@ def note_holder(path: str, pr: str) -> None:
     `TURN_HOST`.
 
     Raises:
-        OSError: The file can be neither opened nor created.
+        OSError: The file can be neither opened nor created, or is a link or a FIFO.
     """
     try:
-        fd = os.open(path, os.O_WRONLY)
+        fd = os.open(path, os.O_WRONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     except FileNotFoundError:
         try:
             fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666)
             os.fchmod(fd, 0o666)  # the umask would keep another user's number out
         except FileExistsError:
-            fd = os.open(path, os.O_WRONLY)
+            fd = os.open(path, os.O_WRONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     try:
         os.ftruncate(fd, 0)
         os.pwrite(fd, pr.encode(), 0)
@@ -112,7 +112,8 @@ def holder(lock: str, record: str, pr_lock: str) -> str | None:
     if not lock_held(lock):
         return None
     try:
-        with open(record) as fh:
+        fd = os.open(record, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with open(fd) as fh:
             pr = fh.read(16).strip()
     except OSError:
         return ""
