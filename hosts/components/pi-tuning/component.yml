@@ -102,7 +102,7 @@ files:
   # after the shared 52unattended-upgrades-local, whose kernel-removal setting it overrides.
   - {src: templates/apt-kernel-window.conf, dst: /etc/apt/apt.conf.d/53homelab-pi-kernel-window}
   - {src: units/homelab-kernel-upgrade.service, dst: /usr/lib/systemd/system/homelab-kernel-upgrade.service}
-  - {src: units/homelab-kernel-upgrade.timer, dst: /usr/lib/systemd/system/homelab-kernel-upgrade.timer}
+  - {src: units/homelab-kernel-upgrade.timer.j2, dst: /usr/lib/systemd/system/homelab-kernel-upgrade.timer}
   # vm.swappiness above 100 is valid on kernel 5.8+: compressing idle anon pages beats re-reading
   # file pages. vm.page-cluster=0 disables swap readahead.
   - {src: templates/90-homelab-pi-tuning.conf, dst: /etc/sysctl.d/90-homelab-pi-tuning.conf, activate: sysctl}

@@ -432,10 +432,12 @@ Three pieces of the `pi-tuning` component carry it:
 - The Sunday 02:00 `homelab-apt-autoremove` removes the kernels the previous install left
   unused, so a removal also stays inside the Sunday window.
 
-A Sunday install still loads the card. It can still raise `PiLoadHigh`, because the alert mute
-for the weekly reboot starts only at 07:25. The window moves the load to a time the operator
-chose; it does not remove it. To install a kernel by hand, run `sudo systemctl start homelab-kernel-upgrade` on
-the Pi, then reboot.
+A Sunday install still loads the card, so Alertmanager mutes every daniel-pi alert from 06:00
+until the `weekly-reboot` mute opens at 07:25. The timer and that `pi-kernel-upgrade` mute
+both read `pi_kernel_upgrade_lead_minutes` in `estate/vars.yml`, so moving one moves the other.
+A fault that outlasts the window still pages when the `weekly-reboot` mute closes at 08:15. To
+install a kernel by hand, run `sudo systemctl start homelab-kernel-upgrade` on the Pi, then
+reboot.
 
 ## node_exporter as a host unit
 
