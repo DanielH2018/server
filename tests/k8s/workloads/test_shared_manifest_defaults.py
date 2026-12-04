@@ -25,7 +25,6 @@ Run: uv run pytest tests/k8s/workloads/test_shared_manifest_defaults.py
 
 import hashlib
 from collections import defaultdict
-from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -215,26 +214,41 @@ def test_no_two_roles_ship_a_byte_identical_template(basename):
     )
 
 
-def own_templates_rendering_the_default(
-    basename: str, render: Callable[[str, str], str] = render_role_template
-) -> list[str]:
-    """Each role whose own `<basename>.j2` renders the same text as the shared default."""
-    template, _census = SHARED_DEFAULT_CENSUS[basename]
+# Roles whose own template the render comparison must reach, so an empty candidate set fails.
+MUST_COMPARE = {
+    "service.yaml": frozenset({"tdarr", "pihole"}),
+    "ingressroute.yaml": frozenset({"freshrss", "crowdsec"}),
+}
+
+
+def roles_with_their_own_template(basename: str) -> set[str]:
+    """Each role with a port on its entry and its own `<basename>.j2`: what the default could replace."""
     with_a_port = {e["name"] for e in host_context()["services"] if e.get("port")}
-    return sorted(
+    return {
         d.name
         for d in role_dirs()
-        if d.name in with_a_port
-        and (d / "templates" / f"{basename}.j2").is_file()
-        and render(d.name, f"{basename}.j2") == render(d.name, template)
-    )
+        if d.name in with_a_port and (d / "templates" / f"{basename}.j2").is_file()
+    }
+
+
+def renders_the_default(
+    role: str, basename: str, templates: Path | None = None
+) -> bool:
+    """Whether `<basename>.j2` in `templates` renders, for `role`, the shared default's text."""
+    template, _census = SHARED_DEFAULT_CENSUS[basename]
+    own = render_role_template(role, f"{basename}.j2", templates=templates)
+    return own == render_role_template(role, template)
 
 
 @pytest.mark.parametrize("basename", sorted(SHARED_DEFAULT_CENSUS))
 def test_no_role_template_renders_what_the_shared_default_renders(basename):
     """A comment or a `| default(...)` hides a copy from the byte check; the render does not."""
     template, _census = SHARED_DEFAULT_CENSUS[basename]
-    same = own_templates_rendering_the_default(basename)
+    compared = roles_with_their_own_template(basename)
+    assert MUST_COMPARE[basename] <= compared, (
+        f"the comparison no longer reaches {sorted(MUST_COMPARE[basename] - compared)}"
+    )
+    same = sorted(r for r in compared if renders_the_default(r, basename))
     assert not same, (
         f"these roles' own {basename}.j2 renders what k8s/templates/{template} renders: "
         f"{same}. Delete each, add the role to the census in this file, and move any "
@@ -242,11 +256,51 @@ def test_no_role_template_renders_what_the_shared_default_renders(basename):
     )
 
 
-def test_a_template_rendering_the_default_is_flagged():
-    flagged = own_templates_rendering_the_default(
-        "ingressroute.yaml", render=lambda role, _tpl: role
-    )
-    assert "freshrss" in flagged, flagged
+_COMMENTED_ROUTE = """{% from 'ingressroute.yml.j2' import ingressroute with context %}
+---
+{# A note for the maintainer. #}
+{{ ingressroute(
+    container_item.name,
+    container_item.hostname | default(container_item.name),
+    container_item.port,
+  )
+}}
+"""
+
+_COMMENTED_SERVICE = """{% from 'service.yml.j2' import service with context %}
+---
+{# A note for the maintainer. #}
+{{ service(container_item.name, container_item.port) -}}
+"""
+
+
+@pytest.mark.parametrize(
+    ("basename", "role", "source", "same"),
+    [
+        ("ingressroute.yaml", "karma", _COMMENTED_ROUTE, True),
+        (
+            "ingressroute.yaml",
+            "karma",
+            _COMMENTED_ROUTE.replace(
+                "container_item.port,", "container_item.port, public=false,"
+            ),
+            False,
+        ),
+        ("service.yaml", "bazarr", _COMMENTED_SERVICE, True),
+        (
+            "service.yaml",
+            "bazarr",
+            _COMMENTED_SERVICE.replace("{# A note", "# A rendered note.\n{# A note"),
+            False,
+        ),
+    ],
+    ids=["route-copy", "route-lan-only", "service-copy", "service-rendered-comment"],
+)
+def test_a_copy_of_the_default_is_flagged_and_a_variant_is_not(
+    tmp_path, basename, role, source, same
+):
+    (tmp_path / f"{basename}.j2").write_text(source)
+    assert renders_the_default(role, basename, templates=tmp_path) is same
 
 
 def test_two_roles_sharing_a_digest_are_flagged():
