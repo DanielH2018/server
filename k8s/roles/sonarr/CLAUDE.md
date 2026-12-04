@@ -69,9 +69,10 @@ conventions.
   which reads the root folders and the series through the Service's cluster name, not the
   ingress, which Authelia would intercept. Every root folder must be accessible under `/data/`,
   and the series must measure files through the mount. A third check
-  (`k8s/roles/sonarr/files/sonarr_verify.py:check_janitorr`) sends
-  janitorr's reads and fails when an answer lacks a field janitorr parses, because janitorr
-  deletes live and upstream does not support the v5 beta (#10160). A bump that fails it is a
+  (`k8s/roles/sonarr/files/sonarr_verify.py:check_maintainerr`) sends
+  Maintainerr's reads and fails when an answer lacks a field Maintainerr reads, because
+  Maintainerr acts on its collections through the V3 API of a v5 beta. It sends none of
+  Maintainerr's writes. A bump that fails it is a
   failed sonarr revision, so it holds like any other. Its first connection goes through the
   `flux_job_connect` helper. It reads the key from the `sonarr-exportarr` Secret; the
   `DECIDED:` note in `job.yaml.j2` says why. Its pod carries `app: sonarr-verify`, which
