@@ -15,7 +15,7 @@ from deploy_tools import fresh_cluster_drill as fresh
 DIGEST = "sha256:" + "a" * 64
 OTHER = "sha256:" + "b" * 64
 FAKE_KEY = "-----BEGIN PUBLIC KEY-----\nAAAA\n-----END PUBLIC KEY-----\n"
-URL = "oci://registry.homelab.svc.cluster.local:5000/homelab-manifests"
+URL = "oci://zot.homelab.svc.cluster.local:5006/homelab-manifests"
 
 
 # --- The images -----------------------------------------------------------------------
@@ -42,14 +42,15 @@ def test_containerd_name_refuses_a_reference_with_no_digest():
         fresh.containerd_name("registry:3.1.2")
 
 
-def test_the_kit_holds_the_three_controllers_and_the_registry_by_digest():
+def test_the_kit_holds_the_three_controllers_and_zots_two_images_by_digest():
     images = fresh.kit_images()
     repos = {fresh.containerd_name(ref).split("@")[0] for ref in images}
     assert repos == {
         "ghcr.io/fluxcd/source-controller",
         "ghcr.io/fluxcd/kustomize-controller",
         "ghcr.io/fluxcd/notification-controller",
-        "docker.io/library/registry",
+        "ghcr.io/project-zot/zot",
+        "docker.io/library/httpd",
     }
 
 
@@ -102,14 +103,18 @@ def _docs(files):
     return [d for text in files.values() for d in yaml_fast.safe_load_all(text) if d]
 
 
-def test_the_registry_render_loses_its_node_pin_and_keeps_its_claim_and_address():
-    docs = _docs(fresh.registry_files())
+def test_the_drills_zot_render_loses_its_node_pin_and_keeps_its_claim_and_address():
+    docs = _docs(fresh.zot_files(node_pin=False))
     deployments = {d["metadata"]["name"]: d for d in docs if d["kind"] == "Deployment"}
-    assert "registry" in deployments
+    assert "zot" in deployments
     for doc in deployments.values():
         assert "nodeSelector" not in doc["spec"]["template"]["spec"]
-    volumes = deployments["registry"]["spec"]["template"]["spec"]["volumes"]
-    assert volumes[0]["persistentVolumeClaim"]["claimName"] == "registry-data"
+    claims = {
+        v["persistentVolumeClaim"]["claimName"]
+        for v in deployments["zot"]["spec"]["template"]["spec"]["volumes"]
+        if "persistentVolumeClaim" in v
+    }
+    assert claims == {"zot-data"}
     service = next(d for d in docs if d["kind"] == "Service")
     subnet = ipaddress.ip_network(fresh.kind_config()["networking"]["serviceSubnet"])
     assert ipaddress.ip_address(service["spec"]["clusterIP"]) in subnet
@@ -122,26 +127,37 @@ def test_the_prerequisites_hold_the_namespace_and_the_class_and_no_storage_class
     assert not [d for d in docs if d["kind"] == "StorageClass"]
 
 
-def test_the_push_stores_claim_binds_a_pre_bound_host_path_volume_owned_for_its_pod():
-    registry = fresh.registry_files()
+def test_the_runbooks_zot_render_keeps_its_node_pin_and_holds_no_secret(tmp_path):
+    out = tmp_path / "zot"
+    assert fresh.main(["zot", "--out", str(out)]) == 0
+    files = {p.name: p.read_text() for p in out.iterdir()}
+    docs = _docs(files)
+    (deployment,) = [d for d in docs if d["kind"] == "Deployment"]
+    assert deployment["spec"]["template"]["spec"]["nodeSelector"]
+    assert not [d for d in docs if d["kind"] == "Secret"]
+    resources = yaml_fast.safe_load(files["kustomization.yaml"])["resources"]
+    assert sorted(resources) == sorted(set(files) - {"kustomization.yaml"})
+
+
+def test_zots_claim_binds_a_pre_bound_host_path_volume_owned_for_its_pod():
+    rendered = fresh.zot_files()
     claim = next(
         d
-        for d in _docs(registry)
-        if (d["kind"], d["metadata"]["name"])
-        == ("PersistentVolumeClaim", "registry-data")
+        for d in _docs(rendered)
+        if (d["kind"], d["metadata"]["name"]) == ("PersistentVolumeClaim", "zot-data")
     )
-    volumes, dirs = fresh.push_store_volumes(registry)
-    assert list(volumes) == ["pv-registry-data.yaml"]
+    volumes, dirs = fresh.zot_volumes(rendered)
+    assert list(volumes) == ["pv-zot-data.yaml"]
     (pv,) = _docs(volumes)
-    assert pv["spec"]["claimRef"] == {"namespace": "homelab", "name": "registry-data"}
+    assert pv["spec"]["claimRef"] == {"namespace": "homelab", "name": "zot-data"}
     assert pv["spec"]["storageClassName"] == claim["spec"]["storageClassName"]
     assert pv["spec"]["capacity"] == claim["spec"]["resources"]["requests"]
     assert pv["spec"]["accessModes"] == claim["spec"]["accessModes"]
     assert pv["spec"]["hostPath"] == {"path": dirs[0]["path"], "type": "Directory"}
     pod = next(
         d
-        for d in _docs(registry)
-        if (d["kind"], d["metadata"]["name"]) == ("Deployment", "registry")
+        for d in _docs(rendered)
+        if (d["kind"], d["metadata"]["name"]) == ("Deployment", "zot")
     )["spec"]["template"]["spec"]
     assert dirs[0]["uid"] == pod["securityContext"]["runAsUser"] != 0
 
@@ -150,22 +166,19 @@ def test_the_push_stores_claim_binds_a_pre_bound_host_path_volume_owned_for_its_
     ("drop", "message"),
     [("Deployment", "holds no Deployment"), ("volumes", "mounts no claim")],
 )
-def test_push_store_volumes_is_flagged_without_the_push_stores_claim(drop, message):
+def test_zot_volumes_is_flagged_without_zots_claim(drop, message):
     files = {}
-    for name, text in fresh.registry_files().items():
+    for name, text in fresh.zot_files().items():
         docs = [d for d in yaml_fast.safe_load_all(text) if d]
         for doc in docs:
-            if (
-                doc.get("kind") == "Deployment"
-                and doc["metadata"]["name"] == "registry"
-            ):
+            if doc.get("kind") == "Deployment" and doc["metadata"]["name"] == "zot":
                 if drop == "Deployment":
                     doc["metadata"]["name"] = "renamed"
                 else:
                     doc["spec"]["template"]["spec"]["volumes"] = []
         files[name] = yaml.safe_dump_all(docs)
     with pytest.raises(ValueError, match=message):
-        fresh.push_store_volumes(files)
+        fresh.zot_volumes(files)
 
 
 def test_the_volumes_directory_applies_only_manifests_and_lists_each_directory(
@@ -175,20 +188,20 @@ def test_the_volumes_directory_applies_only_manifests_and_lists_each_directory(
     fresh.write_volumes(out)
     assert sorted(p.name for p in out.iterdir()) == [
         "dirs.txt",
-        "pv-registry-data.yaml",
+        "pv-zot-data.yaml",
     ]
     pod = next(
         d
-        for d in _docs(fresh.registry_files())
-        if (d["kind"], d["metadata"]["name"]) == ("Deployment", "registry")
+        for d in _docs(fresh.zot_files())
+        if (d["kind"], d["metadata"]["name"]) == ("Deployment", "zot")
     )["spec"]["template"]["spec"]["securityContext"]
-    (pv,) = _docs({"pv": (out / "pv-registry-data.yaml").read_text()})
+    (pv,) = _docs({"pv": (out / "pv-zot-data.yaml").read_text()})
     uid, gid, path = (out / "dirs.txt").read_text().splitlines()[0].split(" ")
     assert (int(uid), int(gid)) == (pod["runAsUser"], pod["fsGroup"])
     assert path == pv["spec"]["hostPath"]["path"]
 
 
-def test_the_source_follows_the_roles_own_registry_address_and_names_its_secret():
+def test_the_source_follows_the_roles_own_zot_address_and_names_its_secret():
     source, secret = fresh.break_glass_source(FAKE_KEY)
     assert source["spec"]["url"] == URL
     assert source["spec"]["verify"]["secretRef"]["name"] == secret["metadata"]["name"]

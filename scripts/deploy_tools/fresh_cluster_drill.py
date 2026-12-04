@@ -3,23 +3,25 @@
 
 Break-glass promotion onto a rebuilt cluster that can reach neither GHCR nor a registry
 (`docs/recovery/break-glass.md`, *A fresh or rebuilt cluster*). The workflow runs it on a second kind
-cluster whose node cannot resolve any name: the Flux controllers and the registry come from
-image archives, and the in-cluster registry is the registry role's own render. This module
-writes what the workflow applies and judges what the cluster reports, as `deletion_drill.py`
-does for the other cases.
+cluster whose node cannot resolve any name: the Flux controllers and zot come from image
+archives, and zot is the zot role's own render. This module writes what the workflow applies
+and judges what the cluster reports, as `deletion_drill.py` does for the other cases.
 
 - `build` writes `kind.yaml` (the cluster's CIDRs, so the Service's pinned ClusterIP is
-  valid), `images.json` (each image the case loads), `prereq/`, `volumes/`, `registry/`,
+  valid), `images.json` (each image the case loads), `prereq/`, `volumes/`, `zot/`,
   `bundle/`, `hand/` and `push.json`.
 - `archive` names a crane OCI layout for containerd and tars it, as the kit holds an image.
-- `volumes` writes a hostPath PersistentVolume pre-bound to each claim the registry's push
-  store mounts, and prints the command that creates each one's directory. The runbook and
-  the drill both run it, because a rebuilt cluster has no Longhorn to serve the claims.
+- `volumes` writes a hostPath PersistentVolume pre-bound to each claim zot mounts, and prints
+  the command that creates each one's directory. The runbook and the drill both run it,
+  because a rebuilt cluster has no Longhorn to serve the claims.
+- `zot` writes the zot role's render without its Secret, which a placeholder render leaves
+  holding a placeholder. The operator creates the Secret from the real value first.
 - `check` prints one `case=fresh-cluster verdict=<pass|fail>` line, then one problem per line.
 
 Run (the workflow's form):
     uv run python scripts/deploy_tools/fresh_cluster_drill.py build --bg-pubkey bg.pub --out DIR
     uv run python scripts/deploy_tools/fresh_cluster_drill.py volumes --out DIR
+    uv run python scripts/deploy_tools/fresh_cluster_drill.py zot --out DIR
 """
 
 import json
@@ -35,7 +37,7 @@ from lib.cli_help import ArgumentParser
 from lib.exit_codes import FAILED, OK
 from lib.k8s_conditions import ConditionStatus
 from lib.estate import shared_vars
-from lib.json_types import as_object, as_object_list, text_or
+from lib.json_types import as_list, as_object, as_object_list, text_or
 from lib.repo_paths import K8S_ROLES
 from renderer.deletion_drill import (
     FLUX_DEFAULTS,
@@ -58,8 +60,13 @@ CASE = "fresh-cluster"
 FRESH = "fresh-drill"
 FRESH_MARKER = "fresh-marker"
 COMPONENTS = K8S_ROLES / "flux" / "files" / "gotk-components.yaml"
-REGISTRY_DEFAULTS = K8S_ROLES / "registry" / "defaults" / "main.yml"
-REGISTRY_DEPLOYMENT = "registry"
+ZOT_DEFAULTS = K8S_ROLES / "zot" / "defaults" / "main.yml"
+ZOT_DEPLOYMENT = "zot"
+KUSTOMIZATION = "kustomization.yaml"
+ZOT_NAMESPACE = "homelab"
+ZOT_WRITER_SECRET = "zot-writer"
+# The zot pod's images: the registry, then the init container that hashes the writer's password.
+ZOT_IMAGE_KEYS = ("zot_k8s_image", "zot_k8s_htpasswd_image")
 VOLUME_ROOT = "/var/lib/homelab-break-glass"
 # The annotation containerd's importer takes verbatim as the image's name.
 CONTAINERD_NAME = "io.containerd.image.name"
@@ -70,15 +77,18 @@ IMAGE_LINE = re.compile(r"^\s+image: (\S+)$", re.MULTILINE)
 
 
 def kit_images() -> list[str]:
-    """The three controller images `gotk-components.yaml` pins, then the registry's image."""
+    """The three controller images `gotk-components.yaml` pins, then the zot pod's two images."""
     controllers = IMAGE_LINE.findall(COMPONENTS.read_text())
     defaults = as_object(
-        yaml_fast.safe_load(REGISTRY_DEFAULTS.read_text()), str(REGISTRY_DEFAULTS)
+        yaml_fast.safe_load(ZOT_DEFAULTS.read_text()), str(ZOT_DEFAULTS)
     )
-    registry = defaults["registry_k8s_image"]
-    if not isinstance(registry, str):
-        raise ValueError(f"{REGISTRY_DEFAULTS}: registry_k8s_image is not a string")
-    return [*controllers, registry]
+    zot = []
+    for key in ZOT_IMAGE_KEYS:
+        ref = defaults[key]
+        if not isinstance(ref, str):
+            raise ValueError(f"{ZOT_DEFAULTS}: {key} is not a string")
+        zot.append(ref)
+    return [*controllers, *zot]
 
 
 def containerd_name(ref: str) -> str:
@@ -137,7 +147,7 @@ def archive(layout: Path, ref: str, out: Path) -> None:
 
 
 def kind_config() -> dict:
-    """A kind cluster on the k3s CIDRs, so the registry's pinned ClusterIP is in range."""
+    """A kind cluster on the k3s CIDRs, so zot's pinned ClusterIP is in range."""
     found = shared_vars()
     return {
         "kind": "Cluster",
@@ -153,22 +163,40 @@ def _stubs() -> dict:
     return placeholder_vars(secret_keys())
 
 
-def registry_files() -> dict[str, str]:
-    """The registry role's rendered directory, with each pod's node pin dropped.
+def zot_files(*, node_pin: bool = True) -> dict[str, str]:
+    """The zot role's rendered directory without its Secrets, for `kubectl apply -k`.
 
-    The pin names a production host, which no kind node is. Nothing else changes, so the
-    case applies what the runbook applies.
+    A placeholder render leaves each Secret value a placeholder, and an apply would overwrite
+    the Secret the operator created from the real value. The drill passes `node_pin=False`,
+    because the pin names a production host, which no kind node is.
     """
-    files = {}
-    for name, text in render_tag("registry", _stubs()).files.items():
+    rendered = render_tag("zot", _stubs()).files
+    files, dropped = {}, set()
+    for name, text in rendered.items():
+        if name == KUSTOMIZATION:
+            continue
         docs = [as_object(d, name) for d in yaml_fast.safe_load_all(text) if d]
-        pinned = False
-        for doc in docs:
-            spec = as_object(doc.get("spec") or {}, f"{name} spec")
-            template = as_object(spec.get("template") or {}, f"{name} template")
-            pod = as_object(template.get("spec") or {}, f"{name} pod spec")
-            pinned |= pod.pop("nodeSelector", None) is not None
-        files[name] = yaml.safe_dump_all(docs, sort_keys=False) if pinned else text
+        kept = [d for d in docs if d.get("kind") != "Secret"]
+        if not kept:
+            dropped.add(name)
+            continue
+        changed = len(kept) != len(docs)
+        if not node_pin:
+            for doc in kept:
+                spec = as_object(doc.get("spec") or {}, f"{name} spec")
+                template = as_object(spec.get("template") or {}, f"{name} template")
+                pod = as_object(template.get("spec") or {}, f"{name} pod spec")
+                changed |= pod.pop("nodeSelector", None) is not None
+        files[name] = yaml.safe_dump_all(kept, sort_keys=False) if changed else text
+    kustomization = as_object(
+        yaml_fast.safe_load(rendered[KUSTOMIZATION]), KUSTOMIZATION
+    )
+    kustomization["resources"] = [
+        r
+        for r in as_list(kustomization["resources"], "kustomization resources")
+        if r not in dropped
+    ]
+    files[KUSTOMIZATION] = yaml.safe_dump(kustomization, sort_keys=False)
     return files
 
 
@@ -184,8 +212,8 @@ def prereq_files() -> dict[str, str]:
     return files
 
 
-def push_store_volumes(files: dict[str, str]) -> tuple[dict[str, str], list[dict]]:
-    """A hostPath PersistentVolume pre-bound to each claim the push store's pod mounts.
+def zot_volumes(files: dict[str, str]) -> tuple[dict[str, str], list[dict]]:
+    """A hostPath PersistentVolume pre-bound to each claim zot's pod mounts.
 
     The PV copies the claim's class, size and access modes, so the claim binds although no
     StorageClass serves that class. A hostPath volume ignores the pod's `fsGroup`, so the
@@ -196,10 +224,10 @@ def push_store_volumes(files: dict[str, str]) -> tuple[dict[str, str], list[dict
         The PV manifests by file name, and one `{"path", "uid", "gid"}` entry per directory.
 
     Raises:
-        ValueError: The render holds no `registry` Deployment, or it mounts no claim.
+        ValueError: The render holds no `zot` Deployment, or it mounts no claim.
     """
     documents = [
-        as_object(d, "registry render document")
+        as_object(d, "zot render document")
         for text in files.values()
         for d in yaml_fast.safe_load_all(text)
         if d
@@ -212,14 +240,12 @@ def push_store_volumes(files: dict[str, str]) -> tuple[dict[str, str], list[dict
             d
             for d in docs
             if (d["kind"], as_object(d["metadata"], "metadata")["name"])
-            == ("Deployment", REGISTRY_DEPLOYMENT)
+            == ("Deployment", ZOT_DEPLOYMENT)
         ),
         None,
     )
     if deployment is None:
-        raise ValueError(
-            f"the registry render holds no Deployment {REGISTRY_DEPLOYMENT}"
-        )
+        raise ValueError(f"the zot render holds no Deployment {ZOT_DEPLOYMENT}")
     template = as_object(
         as_object(deployment["spec"], "Deployment spec")["template"], "pod template"
     )
@@ -230,7 +256,7 @@ def push_store_volumes(files: dict[str, str]) -> tuple[dict[str, str], list[dict
         if "persistentVolumeClaim" in v
     }
     if not mounted:
-        raise ValueError(f"Deployment {REGISTRY_DEPLOYMENT} mounts no claim")
+        raise ValueError(f"Deployment {ZOT_DEPLOYMENT} mounts no claim")
     security = as_object(pod.get("securityContext") or {}, "securityContext")
     volumes, dirs = {}, []
     for claim in docs:
@@ -277,12 +303,12 @@ def mkdir_command(entry: dict) -> str:
 
 
 def write_volumes(out: Path) -> list[dict]:
-    """Write the push store's PVs and `dirs.txt` under `out`, and return the directories.
+    """Write zot's PVs and `dirs.txt` under `out`, and return the directories.
 
     `dirs.txt` holds one `<uid> <gid> <path>` line per PV. It is not a manifest, so
     `kubectl apply -f <out>` skips it.
     """
-    volumes, dirs = push_store_volumes(render_tag("registry", _stubs()).files)
+    volumes, dirs = zot_volumes(zot_files())
     out.mkdir(parents=True, exist_ok=True)
     _write_all(out, volumes)
     lines = "".join(f"{d['uid']} {d['gid']} {d['path']}\n" for d in dirs)
@@ -316,7 +342,6 @@ def push_target(source: dict) -> dict[str, str]:
 
 def build(out: Path, pubkey: str) -> None:
     """Write every file the fresh-cluster case reads under `out`."""
-    registry = registry_files()
     source, secret = break_glass_source(pubkey)
     dump = yaml.safe_dump
     images = [
@@ -328,7 +353,7 @@ def build(out: Path, pubkey: str) -> None:
     (out / "push.json").write_text(json.dumps(push_target(source)) + "\n")
     _write_all(out / "prereq", prereq_files())
     write_volumes(out / "volumes")
-    _write_all(out / "registry", registry)
+    _write_all(out / "zot", zot_files(node_pin=False))
     _write_all(out / "bundle", bundle((FRESH,), flux_job_image(), keep_pvcs=False))
     _write_all(
         out / "hand",
@@ -346,7 +371,7 @@ def build(out: Path, pubkey: str) -> None:
 def fresh_cluster_problems(items: list[dict], url: str, tag: str) -> list[str]:
     """Judge the key-signed bundle on the fresh cluster.
 
-    The source must follow `url`, the in-cluster registry's address, and be verified. The
+    The source must follow `url`, zot's address, and be verified. The
     bundle at `tag` must be served and applied, which its ConfigMap proves.
     """
     source = _find(items, "OCIRepository", ROOT, FLUX_NAMESPACE)
@@ -386,10 +411,12 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--layout", type=Path, required=True, help="the layout directory")
     a.add_argument("--ref", required=True, help="the digest-pinned reference it holds")
     a.add_argument("--out", type=Path, required=True, help="the tar to write")
-    v = sub.add_parser(
-        "volumes", help="write the PVs the registry's push store binds on a rebuild"
-    )
+    v = sub.add_parser("volumes", help="write the PVs zot's claim binds on a rebuild")
     v.add_argument("--out", type=Path, required=True, help="an absent directory")
+    z = sub.add_parser(
+        "zot", help="write zot's render without its Secret, for `kubectl apply -k`"
+    )
+    z.add_argument("--out", type=Path, required=True, help="an absent directory")
     sub.add_parser("check", help="judge `kubectl get ... -o json` read from stdin")
     args = parser.parse_args(argv)
     if args.command == "build":
@@ -401,10 +428,18 @@ def main(argv: list[str] | None = None) -> int:
         args.out.mkdir(parents=True)
         dirs = write_volumes(args.out)
         print(
-            f"wrote {len(dirs)} PersistentVolume(s) to {args.out}; on the registry node run:"
+            f"wrote {len(dirs)} PersistentVolume(s) to {args.out}; on zot's node run:"
         )
         for entry in dirs:
             print(f"sudo {mkdir_command(entry)}")
+        return OK
+    if args.command == "zot":
+        args.out.mkdir(parents=True)
+        _write_all(args.out, zot_files())
+        print(
+            f"wrote zot's render to {args.out} without its Secret; create Secret "
+            f"{ZOT_WRITER_SECRET} in {ZOT_NAMESPACE} before `kubectl apply -k {args.out}`"
+        )
         return OK
     if args.command == "archive":
         try:

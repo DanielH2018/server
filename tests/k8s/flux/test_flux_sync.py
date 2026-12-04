@@ -221,9 +221,10 @@ def test_the_production_render_is_the_ghcr_form_with_the_keyless_identity():
     assert _homelab_source() == _PRODUCTION_HOMELAB
 
 
-def test_the_break_glass_lever_renders_the_registry_and_the_key_in_place_of_ghcr():
+def test_the_break_glass_lever_renders_zot_and_the_key_in_place_of_ghcr():
     spec = _homelab_source(flux_break_glass=True)
-    assert spec["url"].startswith("oci://registry.")
+    assert spec["url"].startswith("oci://zot.")
+    assert "secretRef" not in spec
     assert spec["insecure"] is True
     assert spec["ref"] == {"tag": "break-glass"}
     assert spec["verify"] == {
