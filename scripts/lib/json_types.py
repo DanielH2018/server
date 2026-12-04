@@ -7,7 +7,8 @@ before it indexes, so a response of the wrong shape fails where it is read.
 
 ``monitor-bridge`` is stdlib-only and ships its own files into a pod, so it cannot import this
 module. ``bridge/types.py`` holds its own copy of the alias. ``diagnostics/probe_lib/obs_api.py``
-holds another, because homelab-mcp's image carries that file flat.
+holds another, because homelab-mcp's image carries that file flat. ``hosts/lib/github_rest.py``
+holds a third, because a host package ships it without ``scripts/lib``.
 """
 
 type JsonValue = (
