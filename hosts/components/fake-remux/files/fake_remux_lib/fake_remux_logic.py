@@ -82,9 +82,9 @@ def remux_candidates(
 ) -> list[dict[str, Any]]:
     """Return one series' remux-quality files, flattened for the probe/report/delete steps.
 
-    `path` is the ABSOLUTE library path (Sonarr mounts containers/data at /data; jellyfin
-    mounts the same tree at /data/media, so this path resolves unchanged inside jellyfin for
-    ffprobe). Files with no path are skipped (nothing to probe).
+    `path` is the ABSOLUTE library path as Sonarr sees it, under its /data mount; `host_path`
+    maps it to the host file the scan ffprobes. Files with no path are skipped (nothing to
+    probe).
     """
     out = []
     for ef in episodefiles:
