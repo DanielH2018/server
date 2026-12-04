@@ -64,3 +64,10 @@ def test_an_attempt_that_merged_nothing_counts_as_an_attempt_only():
     lines, rc = _report(merged + refused)
     assert rc == PROBE_OK
     assert lines[0].startswith("2026-12-03 UTC: 110 landing attempts, 100 merged;")
+
+
+def test_the_test_prs_the_landings_board_drops_are_not_counted():
+    tests = [_line(pr, 600, 3000) for pr in (939, 999, 999999)]
+    lines, rc = _report([_line(pr, 600, 100) for pr in range(100)] + tests)
+    assert rc == PROBE_OK
+    assert lines[0].startswith("2026-12-03 UTC: 100 landing attempts, 100 merged;")

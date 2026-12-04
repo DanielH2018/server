@@ -9,7 +9,8 @@ summed, and the p90 of their queue wait is under `P90_BAR_S`.
 
 A merged landing is a ledger line with a `wait_merge`, which counts a fresh checkout's parent
 too (`fresh.LEDGER_ENV`). A landing that never asked for the turn has no `turn_wait` and a
-queue wait of 0. A day is the ledger lines logged from its 00:00 UTC to the next.
+queue wait of 0. A day is the ledger lines logged from its 00:00 UTC to the next, less the
+test PRs the Landings board drops (`TEST_PRS`).
 
 Exit codes: 0 the bar is met, 1 it is not, 3 the day has fewer than `MIN_ATTEMPTS` landing
 attempts, and 75 when Loki cannot be read or returns `LIMIT` lines, which may not be all.
@@ -30,6 +31,8 @@ LIMIT = 5000
 MIN_ATTEMPTS = 100
 SHARE_BAR = 0.5
 P90_BAR_S = 600
+# The PRs every Landings board panel drops with `pr !~ "^(939|999|999999|unknown)$"`.
+TEST_PRS = frozenset({"939", "999", "999999", "unknown"})
 
 
 @dataclass(frozen=True)
@@ -70,9 +73,10 @@ def queue_wait(line: records.Ledgered) -> int:
 
 
 def measure(lines: list[records.Ledgered]) -> Day:
-    merged = [line for line in lines if line.wait_merge is not None]
+    counted = [line for line in lines if line.pr not in TEST_PRS]
+    merged = [line for line in counted if line.wait_merge is not None]
     return Day(
-        attempts=len(lines),
+        attempts=len(counted),
         queue_s=tuple(queue_wait(line) for line in merged),
         arm_to_merge_s=sum(line.wait_merge or 0 for line in merged),
     )
