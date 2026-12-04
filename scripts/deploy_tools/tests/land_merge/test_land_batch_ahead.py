@@ -135,13 +135,12 @@ def test_a_draft_denied_next_says_why_once_and_records_it_for_the_status(
     said = [
         text
         for text in capsys.readouterr().out.splitlines()
-        if f"no next grant for PR #{OWN}" in text
+        if "no next grant: " in text
     ]
     assert len(said) == 1 and "CI jobs are in flight" in said[0]
     records = [json.loads(args[1]) for name, args, _ in hub.calls if name == "record"]
     assert any(
-        r["state"] == State.QUEUED and "CI jobs are in flight" in r["reason"]
-        for r in records
+        r["state"] == State.QUEUED and r["reason"] == said[0].strip() for r in records
     )
 
 

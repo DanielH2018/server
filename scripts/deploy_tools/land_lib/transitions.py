@@ -12,8 +12,8 @@ Each state change writes two records:
   (`done`, `total` and `what`, or null), `verdict`, `reason`, `cause`, `tags` and `next`.
   `reason` is "" but in two states. In `yielded` it names what the landing gave the turn
   back to wait for, in the words that complete "gave the landing turn back". In `queued`
-  and `ahead` it names why the waiting draft holds no `next` grant, in the words that
-  complete "no next grant: " (`batch.start_ahead`), or is "". A changed reason in the same
+  and `ahead` it names why the waiting draft holds no `next` grant, in a sentence that
+  starts "no next grant: " (`batch.forming`), or is "". A changed reason in the same
   state rewrites the record and writes no transition line. The record stays
   after the verdict and names it, with the rest of its `Ending`: `cause`, `tags` and `next`
   are "", an empty list and "" in every other state. A record whose `pid` is gone and whose

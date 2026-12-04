@@ -628,9 +628,9 @@ def _merge_members(ln: Landing) -> None:
         before = member.ln
 
 
-def _say_withheld(pr: str, why: str) -> None:
+def _say_withheld(why: str) -> None:
     if why:
-        say(f"no next grant for PR #{pr}: {why}")
+        say(why)
 
 
 def forming(ln: Landing, take_turn: merge.TakeTurn) -> merge.TakeTurn:
@@ -648,12 +648,13 @@ def forming(ln: Landing, take_turn: merge.TakeTurn) -> merge.TakeTurn:
 
     def take(draft: str) -> tuple[bool, int]:
         batches = bool(draft) and ln.opts.batch and not ln.lands_alone
-        withheld = OnChange(partial(_say_withheld, ln.opts.pr))
+        withheld = OnChange(_say_withheld)
 
         def ask(
             me: Place, others: tuple[Place, ...]
         ) -> tuple[Callable[[], None] | None, str]:
             release, why = start_ahead(ln, me, others)
+            why = why and f"no next grant: {why}"
             withheld(why)
             return release, why
 
