@@ -99,6 +99,8 @@ ALLOWED = {
         "health_gate",
         # The per-user verdict record `Tools.record_verdict` writes by default.
         "verdict_log",
+        # `Tools.unit_state_root`, where a lander unit writes its verdict file.
+        "handoff",
     },
     # The record `probe.py landing-verdicts` reads; a leaf, written through `Tools`.
     "verdict_log": set(),
