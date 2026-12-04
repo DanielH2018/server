@@ -200,6 +200,6 @@ groups:
           summary: 'configarr: a sync logged an ERROR or FATAL line in the last 26 hours.'
           description: >-
             configarr logged {{ $value }} ERROR or FATAL lines in the last 26 hours, though its
-            Job may have exited 0. The alert stays firing until the line is 26 hours old, even
-            after a clean sync. Read the newest configarr Job's log with `kubectl -n homelab
-            logs job/<name>`, listed by `kubectl -n homelab get jobs`.
+            Job may have exited 0. It stays firing until the line is 26 hours old, even after a
+            clean sync. `kubectl -n homelab get jobs` lists the configarr Jobs; read the newest
+            one's log.
