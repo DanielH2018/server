@@ -25,6 +25,7 @@ from itertools import pairwise
 
 from hypothesis import example, given
 from hypothesis import strategies as st
+from test_land_replay import _held, _ledger
 
 from deploy_tools.land_lib.core import queue_machine
 from deploy_tools.land_lib.core.queue_state import Kind
@@ -176,6 +177,23 @@ def test_a_serial_hold_replays_without_the_drain_it_waited_live(
         day = simulator.replay(landings, policy)
         serial = next(t for t in day.takes if t.pr == "10053")
         assert serial.released == max(serial.taken + net, 100 + to_verdict), policy.name
+
+
+@given(held=st.integers(1, 300), drain_wait=st.integers(0, 1200))
+@example(held=30, drain_wait=120)
+def test_a_serial_hold_never_replays_shorter_than_nothing_whatever_drain_its_ledger_sums(
+    held, drain_wait
+):
+    # The ledger sums the drain over every ask, so it can exceed the merging ask's hold.
+    lines = [
+        *_held("10054", 110, 110, 110 + held, Kind.SERIAL),
+        _ledger("10054", 110 + held, 0, drain_wait=drain_wait),
+    ]
+    [landing] = records.landings(lines, -10, 10_000)
+    assert landing.asks[-1].drain_wait == min(drain_wait, held)
+    for policy in simulator.POLICIES:
+        [take] = simulator.replay([landing], policy).takes
+        assert take.released >= take.taken, policy.name
 
 
 @st.composite

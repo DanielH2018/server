@@ -110,8 +110,8 @@ class Ask:
         merging_members: The seconds it kept the turn in Merged after its own merge, while
             it merged the members of its batch.
         drain_wait: The seconds of `held` it waited for the verdicts of the landings past
-            their merge before its own merge, as its ledger line recorded them; 0 for an ask
-            that did not merge the PR itself.
+            their merge before its own merge, as its ledger line recorded them, at most
+            `held`; 0 for an ask that did not merge the PR itself.
     """
 
     asked: float
@@ -250,10 +250,15 @@ def _ledger_line(steps: list[Transition], ledgered: list[Ledgered]) -> Ledgered 
 
 
 def _with_drain_wait(asks: tuple[Ask, ...], drain_wait: int) -> tuple[Ask, ...]:
-    """`asks` with `drain_wait` on the last ask that held the turn and merged the PR."""
+    """`asks` with `drain_wait` on the last ask that held the turn and merged the PR.
+
+    The ledger sums the drain over every ask, and counts it in whole polls, so it can exceed
+    that ask's hold. The ask takes at most its own hold of it.
+    """
     for at in reversed(range(len(asks))):
-        if asks[at].merged and asks[at].held is not None:
-            drained = replace(asks[at], drain_wait=float(drain_wait))
+        held = asks[at].held
+        if asks[at].merged and held is not None:
+            drained = replace(asks[at], drain_wait=min(float(drain_wait), held))
             return (*asks[:at], drained, *asks[at + 1 :])
     return asks
 
