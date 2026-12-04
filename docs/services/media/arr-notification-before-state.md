@@ -36,3 +36,75 @@ had. The operator deleted the row in the UI on 2026-11-22 (#9737).
 notifications already existed when this role was written, so only the update-and-no-op branch
 has run against those apps. Lidarr's first deploy is the first live create; before it, the
 create branch is covered by the schema test and the fixture run alone.
+
+## Decisions worth not re-opening: health-only triggers, adopt and never delete, never through Traefik
+
+- **Health-only triggers.** Issue #1377 asked for on-grab, on-import and on-application-update
+  as well. That is a behaviour change, not a declaration — every episode and every movie import
+  would post to the channel. `arr_notification_triggers` in `defaults/main.yml` carries the
+  `# DECIDED:` marker and the argument; widening is an edit to that one list.
+- **It adopts, it never deletes.** A Discord notification this role does not match is left
+  alone. Deleting on a name miss would destroy live rows from a deploy path.
+- **The API version is per app, inside the script.** `ARR_API_VERSIONS` maps sonarr and radarr
+  to `v3` and Lidarr and Prowlarr to `v1`, keyed like `ARR_PORTS`, so no caller passes it. Lidarr's
+  notification carries `onHealthIssue`, `onHealthRestored` and `includeHealthWarnings` under
+  the same names (Lidarr `v3.1.6.5079`, `NotificationResource`), and so does Prowlarr's (Prowlarr
+  `develop` on 2026-11-21, `Prowlarr.Api.V1` `NotificationResource`), so the health-only
+  default applies unchanged. Prowlarr's `onGrab` and `onApplicationUpdate` are set false.
+- **Every trigger the app carries is set, not just the true ones.** `trigger_keys` derives the
+  set from the object the API returned, because the apps do not carry the same keys
+  and upstream adds more. Declaring only the true half would let a trigger enabled in the UI
+  survive a deploy that is meant to be the whole truth about when Discord is notified.
+- **The update merges into the body the API returned.** Building one from scratch blanks
+  `grabFields` / `importFields` / `manualInteractionFields`, which the app then repopulates
+  empty — content loss from a task that meant to change two booleans.
+- **Never through Traefik.** Neither app has an Authelia bypass for `/api/*`, so a routed
+  request 302s at the middleware without reaching the app. The seed Job runs inside the
+  cluster, so it dials the app's Service by its cluster name,
+  `<app>.homelab.svc.cluster.local`. A hand run from outside the cluster cannot resolve that
+  name, so it sets `ARR_HOST` to the Service's ClusterIP, the same workaround as
+  `scripts/diagnostics/probe_lib/arr.py`.
+- **Secrets arrive in the environment, and the script never prints a field value.** The Job
+  fills `ARR_API_KEY` and `ARR_DISCORD_WEBHOOK_URL` from two Secrets, and a hand run sets them
+  in the operator's shell; neither passes them on argv. The script's output is one line naming
+  the decision (created, updated or no change). The Job log can therefore be read in full,
+  failures included.
+
+## Verifying it by hand
+
+The script imports only modules the Job census admits, so a hand run reaches the app through
+`scripts/renderer/job_files/flux_job_connect.py:open_url` as the Job does. A refused connect
+therefore retries for 60 seconds in a hand run too
+(`scripts/renderer/job_files/flux_job_connect.py:RETRY_SECONDS`). Lidarr's API is `v1` only: a
+red-proof pair seeds it against a fixture that serves only `/api/v1` (accepted) and only
+`/api/v3` (refused)
+(`k8s/roles/arr-notification/tests/test_seed_job.py::test_lidarr_seeds_over_api_v1_and_only_v1`).
+
+`probe.py arr <app> notification` **prints the webhook URL in full**. Filter it:
+
+```bash
+uv run python scripts/diagnostics/probe.py arr sonarr notification --json \
+  | jq -c '[.[]|{id,name,implementation,on:[to_entries[]|select((.key|startswith("on")) and (.value==true))|.key]}]'
+```
+
+To make the app post a real Discord message through the resolved spec, run the seed with
+`--test` — same env contract, and it changes nothing:
+
+```text
+ARR_APP=… ARR_HOST=<clusterIP> ARR_API_KEY=… ARR_DISCORD_WEBHOOK_URL=… \
+ARR_NOTIFICATION_NAME='Discord (health)' ARR_NOTIFICATION_USERNAME=Sonarr \
+ARR_NOTIFICATION_TRIGGERS='["onHealthIssue","onHealthRestored"]' \
+ARR_NOTIFICATION_INCLUDE_HEALTH_WARNINGS=false \
+PYTHONPATH=scripts/renderer/job_files \
+uv run python k8s/roles/arr-notification/files/seed_arr_notification.py --test
+```
+
+`PYTHONPATH` is there because the script opens every connection through
+`flux_job_connect.py`, which lives in `scripts/renderer/job_files/`.
+
+## Why it exists: a Connect notification is a row in the app's database that no manifest reproduces
+
+A Connect notification is a row in `sonarr.db` / `radarr.db` on the app's
+config PVC. No manifest reproduces it, so a Longhorn revert past its creation, or anyone
+recreating the claim, drops it silently — and the alert that goes missing is the health alert
+that would have reported the problem.

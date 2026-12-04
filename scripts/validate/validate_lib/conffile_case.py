@@ -26,7 +26,13 @@ import subprocess
 import sys
 from pathlib import Path
 
-from validate.validate_lib.host_container import CaseRun, CaseFailed, Container, expect
+from validate.validate_lib.host_container import (
+    HOMELAB_APT,
+    CaseRun,
+    CaseFailed,
+    Container,
+    expect,
+)
 from validate.validate_lib.host_fixtures import (
     build,
     publish,
@@ -151,8 +157,9 @@ def _upgrade(c: Container, offered: str) -> str:
         The outcome the upgrade recorded.
     """
     before = _version(c)
+    # The image's mirror serves nothing the case installs, and a slow one costs minutes of retries.
     c.ok(
-        "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y"
+        f"apt-get update {HOMELAB_APT} && DEBIAN_FRONTEND=noninteractive apt-get install -y"
         f" --only-upgrade -o Dpkg::Options::=--force-confold {OWNER}"
     )
     result = outcome(before, offered, _version(c), _has_line(c))

@@ -1,9 +1,12 @@
-"""Rendered-manifest property rows over a pod's kernel confinement.
+"""Rendered-manifest property rows over a pod's kernel confinement and the admission policies.
 
 `test_rendered_properties.py` runs these rows beside its own; the rules for what makes a row are
 in its docstring.
 """
 
+from functools import cache
+
+from _k8s_render import rendered_docs
 from _property_table import Property
 from _workload_property_rows import (
     MIN_POD_TEMPLATES,
@@ -37,6 +40,38 @@ def _unconfined_seccomp_offence(role: str, pod: dict) -> str | None:
 
 def _seccomp(profile_type: str) -> dict:
     return {"seccompProfile": {"type": profile_type}}
+
+
+@cache
+def _rendered_policy_names() -> frozenset[str]:
+    return frozenset(
+        doc["metadata"]["name"]
+        for _role, _tpl, doc in rendered_docs()
+        if doc["kind"] == "ValidatingAdmissionPolicy"
+    )
+
+
+def _policy_bindings(role: str, tpl: str, doc: dict):
+    if doc["kind"] == "ValidatingAdmissionPolicyBinding":
+        yield doc["metadata"]["name"], doc
+
+
+def _unrendered_policy_offence(role: str, binding: dict) -> str | None:
+    policy = binding["spec"]["policyName"]
+    if policy in _rendered_policy_names():
+        return None
+    return (
+        f"binds policy {policy!r}, and no rendered ValidatingAdmissionPolicy has that name; "
+        "a policy created later under it would be enforced at once"
+    )
+
+
+def _binding(policy: str) -> dict:
+    return {
+        "kind": "ValidatingAdmissionPolicyBinding",
+        "metadata": {"name": "fake-binding"},
+        "spec": {"policyName": policy, "validationActions": ["Deny"]},
+    }
 
 
 SECURITY_PROPERTIES = (
@@ -86,5 +121,24 @@ SECURITY_PROPERTIES = (
         ),
         min_matches=MIN_POD_TEMPLATES,
         must_find=POD_TEMPLATES_MUST_FIND,
+    ),
+    Property(
+        name="every-admission-binding-names-a-rendered-policy",
+        reason=(
+            "The dry-run identity may `create` a ValidatingAdmissionPolicy, and the API server "
+            "exempts writes to admission policies from every policy, so that create can be real "
+            "(the DECIDED marker in `k8s/roles/cluster-base/templates/dryrun-rbac.yaml.j2`). A "
+            "created policy enforces nothing without a binding. A binding whose `policyName` "
+            "names no live policy waits for one, and a policy created under that name is "
+            "enforced at once, so it could refuse requests cluster-wide. Bindings reach the "
+            "cluster only from this render, through Flux, so each binding must name a "
+            "ValidatingAdmissionPolicy the same render contains."
+        ),
+        select=_policy_bindings,
+        offence=_unrendered_policy_offence,
+        red=("cluster-base", _binding("fake-missing-policy")),
+        green=("cluster-base", _binding("homelab-dryrun")),
+        min_matches=2,
+        must_find=frozenset({"homelab-dryrun", "longhorn-restore-drill"}),
     ),
 )

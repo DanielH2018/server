@@ -2,7 +2,7 @@
 {% from 'security-context.yml.j2' import job_hardened_security_context with context %}
 {# files/zot_tagger.py holds what a run does; this file schedules it. #}
 {% set prefixes = {} %}
-{% for upstream in zot_k8s_upstreams %}
+{% for upstream in k8s_zot_upstreams %}
 {%   set _ = prefixes.update({upstream.host: upstream.prefix}) %}
 {% endfor %}
 ---

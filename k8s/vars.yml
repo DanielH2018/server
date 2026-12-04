@@ -209,6 +209,14 @@ k8s_registry_dockerhub_mirror_port: 5005
 # reason k8s_registry_cluster_ip is; the registry node reaches the loopback hostPort instead.
 k8s_zot_cluster_ip: 10.43.51.15
 k8s_zot_port: 5006
+# The upstreams zot syncs on demand, each served under `<prefix>/`: zot ignores containerd's
+# `ns=` parameter, so one zot cannot tell two registries' same-named repositories apart
+# otherwise. `host` is the registry name an image ref carries. zot's sync config, its tagger
+# and each node's registries.yaml `rewrite` read this one list.
+k8s_zot_upstreams:
+  - {prefix: ghcr, host: ghcr.io, url: https://ghcr.io}
+  - {prefix: lscr, host: lscr.io, url: https://lscr.io}
+  - {prefix: dockerhub, host: docker.io, url: https://registry-1.docker.io}
 # Follows the cluster so staging never pushes to or pulls from the prod registry.
 k8s_registry_node: "{{ k8s_primary_node }}"
 # Fully qualified: a builder pod may lack a search domain, and a wrong namespace reads as a DNS
