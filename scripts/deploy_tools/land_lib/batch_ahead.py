@@ -5,6 +5,10 @@ its own batch on the commit the turn's holder publishes and opens the batch's pu
 its run overlaps the holder's run (`next_grant.py`). The run is left in `ln.ahead_run`. Once
 the landing holds the turn, `_kept` keeps that run while master's tip holds the tree it was
 stacked on, and `_discard_ahead` deletes it otherwise. `batch.forming` calls all three.
+
+A draft whose head does not merge onto the holder's commit records that conflict beside the
+line, so a younger draft may take the grant past it, and `refuse_conflict` ends its landing
+`merge-conflict` before its turn once master holds that commit's tree.
 """
 
 from collections.abc import Callable
@@ -38,38 +42,44 @@ from deploy_tools.land_lib.core.queue_state import (
     Withheld,
 )
 from deploy_tools.land_lib.landing import BRANCH, Landing
-from deploy_tools.land_lib.outcome import say
+from deploy_tools.land_lib.outcome import Verdict, say
 
 
-def _start(ln: Landing, head: str, tip: next_grant.Tip) -> Run | None:
-    """Start this landing's batch on the holder's `tip`; None when no run was started.
+def _start(ln: Landing, head: str, tip: next_grant.Tip) -> tuple[Run | None, str]:
+    """Start this landing's batch on the holder's `tip`.
 
     The landing does not hold the turn. It checks its own draft and each member as a holder
     does before a run, and a rule that bars one starts no run for it.
+
+    Returns:
+        The run, or None when none was started; and the tree of `tip` when `head` does not
+        merge onto it, else "". A start that failed for any other reason names no tree.
     """
     pr = ln.opts.pr
-    run = None
+    run, conflict_tree = None, ""
     try:
         why = slots.bar_member(ln, head)
         if why:
             say(f"starting no run for PR #{pr} before its turn: {why}")
-            return None
+            return None, ""
         on_tree = hub.tree_of(ln, tip.sha)
         run = _open(ln, head, tip.sha, choose(ln, head, tip.prs), tip.prs)
         if run:
             run.on, run.on_tree = tip.sha, on_tree
+        else:
+            conflict_tree = on_tree
     except Exception as exc:
         # DECIDED: a batch never fails the landing that forms it.
         say(f"could not start PR #{pr}'s run before its turn ({exc!r})")
     if run is None:
         hub.drop_branch(ln, f"queue/{pr}", may_be_gone=True)
-        return None
+        return None, conflict_tree
     numbers = [pr, *(member.ln.opts.pr for member in run.members)]
     say(
         f"holding the next grant: started the run of {_named(numbers)} before the turn, "
         f"stacked on {tip.sha[:8]}, which holds {_named(tip.prs)}"
     )
-    return run
+    return run, ""
 
 
 def _withheld(grants: list[Grant], queue: QueueState) -> str:
@@ -93,6 +103,12 @@ def _withheld(grants: list[Grant], queue: QueueState) -> str:
                 f"{queue_machine.RUN_PEAK_JOBS} would pass the cap of "
                 f"{queue_machine.JOB_CAP}"
             )
+        case [Withheld(rule=NextRule.CONFLICTS)]:
+            return (
+                f"its head does not merge onto {queue.tip[:8]}, the batch of "
+                f"{_named(queue.ahead or ())}; a younger draft may take the grant, and "
+                "once that batch merges this landing ends merge-conflict before its turn"
+            )
         case [Withheld(rule=NextRule.START_FAILED)]:
             return (
                 f"its run did not start on {queue.tip[:8]} in {queue_machine.START_TRIES} "
@@ -114,7 +130,9 @@ def start_ahead(
     grant up (`_drop_ahead`) and asks for the grant again in the same call. A grant under
     which no run starts is given up in the same call, and the failure is counted
     (`ln.next_failed_start`). `schedule` withholds the grant once starts on one holder
-    commit and draft head have failed `queue_machine.START_TRIES` times in a row.
+    commit and draft head have failed `queue_machine.START_TRIES` times in a row, or once,
+    when the head does not merge onto that commit. That conflict is also written beside the
+    line, where the drafts behind this one read it.
 
     Args:
         me: This landing's place, with its draft's head and its ticket.
@@ -158,13 +176,63 @@ def start_ahead(
         return ln.give_up_next, f"a read the grant needs failed ({exc})"
     if not release:
         return None, "another landing holds the next grant"
-    ln.ahead_run = _start(ln, me.head, tip)
+    ln.ahead_run, conflict_tree = _start(ln, me.head, tip)
     if ln.ahead_run:
         return release, ""
     release()
-    ln.next_failed_start = FailedStart.after(ln.next_failed_start, tip.sha, me.head)
+    ln.next_failed_start = FailedStart.after(
+        ln.next_failed_start, tip.sha, me.head, conflict_tree
+    )
+    if conflict_tree:
+        _record_conflict(ln, me.head, tip.sha)
     held = queue_machine.schedule(replace(queue, failed_start=ln.next_failed_start))
     return None, _withheld(held, queue) or "its run did not start; it asks again"
+
+
+def _record_conflict(ln: Landing, head: str, tip: str) -> None:
+    """Write beside the line that `head` does not merge onto the holder's commit `tip`.
+
+    A line that cannot be written is said: the drafts behind this one then wait behind it.
+    """
+    try:
+        turn.line_of(ln)("conflict", ln.opts.pr, head, tip)
+    except (OSError, ValueError) as exc:
+        say(f"could not write PR #{ln.opts.pr}'s conflict beside the line ({exc})")
+
+
+def refuse_conflict(ln: Landing, head: str) -> None:
+    """End this landing `merge-conflict` before its turn, when master holds the conflict.
+
+    `turn._wait` calls this before each try of the turn. A draft whose head did not merge
+    onto the holder's commit under the `next` grant would end so in its turn, at the branch
+    update, once master's tip holds that commit's tree. This reads master's tree only while
+    such a conflict stands for `head`, and confirms it with a merge onto master's tip, so a
+    failed read, a tree that differs, or a head that merges lets the landing take its turn.
+    The conflict is settled once master holds that tree, whatever the merge says.
+
+    Raises:
+        Outcome: `merge-conflict`, when `head` does not merge onto master's tip.
+    """
+    failed = ln.next_failed_start
+    if not (failed and failed.conflict_tree and failed.head == head):
+        return
+    pr = ln.opts.pr
+    try:
+        base, tree = hub.master_tree(ln)
+    except (*hub.GH_FAILED, gh_read.GhReadFailed) as exc:
+        say(f"could not read {BRANCH}'s tree for PR #{pr}'s conflict ({exc})")
+        return
+    if tree != failed.conflict_tree:
+        return
+    ln.next_failed_start = None
+    if hub.merges_onto(ln, f"queue/{pr}-{BRANCH}", base, head):
+        return
+    ln.die(
+        f"PR #{pr}'s head does not merge onto {failed.tip[:8]}, whose tree {BRANCH} now "
+        f"holds — rebase it onto origin/{BRANCH}, push, then re-run this",
+        1,
+        Verdict.MERGE_CONFLICT,
+    )
 
 
 def _drop_ahead(ln: Landing, tip: next_grant.Tip) -> None:

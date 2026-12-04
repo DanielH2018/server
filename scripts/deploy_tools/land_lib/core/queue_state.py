@@ -3,7 +3,7 @@
 `queue_machine.schedule` decides over a `QueueState` and does no I/O. A fact the landing has
 not read is None there, and `schedule` asks for it with a `Read` or a `ReadKind`. The landing
 builds the state from what it reads: `turn._wait` from its own place and the fresh tickets
-its stand reads, `batch._members` from the drafts' places the line lists (`line.py`), and
+its stand reads, `batch_members.choose` from the drafts' places the line lists (`line.py`), and
 `slots._ask` from the hold, the no-promotion window, the serial lock and the slots, and
 `batch_ahead.start_ahead` from the tip the turn's holder published and the CI jobs in flight.
 """
@@ -116,6 +116,8 @@ class NextRule(Enum):
     # The draft's run did not start, `queue_machine.START_TRIES` times in a row, on the
     # commit the holder still publishes and the draft's head.
     START_FAILED = "start-failed"
+    # The draft's head does not merge onto the commit the holder still publishes.
+    CONFLICTS = "conflicts"
 
 
 @dataclass(frozen=True)
@@ -129,12 +131,15 @@ class Place:
         ticket: When its landing first asked for the turn, in nanoseconds on the turn host's
             clock. 0 for a place a landing on older code wrote, which holds no ticket.
         kind: What its PR changes, or None while its files are not read.
+        conflicts_on: The commit a holder published that its head does not merge onto, as
+            its own landing found under the `next` grant, or "".
     """
 
     pr: str
     head: str = ""
     ticket: int = 0
     kind: Kind | None = None
+    conflicts_on: str = ""
 
 
 @dataclass(frozen=True)
@@ -145,17 +150,23 @@ class FailedStart:
         tip: The commit the holder published, which the run was to stack on.
         head: The draft's head.
         tries: The starts in a row that failed on this `tip` and `head`.
+        conflict_tree: The tree of `tip` when the head does not merge onto it; "" for a
+            start that failed for any other reason, a GitHub error included.
     """
 
     tip: str
     head: str
     tries: int
+    conflict_tree: str = ""
 
     @staticmethod
-    def after(last: "FailedStart | None", tip: str, head: str) -> "FailedStart":
+    def after(
+        last: "FailedStart | None", tip: str, head: str, conflict_tree: str = ""
+    ) -> "FailedStart":
         """The failure that follows `last`: one more try on its tip and head, else the first."""
         again = last is not None and (last.tip, last.head) == (tip, head)
-        return FailedStart(tip, head, last.tries + 1 if last and again else 1)
+        tries = last.tries + 1 if last and again else 1
+        return FailedStart(tip, head, tries, conflict_tree)
 
 
 @dataclass(frozen=True)

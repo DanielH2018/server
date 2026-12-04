@@ -39,7 +39,7 @@ becomes a named invariant with a test.
 
 Slice 1 is built: `land_lib/transitions.py` writes the state and transition records.
 Slice 2 is built: `land_lib/core/queue_machine.py` holds the turn's ordering decisions, which
-`turn._wait` and `batch._members` call. Slice 3 is built: those decisions serve the
+`turn._wait` and `batch_members.choose` call. Slice 3 is built: those decisions serve the
 turn by ticket, under *The ticket protocol* below. Slice 4 is built:
 `land_lib/core/landing_state.py` holds `LandingState`, and `land_lib/core/landing_machine.py`
 holds `step` for the merge wait. `merge.await_merge` is the driver: it carries out each
@@ -349,7 +349,9 @@ overlaps the holder's run and merges. This is the pipelining of slice 7.
   place of the commit (`next_grant.RED`) until it publishes its own run's commit.
 - **`schedule` grants `next`** to a draft when the holder published a tip, no fresh place
   outside the holder's batch holds an older ticket, the PR is not serial, and the jobs in
-  flight plus one run's peak fit under `queue_machine.JOB_CAP`. The landing reads the tip
+  flight plus one run's peak fit under `queue_machine.JOB_CAP`. An older place whose head
+  conflicts with the tip withholds nothing (*A front draft that conflicts*, below). The
+  landing reads the tip
   with one operation on the line, and counts the jobs with three GitHub calls and one more
   for each live run (`next_grant.jobs_in_flight`). A read that fails grants nothing.
 - **A run that may still create jobs counts as its peak.** GitHub lists a job only once its
@@ -392,6 +394,43 @@ overlaps the holder's run and merges. This is the pipelining of slice 7.
   that job writes the members' tested-tree records.
 - **A stale tip costs a run, never a merge.** A holder that dies leaves its record behind
   until the next holder takes the turn. A run stacked on it fails the `Keep` rule.
+
+#### A front draft that conflicts
+
+The operator ruled on 2026-12-04 that a younger draft takes the `next` grant when the front
+draft's head conflicts with the holder's batch, and in no other case. The front draft is the
+oldest ticket outside the holder's batch. A younger draft's early run is kept only if
+master ends at the commit it stacked on (`batch_ahead._kept`), and that depends on what the
+front draft does in its own turn:
+
+| The front draft cannot use the grant because | It then | A younger draft's early run is |
+|---|---|---|
+| its head conflicts with the holder's batch | most likely ends `merge-conflict` and merges nothing | kept |
+| it is a serial PR, or its files could not be read (`NextRule.LANDS_ALONE`) | lands alone and moves master | wasted, a run's peak of CI jobs under the cap of 20 |
+| its run failed to start `START_TRIES` times for another reason | tests in its turn and moves master | wasted |
+
+- **The conflict is its own fact.** `batch_ahead._start` tells a head that does not merge
+  onto the tip (GitHub's 409 on the stack) apart from a start that failed for any other
+  reason, a GitHub error included. Only the conflict is recorded as
+  `FailedStart.conflict_tree`, which withholds the draft's own grant at once
+  (`NextRule.CONFLICTS`). It is also written beside the line as `<pr>.<uid>.conflict`, which
+  every landing's stand reads as `Place.conflicts_on` for that place's head only.
+- **`schedule` passes over a place that conflicts on the tip.** `queue_machine._next` leaves
+  out of the older-ticket rule a place whose `conflicts_on` is the commit the holder
+  publishes. A record on an earlier tip stands for nothing. One draft holds the grant at a
+  time, under the same job cap, so the oldest draft behind the conflicting ones is granted.
+- **The front draft keeps its ticket.** Tickets still decide the turn, and the grant still
+  merges nothing (`invariants`). `land.sh --status` shows the front draft's reason, which
+  names the conflict, and the younger draft in Ahead.
+- **The front draft does not spend a turn on the conflict.** Before each try of the turn,
+  a draft with a conflict on its head reads master's tree (`batch_ahead.refuse_conflict`).
+  Once master holds the tree of the tip it conflicted with, the holder's batch has merged.
+  The landing then confirms the conflict with a merge onto master's tip, and ends
+  `merge-conflict` before it takes the turn, the verdict the turn's branch update would
+  have reached. A failed read, a tree that differs or a head that merges lets it take its
+  turn as before. On 2026-12-03, 11013's turn spent up to 46 s to reach the conflict its
+  log had named while it waited
+  ([#11354](https://github.com/DanielH2018/server/issues/11354)).
 
 The deliberate changes of behaviour are these. A draft's batch run can start while another
 landing holds the turn. Every draft holder writes its record beside the line at its take,
@@ -626,6 +665,12 @@ green batches of 2026-11-26 and 2026-11-27 whose logs are clean show where they 
   60 s, and each member's by 30 s. Both are whole polls of 30 s. A turn that merged four PRs
   took 510 s, and about 150 s of it was the gap between a check finishing and the next poll.
 - **A batch merged 2.5 PRs on average**, against a limit of 4.
+
+The log lines that mark a turn's steps open with their UTC time: the take, a branch update,
+a batch's run starting and its verdict, the split's answer, and the turn given back or up
+(`outcome.say`'s `at`). The seconds a red run or a conflict cost a turn are their
+difference. Before 2026-12-04 the lines had no time, so the costs
+[#11354](https://github.com/DanielH2018/server/issues/11354) counts are upper bounds.
 
 ### Queue wait
 

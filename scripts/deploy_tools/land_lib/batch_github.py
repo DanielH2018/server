@@ -1,6 +1,7 @@
 """The calls a landing batch makes to GitHub: its branch, its run, its label.
 
-`batch.py` decides what a batch holds and when each PR merges. This module is how it reaches
+`batch.py`, `batch_stack.py` and `batch_ahead.py` decide what a batch holds and when each PR
+merges. This module is how they reach
 GitHub for that: it builds the `queue/<PR>` branch one `merges` call a head, waits for the
 branch's CI run, and sets and removes the label under which a PR's own run stands in for the
 batch's. Every call goes through the landing's `Tools`, so the landing pushes nothing and the
