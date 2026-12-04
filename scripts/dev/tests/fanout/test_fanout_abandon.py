@@ -236,7 +236,7 @@ CONFLICT = "VERDICT: merge-conflict (PR #4000 conflicts with master)"
 CONFLICT_LOG = (
     f"LAND-RESULT: verdict=merge-conflict cause=- pr=4000 exit=1\n{CONFLICT}\n"
 )
-HEADROOM = f"1\n12884901888\n1\n12884901888\n0\n{HOST_KEY}\n"
+HEADROOM = f"1\n12884901888\n1\n12884901888\n0\n33554432\n{HOST_KEY}\n"
 
 
 CONFLICTS = "tree0\nscripts/a.py\ndocs/b.md\nexit=1\n"

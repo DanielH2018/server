@@ -16,7 +16,7 @@ from dev.fanout_lib.target import Target
 from dev.fanout_lib.place import main
 from _fanout_fakes import HOST_KEY, fake_tools, labelled_issue, ok
 
-HEADROOM = f"1\n12884901888\n1\n12884901888\n0\n{HOST_KEY}\n"
+HEADROOM = f"1\n12884901888\n1\n12884901888\n0\n33554432\n{HOST_KEY}\n"
 
 
 CLAIMED = [labelled_issue(1, "one"), labelled_issue(2, "two")]
@@ -109,7 +109,7 @@ def test_an_unpinned_launch_reads_both_hosts_and_places_on_the_emptier_one(tmp_p
     tools, run = fake_tools(
         answers={
             "daniel-box": ok(
-                f"5368709120\n12884901888\n5368709120\n12884901888\n1\n{HOST_KEY}\n"
+                f"5368709120\n12884901888\n5368709120\n12884901888\n1\n33554432\n{HOST_KEY}\n"
             ),
             "daniel-server": ok(HEADROOM),
         },

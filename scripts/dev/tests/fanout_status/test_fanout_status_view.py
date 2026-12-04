@@ -13,7 +13,7 @@ from dev.fanout_lib.status_view import runs_lines, status_lines
 from _fanout_fakes import HOST_KEY, fake_tools, ok
 
 PR = "https://github.com/o/r/pull/9"
-HEADROOM = f"1\n12884901888\n1\n12884901888\n0\n{HOST_KEY}\n"
+HEADROOM = f"1\n12884901888\n1\n12884901888\n0\n33554432\n{HOST_KEY}\n"
 
 
 def _row(batch, state, pr_url="", text="", unconfirmed=False):

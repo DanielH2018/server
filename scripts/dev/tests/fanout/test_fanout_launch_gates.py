@@ -19,7 +19,7 @@ from dev.fanout_lib.place import main
 from dev.fanout_lib.unit_state import MARKER
 from _fanout_fakes import HOST_KEY, fake_tools, ok
 
-HEADROOM = f"1\n12884901888\n1\n12884901888\n0\n{HOST_KEY}\n"
+HEADROOM = f"1\n12884901888\n1\n12884901888\n0\n33554432\n{HOST_KEY}\n"
 CLAIMED = [
     Issue(1, "one", IssueState.OPEN, body="body one", labels=frozenset({"claude"})),
     Issue(2, "two", IssueState.OPEN, body="body two", labels=frozenset({"claude"})),
