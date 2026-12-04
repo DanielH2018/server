@@ -3,7 +3,7 @@
 
 Two ways the check goes wrong are pinned here: a false positive from PyYAML's octal parsing,
 and a schema version that drifts from the cluster. The CRD half covers what the vendored
-catalog schemas do catch (a misspelled key, a missing required field) and, deliberately, what
+CRD schemas do catch (a misspelled key, a missing required field) and, deliberately, what
 they do not.
 
 Run: uv run pytest scripts/validate/tests/renders/test_k8s_schema.py
@@ -129,7 +129,7 @@ def test_strict_schema_closes_objects_with_properties_and_only_those():
 
 
 def test_a_crd_falls_through_to_its_vendored_schema():
-    # Traefik CRDs define their shape in the cluster, so they fall through to the vendored catalog
+    # Traefik CRDs define their shape in the cluster, so they fall through to the vendored CRD
     # schema; a well-formed one PASSES rather than skips.
     crd = {
         "apiVersion": "traefik.io/v1alpha1",
@@ -344,6 +344,36 @@ def test_a_schema_rewritten_on_disk_is_read_afresh(tmp_path):
     assert (
         crd_schema_error(widget, tmp_path) == "<root>: 'status' is a required property"
     )
+
+
+_OPEN_WIDGET_SCHEMA = json.dumps(
+    {
+        "type": "object",
+        "properties": {
+            "apiVersion": {"type": "string"},
+            "kind": {"type": "string"},
+            "spec": {"type": "object", "properties": {"size": {"type": "integer"}}},
+        },
+    }
+)
+
+
+def test_a_known_key_under_an_open_vendored_schema_is_clean(tmp_path):
+    schema = tmp_path / "example.com" / "widget_v1.json"
+    schema.parent.mkdir()
+    schema.write_text(_OPEN_WIDGET_SCHEMA)
+    widget = {"apiVersion": "example.com/v1", "kind": "Widget", "spec": {"size": 1}}
+    assert crd_schema_error(widget, tmp_path) is None
+
+
+def test_an_unknown_key_under_an_open_vendored_schema_is_flagged(tmp_path):
+    # The file is written open, as the CRD declares it; the validator closes it at load.
+    schema = tmp_path / "example.com" / "widget_v1.json"
+    schema.parent.mkdir()
+    schema.write_text(_OPEN_WIDGET_SCHEMA)
+    widget = {"apiVersion": "example.com/v1", "kind": "Widget", "spec": {"sise": 1}}
+    err = crd_schema_error(widget, tmp_path)
+    assert isinstance(err, str) and "sise" in err
 
 
 def test_a_vendored_schema_that_is_no_schema_is_flagged(tmp_path):
