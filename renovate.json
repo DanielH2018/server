@@ -722,7 +722,6 @@
         "k8s/roles/volume-snapshot/defaults/main.yml",
         "k8s/roles/wg-easy/defaults/main.yml",
         "k8s/roles/zigbee2mqtt/defaults/main.yml",
-        "k8s/roles/zot-pilot/defaults/main.yml",
         "k8s/roles/zot/defaults/main.yml",
         "hosts/components/registry-gc/defaults/main.yml"
       ],
