@@ -3,8 +3,9 @@
 This page lists every label on `DanielH2018/server` and `DanielH2018/dotfiles`, the code
 that reads each one, and where each one belongs. It ends with the migration plan for the
 `domain/*` family, which the operator asked to become a GitHub field on 2026-11-22. Slices
-0 to 2 have shipped: the Domain field exists, it is backfilled, and `findings.py` writes and
-reads it. Slices 3 to 5 wait on [#9120][i9120].
+0 to 5 have shipped in code: the Domain field exists, it is backfilled, `findings.py` writes
+and reads it, and no reader takes a retired label. The 69 retired labels themselves wait on
+the operator, under [#11158][i11158].
 
 ## Summary
 
@@ -24,6 +25,7 @@ reads it. Slices 3 to 5 wait on [#9120][i9120].
   `landing-batch`, `dependencies` and `security` stay labels.
 
 [i9120]: https://github.com/DanielH2018/server/issues/9120
+[i11158]: https://github.com/DanielH2018/server/issues/11158
 
 ## Method
 
@@ -200,11 +202,9 @@ writes on `open`, and lose search filtering. I do not recommend it.
 
 ### severity/*, kind/*, not-before:* are deleted under #9120
 
-The fields and types already hold these values; the labels remain only as a read fallback
-for sessions on a pre-field checkout. [#9120][i9120] deletes the fallback
-(`issue_model.py:69`, `:204`, `:215`, `:228`; `plans.py:63`) and the labels. It is deferred
-to 2026-12-03. Nothing new is decided here: the `domain/*` removal joins it, so one slice
-retires every label fallback.
+The fields and types hold these values. [#9120][i9120] deleted the read fallback on
+2026-12-03, and [#11158][i11158] deletes the labels. Nothing new is decided here: the
+`domain/*` removal joins it, so one slice retires every label fallback.
 
 ### escalated becomes derived from the re-observation count
 
@@ -322,7 +322,9 @@ between.
 
 ### Slice 3: delete the labels, with #9120
 
-Once no live session runs a pre-slice-2 checkout, the same date #9120 waits for:
+Once no live session runs a pre-slice-2 checkout, the same date #9120 waits for. Steps 1
+and 3 and the fallbacks shipped with #9120 on 2026-12-03; the label deletion in step 2 is
+[#11158][i11158].
 
 1. Run `fill_domain.py` a last time on each repository, then delete it and its test.
 2. Delete the 14 `domain/*` labels, the 6 `severity/*`, the 6 `kind/*`, the 41

@@ -21,6 +21,7 @@ from lib import host_modules
 import json
 import os
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 
 from lib.json_types import JsonValue
@@ -38,23 +39,27 @@ def gh(
     check: bool = True,
     timeout: float | None = 60.0,
     cwd: str | Path | None = None,
+    input: str | None = None,
+    run: Callable[..., subprocess.CompletedProcess] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """Run ``gh <args>`` and return the completed process.
 
     ``check=True`` raises ``CalledProcessError`` with ``gh``'s stderr attached, which is the
     message a caller wants to show ("not logged in", "HTTP 404"). Pass ``check=False`` to read
     ``returncode`` yourself. ``cwd`` is for a call that resolves the repository from the
-    working tree (``gh pr list --head`` with no ``--repo``); most calls need none.
+    working tree (``gh pr list --head`` with no ``--repo``); most calls need none. ``input``
+    is fed on stdin, for a ``--body-file -``. ``run`` starts the process; tests pass a fake.
     """
     # DECIDED: the budget lives in the wrappers that already run gh, not in a shim ahead of gh
     # on PATH: GitHub has one shim, ghread, and a second is a second thing to understand.
     # (ADR-0034)
     count_call(args)
     env = dict(os.environ, GH_PROMPT_DISABLED="1", GH_NO_UPDATE_NOTIFIER="1")
-    return subprocess.run(
+    return (run or subprocess.run)(
         ["gh", *args],
         cwd=cwd,
         env=env,
+        input=input,
         capture_output=True,
         text=True,
         check=check,

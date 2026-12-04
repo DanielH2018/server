@@ -1,9 +1,11 @@
-"""Decide whether a finished batch is resumed for a merge conflict: `fanout.py place resume`.
+"""Decide whether a finished batch is resumed for its last landing: `fanout.py place resume`.
 
 WHY. A review batch resumes its own implementer when the landing it ran ends
-`merge-conflict` (`review/conflict_resume.py`). A PR the pipeline does not land is landed by
-hand after the unit has stopped, so a conflict there finds no unit. `place resume` starts one
-that runs the same resume, review and landing, and this module is what it checks first.
+`merge-conflict` (`review/conflict_resume.py`) or `pr-ci-red` (`review/review_ci.py`). A PR
+the pipeline does not land is landed by hand after the unit has stopped, so either verdict
+there finds no unit. `place resume` starts one that runs the resume, a review of what it
+pushed and the landing (`review/ci_resume.py` for a red run), and this module is what it
+checks first.
 
 A CONFLICT NO LANDING MET. A PR that conflicts with master when the batch marks it ready gets
 no CI run, so the batch ends before any landing (`review_ci.ready_for_ci`). With no landing
@@ -26,7 +28,8 @@ stamp sorts by time. The newest of these is the PR's last landing:
 `--log` names a log anywhere else, and then no other is read. The verdict is the
 `LAND-RESULT:` line's `verdict` field, or the last `VERDICT:` line of a log with none.
 
-THE BOUND. `MAX_RESUMES` per batch, counted in the manifest as `Batch.conflict_resumes`.
+THE BOUND. `MAX_RESUMES` per batch of either kind, counted in the manifest as
+`Batch.conflict_resumes`.
 """
 
 import argparse
@@ -43,7 +46,7 @@ from dev.fanout_lib import launch_lock, sizing
 from dev.fanout_lib import manifest as manifest_mod
 from dev.fanout_lib.land_result import FINISHED_VERDICTS, last_verdict, reland_command
 from dev.fanout_lib.manifest import Batch
-from dev.fanout_lib.review.api import MERGE_CONFLICT
+from dev.fanout_lib.review.api import MERGE_CONFLICT, PR_CI_RED
 from dev.fanout_lib.target import SERVER, SERVER_TARGET
 from dev.fanout_lib.transport import Tools, registered_keys
 from dev.fanout_lib.unit_state import unit_props_command
@@ -58,6 +61,7 @@ from lib.exit_codes import (
 
 # A PR that conflicts a third time is changing files master keeps changing.
 MAX_RESUMES = 2
+RESUMED_VERDICTS = frozenset({MERGE_CONFLICT, PR_CI_RED})
 READ_TIMEOUT_S = 60.0
 # Restated from `autoland.STATE_DIR / "logs"` because `place clean-one` imports this module with no
 # site-packages.
@@ -117,7 +121,7 @@ class Resumable:
     Attributes:
         batch: the batch's manifest entry.
         pr: its open PR's URL.
-        line: the `VERDICT:` line of the landing that ended `merge-conflict`, or the one
+        line: the `VERDICT:` line of the landing that ended `merge-conflict` or `pr-ci-red`, or the one
             `unlanded_conflict` builds for a PR that conflicts before any landing.
     """
 
@@ -309,11 +313,11 @@ def resumable(
     files = conflicting(sections.get("conflicts", ""))
     if logs:
         last = max(logs, key=lambda entry: entry.stamp)
-        if last.verdict != MERGE_CONFLICT:
+        if last.verdict not in RESUMED_VERDICTS:
             return (
                 f"{name}: the newest landing of #{pr} ({last.where}) ended "
-                f"`{last.verdict or 'with no verdict yet'}`, not `{MERGE_CONFLICT}`; "
-                f"{_next_step(run_id, last.verdict)}"
+                f"`{last.verdict or 'with no verdict yet'}`, not `{MERGE_CONFLICT}` or "
+                f"`{PR_CI_RED}`; {_next_step(run_id, last.verdict)}"
             )
         line = last.line
     elif files:
@@ -326,11 +330,14 @@ def resumable(
             f"name the log with --log <path>, or land the PR with `{reland_command(pr)}`"
         )
     if b.conflict_resumes >= MAX_RESUMES:
+        if files:
+            left = f"#{pr} still conflicts with {SERVER_TARGET.base} in: {', '.join(files)}"
+        else:
+            left = f"#{pr}'s last landing ended: {line}"
         return (
-            f"{name} was resumed {b.conflict_resumes} times for a conflict, which is the "
-            f"limit; #{pr} still conflicts with {SERVER_TARGET.base} in: "
-            f"{', '.join(files) or 'git merge-tree named none'}. Resolve it by hand, or "
-            f"discard the batch with `fanout.py place abandon {run_id} {b.batch}`"
+            f"{name} was resumed {b.conflict_resumes} times, which is the limit; {left}. "
+            f"Repair it by hand, or discard the batch with "
+            f"`fanout.py place abandon {run_id} {b.batch}`"
         )
     return Resumable(b, url, line)
 
@@ -382,7 +389,8 @@ def add_resume_arguments(parser: argparse.ArgumentParser) -> None:
     parser.description = (
         "Restart a finished batch's implementer to bring its PR's branch up to master "
         "after a landing ended merge-conflict, or after the PR conflicted before any "
-        "landing ran, review the resolution, and land again. "
+        "landing ran, or to fix the failed checks after a landing ended pr-ci-red; then "
+        "review what it pushed, and land again. "
         "The pipeline lands the PR as it would have at first; a PR it does not land ends "
         "reviewed, with the land.sh command in its report."
     )
@@ -390,7 +398,8 @@ def add_resume_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--log",
         type=Path,
-        help="the log of the landing that ended merge-conflict, when it is neither in the "
+        help="the log of the landing that ended merge-conflict or pr-ci-red, when it is "
+        "neither in the "
         "batch's worktree nor where this session's `land.sh --detach` writes",
     )
     # Seams for the tests: where a session's landings write, and the lock wait.
@@ -465,7 +474,7 @@ def _resume_locked(
     manifest_mod.save(run, root=root)
     print(
         f"run {run.run_id}: resumed {b.batch} on {b.host} for {found.pr} "
-        f"(conflict resume {resumed.conflict_resumes} of {MAX_RESUMES}); "
+        f"(resume {resumed.conflict_resumes} of {MAX_RESUMES}); "
         f"wait with cc-wait fanout {run.run_id}"
     )
     return FANOUT_PLACE_OK

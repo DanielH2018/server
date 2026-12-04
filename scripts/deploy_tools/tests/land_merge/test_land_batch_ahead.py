@@ -51,6 +51,15 @@ def _names(hub) -> list[str]:
     return [c[0] for c in hub.calls]
 
 
+def _cancelled_trees(hub) -> list[frozenset[str]]:
+    return [hub.tree(commit) for commit in hub.cancelled]
+
+
+def _ahead_run_tree(hub, tip: str) -> frozenset[str]:
+    """The tree of the run PR 999 started under the `next` grant, with 7 behind it."""
+    return hub.tree(tip) | {head_of(OWN), head_of("7")}
+
+
 def test_a_waiting_draft_stacks_its_batch_on_the_tip_the_holder_published(batch_of):
     ln, hub, _, tip = _waiting(batch_of)
     release = _ask(ln)
@@ -137,6 +146,8 @@ def test_a_holder_keeps_the_run_it_started_once_master_holds_the_tip_it_stacked_
     assert len(hub.batch_prs) == 1 and hub.merged == [OWN, "7"]
     assert hub.tree(hub.master) == hub.tree(tip) | {head_of(OWN), head_of("7")}
     assert "keeping the run" in capsys.readouterr().out
+    # A kept run's gate job may still be writing the members' tested-tree records.
+    assert hub.cancelled == []
     # The grant ended, with the wait for the turn, before this landing merged anything.
     assert merged_at_release == [[]]
     assert f"queue/{OWN}" not in hub.branches
@@ -194,7 +205,8 @@ def test_a_granted_landing_cancels_its_run_once_the_holder_tests_another_commit(
     hub, first_tip, released = _second_poll(batch_of, _red_and_own_head_published)
     out = capsys.readouterr().out
     assert "cancelling the run and giving the next grant up" in out
-    assert hub.cancelled == [first_tip]
+    # The second run, stacked on 5's head, stands for nothing at the turn: 5 never merged.
+    assert hub.cancelled[0] == first_tip and len(set(hub.cancelled)) == 2
     # The first grant ended, its branch gone, on the poll that read the new commit, and a
     # second one was granted on that commit in the same poll, which ended with the wait.
     assert released == [(1, False), (2, False)]
@@ -245,12 +257,17 @@ def test_a_holder_whose_batch_is_green_publishes_its_batchs_tip_as_it_merges(
     assert published == [batch_tip, batch_tip]
 
 
-def test_a_holder_stacks_again_when_the_batch_ahead_did_not_all_merge(batch_of, capsys):
-    ln, hub, *_ = _waiting(batch_of)
+def test_a_holder_cancels_its_run_and_stacks_again_when_the_batch_ahead_did_not_all_merge(
+    batch_of, capsys
+):
+    ln, hub, _, tip = _waiting(batch_of)
     ln.tools = _merging(hub, ln, AHEAD[0])
     land(ln)
 
-    assert "is stacked again" in capsys.readouterr().out
+    assert (
+        "cancelling the run, and the batch is stacked again" in capsys.readouterr().out
+    )
+    assert _cancelled_trees(hub) == [_ahead_run_tree(hub, tip)]
     first, second = hub.batch_prs
     assert batch.stacked_on_line(AHEAD) in first["body"]
     assert "Stacked on:" not in second["body"]
@@ -262,7 +279,7 @@ def test_a_holder_stacks_again_when_the_batch_ahead_did_not_all_merge(batch_of, 
 def test_a_holder_whose_code_the_batch_ahead_outdated_drops_its_run_with_members(
     batch_of, capsys
 ):
-    ln, hub, *_ = _waiting(batch_of)
+    ln, hub, _, tip = _waiting(batch_of)
     # The landing's code is master's until the batch ahead merges.
     ln.tools = replace(
         _merging(hub, ln, *AHEAD),
@@ -270,16 +287,18 @@ def test_a_holder_whose_code_the_batch_ahead_outdated_drops_its_run_with_members
     )
     land(ln)
     assert "stands for nothing: its landing code is older" in capsys.readouterr().out
+    assert _cancelled_trees(hub) == [_ahead_run_tree(hub, tip)]
     # Its members merge under no code but master's, so it lands its own PR alone.
     assert hub.merged == [OWN] and hub.ever_labelled == set()
 
 
-def test_a_landing_that_goes_on_without_the_turn_drops_the_run_it_started(batch_of):
-    ln, hub, *_ = _waiting(
+def test_a_landing_that_goes_on_without_the_turn_cancels_the_run_it_started(batch_of):
+    ln, hub, _, tip = _waiting(
         batch_of, turns=(False,), opts={"merge_timeout": 600, "merge_poll": 600}
     )
     land(ln)
     assert len(hub.batch_prs) == 1 and f"queue/{OWN}" not in hub.branches
+    assert _cancelled_trees(hub) == [_ahead_run_tree(hub, tip)]
     # Its PR merges on its own run, with no label from a batch.
     assert hub.merged == [OWN] and hub.ever_labelled == set()
 

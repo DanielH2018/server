@@ -314,8 +314,8 @@ class Tools:
     follow_journal: Callable[[str, float], subprocess.Popen[str]] = follow_journal
     hostname: Callable[[], str] = socket.gethostname
     logger: Callable[[str], None] = syslog
-    # Appends `(pr, rc, line)` to the per-user record `probe.py landing-verdicts` reads.
-    record_verdict: Callable[[str, int, str], None] = verdict_log.record
+    # Appends `(pr, rc, line, cause)` to the per-user record `probe.py landing-verdicts` reads.
+    record_verdict: Callable[[str, int, str, str], None] = verdict_log.record
     sleep: Callable[[float], None] = time.sleep
     clock: Callable[[], float] = time.monotonic
     # Epoch seconds, for a time another process reads: `clock` is monotonic.

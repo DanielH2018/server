@@ -284,7 +284,7 @@ def test_resume_restarts_a_finished_batch_on_the_verdict_of_a_landing_run_outsid
     (batch,) = load(RUN_ID, tmp_path / "runs").batches
     assert batch.conflict_resumes == 1
     assert capsys.readouterr().out == (
-        f"run {RUN_ID}: resumed 7 on daniel-box for {PR} (conflict resume 1 of 2); "
+        f"run {RUN_ID}: resumed 7 on daniel-box for {PR} (resume 1 of 2); "
         f"wait with cc-wait fanout {RUN_ID}\n"
     )
 
@@ -329,8 +329,10 @@ LOCK_RECORD = json.dumps(
             "wait with `cc-wait land 4000 --log /tmp/land4000.log`, then run this again",
         ),
         (
-            {"landing": "LAND-RESULT: verdict=pr-ci-red\nVERDICT: pr-ci-red (x)\n"},
-            "ended `pr-ci-red`, not `merge-conflict`",
+            {
+                "landing": "LAND-RESULT: verdict=deploy-failed\nVERDICT: deploy-failed (x)\n"
+            },
+            "ended `deploy-failed`, not `merge-conflict` or `pr-ci-red`",
             f"fanout.py place status {RUN_ID}",
         ),
         (
@@ -378,12 +380,25 @@ def test_resume_takes_a_pr_that_conflicts_with_master_before_any_landing(tmp_pat
     assert load(RUN_ID, tmp_path / "runs").batches[0].conflict_resumes == 1
 
 
+def test_resume_takes_a_landing_that_ended_with_its_ci_red(tmp_path):
+    red = "VERDICT: pr-ci-red (PR #4000's CI failed: pytest (shard 5))"
+    landing = f"LAND-RESULT: verdict=pr-ci-red cause=- pr=4000 exit=1\n{red}\n"
+    reads = [_host_read(merge="tree0\nexit=0\n"), ok("free\n"), ok(HEADROOM), ok("")]
+    code, run = _resume(tmp_path, reads=reads, landing=landing)
+    assert code == 0
+    ((_, command, request),) = _started(run)
+    assert "--resume-conflict" in command
+    assert request is not None
+    assert json.loads(request) == {"pr": PR, "line": red}
+    assert load(RUN_ID, tmp_path / "runs").batches[0].conflict_resumes == 1
+
+
 def test_the_batchs_own_landing_decides_when_it_is_newer_than_a_sessions(tmp_path):
-    # A session's `land.sh` ended red, then the batch's own landing conflicted.
+    # A session's `land.sh` settled, then the batch's own landing conflicted.
     own = f"/w/fanout-7/.fanout/land4000-20261120-110000.log\n{CONFLICT_LOG}"
-    red = "LAND-RESULT: verdict=pr-ci-red\nVERDICT: pr-ci-red (x)\n"
+    settled = "LAND-RESULT: verdict=settled\nVERDICT: settled (deployed)\n"
     reads = [_host_read(own_log=own), ok("free\n"), ok(HEADROOM), ok("")]
-    code, run = _resume(tmp_path, reads=reads, landing=red)
+    code, run = _resume(tmp_path, reads=reads, landing=settled)
     assert code == 0 and len(_started(run)) == 1
 
 
@@ -413,7 +428,7 @@ def test_resume_past_the_limit_refuses_and_names_the_conflicting_files(
     code, run = _resume(tmp_path, batch=spent)
     assert code == 1 and not _started(run)
     err = capsys.readouterr().err
-    assert "was resumed 2 times for a conflict, which is the limit" in err
+    assert "was resumed 2 times, which is the limit" in err
     assert "conflicts with origin/master in: scripts/a.py, docs/b.md" in err
 
 

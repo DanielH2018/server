@@ -137,7 +137,6 @@ def _fix_round(left):
         _report(structured={"summary": "", "findings": left}),
         # A medium-or-worse leftover earns a second fix round; it commits nothing here.
         *[_report(f"Fixed again. {PR}") for f in left[:1] if f["severity"] != "low"],
-        _report(f"Filed #9. {PR}"),
     ]
 
 
@@ -156,7 +155,7 @@ def test_a_leftover_under_the_hold_bar_still_lands(tmp_path):
     pipeline, run = _pipeline(tmp_path, _fix_round(left))
     pipeline.run_all()
     # Filed before the merge, so the PR body can name the leftover's issue.
-    assert [phase for _, _, phase in run.claude][-1] == "file"
+    assert run.pr_edits == ["Closes #1345\n\nFiled for later: #9\n"]
     assert len(run.lands) == 2
 
 
@@ -196,8 +195,8 @@ def test_a_security_finding_stays_off_the_public_comment_and_the_tracker(tmp_pat
 
     assert "token leaks" not in run.comments[0]
     assert "1 security findings are held" in run.comments[0]
-    # A held finding is never filed, so no session resumes to file it.
-    assert "file" not in [phase for _, _, phase in run.claude]
+    # A held finding is never filed.
+    assert run.opened == []
     assert "held off the public tracker" in final["result"]
     (record,) = [f for f in (tmp_path / "state").iterdir() if f.suffix == ".json"]
     assert "token leaks" in record.read_text()

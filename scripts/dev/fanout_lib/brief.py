@@ -286,12 +286,17 @@ other final message is a progress report: a Stop hook sends you back to work, an
 REPO_GUARD_STEP = """## Before you open the PR
 The tests beside your change do not reach the guards that read the whole tree: the module
 length ratchet, the census and exit-code tests, and the script-basename check. A new file is
-what trips them, and each red in CI costs a full round trip. To catch them first, run this once
-after your last commit and before `gh pr create`. It takes one to two minutes:
+what trips them, and each red in CI costs a full round trip. The same run also runs CI's
+render-diff gate over the branch, and pyright over the files it changed. To catch them, run this after
+your last commit, including a merge of master, and before `gh pr create`. It takes two to
+three minutes:
 ```bash
 uv run python scripts/dev/repo_guards.py
 ```
-Fix a red guard. Never skip or deselect it. When the run ends with a `facts notice:` list,
+Fix a red guard. Never skip or deselect it. When the render-diff gate prints a `[FAIL]` line
+for an object your change stops rendering on purpose, add a new commit whose message carries
+one `Removes-Object: <kind>/<namespace>/<name>` trailer per object, then run the script again.
+When the run ends with a `facts notice:` list,
 re-read each section it names and edit any sentence your change made false. When it ends with
 a `removed names:` list, edit each doc and comment that still uses a name you removed. When
 its `branch adds:` line is followed by names with no caller outside tests, delete each one, or

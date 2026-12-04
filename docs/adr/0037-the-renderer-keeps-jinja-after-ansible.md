@@ -1,7 +1,7 @@
 ---
 id: "0037"
 title: The renderer keeps Jinja after Ansible, and sheds the Ansible model instead
-status: Accepted
+status: Superseded by ADR-0046
 date: 2026-11-19
 governs: []
 ---
@@ -10,7 +10,13 @@ governs: []
 
 ## Status
 
-Accepted.
+Superseded by [ADR-0046](0046-python-builders-render-the-cluster-manifests.md).
+The decision was accepted on 2026-11-19.
+
+ADR-0046 keeps Jinja for text payloads and host packages, and moves the cluster manifests to
+Python builders. A fresh comparison on three roles
+([#10096](https://github.com/DanielH2018/server/issues/10096)) measured the builders option
+this record weighed on paper.
 
 ## Context
 
