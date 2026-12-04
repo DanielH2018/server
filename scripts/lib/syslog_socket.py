@@ -1,9 +1,8 @@
 """Send one syslog line from this process, so journald files it under the caller's unit.
 
 WHY NOT `logger`. A `logger` child can exit before journald reads its cgroup. The line then
-keeps its tag but loses `_SYSTEMD_UNIT`, and `journalctl -u <unit>` misses it. On daniel-server
-on 2026-12-04, 4 of 20 `logger` lines from a one-shot unit carried no unit, while 20 of 20
-datagrams the process sent to `/dev/log` itself kept it (#11318, #11323).
+keeps its tag but loses `_SYSTEMD_UNIT`, and `journalctl -u <unit>` misses it. A datagram the
+process sends to `/dev/log` itself keeps the unit.
 
 `HOMELAB_SYSLOG_SOCKET` moves the socket for a test. `scripts/deploy_tools/tests/conftest.py`
 aims it at an unbound path for every test in that directory.
