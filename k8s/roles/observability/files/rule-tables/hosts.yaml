@@ -82,7 +82,6 @@ groups:
       # The bridge's check_mem host arm: MemAvailable under 100 - 90 percent of
       # MemTotal.
       # DECIDED: 90% used, the bridge's value kept as is, and a warning.
-      # `for: 5m` drops the one-minute spikes past 90% that clear at the next scrape.
       - alert: HostMemoryHigh
         hosts: {job: node}
         expr: |
@@ -93,6 +92,7 @@ groups:
             /
               node_memory_MemTotal_bytes{origin="${host}"}
           ) > 90
+        # Drops the one-minute spikes past 90% that clear at the next scrape.
         for: 5m
         labels:
           severity: warning
