@@ -25,7 +25,7 @@ spec:
       restartPolicy: Never
       # registry-dockerhub-mirror is RWO and attached where the dockerhub-mirror pod runs.
       nodeSelector:
-        kubernetes.io/hostname: {{ k8s_registry_node }}
+        kubernetes.io/hostname: {{ k8s_zot_node }}
       securityContext:
         runAsUser: 1000
         runAsGroup: 1000

@@ -166,14 +166,14 @@ def test_the_mirror_answers_on_the_address_consumers_name():
     """daniel-box's registries.yaml names `localhost:<port>`, so the mirror keeps the loopback
     hostPort on the registry node. Moving either is a setup-plane change on every node."""
     pod = _pod(_deployments()["ghcr-mirror"])
-    assert pod["nodeSelector"] == {"kubernetes.io/hostname": CTX["k8s_registry_node"]}
+    assert pod["nodeSelector"] == {"kubernetes.io/hostname": CTX["k8s_zot_node"]}
     (port,) = _mirror()["ports"]
     assert (
         port["hostPort"]
         == port["containerPort"]
         == CTX["k8s_registry_ghcr_mirror_port"]
     )
-    assert port["hostIP"] == CTX["k8s_registry_host_ip"], port
+    assert port["hostIP"] == CTX["k8s_zot_host_ip"], port
 
 
 def test_the_mirror_binds_its_own_ports():
@@ -220,12 +220,12 @@ def test_the_dockerhub_mirror_proxies_docker_hub_with_no_expiry_or_replica_count
 def test_the_dockerhub_mirror_has_its_own_ports_address_and_claim():
     """It answers where registries.yaml names it and shares no port or claim with the others."""
     pod = _pod(_deployments()["dockerhub-mirror"])
-    assert pod["nodeSelector"] == {"kubernetes.io/hostname": CTX["k8s_registry_node"]}
+    assert pod["nodeSelector"] == {"kubernetes.io/hostname": CTX["k8s_zot_node"]}
     mirror = _mirror("dockerhub-mirror")
     port = CTX["k8s_registry_dockerhub_mirror_port"]
     (bound,) = mirror["ports"]
     assert bound["hostPort"] == bound["containerPort"] == port, bound
-    assert bound["hostIP"] == CTX["k8s_registry_host_ip"], bound
+    assert bound["hostIP"] == CTX["k8s_zot_host_ip"], bound
     env = _env(mirror)
     assert env["REGISTRY_HTTP_ADDR"] == f":{port}", env
     debug = env["REGISTRY_HTTP_DEBUG_ADDR"]

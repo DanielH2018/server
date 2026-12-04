@@ -25,9 +25,8 @@ from `k8s/roles/n8n/templates/Dockerfile.j2`, `k8s/roles/n8n/templates/Dockerfil
 - **Built by CI.** The promote workflow's `images` job builds both images and pushes
   `ghcr.io/danielh2018/n8n` and `ghcr.io/danielh2018/n8n-runners` under their content tags. A
   changed build input moves the `sha-…` tag, so the pod template changes and Flux rolls the
-  pod. The defaults name `<k8s_registry_pull_host>`; the renderer rewrites each built ref to
-  its GHCR one with `imagePullPolicy: IfNotPresent`
-  (`scripts/renderer/renderer_lib/images.py:ghcr_refs`).
+  pod. The defaults name both through `k8s_ghcr_pull_host`, with `imagePullPolicy:
+  IfNotPresent`.
 - **The new images are pulled before the old pod stops.** `n8n` is `Recreate`, and a base
   bump re-pulls about 465 MB from GHCR. GHCR served it at 0.15-0.36 MB/s on 2026-10-17 and at
   44-98 MB/s on 2026-10-24. The budget is sized for the slow rate, so the role sets

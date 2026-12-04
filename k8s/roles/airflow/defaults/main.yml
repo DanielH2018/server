@@ -6,14 +6,7 @@
 #
 # Renovate cannot track this var (a local registry ref); the Dockerfile's FROM line is what moves,
 # and Renovate's dockerfile manager watches it.
-airflow_k8s_image: "{{ k8s_registry_pull_host }}/airflow:{{ k8s_built_image_tags.get('airflow', 'latest') }}"
-
-# DECIDED: the task pods' image is the GHCR ref, written out. It sits in the pod-template
-# ConfigMap as text, and the renderer's GHCR rewrite (scripts/renderer/renderer_lib/images.py:
-# ghcr_text) moves only a container's `image:` key, so the in-cluster ref above would reach
-# every task pod unrewritten. tests/services/apps/test_airflow_task_image.py holds it equal to the
-# scheduler's rewritten ref.
-airflow_k8s_task_image: "{{ k8s_ghcr_pull_host }}/airflow:{{ k8s_built_image_tags.get('airflow', 'latest') }}"
+airflow_k8s_image: "{{ k8s_ghcr_pull_host }}/airflow:{{ k8s_built_image_tags.get('airflow', 'latest') }}"
 
 # Renovate's k8s-defaults manager tracks this pin.
 airflow_k8s_postgres_image: postgres:17.12-alpine3.24@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73

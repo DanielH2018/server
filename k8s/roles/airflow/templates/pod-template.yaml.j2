@@ -38,7 +38,7 @@ data:
                     values: [{{ airflow_k8s_node }}]
       containers:
         - name: base
-          image: {{ airflow_k8s_task_image }}
+          image: {{ airflow_k8s_image }}
           imagePullPolicy: IfNotPresent
 {# The executor sets only `args`, so this replaces the ENTRYPOINT and keeps its two parts. The sleep
    keeps the pod's log on disk past Alloy's discovery throttle, or a fast-deleted pod never reaches

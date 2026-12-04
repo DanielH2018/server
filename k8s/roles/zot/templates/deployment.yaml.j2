@@ -73,7 +73,7 @@ spec:
         netpol-baseline-exempt: "true"
     spec:
       nodeSelector:
-        kubernetes.io/hostname: {{ k8s_registry_node }}
+        kubernetes.io/hostname: {{ k8s_zot_node }}
 {{ pod_shell(services | tier_priority_class('zot'), run_as_user=zot_k8s_uid, run_as_group=zot_k8s_uid, fs_group=zot_k8s_uid) }}
       initContainers:
         # Hashes the writer's password into zot's htpasswd file, so the password is the one
@@ -106,7 +106,7 @@ spec:
             - name: zot
               containerPort: {{ k8s_zot_port }}
               # Loopback only: anyone may pull, so the registry must not face the LAN.
-              hostIP: {{ k8s_registry_host_ip }}
+              hostIP: {{ k8s_zot_host_ip }}
               hostPort: {{ k8s_zot_port }}
 {{ hardened_security_context(non_root=true) }}
           volumeMounts:

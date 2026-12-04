@@ -84,7 +84,7 @@ mounted at `/textfile` and read by `--collector.textfile.directory`. A host prod
   emptyDir. It lives here because this pod is hostNetwork, so the GET reaches zot's
   fence from the node grant containerd's pulls use, where a pod-network check is refused.
   `NODE_NAME`, from the downward API, picks the endpoint: zot's loopback hostPort on
-  `k8s_registry_node`, and zot's pinned ClusterIP elsewhere. zot serves each upstream under a
+  `k8s_zot_node`, and zot's pinned ClusterIP elsewhere. zot serves each upstream under a
   prefix, so the sidecar prepends `LOCAL_PREFIX` or `REMOTE_PREFIX`, the prefix
   `k8s/vars.yml:k8s_zot_upstreams` gives ghcr.io or docker.io. The tag comes from nut's
   `nut-ghcr-mirror-probe` ConfigMap, the one ConfigMap this pod names from another role's

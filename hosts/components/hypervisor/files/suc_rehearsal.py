@@ -10,7 +10,7 @@ Usage:
 each key is found by globbing every k8s role's `defaults/main.yml`, so a pin that moves between
 roles needs no edit here, and a key held by none or by two files is an
 error.
-The registry image is read from the `registry` role alone, because a second role copies it.
+The registry image is zot's, whose own config serves port 5000 and takes anonymous pushes.
 The flux CLI's tarball digest is homelab-tools' amd64 pin. `overlay` copies the system-upgrade bundle rendered at RENDERED into OUT and rewrites it
 for a one-node guest (*Rehearsal in a drill guest*, docs/archive/host/h6-k3s-suc.md),
 then prints `target_version=<the Plan's version>`. `judge` reads one snapshot of the guest and
@@ -57,10 +57,10 @@ def _read(path: str) -> str:
 ROLES = "k8s/roles"
 
 
-def _defaults(repo: str, key: str, role: str = "*") -> str:
+def _defaults(repo: str, key: str) -> str:
     """The one k8s role `defaults/main.yml` value for `key`; none or two is a refusal."""
     found = {}
-    for path in sorted(glob.glob(os.path.join(repo, ROLES, role, "defaults/main.yml"))):
+    for path in sorted(glob.glob(os.path.join(repo, ROLES, "*", "defaults/main.yml"))):
         with open(path) as handle:
             data = yaml.safe_load(handle) or {}
         if key in data:
@@ -91,7 +91,7 @@ def pins(repo: str) -> dict[str, str]:
         "k3s_version": version,
         "installer_url": url,
         "installer_sha256": _defaults(repo, "k3s_install_script_sha256"),
-        "registry_image": _defaults(repo, "registry_k8s_image", "registry"),
+        "registry_image": _defaults(repo, "zot_k8s_image"),
         "flux_url": FLUX_RELEASE.format(v=flux, n=flux.removeprefix("v")),
         "flux_sha256": tool["sha256"],
     }

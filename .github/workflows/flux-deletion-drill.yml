@@ -65,7 +65,6 @@ jobs:
               k8s/roles/flux/templates/github-status-secret.yaml.j2 \
               k8s/roles/flux/files/gotk-components.yaml \
               k8s/roles/zot/ \
-              k8s/roles/registry/defaults/main.yml \
               k8s/roles/cluster-base/templates/priorityclass.yaml.j2 \
               docs/recovery/break-glass.md \
               .github/actions/pinned-tool/action.yml \
@@ -310,7 +309,7 @@ jobs:
           f="$RUNNER_TEMP/fresh"
           uv run python scripts/deploy_tools/fresh_cluster_drill.py build \
             --bg-pubkey "$RUNNER_TEMP/keys/green/cosign.pub" --out "$f"
-          crane_image=$(awk '/^registry_k8s_crane_image:/ {print $2}' k8s/roles/registry/defaults/main.yml)
+          crane_image=$(awk '/^flux_drill_crane_image:/ {print $2}' k8s/roles/flux/defaults/main.yml)
           [ -n "$crane_image" ]
           mkdir -p "$f/kit"
           jq -r '.[] | "\(.ref) \(.archive)"' "$f/images.json" > "$f/kit.txt"

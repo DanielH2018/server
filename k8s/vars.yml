@@ -188,14 +188,11 @@ authelia_public_url: "https://auth.{{ domain }}"
 # PUSH from builder pods via the Service name (`localhost` is the pod); PULL by containerd via a
 # loopback hostPort (a host process resolves no cluster names). Global for k3s-server.
 k8s_registry_port: 5000
-# Loopback only: the registry has no auth and no TLS.
-k8s_registry_host_ip: 127.0.0.1
 # Same string as the registries.yaml mirror KEY, so image refs are node-portable; endpoints differ.
 k8s_registry_pull_host: "localhost:{{ k8s_registry_port }}"
-# Where a Flux-owned tag pulls each built image. The renderer rewrites every container `image:`
-# naming a built image to this host (scripts/renderer/renderer_lib/images.py:GHCR); a ref
-# the rewrite cannot reach, such as one inside ConfigMap text, names it directly.
-# tests/services/apps/test_airflow_task_image.py holds the two equal.
+# Where a Flux-owned tag pulls each built image: every built image's default names this host.
+# tests/services/apps/test_airflow_task_image.py holds it equal to
+# scripts/renderer/renderer_lib/images.py:GHCR.
 k8s_ghcr_pull_host: ghcr.io/danielh2018
 # Pinned: agents' registries.yaml names it, and containerd resolves no cluster DNS.
 # Plain HTTP between nodes is accepted (own hosts, own switch).
@@ -209,6 +206,11 @@ k8s_registry_dockerhub_mirror_port: 5005
 # reason k8s_registry_cluster_ip is; the registry node reaches the loopback hostPort instead.
 k8s_zot_cluster_ip: 10.43.51.15
 k8s_zot_port: 5006
+# The node zot runs on, whose containerd reaches it on the loopback hostPort. Follows the
+# cluster so staging never pulls from the prod zot.
+k8s_zot_node: "{{ k8s_primary_node }}"
+# Loopback only: zot serves plain HTTP.
+k8s_zot_host_ip: 127.0.0.1
 # The upstreams zot syncs on demand, each served under `<prefix>/`: zot ignores containerd's
 # `ns=` parameter, so one zot cannot tell two registries' same-named repositories apart
 # otherwise. `host` is the registry name an image ref carries. zot's sync config, its tagger
@@ -217,8 +219,6 @@ k8s_zot_upstreams:
   - {prefix: ghcr, host: ghcr.io, url: https://ghcr.io}
   - {prefix: lscr, host: lscr.io, url: https://lscr.io}
   - {prefix: dockerhub, host: docker.io, url: https://registry-1.docker.io}
-# Follows the cluster so staging never pushes to or pulls from the prod registry.
-k8s_registry_node: "{{ k8s_primary_node }}"
 # Fully qualified: a builder pod may lack a search domain, and a wrong namespace reads as a DNS
 # failure.
 k8s_registry_push_host: "registry.{{ k8s_namespace }}.svc.cluster.local:{{ k8s_registry_port }}"

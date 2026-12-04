@@ -98,7 +98,7 @@ jobs:
         run: |
           set -euo pipefail
           node_image=$(awk '/KIND_NODE_IMAGE: / {print $2; exit}' .github/workflows/ci.yml)
-          registry_image=$(awk '/^registry_k8s_image:/ {print $2}' k8s/roles/registry/defaults/main.yml)
+          registry_image=$(awk '/^zot_k8s_image:/ {print $2}' k8s/roles/zot/defaults/main.yml)
           [ -n "$node_image" ] && [ -n "$registry_image" ]
           kind create cluster --name drill --image "$node_image" --wait 120s
           docker run -d --name kind-registry --network kind -p 127.0.0.1:5001:5000 "$registry_image"

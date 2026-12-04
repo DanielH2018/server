@@ -38,10 +38,9 @@ netpol-baseline Loki policy and the claim.
   pure stdlib, so a build would add a layer and change nothing that runs.
   The exposition stays hand-written rather than prometheus_client for the same reason
   (`k8s/roles/game-stats/defaults/main.yml:DECIDED: stock python`).
-  **Not because a built image could not be pulled here.** The in-cluster `registry` serves a
-  cross-node pull — `k8s/vars.yml:k8s_registry_pull_host` is one
-  mirror key every node's `registries.yaml` carries, and `k8s/roles/ical-proxy/` is
-  the live proof.
+  **Not because a built image could not be pulled here.** Every node pulls a built image
+  from GHCR (`k8s/vars.yml:k8s_ghcr_pull_host`), and `k8s/roles/ical-proxy/` is the live
+  proof.
 - **The script ConfigMap is a rendered template**:
   `templates/configmap-valheim.yaml.j2` embeds the
   entry script and `stats_lib.py` with `lookup('file')`. The scripts are Jinja-hostile, since

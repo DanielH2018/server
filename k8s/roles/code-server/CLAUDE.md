@@ -85,7 +85,7 @@ rules below.
   pushed to `ghcr.io/danielh2018/code-server:<content tag>`.
 - **A package refresh that no pin moves is a hand PR that bumps a `rebuild_stamp` data key** in
   the context (`k8s/roles/image-builder/CLAUDE.md`). Because the image is built, there is no
-  registry tag for Renovate to track (`code_server_k8s_image` is in the REGISTRY_BUILT_IMAGES
+  registry tag for Renovate to track (`code_server_k8s_image` is in the BUILT_IMAGES
   carve-out). A merged change to a build input moves the content tag, the `images` job pushes
   it, and `promote` rolls the pod.
 - **Host:** daniel-box (k3s), pinned by a required node affinity · **Port:** 8443
