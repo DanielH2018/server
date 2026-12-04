@@ -64,7 +64,10 @@ serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_sub
   `defaults/main.yml` for every artist and indexer. Each term is a `/pattern/i` regex that
   needs no letter or digit beside the word, because Lidarr matches a plain term as a substring
   and a plain `Atmos` would refuse Atmosphere's albums. A release profile has no name, so the
-  seed adopts the one live profile that ignores a declared term, and fails when two do.
+  seed marks its own with an ignored term that matches nothing
+  (`k8s/roles/lidarr/files/seed_lidarr_quality_profiles.py:OWNER_TERM`). It adopts the profile
+  carrying that term whatever its other terms, so rewriting every declared term updates the
+  same profile, and it fails when two carry it.
 - **Lidarr has no Opus quality, and the lossy profile allows no Vorbis tier in its place.** The
   operator ruled on 2026-11-13 to drop the "Opus 192 and above" tier, and `AAC-VBR` stands for
   the AAC tier above `AAC-256`. A Lidarr that adds Opus is an edit to `lidarr_quality_profiles`.

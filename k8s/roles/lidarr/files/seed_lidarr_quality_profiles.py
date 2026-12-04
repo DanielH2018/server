@@ -25,8 +25,9 @@ the returned body holds, because the update merges into that body rather than bu
 
 THE RELEASE PROFILE. Lidarr's parser reads a Dolby Atmos E-AC3 release as `MP3-320`, so no
 quality profile can refuse one. A release profile that ignores the declared terms can, for
-every artist and every indexer. A release profile has no name, so the script adopts the one
-live profile whose `ignored` shares a declared term, and fails the run when two do. It sets
+every artist and every indexer. A release profile has no name, so the seed's profile carries
+`OWNER_TERM` among its ignored terms, a regex that matches no title. The script adopts the one
+live profile holding it, whatever its other terms, and fails the run when two do. It sets
 `enabled` and `ignored` on that profile and leaves `required`, `tags` and `indexerId` alone.
 With no match it creates one with no required term, no tag and indexer 0, which means all.
 
@@ -49,6 +50,8 @@ from flux_job_connect import Request, open_url
 
 API_PATH = "/api/v1"
 HTTP_TIMEOUT = 30
+# `(?!)` never matches, so this term rejects no release.
+OWNER_TERM = "/(?!)homelab-seed/"
 
 
 class SeedError(Exception):
@@ -124,25 +127,24 @@ def find_profile(profiles: list[dict], name: str) -> dict | None:
     return None
 
 
-def find_release_profile(profiles: list[dict], ignored: list[str]) -> dict | None:
-    """The one live release profile that ignores any of `ignored`, or None.
+def find_release_profile(profiles: list[dict]) -> dict | None:
+    """The one live release profile carrying `OWNER_TERM`, or None.
 
     Raises:
-        SeedError: two live profiles each ignore a declared term, so which one the seed owns
-            would be a guess.
+        SeedError: two live profiles carry it, so which one the seed owns would be a guess.
     """
-    matches = [p for p in profiles if set(p.get("ignored") or []) & set(ignored)]
+    matches = [p for p in profiles if OWNER_TERM in (p.get("ignored") or [])]
     if len(matches) > 1:
         ids = sorted(p["id"] for p in matches)
         raise SeedError(
-            f"release profiles {ids} each ignore a declared term; "
-            "merge them in the UI so one remains"
+            f"release profiles {ids} each carry {OWNER_TERM!r}; "
+            "delete all but one in the UI"
         )
     return matches[0] if matches else None
 
 
 def declared_release_profile(existing: dict | None, ignored: list[str]) -> dict:
-    """`existing` enabled and ignoring exactly `ignored`, or a new profile that does.
+    """`existing` enabled and ignoring exactly `ignored` plus `OWNER_TERM`, or a new one that does.
 
     Raises:
         SeedError: `ignored` is empty, which Lidarr's validator rejects.
@@ -154,7 +156,7 @@ def declared_release_profile(existing: dict | None, ignored: list[str]) -> dict:
         if existing is not None
         else {"required": [], "indexerId": 0, "tags": []}
     )
-    return {**base, "enabled": True, "ignored": list(ignored)}
+    return {**base, "enabled": True, "ignored": [*ignored, OWNER_TERM]}
 
 
 def request(
@@ -238,7 +240,7 @@ def main(argv: list[str] | None = None) -> int:
     live_release = request(base_url, api_key, "releaseprofile")
     if not isinstance(live_release, list):
         raise SeedError("GET releaseprofile answered no list")
-    existing = find_release_profile(live_release, ignored_terms)
+    existing = find_release_profile(live_release)
     desired = declared_release_profile(existing, ignored_terms)
     if existing is None:
         request(base_url, api_key, "releaseprofile", method="POST", body=desired)

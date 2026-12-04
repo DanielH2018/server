@@ -203,20 +203,25 @@ def _release(profile_id: int, ignored: list[str], **fields) -> dict:
     }
 
 
-def test_the_release_profile_sharing_a_declared_term_is_adopted() -> None:
-    ours = _release(4, [TERMS[0], "karaoke"])
-    found = seed.find_release_profile([_release(3, ["live"]), ours], TERMS)
+OWNED = [*TERMS, seed.OWNER_TERM]
+
+
+def test_the_release_profile_carrying_the_owner_term_is_adopted_whatever_its_terms() -> (
+    None
+):
+    ours = _release(4, ["/an old regex/i", seed.OWNER_TERM])
+    found = seed.find_release_profile([_release(3, ["live"]), ours])
     assert found is ours
 
 
-def test_a_release_profile_sharing_no_declared_term_is_not_adopted() -> None:
-    assert seed.find_release_profile([_release(3, ["Atmos"])], TERMS) is None
+def test_a_release_profile_without_the_owner_term_is_not_adopted() -> None:
+    assert seed.find_release_profile([_release(3, TERMS)]) is None
 
 
-def test_two_release_profiles_sharing_declared_terms_fail_the_run() -> None:
-    profiles = [_release(3, [TERMS[0]]), _release(4, [TERMS[1]])]
+def test_two_release_profiles_carrying_the_owner_term_fail_the_run() -> None:
+    profiles = [_release(3, OWNED), _release(4, [seed.OWNER_TERM])]
     with pytest.raises(seed.SeedError, match=r"\[3, 4\]"):
-        seed.find_release_profile(profiles, TERMS)
+        seed.find_release_profile(profiles)
 
 
 def test_an_adopted_release_profile_keeps_its_tags_and_required_terms() -> None:
@@ -224,7 +229,7 @@ def test_an_adopted_release_profile_keeps_its_tags_and_required_terms() -> None:
         4, ["karaoke"], enabled=False, tags=[2], required=["WEB"], indexerId=5
     )
     body = seed.declared_release_profile(existing, TERMS)
-    assert body == {**existing, "enabled": True, "ignored": TERMS}
+    assert body == {**existing, "enabled": True, "ignored": OWNED}
 
 
 def test_a_created_release_profile_applies_to_every_artist_and_indexer() -> None:
@@ -234,7 +239,7 @@ def test_a_created_release_profile_applies_to_every_artist_and_indexer() -> None
         "indexerId": 0,
         "tags": [],
         "enabled": True,
-        "ignored": TERMS,
+        "ignored": OWNED,
     }
 
 
@@ -382,9 +387,10 @@ def _run(job: dict, directory, lidarr: _Lidarr) -> subprocess.CompletedProcess:
 def test_a_second_run_changes_nothing(verify_docs, tmp_path, start) -> None:
     """`homelab/rerun-safe` names this test: the Job's second run writes nothing.
 
-    From Lidarr's shipped `Standard` and `Lossless` and a release profile holding one declared
-    term, the first run updates all three; from empty lists it creates them. `Any` and an
-    unrelated release profile are on the server in the first case and must survive.
+    From Lidarr's shipped `Standard` and `Lossless` and a seeded release profile whose terms
+    were all rewritten since, the first run updates all three; from empty lists it creates
+    them. `Any` and an unrelated release profile are on the server in the first case and must
+    survive.
     """
     job = _quality_job(verify_docs)
     (volume,) = job["spec"]["template"]["spec"]["volumes"]
@@ -397,7 +403,10 @@ def test_a_second_run_changes_nothing(verify_docs, tmp_path, start) -> None:
     for key, text in configmap["data"].items():
         (tmp_path / key).write_text(text)
     shipped = [_profile("Any", 1), _profile("Lossless", 2), _profile("Standard", 3)]
-    releases = [_release(1, ["karaoke"]), _release(2, [TERMS[0]], enabled=False)]
+    releases = [
+        _release(1, ["karaoke"]),
+        _release(2, ["/an old regex/i", seed.OWNER_TERM], enabled=False),
+    ]
     if start == "shipped-profiles":
         lidarr = _Lidarr(shipped, releases)
     else:
@@ -432,7 +441,7 @@ def test_a_second_run_changes_nothing(verify_docs, tmp_path, start) -> None:
     ignoring = [
         r
         for r in lidarr.tables["releaseprofile"]
-        if r["enabled"] and r["ignored"] == TERMS
+        if r["enabled"] and r["ignored"] == OWNED
     ]
     assert len(ignoring) == 1
     assert len(lidarr.tables["releaseprofile"]) == (

@@ -13,6 +13,7 @@ from hypothesis import example, given
 from hypothesis import strategies as st
 
 from lib import yaml_fast
+import seed_lidarr_quality_profiles as seed
 from lib.k8s_roles import K8S_ROLES
 
 TERMS = yaml_fast.safe_load((K8S_ROLES / "lidarr/defaults/main.yml").read_text())[
@@ -103,3 +104,9 @@ def test_a_title_carrying_atmos_or_e_ac3_as_a_word_is_ignored(title: str) -> Non
 @example("Atmosphere - Fishing Blues (2016) [WEB] [MP3-320]")
 def test_a_title_without_those_words_is_not_ignored(title: str) -> None:
     assert not ignored(title)
+
+
+@given(st.one_of(surround_titles(), st.text()))
+@example("homelab-seed")
+def test_the_owner_term_ignores_no_title(title: str) -> None:
+    assert not ignored_by(seed.OWNER_TERM, title)
