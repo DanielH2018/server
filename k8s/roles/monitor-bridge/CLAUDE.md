@@ -59,7 +59,7 @@ Three conventions hold across all of them:
   (`k8s/roles/monitor-bridge/tests/check_bodies/test_check_domain_registration.py::test_an_empty_url_disables_the_check_without_a_read`).
 - An unreachable source pages through `k8s/roles/monitor-bridge/files/check.py:_evaluate` unless
   the check names a streak or fails open at a `DECIDED:` marker, as the HA ip_ban arm and
-  `k8s/roles/monitor-bridge/files/checks/service.py:check_janitorr` do.
+  `k8s/roles/monitor-bridge/files/checks/service.py:check_maintainerr` do.
 - Every threshold, window and streak is an env var in `templates/config/env.yaml.j2`; read the
   template, not the constant
   (`k8s/roles/monitor-bridge/tests/bridge_core/test_config_reads_the_rendered_env.py::test_no_rendered_key_carries_a_second_default_in_python`).
@@ -94,9 +94,9 @@ The `r2_etcd_lock` row is the bridge's only write. Every other row reads.
 `files/verdict_export.py` serves the check verdicts, each down row's failing members and the
 domain registration's days left
 (`k8s/roles/monitor-bridge/files/verdict_export.py:CheckExposition`), and
-`files/deploy_pipeline.py` serves five `homelab_deploy_*` gauges from the `promote` workflow's
+`files/deploy_pipeline.py` serves six `homelab_deploy_*` gauges from the `promote` workflow's
 state
-(`k8s/roles/monitor-bridge/tests/check_bodies/test_deploy_pipeline.py::test_the_endpoint_serves_the_five_gauges_and_nothing_else`).
+(`k8s/roles/monitor-bridge/tests/check_bodies/test_deploy_pipeline.py::test_the_endpoint_serves_the_six_gauges_and_nothing_else`).
 Each has its own port and scrape job (`k8s/roles/monitor-bridge/files/cli.py:main`). The
 internals page has their series and wiring.
 

@@ -28,7 +28,7 @@ export PATH="${PATH}:/usr/sbin:/sbin"
 
 # shellcheck source=/dev/null
 source /usr/lib/homelab/homelab-check-lib.sh || {
-  logger -t claude-guardrail-audit "homelab-check-lib.sh missing — the check-lib component ships it"
+  echo "homelab-check-lib.sh missing — the check-lib component ships it" >&2
   exit 1
 }
 
@@ -42,9 +42,9 @@ DEADLINE_S={{ 2 * 60 * (_every_n | int) + 300 }}
 {% endif %}
 
 push() { # up|down msg
-  logger -t claude-guardrail-audit "status=$1 $2"
+  echo "status=$1 $2" >&2
   write_check_textfile claude-guardrail-audit "$([[ "$1" == up ]] && echo 1 || echo 0)" "$(date +%s)" "$DEADLINE_S" \
-    || logger -t claude-guardrail-audit "textfile write failed (status=$1)"
+    || echo "textfile write failed (status=$1)" >&2
 }
 
 KEYS="claude-guardrail claude-memory"

@@ -69,6 +69,8 @@ recording rather than that nobody looked.
 | `coordinator-first-two-project-run.md` | the coordinator tree's first two-project run, 2026-11-19 to 2026-11-20 | `docs/claude/sessions/issue-claiming-and-fanout.md` | that page's *Decisions, with their dates* |
 | `worktree-storage.md` | measured on 2026-11-27; it recommended no filesystem or mount change, and its one proposed fix, the alert-tools prune taking the cache lock without waiting, is in `scripts/validate/alert_tools.sh` | `docs/claude/sessions/issue-claiming-and-fanout.md` | — |
 | `obsidian-vault-connector-plan.md` | slices 0 to 3 built; slice 4 (write tools) deferred by the operator's read-only ruling of 2026-11-28 | `k8s/roles/vault-mcp/CLAUDE.md` | [ADR-0043](../adr/0043-the-vault-is-exposed-through-an-oauth-remote-mcp-server.md) |
+| `landing-speed.md` | measured 2026-11-27 and 2026-11-28; its fixes landed (#10507, #10538, #10284, the batch limit of six) and its two open options moved into `landing-architecture.md` | `docs/deploy/landing/landing-architecture.md` → *Options still open* | the `# DECIDED:` markers at `MAX_STACKED` and `JOB_CAP` in `queue_machine.py` |
+| `claude-agent-user-delivery.md` (from `docs/claude/sessions/claude-agent-user.md`) | the agent-user slices 1 to 6 shipped; slice 7 was never built and moved to [#11280](https://github.com/DanielH2018/server/issues/11280) on 2026-12-04 | `docs/claude/sessions/claude-agent-user.md`, arranged by topic; its *Status* table maps each slice to its section | that page's *The decision: a visible trail, not a merge gate* |
 
 `docs/superpowers/plans/` and `docs/superpowers/ledgers/` are **not** in this archive: that
 directory is gitignored (`.gitignore:6`, see commit `eadfdd57`) and untracked, so

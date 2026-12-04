@@ -9,27 +9,47 @@ import os
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 from unittest import mock
 
 import host_lib
 
 
-def test_host_lib_imports_with_no_sibling_module(tmp_path):
-    # configarr's and janitorr's health pods and every /opt copy carry host_lib.py alone.
-    shutil.copy(host_lib.__file__, tmp_path / "host_lib.py")
-    proc = subprocess.run(
+def _import_alone(directory: Path) -> subprocess.CompletedProcess:
+    """`import host_lib` with `directory` as the only first-party sys.path entry.
+
+    `-I` drops the cwd, PYTHONPATH and user site; `-S` skips site-packages, whose
+    editable-install `.pth` would put `scripts/` on the path.
+    """
+    return subprocess.run(
         [
             sys.executable,
             "-I",
+            "-S",
             "-c",
-            f"import sys; sys.path.insert(0, {str(tmp_path)!r}); import host_lib",
+            f"import sys; sys.path.insert(0, {str(directory)!r}); import host_lib",
         ],
         capture_output=True,
         text=True,
         check=False,
         timeout=60,
     )
+
+
+def test_host_lib_imports_with_no_sibling_module(tmp_path):
+    # configarr's and janitorr's health pods and every /opt copy carry host_lib.py alone.
+    shutil.copy(host_lib.__file__, tmp_path / "host_lib.py")
+    proc = _import_alone(tmp_path)
     assert proc.returncode == 0, proc.stderr
+
+
+def test_a_first_party_import_fails_the_standalone_import(tmp_path):
+    """Red-proof: the standalone import cannot reach a module under `scripts/`."""
+    source = Path(host_lib.__file__).read_text()
+    (tmp_path / "host_lib.py").write_text("from lib import git\n" + source)
+    proc = _import_alone(tmp_path)
+    assert proc.returncode != 0
+    assert "No module named 'lib'" in proc.stderr, proc.stderr
 
 
 def test_parse_env_file_skips_comments_and_splits_on_first_equals(tmp_path):

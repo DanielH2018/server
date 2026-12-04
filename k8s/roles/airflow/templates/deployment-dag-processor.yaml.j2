@@ -29,7 +29,7 @@ spec:
       containers:
         - name: airflow-dag-processor
           image: {{ airflow_k8s_image }}
-          imagePullPolicy: Always
+          imagePullPolicy: IfNotPresent
           args: ["airflow", "dag-processor"]
 {{ hardened_security_context(non_root=true) }}
           env:

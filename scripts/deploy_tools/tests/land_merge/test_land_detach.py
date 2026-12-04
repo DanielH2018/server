@@ -115,8 +115,8 @@ def test_the_land_source_reads_the_childs_verdict_and_code(tmp_path):
     assert len(logs) == 1, logs
     assert _recorded(logs[0]) == 0, logs[0].read_text()
     reading = land_probe.read(logs[0])
-    assert reading["state"] == "landed"
-    assert reading["detail"].startswith("VERDICT: nothing-to-deploy (PR #939")
+    assert reading.state == land_probe.State.LANDED
+    assert reading.detail.startswith("VERDICT: nothing-to-deploy (PR #939")
 
 
 def test_detach_returns_at_once_and_names_the_wait(tmp_path):

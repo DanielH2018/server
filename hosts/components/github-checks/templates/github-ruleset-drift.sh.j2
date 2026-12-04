@@ -65,7 +65,7 @@ export GH_PROMPT_DISABLED=1 GH_NO_UPDATE_NOTIFIER=1
 
 # shellcheck source=/dev/null
 source /usr/lib/homelab/homelab-check-lib.sh || {
-  logger -t github-ruleset-drift "homelab-check-lib.sh missing — the check-lib component ships it"
+  echo "homelab-check-lib.sh missing — the check-lib component ships it" >&2
   exit 1
 }
 
@@ -75,9 +75,9 @@ source /usr/lib/homelab/homelab-check-lib.sh || {
 DEADLINE_S=90000
 
 push() { # up|down msg
-  logger -t github-ruleset-drift "status=$1 $2"
+  echo "status=$1 $2" >&2
   write_check_textfile github-ruleset-drift "$([[ "$1" == up ]] && echo 1 || echo 0)" "$(date +%s)" "$DEADLINE_S" \
-    || logger -t github-ruleset-drift "textfile write failed (status=$1)"
+    || echo "textfile write failed (status=$1)" >&2
 }
 
 # Fetch arms only: a dead link is the WAN tile's page; a wrong-shaped 200 keeps `push down`.
@@ -87,7 +87,7 @@ push_reachout() { # msg
   REACHOUT_NOTE=""
   # Guard: an older library without reachout_verdict would abort under `set -u` with no verdict.
   if command -v reachout_verdict >/dev/null 2>&1; then
-    reachout_verdict github-ruleset-drift {{ wan_probe_urls | join(' ') }}
+    reachout_verdict {{ wan_probe_urls | join(' ') }}
   fi
   push "$REACHOUT_STATUS" "${REACHOUT_NOTE}$1"
 }

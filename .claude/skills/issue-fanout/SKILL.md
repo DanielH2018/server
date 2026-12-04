@@ -41,9 +41,8 @@ reads them, with `next --milestone "<title>" --json`.
 `N waiting (deferred/blocked); --waiting to list`, on stderr with `--json` so the array stays
 the free set. `next --waiting` lists them, one line each, as described below. A deferred issue
 is named under a `deferred: #<n> until <date>` line and is not in the batch. Do not dispatch an agent
-at it, and do not clear the date to get at it: the date is the issue's own precondition — a
-metric window, a cron that has not fired — and #1288 cost six dispatches reaching that
-conclusion before `next` could say it (#1739). When an agent finds an issue is date-gated,
+at it, and do not clear the date to get at it: the date is the issue's own precondition, such
+as a metric window or a cron that has not fired. When an agent finds an issue is date-gated,
 `findings.py defer <n> --until <date>` records it, and `next` offers the issue again on that
 date with nothing to clear.
 
@@ -61,11 +60,9 @@ with more agents.
 The role rule alone misses the shared code under `scripts/`, `.claude/` and `docs/`, so the
 second half is a **file-level collision check**: every row `next --json` prints carries
 `paths`, the repo-relative files its body cites, and two issues that share one go in ONE
-batch — one agent, one fix. Group by those paths, not by `domain`: on the 2026-09-11 wave
-#1780, #1784 and #1782 all carried `backup-observability`, were split by role into two
-batches, and two agents wrote a character-identical regex into
-`scripts/diagnostics/probe_lib/alerts.py`; the second PR had to be superseded by hand
-(#1798). `launch` runs the same check on the fetched bodies and refuses a grouping that
+batch — one agent, one fix. Group by those paths, not by `domain`: issues in one domain that
+are split by role can still edit the same file, and then the second PR has to be superseded
+by hand. `launch` runs the same check on the fetched bodies and refuses a grouping that
 shares a file, naming the file and the batches, before it touches a host. A citation that is
 context rather than an edit target — a `docs/` page three findings each mention — is excused
 with `--allow-shared-file <path>`, one path per use: the override names what it excuses, so
@@ -91,21 +88,19 @@ has both rules and their limits.
 **An issue that cites the fan-out tooling goes in no batch.** `next` marks it
 `[solo-only: cites fan-out tooling]` (`solo_only` under `--json`) when its body names any
 `fanout*.py` or a file under `fanout_lib/`, or its title or body uses the phrase
-`fan-out review` (#5880), and `launch` refuses a batch holding one before it
-touches a host. A batch that edits that code runs under its own edited reviewer and
-Stop hook, and those batches caused the most rework in 68 review records (#3959). Work it in a
-session of its own: claim it and fix it as usual. The gate covers this repo's register only:
-a `--repo DanielH2018/dotfiles` batch cannot edit this repo's pipeline, so a dotfiles issue
-that merely mentions `fanout.py` is ordinary batch work (#4624).
+`fan-out review`, and `launch` refuses a batch holding one before it touches a host. A batch
+that edits that code runs under its own edited reviewer and Stop hook, which makes its
+review the least reliable. Work it in a session of its own: claim it and fix it as usual. The
+gate covers this repo's register only: a `--repo DanielH2018/dotfiles` batch cannot edit
+this repo's pipeline, so a dotfiles issue that merely mentions `fanout.py` is ordinary batch
+work.
 
-Two shapes collide across roles as well, so they are bounded per wave rather than per role.
-Both were measured on the 2026-09-10 fan-outs:
+Two shapes collide across roles as well, so they are bounded per wave rather than per role:
 
 - **At most one live batch rotates or adds a SOPS secret, across every run.**
   `secrets/secrets.yml` is ciphertext, so two branches that both touch it conflict at merge
   and the conflict is not hand-resolvable; the second lander has to take master's file
-  wholesale and re-mint its own value on top. Two of eight wave-1 agents hit exactly that
-  (PRs #1556 and #1567), and one stalled six hours on it. `launch` refuses the second batch
+  wholesale and re-mint its own value on top. `launch` refuses the second batch
   whose issues cite the file: within one launch as a shared file, and against a live batch
   in another run with no override, because
   `scripts/dev/fanout_lib/launch_gates.py:excusable` rules the file out of
@@ -119,16 +114,13 @@ Both were measured on the 2026-09-10 fan-outs:
   changes the file lands as a serial PR (`docs/deploy/landing/landing.md`, *Rules that refuse a merge*).
   For any other such path the rule is yours. `promote` publishes the whole bundle, so one
   crashlooping service anywhere fails that promotion and sets `DEPLOY_HOLD`, which reports
-  `deploy-failed` to every other batch's landing. Wave 2's new `gpu-exporter` role did this while another session's
-  Authelia change was mid-rollout (issue #1602), and the hold outlived the outage by twenty
-  minutes.
+  `deploy-failed` to every other batch's landing, and the hold can outlive the outage.
 
 **Size each batch.** Pick the rung its implementer runs at, from your reading of the issue
 bodies. `scripts/dev/fanout_lib/sizing.py:LADDER` holds the rungs, in order. The starting
 points below come from Anthropic's model guide
-([Which Claude model should you build with?](https://claude.dev/blog/which-claude-model-should-you-build-with/),
-2026-11-09). The operator ruled on 2026-11-11 that sizing may pick Fable and reach `xhigh`,
-and `xhigh` should be rare.
+([Which Claude model should you build with?](https://claude.dev/blog/which-claude-model-should-you-build-with/)).
+Sizing may pick Fable and reach `xhigh`, and `xhigh` should be rare.
 
 - `sonnet-medium`: a well-scoped fix the issue fully specifies, such as one script, one
   template value or a doc correction, where the tests show whether it worked.
@@ -177,7 +169,7 @@ claim under it stays live for the whole fan-out.
 If the orchestrator's session dies, its worktree reads stale, but its claims do not: `next`,
 `claim` and `reap` hold any claim on an issue that a still-running batch in a run manifest names.
 They ask the batch's host with `systemctl --user is-active`, and a host they cannot read holds
-the claim as "cannot tell" (#4601, `scripts/dev/fanout_lib/batch_holds.py:running_batch_holds`,
+the claim as "cannot tell" (`scripts/dev/fanout_lib/batch_holds.py:running_batch_holds`,
 `scripts/dev/tests/findings/test_findings_claim_batch_holds.py::test_reap_leaves_a_claim_a_running_batch_holds_is_held`).
 Once the batch's unit has finished, the claim reads stale again.
 
@@ -234,19 +226,17 @@ transport cannot share one connection per host, `transport.control_dir`); or it 
 holding more RUNNING batches than its cap, counting every earlier run not yet cleaned (the memory
 cap — a five-minute-old agent still holds its 2 GiB while the headroom read underprices it).
 Placement skips a host that is at that cap, so a batch goes to the next host with memory
-headroom, and the refusal fires only when no host has both (#6421).
-The cap is six on both hosts (`launch_gates.live_batch_cap`; the operator set it on 2026-11-13).
+headroom, and the refusal fires only when no host has both.
+The cap is six on both hosts (`launch_gates.live_batch_cap`).
 A batch whose agent has finished does not count, whether or not its worktree still stands.
 Each host's headroom read also reads the unit state `place status` reads for that host's
-uncleaned batches, on the same connection (#5506). A state it cannot read counts as running,
+uncleaned batches, on the same connection. A state it cannot read counts as running,
 and so does every batch on a host whose headroom read failed. Narrow the fan-out, do not
 queue. For the third, wait with `cc-wait fanout-headroom` (*Refilling as headroom frees*,
 below), or `clean <run-id>` the finished runs. `--host daniel-box` pins a batch that must
 land in the same run or that only daniel-box can verify.
 
-**Every batch gets a separate review unless `launch` is given `--no-review`** (the default
-since #3675, whose judged records found 0.65 real findings per PR at about $2.60 of review
-spend each). The unit runs
+**Every batch gets a separate review unless `launch` is given `--no-review`.** The unit runs
 `scripts/dev/fanout.py review` in place of one `claude -p`, the batch worktree's copy, so a host
 whose primary checkout lags `origin/master` still runs the current one. Another repo's batch
 runs the copy in its own snapshot of this repo's `origin/master`, which `launch` archives into
@@ -256,27 +246,26 @@ The agent stops at its PR on every host, and the pipeline decides what happens n
 this repo the agent opens that PR as a draft, and `ci.yml` runs no job on a draft. On
 either host a PR the pipeline lands stays a draft until its landing. A daniel-server PR the
 server lander's rule holds for a person also stays a draft with no CI, and that person's
-`land.sh` marks it ready at its turn (#9896). Any other PR the pipeline does not land is
-marked ready after the review and its fix round, so CI runs once, on the reviewed head
-(#5563).
-A fresh reviewer then reads only the issue text and the diff, and returns findings with
-a severity and a confidence. A `design` finding names code the change added that the repo
-would not miss, and its fix only takes code out
-([ADR-0038](../../../docs/adr/0038-design-is-checked-where-code-is-written.md)). A finding of severity medium or worse, or a test the reviewer
-marks vacuous at any severity, resumes the agent for one fix round when its
-confidence is 0.5 or more, and a second reviewer reads only the fix. A finding of
-severity medium or worse at confidence 0.8 or more that survives the fix round holds the PR:
-the batch ends `needs input:`, naming the finding, and nothing lands it. Otherwise the
+`land.sh` marks it ready at its turn. Any other PR the pipeline does not land is
+marked ready after the review and its fix round, so CI runs once, on the reviewed head.
+A fresh reviewer then reads only the issue text and the diff. A finding above the fix
+threshold resumes the agent for one fix round, and a finding above the stricter hold
+threshold that survives the round holds the PR: the batch ends `needs input:`, naming the
+finding, and nothing lands it. A finding below both thresholds lands with the PR.
+`docs/claude/sessions/issue-claiming-and-fanout.md` (*The review pipeline's thresholds and
+labels*) has the severity and confidence each threshold needs. Otherwise the
 pipeline lands the draft with `land.sh` itself
 (`scripts/dev/fanout_lib/review/review_ci.py:land_draft`), from a fresh detached checkout of `origin/master` rather than the batch worktree, whose landing code a master change since launch would make stale.
 On daniel-server it does so only when the PR passes the server lander's PR rule
 (`scripts/dev/fanout_lib/review/review_ci.py:server_lands`); a PR that rule holds stays a
 draft for a person to land. A PR held only because it could not be read or its head moved is
-marked ready, and the pipeline waits for its CI with `cc-wait gh-ci --pr` (#4737).
+marked ready, and the pipeline waits for its CI with `cc-wait gh-ci --pr`.
 The landing marks the draft ready, or a landing batch tests it with other drafts, so the PR's
 first CI run is the one it merges on (`docs/deploy/ci/ci-throughput.md`, D9). A landing that ends
-`pr-ci-red` resumes the agent once, and the pipeline lands the PR again. It also resumes the agent for an `unhealthy`,
-`deploy-failed`, `needs-manual-apply` or `blocked` verdict, with the verdict and the end of the
+`pr-ci-red` resumes the agent once, and the pipeline lands the PR again. It also resumes the agent for each verdict in `scripts/dev/fanout_lib/review/review_land.py:RESUME_VERDICTS`,
+which are `scripts/deploy_tools/land_lib/outcome.py:Verdict.UNHEALTHY`,
+`scripts/deploy_tools/land_lib/outcome.py:Verdict.DEPLOY_FAILED` and
+`scripts/deploy_tools/land_lib/outcome.py:Verdict.NEEDS_MANUAL_APPLY`. The resume carries the verdict and the end of the
 landing's log. A landing that ends `merge-conflict` resumes the agent once to rebase the
 branch onto master, a fresh reviewer reads the resolution, and the pipeline lands the PR
 again (`docs/claude/sessions/issue-claiming-and-fanout.md`, *A batch whose landing conflicts with master*).
@@ -295,15 +284,6 @@ again. A wait that spends its 35 minutes with no verdict also ends `needs input:
 head's checks are still running, which extends it to 60 minutes. Only this repo's daniel-server batches wait; a daniel-box batch
 reads its run from its landing, and another repo's batch has no wait. The review's counts and costs go on the PR as
 a comment, with only the actionable findings listed and security findings as a count only. The full record goes to `~/.local/state/fanout-review/`.
-Each phase's Claude Code telemetry also carries `session_kind`, `fanout_batch` and
-`fanout_phase` labels in Prometheus (`scripts/dev/fanout_lib/telemetry.py:otel_attributes`),
-so spend per batch and phase is one query across both hosts. A plain batch carries
-`session_kind="fanout-batch"` and `fanout_batch`
-(`scripts/dev/fanout_lib/telemetry.py:batch_attributes`), and a review phase carries
-`session_kind="fanout-review"`.
-Before the review, every batch of this repo runs the PR's new tests with its code changes
-taken out (`scripts/dev/fanout_lib/review/base_check.py`). The reviewer is told which still pass, and
-the PR comment counts them.
 `scripts/dev/fanout_lib/review/review.py` has the phases and the reasons for them. Lint and tests
 stay with the implementer; only the slow model review moves out. The fallback `Agent(...)`
 path below has no review phase.
@@ -314,7 +294,7 @@ scripts/dev/fanout.py stats --dir <state dir> ...`, once per user whose records 
 Each batch's branch is `worktree-fanout-<batch>`, the name used throughout this skill. Run as
 the `claude` agent user, the dispatcher names it `worktree-claude+fanout-<batch>` instead.
 That user's login profile sets `CLAUDE_WORKTREE_PREFIX`, and the agent branch fence lets its
-GitHub account push only `worktree-claude+**` (#3618). Substitute that name in the commands
+GitHub account push only `worktree-claude+**`. Substitute that name in the commands
 below.
 
 Watch the run with a Monitor (`timeout_ms` 1800000) running `cc-wait fanout <run-id>
@@ -331,10 +311,10 @@ daniel-server batch awaits the server lander, so `finished` means every PR lande
 re-run it on exit 75. It ends `room` (exit 0) once a `launch` of N batches would place, or
 `no-signing-host` (6) when no host signs verifiably. While it waits, its detail is the
 refusal `launch` would print, and a deep landing queue reads `full` before any host is read. Placement skips a host at its live-batch cap and places on the
-next host with memory headroom (#6421), so `room` names a host that has both. It
+next host with memory headroom, so `room` names a host that has both. It
 answers for every run, other sessions' included, which `cc-wait fanout` cannot. Each wait
 reads the hosts itself and never reuses an earlier wait's reading, so a wait started just
-after a launch counts that launch's batches (#6758). The source
+after a launch counts that launch's batches. The source
 is `scripts/dev/fanout.py headroom`, which calls the same two placement functions `launch`
 does, so `room` is not a promise the issue-body gates pass. Launch within three minutes
 of `room`: the probe's ssh connection to daniel-server persists for
@@ -360,7 +340,7 @@ read is one REST call every 300s, which leaves the GraphQL quota alone. The sour
 reports; nothing is claimed until the orchestrator runs `claim`.
 
 A batch that stops on any state but `done` also pages Discord once, as
-`fanout-alert@<unit>:<state>`, whether or not an orchestrator is watching (#4602). The page
+`fanout-alert@<unit>:<state>`, whether or not an orchestrator is watching. The page
 comes from the unit's own `ExecStopPost=`, `scripts/dev/fanout_lib/notify.py`, which logs
 its decision to the batch's `.fanout/notify.log`. A batch stopped with `place stop` pages
 nothing.
@@ -469,13 +449,10 @@ review phase and its landing. Relaunch the abandoned batch's exact issues, so th
 with it the branch name, is the same. A GitHub read that fails refuses the batch and releases
 its claims, because a fresh branch would orphan the PR.
 
-**daniel-server is refused as a host until its signing key is registered.** The repo ruleset
-requires a verified commit signature, and `launch` drops a host whose `user.signingkey` is not
-among the account's registered signing keys (`read` prints `signing=ok|unverified|unknown` per
-host). daniel-server's key stays `unverified` until the operator adds it
-(`gh ssh-key add ~/.ssh/id_ed25519.pub --type signing`, needing the `admin:ssh_signing_key`
-scope, or GitHub → Settings → SSH and GPG keys → New signing key); until then every batch lands
-on daniel-box. Nothing in the repo can register the key from inside a session.
+**A host whose signing key is not registered gets no batch.** The repo ruleset requires a
+verified commit signature, so `launch` drops a host whose `user.signingkey` is not among the
+account's registered signing keys. `read` prints `signing=ok|unverified|unknown` per host.
+Registering a key is the operator's step: nothing in a session can do it.
 
 The comparison is against the live account list, read with
 `gh api /users/<login>/ssh_signing_keys` — the public per-user endpoint, because
@@ -490,11 +467,12 @@ that, the server-batch lander on daniel-box runs the same clean over every live 
 `ubuntu`'s at most every 6 hours (`scripts/dev/fanout_lib/clean.py:sweep_runs`). It stops
 running a batch's leg once `scripts/dev/fanout_lib/manifest.py:SWEEP_KEPT_LIMIT` cleans in a
 row kept it with the same line, and `runs`
-lists such a batch as `sweep-stopped`. Read its unlanded commits, then `place abandon` it or
+lists such a batch as `sweep-stopped`. Once its tree is gone and its issues are all closed, the
+sweep records it as removed and the row goes. Read its unlanded commits, then `place abandon` it or
 open a PR for them. A batch `clean` never reaches falls to the weekly worktree sweep, which reads its `fanout-<batch>` lock
 as dead once the unit is inactive and the lock is a day old (`scripts/lib/fanout_lock.py`). It
 removes each worktree once its branch is merged into `origin/master` (or its tip is an ancestor of
-the head GitHub merged, as after `land.sh` merged master into the branch, #6365) and the tree is clean,
+the head GitHub merged, as after `land.sh` merged master into the branch) and the tree is clean,
 then deletes that `worktree-fanout-<batch>` branch, and reports a kept tree with its reason. It
 deletes the branch's origin copy first, because the "Default branch" ruleset blocks GitHub's
 delete-on-merge for it, and only when origin's tip is the landed local tip or a merged PR's head
@@ -507,19 +485,13 @@ SessionStart banner then stop listing the run, while `status` and `cc-wait fanou
 it as cleaned, so a watch over several runs ends normally. `clean` exits 1 naming any batch whose remote
 leg failed outright — an unreachable host is not a tree to re-clean once merged. A batch whose
 unit is still active is kept, naming the unit: a running agent's tree is clean and at master
-until it commits, which is exactly what a merged tree looks like, and a `clean` run too early
-on 2026-09-17 removed two working batches' trees out from under their units (#1872).
+until it commits, which is exactly what a merged tree looks like.
 `stop <run-id>` stops the units first, for a fan-out abandoned
 before landing — run `clean` once the survivors' PRs merge. It also releases each stopped
 batch's claims; an open PR the agent left still withholds its issues from `next`. A landing or detached deploy the
 agent already started is not stopped with its unit: it runs in its own `land<pr>-<pid>.scope`
-or `deploy-<pid>.scope` (#3160), so a stopped batch never leaves an apply half done.
+or `deploy-<pid>.scope`, so a stopped batch never leaves an apply half done.
 `systemctl --user list-units 'land*' 'deploy-*'` lists them.
-
-The local leg — the batch placed on the host you run from — runs its `systemd-run --user` and
-`systemctl --user` under a pinned `XDG_RUNTIME_DIR` / `DBUS_SESSION_BUS_ADDRESS`
-(`transport.local_env`), because an interactive session's shell exports neither and the user
-bus is unreachable without one. No prefix on the command is needed.
 
 **Width is bounded by memory, measured, not by a number here.** Each batch costs one 2 GiB
 reservation (`RESERVATION_BYTES` in `scripts/dev/fanout_lib/placement.py`). Every agent runs
@@ -582,8 +554,8 @@ Each agent starts with none of this conversation's context, so its brief must ca
 - The **operator's own comments** on each issue, oldest first, each in its own fence under
   the issue. Leave out the bookkeeping records `findings.py` and this skill post (claim,
   release, `Worked by`, `Re-observed`, defer and manual). An operator decision posted as a
-  comment otherwise never reaches the agent: #3382's agent shipped the value the decision
-  had replaced. `scripts/dev/fanout_lib/brief.py:operator_comments` selects them for `fanout.py place launch`.
+  comment otherwise never reaches the agent, which then ships the value the decision
+  replaced. `scripts/dev/fanout_lib/brief.py:operator_comments` selects them for `fanout.py place launch`.
 - That the issues are **already claimed** under the orchestrator's worktree, and it must not
   claim them again.
 - That its **first act** is to post a plain comment naming its own branch, so the thread
@@ -597,10 +569,10 @@ Each agent starts with none of this conversation's context, so its brief must ca
   `uv run python scripts/dev/label_worktree.py <n>...`.
 - That its Bash commands follow the isolated-session rule in root `CLAUDE.md`'s *Parallel
   Claude Sessions*: open a compound command with `cd <its worktree> &&`, and write no shell
-  expansion, loop, subshell or here-document. The prefix alone is not enough. The Claude Code
-  binary refused 412 commands in the 7 days to 2026-10-31 that carried one of those
-  constructs, many of them after the prefix (#6732), and no hook can lift the refusal. A headless batch needs no such line, because `claude -p` runs in the worktree
-  without isolation and none of its transcripts hold the refusal.
+  expansion, loop, subshell or here-document. The prefix alone is not enough: the Claude Code
+  binary refuses a command that carries one of those constructs, after the prefix too, and no
+  hook can lift the refusal. A headless batch needs no such line, because `claude -p` runs in
+  the worktree without isolation.
 
 - That `land.sh` (the `land-after-merge` skill) is the landing path, and that hand-polling CI
   is not.
@@ -612,21 +584,19 @@ Each agent starts with none of this conversation's context, so its brief must ca
   cannot be woken once its turn ends, so it runs the command in the foreground and re-runs only
   the `cc-wait` half on exit 75.
 
-  Why the wait has to be in-turn, and what the hand-written `tail -f | grep` wait it replaced
-  cost (#1291), is in `docs/deploy/landing/landing.md`.
+  Why the wait has to be in-turn is in `docs/deploy/landing/landing.md`.
 - **What to do with a verdict that leaves a host apply owed.** `needs-manual-apply` means the
   PR merged and an apply is still owed by hand, such as a rotated secret. `land.sh` prints the
   exact command; nothing else records that it is owed.
   Then exactly one of two things, never neither: apply and verify the change where CLAUDE.md
   *When to wait* leaves it to this session, or file it with `findings.py open` carrying the
   host, the role and `land.sh`'s own command verbatim, and list that issue number under a
-  `MANUAL APPLY PENDING` heading in its report. Five headless sessions between 2026-09-12 and
-  2026-09-26 ended with the PR merged and the apply left in end-of-job prose (issue #2683),
-  which no register tracks.
+  `MANUAL APPLY PENDING` heading in its report. An apply left in end-of-job prose is in no
+  register, so nobody does it.
 - **What finishes the run.** The final message ends with the PR URL, or carries one line
   starting `needs input:` or `failed:` that names the blocker. A headless agent that ends a
   turn on a progress report ("Next I will open the PR") ends the whole `claude -p` process
-  there (issue #2816). In a headless batch the `fanout-stop` Stop hook sends it back up to
+  there. In a headless batch the `fanout-stop` Stop hook sends it back up to
   three times, and `launch.py` appends `fanout_lib/headless_system_prompt.md` to its system
   prompt. A subagent in this fallback path gets neither, so the sentence in its brief is all
   it has.
@@ -643,16 +613,13 @@ Each agent starts with none of this conversation's context, so its brief must ca
   holding that authority could bury a real finding invisibly.
 - That anything it does not fix gets filed with `findings.py open`, not left unmentioned, and
   named in the PR body as `Filed for later: #N`. GitHub reads a closing keyword before the
-  number as a close whatever the sentence says, so "Filed and not fixed: #2509" closed #2509
-  two seconds after PR #2510 merged (issue #2513). `land.sh --arm-merge` refuses such a body
-  now, which costs the LANDING session a `gh pr edit` on a body it did not write.
+  number as a close whatever the sentence says. `land.sh --arm-merge` refuses such a body,
+  which costs the landing session a `gh pr edit` on a body it did not write.
 
 **Width is bounded by memory, not by a number here.** This fallback path takes no
-agent-count parameter — the bound is the host cgroup. `user.slice` carries a 20G `MemoryHigh`
-fleet cap on daniel-box with a 14G per-plane sub-bound (`claude_code_fleet_memory_high`,
-`claude_code_rc_memory_high`), and `MemoryHigh` throttles rather than kills, so an over-wide
-fan-out stalls in reclaim instead of failing loudly. Keep batches to what the triage step
-actually produced; don't split further just to add width.
+agent-count parameter: the host cgroup caps described under *Width is bounded by memory,
+measured* bound it, and they throttle rather than kill, so an over-wide fan-out stalls
+instead of failing. Keep batches to what the triage step produced.
 
 Done when: every batch has a spawned agent carrying `isolation: "worktree"` and its rung's
 `model` and `effort`, and every brief names the claim already held, the comment it must post first,

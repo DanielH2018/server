@@ -7,6 +7,7 @@ NOW = datetime(2026, 12, 3, tzinfo=UTC).timestamp()
 DAY = 86400.0
 OUTCOME = (
     'class Verdict:\n    SETTLED = "settled"\n    DEPLOY_FAILED = "deploy-failed"\n'
+    'class Cause:\n    SOAK_FAILED = "soak-failed"\n    TAG_MISS = "tag-miss"\n'
 )
 
 
@@ -59,6 +60,23 @@ def test_a_failed_soak_and_a_cause_less_record_still_count():
     assert (
         "cause soak-failed" in gaps[0].detail and "cause unrecorded" in gaps[0].detail
     )
+
+
+def test_a_gap_counts_its_prs_by_cause_and_cites_each_cause():
+    rows = [
+        *[_row(n, "deploy-failed", cause="soak-failed") for n in (1, 2)],
+        _row(3, "deploy-failed", cause="tag-miss"),
+        _row(4, "deploy-failed"),
+    ]
+    (gap,) = landing_signal.find_gaps(rows, NOW, OUTCOME)
+    by_cause = [line for line in gap.detail.splitlines() if line.startswith("- cause ")]
+    assert by_cause == [
+        "- cause soak-failed: 2 PR(s), declared at "
+        "`scripts/deploy_tools/land_lib/outcome.py:5`",
+        "- cause unrecorded: 1 PR(s)",
+        "- cause tag-miss: 1 PR(s), declared at "
+        "`scripts/deploy_tools/land_lib/outcome.py:6`",
+    ]
 
 
 def test_parse_reads_the_recorded_cause():

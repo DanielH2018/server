@@ -76,6 +76,7 @@ def test_claim_refuses_a_blocked_issue_and_names_the_way_out():
             session=None,
             when="now",
             today=TODAY,
+            open_milestones=frozenset(),
         )
     assert "blocked by #7178" in exc.value.reason
     assert "block 7195 --clear" in exc.value.reason

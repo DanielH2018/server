@@ -18,10 +18,13 @@ from functools import partial
 
 from dev.fanout_lib import manifest as manifest_mod
 from dev.fanout_lib import status as status_mod
+from dev.fanout_lib.batch_state import BatchState
+from dev.fanout_lib.gone_trees import retire_gone_trees
 from dev.fanout_lib.launch import archive_command
 from dev.fanout_lib.manifest import SWEEP_KEPT_LIMIT, Batch, Manifest
 from dev.fanout_lib.target import PROJECT_DIR_ENV, SERVER_TARGET, Target, resolve
 from dev.fanout_lib.transport import REPO, Tools
+
 from lib.git import git
 from lib.worktrees import (
     REMOVABLE,
@@ -170,7 +173,7 @@ def is_parked(worktree: str) -> bool:
         report = (_Path(worktree) / ".fanout" / "report.json").read_text()
     except OSError:
         return False
-    return status_mod.final_state(report) == status_mod.PARKED
+    return status_mod.final_state(report) == BatchState.PARKED
 
 
 def clean_one(
@@ -795,6 +798,9 @@ def sweep_runs(
     branch, and on a merged PR newer than the one the stop recorded. A PR can open and merge
     between two passes, so the open PR alone would miss it.
 
+    A stopped batch whose tree is gone and whose issues are all closed is recorded as removed
+    (`gone_trees.retire_gone_trees`), so a tree removed some other way does not leave its row standing.
+
     Nothing here raises for one run's failure: a run whose manifest cannot be written logs a
     line and the sweep moves on, because the caller's exit status pages the operator.
     """
@@ -815,6 +821,7 @@ def sweep_runs(
 
         try:
             _restart_streaks(run, open_branches, tools, root)
+            retire_gone_trees(run, tools, root, say)
             kept, _failed = clean_run(run, tools, root, out=say, wanted=wanted)
             stopped = [
                 i

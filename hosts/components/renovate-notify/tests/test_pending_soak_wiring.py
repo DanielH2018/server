@@ -290,7 +290,7 @@ def test_an_autoclosed_pr_reaches_discord(monkeypatch, tmp_path):
         "number": 4586,
         "title": "Update grafana/promtail Docker tag to v3.6.11 - autoclosed",
         "html_url": "https://github.com/o/r/pull/4586",
-        "head": {"ref": "renovate/promtail"},
+        "head": {"ref": "renovate/promtail", "sha": "c0ffee"},
         "user": {"login": "renovate[bot]"},
         "closed_at": "1970-01-12T12:00:00Z",  # half a day before `now`
         "merged_at": None,

@@ -29,7 +29,7 @@ spec:
       containers:
         - name: homelab-mcp
           image: {{ homelab_mcp_k8s_image }}
-          imagePullPolicy: Always
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: {{ container_item.port }}
 {{ hardened_security_context() }}

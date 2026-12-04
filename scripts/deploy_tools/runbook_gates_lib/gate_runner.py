@@ -10,8 +10,9 @@ module is that shape written once:
     first failure, and returns the gate's NUMBER as the exit code. `EX_UNAVAILABLE` (69) is
     "could not look": no kubectl, no readable kubeconfig, the wrong cluster, or a list that
     returned nothing parseable. That is not a graded verdict, so it is not a gate number.
-  * Every cluster read goes through `lib.kubectl` naming the cluster, so the identity check
-    that guards `probe.py health` refuses a staging kubectl here too.
+  * Every cluster read goes through `lib.kubectl` naming `CLUSTER`, so the identity check
+    that guards `probe.py health` refuses a staging kubectl here too. `cluster_items` parses
+    each object into a typed record as it is read, and a verdict takes only records.
   * A state directory that does not exist means "wrong host", never "clean": the drills'
     stamps live on the host that runs them, and reading an absent
     directory as a pass is the vacuous pass the gate exists to refuse (`stamp_dir_missing`).
@@ -23,7 +24,7 @@ module.
 
 import os
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path as _Path
 from typing import TextIO
@@ -31,7 +32,7 @@ from typing import TextIO
 
 from lib.cli_help import answer_help
 from lib.exit_codes import USAGE_ERROR
-from lib.k8s_objects import BackupTarget
+from lib.k8s_objects import BackupTarget, LonghornVolume
 from lib.kubectl import MissingKubectl, Tools, WrongCluster, kubectl_json
 
 # The robustness allow-list is monitor-bridge's, shared rather than restated.
@@ -41,39 +42,29 @@ from longhorn_robustness import unsafe_volumes as _unsafe_states
 EX_UNAVAILABLE = 69
 EX_USAGE = USAGE_ERROR
 
+CLUSTER = "prod"
+
 LONGHORN_NS = "longhorn-system"
 VOLUMES_ARGS = ("-n", LONGHORN_NS, "get", "volumes.longhorn.io", "-o", "json")
 TARGETS_ARGS = ("-n", LONGHORN_NS, "get", "backuptargets.longhorn.io", "-o", "json")
 
 
-def items(doc: dict | None) -> list[dict]:
-    """The `items` of a kubectl list document, tolerating None and a missing key."""
-    return list((doc or {}).get("items") or [])
-
-
-def name_of(item: dict) -> str:
-    return str((item.get("metadata") or {}).get("name", "?"))
-
-
-def unsafe_volumes(doc: dict | None) -> list[str]:
-    """`name (robustness)` for every volume that lost redundancy, or a placeholder if unlisted.
+def unsafe_volumes(volumes: Sequence[LonghornVolume]) -> list[str]:
+    """`name (robustness)` for every volume that lost redundancy.
 
     `longhorn_robustness.SAFE_ROBUSTNESS` is an allow-list, so a state nobody has heard of (a
     rename, a new value after a Longhorn bump) stops the procedure rather than passing it.
     """
-    if doc is None:
-        return ["<could not list volumes.longhorn.io>"]
-    unsafe = _unsafe_states(
-        (name_of(item), str((item.get("status") or {}).get("robustness", "")))
-        for item in items(doc)
-    )
+    unsafe = _unsafe_states((volume.name, volume.robustness) for volume in volumes)
     return [
         f"{name} ({robustness or 'no robustness reported'})"
         for name, robustness in unsafe.items()
     ]
 
 
-def unreachable_targets(doc: dict | None, required: Sequence[str]) -> list[str]:
+def unreachable_targets(
+    targets: Sequence[BackupTarget], required: Sequence[str]
+) -> list[str]:
     """Backup targets in `required` that are absent or unarmed, and armed ones not `available`.
 
     An armed target that is not available means the backups it holds cannot be listed, let
@@ -81,9 +72,7 @@ def unreachable_targets(doc: dict | None, required: Sequence[str]) -> list[str]:
     containment lever for a B2 cap spiral, and a runbook that does not need that target must
     not refuse on it.
     """
-    if doc is None:
-        return ["<could not list backuptargets.longhorn.io>"]
-    seen = {t.name: t for t in map(BackupTarget.from_item, items(doc))}
+    seen = {target.name: target for target in targets}
     found = [f"{name} (no such backup target)" for name in required if name not in seen]
     for name, target in sorted(seen.items()):
         if target.url is None:
@@ -126,12 +115,28 @@ class Unreadable(RuntimeError):
         self.cluster = cluster
 
 
-def cluster_doc(cluster: str, tools: Tools, args: Sequence[str]) -> dict:
-    """`kubectl_json` that raises `Unreadable` instead of returning None."""
-    doc = kubectl_json(cluster, *args, tools=tools)
+def cluster_doc(tools: Tools, args: Sequence[str]) -> Mapping:
+    """The one object `kubectl <args> -o json` printed for `CLUSTER`.
+
+    Raises:
+        Unreadable: kubectl failed or printed no JSON object.
+    """
+    doc = kubectl_json(CLUSTER, *args, tools=tools)
     if doc is None:
         raise Unreadable(f"`kubectl {' '.join(args)}` returned no document")
     return doc
+
+
+def cluster_items[T](
+    tools: Tools, args: Sequence[str], parse: Callable[[Mapping], T]
+) -> list[T]:
+    """Each entry of the list `kubectl <args> -o json` printed for `CLUSTER`, as `parse` reads it.
+
+    Raises:
+        Unreadable: kubectl failed or printed no JSON object.
+    """
+    items = cluster_doc(tools, args).get("items") or []
+    return [parse(item) for item in items]
 
 
 def run_gates(

@@ -3,7 +3,8 @@
 The `claude` agent user's login profile sets `LAND_HANDOFF_UNIT=homelab-claude-land`. That user
 has no sudo, so a landing it ran itself would fail at the deploy. Instead `land.sh` starts `<unit>@<pr>.service`, which runs land.sh as the
 operator under the landing policy (`policy.py`), and reports that landing's result as its own:
-the line the unit wrote to its `--verdict-file`, and land.sh's exit code as the unit recorded it.
+the line and cause the unit wrote to its `--verdict-file`, and land.sh's exit code as the unit
+recorded it.
 `land.py` runs the handoff inside the same `--detach` fork as a landing, so
 `land.sh ... --detach && cc-wait land <pr>` works unchanged for that user.
 
@@ -31,7 +32,7 @@ from pathlib import Path as _Path
 from deploy_tools.land_lib import verdict_map
 from deploy_tools.land_lib.core.landing_state import State
 from deploy_tools.land_lib.options import Options
-from deploy_tools.land_lib.outcome import Outcome, Verdict
+from deploy_tools.land_lib.outcome import PENDING, Outcome, Verdict, VerdictFile
 from lib.exit_codes import LAND_FAILED, LAND_GAVE_UP
 
 # The unit's StateDirectory parent: `<unit>@.service` writes `/var/lib/<unit>/<pr>.verdict`.
@@ -127,14 +128,15 @@ def land_through_unit(
     pr: str,
     unit: str,
     systemctl: Callable[..., subprocess.CompletedProcess[str]],
-    state_root: _Path = STATE_ROOT,
+    state_root: _Path,
     follow: Callable[[str, float], subprocess.Popen[str]] | None = None,
     wall_clock: Callable[[], float] = time.time,
-) -> tuple[int, str]:
+) -> tuple[int, VerdictFile]:
     """Start `<unit>@<pr>.service`, wait for it, and report its landing.
 
-    Returns land.sh's exit code and the one line `Outcome.file_line` gives the landing, which
-    `land.py` records in this user's `verdict_log`.
+    Returns land.sh's exit code and the landing's `VerdictFile`: the line `Outcome.file_line`
+    gives it and the unit's cause, which `land.py` records in this user's `verdict_log`. A
+    landing that stopped before the unit wrote a cause has none.
 
     Prints the unit's `VERDICT:` line to stdout. When the landing stopped without one, prints
     `land: <why>` to stderr and a `VERDICT:` line of its own for an exit 1 or 75, as a landing
@@ -165,8 +167,11 @@ def land_through_unit(
             Verdict.HANDOFF_TIMEOUT,
         )
     after = _mtime(verdict)
-    line = verdict.read_text().strip() if after is not None and after != before else ""
-    if not line or line == "PENDING":
+    written = VerdictFile.parse(
+        verdict.read_text() if after is not None and after != before else ""
+    )
+    line = written.line
+    if not line or line == PENDING:
         why = started.stderr.strip() or (
             f"Result={_status(systemctl, instance).get('Result') or '<unknown>'}"
         )
@@ -178,19 +183,26 @@ def land_through_unit(
     stopped = re.fullmatch(r"STOPPED: rc=(\d+) (.*)", line, re.DOTALL)
     if stopped:
         rc = int(stopped.group(1))
-        return _stopped(pr, rc if rc in LAND_CODES else LAND_FAILED, stopped.group(2))
+        return _stopped(
+            pr,
+            rc if rc in LAND_CODES else LAND_FAILED,
+            stopped.group(2),
+            cause=written.cause,
+        )
     print(line)
     recorded = _status(systemctl, instance).get("ExecMainStatus", "")
     rc = int(recorded) if recorded.isdigit() else 1
-    return (rc if rc in LAND_CODES else 1), line
+    return (rc if rc in LAND_CODES else 1), written
 
 
-def _stopped(pr: str, rc: int, msg: str, verdict: str | None = None) -> tuple[int, str]:
-    """Print the line `Outcome` gives `rc` for `msg`, as `Landing.die` does."""
+def _stopped(
+    pr: str, rc: int, msg: str, verdict: str | None = None, cause: str = ""
+) -> tuple[int, VerdictFile]:
+    """Print the line `Outcome` gives `rc` for `msg`, as `Landing.die` does; `cause` is the unit's."""
     # A STOPPED line from the unit names the PR already.
     detail = msg if msg.startswith(f"PR #{pr} ") else f"PR #{pr} — {msg}"
     outcome = Outcome(rc, detail, verdict, error=msg)
     # This process has no `Landing`: the unit's landing writes the PR's states.
     verdict_map.check(State.HANDED_OFF, outcome.verdict)
     outcome.emit()
-    return rc, outcome.file_line()
+    return rc, VerdictFile(outcome.file_line(), cause)

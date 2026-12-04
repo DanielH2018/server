@@ -91,6 +91,7 @@ LISTED = (
     "scripts/deploy_tools/tests/land/test_land_imports.py",
     "scripts/renderer/tests/bundle/test_renderer_size_ceiling.py",
     "scripts/tests/test_mkdocs_config.py",
+    "scripts/validate/tests/repo_checks/test_every_validator_has_a_red_proof.py",
 )
 
 

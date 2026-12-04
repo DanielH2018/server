@@ -9,8 +9,8 @@ with the session or the worktree, and the third is a harness internal. Between 2
 
 THE WRITERS. `land.py:_land` records every landing it runs, plain or `--detach`, the crash
 path included, beside the `--verdict-file` write and the Landings annotation. `land.py:_hand_off`
-records the line a lander unit reported, because the unit lands as the operator and writes the
-operator's file, which the `claude` user cannot read. A write that fails is suppressed: a
+records the line and cause a lander unit reported in its verdict file, because the unit lands
+as the operator and writes the operator's file, which the `claude` user cannot read. A write that fails is suppressed: a
 landing must never report failure because recording it did not.
 
 WHERE. `$LAND_VERDICT_LOG` when set, which is how the deploy-tools tests keep a landing out of

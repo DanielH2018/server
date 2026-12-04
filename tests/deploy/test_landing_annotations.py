@@ -1,6 +1,6 @@
 """Holds the landing-annotation chain together end to end.
 
-    land.py  --logger-->  syslog  --alloy-->  Loki  <--  Landings dashboard
+    land.py  --/dev/log-->  syslog  --alloy-->  Loki  <--  Landings dashboard
 
 land_lib/ledger.py writes one logfmt line per landing; the Landings dashboard unwraps named
 fields out of it. The two are edited independently, and nothing else checks that the field
@@ -54,6 +54,24 @@ def _fields_the_board_unwraps_but_the_ledger_omits(exprs: list[str]) -> set[str]
 def test_every_field_the_board_unwraps_is_one_the_ledger_writes():
     missing = _fields_the_board_unwraps_but_the_ledger_omits(_board_exprs())
     assert not missing, missing
+
+
+def _panel_unwraps(title: str) -> set[str]:
+    (panel,) = [
+        p for p in json.loads(_BOARD.read_text())["panels"] if p["title"] == title
+    ]
+    return {
+        m.group(1)
+        for target in panel["targets"]
+        for m in re.finditer(r"unwrap (\w+)", target["expr"])
+    }
+
+
+@pytest.mark.parametrize("title", ["Landing phases", "Queueing over the range"])
+def test_each_queueing_panel_unwraps_every_wait_the_ledger_writes(title):
+    waits = set(re.findall(r"(\w+_wait)=", _sample_line()))
+    assert {"turn_wait", "serial_wait", "yield_wait"} <= waits, waits
+    assert waits - _panel_unwraps(title) == set()
 
 
 def _unwraps_that_keep_per_landing_labels(exprs: list[str]) -> list[str]:

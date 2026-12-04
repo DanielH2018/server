@@ -8,6 +8,7 @@ Run: uv run pytest scripts/deploy_tools/tests/promote/test_promote_land_wait.py
 """
 
 import io
+import os
 import json
 import tarfile
 from dataclasses import replace
@@ -23,6 +24,7 @@ from deploy_tools.flux_host import FluxHost
 from _land_wait_fakes import D, M, P, Sim, at, digests, kustomization
 from _promote_fakes import FakeTransport, digest_of
 from lib import kubectl as lib_kubectl
+from lib import syslog_socket
 
 
 # -- the three outcomes ----------------------------------------------------------------------
@@ -460,3 +462,19 @@ def test_a_missing_kubeconfig_is_a_setup_error_and_a_wrong_cluster_is_not():
     with pytest.raises(forge.ForgeError) as exc:
         FluxHost(kubectl=wrong).kustomizations()
     assert not isinstance(exc.value, flux_host.KubectlSetupError)
+
+
+def test_the_deploy_annotation_is_sent_from_this_process_under_its_tag(syslog_received):
+    """A `logger` child can lose `_SYSTEMD_UNIT`; a datagram from land-wait itself keeps it."""
+    FluxHost().log(promote_wait.ANNOTATION_TAG, "event=deploy source=promote")
+    assert (
+        syslog_received()
+        == f"<13>deploy-annotation[{os.getpid()}]: event=deploy source=promote"
+    )
+
+
+def test_a_refused_deploy_annotation_is_ignored():
+    """`_no_syslog` aims the send at a path nothing is bound to, so the socket refuses it."""
+    with pytest.raises(FileNotFoundError):
+        syslog_socket.send(promote_wait.ANNOTATION_TAG, "event=deploy source=promote")
+    FluxHost().log(promote_wait.ANNOTATION_TAG, "event=deploy source=promote")

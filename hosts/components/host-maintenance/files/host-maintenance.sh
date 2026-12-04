@@ -28,7 +28,7 @@ esac
 # The packaged units set HOMELAB_LIB_DIR to /usr/lib/homelab, where the check-lib component ships it.
 # shellcheck source=/dev/null
 source "${HOMELAB_LIB_DIR:-/usr/lib/homelab}/homelab-check-lib.sh" || {
-  logger -t "$JOB" "homelab-check-lib.sh missing — install the host package"
+  echo "homelab-check-lib.sh missing — install the host package" >&2
   exit 1
 }
 
@@ -62,7 +62,7 @@ case "$JOB" in
 esac
 
 write_check_textfile "$JOB" "$SUCCESS" "$(date +%s)" "$DEADLINE_S" \
-  || logger -t "$JOB" "textfile write failed (exit ${RC})"
+  || echo "textfile write failed (exit ${RC})" >&2
 
 # Cron ignores the exit code; it is non-zero after a failure so a run by hand reads the same way.
 ((SUCCESS == 1)) || {

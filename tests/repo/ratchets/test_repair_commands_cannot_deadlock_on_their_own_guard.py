@@ -22,8 +22,8 @@ guard reads the pre-repair state. Every other order is safe.
   guard, the `secret-rotation-registry-sync` prek hook (`audit --check`), runs at commit time
   over the synced registry. Not deadlocked.
 - `scripts/validate/refresh_vendored_schemas.py`. Writes the schemas unconditionally, and
-  no guard compares the vendored copy to upstream (that is the point of vendoring). Not
-  deadlocked.
+  its guard, `test_every_vendored_crd_schema_matches_its_manifest`, is a test the script does
+  not run first. Not deadlocked.
 - The docs-refresh cron (`docs-refresh.sh.j2`). Regenerates first, then runs the suite
   explicitly and commits, so the run sees the regenerated output. Not deadlocked. A generator
   that FAILS leaves stale output for the fragment guard to reject, which is the guard doing
@@ -31,12 +31,15 @@ guard reads the pre-repair state. Every other order is safe.
 - The eval-run cron (`eval-run.sh.j2`). Writes `evals/history.json`, then runs the suite and
   commits. No test reads the committed `evals/history.json` (the ones that name it build
   their own under `tmp_path`). Not deadlocked.
+- `scripts/deploy_tools/land_lib/host_tests.py`. Runs a draft's affected tests in a
+  throwaway checkout and writes only a log line outside the repo. It repairs nothing and no
+  write waits on its verdict. Not deadlocked.
 
 The guard: a first-party script that runs pytest as a subprocess must appear in `RULINGS`
 above-by-name, so a NEW repair command cannot land without someone writing down why it cannot
 deadlock. Found by AST rather than by text, so a `subprocess.run([...])` spread over lines
-still counts and a docstring mentioning pytest does not. No script in the tree runs the suite,
-so `RULINGS` is empty and the non-vacuity floor is the walk: it must reach `KNOWN_SCRIPTS`.
+still counts and a docstring mentioning pytest does not. The non-vacuity floor is the walk:
+it must reach `KNOWN_SCRIPTS`.
 
 Run: uv run pytest tests/repo/ratchets/test_repair_commands_cannot_deadlock_on_their_own_guard.py
 """
@@ -50,7 +53,9 @@ SCRIPT_ROOTS = (REPO / "scripts", REPO / "k8s/roles", REPO / "evals")
 _SUBPROCESS_CALLS = frozenset({"run", "call", "check_call", "check_output", "Popen"})
 
 # The module docstring carries the full ruling for each.
-RULINGS: dict[str, str] = {}
+RULINGS: dict[str, str] = {
+    "scripts/deploy_tools/land_lib/host_tests.py": "writes only a log, gates nothing",
+}
 # One script under each of two roots, which a walk that reads the tree must reach.
 KNOWN_SCRIPTS = frozenset({"scripts/dev/pytest_shard.py", "evals/ablate.py"})
 

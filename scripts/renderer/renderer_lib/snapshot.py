@@ -31,6 +31,7 @@ from pathlib import Path
 from renderer.renderer_lib.manifest_yaml import dump, dump_all
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.k8s_roles import role_defaults
 from lib.repo_paths import JOB_FILES, K8S_ROLES
 from renderer.renderer_lib.bundle import (
@@ -326,7 +327,7 @@ def snapshot_files(
 
 
 def _defaults(path: Path) -> dict:
-    return yaml_fast.safe_load(path.read_text()) or {}
+    return as_object(yaml_fast.safe_load(path.read_text()) or {}, str(path))
 
 
 def attach_snapshots(

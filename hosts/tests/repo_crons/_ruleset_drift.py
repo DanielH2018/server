@@ -2,7 +2,7 @@
 
 Only two things in the script are repointed: the check library it sources, and `curl`, which a
 stub on PATH shadows to serve one canned body per ruleset id. The verdict is read back from the
-journal line the script logs, which a `logger` stub records. The fixtures are
+status line the script writes to stderr, which `run` records in `stderr.out`. The fixtures are
 the live bodies `gh api repos/DanielH2018/server/rulesets/<id>` returned, less the links, node id
 and timestamps, so a case edits a real shape rather than a hand-built one.
 """
@@ -299,30 +299,20 @@ def run(
     # is logged in here.
     fake_bin(binstub, sudo="#!/usr/bin/env bash\nexit 1\n")
 
-    fake_bin(
-        binstub,
-        logger=(
-            "#!/usr/bin/env bash\n"
-            "shift 2  # -t <tag>\n"
-            'printf \'%s\\n\' "$*" >> "$LOGGER_OUT"\n'
-        ),
-    )
-
-    journal = tmp_path / "journal.out"
     textfile_dir = tmp_path / "textfile"
     textfile_dir.mkdir(exist_ok=True)
     env = {
         **os.environ,
         "PATH": path_with(binstub),
-        "LOGGER_OUT": str(journal),
         "TEXTFILE_DIR": str(textfile_dir),
     }
     proc = subprocess.run(
         ["bash", str(script)], env=env, capture_output=True, text=True, timeout=60
     )
+    (tmp_path / "stderr.out").write_text(proc.stderr)
     verdicts = (
         re.fullmatch(r"status=(up|down) (.*)", line)
-        for line in (journal.read_text().splitlines() if journal.exists() else [])
+        for line in proc.stderr.splitlines()
     )
     last = [m for m in verdicts if m][-1:]
     assert last, f"the script logged no status=<up|down> verdict; stderr: {proc.stderr}"

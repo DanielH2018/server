@@ -14,6 +14,8 @@ redis incident, the notifier's history and the OIDC derivations are in
 <!-- /generated_from -->
 
 - **`auth_exempt` on its own entry**, since it is the middleware every other route calls.
+  Gating the login portal behind a login would be a redirect loop. The route renders from
+  `k8s/templates/ingressroute-default.yaml.j2`, so `rate-limit` still applies.
 - **`authelia-config` is on the daily R2 tier.** Sessions live in redis, not on the claim.
 - **Routes name the `authelia` Middleware, which is a chain, not the forwardAuth.** Its first member
   clears X-Forwarded-Host/-Uri/-Method so forwardAuth rebuilds them, and no route names

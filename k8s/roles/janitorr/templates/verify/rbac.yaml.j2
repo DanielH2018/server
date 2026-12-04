@@ -1,8 +1,0 @@
-{#
-  The identity of janitorr's Flux verify Job, as `job.yaml.j2` beside it is.
-
-  It is a ServiceAccount with no Role. The Job dials the apps over HTTP and execs into no pod,
-  so it needs no grant, and its pod mounts no token.
-#}
-{% from 'digest-job.yml.j2' import verify_sa with context %}
-{{ verify_sa('janitorr-verify') }}

@@ -61,10 +61,12 @@ def test_helpers_whose_code_must_match_are_imported_from_beside_land_py():
     assert gate_file and Path(gate_file).resolve().parent == tools.HERE / "land_lib"
 
 
-def test_the_syslog_tag_is_the_one_the_board_expects(monkeypatch):
-    seen = _capture(monkeypatch)
+def test_syslog_sends_the_line_itself_at_notice_under_the_boards_tag(syslog_received):
     tools.syslog("event=landing pr=1")
-    assert seen["argv"][:3] == ["logger", "-t", "landing-annotation"]
+    assert (
+        syslog_received()
+        == f"<13>landing-annotation[{os.getpid()}]: event=landing pr=1"
+    )
 
 
 def _commit(repo: Path, name: str) -> str:

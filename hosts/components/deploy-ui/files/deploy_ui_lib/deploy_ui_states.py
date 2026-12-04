@@ -19,7 +19,7 @@ STATUS = ("scripts/deploy_tools/land.sh", "--status")
 STATUS_TIMEOUT_S = 20
 # One read answers every panel for this long; on daniel-box the verb takes 0.22-0.35 s.
 CACHE_S = 5
-# A landing that ended this long ago leaves `/api/inflight`'s `ended` rows.
+# A landing that ended this long ago leaves `/api/inflight`'s `ended_prs`.
 ENDED_SHOWN_S = 3600
 _NO_HINT = ("warn", "")
 
@@ -263,17 +263,6 @@ def landing_rows(status: Status, now: float) -> list[dict]:
     ]
 
 
-def ended_rows(status: Status, now: float) -> list[dict]:
-    """Each landing that ended within `ENDED_SHOWN_S`, newest first, toned by its verdict."""
-    return [
-        {
-            "pr": r.pr,
-            "host": r.host,
-            "state": r.state,
-            "verdict": r.verdict,
-            "tone": status.hint(r.verdict)[0],
-            "ended_s": max(0, int(now - r.since)),
-        }
-        for r in status.ended
-        if now - r.since <= ENDED_SHOWN_S
-    ]
+def ended_prs(status: Status, now: float) -> list[str]:
+    """The PR of each landing that ended within `ENDED_SHOWN_S`, in the read's order."""
+    return [r.pr for r in status.ended if now - r.since <= ENDED_SHOWN_S]

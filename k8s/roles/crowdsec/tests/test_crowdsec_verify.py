@@ -13,6 +13,7 @@ fixtures edit. The machine the flipped Job logs in as must be one the LAPI pod's
 Run: uv run pytest k8s/roles/crowdsec/tests/test_crowdsec_verify.py
 """
 
+import functools
 import re
 import shutil
 import urllib.parse
@@ -20,6 +21,7 @@ import urllib.parse
 import pytest
 
 import crowdsec_verify as cv
+import flux_job_verify
 from _k8s_render import render_role_template
 from lib import yaml_fast
 from lib.k8s_roles import K8S_ROLES
@@ -109,8 +111,8 @@ class Clock:
 def _run(world, capsys):
     clock = Clock()
     try:
-        line = cv.run(ENV, world, clock=clock, sleep=clock.sleep)
-    except cv.Failed as err:
+        [line] = cv.run(ENV, world, clock=clock, sleep=clock.sleep)
+    except flux_job_verify.Failed as err:
         return "failed", str(err)
     return "passed", line
 
@@ -237,8 +239,11 @@ def test_a_transport_failure_on_a_hop_is_a_verdict_not_a_traceback(capsys):
         def call(self, method, url, body=None, headers=None):
             raise OSError(113, "No route to host")
 
-    assert cv.main([], ENV, Dead()) == 1
-    assert "a call got no answer: OSError(113" in capsys.readouterr().err
+    run = functools.partial(cv.run, http=Dead())
+    assert flux_job_verify.main("crowdsec-verify", cv.__doc__, run, [], ENV) == 1
+    assert (
+        "crowdsec-verify: a call got no answer: OSError(113" in capsys.readouterr().err
+    )
 
 
 def test_a_counter_reset_counts_its_whole_value_as_the_rise():

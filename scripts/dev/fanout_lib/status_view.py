@@ -9,13 +9,14 @@ from collections.abc import Callable, Iterable, Mapping
 from typing import TYPE_CHECKING
 
 
+from dev.fanout_lib.batch_state import BatchState
 from lib.progress import count_line
 
 if TYPE_CHECKING:
     from dev.fanout_lib.manifest import Batch
 
 # Counted, never listed, unless `--all` asks: nothing is left for the orchestrator to do.
-SETTLED = frozenset({"landed", "cleaned"})
+SETTLED = frozenset({BatchState.LANDED, BatchState.CLEANED})
 
 
 def one_line(text: str, limit: int = 300) -> str:
@@ -57,7 +58,7 @@ def status_lines(rows: Iterable[dict], show_all: bool) -> list[str]:
     for r in rows:
         if show_all:
             lines.append(r["line"])
-        elif r["state"] == "done":
+        elif r["state"] == BatchState.DONE:
             lines.append(_without_final_text(r))
         elif r["state"] not in SETTLED:
             lines.append(r["line"])
@@ -89,7 +90,7 @@ def runs_lines(
 
     def state(b: Batch) -> str:
         if b.removed_at:
-            return "cleaned"
+            return BatchState.CLEANED
         if (b.host, b.batch) in held:
             return held[(b.host, b.batch)][0]
         return "sweep-stopped" if b.sweep_stopped else "standing"

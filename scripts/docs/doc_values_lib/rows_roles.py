@@ -5,6 +5,7 @@ import re
 from pathlib import Path as _Path
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from docs.doc_values_lib.readers import (
     Reader,
     cardinal,
@@ -64,9 +65,12 @@ def _startup_window_minutes(path: _Path) -> str:
 
 
 def _snapshot_cap_gib(path: _Path) -> str:
-    defaults = yaml_fast.safe_load(path.read_text())
-    factor = _captured(r"\* (\d+) \* 1024", defaults["jellyfin_k8s_snapshot_max_size"])
-    return str(int(defaults["jellyfin_k8s_size"].removesuffix("Gi")) * int(factor))
+    defaults = as_object(yaml_fast.safe_load(path.read_text()), path.name)
+    factor = _captured(
+        r"\* (\d+) \* 1024", str(defaults["jellyfin_k8s_snapshot_max_size"])
+    )
+    size = str(defaults["jellyfin_k8s_size"])
+    return str(int(size.removesuffix("Gi")) * int(factor))
 
 
 def _scored_formats(path: _Path) -> str:

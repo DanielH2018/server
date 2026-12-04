@@ -168,12 +168,13 @@ def main(
     code becomes a verdict word.
     """
     argv = list(sys.argv[1:] if argv is None else argv)
-    # Handled on raw argv: the subparsers are `required=True`, so `--list` alone would fail argparse
-    # first.
-    if "--list" in argv:
+    parser = _build_parser()
+    ns = parser.parse_args(argv)
+    if ns.list:
         print("\n".join(REGISTRY.render_list()))
         return 0
-    ns = _build_parser().parse_args(argv)
+    if ns.cmd is None:
+        parser.error("the following arguments are required: cmd")
     path = verdict_path(ns)
     try:
         rc = _dispatch(ns, argv, plan)

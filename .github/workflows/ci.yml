@@ -204,8 +204,8 @@ jobs:
       # vale_<version>_Linux_64-bit.tar.gz, equal to the amd64 `vale` pin in
       # hosts/packages/homelab-tools/package.yml (tests/repo/ci_workflows/test_vale_matches_the_ci_pin.py).
       # renovate: datasource=github-release-attachments depName=vale-cli/vale
-      VALE_VERSION: v3.28.1
-      VALE_SHA256: 068954ad869ebec24b8dec6ebcd1cbb1fd5f5a83e966a35baedfae8b2cdc093a
+      VALE_VERSION: v3.29.0
+      VALE_SHA256: 00356ae1bacd1160aa415664f3ed0d34ce9ef5319c61d31123a97366ea1a2f64
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -259,12 +259,14 @@ jobs:
       # version alert_tools.sh pins, for the `validate-alert-rules` hook. The script fetches
       # each release archive, checks it against its release's sums file, and unpacks the
       # binary into alert-tools/ under the git common dir, .git/alert-tools/ in this checkout.
-      # Alloy is not fetched here: its 167 MB release is provisioned on first use, by the
-      # red-proof step below, from the zip the Alloy cache step restores.
+      # Alloy and otelcol-contrib are not fetched here: their 167 MB and 115 MB releases are
+      # provisioned on first use, by the red-proof step below, from the archives the release
+      # cache step restores.
       # It is the tool path the hook itself calls, so CI and a worktree provision the same way.
-      # The script's stamps skip every tool the restored cache already holds. Alloy stays out of
-      # the entry: it is 570 MB unpacked. The children are listed, because a `!` pattern
-      # filters only paths the globs above it expand, never a directory's contents.
+      # The script's stamps skip every tool the restored cache already holds. Alloy and the
+      # collector stay out of the entry: they are 570 MB and 413 MB unpacked. The children are
+      # listed, because a `!` pattern filters only paths the globs above it expand, never a
+      # directory's contents.
       # These five steps run only in the leg that runs `validate-alert-rules`, which reads them.
       - name: Cache promtool, amtool, pint and lokitool
         if: matrix.hooks == 'validate-alert-rules'
@@ -273,6 +275,7 @@ jobs:
           path: |
             .git/alert-tools/*
             !.git/alert-tools/alloy-*
+            !.git/alert-tools/otelcol-contrib-*
           key: alert-tools-${{ runner.os }}-${{ hashFiles('scripts/validate/alert_tools.sh', 'k8s/roles/observability/defaults/main.yml', 'k8s/roles/loki-homelab/defaults/main.yml') }}
 
       - name: Provision promtool, amtool, pint and lokitool
@@ -281,27 +284,31 @@ jobs:
 
       # The pytest shards install none of the binaries, so this step shows the hook's tool phase can
       # fail.
-      - name: Read the Alloy pin
-        id: alloy
+      - name: Read the Alloy and collector pins
+        id: pins
         if: matrix.hooks == 'validate-alert-rules'
         run: |
           set -euo pipefail
-          version=$(sed -nE 's/^loki_homelab_k8s_alloy_image: *[^:]+:v?([0-9]+\.[0-9]+\.[0-9]+)(@.*)?$/\1/p' \
+          alloy=$(sed -nE 's/^loki_homelab_k8s_alloy_image: *[^:]+:v?([0-9]+\.[0-9]+\.[0-9]+)(@.*)?$/\1/p' \
             k8s/roles/loki-homelab/defaults/main.yml)
-          [ -n "$version" ] || { echo "::error::loki-homelab pins no Alloy image tag"; exit 1; }
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+          [ -n "$alloy" ] || { echo "::error::loki-homelab pins no Alloy image tag"; exit 1; }
+          collector=$(sed -nE 's/^observability_k8s_collector_image: *[^:]+:v?([0-9]+\.[0-9]+\.[0-9]+)(@.*)?$/\1/p' \
+            k8s/roles/observability/defaults/main.yml)
+          [ -n "$collector" ] || { echo "::error::observability pins no collector image tag"; exit 1; }
+          echo "alloy=$alloy" >> "$GITHUB_OUTPUT"
+          echo "collector=$collector" >> "$GITHUB_OUTPUT"
 
-      - name: Cache the Alloy release zip
+      - name: Cache the Alloy and collector release archives
         if: matrix.hooks == 'validate-alert-rules'
         uses: actions/cache@v6.1.0
         with:
-          path: ${{ runner.temp }}/pinned/alloy
-          key: alloy-zip-${{ runner.os }}-${{ steps.alloy.outputs.version }}
+          path: ${{ runner.temp }}/pinned/archives
+          key: release-archives-${{ runner.os }}-alloy-${{ steps.pins.outputs.alloy }}-otelcol-${{ steps.pins.outputs.collector }}
 
       - name: Prove each alert tool rejects its bad fixture
         if: matrix.hooks == 'validate-alert-rules'
         env:
-          ALERT_TOOLS_ARCHIVES: ${{ runner.temp }}/pinned/alloy
+          ALERT_TOOLS_ARCHIVES: ${{ runner.temp }}/pinned/archives
         run: uv run python scripts/validate/alert_rules.py --prove-red
 
       # A PR run is the full sweep, so its green covers what the push run would check; a

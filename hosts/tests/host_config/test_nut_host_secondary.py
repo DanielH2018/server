@@ -32,6 +32,7 @@ NUT_DEFAULTS = K8S_ROLES / "nut" / "defaults" / "main.yml"
 NUT_SERVICE = K8S_ROLES / "nut" / "templates" / "service.yaml.j2"
 NUT_COMPONENT = REPO / "hosts" / "components" / "nut-secondary" / "component.yml"
 NUT_TIMER = NUT_COMPONENT.parent / "units" / "homelab-ups-watchdog.timer.j2"
+NUT_WATCHDOG_UNIT = NUT_COMPONENT.parent / "units" / "homelab-ups-watchdog.service.j2"
 
 # A floor, not a guarantee: runtime falls with battery age and load, so the ceiling below reserves a
 # large slice.
@@ -228,9 +229,14 @@ def test_the_watchdog_checks_both_the_unit_and_the_link():
 
 
 def test_the_watchdog_logs_above_the_journald_store_cap():
-    """journald here is capped at MaxLevelStore=notice, so an info line never reaches Loki."""
-    assert "daemon.notice" in WATCHDOG
-    assert "daemon.info" not in WATCHDOG
+    """journald here is capped at MaxLevelStore=notice, so an info line never reaches Loki.
+
+    The watchdog logs on stderr, which the unit's stream stores at the unit's SyslogLevel.
+    """
+    unit = NUT_WATCHDOG_UNIT.read_text().splitlines()
+    assert "SyslogLevel=notice" in unit
+    assert "SyslogIdentifier=ups-secondary-health" in unit
+    assert '"status=${STATUS} ${MSG}" >&2' in WATCHDOG
 
 
 def test_the_watchdog_is_armable_and_armed():

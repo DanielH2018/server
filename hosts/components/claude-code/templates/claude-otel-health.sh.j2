@@ -42,7 +42,7 @@ done
 # The textfile library: a host that misses it fails the run loudly instead of reporting green.
 # shellcheck source=/dev/null
 source /usr/lib/homelab/homelab-check-lib.sh || {
-  logger -t claude-otel-health "homelab-check-lib.sh missing — install homelab-daniel-box on this host"
+  echo "homelab-check-lib.sh missing — install homelab-daniel-box on this host" >&2
   exit 1
 }
 
@@ -68,6 +68,6 @@ fi
 SUCCESS=0
 [ "$STATUS" = up ] && SUCCESS=1
 # The journal line first, so `journalctl -t claude-otel-health` reads the outcome.
-logger -t claude-otel-health "status=${STATUS} ${MSG}"
+echo "status=${STATUS} ${MSG}" >&2
 write_check_textfile claude-otel-health "$SUCCESS" "$(date +%s)" "$DEADLINE_S" \
-  || logger -t claude-otel-health "textfile write failed (status=${STATUS})"
+  || echo "textfile write failed (status=${STATUS})" >&2

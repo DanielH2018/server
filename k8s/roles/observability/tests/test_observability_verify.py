@@ -1,6 +1,6 @@
 """observability's verify Job: its script fails an unpinned OTLP hostPort, and its render passes the census.
 
-The script tests run `observability_verify.main` with a stand-in for the API read, and one test
+The script tests run the Job's entry point with a stand-in for the API read, and one test
 serves an HTTP error from a local port to reach `read_daemonset` itself. The render tests render
 the tree through `render_tag`, so the Job is checked as Flux receives it in
 `observability-verify`, and render a copy with the collector edited for the rename test.
@@ -9,6 +9,7 @@ Run: uv run pytest k8s/roles/observability/tests/test_observability_verify.py
 """
 
 import copy
+import functools
 import re
 import shutil
 import threading
@@ -17,6 +18,7 @@ from pathlib import Path
 
 import pytest
 
+import flux_job_verify
 import observability_verify
 from lib import yaml_fast
 from lib.k8s_roles import K8S_ROLES
@@ -54,12 +56,20 @@ def _reader(daemonset: dict):
     return read
 
 
+def _main(read) -> int:
+    """Run the Job's entry point as its `__main__` block does, reading through `read`."""
+    run = functools.partial(observability_verify.run, read=read)
+    return flux_job_verify.main(
+        "observability-verify", observability_verify.__doc__, run, [], ENV
+    )
+
+
 def test_a_loopback_pinned_receiver_passes(capsys):
     ds = _daemonset(
         {"containerPort": 4317, "hostPort": 4317, "hostIP": "127.0.0.1"},
         {"containerPort": 13133},
     )
-    assert observability_verify.main([], ENV, _reader(ds)) == 0
+    assert _main(_reader(ds)) == 0
     assert "pinned: collector:4317 on 127.0.0.1" in capsys.readouterr().out
 
 
@@ -73,14 +83,14 @@ def test_a_loopback_pinned_receiver_passes(capsys):
     ids=["no-host-ip", "every-address", "lan-address"],
 )
 def test_an_unpinned_receiver_fails_the_job(port, capsys):
-    assert observability_verify.main([], ENV, _reader(_daemonset(port))) == 1
+    assert _main(_reader(_daemonset(port))) == 1
     assert "NOT pinned to 127.0.0.1: collector:4317" in capsys.readouterr().err
 
 
 def test_a_daemonset_with_no_host_port_fails_the_job(capsys):
     """No hostPort leaves the check with no subject, and the host with no receiver."""
     ds = _daemonset({"containerPort": 4317})
-    assert observability_verify.main([], ENV, _reader(ds)) == 1
+    assert _main(_reader(ds)) == 1
     assert "declares no hostPort" in capsys.readouterr().err
 
 
@@ -98,7 +108,7 @@ def test_an_api_error_fails_the_read():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{server.server_address[1]}"
     try:
-        with pytest.raises(observability_verify.Failed, match="HTTP 403"):
+        with pytest.raises(flux_job_verify.Failed, match="HTTP 403"):
             observability_verify.read_daemonset("observability", "x", "t", base=base)
     finally:
         server.shutdown()
@@ -210,7 +220,7 @@ def test_the_flipped_job_fails_on_the_collector_with_its_pin_removed(
     for container in ds["spec"]["template"]["spec"]["containers"]:
         for port in container.get("ports") or []:
             port.pop("hostIP", None)
-    with pytest.raises(observability_verify.Failed, match="NOT pinned"):
+    with pytest.raises(flux_job_verify.Failed, match="NOT pinned"):
         observability_verify.check(ds, _env_of(_job(flipped))["OTLP_HOST_IP"])
 
 

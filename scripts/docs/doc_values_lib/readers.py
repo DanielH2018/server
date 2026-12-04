@@ -17,6 +17,7 @@ from pathlib import Path as _Path
 
 from docs.fragment_readers import module_constant
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.render_guard import k8s_services
 
 Reader = Callable[[_Path], str]
@@ -87,7 +88,9 @@ def constant(name: str, render: Render = str) -> Reader:
 
 
 def key(key: str, render: Render = str) -> Reader:
-    return lambda path: render(str(yaml_fast.safe_load(path.read_text())[key]))
+    return lambda path: render(
+        str(as_object(yaml_fast.safe_load(path.read_text()), path.name)[key])
+    )
 
 
 def match(pattern: str, render: Render = str) -> Reader:

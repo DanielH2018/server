@@ -38,6 +38,7 @@ from diagnostics.probe_lib.host_reader import (
 from lib import yaml_fast
 from lib.cli_help import ArgumentParser, VerdictHelp
 from lib.exit_codes import PROBE_FAILED, PROBE_OK
+from lib.json_types import as_object
 from lib.estate import shared_vars
 from lib.repo_paths import REPO
 from lib.systemd_timer import span_s
@@ -65,10 +66,13 @@ _LOG = re.compile(r"^land(\d+)-")
 
 def settings(role: Path = ROLE) -> tuple[int, int, str]:
     """(timer period, run ceiling, landing log directory), read from the role and inventory."""
-    defaults = yaml_fast.safe_load((role / "defaults" / "main.yml").read_text())
+    defaults = as_object(
+        yaml_fast.safe_load((role / "defaults" / "main.yml").read_text()),
+        f"{role.name} defaults",
+    )
     unit = (role / "templates" / f"{NAME}.service.j2").read_text()
     user = shared_vars()["sys_user"]
-    period = span_s(defaults["claude_code_fanout_server_lander_interval"])
+    period = span_s(str(defaults["claude_code_fanout_server_lander_interval"]))
     ceiling = unit_span_s(unit, "TimeoutStartSec")
     return period, ceiling, f"/home/{user}/.local/state/fanout-server-lander/logs"
 

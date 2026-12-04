@@ -1,0 +1,115 @@
+{#
+  Narrows the drill's writes past what RBAC can: rbac.yaml.j2 grants create, patch and delete on
+  every PersistentVolume, Longhorn Volume and claim, and create and delete on every pod in its
+  namespace, because RBAC cannot match a name prefix. Each rule below is the shape
+  longhorn-restore-drill.sh.j2 creates. tests/k8s/rbac/test_rbac_against_script_drill.py holds
+  the policy to every PV, Volume, PVC and pod write the script makes.
+
+  The match condition names the drill's ServiceAccount alone, so a rule here can refuse only the
+  drill; Flux and the controllers never meet it. failurePolicy Fail makes an evaluation error a
+  refusal, which the drill reports as a FAIL: line carrying kubectl's message.
+
+  A PV's volumeHandle must equal its name. Name and driver alone would let a `restore-drill-` PV
+  point at a live Longhorn volume. A pod's claims must carry the prefix for the same reason.
+  A claim must bind the PV of its own name and carry no data source, because a dataSource or
+  dataSourceRef clones a live claim. A Volume must sit in the no-backup group, or the daily
+  backup tick would back up a leftover the sweep then cannot delete the Backup of. A Volume
+  carries no dataSource either, because a Longhorn `vol://` or `snap://` source clones a live
+  volume.
+  The probe pod sets automountServiceAccountToken false, so admission injects no token volume and
+  the pod's volumes can be an allowlist.
+#}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: longhorn-restore-drill
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        resources: [persistentvolumes]
+        operations: [CREATE, UPDATE, DELETE]
+      - apiGroups: [""]
+        apiVersions: [v1]
+        resources: [pods]
+        operations: [CREATE, DELETE]
+      - apiGroups: [""]
+        apiVersions: [v1]
+        resources: [persistentvolumeclaims]
+        operations: [CREATE, UPDATE, DELETE]
+      - apiGroups: [longhorn.io]
+        apiVersions: [v1beta2]
+        resources: [volumes]
+        operations: [CREATE, UPDATE, DELETE]
+  matchConditions:
+    - name: restore-drill-service-account
+      expression: "request.userInfo.username == 'system:serviceaccount:{{ longhorn_drill_namespace }}:longhorn-restore-drill'"
+  variables:
+    - name: isPV
+      expression: "request.resource.group == '' && request.resource.resource == 'persistentvolumes'"
+    - name: isPVCWrite
+      expression: "request.resource.group == '' && request.resource.resource == 'persistentvolumeclaims' && request.operation != 'DELETE'"
+    - name: isVolumeWrite
+      expression: "request.resource.group == 'longhorn.io' && request.resource.resource == 'volumes' && request.operation != 'DELETE'"
+    - name: isPodCreate
+      expression: "request.resource.resource == 'pods' && request.operation == 'CREATE'"
+    - name: name
+      expression: "request.operation == 'DELETE' ? oldObject.metadata.name : object.metadata.name"
+    - name: podContainers
+      expression: "object.spec.containers + (has(object.spec.initContainers) ? object.spec.initContainers : [])"
+  validations:
+    - expression: "variables.name.startsWith('restore-drill-')"
+      message: "the restore drill writes only objects named restore-drill-*"
+    - expression: >-
+        !variables.isPV || request.operation == 'DELETE' ||
+        (has(object.spec.csi) && object.spec.csi.driver == 'driver.longhorn.io'
+         && object.spec.csi.volumeHandle == object.metadata.name)
+      message: "a restore drill PV is a driver.longhorn.io CSI volume whose volumeHandle is its own name"
+    - expression: >-
+        !variables.isPVCWrite ||
+        (has(object.spec.volumeName) && object.spec.volumeName == object.metadata.name
+         && !has(object.spec.dataSource) && !has(object.spec.dataSourceRef))
+      message: "a restore drill claim binds the restore-drill-* PV of its own name and clones no data source"
+    - expression: >-
+        !variables.isVolumeWrite ||
+        (has(object.metadata.labels) && '{{ 'label_prefix' | longhorn_backup_name }}{{ 'no_backup_group' | longhorn_backup_name }}' in object.metadata.labels
+         && object.metadata.labels['{{ 'label_prefix' | longhorn_backup_name }}{{ 'no_backup_group' | longhorn_backup_name }}'] == 'enabled'
+         && (!has(object.spec.dataSource) || object.spec.dataSource == ''))
+      message: "a restore drill Longhorn Volume carries the {{ 'no_backup_group' | longhorn_backup_name }} backup group label and clones no data source"
+    - expression: >-
+        !variables.isPodCreate ||
+        variables.podContainers.all(c, !has(c.securityContext) || !has(c.securityContext.privileged) || !c.securityContext.privileged)
+      message: "a restore drill pod runs no privileged container"
+    - expression: >-
+        !variables.isPodCreate ||
+        (!(has(object.spec.hostNetwork) && object.spec.hostNetwork)
+         && !(has(object.spec.hostPID) && object.spec.hostPID)
+         && !(has(object.spec.hostIPC) && object.spec.hostIPC))
+      message: "a restore drill pod shares no host namespace"
+    - expression: >-
+        !variables.isPodCreate ||
+        ((!has(object.spec.serviceAccountName) || object.spec.serviceAccountName == 'default')
+         && has(object.spec.automountServiceAccountToken) && !object.spec.automountServiceAccountToken)
+      message: "a restore drill pod runs as the default ServiceAccount and mounts no token"
+    - expression: >-
+        !variables.isPodCreate || !has(object.spec.volumes) ||
+        object.spec.volumes.all(v, has(v.emptyDir)
+          || (has(v.persistentVolumeClaim) && v.persistentVolumeClaim.claimName.startsWith('restore-drill-')))
+      message: "a restore drill pod mounts only emptyDir volumes and restore-drill-* claims"
+    - expression: >-
+        !variables.isPodCreate ||
+        variables.podContainers.all(c,
+          (!has(c.env) || c.env.all(e, !has(e.valueFrom) || !has(e.valueFrom.secretKeyRef)))
+          && (!has(c.envFrom) || c.envFrom.all(f, !has(f.secretRef))))
+      message: "a restore drill pod reads no Secret into its environment"
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: longhorn-restore-drill
+spec:
+  policyName: longhorn-restore-drill
+  validationActions: [Deny]

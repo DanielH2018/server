@@ -38,6 +38,7 @@ import argparse
 import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass
+from enum import StrEnum
 
 from deploy_tools import forge_state
 from deploy_tools.kustomizations import kustomization_name, origin_commit
@@ -46,6 +47,7 @@ from lib.git import git
 from lib.k8s_conditions import NO_CONDITION, ConditionStatus, parse_conditions
 from lib.json_types import JsonObject
 from lib.kubectl import DEFAULT_CLUSTER, MissingKubectl, kubectl_argv, kubectl_json
+from lib.wait_reading import Reading
 
 FLUX_NAMESPACE = "flux-system"
 KUSTOMIZATION = "Kustomization"
@@ -76,6 +78,17 @@ SOAK = "soak"
 NOT_YET_REASONS = frozenset(
     {"DependencyNotReady", "Progressing", "ProgressingWithRetry"}
 )
+
+
+class WaitState(StrEnum):
+    """What `wait_state` reports for one Kustomization."""
+
+    READY = "ready"
+    FAILED = "failed"
+    SUSPENDED = "suspended"
+    ABSENT = "absent"
+    WAITING = "waiting"
+    PROGRESSING = "progressing"
 
 
 class FluxUnreadable(Exception):
@@ -382,8 +395,8 @@ def wait_state(
     name: str,
     expected: str | None,
     contains: Callable[[str, str], bool] = contains,
-) -> dict:
-    """One cc-wait reading of Kustomization `name`: `{"state", "detail"}`.
+) -> Reading[WaitState]:
+    """One cc-wait reading of Kustomization `name`.
 
     `expected` is a commit or a prefix of one; None means the commit the source serves.
     With no `expected`, `ready` needs the applied commit to equal the served one. After master
@@ -405,22 +418,15 @@ def wait_state(
     kustomizations, sources = split(items)
     rows = {r.name: r for r in (row(k, sources) for k in kustomizations)}
     if name not in rows:
-        return {
-            "state": "absent",
-            "detail": f"no Kustomization {name} in {FLUX_NAMESPACE}",
-        }
+        return Reading(WaitState.ABSENT, f"no Kustomization {name} in {FLUX_NAMESPACE}")
     r = rows[name]
     want = expected or r.served
     if r.suspended:
-        return {
-            "state": "suspended",
-            "detail": f"{name} is suspended; it applies nothing",
-        }
+        return Reading(WaitState.SUSPENDED, f"{name} is suspended; it applies nothing")
     if not want:
-        return {
-            "state": "waiting",
-            "detail": f"{r.source or 'the source'} serves no commit yet",
-        }
+        return Reading(
+            WaitState.WAITING, f"{r.source or 'the source'} serves no commit yet"
+        )
     if expected is None:
         at_want = r.applied is not None and r.applied == r.served
     else:
@@ -428,10 +434,10 @@ def wait_state(
             r.applied.startswith(want) or contains(r.applied, want)
         )
     if r.observed and r.ready is ConditionStatus.TRUE and at_want:
-        return {
-            "state": "ready",
-            "detail": f"{name} is Ready at {_short(r.applied)}, which holds {_short(want)}",
-        }
+        return Reading(
+            WaitState.READY,
+            f"{name} is Ready at {_short(r.applied)}, which holds {_short(want)}",
+        )
     source_at_want = r.served is not None and r.served.startswith(want)
     if (
         r.observed
@@ -440,10 +446,10 @@ def wait_state(
         and source_at_want
         and r.attempted_served
     ):
-        return {
-            "state": "failed",
-            "detail": f"{name} failed at {_short(r.served)}: {r.reason}: {r.message[:300]}",
-        }
+        return Reading(
+            WaitState.FAILED,
+            f"{name} failed at {_short(r.served)}: {r.reason}: {r.message[:300]}",
+        )
     dep = (
         failed_dependency(rows, name)
         if r.observed
@@ -454,17 +460,17 @@ def wait_state(
     )
     root = _root_failure(rows, dep) if dep else None
     if root is not None and root.attempted_served:
-        return {
-            "state": "failed",
-            "detail": f"{name} is held at DependencyNotReady: dependency {dep} failed"
+        return Reading(
+            WaitState.FAILED,
+            f"{name} is held at DependencyNotReady: dependency {dep} failed"
             + (f" (held by {root.name})" if root.name != dep else "")
             + f": {root.reason}: {root.message[:300]}",
-        }
-    return {
-        "state": "progressing",
-        "detail": f"{name} Ready={r.ready} {r.reason}, applied {_short(r.applied)}, "
+        )
+    return Reading(
+        WaitState.PROGRESSING,
+        f"{name} Ready={r.ready} {r.reason}, applied {_short(r.applied)}, "
         f"waiting for {_short(want)}",
-    }
+    )
 
 
 def run_flux(

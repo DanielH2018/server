@@ -17,6 +17,12 @@ other name could fire a routed triage alert
 
 Flux applies the role (its entry is in `k8s/services.yml`).
 
+**A collector image bump is checked against the rendered config before it merges.** The
+`validate-alert-rules` hook runs `otelcol-contrib validate`, at the tag of
+`observability_k8s_collector_image`, on the rendered `otel-collector-config` ConfigMap's
+`config.yaml` (`scripts/validate/alert_rules.py`). A key the new release refuses fails the PR,
+not the DaemonSet.
+
 The `observability-verify` Job reads the pin back from the live DaemonSet and fails without it.
 It lives in `templates/verify/` and runs `files/observability_verify.py` with `get` on the
 `otel-collector` DaemonSet and no other grant.
@@ -174,6 +180,14 @@ following the reboot.
 holds the interval to that sum, and
 `tests/services/alertmanager/test_alertmanager_routing.py::test_every_route_a_paging_alert_reaches_is_muted`
 walks the routing tree to prove the alerts reach the mute.
+
+**daniel-pi's alerts are also muted from its kernel install to the reboot.** The Pi installs
+kernel packages `pi_kernel_upgrade_lead_minutes` before the reboot's cron, and the install
+saturates its SD card. The `pi-kernel-upgrade` interval runs from that start to the opening
+of `weekly-reboot`, and only the `service="daniel-pi"` route carries it. The Pi's timer and the
+interval read the one variable in `estate/vars.yml`.
+`tests/services/alertmanager/test_alertmanager_reboot_mute.py::test_the_pi_kernel_install_starts_when_its_mute_opens`
+holds the two together.
 
 **A warning that fires for 48 hours pages as a critical.** `WarningUnresolved` in
 `files/rules/alerting-meta.yaml` reads firing warnings from `ALERTS` and escalates each one

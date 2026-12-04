@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 
 from diagnostics.probe_lib import core, health, health_alerts
+from diagnostics.probe_lib.health_rollout import parse_pods
 from lib import kubectl
 from lib.exit_codes import PROBE_NOT_APPLICABLE, PROBE_UNREADABLE
 from lib.json_types import JsonObject, JsonValue
@@ -300,6 +301,13 @@ def test_a_tag_with_no_route_and_an_old_probe_series_is_clean():
     assert any("renders no ingress route" in line for line in lines)
 
 
+def test_sample_raw_refuses_a_value_that_is_not_a_string():
+    """Prometheus encodes a sample as a string; a bare number is a malformed answer."""
+    assert health_alerts.sample_raw({"value": [0, "0.5"]}) == "0.5"
+    with pytest.raises(ValueError, match="sample string"):
+        health_alerts.sample_raw({"value": [0, 0.5]})
+
+
 def test_pods_ready_at_is_the_newest_ready_transition():
     def pod(status, when) -> JsonObject:
         cond = {"type": "Ready", "status": status, "lastTransitionTime": when}
@@ -311,10 +319,10 @@ def test_pods_ready_at_is_the_newest_ready_transition():
             pod("False", "2026-10-16T11:00:00Z"),
         ]
     }
-    assert health_alerts.pods_ready_at([doc, None]) == health_alerts.epoch(
+    assert health_alerts.pods_ready_at(parse_pods(doc)) == health_alerts.epoch(
         "2026-10-16T10:00:00Z"
     )
-    assert health_alerts.pods_ready_at([None]) is None
+    assert health_alerts.pods_ready_at(parse_pods(None)) is None
 
 
 def test_an_entry_with_a_hostname_has_an_ingress_route():

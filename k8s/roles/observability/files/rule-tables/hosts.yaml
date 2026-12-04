@@ -92,6 +92,8 @@ groups:
             /
               node_memory_MemTotal_bytes{origin="${host}"}
           ) > 90
+        # Drops the one-minute spikes past 90% that clear at the next scrape.
+        for: 5m
         labels:
           severity: warning
           service: ${host}
@@ -108,6 +110,8 @@ groups:
         expr: |
           node_memory_MemAvailable_bytes{origin="${host}"} < 8 * 1024 * 1024 * 1024
         for: 10m
+        # One pressure incident dips above and below the floor many times.
+        keep_firing_for: 30m
         labels:
           severity: warning
           service: ${host}

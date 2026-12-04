@@ -112,8 +112,7 @@ def _build_parser() -> ArgumentParser:
     _flag(
         p,
         "--list",
-        "list every subcommand with its description and exit "
-        "(handled before subcommand parsing, so it needs no subcommand)",
+        "list every subcommand with its description and exit; it needs no subcommand",
     )
     p.add_argument(
         "--cluster",
@@ -123,7 +122,7 @@ def _build_parser() -> ArgumentParser:
         "reads the cluster refuses rather than answering when the local kubectl serves a "
         "different one (#1663). `health` also takes it after the subcommand.",
     )
-    sub = p.add_subparsers(dest="cmd", required=True)
+    sub = p.add_subparsers(dest="cmd")
 
     m = sub.add_parser("metric", help="Prometheus instant query")
     m.add_argument("promql")

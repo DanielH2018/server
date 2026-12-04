@@ -10,7 +10,8 @@ metadata:
 spec:
   # Recreate: two janitorrs at once would both walk the library and act on it.
 {{ spec_shell('Recreate') }}
-  replicas: 1
+  # Zero: maintainerr replaced janitorr, and two deleters on one library act on each other's state.
+  replicas: 0
   selector:
     matchLabels:
       app: janitorr

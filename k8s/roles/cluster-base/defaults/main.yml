@@ -24,6 +24,31 @@ k3s_readonly_crd_api_groups:
 
 cluster_base_skip_probe_name: cluster-base-skip-probe
 
+# The pre-merge dry-run identity (`templates/dryrun-rbac.yaml.j2`). `scripts/validate/cluster_dry_run.py`
+# applies a stub render as it, and the admission policy beside its RBAC refuses every request it
+# makes that is not a dry run.
+cluster_base_dryrun_sa_name: homelab-dryrun
+cluster_base_dryrun_sa_namespace: kube-system
+# The resources the dry run applies, by API group. `create` and `patch` only, and no
+# subresource, Secret, RBAC or admission object: cluster_dry_run.py skips those kinds.
+# tests/k8s/rbac/test_dryrun_identity.py holds this list to every other kind the render emits.
+cluster_base_dryrun_resources:
+  "": [configmaps, limitranges, namespaces, persistentvolumeclaims, persistentvolumes, serviceaccounts, services]
+  apiextensions.k8s.io: [customresourcedefinitions]
+  apps: [daemonsets, deployments]
+  batch: [cronjobs, jobs]
+  discovery.k8s.io: [endpointslices]
+  kustomize.toolkit.fluxcd.io: [kustomizations]
+  longhorn.io: [backuptargets, recurringjobs, settings]
+  metallb.io: [ipaddresspools, l2advertisements]
+  networking.k8s.io: [networkpolicies]
+  notification.toolkit.fluxcd.io: [alerts, providers]
+  scheduling.k8s.io: [priorityclasses]
+  source.toolkit.fluxcd.io: [ocirepositories]
+  storage.k8s.io: [storageclasses]
+  traefik.io: [ingressroutes, middlewares, tlsoptions]
+  upgrade.cattle.io: [plans]
+
 # DECIDED: never pruned. Deleting a PriorityClass or the read-only identity from the render
 # would make Flux delete it, and the API server then refuses every pod that names the class and
 # every kubectl call that runs as the identity. With prune: false a render that drops an object

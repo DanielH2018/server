@@ -23,6 +23,7 @@ import yaml
 
 from lib import yaml_fast
 from lib.jinja_comments import strip_jinja_comments
+from lib.json_types import JsonObject, as_object
 from lib.k8s_role_callers import role_callers
 from lib.repo_paths import K8S_ROLES, K8S_SERVICES, SHARED_TPL
 
@@ -570,7 +571,7 @@ _CHECK_KEYS = frozenset({"apiVersion", "kind", "inProgress", "failed", "current"
 _GATE_KINDS = frozenset({"verify", "mutation"})
 
 
-def _bool(defaults: dict, key: str, default: bool) -> bool:
+def _bool(defaults: JsonObject, key: str, default: bool) -> bool:
     value = defaults.get(key, default)
     if not isinstance(value, bool):
         raise RoleDefaultsError(f"{key} is {value!r}, not a literal bool")
@@ -578,7 +579,7 @@ def _bool(defaults: dict, key: str, default: bool) -> bool:
 
 
 def _duration(
-    defaults: dict, key: str, example: str, grammar: re.Pattern = _DURATION
+    defaults: JsonObject, key: str, example: str, grammar: re.Pattern = _DURATION
 ) -> str | None:
     value = defaults.get(key)
     if value is not None and not (
@@ -591,7 +592,7 @@ def _duration(
     return value
 
 
-def _snapshot_pvcs(defaults: dict) -> tuple[str, ...]:
+def _snapshot_pvcs(defaults: JsonObject) -> tuple[str, ...]:
     value = defaults.get("k8s_autodeploy_snapshot_pvcs")
     if value is not None and not isinstance(value, list):
         raise RoleDefaultsError(
@@ -600,7 +601,7 @@ def _snapshot_pvcs(defaults: dict) -> tuple[str, ...]:
     return tuple(sorted(str(claim) for claim in value or []))
 
 
-def _health_check_exprs(defaults: dict) -> tuple[dict, ...]:
+def _health_check_exprs(defaults: JsonObject) -> tuple[dict, ...]:
     """The role's `flux_health_check_exprs`, each string rendered under `StrictUndefined`.
 
     So a name the defaults lack is a problem and not an empty string.
@@ -614,7 +615,7 @@ def _health_check_exprs(defaults: dict) -> tuple[dict, ...]:
         )
     env = jinja2.Environment(undefined=jinja2.StrictUndefined)
     rendered = []
-    for item in raw:
+    for item in (entry for entry in raw if isinstance(entry, dict)):
         if not {"apiVersion", "current"} <= set(item) or set(item) - _CHECK_KEYS:
             raise RoleDefaultsError(
                 f"flux_health_check_exprs item {sorted(item)} is not a CustomHealthCheck"
@@ -630,7 +631,7 @@ def _health_check_exprs(defaults: dict) -> tuple[dict, ...]:
     return tuple(rendered)
 
 
-def _prepull_workloads(defaults: dict) -> tuple[str, ...] | None:
+def _prepull_workloads(defaults: JsonObject) -> tuple[str, ...] | None:
     value = defaults.get("flux_prepull_workloads")
     if value is None:
         return None
@@ -648,7 +649,7 @@ def _prepull_workloads(defaults: dict) -> tuple[str, ...] | None:
             "flux_prepull_workloads is set with no flux_prepull_timeout, so no pre-pull "
             "renders for the names to scope"
         )
-    return tuple(value)
+    return tuple(str(name) for name in value)
 
 
 def _gate_problems(value: object) -> list[str]:
@@ -679,7 +680,7 @@ def _gate_problems(value: object) -> list[str]:
     return problems
 
 
-def _cronjob_gates(defaults: dict) -> dict[str, dict]:
+def _cronjob_gates(defaults: JsonObject) -> dict[str, dict]:
     value = defaults.get("flux_cronjob_gates")
     if value is None:
         return {}
@@ -688,10 +689,13 @@ def _cronjob_gates(defaults: dict) -> dict[str, dict]:
         raise RoleDefaultsError(
             "; ".join(f"flux_cronjob_gates: {line}" for line in wrong)
         )
-    return {str(name): dict(gate) for name, gate in value.items()}
+    return {
+        str(name): dict(as_object(gate, f"flux_cronjob_gates {name}"))
+        for name, gate in as_object(value, "flux_cronjob_gates").items()
+    }
 
 
-def _verify_after(defaults: dict, tag: str) -> tuple[str, ...]:
+def _verify_after(defaults: JsonObject, tag: str) -> tuple[str, ...]:
     value = defaults.get("flux_verify_after")
     if value is None:
         return ()
@@ -704,7 +708,7 @@ def _verify_after(defaults: dict, tag: str) -> tuple[str, ...]:
             f"flux_verify_after is {value!r}, not a literal non-empty list of other "
             "tags' names"
         )
-    return tuple(sorted(set(value)))
+    return tuple(sorted({str(name) for name in value}))
 
 
 @functools.cache
@@ -716,11 +720,10 @@ def _role_defaults(roles: Path, tag: str) -> RoleDefaults:
     """
     path = roles / tag / "defaults" / "main.yml"
     try:
-        defaults = (
-            yaml_fast.safe_load(path.read_text()) if path.is_file() else {}
-        ) or {}
+        loaded = yaml_fast.safe_load(path.read_text()) if path.is_file() else {}
     except (OSError, yaml.YAMLError) as err:
         raise RoleDefaultsError(f"defaults cannot be read: {err}") from err
+    defaults = as_object(loaded or {}, str(path))
     own_timeout = _duration(defaults, "flux_timeout", "100m")
     rollout_timeout = _duration(defaults, "manifests_rollout_timeout", "900s")
     return RoleDefaults(

@@ -25,6 +25,7 @@ from dev.fanout_lib.brief import REQUIRED_LABEL
 from dev.fanout_lib.manifest import Batch, Manifest, live_batches, standing_batches
 from dev.findings_lib.issue_model import Issue
 from dev.fanout_lib.placement import HostReading
+from dev.fanout_lib.batch_state import BatchState
 from dev.fanout_lib.status import BatchStatus, parse_status
 from dev.fanout_lib.target import SERVER
 from dev.fanout_lib.transport import Tools, error_text, read_host
@@ -92,7 +93,9 @@ def _stopped(s: BatchStatus) -> bool:
     `failed` with no exit code. That is a read that failed rather than a unit that did, so it
     stays live. Only a unit that ended with an exit status counts as `failed` here.
     """
-    return s.state != "running" and not (s.state == "failed" and s.exit_code is None)
+    return s.state != BatchState.RUNNING and not (
+        s.state == BatchState.FAILED and s.exit_code is None
+    )
 
 
 def live_by_host(root: Path) -> dict[str, list[tuple[str, Batch]]]:

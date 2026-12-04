@@ -25,7 +25,9 @@ from _longhorn_reader_stubs import (
     _grace_pair_stub_kubectl,
     _reader_env,
     _rfc3339,
+    logged,
     reader_argv,
+    verdict,
 )
 from lib.repo_paths import K3S_HOST_CHECKS
 from validate.render_lib import shell as v
@@ -80,7 +82,7 @@ def test_the_same_script_with_the_url_blanked_is_clean_and_names_the_disarm(tmp_
     """Only the stub changes. A blank URL is a disarm, so `default`'s tier is not required."""
     stub = _green_path_stub_kubectl(tmp_path, _rfc3339(NOW - 60))
     out = _run(tmp_path, stub, STUB_DEFAULT_AVAILABLE="false", STUB_DEFAULT_URL="")
-    assert out.startswith("up\t"), out
+    assert verdict(out).startswith("up\t"), out
     assert "DISARMED: default (2 volume(s) not checked)" in out
     assert "backup target(s) r2 available" in out
 
@@ -88,7 +90,7 @@ def test_the_same_script_with_the_url_blanked_is_clean_and_names_the_disarm(tmp_
 def test_a_blank_r2_url_is_named_and_leaves_the_default_target_watched(tmp_path):
     stub = _green_path_stub_kubectl(tmp_path, _rfc3339(NOW - 60))
     out = _run(tmp_path, stub, STUB_R2_URL="", STUB_R2_AVAILABLE="false")
-    assert out.startswith("up\t"), out
+    assert verdict(out).startswith("up\t"), out
     assert "backup target(s) default available" in out
     assert "DISARMED: r2 (0 volume(s) not checked)" in out
 
@@ -121,13 +123,12 @@ def test_the_daily_job_cron_moves_the_first_run_grace(tmp_path):
     )
     assert early.splitlines()[-1].startswith("down\t") and "new-data" in early, early
     assert (
-        late.startswith("up\t") and "awaiting their first scheduled backup" in late
+        verdict(late).startswith("up\t")
+        and "awaiting their first scheduled backup" in late
     ), late
 
 
-def test_a_failed_target_list_is_flagged_and_never_read_as_a_disarm(
-    tmp_path, logger_calls
-):
+def test_a_failed_target_list_is_flagged_and_never_read_as_a_disarm(tmp_path):
     """The list fails while the stub's URL is blank: the volumes stay checked, not suppressed.
 
     `pvc-new` is uncovered (created 8h ago, cron an hour after). It is reported only if the
@@ -145,22 +146,22 @@ def test_a_failed_target_list_is_flagged_and_never_read_as_a_disarm(
         STUB_FAIL_TARGET_LIST="1",
     )
     assert out.splitlines()[-1].startswith("down\t"), out
-    logged = logger_calls.read_text()
-    assert "backup target list fetch failed" in logged, logged
-    assert "DISARMED" not in logged, logged
-    assert "no backup from daily-backup" in logged, logged
+    log = logged(out)
+    assert "backup target list fetch failed" in log, log
+    assert "DISARMED" not in log, log
+    assert "no backup from daily-backup" in log, log
 
 
 @pytest.mark.parametrize("missing", ["default", "r2"])
-def test_a_list_without_a_target_is_flagged(tmp_path, logger_calls, missing):
+def test_a_list_without_a_target_is_flagged(tmp_path, missing):
     stub = _green_path_stub_kubectl(tmp_path, _rfc3339(NOW - 60))
     out = _run(tmp_path, stub, STUB_DROP_TARGET=missing)
     assert out.splitlines()[-1].startswith("down\t"), out
-    assert f"backup target {missing} is not in the cluster" in logger_calls.read_text()
+    assert f"backup target {missing} is not in the cluster" in logged(out)
 
 
 def test_a_blank_target_held_by_the_break_glass_annotation_is_flagged_and_named(
-    tmp_path, logger_calls
+    tmp_path,
 ):
     """H1.7b: the annotation means a break-glass is in force, so the blank is not a disarm.
 
@@ -176,16 +177,16 @@ def test_a_blank_target_held_by_the_break_glass_annotation_is_flagged_and_named(
         STUB_DEFAULT_ANNOTATION="1",
     )
     assert out.splitlines()[-1].startswith("down\t"), out
-    logged = logger_calls.read_text()
+    log = logged(out)
     assert (
         "backup target default carries kustomize.toolkit.fluxcd.io/reconcile=disabled"
-        in logged
+        in log
     )
-    assert "DISARMED: default" not in logged, logged
+    assert "DISARMED: default" not in log, log
 
 
 def test_the_same_blank_target_without_the_annotation_stays_clean(tmp_path):
     stub = _green_path_stub_kubectl(tmp_path, _rfc3339(NOW - 60))
     out = _run(tmp_path, stub, STUB_DEFAULT_AVAILABLE="false", STUB_DEFAULT_URL="")
-    assert out.startswith("up\t"), out
+    assert verdict(out).startswith("up\t"), out
     assert "DISARMED: default" in out
