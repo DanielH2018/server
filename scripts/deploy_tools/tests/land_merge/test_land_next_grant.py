@@ -520,7 +520,11 @@ def test_the_machine_fails_a_rule_that_breaks_an_invariant(machine):
 
 
 def test_the_generated_queues_reach_every_event():
-    """Non-vacuity: a generator that never started a run would pass every invariant."""
+    """Non-vacuity: a generator that never started a run would pass every invariant.
+
+    The two drops are pinned below instead: each is reached in only a few of the generated
+    runs, so a change to the generator can stop drawing them.
+    """
     seen: set[str] = set()
 
     class Recording(NextGrant):
@@ -528,13 +532,23 @@ def test_the_generated_queues_reach_every_event():
             seen.add(event)
 
     run_state_machine_as_test(Recording, settings=STEPS)
-    assert seen == {
-        STARTED,
-        KEPT,
-        RESTACKED,
-        OVER_CAP,
-        RED_AHEAD,
-        DROPPED,
-        DROPPED_ON_RED,
-        NEXT_BARRED,
-    }
+    assert {STARTED, KEPT, RESTACKED, OVER_CAP, RED_AHEAD, NEXT_BARRED} <= seen
+
+
+@pytest.mark.parametrize(
+    ("publishes_own", "event", "mutant"),
+    [
+        (True, DROPPED, KeepsARunStackedOnARedBatch),
+        (False, DROPPED_ON_RED, KeepsARunWhileTheHolderPublishesRed),
+    ],
+)
+def test_a_landing_drops_its_run_on_a_red_batch(publishes_own, event, mutant):
+    """A holder's batch of two goes red while a third draft's run waits on its tip."""
+    for machine, holds_on_red in ((mutant, True), (NextGrant, False)):
+        state, seen = machine(), set()
+        state.queue.record = seen.add
+        for polls in (False, True, True):
+            state.a_draft_arrives(polls=polls)
+        state.the_holders_run_ends_red(publishes_own=publishes_own)
+        assert bool(state.queue.held_on_red) is holds_on_red
+    assert event in seen

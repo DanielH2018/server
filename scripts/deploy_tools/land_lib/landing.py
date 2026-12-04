@@ -124,6 +124,8 @@ class Landing:
         # The head its landing stands in the line with while it waits for the turn; "" once the
         # PR is marked ready, or for a head that is no draft.
         self.line_head = ""
+        # The draft head `turn._wait` started a host test run for, so a head gets one run.
+        self.host_tests_head = ""
         self.hand_over_turn: Callable[[str], None] | None = None
         # Whether the turn this landing holds over ssh has ended unasked; a batch member reads
         # the holder's.

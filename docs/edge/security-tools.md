@@ -40,7 +40,7 @@ The verdict stays DOWN until the next run. To clear it, run `sudo /usr/lib/homel
 
 ```bash
 # From the weekly cron
-sudo journalctl -t rkhunter -t rkhunter-check --since -7d
+sudo journalctl -t rkhunter-check --since -7d
 sudo grep Warning /var/log/rkhunter.log
 
 # Full interactive scan with detailed output
@@ -149,7 +149,7 @@ The verdict stays DOWN until the next run. To clear it, run `sudo /usr/lib/homel
 
 ```bash
 # From the weekly timer
-sudo journalctl -t aide -t aide-check --since -7d
+sudo journalctl -t aide-check --since -7d
 
 # Run a manual check, which leaves the baseline alone
 sudo aide --config=/usr/lib/homelab/aide.conf --check
@@ -332,8 +332,8 @@ sudo unattended-upgrade --dry-run --debug
 | Sensitive file modified | `sudo ausearch -k identity` or `-k sshd` |
 | Rootkit / backdoor suspicion | `sudo rkhunter --check` |
 | Unexpected file change | `sudo aide --config=/usr/lib/homelab/aide.conf --check` |
-| `RkhunterScanFailed` | `sudo journalctl -t rkhunter-check -t rkhunter --since -7d` and `/var/log/rkhunter.log` |
-| `AideCheckFailed` | `sudo journalctl -t aide-check -t aide --since -7d` |
+| `RkhunterScanFailed` | `sudo journalctl -t rkhunter-check --since -7d` and `/var/log/rkhunter.log` |
+| `AideCheckFailed` | `sudo journalctl -t aide-check --since -7d` |
 | Unusual commands run as root | `sudo lastcomm` |
 | Unusual I/O or CPU activity | `sar -d` / `sar -u` |
 | Brute-force attempts / banned IPs | `sudo fail2ban-client status sshd` |

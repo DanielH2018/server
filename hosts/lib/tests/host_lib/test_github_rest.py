@@ -94,6 +94,25 @@ def test_github_get_sends_the_token_and_parses_the_body():
     assert captured["timeout"] == github_rest.GITHUB_TIMEOUT_S
 
 
+def test_as_object_refuses_a_body_that_is_not_an_object():
+    with pytest.raises(ValueError, match="pulls: expected a JSON object, got list"):
+        github_rest.as_object([], "pulls")
+
+
+def test_as_object_list_names_the_entry_that_is_not_an_object():
+    assert github_rest.as_object_list([{"n": 1}], "pulls") == [{"n": 1}]
+    with pytest.raises(
+        ValueError, match=r"pulls\[1\]: expected a JSON object, got str"
+    ):
+        github_rest.as_object_list([{"n": 1}, "x"], "pulls")
+
+
+def test_as_int_refuses_a_bool():
+    assert github_rest.as_int(7, "number") == 7
+    with pytest.raises(ValueError, match="number: expected an integer, got bool"):
+        github_rest.as_int(True, "number")
+
+
 def test_github_get_without_a_token_sends_no_authorization_header():
     captured = {}
 

@@ -1,8 +1,9 @@
 """The PV and probe pod the drill creates carry the literals its admission policy requires.
 
 No CEL evaluator runs here, so these tests read the policy's literals: the name prefix in every
-`startsWith`, the CSI driver, and the volume types its allowlist names. They compare those
-literals with the objects a passing run of the rendered script hands to `kubectl`. A policy
+`startsWith`, the CSI driver, the Volume's group label and the volume types its allowlist
+names. They compare those literals with the objects a passing run of the rendered script hands
+to `kubectl`. A policy
 literal the script does not produce refuses every nightly drill under `Deny`.
 
 Run: uv run pytest tests/longhorn/test_longhorn_restore_drill_admission.py
@@ -75,3 +76,37 @@ def test_the_probe_pod_mounts_only_allowlisted_volumes_and_no_token(
         for v in pod["volumes"]
         if "persistentVolumeClaim" in v
     )
+
+
+def test_the_drill_volume_and_claim_carry_the_label_and_binding_the_policy_requires(
+    tmp_path: Path,
+) -> None:
+    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#What the drill is and what it writes (the autonomous-role contract)
+    validations = _validations()
+    ((label, value),) = {
+        m
+        for e in validations
+        for m in re.findall(r"object\.metadata\.labels\['([^']+)'\] == '([^']+)'", e)
+    }
+    (volume_rule,) = [e for e in validations if label in e]
+    assert "!has(object.spec.dataSource)" in volume_rule
+    (claim_rule,) = [e for e in validations if "object.spec.volumeName" in e]
+    assert "object.spec.volumeName == object.metadata.name" in claim_rule
+    assert {"dataSource", "dataSourceRef"} <= set(
+        re.findall(r"!has\(object\.spec\.(\w+)\)", claim_rule)
+    )
+    run = harness(tmp_path, ["some-config"])
+    proc = run(restore="pass")
+    assert proc.returncode == 0, proc.stderr
+    applied = {
+        d["kind"]: d
+        for d in yaml_fast.safe_load_all((run.fixtures / "applied.yaml").read_text())
+        if d
+    }
+    volume, claim = applied["Volume"], applied["PersistentVolumeClaim"]
+    assert volume["metadata"]["name"].startswith(_prefix(validations))
+    assert volume["metadata"]["labels"][label] == value
+    assert "dataSource" not in volume["spec"]
+    assert claim["spec"]["volumeName"] == claim["metadata"]["name"]
+    assert claim["metadata"]["name"].startswith(_prefix(validations))
+    assert not {"dataSource", "dataSourceRef"} & claim["spec"].keys()

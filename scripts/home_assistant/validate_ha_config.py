@@ -46,6 +46,7 @@ from jinja2.exceptions import TemplateSyntaxError
 
 from lib import yaml_fast
 from lib.cli_help import answer_help
+from lib.jinja_strings import jinja_strings
 from lib.json_types import as_object, as_list
 
 from lib.repo_paths import K8S_ROLES
@@ -290,19 +291,6 @@ def load_config(dest: Path) -> tuple[list[str], list]:
     return errors, trees
 
 
-def _iter_template_strings(node: object) -> Iterator[str]:
-    """Yield every string in a loaded YAML structure that looks like a Jinja template."""
-    if isinstance(node, str):
-        if "{{" in node or "{%" in node:
-            yield node
-    elif isinstance(node, dict):
-        for value in node.values():
-            yield from _iter_template_strings(value)
-    elif isinstance(node, list):
-        for value in node:
-            yield from _iter_template_strings(value)
-
-
 def jinja_errors(trees: list, custom_templates_dir: Path) -> list[str]:
     """Syntax-check every inline template string in `trees` and each custom_templates file.
 
@@ -313,7 +301,7 @@ def jinja_errors(trees: list, custom_templates_dir: Path) -> list[str]:
     env = Environment()
     errors: list[str] = []
     for tree in trees:
-        for template in _iter_template_strings(tree):
+        for template in jinja_strings(tree):
             try:
                 env.parse(template)
             except TemplateSyntaxError as exc:
@@ -389,7 +377,7 @@ def macro_bool_coercion_errors(trees: list, custom_templates_dir: Path) -> list[
     macro_names = _macro_names(custom_templates_dir, env)
     if not macro_names:
         return []
-    sources = [t for tree in trees for t in _iter_template_strings(tree)]
+    sources = [t for tree in trees for t in jinja_strings(tree)]
     sources += [f.read_text() for f in sorted(custom_templates_dir.glob("*.jinja"))]
     errs: list[str] = []
     for template in sources:

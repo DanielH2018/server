@@ -170,7 +170,13 @@ from deploy_tools.land_lib import (
 from deploy_tools.land_lib.landing import Landing
 from deploy_tools.land_lib.ledger import Ledger, annotation_line, result_line
 from deploy_tools.land_lib.options import HANDOFF_ENV, Options, parse_args
-from deploy_tools.land_lib.outcome import Cause, Outcome, Verdict, write_verdict_file
+from deploy_tools.land_lib.outcome import (
+    PENDING,
+    Cause,
+    Outcome,
+    Verdict,
+    VerdictFile,
+)
 from deploy_tools.land_lib.tools import Classifier, Tools
 from deploy_tools.land_lib.core.landing_state import State
 
@@ -262,7 +268,7 @@ def _refuse_second(opts: Options, tools: Tools, holder: pr_lock.Holder) -> int:
     outcome.emit()
     if opts.verdict_file:
         with contextlib.suppress(OSError):
-            write_verdict_file(opts.verdict_file, outcome.file_line())
+            VerdictFile(outcome.file_line(), ledger.cause).write(opts.verdict_file)
     return outcome.rc
 
 
@@ -297,16 +303,17 @@ def _hand_off(opts: Options, unit: str, tools: Tools) -> int:
         return LAND_BAD_ARGS
 
     def land() -> int:
-        rc, line = handoff.land_through_unit(
+        rc, result = handoff.land_through_unit(
             opts.pr,
             unit,
             tools.systemctl,
+            tools.unit_state_root,
             follow=tools.follow_journal,
         )
-        # The unit records the landing, with its cause, in the operator's file, which this user
-        # cannot read, so record the line here too. The unit's verdict file names no cause.
+        # The unit records the landing in the operator's file, which this user cannot read, so
+        # record its line and cause here too.
         with contextlib.suppress(OSError):
-            tools.record_verdict(opts.pr, rc, line, "")
+            tools.record_verdict(opts.pr, rc, result.line, result.cause)
         return rc
 
     return _detached(opts, tools, land) if opts.detach else land()
@@ -404,7 +411,7 @@ def _land(
     # PENDING first, so a reader never takes an earlier landing's line for this one's.
     line = "STOPPED: rc=1 the landing raised before it reached a verdict"
     if opts.verdict_file:
-        write_verdict_file(opts.verdict_file, "PENDING")
+        VerdictFile(PENDING).write(opts.verdict_file)
     try:
         outcome = pipeline.run(ln)
         rc = outcome.rc
@@ -487,7 +494,7 @@ def _record(opts: Options, tools: Tools, ln: Landing, rc: int, line: str) -> Non
     """Write the landing's verdict file, its verdict record, its last transition and its annotation."""
     if opts.verdict_file:
         with contextlib.suppress(OSError):
-            write_verdict_file(opts.verdict_file, line)
+            VerdictFile(line, ln.ledger.cause).write(opts.verdict_file)
     # `probe.py landing-verdicts` reads this, so a caller never greps a task's output.
     with contextlib.suppress(OSError):
         tools.record_verdict(opts.pr, rc, line, ln.ledger.cause)

@@ -61,6 +61,11 @@ def _snapshot_file(name: str, ready=True, location: str = "", error: str = "") -
     }
 
 
+def _not_restorable(doc: dict) -> list[str]:
+    files = [gates.EtcdSnapshotFile.from_item(item) for item in doc.get("items", [])]
+    return gates.snapshot_not_restorable(SNAPSHOT, files)
+
+
 def _tools(*snapshot_files):
     return fake_tools({gates.SNAPSHOT_FILES_ARGS: {"items": list(snapshot_files)}})
 
@@ -154,16 +159,16 @@ def test_a_path_is_refused_without_asking_the_cluster():
 
 def test_a_ready_snapshot_the_cluster_records_is_clean():
     doc = {"items": [_snapshot_file(SNAPSHOT)]}
-    assert gates.snapshot_not_restorable(SNAPSHOT, doc) == []
+    assert _not_restorable(doc) == []
 
 
 def test_an_unknown_name_is_flagged_and_lists_what_the_cluster_records():
     doc = {"items": [_snapshot_file("etcd-daniel-box-1789958700.zip")]}
-    found = gates.snapshot_not_restorable(SNAPSHOT, doc)
+    found = _not_restorable(doc)
     assert len(found) == 1
     assert f"no ETCDSnapshotFile records {SNAPSHOT}" in found[0]
     assert "records etcd-daniel-box-1789958700.zip" in found[0]
-    assert "no snapshots at all" in gates.snapshot_not_restorable(SNAPSHOT, {})[0]
+    assert "no snapshots at all" in _not_restorable({})[0]
     assert "ListObjectsV2" in found[0]
 
 
@@ -173,12 +178,12 @@ def test_a_snapshot_that_is_not_ready_to_use_is_flagged_with_its_error():
             _snapshot_file(SNAPSHOT, ready=False, error="failed to upload snapshot")
         ]
     }
-    found = gates.snapshot_not_restorable(SNAPSHOT, doc)
+    found = _not_restorable(doc)
     assert len(found) == 1
     assert "readyToUse=False" in found[0] and "failed to upload snapshot" in found[0]
     # A CR with no `readyToUse` at all is not a pass either: absent is not true.
     doc = {"items": [{"spec": {"snapshotName": SNAPSHOT}}]}
-    assert "readyToUse=None" in gates.snapshot_not_restorable(SNAPSHOT, doc)[0]
+    assert "readyToUse=None" in _not_restorable(doc)[0]
 
 
 # ── the runner: order, stop, exit code ──────────────────────────────────────────────────────

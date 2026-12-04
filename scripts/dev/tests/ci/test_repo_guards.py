@@ -24,6 +24,14 @@ def test_every_guard_exists_and_the_list_covers_every_hook_file():
     assert uncovered == []
 
 
+def test_the_validator_red_proof_census_runs_before_a_pr_opens():
+    """It fails a PR whose new validator's suite is misnamed, on the PR's own head."""
+    census = (
+        "scripts/validate/tests/repo_checks/test_every_validator_has_a_red_proof.py"
+    )
+    assert any(repo_guards.covers(g, census) for g in repo_guards.GUARDS)
+
+
 def test_a_new_ratchet_hook_file_becomes_a_guard_unless_a_listed_directory_holds_it(
     tmp_path,
 ):

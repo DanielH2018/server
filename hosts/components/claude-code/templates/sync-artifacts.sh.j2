@@ -60,19 +60,19 @@ if rsync -a --delete --chmod=D0750 --timeout=60 \
     "{{ claude_code_artifacts_stars_file }}" "{{ peer.ssh_target }}:{{ peer.stars_path }}"; }{% endif %}; then
   # A recovered run forgets the streak, so the next outage counts from zero.
   if [ -f "${state_dir}/sync-artifacts-{{ peer.name }}.fails" ]; then
-    logger -t sync-artifacts "{{ peer.name }} recovered after \
-$(cat "${state_dir}/sync-artifacts-{{ peer.name }}.fails") failed run(s)"
+    echo "{{ peer.name }} recovered after \
+$(cat "${state_dir}/sync-artifacts-{{ peer.name }}.fails") failed run(s)" >&2
     rm -f "${state_dir}/sync-artifacts-{{ peer.name }}.fails"
   fi
   report="${report:+$report; }{{ peer.name }} synced"
 else
-  # DECIDED: a failure goes to the journal, and only the run that REACHES the threshold writes
-  # to stderr. A mailed failure goes unread, and a peer that is simply powered off is the common
-  # case. The unit sends stderr to the journal as `sync-artifacts`, so the threshold line is one
-  # journal line per outage that Loki keeps. The verdict recorded after the loop is the monitor.
+  # DECIDED: every failure logs a line, and only the run that REACHES the threshold logs the
+  # `sync-artifacts:` outage line. A peer that is simply powered off is the common case, so the
+  # outage line is one journal line per outage that Loki keeps. The verdict recorded after the
+  # loop is the monitor.
   fails=$(( $(cat "${state_dir}/sync-artifacts-{{ peer.name }}.fails" 2>/dev/null || echo 0) + 1 ))
   echo "$fails" > "${state_dir}/sync-artifacts-{{ peer.name }}.fails"
-  logger -t sync-artifacts "{{ peer.name }} failed (consecutive run $fails)"
+  echo "{{ peer.name }} failed (consecutive run $fails)" >&2
   # The threshold is claude_code_artifacts_sync_alert_after_failures in the role's defaults,
   # which carries the reasoning for the number. Interpolated at its use site rather than held
   # in a variable: the peer list can be empty, and an unused variable fails shellcheck in the
@@ -108,7 +108,7 @@ set +e
 verdict_ts=$(date +%s)
 
 # The journal line first, on every run, so `journalctl -t sync-artifacts` reads the outcome.
-logger -t sync-artifacts "status=$verdict ${report:-no peers configured}"
+echo "status=$verdict ${report:-no peers configured}" >&2
 
 # The textfile, which node_exporter's collector reads and host-checks.yaml pages.
 # deadline_s is the longest legitimate gap between two writes: two timer periods plus 300s. One
@@ -130,9 +130,9 @@ if [ -r "$check_lib" ]; then
   success=0
   [ "$verdict" = up ] && success=1
   write_check_textfile sync-artifacts "$success" "$verdict_ts" "$deadline_s" \
-    || logger -t sync-artifacts "textfile write failed (verdict=$verdict)"
+    || echo "textfile write failed (verdict=$verdict)" >&2
 else
-  logger -t sync-artifacts "$check_lib missing, no textfile written; install homelab-daniel-box on this host"
+  echo "$check_lib missing, no textfile written; install homelab-daniel-box on this host" >&2
 fi
 
 exit "$status"

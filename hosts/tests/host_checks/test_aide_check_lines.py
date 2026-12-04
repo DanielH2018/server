@@ -118,7 +118,7 @@ def test_a_conffile_with_any_other_difference_is_flagged(tmp_path, rewrite):
         tmp_path, _report(f"{CHANGED_CONTENT}: {CONF}"), rc=4, rewrite=rewrite
     )
     assert pushed[0] == "down", pushed
-    assert f"aide-check: unexplained: {CONF} ({REASON})" in logged, logged
+    assert f"unexplained: {CONF} ({REASON})" in logged, logged
 
 
 DEFS_SHIPPED = PACKAGE[DEFS][0]
@@ -166,7 +166,7 @@ def test_a_conffile_with_an_undeclared_line_difference_is_flagged(tmp_path, now)
         rewrite={DEFS: now},
     )
     assert pushed[0] == "down", pushed
-    assert f"aide-check: unexplained: {DEFS} ({REASON})" in logged, logged
+    assert f"unexplained: {DEFS} ({REASON})" in logged, logged
 
 
 OLDER_SHIPPED = DEFS_SHIPPED.replace("# limits", "# login limits")
@@ -203,9 +203,7 @@ def test_a_line_edited_conffile_with_no_usable_original_is_flagged(tmp_path, ori
         originals=originals,
     )
     assert pushed[0] == "down", pushed
-    assert (
-        f"aide-check: unexplained: {DEFS} ({REASON}; original unavailable)" in logged
-    ), logged
+    assert f"unexplained: {DEFS} ({REASON}; original unavailable)" in logged, logged
 
 
 def test_a_judge_that_fails_is_named_apart_from_a_content_difference(tmp_path):
@@ -218,7 +216,7 @@ def test_a_judge_that_fails_is_named_apart_from_a_content_difference(tmp_path):
     )
     assert pushed[0] == "down", pushed
     assert (
-        f"aide-check: unexplained: {DEFS} ({REASON}; aide-originals judge failed, so the "
+        f"unexplained: {DEFS} ({REASON}; aide-originals judge failed, so the "
         "edits were not replayed; journalctl -t aide-check has its error)" in logged
     ), logged
 
@@ -227,11 +225,7 @@ def test_a_run_tries_to_keep_each_missing_copy_before_it_scans(tmp_path):
     _, _, logged, _ = _run_check(
         tmp_path, _report(f"{CHANGED_CONTENT}: {DEFS}"), rc=4, originals={}
     )
+    assert "package copies of edited conffiles: 0 fetched, 1 not kept" in logged, logged
     assert (
-        "aide-check: package copies of edited conffiles: 0 fetched, 1 not kept"
-        in logged
-    ), logged
-    assert (
-        f"aide-check: not kept: {DEFS} (apt-get exited 100: E: no network in the suite)"
-        in logged
+        f"not kept: {DEFS} (apt-get exited 100: E: no network in the suite)" in logged
     ), logged

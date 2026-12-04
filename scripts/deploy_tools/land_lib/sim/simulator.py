@@ -28,12 +28,18 @@ What the replay takes from the record (`sim/records.py`) and what it decides:
   turn itself, and an ask that never held and never merged gives the turn back at once.
 - A batch is green when every PR in it merged in the record. A red batch sends its members
   back to the line to land alone, and a green holder runs its own draft once more.
+- A green holder keeps the turn past its own merge while it merges the batch's members,
+  for `member_merge_s` per member, the window's recorded time in Merged
+  (`records.Ask.merging_members`) over its recorded members.
 - Each landing has the `Kind` its records name (`records.Landing.kind`). A landing that
   takes the turn asks `schedule` for its merge, with no hold and no no-promotion window.
   The serial lock is the replay's own: a serial landing takes it with the turn and holds it
   past its replayed merge for as long as its record ran from its merge to its verdict
-  (`records.Landing.past_merge`). It answers whether the serial lock is another's and
-  whether a landing is past its merge.
+  (`records.Landing.past_merge`). It answers whether the serial lock is another's.
+- Every landing whose PR merges is past its merge from its replayed merge for as long as its
+  record ran from its merge to its verdict. `schedule` bars a serial PR's merge while any
+  such span lasts (`Clears.VERDICTS`), so a serial holder waits in the turn until the last
+  of them ends, and merges then.
 - A landing the answer bars to wait with the turn given back (`queue_state.OUT_OF_TURN`),
   for a serial PR's yield to the line or for a live serial landing, gives the turn back at
   once, and asks again once a poll finds the bar cleared. The replay therefore drops the
@@ -45,6 +51,9 @@ What the replay takes from the record (`sim/records.py`) and what it decides:
   dropped where it falls among the yields the replay decides.
 
 The turn wait counts whole polls, as `turn._wait` counts it into the ledger's `turn_wait`.
+A landing that takes the `next` grant waits until its first poll after the holder ahead of it
+gives the turn back, because `turn._wait` counts its polls in Ahead too and takes the turn at
+a poll.
 """
 
 import heapq
@@ -58,6 +67,7 @@ from deploy_tools.land_lib.core.queue_state import (
     OUT_OF_TURN,
     Asks,
     Barred,
+    Clears,
     Fact,
     Kind,
     Next,
@@ -87,9 +97,6 @@ RUN_JOBS = (
     (220, 5),
     (260, 2),
 )
-# How far the replayed turn wait may fall from the ledger's `turn_wait`, under the policy that
-# ran, before the replay reads as not reproducing its window.
-TOLERANCE = 0.10
 # Added to a serial PR's ticket under `serial-last`: more milliseconds than any epoch holds.
 _BEHIND = 10**15
 
@@ -161,6 +168,11 @@ def counted(seconds: float) -> int:
     return MERGE_POLL_S * int((seconds + 0.001) // MERGE_POLL_S)
 
 
+def first_poll(asked: float, at: float) -> float:
+    """The first poll at or after `at` of a landing that asked at `asked` and polls every `MERGE_POLL_S`."""
+    return asked + MERGE_POLL_S * math.ceil((at - asked - 0.001) / MERGE_POLL_S)
+
+
 def recorded(landings: list[Landing]) -> Day:
     """The window as its records show it."""
     takes, merged, runs = [], [], []
@@ -169,7 +181,8 @@ def recorded(landings: list[Landing]) -> Day:
         for ask in landing.asks:
             taken = ask.asked + ask.queued
             if ask.held is not None:
-                takes.append(Take(landing.pr, ask.asked, taken, taken + ask.held))
+                released = taken + ask.held + ask.merging_members
+                takes.append(Take(landing.pr, ask.asked, taken, released))
                 if ask.testing:
                     runs.append((taken + ask.lead, taken + ask.lead + ask.testing))
             if ask.merged:
@@ -286,12 +299,15 @@ class _Replay:
     """The replay's state as its events move it.
 
     Attributes:
+        member_merge_s: The seconds a green holder keeps the turn for each member it merges.
         serial_owner: The serial landing that last took the replayed serial lock.
         serial_until: When that landing gives the serial lock up.
+        past_merge: Each replayed merge's span to its verdict, with the landing it is of.
     """
 
     policy: Policy
     hold_for_stacked: float
+    member_merge_s: float
     own_runs: tuple[tuple[float, float], ...]
     serial_owner: _Waiter | None = None
     serial_until: float = -math.inf
@@ -301,6 +317,7 @@ class _Replay:
     takes: list[Take] = field(default_factory=list)
     merged: list[tuple[float, float]] = field(default_factory=list)
     runs: list[tuple[float, float]] = field(default_factory=list)
+    past_merge: list[tuple[float, float, _Waiter]] = field(default_factory=list)
     _seq: itertools.count = field(default_factory=itertools.count)
 
     def at(self, when: float, what: str, waiter: _Waiter) -> None:
@@ -338,10 +355,22 @@ class _Replay:
         owner = self.serial_owner
         return owner is not None and owner is not waiter and now < self.serial_until
 
+    def _past_merge_ends(self, now: float, waiter: _Waiter) -> list[float]:
+        """When each landing other than `waiter` that is past its merge at `now` reaches its verdict."""
+        return [
+            end
+            for start, end, other in self.past_merge
+            if other is not waiter and start <= now < end
+        ]
+
     def _merge_bar(self, now: float, waiter: _Waiter) -> Barred | None:
-        """What `schedule` bars the waiter's merge with, from the facts the replay holds."""
+        """What `schedule` bars the waiter's merge with, from the facts the replay holds.
+
+        A serial holder of the turn holds the serial lock, which it took with the turn.
+        """
         spent = now - waiter.asks[0].asked
         live = self._serial_live(now, waiter)
+        mine = waiter in self.holders and waiter.landing.kind is Kind.SERIAL
         queue = QueueState(
             waiter.place(self.policy),
             Asks.MERGE,
@@ -349,7 +378,8 @@ class _Replay:
             hold="",
             in_window=False,
             first_budget_left=int(CI_TIMEOUT_S - spent),
-            past_merge=live,
+            serial_lock=SerialLock.MINE if mine else None,
+            past_merge=bool(self._past_merge_ends(now, waiter)),
         )
         while True:
             [grant] = queue_machine.schedule(queue)
@@ -449,8 +479,10 @@ class _Replay:
         )
 
     def _take(self, now: float, waiter: _Waiter) -> None:
-        self._leave(now, waiter)
         ahead = self.holders[-1].batch if self.holders else None
+        # Under the `next` grant the landing waits on in Ahead until its first poll after the release.
+        left = max(now, first_poll(waiter.asked, ahead.released)) if ahead else now
+        self._leave(left, waiter)
         self.holders.append(waiter)
         ask = waiter.ask
         hold, lead, testing = ask.held, ask.lead, ask.testing
@@ -464,6 +496,8 @@ class _Replay:
         if members and not batch.green and ask.merged:
             self.runs.append((now + hold, now + hold + testing))
             hold += testing
+        if batch.green:
+            hold += self.member_merge_s * len(members)
         batch.released = now + hold
         if testing:
             batch.tip_at = max(now + lead, ahead.released if ahead else now)
@@ -472,10 +506,20 @@ class _Replay:
         elif ahead:
             self.runs.append((ahead.released + lead, ahead.released + lead + testing))
             batch.released = ahead.released + hold
+        if waiter.landing.kind is Kind.SERIAL and ask.merged:
+            batch.released = self._drained(batch.released, waiter)
         span = waiter.landing.past_merge
         if waiter.landing.kind is Kind.SERIAL and ask.merged and span:
             self.serial_owner = waiter
             self.serial_until = batch.released + span[1] - span[0]
+        merging = [waiter] if ask.merged else []
+        merging += members if batch.green else []
+        for merger in merging:
+            if merger.landing.past_merge:
+                start, end = merger.landing.past_merge
+                self.past_merge.append(
+                    (batch.released, batch.released + end - start, merger)
+                )
         for member in members:
             member.batch = batch
         waiter.batch = batch
@@ -484,6 +528,17 @@ class _Replay:
             Take(waiter.landing.pr, waiter.asked, now, batch.released, stacked)
         )
         self.at(batch.released, "release", waiter)
+
+    def _drained(self, merge_at: float, waiter: _Waiter) -> float:
+        """When the holder merges, waiting in the turn for any `Clears.VERDICTS` bar at `merge_at`.
+
+        Returns:
+            `merge_at`, or the last verdict of the landings past their merge that bar it.
+        """
+        bar = self._merge_bar(merge_at, waiter)
+        if bar is None or bar.clears is not Clears.VERDICTS:
+            return merge_at
+        return max(self._past_merge_ends(merge_at, waiter))
 
     def _stack(self, holder: _Waiter) -> list[_Waiter]:
         drafts = {w.landing.pr: w for w in self.line if w.draft and w.batch is None}
@@ -519,13 +574,14 @@ def _median(values: list[float]) -> float:
 
 def replay(landings: list[Landing], policy: Policy) -> Day:
     """The window's landings served by `policy`, from their recorded asks."""
-    holds = [
-        a.held for la in landings for a in la.asks if a.draft and a.held is not None
-    ]
+    asks = [a for la in landings for a in la.asks]
+    holds = [a.held for a in asks if a.draft and a.held is not None]
     own_runs = tuple(run for la in landings for run in la.own_runs)
     spans = [la.past_merge for la in landings if la.kind is Kind.SERIAL]
     serial_spans = [span for span in spans if span]
-    sim = _Replay(policy, _median(holds), own_runs)
+    members = sum(1 for a in asks if a.merged and a.held is None)
+    member_merge_s = sum(a.merging_members for a in asks) / members if members else 0.0
+    sim = _Replay(policy, _median(holds), member_merge_s, own_runs)
     waiters = []
     for landing in landings:
         if not landing.asks:
@@ -562,96 +618,3 @@ def jobs_at(
             listed = next(n for since, n in reversed(RUN_JOBS) if age >= since)
             jobs += queue_machine.run_jobs(age, listed) if counted else listed
     return jobs
-
-
-def peak_jobs(runs: Sequence[tuple[float, float]]) -> int:
-    """The most jobs in flight at one moment, which falls where some run's count steps up."""
-    steps = (start + since for start, _ in runs for since, _ in RUN_JOBS)
-    return max((jobs_at(runs, at) for at in steps), default=0)
-
-
-def _rank(values: list[int], q: float) -> int:
-    ordered = sorted(values)
-    return ordered[max(0, math.ceil(q * len(ordered)) - 1)] if ordered else 0
-
-
-@dataclass(frozen=True)
-class Figures:
-    """The figures that compare policies over one window.
-
-    Attributes:
-        turn_wait_s: Every landing's turn wait, summed.
-        to_merge_p50_s: The median of each merged landing's seconds from its first ask for
-            the turn to its merge. A policy that lets a landing take the turn sooner without
-            merging it sooner cuts the turn wait and leaves this alone.
-        poll_gap_s: The seconds the turn stood free while the landing that took it next
-            waited, which a pushed grant removes.
-        peak_jobs: The most CI jobs in flight at one moment, each run counted by `RUN_JOBS`.
-    """
-
-    policy: str
-    turn_wait_s: int
-    wait_p50_s: int
-    wait_p90_s: int
-    wait_max_s: int
-    to_merge_p50_s: int
-    to_merge_p90_s: int
-    merges: int
-    merges_per_h: float
-    peak_jobs: int
-    poll_gap_s: int
-
-
-@dataclass(frozen=True)
-class Check:
-    """A replay's turn wait against the ledger's, over the landings whose ledger line has one."""
-
-    landings: int
-    replayed_s: int
-    ledger_s: int
-
-    @property
-    def reproduces(self) -> bool:
-        """Whether the replayed wait is within `TOLERANCE` of the ledger's; never over none."""
-        within = abs(self.replayed_s - self.ledger_s) <= TOLERANCE * self.ledger_s
-        return self.landings > 0 and within
-
-
-def check(landings: list[Landing], day: Day) -> Check:
-    """`day`'s turn wait, replayed from `landings`, against the `turn_wait` their ledger recorded.
-
-    A landing with no ledger value, such as a hand-off logged before a continuation's ledger
-    line carried its parent's wait (2026-12-02), counts on neither side.
-    """
-    asked = [la for la in landings if la.asks]
-    pairs = [
-        (wait, la.ledger_wait)
-        for la, wait in zip(asked, day.waits, strict=True)
-        if la.ledger_wait is not None
-    ]
-    return Check(len(pairs), sum(w for w, _ in pairs), sum(led for _, led in pairs))
-
-
-def figures(day: Day) -> Figures:
-    """What `day` came to, by the figures that compare policies."""
-    gaps, free = [], -math.inf
-    for take in day.takes:
-        gaps.append(max(0.0, take.taken - max(free, take.asked)))
-        free = max(free, take.released)
-    first = min((t.asked for t in day.takes), default=0.0)
-    span_h = (max((m for _, m in day.merged), default=first) - first) / 3600
-    waits = list(day.waits)
-    to_merge = [int(merged - asked) for asked, merged in day.merged]
-    return Figures(
-        policy=day.name,
-        turn_wait_s=sum(waits),
-        wait_p50_s=_rank(waits, 0.5),
-        wait_p90_s=_rank(waits, 0.9),
-        wait_max_s=max(waits, default=0),
-        to_merge_p50_s=_rank(to_merge, 0.5),
-        to_merge_p90_s=_rank(to_merge, 0.9),
-        merges=len(day.merged),
-        merges_per_h=round(len(day.merged) / span_h, 2) if span_h > 0 else 0.0,
-        peak_jobs=peak_jobs(day.runs),
-        poll_gap_s=int(sum(gaps)),
-    )

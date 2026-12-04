@@ -6,7 +6,8 @@ and file name in the URL, and logs every fetch. That log is what tells "reused t
 apart from "fetched it again".
 
 Each case runs the real script from a throwaway git repository whose observability defaults
-pin both Prometheus images and whose loki-homelab defaults pin the Loki image. The script puts its cache under the git common dir, so every run gets
+pin both Prometheus images and the collector image, and whose loki-homelab defaults pin the Loki
+image. The script puts its cache under the git common dir, so every run gets
 `scrubbed_env()`: an inherited `GIT_DIR` from a commit hook would otherwise point it at the
 real clone's `.git/alert-tools/`.
 
@@ -35,6 +36,8 @@ ARCH = {"x86_64": "amd64", "aarch64": "arm64", "arm64": "arm64"}[platform.machin
 VERSIONS = {"prometheus": ("3.15.0", "promtool"), "alertmanager": ("0.34.1", "amtool")}
 # Loki's image tag carries no leading `v`, unlike Prometheus's.
 LOKI_VERSION = "3.7.8"
+COLLECTOR_VERSION = "0.166.0"
+COLLECTOR_BASE = f"otelcol-contrib_{COLLECTOR_VERSION}_linux_{ARCH}"
 # pint's version is the literal in the script, which Renovate bumps.
 _PINT_PIN = re.search(r'^pint_version="([^"]+)"$', SCRIPT.read_text(), re.M)
 assert _PINT_PIN, f"{SCRIPT} pins no pint_version"
@@ -43,7 +46,8 @@ PINT_VERSION = _PINT_PIN.group(1)
 DEFAULTS = """\
 observability_k8s_prometheus_image: prom/prometheus:v3.15.0@sha256:{0}
 observability_k8s_alertmanager_image: prom/alertmanager:v0.34.1@sha256:{0}
-""".format("0" * 64)
+observability_k8s_collector_image: otel/opentelemetry-collector-contrib:{1}@sha256:{0}
+""".format("0" * 64, COLLECTOR_VERSION)
 LOKI_DEFAULTS = (
     f"loki_homelab_k8s_image: grafana/loki:{LOKI_VERSION}@sha256:{'0' * 64}\n"
 )
@@ -137,6 +141,14 @@ def checkout(tmp_path):
     (served / f"lokitool-linux-{ARCH}.zip").write_bytes(buf.getvalue())
     (served / "SHA256SUMS").write_text(
         f"{hashlib.sha256(buf.getvalue()).hexdigest()}  lokitool-linux-{ARCH}.zip\n"
+    )
+    # The collector's sums file is the archive's own `.sha256`: a bare digest, no file name.
+    served = tmp_path / "releases" / "opentelemetry-collector-releases"
+    served.mkdir(parents=True)
+    data = _tarball("otelcol-contrib", "otelcol-contrib")
+    (served / f"{COLLECTOR_BASE}.tar.gz").write_bytes(data)
+    (served / f"{COLLECTOR_BASE}.tar.gz.sha256").write_text(
+        hashlib.sha256(data).hexdigest()
     )
     fake_bin(tmp_path / "bin", curl=FAKE_CURL)
     return repo
@@ -242,6 +254,31 @@ def test_lokitool_unpacks_from_a_zip_at_the_loki_image_tag_is_clean(checkout):
     ), _fetches(checkout)
     tool_dir = checkout / ".git" / "alert-tools" / f"loki-{LOKI_VERSION}"
     assert (tool_dir / ".provisioned").read_text().strip() == f"lokitool-linux-{ARCH}"
+
+
+def test_otelcol_contrib_unpacks_from_a_bare_digest_sums_file_is_clean(checkout):
+    result = _run(checkout, "otelcol-contrib", "validate", "--config", "x.yaml")
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "otelcol-contrib validate --config x.yaml"
+    tool_dir = (
+        checkout / ".git" / "alert-tools" / f"otelcol-contrib-{COLLECTOR_VERSION}"
+    )
+    assert (tool_dir / ".provisioned").read_text().strip() == COLLECTOR_BASE
+
+
+def test_otelcol_contrib_with_a_wrong_bare_digest_is_flagged(checkout):
+    served = checkout.parent / "releases" / "opentelemetry-collector-releases"
+    (served / f"{COLLECTOR_BASE}.tar.gz.sha256").write_text("f" * 64)
+
+    result = _run(checkout, "otelcol-contrib", "--version")
+
+    assert result.returncode != 0
+    assert f"{COLLECTOR_BASE}.tar.gz.sha256 lists 'fff" in result.stderr, result.stderr
+    tool_dir = (
+        checkout / ".git" / "alert-tools" / f"otelcol-contrib-{COLLECTOR_VERSION}"
+    )
+    assert not (tool_dir / "otelcol-contrib").exists()
 
 
 def test_every_fetch_retries_a_transient_server_error_is_clean(checkout):

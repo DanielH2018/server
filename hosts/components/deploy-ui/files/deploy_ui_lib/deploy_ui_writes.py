@@ -7,6 +7,7 @@ and any other landing merges and ends `promote-held`. So no guard here reads the
 import os
 import signal
 import subprocess
+import sys
 from collections.abc import Mapping
 
 
@@ -51,5 +52,8 @@ def terminate(pid: int) -> None:
 
 
 def audit(line: str) -> None:
-    """Write one logfmt line to syslog; Alloy ships it to Loki beside the Landings board."""
-    subprocess.run(["logger", "-t", "deploy-ui", line], check=False, timeout=10)
+    """Write one logfmt line to stderr, which the unit's journal keeps as `deploy-ui`.
+
+    Alloy ships it to Loki beside the Landings board.
+    """
+    print(line, file=sys.stderr, flush=True)

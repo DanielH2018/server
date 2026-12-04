@@ -173,9 +173,9 @@ def _core_validators(
 def crd_schema_path(doc: dict, schemas: Path | None = None) -> Path | None:
     """Where a vendored JSON Schema for this object's apiVersion/kind would live, or None.
 
-    Mirrors datreeio/CRDs-catalog's layout — ``<group>/<lowercase kind>_<version>.json`` — so
-    refresh_vendored_schemas.py can pull straight from it with no per-kind mapping. A core object
-    (apiVersion ``v1``, no group) has no slash and returns None; `schema_error` owns those.
+    The layout is ``<group>/<lowercase kind>_<version>.json``, the one
+    refresh_vendored_schemas.py writes. A core object (apiVersion ``v1``, no group) has no slash
+    and returns None; `schema_error` owns those.
     """
     api_version = doc.get("apiVersion")
     kind = doc.get("kind")
@@ -193,10 +193,10 @@ def crd_schema_error(
     """Validate one CRD object against its vendored JSON Schema, or NO_SCHEMA if none exists.
 
     WHAT THIS CATCHES, precisely — it is narrower than it looks and the difference matters.
-    The catalog's schemas set ``additionalProperties: false`` on the spec and on each route, so
-    a misspelled key is rejected: ``entrypoints`` for ``entryPoints``, ``middleware`` for
-    ``middlewares``. They also require ``spec.routes`` and each route's ``match``, and they
-    type-check values. That is the same silent class the core check's ``strict=True`` covers —
+    The vendored schema is made strict at load (`strict_schema`), so a misspelled key is
+    rejected: ``entrypoints`` for ``entryPoints``, ``middleware`` for ``middlewares``. The CRD
+    also requires ``spec.routes`` and each route's ``match``, and it type-checks values. That is
+    the same silent class the core check's strictness covers —
     the API server ignores an unknown field, so the object applies clean and the setting simply
     never takes effect.
 
@@ -229,7 +229,7 @@ def crd_schema_error(
 
 @functools.cache
 def _crd_validator(text: str) -> jsonschema.protocols.Validator:
-    """A validator for one vendored schema, built from the file's text.
+    """A strict validator (`strict_schema`) for one vendored schema, built from the file's text.
 
     Checking a schema against its metaschema costs about 0.1s, and a run validates over a
     hundred objects against a handful of schemas, so each distinct text is checked once. The
@@ -237,9 +237,11 @@ def _crd_validator(text: str) -> jsonschema.protocols.Validator:
 
     Raises:
       json.JSONDecodeError: the text is not JSON.
-      jsonschema.SchemaError: the schema does not meet its metaschema.
+      jsonschema.SchemaError: the schema is not a JSON object or does not meet its metaschema.
     """
-    schema = json.loads(text)
+    schema = strict_schema(json.loads(text))
+    if not isinstance(schema, dict):
+        raise jsonschema.SchemaError("a CRD schema is a JSON object")
     validator = jsonschema.validators.validator_for(schema)
     validator.check_schema(schema)
     return validator(schema)
@@ -257,7 +259,7 @@ def schema_error(doc: dict) -> str | None | Literal[_NoSchema.NO_SCHEMA]:
 
     A CRD has no schema in the upstream OpenAPI spec — it lives in the cluster — so its group
     has no vendored core file, and it falls through to `crd_schema_error` and the vendored
-    catalog schemas. Before that existed, 60 of this tree's objects (46 IngressRoute,
+    CRD schemas. Before that existed, 60 of this tree's objects (46 IngressRoute,
     11 Middleware, 3 TLSOption) were counted as skipped and checked by nothing.
 
     This is the check ``--dry-run`` performs against the live API server, done offline and

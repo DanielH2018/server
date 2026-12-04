@@ -13,6 +13,10 @@ from functools import cache
 
 import pytest
 from _config_rows import CONFIG_ROWS
+from _host_logging_rows import (
+    HOST_PYTHON_LOGS_TO_ITS_UNITS_STREAM,
+    HOST_SCRIPTS_LOG_TO_THEIR_UNITS_STREAM,
+)
 from _shimmed_path_row import PREPENDED_PATHS, RESET_PATHS, SHIMMED_PATHS
 from _test_script_bodies_row import TEST_SCRIPT_BODIES
 from _component_contract_row import COMPONENT_TIMERS_CARRY_A_CONTRACT
@@ -91,6 +95,8 @@ def _missing_macro_offence(subject: Subject) -> list[str]:
 
 # `.items()` anywhere on a line, unless that line also sorts.
 UNSORTED_ITEMS = re.compile(r"\.items\(\)(?![^\n]*\bsort\b)")
+
+# A `logger` call outside a comment line: the word, then a flag or a here-string.
 
 STANDING_SLUG = "review-standing-decisions"
 # The surfaces a review primes from; each must name the slug the memory store holds.
@@ -338,6 +344,7 @@ ROWS = (
     ),
 )
 
+ROWS += (HOST_SCRIPTS_LOG_TO_THEIR_UNITS_STREAM, HOST_PYTHON_LOGS_TO_ITS_UNITS_STREAM)
 ROWS += CONFIG_ROWS
 ROWS += (
     SHIMMED_PATHS,

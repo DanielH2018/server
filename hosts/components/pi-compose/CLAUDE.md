@@ -13,7 +13,7 @@
   unmasked. Neither stops a container, because the unit has no ExecStop=.
 - **Authoritative sources:** `docker compose config --services` for the names, and `docker ps -a`
   for each container's project label, read before any removal.
-- **Required evidence, every run:** one `logger -t compose-adopt` line for each removal, naming the
+- **Required evidence, every run:** one line in homelab-compose's journal for each removal, naming the
   container and its old project, and homelab_compose.prom in node_exporter's textfile
   directory with the result, the package's SHA and the run's duration.
 - **Next-run review:** a removal line after the first run that moved a service means a container

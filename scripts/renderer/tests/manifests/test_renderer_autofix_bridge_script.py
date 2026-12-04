@@ -27,9 +27,10 @@ from renderer.renderer_lib.restart import (
 TAG = "autofix-bridge"
 CONFIG_MAP = "autofix-bridge-script"
 CONFIG_MAP_FILE = "script-configmap.yaml"
-# The three modules the pod imports, each key with the file it must equal.
+# The four modules the pod imports, each key with the file it must equal.
 MODULES = {
     "autofix.py": K8S_ROLES / "autofix-bridge/files/autofix.py",
+    "lidarr_stalls.py": K8S_ROLES / "autofix-bridge/files/lidarr_stalls.py",
     "bridge_common.py": K8S_ROLES / "monitor-bridge/files/bridge/common.py",
     "lib_check_exporter.py": SCRIPTS / "lib/check_exporter.py",
 }

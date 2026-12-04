@@ -72,11 +72,13 @@ MODULES = frozenset(
         "pin_gate",
         "pin_reads",
         "verdict_log",
+        "host_tests",
         "transitions",
         "land_status",
         "verdict_map",
         "sim/records",
         "sim/simulator",
+        "sim/figures",
         *CORE,
     }
 )
@@ -99,9 +101,14 @@ ALLOWED = {
         "health_gate",
         # The per-user verdict record `Tools.record_verdict` writes by default.
         "verdict_log",
+        # `Tools.unit_state_root`, where a lander unit writes its verdict file.
+        "handoff",
     },
     # The record `probe.py landing-verdicts` reads; a leaf, written through `Tools`.
     "verdict_log": set(),
+    # A detached process no landing imports: its checkout, its slot locks, its log and its
+    # read of the hosted verdict.
+    "host_tests": {"fresh", "turn", "verdict_log", "serial_lock", "tools"},
     # The PR JSON types are a leaf: `Landing.view` returns them and the policy reads them.
     "pr_json": set(),
     # The retry around a read-only gh call: `Landing.view` uses it, and it prints with `say`.
@@ -311,6 +318,7 @@ ALLOWED = {
         "core/queue_machine",
         "core/queue_state",
     },
+    "sim/figures": {"sim/records", "sim/simulator"},
 }
 
 

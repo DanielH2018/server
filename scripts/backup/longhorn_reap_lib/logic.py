@@ -25,7 +25,7 @@ from typing import Protocol
 from lib import host_modules
 import host_lib
 
-from lib.k8s_objects import LonghornVolume, VolumeState
+from lib.k8s_objects import LonghornSnapshot, LonghornVolume, VolumeState
 from lib.longhorn_lib import longhorn_backups
 
 
@@ -513,29 +513,6 @@ class SnapshotClassification:
     )  # (name, vol, created, job)
 
 
-@dataclass(frozen=True)
-class Snapshot:
-    """One `snapshots.longhorn.io` object, the fields `classify_snapshots` reads."""
-
-    name: str
-    volume: str
-    created: str
-    job: str
-    removed: bool
-
-    @classmethod
-    def from_item(cls, s: dict) -> Snapshot:
-        status = s.get("status") or {}
-        return cls(
-            name=(s.get("metadata") or {}).get("name", ""),
-            volume=(s.get("spec") or {}).get("volume", ""),
-            created=status.get("creationTime", ""),
-            job=(status.get("labels") or {}).get("RecurringJob", ""),
-            # An unpopulated markRemoved is absent, not `false`; it reads as not-removed.
-            removed=bool(status.get("markRemoved", False)),
-        )
-
-
 def classify_snapshots(
     snapshots: list[dict],
     owner: dict[str, str],
@@ -570,7 +547,7 @@ def classify_snapshots(
         raise ReapAbort(abort)
 
     cutoff = now_epoch - min_age_days * 86400
-    parsed = [Snapshot.from_item(s) for s in snapshots]
+    parsed = [LonghornSnapshot.from_item(s) for s in snapshots]
 
     result = SnapshotClassification()
     newest_seen: set[str] = set()
