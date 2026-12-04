@@ -77,6 +77,7 @@ MODULES = frozenset(
         "verdict_map",
         "sim/records",
         "sim/simulator",
+        "sim/figures",
         *CORE,
     }
 )
@@ -313,6 +314,7 @@ ALLOWED = {
         "core/queue_machine",
         "core/queue_state",
     },
+    "sim/figures": {"sim/records", "sim/simulator"},
 }
 
 

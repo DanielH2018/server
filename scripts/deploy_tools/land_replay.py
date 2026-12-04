@@ -6,7 +6,7 @@ Run: uv run python scripts/deploy_tools/land_replay.py [--since T] [--until T] [
 It reads the window's transition records and Landings ledger lines from Loki, both hosts'
 in one query, and replays them under every policy in `land_lib/sim/simulator.py:POLICIES`.
 The first line says whether the replay under `--ran`, the policy that served that window,
-reproduces the `turn_wait` the window's ledger lines recorded, within `simulator.TOLERANCE`.
+reproduces the `turn_wait` the window's ledger lines recorded, within `figures.TOLERANCE`.
 A landing that hands off is paired with the ledger line of the fresh checkout's landing that
 continues it. A landing whose ledger line holds no `turn_wait`, such as a hand-off logged
 before that line carried its parent's wait (2026-12-02), counts on neither side. Then it prints one row for the record and one for each policy: the
@@ -31,7 +31,7 @@ import sys
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
-from deploy_tools.land_lib.sim import records, simulator
+from deploy_tools.land_lib.sim import figures, records, simulator
 from diagnostics.probe_lib.core import fetch_parsed, loki_endpoint
 from diagnostics.probe_lib.obs_api import loki_query_url
 from lib.cli_help import ArgumentParser
@@ -106,7 +106,7 @@ def read_lines(
     return lines
 
 
-def _row(f: simulator.Figures) -> str:
+def _row(f: figures.Figures) -> str:
     return (
         f"{f.policy:<18} {f.turn_wait_s:>9} {f.wait_p50_s:>5} {f.wait_p90_s:>5} "
         f"{f.wait_max_s:>5} {f.to_merge_p50_s:>8} {f.to_merge_p90_s:>8} {f.merges:>6} "
@@ -148,8 +148,8 @@ def main(
         )
         return FAILED
     days = [simulator.replay(landings, p) for p in simulator.POLICIES]
-    held = simulator.check(landings, next(d for d in days if d.name == args.ran))
-    rows = [simulator.figures(d) for d in [simulator.recorded(landings), *days]]
+    held = figures.check(landings, next(d for d in days if d.name == args.ran))
+    rows = [figures.figures(d) for d in [simulator.recorded(landings), *days]]
     ok = held.reproduces
     if args.json:
         print(
@@ -168,7 +168,7 @@ def main(
     print(
         f"{len(landings)} landings, {asks} asks, {args.since:%Y-%m-%d %H:%M} to "
         f"{until:%Y-%m-%d %H:%M} UTC: {args.ran} {verdict} the ledger's turn_wait within "
-        f"{simulator.TOLERANCE:.0%} ({held.replayed_s} s against {held.ledger_s} s over "
+        f"{figures.TOLERANCE:.0%} ({held.replayed_s} s against {held.ledger_s} s over "
         f"{held.landings} landings)"
     )
     print(
