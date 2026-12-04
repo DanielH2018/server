@@ -19,6 +19,7 @@ import os
 import shutil
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 from collections.abc import Callable, Iterable, Generator, Sequence
@@ -191,6 +192,25 @@ def ci_passed(sha: str) -> bool | None:
     return verdict is await_ci.CIVerdict.PASS
 
 
+def spawn_host_tests(pr: str, head: str, primary: Path) -> None:
+    """Start `host_tests` for `pr` at `head` in a detached process; a failed start is ignored."""
+    with contextlib.suppress(OSError):
+        subprocess.Popen(
+            [
+                sys.executable,
+                "-m",
+                "deploy_tools.land_lib.host_tests",
+                pr,
+                head,
+                str(primary),
+            ],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+
+
 def in_reboot_window() -> bool:
     """Whether now is inside the weekly reboot's no-promotion window."""
     schedule = reboot_window.read_schedule(REPO)
@@ -328,6 +348,8 @@ class Tools:
     # Whether now is inside the weekly reboot's no-promotion window.
     in_reboot_window: Callable[[], bool] = in_reboot_window
     wait_for_hosts: Callable[..., None] | None = None
+    # Starts a draft's detached host test run, from `(pr, head, primary)`.
+    host_tests: Callable[[str, str, Path], None] = spawn_host_tests
 
 
 @dataclass(frozen=True)
