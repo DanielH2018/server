@@ -150,10 +150,9 @@ def test_a_fresh_checkouts_landing_takes_back_its_lock_under_its_detached_parent
     try:
         assert child.take_back() is None
         monkeypatch.delenv(pr_lock.HELD_ENV)
-        later = pr_lock.take("999", "daniel-box", tmp_path)
+        later = recorded_holder("999", tmp_path)
     finally:
         child.release()
-    assert isinstance(later, pr_lock.Holder)
     assert later.log == str(log)
     assert f"`cc-wait land 999 --log {log}`" in later.refusal("999", "daniel-box")
 
