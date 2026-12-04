@@ -86,8 +86,10 @@ mounted at `/textfile` and read by `--collector.textfile.directory`. A host prod
   busybox's wget, and writes the verdict into the `node-exporter-ghcr-mirror-textfile`
   emptyDir. It lives here because this pod is hostNetwork, so the GET reaches the registry's
   fence from the node grant containerd's pulls use, where a pod-network check is refused.
-  `NODE_NAME`, from the downward API, picks the endpoint: the loopback hostPort on
-  `k8s_registry_node`, the pinned ClusterIP elsewhere. The tag comes from nut's
+  `NODE_NAME`, from the downward API, picks the endpoint: the registry role's mirror on the
+  loopback hostPort on `k8s_registry_node`, and zot's pinned ClusterIP elsewhere. zot serves
+  each upstream under a prefix, so the sidecar prepends `REMOTE_PREFIX` there, the prefix
+  `k8s/vars.yml:k8s_zot_upstreams` gives ghcr.io or docker.io. The tag comes from nut's
   `nut-ghcr-mirror-probe` ConfigMap, the one ConfigMap this pod names from another role's
   render. It is mounted as an optional directory, so a new tag arrives without a roll and a
   missing ConfigMap writes a down verdict. The registry role's `CLAUDE.md` names the two alerts.

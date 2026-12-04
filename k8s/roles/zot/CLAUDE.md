@@ -19,7 +19,7 @@ repo-root `CLAUDE.md` for shared conventions.
   [#11378](https://github.com/DanielH2018/server/issues/11378), cuts both nodes over. Until
   then a fault here reaches no workload.
 - **Every upstream is served under a prefix**: `ghcr/`, `lscr/` and `dockerhub/`, from
-  `k8s/roles/zot/defaults/main.yml:zot_k8s_upstreams`. zot ignores containerd's `ns=`
+  `k8s/vars.yml:k8s_zot_upstreams`. zot ignores containerd's `ns=`
   parameter, so one zot cannot tell `linuxserver/x` on lscr.io from `linuxserver/x` on
   docker.io without a prefix. A repository outside every prefix is local only, so a push
   there never triggers a sync.
