@@ -115,6 +115,10 @@ CAUSES = frozenset(Cause)
 # later promotion that covers it finishes the landing. Not `ci-red`: that commit never went green.
 PROMOTION_CAUSES = frozenset({Cause.PROMOTE_HELD, Cause.PROMOTE_TIMEOUT})
 
+# The causes whose landing failed its soak after its merge, so a later promotion whose soak
+# passed on a master that contains the merge commit, moving `last-good` past it, settles it.
+SOAK_CAUSES = frozenset({Cause.SOAK_FAILED})
+
 # Each verdict of a landing whose tags failed their health gate, to the verdict a later landing
 # ends with once the same tags pass it, which settles the earlier landing too.
 REGRADED_BY: dict[Verdict, Verdict] = {Verdict.UNHEALTHY: Verdict.SETTLED}

@@ -1,6 +1,6 @@
 """The canned GitHub and GHCR answers the deploy-pipeline tests hand to `FakeSources`.
 
-`github()` answers the family's five GETs by URL, as GitHub and GHCR answered on 2026-10-15.
+`github()` answers the family's six GETs by URL, as GitHub and GHCR answered on 2026-10-15.
 A module with a leading underscore, for the reason `_fake_sources.py` gives: test_check_cli.py
 runs whole cycles against it too, and the name is unique repo-wide.
 """
@@ -17,6 +17,7 @@ from _fake_sources import FakeSources
 
 NOW = datetime(2026, 10, 15, 15, 0, tzinfo=timezone.utc).timestamp()
 PROD = "c" * 40
+LAST_GOOD = "a" * 40
 NEWER = "d" * 40
 OLDER = "b" * 40
 
@@ -56,10 +57,11 @@ def github(
     runs: list[dict] | None = None,
     compare: str = "behind",
     manifest: bytes | None = manifest_bytes(),
+    last_good: bytes | None = manifest_bytes(),
     fail: str = "",
     prom_vector: Callable[[str], list] | None = None,
 ) -> FakeSources:
-    """A `FakeSources` answering the family's five GETs.
+    """A `FakeSources` answering the family's six GETs.
 
     Args:
       hold: DEPLOY_HOLD's value, or None for a variable that does not exist.
@@ -68,6 +70,7 @@ def github(
       runs: master's green CI runs, newest first. None is `prod`'s own run alone.
       compare: The compare call's `status`.
       manifest: `prod`'s manifest bytes, or None for a registry with no `prod` tag.
+      last_good: `last-good`'s manifest bytes, or None for a registry with no such tag.
       fail: A URL fragment whose GET raises, as an unreachable source does.
       prom_vector: The Prometheus answer, for a test that runs whole cycles.
     """
@@ -103,15 +106,18 @@ def github(
     def get_bytes(url, headers=None):
         if fail and fail in url:
             raise RuntimeError("GET %s: timed out" % url)
-        assert url == "https://ghcr.io/v2/danielh2018/homelab-manifests/manifests/prod"
-        if manifest is None:
+        tags = {"prod": manifest, "last-good": last_good}
+        prefix = "https://ghcr.io/v2/danielh2018/homelab-manifests/manifests/"
+        assert url.startswith(prefix) and url[len(prefix) :] in tags, url
+        body = tags[url[len(prefix) :]]
+        if body is None:
             missing = urllib.error.HTTPError(
                 url, 404, "MANIFEST_UNKNOWN", Message(), io.BytesIO()
             )
             # The live `bridge.net._request` reads and closes the error before re-raising it.
             missing.close()
             raise missing
-        return manifest
+        return body
 
     if prom_vector is None:
         return FakeSources(
