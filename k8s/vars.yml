@@ -205,6 +205,10 @@ k8s_registry_cluster_ip: 10.43.51.14
 k8s_registry_ghcr_mirror_port: 5002
 # 5003 and 5004 are the ghcr-mirror pod's loopback debug and resume ports.
 k8s_registry_dockerhub_mirror_port: 5005
+# zot, the pull-through cache of ghcr.io, lscr.io and docker.io (k8s/roles/zot). Pinned for the
+# reason k8s_registry_cluster_ip is; the registry node reaches the loopback hostPort instead.
+k8s_zot_cluster_ip: 10.43.51.15
+k8s_zot_port: 5006
 # Follows the cluster so staging never pushes to or pulls from the prod registry.
 k8s_registry_node: "{{ k8s_primary_node }}"
 # Fully qualified: a builder pod may lack a search domain, and a wrong namespace reads as a DNS

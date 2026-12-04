@@ -58,15 +58,15 @@ BORN_FENCED_ROLES = {
     "vaultwarden",
     # Mirrors the vault from livesync's CouchDB, which is egress; nothing calls it yet.
     "vault-mcp",
-    # Traefik and maintainerr (its own fence) are its callers; its calls to sonarr, radarr,
-    # jellyfin and TMDB are egress, which the baseline does not fence.
-    "seerr",
-    # Traefik is its only caller; its calls to sonarr, radarr, jellyfin, seerr and TMDB are
-    # egress, which the baseline does not fence.
+    # Traefik is its only caller; its calls to sonarr, radarr, jellyfin and TMDB are egress,
+    # which the baseline does not fence.
     "maintainerr",
     # Traefik is its only caller; its calls to the qbittorrent Service are egress, which the
     # baseline does not fence.
     "qui",
+    # The zot-tagger CronJob's pod takes no connection; its calls to the API server and to zot
+    # are egress, which the baseline does not fence. zot itself is exempt, with its own fence.
+    "zot",
 }
 
 LABEL = ("netpol-baseline", "enforced")

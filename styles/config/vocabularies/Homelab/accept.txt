@@ -671,3 +671,5 @@ overlayfs
 reflinks?
 rerere
 backprop
+zot('s)?
+regclient

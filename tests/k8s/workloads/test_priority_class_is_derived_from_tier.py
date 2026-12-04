@@ -28,6 +28,7 @@ _CLASS_AT_DERIVATION = {
     "traefik-crds": "homelab-critical",
     "pihole": "homelab-critical",
     "registry": "homelab-critical",
+    "zot": "homelab-critical",
     "monitor-bridge": "homelab-critical",
     "nut": "homelab-critical",
     "wg-easy": "homelab-critical",
