@@ -227,7 +227,8 @@ lander. The checks and the merge live in `land.sh`, and the lander does not re-i
   in `LAND_APPROVAL_PATHS` refuses, and a `DEPLOY_HOLD` refuses before the merge. A PR that
   changes a module the lander imports refuses too, and so does one that can run code on import
   with no import line, such as a non-empty `__init__.py` or a symlink.
-  `--verdict-file` writes `PENDING`, then the final `VERDICT:` or `REFUSED:` line.
+  `--verdict-file` writes `PENDING`, then the final `VERDICT:` or `STOPPED:` line and a
+  `cause=` line, which the handing-off `land.sh` records in the agent's own verdict log.
 - **The unit** `homelab-claude-land@.service`, a `hosts/components/claude-code` template that
   daniel-box's host package ships, runs `land.sh` as `ubuntu` with the policy pinned to `claudemachineacct1`,
   the `worktree-claude+` prefix and a root-owned approval-paths file. The pins are literals in

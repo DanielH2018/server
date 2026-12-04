@@ -347,22 +347,46 @@ class Outcome(Exception):
         self.recorded = "; ".join((self.recorded, *notes))
 
     def file_line(self) -> str:
-        """The one line `--verdict-file` records: the VERDICT line, or why it stopped without one."""
+        """The result line `--verdict-file` records: the VERDICT line, or why it stopped without one."""
         if self.verdict:
             return f"VERDICT: {self.verdict} ({self.recorded})"
         return f"STOPPED: rc={self.rc} {self.recorded}"
 
 
-def write_verdict_file(path: str, line: str) -> None:
-    """Replace `path` with `line`, whole: a reader sees the old line or the new one, never half.
+# Opens a verdict file's last line, which holds the landing's `Cause`.
+_CAUSE_PREFIX = "cause="
+
+
+@dataclass(frozen=True)
+class VerdictFile:
+    """What `--verdict-file` holds: the landing's result line, then its cause.
 
     A lander unit hands this file to the agent that started it, instead of the landing's whole
-    output, as renovate-agent's lander does with its own verdict file.
+    output, as renovate-agent's lander does with its own verdict file. The cause rides along
+    because the unit records it in the operator's verdict log, which the agent cannot read.
+
+    Attributes:
+        line: `PENDING` while the landing runs, then `Outcome.file_line`.
+        cause: The landing's `Cause`, or "" for none.
     """
-    target = Path(path)
-    tmp = target.with_name(target.name + ".tmp")
-    tmp.write_text(line + "\n")
-    tmp.replace(target)
+
+    line: str
+    cause: str = ""
+
+    @classmethod
+    def parse(cls, text: str) -> "VerdictFile":
+        """The file's `text` read back; a file with no cause line reads as no cause."""
+        body, _, last = text.rstrip("\n").rpartition("\n")
+        if last.startswith(_CAUSE_PREFIX):
+            return cls(body.strip(), last.removeprefix(_CAUSE_PREFIX))
+        return cls(text.strip())
+
+    def write(self, path: str) -> None:
+        """Replace `path` with this, whole: a reader sees the old file or the new one, never half."""
+        target = Path(path)
+        tmp = target.with_name(target.name + ".tmp")
+        tmp.write_text(f"{self.line}\n{_CAUSE_PREFIX}{self.cause}\n")
+        tmp.replace(target)
 
 
 def say(text: str) -> None:

@@ -18,7 +18,7 @@ import pytest
 from _land_fakes import Fakes
 from deploy_tools.land_lib import classify, merge
 from deploy_tools.land_lib.options import REQUIRE_BRANCH_PREFIX_ENV
-from deploy_tools.land_lib.outcome import VERDICTS, Outcome
+from deploy_tools.land_lib.outcome import VERDICTS, Outcome, VerdictFile
 
 HEAD = "c" * 40
 _OPEN = {
@@ -188,8 +188,7 @@ def test_a_policy_refusal_prints_a_verdict_line_and_records_it(
     assert "refused by the landing policy" in out
     printed = _VERDICT_LINE.findall(out)
     assert len(printed) == 1 and printed[0] in VERDICTS, out
-    (recorded,) = verdict_file.read_text().splitlines()
-    assert recorded.startswith("VERDICT: ")
+    assert VerdictFile.parse(verdict_file.read_text()).line.startswith("VERDICT: ")
 
 
 def test_a_missing_primary_checkout_prints_a_verdict_line(land_run):
