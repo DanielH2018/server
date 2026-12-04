@@ -5,16 +5,22 @@ The script renders every tag, or the `--role` tags, in stub mode, so each secret
 stub. It then applies the render with `kubectl apply --server-side --dry-run=server` as the
 `homelab-dryrun` ServiceAccount, whose admission policy refuses every request that is not a dry
 run (`k8s/roles/cluster-base/templates/dryrun-rbac.yaml.j2`). It skips Secrets, because a
-dry run returns a Secret's live keys, and RBAC and admission objects, because the identity
-holds no grant on them. The `claude` agent user holds no age key, and this is the dry run it can
-run before a merge.
+dry run returns a Secret's live keys, and RBAC and admission objects other than a
+ValidatingAdmissionPolicy, because the identity holds no grant on them. The `claude` agent user
+holds no age key, and this is the dry run it can run before a merge.
+
+Each ValidatingAdmissionPolicy goes to a second call, `kubectl create --dry-run=server`, so the
+API server compiles the policy's CEL and checks its shape before a merge. The identity holds
+`create` alone on policies, and a server-side apply needs `patch`. The call sends each policy
+under a `generateName` prefix in place of its name, so a policy that is already live does not
+fail as AlreadyExists.
 
 The kubeconfig carries the `homelab-dryrun-token` Secret's token; `--kubeconfig` names it.
 `docs/claude/sessions/claude-agent-user.md`, *A pre-merge dry run*, says how the operator
 writes it.
 
-Output: one count line, then each line kubectl wrote to stderr. Exit codes: kubectl's own, or
-the renderer's when the render fails.
+Output: one count line, then each line kubectl wrote to stderr. Exit codes: the first non-zero
+code of the two kubectl calls, or the renderer's when the render fails.
 
 Run: uv run python scripts/validate/cluster_dry_run.py --role cluster-base
 """
@@ -42,6 +48,7 @@ FIELD_MANAGER = "homelab-dryrun"
 SKIPPED_GROUPS = frozenset(
     {"rbac.authorization.k8s.io", "admissionregistration.k8s.io"}
 )
+CREATED_KIND = ("admissionregistration.k8s.io", "ValidatingAdmissionPolicy")
 
 
 def api_group(api_version: str) -> str:
@@ -49,35 +56,55 @@ def api_group(api_version: str) -> str:
     return api_version.rpartition("/")[0]
 
 
+def is_created(group: str, kind: str) -> bool:
+    """Whether the dry run sends an object of `kind` in `group` by create, not apply."""
+    return (group, kind) == CREATED_KIND
+
+
 def is_skipped(group: str, kind: str) -> bool:
     """Whether the dry run leaves out an object of `kind` in `group`."""
+    if is_created(group, kind):
+        return False
     return group in SKIPPED_GROUPS or (group == "" and kind == "Secret")
+
+
+def unnamed(doc: dict) -> dict:
+    """`doc` with `metadata.name` replaced by the `generateName` prefix `<name>-`."""
+    metadata = {k: v for k, v in doc["metadata"].items() if k != "name"}
+    metadata["generateName"] = f"{doc['metadata']['name']}-"
+    return {**doc, "metadata": metadata}
 
 
 @dataclass(frozen=True)
 class Selection:
-    """The render split into what the dry run applies and what it leaves out.
+    """The render split into what the dry run applies, what it creates and what it leaves out.
 
     Attributes:
         applied: The documents the dry run applies, in render order.
+        created: The documents the dry run creates, each `unnamed`, in render order.
         skipped: The count of each left-out kind.
     """
 
     applied: list[dict]
+    created: list[dict]
     skipped: Counter[str]
 
 
 def select(docs: Iterable[dict]) -> Selection:
-    """Split `docs` into the documents to apply and the counts of the kinds left out."""
+    """Split `docs` into the documents to apply, the documents to create and the kinds left out."""
     applied: list[dict] = []
+    created: list[dict] = []
     skipped: Counter[str] = Counter()
     for doc in docs:
         kind = str(doc.get("kind", ""))
-        if is_skipped(api_group(str(doc.get("apiVersion", ""))), kind):
+        group = api_group(str(doc.get("apiVersion", "")))
+        if is_created(group, kind):
+            created.append(unnamed(doc))
+        elif is_skipped(group, kind):
             skipped[kind] += 1
         else:
             applied.append(doc)
-    return Selection(applied, skipped)
+    return Selection(applied, created, skipped)
 
 
 class RenderFailed(Exception):
@@ -99,7 +126,7 @@ def _docs_under(cluster_dir: Path) -> list[dict]:
 
 
 def render_selection(roles: list[str] | None) -> Selection:
-    """Render `roles`, or every tag, in stub mode and select what the dry run applies.
+    """Render `roles`, or every tag, in stub mode and select what the dry run sends.
 
     The render covers the generated `-precheck`, `-verify`, `-prepull` and `-snapshot` tags too.
     The renderer's own output is printed only when it fails.
@@ -121,7 +148,7 @@ def render_selection(roles: list[str] | None) -> Selection:
 
 
 def apply_argv(kubeconfig: Path) -> list[str]:
-    """The kubectl call that dry-runs a manifest stream read from stdin."""
+    """The kubectl call that dry-runs an apply of a manifest stream read from stdin."""
     return kubectl_argv(
         "apply",
         "--server-side",
@@ -134,11 +161,17 @@ def apply_argv(kubeconfig: Path) -> list[str]:
     )
 
 
+def create_argv(kubeconfig: Path) -> list[str]:
+    """The kubectl call that dry-runs a create of a manifest stream read from stdin."""
+    return kubectl_argv("create", "--dry-run=server", "-f", "-", kubeconfig=kubeconfig)
+
+
 def count_line(selection: Selection) -> str:
     """The summary line: how many objects went to the dry run, and which kinds it left out."""
     skipped = ", ".join(f"{kind} {n}" for kind, n in sorted(selection.skipped.items()))
+    sent = len(selection.applied) + len(selection.created)
     return (
-        f"{len(selection.applied)} objects dry-run, "
+        f"{sent} objects dry-run ({len(selection.created)} by create), "
         f"{selection.skipped.total()} skipped ({skipped or 'none'})"
     )
 
@@ -147,11 +180,11 @@ def main(
     argv: list[str] | None = None,
     run: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
 ) -> int:
-    """Render, select and dry-run apply; return the exit code.
+    """Render, select, then dry-run the apply and the create; return the exit code.
 
     Args:
         argv: The command line, or `sys.argv[1:]` when None.
-        run: Runs the kubectl call; a test passes a fake.
+        run: Runs each kubectl call; a test passes a fake.
     """
     parser = ArgumentParser(
         description="Dry-run the stub render against the API server as homelab-dryrun."
@@ -167,17 +200,24 @@ def main(
         selection = render_selection(args.role)
     except RenderFailed as exc:
         return exc.code
-    proc = run(
-        apply_argv(args.kubeconfig),
-        input=yaml.safe_dump_all(selection.applied, sort_keys=False),
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    calls = [(apply_argv(args.kubeconfig), selection.applied)]
+    if selection.created:
+        calls.append((create_argv(args.kubeconfig), selection.created))
+    procs = [
+        run(
+            call,
+            input=yaml.safe_dump_all(docs, sort_keys=False),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        for call, docs in calls
+    ]
     print(count_line(selection), flush=True)
-    if proc.stderr.strip():
-        print(proc.stderr.rstrip(), file=sys.stderr)
-    return proc.returncode
+    for proc in procs:
+        if proc.stderr.strip():
+            print(proc.stderr.rstrip(), file=sys.stderr)
+    return next((proc.returncode for proc in procs if proc.returncode), 0)
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-"""`cluster_dry_run.py` dry-runs the stub render and never sends a Secret, RBAC or admission object.
+"""`cluster_dry_run.py` dry-runs the stub render, creates each admission policy, and sends no Secret or RBAC.
 
 Run: uv run pytest scripts/validate/tests/renders/test_validate_cluster_dry_run.py
 """
@@ -11,16 +11,20 @@ from lib import yaml_fast
 from validate import cluster_dry_run
 
 
-def _run_cluster_base(returncode: int = 0) -> tuple[int, list[list[str]], list[dict]]:
+def _run_cluster_base(
+    returncodes: tuple[int, int] = (0, 0),
+) -> tuple[int, list[list[str]], list[list[dict]]]:
+    """Run `main` over cluster-base; each kubectl call exits with the next of `returncodes`."""
     calls: list[list[str]] = []
-    sent: list[dict] = []
+    sent: list[list[dict]] = []
 
     def fake_run(
         argv: list[str], *, input: str, **_: object
     ) -> subprocess.CompletedProcess[str]:
+        code = returncodes[len(calls)]
         calls.append(argv)
-        sent.extend(doc for doc in yaml_fast.safe_load_all(input) if doc)
-        return subprocess.CompletedProcess(argv, returncode, "", "")
+        sent.append([doc for doc in yaml_fast.safe_load_all(input) if doc])
+        return subprocess.CompletedProcess(argv, code, "", "")
 
     code = cluster_dry_run.main(
         ["--role", "cluster-base", "--kubeconfig", "/k/dryrun"], run=fake_run
@@ -28,14 +32,13 @@ def _run_cluster_base(returncode: int = 0) -> tuple[int, list[list[str]], list[d
     return code, calls, sent
 
 
-def test_the_render_is_applied_as_a_server_dry_run_with_the_given_kubeconfig() -> None:
+def test_the_render_is_applied_and_its_policy_created_as_server_dry_runs() -> None:
     code, calls, sent = _run_cluster_base()
     assert code == 0
+    kubeconfig = ["kubectl", "--kubeconfig", str(Path("/k/dryrun"))]
     assert calls == [
         [
-            "kubectl",
-            "--kubeconfig",
-            str(Path("/k/dryrun")),
+            *kubeconfig,
             "apply",
             "--server-side",
             "--dry-run=server",
@@ -43,18 +46,24 @@ def test_the_render_is_applied_as_a_server_dry_run_with_the_given_kubeconfig() -
             "--field-manager=homelab-dryrun",
             "-f",
             "-",
-        ]
+        ],
+        [*kubeconfig, "create", "--dry-run=server", "-f", "-"],
     ]
-    assert {doc["kind"] for doc in sent} >= {
+    applied, created = sent
+    assert {doc["kind"] for doc in applied} >= {
         "ServiceAccount",
         "PriorityClass",
         "ConfigMap",
     }
+    assert [doc["kind"] for doc in created] == ["ValidatingAdmissionPolicy"]
+    assert created[0]["metadata"]["generateName"] == "homelab-dryrun-"
+    assert "name" not in created[0]["metadata"]
+    assert created[0]["spec"]["validations"]
 
 
-def test_no_secret_rbac_or_admission_object_reaches_kubectl() -> None:
+def test_no_secret_rbac_or_binding_reaches_kubectl() -> None:
     _, _, sent = _run_cluster_base()
-    kinds = {doc["kind"] for doc in sent}
+    kinds = {doc["kind"] for docs in sent for doc in docs}
     assert kinds.isdisjoint(
         {
             "Secret",
@@ -62,12 +71,14 @@ def test_no_secret_rbac_or_admission_object_reaches_kubectl() -> None:
             "ClusterRoleBinding",
             "Role",
             "RoleBinding",
-            "ValidatingAdmissionPolicy",
             "ValidatingAdmissionPolicyBinding",
         }
     ), kinds
 
 
 def test_a_kubectl_refusal_is_the_exit_code() -> None:
-    code, _, _ = _run_cluster_base(returncode=1)
-    assert code == 1
+    assert _run_cluster_base(returncodes=(1, 0))[0] == 1
+
+
+def test_a_refused_policy_create_is_the_exit_code() -> None:
+    assert _run_cluster_base(returncodes=(0, 1))[0] == 1

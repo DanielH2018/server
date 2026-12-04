@@ -919,12 +919,19 @@ renders as its stub. It then runs `kubectl apply --server-side --dry-run=server`
 
 - **`cluster-base` renders the identity** in
   `k8s/roles/cluster-base/templates/dryrun-rbac.yaml.j2`. Its ClusterRole grants `create` and
-  `patch` on the resources `cluster_base_dryrun_resources` lists, and nothing else.
+  `patch` on the resources `cluster_base_dryrun_resources` lists, and `create` alone on a
+  ValidatingAdmissionPolicy. The `DECIDED:` marker on that rule says why a create is safe.
 - **A ValidatingAdmissionPolicy denies the identity every request whose `request.dryRun` is
   false**, and every request on a Secret. A server-side dry run returns the merged live object,
   so a Secret would come back with its live keys.
-- **The script skips Secrets, RBAC objects and admission objects.** The count line names how
-  many of each it skipped, so the dry run does not check them.
+- **The script sends each ValidatingAdmissionPolicy with `kubectl create --dry-run=server`.** The
+  API server compiles the policy's CEL and checks its shape on that create, so a policy it would
+  refuse fails before the merge. The script swaps the policy's name for a `generateName`
+  prefix, so a policy that is already live does not fail as AlreadyExists. Create-time
+  validation types `object` as dynamic, so a comparison of an `object` field with a value of
+  the wrong type still passes. A wrong type on a `request` field fails.
+- **The script skips Secrets, RBAC objects and every other admission object.** The count line
+  names how many of each it skipped, so the dry run does not check them.
 - **An object in a namespace the branch adds fails with `NotFound`.** A dry-run Namespace is
   never created, so the objects inside it have nowhere to go.
 - **`--kubeconfig` names the kubeconfig**, by default `~/.kube/dryrun-config`.

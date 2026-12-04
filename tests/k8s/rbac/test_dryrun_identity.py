@@ -2,24 +2,34 @@
 
 `k8s/roles/cluster-base/templates/dryrun-rbac.yaml.j2` renders the ServiceAccount, its
 ClusterRole and the admission policy that makes every request it sends a dry run.
-`scripts/validate/cluster_dry_run.py` applies the stub render as that identity. The policy's CEL
-runs here through `tests/_admission_cel.py`.
+`scripts/validate/cluster_dry_run.py` applies the stub render as that identity, and creates each
+ValidatingAdmissionPolicy in it. The policy's CEL runs here through `tests/_admission_cel.py`.
 
 Run: uv run pytest tests/k8s/rbac/test_dryrun_identity.py
 """
+
+from functools import cache
 
 from _admission_cel import verdicts
 from _helpers import REPO, load_defaults
 from _k8s_render import render_role_template
 from lib import yaml_fast
 from validate.cluster_dry_run import (
+    CREATED_KIND,
     SKIPPED_GROUPS,
+    Selection,
     api_group,
     is_skipped,
     render_selection,
 )
 
 CLUSTER_BASE = REPO / "k8s/roles/cluster-base"
+ADMISSION = "admissionregistration.k8s.io"
+POLICY_CREATE_RULE = {
+    "apiGroups": [ADMISSION],
+    "resources": ["validatingadmissionpolicies"],
+    "verbs": ["create"],
+}
 # Kinds the census must find, so a render that stops yielding them cannot pass vacuously. The
 # Jobs come only from the generated `-precheck`, `-verify` and `-prepull` tags, which a
 # per-role render leaves out.
@@ -53,12 +63,23 @@ def _ungranted(
     }
 
 
-def _applied_kinds() -> set[tuple[str, str]]:
-    """The kinds of what `cluster_dry_run.py` sends kubectl for a full render."""
-    return {
-        (api_group(doc["apiVersion"]), doc["kind"])
-        for doc in render_selection(None).applied
-    }
+@cache
+def _full_selection() -> Selection:
+    return render_selection(None)
+
+
+def _kinds(docs: list[dict]) -> set[tuple[str, str]]:
+    return {(api_group(doc["apiVersion"]), doc["kind"]) for doc in docs}
+
+
+def _allows(rules: list[dict], group: str, resource: str, verb: str) -> bool:
+    """Whether any of `rules` grants `verb` on `resource` in `group`, wildcards included."""
+    return any(
+        {group, "*"} & set(rule["apiGroups"])
+        and {resource, "*"} & set(rule["resources"])
+        and {verb, "*"} & set(rule["verbs"])
+        for rule in rules
+    )
 
 
 def _docs() -> dict[str, dict]:
@@ -74,7 +95,7 @@ def _docs() -> dict[str, dict]:
 def test_every_kind_the_dry_run_applies_is_granted() -> None:
     """A kind the ClusterRole omits fails the dry run as Forbidden, not as a manifest error."""
     # fact: k8s/roles/cluster-base/CLAUDE.md#At a glance
-    kinds = _applied_kinds()
+    kinds = _kinds(_full_selection().applied)
     assert MUST_FIND <= kinds, MUST_FIND - kinds
     granted = load_defaults(CLUSTER_BASE)["cluster_base_dryrun_resources"]
     assert _ungranted(kinds, granted) == set()
@@ -87,8 +108,30 @@ def test_a_resource_dropped_from_the_grant_is_flagged() -> None:
     }
 
 
-def test_the_role_grants_create_and_patch_on_no_secret_rbac_or_subresource() -> None:
+def test_every_policy_the_dry_run_creates_is_granted_create() -> None:
+    """A ValidatingAdmissionPolicy reaches the API server's CEL compiler only if the create is granted."""
+    assert _kinds(_full_selection().created) == {CREATED_KIND}
     rules = _docs()["ClusterRole"]["rules"]
+    assert _allows(rules, ADMISSION, "validatingadmissionpolicies", "create")
+
+
+def test_the_role_grants_only_create_on_admission_policies_and_nothing_on_bindings() -> (
+    None
+):
+    """No admission policy enforces anything without a binding, so a create alone stays inert."""
+    rules = _docs()["ClusterRole"]["rules"]
+    for verb in ("update", "patch", "delete"):
+        assert not _allows(rules, ADMISSION, "validatingadmissionpolicies", verb), verb
+    for verb in ("create", "update", "patch", "delete"):
+        assert not _allows(
+            rules, ADMISSION, "validatingadmissionpolicybindings", verb
+        ), verb
+
+
+def test_the_role_grants_create_and_patch_on_no_secret_rbac_or_subresource() -> None:
+    rules = [
+        rule for rule in _docs()["ClusterRole"]["rules"] if rule != POLICY_CREATE_RULE
+    ]
     assert rules
     for rule in rules:
         assert rule["verbs"] == ["create", "patch"], rule
