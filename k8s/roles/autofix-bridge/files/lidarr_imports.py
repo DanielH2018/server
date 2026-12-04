@@ -182,32 +182,27 @@ def is_match_failure(messages: list[str]) -> bool:
     return bool(messages) and all(m.startswith(MATCH_FAILURES) for m in messages)
 
 
-def _messages(record: dict) -> list[str]:
-    """Every per-file message on a queue record."""
-    return [
-        m for s in record.get("statusMessages") or [] for m in s.get("messages") or []
-    ]
-
-
 def failed_imports(page: object) -> list[FailedImport]:
     """The `importFailed` records in one page of Lidarr's `queue` that failed only to match.
 
     Raises:
         ValueError: The answer is not a full page.
     """
-    return [
-        FailedImport(
-            queue_id=r["id"],
-            download_id=r["downloadId"],
-            album_id=r["albumId"],
-            title=r["title"],
-        )
-        for r in lidarr_backlog.full_records(page, "queue")
-        if r.get("trackedDownloadState") == FAILED_STATE
-        and r.get("downloadId")
-        and r.get("albumId") is not None
-        and is_match_failure(_messages(r))
-    ]
+    found = []
+    for r in lidarr_backlog.full_records(page, "queue"):
+        messages = [
+            m for s in r.get("statusMessages") or [] for m in s.get("messages") or []
+        ]
+        if (
+            r.get("trackedDownloadState") == FAILED_STATE
+            and r.get("downloadId")
+            and r.get("albumId") is not None
+            and is_match_failure(messages)
+        ):
+            found.append(
+                FailedImport(r["id"], r["downloadId"], r["albumId"], r["title"])
+            )
+    return found
 
 
 def scan(request: Request, lidarr: tuple[str, str]) -> list[FailedImport]:
