@@ -3,7 +3,7 @@
 `schedule` is one pure function over what a landing has read of the queue
 (`queue_state.QueueState`). `turn._wait` asks it before each try of the lock,
 `batch._members` asks it for the drafts to stack, `slots._ask` asks it whether a PR may
-merge, and `batch.start_ahead` asks it for the `next` grant. It asks for each fact it needs with a `Read` or a `ReadKind`, in the order the rules
+merge, and `batch_ahead.start_ahead` asks it for the `next` grant. It asks for each fact it needs with a `Read` or a `ReadKind`, in the order the rules
 need them, so a landing reads nothing a rule did not ask for. The landing fails each read
 open (`live_limit.fail_open`): a read that fails bars nothing.
 
@@ -46,6 +46,7 @@ from deploy_tools.land_lib.core.queue_state import (
     Kind,
     Merge,
     Next,
+    NextRule,
     Place,
     QueueState,
     Read,
@@ -55,6 +56,7 @@ from deploy_tools.land_lib.core.queue_state import (
     Stack,
     TakeSerialLock,
     Turn,
+    Withheld,
 )
 
 # DECIDED: 6. The operator set it on 2026-11-15 (D10 in docs/deploy/ci/ci-throughput.md): on 2026-11-14,
@@ -82,6 +84,10 @@ RUN_PEAK_JOBS = 15
 # The seconds after its start in which a CI run may still create jobs. The legs that wait on
 # a build started 100 to 130 s into the runs measured.
 RUN_FANOUT_S = 150
+
+# The starts in a row under the `next` grant that may fail on one holder commit and draft
+# head: a second try outlasts a transient GitHub error, and a lasting failure stops there.
+START_TRIES = 2
 
 # The kinds of PR that change a k8s role, which a hold and the no-promotion window bar.
 _RENDERS = (Kind.K8S, Kind.SERIAL)
@@ -158,6 +164,11 @@ def _next(queue: QueueState) -> list[Grant]:
     its batch is red, or a commit other than the one the run was stacked on. It gets
     nothing while the holder publishes that commit or none. A holder publishes none when it
     gives the turn up after its merges, when master may hold the tree the run tests.
+
+    A waiting draft that is not granted gets the `Withheld` of the rule that refuses it. A
+    draft whose run failed to start `START_TRIES` times in a row on the holder's commit is
+    withheld until the holder publishes another commit or the head changes, so a failure
+    that lasts does not repeat its GitHub writes on every poll.
     """
     me = queue.me
     if not me.head:
@@ -167,19 +178,26 @@ def _next(queue: QueueState) -> list[Grant]:
     if queue.run_on:
         moved = queue.ahead_red or queue.tip not in ("", queue.run_on)
         return [Drop()] if moved else []
-    if not queue.ahead or me.pr in queue.ahead:
-        return []
+    if not queue.ahead:
+        return [Withheld(NextRule.NO_TIP)]
+    if me.pr in queue.ahead:
+        return [Withheld(NextRule.IN_BATCH)]
     others = (p for p in queue.places or () if p.pr not in queue.ahead)
-    if any(_order(place) < _order(me) for place in others):
-        return []
+    older = min((p for p in others if _order(p) < _order(me)), key=_order, default=None)
+    if older:
+        return [Withheld(NextRule.OLDER_TICKET, older)]
+    failed = queue.failed_start
+    if failed and (failed.tip, failed.head) == (queue.tip, me.head):
+        if failed.tries >= START_TRIES:
+            return [Withheld(NextRule.START_FAILED)]
     if me.kind is None:
         return [ReadKind(me)]
     if me.kind in _ALONE:
-        return []
+        return [Withheld(NextRule.LANDS_ALONE)]
     if queue.jobs is None:
         return [Read(Fact.JOBS)]
     if queue.jobs + RUN_PEAK_JOBS > JOB_CAP:
-        return []
+        return [Withheld(NextRule.JOB_CAP)]
     return [Next()]
 
 
@@ -265,7 +283,9 @@ def schedule(queue: QueueState, max_stacked: int = MAX_STACKED) -> list[Grant]:
         to stack, in order, then a `ReadKind` when the next draft's kind is not read; or a
         `Keep`, or the `Read` of master's tree, for a holder whose run started under the
         `next` grant. For `Asks.NEXT`, a `Next`; a `Drop` for a landing whose run under the
-        grant stands for nothing; the read the next rule needs; or nothing. For
+        grant stands for nothing; the read the next rule needs; the `Withheld` of the rule
+        that refuses a waiting draft; or nothing for a landing with no draft, or with a run
+        that stands. For
         `Asks.MERGE`, one grant: a `Merge`, the `Barred` of the first rule that bars it, the
         `Read` the next rule needs, or a `TakeSerialLock`.
     """

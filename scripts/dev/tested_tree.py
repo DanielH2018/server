@@ -28,7 +28,7 @@ on a head only when the last stacked tree is the tree the run tested. One member
 an open pull request from a branch of this repository means no member is recorded.
 
 A batch whose landing started its run before its turn is stacked on the batch ahead of it,
-and its body names that batch's pull requests on a `Stacked on:` line (`land_lib/batch.py`).
+and its body names that batch's pull requests on a `Stacked on:` line (`land_lib/batch_stack.py`).
 The command stacks those heads on the run's base first, open or merged, and records nothing
 on them: their own run did. A member's recorded tree then holds the batch ahead, so it
 matches the member's squash merge only once that batch has merged.

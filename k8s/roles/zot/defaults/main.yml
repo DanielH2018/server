@@ -3,6 +3,11 @@
 # (`repo:tag@sha256:...`) if you pin by digest — a bare `repo@sha256:...` freezes the image
 # with no update signal at all.
 zot_k8s_image: ghcr.io/project-zot/zot:v2.1.23@sha256:9d3de83ac2099e6f4843045b4c9b65b7e8baf40f92d28f54906dee9d4d390fd7
+# The zot-htpasswd init container's `htpasswd`, which hashes the writer's password with bcrypt.
+zot_k8s_htpasswd_image: httpd:2.4-alpine@sha256:32bd0639bcc4917ef1fd9363a1d9dd2dd9c498565118b062a10d51e43a5c3a24
+# The one user that may write: the tagger and a break-glass push. Its password is the SOPS key
+# `zot_writer_password`. Everyone else may only read.
+zot_k8s_writer_user: homelab-writer
 # The tagger's interpreter: standard library only, as flux_job_connect.py requires.
 zot_k8s_tagger_image: python:3.15-alpine@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
 
@@ -41,14 +46,22 @@ zot_k8s_upstreams:
   - {prefix: ghcr, host: ghcr.io, url: https://ghcr.io}
   - {prefix: lscr, host: lscr.io, url: https://lscr.io}
   - {prefix: dockerhub, host: docker.io, url: https://registry-1.docker.io}
-# Retries per image sync. Each cut segment of a blob spends one.
-zot_k8s_sync_max_retries: 12
+# Retries per image sync. Each cut segment of a blob spends one, and ghcr.io cuts a signed URL
+# after about 8 minutes: about 72 MB at GHCR's slow 0.15 MB/s. tdarr's largest layer, 1008 MB,
+# spans 14 segments at that rate and the whole 1540 MB image 22. A failing upstream spends the
+# retries 5s apart before zot answers 503 and containerd falls back past it.
+zot_k8s_sync_max_retries: 100
 
 # DECIDED: zot's count-based retention plus `keep-` tags from the tagger, in place of
 # registry-gc's offline prune of three registry:3 stores. (ADR-0048)
 # A `keep-` tag is never removed; the tagger owns those tags.
 # Tag names outside the newest count are removed whatever their age.
 zot_k8s_keep_tags: 3
+# The count for the built images under `k8s_ghcr_pull_host`, which run by tag
+# (scripts/renderer/renderer_lib/images.py:ghcr_text), so a WAN-outage pull needs the tag name
+# itself. The renderer names each repository's newest build, so a named tag goes only after this
+# many newer builds of it were pulled through zot.
+zot_k8s_keep_built_tags: 10
 # Untagged manifests outside the newest count are removed once older than the delay.
 zot_k8s_keep_untagged: 10
 # Longer than any gap between tagger runs, so a digest synced just before a run is never

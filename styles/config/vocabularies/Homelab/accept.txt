@@ -673,3 +673,4 @@ rerere
 backprop
 zot('s)?
 regclient
+htpasswd
