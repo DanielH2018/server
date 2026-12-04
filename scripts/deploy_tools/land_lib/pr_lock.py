@@ -82,16 +82,16 @@ def _lock(path: str) -> tuple[int | None, str]:
         lock.
 
     Raises:
-        OSError: The file can be neither opened nor created.
+        OSError: The file can be neither opened nor created, or is a link.
     """
     try:
-        fd = os.open(path, os.O_RDWR)
+        fd = os.open(path, os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK)
     except FileNotFoundError:
         try:
             fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_EXCL, 0o666)
             os.fchmod(fd, 0o666)  # the umask would keep another user's record out
         except FileExistsError:
-            fd = os.open(path, os.O_RDWR)
+            fd = os.open(path, os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
