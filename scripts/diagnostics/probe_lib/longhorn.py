@@ -96,7 +96,8 @@ def run_b2_longhorn(ns: argparse.Namespace) -> int:
         bucket = ns.bucket or core.longhorn_b2_bucket()
         print(
             f"GET {B2_AUTHORIZE_URL} then b2_list_file_names "
-            f"bucket={bucket} prefix={ns.prefix.rstrip('/')}/"
+            f"bucket={bucket} prefix={ns.prefix.rstrip('/')}/ "
+            "plus kubectl get volumes.longhorn.io"
         )
         return 0
 
@@ -114,6 +115,9 @@ def run_b2_longhorn(ns: argparse.Namespace) -> int:
         class_c=stats.get("class_c", 0),
         note=f"{stats.get('pages', 0)} pages",
     )
-    text, code = format_longhorn_summary(parse_longhorn_listing(lines))
+    text, code = format_longhorn_summary(
+        parse_longhorn_listing(lines),
+        volume_backup_targets(getattr(ns, "cluster", DEFAULT_CLUSTER)),
+    )
     print(text)
     return code
