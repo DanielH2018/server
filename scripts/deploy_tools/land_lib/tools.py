@@ -19,6 +19,7 @@ import os
 import shutil
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 from collections.abc import Callable, Iterable, Generator, Sequence
@@ -191,6 +192,43 @@ def ci_passed(sha: str) -> bool | None:
     return verdict is await_ci.CIVerdict.PASS
 
 
+def spawn_host_tests(
+    pr: str,
+    head: str,
+    primary: Path,
+    popen: Callable[..., object] = subprocess.Popen,
+) -> None:
+    """Start `host_tests` for `pr` at `head` in a user scope; a failed start is ignored.
+
+    The scope moves the run into the user manager's cgroup, so a lander unit that stops when
+    its landing ends does not kill the run with it. A lander unit sets no XDG_RUNTIME_DIR,
+    which `systemd-run --user` reads to find the user bus; the landing users linger.
+    """
+    env = {**os.environ}
+    env.setdefault("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
+    with contextlib.suppress(OSError):
+        popen(
+            [
+                "systemd-run",
+                "--user",
+                "--scope",
+                "--quiet",
+                "--collect",
+                sys.executable,
+                "-m",
+                "deploy_tools.land_lib.host_tests",
+                pr,
+                head,
+                str(primary),
+            ],
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+
+
 def in_reboot_window() -> bool:
     """Whether now is inside the weekly reboot's no-promotion window."""
     schedule = reboot_window.read_schedule(REPO)
@@ -330,6 +368,8 @@ class Tools:
     # Whether now is inside the weekly reboot's no-promotion window.
     in_reboot_window: Callable[[], bool] = in_reboot_window
     wait_for_hosts: Callable[..., None] | None = None
+    # Starts a draft's detached host test run, from `(pr, head, primary)`.
+    host_tests: Callable[[str, str, Path], None] = spawn_host_tests
 
 
 @dataclass(frozen=True)
