@@ -19,7 +19,7 @@ locks' host for a live landing of the PR.
 WHERE THE VERDICT COMES FROM. `land.sh --detach` writes `land<pr>-<stamp>.log`, and the
 stamp sorts by time. The newest of these is the PR's last landing:
 
-- the batch's own, in its worktree's `.fanout/`;
+- the batch's own, in `detach.batch_log_path` of its worktree, which outlives the worktree;
 - a session's own `land.sh`, in `detach.default_log_dir()`, which is where `cc-wait land`
   looks for it. That is the directory of the session that runs `place resume`, so the
   command finds a landing its caller started;
@@ -137,12 +137,14 @@ class Resumable:
 
 def read_command(b: Batch) -> str:
     """One call on the batch's host: unit state, worktree, own landing log, conflicting files."""
-    fanout = f"{b.worktree}/.fanout"
     git = f"git -C {b.worktree}"
+    logs = detach.batch_log_path(b.worktree)
     return (
         f"{unit_props_command(b)}; "
-        f"echo '--- tree'; test -d {fanout} && echo standing; "
-        f"echo '--- landing'; log=$(ls {fanout}/land*-*.log 2>/dev/null | tail -n 1); "
+        f"echo '--- tree'; test -d {b.worktree}/.fanout && echo standing; "
+        f"echo '--- landing'; "
+        f"log=$({detach.trusted_dir_test(logs)} && "
+        f"ls {logs}/land*-*.log 2>/dev/null | tail -n 1); "
         '[ -n "$log" ] && { echo "$log"; '
         "grep -hE '^(VERDICT:|LAND-RESULT:)' \"$log\"; }; "
         f"echo '--- conflicts'; {git} fetch --quiet origin {SERVER_TARGET.base_branch}; "
@@ -324,7 +326,8 @@ def resumable(
         line = unlanded_conflict(pr, files)
     else:
         return (
-            f"{name}: found no landing log for #{pr}, in {b.host}:{b.worktree}/.fanout "
+            f"{name}: found no landing log for #{pr}, in "
+            f"{b.host}:{detach.batch_log_path(b.worktree)} "
             f"or under {', '.join(str(d) for d in dirs)}, and its branch merges cleanly "
             f"with {SERVER_TARGET.base}; "
             f"name the log with --log <path>, or land the PR with `{reland_command(pr)}`"

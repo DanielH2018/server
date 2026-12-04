@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from deploy_tools.land_lib.detach import batch_log_dir
 from dev.fanout_lib.brief import LANDS
 from dev.fanout_lib.launch import snapshot_root, systemd_run_command, worktree_path
 from dev.fanout_lib.manifest import Batch
@@ -29,7 +30,9 @@ def fanout(tmp_path: Path, result: str | None, verdict: str = "") -> Path:
         line = {"type": "result", "result": result}
         (d / "report.json").write_text(json.dumps(line) + "\n")
     if verdict:
-        (d / "land1.log").write_text(f"deploying\n{verdict}\n")
+        logs = batch_log_dir(tmp_path)
+        logs.mkdir(parents=True)
+        (logs / "land1.log").write_text(f"deploying\n{verdict}\n")
     return d
 
 
