@@ -8,7 +8,9 @@ A holder that merged its PR keeps the turn in Merged while it merges its batch's
 Its hold ends at its own merge, and the time in Merged is kept apart from it, whatever the
 members' merge times.
 A landing's turn wait runs to its first poll after the holder ahead of it gives the turn back,
-whether it took the turn or the `next` grant under a pipelined policy.
+whether it took the turn or the `next` grant under a pipelined policy. Under the job cap, no
+landing takes the `next` grant while another workflow's run is young enough to count as a
+peak.
 The property tests run under the profile `tests/hypothesis_profiles.py` loads.
 
 Run: uv run pytest scripts/deploy_tools/tests/land/test_land_replay_properties.py
@@ -20,6 +22,7 @@ from itertools import pairwise
 from hypothesis import example, given
 from hypothesis import strategies as st
 
+from deploy_tools.land_lib.core import queue_machine
 from deploy_tools.land_lib.core.queue_state import Kind
 from deploy_tools.land_lib.options import MERGE_POLL_S
 from deploy_tools.land_lib.sim import records, simulator
@@ -182,3 +185,44 @@ def test_a_holders_time_merging_its_members_is_kept_apart_from_its_hold(batch):
         for a in la.asks
     ]
     assert sorted(got) == sorted((asked, at, None, True) for asked, at in members)
+
+
+_CAPPED = next(p for p in simulator.POLICIES if p.capped)
+# 10001 runs its draft from 5 and merges at 300; the draft 10002 asks behind it at 20.
+_PIPELINE = [
+    Landing(
+        "daniel-box",
+        "10001",
+        (Ask(0.0, 0.0, held=300.0, draft=True, merged=True, lead=5.0, testing=285.0),),
+    ),
+    Landing(
+        "daniel-box",
+        "10002",
+        (Ask(20.0, 0.0, held=300.0, draft=True, merged=True, testing=290.0),),
+    ),
+]
+_ACTIONS = st.lists(
+    st.builds(
+        lambda start, length, ci: simulator.ActionsRun(start, start + length, ci),
+        st.integers(0, 400).map(float),
+        st.integers(1, 600).map(float),
+        st.booleans(),
+    ),
+    max_size=4,
+)
+
+
+@given(_ACTIONS)
+@example([simulator.ActionsRun(200.0, 400.0, ci=False)])
+def test_no_next_grant_falls_in_another_runs_first_fanout(actions):
+    holder, draft = simulator.replay(_PIPELINE, _CAPPED, actions).takes
+    if draft.taken >= holder.released:
+        return
+    young = [
+        run
+        for run in actions
+        if run.started
+        <= draft.taken
+        < min(run.ended, run.started + queue_machine.RUN_FANOUT_S)
+    ]
+    assert not young, draft.taken

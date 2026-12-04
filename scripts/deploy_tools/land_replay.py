@@ -4,7 +4,10 @@
 Run: uv run python scripts/deploy_tools/land_replay.py [--since T] [--until T] [--ran P] [--json]
 
 It reads the window's transition records and Landings ledger lines from Loki, both hosts'
-in one query, and replays them under every policy in `land_lib/sim/simulator.py:POLICIES`.
+in one query, and the window's GitHub Actions runs, an hour at a time from `ACTIONS_LEAD_S`
+before it. It replays them under every policy in `land_lib/sim/simulator.py:POLICIES`. A
+policy that counts the jobs in flight counts every run but a batch's, which the replay starts
+itself; the `peak_jobs` column counts the landings' runs alone.
 The first line says whether the replay under `--ran`, the policy that served that window,
 reproduces the `turn_wait` the window's ledger lines recorded, within `figures.TOLERANCE`.
 A landing that hands off is paired with the ledger line of the fresh checkout's landing that
@@ -23,20 +26,23 @@ merged at 2026-11-29 00:32 UTC (`tickets-6`), and `pipelined-capped-6` since. A 
 across either time reproduces no policy.
 
 Exits 0 when the replay reproduces the ledger, 1 when it does not or the window holds no
-landing, and 75 when Loki cannot be read or returns as many lines as the query's limit.
+landing, and 75 when Loki or GitHub cannot be read or returns as many lines as its query's
+limit.
 """
 
 import dataclasses
 import json
+import subprocess
 import sys
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
 from deploy_tools.land_lib.sim import figures, records, simulator
-from diagnostics.probe_lib.core import fetch_parsed, loki_endpoint
+from diagnostics.probe_lib.core import Unreadable, fetch_parsed, loki_endpoint
 from diagnostics.probe_lib.obs_api import loki_query_url
 from lib.cli_help import ArgumentParser
 from lib.exit_codes import FAILED, OK, TEMP_FAIL
+from lib.gh import gh
 from lib.json_types import (
     JsonValue,
     as_list,
@@ -53,6 +59,15 @@ LOGQL = (
 # A day of both hosts' landings writes about 700 lines; Loki caps a query at 5000.
 LIMIT = 5000
 TAIL_S = 6 * 3600
+# GitHub lists at most 1000 runs for a query filtered by `created`, so the runs are read an
+# hour at a time.
+ACTIONS_LIMIT = 1000
+# A run created this long before --since may still be in flight inside the window.
+ACTIONS_LEAD_S = 3600
+# The branch a landing pushes its batch to (`batch.py`); the replay starts those runs itself.
+_BATCH_BRANCH = "queue/"
+_CI_WORKFLOW = "CI"
+_ACTIONS_JQ = ".workflow_runs[] | {name, head_branch, run_started_at, updated_at}"
 _POLICIES = {policy.name: policy for policy in simulator.POLICIES}
 
 
@@ -107,6 +122,65 @@ def read_lines(
     return lines
 
 
+def _actions(start: datetime, end: datetime) -> list[str]:
+    """The Actions runs created from `start` to a second before `end`, one JSON object a line.
+
+    Raises:
+        probe_lib.core.Unreadable: gh failed.
+    """
+    created = (
+        f"{start:%Y-%m-%dT%H:%M:%SZ}..{end - timedelta(seconds=1):%Y-%m-%dT%H:%M:%SZ}"
+    )
+    path = f"repos/{{owner}}/{{repo}}/actions/runs?created={created}&per_page=100"
+    try:
+        done = gh("api", "--paginate", path, "--jq", _ACTIONS_JQ)
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+        raise Unreadable(f"gh api {path} failed: {exc}") from exc
+    return done.stdout.splitlines()
+
+
+def actions_run(line: str) -> simulator.ActionsRun | None:
+    """The run one line of `_actions` names, or None for a run of a batch's branch."""
+    run = as_object(json.loads(line), "Actions run")
+    if text_or(run.get("head_branch")).startswith(_BATCH_BRANCH):
+        return None
+    return simulator.ActionsRun(
+        _when(text_or(run.get("run_started_at"))).timestamp(),
+        _when(text_or(run.get("updated_at"))).timestamp(),
+        run.get("name") == _CI_WORKFLOW,
+    )
+
+
+def read_actions(
+    since: datetime,
+    until: datetime,
+    query: Callable[[datetime, datetime], list[str]] = _actions,
+) -> list[simulator.ActionsRun]:
+    """The Actions runs created from `ACTIONS_LEAD_S` before `since` to `TAIL_S` past `until`.
+
+    Raises:
+        probe_lib.core.Unreadable: GitHub did not answer.
+        SystemExit: `TEMP_FAIL`, when an hour's query returned `ACTIONS_LIMIT` runs, which may
+            not be all.
+    """
+    start = since - timedelta(seconds=ACTIONS_LEAD_S)
+    end = until + timedelta(seconds=TAIL_S)
+    runs = []
+    while start < end:
+        stop = min(start + timedelta(hours=1), end)
+        lines = query(start, stop)
+        if len(lines) >= ACTIONS_LIMIT:
+            print(
+                f"land_replay: GitHub listed {len(lines)} Actions runs created from "
+                f"{start:%Y-%m-%d %H:%M} UTC, its limit; the hour's runs may not all be read",
+                file=sys.stderr,
+            )
+            raise SystemExit(TEMP_FAIL)
+        runs += [run for line in lines if (run := actions_run(line))]
+        start = stop
+    return runs
+
+
 def _row(f: figures.Figures) -> str:
     return (
         f"{f.policy:<18} {f.turn_wait_s:>9} {f.wait_p50_s:>5} {f.wait_p90_s:>5} "
@@ -116,7 +190,9 @@ def _row(f: figures.Figures) -> str:
 
 
 def main(
-    argv: list[str] | None = None, query: Callable[[int, int], list[str]] = _loki
+    argv: list[str] | None = None,
+    query: Callable[[int, int], list[str]] = _loki,
+    actions: Callable[[datetime, datetime], list[str]] = _actions,
 ) -> int:
     parser = ArgumentParser(description=(__doc__ or "").splitlines()[0])
     today = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
@@ -148,7 +224,8 @@ def main(
             f"no landing started from {args.since:%Y-%m-%d %H:%M} to {until:%Y-%m-%d %H:%M} UTC"
         )
         return FAILED
-    days = [simulator.replay(landings, p) for p in simulator.POLICIES]
+    runs = read_actions(args.since, until, actions)
+    days = [simulator.replay(landings, p, runs) for p in simulator.POLICIES]
     held = figures.check(landings, next(d for d in days if d.name == args.ran))
     rows = [figures.figures(d) for d in [simulator.recorded(landings), *days]]
     ok = held.reproduces
