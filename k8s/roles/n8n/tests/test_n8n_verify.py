@@ -181,7 +181,7 @@ def flipped_tag(stubs, tmp_path_factory) -> cluster.RenderedTag:
 
 @pytest.fixture(scope="module")
 def flipped(flipped_tag) -> list[dict]:
-    return _docs(flipped_tag.verify)
+    return _docs(flipped_tag.kinds[VERIFY])
 
 
 def _job(docs: list[dict]) -> dict:
@@ -196,7 +196,9 @@ def _env_of(job: dict) -> dict[str, str]:
 
 def test_the_tree_renders_n8n_verify(stubs, flipped_tag):
     """The flip moved the Job to `templates/verify/`, so the tree's own render emits it."""
-    assert cluster.render_tag(TAG, stubs).kinds[VERIFY] == flipped_tag.verify != {}
+    assert (
+        cluster.render_tag(TAG, stubs).kinds[VERIFY] == flipped_tag.kinds[VERIFY] != {}
+    )
 
 
 def test_the_flipped_job_passes_every_job_census_row(flipped):

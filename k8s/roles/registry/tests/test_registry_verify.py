@@ -185,7 +185,7 @@ def flipped_tag(stubs, tmp_path_factory) -> cluster.RenderedTag:
 
 @pytest.fixture(scope="module")
 def flipped(flipped_tag) -> list[dict]:
-    return _docs(flipped_tag.verify)
+    return _docs(flipped_tag.kinds[VERIFY])
 
 
 def _job(docs: list[dict], check: str) -> dict:

@@ -25,7 +25,7 @@ from renderer.renderer_lib.bundle import bundle_files
 from renderer.renderer_lib.context import load_stubs
 from renderer.renderer_lib.restart import pod_references
 from renderer.tests._job_census import problems
-from lib.tag_kinds import VERIFY
+from lib.tag_kinds import DEFERRED, VERIFY
 
 TAG = "pihole"
 PASSWORD = "hunter2"
@@ -336,14 +336,14 @@ def _job(docs: list[dict]) -> dict:
 
 
 def test_the_flipped_job_passes_every_job_census_row(flipped_tag):
-    docs = _docs(flipped_tag.verify)
+    docs = _docs(flipped_tag.kinds[VERIFY])
     assert sorted(doc["kind"] for doc in docs) == ["ConfigMap", "Job", "ServiceAccount"]
     assert problems({f"{TAG}-verify": docs}) == []
 
 
 def test_the_job_applies_the_declaration_the_role_defaults_hold(flipped_tag):
     (configmap,) = [
-        doc for doc in _docs(flipped_tag.verify) if doc["kind"] == "ConfigMap"
+        doc for doc in _docs(flipped_tag.kinds[VERIFY]) if doc["kind"] == "ConfigMap"
     ]
     defaults = yaml_fast.safe_load(
         (K8S_ROLES / TAG / "defaults" / "main.yml").read_text()
@@ -388,7 +388,7 @@ def test_every_input_either_pod_names_is_one_the_roll_digest_reads(flipped_tag):
     }
     deployments = [
         doc
-        for files in (flipped_tag.files, flipped_tag.deferred)
+        for files in (flipped_tag.files, flipped_tag.kinds[DEFERRED])
         for doc in _docs(files)
         if doc["kind"] == "Deployment"
     ]
@@ -417,7 +417,7 @@ def test_the_pihole_fence_admits_the_gravity_job_on_the_web_port(flipped_tag, st
         for peer in rule.get("from") or []
         for port in rule["ports"]
     }
-    job = _job(_docs(flipped_tag.verify))
+    job = _job(_docs(flipped_tag.kinds[VERIFY]))
     app = job["spec"]["template"]["metadata"]["labels"]["app"]
     assert (app, 80) in admitted
     targets = next(

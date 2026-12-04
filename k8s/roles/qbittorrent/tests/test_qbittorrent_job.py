@@ -255,7 +255,7 @@ def _docs(texts: dict[str, str]) -> list[dict]:
 
 @pytest.fixture(scope="module")
 def flipped(flipped_tag) -> list[dict]:
-    return _docs(flipped_tag.verify)
+    return _docs(flipped_tag.kinds[VERIFY])
 
 
 def _jobs(docs: list[dict]) -> dict[str, dict]:
@@ -268,7 +268,9 @@ def _jobs(docs: list[dict]) -> dict[str, dict]:
 
 def test_the_tree_renders_qbittorrent_verify(stubs, flipped_tag):
     """The flip moved both Jobs to `templates/verify/`, so the tree's own render emits them."""
-    assert cluster.render_tag(TAG, stubs).kinds[VERIFY] == flipped_tag.verify != {}
+    assert (
+        cluster.render_tag(TAG, stubs).kinds[VERIFY] == flipped_tag.kinds[VERIFY] != {}
+    )
 
 
 def test_the_flipped_jobs_pass_every_job_census_row(flipped):
