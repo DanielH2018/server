@@ -228,7 +228,7 @@ def test_more_dead_than_the_cap_drains_longest_idle_first_instead_of_holding(ser
     _cycles(actuator, state, autofix.GRACE_CYCLES)
     assert apps.removed() == list(range(cap + 2, 2, -1))
     _cycles(actuator, state, 1)
-    assert apps.removed()[cap:] == [2, 1]
+    assert apps.removed() == list(range(cap + 2, 0, -1))
 
 
 def test_the_cycle_runs_the_lidarr_actuator_beside_sonarr_and_radarr(serve):
@@ -242,11 +242,3 @@ def test_the_cycle_runs_the_lidarr_actuator_beside_sonarr_and_radarr(serve):
         "lidarr 1 dead, 0 untracked, 1 checked, removed 1",
     )
     assert apps.removed() == [1]
-
-
-def test_a_second_cycle_removes_nothing_more(serve):
-    apps = _Apps([_torrent(1), _torrent(2)])
-    actuator = serve(apps)
-    state = autofix.CycleState()
-    _cycles(actuator, state, autofix.GRACE_CYCLES + 1)
-    assert apps.removed() == [1, 2]
