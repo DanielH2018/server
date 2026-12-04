@@ -10,8 +10,8 @@ paths:
 
 Agents run these tools, and every line a tool prints lands in an agent's context window and
 in the operator's terminal. A line that repeats what the reader already has, or lists items
-nobody acts on, costs context on every run. The 2026-11-09 audit measured where that cost
-came from (#7892 to #7899). A tool you add or change follows the five rules below.
+nobody acts on, costs context on every run. A tool you add or change follows the five rules
+below.
 
 1. **Lead with one count line.** For example, `place status` prints `2 done, 1 running`, and
    `probe.py targets` prints `91/91 targets up`. `scripts/lib/progress.py:count_line` builds

@@ -242,7 +242,12 @@ def _run(args: argparse.Namespace, tools: FindingsTools) -> int:
         held=_owner_is_held(tools),
         **io,
     )
-    claimed = [i.number for i in load_issues("open", tools) if i.holder == branch]
+    open_now = milestone.open_numbers(repo, gh_json=tools.gh_json)
+    claimed = [
+        i.number
+        for i in load_issues("open", tools)
+        if i.holder == branch and not milestone.keeps_its_issues(i.milestone, open_now)
+    ]
     prs = as_object_list(
         tools.gh_json(
             "pr", "list", "--head", branch, "--state", "open", "--json", "number"

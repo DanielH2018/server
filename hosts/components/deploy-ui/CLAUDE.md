@@ -117,7 +117,7 @@ modules.
 The read carries each state's `since`, and the daemon counts the time in a state from its own
 clock, so a cached read does not stop the page's counters
 (`hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_a_cached_read_still_counts_each_landings_time_in_state_is_clean`).
-`/api/inflight` carries the read as `landings`, `turn`, `ended` and `stages`. The page renders
+`/api/inflight` carries the read as `landings`, `turn`, `ended_prs` and `stages`. The page renders
 the table from the in-flight poll, so it adds no request. Its GitHub calls are the cached PR
 title and the master CI read below.
 
@@ -195,10 +195,10 @@ title and the master CI read below.
   (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_the_pipeline_shows_each_landing_in_its_stage_with_the_pair_overlapping_is_clean`).
   A lane names the states that hold no landing on one line, `empty: …`, so it is as tall
   as its cards.
-  `/api/inflight` carries each landing that ended within `ENDED_SHOWN_S` as `ended`, toned by
-  `scripts/deploy_tools/land_lib/outcome.py:HINTS`
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_a_landing_that_ended_in_the_last_hour_shows_toned_by_its_verdict_is_clean`).
-  The page reads those rows only to keep an ended landing's fold key while its PR is in them.
+  `/api/inflight` carries the PR of each landing that ended within `ENDED_SHOWN_S` as
+  `ended_prs`
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_the_inflight_read_names_the_pr_of_each_landing_that_ended_in_the_last_hour_is_clean`).
+  The page reads it only to keep an ended landing's fold key while its PR is in it.
 - **The CI jobs queued or running** show as a gauge of `queue_machine.JOB_CAP`, labelled so
   because a count past the cap is jobs waiting in GitHub's queue, and the daemon makes
   no GitHub call for them. A landing that asks for the `next` grant counts the jobs
@@ -301,9 +301,12 @@ no stage names draws no track
 (`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_a_queue_row_shows_how_far_through_the_stages_its_landing_is_is_clean`).
 A viewer can minimize each section, each queue row, each pipeline card, each *Changes* row,
 the gauges and the pipeline's lanes. A landing starts minimized: its queue row shows its PR and
-its state, and its pipeline card shows its PR, until the viewer expands it. A click on a
-section's heading folds the section to its heading, and the *Needs attention* block to its
-count. A queue row's last button folds the row to its PR and state, and
+its state, and its pipeline card shows its PR, until the viewer expands it. A section's
+heading holds a `button`, so a click, Enter or Space folds the section to its heading, and the
+*Needs attention* block to its count. The button's `aria-expanded` says whether the section is
+open
+(`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_a_section_heading_folds_from_a_button_that_reports_its_state_is_clean`).
+A queue row's last button folds the row to its PR and state, and
 `minimize all` in the table's header folds every row. The page keeps what is minimized in
 `localStorage` under `deploy-ui:folded`, per viewer, and forgets a row once its landing leaves
 the queue, and a *Changes* row once its change leaves the table. A queue row and its pipeline
@@ -420,6 +423,16 @@ cause, verdict or `next` token. `prod`'s side comes from one typed reading,
 exporter gives the age of the oldest green master commit `prod` lacks, as
 `homelab_deploy_unpromoted_age_seconds`, which the gate read takes from Prometheus beside the
 hold. Every commit that went green before that one is in `prod`.
+The age runs to the exporter's cycle, not to the scrape or the daemon's read, because every
+scrape until the next cycle re-reads the same body. So the gate read also takes
+`homelab_deploy_read_timestamp_seconds`, the cycle's own time, and `prod` holds what went green
+before that time less the age
+(`hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_gates.py:Hold`). A commit that
+went green after the cycle is never held, so a row it would settle keeps its flag until the
+next cycle reads it
+(`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_commit_that_went_green_after_the_exporters_last_cycle_is_not_held_by_prod_is_flagged`).
+An exporter that serves the age without its time reads as no reading, which keeps every flag
+(`hosts/components/deploy-ui/tests/test_deploy_ui_gates.py::test_an_unpromoted_age_without_its_read_time_reads_as_no_reading_is_flagged`).
 
 - **Its one open action was the promotion of its green merge commit, and `prod` holds every
   master commit that was green when the landing ended.** The record's `cause` is in the
@@ -494,7 +507,10 @@ selection:
 - A row whose landing ended and needs nothing more carries `finished`, and the table leaves
   it out until the count line's `show` control or a toggle on its own stage asks for it
   (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_finished_change_shows_only_when_asked_for_is_flagged`).
-  The count line says how many finished rows are hidden.
+  The count line names the finished rows that the other filters would show, and its control
+  shows or hides them. While a toggle on their own stage shows them, the control changes
+  nothing, so the line names no hidden row and carries no control
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_the_count_line_names_no_hidden_finished_row_while_a_filter_shows_them_is_flagged`).
 - The text box matches the PR number, the title and the batch id, ignoring case
   (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_text_filter_matches_pr_number_title_and_batch_id_is_clean`).
 - A click on the *change*, *stage* or *in state* header sorts by it, and a second click

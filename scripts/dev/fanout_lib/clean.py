@@ -18,6 +18,7 @@ from functools import partial
 
 from dev.fanout_lib import manifest as manifest_mod
 from dev.fanout_lib import status as status_mod
+from dev.fanout_lib.batch_state import BatchState
 from dev.fanout_lib.gone_trees import retire_gone_trees
 from dev.fanout_lib.launch import archive_command
 from dev.fanout_lib.manifest import SWEEP_KEPT_LIMIT, Batch, Manifest
@@ -172,7 +173,7 @@ def is_parked(worktree: str) -> bool:
         report = (_Path(worktree) / ".fanout" / "report.json").read_text()
     except OSError:
         return False
-    return status_mod.final_state(report) == status_mod.PARKED
+    return status_mod.final_state(report) == BatchState.PARKED
 
 
 def clean_one(

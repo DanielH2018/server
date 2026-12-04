@@ -37,12 +37,21 @@ import json
 import sys
 from collections.abc import Callable
 
-from diagnostics.probe_lib.flux import FluxUnreadable, read_flux, wait_state
+from diagnostics.probe_lib.flux import (
+    FluxUnreadable,
+    WaitState,
+    read_flux,
+    wait_state,
+)
 from lib.cli_help import ArgumentParser, refuse_help_under_describe
 from lib.json_types import JsonObject
 from lib.kubectl import DEFAULT_CLUSTER, WrongCluster, kubectl_json
 
-TERMINAL = {"ready": 0, "failed": 1, "suspended": 3}
+TERMINAL: dict[WaitState, int] = {
+    WaitState.READY: 0,
+    WaitState.FAILED: 1,
+    WaitState.SUSPENDED: 3,
+}
 # kustomize-controller's own interval is a minute, so a closer look finds nothing new.
 INTERVAL_S = 15
 
@@ -76,7 +85,7 @@ def main(
     except (FluxUnreadable, WrongCluster) as exc:
         print(f"flux_wait: {exc}", file=sys.stderr)
         return 1
-    print(json.dumps(wait_state(items, ns.name, ns.revision)))
+    print(wait_state(items, ns.name, ns.revision).to_json())
     return 0
 
 

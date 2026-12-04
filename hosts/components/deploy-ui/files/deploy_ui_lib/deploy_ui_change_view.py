@@ -99,7 +99,7 @@ class ChangeView:
             prs, prs_unavailable = None, str(exc)
         found = self._status()
         board = self._board()
-        prod = self._gates().prod(now)
+        prod = self._gates().prod()
 
         def rows_now() -> list:
             return change_rows(
