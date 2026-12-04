@@ -47,7 +47,12 @@ _PATTERNS = (
         ),
     ),
     ("marker", re.compile(rf"^(?P<path>{_FILE}):DECIDED: (?P<sel>\S.*)$")),
-    ("symbol", re.compile(rf"^(?P<path>{_FILE}\.py):(?P<sel>[A-Za-z_]\w*)$")),
+    (
+        "symbol",
+        re.compile(
+            rf"^(?P<path>{_FILE}\.py):(?P<sel>[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?)$"
+        ),
+    ),
     ("yaml", re.compile(rf"^(?P<path>{_FILE}\.ya?ml):(?P<sel>[\w-]+(?:\.[\w-]+)*)$")),
     ("path", re.compile(rf"^(?P<path>{_FILE}/?)$")),
 )
