@@ -68,7 +68,7 @@ SLOTS = 6
 # budgets.
 DRAIN_S = 2400
 # How many PRs one batch holds, the holder's own included; the batch's gate reads no more.
-# DECIDED: 6. The operator raised it from 4 on 2026-11-27 (docs/deploy/landing/landing-speed.md): every batch
+# DECIDED: 6. The operator raised it from 4 on 2026-11-27 (docs/archive/landing-speed.md): every batch
 # in that day's burst was full while 10 or more PRs stood in line. A larger batch is red more
 # often, and a red batch splits; lower it from the red-batch rate.
 MAX_STACKED = 6
@@ -77,7 +77,7 @@ MAX_STACKED = 6
 # fits under the cap beside the jobs in flight.
 JOB_CAP = 20
 # The most jobs one CI run keeps queued or running at once. The full runs measured peaked at
-# 9 to 15 (docs/deploy/landing/landing-speed.md, *A run's jobs in flight*).
+# 9 to 15 (docs/archive/landing-speed.md, *A run's jobs in flight*).
 RUN_PEAK_JOBS = 15
 # The seconds after its start in which a CI run may still create jobs. The legs that wait on
 # a build started 100 to 130 s into the runs measured.
