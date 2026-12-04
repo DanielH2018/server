@@ -108,6 +108,10 @@ weekly_reboot_timezone: UTC
 weekly_reboot_mute_lead_minutes: 5
 # Measured node recovery ~16 min plus room; alertmanager-secret.yaml.j2 computes the window.
 weekly_reboot_mute_recovery_minutes: 40
+# daniel-pi installs kernel packages this many minutes before the weekly reboot's cron fires, and
+# Alertmanager mutes the Pi's alerts from then until the reboot's own mute. An install loads the SD
+# card for up to 35 minutes, so the lead must exceed that by the margin before the reboot.
+pi_kernel_upgrade_lead_minutes: 90
 
 # --- The CI gate every deploy path grades by ---
 #
