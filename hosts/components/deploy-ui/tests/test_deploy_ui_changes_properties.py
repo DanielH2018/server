@@ -70,7 +70,7 @@ def _place(
         tuple(GreenRun(NOW - pushed, NOW - green) for pushed, green in runs),
         None if soaked is None else NOW - soaked,
     )
-    return changes._ended_place(record, status, changes.MERGED, prod)
+    return changes._ended_place(record, status, changes.MERGED, prod, {})
 
 
 @given(
@@ -143,7 +143,7 @@ def test_a_commit_that_went_green_after_the_exporters_read_never_clears_a_ci_red
         next_action(Verdict.CI_RED, "", 1) or "",
         NOW - merged_ago,
     )
-    place = changes._ended_place(record, status, changes.MERGED, prod)
+    place = changes._ended_place(record, status, changes.MERGED, prod, {})
     held = [g > read_ago + lag for p, g in runs if p < merged_ago]
     assert place.needs_action is not any(held)
 
@@ -188,6 +188,6 @@ def test_a_failed_soak_clears_only_once_last_good_passes_its_merge_with_no_hold(
         next_action(Verdict.DEPLOY_FAILED, Cause.SOAK_FAILED, 1) or "",
         NOW - merged_ago,
     )
-    place = changes._ended_place(record, status, changes.MERGED, prod)
+    place = changes._ended_place(record, status, changes.MERGED, prod, {})
     soaked_past = last_good_ago is not None and last_good_ago < merged_ago
     assert place.needs_action is not (soaked_past and not held)
