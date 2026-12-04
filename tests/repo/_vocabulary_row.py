@@ -141,8 +141,5 @@ VOCABULARY_COPIES_IMPORT_THEIR_OWNER = Census(
         "scripts/dev/fanout_lib/transport.py": (
             "HOSTS is the hosts a batch can run on, a different fact that equals the node pair"
         ),
-        "scripts/dev/fanout_lib/review/review_land.py": (
-            "RESUME_VERDICTS moves to Verdict members with the next change to review/"
-        ),
     },
 )
