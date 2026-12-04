@@ -56,13 +56,15 @@ zot_k8s_keep_untagged: 10
 zot_k8s_retention_delay: 24h
 zot_k8s_gc_interval: 1h
 
-# The keep-set tagger CronJob (files/zot_tagger.py).
-zot_k8s_tagger_schedule: "*/5 * * * *"
+# The keep-set tagger CronJob (files/zot_tagger.py). It reads the cluster, so it must not fire
+# inside daniel-box's k3s restart window (`k3s_restart_window`); `*/5` would fire inside it.
+# hosts/lib/tests/k3s/test_k3s_restart_window.py fails a schedule that does.
+zot_k8s_tagger_schedule: "*/10 * * * *"
 # The platform both nodes run; the tagger tags only this child of an index.
 zot_k8s_tagger_platform: linux/amd64
 # Digests zot lacks that one run syncs per upstream. Docker Hub allows 100 anonymous manifest
-# GETs an hour per address, and each sync spends two: 2 every 5 minutes spends about 48.
-zot_k8s_tagger_new_per_run: 2
+# GETs an hour per address, and each sync spends two: 3 every 10 minutes spends about 36.
+zot_k8s_tagger_new_per_run: 3
 # A first fill syncs up to the cap per upstream, each image bounded by zot's 30m sync timeout.
 zot_k8s_tagger_deadline_seconds: 7200
 zot_k8s_tagger_job_ttl_seconds: 3600
