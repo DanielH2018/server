@@ -349,7 +349,8 @@ The operator ruled on two questions on 2026-12-03.
 - **`user.slice` gets no systemd-oomd kill**
   ([#10000](https://github.com/DanielH2018/server/issues/10000)). The ruling named one
   condition for revisiting it: k3s exiting on a lost lease with the swap cap in force. That
-  happened five times on 2026-12-03, as *The repeat on 2026-12-03* below records.
+  happened five times on 2026-12-03, as *The repeat on 2026-12-03, with the swap cap in force*
+  below records.
 
 The data behind them, read on 2026-12-03:
 
@@ -409,8 +410,8 @@ The figures come from Prometheus. Pressure and faults are two-minute rates:
 - **The swap cap held.** `system.slice` held at most 0.32 GiB of swap in the 30 minutes to
   23:36, against the 1.8 GiB k3s alone held on 2026-11-26. Its anon stayed in RAM, except
   where an exit freed it, as at 23:26.
-- **The stall moved to file pages.** k3s's binary and etcd's memory-mapped database are file
-  pages in `system.slice`, and they fell to an eighth of their size. etcd applies took up to
+- **The stall moved to file pages.** `system.slice`'s file pages fell to an eighth of their
+  size. k3s's binary and etcd's memory-mapped database are among them. etcd applies took up to
   6 s.
 - **The fleet's `MemoryHigh` never acted.** The fleet held its full 2 GiB swap share and up to
   14.9 GiB of anon, and its `memory.current` stayed below 20 GiB. Anon and kernel memory across
