@@ -7,7 +7,8 @@ repo-root `CLAUDE.md` for shared conventions.
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=zot` gates the rollout
-- **Images:** `ghcr.io/project-zot/zot` (`zot_k8s_image`), `python` (`zot_k8s_tagger_image`)
+- **Images:** `ghcr.io/project-zot/zot` (`zot_k8s_image`), `httpd` (`zot_k8s_htpasswd_image`),
+  `python` (`zot_k8s_tagger_image`)
 - **Route:** none (no `templates/ingressroute.yaml.j2`)
 - **Claim:** `zot-data` (no backup (StorageClass longhorn-nobackup))
 <!-- /generated_from -->
@@ -43,6 +44,13 @@ repo-root `CLAUDE.md` for shared conventions.
   daniel-box come over the loopback hostPort as its cni0 gateway. Pulls on daniel-server come
   over the ClusterIP as its flannel.1 address. The pod is in
   `k8s/roles/netpol-baseline/defaults/main.yml:netpol_baseline_exempt_workloads`.
+- **Anyone the NetworkPolicy admits may read; only `zot_k8s_writer_user` may write.** Its
+  password is the SOPS key `zot_writer_password`, in the `zot-writer` Secret. The
+  `zot-htpasswd` init container hashes it into zot's htpasswd file at pod start, so a
+  rotation changes one value and rolls the pod. The tagger and a break-glass push use it.
+  An anonymous read still syncs on demand.
+  `k8s/roles/zot/tests/test_zot_config.py::test_anyone_may_read_and_only_the_writer_may_write`
+  holds the rule.
 
 ## What the tagger writes (the autonomous-role contract)
 

@@ -29,7 +29,17 @@
       }],
     },
   },
-  'http': {'address': '0.0.0.0', 'port': k8s_zot_port | string, 'writeTimeout': '30m', 'compat': ['docker2s2']},
+  'http': {
+    'address': '0.0.0.0',
+    'port': k8s_zot_port | string,
+    'writeTimeout': '30m',
+    'compat': ['docker2s2'],
+    'auth': {'htpasswd': {'path': '/etc/zot-auth/htpasswd'}},
+    'accessControl': {'repositories': {'**': {
+      'anonymousPolicy': ['read'],
+      'policies': [{'users': [zot_k8s_writer_user], 'actions': ['read', 'create', 'update', 'delete']}],
+    }}},
+  },
   'log': {'level': 'info'},
   'extensions': {'sync': {'enable': true, 'registries': sync}},
 } %}
@@ -65,6 +75,29 @@ spec:
       nodeSelector:
         kubernetes.io/hostname: {{ k8s_registry_node }}
 {{ pod_shell(services | tier_priority_class('zot'), run_as_user=zot_k8s_uid, run_as_group=zot_k8s_uid, fs_group=zot_k8s_uid) }}
+      initContainers:
+        # Hashes the writer's password into zot's htpasswd file, so the password is the one
+        # stored value and a rotation cannot leave a stale hash beside it.
+        - name: zot-htpasswd
+          image: {{ zot_k8s_htpasswd_image }}
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - printf %s "$ZOT_WRITER_PASSWORD" | htpasswd -niB "$ZOT_WRITER_USER" > /etc/zot-auth/htpasswd
+          env:
+            - name: ZOT_WRITER_USER
+              value: "{{ zot_k8s_writer_user }}"
+            - name: ZOT_WRITER_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: zot-writer
+                  key: password
+{{ hardened_security_context(non_root=true) }}
+          volumeMounts:
+            - name: zot-auth
+              mountPath: /etc/zot-auth
+{{ container_resources(cpu_limit='200m', mem_limit='32Mi', cpu_request='10m', mem_request='8Mi') }}
       containers:
         - name: zot
           image: {{ zot_k8s_image }}
@@ -72,7 +105,7 @@ spec:
           ports:
             - name: zot
               containerPort: {{ k8s_zot_port }}
-              # Loopback only: an unauthenticated registry must not face the LAN.
+              # Loopback only: anyone may pull, so the registry must not face the LAN.
               hostIP: {{ k8s_registry_host_ip }}
               hostPort: {{ k8s_zot_port }}
 {{ hardened_security_context(non_root=true) }}
@@ -82,6 +115,9 @@ spec:
               readOnly: true
             - name: zot-data
               mountPath: /var/lib/zot
+            - name: zot-auth
+              mountPath: /etc/zot-auth
+              readOnly: true
             - name: zot-tmp
               mountPath: /tmp
           readinessProbe:
@@ -104,6 +140,10 @@ spec:
         - name: zot-data
           persistentVolumeClaim:
             claimName: {{ zot_k8s_claim }}
+        - name: zot-auth
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
         - name: zot-tmp
           emptyDir:
             sizeLimit: 2Gi
