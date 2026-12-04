@@ -70,6 +70,13 @@ spec:
                   value: "{{ zot_k8s_tagger_platform }}"
                 - name: ZOT_NEW_PER_RUN
                   value: "{{ zot_k8s_tagger_new_per_run }}"
+                - name: ZOT_USER
+                  value: "{{ zot_k8s_writer_user }}"
+                - name: ZOT_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: zot-writer
+                      key: password
                 # The API server's CA, which the automounted token volume carries.
                 - name: SSL_CERT_FILE
                   value: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt

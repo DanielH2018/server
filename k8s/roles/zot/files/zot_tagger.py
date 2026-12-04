@@ -33,7 +33,8 @@ Usage:
 
     python3 /jobs/zot_tagger.py
 
-`ZOT_URL` is zot's base URL. `ZOT_UPSTREAMS` is a JSON object from each upstream's registry
+`ZOT_URL` is zot's base URL, and `ZOT_USER` and `ZOT_PASSWORD` the credential zot requires
+for a tag's PUT or DELETE. `ZOT_UPSTREAMS` is a JSON object from each upstream's registry
 host to its zot prefix. `ZOT_PLATFORM` is the `os/architecture` of the nodes.
 `ZOT_NEW_PER_RUN` is step 2's cap. Exit 0 means every ref is tagged or waits for a later run,
 and every stale tag is gone. Exit 1 means a read, a tag or a delete failed; one
@@ -42,6 +43,7 @@ text and exit 0.
 """
 
 import argparse
+import base64
 import json
 import os
 import re
@@ -401,6 +403,12 @@ def tag_cluster(
     return run
 
 
+def basic_auth(env: Mapping[str, str]) -> dict[str, str]:
+    """The `Authorization` header for `ZOT_USER` and `ZOT_PASSWORD`."""
+    pair = f"{env['ZOT_USER']}:{env['ZOT_PASSWORD']}".encode()
+    return {"Authorization": "Basic " + base64.b64encode(pair).decode()}
+
+
 def main(
     argv: list[str],
     env: Mapping[str, str],
@@ -421,7 +429,7 @@ def main(
             API_TIMEOUT,
         )
     if zot is None:
-        zot = Zot(Http(env["ZOT_URL"], {}, ZOT_TIMEOUT))
+        zot = Zot(Http(env["ZOT_URL"], basic_auth(env), ZOT_TIMEOUT))
     try:
         run = tag_cluster(
             kube,

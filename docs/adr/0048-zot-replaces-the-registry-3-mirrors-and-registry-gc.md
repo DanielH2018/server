@@ -87,10 +87,14 @@ syncs it first. The migration runs as four slices, one landing each:
   believes the token expired, so it answers 503 for a token ghcr.io revoked early, where
   `ghcr-resume` refetched on any 401. containerd falls back to ghcr.io past a mirror error, so
   with the WAN up the pull still succeeds.
-- **zot accepts pushes and deletes from every caller its NetworkPolicy admits.** Both mirrors
-  refused them. After the cutover that covers host processes and hostNetwork pods on either
-  node. zot's `accessControl` with an anonymous read policy would close it. That is decided in
-  slice 3, before any node depends on zot.
+- **Only one credential may write to zot.** Both mirrors refused every push and delete, and
+  after the cutover zot's NetworkPolicy admits every host process and hostNetwork pod on
+  either node. The operator ruled on 2026-12-04 that zot requires a credential to write.
+  zot's `accessControl` lets anyone read, and gives create, update and delete to one htpasswd
+  user, whose password is the SOPS key `zot_writer_password`. The `zot-tagger` CronJob and a
+  break-glass push use it. An init container hashes the password into the htpasswd file at
+  pod start, so a rotation changes one value. zot v2.1.23 serves basic auth over plain HTTP,
+  and an anonymous read still syncs on demand.
 - **Reversing this before slice 4 lands means pointing `registries.yaml` back at the mirrors.**
   After slice 4 it means restoring the deleted roles and component from history.
 
