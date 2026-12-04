@@ -10,6 +10,7 @@ import pytest
 from _gates_fakes import fake_tools, failing_read
 from deploy_tools.runbook_gates_lib import longhorn_upgrade as gates
 from lib import yaml_fast
+from lib.k8s_objects import BackupTarget, LonghornVolume
 
 from lib.repo_paths import REPO as _REPO
 from lib.proc_testing import run
@@ -67,6 +68,23 @@ def _stamps(data: dict) -> dict:
 FRESH = {"last-success": f"{int(NOW - DAY)}"}
 
 
+def _targets(doc: dict) -> list[BackupTarget]:
+    return [BackupTarget.from_item(item) for item in doc["items"]]
+
+
+def _volumes(doc: dict) -> list[LonghornVolume]:
+    return [LonghornVolume.from_item(item) for item in doc["items"]]
+
+
+def _engines(doc: dict) -> list[gates.EngineImage]:
+    return [gates.EngineImage.from_item(item) for item in doc["items"]]
+
+
+def _stale(configmap: dict | None) -> list[str]:
+    stamps = gates.drill_stamps.from_configmap(configmap, "homelab")
+    return gates.stale_restore_drill(stamps, 3 * DAY, NOW)
+
+
 def _run(
     targets=ARMED,
     volumes=SETTLED_VOLUMES,
@@ -92,7 +110,7 @@ def _run(
 
 
 def test_an_armed_available_target_is_clean():
-    assert gates.unreachable_targets(ARMED, gates.REQUIRED_TARGETS) == []
+    assert gates.unreachable_targets(_targets(ARMED), gates.REQUIRED_TARGETS) == []
 
 
 def test_a_disarmed_default_or_an_unavailable_armed_target_is_flagged():
@@ -102,7 +120,7 @@ def test_a_disarmed_default_or_an_unavailable_armed_target_is_flagged():
             _target("r2", "s3://bucket@auto/longhorn", False),
         ]
     }
-    assert gates.unreachable_targets(doc, gates.REQUIRED_TARGETS) == [
+    assert gates.unreachable_targets(_targets(doc), gates.REQUIRED_TARGETS) == [
         "default (disarmed: backupTargetURL is empty)",
         "r2 (armed, available=False)",
     ]
@@ -110,7 +128,7 @@ def test_a_disarmed_default_or_an_unavailable_armed_target_is_flagged():
 
 def test_a_whitespace_url_reads_as_disarmed():
     doc = {"items": [_target("default", "  ", True)]}
-    assert gates.unreachable_targets(doc, ["default"]) == [
+    assert gates.unreachable_targets(_targets(doc), ["default"]) == [
         "default (disarmed: backupTargetURL is empty)"
     ]
 
@@ -122,33 +140,31 @@ def test_a_disarmed_target_the_runbook_does_not_need_is_clean():
             _target("r2", "", False),
         ]
     }
-    assert gates.unreachable_targets(doc, gates.REQUIRED_TARGETS) == []
+    assert gates.unreachable_targets(_targets(doc), gates.REQUIRED_TARGETS) == []
 
 
 # ── gate 2: the restore drill ───────────────────────────────────────────────────────────────
 
 
 def test_a_fresh_drill_stamp_is_clean():
-    assert gates.stale_restore_drill(3 * DAY, NOW, _stamps(FRESH), "homelab") == []
+    assert _stale(_stamps(FRESH)) == []
 
 
 def test_a_stale_drill_stamp_is_flagged():
     doc = _stamps({"last-success": f"{int(NOW - 4 * DAY)}"})
-    found = gates.stale_restore_drill(3 * DAY, NOW, doc, "homelab")
+    found = _stale(doc)
     assert found == ["last restore drill passed 4.0 days ago (window 3 days)"]
 
 
 def test_an_absent_or_stampless_configmap_is_a_drill_that_never_passed():
     """No host directory stands in for the ConfigMap any more; neither reads as a pass."""
     for doc in (None, _stamps({"candidates": "pvc-a\n"})):
-        found = gates.stale_restore_drill(3 * DAY, NOW, doc, "homelab")
+        found = _stale(doc)
         assert len(found) == 1 and "has ever passed" in found[0], found
 
 
 def test_an_unparseable_stamp_is_flagged():
-    found = gates.stale_restore_drill(
-        3 * DAY, NOW, _stamps({"last-success": "garbage"}), "homelab"
-    )
+    found = _stale(_stamps({"last-success": "garbage"}))
     assert len(found) == 1 and "cannot read an epoch" in found[0], found
 
 
@@ -162,7 +178,7 @@ def test_the_window_is_the_k3s_roles_own_number():
 
 
 def test_settled_healthy_volumes_are_clean():
-    assert gates.unaccounted_volumes(SETTLED_VOLUMES) == []
+    assert gates.unaccounted_volumes(_volumes(SETTLED_VOLUMES)) == []
 
 
 def test_a_mid_flight_or_degraded_volume_is_flagged():
@@ -172,7 +188,7 @@ def test_a_mid_flight_or_degraded_volume_is_flagged():
             _volume("pvc-y", robustness="degraded"),
         ]
     }
-    assert gates.unaccounted_volumes(doc) == [
+    assert gates.unaccounted_volumes(_volumes(doc)) == [
         "pvc-x (state=attaching)",
         "pvc-y (degraded)",
     ]
@@ -182,7 +198,7 @@ def test_a_mid_flight_or_degraded_volume_is_flagged():
 
 
 def test_one_deployed_engine_image_is_clean():
-    assert gates.lagging_engine_images(ONE_ENGINE) == []
+    assert gates.lagging_engine_images(_engines(ONE_ENGINE)) == []
 
 
 def test_a_second_referenced_image_or_an_undeployed_one_is_flagged():
@@ -192,17 +208,11 @@ def test_a_second_referenced_image_or_an_undeployed_one_is_flagged():
             _engine("longhornio/longhorn-engine:v1.12.1", state="deploying", refs=170),
         ]
     }
-    assert gates.lagging_engine_images(doc) == [
+    assert gates.lagging_engine_images(_engines(doc)) == [
         "longhornio/longhorn-engine:v1.12.1 (state=deploying)",
         "longhornio/longhorn-engine:v1.11.3 (3 references)",
         "longhornio/longhorn-engine:v1.12.1 (170 references)",
     ]
-
-
-def test_a_failed_read_never_passes_a_gate():
-    assert gates.unreachable_targets(None, gates.REQUIRED_TARGETS)
-    assert gates.unaccounted_volumes(None)
-    assert gates.lagging_engine_images(None)
 
 
 # ── the runner: order, stop, exit code ──────────────────────────────────────────────────────

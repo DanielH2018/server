@@ -15,6 +15,8 @@ import pytest
 from _gates_fakes import fake_tools
 from deploy_tools.runbook_gates_lib import k3s_upgrade as gates
 from lib import kubectl
+from lib.k8s_objects import K8sObject, LonghornVolume
+from lib.longhorn_lib import longhorn_backups
 from deploy_tools.land_lib.pin_reads import Unreadable as HoldUnreadable
 from lib.proc_testing import run
 
@@ -50,6 +52,18 @@ SETTLED_BACKUPS = {
 BOTH_READY = {"items": [_node("daniel-box"), _node("daniel-server")]}
 
 
+def _volumes(doc: dict) -> list[LonghornVolume]:
+    return [LonghornVolume.from_item(item) for item in doc["items"]]
+
+
+def _backups(doc: dict) -> list[longhorn_backups.Backup]:
+    return longhorn_backups.from_items(doc["items"])
+
+
+def _nodes(doc: dict) -> list[K8sObject]:
+    return [K8sObject.from_item(item) for item in doc["items"]]
+
+
 def _tools(
     volumes=HEALTHY_VOLUMES, backups=SETTLED_BACKUPS, nodes=BOTH_READY
 ) -> kubectl.Tools:
@@ -77,7 +91,7 @@ def _run(read_hold=_no_hold, **docs) -> tuple[int, str]:
 
 
 def test_a_healthy_or_idle_volume_is_clean():
-    assert gates.unsafe_volumes(HEALTHY_VOLUMES) == []
+    assert gates.unsafe_volumes(_volumes(HEALTHY_VOLUMES)) == []
 
 
 def test_a_degraded_or_faulted_volume_is_flagged():
@@ -88,11 +102,14 @@ def test_a_degraded_or_faulted_volume_is_flagged():
             _volume("pvc-x", "faulted"),
         ]
     }
-    assert gates.unsafe_volumes(doc) == ["pvc-bad (degraded)", "pvc-x (faulted)"]
+    assert gates.unsafe_volumes(_volumes(doc)) == [
+        "pvc-bad (degraded)",
+        "pvc-x (faulted)",
+    ]
 
 
 def test_a_settled_backup_is_clean():
-    assert gates.in_flight_backups(SETTLED_BACKUPS) == []
+    assert gates.in_flight_backups(_backups(SETTLED_BACKUPS)) == []
 
 
 def test_an_in_flight_backup_is_flagged():
@@ -103,7 +120,10 @@ def test_an_in_flight_backup_is_flagged():
             _backup("b3", ""),
         ]
     }
-    assert gates.in_flight_backups(doc) == ["b1 (InProgress)", "b3 (no state yet)"]
+    assert gates.in_flight_backups(_backups(doc)) == [
+        "b1 (InProgress)",
+        "b3 (no state yet)",
+    ]
 
 
 def test_a_deploy_hold_that_reads_none_is_clean():
@@ -117,31 +137,25 @@ def test_any_other_deploy_hold_is_flagged(value):
 
 
 def test_both_nodes_ready_is_clean():
-    assert gates.nodes_not_ready(BOTH_READY) == []
+    assert gates.nodes_not_ready(_nodes(BOTH_READY)) == []
 
 
 def test_a_not_ready_or_missing_node_is_flagged():
     doc = {"items": [_node("daniel-box", "False")]}
-    assert gates.nodes_not_ready(doc) == [
+    assert gates.nodes_not_ready(_nodes(doc)) == [
         "daniel-box (Ready=False)",
         "daniel-server (not in the cluster)",
     ]
 
 
-def test_a_failed_read_never_passes_a_gate():
-    assert gates.unsafe_volumes(None)
-    assert gates.in_flight_backups(None)
-    assert gates.nodes_not_ready(None)
-
-
 def test_a_state_this_file_has_not_heard_of_is_flagged():
     # Allow-lists: a Longhorn rename must stop the upgrade, not pass it.
-    assert gates.unsafe_volumes({"items": [_volume("pvc-new", "rebuilding")]}) == [
-        "pvc-new (rebuilding)"
-    ]
-    assert gates.in_flight_backups({"items": [_backup("b", "Finalizing")]}) == [
-        "b (Finalizing)"
-    ]
+    assert gates.unsafe_volumes(
+        _volumes({"items": [_volume("pvc-new", "rebuilding")]})
+    ) == ["pvc-new (rebuilding)"]
+    assert gates.in_flight_backups(
+        _backups({"items": [_backup("b", "Finalizing")]})
+    ) == ["b (Finalizing)"]
 
 
 # ── the runner: order, stop, exit code ──────────────────────────────────────────────────────
