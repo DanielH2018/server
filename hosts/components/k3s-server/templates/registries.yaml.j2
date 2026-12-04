@@ -20,21 +20,17 @@ mirrors:
 {% else %}
       - "http://{{ k8s_registry_cluster_ip }}:{{ k8s_registry_port }}"
 {% endif %}
-  # containerd tries the mirror, then ghcr.io itself, so a down mirror never blocks a pull.
-  # lscr.io shares it: it serves ghcr.io's linuxserver repositories under ghcr.io's token realm.
-{% for upstream in ["ghcr.io", "lscr.io"] %}
-  "{{ upstream }}":
+  # zot caches every upstream under its own prefix, so each mirror rewrites the image name into
+  # that prefix. containerd tries zot first, then the upstream itself with no rewrite, because
+  # k3s keeps the default endpoint: a down zot never blocks a pull.
+{% for upstream in k8s_zot_upstreams %}
+  "{{ upstream.host }}":
     endpoint:
 {% if inventory_hostname == k8s_registry_node %}
-      - "http://localhost:{{ k8s_registry_ghcr_mirror_port }}"
+      - "http://localhost:{{ k8s_zot_port }}"
 {% else %}
-      - "http://{{ k8s_registry_cluster_ip }}:{{ k8s_registry_ghcr_mirror_port }}"
+      - "http://{{ k8s_zot_cluster_ip }}:{{ k8s_zot_port }}"
 {% endif %}
+    rewrite:
+      "^(.*)$": "{{ upstream.prefix }}/$1"
 {% endfor %}
-  "docker.io":
-    endpoint:
-{% if inventory_hostname == k8s_registry_node %}
-      - "http://localhost:{{ k8s_registry_dockerhub_mirror_port }}"
-{% else %}
-      - "http://{{ k8s_registry_cluster_ip }}:{{ k8s_registry_dockerhub_mirror_port }}"
-{% endif %}
