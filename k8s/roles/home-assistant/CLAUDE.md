@@ -17,7 +17,7 @@ See repo-root `CLAUDE.md` for shared conventions, and
 ## The one convention that breaks edits
 
 - **Automations, scenes, scripts, template sensors and shared Jinja macros are COPIED, not
-  templated** (since 2026-06-18).
+  templated**.
   `k8s/roles/home-assistant/templates/configmap.yaml.j2` carries each with `lookup('file')`,
   because they hold HA `{{ }}` Jinja that the renderer's Jinja would try to render and fail on
   — so no `{% raw %}` is needed, and **HA Jinja lives in these files, never inline in
@@ -60,7 +60,7 @@ See repo-root `CLAUDE.md` for shared conventions, and
 - **The entity-reference check is blind to a DISAPPEARANCE.** It resolves against a snapshot
   (`state/external_entities.yml`) that only `ha_state_model.py refresh` rewrites, so a name
   that stopped existing reads like one that resolves. Three features sat inert behind clean
-  validation for weeks in 2026-08. Run `probe.py ha verify-entities` as a post-deploy gate,
+  validation for weeks. Run `probe.py ha verify-entities` as a post-deploy gate,
   and fix the config before refreshing the snapshot.
 - **`| float(0)` and `unknown` in an exclusion list hide a dead entity**, converting a crash
   into a permanent wrong answer. Treat both idioms as suspects when reviewing HA Jinja.

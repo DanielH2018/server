@@ -62,10 +62,10 @@ not create.
   release that trips only the +100 title CF stays upgrade-eligible and keeps searching. The
   same page has why, and the accepted cost of the hard delete on each upgrade.
 
-**Accepted trade-off from the recyclarr port:** `include:`'s `reset_unmatched_scores` makes
-Configarr authoritative for scores *inside the guide profiles it syncs*, which is why the
-cutover reset 3 Radarr CFs from a stray `-10000` to `0`. The guide profiles are the source of
-truth now, and this reaches only `WEB-1080p` and `HD Bluray + WEB` — never the bespoke Anime
+**Accepted trade-off:** `include:`'s `reset_unmatched_scores` makes
+Configarr authoritative for scores *inside the guide profiles it syncs*, so a stray `-10000`
+there resets to `0`. The guide profiles are the source of
+truth, and this reaches only `WEB-1080p` and `HD Bluray + WEB` — never the bespoke Anime
 scheme.
 
 **To extend the Anime defense:** add release groups to the `^(NTRX)$` alternation, or a new
@@ -79,7 +79,7 @@ Sonarr parses quality and codec from the release **title** at grab time, so no c
 format can catch a title that lies, and the only pre-grab lever is **release-group
 reputation**.
 
-**HISTORY —** A `[NTRX] … (BD Remux 1080p AVC …)` grab in 2026-07 shipped a long-GOP HEVC
+**HISTORY —** A `[NTRX] … (BD Remux 1080p AVC …)` grab shipped a long-GOP HEVC
 x265 re-encode instead, which made Jellyfin buffer and seek slowly.
 
 ## How the role runs: a nightly CronJob, a gate Job per revision, and the alert rules that judge the sync
@@ -114,12 +114,12 @@ x265 re-encode instead, which made Jellyfin buffer and seek slowly.
   pins the window to `configarr_k8s_max_age_hours` and the pattern to configarr's line shapes.
 - **`flux_cronjob_gates` in `defaults/main.yml` names the gate Job.** The renderer copies the
   CronJob's `jobTemplate` into `configarr-verify` as `configarr-deploy-gate-<spec digest8>`.
-  It replaced the `k8s/cronjob-gate` run at configarr's flip. The gate is a post-apply
+  The gate is a post-apply
   mutation whose `homelab/rerun-safe` names
   `k8s/roles/configarr/tests/test_configarr_gate.py::test_a_second_sync_reports_no_change`.
   `k8s/roles/configarr/tests/test_configarr_gate.py::test_the_reconcile_gate_is_a_rerun_safe_mutation_the_sync_rules_count`
   matches the rendered gate Job's name against the rules' pattern.
 - **A failed sync holds the revision.** A sync that exits non-zero fails `configarr-verify`,
   and the revision does not pass its soak. The copy carries no ownerReference to the CronJob, so `concurrencyPolicy:
-  Forbid` no longer keeps a scheduled 04:30 firing off a gate run; the sync converges, so an
+  Forbid` does not keep a scheduled 04:30 firing off a gate run; the sync converges, so an
   overlap writes nothing twice.

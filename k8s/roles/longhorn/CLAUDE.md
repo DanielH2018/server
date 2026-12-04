@@ -49,7 +49,7 @@ A bad apply here detaches volumes under every stateful service while host probes
   which the manager recreates from the ConfigMap.
 - **`manifests_rollout_timeout` is `10m`** (`defaults/main.yml`). The DaemonSet rolls one
   pod at a time, so a roll is two pod starts in sequence. Both pods restarting at once with the
-  image cached measured 36s on 2026-10-22 (#5922), which is one pod's start. A version bump also cold-pulls the image on each node in turn,
+  image cached measured 36s, which is one pod's start. A version bump also cold-pulls the image on each node in turn,
   and the Kustomization's `wait: true` waits for the driver deployer and both Deployments too.
   A timeout on this forward-only tag writes `DEPLOY_HOLD`, so the value carries that headroom.
 - **`NEVER_SHED` names the tag** in `scripts/renderer/template_filters/service_tier.py`. The role is
@@ -66,7 +66,7 @@ A bad apply here detaches volumes under every stateful service while host probes
     `tests/longhorn/test_longhorn_control_plane_resources.py::test_manager_patch_holds_the_value_of_the_defaults_key`
     holds the literal equal to `k3s_longhorn_manager_memory_request`.
   - `longhorn-global-manager.yaml` gives the Deployment v1.13 added a memory request, no
-    limit, and two replicas instead of upstream's three (#5968). The replicas elect one
+    limit, and two replicas instead of upstream's three. The replicas elect one
     leader, so on two nodes a third adds no failover.
     `tests/longhorn/test_longhorn_control_plane_resources.py::test_global_manager_patch_requests_the_defaults_value_and_no_limit`
     and `::test_global_manager_patch_holds_the_replicas_of_the_defaults_key` hold the
@@ -75,7 +75,7 @@ A bad apply here detaches volumes under every stateful service while host probes
   - `longhorn-ui.yaml`, `longhorn-driver-deployer.yaml` and `longhorn-manager-pre-pull.yaml`
     give requests and limits to the four containers upstream ships with no `resources`:
     longhorn-ui, longhorn-driver-deployer, its `wait-longhorn-manager` init container, and the
-    manager DaemonSet's `pre-pull-share-manager-image` sidecar (#8326, #8543). None of them
+    manager DaemonSet's `pre-pull-share-manager-image` sidecar. None of them
     sits in the storage data path, so unlike the manager they take a limit. The sidecar has
     its own file because `longhorn-manager.yaml` names only the manager container.
     `tests/longhorn/test_longhorn_control_plane_resources.py::test_unsized_upstream_containers_get_the_defaults_requests_and_limits`
@@ -83,7 +83,7 @@ A bad apply here detaches volumes under every stateful service while host probes
     `tests/longhorn/test_longhorn_control_plane_resources.py::test_no_vendored_longhorn_workload_runs_besteffort`
     fails a render that leaves any upstream Deployment or DaemonSet without a request.
   - `longhorn-manager-update-strategy.yaml` rolls the manager DaemonSet one pod at a time
-    instead of upstream's `maxUnavailable: 100%` (#6009). The manager pods serve the
+    instead of upstream's `maxUnavailable: 100%`. The manager pods serve the
     admission webhook every claim's dry run calls, so one pod keeps serving it through a
     roll. The patch header has why 100% is not load-bearing for an upgrade.
     `tests/longhorn/test_longhorn_control_plane_resources.py::test_the_manager_daemonset_rolls_one_pod_at_a_time`
@@ -95,7 +95,7 @@ A bad apply here detaches volumes under every stateful service while host probes
     holds the class equal to upstream's minus that one parameter, so a release that adds a
     parameter fails until the patch carries it.
   - `longhorn-csi-secret-bind.yaml` and `longhorn-csi-secret-role.yaml` are `$patch: delete`
-    patches (#5969). They drop upstream's ClusterRoleBinding and ClusterRole that give
+    patches. They drop upstream's ClusterRoleBinding and ClusterRole that give
     `longhorn-csi-service-account` cluster-wide `get` on every Secret. Upstream needs that
     grant only for a StorageClass with a `csi.storage.k8s.io/*-secret-*` parameter, and no
     class here has one. A class that adds one needs both patches removed first, and
@@ -124,7 +124,7 @@ A bad apply here detaches volumes under every stateful service while host probes
   holds the shape of all three Settings, and
   `tests/longhorn/test_snapshot_data_integrity_patch_is_a_json_map.py::test_a_bare_string_value_is_flagged`
   is its red half.
-- **The CSI components' memory requests are a Setting, not a patch** (#5958, #8326).
+- **The CSI components' memory requests are a Setting, not a patch**.
   `system-managed-csi-components-resource-limits` carries
   `k8s/roles/longhorn/defaults/main.yml:k3s_longhorn_csi_sidecar_memory_request` for
   `csi-attacher`, `csi-provisioner`, `csi-resizer` and `csi-snapshotter`,
@@ -141,12 +141,12 @@ A bad apply here detaches volumes under every stateful service while host probes
   holds the shape.
 - **Two kinds of Longhorn pod stay BestEffort, because Longhorn offers no knob for them.**
   longhorn-manager builds the engine-image DaemonSet with no `resources` and no setting that
-  sets them (#8500).
+  sets them.
   `k8s/roles/longhorn/defaults/main.yml:DECIDED: accept BestEffort for the engine-image pods`
   says why a second writer or a LimitRange is worse than an evicted pod its DaemonSet
   recreates. The backup and trim Job pods are short-lived, and the RecurringJob
   controller builds their CronJobs with no `resources` either.
-- **The v1 instance-manager has a CPU request and no memory request** (#8617). longhorn-manager
+- **The v1 instance-manager has a CPU request and no memory request**. longhorn-manager
   builds its pod with only the CPU requirement, and no Setting, annotation or CR field carries
   memory. An admission mutation could add one but is rejected. The `DECIDED:` marker beside
   `k3s_longhorn_csi_sidecar_memory_request` in `defaults/main.yml` has the reasons.
@@ -159,9 +159,8 @@ Two host components install Longhorn's host half on each node: `k3s-server`
 `nfs-common` and `multipath-tools` packages and the multipathd drop-in
 `/etc/multipath/conf.d/50-homelab-longhorn.conf`. No host file writes a
 Longhorn object that Flux owns: this role owns the Settings and classes, the CSI sidecar
-requests among them (#5958), `longhorn-reconcile` the labels, and `longhorn-backup` the
-credentials, the backup targets and the RecurringJobs. `homelab-reconcile` removed
-the manifests once staged under /etc/rancher/k3s, these and the CoreDNS, MetalLB and RBAC
-ones, so no file remains for a hand `kubectl apply -f` to write a Flux-owned object from.
+requests among them, `longhorn-reconcile` the labels, and `longhorn-backup` the
+credentials, the backup targets and the RecurringJobs. No file under /etc/rancher/k3s stages
+these manifests or the CoreDNS, MetalLB and RBAC ones, so no file remains for a hand `kubectl apply -f` to write a Flux-owned object from.
 The first bring-up run skips only `kubeconfig`. `docs/deploy/flux-deploy-plane.md`, *Bootstrapping Flux on a
 rebuilt cluster*, has the steps.

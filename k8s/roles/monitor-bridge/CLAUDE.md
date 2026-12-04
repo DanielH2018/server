@@ -84,8 +84,8 @@ A skipped check exports 0 and its body is not called
 and Alertmanager's inhibit rules hold its page behind the gate's. A row names its gate in the
 `gate` column (`k8s/roles/monitor-bridge/files/bridge/types.py:PushCheck`).
 
-- **A gate has no gate of its own** — a gate that cannot go red is not coverage (#2825;
-  `k8s/roles/monitor-bridge/files/check_table.py:CHECKS`).
+- **A gate has no gate of its own** — a gate that cannot go red is not coverage
+  (`k8s/roles/monitor-bridge/files/check_table.py:CHECKS`).
 - **`EXPORTER_DEPENDENT`** suppresses a dead node-exporter's dependents, keyed by scrape job
   (`k8s/roles/monitor-bridge/files/check.py:DECIDED: suppression stays keyed`). A new
   node-exporter scrape job fails
@@ -112,8 +112,8 @@ Three conventions hold across all of them:
   (`k8s/roles/monitor-bridge/tests/bridge_core/test_config_reads_the_rendered_env.py::test_no_rendered_key_carries_a_second_default_in_python`).
   The `monitor-bridge-env` Secret
   (`k8s/roles/monitor-bridge/defaults/main.yml:render_secrets`) holds only credentials, because Flux's typed patch reads a
-  Secret's quoted `"300"` back as a number and refuses it (#5574;
-  `scripts/renderer/tests/bundle/test_renderer_string_values_census.py::test_no_substituting_directory_holds_a_value_that_unquotes_to_a_non_string`).
+  Secret's quoted `"300"` back as a number and refuses it
+  (`scripts/renderer/tests/bundle/test_renderer_string_values_census.py::test_no_substituting_directory_holds_a_value_that_unquotes_to_a_non_string`).
 
 ## Autonomous-role contract (the one row that writes)
 

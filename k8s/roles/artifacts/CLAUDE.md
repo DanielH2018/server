@@ -87,7 +87,7 @@ repo declares its origin rather than asking for a prefix there.**
   package creates `artifacts_host_dir`, one peer directory per `artifacts_peer_sources` entry
   and `artifacts_stars_dir`, from
   `hosts/components/claude-code/tmpfiles.d/homelab-artifacts.conf.j2`, because a Flux-owned role
-  runs no task (D5). Each is a `type: Directory` hostPath, and `systemd-tmpfiles-setup.service`
+  runs no task. Each is a `type: Directory` hostPath, and `systemd-tmpfiles-setup.service`
   creates them at boot, before the pod starts. The claude_code role's `claude_code_artifacts_*`
   copies of those keys must equal this role's, which
   `hosts/lib/tests/host_baselines/test_claude_artifacts_node_timers.py` holds.
@@ -136,13 +136,13 @@ Consequences worth knowing before debugging a missing artifact:
   with `journalctl -t sync-artifacts` on daniel-box. Every failed run logs there, with the
   consecutive-failure count, and a recovery logs the streak it ended. The run that reaches
   `claude_code_artifacts_sync_alert_after_failures` consecutive failures is the only one that
-  writes to stderr. The cron pipes that stderr to the same tag rather than to mail (#6162).
-  The script's `DECIDED:` comment has why (#2467).
+  writes to stderr. The cron pipes that stderr to the same tag rather than to mail.
+  The script's `DECIDED:` comment has why.
 - **The ssh transport passes `ClearAllForwardings=yes`.** `ssh` reads `~/.ssh/config` for every
   connection, so a `LocalForward` on the peer's host entry applies to this one too, and a bind
   collision on its local port fails the whole connection. rsync needs no forward, so the sync
   declines all of them.
-- **The `ArtifactsSyncFailed` and `ArtifactsSyncNotReporting` rules are the monitor (#2516).**
+- **The `ArtifactsSyncFailed` and `ArtifactsSyncNotReporting` rules are the monitor.**
   Every run records one verdict for all peers, after the loop, as a `status=` journal line and
   a textfile. A peer at `claude_code_artifacts_sync_alert_after_failures` consecutive failures
   or more makes it `down`, and it stays `down` on every later run until the peer recovers.

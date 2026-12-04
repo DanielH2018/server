@@ -33,13 +33,13 @@ See repo-root `CLAUDE.md` for shared conventions.
   crawler writes the comp ids at `/data/keep`, and the web container writes the notes at
   `/state/keep`, which is the same claim.
   `k8s/roles/tft-assistant/templates/deployment.yaml.j2` says why the two paths differ.
-  The operator ruled on 2026-11-27 that weekly to B2 is the cadence and the target for this
-  claim: a daily R2 backup was offered and declined.
+  The operator ruled that weekly to B2 is the cadence and the target for this claim, and
+  declined a daily R2 backup.
 - **The API checks nobody's identity.** Authelia is the only thing between the route and a
   write to the notes, which is a second reason the route keeps its login.
 - **daniel-box's host reaches the Service directly, for `tft dev`.**
   `k8s/roles/netpol-baseline/templates/networkpolicy-tft-assistant.yaml.j2` admits daniel-box's
-  flannel.1 address on port 8080, and nothing else. The operator ruled on 2026-12-03 to accept
+  flannel.1 address on port 8080, and nothing else. The operator accepted
   its cost: a NetworkPolicy cannot filter by HTTP method, so any process on daniel-box can also
   write the notes. The route still goes through Authelia.
 - **A dead key shows as a page that goes stale, and nothing restarts.** A
@@ -54,12 +54,10 @@ See repo-root `CLAUDE.md` for shared conventions.
   after a new Data Dragon version, the log prints
   `the build could not download its static data and the next cycle tries again`, the
   crawler stays up, and the web container keeps serving the last page.
-- **HISTORY — a dead key took the page down on 2026-11-27.** Before image 0.2.7 a failed
-  crawl ended the crawler process. The container restarted in a loop, the pod read 1/2, and
-  Traefik answered 503 for the page although the Service publishes unready addresses: the
-  endpoint read `ready=true serving=false`, and Traefik routed nothing to it. A crawler
-  that exits takes the page with it, so the crawler must not exit over a condition that
-  outlasts a restart.
+- **The crawler must not exit over a condition that outlasts a restart.** A crawler that
+  exits restarts in a loop and the pod reads 1/2. Traefik then answers 503 for the page,
+  although the Service publishes unready addresses, because the endpoint reads
+  `ready=true serving=false` and Traefik routes nothing to it.
 - **The route reaches the page through the Service's cluster IP.**
   `k8s/roles/tft-assistant/templates/ingressroute.yaml.j2:DECIDED: the route goes to the Service's cluster IP`
   holds the reason: Traefik skips a pod that is not serving, and kube-proxy does not.

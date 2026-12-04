@@ -6,9 +6,8 @@ of loki-homelab, folds it into SQLite (the source of truth),
 and exposes Prometheus metrics on :9420. It imports `k8s/roles/game-stats/files/stats_lib.py`, the exporter skeleton. See repo-root
 `CLAUDE.md`.
 
-**HISTORY — until #2813 this was three roles:** `terraria-stats`, `valheim-stats` and `game-stats-lib`. Every
-cluster object kept its name, so the scrape job, the netpol-baseline Loki policy and the
-claim are unchanged. The Terraria half retired on 2026-12-03 with the Terraria server.
+Cluster objects keep the name `valheim-stats`, not `game-stats`: the scrape job, the
+netpol-baseline Loki policy and the claim.
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
@@ -34,7 +33,7 @@ claim are unchanged. The Terraria half retired on 2026-12-03 with the Terraria s
 - **Scraped by:** observability prometheus, `job_name: valheim-stats`.
   The job renders from the `metrics` item on this role's `containers_list` entry, which is
   where `:9420` is defined; the Deployment and Service read it back through `metrics_port`.
-  The script reads `METRICS_PORT` with no default, so the port has no second copy (#3816).
+  The script reads `METRICS_PORT` with no default, so the port has no second copy.
 - Stock `python` (`game_stats_k8s_image`), not an `image-builder` build: the script and `stats_lib.py` are
   pure stdlib, so a build would add a layer and change nothing that runs.
   The exposition stays hand-written rather than prometheus_client for the same reason
@@ -42,9 +41,8 @@ claim are unchanged. The Terraria half retired on 2026-12-03 with the Terraria s
   **Not because a built image could not be pulled here.** The in-cluster `registry` serves a
   cross-node pull — `k8s/vars.yml:k8s_registry_pull_host` is one
   mirror key every node's `registries.yaml` carries, and `k8s/roles/ical-proxy/` is
-  the live proof. An earlier version of this bullet claimed the opposite and would have
-  talked a sibling role out of a build it could have (#2703).
-- **The script ConfigMap is a rendered template** (#5444):
+  the live proof.
+- **The script ConfigMap is a rendered template**:
   `templates/configmap-valheim.yaml.j2` embeds the
   entry script and `stats_lib.py` with `lookup('file')`. The scripts are Jinja-hostile, since
   Prometheus exposition carries `{…}`, and the lookup's text is never templated again.
@@ -54,8 +52,6 @@ claim are unchanged. The Terraria half retired on 2026-12-03 with the Terraria s
   `scripts/renderer/tests/manifests/test_renderer_game_stats_restart.py` holds the ConfigMap to that.
 
 ## valheim-stats
-
-Added 2026-08-13 with the Valheim reactivation.
 
 - **It runs while the valheim server does.** The Deployment renders no `replicas:`;
   deploy.local's Games panel starts and stops the exporter with its server, from the

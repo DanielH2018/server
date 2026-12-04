@@ -34,7 +34,7 @@ into `media/music`.
   no `homepage_widget`, and traefik is the pod's only caller.
 - **Why Soularr and not Tubifarry.** Tubifarry 2.3.1 builds against Lidarr 3.2, which is
   nightly-only, and Lidarr cannot return from nightly to stable without a database restore
-  (#8192 has the evidence). Revisit once a stable Lidarr 3.2 ships.
+  without a database restore. Revisit once a stable Lidarr 3.2 ships.
 - **slskd deletes a finished search after a day**
   (`k8s/roles/slskd/defaults/main.yml:slskd_k8s_search_retention_minutes`). slskd keeps
   searches forever by default, and each one stores every file every peer returned, so Soularr's
@@ -69,6 +69,6 @@ into `media/music`.
   picks a change up.
 - **The route is LAN-only.** The entry in `k8s/services.yml` sets `public_route: false`,
   and the shared `k8s/templates/ingressroute-default.yaml.j2` renders no public name from it
-  whatever `k8s_public_route` says. The operator ruled it on 2026-11-15 (#8514): WireGuard
+  whatever `k8s_public_route` says. The operator ruled it: WireGuard
   covers remote use.
 - Pins, the share switch, Soularr's interval and file types: `k8s/roles/slskd/defaults/main.yml`.

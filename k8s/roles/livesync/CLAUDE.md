@@ -11,8 +11,8 @@ Self-hosted LiveSync plugin. See repo-root `CLAUDE.md`.
 - **Claim:** `livesync-data` (weekly -> B2 (default target))
 <!-- /generated_from -->
 
-- **Host: daniel-box (k8s), since 2026-08-06 — slice 2.** The Docker role this config came from
-  is gone; `local.ini.j2` now lives in this role's `templates/`, rendered into the ConfigMap.
+- **Host: daniel-box (k8s).** `local.ini.j2` lives in this role's `templates/`, rendered into
+  the ConfigMap.
   Edit CouchDB config HERE, then merge; `promote` applies it.
 - **Port:** 5984
 - **No Authelia because** CouchDB enforces its own auth (`require_valid_user = true`); the

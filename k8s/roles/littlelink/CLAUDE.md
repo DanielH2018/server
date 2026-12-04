@@ -18,7 +18,7 @@ list in `k8s/roles/littlelink/templates/deployment.yaml.j2`: the name, bio, avat
 - **Its rollout.** The Kustomization's `wait` holds the rollout.
   `k8s_autodeploy` gates no apply: Flux applies every merged change. It still
   decides whether Renovate automerges the image bump.
-- **Digest-pinned since 2026-08-06** so a k8s rollout re-pull can't silently change what
+- **Digest-pinned** so a k8s rollout re-pull can't silently change what
   runs; the `:latest` tag is kept alongside the digest so Renovate's `k8s-defaults` manager
   still tracks it.
 - **Renovate may automerge its image bump because** it is stateless (`RollingUpdate`, no PVC), digest-pinned

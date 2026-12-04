@@ -34,10 +34,10 @@ probes stay green.
   controller writes both at runtime, and under server-side apply a field the render does not
   declare stays with the controller, so no patch may declare either.
 - **Two patches give the controller and the speaker requests and a CPU limit, and no memory
-  limit** (#8326, #8542), `files/patches/controller.yaml` and `files/patches/speaker.yaml`.
-  An OOM kill would drop the load balancer, so the operator ruled on 2026-11-14 that neither
+  limit**, `files/patches/controller.yaml` and `files/patches/speaker.yaml`.
+  An OOM kill would drop the load balancer, so the operator ruled that neither
   container gets a memory limit. Each patch sets `resources` only.
-  Upstream ships both with no `resources`, so their pods ran BestEffort, the kubelet's first
+  Upstream ships both with no `resources`, so their pods would run BestEffort, the kubelet's first
   eviction under memory pressure, and an evicted speaker drops the node's announcements.
   Each patch's header comment names the peak its values were sized from.
   `tests/k8s/workloads/test_namespace_resource_defaults.py` holds every key but `limits.memory` on both

@@ -31,10 +31,10 @@ The init containers' working-out is `docs/edge/crowdsec-waf-record.md`.
   Observability's `TraefikIngressAddressNotPinned` rule checks the reserved VIP. It carries
   `verify="true"`, so the soak fails a revision that changes traefik while it fires.
 - **The RBAC carries `kustomize.toolkit.fluxcd.io/prune: disabled`** on the ClusterRole, the
-  ClusterRoleBinding and each watched namespace's Role and RoleBinding (#5668). This tag
+  ClusterRoleBinding and each watched namespace's Role and RoleBinding. This tag
   prunes, and a pruned grant drops traefik's Secret informers: the edge fails green.
 - **The CRDs are the `traefik-crds` role's**, an in-tree copy of upstream's definitions whose
-  tag renders `prune: false` (#5666). `k8s/roles/traefik-crds/CLAUDE.md` has why the
+  tag renders `prune: false`. `k8s/roles/traefik-crds/CLAUDE.md` has why the
   copy cannot sit in this tag: `attach_vendored` refuses a tag that vendors files while its
   render holds a placeholder, and this one holds six. A minor bump of this role's image needs
   a refresh of that copy, which `tests/k8s/edge/test_traefik_crds.py` enforces.
@@ -43,14 +43,14 @@ The init containers' working-out is `docs/edge/crowdsec-waf-record.md`.
 
 - **A startupProbe, not `/ping`, is what proves this pod has routers.** `/ping` answers 200
   from the moment the process starts, and a failed bouncer-plugin download leaves every router
-  on the https entrypoint rejected behind a 3/3 Ready pod — a 3.5-hour fleet outage on
-  2026-09-06 (#1322). The probe targets `edge-selfcheck-ingressroute.yaml.j2`, a router of
+  on the https entrypoint rejected behind a 3/3 Ready pod — a 3.5-hour fleet outage.
+  The probe targets `edge-selfcheck-ingressroute.yaml.j2`, a router of
   Traefik's own backed by `ping@internal`, so the failure that kills every app route kills it
   too. Three constraints hold it together — the entrypoint, the path and matching on a path
   rather than a Host — and `tests/services/traefik/test_traefik_edge_selfcheck.py` ENFORCES
   all three.
-- **A rejected bouncer key is refused before the roll by `traefik-precheck`** (#6095,
-  switched on by #6157 through `traefik_k8s_bouncer_key_precheck`). The startupProbe also
+- **A rejected bouncer key is refused before the roll by `traefik-precheck`**
+  (switched on through `traefik_k8s_bouncer_key_precheck`). The startupProbe also
   catches a key the LAPI rejects, through AppSec's 401, but only on the new pod, and the roll
   is `Recreate`. The Job in `templates/precheck/bouncer-key.yaml.j2` runs after `crowdsec`
   and before `traefik`, sends the key to the LAPI as a HEAD, and fails on a 403, so Flux
@@ -58,7 +58,7 @@ The init containers' working-out is `docs/edge/crowdsec-waf-record.md`.
   deadlock in one revision, so a change that removes the peer switches the Job off first;
   the default's `DECIDED:` comment has the chain.
   `tests/test_traefik_bouncer_key_precheck.py` pins the request and the render.
-- **Do not re-run the outage to see the red path — it is measured** (2026-09-10, #1345).
+- **Do not re-run the outage to see the red path — it is measured.**
   Every container restart re-downloads the plugin, so the shared `/plugins-storage` emptyDir
   short-circuits nothing.
 - **The bouncer runs with `metricsUpdateIntervalSeconds: 0`**, because nothing reads its usage
@@ -78,13 +78,13 @@ The init containers' working-out is `docs/edge/crowdsec-waf-record.md`.
   client sent, so without it the leftmost entry is client-chosen — and Authelia logs that
   entry as `remote_ip` while the CrowdSec agent bans on it.
 - **The access log's `ClientHost` is the whole X-Forwarded-For chain, and every reader takes
-  its rightmost entry** (#2446) — the access-log handler wraps outside the entrypoint
+  its rightmost entry** — the access-log handler wraps outside the entrypoint
   middlewares, so it records the field before `cloudflare-realip` runs. A harness that sends
   the header from a trusted source proves nothing about either reader.
 - **Only Cloudflare is a trusted forwarder** (`forwardedHeaders.trustedIPs`); `lan_subnet`
-  was dropped 2026-09-24, and `static-config.yaml.j2`'s `DECIDED:` comment has why.
+  is not trusted, and `static-config.yaml.j2`'s `DECIDED:` comment has why.
 - **Every public `x.<domain>` router requires Cloudflare's origin-pull client certificate**
-  (#1990) — the `cloudflare-origin-pull` TLSOption, rendered by
+  — the `cloudflare-origin-pull` TLSOption, rendered by
   `k8s/templates/origin-pull.yml.j2`. Traefik picks TLS options by SNI, so the
   `ingressroute()` macro renders public and `.local.` hosts as two objects and only the public
   one names the option.
@@ -92,13 +92,12 @@ The init containers' working-out is `docs/edge/crowdsec-waf-record.md`.
   every router on one public host names the SAME option, and the option resolves in the
   ROUTE's namespace.
 - **SNICheck pins the TLS-options name per CONNECTION, so a 421 outlives the misconfiguration
-  that caused it** (#2747, #2749). **The only recovery is to make the client redial**, which
+  that caused it.** **The only recovery is to make the client redial**, which
   is why a restart fixes it and a config change does not. It wedged the Pi's Alloy and the
-  kube-apiserver's OIDC fetches for hours on 2026-09-27 while fresh curls answered 200.
-  observability's `TraefikRouter421` pages on a per-router rate that stays up for 10 minutes
-  (#2757).
-- **`allowEmptyServices` keeps a router whose backend has no ready endpoints** (#2747,
-  #2758), which is what opened that router-less window on a reboot. `static-config.yaml.j2`
+  kube-apiserver's OIDC fetches for hours while fresh curls answered 200.
+  observability's `TraefikRouter421` pages on a per-router rate that stays up for 10 minutes.
+- **`allowEmptyServices` keeps a router whose backend has no ready endpoints**,
+  which is what opened that router-less window on a reboot. `static-config.yaml.j2`
   carries the `DECIDED: keep a router` marker, and
   `tests/services/traefik/test_traefik_watched_namespaces.py::test_empty_services_keep_their_router_is_clean`
   pins the flag.
@@ -110,7 +109,7 @@ The init containers' working-out is `docs/edge/crowdsec-waf-record.md`.
   Traefik's own `0600` back to `0660` and makes it refuse to load the ACME account.
 - **Three more initContainers set the CrowdSec sidecars up, and their ORDER is load-bearing**:
   the hub-tree copy runs before the config seed, or the agent drops `geoip-enrich` on every
-  start (#1211). The second seeds the agent sidecar's `/etc/crowdsec`: its acquisition and its
+  start. The second seeds the agent sidecar's `/etc/crowdsec`: its acquisition and its
   whitelists. The traefik `containers_list` entry declares `depends_on: [crowdsec]` because that
   sidecar logs into the crowdsec engine's LAPI, whose machine credential the crowdsec role
   registers. The third copies

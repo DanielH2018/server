@@ -37,7 +37,7 @@ this role.
   - `scripts/lib/render_guard.py:BUILT_IMAGE_TAG_STUBS` seeds one for every rendered-manifest
     guard, which would otherwise check `:latest` while production renders the hash.
 
-## Flux-owned roles (target slice D5.4)
+## Flux-owned roles
 
 - **The renderer writes every context this role defines.** `homelab-render cluster` writes
   each of the contexts to `DIR/images/<name>/` and each content tag to
@@ -47,15 +47,14 @@ this role.
 - **For a flux-owned role, the content tag comes from `DIR/images/tags.json`.** The
   consumer's ref renders from the same computation, and the render refuses a ref that
   differs. `scripts/lib/render_guard.py:BUILT_IMAGE_TAG_STUBS` stays a stub for guards.
-- **The promote workflow's `images` job builds every context** (D5.4a2), and `publish`
+- **The promote workflow's `images` job builds every context**, and `publish`
   needs it. It recomputes each context's content tag from the files under
   `DIR/images/<name>/`, refuses one that differs from `tags.json`, and pushes
   `ghcr.io/danielh2018/<name>:<content tag>` only when GHCR does not serve that tag
   (`scripts/deploy_tools/ci_images.py`). A served tag is never rebuilt, so the tag stays
   immutable. Every consumer pulls its image from GHCR.
 - **A package refresh that no pin moves is a hand PR.** The PR bumps a `rebuild_stamp` data
-  key in the context, which moves the content tag. No context carries that key yet.
-  The plan is `docs/archive/deploy/d5-bulk-move.md`, *Images built by CI (D5.4)*.
+  key in the context, which moves the content tag. No context carries that key.
 
 ## Editing
 

@@ -42,7 +42,7 @@ repo-root `CLAUDE.md` for shared conventions.
   writes.** `k8s/roles/sonarr/files/sonarr_verify.py:check_maintainerr` fails a Sonarr
   revision whose series or episode answer lacks a field Maintainerr reads. No check sends the
   writes, so after each Sonarr bump read them again before a collection deletes. A source read of Maintainerr
-  `v3.33.0` and Sonarr `v5.0.0.3041` on 2026-12-04 found every call binding to a V3 handler
+  `v3.33.0` and Sonarr `v5.0.0.3041` found every call binding to a V3 handler
   that v5 still ships:
   - `PUT series/` sends the whole series with no id in the path. `[RestPutById]` routes
     `{id:int?}`, and `Series.ApplyChanges` copies `Seasons`, so a season unmonitor takes

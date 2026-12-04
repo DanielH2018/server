@@ -13,9 +13,8 @@ See repo-root `CLAUDE.md` for shared conventions.
 - **Claim:** `zigbee2mqtt-data` (daily -> R2)
 <!-- /generated_from -->
 
-- **Host: daniel-box (k8s), since 2026-08-09 — slice 5, B2.** The Docker role this config came
-  from is gone; this role's Secret renders `templates/config/configuration.yaml.j2`. Edit Z2M
-  config HERE, then merge; `promote` applies it.
+- **Host: daniel-box (k8s).** This role's Secret renders `templates/config/configuration.yaml.j2`.
+  Edit Z2M config HERE, then merge; `promote` applies it.
 - **Port:** 8080 · reaches the coordinator at `tcp://{{ slzb_ip }}:6638`, broker at the
   in-cluster `mosquitto` Service name
 - **Flux applies it.** Its `containers_list` entry
@@ -44,16 +43,16 @@ See repo-root `CLAUDE.md` for shared conventions.
 ## Notable
 
 - **Network coordinator, not USB.** The SLZB-06M is reached as `serial.port: tcp://<ip>:6638`,
-  `adapter: ember` (Silabs EFR32 EmberZNet). No `network_mode: host`, no `devices:`.
+  `adapter: ember` (Silabs EFR32 EmberZNet). The pod needs no host network and no device mapping.
 - **`configuration.yaml` is templated** (`data/configuration.yaml`) and is the source
   of truth — overwritten on deploy. The **Zigbee network identity is pinned**
   (`network_key` from SOPS `zigbee_network_key`, `pan_id`/`ext_pan_id` from host_vars) so a
   redeploy can NEVER regenerate it and un-pair every device. Do not switch these to GENERATE.
 - **Device/pairing state is Z2M-owned, NOT templated:** `data/database.db`,
   `coordinator_backup.json`, `devices.yaml`, `groups.yaml`. All on the `zigbee2mqtt-data`
-  Longhorn PVC, backed up daily to R2 (the tier is in the generated block above; Kopia
-  stopped covering this at the cutover). Losing the PVC = re-pair everything. **Friendly names** (renamed 2026-06-18:
-  Lamp / Left Light / Right Light / Tap Dial / Aqara FP300) live here too — set via the Z2M UI or
+  Longhorn PVC, backed up daily to R2 (the tier is in the generated block above).
+  Losing the PVC = re-pair everything. **Friendly names** (Lamp / Left Light / Right Light /
+  Tap Dial / Aqara FP300) live here too — set via the Z2M UI or
   the `zigbee2mqtt/bridge/request/device/rename` MQTT request `{"from":"<ieee>","to":"<name>"}`.
   **Per-device settings** (exposed as HA number/select entities) are also Z2M-owned device state —
   e.g. the FP300 presence tuning (`presence_detection_options`/`motion_sensitivity`/`absence_delay_timer`,
@@ -62,12 +61,12 @@ See repo-root `CLAUDE.md` for shared conventions.
   topic** to `zigbee2mqtt/<new name>`. So a rename is zero-cascade for entities
   referenced by `entity_id` (e.g. the bulbs in the `light.bedroom_lights` group, the Tap Dial's
   `sensor.0x…_battery`) — only consumers of the *raw topic* break. The Tap Dial automation
-  (`bedroom_tap_dial_control`) triggers on `zigbee2mqtt/Tap Dial` (the raw topic) and was the one
-  edit needed. Entity_ids stay IEEE-based until separately renamed in the HA UI (display names follow
+  (`bedroom_tap_dial_control`) triggers on `zigbee2mqtt/Tap Dial` (the raw topic), so a rename breaks it.
+  Entity_ids stay IEEE-based until separately renamed in the HA UI (display names follow
   the Z2M name regardless).
 - **HA discovery on** (`homeassistant.enabled: true`) — paired devices auto-appear in HA via
   the MQTT integration; no per-device HA config.
-- **Availability tracking on (since 2026-06-18).** `availability.enabled: true` (off by default
+- **Availability tracking is on.** `availability.enabled: true` (off by default
   in Z2M 2.x) publishes `online`/`offline` to `zigbee2mqtt/<device>/availability` and adds
   `availability_topic` to the HA discovery configs, so a dropped device's HA entities go
   `unavailable` — consumed by HA's `bedroom_sensor_offline_alert`. `active.timeout` (10 min) =
@@ -77,31 +76,30 @@ See repo-root `CLAUDE.md` for shared conventions.
   ~7-18 min and the FP300 is very chatty, so 60 min catches a real dropout within the hour without
   false offline alerts. Tune per observed cadence. Verify after deploy (from daniel-box):
   `kubectl -n homelab logs deploy/zigbee2mqtt | grep "/availability'"` should show `online` publishes.
-- **Coordinator monitored at the infra level (since 2026-06-18).** A blackbox_exporter
+- **The coordinator is monitored at the infra level.** A blackbox_exporter
   `tcp_connect` probe of `{{ slzb_ip }}:6638`, the `zigbee2mqtt` target of the `blackbox-extra`
   job in `k8s/roles/observability/templates/prometheus.yaml.j2`, which the
   `ExtraProbeFailed` rule pages. It pages even if
-  HA/MQTT are down, catching an `EHOSTUNREACH` like the 2026-06-18 accidental unplug, which a
+  HA/MQTT are down, catching an `EHOSTUNREACH` like an accidental unplug, which a
   pod-level health check misses (Z2M stays running while it crash-loops against an unreachable
   radio). HA layers a second,
   software-side alert on `binary_sensor.zigbee2mqtt_bridge_connection_state` (the home-assistant role's
   `zigbee_bridge_offline` automation, fed by Z2M's MQTT Last-Will). It triggers on the 2-min
   `binary_sensor.zigbee_bridge_offline` detector, which re-arms at every HA start.
-- **Why the container restarts: three exit classes, read from Loki 2026-10-15 to 2026-11-14
-  (#8322).** Loki lines carry pod-local time from the `TZ` env; alerts are UTC.
+- **Why the container restarts: three exit classes, read from Loki.** Loki lines carry pod-local time from the `TZ` env; alerts are UTC.
   - *Coordinator socket reset.* The SLZB drops the link with `Port Error: read ECONNRESET`, Z2M
     logs `Adapter disconnected` and exits code 2, and the next start connects within 2 s. The
     device stays up. 8 events. `Z2M_WATCHDOG` in `templates/deployment.yaml.j2` restarts the
-    stack in-process for these, so they no longer count as container restarts.
+    stack in-process for these, so they do not count as container restarts.
   - *Coordinator off the network.* `read ETIMEDOUT`, then `connect EHOSTUNREACH` for 11 to 42
-    minutes, and a crash loop behind it (2026-10-18, 2026-10-27 twice, 2026-11-11). The SLZB's
-    own `uptime` (`http://<slzb_ip>/ha_sensors`) reset at the end of the 2026-11-11 outage, so
+    minutes, and a crash loop behind it. The SLZB's
+    own `uptime` (`http://<slzb_ip>/ha_sensors`) resets at the end of such an outage, so
     the device lost power or rebooted. Most of the restart count is these loops, and the fix is
     on the device side: its power and switch port. `ExtraProbeFailed` pages for them.
   - *Broker not ready at first start.* `MQTT failed to connect` (`ECONNREFUSED` or `connack
     timeout`) right after a node event, one restart each, 6 events. The watchdog arms only
     after a successful first start, so it does not cover these. The `mqtt-broker-wait` init
-    container does (#8586). It sends mosquitto an anonymous MQTT CONNECT and starts z2m only
+    container does. It sends mosquitto an anonymous MQTT CONNECT and starts z2m only
     once a CONNACK comes back. A TCP wait would pass the `connack timeout` cases, where the
     port accepts before the broker answers. mosquitto refuses the anonymous login, and that
     refusal is the CONNACK, so the pod spec carries no credential. After 180 s the init
@@ -117,7 +115,7 @@ procedure yet, so treat the restore behaviour below as read from the source, not
 
 ### The coordinator's recorded firmware
 
-The SLZB's own API reported this on 2026-11-14, from `http://<slzb_ip>/ha_info`:
+The SLZB's own API reports this, from `http://<slzb_ip>/ha_info`:
 
 | Field | Value |
 |---|---|

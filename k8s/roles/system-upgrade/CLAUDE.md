@@ -19,7 +19,7 @@ nothing else upgrades k3s. The decision is
 - **The Plans select the nodes in `system_upgrade_nodes`.** The list in `defaults/main.yml` holds
   `daniel-box` and `daniel-server`. A node joins the list only after its
   host package installs the `k3s-gates` component, because each Plan's `prepare` runs
-  `/host/usr/lib/homelab/k3s_gates.py` (#6413). Both Plans render an empty list as
+  `/host/usr/lib/homelab/k3s_gates.py`. Both Plans render an empty list as
   `no-node-selected`, a hostname no node carries, and setting the list back to empty is the
   durable pause.
   `k8s/roles/system-upgrade/tests/test_system_upgrade_role.py` holds that an empty
@@ -40,7 +40,7 @@ nothing else upgrades k3s. The decision is
   - `system-upgrade-controller.yaml` pins the controller image by digest and sets the pod's
     `priorityClassName` to the platform tier's class. It also sets the controller's
     requests and limits, because a BestEffort pod is evicted first under memory pressure
-    whatever its class (#8225). Changing them rolls the controller pod.
+    whatever its class. Changing them rolls the controller pod.
   - `system-upgrade-controller-env.yaml` sets the Job deadline bounds (3600 and 5400) and the
     Job backoff limit (`system_upgrade_job_backoff_limit`).
     The controller reads its environment at start, so a later change to either bound or to
@@ -72,7 +72,7 @@ nothing else upgrades k3s. The decision is
   the render test is the whole proof.
 - **`prepare` runs a script the host package ships.** `/host/usr/lib/homelab/k3s_gates.py`
   comes from the `k3s-gates` component (`hosts/components/k3s-gates/component.yml`). A Plan
-  that selects a node without it fails `prepare`, the closed direction (#6403).
+  that selects a node without it fails `prepare`, the closed direction.
 - **`system-upgrade-verify` compares each node's binary with the pin.** The renderer
   emits one Job per node in `system_upgrade_nodes` from `templates/verify/job.yaml.j2`, and
   Flux runs them once `flux/system-upgrade` reads Ready. Each Job reads its Node as `k3s-plan`

@@ -12,7 +12,7 @@ It does not touch the CSI sidecar Deployments
 Their memory request is the `longhorn` role's `system-managed-csi-components-resource-limits`
 Setting (`k8s/roles/longhorn/defaults/main.yml:k3s_longhorn_csi_sidecar_memory_request`), which
 longhorn-manager enforces. The manager clears any other value on its hourly tick, so a patch
-from this job rolls each of the four Deployments about twice an hour (#5958). Do not add a
+from this job rolls each of the four Deployments about twice an hour. Do not add a
 Deployment write here.
 
 ## At a glance

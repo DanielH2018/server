@@ -1,7 +1,5 @@
 # code-server — Browser-based VS Code
 
-**HISTORY —** Moved to k3s on 2026-08-10 (slice-7 Phase C).
-
 This role owns both the workload and the image it is built from
 (`k8s/roles/code-server/templates/Dockerfile.j2` + `k8s/roles/code-server/files/extensions.sh`);
 its `containers_list` entry is in `k8s/services.yml`.
@@ -36,7 +34,7 @@ rules below.
   `tests/services/apps/test_code_server_build_is_pinned.py` refuses a floating input.
 - Renovate has no datasource for a VS Code extension, so those bump by hand — the base-image PR
   is the natural moment. The exception is `Anthropic.claude-code`: it moves with every Renovate
-  bump of the CLI, in the same PR, and the `code-server build pins` group name says so (#4584).
+  bump of the CLI, in the same PR, and the `code-server build pins` group name says so.
 
 ## Only the small claim is backed up; anything worth keeping goes under one of its four paths
 
@@ -49,10 +47,6 @@ rules below.
 - **The git identity lives at `/config/.config/git/config`**, not `~/.gitconfig`. Mounting
   `~/.gitconfig` by subPath would break `git config --global`: a rename onto a bind-mounted file
   fails EBUSY.
-- **Delete the stale tree `/config/.local/share/code-server/extensions` by hand**, because the
-  server never reads it and the fix that stopped its growth does not remove what accumulated.
-  Since 2026-10-12 the volume also holds the Rust build output and the crate cache, so delete
-  the tree before Rust builds fill the volume.
 
 ## Rust is one pinned toolchain with no rustup; cargo writes only to the config volume
 
@@ -77,14 +71,13 @@ rules below.
 
 ## This image cannot compile LaTeX; `k8s/roles/texbrain/` owns compiling
 
-- TeX Live, `latexmk`, LaTeX Workshop and the PDF viewer extension were removed on 2026-08-27.
+- The image carries no TeX Live, `latexmk`, LaTeX Workshop or PDF viewer extension.
   There is no local fallback: texbrain needs the pod, a browser, and a jsDelivr mirror for any
   package outside its bundled TeX Live subset.
 
-## Ported WITHOUT docker plumbing: no DOCKER_HOST, so the in-IDE docker CLI and devcontainers are gone
+## The pod has no `DOCKER_HOST`, so the in-IDE docker CLI and devcontainers do not work
 
-- Operator decision 2026-08-10: docker-proxy-codeserver and the `codeserver` net dissolved with
-  the Docker copy.
+- The operator ruled that the pod carries no docker plumbing: no docker proxy and no docker network.
 
 ## How Flux deploys it: the image, the password Secret and the pre-pull
 
@@ -108,10 +101,9 @@ rules below.
   rotated value is live before code-server reconciles. A rotation reaches the cluster only
   through `cluster_vars.py write`. The renderer stamps a restart checksum on the Deployment, so
   a changed value rolls the pod.
-- **The new image is pulled before the old pod stops** (#5525), by the `code-server-prepull`
+- **The new image is pulled before the old pod stops**, by the `code-server-prepull`
   Kustomization, so the editor is down only for the container start. A cordoned daniel-box
-  leaves the pod unschedulable instead of moving it to daniel-server (operator ruling
-  2026-10-18, #5547). `docs/services/code-server-image-and-volumes.md`, *Why the image is
+  leaves the pod unschedulable instead of moving it to daniel-server (operator ruling). `docs/services/code-server-image-and-volumes.md`, *Why the image is
   pre-pulled*, has the pull timings and the mechanism.
 - The `code_server_k8s_image` ref, the snapshot Kustomization and the rollout wait are in
   `docs/services/code-server-image-and-volumes.md`, *How the image, snapshot and rollout fit

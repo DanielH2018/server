@@ -42,7 +42,7 @@ the container's name, because it names the *check* and the rules select it. A gr
   `k8s/roles/autofix-bridge/defaults/main.yml:render_secrets`, which carries only the
   credentials, and
   `templates/script-configmap.yaml.j2`. A setting never goes in the Secret: Flux's typed patch
-  reads a Secret's quoted `"300"` back as a number and refuses it (#5574).
+  reads a Secret's quoted `"300"` back as a number and refuses it.
 - The two fake-remux crons live in `hosts/components/fake-remux/files/`;
   `docs/monitoring/alerting/autofix-bridge-actuators.md` carries the command that runs either by hand safely.
 - Tests: `uv run pytest k8s/roles/autofix-bridge/tests` and `uv run pytest
@@ -122,10 +122,11 @@ here must satisfy this summary.
    that one off alone. Its fourth, `files/lidarr_backlog.py`, searches Lidarr's indexers for
    a batch of missing albums every few hours, because Lidarr itself searches an album only
    when it is added; `BACKLOG_BATCH=0` turns it off alone. **LIVE
-   (`DRY_RUN=false`)** since 2026-07-06, bounded by `GRACE_CYCLES=3`,
+   (`DRY_RUN=false`)**, bounded by `GRACE_CYCLES=3`,
    `MAX_ACTIONS_PER_CYCLE=5` and `DANGEROUS_MSG_PATTERNS`. A fourth valve,
-   `CLIENT_ERROR_PATTERNS`, was retired 2026-09-18 (#1951) as inert at the pinned *arr
-   versions, and **an *arr bump re-opens that**: re-run #1951's verify-by first.
+   `CLIENT_ERROR_PATTERNS`, is retired as inert at the pinned *arr
+   versions, and **an *arr bump re-opens that**: re-run the verify-by in
+   `docs/monitoring/alerting/autofix-bridge-actuators.md` first.
 2. **Host plane** — the two fake-remux crons, doing work the locked-down container cannot
    (host ffprobe on the media files), each writing a state file `fake-remux-health` reads into
    a textfile for the `other-setup-checks` rules. Both run as `sys_user`, never root.
@@ -136,7 +137,7 @@ here must satisfy this summary.
      download, ffprobes it, and **only then** deletes the fake and lets Sonarr import.
      `FAKE_REMUX_REPLACE_MODE` gates it; the template default is `shadow`, but **daniel-box
      runs `live`** by inventory override and that is the intended setting. Don't "restore" it.
-   - **disk-autoprune retired 2026-08-14, with no successor.** Nothing prunes disk on the
+   - **disk-autoprune is retired, with no successor.** Nothing prunes disk on the
      cluster nodes, so monitor-bridge's Root Disk pager is alerting without remediation —
      deliberately.
 
@@ -169,14 +170,10 @@ here must satisfy this summary.
 
 ## The cycle's verdict is exported on `CHECK_EXPORTER_PORT`, and a cycle that raises records 0
 
-The verdict export came with M6 batch B7. `files/autofix.py` serves
+`files/autofix.py` serves
 `homelab_check_success`, `homelab_check_last_run_timestamp_seconds` and
 `homelab_check_deadline_seconds`, labelled `check="arr-autoblock"`, on
 `CHECK_EXPORTER_PORT` through the shared `scripts/lib/check_exporter.py`. The `autofix-bridge` item on this
 role's `containers_list` entry renders the scrape job, the Service in
 `templates/service.yaml.j2` and the container port. A cycle that raises records 0. The `pods` rule group (`ArrAutoBlockFailing`,
-`AutofixBridgeDown`, `AutofixBridgeStale`) reads it and pages since B7's Cutover-1b.
-
-**HISTORY —** Renamed from `arr-autoblock` (2026-07-06) to stop proliferating a
-sidecar per fix, and moved in-cluster at the Docker uninstall (2026-08-14) with its behaviour
-and contract unchanged.
+`AutofixBridgeDown`, `AutofixBridgeStale`) reads it and pages.

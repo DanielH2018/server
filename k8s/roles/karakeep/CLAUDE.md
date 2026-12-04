@@ -31,18 +31,17 @@ loop to auto-tag bookmarks
   returns a constant body for the mobile app's connection test. `/api/version` stays behind
   Authelia.
 - **`/api/auth/*` stays behind Authelia on both names.** A bypass of all of `/api/` would put
-  the app password alone in front of next-auth's login on the internet (#1929).
+  the app password alone in front of next-auth's login on the internet.
 - **The `.local` monitoring route bypasses only `/api/v1/users/me/stats`**, the one path
-  homepage's widget reads (#2018).
+  homepage's widget reads.
 
 ## No screenshots; the pruner only logs until `karakeep_k8s_pruner_apply` is true
 
 - **Karakeep takes no screenshots** (`CRAWLER_STORE_SCREENSHOT=false` in
-  `templates/deployment.yaml.j2`). The operator ruled on 2026-12-03, with B2 storage at 75% of
-  its cap, that screenshots cost more backup storage than they are worth. No mount could keep
+  `templates/deployment.yaml.j2`). The operator ruled that screenshots cost more backup storage than they are worth. No mount could keep
   them alone out of the weekly backup. The `karakeep-stores-no-screenshots` row of
   `tests/k8s/rendered_properties/_image_property_rows.py` is the guard. The archive pruner
-  detaches the screenshots stored before the change, 30 days after each bookmark is archived.
+  detaches the screenshots stored earlier, 30 days after each bookmark is archived.
 - **`karakeep-archive-pruner`** (CronJob) prunes archived bookmarks by age, and only logs a
   dry run while `karakeep_k8s_pruner_apply` is false. Rules: `files/karakeep_archive_pruner.py`.
 
@@ -68,8 +67,8 @@ loop to auto-tag bookmarks
 - **`files/karakeep-time-tagger.py` is a fork of upstream's script, held to its own sha256.**
   Edit the script and the `karakeep-time-tagger-script-matches-its-pinned-sha256` row of
   `tests/repo/_config_rows.py` together. `defaults/main.yml` names the upstream commit.
-- **`AUTH_TRUSTED_ORIGINS` lists the two names the role routes, never upstream's `*`**
-  (#5781). A browser that reaches the app by any other name is refused, so add that origin
+- **`AUTH_TRUSTED_ORIGINS` lists the two names the role routes, never upstream's `*`**.
+  A browser that reaches the app by any other name is refused, so add that origin
   to the list in `deployment.yaml.j2` if one is ever needed. The
   `karakeep-auth-trusted-origins-are-its-own-names` row in
   `tests/k8s/rendered_properties/_image_property_rows.py` is the guard.
@@ -79,7 +78,7 @@ loop to auto-tag bookmarks
 - `manifests_extra_rollouts` rolls `karakeep-meilisearch` and `karakeep-time-tagger` on every
   manifest change. `MEILI_MASTER_KEY` and `KARAKEEP_PYTHON_API_KEY` are env vars read once at
   container start, so a key rotation that skips these two leaves them on the old value.
-- `karakeep-chrome` is listed with `restart_on: []` (#4564), so no karakeep edit restarts
+- `karakeep-chrome` is listed with `restart_on: []`, so no karakeep edit restarts
   chrome mid-crawl. The `extra-rollouts-restart-as-declared` row of
   `tests/repo/census_rows/test_census_rows_roles.py` pins both.
 
@@ -90,7 +89,7 @@ loop to auto-tag bookmarks
   runs on a read-only root. Add a path to `CHROME_WRITABLE_PATHS` in
   `tests/k8s/rendered_properties/_workload_property_rows.py` when a chromium flag makes it
   write somewhere new.
-- **The app's `/run` stays a Memory emptyDir** (#6387), or s6-overlay's preinit exits 111
+- **The app's `/run` stays a Memory emptyDir**, or s6-overlay's preinit exits 111
   before the app starts. The `karakeep-run-is-an-emptydir` row of
   `tests/k8s/rendered_properties/_image_property_rows.py` is the guard.
 

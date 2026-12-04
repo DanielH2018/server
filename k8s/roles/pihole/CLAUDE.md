@@ -3,8 +3,6 @@
 Pi-hole plus an unbound sidecar, deployed as two independent pods for deploy-time DNS
 continuity (`tests/services/network/test_pihole_redundancy.py::test_two_instances_are_rendered`).
 
-**HISTORY —** Coexisted with a Docker-era copy through the DNS cutover; that copy is retired.
-
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=pihole` gates the rollout
@@ -31,16 +29,16 @@ continuity (`tests/services/network/test_pihole_redundancy.py::test_two_instance
 
 - **Blocklist state is declared, not volume-seeded.** `pihole_k8s_adlists` and
   `pihole_k8s_regex_deny` are the declaration, and `templates/verify/gravity.yaml.j2` reconciles
-  them into each FTL. `pihole-FTL.db` moves on every DNS query, so a coexistence seed could never
+  them into each FTL. `pihole-FTL.db` moves on every DNS query, so a seeded copy could never
   pass a quiescent-state verification.
 - **The two Deployments render in separate Kustomizations on purpose.** Instance 1 is
   `templates/deployment.yaml.j2` in `pihole`, and instance 2 is `templates/deployment-2.yaml.j2`
   in `pihole-deferred`, both from one macro body in `templates/pihole-deployment.yaml.j2`. With
-  both in one directory an image-pin bump changed both pod templates in the same second and the
-  controller Recreate-cycled both instances (2026-09-28, #2884: 52s of LAN DNS downtime, and both
-  new pods failed their image pull against the resolver they had just replaced).
+  both in one directory an image-pin bump changes both pod templates in the same second and the
+  controller Recreate-cycles both instances: 52s of LAN DNS downtime, with both replacement
+  pods failing their image pull against the resolver they had just replaced.
   `manifests_deferred_files: [deployment-2.yaml]` with `manifests_deferred_dir_name:
-  pihole-instance-2` is the contract (#2899). `docs/edge/pihole-dns-continuity-record.md` records
+  pihole-instance-2` is the contract. `docs/edge/pihole-dns-continuity-record.md` records
   why the two instances must roll in sequence.
 - **LAN reverse-DNS is forwarded to the router, with `server=` rather than `rev-server=`.**
   `templates/config/pihole-dnsmasq.conf.j2` forwards the zone `lan_subnet` implies to
@@ -52,7 +50,7 @@ continuity (`tests/services/network/test_pihole_redundancy.py::test_two_instance
   `tests/services/network/test_pihole_lan_reverse_forwarding.py`.
 - **pihole-exporter reads `pihole_password` from this role's `pihole-env` Secret.** Its
   `defaults/main.yml` declares the Secret under `manifests_outside_secrets`, so a rotation moves the
-  exporter's restart checksum annotation and Flux rolls it with this role's pods (#5416). Renaming
+  exporter's restart checksum annotation and Flux rolls it with this role's pods. Renaming
   `pihole-env`, or moving the password to another key, needs the same edit in that
   declaration; `k8s/roles/pihole-exporter/CLAUDE.md` names the test that refuses a
   drift.
@@ -98,9 +96,9 @@ continuity (`tests/services/network/test_pihole_redundancy.py::test_two_instance
 
 - **The sibling check is `k8s/roles/pihole/templates/precheck/guard.yaml.j2`.** Under Flux,
   `pihole` rolls instance 1 whatever state instance 2 is in, and `pihole` cannot depend on
-  `pihole-deferred` without a cycle (#5695). The renderer writes `templates/precheck/` to
-  `pihole-precheck`, which `pihole` depends on (#5719,
-  `k8s/roles/pihole/tests/test_pihole_precheck.py::test_pihole_waits_on_the_guard_for_longer_than_its_deadline`).
+  `pihole-deferred` without a cycle. The renderer writes `templates/precheck/` to
+  `pihole-precheck`, which `pihole` depends on
+  (`k8s/roles/pihole/tests/test_pihole_precheck.py::test_pihole_waits_on_the_guard_for_longer_than_its_deadline`).
   `k8s/roles/pihole/files/pihole_sibling_guard.py:run` reads the
   EndpointSlices of `pihole` and `pihole-2-web`, which each select one instance
   (`k8s/roles/pihole/tests/test_pihole_sibling_guard.py::test_the_guard_reads_the_two_single_instance_services`).
@@ -125,7 +123,7 @@ continuity (`tests/services/network/test_pihole_redundancy.py::test_two_instance
 - **A failed guard also holds `pihole-deferred`**, which depends on `pihole`. A revision that
   rolls instance 1 and would also fix a down pihole-2 cannot reach it while the guard fails.
   Deleting the failed Job does not help, because Flux recreates it under the same name.
-- **Break-glass: set `pihole_k8s_sibling_guard: false` in `defaults/main.yml` (#5740).** The
+- **Break-glass: set `pihole_k8s_sibling_guard: false` in `defaults/main.yml`.** The
   render then holds no guard ConfigMap and no guard Job, `pihole-precheck` keeps only the guard's
   RBAC, and Flux prunes the failed Job. Merge that change, wait for the revision to reach
   pihole-2 and for pihole-2 to be Ready, then restore `true` in a second PR. The restore renders

@@ -47,8 +47,6 @@ shared conventions.
   gateways) — without it monitor-bridge's health check gets refused. The caller list is
   `netpol_from` on bazarr's `containers_list` entry, rendered through the shared
   `networkpolicy` macro (`scripts/renderer/template_filters/homepage_tiles.py:netpol_callers`).
-- **HISTORY —** the refusal happened on the health check's first three cycles (2026-08-29),
-  before the policy existed.
 
 ## Subtitle providers — PVC state, recorded here because the repo cannot hold it
 
@@ -57,7 +55,7 @@ on the `bazarr-config` PVC, so a grep of the tree proves nothing either way — 
 "the repo describes the deployment" property does not hold here. This section is the record
 instead. It is a reading, not a declaration: change a provider in the UI and this goes stale.
 
-Read from the live API on **2026-09-10** (`GET /api/system/settings` -> `general.enabled_providers`,
+Read from the live API (`GET /api/system/settings` -> `general.enabled_providers`,
 cross-checked against `GET /api/providers`, authed with the SOPS `bazarr_api_key`):
 
 | Provider | Status |
@@ -86,12 +84,12 @@ curl -sS -H "X-API-KEY: <bazarr_api_key>" http://<pod-ip>:6767/api/providers
 **Not adopted.** The Whisper provider transcribes the audio track when no published subtitle
 exists, which is the anime and foreign-audio case the other three miss — but there is no such
 case outstanding here. `GET /api/episodes/wanted` and `GET /api/movies/wanted` both returned
-`"total": 0` on 2026-09-10: the three providers satisfy the only language profile with nothing
+`"total": 0`: the three providers satisfy the only language profile with nothing
 missing. Against that, Whisper needs an ASR sidecar (`whisperai.endpoint` is already stubbed at
 `http://whisper:9001` in Bazarr's own defaults, pointing at nothing) and a CPU budget on
 `daniel-box` (`k8s/vars.yml:k8s_primary_node`), which is also the node running
 the GPU transcoder and most other workloads. So
-the cost is real and the benefit was zero on 2026-09-10. **Revisit when a wanted count stays
+the cost is real and the measured benefit is zero. **Revisit when a wanted count stays
 non-zero** — that is the measurement that would change the answer, not a judgement about the
 library.
 
@@ -104,5 +102,5 @@ library.
   the route's hostname, port, Authelia gate and public opt-out are the `containers_list`
   entry's.
 - **The route is LAN-only.** The entry in `k8s/services.yml` sets `public_route: false`,
-  so no public name renders whatever `k8s_public_route` says. The operator ruled it on
-  2026-11-15 (#8514): WireGuard covers remote use.
+  so no public name renders whatever `k8s_public_route` says. The operator ruled it:
+  WireGuard covers remote use.

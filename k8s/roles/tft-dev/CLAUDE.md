@@ -15,7 +15,7 @@ within a second of an edit. `k8s/roles/tft-assistant/CLAUDE.md` says how to use 
 
 ## Notable
 
-- **LAN-only, by operator ruling on 2026-12-03.** `public_route: false` on the `tft-dev`
+- **LAN-only, by operator ruling.** `public_route: false` on the `tft-dev`
   entry in `k8s/services.yml` renders the `.local.` name alone.
 - **Authelia is the only login.** `tft dev` checks nobody's identity, and its notes go to a
   scratch store that each restart empties.

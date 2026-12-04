@@ -2,8 +2,7 @@
 
 Grafana Loki plus a Grafana Alloy DaemonSet
 (`k8s/roles/loki-homelab/templates/alloy-daemonset.yaml.j2`) that ships every pod's logs to it.
-Deliberately separate from the `observability` Loki (decision KL1,
-`docs/archive/k3s-migration/slice-7-phase-d-loki.md`) — merging would give the
+Deliberately separate from the `observability` Loki: merging would give the
 verbatim-prompts store this role's LAN route
 (`k8s/roles/loki-homelab/templates/ingressroute.yaml.j2`), which it must not have.
 
@@ -49,17 +48,16 @@ firing alert to Alertmanager in the observability namespace, on its Service at p
 
 ## A LogQL selector in Alloy is a double-quoted string, never a backtick one
 
-Alloy's match-stage
-parser rejects a backtick string that Loki accepts, and that crash-looped the DaemonSet on
-2026-10-29. The `validate-alert-rules` hook boots the pinned Alloy on the rendered config
+Alloy's match-stage parser rejects a backtick string that Loki accepts, and that
+crash-loops the DaemonSet. The `validate-alert-rules` hook boots the pinned Alloy on the rendered config
 (`scripts/validate/alert_rules.py:run_alloy_load`), because `alloy validate` never builds
 the stages and so accepts the bad selector.
 
 ## The `job` label values are not this role's to choose; `loki_streams` renders them
 
 They render from `loki_streams` in
-`estate/vars.yml`, shared with the Pi's Alloy and with every selector that reads them
-(#3740). `tests/services/scraping/test_loki_stream_labels.py` fails when an emitted value
+`estate/vars.yml`, shared with the Pi's Alloy and with every selector that reads them.
+`tests/services/scraping/test_loki_stream_labels.py` fails when an emitted value
 and the consumers' values drift apart.
 
 ## A `stage.replace` redacts the capture group only, and each stage is prospective
@@ -74,7 +72,7 @@ reads the pod's log file and never rewrites it.
 ## The host stage only extracts the `program` label and adds no stage, so the line stays untouched
 
 The
-`loki.process "host"` stage extracts the rsyslog tag from syslog and authlog lines (#6163).
+`loki.process "host"` stage extracts the rsyslog tag from syslog and authlog lines.
 It runs only `stage.regex` and `stage.labels`, because the host rules' line filters and the `event=`
 logfmt queries read the raw rsyslog line. `tests/k8s/alloy/test_alloy_labels_host_program.py` fails on a missing
 label or an added stage.
@@ -96,7 +94,7 @@ rolls Loki alone.
 
 - **A separate `ingressroute-push` router**
   (`k8s/roles/loki-homelab/templates/ingressroute-push.yaml.j2`) is daniel-pi's push-only door.
-- **Persists:** `loki-homelab-data` (`longhorn-nobackup`, 5Gi) — logs, `744h` retention (`168h` for `{job="k8s-audit"}`, #8591); treated
+- **Persists:** `loki-homelab-data` (`longhorn-nobackup`, 5Gi) — logs, `744h` retention (`168h` for `{job="k8s-audit"}`); treated
   as bulky and reconstructible in spirit, so the retention window is the real bound, not backup
   (`k8s/roles/loki-homelab/defaults/main.yml:loki_homelab_storage_class`,
   `k8s/roles/loki-homelab/defaults/main.yml:loki_homelab_size`,
@@ -137,11 +135,8 @@ stages, with the measurement behind each.
 Loki keeps what a pod wrote after the pod is deleted, rescheduled or lost to a node reboot,
 once Alloy has opened the pod's log file. The two exceptions are at the end of this section.
 
-**HISTORY —** Measured 2026-09-10 over a 2-day window on `{namespace="homelab"}`: dozens of ReplicaSet
-generations that no longer exist still answer — `artifacts-7989779d8b-29kwl`,
-`authelia-558c86567-fv9cr`, eight `homepage-*` pods — several with lines continuing past their
-successor's first line. `speedtest-685455d6d9-fb847`, the pod #1604 reported as holding
-nothing, answers with its `Pinged hostname` line stamped `2026-09-09 11:00:04`.
+**HISTORY —** A 2-day window on `{namespace="homelab"}` still answered for dozens of deleted
+ReplicaSet generations. One of them, `speedtest-685455d6d9-fb847`, had been reported as holding nothing.
 
 So an empty result for a pod that went away is a claim about the query, not about the pod,
 until you have ruled out the query's window and its line budget, and the pod lived longer

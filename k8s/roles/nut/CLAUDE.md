@@ -1,8 +1,5 @@
 # nut — NUT primary (upsd + driver + upsmon), in-cluster
 
-**HISTORY —** Successor to the Docker `nut` sidecar (D6 reversed 2026-08-14 so Docker could leave
-daniel-server entirely).
-
 Pinned to daniel-server — the APC UPS is USB-attached there;
 the pin is physical and never unwinds (`k8s/roles/nut/templates/deployment.yaml.j2`).
 
@@ -16,7 +13,7 @@ the pin is physical and never unwinds (`k8s/roles/nut/templates/deployment.yaml.
 
 - **Flux's render pulls `ghcr.io/danielh2018/nut:<content tag>`**, with `imagePullPolicy:
   IfNotPresent`, and the *Image* line above names that repository. The role's defaults
-  still name the in-cluster registry. The image is built from
+  name the in-cluster registry. The image is built from
   `templates/Dockerfile.j2` (debian:bookworm-slim + nut). Config is **not** baked in, because
   the image is public on GHCR and `upsd.users` carries passwords. It mounts from the
   `nut-config` Secret, and the entrypoint stages it to `/etc/nut`.
@@ -25,22 +22,19 @@ the pin is physical and never unwinds (`k8s/roles/nut/templates/deployment.yaml.
   itself. Under `IfNotPresent`, a restart on daniel-server uses the image the last rollout
   pulled. GHCR or the mirror is needed only for a new content tag, or after kubelet's image
   garbage collection removed the image. A mirror that has already served the tag lets a cold
-  pull succeed during a WAN outage, the case D5 Open question 2 kept the mirror for. The image is
-  41.65 MB in four layers. On 2026-10-18 its largest layer (28.2 MB) pulled at 0.36-0.45 MB/s
+  pull succeed during a WAN outage. The image is
+  41.65 MB in four layers. Its largest layer (28.2 MB) pulls at 0.36-0.45 MB/s
   from GHCR or through a cold mirror, and in 0.4 s from a warm one. A cold pull of the whole
   image takes about two minutes, well inside Flux's default 600s `timeout`.
 - **The role also renders `nut-ghcr-mirror-probe`**, a ConfigMap holding the repository and
-  content tag node-exporter's `ghcr-mirror-pull` sidecar GETs through each node's mirror
-  (#5542). Only this role's render sees its own tag. No nut pod names the ConfigMap, so it
-  adds nothing to the restart checksum the renderer stamps on nut, and adding it rolled
-  nothing.
+  content tag node-exporter's `ghcr-mirror-pull` sidecar GETs through each node's mirror.
+  Only this role's render sees its own tag. No nut pod names the ConfigMap, so it
+  adds nothing to the restart checksum the renderer stamps on nut.
 - **Flux applies it.** Its
   `containers_list` entry is in `k8s/services.yml`, so nothing applies it by hand. A merged change reaches the cluster when `promote` publishes and
   verifies the next bundle. The Deployment is `Recreate`, so every roll stops upsd for the container
   start, plus a pull
-  when the content tag moved. That gap is time without power-cut shutdown coverage. The flip
-  itself rolled nut once, because the image ref moved to GHCR and the restart checksum
-  appeared.
+  when the content tag moved. That gap is time without power-cut shutdown coverage.
 - **`promote` builds the image, not `k8s/image-builder`.** The renderer writes the build
   context to `DIR/images/nut/` and its content tag to `DIR/images/tags.json`, and the
   Deployment's ref reads the same tag. promote's `images` job pushes that tag to GHCR when GHCR
@@ -59,7 +53,7 @@ the pin is physical and never unwinds (`k8s/roles/nut/templates/deployment.yaml.
   `/dev/bus/usb` is refused by a non-privileged device cgroup. See deployment.yaml.j2
   for the containment reasoning; a USB device plugin is the noted unprivileged follow-up.
 
-## Two-tier shutdown (unchanged from the Docker era)
+## Two-tier shutdown
 
 The pod's upsmon (primary) only **raises FSD** — it cannot power off the node. Each HOST
 runs `nut-client` with a `secondary`-mode upsmon (the `nut-secondary` component of the host's
@@ -67,10 +61,11 @@ package) watching the same upsd; it performs the real `systemctl poweroff`.
 Sequence: 300 s on battery (upssched) or LOWBATT → pod `upsmon -c fsd` → every armed host
 secondary powers off.
 
-**Both nodes are armed** since 2026-08-28. daniel-server reaches upsd over the pod's
+**Both nodes are armed.** daniel-server reaches upsd over the pod's
 `127.0.0.1:3493` hostPort; daniel-box crosses nodes to the Service's pinned ClusterIP
-(`nut_k8s_cluster_ip` in `k8s/roles/nut/defaults/main.yml`). Before that, daniel-box ran to battery end and lost power
-mid-write with etcd, the Longhorn primary replicas, Traefik and LAN DNS on it.
+(`nut_k8s_cluster_ip` in `k8s/roles/nut/defaults/main.yml`). An unarmed daniel-box would run to
+battery end and lose power mid-write with etcd, the Longhorn primary replicas, Traefik and LAN
+DNS on it.
 
 ### Why the two poweroffs are not staggered
 
@@ -89,7 +84,7 @@ secondary mode, which `upsmon.conf(5)` documents for **primary** mode only. Henc
 `nut_onbatt_shutdown_delay` (300 s, `defaults/main.yml`) decides how long a blip is ridden out
 before a planned stop. The end of the battery is a *different* trigger: `AT LOWBATT * EXECUTE
 lowbatt` raises FSD as soon as the UPS asserts LB (`battery.charge.low` 10,
-`battery.runtime.low` 120). Measured runtime 2026-08-28 was 987 s at 43 % load, so 300 leaves
+`battery.runtime.low` 120). Measured runtime is 987 s at 43 % load, so 300 leaves
 roughly 11 minutes for the poweroffs. `hosts/tests/host_config/test_nut_host_secondary.py` asserts the
 delay stays inside that band while a host beyond `ups_host` is armed.
 
@@ -109,7 +104,7 @@ checks it every `nut_host_watchdog_interval_minutes` (10 min), from the persiste
 own `ups-secondary-health.prom` textfile, which Prometheus labels with the host's origin, and
 `UpsSecondaryFailed` and `UpsSecondaryNotReporting` in
 `k8s/roles/observability/files/rules/other-setup-checks.yaml` read each host's series
-apart, so one host's `up` cannot mask the other's `down` (issue #952).
+apart, so one host's `up` cannot mask the other's `down`.
 
 **Arming the watchdog on a new host needs no ordering.** The rules select the host's `origin`
 label, so a new host needs its own pair of rules in the same change; no other side has to exist

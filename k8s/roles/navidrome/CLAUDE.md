@@ -4,9 +4,6 @@ Navidrome serves the music library at `media/music`
 (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_subpath`) on the shared media volume
 to its web UI and to Subsonic clients.
 
-**HISTORY —** It was stood up 2026-09-02 for issue #803, parked at zero replicas until
-2026-11-12, and unparked with an empty library for the music pipeline to fill.
-
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=navidrome` gates the rollout
@@ -73,7 +70,7 @@ to its web UI and to Subsonic clients.
   `manifests_files` only while `navidrome_k8s_replicas` is above 0. Traefik re-reads every
   IngressRoute on each config refresh and logs `no servers found for homelab/navidrome`
   whenever the EndpointSlice behind one is empty — every ~20s, forever, burying every other
-  router error (issue #1323). Flux prunes by its inventory (`prune: true`), so a render that
+  router error. Flux prunes by its inventory (`prune: true`), so a render that
   drops the route deletes the live IngressRoute at that promotion. The gate is in the list
   rather than the template because the prune's labelling wrapper refuses a template that
   renders no document.

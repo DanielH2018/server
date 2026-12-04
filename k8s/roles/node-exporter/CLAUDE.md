@@ -3,9 +3,6 @@
 Prometheus `node_exporter` as a DaemonSet
 (`k8s/roles/node-exporter/templates/daemonset.yaml.j2`).
 
-**HISTORY —** It was added at the Phase F drain so daniel-box gains `node_*` coverage it never
-had while daniel-server's LAN-published 9100 retires.
-
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=node-exporter` gates the rollout
@@ -69,18 +66,18 @@ mounted at `/textfile` and read by `--collector.textfile.directory`. A host prod
   holds the pairs to the hosts whose package lists `claude-code` and to their RC toggle, and
   `tests/services/alert_rules/test_claude_cgroup_consumers_agree_with_the_writer.py` holds the
   rules' selectors to the series the writer emits.
-- **The sidecar producer: `iscsi-sessions.prom` (#5826).** The `iscsi-sessions` container
+- **The sidecar producer: `iscsi-sessions.prom`.** The `iscsi-sessions` container
   runs `k8s/roles/node-exporter/files/iscsi-sessions.sh`, which the template inlines
   so that a script change rolls the DaemonSet. Every 60 s it reads
   `/sys/class/iscsi_session/*` and writes one `homelab_iscsi_session_info` series per
   session into the `node-exporter-iscsi-textfile` emptyDir. The exporter reads that
   directory through a second `--collector.textfile.directory`, a repeatable flag. A sidecar
-  reaches both nodes on the next `promote`. observability's `IscsiSessionStale` pages on a session
+  reaches both nodes through `promote`. observability's `IscsiSessionStale` pages on a session
   that is not `LOGGED_IN` for 15 minutes, and `IscsiSessionsNotReporting` pages on a file
   older than the script's `DEADLINE_S`.
   `k8s/roles/node-exporter/tests/test_iscsi_sessions.py::test_both_not_reporting_rules_carry_the_scripts_deadline`
   pins the rule literals to it. `docs/recovery/longhorn-disaster-recovery.md` has the cleanup.
-- **The sidecar producer: `ghcr-mirror-pull.prom` (#5542).** The `ghcr-mirror-pull`
+- **The sidecar producer: `ghcr-mirror-pull.prom`.** The `ghcr-mirror-pull`
   container runs `k8s/roles/node-exporter/files/ghcr-mirror-pull.sh`, inlined the same
   way. Every 600 s it GETs nut's manifest through the node's ghcr.io mirror endpoint with
   busybox's wget, and writes the verdict into the `node-exporter-ghcr-mirror-textfile`
@@ -93,7 +90,7 @@ mounted at `/textfile` and read by `--collector.textfile.directory`. A host prod
   `nut-ghcr-mirror-probe` ConfigMap, the one ConfigMap this pod names from another role's
   render. It is mounted as an optional directory, so a new tag arrives without a roll and a
   missing ConfigMap writes a down verdict. The registry role's `CLAUDE.md` names the two alerts.
-- **The sidecar producer: `dockerhub-mirror-pull.prom` (#6535).** The `dockerhub-mirror-pull`
+- **The sidecar producer: `dockerhub-mirror-pull.prom`.** The `dockerhub-mirror-pull`
   container runs the same script against the node's docker.io mirror endpoint, zot under
   its docker.io prefix. It sets `CHECK`, `REPOSITORY` and `REFERENCE` in its
   environment, so it reads no ConfigMap: it GETs the exporter's own image,
@@ -101,7 +98,7 @@ mounted at `/textfile` and read by `--collector.textfile.directory`. A host prod
   cached, so the check spends none of Docker Hub's anonymous pull limit. It writes into the
   `node-exporter-dockerhub-mirror-textfile` emptyDir, a fourth textfile directory.
   observability's `DockerhubMirrorPullFailed` and `DockerhubMirrorPullNotReporting` page on it.
-- **M3's producer metric contract governs every file here**
+- **The producer metric contract governs every file here**
   (`docs/archive/monitoring/m3-textfile-timer.md`, *The producer metric
   contract*). A *check file* carries a verdict and follows the whole contract. A *gauge set*,
   such as `claude_cgroup.prom`, carries measurements only. It is exempt from the
