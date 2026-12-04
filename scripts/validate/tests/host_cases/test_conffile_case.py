@@ -36,7 +36,7 @@ from lib.proc_testing import DEFAULT_TIMEOUT
 from validate import host_package_cases
 from validate.validate_lib import case_groups, conffile_case
 from validate.validate_lib import host_fixtures as fx
-from validate.validate_lib.host_container import CaseFailed
+from validate.validate_lib.host_container import CaseFailed, Container
 
 MODULE = "validate.validate_lib.conffile_case"
 SOURCE = "scripts/validate/validate_lib/conffile_case.py"
@@ -205,6 +205,41 @@ def test_an_installed_version_that_is_neither_fails_the_case(after):
 def test_the_host_packages_job_runs_the_conffile_case():
     runs = [run for _, run in case_groups.groups(host_package_cases.Cases)]
     assert conffile_case.run in runs
+
+
+class _RecordingContainer(Container):
+    """A container that records each script and answers an owner upgrade from 0.1 to 0.2."""
+
+    def __init__(self, work: Path) -> None:
+        super().__init__("no-image", "recording", work)
+        self.scripts: list[str] = []
+        self.version = "0.1"
+
+    def sh(self, script: str, timeout: int = 900) -> subprocess.CompletedProcess:
+        self.scripts.append(script)
+        stdout = ""
+        if script.startswith("dpkg-query"):
+            stdout = f"ii {self.version}"
+        elif "--show-cursor" in script:
+            stdout = "-- cursor: s=1"
+        elif "--after-cursor" in script:
+            stdout = "Starting homelab-reconcile.service...\n"
+        elif "--only-upgrade" in script:
+            self.version = "0.2"
+        return subprocess.CompletedProcess(script, 0, stdout, "")
+
+
+def test_the_upgrades_apt_update_reads_the_test_repository_alone(tmp_path):
+    # The image's ubuntu.sources names a remote mirror, and its retries cost minutes when it is slow.
+    c = _RecordingContainer(tmp_path)
+
+    assert conffile_case._upgrade(c, "0.2") == KEPT
+
+    updates = [script for script in c.scripts if "apt-get update" in script]
+    assert updates
+    for script in updates:
+        assert "-o Dir::Etc::sourcelist=sources.list.d/homelab.sources" in script
+        assert "-o Dir::Etc::sourceparts=-" in script
 
 
 def _docstrings(node: ast.AST) -> set[int]:

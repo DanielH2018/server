@@ -25,6 +25,10 @@ LAST_SUCCESS = "/var/lib/homelab-updater/last_success"
 HOLD = "/var/lib/homelab-updater/hold"
 RETRY_DELAY_DROPIN = "/etc/apt/apt.conf.d/90-test-retry-delay"
 RETRY_DELAY_CAP = 'Acquire::Retries::Delay::Maximum "1";'
+# apt options that read the test repository's homelab.sources alone, not the image's mirror.
+HOMELAB_APT = (
+    "-o Dir::Etc::sourcelist=sources.list.d/homelab.sources -o Dir::Etc::sourceparts=-"
+)
 
 
 # apt fetches the signed InRelease first, and Release only when that is missing.

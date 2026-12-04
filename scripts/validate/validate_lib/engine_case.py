@@ -48,6 +48,7 @@ from renderer.renderer_lib import host as host_mode
 from validate.validate_lib import secrets_case
 from validate.validate_lib.host_container import (
     CaseRun,
+    HOMELAB_APT,
     PROM,
     CaseFailed,
     Container,
@@ -63,9 +64,6 @@ PENDING = f'homelab_docker_engine_pending{{host="{HOST}"}} 1'
 CLEARED = PENDING[:-1] + "0"
 # The upstream version A carries, below any pin the real package can hold.
 HELD_UPSTREAM = "0.0.1"
-HOMELAB_APT = (
-    "-o Dir::Etc::sourcelist=sources.list.d/homelab.sources -o Dir::Etc::sourceparts=-"
-)
 REFUSED = "refused"
 MOVED = "moved"
 NAME = "hold the Docker engine through an updater run"
