@@ -138,8 +138,7 @@ otherwise and prints the offending line, because GitHub closes an issue named af
 **After a squash merge, reset the branch before any follow-up commit.** Run
 `cd <your worktree> && git fetch origin && git reset --hard origin/master`, then commit the
 follow-up work. A plain push from the old branch recreates the deleted remote branch with the
-pre-squash commits, so the follow-up PR opens CONFLICTING and GitHub runs no checks on it
-(PR #543).
+pre-squash commits, so the follow-up PR opens CONFLICTING and GitHub runs no checks on it.
 
 ## Reading the verdict
 
