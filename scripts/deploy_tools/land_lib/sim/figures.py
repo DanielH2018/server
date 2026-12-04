@@ -9,7 +9,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from deploy_tools.land_lib.sim.records import Landing
-from deploy_tools.land_lib.sim.simulator import RUN_JOBS, Day, jobs_at
+from deploy_tools.land_lib.sim.jobs import RUN_JOBS, jobs_at
+from deploy_tools.land_lib.sim.simulator import Day
 
 # How far the replayed turn wait may fall from the ledger's `turn_wait`, under the policy that
 # ran, before the replay reads as not reproducing its window.
@@ -73,9 +74,10 @@ def check(landings: list[Landing], day: Day) -> Check:
     """`day`'s turn wait, replayed from `landings`, against the `turn_wait` their ledger recorded.
 
     A landing with no ledger value, such as a hand-off logged before a continuation's ledger
-    line carried its parent's wait (2026-12-02), counts on neither side.
+    line carried its parent's wait (2026-12-02), counts on neither side, as does a landing
+    that started before the window.
     """
-    asked = [la for la in landings if la.asks]
+    asked = [la for la in landings if la.asks and not la.context]
     pairs = [
         (wait, la.ledger_wait)
         for la, wait in zip(asked, day.waits, strict=True)
