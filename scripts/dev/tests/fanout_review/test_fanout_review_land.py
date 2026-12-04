@@ -336,6 +336,14 @@ def test_a_fetch_that_loses_the_race_for_origin_master_is_retried(tmp_path):
     assert calls[-1][-5:] == ["worktree", "add", "--detach", str(path), "origin/master"]
 
 
+def test_a_fetch_that_keeps_losing_the_race_gives_up_after_three_attempts(tmp_path):
+    run, calls = _fetch_outcomes(*[subprocess.CompletedProcess([], 1, "", RACE)] * 3)
+    _, why = _fresh_checkout(run, tmp_path, "origin/master", "4000")
+    assert "incorrect old value provided" in why
+    assert len([argv for argv in calls if "fetch" in argv]) == 3
+    assert not any("add" in argv for argv in calls)
+
+
 def test_any_other_fetch_error_is_returned_after_one_attempt(tmp_path):
     run, calls = _fetch_outcomes(
         subprocess.CompletedProcess([], 128, "", "fatal: unable to access remote")
