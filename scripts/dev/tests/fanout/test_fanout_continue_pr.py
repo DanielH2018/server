@@ -13,7 +13,7 @@ from lib.git_testing import commit, git_out, init_repo, scrub_process_git_env
 from lib.proc_testing import run as proc_run
 from _fanout_fakes import HOST_KEY, fake_tools, labelled_issue, ok
 
-HEADROOM = f"1\n12884901888\n1\n12884901888\n0\n{HOST_KEY}\n"
+HEADROOM = f"1\n12884901888\n1\n12884901888\n0\n33554432\n{HOST_KEY}\n"
 CLAIMED = [labelled_issue(1, "one")]
 
 

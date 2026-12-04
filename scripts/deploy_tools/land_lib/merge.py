@@ -295,7 +295,7 @@ def _start_run(
     before it finishes. The branch is also left as it is for a head that moved after the
     landing policy pinned it, a head admitted on an approval, a PR GitHub reads as
     conflicting, and an update that fails. A head a landing batch tested is left too
-    (`batch.py`): the batch stacked it on the master of the turn, and an update would make a
+    (`batch_stack.py`): the batch stacked it on the master of the turn, and an update would make a
     head no run tested.
 
     Returns:
@@ -470,7 +470,7 @@ def await_merge(ln: Landing, take_turn: TakeTurn = _no_turn) -> None:
     GitHub has moved the head, `_start_run` stands it in the line as a draft, and that update
     is the one this landing makes.
 
-    A head a landing batch tested (`batch.py`) merges with no stale-base check while it is
+    A head a landing batch tested (`batch_stack.py`) merges with no stale-base check while it is
     the head the batch stacked and master is still the commit the batch stacked it on
     (`stale_base.batch_tested`). The seconds of the batch's run reach this wait with the
     seconds in line for the turn, and the wait then ends inside the two merge budgets.

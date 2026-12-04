@@ -1,8 +1,8 @@
 ---
-# zot has no auth, so reaching its port is pushing and deleting there. Two kinds of caller:
-# containerd, a host process whose pulls arrive SNAT'd to daniel-box's cni0 gateway over the
-# loopback hostPort or to daniel-server's flannel.1 address over the ClusterIP, which only an
-# ipBlock admits; and the tagger's pods.
+# Reaching this port is reading zot; a write also needs the writer's credential. Three kinds of
+# caller: containerd, a host process whose pulls arrive SNAT'd to daniel-box's cni0 gateway over
+# the loopback hostPort or to daniel-server's flannel.1 address over the ClusterIP, which only an
+# ipBlock admits; the tagger's pods; and source-controller, for break-glass.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -23,6 +23,26 @@ spec:
         - podSelector:
             matchLabels:
               app: zot-tagger
+      ports:
+        - protocol: TCP
+          port: {{ k8s_zot_port }}
+    # DECIDED: a standing grant for source-controller to zot, not a hand-applied policy at
+    # break-glass time. Break-glass points the OCIRepository `homelab` at zot's local
+    # `homelab-manifests` repository, so source-controller must reach this port before it can
+    # fetch the artifact. A rule rendered only under `flux_break_glass` would sit inside that
+    # artifact, so the operator would still apply it by hand on the way in. The cost is small:
+    # an anonymous caller may only read here, and every image zot serves is public upstream or
+    # a bundle source-controller already fetches.
+    # namespaceSelector and podSelector are sibling keys in ONE peer, so they AND: the
+    # source-controller pods in flux-system only. As two items they would OR, admitting every
+    # flux-system pod and any `app: source-controller` pod in {{ k8s_namespace }}.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: flux-system
+          podSelector:
+            matchLabels:
+              app: source-controller
       ports:
         - protocol: TCP
           port: {{ k8s_zot_port }}

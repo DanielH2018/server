@@ -20,62 +20,81 @@ from dev.fanout_lib.transport import HOST_READ_COMMAND, read_host
 GIB = 1024**3
 
 
-def _r(host, cap, current, agents=0, plane_cap=None, plane_current=0):
-    """A reading whose login plane does not bound it unless a test says so.
+def _r(
+    host,
+    cap,
+    current,
+    agents=0,
+    plane_cap=None,
+    plane_current=0,
+    available: float | None = 64 * GIB,
+):
+    """A reading whose login plane and MemAvailable do not bound it unless a test says so.
 
     `plane_cap=None` keeps every fleet-only case measuring the fleet arithmetic it was
-    written for; the cases below that mean to exercise the plane pass it explicitly.
+    written for; the cases below that mean to exercise the plane pass it explicitly. The
+    64 GiB MemAvailable does the same for daniel-box's floor.
     """
-    return HostReading(host, cap, current, plane_cap, plane_current, agents)
+    return HostReading(
+        host, cap, current, plane_cap, plane_current, agents,
+        mem_available_bytes=None if available is None else int(available),
+    )  # fmt: skip
 
 
 FLEET_ONLY = "5754224640\n12884901888\n4\n"
 BOTH_PLANES = "5754224640\n12884901888\n4952506368\n8589934592\n4\n"
+AVAILABLE_KB = "15278380\n"
 
 
-def test_parse_reading_is_clean_on_the_six_line_shape():
-    r = parse_reading("daniel-box", f"{BOTH_PLANES}{HOST_KEY}\n")
+def test_parse_reading_is_clean_on_the_seven_line_shape():
+    r = parse_reading("daniel-box", f"{BOTH_PLANES}{AVAILABLE_KB}{HOST_KEY}\n")
     assert r == HostReading(
-        "daniel-box", 12884901888, 5754224640, 8589934592, 4952506368, 4, HOST_KEY
-    )
+        "daniel-box", 12884901888, 5754224640, 8589934592, 4952506368, 4, HOST_KEY,
+        mem_available_bytes=15278380 * 1024,
+    )  # fmt: skip
 
 
-def test_parse_reading_reads_max_as_no_cap_on_either_side():
+def test_parse_reading_reads_max_as_no_cap_and_none_as_no_mem_available():
     r = parse_reading(
-        "daniel-server", f"1200918528\nmax\n952242176\nmax\n1\n{HOST_KEY}\n"
+        "daniel-server", f"1200918528\nmax\n952242176\nmax\n1\nnone\n{HOST_KEY}\n"
     )
     assert r.cap_bytes is None and r.plane_cap_bytes is None
+    assert r.mem_available_bytes is None
 
 
 def test_parse_reading_is_flagged_on_a_read_that_lost_its_signing_key_line():
     """A host whose key read printed nothing must not parse: the gate fails closed."""
-    with pytest.raises(ValueError, match=r"expected 6 lines from the host read"):
-        parse_reading("daniel-box", BOTH_PLANES)
+    with pytest.raises(ValueError, match=r"expected 7 lines from the host read"):
+        parse_reading("daniel-box", f"{BOTH_PLANES}{AVAILABLE_KB}")
 
 
 def test_parse_reading_never_puts_the_read_output_in_its_message():
     """user.signingkey can name a PRIVATE key file, so the output stays out of the error."""
     secret = "-----BEGIN OPENSSH PRIVATE KEY-----"
-    with pytest.raises(ValueError, match=r"expected 6 lines from the host read") as err:
-        parse_reading("daniel-box", f"{BOTH_PLANES}{secret}\nmore\n")
+    with pytest.raises(ValueError, match=r"expected 7 lines from the host read") as err:
+        parse_reading("daniel-box", f"{BOTH_PLANES}{AVAILABLE_KB}{secret}\nmore\n")
     assert secret not in str(err.value)
 
 
 def test_parse_reading_is_flagged_on_a_short_or_non_numeric_read():
-    with pytest.raises(ValueError, match=r"expected 6 lines from the host read"):
+    with pytest.raises(ValueError, match=r"expected 7 lines from the host read"):
         parse_reading("daniel-box", FLEET_ONLY)
-    with pytest.raises(ValueError, match=r"expected 6 lines from the host read"):
-        parse_reading("daniel-box", f"{FLEET_ONLY}{HOST_KEY}\n")
-    with pytest.raises(ValueError, match=r"expected 6 lines from the host read"):
+    with pytest.raises(ValueError, match=r"expected 7 lines from the host read"):
+        parse_reading("daniel-box", f"{BOTH_PLANES}{HOST_KEY}\n")
+    with pytest.raises(ValueError, match=r"expected 7 lines from the host read"):
         parse_reading("daniel-box", "5754224640\n")
     with pytest.raises(ValueError, match=r"invalid literal for int\(\)"):
         parse_reading(
-            "daniel-box", f"lots\n12884901888\n4952506368\n8589934592\n4\n{HOST_KEY}\n"
+            "daniel-box",
+            f"lots\n12884901888\n4952506368\n8589934592\n4\n{AVAILABLE_KB}{HOST_KEY}\n",
         )
     with pytest.raises(ValueError, match=r"invalid literal for int\(\)"):
         parse_reading(
-            "daniel-box", f"5754224640\n12884901888\n4952506368\nlots\n4\n{HOST_KEY}\n"
+            "daniel-box",
+            f"5754224640\n12884901888\n4952506368\nlots\n4\n{AVAILABLE_KB}{HOST_KEY}\n",
         )
+    with pytest.raises(ValueError, match=r"invalid literal for int\(\)"):
+        parse_reading("daniel-box", f"{BOTH_PLANES}1.5e+07\n{HOST_KEY}\n")
 
 
 def test_an_uncapped_host_has_no_headroom():
@@ -218,6 +237,39 @@ def test_a_batch_is_placed_when_both_the_fleet_and_the_plane_have_room():
     assert place(["a"], readings) == [("a", "daniel-server")]
 
 
+def test_daniel_box_admits_a_batch_that_leaves_the_floor_above_8_gib():
+    """10.5 GiB available, 2 GiB batch: 8.5 GiB remains, so the batch is placed."""
+    readings = [_r("daniel-box", 20 * GIB, 1, available=10.5 * GIB)]
+    assert place(["a"], readings) == [("a", "daniel-box")]
+
+
+def test_daniel_box_refuses_a_batch_that_would_take_mem_available_under_8_gib():
+    """2026-12-03's shape: the fleet cap has 18 GiB of room, MemAvailable 9.5 GiB.
+
+    With 11.5 GiB the first batch fits and the second does not: each placement spends a
+    reservation against the floor.
+    """
+    roomy_fleet = [_r("daniel-box", 20 * GIB, 2 * GIB, available=9.5 * GIB)]
+    with pytest.raises(NoHeadroom) as exc:
+        place(["a"], roomy_fleet)
+    assert "under its MemAvailable floor" in str(exc.value)
+    one_fits = [_r("daniel-box", 20 * GIB, 2 * GIB, available=11.5 * GIB)]
+    with pytest.raises(NoHeadroom):
+        place(["a", "b"], one_fits)
+
+
+def test_daniel_box_is_refused_when_mem_available_could_not_be_read():
+    """A launch gate that fails open is #11234: no reading means no batch on the control plane."""
+    readings = [
+        _r("daniel-box", 20 * GIB, 1, available=None),
+        _r("daniel-server", 6 * GIB, 1, available=None),
+    ]
+    assert place(["a"], readings) == [("a", "daniel-server")]
+    with pytest.raises(NoHeadroom) as exc:
+        place(["a"], readings, pin="daniel-box")
+    assert "MemAvailable unreadable" in str(exc.value)
+
+
 def test_the_read_command_is_one_read_only_string():
     for command in (READ_COMMAND, HOST_READ_COMMAND):
         assert "\n" not in command
@@ -241,11 +293,16 @@ def test_the_read_command_reads_the_running_users_own_login_plane():
 
 def test_read_host_goes_over_ssh_only_for_the_other_host():
     tools, run = fake_tools(
-        {"daniel-server": ok(f"1\n10737418240\n2\n8589934592\n0\n{HOST_KEY}\n")}
+        {
+            "daniel-server": ok(
+                f"1\n10737418240\n2\n8589934592\n0\n{AVAILABLE_KB}{HOST_KEY}\n"
+            )
+        }
     )
     assert read_host(tools, "daniel-server") == HostReading(
-        "daniel-server", 10737418240, 1, 8589934592, 2, 0, HOST_KEY
-    )
+        "daniel-server", 10737418240, 1, 8589934592, 2, 0, HOST_KEY,
+        mem_available_bytes=15278380 * 1024,
+    )  # fmt: skip
     # One call, not two: the signing-key read rides the headroom read's connection.
     assert run.calls == [("daniel-server", HOST_READ_COMMAND, None)]
 

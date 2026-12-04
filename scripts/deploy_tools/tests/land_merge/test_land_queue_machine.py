@@ -1,6 +1,6 @@
 """Who takes the landing turn, which drafts its holder stacks and when it merges.
 
-The machine drives `queue_machine.schedule`, the function `turn._wait`, `batch._members` and
+The machine drives `queue_machine.schedule`, the function `turn._wait`, `batch_members.choose` and
 `slots._ask` call, through arrivals, polls, merges, verdicts, step-outs and deaths, and
 checks the predicates in `core/invariants.py` after every step. It stands in for the I/O
 around that function: one holder slot for the `flock`, a poll every `MERGE_POLL_S`, a ticket
@@ -169,7 +169,7 @@ class Landings:
                     return None
 
     def _members(self, w: Waiter) -> list[Place]:
-        """The drafts the holder stacks, as `batch._members` asks: one kind read at a time."""
+        """The drafts the holder stacks, as `batch_members.choose` asks: one kind read at a time."""
         queue = QueueState(replace(w.place, kind=w.kind), Asks.MEMBERS, self._drafts())
         members: list[Place] = []
         while True:

@@ -23,7 +23,7 @@ GIB = 1024**3
 def _reply(cap_gib: int) -> str:
     """A host read with 1 byte used under a `cap_gib` cap on both planes, signing verifiably."""
     cap = cap_gib * GIB
-    return f"1\n{cap}\n1\n{cap}\n0\n{HOST_KEY}\n"
+    return f"1\n{cap}\n1\n{cap}\n0\n33554432\n{HOST_KEY}\n"
 
 
 ROOMY = _reply(12)

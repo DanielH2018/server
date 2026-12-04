@@ -11,7 +11,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict="
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:isDraft,state,mergeable,headRefOid
@@ -36,7 +36,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 logger "event=land_transition pr=999 from=holding to=merging at=1764000001.000 verdict="
@@ -64,7 +64,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:isDraft,state,mergeable,headRefOid
@@ -119,7 +119,7 @@ sleep 30
 line "stand" "999" "-" "1"
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 60s"
+say "  2025-11-24T16:01:01Z took the landing turn after 60s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000061.000 verdict="
 line "leave" "999"
 gh:isDraft,state,mergeable,headRefOid
@@ -133,7 +133,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict="
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:isDraft,state,mergeable,headRefOid
@@ -181,13 +181,13 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
-say "  master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
+say "  2025-11-24T16:00:01Z master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
 gh "api" "-X" "PUT" "repos/{owner}/{repo}/pulls/999/update-branch" "-f" "expected_head_sha=aaaaaaaaaa"
 gh:state,mergeable,headRefOid
 sleep 3
@@ -222,7 +222,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 logger "event=land_transition pr=999 from=holding to=merging at=1764000001.000 verdict="
@@ -730,7 +730,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 publish "999" "-"
@@ -752,7 +752,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:compare "api" "repos/{owner}/{repo}/compare/bbbbbbbbbb...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
@@ -767,7 +767,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict="
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:isDraft,state,mergeable,headRefOid
@@ -789,11 +789,11 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
-say "  master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
+say "  2025-11-24T16:00:01Z master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
 gh "api" "-X" "PUT" "repos/{owner}/{repo}/pulls/999/update-branch" "-f" "expected_head_sha=aaaaaaaaaa"
 gh:state,mergeable,headRefOid
 sleep 3
@@ -807,7 +807,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict="
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:isDraft,state,mergeable,headRefOid
@@ -828,7 +828,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 logger "event=land_transition pr=999 from=holding to=merging at=1764000001.000 verdict="
@@ -856,11 +856,11 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
-say "  master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
+say "  2025-11-24T16:00:01Z master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
 gh "api" "-X" "PUT" "repos/{owner}/{repo}/pulls/999/update-branch" "-f" "expected_head_sha=aaaaaaaaaa"
 gh:state,mergeable,headRefOid
 sleep 3
@@ -892,7 +892,7 @@ sleep 30
 line "stand" "999" "-" "1"
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 60s"
+say "  2025-11-24T16:01:31Z took the landing turn after 60s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000091.000 verdict="
 line "leave" "999"
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
@@ -921,7 +921,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 logger "event=land_transition pr=999 from=holding to=merging at=1764000001.000 verdict="
@@ -1368,7 +1368,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "bbbbbbbbbb" ""
 try_turn
 line "stand" "999" "bbbbbbbbbb" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:isDraft,state,mergeable,headRefOid
@@ -1387,11 +1387,11 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
-say "  master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
+say "  2025-11-24T16:00:01Z master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
 gh "api" "-X" "PUT" "repos/{owner}/{repo}/pulls/999/update-branch" "-f" "expected_head_sha=aaaaaaaaaa"
 gh:state,mergeable,headRefOid
 sleep 3
@@ -1424,7 +1424,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
@@ -1461,7 +1461,7 @@ gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=
 gh_json "pr" "view" "999" "--json" "files,headRefOid"
 logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=quiet"
 try_turn
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 git "fetch" "-q" "origin" "master" cwd="<primary>"
 say "  checking PR #1001 from the line, as this landing checked its own PR"
@@ -1736,11 +1736,11 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
-say "  master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
+say "  2025-11-24T16:00:01Z master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
 gh "api" "-X" "PUT" "repos/{owner}/{repo}/pulls/999/update-branch" "-f" "expected_head_sha=aaaaaaaaaa"
 gh:state,mergeable,headRefOid
 sleep 3
@@ -1832,11 +1832,11 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
-say "  master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
+say "  2025-11-24T16:00:01Z master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
 gh "api" "-X" "PUT" "repos/{owner}/{repo}/pulls/999/update-branch" "-f" "expected_head_sha=aaaaaaaaaa"
 gh:state,mergeable,headRefOid
 sleep 3
@@ -1906,11 +1906,11 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
-say "  master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
+say "  2025-11-24T16:00:01Z master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
 gh "api" "-X" "PUT" "repos/{owner}/{repo}/pulls/999/update-branch" "-f" "expected_head_sha=aaaaaaaaaa"
 gh:state,mergeable,headRefOid
 sleep 3
@@ -1932,7 +1932,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict="
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:isDraft,state,mergeable,headRefOid
@@ -2382,7 +2382,7 @@ gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=bbbbbbbbbb&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
 gh:compare "api" "repos/{owner}/{repo}/compare/bbbbbbbbbb...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
-say "  master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
+say "  2025-11-24T16:00:01Z master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
 gh "api" "-X" "PUT" "repos/{owner}/{repo}/pulls/999/update-branch" "-f" "expected_head_sha=bbbbbbbbbb"
 gh:state,mergeable,headRefOid
 sleep 300
@@ -2419,11 +2419,11 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
-say "  master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
+say "  2025-11-24T16:00:01Z master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
 gh "api" "-X" "PUT" "repos/{owner}/{repo}/pulls/999/update-branch" "-f" "expected_head_sha=aaaaaaaaaa"
 gh:state,mergeable,headRefOid
 sleep 3
@@ -2446,7 +2446,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:master
@@ -2468,7 +2468,7 @@ sleep 300
 line "stand" "999" "-" "1"
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 300s"
+say "  2025-11-24T16:05:01Z took the landing turn after 300s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000301.000 verdict="
 line "leave" "999"
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
@@ -2954,7 +2954,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict="
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:isDraft,state,mergeable,headRefOid
@@ -2992,14 +2992,14 @@ sleep 10
 gh:state,mergeable,headRefOid
 say "  aaaaaaaa: GitHub rate limit; the quota frees in 900s; the merge wait backs off until it does"
 release_turn
-say "  gave the landing turn back to wait out GitHub's secondary rate limit for 570s"
+say "  2025-11-24T16:00:32Z gave the landing turn back to wait out GitHub's secondary rate limit for 570s"
 logger "event=land_transition pr=999 from=holding to=yielded at=1764000032.000 verdict="
 sleep 570
 logger "event=land_transition pr=999 from=yielded to=queued at=1764000602.000 verdict="
 line "join" "999" "-" "1"
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:10:02Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000602.000 verdict="
 line "leave" "999"
 release_turn
@@ -3082,7 +3082,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:master
@@ -3100,11 +3100,11 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
-say "  master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
+say "  2025-11-24T16:00:01Z master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
 gh "api" "-X" "PUT" "repos/{owner}/{repo}/pulls/999/update-branch" "-f" "expected_head_sha=aaaaaaaaaa"
 gh:state,mergeable,headRefOid
 sleep 3
@@ -3160,7 +3160,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 logger "event=land_transition pr=999 from=holding to=merging at=1764000001.000 verdict="
@@ -3607,11 +3607,11 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
-say "  master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
+say "  2025-11-24T16:00:01Z master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
 gh "api" "-X" "PUT" "repos/{owner}/{repo}/pulls/999/update-branch" "-f" "expected_head_sha=aaaaaaaaaa"
 gh:state,mergeable,headRefOid
 sleep 3
@@ -3651,7 +3651,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 logger "event=land_transition pr=999 from=holding to=merging at=1764000001.000 verdict="
@@ -4177,7 +4177,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict="
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:isDraft,state,mergeable,headRefOid
@@ -4629,7 +4629,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 logger "event=land_transition pr=999 from=holding to=merging at=1764000001.000 verdict="
@@ -4667,11 +4667,11 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
-say "  master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
+say "  2025-11-24T16:00:01Z master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
 gh "api" "-X" "PUT" "repos/{owner}/{repo}/pulls/999/update-branch" "-f" "expected_head_sha=aaaaaaaaaa"
 gh:state,mergeable,headRefOid
 sleep 3
@@ -4688,11 +4688,11 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
-say "  master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
+say "  2025-11-24T16:00:01Z master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
 gh "api" "-X" "PUT" "repos/{owner}/{repo}/pulls/999/update-branch" "-f" "expected_head_sha=aaaaaaaaaa"
 gh:state,mergeable,headRefOid
 sleep 3
@@ -4716,7 +4716,7 @@ logger "event=land_transition pr=999 from=own-run to=queued at=1764000031.000 ve
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:31Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000031.000 verdict="
 line "leave" "999"
 logger "event=land_transition pr=999 from=holding to=merging at=1764000031.000 verdict="
@@ -4783,7 +4783,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:master
@@ -4858,7 +4858,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 logger "event=land_transition pr=999 from=holding to=merging at=1764000001.000 verdict="
@@ -4886,11 +4886,11 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
-say "  master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
+say "  2025-11-24T16:00:01Z master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
 gh "api" "-X" "PUT" "repos/{owner}/{repo}/pulls/999/update-branch" "-f" "expected_head_sha=aaaaaaaaaa"
 gh:state,mergeable,headRefOid
 sleep 3
@@ -4921,11 +4921,11 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
-say "  master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
+say "  2025-11-24T16:00:01Z master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
 gh "api" "-X" "PUT" "repos/{owner}/{repo}/pulls/999/update-branch" "-f" "expected_head_sha=aaaaaaaaaa"
 gh:state,mergeable,headRefOid
 sleep 10
@@ -4955,11 +4955,11 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
-say "  master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
+say "  2025-11-24T16:00:01Z master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
 gh "api" "-X" "PUT" "repos/{owner}/{repo}/pulls/999/update-branch" "-f" "expected_head_sha=aaaaaaaaaa"
 gh:state,mergeable,headRefOid
 sleep 3
@@ -5003,7 +5003,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 logger "event=land_transition pr=999 from=holding to=merging at=1764000001.000 verdict="
@@ -5094,7 +5094,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 logger "event=land_transition pr=999 from=holding to=merging at=1764000001.000 verdict="
@@ -5122,13 +5122,13 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
-say "  master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
+say "  2025-11-24T16:00:01Z master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
 gh "api" "-X" "PUT" "repos/{owner}/{repo}/pulls/999/update-branch" "-f" "expected_head_sha=aaaaaaaaaa"
 gh:state,mergeable,headRefOid
 sleep 3
@@ -5169,13 +5169,13 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
-say "  master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
+say "  2025-11-24T16:00:01Z master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
 gh "api" "-X" "PUT" "repos/{owner}/{repo}/pulls/999/update-branch" "-f" "expected_head_sha=aaaaaaaaaa"
 gh:state,mergeable,headRefOid
 sleep 3
@@ -5195,7 +5195,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict="
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:isDraft,state,mergeable,headRefOid
@@ -5225,7 +5225,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "bbbbbbbbbb" ""
 try_turn
 line "stand" "999" "bbbbbbbbbb" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 publish "999" "-"
@@ -5313,7 +5313,7 @@ gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
-say "  master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
+say "  2025-11-24T16:00:01Z master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
 gh "api" "-X" "PUT" "repos/{owner}/{repo}/pulls/999/update-branch" "-f" "expected_head_sha=aaaaaaaaaa"
 gh:state,mergeable,headRefOid
 sleep 30
@@ -5359,7 +5359,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 publish "999" "-"
@@ -5434,7 +5434,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict="
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:isDraft,state,mergeable,headRefOid
@@ -5457,14 +5457,14 @@ say "  merged directly at the checked head: Land it"
 gh:state,mergeable,headRefOid
 say "  aaaaaaaa: GitHub rate limit; the quota frees in 900s; the merge wait backs off until it does"
 release_turn
-say "  gave the landing turn back to wait out GitHub's secondary rate limit for 600s"
+say "  2025-11-24T16:00:02Z gave the landing turn back to wait out GitHub's secondary rate limit for 600s"
 logger "event=land_transition pr=999 from=holding to=yielded at=1764000002.000 verdict="
 sleep 600
 logger "event=land_transition pr=999 from=yielded to=queued at=1764000602.000 verdict="
 line "join" "999" "-" "1"
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:10:02Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000602.000 verdict="
 line "leave" "999"
 release_turn
@@ -5482,7 +5482,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 logger "event=land_transition pr=999 from=holding to=merging at=1764000001.000 verdict="
@@ -6107,7 +6107,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict="
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:isDraft,state,mergeable,headRefOid
@@ -6137,7 +6137,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict="
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:isDraft,state,mergeable,headRefOid
@@ -6171,14 +6171,14 @@ sleep 10
 gh:state,mergeable,headRefOid
 say "  aaaaaaaa: GitHub rate limit; the quota frees in 900s; the merge wait backs off until it does"
 release_turn
-say "  gave the landing turn back to wait out GitHub's secondary rate limit for 580s"
+say "  2025-11-24T16:00:22Z gave the landing turn back to wait out GitHub's secondary rate limit for 580s"
 logger "event=land_transition pr=999 from=holding to=yielded at=1764000022.000 verdict="
 sleep 580
 logger "event=land_transition pr=999 from=yielded to=queued at=1764000602.000 verdict="
 line "join" "999" "-" "1"
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:10:02Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000602.000 verdict="
 line "leave" "999"
 release_turn
@@ -6192,11 +6192,11 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
-say "  master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
+say "  2025-11-24T16:00:01Z master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
 gh "api" "-X" "PUT" "repos/{owner}/{repo}/pulls/999/update-branch" "-f" "expected_head_sha=aaaaaaaaaa"
 gh:state,mergeable,headRefOid
 sleep 3
@@ -6213,7 +6213,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:master
@@ -6245,13 +6245,13 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
-say "  master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
+say "  2025-11-24T16:00:01Z master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
 gh "api" "-X" "PUT" "repos/{owner}/{repo}/pulls/999/update-branch" "-f" "expected_head_sha=aaaaaaaaaa"
 gh:state,mergeable,headRefOid
 sleep 3
@@ -6265,7 +6265,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict="
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:isDraft,state,mergeable,headRefOid
@@ -6284,7 +6284,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 logger "event=land_transition pr=999 from=holding to=merging at=1764000001.000 verdict="
@@ -6330,7 +6330,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000301.000 verdict= 
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:05:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000301.000 verdict="
 line "leave" "999"
 logger "event=land_transition pr=999 from=holding to=merging at=1764000301.000 verdict="
@@ -6438,11 +6438,11 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
-say "  master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
+say "  2025-11-24T16:00:01Z master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
 gh "api" "-X" "PUT" "repos/{owner}/{repo}/pulls/999/update-branch" "-f" "expected_head_sha=aaaaaaaaaa"
 gh:state,mergeable,headRefOid
 sleep 3
@@ -6452,14 +6452,14 @@ say "  PR #999 was a draft; marked it ready"
 gh:state,mergeable,headRefOid
 say "  bbbbbbbb: GitHub rate limit; the quota frees in 30s; the merge wait backs off until it does"
 release_turn
-say "  gave the landing turn back to wait out GitHub's secondary rate limit for 300s"
+say "  2025-11-24T16:00:04Z gave the landing turn back to wait out GitHub's secondary rate limit for 300s"
 logger "event=land_transition pr=999 from=holding to=yielded at=1764000004.000 verdict="
 sleep 300
 logger "event=land_transition pr=999 from=yielded to=queued at=1764000304.000 verdict= kind=other"
 line "join" "999" "-" "1"
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:05:04Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000304.000 verdict="
 line "leave" "999"
 gh:state,mergeable,headRefOid
@@ -6474,7 +6474,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "bbbbbbbbbb" ""
 try_turn
 line "stand" "999" "bbbbbbbbbb" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 publish "999" "-"
@@ -6497,7 +6497,7 @@ gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=
 gh_json "pr" "view" "999" "--json" "files,headRefOid"
 logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=quiet"
 try_turn
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 git "fetch" "-q" "origin" "master" cwd="<primary>"
 say "  checking PR #1002 from the line, as this landing checked its own PR"
@@ -6515,9 +6515,9 @@ gh_json "api" "-X" "POST" "repos/{owner}/{repo}/git/refs" "-f" "ref=refs/heads/q
 gh_json "api" "-X" "POST" "repos/{owner}/{repo}/merges" "-f" "base=queue/999" "-f" "head=00000000000000000000000000000000000003e7" "-f" "commit_message=Own" "--jq" "{sha}"
 gh_json "api" "-X" "POST" "repos/{owner}/{repo}/merges" "-f" "base=queue/999" "-f" "head=00000000000000000000000000000000000003ea" "-f" "commit_message=PR 1002" "--jq" "{sha}"
 gh_json "api" "-X" "POST" "repos/{owner}/{repo}/pulls" "-f" "title=Landing batch: #999 #1002" "-f" "head=queue/999" "-f" "base=master" "-f" "body=The landing of #999 tests these pull requests in one CI run, stacked in this order. Each one is then squash-merged by itself, once that landing holds the landing turn, and this pull request is closed unmerged.\n\nMembers: #999 #1002\n" "--jq" "{number}"
-say "  testing #999 #1002 in one run, stacked on 00000000 as queue/999"
+say "  2025-11-24T16:00:02Z testing #999 #1002 in one run, stacked on 00000000 as queue/999"
 logger "event=land_transition pr=999 from=holding to=testing at=1764000002.000 verdict="
-say "  the batch is not green: its run is red (CI RED); PR #999's own run says whether the red PR is its own or one of the others"
+say "  2025-11-24T16:00:02Z the batch is not green: its run is red (CI RED); PR #999's own run says whether the red PR is its own or one of the others"
 logger "event=land_transition pr=999 from=testing to=split at=1764000002.000 verdict="
 gh_json "api" "-X" "DELETE" "repos/{owner}/{repo}/git/refs/heads/queue/999"
 gh_json "api" "repos/{owner}/{repo}/compare/00000000000000000000000000000000000003e7...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
@@ -6556,7 +6556,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:isDraft,state,mergeable,headRefOid
@@ -6585,7 +6585,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict="
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:isDraft,state,mergeable,headRefOid
@@ -6618,7 +6618,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict="
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:isDraft,state,mergeable,headRefOid
@@ -6735,7 +6735,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 logger "event=land_transition pr=999 from=holding to=merging at=1764000001.000 verdict="
@@ -6763,13 +6763,13 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
-say "  master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
+say "  2025-11-24T16:00:01Z master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
 gh "api" "-X" "PUT" "repos/{owner}/{repo}/pulls/999/update-branch" "-f" "expected_head_sha=aaaaaaaaaa"
 gh:state,mergeable,headRefOid
 sleep 3
@@ -6823,7 +6823,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:isDraft,state,mergeable,headRefOid
@@ -6853,7 +6853,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:isDraft,state,mergeable,headRefOid
@@ -6887,7 +6887,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:isDraft,state,mergeable,headRefOid
@@ -6904,7 +6904,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict="
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:isDraft,state,mergeable,headRefOid
@@ -6922,7 +6922,7 @@ gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=
 gh_json "pr" "view" "999" "--json" "files,headRefOid"
 logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=quiet"
 try_turn
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 git "fetch" "-q" "origin" "master" cwd="<primary>"
 say "  checking PR #1003 from the line, as this landing checked its own PR"
@@ -6940,10 +6940,10 @@ gh_json "api" "-X" "POST" "repos/{owner}/{repo}/git/refs" "-f" "ref=refs/heads/q
 gh_json "api" "-X" "POST" "repos/{owner}/{repo}/merges" "-f" "base=queue/999" "-f" "head=00000000000000000000000000000000000003e7" "-f" "commit_message=Own" "--jq" "{sha}"
 gh_json "api" "-X" "POST" "repos/{owner}/{repo}/merges" "-f" "base=queue/999" "-f" "head=00000000000000000000000000000000000003eb" "-f" "commit_message=PR 1003" "--jq" "{sha}"
 gh_json "api" "-X" "POST" "repos/{owner}/{repo}/pulls" "-f" "title=Landing batch: #999 #1003" "-f" "head=queue/999" "-f" "base=master" "-f" "body=The landing of #999 tests these pull requests in one CI run, stacked in this order. Each one is then squash-merged by itself, once that landing holds the landing turn, and this pull request is closed unmerged.\n\nMembers: #999 #1003\n" "--jq" "{number}"
-say "  testing #999 #1003 in one run, stacked on 00000000 as queue/999"
+say "  2025-11-24T16:00:02Z testing #999 #1003 in one run, stacked on 00000000 as queue/999"
 logger "event=land_transition pr=999 from=holding to=testing at=1764000002.000 verdict="
 gh_json "api" "-X" "POST" "repos/{owner}/{repo}/issues/999/labels" "-f" "labels[]=landing-batch"
-say "  the batch is green after 0s; merging #999 #1003 in that order"
+say "  2025-11-24T16:00:02Z the batch is green after 0s; merging #999 #1003 in that order"
 gh_json "api" "-X" "DELETE" "repos/{owner}/{repo}/git/refs/heads/queue/999"
 gh_json "api" "repos/{owner}/{repo}/git/ref/heads/master" "--jq" "{sha: .object.sha}"
 gh_write "pr" "ready" "999"
@@ -6993,7 +6993,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict="
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:isDraft,state,mergeable,headRefOid
@@ -7017,7 +7017,7 @@ sleep 30
 line "stand" "999" "-" "1"
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 30s"
+say "  2025-11-24T16:00:31Z took the landing turn after 30s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000031.000 verdict="
 line "leave" "999"
 gh:state,mergeable,headRefOid
@@ -7046,7 +7046,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
@@ -7059,14 +7059,14 @@ sleep 10
 gh:state,mergeable,headRefOid
 say "  aaaaaaaa: GitHub rate limit; the quota frees in 900s; the merge wait backs off until it does"
 release_turn
-say "  gave the landing turn back to wait out GitHub's secondary rate limit for 280s"
+say "  2025-11-24T16:00:21Z gave the landing turn back to wait out GitHub's secondary rate limit for 280s"
 logger "event=land_transition pr=999 from=testing to=yielded at=1764000021.000 verdict="
 sleep 280
 logger "event=land_transition pr=999 from=yielded to=queued at=1764000301.000 verdict= kind=other"
 line "join" "999" "-" "1"
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:05:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000301.000 verdict="
 line "leave" "999"
 gh:state,mergeable,headRefOid
@@ -7088,7 +7088,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict="
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:isDraft,state,mergeable,headRefOid
@@ -7096,14 +7096,14 @@ gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=
 gh:state,mergeable,headRefOid
 say "  aaaaaaaa: GitHub rate limit; the quota frees in 900s; the merge wait backs off until it does"
 release_turn
-say "  gave the landing turn back to wait out GitHub's secondary rate limit for 600s"
+say "  2025-11-24T16:00:02Z gave the landing turn back to wait out GitHub's secondary rate limit for 600s"
 logger "event=land_transition pr=999 from=holding to=yielded at=1764000002.000 verdict="
 sleep 600
 logger "event=land_transition pr=999 from=yielded to=queued at=1764000602.000 verdict="
 line "join" "999" "-" "1"
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:10:02Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000602.000 verdict="
 line "leave" "999"
 release_turn
@@ -7127,7 +7127,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict="
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:isDraft,state,mergeable,headRefOid
@@ -7149,13 +7149,13 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
-say "  master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
+say "  2025-11-24T16:00:01Z master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
 gh "api" "-X" "PUT" "repos/{owner}/{repo}/pulls/999/update-branch" "-f" "expected_head_sha=aaaaaaaaaa"
 gh:state,mergeable,headRefOid
 sleep 3
@@ -7169,7 +7169,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict="
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:isDraft,state,mergeable,headRefOid
@@ -7226,7 +7226,7 @@ line "leave" "999"
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=bbbbbbbbbb&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:compare "api" "repos/{owner}/{repo}/compare/bbbbbbbbbb...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
-say "  master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
+say "  2025-11-24T16:05:01Z master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
 gh "api" "-X" "PUT" "repos/{owner}/{repo}/pulls/999/update-branch" "-f" "expected_head_sha=bbbbbbbbbb"
 gh:state,mergeable,headRefOid
 sleep 3
@@ -7244,7 +7244,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 logger "event=land_transition pr=999 from=holding to=merging at=1764000001.000 verdict="
@@ -7275,7 +7275,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict="
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:isDraft,state,mergeable,headRefOid
@@ -7301,7 +7301,7 @@ gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=
 gh_json "pr" "view" "999" "--json" "files,headRefOid"
 logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=quiet"
 try_turn
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 git "fetch" "-q" "origin" "master" cwd="<primary>"
 say "  checking PR #1001 from the line, as this landing checked its own PR"
@@ -7410,7 +7410,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 logger "event=land_transition pr=999 from=holding to=merging at=1764000001.000 verdict="
@@ -7485,7 +7485,7 @@ gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=
 gh_json "pr" "view" "999" "--json" "files,headRefOid"
 logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=quiet"
 try_turn
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 git "fetch" "-q" "origin" "master" cwd="<primary>"
 say "  checking PR #1002 from the line, as this landing checked its own PR"
@@ -7503,10 +7503,10 @@ gh_json "api" "-X" "POST" "repos/{owner}/{repo}/git/refs" "-f" "ref=refs/heads/q
 gh_json "api" "-X" "POST" "repos/{owner}/{repo}/merges" "-f" "base=queue/999" "-f" "head=00000000000000000000000000000000000003e7" "-f" "commit_message=Own" "--jq" "{sha}"
 gh_json "api" "-X" "POST" "repos/{owner}/{repo}/merges" "-f" "base=queue/999" "-f" "head=00000000000000000000000000000000000003ea" "-f" "commit_message=PR 1002" "--jq" "{sha}"
 gh_json "api" "-X" "POST" "repos/{owner}/{repo}/pulls" "-f" "title=Landing batch: #999 #1002" "-f" "head=queue/999" "-f" "base=master" "-f" "body=The landing of #999 tests these pull requests in one CI run, stacked in this order. Each one is then squash-merged by itself, once that landing holds the landing turn, and this pull request is closed unmerged.\n\nMembers: #999 #1002\n" "--jq" "{number}"
-say "  testing #999 #1002 in one run, stacked on 00000000 as queue/999"
+say "  2025-11-24T16:00:02Z testing #999 #1002 in one run, stacked on 00000000 as queue/999"
 logger "event=land_transition pr=999 from=holding to=testing at=1764000002.000 verdict="
 gh_json "api" "-X" "POST" "repos/{owner}/{repo}/issues/999/labels" "-f" "labels[]=landing-batch"
-say "  the batch is green after 0s; merging #999 #1002 in that order"
+say "  2025-11-24T16:00:02Z the batch is green after 0s; merging #999 #1002 in that order"
 gh_json "api" "-X" "DELETE" "repos/{owner}/{repo}/git/refs/heads/queue/999"
 gh_json "api" "repos/{owner}/{repo}/git/ref/heads/master" "--jq" "{sha: .object.sha}"
 gh_write "pr" "ready" "999"
@@ -7540,7 +7540,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 publish "999" "-"
@@ -7576,7 +7576,7 @@ logger "event=land_transition pr=999 from=own-run to=queued at=1764001501.000 ve
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:25:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764001501.000 verdict="
 line "leave" "999"
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
@@ -7612,11 +7612,11 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
-say "  master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
+say "  2025-11-24T16:00:01Z master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
 gh "api" "-X" "PUT" "repos/{owner}/{repo}/pulls/999/update-branch" "-f" "expected_head_sha=aaaaaaaaaa"
 gh:state,mergeable,headRefOid
 sleep 3
@@ -7651,7 +7651,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:isDraft,state,mergeable,headRefOid
@@ -7685,7 +7685,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 logger "event=land_transition pr=999 from=holding to=merging at=1764000001.000 verdict="
@@ -7713,7 +7713,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:master
@@ -7743,7 +7743,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:master
@@ -7773,7 +7773,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:master
@@ -7806,7 +7806,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict="
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:isDraft,state,mergeable,headRefOid
@@ -7825,11 +7825,11 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
-say "  master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
+say "  2025-11-24T16:00:01Z master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
 gh "api" "-X" "PUT" "repos/{owner}/{repo}/pulls/999/update-branch" "-f" "expected_head_sha=aaaaaaaaaa"
 gh:state,mergeable,headRefOid
 sleep 3
@@ -7854,14 +7854,14 @@ sleep 10
 gh:state,mergeable,headRefOid
 say "  bbbbbbbb: GitHub rate limit; the quota frees in 900s; the merge wait backs off until it does"
 release_turn
-say "  gave the landing turn back to wait out GitHub's secondary rate limit for 30s"
+say "  2025-11-24T16:00:54Z gave the landing turn back to wait out GitHub's secondary rate limit for 30s"
 logger "event=land_transition pr=999 from=holding to=yielded at=1764000054.000 verdict="
 sleep 30
 logger "event=land_transition pr=999 from=yielded to=queued at=1764000084.000 verdict= kind=other"
 line "join" "999" "-" "1"
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:01:24Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000084.000 verdict="
 line "leave" "999"
 gh:state,mergeable,headRefOid
@@ -7880,7 +7880,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 logger "event=land_transition pr=999 from=holding to=merging at=1764000001.000 verdict="
@@ -8363,11 +8363,11 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
-say "  master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
+say "  2025-11-24T16:00:01Z master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
 gh "api" "-X" "PUT" "repos/{owner}/{repo}/pulls/999/update-branch" "-f" "expected_head_sha=aaaaaaaaaa"
 gh:state,mergeable,headRefOid
 sleep 3
@@ -8436,7 +8436,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000031.000 verdict= 
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:31Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000031.000 verdict="
 line "leave" "999"
 logger "event=land_transition pr=999 from=holding to=merging at=1764000031.000 verdict="
@@ -8480,7 +8480,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:isDraft,state,mergeable,headRefOid
@@ -8516,7 +8516,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 logger "event=land_transition pr=999 from=holding to=merging at=1764000001.000 verdict="
@@ -8546,7 +8546,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 logger "event=land_transition pr=999 from=holding to=merging at=1764000001.000 verdict="
@@ -8571,11 +8571,11 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
-say "  master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
+say "  2025-11-24T16:00:01Z master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
 gh "api" "-X" "PUT" "repos/{owner}/{repo}/pulls/999/update-branch" "-f" "expected_head_sha=aaaaaaaaaa"
 gh:state,mergeable,headRefOid
 sleep 3
@@ -8646,11 +8646,11 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
-say "  master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
+say "  2025-11-24T16:00:01Z master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
 gh "api" "-X" "PUT" "repos/{owner}/{repo}/pulls/999/update-branch" "-f" "expected_head_sha=aaaaaaaaaa"
 gh:state,mergeable,headRefOid
 sleep 3
@@ -8749,7 +8749,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict="
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:isDraft,state,mergeable,headRefOid
@@ -9305,7 +9305,7 @@ line "leave" "999"
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=bbbbbbbbbb&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:compare "api" "repos/{owner}/{repo}/compare/bbbbbbbbbb...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
-say "  master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
+say "  2025-11-24T16:05:01Z master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
 gh "api" "-X" "PUT" "repos/{owner}/{repo}/pulls/999/update-branch" "-f" "expected_head_sha=bbbbbbbbbb"
 gh:state,mergeable,headRefOid
 outcome rc=75 verdict=merge-timeout error=PR #999 still OPEN after 420s — not being merged; look at its checks
@@ -9381,7 +9381,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 logger "event=land_transition pr=999 from=holding to=merging at=1764000001.000 verdict="
@@ -9416,7 +9416,7 @@ sleep 30
 line "stand" "999" "-" "1"
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 60s"
+say "  2025-11-24T16:01:01Z took the landing turn after 60s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000061.000 verdict="
 line "leave" "999"
 gh:isDraft,state,mergeable,headRefOid
@@ -9452,7 +9452,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
@@ -9470,7 +9470,7 @@ gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=
 gh_json "pr" "view" "999" "--json" "files,headRefOid"
 logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=quiet"
 try_turn
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 git "fetch" "-q" "origin" "master" cwd="<primary>"
 say "  checking PR #1001 from the line, as this landing checked its own PR"
@@ -9533,7 +9533,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000031.000 verdict= 
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:31Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000031.000 verdict="
 line "leave" "999"
 logger "event=land_transition pr=999 from=holding to=merging at=1764000031.000 verdict="
@@ -9553,7 +9553,7 @@ sleep 10
 gh:state,mergeable,headRefOid
 say "  aaaaaaaa: GitHub rate limit; the quota frees in 30s; the merge wait backs off until it does"
 release_turn
-say "  gave the landing turn back to wait out GitHub's secondary rate limit for 30s"
+say "  2025-11-24T16:00:41Z gave the landing turn back to wait out GitHub's secondary rate limit for 30s"
 logger "event=land_transition pr=999 from=merging to=yielded at=1764000041.000 verdict="
 sleep 30
 logger "event=land_transition pr=999 from=yielded to=queued at=1764000071.000 verdict= kind=other"
@@ -9564,7 +9564,7 @@ sleep 30
 line "stand" "999" "-" "1"
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 30s"
+say "  2025-11-24T16:01:41Z took the landing turn after 30s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000101.000 verdict="
 line "leave" "999"
 gh:state,mergeable,headRefOid
@@ -9586,11 +9586,11 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
-say "  master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
+say "  2025-11-24T16:00:01Z master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
 gh "api" "-X" "PUT" "repos/{owner}/{repo}/pulls/999/update-branch" "-f" "expected_head_sha=aaaaaaaaaa"
 gh:state,mergeable,headRefOid
 sleep 3
@@ -9624,11 +9624,11 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
-say "  master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
+say "  2025-11-24T16:00:01Z master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
 gh "api" "-X" "PUT" "repos/{owner}/{repo}/pulls/999/update-branch" "-f" "expected_head_sha=aaaaaaaaaa"
 gh:state,mergeable,headRefOid
 sleep 3
@@ -9651,11 +9651,11 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
-say "  master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
+say "  2025-11-24T16:00:01Z master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
 gh "api" "-X" "PUT" "repos/{owner}/{repo}/pulls/999/update-branch" "-f" "expected_head_sha=aaaaaaaaaa"
 gh:state,mergeable,headRefOid
 sleep 3
@@ -9810,7 +9810,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 publish "999" "-"
@@ -9841,7 +9841,7 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:isDraft,state,mergeable,headRefOid
@@ -9903,11 +9903,11 @@ logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= 
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 line "leave" "999"
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
-say "  master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
+say "  2025-11-24T16:00:01Z master changed 1 path(s) since PR #999's base (docs/other.md); updating its branch so CI tests it against master before the merge"
 gh "api" "-X" "PUT" "repos/{owner}/{repo}/pulls/999/update-branch" "-f" "expected_head_sha=aaaaaaaaaa"
 gh:state,mergeable,headRefOid
 sleep 10
@@ -9922,7 +9922,7 @@ gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=
 gh_json "pr" "view" "999" "--json" "files,headRefOid"
 logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=quiet"
 try_turn
-say "  took the landing turn after 0s"
+say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
 git "fetch" "-q" "origin" "master" cwd="<primary>"
 say "  checking PR #1002 from the line, as this landing checked its own PR"
@@ -9950,10 +9950,10 @@ gh_json "api" "-X" "POST" "repos/{owner}/{repo}/merges" "-f" "base=queue/999" "-
 gh_json "api" "-X" "POST" "repos/{owner}/{repo}/merges" "-f" "base=queue/999" "-f" "head=00000000000000000000000000000000000003ea" "-f" "commit_message=PR 1002" "--jq" "{sha}"
 gh_json "api" "-X" "POST" "repos/{owner}/{repo}/merges" "-f" "base=queue/999" "-f" "head=00000000000000000000000000000000000003eb" "-f" "commit_message=PR 1003" "--jq" "{sha}"
 gh_json "api" "-X" "POST" "repos/{owner}/{repo}/pulls" "-f" "title=Landing batch: #999 #1002 #1003" "-f" "head=queue/999" "-f" "base=master" "-f" "body=The landing of #999 tests these pull requests in one CI run, stacked in this order. Each one is then squash-merged by itself, once that landing holds the landing turn, and this pull request is closed unmerged.\n\nMembers: #999 #1002 #1003\n" "--jq" "{number}"
-say "  testing #999 #1002 #1003 in one run, stacked on 00000000 as queue/999"
+say "  2025-11-24T16:00:03Z testing #999 #1002 #1003 in one run, stacked on 00000000 as queue/999"
 logger "event=land_transition pr=999 from=holding to=testing at=1764000003.000 verdict="
 gh_json "api" "-X" "POST" "repos/{owner}/{repo}/issues/999/labels" "-f" "labels[]=landing-batch"
-say "  the batch is green after 0s; merging #999 #1002 #1003 in that order"
+say "  2025-11-24T16:00:03Z the batch is green after 0s; merging #999 #1002 #1003 in that order"
 gh_json "api" "-X" "DELETE" "repos/{owner}/{repo}/git/refs/heads/queue/999"
 gh_json "api" "repos/{owner}/{repo}/git/ref/heads/master" "--jq" "{sha: .object.sha}"
 gh_write "pr" "ready" "999"

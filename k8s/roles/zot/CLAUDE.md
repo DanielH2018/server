@@ -40,10 +40,19 @@ repo-root `CLAUDE.md` for shared conventions.
 - **The pinned ClusterIP and port are global** (`k8s/vars.yml:k8s_zot_cluster_ip`,
   `k8s/vars.yml:k8s_zot_port`), because daniel-server's `registries.yaml` names them and
   containerd resolves no cluster DNS.
-- **The NetworkPolicy admits containerd's two arrival addresses and the tagger.** Pulls on
-  daniel-box come over the loopback hostPort as its cni0 gateway. Pulls on daniel-server come
-  over the ClusterIP as its flannel.1 address. The pod is in
-  `k8s/roles/netpol-baseline/defaults/main.yml:netpol_baseline_exempt_workloads`.
+- **The NetworkPolicy admits containerd's two arrival addresses, the tagger and
+  source-controller.** Pulls on daniel-box come over the loopback hostPort as its cni0
+  gateway. Pulls on daniel-server come over the ClusterIP as its flannel.1 address. The pod is
+  in `k8s/roles/netpol-baseline/defaults/main.yml:netpol_baseline_exempt_workloads`.
+- **Break-glass promotion pushes to the local `homelab-manifests` repository**
+  (`k8s/roles/flux/defaults/main.yml:flux_break_glass_url`, `docs/recovery/break-glass.md`).
+  source-controller reads it anonymously, under a standing grant:
+  `k8s/roles/zot/templates/networkpolicy.yaml.j2:DECIDED: a standing grant for source-controller to zot`
+  has why it is not applied by hand at break-glass time.
+  `k8s/roles/zot/tests/test_zot_networkpolicy.py::test_source_controller_is_admitted_to_zots_port_by_one_peer`
+  holds the peer's shape, and
+  `k8s/roles/zot/tests/test_zot_networkpolicy.py::test_the_break_glass_repository_is_on_zot_and_outside_every_sync_prefix`
+  holds the repository outside every sync prefix.
 - **Anyone the NetworkPolicy admits may read; only `zot_k8s_writer_user` may write.** Its
   password is the SOPS key `zot_writer_password`, in the `zot-writer` Secret. The
   `zot-htpasswd` init container hashes it into zot's htpasswd file at pod start, so a
@@ -75,8 +84,9 @@ later edit from widening it.
 - **Rate:** each upstream syncs at most `zot_k8s_tagger_new_per_run` digests zot lacks per
   run, because Docker Hub's anonymous limit is shared with the nodes' own pulls.
 - **Evidence:** each failure is a `failed:` line in the Job log, and the last line counts the
-  run. A run with any failure exits 1. No alert reads it before slice 3, when the tagger
-  becomes load-bearing.
+  run. A run with any failure exits 1. Observability's `ZotTaggerFailed` pages on the newest
+  finished run failing, and `ZotTaggerStale` on no success in an hour, both in
+  `k8s/roles/observability/files/rules/registry.yaml`.
 - **Reverse:** a deleted `keep-` tag leaves its manifest untagged for at least
   `zot_k8s_retention_delay`. The next run re-tags anything a workload names again.
 

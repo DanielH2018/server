@@ -14,41 +14,24 @@ from dataclasses import replace
 
 import pytest
 
-from _land_batch_fakes import OWN, answered, head_of, land, ticket_of, timed
+from _land_batch_fakes import (
+    AHEAD,
+    OWN,
+    answered,
+    ask_next,
+    head_of,
+    land,
+    merging_ahead,
+    releases,
+    timed,
+    waiting_behind,
+)
 from _land_fakes import Fakes
-from deploy_tools.land_lib import batch_ahead, batch_stack, line, next_grant, slots
+from deploy_tools.land_lib import batch_stack, line, next_grant, slots
 from deploy_tools.land_lib.outcome import Outcome
 from deploy_tools.land_lib.core import queue_machine
 from deploy_tools.land_lib.core.landing_state import State
-from deploy_tools.land_lib.core.queue_state import Place
 from lib.exit_codes import CI_RED
-
-# The other landing's batch, which holds the turn while this landing's own PR waits.
-AHEAD = ("5", "6")
-
-
-def _waiting(batch_of, turns=(False, True), fetch_rc=(0,), **build):
-    """PR 999 waiting for a turn that `AHEAD`'s landing holds, with 7 in the line behind it.
-
-    Returns the landing, the repository model, the line and the tip the holder published.
-    """
-    ln, hub, the_line = batch_of(
-        drafts=("7",),
-        fakes=Fakes(turn=list(turns), fetch_rc=list(fetch_rc)),
-        over={"6": {}},
-        **build,
-    )
-    # 6 still stands in the line: its holder merges it, so no other landing stacks it.
-    the_line("join", "6", head_of("6"), ticket_of("6"))
-    tip = hub.tip_of(*AHEAD)
-    the_line("publish", AHEAD[0], tip, *AHEAD)
-    return ln, hub, the_line, tip
-
-
-def _ask(ln):
-    me = Place(OWN, head_of(OWN), 1)
-    others = tuple(Place(pr, ticket=int(ticket_of(pr))) for pr in ("6", "7"))
-    return batch_ahead.start_ahead(ln, me, others)
 
 
 def _names(hub) -> list[str]:
@@ -65,8 +48,8 @@ def _ahead_run_tree(hub, tip: str) -> frozenset[str]:
 
 
 def test_a_waiting_draft_stacks_its_batch_on_the_tip_the_holder_published(batch_of):
-    ln, hub, _, tip = _waiting(batch_of)
-    release, why = _ask(ln)
+    ln, hub, _, tip = waiting_behind(batch_of)
+    release, why = ask_next(ln)
 
     assert release is not None and why == "" and "try_next" in _names(hub)
     # Stacked on the holder's tip, with the draft behind it, and without the holder's own 6.
@@ -119,9 +102,9 @@ def _no_tip(hub, the_line) -> None:
 def test_a_draft_starts_no_run_past_the_job_cap_or_with_no_tip_to_stack_on(
     batch_of, state, why
 ):
-    ln, hub, the_line, _ = _waiting(batch_of)
+    ln, hub, the_line, _ = waiting_behind(batch_of)
     state(hub, the_line)
-    release, said = _ask(ln)
+    release, said = ask_next(ln)
     assert release is None and why in said
     assert hub.stacked == {} and hub.batch_prs == [] and "try_next" not in _names(hub)
 
@@ -129,7 +112,7 @@ def test_a_draft_starts_no_run_past_the_job_cap_or_with_no_tip_to_stack_on(
 def test_a_draft_denied_next_says_why_once_and_records_it_for_the_status(
     batch_of, capsys
 ):
-    ln, hub, the_line, _ = _waiting(batch_of, turns=(False, False, True))
+    ln, hub, the_line, _ = waiting_behind(batch_of, turns=(False, False, True))
     _busy(hub, the_line)
     land(ln)
     said = [
@@ -145,66 +128,45 @@ def test_a_draft_denied_next_says_why_once_and_records_it_for_the_status(
 
 
 def test_a_draft_starts_no_run_while_another_landing_holds_the_next_grant(batch_of):
-    ln, hub, *_ = _waiting(batch_of)
+    ln, hub, *_ = waiting_behind(batch_of)
     ln.tools = replace(ln.tools, try_slot=lambda names, cap: None)
-    assert _ask(ln) == (None, "another landing holds the next grant")
+    assert ask_next(ln) == (None, "another landing holds the next grant")
     assert hub.stacked == {} and ln.ahead_run is None
 
 
-def _releases(ln) -> list:
-    """The lock names of each `next` grant `ln` gives back, in order."""
-    released = []
-    ln.tools = replace(
-        ln.tools, try_slot=lambda names, cap: lambda: released.append(names)
-    )
-    return released
-
-
 def test_a_grant_whose_run_does_not_start_is_given_back_in_the_same_poll(batch_of):
-    # The draft's own head does not merge onto the batch ahead, so no run starts.
-    ln, _, the_line, tip = _waiting(batch_of, conflicts=(head_of(OWN),))
-    released = _releases(ln)
-    release, why = _ask(ln)
+    # GitHub fails each merge onto the batch ahead, so no run starts.
+    ln, _, the_line, tip = waiting_behind(batch_of, refuse="POST merges")
+    released = releases(ln)
+    release, why = ask_next(ln)
     assert release is None and ln.ahead_run is None
     assert (
         released == [[next_grant.LOCK_NAME]] and "did not start; it asks again" in why
     )
     # A second failed start on the same tip holds the grant back until the tip changes.
-    release, why = _ask(ln)
+    release, why = ask_next(ln)
     assert release is None and f"did not start on {tip[:8]}" in why
-    assert _ask(ln) == (None, why) and len(released) == 2
+    assert ask_next(ln) == (None, why) and len(released) == 2
     the_line("publish", AHEAD[0], head_of(AHEAD[0]), AHEAD[0])
-    assert _ask(ln)[0] is None and len(released) == 3
+    assert ask_next(ln)[0] is None and len(released) == 3
 
 
 def test_a_start_that_crashed_once_starts_its_run_on_the_next_poll(batch_of):
-    ln, hub, *_ = _waiting(batch_of, crash="POST git/refs")
-    released = _releases(ln)
-    assert _ask(ln)[0] is None and len(released) == 1
+    ln, hub, *_ = waiting_behind(batch_of, crash="POST git/refs")
+    released = releases(ln)
+    assert ask_next(ln)[0] is None and len(released) == 1
     hub._crash = ""
-    release, why = _ask(ln)
+    release, why = ask_next(ln)
     assert release is not None and ln.ahead_run is not None and why == ""
-
-
-def _merging(hub, ln, *merged: str):
-    """`ln.tools`, with the holder's batch merging `merged` during the landing's first sleep."""
-    slept = []
-
-    def sleep(seconds):
-        if not slept:
-            hub.merge_outside(*merged)
-        slept.append(seconds)
-
-    return replace(ln.tools, sleep=sleep)
 
 
 def test_a_holder_keeps_the_run_it_started_once_master_holds_the_tip_it_stacked_on(
     batch_of, capsys
 ):
-    ln, hub, _, tip = _waiting(batch_of)
+    ln, hub, _, tip = waiting_behind(batch_of)
     merged_at_release = []
     ln.tools = replace(
-        _merging(hub, ln, *AHEAD),
+        merging_ahead(hub, ln, *AHEAD),
         try_slot=lambda names, cap: lambda: merged_at_release.append(list(hub.merged)),
     )
     land(ln)
@@ -221,8 +183,8 @@ def test_a_holder_keeps_the_run_it_started_once_master_holds_the_tip_it_stacked_
 
 
 def test_a_kept_runs_seconds_beside_merged_count_from_before_the_holders_turn(batch_of):
-    ln, hub, the_line, _ = _waiting(batch_of)
-    ln.tools = _merging(hub, ln, *AHEAD)
+    ln, hub, the_line, _ = waiting_behind(batch_of)
+    ln.tools = merging_ahead(hub, ln, *AHEAD)
     noted = timed(ln, hub)
     took = []
     try_turn = ln.tools.try_turn
@@ -245,8 +207,8 @@ def test_a_draft_that_started_its_run_under_next_waits_in_ahead_until_its_turn(
     batch_of,
 ):
     # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
-    ln, hub, *_ = _waiting(batch_of)
-    ln.tools = _merging(hub, ln, *AHEAD)
+    ln, hub, *_ = waiting_behind(batch_of)
+    ln.tools = merging_ahead(hub, ln, *AHEAD)
     land(ln)
     *_, record = (
         json.loads(args[1]) for name, args, _ in hub.calls if name == "record"
@@ -265,7 +227,7 @@ def _second_poll(batch_of, holder_after_first_sleep, **build):
     Returns the landing's model, the tip of the run it started on the first poll, and for
     each release of a grant, the sleeps behind it and whether that run's branch still stood.
     """
-    ln, hub, the_line, _ = _waiting(batch_of, turns=(False, False, True), **build)
+    ln, hub, the_line, _ = waiting_behind(batch_of, turns=(False, False, True), **build)
     slept, first_tip, released = [], [], []
 
     def sleep(seconds):
@@ -364,8 +326,8 @@ def test_a_holder_whose_batch_is_green_publishes_its_batchs_tip_as_it_merges(
 def test_a_holder_cancels_its_run_and_stacks_again_when_the_batch_ahead_did_not_all_merge(
     batch_of, capsys
 ):
-    ln, hub, _, tip = _waiting(batch_of)
-    ln.tools = _merging(hub, ln, AHEAD[0])
+    ln, hub, _, tip = waiting_behind(batch_of)
+    ln.tools = merging_ahead(hub, ln, AHEAD[0])
     land(ln)
 
     assert (
@@ -383,10 +345,10 @@ def test_a_holder_cancels_its_run_and_stacks_again_when_the_batch_ahead_did_not_
 def test_a_holder_whose_code_the_batch_ahead_outdated_drops_its_run_with_members(
     batch_of, capsys
 ):
-    ln, hub, _, tip = _waiting(batch_of)
+    ln, hub, _, tip = waiting_behind(batch_of)
     # The landing's code is master's until the batch ahead merges.
     ln.tools = replace(
-        _merging(hub, ln, *AHEAD),
+        merging_ahead(hub, ln, *AHEAD),
         stale_code=lambda base: ["land.py"] if hub.tree(hub.master) else [],
     )
     land(ln)
@@ -399,8 +361,8 @@ def test_a_holder_whose_code_the_batch_ahead_outdated_drops_its_run_with_members
 def test_a_holder_whose_master_read_fails_cancels_its_run_and_stacks_again(
     batch_of, capsys
 ):
-    ln, hub, _, tip = _waiting(batch_of, refuse="GET commits/master")
-    ln.tools = _merging(hub, ln, *AHEAD)
+    ln, hub, _, tip = waiting_behind(batch_of, refuse="GET commits/master")
+    ln.tools = merging_ahead(hub, ln, *AHEAD)
     land(ln)
     assert "could not keep the run" in capsys.readouterr().out
     assert _cancelled_trees(hub) == [_ahead_run_tree(hub, tip)]
@@ -410,8 +372,8 @@ def test_a_holder_whose_master_read_fails_cancels_its_run_and_stacks_again(
 def test_a_holder_whose_fetch_fails_before_its_runs_test_cancels_the_run(
     batch_of, capsys
 ):
-    ln, hub, _, tip = _waiting(batch_of, fetch_rc=(0, 1, 1, 1, 0))
-    ln.tools = _merging(hub, ln, *AHEAD)
+    ln, hub, _, tip = waiting_behind(batch_of, fetch_rc=(0, 1, 1, 1, 0))
+    ln.tools = merging_ahead(hub, ln, *AHEAD)
     land(ln)
     assert "the landing batch failed" in capsys.readouterr().out
     assert _cancelled_trees(hub) == [_ahead_run_tree(hub, tip)]
@@ -419,7 +381,7 @@ def test_a_holder_whose_fetch_fails_before_its_runs_test_cancels_the_run(
 
 
 def test_a_holder_whose_kept_run_fails_while_tested_cancels_nothing(batch_of, capsys):
-    ln, hub, _, _ = _waiting(batch_of)
+    ln, hub, _, _ = waiting_behind(batch_of)
     waits = []
 
     def await_ci(sha, timeout, on_checks):
@@ -428,14 +390,14 @@ def test_a_holder_whose_kept_run_fails_while_tested_cancels_nothing(batch_of, ca
             raise subprocess.CalledProcessError(1, ["gh"], stderr="Bad Gateway")
         return hub.await_ci(sha, timeout, on_checks)
 
-    ln.tools = replace(_merging(hub, ln, *AHEAD), await_ci=await_ci)
+    ln.tools = replace(merging_ahead(hub, ln, *AHEAD), await_ci=await_ci)
     land(ln)
     assert "keeping the run" in capsys.readouterr().out
     assert hub.cancelled == []
 
 
 def test_a_landing_that_goes_on_without_the_turn_cancels_the_run_it_started(batch_of):
-    ln, hub, _, tip = _waiting(
+    ln, hub, _, tip = waiting_behind(
         batch_of, turns=(False,), opts={"merge_timeout": 600, "merge_poll": 600}
     )
     land(ln)

@@ -8,7 +8,7 @@ from dev.fanout_lib.place import main
 from _fanout_fakes import HOST_KEY, fake_tools, ok
 
 # Fleet current, fleet cap, login-plane current, login-plane cap, live agents, signing key.
-HEADROOM = f"1\n12884901888\n1\n12884901888\n0\n{HOST_KEY}\n"
+HEADROOM = f"1\n12884901888\n1\n12884901888\n0\n33554432\n{HOST_KEY}\n"
 
 
 def _unit_command(tmp_path, *flags) -> str:
