@@ -154,8 +154,9 @@ class ChangeView:
     def dismiss(self, body: dict) -> tuple[int, str]:
         """Store that the operator applied by hand what the landing `body["landing"]` names.
 
-        Only a key a row of the last `changes()` read carried as `dismiss` takes it, so the
-        rows decide which landings are dismissable. The check reads no GitHub.
+        Only a key a row of `changes()` carries as `dismiss` takes it, so the rows decide
+        which landings are dismissable. A key the last rows lack, as after a restart,
+        rebuilds them once before it is refused.
 
         Raises:
             Unavailable: the status read failed, or the dismissal cannot be stored.
@@ -163,6 +164,8 @@ class ChangeView:
         key, found = str(body.get("landing") or ""), self._status()
         if found.turn is None:
             raise Unavailable(found.unavailable or found.lagging)
+        if key not in self._dismissable:
+            self.changes()
         pr = self._dismissable.get(key)
         if pr is None:
             return 409, f"{key!r} is not a landing that waits on an apply by hand"

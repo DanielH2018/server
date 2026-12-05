@@ -118,6 +118,14 @@ def test_a_dismiss_for_a_row_that_carries_none_is_refused_is_flagged(tmp_path, b
     assert not (tmp_path / "logs" / FILE_NAME).exists()
 
 
+def test_a_dismiss_before_any_changes_read_is_taken_is_clean(by_hand):
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
+    key = _row(_app(by_hand))["dismiss"]
+    restarted = _app(by_hand)
+    assert _press(restarted, "/api/dismiss", key)[0] == 200
+    assert _row(restarted)["dismissed_at"] == NOW
+
+
 def test_a_partial_status_read_drops_no_dismissal_is_flagged(tmp_path, by_hand):
     # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
     app = _app(by_hand)

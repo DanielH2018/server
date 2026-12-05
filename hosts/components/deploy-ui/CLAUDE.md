@@ -614,9 +614,11 @@ merging
   `/api/changes` names the failure in `dismissals_unavailable`
   (`hosts/components/deploy-ui/tests/test_deploy_ui_dismissals.py::test_an_unreadable_store_keeps_every_flag_is_flagged`).
 - **A dismissal changes what the page shows and nothing else.** No landing code reads the
-  file, and it edits no state record, verdict or verdict log. A press makes no GitHub call:
-  the daemon checks the key against the rows it last built, and answers 503 while the
-  cached `land.sh --status` read fails.
+  file, and it edits no state record, verdict or verdict log. A press makes no GitHub call
+  when the key is in the rows the daemon last built, and answers 503 while the cached
+  `land.sh --status` read fails. A key those rows lack, as after a restart before any poll,
+  rebuilds the rows once with the reads a poll makes, then is taken or refused
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_dismissals.py::test_a_dismiss_before_any_changes_read_is_taken_is_clean`).
 
 With no such row the block reads `nothing needs you`. While the Changes read fails it says
 that what needs attention is unknown. An ended row carries its verdict's `tone` from
