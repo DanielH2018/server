@@ -288,6 +288,7 @@ FLOOR = [
     "scripts/lib/host_modules.py",
     "scripts/lib/json_types.py",
     "scripts/lib/repo_paths.py",
+    "scripts/lib/time_limit.py",
     "scripts/lib/tree_stack.py",
     "hosts/lib/ci_verdict.py",
     "hosts/components/host-hardening/",
