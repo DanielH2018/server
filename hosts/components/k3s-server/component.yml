@@ -313,6 +313,10 @@ legacy:
   - {path: /var/lib/registry-gc}
   - {path: /etc/rancher/k3s/manifests/registry-jobs/ghcr-mirror-gc-job.yaml}
   - {path: /etc/rancher/k3s/manifests/registry-jobs/dockerhub-mirror-gc-job.yaml}
+  # The registry role's Ansible self-test and probe manifests, which no package owned.
+  - {path: /etc/rancher/k3s/manifests/registry-jobs/selftest-push-job.yaml}
+  - {path: /etc/rancher/k3s/manifests/registry-jobs/selftest-pull-job.yaml}
+  - {path: /etc/rancher/k3s/manifests/registry-jobs/netpol-probe-job.yaml}
   - {path: /etc/rancher/k3s/manifests/registry-jobs}
 lines:
   # zsh does not read /etc/profile.d; zshenv is the one file every invocation reads.
