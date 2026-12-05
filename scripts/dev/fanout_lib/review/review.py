@@ -89,6 +89,7 @@ from dev.fanout_lib.review.processes import reaping
 from dev.fanout_lib.review.review_ci import (
     awaits_ci,
     ci_gate,
+    operator_held,
     ready_gate,
     server_lands,
 )
@@ -196,9 +197,11 @@ class Pipeline(BatchRun):
         if final is None and waits and awaits_ci(self.host, self.target):
             # Before the comment, so the comment carries the CI gate beside the others.
             last, final = ci_gate(self, last)
+        # Before the comment, so the comment names the hold `land_draft` would refuse on.
+        operator = operator_held(self) if lands_it else None
         comment = ["gh", "pr", "comment", self.record.pr, "--body-file", "-"]
         self.run(comment, comment_body(self.record))
-        final = final or self._finish(last, lands_it)
+        final = final or self._finish(last, lands_it, operator)
         self.record.settle(final, has_pr=True)
         self._save()
         held = sum(1 for f in self.record.remaining if is_held(f))
@@ -210,15 +213,15 @@ class Pipeline(BatchRun):
             )
         return final
 
-    def _finish(self, last: Phase, lands_it: bool) -> dict:
-        if lands_it:
-            if self.time_left() < LAND_MARGIN_S:
-                return out_of_time(self.record.pr)
-            # Filed before the merge, so the PR body names each leftover's issue.
+    def _finish(self, last: Phase, lands_it: bool, operator: dict | None) -> dict:
+        if operator or not lands_it:
             file_leftovers(self)
-            return self._landed(*land_resolving(self))
+            return operator or last.report
+        if self.time_left() < LAND_MARGIN_S:
+            return out_of_time(self.record.pr)
+        # Filed before the merge, so the PR body names each leftover's issue.
         file_leftovers(self)
-        return last.report
+        return self._landed(*land_resolving(self))
 
     def _landed(self, landing: Landing, stopped: dict | None) -> dict:
         """The batch's final report after its last landing, resuming for a verdict that needs it."""
