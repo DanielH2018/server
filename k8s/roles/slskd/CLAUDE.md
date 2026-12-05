@@ -82,8 +82,8 @@ The sidecar downloads files and imports them into the library with no human in t
   match names the same track or a track of the same title; otherwise it deletes the file
   (`k8s/roles/slskd/tests/test_track_fetch.py::test_a_file_whose_tags_name_another_song_is_deleted_not_imported`).
   It **never** touches a track that already has a file.
-- **Mode:** `slskd_k8s_track_fetch_dry_run` in `k8s/roles/slskd/defaults/main.yml`. Dry run
-  searches and logs each match, and downloads and imports nothing
+- **Mode:** live. `slskd_k8s_track_fetch_dry_run` in `k8s/roles/slskd/defaults/main.yml` is
+  the switch back. Dry run searches and logs each match, and downloads and imports nothing
   (`k8s/roles/slskd/tests/test_track_fetch.py::test_a_dry_run_downloads_and_imports_nothing`).
 - **Authoritative sources:** Lidarr's `wanted/missing` and `track?albumReleaseId=` for what
   is wanted, slskd's search responses for what exists, and Lidarr's manual-import tag match
@@ -95,8 +95,10 @@ The sidecar downloads files and imports them into the library with no human in t
 - **Required evidence:** each cycle logs one `track-fetch:` summary line, and each match,
   import and deletion logs its own line. The liveness probe restarts a loop whose heartbeat
   is an hour old.
-- **Next-run review:** before switching dry run off, read a day of `WOULD fetch` lines and
-  check that the files named are the songs Lidarr wants.
+- **Next-run review:** read the `imported` and `deleted` lines of a day's cycles. An
+  `imported` line names a file Lidarr now serves as that track; spot-check a few in Navidrome.
+  A run of `deleted` lines means the filename check is letting through songs Lidarr's tags
+  disagree with.
 
 ## Editing
 
