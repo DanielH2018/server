@@ -14,7 +14,9 @@ local read: daniel-box's own review records.
 WHAT COUNTS. Only a reason that a person must clear:
 
 - `lander-surface`: the lander's own paths, or a file list at the listing cap.
-- `operator-step`: an unchecked operator box, or "needs input" or "do not merge" text.
+- `operator-step`: any reason `operator_hold.hold` gives: the reviewer's request for an
+  operator ruling, an unchecked operator box, hold wording in the PR body, or a body that
+  could not be read.
 - `findings-remain`: findings left after the fix round, which hold the batch.
 - `needs-input`: the batch ended `needs-input`.
 
@@ -51,6 +53,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 
 
+from dev.fanout_lib import operator_hold
 from dev.findings_lib.issue_model import Issue
 
 TEXTFILE = Path("/var/lib/node-exporter-textfile/fanout_operator_waits.prom")
@@ -67,7 +70,10 @@ _PROBLEM_REASONS = (
         re.compile(r"^it changes the lander's own surface|at the listing cap$"),
         "lander-surface",
     ),
-    (re.compile(r"^an unchecked box under |^the body says "), "operator-step"),
+    (
+        re.compile("^(?:" + "|".join(map(re.escape, operator_hold.PREFIXES)) + ")"),
+        "operator-step",
+    ),
     (re.compile(r"^\d+ findings remain after the fix round$"), "findings-remain"),
     (re.compile(r"^the batch ended 'needs-input'"), "needs-input"),
     (re.compile(r"^the head moved since the review "), "head-moved"),

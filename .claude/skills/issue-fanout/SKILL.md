@@ -258,6 +258,10 @@ finding, and nothing lands it. A finding below both thresholds lands with the PR
 labels*) has the severity and confidence each threshold needs. Otherwise the
 pipeline lands the draft with `land.sh` itself
 (`scripts/dev/fanout_lib/review/review_ci.py:land_draft`), from a fresh detached checkout of `origin/master` rather than the batch worktree, whose landing code a master change since launch would make stale.
+Neither host lands a PR that waits on an operator ruling: the reviewer's `operator_ruling`,
+an unchecked operator box, or hold wording in the body
+(`scripts/dev/fanout_lib/operator_hold.py:hold`). A daniel-box batch held that way ends
+`needs input: operator ruling asked`.
 On daniel-server it does so only when the PR passes the server lander's PR rule
 (`scripts/dev/fanout_lib/review/review_ci.py:server_lands`); a PR that rule holds stays a
 draft for a person to land. A PR held only because it could not be read or its head moved is
@@ -274,7 +278,7 @@ again (`docs/claude/sessions/issue-claiming-and-fanout.md`, *A batch whose landi
 Any other verdict ends the batch. A daniel-server PR the pipeline did not land is left to `homelab-claude-fanout-server-lander.timer` on daniel-box, which applies the same PR rule and so leaves a held PR for a person. It lands a PR within about
 ten minutes when the review record and the PR both pass `scripts/dev/fanout_lib/autoland.py:problems`:
 a reviewed batch with a passed CI gate and no leftover finding, whose PR is open, still at the reviewed
-head, with no operator step in its body. Run `probe.py lander` before
+head, with no operator step in its body and no `operator_ruling` from its review. Run `probe.py lander` before
 landing a server batch's PR by hand: it shows whether the lander landed the PR and how that ended. `land.sh` refuses a
 second landing of a PR while one is live. The orchestrator lands every other server PR, `--no-review` batches included,
 after that wait. A red CI verdict resumes the agent once on either host, with

@@ -59,3 +59,10 @@ low confidence rather than leaving it out. Give each one the file and line it an
 `detail` that names the concrete input or state that goes wrong. Mark anything an attacker
 could use as category `security`. An empty `findings` list is a valid answer when the change
 is sound; say why in `summary`.
+
+Set `operator_ruling` to the question only the operator can answer when the change must not
+land until they answer it: a ruling the change relies on that does not hold, a grant or
+exposure the issue did not approve, or a trade-off the issue leaves to the operator. Name the
+file and the decision in one sentence. Otherwise set it to the empty string. A non-empty
+`operator_ruling` stops the landing until the operator rules, so do not use it for a defect
+the author can fix: that is a finding.
