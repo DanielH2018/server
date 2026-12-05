@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/size.py
-generated_at: 2026-12-04 06:17 UTC
-generated_sha: ad2c46b7f
+generated_at: 2026-12-05 06:17 UTC
+generated_sha: eb043f426
 ---
 
 !!! warning "Generated file — do not edit"
@@ -18,21 +18,21 @@ Tracked files and lines at the last commit before 00:00 UTC on the day in `gener
 
 | Tree | Files today | Lines today | Files 30 days earlier | Lines 30 days earlier | Files 90 days earlier | Lines 90 days earlier |
 |---|---:|---:|---:|---:|---:|---:|
-| `scripts/` | 1,342 | 295,449 | 1,197 | 279,126 | 267 | 62,622 |
-| `k8s/` | 1,083 | 182,671 | 0 | 0 | 0 | 0 |
-| `docs/` | 221 | 128,465 | 494 | 115,684 | 86 | 25,220 |
-| `hosts/` | 978 | 115,626 | 411 | 44,849 | 0 | 0 |
-| `tests/` | 487 | 84,594 | 0 | 0 | 0 | 0 |
-| `.claude/` | 112 | 20,793 | 116 | 20,974 | 80 | 9,733 |
-| `evals/` | 57 | 8,648 | 53 | 5,232 | 41 | 1,470 |
-| (root files) | 15 | 5,708 | 20 | 5,249 | 19 | 3,687 |
-| `.github/` | 22 | 5,682 | 14 | 4,266 | 4 | 732 |
-| `secrets/` | 16 | 1,253 | 0 | 0 | 0 | 0 |
-| `styles/` | 3 | 691 | 3 | 674 | 3 | 405 |
-| `estate/` | 2 | 182 | 0 | 0 | 0 | 0 |
+| `scripts/` | 1,390 | 302,338 | 1,198 | 279,426 | 324 | 67,610 |
+| `k8s/` | 1,091 | 185,679 | 0 | 0 | 0 | 0 |
+| `docs/` | 233 | 130,602 | 489 | 115,814 | 87 | 25,558 |
+| `hosts/` | 987 | 117,315 | 407 | 44,458 | 0 | 0 |
+| `tests/` | 499 | 86,356 | 0 | 0 | 0 | 0 |
+| `.claude/` | 112 | 20,773 | 116 | 20,974 | 81 | 10,170 |
+| `evals/` | 57 | 8,648 | 53 | 5,232 | 41 | 1,462 |
+| (root files) | 15 | 5,827 | 20 | 5,206 | 19 | 3,715 |
+| `.github/` | 22 | 5,749 | 14 | 4,271 | 4 | 746 |
+| `secrets/` | 16 | 1,262 | 0 | 0 | 0 | 0 |
+| `styles/` | 3 | 711 | 3 | 674 | 3 | 415 |
+| `estate/` | 2 | 186 | 0 | 0 | 0 | 0 |
 | `.vscode/` | 1 | 15 | 1 | 18 | 1 | 18 |
-| `ansible/` | 0 | 0 | 2,134 | 377,638 | 1,506 | 196,920 |
-| **Total** | 4,339 | 849,777 | 4,443 | 853,710 | 2,007 | 300,807 |
+| `ansible/` | 0 | 0 | 2,097 | 371,782 | 1,561 | 205,656 |
+| **Total** | 4,428 | 865,461 | 4,398 | 847,855 | 2,121 | 315,350 |
 
 ## Tests and instructions
 
@@ -40,9 +40,9 @@ A test file is a `test_*.py` anywhere in the tree. Instruction lines are the lin
 
 | Measure | today | 30 days earlier | 90 days earlier |
 |---|---:|---:|---:|
-| Test files | 1,567 | 1,601 | 444 |
-| Instruction lines (every `CLAUDE.md` plus `.claude/`) | 33,289 | 31,602 | 19,285 |
+| Test files | 1,616 | 1,580 | 497 |
+| Instruction lines (every `CLAUDE.md` plus `.claude/`) | 32,809 | 31,468 | 20,077 |
 | Rules (`.claude/rules/*.md`) | 7 | 7 | 3 |
-| Skills (`.claude/skills/*/SKILL.md`) | 15 | 13 | 17 |
+| Skills (`.claude/skills/*/SKILL.md`) | 15 | 13 | 18 |
 | Agents (`.claude/agents/*.md`) | 8 | 8 | 8 |
 | Hooks (`.claude/hooks/*.py`) | 18 | 18 | 11 |
