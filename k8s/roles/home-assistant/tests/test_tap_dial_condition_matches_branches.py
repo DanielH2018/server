@@ -5,6 +5,7 @@ brightness_step_* and non-release button events pushed real dial steps out of th
 """
 
 import re
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -62,25 +63,88 @@ def test_unhandled_payloads_are_dropped(payload):
     assert not _admits(payload)
 
 
-def test_fan_dial_starts_the_nudge_without_waiting():
-    nudges = []
-    for branch in _tap_dial()["action"][1]["choose"]:
-        for step in branch["sequence"]:
-            for inner in step.get("then", []):
-                if "bedroom_fan_nudge" in str(inner):
-                    nudges.append(inner)
-    assert len(nudges) == 2
-    for step in nudges:
-        assert step["service"] == "script.turn_on"
-        assert step["target"]["entity_id"] == "script.bedroom_fan_nudge"
-
-
-def test_fan_setting_buttons_stop_queued_nudges_first():
-    branches = {
+def _button_branches() -> dict[str, list]:
+    return {
         action: b["sequence"]
         for b in _tap_dial()["action"][1]["choose"]
         for action in re.findall(r"act == '([a-z0-9_]+)'", b["conditions"])
     }
+
+
+def _dial_choice() -> dict:
+    dial = next(
+        b
+        for b in _tap_dial()["action"][1]["choose"]
+        if "act.startswith('dial_rotate_')" in b["conditions"]
+    )
+    return next(step for step in dial["sequence"] if "if" in step)
+
+
+def test_dial_drives_the_fan_unless_the_light_window_is_open():
+    choice = _dial_choice()
+    assert "timer.bedroom_light_dial" in choice["if"]
+    assert "light.bedroom_lights" in str(choice["then"])
+    assert "bedroom_fan_nudge" not in str(choice["then"])
+    assert "bedroom_fan_nudge" in str(choice["else"])
+    assert "light.bedroom_lights" not in str(choice["else"])
+
+
+def test_fan_dial_starts_the_nudge_without_waiting():
+    nudge = _dial_choice()["else"][-1]
+    assert nudge["service"] == "script.turn_on"
+    assert nudge["target"]["entity_id"] == "script.bedroom_fan_nudge"
+
+
+def _seeds(nudge_state: str, last_triggered, now: datetime) -> bool:
+    template = _dial_choice()["else"][0]["if"]
+    return (
+        render_template(
+            template,
+            is_state=lambda entity, state: (
+                entity == "script.bedroom_fan_nudge" and state == nudge_state
+            ),
+            state_attr=lambda entity, attr: last_triggered,
+            now=lambda: now,
+        )
+        == "True"
+    )
+
+
+@pytest.mark.parametrize(
+    ("nudge_state", "seconds_since_last", "seeds"),
+    [
+        ("off", None, True),
+        ("off", 31, True),
+        ("off", 10, False),
+        ("on", 120, False),
+    ],
+)
+def test_fan_accumulator_reseeds_only_after_a_quiet_spell(
+    nudge_state, seconds_since_last, seeds
+):
+    now = datetime(2026, 12, 5, 22, 0, tzinfo=timezone.utc)
+    last = (
+        None
+        if seconds_since_last is None
+        else now - timedelta(seconds=seconds_since_last)
+    )
+    assert _seeds(nudge_state, last, now) is seeds
+
+
+def test_button_2_press_runs_bedtime_and_hold_toggles_sleep():
+    branches = _button_branches()
+    assert branches["button_2_press_release"] == [{"service": "script.bedroom_bedtime"}]
+    assert "scene.bedroom_nightlight" in str(branches["button_2_hold_release"])
+
+
+def test_button_4_hold_toggles_the_light_dial_window():
+    hold = _button_branches()["button_4_hold_release"]
+    assert "timer.bedroom_light_dial" in str(hold)
+    assert "bedroom_fan" not in str(hold)
+
+
+def test_fan_setting_buttons_stop_queued_nudges_first():
+    branches = _button_branches()
     for action in (
         "button_1_hold_release",
         "button_3_hold_release",

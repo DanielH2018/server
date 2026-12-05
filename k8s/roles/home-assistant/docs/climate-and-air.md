@@ -26,6 +26,7 @@ advisor.
   detector flags only when `parent_id is none AND (preset change OR new fan level != expected)` — so
   our echo (level == expected) is ignored, a real manual/remote change is caught. The RF remote is
   caught too (the fan reports app/panel/remote changes to the DREO cloud).
+  **The Tap Dial's dial steps the fan ±1 level by default** (engaging `bedroom_fan_manual`).
   **Tap Dial button 4 = reset the fan to automatic** (clear `bedroom_fan_manual` + apply, night-cap
   aware); the morning reset clears it too. **Button 3 (fan character): tap toggles oscillation
   (sweep↔fixed via `fan.oscillate` — orthogonal to speed, does not touch the override); hold

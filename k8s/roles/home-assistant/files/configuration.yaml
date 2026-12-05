@@ -57,7 +57,7 @@ input_number: !include input_number.yaml
 # Helper datetimes: the HA heartbeat and the last-wake stamp.
 input_datetime: !include input_datetime.yaml
 
-# Timers: fan-dial mode.
+# Timers: the Tap Dial light-dial window.
 timer: !include timer.yaml
 
 # A full HA restart loads the integration; scripts target the exact entity_id

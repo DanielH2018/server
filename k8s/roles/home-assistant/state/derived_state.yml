@@ -3,10 +3,6 @@ actuators:
   - fan.tower_fan
   - light.bedroom_lights
 cells:
-  bedroom_fan_dial:
-    domain: timer
-    entity: timer.bedroom_fan_dial
-    name: Bedroom fan-dial mode
   bedroom_fan_expected_level:
     domain: input_number
     entity: input_number.bedroom_fan_expected_level
@@ -19,6 +15,10 @@ cells:
     domain: input_datetime
     entity: input_datetime.bedroom_last_wake
     name: Bedroom last wake
+  bedroom_light_dial:
+    domain: timer
+    entity: timer.bedroom_light_dial
+    name: Bedroom light-dial window
   bedroom_light_expected_color_temp:
     domain: input_number
     entity: input_number.bedroom_light_expected_color_temp
@@ -118,5 +118,5 @@ writes:
     - automation.bedroom_wake_ramp
     - script.bedroom_bedtime
     - script.bedroom_run_scenario
-  timer.bedroom_fan_dial:
+  timer.bedroom_light_dial:
     - automation.bedroom_tap_dial_control
