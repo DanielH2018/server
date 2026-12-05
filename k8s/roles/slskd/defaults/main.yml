@@ -51,7 +51,7 @@ slskd_k8s_uid: 1000
 
 # The track-fetch sidecar searches a stuck album's tracks one at a time. true searches and logs
 # each match and downloads nothing.
-slskd_k8s_track_fetch_dry_run: true
+slskd_k8s_track_fetch_dry_run: false
 
 # allowed_filetypes is in preference order: lossy first, lossless after.
 slskd_k8s_soularr_interval: "300"
