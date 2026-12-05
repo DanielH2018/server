@@ -28,7 +28,6 @@ _MUST_FIND = frozenset(
     {
         "crowdsec/job.yaml:verify",
         "pihole/guard.yaml:guard",
-        "registry/job.yaml:verify",
         "traefik/bouncer-key.yaml:precheck",
     }
 )

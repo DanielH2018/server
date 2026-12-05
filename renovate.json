@@ -478,10 +478,9 @@
     },
     {
       "customType": "regex",
-      "description": "Container images in k8s role defaults, k8s/vars.yml and hosts/components/registry-gc/defaults/main.yml, the cluster's only update signal. autoReplaceStringTemplate lets a tag-only pin gain an `@sha256` suffix (#2392) and must keep the literal `_image: ` prefix, because Renovate replaces the whole matched span. scripts/tests/test_renovate_managers.py asserts it reproduces every live pin byte for byte.",
+      "description": "Container images in k8s role defaults and k8s/vars.yml, the cluster's only update signal. autoReplaceStringTemplate lets a tag-only pin gain an `@sha256` suffix (#2392) and must keep the literal `_image: ` prefix, because Renovate replaces the whole matched span. scripts/tests/test_renovate_managers.py asserts it reproduces every live pin byte for byte.",
       "managerFilePatterns": [
         "/^k8s/roles/[^/]+/defaults/main\\.yml$/",
-        "/^hosts/components/registry-gc/defaults/main\\.yml$/",
         "/^k8s/vars\\.yml$/"
       ],
       "matchStrings": [
@@ -526,8 +525,7 @@
       ],
       "matchFileNames": [
         "k8s/roles/**",
-        "k8s/vars.yml",
-        "hosts/components/registry-gc/defaults/main.yml"
+        "k8s/vars.yml"
       ],
       "groupName": "k8s image {{depName}}"
     },
@@ -541,8 +539,7 @@
       ],
       "matchFileNames": [
         "k8s/roles/**",
-        "k8s/vars.yml",
-        "hosts/components/registry-gc/defaults/main.yml"
+        "k8s/vars.yml"
       ],
       "matchUpdateTypes": [
         "minor",
@@ -630,8 +627,7 @@
       ],
       "matchFileNames": [
         "k8s/roles/**",
-        "k8s/vars.yml",
-        "hosts/components/registry-gc/defaults/main.yml"
+        "k8s/vars.yml"
       ],
       "matchUpdateTypes": [
         "digest",
@@ -707,7 +703,6 @@
         "k8s/roles/nut/defaults/main.yml",
         "k8s/roles/pihole/defaults/main.yml",
         "k8s/roles/qbittorrent/defaults/main.yml",
-        "k8s/roles/registry/defaults/main.yml",
         "k8s/roles/scrutiny/defaults/main.yml",
         "k8s/roles/slskd/defaults/main.yml",
         "k8s/roles/system-upgrade/defaults/main.yml",
@@ -721,8 +716,7 @@
         "k8s/roles/volume-snapshot/defaults/main.yml",
         "k8s/roles/wg-easy/defaults/main.yml",
         "k8s/roles/zigbee2mqtt/defaults/main.yml",
-        "k8s/roles/zot/defaults/main.yml",
-        "hosts/components/registry-gc/defaults/main.yml"
+        "k8s/roles/zot/defaults/main.yml"
       ],
       "groupName": "k8s images (manual — k8s_autodeploy: false, so a person merges it through land.sh)",
       "rebaseWhen": "conflicted",
@@ -1536,7 +1530,6 @@
       ],
       "matchFileNames": [
         "k8s/roles/*/defaults/main.yml",
-        "hosts/components/registry-gc/defaults/main.yml",
         "k8s/vars.yml",
         "hosts/components/pi-compose/services/*/compose.yaml.j2"
       ],

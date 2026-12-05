@@ -2,7 +2,7 @@
 # Whether this node's ghcr.io mirror endpoint serves nut's manifest, written as a node_exporter
 # textfile check file.
 #
-# containerd tries the registry role's ghcr-mirror first and then ghcr.io itself, so a mirror
+# containerd tries zot first and then ghcr.io itself, so a mirror
 # that a NetworkPolicy grant, a bad endpoint or a crash loop has broken stays invisible while
 # the WAN is up. The first thing to notice would be nut's cold start in a WAN outage, the case
 # the mirror exists for. This check GETs nut's manifest through the same endpoint containerd

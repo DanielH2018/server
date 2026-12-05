@@ -18,7 +18,7 @@ from renderer import shadow_diff
 from renderer.renderer_lib import cluster, derived, task_inputs
 from renderer.renderer_lib.context import load_stubs
 
-# `sha-` and 12 hex digits, the shape registry-gc.sh's prune keys on.
+# `sha-` and 12 hex digits, the shape every built image's tag takes.
 TAG_RE = re.compile(r"^sha-[0-9a-f]{12}$")
 
 SITES = [

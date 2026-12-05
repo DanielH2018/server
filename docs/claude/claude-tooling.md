@@ -575,8 +575,8 @@ The two_factor session also gets its own state file and is never a fallback for 
 script through one `NOPASSWD` sudoers line, and its verbs come in two tiers:
 
 - **Tier 1 prints no content.** `stat PATH`, `sha256 PATH` and `matches PATH REPO_FILE` take
-  a file on an explicit allowlist, such as `/etc/netplan/*.yaml`, `/etc/cron.d/*` or
-  `/usr/lib/homelab/registry-gc.sh`. `matches` exits 0 when the live file is byte-identical to
+  a file on an explicit allowlist, such as `/etc/netplan/*.yaml` or `/etc/cron.d/*`.
+  `matches` exits 0 when the live file is byte-identical to
   REPO_FILE in your checkout. The shim hashes REPO_FILE, so root never opens it. Every verb
   refuses a credential path that matches `DENY`.
 - **Tier 2 prints, redacted by default.** `nft`, `ufw`, `sshd`, `crontab` and
@@ -663,8 +663,7 @@ a need appears.
   pattern in `DENY`, an independent second layer. `/var/lib/gitops-deploy` is not listed,
   because `sys_user` owns it and the caller already reads it. Each entry matches a file the
   caller cannot read without root: the netplan files are 0600, `/etc/ufw/user.rules`, `user6.rules` and the k3s
-  units under `/etc/systemd/system` are 0640, `/etc/cron.d` is 0700, and
-  `/usr/lib/homelab/registry-gc.sh` is 0700 on daniel-box.
+  units under `/etc/systemd/system` are 0640, and `/etc/cron.d` is 0700.
 - **rootq refuses every DENY path, for every verb.** It tests DENY before it resolves the
   path, so a DENY path gets the same refusal whether it exists or not.
   `/etc/rancher/k3s/manifests/` is denied as a whole, because it holds every staged role's

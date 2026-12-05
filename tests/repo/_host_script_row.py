@@ -9,7 +9,6 @@ import re
 
 from _row_table import Census, Subject, tracked
 
-_REGISTRY_GC_SCRIPT = "hosts/components/registry-gc/templates/registry-gc.sh.j2"
 _LONGHORN_BACKUP_HEALTH = (
     "hosts/components/k3s-host-checks/files/longhorn_backup_health.py"
 )
@@ -165,23 +164,21 @@ def _host_scripts() -> list[str]:
     )
 
 
-# The ghcr-mirror phase outlives registry's flip, so this allow entry rests on the operator's
-# ruling.
-REGISTRY_GC_SCALE = '  $KUBECTL scale "deploy/${1}" --replicas=0 >/dev/null 2>&1\n'
-
-
 HOST_SCRIPT_WRITES = Census(
     name="host-scripts-write-no-cluster-object",
     reason=(
         "A host script that writes an object Flux renders is a second writer under contract "
         "C4: Flux reverts it at the next reconcile, or it reverts Flux. `kubectl exec` into an "
         "app writes no object and passes. Move the write into the cluster as a Job the role "
-        "renders, or retire it, as D5 retires the registry GC rather than moving it."
+        "renders, or retire it."
     ),
     files=_host_scripts,
     offence=kubectl_writes,
     red=(
-        Subject("registry-gc.sh.j2", "#!/bin/bash\n" + REGISTRY_GC_SCALE),
+        Subject(
+            "x.sh.j2",
+            '#!/bin/bash\n  $KUBECTL scale "deploy/${1}" --replicas=0 >/dev/null 2>&1\n',
+        ),
         Subject("x.sh.j2", "k3s kubectl -n homelab rollout restart deploy/x\n"),
         Subject("x.sh", "${KUBECTL} --namespace=homelab annotate pod x a=b\n"),
         Subject("x.sh", 'retry "${KUBECTL[@]}" -n "$NS" delete pod x\n'),
@@ -212,17 +209,8 @@ HOST_SCRIPT_WRITES = Census(
         ),
     ),
     min_matches=150,
-    must_find=frozenset({_REGISTRY_GC_SCRIPT, _LONGHORN_BACKUP_HEALTH}),
+    must_find=frozenset({_TAKEOVER_CHECK, _LONGHORN_BACKUP_HEALTH}),
     allow={
-        _REGISTRY_GC_SCRIPT: (
-            "The script scales only deploy/ghcr-mirror and deploy/dockerhub-mirror, since D5 "
-            "retired the push store's GC phase. Neither mirror template renders `replicas:`, "
-            "so Flux's server-side apply does not own `spec.replicas`, the one field the "
-            "script writes, and Flux reverts nothing it sets. The operator accepted this "
-            "exception to C4 on that field ownership for the ghcr-mirror (#5732), #6536 "
-            "extends it to the dockerhub-mirror, and the mirrors' GC stays a host script "
-            "after the flip"
-        ),
         _TAKEOVER_CHECK: (
             "Its one apply is `--dry-run=server`, which writes no object, and the other "
             "match is an `echo` reporting that apply's exit code"

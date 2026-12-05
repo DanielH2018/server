@@ -384,7 +384,7 @@ ignore_names = [
   # Class attributes a stdlib base class or jinja2.Environment reads.
   "server_version", "protocol_version", "daemon_threads", "keep_trailing_newline",
   # A BaseHTTPRequestHandler override and the attribute its log methods read.
-  "log_request", "client_address",
+  "log_request", "log_message", "client_address",
   # deploy-ui's App methods its WRITES table names as a string.
   "cancel", "game_action",
   # The option pytest-xdist reads for the run's id.
@@ -515,7 +515,6 @@ extra-paths = [
   "k8s/roles/observability/files",
   "k8s/roles/media-volume/files",
   "k8s/roles/jellyfin/files",
-  "k8s/roles/registry/files",
   "k8s/roles/netpol-baseline/files",
   "k8s/roles/system-upgrade/files",
   "scripts/backup/tests",
@@ -682,7 +681,6 @@ extraPaths = [
   "k8s/roles/observability/files",
   "k8s/roles/media-volume/files",
   "k8s/roles/jellyfin/files",
-  "k8s/roles/registry/files",
   "k8s/roles/netpol-baseline/files",
   "k8s/roles/system-upgrade/files",
   "scripts/backup/tests",

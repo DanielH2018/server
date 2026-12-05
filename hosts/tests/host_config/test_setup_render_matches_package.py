@@ -29,8 +29,7 @@ def test_a_guard_render_equals_the_package_render(tmp_path):
 
 
 def test_a_component_text_equals_the_package_render():
-    """registry-gc's gc-job template includes its script, whose last newline the package drops."""
-    component, name = "registry-gc", "dockerhub-mirror-gc-job.yaml.j2"
+    component, name = "claude-code", "claude-otel-health.sh.j2"
     directory = COMPONENTS / component
     shipped = render_file(
         confined_env(directory), f"templates/{name}", role_context(directory)

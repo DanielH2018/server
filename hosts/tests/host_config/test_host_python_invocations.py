@@ -304,7 +304,7 @@ def test_a_script_run_through_uv_is_clean():
 # of shell grammar stays one shape short. A path (`/usr/bin/python3`) and a package or flag
 # name (`python3-venv`, `--python 3.14.6`) do not match.
 _BARE_PYTHON3 = re.compile(r"(?<![\w./@-])python3(?:\.\d+)?(?![\w./:@-])")
-_REGISTRY_GC = _REPO / "hosts/components/registry-gc/templates/registry-gc.sh.j2"
+_HOST_SCRIPT = _REPO / "hosts/components/aide-scan/templates/aide-check.sh.j2"
 _K8S = K8S_ROLES
 
 
@@ -354,8 +354,8 @@ def _bare_python3_lines(text: str) -> list[int]:
 
 def test_no_host_invocation_runs_a_bare_python3():
     candidates = [p for p in _candidate_files() if not _runs_in_a_container(p)]
-    # Non-vacuous: a host script beside the k8s manifests must be in the census this scans.
-    assert _REGISTRY_GC in candidates
+    # Non-vacuous: a host component's script must be in the census this scans.
+    assert _HOST_SCRIPT in candidates
     offenders = sorted(
         f"{path.relative_to(_REPO)}:{n}: {path.read_text().splitlines()[n - 1].strip()[:100]}"
         for path in candidates
@@ -406,10 +406,10 @@ def test_python3_through_uv_or_as_a_name_is_clean(line):
 
 
 def test_a_k8s_manifest_runs_in_a_container_and_a_host_script_beside_it_does_not():
-    templates = _K8S / "registry/templates"
+    templates = _K8S / "zot/templates"
     assert _runs_in_a_container(templates / "deployment.yaml.j2")
     assert _runs_in_a_container(_K8S / "configarr/templates/config/config.yml.j2")
-    assert not _runs_in_a_container(_REGISTRY_GC)
+    assert not _runs_in_a_container(_HOST_SCRIPT)
     assert not _runs_in_a_container(_REPO / "hosts/components/x/templates/y.yml.j2")
 
 

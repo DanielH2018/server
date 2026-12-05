@@ -50,9 +50,8 @@ zot_k8s_sync_max_retries: 100
 # A `keep-` tag is never removed; the tagger owns those tags.
 # Tag names outside the newest count are removed whatever their age.
 zot_k8s_keep_tags: 3
-# The count for the built images under `k8s_ghcr_pull_host`, which run by tag
-# (scripts/renderer/renderer_lib/images.py:ghcr_text), so a WAN-outage pull needs the tag name
-# itself. The renderer names each repository's newest build, so a named tag goes only after this
+# The count for the built images under `k8s_ghcr_pull_host`, which run by content tag, so a
+# WAN-outage pull needs the tag name itself. The renderer names each repository's newest build, so a named tag goes only after this
 # many newer builds of it were pulled through zot.
 zot_k8s_keep_built_tags: 10
 # Untagged manifests outside the newest count are removed once older than the delay.

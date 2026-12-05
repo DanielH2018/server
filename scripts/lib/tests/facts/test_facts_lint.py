@@ -319,18 +319,16 @@ def test_retired_host_in_a_history_bullet_is_clean(tmp_path):
 
 # ── version-as-fact ──────────────────────────────────────────────────────────────────────
 
-_REGISTRY = "k8s/roles/registry"
+_ZOT = "k8s/roles/zot"
 _ALLOY_COMPOSE = "hosts/components/pi-compose/services/alloy/compose.yaml.j2"
 
 
 def _version_findings(tmp_path, doc, **files):
-    """``version-as-fact`` details for a registry-role doc, beside the REAL registry defaults."""
+    """``version-as-fact`` details for a zot-role doc, beside the REAL zot defaults."""
     repo = _repo(tmp_path, "## A\nnothing\n")
     for rel, text in {
-        f"{_REGISTRY}/defaults/main.yml": (
-            REPO / _REGISTRY / "defaults/main.yml"
-        ).read_text(),
-        f"{_REGISTRY}/CLAUDE.md": doc,
+        f"{_ZOT}/defaults/main.yml": (REPO / _ZOT / "defaults/main.yml").read_text(),
+        f"{_ZOT}/CLAUDE.md": doc,
         **files,
     }.items():
         (repo / rel).parent.mkdir(parents=True, exist_ok=True)
@@ -342,17 +340,20 @@ def _version_findings(tmp_path, doc, **files):
 
 
 def test_stale_image_tag_is_a_warning(tmp_path):
-    """The registry title sentence, against a 3.1.2 pin."""
-    doc = "# registry\n\nA local `registry:3.1.1` that stores images.\n"
+    """A title sentence naming a zot release the pin has moved past."""
+    doc = "# zot\n\nA `ghcr.io/project-zot/zot:v1.0.0` that caches images.\n"
     [detail] = _version_findings(tmp_path, doc)
-    assert detail.startswith("`registry:3.1.1` is stale: `registry_k8s_image` in ")
+    assert detail.startswith(
+        "`ghcr.io/project-zot/zot:v1.0.0` is stale: `zot_k8s_image` in "
+    )
 
 
 def test_pinned_tag_restated_is_a_warning(tmp_path):
-    tag = (REPO / _REGISTRY / "defaults/main.yml").read_text().split("registry:")[1]
-    doc = f"# registry\n\nA local `registry:{tag.split('@')[0]}`.\n"
+    text = (REPO / _ZOT / "defaults/main.yml").read_text()
+    tag = text.split("ghcr.io/project-zot/zot:")[1].split("@")[0]
+    doc = f"# zot\n\nA `ghcr.io/project-zot/zot:{tag}`.\n"
     [detail] = _version_findings(tmp_path, doc)
-    assert "restates `registry_k8s_image`" in detail
+    assert "restates `zot_k8s_image`" in detail
 
 
 def test_a_shared_image_is_stale_only_when_no_pin_matches(tmp_path):

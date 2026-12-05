@@ -48,7 +48,7 @@ _IMAGE_PINS_CARRY_A_DIGEST = Census(
         "`currentDigest` as an optional group after `currentValue`, so a bare `repo@sha256:` "
         "freezes the pin. The selector is the files that manager reads, so a pin this row "
         "covers is one Renovate can bump. A built image starts with "
-        "`{{ k8s_registry_pull_host }}`, which the pattern cannot match."
+        "`{{ k8s_ghcr_pull_host }}`, which the pattern cannot match."
     ),
     files=lambda: tracked(_ROLE_DEFAULTS, "k8s/vars.yml"),
     offence=lambda s: [
@@ -73,7 +73,7 @@ _IMAGE_PINS_CARRY_A_DIGEST = Census(
         Subject("a.yml", "# seed_volume_image: alpine:3.24"),
         Subject(
             "a.yml",
-            'code_server_k8s_image: "{{ k8s_registry_pull_host }}/code-server:latest"',
+            'code_server_k8s_image: "{{ k8s_ghcr_pull_host }}/code-server:latest"',
         ),
     ),
     count=lambda s: len(_image_pins(s)),

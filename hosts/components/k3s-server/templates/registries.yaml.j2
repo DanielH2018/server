@@ -1,25 +1,8 @@
 # Shipped by the homelab-daniel-box package (hosts/components/k3s-server), do not edit on the host.
 #
-# Tells containerd how to reach the in-cluster registry. Without this entry containerd tries
-# HTTPS against localhost:5000, gets a plain-HTTP response, and every pod referencing a
-# locally-built image sits in ImagePullBackOff with a TLS handshake error that reads like a
-# certificate problem rather than a scheme mismatch.
-#
-# The mirror KEY is the same on every node, so one image reference
-# ({{ k8s_registry_pull_host }}/<name>:<tag>) is node-portable; the ENDPOINT differs:
-#   - {{ k8s_zot_node }} (runs the registry): the loopback hostPort — the traffic
-#     never crosses a wire, which is why plain HTTP was acceptable single-node.
-#   - agents: the Service's pinned ClusterIP over flannel — plain HTTP that DOES cross
-#     the LAN, inside the vxlan; accepted trade-off, see k8s_registry_cluster_ip in
-#     k8s/vars.yml.
+# Tells containerd to pull ghcr.io, lscr.io and docker.io through zot: on {{ k8s_zot_node }},
+# which runs it, the loopback hostPort, where the traffic never crosses a wire.
 mirrors:
-  "{{ k8s_registry_pull_host }}":
-    endpoint:
-{% if inventory_hostname == k8s_zot_node %}
-      - "http://{{ k8s_registry_pull_host }}"
-{% else %}
-      - "http://{{ k8s_registry_cluster_ip }}:{{ k8s_registry_port }}"
-{% endif %}
   # zot caches every upstream under its own prefix, so each mirror rewrites the image name into
   # that prefix. containerd tries zot first, then the upstream itself with no rewrite, because
   # k3s keeps the default endpoint: a down zot never blocks a pull.

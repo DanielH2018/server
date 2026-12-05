@@ -287,7 +287,7 @@ def attach_prepulls(
 ) -> list[RenderedTag]:
     """`rendered` with `<tag>-prepull` added for each published tag that sets the timeout.
 
-    Runs after `images.ghcr_refs`, so each Job pulls the ref the workload will run.
+    Each Job pulls the ref the workload will run.
 
     Args:
         rendered: The rendered tags, as they will be written.

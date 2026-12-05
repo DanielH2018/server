@@ -145,7 +145,6 @@ class DeadmanInputs:
     Attributes:
         k3s: the `k3s-host-checks` component's defaults.
         pi_peer: the `pi-peer-backup` role's defaults.
-        registry: the `registry` role's defaults.
         group_vars: the estate-wide group variables.
         host_timers: the `pi-docker` and `worktree-sweep` components' defaults, merged.
         hosts: each host the weekly reboot pings a slug for.
@@ -157,7 +156,6 @@ class DeadmanInputs:
 
     k3s: dict
     pi_peer: dict
-    registry: dict
     group_vars: dict
     host_timers: dict
     hosts: list[str]
@@ -183,7 +181,7 @@ def deadman_crons(inputs: DeadmanInputs) -> list[tuple[str, str, str]]:
     every `observability_alertmanager_watchdog_repeat_seconds`. Its cadence is `every <N>s`,
     a form no cron expression takes, so a reader cannot mistake it for one.
     """
-    k3s, pi_peer, registry = inputs.k3s, inputs.pi_peer, inputs.registry
+    k3s, pi_peer = inputs.k3s, inputs.pi_peer
     group_vars, host_timers = inputs.group_vars, inputs.host_timers
     observability = inputs.observability
     every_10 = f"{k3s['k3s_longhorn_backup_health_cron_minute']} * * * *"
@@ -207,12 +205,6 @@ def deadman_crons(inputs: DeadmanInputs) -> list[tuple[str, str, str]]:
             "pi-peer-backup",
             str(pi_peer["pi_peer_backup_k8s_schedule"]),
             "`pi_peer_backup_k8s_schedule` (a k8s CronJob, not a host cron)",
-        ),
-        (
-            "registry-gc",
-            f"{registry['registry_k8s_gc_cron_minute']} {registry['registry_k8s_gc_cron_hour']} "
-            f"* * {registry['registry_k8s_gc_cron_weekday']}",
-            "`registry_k8s_gc_cron_weekday` / `_hour` / `_minute`",
         ),
         (
             "alertmanager-watchdog",

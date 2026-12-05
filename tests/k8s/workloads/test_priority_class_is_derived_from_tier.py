@@ -27,7 +27,6 @@ _CLASS_AT_DERIVATION = {
     "authelia": "homelab-critical",
     "traefik-crds": "homelab-critical",
     "pihole": "homelab-critical",
-    "registry": "homelab-critical",
     "zot": "homelab-critical",
     "monitor-bridge": "homelab-critical",
     "nut": "homelab-critical",

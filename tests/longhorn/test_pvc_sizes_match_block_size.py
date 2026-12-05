@@ -40,7 +40,7 @@ VOLUME_KINDS = frozenset({"PersistentVolumeClaim", "PersistentVolume"})
 
 # A render that stops reaching a role leaves the suite checking fewer claims and passing.
 KNOWN_SIZED_ROLES = frozenset(
-    {"media-volume", "observability", "registry", "traefik", "valheim"}
+    {"media-volume", "observability", "traefik", "valheim", "zot"}
 )
 
 

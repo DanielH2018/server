@@ -54,8 +54,6 @@ regex	hosts/components/pi-docker/component.yml	containerd.io	deb	-	-
 regex	hosts/components/pi-docker/component.yml	docker-buildx-plugin	deb	-	-
 regex	hosts/components/pi-docker/component.yml	docker-ce	deb	-	-
 regex	hosts/components/pi-docker/component.yml	docker-compose-plugin	deb	-	-
-regex	hosts/components/registry-gc/defaults/main.yml	alpine	docker	digest	-
-regex	hosts/components/registry-gc/defaults/main.yml	registry	docker	digest	-
 regex	hosts/packages/homelab-tools/package.yml	astral-sh/uv	github-release-attachments	digest	-
 regex	hosts/packages/homelab-tools/package.yml	astral-sh/uv	github-release-attachments	digest	-
 regex	hosts/packages/homelab-tools/package.yml	coredns/coredns	github-release-attachments	digest	-
@@ -187,9 +185,6 @@ regex	k8s/roles/qbittorrent/defaults/main.yml	python	docker	digest	-
 regex	k8s/roles/qui/defaults/main.yml	ghcr.io/autobrr/qui	docker	digest	-
 regex	k8s/roles/radarr/defaults/main.yml	ghcr.io/onedr0p/exportarr	docker	digest	-
 regex	k8s/roles/radarr/defaults/main.yml	lscr.io/linuxserver/radarr	docker	digest	-
-regex	k8s/roles/registry/defaults/main.yml	alpine	docker	digest	-
-regex	k8s/roles/registry/defaults/main.yml	python	docker	digest	-
-regex	k8s/roles/registry/defaults/main.yml	registry	docker	digest	-
 regex	k8s/roles/scrutiny/defaults/main.yml	ghcr.io/analogj/scrutiny	docker	digest	-
 regex	k8s/roles/scrutiny/defaults/main.yml	ghcr.io/analogj/scrutiny	docker	digest	-
 regex	k8s/roles/scrutiny/defaults/main.yml	influxdb	docker	digest	-

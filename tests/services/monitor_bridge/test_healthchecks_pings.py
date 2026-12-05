@@ -159,7 +159,6 @@ PING_SENDERS = frozenset(
         "etcd-token-drift.sh.j2",
         "longhorn-backup-health.sh.j2",
         "pull-pi-peers.sh",
-        "registry-gc.sh.j2",
     }
 )
 

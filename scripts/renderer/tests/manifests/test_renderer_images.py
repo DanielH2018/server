@@ -373,24 +373,6 @@ def test_a_ghcr_ref_that_pulls_always_or_sets_no_policy_is_flagged(out, edit, po
     assert f"imagePullPolicy {policy}," in problem
 
 
-def test_ghcr_text_moves_only_built_refs_and_adds_a_missing_policy():
-    text = (
-        "kind: Pod\nspec:\n  containers:\n"
-        "    - name: a\n      image: localhost:5000/nut:sha-0123456789ab\n      ports: []\n"
-        "    - image: localhost:5000/probe:probe\n      imagePullPolicy: Always\n"
-        "    - image: localhost:5000/n8n:sha-ba9876543210\n      imagePullPolicy: Always\n"
-    )
-    tags = {"nut": "sha-0123456789ab", "n8n": "sha-ba9876543210"}
-    assert images.ghcr_text(text, tags, "pod.yaml") == (
-        "kind: Pod\nspec:\n  containers:\n"
-        "    - name: a\n      image: ghcr.io/danielh2018/nut:sha-0123456789ab\n"
-        "      imagePullPolicy: IfNotPresent\n      ports: []\n"
-        "    - image: localhost:5000/probe:probe\n      imagePullPolicy: Always\n"
-        "    - image: ghcr.io/danielh2018/n8n:sha-ba9876543210\n"
-        "      imagePullPolicy: IfNotPresent\n"
-    )
-
-
 def test_the_ghcr_prefix_is_where_ci_images_pushes():
     assert f"{images.GHCR}/nut:sha-0" == ci_images.ref("nut", "sha-0")
 

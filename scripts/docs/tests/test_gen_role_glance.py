@@ -57,8 +57,8 @@ def test_image_vars_reads_the_role_defaults_then_a_hoisted_group_var():
     ("ref", "repository"),
     [
         (
-            "{{ k8s_ghcr_pull_host }}/terraria:sha-0123456789ab",
-            "ghcr.io/danielh2018/terraria",
+            "{{ k8s_ghcr_pull_host }}/n8n:sha-0123456789ab",
+            "ghcr.io/danielh2018/n8n",
         ),
         ("{{ other_host }}/terraria:sha-0123456789ab", "<other_host>/terraria"),
     ],

@@ -117,7 +117,6 @@ DEFAULT_OUT_DIR = "docs/assets/generated/fragments"
 SECRET_ROTATION = REPO / "scripts/secrets_mgmt/secret_rotation.py"
 SECRET_REGISTRY = REPO / "secrets/secret_rotation.yml"
 PI_PEER_ROLE = K8S_ROLES / "pi-peer-backup"
-REGISTRY_ROLE = K8S_ROLES / "registry"
 OBSERVABILITY_ROLE = K8S_ROLES / "observability"
 PI_DOCKER = REPO / "hosts" / "components" / "pi-docker"
 WORKTREE_SWEEP = REPO / "hosts" / "components" / "worktree-sweep"
@@ -205,7 +204,6 @@ def deadman_inputs(estate: Estate | None = None) -> DeadmanInputs:
     return DeadmanInputs(
         k3s=estate.role_vars(K3S_HOST_CHECKS),
         pi_peer=estate.role_vars(PI_PEER_ROLE),
-        registry=estate.role_vars(REGISTRY_ROLE),
         group_vars=estate.group_vars,
         host_timers={
             **estate.role_vars(PI_DOCKER),
@@ -237,7 +235,6 @@ def _deadman() -> tuple[str, list[str]]:
     return render_deadman_cadences(deadman_inputs()), [
         "hosts/components/k3s-host-checks/defaults/main.yml",
         "k8s/roles/pi-peer-backup/defaults/main.yml",
-        "k8s/roles/registry/defaults/main.yml",
         "k8s/roles/observability/defaults/main.yml",
         "hosts/components/pi-docker/defaults/main.yml",
         "hosts/components/worktree-sweep/defaults/main.yml",

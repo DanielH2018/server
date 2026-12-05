@@ -128,9 +128,8 @@ def resolve_vars(
     """Expand ``{{ ... }}`` inside variable VALUES, the way Ansible does before templating.
 
     Ansible resolves a variable's value recursively, so a role default like
-    ``n8n_k8s_image: "{{ k8s_registry_pull_host }}/n8n:latest"`` reaches a manifest already
-    expanded — and ``k8s_registry_pull_host`` is itself ``"localhost:{{ k8s_registry_port }}"``,
-    so one substitution is not enough. Loading the YAML raw expands nothing, and the literal
+    ``k8s_zot_node: "{{ k8s_primary_node }}"`` reaches a manifest already expanded, and a
+    value can name another templated value in turn, so one substitution is not enough. Loading the YAML raw expands nothing, and the literal
     braces survive into the rendered manifest, where ``{`` opens a flow mapping and the document
     fails to parse. That surfaces as "invalid YAML" pointing at a perfectly good template, which
     is precisely the diagnosis this guard exists to give correctly.

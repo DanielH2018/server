@@ -77,7 +77,6 @@ PATHS = (
     ("/etc/cron.d", "*"),
     ("/etc/ufw", "user.rules"),
     ("/etc/ufw", "user6.rules"),
-    ("/usr/lib/homelab", "registry-gc.sh"),
     ("/etc/systemd/system", "*.service"),
 )
 # A new printing source needs a structural argument that the filter redacts it cleanly.

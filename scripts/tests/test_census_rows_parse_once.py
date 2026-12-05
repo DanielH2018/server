@@ -32,10 +32,7 @@ IMPORT_PAIRS = (
         ".claude/hooks/tests/hook_contract/test_hook_shim_fail_open.py",
         ".claude/hooks/tests/hook_contract/test_run_hook.py",
     ),
-    (
-        "k8s/roles/registry/tests/test_registry_verify.py",
-        "k8s/roles/registry/tests/_registry_fakes.py",
-    ),
+    (),
 )
 
 _COUNT_PARSES = """

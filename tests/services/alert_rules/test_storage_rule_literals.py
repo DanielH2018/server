@@ -54,36 +54,6 @@ def test_a_state_dropped_from_the_allow_list_is_flagged():
     ]
 
 
-# Nothing reclaims these claims, so the fullness page is their only bound.
-UNCOLLECTED_CLAIMS = frozenset({"registry-data"})
-
-
-def excluded_uncollected(text: str) -> list[str]:
-    """Each uncollected claim `PVCFull` drops from the fullness page."""
-    # The expression filters twice, the available and the capacity series, so read both.
-    exclusions = re.findall(
-        r'persistentvolumeclaim!~"([^"]*)"', rule_expr("PVCFull", text)
-    )
-    assert exclusions, (
-        "PVCFull no longer excludes any claim, so nothing here pins its list"
-    )
-    dropped = {claim for exclusion in exclusions for claim in exclusion.split("|")}
-    return sorted(UNCOLLECTED_CLAIMS & dropped)
-
-
-def test_no_uncollected_claim_is_excluded_from_the_fullness_page():
-    # fact: k8s/roles/registry/CLAUDE.md#The GC never collects the push store, because Flux would restore `deploy/registry` mid-GC
-    assert excluded_uncollected(RULES.read_text()) == []
-
-
-def test_an_uncollected_claim_in_the_exclusion_is_flagged():
-    text = RULES.read_text().replace(
-        'persistentvolumeclaim!~"media-data"',
-        'persistentvolumeclaim!~"media-data|registry-data"',
-    )
-    assert excluded_uncollected(text) == ["registry-data"]
-
-
 def rule_expr(alert: str, text: str | None = None) -> str:
     rules = rules_by_name(RULES.read_text() if text is None else text)
     return " ".join(rules[alert]["expr"].split())
