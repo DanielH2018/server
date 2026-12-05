@@ -146,7 +146,7 @@ def test_macro_matches_original_inline_formula_non_sleep():
                 ), f"drift at t={t} cur={cur_level} night={is_night}"
 
 
-# fan_nudge_level: the Tap Dial fan-dial-mode step. Current level + delta, clamped to 0..9 (0 = off).
+# fan_nudge_level: the Tap Dial fan step. Current level + delta, clamped to 0..9 (0 = off).
 def _nudge(cur_level, delta):
     return int(render_macro(FAN, "fan_nudge_level", cur_level, delta))
 

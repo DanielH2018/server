@@ -4,7 +4,7 @@
 # Topic is the Tap Dial's Z2M friendly_name ("Tap Dial", with a space); update it if renamed.
 - id: bedroom_tap_dial_control
   alias: Bedroom Tap Dial control
-  description: Hue Tap Dial (RDM002, Z2M name "Tap Dial") controls the Bedroom Lights group.
+  description: Hue Tap Dial (RDM002, Z2M name "Tap Dial") controls the Bedroom Lights group and the tower fan; the dial steps the fan unless a B4 hold opened the light-dial window.
   mode: queued
   max: 10
   trigger:
@@ -70,10 +70,13 @@
             - if: "{{ is_state('person.daniel', 'home') }}"
               then:
                 - service: script.bedroom_apply_fan
-        # In sleep mode with lights on: lights off, staying in sleep mode (presence_on is gated on
-        # it).
-        # Otherwise: nightlight. Unlike B1, B2 does not exit sleep mode.
+        # Button 2 = SLEEP. TAP = bedtime routine. HOLD: in sleep mode with lights on, lights off,
+        # staying in sleep mode (presence_on is gated on it); otherwise nightlight. Unlike B1, B2
+        # does not exit sleep mode.
         - conditions: "{{ act == 'button_2_press_release' }}"
+          sequence:
+            - service: script.bedroom_bedtime
+        - conditions: "{{ act == 'button_2_hold_release' }}"
           sequence:
             - if: "{{ is_state('input_boolean.bedroom_sleep_mode', 'on') and is_state('light.bedroom_lights', 'on') }}"
               then:
@@ -87,9 +90,6 @@
                 - service: input_boolean.turn_off
                   target:
                     entity_id: input_boolean.bedroom_manual_off
-        - conditions: "{{ act == 'button_2_hold_release' }}"
-          sequence:
-            - service: script.bedroom_bedtime
         - conditions: "{{ act == 'button_3_press_release' }}"
           sequence:
             - service: fan.oscillate
@@ -104,9 +104,6 @@
             - service: script.turn_off
               target:
                 entity_id: script.bedroom_fan_nudge
-            - service: timer.cancel
-              target:
-                entity_id: timer.bedroom_fan_dial
             - service: input_boolean.turn_on
               target:
                 entity_id: input_boolean.bedroom_fan_manual
@@ -115,8 +112,8 @@
                 reason: "off"
         # Button 4 = FAN (fan only). TAP = clear the sleep_mode flag (un-caps the fan) + the fan override,
         # then apply the temp band — does NOT touch the lights or AL sleep (see the branch for why); also
-        # cancels fan-dial mode. HOLD = toggle fan-dial mode (the dial then steps the fan +/-1 level; see
-        # the dial_rotate branches + timer.bedroom_fan_dial).
+        # closes the light-dial window. HOLD = toggle the light-dial window (the dial then steps the
+        # lights; see the dial_rotate branches + timer.bedroom_light_dial).
         - conditions: "{{ act == 'button_4_press_release' }}"
           sequence:
             - service: script.turn_off
@@ -126,7 +123,7 @@
             # re-light them.
             - service: timer.cancel
               target:
-                entity_id: timer.bedroom_fan_dial
+                entity_id: timer.bedroom_light_dial
             - service: input_boolean.turn_off
               target:
                 entity_id: input_boolean.bedroom_sleep_mode
@@ -134,67 +131,56 @@
               target:
                 entity_id: input_boolean.bedroom_fan_manual
             - service: script.bedroom_apply_fan
-        # The timer's `active` state is the mode, so it is off after any HA restart; each dial turn
-        # restarts it.
+        # The timer's `active` state is the light-dial window, so it is closed after any HA restart;
+        # each light-dial turn restarts it.
         - conditions: "{{ act == 'button_4_hold_release' }}"
           sequence:
-            - if: "{{ is_state('timer.bedroom_fan_dial', 'active') }}"
+            - if: "{{ is_state('timer.bedroom_light_dial', 'active') }}"
               then:
                 - service: timer.cancel
                   target:
-                    entity_id: timer.bedroom_fan_dial
+                    entity_id: timer.bedroom_light_dial
               else:
                 - service: timer.start
                   target:
-                    entity_id: timer.bedroom_fan_dial
-                - service: input_number.set_value
-                  target:
-                    entity_id: input_number.bedroom_fan_expected_level
-                  data:
-                    value: "{% from 'fan.jinja' import pct_to_level %}{{ pct_to_level(state_attr('fan.tower_fan', 'percentage') | float(0) if is_state('fan.tower_fan', 'on') else 0) | int }}"
-        # Start the nudge with script.turn_on, not a call: a call waits on the DREO ack (~6 s) and
-        # held slots.
-        - conditions: "{{ 'dial_rotate_right' in act }}"
+                    entity_id: timer.bedroom_light_dial
+        - conditions: "{{ act.startswith('dial_rotate_') }}"
           sequence:
-            - if: "{{ is_state('timer.bedroom_fan_dial', 'active') }}"
+            - variables:
+                step: "{{ 1 if act.startswith('dial_rotate_right') else -1 }}"
+            - if: "{{ is_state('timer.bedroom_light_dial', 'active') }}"
               then:
-                - service: script.turn_on
+                - service: light.turn_on
                   target:
-                    entity_id: script.bedroom_fan_nudge
+                    entity_id: light.bedroom_lights
                   data:
-                    variables:
-                      delta: 1
+                    brightness_step_pct: "{{ 12 * step }}"
+                    transition: 0.2
                 # Sliding window: each turn restarts the 5-min revert timer.
                 - service: timer.start
                   target:
-                    entity_id: timer.bedroom_fan_dial
+                    entity_id: timer.bedroom_light_dial
               else:
-                - service: light.turn_on
-                  target:
-                    entity_id: light.bedroom_lights
-                  data:
-                    brightness_step_pct: 12
-                    transition: 0.2
-        - conditions: "{{ 'dial_rotate_left' in act }}"
-          sequence:
-            - if: "{{ is_state('timer.bedroom_fan_dial', 'active') }}"
-              then:
+                # A voice or app change leaves the accumulator stale, so re-seed it from the live fan
+                # after a quiet spell. 30 s outlasts the ~6 s DREO ack, so a burst never re-seeds itself.
+                - if: >-
+                    {% set last = state_attr('script.bedroom_fan_nudge', 'last_triggered') %}
+                    {{ is_state('script.bedroom_fan_nudge', 'off')
+                       and (last is none or (now() - last).total_seconds() > 30) }}
+                  then:
+                    - service: input_number.set_value
+                      target:
+                        entity_id: input_number.bedroom_fan_expected_level
+                      data:
+                        value: "{% from 'fan.jinja' import pct_to_level %}{{ pct_to_level(state_attr('fan.tower_fan', 'percentage') | float(0) if is_state('fan.tower_fan', 'on') else 0) | int }}"
+                # Start the nudge with script.turn_on, not a call: a call waits on the DREO ack
+                # (~6 s) and holds a slot.
                 - service: script.turn_on
                   target:
                     entity_id: script.bedroom_fan_nudge
                   data:
                     variables:
-                      delta: -1
-                - service: timer.start
-                  target:
-                    entity_id: timer.bedroom_fan_dial
-              else:
-                - service: light.turn_on
-                  target:
-                    entity_id: light.bedroom_lights
-                  data:
-                    brightness_step_pct: -12
-                    transition: 0.2
+                      delta: "{{ step }}"
 
 # The lux gate applies outside the 45-min wake window (binary_sensor.bedroom_in_wake_window)
 # only.

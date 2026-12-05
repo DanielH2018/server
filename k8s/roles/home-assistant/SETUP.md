@@ -121,10 +121,10 @@ of use:
 | Control | Press / Rotate | Hold |
 |---------|----------------|------|
 | **Button 1 — Power** | toggle: on → natural (Adaptive Lighting, ungated); off → off + stay-off | reset to auto (clear overrides, re-sync lights lux-gated + fan) |
-| **Button 2 — Sleep** | sleep toggle: in sleep mode + lights on → all off (room dark, fan stays quiet); otherwise → nightlight (warm ~3%) | Bedtime routine (30-min fade to nightlight if the lights are on) |
-| **Button 3 — Fan character** | toggle oscillation (sweep ↔ fixed) | stop the fan and hold it off (sets fan-manual; exits fan-dial mode) |
-| **Button 4 — Fan** | fan → auto (clear sleep mode's fan cap and the manual override, re-apply curve; exits fan-dial mode) | toggle **fan-dial mode** (5-min window: the dial then steps the fan ±1 level; max fan still reachable by dialing to L9) |
-| **Dial** | brightness ±12%; in fan-dial mode, fan ±1 level | — |
+| **Button 2 — Sleep** | Bedtime routine (30-min fade to nightlight if the lights are on) | sleep toggle: in sleep mode + lights on → all off (room dark, fan stays quiet); otherwise → nightlight (warm ~3%) |
+| **Button 3 — Fan character** | toggle oscillation (sweep ↔ fixed) | stop the fan and hold it off (sets fan-manual) |
+| **Button 4 — Fan** | fan → auto (clear sleep mode's fan cap and the manual override, re-apply curve; closes the light-dial window) | open or close the **light-dial window** (5 min: the dial then steps the lights ±12%) |
+| **Dial** | fan ±1 level (sets fan-manual; max fan is L9); in the light-dial window, brightness ±12% | — |
 
 **Phone / watch:**
 - **Bedtime mode** (watch) → runs the bedtime routine.
