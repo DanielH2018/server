@@ -24,9 +24,9 @@ Each state change writes two records:
   `from` is empty for the first state, and only the line into `verdict` names a verdict.
   A line into `queued` names `kind=<k>`, the PR's `queue_state.Kind` at the head that
   asks, once the merge wait has read it (`merge.take`). It ends with `draft=true` when the
-  landing stands in the line with a draft's head, which a holder may stack
-  (`turn._wait`), and `draft=false` when it stands with none. The replay simulator reads
-  both.
+  landing asks with a draft's head, which a holder may stack (`turn._wait`), and
+  `draft=false` when it asks with none. A head an `alone` answer drops later in the same
+  wait writes no new line. The replay simulator reads both.
   The event is not named `landing...`, because the Landings board selects its lines with
   `|= "event=landing"`, which would count each transition as a landing.
 
@@ -143,7 +143,7 @@ class Transitions:
 
         Args:
             reason: What the landing waits for in `state`; the next state clears it.
-            draft: Whether the landing stands in the line with a draft's head, which each
+            draft: Whether the landing asks for the turn with a draft's head, which each
                 later line into `queued` names; None keeps what the last ask gave.
         """
         if draft is not None:

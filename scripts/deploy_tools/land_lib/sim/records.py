@@ -10,8 +10,8 @@ What the replay takes as given, because no policy of the queue changes it:
 - when each landing first asked for the turn, its ticket;
 - how long it held the turn each time, from Holding to the state it left the turn for, or
   to its merge for a PR it merged;
-- whether it stood in the line with a draft's head, which makes it stackable, as its line
-  into Queued names it;
+- whether it asked with a draft's head, which makes it stackable, as its line into Queued
+  names it;
 - how long it stayed out of the turn between two asks (Yielded, Rejoining);
 - each own CI run outside the turn (OwnRun), at its recorded time;
 - how long it ran from its merge to its verdict, which a serial landing holds the serial
@@ -38,7 +38,7 @@ matched to the landing of its host and PR whose Verdict transition it follows wi
 
 A landing's `Kind` is the one its last line into Queued names. A line written before the
 lines named one reads as `Kind.OTHER`, which every rule of the queue lets stack and merge.
-An ask stood with a draft's head when its line into Queued says `draft=true`. A line
+An ask carried a draft's head when its line into Queued says `draft=true`. A line
 written before the lines named it reads the ask as a draft when it ran a CI run in the turn
 (Testing), which counts a ready PR whose untested head ran there too.
 
@@ -321,6 +321,8 @@ def _asks(steps: list[Transition]) -> tuple[Ask, ...]:
         if step.after == State.QUEUED:
             # A run dropped under the `next` grant leaves the landing in the same wait.
             if step.before != State.AHEAD:
+                # DECIDED: the flag is the head the ask began with. A live `alone` answer that
+                # drops it is a batch outcome, which the replay decides per policy itself.
                 ask = _Open(step.at, step.at - ended if asks else 0.0, step.draft)
             continue
         if ask is None:
