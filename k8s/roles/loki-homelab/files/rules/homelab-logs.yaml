@@ -171,10 +171,8 @@ groups:
           summary: 'tft-assistant: the crawler failed more than one crawl in 3 hours.'
           description: >-
             The tft-assistant crawler logged {{ $value }} failed crawls in the last 3 hours, so
-            the page serves stale matches. An expired Riot key is the usual cause: the line ends
-            `returned 401: Unknown apikey`. k8s/roles/tft-assistant/CLAUDE.md, *Editing*, says
-            how to rotate the key. Read the tft-assistant-crawler container's log to see the
-            lines.
+            the page serves stale matches. A line ending `401: Unknown apikey` means the Riot key
+            expired; k8s/roles/tft-assistant/CLAUDE.md, *Editing*, says how to rotate it.
       # A failed cycle logs none of the three success lines, so 15m (three cycles) without one is a
       # dead updater.
       # The `pod` regex is the Deployment name plus ReplicaSet and pod suffixes. Edits restart Loki.
