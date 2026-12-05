@@ -392,6 +392,11 @@ The wrapper supplies all three.
   `keepMeLoggedIn`, which is load-bearing — the session config's `inactivity: '5m'` would
   otherwise expire the cookie between two idle minutes, where `remember_me: '1M'` applies only
   when the login asks for it.
+- **App logins.** Lidarr keeps a form login behind Authelia. The operator's mint also signs in
+  to each app `scripts/diagnostics/ui_login.py:APP_LOGINS` names, with the operator's login for
+  that app from SOPS (`lidarr_ui_username`, `lidarr_ui_password`), and saves its cookie scoped
+  to the app's host. The agent user's mint carries no app login, because it reads no SOPS value.
+  A running browser picks the new cookie up after `browser_close`.
 - **Secrecy.** `domain` is SOPS-encrypted, so the config is generated into a 0600 file at launch
   instead of being written into `~/.claude.json`.
 

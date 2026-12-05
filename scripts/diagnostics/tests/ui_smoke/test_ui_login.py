@@ -65,6 +65,24 @@ def test_cookie_attributes_are_stripped_from_the_value():
     assert ui_login.parse_set_cookie(headers) == "v"
 
 
+def test_an_app_login_cookie_is_kept_for_the_app_host_only():
+    headers = (
+        "HTTP/1.1 302 Found\r\n"
+        "Set-Cookie: LidarrAuth=tok; expires=Sat, 12 Dec 2026 19:00:00 GMT; path=/\r\n"
+    )
+    (cookie,) = ui_login.app_cookies(headers, "lidarr.local.example.com", 99)
+    assert (cookie["name"], cookie["value"], cookie["domain"]) == (
+        "LidarrAuth",
+        "tok",
+        "lidarr.local.example.com",
+    )
+
+
+def test_a_refused_app_login_yields_no_cookie_and_authelias_is_not_copied():
+    headers = f"HTTP/1.1 302 Found\r\nSet-Cookie: {ui_login.COOKIE_NAME}=a; Path=/\r\n"
+    assert ui_login.app_cookies(headers, "lidarr.local.example.com", 99) == []
+
+
 # --- classify_response: the backend vs. the portal -----------------------------------
 
 

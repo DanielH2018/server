@@ -68,6 +68,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.parse
 from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING
 
@@ -223,6 +224,38 @@ def build_storage_state(cookie_value: str, domain: str, expires: int) -> JsonObj
     }
 
 
+# Apps behind Authelia that keep a form login of their own, with the SOPS keys of the login.
+# The one_factor mint signs in to each and saves its cookies beside Authelia's.
+APP_LOGINS = {"lidarr": ("lidarr_ui_username", "lidarr_ui_password")}
+
+
+def app_cookies(header_text: str, host: str, expires: int) -> list[JsonObject]:
+    """The cookies an app's login sets, scoped to its own host, as Playwright stores them.
+
+    Authelia's cookie is left out: the state already holds it for the whole cookie domain.
+    """
+    cookies: list[JsonObject] = []
+    for line in header_text.splitlines():
+        if not line.lower().startswith("set-cookie:"):
+            continue
+        name, _, rest = line.split(":", 1)[1].strip().partition("=")
+        if name.strip() == COOKIE_NAME:
+            continue
+        cookies.append(
+            {
+                "name": name.strip(),
+                "value": rest.split(";", 1)[0],
+                "domain": host,
+                "path": "/",
+                "expires": expires,
+                "httpOnly": True,
+                "secure": True,
+                "sameSite": "Lax",
+            }
+        )
+    return cookies
+
+
 def parse_set_cookie(header_text: str) -> str | None:
     """Pull the Authelia session value out of a raw HTTP response-header block.
 
@@ -294,6 +327,63 @@ def post_json(host: str, path: str, body: str, cookie: str | None = None) -> str
             return f.read()
 
 
+def app_login(
+    app: str, domain: str, authelia_cookie: str, expires: int
+) -> list[JsonObject]:
+    """Sign in to `app`'s own login form through the Authelia session; returns its cookies.
+
+    Raises:
+        SystemExit: The app set no cookie, which is how a refused login presents.
+    """
+    user_key, password_key = APP_LOGINS[app]
+    host = f"{app}.local.{domain}"
+    body = urllib.parse.urlencode(
+        {
+            "username": core.sops_extract(user_key),
+            "password": core.sops_extract(password_key),
+            "rememberMe": "on",
+        }
+    )
+    with tempfile.TemporaryDirectory() as tmp:
+        headers_path = os.path.join(tmp, "headers")
+        body_path = os.path.join(tmp, "post")
+        fd = os.open(body_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write(body)
+        out = _curl(
+            [
+                "curl",
+                "-sS",
+                "--max-time",
+                str(TIMEOUT),
+                "--resolve",
+                f"{host}:443:{core.metallb_vip()}",
+                "-D",
+                headers_path,
+                "-o",
+                os.path.join(tmp, "body"),
+                "-H",
+                "Content-Type: application/x-www-form-urlencoded",
+                "--data",
+                f"@{body_path}",
+                "--config",
+                "-",
+                f"https://{host}/login?returnUrl=%2F",
+            ],
+            stdin_text=f'cookie = "{COOKIE_NAME}={authelia_cookie}"\n',
+        )
+        if out.returncode != 0:
+            raise SystemExit(f"POST {host}/login failed: {out.stderr.strip()}")
+        with open(headers_path) as f:
+            cookies = app_cookies(f.read(), host, expires)
+    if not cookies:
+        raise SystemExit(
+            f"{app} set no cookie at its login — check {user_key} / {password_key} "
+            "in secrets/secrets.yml"
+        )
+    return cookies
+
+
 def mint(two_factor: bool = False, totp_code: str | None = None) -> str:
     """Log in and write the state file. Returns the path.
 
@@ -348,6 +438,13 @@ def mint(two_factor: bool = False, totp_code: str | None = None) -> str:
     # Expire a little early so a stale jar surfaces as a re-mint, not a mid-session redirect.
     lifetime = TWO_FACTOR_LIFETIME if two_factor else FIRST_FACTOR_LIFETIME
     state = build_storage_state(cookie, domain, int(time.time()) + lifetime)
+    # The agent user reads no SOPS value, so only an operator's mint carries the app logins.
+    if not two_factor and agent_credentials() is None:
+        for app in APP_LOGINS:
+            state["cookies"] = [
+                *as_list(state["cookies"], "state cookies"),
+                *app_login(app, domain, cookie, int(time.time()) + lifetime),
+            ]
 
     path = state_path(two_factor)
     os.makedirs(STATE_DIR, mode=0o700, exist_ok=True)
