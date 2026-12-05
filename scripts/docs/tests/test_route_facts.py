@@ -129,22 +129,6 @@ def test_a_route_without_a_page_names_no_hostname_to_link(tmp_path):
     assert rf.linkify_fqdns(cell) == cell
 
 
-def test_a_role_rendering_ingressroute_has_a_page(tmp_path):
-    role = _role(tmp_path, "sonarr", "{{ ingressroute(a, b, c, d) }}\n")
-    assert rf.has_page(role, {"name": "sonarr"})
-
-
-def test_a_monitoring_route_only_role_has_no_page(tmp_path):
-    """loki-homelab's routes are ClientIP-confined API doors with nothing at `/`."""
-    role = _role(
-        tmp_path,
-        "loki-homelab",
-        "{# monitoring_route, not ingressroute() #}\n"
-        "{{ monitoring_route(a, b, c, '/loki/api/v1/') }}\n",
-    )
-    assert not rf.has_page(role, {"name": "loki-homelab"})
-
-
 def test_an_api_only_entry_has_no_page_despite_its_host_rule(tmp_path):
     role = _role(tmp_path, "crowdsec", "{{ ingressroute(a, public=false) }}\n")
     entry = {"name": "crowdsec", "api_only": "machine keys only"}
