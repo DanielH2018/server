@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/backlog.py
-generated_at: 2026-12-05 15:44 UTC
-generated_sha: 413968a03
+generated_at: 2026-12-05 18:17 UTC
+generated_sha: 9b2b1a7b2
 ---
 
 !!! warning "Generated file — do not edit"
@@ -16,7 +16,6 @@ Findings Claude confirmed and did not fix in the session that found them, filed 
 
 | # | Severity | Kind | Domain | Finding | First seen | Re-observed | Claim | Verify-by |
 |---|---|---|---|---|---|---|---|---|
-| [#10798](https://github.com/DanielH2018/server/issues/10798) | high | gap | container | Watch media-data's steady-state growth after the music library's one-off migration | 2026-12-02 | 0 | - | ✓ |
 | [#9667](https://github.com/DanielH2018/server/issues/9667) | medium | improvement | cicd | The landing turn takes 80% of a landing's time from arm to merge under load | 2026-11-20 | 1 | - | ✓ |
 | [#10119](https://github.com/DanielH2018/server/issues/10119) | medium | gap | - | k3s on daniel-box exited three times under session load on 2026-11-25, after #9060's fix — *no vetted remediation* | 2026-11-25 | 1 | - | ✓ |
 | [#10140](https://github.com/DanielH2018/server/issues/10140) | medium | gap | container | daniel-pi's pacct no longer rotates since Ubuntu 26.04, and /var/log is 82% full — *no vetted remediation* | 2026-11-25 | 0 | - | ✓ |
@@ -31,7 +30,6 @@ Findings Claude confirmed and did not fix in the session that found them, filed 
 | [#11233](https://github.com/DanielH2018/server/issues/11233) | medium | gap | - | No test evaluates the policy's CEL against the script's real PV and pod, or against a refused case | 2026-12-04 | 0 | - | - |
 | [#11249](https://github.com/DanielH2018/server/issues/11249) | medium | gap | - | The red run on a scratch tree that the issue asks for is neither done nor reported | 2026-12-04 | 0 | - | - |
 | [#11273](https://github.com/DanielH2018/server/issues/11273) | medium | gap | - | keep_firing_for: 30m leaves HostMemoryAvailableLow over its 5-episode budget on the issue's own data | 2026-12-04 | 0 | - | - |
-| [#11378](https://github.com/DanielH2018/server/issues/11378) | medium | improvement | container | zot slice 3: cut both nodes' pull path over to zot | 2026-12-04 | 0 | - | - |
 | [#11411](https://github.com/DanielH2018/server/issues/11411) | medium | gap | - | Decide what bounds the Claude fleet's memory on daniel-box, now that k3s exits with its swap cap in force | 2026-12-04 | 0 | - | ✓ |
 | [#11432](https://github.com/DanielH2018/server/issues/11432) | medium | gap | - | Verify-by is unmet for the canonical case: a wrong-typed comparison on an `object` field still passes | 2026-12-04 | 0 | - | - |
 | [#11461](https://github.com/DanielH2018/server/issues/11461) | medium | gap | security | Token-code census checks only TOKEN_JOBS: promote write jobs act on unlisted code's output | 2026-12-04 | 0 | - | ✓ |
@@ -79,6 +77,8 @@ Findings Claude confirmed and did not fix in the session that found them, filed 
 | [#11486](https://github.com/DanielH2018/server/issues/11486) | low | gap | cicd | Token-code census does not walk a local composite action a token step uses | 2026-12-05 | 0 | - | ✓ |
 | [#11494](https://github.com/DanielH2018/server/issues/11494) | low | gap | container | Switch Maintainerr's collections from Do nothing to delete once one holds a title | 2026-12-05 | 0 | - | ✓ |
 | [#11496](https://github.com/DanielH2018/server/issues/11496) | low | improvement | backup-observability | zot's tagger pages ZotTaggerFailed when a boot-time run starts before zot is Ready | 2026-12-05 | 0 | - | ✓ |
+| [#11508](https://github.com/DanielH2018/server/issues/11508) | low | gap | container | Prove a new zot pin survives until the tagger's next run tags it | 2026-12-05 | 0 | - | ✓ |
+| [#11514](https://github.com/DanielH2018/server/issues/11514) | low | gap | container | Tokyo Toshokan answers Lidarr's searches with 429 a few times a day | 2026-12-05 | 0 | - | ✓ |
 
 ## Deferred, by date
 
@@ -88,7 +88,6 @@ Open findings carrying a Not Before date, soonest first. `findings.py next` with
 |---|---|---|---|
 | 2026-11-30 | date passed | [#9667](https://github.com/DanielH2018/server/issues/9667) | The landing turn takes 80% of a landing's time from arm to merge under load |
 | 2026-12-05 | date passed | [#10104](https://github.com/DanielH2018/server/issues/10104) | Run the nightly pytest sweep in random order |
-| 2026-12-05 | date passed | [#10798](https://github.com/DanielH2018/server/issues/10798) | Watch media-data's steady-state growth after the music library's one-off migration |
 | 2026-12-05 | date passed | [#10839](https://github.com/DanielH2018/server/issues/10839) | The pipelining replay lets holders publish a tip the landing would not |
 | 2026-12-05 | date passed | [#10926](https://github.com/DanielH2018/server/issues/10926) | scripts/renderer/tests/_render_audit.py (pytest-sweep) fails the nightly sweep past its weekly budget |
 | 2026-12-05 | date passed | [#10927](https://github.com/DanielH2018/server/issues/10927) | tests/repo/suite/test_leakguard.py (pytest-sweep) fails the nightly sweep past its weekly budget |
@@ -358,6 +357,7 @@ Findings closed as not planned that carry neither the `accepted` nor the `refute
 | [#10116](https://github.com/DanielH2018/server/issues/10116) | low | backup-observability | Retire Airflow for CronJobs once VictoriaMetrics covers the metric rollups | 2026-11-25 |
 | [#10540](https://github.com/DanielH2018/server/issues/10540) | medium | cicd | Pipeline the next landing batch's CI behind the holder's | 2026-11-27 |
 | [#10542](https://github.com/DanielH2018/server/issues/10542) | medium | cicd | The landing turn serves whoever polls first, not who arrived first | 2026-11-27 |
+| [#10798](https://github.com/DanielH2018/server/issues/10798) | high | container | Watch media-data's steady-state growth after the music library's one-off migration | 2026-12-05 |
 | [#10961](https://github.com/DanielH2018/server/issues/10961) | high | backup-observability | The otel-collector rejects resource_to_telemetry_conversion after the image bump and crashloops | 2026-12-03 |
 | [#11087](https://github.com/DanielH2018/server/issues/11087) | low | docs | Four rendered k8s template comments name the deleted test_k8s_manifests.py | 2026-12-03 |
 | [#11128](https://github.com/DanielH2018/server/issues/11128) | low | container | Seerr's Sonarr and Radarr connections exist only in its PVC's settings.json | 2026-12-04 |

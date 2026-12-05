@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/freshness.py
-generated_at: 2026-12-05 15:44 UTC
-generated_sha: 413968a03
+generated_at: 2026-12-05 18:17 UTC
+generated_sha: 9b2b1a7b2
 ---
 
 !!! warning "Generated file — do not edit"
@@ -50,6 +50,7 @@ generated_sha: 413968a03
 | [adr/0036-a-selected-run-proves-its-tree-and-a-nightly-sweep-is-the-net.md](../adr/0036-a-selected-run-proves-its-tree-and-a-nightly-sweep-is-the-net.md) | 2026-12-02 | 8 | 7 | `scripts/dev/affected_tests.json` (2026-12-05) |
 | [recovery/upgrades/longhorn-upgrade.md](../recovery/upgrades/longhorn-upgrade.md) | 2026-12-02 | 18 | 7 | `tests/longhorn/test_longhorn_storageclass.py` (2026-12-05) |
 | [services/renovate/renovate-notify-internals.md](../services/renovate/renovate-notify-internals.md) | 2026-12-02 | 11 | 7 | `renovate.json` (2026-12-05) |
+| [recovery/break-glass.md](../recovery/break-glass.md) | 2026-12-04 | 54 | 7 | `secrets/secrets.yml` (2026-12-05) |
 | [target-architecture/docs-guard/g9-blocking-gate.md](../target-architecture/docs-guard/g9-blocking-gate.md) | 2026-11-19 | 8 | 6 | `CLAUDE.md` (2026-12-04) |
 | [adr/0040-dead-names-copied-tests-and-unused-parameters-are-gated.md](../adr/0040-dead-names-copied-tests-and-unused-parameters-are-gated.md) | 2026-11-21 | 7 | 6 | `pyproject.toml` (2026-12-05) |
 | [adr/0027-fanout-batches-stay-on-host-cgroups.md](../adr/0027-fanout-batches-stay-on-host-cgroups.md) | 2026-11-25 | 7 | 6 | `scripts/dev/fanout_lib/placement.py` (2026-12-04) |
@@ -61,7 +62,6 @@ generated_sha: 413968a03
 | [services/media/qbittorrent-vpn-and-prefs.md](../services/media/qbittorrent-vpn-and-prefs.md) | 2026-12-02 | 9 | 6 | `secrets/secrets.yml` (2026-12-05) |
 | [target-architecture/docs-guard/g7-removed-names.md](../target-architecture/docs-guard/g7-removed-names.md) | 2026-12-02 | 10 | 6 | `docs/deploy/landing/landing.md` (2026-12-05) |
 | [recovery/k3s-etcd-restore.md](../recovery/k3s-etcd-restore.md) | 2026-12-03 | 15 | 6 | `hosts/components/k3s-server/component.yml` (2026-12-05) |
-| [recovery/break-glass.md](../recovery/break-glass.md) | 2026-12-04 | 54 | 6 | `secrets/secrets.yml` (2026-12-05) |
 | [adr/0003-sops-with-age-for-secrets-at-rest.md](../adr/0003-sops-with-age-for-secrets-at-rest.md) | 2026-11-25 | 6 | 5 | `secrets/secrets.yml` (2026-12-05) |
 | [adr/0038-design-is-checked-where-code-is-written.md](../adr/0038-design-is-checked-where-code-is-written.md) | 2026-11-26 | 5 | 5 | `pyproject.toml` (2026-12-05) |
 | [adr/0012-zero-downtime-deploys-gate-on-rollout-and-restarts.md](../adr/0012-zero-downtime-deploys-gate-on-rollout-and-restarts.md) | 2026-12-02 | 6 | 5 | `scripts/renderer/job_files/flux_soak.py` (2026-12-05) |
