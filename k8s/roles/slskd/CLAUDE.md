@@ -78,9 +78,13 @@ into `media/music`.
 The sidecar downloads files and imports them into the library with no human in the loop.
 
 - **Scope / exclusions:** missing tracks of monitored Lidarr albums that have been missing
-  for `STUCK_DAYS`, and nothing else. It **never** imports a file unless Lidarr's own tag
-  match names the same track or a track of the same title; otherwise it deletes the file
+  for `STUCK_DAYS`, and nothing else. It **never** imports a file whose tags Lidarr matches
+  to another song: when Lidarr's tag match names tracks and none is this track or shares its
+  title, it deletes the file
   (`k8s/roles/slskd/tests/test_track_fetch.py::test_a_file_whose_tags_name_another_song_is_deleted_not_imported`).
+  A file Lidarr matches to no track at all is imported, because Lidarr shown one file of a
+  release often cannot settle on the release, and the file's name and length already matched
+  (`k8s/roles/slskd/tests/test_track_fetch.py::test_a_file_whose_tags_match_no_track_is_imported`).
   It **never** touches a track that already has a file.
 - **Mode:** live. `slskd_k8s_track_fetch_dry_run` in `k8s/roles/slskd/defaults/main.yml` is
   the switch back. Dry run searches and logs each match, and downloads and imports nothing

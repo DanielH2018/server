@@ -482,8 +482,10 @@ def enqueue(env: Env, track: Track, found: Candidate, now: float) -> Pending:
 def import_track(request_: Request, pending: Pending) -> str:
     """Imports one arrived file onto its track; returns what happened, for the log.
 
-    Lidarr's manual-import view of the file's folder must match the file to the same track,
-    or to a track of the same title, or the file is deleted and nothing is imported.
+    The file is deleted and nothing is imported when Lidarr's manual-import view of its folder
+    lists no row for it, or matches it to tracks none of which is this track or shares its
+    title. A row that matches no track at all is imported: Lidarr shown one file of a release
+    often cannot settle on the release, and the file's name and length already matched.
     """
     track = pending.track
     path = Path(pending.path)
@@ -500,10 +502,14 @@ def import_track(request_: Request, pending: Pending) -> str:
     matched = (row or {}).get("tracks") or []
     # A single's tags often name its original album, so a same-titled track of another album
     # is Lidarr agreeing on the song.
-    if row is None or not any(
-        t.get("id") == track.id
-        or title_key(t.get("title") or "") == title_key(track.title)
-        for t in matched
+    if (
+        row is None
+        or matched
+        and not any(
+            t.get("id") == track.id
+            or title_key(t.get("title") or "") == title_key(track.title)
+            for t in matched
+        )
     ):
         path.unlink(missing_ok=True)
         return "deleted %s: Lidarr's tags match %s, not %s" % (
