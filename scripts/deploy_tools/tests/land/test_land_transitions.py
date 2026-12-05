@@ -186,6 +186,18 @@ def test_only_the_line_into_queued_names_the_kind_of_the_prs_files(land_run):
     assert set(kinds.values()) == {None}
 
 
+@pytest.mark.parametrize("is_draft", [True, False])
+def test_the_line_into_queued_says_whether_the_landing_stands_with_a_draft(
+    land_run, is_draft
+):
+    fakes = _settles()
+    fakes.gh_views[START_VIEW] = {"isDraft": is_draft, **OPEN}
+    _, _, _, calls, _ = land_run(LAND, fakes)
+    drafts = {m["to"]: m.get("draft") for m in _moves(calls)}
+    assert drafts.pop("queued") == str(is_draft).lower()
+    assert set(drafts.values()) == {None}
+
+
 def test_a_landing_that_times_out_in_the_turn_ends_on_merge_timeout(land_run):
     fakes = _fakes([OPEN], await_ci=[(75, "pending")], checks=(1, 3))
     rc, out, _, calls, _ = land_run(LAND, fakes)

@@ -22,8 +22,11 @@ Each state change writes two records:
 - **A transition line**, logfmt through `Tools.logger`:
   `event=land_transition pr=<n> from=<state> to=<state> at=<epoch seconds> verdict=<v>`.
   `from` is empty for the first state, and only the line into `verdict` names a verdict.
-  A line into `queued` ends with `kind=<k>`, the PR's `queue_state.Kind` at the head that
-  asks, once the merge wait has read it (`merge.take`). The replay simulator reads it.
+  A line into `queued` names `kind=<k>`, the PR's `queue_state.Kind` at the head that
+  asks, once the merge wait has read it (`merge.take`). It ends with `draft=true` when the
+  landing asks with a draft's head, which a holder may stack (`turn._wait`), and
+  `draft=false` when it asks with none. A head an `alone` answer drops later in the same
+  wait writes no new line. The replay simulator reads both.
   The event is not named `landing...`, because the Landings board selects its lines with
   `|= "event=landing"`, which would count each transition as a landing.
 
@@ -58,11 +61,17 @@ NO_ENDING = Ending()
 
 
 def transition_line(
-    pr: str, before: str, after: str, at: float, verdict: str, kind: Kind | None = None
+    pr: str,
+    before: str,
+    after: str,
+    at: float,
+    verdict: str,
+    kind: Kind | None = None,
+    draft: bool | None = None,
 ) -> str:
     """The logfmt line for a move from `before` ("" for none) to `after` at `at` epoch seconds.
 
-    `kind`, when given, ends the line as `kind=<value>`.
+    `kind` and `draft`, when given, end the line as `kind=<value>` and `draft=true|false`.
     """
     fields = {
         "event": EVENT,
@@ -74,6 +83,8 @@ def transition_line(
     }
     if kind is not None:
         fields["kind"] = kind.value
+    if draft is not None:
+        fields["draft"] = "true" if draft else "false"
     return logfmt(fields)
 
 
@@ -123,15 +134,20 @@ class Transitions:
         self._reason = ""
         self._ending = NO_ENDING
         self.kind: Kind | None = None
+        self._draft = False
 
-    def enter(self, state: State, reason: str = "") -> None:
+    def enter(self, state: State, reason: str = "", draft: bool | None = None) -> None:
         """Move into `state`, unless the landing has its verdict.
 
         A landing already in `state` writes only a changed `reason`, and no transition line.
 
         Args:
             reason: What the landing waits for in `state`; the next state clears it.
+            draft: Whether the landing asks for the turn with a draft's head, which each
+                later line into `queued` names; None keeps what the last ask gave.
         """
+        if draft is not None:
+            self._draft = draft
         self._move(state, "", reason, NO_ENDING)
 
     def end(self, verdict: str, ending: Ending = NO_ENDING) -> None:
@@ -165,9 +181,15 @@ class Transitions:
         self.state, self._since = state, tools.now()
         self._progress, self._verdict, self._reason = None, verdict, reason
         self._ending = ending
-        kind = self.kind if state is State.QUEUED else None
+        queued = state is State.QUEUED
         text = transition_line(
-            self._pr, before or "", state, self._since, verdict, kind
+            self._pr,
+            before or "",
+            state,
+            self._since,
+            verdict,
+            self.kind if queued else None,
+            self._draft if queued else None,
         )
         with contextlib.suppress(Exception):
             tools.logger(text)

@@ -7,7 +7,7 @@ gh:state,mergeable,headRefOid
 outcome rc=1 verdict=pr-ci-red error=PR #999 cannot merge — its own CI is red (aaaaaaaa: pending: every CI run on it finished with no verdict, and none is running); fix it, push, and re-run this
 # seed 1
 {"polls": [["OPEN", "MERGEABLE", "bbbbbbbbbb"], ["OPEN", "MERGEABLE", "aaaaaaaaaa"], ["OPEN", "UNKNOWN", "aaaaaaaaaa"], ["MERGED", "UNKNOWN", "aaaaaaaaaa"]], "start_draft": false, "ci": [[-1, "30"]], "turn": [true], "merge_rc": [0], "refusal": "boom", "compare": [true, true, false], "runs": 0, "check_runs": 1, "turn_lost": [false, true, false], "merge_timeout": 60, "merge_poll": 30, "direct": true, "turn_by": "member", "pinned": false, "tested": false, "batched_s": 0, "interrupted": false, "drafts": [], "batch_red": false, "batch_breaks": false, "proving": 0}
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict="
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -32,7 +32,7 @@ gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=
 gh:state,mergeable,headRefOid
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -60,7 +60,7 @@ merged
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -108,7 +108,7 @@ merged
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=false"
 line "join" "999" "-" ""
 try_turn
 say "  waiting for the landing turn: another landing is between its CI run and its merge (`probe.py landing` lists the landings in flight)"
@@ -129,7 +129,7 @@ release_turn
 outcome rc=1 verdict=refused error=the CI gate is disarmed at aaaaaaaa — await_ci requires no CI contexts, so it reports no verdict; PR #999 not merged. To re-arm it, set REQUIRED_CONTEXTS in scripts/deploy_tools/await_ci.py to ci_required_contexts in estate/vars.yml
 # seed 7
 {"polls": [["OPEN", "MERGEABLE", "aaaaaaaaaa"], ["OPEN", "CONFLICTING", "aaaaaaaaaa"], ["OPEN", "MERGEABLE", ""], ["OPEN", "MERGEABLE", "aaaaaaaaaa"], ["OPEN", "MERGEABLE", "aaaaaaaaaa"], ["OPEN", "MERGEABLE", "bbbbbbbbbb"], ["MERGED", "UNKNOWN", "aaaaaaaaaa"]], "start_draft": false, "ci": [[0, "CI pending"], [0, "pending: every CI run on it finished with no verdict, and none is running"], [9, "CI green"], [0, "CI pending"]], "turn": [true], "merge_rc": [0], "refusal": "Required status check \"renovate config validator\" is failing.", "compare": [false], "runs": 0, "check_runs": 2, "turn_lost": [false, true, false, false], "merge_timeout": 60, "merge_poll": 30, "direct": true, "turn_by": "member", "pinned": false, "tested": true, "batched_s": 0, "interrupted": false, "drafts": [], "batch_red": false, "batch_breaks": false, "proving": 0}
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict="
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -177,7 +177,7 @@ outcome rc=1 verdict=refused error=PR #1000's head moved from aaaaaaaa to bbbbbb
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=true"
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
@@ -218,7 +218,7 @@ gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.fi
 gh "pr" "ready" "--undo" "999"
 say "  could not convert PR #999 to draft (boom); landing it as it stands"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -726,7 +726,7 @@ outcome rc=75 verdict=merge-timeout error=PR #999's check 'pull images' on aaaaa
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=true"
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
@@ -748,7 +748,7 @@ gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=
 gh:state,mergeable,headRefOid
 gh:compare "api" "repos/{owner}/{repo}/compare/bbbbbbbbbb...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -763,7 +763,7 @@ release_turn
 outcome rc=1 verdict=merge-conflict error=PR #999 conflicts with master — rebase it, push, then re-run this
 # seed 12
 {"polls": [["OPEN", "UNKNOWN", "aaaaaaaaaa"], ["OPEN", "MERGEABLE", ""], ["OPEN", "MERGEABLE", "bbbbbbbbbb"], ["OPEN", "MERGEABLE", ""], ["OPEN", "UNKNOWN", "aaaaaaaaaa"], ["OPEN", "MERGEABLE", "aaaaaaaaaa"], ["OPEN", "CONFLICTING", "aaaaaaaaaa"], ["OPEN", "MERGEABLE", "aaaaaaaaaa"], ["MERGED", "UNKNOWN", "aaaaaaaaaa"]], "start_draft": false, "ci": [[75, "pending: every CI run on it skipped the gate because the PR was a draft, or was cancelled"], [2, "CI pending"], [2, "CI pending"], [0, "pending: every CI run on it finished with no verdict, and none is running"], [75, "CI green"], [2, "prek failed"]], "turn": [true], "merge_rc": [0, 0, 1], "refusal": "boom", "compare": [false, false, true], "runs": 3, "check_runs": 0, "turn_lost": [true, true, false], "merge_timeout": 1800, "merge_poll": 30, "direct": false, "turn_by": "member", "pinned": false, "tested": false, "batched_s": 120, "interrupted": false, "drafts": [], "batch_red": false, "batch_breaks": false, "proving": 0}
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict="
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -785,7 +785,7 @@ outcome rc=1 verdict=refused error=PR #1000's head moved from aaaaaaaa to bbbbbb
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=true"
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
@@ -803,7 +803,7 @@ release_turn
 outcome rc=1 verdict=refused error=PR #999 is a draft and could not be marked ready (2 of 2 required status checks are in progress.); run `gh pr ready 999`, then re-run this
 # seed 14
 {"polls": [["OPEN", "MERGEABLE", "bbbbbbbbbb"], ["OPEN", "MERGEABLE", ""], ["MERGED", "UNKNOWN", "aaaaaaaaaa"]], "start_draft": false, "ci": [[-1, "900"], [9, "CI green"], [1, "CI pending"]], "turn": [true], "merge_rc": [0, 1], "refusal": "Required status check \"renovate config validator\" is failing.", "compare": [false, false, true], "runs": 1, "check_runs": 0, "turn_lost": [false, true, false], "merge_timeout": 1800, "merge_poll": 30, "direct": true, "turn_by": "member", "pinned": false, "tested": true, "batched_s": 0, "interrupted": false, "drafts": [], "batch_red": false, "batch_breaks": false, "proving": 0}
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict="
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -824,7 +824,7 @@ say "  PR #999 was a draft; marked it ready"
 gh:state,mergeable,headRefOid
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -852,7 +852,7 @@ merged
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=true"
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
@@ -881,7 +881,7 @@ sleep 30
 gh:state,mergeable,headRefOid
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000031.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000031.000 verdict= kind=other draft=false"
 line "join" "999" "-" ""
 try_turn
 say "  waiting for the landing turn: another landing is between its CI run and its merge (`probe.py landing` lists the landings in flight)"
@@ -917,7 +917,7 @@ gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=
 gh:state,mergeable,headRefOid
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -1364,7 +1364,7 @@ outcome rc=75 verdict=merge-timeout error=PR #999's check 'pull images' on aaaaa
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=bbbbbbbbbb&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=true"
 line "join" "999" "bbbbbbbbbb" ""
 try_turn
 line "stand" "999" "bbbbbbbbbb" "1"
@@ -1383,7 +1383,7 @@ outcome rc=1 verdict=refused error=PR #999 is a draft and could not be marked re
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=true"
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
@@ -1420,7 +1420,7 @@ outcome rc=1 verdict=refused error=the CI gate is disarmed at aaaaaaaa — await
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -1459,7 +1459,7 @@ gh_json "api" "repos/{owner}/{repo}/pulls/999" "--jq" "{isDraft: (.draft), state
 gh_json "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=00000000000000000000000000000000000003e7&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=00000000000000000000000000000000000003e7&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh_json "pr" "view" "999" "--json" "files,headRefOid"
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=quiet"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=quiet draft=true"
 try_turn
 say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
@@ -1518,7 +1518,7 @@ merged
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=bbbbbbbbbb&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=false"
 line "join" "999" "-" ""
 try_turn
 say "  waiting for the landing turn: another landing is between its CI run and its merge (`probe.py landing` lists the landings in flight)"
@@ -1732,7 +1732,7 @@ outcome rc=1 verdict=pr-ci-red error=PR #999 cannot merge — required check ren
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=true"
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
@@ -1828,7 +1828,7 @@ outcome rc=1 verdict=refused error=PR #999 was closed without merging — nothin
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=true"
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
@@ -1902,7 +1902,7 @@ outcome rc=1 verdict=pr-ci-red error=PR #999 cannot merge — required check ren
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=true"
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
@@ -1928,7 +1928,7 @@ release_turn
 merged
 # seed 29
 {"polls": [["OPEN", "MERGEABLE", "aaaaaaaaaa"]], "start_draft": false, "ci": [[0, "CI green"]], "turn": [true], "merge_rc": [1], "refusal": "boom", "compare": [true, false, true], "runs": 1, "check_runs": 1, "turn_lost": [false, false, false], "merge_timeout": 1800, "merge_poll": 300, "direct": true, "turn_by": "member", "pinned": false, "tested": true, "batched_s": 120, "interrupted": false, "drafts": [], "batch_red": false, "batch_breaks": false, "proving": 0}
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict="
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -2415,7 +2415,7 @@ outcome rc=1 verdict=refused error=PR #999 was closed without merging — nothin
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=true"
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
@@ -2442,7 +2442,7 @@ merged
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -2460,7 +2460,7 @@ gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=
 gh:state,mergeable,headRefOid
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=false"
 line "join" "999" "-" ""
 try_turn
 say "  waiting for the landing turn: another landing is between its CI run and its merge (`probe.py landing` lists the landings in flight)"
@@ -2950,7 +2950,7 @@ gh:check-suites "api" "repos/{owner}/{repo}/commits/aaaaaaaaaa/check-suites?per_
 outcome rc=75 verdict=merge-timeout error=PR #999's check 'pull images' on aaaaaaaa is still pending, but its workflow run completed, so GitHub never finishes it; a re-run is refused and a workflow_dispatch does not replace it. Push an empty commit to the PR branch (`git commit --allow-empty -m 'Re-run CI' && git push`), then re-run this
 # seed 35
 {"polls": [["OPEN", "MERGEABLE", "aaaaaaaaaa"], ["OPEN", "MERGEABLE", ""], ["OPEN", "UNKNOWN", "aaaaaaaaaa"], ["OPEN", "MERGEABLE", "aaaaaaaaaa"], ["OPEN", "UNKNOWN", "aaaaaaaaaa"], ["OPEN", "CONFLICTING", "aaaaaaaaaa"]], "start_draft": false, "ci": [[0, "2 checks still running"], [0, "pending: every CI run on it finished with no verdict, and none is running"], [0, "CI green"], [-1, "900"], [0, "2 checks still running"]], "turn": [true], "merge_rc": [1, 0, 1, 1], "refusal": "boom", "compare": [false, false], "runs": 2, "check_runs": 0, "turn_lost": [false, true, false, false], "merge_timeout": 1800, "merge_poll": 30, "direct": true, "turn_by": "member", "pinned": false, "tested": true, "batched_s": 0, "interrupted": false, "drafts": [], "batch_red": false, "batch_breaks": false, "proving": 0}
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict="
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -2995,7 +2995,7 @@ release_turn
 say "  2025-11-24T16:00:32Z gave the landing turn back to wait out GitHub's secondary rate limit for 570s"
 logger "event=land_transition pr=999 from=holding to=yielded at=1764000032.000 verdict="
 sleep 570
-logger "event=land_transition pr=999 from=yielded to=queued at=1764000602.000 verdict="
+logger "event=land_transition pr=999 from=yielded to=queued at=1764000602.000 verdict= draft=false"
 line "join" "999" "-" "1"
 try_turn
 line "stand" "999" "-" "1"
@@ -3014,7 +3014,7 @@ gh:state,mergeable,headRefOid
 outcome rc=75 verdict=merge-timeout error=PR #999 still OPEN after 300s — not being merged; look at its checks
 # seed 37
 {"polls": [["OPEN", "MERGEABLE", "aaaaaaaaaa"]], "start_draft": false, "ci": [[0, "CI green"]], "turn": [false, false], "merge_rc": [1], "refusal": "boom", "compare": [true, false, false], "runs": 1, "check_runs": 1, "turn_lost": [false, true, false], "merge_timeout": 1800, "merge_poll": 300, "direct": true, "turn_by": "member", "pinned": false, "tested": true, "batched_s": 120, "interrupted": false, "drafts": [], "batch_red": false, "batch_breaks": false, "proving": 0}
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict="
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= draft=false"
 line "join" "999" "-" ""
 try_turn
 say "  waiting for the landing turn: another landing is between its CI run and its merge (`probe.py landing` lists the landings in flight)"
@@ -3078,7 +3078,7 @@ outcome rc=75 verdict=merge-timeout error=PR #1000's check 'pull images' on aaaa
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=true"
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
@@ -3096,7 +3096,7 @@ outcome rc=1 verdict=refused error=the CI gate is disarmed at aaaaaaaa — await
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=true"
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
@@ -3156,7 +3156,7 @@ gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=
 gh:state,mergeable,headRefOid
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -3603,7 +3603,7 @@ outcome rc=75 verdict=merge-timeout error=PR #999's check 'pull images' on aaaaa
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=true"
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
@@ -3647,7 +3647,7 @@ gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=
 gh:state,mergeable,headRefOid
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -4173,7 +4173,7 @@ gh:state,mergeable,headRefOid
 outcome rc=1 verdict=pr-ci-red error=PR #999 cannot merge — its own CI is red (bbbbbbbb: prek failed); fix it, push, and re-run this
 # seed 45
 {"polls": [["OPEN", "MERGEABLE", "aaaaaaaaaa"]], "start_draft": false, "ci": [[0, "CI green"]], "turn": [true, true, false], "merge_rc": [1], "refusal": "boom", "compare": [false], "runs": 1, "check_runs": 1, "turn_lost": [false, false], "merge_timeout": 1800, "merge_poll": 300, "direct": true, "turn_by": "member", "pinned": false, "tested": true, "batched_s": 0, "interrupted": true, "drafts": [], "batch_red": false, "batch_breaks": false, "proving": 0}
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict="
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -4625,7 +4625,7 @@ gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:state,mergeable,headRefOid
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -4663,7 +4663,7 @@ merged
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=true"
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
@@ -4684,7 +4684,7 @@ outcome rc=1 verdict=refused error=PR #999 is a draft and could not be marked re
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=true"
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
@@ -4712,7 +4712,7 @@ say "  aaaaaaaa: pending: every CI run on it skipped the gate because the PR was
 sleep 30
 gh:state,mergeable,headRefOid
 gh:files,headRefOid
-logger "event=land_transition pr=999 from=own-run to=queued at=1764000031.000 verdict= kind=other"
+logger "event=land_transition pr=999 from=own-run to=queued at=1764000031.000 verdict= kind=other draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -4779,7 +4779,7 @@ outcome rc=1 verdict=merge-conflict error=PR #999 conflicts with master — reba
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=true"
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
@@ -4854,7 +4854,7 @@ gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=
 gh:state,mergeable,headRefOid
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -4882,7 +4882,7 @@ merged
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=true"
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
@@ -4917,7 +4917,7 @@ outcome rc=75 verdict=merge-timeout error=PR #999 still OPEN after 60s — not b
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -4951,7 +4951,7 @@ outcome rc=1 verdict=refused error=PR #999's head moved from aaaaaaaa to bbbbbbb
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=true"
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
@@ -4999,7 +4999,7 @@ gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:state,mergeable,headRefOid
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -5090,7 +5090,7 @@ say "  PR #999 was a draft; marked it ready"
 gh:state,mergeable,headRefOid
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -5118,7 +5118,7 @@ merged
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=true"
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
@@ -5165,7 +5165,7 @@ outcome rc=75 verdict=merge-timeout error=PR #999 still OPEN after 300s — not 
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=true"
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
@@ -5191,7 +5191,7 @@ release_turn
 merged
 # seed 70
 {"polls": [["OPEN", "UNKNOWN", "aaaaaaaaaa"], ["OPEN", "MERGEABLE", ""], ["MERGED", "UNKNOWN", "aaaaaaaaaa"]], "start_draft": true, "ci": [[9, "pending: every CI run on it skipped the gate because the PR was a draft, or was cancelled"], [75, "pending: every CI run on it skipped the gate because the PR was a draft, or was cancelled"], [0, "pending: every CI run on it finished with no verdict, and none is running"], [2, "2 checks still running"], [9, "pending: every CI run on it skipped the gate because the PR was a draft, or was cancelled"], [0, "CI green"]], "turn": [true], "merge_rc": [0, 0, 0, 0], "refusal": "boom", "compare": [true, false], "runs": 3, "check_runs": 2, "turn_lost": [true, false], "merge_timeout": 60, "merge_poll": 30, "direct": true, "turn_by": "member", "pinned": false, "tested": false, "batched_s": 0, "interrupted": false, "drafts": [], "batch_red": false, "batch_breaks": false, "proving": 0}
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict="
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -5221,7 +5221,7 @@ outcome rc=1 verdict=refused error=PR #999's head moved from aaaaaaaa to bbbbbbb
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=bbbbbbbbbb&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=true"
 line "join" "999" "bbbbbbbbbb" ""
 try_turn
 line "stand" "999" "bbbbbbbbbb" "1"
@@ -5355,7 +5355,7 @@ outcome rc=1 verdict=refused error=the CI gate is disarmed at aaaaaaaa — await
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=true"
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
@@ -5430,7 +5430,7 @@ say "  merge refused at aaaaaaaa: 2 of 2 required status checks are in progress.
 outcome rc=75 verdict=merge-timeout error=PR #999 still OPEN after 60s — not being merged; look at its checks
 # seed 79
 {"polls": [["OPEN", "CONFLICTING", "aaaaaaaaaa"], ["OPEN", "UNKNOWN", "aaaaaaaaaa"], ["OPEN", "MERGEABLE", "bbbbbbbbbb"], ["MERGED", "UNKNOWN", "aaaaaaaaaa"]], "start_draft": true, "ci": [[0, "prek failed"], [-1, "900"]], "turn": [true], "merge_rc": [0, 0], "refusal": "2 of 2 required status checks are in progress.", "compare": [true], "runs": 0, "check_runs": 1, "turn_lost": [true, false, false, false], "merge_timeout": 300, "merge_poll": 30, "direct": true, "turn_by": "member", "pinned": false, "tested": true, "batched_s": 0, "interrupted": false, "drafts": [], "batch_red": false, "batch_breaks": false, "proving": 0}
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict="
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -5460,7 +5460,7 @@ release_turn
 say "  2025-11-24T16:00:02Z gave the landing turn back to wait out GitHub's secondary rate limit for 600s"
 logger "event=land_transition pr=999 from=holding to=yielded at=1764000002.000 verdict="
 sleep 600
-logger "event=land_transition pr=999 from=yielded to=queued at=1764000602.000 verdict="
+logger "event=land_transition pr=999 from=yielded to=queued at=1764000602.000 verdict= draft=false"
 line "join" "999" "-" "1"
 try_turn
 line "stand" "999" "-" "1"
@@ -5478,7 +5478,7 @@ gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.fi
 gh "pr" "ready" "--undo" "999"
 say "  could not convert PR #999 to draft (boom); landing it as it stands"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -5929,7 +5929,7 @@ gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.fi
 gh "pr" "ready" "--undo" "999"
 say "  could not convert PR #999 to draft (Required status check \"renovate config validator\" is failing.); landing it as it stands"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=false"
 line "join" "999" "-" ""
 try_turn
 say "  waiting for the landing turn: another landing is between its CI run and its merge (`probe.py landing` lists the landings in flight)"
@@ -6103,7 +6103,7 @@ say "  merged after 120s"
 merged
 # seed 91
 {"polls": [["OPEN", "MERGEABLE", "bbbbbbbbbb"], ["OPEN", "MERGEABLE", "aaaaaaaaaa"]], "start_draft": true, "ci": [[75, "pending: every CI run on it finished with no verdict, and none is running"], [2, "pending: every CI run on it skipped the gate because the PR was a draft, or was cancelled"]], "turn": [true], "merge_rc": [0, 0, 1], "refusal": "boom", "compare": [true], "runs": 2, "check_runs": 1, "turn_lost": [false, false, false, false], "merge_timeout": 1800, "merge_poll": 30, "direct": true, "turn_by": "member", "pinned": false, "tested": false, "batched_s": 0, "interrupted": true, "drafts": [], "batch_red": false, "batch_breaks": false, "proving": 0}
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict="
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -6133,7 +6133,7 @@ gh:state,mergeable,headRefOid
 outcome rc=1 verdict=refused error=PR #999's head moved from aaaaaaaa to bbbbbbbb after the landing policy checked it; re-run so the new head is checked
 # seed 94
 {"polls": [["OPEN", "MERGEABLE", "aaaaaaaaaa"], ["OPEN", "UNKNOWN", "aaaaaaaaaa"], ["OPEN", "UNKNOWN", "aaaaaaaaaa"]], "start_draft": false, "ci": [[0, "pending: every CI run on it skipped the gate because the PR was a draft, or was cancelled"], [0, "prek failed"], [9, "2 checks still running"], [-1, "900"], [75, "prek failed"]], "turn": [true], "merge_rc": [0, 1, 0, 0, 1], "refusal": "boom", "compare": [false, false], "runs": 2, "check_runs": 1, "turn_lost": [false, true, false], "merge_timeout": 1800, "merge_poll": 30, "direct": false, "turn_by": "member", "pinned": false, "tested": false, "batched_s": 120, "interrupted": false, "drafts": [], "batch_red": false, "batch_breaks": false, "proving": 0}
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict="
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -6174,7 +6174,7 @@ release_turn
 say "  2025-11-24T16:00:22Z gave the landing turn back to wait out GitHub's secondary rate limit for 580s"
 logger "event=land_transition pr=999 from=holding to=yielded at=1764000022.000 verdict="
 sleep 580
-logger "event=land_transition pr=999 from=yielded to=queued at=1764000602.000 verdict="
+logger "event=land_transition pr=999 from=yielded to=queued at=1764000602.000 verdict= draft=false"
 line "join" "999" "-" "1"
 try_turn
 line "stand" "999" "-" "1"
@@ -6188,7 +6188,7 @@ outcome rc=1 verdict=refused error=PR #1000's merge gave the landing turn back t
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=true"
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
@@ -6209,7 +6209,7 @@ outcome rc=1 verdict=refused error=PR #999 is a draft and could not be marked re
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=true"
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
@@ -6241,7 +6241,7 @@ merged
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=true"
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
@@ -6261,7 +6261,7 @@ release_turn
 outcome rc=1 verdict=refused error=PR #999 is a draft and could not be marked ready (boom); run `gh pr ready 999`, then re-run this
 # seed 98
 {"polls": [["OPEN", "MERGEABLE", "bbbbbbbbbb"], ["OPEN", "MERGEABLE", "aaaaaaaaaa"], ["OPEN", "UNKNOWN", "aaaaaaaaaa"], ["OPEN", "CONFLICTING", "aaaaaaaaaa"], ["OPEN", "MERGEABLE", "aaaaaaaaaa"], ["OPEN", "CONFLICTING", "aaaaaaaaaa"]], "start_draft": true, "ci": [[0, "prek failed"], [2, "CI green"], [0, "pending: every CI run on it skipped the gate because the PR was a draft, or was cancelled"], [1, "2 checks still running"]], "turn": [true], "merge_rc": [1, 1, 1, 1], "refusal": "2 of 2 required status checks are in progress.", "compare": [true], "runs": 1, "check_runs": 2, "turn_lost": [false, false], "merge_timeout": 1800, "merge_poll": 30, "direct": true, "turn_by": "member", "pinned": false, "tested": true, "batched_s": 0, "interrupted": false, "drafts": [], "batch_red": false, "batch_breaks": false, "proving": 0}
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict="
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -6280,7 +6280,7 @@ gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=
 gh:state,mergeable,headRefOid
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -6326,7 +6326,7 @@ sleep 300
 gh:state,mergeable,headRefOid
 gh:compare "api" "repos/{owner}/{repo}/compare/bbbbbbbbbb...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000301.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000301.000 verdict= kind=other draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -6434,7 +6434,7 @@ merged
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=true"
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
@@ -6455,7 +6455,7 @@ release_turn
 say "  2025-11-24T16:00:04Z gave the landing turn back to wait out GitHub's secondary rate limit for 300s"
 logger "event=land_transition pr=999 from=holding to=yielded at=1764000004.000 verdict="
 sleep 300
-logger "event=land_transition pr=999 from=yielded to=queued at=1764000304.000 verdict= kind=other"
+logger "event=land_transition pr=999 from=yielded to=queued at=1764000304.000 verdict= kind=other draft=false"
 line "join" "999" "-" "1"
 try_turn
 line "stand" "999" "-" "1"
@@ -6470,7 +6470,7 @@ outcome rc=75 verdict=merge-timeout error=PR #999 still OPEN after 300s — not 
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=bbbbbbbbbb&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=true"
 line "join" "999" "bbbbbbbbbb" ""
 try_turn
 line "stand" "999" "bbbbbbbbbb" "1"
@@ -6495,7 +6495,7 @@ gh_json "api" "repos/{owner}/{repo}/pulls/999" "--jq" "{isDraft: (.draft), state
 gh_json "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=00000000000000000000000000000000000003e7&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=00000000000000000000000000000000000003e7&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh_json "pr" "view" "999" "--json" "files,headRefOid"
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=quiet"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=quiet draft=true"
 try_turn
 say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
@@ -6552,7 +6552,7 @@ merged
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -6581,7 +6581,7 @@ release_turn
 merged
 # seed 110
 {"polls": [["OPEN", "MERGEABLE", "bbbbbbbbbb"], ["OPEN", "MERGEABLE", "aaaaaaaaaa"], ["OPEN", "CONFLICTING", "aaaaaaaaaa"], ["OPEN", "CONFLICTING", "aaaaaaaaaa"], ["OPEN", "MERGEABLE", ""], ["OPEN", "UNKNOWN", "aaaaaaaaaa"], ["OPEN", "MERGEABLE", ""]], "start_draft": false, "ci": [[0, "CI pending"]], "turn": [true], "merge_rc": [1, 1], "refusal": "Required status check \"renovate config validator\" is failing.", "compare": [false, true, true], "runs": 2, "check_runs": 1, "turn_lost": [true, false, false], "merge_timeout": 1800, "merge_poll": 30, "direct": false, "turn_by": "member", "pinned": false, "tested": true, "batched_s": 0, "interrupted": false, "drafts": [], "batch_red": false, "batch_breaks": false, "proving": 0}
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict="
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -6614,7 +6614,7 @@ gh:state,mergeable,headRefOid
 outcome rc=1 verdict=pr-ci-red error=PR #999 cannot merge — its own CI is red (bbbbbbbb: 2 checks still running); fix it, push, and re-run this
 # seed 113
 {"polls": [["OPEN", "MERGEABLE", ""]], "start_draft": false, "ci": [[1, "CI pending"]], "turn": [true], "merge_rc": [0, 0, 1, 1], "refusal": "Required status check \"renovate config validator\" is failing.", "compare": [true, false], "runs": 3, "check_runs": 1, "turn_lost": [false, false, false], "merge_timeout": 300, "merge_poll": 300, "direct": false, "turn_by": "member", "pinned": false, "tested": true, "batched_s": 120, "interrupted": false, "drafts": [], "batch_red": false, "batch_breaks": false, "proving": 0}
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict="
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -6665,7 +6665,7 @@ gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=
 gh:state,mergeable,headRefOid
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=false"
 line "join" "999" "-" ""
 try_turn
 say "  waiting for the landing turn: another landing is between its CI run and its merge (`probe.py landing` lists the landings in flight)"
@@ -6731,7 +6731,7 @@ say "  PR #999 was a draft; marked it ready"
 gh:state,mergeable,headRefOid
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -6759,7 +6759,7 @@ merged
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=true"
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
@@ -6819,7 +6819,7 @@ outcome rc=1 verdict=refused error=the CI gate is disarmed at aaaaaaaa — await
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=true"
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
@@ -6849,7 +6849,7 @@ outcome rc=1 verdict=pr-ci-red error=PR #999 cannot merge — required check ren
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=true"
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
@@ -6883,7 +6883,7 @@ merged
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=true"
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
@@ -6900,7 +6900,7 @@ release_turn
 outcome rc=1 verdict=refused error=the CI gate is disarmed at aaaaaaaa — await_ci requires no CI contexts, so it reports no verdict; PR #999 not merged. To re-arm it, set REQUIRED_CONTEXTS in scripts/deploy_tools/await_ci.py to ci_required_contexts in estate/vars.yml
 # seed 124
 {"polls": [["OPEN", "MERGEABLE", "bbbbbbbbbb"], ["OPEN", "MERGEABLE", "aaaaaaaaaa"], ["OPEN", "MERGEABLE", "aaaaaaaaaa"], ["OPEN", "MERGEABLE", "aaaaaaaaaa"], ["OPEN", "CONFLICTING", "aaaaaaaaaa"]], "start_draft": false, "ci": [[0, "pending: every CI run on it finished with no verdict, and none is running"], [-1, "900"], [0, "CI pending"], [75, "CI green"]], "turn": [true], "merge_rc": [0, 0, 0, 1], "refusal": "Required status check \"renovate config validator\" is failing.", "compare": [true], "runs": 2, "check_runs": 1, "turn_lost": [false, false], "merge_timeout": 60, "merge_poll": 30, "direct": true, "turn_by": "member", "pinned": false, "tested": true, "batched_s": 120, "interrupted": true, "drafts": [], "batch_red": false, "batch_breaks": false, "proving": 0}
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict="
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -6920,7 +6920,7 @@ gh_json "api" "repos/{owner}/{repo}/pulls/999" "--jq" "{isDraft: (.draft), state
 gh_json "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=00000000000000000000000000000000000003e7&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=00000000000000000000000000000000000003e7&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh_json "pr" "view" "999" "--json" "files,headRefOid"
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=quiet"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=quiet draft=true"
 try_turn
 say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
@@ -6989,7 +6989,7 @@ gh "api" "-X" "PUT" "repos/{owner}/{repo}/pulls/999/merge" "-f" "merge_method=sq
 outcome rc=1 verdict=pr-ci-red error=PR #999 cannot merge — required check renovate config validator failed at bbbbbbbb; fix it, push, and re-run this
 # seed 127
 {"polls": [["OPEN", "MERGEABLE", "bbbbbbbbbb"]], "start_draft": false, "ci": [[75, "2 checks still running"], [1, "pending: every CI run on it skipped the gate because the PR was a draft, or was cancelled"], [0, "2 checks still running"], [1, "pending: every CI run on it finished with no verdict, and none is running"]], "turn": [true], "merge_rc": [0, 1], "refusal": "boom", "compare": [true], "runs": 2, "check_runs": 0, "turn_lost": [false, false], "merge_timeout": 300, "merge_poll": 30, "direct": true, "turn_by": "member", "pinned": false, "tested": true, "batched_s": 120, "interrupted": false, "drafts": [], "batch_red": false, "batch_breaks": false, "proving": 0}
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict="
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -7009,7 +7009,7 @@ gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:state,mergeable,headRefOid
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=false"
 line "join" "999" "-" ""
 try_turn
 say "  waiting for the landing turn: another landing is between its CI run and its merge (`probe.py landing` lists the landings in flight)"
@@ -7042,7 +7042,7 @@ outcome rc=1 verdict=refused error=the CI gate is disarmed at aaaaaaaa — await
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -7062,7 +7062,7 @@ release_turn
 say "  2025-11-24T16:00:21Z gave the landing turn back to wait out GitHub's secondary rate limit for 280s"
 logger "event=land_transition pr=999 from=testing to=yielded at=1764000021.000 verdict="
 sleep 280
-logger "event=land_transition pr=999 from=yielded to=queued at=1764000301.000 verdict= kind=other"
+logger "event=land_transition pr=999 from=yielded to=queued at=1764000301.000 verdict= kind=other draft=false"
 line "join" "999" "-" "1"
 try_turn
 line "stand" "999" "-" "1"
@@ -7084,7 +7084,7 @@ gh:check-suites "api" "repos/{owner}/{repo}/commits/aaaaaaaaaa/check-suites?per_
 outcome rc=75 verdict=merge-timeout error=PR #999's check 'pull images' on aaaaaaaa is still pending, but its workflow run completed, so GitHub never finishes it; a re-run is refused and a workflow_dispatch does not replace it. Push an empty commit to the PR branch (`git commit --allow-empty -m 'Re-run CI' && git push`), then re-run this
 # seed 131
 {"polls": [["OPEN", "UNKNOWN", "aaaaaaaaaa"], ["OPEN", "MERGEABLE", "bbbbbbbbbb"], ["OPEN", "MERGEABLE", "aaaaaaaaaa"], ["OPEN", "CONFLICTING", "aaaaaaaaaa"], ["OPEN", "UNKNOWN", "aaaaaaaaaa"], ["OPEN", "MERGEABLE", "aaaaaaaaaa"], ["CLOSED", "UNKNOWN", "aaaaaaaaaa"]], "start_draft": false, "ci": [[-1, "900"], [75, "CI pending"], [0, "prek failed"], [75, "pending: every CI run on it skipped the gate because the PR was a draft, or was cancelled"], [75, "prek failed"], [9, "prek failed"]], "turn": [true], "merge_rc": [0, 0, 1, 1], "refusal": "Required status check \"renovate config validator\" is failing.", "compare": [true, false], "runs": 1, "check_runs": 0, "turn_lost": [true, false], "merge_timeout": 60, "merge_poll": 30, "direct": false, "turn_by": "member", "pinned": false, "tested": true, "batched_s": 120, "interrupted": false, "drafts": [], "batch_red": false, "batch_breaks": false, "proving": 0}
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict="
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -7099,7 +7099,7 @@ release_turn
 say "  2025-11-24T16:00:02Z gave the landing turn back to wait out GitHub's secondary rate limit for 600s"
 logger "event=land_transition pr=999 from=holding to=yielded at=1764000002.000 verdict="
 sleep 600
-logger "event=land_transition pr=999 from=yielded to=queued at=1764000602.000 verdict="
+logger "event=land_transition pr=999 from=yielded to=queued at=1764000602.000 verdict= draft=false"
 line "join" "999" "-" "1"
 try_turn
 line "stand" "999" "-" "1"
@@ -7123,7 +7123,7 @@ gh:state,mergeable,headRefOid
 outcome rc=75 verdict=merge-timeout error=PR #999 still OPEN after 60s — not being merged; GitHub refused its CI read for the rate; the quota frees in 900s
 # seed 133
 {"polls": [["OPEN", "UNKNOWN", "aaaaaaaaaa"], ["OPEN", "CONFLICTING", "aaaaaaaaaa"], ["OPEN", "UNKNOWN", "aaaaaaaaaa"], ["OPEN", "MERGEABLE", "bbbbbbbbbb"], ["OPEN", "UNKNOWN", "aaaaaaaaaa"], ["OPEN", "MERGEABLE", "bbbbbbbbbb"], ["OPEN", "MERGEABLE", ""], ["OPEN", "MERGEABLE", "bbbbbbbbbb"], ["MERGED", "UNKNOWN", "aaaaaaaaaa"]], "start_draft": true, "ci": [[75, "CI green"], [9, "pending: every CI run on it finished with no verdict, and none is running"], [9, "CI pending"]], "turn": [true], "merge_rc": [1], "refusal": "Required status check \"renovate config validator\" is failing.", "compare": [false, true], "runs": 0, "check_runs": 2, "turn_lost": [false, false], "merge_timeout": 60, "merge_poll": 300, "direct": true, "turn_by": "member", "pinned": false, "tested": false, "batched_s": 0, "interrupted": false, "drafts": [], "batch_red": false, "batch_breaks": false, "proving": 0}
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict="
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -7145,7 +7145,7 @@ outcome rc=1 verdict=refused error=PR #1000 is a draft and could not be marked r
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=true"
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
@@ -7165,7 +7165,7 @@ release_turn
 outcome rc=1 verdict=refused error=PR #999 is a draft and could not be marked ready (Required status check "renovate config validator" is failing.); run `gh pr ready 999`, then re-run this
 # seed 135
 {"polls": [["OPEN", "MERGEABLE", ""], ["OPEN", "MERGEABLE", ""], ["OPEN", "MERGEABLE", "bbbbbbbbbb"], ["OPEN", "UNKNOWN", "aaaaaaaaaa"], ["OPEN", "CONFLICTING", "aaaaaaaaaa"], ["OPEN", "UNKNOWN", "aaaaaaaaaa"]], "start_draft": false, "ci": [[1, "2 checks still running"], [2, "2 checks still running"], [1, "pending: every CI run on it finished with no verdict, and none is running"]], "turn": [true], "merge_rc": [0, 1], "refusal": "boom", "compare": [true], "runs": 0, "check_runs": 1, "turn_lost": [false, true, false], "merge_timeout": 1800, "merge_poll": 30, "direct": true, "turn_by": "member", "pinned": false, "tested": false, "batched_s": 0, "interrupted": false, "drafts": [], "batch_red": false, "batch_breaks": false, "proving": 0}
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict="
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -7185,7 +7185,7 @@ outcome rc=1 verdict=refused error=PR #1000's head moved from aaaaaaaa to bbbbbb
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=bbbbbbbbbb&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=true"
 line "join" "999" "bbbbbbbbbb" ""
 try_turn
 host_tests "999" "bbbbbbbbbb"
@@ -7240,7 +7240,7 @@ gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=
 gh:state,mergeable,headRefOid
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -7271,7 +7271,7 @@ gh:state,mergeable,headRefOid
 outcome rc=1 verdict=merge-conflict error=PR #999 conflicts with master — rebase it, push, then re-run this
 # seed 139
 {"polls": [["OPEN", "MERGEABLE", ""], ["MERGED", "UNKNOWN", "aaaaaaaaaa"]], "start_draft": true, "ci": [[1, "CI pending"], [1, "prek failed"], [-1, "30"], [2, "pending: every CI run on it finished with no verdict, and none is running"], [0, "pending: every CI run on it finished with no verdict, and none is running"]], "turn": [true], "merge_rc": [1, 1, 0], "refusal": "boom", "compare": [true], "runs": 0, "check_runs": 0, "turn_lost": [false, false, false, false], "merge_timeout": 1800, "merge_poll": 30, "direct": true, "turn_by": "member", "pinned": false, "tested": true, "batched_s": 120, "interrupted": false, "drafts": [], "batch_red": false, "batch_breaks": false, "proving": 0}
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict="
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -7299,7 +7299,7 @@ gh_json "api" "repos/{owner}/{repo}/pulls/999" "--jq" "{isDraft: (.draft), state
 gh_json "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=00000000000000000000000000000000000003e7&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=00000000000000000000000000000000000003e7&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh_json "pr" "view" "999" "--json" "files,headRefOid"
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=quiet"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=quiet draft=true"
 try_turn
 say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
@@ -7406,7 +7406,7 @@ say "  PR #999 was a draft; marked it ready"
 gh:state,mergeable,headRefOid
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -7483,7 +7483,7 @@ gh_json "api" "repos/{owner}/{repo}/pulls/999" "--jq" "{isDraft: (.draft), state
 gh_json "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=00000000000000000000000000000000000003e7&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=00000000000000000000000000000000000003e7&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh_json "pr" "view" "999" "--json" "files,headRefOid"
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=quiet"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=quiet draft=true"
 try_turn
 say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
@@ -7536,7 +7536,7 @@ merged
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=true"
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
@@ -7572,7 +7572,7 @@ sleep 900
 gh:state,mergeable,headRefOid
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from=own-run to=queued at=1764001501.000 verdict= kind=other"
+logger "event=land_transition pr=999 from=own-run to=queued at=1764001501.000 verdict= kind=other draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -7608,7 +7608,7 @@ outcome rc=75 verdict=merge-timeout error=PR #999's check 'pull images' on aaaaa
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=true"
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
@@ -7647,7 +7647,7 @@ merged
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -7681,7 +7681,7 @@ gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=
 gh:state,mergeable,headRefOid
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -7709,7 +7709,7 @@ merged
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=true"
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
@@ -7739,7 +7739,7 @@ outcome rc=1 verdict=refused error=PR #999's head moved from aaaaaaaa to bbbbbbb
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=true"
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
@@ -7769,7 +7769,7 @@ outcome rc=1 verdict=refused error=PR #999's head moved from aaaaaaaa to bbbbbbb
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -7802,7 +7802,7 @@ gh:state,mergeable,headRefOid
 outcome rc=1 verdict=refused error=PR #999's head moved from aaaaaaaa to bbbbbbbb after the landing policy checked it; re-run so the new head is checked
 # seed 158
 {"polls": [["OPEN", "MERGEABLE", "aaaaaaaaaa"], ["OPEN", "MERGEABLE", "aaaaaaaaaa"], ["OPEN", "CONFLICTING", "aaaaaaaaaa"], ["OPEN", "MERGEABLE", "bbbbbbbbbb"]], "start_draft": true, "ci": [[1, "CI green"]], "turn": [true], "merge_rc": [1, 0, 1, 1], "refusal": "Required status check \"renovate config validator\" is failing.", "compare": [false], "runs": 0, "check_runs": 1, "turn_lost": [false, false], "merge_timeout": 1800, "merge_poll": 30, "direct": true, "turn_by": "member", "pinned": false, "tested": true, "batched_s": 120, "interrupted": true, "drafts": [], "batch_red": false, "batch_breaks": false, "proving": 0}
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict="
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -7821,7 +7821,7 @@ outcome rc=1 verdict=refused error=PR #1000 is a draft and could not be marked r
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=true"
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
@@ -7857,7 +7857,7 @@ release_turn
 say "  2025-11-24T16:00:54Z gave the landing turn back to wait out GitHub's secondary rate limit for 30s"
 logger "event=land_transition pr=999 from=holding to=yielded at=1764000054.000 verdict="
 sleep 30
-logger "event=land_transition pr=999 from=yielded to=queued at=1764000084.000 verdict= kind=other"
+logger "event=land_transition pr=999 from=yielded to=queued at=1764000084.000 verdict= kind=other draft=false"
 line "join" "999" "-" "1"
 try_turn
 line "stand" "999" "-" "1"
@@ -7876,7 +7876,7 @@ gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=
 gh:state,mergeable,headRefOid
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -8359,7 +8359,7 @@ outcome rc=75 verdict=merge-timeout error=PR #999 still OPEN after 300s — not 
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=true"
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
@@ -8432,7 +8432,7 @@ sleep 30
 gh:state,mergeable,headRefOid
 gh:compare "api" "repos/{owner}/{repo}/compare/bbbbbbbbbb...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000031.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000031.000 verdict= kind=other draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -8476,7 +8476,7 @@ merged
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=true"
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
@@ -8512,7 +8512,7 @@ gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=
 gh:state,mergeable,headRefOid
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -8542,7 +8542,7 @@ gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=
 gh:state,mergeable,headRefOid
 gh:compare "api" "repos/{owner}/{repo}/compare/bbbbbbbbbb...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -8567,7 +8567,7 @@ outcome rc=1 verdict=pr-ci-red error=PR #999 cannot merge — required check ren
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=true"
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
@@ -8642,7 +8642,7 @@ outcome rc=75 verdict=merge-timeout error=PR #999 still OPEN after 300s — not 
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=true"
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
@@ -8686,7 +8686,7 @@ gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.fi
 gh "pr" "ready" "--undo" "999"
 say "  could not convert PR #999 to draft (boom); landing it as it stands"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=false"
 line "join" "999" "-" ""
 try_turn
 say "  waiting for the landing turn: another landing is between its CI run and its merge (`probe.py landing` lists the landings in flight)"
@@ -8745,7 +8745,7 @@ gh:check-suites "api" "repos/{owner}/{repo}/commits/aaaaaaaaaa/check-suites?per_
 outcome rc=75 verdict=merge-timeout error=PR #999's check 'pull images' on aaaaaaaa is still pending, but its workflow run completed, so GitHub never finishes it; a re-run is refused and a workflow_dispatch does not replace it. Push an empty commit to the PR branch (`git commit --allow-empty -m 'Re-run CI' && git push`), then re-run this
 # seed 175
 {"polls": [["OPEN", "MERGEABLE", "aaaaaaaaaa"]], "start_draft": false, "ci": [[0, "CI green"]], "turn": [true, true], "merge_rc": [1], "refusal": "boom", "compare": [false, false, true], "runs": 1, "check_runs": 1, "turn_lost": [false, false, false, false], "merge_timeout": 1800, "merge_poll": 300, "direct": true, "turn_by": "member", "pinned": false, "tested": false, "batched_s": 0, "interrupted": false, "drafts": [], "batch_red": false, "batch_breaks": false, "proving": 0}
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict="
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -9292,7 +9292,7 @@ outcome rc=1 verdict=merge-conflict error=PR #999 conflicts with master — reba
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=bbbbbbbbbb&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=false"
 line "join" "999" "-" ""
 try_turn
 say "  waiting for the landing turn: another landing is between its CI run and its merge (`probe.py landing` lists the landings in flight)"
@@ -9377,7 +9377,7 @@ say "  PR #999 was a draft; marked it ready"
 gh:state,mergeable,headRefOid
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -9405,7 +9405,7 @@ merged
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=false"
 line "join" "999" "-" ""
 try_turn
 say "  waiting for the landing turn: another landing is between its CI run and its merge (`probe.py landing` lists the landings in flight)"
@@ -9448,7 +9448,7 @@ merged
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=true"
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
@@ -9468,7 +9468,7 @@ gh_json "api" "repos/{owner}/{repo}/pulls/999" "--jq" "{isDraft: (.draft), state
 gh_json "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=00000000000000000000000000000000000003e7&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=00000000000000000000000000000000000003e7&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh_json "pr" "view" "999" "--json" "files,headRefOid"
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=quiet"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=quiet draft=true"
 try_turn
 say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
@@ -9529,7 +9529,7 @@ gh:state,mergeable,headRefOid
 sleep 30
 gh:state,mergeable,headRefOid
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000031.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000031.000 verdict= kind=other draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -9556,7 +9556,7 @@ release_turn
 say "  2025-11-24T16:00:41Z gave the landing turn back to wait out GitHub's secondary rate limit for 30s"
 logger "event=land_transition pr=999 from=merging to=yielded at=1764000041.000 verdict="
 sleep 30
-logger "event=land_transition pr=999 from=yielded to=queued at=1764000071.000 verdict= kind=other"
+logger "event=land_transition pr=999 from=yielded to=queued at=1764000071.000 verdict= kind=other draft=false"
 line "join" "999" "-" "1"
 try_turn
 say "  waiting for the landing turn: another landing is between its CI run and its merge (`probe.py landing` lists the landings in flight)"
@@ -9582,7 +9582,7 @@ outcome rc=1 verdict=refused error=PR #999's head moved from aaaaaaaa to bbbbbbb
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=true"
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
@@ -9620,7 +9620,7 @@ outcome rc=1 verdict=pr-ci-red error=PR #999 cannot merge — its own CI is red 
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=true"
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
@@ -9647,7 +9647,7 @@ outcome rc=1 verdict=refused error=PR #999 was closed without merging — nothin
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=true"
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
@@ -9806,7 +9806,7 @@ outcome rc=75 verdict=merge-timeout error=PR #999 still OPEN after 1800s — not
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=true"
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
@@ -9837,7 +9837,7 @@ outcome rc=1 verdict=refused error=PR #999's head moved from aaaaaaaa to bbbbbbb
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=true"
 line "join" "999" "aaaaaaaaaa" ""
 try_turn
 line "stand" "999" "aaaaaaaaaa" "1"
@@ -9899,7 +9899,7 @@ outcome rc=75 verdict=merge-timeout error=PR #999's check 'pull images' on aaaaa
 gh:isDraft,state,mergeable,headRefOid
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaa&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:files,headRefOid
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=other draft=false"
 line "join" "999" "-" ""
 try_turn
 line "stand" "999" "-" "1"
@@ -9920,7 +9920,7 @@ gh_json "api" "repos/{owner}/{repo}/pulls/999" "--jq" "{isDraft: (.draft), state
 gh_json "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=00000000000000000000000000000000000003e7&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh:head-runs "api" "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=00000000000000000000000000000000000003e7&event=pull_request" "--jq" "[.workflow_runs[] | {id, status, conclusion}]"
 gh_json "pr" "view" "999" "--json" "files,headRefOid"
-logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=quiet"
+logger "event=land_transition pr=999 from= to=queued at=1764000001.000 verdict= kind=quiet draft=true"
 try_turn
 say "  2025-11-24T16:00:01Z took the landing turn after 0s"
 logger "event=land_transition pr=999 from=queued to=holding at=1764000001.000 verdict="
