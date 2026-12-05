@@ -35,8 +35,8 @@ ROLE = K8S_ROLES / "image-builder"
 CONTEXT_TPL = ROLE / "templates" / "context-configmap.yaml.j2"
 
 
-# The `sha-` prefix is what registry-gc.sh's prune keys on; the 12-hex length keeps the tag a legal
-# Docker reference.
+# The `sha-` prefix tells a content tag from `latest` and `buildcache`; the 12-hex length keeps
+# the tag a legal Docker reference.
 TAG_RE = re.compile(r"^sha-[0-9a-f]{12}$")
 
 
@@ -78,10 +78,9 @@ def test_the_tag_is_a_registry_safe_sha_prefix(dockerfile):
     """Non-vacuity. Every pair below compares two tags, and two empty strings compare equal."""
     tag = _tag(dockerfile)
     assert TAG_RE.match(tag), (
-        f"the content tag rendered as {tag!r}, which is not `sha-` + 12 hex. registry-gc.sh's "
-        "prune keys on exactly that pattern to tell a content tag from `latest` and "
-        "`buildcache` — a tag outside it is either pruned as an ordinary tag or refused by the "
-        "registry as an illegal reference."
+        f"the content tag rendered as {tag!r}, which is not `sha-` + 12 hex, the pattern "
+        "that tells a content tag from `latest` and `buildcache`. A tag outside it is "
+        "refused by the registry as an illegal reference or misread as an ordinary tag."
     )
 
 

@@ -17,7 +17,6 @@ it is a second destination for the handful of jobs whose silence actually matter
 | `daniel-box-disk-health` | `hosts/components/k3s-host-checks/templates/disk-health.sh.j2` | `/` over the headroom threshold, or `df` fails |
 | `etcd-snapshot-offbox` | `hosts/components/k3s-host-checks/templates/etcd-token-drift.sh.j2` | the cluster token changed since the off-box copy was stamped, or the token or its stamp cannot be read |
 | `pi-peer-backup` | `k8s/roles/pi-peer-backup/files/pull-pi-peers.sh` | rsync failed, or fewer than 2 peer files landed |
-| `registry-gc` | `hosts/components/registry-gc/templates/registry-gc.sh.j2` | a mirror's GC job exceeded its deadline, a mirror pod would not terminate, the job manifest failed to apply, the Deployment did not come back afterwards, the keep set could not be built, or another run held the lock |
 | `alertmanager-watchdog` | the `healthchecks` receiver in `k8s/roles/observability/templates/alertmanager-secret.yaml.j2`, fed by the `Watchdog` rule in `k8s/roles/observability/files/rules/alerting-meta.yaml` | never: Alertmanager sends no resolved notification, and silence is the failure — see *Alertmanager's watcher* below |
 | `weekly-reboot-<host>` | the `Weekly system restart` cron in `hosts/components/host-maintenance/component.yml`, one slug per host | never: it pings before the reboot, and silence means the cron did not run |
 | `<host>-docker-prune` | `homelab-docker-prune.timer` (the `pi-docker` component), one slug per host whose package lists it: daniel-pi | never: it pings only after the prune succeeds, and silence is the failure |
@@ -205,7 +204,6 @@ internal infrastructure, and some send no body at all:
 | `daniel-box-disk-health` | full message | A disk percentage. Nothing to withhold. |
 | `etcd-snapshot-offbox` | none | Status only. Its failure message names the token's hash prefix and the stamp's path, so nothing about it goes off-site. The detail is in the journal, under `etcd-snapshot-offbox`. |
 | `pi-peer-backup` | generic | An rsync failure echoes `PI_SRC`, which carries the Pi's LAN IP and ssh user. |
-| `registry-gc` | full message | A revision and blob count, or a failure naming the cluster namespace and the `ghcr-mirror` Deployment. Low value to an outsider and it is what makes the failure actionable. |
 | `alertmanager-watchdog` | `{"status": "firing"}` | The receiver's `payload` carries the alert's status alone, so no label, annotation or URL goes off-site. |
 | `weekly-reboot-<host>`, `<host>-docker-prune` | none | Status only. The ping discards curl's output, and the cron sends no body. |
 
@@ -223,13 +221,9 @@ The checks' scripts are `0755`, so anything inlined in them is readable by every
 on daniel-box. The ping key spoofs every check in the project, so each unit takes it as the
 credential `healthchecks_ping_key`, which only that unit's process can read.
 
-`registry-gc.sh` is `0700 root:root` and reads the key from its unit's
-`healthchecks_ping_key` credential instead. Its unit uses `ImportCredential=`, so a missing key
-skips the ping and the collection still runs.
-
 For `pi-peer-backup` the URL is a key in the existing k8s Secret, not a file on a host.
 
-The `host-maintenance` component ships the weekly reboot to all three hosts and the Docker prune to the Pi. Each unit takes the key as the credential `healthchecks_ping_key` through `ImportCredential=`, as registry-gc's unit does. A host without the key still reboots and prunes: the unit starts without the credential, and each script's `-r` guard skips the ping.
+The `host-maintenance` component ships the weekly reboot to all three hosts and the Docker prune to the Pi. Each unit takes the key as the credential `healthchecks_ping_key` through `ImportCredential=`. A host without the key still reboots and prunes: the unit starts without the credential, and each script's `-r` guard skips the ping.
 
 **HISTORY — the shared ping file.** `initial_setup` wrote one ping file on every host, with the same content, mode and owner as the k3s role's task, because its two pinging crons ran on hosts the k3s role did not write it on (#2806). H7.55b deleted both roles, and the host package removes the file from the Pi and daniel-server.
 
@@ -248,12 +242,8 @@ these steps, and no new secret, because one project ping key covers every check.
 2. **Match the schedule type to the job.** A cron-driven job takes the console's **Cron** type
    with the same expression and timezone, so the two cannot drift. An interval job takes Simple.
    A check whose period disagrees with its cron fires false alarms, and false alarms get ignored.
-3. **Size the grace to the slowest legitimate run.** `registry-gc` allows two hours because it
-   collects two stores one after the other. Each phase is bounded by a 20-minute Job deadline,
-   120 s for its pod to terminate, 120 s for an unfinished Job's delete, 180 s for the rollout
-   back up and its warm budget (30 minutes, then 15). The worst case is about 6000 s, and
-   `tests/services/registry_gc/test_registry_gc_watchers_cover_the_worst_run.py` derives it. `etcd-snapshot-offbox` allows an hour for a late cron fire: the token comparison itself takes
-   under a second.
+3. **Size the grace to the slowest legitimate run.** `etcd-snapshot-offbox` allows an hour for
+   a late cron fire: the token comparison itself takes under a second.
 4. **Add the slug to the table, the fragment's cron variable and
    `monitor_bridge_healthchecks_expected` in the same PR**, as *The console drifts* below says.
 5. **Point the check at Discord**, the same webhook the rest of the homelab alerts to.
@@ -314,12 +304,7 @@ The `/10`-minute checks report within ten minutes of the deploy. To force the da
 ```bash
 sudo systemctl start homelab-etcd-token-drift.service   # compares the token with its stamp, changes nothing
 sudo k3s kubectl -n homelab create job ppb-manual --from=cronjob/pi-peer-backup
-sudo systemctl start homelab-registry-gc.service   # scales each mirror down for the duration — see below
 ```
-
-Forcing `registry-gc` is not free: it takes the ghcr-mirror offline while the GC job runs, so
-containerd pulls every ghcr.io image straight from GHCR until it scales back up, and a WAN
-outage in that window leaves no source to pull them from. Run it with the WAN up, or wait for Sunday.
 
 A failed ping is logged locally, on the job's stderr in its unit's journal, and nowhere else,
 which is deliberate — a ping that cannot leave the house is precisely the case Healthchecks.io

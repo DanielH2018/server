@@ -1,61 +1,10 @@
-# The registry role's own alerts. Plain YAML, never Jinja: prometheus-rules.yaml.j2 carries this
-# file verbatim.
-#
-# GhcrMirrorScaledToZero covers the case nothing else sees, and DockerhubMirrorScaledToZero does
-# the same for the dockerhub-mirror. registry-gc.sh scales each mirror's Deployment to zero every
-# Sunday and back when its phase ends, and the Deployment renders no
-# `replicas:`, so a run killed between the two leaves it at 0/0. That passes rollout status,
-# K8sDeploymentZeroAvailable (which wants spec replicas above zero) and the registry deploy's
-# netpol probe, and containerd falls back to ghcr.io until a WAN outage finds the mirror gone.
-# The next GC run restores it from its stamp, which can be a week away. The 2h hold is well
-# past the GC's longest hold of the mirror: registry_k8s_gc_deadline_s (1200s) plus the
-# scale-down and scale-up waits.
+# The image-pull plane's alerts: the node-exporter sidecars that pull through zot, and zot's
+# keep-set tagger. Plain YAML, never Jinja: prometheus-rules.yaml.j2 carries this file verbatim.
 groups:
   - name: registry
     rules:
-      # The second arm is conjoined with up == 1 so ScrapeTargetDown owns a failed
-      # kube-state-metrics scrape.
-      - alert: GhcrMirrorScaledToZero
-        expr: >-
-          absent(up{job="kube-state-metrics"})
-          or
-          (kube_deployment_spec_replicas{job="kube-state-metrics", namespace="homelab", deployment="ghcr-mirror"} == 0
-          and on() (up{job="kube-state-metrics"} == 1))
-        for: 2h
-        labels:
-          severity: warning
-          service: registry
-        annotations:
-          summary: 'registry: the ghcr-mirror Deployment has wanted zero replicas for 2 hours.'
-          description: >-
-            homelab/ghcr-mirror has been scaled to zero for 2 hours, or kube-state-metrics is
-            unscraped. A registry-gc.sh run probably died before its restore.
-            Check `journalctl -t registry-gc` on daniel-box and that no run is active, then
-            `kubectl -n homelab scale deploy/ghcr-mirror --replicas=1`.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#ghcrmirrorscaledtozero
-      - alert: DockerhubMirrorScaledToZero
-        expr: >-
-          absent(up{job="kube-state-metrics"})
-          or
-          (kube_deployment_spec_replicas{job="kube-state-metrics", namespace="homelab", deployment="dockerhub-mirror"} == 0
-          and on() (up{job="kube-state-metrics"} == 1))
-        for: 2h
-        labels:
-          severity: warning
-          service: registry
-        annotations:
-          summary: 'registry: the dockerhub-mirror Deployment has wanted zero replicas for 2 hours.'
-          description: >-
-            homelab/dockerhub-mirror has been scaled to zero for 2 hours, or kube-state-metrics is
-            unscraped. A registry-gc.sh run probably died before its restore.
-            Check `journalctl -t registry-gc` on daniel-box and that no run is active, then
-            `kubectl -n homelab scale deploy/dockerhub-mirror --replicas=1`.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#dockerhubmirrorscaledtozero
-      # containerd falls back to ghcr.io past a broken mirror, so nothing else sees one while the
-      # WAN is up.
-      # 45m outlasts the weekly GC's longest zero-replica window (1620s) plus the 600s write
-      # interval;
-      # a mirror the GC left at zero is GhcrMirrorScaledToZero's page.
+      # containerd falls back to ghcr.io past a broken zot, so nothing else sees one while the WAN
+      # is up. 45m spans four of the sidecar's 600s writes, so one slow GET does not page.
       - alert: GhcrMirrorPullFailed
         expr: homelab_check_success{check="ghcr-mirror-pull"} == 0
         for: 45m
@@ -69,7 +18,7 @@ groups:
             The ghcr-mirror-pull check on {{ $labels.origin }} has failed for 45 minutes: nut's
             manifest GET via the node's ghcr.io mirror failed, or the probe ConfigMap has
             no tag. Read the `ghcr-mirror-pull` log of the node-exporter pod on
-            {{ $labels.origin }}, then the ghcr-mirror pod and registries.yaml.
+            {{ $labels.origin }}, then zot's log and the node's registries.yaml.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#ghcrmirrorpullfailed
       # Per node, because the absent arm cannot name a node it never saw. The 3000s literals equal
       # DEADLINE_S in ghcr-mirror-pull.sh (test_ghcr_mirror_pull.py); `unless` leaves a dead
@@ -110,8 +59,8 @@ groups:
             textfile collector, so nothing is watching whether the node's ghcr.io mirror
             endpoint serves pulls. Read the log of the node-exporter pod's `ghcr-mirror-pull`
             container on daniel-server.
-      # containerd falls back to Docker Hub past a broken mirror; the 45m hold is
-      # GhcrMirrorPullFailed's, for the same GC window.
+      # containerd falls back to Docker Hub past a broken zot; the 45m hold is
+      # GhcrMirrorPullFailed's.
       - alert: DockerhubMirrorPullFailed
         expr: homelab_check_success{check="dockerhub-mirror-pull"} == 0
         for: 45m
@@ -125,7 +74,7 @@ groups:
             The dockerhub-mirror-pull check on {{ $labels.origin }} has failed for 45 minutes:
             a manifest GET via the node's docker.io mirror failed. Read the
             `dockerhub-mirror-pull` log of the node-exporter pod on {{ $labels.origin }}, then
-            the dockerhub-mirror pod and registries.yaml.
+            zot's log and the node's registries.yaml.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#dockerhubmirrorpullfailed
       # The 3000s literals equal DEADLINE_S in ghcr-mirror-pull.sh, which this sidecar also runs
       # (test_dockerhub_mirror_pull.py).
@@ -165,40 +114,6 @@ groups:
             daniel-server's textfile collector, so nothing is watching whether the node's docker.io
             mirror endpoint serves pulls. Read the log of the node-exporter pod's
             `dockerhub-mirror-pull` container on daniel-server.
-      # registry-gc.sh writes the registry-gc textfile, and these two rules watch it. The
-      # NotReporting literals equal the DEADLINE_S the script renders:
-      # tests/services/registry_gc/test_registry_gc_watchers_cover_the_worst_run.py pins both. Both rules
-      # are `warning`, so Discord alone.
-      - alert: RegistryGcFailed
-        expr: homelab_check_success{check="registry-gc",origin="daniel-box"} == 0
-        labels:
-          severity: warning
-          service: registry
-        annotations:
-          summary: 'registry: the weekly garbage collection did not complete.'
-          description: >-
-            registry-gc.sh on daniel-box ended with status=down: a keep set was skipped, a
-            mirror pod did not stop, a GC Job timed out, a mirror did not come back, or another
-            run held the lock. Run `journalctl -t registry-gc` on daniel-box, then read the
-            registry-gc-* Job logs and the two mirror Deployments.
-      - alert: RegistryGcNotReporting
-        expr: |
-          (
-              time() - homelab_check_last_run_timestamp_seconds{check="registry-gc",origin="daniel-box"} > 612000
-            or
-              absent_over_time(homelab_check_last_run_timestamp_seconds{check="registry-gc",origin="daniel-box"}[612000s])
-          )
-          unless on (origin) (up{job="node"} == 0)
-        labels:
-          severity: warning
-          service: registry
-        annotations:
-          summary: 'registry: the weekly garbage collection has stopped reporting.'
-          description: >-
-            No registry-gc verdict newer than 612000s reached Prometheus from daniel-box's
-            textfile collector, so nothing confirms the mirrors' weekly GC still runs. Read
-            homelab-registry-gc.timer and `journalctl -t registry-gc` on daniel-box, then
-            /var/lib/node-exporter-textfile/registry-gc.prom on the host.
       # zot's keep-set tagger (k8s/roles/zot/files/zot_tagger.py). Its CronJob's Jobs are
       # `zot-tagger-<minutes>`; kube-state-metrics exports no Job labels, so the rules select by
       # name. A run exits 1 on any failed ref, read or delete. No `for:` on the failed rule: the

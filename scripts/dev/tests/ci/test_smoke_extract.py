@@ -81,7 +81,7 @@ def test_k8s_default_jinja_templated_image_is_skipped():
     # ref for image-smoke to pull — their FROM line is what Renovate tracks (see
     # BUILT_IMAGES in test_renovate_managers.py). The Jinja value has a space inside
     # its quotes, so the k8s-default regex can't reach a closing quote/comment and never matches.
-    diff = '+n8n_k8s_image: "{{ k8s_registry_pull_host }}/n8n:latest"\n'
+    diff = '+n8n_k8s_image: "{{ k8s_ghcr_pull_host }}/n8n:latest"\n'
     assert extract_changed_images(diff) == []
 
 

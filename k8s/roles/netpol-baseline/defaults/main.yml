@@ -14,9 +14,6 @@ netpol_baseline_exempt_workloads:
   - flaresolverr    # k8s/roles/prowlarr/templates/networkpolicy-flaresolverr.yaml.j2 (app=prowlarr, :8191)
   - headlamp        # k8s/roles/headlamp/templates/networkpolicy.yaml.j2
   - n8n             # k8s/roles/n8n/templates/networkpolicy.yaml.j2 (live name `n8n-broker`)
-  - registry        # k8s/roles/registry/templates/networkpolicy.yaml.j2
-  - ghcr-mirror     # k8s/roles/registry/templates/ghcr-mirror.yaml.j2
-  - dockerhub-mirror  # k8s/roles/registry/templates/dockerhub-mirror.yaml.j2
   - zot             # k8s/roles/zot/templates/networkpolicy.yaml.j2
   # Exempt because the baseline admits every port and this one is unauthenticated DevTools.
   - karakeep-chrome

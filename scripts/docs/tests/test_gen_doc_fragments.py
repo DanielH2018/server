@@ -256,11 +256,6 @@ def test_deadman_cadences_assembles_each_cron_from_its_variables():
         "k3s_manifest_prune_cron_hour": "5",
         "k3s_manifest_prune_cron_minute": "15",
     }
-    registry = {
-        "registry_k8s_gc_cron_weekday": "0",
-        "registry_k8s_gc_cron_hour": "4",
-        "registry_k8s_gc_cron_minute": "20",
-    }
     group_vars = {
         "weekly_reboot_minute": 30,
         "weekly_reboot_hour": 7,
@@ -278,7 +273,6 @@ def test_deadman_cadences_assembles_each_cron_from_its_variables():
         renderers.DeadmanInputs(
             k3s=k3s,
             pi_peer={"pi_peer_backup_k8s_schedule": "30 23 * * *"},
-            registry=registry,
             group_vars=group_vars,
             host_timers=host_timers,
             hosts=["box", "pi"],
@@ -291,7 +285,6 @@ def test_deadman_cadences_assembles_each_cron_from_its_variables():
     assert "| `airflow-warehouse-fresh` | `0 6 * * *` |" in out
     assert "| `daniel-box-disk-health` | `*/5 * * * *` |" in out
     assert "| `etcd-snapshot-offbox` | `45 2 * * *` |" in out
-    assert "| `registry-gc` | `20 4 * * 0` |" in out
     assert "| `weekly-reboot-box` | `30 7 * * 0` |" in out
     assert "| `weekly-reboot-pi` | `30 7 * * 0` |" in out
     assert "| `pi-docker-prune` | `30 6 * * *` |" in out
@@ -313,11 +306,6 @@ def test_deadman_cadences_gives_a_prune_slug_only_to_a_docker_host():
                 "k3s_manifest_prune_cron_minute": "15",
             },
             pi_peer={"pi_peer_backup_k8s_schedule": "0 23 * * *"},
-            registry={
-                "registry_k8s_gc_cron_weekday": "0",
-                "registry_k8s_gc_cron_hour": "4",
-                "registry_k8s_gc_cron_minute": "20",
-            },
             group_vars={
                 "weekly_reboot_minute": 30,
                 "weekly_reboot_hour": 7,
@@ -348,7 +336,6 @@ def test_deadman_cadences_fails_on_a_missing_variable_rather_than_guessing():
             renderers.DeadmanInputs(
                 k3s={},
                 pi_peer={"pi_peer_backup_k8s_schedule": "x"},
-                registry={},
                 group_vars={},
                 host_timers={},
                 hosts=[],

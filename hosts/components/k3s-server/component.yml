@@ -303,6 +303,15 @@ legacy:
   # Both copies of the wifi credentials.
   - {path: /etc/netplan/80-homelab-wifi-fallback.yaml, when: "k3s_node_wifi_link | length == 0"}
   - {path: /var/lib/homelab-secrets/netplan/80-homelab-wifi-fallback.yaml, when: "k3s_node_wifi_link | length == 0"}
+  # What the retired registry-gc component's unit wrote outside its package, now that zot holds
+  # the images. The package no longer ships the timer, so reconcile stops it. A file goes before
+  # its directory.
+  - {path: /var/lib/node-exporter-textfile/registry-gc.prom}
+  - {path: /var/lib/registry-gc/state.json}
+  - {path: /var/lib/registry-gc/ghcr-mirror-down}
+  - {path: /var/lib/registry-gc/dockerhub-mirror-down}
+  - {path: /var/lib/registry-gc}
+  - {path: /etc/rancher/k3s/manifests/registry-jobs}
 lines:
   # zsh does not read /etc/profile.d; zshenv is the one file every invocation reads.
   # `depends: zsh` installs it first, since the arm would create a missing /etc/zsh 0700.

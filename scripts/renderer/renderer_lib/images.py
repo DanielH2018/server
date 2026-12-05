@@ -14,10 +14,9 @@ same `ImageContext` tags (`render_tag`'s `built`), so a consumer's ref and `tags
 one computation. `ref_mismatches` holds them equal, and `paths_into_images` holds that no
 Kustomization reaches `DIR/images/`.
 
-No Kustomization applies these files. D5.4a2's `images` job builds and pushes them to GHCR.
-`ghcr_refs` points each tag's refs to a built image at that push, with
-`imagePullPolicy: IfNotPresent` beside each (D5.4b). `pull_policy_offences` refuses a GHCR content-tag ref whose policy is
-`Always` or unset. The plan is docs/archive/deploy/d5-bulk-move.md, *Images built
+No Kustomization applies these files. D5.4a2's `images` job builds and pushes them to GHCR,
+and each consumer's default names that ref through `k8s_ghcr_pull_host`.
+`pull_policy_offences` refuses a GHCR content-tag ref whose policy is `Always` or unset. The plan is docs/archive/deploy/d5-bulk-move.md, *Images built
 by CI (D5.4)*.
 """
 
@@ -45,10 +44,6 @@ TAGS_FILE = f"{IMAGES_DIR}/tags.json"
 # A GHCR content tag is immutable, so a cached copy is always right; `Always` would fail every
 # restart during a GHCR or WAN outage.
 GHCR_PULL_POLICY = "IfNotPresent"
-# A GHCR ref has a second `/` before the name, so it never matches.
-BUILT_REF = re.compile(
-    r"[^/\s]+/(?P<name>[a-z0-9]+(?:-[a-z0-9]+)*):(?P<tag>sha-[0-9a-f]{12})"
-)
 # A host render imports this module and `ci_images` is no HOST_INPUTS member, so the prefix is
 # repeated and a test holds the two equal.
 GHCR = "ghcr.io/danielh2018"
@@ -162,73 +157,6 @@ def _containers(node: yaml.Node | None) -> Iterator[tuple[yaml.MappingNode, dict
             yield node, keys
         for _, value in node.value:
             yield from _containers(value)
-
-
-def ghcr_text(text: str, tags: Mapping[str, str], where: str) -> str:
-    """`text` with each built-image ref at GHCR and `imagePullPolicy: IfNotPresent` beside it.
-
-    A built-image ref is an `image` that names one of `tags` with its tag, on any host. The
-    policy's value is replaced, or, for a container that sets none, a line is inserted after
-    the `image` line. Every other byte is kept, as `restart.stamp` keeps them.
-
-    Raises:
-        RenderError: A container that sets no policy is a flow mapping, which a line insert
-            cannot extend.
-    """
-    lines = text.splitlines(keepends=True)
-    offsets = [0]
-    for line in lines:
-        offsets.append(offsets[-1] + len(line))
-    edits = []
-    for doc in yaml.compose_all(text, Loader=yaml.SafeLoader):
-        for container, keys in _containers(doc):
-            key, image = keys["image"]
-            m = BUILT_REF.fullmatch(str(image.value))
-            if not m or tags.get(m["name"]) != m["tag"]:
-                continue
-            new = f"{GHCR}/{m['name']}:{m['tag']}"
-            edits.append((image.start_mark.index, image.end_mark.index, new))
-            if "imagePullPolicy" in keys:
-                policy = keys["imagePullPolicy"][1]
-                edits.append(
-                    (policy.start_mark.index, policy.end_mark.index, GHCR_PULL_POLICY)
-                )
-            elif container.flow_style:
-                raise RenderError(f"{where}: {new} is in a flow mapping with no policy")
-            else:
-                at = offsets[min(image.end_mark.line + 1, len(lines))]
-                indent = " " * key.start_mark.column
-                edits.append((at, at, f"{indent}imagePullPolicy: {GHCR_PULL_POLICY}\n"))
-    for start, end, new in sorted(edits, reverse=True):
-        text = text[:start] + new + text[end:]
-    return text
-
-
-def ghcr_refs(
-    rendered: list[RenderedTag], images: Mapping[str, BuiltImage]
-) -> list[RenderedTag]:
-    """`rendered` with each tag's built-image refs pointed at GHCR (D5.4b).
-
-    DECIDED: a pass over the rendered text, not a role variable, so no role's defaults or
-    templates name GHCR. Only a ref to a `tags.json` image moves, so any other image of a
-    tag keeps its host, as registry's self-test probe does.
-
-    Args:
-        rendered: The tags to edit.
-        images: Every built image, as `tags.json` names them.
-    """
-    tags = {name: image.tag for name, image in images.items()}
-    pointed = []
-    for tag in rendered:
-        if not tags:
-            pointed.append(tag)
-            continue
-        dirs = {
-            name: {f: ghcr_text(t, tags, f"{name}/{f}") for f, t in files.items()}
-            for name, files in tag.directories().items()
-        }
-        pointed.append(tag.with_directories(dirs))
-    return pointed
 
 
 def pull_policy_offences(directories: Mapping[str, Mapping[str, str]]) -> list[str]:

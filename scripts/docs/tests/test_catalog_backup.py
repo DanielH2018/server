@@ -411,7 +411,7 @@ def test_claim_index_reads_the_real_tree_for_each_declaration_shape():
     expected = {
         "media-data": "media-local",  # k8s_claims entry, media-volume
         "wg-easy-config": "longhorn",  # k8s_claims entry, wg-easy
-        "registry-data": "longhorn-nobackup",  # k8s_claims entry, registry
+        "zot-data": "longhorn-nobackup",  # k8s_claims entry, zot
     }
     missing = {name: sc for name, sc in expected.items() if index.get(name) != sc}
     assert not missing, f"claim_index no longer resolves: {missing}"

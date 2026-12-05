@@ -185,25 +185,13 @@ vault_mcp_connector_url: "https://vault-mcp.{{ domain }}/mcp"
 # Global because the authelia role names it as the public session cookie's authelia_url, which
 # makes it the OIDC issuer, and the vault-mcp server requires it as every token's `iss`.
 authelia_public_url: "https://auth.{{ domain }}"
-# PUSH from builder pods via the Service name (`localhost` is the pod); PULL by containerd via a
-# loopback hostPort (a host process resolves no cluster names). Global for k3s-server.
-k8s_registry_port: 5000
-# Same string as the registries.yaml mirror KEY, so image refs are node-portable; endpoints differ.
-k8s_registry_pull_host: "localhost:{{ k8s_registry_port }}"
 # Where a Flux-owned tag pulls each built image: every built image's default names this host.
 # tests/services/apps/test_airflow_task_image.py holds it equal to
 # scripts/renderer/renderer_lib/images.py:GHCR.
 k8s_ghcr_pull_host: ghcr.io/danielh2018
-# Pinned: agents' registries.yaml names it, and containerd resolves no cluster DNS.
-# Plain HTTP between nodes is accepted (own hosts, own switch).
-k8s_registry_cluster_ip: 10.43.51.14
-# Pull-through mirror of ghcr.io on its own port: a proxy-mode registry refuses pushes.
-# 5002, not 5001: the image's baked config binds its debug server to :5001.
-k8s_registry_ghcr_mirror_port: 5002
-# 5003 and 5004 are the ghcr-mirror pod's loopback debug and resume ports.
-k8s_registry_dockerhub_mirror_port: 5005
-# zot, the pull-through cache of ghcr.io, lscr.io and docker.io (k8s/roles/zot). Pinned for the
-# reason k8s_registry_cluster_ip is; the registry node reaches the loopback hostPort instead.
+# zot, the pull-through cache of ghcr.io, lscr.io and docker.io (k8s/roles/zot). Pinned: the
+# agents' registries.yaml names it, and containerd resolves no cluster DNS. Plain HTTP between
+# nodes is accepted (own hosts, own switch); zot's own node reaches the loopback hostPort instead.
 k8s_zot_cluster_ip: 10.43.51.15
 k8s_zot_port: 5006
 # The node zot runs on, whose containerd reaches it on the loopback hostPort. Follows the
@@ -219,6 +207,3 @@ k8s_zot_upstreams:
   - {prefix: ghcr, host: ghcr.io, url: https://ghcr.io}
   - {prefix: lscr, host: lscr.io, url: https://lscr.io}
   - {prefix: dockerhub, host: docker.io, url: https://registry-1.docker.io}
-# Fully qualified: a builder pod may lack a search domain, and a wrong namespace reads as a DNS
-# failure.
-k8s_registry_push_host: "registry.{{ k8s_namespace }}.svc.cluster.local:{{ k8s_registry_port }}"

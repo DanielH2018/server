@@ -41,8 +41,8 @@ def test_a_disabled_built_in_manager_pins_nothing(tmp_path):
 def test_the_real_tree_names_the_image_pins_it_must_find():
     """A role default, an inventory var and a Pi compose line; a built image pins nothing."""
     pins = image_pins(REPO, tracked_files(REPO))
-    assert ("registry_k8s_image", "k8s/roles/registry/defaults/main.yml") in {
-        p[1:] for p in pins["registry"]
+    assert ("zot_k8s_image", "k8s/roles/zot/defaults/main.yml") in {
+        p[1:] for p in pins["ghcr.io/project-zot/zot"]
     }
     assert pins["crowdsecurity/crowdsec"][0][1:] == (
         "crowdsec_k8s_image",
