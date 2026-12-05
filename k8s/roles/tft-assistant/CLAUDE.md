@@ -45,7 +45,9 @@ See repo-root `CLAUDE.md` for shared conventions.
 - **A dead key shows as a page that goes stale, and nothing restarts.** A
   failed crawl prints `the crawl failed and the next cycle tries again` in the crawler's log
   and the crawler stays up. The web container keeps serving the last page, whose footer
-  states the age of its newest match, and no alert fires. A personal key does not expire on
+  states the age of its newest match. Loki's ruler fires `TftAssistantCrawlFailing`
+  (`k8s/roles/loki-homelab/files/rules/homelab-logs.yaml`) once two cycles in 3 hours print
+  that line. A failed static-data download fires nothing. A personal key does not expire on
   a schedule. A development key expires after 24 hours, so a Secret that holds one needs the
   rotation under *Editing* every day.
 - **A static-data outage keeps the last page too.** A failed download from Community Dragon
