@@ -103,6 +103,7 @@ def declare(existing: dict, spec: dict) -> dict:
         allowed=spec["allowed"],
         cutoff=spec["cutoff"],
         upgrade_allowed=spec["upgrade_allowed"],
+        fallback=spec.get("fallback"),
     )
 
 
@@ -125,7 +126,7 @@ def test_a_name_that_matches_nothing_is_not_adopted() -> None:
 
 def test_the_lossy_profile_allows_exactly_the_decided_qualities() -> None:
     body = declare(_profile("Standard", 3), STANDARD)
-    assert allowed_names(body) == set(STANDARD["allowed"])
+    assert allowed_names(body) == {*STANDARD["allowed"], "FLAC"}
     assert "AAC-256" in allowed_names(body)
     assert "MP3-256" not in allowed_names(body)
     assert not {n for n in allowed_names(body) if "Vorbis" in n}
@@ -142,14 +143,15 @@ def test_the_lossless_profile_allows_16_bit_flac_and_nothing_else() -> None:
 def test_a_group_is_split_so_one_member_can_be_allowed_alone() -> None:
     # MP3-320 and AAC-320 share Lidarr's group; allowing the first must not allow the second.
     body = declare(
-        _profile("X"), {**STANDARD, "allowed": ["MP3-320"], "cutoff": "MP3-320"}
+        _profile("X"),
+        {**STANDARD, "allowed": ["MP3-320"], "cutoff": "MP3-320", "fallback": []},
     )
     assert all(not i["items"] and i["quality"] for i in body["items"])
     assert allowed_names(body) == {"MP3-320"}
 
 
 def test_every_quality_survives_the_flattening_in_order() -> None:
-    body = declare(_profile("X"), STANDARD)
+    body = declare(_profile("X"), LOSSLESS)
     assert [i["quality"]["name"] for i in body["items"]] == [n for _, n in QUALITIES]
 
 
@@ -157,6 +159,19 @@ def test_fields_the_app_holds_survive_the_rewrite() -> None:
     body = declare(_profile("Standard", 3), STANDARD)
     assert body["formatItems"] == [{"format": 5, "name": "a format", "score": 7}]
     assert body["id"] == 3
+
+
+def test_a_fallback_quality_ranks_below_every_allowed_quality() -> None:
+    # fact: k8s/roles/lidarr/CLAUDE.md#The seed Job owns the quality and release profiles, and Lidarr has no Opus tier by the operator's ruling
+    body = declare(_profile("Standard", 3), STANDARD)
+    ranked = [i["quality"]["name"] for i in body["items"] if i["allowed"]]
+    assert ranked[0] == "FLAC"
+    assert set(ranked[1:]) == set(STANDARD["allowed"])
+
+
+def test_a_quality_both_allowed_and_a_fallback_fails_the_run() -> None:
+    with pytest.raises(seed.SeedError, match="both allowed and a fallback"):
+        declare(_profile("Standard", 3), {**STANDARD, "fallback": ["MP3-320"]})
 
 
 def test_a_quality_name_the_app_does_not_carry_fails_the_run() -> None:
@@ -174,6 +189,14 @@ def test_a_profile_already_declared_is_not_rewritten() -> None:
     assert not seed.needs_update(declared, declare(declared, STANDARD))
 
 
+def _index(body: dict, name: str) -> int:
+    return next(n for n, i in enumerate(body["items"]) if i["quality"]["name"] == name)
+
+
+def _item(body: dict, name: str) -> dict:
+    return body["items"][_index(body, name)]
+
+
 @pytest.mark.parametrize(
     "mutate",
     [
@@ -182,11 +205,16 @@ def test_a_profile_already_declared_is_not_rewritten() -> None:
         ),
         pytest.param(lambda b: b.update(cutoff=2), id="a moved cutoff"),
         pytest.param(
-            lambda b: b["items"][2].update(allowed=False),
+            lambda b: _item(b, "MP3-320").update(allowed=False),
             id="a declared quality unallowed",
         ),
         pytest.param(
-            lambda b: b["items"][3].update(allowed=True), id="an extra quality allowed"
+            lambda b: _item(b, "MP3-256").update(allowed=True),
+            id="an extra quality allowed",
+        ),
+        pytest.param(
+            lambda b: b["items"].append(b["items"].pop(_index(b, "FLAC"))),
+            id="the fallback ranked first",
         ),
     ],
 )
@@ -440,7 +468,7 @@ def test_a_second_run_changes_nothing(verify_docs, tmp_path, start) -> None:
     ]
     assert len(lidarr.writes) == 3
     by_name = {row["name"]: row for row in lidarr.tables["qualityprofile"]}
-    assert allowed_names(by_name["Standard"]) == set(STANDARD["allowed"])
+    assert allowed_names(by_name["Standard"]) == {*STANDARD["allowed"], "FLAC"}
     assert allowed_names(by_name["Lossless"]) == {"FLAC"}
     assert ("Any" in by_name) is (start == "shipped-profiles")
     ignoring = [

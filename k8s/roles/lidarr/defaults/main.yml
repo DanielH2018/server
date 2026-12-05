@@ -53,6 +53,11 @@ lidarr_k8s_uid: 1000
 # lossless profile allows 16-bit FLAC only, so `FLAC 24bit`, ALAC and the rest stay unallowed.
 # `Standard` sets upgradeAllowed true, because its cutoff does nothing without it, and
 # `Lossless` sets it false, because it allows one quality.
+#
+# DECIDED: `Standard` takes 16-bit FLAC as a fallback (operator, 2026-12-05). The seed ranks a
+# `fallback` quality below every allowed one, so Lidarr grabs FLAC only when no lossy release
+# qualifies, and upgrades away from it once one does. RuTracker carries Beatles for Sale in 31
+# lossless releases and one MP3 release, so a lossy-only profile left it unfetchable.
 lidarr_quality_profiles:
   - name: Standard
     upgrade_allowed: true
@@ -63,6 +68,8 @@ lidarr_quality_profiles:
       - AAC-256
       - AAC-320
       - AAC-VBR
+    fallback:
+      - FLAC
   - name: Lossless
     upgrade_allowed: false
     cutoff: FLAC
