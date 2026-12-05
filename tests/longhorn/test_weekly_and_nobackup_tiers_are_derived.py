@@ -20,7 +20,6 @@ from lib.service_tiers import resolved_tier_lists
 # Each volume of the hand-written weekly list, with its index mod 7 in that list.
 _REPLACED_WEEKLY = {
     "homelab/code-server-workspace": 0,
-    "homelab/jellyfin-config": 1,
     "homelab/valheim-config": 2,
     "homelab/karakeep-data": 3,
     "homelab/prowlarr-config": 4,
@@ -48,6 +47,7 @@ _REPLACED_WEEKLY = {
 _REPLACED_NOBACKUP = frozenset(
     {
         "homelab/scrutiny-influxdb-data",
+        "homelab/jellyfin-config",
         "homelab/crowdsec-db",
         "homelab/code-server-config",
         "homelab/slskd-config",
