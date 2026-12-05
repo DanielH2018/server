@@ -85,7 +85,8 @@ def _data(job: dict, step: dict) -> str:
 
 def _holds_a_token(job: dict, step: dict) -> bool:
     uses = str(step.get("uses", ""))
-    return uses.startswith(_TOKEN_BY_DEFAULT) or bool(_TOKEN.search(_data(job, step)))
+    expressions = " ".join(_expressions(_data(job, step)))
+    return uses.startswith(_TOKEN_BY_DEFAULT) or bool(_TOKEN.search(expressions))
 
 
 def _expressions(text: str) -> list[str]:

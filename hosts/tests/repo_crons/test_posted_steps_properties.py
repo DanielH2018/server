@@ -11,6 +11,8 @@ from test_ci_token_code_needs_approval import posted_steps
 _TOKENS: dict[str, tuple[str, dict[str, str]]] = {
     "github-token": ("env", {"GH_TOKEN": "${{ github.token }}"}),
     "secrets-token": ("env", {"GH_TOKEN": "${{ secrets.GITHUB_TOKEN }}"}),
+    "secrets-bracket-token": ("env", {"GH_TOKEN": "${{ secrets['GITHUB_TOKEN'] }}"}),
+    "github-bracket-token": ("env", {"GH_TOKEN": '${{ github["token"] }}'}),
     "job-env-token": ("job", {"GH_TOKEN": "${{ github.token }}"}),
     "with-token": ("with", {"github-token": "${{ github.token }}"}),
     "github-script": ("step", {"uses": "actions/github-script@v8"}),
