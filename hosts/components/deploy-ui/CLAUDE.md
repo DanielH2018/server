@@ -55,8 +55,8 @@ Tests: `uv run pytest hosts/components/deploy-ui/tests hosts/lib/tests/host_base
 
 ## The page cancels, runs game actions and dismisses a row; the hold is cleared with `gh`, never from the page
 
-The page's writes are `cancel`, the game actions, and `dismiss` and `restore` on a row of
-*Needs attention* (*Needs attention*). Every write passes the same guard,
+The page's writes are `cancel`, the game actions, and `dismiss` and `restore` on a row
+(*Needs attention*). Every write passes the same guard,
 `hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_writes.py:write_allowed`: a POST
 with the `X-Deploy-UI: 1` header and a JSON body. A write the daemon cannot carry out answers
 503. A cancel, a dismiss and a restore each write one logfmt line to the
@@ -584,8 +584,12 @@ row leaves *Needs attention* with `needs_action` false, and stays in *Changes*, 
 `finished`, with the time it was dismissed and a `restore` that flags it again
 (`hosts/components/deploy-ui/tests/test_deploy_ui_dismissals.py::test_a_dismissed_row_needs_nothing_and_stays_until_restored_is_clean`,
 `hosts/components/deploy-ui/tests/test_deploy_ui_dismissals.py::test_a_by_hand_row_carries_dismiss_and_a_dismissed_one_restore_is_clean`).
-The daemon refuses a dismiss for any other landing with 409
-(`hosts/components/deploy-ui/tests/test_deploy_ui_dismissals.py::test_only_a_landing_waiting_on_an_apply_by_hand_is_dismissed_is_flagged`).
+The daemon takes a dismiss only for a key that a row of its last `/api/changes` read
+carried as `dismiss`, so the rows alone decide which landings are dismissable. It refuses
+any other key with 409, such as the key of a by-hand landing whose PR was closed without
+merging
+(`hosts/components/deploy-ui/tests/test_deploy_ui_dismissals.py::test_only_a_landing_waiting_on_an_apply_by_hand_is_dismissed_is_flagged`,
+`hosts/components/deploy-ui/tests/test_deploy_ui_dismissals.py::test_a_dismiss_for_a_row_that_carries_none_is_refused_is_flagged`).
 
 - **The daemon keeps each dismissal, not the browser,** so every viewer sees it. It lives
   in `dismissed.json` under `DEPLOY_UI_LOGS`, which a restart keeps
@@ -601,13 +605,20 @@ The daemon refuses a dismiss for any other landing with 409
   once its landing leaves a status read that read every record. A failed or partial read
   drops none
   (`hosts/components/deploy-ui/tests/test_deploy_ui_dismissals.py::test_a_later_landing_of_the_same_pr_shows_its_flag_again_is_flagged`,
-  `hosts/components/deploy-ui/tests/test_deploy_ui_dismissals.py::test_a_failed_status_read_drops_no_dismissal_is_flagged`).
+  `hosts/components/deploy-ui/tests/test_deploy_ui_dismissals.py::test_a_failed_status_read_drops_no_dismissal_is_flagged`,
+  `hosts/components/deploy-ui/tests/test_deploy_ui_dismissals.py::test_a_partial_status_read_drops_no_dismissal_is_flagged`).
+  A drop the daemon cannot write is named in `dismissals_unavailable`, and the rows still
+  read the dismissals the file holds
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_dismissals.py::test_a_prune_the_daemon_cannot_write_is_named_is_flagged`).
 - **A file the daemon cannot read blanks nothing:** every row keeps its flag, and
   `/api/changes` names the failure in `dismissals_unavailable`
   (`hosts/components/deploy-ui/tests/test_deploy_ui_dismissals.py::test_an_unreadable_store_keeps_every_flag_is_flagged`).
 - **A dismissal changes what the page shows and nothing else.** No landing code reads the
-  file, and it edits no state record, verdict or verdict log. A press makes no GitHub call:
-  the daemon checks the key against the cached `land.sh --status` read.
+  file, and it edits no state record, verdict or verdict log. A press makes no GitHub call
+  when the key is in the rows the daemon last built, and answers 503 while the cached
+  `land.sh --status` read fails. A key those rows lack, as after a restart before any poll,
+  rebuilds the rows once with the reads a poll makes, then is taken or refused
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_dismissals.py::test_a_dismiss_before_any_changes_read_is_taken_is_clean`).
 
 With no such row the block reads `nothing needs you`. While the Changes read fails it says
 that what needs attention is unknown. An ended row carries its verdict's `tone` from
