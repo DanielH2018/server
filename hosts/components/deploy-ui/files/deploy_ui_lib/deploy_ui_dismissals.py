@@ -30,7 +30,7 @@ class Dismissals:
         self.path = path
         self._lock = threading.Lock()
 
-    def read(self, lasting: set[str] | None = None) -> tuple[dict[str, float], str]:
+    def read(self, lasting: set[str] | None) -> tuple[dict[str, float], str]:
         """Each dismissed landing's key and when, and why the file failed, or "".
 
         A file that cannot be read reads as no dismissal, so every row keeps its flag.
@@ -38,7 +38,7 @@ class Dismissals:
         Args:
             lasting: the landings whose record lasts; each dismissal of another landing is
                 dropped. Pass it only from a complete read of the records, because a failed
-                one would drop every dismissal. A prune that cannot be written still answers
+                one would drop every dismissal, and None otherwise. A prune that cannot be written still answers
                 the dismissals it kept, and names the failure.
         """
         with self._lock:

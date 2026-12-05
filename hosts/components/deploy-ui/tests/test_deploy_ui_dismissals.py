@@ -136,12 +136,11 @@ def test_a_partial_status_read_drops_no_dismissal_is_flagged(tmp_path, by_hand):
 def test_a_prune_the_daemon_cannot_write_is_named_is_flagged(tmp_path, by_hand):
     # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
     app = _app(by_hand)
-    key = _row(app)["dismiss"]
-    _press(app, "/api/dismiss", key)
-    expired = {key: NOW, "70.daniel-box.1.0": NOW}
+    expired = {_row(app)["dismiss"]: NOW, "70.daniel-box.1.0": NOW}
+    (tmp_path / "logs").mkdir(exist_ok=True)
     (tmp_path / "logs" / FILE_NAME).write_text(json.dumps(expired))
     (tmp_path / "logs" / f".{FILE_NAME}.tmp").mkdir()
-    body = _app(by_hand).change_view.changes()
+    body = app.change_view.changes()
     assert FILE_NAME in body["dismissals_unavailable"]
     assert not {r["pr"]: r for r in body["changes"]}["77"]["needs_action"]
 
