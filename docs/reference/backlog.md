@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/backlog.py
-generated_at: 2026-12-05 06:17 UTC
-generated_sha: eb043f426
+generated_at: 2026-12-05 15:44 UTC
+generated_sha: 413968a03
 ---
 
 !!! warning "Generated file — do not edit"
@@ -33,7 +33,6 @@ Findings Claude confirmed and did not fix in the session that found them, filed 
 | [#11273](https://github.com/DanielH2018/server/issues/11273) | medium | gap | - | keep_firing_for: 30m leaves HostMemoryAvailableLow over its 5-episode budget on the issue's own data | 2026-12-04 | 0 | - | - |
 | [#11378](https://github.com/DanielH2018/server/issues/11378) | medium | improvement | container | zot slice 3: cut both nodes' pull path over to zot | 2026-12-04 | 0 | - | - |
 | [#11411](https://github.com/DanielH2018/server/issues/11411) | medium | gap | - | Decide what bounds the Claude fleet's memory on daniel-box, now that k3s exits with its swap cap in force | 2026-12-04 | 0 | - | ✓ |
-| [#11422](https://github.com/DanielH2018/server/issues/11422) | medium | gap | cicd | Slice 4 must move the drills' registry-role pins before deleting the role | 2026-12-04 | 0 | - | ✓ |
 | [#11432](https://github.com/DanielH2018/server/issues/11432) | medium | gap | - | Verify-by is unmet for the canonical case: a wrong-typed comparison on an `object` field still passes | 2026-12-04 | 0 | - | - |
 | [#11461](https://github.com/DanielH2018/server/issues/11461) | medium | gap | security | Token-code census checks only TOKEN_JOBS: promote write jobs act on unlisted code's output | 2026-12-04 | 0 | - | ✓ |
 | [#11462](https://github.com/DanielH2018/server/issues/11462) | medium | gap | security | Token-code census ignores if: reads that decide a constant-payload tested-tree post | 2026-12-04 | 0 | - | ✓ |
@@ -71,7 +70,6 @@ Findings Claude confirmed and did not fix in the session that found them, filed 
 | [#11188](https://github.com/DanielH2018/server/issues/11188) | low | improvement | cicd | Move secrets out of payload templates so rule 5 can be deleted | 2026-12-03 | 0 | - | ✓ |
 | [#11267](https://github.com/DanielH2018/server/issues/11267) | low | gap | backup-observability | daniel-box breaches the 8 GiB MemAvailable floor on most days of a week | 2026-12-04 | 0 | - | ✓ |
 | [#11358](https://github.com/DanielH2018/server/issues/11358) | low | feature | - | Let Claude replace sections and move vault notes through the connector (vault connector slice 4, step 2) | 2026-12-04 | 0 | - | - |
-| [#11379](https://github.com/DanielH2018/server/issues/11379) | low | improvement | container | zot slice 4: delete the registry:3 mirrors and registry-gc | 2026-12-04 | 0 | - | - |
 | [#11398](https://github.com/DanielH2018/server/issues/11398) | low | gap | backup-observability | GhcrMirrorPullFailed probes only a tag GET, so a mirror that 404s digest pulls goes unreported | 2026-12-04 | 0 | - | ✓ |
 | [#11426](https://github.com/DanielH2018/server/issues/11426) | low | gap | cicd | No pre-merge check type-checks an admission policy's object expressions against the API schema | 2026-12-04 | 0 | - | ✓ |
 | [#11454](https://github.com/DanielH2018/server/issues/11454) | low | gap | cicd | Run the one-time checks cut from claude-code and renovate-agent instruction files | 2026-12-04 | 0 | - | - |
@@ -80,6 +78,7 @@ Findings Claude confirmed and did not fix in the session that found them, filed 
 | [#11474](https://github.com/DanielH2018/server/issues/11474) | low | improvement | cicd | Landing replay: a serial PR that drains in two asks has both drains taken from its last ask's hold | 2026-12-04 | 0 | - | ✓ |
 | [#11486](https://github.com/DanielH2018/server/issues/11486) | low | gap | cicd | Token-code census does not walk a local composite action a token step uses | 2026-12-05 | 0 | - | ✓ |
 | [#11494](https://github.com/DanielH2018/server/issues/11494) | low | gap | container | Switch Maintainerr's collections from Do nothing to delete once one holds a title | 2026-12-05 | 0 | - | ✓ |
+| [#11496](https://github.com/DanielH2018/server/issues/11496) | low | improvement | backup-observability | zot's tagger pages ZotTaggerFailed when a boot-time run starts before zot is Ready | 2026-12-05 | 0 | - | ✓ |
 
 ## Deferred, by date
 
@@ -132,7 +131,6 @@ Open findings with an open "blocked by" issue. `findings.py next` withholds each
 | [#11186](https://github.com/DanielH2018/server/issues/11186) | #11179 | Render the application roles through Python builders |
 | [#11187](https://github.com/DanielH2018/server/issues/11187) | #11182, #11183, #11184, #11185, #11186 | Retire the Jinja manifest path once every role renders through a builder |
 | [#11188](https://github.com/DanielH2018/server/issues/11188) | #11187 | Move secrets out of payload templates so rule 5 can be deleted |
-| [#11379](https://github.com/DanielH2018/server/issues/11379) | #11378 | zot slice 4: delete the registry:3 mirrors and registry-gc |
 
 ## Settled findings — do not re-flag
 

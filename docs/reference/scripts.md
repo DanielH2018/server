@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/scripts.py
-generated_at: 2026-12-05 06:17 UTC
-generated_sha: eb043f426
+generated_at: 2026-12-05 15:44 UTC
+generated_sha: 413968a03
 ---
 
 !!! warning "Generated file — do not edit"
@@ -461,7 +461,7 @@ The sections below split them by **how each one is run**, which is derived from 
 | `scripts/lib/role_paths.py` | lib | Which role directory a changed path sits in, and which deploy tag it maps to. | imported by land_tags.py, launch_gates.py, live_limit.py, precomputed.py | `test_role_paths.py` | — |
 | `scripts/secrets_mgmt/rotation_tools.py` | secrets_mgmt | Every process boundary `secret_rotation.py` crosses, as one injectable object. | imported by _rotation_fakes.py, consumers.py, gen_doc_fragments.py, git_dates.py, host_secrets.py, pinned_rotation.py, secret_registry.py, secret_rotation.py, secrets.py, stale_copies.py | `test_rotation_tools.py` | — |
 | `scripts/renderer/renderer_lib/roundtrip.py` | renderer | The round trip: build each placeholder directory and its stub twin with `flux build`, then compare. | imported by flux_probe.py, shadow_diff.py | `test_renderer_roundtrip.py` | — |
-| `scripts/docs/catalog_lib/route_facts.py` | docs | Shared route facts for the reference generators. | imported by catalog_facts.py, catalog_render.py, networking.py | `test_route_facts.py` | — |
+| `scripts/docs/catalog_lib/route_facts.py` | docs | Shared route facts for the reference generators. | imported by catalog_facts.py, catalog_render.py, gen_role_glance.py, networking.py | `test_route_facts.py` | — |
 | `scripts/docs/doc_values_lib/rows_hosts.py` | docs | The value rows whose docs are a host component's `CLAUDE.md`, a rule or a skill. | imported by doc_values.py | — | — |
 | `scripts/docs/doc_values_lib/rows_roles.py` | docs | The value rows whose docs are a k8s role's `CLAUDE.md`. | imported by doc_values.py | — | — |
 | `scripts/validate/validate_lib/rule_test_parts.py` | validate | Split a promtool rule-test file into parts that `promtool test rules` can run at once. | imported by alert_conventions.py, alert_rules.py | `test_rule_test_parts.py` | — |
