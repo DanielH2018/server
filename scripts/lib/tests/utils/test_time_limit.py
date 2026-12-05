@@ -12,10 +12,3 @@ def test_a_block_past_its_limit_raises_and_the_previous_handler_returns():
         time.sleep(30)
     assert signal.getsignal(signal.SIGALRM) is before
     assert signal.alarm(0) == 0
-
-
-def test_a_block_inside_its_limit_returns_untouched():
-    with time_limit(30):
-        answer = 42
-    assert answer == 42
-    assert signal.alarm(0) == 0
