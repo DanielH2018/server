@@ -67,7 +67,7 @@ def _review(
             issues_section(pipe.brief), pipe.range_base, before, after, line, checks
         ),
     )
-    left, error = findings_of(delta)
+    left, error = findings_of(delta, record)
     if left is None:
         record.review_error = f"CI fix review: {error}"
         why = f"the review of the CI fix did not complete ({error}), so the PR was not landed again"

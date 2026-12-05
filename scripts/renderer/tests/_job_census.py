@@ -76,6 +76,7 @@ HELPER = REPO / "scripts/renderer/job_files/flux_job_connect.py"
 # Modules a script may import, each carried beside it (`IMPORTS`) as a byte-identical copy.
 CHANGED_SET = REPO / "scripts/deploy_tools/changed_set.py"
 CONDITIONS = REPO / "scripts/lib/k8s_conditions.py"
+TAG_KINDS = REPO / "scripts/lib/tag_kinds.py"
 SOAK_READS = REPO / "scripts/renderer/job_files/soak_reads.py"
 SOAK_PODS = REPO / "scripts/renderer/job_files/soak_pods.py"
 PARSE = REPO / "scripts/renderer/job_files/flux_job_parse.py"
@@ -86,6 +87,7 @@ SIBLINGS = {
         HELPER,
         CHANGED_SET,
         CONDITIONS,
+        TAG_KINDS,
         SOAK_READS,
         SOAK_PODS,
         PARSE,
@@ -107,15 +109,8 @@ SIBLINGS = {
 # outside the row for the same reason: the row does not resolve an allowed module's re-export
 # chains. The literal names a connection needs on any such route are refused instead:
 # `socket` as an attribute, `import_module` and the frame names.
-ALLOWED_IMPORTS = frozenset(
+ALLOWED_IMPORTS = frozenset(path.stem for path in SIBLINGS.values()) | frozenset(
     {
-        "flux_job_connect",
-        "flux_job_parse",
-        "flux_job_verify",
-        "changed_set",
-        "k8s_conditions",
-        "soak_reads",
-        "soak_pods",
         "argparse",
         "base64",
         "collections",

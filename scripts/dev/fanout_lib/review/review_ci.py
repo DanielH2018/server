@@ -75,7 +75,7 @@ from dev.fanout_lib.review.review_land import (
     login,
     out_of_time,
 )
-from dev.fanout_lib import own_surface
+from dev.fanout_lib import operator_hold, own_surface
 from dev.fanout_lib.review.review_prompts import ci_fix_prompt
 from dev.fanout_lib.review.review_record import Phase, Record
 from dev.fanout_lib.brief import drafts_pr, lands
@@ -432,7 +432,7 @@ def server_lands(pipe: BatchRun, head: str) -> bool:
         record.land_hold = f"the head moved from {head[:8]}"
     else:
         record.land_hold = own_surface.pr_problems(
-            pr, pipe.batch, own_surface.live_testpaths_only
+            pr, pipe.batch, own_surface.live_testpaths_only, record.operator_ask
         )
         record.person_lands = bool(record.land_hold)
     return not record.land_hold
@@ -478,8 +478,12 @@ def land_draft(pipe: BatchRun) -> tuple[Landing, dict | None]:
     A landing that ends `pr-ci-red` resumes the implementer as `ci_gate` does, and the PR is
     landed once more if `LAND_MARGIN_S` of run time is left.
 
-    Returns the landing that ended last, and a `needs input:` report when the PR's CI is red
-    with no resume left or the resume left too little time to land; else None.
+    Every landing first asks `operator_held`, so a PR waiting on an operator ruling is not
+    landed, and the landing it returns then ran nothing.
+
+    Returns the landing that ended last, and a `needs input:` report when the PR waits on
+    an operator ruling, its CI is red with no resume left, or the resume left too little
+    time to land; else None.
     """
     record, repo = pipe.record, pipe.target.repo
     pr = record.pr.rstrip("/").rsplit("/", 1)[-1]
@@ -489,6 +493,9 @@ def land_draft(pipe: BatchRun) -> tuple[Landing, dict | None]:
             pipe.run, pipe.worktree, record.pr, pipe.time_left, pipe.target.base
         )
 
+    held = operator_held(pipe)
+    if held:
+        return Landing(0), held
     landing = landed()
     # `conflict_resume` lands a second time, with the one resume for a red run spent.
     if landing.verdict != PR_CI_RED or record.ci_resumed or not pipe.session:
@@ -500,6 +507,9 @@ def land_draft(pipe: BatchRun) -> tuple[Landing, dict | None]:
     if awaits_ci(pipe.host, pipe.target) and not server_lands(pipe, fixed):
         why = f"the CI fix left the PR for a person: {record.land_hold}"
         return landing, _needs_input(record, why)
+    held = operator_held(pipe)
+    if held:
+        return landing, held
     landing = landed()
     again = _again(record)
     if landing.verdict == PR_CI_RED:
@@ -559,6 +569,29 @@ def ci_gate(pipe: BatchRun, last: Phase) -> tuple[Phase, dict | None]:
             f"and re-run `cc-wait gh-ci --pr <n> --repo {pipe.target.repo}`"
         )
     return last, _needs_input(record, why)
+
+
+OPERATOR_ASK = "operator ruling asked, so the pipeline did not land the PR"
+
+
+def operator_held(pipe: BatchRun) -> dict | None:
+    """A `needs input:` report when `operator_hold.hold` holds the PR, else None.
+
+    It reads the PR body at the moment of the landing, so a body edited after the review
+    counts, and sets `record.land_hold` to the reason. A failed read holds the PR.
+    """
+    record = pipe.record
+    view = pipe.run(
+        ["gh", "pr", "view", record.pr, "-R", pipe.target.repo,
+         "--json", "body", "-q", ".body"],
+        None,
+    )  # fmt: skip
+    body = view.stdout.removesuffix("\n") if view.returncode == 0 else None
+    why = operator_hold.hold(body, record.operator_ask)
+    if not why:
+        return None
+    record.land_hold = why
+    return _needs_input(record, f"{OPERATOR_ASK}: {why}")
 
 
 def _needs_input(record: Record, why: str) -> dict:
