@@ -61,8 +61,13 @@ into `media/music`.
   (`k8s/roles/slskd/files/track_fetch.py`). A missing album that Soularr and Lidarr have not
   found within `STUCK_DAYS` of its first being seen is stuck, typically a compilation or box
   set no one shares whole. The sidecar searches slskd for its missing tracks one per search,
-  downloads a file whose name carries the title and whose length matches the track's, and
-  imports it onto that one track. The album stays wanted until it is complete. Soularr
+  downloads a file whose length matches the track's and whose name carries the whole title,
+  and imports it onto that one track. A title must fill a whole piece of the file name between
+  separators, so "Honey" never matches "Milk n' Honey". A bracketed note that names a version,
+  such as "(live)", "(remix)" or "(a cappella)", must match on both sides, and a file in a live
+  or covers album's folder never stands in for a studio track
+  (`k8s/roles/slskd/files/track_fetch.py:title_key`). Lidarr's tracks carry no per-track
+  artist, so a compilation's track is matched on title and length alone. The album stays wanted until it is complete. Soularr
   clears slskd's completed transfers every run, so the sidecar watches for the file on disk,
   not for the transfer. Its state file is `track-fetch.json` at the root of `slskd-config`.
 - **`k8s_autodeploy: false`**, as qbittorrent's: a bump that breaks the tunnel gate fails the
