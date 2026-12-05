@@ -193,7 +193,8 @@ def _next(queue: QueueState) -> list[Grant]:
     others = (
         p
         for p in queue.places or ()
-        if p.pr not in queue.ahead and p.conflicts_on != queue.tip
+        if p.pr not in queue.ahead
+        and not (p.conflicts_on and p.conflicts_on == queue.tip)
     )
     older = min((p for p in others if _order(p) < _order(me)), key=_order, default=None)
     if older:

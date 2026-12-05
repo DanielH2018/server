@@ -255,6 +255,21 @@ def test_a_green_head_is_granted_no_run_before_its_turn():
     assert _held_from(THREE, PIPELINED) == _held_from(THREE, TICKETS)
 
 
+def test_an_older_draft_that_lands_alone_withholds_the_next_grant_from_a_younger_one():
+    # 10002 lands alone, so it holds no `next` grant, and its older ticket withholds the
+    # grant from 10003 until 10002 takes the turn at its poll at 320.
+    lines = [
+        *_draft("10001", 0, 0, 300),
+        *_draft("10002", 20, 320, 620, kind=Kind.UNREAD),
+        *_draft("10003", 40, 640, 940, kind=Kind.K8S),
+    ]
+    assert [pr for pr, _, _ in _held_from(lines, PIPELINED)] == [
+        "10001",
+        "10002",
+        "10003",
+    ]
+
+
 def _check(lines: list[str]) -> figures.Check:
     landings = records.landings(lines, -10, 10_000)
     return figures.check(landings, simulator.replay(landings, TICKETS))
