@@ -28,12 +28,14 @@ _READS = [
     "toJSON(needs)",
 ]
 _PLACES = ["env", "job", "with", "run", "working-directory"]
+# Text beside each expression, as a script holds it; a quote of either kind must not hide one.
+_BESIDE = ["", 'echo "x" ', "echo 'x' ", """echo "it's" """]
 
 
-def _workflow(token: str | None, read: str, place: str) -> dict:
+def _workflow(token: str | None, read: str, place: str, beside: str) -> dict:
     job_env: dict = {}
     step: dict = {"uses": "o/a@v1"}
-    expression = f"${{{{ {read} }}}}"
+    expression = f"{beside}${{{{ {read} }}}}"
     if place == "env":
         step["env"] = {"X": expression}
     elif place == "job":
@@ -41,9 +43,11 @@ def _workflow(token: str | None, read: str, place: str) -> dict:
     elif place == "with":
         step["with"] = {"x": expression}
     else:
-        step[place] = f"echo {expression}" if place == "run" else expression
+        step[place] = expression
     if token is not None:
         where, value = _TOKENS[token]
+        if where != "step":
+            value = {key: f"{beside}{text}" for key, text in value.items()}
         if where == "job":
             job_env.update(value)
         elif where == "step":
@@ -62,12 +66,16 @@ def _workflow(token: str | None, read: str, place: str) -> dict:
 
 
 @given(
-    st.sampled_from(sorted(_TOKENS)), st.sampled_from(_READS), st.sampled_from(_PLACES)
+    st.sampled_from(sorted(_TOKENS)),
+    st.sampled_from(_READS),
+    st.sampled_from(_PLACES),
+    st.sampled_from(_BESIDE),
 )
-def test_a_token_step_reports_the_step_behind_every_read(token, read, place):
-    assert posted_steps(_workflow(token, read, place), "token") == {("producer", "s")}
+def test_a_token_step_reports_the_step_behind_every_read(token, read, place, beside):
+    workflow = _workflow(token, read, place, beside)
+    assert posted_steps(workflow, "token") == {("producer", "s")}
 
 
-@given(st.sampled_from(_READS), st.sampled_from(_PLACES))
-def test_a_step_without_a_token_reports_nothing(read, place):
-    assert posted_steps(_workflow(None, read, place), "token") == set()
+@given(st.sampled_from(_READS), st.sampled_from(_PLACES), st.sampled_from(_BESIDE))
+def test_a_step_without_a_token_reports_nothing(read, place, beside):
+    assert posted_steps(_workflow(None, read, place, beside), "token") == set()

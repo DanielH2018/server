@@ -77,10 +77,17 @@ def _data(job: dict, step: dict) -> str:
     A step's `if:` decides whether it runs, not what it runs with, and its `name` and `id`
     only label it.
     """
-    kept = {
-        key: value for key, value in step.items() if key not in {"if", "name", "id"}
-    }
-    return f"{job.get('env', {})} {kept}"
+    kept = [value for key, value in step.items() if key not in {"if", "name", "id"}]
+    return "\n".join(_strings([job.get("env", {}), *kept]))
+
+
+def _strings(value: object) -> list[str]:
+    """Each scalar inside `value`, as written, so no repr escapes a quote inside it."""
+    if isinstance(value, dict):
+        return [text for item in value.values() for text in _strings(item)]
+    if isinstance(value, list):
+        return [text for item in value for text in _strings(item)]
+    return [str(value)]
 
 
 def _holds_a_token(job: dict, step: dict) -> bool:
