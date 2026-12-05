@@ -37,6 +37,7 @@ def _filled() -> Ledger:
         serial_wait=90,
         yield_wait=60,
         batched=380,
+        drain_wait=120,
     )
 
 
@@ -59,6 +60,7 @@ def _filled() -> Ledger:
         ("serial_wait", "90"),
         ("yield_wait", "60"),
         ("batched", "380"),
+        ("drain_wait", "120"),
     ],
 )
 def test_every_field_of_a_filled_ledger(field, value):
@@ -87,10 +89,10 @@ def test_an_unreached_stamp_leaves_its_field_empty(field, value):
     assert _fields(line)[field] == value
 
 
-def test_batched_is_the_last_field_after_waits_that_read_0_for_a_landing_that_never_waited():
+def test_drain_wait_is_the_last_field_and_the_waits_read_0_for_a_landing_that_never_waited():
     """Readers take fields by name, so the field added last goes at the end."""
     line = annotation_line(Ledger(pr="7", t_start=0.0), 75, 5.0)
-    assert line.endswith(" serial_wait=0 yield_wait=0 batched=")
+    assert line.endswith(" serial_wait=0 yield_wait=0 batched= drain_wait=0")
 
 
 def test_a_partial_landing_stamps_the_phases_it_reached_and_no_later_one():

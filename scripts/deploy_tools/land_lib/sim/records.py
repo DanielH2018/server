@@ -27,8 +27,11 @@ starts within `HANDOFF_S` of the hand-off: from Armed, holding the turn it was h
 the continuation's first state stands for the state its parent handed off from.
 
 Each landing also carries the `turn_wait` its Landings ledger line (`ledger.py`) recorded,
-which a replay is held to. Only the last process of a chain of hand-offs writes that line,
-and it counts the waits of every process before it. The ledger line names no state, so it is
+which a replay is held to. The ask that merged the PR carries the line's `drain_wait`, the
+part of its hold the landing waited live for the verdicts of the landings past their merge, so
+the replay can serve that wait itself. A line with no `drain_wait` reads as 0. Only the last
+process of a chain of hand-offs writes that line, and it counts the waits of every process
+before it. The ledger line names no state, so it is
 matched to the landing of its host and PR whose Verdict transition it follows within
 `LEDGER_S`.
 
@@ -106,6 +109,9 @@ class Ask:
         testing: The seconds that run took, in Testing; 0 when it ran none.
         merging_members: The seconds it kept the turn in Merged after its own merge, while
             it merged the members of its batch.
+        drain_wait: The seconds of `held` it waited for the verdicts of the landings past
+            their merge before its own merge, as its ledger line recorded them, at most
+            `held`; 0 for an ask that did not merge the PR itself.
     """
 
     asked: float
@@ -118,6 +124,7 @@ class Ask:
     testing: float = 0.0
     yielded: bool = False
     merging_members: float = 0.0
+    drain_wait: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -153,6 +160,7 @@ class Ledgered:
         at: When the line was logged, in epoch seconds.
         turn_wait, wait_merge, batched: The ledger's fields of those names, None when empty.
             `wait_merge` is empty for a landing that merged nothing.
+        drain_wait: The ledger's field of that name, 0 for a line without it.
     """
 
     host: str
@@ -161,6 +169,7 @@ class Ledgered:
     turn_wait: int | None
     wait_merge: int | None = None
     batched: int | None = None
+    drain_wait: int = 0
 
 
 def _kind(value: str) -> Kind | None:
@@ -219,14 +228,15 @@ def read(lines: list[str]) -> tuple[list[Transition], list[Ledgered]]:
                     _seconds(fields, "turn_wait"),
                     _seconds(fields, "wait_merge"),
                     _seconds(fields, "batched"),
+                    _seconds(fields, "drain_wait") or 0,
                 )
             )
     moves.sort(key=lambda t: t.at)
     return moves, ledgered
 
 
-def _ledger_wait(steps: list[Transition], ledgered: list[Ledgered]) -> int | None:
-    """The `turn_wait` of the ledger line logged within `LEDGER_S` of the landing's verdict."""
+def _ledger_line(steps: list[Transition], ledgered: list[Ledgered]) -> Ledgered | None:
+    """The ledger line logged within `LEDGER_S` of the landing's verdict, or None."""
     last = steps[-1]
     if last.after != State.VERDICT:
         return None
@@ -235,8 +245,22 @@ def _ledger_wait(steps: list[Transition], ledgered: list[Ledgered]) -> int | Non
             last.host,
             last.pr,
         ) and 0 <= line.at - last.at <= LEDGER_S:
-            return line.turn_wait
+            return line
     return None
+
+
+def _with_drain_wait(asks: tuple[Ask, ...], drain_wait: int) -> tuple[Ask, ...]:
+    """`asks` with `drain_wait` on the last ask that held the turn and merged the PR.
+
+    The ledger sums the drain over every ask, and counts it in whole polls, so it can exceed
+    that ask's hold. The ask takes at most its own hold of it.
+    """
+    for at in reversed(range(len(asks))):
+        held = asks[at].held
+        if asks[at].merged and held is not None:
+            drained = replace(asks[at], drain_wait=min(float(drain_wait), held))
+            return (*asks[:at], drained, *asks[at + 1 :])
+    return asks
 
 
 @dataclass
@@ -382,7 +406,9 @@ def landings(lines: list[str], since: float, until: float) -> list[Landing]:
         )
         asks = _asks(steps)
         if asks or own:
-            wait = _ledger_wait(steps, ledgered)
+            line = _ledger_line(steps, ledgered)
+            if line is not None and line.drain_wait:
+                asks = _with_drain_wait(asks, line.drain_wait)
             kinds = [step.kind for step in steps if step.kind]
             kind = kinds[-1] if kinds else Kind.OTHER
             found.append(
@@ -391,7 +417,7 @@ def landings(lines: list[str], since: float, until: float) -> list[Landing]:
                     steps[0].pr,
                     asks,
                     own,
-                    wait,
+                    line.turn_wait if line else None,
                     kind,
                     _past_merge(steps),
                     context=steps[0].at < since,

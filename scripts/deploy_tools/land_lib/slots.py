@@ -469,8 +469,9 @@ def _wait_out(ln: Landing, kind: Kind, lock: Locker, bar: Bar) -> Bar | None:
     holder of the turn reads the head of a landing in either wait, so both read its own PR's
     mergeability
     (`_conflict_reads`). Each poll of a wait for the serial landing adds its seconds to
-    `ln.ledger.serial_wait` as it passes, and each poll of a yield adds them to
-    `ln.ledger.yield_wait`, so a landing that ends during either wait records it.
+    `ln.ledger.serial_wait` as it passes, each poll of a yield adds them to
+    `ln.ledger.yield_wait`, and each poll of a wait for the verdicts adds them to
+    `ln.ledger.drain_wait`, so a landing that ends during any of them records it.
 
     Returns:
         The bar the wait ended on: None once nothing bars the PR, a bar of another kind as
@@ -485,6 +486,7 @@ def _wait_out(ln: Landing, kind: Kind, lock: Locker, bar: Bar) -> Bar | None:
     if bar.clears is Clears.VERDICTS:
         budget = min(queue_machine.DRAIN_S, budget)
     serial = bar.clears is Clears.SERIAL_ENDS
+    draining = bar.clears is Clears.VERDICTS
     yielding = bar.clears is Clears.LINE_EMPTIES
     conflicts = _conflict_reads(ln) if bar.clears in OUT_OF_TURN else None
     waiting = OnChange(say)
@@ -497,6 +499,8 @@ def _wait_out(ln: Landing, kind: Kind, lock: Locker, bar: Bar) -> Bar | None:
         waited += o.merge_poll
         if serial:
             ln.ledger.serial_wait += o.merge_poll
+        if draining:
+            ln.ledger.drain_wait += o.merge_poll
         if yielding:
             ln.ledger.yield_wait += o.merge_poll
             now = _still_yields(ln, lock, bar)

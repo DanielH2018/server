@@ -1329,7 +1329,7 @@ deployed it a minute later (issue #1544).
 
 Every run sends one logfmt line to syslog on exit, under the `landing-annotation` tag: the PR, the
 merge SHA, the verdict, and seconds spent in each phase — `wait_merge`, `wait_ci`, `deploy`,
-`total`. `deploy` runs from master CI's answer to the end of the promotion wait. Three more
+`total`. `deploy` runs from master CI's answer to the end of the promotion wait. Four more
 fields measure the queueing before the merge. `turn_wait` is the seconds the landing spent
 waiting for the turn, a batch's run excluded. It counts every ask, including the one after
 the landing gave the turn back for a rate-limit wait or a serial landing. `serial_wait` is the
@@ -1337,8 +1337,10 @@ seconds the landing waited in line for a serial landing to end, the wait the log
 `the serial landing ended after Ns`. `yield_wait` is the seconds a serial PR gave the turn
 back to the drafts in the line, the wait the log closes with
 `stopped yielding the landing turn after Ns`. It is the serial PR's own cost of the yield.
-`turn_wait`, `serial_wait` and `yield_wait` grow with each poll of their
-wait. A landing that ends before its merge, such as `merge-conflict` or `pr-ci-red`, therefore
+`drain_wait` is the seconds a serial PR held the turn while it waited for the verdicts of the
+landings past their merge, capped at `queue_machine.DRAIN_S`. The landing replay subtracts it
+from the serial PR's recorded hold before it replays that drain itself. The four waits grow
+with each poll of their wait. A landing that ends before its merge, such as `merge-conflict` or `pr-ci-red`, therefore
 records the waits it made. `batch` counts the PRs that one run tested for a landing that took
 the turn with a draft, its own included, so `1` means nobody stood in the line behind it.
 `batched` is set for a landing that another landing's batch merged. It holds the seconds
@@ -1346,8 +1348,8 @@ from the start of the batch run that tested its head to its merge. `turn_wait` c
 seconds too, so `turn_wait` less `batched` is the landing's queue wait, the measure
 `probe.py queue-wait` reads (`docs/deploy/landing/landing-architecture.md`, *Queue wait*).
 `turn_wait`, `batch` and `batched` are empty for a landing that never reached them;
-`serial_wait` and `yield_wait` read `0`. The board's *Queueing over the range* panel sums
-`turn_wait`, `serial_wait` and `yield_wait`, and the *Landing phases* panel plots all three.
+`serial_wait`, `yield_wait` and `drain_wait` read `0`. The board's *Queueing over the range*
+panel sums the four waits, and the *Landing phases* panel plots all four.
 Neither shows `batched`, because it is a part of `turn_wait` and would count twice.
 
 A landing that moves to a fresh checkout writes no line; the checkout's landing writes the

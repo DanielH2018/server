@@ -26,7 +26,8 @@ the lock back names the log its output goes to.
 
 Only the child writes the landing's ledger line, so it starts its ledger from its parent's,
 passed in `LEDGER_ENV`. Its line adds the parent's elapsed seconds to `wait_merge` and `total`,
-and its `turn_wait`, `serial_wait`, `yield_wait` and `batched` start at the parent's. Its
+and its `turn_wait`, `serial_wait`, `yield_wait`, `batched` and `drain_wait` start at the
+parent's. Its
 `t_start` stays its own, so its merge budgets and `LAND_DEADLINE` cap count from the checkout.
 
 The checkout's `land.sh` is a child process, not an exec, so this process outlives it and the
@@ -157,6 +158,7 @@ def parent_ledger(ledger: "Ledger", now: float) -> str:
         "serial_wait": ledger.serial_wait,
         "yield_wait": ledger.yield_wait,
         "batched": ledger.batched,
+        "drain_wait": ledger.drain_wait,
     }
     return " ".join(f"{k}={v}" for k, v in fields.items() if v is not None)
 
@@ -181,6 +183,7 @@ def inherit_ledger(ledger: "Ledger") -> None:
     ledger.serial_wait = values.get("serial_wait", ledger.serial_wait)
     ledger.yield_wait = values.get("yield_wait", ledger.yield_wait)
     ledger.batched = values.get("batched", ledger.batched)
+    ledger.drain_wait = values.get("drain_wait", ledger.drain_wait)
 
 
 def grading_argv(opts: Options, since: str) -> list[str]:
