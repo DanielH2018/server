@@ -12,8 +12,8 @@ and the decisions behind them.
 - **Images:** `lscr.io/linuxserver/jellyfin` (`jellyfin_k8s_image`), `python`
   (`jellyfin_k8s_plugin_init_image`)
 - **Route:** `jellyfin.<domain>` · `jellyfin.local.<domain>`, no Authelia
-- **Claims:** `jellyfin-config` (weekly -> B2 (default target)), `media-data` (not Longhorn
-  (media-local))
+- **Claims:** `jellyfin-config` (no backup (listed in k3s_longhorn_nobackup_volumes)),
+  `media-data` (not Longhorn (media-local))
 <!-- /generated_from -->
 
 ## Raise a plugin and the Jellyfin image together; the newest plugin release is routinely the wrong one
@@ -81,8 +81,14 @@ The `jellyfin-snapshot-cap` Job patches `spec.snapshotMaxSize` on the volume bac
 
 ## How the workload is wired: storage, GPU, LAN address, the pre-pull and the verify Jobs
 
-- **Persists:** `jellyfin-config` (`longhorn`, backed up, 8Gi) — the library database, artwork
+- **Persists:** `jellyfin-config` (`longhorn`, 8Gi) — the library database, artwork
   and trickplay data. `media-data` (from `k8s/media-volume`) is mounted read-only at `/data`.
+- **`jellyfin-config` is never backed up to B2.** Its `no_backup_claims` entry in
+  `k8s/services.yml` holds the reason. Its database writes uploaded 0.74 to 0.84 GB a week and
+  kept B2 above 75% of its storage cap, and the operator ruled on 2026-12-05 that a library
+  rescan is an acceptable rebuild. A rescan rebuilds the library and its metadata. Users, watch
+  history and plugin settings come back only from a local Longhorn snapshot. The pre-apply
+  snapshot below still covers a bad deploy.
 - **The cast photos, `/config/data/metadata/People`, are a writable `media-data` subPath**
   (`k8s/roles/jellyfin/defaults/main.yml:jellyfin_k8s_people_dir`), so they are never backed
   up. The operator ruled that re-fetchable art leaves backup. The `relocate-people`
