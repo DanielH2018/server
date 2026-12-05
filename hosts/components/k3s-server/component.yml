@@ -311,6 +311,8 @@ legacy:
   - {path: /var/lib/registry-gc/ghcr-mirror-down}
   - {path: /var/lib/registry-gc/dockerhub-mirror-down}
   - {path: /var/lib/registry-gc}
+  - {path: /etc/rancher/k3s/manifests/registry-jobs/ghcr-mirror-gc-job.yaml}
+  - {path: /etc/rancher/k3s/manifests/registry-jobs/dockerhub-mirror-gc-job.yaml}
   - {path: /etc/rancher/k3s/manifests/registry-jobs}
 lines:
   # zsh does not read /etc/profile.d; zshenv is the one file every invocation reads.
