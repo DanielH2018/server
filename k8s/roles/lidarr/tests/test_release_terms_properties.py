@@ -59,6 +59,7 @@ WORDS = st.sampled_from(
         "48kHz",
         "24bit",
         "Revolver",
+        "Instrumentalist",
     ]
 )
 SEPARATORS = st.sampled_from([" ", " - ", " [", "] [", " (", ") ", ".", "_"])
@@ -74,6 +75,9 @@ MARKERS = st.sampled_from(
         "E_AC3",
         "E-AC-3",
         "eac3",
+        "Instrumentals",
+        "INSTRUMENTAL",
+        "instrumental",
     ]
 )
 
@@ -99,7 +103,10 @@ def surround_titles(draw) -> str:
 
 @given(surround_titles())
 @example("Fleetwood Mac Rumours (Atmos Mix) (1977) [WEB] [E AC3 Atmos 48kHz]")
-def test_a_title_carrying_atmos_or_e_ac3_as_a_word_is_ignored(title: str) -> None:
+@example("The Beatles - Beatles For Sale (Instrumentals) (1964) [FLAC 16-44]")
+def test_a_title_carrying_atmos_e_ac3_or_instrumental_as_a_word_is_ignored(
+    title: str,
+) -> None:
     assert ignored(title)
 
 

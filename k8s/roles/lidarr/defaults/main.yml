@@ -88,6 +88,10 @@ lidarr_quality_profiles:
 lidarr_release_ignored_terms:
   - '/(?<![a-z0-9])atmos(?![a-z0-9])/i'
   - '/(?<![a-z0-9])e[-. _]?ac-?3(?![a-z0-9])/i'
+  # An instrumental release of an album shares its title and track list, and with qualities
+  # tied Lidarr prefers the most seeders, so it can outrank the album. Karaoke is not refused,
+  # because a monitored album carries the word in its own title.
+  - '/(?<![a-z0-9])instrumentals?(?![a-z0-9])/i'
 
 k8s_claims:
   - name: "{{ lidarr_k8s_claim }}"
