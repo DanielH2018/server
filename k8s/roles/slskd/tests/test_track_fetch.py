@@ -66,6 +66,60 @@ def test_a_file_that_misses_any_check_is_refused(file):
     assert tf.choose_file(_track(), [_response(file)]) is None
 
 
+@pytest.mark.parametrize(
+    ("title", "name"),
+    [
+        ("Look Down", "Schönberg_Les Misérables_01_Look Down.flac"),
+        ("Gorgeous", "03. Gorgeous [feat. Kid Cudi].mp3"),
+        ("Opening / Main Titles", "01 Opening - Main Titles.mp3"),
+        (
+            "Burning for Your Love",
+            "12-ace_warrior_-_burning_for_your_love-zzzz_int.mp3",
+        ),
+        (
+            "Gas Gas Gas (instrumental version)",
+            "3. GAS GAS GAS (INSTRUMENTAL VERSION).flac",
+        ),
+        ("Yofo", "Molotov - Yofo (Album Version Explicit).mp3"),
+        ("1986年のマリリン", "本田美奈子 - Golden☆Best - 05 - 1986年のマリリン.mp3"),
+    ],
+)
+def test_a_file_whose_name_carries_the_whole_title_qualifies(title, name):
+    track = _track(title=title)
+    assert tf.choose_file(track, [_response(_file(name=name))]) is not None
+
+
+@pytest.mark.parametrize(
+    ("title", "name"),
+    [
+        ("ONE", "01 - Precious One 〜かけがえのないストーリー.mp3"),
+        (
+            "I Will Survive (1981 re‐recording)",
+            "Gloria Gaynor - 01 - I Will Survive.mp3",
+        ),
+        (
+            "ラブ・ミー・テンダー",
+            "04. ラブ・ミー・テンダー (Treasure Voice Version).flac",
+        ),
+    ],
+    ids=[
+        "inside a longer title",
+        "re-recording missing",
+        "another version",
+    ],
+)
+def test_a_file_named_for_another_song_or_version_is_refused(title, name):
+    track = _track(title=title)
+    assert tf.choose_file(track, [_response(_file(name=name))]) is None
+
+
+def test_a_file_from_a_live_or_covers_album_is_refused_for_a_studio_track():
+    for folder in ("Minako Honda (1986) (live) Budokan", "雨宮天｜COVERS II"):
+        live = _file()
+        live["filename"] = "Music\\%s\\05. テレフォン・ナンバー.mp3" % folder
+        assert tf.choose_file(_track(), [_response(live)]) is None
+
+
 def test_mp3_beats_flac_then_a_free_slot_beats_a_queue():
     flac = _response(_file(name="05. テレフォン・ナンバー.flac"), user="flac")
     queued = _response(_file(), user="queued", free=False, speed=9999)
@@ -170,21 +224,26 @@ def env(tmp_path):
     return make
 
 
+ALBUMS = list(range(1, tf.SEARCHES_PER_CYCLE + 3))
+
+
 def test_a_cycle_searches_one_track_per_album_up_to_its_budget(env):
-    apps = _Apps(albums=[1, 2, 3, 4, 5])
+    apps = _Apps(albums=ALBUMS)
     summary = tf.cycle(env(apps, dry_run=True), tf.State(), NOW, first_run=True)
-    assert apps.searches == ["Song 11", "Song 21", "Song 31"][: tf.SEARCHES_PER_CYCLE]
+    assert apps.searches == ["Song %d1" % a for a in ALBUMS][: tf.SEARCHES_PER_CYCLE]
     assert summary.startswith(
-        "track-fetch: 5 stuck albums, %d searched" % tf.SEARCHES_PER_CYCLE
+        "track-fetch: %d stuck albums, %d searched"
+        % (len(ALBUMS), tf.SEARCHES_PER_CYCLE)
     )
 
 
 def test_the_next_cycle_starts_with_the_albums_that_waited_longest(env):
-    apps = _Apps(albums=[1, 2, 3, 4, 5])
+    apps = _Apps(albums=ALBUMS)
     state = tf.State()
     tf.cycle(env(apps, dry_run=True), state, NOW, first_run=True)
     tf.cycle(env(apps, dry_run=True), state, NOW + 600, first_run=False)
-    assert apps.searches[tf.SEARCHES_PER_CYCLE] == "Song 41"
+    first_unsearched = ALBUMS[tf.SEARCHES_PER_CYCLE]
+    assert apps.searches[tf.SEARCHES_PER_CYCLE] == "Song %d1" % first_unsearched
 
 
 def test_a_dry_run_downloads_and_imports_nothing(env):
@@ -229,6 +288,18 @@ def test_a_file_whose_tags_name_another_song_is_deleted_not_imported(env, tmp_pa
     tf.cycle(env(apps, dry_run=False), state, NOW + 600, first_run=False)
     assert not arrived.exists()
     assert [path for path, _ in apps.writes] == []
+
+
+def test_a_file_whose_tags_name_another_version_is_deleted_not_imported(env, tmp_path):
+    arrived = tmp_path / "Eurobeat" / "Gas Gas Gas.mp3"
+    arrived.parent.mkdir()
+    arrived.write_bytes(b"x" * 9000)
+    wanted = _track(title="Gas Gas Gas (a cappella)")
+    state = tf.State(pending=[tf.Pending(wanted, str(arrived), 9000, NOW)])
+    apps = _Apps(albums=[], tags={str(arrived): [{"id": 99, "title": "Gas Gas Gas"}]})
+    tf.cycle(env(apps, dry_run=False), state, NOW + 600, first_run=False)
+    assert not arrived.exists()
+    assert apps.writes == []
 
 
 def test_a_disconnected_slskd_ends_the_cycle(env):
