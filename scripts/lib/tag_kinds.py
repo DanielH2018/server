@@ -8,7 +8,7 @@ census expects exactly. `split_kind` is the inverse of `TagKind.name`.
 `renderer_lib/ordering.py` holds the edge rules, which differ per kind; `edge` only says which
 side of `<tag>` a kind sits on. This module imports the stdlib alone, because
 `diagnostics/probe_lib/flux.py` reads it under cc-wait with no PyYAML
-(`lib/stdlib_only.py`).
+(`lib/stdlib_only.py`), and the soak Job imports a copy staged beside `flux_soak.py`.
 """
 
 from dataclasses import dataclass
