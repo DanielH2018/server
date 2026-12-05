@@ -10,7 +10,6 @@
 | `code-server-workspace` | Weekly | B2 | Sunday |
 | `livesync-data` | Weekly | B2 | Sunday |
 | `n8n-data` | Weekly | B2 | Sunday |
-| `jellyfin-config` | Weekly | B2 | Monday |
 | `maintainerr-data` | Weekly | B2 | Monday |
 | `tdarr-server` | Weekly | B2 | Monday |
 | `valheim-stats-data` | Weekly | B2 | Monday |
@@ -32,6 +31,7 @@
 | `scrutiny-web-config` | Weekly | B2 | Saturday |
 | `sonarr-config` | Weekly | B2 | Saturday |
 | `crowdsec-db` | None | — | — |
+| `jellyfin-config` | None | — | — |
 | `code-server-config` | None | — | — |
 | `scrutiny-influxdb-data` | None | — | — |
 | `slskd-config` | None | — | — |
