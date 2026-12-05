@@ -13,6 +13,8 @@
                        unsuffixed one.
     port               Service port to route to
     extra_middlewares  additional Middleware names, applied after the standard two
+    rate_limit         a profile in roles/traefik/templates/dynamic.yaml.j2. The `.local.`
+                       route names it as given, a public route its `-proxied` twin.
     native_lb          route to the Service's cluster IP, so kube-proxy picks the endpoint.
                        Traefik picks the pod itself by default and skips one that is not
                        serving, whatever the Service's `publishNotReadyAddresses` says.
@@ -23,10 +25,10 @@
 #}
 {# DECIDED: no retry middleware in the default chain; the macro has no per-route opt-out, and a
    retry replays a POST body a terminating backend already consumed. #}
-{% macro ingressroute(name, hostname, port, extra_middlewares=[], namespace=none, public=true, bypass_prefixes=[], native_lb=false) -%}
+{% macro ingressroute(name, hostname, port, extra_middlewares=[], namespace=none, public=true, bypass_prefixes=[], native_lb=false, rate_limit='rate-limit') -%}
 {# One object per host: rate-limit keying and `spec.tls.options` differ, and each is per object.
    Public object only if k8s_public_route and not `public=false`: its absence is the guard, not DNS. #}
-{% for host, rate_limit, suffix, tls_option in [(hostname ~ '.local.' ~ domain, 'rate-limit', '', 'modern')] + ([(hostname ~ '.' ~ domain, 'rate-limit-proxied', '-public', 'cloudflare-origin-pull')] if k8s_public_route and public else []) %}
+{% for host, limiter, suffix, tls_option in [(hostname ~ '.local.' ~ domain, rate_limit, '', 'modern')] + ([(hostname ~ '.' ~ domain, rate_limit ~ '-proxied', '-public', 'cloudflare-origin-pull')] if k8s_public_route and public else []) %}
 {% if not loop.first %}
 ---
 {% endif %}
@@ -42,7 +44,7 @@ spec:
     - kind: Rule
       match: "Host(`{{ host }}`)"
       middlewares:
-        - name: {{ rate_limit }}
+        - name: {{ limiter }}
 {% if 'auth_exempt' not in container_item %}
         - name: authelia
 {% endif %}
@@ -91,7 +93,7 @@ spec:
       priority: 100
       middlewares:
         # The proxied keying: this Rule matches the public name only (see the loop above).
-        - name: rate-limit-proxied
+        - name: {{ rate_limit }}-proxied
       services:
         - name: {{ name }}
           port: {{ port }}

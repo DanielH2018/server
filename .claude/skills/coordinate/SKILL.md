@@ -48,6 +48,8 @@ The root runs in the primary checkout and stays thin. It does eight things:
   Raise a tier when the task has no vetted remedy, touches a privilege boundary, or a cheaper
   session already failed at it. To raise a session that is under-sized, ask the operator to
   run the app's `set_session_model` or `set_session_effort`, which need the operator.
+- **Title a session for its subject.** A `start_session` title names the project or task
+  alone. The role goes in the brief, never in a "Sub-coordinator:" or "Slice N:" prefix.
 - **Carry the operator's launch approval in the brief, and never originate one.** When the
   operator told you to start the project, quote the words that named it, exactly as typed,
   and state the grouping rules (*Approval*). For a project you chose yourself, or grouping
@@ -199,6 +201,10 @@ from you. `place status` names the ones that do.
   not pass, and one whose review did not complete. `done (awaiting the server lander:
   <ruling>)` is the lander's to clear. After 30 minutes with no landing started, it reads
   `needs-input: the server lander has not taken #N`, and the PR is yours.
+- **A batch ending `needs-input: operator ruling asked` waits on the operator, not on you.**
+  Its review or its PR body asked for a ruling (`scripts/dev/fanout_lib/operator_hold.py:hold`).
+  Put it under `asks:` with the reason the line names, and land it only after the operator
+  rules.
 - **Re-land each `parked` PR.** Run `cc-wait landing-clear`, then the `land.sh` command the
   park line names. A park line that opens `another landing has it` is the exception: run
   the `cc-wait land` command it quotes and read that landing's verdict. A park line ending
@@ -271,7 +277,9 @@ from outside the project's milestone. A new milestone is a new project and a new
 ## Recap
 
 End every turn with this block, first in whatever you write last. The session above you
-receives only the first 400 characters. Keep the block under 300.
+receives only the first 400 characters. Keep the block under 300. Anything the parent
+must act on, such as an `asks:` item with its options, a review's ruling or a stop, also
+goes in a `SendMessage` to the parent.
 
 ```text
 state: running | blocked | parked N | needs you

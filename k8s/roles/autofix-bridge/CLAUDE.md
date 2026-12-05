@@ -138,7 +138,7 @@ here must satisfy this summary.
    (`DRY_RUN=false`)**, bounded by `GRACE_CYCLES=3`,
    `MAX_ACTIONS_PER_CYCLE=5` and `DANGEROUS_MSG_PATTERNS`. A fourth valve,
    `CLIENT_ERROR_PATTERNS`, is retired as inert at the pinned *arr
-   versions, and **an *arr bump re-opens that**: re-run the verify-by in
+   versions, and **an *arr bump re-opens that**: re-check the three premises in
    `docs/monitoring/alerting/autofix-bridge-actuators.md` first.
 2. **Host plane** — the two fake-remux crons, doing work the locked-down container cannot
    (host ffprobe on the media files), each writing a state file `fake-remux-health` reads into

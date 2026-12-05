@@ -752,8 +752,9 @@ server batch runs as `ubuntu` on `worktree-fanout-<batch>`.
   starts `land.sh --pr <n> --arm-merge --await-merge --detach` for each PR that passes
   `scripts/dev/fanout_lib/autoland.py:problems`. That means a batch that ran its review phase,
   ended `pr`, passed its CI gate and left no finding, whose PR is open, not a draft, still at
-  the head the review read, with no unchecked box under an operator or before-merge heading and
-  no `needs input` or `Do not merge` text. A `--no-review` batch writes no record, so it never
+  the head the review read, and that `scripts/dev/fanout_lib/operator_hold.py:hold` does not
+  hold: no `operator_ruling` from its review, no unchecked box under an operator or
+  before-merge heading, no hold wording in the body, and a body the lander could read. A `--no-review` batch writes no record, so it never
   lands. Neither does a PR touching the landing path's code (`scripts/deploy_tools/`, `scripts/lib/`), the
   fan-out tooling, `secrets/`, `.github/`, `.claude/` or this component. One narrowing
   applies. A PR passes when its only `pyproject.toml` change is to

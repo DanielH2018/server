@@ -12,5 +12,6 @@
     container_item.port,
     public=container_item.public_route | default(true),
     native_lb=true,
+    rate_limit='rate-limit-tft-assistant',
   )
 }}
