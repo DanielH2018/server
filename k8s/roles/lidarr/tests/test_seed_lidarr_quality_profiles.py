@@ -20,6 +20,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 
 import seed_lidarr_quality_profiles as seed
+from test_seed_lidarr_album_releases import ALBUM_RELEASES, _album
 from lib import yaml_fast
 from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
@@ -324,6 +325,7 @@ def test_the_job_reads_the_key_lidarr_applies_and_the_declared_profiles(
     }
     assert json.loads(env["LIDARR_QUALITY_PROFILES"]["value"]) == PROFILES
     assert json.loads(env["LIDARR_RELEASE_IGNORED_TERMS"]["value"]) == TERMS
+    assert json.loads(env["LIDARR_ALBUM_RELEASES"]["value"]) == ALBUM_RELEASES
     assert env["LIDARR_URL"]["value"] == "http://lidarr.homelab.svc.cluster.local:8686"
 
 
@@ -333,10 +335,13 @@ class _Lidarr:
     `writes` names each write as `<method> <collection>`.
     """
 
-    def __init__(self, rows: list[dict], releases: list[dict]):
+    def __init__(
+        self, rows: list[dict], releases: list[dict], albums: list[dict] | None = None
+    ):
         self.tables = {
             "qualityprofile": copy.deepcopy(rows),
             "releaseprofile": copy.deepcopy(releases),
+            "album": copy.deepcopy(albums or []),
         }
         self.writes: list[str] = []
         state = self
@@ -362,6 +367,14 @@ class _Lidarr:
                     "/api/v1/qualityprofile/schema": _profile(""),
                     "/api/v1/releaseprofile": state.tables["releaseprofile"],
                 }
+                album_query = "/api/v1/album?foreignAlbumId="
+                if self.path.startswith(album_query):
+                    wanted = self.path.removeprefix(album_query)
+                    bodies[self.path] = [
+                        a
+                        for a in state.tables["album"]
+                        if a["foreignAlbumId"] == wanted
+                    ]
                 if self.headers.get("X-Api-Key") != KEY:
                     self._answer(401, {})
                 elif self.path not in bodies:
@@ -440,10 +453,13 @@ def test_a_second_run_changes_nothing(verify_docs, tmp_path, start) -> None:
         _release(1, ["karaoke"]),
         _release(2, ["/an old regex/i", seed.OWNER_TERM], enabled=False),
     ]
+    *in_library, removed = ALBUM_RELEASES
+    albums = [_album(n, spec) for n, spec in enumerate(in_library)]
     if start == "shipped-profiles":
-        lidarr = _Lidarr(shipped, releases)
+        lidarr = _Lidarr(shipped, releases, albums)
     else:
-        lidarr = _Lidarr([], [])
+        lidarr = _Lidarr([], [], albums)
+    skipped = f"lidarr: album {removed['title']!r} is not in the library — skipped"
     try:
         first = _run(job, tmp_path, lidarr)
         assert first.returncode == 0, first.stderr
@@ -453,10 +469,15 @@ def test_a_second_run_changes_nothing(verify_docs, tmp_path, start) -> None:
             f"lidarr: quality profile 'Standard' {verb}",
             f"lidarr: quality profile 'Lossless' {verb}",
             f"lidarr: release profile {verb}",
+            *[
+                f"lidarr: album {a['title']!r} now tracks its declared release"
+                for a in in_library
+            ],
+            skipped,
         ]
         assert lidarr.writes == [f"{method} qualityprofile"] * 2 + [
             f"{method} releaseprofile"
-        ]
+        ] + ["PUT album"] * len(in_library)
         second = _run(job, tmp_path, lidarr)
     finally:
         lidarr.close()
@@ -465,8 +486,13 @@ def test_a_second_run_changes_nothing(verify_docs, tmp_path, start) -> None:
         "lidarr: quality profile 'Standard' already declares this spec — no change",
         "lidarr: quality profile 'Lossless' already declares this spec — no change",
         "lidarr: release profile already declares this spec — no change",
+        *[
+            f"lidarr: album {a['title']!r} already tracks its declared release"
+            for a in in_library
+        ],
+        skipped,
     ]
-    assert len(lidarr.writes) == 3
+    assert len(lidarr.writes) == 3 + len(in_library)
     by_name = {row["name"]: row for row in lidarr.tables["qualityprofile"]}
     assert allowed_names(by_name["Standard"]) == {*STANDARD["allowed"], "FLAC"}
     assert allowed_names(by_name["Lossless"]) == {"FLAC"}
