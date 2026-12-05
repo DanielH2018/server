@@ -111,16 +111,48 @@ def test_a_monitoring_route_only_role_is_lan_whatever_the_flag_says(tmp_path):
 def test_route_cell_names_the_public_name_first(tmp_path):
     """It is the one that works from anywhere, so it is the one to reach for."""
     assert (
-        rf.route_cell("sonarr", rf.PUBLIC) == "sonarr.<domain> · sonarr.local.<domain>"
+        rf.route_cell("sonarr", rf.PUBLIC, page=True)
+        == "sonarr.<domain> · sonarr.local.<domain>"
     )
 
 
 def test_route_cell_for_a_lan_only_service_says_so(tmp_path):
-    assert rf.route_cell("crowdsec", rf.LAN) == "crowdsec.local.<domain> (LAN only)"
+    assert (
+        rf.route_cell("crowdsec", rf.LAN, page=True)
+        == "crowdsec.local.<domain> (LAN only)"
+    )
+
+
+def test_a_route_without_a_page_names_no_hostname_to_link(tmp_path):
+    cell = rf.route_cell("loki-homelab", rf.LAN, page=False)
+    assert cell == "no browser page (LAN only)"
+    assert rf.linkify_fqdns(cell) == cell
+
+
+def test_a_role_rendering_ingressroute_has_a_page(tmp_path):
+    role = _role(tmp_path, "sonarr", "{{ ingressroute(a, b, c, d) }}\n")
+    assert rf.has_page(role, {"name": "sonarr"})
+
+
+def test_a_monitoring_route_only_role_has_no_page(tmp_path):
+    """loki-homelab's routes are ClientIP-confined API doors with nothing at `/`."""
+    role = _role(
+        tmp_path,
+        "loki-homelab",
+        "{# monitoring_route, not ingressroute() #}\n"
+        "{{ monitoring_route(a, b, c, '/loki/api/v1/') }}\n",
+    )
+    assert not rf.has_page(role, {"name": "loki-homelab"})
+
+
+def test_an_api_only_entry_has_no_page_despite_its_host_rule(tmp_path):
+    role = _role(tmp_path, "crowdsec", "{{ ingressroute(a, public=false) }}\n")
+    entry = {"name": "crowdsec", "api_only": "machine keys only"}
+    assert not rf.has_page(role, entry)
 
 
 def test_linkify_wraps_each_placeholder_with_its_own_host(tmp_path):
-    out = rf.linkify_fqdns(rf.route_cell("sonarr", rf.PUBLIC))
+    out = rf.linkify_fqdns(rf.route_cell("sonarr", rf.PUBLIC, page=True))
     assert 'data-host="sonarr"' in out
     assert 'data-host="sonarr.local"' in out
 

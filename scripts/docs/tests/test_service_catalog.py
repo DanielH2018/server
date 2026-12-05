@@ -107,6 +107,17 @@ def test_markdown_route_cells_are_linkable_but_the_row_value_is_not(tmp_path):
     assert 'class="fqdn" data-host="jellyfin.local"' in render_markdown(rows)
 
 
+def test_a_routed_service_without_a_page_gets_no_link(tmp_path):
+    """A link to a ClientIP-confined monitoring door opens a 404 in the reader's browser."""
+    paths = make_repo(tmp_path)
+    role = paths["k8s_roles"] / "jellyfin" / "templates"
+    write(role / "ingressroute.yaml.j2", "{{ monitoring_route(a, b, c, '/api/') }}\n")
+    rows = service_catalog.build_rows(**catalog_args(paths))
+    row = next(r for r in rows if r.name == "jellyfin")
+    assert row.route == "no browser page (LAN only)"
+    assert 'class="fqdn"' not in render_markdown(rows)
+
+
 def test_k8s_route_is_no_route_when_role_has_no_ingressroute_template(tmp_path):
     paths = make_repo(tmp_path)
     # authelia gets no ingressroute.yaml.j2 in this fixture (e.g. an infra-only role).

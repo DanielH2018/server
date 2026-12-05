@@ -6,6 +6,8 @@
 #
 # auth_exempt: why a routed entry serves without Authelia's forward-auth. An entry with a
 #   hostname and no auth_exempt is gated (lib/container_entry.py:gated).
+# api_only: why a routed entry serves no page a browser can open. The docs site prints no
+#   link for it (scripts/docs/catalog_lib/route_facts.py:has_page).
 # auth_tier: the Authelia policy of the LAN name, required on a gated entry. The
 #   public name is always two_factor.
 # tier: home-edge | home-automation | platform (template_filters/service_tier.py). An untiered
@@ -27,6 +29,7 @@ containers_list:
     probe: false  # `ScrapeTargetDown` and the homelab_check_* gauges cover it
     port: 8080
     auth_exempt: agents and bouncers authenticate with machine keys
+    api_only: the LAPI answers agents and bouncers, and `/` is a 404
     tier: home-edge
     metrics:
       - job: crowdsec
