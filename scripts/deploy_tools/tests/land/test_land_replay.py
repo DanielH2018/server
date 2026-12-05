@@ -77,9 +77,10 @@ def _draft(
     )
 
 
-def _ledger(pr: str, released: float, turn_wait: int) -> str:
+def _ledger(pr: str, released: float, turn_wait: int, drain_wait: int = 0) -> str:
     """The Landings ledger line of a landing above, logged a second after its verdict."""
-    line = annotation_line(Ledger(pr=pr, t_start=0.0, turn_wait=turn_wait), 0, 100.0)
+    ledger = Ledger(pr=pr, t_start=0.0, turn_wait=turn_wait, drain_wait=drain_wait)
+    line = annotation_line(ledger, 0, 100.0)
     return f"{released + 61:.6f} daniel-box landing-annotation[2]: {line}"
 
 
@@ -314,6 +315,20 @@ def test_a_handed_off_landing_counts_the_turn_wait_its_continuation_logged(hande
     (ask,) = landing.asks
     assert (ask.queued, ask.held, ask.merged) == (300, 280, True)
     assert _check(lines) == figures.Check(landings=1, replayed_s=300, ledger_s=300)
+
+
+def test_a_serial_hold_replays_less_the_drain_its_ledger_recorded_plus_the_replayed_drain():
+    # The k8s 10041 merges at 100 and reaches its verdict at 160. The serial 10042 took the
+    # turn at 110 and held it 190 s, 150 of them waiting live for verdicts.
+    lines = [
+        *_held("10041", 0, 0, 100, Kind.K8S),
+        *_held("10042", 110, 110, 300, Kind.SERIAL),
+        _ledger("10042", 300, 0, drain_wait=150),
+    ]
+    day = simulator.replay(records.landings(lines, -10, 10_000), TICKETS)
+    serial = next(t for t in day.takes if t.pr == "10042")
+    replayed_drain = 160 - (110 + 190 - 150)
+    assert serial.released == 110 + 190 - 150 + replayed_drain
 
 
 def test_the_figures_of_a_replay_and_of_its_record():

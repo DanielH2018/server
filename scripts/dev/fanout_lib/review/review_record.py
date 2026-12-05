@@ -8,6 +8,7 @@ import json
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from typing import NamedTuple
 
 from pathlib import Path as _Path
 
@@ -78,6 +79,8 @@ class Record:
     # The VERDICT line of the landing the pipeline ran, "" when it ran none.
     verdict: str = ""
     land_hold: str = ""
+    # The ruling a reviewer asked the operator for (`operator_hold.hold`), "" when none.
+    operator_ask: str = ""
     # The PR then stays a draft with no CI until a person's `land.sh` marks it ready.
     person_lands: bool = False
     ci_gate: str = ""
@@ -167,8 +170,12 @@ def blocking(findings: Sequence[dict]) -> list[dict]:
     ]
 
 
-def findings_of(phase: Phase) -> tuple[list[dict] | None, str]:
-    """The reviewer's findings, or None and the reason the review produced none."""
+def findings_of(phase: Phase, record: Record) -> tuple[list[dict] | None, str]:
+    """The reviewer's findings, or None and the reason the review produced none.
+
+    Also keeps the reviewer's `operator_ruling` in `record.operator_ask`. The first ask
+    stays: a later review that asks for none does not answer it.
+    """
     if phase.failed:
         return (
             None,
@@ -177,6 +184,9 @@ def findings_of(phase: Phase) -> tuple[list[dict] | None, str]:
     out = phase.report.get("structured_output")
     if not isinstance(out, dict) or not isinstance(out.get("findings"), list):
         return None, "the review session returned no structured findings"
+    ask = out.get("operator_ruling")
+    if isinstance(ask, str) and ask.strip() and not record.operator_ask:
+        record.operator_ask = ask.strip()
     return [f for f in out["findings"] if isinstance(f, dict)], ""
 
 
@@ -206,11 +216,18 @@ def held_for_findings(
     }
 
 
-def reviewed_head(state_dir: _Path, batch: str) -> str:
-    """The head the newest record of `batch` under `state_dir` says a reviewer read, or ""."""
+class Reviewed(NamedTuple):
+    """What a saved record says the last review of a batch read and asked."""
+
+    head: str = ""
+    operator_ask: str = ""
+
+
+def last_review(state_dir: _Path, batch: str) -> Reviewed:
+    """The head and ask of the newest record of `batch` under `state_dir` naming a head."""
     saved = re.compile(rf"{re.escape(batch)}-\d{{8}}T\d{{6}}Z\.json")
     if not state_dir.is_dir():
-        return ""
+        return Reviewed()
     for path in sorted(state_dir.iterdir(), reverse=True):
         if not saved.fullmatch(path.name):
             continue
@@ -219,8 +236,8 @@ def reviewed_head(state_dir: _Path, batch: str) -> str:
         except OSError, ValueError:
             continue
         if isinstance(record, dict) and record.get("head"):
-            return str(record["head"])
-    return ""
+            return Reviewed(str(record["head"]), str(record.get("operator_ask") or ""))
+    return Reviewed()
 
 
 def issues_section(brief: str) -> str:

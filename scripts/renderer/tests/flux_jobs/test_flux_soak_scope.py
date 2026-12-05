@@ -15,7 +15,6 @@ import pytest
 
 import flux_soak
 from _soak_world import OTHER, R, T0, W, World, alert, answered, iso, run
-from lib.tag_kinds import TAG_KINDS
 
 
 @pytest.fixture
@@ -215,7 +214,3 @@ def test_the_revision_check_reads_the_origin_key(world, tmp_path, named, code):
     result = run(world, tmp_path)
     assert result[0] == code
     assert (OTHER in result[1]) == bool(code)
-
-
-def test_the_reserved_suffixes_match_the_renderers():
-    assert set(flux_soak.RESERVED_SUFFIXES) == {kind.suffix for kind in TAG_KINDS}

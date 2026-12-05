@@ -47,7 +47,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from changed_set import ROOT, changed_set  # ty: ignore[import-not-found]  # pyright: ignore[reportMissingImports]  # the Job stages both beside this file
+from changed_set import ROOT, changed_set  # ty: ignore[import-not-found]  # pyright: ignore[reportMissingImports]  # the Job stages each beside this file
 from k8s_conditions import NO_CONDITION, ConditionStatus, parse_conditions  # ty: ignore[import-not-found]  # pyright: ignore[reportMissingImports]
 from soak_pods import (
     UNMAPPED,
@@ -61,6 +61,7 @@ from soak_pods import (
     sidecar_names,
 )
 from soak_reads import Reads, SoakError, TransientError, live_reads, parse_time
+from tag_kinds import split_kind  # ty: ignore[import-not-found]  # pyright: ignore[reportMissingImports]
 
 TERMINATION_LOG = "/dev/termination-log"
 FLUX_NAMESPACE = "flux-system"
@@ -77,8 +78,6 @@ SOURCE, BASE_SOURCE = "homelab", "last-good"
 ORIGIN_KEY = "org.opencontainers.image.revision"
 DIGESTS_FILE = "digests.json"
 SOAK = "soak"
-# C3's reserved suffixes. A changed-set name with one strips to its tag.
-RESERVED_SUFFIXES = ("-deferred", "-snapshot", "-prepull", "-precheck", "-verify")
 # The kube-state-metrics scrape and the rule evaluation that W adds to the longest `for:`.
 SCRAPE_AND_EVAL_SECONDS = 120
 POLL_SECONDS = 15
@@ -225,15 +224,8 @@ def scope_of(inputs: Inputs, digests: tuple, kustomizations: list) -> Scope:
     new, old, unread = digests
     changed = changed_set(new, old, depends_on, suspended)
     names = changed.names - {SOAK}
-    services = {strip(name) for name in names} & set(inputs.services)
+    services = {split_kind(name)[0] for name in names} & set(inputs.services)
     return Scope(frozenset(names), frozenset(services), unread)
-
-
-def strip(name: str) -> str:
-    for suffix in RESERVED_SUFFIXES:
-        if name.endswith(suffix):
-            return name[: -len(suffix)]
-    return name
 
 
 def pending(kustomizations: list, names: Iterable[str], revision: str) -> list[str]:
