@@ -2,11 +2,15 @@
 
 A landing that hands off goes on in a fresh checkout's land.sh process, which starts from
 Armed or from the state its parent handed off from. Wherever the hand-offs fall, the records
-read the landing as they read the same landing run in one process.
+read the landing as they read the same landing run in one process. Wherever its runs fall, an
+ask that held the turn without a run ahead of it is a draft exactly when its line into Queued
+says so.
 The property tests run under the profile `tests/hypothesis_profiles.py` loads.
 
 Run: uv run pytest scripts/deploy_tools/tests/land/test_land_records_properties.py
 """
+
+from dataclasses import replace
 
 from hypothesis import given
 from hypothesis import strategies as st
@@ -29,9 +33,17 @@ PATHS = (
 PR = "10005"
 
 
-def _line(before: str, after: str, at: float) -> str:
-    kind = Kind.K8S if after == "queued" else None
-    move = transition_line(PR, before, after, at, "", kind)
+def _line(before: str, after: str, at: float, draft: bool | None = None) -> str:
+    queued = after == "queued"
+    move = transition_line(
+        PR,
+        before,
+        after,
+        at,
+        "",
+        Kind.K8S if queued else None,
+        draft if queued else None,
+    )
     return f"{at:.6f} daniel-box landing-annotation[1]: {move}"
 
 
@@ -70,3 +82,21 @@ def test_a_landing_split_at_hand_offs_reads_as_the_same_landing_run_in_one(lines
     (landing,) = records.landings(whole, -10, 10**6)
     assert landing.ledger_wait == 120
     assert records.landings(split, -10, 10**6) == [landing]
+
+
+@given(
+    st.sampled_from(PATHS), st.lists(st.integers(4, 600), min_size=14), st.booleans()
+)
+def test_an_ask_in_the_turn_is_a_draft_exactly_when_its_queued_line_says_so(
+    path, gaps, draft
+):
+    times = [sum(gaps[: index + 1]) for index in range(len(path))]
+    steps = list(zip(("", *path), path, times, strict=False))
+    (flagged,) = records.landings([_line(*step, draft) for step in steps], -10, 10**6)
+    (unflagged,) = records.landings([_line(*step) for step in steps], -10, 10**6)
+    in_turn = [a.draft for a in flagged.asks if a.held is not None]
+    assert in_turn == [draft] * len(in_turn) or "ahead" in path
+    assert flagged.asks == tuple(
+        replace(a, draft=b.draft)
+        for a, b in zip(unflagged.asks, flagged.asks, strict=True)
+    )

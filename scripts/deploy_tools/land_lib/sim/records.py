@@ -10,7 +10,8 @@ What the replay takes as given, because no policy of the queue changes it:
 - when each landing first asked for the turn, its ticket;
 - how long it held the turn each time, from Holding to the state it left the turn for, or
   to its merge for a PR it merged;
-- whether it used the turn for a draft's CI run (Testing), which makes it stackable;
+- whether it asked with a draft's head, which makes it stackable, as its line into Queued
+  names it;
 - how long it stayed out of the turn between two asks (Yielded, Rejoining);
 - each own CI run outside the turn (OwnRun), at its recorded time;
 - how long it ran from its merge to its verdict, which a serial landing holds the serial
@@ -37,6 +38,9 @@ matched to the landing of its host and PR whose Verdict transition it follows wi
 
 A landing's `Kind` is the one its last line into Queued names. A line written before the
 lines named one reads as `Kind.OTHER`, which every rule of the queue lets stack and merge.
+An ask carried a draft's head when its line into Queued says `draft=true`. A line
+written before the lines named it reads the ask as a draft when it ran a CI run in the turn
+(Testing), which counts a ready PR whose untested head ran there too.
 
 A landing that started before the window is context (`Landing.context`). The replay serves its
 holds of the turn, its serial lock and its span past its merge, which can bar the window's
@@ -90,6 +94,7 @@ class Transition:
     after: str
     at: float
     kind: Kind | None = None
+    draft: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -101,8 +106,9 @@ class Ask:
         queued: The seconds it stood in Queued and Ahead.
         gap: The seconds from the end of the ask before it to this one; 0 for the first.
         held: The seconds it held the turn, or None when it never took it.
-        draft: Whether it stood with a draft a holder could stack: it ran the draft's CI in
-            the turn or ahead of it (Ahead), or a holder merged it.
+        draft: Whether it stood with a draft a holder could stack: its line into Queued
+            says so, it ran the draft's CI ahead of the turn (Ahead), or a holder merged
+            it.
         merged: Whether the ask ended with the PR merged, by this landing or by a holder.
         yielded: Whether the landing gave the turn back from it into Yielded.
         lead: The seconds from taking the turn to the start of its CI run in the turn.
@@ -190,6 +196,10 @@ def _epoch(stamp: str) -> float | None:
         return None
 
 
+def _draft(value: str) -> bool | None:
+    return {"true": True, "false": False}.get(value)
+
+
 def _seconds(fields: dict[str, str], name: str) -> int | None:
     value = fields.get(name, "")
     return int(value) if value.isdigit() else None
@@ -217,6 +227,7 @@ def read(lines: list[str]) -> tuple[list[Transition], list[Ledgered]]:
                     fields.get("to", ""),
                     at,
                     _kind(fields.get("kind", "")),
+                    _draft(fields.get("draft", "")),
                 )
             )
         elif event == ledger.EVENT and (logged := _epoch(m["ts"])) is not None:
@@ -265,13 +276,18 @@ def _with_drain_wait(asks: tuple[Ask, ...], drain_wait: int) -> tuple[Ask, ...]:
 
 @dataclass
 class _Open:
-    """The ask a landing is in, while its transitions are read."""
+    """The ask a landing is in, while its transitions are read.
+
+    `draft` is None while a line from before the lines named it leaves it unknown, and `ran`
+    is whether the ask has started a CI run, ahead of the turn or in it.
+    """
 
     asked: float
     gap: float
+    draft: bool | None = None
     queued: float = 0.0
     taken: float = 0.0
-    draft: bool = False
+    ran: bool = False
     lead: float = 0.0
     tested_from: float = 0.0
     testing: float = 0.0
@@ -285,7 +301,7 @@ class _Open:
             queued=self.queued,
             gap=self.gap,
             held=held,
-            draft=self.draft or (held is None and merged),
+            draft=bool(self.draft) or (held is None and merged),
             merged=merged,
             lead=self.lead,
             testing=self.testing,
@@ -305,12 +321,14 @@ def _asks(steps: list[Transition]) -> tuple[Ask, ...]:
         if step.after == State.QUEUED:
             # A run dropped under the `next` grant leaves the landing in the same wait.
             if step.before != State.AHEAD:
-                ask = _Open(step.at, step.at - ended if asks else 0.0)
+                # DECIDED: the flag is the head the ask began with. A live `alone` answer that
+                # drops it is a batch outcome, which the replay decides per policy itself.
+                ask = _Open(step.at, step.at - ended if asks else 0.0, step.draft)
             continue
         if ask is None:
             continue
         if step.after == State.AHEAD:
-            ask.draft = True
+            ask.draft = ask.ran = True
             continue
         if step.before in _WAITING:
             ask.queued = step.at - ask.asked
@@ -320,8 +338,10 @@ def _asks(steps: list[Transition]) -> tuple[Ask, ...]:
             asks.append(ask.close(None, step.after == State.MERGED))
         else:
             if step.after == State.TESTING:
-                if not ask.draft:
-                    ask.draft, ask.lead = True, step.at - ask.taken
+                if not ask.ran:
+                    ask.ran, ask.lead = True, step.at - ask.taken
+                if ask.draft is None:
+                    ask.draft = True
                 ask.tested_from = step.at
             if step.before == State.TESTING:
                 ask.testing += step.at - ask.tested_from
