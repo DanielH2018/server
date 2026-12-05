@@ -17,6 +17,7 @@ Run: uv run pytest hosts/tests/k3s/test_etcd_quota_and_its_monitor_agree.py
 import re
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.repo_paths import K3S_SERVER
 
 from _helpers import K8S_ROLES
@@ -36,9 +37,11 @@ def rule_quota(text: str | None = None) -> int:
     Read off the rule rather than restated here, so a quota that moves in the rule is the number
     this guard compares.
     """
-    [group] = yaml_fast.safe_load(STORAGE_RULES.read_text() if text is None else text)[
-        "groups"
-    ]
+    rules: dict = as_object(
+        yaml_fast.safe_load(STORAGE_RULES.read_text() if text is None else text),
+        "storage.yaml",
+    )
+    [group] = rules["groups"]
     [rule] = [r for r in group["rules"] if r["alert"] == "EtcdDBNearQuota"]
     match = QUOTA_IN_EXPR.search(" ".join(rule["expr"].split()))
     assert match, (

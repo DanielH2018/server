@@ -15,6 +15,7 @@ from pathlib import Path
 
 from _helpers import K8S_ROLES
 from _helpers import load_yaml
+from lib.json_types import as_object
 
 ROLE = K8S_ROLES / "observability"
 DASHBOARDS_DIR = ROLE / "files" / "dashboards"
@@ -49,9 +50,10 @@ def unboarded(series: frozenset[str], exprs: list[str]) -> set[str]:
 
 
 def test_every_host_job_series_is_on_a_provisioned_board():
-    folders = load_yaml(ROLE / "defaults" / "main.yml")[
-        "observability_dashboard_folders"
-    ]
+    defaults: dict = as_object(
+        load_yaml(ROLE / "defaults" / "main.yml"), "defaults/main.yml"
+    )
+    folders = defaults["observability_dashboard_folders"]
     exprs = provisioned_exprs(DASHBOARDS_DIR, folders)
     assert unboarded(HOST_JOB_SERIES, exprs) == set()
 

@@ -24,6 +24,7 @@ import pytest
 
 from _helpers import load_yaml
 from _k8s_render import rendered_docs
+from lib.json_types import as_object
 from lib.repo_paths import K8S_ROLES
 
 LONGHORN_DEFAULTS = K8S_ROLES / "longhorn" / "defaults" / "main.yml"
@@ -63,7 +64,8 @@ def _is_map_of(value: object, expected: str) -> bool:
 def test_a_rendered_setting_carries_its_default_as_a_json_map_string(name: str) -> None:
     """The shape Longhorn actually reads, built from the value the defaults hold."""
     # fact: k8s/roles/longhorn/CLAUDE.md#Each patch equals its defaults key; a class with a secret parameter needs two patches removed first
-    default = str(load_yaml(LONGHORN_DEFAULTS)[MAP_SETTINGS[name]])
+    defaults: dict = as_object(load_yaml(LONGHORN_DEFAULTS), "defaults/main.yml")
+    default = str(defaults[MAP_SETTINGS[name]])
     assert _is_map_of(_rendered_value(name), default), (
         f"{name} must render as a string holding {{'v1': {default!r}, 'v2': {default!r}}}; "
         f"got {_rendered_value(name)!r}"
@@ -80,7 +82,7 @@ def test_a_bare_string_value_is_flagged() -> None:
 
 
 def test_the_mode_is_a_value_longhorn_knows() -> None:
-    defaults = load_yaml(LONGHORN_DEFAULTS)
+    defaults: dict = as_object(load_yaml(LONGHORN_DEFAULTS), "defaults/main.yml")
     assert defaults["k3s_longhorn_snapshot_data_integrity"] in (
         "enabled",
         "fast-check",
@@ -89,9 +91,8 @@ def test_the_mode_is_a_value_longhorn_knows() -> None:
 
 
 def test_the_schedule_is_a_five_field_cron() -> None:
-    schedule = load_yaml(LONGHORN_DEFAULTS)[
-        "k3s_longhorn_snapshot_data_integrity_cronjob"
-    ]
+    defaults: dict = as_object(load_yaml(LONGHORN_DEFAULTS), "defaults/main.yml")
+    schedule = defaults["k3s_longhorn_snapshot_data_integrity_cronjob"]
     assert len(schedule.split()) == 5, (
         f"Longhorn takes a five-field cron; got {schedule!r}"
     )

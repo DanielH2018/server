@@ -35,12 +35,14 @@ from ci_verdict import (
 )
 from _workflow_rows import axis_values
 from lib import yaml_fast
+from lib.json_types import as_object
 
 CI_WORKFLOW = REPO / ".github" / "workflows" / "ci.yml"
 
 
 def _jobs() -> dict:
-    return yaml_fast.safe_load(CI_WORKFLOW.read_text())["jobs"]
+    workflow: dict = as_object(yaml_fast.safe_load(CI_WORKFLOW.read_text()), "ci.yml")
+    return workflow["jobs"]
 
 
 def _check_run_names(job_id: str, job: dict) -> set[str]:

@@ -14,6 +14,7 @@ import pytest
 
 from _helpers import REPO
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.proc_testing import fake_bin, run
 
 CI_WORKFLOW = REPO / ".github" / "workflows" / "ci.yml"
@@ -31,7 +32,8 @@ GUARDED_STEPS = frozenset(
 
 
 def _job() -> dict:
-    return yaml_fast.safe_load(CI_WORKFLOW.read_text())["jobs"]["pytest"]
+    workflow: dict = as_object(yaml_fast.safe_load(CI_WORKFLOW.read_text()), "ci.yml")
+    return workflow["jobs"]["pytest"]
 
 
 def _unguarded_after_select(steps: list[dict]) -> list[str]:
@@ -102,7 +104,8 @@ def _plans(event: str, green_base: str) -> bool:
 
 
 def _plan_step() -> dict:
-    plan = yaml_fast.safe_load(CI_WORKFLOW.read_text())["jobs"]["pytest_plan"]
+    workflow: dict = as_object(yaml_fast.safe_load(CI_WORKFLOW.read_text()), "ci.yml")
+    plan = workflow["jobs"]["pytest_plan"]
     return next(s for s in plan["steps"] if s.get("id") == "plan")
 
 
@@ -141,7 +144,8 @@ def test_the_matrix_starts_the_planned_legs_and_every_leg_without_a_plan():
 
 def _events() -> list[str]:
     """Every event ci.yml runs on. YAML 1.1 reads the `on:` key as `True`."""
-    return sorted(yaml_fast.safe_load(CI_WORKFLOW.read_text())[True])
+    workflow: dict = as_object(yaml_fast.safe_load(CI_WORKFLOW.read_text()), "ci.yml")
+    return sorted(workflow[True])
 
 
 @pytest.mark.parametrize("green_base", ["", "f" * 40], ids=["no-base", "a-base"])
@@ -181,7 +185,8 @@ def test_each_leg_hands_the_split_the_plan_that_started_it(tmp_path, planned, pa
 
 
 def test_the_plan_job_publishes_the_plan_steps_legs():
-    plan = yaml_fast.safe_load(CI_WORKFLOW.read_text())["jobs"]["pytest_plan"]
+    workflow: dict = as_object(yaml_fast.safe_load(CI_WORKFLOW.read_text()), "ci.yml")
+    plan = workflow["jobs"]["pytest_plan"]
 
     assert plan["outputs"] == {"legs": "${{ steps.plan.outputs.legs }}"}
 

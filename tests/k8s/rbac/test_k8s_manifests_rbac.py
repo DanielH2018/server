@@ -9,6 +9,7 @@ import copy
 
 from deploy_tools.runbook_gates_lib import etcd_restore
 from lib import yaml_fast
+from lib.json_types import as_object
 from _k8s_render import rendered_docs
 from _manifest_guards import (
     ALL_VARS_VALUES,
@@ -23,8 +24,9 @@ from lib.repo_paths import K8S_ROLES
 READ_VERBS = {"get", "list", "watch"}
 
 CLUSTER_BASE_ROLE = K8S_ROLES / "cluster-base"
-CLUSTER_BASE_DEFAULTS = yaml_fast.safe_load(
-    (CLUSTER_BASE_ROLE / "defaults" / "main.yml").read_text()
+CLUSTER_BASE_DEFAULTS: dict = as_object(
+    yaml_fast.safe_load((CLUSTER_BASE_ROLE / "defaults" / "main.yml").read_text()),
+    "defaults/main.yml",
 )
 
 
@@ -42,7 +44,11 @@ def _readonly_rbac_docs() -> list[dict]:
             "k3s_readonly_crd_api_groups"
         ],
     )
-    return [d for d in yaml_fast.safe_load_all(rendered) if d]
+    return [
+        as_object(d, "readonly-rbac.yaml")
+        for d in yaml_fast.safe_load_all(rendered)
+        if d
+    ]
 
 
 def _readonly_rules() -> list[dict]:
@@ -344,27 +350,31 @@ def test_homepage_kubernetes_widget_wiring_holds_together():
         and doc["kind"] == "Secret"
         and doc["metadata"]["name"] == "homepage-config"
     )
-    kubernetes_config = yaml_fast.safe_load(
-        config_secret["stringData"]["kubernetes.yaml"]
+    kubernetes_config: dict = as_object(
+        yaml_fast.safe_load(config_secret["stringData"]["kubernetes.yaml"]),
+        "kubernetes.yaml",
     )
     assert kubernetes_config["mode"] == "cluster"
     assert kubernetes_config["ingress"] is False
 
-    deployment = yaml_fast.safe_load(
-        _render(
-            role / "templates" / "deployment.yaml.j2",
-            **_role_context(
-                "homepage",
-                container_item=next(
-                    c for c in _k8s_entries() if c["name"] == "homepage"
+    deployment: dict = as_object(
+        yaml_fast.safe_load(
+            _render(
+                role / "templates" / "deployment.yaml.j2",
+                **_role_context(
+                    "homepage",
+                    container_item=next(
+                        c for c in _k8s_entries() if c["name"] == "homepage"
+                    ),
                 ),
-            ),
-        )
+            )
+        ),
+        "homepage deployment.yaml",
     )
     assert deployment["spec"]["template"]["spec"]["serviceAccountName"] == "homepage"
 
-    rbac = [
-        d
+    rbac: list[dict] = [
+        as_object(d, "homepage rbac.yaml")
         for d in yaml_fast.safe_load_all(
             _render(role / "templates" / "rbac.yaml.j2", **_role_context("homepage"))
         )

@@ -13,6 +13,7 @@ import yaml
 
 from lib import yaml_fast
 from lib.estate import Inventory
+from lib.json_types import as_object
 from renderer import homelab_render
 from renderer.renderer_lib import host as host_mode
 from renderer.renderer_lib.cluster import RenderRefused
@@ -43,7 +44,10 @@ def test_a_host_package_is_written_in_the_c1_layout(hosts, tmp_path):
     installed = out / "hosts" / "daniel-pi" / "root" / "usr" / "lib" / "homelab" / "x"
     assert installed.read_text() == "ip=10.0.0.139\n"
     assert stat.S_IMODE(installed.stat().st_mode) == 0o755
-    spec = yaml_fast.safe_load((out / "hosts" / "daniel-pi" / "nfpm.yaml").read_text())
+    spec: dict = as_object(
+        yaml_fast.safe_load((out / "hosts" / "daniel-pi" / "nfpm.yaml").read_text()),
+        "nfpm.yaml",
+    )
     assert (spec["name"], spec["arch"]) == ("homelab-daniel-pi", "all")
     assert spec["depends"] == ["python3 (>= 3.14)"]
     # The builder supplies the version, so two commits with one tree render the same spec.
@@ -76,7 +80,9 @@ def test_a_shared_package_is_written_in_the_c1_layout(hosts, tmp_path):
 
     base = out / "packages" / "homelab-updater"
     assert (base / "root/usr/lib/systemd/system/u.timer").read_text() == "[Timer]\n"
-    spec = yaml_fast.safe_load((base / "nfpm.yaml").read_text())
+    spec: dict = as_object(
+        yaml_fast.safe_load((base / "nfpm.yaml").read_text()), "nfpm.yaml"
+    )
     assert (spec["name"], spec["depends"]) == ("homelab-updater", [])
 
 
@@ -429,7 +435,9 @@ def test_a_maintainer_script_is_written_outside_root_and_named_in_the_spec(
     assert script.read_text() == "#!/bin/sh\nhomelab-u.service homelab-u.timer\n"
     assert stat.S_IMODE(script.stat().st_mode) == 0o755
     assert not (base / "root" / "scripts").exists()
-    spec = yaml_fast.safe_load((base / "nfpm.yaml").read_text())
+    spec: dict = as_object(
+        yaml_fast.safe_load((base / "nfpm.yaml").read_text()), "nfpm.yaml"
+    )
     assert spec["scripts"] == {"preremove": "scripts/prerm"}
 
 

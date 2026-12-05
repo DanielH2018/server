@@ -25,6 +25,7 @@ from _netpol_baseline_render import TAG, docs, env_of, job, verify_render, write
 import netpol_baseline_verify as verify
 from lib import yaml_fast
 from lib.guard_jinja_env import make_env, register_ansible_filters
+from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
 from renderer.renderer_lib import cluster
 
@@ -67,7 +68,8 @@ def _context(stubs, overrides=None) -> dict:
 
 def test_every_lever_default_is_asserted():
     """A lever the assert does not name would reach a Flux render unchecked."""
-    levers = {k for k in yaml_fast.safe_load(DEFAULTS.read_text()) if LEVER.match(k)}
+    defaults = as_object(yaml_fast.safe_load(DEFAULTS.read_text()), "defaults/main.yml")
+    levers = {k for k in defaults if LEVER.match(k)}
     assert "netpol_baseline_obs_scope" in levers
     assert levers == {expr.split()[0] for expr in LEVER_ASSERTS}
 
@@ -311,8 +313,9 @@ def test_each_lever_drops_only_its_own_plane(stubs, levers, namespaces):
 
 def test_a_service_port_row_dials_the_service_port(stubs):
     """A flux Service maps port 80 to another pod port, and a leg on the pod port reaches nothing."""
-    defaults = yaml_fast.safe_load(
-        (K8S_ROLES / TAG / "defaults" / "main.yml").read_text()
+    defaults: dict = as_object(
+        yaml_fast.safe_load((K8S_ROLES / TAG / "defaults" / "main.yml").read_text()),
+        "defaults/main.yml",
     )
     rows = [r for r in defaults["netpol_baseline_probe_targets"] if "service_port" in r]
     assert {r["service"] for r in rows} >= {"source-controller"}

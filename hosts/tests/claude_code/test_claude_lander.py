@@ -23,6 +23,7 @@ from dev.fanout_lib.target import branch_name
 from lib.worktree_owner import WORKTREE_PREFIX_ENV
 from lib import yaml_fast
 from lib.guard_jinja_env import template_env
+from lib.json_types import as_object, as_object_list
 
 ROLE = CLAUDE_CODE
 UNIT = "claude-land@.service.j2"
@@ -35,7 +36,10 @@ AGENT = "lander-sentinel-agent"
 
 
 def defaults(directory: Path = ROLE) -> dict:
-    return yaml_fast.safe_load((directory / "defaults" / "main.yml").read_text())
+    return as_object(
+        yaml_fast.safe_load((directory / "defaults" / "main.yml").read_text()),
+        "defaults/main.yml",
+    )
 
 
 def pins() -> dict[str, str]:
@@ -100,10 +104,12 @@ def test_the_unit_switches_on_every_leg_of_the_landing_policy() -> None:
         env[options.REQUIRE_AUTHOR_ENV] == defaults()["claude_code_agent_github_login"]
     )
     assert env[options.REQUIRE_BRANCH_PREFIX_ENV] == "worktree-claude+"
+    component: dict = as_object(
+        yaml_fast.safe_load(COMPONENT.read_text()), "component.yml"
+    )
+    files: list[dict] = as_object_list(component["files"], "files")
     (write,) = [
-        entry["dst"]
-        for entry in yaml_fast.safe_load(COMPONENT.read_text())["files"]
-        if entry.get("src") == f"templates/{PATHS}"
+        entry["dst"] for entry in files if entry.get("src") == f"templates/{PATHS}"
     ]
     assert env[options.APPROVAL_PATHS_ENV] == write
 
@@ -409,7 +415,10 @@ RENOVATE_AGENT_SHIPPED_OFF_THE_FLOOR = {
 def test_every_file_the_renovate_agent_ships_is_on_the_floor(tmp_path) -> None:
     """A file added to the package lands off the floor unless someone remembers the list."""
     component = REPO / "hosts/components/renovate-agent"
-    spec = yaml_fast.safe_load((component / "component.yml").read_text())
+    spec: dict = as_object(
+        yaml_fast.safe_load((component / "component.yml").read_text()),
+        "renovate-agent component.yml",
+    )
     shipped = {e["src"] for e in spec["files"] + spec["outputs"] if "src" in e}
     assert "files/renovate_agent.py" in shipped and "templates/ctl.env.j2" in shipped
     floor = floor_prefixes(tmp_path)
@@ -438,11 +447,11 @@ def profile_exports(lander_enabled: bool) -> dict[str, str]:
 
 def test_the_agents_land_sh_hands_off_to_the_unit_the_rule_lets_it_start() -> None:
     name = profile_exports(True)[options.HANDOFF_ENV]
-    shipped = {
-        entry["src"]: entry["dst"]
-        for entry in yaml_fast.safe_load(COMPONENT.read_text())["files"]
-        if "src" in entry
-    }
+    component: dict = as_object(
+        yaml_fast.safe_load(COMPONENT.read_text()), "component.yml"
+    )
+    files: list[dict] = as_object_list(component["files"], "files")
+    shipped = {entry["src"]: entry["dst"] for entry in files if "src" in entry}
     assert shipped[f"templates/{UNIT}"] == f"/usr/lib/systemd/system/{name}@.service"
     assert rule_pattern(render_component_text("claude-code", RULE)).search(
         f"{name}@3633.service"

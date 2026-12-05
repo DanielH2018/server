@@ -13,6 +13,7 @@ import yaml
 
 from lib import yaml_fast
 from lib.exit_codes import RENDER_OK
+from lib.json_types import as_object, as_object_list
 from lib.k8s_objects import K8sObject
 from lib.repo_paths import K8S_ROLES, SCRIPTS
 from renderer import homelab_render
@@ -87,14 +88,20 @@ def _value(files: dict[str, str], keys) -> str:
 
 def _edit_a_module(files: dict[str, str]) -> dict[str, str]:
     """`files` with one line added to autofix.py inside the rendered ConfigMap."""
-    (config_map,) = yaml_fast.safe_load_all(files[CONFIG_MAP_FILE])
+    config_maps: list[dict] = as_object_list(
+        list(yaml_fast.safe_load_all(files[CONFIG_MAP_FILE])), CONFIG_MAP_FILE
+    )
+    (config_map,) = config_maps
     config_map["data"]["autofix.py"] += "# one edited line\n"
     return {**files, CONFIG_MAP_FILE: yaml.safe_dump(config_map)}
 
 
 def test_the_config_map_carries_every_module_byte_for_byte(rendered):
     files, _ = rendered
-    (config_map,) = yaml_fast.safe_load_all(files[CONFIG_MAP_FILE])
+    config_maps: list[dict] = as_object_list(
+        list(yaml_fast.safe_load_all(files[CONFIG_MAP_FILE])), CONFIG_MAP_FILE
+    )
+    (config_map,) = config_maps
     assert config_map["metadata"]["name"] == CONFIG_MAP
     assert config_map["data"] == {
         key: path.read_text() for key, path in MODULES.items()
@@ -109,7 +116,7 @@ def test_the_deployment_mounts_a_config_map_its_own_render_holds(rendered):
     assert template is not None
     assert ("ConfigMap", CONFIG_MAP) in pod_references(template)
     held = {
-        (obj.get("kind"), (obj.get("metadata") or {}).get("name"))
+        (obj.get("kind"), as_object(obj.get("metadata") or {}, "metadata").get("name"))
         for text in files.values()
         for obj in yaml_fast.safe_load_all(text)
         if isinstance(obj, dict)

@@ -17,6 +17,7 @@ import functools
 import re
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.repo_paths import K3S_HOST_CHECKS_DEFAULTS
 from renderer.renderer_lib import host as host_mode
 
@@ -123,7 +124,7 @@ def rendered_file(path: str) -> str:
 
 @functools.cache
 def rendered_config() -> dict:
-    return yaml_fast.safe_load(rendered_file(CONFIG))
+    return as_object(yaml_fast.safe_load(rendered_file(CONFIG)), "k3s server config")
 
 
 def test_the_packaged_flags_equal_the_merge_base_command_line():

@@ -23,6 +23,7 @@ from lib.k8s_roles import (
     resolved_manifest_files,
 )
 from lib.inventory_lists import K8S_HOST
+from lib.json_types import as_object, as_object_list
 from lib.render_guard import StubUndefined
 from lib.guard_jinja_env import register_ansible_filters
 from lib.k8s_context import resolve_vars
@@ -84,10 +85,13 @@ def test_the_variable_prefix_follows_ansible_lints_rule():
 
 
 def _defaults(args) -> dict:
-    return yaml_fast.safe_load(
-        scaffold.defaults_main(
-            args.name, args.image, args.autodeploy, args.autodeploy_reason, args.uid
-        )
+    return as_object(
+        yaml_fast.safe_load(
+            scaffold.defaults_main(
+                args.name, args.image, args.autodeploy, args.autodeploy_reason, args.uid
+            )
+        ),
+        "defaults/main.yml",
     )
 
 
@@ -132,15 +136,18 @@ def test_the_generated_container_pulls_if_not_present(args, tmp_path):
 
 
 def _entry(args) -> dict:
-    return yaml_fast.safe_load(
-        scaffold.entry_lines(
-            args.name,
-            args.port,
-            args.hostname,
-            args.route,
-            auth_tier=args.authelia,
-            auth_exempt=args.auth_exempt,
-        )
+    return as_object_list(
+        yaml_fast.safe_load(
+            scaffold.entry_lines(
+                args.name,
+                args.port,
+                args.hostname,
+                args.route,
+                auth_tier=args.authelia,
+                auth_exempt=args.auth_exempt,
+            )
+        ),
+        "containers_list entry",
     )[0]
 
 
@@ -213,7 +220,7 @@ def test_the_entry_lands_inside_containers_list(tmp_path):
         "\n# A comment above the next key.\nrenovate_agent_enabled: true\n"
     )
     scaffold.append_entry(box, scaffold.entry_lines("widget", 8080, "widget", False))
-    loaded = yaml_fast.safe_load(box.read_text())
+    loaded: dict = as_object(yaml_fast.safe_load(box.read_text()), "daniel-box.yml")
     assert [c["name"] for c in loaded["containers_list"]] == ["alpha", "widget"]
     assert loaded["renovate_agent_enabled"] is True
 
@@ -229,7 +236,7 @@ def test_the_entry_lands_ahead_of_a_sorts_last_role_and_its_comment(tmp_path):
     )
     scaffold.append_entry(box, scaffold.entry_lines("widget", 8080, "widget", False))
     text = box.read_text()
-    loaded = yaml_fast.safe_load(text)
+    loaded: dict = as_object(yaml_fast.safe_load(text), "daniel-box.yml")
     assert [c["name"] for c in loaded["containers_list"]] == [
         "alpha",
         "widget",

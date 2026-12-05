@@ -21,6 +21,7 @@ from hypothesis import assume, example, given
 from hypothesis import strategies as st
 
 from lib import yaml_fast
+from lib.json_types import as_object_list
 from renderer.renderer_lib.environment import RenderError
 from renderer.renderer_lib.restart import (
     RESTART_ANNOTATION,
@@ -99,7 +100,9 @@ def _stream(draw) -> str:
 
 def _expected(text: str, values: dict[str, str]) -> list:
     """The documents of `text`, each named workload carrying its annotation."""
-    docs = copy.deepcopy(list(yaml_fast.safe_load_all(text)))
+    docs: list[dict] = as_object_list(
+        copy.deepcopy(list(yaml_fast.safe_load_all(text))), "stream"
+    )
     for doc in docs:
         name = (doc.get("metadata") or {}).get("name")
         if doc["kind"] in WORKLOAD_KINDS and name in values:

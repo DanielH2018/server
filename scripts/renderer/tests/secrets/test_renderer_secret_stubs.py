@@ -8,6 +8,7 @@ import re
 import pytest
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.repo_paths import SECRETS as SECRETS_DIR
 from renderer.template_filters.secret_stubs import (
     homelab_secret_stub,
@@ -26,14 +27,18 @@ def _file_keys() -> set[str]:
 
 
 def _stub_map() -> dict[str, str]:
-    keys = homelab_stub_keys(yaml_fast.safe_load(SECRETS.read_text()))
+    keys = homelab_stub_keys(
+        as_object(yaml_fast.safe_load(SECRETS.read_text()), "secrets.yml")
+    )
     return {key: homelab_secret_stub(key) for key in keys}
 
 
 def test_stub_keys_are_every_secret_key_but_sops():
     file_keys = _file_keys()
     assert {"sops", GA, "email"} <= file_keys
-    keys = homelab_stub_keys(yaml_fast.safe_load(SECRETS.read_text()))
+    keys = homelab_stub_keys(
+        as_object(yaml_fast.safe_load(SECRETS.read_text()), "secrets.yml")
+    )
     assert keys == sorted(file_keys - {"sops"})
 
 

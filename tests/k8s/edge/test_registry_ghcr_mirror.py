@@ -29,6 +29,7 @@ import re
 import pytest
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.repo_paths import REPO
 from renderer.renderer_lib import host as host_mode
 from _manifest_guards import K8S, _render, _role_context
@@ -54,7 +55,7 @@ def _docs(template: str) -> list[dict]:
         rendered = _box_package().files[f"{GC_JOB_DIR}/{name}"][0].decode()
     else:
         rendered = _render(K8S / ROLE / "templates" / template, **CTX)
-    return [d for d in yaml_fast.safe_load_all(rendered) if d]
+    return [as_object(d, template) for d in yaml_fast.safe_load_all(rendered) if d]
 
 
 def _deployments() -> dict[str, dict]:

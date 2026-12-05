@@ -31,6 +31,7 @@ from check import EXPORTER_DEPENDENT
 from _k8s_render import render_role_template
 from check_table import CHECKS
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.repo_paths import K8S_ROLES
 
 RULES = K8S_ROLES / "observability" / "files" / "rules" / "bridge-exporter.yaml"
@@ -61,7 +62,7 @@ GATES = {
 
 
 def groups() -> dict[str, list[dict]]:
-    doc = yaml_fast.safe_load(RULES.read_text())
+    doc: dict = as_object(yaml_fast.safe_load(RULES.read_text()), RULES.name)
     return {group["name"]: group["rules"] for group in doc["groups"]}
 
 
@@ -206,8 +207,11 @@ def inhibit_problems(config: dict, gate_row: str) -> list[str]:
 
 
 def rendered_alertmanager_text() -> str:
-    secret = yaml_fast.safe_load(
-        render_role_template("observability", "alertmanager-secret.yaml.j2")
+    secret: dict = as_object(
+        yaml_fast.safe_load(
+            render_role_template("observability", "alertmanager-secret.yaml.j2")
+        ),
+        "alertmanager-secret.yaml.j2",
     )
     return secret["stringData"]["alertmanager.yml"]
 
@@ -328,15 +332,17 @@ def test_a_dependent_outside_its_gates_group_is_flagged():
 
 @pytest.mark.parametrize("gate_row", sorted(GATES))
 def test_the_rendered_inhibit_rule_reaches_exactly_the_gates_dependents(gate_row: str):
-    assert (
-        inhibit_problems(yaml_fast.safe_load(rendered_alertmanager_text()), gate_row)
-        == []
+    config = as_object(
+        yaml_fast.safe_load(rendered_alertmanager_text()), "alertmanager.yml"
     )
+    assert inhibit_problems(config, gate_row) == []
 
 
 @pytest.mark.parametrize("gate_row", sorted(GATES))
 def test_an_inhibit_target_that_misses_the_dependents_is_flagged(gate_row: str):
-    config = yaml_fast.safe_load(rendered_alertmanager_text())
+    config: dict = as_object(
+        yaml_fast.safe_load(rendered_alertmanager_text()), "alertmanager.yml"
+    )
     [inhibit] = inhibits_of(config, GATES[gate_row])
     inhibit["target_matchers"] = ['requires="nowhere"']
     assert inhibit_problems(config, gate_row)
@@ -344,7 +350,9 @@ def test_an_inhibit_target_that_misses_the_dependents_is_flagged(gate_row: str):
 
 @pytest.mark.parametrize("gate_row", sorted(GATES))
 def test_an_inhibit_whose_source_is_not_a_rule_is_flagged(gate_row: str):
-    config = yaml_fast.safe_load(rendered_alertmanager_text())
+    config: dict = as_object(
+        yaml_fast.safe_load(rendered_alertmanager_text()), "alertmanager.yml"
+    )
     [inhibit] = inhibits_of(config, GATES[gate_row])
     inhibit["source_matchers"] = [f'alertname="{GATES[gate_row].alert}s"']
     assert inhibit_problems(config, gate_row)
@@ -354,6 +362,7 @@ def test_one_inhibit_rules_key_holds_both_gate_inhibits():
     """A duplicated YAML key keeps one value and drops the other without an error."""
     text = rendered_alertmanager_text()
     assert text.count("\ninhibit_rules:") == 1
-    sources = [i["source_matchers"] for i in yaml_fast.safe_load(text)["inhibit_rules"]]
+    config: dict = as_object(yaml_fast.safe_load(text), "alertmanager.yml")
+    sources = [i["source_matchers"] for i in config["inhibit_rules"]]
     for gate in GATES.values():
         assert [f'alertname="{gate.alert}"'] in sources

@@ -19,6 +19,7 @@ from dev.fanout_lib.target import branch_name
 from lib.worktree_owner import WORKTREE_PREFIX_ENV
 from lib import yaml_fast
 from lib.git_testing import git
+from lib.json_types import as_object
 
 COMPONENT = REPO / "hosts" / "components" / "claude-code" / "component.yml"
 TOKEN = "sentinel-agent-gh-token"
@@ -30,7 +31,8 @@ def test_gh_reads_the_token_for_the_agents_own_account() -> None:
         "agent-gh-hosts.yml.j2",
         {"claude_code_agent_gh_token": TOKEN},
     )
-    host = yaml_fast.safe_load(rendered)["github.com"]
+    hosts: dict = as_object(yaml_fast.safe_load(rendered), "gh hosts.yml")
+    host = hosts["github.com"]
     assert host["users"] == {"claudemachineacct1": {"oauth_token": TOKEN}}
     assert host["oauth_token"] == TOKEN
     assert host["user"] == "claudemachineacct1"
@@ -40,7 +42,9 @@ def test_gh_reads_the_token_for_the_agents_own_account() -> None:
 def test_the_token_file_is_the_agents_alone_and_the_operator_only_traverses_its_directory(
     tmp_path,
 ) -> None:
-    component = yaml_fast.safe_load(COMPONENT.read_text())
+    component: dict = as_object(
+        yaml_fast.safe_load(COMPONENT.read_text()), "component.yml"
+    )
     (output,) = [o for o in component["outputs"] if o["path"].endswith("gh/hosts.yml")]
     assert (output["owner"], output["group"], output["mode"]) == (
         "claude",
@@ -99,8 +103,11 @@ def enter_worktree_branch(name: str) -> str:
 
 def fence_lets_push(branch: str) -> bool:
     """Whether a branch falls in one of the agent branch fence's exclusions."""
-    defaults = yaml_fast.safe_load(
-        (REPO / "hosts/components/github-checks/defaults/main.yml").read_text()
+    defaults: dict = as_object(
+        yaml_fast.safe_load(
+            (REPO / "hosts/components/github-checks/defaults/main.yml").read_text()
+        ),
+        "defaults/main.yml",
     )
     globs = defaults["github_fence_ruleset_exclude"]
     assert globs, "the fence declares no exclusions"

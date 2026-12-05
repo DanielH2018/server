@@ -11,6 +11,7 @@ import functools
 
 from lib.estate import host_vars
 from lib import yaml_fast
+from lib.json_types import as_object
 
 from renderer.renderer_lib import host as host_mode
 
@@ -52,10 +53,16 @@ def _pi_services():
 def _packaged_services():
     """Every service of the Pi's rendered Compose project, by name."""
     package = host_mode.render_host("daniel-pi")
-    top = yaml_fast.safe_load(package.files[f"{COMPOSE}/compose.yaml"][0].decode())
+    top: dict = as_object(
+        yaml_fast.safe_load(package.files[f"{COMPOSE}/compose.yaml"][0].decode()),
+        "compose.yaml",
+    )
     services = {}
     for include in top["include"]:
-        body = yaml_fast.safe_load(package.files[include["path"]][0].decode())
+        body: dict = as_object(
+            yaml_fast.safe_load(package.files[include["path"]][0].decode()),
+            include["path"],
+        )
         services |= body["services"]
     return services
 

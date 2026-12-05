@@ -14,6 +14,7 @@ from deploy_tools import bundle_census
 from deploy_tools import promote
 from lib import yaml_fast
 from lib.exit_codes import FAILED, OK, RENDER_OK
+from lib.json_types import as_object
 from lib.repo_paths import K8S_ROLES
 from lib.tag_kinds import DEFERRED, PREPULL, SNAPSHOT, VERIFY
 from renderer import homelab_render
@@ -402,7 +403,10 @@ def test_a_rendered_verify_directory_passes_check_bundle_only_for_its_role(
         "verify-check.yaml",
     ]
     assert "name: littlelink-verify" in (verify / "verify-check.yaml").read_text()
-    docs = list(yaml_fast.safe_load_all((out / "flux" / "littlelink.yaml").read_text()))
+    docs: list[dict] = [
+        as_object(d, "littlelink.yaml")
+        for d in yaml_fast.safe_load_all((out / "flux" / "littlelink.yaml").read_text())
+    ]
     assert [d["metadata"]["name"] for d in docs] == ["littlelink", "littlelink-verify"]
     assert docs[1]["spec"]["dependsOn"] == [{"name": "littlelink"}]
 

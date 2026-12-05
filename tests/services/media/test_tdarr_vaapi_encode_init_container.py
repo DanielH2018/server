@@ -10,6 +10,7 @@ Run: uv run pytest tests/services/media/test_tdarr_vaapi_encode_init_container.p
 """
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from _helpers import K8S_ROLES, load_defaults
 from _k8s_render import host_context, render_role_template
 
@@ -17,9 +18,11 @@ _TDARR = K8S_ROLES / "tdarr"
 
 
 def _pod() -> dict:
-    return yaml_fast.safe_load(render_role_template("tdarr", "deployment.yaml.j2"))[
-        "spec"
-    ]["template"]["spec"]
+    deployment: dict = as_object(
+        yaml_fast.safe_load(render_role_template("tdarr", "deployment.yaml.j2")),
+        "tdarr deployment.yaml",
+    )
+    return deployment["spec"]["template"]["spec"]
 
 
 def test_the_init_container_encodes_through_vaapi_with_tdarrs_image_and_device() -> (

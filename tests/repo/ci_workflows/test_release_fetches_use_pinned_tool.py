@@ -21,6 +21,7 @@ from _helpers import REPO
 from _release_fetch_census import UNRESOLVED, release_fetches
 from homelab_tool_fetch import TOOL_RETRY_WINDOW_S
 from lib import yaml_fast
+from lib.json_types import as_object
 
 ACTION = ".github/actions/pinned-tool/action.yml"
 GITLEAKS_ACTION = ".github/actions/gitleaks/action.yml"
@@ -89,22 +90,26 @@ KNOWN_CALLERS = {
 
 def _sources() -> dict[str, dict]:
     """Each workflow, and each composite action but pinned-tool read as a one-job workflow."""
-    found = {
-        p.name: yaml_fast.safe_load(p.read_text(encoding="utf-8"))
+    found: dict[str, dict] = {
+        p.name: as_object(yaml_fast.safe_load(p.read_text(encoding="utf-8")), p.name)
         for p in sorted((REPO / ".github/workflows").glob("*.yml"))
     }
     for action in sorted((REPO / ".github/actions").glob("*/action.yml")):
         if action != REPO / ACTION:
-            steps = yaml_fast.safe_load(action.read_text(encoding="utf-8"))["runs"]
+            doc: dict = as_object(
+                yaml_fast.safe_load(action.read_text(encoding="utf-8")), str(action)
+            )
+            steps = doc["runs"]
             name = action.parent.name
             found[name] = {"jobs": {name: {"steps": steps["steps"]}}}
     return found
 
 
 def _action_steps() -> list[dict]:
-    return yaml_fast.safe_load((REPO / ACTION).read_text(encoding="utf-8"))["runs"][
-        "steps"
-    ]
+    doc: dict = as_object(
+        yaml_fast.safe_load((REPO / ACTION).read_text(encoding="utf-8")), ACTION
+    )
+    return doc["runs"]["steps"]
 
 
 def installer_uses(sources: dict[str, dict]) -> set[str]:
@@ -405,7 +410,8 @@ def test_an_installer_action_is_flagged():
 def test_a_weakened_action_is_flagged(old, new, problem):
     text = (REPO / ACTION).read_text(encoding="utf-8")
     assert old in text, old
-    steps = yaml_fast.safe_load(text.replace(old, new))["runs"]["steps"]
+    doc: dict = as_object(yaml_fast.safe_load(text.replace(old, new)), "action.yml")
+    steps = doc["runs"]["steps"]
     assert any(problem in p for p in fetch_problems(steps)), fetch_problems(steps)
 
 
@@ -428,7 +434,10 @@ def test_a_weakened_inline_fetch_is_flagged(old, new, problem):
     text = (REPO / ".github/workflows/promote.yml").read_text(encoding="utf-8")
     assert old in text, old
     found = inline_problems(
-        yaml_fast.safe_load(text.replace(old, new)), "promote.yml", "publish", COSIGN
+        as_object(yaml_fast.safe_load(text.replace(old, new)), "promote.yml"),
+        "promote.yml",
+        "publish",
+        COSIGN,
     )
     assert any(problem in p for p in found), found
 
@@ -454,7 +463,8 @@ def test_a_weakened_inline_fetch_is_flagged(old, new, problem):
 def test_a_weakened_gitleaks_fetch_is_flagged(old, new, problem):
     text = (REPO / GITLEAKS_ACTION).read_text(encoding="utf-8")
     assert old in text, old
-    steps = yaml_fast.safe_load(text.replace(old, new))["runs"]["steps"]
+    doc: dict = as_object(yaml_fast.safe_load(text.replace(old, new)), "action.yml")
+    steps = doc["runs"]["steps"]
     found = inline_problems(
         {"jobs": {"gitleaks": {"steps": steps}}}, "gitleaks", "gitleaks", GITLEAKS_REPO
     )

@@ -18,6 +18,7 @@ import ipaddress
 from lib.estate import shared_vars
 from _k8s_render import rendered_texts
 from lib import yaml_fast
+from lib.json_types import as_object
 
 
 def _dnsmasq_conf() -> str:
@@ -26,14 +27,14 @@ def _dnsmasq_conf() -> str:
     Each ConfigMap's data values joined: dnsmasq directives are lines inside a YAML string
     value, and the rendered text may hold that value on one escaped line.
     """
-    values = [
-        value
+    docs: list[dict] = [
+        as_object(doc, tpl)
         for role, tpl, text in rendered_texts()
         if role == "pihole" and tpl.endswith("configmap.yaml.j2")
         for doc in yaml_fast.safe_load_all(text)
         if doc
-        for value in doc["data"].values()
     ]
+    values = [value for doc in docs for value in doc["data"].values()]
     assert values, "pihole's configmap template rendered nothing — the census is empty"
     return "\n".join(values)
 

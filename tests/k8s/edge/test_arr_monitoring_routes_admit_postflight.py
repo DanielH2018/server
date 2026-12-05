@@ -25,6 +25,7 @@ from jinja2.exceptions import UndefinedError
 
 from lib import yaml_fast
 from lib.guard_jinja_env import make_env, register_ansible_filters
+from lib.json_types import as_object
 from lib.repo_paths import SHARED_TPL
 from _manifest_guards import (
     ALL_VARS_VALUES,
@@ -53,7 +54,12 @@ def _monitoring_matches() -> dict[str, str]:
             K8S / entry["name"] / "templates" / "ingressroute-monitoring.yaml.j2",
             **_role_context(entry["name"], container_item=entry, domain="example.com"),
         )
-        for doc in (d for d in yaml_fast.safe_load_all(rendered) if d):
+        docs: list[dict] = [
+            as_object(d, f"{entry['name']} ingressroute-monitoring")
+            for d in yaml_fast.safe_load_all(rendered)
+            if d
+        ]
+        for doc in docs:
             if not doc["metadata"]["name"].endswith("-monitoring"):
                 continue
             matches[entry["name"]] = doc["spec"]["routes"][0]["match"]
@@ -210,9 +216,10 @@ def test_dropping_the_bridge_grant_with_a_replacement_cidr_is_clean():
         "{{ monitoring_route('freshrss', 'freshrss', 8080, '/api',"
         " extra_client_cidrs=['10.42.0.1/32'], include_bridge_ip=false) }}"
     )
-    match = next(d for d in yaml_fast.safe_load_all(rendered) if d)["spec"]["routes"][
-        0
-    ]["match"]
+    route: dict = as_object(
+        next(d for d in yaml_fast.safe_load_all(rendered) if d), "monitoring_route"
+    )
+    match = route["spec"]["routes"][0]["match"]
     assert "ClientIP(`10.42.0.1/32`)" in match
     assert "10.0.0.161" not in match
 

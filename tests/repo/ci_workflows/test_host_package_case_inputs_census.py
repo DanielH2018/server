@@ -18,6 +18,7 @@ from pathlib import Path
 from _helpers import REPO
 from lib import yaml_fast
 from lib.git_testing import git_out
+from lib.json_types import as_object
 
 CI_WORKFLOW = REPO / ".github" / "workflows" / "ci.yml"
 # The render step sits in the build job and the image step in the cases legs.
@@ -37,7 +38,8 @@ _CASE_PACKAGES = ("validate",)
 
 
 def _job_steps() -> list[dict]:
-    jobs = yaml_fast.safe_load(CI_WORKFLOW.read_text())["jobs"]
+    workflow: dict = as_object(yaml_fast.safe_load(CI_WORKFLOW.read_text()), "ci.yml")
+    jobs = workflow["jobs"]
     return [step for job in JOBS for step in jobs[job]["steps"]]
 
 

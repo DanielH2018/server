@@ -37,6 +37,7 @@ from _k8s_render import render_role_template
 from _restore_drill import DRILL_DEFAULTS, DRILL_TEMPLATE, harness, selected
 from _shell_render import rendered_shell_text
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.repo_paths import K3S_HOST_CHECKS_DEFAULTS
 from lib.longhorn_lib import longhorn_backup_health_logic as logic
 
@@ -89,7 +90,7 @@ def test_drill_rotates_over_the_declared_backup_set() -> None:
     PVC's storageClassName is immutable and still reads `longhorn` on volumes dropped from the
     backup set on 2026-08-08, so filtering by class would drill volumes nothing backs up.
     """
-    defaults = load_yaml(DRILL_DEFAULTS)
+    defaults: dict = as_object(load_yaml(DRILL_DEFAULTS), "defaults/main.yml")
     assert defaults["k3s_longhorn_restore_drill_pvc"] == "", (
         "the drill is pinned to one volume — rotation is disabled and 24 volumes go unproven"
     )
@@ -252,12 +253,18 @@ def test_check_seven_pages_below_backup_failure_severity() -> None:
 
 def test_drill_runs_as_its_own_serviceaccount_with_write_grants() -> None:
     """It creates and deletes cluster objects; the read-only SA is Forbidden on all of it."""
-    cronjob = next(yaml_fast.safe_load_all(render_role_template(*CRONJOB)))
+    cronjob: dict = as_object(
+        next(yaml_fast.safe_load_all(render_role_template(*CRONJOB))), "cronjob.yaml"
+    )
     pod = cronjob["spec"]["jobTemplate"]["spec"]["template"]["spec"]
     assert pod["serviceAccountName"] == "longhorn-restore-drill"
+    rbac: list[dict] = [
+        as_object(doc, "rbac.yaml")
+        for doc in yaml_fast.safe_load_all(render_role_template(*RBAC))
+    ]
     verbs = {
         (rule["resources"][0], verb)
-        for doc in yaml_fast.safe_load_all(render_role_template(*RBAC))
+        for doc in rbac
         if doc["kind"] in ("Role", "ClusterRole")
         for rule in doc["rules"]
         for verb in rule["verbs"]
@@ -272,7 +279,7 @@ def test_drill_runs_as_its_own_serviceaccount_with_write_grants() -> None:
 
 def test_drill_runs_daily() -> None:
     """A monthly drill leaves a broken restore path undetected for weeks."""
-    defaults = load_yaml(DRILL_DEFAULTS)
+    defaults: dict = as_object(load_yaml(DRILL_DEFAULTS), "defaults/main.yml")
     minute, hour, dom, month, dow = defaults["k3s_longhorn_restore_drill_cron"].split()
     assert (dom, month, dow) == ("*", "*", "*"), (
         "the drill must run every night for the rotation to cover the fleet"
@@ -288,7 +295,7 @@ def test_cadence_and_staleness_window_move_together() -> None:
     Raising the cadence without lowering the window buys zero detection latency, which is the
     trap this pairing exists to prevent.
     """
-    defaults = load_yaml(K3S_HOST_CHECKS_DEFAULTS)
+    defaults: dict = as_object(load_yaml(K3S_HOST_CHECKS_DEFAULTS), "defaults/main.yml")
     max_age = defaults["k3s_longhorn_restore_drill_max_age_days"]
     assert 2 <= max_age <= 7, (
         f"max_age_days is {max_age}: a nightly drill should tolerate a couple of bad nights, "

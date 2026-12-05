@@ -29,6 +29,7 @@ Run: uv run pytest tests/services/monitor_bridge/test_monitor_bridge_modules.py
 import ast
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from _helpers import (
     REPO,
     import_bindings,
@@ -48,7 +49,10 @@ CHECKOUT_ONLY = frozenset({"longhorn_robustness.py"})
 
 
 def _ship_list():
-    defaults = yaml_fast.safe_load((ROLE / "defaults" / "main.yml").read_text())
+    defaults: dict = as_object(
+        yaml_fast.safe_load((ROLE / "defaults" / "main.yml").read_text()),
+        "defaults/main.yml",
+    )
     return list(defaults["monitor_bridge_modules"])
 
 

@@ -10,6 +10,7 @@ from deploy_tools import chained_timeout
 from deploy_tools.promote_lib import verify_promotion as vp
 from deploy_tools.promote_lib import wait as promote_wait
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.repo_paths import REPO
 from renderer.renderer_lib.bundle import bundle_files as render_bundle
 
@@ -181,7 +182,11 @@ def publish_pipeline_s() -> int:
     `verify`'s wait. The `promote` job's own budget is left out: most of it is `decide`'s wait
     on a verification already in flight.
     """
-    jobs = yaml_fast.safe_load(
-        (REPO / ".github/workflows/promote.yml").read_text(encoding="utf-8")
-    )["jobs"]
+    workflow: dict = as_object(
+        yaml_fast.safe_load(
+            (REPO / ".github/workflows/promote.yml").read_text(encoding="utf-8")
+        ),
+        "promote.yml",
+    )
+    jobs = workflow["jobs"]
     return sum(int(jobs[job]["timeout-minutes"]) * 60 for job in ("render", "publish"))

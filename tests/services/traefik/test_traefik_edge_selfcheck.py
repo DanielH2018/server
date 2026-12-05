@@ -25,6 +25,7 @@ import pytest
 
 
 from lib import yaml_fast
+from lib.json_types import as_object
 
 from lib.repo_paths import K8S_ROLES
 
@@ -40,13 +41,19 @@ def _render(template: str, overrides: dict | None = None) -> str:
 
 
 def _traefik_container(overrides: dict | None = None) -> dict:
-    doc = yaml_fast.safe_load(_render("deployment.yaml.j2", overrides))
+    doc: dict = as_object(
+        yaml_fast.safe_load(_render("deployment.yaml.j2", overrides)),
+        "deployment.yaml",
+    )
     containers = doc["spec"]["template"]["spec"]["containers"]
     return next(c for c in containers if c["name"] == "traefik")
 
 
 def _selfcheck_route() -> dict:
-    doc = yaml_fast.safe_load(_render("edge-selfcheck-ingressroute.yaml.j2"))
+    doc: dict = as_object(
+        yaml_fast.safe_load(_render("edge-selfcheck-ingressroute.yaml.j2")),
+        "edge-selfcheck-ingressroute.yaml",
+    )
     assert doc["kind"] == "IngressRoute", doc["kind"]
     return doc
 

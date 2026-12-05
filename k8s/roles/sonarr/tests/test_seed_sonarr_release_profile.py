@@ -16,6 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
@@ -26,7 +27,10 @@ from lib.tag_kinds import VERIFY
 TAG = "sonarr"
 KEY = "fixture-key"
 SCRIPT = "seed_sonarr_release_profile.py"
-DEFAULTS = yaml_fast.safe_load((K8S_ROLES / "sonarr/defaults/main.yml").read_text())
+DEFAULTS: dict = as_object(
+    yaml_fast.safe_load((K8S_ROLES / "sonarr/defaults/main.yml").read_text()),
+    "sonarr/defaults/main.yml",
+)
 NAME = DEFAULTS["sonarr_k8s_air_date_profile_name"]
 TAGS = [{"id": 1, "label": "anime"}, {"id": 2, "label": "kids"}]
 OTHER_PROFILE = {
@@ -50,7 +54,7 @@ def flipped(tmp_path_factory) -> list[dict]:
     assert shadow_diff.main(["stubs", "--out", str(path)]) == 0
     rendered = cluster.render_tag(TAG, load_stubs(path))
     return [
-        doc
+        as_object(doc, name)
         for name, text in sorted(rendered.kinds[VERIFY].items())
         if name != "kustomization.yaml"
         for doc in yaml_fast.safe_load_all(text)

@@ -12,6 +12,7 @@ The subject is the file each node's package installs: the k3s components'
 import types
 
 from lib.estate import host_vars
+from lib.json_types import as_object
 from lib.repo_paths import REPO
 from lib import yaml_fast
 from renderer.renderer_lib import host as host_mode
@@ -41,9 +42,8 @@ def _installed_wifi_file(host: str, ssid: str, password: str) -> str:
 
 def wifi_fallback_problems(text: str, link: str, ssid: str, password: str) -> list[str]:
     """What keeps the rendered netplan file from making `link` a lower-priority uplink."""
-    iface = (
-        (yaml_fast.safe_load(text) or {}).get("network", {}).get("wifis", {}).get(link)
-    )
+    netplan: dict = as_object(yaml_fast.safe_load(text) or {}, "netplan file")
+    iface = netplan.get("network", {}).get("wifis", {}).get(link)
     if iface is None:
         return [f"no wifis entry for {link}"]
     problems = []

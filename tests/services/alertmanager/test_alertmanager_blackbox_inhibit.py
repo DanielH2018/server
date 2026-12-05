@@ -15,6 +15,7 @@ Run: uv run pytest tests/services/alertmanager/test_alertmanager_blackbox_inhibi
 import re
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from test_alertmanager_host_check_inhibit import _selects, inhibit_rules, inhibited
 from test_alertmanager_routing import RULES_DIR, ingress_set
 
@@ -24,9 +25,11 @@ INGRESS_JOB = "blackbox-ingress"
 
 def scrape_down_rule(job: str) -> dict:
     """The one `ScrapeTargetDown` rule whose job matcher names `job`, from the shipped rules."""
-    [group] = yaml_fast.safe_load((RULES_DIR / "scrape-targets.yaml").read_text())[
-        "groups"
-    ]
+    doc: dict = as_object(
+        yaml_fast.safe_load((RULES_DIR / "scrape-targets.yaml").read_text()),
+        "scrape-targets.yaml",
+    )
+    [group] = doc["groups"]
     named = re.compile(r'^up\{job(?:=~|=)"([^"]+)"\} == 0$')
 
     def jobs(rule: dict) -> list[str]:

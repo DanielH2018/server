@@ -14,6 +14,7 @@ import pytest
 
 from lib import yaml_fast
 from lib.exit_codes import RENDER_FAILED, RENDER_OK, RENDER_REFUSED
+from lib.json_types import as_object
 from renderer import homelab_render
 from renderer.renderer_lib.bundle import CLUSTER_VARS_FILE
 from renderer.renderer_lib.cluster import KUSTOMIZATION
@@ -62,10 +63,18 @@ def test_a_role_with_render_sops_manifests_gets_the_copy_and_decryption(
     assert code == RENDER_OK
     directory = out / "cluster" / "pi-peer-backup"
     assert (directory / SOPS_NAME).read_bytes() == SOPS_MANIFEST.encode()
-    listed = yaml_fast.safe_load((directory / KUSTOMIZATION).read_text())["resources"]
+    kustomization: dict = as_object(
+        yaml_fast.safe_load((directory / KUSTOMIZATION).read_text()), KUSTOMIZATION
+    )
+    listed = kustomization["resources"]
     assert SOPS_NAME in listed
-    docs = yaml_fast.safe_load_all((out / "flux" / "pi-peer-backup.yaml").read_text())
-    assert next(docs)["spec"]["decryption"] == {
+    doc: dict = as_object(
+        next(
+            yaml_fast.safe_load_all((out / "flux" / "pi-peer-backup.yaml").read_text())
+        ),
+        "pi-peer-backup.yaml",
+    )
+    assert doc["spec"]["decryption"] == {
         "provider": "sops",
         "secretRef": {"name": "sops-age"},
     }
@@ -74,7 +83,10 @@ def test_a_role_with_render_sops_manifests_gets_the_copy_and_decryption(
 def test_a_role_without_render_sops_manifests_gets_neither(tmp_path, cluster_file):
     code, out = _sops_render(tmp_path, cluster_file, SOPS_MANIFEST)
     assert code == RENDER_OK
-    flux = yaml_fast.safe_load((out / "flux" / "bento-pdf.yaml").read_text())
+    flux: dict = as_object(
+        yaml_fast.safe_load((out / "flux" / "bento-pdf.yaml").read_text()),
+        "bento-pdf.yaml",
+    )
     assert "decryption" not in flux["spec"]
     assert not list((out / "cluster" / "bento-pdf").glob("*.sops.*"))
 

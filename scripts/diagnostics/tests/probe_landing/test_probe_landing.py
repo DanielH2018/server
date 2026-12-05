@@ -11,6 +11,7 @@ from diagnostics.probe_lib import core, landing_verdicts
 from diagnostics.probe_lib.cli_parser import _build_parser
 from diagnostics.probe_lib import landing_blockers as landing
 from diagnostics.probe_lib.promote_state import PromoteReads
+from lib.json_types import as_object
 from lib.repo_paths import REPO
 from ci_verdict import WorkflowRun
 
@@ -270,8 +271,11 @@ def test_deploy_ui_url_is_the_host_vars_server_ip_not_the_hostname(tmp_path):
 def test_deploy_ui_port_is_the_components_default():
     from lib import yaml_fast
 
-    defaults = yaml_fast.safe_load(
-        (REPO / "hosts/components/deploy-ui/defaults/main.yml").read_text()
+    defaults: dict = as_object(
+        yaml_fast.safe_load(
+            (REPO / "hosts/components/deploy-ui/defaults/main.yml").read_text()
+        ),
+        "defaults/main.yml",
     )
     assert landing.DEPLOY_UI_PORT == defaults["deploy_ui_port"]
 

@@ -9,6 +9,7 @@ import pytest
 import yaml
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from renderer import shadow_diff
 from renderer.template_filters.secret_stubs import (
     homelab_secret_stub,
@@ -30,8 +31,10 @@ def unexpected_entries(stub_file: Path) -> dict[str, object]:
     secret-key stub map plus `homelab_secret_stubs: true`. A missing key comes back with the
     value `<missing>`.
     """
-    loaded = yaml_fast.safe_load(stub_file.read_text())
-    keys = homelab_stub_keys(yaml_fast.safe_load(shadow_diff.SECRETS.read_text()))
+    loaded: dict = as_object(yaml_fast.safe_load(stub_file.read_text()), "stubs.yml")
+    keys = homelab_stub_keys(
+        as_object(yaml_fast.safe_load(shadow_diff.SECRETS.read_text()), "secrets.yml")
+    )
     expected: dict[str, object] = {key: homelab_secret_stub(key) for key in keys}
     expected[shadow_diff.SENTINEL] = True
     extra: dict[str, object] = {
@@ -45,7 +48,10 @@ def test_the_stub_file_holds_only_the_secret_stubs_and_the_sentinel_is_clean(tmp
     assert shadow_diff.main(["stubs", "--out", str(out)]) == 0
     assert unexpected_entries(out) == {}
     # Non-vacuity: the file holds a secret key's stub, not only the sentinel.
-    assert yaml_fast.safe_load(out.read_text())["email"] == "stub-email"
+    assert (
+        as_object(yaml_fast.safe_load(out.read_text()), "stubs.yml")["email"]
+        == "stub-email"
+    )
 
 
 def test_a_stub_writer_that_adds_a_non_secret_key_is_flagged(tmp_path):

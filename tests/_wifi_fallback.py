@@ -7,6 +7,7 @@ it through this one helper.
 import types
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.repo_paths import REPO
 
 WIFI_FILE = "/etc/netplan/80-homelab-wifi-fallback.yaml"
@@ -26,4 +27,4 @@ def installed_wifi_file(package, ssid: str, password: str) -> dict:
         {"wifi_ssid": ssid, "wifi_password": password},
         output.get("format"),
     )
-    return yaml_fast.safe_load(rendered)
+    return as_object(yaml_fast.safe_load(rendered), "wifi fallback netplan")

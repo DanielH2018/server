@@ -13,6 +13,7 @@ import json
 
 from _helpers import K8S_ROLES, load_defaults, load_yaml
 from _k8s_render import rendered_docs
+from lib.json_types import as_object
 from lib.repo_paths import K8S_SERVICES
 
 ROLE = K8S_ROLES / "artifacts"
@@ -116,7 +117,8 @@ def test_the_service_list_is_json_and_holds_the_platform_names() -> None:
 def test_no_platform_name_duplicates_a_containers_list_entry() -> None:
     """The index already takes every containers_list name, so a platform name that gained an
     entry is dead weight that hides whether the list still means "no entry"."""
-    entries = {entry["name"] for entry in load_yaml(K8S_SERVICES)["containers_list"]}
+    services: dict = as_object(load_yaml(K8S_SERVICES), "services.yml")
+    entries = {entry["name"] for entry in services["containers_list"]}
     platform = set(load_defaults(ROLE)["artifacts_platform_services"])
     assert sorted(platform & entries) == []
 

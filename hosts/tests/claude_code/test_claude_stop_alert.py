@@ -15,6 +15,7 @@ import pytest
 from _helpers import REPO
 from _setup_render import render_component_text
 from lib import yaml_fast
+from lib.json_types import as_object, as_object_list
 
 COMPONENT = REPO / "hosts" / "components" / "claude-code" / "component.yml"
 RULE = "50-claude-stop-alert.rules.j2"
@@ -70,9 +71,13 @@ def test_the_alert_names_a_session_not_a_fanout_batch() -> None:
     body = "\n".join(line for line in unit.splitlines() if not line.startswith("#"))
     assert "session" in body
     assert "fanout" not in body and "fan-out" not in body
+    component: dict = as_object(
+        yaml_fast.safe_load(COMPONENT.read_text()), "component.yml"
+    )
+    files: list[dict] = as_object_list(component["files"], "files")
     shipped = [
         entry["dst"]
-        for entry in yaml_fast.safe_load(COMPONENT.read_text())["files"]
+        for entry in files
         if entry.get("src") == "units/claude-stop-alert@.service"
     ]
     assert shipped == ["/usr/lib/systemd/system/claude-stop-alert@.service"]

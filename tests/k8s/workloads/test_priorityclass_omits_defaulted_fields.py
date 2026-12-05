@@ -20,6 +20,7 @@ or a macro still parses out as the API server would receive it.
 
 import pytest
 from lib import yaml_fast
+from lib.json_types import as_object
 
 from _k8s_render import rendered_k8s_text
 
@@ -31,9 +32,9 @@ TEMPLATE = "k8s/cluster-base/priorityclass.yaml.j2"
 DEFAULTED_AWAY = ("globalDefault",)
 
 
-def _documents():
+def _documents() -> list[dict]:
     docs = [
-        d
+        as_object(d, TEMPLATE)
         for d in yaml_fast.safe_load_all(
             rendered_k8s_text("cluster-base", "priorityclass.yaml.j2")
         )

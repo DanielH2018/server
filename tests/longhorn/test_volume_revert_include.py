@@ -1,6 +1,7 @@
 """Every role that takes snapshots restores its own replicas, or a revert leaves it at zero."""
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from _k8s_render import rendered_docs
 from lib.repo_paths import REPO
 
@@ -9,9 +10,10 @@ def _snapshot_roles() -> dict[str, list[str]]:
     """Every role that opts into a pre-deploy snapshot, and the claims it declares."""
     roles = {}
     for defaults in sorted((REPO / "k8s/roles").glob("*/defaults/main.yml")):
-        declared = (yaml_fast.safe_load(defaults.read_text()) or {}).get(
-            "k8s_autodeploy_snapshot_pvcs"
+        role_defaults: dict = as_object(
+            yaml_fast.safe_load(defaults.read_text()) or {}, "defaults/main.yml"
         )
+        declared = role_defaults.get("k8s_autodeploy_snapshot_pvcs")
         if declared:
             roles[defaults.parents[1].name] = declared
     return roles

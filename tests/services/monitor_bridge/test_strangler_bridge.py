@@ -15,6 +15,7 @@ Run: uv run pytest tests/services/monitor_bridge/test_strangler_bridge.py
 
 from lib.k8s_roles import resolved_manifest_files
 from lib import yaml_fast
+from lib.json_types import as_object
 from jinja2 import ChainableUndefined
 from lib.guard_jinja_env import template_env
 from _helpers import K8S_ROLES, SHARED_TPL
@@ -39,8 +40,13 @@ def _gate_config() -> dict:
         k8s_namespace="homelab",
         livesync_sync_token="TESTTOKEN",
     )
-    manifest = yaml_fast.safe_load(rendered)
-    return yaml_fast.safe_load(manifest["stringData"]["livesync-gate.yml"])
+    manifest: dict = as_object(
+        yaml_fast.safe_load(rendered), "livesync-gate-secret.yaml"
+    )
+    return as_object(
+        yaml_fast.safe_load(manifest["stringData"]["livesync-gate.yml"]),
+        "livesync-gate.yml",
+    )
 
 
 def test_gate_serves_every_token_router():

@@ -18,6 +18,7 @@ defaults on — are `tests/k8s/flux/test_staging_opt_out_flags_render.py`'s.
 """
 
 from lib import yaml_fast
+from lib.json_types import as_object
 
 from _k8s_render import render_role_template
 from lib.render_context import render_context
@@ -38,7 +39,10 @@ def _claims(manage_acme: bool) -> list:
 
 
 def _deployment(manage_acme: bool) -> dict:
-    return yaml_fast.safe_load(_render("deployment.yaml.j2", manage_acme))
+    return as_object(
+        yaml_fast.safe_load(_render("deployment.yaml.j2", manage_acme)),
+        "deployment.yaml",
+    )
 
 
 def _pod_spec(manage_acme: bool) -> dict:
@@ -46,14 +50,18 @@ def _pod_spec(manage_acme: bool) -> dict:
 
 
 def test_resolver_is_declared_with_acme_on_and_absent_with_it_off() -> None:
-    config = yaml_fast.safe_load(_render("static-config.yaml.j2", True))["data"][
-        "traefik.yml"
-    ]
+    acme_on: dict = as_object(
+        yaml_fast.safe_load(_render("static-config.yaml.j2", True)),
+        "static-config.yaml",
+    )
+    config = acme_on["data"]["traefik.yml"]
     assert "certificatesResolvers" in config
 
-    config = yaml_fast.safe_load(_render("static-config.yaml.j2", False))["data"][
-        "traefik.yml"
-    ]
+    acme_off: dict = as_object(
+        yaml_fast.safe_load(_render("static-config.yaml.j2", False)),
+        "static-config.yaml",
+    )
+    config = acme_off["data"]["traefik.yml"]
     assert "certificatesResolvers" not in config
 
 

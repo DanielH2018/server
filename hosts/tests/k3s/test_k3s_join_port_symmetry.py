@@ -25,6 +25,7 @@ Run: uv run pytest hosts/tests/k3s/test_k3s_join_port_symmetry.py
 """
 
 from _helpers import load_yaml
+from lib.json_types import as_object
 from lib.repo_paths import K3S_DEFAULTS
 
 
@@ -33,7 +34,7 @@ SERVER_ONLY = {("6443", "tcp")}
 
 
 def _ports(variable: str) -> set[tuple[str, str]]:
-    defaults = load_yaml(K3S_DEFAULTS)
+    defaults: dict = as_object(load_yaml(K3S_DEFAULTS), "k3s defaults/main.yml")
     assert variable in defaults, f"{variable} is gone from k3s defaults/main.yml"
     entries = defaults[variable]
     assert entries, f"{variable} is empty — this guard would pass vacuously"

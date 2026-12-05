@@ -14,6 +14,7 @@ import copy
 import datetime as dt
 
 from lib import yaml_fast
+from lib.json_types import as_object
 
 from secrets_mgmt import secret_rotation as sr
 from _rotation_fakes import Fakes, build_tools, named_calls
@@ -98,11 +99,14 @@ def test_audit_summary_caps_the_overdue_name_list():
 
 # A hand edit can give a row a tier the table lacks, such as the retired weekly tier; the audit must
 # read down on it rather than skip it.
-RETIRED = yaml_fast.safe_load("""
+RETIRED: dict = as_object(
+    yaml_fast.safe_load("""
 entries:
   retired_push_token: {tier: auto, last_rotated: '2026-08-01'}
   fresh_push_token: {tier: external, last_rotated: '2026-08-01'}
-""")
+"""),
+    "RETIRED",
+)
 
 
 def _audit_check_args():

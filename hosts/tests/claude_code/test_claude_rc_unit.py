@@ -41,6 +41,7 @@ from _agent_package import render_daniel_server_with
 from _helpers import load_yaml
 from _setup_render import CLAUDE_CODE, render_component_text, role_context
 from dev.fanout_lib.telemetry import SessionKind
+from lib.json_types import as_object
 from renderer.renderer_lib.environment import RenderError
 
 COMPONENT = "claude-code"
@@ -160,7 +161,9 @@ def test_pytest_fanout_is_capped(unit: str) -> None:
     assert re.search(
         r"^claude_code_rc_pytest_workers: *\d+", DEFAULTS.read_text(), re.M
     ), "claude_code_rc_pytest_workers is gone from defaults — the fan-out cap is unset"
-    workers = load_yaml(DEFAULTS)["claude_code_rc_pytest_workers"]
+    workers = as_object(load_yaml(DEFAULTS), "defaults/main.yml")[
+        "claude_code_rc_pytest_workers"
+    ]
     assert f"Environment=PYTEST_XDIST_AUTO_NUM_WORKERS={workers}" in unit, (
         "the unit must export PYTEST_XDIST_AUTO_NUM_WORKERS; without it a session's "
         "`-n auto` resolves to one worker per core and concurrent runs multiply it"
@@ -169,7 +172,9 @@ def test_pytest_fanout_is_capped(unit: str) -> None:
 
 def test_pytest_fanout_cap_follows_the_variable() -> None:
     """The rejecting half: a hardcoded count would pass the test above and ignore the default."""
-    workers = load_yaml(DEFAULTS)["claude_code_rc_pytest_workers"]
+    workers = as_object(load_yaml(DEFAULTS), "defaults/main.yml")[
+        "claude_code_rc_pytest_workers"
+    ]
     rendered = render(UNIT, claude_code_rc_pytest_workers=97)
     assert "Environment=PYTEST_XDIST_AUTO_NUM_WORKERS=97" in rendered, (
         "PYTEST_XDIST_AUTO_NUM_WORKERS must render from claude_code_rc_pytest_workers"
@@ -191,7 +196,9 @@ def test_memory_high_follows_the_variable(unit: str) -> None:
     assert re.search(
         r"^claude_code_rc_memory_high: *\S+", DEFAULTS.read_text(), re.M
     ), "claude_code_rc_memory_high is gone from defaults — MemoryHigh has no owner"
-    high = load_yaml(DEFAULTS)["claude_code_rc_memory_high"]
+    high = as_object(load_yaml(DEFAULTS), "defaults/main.yml")[
+        "claude_code_rc_memory_high"
+    ]
     assert f"MemoryHigh={high}" in unit, f"MemoryHigh must render defaults' {high}"
     rendered = render(UNIT, claude_code_rc_memory_high="97G")
     assert "MemoryHigh=97G" in rendered and f"MemoryHigh={high}" not in rendered, (
@@ -212,7 +219,9 @@ def test_memory_swap_max_bounds_the_cgroups_swap(unit: str) -> None:
     ), (
         "claude_code_rc_memory_swap_max is gone from defaults — MemorySwapMax has no owner"
     )
-    swap = load_yaml(DEFAULTS)["claude_code_rc_memory_swap_max"]
+    swap = as_object(load_yaml(DEFAULTS), "defaults/main.yml")[
+        "claude_code_rc_memory_swap_max"
+    ]
     assert f"MemorySwapMax={swap}" in unit, (
         f"MemorySwapMax must render defaults' {swap}"
     )

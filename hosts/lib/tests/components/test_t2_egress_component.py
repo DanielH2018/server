@@ -15,6 +15,7 @@ from diagnostics.probe_lib import alertmanager_api, alerts, obs_api
 from lib import yaml_fast
 from lib.estate import Inventory
 from lib.inventory_lists import host_vars_file
+from lib.json_types import as_object, as_object_list
 from lib.proc_testing import run, write_exec
 from lib.render_guard import copy_host_files
 from lib.estate import shared_vars
@@ -127,12 +128,7 @@ def test_a_stop_that_deletes_the_table_is_flagged(box):
 
 
 def test_the_rules_cover_exactly_the_session_users_the_users_arm_declares(box):
-    declared = {
-        user["uid"]
-        for name, spec in SESSION_USERS.items()
-        for user in yaml_fast.safe_load(spec.read_text())["users"]
-        if user["name"] == name
-    }
+    declared = declared_uids()
     assert len(declared) == len(SESSION_USERS), "a session user is no longer declared"
     rule_uids = {
         frozenset(int(uid) for uid in group.split(","))
@@ -143,9 +139,10 @@ def test_the_rules_cover_exactly_the_session_users_the_users_arm_declares(box):
 
 def test_squid_binds_the_proxy_address_logs_to_a_file_and_never_to_syslog(box):
     """I6: the request log stays in /var/log/squid, which Alloy does not tail."""
-    proxy = yaml_fast.safe_load(host_vars_file("daniel-box").read_text())[
-        "t2_egress_proxy"
-    ]
+    host_vars: dict = as_object(
+        yaml_fast.safe_load(host_vars_file("daniel-box").read_text()), "daniel-box vars"
+    )
+    proxy = host_vars["t2_egress_proxy"]
     conf = rendered(box, SQUID_CONF)
     assert f"http_port {proxy}\n" in conf
     assert "access_log daemon:/var/log/squid/t2-access.log t2" in conf
@@ -159,9 +156,10 @@ def test_squid_binds_the_proxy_address_logs_to_a_file_and_never_to_syslog(box):
 
 
 def test_both_sessions_send_their_traffic_through_the_proxy(box):
-    proxy = yaml_fast.safe_load(host_vars_file("daniel-box").read_text())[
-        "t2_egress_proxy"
-    ]
+    host_vars: dict = as_object(
+        yaml_fast.safe_load(host_vars_file("daniel-box").read_text()), "daniel-box vars"
+    )
+    proxy = host_vars["t2_egress_proxy"]
     for unit in SESSION_UNITS:
         text = rendered(box, unit)
         assert f"HTTPS_PROXY=http://{proxy} https_proxy=http://{proxy}" in text, unit
@@ -193,9 +191,10 @@ def test_without_a_proxy_address_no_session_names_one(box_off):
 def test_the_triage_kubeconfig_names_the_api_by_the_hosts_lan_address(box, tmp_path):
     """B3-1: no loopback port stays open to the session; the API goes through the proxy."""
     # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
-    server_ip = yaml_fast.safe_load(host_vars_file("daniel-box").read_text())[
-        "server_ip"
-    ]
+    host_vars: dict = as_object(
+        yaml_fast.safe_load(host_vars_file("daniel-box").read_text()), "daniel-box vars"
+    )
+    server_ip = host_vars["server_ip"]
     setup = rendered(box, TRIAGE_SETUP)
     (command,) = re.findall(r"^\s*(sed -i '[^']*') \S+$", setup, re.MULTILINE)
     kubeconfig = tmp_path / "kubeconfig"
@@ -218,12 +217,12 @@ ALLOWED_HOSTS = frozenset(
 
 
 def declared_uids() -> set[int]:
-    return {
-        user["uid"]
-        for name, spec in SESSION_USERS.items()
-        for user in yaml_fast.safe_load(spec.read_text())["users"]
-        if user["name"] == name
-    }
+    uids = set()
+    for name, spec in SESSION_USERS.items():
+        doc: dict = as_object(yaml_fast.safe_load(spec.read_text()), spec.name)
+        users: list[dict] = as_object_list(doc["users"], f"{spec.name} users")
+        uids |= {user["uid"] for user in users if user["name"] == name}
+    return uids
 
 
 def first(lines: list[str], needle: str) -> int:
@@ -232,9 +231,10 @@ def first(lines: list[str], needle: str) -> int:
 
 def test_each_session_uid_is_refused_everything_after_its_trace_and_the_proxy(box):
     """The trace sees refused attempts too, and only squid's address and port get past."""
-    proxy_host, proxy_port = yaml_fast.safe_load(
-        host_vars_file("daniel-box").read_text()
-    )["t2_egress_proxy"].split(":")
+    host_vars: dict = as_object(
+        yaml_fast.safe_load(host_vars_file("daniel-box").read_text()), "daniel-box vars"
+    )
+    proxy_host, proxy_port = host_vars["t2_egress_proxy"].split(":")
     rules = [s for s in statements(rendered(box, RULESET)) if s.startswith("add rule")]
     accept = first(
         rules, f"ip daddr {proxy_host} tcp dport {proxy_port} counter accept"
@@ -271,9 +271,10 @@ def test_each_session_uid_reaches_the_otlp_collector_by_its_pre_dnat_address(box
 
 
 def test_squid_admits_exactly_the_ruled_hosts_and_refuses_the_rest(box):
-    server_ip = yaml_fast.safe_load(host_vars_file("daniel-box").read_text())[
-        "server_ip"
-    ]
+    host_vars: dict = as_object(
+        yaml_fast.safe_load(host_vars_file("daniel-box").read_text()), "daniel-box vars"
+    )
+    server_ip = host_vars["server_ip"]
     conf = statements(rendered(box, SQUID_CONF))
     hosts = {line.split()[-1] for line in conf if line.startswith("acl t2_https ")}
     assert hosts == ALLOWED_HOSTS

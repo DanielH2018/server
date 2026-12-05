@@ -29,6 +29,7 @@ from _k8s_render import rendered_docs
 from lib import yaml_fast
 from lib.guard_jinja_env import make_env, register_ansible_filters
 from lib.estate import shared_vars
+from lib.json_types import as_object
 from lib.repo_paths import K3S_SERVER
 from renderer.renderer_lib import host as host_mode
 
@@ -67,7 +68,11 @@ SERVER_CONFIG = "/etc/rancher/k3s/config.yaml.d/50-homelab.yaml"
 
 def _component_defaults() -> dict:
     """The component's `defaults:` map, which host mode layers beneath group_vars."""
-    return yaml_fast.safe_load((COMPONENT / "component.yml").read_text())["defaults"]
+    component: dict = as_object(
+        yaml_fast.safe_load((COMPONENT / "component.yml").read_text()),
+        "k3s-server component.yml",
+    )
+    return component["defaults"]
 
 
 @functools.cache
@@ -79,7 +84,9 @@ def _shipped_auth_config() -> str:
 
 def _rendered_auth_config() -> dict:
     """The shipped `authentication-config.yaml` as the apiserver parses it."""
-    return yaml_fast.safe_load(_shipped_auth_config())
+    return as_object(
+        yaml_fast.safe_load(_shipped_auth_config()), "authentication-config.yaml"
+    )
 
 
 @functools.cache
@@ -90,7 +97,10 @@ def _shipped_apiserver_args() -> dict[str, str]:
     config.yaml.d, so the file the package ships is what k3s reads.
     """
     package = host_mode.render_host("daniel-box")
-    config = yaml_fast.safe_load(package.files[SERVER_CONFIG][0].decode())
+    config: dict = as_object(
+        yaml_fast.safe_load(package.files[SERVER_CONFIG][0].decode()),
+        "k3s server config",
+    )
     return dict(arg.split("=", 1) for arg in config["kube-apiserver-arg"])
 
 
@@ -241,7 +251,10 @@ def test_groups_prefix_matches_the_group_headlamp_binds():
     `k8s/roles/headlamp` binds the prefixed name. A mismatch is a login that succeeds onto an
     empty dashboard.
     """
-    headlamp = yaml_fast.safe_load((HEADLAMP / "defaults" / "main.yml").read_text())
+    headlamp: dict = as_object(
+        yaml_fast.safe_load((HEADLAMP / "defaults" / "main.yml").read_text()),
+        "headlamp defaults/main.yml",
+    )
     group = headlamp["headlamp_k8s_oidc_group"]
     for entry in _rendered_auth_config()["jwt"]:
         groups = entry["claimMappings"]["groups"]
@@ -262,7 +275,10 @@ def test_headlamp_sends_logins_to_an_issuer_the_apiserver_trusts():
     login that completes at Authelia and is then refused — with the dashboard rendered and
     every call Forbidden.
     """
-    headlamp = yaml_fast.safe_load((HEADLAMP / "defaults" / "main.yml").read_text())
+    headlamp: dict = as_object(
+        yaml_fast.safe_load((HEADLAMP / "defaults" / "main.yml").read_text()),
+        "headlamp defaults/main.yml",
+    )
     issuer = (
         _env()
         .from_string(headlamp["headlamp_k8s_oidc_issuer_url"])
@@ -282,7 +298,10 @@ def _authelia_client_ids() -> set[str]:
         raw = (doc.get("stringData") or {}).get("configuration.yml")
         if not raw:
             continue
-        oidc = (yaml_fast.safe_load(raw).get("identity_providers") or {}).get("oidc")
+        authelia: dict = as_object(
+            yaml_fast.safe_load(raw), "authelia configuration.yml"
+        )
+        oidc = (authelia.get("identity_providers") or {}).get("oidc")
         return {client["client_id"] for client in (oidc or {}).get("clients") or []}
     return set()
 

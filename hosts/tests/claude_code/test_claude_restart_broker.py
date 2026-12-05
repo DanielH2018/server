@@ -18,6 +18,7 @@ from _helpers import REPO
 from _setup_render import CLAUDE_CODE, render_component_text
 from deploy_tools.land_lib import policy
 from lib import yaml_fast
+from lib.json_types import as_object
 from renderer.renderer_lib import host as host_mode
 
 UNIT = "claude-restart@.service.j2"
@@ -30,7 +31,10 @@ def config(overrides: dict | None = None) -> dict:
 
 
 def shipped() -> list[dict]:
-    spec = yaml_fast.safe_load((CLAUDE_CODE / "component.yml").read_text())
+    spec: dict = as_object(
+        yaml_fast.safe_load((CLAUDE_CODE / "component.yml").read_text()),
+        "component.yml",
+    )
     return [e for e in spec["files"] if "claude-restart" in e["dst"]]
 
 

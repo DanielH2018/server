@@ -21,6 +21,7 @@ import re
 from _helpers import REPO, load_defaults
 from _k8s_render import rendered_texts
 from lib import yaml_fast
+from lib.json_types import as_object
 
 _REPO = REPO
 _ROLE = _REPO / "k8s/roles/observability"
@@ -99,11 +100,11 @@ def test_the_datasource_uid_matches_the_provisioned_one():
         if (role, name) == ("observability", _GRAFANA)
     )
     # The datasources are a string value of a ConfigMap.
+    datasource_docs: list[dict] = [
+        as_object(doc, _GRAFANA) for doc in yaml_fast.safe_load_all(grafana) if doc
+    ]
     block = "\n".join(
-        str(value)
-        for doc in yaml_fast.safe_load_all(grafana)
-        if doc
-        for value in doc.get("data", {}).values()
+        str(value) for doc in datasource_docs for value in doc.get("data", {}).values()
     ).split("- name: loki-homelab", 1)
     assert len(block) == 2, (
         "grafana.yaml.j2 no longer provisions a `loki-homelab` datasource"
@@ -151,12 +152,10 @@ def test_the_template_injects_both_queries_into_every_board():
         for role, name, text in rendered_texts()
         if (role, name) == ("observability", _DASHBOARDS)
     )
-    boards = [
-        json.loads(body)
-        for doc in yaml_fast.safe_load_all(rendered)
-        if doc
-        for body in doc["data"].values()
+    board_docs: list[dict] = [
+        as_object(doc, _DASHBOARDS) for doc in yaml_fast.safe_load_all(rendered) if doc
     ]
+    boards = [json.loads(body) for doc in board_docs for body in doc["data"].values()]
     assert len(boards) >= 20, "the dashboard ConfigMaps rendered almost no boards"
     want = {
         "Deploys": defaults["observability_deploy_annotation_expr"],

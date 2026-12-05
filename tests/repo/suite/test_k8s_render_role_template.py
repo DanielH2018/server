@@ -10,6 +10,7 @@ role default against an override rather than against a host.
 """
 
 from lib import yaml_fast
+from lib.json_types import as_object
 
 from _k8s_render import host_context, render_role_template
 
@@ -19,7 +20,10 @@ _FLAG = "traefik_k8s_manage_crowdsec"
 def _bouncer_declared(overrides: dict | None = None) -> bool:
     text = render_role_template("traefik", "static-config.yaml.j2", overrides)
     # Off the parsed entrypoint chains, not a substring: comments name crowdsec either way.
-    config = yaml_fast.safe_load(yaml_fast.safe_load(text)["data"]["traefik.yml"])
+    configmap: dict = as_object(yaml_fast.safe_load(text), "static-config.yaml.j2")
+    config: dict = as_object(
+        yaml_fast.safe_load(configmap["data"]["traefik.yml"]), "traefik.yml"
+    )
     ref = f"{host_context()['k8s_namespace']}-crowdsec@kubernetescrd"
     return any(
         ref in (ep.get("http", {}).get("middlewares") or [])

@@ -19,6 +19,7 @@ import re
 
 from _helpers import REPO
 from lib import yaml_fast
+from lib.json_types import as_object
 
 COMPONENT = REPO / "hosts" / "components" / "ssh-firewall" / "component.yml"
 # Hardcoded, not read from group_vars: the point is that the rule is scoped to the LAN at all.
@@ -60,7 +61,10 @@ def ssh_limiter_problems(rules: list[dict]) -> list[str]:
 
 
 def _rules() -> list[dict]:
-    return yaml_fast.safe_load(COMPONENT.read_text())["ufw"]["rules"]
+    component: dict = as_object(
+        yaml_fast.safe_load(COMPONENT.read_text()), "ssh-firewall component.yml"
+    )
+    return component["ufw"]["rules"]
 
 
 def test_the_ssh_firewall_component_exempts_the_lan():

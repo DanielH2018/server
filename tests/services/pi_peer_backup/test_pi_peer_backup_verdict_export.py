@@ -15,6 +15,7 @@ import os
 from _helpers import K8S_ROLES
 from _k8s_render import render_role_template
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.proc_testing import fake_bin, path_with, run
 
 SCRIPT_PATH = K8S_ROLES / "pi-peer-backup/files/pull-pi-peers.sh"
@@ -132,8 +133,8 @@ def test_no_configmap_exports_nothing(tmp_path):
 
 
 def test_the_role_grants_patch_on_the_one_named_configmap_and_the_cronjob_sets_it():
-    docs = [
-        d
+    docs: list[dict] = [
+        as_object(d, "rbac.yaml")
         for d in yaml_fast.safe_load_all(
             render_role_template("pi-peer-backup", "rbac.yaml.j2")
         )
@@ -148,24 +149,26 @@ def test_the_role_grants_patch_on_the_one_named_configmap_and_the_cronjob_sets_i
             "resourceNames": [CONFIGMAP],
         }
     ]
-    [cronjob] = [
-        d
+    cronjobs: list[dict] = [
+        as_object(d, "cronjob.yaml")
         for d in yaml_fast.safe_load_all(
             render_role_template("pi-peer-backup", "cronjob.yaml.j2")
         )
         if d
     ]
+    [cronjob] = cronjobs
     pod = cronjob["spec"]["jobTemplate"]["spec"]["template"]["spec"]
     env = {e["name"]: e.get("value") for e in pod["containers"][0]["env"]}
     assert env["VERDICT_CONFIGMAP"] == CONFIGMAP
     assert pod["serviceAccountName"] == "pi-peer-backup"
     assert pod["automountServiceAccountToken"] is True
-    [configmap] = [
-        d
+    configmaps: list[dict] = [
+        as_object(d, "verdict-configmap.yaml")
         for d in yaml_fast.safe_load_all(
             render_role_template("pi-peer-backup", "verdict-configmap.yaml.j2")
         )
         if d
     ]
+    [configmap] = configmaps
     assert configmap["metadata"]["name"] == CONFIGMAP
     assert "annotations" not in configmap["metadata"]

@@ -12,6 +12,7 @@ test_traefik_http_entrypoint_crowdsec.py, whose `_context` shape this file reuse
 import pytest
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.render_context import render_context
 
 from lib.guard_jinja_env import register_ansible_filters
@@ -38,11 +39,15 @@ def _bouncer_config() -> dict:
     register_ansible_filters(env)
     rendered, err = render_or_error(env, "dynamic.yaml.j2", ctx)
     assert rendered is not None, f"{_ROLE}/dynamic.yaml.j2 failed to render: {err}"
-    bouncers = [
-        doc["spec"]["plugin"]["bouncer"]
+    docs: list[dict] = [
+        as_object(doc, "dynamic.yaml")
         for doc in yaml_fast.safe_load_all(rendered)
         if doc
-        and doc.get("kind") == "Middleware"
+    ]
+    bouncers = [
+        doc["spec"]["plugin"]["bouncer"]
+        for doc in docs
+        if doc.get("kind") == "Middleware"
         and "bouncer" in (doc.get("spec", {}).get("plugin") or {})
     ]
     # Non-vacuity: a guard that finds no bouncer Middleware would pass on nothing.

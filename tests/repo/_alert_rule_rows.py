@@ -5,6 +5,7 @@ import re
 from _helpers import REPO
 from _row_table import Census, Subject, tracked
 from lib import yaml_fast
+from lib.json_types import as_object
 
 
 def _real(rel: str) -> str:
@@ -26,10 +27,10 @@ _ABSENT_PATTERN = re.compile(r"absent\(\s*" + _GAUGE_SELECTOR + r"\s*\)")
 
 
 def _alert_exprs(text: str, alert: str) -> list[str]:
-    groups = yaml_fast.safe_load(text)["groups"]
+    rules: dict = as_object(yaml_fast.safe_load(text), "alert rules")
     return [
         rule["expr"]
-        for g in groups
+        for g in rules["groups"]
         for rule in g["rules"]
         if rule.get("alert") == alert
     ]
@@ -119,7 +120,10 @@ _UP_SELECTOR = re.compile(r'^up\{job(=~|=)"([^"]+)"\} == 0$')
 
 
 def _pagers_for_the_ksm_scrape() -> set[str]:
-    [group] = yaml_fast.safe_load(_real(_SCRAPE_RULES))["groups"]
+    rules: dict = as_object(
+        yaml_fast.safe_load(_real(_SCRAPE_RULES)), "scrape-targets.yaml"
+    )
+    [group] = rules["groups"]
     return {
         rule["alert"]
         for rule in group["rules"]

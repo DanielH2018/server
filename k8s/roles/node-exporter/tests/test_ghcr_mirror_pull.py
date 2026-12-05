@@ -20,6 +20,7 @@ import pytest
 from _helpers import K8S_ROLES
 from _k8s_render import rendered_k8s_text
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.proc_testing import run
 
 SCRIPT = K8S_ROLES / "node-exporter" / "files" / "ghcr-mirror-pull.sh"
@@ -145,7 +146,8 @@ def test_both_not_reporting_rules_carry_the_scripts_deadline(dirs, mirror):
     deadline = _write_once(target, out, "daniel-server", DEAD, mirror)[
         'homelab_check_deadline_seconds{check="ghcr-mirror-pull"}'
     ]
-    [group] = yaml_fast.safe_load(RULES.read_text())["groups"]
+    rule_file: dict = as_object(yaml_fast.safe_load(RULES.read_text()), RULES.name)
+    [group] = rule_file["groups"]
     exprs = [
         r["expr"]
         for r in group["rules"]
@@ -158,13 +160,14 @@ def test_both_not_reporting_rules_carry_the_scripts_deadline(dirs, mirror):
 
 
 def test_the_daemonset_reads_the_tag_nut_renders_and_the_exporter_reads_its_file():
-    [ds] = [
-        d
+    daemonsets: list[dict] = [
+        as_object(d, "daemonset.yaml.j2")
         for d in yaml_fast.safe_load_all(
             rendered_k8s_text("node-exporter", "daemonset.yaml.j2")
         )
         if d
     ]
+    [ds] = daemonsets
     pod = ds["spec"]["template"]["spec"]
     containers = {c["name"]: c for c in pod["containers"]}
     sidecar, exporter = containers["ghcr-mirror-pull"], containers["node-exporter"]
@@ -180,18 +183,20 @@ def test_the_daemonset_reads_the_tag_nut_renders_and_the_exporter_reads_its_file
     probe = volumes[mounts["/ghcr-mirror-probe"]]["configMap"]
     assert probe["optional"] is True
 
-    [config_map] = [
-        d
+    config_maps: list[dict] = [
+        as_object(d, "ghcr-mirror-probe-configmap.yaml.j2")
         for d in yaml_fast.safe_load_all(
             rendered_k8s_text("nut", "ghcr-mirror-probe-configmap.yaml.j2")
         )
         if d
     ]
-    [nut] = [
-        d
+    [config_map] = config_maps
+    deployments: list[dict] = [
+        as_object(d, "deployment.yaml.j2")
         for d in yaml_fast.safe_load_all(rendered_k8s_text("nut", "deployment.yaml.j2"))
         if d
     ]
+    [nut] = deployments
     assert config_map["metadata"]["name"] == probe["name"]
     image = nut["spec"]["template"]["spec"]["containers"][0]["image"]
     assert image.endswith(f"/nut:{config_map['data']['tag']}")

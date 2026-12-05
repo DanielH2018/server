@@ -24,6 +24,7 @@ import pytest
 
 from _helpers import REPO
 from lib import yaml_fast
+from lib.json_types import as_object
 
 CI_REL = ".github/workflows/ci.yml"
 TOOLS_REL = "hosts/packages/homelab-tools/package.yml"
@@ -39,7 +40,10 @@ def versions_in(text: str, patterns: tuple[str, ...]) -> set[str]:
 
 def tool_versions() -> set[str]:
     """Each architecture's pin of the `vale` tool, without its `v`."""
-    tools = yaml_fast.safe_load((REPO / TOOLS_REL).read_text())["tools"]
+    doc: dict = as_object(
+        yaml_fast.safe_load((REPO / TOOLS_REL).read_text()), TOOLS_REL
+    )
+    tools = doc["tools"]
     return {pin["version"].removeprefix("v") for pin in tools["vale"].values()}
 
 
@@ -87,7 +91,10 @@ def test_the_homelab_tools_pin_is_the_version_ci_installs():
 
 def test_the_ci_digest_is_the_homelab_tools_amd64_digest():
     found = CI_DIGEST.findall((REPO / CI_REL).read_text())
-    host = yaml_fast.safe_load((REPO / TOOLS_REL).read_text())["tools"]["vale"]["amd64"]
+    doc: dict = as_object(
+        yaml_fast.safe_load((REPO / TOOLS_REL).read_text()), TOOLS_REL
+    )
+    host = doc["tools"]["vale"]["amd64"]
     assert found == [host["sha256"]], (
         f"{CI_REL} pins the Vale digest {found}, and {TOOLS_REL} pins {host['sha256']} for "
         f"amd64. Both name vale_<version>_Linux_64-bit.tar.gz, so they move together"

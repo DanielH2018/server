@@ -20,6 +20,7 @@ from _wifi_fallback import WIFI_FILE, WIFI_RENDERED, installed_wifi_file
 from lib import yaml_fast
 from lib.estate import REPO_INVENTORY, Estate, role_defaults
 from lib.inventory_lists import host_vars_file
+from lib.json_types import as_object
 from lib.proc_testing import run, write_exec
 from lib.render_context import render_context
 from lib.render_guard import copy_host_files
@@ -74,7 +75,10 @@ def test_the_media_directories_are_tmpfiles_lines_with_no_mode(package):
 
 
 def test_the_media_path_copy_equals_the_k8s_roles_default():
-    spec = yaml_fast.safe_load((REPO / "hosts" / HOST / "package.yml").read_text())
+    spec: dict = as_object(
+        yaml_fast.safe_load((REPO / "hosts" / HOST / "package.yml").read_text()),
+        "package.yml",
+    )
     assert (
         spec["defaults"]["media_volume_host_path"]
         == role_defaults(K8S_ROLES / "media-volume")["media_volume_host_path"]
@@ -197,7 +201,8 @@ def test_the_forwarder_runs_the_pinned_binary(package, manifest):
         "ExecStart=/usr/lib/homelab/bin/coredns -conf /etc/coredns/Corefile\n" in unit
     )
     assert "coredns-host.service" in manifest["enable_links"]
-    pins = yaml_fast.safe_load(TOOLS.read_text())["tools"]["coredns"]
+    tools: dict = as_object(yaml_fast.safe_load(TOOLS.read_text()), "package.yml")
+    pins = tools["tools"]["coredns"]
     assert pins["amd64"]["version"] == pins["arm64"]["version"]
     assert pins["amd64"]["member"] == "coredns"
 

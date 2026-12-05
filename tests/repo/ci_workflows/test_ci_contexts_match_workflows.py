@@ -16,6 +16,7 @@ Run: uv run pytest tests/repo/ci_workflows/test_ci_contexts_match_workflows.py
 
 import pytest
 from lib import yaml_fast
+from lib.json_types import as_object
 from _helpers import REPO
 from lib.estate import shared_vars
 
@@ -31,7 +32,8 @@ def _workflow_job_names(workflow: str | None = None) -> set[str]:
     """
     if workflow is None:
         workflow = (REPO / ".github" / "workflows" / "ci.yml").read_text()
-    jobs = yaml_fast.safe_load(workflow)["jobs"]
+    parsed: dict = as_object(yaml_fast.safe_load(workflow), "workflow")
+    jobs = parsed["jobs"]
     return {str(job.get("name", job_id)) for job_id, job in jobs.items()}
 
 
@@ -90,4 +92,7 @@ def test_a_reference_in_place_of_the_list_is_flagged(tmp_path):
     path = tmp_path / "all.yml"
     path.write_text('ci_required_contexts: "{{ other_contexts }}"\n')
     with pytest.raises(AssertionError, match="not a literal list"):
-        _contexts_in(yaml_fast.safe_load(path.read_text()), "ci_required_contexts")
+        _contexts_in(
+            as_object(yaml_fast.safe_load(path.read_text()), "all.yml"),
+            "ci_required_contexts",
+        )

@@ -13,6 +13,7 @@ import pytest
 
 from _k8s_render import render_role_template
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.proc_testing import run
 
 
@@ -32,13 +33,14 @@ RELOCATIONS = (
 
 
 def _pod(role: str) -> dict:
-    [deployment] = [
-        d
+    docs: list[dict] = [
+        as_object(d, f"{role} deployment.yaml")
         for d in yaml_fast.safe_load_all(
             render_role_template(role, "deployment.yaml.j2")
         )
-        if d and d.get("kind") == "Deployment"
+        if d
     ]
+    [deployment] = [d for d in docs if d.get("kind") == "Deployment"]
     return deployment["spec"]["template"]["spec"]
 
 

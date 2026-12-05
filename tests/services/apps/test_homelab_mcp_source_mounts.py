@@ -8,18 +8,23 @@ checkout whenever the preferred node is drained.
 Run: uv run pytest tests/services/apps/test_homelab_mcp_source_mounts.py
 """
 
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 
 from _helpers import REPO
 from _k8s_render import host_context, pod_spec, render_role_template
 from lib import yaml_fast
+from lib.json_types import as_object
 
 
 def _synced_hosts() -> set[str]:
+    packages: dict[Path, dict] = {
+        package: as_object(yaml_fast.safe_load(package.read_text()), "package.yml")
+        for package in (REPO / "hosts").glob("*/package.yml")
+    }
     hosts = {
         package.parent.name
-        for package in (REPO / "hosts").glob("*/package.yml")
-        if "checkout-sync" in yaml_fast.safe_load(package.read_text())["components"]
+        for package, content in packages.items()
+        if "checkout-sync" in content["components"]
     }
     assert "daniel-box" in hosts, "the checkout-sync census found no daniel-box package"
     return hosts
@@ -27,7 +32,12 @@ def _synced_hosts() -> set[str]:
 
 def _pod() -> dict:
     return pod_spec(
-        yaml_fast.safe_load(render_role_template("homelab-mcp", "deployment.yaml.j2"))
+        as_object(
+            yaml_fast.safe_load(
+                render_role_template("homelab-mcp", "deployment.yaml.j2")
+            ),
+            "homelab-mcp deployment.yaml",
+        )
     )
 
 

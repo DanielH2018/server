@@ -27,6 +27,7 @@ defaults on — are `tests/k8s/flux/test_staging_opt_out_flags_render.py`'s.
 import pytest
 
 from lib import yaml_fast
+from lib.json_types import as_object
 
 from lib.render_guard import load_yaml
 from lib.repo_paths import K8S_ROLES
@@ -45,12 +46,17 @@ def _render(role: str, template: str, **overrides) -> str:
 
 def _docs(role: str, template: str, manage: bool) -> list[dict]:
     text = _render(role, template, **{_FLAGS[role]: manage})
-    return [d for d in yaml_fast.safe_load_all(text) if d is not None]
+    return [
+        as_object(d, f"{role} {template}")
+        for d in yaml_fast.safe_load_all(text)
+        if d is not None
+    ]
 
 
 def _pod_spec(role: str, manage: bool, **extra) -> dict:
     text = _render(role, "deployment.yaml.j2", **{_FLAGS[role]: manage, **extra})
-    return yaml_fast.safe_load(text)["spec"]["template"]["spec"]
+    deployment: dict = as_object(yaml_fast.safe_load(text), f"{role} deployment.yaml")
+    return deployment["spec"]["template"]["spec"]
 
 
 def _static_config(manage: bool) -> dict:

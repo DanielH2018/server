@@ -29,6 +29,7 @@ Run: uv run pytest tests/longhorn/test_pvc_sizes_match_block_size.py
 import re
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from _helpers import K8S_ROLES
 from _k8s_render import rendered_docs
 
@@ -47,9 +48,10 @@ LONGHORN_DEFAULTS = K8S_ROLES / "longhorn" / "defaults" / "main.yml"
 
 
 def block_size_bytes() -> int:
-    mib = yaml_fast.safe_load(LONGHORN_DEFAULTS.read_text())[
-        "k3s_longhorn_backup_block_size"
-    ]
+    defaults: dict = as_object(
+        yaml_fast.safe_load(LONGHORN_DEFAULTS.read_text()), "defaults/main.yml"
+    )
+    mib = defaults["k3s_longhorn_backup_block_size"]
     return int(mib) * UNITS["Mi"]
 
 

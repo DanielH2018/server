@@ -16,6 +16,7 @@ import re
 
 from _k8s_render import render_role_template
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.repo_paths import K8S_ROLES, SYSTEM_UPGRADE_DEFAULTS
 
 _COREDNS_DEFAULTS = K8S_ROLES / "coredns" / "defaults" / "main.yml"
@@ -74,12 +75,18 @@ def problems(
 
 
 def _live_inputs() -> tuple[str, str, str]:
-    k3s_version = yaml_fast.safe_load(SYSTEM_UPGRADE_DEFAULTS.read_text())[
-        "k3s_version"
-    ]
-    pin = yaml_fast.safe_load(_COREDNS_DEFAULTS.read_text())["coredns_image"]
-    deployment = yaml_fast.safe_load(
-        render_role_template("coredns", "deployment.yaml.j2")
+    upgrade: dict = as_object(
+        yaml_fast.safe_load(SYSTEM_UPGRADE_DEFAULTS.read_text()),
+        "system-upgrade defaults/main.yml",
+    )
+    k3s_version = upgrade["k3s_version"]
+    coredns: dict = as_object(
+        yaml_fast.safe_load(_COREDNS_DEFAULTS.read_text()), "coredns defaults/main.yml"
+    )
+    pin = coredns["coredns_image"]
+    deployment: dict = as_object(
+        yaml_fast.safe_load(render_role_template("coredns", "deployment.yaml.j2")),
+        "coredns deployment.yaml",
     )
     containers = deployment["spec"]["template"]["spec"]["containers"]
     return k3s_version, pin, containers[0]["image"]

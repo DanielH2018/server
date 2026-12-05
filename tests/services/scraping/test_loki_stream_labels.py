@@ -29,6 +29,7 @@ import re
 import pytest
 
 from lib.estate import shared_vars
+from lib.json_types import as_object
 from _helpers import load_yaml
 from _k8s_render import render_pod_env, render_role_template
 from _loki_streams import (
@@ -115,9 +116,10 @@ def _logql_constants() -> dict[str, str]:
 
 def _dashboard_queries() -> dict[str, str]:
     """Each dashboard query whose datasource is loki-homelab, keyed by board and position."""
-    uid = load_yaml(_OBSERVABILITY / "defaults/main.yml")[
-        "observability_loki_homelab_uid"
-    ]
+    defaults: dict = as_object(
+        load_yaml(_OBSERVABILITY / "defaults/main.yml"), "defaults/main.yml"
+    )
+    uid = defaults["observability_loki_homelab_uid"]
     found = {}
 
     def walk(node, datasource, where):
@@ -142,7 +144,8 @@ def _loki_rule_exprs() -> dict[str, str]:
     """Each rule's `expr` in loki-homelab's rule files, keyed `<file> <rule name>`."""
     found = {}
     for path in sorted(_LOKI_RULES.glob("*.yaml")):
-        for group in load_yaml(path)["groups"]:
+        rules: dict = as_object(load_yaml(path), path.name)
+        for group in rules["groups"]:
             for rule in group["rules"]:
                 name = rule.get("alert") or rule.get("record")
                 found[f"{path.name} {name}"] = rule["expr"]
@@ -150,7 +153,9 @@ def _loki_rule_exprs() -> dict[str, str]:
 
 
 def _consumers() -> dict[str, str]:
-    defaults = load_yaml(_OBSERVABILITY / "defaults/main.yml")
+    defaults: dict = as_object(
+        load_yaml(_OBSERVABILITY / "defaults/main.yml"), "defaults/main.yml"
+    )
     annotations = (
         "observability_deploy_annotation_expr",
         "observability_flux_deploy_annotation_expr",
@@ -378,7 +383,8 @@ _RULE_CONTAINERS = {
 def _declared_containers(role: str, template: str) -> set[str]:
     names = set()
     for doc in yaml_fast.safe_load_all(render_role_template(role, template)):
-        spec = (doc or {}).get("spec") or {}
+        manifest: dict = as_object(doc or {}, f"{role} {template}")
+        spec = manifest.get("spec") or {}
         spec = spec.get("jobTemplate", {}).get("spec") or spec
         pod = spec.get("template", {}).get("spec") or {}
         names |= {c["name"] for c in pod.get("containers", [])}

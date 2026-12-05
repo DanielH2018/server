@@ -52,6 +52,7 @@ def init_containers(overrides: dict | None = None) -> dict[str, dict]:
     With `overrides`, the role is rendered again with those variables laid over the inventory;
     without, the shared tree render is reused.
     """
+    docs: list[dict]
     if overrides is None:
         docs = [
             doc

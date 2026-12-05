@@ -17,6 +17,7 @@ and the alert cannot say WHY the target is down. This test can.
 
 from lib import yaml_fast
 from lib.estate import host_vars, shared_vars
+from lib.json_types import as_object
 from lib.repo_paths import K3S_HOST_DNS
 from _k8s_render import rendered_k8s_text
 
@@ -36,9 +37,11 @@ def ports_disagree(publisher: int, scraper: int) -> str | None:
 
 
 def test_the_live_ports_agree() -> None:
-    publisher = yaml_fast.safe_load(
-        (K3S_HOST_DNS / "defaults" / "main.yml").read_text()
-    )[_PUBLISHER_VAR]
+    defaults: dict = as_object(
+        yaml_fast.safe_load((K3S_HOST_DNS / "defaults" / "main.yml").read_text()),
+        "k3s-host-dns defaults/main.yml",
+    )
+    publisher = defaults[_PUBLISHER_VAR]
     scraper = shared_vars()[_SCRAPER_VAR]
     problem = ports_disagree(publisher, scraper)
     assert problem is None, problem

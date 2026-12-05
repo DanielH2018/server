@@ -7,6 +7,7 @@ file under the test-module length cap; the rules for what makes a row are in its
 import re
 
 from lib import yaml_fast
+from lib.json_types import as_object
 
 from _k8s_render import pod_spec
 from _property_table import Property
@@ -20,7 +21,8 @@ def _speedtest_scrape_job(role: str, tpl: str, doc: dict):
     config = doc.get("data", {}).get("prometheus.yml")
     if config is None:
         return
-    for job in yaml_fast.safe_load(config)["scrape_configs"]:
+    prometheus: dict = as_object(yaml_fast.safe_load(config), "prometheus.yml")
+    for job in prometheus["scrape_configs"]:
         if job.get("job_name") == "speedtest":
             yield "speedtest", job
 
@@ -174,7 +176,8 @@ def _authelia_webauthn(role: str, tpl: str, doc: dict):
     if doc.get("metadata", {}).get("name") != "authelia-config":
         return
     raw = doc.get("stringData", {}).get("configuration.yml")
-    webauthn = (yaml_fast.safe_load(raw or "") or {}).get("webauthn")
+    config: dict = as_object(yaml_fast.safe_load(raw or "") or {}, "configuration.yml")
+    webauthn = config.get("webauthn")
     if webauthn:
         yield "webauthn", webauthn
 

@@ -16,6 +16,7 @@ import pytest
 from _helpers import K8S_ROLES
 from _k8s_render import render_role_template
 from lib import yaml_fast
+from lib.json_types import as_object
 
 RULES = K8S_ROLES / "observability" / "files" / "rules" / "pods.yaml"
 AUTOFIX = K8S_ROLES / "autofix-bridge" / "files" / "autofix.py"
@@ -25,13 +26,16 @@ PERIODS = (
 
 
 def rules_by_name(text: str) -> dict[str, dict]:
-    [group] = yaml_fast.safe_load(text)["groups"]
+    doc: dict = as_object(yaml_fast.safe_load(text), "rules")
+    [group] = doc["groups"]
     return {rule["alert"]: rule for rule in group["rules"]}
 
 
 def rendered(role: str, template: str) -> list[dict]:
     return [
-        d for d in yaml_fast.safe_load_all(render_role_template(role, template)) if d
+        as_object(d, template)
+        for d in yaml_fast.safe_load_all(render_role_template(role, template))
+        if d
     ]
 
 
@@ -127,7 +131,8 @@ DDNS_LOG_RULES = {
 
 
 def loki_ddns_rules(text: str) -> dict[str, dict]:
-    [group] = yaml_fast.safe_load(text)["groups"]
+    doc: dict = as_object(yaml_fast.safe_load(text), "rules")
+    [group] = doc["groups"]
     return {r["alert"]: r for r in group["rules"] if r["alert"] in DDNS_LOG_RULES}
 
 

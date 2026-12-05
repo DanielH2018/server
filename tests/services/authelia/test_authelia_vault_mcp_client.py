@@ -9,20 +9,27 @@ switch that suspends the connector.
 """
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from _k8s_render import render_role_template
 
 OPERATOR = "operator-under-test"
 
 
-def _config(**overrides):
-    secret = yaml_fast.safe_load(
-        render_role_template(
-            "authelia",
-            "config-secret.yaml.j2",
-            {"authelia_user": OPERATOR, **overrides},
-        )
+def _config(**overrides) -> dict:
+    secret: dict = as_object(
+        yaml_fast.safe_load(
+            render_role_template(
+                "authelia",
+                "config-secret.yaml.j2",
+                {"authelia_user": OPERATOR, **overrides},
+            )
+        ),
+        "authelia config-secret.yaml",
     )
-    return yaml_fast.safe_load(secret["stringData"]["configuration.yml"])
+    return as_object(
+        yaml_fast.safe_load(secret["stringData"]["configuration.yml"]),
+        "configuration.yml",
+    )
 
 
 def _vault_mcp_clients(oidc):

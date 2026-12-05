@@ -16,6 +16,7 @@ from lib.docs_provenance import (
     md_cell,
     write_if_body_changed,
 )
+from lib.json_types import as_object
 
 FIXED = dt.datetime(2026, 8, 24, 14, 30, tzinfo=dt.timezone.utc)
 
@@ -53,7 +54,7 @@ def test_banner_frontmatter_parses_as_yaml():
         "scripts/docs/service_catalog.py", when=FIXED, sha="abc1234"
     )
     body = banner.split("---")[1]
-    meta = yaml_fast.safe_load(body)
+    meta: dict = as_object(yaml_fast.safe_load(body), "banner frontmatter")
     assert meta["generated_from"] == "scripts/docs/service_catalog.py"
     assert meta["generated_sha"] == "abc1234"
 

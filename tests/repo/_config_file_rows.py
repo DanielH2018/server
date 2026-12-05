@@ -14,6 +14,7 @@ import yaml
 from _helpers import REPO, image_tag
 from _row_table import Census, Subject
 from lib import yaml_fast
+from lib.json_types import as_object
 from services.jellyfin._jellyfin_plugins import padded, version_tuple
 
 
@@ -35,8 +36,8 @@ class _Edited(Subject):
         return original.replace(before, after, 1)
 
 
-def _yaml(subject: Subject):
-    return yaml_fast.safe_load(subject.text)
+def _yaml(subject: Subject) -> dict:
+    return as_object(yaml_fast.safe_load(subject.text), subject.rel)
 
 
 # ── The Alert History board ────────────────────────────────────────────────────────────

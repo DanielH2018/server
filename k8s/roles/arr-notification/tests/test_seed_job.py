@@ -22,6 +22,7 @@ import pytest
 
 from lib import yaml_fast
 from lib.k8s_lookups import cross_role_files
+from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
 from lib.repo_paths import SCRIPTS, SECRETS
 from lib.tag_kinds import VERIFY
@@ -34,8 +35,9 @@ APPS = ("sonarr", "radarr", "lidarr", "prowlarr")
 # The path version each app's API serves; lidarr and prowlarr are v1.
 API_VERSIONS = {"sonarr": "v3", "radarr": "v3", "lidarr": "v1", "prowlarr": "v1"}
 TEMPLATE = "templates/verify/notification.yaml.j2"
-DEFAULTS = yaml_fast.safe_load(
-    (K8S_ROLES / "arr-notification/defaults/main.yml").read_text()
+DEFAULTS: dict = as_object(
+    yaml_fast.safe_load((K8S_ROLES / "arr-notification/defaults/main.yml").read_text()),
+    "arr-notification defaults/main.yml",
 )
 KEY = "fixture-key"
 URL = "https://discord.example/api/webhooks/1/fixture"
@@ -139,11 +141,16 @@ def test_every_secret_the_job_reads_is_rendered_before_it_runs(flipped, stubs, a
         ("ARR_API_KEY", f"{app}-exportarr", "api_key"),
         ("ARR_DISCORD_WEBHOOK_URL", f"{app}-notification", "webhook_url"),
     }
-    own = {
-        (doc["metadata"]["name"], key)
+    rendered: list[dict] = [
+        as_object(doc, f"{app} manifest")
         for text in cluster.render_tag(app, stubs).files.values()
         for doc in yaml_fast.safe_load_all(text)
-        if doc and doc.get("kind") == "Secret"
+        if doc
+    ]
+    own = {
+        (doc["metadata"]["name"], key)
+        for doc in rendered
+        if doc.get("kind") == "Secret"
         for key in doc.get("stringData") or {}
     }
     assert (f"{app}-exportarr", "api_key") in own
@@ -164,7 +171,7 @@ def test_the_seed_job_reads_no_role_but_its_app_and_arr_notification(app):
 
 def _verify_docs(rendered) -> list[dict]:
     return [
-        doc
+        as_object(doc, f"{name} manifest")
         for name, text in sorted(rendered.kinds[VERIFY].items())
         if name != "kustomization.yaml"
         for doc in yaml_fast.safe_load_all(text)
@@ -379,11 +386,16 @@ def test_the_apps_fence_admits_every_flipped_job(flipped, stubs, app):
     its `netpol_from` lists.
     """
     # fact: k8s/roles/arr-notification/CLAUDE.md#The Job form
-    (policy,) = [
-        doc
+    rendered: list[dict] = [
+        as_object(doc, f"{app} manifest")
         for text in cluster.render_tag(app, stubs).files.values()
         for doc in yaml_fast.safe_load_all(text)
-        if doc and doc.get("kind") == "NetworkPolicy" and doc["metadata"]["name"] == app
+        if doc
+    ]
+    (policy,) = [
+        doc
+        for doc in rendered
+        if doc.get("kind") == "NetworkPolicy" and doc["metadata"]["name"] == app
     ]
     jobs = [doc for doc in flipped[app] if doc["kind"] == "Job"]
     assert _seed(flipped[app]) in jobs

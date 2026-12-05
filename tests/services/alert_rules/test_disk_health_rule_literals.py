@@ -15,6 +15,7 @@ import re
 from _helpers import K8S_ROLES
 from _shell_render import render_shell_script
 from lib import yaml_fast
+from lib.json_types import as_object
 
 RULES = K8S_ROLES / "observability" / "files" / "rules" / "host-checks.yaml"
 ALERT = "DiskHealthNotReporting"
@@ -34,7 +35,8 @@ def rendered_deadline(minute: str | None = None) -> int:
 
 def rule_expr(rules: str) -> str:
     """The expression of the one rule named DiskHealthNotReporting."""
-    [group] = yaml_fast.safe_load(rules)["groups"]
+    doc: dict = as_object(yaml_fast.safe_load(rules), "rules")
+    [group] = doc["groups"]
     exprs = [r["expr"] for r in group["rules"] if r.get("alert") == ALERT]
     assert len(exprs) == 1, f"host-checks.yaml has {len(exprs)} {ALERT} rules"
     return exprs[0]

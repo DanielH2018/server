@@ -18,6 +18,7 @@ from _checkout_package import render_daniel_box
 from lib import yaml_fast
 from _component_contract import component_contract
 from lib.estate import REPO_INVENTORY
+from lib.json_types import as_object
 from lib.render_context import render_context
 from lib.repo_paths import REPO
 from renderer.renderer_lib import host as host_mode
@@ -89,7 +90,7 @@ def test_the_service_keeps_the_crons_path_and_home(package):
 
 def test_the_api_key_is_the_only_credential(package):
     """M6 batch B2's token PR retired the push token, so the component names the API key alone."""
-    spec = yaml_fast.safe_load(COMPONENT.read_text())
+    spec: dict = as_object(yaml_fast.safe_load(COMPONENT.read_text()), "component.yml")
     assert tuple(spec["credentials"]) == LOADED
     unit = _text(package, f"{UNITS}/homelab-eval-sweep.service")
     assert credential_problems(unit, LOADED) == []

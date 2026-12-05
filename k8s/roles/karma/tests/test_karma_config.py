@@ -5,6 +5,7 @@ ranked group, so a new critical-like value would read as the least urgent alert 
 """
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.repo_paths import K8S_ROLES
 from _k8s_render import render_role_template
 
@@ -18,9 +19,10 @@ def _rule_severities() -> set[str]:
     found = set()
     for rule_dir in RULE_DIRS:
         for path in sorted(rule_dir.glob("*.yaml")):
-            for group in (yaml_fast.safe_load(path.read_text()) or {}).get(
-                "groups", []
-            ):
+            rule_file: dict = as_object(
+                yaml_fast.safe_load(path.read_text()) or {}, path.name
+            )
+            for group in rule_file.get("groups", []):
                 for rule in group.get("rules", []):
                     severity = rule.get("labels", {}).get("severity")
                     if severity:
@@ -29,14 +31,15 @@ def _rule_severities() -> set[str]:
 
 
 def _karma_config() -> dict:
-    (configmap,) = [
-        d
+    configmaps: list[dict] = [
+        as_object(d, "karma configmap.yaml")
         for d in yaml_fast.safe_load_all(
             render_role_template("karma", "configmap.yaml.j2")
         )
         if d
     ]
-    return yaml_fast.safe_load(configmap["data"]["karma.yaml"])
+    (configmap,) = configmaps
+    return as_object(yaml_fast.safe_load(configmap["data"]["karma.yaml"]), "karma.yaml")
 
 
 def uncovered(severities: set[str], config: dict) -> list[str]:

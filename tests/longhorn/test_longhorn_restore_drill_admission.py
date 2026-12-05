@@ -18,6 +18,7 @@ from _admission_cel import negated, verdicts
 from _k8s_render import render_role_template
 from _restore_drill import harness
 from lib import yaml_fast
+from lib.json_types import as_object
 from renderer.template_filters.longhorn_groups import longhorn_backup_name
 
 # Each resource the policy matches -> (API group, the kind the drill applies it as).
@@ -31,10 +32,14 @@ REMOVE = object()
 
 
 def _policy() -> dict:
-    docs = yaml_fast.safe_load_all(
-        render_role_template("longhorn-restore-drill", "admission-policy.yaml.j2")
-    )
-    (policy,) = [d for d in docs if d and d["kind"] == "ValidatingAdmissionPolicy"]
+    docs: list[dict] = [
+        as_object(d, "admission-policy.yaml")
+        for d in yaml_fast.safe_load_all(
+            render_role_template("longhorn-restore-drill", "admission-policy.yaml.j2")
+        )
+        if d
+    ]
+    (policy,) = [d for d in docs if d["kind"] == "ValidatingAdmissionPolicy"]
     return policy
 
 
@@ -53,11 +58,12 @@ def drill_objects(tmp_path_factory: pytest.TempPathFactory) -> dict[str, dict]:
     run = harness(tmp_path_factory.mktemp("drill"), ["some-config"])
     proc = run(restore="pass")
     assert proc.returncode == 0, proc.stderr
-    applied = {
-        d["kind"]: d
+    applied_docs: list[dict] = [
+        as_object(d, "applied.yaml")
         for d in yaml_fast.safe_load_all((run.fixtures / "applied.yaml").read_text())
         if d
-    }
+    ]
+    applied = {d["kind"]: d for d in applied_docs}
     (call,) = [c for c in run.calls if " run " in c]
     name = re.search(r" run (\S+) ", call)
     assert name, call

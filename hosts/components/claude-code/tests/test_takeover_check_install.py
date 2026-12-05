@@ -9,6 +9,7 @@ import pytest
 from _helpers import REPO, K8S_ROLES
 from _setup_render import CLAUDE_CODE, render_component_text
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.proc_testing import run as run_proc
 
 ROLE = CLAUDE_CODE
@@ -56,7 +57,10 @@ def test_the_rendered_sudoers_file_passes_visudo(tmp_path) -> None:
 
 
 def test_the_defaults_leave_the_check_off_and_name_its_wrapper_and_state() -> None:
-    defaults = yaml_fast.safe_load((ROLE / "defaults" / "main.yml").read_text())
+    defaults: dict = as_object(
+        yaml_fast.safe_load((ROLE / "defaults" / "main.yml").read_text()),
+        "defaults/main.yml",
+    )
     assert defaults["claude_code_takeover_check_wrapper"] == WRAPPER
     assert (
         defaults["claude_code_takeover_check_state_dir"]
@@ -73,10 +77,13 @@ def test_the_defaults_leave_the_check_off_and_name_its_wrapper_and_state() -> No
 
 
 def test_homelab_tools_pins_the_flux_the_cluster_runs() -> None:
-    flux = yaml_fast.safe_load(
-        (K8S_ROLES / "flux" / "defaults" / "main.yml").read_text()
-    )["flux_version"]
-    tools = yaml_fast.safe_load(TOOLS.read_text())["tools"]
+    flux_defaults: dict = as_object(
+        yaml_fast.safe_load((K8S_ROLES / "flux" / "defaults" / "main.yml").read_text()),
+        "flux defaults/main.yml",
+    )
+    flux = flux_defaults["flux_version"]
+    tools_doc: dict = as_object(yaml_fast.safe_load(TOOLS.read_text()), "package.yml")
+    tools = tools_doc["tools"]
     assert {arch: pin["version"] for arch, pin in tools["flux"].items()} == {
         "amd64": flux,
         "arm64": flux,

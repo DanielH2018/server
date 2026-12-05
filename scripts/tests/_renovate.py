@@ -13,6 +13,7 @@ from typing import NamedTuple
 
 from _ratchet_census import tracked_files
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.repo_paths import REPO
 from validate.renovate_extract import TABLE, Row, read_table
 
@@ -39,7 +40,9 @@ def workflow_env_pins(
     workflow: str, version_key: str, digest_key: str
 ) -> list[tuple[str, str]]:
     """Each (version, digest) a workflow's `env:` blocks set, at workflow, job and step level."""
-    doc = yaml_fast.safe_load((REPO / workflow).read_text(encoding="utf-8"))
+    doc: dict = as_object(
+        yaml_fast.safe_load((REPO / workflow).read_text(encoding="utf-8")), workflow
+    )
     blocks = [doc.get("env") or {}]
     for job in doc["jobs"].values():
         blocks.append(job.get("env") or {})

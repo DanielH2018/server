@@ -23,6 +23,7 @@ from _helpers import K8S_ROLES
 from _k8s_render import host_context, render_role_template
 from renderer.template_filters.entry_fields import published_ports
 from lib import yaml_fast
+from lib.json_types import as_object
 from renderer.template_filters.service_tier import in_service_tier
 
 OBS = K8S_ROLES / "observability"
@@ -72,12 +73,15 @@ def rendered_jobs(
         overrides["services"] = box_containers
     overrides = overrides or None
     text = render_role_template("observability", "prometheus.yaml.j2", overrides)
-    configmap = next(
-        doc
+    docs: list[dict] = [
+        as_object(doc, "prometheus.yaml")
         for doc in yaml_fast.safe_load_all(text)
-        if doc and doc.get("kind") == "ConfigMap"
+        if doc
+    ]
+    configmap = next(doc for doc in docs if doc.get("kind") == "ConfigMap")
+    config: dict = as_object(
+        yaml_fast.safe_load(configmap["data"]["prometheus.yml"]), "prometheus.yml"
     )
-    config = yaml_fast.safe_load(configmap["data"]["prometheus.yml"])
     return {job["job_name"]: job for job in config["scrape_configs"]}
 
 
@@ -179,8 +183,11 @@ def test_the_edge_all_clear_probes_the_selfcheck_route_and_checks_the_body():
 
 def test_the_edge_all_clear_host_is_pinned_by_the_exporter():
     """An unrouted name resolves nowhere unless the probing pod pins it."""
-    doc = yaml_fast.safe_load(
-        render_role_template("blackbox-exporter", "deployment.yaml.j2")
+    doc: dict = as_object(
+        yaml_fast.safe_load(
+            render_role_template("blackbox-exporter", "deployment.yaml.j2")
+        ),
+        "blackbox-exporter deployment.yaml",
     )
     pinned = [
         name
@@ -193,7 +200,10 @@ def test_the_edge_all_clear_host_is_pinned_by_the_exporter():
 
 
 def test_every_module_a_target_names_is_in_blackbox_yml():
-    config = yaml_fast.safe_load((BLACKBOX / "files" / "blackbox.yml").read_text())
+    config: dict = as_object(
+        yaml_fast.safe_load((BLACKBOX / "files" / "blackbox.yml").read_text()),
+        "blackbox.yml",
+    )
     used = {
         labels["module"]
         for job in (EXTRA_JOB, PI_PORTS_JOB)
@@ -208,8 +218,9 @@ def test_every_module_a_target_names_is_in_blackbox_yml():
 def test_the_rendered_configmap_names_the_lan_domain_in_the_dns_module():
     domain = host_context()["domain"]
     rendered = render_role_template("blackbox-exporter", "configmap.yaml.j2")
-    modules_text = yaml_fast.safe_load(rendered)["data"]["blackbox.yml"]
-    config = yaml_fast.safe_load(modules_text)
+    configmap: dict = as_object(yaml_fast.safe_load(rendered), "configmap.yaml")
+    modules_text = configmap["data"]["blackbox.yml"]
+    config: dict = as_object(yaml_fast.safe_load(modules_text), "blackbox.yml")
     assert "__DOMAIN__" not in modules_text
     assert (
         config["modules"]["dns_a_homepage"]["dns"]["query_name"]
@@ -242,8 +253,11 @@ def test_a_published_port_the_job_lacks_is_flagged():
 
 
 def pi_port_dead_rule() -> dict:
-    rules = yaml_fast.safe_load(
-        (OBS / "files" / "rules" / "extra-probes.yaml").read_text()
+    rules: dict = as_object(
+        yaml_fast.safe_load(
+            (OBS / "files" / "rules" / "extra-probes.yaml").read_text()
+        ),
+        "extra-probes.yaml",
     )
     [rule] = [r for r in rules["groups"][0]["rules"] if r["alert"] == "PiPortDead"]
     return rule

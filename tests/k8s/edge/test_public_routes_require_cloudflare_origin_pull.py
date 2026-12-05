@@ -114,9 +114,10 @@ def _file_provider_routers(doc: dict):
     for text in (doc.get("stringData") or {}).values():
         if "routers:" not in text:
             continue
-        parsed = yaml_fast.safe_load(text)
-        if not isinstance(parsed, dict):
+        loaded = yaml_fast.safe_load(text)
+        if not isinstance(loaded, dict):
             continue
+        parsed: dict = loaded
         for name, router in ((parsed.get("http") or {}).get("routers") or {}).items():
             yield name, router.get("rule", ""), (router.get("tls") or {}).get("options")
 

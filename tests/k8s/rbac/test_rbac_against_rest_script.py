@@ -16,6 +16,7 @@ from _helpers import K8S_ROLES
 from _k8s_render import render_role_template
 from _script_rbac import grants, missing, rest_needs
 from lib import yaml_fast
+from lib.json_types import as_object, as_object_list
 
 
 def _jellyfin_cap_calls(monkeypatch) -> list[tuple[str, str]]:
@@ -49,8 +50,13 @@ def _jellyfin_cap_calls(monkeypatch) -> list[tuple[str, str]]:
 
 
 def _jellyfin_cap_rbac() -> list[dict]:
-    return list(
-        yaml_fast.safe_load_all(render_role_template("jellyfin", "verify/rbac.yaml.j2"))
+    return as_object_list(
+        list(
+            yaml_fast.safe_load_all(
+                render_role_template("jellyfin", "verify/rbac.yaml.j2")
+            )
+        ),
+        "jellyfin verify/rbac.yaml",
     )
 
 
@@ -114,8 +120,13 @@ def _pihole_guard_calls(monkeypatch) -> list[tuple[str, str]]:
 
 
 def _pihole_guard_rbac() -> list[dict]:
-    return list(
-        yaml_fast.safe_load_all(render_role_template("pihole", "precheck/rbac.yaml.j2"))
+    return as_object_list(
+        list(
+            yaml_fast.safe_load_all(
+                render_role_template("pihole", "precheck/rbac.yaml.j2")
+            )
+        ),
+        "pihole precheck/rbac.yaml",
     )
 
 
@@ -166,10 +177,13 @@ def _home_ips_calls(monkeypatch) -> list[tuple[str, str]]:
 
 
 def _home_ips_rbac() -> list[dict]:
-    return list(
-        yaml_fast.safe_load_all(
-            render_role_template("crowdsec", "home-ips-rbac.yaml.j2")
-        )
+    return as_object_list(
+        list(
+            yaml_fast.safe_load_all(
+                render_role_template("crowdsec", "home-ips-rbac.yaml.j2")
+            )
+        ),
+        "crowdsec home-ips-rbac.yaml",
     )
 
 
@@ -237,10 +251,13 @@ def _reconcile_calls(monkeypatch, tmp_path) -> list[tuple[str, str]]:
 
 
 def _reconcile_rbac() -> list[dict]:
-    return list(
-        yaml_fast.safe_load_all(
-            render_role_template("longhorn-reconcile", "rbac.yaml.j2")
-        )
+    return as_object_list(
+        list(
+            yaml_fast.safe_load_all(
+                render_role_template("longhorn-reconcile", "rbac.yaml.j2")
+            )
+        ),
+        "longhorn-reconcile rbac.yaml",
     )
 
 
@@ -310,9 +327,13 @@ def _reaper_calls(monkeypatch, env: dict[str, str]) -> list[tuple[str, str]]:
 
 def _cronjob_env(name: str) -> dict[str, str]:
     """The env the rendered CronJob `name` gives the script."""
-    docs = yaml_fast.safe_load_all(
-        render_role_template("failed-pod-reaper", "cronjob.yaml.j2")
-    )
+    docs: list[dict] = [
+        as_object(d, "failed-pod-reaper cronjob.yaml")
+        for d in yaml_fast.safe_load_all(
+            render_role_template("failed-pod-reaper", "cronjob.yaml.j2")
+        )
+        if d
+    ]
     [cronjob] = [
         d for d in docs if d.get("kind") == "CronJob" and d["metadata"]["name"] == name
     ]
@@ -327,10 +348,13 @@ def _cronjob_env(name: str) -> dict[str, str]:
 
 
 def _reaper_rbac() -> list[dict]:
-    return list(
-        yaml_fast.safe_load_all(
-            render_role_template("failed-pod-reaper", "rbac.yaml.j2")
-        )
+    return as_object_list(
+        list(
+            yaml_fast.safe_load_all(
+                render_role_template("failed-pod-reaper", "rbac.yaml.j2")
+            )
+        ),
+        "failed-pod-reaper rbac.yaml",
     )
 
 
@@ -410,8 +434,11 @@ def _zot_tagger_calls(monkeypatch) -> list[tuple[str, str]]:
 
 
 def _zot_tagger_rbac() -> list[dict]:
-    return list(
-        yaml_fast.safe_load_all(render_role_template("zot", "tagger-rbac.yaml.j2"))
+    return as_object_list(
+        list(
+            yaml_fast.safe_load_all(render_role_template("zot", "tagger-rbac.yaml.j2"))
+        ),
+        "zot tagger-rbac.yaml",
     )
 
 

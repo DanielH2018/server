@@ -24,6 +24,7 @@ from pathlib import Path
 from _helpers import REPO
 from lib import yaml_fast
 from lib.estate import host_vars
+from lib.json_types import as_object
 
 # Narrower than a prefix sweep: a LAN octet followed by `/` is a CIDR mention, not a duplicated
 # address;
@@ -275,9 +276,10 @@ def pin_problem(script: str, fingerprints: list[str]) -> str | None:
 
 def test_the_bootstrap_url_is_daniel_boxs_repository():
     server_ip = host_vars("daniel-box")["server_ip"]
-    port = yaml_fast.safe_load(BUILDER_COMPONENT.read_text())["defaults"][
-        "builder_repo_port"
-    ]
+    component: dict = as_object(
+        yaml_fast.safe_load(BUILDER_COMPONENT.read_text()), BUILDER_COMPONENT.name
+    )
+    port = component["defaults"]["builder_repo_port"]
     url = script_value(BOOTSTRAP.read_text(), "REPO_URL")
     assert url == f"http://{server_ip}:{port}"
 

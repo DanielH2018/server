@@ -17,6 +17,7 @@ from _helpers import load_defaults
 from _k8s_render import render_role_template
 from _reconcile_world import NS, P, PVC_CLASS, TIERS, VOLUMES, World, _pvc, _volume
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.repo_paths import K8S_ROLES
 
 TRIM = "recurring-job.longhorn.io/trim"
@@ -237,9 +238,12 @@ def test_report_only_names_the_trim_change_and_writes_nothing(tmp_path, capsys):
 
 
 def _granted() -> set[tuple[str, str]]:
-    docs = yaml_fast.safe_load_all(
-        render_role_template("longhorn-reconcile", "rbac.yaml.j2")
-    )
+    docs: list[dict] = [
+        as_object(doc, "rbac.yaml.j2")
+        for doc in yaml_fast.safe_load_all(
+            render_role_template("longhorn-reconcile", "rbac.yaml.j2")
+        )
+    ]
     return {
         (resource, verb)
         for doc in docs
@@ -293,9 +297,13 @@ def test_the_configmap_carries_the_three_tier_lists_and_no_trim_bound():
     assert "longhorn_reconcile_trim_claims" not in load_defaults(
         K8S_ROLES / "longhorn-reconcile"
     )
-    (doc,) = yaml_fast.safe_load_all(
-        render_role_template("longhorn-reconcile", "configmap.yaml.j2")
-    )
+    docs: list[dict] = [
+        as_object(d, "configmap.yaml.j2")
+        for d in yaml_fast.safe_load_all(
+            render_role_template("longhorn-reconcile", "configmap.yaml.j2")
+        )
+    ]
+    (doc,) = docs
     assert sorted(json.loads(doc["data"]["tiers.json"])) == [
         "nobackup",
         "r2",

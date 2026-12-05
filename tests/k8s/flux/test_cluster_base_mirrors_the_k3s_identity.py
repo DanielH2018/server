@@ -16,6 +16,7 @@ Run: uv run pytest tests/k8s/flux/test_cluster_base_mirrors_the_k3s_identity.py
 
 import pytest
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.repo_paths import K3S_DEFAULTS, K3S_SERVER, K8S_ROLES
 
 CLUSTER_BASE_DEFAULTS = K8S_ROLES / "cluster-base" / "defaults" / "main.yml"
@@ -50,14 +51,19 @@ def unequal_pairs(
 
 def test_each_mirrored_pair_is_equal():
     # fact: k8s/roles/cluster-base/CLAUDE.md#At a glance
-    k3s = yaml_fast.safe_load(K3S_DEFAULTS.read_text())
-    cluster_base = yaml_fast.safe_load(CLUSTER_BASE_DEFAULTS.read_text())
+    k3s: dict = as_object(yaml_fast.safe_load(K3S_DEFAULTS.read_text()), "k3s defaults")
+    cluster_base: dict = as_object(
+        yaml_fast.safe_load(CLUSTER_BASE_DEFAULTS.read_text()), "cluster-base defaults"
+    )
     assert unequal_pairs(k3s, cluster_base) == []
 
 
 def test_the_k3s_server_component_pair_equals_the_role_pair():
-    k3s = yaml_fast.safe_load(K3S_DEFAULTS.read_text())
-    component = yaml_fast.safe_load(K3S_SERVER_COMPONENT.read_text())["defaults"]
+    k3s: dict = as_object(yaml_fast.safe_load(K3S_DEFAULTS.read_text()), "k3s defaults")
+    component_file: dict = as_object(
+        yaml_fast.safe_load(K3S_SERVER_COMPONENT.read_text()), "component.yml"
+    )
+    component = component_file["defaults"]
     assert unequal_pairs(k3s, component, COMPONENT_PAIRS) == []
 
 

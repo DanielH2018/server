@@ -13,6 +13,7 @@ import re
 
 import pytest
 from lib import yaml_fast
+from lib.json_types import as_object
 from renderer import deletion_drill as drill
 from renderer.renderer_lib.prune_label import PRUNE_LABEL
 
@@ -78,7 +79,9 @@ def test_revision_2_drops_the_two_tags_and_every_claim_of_the_kept_one():
     }
     assert tags_held == {drill.KEEP}
     assert not any(p.rsplit("/", 1)[-1].startswith("pvc") for p in files)
-    index = yaml_fast.safe_load(files["flux/kustomization.yaml"])
+    index: dict = as_object(
+        yaml_fast.safe_load(files["flux/kustomization.yaml"]), "flux/kustomization.yaml"
+    )
     assert index["resources"] == [f"{drill.KEEP}.yaml"]
 
 
@@ -89,7 +92,10 @@ def test_a_directory_kustomization_lists_every_file_but_itself():
         keep_pvcs=False,
         extra=drill.marker_configmap(drill.BG_MARKER),
     )
-    listed = yaml_fast.safe_load(files[f"cluster/{drill.KEEP}/kustomization.yaml"])
+    listed: dict = as_object(
+        yaml_fast.safe_load(files[f"cluster/{drill.KEEP}/kustomization.yaml"]),
+        f"cluster/{drill.KEEP}/kustomization.yaml",
+    )
     assert f"{drill.BG_MARKER}.yaml" in listed["resources"]
     assert "kustomization.yaml" not in listed["resources"]
 
@@ -99,7 +105,9 @@ def test_strip_marker_removes_the_marker_and_keeps_the_other_label():
         (drill.FIXTURES / drill.RED / "pvc.yaml").read_text(), "pvc.yaml"
     )
     assert PRUNE_LABEL in marked
-    stripped = yaml_fast.safe_load(drill.strip_marker(marked))
+    stripped: dict = as_object(
+        yaml_fast.safe_load(drill.strip_marker(marked)), "pvc.yaml"
+    )
     assert stripped["metadata"]["labels"] == {"app": "data"}
 
 

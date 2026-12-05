@@ -22,6 +22,7 @@ defaults on — are `tests/k8s/flux/test_staging_opt_out_flags_render.py`'s.
 import pytest
 
 from lib import yaml_fast
+from lib.json_types import as_object
 
 from _k8s_render import render_role_template, traefik_static_config
 
@@ -35,9 +36,10 @@ def _render(template: str, manage: bool) -> str:
 
 
 def _pod_spec(manage: bool) -> dict:
-    return yaml_fast.safe_load(_render("deployment.yaml.j2", manage))["spec"][
-        "template"
-    ]["spec"]
+    deployment: dict = as_object(
+        yaml_fast.safe_load(_render("deployment.yaml.j2", manage)), "deployment.yaml"
+    )
+    return deployment["spec"]["template"]["spec"]
 
 
 def _static_config(manage: bool) -> dict:

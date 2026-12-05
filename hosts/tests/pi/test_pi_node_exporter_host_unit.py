@@ -16,6 +16,7 @@ import re
 
 from lib import yaml_fast
 from lib.estate import REPO_INVENTORY
+from lib.json_types import as_object
 from lib.render_context import render_context
 from lib.repo_paths import REPO
 from renderer.renderer_lib import host as host_mode
@@ -92,9 +93,16 @@ def test_netclass_keeps_the_lan_nic_and_skips_dockers_devices() -> None:
 
 
 def test_the_host_binary_pins_the_version_the_cluster_pins() -> None:
-    tool = yaml_fast.safe_load(TOOLS.read_text())["tools"]["node-exporter"]
+    tools: dict = as_object(
+        yaml_fast.safe_load(TOOLS.read_text()), "homelab-tools package.yml"
+    )
+    tool = tools["tools"]["node-exporter"]
     versions = {arch: str(pin["version"]) for arch, pin in tool.items()}
-    image = yaml_fast.safe_load(CLUSTER_DEFAULTS.read_text())["node_exporter_k8s_image"]
+    defaults: dict = as_object(
+        yaml_fast.safe_load(CLUSTER_DEFAULTS.read_text()),
+        "node-exporter defaults/main.yml",
+    )
+    image = defaults["node_exporter_k8s_image"]
     # The cluster pin may carry a `@sha256:` digest after the tag; the host binary has no digest.
     # The tag keeps its `v`: Renovate looks the host pin up as a release tag, and a bare
     # `1.12.1` 404s.

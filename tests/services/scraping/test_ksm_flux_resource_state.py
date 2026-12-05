@@ -15,6 +15,7 @@ import json
 
 from diagnostics.probe_lib.health_alerts import CONTENT_LABEL
 from lib import yaml_fast
+from lib.json_types import as_object
 from renderer.renderer_lib.bundle import CONTENT_DIGEST
 
 from _k8s_render import render_role_template
@@ -24,7 +25,11 @@ _ARG = "--custom-resource-state-config="
 
 def _docs() -> list[dict]:
     text = render_role_template("observability", "kube-state-metrics.yaml.j2")
-    return [d for d in yaml_fast.safe_load_all(text) if d]
+    return [
+        as_object(d, "kube-state-metrics.yaml")
+        for d in yaml_fast.safe_load_all(text)
+        if d
+    ]
 
 
 def _config(docs: list[dict]) -> dict:

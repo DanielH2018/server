@@ -17,6 +17,7 @@ import pytest
 
 import pihole_sibling_guard
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
 from lib.repo_paths import SECRETS
 from renderer import shadow_diff
@@ -225,7 +226,7 @@ def guard_render(guard_tag) -> dict[str, str]:
 
 def _guard_docs(files: dict[str, str]) -> list[dict]:
     return [
-        doc
+        as_object(doc, name)
         for name, text in sorted(files.items())
         if name != cluster.KUSTOMIZATION
         for doc in yaml_fast.safe_load_all(text)
@@ -236,9 +237,9 @@ def _guard_docs(files: dict[str, str]) -> list[dict]:
 def _jobs(files: dict[str, str]) -> dict[str, dict]:
     return {
         doc["metadata"]["name"].rsplit("-", 1)[0]: doc
-        for text in files.values()
-        for doc in yaml_fast.safe_load_all(text)
-        if doc and doc["kind"] == "Job"
+        for name, text in files.items()
+        for doc in _guard_docs({name: text})
+        if doc["kind"] == "Job"
     }
 
 
@@ -271,9 +272,9 @@ def test_the_guard_reads_the_two_single_instance_services(guard_tag, guard_rende
     )
     services = {
         doc["metadata"]["name"]: doc["spec"]["selector"]
-        for text in guard_tag.files.values()
-        for doc in yaml_fast.safe_load_all(text)
-        if doc and doc["kind"] == "Service"
+        for name, text in guard_tag.files.items()
+        for doc in _guard_docs({name: text})
+        if doc["kind"] == "Service"
     }
     assert services["pihole"]["instance"] == "pihole"
     assert services["pihole-2-web"]["instance"] == "pihole-2"

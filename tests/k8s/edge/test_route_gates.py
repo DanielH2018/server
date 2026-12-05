@@ -11,6 +11,7 @@ import pytest
 import yaml
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from _k8s_render import rendered_docs
 from _manifest_guards import _k8s_entries
 
@@ -119,7 +120,10 @@ def _served_routes(docs) -> list[tuple[str, str, list[str]]]:
                 routes.append((role, name, middlewares))
         elif doc["kind"] == "Secret" and name == "traefik-livesync-gate":
             namespace = doc["metadata"]["namespace"]
-            config = yaml_fast.safe_load(doc["stringData"]["livesync-gate.yml"])
+            config: dict = as_object(
+                yaml_fast.safe_load(doc["stringData"]["livesync-gate.yml"]),
+                "livesync-gate.yml",
+            )
             for router, spec in config["http"]["routers"].items():
                 if "https" in spec.get("entryPoints", []):
                     middlewares = [

@@ -16,6 +16,7 @@ import yaml
 from _land_wait_fakes import M, P, Sim, at
 from _promote_fakes import NOW, REBOOT_YAML, World, bundle_files
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.repo_paths import REPO
 
 from deploy_tools import promote
@@ -124,14 +125,18 @@ def test_an_unusable_schedule_is_a_read_error(tmp_path, edit):
 
 
 def test_the_workflows_cron_is_the_derived_window_end_is_clean():
-    workflow = yaml_fast.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    workflow: dict = as_object(
+        yaml_fast.safe_load(WORKFLOW.read_text(encoding="utf-8")), WORKFLOW.name
+    )
     assert _cron(workflow) == promotion_window.end_cron(
         reboot_window.read_schedule(REPO)
     )
 
 
 def test_a_reboot_moved_without_the_cron_is_flagged(tmp_path):
-    workflow = yaml_fast.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    workflow: dict = as_object(
+        yaml_fast.safe_load(WORKFLOW.read_text(encoding="utf-8")), WORKFLOW.name
+    )
     moved = _schedule(
         REBOOT_YAML.replace("weekly_reboot_hour: 7", "weekly_reboot_hour: 9"), tmp_path
     )

@@ -30,6 +30,7 @@ import re
 import pytest
 from _helpers import load_yaml
 from _setup_render import CLAUDE_CODE, render_component_text, role_context
+from lib.json_types import as_object
 
 from renderer.renderer_lib import host as host_mode
 
@@ -60,7 +61,7 @@ def defaults() -> dict[str, object]:
 
     Read from defaults rather than written as a literal here: the literal is the drift.
     """
-    parsed = load_yaml(DEFAULTS)
+    parsed: dict = as_object(load_yaml(DEFAULTS), "defaults/main.yml")
     missing = {
         "claude_code_rc_memory_high",
         "claude_code_rc_memory_swap_max",

@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 from _helpers import REPO
 from lib import yaml_fast
+from lib.json_types import as_object, as_object_list
 from lib.proc_testing import run
 from _setup_render import CLAUDE_CODE
 
@@ -76,7 +77,10 @@ def full_fixture(tmp_path: Path) -> tuple[Path, Path]:
 def test_script_exists_and_the_component_ships_it_executable() -> None:
     """The repo blob itself is 644, so the executable bit has to come from the component."""
     assert SCRIPT.exists(), f"{SCRIPT} is missing"
-    files = yaml_fast.safe_load(COMPONENT.read_text())["files"]
+    component: dict = as_object(
+        yaml_fast.safe_load(COMPONENT.read_text()), "component.yml"
+    )
+    files: list[dict] = as_object_list(component["files"], "files")
     (entry,) = [f for f in files if f.get("src") == "files/claude-cgroup-metrics.sh"]
     assert entry["dst"] == "/usr/local/bin/claude-cgroup-metrics.sh"
     assert entry["mode"] == "0755", "the shipped script must be executable"

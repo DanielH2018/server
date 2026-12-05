@@ -14,6 +14,7 @@ import os
 import pytest
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from renderer.renderer_lib import host as host_mode
 from renderer.renderer_lib.cluster import RenderRefused
 from renderer.renderer_lib.host_manifest import MANIFEST
@@ -29,7 +30,7 @@ def _host(hosts, package: dict, where: str = "daniel-pi"):
 
 
 def _contents(package) -> dict[str, dict]:
-    spec = yaml_fast.safe_load(package.nfpm_spec())
+    spec: dict = as_object(yaml_fast.safe_load(package.nfpm_spec()), "nfpm.yaml")
     return {entry["dst"]: entry for entry in spec["contents"]}
 
 
@@ -113,7 +114,10 @@ def test_the_nfpm_spec_keeps_the_version_string_as_given(hosts, where):
     root = _host(hosts, {"description": "x"}, where=where)
     render = host_mode.render_host if where == "daniel-pi" else host_mode.render_package
 
-    spec = yaml_fast.safe_load(render(where.rsplit("/", 1)[-1], root).nfpm_spec())
+    spec: dict = as_object(
+        yaml_fast.safe_load(render(where.rsplit("/", 1)[-1], root).nfpm_spec()),
+        "nfpm.yaml",
+    )
 
     assert spec["version"] == "${HOMELAB_VERSION}"
     # `semver`, nfpm's default, builds `0.5513+gc9db6da8cdee` as `0.5513.0+gc9db6da8cdee`.

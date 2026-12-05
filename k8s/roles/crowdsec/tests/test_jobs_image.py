@@ -43,6 +43,7 @@ from lib.estate import shared_vars
 from _jobs_layout import write_jobs_dir
 from _k8s_render import render_role_template
 from lib import yaml_fast
+from lib.json_types import as_object, as_object_list
 
 # The conftest whose summary hook prints a passed leg's `job_log` property to the job log.
 _SPEC = importlib.util.spec_from_file_location(
@@ -76,7 +77,8 @@ def docker() -> str:
 
 
 def _image(key: str, path) -> str:
-    return yaml_fast.safe_load(path.read_text())[key]
+    values: dict = as_object(yaml_fast.safe_load(path.read_text()), path.name)
+    return values[key]
 
 
 JOBS_IMAGE = _image("crowdsec_k8s_jobs_image", K8S_ROLES / "crowdsec/defaults/main.yml")
@@ -206,9 +208,15 @@ def test_the_engines_cscli_runs_in_the_jobs_image(docker, jobs, tmp_path):
 
 
 def _lapi_register_command() -> list[str]:
-    [deployment] = yaml_fast.safe_load_all(
-        render_role_template("crowdsec", "deployment.yaml.j2")
+    deployments: list[dict] = as_object_list(
+        list(
+            yaml_fast.safe_load_all(
+                render_role_template("crowdsec", "deployment.yaml.j2")
+            )
+        ),
+        "crowdsec deployment.yaml",
     )
+    [deployment] = deployments
     [init] = [
         c
         for c in deployment["spec"]["template"]["spec"]["initContainers"]
@@ -223,11 +231,17 @@ def _seed_etc(etc) -> None:
     crowdsec-etc is an emptyDir, so lapi-register reads exactly this set and no config.yaml.
     discord.yaml is left out: it carries the webhook, and `cscli machines` never reads it.
     """
+    docs: list[dict] = as_object_list(
+        list(
+            yaml_fast.safe_load_all(
+                render_role_template("crowdsec", "config-secret.yaml.j2")
+            )
+        ),
+        "crowdsec config-secret.yaml",
+    )
     [seed] = [
         doc["stringData"]
-        for doc in yaml_fast.safe_load_all(
-            render_role_template("crowdsec", "config-secret.yaml.j2")
-        )
+        for doc in docs
         if doc["metadata"]["name"] == "crowdsec-config"
     ]
     enrich = etc / "parsers" / "s02-enrich"
@@ -248,8 +262,9 @@ def _seed_etc(etc) -> None:
 
 def _lapi_machines() -> set[str]:
     group_vars = shared_vars()
-    defaults = yaml_fast.safe_load(
-        (K8S_ROLES / "crowdsec/defaults/main.yml").read_text()
+    defaults: dict = as_object(
+        yaml_fast.safe_load((K8S_ROLES / "crowdsec/defaults/main.yml").read_text()),
+        "crowdsec defaults/main.yml",
     )
     return {
         *group_vars["crowdsec_k8s_sidecar_agents"].values(),

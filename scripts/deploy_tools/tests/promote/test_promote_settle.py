@@ -14,6 +14,7 @@ import shutil
 
 import pytest
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.proc_testing import fake_bin
 from lib.proc_testing import run as proc_run
 from lib.repo_paths import REPO
@@ -76,12 +77,18 @@ esac
 
 @pytest.fixture(scope="module")
 def jobs() -> dict:
-    return yaml_fast.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]
+    workflow: dict = as_object(
+        yaml_fast.safe_load(WORKFLOW.read_text(encoding="utf-8")), WORKFLOW.name
+    )
+    return workflow["jobs"]
 
 
 def _functions() -> dict[str, str]:
     """The workflow env's shell functions, which each step loads with `eval`."""
-    env = yaml_fast.safe_load(WORKFLOW.read_text(encoding="utf-8")).get("env", {})
+    workflow: dict = as_object(
+        yaml_fast.safe_load(WORKFLOW.read_text(encoding="utf-8")), WORKFLOW.name
+    )
+    env = workflow.get("env", {})
     keys = ("RETRY_FUNCTIONS", "REGISTRY_FUNCTIONS", "DISPATCH_FUNCTIONS")
     return {key: env.get(key, "") for key in keys}
 

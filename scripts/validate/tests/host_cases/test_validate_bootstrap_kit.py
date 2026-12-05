@@ -12,14 +12,18 @@ import pytest
 from lib import yaml_fast
 
 from lib.exit_codes import FAILED, OK
+from lib.json_types import as_object
 from lib.repo_paths import REPO
 from validate import bootstrap_kit
 from validate.validate_lib.bootstrap_plan import SCRIPT, kit_pins
 from validate.validate_lib.host_container import CaseFailed
 
 SCRIPT_TEXT = SCRIPT.read_text()
-TOOLS = yaml_fast.safe_load(
-    (REPO / "hosts/packages/homelab-tools/package.yml").read_text()
+TOOLS: dict = as_object(
+    yaml_fast.safe_load(
+        (REPO / "hosts/packages/homelab-tools/package.yml").read_text()
+    ),
+    "homelab-tools package.yml",
 )
 NFPM_VERSION = TOOLS["tools"]["nfpm"]["amd64"]["version"].removeprefix("v")
 NFPM_ARCHIVE = f"nfpm_{NFPM_VERSION}_Linux_x86_64.tar.gz"

@@ -7,8 +7,8 @@ and a stub `sleep` rather than the image.
 import subprocess
 
 from _k8s_render import rendered_docs
-
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.proc_testing import fake_bin, run, write_exec
 
 ALLOY_FILE_MATCH_SYNC_SECONDS = 10
@@ -29,7 +29,9 @@ def _base_command() -> list[str]:
         and doc.get("kind") == "ConfigMap"
         and doc["metadata"]["name"] == "airflow-pod-template"
     )
-    pod = yaml_fast.safe_load(template["data"]["pod-template.yaml"])
+    pod: dict = as_object(
+        yaml_fast.safe_load(template["data"]["pod-template.yaml"]), "pod-template.yaml"
+    )
     (base,) = pod["spec"]["containers"]
     return base["command"]
 

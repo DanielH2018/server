@@ -23,6 +23,7 @@ from _helpers import load_defaults, K8S_ROLES
 from _k8s_render import rendered_texts
 from renderer.template_filters.grafana_dashboards import grafana_deploy_annotated
 from lib import yaml_fast
+from lib.json_types import as_object
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
 from renderer.renderer_lib.context import load_stubs
@@ -70,9 +71,12 @@ def test_an_unlisted_board_and_a_listed_board_with_no_file_are_flagged(tmp_path)
 
 
 def _configmaps(text: str) -> dict[str, dict]:
-    return {
-        doc["metadata"]["name"]: doc for doc in yaml_fast.safe_load_all(text) if doc
-    }
+    docs: list[dict] = [
+        as_object(doc, "grafana-dashboards.yaml")
+        for doc in yaml_fast.safe_load_all(text)
+        if doc
+    ]
+    return {doc["metadata"]["name"]: doc for doc in docs}
 
 
 @pytest.fixture(scope="module")

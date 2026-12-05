@@ -10,6 +10,7 @@ import pytest
 from _helpers import K8S_ROLES
 from _k8s_render import render_role_template
 from lib import yaml_fast
+from lib.json_types import as_object, as_object_list
 from test_claude_triage import pins
 
 # A session can write syslog lines with any tag, so a routed alert must not count them.
@@ -29,7 +30,11 @@ def alert_rules() -> list[tuple[str, str, str]]:
     found = []
     for ruler, directory in (("prometheus", PROMETHEUS_RULES), ("loki", LOKI_RULES)):
         for rule_file in sorted(directory.glob("*.yaml")):
-            for group in yaml_fast.safe_load(rule_file.read_text())["groups"]:
+            rule_doc: dict = as_object(
+                yaml_fast.safe_load(rule_file.read_text()), rule_file.name
+            )
+            groups: list[dict] = as_object_list(rule_doc["groups"], "groups")
+            for group in groups:
                 found += [
                     (r["alert"], ruler, r["expr"])
                     for r in group["rules"]
@@ -89,17 +94,21 @@ METRIC_NAME = re.compile(r"[a-zA-Z_:][a-zA-Z0-9_:]*")
 
 @pytest.fixture(scope="module")
 def collector_job() -> dict:
-    [text] = [
-        doc["data"]["prometheus.yml"]
+    docs: list[dict] = [
+        as_object(doc, "prometheus.yaml")
         for doc in yaml_fast.safe_load_all(
             render_role_template("observability", "prometheus.yaml.j2")
         )
-        if doc and "prometheus.yml" in (doc.get("data") or {})
+        if doc
     ]
+    [text] = [
+        doc["data"]["prometheus.yml"]
+        for doc in docs
+        if "prometheus.yml" in (doc.get("data") or {})
+    ]
+    config: dict = as_object(yaml_fast.safe_load(text), "prometheus.yml")
     [job] = [
-        job
-        for job in yaml_fast.safe_load(text)["scrape_configs"]
-        if job["job_name"] == "otel-collector"
+        job for job in config["scrape_configs"] if job["job_name"] == "otel-collector"
     ]
     return job
 

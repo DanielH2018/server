@@ -28,6 +28,7 @@ from pathlib import Path
 import pytest
 from _helpers import REPO
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.git_testing import commit, git, init_repo, scrubbed_env
 from lib.proc_testing import run
 
@@ -39,7 +40,8 @@ SCRIPT_MARKER = "would change no files"
 
 
 def scoping_step(workflow_text: str, job: str) -> dict:
-    steps = yaml_fast.safe_load(workflow_text)["jobs"][job]["steps"]
+    workflow: dict = as_object(yaml_fast.safe_load(workflow_text), "ci.yml")
+    steps = workflow["jobs"][job]["steps"]
     matches = [step for step in steps if step.get("id") == STEP_ID]
     assert len(matches) == 1, f"expected one step with id={STEP_ID!r} in job {job!r}"
     return matches[0]

@@ -10,6 +10,7 @@ Run: uv run pytest tests/services/media/test_media_volume_pins_tdarrs_claim.py
 """
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from _helpers import K8S_ROLES, load_defaults
 from _k8s_render import render_role_template
 
@@ -17,10 +18,13 @@ from _k8s_render import render_role_template
 def test_the_media_volume_pins_tdarrs_claim_to_the_primary_node() -> None:
     # Rendered with a sentinel node: a PV pinned to a literal name or another variable renders
     # something else and fails.
-    pv = yaml_fast.safe_load(
-        render_role_template(
-            "media-volume", "pv.yaml.j2", {"k8s_primary_node": "sentinel-node"}
-        )
+    pv: dict = as_object(
+        yaml_fast.safe_load(
+            render_role_template(
+                "media-volume", "pv.yaml.j2", {"k8s_primary_node": "sentinel-node"}
+            )
+        ),
+        "pv.yaml",
     )
     terms = pv["spec"]["nodeAffinity"]["required"]["nodeSelectorTerms"]
     assert [v for t in terms for e in t["matchExpressions"] for v in e["values"]] == [

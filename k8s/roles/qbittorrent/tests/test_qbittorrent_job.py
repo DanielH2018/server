@@ -20,6 +20,7 @@ import pytest
 import apply_prefs
 import qbittorrent_job
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
 from lib.repo_paths import SECRETS
 from renderer import shadow_diff
@@ -245,7 +246,7 @@ def flipped_tag(stubs, tmp_path_factory) -> cluster.RenderedTag:
 
 def _docs(texts: dict[str, str]) -> list[dict]:
     return [
-        doc
+        as_object(doc, name)
         for name, text in sorted(texts.items())
         if name != "kustomization.yaml"
         for doc in yaml_fast.safe_load_all(text)
@@ -408,8 +409,8 @@ def test_every_input_the_pod_names_is_one_the_roll_digest_reads(flipped_tag):
     sources = {
         (doc["kind"], doc["metadata"]["name"]): f"{name}.j2"
         for name, text in flipped_tag.files.items()
-        for doc in yaml_fast.safe_load_all(text)
-        if doc and doc.get("kind") in ("ConfigMap", "Secret")
+        for doc in _docs({name: text})
+        if doc.get("kind") in ("ConfigMap", "Secret")
     }
     (deployment,) = [
         doc for doc in _docs(flipped_tag.files) if doc["kind"] == "Deployment"

@@ -13,6 +13,7 @@ the records months later.
 import pytest
 from lib import yaml_fast
 from lib.estate import host_vars, shared_vars
+from lib.json_types import as_object
 from _host_packages import HOSTS, shipped_text
 from lib.repo_paths import REPO
 
@@ -26,7 +27,10 @@ MUST_BE_EXEMPT = {"auth", "authpriv", "kern", "mail"}
 
 
 def lists_the_filter(host: str) -> bool:
-    spec = yaml_fast.safe_load((REPO / "hosts" / host / "package.yml").read_text())
+    spec: dict = as_object(
+        yaml_fast.safe_load((REPO / "hosts" / host / "package.yml").read_text()),
+        "package.yml",
+    )
     return FILTER_COMPONENT in spec["components"]
 
 

@@ -15,6 +15,7 @@ import yaml
 
 from lib import yaml_fast
 from lib.exit_codes import RENDER_OK
+from lib.json_types import as_object
 from lib.k8s_objects import K8sObject
 from lib.repo_paths import K8S_ROLES, SCRIPTS
 from renderer import homelab_render
@@ -39,7 +40,10 @@ ANNOTATION_BUDGET = ANNOTATION_CAP // 2
 
 def _modules() -> dict[str, str]:
     """Each shipped module's ConfigMap key, mapped to its source file's text."""
-    defaults = yaml_fast.safe_load((ROLE / "defaults/main.yml").read_text())
+    defaults: dict = as_object(
+        yaml_fast.safe_load((ROLE / "defaults/main.yml").read_text()),
+        "defaults/main.yml",
+    )
     roots = [
         (ROLE / "files", defaults["monitor_bridge_modules"]),
         (SCRIPTS, defaults["monitor_bridge_script_modules"]),
@@ -83,7 +87,11 @@ def rendered(tmp_path_factory):
 
 
 def _config_maps(files: dict[str, str]) -> list[dict]:
-    return [obj for obj in yaml_fast.safe_load_all(files[CONFIG_MAP_FILE]) if obj]
+    return [
+        as_object(obj, CONFIG_MAP_FILE)
+        for obj in yaml_fast.safe_load_all(files[CONFIG_MAP_FILE])
+        if obj
+    ]
 
 
 def _deployment(files: dict[str, str]) -> dict:

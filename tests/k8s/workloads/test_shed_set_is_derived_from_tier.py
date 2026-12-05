@@ -11,6 +11,7 @@ Run: uv run pytest tests/k8s/workloads/test_shed_set_is_derived_from_tier.py
 
 from _k8s_render import k8s_entries
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.container_entry import SERVICE_TIERS
 from lib.repo_paths import K8S_ROLES
 from lib.service_tiers import shed_set
@@ -74,7 +75,9 @@ def _never_shed_drift(entries, roles_dir, never_shed):
         defaults = roles_dir / entry["name"] / "defaults" / "main.yml"
         if (
             defaults.is_file()
-            and (yaml_fast.safe_load(defaults.read_text()) or {}).get("flux_prune")
+            and as_object(
+                yaml_fast.safe_load(defaults.read_text()) or {}, "defaults/main.yml"
+            ).get("flux_prune")
             is False
         ):
             unpruned.add(entry["name"])

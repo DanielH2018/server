@@ -12,6 +12,7 @@ import rootq_socket
 from _setup_render import CLAUDE_CODE, render_component_text
 from lib import yaml_fast
 from lib.git_testing import init_repo, scrubbed_env
+from lib.json_types import as_object
 from lib.proc_testing import run as run_proc
 from lib.proc_testing import write_exec
 
@@ -137,7 +138,10 @@ def test_matches_refuses_a_repo_file_it_cannot_vouch_for(
 
 
 def test_the_defaults_name_the_inspectors_script_and_shim() -> None:
-    defaults = yaml_fast.safe_load((ROLE / "defaults" / "main.yml").read_text())
+    defaults: dict = as_object(
+        yaml_fast.safe_load((ROLE / "defaults" / "main.yml").read_text()),
+        "defaults/main.yml",
+    )
     assert defaults["claude_code_rootq_script"] == SCRIPT
     assert defaults["claude_code_rootq_shim"] == "/usr/local/bin/rootq"
     # The operator's account only: the agent user's sudo grant became a socket.
@@ -158,7 +162,10 @@ def directives(template: str) -> dict[str, str]:
 
 
 def defaults() -> dict:
-    return yaml_fast.safe_load((ROLE / "defaults" / "main.yml").read_text())
+    return as_object(
+        yaml_fast.safe_load((ROLE / "defaults" / "main.yml").read_text()),
+        "defaults/main.yml",
+    )
 
 
 def test_the_socket_admits_only_its_group_and_runs_the_installed_helper() -> None:

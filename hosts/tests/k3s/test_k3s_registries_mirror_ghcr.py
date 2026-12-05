@@ -14,6 +14,7 @@ from _k8s_render import render_role_template
 from lib import yaml_fast
 
 from lib.estate import shared_vars
+from lib.json_types import as_object
 from renderer.renderer_lib import host as host_mode
 
 VARS = shared_vars()
@@ -23,7 +24,8 @@ VARS = shared_vars()
 def _mirrors(host: str) -> dict:
     """The mirrors in the registries.yaml the host's package ships (k3s-server or k3s-agent)."""
     rendered = host_mode.render_host(host).files["/etc/rancher/k3s/registries.yaml"][0]
-    return yaml_fast.safe_load(rendered)["mirrors"]
+    registries: dict = as_object(yaml_fast.safe_load(rendered), "registries.yaml")
+    return registries["mirrors"]
 
 
 @pytest.mark.parametrize(
@@ -43,8 +45,14 @@ def test_the_push_store_mirror_keeps_its_endpoint(host, address):
 
 def _zot_sync_prefixes() -> dict[str, str]:
     """Each upstream URL zot syncs, and the prefix its sync config stores it under."""
-    docs = yaml_fast.safe_load_all(render_role_template("zot", "deployment.yaml.j2"))
-    (config_map,) = [d for d in docs if d and d["kind"] == "ConfigMap"]
+    docs: list[dict] = [
+        as_object(d, "zot deployment.yaml")
+        for d in yaml_fast.safe_load_all(
+            render_role_template("zot", "deployment.yaml.j2")
+        )
+        if d
+    ]
+    (config_map,) = [d for d in docs if d["kind"] == "ConfigMap"]
     registries = json.loads(config_map["data"]["config.json"])["extensions"]["sync"][
         "registries"
     ]

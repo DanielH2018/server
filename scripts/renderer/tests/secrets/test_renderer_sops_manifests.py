@@ -11,6 +11,7 @@ Run: uv run pytest scripts/renderer/tests/secrets/test_renderer_sops_manifests.p
 import pytest
 
 from lib import yaml_fast
+from lib.json_types import as_object_list
 from lib.tag_kinds import VERIFY
 from renderer import homelab_render, shadow_diff
 from renderer.renderer_lib.bundle import KUSTOMIZATION, SUBSTITUTE_OPT_OUT
@@ -106,7 +107,10 @@ def test_the_live_qbittorrent_kustomization_renders_decryption(tmp_path):
     sops_copy = f"qbittorrent.{entry.removesuffix('.yaml')}.sops.yaml"
     assert (out / "cluster" / "qbittorrent" / sops_copy).is_file()
     flux = out / "flux" / "qbittorrent.yaml"
-    docs = {d["metadata"]["name"]: d for d in yaml_fast.safe_load_all(flux.read_text())}
+    flux_docs: list[dict] = as_object_list(
+        list(yaml_fast.safe_load_all(flux.read_text())), "qbittorrent.yaml"
+    )
+    docs = {d["metadata"]["name"]: d for d in flux_docs}
     assert docs["qbittorrent"]["spec"]["decryption"] == {
         "provider": "sops",
         "secretRef": {"name": "sops-age"},
@@ -128,7 +132,10 @@ def test_the_live_authelia_kustomization_renders_decryption(tmp_path):
     sops_copy = f"authelia.{entry.removesuffix('.yaml')}.sops.yaml"
     assert (out / "cluster" / "authelia" / sops_copy).is_file()
     flux = out / "flux" / "authelia.yaml"
-    docs = {d["metadata"]["name"]: d for d in yaml_fast.safe_load_all(flux.read_text())}
+    flux_docs: list[dict] = as_object_list(
+        list(yaml_fast.safe_load_all(flux.read_text())), "authelia.yaml"
+    )
+    docs = {d["metadata"]["name"]: d for d in flux_docs}
     assert docs["authelia"]["spec"]["decryption"] == {
         "provider": "sops",
         "secretRef": {"name": "sops-age"},

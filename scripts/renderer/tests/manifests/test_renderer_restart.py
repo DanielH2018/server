@@ -13,6 +13,7 @@ import pytest
 
 from lib import yaml_fast
 from lib.exit_codes import RENDER_OK
+from lib.json_types import as_object
 from renderer.renderer_lib.documents import parse_documents
 from render_share import sharing_placeholder_renders
 from renderer import homelab_render, standalone_map
@@ -275,7 +276,8 @@ def test_stamp_inserts_one_line_and_keeps_every_other_byte():
         )
         == text
     )
-    template = yaml_fast.safe_load(stamped)["spec"]["template"]
+    stamped_doc: dict = as_object(yaml_fast.safe_load(stamped), "stamped")
+    template = stamped_doc["spec"]["template"]
     assert template["metadata"]["annotations"] == {RESTART_ANNOTATION: "f" * 64}
 
 
@@ -456,7 +458,10 @@ def test_every_outside_secret_declares_the_keys_its_owning_role_renders(fleet):
     """
     # fact: k8s/roles/pihole-exporter/CLAUDE.md#It holds no credential of its own
     secrets = {
-        (obj.get("metadata") or {}).get("name"): (t.tag, set(references(text)))
+        as_object(obj.get("metadata") or {}, "metadata").get("name"): (
+            t.tag,
+            set(references(text)),
+        )
         for t in fleet.tags
         for text in t.files.values()
         for obj in yaml_fast.safe_load_all(text)

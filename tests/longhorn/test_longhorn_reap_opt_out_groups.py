@@ -16,6 +16,7 @@ Run: uv run pytest tests/longhorn/test_longhorn_reap_opt_out_groups.py
 import json
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from _k8s_render import render_role_template, rendered_docs
 
 from backup.longhorn_reap_lib import logic
@@ -56,13 +57,16 @@ def _groups_with_a_recurringjob() -> set[str]:
     Read from the RENDER, not the template source: the weekly tier's seven shards and the
     groups they claim only exist after the `{% for %}` runs.
     """
-    docs = yaml_fast.safe_load_all(
-        render_role_template("longhorn-backup", RECURRING_JOB_TEMPLATE)
-    )
+    docs: list[dict] = [
+        as_object(doc, RECURRING_JOB_TEMPLATE)
+        for doc in yaml_fast.safe_load_all(
+            render_role_template("longhorn-backup", RECURRING_JOB_TEMPLATE)
+        )
+        if doc
+    ]
     claimed: set[str] = set()
     for doc in docs:
-        if doc:
-            claimed.update((doc.get("spec") or {}).get("groups") or [])
+        claimed.update((doc.get("spec") or {}).get("groups") or [])
     return claimed
 
 

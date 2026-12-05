@@ -26,6 +26,7 @@ from _helpers import REPO
 from _setup_render import render_component_text
 from deploy_tools.land_lib import policy
 from lib import proc_testing, yaml_fast
+from lib.json_types import as_object
 
 # The jobs whose write-scoped token reaches a step that runs a script from the checkout.
 TOKEN_JOBS = {"ci.yml": "prek", "promote.yml": "images"}
@@ -50,7 +51,9 @@ for module in list(sys.modules.values()):
 
 
 def _workflow(name: str) -> dict:
-    return yaml_fast.safe_load((REPO / ".github/workflows" / name).read_text())
+    return as_object(
+        yaml_fast.safe_load((REPO / ".github/workflows" / name).read_text()), name
+    )
 
 
 def _holds_a_token(env: dict) -> bool:

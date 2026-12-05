@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 from _host_packages import HOSTS, package
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.proc_testing import run
 from lib.repo_paths import REPO
 
@@ -32,7 +33,10 @@ SIGNAL_PEERS = {"unconfined", "runc", "crun"}
 
 
 def components(host: str) -> set[str]:
-    spec = yaml_fast.safe_load((REPO / "hosts" / host / "package.yml").read_text())
+    spec: dict = as_object(
+        yaml_fast.safe_load((REPO / "hosts" / host / "package.yml").read_text()),
+        f"{host} package.yml",
+    )
     return set(spec["components"])
 
 

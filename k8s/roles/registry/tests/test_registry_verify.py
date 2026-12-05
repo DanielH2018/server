@@ -20,6 +20,7 @@ import flux_job_verify
 import registry_verify
 from _registry_fakes import serving
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
@@ -170,7 +171,7 @@ def _flipped_render(stubs, roles, edit_policy=False) -> cluster.RenderedTag:
 
 def _docs(texts: dict[str, str]) -> list[dict]:
     return [
-        doc
+        as_object(doc, name)
         for name, text in sorted(texts.items())
         if name != "kustomization.yaml"
         for doc in yaml_fast.safe_load_all(text)
@@ -366,9 +367,11 @@ def test_a_fence_that_admits_the_isolation_job_is_flagged(peer):
     assert _may_admit_on(policy, "registry-verify") == [5000]
 
 
-FLUX_JOB_IMAGE = yaml_fast.safe_load(
-    (K8S_ROLES / "flux/defaults/main.yml").read_text()
-)["flux_job_image"]
+FLUX_DEFAULTS: dict = as_object(
+    yaml_fast.safe_load((K8S_ROLES / "flux/defaults/main.yml").read_text()),
+    "flux/defaults/main.yml",
+)
+FLUX_JOB_IMAGE = FLUX_DEFAULTS["flux_job_image"]
 
 
 def test_the_flipped_jobs_run_the_flux_job_image_without_a_token(flipped):

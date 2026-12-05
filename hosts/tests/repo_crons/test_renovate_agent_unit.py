@@ -31,13 +31,17 @@ from lib import yaml_fast
 from _helpers import REPO, K8S_ROLES
 from _setup_render import COMPONENTS, render_component_text, role_context
 from lib.guard_jinja_env import template_env
+from lib.json_types import as_object
 
 NAME = "renovate-agent"
 COMPONENT = COMPONENTS / NAME
 UNIT = "homelab-renovate-agent.service.j2"
 TIMER = "homelab-renovate-agent.timer.j2"
 PROMPT = "prompt.txt.j2"
-SPEC = yaml_fast.safe_load((COMPONENT / "component.yml").read_text())
+SPEC: dict = as_object(
+    yaml_fast.safe_load((COMPONENT / "component.yml").read_text()),
+    "renovate-agent component.yml",
+)
 DEFAULTS = COMPONENT / "defaults" / "main.yml"
 
 
@@ -64,7 +68,7 @@ def unit() -> str:
 
 @pytest.fixture(scope="module")
 def defaults() -> dict:
-    return yaml_fast.safe_load(DEFAULTS.read_text())
+    return as_object(yaml_fast.safe_load(DEFAULTS.read_text()), "defaults/main.yml")
 
 
 def test_execstart_serializes_with_a_nonblocking_lock(unit: str) -> None:
@@ -160,7 +164,10 @@ def test_the_disarmed_marker_follows_the_arm_flag_both_ways() -> None:
     Disarming ships the series the rule's `unless` reads; arming drops the file from the package.
     """
     rules = K8S_ROLES / "observability/files/rules/other-setup-checks.yaml"
-    [group] = yaml_fast.safe_load(rules.read_text())["groups"]
+    rule_file: dict = as_object(
+        yaml_fast.safe_load(rules.read_text()), "other-setup-checks.yaml"
+    )
+    [group] = rule_file["groups"]
     [rule] = [r for r in group["rules"] if r["alert"] == "RenovateAgentNotReporting"]
     [(metric, check)] = re.findall(
         r'unless on \(origin\) \((\w+)\{check="([^"]+)",origin="daniel-box"\} == 1\)',
@@ -341,7 +348,9 @@ def test_the_deadline_straddles_the_daily_period(unit: str) -> None:
     assert DAY + 2 * 3600 < int(deadline) < 2 * DAY, (
         f"deadline {deadline}s must sit between one jittered daily period and two days"
     )
-    defaults = yaml_fast.safe_load(DEFAULTS.read_text())
+    defaults: dict = as_object(
+        yaml_fast.safe_load(DEFAULTS.read_text()), "defaults/main.yml"
+    )
     assert re.fullmatch(
         r"\*-\*-\* \d\d:\d\d:\d\d( [\w/]+)?", defaults["renovate_agent_oncalendar"]
     ), (

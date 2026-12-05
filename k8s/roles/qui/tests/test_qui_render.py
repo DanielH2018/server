@@ -10,11 +10,15 @@ import pytest
 
 from _k8s_render import render_role_template
 from lib import yaml_fast
+from lib.json_types import as_object
 
 
 def _container(overrides: dict | None = None) -> dict:
-    deployment = yaml_fast.safe_load(
-        render_role_template("qui", "deployment.yaml.j2", overrides)
+    deployment: dict = as_object(
+        yaml_fast.safe_load(
+            render_role_template("qui", "deployment.yaml.j2", overrides)
+        ),
+        "deployment.yaml.j2",
     )
     return deployment["spec"]["template"]["spec"]["containers"][0]
 

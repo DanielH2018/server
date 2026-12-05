@@ -8,12 +8,15 @@ read the `metallb.io` Service annotations, which the
 """
 
 from lib import yaml_fast
+from lib.json_types import as_object
 
 from _manifest_guards import ALL_VARS_VALUES, K8S, _render
 
 METALLB_ROLE = K8S / "metallb"
 METALLB_DEFAULTS = METALLB_ROLE / "defaults" / "main.yml"
-METALLB_DEFAULT_VALUES = yaml_fast.safe_load(METALLB_DEFAULTS.read_text())
+METALLB_DEFAULT_VALUES: dict = as_object(
+    yaml_fast.safe_load(METALLB_DEFAULTS.read_text()), "metallb defaults/main.yml"
+)
 
 
 def _ip_to_int(addr: str) -> int:
@@ -28,7 +31,11 @@ def _pool_docs() -> list[dict]:
         k3s_metallb_ingress_vip=ALL_VARS_VALUES["k3s_metallb_ingress_vip"],
         k3s_metallb_pool=METALLB_DEFAULT_VALUES["k3s_metallb_pool"],
     )
-    docs = [d for d in yaml_fast.safe_load_all(rendered) if d]
+    docs: list[dict] = [
+        as_object(d, "metallb-pool.yaml.j2")
+        for d in yaml_fast.safe_load_all(rendered)
+        if d
+    ]
     return [d for d in docs if d["kind"] == "IPAddressPool"]
 
 

@@ -11,6 +11,7 @@ Run: uv run pytest tests/services/scraping/test_deploy_pipeline_scrape.py
 
 from _k8s_render import render_role_template
 from lib import yaml_fast
+from lib.json_types import as_object
 
 JOB = "deploy-pipeline"
 
@@ -18,12 +19,15 @@ JOB = "deploy-pipeline"
 def scrape_job() -> dict:
     """The rendered `deploy-pipeline` job from observability's prometheus.yml."""
     text = render_role_template("observability", "prometheus.yaml.j2")
-    configmap = next(
-        doc
+    docs: list[dict] = [
+        as_object(doc, "prometheus.yaml")
         for doc in yaml_fast.safe_load_all(text)
-        if doc and doc.get("kind") == "ConfigMap"
+        if doc
+    ]
+    configmap = next(doc for doc in docs if doc.get("kind") == "ConfigMap")
+    config: dict = as_object(
+        yaml_fast.safe_load(configmap["data"]["prometheus.yml"]), "prometheus.yml"
     )
-    config = yaml_fast.safe_load(configmap["data"]["prometheus.yml"])
     [job] = [j for j in config["scrape_configs"] if j["job_name"] == JOB]
     return job
 
@@ -36,8 +40,9 @@ def service_address(service: dict) -> str:
 
 
 def bridge_service() -> dict:
-    return yaml_fast.safe_load(
-        render_role_template("monitor-bridge", "service.yaml.j2")
+    return as_object(
+        yaml_fast.safe_load(render_role_template("monitor-bridge", "service.yaml.j2")),
+        "monitor-bridge service.yaml",
     )
 
 

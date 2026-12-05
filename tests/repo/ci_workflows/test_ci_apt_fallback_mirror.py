@@ -12,6 +12,7 @@ import shutil
 
 from _helpers import REPO
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.proc_testing import fake_bin, run
 
 SETUP = "$/.github/actions/setup"
@@ -53,21 +54,26 @@ def apt_steps_before_setup(job: dict) -> list[str]:
 def _apt_jobs() -> dict[tuple[str, str], dict]:
     jobs = {}
     for path in sorted(WORKFLOWS.glob("*.yml")):
-        for name, job in (
-            yaml_fast.safe_load(path.read_text()).get("jobs") or {}
-        ).items():
+        workflow: dict = as_object(yaml_fast.safe_load(path.read_text()), path.name)
+        for name, job in (workflow.get("jobs") or {}).items():
             if any(_runs_apt(s) for s in job.get("steps") or []):
                 jobs[(path.name, name)] = job
     return jobs
 
 
 def test_the_pytest_tools_action_is_an_apt_step():
-    steps = yaml_fast.safe_load(PYTEST_TOOLS_ACTION.read_text())["runs"]["steps"]
+    action: dict = as_object(
+        yaml_fast.safe_load(PYTEST_TOOLS_ACTION.read_text()), "pytest-tools action.yml"
+    )
+    steps = action["runs"]["steps"]
     assert any("apt-get" in str(s.get("run", "")) for s in steps)
 
 
 def _mirror_step() -> dict:
-    return yaml_fast.safe_load(ACTION.read_text())["runs"]["steps"][0]
+    action: dict = as_object(
+        yaml_fast.safe_load(ACTION.read_text()), "setup action.yml"
+    )
+    return action["runs"]["steps"][0]
 
 
 def test_the_fallback_mirror_is_the_setup_actions_first_step():

@@ -22,6 +22,7 @@ import re
 
 import pytest
 from lib import yaml_fast
+from lib.json_types import as_object
 
 from _renovate import (
     _CONFIG_MANAGERS,
@@ -62,12 +63,18 @@ def _manager() -> dict:
 
 
 def _flux_version() -> str:
-    defaults = yaml_fast.safe_load((_REPO / FLUX_DEFAULTS).read_text(encoding="utf-8"))
+    defaults: dict = as_object(
+        yaml_fast.safe_load((_REPO / FLUX_DEFAULTS).read_text(encoding="utf-8")),
+        FLUX_DEFAULTS,
+    )
     return defaults["flux_version"]
 
 
 def _amd64_digest() -> str:
-    tools = yaml_fast.safe_load((_REPO / HOMELAB_TOOLS).read_text(encoding="utf-8"))
+    tools: dict = as_object(
+        yaml_fast.safe_load((_REPO / HOMELAB_TOOLS).read_text(encoding="utf-8")),
+        HOMELAB_TOOLS,
+    )
     return tools["tools"]["flux"]["amd64"]["sha256"]
 
 

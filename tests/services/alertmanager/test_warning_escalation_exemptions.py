@@ -14,6 +14,7 @@ import re
 
 from lib.estate import shared_vars
 from lib import yaml_fast
+from lib.json_types import as_object
 from _helpers import K8S_ROLES
 from test_alertmanager_host_check_inhibit import (
     MATCHER,
@@ -35,13 +36,16 @@ SELECTOR = re.compile(r"ALERTS\{([^}]*)\}")
 
 
 def alert_rules() -> list[dict]:
-    return [
-        rule
-        for path in sorted(RULES.glob("*.yaml"))
-        for group in yaml_fast.safe_load(path.read_text())["groups"]
-        for rule in group["rules"]
-        if "alert" in rule
-    ]
+    found: list[dict] = []
+    for path in sorted(RULES.glob("*.yaml")):
+        doc: dict = as_object(yaml_fast.safe_load(path.read_text()), path.name)
+        found.extend(
+            rule
+            for group in doc["groups"]
+            for rule in group["rules"]
+            if "alert" in rule
+        )
+    return found
 
 
 def escalation_rule() -> dict:

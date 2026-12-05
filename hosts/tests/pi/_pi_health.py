@@ -20,6 +20,7 @@ import re
 from _helpers import REPO, load_yaml
 from lib.estate import host_vars
 from lib.inventory_lists import PI_HOST
+from lib.json_types import as_object
 from _shell_render import render_shell_script
 from lib.proc_testing import fake_bin, path_with, write_exec
 from lib.proc_testing import run as launch
@@ -27,7 +28,10 @@ from validate.render_lib.shell import COMPONENTS
 
 
 COMPONENT = COMPONENTS / "pi-heartbeats"
-COMPONENT_DEFAULTS = load_yaml(COMPONENT / "component.yml")["defaults"]
+COMPONENT_DEFAULTS: dict = as_object(
+    as_object(load_yaml(COMPONENT / "component.yml"), "component.yml")["defaults"],
+    "component.yml defaults",
+)
 # The scripts source the package path; the test sources the role's file, so it needs neither the
 # package nor an installed library.
 REAL_CHECK_LIB = "/usr/lib/homelab/homelab-check-lib.sh"

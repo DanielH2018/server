@@ -20,6 +20,7 @@ from _wifi_fallback import WIFI_FILE, WIFI_RENDERED, installed_wifi_file
 from lib import yaml_fast
 from lib.estate import REPO_INVENTORY
 from lib.inventory_lists import host_vars_file
+from lib.json_types import as_object, as_object_list
 from lib.proc_testing import run, write_exec
 from lib.render_guard import copy_host_files
 from lib.repo_paths import K3S_DEFAULTS, K3S_SERVER, REPO
@@ -61,9 +62,11 @@ def settings(content: str) -> dict[str, list[str]]:
 
 
 def log_file() -> str:
-    return yaml_fast.safe_load((COMPONENT / "component.yml").read_text())["defaults"][
-        "k3s_log_file"
-    ]
+    component: dict = as_object(
+        yaml_fast.safe_load((COMPONENT / "component.yml").read_text()),
+        "k3s-agent component.yml",
+    )
+    return component["defaults"]["k3s_log_file"]
 
 
 def test_the_package_marks_exactly_the_startup_files_for_the_agent(package):
@@ -89,14 +92,26 @@ def test_the_drop_in_logs_both_streams_and_runs_a_bare_agent(package):
 
 def test_the_cpu_weight_drop_in_carries_the_servers_weight_with_no_restart(package):
     assert settings(text(package, CPU_WEIGHT)) == {
-        "CPUWeight": [str(load_yaml(K3S_DEFAULTS)["k3s_cpu_weight"])]
+        "CPUWeight": [
+            str(
+                as_object(load_yaml(K3S_DEFAULTS), "k3s defaults/main.yml")[
+                    "k3s_cpu_weight"
+                ]
+            )
+        ]
     }
     assert CPU_WEIGHT not in package.activations
 
 
 def test_the_system_slice_drop_in_carries_the_servers_weight_with_no_restart(package):
     assert settings(text(package, SYSTEM_SLICE_WEIGHT)) == {
-        "CPUWeight": [str(load_yaml(K3S_DEFAULTS)["k3s_system_slice_cpu_weight"])]
+        "CPUWeight": [
+            str(
+                as_object(load_yaml(K3S_DEFAULTS), "k3s defaults/main.yml")[
+                    "k3s_system_slice_cpu_weight"
+                ]
+            )
+        ]
     }
     assert SYSTEM_SLICE_WEIGHT not in package.activations
 
@@ -128,9 +143,15 @@ def test_the_log_file_is_created_with_syslogs_group_at_boot(package):
 
 def test_the_join_rules_are_kept_and_match_the_ports_the_server_side_mirrors(package):
     server = "10.0.0.215"
+    agent_ports: list[dict] = as_object_list(
+        as_object(load_yaml(K3S_DEFAULTS), "k3s defaults/main.yml")[
+            "k3s_join_agent_ports"
+        ],
+        "k3s_join_agent_ports",
+    )
     want = {
         f"allow from {server} to any port {p['port']} proto {p['proto']}"
-        for p in load_yaml(K3S_DEFAULTS)["k3s_join_agent_ports"]
+        for p in agent_ports
     }
     join = [r for r in package.ufw_rules if r["id"].startswith("k3s-join-")]
     assert {r["spec"] for r in join} == want

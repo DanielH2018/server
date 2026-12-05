@@ -21,6 +21,7 @@ import pytest
 from _helpers import load_yaml
 from _restore_drill import DRILL_DEFAULTS, add_drill_volume, harness
 from lib import yaml_fast
+from lib.json_types import as_object
 
 A = "a-config"
 B = "b-config"
@@ -113,7 +114,7 @@ _FROZEN_CLOCK = {"BASH_FUNC_date%%": f"() {{ printf '%s' {_OLD}; }}"}
 
 
 def _deadline_and_grace() -> int:
-    defaults = load_yaml(DRILL_DEFAULTS)
+    defaults: dict = as_object(load_yaml(DRILL_DEFAULTS), "defaults/main.yml")
     return (
         defaults["longhorn_restore_drill_deadline_seconds"]
         + defaults["longhorn_restore_drill_grace_seconds"]
@@ -150,7 +151,10 @@ def test_the_drill_volume_is_created_out_of_the_default_backup_group(
 
     run(env=_FROZEN_CLOCK)
 
-    docs = yaml_fast.safe_load_all((run.fixtures / "applied.yaml").read_text())
+    docs: list[dict] = [
+        as_object(d, "applied.yaml")
+        for d in yaml_fast.safe_load_all((run.fixtures / "applied.yaml").read_text())
+    ]
     drill_volume = next(d for d in docs if d["kind"] == "Volume")
     assert drill_volume["metadata"]["labels"] == {
         "recurring-job-group.longhorn.io/no-backup": "enabled"
@@ -197,7 +201,8 @@ def test_every_teardown_delete_is_bounded(tmp_path: Path) -> None:
 
     run(env=_FROZEN_CLOCK)
 
-    timeout = load_yaml(DRILL_DEFAULTS)["longhorn_restore_drill_delete_timeout_seconds"]
+    defaults: dict = as_object(load_yaml(DRILL_DEFAULTS), "defaults/main.yml")
+    timeout = defaults["longhorn_restore_drill_delete_timeout_seconds"]
     deletes = [c for c in run.calls if " delete " in f" {c}"]
     assert len(deletes) == 8, "the sweep's four deletes and `cleanup`'s four"
     assert all(f"--timeout={timeout}s" in c for c in deletes), deletes

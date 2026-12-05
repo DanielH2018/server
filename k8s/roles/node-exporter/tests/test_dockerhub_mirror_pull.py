@@ -19,6 +19,7 @@ import pytest
 from _helpers import K8S_ROLES, load_defaults
 from _k8s_render import rendered_k8s_text
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.proc_testing import run
 
 ROLE = K8S_ROLES / "node-exporter"
@@ -110,7 +111,8 @@ def test_both_not_reporting_rules_carry_the_scripts_deadline(tmp_path, mirror):
     deadline = _write_once(tmp_path, "daniel-box", mirror, DEAD)[
         f'homelab_check_deadline_seconds{{check="{CHECK}"}}'
     ]
-    [group] = yaml_fast.safe_load(RULES.read_text())["groups"]
+    rule_file: dict = as_object(yaml_fast.safe_load(RULES.read_text()), RULES.name)
+    [group] = rule_file["groups"]
     rules = [
         r for r in group["rules"] if r.get("alert") == "DockerhubMirrorPullNotReporting"
     ]
@@ -121,13 +123,14 @@ def test_both_not_reporting_rules_carry_the_scripts_deadline(tmp_path, mirror):
 
 
 def test_the_sidecar_gets_the_exporters_own_digest_through_zot_on_both_nodes():
-    [ds] = [
-        d
+    docs: list[dict] = [
+        as_object(d, "daemonset.yaml.j2")
         for d in yaml_fast.safe_load_all(
             rendered_k8s_text("node-exporter", "daemonset.yaml.j2")
         )
         if d
     ]
+    [ds] = docs
     pod = ds["spec"]["template"]["spec"]
     containers = {c["name"]: c for c in pod["containers"]}
     sidecar, exporter = containers[CHECK], containers["node-exporter"]

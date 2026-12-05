@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES, is_leftover_dir, k8s_autodeploy_denylist
 
 
@@ -234,7 +235,10 @@ def test_the_real_repo_derives_a_plausible_denylist() -> None:
     # Every derived name must be a real role that really says false — catches a filter that
     # invents, mangles or mis-cases names.
     for role in denied:
-        data = yaml_fast.safe_load((K8S_ROLES / role / "defaults/main.yml").read_text())
+        data: dict = as_object(
+            yaml_fast.safe_load((K8S_ROLES / role / "defaults/main.yml").read_text()),
+            f"{role} defaults/main.yml",
+        )
         assert data["k8s_autodeploy"] is False
     # The named-role assertions above move WITH a bulk flip: they stop being asserted, not
     # caught. This count catches that: it is derived independently by walking k8s/roles/ rather
@@ -249,8 +253,9 @@ def test_the_real_repo_derives_a_plausible_denylist() -> None:
         and role_dir.name != "__pycache__"
         and not is_leftover_dir(str(role_dir))
         and (role_dir / "defaults" / "main.yml").is_file()
-        and (
-            yaml_fast.safe_load((role_dir / "defaults" / "main.yml").read_text()) or {}
+        and as_object(
+            yaml_fast.safe_load((role_dir / "defaults" / "main.yml").read_text()) or {},
+            f"{role_dir.name} defaults/main.yml",
         ).get("k8s_autodeploy")
         is False
     ]

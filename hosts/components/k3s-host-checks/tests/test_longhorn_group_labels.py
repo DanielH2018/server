@@ -14,6 +14,7 @@ import pytest
 
 from lib import yaml_fast
 from lib.guard_jinja_env import make_env, register_ansible_filters
+from lib.json_types import as_object
 from renderer.template_filters.longhorn_groups import (
     backup_group_label,
     longhorn_backup_name,
@@ -109,15 +110,16 @@ def test_the_backup_target_templates_name_the_live_targets():
         "k3s_longhorn_backupstore_poll_interval": 0,
         "k3s_longhorn_r2_poll_interval": 0,
     }
-    names = {
-        template: yaml_fast.safe_load(env.get_template(template).render(**context))[
-            "metadata"
-        ]["name"]
-        for template in (
-            "longhorn-backuptarget-default.yaml.j2",
-            "longhorn-backuptarget-r2.yaml.j2",
+    names = {}
+    for template in (
+        "longhorn-backuptarget-default.yaml.j2",
+        "longhorn-backuptarget-r2.yaml.j2",
+    ):
+        rendered: dict = as_object(
+            yaml_fast.safe_load(env.get_template(template).render(**context)),
+            template,
         )
-    }
+        names[template] = rendered["metadata"]["name"]
     assert names == {
         "longhorn-backuptarget-default.yaml.j2": "default",
         "longhorn-backuptarget-r2.yaml.j2": "r2",

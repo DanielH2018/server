@@ -36,6 +36,7 @@ import pytest
 from _helpers import REPO, K8S_ROLES
 from _helpers import load_defaults
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.repo_paths import K3S_HOST_CHECKS
 from renderer.renderer_lib import host as host_mode
 
@@ -109,7 +110,10 @@ def test_the_job_sets_a_path_that_reaches_k3s(package) -> None:
 
 def test_the_drill_can_be_disarmed_without_deleting_the_entries() -> None:
     """A one-way arming switch is a bug: adding a way in means adding the way out."""
-    spec = yaml_fast.safe_load((K3S_HOST_CHECKS / "component.yml").read_text())
+    spec: dict = as_object(
+        yaml_fast.safe_load((K3S_HOST_CHECKS / "component.yml").read_text()),
+        "k3s-host-checks component.yml",
+    )
     assert spec["enable"][TIMER]["when"] == "k3s_etcd_restore_drill_armed"
     assert spec["enable"][SEED]["when"] == "k3s_etcd_restore_drill_armed"
     units = [e for e in spec["files"] if "etcd-restore-drill" in e["dst"]]

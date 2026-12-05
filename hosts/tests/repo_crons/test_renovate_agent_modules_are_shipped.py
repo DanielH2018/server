@@ -11,10 +11,14 @@ Run: uv run pytest hosts/tests/repo_crons/test_renovate_agent_modules_are_shippe
 from pathlib import Path
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from _helpers import REPO
 
 COMPONENT = REPO / "hosts" / "components" / "renovate-agent"
-SPEC = yaml_fast.safe_load((COMPONENT / "component.yml").read_text())
+SPEC: dict = as_object(
+    yaml_fast.safe_load((COMPONENT / "component.yml").read_text()),
+    "renovate-agent component.yml",
+)
 
 
 def listing_problems(shipped: set[str], files: list[dict]) -> list[str]:

@@ -23,6 +23,7 @@ from _shell_render import render_shell_script, shell_template_path
 from jinja2 import StrictUndefined
 from lib import yaml_fast
 from lib.guard_jinja_env import template_env
+from lib.json_types import as_object
 from lib.render_guard import render_or_error
 from validate.render_lib.shell import template_context
 
@@ -63,7 +64,8 @@ def rendered_deadline(alert: str, minute: str | None = None) -> int:
 
 def rule_exprs(alert: str) -> list[str]:
     """The expression of each rule with this alert name, one per host that carries it."""
-    [group] = yaml_fast.safe_load(RULES.read_text())["groups"]
+    doc: dict = as_object(yaml_fast.safe_load(RULES.read_text()), RULES.name)
+    [group] = doc["groups"]
     exprs = [r["expr"] for r in group["rules"] if r.get("alert") == alert]
     assert exprs, f"host-checks.yaml has no {alert} rule"
     return exprs

@@ -21,6 +21,7 @@ from pathlib import Path
 import pytest
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.repo_paths import K8S_ROLES
 
 from _k8s_render import host_context, render_role_template, traefik_static_config
@@ -98,12 +99,15 @@ def test_only_cloudflare_is_a_trusted_forwarder() -> None:
             ]
         )
         assert trusted == expected, f"{name}: {sorted(trusted ^ expected)}"
-    middleware = next(
-        d
+    docs: list[dict] = [
+        as_object(d, "dynamic.yaml.j2")
         for d in yaml_fast.safe_load_all(_render("dynamic.yaml.j2"))
         if d
-        and d["kind"] == "Middleware"
-        and d["metadata"]["name"] == "cloudflare-realip"
+    ]
+    middleware = next(
+        d
+        for d in docs
+        if d["kind"] == "Middleware" and d["metadata"]["name"] == "cloudflare-realip"
     )
     (config,) = middleware["spec"]["plugin"].values()
     assert config["trustedIPs"] == ctx["cloudflare_ips"]
@@ -117,13 +121,20 @@ def test_the_local_plugin_names_agree() -> None:
     )
     module = local["moduleName"]
 
-    dynamic = list(yaml_fast.safe_load_all(_render("dynamic.yaml.j2")))
+    dynamic: list[dict] = [
+        as_object(d, "dynamic.yaml.j2")
+        for d in yaml_fast.safe_load_all(_render("dynamic.yaml.j2"))
+        if d
+    ]
     middleware = next(
-        d for d in dynamic if d and d["metadata"]["name"] == "cloudflare-realip"
+        d for d in dynamic if d["metadata"]["name"] == "cloudflare-realip"
     )
     assert list(middleware["spec"]["plugin"]) == [local_name]
 
-    pod = yaml_fast.safe_load(_render("deployment.yaml.j2"))["spec"]["template"]["spec"]
+    deployment: dict = as_object(
+        yaml_fast.safe_load(_render("deployment.yaml.j2")), "deployment.yaml.j2"
+    )
+    pod = deployment["spec"]["template"]["spec"]
     volume = next(v for v in pod["volumes"] if v["name"] == "cloudflare-realip-plugin")
     paths = {i["key"]: i["path"] for i in volume["configMap"]["items"]}
     assert set(paths.values()) == {
@@ -139,11 +150,17 @@ def test_the_local_plugin_names_agree() -> None:
     )
     assert mount["mountPath"] == "/plugins-local"
 
-    configmap = yaml_fast.safe_load(_render("cloudflare-realip-plugin.yaml.j2"))
+    configmap: dict = as_object(
+        yaml_fast.safe_load(_render("cloudflare-realip-plugin.yaml.j2")),
+        "cloudflare-realip-plugin.yaml.j2",
+    )
     assert configmap["metadata"]["name"] == volume["configMap"]["name"]
     assert set(configmap["data"]) == set(paths)
 
-    manifest = yaml_fast.safe_load(configmap["data"]["traefik-plugin.yml"])
+    manifest: dict = as_object(
+        yaml_fast.safe_load(configmap["data"]["traefik-plugin.yml"]),
+        "traefik-plugin.yml",
+    )
     assert manifest["import"].startswith(module), (manifest["import"], module)
     source = Path(
         K8S_ROLES / _ROLE / "files" / "cloudflare-realip" / "cloudflarerealip.go"

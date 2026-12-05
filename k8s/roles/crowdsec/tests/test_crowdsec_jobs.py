@@ -18,6 +18,7 @@ import pytest
 from _jobs_layout import jobs_configmaps, write_jobs_dir
 from _k8s_render import render_role_template
 from lib import yaml_fast
+from lib.json_types import as_object, as_object_list
 
 import appsec_verify
 import bouncer_prune
@@ -223,9 +224,15 @@ def cronjob():
 
 @pytest.fixture(scope="module")
 def pod():
-    [deployment] = yaml_fast.safe_load_all(
-        render_role_template("crowdsec", "deployment.yaml.j2")
+    deployments: list[dict] = as_object_list(
+        list(
+            yaml_fast.safe_load_all(
+                render_role_template("crowdsec", "deployment.yaml.j2")
+            )
+        ),
+        "crowdsec deployment.yaml",
     )
+    [deployment] = deployments
     return deployment["spec"]["template"]["spec"]
 
 
@@ -294,7 +301,10 @@ def test_only_the_sidecar_holds_the_service_account_token(pod):
 
 
 def test_the_kubeconfig_names_the_paths_the_sidecar_mounts(pod):
-    kubeconfig = yaml_fast.safe_load(jobs_configmaps()["crowdsec-jobs"]["kubeconfig"])
+    kubeconfig: dict = as_object(
+        yaml_fast.safe_load(jobs_configmaps()["crowdsec-jobs"]["kubeconfig"]),
+        "crowdsec-jobs kubeconfig",
+    )
     [sidecar] = [c for c in pod["containers"] if c["name"] == "crowdsec-jobs"]
     env = {e["name"]: e.get("value") for e in sidecar["env"]}
     mounts = _mounts(sidecar)
@@ -401,9 +411,15 @@ def fields_an_apply_would_own(configmap: dict) -> list[str]:
 
 
 def test_the_home_ips_configmap_renders_no_field_the_cronjob_writes():
-    [configmap] = yaml_fast.safe_load_all(
-        render_role_template("crowdsec", "home-ips-configmap.yaml.j2")
+    configmaps: list[dict] = as_object_list(
+        list(
+            yaml_fast.safe_load_all(
+                render_role_template("crowdsec", "home-ips-configmap.yaml.j2")
+            )
+        ),
+        "home-ips-configmap.yaml",
     )
+    [configmap] = configmaps
     assert configmap["metadata"]["name"] == "crowdsec-home-ips"
     assert fields_an_apply_would_own(configmap) == []
 
