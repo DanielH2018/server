@@ -138,9 +138,12 @@ def test_button_2_press_runs_bedtime_and_hold_toggles_sleep():
 
 
 def test_button_4_hold_toggles_the_light_dial_window():
-    hold = _button_branches()["button_4_hold_release"]
-    assert "timer.bedroom_light_dial" in str(hold)
-    assert "bedroom_fan" not in str(hold)
+    (toggle,) = _button_branches()["button_4_hold_release"]
+    assert "timer.bedroom_light_dial" in toggle["if"]
+    for branch, service in (("then", "timer.cancel"), ("else", "timer.start")):
+        (step,) = toggle[branch]
+        assert step["service"] == service
+        assert step["target"]["entity_id"] == "timer.bedroom_light_dial"
 
 
 def test_fan_setting_buttons_stop_queued_nudges_first():
