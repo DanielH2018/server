@@ -76,6 +76,7 @@ _SERVICE_FIELDS: dict[str, Any] = {
     "extra_hostnames": (_STRINGS, None),
     "public_route": (bool | None, None),
     "auth_exempt": (Optional[_NAME], None),
+    "api_only": (Optional[_NAME], None),
     "auth_tier": (str | None, None),
     "bridge_bypass_prefixes": (_STRINGS, None),
     "default_dns": (str | None, None),

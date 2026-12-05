@@ -23,6 +23,7 @@ from pathlib import Path
 
 from docs.catalog_lib.route_facts import (
     LAN,
+    has_page,
     ingressroute_templates,
     linkify_fqdns,
     reachability,
@@ -69,7 +70,9 @@ def build_rows(
                 "host": host,
                 "hostname": label,
                 "reach": "LAN only" if reach == LAN else "LAN + public",
-                "route": route_cell(label, reach),
+                "route": route_cell(
+                    label, reach, page=has_page(k8s_roles / str(name), entry)
+                ),
                 "middlewares": ", ".join(f"`{m}`" for m in middlewares),
             }
         )
