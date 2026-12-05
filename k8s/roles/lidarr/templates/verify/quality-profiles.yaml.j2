@@ -38,6 +38,8 @@ activeDeadlineSeconds: 300
   value: {{ lidarr_quality_profiles | to_json | to_json }}
 - name: LIDARR_RELEASE_IGNORED_TERMS
   value: {{ lidarr_release_ignored_terms | to_json | to_json }}
+- name: LIDARR_ALBUM_RELEASES
+  value: {{ lidarr_album_releases | to_json | to_json }}
 # Renames the Job whenever lidarr's Deployment changes; see the note above.
 - name: LIDARR_DEPLOYMENT_DIGEST8
   value: "{{ deployment_digest8 }}"

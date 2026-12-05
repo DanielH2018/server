@@ -93,6 +93,74 @@ lidarr_release_ignored_terms:
   # because a monitored album carries the word in its own title.
   - '/(?<![a-z0-9])instrumentals?(?![a-z0-9])/i'
 
+# The release the seed Job sets each listed album to track, by MusicBrainz id. Lidarr counts an
+# album missing until every track of its tracked release has a file, so an album tracked as a
+# deluxe or box-set edition stays wanted after the album itself is in the library, and Soularr
+# matches only a folder with exactly that release's track count. `title` is for the reader and
+# the Job's log; an album no longer in the library is skipped.
+#
+# DECIDED: each release is the one with the track count most of the album's releases share,
+# then official, then from Japan for a Japanese artist (the US, the UK or worldwide otherwise),
+# then CD or digital (operator, 2026-12-05). The switch drops the edition's bonus tracks.
+lidarr_album_releases:
+  - title: "島田歌穂 — 歌謡曲番外地 歌穂・めぐみ・智美 トリオレコード三人娘シングル・コレクション"
+    album: a88a62ae-eb99-4a0b-bc83-fb6a1e216b26
+    release: a692d320-0d80-4c7b-971f-e05c5415744d  # 15 tracks, Digital Media, Japan
+  - title: "Claude‐Michel Schönberg — Les Misérables: The Motion Picture Soundtrack"
+    album: 1e60cbb2-eba2-4ee4-b3eb-ccedcb8e36ec
+    release: 220afb36-b7c6-4f19-a95b-9a1bbe378a56  # 20 tracks, Digital Media, [Worldwide]
+  - title: "中森明菜 — AKINA BOX 1982–1991"
+    album: 9899733c-2702-4f04-9ec9-4e0df3997153
+    release: 1dc50ace-f40f-4c75-9276-041dab8a92cb  # 170 tracks, Digital Media, Japan
+  - title: "中森明菜 — BEST COLLECTION〜LOVE SONGS & POP SONGS〜"
+    album: 3e501de4-52a4-477d-a716-938c3b003562
+    release: 14d2d8ad-cfd9-41f4-b3ee-0655b22a6ef9  # 34 tracks, 2xDigital Media, Japan/[Worldwide]
+  - title: "Grouplove — Never Trust a Happy Song"
+    album: 1ca3c5d2-5979-41de-aa39-15335154ced3
+    release: 00ee87de-e714-47ed-8197-314d43d5a6ad  # 12 tracks, CD, United States
+  - title: "Ye — My Beautiful Dark Twisted Fantasy"
+    album: 5d6e21e1-deb5-428e-bb42-c2a567f3619b
+    release: 2fcfcaaa-6594-4291-b79f-2d354139e108  # 13 tracks, CD, United States
+  - title: "岩崎宏美 — Dear Friends V"
+    album: 8b913d82-4b22-4b39-94e7-31521bed28cb
+    release: 60807f92-f268-409f-b1b6-12bf1f2f6e0f  # 12 tracks, Digital Media, Japan
+  - title: "Franz Ferdinand — Franz Ferdinand"
+    album: c145ca26-2556-3780-828f-82729de51f7b
+    release: 44e33d26-df72-4ad5-8c94-d3c3dcb0068b  # 11 tracks, CD, United States
+  - title: "Gorillaz — Gorillaz"
+    album: b0405d2a-5720-340a-bb56-4e135d031cc2
+    release: 35e04fd7-3547-4566-84ac-7cd250794c2b  # 17 tracks, Digital Media, [Worldwide]
+  - title: "松本伊代 — MARiAGE〜もう若くないから"
+    album: 6e236ca5-f45b-47c1-8f1c-c3b0ac17ff07
+    release: fd9dbc67-67e5-404c-909a-d0238ed40730  # 9 tracks, CD, Japan
+  - title: "松本伊代 — Private File"
+    album: f21e3034-1d18-4fa9-a5f4-1f8db5f4da7d
+    release: f9772cf4-98db-4a49-a4e8-efdc82436e44  # 10 tracks, CD, Japan
+  - title: "松本伊代 — 風のように"
+    album: e1e18fdc-9b05-43f6-9ad7-6bbb27b326f5
+    release: 65497d2c-598f-403f-a345-bededaa6c623  # 10 tracks, CD, Japan
+  - title: "THE JADOES — フリー・ドリンク"
+    album: 86a08cf8-c730-475b-b518-31d1c8bf0840
+    release: 3fd24bd9-d68d-4319-bb5e-ba3399f97df9  # 9 tracks, CD, Japan
+  - title: "岡本舞子 — fascination"
+    album: 63205075-21e3-4590-8fec-db9a3cd55855
+    release: 090a8fa7-9002-42d4-b57b-6f3188436d04  # 11 tracks, CD, Japan
+  - title: "石野真子 — サフラン"
+    album: 478274e1-033e-4966-b881-549a32dc8a6a
+    release: 835c8b4b-70b2-4069-8aba-a0a8c65eb82f  # 10 tracks, 12" Vinyl, Japan
+  - title: "松本伊代 — サムシングI・Y・O"
+    album: 7ff308e9-7c1e-4bfb-9810-ff770a2aac63
+    release: 323f2a89-c341-4a9d-81ca-f1d6a35b2e8e  # 10 tracks, CD, Japan
+  - title: "石野真子 — TWENTY/MAKO・6"
+    album: 8206a827-b022-480a-9efb-54f974b4c926
+    release: 451b3ba2-1fe0-4e74-a523-2f99a4a9bd4a  # 10 tracks, 12" Vinyl, Japan
+  - title: "石野真子 — 私のしあわせ/MAKO・5"
+    album: 1aeb06ab-ae11-4e8b-bfeb-9283e1751c7f
+    release: 1af85d55-4545-4ff4-a10d-658d0ab91645  # 10 tracks, 12" Vinyl, Japan
+  - title: "Village People — Cruisin’"
+    album: 598ddee4-bd79-4a79-bcd7-b3759b2a91e4
+    release: 1048ca28-0d04-3e24-a8f4-3c0ca138a433  # 5 tracks, 12" Vinyl, United Kingdom
+
 k8s_claims:
   - name: "{{ lidarr_k8s_claim }}"
     storage_class: "{{ lidarr_k8s_storage_class }}"

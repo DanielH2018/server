@@ -33,6 +33,12 @@ live profile holding it, whatever its other terms, and fails the run when two do
 `enabled` and `ignored` on that profile and leaves `required`, `tags` and `indexerId` alone.
 With no match it creates one with no required term, no tag and indexer 0, which means all.
 
+THE ALBUM RELEASES. Lidarr tracks one release of each album, and counts the album missing
+until every track of that release has a file. For each album the role lists, by MusicBrainz
+id, the script monitors the listed release and unmonitors the album's others. An album the
+library no longer holds is skipped, because which albums are wanted is the operator's choice
+in the UI. A listed release the album does not carry fails the run.
+
 WHERE THE SECRET COMES FROM. `LIDARR_API_KEY` in the process environment, set by the seed Job
 from the `lidarr-exportarr` Secret. Nothing here prints a field value: the output is one line
 per profile naming the decision.
@@ -142,6 +148,19 @@ def needs_update(existing: dict, desired: dict) -> bool:
     return existing != desired
 
 
+def declared_album(existing: dict, release: str) -> dict:
+    """`existing` with `release`, a MusicBrainz release id, its only monitored release."""
+    body = deep_copy(existing)
+    releases = body.get("releases") or []
+    if release not in {r["foreignReleaseId"] for r in releases}:
+        raise SeedError(
+            f"album {existing.get('title')!r} carries no release {release!r}"
+        )
+    for r in releases:
+        r["monitored"] = r["foreignReleaseId"] == release
+    return body
+
+
 def find_profile(profiles: list[dict], name: str) -> dict | None:
     """The live profile carrying `name`, or None."""
     for entry in profiles:
@@ -227,6 +246,7 @@ def main(argv: list[str] | None = None) -> int:
     api_key = env_or_fail("LIDARR_API_KEY")
     declared = json.loads(env_or_fail("LIDARR_QUALITY_PROFILES"))
     ignored_terms = json.loads(env_or_fail("LIDARR_RELEASE_IGNORED_TERMS"))
+    album_releases = json.loads(env_or_fail("LIDARR_ALBUM_RELEASES"))
 
     live = request(base_url, api_key, "qualityprofile")
     if not isinstance(live, list):
@@ -280,6 +300,25 @@ def main(argv: list[str] | None = None) -> int:
         print("lidarr: release profile updated")
     else:
         print("lidarr: release profile already declares this spec — no change")
+
+    for spec in album_releases:
+        found = request(base_url, api_key, f"album?foreignAlbumId={spec['album']}")
+        if not isinstance(found, list):
+            raise SeedError(f"GET album for {spec['title']!r} answered no list")
+        if not found:
+            print(f"lidarr: album {spec['title']!r} is not in the library — skipped")
+            continue
+        existing = found[0]
+        desired = declared_album(existing, spec["release"])
+        if needs_update(existing, desired):
+            request(
+                base_url, api_key, f"album/{existing['id']}", method="PUT", body=desired
+            )
+            print(f"lidarr: album {spec['title']!r} now tracks its declared release")
+        else:
+            print(
+                f"lidarr: album {spec['title']!r} already tracks its declared release"
+            )
     return 0
 
 
