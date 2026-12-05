@@ -324,7 +324,7 @@ def test_the_flipped_job_runs_the_flux_job_image_without_a_token(flipped):
     assert pod["securityContext"]["runAsNonRoot"] is True
     flux: dict = as_object(
         yaml_fast.safe_load((K8S_ROLES / "flux/defaults/main.yml").read_text()),
-        "flux defaults/main.yml",
+        "flux/defaults/main.yml",
     )
     assert container["image"] == flux["flux_job_image"]
 

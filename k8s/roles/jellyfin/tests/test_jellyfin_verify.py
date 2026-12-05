@@ -208,7 +208,7 @@ def test_the_verify_job_runs_as_jellyfin_with_its_device_and_the_library_mount(
     assert pod["automountServiceAccountToken"] is False
     flux: dict = as_object(
         yaml_fast.safe_load((K8S_ROLES / "flux/defaults/main.yml").read_text()),
-        "flux defaults/main.yml",
+        "flux/defaults/main.yml",
     )
     assert container["image"] == flux["flux_job_image"]
 
