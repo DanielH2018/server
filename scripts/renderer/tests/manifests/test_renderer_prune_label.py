@@ -12,6 +12,7 @@ import pytest
 
 from lib import yaml_fast
 from lib.exit_codes import RENDER_OK
+from lib.json_types import as_object
 from lib.tag_kinds import DEFERRED
 from renderer import homelab_render
 from renderer.renderer_lib.bundle import CLUSTER_VARS_FILE
@@ -49,11 +50,10 @@ EXPECTED_EXEMPT = frozenset(
 
 
 def _labels(text: str) -> list[dict]:
-    return [
-        (d.get("metadata") or {}).get("labels") or {}
-        for d in yaml_fast.safe_load_all(text)
-        if d
+    docs: list[dict] = [
+        as_object(d, "manifest") for d in yaml_fast.safe_load_all(text) if d
     ]
+    return [(d.get("metadata") or {}).get("labels") or {} for d in docs]
 
 
 def test_a_claim_without_labels_gains_a_labels_map_and_no_other_byte_moves():
@@ -118,9 +118,8 @@ def test_every_claim_and_namespace_of_a_live_flux_owned_render_carries_the_label
     for path in sorted((out / "cluster").glob("*/*.yaml")):
         for doc in yaml_fast.safe_load_all(path.read_text()):
             if isinstance(doc, dict) and doc.get("kind") in EXEMPT_KINDS:
-                meta = doc["metadata"]
-                exempt[(doc["kind"], meta["name"])] = (meta.get("labels") or {}).get(
-                    PRUNE_LABEL
-                )
+                meta = as_object(doc["metadata"], "metadata")
+                labels = as_object(meta.get("labels") or {}, "labels")
+                exempt[(doc["kind"], meta["name"])] = labels.get(PRUNE_LABEL)
     assert EXPECTED_EXEMPT <= exempt.keys()
     assert {k: v for k, v in exempt.items() if v != PRUNE_DISABLED} == {}

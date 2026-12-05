@@ -26,6 +26,7 @@ all — a census that silently finds nothing would otherwise pass every check be
 
 import pytest
 from lib import yaml_fast
+from lib.json_types import as_object
 from _k8s_render import rendered_docs
 
 CLIENT_ID = "grafana"
@@ -43,7 +44,7 @@ def oidc_provider(docs):
         raw = (doc.get("stringData") or {}).get("configuration.yml")
         if not raw:
             continue
-        config = yaml_fast.safe_load(raw)
+        config: dict = as_object(yaml_fast.safe_load(raw), "configuration.yml")
         return (config.get("identity_providers") or {}).get("oidc") or {}
     return {}
 
@@ -60,7 +61,7 @@ def oidc_clients(docs):
         raw = (doc.get("stringData") or {}).get("configuration.yml")
         if not raw:
             continue
-        config = yaml_fast.safe_load(raw)
+        config: dict = as_object(yaml_fast.safe_load(raw), "configuration.yml")
         providers = (config.get("identity_providers") or {}).get("oidc") or {}
         return {c["client_id"]: c for c in providers.get("clients") or []}
     return {}

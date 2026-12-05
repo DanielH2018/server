@@ -8,6 +8,7 @@ qbittorrent looks up no cluster name and keeps Mullvad's resolver.
 
 from _helpers import K8S_ROLES, load_yaml
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.render_context import render_context
 from lib.guard_jinja_env import register_ansible_filters
 from lib.k8s_roles import k8s_entries
@@ -28,13 +29,14 @@ def _sidecar_env(role: str) -> dict[str, str]:
     env = make_env([ROLES / role / "templates", SHARED_TPL])
     install_lookup(env, ctx)
     register_ansible_filters(env)
-    [deployment] = [
-        d
+    docs: list[dict] = [
+        as_object(d, f"{role} deployment.yaml")
         for d in yaml_fast.safe_load_all(
             env.get_template("deployment.yaml.j2").render(**ctx)
         )
-        if d and d.get("kind") == "Deployment"
+        if d
     ]
+    [deployment] = [d for d in docs if d.get("kind") == "Deployment"]
     [sidecar] = [
         c
         for c in deployment["spec"]["template"]["spec"]["initContainers"]
@@ -44,7 +46,9 @@ def _sidecar_env(role: str) -> dict[str, str]:
 
 
 def test_slskds_tunnel_resolves_through_coredns():
-    coredns = load_yaml(ROLES / "coredns" / "defaults" / "main.yml")
+    coredns: dict = as_object(
+        load_yaml(ROLES / "coredns" / "defaults" / "main.yml"), "defaults/main.yml"
+    )
     assert _sidecar_env("slskd")["MULLVAD_DNS"] == coredns["coredns_cluster_ip"]
 
 

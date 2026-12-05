@@ -12,6 +12,7 @@ import re
 
 from _helpers import K8S_ROLES
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.repo_paths import K3S_HOST_CHECKS_DEFAULTS
 
 RULES = K8S_ROLES / "observability" / "files" / "rules" / "storage.yaml"
@@ -29,7 +30,8 @@ def safe_robustness() -> str:
 
 def rules_by_name(text: str) -> dict[str, dict]:
     """The storage group's rules, keyed by alert name."""
-    [group] = yaml_fast.safe_load(text)["groups"]
+    doc: dict = as_object(yaml_fast.safe_load(text), "rules")
+    [group] = doc["groups"]
     return {rule["alert"]: rule for rule in group["rules"]}
 
 

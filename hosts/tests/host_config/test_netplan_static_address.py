@@ -11,6 +11,7 @@ import functools
 
 from lib.estate import host_vars, shared_vars
 from lib import yaml_fast
+from lib.json_types import as_object
 from _setup_render import render_component_text
 from renderer.renderer_lib import host as host_mode
 
@@ -23,12 +24,8 @@ def static_address_problems(
     text: str, link: str, server_ip: str, router: str
 ) -> list[str]:
     """What keeps the rendered netplan file from pinning `server_ip` on `link`."""
-    iface = (
-        (yaml_fast.safe_load(text) or {})
-        .get("network", {})
-        .get("ethernets", {})
-        .get(link)
-    )
+    netplan: dict = as_object(yaml_fast.safe_load(text) or {}, "netplan file")
+    iface = netplan.get("network", {}).get("ethernets", {}).get(link)
     if iface is None:
         return [f"no ethernets entry for {link}"]
     problems = []

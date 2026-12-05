@@ -14,6 +14,7 @@ import ipaddress
 
 from _k8s_render import host_context, render_role_template, rendered_docs
 from lib import yaml_fast
+from lib.json_types import as_object
 
 _HOST = "vaultwarden.local."
 
@@ -139,7 +140,10 @@ def _signups(value) -> str:
         "deployment.yaml.j2",
         {"vaultwarden_k8s_signups_allowed": value},
     )
-    (doc,) = [d for d in yaml_fast.safe_load_all(text) if d]
+    docs: list[dict] = [
+        as_object(d, "deployment.yaml") for d in yaml_fast.safe_load_all(text) if d
+    ]
+    (doc,) = docs
     env = doc["spec"]["template"]["spec"]["containers"][0]["env"]
     return {e["name"]: e["value"] for e in env}["SIGNUPS_ALLOWED"]
 

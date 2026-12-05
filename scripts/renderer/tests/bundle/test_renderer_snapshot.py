@@ -16,6 +16,7 @@ from _job_census import load, problems
 from deploy_tools.bundle_census import report
 from lib import yaml_fast
 from lib.exit_codes import OK, RENDER_OK
+from lib.json_types import as_object, as_object_list
 from lib.k8s_roles import role_defaults
 from lib.repo_paths import K8S_ROLES
 from renderer import homelab_render
@@ -55,13 +56,19 @@ def rendered(tmp_path_factory):
 
 
 def _kustomizations(out) -> dict[str, dict]:
-    docs = yaml_fast.safe_load_all((out / "flux" / f"{TAG}.yaml").read_text())
+    docs: list[dict] = as_object_list(
+        list(yaml_fast.safe_load_all((out / "flux" / f"{TAG}.yaml").read_text())),
+        f"{TAG}.yaml",
+    )
     return {doc["metadata"]["name"]: doc for doc in docs}
 
 
 def _job(out) -> dict:
-    return yaml_fast.safe_load(
-        (out / "cluster" / f"{TAG}-snapshot" / "job.yaml").read_text()
+    return as_object(
+        yaml_fast.safe_load(
+            (out / "cluster" / f"{TAG}-snapshot" / "job.yaml").read_text()
+        ),
+        "job.yaml",
     )
 
 
@@ -116,7 +123,8 @@ def _files(digest8: str = "0a1b2c3d", script: str = "print('a')\n", **claims) ->
 
 
 def _job_name(files: dict) -> str:
-    return yaml_fast.safe_load(files["job.yaml"])["metadata"]["name"]
+    job: dict = as_object(yaml_fast.safe_load(files["job.yaml"]), "job.yaml")
+    return job["metadata"]["name"]
 
 
 def test_the_job_name_moves_with_the_role_digest_and_with_the_script():

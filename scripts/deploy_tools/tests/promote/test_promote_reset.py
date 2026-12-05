@@ -14,6 +14,7 @@ import pytest
 from _promote_fakes import World, digest_of
 from lib import yaml_fast
 from lib.exit_codes import FAILED, OK
+from lib.json_types import as_object
 from lib.proc_testing import fake_bin
 from lib.proc_testing import run as proc_run
 from lib.repo_paths import REPO
@@ -181,8 +182,10 @@ esac
 
 @pytest.fixture(scope="module")
 def move_script() -> str:
-    jobs = yaml_fast.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]
-    steps = jobs["reset-move"]["steps"]
+    workflow: dict = as_object(
+        yaml_fast.safe_load(WORKFLOW.read_text(encoding="utf-8")), WORKFLOW.name
+    )
+    steps = workflow["jobs"]["reset-move"]["steps"]
     return next(s for s in steps if s.get("name") == "Move prod to last-good")["run"]
 
 

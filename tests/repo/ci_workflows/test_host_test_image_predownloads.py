@@ -13,6 +13,7 @@ from pathlib import Path
 
 from _helpers import REPO
 from lib import yaml_fast
+from lib.json_types import as_object
 from validate.validate_lib.node_package_case import BUS_PACKAGES, NODES, SERVER_PACKAGES
 
 HOSTS = REPO / "hosts"
@@ -42,13 +43,17 @@ def case_depends(specs=SPECS) -> dict[str, str]:
     found |= dict.fromkeys(SERVER_PACKAGES, "node_package_case.SERVER_PACKAGES")
     found |= dict.fromkeys(BUS_PACKAGES, "node_package_case.BUS_PACKAGES")
     for spec in specs:
-        data = yaml_fast.safe_load(spec.read_text(encoding="utf-8")) or {}
+        data: dict = as_object(
+            yaml_fast.safe_load(spec.read_text(encoding="utf-8")) or {}, spec.name
+        )
         where = str(spec.relative_to(REPO) if spec.is_relative_to(REPO) else spec)
         for entry in data.get("depends") or []:
             found.setdefault(_name(str(entry)), where)
         for component in data.get("components") or []:
             path = HOSTS / "components" / component / "component.yml"
-            unit = yaml_fast.safe_load(path.read_text(encoding="utf-8")) or {}
+            unit: dict = as_object(
+                yaml_fast.safe_load(path.read_text(encoding="utf-8")) or {}, path.name
+            )
             for entry in unit.get("depends") or []:
                 found.setdefault(_name(str(entry)), f"{where} via {component}")
     return found

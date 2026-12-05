@@ -10,6 +10,7 @@ the pi-ssh-name component pins on the k3s nodes, so a re-pin moves both pins at 
 """
 
 from lib import yaml_fast
+from lib.json_types import as_object
 
 from _k8s_render import host_context, render_role_template, rendered_docs
 
@@ -43,8 +44,8 @@ def test_the_cronjob_projects_both_secrets_at_the_ssh_mount():
 def test_the_known_hosts_pin_follows_the_pi_host_vars_key():
     hosts = host_context()["hosts"]
     pi = {**hosts["daniel-pi"], "ssh_host_ed25519_key": "ssh-ed25519 AAAAre-pinned"}
-    (secret,) = [
-        doc
+    secrets: list[dict] = [
+        as_object(doc, "secret.yaml")
         for doc in yaml_fast.safe_load_all(
             render_role_template(
                 ROLE, "secret.yaml.j2", {"hosts": {**hosts, "daniel-pi": pi}}
@@ -52,6 +53,7 @@ def test_the_known_hosts_pin_follows_the_pi_host_vars_key():
         )
         if doc
     ]
+    (secret,) = secrets
     assert secret["stringData"]["known_hosts"] == (
         f"{pi['server_ip']} ssh-ed25519 AAAAre-pinned"
     )

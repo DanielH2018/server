@@ -8,6 +8,7 @@ import subprocess
 
 from _helpers import REPO
 from lib import yaml_fast
+from lib.json_types import as_object
 
 CI_WORKFLOW = REPO / ".github" / "workflows" / "ci.yml"
 # Each env name the gate's script reads for a dependency's result.
@@ -27,7 +28,8 @@ RESULTS = (
 
 
 def _gate(**env: str) -> tuple[int, list[str]]:
-    jobs = yaml_fast.safe_load(CI_WORKFLOW.read_text())["jobs"]
+    workflow: dict = as_object(yaml_fast.safe_load(CI_WORKFLOW.read_text()), "ci.yml")
+    jobs = workflow["jobs"]
     check = next(s for s in jobs["prek"]["steps"] if "HOOKS" in (s.get("env") or {}))
     full = {name: "success" for name in RESULTS}
     full.update({"PROVE": "skipped", "PATH": "/usr/bin:/bin"}, **env)

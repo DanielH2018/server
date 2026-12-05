@@ -23,6 +23,7 @@ import pytest
 from _ci_conditions import CI_WORKFLOW, DRAFT_ARM, ci_jobs, evaluate
 from dev import tested_tree
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.proc_testing import fake_bin, path_with
 
 GATE_NAME = "prek (lint + validate + tests + secrets)"
@@ -251,7 +252,8 @@ def test_ci_skips_draft_prs_and_runs_when_one_is_marked_ready():
     draft arm would run on every such push. Without `ready_for_review` in `types`, marking the
     PR ready would start nothing, and the PR would reach the landing with no CI at all.
     """
-    pull_request = yaml_fast.safe_load(CI_WORKFLOW.read_text())[True]["pull_request"]
+    workflow: dict = as_object(yaml_fast.safe_load(CI_WORKFLOW.read_text()), "ci.yml")
+    pull_request = workflow[True]["pull_request"]
     assert pull_request["types"] == [
         "opened",
         "synchronize",
@@ -273,9 +275,8 @@ def test_the_statuses_write_permission_is_on_the_gate_alone():
     ]
     assert writers == ["prek"]
     assert jobs["prek"]["permissions"] == {"contents": "read", "statuses": "write"}
-    assert yaml_fast.safe_load(CI_WORKFLOW.read_text())["permissions"] == {
-        "contents": "read"
-    }
+    workflow = as_object(yaml_fast.safe_load(CI_WORKFLOW.read_text()), "ci.yml")
+    assert workflow["permissions"] == {"contents": "read"}
 
 
 def test_only_a_same_repo_pr_run_records_the_tested_tree():

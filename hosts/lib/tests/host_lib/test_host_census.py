@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 from lib import yaml_fast
+from lib.json_types import as_object, as_object_list
 from lib.repo_paths import REPO
 
 NOT_HOSTS = frozenset({"components", "keys", "lib", "packages", "tests", "__pycache__"})
@@ -72,7 +73,8 @@ def census_problems(tree: Path) -> list[str]:
         tree / GATE, "NEVER_CANARY"
     )
     script = _script_hosts(tree / SCRIPT)
-    rules = yaml_fast.safe_load((tree / SOPS).read_text())["creation_rules"]
+    sops: dict = as_object(yaml_fast.safe_load((tree / SOPS).read_text()), SOPS)
+    rules: list[dict] = as_object_list(sops["creation_rules"], "creation_rules")
     problems = []
     for host in sorted(host_dirs(tree)):
         if f"homelab-{host}" not in named:

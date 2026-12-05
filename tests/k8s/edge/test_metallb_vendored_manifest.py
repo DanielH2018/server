@@ -26,7 +26,7 @@ ANNOTATIONS = ("prometheus.io/port", "prometheus.io/scrape")
 
 
 def _workloads(text: str) -> dict[tuple[str, str], dict]:
-    docs = [d for d in yaml_fast.safe_load_all(text) if isinstance(d, dict)]
+    docs: list[dict] = [d for d in yaml_fast.safe_load_all(text) if isinstance(d, dict)]
     return {(d["kind"], d["metadata"]["name"]): d for d in docs}
 
 

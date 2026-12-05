@@ -29,6 +29,7 @@ import re
 import pytest
 from homelab_repo_sign import COMPONENT, SUITE
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.repo_paths import HOSTS_SHARED_VARS
 from _host_packages import HOSTS, shipped_text
 
@@ -56,13 +57,18 @@ MATCHERS = {
 
 
 def patterns() -> list[str]:
-    value = yaml_fast.safe_load(HOSTS_SHARED_VARS.read_text())[VAR]
+    shared: dict = as_object(
+        yaml_fast.safe_load(HOSTS_SHARED_VARS.read_text()), "hosts/vars.yml"
+    )
+    value = shared[VAR]
     assert isinstance(value, list), f"{VAR} must be a list, got {type(value).__name__}"
     return value
 
 
 def test_var_is_defined():
-    assert VAR in yaml_fast.safe_load(HOSTS_SHARED_VARS.read_text()), (
+    assert VAR in as_object(
+        yaml_fast.safe_load(HOSTS_SHARED_VARS.read_text()), "hosts/vars.yml"
+    ), (
         f"{VAR} is missing from hosts/vars.yml; the unattended-upgrades component renders it unconditionally "
         f"and a tag-scoped run would die on the undefined var."
     )

@@ -27,6 +27,7 @@ import ipaddress
 import pytest
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.render_context import render_context
 from lib.repo_paths import K8S_ROLES
 from _manifest_guards import _render
@@ -51,7 +52,11 @@ EXPECTED = {
 
 
 def _policy(ctx: dict) -> dict:
-    docs = [d for d in yaml_fast.safe_load_all(_render(TEMPLATE, **ctx)) if d]
+    docs: list[dict] = [
+        as_object(d, "NetworkPolicy")
+        for d in yaml_fast.safe_load_all(_render(TEMPLATE, **ctx))
+        if d
+    ]
     assert len(docs) == 1 and docs[0]["kind"] == "NetworkPolicy", docs
     return docs[0]
 

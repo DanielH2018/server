@@ -9,6 +9,7 @@ Run: uv run pytest scripts/renderer/tests/manifests/test_renderer_health_exprs.p
 """
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.k8s_roles import role_defaults
 from renderer.renderer_lib.bundle import bundle_files
 from renderer.renderer_lib.ordering import NO_ORDERING
@@ -45,7 +46,8 @@ def _spec(roles, tag: str) -> dict:
         NO_ORDERING,
         roles=roles,
     )
-    [doc] = yaml_fast.safe_load_all(files[f"flux/{tag}.yaml"])
+    [parsed] = yaml_fast.safe_load_all(files[f"flux/{tag}.yaml"])
+    doc: dict = as_object(parsed, f"{tag}.yaml")
     return doc["spec"]
 
 

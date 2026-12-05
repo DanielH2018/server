@@ -10,19 +10,24 @@ Run: uv run pytest tests/services/homepage/test_homepage_karma_tile.py
 import re
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from _homepage_config import custom_css, tiles
 from _k8s_render import render_role_template
 
 
 def _karma_default_filters() -> list[str]:
-    (configmap,) = [
-        d
+    configmaps: list[dict] = [
+        as_object(d, "karma configmap.yaml")
         for d in yaml_fast.safe_load_all(
             render_role_template("karma", "configmap.yaml.j2")
         )
         if d
     ]
-    return yaml_fast.safe_load(configmap["data"]["karma.yaml"])["filters"]["default"]
+    (configmap,) = configmaps
+    karma: dict = as_object(
+        yaml_fast.safe_load(configmap["data"]["karma.yaml"]), "karma.yaml"
+    )
+    return karma["filters"]["default"]
 
 
 def _karma_tile_widgets() -> list[dict]:

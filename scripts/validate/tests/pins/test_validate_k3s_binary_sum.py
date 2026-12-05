@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 from lib import proc_testing, yaml_fast
+from lib.json_types import as_object
 from lib.repo_paths import SYSTEM_UPGRADE_DEFAULTS
 
 from validate import k3s_binary_sum as sut
@@ -87,6 +88,8 @@ def test_a_missing_key_is_unjudged(repo):
 
 def test_the_real_defaults_hold_both_keys_in_shape():
     """Names the real file as the member the check must find."""
-    data = yaml_fast.safe_load(SYSTEM_UPGRADE_DEFAULTS.read_text())
+    data: dict = as_object(
+        yaml_fast.safe_load(SYSTEM_UPGRADE_DEFAULTS.read_text()), "defaults/main.yml"
+    )
     keys = {k: data[k] for k in (sut.VERSION_KEY, sut.SUM_KEY)}
     assert sut.problems(keys, keys) == []

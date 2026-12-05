@@ -47,6 +47,7 @@ from deploy_tools.land_lib.landing import Landing
 from deploy_tools.promote_lib import reboot_window, wait
 from lib import yaml_fast
 from lib.exit_codes import RENDER_OK
+from lib.json_types import as_object
 from lib.repo_paths import REPO
 from renderer import homelab_render
 from renderer.renderer_lib import images
@@ -83,15 +84,21 @@ def soak(tmp_path_factory) -> dict:
     assert "bento-pdf" in tags, tags
     out = tmp_path_factory.mktemp("published") / "out"
     assert homelab_render.cluster(out, tags, None) == RENDER_OK
-    doc = yaml_fast.safe_load((out / "flux" / "soak.yaml").read_text())
+    doc: dict = as_object(
+        yaml_fast.safe_load((out / "flux" / "soak.yaml").read_text()), "soak.yaml"
+    )
     assert doc["metadata"]["name"] == wait.SOAK
     return doc
 
 
 def _promote_jobs() -> dict:
-    return yaml_fast.safe_load(
-        (REPO / ".github/workflows/promote.yml").read_text(encoding="utf-8")
-    )["jobs"]
+    workflow: dict = as_object(
+        yaml_fast.safe_load(
+            (REPO / ".github/workflows/promote.yml").read_text(encoding="utf-8")
+        ),
+        "promote.yml",
+    )
+    return workflow["jobs"]
 
 
 def publish_pipeline_s(pipeline: tuple[str, ...] = PIPELINE) -> int:

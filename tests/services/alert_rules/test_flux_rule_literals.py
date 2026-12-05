@@ -52,10 +52,9 @@ def rule_inputs() -> tuple[str, set[str], set[str]]:
     controllers = {c["name"] for c in load_defaults(FLUX)["flux_controllers"]}
     assert controllers == CONTROLLERS
     sync = render_role_template("flux", "sync.yaml.j2", {"flux_verify_drill": False})
+    docs: list[dict] = [d for d in yaml_fast.safe_load_all(sync) if isinstance(d, dict)]
     sources = {
-        doc["metadata"]["name"]
-        for doc in yaml_fast.safe_load_all(sync)
-        if isinstance(doc, dict) and doc.get("kind") == "OCIRepository"
+        doc["metadata"]["name"] for doc in docs if doc.get("kind") == "OCIRepository"
     }
     assert sources == {"homelab", "last-good"}
     return RULES.read_text(), controllers, sources

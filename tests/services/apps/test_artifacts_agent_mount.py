@@ -9,6 +9,7 @@ Run: uv run pytest tests/services/apps/test_artifacts_agent_mount.py
 
 from _k8s_render import render_role_template
 from lib import yaml_fast
+from lib.json_types import as_object
 
 AGENT_DIR = "/var/lib/claude/.claude/artifacts"
 MOUNT = "/srv/artifacts/daniel-box-claude"
@@ -16,7 +17,8 @@ MOUNT = "/srv/artifacts/daniel-box-claude"
 
 def _pod(overrides: dict) -> dict:
     text = render_role_template("artifacts", "deployment.yaml.j2", overrides)
-    spec = yaml_fast.safe_load(text)["spec"]["template"]["spec"]
+    deployment: dict = as_object(yaml_fast.safe_load(text), "deployment.yaml")
+    spec = deployment["spec"]["template"]["spec"]
     return {"volumes": spec["volumes"], "mounts": spec["containers"][0]["volumeMounts"]}
 
 

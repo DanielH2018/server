@@ -9,6 +9,7 @@ from functools import cache
 from urllib.parse import urlsplit
 
 from lib import yaml_fast
+from lib.json_types import as_object
 
 from lib.estate import host_vars
 from _k8s_render import pod_spec
@@ -100,7 +101,8 @@ def _scrape_jobs(role: str, tpl: str, doc: dict):
     config = doc.get("data", {}).get("prometheus.yml")
     if config is None:
         return
-    for job in yaml_fast.safe_load(config)["scrape_configs"]:
+    prometheus: dict = as_object(yaml_fast.safe_load(config), "prometheus.yml")
+    for job in prometheus["scrape_configs"]:
         yield job["job_name"], job
 
 

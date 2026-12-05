@@ -17,6 +17,7 @@ from _checkout_package import render_daniel_box
 from lib import yaml_fast
 from _component_contract import component_contract
 from lib.estate import REPO_INVENTORY
+from lib.json_types import as_object
 from lib.render_context import render_context
 from lib.repo_paths import REPO
 from renderer.renderer_lib import host as host_mode
@@ -81,7 +82,10 @@ def test_the_service_creates_directories_as_root_and_runs_as_sys_user(package):
 def test_the_tmpfiles_file_creates_the_directory_docs_mounts_and_the_stamp_directory(
     package,
 ):
-    docs = yaml_fast.safe_load((REPO / "k8s/roles/docs/defaults/main.yml").read_text())
+    docs: dict = as_object(
+        yaml_fast.safe_load((REPO / "k8s/roles/docs/defaults/main.yml").read_text()),
+        "docs defaults/main.yml",
+    )
     tmpfiles = _text(package, TMPFILES)
     assert site_dir_problems(tmpfiles, docs["docs_host_site_dir"], _user()) == []
     assert "/var/lib/homelab/docs-refresh.d" in tmpfiles_paths(tmpfiles)

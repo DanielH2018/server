@@ -15,6 +15,7 @@ import pytest
 import flux_job_verify
 import tdarr_verify
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
@@ -99,7 +100,7 @@ def flipped(stubs, tmp_path_factory) -> dict[str, list[dict]]:
     rendered = _flipped_render(stubs, tmp_path_factory.mktemp("roles"))
     return {
         f"{TAG}-verify": [
-            doc
+            as_object(doc, name)
             for name, text in sorted(rendered.kinds[VERIFY].items())
             if name != "kustomization.yaml"
             for doc in yaml_fast.safe_load_all(text)
@@ -140,7 +141,10 @@ def test_the_flipped_job_runs_as_tdarr_with_its_device_and_library(flipped):
     media = next(m for m in container["volumeMounts"] if m["name"] == "media")
     assert (media["mountPath"], media["subPath"]) == ("/media", "media")
     assert pod["automountServiceAccountToken"] is False
-    flux = yaml_fast.safe_load((K8S_ROLES / "flux/defaults/main.yml").read_text())
+    flux: dict = as_object(
+        yaml_fast.safe_load((K8S_ROLES / "flux/defaults/main.yml").read_text()),
+        "flux/defaults/main.yml",
+    )
     assert container["image"] == flux["flux_job_image"]
 
 
@@ -179,8 +183,10 @@ def test_a_deployment_change_renames_the_job(stubs, tmp_path):
         rendered = _flipped_render(
             stubs, tmp_path / image.rsplit(":", 1)[1], {"tdarr_k8s_image": image}
         )
-        docs = yaml_fast.safe_load_all(rendered.kinds[VERIFY]["job.yaml"])
-        names.append(
-            next(d for d in docs if d and d["kind"] == "Job")["metadata"]["name"]
-        )
+        docs: list[dict] = [
+            as_object(d, "job.yaml")
+            for d in yaml_fast.safe_load_all(rendered.kinds[VERIFY]["job.yaml"])
+            if d
+        ]
+        names.append(next(d for d in docs if d["kind"] == "Job")["metadata"]["name"])
     assert names[0] != names[1]

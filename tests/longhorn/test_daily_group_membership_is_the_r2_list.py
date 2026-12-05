@@ -20,6 +20,7 @@ import importlib
 from _helpers import load_defaults
 from _k8s_render import render_role_template
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.service_tiers import resolved_tier_lists
 from test_every_longhorn_pvc_has_a_tier import _longhorn_class_pvcs
 from lib.repo_paths import K8S_ROLES, LONGHORN_RECONCILE_ROLE
@@ -35,10 +36,14 @@ def recurring_jobs() -> dict[str, dict]:
     counts are role defaults, and the weekly tier's seven shards only exist after the
     `{% for %}` runs, so the source carries neither the group names nor the job count.
     """
-    docs = yaml_fast.safe_load_all(
-        render_role_template("longhorn-backup", RECURRING_JOB)
-    )
-    return {d["metadata"]["name"]: d for d in docs if d}
+    docs: list[dict] = [
+        as_object(d, RECURRING_JOB)
+        for d in yaml_fast.safe_load_all(
+            render_role_template("longhorn-backup", RECURRING_JOB)
+        )
+        if d
+    ]
+    return {d["metadata"]["name"]: d for d in docs}
 
 
 def daily_members(declared: set[str], defaults: dict) -> set[str]:

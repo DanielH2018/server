@@ -22,6 +22,7 @@ from yaml.resolver import Resolver
 
 from renderer.renderer_lib.targets import render_targets
 from lib import yaml_fast
+from lib.json_types import as_object
 from render_share import placeholder_renderer
 from renderer import homelab_render
 from renderer.renderer_lib.cluster import RenderedTag
@@ -62,9 +63,10 @@ def census(render: PlaceholderRender) -> tuple[list[str], set[tuple[str, str]]]:
             if directory not in substituting:
                 continue
             for name, text in files.items():
-                for doc in yaml_fast.safe_load_all(text):
-                    if not isinstance(doc, dict) or doc.get("kind") not in FIELDS:
+                for parsed in yaml_fast.safe_load_all(text):
+                    if not isinstance(parsed, dict) or parsed.get("kind") not in FIELDS:
                         continue
+                    doc: dict = as_object(parsed, f"{directory}/{name}")
                     if doc["kind"] == "Secret":
                         read.add((directory, name))
                     where = (

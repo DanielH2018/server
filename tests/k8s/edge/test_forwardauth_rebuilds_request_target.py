@@ -80,9 +80,10 @@ def _routers(docs: list[dict], index: dict):
                 # Only a Traefik dynamic-config document declares routers.
                 if "routers:" not in text:
                     continue
-                parsed = yaml_fast.safe_load(text)
-                if not isinstance(parsed, dict):
+                loaded = yaml_fast.safe_load(text)
+                if not isinstance(loaded, dict):
                     continue
+                parsed: dict = loaded
                 routers = (parsed.get("http") or {}).get("routers") or {}
                 for name, router in routers.items():
                     refs = [

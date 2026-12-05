@@ -34,6 +34,7 @@ import copy
 
 from _k8s_render import host_context, render_role_template
 from lib import yaml_fast
+from lib.json_types import as_object
 
 JOB = "blackbox-pi-ports"
 
@@ -61,12 +62,15 @@ def published(compose_services: list | None = None) -> dict[str, int]:
     if compose_services is not None:
         hosts["daniel-pi"]["compose_services"] = compose_services
     text = render_role_template("observability", "prometheus.yaml.j2", {"hosts": hosts})
-    configmap = next(
-        doc
+    docs: list[dict] = [
+        as_object(doc, "prometheus.yaml")
         for doc in yaml_fast.safe_load_all(text)
-        if doc and doc.get("kind") == "ConfigMap"
+        if doc
+    ]
+    configmap = next(doc for doc in docs if doc.get("kind") == "ConfigMap")
+    config: dict = as_object(
+        yaml_fast.safe_load(configmap["data"]["prometheus.yml"]), "prometheus.yml"
     )
-    config = yaml_fast.safe_load(configmap["data"]["prometheus.yml"])
     [job] = [j for j in config["scrape_configs"] if j["job_name"] == JOB]
     found: dict[str, int] = {}
     for item in job["static_configs"]:

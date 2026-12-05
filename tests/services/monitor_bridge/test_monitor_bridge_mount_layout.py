@@ -33,6 +33,7 @@ from pathlib import Path
 import pytest
 
 from _helpers import K8S_ROLES, load_yaml
+from lib.json_types import as_object
 from lib.repo_paths import SCRIPTS
 from _k8s_render import rendered_docs
 
@@ -62,7 +63,9 @@ def _script_items(role: str, volume: str) -> list[tuple[str, str]]:
 
 def _monitor_bridge_modules() -> list[tuple[Path, str]]:
     """(root, path) for each shipped module: files/ for the role's own, scripts/ for the rest."""
-    defaults = load_yaml(MONITOR_BRIDGE / "defaults/main.yml")
+    defaults: dict = as_object(
+        load_yaml(MONITOR_BRIDGE / "defaults/main.yml"), "defaults/main.yml"
+    )
     return [
         (MONITOR_BRIDGE / "files", m) for m in defaults["monitor_bridge_modules"]
     ] + [(SCRIPTS, m) for m in defaults["monitor_bridge_script_modules"]]
@@ -74,7 +77,10 @@ def _monitor_bridge_sources() -> dict[str, Path]:
 
 
 def _autofix_bridge_sources() -> dict[str, Path]:
-    modules = load_yaml(AUTOFIX_BRIDGE / "defaults/main.yml")["autofix_bridge_modules"]
+    defaults: dict = as_object(
+        load_yaml(AUTOFIX_BRIDGE / "defaults/main.yml"), "defaults/main.yml"
+    )
+    modules = defaults["autofix_bridge_modules"]
     return {
         m["name"]: Path(
             make_env().from_string(m["src"]).render(role_path=str(AUTOFIX_BRIDGE))

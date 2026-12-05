@@ -16,6 +16,7 @@ import tomllib
 import pytest
 from _helpers import REPO
 from lib import yaml_fast
+from lib.json_types import as_object
 
 PYPROJECT = REPO / "pyproject.toml"
 WORKFLOWS = REPO / ".github" / "workflows"
@@ -109,7 +110,9 @@ def config() -> dict:
 
 
 def _load(name: str) -> dict:
-    return yaml_fast.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))
+    return as_object(
+        yaml_fast.safe_load((WORKFLOWS / name).read_text(encoding="utf-8")), name
+    )
 
 
 ALL_WORKFLOWS = sorted(p.name for p in WORKFLOWS.glob("*.yml"))

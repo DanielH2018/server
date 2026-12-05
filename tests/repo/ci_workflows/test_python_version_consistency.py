@@ -15,6 +15,7 @@ import re
 import tomllib
 
 from lib import estate, yaml_fast
+from lib.json_types import as_object
 from _helpers import REPO
 from _k8s_render import rendered_build_texts
 
@@ -45,7 +46,7 @@ def workflow_pins(name: str, text: str) -> list[tuple[str, str]]:
     `python-version: 3.14` parses as the float 3.14, which the old pattern skipped and this
     reads as the two-part pin it is.
     """
-    doc = yaml_fast.safe_load(text)
+    doc: dict = as_object(yaml_fast.safe_load(text), name)
     step_lists = [job.get("steps") or [] for job in (doc.get("jobs") or {}).values()]
     step_lists.append((doc.get("runs") or {}).get("steps") or [])
     return [

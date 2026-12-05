@@ -9,11 +9,15 @@ import pytest
 from _k8s_render import render_role_template
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.k8s_roles import role_defaults
 from lib.repo_paths import K8S_ROLES
 
 ROLE = K8S_ROLES / "system-upgrade"
-DEFAULTS = yaml_fast.safe_load((ROLE / "defaults" / "main.yml").read_text())
+DEFAULTS: dict = as_object(
+    yaml_fast.safe_load((ROLE / "defaults" / "main.yml").read_text()),
+    "defaults/main.yml",
+)
 PLANS = ("plan-k3s-server.yaml.j2", "plan-k3s-agent.yaml.j2")
 NO_NODE = "no-node-selected"
 GATE_DIR = "/host/usr/lib/homelab/"
@@ -21,8 +25,11 @@ GATE_DIR = "/host/usr/lib/homelab/"
 
 def _plan(template: str, nodes=None) -> dict:
     overrides = {} if nodes is None else {"system_upgrade_nodes": nodes}
-    return yaml_fast.safe_load(
-        render_role_template("system-upgrade", template, overrides)
+    return as_object(
+        yaml_fast.safe_load(
+            render_role_template("system-upgrade", template, overrides)
+        ),
+        template,
     )
 
 
@@ -35,16 +42,18 @@ def _clause(plan: dict, key: str) -> dict:
 
 def _rendered(name: str) -> list[dict]:
     text = render_role_template("system-upgrade", name)
-    return [d for d in yaml_fast.safe_load_all(text) if d]
+    return [as_object(d, name) for d in yaml_fast.safe_load_all(text) if d]
 
 
 def _upstream(name: str) -> list[dict]:
     text = (ROLE / "files" / "upstream" / name).read_text()
-    return [d for d in yaml_fast.safe_load_all(text) if d]
+    return [as_object(d, name) for d in yaml_fast.safe_load_all(text) if d]
 
 
 def _patch(name: str) -> dict:
-    return yaml_fast.safe_load((ROLE / "files" / "patches" / name).read_text())
+    return as_object(
+        yaml_fast.safe_load((ROLE / "files" / "patches" / name).read_text()), name
+    )
 
 
 def unpinned_images(docs: list[dict]) -> list[str]:

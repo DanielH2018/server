@@ -16,6 +16,7 @@ import re
 
 from _k8s_render import rendered_docs
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.repo_paths import K8S_ROLES
 from renderer.template_filters.role_label import ROLE_LABEL
 
@@ -161,7 +162,9 @@ def test_the_override_table_is_clean_on_the_render():
         f"the derivation no longer finds {sorted(missing)}, so it is checking less than the "
         "table it guards"
     )
-    table, problems = override_table(yaml_fast.safe_load(RULES.read_text()))
+    table, problems = override_table(
+        as_object(yaml_fast.safe_load(RULES.read_text()), "workload-service.yaml")
+    )
     problems += override_problems(table, unlabelled)
     assert not problems, "\n".join(problems)
 

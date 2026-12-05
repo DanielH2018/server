@@ -26,6 +26,7 @@ import re
 import pytest
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from _helpers import REPO, load_defaults, K8S_ROLES
 from _jellyfin_plugins import (
     PLUGIN_ROOT,
@@ -309,7 +310,9 @@ def test_the_pin_guards_reject_a_mismatched_defaults_file(what, key, mutate, gua
     rather than re-deriving the encoding. A mutation test with its own copy of the formula passes while the
     formula under test is broken, because what it proves is that the copy rejects the input.
     """
-    mutated = yaml_fast.safe_load(DEFAULTS.read_text())
+    mutated: dict = as_object(
+        yaml_fast.safe_load(DEFAULTS.read_text()), "defaults/main.yml"
+    )
     original = mutated[key]
     mutated[key] = mutate(original)
     assert mutated[key] != original, (

@@ -8,6 +8,7 @@ week from Sunday 00:00, and both take the same template-variable overrides.
 
 from lib.estate import shared_vars
 from lib import yaml_fast
+from lib.json_types import as_object
 from _k8s_render import render_role_template
 
 
@@ -32,10 +33,18 @@ def _clock(value: str) -> int:
 
 def mute_minutes(name: str = "weekly-reboot", **overrides) -> set[int]:
     """The minutes of the week, from Sunday 00:00, that the rendered interval `name` mutes."""
-    secret = yaml_fast.safe_load(
-        render_role_template("observability", "alertmanager-secret.yaml.j2", overrides)
+    secret: dict = as_object(
+        yaml_fast.safe_load(
+            render_role_template(
+                "observability", "alertmanager-secret.yaml.j2", overrides
+            )
+        ),
+        "alertmanager-secret.yaml.j2",
     )
-    config = yaml_fast.safe_load(secret["stringData"]["alertmanager.yml"])
+    config: dict = as_object(
+        yaml_fast.safe_load(secret["stringData"]["alertmanager.yml"]),
+        "alertmanager.yml",
+    )
     [interval] = [i for i in config["time_intervals"] if i["name"] == name]
     minutes = set()
     for entry in interval["time_intervals"]:

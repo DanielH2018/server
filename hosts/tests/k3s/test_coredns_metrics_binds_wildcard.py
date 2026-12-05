@@ -19,6 +19,7 @@ The exposure argument is settled elsewhere: UFW's INPUT is default-deny, and
 import re
 
 from _helpers import load_yaml
+from lib.json_types import as_object
 from lib.repo_paths import K3S_HOST_DNS
 from _setup_render import rendered_component_text
 
@@ -36,7 +37,10 @@ def expected_port() -> int:
     template INTERPOLATES the variable, and against a literal expectation a template that
     hardcoded the same number would pass.
     """
-    return load_yaml(K3S_HOST_DNS / "defaults" / "main.yml")[_PORT_VAR]
+    defaults: dict = as_object(
+        load_yaml(K3S_HOST_DNS / "defaults" / "main.yml"), "defaults/main.yml"
+    )
+    return defaults[_PORT_VAR]
 
 
 def metrics_bind_problem(corefile: str, port: int) -> str | None:

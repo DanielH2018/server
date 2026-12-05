@@ -16,6 +16,7 @@ from _dialect_cases import CASES, FIXTURES
 from _dialect_tree import TREE_LITERAL, write_tree
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.k8s_roles import role_dirs
 from lib.render_guard import SHARED_TPL
 from lib.estate import Estate
@@ -158,11 +159,11 @@ def _variable_layers() -> dict[str, dict]:
     inventory = estate.inventory
     return {
         **{
-            str(path): yaml_fast.safe_load(path.read_text())
+            str(path): as_object(yaml_fast.safe_load(path.read_text()) or {}, str(path))
             for path in sorted(K8S_ROLES.glob("*/defaults/*.yml"))
         },
         **{
-            str(path): yaml_fast.safe_load(path.read_text())
+            str(path): as_object(yaml_fast.safe_load(path.read_text()) or {}, str(path))
             for path in inventory.shared_files()
         },
         **{

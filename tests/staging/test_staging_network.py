@@ -26,6 +26,7 @@ import xml.etree.ElementTree as ET
 
 import pytest
 from lib import yaml_fast
+from lib.json_types import as_object
 from jinja2 import Undefined
 from lib.guard_jinja_env import template_env
 from _helpers import REPO
@@ -45,9 +46,12 @@ RESERVED = [
 ]
 
 
-def _vars():
+def _vars() -> dict:
     """The role defaults the template reads. Every name it needs is one of them."""
-    return yaml_fast.safe_load((ROLE / "defaults" / "main.yml").read_text())
+    return as_object(
+        yaml_fast.safe_load((ROLE / "defaults" / "main.yml").read_text()),
+        "defaults/main.yml",
+    )
 
 
 def _rendered():

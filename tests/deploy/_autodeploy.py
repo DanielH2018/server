@@ -19,6 +19,7 @@ import re
 from pathlib import Path
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.k8s_roles import is_leftover_dir, k8s_autodeploy_denylist
 from _helpers import REPO
 from _k8s_render import rendered_texts
@@ -204,7 +205,9 @@ def _auto_deployable(role: Path) -> bool:
     defaults = role / "defaults/main.yml"
     if not defaults.is_file():
         return False
-    data = yaml_fast.safe_load(defaults.read_text()) or {}
+    data = as_object(
+        yaml_fast.safe_load(defaults.read_text()) or {}, "defaults/main.yml"
+    )
     return bool(data.get("k8s_autodeploy"))
 
 
@@ -216,7 +219,9 @@ def _declares_autodeploy(role: Path) -> bool:
     defaults = role / "defaults/main.yml"
     if not defaults.is_file():
         return False
-    data = yaml_fast.safe_load(defaults.read_text()) or {}
+    data = as_object(
+        yaml_fast.safe_load(defaults.read_text()) or {}, "defaults/main.yml"
+    )
     return "k8s_autodeploy" in data and bool(
         str(data.get("k8s_autodeploy_reason", "")).strip()
     )
@@ -231,4 +236,6 @@ def _role_defaults(role: Path) -> dict:
     defaults = role / "defaults/main.yml"
     if not defaults.is_file():
         return {}
-    return yaml_fast.safe_load(defaults.read_text()) or {}
+    return as_object(
+        yaml_fast.safe_load(defaults.read_text()) or {}, "defaults/main.yml"
+    )

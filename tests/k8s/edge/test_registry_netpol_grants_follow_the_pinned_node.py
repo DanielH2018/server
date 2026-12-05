@@ -20,6 +20,7 @@ Run: uv run pytest tests/k8s/edge/test_registry_netpol_grants_follow_the_pinned_
 """
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from _manifest_guards import ALL_VARS_VALUES, K8S, _render, _role_context
 
 ROLE = "registry"
@@ -110,7 +111,11 @@ def test_the_rendered_policy_carries_both_grants():
         K8S / ROLE / "templates" / "networkpolicy.yaml.j2",
         **_role_context(ROLE, domain="example.com"),
     )
-    docs = [d for d in yaml_fast.safe_load_all(rendered) if d]
+    docs: list[dict] = [
+        as_object(d, "networkpolicy.yaml.j2")
+        for d in yaml_fast.safe_load_all(rendered)
+        if d
+    ]
     cidrs = {
         peer["ipBlock"]["cidr"]
         for doc in docs
@@ -132,8 +137,8 @@ def test_the_rendered_policy_carries_both_grants():
 
 def _policies() -> dict[str, dict]:
     ctx = _role_context(ROLE, domain="example.com")
-    return {
-        d["metadata"]["name"]: d
+    docs: list[dict] = [
+        as_object(d, template)
         for template in (
             "networkpolicy.yaml.j2",
             "ghcr-mirror.yaml.j2",
@@ -142,8 +147,9 @@ def _policies() -> dict[str, dict]:
         for d in yaml_fast.safe_load_all(
             _render(K8S / ROLE / "templates" / template, **ctx)
         )
-        if d and d["kind"] == "NetworkPolicy"
-    }
+        if d
+    ]
+    return {d["metadata"]["name"]: d for d in docs if d["kind"] == "NetworkPolicy"}
 
 
 def test_the_ghcr_mirror_port_is_admitted_only_from_the_node_grants():
@@ -177,12 +183,15 @@ def test_the_ghcr_mirror_port_is_admitted_only_from_the_node_grants():
 
 def _vendored_source_controller_pod_labels() -> dict[str, str]:
     components = (K8S / "flux" / "files" / "gotk-components.yaml").read_text()
-    (deployment,) = [
-        d
+    docs: list[dict] = [
+        as_object(d, "gotk-components.yaml")
         for d in yaml_fast.safe_load_all(components)
         if d
-        and d["kind"] == "Deployment"
-        and d["metadata"]["name"] == "source-controller"
+    ]
+    (deployment,) = [
+        d
+        for d in docs
+        if d["kind"] == "Deployment" and d["metadata"]["name"] == "source-controller"
     ]
     return deployment["spec"]["template"]["metadata"]["labels"]
 

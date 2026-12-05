@@ -9,16 +9,23 @@ import re
 
 from _k8s_render import render_role_template
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.repo_paths import REPO
 
 SMTP_WIRING = REPO / "tests/services/alertmanager/test_smtp_wiring.py"
 
 
 def email_receiver_name() -> str:
-    secret = yaml_fast.safe_load(
-        render_role_template("observability", "alertmanager-secret.yaml.j2")
+    secret: dict = as_object(
+        yaml_fast.safe_load(
+            render_role_template("observability", "alertmanager-secret.yaml.j2")
+        ),
+        "alertmanager-secret.yaml.j2",
     )
-    config = yaml_fast.safe_load(secret["stringData"]["alertmanager.yml"])
+    config: dict = as_object(
+        yaml_fast.safe_load(secret["stringData"]["alertmanager.yml"]),
+        "alertmanager.yml",
+    )
     names = [r["name"] for r in config["receivers"] if r.get("email_configs")]
     assert len(names) == 1, names
     return names[0]

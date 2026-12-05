@@ -5,6 +5,7 @@ in its docstring.
 """
 
 from lib import yaml_fast
+from lib.json_types import as_object
 
 from _k8s_render import pod_spec
 from _property_table import Property
@@ -23,7 +24,10 @@ def _collector_config(role: str, tpl: str, doc: dict):
         doc.get("kind") == "ConfigMap"
         and doc["metadata"]["name"] == "otel-collector-config"
     ):
-        yield "otel-collector-config", yaml_fast.safe_load(doc["data"]["config.yaml"])
+        yield (
+            "otel-collector-config",
+            as_object(yaml_fast.safe_load(doc["data"]["config.yaml"]), "config.yaml"),
+        )
 
 
 def _stamps_node(config: dict, pipeline: str) -> bool:

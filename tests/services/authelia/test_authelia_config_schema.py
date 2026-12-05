@@ -48,6 +48,7 @@ import yaml
 from _helpers import REPO, image_tag
 from _k8s_render import rendered_docs
 from lib import yaml_fast
+from lib.json_types import as_object
 
 SCHEMA_MINOR = "v4.39"
 SCHEMA_PATH = (
@@ -307,7 +308,9 @@ def test_each_section_refuses_keys_it_does_not_declare(schema, definition):
 
 def test_the_vendored_schema_matches_the_pinned_image():
     """A schema from another minor accepts keys the running binary rejects, or the reverse."""
-    defaults = yaml_fast.safe_load(AUTHELIA_DEFAULTS.read_text())
+    defaults: dict = as_object(
+        yaml_fast.safe_load(AUTHELIA_DEFAULTS.read_text()), "defaults/main.yml"
+    )
     image = defaults["authelia_k8s_image"]
     tag = image_tag(image)
     major, minor = tag.split(".")[:2]
@@ -368,7 +371,10 @@ def test_the_config_holds_no_template_action_but_the_jwks_expression(raw_config)
 
 
 def test_the_resolved_expression_yields_the_key_byte_for_byte(raw_config):
-    resolved = yaml_fast.safe_load(_resolve_jwk_expression(raw_config, _FIXTURE_PEM))
+    resolved: dict = as_object(
+        yaml_fast.safe_load(_resolve_jwk_expression(raw_config, _FIXTURE_PEM)),
+        "configuration.yml",
+    )
     (jwk,) = resolved["identity_providers"]["oidc"]["jwks"]
     assert jwk["key"] == _FIXTURE_PEM
     assert jwk["algorithm"] == "RS256"

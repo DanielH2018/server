@@ -13,6 +13,7 @@ from _agent_package import SETUP, agent_setup_script, render_daniel_server_with
 from _setup_render import CLAUDE_CODE, render_component_text
 from lib import yaml_fast
 from lib.estate import host_vars, shared_vars
+from lib.json_types import as_object
 from renderer.renderer_lib import host as host_mode
 
 ROLE = CLAUDE_CODE
@@ -24,7 +25,7 @@ KEY = (
 
 
 def vars_of(path) -> dict:
-    return yaml_fast.safe_load(path.read_text())
+    return as_object(yaml_fast.safe_load(path.read_text()), path.name)
 
 
 def test_the_key_half_runs_only_on_the_key_host_and_the_login_half_everywhere_else(

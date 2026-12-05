@@ -7,6 +7,7 @@ from functools import cache
 from lib.repo_paths import K3S_SERVER
 from _row_table import Census, Subject, tracked
 from lib import yaml_fast
+from lib.json_types import as_object
 
 _COMPONENT = K3S_SERVER / "component.yml"
 
@@ -20,9 +21,10 @@ _FLAG = re.compile(r"(?<![\w-])--[a-z0-9-]+")
 @cache
 def _short_forms_of_the_drop_in() -> frozenset[str]:
     """The short spelling of each snapshot flag `k3s_server_config` sets."""
-    config = yaml_fast.safe_load(_COMPONENT.read_text())["defaults"][
-        "k3s_server_config"
-    ]
+    component: dict = as_object(
+        yaml_fast.safe_load(_COMPONENT.read_text()), "component.yml"
+    )
+    config = component["defaults"]["k3s_server_config"]
     return frozenset(
         "--" + key.removeprefix("etcd-")
         for key in config

@@ -19,6 +19,7 @@ fixture in the same PR: the image-gc pair is #8307's, the memory reserve #8644's
 import functools
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from renderer.renderer_lib import host as host_mode
 from test_k3s_server_flags_migration import (
     cli_flags,
@@ -51,7 +52,9 @@ LIVE_ARGS = [
 @functools.cache
 def rendered_config() -> dict:
     package = host_mode.render_host("daniel-server")
-    return yaml_fast.safe_load(package.files[CONFIG][0].decode())
+    return as_object(
+        yaml_fast.safe_load(package.files[CONFIG][0].decode()), "k3s-agent config"
+    )
 
 
 def test_the_packaged_flags_equal_the_live_command_line():

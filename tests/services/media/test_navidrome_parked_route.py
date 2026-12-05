@@ -12,6 +12,7 @@ leaves the live IngressRoute serving unless the role arms `manifests_prune`, sin
 
 from _helpers import K8S_ROLES
 from lib import yaml_fast
+from lib.json_types import as_list, as_object
 from lib.k8s_roles import MANIFESTS_PRUNE_DEFAULT
 from lib.render_context import render_context
 from renderer.renderer_lib.task_inputs import render_defaults
@@ -38,8 +39,12 @@ def _render(template: str) -> str:
 
 
 def _routes() -> dict[str, dict]:
-    docs = yaml_fast.safe_load_all(_render("ingressroute.yaml.j2"))
-    return {d["metadata"]["name"]: d for d in docs if d}
+    docs: list[dict] = [
+        as_object(d, "ingressroute.yaml")
+        for d in yaml_fast.safe_load_all(_render("ingressroute.yaml.j2"))
+        if d
+    ]
+    return {d["metadata"]["name"]: d for d in docs}
 
 
 def test_the_route_renders_when_navidrome_has_a_pod():
@@ -62,9 +67,12 @@ def test_navidrome_trusts_no_user_header_while_rest_skips_authelia():
     With /rest/ unauthenticated at the edge, enabling that header would let any caller name
     any user, so the deployment must not set either reverse-proxy switch.
     """
-    [deployment] = [
-        d for d in yaml_fast.safe_load_all(_render("deployment.yaml.j2")) if d
+    deployments: list[dict] = [
+        as_object(d, "deployment.yaml")
+        for d in yaml_fast.safe_load_all(_render("deployment.yaml.j2"))
+        if d
     ]
+    [deployment] = deployments
     [container] = deployment["spec"]["template"]["spec"]["containers"]
     env = {e["name"] for e in container["env"]}
     assert not env & {"ND_REVERSEPROXYWHITELIST", "ND_REVERSEPROXYUSERHEADER"}, env
@@ -75,9 +83,12 @@ def test_external_services_send_no_telemetry_and_skip_last_fm():
 
     Only ListenBrainz and Deezer were asked for, so both of the others stay off explicitly.
     """
-    [deployment] = [
-        d for d in yaml_fast.safe_load_all(_render("deployment.yaml.j2")) if d
+    deployments: list[dict] = [
+        as_object(d, "deployment.yaml")
+        for d in yaml_fast.safe_load_all(_render("deployment.yaml.j2"))
+        if d
     ]
+    [deployment] = deployments
     [container] = deployment["spec"]["template"]["spec"]["containers"]
     env = {e["name"]: e.get("value") for e in container["env"]}
     assert env["ND_ENABLEEXTERNALSERVICES"] == "true"
@@ -91,9 +102,12 @@ def test_the_caches_live_on_an_emptydir_not_the_backed_up_claim():
     On the Longhorn claim every rewritten block ships in the weekly B2 backup, so the cache
     folder must be a path an emptyDir serves.
     """
-    [deployment] = [
-        d for d in yaml_fast.safe_load_all(_render("deployment.yaml.j2")) if d
+    deployments: list[dict] = [
+        as_object(d, "deployment.yaml")
+        for d in yaml_fast.safe_load_all(_render("deployment.yaml.j2"))
+        if d
     ]
+    [deployment] = deployments
     pod = deployment["spec"]["template"]["spec"]
     [container] = pod["containers"]
     env = {e["name"]: e.get("value") for e in container["env"]}
@@ -106,9 +120,15 @@ def test_the_caches_live_on_an_emptydir_not_the_backed_up_claim():
 def _manifests_files(replicas: int) -> list[str]:
     expr = render_defaults(ROLE)["manifests_files"]
     env = make_env([])
-    return yaml_fast.safe_load(
-        env.from_string(expr).render(navidrome_k8s_replicas=replicas).replace("'", '"')
+    files: list = as_list(
+        yaml_fast.safe_load(
+            env.from_string(expr)
+            .render(navidrome_k8s_replicas=replicas)
+            .replace("'", '"')
+        ),
+        "manifests_files",
     )
+    return files
 
 
 def test_the_route_is_listed_only_while_navidrome_has_a_pod():

@@ -17,6 +17,7 @@ import yaml
 
 from lib import yaml_fast
 from lib.exit_codes import RENDER_OK
+from lib.json_types import as_object
 from lib.k8s_objects import K8sObject
 from lib.repo_paths import K8S_ROLES
 from renderer import homelab_render
@@ -62,11 +63,16 @@ def rendered(tmp_path_factory) -> dict[str, str]:
 
 
 def _objects(files: dict[str, str]) -> dict[tuple[str, str], dict]:
+    docs: list[dict] = [
+        as_object(obj, name)
+        for name, text in files.items()
+        for obj in yaml_fast.safe_load_all(text)
+        if obj
+    ]
     return {
         (obj["kind"], obj["metadata"]["name"]): obj
-        for text in files.values()
-        for obj in yaml_fast.safe_load_all(text)
-        if obj and "metadata" in obj  # kustomization.yaml names no object
+        for obj in docs
+        if "metadata" in obj  # kustomization.yaml names no object
     }
 
 
@@ -85,7 +91,9 @@ def _with_edit(files: dict[str, str], key: str) -> dict[str, str]:
     """`files` with a line appended to `key` in every ConfigMap that carries it."""
     edited = {}
     for name, text in files.items():
-        docs = [obj for obj in yaml_fast.safe_load_all(text) if obj]
+        docs: list[dict] = [
+            as_object(obj, name) for obj in yaml_fast.safe_load_all(text) if obj
+        ]
         for obj in docs:
             if obj["kind"] == "ConfigMap" and key in obj.get("data", {}):
                 obj["data"][key] += "# edited\n"
@@ -98,7 +106,9 @@ def _detached(files: dict[str, str], pod: str) -> dict[str, str]:
     config_map = GAMES[pod][0]
     detached = {}
     for name, text in files.items():
-        docs = [obj for obj in yaml_fast.safe_load_all(text) if obj]
+        docs: list[dict] = [
+            as_object(obj, name) for obj in yaml_fast.safe_load_all(text) if obj
+        ]
         for obj in docs:
             if obj["kind"] == "Deployment" and obj["metadata"]["name"] == pod:
                 spec = _pod(obj)["spec"]

@@ -19,6 +19,7 @@ from pathlib import Path
 from _helpers import REPO
 from _row_table import Census, Subject, tracked
 from lib import yaml_fast
+from lib.json_types import as_object
 
 _CLAUDE_CODE_TEMPLATES = "hosts/components/claude-code/templates/*.service*"
 
@@ -60,7 +61,10 @@ def _runs_as_non_root(text: str) -> bool:
 def _installed(component: str) -> dict[str, Path]:
     """The component's file map, as installed basename to the source file it ships."""
     comp_dir = REPO / "hosts" / "components" / component
-    spec = yaml_fast.safe_load((comp_dir / "component.yml").read_text()) or {}
+    spec: dict = as_object(
+        yaml_fast.safe_load((comp_dir / "component.yml").read_text()) or {},
+        "component.yml",
+    )
     sources = {}
     for entry in spec.get("files") or []:
         if "src" in entry:

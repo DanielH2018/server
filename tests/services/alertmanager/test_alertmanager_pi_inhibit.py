@@ -16,6 +16,7 @@ Run: uv run pytest tests/services/alertmanager/test_alertmanager_pi_inhibit.py
 
 from _helpers import K8S_ROLES
 from lib import yaml_fast
+from lib.json_types import as_object
 from test_alertmanager_host_check_inhibit import _selects, inhibit_rules, inhibited
 
 EXTRA_PROBES = K8S_ROLES / "observability" / "files" / "rules" / "extra-probes.yaml"
@@ -23,7 +24,10 @@ PI_ADDRESS = "192.0.2.10"
 
 
 def rule_labels(alert: str) -> dict[str, str]:
-    [group] = yaml_fast.safe_load(EXTRA_PROBES.read_text())["groups"]
+    doc: dict = as_object(
+        yaml_fast.safe_load(EXTRA_PROBES.read_text()), EXTRA_PROBES.name
+    )
+    [group] = doc["groups"]
     [rule] = [r for r in group["rules"] if r["alert"] == alert]
     return rule["labels"]
 

@@ -20,6 +20,7 @@ import pytest
 
 import seed_prowlarr_app_keys as seed
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
 from lib.repo_paths import REPO, SECRETS
 from renderer import shadow_diff
@@ -51,7 +52,7 @@ def stubs(tmp_path_factory):
 
 def _docs(texts: dict[str, str]) -> list[dict]:
     return [
-        doc
+        as_object(doc, name)
         for name, text in sorted(texts.items())
         if name != "kustomization.yaml"
         for doc in yaml_fast.safe_load_all(text)
@@ -191,10 +192,8 @@ def test_the_job_reads_each_key_from_its_apps_exportarr_secret(bundle, stubs):
     for app in (TAG, *APPS):
         (secret,) = [
             doc
-            for text in cluster.render_tag(app, stubs).files.values()
-            for doc in yaml_fast.safe_load_all(text)
-            if doc
-            and doc.get("kind") == "Secret"
+            for doc in _docs(cluster.render_tag(app, stubs).files)
+            if doc.get("kind") == "Secret"
             and doc["metadata"]["name"] == f"{app}-exportarr"
         ]
         assert secret["stringData"]["api_key"] == stubs[f"{app}_api_key"]

@@ -14,6 +14,7 @@ import sys
 from pathlib import Path
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.proc_testing import run
 from lib.repo_paths import REPO, SCRIPTS
 from renderer.renderer_lib.shadow import digest_line, directory_digests
@@ -78,7 +79,9 @@ def test_a_workers_digest_lines_reach_the_file_and_the_log_prints_their_count(tm
 
 
 def test_ci_uploads_the_file_its_test_step_saves_the_lines_to():
-    workflow = yaml_fast.safe_load((REPO / ".github/workflows/ci.yml").read_text())
+    workflow: dict = as_object(
+        yaml_fast.safe_load((REPO / ".github/workflows/ci.yml").read_text()), "ci.yml"
+    )
     steps = {s.get("name"): s for s in workflow["jobs"]["pytest"]["steps"]}
     saved = steps["Run the test suite"]["env"]["RENDER_DIGEST_FILE"]
     assert steps["Upload the render digest lines"]["with"]["path"] == saved

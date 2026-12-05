@@ -23,6 +23,7 @@ from _k8s_render import render_role_template
 
 from lib.estate import shared_vars
 from lib import yaml_fast
+from lib.json_types import as_object
 from renderer import homelab_render
 
 ROLE = "longhorn-backup"
@@ -33,7 +34,9 @@ R2_SECRET = "longhorn-r2-secret.yaml.j2"
 
 
 def _url(template: str, **overrides) -> str:
-    doc = yaml_fast.safe_load(render_role_template(ROLE, template, overrides))
+    doc: dict = as_object(
+        yaml_fast.safe_load(render_role_template(ROLE, template, overrides)), template
+    )
     return doc["spec"]["backupTargetURL"]
 
 
@@ -68,7 +71,9 @@ def test_the_b2_target_renders_the_inventory_bucket_as_a_literal():
 
 def test_the_credential_secrets_render_string_data_with_the_three_s3_keys():
     for template in (B2_SECRET, R2_SECRET):
-        doc = yaml_fast.safe_load(render_role_template(ROLE, template, {}))
+        doc: dict = as_object(
+            yaml_fast.safe_load(render_role_template(ROLE, template, {})), template
+        )
         assert doc["kind"] == "Secret"
         assert "data" not in doc
         assert set(doc["stringData"]) == {
@@ -79,8 +84,13 @@ def test_the_credential_secrets_render_string_data_with_the_three_s3_keys():
 
 
 def test_the_b2_endpoint_follows_the_region_variable():
-    doc = yaml_fast.safe_load(
-        render_role_template(ROLE, B2_SECRET, {"k3s_longhorn_b2_region": "us-west-004"})
+    doc: dict = as_object(
+        yaml_fast.safe_load(
+            render_role_template(
+                ROLE, B2_SECRET, {"k3s_longhorn_b2_region": "us-west-004"}
+            )
+        ),
+        B2_SECRET,
     )
     assert (
         doc["stringData"]["AWS_ENDPOINTS"] == "https://s3.us-west-004.backblazeb2.com"
@@ -90,7 +100,10 @@ def test_the_b2_endpoint_follows_the_region_variable():
 def test_the_kustomization_flux_applies_carries_no_suspend(tmp_path):
     out = tmp_path / "out"
     assert homelab_render.main(["cluster", "--out", str(out), "--role", ROLE]) == 0
-    kustomization = yaml_fast.safe_load((out / "flux" / f"{ROLE}.yaml").read_text())
+    kustomization: dict = as_object(
+        yaml_fast.safe_load((out / "flux" / f"{ROLE}.yaml").read_text()),
+        f"{ROLE}.yaml",
+    )
     assert kustomization["kind"] == "Kustomization"
     assert "suspend" not in kustomization["spec"]
 
@@ -101,8 +114,11 @@ ETCD_SECRET = "k3s-etcd-snapshot-s3-secret.yaml.j2"
 def test_the_etcd_s3_secret_region_follows_the_r2_targets_region():
     """k3s uploads etcd snapshots to the same R2 account the `r2` BackupTarget uses (H2.8a)."""
     region = "eu-test-1"
-    doc = yaml_fast.safe_load(
-        render_role_template(ROLE, ETCD_SECRET, {"k3s_longhorn_r2_region": region})
+    doc: dict = as_object(
+        yaml_fast.safe_load(
+            render_role_template(ROLE, ETCD_SECRET, {"k3s_longhorn_r2_region": region})
+        ),
+        ETCD_SECRET,
     )
     target_region = (
         _url(R2_TARGET, k3s_longhorn_r2_region=region).split("@")[1].split("/")[0]
@@ -127,16 +143,23 @@ def test_the_etcd_s3_secret_lands_in_kube_system_with_flux_substitution_only_the
         == 0
     )
     directory = out / "cluster" / ROLE
-    assert "namespace" not in yaml_fast.safe_load(
-        (directory / "kustomization.yaml").read_text()
+    assert "namespace" not in as_object(
+        yaml_fast.safe_load((directory / "kustomization.yaml").read_text()),
+        "kustomization.yaml",
     )
-    doc = yaml_fast.safe_load(
-        (directory / "k3s-etcd-snapshot-s3-secret.yaml").read_text()
+    doc: dict = as_object(
+        yaml_fast.safe_load(
+            (directory / "k3s-etcd-snapshot-s3-secret.yaml").read_text()
+        ),
+        "k3s-etcd-snapshot-s3-secret.yaml",
     )
     assert doc["metadata"]["namespace"] == "kube-system"
     assert doc["type"] == "etcd.k3s.cattle.io/s3-config-secret"
     assert doc["stringData"]["etcd-s3-bucket"] == "${r2_bucket}"
-    cluster_base = yaml_fast.safe_load((out / "flux" / "cluster-base.yaml").read_text())
+    cluster_base: dict = as_object(
+        yaml_fast.safe_load((out / "flux" / "cluster-base.yaml").read_text()),
+        "cluster-base.yaml",
+    )
     assert "postBuild" not in cluster_base["spec"]
     # The census names the Secret, so a render that drops it fails the bundle check.
     assert bundle_census.member_census(out, [ROLE]) == []

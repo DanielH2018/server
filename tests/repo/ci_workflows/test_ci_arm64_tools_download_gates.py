@@ -17,6 +17,7 @@ import pytest
 from _actions_expressions import condition
 from _helpers import REPO
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.proc_testing import run
 
 CI = REPO / ".github" / "workflows" / "ci.yml"
@@ -47,7 +48,7 @@ def gate_problems(wf: dict) -> list[str]:
 
 @pytest.fixture(scope="module")
 def workflow() -> dict:
-    return yaml_fast.safe_load(CI.read_text(encoding="utf-8"))
+    return as_object(yaml_fast.safe_load(CI.read_text(encoding="utf-8")), "ci.yml")
 
 
 def test_a_failed_download_fails_the_arm64_job_is_clean(workflow):

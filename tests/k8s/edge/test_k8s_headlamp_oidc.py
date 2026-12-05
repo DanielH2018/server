@@ -8,6 +8,7 @@ role. `hosts/tests/k3s/test_k3s_oidc_trusts_authelia.py` owns the API server's h
 """
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from _k8s_render import rendered_docs
 from _manifest_guards import (
     K8S,
@@ -29,8 +30,11 @@ def _headlamp_pod_spec(**overrides) -> dict:
         container_item=next(c for c in _k8s_entries() if c["name"] == "headlamp"),
         **overrides,
     )
-    doc = yaml_fast.safe_load(
-        _render(K8S / "headlamp" / "templates" / "deployment.yaml.j2", **context)
+    doc: dict = as_object(
+        yaml_fast.safe_load(
+            _render(K8S / "headlamp" / "templates" / "deployment.yaml.j2", **context)
+        ),
+        "headlamp deployment.yaml.j2",
     )
     return doc["spec"]["template"]["spec"]
 
@@ -201,9 +205,8 @@ def _authelia_oidc_provider() -> dict:
             continue
         raw = (doc.get("stringData") or {}).get("configuration.yml")
         if raw:
-            return (yaml_fast.safe_load(raw).get("identity_providers") or {}).get(
-                "oidc"
-            ) or {}
+            config: dict = as_object(yaml_fast.safe_load(raw), "configuration.yml")
+            return (config.get("identity_providers") or {}).get("oidc") or {}
     return {}
 
 

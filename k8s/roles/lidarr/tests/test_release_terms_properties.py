@@ -14,11 +14,14 @@ from hypothesis import strategies as st
 
 from lib import yaml_fast
 import seed_lidarr_quality_profiles as seed
+from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
 
-TERMS = yaml_fast.safe_load((K8S_ROLES / "lidarr/defaults/main.yml").read_text())[
-    "lidarr_release_ignored_terms"
-]
+_DEFAULTS: dict = as_object(
+    yaml_fast.safe_load((K8S_ROLES / "lidarr/defaults/main.yml").read_text()),
+    "lidarr defaults/main.yml",
+)
+TERMS = _DEFAULTS["lidarr_release_ignored_terms"]
 PERL_REGEX = re.compile(r"/(?P<pattern>.*)/(?P<modifiers>[a-z]*)")
 FLAGS = {"i": re.IGNORECASE, "m": re.MULTILINE, "s": re.DOTALL, "x": re.VERBOSE}
 

@@ -11,6 +11,7 @@ import yaml
 from _helpers import REPO
 from _row_table import Census, Subject
 from lib import yaml_fast
+from lib.json_types import as_object
 
 # ── .gitleaks.toml ─────────────────────────────────────────────────────────────────────
 
@@ -102,7 +103,8 @@ def _creation_rules(generic="a,b", cluster="a,b,c", *, generic_first=False) -> S
 
 def _rule_for(subject: Subject, path: str) -> dict | None:
     """The rule SOPS picks for `path`: the first whose `path_regex` matches."""
-    rules = yaml_fast.safe_load(subject.text)["creation_rules"]
+    config: dict = as_object(yaml_fast.safe_load(subject.text), ".sops.yaml")
+    rules = config["creation_rules"]
     return next((rule for rule in rules if re.search(rule["path_regex"], path)), None)
 
 

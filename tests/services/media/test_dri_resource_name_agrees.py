@@ -25,6 +25,7 @@ from itertools import pairwise
 from _helpers import K8S_ROLES
 from _k8s_render import pod_spec, rendered_docs
 from lib import yaml_fast
+from lib.json_types import as_object
 
 # Restated so a consumer that stops requesting the render node fails loudly.
 _CONSUMERS = ("jellyfin", "tdarr")
@@ -57,7 +58,8 @@ def advertised_resources(args: list[str]) -> set[str]:
         if flag == "--domain":
             domain = value
         elif flag == "--device":
-            devices.append(yaml_fast.safe_load(value)["name"])
+            device: dict = as_object(yaml_fast.safe_load(value), "--device")
+            devices.append(device["name"])
     return {f"{domain}/{device}" for device in devices}
 
 
@@ -110,7 +112,7 @@ def ksm_label(resource: str) -> str:
 
 def _rule_watched(rules_text: str) -> set[str]:
     """The `resource` values the extended-resource rule's expression matches."""
-    doc = yaml_fast.safe_load(rules_text)
+    doc: dict = as_object(yaml_fast.safe_load(rules_text), "k8s-workloads.yaml")
     exprs = [
         str(rule.get("expr", ""))
         for group in doc["groups"]

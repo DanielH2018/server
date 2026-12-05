@@ -21,13 +21,17 @@ import pytest
 from _helpers import load_yaml
 from _restore_drill import DRILL_TEMPLATE, harness, image_leg_available
 from _shell_render import rendered_shell_text
+from lib.json_types import as_object
 from lib.proc_testing import run as launch
 from lib.repo_paths import K8S_ROLES
 
 PVC = "airflow-postgres-data"
-POSTGRES_IMAGE = load_yaml(K8S_ROLES / "airflow" / "defaults" / "main.yml")[
-    "airflow_k8s_postgres_image"
-]
+POSTGRES_IMAGE = str(
+    as_object(
+        load_yaml(K8S_ROLES / "airflow" / "defaults" / "main.yml"),
+        "airflow defaults/main.yml",
+    )["airflow_k8s_postgres_image"]
+)
 
 
 def _probe_log(*lines: str, checked: int, bad: int) -> str:

@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 from _helpers import REPO
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.proc_testing import fake_bin, run
 
 CONTEXT = REPO / "hosts" / "lib" / "tests" / "container"
@@ -249,9 +250,11 @@ def test_image_pins_pins_each_ci_build_site_by_digest() -> None:
 
 def _build_lines(workflow: Path) -> list[tuple[dict, str]]:
     """Each (job, build-image.sh line) in a workflow."""
+    doc: dict = as_object(yaml_fast.safe_load(workflow.read_text()), workflow.name)
+    jobs: list[dict] = list(doc["jobs"].values())
     return [
         (job, line)
-        for job in yaml_fast.safe_load(workflow.read_text())["jobs"].values()
+        for job in jobs
         for step in job.get("steps", [])
         for line in step.get("run", "").splitlines()
         if "build-image.sh" in line
@@ -284,13 +287,15 @@ def test_the_publisher_covers_every_build_site_on_its_own_runner() -> None:
 def test_only_the_publisher_publishes_and_only_from_master() -> None:
     assert all("--publish" in line for _, line in _build_lines(PUBLISHER))
     assert not any("--publish" in line for _, line in _build_lines(CI_WORKFLOW))
-    jobs = yaml_fast.safe_load(PUBLISHER.read_text())["jobs"].values()
+    doc: dict = as_object(yaml_fast.safe_load(PUBLISHER.read_text()), PUBLISHER.name)
+    jobs: list[dict] = list(doc["jobs"].values())
     assert all(job["if"] == "github.ref == 'refs/heads/master'" for job in jobs)
 
 
 @pytest.mark.parametrize("job", ["host_packages", "host_tools_arm64"])
 def test_each_ci_leg_can_read_the_published_image(job: str) -> None:
-    ci_job = yaml_fast.safe_load(CI_WORKFLOW.read_text())["jobs"][job]
+    workflow: dict = as_object(yaml_fast.safe_load(CI_WORKFLOW.read_text()), "ci.yml")
+    ci_job = workflow["jobs"][job]
     assert ci_job["permissions"].get("packages") == "read"
     (step,) = [
         step for step in ci_job["steps"] if "build-image.sh" in step.get("run", "")
@@ -299,8 +304,11 @@ def test_each_ci_leg_can_read_the_published_image(job: str) -> None:
 
 
 def test_the_publisher_runs_on_a_dockerfile_change_and_on_a_schedule() -> None:
-    workflow = yaml_fast.safe_load(PUBLISHER.read_text())
+    workflow: dict = as_object(
+        yaml_fast.safe_load(PUBLISHER.read_text()), PUBLISHER.name
+    )
     triggers = workflow.get("on", workflow.get(True))
+    assert triggers is not None, "the publisher declares no triggers"
     assert triggers["schedule"], "no schedule, so a deleted tag is never republished"
     assert triggers["push"]["branches"] == ["master"]
     assert {

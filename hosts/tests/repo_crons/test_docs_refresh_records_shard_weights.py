@@ -32,6 +32,7 @@ from dev.affected_lib import table as affected_table
 from _helpers import REPO
 from lib import yaml_fast
 from _shell_render import rendered_shell_text, shell_template_path
+from lib.json_types import as_object
 from lib.proc_testing import fake_bin, run
 
 TEMPLATE = shell_template_path("components", "docs-refresh", "docs-refresh.sh.j2")
@@ -165,6 +166,9 @@ def test_the_cron_records_test_dependencies_inside_a_budget_its_timeout_outlasts
 
 
 def test_the_component_installs_the_tracer_the_recorder_runs():
-    component = yaml_fast.safe_load((TEMPLATE.parents[1] / "component.yml").read_text())
+    component: dict = as_object(
+        yaml_fast.safe_load((TEMPLATE.parents[1] / "component.yml").read_text()),
+        "docs-refresh component.yml",
+    )
 
     assert "strace" in component["depends"]

@@ -18,6 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
@@ -81,7 +82,7 @@ def _flip(stubs, overrides=None) -> list[dict]:
     """The `sonarr-verify` documents the role renders."""
     rendered = cluster.render_tag(TAG, {**stubs, **(overrides or {})})
     return [
-        doc
+        as_object(doc, name)
         for name, text in sorted(rendered.kinds[VERIFY].items())
         if name != "kustomization.yaml"
         for doc in yaml_fast.safe_load_all(text)
@@ -383,7 +384,10 @@ def test_the_flipped_job_reads_sonarrs_service_with_sonarrs_key(flipped, stubs):
     assert _job(flipped)["spec"]["template"]["metadata"]["labels"] == {
         "app": "sonarr-verify"
     }
-    flux = yaml_fast.safe_load((K8S_ROLES / "flux/defaults/main.yml").read_text())
+    flux: dict = as_object(
+        yaml_fast.safe_load((K8S_ROLES / "flux/defaults/main.yml").read_text()),
+        "flux/defaults/main.yml",
+    )
     assert container["image"] == flux["flux_job_image"]
 
 
@@ -400,11 +404,16 @@ def _secret_refs(job: dict) -> set[tuple[str, str]]:
 
 def _secret_keys(stubs) -> set[tuple[str, str]]:
     """Each `(Secret name, key)` pair sonarr's own render applies."""
+    docs: list[dict] = [
+        as_object(doc, name)
+        for name, text in cluster.render_tag(TAG, stubs).files.items()
+        for doc in yaml_fast.safe_load_all(text)
+        if doc
+    ]
     return {
         (doc["metadata"]["name"], key)
-        for text in cluster.render_tag(TAG, stubs).files.values()
-        for doc in yaml_fast.safe_load_all(text)
-        if doc and doc.get("kind") == "Secret"
+        for doc in docs
+        if doc.get("kind") == "Secret"
         for key in {**(doc.get("data") or {}), **(doc.get("stringData") or {})}
     }
 

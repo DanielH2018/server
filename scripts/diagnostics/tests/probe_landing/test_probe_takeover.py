@@ -380,7 +380,10 @@ def _kustomized_objects(out, tag):
         kustomization = directory / "kustomization.yaml"
         if not kustomization.is_file():
             continue
-        for resource in yaml_fast.safe_load(kustomization.read_text())["resources"]:
+        listing: dict = as_object(
+            yaml_fast.safe_load(kustomization.read_text()), "kustomization.yaml"
+        )
+        for resource in listing["resources"]:
             for doc in yaml_fast.safe_load_all((directory / resource).read_text()):
                 if doc:
                     found[_identity(doc)] += 1
@@ -400,13 +403,18 @@ def _upstream_crd_names():
     from lib import yaml_fast
     from lib.repo_paths import K8S_ROLES
 
-    return sorted(
-        doc["metadata"]["name"]
+    docs: list[dict] = [
+        as_object(doc, path.name)
         for path in sorted(
             (K8S_ROLES / "traefik-crds" / "files" / "upstream").glob("*")
         )
         for doc in yaml_fast.safe_load_all(path.read_text())
-        if doc and doc.get("kind") == "CustomResourceDefinition"
+        if doc
+    ]
+    return sorted(
+        doc["metadata"]["name"]
+        for doc in docs
+        if doc.get("kind") == "CustomResourceDefinition"
     )
 
 

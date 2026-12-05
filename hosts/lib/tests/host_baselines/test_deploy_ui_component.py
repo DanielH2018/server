@@ -15,14 +15,18 @@ from test_pi_sshd_apt_and_tuning import seeded_pi
 
 from lib import yaml_fast
 from lib.estate import REPO_INVENTORY
+from lib.json_types import as_object
 from lib.render_context import render_context
 from lib.repo_paths import REPO
 from renderer.renderer_lib import host as host_mode
 
 HOST = "daniel-box"
 UNIT = "/usr/lib/systemd/system/deploy-ui.service"
-DEFAULTS = yaml_fast.safe_load(
-    (REPO / "hosts/components/deploy-ui/defaults/main.yml").read_text()
+DEFAULTS: dict = as_object(
+    yaml_fast.safe_load(
+        (REPO / "hosts/components/deploy-ui/defaults/main.yml").read_text()
+    ),
+    "defaults/main.yml",
 )
 OLD_COMMENT = "deploy-ui from the k3s cluster"
 

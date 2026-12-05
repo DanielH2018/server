@@ -18,6 +18,7 @@ from pathlib import Path
 
 from _helpers import REPO
 from lib import yaml_fast
+from lib.json_types import as_object
 
 _MODULE = """
 def test_passes():
@@ -115,7 +116,9 @@ def test_the_repos_addopts_load_the_plugin():
 
 
 def test_ci_runs_the_suite_with_github_report_and_no_colour():
-    workflow = yaml_fast.safe_load((REPO / ".github/workflows/ci.yml").read_text())
+    workflow: dict = as_object(
+        yaml_fast.safe_load((REPO / ".github/workflows/ci.yml").read_text()), "ci.yml"
+    )
     [run] = [
         step["run"]
         for step in workflow["jobs"]["pytest"]["steps"]

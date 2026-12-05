@@ -14,14 +14,14 @@ Run: uv run pytest tests/longhorn/test_longhorn_restore_drill_oversize.py
 from pathlib import Path
 
 from lib import yaml_fast
+from lib.json_types import as_object
 
 from _restore_drill import DRILL_DEFAULTS, harness
 
-CAP = int(
-    yaml_fast.safe_load(DRILL_DEFAULTS.read_text())[
-        "k3s_longhorn_restore_drill_max_actual_bytes"
-    ]
+drill_defaults: dict = as_object(
+    yaml_fast.safe_load(DRILL_DEFAULTS.read_text()), "defaults/main.yml"
 )
+CAP = int(drill_defaults["k3s_longhorn_restore_drill_max_actual_bytes"])
 SMALL = "a-config"
 BIG = "b-config"
 

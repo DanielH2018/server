@@ -85,8 +85,11 @@ def render(template: str, **overrides: object) -> str:
 @pytest.fixture(scope="module")
 def defaults() -> dict[str, object]:
     from lib import yaml_fast
+    from lib.json_types import as_object
 
-    parsed = yaml_fast.safe_load(DEFAULTS.read_text())
+    parsed: dict = as_object(
+        yaml_fast.safe_load(DEFAULTS.read_text()), "defaults/main.yml"
+    )
     missing = REQUIRED_VARS - set(parsed)
     assert not missing, (
         f"defaults/main.yml no longer defines {sorted(missing)} — the fleet bound has no "
@@ -145,12 +148,14 @@ def test_parent_cpu_weight_follows_its_variable_and_ranks_below_system_slice(
 ) -> None:
     """system.slice, where k3s runs, carries k3s_system_slice_cpu_weight from k3s-server."""
     from lib import yaml_fast
+    from lib.json_types import as_object
     from lib.repo_paths import K3S_DEFAULTS
 
     weight = defaults["claude_code_fleet_cpu_weight"]
-    system_slice = yaml_fast.safe_load(K3S_DEFAULTS.read_text())[
-        "k3s_system_slice_cpu_weight"
-    ]
+    k3s_defaults: dict = as_object(
+        yaml_fast.safe_load(K3S_DEFAULTS.read_text()), "k3s defaults/main.yml"
+    )
+    system_slice = k3s_defaults["k3s_system_slice_cpu_weight"]
     assert f"CPUWeight={weight}" in render(FLEET_CONF)
     assert "CPUWeight=7" in render(FLEET_CONF, claude_code_fleet_cpu_weight=7)
     assert int(str(weight)) < int(system_slice), (

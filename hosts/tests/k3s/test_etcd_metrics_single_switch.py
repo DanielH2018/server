@@ -31,6 +31,7 @@ import re
 
 from _helpers import REPO
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.repo_paths import K3S_DEFAULTS, K3S_SERVER, K8S_VARS
 from _k8s_render import render_role_template
 
@@ -67,7 +68,10 @@ def test_the_switch_is_defined_once_in_k8s_vars():
 
 def test_the_k3s_flag_is_gated_on_the_switch():
     """`etcd-expose-metrics` takes its value from the switch and nothing else."""
-    defaults = yaml_fast.safe_load(_COMPONENT.read_text())["defaults"]
+    component: dict = as_object(
+        yaml_fast.safe_load(_COMPONENT.read_text()), "k3s-server component.yml"
+    )
+    defaults = component["defaults"]
     flag = defaults["k3s_server_config"].get("etcd-expose-metrics")
     assert flag == f"{{{{ {_SWITCH} }}}}", (
         f"k3s_server_config's etcd-expose-metrics must be `{{{{ {_SWITCH} }}}}`, got {flag!r}"

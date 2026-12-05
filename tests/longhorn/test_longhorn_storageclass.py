@@ -24,6 +24,7 @@ Run: uv run pytest tests/longhorn/test_longhorn_storageclass.py
 """
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.service_tiers import resolved_tier_lists
 
 from _k8s_render import rendered_docs
@@ -40,18 +41,22 @@ LONGHORN_DEFAULTS = LONGHORN_ROLE / "defaults" / "main.yml"
 
 def _class_in(configmap: dict) -> dict:
     """The StorageClass a `longhorn-storageclass` ConfigMap carries under its one key."""
-    return yaml_fast.safe_load(configmap["data"][CLASS_KEY])
+    return as_object(yaml_fast.safe_load(configmap["data"][CLASS_KEY]), CLASS_KEY)
 
 
 def _patched_configmap() -> dict:
-    return yaml_fast.safe_load(CLASS_PATCH.read_text())
+    return as_object(
+        yaml_fast.safe_load(CLASS_PATCH.read_text()), "longhorn-storageclass.yaml"
+    )
 
 
 def _upstream_configmap() -> dict:
-    for doc in yaml_fast.safe_load_all(UPSTREAM.read_text()):
+    docs: list[dict] = [
+        d for d in yaml_fast.safe_load_all(UPSTREAM.read_text()) if isinstance(d, dict)
+    ]
+    for doc in docs:
         if (
-            isinstance(doc, dict)
-            and doc["kind"] == "ConfigMap"
+            doc["kind"] == "ConfigMap"
             and doc["metadata"]["name"] == "longhorn-storageclass"
         ):
             return doc
@@ -122,7 +127,9 @@ def test_role_renders_the_backup_block_size_setting():
 
 def test_backup_block_size_is_a_value_longhorn_accepts():
     """Longhorn takes 2 or 16 MiB and nothing between; a typo here is silently wrong."""
-    defaults = yaml_fast.safe_load(LONGHORN_DEFAULTS.read_text())
+    defaults: dict = as_object(
+        yaml_fast.safe_load(LONGHORN_DEFAULTS.read_text()), "defaults/main.yml"
+    )
     assert defaults["k3s_longhorn_backup_block_size"] in (2, 16), (
         "k3s_longhorn_backup_block_size must be 2 or 16 (MiB). Longhorn rejects other "
         "values, and the Setting reports success regardless."

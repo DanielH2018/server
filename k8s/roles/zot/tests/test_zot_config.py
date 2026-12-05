@@ -7,11 +7,18 @@ import json
 
 from _k8s_render import render_role_template
 from lib import yaml_fast
+from lib.json_types import as_object
 
 
 def _config() -> dict:
-    docs = yaml_fast.safe_load_all(render_role_template("zot", "deployment.yaml.j2"))
-    (config_map,) = [d for d in docs if d and d["kind"] == "ConfigMap"]
+    docs: list[dict] = [
+        as_object(d, "deployment.yaml.j2")
+        for d in yaml_fast.safe_load_all(
+            render_role_template("zot", "deployment.yaml.j2")
+        )
+        if d
+    ]
+    (config_map,) = [d for d in docs if d["kind"] == "ConfigMap"]
     return json.loads(config_map["data"]["config.json"])
 
 

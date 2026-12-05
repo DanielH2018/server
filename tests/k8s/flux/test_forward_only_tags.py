@@ -15,6 +15,7 @@ import re
 from _role_census import role_dirs
 from deploy_tools.promote_lib.forward_only import FORWARD_ONLY_FLAG
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.repo_paths import K8S_ROLES
 
 PLAN_FORWARD_ONLY = frozenset(
@@ -35,7 +36,10 @@ def _drift(roles_dir):
         text = defaults.read_text()
         if (
             _FLAG_LINE.search(text)
-            and (yaml_fast.safe_load(text) or {}).get(FORWARD_ONLY_FLAG) is True
+            and as_object(yaml_fast.safe_load(text) or {}, "defaults/main.yml").get(
+                FORWARD_ONLY_FLAG
+            )
+            is True
         ):
             flagged.add(defaults.parent.parent.name)
     present = {p.name for p in role_dirs(roles_dir)}

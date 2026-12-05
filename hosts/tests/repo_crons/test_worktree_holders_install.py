@@ -18,6 +18,7 @@ import pytest
 from _helpers import REPO
 from docs.fragment_readers import hosts_listing_component
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.worktrees import WORKTREE_HOLDER_ROOTS, WORKTREE_HOLDERS_SOCKET
 from renderer.renderer_lib import host as host_mode
 
@@ -62,7 +63,10 @@ def _package_agent_roots() -> dict[str, dict[str, str]]:
     out = {}
     for host in hosts_listing_component("worktree-holders"):
         package = REPO / "hosts" / host / "package.yml"
-        users = (yaml_fast.safe_load(package.read_text()) or {}).get("users", [])
+        spec: dict = as_object(
+            yaml_fast.safe_load(package.read_text()) or {}, f"{host} package.yml"
+        )
+        users = spec.get("users", [])
         # A service user such as triage's controller has no login shell and runs no session.
         out[host] = {
             u["name"]: f"{u['home']}/server/.claude/worktrees"

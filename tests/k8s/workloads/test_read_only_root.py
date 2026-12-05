@@ -9,6 +9,7 @@ import jinja2
 import pytest
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.repo_paths import REPO, SHARED_TPL
 from renderer.renderer_lib.environment import renderer_env
 
@@ -26,7 +27,8 @@ def _security_context(arguments: str) -> dict:
         .from_string(_IMPORT + "{{ hardened_security_context(" + arguments + ") }}")
         .render()
     )
-    return yaml_fast.safe_load(rendered)["securityContext"]
+    document: dict = as_object(yaml_fast.safe_load(rendered), "security-context")
+    return document["securityContext"]
 
 
 def test_a_container_without_a_reason_is_read_only():

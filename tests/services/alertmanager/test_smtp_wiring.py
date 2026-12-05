@@ -19,6 +19,7 @@ import pytest
 from _helpers import K8S_ROLES
 from _k8s_render import rendered_docs
 from lib import yaml_fast
+from lib.json_types import as_object
 
 STUB_ADDRESS = "stub@example.com"
 
@@ -126,7 +127,8 @@ def authelia_notifier(docs):
     """
     raw = _secret_data(docs, "authelia", "authelia-config").get("configuration.yml")
     assert raw, "no configuration.yml in the rendered authelia-config Secret"
-    notifier = (yaml_fast.safe_load(raw) or {}).get("notifier") or {}
+    config = as_object(yaml_fast.safe_load(raw) or {}, "configuration.yml")
+    notifier: dict = as_object(config.get("notifier") or {}, "notifier")
     assert notifier, "the rendered Authelia config carries no notifier block"
     return notifier
 

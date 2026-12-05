@@ -10,6 +10,7 @@ from pathlib import Path
 
 
 from lib import yaml_fast
+from lib.json_types import as_object
 
 from validate.alert_conventions import RULE_TESTS_DIR
 from validate.validate_lib.rule_test_parts import split_rule_test
@@ -42,14 +43,14 @@ def _write(tmp_path: Path, text: str) -> Path:
 
 def test_a_split_of_the_largest_test_file_runs_every_group_once_is_clean(tmp_path):
     source = RULE_TESTS_DIR / "host-checks.test.yaml"
-    original = yaml_fast.safe_load(source.read_text())
+    original: dict = as_object(yaml_fast.safe_load(source.read_text()), source.name)
 
     parts = split_rule_test(source, 4, tmp_path)
 
     assert len(parts) == 4, parts
     seen = []
     for path, indices in parts:
-        doc = yaml_fast.safe_load(path.read_text())
+        doc: dict = as_object(yaml_fast.safe_load(path.read_text()), path.name)
         assert doc["evaluation_interval"] == original["evaluation_interval"]
         assert all(
             Path(f).is_absolute() and Path(f).is_file() for f in doc["rule_files"]

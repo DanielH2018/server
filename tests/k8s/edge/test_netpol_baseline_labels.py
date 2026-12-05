@@ -15,6 +15,7 @@ Run: uv run pytest tests/k8s/edge/test_netpol_baseline_labels.py
 from _k8s_render import pod_template, rendered_docs
 from _helpers import K8S_ROLES
 from lib import yaml_fast
+from lib.json_types import as_object
 
 SLICE_1_ROLES = {
     "bento-pdf",
@@ -291,8 +292,11 @@ def test_exactly_the_slice_3_workloads_carry_the_baseline_label() -> None:
 # The baseline fences every pod that does not carry `netpol-baseline-exempt`.
 EXEMPT_LABEL = ("netpol-baseline-exempt", "true")
 
-_DEFAULTS = yaml_fast.safe_load(
-    (K8S_ROLES / "netpol-baseline" / "defaults" / "main.yml").read_text()
+_DEFAULTS: dict = as_object(
+    yaml_fast.safe_load(
+        (K8S_ROLES / "netpol-baseline" / "defaults" / "main.yml").read_text()
+    ),
+    "netpol-baseline defaults/main.yml",
 )
 EXEMPT_NAMES = set(_DEFAULTS["netpol_baseline_exempt_workloads"])
 

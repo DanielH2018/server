@@ -17,6 +17,7 @@ import yaml
 
 from lib import yaml_fast
 from lib.git_testing import commit, git, init_repo
+from lib.json_types import as_object
 from lib.repo_paths import REPO
 from secrets_mgmt import host_secrets as hs
 from secrets_mgmt.git_dates import (
@@ -272,7 +273,8 @@ def stub_sops(calls: list, values=SECRET_VALUES, rc: int = 0):
             raise subprocess.CalledProcessError(rc, cmd, output="plain-a leaked")
         if "decrypt" in cmd:
             return subprocess.CompletedProcess(cmd, 0, json.dumps(values), "")
-        wrapped = {k: enc(k) for k in yaml_fast.safe_load(kwargs["input"])}
+        stdin = as_object(yaml_fast.safe_load(kwargs["input"]), "sops stdin")
+        wrapped = {k: enc(k) for k in stdin}
         return subprocess.CompletedProcess(cmd, 0, yaml.safe_dump(wrapped), "")
 
     return run
@@ -290,7 +292,9 @@ def test_sync_writes_only_the_keys_the_tree_names_and_keeps_values_off_argv(
 ):
     calls: list = []
     assert hs.sync(tree, HOST, stub_sops(calls)) == 0
-    written = yaml_fast.safe_load((tree / HOST_FILE).read_text())
+    written: dict = as_object(
+        yaml_fast.safe_load((tree / HOST_FILE).read_text()), HOST_FILE
+    )
     assert set(written) == {"tok_a", "tok_b"}
     assert all(v.startswith("ENC[") for v in written.values())
     argv = " ".join(" ".join(cmd) for cmd, _ in calls)

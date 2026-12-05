@@ -21,6 +21,7 @@ from lib import yaml_fast
 from jinja2 import Undefined
 
 from lib.guard_jinja_env import make_env, register_ansible_filters
+from lib.json_types import as_object
 from lib.repo_paths import SHARED_TPL
 
 # Imported through the loader so the call renders the macro as a role's template does.
@@ -47,7 +48,9 @@ def _routes(macro_call: str, resolver: str) -> list[dict]:
         .from_string(_IMPORT + macro_call)
         .render({**_CONTEXT, RESOLVER_VAR: resolver})
     )
-    docs = [d for d in yaml_fast.safe_load_all(rendered) if d]
+    docs: list[dict] = [
+        as_object(d, "monitoring_route") for d in yaml_fast.safe_load_all(rendered) if d
+    ]
     assert docs, (
         f"rendering {macro_call} with {RESOLVER_VAR}={resolver!r} produced no YAML documents. "
         f"The macro is broken, which is a different failure from the one this file guards."

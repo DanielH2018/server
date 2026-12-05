@@ -24,6 +24,7 @@ from _setup_render import CLAUDE_CODE, render_component_text
 from docs.fragment_readers import hosts_listing_component
 from lib import yaml_fast
 from lib.estate import host_vars, shared_vars
+from lib.json_types import as_object
 
 RULES = K8S_ROLES / "observability" / "files" / "rules" / "host-checks.yaml"
 # A bare `>` comparison: `>=` and `==` are not the stale-file arm.
@@ -84,7 +85,8 @@ def rendered_deadline(alert: str, period: str | None = None) -> int:
 
 def rule_exprs(alert: str) -> list[str]:
     """The expression of every rule with this alert name, one per host."""
-    [group] = yaml_fast.safe_load(RULES.read_text())["groups"]
+    rules: dict = as_object(yaml_fast.safe_load(RULES.read_text()), "host-checks.yaml")
+    [group] = rules["groups"]
     exprs = [r["expr"] for r in group["rules"] if r.get("alert") == alert]
     assert exprs, f"host-checks.yaml has no {alert} rule"
     return exprs

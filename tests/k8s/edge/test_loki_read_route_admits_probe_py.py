@@ -15,6 +15,7 @@ Run: uv run pytest tests/k8s/edge/test_loki_read_route_admits_probe_py.py
 """
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from _manifest_guards import ALL_VARS_VALUES, K8S, _k8s_entries, _render, _role_context
 
 ROLE = "loki-homelab"
@@ -27,7 +28,11 @@ def _read_route_match() -> str:
         K8S / ROLE / "templates" / "ingressroute.yaml.j2",
         **_role_context(ROLE, container_item=entry, domain="example.com"),
     )
-    docs = [d for d in yaml_fast.safe_load_all(rendered) if d]
+    docs: list[dict] = [
+        as_object(d, "ingressroute.yaml.j2")
+        for d in yaml_fast.safe_load_all(rendered)
+        if d
+    ]
     named = {d["metadata"]["name"]: d for d in docs}
     assert READ_ROUTE in named, (
         f"no {READ_ROUTE} in the role's rendered ingressroute.yaml — every assertion below "

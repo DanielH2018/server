@@ -9,11 +9,15 @@ plane's rows, are pinned by
 from collections.abc import Sequence
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from _helpers import K8S_ROLES
 from lib.render_guard import k8s_services
 
 ROLE = K8S_ROLES / "netpol-baseline"
-DEFAULTS = yaml_fast.safe_load((ROLE / "defaults" / "main.yml").read_text())
+DEFAULTS: dict = as_object(
+    yaml_fast.safe_load((ROLE / "defaults" / "main.yml").read_text()),
+    "netpol-baseline defaults/main.yml",
+)
 TARGETS = DEFAULTS["netpol_baseline_probe_targets"]
 
 

@@ -24,6 +24,7 @@ import subprocess
 
 from _helpers import load_yaml
 from _shell_render import rendered_shell_text
+from lib.json_types import as_object
 from lib.proc_testing import run
 from _restore_drill import DRILL_DEFAULTS, DRILL_TEMPLATE
 
@@ -54,7 +55,7 @@ def _run_floor_guard(
     guard = match.group(0)
     # A regex that matched a slice missing one of the three tunables would run a guard the host does
     # not have, and `"{{" not in guard` cannot see that on a rendered script.
-    defaults = load_yaml(DRILL_DEFAULTS)
+    defaults: dict = as_object(load_yaml(DRILL_DEFAULTS), "defaults/main.yml")
     for key in (
         "k3s_longhorn_restore_drill_min_bytes",
         "k3s_longhorn_restore_drill_empty_ok_max_actual_bytes",
@@ -87,7 +88,8 @@ def test_files_holding_no_bytes_fail_the_floor() -> None:
 
 def test_a_declared_empty_volume_passes_with_no_files() -> None:
     """CLEAN half of the waiver: n8n-files restores to files=0 and that is its proven state."""
-    declared = load_yaml(DRILL_DEFAULTS)["k3s_longhorn_restore_drill_empty_ok_pvcs"]
+    defaults: dict = as_object(load_yaml(DRILL_DEFAULTS), "defaults/main.yml")
+    declared = defaults["k3s_longhorn_restore_drill_empty_ok_pvcs"]
     assert "n8n-files" in declared
     result = _run_floor_guard(files=0, byte_count=0, pvc="n8n-files")
     assert result.returncode == 0, result.stderr
@@ -95,7 +97,7 @@ def test_a_declared_empty_volume_passes_with_no_files() -> None:
 
 def test_a_declared_volume_over_the_size_gate_fails_with_no_files() -> None:
     """FLAGGED half of the size gate: the waiver is withdrawn once the source holds real data."""
-    defaults = load_yaml(DRILL_DEFAULTS)
+    defaults: dict = as_object(load_yaml(DRILL_DEFAULTS), "defaults/main.yml")
     ceiling = defaults["k3s_longhorn_restore_drill_empty_ok_max_actual_bytes"]
     result = _run_floor_guard(
         files=0, byte_count=0, pvc="n8n-files", actual_size=ceiling + 1

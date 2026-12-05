@@ -17,6 +17,7 @@ from _checkout_package import render_daniel_box
 
 from lib import yaml_fast
 from lib.estate import REPO_INVENTORY
+from lib.json_types import as_object
 from lib.render_context import render_context
 from lib.repo_paths import REPO
 from renderer.renderer_lib import host as host_mode
@@ -94,7 +95,9 @@ def credential_problems(packages: dict[str, dict]) -> list[str]:
 
 def _packages() -> dict[str, dict]:
     return {
-        path.parent.name: yaml_fast.safe_load(path.read_text())
+        path.parent.name: as_object(
+            yaml_fast.safe_load(path.read_text()), f"{path.parent.name} package.yml"
+        )
         for path in (REPO / "hosts").glob("*/package.yml")
     }
 
@@ -118,13 +121,17 @@ def test_a_package_shipping_the_sweep_without_its_ping_key_is_flagged():
 
 
 def test_the_timer_slot_equals_the_defaults_the_deadman_fragment_reads(package):
-    defaults = yaml_fast.safe_load(SWEEP_DEFAULTS.read_text())
+    defaults: dict = as_object(
+        yaml_fast.safe_load(SWEEP_DEFAULTS.read_text()), "defaults/main.yml"
+    )
     timer = _text(package, f"{UNITS}/homelab-worktree-sweep.timer")
     assert slot_problems(timer, defaults) == []
 
 
 def test_a_timer_moved_off_the_defaults_slot_is_flagged(package):
-    defaults = yaml_fast.safe_load(SWEEP_DEFAULTS.read_text())
+    defaults: dict = as_object(
+        yaml_fast.safe_load(SWEEP_DEFAULTS.read_text()), "defaults/main.yml"
+    )
     timer = _text(package, f"{UNITS}/homelab-worktree-sweep.timer").replace(
         "04:20:00", "05:20:00"
     )

@@ -17,6 +17,7 @@ Run: uv run pytest tests/services/alertmanager/test_alertmanager_autofix_inhibit
 
 from _helpers import K8S_ROLES
 from lib import yaml_fast
+from lib.json_types import as_object
 from test_alertmanager_blackbox_inhibit import target_alert
 from test_alertmanager_host_check_inhibit import inhibited
 from test_alertmanager_routing import BLACKHOLE, reached, route_tree
@@ -27,7 +28,8 @@ JOB = "autofix-bridge"
 
 def down_labels() -> dict[str, str]:
     """The labels `AutofixBridgeDown` fires with: its rule's labels plus the job literal."""
-    [group] = yaml_fast.safe_load(PODS_RULES.read_text())["groups"]
+    doc: dict = as_object(yaml_fast.safe_load(PODS_RULES.read_text()), PODS_RULES.name)
+    [group] = doc["groups"]
     [rule] = [r for r in group["rules"] if r["alert"] == "AutofixBridgeDown"]
     return {"alertname": "AutofixBridgeDown", "job": JOB, **rule["labels"]}
 

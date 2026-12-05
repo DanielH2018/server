@@ -17,6 +17,7 @@ What each flag gates, and the asymmetries between them, stay in the flag's own m
 import pytest
 
 from lib import yaml_fast
+from lib.json_types import as_object
 
 from lib.render_guard import load_yaml
 from lib.repo_paths import K8S_ROLES
@@ -53,7 +54,11 @@ _ROLE_FLAGS = [pytest.param(role, flag, id=flag) for role, flag, _ in FLAGS]
 
 def _docs(role: str, flag: str, template: str, manage: bool) -> list[dict]:
     text = render_role_template(role, template, {flag: manage})
-    return [d for d in yaml_fast.safe_load_all(text) if d is not None]
+    return [
+        as_object(d, f"{role} {template}")
+        for d in yaml_fast.safe_load_all(text)
+        if d is not None
+    ]
 
 
 def dangling_mounts(spec: dict) -> list[str]:
@@ -84,7 +89,8 @@ def test_every_mount_resolves_to_a_declared_volume(
 ) -> None:
     # `safe_load`, not `_docs`: a stray second document in the Deployment must fail here.
     text = render_role_template(role, "deployment.yaml.j2", {flag: manage})
-    spec = yaml_fast.safe_load(text)["spec"]["template"]["spec"]
+    deployment: dict = as_object(yaml_fast.safe_load(text), f"{role} deployment.yaml")
+    spec = deployment["spec"]["template"]["spec"]
     dangling = dangling_mounts(spec)
     assert not dangling, (
         f"{role} mounts {dangling}, which no volume declares ({flag}={manage})"

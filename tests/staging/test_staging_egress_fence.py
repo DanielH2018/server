@@ -36,6 +36,7 @@ import pytest
 
 from lib.estate import host_vars, shared_vars
 from lib import yaml_fast
+from lib.json_types import as_object
 
 from _fence_probe import (
     CONTROL,
@@ -72,8 +73,10 @@ def _all_vars():
     return shared_vars()
 
 
-def _hypervisor_defaults():
-    return yaml_fast.safe_load(HYPERVISOR_DEFAULTS.read_text())
+def _hypervisor_defaults() -> dict:
+    return as_object(
+        yaml_fast.safe_load(HYPERVISOR_DEFAULTS.read_text()), "defaults/main.yml"
+    )
 
 
 def _filter_name():
@@ -228,7 +231,9 @@ def test_the_cluster_dns_ip_falls_inside_the_fenced_service_cidr():
     in — which fences nothing and reads green in every check above.
     """
     service_cidr = ipaddress.ip_network(_all_vars()[SERVICE_CIDR_VAR])
-    coredns_defaults = yaml_fast.safe_load(COREDNS_DEFAULTS.read_text())
+    coredns_defaults: dict = as_object(
+        yaml_fast.safe_load(COREDNS_DEFAULTS.read_text()), "defaults/main.yml"
+    )
     dns_ip = ipaddress.ip_address(coredns_defaults["coredns_cluster_ip"])
     assert dns_ip in service_cidr, (
         f"{SERVICE_CIDR_VAR} is {service_cidr}, which does not contain coredns_cluster_ip "

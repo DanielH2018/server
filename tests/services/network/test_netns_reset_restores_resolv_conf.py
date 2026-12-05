@@ -20,6 +20,7 @@ from pathlib import Path
 
 from _helpers import K8S_ROLES, load_yaml
 from _k8s_render import rendered_docs
+from lib.json_types import as_object
 from lib.proc_testing import fake_bin, run
 
 SCRIPT = K8S_ROLES / "qbittorrent/files/netns-reset.sh"
@@ -56,9 +57,10 @@ class Pod:
         self.stub_dir = tmp_path / "stub"
         self.stub_dir.mkdir()
         (self.stub_dir / "main_default").write_text("default via 10.42.1.1 dev eth0\n")
-        self.nameserver = load_yaml(K8S_ROLES / "coredns/defaults/main.yml")[
-            "coredns_cluster_ip"
-        ]
+        coredns: dict = as_object(
+            load_yaml(K8S_ROLES / "coredns/defaults/main.yml"), "defaults/main.yml"
+        )
+        self.nameserver = coredns["coredns_cluster_ip"]
         self.kubelet_resolv = (
             f"search {namespace}.svc.cluster.local svc.cluster.local cluster.local\n"
             f"nameserver {self.nameserver}\noptions ndots:5\n"

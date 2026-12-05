@@ -22,6 +22,7 @@ import pytest
 from renderer.renderer_lib.targets import render_targets
 from lib import yaml_fast
 from lib.exit_codes import RENDER_OK
+from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES, RoleDefaults, role_defaults
 from renderer import homelab_render
 from renderer.renderer_lib.bundle import CLUSTER_VARS_FILE, KUSTOMIZATION
@@ -56,7 +57,8 @@ def crds_by_tag(directories: Mapping[str, Mapping[str, str]]) -> dict[str, set[s
                     isinstance(doc, dict)
                     and doc.get("kind") == "CustomResourceDefinition"
                 ):
-                    found.setdefault(directory, set()).add(str(doc["metadata"]["name"]))
+                    metadata = as_object(doc["metadata"], "metadata")
+                    found.setdefault(directory, set()).add(str(metadata["name"]))
     return found
 
 

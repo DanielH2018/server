@@ -22,11 +22,15 @@ import run_requests
 from _helpers import REPO
 from _setup_render import COMPONENTS, render_component_text
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.proc_testing import run
 
 NAME = "renovate-agent"
 COMPONENT = COMPONENTS / NAME
-SPEC = yaml_fast.safe_load((COMPONENT / "component.yml").read_text())
+SPEC: dict = as_object(
+    yaml_fast.safe_load((COMPONENT / "component.yml").read_text()),
+    "renovate-agent component.yml",
+)
 UNIT = "homelab-renovate-agent.service.j2"
 LANDER = "renovate-agent-land@.service.j2"
 PROMPT = "prompt.txt.j2"

@@ -12,6 +12,7 @@ from deploy_tools.bundle_census import census
 from deploy_tools.bundle_gates import source
 from lib import yaml_fast
 from lib.exit_codes import RENDER_FAILED, RENDER_OK
+from lib.json_types import as_object, as_object_list
 from lib.k8s_roles import role_defaults
 from lib.tag_kinds import DEFERRED
 from renderer import homelab_render, shadow_diff
@@ -69,7 +70,10 @@ def _spec(roles, defaults: str = "", vendors: bool = True) -> dict:
     files = bundle_files(
         directories, result.key_sets, [TAG], TIMEOUT, DOTENV, roles=roles
     )
-    return yaml_fast.safe_load(files[f"flux/{TAG}.yaml"])["spec"]
+    kustomization: dict = as_object(
+        yaml_fast.safe_load(files[f"flux/{TAG}.yaml"]), f"{TAG}.yaml"
+    )
+    return kustomization["spec"]
 
 
 def test_a_vendored_file_and_a_patch_render_into_the_kustomization(tmp_path):
@@ -114,7 +118,7 @@ def test_a_bundle_with_vendored_files_passes_the_publish_census_and_source_gate(
 def test_a_directory_without_patches_renders_no_patches_key():
     """The kept half: every render before H1.1a stays byte-identical."""
     text = kustomization_text(["service.yaml", "deployment.yaml"])
-    assert "patches" not in yaml_fast.safe_load(text)
+    assert "patches" not in as_object(yaml_fast.safe_load(text), KUSTOMIZATION)
 
 
 def test_a_placeholder_in_a_directory_with_vendored_files_is_refused(tmp_path):
@@ -142,7 +146,9 @@ def _deferred_pair(roles) -> list[tuple[str, bool, str]]:
     files = bundle_files(
         directories, result.key_sets, [TAG], TIMEOUT, DOTENV, roles=roles
     )
-    docs = yaml_fast.safe_load_all(files[f"flux/{TAG}.yaml"])
+    docs: list[dict] = as_object_list(
+        list(yaml_fast.safe_load_all(files[f"flux/{TAG}.yaml"])), f"{TAG}.yaml"
+    )
     return [
         (d["metadata"]["name"], d["spec"]["prune"], d["spec"]["timeout"]) for d in docs
     ]
@@ -213,7 +219,9 @@ def vendoring(tmp_path):
 
 
 def _vendored_into(directory) -> bool:
-    kustomization = yaml_fast.safe_load((directory / KUSTOMIZATION).read_text())
+    kustomization: dict = as_object(
+        yaml_fast.safe_load((directory / KUSTOMIZATION).read_text()), KUSTOMIZATION
+    )
     upstream = directory / "upstream" / "fixture.yaml"
     return upstream.read_bytes() == UPSTREAM.encode() and {
         "path": "patches/speaker.yaml"

@@ -39,6 +39,7 @@ import re
 
 import pytest
 from lib import yaml_fast
+from lib.json_types import as_object
 from _helpers import K8S_ROLES
 from _k8s_render import render_role_template
 
@@ -157,8 +158,7 @@ def ingress_set(alert: str) -> dict[str, str]:
     Reading the rule rather than copying it means a rule that gains or drops `shadow`, or
     changes `severity`, moves its set to another route, and its expected outcome fails.
     """
-    [group] = yaml_fast.safe_load(INGRESS_RULES.read_text())["groups"]
-    [rule] = [r for r in group["rules"] if r["alert"] == alert]
+    [rule] = [r for r in rules_of(INGRESS_RULES.name) if r["alert"] == alert]
     return {
         "alertname": alert,
         "service": STAND_IN_SERVICE,
@@ -172,13 +172,13 @@ def deploy_pipeline_set(alert: str) -> dict[str, str]:
     Every rule there carries the literal `service="deploy-pipeline"`, so the rule's own labels
     are the whole set, and a changed `severity` or `service` moves it to another route.
     """
-    [group] = yaml_fast.safe_load(DEPLOY_PIPELINE_RULES.read_text())["groups"]
-    [rule] = [r for r in group["rules"] if r["alert"] == alert]
+    [rule] = [r for r in rules_of(DEPLOY_PIPELINE_RULES.name) if r["alert"] == alert]
     return {"alertname": alert, **rule["labels"]}
 
 
 def rules_of(name: str) -> list[dict]:
-    [group] = yaml_fast.safe_load((RULES_DIR / name).read_text())["groups"]
+    doc: dict = as_object(yaml_fast.safe_load((RULES_DIR / name).read_text()), name)
+    [group] = doc["groups"]
     return group["rules"]
 
 
@@ -212,7 +212,8 @@ def loki_sets(shadow: bool) -> dict[str, dict[str, str]]:
     """
     sets = {}
     for path in (LOKI_LOG_RULES, LOKI_HEALTH_RULES):
-        for group in yaml_fast.safe_load(path.read_text())["groups"]:
+        doc: dict = as_object(yaml_fast.safe_load(path.read_text()), path.name)
+        for group in doc["groups"]:
             for rule in group["rules"]:
                 if ("shadow" in rule["labels"]) == shadow:
                     sets[rule["alert"]] = {"alertname": rule["alert"], **rule["labels"]}
@@ -281,10 +282,17 @@ WATCHDOG = {"alertname": "Watchdog", "severity": "info", "service": "observabili
 
 
 def route_tree() -> dict:
-    secret = yaml_fast.safe_load(
-        render_role_template("observability", "alertmanager-secret.yaml.j2")
+    secret: dict = as_object(
+        yaml_fast.safe_load(
+            render_role_template("observability", "alertmanager-secret.yaml.j2")
+        ),
+        "alertmanager-secret.yaml.j2",
     )
-    return yaml_fast.safe_load(secret["stringData"]["alertmanager.yml"])["route"]
+    config: dict = as_object(
+        yaml_fast.safe_load(secret["stringData"]["alertmanager.yml"]),
+        "alertmanager.yml",
+    )
+    return config["route"]
 
 
 def _matches(matcher: str, labels: dict[str, str]) -> bool:
@@ -405,17 +413,15 @@ def test_a_drill_route_behind_the_critical_routes_is_flagged():
 
 def test_every_ingress_rule_has_an_expected_outcome():
     """A rule added to ingress-probes.yaml without a set here would never be routed."""
-    [group] = yaml_fast.safe_load(INGRESS_RULES.read_text())["groups"]
     covered = {labels["alertname"] for labels in SHADOW.values()}
     covered |= {labels["alertname"] for labels, _ in PAGING.values()}
-    assert {rule["alert"] for rule in group["rules"]} <= covered
+    assert {rule["alert"] for rule in rules_of(INGRESS_RULES.name)} <= covered
 
 
 def test_every_deploy_pipeline_rule_has_an_expected_outcome():
     """A rule added to deploy-pipeline.yaml without a set here would never be routed."""
-    [group] = yaml_fast.safe_load(DEPLOY_PIPELINE_RULES.read_text())["groups"]
     covered = {labels["alertname"] for labels, _ in PAGING.values()}
-    assert {rule["alert"] for rule in group["rules"]} <= covered
+    assert {rule["alert"] for rule in rules_of(DEPLOY_PIPELINE_RULES.name)} <= covered
 
 
 def test_rule_sets_names_every_host_check_rule():

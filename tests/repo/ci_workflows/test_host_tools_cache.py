@@ -13,15 +13,15 @@ from pathlib import Path
 
 from _helpers import REPO
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.proc_testing import run
 
 CI_WORKFLOW = REPO / ".github" / "workflows" / "ci.yml"
 
 
 def _steps() -> list[dict]:
-    return yaml_fast.safe_load(CI_WORKFLOW.read_text())["jobs"]["host_packages_build"][
-        "steps"
-    ]
+    workflow: dict = as_object(yaml_fast.safe_load(CI_WORKFLOW.read_text()), "ci.yml")
+    return workflow["jobs"]["host_packages_build"]["steps"]
 
 
 def _step(name: str) -> dict:

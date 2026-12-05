@@ -9,6 +9,7 @@ from pathlib import PurePosixPath
 
 from _row_table import Census, Subject, text_lacks, tracked
 from lib import yaml_fast
+from lib.json_types import as_object
 from renderer.renderer_lib.restart import DEFAULT_TRIGGERS
 
 _ROLE_DEFAULTS = "k8s/roles/*/defaults/main.yml"
@@ -85,7 +86,9 @@ _IMAGE_PINS_CARRY_A_DIGEST = Census(
 
 def _narrowed_entries(subject: Subject) -> list[tuple[str, list[str]]]:
     """(workload name, restart_on) for each rollout entry in the defaults that narrows."""
-    defaults = yaml_fast.safe_load(subject.text) or {}
+    defaults: dict = as_object(
+        yaml_fast.safe_load(subject.text) or {}, "defaults/main.yml"
+    )
     return [
         (entry["name"], entry["restart_on"])
         for value in defaults.values()

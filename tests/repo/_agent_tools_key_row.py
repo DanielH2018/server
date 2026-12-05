@@ -4,13 +4,16 @@ import re
 
 from _row_table import Census, Subject, tracked
 from lib import yaml_fast
+from lib.json_types import as_object
 
 _FRONTMATTER = re.compile(r"\A---\n(.*?)\n---\n", re.S)
 
 
 def _skill_tools_key_offence(subject: Subject) -> list[str]:
     head = _FRONTMATTER.match(subject.text)
-    meta = (yaml_fast.safe_load(head.group(1)) if head else None) or {}
+    meta = as_object(
+        (yaml_fast.safe_load(head.group(1)) if head else None) or {}, "frontmatter"
+    )
     return ["frontmatter key `allowed-tools`"] if "allowed-tools" in meta else []
 
 

@@ -13,6 +13,7 @@ import subprocess
 import pytest
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.repo_paths import REPO
 from renderer.renderer_lib import host as host_mode
 from renderer.renderer_lib.environment import RenderError, renderer_env
@@ -25,7 +26,10 @@ SECRET = "ups_secondary_push_token"
 
 
 def defaults() -> dict:
-    return yaml_fast.safe_load((COMPONENT / "defaults" / "main.yml").read_text())
+    return as_object(
+        yaml_fast.safe_load((COMPONENT / "defaults" / "main.yml").read_text()),
+        "defaults/main.yml",
+    )
 
 
 def render(directory, name: str = WATCHDOG) -> str:

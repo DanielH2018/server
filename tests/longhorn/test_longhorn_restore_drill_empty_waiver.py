@@ -16,6 +16,7 @@ from pathlib import Path
 
 from _helpers import K8S_ROLES, load_yaml
 from _restore_drill import DRILL_DEFAULTS, harness
+from lib.json_types import as_object
 
 # n8n-files' own recorded actualSize, the reading the ceiling was derived from.
 RECORDED_BARE_EXT4_BYTES = 51712000
@@ -25,13 +26,13 @@ EMPTY_PROBE = (
 
 
 def _ceiling() -> int:
-    return load_yaml(DRILL_DEFAULTS)[
-        "k3s_longhorn_restore_drill_empty_ok_max_actual_bytes"
-    ]
+    defaults: dict = as_object(load_yaml(DRILL_DEFAULTS), "defaults/main.yml")
+    return defaults["k3s_longhorn_restore_drill_empty_ok_max_actual_bytes"]
 
 
 def _declared() -> str:
-    declared = load_yaml(DRILL_DEFAULTS)["k3s_longhorn_restore_drill_empty_ok_pvcs"]
+    defaults: dict = as_object(load_yaml(DRILL_DEFAULTS), "defaults/main.yml")
+    declared = defaults["k3s_longhorn_restore_drill_empty_ok_pvcs"]
     assert declared, (
         "no volume is declared may-be-empty — this suite has nothing to exercise"
     )
@@ -64,8 +65,11 @@ def test_a_filled_declared_volume_fails_and_stamps_nothing(tmp_path: Path) -> No
 
 def test_vaultwarden_is_waived_only_while_it_has_no_replicas() -> None:
     """A vault small enough to stay under the ceiling would pass an empty restore unnoticed."""
-    declared = load_yaml(DRILL_DEFAULTS)["k3s_longhorn_restore_drill_empty_ok_pvcs"]
-    replicas = load_yaml(K8S_ROLES / "vaultwarden" / "defaults" / "main.yml")[
-        "vaultwarden_k8s_replicas"
-    ]
+    defaults: dict = as_object(load_yaml(DRILL_DEFAULTS), "defaults/main.yml")
+    declared = defaults["k3s_longhorn_restore_drill_empty_ok_pvcs"]
+    vaultwarden: dict = as_object(
+        load_yaml(K8S_ROLES / "vaultwarden" / "defaults" / "main.yml"),
+        "vaultwarden defaults/main.yml",
+    )
+    replicas = vaultwarden["vaultwarden_k8s_replicas"]
     assert replicas == 0 or "vaultwarden-data" not in declared

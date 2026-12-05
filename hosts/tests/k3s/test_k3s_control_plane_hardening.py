@@ -28,6 +28,7 @@ from _k8s_render import render_role_template, rendered_k8s_text
 from _setup_render import role_context
 from lib import yaml_fast
 from lib.estate import shared_vars
+from lib.json_types import as_object
 from lib.repo_paths import K3S_SERVER
 from renderer.renderer_lib import host as host_mode
 from renderer.renderer_lib.bundle import homelab_namespace_files
@@ -48,7 +49,10 @@ def _package():
 
 def _server_config() -> dict:
     """The server's flags as daniel-box's package ships them in config.yaml.d (H6.4b)."""
-    return yaml_fast.safe_load(_package().files[SERVER_CONFIG][0].decode())
+    return as_object(
+        yaml_fast.safe_load(_package().files[SERVER_CONFIG][0].decode()),
+        "k3s server config",
+    )
 
 
 def _apiserver_arg_names() -> set[str]:
@@ -62,7 +66,10 @@ def _audit_policy() -> dict:
     The package ships the file before any k3s start can name it. `test_k3s_server_component.py` holds that every file a flag names is a file the
     package ships.
     """
-    return yaml_fast.safe_load(_package().files[AUDIT_POLICY][0].decode())
+    return as_object(
+        yaml_fast.safe_load(_package().files[AUDIT_POLICY][0].decode()),
+        "audit policy",
+    )
 
 
 # ── G1: secrets encryption ──────────────────────────────────────────────────────────────

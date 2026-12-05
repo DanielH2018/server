@@ -13,6 +13,7 @@ from _helpers import K8S_ROLES
 from renderer.renderer_lib.task_inputs import render_defaults
 from _k8s_render import render_role_template, rendered_texts
 from lib import yaml_fast
+from lib.json_types import as_object, as_object_list
 from lib.k8s_roles import (
     CLAIM_TEMPLATE,
     MANIFESTS_PRUNE_DEFAULT,
@@ -60,7 +61,8 @@ def test_a_rendered_object_is_clean() -> None:
     out = homelab_role_label(
         "apiVersion: v1\nkind: Service\nmetadata:\n  name: w\n", "widget"
     )
-    assert yaml_fast.safe_load(out)["metadata"]["labels"] == {ROLE_LABEL: "widget"}
+    doc: dict = as_object(yaml_fast.safe_load(out), "labelled object")
+    assert doc["metadata"]["labels"] == {ROLE_LABEL: "widget"}
 
 
 def test_another_roles_label_is_flagged() -> None:
@@ -130,9 +132,11 @@ def test_every_armed_render_carries_the_label() -> None:
         if role not in armed or name.removesuffix(".j2") in deferred:
             continue
         seen.add((role, name))
-        for doc in yaml_fast.safe_load_all(text):
-            if doc:
-                assert doc["metadata"]["labels"][ROLE_LABEL] == role, f"{role}/{name}"
+        docs: list[dict] = [
+            as_object(d, f"{role}/{name}") for d in yaml_fast.safe_load_all(text) if d
+        ]
+        for doc in docs:
+            assert doc["metadata"]["labels"][ROLE_LABEL] == role, f"{role}/{name}"
     assert {
         ("bazarr", "claim-default.yaml.j2"),
         ("littlelink", "service-default.yaml.j2"),
@@ -162,7 +166,9 @@ def test_the_filter_adds_the_label_and_nothing_else() -> None:
         text = render_role_template(role, name)
         before = [d for d in yaml_fast.safe_load_all(text) if d is not None]
         labelled = homelab_role_label(text, role)
-        after = list(yaml_fast.safe_load_all(labelled))
+        after: list[dict] = as_object_list(
+            list(yaml_fast.safe_load_all(labelled)), f"{role}/{name}"
+        )
         assert len(after) == len(before), f"{role}/{name} gained or lost a document"
         for old, new in zip(before, after, strict=True):
             assert new["metadata"]["labels"][ROLE_LABEL] == role, f"{role}/{name}"

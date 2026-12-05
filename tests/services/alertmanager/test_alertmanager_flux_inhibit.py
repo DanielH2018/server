@@ -14,6 +14,7 @@ Run: uv run pytest tests/services/alertmanager/test_alertmanager_flux_inhibit.py
 
 from _helpers import K8S_ROLES
 from lib import yaml_fast
+from lib.json_types import as_object
 from test_alertmanager_blackbox_inhibit import target_alert
 from test_alertmanager_host_check_inhibit import inhibited
 
@@ -25,7 +26,8 @@ OTHER_INSTANCE = "10.42.1.206:8080"
 
 def controller_down_rules() -> dict[str, dict]:
     """The two `FluxControllerDown` rules, keyed `up` for the scrape arm and `absent`."""
-    [group] = yaml_fast.safe_load(FLUX_RULES.read_text())["groups"]
+    doc: dict = as_object(yaml_fast.safe_load(FLUX_RULES.read_text()), FLUX_RULES.name)
+    [group] = doc["groups"]
     found = [r for r in group["rules"] if r.get("alert") == "FluxControllerDown"]
     keyed = {"up" if r["expr"] == 'up{job="flux"} == 0' else "absent": r for r in found}
     assert set(keyed) == {"up", "absent"}, [r["expr"] for r in found]

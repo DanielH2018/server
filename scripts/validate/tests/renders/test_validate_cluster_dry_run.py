@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path
 
 from lib import yaml_fast
+from lib.json_types import as_object
 
 from validate import cluster_dry_run
 
@@ -23,7 +24,13 @@ def _run_cluster_base(
     ) -> subprocess.CompletedProcess[str]:
         code = returncodes[len(calls)]
         calls.append(argv)
-        sent.append([doc for doc in yaml_fast.safe_load_all(input) if doc])
+        sent.append(
+            [
+                as_object(doc, "kubectl input")
+                for doc in yaml_fast.safe_load_all(input)
+                if doc
+            ]
+        )
         return subprocess.CompletedProcess(argv, code, "", "")
 
     code = cluster_dry_run.main(

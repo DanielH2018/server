@@ -11,6 +11,7 @@ import re
 from lib.estate import host_vars
 from _helpers import K8S_ROLES
 from lib import yaml_fast
+from lib.json_types import as_object
 from _setup_render import CLAUDE_CODE
 from docs.fragment_readers import hosts_listing_component
 
@@ -18,7 +19,8 @@ RULES = K8S_ROLES / "observability" / "files" / "rules" / "hosts.yaml"
 
 
 def rules_named(alert: str) -> list[dict]:
-    [group] = yaml_fast.safe_load(RULES.read_text())["groups"]
+    doc: dict = as_object(yaml_fast.safe_load(RULES.read_text()), RULES.name)
+    [group] = doc["groups"]
     found = [r for r in group["rules"] if r["alert"] == alert]
     assert found, alert
     return found
@@ -32,9 +34,11 @@ def test_the_cgroup_pairs_follow_the_inventory():
     whose RC unit is switched off would page for a cgroup it legitimately lacks.
     """
     # fact: k8s/roles/node-exporter/CLAUDE.md#The textfile collector directory
-    rc_default = yaml_fast.safe_load(
-        (CLAUDE_CODE / "defaults" / "main.yml").read_text()
-    )["claude_code_rc_enabled"]
+    defaults: dict = as_object(
+        yaml_fast.safe_load((CLAUDE_CODE / "defaults" / "main.yml").read_text()),
+        "defaults/main.yml",
+    )
+    rc_default = defaults["claude_code_rc_enabled"]
     derived = set()
     for name in hosts_listing_component("claude-code"):
         host = host_vars(name)

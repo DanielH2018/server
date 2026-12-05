@@ -4,6 +4,7 @@ Shared by test_netpol_baseline_verify.py and test_netpol_baseline_flux_gates.py.
 """
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
 from lib.tag_kinds import VERIFY
 from renderer import shadow_diff
@@ -28,7 +29,7 @@ def verify_render(stubs, overrides=None):
 
 def docs(rendered) -> list[dict]:
     return [
-        doc
+        as_object(doc, name)
         for name, text in sorted(rendered.kinds[VERIFY].items())
         if name != "kustomization.yaml"
         for doc in yaml_fast.safe_load_all(text)

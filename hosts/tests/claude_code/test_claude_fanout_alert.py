@@ -16,6 +16,7 @@ from _setup_render import render_component_text
 from dev.fanout_lib.coordinators import Project, alert_name
 from dev.fanout_lib.notify import ALERT_STATES, NO_COORDINATOR, alert_unit
 from lib import yaml_fast
+from lib.json_types import as_object, as_object_list
 
 COMPONENT = REPO / "hosts" / "components" / "claude-code" / "component.yml"
 RULE = "50-claude-fanout-alert.rules.j2"
@@ -79,9 +80,13 @@ def test_the_rule_admits_the_operator_and_each_agent_and_only_the_start_verb() -
 
 
 def test_the_alert_it_admits_is_the_one_the_component_ships() -> None:
+    component: dict = as_object(
+        yaml_fast.safe_load(COMPONENT.read_text()), "component.yml"
+    )
+    files: list[dict] = as_object_list(component["files"], "files")
     shipped = {
         entry["dst"]
-        for entry in yaml_fast.safe_load(COMPONENT.read_text())["files"]
+        for entry in files
         if entry.get("src") == "units/fanout-alert@.service"
     }
     template = alert_unit("fanout-1", "failed").split("@")[0] + "@.service"

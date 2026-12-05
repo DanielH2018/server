@@ -51,8 +51,11 @@ def sentinels() -> dict[str, str]:
 def leaked(rendered: str, values: dict[str, str]) -> list[tuple[str, str]]:
     """`(ConfigMap name, secret key)` for each sentinel a rendered ConfigMap's data holds."""
     found = []
-    for doc in yaml_fast.safe_load_all(rendered):
-        if not isinstance(doc, dict) or doc.get("kind") != "ConfigMap":
+    docs: list[dict] = [
+        d for d in yaml_fast.safe_load_all(rendered) if isinstance(d, dict)
+    ]
+    for doc in docs:
+        if doc.get("kind") != "ConfigMap":
             continue
         data = "\n".join(str(v) for v in (doc.get("data") or {}).values())
         found += [

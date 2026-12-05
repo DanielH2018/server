@@ -13,6 +13,7 @@ import re
 
 from _k8s_render import host_context, render_role_template
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.repo_paths import K8S_ROLES
 
 _DEFAULTS = K8S_ROLES / "coredns" / "defaults" / "main.yml"
@@ -43,8 +44,14 @@ def corefile_problems(corefile: str, pihole_first: str) -> list[str]:
 
 def _rendered_corefile() -> tuple[str, str]:
     """The rendered Corefile, and the pihole-dns Service address it must forward to first."""
-    cm = yaml_fast.safe_load(render_role_template("coredns", "configmap.yaml.j2"))
-    first = yaml_fast.safe_load(_DEFAULTS.read_text())["coredns_upstreams"][0]
+    cm: dict = as_object(
+        yaml_fast.safe_load(render_role_template("coredns", "configmap.yaml.j2")),
+        "coredns configmap.yaml",
+    )
+    defaults: dict = as_object(
+        yaml_fast.safe_load(_DEFAULTS.read_text()), "coredns defaults/main.yml"
+    )
+    first = defaults["coredns_upstreams"][0]
     assert first == "{{ dns_k8s_cluster_ip }}", (
         "the first upstream is the pihole-dns cluster IP"
     )
@@ -53,7 +60,10 @@ def _rendered_corefile() -> tuple[str, str]:
 
 def test_the_configmap_carries_only_the_corefile_key():
     # fact: k8s/roles/coredns/CLAUDE.md#coredns — cluster DNS, derived from k3s's bundled addon
-    cm = yaml_fast.safe_load(render_role_template("coredns", "configmap.yaml.j2"))
+    cm: dict = as_object(
+        yaml_fast.safe_load(render_role_template("coredns", "configmap.yaml.j2")),
+        "coredns configmap.yaml",
+    )
     assert cm["kind"] == "ConfigMap"
     assert list(cm["data"]) == ["Corefile"], (
         "NodeHosts is written by k3s's node controller, so Flux must never declare it"

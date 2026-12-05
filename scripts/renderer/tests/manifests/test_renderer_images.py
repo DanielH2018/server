@@ -21,6 +21,7 @@ from lib.exit_codes import RENDER_BAD_ARGS, RENDER_FAILED, RENDER_OK, RENDER_REF
 from lib.render_guard import BUILT_IMAGE_TAG_STUBS
 from deploy_tools import bundle_census, ci_images
 from lib import yaml_fast
+from lib.json_types import as_object
 from renderer import homelab_render
 from renderer.renderer_lib import cluster, images, placeholders
 from renderer.renderer_lib.environment import RenderError
@@ -72,7 +73,10 @@ def _contexts(out) -> set[str]:
 
 def _container(path, name: str) -> dict:
     """The container `name` of the Deployment in `path`."""
-    (doc,) = [d for d in yaml_fast.safe_load_all(path.read_text()) if d]
+    docs: list[dict] = [
+        as_object(d, path.name) for d in yaml_fast.safe_load_all(path.read_text()) if d
+    ]
+    (doc,) = docs
     (found,) = [
         c for c in doc["spec"]["template"]["spec"]["containers"] if c["name"] == name
     ]

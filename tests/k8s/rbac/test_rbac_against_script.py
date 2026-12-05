@@ -25,6 +25,7 @@ from _k8s_render import render_role_template
 from _script_rbac import ALL_NAMESPACES, grants, missing, recorded_needs, shell_needs
 from _shell_render import render_shell_script
 from lib import yaml_fast
+from lib.json_types import as_object_list
 
 DRILL_NAMESPACES = {"$PVC_NS": "homelab", "$STATE_NS": "homelab"}
 DRILL_TEMPLATE = ("k8s", "longhorn-restore-drill", "longhorn-restore-drill.sh.j2")
@@ -322,8 +323,13 @@ def test_the_crowdsec_jobs_role_grants_every_call_the_remote_allowlist_makes(
         return ""
 
     assert module.main(runner=record) == 0
-    docs = list(
-        yaml_fast.safe_load_all(render_role_template("crowdsec", "jobs-rbac.yaml.j2"))
+    docs: list[dict] = as_object_list(
+        list(
+            yaml_fast.safe_load_all(
+                render_role_template("crowdsec", "jobs-rbac.yaml.j2")
+            )
+        ),
+        "crowdsec jobs-rbac.yaml",
     )
     needs = recorded_needs(argvs)
     assert {need[:4] for need in needs} == {
@@ -359,8 +365,13 @@ def test_the_crowdsec_jobs_role_grants_every_call_the_home_allowlist_makes(
     needs = recorded_needs(_home_allowlist_argvs(monkeypatch))
     # `get` on the one ConfigMap the CronJob writes.
     assert needs == {("homelab", "", "configmaps", "get", "crowdsec-home-ips")}
-    docs = list(
-        yaml_fast.safe_load_all(render_role_template("crowdsec", "jobs-rbac.yaml.j2"))
+    docs: list[dict] = as_object_list(
+        list(
+            yaml_fast.safe_load_all(
+                render_role_template("crowdsec", "jobs-rbac.yaml.j2")
+            )
+        ),
+        "crowdsec jobs-rbac.yaml",
     )
     assert missing(needs, grants(docs, "homelab", "crowdsec-jobs")) == []
 
@@ -369,13 +380,19 @@ def test_the_crowdsec_jobs_role_without_its_configmap_rule_is_flagged(
     monkeypatch,
 ) -> None:
     needs = recorded_needs(_home_allowlist_argvs(monkeypatch))
-    docs = [
+    rendered: list[dict] = as_object_list(
+        list(
+            yaml_fast.safe_load_all(
+                render_role_template("crowdsec", "jobs-rbac.yaml.j2")
+            )
+        ),
+        "crowdsec jobs-rbac.yaml",
+    )
+    docs: list[dict] = [
         {**doc, "rules": [r for r in doc["rules"] if r["resources"] != ["configmaps"]]}
         if doc.get("rules")
         else doc
-        for doc in yaml_fast.safe_load_all(
-            render_role_template("crowdsec", "jobs-rbac.yaml.j2")
-        )
+        for doc in rendered
     ]
     assert missing(needs, grants(docs, "homelab", "crowdsec-jobs")) == [
         ("homelab", "", "configmaps", "get", "crowdsec-home-ips")

@@ -19,6 +19,7 @@ collected as a test itself.
 from functools import lru_cache
 
 from lib import yaml_fast
+from lib.json_types import as_list, as_object
 from _k8s_render import host_context, rendered_texts
 
 CONFIG_SECRET = "config-secret.yaml.j2"
@@ -42,7 +43,7 @@ def config_files() -> dict[str, str]:
         f"expected one rendered homepage/{CONFIG_SECRET}, got {len(found)} — "
         "every guard reading homepage's config asserts over an empty mapping without it"
     )
-    secret = yaml_fast.safe_load(found[0])
+    secret: dict = as_object(yaml_fast.safe_load(found[0]), CONFIG_SECRET)
     assert secret.get("kind") == "Secret", (
         f"homepage/{CONFIG_SECRET} no longer renders a Secret, got {secret.get('kind')!r}"
     )
@@ -52,19 +53,23 @@ def config_files() -> dict[str, str]:
 @lru_cache(maxsize=1)
 def services_yaml() -> list:
     """The parsed tile list: a list of `{group name: members}` mappings."""
-    return yaml_fast.safe_load(config_files()["services.yaml"])
+    return as_list(
+        yaml_fast.safe_load(config_files()["services.yaml"]), "services.yaml"
+    )
 
 
 @lru_cache(maxsize=1)
 def settings_yaml() -> dict:
     """The parsed `settings.yaml`, which holds `layout:` and the widget providers."""
-    return yaml_fast.safe_load(config_files()["settings.yaml"])
+    return as_object(
+        yaml_fast.safe_load(config_files()["settings.yaml"]), "settings.yaml"
+    )
 
 
 @lru_cache(maxsize=1)
 def widgets_yaml() -> list:
     """The parsed `widgets.yaml`: the information-widget list, one `{type: options}` each."""
-    return yaml_fast.safe_load(config_files()["widgets.yaml"])
+    return as_list(yaml_fast.safe_load(config_files()["widgets.yaml"]), "widgets.yaml")
 
 
 def custom_css() -> str:

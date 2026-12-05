@@ -14,6 +14,7 @@ import yaml
 from hypothesis import assume, example, given
 from hypothesis import strategies as st
 from lib import yaml_fast
+from lib.json_types import as_object
 
 from validate import cluster_pins
 
@@ -89,7 +90,7 @@ def test_a_line_assigns_the_key_pyyaml_parses_and_not_one_its_comment_quotes(
     # errs toward a refusal.
     assume(other not in line.value)
 
-    assert set(yaml_fast.safe_load(line.text)) == {line.key}
+    assert set(as_object(yaml_fast.safe_load(line.text), "line")) == {line.key}
     assert cluster_pins.assigns(line.key, line.text)
     assert not cluster_pins.assigns(other, line.text)
 

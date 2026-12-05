@@ -16,6 +16,7 @@ import pytest
 from _helpers import K8S_ROLES, load_yaml
 from _host_packages import package as host_package
 from _pi_health import REAL_CHECK_LIB, ROLE_CHECK_LIB
+from lib.json_types import as_list, as_object, as_object_list
 from lib.proc_testing import fake_bin, run, write_exec
 from renderer.renderer_lib import host as host_mode
 
@@ -67,18 +68,28 @@ def package() -> host_mode.Package:
 
 def _shipped_rules() -> list[tuple[str, dict]]:
     """Every (group, rule) that reaches Prometheus: a file the role's group list does not name never does."""
-    groups = load_yaml(OBSERVABILITY / "defaults" / "main.yml")[
-        "observability_rule_groups"
-    ]
-    return [
-        (name, rule)
-        for name in groups
-        for group in load_yaml(OBSERVABILITY / "files" / "rules" / f"{name}.yaml")[
-            "groups"
+    defaults: dict = as_object(
+        load_yaml(OBSERVABILITY / "defaults" / "main.yml"), "defaults/main.yml"
+    )
+    names: list = as_list(
+        defaults["observability_rule_groups"], "observability_rule_groups"
+    )
+    shipped = []
+    for name in names:
+        file_groups: list[dict] = as_object_list(
+            as_object(
+                load_yaml(OBSERVABILITY / "files" / "rules" / f"{name}.yaml"),
+                f"{name}.yaml",
+            )["groups"],
+            f"{name}.yaml groups",
+        )
+        shipped += [
+            (name, rule)
+            for group in file_groups
+            for rule in group["rules"]
+            if "alert" in rule
         ]
-        for rule in group["rules"]
-        if "alert" in rule
-    ]
+    return shipped
 
 
 def _names_unit(labels_and_annotations: dict | None) -> bool:
@@ -111,7 +122,10 @@ def _alert_cases(group: str, alert: str) -> list[dict]:
     path = OBSERVABILITY / "tests" / "rules" / f"{group}.test.yaml"
     assert path.is_file(), f"{alert} has no promtool cases: {path} is missing"
     cases = []
-    for case in load_yaml(path)["tests"]:
+    tests: list[dict] = as_object_list(
+        as_object(load_yaml(path), path.name)["tests"], f"{path.name} tests"
+    )
+    for case in tests:
         checks = [
             (_seconds(check["eval_time"]), check.get("exp_alerts") or [])
             for check in case.get("alert_rule_test", [])

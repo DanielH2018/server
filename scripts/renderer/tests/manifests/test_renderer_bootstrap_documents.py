@@ -23,6 +23,7 @@ from deploy_tools import bootstrap_drill as drill
 from deploy_tools.bundle_census import NAMED_MEMBERS
 from lib import yaml_fast
 from lib.exit_codes import RENDER_OK
+from lib.json_types import as_object
 from lib.k8s_roles import k8s_tags
 from renderer import homelab_render
 
@@ -74,11 +75,13 @@ def placeholder_problems(docs: list[dict]) -> list[str]:
     ]
 
 
-def _docs(path):
-    return [d for d in yaml_fast.safe_load_all(path.read_text()) if d]
+def _docs(path) -> list[dict]:
+    return [
+        as_object(d, path.name) for d in yaml_fast.safe_load_all(path.read_text()) if d
+    ]
 
 
-def _sync(out):
+def _sync(out) -> list[dict]:
     return _docs(out.joinpath(*SYNC))
 
 

@@ -21,11 +21,14 @@ import re
 from _helpers import REPO
 from _shell_render import rendered_names_for, rendered_shell_text
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.proc_testing import run
 from lib.repo_paths import K3S_HOST_CHECKS_DEFAULTS
 
 LIB = REPO / "hosts/components/check-lib/files/homelab-check-lib.sh"
-K3S_DEFAULT_VALUES = yaml_fast.safe_load(K3S_HOST_CHECKS_DEFAULTS.read_text())
+K3S_DEFAULT_VALUES: dict = as_object(
+    yaml_fast.safe_load(K3S_HOST_CHECKS_DEFAULTS.read_text()), "defaults/main.yml"
+)
 
 GRACE_S = K3S_DEFAULT_VALUES["k3s_health_cron_boot_grace_s"]
 

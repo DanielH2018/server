@@ -10,6 +10,7 @@ Run: uv run pytest k8s/roles/monitor-bridge/tests/check_bodies/test_domain_regis
 
 import re
 from _helpers import K8S_ROLES, REPO, load_yaml
+from lib.json_types import as_list, as_object, as_object_list
 from lib.proc_testing import run
 
 OBSERVABILITY = K8S_ROLES / "observability"
@@ -21,18 +22,28 @@ DAY_S = 86400
 
 
 def _shipped_rules() -> list[tuple[str, dict]]:
-    groups = load_yaml(OBSERVABILITY / "defaults" / "main.yml")[
-        "observability_rule_groups"
-    ]
-    return [
-        (name, rule)
-        for name in groups
-        for group in load_yaml(OBSERVABILITY / "files" / "rules" / f"{name}.yaml")[
-            "groups"
+    defaults: dict = as_object(
+        load_yaml(OBSERVABILITY / "defaults" / "main.yml"), "defaults/main.yml"
+    )
+    names: list = as_list(
+        defaults["observability_rule_groups"], "observability_rule_groups"
+    )
+    shipped = []
+    for name in names:
+        file_groups: list[dict] = as_object_list(
+            as_object(
+                load_yaml(OBSERVABILITY / "files" / "rules" / f"{name}.yaml"),
+                f"{name}.yaml",
+            )["groups"],
+            f"{name}.yaml groups",
+        )
+        shipped += [
+            (name, rule)
+            for group in file_groups
+            for rule in group["rules"]
+            if "alert" in rule
         ]
-        for rule in group["rules"]
-        if "alert" in rule
-    ]
+    return shipped
 
 
 def _registration_rules() -> list[tuple[str, dict]]:
@@ -87,9 +98,12 @@ def test_each_registration_rule_has_a_promtool_case_that_fires_it():
         group, rule = _rule_at(days)
         path = OBSERVABILITY / "tests" / "rules" / f"{group}.test.yaml"
         assert path.is_file(), f"{rule['alert']} has no promtool cases: {path}"
+        tests: list[dict] = as_object_list(
+            as_object(load_yaml(path), path.name)["tests"], f"{path.name} tests"
+        )
         firing = [
             check
-            for case in load_yaml(path)["tests"]
+            for case in tests
             for check in case.get("alert_rule_test", [])
             if check["alertname"] == rule["alert"] and check.get("exp_alerts")
         ]
@@ -97,7 +111,10 @@ def test_each_registration_rule_has_a_promtool_case_that_fires_it():
 
 
 def test_rdap_is_read_once_a_day():
-    env = load_yaml(MONITOR_BRIDGE / "templates" / "config" / "env.yaml.j2")
+    env: dict = as_object(
+        load_yaml(MONITOR_BRIDGE / "templates" / "config" / "env.yaml.j2"),
+        "env.yaml.j2",
+    )
     intervals = {
         key: value
         for key, value in env.items()

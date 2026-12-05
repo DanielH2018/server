@@ -17,6 +17,7 @@ import time
 import pytest
 from lib import yaml_fast
 from lib.git import git
+from lib.json_types import as_object
 from lib.repo_paths import REPO
 from validate import host_package_cases
 from validate.validate_lib import bootstrap_age_case as age_case
@@ -29,8 +30,11 @@ from validate.validate_lib import host_fixtures
 from validate.validate_lib.host_container import CaseFailed, Container, uid_problems
 
 SCRIPT = case.SCRIPT.read_text()
-TOOLS = yaml_fast.safe_load(
-    (REPO / "hosts/packages/homelab-tools/package.yml").read_text()
+TOOLS: dict = as_object(
+    yaml_fast.safe_load(
+        (REPO / "hosts/packages/homelab-tools/package.yml").read_text()
+    ),
+    "homelab-tools package.yml",
 )
 NFPM_ARCHIVE = f"nfpm_{TOOLS['tools']['nfpm']['amd64']['version'].removeprefix('v')}_Linux_x86_64.tar.gz"
 DEBS = (
@@ -114,7 +118,9 @@ RUNNER_CPUS = 4
 
 def test_ci_runs_the_fewest_bootstrap_shards_whose_items_all_start_at_once(tmp_path):
     planned = _gating(tmp_path)
-    workflow = yaml_fast.safe_load((REPO / ".github/workflows/ci.yml").read_text())
+    workflow: dict = as_object(
+        yaml_fast.safe_load((REPO / ".github/workflows/ci.yml").read_text()), "ci.yml"
+    )
     legs = workflow["jobs"]["host_packages_bootstrap"]["strategy"]["matrix"]["include"]
     shards: dict[str, list[str]] = {}
     for leg in legs:

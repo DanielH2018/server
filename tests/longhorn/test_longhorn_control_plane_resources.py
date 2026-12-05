@@ -31,12 +31,14 @@ import pytest
 from _helpers import besteffort_workloads
 from _k8s_render import rendered_docs
 from lib import yaml_fast
+from lib.json_types import as_object
 
 from lib.repo_paths import K8S_ROLES
 
 LONGHORN_ROLE = K8S_ROLES / "longhorn"
-LONGHORN_DEFAULT_VALUES = yaml_fast.safe_load(
-    (LONGHORN_ROLE / "defaults" / "main.yml").read_text()
+LONGHORN_DEFAULT_VALUES: dict = as_object(
+    yaml_fast.safe_load((LONGHORN_ROLE / "defaults" / "main.yml").read_text()),
+    "defaults/main.yml",
 )
 MANAGER_PATCH = LONGHORN_ROLE / "files" / "patches" / "longhorn-manager.yaml"
 GLOBAL_MANAGER_PATCH = (
@@ -66,14 +68,17 @@ def _assert_request_only(resources):
 
 
 def _manager_patch() -> dict:
-    return yaml_fast.safe_load(MANAGER_PATCH.read_text())
+    return as_object(
+        yaml_fast.safe_load(MANAGER_PATCH.read_text()), "longhorn-manager.yaml"
+    )
 
 
 def _upstream_targets() -> set:
+    docs: list[dict] = [
+        d for d in yaml_fast.safe_load_all(UPSTREAM.read_text()) if isinstance(d, dict)
+    ]
     return {
-        (d["kind"], d["metadata"]["name"], d["metadata"].get("namespace"))
-        for d in yaml_fast.safe_load_all(UPSTREAM.read_text())
-        if isinstance(d, dict)
+        (d["kind"], d["metadata"]["name"], d["metadata"].get("namespace")) for d in docs
     }
 
 
@@ -124,7 +129,10 @@ def test_a_patch_missing_a_request_is_rejected():
 
 
 def _global_manager_patch() -> dict:
-    return yaml_fast.safe_load(GLOBAL_MANAGER_PATCH.read_text())
+    return as_object(
+        yaml_fast.safe_load(GLOBAL_MANAGER_PATCH.read_text()),
+        "longhorn-global-manager.yaml",
+    )
 
 
 def test_global_manager_patch_targets_the_deployment_the_upstream_file_declares():

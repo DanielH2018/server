@@ -33,6 +33,7 @@ import re
 
 from _helpers import REPO
 from lib import yaml_fast
+from lib.json_types import as_object
 
 CI_WORKFLOW = REPO / ".github" / "workflows" / "ci.yml"
 
@@ -91,7 +92,8 @@ def gate_evaluated_jobs(workflow_text: str) -> set[str]:
 
     Serialising the steps and matching `needs.<id>.result` over the JSON catches the expression
     wherever it sits -- an `env:` value, an `if:`, or inline in `run:`."""
-    gate = yaml_fast.safe_load(workflow_text)["jobs"][GATE_JOB]
+    workflow: dict = as_object(yaml_fast.safe_load(workflow_text), "ci.yml")
+    gate = workflow["jobs"][GATE_JOB]
     return set(_RESULT_EXPR.findall(json.dumps(gate.get("steps") or [])))
 
 
@@ -101,7 +103,8 @@ def ungated_jobs(
     exempt: frozenset[str] = frozenset(),
 ) -> set[str]:
     """Job ids that neither the gate job checks nor a required context names nor `exempt` lists."""
-    jobs = yaml_fast.safe_load(workflow_text)["jobs"]
+    workflow: dict = as_object(yaml_fast.safe_load(workflow_text), "ci.yml")
+    jobs = workflow["jobs"]
     needs = jobs.get(GATE_JOB, {}).get("needs") or []
     if isinstance(needs, str):
         needs = [needs]
@@ -117,7 +120,8 @@ def ungated_jobs(
 
 def exemption_problems(workflow_text: str, exempt: frozenset[str]) -> list[str]:
     """Why each exempt job is not a non-gating job: missing, gated anyway, or able to fail the run."""
-    jobs = yaml_fast.safe_load(workflow_text)["jobs"]
+    workflow: dict = as_object(yaml_fast.safe_load(workflow_text), "ci.yml")
+    jobs = workflow["jobs"]
     needs = jobs.get(GATE_JOB, {}).get("needs") or []
     if isinstance(needs, str):
         needs = [needs]
@@ -163,7 +167,8 @@ def test_every_non_gating_job_is_outside_the_gate_and_continues_on_error():
 
 def test_the_workflow_parse_finds_the_jobs_it_must_find():
     """Non-vacuity. An empty jobs mapping passes the check above while covering nothing."""
-    jobs = set(yaml_fast.safe_load(CI_WORKFLOW.read_text())["jobs"])
+    workflow: dict = as_object(yaml_fast.safe_load(CI_WORKFLOW.read_text()), "ci.yml")
+    jobs = set(workflow["jobs"])
     assert KNOWN_JOBS <= jobs, f"ci.yml no longer declares {sorted(KNOWN_JOBS - jobs)}"
 
 
@@ -181,7 +186,8 @@ def test_the_gate_step_parse_finds_the_results_it_reads():
 def test_the_context_parse_finds_the_gate_jobs_name():
     contexts = _ruleset_contexts()
     assert contexts
-    gate_name = yaml_fast.safe_load(CI_WORKFLOW.read_text())["jobs"][GATE_JOB]["name"]
+    workflow: dict = as_object(yaml_fast.safe_load(CI_WORKFLOW.read_text()), "ci.yml")
+    gate_name = workflow["jobs"][GATE_JOB]["name"]
     assert gate_name in contexts, f"the gate job's name {gate_name!r} is not required"
 
 

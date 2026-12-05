@@ -13,6 +13,7 @@ Run: uv run pytest tests/repo/ci_workflows/test_kind_node_image_follows_k3s.py
 import re
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from _helpers import REPO
 
 CI_REL = ".github/workflows/ci.yml"
@@ -59,8 +60,10 @@ def test_a_missing_step_is_flagged():
 
 
 def test_the_proof_boots_the_k3s_minor():
-    workflow = yaml_fast.safe_load((REPO / CI_REL).read_text())
-    defaults = yaml_fast.safe_load((REPO / K3S_DEFAULTS_REL).read_text())
+    workflow: dict = as_object(yaml_fast.safe_load((REPO / CI_REL).read_text()), CI_REL)
+    defaults = as_object(
+        yaml_fast.safe_load((REPO / K3S_DEFAULTS_REL).read_text()), K3S_DEFAULTS_REL
+    )
     problems = minor_problems(node_image(workflow), str(defaults["k3s_version"]))
     assert problems == [], (
         f"{problems}. Move KIND_NODE_IMAGE in {CI_REL} to a kindest/node tag on k3s_version's "

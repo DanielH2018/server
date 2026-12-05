@@ -17,6 +17,7 @@ from _helpers import REPO
 from _setup_render import COMPONENTS, render_component_text, role_context
 from lib import yaml_fast
 from lib.guard_jinja_env import template_env
+from lib.json_types import as_object
 
 
 @dataclass(frozen=True)
@@ -76,7 +77,10 @@ def home(session: Session) -> str:
     if session.home == "session_home":
         return pin(session, "session_home")
     defaults = COMPONENTS / session.component / "defaults" / "main.yml"
-    return yaml_fast.safe_load(defaults.read_text())[session.home]
+    values: dict = as_object(
+        yaml_fast.safe_load(defaults.read_text()), "defaults/main.yml"
+    )
+    return values[session.home]
 
 
 def _size_bytes(value: str) -> int:
@@ -111,7 +115,10 @@ def test_the_session_writes_only_per_run_tmpfs_mounts_and_its_exchange(session) 
 @pytest.mark.parametrize("session", SESSIONS, ids=lambda s: s.component)
 def test_the_session_home_mount_belongs_to_the_declared_session_uid(session) -> None:
     """tmpfs takes a numeric uid, so the pin must equal the uid the users arm creates."""
-    spec = yaml_fast.safe_load((REPO / session.users_from).read_text())
+    spec: dict = as_object(
+        yaml_fast.safe_load((REPO / session.users_from).read_text()),
+        session.users_from,
+    )
     (declared,) = [u["uid"] for u in spec["users"] if u["name"] == session.user]
     unit = render_component_text(session.component, session.unit)
     (opts,) = [

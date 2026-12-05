@@ -12,6 +12,7 @@ Run: uv run pytest tests/k8s/edge/test_alertmanager_read_route.py
 """
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from _manifest_guards import (
     ALL_VARS_VALUES,
     K8S,
@@ -28,7 +29,12 @@ KARMA_ENTRY = {"name": "karma", "hostname": "karma", "port": 8080}
 
 def _route(role, template, name: str, middlewares: list[str], **overrides) -> dict:
     ctx = _role_context(role, domain="example.com", **overrides)
-    (doc,) = [d for d in yaml_fast.safe_load_all(_render(template, **ctx)) if d]
+    docs: list[dict] = [
+        as_object(d, "IngressRoute")
+        for d in yaml_fast.safe_load_all(_render(template, **ctx))
+        if d
+    ]
+    (doc,) = docs
     assert doc["metadata"]["name"] == name, doc["metadata"]
     (route,) = doc["spec"]["routes"]
     assert [m["name"] for m in route.get("middlewares", [])] == middlewares, route
@@ -74,7 +80,11 @@ def _routes_by_name(entry: dict) -> dict[str, dict]:
     ctx = _role_context(
         entry["name"], domain="example.com", k8s_public_route=True, container_item=entry
     )
-    docs = [d for d in yaml_fast.safe_load_all(_render(template, **ctx)) if d]
+    docs: list[dict] = [
+        as_object(d, "IngressRoute")
+        for d in yaml_fast.safe_load_all(_render(template, **ctx))
+        if d
+    ]
     return {d["metadata"]["name"]: d["spec"]["routes"][0] for d in docs}
 
 

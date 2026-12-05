@@ -17,6 +17,7 @@ import yaml
 from _helpers import REPO
 from _row_table import Census, Offence, Subject, lines_matching, tracked
 from lib import yaml_fast
+from lib.json_types import as_object
 
 PROMOTE = ".github/workflows/promote.yml"
 CI = ".github/workflows/ci.yml"
@@ -31,7 +32,7 @@ Judge = Callable[[Workflow], list[str]]
 
 @cache
 def _parse(text: str) -> Workflow:
-    return yaml_fast.safe_load(text) or {}
+    return as_object(yaml_fast.safe_load(text) or {}, "workflow")
 
 
 def parsed(subject: Subject) -> Workflow:

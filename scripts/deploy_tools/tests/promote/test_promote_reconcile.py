@@ -15,6 +15,7 @@ import shutil
 
 import pytest
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.proc_testing import fake_bin
 from lib.proc_testing import run as proc_run
 from test_promote_settle import FAKE_CURL, REPO_URL, WORKFLOW, _fake, _functions, _step
@@ -46,7 +47,10 @@ fi
 
 @pytest.fixture(scope="module")
 def jobs() -> dict:
-    return yaml_fast.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]
+    workflow: dict = as_object(
+        yaml_fast.safe_load(WORKFLOW.read_text(encoding="utf-8")), WORKFLOW.name
+    )
+    return workflow["jobs"]
 
 
 def _run(tmp_path, script: str, **env: str):

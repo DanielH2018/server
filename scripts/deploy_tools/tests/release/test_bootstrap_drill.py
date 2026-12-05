@@ -8,12 +8,14 @@ Run: uv run pytest scripts/deploy_tools/tests/release/test_bootstrap_drill.py
 
 import pytest
 from lib import yaml_fast
+from lib.json_types import as_object, as_object_list
 
 from deploy_tools import bootstrap_drill as drill
 
-SYNC_DOCS = list(
-    yaml_fast.safe_load_all(
-        """
+SYNC_DOCS: list[dict] = as_object_list(
+    list(
+        yaml_fast.safe_load_all(
+            """
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: OCIRepository
 metadata: {name: homelab, namespace: flux-system}
@@ -27,7 +29,9 @@ kind: Kustomization
 metadata: {name: homelab, namespace: flux-system}
 spec: {path: ./flux, prune: true}
 """
-    )
+        )
+    ),
+    "sync docs",
 )
 UID = "uid-1"
 
@@ -122,16 +126,24 @@ def test_no_decrypt_passes_only_on_a_decryption_failure():
 def test_build_writes_the_withheld_root_order(tmp_path):
     drill.build(tmp_path, SYNC_DOCS, "reg:5000", lambda text: "ENC:" + text)
     hand = tmp_path / "hand"
-    source = yaml_fast.safe_load((hand / "ocirepository.yaml").read_text())
+    source: dict = as_object(
+        yaml_fast.safe_load((hand / "ocirepository.yaml").read_text()),
+        "ocirepository.yaml",
+    )
     assert "verify" not in source["spec"]
     assert source["spec"]["url"] == "oci://reg:5000/drill"
     assert source["spec"]["insecure"] is True
-    root = yaml_fast.safe_load((hand / "root.yaml").read_text())
+    root: dict = as_object(
+        yaml_fast.safe_load((hand / "root.yaml").read_text()), "root.yaml"
+    )
     assert root["metadata"]["name"] == "homelab"
     assert "suspend" not in root["spec"]
     step6 = [p.rsplit("/", 1)[1] for p in (hand / "step6.txt").read_text().split()]
     assert step6 == ["cluster-vars.yaml", "drill-plumbing.yaml"]
-    standin = yaml_fast.safe_load((hand / "standin-claim.yaml").read_text())
+    standin: dict = as_object(
+        yaml_fast.safe_load((hand / "standin-claim.yaml").read_text()),
+        "standin-claim.yaml",
+    )
     assert standin["metadata"]["labels"] == {drill.MARKER_LABEL: "true"}
     # The stateful tag is in the root's list but never in the hand-applied closure.
     assert (

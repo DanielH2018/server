@@ -21,10 +21,13 @@ import re
 from _agent_package import render_daniel_server_with
 from _helpers import load_yaml
 from lib.estate import host_vars
+from lib.json_types import as_object
 from _setup_render import CLAUDE_CODE, render_component_text, role_context
 
 ROLE = CLAUDE_CODE
-DEFAULTS = load_yaml(ROLE / "defaults" / "main.yml")
+DEFAULTS: dict = as_object(
+    load_yaml(ROLE / "defaults" / "main.yml"), "defaults/main.yml"
+)
 SERVICE = "claude-memory-sync.service.j2"
 KEY = "claude_code_memory_sync_enabled"
 

@@ -16,6 +16,7 @@ import pytest
 from _helpers import K8S_ROLES
 from _k8s_render import render_role_template
 from lib import yaml_fast
+from lib.json_types import as_object, as_object_list
 
 RULES = K8S_ROLES / "observability" / "files" / "rules" / "pod-producers.yaml"
 PUSHING = {job.tag: job for job in cj.JOBS if job.exports}
@@ -74,21 +75,30 @@ def test_a_job_that_does_not_export_exports_nothing():
 
 @pytest.fixture(scope="module")
 def pod():
-    [deployment] = yaml_fast.safe_load_all(
-        render_role_template("crowdsec", "deployment.yaml.j2")
+    deployments: list[dict] = as_object_list(
+        list(
+            yaml_fast.safe_load_all(
+                render_role_template("crowdsec", "deployment.yaml.j2")
+            )
+        ),
+        "crowdsec deployment.yaml",
     )
+    [deployment] = deployments
     return deployment["spec"]["template"]["spec"]
 
 
 def _port() -> int:
     """The port of the rendered `crowdsec-jobs` scrape job, which the inventory's item sets."""
     text = render_role_template("observability", "prometheus.yaml.j2")
-    configmap = next(
-        doc
+    docs: list[dict] = [
+        as_object(doc, "prometheus.yaml")
         for doc in yaml_fast.safe_load_all(text)
-        if doc and doc.get("kind") == "ConfigMap"
+        if doc
+    ]
+    configmap = next(doc for doc in docs if doc.get("kind") == "ConfigMap")
+    config: dict = as_object(
+        yaml_fast.safe_load(configmap["data"]["prometheus.yml"]), "prometheus.yml"
     )
-    config = yaml_fast.safe_load(configmap["data"]["prometheus.yml"])
     [job] = [j for j in config["scrape_configs"] if j["job_name"] == "crowdsec-jobs"]
     [static] = job["static_configs"]
     [target] = static["targets"]
@@ -103,23 +113,28 @@ def test_the_sidecar_listens_where_the_scrape_job_and_the_service_point(pod):
     assert int(env["JOBS_METRICS_PORT"]) == _port()
     [declared] = sidecar["ports"]
     assert declared == {"name": "jobs-metrics", "containerPort": _port()}
-    [service] = yaml_fast.safe_load_all(
-        render_role_template("crowdsec", "service.yaml.j2")
+    services: list[dict] = as_object_list(
+        list(
+            yaml_fast.safe_load_all(render_role_template("crowdsec", "service.yaml.j2"))
+        ),
+        "crowdsec service.yaml",
     )
+    [service] = services
     [exposed] = [p for p in service["spec"]["ports"] if p["name"] == "jobs-metrics"]
     assert (exposed["port"], exposed["targetPort"]) == (_port(), "jobs-metrics")
 
 
 def test_prometheus_may_reach_the_sidecar_port():
-    docs = list(
-        yaml_fast.safe_load_all(
+    docs: list[dict] = [
+        as_object(doc, "networkpolicy-crowdsec.yaml")
+        for doc in yaml_fast.safe_load_all(
             render_role_template("netpol-baseline", "networkpolicy-crowdsec.yaml.j2")
         )
-    )
+        if doc
+    ]
     ports = {
         p["port"]
         for doc in docs
-        if doc
         for rule in doc["spec"]["ingress"]
         for source in rule.get("from", [])
         if source.get("podSelector", {}).get("matchLabels") == {"app": "prometheus"}

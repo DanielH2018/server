@@ -20,6 +20,7 @@ from pathlib import Path
 
 from _helpers import REPO
 from lib import yaml_fast
+from lib.json_types import as_object
 
 CI = REPO / ".github" / "workflows" / "ci.yml"
 CANARY = REPO / ".github" / "workflows" / "renovate-config-canary.yml"
@@ -27,7 +28,8 @@ SCRIPT = "scripts/validate/renovate_config.sh"
 
 
 def _job(workflow: Path, job_id: str) -> dict:
-    jobs = yaml_fast.safe_load(workflow.read_text())["jobs"]
+    doc: dict = as_object(yaml_fast.safe_load(workflow.read_text()), workflow.name)
+    jobs = doc["jobs"]
     assert job_id in jobs, f"{workflow.name} no longer declares job {job_id!r}"
     return jobs[job_id]
 
@@ -49,9 +51,8 @@ def test_the_pr_job_skips_push_but_not_pull_request():
 
 
 def test_the_canary_is_scheduled_and_dispatchable():
-    triggers = yaml_fast.safe_load(CANARY.read_text())[
-        True
-    ]  # PyYAML parses the `on:` key as True
+    workflow: dict = as_object(yaml_fast.safe_load(CANARY.read_text()), CANARY.name)
+    triggers = workflow[True]  # PyYAML parses the `on:` key as True
     assert "schedule" in triggers and triggers["schedule"], "the canary has no schedule"
     assert "workflow_dispatch" in triggers, (
         "the canary cannot be run by hand after a config edit"
@@ -77,7 +78,8 @@ def test_the_canary_runs_one_at_a_time_in_its_own_group():
     The group must be keyed on the workflow alone. The file exists to keep the canary out of
     ci.yml's head-SHA group, so a key carrying `github.ref` or `github.sha` would undo that.
     """
-    concurrency = yaml_fast.safe_load(CANARY.read_text()).get("concurrency")
+    workflow = as_object(yaml_fast.safe_load(CANARY.read_text()), CANARY.name)
+    concurrency = workflow.get("concurrency")
     assert isinstance(concurrency, dict), "the canary has no concurrency group"
     group = str(concurrency.get("group", ""))
     assert "github.workflow" in group, (

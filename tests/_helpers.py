@@ -10,6 +10,7 @@ import re
 from pathlib import Path
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.proc_testing import fake_bin, path_with, run
 
 from lib.k8s_roles import ROLLOUT_TIMEOUT_DEFAULT
@@ -53,7 +54,7 @@ def registry_secret_names() -> list[str]:
     The registry is plaintext by design — names, dates and tiers, never values — so a guard
     built on it needs no SOPS key and runs on a CI runner. Read by the no_log census.
     """
-    data = load_yaml(SECRET_REGISTRY) or {}
+    data: dict = as_object(load_yaml(SECRET_REGISTRY) or {}, "secret_rotation.yml")
     return sorted(set(data.get("entries", {})) - GENERIC_SECRET_NAMES)
 
 
@@ -66,7 +67,9 @@ def load_defaults(role: Path) -> dict:
     resolves them, which is what a render needs and what a guard on the literal text of a
     default must not get; `lib.estate.role_defaults(role)` is the docs generators' raw read.
     """
-    return load_yaml(role / "defaults" / "main.yml") or {}
+    return as_object(
+        load_yaml(role / "defaults" / "main.yml") or {}, "defaults/main.yml"
+    )
 
 
 def besteffort_workloads(role: Path) -> list[tuple[str, str]]:

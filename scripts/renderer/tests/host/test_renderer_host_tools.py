@@ -17,6 +17,7 @@ from lib import yaml_fast
 from renderer.renderer_lib import host as host_mode
 from renderer.renderer_lib.cluster import RenderRefused
 from renderer.renderer_lib.host_tools import ARCHES, BIN_DIR, PINS_FILE
+from lib.json_types import as_object
 from lib.repo_paths import REPO
 
 NAMED_MEMBERS = frozenset(
@@ -103,7 +104,9 @@ def test_a_render_writes_one_tree_per_architecture_with_its_own_pins(tmp_path):
     host_mode.write_packages([package], out)
     for arch in ARCHES:
         tree = out / "packages" / "homelab-tools" / arch
-        nfpm = yaml_fast.safe_load((tree / "nfpm.yaml").read_text())
+        nfpm: dict = as_object(
+            yaml_fast.safe_load((tree / "nfpm.yaml").read_text()), "nfpm.yaml"
+        )
         assert nfpm["arch"] == arch
         shipped = {
             "amd64": {member.rsplit("/", 1)[-1] for member in NAMED_MEMBERS},
@@ -125,7 +128,10 @@ def test_a_render_writes_one_tree_per_architecture_with_its_own_pins(tmp_path):
 def test_a_package_without_tools_keeps_one_tree_and_arch_all(tmp_path):
     out = tmp_path / "out"
     host_mode.write_packages([host_mode.render_package("homelab-updater")], out)
-    nfpm = yaml_fast.safe_load((out / "packages/homelab-updater/nfpm.yaml").read_text())
+    nfpm: dict = as_object(
+        yaml_fast.safe_load((out / "packages/homelab-updater/nfpm.yaml").read_text()),
+        "nfpm.yaml",
+    )
     assert nfpm["arch"] == "all"
     assert not (out / "packages/homelab-updater" / PINS_FILE).exists()
 
@@ -193,7 +199,9 @@ def test_tools_on_narrows_one_architecture_and_leaves_the_other_whole(hosts, tmp
     }
     host_mode.write_packages([package], tmp_path / "out")
     tree = tmp_path / "out/packages/homelab-tools/arm64"
-    nfpm = yaml_fast.safe_load((tree / "nfpm.yaml").read_text())
+    nfpm: dict = as_object(
+        yaml_fast.safe_load((tree / "nfpm.yaml").read_text()), "nfpm.yaml"
+    )
     assert [c["dst"] for c in nfpm["contents"]] == [f"{BIN_DIR}/sops"]
     assert set(json.loads((tree / PINS_FILE).read_text())) == {"sops"}
 
@@ -374,7 +382,7 @@ def test_a_release_url_tagged_by_bare_version_is_flagged():
 
 
 def test_every_real_release_url_names_its_tag_as_the_pinned_version():
-    raw = yaml_fast.safe_load(PACKAGE_SPEC.read_text())
+    raw: dict = as_object(yaml_fast.safe_load(PACKAGE_SPEC.read_text()), "package spec")
     found, problems = set(), []
     for tool, arches in raw["tools"].items():
         for arch, pin in arches.items():
@@ -387,7 +395,7 @@ def test_every_real_release_url_names_its_tag_as_the_pinned_version():
 
 
 def test_the_real_spec_pins_one_version_per_tool_with_a_digest_per_architecture():
-    raw = yaml_fast.safe_load(PACKAGE_SPEC.read_text())
+    raw: dict = as_object(yaml_fast.safe_load(PACKAGE_SPEC.read_text()), "package spec")
     for tool, arches in raw["tools"].items():
         assert set(arches) == set(ARCHES), tool
         assert len({a["version"] for a in arches.values()}) == 1, tool

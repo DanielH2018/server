@@ -13,6 +13,7 @@ import re
 from docs.fragment_readers import hosts_listing_component
 from lib import yaml_fast
 from lib.estate import host_vars, shared_vars
+from lib.json_types import as_object
 from renderer.renderer_lib import host as host_mode
 
 SOURCE_DIR = "/etc/apt/sources.list.d/"
@@ -128,9 +129,10 @@ def test_a_flipped_key_byte_an_unreadable_key_and_an_unshipped_key_are_all_flagg
 def test_no_apt_file_is_a_conffile_so_dpkg_never_prompts_for_an_existing_copy():
     # nfpm marks a conffile with `type: config`. The render writes none.
     for host in HOSTS:
-        contents = yaml_fast.safe_load(host_mode.render_host(host).nfpm_spec())[
-            "contents"
-        ]
+        spec: dict = as_object(
+            yaml_fast.safe_load(host_mode.render_host(host).nfpm_spec()), "nfpm.yaml"
+        )
+        contents = spec["contents"]
         apt = [e for e in contents if e["dst"].startswith("/etc/apt/")]
         assert apt and not [e for e in apt if e.get("type") == "config"], host
 

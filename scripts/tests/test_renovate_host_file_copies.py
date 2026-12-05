@@ -22,6 +22,7 @@ from typing import NamedTuple
 import pytest
 from _renovate import _PACKAGE_RULES, _REPO, _resolve_setting
 from lib import yaml_fast
+from lib.json_types import as_object
 
 HOST_FILES_DEFAULTS = _REPO / "hosts/components/registry-gc/defaults/main.yml"
 K8S_ROLES = _REPO / "k8s/roles"
@@ -70,12 +71,14 @@ def copied_pins(
     """Every `_image` key in `copies` that some `k8s/roles/*/defaults/main.yml` also defines."""
     pins = {
         k: v
-        for k, v in (yaml_fast.safe_load(copies.read_text()) or {}).items()
+        for k, v in as_object(
+            yaml_fast.safe_load(copies.read_text()) or {}, "copies defaults"
+        ).items()
         if str(k).endswith("_image")
     }
     found = []
     for defaults in sorted(k8s_roles.glob("*/defaults/main.yml")):
-        values = yaml_fast.safe_load(defaults.read_text()) or {}
+        values = as_object(yaml_fast.safe_load(defaults.read_text()) or {}, "defaults")
         for key in sorted(pins.keys() & values.keys()):
             found.append(
                 Copy(

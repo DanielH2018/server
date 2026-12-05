@@ -34,6 +34,7 @@ import pytest
 from _helpers import REPO
 from _k8s_render import rendered_docs
 from lib import yaml_fast
+from lib.json_types import as_object
 from secrets_mgmt.cluster_vars import ARGON2_DIGEST, ARGON2_PARAMETERS
 
 ROTATION_DOC = REPO / "docs" / "deploy/secret-rotation.md"
@@ -238,7 +239,9 @@ def rendered_argon2():
         if (doc.get("metadata") or {}).get("name") != "authelia-config":
             continue
         raw = (doc.get("stringData") or {}).get("configuration.yml")
-        config = yaml_fast.safe_load(raw or "") or {}
+        config: dict = as_object(
+            yaml_fast.safe_load(raw or "") or {}, "configuration.yml"
+        )
         password = ((config.get("authentication_backend") or {}).get("file") or {}).get(
             "password"
         ) or {}

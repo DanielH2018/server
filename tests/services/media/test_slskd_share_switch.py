@@ -8,6 +8,7 @@ import pytest
 
 from _helpers import K8S_ROLES
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.render_context import render_context
 from lib.guard_jinja_env import register_ansible_filters
 from lib.k8s_roles import k8s_entries
@@ -31,13 +32,14 @@ def _slskd_container(share: bool) -> dict:
     env = make_env([ROLE / "templates", SHARED_TPL])
     install_lookup(env, ctx)
     register_ansible_filters(env)
-    [deployment] = [
-        d
+    deployments: list[dict] = [
+        as_object(d, "slskd deployment.yaml")
         for d in yaml_fast.safe_load_all(
             env.get_template("deployment.yaml.j2").render(**ctx)
         )
         if d
     ]
+    [deployment] = deployments
     [slskd] = [
         c
         for c in deployment["spec"]["template"]["spec"]["containers"]

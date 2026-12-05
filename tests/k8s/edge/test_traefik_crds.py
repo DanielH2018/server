@@ -33,11 +33,15 @@ def _minor(version: str) -> str:
 
 def declared_crds(role: Path = TRAEFIK_CRDS) -> set[str]:
     """The `metadata.name` of every CustomResourceDefinition the copy declares."""
-    docs = yaml_fast.safe_load_all((role / COPY).read_text())
+    docs: list[dict] = [
+        d
+        for d in yaml_fast.safe_load_all((role / COPY).read_text())
+        if isinstance(d, dict)
+    ]
     return {
         d["metadata"]["name"]
         for d in docs
-        if isinstance(d, dict) and d.get("kind") == "CustomResourceDefinition"
+        if d.get("kind") == "CustomResourceDefinition"
     }
 
 
