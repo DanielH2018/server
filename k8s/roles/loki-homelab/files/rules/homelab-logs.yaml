@@ -159,6 +159,22 @@ groups:
             hour, so the Cast connect-back loop is running and dashboard casts to the Nest Hub
             fail. k8s/roles/home-assistant/docs/platform.md describes the loop and the
             quit-app fallback.
+      # The crawler prints this line once per failed hourly cycle and stays up, so `> 1` over 3h
+      # pages on two failed cycles, as a dead Riot key causes, and not on one transient failure.
+      - alert: TftAssistantCrawlFailing
+        expr: >-
+          sum(count_over_time({job="k8s", container="tft-assistant-crawler"} |= "the crawl failed and the next cycle tries again" [3h])) > 1
+        labels:
+          severity: warning
+          service: tft-assistant
+        annotations:
+          summary: 'tft-assistant: the crawler failed more than one crawl in 3 hours.'
+          description: >-
+            The tft-assistant crawler logged {{ $value }} failed crawls in the last 3 hours, so
+            the page serves stale matches. An expired Riot key is the usual cause: the line ends
+            `returned 401: Unknown apikey`. k8s/roles/tft-assistant/CLAUDE.md, *Editing*, says
+            how to rotate the key. Read the tft-assistant-crawler container's log to see the
+            lines.
       # A failed cycle logs none of the three success lines, so 15m (three cycles) without one is a
       # dead updater.
       # The `pod` regex is the Deployment name plus ReplicaSet and pod suffixes. Edits restart Loki.
