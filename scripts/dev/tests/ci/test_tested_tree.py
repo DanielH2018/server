@@ -5,6 +5,8 @@ A push must carry the recorded tree. A pull-request head needs a record for any 
 Run: uv run pytest scripts/dev/tests/ci/test_tested_tree.py
 """
 
+import time
+
 import pytest
 
 from dev import tested_tree
@@ -413,6 +415,24 @@ def test_main_answers_the_records_of_the_batch_its_body_names_and_exits_zero(
     records = _main_records(tmp_path, monkeypatch, body, pulls, base, trees[-1])
     assert records == f"1:{heads[0]}:{trees[0]} 2:{heads[1]}:{trees[1]}"
     assert "stacked #1" in capsys.readouterr().out
+
+
+def test_a_batch_that_overruns_its_budget_answers_no_record_and_says_why(
+    tmp_path, monkeypatch, capsys
+):
+    """A slow API ends inside the script, so the step's log says why nothing was recorded."""
+    output = tmp_path / "github-output"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    monkeypatch.setenv(tested_tree.BODY_ENV, "Members: #1 #2\n")
+    argv = ["stack-batch", "--repo", REPO_NAME, "--base", SQUASH, "--tested-tree", TREE]
+
+    def hung(_path: str) -> JsonValue:
+        time.sleep(30)
+        return {}
+
+    assert tested_tree.main(argv, hung, budget_s=1) == 0
+    assert output.read_text() == "records=\n"
+    assert "stacking failed: TimeoutError" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("ahead_merged", [True, False])
