@@ -302,6 +302,31 @@ def test_a_file_whose_tags_name_another_version_is_deleted_not_imported(env, tmp
     assert apps.writes == []
 
 
+def test_a_file_whose_tags_match_no_track_is_imported(env, tmp_path):
+    # fact: k8s/roles/slskd/CLAUDE.md#Autonomous-role contract for track-fetch
+    arrived = tmp_path / "FUNTIME" / "05 Secret Lovers.mp3"
+    arrived.parent.mkdir()
+    arrived.write_bytes(b"x" * 9000)
+    state = tf.State(
+        pending=[tf.Pending(_track(title="Secret Lovers"), str(arrived), 9000, NOW)]
+    )
+    apps = _Apps(albums=[], tags={str(arrived): []})
+    tf.cycle(env(apps, dry_run=False), state, NOW + 600, first_run=False)
+    ((path, command),) = apps.writes
+    assert path == "api/v1/command" and command["files"][0]["trackIds"] == [1]
+
+
+def test_a_file_lidarr_does_not_list_is_deleted_not_imported(env, tmp_path):
+    arrived = tmp_path / "FUNTIME" / "05 Secret Lovers.mp3"
+    arrived.parent.mkdir()
+    arrived.write_bytes(b"x" * 9000)
+    state = tf.State(
+        pending=[tf.Pending(_track(title="Secret Lovers"), str(arrived), 9000, NOW)]
+    )
+    tf.cycle(env(_Apps(albums=[]), dry_run=False), state, NOW + 600, first_run=False)
+    assert not arrived.exists()
+
+
 def test_a_disconnected_slskd_ends_the_cycle(env):
     def disconnected(url, **_kw):
         if "api/v0" in url:
