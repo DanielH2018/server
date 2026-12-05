@@ -18,7 +18,9 @@ WHY IT FLATTENS GROUPS. Lidarr's default profile groups qualities (`High Quality
 MP3-320, MP3-VBR-V0, AAC-VBR, AAC-320 and three Vorbis tiers) and `allowed` belongs to the
 group, so "MP3-320 but not AAC-320" cannot be said while they share one. The declared body
 holds every quality as its own item, in the order the app returned them, which is the order
-that ranks them for upgrades. A group's id and name are dropped; no quality is.
+that ranks them for grabs and upgrades. A group's id and name are dropped; no quality is.
+A profile's `fallback` qualities are the one exception to the app's order: they move to just
+below its lowest allowed quality, so Lidarr takes one only when nothing else qualifies.
 
 WHAT IT LEAVES ALONE. `minFormatScore`, `cutoffFormatScore` and `formatItems` keep whatever
 the returned body holds, because the update merges into that body rather than building one.
@@ -82,15 +84,26 @@ def declared_body(
     allowed: list[str],
     cutoff: str,
     upgrade_allowed: bool,
+    fallback: list[str] | None = None,
 ) -> dict:
     """`existing` with everything this role declares applied, as a new dict.
 
     A deep copy merged into, never a body built from scratch: the API rejects a PUT missing a
     custom format, and a body assembled here would drop the scores the app holds.
+
+    Args:
+        existing: The live profile, or the app's schema for a new one.
+        name: The profile's name.
+        allowed: The qualities it allows, kept in the app's ranking.
+        cutoff: The allowed quality an upgrade stops at.
+        upgrade_allowed: Whether Lidarr upgrades a file below the cutoff.
+        fallback: Qualities it also allows, ranked below every quality in `allowed`, so
+            Lidarr grabs one only when no allowed release qualifies and upgrades away from it.
     """
+    fallback = fallback or []
     items = flat_items(existing.get("items") or [])
     by_name = {item["quality"]["name"]: item for item in items}
-    unknown = sorted(set(allowed) - by_name.keys())
+    unknown = sorted((set(allowed) | set(fallback)) - by_name.keys())
     if unknown:
         raise SeedError(
             f"{name!r}: quality name(s) {unknown} are not ones the app carries — "
@@ -101,8 +114,18 @@ def declared_body(
             f"{name!r}: the cutoff {cutoff!r} is not among its allowed qualities"
         )
 
+    if set(allowed) & set(fallback):
+        raise SeedError(
+            f"{name!r}: {sorted(set(allowed) & set(fallback))} cannot be both allowed "
+            f"and a fallback"
+        )
+
     for item in items:
-        item["allowed"] = item["quality"]["name"] in allowed
+        item["allowed"] = item["quality"]["name"] in allowed + fallback
+    ranked = [i for i in items if i["quality"]["name"] not in fallback]
+    lowest = next((n for n, i in enumerate(ranked) if i["allowed"]), len(ranked))
+    lows = [i for i in items if i["quality"]["name"] in fallback]
+    items = ranked[:lowest] + lows + ranked[lowest:]
     body = deep_copy(existing)
     body["name"] = name
     body["items"] = items
@@ -219,6 +242,7 @@ def main(argv: list[str] | None = None) -> int:
             allowed=spec["allowed"],
             cutoff=spec["cutoff"],
             upgrade_allowed=spec["upgrade_allowed"],
+            fallback=spec.get("fallback"),
         )
         if existing is None:
             request(base_url, api_key, "qualityprofile", method="POST", body=desired)
