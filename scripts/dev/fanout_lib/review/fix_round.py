@@ -55,7 +55,7 @@ def fix_rounds(
                 pipe._reviewer(),
                 delta_prompt(issues, base, head, after, asked, fix.text),
             )
-            left, delta_error = findings_of(delta)
+            left, delta_error = findings_of(delta, record)
             # A failed delta review proves nothing was resolved.
             if left is None:
                 record.remaining = unresolved

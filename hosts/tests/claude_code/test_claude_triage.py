@@ -15,12 +15,13 @@ import json
 import re
 
 import pytest
-from _helpers import REPO, K8S_ROLES
+from _helpers import REPO, K8S_ROLES, load_defaults
 from _k8s_render import render_role_template
 from _setup_render import CLAUDE_CODE, render_component_text, role_context
 from deploy_tools.land_lib import policy
 from dev.fanout_lib.telemetry import SessionKind
 from lib.guard_jinja_env import template_env
+from lib.json_types import as_object
 from lib import yaml_fast
 
 ROLE = CLAUDE_CODE
@@ -65,7 +66,7 @@ def runner_constants() -> dict:
 
 
 def defaults() -> dict:
-    return yaml_fast.safe_load((ROLE / "defaults" / "main.yml").read_text())
+    return load_defaults(ROLE)
 
 
 def unit(overrides: dict | None = None) -> str:
@@ -267,12 +268,15 @@ def test_the_artifacts_pod_mounts_the_report_tree_the_host_creates() -> None:
     module = env.get_template("claude-triage-pins.j2").make_module(role_context(ROLE))
     report_dir, ctl_home = (getattr(module, n) for n in ("report_dir", "ctl_home"))
     agent_home = defaults()["claude_code_agent_user_home"]
-    deployment = yaml_fast.safe_load(
-        render_role_template(
-            "artifacts",
-            "deployment.yaml.j2",
-            {"hosts": {"daniel-box": {"claude_code_triage_enabled": True}}},
-        )
+    deployment: dict = as_object(
+        yaml_fast.safe_load(
+            render_role_template(
+                "artifacts",
+                "deployment.yaml.j2",
+                {"hosts": {"daniel-box": {"claude_code_triage_enabled": True}}},
+            )
+        ),
+        "artifacts deployment.yaml",
     )
     paths = {
         v["hostPath"]["path"]
@@ -306,10 +310,17 @@ def test_the_alert_names_and_labels_the_poller_matches_on_exist() -> None:
     observability = K8S_ROLES / "observability"
     rules = (observability / "files" / "rules" / "deploy-pipeline.yaml").read_text()
     assert "- alert: DeployHoldActive\n" in rules
-    secret = yaml_fast.safe_load(
-        render_role_template("observability", "alertmanager-secret.yaml.j2")
+    secret: dict = as_object(
+        yaml_fast.safe_load(
+            render_role_template("observability", "alertmanager-secret.yaml.j2")
+        ),
+        "alertmanager-secret.yaml",
     )
-    routes = yaml_fast.safe_load(secret["stringData"]["alertmanager.yml"])["route"]
+    alertmanager: dict = as_object(
+        yaml_fast.safe_load(secret["stringData"]["alertmanager.yml"]),
+        "alertmanager.yml",
+    )
+    routes = alertmanager["route"]
     matchers = {m for r in routes["routes"] for m in r.get("matchers", [])}
     for label in ("shadow", "drill"):
         assert f'{label}!="true"' in poller
@@ -322,9 +333,7 @@ def config() -> str:
 
 def test_the_pollers_fallback_address_is_the_pinned_prometheus_cluster_ip() -> None:
     """Prometheus publishes loopback only on its own node; the ClusterIP reaches it anywhere."""
-    observability = yaml_fast.safe_load(
-        (K8S_ROLES / "observability/defaults/main.yml").read_text()
-    )
+    observability = load_defaults(K8S_ROLES / "observability")
     ip = observability["observability_prometheus_cluster_ip"]
     assert defaults()["claude_code_triage_prom_urls"] == [
         "http://127.0.0.1:9090",
@@ -351,7 +360,9 @@ def _triage_files() -> list[str]:
 
     Derived, so a triage file added to the package without a line on the approval list fails here.
     """
-    spec = yaml_fast.safe_load((ROLE / "component.yml").read_text())
+    spec: dict = as_object(
+        yaml_fast.safe_load((ROLE / "component.yml").read_text()), "component.yml"
+    )
     shipped = sorted(
         f"hosts/components/claude-code/{e['src']}"
         for e in spec["files"]

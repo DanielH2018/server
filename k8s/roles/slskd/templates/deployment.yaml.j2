@@ -150,7 +150,63 @@ spec:
               mountPath: /data/torrents
               subPath: torrents
 {{ container_resources(cpu_limit=slskd_k8s_soularr_cpu_limit, mem_limit=slskd_k8s_soularr_mem_limit, cpu_request=slskd_k8s_soularr_cpu_request, mem_request=slskd_k8s_soularr_mem_request) }}
+        - name: track-fetch
+          image: {{ slskd_k8s_track_fetch_image }}
+          imagePullPolicy: IfNotPresent
+          command: ["python", "/app/track_fetch.py"]
+{{ hardened_security_context(non_root=true, run_as_user=slskd_k8s_uid, run_as_group=slskd_k8s_uid) }}
+          env:
+            - name: LIDARR_URL
+              value: http://lidarr.{{ k8s_namespace }}.svc.cluster.local:8686
+            - name: LIDARR_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: slskd-soularr
+                  key: lidarr_api_key
+            - name: SLSKD_URL
+              value: http://127.0.0.1:{{ container_item.port }}
+            - name: DOWNLOADS_DIR
+              value: "{{ slskd_k8s_downloads_dir }}"
+            - name: STATE_FILE
+              value: /state/track-fetch.json
+            - name: DRY_RUN
+              value: "{{ slskd_k8s_track_fetch_dry_run | lower }}"
+            - name: PYTHONUNBUFFERED
+              value: "1"
+            - name: PYTHONDONTWRITEBYTECODE
+              value: "1"
+            - name: TZ
+              value: "{{ tz }}"
+          volumeMounts:
+            - name: track-fetch-script
+              mountPath: /app
+              readOnly: true
+            # The claim's root, which slskd writes as the same uid; the state file sits beside it.
+            - name: slskd-config
+              mountPath: /state
+            - name: media
+              mountPath: /data/torrents
+              subPath: torrents
+            - name: track-fetch-tmp
+              mountPath: /tmp
+          # track_fetch.py touches /tmp/heartbeat after every cycle, failed or not; a stale one
+          # means the loop hung.
+          livenessProbe:
+            exec:
+              command:
+                - python
+                - -c
+                - "import os,sys,time; sys.exit(0 if time.time()-os.stat('/tmp/heartbeat').st_mtime<3600 else 1)"
+            initialDelaySeconds: 1800
+            periodSeconds: 300
+            failureThreshold: 3
+{{ container_resources(cpu_limit=slskd_k8s_track_fetch_cpu_limit, mem_limit=slskd_k8s_track_fetch_mem_limit, cpu_request=slskd_k8s_track_fetch_cpu_request, mem_request=slskd_k8s_track_fetch_mem_request) }}
       volumes:
+        - name: track-fetch-script
+          configMap:
+            name: slskd-track-fetch
+        - name: track-fetch-tmp
+          emptyDir: {}
         - name: slskd-config
           persistentVolumeClaim:
             claimName: {{ slskd_k8s_claim }}

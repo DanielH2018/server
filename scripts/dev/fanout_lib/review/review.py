@@ -23,7 +23,9 @@ THE PHASES, each one `claude -p` in the batch's worktree:
    waits for its CI run. A PR the server lander's rule holds for a person stays a draft, and
    that person's `land.sh` marks it ready at its turn.
 5. land — on the deploy host, the pipeline lands the PR as the draft it is
-   (`review_ci.land_draft`, which runs `land.sh` through `review_land`). The landing marks it
+   (`review_ci.land_draft`, which runs `land.sh` through `review_land`). A PR that waits on
+   an operator ruling (`operator_hold.hold`) is not landed, and the batch ends
+   `needs input: operator ruling asked`. The landing marks it
    ready or tests it in a landing batch, so its first CI run is the one it merges on. A landing
    that ends `pr-ci-red` resumes the implementer once, as the `ci-fix` phase, and the PR is
    landed again. A landing that ends `merge-conflict` resumes it once as the `conflict`
@@ -87,6 +89,7 @@ from dev.fanout_lib.review.processes import reaping
 from dev.fanout_lib.review.review_ci import (
     awaits_ci,
     ci_gate,
+    operator_held,
     ready_gate,
     server_lands,
 )
@@ -110,7 +113,7 @@ from dev.fanout_lib.review.review_record import (
     held_for_findings,
     is_held,
     issues_section,
-    reviewed_head,
+    last_review,
 )
 
 
@@ -174,7 +177,7 @@ class Pipeline(BatchRun):
         review = self._claude(
             "review", self._reviewer(), review_prompt(issues, base, head, passing)
         )
-        found, error = findings_of(review)
+        found, error = findings_of(review, self.record)
         self.record.review_error = error
         self.record.findings = found or []
         self.record.actionable = actionable(self.record.findings)
@@ -194,9 +197,11 @@ class Pipeline(BatchRun):
         if final is None and waits and awaits_ci(self.host, self.target):
             # Before the comment, so the comment carries the CI gate beside the others.
             last, final = ci_gate(self, last)
+        # Before the comment, so the comment names the hold `land_draft` would refuse on.
+        operator = operator_held(self) if lands_it else None
         comment = ["gh", "pr", "comment", self.record.pr, "--body-file", "-"]
         self.run(comment, comment_body(self.record))
-        final = final or self._finish(last, lands_it)
+        final = final or self._finish(last, lands_it, operator)
         self.record.settle(final, has_pr=True)
         self._save()
         held = sum(1 for f in self.record.remaining if is_held(f))
@@ -208,15 +213,15 @@ class Pipeline(BatchRun):
             )
         return final
 
-    def _finish(self, last: Phase, lands_it: bool) -> dict:
-        if lands_it:
-            if self.time_left() < LAND_MARGIN_S:
-                return out_of_time(self.record.pr)
-            # Filed before the merge, so the PR body names each leftover's issue.
+    def _finish(self, last: Phase, lands_it: bool, operator: dict | None) -> dict:
+        if operator or not lands_it:
             file_leftovers(self)
-            return self._landed(*land_resolving(self))
+            return operator or last.report
+        if self.time_left() < LAND_MARGIN_S:
+            return out_of_time(self.record.pr)
+        # Filed before the merge, so the PR body names each leftover's issue.
         file_leftovers(self)
-        return last.report
+        return self._landed(*land_resolving(self))
 
     def _landed(self, landing: Landing, stopped: dict | None) -> dict:
         """The batch's final report after its last landing, resuming for a verdict that needs it."""
@@ -240,7 +245,8 @@ class Pipeline(BatchRun):
         included, runs `conflict_resume.resolve`. Nothing runs before it: the implementer's
         session is the one the first run left in `.fanout/implement.json`, and the reviewed
         head is the one the batch's newest record names, or the worktree's head when it
-        names none.
+        names none. That record's `operator_ask` carries over, so the landing still holds
+        for it.
 
         Args:
             pr: the batch's PR URL.
@@ -261,9 +267,9 @@ class Pipeline(BatchRun):
         self.session = (
             str(first.get("session_id") or "") if isinstance(first, dict) else ""
         )
-        record.head = reviewed_head(self.state_dir, self.batch) or self._git(
-            "rev-parse", "HEAD"
-        )
+        reviewed = last_review(self.state_dir, self.batch)
+        record.head = reviewed.head or self._git("rev-parse", "HEAD")
+        record.operator_ask = reviewed.operator_ask
         self.range_base = self._git("merge-base", record.head, self.target.base)
         verdict = last_verdict(line)[0]
         if verdict == PR_CI_RED:

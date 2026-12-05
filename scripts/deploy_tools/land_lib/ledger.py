@@ -62,6 +62,9 @@ class Ledger:
     # tested its head to its merge, as the holder wrote them beside `merged` (`line.Answer`).
     # `turn_wait` counts them too; `turn_wait` less these is the landing's queue wait.
     batched: int | None = None
+    # Seconds this landing waited in the turn for the verdicts of the landings past their merge
+    # (`slots._wait_out`). Its hold of the turn counts them too.
+    drain_wait: int = 0
 
     def __setattr__(self, name: str, value: object) -> None:
         """Coerce a `cause` outside `outcome.CAUSES` to `Cause.INVALID`; "" is no cause.
@@ -153,5 +156,6 @@ def annotation_line(ledger: Ledger, rc: int, total: float) -> str:
             "serial_wait": ledger.serial_wait,
             "yield_wait": ledger.yield_wait,
             "batched": _count(ledger.batched),
+            "drain_wait": ledger.drain_wait,
         }
     )

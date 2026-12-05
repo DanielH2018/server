@@ -13,6 +13,7 @@ from _agent_package import agent_setup_script
 from _helpers import K8S_ROLES, REPO
 from _setup_render import CLAUDE_CODE, render_component_text
 from lib import yaml_fast
+from lib.json_types import as_object, as_object_list
 
 BOX_PACKAGE = REPO / "hosts" / "daniel-box" / "package.yml"
 PASSWORD = "sentinel-agent-ui-password"
@@ -20,17 +21,22 @@ DOMAIN = "sentinel.example"
 
 
 def role_defaults(*parts: str) -> dict:
-    return yaml_fast.safe_load(
-        K8S_ROLES.joinpath(*parts, "defaults", "main.yml").read_text()
+    return as_object(
+        yaml_fast.safe_load(
+            K8S_ROLES.joinpath(*parts, "defaults", "main.yml").read_text()
+        ),
+        "defaults/main.yml",
     )
 
 
 def test_the_login_is_given_only_to_an_enabled_agent_user_with_its_browser() -> None:
     """daniel-server's agent has no browser, so it holds no Authelia credential."""
+    package: dict = as_object(
+        yaml_fast.safe_load(BOX_PACKAGE.read_text()), "package.yml"
+    )
+    outputs: list[dict] = as_object_list(package["outputs"], "outputs")
     (output,) = [
-        o
-        for o in yaml_fast.safe_load(BOX_PACKAGE.read_text())["outputs"]
-        if o["path"].endswith("homelab-ui/credentials.json")
+        o for o in outputs if o["path"].endswith("homelab-ui/credentials.json")
     ]
     assert output["when"] == (
         "claude_code_agent_user_enabled and claude_code_agent_homelab_ui_enabled"
@@ -38,10 +44,12 @@ def test_the_login_is_given_only_to_an_enabled_agent_user_with_its_browser() -> 
 
 
 def test_the_login_file_is_the_agents_alone_and_never_persisted() -> None:
+    package: dict = as_object(
+        yaml_fast.safe_load(BOX_PACKAGE.read_text()), "package.yml"
+    )
+    outputs: list[dict] = as_object_list(package["outputs"], "outputs")
     (output,) = [
-        o
-        for o in yaml_fast.safe_load(BOX_PACKAGE.read_text())["outputs"]
-        if o["path"].endswith("homelab-ui/credentials.json")
+        o for o in outputs if o["path"].endswith("homelab-ui/credentials.json")
     ]
     assert (output["owner"], output["group"], output["mode"]) == (
         "claude",
@@ -53,10 +61,12 @@ def test_the_login_file_is_the_agents_alone_and_never_persisted() -> None:
 
 
 def test_the_login_file_is_rendered_as_json_so_its_password_is_escaped() -> None:
+    package: dict = as_object(
+        yaml_fast.safe_load(BOX_PACKAGE.read_text()), "package.yml"
+    )
+    outputs: list[dict] = as_object_list(package["outputs"], "outputs")
     (output,) = [
-        o
-        for o in yaml_fast.safe_load(BOX_PACKAGE.read_text())["outputs"]
-        if o["path"].endswith("homelab-ui/credentials.json")
+        o for o in outputs if o["path"].endswith("homelab-ui/credentials.json")
     ]
     assert output["format"] == "json"
 
@@ -100,9 +110,8 @@ def test_the_file_carries_the_username_password_and_domain() -> None:
 def test_the_login_names_the_account_the_authelia_role_creates() -> None:
     """The two roles cannot read each other's defaults, so each carries the name."""
     authelia = role_defaults("authelia")["authelia_k8s_agent_user"]
-    assert (
-        yaml_fast.safe_load((CLAUDE_CODE / "defaults" / "main.yml").read_text())[
-            "claude_code_homelab_ui_username"
-        ]
-        == authelia
+    claude_defaults: dict = as_object(
+        yaml_fast.safe_load((CLAUDE_CODE / "defaults" / "main.yml").read_text()),
+        "defaults/main.yml",
     )
+    assert claude_defaults["claude_code_homelab_ui_username"] == authelia

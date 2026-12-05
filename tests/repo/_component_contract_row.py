@@ -7,6 +7,7 @@ from _component_contract import HEADING, sections
 from _helpers import REPO
 from _row_table import Census, Subject, tracked
 from lib import yaml_fast
+from lib.json_types import as_object
 
 _UNIT_DIR = PurePosixPath("/usr/lib/systemd/system")
 _FIELDS = {
@@ -22,7 +23,10 @@ _FIELD_LABEL = re.compile(r"^\s*- \*{0,2}([^:*,(\n]+)[:*,(]", re.MULTILINE)
 
 
 def _timers(subject: Subject) -> list[str]:
-    files = (yaml_fast.safe_load(subject.text) or {}).get("files") or []
+    component: dict = as_object(
+        yaml_fast.safe_load(subject.text) or {}, "component.yml"
+    )
+    files = component.get("files") or []
     destinations = [PurePosixPath(str(entry.get("dst", ""))) for entry in files]
     return [
         d.name for d in destinations if d.parent == _UNIT_DIR and d.suffix == ".timer"

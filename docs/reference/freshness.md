@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/freshness.py
-generated_at: 2026-12-04 22:01 UTC
-generated_sha: 7df1ded86
+generated_at: 2026-12-05 13:35 UTC
+generated_sha: c6d674a5c
 ---
 
 !!! warning "Generated file — do not edit"
@@ -17,10 +17,10 @@ generated_sha: 7df1ded86
 | Page | Changed | Sources named | Moved since | Most recently moved |
 |---|---|---|---|---|
 | [target-architecture/docs-guard/g5-shrink-root-claude-md.md](../target-architecture/docs-guard/g5-shrink-root-claude-md.md) | 2026-12-02 | 53 | 40 | `pyproject.toml` (2026-12-04) |
-| [deploy/ci/python-code-organization.md](../deploy/ci/python-code-organization.md) | 2026-12-02 | 45 | 25 | `pyproject.toml` (2026-12-04) |
-| [target-architecture/docs-guard/g2-retire-lock.md](../target-architecture/docs-guard/g2-retire-lock.md) | 2026-12-02 | 38 | 23 | `.claude/agents/homelab-docs-freshness-reviewer.md` (2026-12-04) |
+| [deploy/ci/python-code-organization.md](../deploy/ci/python-code-organization.md) | 2026-12-02 | 45 | 26 | `pyproject.toml` (2026-12-04) |
+| [target-architecture/docs-guard/g2-retire-lock.md](../target-architecture/docs-guard/g2-retire-lock.md) | 2026-12-02 | 38 | 24 | `.claude/agents/homelab-docs-freshness-reviewer.md` (2026-12-04) |
 | [adr/background/variable-layout-migration.md](../adr/background/variable-layout-migration.md) | 2026-12-02 | 35 | 22 | `k8s/vars.yml` (2026-12-04) |
-| [target-architecture/docs-guard/g4-drop-size-test.md](../target-architecture/docs-guard/g4-drop-size-test.md) | 2026-12-02 | 29 | 17 | `docs/reference/backlog.md` (2026-12-04) |
+| [target-architecture/docs-guard/g4-drop-size-test.md](../target-architecture/docs-guard/g4-drop-size-test.md) | 2026-12-02 | 29 | 18 | `docs/reference/backlog.md` (2026-12-04) |
 | [target-architecture/docs-guard/g3-freshness-reviewer.md](../target-architecture/docs-guard/g3-freshness-reviewer.md) | 2026-12-02 | 24 | 16 | `.claude/skills/homelab-review/SKILL.md` (2026-12-04) |
 | [adr/0030-the-ansible-tree-is-renamed-for-what-it-holds.md](../adr/0030-the-ansible-tree-is-renamed-for-what-it-holds.md) | 2026-11-26 | 20 | 14 | `hosts/components/hypervisor/files/suc_rehearsal.py` (2026-12-04) |
 | [services/renovate/renovate-agent-bounds-and-digest.md](../services/renovate/renovate-agent-bounds-and-digest.md) | 2026-12-02 | 37 | 14 | `hosts/components/renovate-agent/CLAUDE.md` (2026-12-04) |
@@ -58,13 +58,13 @@ generated_sha: 7df1ded86
 | [adr/0012-zero-downtime-deploys-gate-on-rollout-and-restarts.md](../adr/0012-zero-downtime-deploys-gate-on-rollout-and-restarts.md) | 2026-12-02 | 6 | 5 | `scripts/deploy_tools/promote.py` (2026-12-04) |
 | [adr/background/networkpolicy-slice-answers.md](../adr/background/networkpolicy-slice-answers.md) | 2026-12-02 | 8 | 5 | `hosts/components/k3s-agent/templates/registries.yaml.j2` (2026-12-04) |
 | [target-architecture/docs-guard/g8-memory-resolver-and-replica.md](../target-architecture/docs-guard/g8-memory-resolver-and-replica.md) | 2026-12-02 | 6 | 5 | `.claude/agent-memory/home-assistant-engineer/MEMORY.md` (2026-12-04) |
+| [adr/background/longhorn-backup-tiering.md](../adr/background/longhorn-backup-tiering.md) | 2026-12-03 | 16 | 5 | `scripts/diagnostics/probe.py` (2026-12-04) |
 | [deploy/deploying.md](../deploy/deploying.md) | 2026-12-03 | 14 | 5 | `scripts/lib/k8s_roles.py` (2026-12-04) |
 | [adr/0023-fact-support-is-a-diff-notice.md](../adr/0023-fact-support-is-a-diff-notice.md) | 2026-11-13 | 4 | 4 | `.github/workflows/ci.yml` (2026-12-04) |
 | [adr/0031-each-kind-of-fact-has-one-stateless-detector.md](../adr/0031-each-kind-of-fact-has-one-stateless-detector.md) | 2026-11-14 | 4 | 4 | `.claude/agent-memory/home-assistant-engineer/MEMORY.md` (2026-12-04) |
 | [adr/0025-suc-upgrades-k3s-and-homelab-k3s-restart-restarts-it.md](../adr/0025-suc-upgrades-k3s-and-homelab-k3s-restart-restarts-it.md) | 2026-12-02 | 6 | 4 | `k8s/roles/system-upgrade/CLAUDE.md` (2026-12-04) |
 | [adr/0044-docs-pages-live-in-directories-that-mirror-the-nav.md](../adr/0044-docs-pages-live-in-directories-that-mirror-the-nav.md) | 2026-12-02 | 5 | 4 | `mkdocs.yml` (2026-12-04) |
 | [adr/0042-each-variable-lives-with-what-it-describes.md](../adr/0042-each-variable-lives-with-what-it-describes.md) | 2026-12-03 | 7 | 4 | `hosts/daniel-box/package.yml` (2026-12-04) |
-| [adr/background/longhorn-backup-tiering.md](../adr/background/longhorn-backup-tiering.md) | 2026-12-03 | 16 | 4 | `scripts/diagnostics/probe.py` (2026-12-04) |
 | [services/games/terraria-restore.md](../services/games/terraria-restore.md) | 2026-12-03 | 6 | 4 | `estate/vars.yml` (2026-12-04) |
 | [adr/0021-the-host-package-builder-trusts-master-plus-green-ci.md](../adr/0021-the-host-package-builder-trusts-master-plus-green-ci.md) | 2026-11-26 | 5 | 3 | `hosts/lib/checkout_sync.py` (2026-12-03) |
 | [adr/0024-code-scanning-is-off.md](../adr/0024-code-scanning-is-off.md) | 2026-11-26 | 3 | 3 | `.github/workflows/ci.yml` (2026-12-04) |
@@ -96,8 +96,8 @@ generated_sha: 7df1ded86
 | [monitoring/observability/observability-dashboards.md](../monitoring/observability/observability-dashboards.md) | 2026-12-03 | 15 | 2 | `k8s/roles/observability/CLAUDE.md` (2026-12-04) |
 | [adr/0002-k3s-over-docker-compose-for-the-cluster-nodes.md](../adr/0002-k3s-over-docker-compose-for-the-cluster-nodes.md) | 2026-11-13 | 1 | 1 | `scripts/diagnostics/probe.py` (2026-12-04) |
 | [adr/0005-traefik-is-the-edge-with-ingressroute-crds.md](../adr/0005-traefik-is-the-edge-with-ingressroute-crds.md) | 2026-11-13 | 1 | 1 | `k8s/templates/ingressroute.yml.j2` (2026-12-03) |
-| [adr/0006-longhorn-for-cluster-storage.md](../adr/0006-longhorn-for-cluster-storage.md) | 2026-11-13 | 1 | 1 | `tests/longhorn/test_pvc_sizes_match_block_size.py` (2026-11-26) |
-| [adr/0008-16-mib-longhorn-blocks.md](../adr/0008-16-mib-longhorn-blocks.md) | 2026-11-13 | 1 | 1 | `tests/longhorn/test_pvc_sizes_match_block_size.py` (2026-11-26) |
+| [adr/0006-longhorn-for-cluster-storage.md](../adr/0006-longhorn-for-cluster-storage.md) | 2026-11-13 | 1 | 1 | `tests/longhorn/test_pvc_sizes_match_block_size.py` (2026-12-04) |
+| [adr/0008-16-mib-longhorn-blocks.md](../adr/0008-16-mib-longhorn-blocks.md) | 2026-11-13 | 1 | 1 | `tests/longhorn/test_pvc_sizes_match_block_size.py` (2026-12-04) |
 | [adr/0010-pull-based-gitops-over-argo-and-flux.md](../adr/0010-pull-based-gitops-over-argo-and-flux.md) | 2026-11-19 | 2 | 1 | `scripts/validate/render_lib/k8s.py` (2026-12-04) |
 | [adr/0011-one-lock-serialises-every-deploy-path.md](../adr/0011-one-lock-serialises-every-deploy-path.md) | 2026-11-20 | 1 | 1 | `scripts/lib/tree_lock.py` (2026-11-26) |
 | [adr/0009-networkpolicy-default-deny-ingress.md](../adr/0009-networkpolicy-default-deny-ingress.md) | 2026-11-25 | 1 | 1 | `k8s/roles/netpol-baseline/defaults/main.yml` (2026-12-04) |

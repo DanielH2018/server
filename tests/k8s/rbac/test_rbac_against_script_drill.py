@@ -16,6 +16,7 @@ from _k8s_render import render_role_template
 from _script_rbac import grants, missing, shell_needs
 from _shell_render import render_shell_script
 from lib import yaml_fast
+from lib.json_types import as_object
 
 DRILL_NAMESPACES = {"$PVC_NS": "homelab", "$STATE_NS": "homelab"}
 DRILL_TEMPLATE = ("k8s", "longhorn-restore-drill", "longhorn-restore-drill.sh.j2")
@@ -37,8 +38,8 @@ def test_the_drill_role_grants_every_call_its_script_makes() -> None:
     """H2.3d: the rendered Roles and ClusterRole hold the set the real script derives."""
     # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#What the drill is and what it writes (the autonomous-role contract)
     script = _drill_script()
-    docs = [
-        doc
+    docs: list[dict] = [
+        as_object(doc, "rbac.yaml")
         for doc in yaml_fast.safe_load_all(
             render_role_template("longhorn-restore-drill", "rbac.yaml.j2")
         )
@@ -54,8 +55,8 @@ def test_a_drill_role_without_the_volume_delete_wait_is_flagged() -> None:
     """Red half: drop `watch` on volumes, and kubectl skips the teardown wait without an error."""
     # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#What the drill is and what it writes (the autonomous-role contract)
     script = _drill_script()
-    docs = [
-        doc
+    docs: list[dict] = [
+        as_object(doc, "rbac.yaml")
         for doc in yaml_fast.safe_load_all(
             render_role_template("longhorn-restore-drill", "rbac.yaml.j2")
         )
@@ -82,8 +83,8 @@ ADMISSION_OPERATIONS = {
 
 
 def _admission_policy() -> tuple[dict, dict]:
-    docs = [
-        doc
+    docs: list[dict] = [
+        as_object(doc, "admission-policy.yaml")
         for doc in yaml_fast.safe_load_all(
             render_role_template("longhorn-restore-drill", "admission-policy.yaml.j2")
         )
@@ -132,13 +133,14 @@ def test_the_admission_policy_denies_for_the_drill_service_account_alone() -> No
     """The policy refuses, never only audits, and only the identity rbac.yaml.j2 binds meets it."""
     # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#An admission policy narrows the drill's writes; a test evaluates its CEL
     policy, binding = _admission_policy()
-    account = next(
-        doc
+    rbac: list[dict] = [
+        as_object(doc, "rbac.yaml")
         for doc in yaml_fast.safe_load_all(
             render_role_template("longhorn-restore-drill", "rbac.yaml.j2")
         )
-        if doc and doc["kind"] == "ServiceAccount"
-    )["metadata"]
+        if doc
+    ]
+    account = next(doc for doc in rbac if doc["kind"] == "ServiceAccount")["metadata"]
     username = f"system:serviceaccount:{account['namespace']}:{account['name']}"
     assert [c["expression"] for c in policy["spec"]["matchConditions"]] == [
         f"request.userInfo.username == '{username}'"

@@ -22,6 +22,7 @@ import pytest
 from _helpers import K8S_ROLES, REPO
 from _host_packages import HOSTS, package, shipped_text
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.proc_testing import fake_bin, run, write_exec
 
 COMPONENT = REPO / "hosts" / "components" / "host-maintenance"
@@ -318,7 +319,8 @@ def test_a_systemctl_that_cannot_list_writes_success_0(tmp_path):
 
 def rules(text: str) -> dict[tuple[str, str], str]:
     """(alert, origin) -> expr for every SystemdUnits* rule."""
-    [group] = yaml_fast.safe_load(text)["groups"]
+    doc: dict = as_object(yaml_fast.safe_load(text), "rules")
+    [group] = doc["groups"]
     found = {}
     for rule in group["rules"]:
         if rule["alert"].startswith("SystemdUnits"):

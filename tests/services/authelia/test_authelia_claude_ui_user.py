@@ -18,6 +18,7 @@ import pytest
 from lib import yaml_fast
 from _helpers import K8S_ROLES
 from _k8s_render import render_role_template, rendered_docs
+from lib.json_types import as_object
 from lib.render_context import render_context
 from renderer.renderer_lib.placeholders import Sentinels, placeholder_vars
 
@@ -38,7 +39,8 @@ def users_database(docs):
         raw = (doc.get("stringData") or {}).get("users_database.yml")
         if not raw:
             continue
-        return (yaml_fast.safe_load(raw) or {}).get("users") or {}
+        database: dict = as_object(yaml_fast.safe_load(raw) or {}, "users_database.yml")
+        return database.get("users") or {}
     return {}
 
 
@@ -307,12 +309,15 @@ def test_the_totp_secret_never_stands_alone_in_a_field():
 
 
 def _seed_container(manage_claude):
-    deployment = yaml_fast.safe_load(
-        render_role_template(
-            "authelia",
-            "deployment.yaml.j2",
-            {"authelia_k8s_manage_claude_user": manage_claude},
-        )
+    deployment: dict = as_object(
+        yaml_fast.safe_load(
+            render_role_template(
+                "authelia",
+                "deployment.yaml.j2",
+                {"authelia_k8s_manage_claude_user": manage_claude},
+            )
+        ),
+        "authelia deployment.yaml",
     )
     inits = deployment["spec"]["template"]["spec"].get("initContainers") or []
     return [c for c in inits if c["name"] == "seed-claude-totp"]
@@ -325,8 +330,9 @@ def test_the_seed_init_container_reads_the_key_the_secret_renders():
     CreateContainerConfigError, which under Recreate is an SSO outage.
     """
     (seed,) = _seed_container(True)
-    secret = yaml_fast.safe_load(
-        render_role_template("authelia", "config-secret.yaml.j2")
+    secret: dict = as_object(
+        yaml_fast.safe_load(render_role_template("authelia", "config-secret.yaml.j2")),
+        "authelia config-secret.yaml",
     )
     refs = [
         e["valueFrom"]["secretKeyRef"]

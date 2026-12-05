@@ -18,6 +18,7 @@ from _k8s_render import render_role_template
 from _restore_drill import DRILL_DEFAULTS, harness, render
 from _helpers import load_yaml
 from lib import yaml_fast
+from lib.json_types import as_object
 from renderer import homelab_render
 
 TAG = "longhorn-restore-drill"
@@ -26,7 +27,7 @@ DAY_SECONDS = 86400
 
 def _cronjob() -> dict:
     (doc,) = yaml_fast.safe_load_all(render_role_template(TAG, "cronjob.yaml.j2"))
-    return doc
+    return as_object(doc, "cronjob.yaml")
 
 
 def _probe_bound_seconds() -> int:
@@ -38,7 +39,7 @@ def _probe_bound_seconds() -> int:
 
 def test_the_deadline_clears_the_restore_timeout_plus_the_probe_bound() -> None:
     # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#What the drill is and what it writes (the autonomous-role contract)
-    defaults = load_yaml(DRILL_DEFAULTS)
+    defaults: dict = as_object(load_yaml(DRILL_DEFAULTS), "defaults/main.yml")
     job = _cronjob()["spec"]["jobTemplate"]["spec"]
     deadline = job["activeDeadlineSeconds"]
     assert deadline == defaults["longhorn_restore_drill_deadline_seconds"]
@@ -64,9 +65,8 @@ def test_the_pass_line_reports_the_probe_time_the_bound_limits(tmp_path: Path) -
 
 def test_the_grace_period_covers_one_poll_and_the_four_cleanup_deletes() -> None:
     pod = _cronjob()["spec"]["jobTemplate"]["spec"]["template"]["spec"]
-    delete_timeout = load_yaml(DRILL_DEFAULTS)[
-        "longhorn_restore_drill_delete_timeout_seconds"
-    ]
+    defaults: dict = as_object(load_yaml(DRILL_DEFAULTS), "defaults/main.yml")
+    delete_timeout = defaults["longhorn_restore_drill_delete_timeout_seconds"]
     assert pod["terminationGracePeriodSeconds"] > 10 + 4 * delete_timeout
 
 
@@ -83,9 +83,10 @@ def test_the_cronjob_is_unsuspended_and_never_overlaps() -> None:
 
 def test_the_script_reaches_the_pod_with_its_expansions_intact() -> None:
     """Flux substitutes `${VAR}` only where the tag's Kustomization carries a `postBuild`."""
-    (doc,) = yaml_fast.safe_load_all(
+    (raw,) = yaml_fast.safe_load_all(
         render_role_template(TAG, "script-configmap.yaml.j2")
     )
+    doc: dict = as_object(raw, "script-configmap.yaml")
     script = doc["data"]["longhorn-restore-drill.sh"]
     assert 'DRILL="restore-drill-${PVC}"' in script
     out = Path(tempfile.mkdtemp())

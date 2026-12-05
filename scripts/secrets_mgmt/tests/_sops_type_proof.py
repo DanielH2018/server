@@ -32,6 +32,7 @@ import yaml
 
 from _cluster_vars_fixture import make_sops_tree
 from lib import yaml_fast
+from lib.json_types import as_object
 from secrets_mgmt.cluster_vars import encrypt, write
 from secrets_mgmt.cluster_vars_check import Expected, ManifestEntry
 
@@ -64,7 +65,8 @@ def recorded_types(ciphertext: str) -> dict[str, str | None]:
 
     A field that is not a SOPS ciphertext maps to None.
     """
-    fields = yaml_fast.safe_load(ciphertext).get("stringData") or {}
+    manifest: dict = as_object(yaml_fast.safe_load(ciphertext), "ciphertext")
+    fields = manifest.get("stringData") or {}
     return {
         name: (m.group(1) if (m := _TYPE.match(str(value))) else None)
         for name, value in fields.items()
@@ -134,7 +136,7 @@ def build(out: Path, registry: str) -> None:
         raise SystemExit("cluster_vars write failed on the fixture tree")
     green = (tree.manifests / ENTRY.name).read_text()
 
-    red_obj = yaml_fast.safe_load(TEMPLATE)
+    red_obj: dict = as_object(yaml_fast.safe_load(TEMPLATE), "TEMPLATE")
     red_obj["metadata"]["name"] = "proof-red"
     red_obj["stringData"] = {field: int(VALUES[key]) for field, key in FIELDS.items()}
     red = encrypt(

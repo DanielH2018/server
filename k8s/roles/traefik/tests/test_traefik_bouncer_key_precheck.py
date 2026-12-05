@@ -18,6 +18,7 @@ import pytest
 import traefik_bouncer_key_precheck as precheck
 from _k8s_render import render_role_template
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
 from lib.repo_paths import SECRETS
 from renderer import shadow_diff
@@ -118,7 +119,7 @@ def _render_copy(tmp_path, stubs, switch: str = "true", key_digest: str | None =
 
 def _docs(files: dict[str, str]) -> list[dict]:
     return [
-        doc
+        as_object(doc, name)
         for name, text in sorted(files.items())
         if name != cluster.KUSTOMIZATION
         for doc in yaml_fast.safe_load_all(text)
@@ -164,7 +165,7 @@ def test_traefik_waits_on_the_precheck_and_the_precheck_on_crowdsec(switched_on)
     files = bundle_files(switched_on, {}, [TAG], "300s", DOTENV, (), ordering)
     flux = {
         doc["metadata"]["name"]: doc
-        for doc in yaml_fast.safe_load_all(files[f"flux/{TAG}.yaml"])
+        for doc in _docs({"flux": files[f"flux/{TAG}.yaml"]})
     }
     assert {"name": PRECHECK} in flux[TAG]["spec"]["dependsOn"]
     assert {"name": "crowdsec"} in flux[PRECHECK]["spec"]["dependsOn"]
@@ -195,9 +196,13 @@ def test_switched_off_renders_no_job_and_leaves_the_service_account(stubs, tmp_p
 
 def test_the_lapi_fence_admits_the_precheck_on_the_lapi_port_alone():
     """The peer the switched-on Job dials through; it must not share traefik's AppSec port."""
-    (policy,) = yaml_fast.safe_load_all(
-        render_role_template("netpol-baseline", "networkpolicy-crowdsec.yaml.j2")
-    )
+    policies: list[dict] = [
+        as_object(d, "networkpolicy-crowdsec.yaml.j2")
+        for d in yaml_fast.safe_load_all(
+            render_role_template("netpol-baseline", "networkpolicy-crowdsec.yaml.j2")
+        )
+    ]
+    (policy,) = policies
     rules = [
         rule
         for rule in policy["spec"]["ingress"]

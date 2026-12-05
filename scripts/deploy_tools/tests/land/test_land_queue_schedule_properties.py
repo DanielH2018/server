@@ -70,7 +70,7 @@ def test_a_waiting_draft_is_granted_next_or_told_the_rule_that_withholds_it(
 
 
 @given(
-    tip=_commits,
+    tip=st.sampled_from(["", "c1", "c2"]),
     places=st.lists(
         st.tuples(st.integers(0, 50), st.sampled_from(["", "c1", "c2"])), max_size=4
     ),
@@ -78,6 +78,7 @@ def test_a_waiting_draft_is_granted_next_or_told_the_rule_that_withholds_it(
 def test_next_passes_over_exactly_the_older_drafts_whose_heads_conflict_on_the_tip(
     tip, places
 ):
+    """A place that names no conflict is never passed over, even beside an empty tip."""
     others = tuple(
         Place(str(100 + n), f"head-{n}", ticket, Kind.K8S, conflicts_on=on)
         for n, (ticket, on) in enumerate(places)
@@ -91,7 +92,10 @@ def test_next_passes_over_exactly_the_older_drafts_whose_heads_conflict_on_the_t
         jobs=0,
     )
     older = [
-        p for p in others if (p.ticket, p.pr) < (20, "20") and p.conflicts_on != tip
+        p
+        for p in others
+        if (p.ticket, p.pr) < (20, "20")
+        and (p.conflicts_on == "" or p.conflicts_on != tip)
     ]
     first = min(older, key=lambda p: (p.ticket, p.pr), default=None)
     expected = Withheld(NextRule.OLDER_TICKET, first) if first else Next()

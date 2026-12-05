@@ -22,6 +22,7 @@ from deploy_tools.chained_timeout import promote_timeout
 from deploy_tools.kustomizations import kustomization_graph
 from lib import yaml_fast
 from lib.exit_codes import FAILED, OK, RENDER_OK
+from lib.json_types import as_object, as_object_list
 from lib.repo_paths import K8S_ROLES
 from renderer import homelab_render
 from renderer.renderer_lib.bundle import (
@@ -133,10 +134,11 @@ def test_a_rendered_precheck_directory_applies_before_its_tag_and_passes_check_b
         "precheck-check.yaml",
     ]
     assert f"name: {PRECHECK}" in (rendered / "precheck-check.yaml").read_text()
-    docs = {
-        d["metadata"]["name"]: d
-        for d in yaml_fast.safe_load_all((out / "flux" / f"{TAG}.yaml").read_text())
-    }
+    parsed: list[dict] = as_object_list(
+        list(yaml_fast.safe_load_all((out / "flux" / f"{TAG}.yaml").read_text())),
+        f"{TAG}.yaml",
+    )
+    docs = {d["metadata"]["name"]: d for d in parsed}
     assert set(docs) == {TAG, PRECHECK}
     assert {"name": PRECHECK} in docs[TAG]["spec"]["dependsOn"]
     assert TAG not in [e["name"] for e in docs[PRECHECK]["spec"].get("dependsOn", [])]
@@ -155,11 +157,12 @@ CONFIGMAP = "kind: ConfigMap\nmetadata:\n  name: x\n  namespace: homelab\n"
 def _docs(ordering: Ordering, tags, directories) -> dict[str, dict]:
     """Every tag Kustomization `bundle_files` writes for `tags`, by name."""
     files = bundle_files(directories, {}, tags, TIMEOUT, DOTENV, (), ordering)
-    return {
-        doc["metadata"]["name"]: doc
+    parsed: list[dict] = [
+        as_object(doc, f"{tag}.yaml")
         for tag in tags
         for doc in yaml_fast.safe_load_all(files[f"flux/{tag}.yaml"])
-    }
+    ]
+    return {doc["metadata"]["name"]: doc for doc in parsed}
 
 
 def _depends(doc: dict) -> list[str]:
@@ -212,20 +215,16 @@ def test_a_precheck_kind_inherits_its_tags_edges_and_the_tag_waits_on_it():
 
 def test_a_precheck_kind_follows_its_tag_in_suffix_order():
     files = bundle_files(_prechecking(), {}, ["bento-pdf", "pihole"], TIMEOUT, DOTENV)
-    names = [
-        d["metadata"]["name"]
-        for d in yaml_fast.safe_load_all(files["flux/pihole.yaml"])
-    ]
+    pihole_docs: list[dict] = as_object_list(
+        list(yaml_fast.safe_load_all(files["flux/pihole.yaml"])), "pihole.yaml"
+    )
+    names = [d["metadata"]["name"] for d in pihole_docs]
     assert PIHOLE_PRECHECK in names
     held = set(_prechecking())
     assert names == ["pihole"] + [
         kind.name("pihole") for kind in TAG_KINDS if kind.name("pihole") in held
     ]
-    precheck = next(
-        d
-        for d in yaml_fast.safe_load_all(files["flux/pihole.yaml"])
-        if d["metadata"]["name"] == PIHOLE_PRECHECK
-    )
+    precheck = next(d for d in pihole_docs if d["metadata"]["name"] == PIHOLE_PRECHECK)
     assert precheck["spec"]["path"] == f"./cluster/{PIHOLE_PRECHECK}"
     assert precheck["spec"]["deletionPolicy"] == "Orphan"
 
@@ -241,10 +240,10 @@ def test_a_tag_ending_in_the_precheck_suffix_takes_a_reserved_name():
 def test_the_precheck_timeout_outlasts_its_guard_jobs_deadline():
     """The default sits below the guard's 420s, so only a timeout read from the Job passes."""
     files = bundle_files(_prechecking(), {}, ["bento-pdf", "pihole"], "300s", DOTENV)
-    docs = {
-        d["metadata"]["name"]: d
-        for d in yaml_fast.safe_load_all(files["flux/pihole.yaml"])
-    }
+    parsed: list[dict] = as_object_list(
+        list(yaml_fast.safe_load_all(files["flux/pihole.yaml"])), "pihole.yaml"
+    )
+    docs = {d["metadata"]["name"]: d for d in parsed}
     assert PIHOLE_PRECHECK in docs, "flux/pihole.yaml holds no pihole-precheck"
     assert _seconds(docs[PIHOLE_PRECHECK]["spec"]["timeout"]) > 420
 
@@ -280,13 +279,13 @@ def test_a_revision_that_reruns_the_guard_counts_its_wait_in_verifys_timeout():
         return bundle_files(directories, {}, ["bento-pdf", "pihole"], TIMEOUT, DOTENV)
 
     old, new = bundle(420), bundle(480)
-    docs = [
-        doc
+    parsed: list[dict] = [
+        as_object(doc, path)
         for path, text in new.items()
         if path.startswith("flux/") and path != "flux/kustomization.yaml"
         for doc in yaml_fast.safe_load_all(text)
-        if doc.get("kind") == "Kustomization"
     ]
+    docs = [doc for doc in parsed if doc.get("kind") == "Kustomization"]
     depends_on, _ = kustomization_graph(docs)
     changed = changed_set(
         json.loads(new["digests.json"]), json.loads(old["digests.json"]), depends_on

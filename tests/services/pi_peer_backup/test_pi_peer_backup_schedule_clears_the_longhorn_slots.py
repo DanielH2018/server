@@ -16,6 +16,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from lib.estate import shared_vars
+from lib.json_types import as_object
 from lib.repo_paths import K8S_ROLES, LONGHORN_BACKUP_ROLE
 from _helpers import load_yaml
 
@@ -46,8 +47,8 @@ def _utc_minutes(local_cron: str, tz: str) -> set[tuple[int, int]]:
 
 def _longhorn_slots() -> dict[str, tuple[int, int]]:
     """Every Longhorn job that attaches or snapshots a backed-up volume, by UTC slot."""
-    drill = load_yaml(DRILL_DEFAULTS)
-    backup = load_yaml(BACKUP_DEFAULTS)
+    drill: dict = as_object(load_yaml(DRILL_DEFAULTS), "defaults/main.yml")
+    backup: dict = as_object(load_yaml(BACKUP_DEFAULTS), "defaults/main.yml")
     return {
         "daily backup": _hhmm(backup["k3s_longhorn_backup_cron"]),
         "restore drill": _hhmm(drill["k3s_longhorn_restore_drill_cron"]),
@@ -63,7 +64,8 @@ def _collisions(local_cron: str) -> dict[str, tuple[int, int]]:
 
 def test_the_deployed_schedule_is_clear_under_both_offsets() -> None:
     """CLEAN half: the value in defaults lands on no Longhorn slot in either DST state."""
-    schedule = load_yaml(PI_PEER_DEFAULTS)["pi_peer_backup_k8s_schedule"]
+    defaults: dict = as_object(load_yaml(PI_PEER_DEFAULTS), "defaults/main.yml")
+    schedule = defaults["pi_peer_backup_k8s_schedule"]
     assert _collisions(schedule) == {}, (
         f"pi_peer_backup_k8s_schedule {schedule!r} attaches the PVC while a Longhorn job "
         "runs; Longhorn refuses a volume in state `attaching` and skips it for the week"

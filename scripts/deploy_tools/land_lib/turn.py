@@ -648,7 +648,7 @@ def _wait(
     waiting = OnChange(say)
     waited = 0
     before = ln.ledger.turn_wait = ln.ledger.turn_wait or 0
-    ln.transitions.enter(State.QUEUED)
+    ln.transitions.enter(State.QUEUED, draft=bool(draft))
     try:
         while True:
             # Before the stand: the ssh session it opens waits only 3 heartbeats to try.

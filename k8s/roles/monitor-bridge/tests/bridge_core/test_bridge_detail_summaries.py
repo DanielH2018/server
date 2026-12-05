@@ -12,6 +12,7 @@ Run: uv run pytest k8s/roles/monitor-bridge/tests/bridge_core/test_bridge_detail
 import re
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.repo_paths import K8S_ROLES
 
 RULES = K8S_ROLES / "observability" / "files" / "rules" / "bridge-exporter.yaml"
@@ -43,7 +44,7 @@ ROW = re.compile(r'check="([a-z0-9_]+)"')
 
 def _row_rules() -> dict[str, str]:
     """`{check: summary}` for every rule that selects one row's homelab_check_success."""
-    doc = yaml_fast.safe_load(RULES.read_text())
+    doc: dict = as_object(yaml_fast.safe_load(RULES.read_text()), RULES.name)
     found = {}
     for group in doc["groups"]:
         for rule in group["rules"]:

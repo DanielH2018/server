@@ -22,9 +22,12 @@ from _helpers import load_yaml, REPO
 from _setup_render import CLAUDE_CODE, render_component_text
 from dev.fanout_lib import own_surface
 from lib.estate import host_vars
+from lib.json_types import as_object
 
 ROLE = CLAUDE_CODE
-DEFAULTS = load_yaml(ROLE / "defaults" / "main.yml")
+DEFAULTS: dict = as_object(
+    load_yaml(ROLE / "defaults" / "main.yml"), "defaults/main.yml"
+)
 SERVICE = "claude-fanout-server-lander.service.j2"
 TIMER = "claude-fanout-server-lander.timer.j2"
 

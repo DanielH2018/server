@@ -15,6 +15,7 @@ import re
 import pytest
 from lib.estate import host_vars
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.proc_testing import fake_bin, path_with, run
 from lib.repo_paths import REPO
 from renderer.renderer_lib import host as host_mode
@@ -133,8 +134,11 @@ def test_the_key_is_pinned_to_the_wrapper_the_package_installs():
 
 def test_the_pull_target_is_the_role_default_user_at_the_pis_server_ip():
     """`ansible_host` and `ansible_user` leave the inventory with Ansible (H7.18d)."""
-    defaults = yaml_fast.safe_load(
-        (REPO / "k8s/roles/pi-peer-backup/defaults/main.yml").read_text()
+    defaults: dict = as_object(
+        yaml_fast.safe_load(
+            (REPO / "k8s/roles/pi-peer-backup/defaults/main.yml").read_text()
+        ),
+        "defaults/main.yml",
     )
     pi = host_vars("daniel-pi")
     target = f"{defaults['pi_peer_backup_ssh_user']}@{pi['server_ip']}:{SRC}"

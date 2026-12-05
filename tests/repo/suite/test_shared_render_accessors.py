@@ -29,6 +29,7 @@ from _shell_render import (
     rendered_shell_texts,
 )
 from lib import yaml_fast
+from lib.json_types import as_object
 from validate.render_lib.shell import discover_templates
 from _setup_render import CLAUDE_CODE
 
@@ -42,15 +43,18 @@ def test_an_included_role_with_no_census_entry_renders(tmp_path) -> None:
     """
     dockerfile = tmp_path / "Dockerfile.j2"
     dockerfile.write_text("FROM alpine:3.24\n")
-    configmap = yaml_fast.safe_load(
-        render_k8s_template(
-            "image-builder",
-            "context-configmap.yaml.j2",
-            {
-                "image_builder_name": "freshrss",
-                "image_builder_dockerfile": str(dockerfile),
-            },
-        )
+    configmap: dict = as_object(
+        yaml_fast.safe_load(
+            render_k8s_template(
+                "image-builder",
+                "context-configmap.yaml.j2",
+                {
+                    "image_builder_name": "freshrss",
+                    "image_builder_dockerfile": str(dockerfile),
+                },
+            )
+        ),
+        "context-configmap.yaml.j2",
     )
     assert configmap["kind"] == "ConfigMap"
     assert configmap["metadata"]["name"] == "build-context-freshrss"

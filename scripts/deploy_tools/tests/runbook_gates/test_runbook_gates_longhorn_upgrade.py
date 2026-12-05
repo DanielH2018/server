@@ -10,6 +10,7 @@ import pytest
 from _gates_fakes import fake_tools, failing_read
 from deploy_tools.runbook_gates_lib import longhorn_upgrade as gates
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.k8s_objects import BackupTarget, LonghornVolume
 
 from lib.repo_paths import REPO as _REPO
@@ -170,7 +171,10 @@ def test_an_unparseable_stamp_is_flagged():
 
 def test_the_window_is_the_k3s_roles_own_number():
     # One source for the threshold: the same default monitor-bridge's check 7 is rendered from.
-    defaults = yaml_fast.safe_load(gates.K3S_HOST_CHECKS_DEFAULTS.read_text())
+    defaults: dict = as_object(
+        yaml_fast.safe_load(gates.K3S_HOST_CHECKS_DEFAULTS.read_text()),
+        "k3s host checks defaults",
+    )
     assert gates.restore_drill_max_age_s() == defaults[gates.MAX_AGE_KEY] * DAY > 0
 
 

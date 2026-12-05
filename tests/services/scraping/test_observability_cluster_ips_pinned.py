@@ -17,6 +17,7 @@ import pathlib
 
 import pytest
 from lib import yaml_fast
+from lib.json_types import as_object
 from _helpers import K8S_ROLES
 from lib.repo_paths import K8S_VARS
 from _k8s_render import rendered_docs
@@ -79,7 +80,9 @@ def _pin_values() -> dict[str, ipaddress.IPv4Address | ipaddress.IPv6Address]:
     resolved = {}
     for variable, source in CROSS_ROLE_PINS.items():
         if source not in by_file:
-            by_file[source] = yaml_fast.safe_load(source.read_text())
+            by_file[source] = as_object(
+                yaml_fast.safe_load(source.read_text()), source.name
+            )
         content = by_file[source]
         assert variable in content, f"{variable} must be defined in {source}"
         resolved[variable] = ipaddress.ip_address(str(content[variable]))

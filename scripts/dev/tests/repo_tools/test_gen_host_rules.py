@@ -14,6 +14,7 @@ import pytest
 
 from dev import gen_host_rules as g
 from lib import yaml_fast
+from lib.json_types import as_object
 
 # Non-vacuity: the hosts the inventory must keep declaring for the host table to mean much.
 FLEET = frozenset({"daniel-box", "daniel-server", "daniel-pi"})
@@ -25,7 +26,8 @@ NEW_HOST = "daniel-new"
 def _copies(text: str) -> dict[str, list[dict]]:
     """Each alert's rendered copies in a rule file's text."""
     copies = {}
-    for group in yaml_fast.safe_load(text)["groups"]:
+    rules: dict = as_object(yaml_fast.safe_load(text), "rule file")
+    for group in rules["groups"]:
         for rule in group["rules"]:
             copies.setdefault(rule["alert"], []).append(rule)
     return copies

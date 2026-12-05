@@ -11,6 +11,7 @@ import pytest
 
 from lib import yaml_fast
 from lib.exit_codes import RENDER_OK
+from lib.json_types import as_object
 from lib.proc_testing import run
 from lib.estate import shared_vars
 from lib.repo_paths import REPO
@@ -64,7 +65,10 @@ def test_cluster_renders_littlelink_in_the_c1_layout(out, stub_file):
         "kustomization.yaml",
         "service.yaml",
     ]
-    kustomization = yaml_fast.safe_load((tag / "kustomization.yaml").read_text())
+    kustomization: dict = as_object(
+        yaml_fast.safe_load((tag / "kustomization.yaml").read_text()),
+        "kustomization.yaml",
+    )
     assert kustomization["kind"] == "Kustomization"
     assert kustomization["resources"] == [f for f in files if f != "kustomization.yaml"]
 
@@ -77,7 +81,7 @@ def test_cluster_renders_littlelink_in_the_c1_layout(out, stub_file):
 
 
 def test_a_stub_file_missing_a_key_is_flagged(out, stub_file, tmp_path, capsys):
-    stubs = yaml_fast.safe_load(stub_file.read_text())
+    stubs: dict = as_object(yaml_fast.safe_load(stub_file.read_text()), "stubs.yml")
     del stubs["email"]
     short = tmp_path / "short.yml"
     short.write_text(shadow_diff.yaml.safe_dump(stubs))

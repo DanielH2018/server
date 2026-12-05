@@ -5,7 +5,7 @@ A push must carry the recorded tree. A pull-request head needs a record for any 
 Run: uv run pytest scripts/dev/tests/ci/test_tested_tree.py
 """
 
-import json
+import time
 
 import pytest
 
@@ -325,9 +325,8 @@ def _pull(head, state="open", head_repo=REPO_NAME) -> JsonObject:
     return {"state": state, "head": {"sha": head, "repo": {"full_name": head_repo}}}
 
 
-def _record(checkout, base, pulls, tested):
-    """`record_batch` for members #1 and #2; (what it says, the statuses it posted)."""
-    posted = []
+def _stack(checkout, base, pulls, tested):
+    """`stack_batch` for members #1 and #2; (its records, what it says)."""
 
     def get(path: str) -> JsonValue:
         answer = pulls[int(path.rsplit("/", 1)[1]) - 1]
@@ -335,41 +334,21 @@ def _record(checkout, base, pulls, tested):
             raise answer
         return answer
 
-    told = tested_tree.record_batch(
-        get,
-        lambda path, body: posted.append((path, body)),
-        REPO_NAME,
-        [1, 2],
-        base,
-        tested,
-        RUN_URL,
-        cwd=checkout,
-    )
-    return told, posted
+    return tested_tree.stack_batch(get, REPO_NAME, [1, 2], base, tested, cwd=checkout)
 
 
-def _statuses(heads, trees):
+def _records(numbers, heads, trees):
     return [
-        (
-            f"repos/{REPO_NAME}/statuses/{head}",
-            {
-                "state": "success",
-                "context": tested_tree.CONTEXT,
-                "description": tree,
-                "target_url": RUN_URL,
-            },
-        )
-        for head, tree in zip(heads, trees, strict=True)
+        tested_tree.Record(*record)
+        for record in zip(numbers, heads, trees, strict=True)
     ]
 
 
-def test_a_batch_records_each_members_stacked_tree_on_its_head(tmp_path):
+def test_a_batch_answers_each_members_stacked_tree_for_its_head(tmp_path):
     checkout, base, heads, trees = _batch(tmp_path)
-    told, posted = _record(checkout, base, [_pull(h) for h in heads], trees[-1])
-    assert posted == _statuses(heads, trees)
-    assert told == f"recorded #1 {heads[0][:8]}, #2 {heads[1][:8]}"
-    # What it wrote is what the readers accept.
-    assert _prove_head([{**posted[0][1], "creator": {"login": tested_tree.CREATOR}}])
+    records, told = _stack(checkout, base, [_pull(h) for h in heads], trees[-1])
+    assert records == _records([1, 2], heads, trees)
+    assert told == f"stacked #1 {heads[0][:8]}, #2 {heads[1][:8]}"
 
 
 @pytest.mark.parametrize(
@@ -379,12 +358,12 @@ def test_a_batch_records_each_members_stacked_tree_on_its_head(tmp_path):
         ("fork", "nothing: #2 is not an open pull request from a branch of this"),
         ("closed", "nothing: #1 is not an open pull request from a branch of this"),
         ("conflict", "nothing: #2 does not merge onto the run's base"),
-        ("unreadable", "recording failed: OSError"),
-        ("malformed", "recording failed: ValueError: pull.head:"),
-        ("unfetchable", "recording failed: CalledProcessError"),
+        ("unreadable", "stacking failed: OSError"),
+        ("malformed", "stacking failed: ValueError: pull.head:"),
+        ("unfetchable", "stacking failed: CalledProcessError"),
     ],
 )
-def test_a_batch_the_gate_refuses_or_cannot_rebuild_records_nothing(
+def test_a_batch_the_gate_refuses_or_cannot_rebuild_answers_no_record(
     tmp_path, case, why
 ):
     second = {"a.txt": "two\n"} if case == "conflict" else None
@@ -404,27 +383,56 @@ def test_a_batch_the_gate_refuses_or_cannot_rebuild_records_nothing(
         pulls[1] = {"state": "open", "head": heads[1]}
     elif case == "unfetchable":
         pulls[1] = _pull("f" * 40)
-    told, posted = _record(checkout, base, pulls, tested)
-    assert posted == []
+    records, told = _stack(checkout, base, pulls, tested)
+    assert records == []
     assert why in told
 
 
-def test_main_records_the_batch_its_body_names_and_exits_zero(
+def _main_records(tmp_path, monkeypatch, body, pulls, base, tested) -> str:
+    """Run `stack-batch` in the cwd with this body; the `records=` value it wrote."""
+    output = tmp_path / "github-output"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    monkeypatch.setenv(tested_tree.BODY_ENV, body)
+    argv = ["stack-batch", "--repo", REPO_NAME, "--base", base, "--tested-tree", tested]
+
+    def get(path: str) -> JsonValue:
+        return pulls[int(path.rsplit("/", 1)[1]) - 1]
+
+    assert tested_tree.main(argv, get) == 0
+    (line,) = output.read_text().splitlines()
+    name, _, value = line.partition("=")
+    assert name == "records"
+    return value
+
+
+def test_main_answers_the_records_of_the_batch_its_body_names_and_exits_zero(
     tmp_path, monkeypatch, capsys
 ):
     checkout, base, heads, trees = _batch(tmp_path)
     monkeypatch.chdir(checkout)
-    monkeypatch.setenv(tested_tree.BODY_ENV, "A batch.\n\nMembers: #1 #2\n")
-    posted = []
-    argv = ["record-batch", "--repo", REPO_NAME, "--base", base]
-    argv += ["--tested-tree", trees[-1], "--run-url", RUN_URL]
+    body = "A batch.\n\nMembers: #1 #2\n"
+    pulls = [_pull(h) for h in heads]
+    records = _main_records(tmp_path, monkeypatch, body, pulls, base, trees[-1])
+    assert records == f"1:{heads[0]}:{trees[0]} 2:{heads[1]}:{trees[1]}"
+    assert "stacked #1" in capsys.readouterr().out
 
-    def get(path: str) -> JsonValue:
-        return _pull(heads[int(path.rsplit("/", 1)[1]) - 1])
 
-    assert tested_tree.main(argv, get, lambda *call: posted.append(call)) == 0
-    assert posted == _statuses(heads, trees)
-    assert "recorded #1" in capsys.readouterr().out
+def test_a_batch_that_overruns_its_budget_answers_no_record_and_says_why(
+    tmp_path, monkeypatch, capsys
+):
+    """A slow API ends inside the script, so the step's log says why nothing was recorded."""
+    output = tmp_path / "github-output"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    monkeypatch.setenv(tested_tree.BODY_ENV, "Members: #1 #2\n")
+    argv = ["stack-batch", "--repo", REPO_NAME, "--base", SQUASH, "--tested-tree", TREE]
+
+    def hung(_path: str) -> JsonValue:
+        time.sleep(30)
+        return {}
+
+    assert tested_tree.main(argv, hung, budget_s=1) == 0
+    assert output.read_text() == "records=\n"
+    assert "stacking failed: TimeoutError" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("ahead_merged", [True, False])
@@ -434,29 +442,13 @@ def test_a_batch_stacked_on_another_records_its_own_members_once_that_one_merged
     """#2's batch was stacked on #1's, so its run tested the tree that holds both."""
     checkout, base, heads, trees = _batch(tmp_path)
     monkeypatch.chdir(checkout)
-    monkeypatch.setenv(tested_tree.BODY_ENV, "Members: #2\nStacked on: #1\n")
-    posted = []
-    argv = ["record-batch", "--repo", REPO_NAME, "--base", base]
-    argv += ["--tested-tree", trees[-1], "--run-url", RUN_URL]
     ahead = {**_pull(heads[0], state="closed"), "merged": ahead_merged}
-
-    def get(path: str) -> JsonValue:
-        return [ahead, _pull(heads[1])][int(path.rsplit("/", 1)[1]) - 1]
-
-    assert tested_tree.main(argv, get, lambda *call: posted.append(call)) == 0
+    body = "Members: #2\nStacked on: #1\n"
+    pulls = [ahead, _pull(heads[1])]
+    records = _main_records(tmp_path, monkeypatch, body, pulls, base, trees[-1])
     told = capsys.readouterr().out
     if ahead_merged:
-        assert posted == _statuses(heads[1:], trees[1:])
-        assert told.startswith(f"recorded #2 {heads[1][:8]}")
+        assert records == f"2:{heads[1]}:{trees[1]}"
+        assert told.startswith(f"stacked #2 {heads[1][:8]}")
     else:
-        assert posted == [] and "nothing: #1 is not an open pull request" in told
-
-
-@pytest.mark.parametrize("body", [None, {"state": "success"}])
-def test_a_request_with_a_body_is_a_post_of_that_body_as_json(body):
-    request = tested_tree._request("the-token", "repos/o/r/statuses/abc", body)
-    assert request.full_url == "https://api.github.com/repos/o/r/statuses/abc"
-    assert request.get_header("Authorization") == "Bearer the-token"
-    assert request.get_method() == ("GET" if body is None else "POST")
-    sent = request.data
-    assert (json.loads(sent) if isinstance(sent, bytes) else sent) == body
+        assert records == "" and "nothing: #1 is not an open pull request" in told

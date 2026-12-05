@@ -17,6 +17,7 @@ import pytest
 
 import pihole_gravity
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
 from lib.repo_paths import SECRETS
 from renderer import shadow_diff
@@ -317,7 +318,7 @@ def _render_tree_copy(tmp_path, stubs, edit=None) -> cluster.RenderedTag:
 
 def _docs(texts: dict[str, str]) -> list[dict]:
     return [
-        doc
+        as_object(doc, name)
         for name, text in sorted(texts.items())
         if name != "kustomization.yaml"
         for doc in yaml_fast.safe_load_all(text)
@@ -345,8 +346,9 @@ def test_the_job_applies_the_declaration_the_role_defaults_hold(flipped_tag):
     (configmap,) = [
         doc for doc in _docs(flipped_tag.kinds[VERIFY]) if doc["kind"] == "ConfigMap"
     ]
-    defaults = yaml_fast.safe_load(
-        (K8S_ROLES / TAG / "defaults" / "main.yml").read_text()
+    defaults: dict = as_object(
+        yaml_fast.safe_load((K8S_ROLES / TAG / "defaults" / "main.yml").read_text()),
+        "defaults/main.yml",
     )
     assert json.loads(configmap["data"]["declared.json"]) == {
         "adlists": defaults["pihole_k8s_adlists"],
@@ -383,8 +385,8 @@ def test_every_input_either_pod_names_is_one_the_roll_digest_reads(flipped_tag):
     sources = {
         (doc["kind"], doc["metadata"]["name"]): f"{name}.j2"
         for name, text in flipped_tag.files.items()
-        for doc in yaml_fast.safe_load_all(text)
-        if doc and doc.get("kind") in ("ConfigMap", "Secret")
+        for doc in _docs({name: text})
+        if doc.get("kind") in ("ConfigMap", "Secret")
     }
     deployments = [
         doc
@@ -443,7 +445,7 @@ def test_instance_2_applies_from_pihole_deferred_after_instance_1_is_ready(flipp
     files = bundle_files(flipped_tag.directories(), {}, [TAG], "600s", DOTENV)
     kustomizations = {
         doc["metadata"]["name"]: doc["spec"]
-        for doc in yaml_fast.safe_load_all(files[f"flux/{TAG}.yaml"])
+        for doc in _docs({"flux": files[f"flux/{TAG}.yaml"]})
     }
     for name in ("pihole", "pihole-deferred", "pihole-verify"):
         assert kustomizations[name]["wait"] is True, name

@@ -6,6 +6,7 @@ points `SLSKD_CONFIG` at the mounted file.
 
 from _helpers import K8S_ROLES
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.guard_jinja_env import register_ansible_filters
 from lib.k8s_roles import k8s_entries
 
@@ -27,7 +28,7 @@ def _render(template: str) -> dict:
     install_lookup(env, ctx)
     register_ansible_filters(env)
     [doc] = [
-        d
+        as_object(d, template)
         for d in yaml_fast.safe_load_all(env.get_template(template).render(**ctx))
         if d
     ]
@@ -36,7 +37,9 @@ def _render(template: str) -> dict:
 
 def test_slskd_reads_the_search_retention_from_the_mounted_options_file():
     configmap = _render("configmap-options.yaml.j2")
-    options = yaml_fast.safe_load(configmap["data"]["slskd.yml"])
+    options: dict = as_object(
+        yaml_fast.safe_load(configmap["data"]["slskd.yml"]), "slskd.yml"
+    )
     assert options["retention"]["search"] >= 5  # slskd refuses to start below 5 minutes
 
     pod = _render("deployment.yaml.j2")["spec"]["template"]["spec"]

@@ -32,6 +32,7 @@ from types import ModuleType
 
 import pytest
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.proc_testing import DEFAULT_TIMEOUT
 from renderer.renderer_lib import host as host_mode
 from validate import host_package_cases
@@ -118,7 +119,9 @@ def test_b_matches_the_pi_packages_docker_ce_pin_and_a_does_not(tmp_path, pi):
 
 
 def _nfpm(directory: Path) -> dict:
-    return yaml_fast.safe_load((directory / "nfpm.yaml").read_text())
+    return as_object(
+        yaml_fast.safe_load((directory / "nfpm.yaml").read_text()), "nfpm.yaml"
+    )
 
 
 def test_the_red_fixture_is_the_real_pi_package_with_one_exact_depends_on_b(
@@ -196,7 +199,10 @@ def test_the_host_packages_job_runs_the_engine_case():
 def test_case_inputs_names_the_engine_case():
     # The census reaches a case module only once main imports it, so a PR changing only this case
     # would skip the cases until then.
-    jobs = yaml_fast.safe_load((fx.REPO / CI_WORKFLOW).read_text())["jobs"]
+    workflow: dict = as_object(
+        yaml_fast.safe_load((fx.REPO / CI_WORKFLOW).read_text()), "ci.yml"
+    )
+    jobs = workflow["jobs"]
     (render,) = [
         step
         for step in jobs["host_packages_build"]["steps"]

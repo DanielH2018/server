@@ -15,6 +15,7 @@ from lib.guard_jinja_env import FilterError, repo_filters
 
 from _k8s_render import host_context, render_pod_env, render_role_template
 from lib import yaml_fast
+from lib.json_types import as_object
 from renderer.template_filters.scrape_jobs import entry_port, metrics_port, scrape_jobs
 
 # Each must still render from an entry, so a dropped `metrics` item fails here.
@@ -43,20 +44,26 @@ def _scrape_targets(prometheus_text: str) -> dict[str, list[str]]:
 
 
 def _scrape_configs(prometheus_text: str) -> dict[str, dict]:
-    doc = next(
-        d
+    docs: list[dict] = [
+        as_object(d, "prometheus.yaml")
         for d in yaml_fast.safe_load_all(prometheus_text)
-        if d and d.get("kind") == "ConfigMap"
+        if d
+    ]
+    doc = next(d for d in docs if d.get("kind") == "ConfigMap")
+    prometheus: dict = as_object(
+        yaml_fast.safe_load(doc["data"]["prometheus.yml"]), "prometheus.yml"
     )
-    jobs = yaml_fast.safe_load(doc["data"]["prometheus.yml"])["scrape_configs"]
-    return {job["job_name"]: job for job in jobs}
+    return {job["job_name"]: job for job in prometheus["scrape_configs"]}
 
 
 def _service_ports(text: str) -> list[int]:
+    docs: list[dict] = [
+        as_object(doc, "services.yaml") for doc in yaml_fast.safe_load_all(text) if doc
+    ]
     return [
         port["port"]
-        for doc in yaml_fast.safe_load_all(text)
-        if doc and doc.get("kind") == "Service"
+        for doc in docs
+        if doc.get("kind") == "Service"
         for port in doc["spec"]["ports"]
     ]
 
@@ -164,11 +171,14 @@ def test_the_gpu_jobs_pod_filter_and_the_exporters_listener_read_one_port():
     assert port_filter["regex"] == "9999"
     assert "9101" not in prometheus
     daemonset = render_role_template("gpu-exporter", "daemonset.yaml.j2", overrides)
-    (exporter,) = next(
-        doc
+    daemonsets: list[dict] = [
+        as_object(doc, "daemonset.yaml")
         for doc in yaml_fast.safe_load_all(daemonset)
-        if doc and doc.get("kind") == "DaemonSet"
-    )["spec"]["template"]["spec"]["containers"]
+        if doc
+    ]
+    (exporter,) = next(doc for doc in daemonsets if doc.get("kind") == "DaemonSet")[
+        "spec"
+    ]["template"]["spec"]["containers"]
     assert exporter["command"][2:4] == ["--port", "9999"]
     assert [p["containerPort"] for p in exporter["ports"]] == [9999]
     assert exporter["readinessProbe"]["tcpSocket"]["port"] == 9999

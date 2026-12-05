@@ -20,6 +20,7 @@ from _checkout_package import render_daniel_box
 
 from lib import yaml_fast
 from lib.estate import shared_vars
+from lib.json_types import as_object
 from lib.repo_paths import REPO
 from renderer.renderer_lib import host as host_mode
 
@@ -237,8 +238,11 @@ def test_the_settings_carry_the_shared_ci_contexts_and_the_prometheus_cluster_ip
     groups = _group_vars()
     assert settings["CI_CONTEXTS"] == ",".join(groups["ci_required_contexts"])
     assert settings["CI_ANCESTOR_WALK_MAX"] == str(groups["ci_ancestor_walk_max"])
-    observability = yaml_fast.safe_load(
-        (REPO / "k8s/roles/observability/defaults/main.yml").read_text()
+    observability: dict = as_object(
+        yaml_fast.safe_load(
+            (REPO / "k8s/roles/observability/defaults/main.yml").read_text()
+        ),
+        "observability defaults/main.yml",
     )
     ip = observability["observability_prometheus_cluster_ip"]
     assert settings["PROMETHEUS_URLS"] == f"http://{ip}:9090"
@@ -246,11 +250,17 @@ def test_the_settings_carry_the_shared_ci_contexts_and_the_prometheus_cluster_ip
 
 def test_the_nfpm_pin_is_ci_s():
     # fact: hosts/components/builder/CLAUDE.md#What the component installs
-    ci = yaml_fast.safe_load((REPO / ".github/workflows/ci.yml").read_text())
+    ci: dict = as_object(
+        yaml_fast.safe_load((REPO / ".github/workflows/ci.yml").read_text()), "ci.yml"
+    )
     env = ci["jobs"]["host_packages_build"]["env"]
-    tools = yaml_fast.safe_load(
-        (REPO / "hosts/packages/homelab-tools/package.yml").read_text()
-    )["tools"]
+    tools_doc: dict = as_object(
+        yaml_fast.safe_load(
+            (REPO / "hosts/packages/homelab-tools/package.yml").read_text()
+        ),
+        "package.yml",
+    )
+    tools = tools_doc["tools"]
     assert tools["nfpm"]["amd64"]["version"] == env["NFPM_VERSION"]
     assert tools["nfpm"]["amd64"]["sha256"] == env["NFPM_SHA256"]
 

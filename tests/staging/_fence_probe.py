@@ -18,6 +18,7 @@ from lib.estate import host_vars, shared_vars
 from _helpers import REPO
 from _shell_render import render_shell_script
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.proc_testing import fake_bin
 
 HYPERVISOR = REPO / "hosts" / "components" / "hypervisor"
@@ -36,8 +37,11 @@ def _all_vars():
     return shared_vars()
 
 
-def _hypervisor_defaults():
-    return yaml_fast.safe_load((HYPERVISOR / "defaults" / "main.yml").read_text())
+def _hypervisor_defaults() -> dict:
+    return as_object(
+        yaml_fast.safe_load((HYPERVISOR / "defaults" / "main.yml").read_text()),
+        "defaults/main.yml",
+    )
 
 
 def _load_host_vars(host: str):

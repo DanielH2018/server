@@ -1,0 +1,588 @@
+#!/usr/bin/env python3
+"""Fetch the missing tracks of a stuck Lidarr album one at a time from Soulseek.
+
+Soularr and Lidarr's own searches look for whole albums. An album that neither finds within
+`STUCK_DAYS` of first being seen missing is stuck: often a compilation or a box set, where no
+one shares the whole release but many share its songs. Each cycle this sidecar searches slskd
+for a few of the stuck albums' missing tracks, one track per search, and downloads a file whose
+name carries the track's title and whose length matches the track's duration. Once the file has
+arrived, it imports it onto that one track with Lidarr's `ManualImport`, but only when Lidarr's
+own tag match names the same song. The album stays wanted until every track has a file.
+
+Paced for a shared Soulseek account: `SEARCHES_PER_CYCLE` searches every `INTERVAL` seconds,
+one track per album per cycle in turn, and a track that finds nothing waits `RETRY_HOURS`,
+doubling up to `MAX_RETRY_DAYS`, before it is searched again. A disconnected slskd (HTTP 409)
+ends the cycle. The state file on the slskd-config claim keeps each album's first-seen time,
+each track's retry schedule and the downloads in flight across restarts.
+
+`DRY_RUN` (true unless set to 0, false or no) searches and logs each match but downloads and
+imports nothing. The loop never exits: a failed cycle is logged and the next one runs.
+
+Usage:
+
+    python /app/track_fetch.py [--once]
+
+Environment: LIDARR_URL, LIDARR_API_KEY, SLSKD_URL, DOWNLOADS_DIR, STATE_FILE, HEARTBEAT_FILE,
+INTERVAL, SEARCHES_PER_CYCLE, STUCK_DAYS, RETRY_HOURS, MAX_RETRY_DAYS, DRY_RUN.
+
+Tests: uv run pytest k8s/roles/slskd/tests/test_track_fetch.py
+"""
+
+import argparse
+import json
+import os
+import re
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from collections.abc import Callable
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+
+def _env(name: str, default: str) -> str:
+    return os.environ.get(name, default)
+
+
+LIDARR_URL = _env("LIDARR_URL", "http://lidarr:8686").rstrip("/")
+LIDARR_API_KEY = _env("LIDARR_API_KEY", "")
+SLSKD_URL = _env("SLSKD_URL", "http://127.0.0.1:5030").rstrip("/")
+DOWNLOADS_DIR = Path(_env("DOWNLOADS_DIR", "/data/torrents/slskd"))
+STATE_FILE = Path(_env("STATE_FILE", "/state/track-fetch.json"))
+HEARTBEAT_FILE = Path(_env("HEARTBEAT_FILE", "/tmp/heartbeat"))
+INTERVAL = int(_env("INTERVAL", "600"))
+SEARCHES_PER_CYCLE = int(_env("SEARCHES_PER_CYCLE", "3"))
+STUCK_DAYS = float(_env("STUCK_DAYS", "7"))
+RETRY_HOURS = float(_env("RETRY_HOURS", "24"))
+MAX_RETRY_DAYS = float(_env("MAX_RETRY_DAYS", "14"))
+DRY_RUN = _env("DRY_RUN", "true").strip().lower() not in ("0", "false", "no")
+
+DAY = 86400
+HTTP_TIMEOUT = 30
+SEARCH_TIMEOUT_MS = 15000
+SEARCH_POLL_S = 5
+# A download that has not arrived in this long is dropped and its track retried later.
+PENDING_TIMEOUT = 6 * 3600
+# A file this many seconds longer or shorter than the track is another recording.
+DURATION_TOLERANCE_S = 5
+VARIOUS_ARTISTS = "variousartists"
+# Lossy first, as Soularr's allowed_filetypes order is.
+EXTENSIONS = ("mp3", "flac")
+MIN_MP3_BITRATE = 256
+PAGE_SIZE = 1000
+
+# The parsed JSON body of one HTTP call, or None; `request` below, or a test's fake.
+Request = Callable[..., object]
+
+
+class Disconnected(Exception):
+    """slskd answered 409: it is not connected to the Soulseek server."""
+
+
+def log(*parts: object) -> None:
+    print(time.strftime("%Y-%m-%dT%H:%M:%S"), *parts, flush=True)
+
+
+def normalise(text: str) -> str:
+    """`text` folded to lowercase letters and digits, without a bracketed suffix."""
+    text = re.sub(r"[(\[（【].*?[)\]）】]", "", text or "")
+    return "".join(c for c in text.casefold() if c.isalnum())
+
+
+def request(
+    url: str,
+    method: str = "GET",
+    headers: dict[str, str] | None = None,
+    data: object = None,
+    timeout: float = HTTP_TIMEOUT,
+) -> object:
+    """One HTTP call; an HTTP 409 from slskd raises `Disconnected`."""
+    hdrs = {"User-Agent": "track-fetch", **(headers or {})}
+    body = None
+    if data is not None:
+        body = json.dumps(data).encode()
+        hdrs["Content-Type"] = "application/json"
+    req = urllib.request.Request(url, headers=hdrs, data=body, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            raw = resp.read()
+    except urllib.error.HTTPError as e:
+        if e.code == 409:
+            raise Disconnected(url) from e
+        raise
+    return json.loads(raw) if raw else None
+
+
+@dataclass(frozen=True)
+class Album:
+    """One monitored album Lidarr lists as missing.
+
+    Attributes:
+        id: Lidarr's album id.
+        artist_id: Its artist.
+        artist: The artist's name.
+        release_id: Its monitored release, or None when it has none.
+    """
+
+    id: int
+    artist_id: int
+    artist: str
+    release_id: int | None
+
+
+@dataclass(frozen=True)
+class Track:
+    """One track of a stuck album that has no file.
+
+    Attributes:
+        id: Lidarr's track id.
+        title: The track's title.
+        duration_s: Its length in seconds, or None when Lidarr has none.
+        album_id: Its album.
+        release_id: The album's monitored release, which `id` belongs to.
+        artist_id: The album's artist.
+        artist: The album artist's name, which a compilation's search leaves out.
+    """
+
+    id: int
+    title: str
+    duration_s: float | None
+    album_id: int
+    release_id: int
+    artist_id: int
+    artist: str
+
+    def query(self) -> str:
+        """The slskd search text: the title, with the artist unless it is a compilation."""
+        title = (
+            re.sub(r"\s*[(\[（【].*?[)\]）】]", "", self.title).strip() or self.title
+        )
+        if normalise(self.artist) == VARIOUS_ARTISTS:
+            return title
+        return "%s %s" % (self.artist, title)
+
+
+@dataclass(frozen=True)
+class Candidate:
+    """A file one Soulseek peer offers.
+
+    Attributes:
+        username: The peer.
+        filename: The file's full remote path.
+        size: Its size in bytes.
+    """
+
+    username: str
+    filename: str
+    size: int
+
+
+@dataclass(frozen=True)
+class Pending:
+    """A download in flight, and the track it is for.
+
+    Attributes:
+        track: The track the file is for.
+        path: Where slskd will put the finished file.
+        size: Its expected size in bytes.
+        enqueued: Epoch seconds the download was asked for.
+    """
+
+    track: Track
+    path: str
+    size: int
+    enqueued: float
+
+
+@dataclass
+class State:
+    """What the loop keeps on the claim between cycles and restarts.
+
+    Attributes:
+        first_seen: album id -> epoch seconds the fetcher first saw it missing.
+        tries: track id -> [searches that found nothing, epoch seconds it may search again].
+        album_turn: album id -> epoch seconds a track of it was last searched.
+        pending: The downloads in flight.
+    """
+
+    first_seen: dict[str, float] = field(default_factory=dict)
+    tries: dict[str, list[float]] = field(default_factory=dict)
+    album_turn: dict[str, float] = field(default_factory=dict)
+    pending: list[Pending] = field(default_factory=list)
+
+
+def load_state(path: Path) -> State | None:
+    """The saved state, or None when the fetcher has never run."""
+    try:
+        raw = json.loads(path.read_text())
+    except FileNotFoundError:
+        return None
+    return State(
+        first_seen=raw.get("first_seen", {}),
+        tries=raw.get("tries", {}),
+        album_turn=raw.get("album_turn", {}),
+        pending=[
+            Pending(Track(**p["track"]), p["path"], p["size"], p["enqueued"])
+            for p in raw.get("pending", [])
+        ],
+    )
+
+
+def save_state(path: Path, state: State) -> None:
+    """Writes `state` atomically, so an interrupted write never leaves half a file."""
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(asdict(state)))
+    tmp.replace(path)
+
+
+def parse_albums(page: object) -> list[Album]:
+    """Albums from one full page of Lidarr's `wanted/missing`.
+
+    Raises:
+        ValueError: The answer is not a full page.
+    """
+    if not isinstance(page, dict) or page["totalRecords"] > len(page["records"]):
+        raise ValueError("Lidarr's wanted/missing answered no full page")
+    return [
+        Album(
+            id=r["id"],
+            artist_id=r["artistId"],
+            artist=r["artist"]["artistName"],
+            release_id=next(
+                (rel["id"] for rel in r.get("releases") or [] if rel.get("monitored")),
+                None,
+            ),
+        )
+        for r in page["records"]
+    ]
+
+
+def stuck_albums(
+    albums: list[Album], state: State, now: float, first_run: bool
+) -> list[Album]:
+    """The missing albums first seen at least `STUCK_DAYS` ago, recording new ones.
+
+    On the first run every album already missing counts as stuck. An album no longer missing
+    is forgotten.
+    """
+    seen_ago = now - STUCK_DAYS * DAY if first_run else now
+    ids = {str(a.id) for a in albums}
+    state.first_seen = {k: v for k, v in state.first_seen.items() if k in ids}
+    for a in albums:
+        state.first_seen.setdefault(str(a.id), seen_ago)
+    return [a for a in albums if now - state.first_seen[str(a.id)] >= STUCK_DAYS * DAY]
+
+
+def due(track_id: int, state: State, now: float) -> bool:
+    """Whether a track's retry wait has run out."""
+    entry = state.tries.get(str(track_id))
+    return entry is None or now >= entry[1]
+
+
+def back_off(track_id: int, state: State, now: float) -> None:
+    """Records a search that found nothing, doubling the track's wait up to the cap."""
+    count = state.tries.get(str(track_id), [0, 0])[0] + 1
+    wait = min(RETRY_HOURS * 3600 * 2 ** (count - 1), MAX_RETRY_DAYS * DAY)
+    state.tries[str(track_id)] = [count, now + wait]
+
+
+def choose_file(track: Track, responses: object) -> Candidate | None:
+    """The best file for `track` among slskd's search responses, or None.
+
+    A file qualifies when its extension is in `EXTENSIONS`, an MP3 reaches `MIN_MP3_BITRATE`,
+    its name carries the track's title, and its length is within `DURATION_TOLERANCE_S` of the
+    track's. Among those, MP3 beats FLAC, then a free upload slot, then the faster peer.
+    """
+    if not isinstance(responses, list):
+        raise ValueError("slskd's search responses answered no list")
+    if track.duration_s is None:
+        return None
+    title = normalise(track.title)
+    best = None
+    for response in responses:
+        for f in response.get("files") or []:
+            ext = (f.get("extension") or f["filename"].rsplit(".", 1)[-1]).lower()
+            if ext not in EXTENSIONS:
+                continue
+            if ext == "mp3" and (f.get("bitRate") or 0) < MIN_MP3_BITRATE:
+                continue
+            length = f.get("length")
+            if length is None or abs(length - track.duration_s) > DURATION_TOLERANCE_S:
+                continue
+            name = f["filename"].replace("\\", "/").rsplit("/", 1)[-1]
+            if not title or title not in normalise(name):
+                continue
+            rank = (
+                EXTENSIONS.index(ext),
+                not response.get("hasFreeUploadSlot"),
+                -(response.get("uploadSpeed") or 0),
+            )
+            if best is None or rank < best[0]:
+                best = (rank, Candidate(response["username"], f["filename"], f["size"]))
+    return None if best is None else best[1]
+
+
+@dataclass(frozen=True)
+class Env:
+    """The boundaries a cycle reaches through; a test passes fakes.
+
+    Attributes:
+        request: Makes one HTTP call to Lidarr or slskd.
+        downloads_dir: slskd's downloads folder, as this container mounts it.
+        dry_run: search and log each match, and download and import nothing.
+        sleep: Waits between polls of a running search.
+    """
+
+    request: Request = request
+    downloads_dir: Path = DOWNLOADS_DIR
+    dry_run: bool = DRY_RUN
+    sleep: Callable[[float], None] = time.sleep
+
+
+def local_path(downloads_dir: Path, remote: str) -> Path:
+    """Where slskd puts a finished download: <downloads>/<remote folder>/<file name>."""
+    parts = remote.replace("\\", "/").split("/")
+    if len(parts) > 1:
+        return downloads_dir / parts[-2] / parts[-1]
+    return downloads_dir / parts[-1]
+
+
+def missing_tracks(request_: Request, album: Album) -> list[Track]:
+    """The file-less tracks of an album's monitored release."""
+    if album.release_id is None:
+        return []
+    rows = request_(
+        "%s/api/v1/track?albumReleaseId=%d" % (LIDARR_URL, album.release_id),
+        headers={"X-Api-Key": LIDARR_API_KEY},
+    )
+    if not isinstance(rows, list):
+        raise ValueError("Lidarr's track answered no list")
+    return [
+        Track(
+            id=t["id"],
+            title=t["title"],
+            duration_s=t["duration"] / 1000 if t.get("duration") else None,
+            album_id=album.id,
+            release_id=album.release_id,
+            artist_id=album.artist_id,
+            artist=album.artist,
+        )
+        for t in rows
+        if not t.get("hasFile")
+    ]
+
+
+def search(env: Env, track: Track) -> object:
+    """Runs one slskd search for `track` and returns its responses."""
+    request_ = env.request
+    created = request_(
+        SLSKD_URL + "/api/v0/searches",
+        method="POST",
+        data={
+            "searchText": track.query(),
+            "searchTimeout": SEARCH_TIMEOUT_MS,
+            "filterResponses": True,
+            "minimumResponseFileCount": 1,
+            "responseLimit": 100,
+        },
+    )
+    if not isinstance(created, dict):
+        raise ValueError("slskd's searches answered no object")
+    deadline = time.time() + SEARCH_TIMEOUT_MS / 1000 + 60
+    while time.time() < deadline:
+        env.sleep(SEARCH_POLL_S)
+        status = request_("%s/api/v0/searches/%s" % (SLSKD_URL, created["id"]))
+        if isinstance(status, dict) and status.get("isComplete"):
+            break
+    return request_("%s/api/v0/searches/%s/responses" % (SLSKD_URL, created["id"]))
+
+
+def enqueue(env: Env, track: Track, found: Candidate, now: float) -> Pending:
+    """Asks slskd to download one file, and returns the pending record for it."""
+    env.request(
+        "%s/api/v0/transfers/downloads/%s"
+        % (SLSKD_URL, urllib.parse.quote(found.username)),
+        method="POST",
+        data=[{"filename": found.filename, "size": found.size}],
+    )
+    return Pending(
+        track, str(local_path(env.downloads_dir, found.filename)), found.size, now
+    )
+
+
+def import_track(request_: Request, pending: Pending) -> str:
+    """Imports one arrived file onto its track; returns what happened, for the log.
+
+    Lidarr's manual-import view of the file's folder must match the file to the same track,
+    or to a track of the same title, or the file is deleted and nothing is imported.
+    """
+    track = pending.track
+    path = Path(pending.path)
+    headers = {"X-Api-Key": LIDARR_API_KEY}
+    rows = request_(
+        "%s/api/v1/manualimport?folder=%s&filterExistingFiles=true&replaceExistingFiles=false"
+        % (LIDARR_URL, urllib.parse.quote(str(path.parent))),
+        headers=headers,
+        timeout=60,
+    )
+    if not isinstance(rows, list):
+        raise ValueError("Lidarr's manualimport answered no list")
+    row = next((r for r in rows if r.get("path") == str(path)), None)
+    matched = (row or {}).get("tracks") or []
+    # A single's tags often name its original album, so a same-titled track of another album
+    # is Lidarr agreeing on the song.
+    if row is None or not any(
+        t.get("id") == track.id
+        or normalise(t.get("title") or "") == normalise(track.title)
+        for t in matched
+    ):
+        path.unlink(missing_ok=True)
+        return "deleted %s: Lidarr's tags match %s, not %s" % (
+            path.name,
+            [t.get("title") for t in matched] or "no track",
+            track.title,
+        )
+    request_(
+        LIDARR_URL + "/api/v1/command",
+        method="POST",
+        headers=headers,
+        data={
+            "name": "ManualImport",
+            "importMode": "move",
+            "replaceExistingFiles": False,
+            "files": [
+                {
+                    "path": str(path),
+                    "artistId": track.artist_id,
+                    "albumId": track.album_id,
+                    "albumReleaseId": track.release_id,
+                    "trackIds": [track.id],
+                    "quality": row["quality"],
+                    "indexerFlags": 0,
+                    "disableReleaseSwitching": True,
+                }
+            ],
+        },
+    )
+    return "imported %s onto track %d of album %d" % (
+        path.name,
+        track.id,
+        track.album_id,
+    )
+
+
+def settle_pending(request_: Request, state: State, now: float) -> list[str]:
+    """Imports the downloads that have arrived and drops the ones that never will."""
+    notes, still = [], []
+    for p in state.pending:
+        path = Path(p.path)
+        if path.is_file() and path.stat().st_size == p.size:
+            notes.append(import_track(request_, p))
+            back_off(p.track.id, state, now)
+        elif now - p.enqueued > PENDING_TIMEOUT:
+            notes.append("gave up waiting for %s" % path.name)
+            back_off(p.track.id, state, now)
+        else:
+            still.append(p)
+    state.pending = still
+    return notes
+
+
+def cycle(env: Env, state: State, now: float, first_run: bool) -> str:
+    """One pass: settle arrived downloads, then search up to the budget. Returns a summary."""
+    request_ = env.request
+    notes = settle_pending(request_, state, now)
+    page = request_(
+        "%s/api/v1/wanted/missing?page=1&pageSize=%d&monitored=true&includeArtist=true"
+        % (LIDARR_URL, PAGE_SIZE),
+        headers={"X-Api-Key": LIDARR_API_KEY},
+    )
+    albums = stuck_albums(parse_albums(page), state, now, first_run)
+    albums.sort(key=lambda a: state.album_turn.get(str(a.id), 0))
+    in_flight = {p.track.id for p in state.pending}
+    searched = matched = 0
+    for album in albums:
+        if searched >= SEARCHES_PER_CYCLE:
+            break
+        track = next(
+            (
+                t
+                for t in missing_tracks(request_, album)
+                if t.id not in in_flight and due(t.id, state, now)
+            ),
+            None,
+        )
+        if track is None:
+            continue
+        state.album_turn[str(album.id)] = now
+        searched += 1
+        found = choose_file(track, search(env, track))
+        if found is None:
+            back_off(track.id, state, now)
+            continue
+        matched += 1
+        notes.append(
+            "%s %s for %s - %s from %s"
+            % (
+                "WOULD fetch" if env.dry_run else "fetching",
+                found.filename,
+                track.artist,
+                track.title,
+                found.username,
+            )
+        )
+        if env.dry_run:
+            back_off(track.id, state, now)
+        else:
+            state.pending.append(enqueue(env, track, found, now))
+    for note in notes:
+        log(note)
+    return "track-fetch: %d stuck albums, %d searched, %d matched, %d in flight" % (
+        len(albums),
+        searched,
+        matched,
+        len(state.pending),
+    )
+
+
+def parse_args(argv: list[str]) -> argparse.Namespace:
+    """Parses the flags, exiting non-zero on an unknown one."""
+    parser = argparse.ArgumentParser(
+        description=(__doc__ or "").strip().split("\n\n")[0], allow_abbrev=False
+    )
+    parser.add_argument(
+        "--once", action="store_true", help="run a single cycle and exit"
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str]) -> None:
+    """Runs a cycle every `INTERVAL` seconds, or once with `--once`, and never raises."""
+    once = parse_args(argv).once
+    log("track-fetch starting (interval=%ss, dry_run=%s)" % (INTERVAL, DRY_RUN))
+    while True:
+        state = None
+        try:
+            saved = load_state(STATE_FILE)
+            state = saved or State()
+            log(cycle(Env(), state, time.time(), saved is None))
+        except Disconnected:
+            log("track-fetch: slskd is not connected to Soulseek; skipping this cycle")
+        except Exception as e:  # a failed cycle is logged, and the next one runs
+            log("track-fetch: cycle failed: %s: %s" % (type(e).__name__, e))
+        try:
+            # Saved after a failed cycle too, so a download enqueued before it is not lost.
+            if state is not None:
+                save_state(STATE_FILE, state)
+        except OSError as e:
+            log("track-fetch: could not save state: %s" % e)
+        HEARTBEAT_FILE.touch()
+        if once:
+            return
+        time.sleep(INTERVAL)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

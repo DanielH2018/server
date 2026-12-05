@@ -104,7 +104,7 @@ def _review(pipe: BatchRun, files: list[str], before: str, after: str) -> dict |
             issues_section(pipe.brief), old_base, before, pipe.range_base, after, files
         ),
     )
-    left, error = findings_of(delta)
+    left, error = findings_of(delta, record)
     if left is None:
         record.review_error = f"conflict review: {error}"
         why = f"the review of the conflict resolution did not complete ({error})"

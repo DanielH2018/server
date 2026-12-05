@@ -27,16 +27,22 @@ def _landing(
     *steps: tuple[str, float],
     host: str = "daniel-box",
     kind: Kind | None = None,
+    draft: bool | None = None,
 ) -> list[str]:
     """The journal lines of one landing that moves through `steps`, each a state and its time.
 
-    `kind` goes on each line into Queued, as a landing names it.
+    `kind` and `draft` go on each line into Queued, as a landing names them.
     """
     moves = pairwise([("", steps[0][1]), *steps])
     return [
         f"{at:.6f} {host} landing-annotation[1]: "
         + transition_line(
-            pr, before, after, at, "", kind if after == "queued" else None
+            pr,
+            before,
+            after,
+            at,
+            "",
+            *((kind, draft) if after == "queued" else (None, None)),
         )
         for (before, _), (after, at) in moves
     ]
@@ -56,13 +62,23 @@ def _held(
         ("resolving", released),
         ("verdict", released + 60),
         kind=kind,
+        draft=False,
     )
 
 
 def _draft(
-    pr: str, asked: float, taken: float, released: float, kind: Kind | None = None
+    pr: str,
+    asked: float,
+    taken: float,
+    released: float,
+    kind: Kind | None = None,
+    draft: bool = True,
 ) -> list[str]:
-    """A landing that runs its draft's CI in the turn, then merges."""
+    """A landing that runs its head's CI in the turn, then merges.
+
+    `draft` is whether it stood in the line with a draft's head; a ready PR whose head has
+    no CI run stands with none.
+    """
     return _landing(
         pr,
         ("armed", asked - 1),
@@ -74,12 +90,14 @@ def _draft(
         ("resolving", released),
         ("verdict", released + 60),
         kind=kind,
+        draft=draft,
     )
 
 
-def _ledger(pr: str, released: float, turn_wait: int) -> str:
+def _ledger(pr: str, released: float, turn_wait: int, drain_wait: int = 0) -> str:
     """The Landings ledger line of a landing above, logged a second after its verdict."""
-    line = annotation_line(Ledger(pr=pr, t_start=0.0, turn_wait=turn_wait), 0, 100.0)
+    ledger = Ledger(pr=pr, t_start=0.0, turn_wait=turn_wait, drain_wait=drain_wait)
+    line = annotation_line(ledger, 0, 100.0)
     return f"{released + 61:.6f} daniel-box landing-annotation[2]: {line}"
 
 
@@ -254,6 +272,21 @@ def test_a_green_head_is_granted_no_run_before_its_turn():
     assert _held_from(THREE, PIPELINED) == _held_from(THREE, TICKETS)
 
 
+def test_an_older_draft_that_lands_alone_withholds_the_next_grant_from_a_younger_one():
+    # 10002 lands alone, so it holds no `next` grant, and its older ticket withholds the
+    # grant from 10003 until 10002 takes the turn at its poll at 320.
+    lines = [
+        *_draft("10001", 0, 0, 300),
+        *_draft("10002", 20, 320, 620, kind=Kind.UNREAD),
+        *_draft("10003", 40, 640, 940, kind=Kind.K8S),
+    ]
+    assert [pr for pr, _, _ in _held_from(lines, PIPELINED)] == [
+        "10001",
+        "10002",
+        "10003",
+    ]
+
+
 def _check(lines: list[str]) -> figures.Check:
     landings = records.landings(lines, -10, 10_000)
     return figures.check(landings, simulator.replay(landings, TICKETS))
@@ -316,6 +349,20 @@ def test_a_handed_off_landing_counts_the_turn_wait_its_continuation_logged(hande
     assert _check(lines) == figures.Check(landings=1, replayed_s=300, ledger_s=300)
 
 
+def test_a_serial_hold_replays_less_the_drain_its_ledger_recorded_plus_the_replayed_drain():
+    # The k8s 10041 merges at 100 and reaches its verdict at 160. The serial 10042 took the
+    # turn at 110 and held it 190 s, 150 of them waiting live for verdicts.
+    lines = [
+        *_held("10041", 0, 0, 100, Kind.K8S),
+        *_held("10042", 110, 110, 300, Kind.SERIAL),
+        _ledger("10042", 300, 0, drain_wait=150),
+    ]
+    day = simulator.replay(records.landings(lines, -10, 10_000), TICKETS)
+    serial = next(t for t in day.takes if t.pr == "10042")
+    replayed_drain = 160 - (110 + 190 - 150)
+    assert serial.released == 110 + 190 - 150 + replayed_drain
+
+
 def test_the_figures_of_a_replay_and_of_its_record():
     landings = records.landings(THREE, -10, 10_000)
     want = figures.Figures(
@@ -350,6 +397,29 @@ def test_a_holder_stacks_the_waiting_drafts_up_to_the_policys_batch():
     two = simulator.Policy("tickets-2", max_stacked=2)
     assert _takes(DRAFTS, TICKETS)[1] == ("10011", 100, ("10012", "10013"))
     assert _takes(DRAFTS, two)[1:] == [("10011", 100, ("10012",)), ("10013", 420, ())]
+
+
+def test_a_ready_pr_that_runs_its_ci_in_the_turn_is_not_stacked():
+    ready = [*DRAFTS[:-16], *_draft("10012", 20, 410, 700, draft=False), *DRAFTS[-8:]]
+    assert _takes(ready, TICKETS)[1:3] == [
+        ("10011", 100, ("10013",)),
+        ("10012", 410, ()),
+    ]
+
+
+def test_a_queued_line_from_before_the_draft_field_reads_a_run_in_the_turn_as_a_draft():
+    old = _landing(
+        "10011",
+        ("armed", 9),
+        ("queued", 10),
+        ("holding", 100),
+        ("testing", 105),
+        ("merging", 390),
+        ("merged", 400),
+        ("resolving", 400),
+    )
+    (landing,) = records.landings(old, -10, 10_000)
+    assert [(a.draft, a.lead) for a in landing.asks] == [(True, 5)]
 
 
 def test_a_landing_has_the_kind_its_queued_line_names_and_other_when_none_does():

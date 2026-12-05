@@ -13,6 +13,7 @@ import longhorn_reconcile as lr
 from _helpers import load_defaults
 from _k8s_render import render_role_template
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.repo_paths import JOB_FILES, K8S_ROLES
 from lib.service_tiers import resolved_tier_lists
 
@@ -21,9 +22,12 @@ DEFAULTS = load_defaults(ROLE)
 
 
 def _docs(template: str) -> list[dict]:
-    return list(
-        yaml_fast.safe_load_all(render_role_template("longhorn-reconcile", template))
-    )
+    return [
+        as_object(doc, template)
+        for doc in yaml_fast.safe_load_all(
+            render_role_template("longhorn-reconcile", template)
+        )
+    ]
 
 
 def _configmap() -> dict:

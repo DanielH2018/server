@@ -24,6 +24,7 @@ from _helpers import K8S_ROLES, REPO, load_defaults
 from _host_packages import package, shipped_text
 from lib import yaml_fast
 from lib.estate import shared_vars
+from lib.json_types import as_object
 from lib.proc_testing import fake_bin, run, write_exec
 from test_aide_check import _textfile
 
@@ -111,7 +112,8 @@ def test_the_verdict_follows_the_jobs_exit_code(tmp_path, job, rc, success):
 
 def not_reporting(text: str) -> dict[tuple[str, str], str]:
     """(check, origin) -> expr for every host-maintenance NotReporting rule."""
-    [group] = yaml_fast.safe_load(text)["groups"]
+    doc: dict = as_object(yaml_fast.safe_load(text), "rules")
+    [group] = doc["groups"]
     prefixes = {spec[1]: check for check, spec in JOBS.items()}
     found = {}
     for rule in group["rules"]:

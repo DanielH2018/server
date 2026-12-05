@@ -14,6 +14,7 @@ import re
 
 import pytest
 from lib import yaml_fast
+from lib.json_types import as_object
 from _promote_fakes import World, digest_of
 from test_promote_decide_lost_settle import Clock, _reads
 from test_promote_forward_only import FLAGGED, LONGHORN
@@ -30,7 +31,10 @@ STEPS = re.compile(r"^\$\{\{\s*steps\.decide\.outputs\.(\w+)\s*\}\}$")
 
 @pytest.fixture(scope="module")
 def jobs() -> dict:
-    return yaml_fast.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]
+    workflow: dict = as_object(
+        yaml_fast.safe_load(WORKFLOW.read_text(encoding="utf-8")), WORKFLOW.name
+    )
+    return workflow["jobs"]
 
 
 def _lost(world, monkeypatch, last_good: str, prod: str, files) -> dict[str, str]:

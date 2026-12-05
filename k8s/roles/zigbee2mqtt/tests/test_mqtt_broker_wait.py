@@ -16,6 +16,7 @@ from pathlib import Path
 
 from _k8s_render import rendered_k8s_text
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.proc_testing import fake_bin, run
 
 CONNACK_NOT_AUTHORISED = bytes([0x20, 0x02, 0x00, 0x05])
@@ -36,13 +37,14 @@ while chunk := s.recv(64):
 
 
 def _wait_command() -> str:
-    [deployment] = [
-        d
+    docs: list[dict] = [
+        as_object(d, "deployment.yaml.j2")
         for d in yaml_fast.safe_load_all(
             rendered_k8s_text("zigbee2mqtt", "deployment.yaml.j2")
         )
-        if d and d["kind"] == "Deployment"
+        if d
     ]
+    [deployment] = [d for d in docs if d["kind"] == "Deployment"]
     [container] = [
         c
         for c in deployment["spec"]["template"]["spec"]["initContainers"]

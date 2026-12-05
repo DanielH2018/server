@@ -9,14 +9,18 @@ import pytest
 
 from lib import yaml_fast
 from lib.estate import REPO_INVENTORY
+from lib.json_types import as_object
 from lib.render_context import render_context
 from lib.repo_paths import REPO
 from renderer.renderer_lib import host as host_mode
 
 HOST = "daniel-box"
 UNIT = "/usr/lib/systemd/system/homelab-tft-dev.service"
-PORT = yaml_fast.safe_load(
-    (REPO / "hosts/components/tft-dev/defaults/main.yml").read_text()
+PORT = as_object(
+    yaml_fast.safe_load(
+        (REPO / "hosts/components/tft-dev/defaults/main.yml").read_text()
+    ),
+    "defaults/main.yml",
 )["tft_dev_port"]
 
 

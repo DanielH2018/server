@@ -27,6 +27,7 @@ from dev import pytest_shard
 from _helpers import REPO
 from _workflow_rows import axis_values
 from lib import yaml_fast
+from lib.json_types import as_object
 
 CI_WORKFLOW = REPO / ".github" / "workflows" / "ci.yml"
 
@@ -137,11 +138,13 @@ def test_an_empty_shard_is_flagged():
 
 
 def _pytest_job() -> dict:
-    return yaml_fast.safe_load(CI_WORKFLOW.read_text())["jobs"]["pytest"]
+    workflow: dict = as_object(yaml_fast.safe_load(CI_WORKFLOW.read_text()), "ci.yml")
+    return workflow["jobs"]["pytest"]
 
 
 def _plan_job() -> dict:
-    return yaml_fast.safe_load(CI_WORKFLOW.read_text())["jobs"]["pytest_plan"]
+    workflow: dict = as_object(yaml_fast.safe_load(CI_WORKFLOW.read_text()), "ci.yml")
+    return workflow["jobs"]["pytest_plan"]
 
 
 def test_a_run_with_no_plan_starts_every_leg_the_split_fills():

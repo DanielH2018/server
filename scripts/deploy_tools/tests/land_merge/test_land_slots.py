@@ -189,6 +189,14 @@ def test_a_serial_pr_in_the_turn_merges_once_the_landings_past_their_merge_finis
     assert "sleep" in _names(calls)
 
 
+def test_the_ledger_counts_the_wait_for_the_verdicts_as_the_drain_wait(landing):
+    ln, calls = _merging(landing, _SERIAL, slot=[False, False, True])
+    _land(ln)
+    waited = _names(calls).count("sleep") * ln.opts.merge_poll
+    assert (ln.ledger.drain_wait, ln.ledger.serial_wait) == (waited, 0)
+    assert waited > 0
+
+
 @pytest.mark.parametrize(
     ("paths", "draft"),
     [(_SCRIPT, False), (_SCRIPT, True), (_SERIAL, False)],

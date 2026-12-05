@@ -5,13 +5,16 @@ file under the test-module length cap; the rules for what makes a row are in its
 """
 
 from lib.estate import shared_vars
+from lib.json_types import as_object
 from lib.repo_paths import K8S_ROLES
 
 from _helpers import load_yaml
 from _property_table import Property
 
 _CLUSTER_BASE = K8S_ROLES / "cluster-base"
-_DEFAULTS = load_yaml(_CLUSTER_BASE / "defaults" / "main.yml")
+_DEFAULTS: dict = as_object(
+    load_yaml(_CLUSTER_BASE / "defaults" / "main.yml"), "cluster-base defaults/main.yml"
+)
 READONLY_SA = _DEFAULTS["cluster_base_readonly_sa_name"]
 READONLY_NS = _DEFAULTS["cluster_base_readonly_sa_namespace"]
 
@@ -79,9 +82,10 @@ def _identity_subject() -> dict:
 
 
 _ALL_VARS = shared_vars()
-GAMES_SA = load_yaml(K8S_ROLES / "deploy-ui" / "defaults" / "main.yml")[
-    "deploy_ui_games_sa_name"
-]
+GAMES_SA = as_object(
+    load_yaml(K8S_ROLES / "deploy-ui" / "defaults" / "main.yml"),
+    "deploy-ui defaults/main.yml",
+)["deploy_ui_games_sa_name"]
 GAMES_NS = _ALL_VARS["k8s_namespace"]
 GAME_DEPLOYMENTS = frozenset(
     d for game in _ALL_VARS["game_servers"] for d in game["deployments"]

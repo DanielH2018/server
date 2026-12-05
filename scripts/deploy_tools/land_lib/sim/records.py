@@ -10,7 +10,8 @@ What the replay takes as given, because no policy of the queue changes it:
 - when each landing first asked for the turn, its ticket;
 - how long it held the turn each time, from Holding to the state it left the turn for, or
   to its merge for a PR it merged;
-- whether it used the turn for a draft's CI run (Testing), which makes it stackable;
+- whether it asked with a draft's head, which makes it stackable, as its line into Queued
+  names it;
 - how long it stayed out of the turn between two asks (Yielded, Rejoining);
 - each own CI run outside the turn (OwnRun), at its recorded time;
 - how long it ran from its merge to its verdict, which a serial landing holds the serial
@@ -27,13 +28,19 @@ starts within `HANDOFF_S` of the hand-off: from Armed, holding the turn it was h
 the continuation's first state stands for the state its parent handed off from.
 
 Each landing also carries the `turn_wait` its Landings ledger line (`ledger.py`) recorded,
-which a replay is held to. Only the last process of a chain of hand-offs writes that line,
-and it counts the waits of every process before it. The ledger line names no state, so it is
+which a replay is held to. The ask that merged the PR carries the line's `drain_wait`, the
+part of its hold the landing waited live for the verdicts of the landings past their merge, so
+the replay can serve that wait itself. A line with no `drain_wait` reads as 0. Only the last
+process of a chain of hand-offs writes that line, and it counts the waits of every process
+before it. The ledger line names no state, so it is
 matched to the landing of its host and PR whose Verdict transition it follows within
 `LEDGER_S`.
 
 A landing's `Kind` is the one its last line into Queued names. A line written before the
 lines named one reads as `Kind.OTHER`, which every rule of the queue lets stack and merge.
+An ask carried a draft's head when its line into Queued says `draft=true`. A line
+written before the lines named it reads the ask as a draft when it ran a CI run in the turn
+(Testing), which counts a ready PR whose untested head ran there too.
 
 A landing that started before the window is context (`Landing.context`). The replay serves its
 holds of the turn, its serial lock and its span past its merge, which can bar the window's
@@ -87,6 +94,7 @@ class Transition:
     after: str
     at: float
     kind: Kind | None = None
+    draft: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -98,14 +106,18 @@ class Ask:
         queued: The seconds it stood in Queued and Ahead.
         gap: The seconds from the end of the ask before it to this one; 0 for the first.
         held: The seconds it held the turn, or None when it never took it.
-        draft: Whether it stood with a draft a holder could stack: it ran the draft's CI in
-            the turn or ahead of it (Ahead), or a holder merged it.
+        draft: Whether it stood with a draft a holder could stack: its line into Queued
+            says so, it ran the draft's CI ahead of the turn (Ahead), or a holder merged
+            it.
         merged: Whether the ask ended with the PR merged, by this landing or by a holder.
         yielded: Whether the landing gave the turn back from it into Yielded.
         lead: The seconds from taking the turn to the start of its CI run in the turn.
         testing: The seconds that run took, in Testing; 0 when it ran none.
         merging_members: The seconds it kept the turn in Merged after its own merge, while
             it merged the members of its batch.
+        drain_wait: The seconds of `held` it waited for the verdicts of the landings past
+            their merge before its own merge, as its ledger line recorded them, at most
+            `held`; 0 for an ask that did not merge the PR itself.
     """
 
     asked: float
@@ -118,6 +130,7 @@ class Ask:
     testing: float = 0.0
     yielded: bool = False
     merging_members: float = 0.0
+    drain_wait: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -153,6 +166,7 @@ class Ledgered:
         at: When the line was logged, in epoch seconds.
         turn_wait, wait_merge, batched: The ledger's fields of those names, None when empty.
             `wait_merge` is empty for a landing that merged nothing.
+        drain_wait: The ledger's field of that name, 0 for a line without it.
     """
 
     host: str
@@ -161,6 +175,7 @@ class Ledgered:
     turn_wait: int | None
     wait_merge: int | None = None
     batched: int | None = None
+    drain_wait: int = 0
 
 
 def _kind(value: str) -> Kind | None:
@@ -179,6 +194,10 @@ def _epoch(stamp: str) -> float | None:
         return datetime.fromisoformat(stamp).timestamp()
     except ValueError:
         return None
+
+
+def _draft(value: str) -> bool | None:
+    return {"true": True, "false": False}.get(value)
 
 
 def _seconds(fields: dict[str, str], name: str) -> int | None:
@@ -208,6 +227,7 @@ def read(lines: list[str]) -> tuple[list[Transition], list[Ledgered]]:
                     fields.get("to", ""),
                     at,
                     _kind(fields.get("kind", "")),
+                    _draft(fields.get("draft", "")),
                 )
             )
         elif event == ledger.EVENT and (logged := _epoch(m["ts"])) is not None:
@@ -219,14 +239,15 @@ def read(lines: list[str]) -> tuple[list[Transition], list[Ledgered]]:
                     _seconds(fields, "turn_wait"),
                     _seconds(fields, "wait_merge"),
                     _seconds(fields, "batched"),
+                    _seconds(fields, "drain_wait") or 0,
                 )
             )
     moves.sort(key=lambda t: t.at)
     return moves, ledgered
 
 
-def _ledger_wait(steps: list[Transition], ledgered: list[Ledgered]) -> int | None:
-    """The `turn_wait` of the ledger line logged within `LEDGER_S` of the landing's verdict."""
+def _ledger_line(steps: list[Transition], ledgered: list[Ledgered]) -> Ledgered | None:
+    """The ledger line logged within `LEDGER_S` of the landing's verdict, or None."""
     last = steps[-1]
     if last.after != State.VERDICT:
         return None
@@ -235,19 +256,38 @@ def _ledger_wait(steps: list[Transition], ledgered: list[Ledgered]) -> int | Non
             last.host,
             last.pr,
         ) and 0 <= line.at - last.at <= LEDGER_S:
-            return line.turn_wait
+            return line
     return None
+
+
+def _with_drain_wait(asks: tuple[Ask, ...], drain_wait: int) -> tuple[Ask, ...]:
+    """`asks` with `drain_wait` on the last ask that held the turn and merged the PR.
+
+    The ledger sums the drain over every ask, and counts it in whole polls, so it can exceed
+    that ask's hold. The ask takes at most its own hold of it.
+    """
+    for at in reversed(range(len(asks))):
+        held = asks[at].held
+        if asks[at].merged and held is not None:
+            drained = replace(asks[at], drain_wait=min(float(drain_wait), held))
+            return (*asks[:at], drained, *asks[at + 1 :])
+    return asks
 
 
 @dataclass
 class _Open:
-    """The ask a landing is in, while its transitions are read."""
+    """The ask a landing is in, while its transitions are read.
+
+    `draft` is None while a line from before the lines named it leaves it unknown, and `ran`
+    is whether the ask has started a CI run, ahead of the turn or in it.
+    """
 
     asked: float
     gap: float
+    draft: bool | None = None
     queued: float = 0.0
     taken: float = 0.0
-    draft: bool = False
+    ran: bool = False
     lead: float = 0.0
     tested_from: float = 0.0
     testing: float = 0.0
@@ -261,7 +301,7 @@ class _Open:
             queued=self.queued,
             gap=self.gap,
             held=held,
-            draft=self.draft or (held is None and merged),
+            draft=bool(self.draft) or (held is None and merged),
             merged=merged,
             lead=self.lead,
             testing=self.testing,
@@ -281,12 +321,14 @@ def _asks(steps: list[Transition]) -> tuple[Ask, ...]:
         if step.after == State.QUEUED:
             # A run dropped under the `next` grant leaves the landing in the same wait.
             if step.before != State.AHEAD:
-                ask = _Open(step.at, step.at - ended if asks else 0.0)
+                # DECIDED: the flag is the head the ask began with. A live `alone` answer that
+                # drops it is a batch outcome, which the replay decides per policy itself.
+                ask = _Open(step.at, step.at - ended if asks else 0.0, step.draft)
             continue
         if ask is None:
             continue
         if step.after == State.AHEAD:
-            ask.draft = True
+            ask.draft = ask.ran = True
             continue
         if step.before in _WAITING:
             ask.queued = step.at - ask.asked
@@ -296,8 +338,10 @@ def _asks(steps: list[Transition]) -> tuple[Ask, ...]:
             asks.append(ask.close(None, step.after == State.MERGED))
         else:
             if step.after == State.TESTING:
-                if not ask.draft:
-                    ask.draft, ask.lead = True, step.at - ask.taken
+                if not ask.ran:
+                    ask.ran, ask.lead = True, step.at - ask.taken
+                if ask.draft is None:
+                    ask.draft = True
                 ask.tested_from = step.at
             if step.before == State.TESTING:
                 ask.testing += step.at - ask.tested_from
@@ -382,7 +426,9 @@ def landings(lines: list[str], since: float, until: float) -> list[Landing]:
         )
         asks = _asks(steps)
         if asks or own:
-            wait = _ledger_wait(steps, ledgered)
+            line = _ledger_line(steps, ledgered)
+            if line is not None and line.drain_wait:
+                asks = _with_drain_wait(asks, line.drain_wait)
             kinds = [step.kind for step in steps if step.kind]
             kind = kinds[-1] if kinds else Kind.OTHER
             found.append(
@@ -391,7 +437,7 @@ def landings(lines: list[str], since: float, until: float) -> list[Landing]:
                     steps[0].pr,
                     asks,
                     own,
-                    wait,
+                    line.turn_wait if line else None,
                     kind,
                     _past_merge(steps),
                     context=steps[0].at < since,

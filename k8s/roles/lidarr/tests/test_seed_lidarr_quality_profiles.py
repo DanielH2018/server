@@ -21,6 +21,7 @@ import pytest
 
 import seed_lidarr_quality_profiles as seed
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
@@ -29,7 +30,10 @@ from renderer.tests._job_census import problems
 from lib.tag_kinds import VERIFY
 
 KEY = "fixture-key"
-DEFAULTS = yaml_fast.safe_load((K8S_ROLES / "lidarr/defaults/main.yml").read_text())
+DEFAULTS: dict = as_object(
+    yaml_fast.safe_load((K8S_ROLES / "lidarr/defaults/main.yml").read_text()),
+    "lidarr defaults/main.yml",
+)
 PROFILES = DEFAULTS["lidarr_quality_profiles"]
 TERMS = DEFAULTS["lidarr_release_ignored_terms"]
 
@@ -255,7 +259,7 @@ def verify_docs(tmp_path_factory) -> list[dict]:
     assert shadow_diff.main(["stubs", "--out", str(path)]) == 0
     rendered = cluster.render_tag("lidarr", load_stubs(path))
     return [
-        doc
+        as_object(doc, f"{name} manifest")
         for name, text in sorted(rendered.kinds[VERIFY].items())
         if name != "kustomization.yaml"
         for doc in yaml_fast.safe_load_all(text)

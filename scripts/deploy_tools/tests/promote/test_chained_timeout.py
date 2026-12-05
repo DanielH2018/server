@@ -18,6 +18,7 @@ from deploy_tools import chained_timeout as ct
 from deploy_tools.bundle_census import published_tags
 from deploy_tools.promote_lib import verify_promotion as vp
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.exit_codes import RENDER_OK
 from lib.git import git_stdout
 from lib.repo_paths import REPO
@@ -32,7 +33,7 @@ HOP = ct.REQUEUE_DEPENDENCY_S
 
 
 def docs(*kustomizations: str) -> list[dict]:
-    return [yaml_fast.safe_load(k) for k in kustomizations]
+    return [as_object(yaml_fast.safe_load(k), "kustomization") for k in kustomizations]
 
 
 def test_a_changed_tag_and_its_deferred_dependent_chain_two_timeouts_a_hop_and_a_round():

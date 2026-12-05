@@ -31,6 +31,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from _helpers import load_yaml
+from lib.json_types import as_object
 from lib.proc_testing import run as launch
 from lib.repo_paths import K8S_ROLES
 
@@ -182,7 +183,8 @@ def image_leg_available() -> bool:
 
 
 def runner_image() -> str:
-    return load_yaml(DRILL_DEFAULTS)["longhorn_restore_drill_runner_image"]
+    defaults: dict = as_object(load_yaml(DRILL_DEFAULTS), "defaults/main.yml")
+    return defaults["longhorn_restore_drill_runner_image"]
 
 
 def launch_in_image(

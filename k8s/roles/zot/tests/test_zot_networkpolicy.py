@@ -5,6 +5,7 @@ Run: uv run pytest k8s/roles/zot/tests/test_zot_networkpolicy.py
 
 from _k8s_render import render_role_template
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
 from lib.render_context import render_context
 
@@ -15,12 +16,15 @@ def _role_context(role: str) -> dict:
 
 def _source_controller_pod_labels() -> dict[str, str]:
     components = (K8S_ROLES / "flux" / "files" / "gotk-components.yaml").read_text()
-    (deployment,) = [
-        d
+    docs: list[dict] = [
+        as_object(d, "gotk-components.yaml")
         for d in yaml_fast.safe_load_all(components)
         if d
-        and d["kind"] == "Deployment"
-        and d["metadata"]["name"] == "source-controller"
+    ]
+    (deployment,) = [
+        d
+        for d in docs
+        if d["kind"] == "Deployment" and d["metadata"]["name"] == "source-controller"
     ]
     return deployment["spec"]["template"]["metadata"]["labels"]
 
@@ -33,13 +37,14 @@ def test_source_controller_is_admitted_to_zots_port_by_one_peer():
     that renames either fails here rather than at a break-glass fetch.
     """
     # fact: k8s/roles/zot/CLAUDE.md#Notable
-    (policy,) = [
-        d
+    policies: list[dict] = [
+        as_object(d, "networkpolicy.yaml.j2")
         for d in yaml_fast.safe_load_all(
             render_role_template("zot", "networkpolicy.yaml.j2")
         )
         if d
     ]
+    (policy,) = policies
     flux_peers = [
         (rule, peer)
         for rule in policy["spec"]["ingress"]

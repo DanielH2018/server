@@ -22,6 +22,7 @@ from _updater_host import Host
 from _updater_host import reconcile_ok as _ok
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.proc_testing import run, write_exec
 from lib.estate import shared_vars
 from lib.repo_paths import REPO
@@ -410,9 +411,10 @@ def _external(files: dict) -> set[str]:
         if dst.startswith("/usr/lib/homelab/compose/") and dst.endswith(
             "/compose.yaml"
         ):
-            for key, spec in (
-                yaml_fast.safe_load(content.decode()).get("networks") or {}
-            ).items():
+            compose: dict = as_object(
+                yaml_fast.safe_load(content.decode()), f"{dst} compose.yaml"
+            )
+            for key, spec in (compose.get("networks") or {}).items():
                 if isinstance(spec, dict) and spec.get("external") is True:
                     names.add(spec.get("name", key))
     return names

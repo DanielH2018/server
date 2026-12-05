@@ -26,6 +26,7 @@ import pytest
 
 
 from lib import yaml_fast
+from lib.json_types import as_object
 
 
 from _k8s_render import render_role_template
@@ -41,12 +42,12 @@ def _render(template: str, overrides: dict | None = None) -> str:
 
 def _role_namespaces(overrides: dict | None = None) -> list[str]:
     """Every namespace rbac.yaml.j2 renders a Role for, in order."""
-    docs = yaml_fast.safe_load_all(_render("rbac.yaml.j2", overrides))
-    return [
-        d["metadata"]["namespace"]
-        for d in docs
-        if isinstance(d, dict) and d.get("kind") == "Role"
+    docs: list[dict] = [
+        d
+        for d in yaml_fast.safe_load_all(_render("rbac.yaml.j2", overrides))
+        if isinstance(d, dict)
     ]
+    return [d["metadata"]["namespace"] for d in docs if d.get("kind") == "Role"]
 
 
 def _provider_namespaces(overrides: dict | None = None) -> list[str]:
@@ -56,8 +57,13 @@ def _provider_namespaces(overrides: dict | None = None) -> list[str]:
     a STRING at the manifest level and has to be parsed a second time. Parsing the manifest
     alone compares comments, not configuration.
     """
-    doc = yaml_fast.safe_load(_render("static-config.yaml.j2", overrides))
-    config = yaml_fast.safe_load(doc["data"]["traefik.yml"])
+    doc: dict = as_object(
+        yaml_fast.safe_load(_render("static-config.yaml.j2", overrides)),
+        "static-config.yaml",
+    )
+    config: dict = as_object(
+        yaml_fast.safe_load(doc["data"]["traefik.yml"]), "traefik.yml"
+    )
     return config["providers"]["kubernetesCRD"]["namespaces"]
 
 
@@ -177,8 +183,14 @@ def empty_services_problem(provider: dict) -> str | None:
 
 
 def _provider(overrides: dict | None = None) -> dict:
-    doc = yaml_fast.safe_load(_render("static-config.yaml.j2", overrides))
-    return yaml_fast.safe_load(doc["data"]["traefik.yml"])["providers"]["kubernetesCRD"]
+    doc: dict = as_object(
+        yaml_fast.safe_load(_render("static-config.yaml.j2", overrides)),
+        "static-config.yaml",
+    )
+    config: dict = as_object(
+        yaml_fast.safe_load(doc["data"]["traefik.yml"]), "traefik.yml"
+    )
+    return config["providers"]["kubernetesCRD"]
 
 
 @pytest.mark.parametrize("overrides", [None, _NARROWED], ids=["prod", "narrowed"])
@@ -209,11 +221,10 @@ def test_rbac_is_exempt_from_prune(template: str, kind: str, count: int) -> None
     """D5 step 26's traefik bullet: the RBAC carries the prune exemption before the flip
     moves it into traefik's bundle, whose tag prunes, so neither a dropped object nor a
     revert of only that move can prune a grant the edge needs."""
-    docs = [
-        d
-        for d in yaml_fast.safe_load_all(_render(template))
-        if isinstance(d, dict) and d.get("kind") == kind
+    parsed: list[dict] = [
+        d for d in yaml_fast.safe_load_all(_render(template)) if isinstance(d, dict)
     ]
+    docs = [d for d in parsed if d.get("kind") == kind]
     assert len(docs) == count, f"{template} renders {len(docs)} {kind} documents"
     unlabelled = [
         d["metadata"].get("namespace", "<cluster>")

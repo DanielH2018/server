@@ -20,6 +20,7 @@ import pytest
 
 from lib import yaml_fast
 from lib.exit_codes import RENDER_OK
+from lib.json_types import as_object, as_object_list
 from lib.k8s_roles import K8S_ROLES
 from renderer import homelab_render
 from renderer.renderer_lib.bundle import CLUSTER_VARS_FILE
@@ -80,14 +81,17 @@ def nonconvergent(config: dict) -> list[str]:
 
 def _config(out) -> dict:
     """The `config.yml` of the rendered `configarr-config` Secret."""
-    [secret] = [
-        d
+    secrets: list[dict] = [
+        as_object(d, "config-secret.yaml")
         for d in yaml_fast.safe_load_all(
             (out / "cluster" / TAG / "config-secret.yaml").read_text()
         )
         if d
     ]
-    return yaml_fast.safe_load(secret["stringData"]["config.yml"])
+    [secret] = secrets
+    return as_object(
+        yaml_fast.safe_load(secret["stringData"]["config.yml"]), "config.yml"
+    )
 
 
 @pytest.fixture(scope="module")
@@ -111,7 +115,7 @@ def rendered(tmp_path_factory):
 
 def _gate(out, cronjob: str) -> dict:
     [job] = [
-        d
+        as_object(d, f"{cronjob}-deploy-gate.yaml")
         for d in yaml_fast.safe_load_all(
             (out / "cluster" / VERIFY / f"{cronjob}-deploy-gate.yaml").read_text()
         )
@@ -125,7 +129,8 @@ def _sync_rule_job_names() -> set[str]:
     text = (
         K8S_ROLES / "observability" / "files" / "rules" / "pod-producers.yaml"
     ).read_text()
-    [group] = yaml_fast.safe_load(text)["groups"]
+    rule_file: dict = as_object(yaml_fast.safe_load(text), "pod-producers.yaml")
+    [group] = rule_file["groups"]
     return {
         pattern
         for rule in group["rules"]
@@ -162,10 +167,11 @@ def test_the_reconcile_waits_for_both_arrs_to_read_ready(tmp_path):
     """
     out = tmp_path / "out"
     assert homelab_render.cluster(out, [TAG], None) == RENDER_OK
-    docs = {
-        d["metadata"]["name"]: d["spec"]
-        for d in yaml_fast.safe_load_all((out / "flux" / f"{TAG}.yaml").read_text())
-    }
+    manifests: list[dict] = as_object_list(
+        list(yaml_fast.safe_load_all((out / "flux" / f"{TAG}.yaml").read_text())),
+        f"{TAG}.yaml",
+    )
+    docs = {d["metadata"]["name"]: d["spec"] for d in manifests}
     assert {"name": "sonarr"} in docs[TAG]["dependsOn"]
     assert {"name": "radarr"} in docs[TAG]["dependsOn"]
     assert docs[TAG]["wait"] is True

@@ -37,6 +37,7 @@ from lib.estate import shared_vars
 from _helpers import K8S_ROLES
 from lib import yaml_fast
 from lib.inventory_lists import host_names
+from lib.json_types import as_object
 from lib.repo_paths import REPO
 
 # The shipped rules of every role, Prometheus' and loki-homelab's ruler alike.
@@ -78,20 +79,22 @@ def anchors(page: str) -> set[str]:
 
 def _alerts() -> list[tuple[str, dict]]:
     """Each alert rule as (its file's name, the rule)."""
-    return [
-        (path.name, rule)
-        for path in RULE_FILES
-        for group in yaml_fast.safe_load(path.read_text())["groups"]
-        for rule in group["rules"]
-        if "alert" in rule
-    ]
+    found: list[tuple[str, dict]] = []
+    for path in RULE_FILES:
+        doc: dict = as_object(yaml_fast.safe_load(path.read_text()), path.name)
+        for group in doc["groups"]:
+            found.extend(
+                (path.name, rule) for rule in group["rules"] if "alert" in rule
+            )
+    return found
 
 
 def _rendered_summaries() -> dict[str, list[str]]:
     """Each summary a promtool test expects an alert to render, by alert name."""
     rendered: dict[str, list[str]] = {}
     for path in RULE_TESTS:
-        for case in yaml_fast.safe_load(path.read_text())["tests"]:
+        doc: dict = as_object(yaml_fast.safe_load(path.read_text()), path.name)
+        for case in doc["tests"]:
             for check in case.get("alert_rule_test") or []:
                 for alert in check.get("exp_alerts") or []:
                     summary = (alert.get("exp_annotations") or {}).get("summary")

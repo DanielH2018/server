@@ -16,6 +16,7 @@ from pathlib import Path
 import jinja2
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from _role_census import role_dirs
 from lib.render_context import render_context
 from render_share import shared_value
@@ -255,17 +256,22 @@ def render_pod_env(role: str, overrides: dict | None = None) -> dict[str, str]:
     half the pod's environment.
     """
     files = render_tag(role, _stubs(overrides)).files
-    secrets = [
+    docs: list[dict] = [
         doc
         for text in files.values()
         for doc in yaml_fast.safe_load_all(text)
         if isinstance(doc, dict)
-        and doc.get("kind") == "Secret"
-        and doc["metadata"]["name"] == f"{role}-env"
+    ]
+    secrets = [
+        doc
+        for doc in docs
+        if doc.get("kind") == "Secret" and doc["metadata"]["name"] == f"{role}-env"
     ]
     assert len(secrets) == 1, f"{role} renders {len(secrets)} Secrets named {role}-env"
     data = secrets[0]
-    workload = yaml_fast.safe_load(files["deployment.yaml"])
+    workload: dict = as_object(
+        yaml_fast.safe_load(files["deployment.yaml"]), f"{role} deployment.yaml"
+    )
     container = workload["spec"]["template"]["spec"]["containers"][0]
     plain = {e["name"]: e["value"] for e in container.get("env", []) if "value" in e}
     return {**data["stringData"], **plain}
@@ -279,10 +285,13 @@ def traefik_static_config(overrides: dict | None = None) -> dict:
     manifest level and has to be parsed a second time. Checked on the render rather than the
     template's text: the indirection trap in `textual-guard-checks-break-on-indirection`.
     """
-    doc = yaml_fast.safe_load(
-        render_role_template("traefik", "static-config.yaml.j2", overrides)
+    doc: dict = as_object(
+        yaml_fast.safe_load(
+            render_role_template("traefik", "static-config.yaml.j2", overrides)
+        ),
+        "traefik static-config.yaml.j2",
     )
-    return yaml_fast.safe_load(doc["data"]["traefik.yml"])
+    return as_object(yaml_fast.safe_load(doc["data"]["traefik.yml"]), "traefik.yml")
 
 
 BUILD_TEMPLATE_GLOB = "Dockerfile*.j2"

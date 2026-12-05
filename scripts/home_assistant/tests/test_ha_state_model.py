@@ -3,7 +3,7 @@
 from home_assistant import ha_state_model as hsm
 from diagnostics.probe_lib import ha
 from lib import yaml_fast
-from lib.json_types import JsonObject
+from lib.json_types import JsonObject, as_object
 
 
 def test_call_service_handles_service_and_action_keys():
@@ -316,7 +316,10 @@ def test_cmd_refresh_writes_both_snapshots(tmp_path, monkeypatch):
         get_services=lambda: {"notify.mobile_app_pixel_watch_3", "light.turn_on"},
     )
     assert rc == 0
-    saved = yaml_fast.safe_load((tmp_path / "external_services.yml").read_text())
+    saved: dict = as_object(
+        yaml_fast.safe_load((tmp_path / "external_services.yml").read_text()),
+        "external_services.yml",
+    )
     assert "notify.mobile_app_pixel_watch_3" in saved["services"]
 
 

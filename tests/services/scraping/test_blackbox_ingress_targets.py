@@ -18,6 +18,7 @@ import copy
 from _k8s_render import host_context, render_role_template
 from renderer.template_filters.ingress_probes import ingress_probe_targets
 from lib import yaml_fast
+from lib.json_types import as_object
 from renderer.template_filters.service_tier import in_service_tier
 
 JOB = "blackbox-ingress"
@@ -40,12 +41,15 @@ def job_targets(services: list[dict] | None = None) -> dict[str, dict]:
     """The rendered job's targets, each mapped to its labels, in render order."""
     overrides = {"services": services} if services else None
     text = render_role_template("observability", "prometheus.yaml.j2", overrides)
-    configmap = next(
-        doc
+    docs: list[dict] = [
+        as_object(doc, "prometheus.yaml")
         for doc in yaml_fast.safe_load_all(text)
-        if doc and doc.get("kind") == "ConfigMap"
+        if doc
+    ]
+    configmap = next(doc for doc in docs if doc.get("kind") == "ConfigMap")
+    config: dict = as_object(
+        yaml_fast.safe_load(configmap["data"]["prometheus.yml"]), "prometheus.yml"
     )
-    config = yaml_fast.safe_load(configmap["data"]["prometheus.yml"])
     [job] = [j for j in config["scrape_configs"] if j["job_name"] == JOB]
     return {
         target: item["labels"]
@@ -129,8 +133,11 @@ def test_an_entry_the_job_does_not_probe_is_flagged():
 
 def test_every_target_host_is_pinned_in_the_exporters_host_aliases():
     ctx = host_context()
-    deployment = yaml_fast.safe_load(
-        render_role_template("blackbox-exporter", "deployment.yaml.j2")
+    deployment: dict = as_object(
+        yaml_fast.safe_load(
+            render_role_template("blackbox-exporter", "deployment.yaml.j2")
+        ),
+        "blackbox-exporter deployment.yaml",
     )
     aliased = {
         name

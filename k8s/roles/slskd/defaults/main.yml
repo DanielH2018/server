@@ -2,6 +2,7 @@
 slskd_k8s_image: slskd/slskd:0.26.2@sha256:d0963a3e5b16facd295bf4f2156dad0182f246b1b21a032cae12f5494c694843
 slskd_k8s_soularr_image: ghcr.io/mrusse/soularr:1.2.3@sha256:e448d49d0ca6091a35653ff9198ebb4a3acf42abfc2f2056490a9a0f0cffd210
 slskd_k8s_wireguard_image: lscr.io/linuxserver/wireguard:latest@sha256:30fcd4e2d5793935e3e3d913e3e874ecee27bc2bf01b2cb824a5cb01e02a1043
+slskd_k8s_track_fetch_image: python:3.15-alpine@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
 
 # Renovate stance, qbittorrent's: a first start that fails its tunnel gate sets DEPLOY_HOLD for
 # the whole fleet, so a bump lands by hand through land.sh.
@@ -48,6 +49,10 @@ slskd_k8s_secret_mount: /mullvad
 # Runs as the sidecar's PUID, which netns-reset.sh fences off eth0 while the tunnel is down.
 slskd_k8s_uid: 1000
 
+# The track-fetch sidecar searches a stuck album's tracks one at a time. true searches and logs
+# each match and downloads nothing.
+slskd_k8s_track_fetch_dry_run: true
+
 # allowed_filetypes is in preference order: lossy first, lossless after.
 slskd_k8s_soularr_interval: "300"
 slskd_k8s_soularr_filetypes: "mp3 320,mp3 v0,flac 16/44.1,flac"
@@ -60,6 +65,10 @@ slskd_k8s_cpu_limit: "1"
 slskd_k8s_mem_limit: 1536Mi
 slskd_k8s_cpu_request: "100m"
 slskd_k8s_mem_request: 192Mi
+slskd_k8s_track_fetch_cpu_limit: "200m"
+slskd_k8s_track_fetch_mem_limit: 128Mi
+slskd_k8s_track_fetch_cpu_request: "5m"
+slskd_k8s_track_fetch_mem_request: 32Mi
 slskd_k8s_soularr_cpu_limit: "500m"
 slskd_k8s_soularr_mem_limit: 512Mi
 slskd_k8s_soularr_cpu_request: "20m"

@@ -9,6 +9,7 @@ Run: uv run pytest scripts/renderer/tests/manifests/test_renderer_suspend.py
 import pytest
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.k8s_roles import role_defaults
 from renderer.renderer_lib import cluster as cluster_mod
 from renderer.renderer_lib.bundle import bundle_files
@@ -48,12 +49,13 @@ def _bundle(roles, directories=DIRECTORIES, tags=TAGS, ordering=ORDERING):
 
 
 def _docs(files) -> dict[str, dict]:
-    return {
-        doc["metadata"]["name"]: doc
+    docs: list[dict] = [
+        as_object(doc, path)
         for path, text in files.items()
         if path.startswith("flux/") and path != "flux/kustomization.yaml"
         for doc in yaml_fast.safe_load_all(text)
-    }
+    ]
+    return {doc["metadata"]["name"]: doc for doc in docs}
 
 
 def _depends(doc: dict) -> list[str]:
@@ -98,7 +100,10 @@ def test_every_kustomization_of_a_suspended_tag_renders_suspend_true(tmp_path):
     # An edge inside the suspended tag drops too; the resume PR restores every edge at once.
     assert "dependsOn" not in docs["sonarr-verify"]["spec"]
     assert _suspended_deps(docs["sonarr-verify"]) == "sonarr-deferred"
-    assert yaml_fast.safe_load(files["digests.json"])["sonarr"]["suspended"] is True
+    digests: dict = as_object(
+        yaml_fast.safe_load(files["digests.json"]), "digests.json"
+    )
+    assert digests["sonarr"]["suspended"] is True
 
 
 def test_the_rendered_soak_has_no_edges_and_lists_the_suspended_tag(tmp_path):

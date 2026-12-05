@@ -24,6 +24,7 @@ import crowdsec_verify as cv
 import flux_job_verify
 from _k8s_render import render_role_template
 from lib import yaml_fast
+from lib.json_types import as_object, as_object_list
 from lib.k8s_roles import K8S_ROLES
 from lib.role_files import cluster_vars_source_path
 from lib.repo_paths import HOST_LIB_FILES, SCRIPTS, SECRETS
@@ -263,7 +264,7 @@ def stubs(tmp_path_factory):
 
 def _docs(texts: dict[str, str]) -> list[dict]:
     return [
-        doc
+        as_object(doc, f"{name} manifest")
         for name, text in sorted(texts.items())
         if name != "kustomization.yaml"
         for doc in yaml_fast.safe_load_all(text)
@@ -337,9 +338,11 @@ def test_the_lapi_pod_registers_the_machine_the_flipped_job_logs_in_as(flipped):
     (job,) = [doc for doc in flipped if doc["kind"] == "Job"]
     (container,) = job["spec"]["template"]["spec"]["containers"]
     env = {e["name"]: e.get("value") for e in container["env"]}
-    [deployment] = yaml_fast.safe_load_all(
-        render_role_template(TAG, "deployment.yaml.j2")
+    deployments: list[dict] = as_object_list(
+        list(yaml_fast.safe_load_all(render_role_template(TAG, "deployment.yaml.j2"))),
+        "crowdsec deployment.yaml",
     )
+    [deployment] = deployments
     [script] = [
         c["command"][-1]
         for c in deployment["spec"]["template"]["spec"]["initContainers"]
@@ -444,11 +447,16 @@ def test_a_change_that_rolls_the_pod_renames_the_job(edit, flipped, stubs, tmp_p
 
 def test_every_input_the_pod_names_is_one_the_roll_digest_reads(flipped_tag):
     """A ConfigMap or Secret the pod gains moves `checksum/restart`, so the digest must read it."""
-    sources = {
-        (doc["kind"], doc["metadata"]["name"]): f"{name}.j2"
+    rendered: list[tuple[str, dict]] = [
+        (name, as_object(doc, f"{name} manifest"))
         for name, text in flipped_tag.files.items()
         for doc in yaml_fast.safe_load_all(text)
-        if doc and doc.get("kind") in ("ConfigMap", "Secret")
+        if doc
+    ]
+    sources = {
+        (doc["kind"], doc["metadata"]["name"]): f"{name}.j2"
+        for name, doc in rendered
+        if doc.get("kind") in ("ConfigMap", "Secret")
     }
     (deployment,) = [
         doc for doc in _docs(flipped_tag.files) if doc["kind"] == "Deployment"

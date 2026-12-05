@@ -15,6 +15,7 @@ import yaml
 from deploy_tools.changed_set import changed_set
 from lib import yaml_fast
 from lib.git import git_stdout
+from lib.json_types import as_object, as_object_list
 from lib.repo_paths import K8S_ROLES, REPO
 from renderer.renderer_lib import soak
 from deploy_tools.chained_timeout import promote_timeout
@@ -48,7 +49,7 @@ def _bundle(revision: str, roles) -> dict[str, str]:
 
 
 def _doc(files: dict[str, str], path: str) -> dict:
-    return yaml_fast.safe_load(files[path])
+    return as_object(yaml_fast.safe_load(files[path]), path)
 
 
 # -- the footprint ---------------------------------------------------------------------------
@@ -174,7 +175,10 @@ def test_the_soak_verifies_dri_device_plugin_through_its_unshadowed_rule(tmp_pat
     a copy of the rules takes dri-device-plugin out again.
     """
     shipped = soak.RULES / "k8s-workloads.yaml"
-    groups = yaml_fast.safe_load(shipped.read_text())["groups"]
+    shipped_rules: dict = as_object(
+        yaml_fast.safe_load(shipped.read_text()), shipped.name
+    )
+    groups = shipped_rules["groups"]
     rule = next(
         r
         for g in groups
@@ -254,7 +258,9 @@ def test_bundle_files_sizes_the_wait_from_a_roles_rollout_timeout(
     defaults.mkdir(parents=True)
     (defaults / "main.yml").write_text(f"manifests_rollout_timeout: {rollout}\n")
     files = _bundle(R1, tmp_path)
-    sonarr = next(yaml_fast.safe_load_all(files["flux/sonarr.yaml"]))
+    sonarr: dict = as_object(
+        next(yaml_fast.safe_load_all(files["flux/sonarr.yaml"])), "sonarr.yaml"
+    )
     assert sonarr["spec"]["timeout"] == rollout
     assert (_budget(files)[0] > 3000) is long
 
@@ -277,7 +283,9 @@ def test_the_job_judges_r_from_a_pod_prometheus_admits(tmp_path):
 
 def _grants(files: dict[str, str]) -> set[tuple[str, str, str, str]]:
     """Each `(binding kind, namespace or "", resource, verb)` the `soak` ServiceAccount holds."""
-    docs = list(yaml_fast.safe_load_all(files["cluster/soak/rbac.yaml"]))
+    docs: list[dict] = as_object_list(
+        list(yaml_fast.safe_load_all(files["cluster/soak/rbac.yaml"])), "rbac.yaml"
+    )
     roles = {
         (d["kind"], d["metadata"].get("namespace", "")): d["rules"]
         for d in docs
@@ -313,9 +321,12 @@ def test_the_rbac_reads_kustomizations_and_every_namespaces_pods_and_replicasets
 
 
 def _namespaced_outside_flux_system(files: dict[str, str]) -> list[str]:
+    docs: list[dict] = as_object_list(
+        list(yaml_fast.safe_load_all(files["cluster/soak/rbac.yaml"])), "rbac.yaml"
+    )
     return [
         f"{d['kind']}/{d['metadata']['namespace']}"
-        for d in yaml_fast.safe_load_all(files["cluster/soak/rbac.yaml"])
+        for d in docs
         if d["metadata"].get("namespace", "flux-system") != "flux-system"
     ]
 

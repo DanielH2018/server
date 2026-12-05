@@ -17,6 +17,7 @@ import pytest
 from _mini_cel import CelError, evaluate
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES, role_defaults
 
 PIN = "v1.37.2+k3s1"
@@ -130,8 +131,11 @@ def test_the_evaluator_refuses_what_it_does_not_implement():
 
 
 def test_the_checked_in_defaults_name_each_expression():
-    defaults = yaml_fast.safe_load(
-        (K8S_ROLES / "system-upgrade" / "defaults" / "main.yml").read_text()
+    defaults: dict = as_object(
+        yaml_fast.safe_load(
+            (K8S_ROLES / "system-upgrade" / "defaults" / "main.yml").read_text()
+        ),
+        "defaults/main.yml",
     )
     [check] = defaults["flux_health_check_exprs"]
     assert {"inProgress", "failed", "current"} <= set(check)

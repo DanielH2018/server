@@ -30,6 +30,7 @@ pod spec.
 
 import pytest
 from lib import yaml_fast
+from lib.json_types import as_object
 
 from _k8s_render import pod_spec, rendered_docs, rendered_k8s_text
 
@@ -63,11 +64,12 @@ _MUST_CONTAIN = frozenset(
 
 def _homelab_tiers() -> frozenset[str]:
     """The four class names, read from the manifest that defines them rather than restated."""
-    names = frozenset(
-        d["metadata"]["name"]
+    docs: list[dict] = [
+        as_object(d, "priorityclass.yaml")
         for d in yaml_fast.safe_load_all(rendered_k8s_text(*_PRIORITYCLASS_TEMPLATE))
         if d
-    )
+    ]
+    names = frozenset(d["metadata"]["name"] for d in docs)
     assert len(names) == 4, (
         f"expected 4 PriorityClasses in k8s/{'/'.join(_PRIORITYCLASS_TEMPLATE)}: {names}"
     )

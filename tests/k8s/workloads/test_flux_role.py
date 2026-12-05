@@ -31,6 +31,7 @@ from lib.guard_jinja_env import FilterError, repo_filters
 
 from _helpers import load_defaults, K8S_ROLES
 from lib import yaml_fast
+from lib.json_types import as_object_list
 from _k8s_render import rendered_docs
 from test_volume_names_descriptive import volume_names
 
@@ -183,7 +184,9 @@ def test_all_namespace_peers_is_clean_on_the_rendered_fence():
 
 
 def test_all_namespace_peers_is_flagged_on_the_unfiltered_install():
-    docs = _flux_docs() + list(yaml_fast.safe_load_all(_UPSTREAM_DROPPED))
+    docs: list[dict] = _flux_docs() + as_object_list(
+        list(yaml_fast.safe_load_all(_UPSTREAM_DROPPED)), "upstream install"
+    )
     assert all_namespace_peers(docs, "flux-system") == [
         "allow-scraping",
         "allow-webhooks",
@@ -262,7 +265,9 @@ def test_a_controller_flag_replaces_upstreams_value_for_it():
     out = repo_filters()["flux_components"](
         install, {}, "c", {"cache": "cache"}, {"source-controller": ["--concurrent=5"]}
     )
-    docs = list(yaml_fast.safe_load_all(out))
+    docs: list[dict] = as_object_list(
+        list(yaml_fast.safe_load_all(out)), "flux install"
+    )
     assert _manager_args(docs, "source-controller") == ["--a", "--concurrent=5"]
 
 
@@ -308,7 +313,9 @@ def test_a_controller_resources_patch_replaces_only_the_keys_it_names():
         {},
         {"source-controller": {"requests": {"memory": "192Mi"}}},
     )
-    docs = list(yaml_fast.safe_load_all(out))
+    docs: list[dict] = as_object_list(
+        list(yaml_fast.safe_load_all(out)), "flux install"
+    )
     assert _manager_resources(docs, "source-controller") == {
         "limits": {"memory": "1Gi"},
         "requests": {"memory": "192Mi", "cpu": "50m"},

@@ -25,6 +25,7 @@ from itertools import pairwise
 
 from hypothesis import example, given
 from hypothesis import strategies as st
+from test_land_replay import _held, _ledger
 
 from deploy_tools.land_lib.core import queue_machine
 from deploy_tools.land_lib.core.queue_state import Kind
@@ -135,6 +136,64 @@ def test_a_serial_pr_merges_only_once_no_other_landing_is_past_its_merge(landing
         if policy.depth == 1:
             in_turn = serial.released - serial.taken
             assert in_turn <= held + queue_machine.DRAIN_S, policy.name
+
+
+@given(
+    net=st.integers(1, 300),
+    drain_wait=st.integers(0, 600),
+    to_verdict=st.integers(1, queue_machine.DRAIN_S),
+)
+def test_a_serial_hold_replays_without_the_drain_it_waited_live(
+    net, drain_wait, to_verdict
+):
+    # The k8s 10052 merges at 100. The serial 10053 asks at 110 and held the turn `net`
+    # seconds plus the `drain_wait` it waited live for verdicts.
+    landings = [
+        Landing(
+            "daniel-box",
+            "10052",
+            (Ask(0.0, 0.0, 0.0, 100.0, merged=True),),
+            kind=Kind.K8S,
+            past_merge=(0.0, float(to_verdict)),
+        ),
+        Landing(
+            "daniel-box",
+            "10053",
+            (
+                Ask(
+                    110.0,
+                    0.0,
+                    0.0,
+                    float(net + drain_wait),
+                    merged=True,
+                    drain_wait=float(drain_wait),
+                ),
+            ),
+            kind=Kind.SERIAL,
+            past_merge=(0.0, 60.0),
+        ),
+    ]
+    for policy in simulator.POLICIES:
+        day = simulator.replay(landings, policy)
+        serial = next(t for t in day.takes if t.pr == "10053")
+        assert serial.released == max(serial.taken + net, 100 + to_verdict), policy.name
+
+
+@given(held=st.integers(1, 300), drain_wait=st.integers(0, 1200))
+@example(held=30, drain_wait=120)
+def test_a_serial_hold_never_replays_shorter_than_nothing_whatever_drain_its_ledger_sums(
+    held, drain_wait
+):
+    # The ledger sums the drain over every ask, so it can exceed the merging ask's hold.
+    lines = [
+        *_held("10054", 110, 110, 110 + held, Kind.SERIAL),
+        _ledger("10054", 110 + held, 0, drain_wait=drain_wait),
+    ]
+    [landing] = records.landings(lines, -10, 10_000)
+    assert landing.asks[-1].drain_wait == min(drain_wait, held)
+    for policy in simulator.POLICIES:
+        [take] = simulator.replay([landing], policy).takes
+        assert take.released >= take.taken, policy.name
 
 
 @st.composite

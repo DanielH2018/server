@@ -10,12 +10,15 @@ Run: uv run pytest hosts/tests/claude_code/test_claude_code_on_daniel_server.py
 from _agent_package import agent_setup_script
 from _helpers import load_yaml
 from lib.estate import host_vars
+from lib.json_types import as_object
 from _setup_render import CLAUDE_CODE, render_component_text
 from docs.fragment_readers import hosts_listing_component
 from test_claude_fleet_slice_cap import SUB_BOUNDS, to_bytes
 
 ROLE = CLAUDE_CODE
-DEFAULTS = load_yaml(ROLE / "defaults" / "main.yml")
+DEFAULTS: dict = as_object(
+    load_yaml(ROLE / "defaults" / "main.yml"), "defaults/main.yml"
+)
 SERVER = host_vars("daniel-server")
 BOX = host_vars("daniel-box")
 

@@ -111,8 +111,9 @@ def alert_plane(docs: list[tuple]) -> frozenset[str]:
     for role, name, key, value in _configmap_values(docs):
         if not isinstance(value, dict):
             continue
-        if (value.get("alerting") or {}).get("alertmanagers") or (
-            value.get("ruler") or {}
+        config: dict = value
+        if (config.get("alerting") or {}).get("alertmanagers") or (
+            config.get("ruler") or {}
         ).get("alertmanager_url"):
             plane.add(role)
         if name == RULES_CONFIGMAP:

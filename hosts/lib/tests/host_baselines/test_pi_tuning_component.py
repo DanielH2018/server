@@ -21,6 +21,7 @@ import pytest
 
 from lib import yaml_fast
 from lib.estate import REPO_INVENTORY
+from lib.json_types import as_object
 from lib.render_context import render_context
 from lib.repo_paths import REPO
 from reconcile_lib import lines
@@ -405,9 +406,13 @@ def test_the_key_pins_the_directory_the_cronjob_pulls(package):
     (edit,) = [
         e for e in package.lines if e["path"].endswith("/.ssh/authorized_" + "keys")
     ]
-    k8s = yaml_fast.safe_load(
-        (REPO / "k8s/roles/pi-peer-backup/defaults/main.yml").read_text()
-    )["pi_peer_backup_src_dir"]
+    defaults: dict = as_object(
+        yaml_fast.safe_load(
+            (REPO / "k8s/roles/pi-peer-backup/defaults/main.yml").read_text()
+        ),
+        "pi-peer-backup defaults/main.yml",
+    )
+    k8s = defaults["pi_peer_backup_src_dir"]
     pinned = re.search(
         r'command="/usr/local/bin/pi-peer-backup-shell (\S+)"', edit["line"]
     )
@@ -477,7 +482,10 @@ def test_the_component_directories_hold_only_files_the_specs_ship():
         "pi-resolver",
         "pi-peer-backup-target",
     ):
-        spec = yaml_fast.safe_load((COMPONENTS / name / "component.yml").read_text())
+        spec: dict = as_object(
+            yaml_fast.safe_load((COMPONENTS / name / "component.yml").read_text()),
+            f"{name} component.yml",
+        )
         shipped |= {
             (COMPONENTS / name / e["src"]).resolve()
             for e in spec.get("files", [])

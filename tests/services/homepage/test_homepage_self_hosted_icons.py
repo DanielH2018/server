@@ -9,6 +9,7 @@ Run: uv run pytest tests/services/homepage/test_homepage_self_hosted_icons.py
 from _homepage_config import services_yaml
 from _k8s_render import rendered_texts
 from lib import yaml_fast
+from lib.json_types import as_object
 
 ICONS_PREFIX = "/icons/"
 
@@ -32,7 +33,8 @@ def _shipped_icons() -> set[str]:
         for role, template, text in rendered_texts()
         if role == "homepage" and template == "icons-configmap.yaml.j2"
     ]
-    return set(yaml_fast.safe_load(text)["binaryData"])
+    configmap: dict = as_object(yaml_fast.safe_load(text), "icons-configmap.yaml")
+    return set(configmap["binaryData"])
 
 
 def test_each_self_hosted_tile_icon_is_a_configmap_key():

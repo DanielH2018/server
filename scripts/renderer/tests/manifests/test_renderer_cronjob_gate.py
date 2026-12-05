@@ -20,6 +20,7 @@ from _job_census import load, problems
 from deploy_tools.bundle_census import report
 from lib import yaml_fast
 from lib.exit_codes import OK, RENDER_OK
+from lib.json_types import as_object
 from lib.k8s_objects import K8sObject
 from lib.repo_paths import K8S_ROLES
 from renderer import homelab_render
@@ -87,7 +88,9 @@ def rendered(tmp_path_factory):
 
 
 def _docs(path) -> list[dict]:
-    return [d for d in yaml_fast.safe_load_all(path.read_text()) if d]
+    return [
+        as_object(d, path.name) for d in yaml_fast.safe_load_all(path.read_text()) if d
+    ]
 
 
 def _gate(out) -> dict:

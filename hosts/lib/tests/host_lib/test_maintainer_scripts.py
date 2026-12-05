@@ -17,12 +17,13 @@ import functools
 import pytest
 
 from lib import yaml_fast
+from lib.json_types import as_list, as_object
 from lib.repo_paths import REPO
 from renderer.renderer_lib import host as host_mode
 from validate.host_packages import lint_script as lint
 
 
-def _declared() -> dict[str, list[str]]:
+def _declared() -> dict[str, list]:
     """Each package's `maintainer_scripts`, read from its spec rather than rendered.
 
     A render at import time costs every xdist worker ~9s of collection, which no
@@ -35,8 +36,12 @@ def _declared() -> dict[str, list[str]]:
     for spec in (REPO / "hosts").glob("*/package.yml"):
         specs[f"homelab-{spec.parent.name}"] = spec
     return {
-        name: list(
-            yaml_fast.safe_load(spec.read_text()).get("maintainer_scripts") or []
+        name: as_list(
+            as_object(yaml_fast.safe_load(spec.read_text()), f"{name} package.yml").get(
+                "maintainer_scripts"
+            )
+            or [],
+            "maintainer_scripts",
         )
         for name, spec in sorted(specs.items())
     }

@@ -8,6 +8,7 @@ deploy green and leave the mullvad mod with no account file.
 """
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from _helpers import K8S_ROLES
 from _k8s_render import rendered_docs
 from lib.guard_jinja_env import register_ansible_filters
@@ -52,7 +53,8 @@ def _account_as_sops_types_it(source: str):
     """
     env = register_ansible_filters(make_env([]))
     text = env.from_string(source).render(k8s_namespace="media", mullvad_account=123456)
-    return yaml_fast.safe_load(text)["stringData"]["account"]
+    secret: dict = as_object(yaml_fast.safe_load(text), "mullvad-account-secret.yaml")
+    return secret["stringData"]["account"]
 
 
 def test_an_int_account_renders_as_a_string():

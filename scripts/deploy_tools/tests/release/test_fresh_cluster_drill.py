@@ -10,6 +10,7 @@ import tarfile
 import pytest
 import yaml
 from lib import yaml_fast
+from lib.json_types import as_object
 from deploy_tools import fresh_cluster_drill as fresh
 
 DIGEST = "sha256:" + "a" * 64
@@ -99,8 +100,13 @@ def test_a_layout_is_flagged_unless_it_holds_only_the_pinned_digest(tmp_path, di
 # --- What the case applies ------------------------------------------------------------
 
 
-def _docs(files):
-    return [d for text in files.values() for d in yaml_fast.safe_load_all(text) if d]
+def _docs(files) -> list[dict]:
+    return [
+        as_object(d, name)
+        for name, text in files.items()
+        for d in yaml_fast.safe_load_all(text)
+        if d
+    ]
 
 
 def test_the_drills_zot_render_loses_its_node_pin_and_keeps_its_claim_and_address():
@@ -135,7 +141,10 @@ def test_the_runbooks_zot_render_keeps_its_node_pin_and_holds_no_secret(tmp_path
     (deployment,) = [d for d in docs if d["kind"] == "Deployment"]
     assert deployment["spec"]["template"]["spec"]["nodeSelector"]
     assert not [d for d in docs if d["kind"] == "Secret"]
-    resources = yaml_fast.safe_load(files["kustomization.yaml"])["resources"]
+    kustomization: dict = as_object(
+        yaml_fast.safe_load(files["kustomization.yaml"]), "kustomization.yaml"
+    )
+    resources = kustomization["resources"]
     assert sorted(resources) == sorted(set(files) - {"kustomization.yaml"})
 
 
@@ -169,7 +178,9 @@ def test_zots_claim_binds_a_pre_bound_host_path_volume_owned_for_its_pod():
 def test_zot_volumes_is_flagged_without_zots_claim(drop, message):
     files = {}
     for name, text in fresh.zot_files().items():
-        docs = [d for d in yaml_fast.safe_load_all(text) if d]
+        docs: list[dict] = [
+            as_object(d, name) for d in yaml_fast.safe_load_all(text) if d
+        ]
         for doc in docs:
             if doc.get("kind") == "Deployment" and doc["metadata"]["name"] == "zot":
                 if drop == "Deployment":

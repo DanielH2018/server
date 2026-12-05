@@ -21,6 +21,7 @@ import re
 from _helpers import K8S_ROLES
 from _k8s_render import host_context, rendered_docs
 from lib import yaml_fast
+from lib.json_types import as_object
 
 CALLERS = ("authelia", "traefik")
 
@@ -128,7 +129,10 @@ def test_each_mapped_app_has_a_scrape_job():
             and template == "prometheus.yaml.j2"
             and doc.get("kind") == "ConfigMap"
         ):
-            jobs = yaml_fast.safe_load(doc["data"]["prometheus.yml"])["scrape_configs"]
+            prometheus: dict = as_object(
+                yaml_fast.safe_load(doc["data"]["prometheus.yml"]), "prometheus.yml"
+            )
+            jobs = prometheus["scrape_configs"]
     assert jobs, "no prometheus ConfigMap rendered"
     names = {j["job_name"] for j in jobs if j["job_name"].endswith("-agent")}
     assert names == {f"crowdsec-{app}-agent" for app in _agents()}

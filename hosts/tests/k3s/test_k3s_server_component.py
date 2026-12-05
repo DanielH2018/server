@@ -18,6 +18,7 @@ import pytest
 from _helpers import registry_secret_names
 from lib import yaml_fast
 from lib.estate import host_vars
+from lib.json_types import as_object
 from lib.repo_paths import K3S_DEFAULTS, K3S_SERVER, K8S_ROLES, REPO
 from lib.longhorn_lib import longhorn_etcd_s3_logic as etcd_s3
 from renderer.renderer_lib import host as host_mode
@@ -75,12 +76,16 @@ def setting(content: str, key: str) -> str | None:
 
 
 def component_defaults() -> dict:
-    return yaml_fast.safe_load((COMPONENT / "component.yml").read_text())["defaults"]
+    component: dict = as_object(
+        yaml_fast.safe_load((COMPONENT / "component.yml").read_text()),
+        "k3s-server component.yml",
+    )
+    return component["defaults"]
 
 
 def server_config(package) -> dict:
     """The server's flags as k3s reads them from config.yaml.d."""
-    return yaml_fast.safe_load(text(package, CONFIG))
+    return as_object(yaml_fast.safe_load(text(package, CONFIG)), "k3s server config")
 
 
 def file_flag_values(config: dict) -> dict[str, str]:
@@ -111,7 +116,8 @@ def test_the_config_drop_in_ships_world_readable_in_a_directory_nfpm_creates(pac
     readable as long as no entry declares it with another mode.
     """
     assert package.files[CONFIG][1] == 0o644
-    declared = yaml_fast.safe_load(package.nfpm_spec())["contents"]
+    spec: dict = as_object(yaml_fast.safe_load(package.nfpm_spec()), "nfpm spec")
+    declared = spec["contents"]
     assert [e for e in declared if e["dst"].rstrip("/") + "/" == CONFIG_DIR] == []
 
 
@@ -181,7 +187,10 @@ def test_the_package_marks_exactly_the_startup_files_for_the_k3s_restart(package
 
 
 def shutdown_groups(package: host_mode.Package) -> dict[int, int]:
-    config = yaml_fast.safe_load(text(package, GRACEFUL_SHUTDOWN))
+    config: dict = as_object(
+        yaml_fast.safe_load(text(package, GRACEFUL_SHUTDOWN)),
+        "kubelet graceful-shutdown config",
+    )
     assert config["kind"] == "KubeletConfiguration"
     assert "shutdownGracePeriod" not in config
     return {
@@ -195,11 +204,15 @@ def test_shutdown_stops_workloads_before_longhorn_and_longhorn_before_system_pod
 ):
     """Longhorn's group opens at its own PriorityClass, so a bump that moves it fails here."""
     upstream = K8S_ROLES / "longhorn" / "files" / "upstream" / "longhorn.yaml"
-    longhorn = next(
-        doc["value"]
+    docs: list[dict] = [
+        as_object(doc, "longhorn.yaml")
         for doc in yaml_fast.safe_load_all(upstream.read_text())
         if doc
-        and doc["kind"] == "PriorityClass"
+    ]
+    longhorn = next(
+        doc["value"]
+        for doc in docs
+        if doc["kind"] == "PriorityClass"
         and doc["metadata"]["name"] == "longhorn-critical"
     )
     assert sorted(shutdown_groups(node_package)) == [0, longhorn, 2000000000]
@@ -227,7 +240,10 @@ def test_logind_lets_kubelet_delay_the_shutdown_for_every_group(node_package):
 
 def test_the_cpu_weight_drop_in_ranks_k3s_above_its_siblings_with_no_restart(package):
     """systemd's default weight is 100, so a weight at or below it ranks k3s no higher."""
-    weight = yaml_fast.safe_load(K3S_DEFAULTS.read_text())["k3s_cpu_weight"]
+    defaults: dict = as_object(
+        yaml_fast.safe_load(K3S_DEFAULTS.read_text()), "k3s defaults/main.yml"
+    )
+    weight = defaults["k3s_cpu_weight"]
     assert setting(text(package, CPU_WEIGHT), "CPUWeight") == str(weight)
     assert int(weight) > 100
     assert CPU_WEIGHT not in package.activations
@@ -235,9 +251,10 @@ def test_the_cpu_weight_drop_in_ranks_k3s_above_its_siblings_with_no_restart(pac
 
 def test_the_system_slice_drop_in_outweighs_kubepods_with_no_restart(package):
     """kubelet weights kubepods.slice at 625 on daniel-box's 16 cores, the larger node."""
-    weight = yaml_fast.safe_load(K3S_DEFAULTS.read_text())[
-        "k3s_system_slice_cpu_weight"
-    ]
+    defaults: dict = as_object(
+        yaml_fast.safe_load(K3S_DEFAULTS.read_text()), "k3s defaults/main.yml"
+    )
+    weight = defaults["k3s_system_slice_cpu_weight"]
     content = text(package, SYSTEM_SLICE_WEIGHT)
     assert "[Slice]" in content.splitlines()
     assert setting(content, "CPUWeight") == str(weight)
@@ -264,8 +281,11 @@ def test_each_node_renders_its_own_memory_low_and_k3s_fits_inside_system_slice(
 ):
     """A child's effective memory.low never exceeds its parent's, so k3s fits system.slice."""
     host = node_package.name.removeprefix("homelab-")
+    defaults: dict = as_object(
+        yaml_fast.safe_load(K3S_DEFAULTS.read_text()), "k3s defaults/main.yml"
+    )
     values = {
-        **yaml_fast.safe_load(K3S_DEFAULTS.read_text()),
+        **defaults,
         **host_vars(host),
     }
     dropin = "60-homelab-memory-low.conf"

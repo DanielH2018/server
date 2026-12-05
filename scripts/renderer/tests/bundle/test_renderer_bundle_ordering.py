@@ -11,6 +11,7 @@ import yaml
 
 from lib import yaml_fast
 from lib.exit_codes import RENDER_REFUSED
+from lib.json_types import as_object, as_object_list
 from lib.k8s_roles import role_defaults
 from renderer import homelab_render
 from renderer.renderer_lib import cluster as cluster_mod
@@ -35,11 +36,12 @@ CONFIGMAP = "kind: ConfigMap\nmetadata:\n  name: x\n  namespace: {namespace}\n"
 def _docs(ordering: Ordering, tags, directories=None) -> dict[str, dict]:
     """Every tag Kustomization `bundle_files` writes for `tags`, by name."""
     files = bundle_files(directories or {}, {}, tags, TIMEOUT, DOTENV, (), ordering)
-    return {
-        doc["metadata"]["name"]: doc
+    docs: list[dict] = [
+        as_object(doc, f"{tag}.yaml")
         for tag in tags
         for doc in yaml_fast.safe_load_all(files[f"flux/{tag}.yaml"])
-    }
+    ]
+    return {doc["metadata"]["name"]: doc for doc in docs}
 
 
 def _depends(doc: dict) -> list[str]:
@@ -242,10 +244,15 @@ def _every_kind() -> dict:
 def test_a_tags_kinds_follow_it_in_its_file_in_suffix_order():
     docs = _docs(Ordering(), ["bento-pdf", "pihole"], _every_kind())
     files = bundle_files(_every_kind(), {}, ["bento-pdf", "pihole"], TIMEOUT, DOTENV)
-    assert [
-        d["metadata"]["name"]
-        for d in yaml_fast.safe_load_all(files["flux/pihole.yaml"])
-    ] == ["pihole", "pihole-deferred", "pihole-snapshot", "pihole-verify"]
+    pihole: list[dict] = as_object_list(
+        list(yaml_fast.safe_load_all(files["flux/pihole.yaml"])), "pihole.yaml"
+    )
+    assert [d["metadata"]["name"] for d in pihole] == [
+        "pihole",
+        "pihole-deferred",
+        "pihole-snapshot",
+        "pihole-verify",
+    ]
     assert docs["pihole-snapshot"]["spec"]["path"] == "./cluster/pihole-snapshot"
 
 
@@ -270,12 +277,13 @@ def _policy_bundle() -> dict[str, str]:
 
 def _policies(files: dict[str, str]) -> dict[str, str | None]:
     """Each Kustomization in the `flux/` files mapped to its `deletionPolicy`."""
-    return {
-        doc["metadata"]["name"]: doc["spec"].get("deletionPolicy")
+    docs: list[dict] = [
+        as_object(doc, path)
         for path, text in files.items()
         if path.startswith("flux/") and not path.endswith("kustomization.yaml")
         for doc in yaml_fast.safe_load_all(text)
-    }
+    ]
+    return {doc["metadata"]["name"]: doc["spec"].get("deletionPolicy") for doc in docs}
 
 
 def _orphan_missing(files: dict[str, str]) -> list[str]:
@@ -299,7 +307,7 @@ def _with_orphan(files: dict[str, str], names: set[str]) -> dict[str, str]:
     for path, text in files.items():
         if not path.startswith("flux/") or path.endswith("kustomization.yaml"):
             continue
-        docs = list(yaml_fast.safe_load_all(text))
+        docs: list[dict] = as_object_list(list(yaml_fast.safe_load_all(text)), path)
         for doc in docs:
             if doc["metadata"]["name"] in names:
                 doc["spec"]["deletionPolicy"] = "Orphan"

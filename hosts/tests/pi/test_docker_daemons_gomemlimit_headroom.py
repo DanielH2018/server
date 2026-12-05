@@ -30,6 +30,7 @@ import re
 
 import pytest
 from _helpers import load_yaml
+from lib.json_types import as_object, as_object_list
 from lib.repo_paths import REPO
 from renderer.renderer_lib import host as host_mode
 
@@ -101,7 +102,10 @@ def test_headroom_rule_is_flagged_on_a_limit_over_the_footprint_cap():
 @pytest.mark.parametrize("daemon", sorted(MEASURED))
 def test_committed_limit_clears_the_floor_and_the_cap(daemon):
     # One scalar per daemon: a dict would be replaced whole by a host_vars override.
-    defaults = load_yaml(_COMPONENT / "component.yml")["defaults"]
+    defaults: dict = as_object(
+        as_object(load_yaml(_COMPONENT / "component.yml"), "component.yml")["defaults"],
+        "component.yml defaults",
+    )
     limit = defaults[f"docker_engine_gomemlimit_{daemon}"]
     assert gomemlimit_problem(daemon, limit) is None
 
@@ -111,9 +115,11 @@ def test_each_daemon_pairs_gogc_off_with_its_own_limit(daemon, pi_package):
     """One drop-in per daemon, so a change to one limit marks only that daemon pending."""
     unit = {"dockerd": "docker", "containerd": "containerd"}[daemon]
     dropin = f"/usr/lib/systemd/system/{unit}.service.d/50-homelab.conf"
-    limit = load_yaml(_COMPONENT / "component.yml")["defaults"][
-        f"docker_engine_gomemlimit_{daemon}"
-    ]
+    defaults: dict = as_object(
+        as_object(load_yaml(_COMPONENT / "component.yml"), "component.yml")["defaults"],
+        "component.yml defaults",
+    )
+    limit = defaults[f"docker_engine_gomemlimit_{daemon}"]
     content = pi_package.files[dropin][0].decode()
     assert "Environment=GOGC=off" in content
     assert f"Environment=GOMEMLIMIT={limit}" in content
@@ -121,10 +127,12 @@ def test_each_daemon_pairs_gogc_off_with_its_own_limit(daemon, pi_package):
 
 def test_the_shim_override_rides_with_containerds_config():
     """containerd's shims inherit its GOGC=off unless config.toml hands them the defaults back."""
+    edits: list[dict] = as_object_list(
+        as_object(load_yaml(_COMPONENT / "component.yml"), "component.yml")["lines"],
+        "component.yml lines",
+    )
     (block,) = (
-        edit["block"]
-        for edit in load_yaml(_COMPONENT / "component.yml")["lines"]
-        if edit["path"] == "/etc/containerd/config.toml"
+        edit["block"] for edit in edits if edit["path"] == "/etc/containerd/config.toml"
     )
     assert SHIM_OVERRIDE in block
     assert 'env = ["GOGC=100", "GOMEMLIMIT=off"]' in block

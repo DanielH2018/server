@@ -24,7 +24,7 @@ the blocklist this way (#10835). `is_candidate` skips an `importBlocked` item wh
 `ARR_TITLE_HOLD_GRACE_H`.
 
 **A fourth valve was retired because it was inert.** `CLIENT_ERROR_PATTERNS` exempted a bare
-`error` whose `errorMessage` named a download-client outage. It went on 2026-09-18 (#1951)
+`error` whose `errorMessage` named a download-client outage. The sidecar dropped it on 2026-09-18
 after all three of its premises were checked at the pinned Sonarr `4.0.19.2979` and Radarr
 `6.3.0.10514`:
 
@@ -34,8 +34,8 @@ after all three of its premises were checked at the pinned Sonarr `4.0.19.2979` 
 - `trackedDownloadStatus=error` is written only by `RejectedImportService`.
 - None of the valve's five phrases is a string either app writes into `errorMessage`.
 
-**A future *arr bump re-opens the question.** Re-run #1951's verify-by against the new tag
-before trusting the bare-`error` branch.
+**A future *arr bump re-opens the question.** Re-check the three premises above against the new
+tag before trusting the bare-`error` branch.
 
 ## The Lidarr actuator: dead music torrents
 
@@ -115,9 +115,10 @@ releases of the album, or one missing track. The download then sits in the queue
 - **What it does.**
   - **A fit** is imported with Lidarr's `ManualImport` command, pinned to that release.
     Lidarr marks the download imported once every file the command names imports.
-  - **No fit, or an album that already has files,** means removal with blocklist and
+  - **No fit, or an album that is already complete,** means removal with blocklist and
     re-search, as the dead-torrent actuator does. A failed upgrade is never imported over
-    the files the album has.
+    the files the album has. On a partial album, such as one the track-fetch sidecar in
+    `k8s/roles/slskd/` filled in part, only the tracks the library lacks are imported.
   - **A download Lidarr's history shows imported** but whose record lingers is dismissed,
     with no blocklist and no search.
 - **Its report.** One Discord line per action, naming the release and the counts behind it.

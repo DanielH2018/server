@@ -12,6 +12,7 @@ import pytest
 from lib import yaml_fast
 from lib.estate import Inventory
 from lib.inventory_lists import host_vars_file
+from lib.json_types import as_object
 from lib.render_guard import copy_host_files
 from lib.repo_paths import HOST_VARS, REPO
 from renderer.renderer_lib import host as host_mode
@@ -34,7 +35,7 @@ def test_the_walkthrough_block_names_the_host_and_the_reconcile_component():
 
     assert "<host>" not in spec
     assert "daniel-new" in spec
-    assert yaml_fast.safe_load(spec)["components"] == ["reconcile"]
+    assert as_object(yaml_fast.safe_load(spec), "spec")["components"] == ["reconcile"]
 
 
 def test_a_page_without_the_block_is_flagged():

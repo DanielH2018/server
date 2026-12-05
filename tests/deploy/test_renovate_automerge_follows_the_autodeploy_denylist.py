@@ -44,6 +44,7 @@ from lib import yaml_fast
 from _autodeploy import _denylist
 from _helpers import REPO
 from dev import k8s_autodeploy_counts
+from lib.json_types import as_object
 from lib.repo_paths import K8S_VARS
 from _role_census import role_dirs
 
@@ -87,7 +88,7 @@ def expected_match_file_names(denylist: set[str]) -> list[str]:
 
 def group_vars_image_pins(text: str) -> set[str]:
     """Every top-level `*_image:` key in a group_vars document."""
-    data = yaml_fast.safe_load(text) or {}
+    data = as_object(yaml_fast.safe_load(text) or {}, "group_vars")
     return {k for k in data if str(k).endswith("_image")}
 
 

@@ -12,6 +12,7 @@ import pytest
 
 from renderer.renderer_lib.targets import render_targets
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.tag_kinds import DEFERRED
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
@@ -29,7 +30,7 @@ def stubs(tmp_path_factory):
 
 
 def _docs(text: str) -> list[dict]:
-    return [doc for doc in yaml_fast.safe_load_all(text) if doc]
+    return [as_object(doc, "manifest") for doc in yaml_fast.safe_load_all(text) if doc]
 
 
 def _labels(text: str) -> list[str | None]:
@@ -77,7 +78,10 @@ def test_a_deferred_file_renders_unlabelled_into_its_own_directory(stubs):
     for name in deferred:
         labels = _labels(rendered.kinds[DEFERRED][name])
         assert labels and set(labels) == {None}, name
-    kustomization = yaml_fast.safe_load(rendered.kinds[DEFERRED][cluster.KUSTOMIZATION])
+    kustomization: dict = as_object(
+        yaml_fast.safe_load(rendered.kinds[DEFERRED][cluster.KUSTOMIZATION]),
+        cluster.KUSTOMIZATION,
+    )
     assert kustomization["resources"] == sorted(deferred)
     assert sorted(rendered.directories()) == [
         "headlamp",

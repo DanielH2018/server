@@ -20,6 +20,7 @@ import pytest
 from _helpers import K8S_ROLES
 from _k8s_render import render_role_template
 from lib import yaml_fast
+from lib.json_types import as_object
 
 RULES = K8S_ROLES / "observability" / "files" / "rules"
 SELECTOR = re.compile(r'^up\{job(=~|=|!~)"([^"]+)"\}$')
@@ -33,7 +34,11 @@ MUST_FIND = {
 
 def scrape_rules() -> list[dict]:
     """The `ScrapeTargetDown` rules, in file order."""
-    [group] = yaml_fast.safe_load((RULES / "scrape-targets.yaml").read_text())["groups"]
+    doc: dict = as_object(
+        yaml_fast.safe_load((RULES / "scrape-targets.yaml").read_text()),
+        "scrape-targets.yaml",
+    )
+    [group] = doc["groups"]
     return [r for r in group["rules"] if r["alert"] == "ScrapeTargetDown"]
 
 
@@ -63,14 +68,19 @@ def table(rules: list[dict]) -> tuple[dict[str, list[str]], set[str]]:
 
 def rendered_jobs() -> set[str]:
     """Every `job_name` in the rendered `prometheus.yml`."""
-    [text] = [
-        doc["data"]["prometheus.yml"]
+    docs: list[dict] = [
+        as_object(doc, "prometheus.yaml.j2")
         for doc in yaml_fast.safe_load_all(
             render_role_template("observability", "prometheus.yaml.j2")
         )
-        if doc and "prometheus.yml" in (doc.get("data") or {})
+        if doc
     ]
-    scrape = yaml_fast.safe_load(text)
+    [text] = [
+        doc["data"]["prometheus.yml"]
+        for doc in docs
+        if "prometheus.yml" in (doc.get("data") or {})
+    ]
+    scrape: dict = as_object(yaml_fast.safe_load(text), "prometheus.yml")
     return {job["job_name"] for job in scrape["scrape_configs"]}
 
 
@@ -130,7 +140,10 @@ def test_a_catch_all_that_forgot_a_named_job_is_flagged():
 
 def rule_expr(stem: str, alert: str, service: str | None = None) -> str:
     """The expression of the one rule named `alert` (with `service`) in `stem`.yaml."""
-    [group] = yaml_fast.safe_load((RULES / f"{stem}.yaml").read_text())["groups"]
+    doc: dict = as_object(
+        yaml_fast.safe_load((RULES / f"{stem}.yaml").read_text()), f"{stem}.yaml"
+    )
+    [group] = doc["groups"]
     [expr] = [
         r["expr"]
         for r in group["rules"]

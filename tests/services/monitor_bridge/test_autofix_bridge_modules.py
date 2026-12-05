@@ -24,6 +24,7 @@ import ast
 from pathlib import Path
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.render_guard import make_env
 from _helpers import REPO
 
@@ -33,7 +34,10 @@ ENTRYPOINT = "autofix.py"
 
 
 def _ship_list():
-    defaults = yaml_fast.safe_load((ROLE / "defaults" / "main.yml").read_text())
+    defaults: dict = as_object(
+        yaml_fast.safe_load((ROLE / "defaults" / "main.yml").read_text()),
+        "defaults/main.yml",
+    )
     return list(defaults["autofix_bridge_modules"])
 
 

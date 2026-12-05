@@ -18,6 +18,7 @@ from pathlib import Path
 from _ratchet_census import tracked_files
 from _renovate import _minimatch_to_regex
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.repo_paths import REPO
 from test_prek_files_cover_entry_imports import _PYTEST_ROOTS, import_closure
 
@@ -79,7 +80,7 @@ def loaded_files(tests: Iterable[Path]) -> set[str]:
 
 
 def _workflow() -> dict:
-    return yaml_fast.safe_load(WORKFLOW.read_text())
+    return as_object(yaml_fast.safe_load(WORKFLOW.read_text()), "image-leg.yml")
 
 
 def local_actions(workflow: dict) -> set[str]:

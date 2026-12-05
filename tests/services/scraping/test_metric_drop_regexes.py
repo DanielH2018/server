@@ -27,6 +27,7 @@ from _helpers import REPO as _REPO
 _sys.path.insert(0, str(_REPO / "scripts" / "validate"))
 
 from lib import yaml_fast
+from lib.json_types import as_object
 
 from _k8s_render import rendered_docs
 
@@ -42,7 +43,9 @@ def _scrape_jobs():
             continue
         if not isinstance(doc, dict) or doc.get("kind") != "ConfigMap":
             continue
-        config = yaml_fast.safe_load(doc["data"]["prometheus.yml"])
+        config: dict = as_object(
+            yaml_fast.safe_load(doc["data"]["prometheus.yml"]), "prometheus.yml"
+        )
         return {job["job_name"]: job for job in config["scrape_configs"]}
     pytest.fail("no prometheus ConfigMap rendered — this guard is watching nothing")
 

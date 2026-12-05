@@ -22,6 +22,7 @@ import re
 import pytest
 from _shell_render import render_shell_script, rendered_shell_text
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.proc_testing import run
 from lib.repo_paths import REPO
 
@@ -32,7 +33,10 @@ _CHECK_LIB = (
 
 COMPONENT = REPO / "hosts/components/eval-sweep"
 TIMER = (COMPONENT / "units/homelab-eval-sweep.timer").read_text()
-SPEC = yaml_fast.safe_load((COMPONENT / "component.yml").read_text())
+SPEC: dict = as_object(
+    yaml_fast.safe_load((COMPONENT / "component.yml").read_text()),
+    "eval-sweep component.yml",
+)
 SCRIPT = rendered_shell_text("components", "eval-sweep", "eval-run.sh.j2")
 
 KEY_VAR = "anthropic_api_key"

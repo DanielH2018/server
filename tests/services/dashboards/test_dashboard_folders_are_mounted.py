@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 from _helpers import K8S_ROLES
 from _helpers import load_yaml
+from lib.json_types import as_object
 
 ROLE = K8S_ROLES / "observability"
 DASHBOARDS_DIR = ROLE / "files" / "dashboards"
@@ -44,7 +45,10 @@ def unmounted_folders(dashboards_dir: Path, provisioned: list[str]) -> set[str]:
 
 
 def provisioned_folders() -> list[str]:
-    return load_yaml(ROLE / "defaults" / "main.yml")["observability_dashboard_folders"]
+    defaults: dict = as_object(
+        load_yaml(ROLE / "defaults" / "main.yml"), "defaults/main.yml"
+    )
+    return defaults["observability_dashboard_folders"]
 
 
 def test_every_folder_holding_a_board_is_provisioned():

@@ -26,6 +26,7 @@ from _helpers import REPO
 from _jinja_env import render_expr
 from _k8s_render import rendered_docs
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.k8s_objects import K8sObject
 from renderer.renderer_lib.restart import pod_references, pod_template
 from renderer.renderer_lib.task_inputs import render_defaults
@@ -134,7 +135,10 @@ def authelia_session():
         if (doc.get("metadata") or {}).get("name") != "authelia-config":
             continue
         raw = (doc.get("stringData") or {}).get("configuration.yml")
-        session = (yaml_fast.safe_load(raw or "") or {}).get("session")
+        config: dict = as_object(
+            yaml_fast.safe_load(raw or "") or {}, "configuration.yml"
+        )
+        session = config.get("session")
         assert session, (
             "the rendered Authelia config carries no session block, so the rule below would "
             "assert over an empty mapping"

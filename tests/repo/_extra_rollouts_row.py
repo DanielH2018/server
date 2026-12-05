@@ -2,6 +2,7 @@
 
 from _row_table import Census, Subject, tracked
 from lib import yaml_fast
+from lib.json_types import as_object
 
 QUIET = {
     "scrutiny": {"scrutiny-influxdb", "scrutiny-collector"},
@@ -16,12 +17,12 @@ def _defaults(role: str) -> str:
 
 def _offence(subject: Subject) -> list[str]:
     role = subject.rel.split("/")[2]
+    defaults: dict = as_object(
+        yaml_fast.safe_load(subject.text) or {}, "defaults/main.yml"
+    )
     declared = {
         entry["name"]: entry.get("restart_on")
-        for entry in (yaml_fast.safe_load(subject.text) or {}).get(
-            "manifests_extra_rollouts"
-        )
-        or ()
+        for entry in defaults.get("manifests_extra_rollouts") or ()
     }
     found = [
         f"{name} is not a listed extra rollout"

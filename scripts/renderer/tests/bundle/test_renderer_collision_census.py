@@ -18,6 +18,7 @@ from collections.abc import Mapping
 from renderer.renderer_lib.targets import render_targets
 from lib import yaml_fast
 from lib.exit_codes import RENDER_OK
+from lib.json_types import as_object
 from render_share import placeholder_renderer
 from renderer import homelab_render
 from renderer.renderer_lib.bundle import CLUSTER_VARS_FILE, KUSTOMIZATION
@@ -46,7 +47,7 @@ def owners(directories: Mapping[str, Mapping[str, str]]) -> dict[Key, set[str]]:
             for doc in yaml_fast.safe_load_all(text):
                 if not isinstance(doc, dict):
                     continue
-                meta = doc.get("metadata") or {}
+                meta = as_object(doc.get("metadata") or {}, "metadata")
                 key = (
                     str(doc.get("apiVersion")),
                     str(doc.get("kind")),

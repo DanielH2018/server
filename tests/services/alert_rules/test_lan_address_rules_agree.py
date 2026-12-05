@@ -18,6 +18,7 @@ import pytest
 from _helpers import K8S_ROLES
 from _k8s_render import rendered_docs
 from lib import yaml_fast
+from lib.json_types import as_object
 
 _RULES = K8S_ROLES / "observability" / "files" / "rules" / "k8s-services.yaml"
 _SELECTOR = re.compile(r"kube_service_status_load_balancer_ingress\{([^}]*)\}")
@@ -33,7 +34,8 @@ RULES = [
 
 
 def rule(name: str) -> dict:
-    groups = yaml_fast.safe_load(_RULES.read_text())["groups"]
+    doc: dict = as_object(yaml_fast.safe_load(_RULES.read_text()), _RULES.name)
+    groups = doc["groups"]
     return next(r for g in groups for r in g["rules"] if r.get("alert") == name)
 
 

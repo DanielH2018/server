@@ -24,6 +24,7 @@ Run: uv run pytest tests/k8s/edge/test_vip_pins.py
 """
 
 from lib import yaml_fast
+from lib.json_types import as_object
 
 from _k8s_render import host_context, render_texts, rendered_docs, rendered_k8s_text
 
@@ -46,10 +47,15 @@ KNOWN_VIP_ROLES = frozenset(
 
 def _announcing_nodes(metallb_pool_text: str) -> set[str]:
     """Every hostname the rendered L2Advertisements announce from."""
+    docs: list[dict] = [
+        as_object(d, "metallb-pool.yaml")
+        for d in yaml_fast.safe_load_all(metallb_pool_text)
+        if d
+    ]
     nodes = {
         selector["matchLabels"][_HOSTNAME]
-        for doc in yaml_fast.safe_load_all(metallb_pool_text)
-        if doc and doc.get("kind") == "L2Advertisement"
+        for doc in docs
+        if doc.get("kind") == "L2Advertisement"
         for selector in doc["spec"].get("nodeSelectors", [])
     }
     assert nodes, (

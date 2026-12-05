@@ -24,6 +24,7 @@ import yaml
 from _helpers import REPO
 from _k8s_render import rendered_docs
 from lib import yaml_fast
+from lib.json_types import as_object
 
 ARRS = ("sonarr", "radarr", "prowlarr", "lidarr")
 METRICS_PORT = 9707
@@ -260,7 +261,10 @@ def _scrape_jobs() -> list[dict]:
             continue
         if doc.get("kind") != "ConfigMap":
             continue
-        return yaml_fast.safe_load(doc["data"]["prometheus.yml"])["scrape_configs"]
+        config: dict = as_object(
+            yaml_fast.safe_load(doc["data"]["prometheus.yml"]), "prometheus.yml"
+        )
+        return config["scrape_configs"]
     raise AssertionError(
         "no prometheus ConfigMap rendered — this guard watches nothing"
     )
@@ -364,7 +368,8 @@ def test_every_arr_pages_on_its_failing_notifications():
     rule that pages when those rows fail. The rule is per app because exportarr's targets carry
     no `service`, so a new sidecar without its rule would fail silently."""
     rules = REPO / "k8s/roles/observability/files/rules/arr-apps.yaml"
-    [group] = yaml_fast.safe_load(rules.read_text())["groups"]
+    parsed: dict = as_object(yaml_fast.safe_load(rules.read_text()), "arr-apps.yaml")
+    [group] = parsed["groups"]
     paged = {
         rule["labels"]["service"]: rule["expr"]
         for rule in group["rules"]

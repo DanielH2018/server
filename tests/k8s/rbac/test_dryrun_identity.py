@@ -14,6 +14,7 @@ from _admission_cel import verdicts
 from _helpers import REPO, load_defaults
 from _k8s_render import render_role_template
 from lib import yaml_fast
+from lib.json_types import as_object
 from validate.cluster_dry_run import (
     CREATED_KIND,
     SKIPPED_GROUPS,
@@ -83,13 +84,14 @@ def _allows(rules: list[dict], group: str, resource: str, verb: str) -> bool:
 
 
 def _docs() -> dict[str, dict]:
-    return {
-        doc["kind"]: doc
+    docs: list[dict] = [
+        as_object(doc, "dryrun-rbac.yaml")
         for doc in yaml_fast.safe_load_all(
             render_role_template("cluster-base", "dryrun-rbac.yaml.j2")
         )
         if doc
-    }
+    ]
+    return {doc["kind"]: doc for doc in docs}
 
 
 def test_every_kind_the_dry_run_applies_is_granted() -> None:

@@ -29,6 +29,7 @@ Run: uv run pytest tests/k8s/workloads/test_crowdsec_sidecars_are_scraped.py
 import pytest
 from _k8s_render import render_role_template, rendered_docs
 from lib import yaml_fast
+from lib.json_types import as_object
 
 SIDECAR = "crowdsec-agent"
 METRICS_PORT = 6060
@@ -178,7 +179,10 @@ def _rendered():
             and template == "prometheus.yaml.j2"
             and doc.get("kind") == "ConfigMap"
         ):
-            jobs = yaml_fast.safe_load(doc["data"]["prometheus.yml"])["scrape_configs"]
+            prometheus: dict = as_object(
+                yaml_fast.safe_load(doc["data"]["prometheus.yml"]), "prometheus.yml"
+            )
+            jobs = prometheus["scrape_configs"]
         elif doc.get("kind") == "Deployment":
             for container in doc["spec"]["template"]["spec"]["containers"]:
                 if container.get("name") == SIDECAR:
@@ -229,11 +233,10 @@ def _sidecar_grants(agents):
         "networkpolicy-crowdsec-sidecars.yaml.j2",
         {"crowdsec_k8s_sidecar_agents": agents},
     )
-    return {
-        doc["spec"]["podSelector"]["matchLabels"]["app"]: doc
-        for doc in yaml_fast.safe_load_all(text)
-        if isinstance(doc, dict)
-    }
+    docs: list[dict] = [
+        doc for doc in yaml_fast.safe_load_all(text) if isinstance(doc, dict)
+    ]
+    return {doc["spec"]["podSelector"]["matchLabels"]["app"]: doc for doc in docs}
 
 
 def test_a_new_map_entry_renders_its_grant_with_no_template_edit():

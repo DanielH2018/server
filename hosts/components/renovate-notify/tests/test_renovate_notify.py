@@ -11,6 +11,7 @@ from ci_verdict import CIVerdict
 from github_rest import JsonObject
 
 from lib import yaml_fast
+from lib.json_types import as_object
 
 COMPONENT = Path(__file__).resolve().parents[1]
 
@@ -239,7 +240,10 @@ def test_a_check_runs_read_short_of_total_count_is_not_read_as_green(monkeypatch
 
 
 def test_the_notifier_walks_check_pages_with_the_builders_shipped_module():
-    spec = yaml_fast.safe_load((COMPONENT / "component.yml").read_text())
+    spec: dict = as_object(
+        yaml_fast.safe_load((COMPONENT / "component.yml").read_text()),
+        "component.yml",
+    )
     shipped = {entry["lib"] for entry in spec["files"] if "lib" in entry}
 
     assert rn.read_check_pages is builder_ci_grade.read_check_pages

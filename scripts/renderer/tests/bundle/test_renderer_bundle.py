@@ -14,6 +14,7 @@ import pytest
 from deploy_tools.changed_set import changed_set
 from lib import yaml_fast
 from lib.exit_codes import RENDER_BAD_ARGS, RENDER_OK, RENDER_REFUSED
+from lib.json_types import as_object, as_object_list
 from lib.tag_kinds import DEFERRED
 from renderer import homelab_render
 from renderer.renderer_lib.bundle import (
@@ -119,7 +120,9 @@ def _pihole(main: str, deferred: str) -> RenderedTag:
 
 def _specs(tag: RenderedTag) -> list[dict]:
     """The specs of `flux/pihole.yaml`'s two documents, `pihole` then `pihole-deferred`."""
-    docs = list(yaml_fast.safe_load_all(_bundle(tag)["flux/pihole.yaml"]))
+    docs: list[dict] = as_object_list(
+        list(yaml_fast.safe_load_all(_bundle(tag)["flux/pihole.yaml"])), "pihole.yaml"
+    )
     assert [d["metadata"]["name"] for d in docs] == ["pihole", "pihole-deferred"]
     return [d["spec"] for d in docs]
 
@@ -163,19 +166,28 @@ def test_the_root_lists_every_file_in_flux():
         "littlelink.yaml",
         "soak.yaml",
     ]
-    assert yaml_fast.safe_load(files[FLUX_INDEX])["resources"] == in_flux
+    assert (
+        as_object(yaml_fast.safe_load(files[FLUX_INDEX]), "kustomization.yaml")[
+            "resources"
+        ]
+        == in_flux
+    )
 
 
 def test_a_deferred_tag_gets_its_second_document_in_its_own_file():
     files = _bundle(_pihole("plain", "plain"))
     assert "flux/pihole-deferred.yaml" not in files
-    assert yaml_fast.safe_load(files[FLUX_INDEX])["resources"] == [
+    assert as_object(yaml_fast.safe_load(files[FLUX_INDEX]), "kustomization.yaml")[
+        "resources"
+    ] == [
         "cluster-vars.yaml",
         "homelab-namespace.yaml",
         "pihole.yaml",
         "soak.yaml",
     ]
-    deferred = list(yaml_fast.safe_load_all(files["flux/pihole.yaml"]))[1]
+    deferred: dict = as_object_list(
+        list(yaml_fast.safe_load_all(files["flux/pihole.yaml"])), "pihole.yaml"
+    )[1]
     assert deferred["spec"]["path"] == "./cluster/pihole-deferred"
 
 
@@ -236,7 +248,10 @@ def test_a_flux_owned_tag_that_defers_files_publishes_both_kustomizations(
         cluster_file=cluster_file,
     )
     assert code == RENDER_OK
-    docs = yaml_fast.safe_load_all((out / "flux" / "pihole.yaml").read_text())
+    docs: list[dict] = as_object_list(
+        list(yaml_fast.safe_load_all((out / "flux" / "pihole.yaml").read_text())),
+        "pihole.yaml",
+    )
     names = ["pihole", "pihole-deferred", "pihole-precheck", "pihole-verify"]
     assert [d["metadata"]["name"] for d in docs] == names
 
@@ -401,7 +416,9 @@ def test_a_shared_only_render_holds_the_root_and_cluster_vars_and_no_tag(
         "flux/kustomization.yaml",
         "flux/soak.yaml",
     ]
-    assert yaml_fast.safe_load((out / FLUX_INDEX).read_text())["resources"] == [
+    assert as_object(
+        yaml_fast.safe_load((out / FLUX_INDEX).read_text()), "kustomization.yaml"
+    )["resources"] == [
         "cluster-vars.yaml",
         "homelab-namespace.yaml",
         "soak.yaml",

@@ -27,9 +27,11 @@ spec:
    on XFF depth 1 (public, via Cloudflare); test_rate_limit_keys_on_the_client.py forbids mixing. #}
 {% for profile in [
      {'name': 'rate-limit', 'average': 300, 'burst': 150,
-      'why': 'The default per-client budget every route carries (ingressroute.yml.j2 attaches it unconditionally).'},
+      'why': 'The default per-client budget every route carries (ingressroute.yml.j2 attaches it unless a route names another profile).'},
      {'name': 'rate-limit-public-livesync', 'average': 6000, 'burst': 600,
       'why': "livesync's replication ceiling (CouchDB sync is extremely chatty — _changes, _revs_diff, _bulk_docs, per-chunk reads; the shared 300/min 429'd a phone mid-pull, 2026-08-06). Referenced by the file-provider token gate (livesync-gate-secret.yaml.j2)."},
+     {'name': 'rate-limit-tft-assistant', 'average': 3000, 'burst': 1500,
+      'why': "tft-assistant's page fetches every icon its views use in one cold load (630 for Set 19), and each image release renames them all. The burst covers two such loads at once; the default's 150 answered 429. Attached by tft-assistant's ingressroute.yaml.j2."},
    ] %}
 {% for suffix in ['', '-proxied'] %}
 ---

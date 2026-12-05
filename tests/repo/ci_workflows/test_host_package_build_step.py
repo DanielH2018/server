@@ -13,6 +13,7 @@ import pytest
 from _helpers import REPO
 from lib import yaml_fast
 from lib.git_testing import git, git_out, scrubbed_env
+from lib.json_types import as_object
 from lib.proc_testing import fake_bin, run
 
 CI_WORKFLOW = REPO / ".github" / "workflows" / "ci.yml"
@@ -24,9 +25,8 @@ SPECS = (FIRST_SPEC, "b-second")
 
 
 def _step(name: str) -> dict:
-    steps = yaml_fast.safe_load(CI_WORKFLOW.read_text())["jobs"]["host_packages_build"][
-        "steps"
-    ]
+    workflow: dict = as_object(yaml_fast.safe_load(CI_WORKFLOW.read_text()), "ci.yml")
+    steps = workflow["jobs"]["host_packages_build"]["steps"]
     (step,) = [step for step in steps if step.get("name") == name]
     return step
 

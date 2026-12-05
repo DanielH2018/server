@@ -8,6 +8,7 @@ from pathlib import PurePosixPath
 from _helpers import REPO
 from _row_table import Subject, tracked
 from lib import yaml_fast
+from lib.json_types import as_object
 from renderer.renderer_lib import host as host_mode
 
 # A rename could not hand over a running service that holds a port, or a hook.
@@ -36,7 +37,7 @@ def host_package_units() -> list[Subject]:
     """
     units = []
     for rel in tracked("hosts/*package.yml", "hosts/*component.yml"):
-        spec = yaml_fast.safe_load((REPO / rel).read_text()) or {}
+        spec: dict = as_object(yaml_fast.safe_load((REPO / rel).read_text()) or {}, rel)
         units.extend(
             Subject(str(unit), rel)
             for unit in spec.get("enable") or {}

@@ -18,6 +18,7 @@ import pytest
 from lib import yaml_fast
 
 from lib.container_entry import gated
+from lib.json_types import as_object
 from lib.render_guard import k8s_services
 from _k8s_render import host_context, rendered_docs
 from renderer.template_filters.authelia_access import AUTH_TIERS, authelia_service_rules
@@ -123,7 +124,8 @@ def _rendered_rules():
             continue
         raw = (doc.get("stringData") or {}).get("configuration.yml")
         if raw:
-            return yaml_fast.safe_load(raw)["access_control"]["rules"]
+            config: dict = as_object(yaml_fast.safe_load(raw), "configuration.yml")
+            return config["access_control"]["rules"]
     raise AssertionError("authelia configuration.yml not found in the render")
 
 

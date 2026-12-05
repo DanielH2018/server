@@ -14,6 +14,7 @@ import re
 
 import pytest
 from lib import yaml_fast
+from lib.json_types import as_object
 from _helpers import K8S_ROLES
 from _k8s_render import render_role_template
 from test_alertmanager_routing import BLACKHOLE, reached, route_tree
@@ -28,15 +29,22 @@ STALE_ARM = re.compile(
 
 
 def host_rules() -> list[dict]:
-    [group] = yaml_fast.safe_load(HOST_RULES.read_text())["groups"]
+    doc: dict = as_object(yaml_fast.safe_load(HOST_RULES.read_text()), HOST_RULES.name)
+    [group] = doc["groups"]
     return group["rules"]
 
 
 def inhibit_rules() -> list[dict]:
-    secret = yaml_fast.safe_load(
-        render_role_template("observability", "alertmanager-secret.yaml.j2")
+    secret: dict = as_object(
+        yaml_fast.safe_load(
+            render_role_template("observability", "alertmanager-secret.yaml.j2")
+        ),
+        "alertmanager-secret.yaml.j2",
     )
-    config = yaml_fast.safe_load(secret["stringData"]["alertmanager.yml"])
+    config: dict = as_object(
+        yaml_fast.safe_load(secret["stringData"]["alertmanager.yml"]),
+        "alertmanager.yml",
+    )
     return config.get("inhibit_rules") or []
 
 

@@ -18,6 +18,7 @@ Run: uv run pytest tests/longhorn/test_longhorn_csi_secret_grant.py
 """
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.repo_paths import K8S_ROLES
 
 from _k8s_render import rendered_docs
@@ -90,8 +91,15 @@ def _secret_grants(upstream: list[dict], patches: list[dict]) -> list[str]:
 
 def _longhorn_classes() -> list[dict]:
     """Every Longhorn StorageClass the tree declares, rendered or carried in the patched ConfigMap."""
-    configmap = yaml_fast.safe_load(CLASS_PATCH.read_text())
-    classes = [yaml_fast.safe_load(configmap["data"]["storageclass.yaml"])]
+    configmap: dict = as_object(
+        yaml_fast.safe_load(CLASS_PATCH.read_text()), "longhorn-storageclass.yaml"
+    )
+    classes: list[dict] = [
+        as_object(
+            yaml_fast.safe_load(configmap["data"]["storageclass.yaml"]),
+            "storageclass.yaml",
+        )
+    ]
     classes += [
         doc for _role, _tpl, doc in rendered_docs() if doc.get("kind") == "StorageClass"
     ]

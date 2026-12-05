@@ -10,6 +10,7 @@ Run: uv run pytest scripts/deploy_tools/tests/land_merge/test_land_ci_budget.py
 
 from deploy_tools.land_lib import options
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.repo_paths import REPO
 
 GATE = "prek"
@@ -56,7 +57,9 @@ def test_a_gate_with_no_timeout_is_flagged():
 
 
 def test_land_shs_budget_covers_ci_ymls_chain_into_the_gate():
-    workflow = yaml_fast.safe_load((REPO / ".github/workflows/ci.yml").read_text())
+    workflow: dict = as_object(
+        yaml_fast.safe_load((REPO / ".github/workflows/ci.yml").read_text()), "ci.yml"
+    )
     _minutes, path = chain_into(workflow["jobs"], GATE)
     assert {"host_packages", "host_packages_bootstrap"} & set(path), path
     assert budget_problem(workflow["jobs"], options.Options.ci_timeout) is None
@@ -64,5 +67,7 @@ def test_land_shs_budget_covers_ci_ymls_chain_into_the_gate():
 
 def test_land_shs_merge_wait_covers_ci_ymls_chain_into_the_gate():
     """A PR's own CI runs the same chain, so a shorter wait ends `merge-timeout` too early."""
-    workflow = yaml_fast.safe_load((REPO / ".github/workflows/ci.yml").read_text())
+    workflow: dict = as_object(
+        yaml_fast.safe_load((REPO / ".github/workflows/ci.yml").read_text()), "ci.yml"
+    )
     assert budget_problem(workflow["jobs"], options.Options.merge_timeout) is None

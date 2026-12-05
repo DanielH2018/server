@@ -8,6 +8,7 @@ import pytest
 from diagnostics.probe_lib import core
 from diagnostics.probe_lib import usage
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.repo_paths import K8S_ROLES
 
 RULES = K8S_ROLES / "observability/files/rules/container-checks.yaml"
@@ -188,9 +189,10 @@ def test_a_cpu_p95_near_its_limit_is_flagged():
 
 
 def test_the_throttle_query_carries_both_gates_of_the_throttle_alert():
+    rules: dict = as_object(yaml_fast.safe_load(RULES.read_text()), "rule file")
     [rule] = [
         r["expr"]
-        for group in yaml_fast.safe_load(RULES.read_text())["groups"]
+        for group in rules["groups"]
         for r in group["rules"]
         if r.get("alert") == "ContainerCPUThrottled"
     ]

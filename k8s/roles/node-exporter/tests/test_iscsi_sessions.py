@@ -15,6 +15,7 @@ import pytest
 from _helpers import K8S_ROLES
 from _k8s_render import rendered_k8s_text
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.proc_testing import run
 
 SCRIPT = K8S_ROLES / "node-exporter" / "files" / "iscsi-sessions.sh"
@@ -101,7 +102,8 @@ def test_both_not_reporting_rules_carry_the_scripts_deadline(dirs):
     deadline = _write_once(sysfs, out)[
         'homelab_check_deadline_seconds{check="iscsi-sessions"}'
     ]
-    [group] = yaml_fast.safe_load(RULES.read_text())["groups"]
+    rule_file: dict = as_object(yaml_fast.safe_load(RULES.read_text()), RULES.name)
+    [group] = rule_file["groups"]
     exprs = [
         r["expr"]
         for r in group["rules"]
@@ -114,13 +116,14 @@ def test_both_not_reporting_rules_carry_the_scripts_deadline(dirs):
 
 
 def test_the_daemonset_runs_the_script_and_the_exporter_reads_its_directory():
-    [ds] = [
-        d
+    docs: list[dict] = [
+        as_object(d, "daemonset.yaml.j2")
         for d in yaml_fast.safe_load_all(
             rendered_k8s_text("node-exporter", "daemonset.yaml.j2")
         )
         if d
     ]
+    [ds] = docs
     containers = {c["name"]: c for c in ds["spec"]["template"]["spec"]["containers"]}
     sidecar, exporter = containers["iscsi-sessions"], containers["node-exporter"]
     assert sidecar["command"][-1].strip() == SCRIPT.read_text().strip()

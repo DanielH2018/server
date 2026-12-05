@@ -23,6 +23,7 @@ import pytest
 
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.repo_paths import REPO
 from lib.systemd_timer import (
     DAY_S,
@@ -147,7 +148,12 @@ def pi_engine_host(hosts):
 
 
 def test_every_expected_host_limit_outlasts_its_schedule_is_clean():
-    expected = yaml_fast.safe_load(DEFAULTS.read_text())["observability_expected_hosts"]
+    defaults: dict = as_object(
+        yaml_fast.safe_load(DEFAULTS.read_text()), "defaults/main.yml"
+    )
+    expected: dict = as_object(
+        defaults["observability_expected_hosts"], "observability_expected_hosts"
+    )
     assert limit_problems(expected) == []
 
 
@@ -260,9 +266,10 @@ def engine_window_needed_s(
 
 def rule_windows_s(rules: str) -> list[int]:
     """DockerEnginePinUnapplied's `min_over_time` range and its guard's offset, in seconds."""
+    parsed: dict = as_object(yaml_fast.safe_load(rules), "rule file")
     [rule] = [
         r
-        for g in yaml_fast.safe_load(rules)["groups"]
+        for g in parsed["groups"]
         for r in g["rules"]
         if r.get("alert") == "DockerEnginePinUnapplied"
     ]

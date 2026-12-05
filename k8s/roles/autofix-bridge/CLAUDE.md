@@ -71,7 +71,10 @@ here must satisfy this summary.
   failed-import actuator acts **only** on an item whose every message is a match failure
   (`k8s/roles/autofix-bridge/tests/test_lidarr_imports.py::test_a_failure_that_is_not_a_match_failure_is_left_alone`),
   so a full disk or a permission error is never blocklisted. It **never** imports onto an
-  album that already has files, and **never** blocklists a download whose files Lidarr's
+  album that is already complete, and onto a partial album it imports only the tracks the
+  library lacks
+  (`k8s/roles/autofix-bridge/tests/test_lidarr_imports.py::test_a_download_for_a_partial_album_imports_only_the_tracks_it_lacks`).
+  It **never** blocklists a download whose files Lidarr's
   history shows imported: that one is dismissed
   (`k8s/roles/autofix-bridge/tests/test_lidarr_imports.py::test_an_import_that_still_shows_failed_is_dismissed_once_history_shows_it_imported`).
   The backlog search sends one
@@ -135,7 +138,7 @@ here must satisfy this summary.
    (`DRY_RUN=false`)**, bounded by `GRACE_CYCLES=3`,
    `MAX_ACTIONS_PER_CYCLE=5` and `DANGEROUS_MSG_PATTERNS`. A fourth valve,
    `CLIENT_ERROR_PATTERNS`, is retired as inert at the pinned *arr
-   versions, and **an *arr bump re-opens that**: re-run the verify-by in
+   versions, and **an *arr bump re-opens that**: re-check the three premises in
    `docs/monitoring/alerting/autofix-bridge-actuators.md` first.
 2. **Host plane** — the two fake-remux crons, doing work the locked-down container cannot
    (host ffprobe on the media files), each writing a state file `fake-remux-health` reads into

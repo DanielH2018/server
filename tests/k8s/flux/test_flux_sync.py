@@ -18,6 +18,7 @@ import pytest
 
 from _k8s_render import render_role_template
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.repo_paths import K8S_ROLES
 from lib.tag_kinds import DEFERRED
 from renderer.homelab_render import secret_keys
@@ -243,11 +244,10 @@ def test_the_break_glass_lever_leaves_last_good_on_ghcr():
 
 def _break_glass_secret(**overrides) -> dict:
     text = render_role_template("flux", "secret.yaml.j2", overrides)
-    return next(
-        d
-        for d in yaml_fast.safe_load_all(text)
-        if d and d["metadata"]["name"] == "flux-break-glass-key"
-    )
+    docs: list[dict] = [
+        as_object(d, "secret.yaml") for d in yaml_fast.safe_load_all(text) if d
+    ]
+    return next(d for d in docs if d["metadata"]["name"] == "flux-break-glass-key")
 
 
 def key_offences(secret: dict) -> list[str]:
@@ -296,7 +296,12 @@ def test_the_github_status_provider_authenticates_as_a_github_app():
             "flux_github_app_private_key": pem,
         },
     )
-    (secret,) = (d for d in yaml_fast.safe_load_all(text) if d)
+    secrets: list[dict] = [
+        as_object(d, "github-status-secret.yaml")
+        for d in yaml_fast.safe_load_all(text)
+        if d
+    ]
+    (secret,) = secrets
     assert secret["metadata"]["name"] == "flux-github-status"
     assert secret["stringData"] == {
         "githubAppID": "123456",

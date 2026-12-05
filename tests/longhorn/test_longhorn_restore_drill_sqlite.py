@@ -21,6 +21,7 @@ import pytest
 from _helpers import load_yaml
 from _restore_drill import DRILL_DEFAULTS, DRILL_TEMPLATE, harness
 from _shell_render import rendered_shell_text
+from lib.json_types import as_object
 from lib.proc_testing import run as launch
 
 PVC = "some-config"
@@ -153,7 +154,8 @@ def test_the_scratch_copy_is_capped_at_the_candidate_size_cap(tmp_path: Path) ->
     (created,) = [c for c in run.calls if " run restore-drill-" in c]
     spec = json.loads(created.split("--overrides=", 1)[1])["spec"]
     (scratch,) = [v for v in spec["volumes"] if v["name"] == "scratch"]
-    cap = load_yaml(DRILL_DEFAULTS)["k3s_longhorn_restore_drill_max_actual_bytes"]
+    defaults: dict = as_object(load_yaml(DRILL_DEFAULTS), "defaults/main.yml")
+    cap = defaults["k3s_longhorn_restore_drill_max_actual_bytes"]
     assert scratch["emptyDir"]["sizeLimit"] == str(cap)
 
 

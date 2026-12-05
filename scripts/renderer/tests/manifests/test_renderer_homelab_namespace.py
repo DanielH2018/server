@@ -9,6 +9,7 @@ Run: uv run pytest scripts/renderer/tests/manifests/test_renderer_homelab_namesp
 """
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from renderer.renderer_lib import cluster as cluster_mod
 from renderer.renderer_lib.bundle import bundle_files, homelab_namespace_files
 from renderer.renderer_lib.namespace import HOMELAB_NAMESPACE
@@ -24,10 +25,14 @@ HOMELAB = Ordering(workload_namespace="homelab")
 def _depends(ordering: Ordering, tags: list[str], directories: dict) -> dict:
     """Each Kustomization `bundle_files` writes for `tags`, mapped to its `dependsOn` names."""
     files = bundle_files(directories, {}, tags, TIMEOUT, DOTENV, (), ordering)
-    return {
-        doc["metadata"]["name"]: [d["name"] for d in doc["spec"].get("dependsOn", [])]
+    docs: list[dict] = [
+        as_object(doc, f"{tag}.yaml")
         for tag in tags
         for doc in yaml_fast.safe_load_all(files[f"flux/{tag}.yaml"])
+    ]
+    return {
+        doc["metadata"]["name"]: [d["name"] for d in doc["spec"].get("dependsOn", [])]
+        for doc in docs
     }
 
 
@@ -75,7 +80,8 @@ def test_the_namespace_carries_the_prune_exemption_prune_label_stamps():
 
 def test_the_kustomization_orphans_its_objects_and_waits_on_nothing():
     files = homelab_namespace_files(TIMEOUT)
-    (doc,) = yaml_fast.safe_load_all(files[f"flux/{HOMELAB_NAMESPACE}.yaml"])
+    (parsed,) = yaml_fast.safe_load_all(files[f"flux/{HOMELAB_NAMESPACE}.yaml"])
+    doc: dict = as_object(parsed, f"{HOMELAB_NAMESPACE}.yaml")
     assert doc["spec"]["deletionPolicy"] == "Orphan"
     assert doc["spec"]["path"] == f"./cluster/{HOMELAB_NAMESPACE}"
     assert "dependsOn" not in doc["spec"]

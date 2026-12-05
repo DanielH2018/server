@@ -45,7 +45,9 @@ See repo-root `CLAUDE.md` for shared conventions.
 - **A dead key shows as a page that goes stale, and nothing restarts.** A
   failed crawl prints `the crawl failed and the next cycle tries again` in the crawler's log
   and the crawler stays up. The web container keeps serving the last page, whose footer
-  states the age of its newest match, and no alert fires. A personal key does not expire on
+  states the age of its newest match. Loki's ruler fires `TftAssistantCrawlFailing`
+  (`k8s/roles/loki-homelab/files/rules/homelab-logs.yaml`) once two cycles in 3 hours print
+  that line. A failed static-data download fires nothing. A personal key does not expire on
   a schedule. A development key expires after 24 hours, so a Secret that holds one needs the
   rotation under *Editing* every day.
 - **A static-data outage keeps the last page too.** A failed download from Community Dragon
@@ -63,6 +65,12 @@ See repo-root `CLAUDE.md` for shared conventions.
   holds the reason: Traefik skips a pod that is not serving, and kube-proxy does not.
   `tests/k8s/edge/test_unready_services_route_through_the_cluster_ip.py::test_every_route_to_an_unready_publishing_service_uses_its_cluster_ip`
   holds the pair, the Service's field and the route's.
+- **The route carries its own rate limit, `rate-limit-tft-assistant`.** The page fetches
+  every icon its views use in one load, 630 for Set 19, and each image release renames them,
+  so every reader's first visit after a release is a cold load. The edge's default burst of
+  150 answered part of that load with 429. The profile is in
+  `k8s/roles/traefik/templates/dynamic.yaml.j2`, and
+  `tests/k8s/edge/test_tft_assistant_rate_limit.py` holds its burst above two cold loads.
 - **The page keeps its endpoint while the pod is unready.**
   `k8s/roles/tft-assistant/templates/service.yaml.j2:DECIDED: the page keeps its endpoint while the pod is unready`
   holds the reason. The role ships its own Service for that one field.

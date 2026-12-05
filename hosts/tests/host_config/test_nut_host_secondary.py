@@ -24,6 +24,7 @@ from _helpers import K8S_ROLES
 
 from _shell_render import rendered_shell_text
 from lib.estate import shared_vars
+from lib.json_types import as_list, as_object
 from lib.proc_testing import run
 from lib.repo_paths import REPO
 
@@ -63,8 +64,13 @@ def test_daniel_boxs_package_names_the_pinned_clusterip(tmp_path):
     the host render cannot read a k8s role. This pins them together, and pins the rendered
     MONITOR line to the value, so a spelling the extractor misses cannot empty the guard.
     """
-    pin = yaml_fast.safe_load(NUT_DEFAULTS.read_text())["nut_k8s_cluster_ip"]
-    component = yaml_fast.safe_load(NUT_COMPONENT.read_text())
+    defaults: dict = as_object(
+        yaml_fast.safe_load(NUT_DEFAULTS.read_text()), "nut defaults/main.yml"
+    )
+    pin = defaults["nut_k8s_cluster_ip"]
+    component: dict = as_object(
+        yaml_fast.safe_load(NUT_COMPONENT.read_text()), "nut-secondary component.yml"
+    )
     assert component["defaults"]["nut_host_upsd_clusterip"] == pin
     assert "clusterIP: {{ nut_k8s_cluster_ip }}" in NUT_SERVICE.read_text()
     package = daniel_box_package(tmp_path)
@@ -122,7 +128,13 @@ def _armed_hosts_beyond_ups_host() -> list[str]:
         path.parent.name
         for path in sorted((REPO / "hosts").glob("*/package.yml"))
         if path.parent.name != ups_host
-        and "nut-secondary" in yaml_fast.safe_load(path.read_text())["components"]
+        and "nut-secondary"
+        in as_list(
+            as_object(yaml_fast.safe_load(path.read_text()), "package.yml")[
+                "components"
+            ],
+            "components",
+        )
     ]
 
 
@@ -133,7 +145,10 @@ def test_daniel_box_counts_as_armed_beyond_ups_host():
 
 def test_the_repos_onbatt_delay_suits_its_arming():
     """The live pairing of arm flags and timer must sit inside the band."""
-    delay = yaml_fast.safe_load(NUT_DEFAULTS.read_text())["nut_onbatt_shutdown_delay"]
+    defaults: dict = as_object(
+        yaml_fast.safe_load(NUT_DEFAULTS.read_text()), "nut defaults/main.yml"
+    )
+    delay = defaults["nut_onbatt_shutdown_delay"]
     reason = onbatt_delay_verdict(delay, bool(_armed_hosts_beyond_ups_host()))
     assert reason is None, reason
 
@@ -163,8 +178,9 @@ def test_the_band_binds_only_once_a_second_host_is_armed():
 WATCHDOG = rendered_shell_text(
     "components", "nut-secondary", "ups-secondary-health.sh.j2"
 )
-NUT_HOST_DEFAULTS = yaml_fast.safe_load(
-    (NUT_COMPONENT.parent / "defaults" / "main.yml").read_text()
+NUT_HOST_DEFAULTS: dict = as_object(
+    yaml_fast.safe_load((NUT_COMPONENT.parent / "defaults" / "main.yml").read_text()),
+    "nut-secondary defaults/main.yml",
 )
 
 # The fifth field is a fake stand-in for the credential, searched for in the extractor's output.
@@ -243,7 +259,10 @@ def test_the_watchdog_is_armable_and_armed():
     assert NUT_HOST_DEFAULTS["nut_host_watchdog_armed"] is True
     assert NUT_HOST_DEFAULTS["nut_host_watchdog_interval_minutes"] == 10
     assert "*:0/{{ nut_host_watchdog_interval_minutes }}" in NUT_TIMER.read_text()
-    enable = yaml_fast.safe_load(NUT_COMPONENT.read_text())["enable"]
+    component: dict = as_object(
+        yaml_fast.safe_load(NUT_COMPONENT.read_text()), "nut-secondary component.yml"
+    )
+    enable = component["enable"]
     assert enable["homelab-ups-watchdog.timer"]["when"] == "nut_host_watchdog_armed"
 
 

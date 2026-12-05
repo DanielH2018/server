@@ -15,6 +15,7 @@ import re
 import pytest
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.render_guard import k8s_services
 from _manifest_guards import (
     ALL_VARS_VALUES,
@@ -29,8 +30,9 @@ from _manifest_guards import (
 
 def _k8s_authelia_config() -> dict:
     entry = next(c for c in _k8s_entries() if c["name"] == "authelia")
-    defaults = yaml_fast.safe_load(
-        (K8S / "authelia" / "defaults" / "main.yml").read_text()
+    defaults = as_object(
+        yaml_fast.safe_load((K8S / "authelia" / "defaults" / "main.yml").read_text()),
+        "authelia defaults/main.yml",
     )
     rendered = _render(
         K8S / "authelia" / "templates" / "config-secret.yaml.j2",
@@ -48,16 +50,21 @@ def _k8s_authelia_config() -> dict:
         **ALL_VARS_VALUES,
         **defaults,
     )
-    doc = yaml_fast.safe_load(rendered)
-    return yaml_fast.safe_load(doc["stringData"]["configuration.yml"])
+    doc: dict = as_object(yaml_fast.safe_load(rendered), "config-secret.yaml.j2")
+    return as_object(
+        yaml_fast.safe_load(doc["stringData"]["configuration.yml"]),
+        "configuration.yml",
+    )
 
 
 def test_k8s_session_cookie_name_is_set():
     """The session cookie name actually comes from the intended var, and every cookie variant
     (the `.local.` LAN one and the public one) is named off it."""
-    k8s_name = yaml_fast.safe_load(
-        (K8S / "authelia" / "defaults" / "main.yml").read_text()
-    )["authelia_k8s_cookie_name"]
+    defaults: dict = as_object(
+        yaml_fast.safe_load((K8S / "authelia" / "defaults" / "main.yml").read_text()),
+        "authelia defaults/main.yml",
+    )
+    k8s_name = defaults["authelia_k8s_cookie_name"]
 
     session = _k8s_authelia_config()["session"]
     assert session["name"] == k8s_name
@@ -72,16 +79,24 @@ def test_k8s_authelia_database_is_on_its_own_volume():
     db_path = _k8s_authelia_config()["storage"]["local"]["path"]
     assert db_path.startswith("/config/")
 
-    deployment = yaml_fast.safe_load(
-        _render(
-            K8S / "authelia" / "templates" / "deployment.yaml.j2",
-            container_item=next(c for c in _k8s_entries() if c["name"] == "authelia"),
-            services=_k8s_entries(),
-            **ALL_VARS_VALUES,
-            **yaml_fast.safe_load(
-                (K8S / "authelia" / "defaults" / "main.yml").read_text()
-            ),
-        )
+    deployment: dict = as_object(
+        yaml_fast.safe_load(
+            _render(
+                K8S / "authelia" / "templates" / "deployment.yaml.j2",
+                container_item=next(
+                    c for c in _k8s_entries() if c["name"] == "authelia"
+                ),
+                services=_k8s_entries(),
+                **ALL_VARS_VALUES,
+                **as_object(
+                    yaml_fast.safe_load(
+                        (K8S / "authelia" / "defaults" / "main.yml").read_text()
+                    ),
+                    "authelia defaults/main.yml",
+                ),
+            )
+        ),
+        "authelia deployment.yaml.j2",
     )
     spec = deployment["spec"]["template"]["spec"]
     mount = next(
@@ -114,7 +129,12 @@ def test_every_https_route_carries_tls():
                     entry["name"], container_item=entry, domain="example.com"
                 ),
             )
-            for doc in (d for d in yaml_fast.safe_load_all(rendered) if d):
+            docs: list[dict] = [
+                as_object(d, route_tpl.name)
+                for d in yaml_fast.safe_load_all(rendered)
+                if d
+            ]
+            for doc in docs:
                 if "https" not in doc["spec"].get("entryPoints", []):
                     continue
                 assert doc["spec"].get("tls"), (
@@ -130,7 +150,10 @@ def test_the_lapi_route_never_gains_a_public_host_rule():
     entry = next(c for c in _k8s_entries() if c["name"] == "crowdsec")
     route_tpl = K8S / "crowdsec" / "templates" / "ingressroute.yaml.j2"
     rendered = _render(route_tpl, container_item=entry, **ALL_VARS_VALUES)
-    for doc in (d for d in yaml_fast.safe_load_all(rendered) if d):
+    docs: list[dict] = [
+        as_object(d, route_tpl.name) for d in yaml_fast.safe_load_all(rendered) if d
+    ]
+    for doc in docs:
         if doc["metadata"]["name"] != "crowdsec":
             continue
         for route in doc["spec"]["routes"]:
@@ -164,7 +187,10 @@ def test_a_route_ruled_lan_only_renders_no_public_host_with_public_routes_on(nam
                 name, container_item=entry, domain=domain, k8s_public_route=True
             ),
         )
-        for doc in (d for d in yaml_fast.safe_load_all(rendered) if d):
+        docs: list[dict] = [
+            as_object(d, route_tpl.name) for d in yaml_fast.safe_load_all(rendered) if d
+        ]
+        for doc in docs:
             for route in doc["spec"]["routes"]:
                 hosts += re.findall(r"Host\(`([^`]+)`\)", route["match"])
     assert f"{name}.local.{domain}" in hosts, hosts
@@ -190,7 +216,10 @@ def test_every_public_host_rule_is_reachable_only_from_the_docker_edge():
             route_tpl,
             **_role_context(entry["name"], container_item=entry, domain=domain),
         )
-        for doc in (d for d in yaml_fast.safe_load_all(rendered) if d):
+        docs: list[dict] = [
+            as_object(d, route_tpl.name) for d in yaml_fast.safe_load_all(rendered) if d
+        ]
+        for doc in docs:
             for route in doc["spec"]["routes"]:
                 match = route["match"]
                 hosts = re.findall(r"Host\(`([^`]+)`\)", match)
@@ -208,13 +237,17 @@ def _tlsoption_names() -> set:
     rendered = _render(
         K8S / "traefik" / "templates" / "dynamic.yaml.j2",
         **ALL_VARS_VALUES,
-        **yaml_fast.safe_load((K8S / "traefik" / "defaults" / "main.yml").read_text()),
+        **as_object(
+            yaml_fast.safe_load(
+                (K8S / "traefik" / "defaults" / "main.yml").read_text()
+            ),
+            "traefik defaults/main.yml",
+        ),
     )
-    return {
-        d["metadata"]["name"]
-        for d in yaml_fast.safe_load_all(rendered)
-        if d and d.get("kind") == "TLSOption"
-    }
+    docs: list[dict] = [
+        as_object(d, "dynamic.yaml.j2") for d in yaml_fast.safe_load_all(rendered) if d
+    ]
+    return {d["metadata"]["name"] for d in docs if d.get("kind") == "TLSOption"}
 
 
 def test_routes_reference_a_tlsoption_that_exists_and_is_not_named_default():
@@ -240,7 +273,10 @@ def test_routes_reference_a_tlsoption_that_exists_and_is_not_named_default():
             continue
         rendered = _render(tpl, **_role_context(entry["name"], container_item=entry))
         # Every document: a role may ship more than one IngressRoute.
-        for doc in (d for d in yaml_fast.safe_load_all(rendered) if d):
+        docs: list[dict] = [
+            as_object(d, tpl.name) for d in yaml_fast.safe_load_all(rendered) if d
+        ]
+        for doc in docs:
             named = doc["spec"]["tls"]["options"]["name"]
             assert named in defined, (
                 f"{doc['metadata']['name']} references TLS options '{named}', which the "
@@ -275,7 +311,12 @@ def test_no_monitoring_route_serves_a_bare_path_prefix():
                     entry["name"], container_item=entry, domain="example.com"
                 ),
             )
-            for doc in (d for d in yaml_fast.safe_load_all(rendered) if d):
+            docs: list[dict] = [
+                as_object(d, route_tpl.name)
+                for d in yaml_fast.safe_load_all(rendered)
+                if d
+            ]
+            for doc in docs:
                 name = doc["metadata"]["name"]
                 if not name.endswith("-monitoring"):
                     continue
@@ -297,7 +338,9 @@ def _dashboard_route_match() -> str:
         K8S / "traefik" / "templates" / "dashboard-ingressroute.yaml.j2",
         **ALL_VARS_VALUES,
     )
-    doc = yaml_fast.safe_load(rendered)
+    doc: dict = as_object(
+        yaml_fast.safe_load(rendered), "dashboard-ingressroute.yaml.j2"
+    )
     return doc["spec"]["routes"][0]["match"]
 
 

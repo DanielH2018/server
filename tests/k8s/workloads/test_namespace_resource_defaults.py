@@ -31,6 +31,7 @@ from lib.estate import shared_vars
 from lib.proc_testing import run
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from _k8s_render import pod_spec, rendered_docs
 from _role_census import role_dirs
 from _helpers import REPO as _REPO
@@ -175,8 +176,14 @@ def _homelab_ns_items() -> list[dict]:
     """
     files = homelab_namespace_files("600s")
     directory = f"cluster/{HOMELAB_NAMESPACE}"
-    listed = yaml_fast.safe_load(files[f"{directory}/kustomization.yaml"])["resources"]
-    return [yaml_fast.safe_load(files[f"{directory}/{name}"]) for name in listed]
+    kustomization: dict = as_object(
+        yaml_fast.safe_load(files[f"{directory}/kustomization.yaml"]),
+        "kustomization.yaml",
+    )
+    return [
+        as_object(yaml_fast.safe_load(files[f"{directory}/{name}"]), name)
+        for name in kustomization["resources"]
+    ]
 
 
 def _limitranges() -> dict[str, dict]:

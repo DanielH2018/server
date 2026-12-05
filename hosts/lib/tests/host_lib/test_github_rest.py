@@ -9,6 +9,7 @@ from _checkout_package import render_daniel_box
 from gh_quota import Ledger
 
 from lib import yaml_fast
+from lib.json_types import as_object, as_object_list
 from lib.repo_paths import REPO
 
 
@@ -183,7 +184,12 @@ def test_every_sandboxed_unit_that_reads_through_github_rest_can_write_the_ledge
         for spec in (REPO / "hosts" / "components").glob("*/component.yml")
         if any(
             f.get("lib") == "github_rest.py"
-            for f in yaml_fast.safe_load(spec.read_text()).get("files") or []
+            for f in as_object_list(
+                as_object(yaml_fast.safe_load(spec.read_text()), "component.yml").get(
+                    "files"
+                ),
+                "files",
+            )
         )
     }
     assert shipping == reader_units.keys()

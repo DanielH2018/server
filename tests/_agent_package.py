@@ -6,6 +6,7 @@ import yaml
 from lib import yaml_fast
 from lib.estate import Inventory
 from lib.inventory_lists import host_vars_file
+from lib.json_types import as_object
 from lib.render_guard import copy_host_files
 from renderer.renderer_lib import host as host_mode
 
@@ -17,7 +18,12 @@ def render_daniel_server_with(tmp_path: Path, **overrides: object):
     host_vars = copy_host_files(tmp_path / "hosts")
     path = host_vars_file("daniel-server", host_vars)
     path.write_text(
-        yaml.safe_dump({**yaml_fast.safe_load(path.read_text()), **overrides})
+        yaml.safe_dump(
+            {
+                **as_object(yaml_fast.safe_load(path.read_text()), "host vars"),
+                **overrides,
+            }
+        )
     )
     return host_mode.render_host(
         "daniel-server", inventory=Inventory(host_vars=host_vars)

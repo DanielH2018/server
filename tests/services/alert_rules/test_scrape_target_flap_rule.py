@@ -19,6 +19,7 @@ import re
 
 from _helpers import K8S_ROLES
 from lib import yaml_fast
+from lib.json_types import as_object
 
 TESTS = K8S_ROLES / "observability" / "tests" / "rules" / "scrape-targets.test.yaml"
 RULES = K8S_ROLES / "observability" / "files" / "rules" / "scrape-targets.yaml"
@@ -39,7 +40,8 @@ EXPANDING = re.compile(r"^(-?[\d.e+]+)([+-][\d.e+]+)?x(\d+)$")
 
 
 def rules() -> list[dict]:
-    [group] = yaml_fast.safe_load(RULES.read_text())["groups"]
+    doc: dict = as_object(yaml_fast.safe_load(RULES.read_text()), RULES.name)
+    [group] = doc["groups"]
     return group["rules"]
 
 
@@ -137,7 +139,8 @@ def test_a_promtool_case_fires_the_flap_arm_on_a_flap_scrape_target_down_misses(
     hold = min(
         seconds(r["for"]) for r in rules() if r.get("alert") == "ScrapeTargetDown"
     )
-    cases = yaml_fast.safe_load(TESTS.read_text())["tests"]
+    doc: dict = as_object(yaml_fast.safe_load(TESTS.read_text()), TESTS.name)
+    cases = doc["tests"]
     firing = [
         case
         for case in cases
@@ -160,7 +163,8 @@ def test_a_promtool_case_keeps_the_flap_arm_quiet_on_one_rollout_gap():
     hold = min(
         seconds(r["for"]) for r in rules() if r.get("alert") == "ScrapeTargetDown"
     )
-    cases = yaml_fast.safe_load(TESTS.read_text())["tests"]
+    doc: dict = as_object(yaml_fast.safe_load(TESTS.read_text()), TESTS.name)
+    cases = doc["tests"]
 
     def quiet_after_gap(case: dict) -> bool:
         # A hard-down case has one zero run that never ends, and a check inside an outage is quiet
@@ -198,7 +202,8 @@ def test_a_promtool_case_keeps_the_flap_arm_quiet_after_a_gap_as_long_as_the_hol
     hold = min(
         seconds(r["for"]) for r in rules() if r.get("alert") == "ScrapeTargetDown"
     )
-    cases = yaml_fast.safe_load(TESTS.read_text())["tests"]
+    doc: dict = as_object(yaml_fast.safe_load(TESTS.read_text()), TESTS.name)
+    cases = doc["tests"]
 
     def quiet_in_recovery_tail(case: dict) -> bool:
         step = seconds(case["interval"])
@@ -234,7 +239,8 @@ def test_a_promtool_case_keeps_the_flap_arm_quiet_on_a_missed_scrape_after_an_ou
     hold = min(
         seconds(r["for"]) for r in rules() if r.get("alert") == "ScrapeTargetDown"
     )
-    cases = yaml_fast.safe_load(TESTS.read_text())["tests"]
+    doc: dict = as_object(yaml_fast.safe_load(TESTS.read_text()), TESTS.name)
+    cases = doc["tests"]
 
     def quiet_after_outage_and_miss(case: dict) -> bool:
         step = seconds(case["interval"])

@@ -15,6 +15,7 @@ from pathlib import Path
 
 from _helpers import REPO
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.proc_testing import fake_bin, run
 
 ACTION = REPO / ".github" / "actions" / "pytest-tools" / "action.yml"
@@ -72,7 +73,10 @@ def _test_module_texts() -> dict[str, str]:
 
 
 def _step() -> dict:
-    steps = yaml_fast.safe_load(ACTION.read_text(encoding="utf-8"))["runs"]["steps"]
+    action: dict = as_object(
+        yaml_fast.safe_load(ACTION.read_text(encoding="utf-8")), "action.yml"
+    )
+    steps = action["runs"]["steps"]
     return next(s for s in steps if s.get("name") == STEP)
 
 

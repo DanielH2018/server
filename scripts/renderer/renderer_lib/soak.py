@@ -72,6 +72,7 @@ HELPER = FILES / "flux_job_connect.py"
 PARSE = FILES / "flux_job_parse.py"
 CHANGED_SET = SCRIPTS / "deploy_tools" / "changed_set.py"
 CONDITIONS = SCRIPTS / "lib" / "k8s_conditions.py"
+TAG_KINDS = SCRIPTS / "lib" / "tag_kinds.py"
 SERVICES = "services.json"
 RULES = K8S_ROLES / "observability" / "files" / "rules"
 FLUX_DEFAULTS = K8S_ROLES / "flux" / "defaults" / "main.yml"
@@ -345,6 +346,7 @@ def soak_files(
             PARSE.name: PARSE.read_text(),
             CHANGED_SET.name: CHANGED_SET.read_text(),
             CONDITIONS.name: CONDITIONS.read_text(),
+            TAG_KINDS.name: TAG_KINDS.read_text(),
             SERVICES: json.dumps(services, sort_keys=True, indent=1) + "\n",
         },
     }

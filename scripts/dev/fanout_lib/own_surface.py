@@ -13,6 +13,7 @@ import subprocess
 import tomllib
 from collections.abc import Callable
 
+from dev.fanout_lib import operator_hold
 from dev.fanout_lib.target import SERVER
 from lib.gh import gh
 
@@ -24,11 +25,6 @@ BRANCH_PREFIX = "worktree-fanout-"
 AUTHOR = "DanielH2018"
 # gh returns at most this many changed files, so a PR at the cap may hide a path past it.
 FILE_CAP = 100
-# A heading that names a step only a person can do, and the text that holds a PR back.
-OPERATOR_HEADING = re.compile(r"(?i)before[- ]merge|operator")
-HOLD_TEXT = re.compile(r"(?i)needs input|do not merge")
-HEADING = re.compile(r"^\s{0,3}#{1,6}\s+(.*)")
-UNCHECKED = re.compile(r"^\s*[-*]\s*\[ \]")
 # The `gh pr view --json` fields `pr_problems` reads.
 PR_FIELDS = "headRefName,headRefOid,baseRefName,body,author,files,isCrossRepository"
 # Paths whose change widens what the lander may do, or that the landing path imports; a PR touching
@@ -122,36 +118,22 @@ def holds(path: str, pyproject_ok: Callable[[], bool]) -> bool:
     return path.startswith(OWN_PATHS)
 
 
-def operator_step_in(body: str) -> str:
-    """Why the PR body holds the PR back, or "" when it does not.
-
-    An unchecked box under a heading that names an operator or before-merge step, or text
-    saying the PR needs input or must not merge. The template's own unchecked deploy boxes sit
-    under other headings and do not count.
-    """
-    heading = ""
-    for line in body.splitlines():
-        found = HEADING.match(line)
-        if found:
-            heading = found.group(1).strip()
-        elif heading and OPERATOR_HEADING.search(heading) and UNCHECKED.match(line):
-            return f"an unchecked box under '{heading}'"
-    hold = HOLD_TEXT.search(body)
-    return f"the body says '{hold.group(0)}'" if hold else ""
-
-
 def never(_key: str | int) -> bool:
     return False
 
 
 def pr_problems(
-    pr: dict, batch: str, pyproject_ok: Callable[[str], bool] = never
+    pr: dict,
+    batch: str,
+    pyproject_ok: Callable[[str], bool] = never,
+    review_ask: str = "",
 ) -> str:
     """Why batch `batch`'s PR may not land unattended, or "" when it may. First reason wins.
 
     `pr` is the PR as `gh pr view --json` reads `PR_FIELDS`. `pyproject_ok` answers
     `testpaths_only` for the PR's head; the default holds every PR that touches
-    `pyproject.toml`.
+    `pyproject.toml`. `review_ask` is the review record's `operator_ask`; it and the body go
+    to `operator_hold.hold`.
     """
     if pr.get("isCrossRepository") or pr.get("baseRefName") != BASE:
         return f"the PR does not target {BASE} from this repo"
@@ -166,4 +148,5 @@ def pr_problems(
     own = [f for f in files if holds(f, lambda: pyproject_ok(head))]
     if own:
         return f"it changes the lander's own surface: {', '.join(own[:3])}"
-    return operator_step_in(str(pr.get("body") or ""))
+    body = pr.get("body")
+    return operator_hold.hold(body if isinstance(body, str) else None, review_ask)

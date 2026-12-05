@@ -14,14 +14,18 @@ from functools import cache
 
 from _k8s_render import render_role_template
 from lib import yaml_fast
+from lib.json_types import as_object
 
 PROBE_HOST_PREFIX = "edge-selfcheck.local."
 
 
 @cache
 def _host_aliases() -> list[dict]:
-    doc = yaml_fast.safe_load(
-        render_role_template("blackbox-exporter", "deployment.yaml.j2")
+    doc: dict = as_object(
+        yaml_fast.safe_load(
+            render_role_template("blackbox-exporter", "deployment.yaml.j2")
+        ),
+        "blackbox-exporter deployment.yaml",
     )
     return doc["spec"]["template"]["spec"].get("hostAliases") or []
 

@@ -15,6 +15,7 @@ import yaml
 
 from lib import yaml_fast
 from lib.guard_jinja_env import template_env
+from lib.json_types import as_object
 from lib.k8s_roles import k8s_entries
 
 from lib.k8s_yaml import install_lookup
@@ -387,9 +388,8 @@ def test_the_tree_rules_meet_every_convention_is_clean():
         "k3s-upgrade.yaml",
         "arr-apps.yaml",
     }
-    doc = yaml_fast.safe_load(
-        (alert_rules.RULES_DIR / "alerting-meta.yaml").read_text()
-    )
+    meta = alert_rules.RULES_DIR / "alerting-meta.yaml"
+    doc: dict = as_object(yaml_fast.safe_load(meta.read_text()), meta.name)
     assert {rule["alert"] for rule in doc["groups"][0]["rules"]} == {
         "Watchdog",
         "PrometheusRuleReloadFailed",
@@ -444,9 +444,8 @@ def test_a_placeholder_in_the_rendered_alertmanager_config_is_clean():
 
 def test_the_live_pint_config_names_the_pinned_prometheus_address():
     """live.hcl reaches Prometheus by its pinned ClusterIP, so the two must stay one value."""
-    defaults = yaml_fast.safe_load(
-        (REPO / "k8s/roles/observability/defaults/main.yml").read_text()
-    )
+    path = REPO / "k8s/roles/observability/defaults/main.yml"
+    defaults: dict = as_object(yaml_fast.safe_load(path.read_text()), str(path))
     live = (alert_rules.PINT_OFFLINE.parent / "live.hcl").read_text()
     uris = re.findall(r'^\s*uri\s*=\s*"([^"]+)"', live, re.M)
     assert uris == [f"http://{defaults['observability_prometheus_cluster_ip']}:9090"], (
@@ -468,11 +467,11 @@ def _tree_with_a_job_service_alert(tmp_path, target_labels):
     tests_dir = tmp_path / "tests"
     rules_dir.mkdir()
     tests_dir.mkdir()
-    rules = yaml_fast.safe_load(
-        (alert_rules.RULES_DIR / "alerting-meta.yaml").read_text()
-    )
-    tests = yaml_fast.safe_load(
-        (alert_rules.RULE_TESTS_DIR / "alerting-meta.test.yaml").read_text()
+    meta = alert_rules.RULES_DIR / "alerting-meta.yaml"
+    rules: dict = as_object(yaml_fast.safe_load(meta.read_text()), meta.name)
+    tests_file = alert_rules.RULE_TESTS_DIR / "alerting-meta.test.yaml"
+    tests: dict = as_object(
+        yaml_fast.safe_load(tests_file.read_text()), tests_file.name
     )
     rules["groups"][0]["rules"].append(
         {
@@ -493,7 +492,9 @@ def _tree_with_a_job_service_alert(tmp_path, target_labels):
     for part in alert_rules.RULE_TESTS_DIR.glob("alerting-meta.*.test.yaml"):
         (tests_dir / part.name).write_text(part.read_text())
     found = alert_rules.rendered_files()
-    config = yaml_fast.safe_load(found["prometheus.yml"])
+    config: dict = as_object(
+        yaml_fast.safe_load(found["prometheus.yml"]), "prometheus.yml"
+    )
     config["scrape_configs"].append(
         {
             "job_name": "x",

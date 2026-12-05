@@ -44,8 +44,8 @@ What the replay takes from the record (`sim/records.py`) and what it decides:
   such span lasts (`Clears.VERDICTS`), so a serial holder waits in the turn until the last
   of them ends, and merges then. As `slots._wait_out` does, it waits `queue_machine.DRAIN_S`
   at most: past that the landing is refused, gives the turn back with its PR unmerged, and
-  asks no more. Its recorded hold still holds whatever drain it waited live, which the replay
-  cannot tell apart from the rest of the hold.
+  asks no more. Its recorded hold counts the drain it waited live, so the replay takes that
+  drain (`records.Ask.drain_wait`) out of the hold before it adds the drain it replays.
 - A landing that started before the window (`records.Landing.context`) takes part in the
   replay, so its turn, its serial lock and its span past its merge bar the window's
   landings. Its takes, waits and merges count in none of the `Day`'s figures.
@@ -498,6 +498,8 @@ class _Replay:
         if hold is None:
             hold = self.hold_for_stacked if ask.merged else 0.0
             lead, testing = 0.0, hold
+        else:
+            hold -= ask.drain_wait
         members = self._stack(waiter) if waiter.draft else []
         if testing:
             self._start_run(waiter, now + lead, testing)

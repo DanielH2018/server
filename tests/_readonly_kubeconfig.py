@@ -9,6 +9,7 @@ import subprocess
 from pathlib import Path
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.proc_testing import run, write_exec
 
 SCRIPT = "/usr/lib/homelab/k3s-readonly-kubeconfig"
@@ -46,4 +47,4 @@ def run_kubeconfig(
 def written_kubeconfig(root: Path) -> tuple[Path, dict]:
     """The kubeconfig the oneshot wrote under `root`, and its parsed content."""
     dest = next(root.glob("home/*/.kube/config"))
-    return dest, yaml_fast.safe_load(dest.read_text())
+    return dest, as_object(yaml_fast.safe_load(dest.read_text()), "kubeconfig")

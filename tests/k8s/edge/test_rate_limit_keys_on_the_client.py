@@ -45,6 +45,8 @@ REQUIRED_LIMITERS = frozenset(
         "traefik/rate-limit-proxied",
         "traefik/rate-limit-public-livesync",
         "traefik/rate-limit-public-livesync-proxied",
+        "traefik/rate-limit-tft-assistant",
+        "traefik/rate-limit-tft-assistant-proxied",
         "observability/rate-limit",
         "observability/rate-limit-proxied",
         "longhorn-ui/rate-limit",
@@ -124,9 +126,10 @@ def _file_provider_routers(doc: dict):
         # Only a Traefik dynamic-config document declares routers.
         if "routers:" not in text:
             continue
-        parsed = yaml_fast.safe_load(text)
-        if not isinstance(parsed, dict):
+        loaded = yaml_fast.safe_load(text)
+        if not isinstance(loaded, dict):
             continue
+        parsed: dict = loaded
         for name, router in ((parsed.get("http") or {}).get("routers") or {}).items():
             yield name, router.get("rule", ""), router.get("middlewares") or []
 

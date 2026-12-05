@@ -25,6 +25,7 @@ from pathlib import Path
 
 from lib.estate import shared_vars
 from lib import yaml_fast
+from lib.json_types import as_object
 from jinja2 import Undefined
 from lib.proc_testing import run, write_exec
 from renderer.renderer_lib import host as host_mode
@@ -43,7 +44,10 @@ def _group_vars() -> dict:
 
 
 def _vars() -> dict:
-    merged = yaml_fast.safe_load((ROLE / "defaults" / "main.yml").read_text())
+    merged: dict = as_object(
+        yaml_fast.safe_load((ROLE / "defaults" / "main.yml").read_text()),
+        "defaults/main.yml",
+    )
     all_vars = _group_vars()
     merged["sys_user"] = all_vars["sys_user"]
     env = register_ansible_filters(make_env(undefined_cls=Undefined))
@@ -174,7 +178,9 @@ def test_prepare_fills_the_seed_with_the_hosts_keys_and_builds_the_iso(tmp_path)
     root, calls = _prepare(tmp_path)
     v = _vars()
     seed_dir = root / v["hypervisor_etcd_drill_vm_seed_dir"].lstrip("/")
-    doc = yaml_fast.safe_load((seed_dir / "user-data").read_text())
+    doc: dict = as_object(
+        yaml_fast.safe_load((seed_dir / "user-data").read_text()), "user-data"
+    )
     assert doc["users"][0]["ssh_authorized_keys"] == [STUB_SSH_KEY]
     assert doc["ssh_genkeytypes"] == ["ed25519"]
     assert doc["ssh_keys"]["ed25519_private"] == "PRIVATE-1\nPRIVATE-2\n"
@@ -280,7 +286,9 @@ def test_the_timer_is_armed_by_the_flag_and_runs_the_cron_strings_slot():
         "/usr/lib/systemd/system/timers.target.wants/homelab-etcd-restore-drill.timer"
         in package.links
     )
-    component = yaml_fast.safe_load((ROLE / "component.yml").read_text())
+    component: dict = as_object(
+        yaml_fast.safe_load((ROLE / "component.yml").read_text()), "component.yml"
+    )
     assert component["enable"]["homelab-etcd-restore-drill.timer"]["when"] == (
         "hypervisor_etcd_drill_armed"
     )

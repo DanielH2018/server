@@ -19,6 +19,7 @@ import pytest
 import flux_job_verify
 import system_upgrade_verify
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
@@ -29,7 +30,10 @@ from lib.tag_kinds import VERIFY
 TAG = "system-upgrade"
 # A path into a role's tree, as any lookup names it; group 1 is the role.
 ROLE_PATH = re.compile(r"\bk8s/roles/([^/'\"]+)/")
-DEFAULTS = yaml_fast.safe_load((K8S_ROLES / TAG / "defaults/main.yml").read_text())
+DEFAULTS: dict = as_object(
+    yaml_fast.safe_load((K8S_ROLES / TAG / "defaults/main.yml").read_text()),
+    "defaults/main.yml",
+)
 BINARY = b"fixture k3s binary"
 SUM = hashlib.sha256(BINARY).hexdigest()
 VERSION = "v1.37.2+k3s1"
@@ -118,7 +122,7 @@ def _render_copy(roles: Path, stubs, edit=None) -> list[dict]:
 
 def _docs(texts: dict[str, str]) -> list[dict]:
     return [
-        doc
+        as_object(doc, name)
         for name, text in sorted(texts.items())
         if name != "kustomization.yaml"
         for doc in yaml_fast.safe_load_all(text)
@@ -222,7 +226,10 @@ def test_a_sum_bump_renames_every_job(stubs, tmp_path):
 
 
 def test_the_job_runs_the_flux_job_image(rendered):
-    flux = yaml_fast.safe_load((K8S_ROLES / "flux/defaults/main.yml").read_text())
+    flux: dict = as_object(
+        yaml_fast.safe_load((K8S_ROLES / "flux/defaults/main.yml").read_text()),
+        "flux/defaults/main.yml",
+    )
     assert _jobs(rendered)
     for job in _jobs(rendered):
         pod = job["spec"]["template"]["spec"]

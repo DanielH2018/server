@@ -14,6 +14,7 @@ import shutil
 import pytest
 
 from lib import yaml_fast
+from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
 from lib.repo_paths import SECRETS
 from renderer import shadow_diff
@@ -36,7 +37,7 @@ def stubs(tmp_path_factory):
 def _guard_docs(files: dict[str, str]) -> list[dict]:
     """Every document the directory's manifests hold, its `kustomization.yaml` aside."""
     return [
-        doc
+        as_object(doc, name)
         for name, text in sorted(files.items())
         if name != cluster.KUSTOMIZATION
         for doc in yaml_fast.safe_load_all(text)
@@ -108,7 +109,7 @@ def test_pihole_waits_on_the_guard_for_longer_than_its_deadline(precheck_tag):
     files = bundle_files(directories, {}, [TAG], "300s", DOTENV)
     docs = {
         doc["metadata"]["name"]: doc
-        for doc in yaml_fast.safe_load_all(files[f"flux/{TAG}.yaml"])
+        for doc in _guard_docs({"flux": files[f"flux/{TAG}.yaml"]})
     }
     assert PRECHECK in docs, f"flux/{TAG}.yaml holds no {PRECHECK}"
     assert {"name": PRECHECK} in docs[TAG]["spec"]["dependsOn"]
@@ -144,6 +145,6 @@ def test_the_break_glass_renders_no_guard_and_leaves_pihole_unheld(stubs, tmp_pa
     files = bundle_files(directories, {}, [TAG], "300s", DOTENV)
     flux = {
         doc["metadata"]["name"]: doc
-        for doc in yaml_fast.safe_load_all(files[f"flux/{TAG}.yaml"])
+        for doc in _guard_docs({"flux": files[f"flux/{TAG}.yaml"]})
     }
     assert {"name": PRECHECK} in flux[TAG]["spec"]["dependsOn"]
