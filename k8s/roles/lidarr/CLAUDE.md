@@ -57,7 +57,9 @@ serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_sub
   deletes: `Any` stays. The script splits Lidarr's quality groups into single qualities, because
   `allowed` belongs to a group and `MP3-320` shares one with `AAC-320`. To read what the
   profiles hold, run `probe.py arr lidarr qualityprofile --json`.
-- **The same Job declares one release profile, which refuses Dolby Atmos and E-AC3 releases.**
+- **The same Job declares one release profile, which refuses Dolby Atmos, E-AC3 and
+  instrumental releases.** An instrumental release shares its album's title and track list, and
+  Lidarr breaks a quality tie on seeders, so it can outrank the album itself.
   Lidarr's parser reads a title like `[WEB] [E AC3 Atmos 48kHz]` as `MP3-320`, so no quality
   profile can refuse it. The profile ignores `lidarr_release_ignored_terms` from
   `defaults/main.yml` for every artist and indexer. Each term is a `/pattern/i` regex that
