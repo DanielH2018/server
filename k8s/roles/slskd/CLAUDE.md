@@ -1,7 +1,7 @@
 # slskd — Soulseek downloads for Lidarr, behind its own Mullvad tunnel
 
 slskd is the Soulseek client. Soularr, a second container in its pod, reads Lidarr's wanted
-albums every 5 minutes (`k8s/roles/slskd/defaults/main.yml:slskd_k8s_soularr_interval`),
+albums every 30 minutes (`k8s/roles/slskd/defaults/main.yml:slskd_k8s_soularr_interval`),
 searches and downloads them through slskd into `torrents/slskd`
 (`k8s/roles/slskd/defaults/main.yml:slskd_k8s_downloads_dir`), and asks Lidarr to import them
 into `media/music`.

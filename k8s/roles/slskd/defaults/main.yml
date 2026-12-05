@@ -27,7 +27,7 @@ slskd_k8s_storage_class: longhorn-nobackup
 slskd_k8s_size: 2Gi
 
 # Minutes slskd keeps a finished search; each one stores every file every peer returned, so an
-# unbounded history fills the claim at Soularr's ~1,000 searches a day.
+# unbounded history fills the claim at Soularr's and track-fetch's ~1,500 searches a day.
 slskd_k8s_search_retention_minutes: 1440
 
 slskd_k8s_media_claim: media-data
@@ -53,8 +53,11 @@ slskd_k8s_uid: 1000
 # each match and downloads nothing.
 slskd_k8s_track_fetch_dry_run: false
 
+# Seconds between Soularr's runs. Soularr and track-fetch search on one Soulseek account, and
+# the albums left wanted mostly have no whole-album folder for Soularr to match, so Soularr
+# runs rarely and track-fetch takes the searches (`SEARCHES_PER_CYCLE` in files/track_fetch.py).
+slskd_k8s_soularr_interval: "1800"
 # allowed_filetypes is in preference order: lossy first, lossless after.
-slskd_k8s_soularr_interval: "300"
 slskd_k8s_soularr_filetypes: "mp3 320,mp3 v0,flac 16/44.1,flac"
 
 slskd_k8s_wg_cpu_limit: "1"
