@@ -276,6 +276,59 @@ cc-wait k8s-field -n longhorn-system volumes.longhorn.io/<pvc-name> \
 `actualSize` went 3.61 GB → 215 MB, the next backup was 63 MB, and the bucket went from
 7.64 GB billed to 2.68 GB once the hidden versions were expired.
 
+**Releasing pinned blocks takes five steps under Flux.** The 2026-12-05 release on
+`lidarr-config` found two gaps in the account above. Flux re-applied `replicas: 1` within
+seconds of a plain scale-down, so the volume never detached. The purge also folds every deleted
+snapshot into the one directly under the volume head. That snapshot cannot merge into the head,
+and with `remove-snapshots-during-filesystem-trim` off cluster-wide, a plain trim does not reach
+it. Every step is operator-only, because each one writes to the cluster or needs root:
+
+1. Delete the volume's snapshots. Each delete returns in seconds except the newest, whose
+   finalizer waits for the purge; Ctrl-C is safe, because the delete is already recorded.
+
+    ```bash
+    sudo k3s kubectl -n longhorn-system delete snapshots.longhorn.io -l longhornvolume=<pvc-name>
+    ```
+
+1. Purge, through the longhorn-manager pod on the volume's own node. Read its address with
+   `sudo k3s kubectl -n longhorn-system get pods -l app=longhorn-manager -o wide`; the call
+   prints `200` when Longhorn accepts it.
+
+    ```bash
+    curl -s -X POST "http://<manager-ip>:9500/v1/volumes/<pvc-name>?action=snapshotPurge" -o /dev/null -w '%{http_code}\n'
+    ```
+
+1. Remount with the role's Kustomization suspended, and resume it straight after. A
+   suspended Kustomization blocks every deploy of the role, and `FluxSuspended` fires only
+   after 24 hours.
+
+    ```bash
+    sudo k3s kubectl -n flux-system patch kustomization <tag> --type merge --field-manager=homelab-operator -p '{"spec":{"suspend":true}}'
+    sudo k3s kubectl -n homelab scale deploy/<workload> --replicas=0
+    cc-wait k8s-field -n longhorn-system volumes.longhorn.io/<pvc-name> '{.status.state}' --equals detached
+    sudo k3s kubectl -n homelab scale deploy/<workload> --replicas=1
+    sudo k3s kubectl -n flux-system patch kustomization <tag> --type merge --field-manager=homelab-operator -p '{"spec":{"suspend":false}}'
+    ```
+
+1. Once the pod is Ready, turn the trim's reach into removed snapshots on for this volume
+   alone. The cluster-wide setting stays off, as the operator ruled on 2026-08-16
+   (`scripts/backup/longhorn_reap_lib/snapshots.py`).
+
+    ```bash
+    sudo k3s kubectl -n longhorn-system patch volumes.longhorn.io <pvc-name> --type merge -p '{"spec":{"unmapMarkSnapChainRemoved":"enabled"}}'
+    ```
+
+1. Trim, then put the volume back on the cluster-wide setting:
+
+    ```bash
+    sudo fstrim -v /var/lib/kubelet/plugins/kubernetes.io/csi/driver.longhorn.io/<handle>/globalmount
+    sudo k3s kubectl -n longhorn-system patch volumes.longhorn.io <pvc-name> --type merge -p '{"spec":{"unmapMarkSnapChainRemoved":"ignored"}}'
+    ```
+
+On `lidarr-config` the purge alone took `actualSize` from 3.09 GB to 1.69 GB. The trim then
+freed 1.6 GiB and left 0.42 GB, against a 0.25 GB filesystem. Deleting the snapshots also
+deletes the role's local revert points, while its B2 backups stay as they are.
+
 **A deletion's saving lands seven days later.** The bucket carries one lifecycle rule,
 `daysFromHidingToDeleting: 7`. A delete writes a hide marker over the current version, and B2
 bills the hidden version until the rule removes it. Deleting the eleven seeds took live bytes from
