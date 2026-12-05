@@ -84,6 +84,7 @@ from docs.catalog_lib.catalog_backup import (
 )
 from docs.catalog_lib.catalog_facts import auth_tier, k8s_route
 from docs.catalog_lib.catalog_model import K3S_DEFAULTS, K8S_ROLES
+from docs.catalog_lib.route_facts import NO_PAGE
 from lib.cli_help import ArgumentParser
 from lib.estate import REPO_INVENTORY, Estate, Inventory, role_defaults
 from lib.render_guard import entry_tags
@@ -212,8 +213,15 @@ def glance_lines(
             route.removesuffix(" (LAN only)"),
             route.endswith(" (LAN only)"),
         )
+        page = route != NO_PAGE
+        if not page:
+            # A glance is not linkified, and a caller of the API still needs its name.
+            route = f"{entry.get('hostname') or name}.local.<domain>"
         hosts = " · ".join(f"`{h.strip()}`" for h in route.split("·"))
-        reach = " (LAN only)" if lan_only else ""
+        reach = ", ".join(
+            ([] if page else [NO_PAGE]) + (["LAN only"] if lan_only else [])
+        )
+        reach = f" ({reach})" if reach else ""
         # The catalogue's "none (public/no-auth)" reads wrong beside "(LAN only)".
         auth = auth_tier(entry).replace("none (public/no-auth)", "no Authelia")
         lines.append(f"- **Route:** {hosts}{reach}, {auth}")

@@ -12,7 +12,7 @@ dashboard and the dashboard findings.
 - **Applied by:** Flux, through `promote`; `land.sh --tags=crowdsec` gates the rollout
 - **Images:** `python` (`crowdsec_k8s_jobs_image`), `alpine/k8s`
   (`crowdsec_k8s_jobs_kubectl_image`), `crowdsecurity/crowdsec` (`crowdsec_k8s_image`)
-- **Route:** `crowdsec-lapi.local.<domain>` (LAN only), no Authelia
+- **Route:** `crowdsec-lapi.local.<domain>` (no browser page, LAN only), no Authelia
 - **Claim:** `crowdsec-db` (no backup (listed in k3s_longhorn_nobackup_volumes))
 <!-- /generated_from -->
 
