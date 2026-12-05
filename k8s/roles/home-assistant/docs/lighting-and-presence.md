@@ -5,22 +5,21 @@ Presence detection, the adaptive-lighting stack, the single-guarded-writer media
 and the bedtime/wake routines that drive them.
 
 ## The Tap Dial
-- **The button map.** A Hue Tap Dial (RDM002) drives the `light.bedroom_lights` group. The dial
-  adjusts brightness ±12%.
+- **The button map.** A Hue Tap Dial (RDM002) drives the `light.bedroom_lights` group and the
+  tower fan. The dial steps the fan ±1 level by default; inside the light-dial window it adjusts
+  brightness ±12%.
   - **B1 (Power):** a press smart-toggles — on runs `bedroom_apply_natural` ungated; off turns the
     lights off and sets manual-off. A hold resets to auto: it clears overrides and re-syncs
     lux-gated via `bedroom_apply_natural_gated` plus the fan.
-  - **B2 (Sleep, moved from B3 on 2026-07-18):** a press toggles sleep — in sleep mode with the
-    lights on, it turns the lights off (stays in sleep mode, fan quiet); otherwise it calls
-    `scene.bedroom_nightlight` and clears manual-off. A hold runs `script.bedroom_bedtime` (a
-    30-min fade when the lights are on; sleep mode alone when they are off).
+  - **B2 (Sleep):** a press runs `script.bedroom_bedtime` (a 30-min fade when the lights are on;
+    sleep mode alone when they are off). A hold toggles sleep — in sleep mode with the lights on,
+    it turns the lights off (stays in sleep mode, fan quiet); otherwise it calls
+    `scene.bedroom_nightlight` and clears manual-off. The bedtime routine is on the press because
+    it is the nightly gesture.
   - **B3 (Fan character):** a press toggles fan oscillation (sweep↔fixed via `fan.oscillate`). A
-    hold stops the fan — engages fan-manual, sets `bedroom_fan_set` off, and cancels fan-dial mode.
-  - **B4 (Fan):** a press sets auto — clears fan-manual, calls `bedroom_apply_fan`, and cancels
-    fan-dial mode. A hold toggles fan-dial mode (`timer.bedroom_fan_dial`, a 5-min sliding window):
-    the dial then steps the fan ±1 level via `script.bedroom_fan_nudge`, auto-reverting to the
-    light dial on expiry. This replaces the old hold-to-boost-100%; max fan is still reachable by
-    dialing to L9.
+    hold stops the fan — engages fan-manual and sets `bedroom_fan_set` off.
+  - **B4 (Fan):** a press sets auto — clears fan-manual, calls `bedroom_apply_fan`, and closes the
+    light-dial window. A hold opens or closes the light-dial window (`timer.bedroom_light_dial`).
 
   Manual taps are ungated by design — the lux gate lives on the presence path and the reset hold
   (see *The lux gate* below).
@@ -43,23 +42,28 @@ and the bedtime/wake routines that drive them.
   (~640 lux on / ~48 off) — anything that turns the lights off makes the in-room sensor read
   "dark" and `presence_on` re-lights them, a feedback loop the fan button must not get tangled in
   (see *The lux gate* below).
-- **Fan-dial mode (since 2026-06-20).** A B4 HOLD toggles `timer.bedroom_fan_dial` (a 5-min
-  sliding window). While it is `active`, the dial steps the fan ±1 level
-  (`script.bedroom_fan_nudge`) instead of the lights; it auto-reverts to the light dial on
-  expiry, and a B4 tap cancels it. The timer's `active` state IS the mode — there is no
-  `input_boolean`, so it is off after any HA restart, deliberately sidestepping the
-  stale-override-restore trap below. The nudge drives off the
+- **The dial drives the fan unless the light-dial window is open (since 2026-12-05).** The
+  operator turns the dial mostly for the fan. Each turn steps the fan ±1 level through
+  `script.bedroom_fan_nudge`. A B4 HOLD opens `timer.bedroom_light_dial`, a 5-min sliding window.
+  While the window is `active`, the dial steps the lights instead, and each turn restarts the
+  window. The dial goes back to the fan on expiry, on a second B4 hold, or on a B4 tap. The
+  timer's `active` state IS the window — there is no `input_boolean`, so the window is closed
+  after any HA restart, deliberately sidestepping the stale-override-restore trap below.
+- **The fan step reads an accumulator, re-seeded after a quiet spell.** The nudge drives off the
   `input_number.bedroom_fan_expected_level` accumulator, not the laggy DREO cloud percentage, so
-  rapid turns accumulate. It engages `bedroom_fan_manual` and ignores the night/sleep caps — you
-  are in control until a B4 tap or the morning reset clears the override. `fan_nudge_level` clamp
-  math is a tested macro.
+  rapid turns accumulate. A voice, app or remote change sets fan-manual but leaves the
+  accumulator stale. So the first turn after 30 s without a nudge re-seeds it from the live fan
+  level; 30 s outlasts the ~6 s DREO ack, so a burst never re-seeds from its own echo. A turn
+  engages `bedroom_fan_manual` and ignores the night/sleep caps — you are in control until a B4
+  tap or the morning reset clears the override. That includes a bump of the dial in bed at night.
+  `fan_nudge_level` clamp math is a tested macro.
 - **Stale override restore on deploy.** The LSIO HA's unclean shutdown restores a STALE
   `input_boolean` snapshot on restart, so this stuck state recurs: every deploy can resurrect an
   overnight override until the 09:00/alarm morning reset clears it.
 - The dial emits `dial_rotate_<dir>_<slow|fast|step>` (caught by the substring match) alongside
   `brightness_step_*`, and each button emits `button_N_press` and `button_N_hold` before its
   `_release`. No branch handles those, and `bedroom_tap_dial_control`'s condition drops them before
-  they take one of its 10 queue slots. Each fan-dial step starts `script.bedroom_fan_nudge` with
+  they take one of its 10 queue slots. Each fan step starts `script.bedroom_fan_nudge` with
   `script.turn_on` rather than waiting on it, because the nudge blocks on the DREO cloud ack; the
   nudge's own queue (`max: 30`) holds the burst in order. That queue can still be draining when a
   button runs, so the B1 hold, B3 hold and B4 tap branches stop `script.bedroom_fan_nudge` (clearing
