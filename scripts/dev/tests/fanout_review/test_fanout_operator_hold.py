@@ -52,6 +52,14 @@ def test_the_11429_body_is_refused_on_the_daniel_box_path(tmp_path):
     assert pipeline.record.land_hold.startswith(operator_hold.BODY)
 
 
+def test_the_daniel_box_review_comment_names_the_operator_hold(tmp_path):
+    pipeline, run = _pipeline(tmp_path, _reviewed())
+    run.pr_body = BODY_11429
+    pipeline.run_all()
+    [comment] = [c for c in run.comments if c and c.startswith("## Fan-out review")]
+    assert f"Not landed by the pipeline: {pipeline.record.land_hold}." in comment
+
+
 def test_the_11429_body_is_refused_on_the_daniel_server_path():
     held = own_surface.pr_problems({**LANDABLE, "body": BODY_11429}, "1345")
     assert held.startswith(operator_hold.BODY)

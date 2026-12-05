@@ -34,21 +34,17 @@ Usage::
     uv run python scripts/docs/build_docs.py --skip-generators        # rebuild only
 """
 
-import contextlib
 import datetime as dt
 import importlib
 import json
 import re
 import shutil
-import signal
 import subprocess
 import sys
 import tempfile
 import traceback
-from collections.abc import Callable, Generator
+from collections.abc import Callable
 from pathlib import Path
-from types import FrameType
-from typing import Never
 
 from lib.cli_help import ArgumentParser
 
@@ -59,6 +55,7 @@ from lib.exit_codes import (
 )
 
 from lib.repo_paths import REPO
+from lib.time_limit import time_limit
 
 # Order is not significant. Every output must sit under docs/, which the hand-edit hook protects.
 GENERATORS: list[tuple[list[str], str]] = [
@@ -185,34 +182,6 @@ def _module_name(script: str) -> str:
     return script.removeprefix("scripts/").removesuffix(".py").replace("/", ".")
 
 
-@contextlib.contextmanager
-def _timeout(seconds: int) -> Generator[None]:
-    """Raise `TimeoutError` after `seconds`. A no-op off the main thread.
-
-    Replaces `subprocess.run(timeout=...)`, which went away with the subprocess. It is
-    still needed: `reference/backlog.py` calls `gh` over the network, and an `http.client`
-    read with no deadline would hang the whole cron -- which holds the git-tree lock for
-    its lifetime -- rather than costing one stale page.
-    """
-
-    def fire(_signum: int, _frame: FrameType | None) -> Never:
-        raise TimeoutError(f"generator exceeded {seconds}s")
-
-    try:
-        previous = signal.signal(signal.SIGALRM, fire)
-    except ValueError:
-        # `signal.signal` refuses off the main thread: a generator called from a worker gets no
-        # deadline rather than no run.
-        yield
-        return
-    signal.alarm(seconds)
-    try:
-        yield
-    finally:
-        signal.alarm(0)
-        signal.signal(signal.SIGALRM, previous)
-
-
 def guarded(
     script: str, invoke: Callable[[], int | None], timeout: int = GENERATOR_TIMEOUT
 ) -> int:
@@ -234,7 +203,7 @@ def guarded(
         The generator's exit code, or 1 if it raised.
     """
     try:
-        with _timeout(timeout):
+        with time_limit(timeout):
             return int(invoke() or 0)
     except SystemExit as exc:
         # `sys.exit("message")` is a documented idiom, so the code is not always an int.

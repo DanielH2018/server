@@ -228,6 +228,7 @@ def test_the_consumer_census_finds_its_named_members():
         "homelab-logs.yaml CloudflareDdnsDirectUpdateSilent",
         "homelab-logs.yaml CloudflareDdnsProxiedUpdateSilent",
         "homelab-logs.yaml HomeAssistantCastHeartbeatStorm",
+        "homelab-logs.yaml TftAssistantCrawlFailing",
     ):
         assert name in consumers, f"{name} is no longer found, so it is unchecked"
     boards = {name.split(" #")[0] for name in _dashboard_queries()}
@@ -377,6 +378,7 @@ _RULE_CONTAINERS = {
     "home-assistant": ("home-assistant", "deployment.yaml.j2"),
     "soularr": ("slskd", "deployment.yaml.j2"),
     "configarr": ("configarr", "cronjob.yaml.j2"),
+    "tft-assistant-crawler": ("tft-assistant", "deployment.yaml.j2"),
 }
 
 

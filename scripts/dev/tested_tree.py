@@ -68,6 +68,7 @@ from typing import NamedTuple
 from lib.cli_help import ArgumentParser
 from lib.git import git
 from lib.json_types import JsonValue, as_list, as_object, as_object_list
+from lib.time_limit import time_limit
 from lib.tree_stack import Conflict, stack
 
 from lib import host_modules
@@ -96,6 +97,8 @@ MAX_MEMBERS = 6
 _OBJECT_ID = re.compile(r"[0-9a-f]{40}([0-9a-f]{24})?")
 _TIMEOUT_S = 20
 _FETCH_TIMEOUT_S = 30
+# All of `stack-batch`, whose step ci.yml kills at 60 s, before the script can say why.
+STACK_BUDGET_S = 40
 
 Get = Callable[[str], JsonValue]
 
@@ -375,7 +378,11 @@ def _api_get(token: str) -> Get:
     return get
 
 
-def main(argv: list[str] | None = None, get: Get | None = None) -> int:
+def main(
+    argv: list[str] | None = None,
+    get: Get | None = None,
+    budget_s: int = STACK_BUDGET_S,
+) -> int:
     parser = ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
     prove = sub.add_parser("prove", help="answer proven=true|false for one push")
@@ -400,14 +407,15 @@ def main(argv: list[str] | None = None, get: Get | None = None) -> int:
         get = _api_get(os.environ.get("GITHUB_TOKEN", ""))
     if args.command == "stack-batch":
         body = os.environ.get(BODY_ENV, "")
-        records, told = stack_batch(
-            get,
-            args.repo,
-            batch_members(body),
-            args.base,
-            args.tested_tree,
-            stacked_on=batch_stacked_on(body),
-        )
+        with time_limit(budget_s):
+            records, told = stack_batch(
+                get,
+                args.repo,
+                batch_members(body),
+                args.base,
+                args.tested_tree,
+                stacked_on=batch_stacked_on(body),
+            )
         answers = ["records=" + " ".join(f"{n}:{h}:{t}" for n, h, t in records)]
         print(told)
     else:
