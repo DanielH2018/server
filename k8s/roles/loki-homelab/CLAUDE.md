@@ -11,7 +11,7 @@ verbatim-prompts store this role's LAN route
 - **Applied by:** Flux, through `promote`; `land.sh --tags=loki-homelab` gates the rollout
 - **Images:** `grafana/loki` (`loki_homelab_k8s_image`), `grafana/alloy`
   (`loki_homelab_k8s_alloy_image`)
-- **Route:** `loki-homelab.local.<domain>` (LAN only), no Authelia
+- **Route:** `loki-homelab.local.<domain>` (no browser page, LAN only), no Authelia
 - **Claim:** `loki-homelab-data` (no backup (StorageClass longhorn-nobackup))
 <!-- /generated_from -->
 

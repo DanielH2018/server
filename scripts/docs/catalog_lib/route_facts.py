@@ -37,6 +37,7 @@ _INGRESSROUTE_CALL_RE = re.compile(r"\{\{-?\s*ingressroute\(")
 
 LAN = "lan"
 PUBLIC = "public"
+NO_PAGE = "no browser page"
 
 
 def ingressroute_templates(role_dir: Path, entry: dict | None = None) -> list[Path]:
@@ -86,21 +87,40 @@ def reachability(
     """
     if entry is not None and entry.get("public_route") is False:
         return LAN
-    text = "\n".join(
-        strip_jinja_comments(p.read_text())
-        for p in ingressroute_templates(role_dir, entry)
-    )
+    text = _route_text(role_dir, entry)
     if not _INGRESSROUTE_CALL_RE.search(text) or _PUBLIC_FALSE_RE.search(text):
         return LAN
     return PUBLIC if public_route_enabled(inventory) else LAN
 
 
-def route_cell(label: str, reach: str) -> str:
+def has_page(role_dir: Path, entry: dict | None = None) -> bool:
+    """Whether a browser opening the role's hostname reaches a page, so the docs may link it.
+
+    Only `ingressroute()` renders a bare Host rule. A role whose routes all come from
+    `monitoring_route()` has ClientIP- and path-confined doors and nothing at `/`, and an
+    entry carrying `api_only` serves a machine API there. A link to either reaches an error.
+    """
+    if entry is not None and "api_only" in entry:
+        return False
+    return bool(_INGRESSROUTE_CALL_RE.search(_route_text(role_dir, entry)))
+
+
+def _route_text(role_dir: Path, entry: dict | None) -> str:
+    return "\n".join(
+        strip_jinja_comments(p.read_text())
+        for p in ingressroute_templates(role_dir, entry)
+    )
+
+
+def route_cell(label: str, reach: str, *, page: bool) -> str:
     """The route column's contents for one service, as plain text.
 
     A public service is reachable on BOTH names, so both are printed -- the public one
-    first, because it is the one that works from anywhere.
+    first, because it is the one that works from anywhere. A route without a page
+    (`has_page`) names no hostname, so `linkify_fqdns` finds nothing to link.
     """
+    if not page:
+        return NO_PAGE + (" (LAN only)" if reach == LAN else "")
     if reach == PUBLIC:
         return f"{label}.<domain> · {label}.local.<domain>"
     return f"{label}.local.<domain> (LAN only)"

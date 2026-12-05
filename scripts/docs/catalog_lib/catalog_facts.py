@@ -13,7 +13,7 @@ from docs.catalog_lib.catalog_model import K8S_ROLES
 from lib.container_entry import gated
 from lib.k8s_roles import manifest_template
 from lib.estate import REPO_INVENTORY, Inventory
-from docs.catalog_lib.route_facts import reachability, route_cell
+from docs.catalog_lib.route_facts import has_page, reachability, route_cell
 
 __all__ = [
     "auth_tier",
@@ -47,7 +47,11 @@ def k8s_route(
         return "no route (infra role)"
     label = entry.get("hostname") or name
     # Reachability comes from route_facts so this page and networking.md cannot disagree.
-    return route_cell(label, reachability(role_dir, inventory, entry))
+    return route_cell(
+        label,
+        reachability(role_dir, inventory, entry),
+        page=has_page(role_dir, entry),
+    )
 
 
 # `auth_tier` is what the authelia role renders into access_control.
