@@ -28,13 +28,14 @@ See repo-root `CLAUDE.md` for shared conventions.
   back together. qBittorrent locks its WebUI after 5 failed logins
   (`k8s/roles/qbittorrent/CLAUDE.md`, *Don't debug a login by retrying it*), so check the password before you
   save the instance.
-- **qui reaches qBittorrent only because qbittorrent's fence lists it.** `qui` is in the
-  qbittorrent entry's `netpol_from` in `k8s/services.yml`. Without it the pod reads Ready and
-  every call to the instance times out.
+- **qui reaches another service only when that service's fence lists it.** `qui` is in the
+  `netpol_from` of the qbittorrent, sonarr, radarr and prowlarr entries in
+  `k8s/services.yml`. Without the entry the call fails while qui's pod reads Ready:
+  qBittorrent times out, and Prowlarr, Sonarr and Radarr refuse the connection. A new
+  integration, such as Lidarr, needs its own entry.
 - **qui has no VPN tunnel, so its traffic leaves from the home address.** The Deployment
   turns off tracker icon fetching for that reason. Cross-seed sends searches to Torznab
-  indexers: point it at Prowlarr inside the cluster, and add `qui` to Prowlarr's
-  `netpol_from`.
+  indexers, so point it at Prowlarr inside the cluster (`http://prowlarr:9696`).
 - **qui's backups cover what a `qbittorrent-config` revert cannot.** qui writes snapshots of
   torrent state and the `.torrent` files under `backups/` on `qui-config`. That claim's weekly
   B2 backup shares Thursday's shard with `qbittorrent-config`.
