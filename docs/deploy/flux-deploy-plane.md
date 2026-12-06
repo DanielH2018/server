@@ -261,8 +261,8 @@ gate (D2 Open question 12).
   dispatches a run for master's newest green commit, so that commit does not wait for the
   next merge. A hold silences this alert, because
   `DeployHoldActive` already pages that state. The reboot window silences it too, because
-  `promote` defers inside it on purpose and the scheduled run at its end promotes. The alert
-  stays quiet for 30 minutes after the window ends, which covers a late start of that run.
+  `promote` defers inside it on purpose and the run dispatched at its end promotes. The alert
+  stays quiet for 30 minutes after the window ends, which covers that run's build and verify.
 - **`ProdMovedOutsidePromote`, critical.** `prod`'s digest has differed from `PROD_DIGEST` for
   15 minutes. `promote` writes `PROD_DIGEST` each time it moves `prod`, so either something
   else moved the tag, or `promote` moved it and the write failed. Flux follows `prod`, so
@@ -1326,8 +1326,16 @@ promotion verifying across the reboot would therefore hold.
   promotes master's tip. It skips render, images and publish, because every commit merged
   in the window was published by its own run. GitHub reads the cron as a literal, so
   `scripts/deploy_tools/tests/promote/test_promote_reboot_window.py` derives it from the same
-  variables and fails when the two differ. GitHub can start a scheduled run late or skip it.
-  A skipped run leaves the window's commits for the run the next merge starts.
+  variables and fails when the two differ. GitHub can start a scheduled run late or skip it,
+  and it started every Sunday run from 2026-10-25 to 2026-11-29 between 4h56m and 8h40m late.
+- **The window-end dispatch.** So the window's commits do not wait for that run,
+  daniel-box's `homelab-promote-window-end.timer` (`hosts/components/promote-window-end/`)
+  fires at the same minute and dispatches `promote.yml` with `sha` set to master's newest
+  green commit, as `sys_user`, whose gh login `refuse-starter` accepts. Its minute renders
+  from the same `estate/vars.yml` keys, and
+  `hosts/lib/tests/components/test_promote_window_end_component.py::test_the_timer_fires_at_the_minute_promote_yml_s_cron_names`
+  fails when the two differ. The scheduled run stays as the fallback and finds `prod`
+  current when the dispatch worked.
 - **`land-wait`.** Each poll inside the window moves the give-up deadline to the window's end
   plus the base timeout, and prints when the window ends. `land-wait` holds no T's bundle,
   so it reads the widest window any T has, `promotion_window.VERIFY_CAP_S`. A `land.sh`
