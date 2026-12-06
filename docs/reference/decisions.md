@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/decisions.py
-generated_at: 2026-12-05 18:17 UTC
-generated_sha: 9b2b1a7b2
+generated_at: 2026-12-06 06:17 UTC
+generated_sha: e3028305a
 ---
 
 !!! warning "Generated file — do not edit"
@@ -12,7 +12,7 @@ generated_sha: 9b2b1a7b2
 
 # Decisions
 
-684 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
+685 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
 
 !!! warning "Possible duplicates"
     Two markers below have a near-identical first sentence once case and whitespace are normalised — usually the same trade-off decided twice, or a marker copied and never specialised. Worth a look, not a verdict.
@@ -184,6 +184,7 @@ generated_sha: 9b2b1a7b2
 | the operator's ruling on #8190 (2026-11-12). V0, AAC 256 and above, and Opus 192 and above, with cutoff MP3 320. Lidarr 3.1.6.5079 has no Opus quality, so the profile drops the Opus tier rather than stand in OGG Vorbis for it, and no Vorbis tier is allowed. AAC-VBR is the AAC tier above AAC-256. The lossless profile allows 16-bit FLAC only, so `FLAC 24bit`, ALAC and the rest stay unallowed. `Standard` sets upgradeAllowed true, because its cutoff does nothing without it, and `Lossless` sets it false, because it allows one quality. | `k8s/roles/lidarr/defaults/main.yml` | 2026-11-13 |
 | `Standard` takes 16-bit FLAC as a fallback (operator, 2026-12-05). `fallback` quality below every allowed one, so Lidarr grabs FLAC only when no lossy release qualifies, and upgrades away from it once one does. RuTracker carries Beatles for Sale in 31 lossless releases and one MP3 release, so a lossy-only profile left it unfetchable. | `k8s/roles/lidarr/defaults/main.yml` | 2026-12-05 |
 | each term is a `/pattern/i` regex that needs no letter or digit on either side, not a plain term. Lidarr matches a plain term as a case-insensitive substring, so a plain `Atmos` would also refuse every release by the band Atmosphere. `\b` is not used because it counts `_` as a word character and misses `Album_Atmos_WEB`. The second term covers `E AC3`, `EAC3`, `E-AC3`, `E.AC3`, `E_AC3` and `E-AC-3`. | `k8s/roles/lidarr/defaults/main.yml` | 2026-12-04 |
+| each release is the one with the track count most of the album's releases share, then official, then from Japan for a Japanese artist (the US, the UK or worldwide otherwise), then CD or digital (operator, 2026-12-05). The switch drops the edition's bonus tracks. | `k8s/roles/lidarr/defaults/main.yml` | 2026-12-05 |
 | the profiles come from `lidarr_quality_profiles` and `lidarr_release_ignored_terms` | `k8s/roles/lidarr/templates/verify/quality-profiles.yaml.j2` | 2026-12-04 |
 | the API key comes from `lidarr-exportarr`, which lidarr's own render applies, as the | `k8s/roles/lidarr/templates/verify/quality-profiles.yaml.j2` | 2026-11-13 |
 | soularr's threshold is 60 (#10837). Soulseek peer that is offline or refuses a browse (an HTTP 404 on `/users/<peer>/directory`), which is routine. With slskd healthy it logged 1-46 matching lines an hour (2026-11-26 to 2026-12-01), so the generic 20 fired and cleared on ordinary churn. A line filter on the 404 cannot work: the URL is on a different log line from the `Traceback` header that matches. A real failure reads far higher: 95-98 an hour while the slskd claim was full (#10795). | `k8s/roles/loki-homelab/files/rules/homelab-logs.yaml` | 2026-12-03 |

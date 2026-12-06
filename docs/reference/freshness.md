@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/freshness.py
-generated_at: 2026-12-05 18:17 UTC
-generated_sha: 9b2b1a7b2
+generated_at: 2026-12-06 06:17 UTC
+generated_sha: e3028305a
 ---
 
 !!! warning "Generated file — do not edit"
@@ -25,12 +25,13 @@ generated_sha: 9b2b1a7b2
 | [services/renovate/renovate-agent-bounds-and-digest.md](../services/renovate/renovate-agent-bounds-and-digest.md) | 2026-12-02 | 37 | 17 | `hosts/tests/repo_crons/test_renovate_agent_modules_are_shipped.py` (2026-12-05) |
 | [deploy/secret-rotation.md](../deploy/secret-rotation.md) | 2026-12-03 | 36 | 17 | `secrets/secrets.yml` (2026-12-05) |
 | [target-architecture/docs-guard/g3-freshness-reviewer.md](../target-architecture/docs-guard/g3-freshness-reviewer.md) | 2026-12-02 | 24 | 16 | `scripts/dev/fanout_lib/brief.py` (2026-12-05) |
+| [hosts/host-baseline-record.md](../hosts/host-baseline-record.md) | 2026-12-03 | 32 | 16 | `evals/history.json` (2026-12-06) |
 | [deploy/homelab-render.md](../deploy/homelab-render.md) | 2026-12-04 | 67 | 16 | `scripts/renderer/homelab_render.py` (2026-12-05) |
 | [target-architecture/docs-guard/g1-diff-notice.md](../target-architecture/docs-guard/g1-diff-notice.md) | 2026-12-02 | 27 | 15 | `scripts/lib/yaml_fast.py` (2026-12-05) |
-| [hosts/host-baseline-record.md](../hosts/host-baseline-record.md) | 2026-12-03 | 32 | 15 | `tests/repo/ci_workflows/test_vale_matches_the_ci_pin.py` (2026-12-05) |
 | [adr/0030-the-ansible-tree-is-renamed-for-what-it-holds.md](../adr/0030-the-ansible-tree-is-renamed-for-what-it-holds.md) | 2026-11-26 | 20 | 14 | `hosts/components/claude-code/templates/claude-land-approval-paths.j2` (2026-12-05) |
 | [hosts/k3s-node-plane-crons-and-incidents.md](../hosts/k3s-node-plane-crons-and-incidents.md) | 2026-12-02 | 20 | 14 | `hosts/tests/k3s/test_k3s_server_component.py` (2026-12-05) |
 | [deploy/host-packages.md](../deploy/host-packages.md) | 2026-12-03 | 63 | 14 | `scripts/renderer/tests/host/test_renderer_host_update_limits.py` (2026-12-05) |
+| [claude/sessions/claude-agent-user.md](../claude/sessions/claude-agent-user.md) | 2026-12-04 | 66 | 13 | `hosts/tests/repo_crons/test_worktree_holders_install.py` (2026-12-05) |
 | [monitoring/alerting/alert-plane-rules.md](../monitoring/alerting/alert-plane-rules.md) | 2026-12-04 | 41 | 13 | `docs/monitoring/alerting/healthchecks-io-deadman.md` (2026-12-05) |
 | [target-architecture/docs-guard/handoff.md](../target-architecture/docs-guard/handoff.md) | 2026-11-25 | 14 | 12 | `.claude/rules/facts.md` (2026-12-05) |
 | [edge/authelia-sessions-and-crowdsec-init.md](../edge/authelia-sessions-and-crowdsec-init.md) | 2026-12-02 | 13 | 12 | `tests/k8s/rendered_properties/_config_property_rows.py` (2026-12-05) |
@@ -39,13 +40,12 @@ generated_sha: 9b2b1a7b2
 | [adr/0020-flux-applies-the-cluster-from-a-promoted-artifact.md](../adr/0020-flux-applies-the-cluster-from-a-promoted-artifact.md) | 2026-12-02 | 13 | 11 | `k8s/services.yml` (2026-12-05) |
 | [recovery/longhorn-disaster-recovery.md](../recovery/longhorn-disaster-recovery.md) | 2026-12-02 | 21 | 11 | `secrets/secrets.yml` (2026-12-05) |
 | [recovery/upgrades/k3s-upgrade.md](../recovery/upgrades/k3s-upgrade.md) | 2026-12-02 | 22 | 11 | `renovate.json` (2026-12-05) |
-| [claude/sessions/claude-agent-user.md](../claude/sessions/claude-agent-user.md) | 2026-12-04 | 66 | 11 | `hosts/tests/repo_crons/test_worktree_holders_install.py` (2026-12-05) |
 | [deploy/ci/ci-throughput.md](../deploy/ci/ci-throughput.md) | 2026-12-04 | 39 | 11 | `scripts/dev/affected_tests.json` (2026-12-05) |
 | [recovery/drills/longhorn-restore-drill-record.md](../recovery/drills/longhorn-restore-drill-record.md) | 2026-12-04 | 23 | 11 | `k8s/services.yml` (2026-12-05) |
 | [target-architecture/docs-guard/g11-binding-sweep.md](../target-architecture/docs-guard/g11-binding-sweep.md) | 2026-11-26 | 12 | 9 | `.claude/rules/facts.md` (2026-12-05) |
 | [deploy/ci/github-quota.md](../deploy/ci/github-quota.md) | 2026-12-03 | 25 | 9 | `scripts/deploy_tools/land_lib/slots.py` (2026-12-05) |
 | [deploy/landing/landing-architecture.md](../deploy/landing/landing-architecture.md) | 2026-12-04 | 36 | 9 | `scripts/deploy_tools/land_lib/transitions.py` (2026-12-05) |
-| [adr/0029-each-host-is-configured-by-its-own-package-not-ansible.md](../adr/0029-each-host-is-configured-by-its-own-package-not-ansible.md) | 2026-12-02 | 16 | 8 | `secrets/secrets.yml` (2026-12-05) |
+| [adr/0029-each-host-is-configured-by-its-own-package-not-ansible.md](../adr/0029-each-host-is-configured-by-its-own-package-not-ansible.md) | 2026-12-02 | 16 | 8 | `secrets/secret_rotation.yml` (2026-12-05) |
 | [adr/0016-code-scanning-stays-on-default-setup.md](../adr/0016-code-scanning-stays-on-default-setup.md) | 2026-11-26 | 8 | 7 | `tests/k8s/rbac/test_k8s_manifests_rbac.py` (2026-12-05) |
 | [adr/0036-a-selected-run-proves-its-tree-and-a-nightly-sweep-is-the-net.md](../adr/0036-a-selected-run-proves-its-tree-and-a-nightly-sweep-is-the-net.md) | 2026-12-02 | 8 | 7 | `scripts/dev/affected_tests.json` (2026-12-05) |
 | [recovery/upgrades/longhorn-upgrade.md](../recovery/upgrades/longhorn-upgrade.md) | 2026-12-02 | 18 | 7 | `tests/longhorn/test_longhorn_storageclass.py` (2026-12-05) |
@@ -89,7 +89,7 @@ generated_sha: 9b2b1a7b2
 | [deploy/landing/promote-failure-record.md](../deploy/landing/promote-failure-record.md) | 2026-12-02 | 4 | 3 | `docs/deploy/landing/landing.md` (2026-12-05) |
 | [edge/pihole-dns-continuity-record.md](../edge/pihole-dns-continuity-record.md) | 2026-12-02 | 3 | 3 | `k8s/roles/pihole/CLAUDE.md` (2026-12-04) |
 | [services/email-to-rss.md](../services/email-to-rss.md) | 2026-12-02 | 3 | 3 | `renovate.json` (2026-12-05) |
-| [services/n8n-community-packages.md](../services/n8n-community-packages.md) | 2026-12-02 | 4 | 3 | `k8s/roles/n8n/CLAUDE.md` (2026-12-04) |
+| [services/n8n-community-packages.md](../services/n8n-community-packages.md) | 2026-12-02 | 4 | 3 | `scripts/diagnostics/ui_login.py` (2026-12-05) |
 | [adr/background/networkpolicy-default-deny.md](../adr/background/networkpolicy-default-deny.md) | 2026-12-03 | 9 | 3 | `k8s/roles/netpol-baseline/defaults/main.yml` (2026-12-05) |
 | [edge/wireguard-private-homelab-access.md](../edge/wireguard-private-homelab-access.md) | 2026-12-03 | 9 | 3 | `k8s/services.yml` (2026-12-05) |
 | [claude/review/failure-classes.md](../claude/review/failure-classes.md) | 2026-12-04 | 26 | 3 | `docs/reference/backlog.md` (2026-12-05) |
