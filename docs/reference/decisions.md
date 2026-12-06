@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/decisions.py
-generated_at: 2026-12-06 06:17 UTC
-generated_sha: e3028305a
+generated_at: 2026-12-06 18:17 UTC
+generated_sha: 6afa05a41
 ---
 
 !!! warning "Generated file — do not edit"
@@ -343,7 +343,7 @@ generated_sha: e3028305a
 | the pod carries `app: qbittorrent-reach-probe`, the label of the `kubectl run` pod | `k8s/roles/qbittorrent/templates/verify/job.yaml.j2` | 2026-10-18 |
 | the spec embeds a digest of the inputs that roll the pod, the ones `checksum/restart` | `k8s/roles/qbittorrent/templates/verify/prefs.yaml.j2` | 2026-10-18 |
 | the pod carries `app: qbittorrent-prefs-check`, the drift check's label, which | `k8s/roles/qbittorrent/templates/verify/prefs.yaml.j2` | 2026-10-18 |
-| qui keeps its own login behind Authelia. address in QUI__AUTH_DISABLED_ALLOWED_CIDRS, and Traefik's changing pod address means the whole pod CIDR. Disabling it is the operator's call (CLAUDE.md). | `k8s/roles/qui/templates/deployment.yaml.j2` | 2026-12-03 |
+| qui keeps its own login behind Authelia. address in QUI__AUTH_DISABLED_ALLOWED_CIDRS, and Traefik's changing pod address means the whole pod CIDR. Disabling it is the operator's call (CLAUDE.md). The password form stays on beside OIDC: it is the way in off the LAN and during an Authelia outage. | `k8s/roles/qui/templates/deployment.yaml.j2` | 2026-12-03 |
 | CoreDNS (coredns_cluster_ip), not Mullvad's resolver. resolv.conf names only this server, and Soularr must resolve Lidarr's Service. The cost is that slskd's few hostname lookups, chiefly the Soulseek server's, leave through CoreDNS and Pi-hole instead of the tunnel; peer traffic still goes through wg0. | `k8s/roles/slskd/defaults/main.yml` | 2026-11-13 |
 | liveness fails on a server connection held in Disconnecting, not on a logged-out | `k8s/roles/slskd/templates/deployment.yaml.j2` | 2026-12-04 |
 | qbittorrent's Secret, not a copy. key under one manifest, and both devices sit on the one Mullvad account. | `k8s/roles/slskd/templates/deployment.yaml.j2` | 2026-11-13 |
