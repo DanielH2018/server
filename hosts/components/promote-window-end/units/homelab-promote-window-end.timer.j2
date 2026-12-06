@@ -1,0 +1,18 @@
+{% set at = ((weekly_reboot_weekday | int) * 1440 + (weekly_reboot_hour | int) * 60 + (weekly_reboot_minute | int) + (weekly_reboot_shutdown_delay_minutes | int) + (weekly_reboot_mute_recovery_minutes | int)) % 10080 %}
+# Shipped by homelab-daniel-box with its enable link. Fires once a week when the no-promotion
+# window ends: the reboot's cron plus its shutdown delay plus the recovery minutes, the end that
+# scripts/deploy_tools/promotion_window.py:window computes. The window's end is exclusive, so a
+# dispatch at this minute promotes.
+# Persistent=false: a daniel-box that was down at this minute leaves the window's commits to
+# promote.yml's own `schedule:` run.
+[Unit]
+Description=Promote the commits merged in the weekly no-promotion window when it ends
+
+[Timer]
+OnCalendar={{ ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][at // 1440] }} *-*-* {{ '%02d:%02d' | format((at % 1440) // 60, at % 60) }}:00 {{ weekly_reboot_timezone }}
+AccuracySec=1s
+RandomizedDelaySec=0
+Persistent=false
+
+[Install]
+WantedBy=timers.target

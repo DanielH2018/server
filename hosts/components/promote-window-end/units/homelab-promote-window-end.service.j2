@@ -1,0 +1,15 @@
+# Shipped by homelab-daniel-box. Started by homelab-promote-window-end.timer.
+[Unit]
+Description=Dispatch promote for master's newest green commit when the no-promotion window ends
+After=network-online.target
+Wants=network-online.target
+# A failed dispatch pages once; promote.yml's late `schedule:` run still promotes the window's commits.
+OnFailure=homelab-alert@%n.service
+
+[Service]
+SyslogLevel=notice
+Type=oneshot
+User={{ sys_user }}
+ExecStart=/usr/lib/homelab/promote-window-end
+SyslogIdentifier=promote-window-end
+TimeoutStartSec=120
