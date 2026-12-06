@@ -64,12 +64,16 @@ def test_a_replicaset_pod_the_node_shutdown_stopped_is_deleted_and_an_evicted_on
     api = FakeApi(
         [
             pod("homepage-6799bc955c-c2rvk", reason="Terminated"),
+            pod("karakeep-meilisearch-85ddf58697-htvjl", reason="NodeShutdown"),
             pod("sonarr-evicted", reason="Evicted"),
             pod("backup-run", reason="Terminated", owner="Job"),
         ]
     )
     assert run(api) == 0
-    assert deleted(api) == ["homepage-6799bc955c-c2rvk"]
+    assert deleted(api) == [
+        "homepage-6799bc955c-c2rvk",
+        "karakeep-meilisearch-85ddf58697-htvjl",
+    ]
 
 
 def test_job_pods_evicted_pods_and_running_pods_are_left_alone():

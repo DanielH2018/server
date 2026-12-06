@@ -23,10 +23,11 @@ namespace that runs a ReplicaSet. See repo-root `CLAUDE.md` for shared conventio
   controller-manager's `terminated-pod-gc-threshold` is 12500 pods. Kubelet's graceful node
   shutdown (`hosts/components/k3s-server/`) stops every running pod before a reboot and marks it
   `Failed` with reason `Terminated`, so every weekly reboot leaves one beside each replacement,
-  in every namespace that runs a ReplicaSet. And the kubelet can admit a GPU pod before
+  in every namespace that runs a ReplicaSet. A pod it admits during that shutdown ends `Failed`
+  with reason `NodeShutdown` instead. And the kubelet can admit a GPU pod before
   dri-device-plugin re-registers, which ends it `Failed` with `UnexpectedAdmissionError`. Every
   15 minutes the jobs delete each `Failed` pod a ReplicaSet owns whose reason is `Terminated`,
-  `UnexpectedAdmissionError` or `OutOf<resource>`; an `Evicted` pod stays as evidence of
+  `NodeShutdown`, `UnexpectedAdmissionError` or `OutOf<resource>`; an `Evicted` pod stays as evidence of
   pressure. The rule is `k8s/roles/failed-pod-reaper/files/failed_pod_reaper.py:is_tombstone`.
   `K8sFailedPodNotReaped` (`k8s/roles/observability/files/rules/k8s-workloads.yaml`) warns
   when one outlives an hour, which names a namespace no list covers or a reaper that stopped.
