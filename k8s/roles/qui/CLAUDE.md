@@ -15,12 +15,21 @@ See repo-root `CLAUDE.md` for shared conventions.
 
 ## Notable
 
-- **qui keeps its own login behind Authelia, so a visit logs in twice.** qui's auth-disabled
+- **qui keeps its own login behind Authelia.** qui's auth-disabled
   mode trusts every address in `QUI__AUTH_DISABLED_ALLOWED_CIDRS`. Traefik's pod address
   changes on every reschedule, so that list would have to be the whole pod CIDR. Every pod in
   the cluster could then drive qBittorrent through qui. Upstream also asks the operator, not
   a tool, to set the acknowledgement variable that mode needs
   (`k8s/roles/qui/templates/deployment.yaml.j2:DECIDED: qui keeps its own login`).
+- **qui's login page offers OIDC through Authelia, on the LAN name only.** The Authelia client
+  `qui` registers one callback, on `qui.local.<domain>`, and qui's issuer is the LAN portal,
+  because Authelia derives its issuer from the request host. On `qui.<domain>` the password
+  form is the way in, and it stays on as the break-glass path during an Authelia outage. The
+  client's `qui` authorization policy admits the operator alone, because qui holds one user
+  account. The client secret is one credential in two SOPS keys, `qui_oidc_client_secret` and
+  the digest `qui_oidc_client_secret_hash`, so rotate them together.
+  `tests/services/authelia/test_authelia_qui_client.py` holds the two roles to the settings
+  each writes.
 - **The qBittorrent instance is live state in `qui.db`, not in this role.** The operator adds
   it once in qui's UI, with the URL `http://qbittorrent:8080` and qBittorrent's existing
   WebUI login. qui encrypts that password with the session secret in its `config.toml` on

@@ -86,8 +86,9 @@ the wildcard by omission. ENFORCED:
 
 ## OIDC clients: Grafana stays `one_factor`, and `vault-mcp` is a public client
 
-Four relying parties, in `templates/config-secret.yaml.j2` behind `authelia_k8s_manage_oidc`:
-`jellyfin`, `grafana`, `headlamp` and `vault-mcp`. **Grafana must stay `one_factor`** — `two_factor` stalls the
+The relying parties are in `templates/config-secret.yaml.j2` behind `authelia_k8s_manage_oidc`:
+`jellyfin`, `grafana`, `headlamp`, `qui` and `vault-mcp`. The `qui` client's policy admits the
+operator alone (`k8s/roles/qui/CLAUDE.md`). **Grafana must stay `one_factor`** — `two_factor` stalls the
 headless `-m ui` browser on a TOTP prompt no test can answer. **Headlamp's relying party is the KUBERNETES API SERVER**, not the app, so its
 `claims_policy` serves the API server's mappings in `hosts/components/k3s-server/templates/authentication-config.yaml.j2` and both of this portal's
 issuers must be trusted there. Each confidential client's secret is stored hashed, so one that
