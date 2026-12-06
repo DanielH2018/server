@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Dispatch promote.yml for master's newest green commit when the no-promotion window ends.
+#
+# Usage: promote-window-end [-h|--help]
+# Takes no arguments. homelab-promote-window-end.timer runs it on daniel-box as the checkout owner,
+# whose gh login is the one account promote.yml's refuse-starter accepts besides its own bot.
+# Running it by hand dispatches a real promote run, which promotes outside the window and defers
+# inside it.
+#
+# promote.yml's own `schedule:` run fires at the same minute, but GitHub starts it hours late.
+# The dispatch names the commit, as promote.yml's dispatch_newer_green does, so its run re-reads
+# that commit's CI before it promotes. The scheduled run, when it comes, finds prod current.
+set -u
+
+for arg in "$@"; do
+  case "$arg" in
+    -h | --help) awk 'NR > 1 && /^#/ { print; next } NR > 1 { exit }' "$0"; exit 0 ;;
+  esac
+done
+
+cd /home/{{ sys_user }}/server || exit 1
+newest=$(gh api \
+  'repos/{owner}/{repo}/actions/workflows/ci.yml/runs?branch=master&event=push&status=success&per_page=1' \
+  --jq '.workflow_runs[0].head_sha') || {
+  echo "status=down reading master's newest green CI run failed; promote.yml's schedule: run is the fallback"
+  exit 1
+}
+if ! [[ "$newest" =~ ^[0-9a-f]{40}$ ]]; then
+  echo "status=down CI's newest green push run on master names '$newest', not a 40-hex commit"
+  exit 1
+fi
+gh workflow run promote.yml --ref master -f sha="$newest" || {
+  echo "status=down dispatching promote for $newest failed; promote.yml's schedule: run is the fallback"
+  exit 1
+}
+echo "status=up dispatched promote for $newest, master's newest green commit"
