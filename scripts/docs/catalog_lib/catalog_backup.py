@@ -190,13 +190,25 @@ def _call_kwargs(text: str, macro: str) -> dict[str, str]:
     }
 
 
+def _none_default_params(body: str, macro: str) -> frozenset[str]:
+    """The parameters of `macro`'s signature in `body` whose default is `none`."""
+    sig = re.search(rf"\{{%-?\s*macro\s+{re.escape(macro)}\((?P<params>[^)]*)\)", body)
+    if not sig:
+        return frozenset()
+    return frozenset(
+        re.findall(r"([A-Za-z_][A-Za-z0-9_]*)\s*=\s*none\b", sig.group("params"))
+    )
+
+
 def _shared_macro_claim_exprs(text: str, shared_tpl: Path) -> list[str]:
     """Shape 5: every claim a shared macro this template calls mounts on its behalf.
 
     A `claimName: {{ <param> }}` in the macro body is rewritten to the expression the call
     site binds that parameter to, so the role's own defaults resolve it as they would a
-    `claimName:` written out here. A macro-body claim naming anything but a bare parameter
-    is passed through unchanged — it resolves or reports unknown on its own terms.
+    `claimName:` written out here. A parameter the call site leaves at a `none` default
+    mounts nothing for that caller, so it contributes no claim. A macro-body claim naming
+    anything else is passed through unchanged — it resolves or reports unknown on its own
+    terms.
     """
     exprs = []
     for imp in _SHARED_IMPORT_RE.finditer(text):
@@ -208,10 +220,13 @@ def _shared_macro_claim_exprs(text: str, shared_tpl: Path) -> list[str]:
             if not name or name + "(" not in text:
                 continue
             bound = _call_kwargs(text, name)
+            optional = _none_default_params(body, name)
             for expr in _CLAIM_NAME_RE.findall(body):
                 param = _SIMPLE_VAR_RE.match(expr)
                 if param and param.group(1) in bound:
                     exprs.append(_macro_arg_expr(bound[param.group(1)]))
+                elif param and param.group(1) in optional:
+                    continue
                 else:
                     exprs.append(expr)
     return exprs

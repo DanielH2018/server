@@ -83,8 +83,15 @@ listed here.
   retain, so the operator deletes its BackupVolume by hand.
 - `sonarr-config`, `radarr-config`, `prowlarr-config`, `bazarr-config`, `qbittorrent-config`:
   MediaCover, logs and Definitions stay, because the weekly cadence bounds them.
-- `lidarr-config`: `MediaCover/` moved to a `media-data` subPath on 2026-12-03. The music
-  import grew it to 694 MB, the largest item in the B2 bucket, and album art is re-fetchable.
+- `lidarr-config` (no backup since 2026-12-06): `MediaCover/` moved to a `media-data` subPath
+  on 2026-12-03. The music import grew it to 694 MB, the largest item in the B2 bucket, and
+  album art is re-fetchable. The rest still uploaded 0.71 to 0.89 GB a week, because Lidarr's
+  daily Housekeeping ends with a `VACUUM` of `lidarr.db`. On 2026-12-06 that vacuum grew the
+  volume's `actualSize` by 396 MB against a 297 MB filesystem. Lidarr exposes no setting for
+  the vacuum or its interval. The operator ruled on 2026-12-06 that B2 stores Lidarr's own
+  weekly zip instead: the `lidarr-backups` claim, mounted at `/config/Backups`, takes the
+  Saturday shard, about 45 MB a week. Moving the claim off the weekly tier strands its
+  existing B2 backups under no retain, so the operator deletes its BackupVolume by hand.
 - `tdarr-server`, `tdarr-configs`: `transcode_cache/` and the logs were already an emptyDir.
   The `Backups/` zips are diverted.
 - `scrutiny-web-config`: clean.
