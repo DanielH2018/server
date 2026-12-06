@@ -31,6 +31,6 @@ def _container(overrides: dict | None = None) -> dict:
 def test_gomemlimit_follows_upstreams_table(limit_mib, gomemlimit):
     # fact: k8s/roles/qui/CLAUDE.md#Notable
     container = _container({"qui_k8s_mem_limit_mib": limit_mib})
-    env = {item["name"]: item["value"] for item in container["env"]}
+    env = {item["name"]: item.get("value") for item in container["env"]}
     assert env["GOMEMLIMIT"] == gomemlimit
     assert container["resources"]["limits"]["memory"] == f"{limit_mib}Mi"

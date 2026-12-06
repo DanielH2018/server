@@ -33,6 +33,13 @@ qui_k8s_mem_request: 128Mi
 # its entrypoint execs qui directly, so any uid works and fsGroup makes /config writable.
 qui_k8s_uid: 1000
 
+render_secrets:
+  # The plaintext half of the Authelia client credential (Authelia holds only the pbkdf2 digest
+  # `qui_oidc_client_secret_hash`), so rotate the two keys together.
+  - name: qui-oidc
+    string_data:
+      client_secret: qui_oidc_client_secret
+
 k8s_claims:
   - name: "{{ qui_k8s_claim }}"
     storage_class: longhorn
