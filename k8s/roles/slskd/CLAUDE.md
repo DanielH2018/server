@@ -94,8 +94,10 @@ The sidecar downloads files and imports them into the library with no human in t
   for what a downloaded file is.
 - **Abort valves:** `SEARCHES_PER_CYCLE` searches every `INTERVAL`, one track per album in
   turn, so a 382-track box set cannot take the budget. A track that finds nothing waits
-  `RETRY_HOURS`, doubling up to `MAX_RETRY_DAYS`. A disconnected slskd (HTTP 409) ends the
-  cycle. A download that has not arrived in 6 hours is dropped.
+  `RETRY_HOURS`, doubling up to `MAX_RETRY_DAYS`. A download slskd refuses, such as one from
+  a peer who went offline, backs off its track the same way and the cycle goes on
+  (`k8s/roles/slskd/tests/test_track_fetch.py::test_a_download_slskd_refuses_backs_off_its_track_and_the_cycle_goes_on`).
+  A disconnected slskd (HTTP 409) ends the cycle. A download that has not arrived in 6 hours is dropped.
 - **Required evidence:** each cycle logs one `track-fetch:` summary line, and each match,
   import and deletion logs its own line. The liveness probe restarts a loop whose heartbeat
   is an hour old.

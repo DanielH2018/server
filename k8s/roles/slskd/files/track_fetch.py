@@ -608,8 +608,13 @@ def cycle(env: Env, state: State, now: float, first_run: bool) -> str:
         )
         if env.dry_run:
             back_off(track.id, state, now)
-        else:
+            continue
+        try:
             state.pending.append(enqueue(env, track, found, now))
+        except urllib.error.HTTPError as e:
+            e.close()
+            notes.append("could not enqueue it from %s: %s" % (found.username, e))
+            back_off(track.id, state, now)
     for note in notes:
         log(note)
     return "track-fetch: %d stuck albums, %d searched, %d matched, %d in flight" % (
