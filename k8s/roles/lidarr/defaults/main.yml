@@ -18,6 +18,12 @@ lidarr_k8s_claim: lidarr-config
 lidarr_k8s_storage_class: longhorn
 lidarr_k8s_size: 2Gi
 
+# Mounted at /config/Backups, Lidarr's backup folder, and the only Lidarr claim backed up to B2.
+# Lidarr writes a consistent zip of lidarr.db and config.xml there weekly and keeps 28 days,
+# about 45 MB each.
+lidarr_k8s_backups_claim: lidarr-backups
+lidarr_k8s_backups_size: 1Gi
+
 # Whole data tree: hardlinks from /data/torrents need one mount spanning both.
 lidarr_k8s_media_claim: media-data
 
@@ -165,6 +171,9 @@ k8s_claims:
   - name: "{{ lidarr_k8s_claim }}"
     storage_class: "{{ lidarr_k8s_storage_class }}"
     size: "{{ lidarr_k8s_size }}"
+  - name: "{{ lidarr_k8s_backups_claim }}"
+    storage_class: "{{ lidarr_k8s_storage_class }}"
+    size: "{{ lidarr_k8s_backups_size }}"
 
 render_secrets:
   # lidarr's API key. lidarr adopts it through LIDARR__AUTH__APIKEY, and the exportarr

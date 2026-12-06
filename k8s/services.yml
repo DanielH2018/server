@@ -476,7 +476,9 @@ containers_list:
     homepage_widget: true
   - name: lidarr
     platform: k8s
-    weekly_backup_claims: {lidarr-config: 6}  # Sat
+    weekly_backup_claims: {lidarr-backups: 6}  # Sat, after Lidarr's Thursday zip
+    no_backup_claims:
+      lidarr-config: Housekeeping's daily VACUUM rewrites lidarr.db; lidarr-backups holds its weekly zip
     depends_on: [media-volume]
     hostname: "lidarr"
     port: 8686

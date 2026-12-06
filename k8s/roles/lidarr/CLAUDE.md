@@ -10,8 +10,8 @@ serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_sub
 - **Images:** `lscr.io/linuxserver/lidarr` (`lidarr_k8s_image`), `ghcr.io/onedr0p/exportarr`
   (`lidarr_k8s_exportarr_image`)
 - **Route:** `lidarr.<domain>` · `lidarr.local.<domain>`, Authelia one_factor
-- **Claims:** `lidarr-config` (weekly -> B2 (default target)), `media-data` (not Longhorn
-  (media-local))
+- **Claims:** `lidarr-config` (no backup (listed in k3s_longhorn_nobackup_volumes)),
+  `media-data` (not Longhorn (media-local)), `lidarr-backups` (weekly -> B2 (default target))
 <!-- /generated_from -->
 
 - **Stable branch only.** `lidarr_k8s_image` in `k8s/roles/lidarr/defaults/main.yml` tracks
@@ -36,8 +36,18 @@ serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_sub
   (`k8s/roles/lidarr/defaults/main.yml:lidarr_k8s_mediacover_dir`). The
   covers held 694 MB, the largest item in the B2 weekly bucket. The `relocate-mediacover` init
   container (`k8s/templates/relocate-dir.yml.j2`) moves any copy still on the config claim on
-  the next start. A restore of `lidarr-config` therefore brings back no covers, and Lidarr
-  downloads them again on its next artist refresh.
+  the next start. A restore therefore brings back no covers, and Lidarr downloads them again
+  on its next artist refresh.
+- **B2 stores Lidarr's own weekly zip, not `lidarr-config`.** Lidarr's daily Housekeeping
+  ends with a `VACUUM` of `lidarr.db`, which wrote about 400 MB to the claim each day, so
+  every weekly backup re-uploaded the whole database. The operator ruled on 2026-12-06 to take
+  `lidarr-config` off backup (`k8s/services.yml`, `no_backup_claims`). The `lidarr-backups`
+  claim (`k8s/roles/lidarr/defaults/main.yml:lidarr_k8s_backups_claim`) is mounted at
+  `/config/Backups` and backed up on Saturday. Lidarr writes a zip of `lidarr.db` and
+  `config.xml` there every seven days, Thursday at about 13:30 UTC, and keeps 28 days of them.
+  To restore, start Lidarr on an empty `lidarr-config` and use System, Backup, Restore with a
+  zip from a restored `lidarr-backups`. The pre-apply snapshot above still covers a bad
+  deploy.
 
 ## Edit the manifest through the shared arr macro and the pins in `defaults/main.yml`
 

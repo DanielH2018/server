@@ -38,7 +38,7 @@ _REPLACED_WEEKLY = {
     "homelab/wg-easy-config": 4,
     "homelab/n8n-files": 5,
     "homelab/pi-peer-backup-data": 6,
-    "homelab/lidarr-config": 6,
+    "homelab/lidarr-backups": 6,
     "homelab/livesync-data": 0,
     "homelab/maintainerr-data": 1,
     "homelab/qui-config": 4,
@@ -48,6 +48,7 @@ _REPLACED_NOBACKUP = frozenset(
     {
         "homelab/scrutiny-influxdb-data",
         "homelab/jellyfin-config",
+        "homelab/lidarr-config",
         "homelab/crowdsec-db",
         "homelab/code-server-config",
         "homelab/slskd-config",

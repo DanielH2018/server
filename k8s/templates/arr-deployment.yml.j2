@@ -59,6 +59,10 @@
     mediacover_dest         lidarr alone: the directory under the `media-data` root that holds
                             `/config/MediaCover`, so the covers stay out of the config claim's
                             B2 backups. `relocate-dir.yml.j2` moves an existing copy there.
+    backups_claim           lidarr alone: the claim mounted at `/config/Backups`, so B2 stores
+                            the app's weekly zip while the config claim, whose database a
+                            daily VACUUM rewrites, stays off backup. The image's start-up
+                            `lsiown -R /config` hands the fresh claim's root to the app user.
 #}
 {% from 'container-resources.yml.j2' import container_resources with context %}
 {% from 'security-context.yml.j2' import hardened_security_context with context %}
@@ -66,7 +70,7 @@
 {% from 'workload-shell.yml.j2' import spec_shell, pod_shell with context %}
 {% from 'lsio-env.yml.j2' import lsio_env with context %}
 {% from 'relocate-dir.yml.j2' import relocate_dir_init with context %}
-{% macro arr_deployment(app, image, port, rollout_timeout, log_level, log_rotate, docker_mods, config_claim, media_claim, exportarr_image, cpu_limit, mem_limit, cpu_request, mem_request, root_folder=none, additional_metrics=false, api_key_secret=none, mediacover_dest=none) -%}
+{% macro arr_deployment(app, image, port, rollout_timeout, log_level, log_rotate, docker_mods, config_claim, media_claim, exportarr_image, cpu_limit, mem_limit, cpu_request, mem_request, root_folder=none, additional_metrics=false, api_key_secret=none, mediacover_dest=none, backups_claim=none) -%}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -137,6 +141,10 @@ spec:
               mountPath: /config/MediaCover
               subPath: {{ mediacover_dest }}
 {% endif %}
+{% if backups_claim %}
+            - name: {{ app }}-backups
+              mountPath: /config/Backups
+{% endif %}
           startupProbe:
             # DOCKER_MODS install runs before {{ app }} serves /ping, and the striptracks mod's
             # payload is set upstream, not pinned here, so it can grow past the liveness window
@@ -168,4 +176,9 @@ spec:
         - name: media
           persistentVolumeClaim:
             claimName: {{ media_claim }}
+{% if backups_claim %}
+        - name: {{ app }}-backups
+          persistentVolumeClaim:
+            claimName: {{ backups_claim }}
+{% endif %}
 {%- endmacro %}
