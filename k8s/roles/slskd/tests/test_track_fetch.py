@@ -6,6 +6,9 @@ and records every write.
 Run: uv run pytest k8s/roles/slskd/tests/test_track_fetch.py
 """
 
+import urllib.error
+from email.message import Message
+from io import BytesIO
 from typing import Any
 
 import pytest
@@ -325,6 +328,25 @@ def test_a_file_lidarr_does_not_list_is_deleted_not_imported(env, tmp_path):
     )
     tf.cycle(env(_Apps(albums=[]), dry_run=False), state, NOW + 600, first_run=False)
     assert not arrived.exists()
+
+
+def test_a_download_slskd_refuses_backs_off_its_track_and_the_cycle_goes_on(env):
+    apps = _Apps(albums=[1, 2], files={"Song 11", "Song 21"})
+
+    def offline_peer(url, **kw):
+        if url.endswith("transfers/downloads/peer") and kw["data"][0][
+            "filename"
+        ].endswith("Song 11.mp3"):
+            raise urllib.error.HTTPError(
+                url, 500, "Internal Server Error", Message(), BytesIO()
+            )
+        return apps(url, **kw)
+
+    state = tf.State()
+    summary = tf.cycle(env(offline_peer, dry_run=False), state, NOW, first_run=True)
+    assert [p.track.id for p in state.pending] == [21]
+    assert not tf.due(11, state, NOW + 600)
+    assert summary.endswith("2 searched, 2 matched, 1 in flight")
 
 
 def test_a_disconnected_slskd_ends_the_cycle(env):
