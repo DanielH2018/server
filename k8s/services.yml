@@ -122,6 +122,7 @@ containers_list:
       - bazarr
       - prowlarr
       - maintainerr  # unmonitors and deletes what its rules collect
+      - qui  # cross-seed ID lookups
       - sonarr-verify
     homepage_widget: true
   - name: qbittorrent
@@ -159,6 +160,7 @@ containers_list:
       - bazarr
       - prowlarr
       - maintainerr  # unmonitors and deletes what its rules collect
+      - qui  # cross-seed ID lookups
       - radarr-verify
     homepage_widget: true
   - name: prowlarr
@@ -178,6 +180,7 @@ containers_list:
       - sonarr
       - radarr
       - lidarr
+      - qui  # cross-seed Torznab searches
       - prowlarr-verify
   - name: bazarr
     weekly_backup_claims: {bazarr-config: 5}  # Fri
