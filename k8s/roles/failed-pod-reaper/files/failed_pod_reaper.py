@@ -5,9 +5,10 @@ The kubelet fails a ReplicaSet's pod in two ways around a reboot, and neither de
 
 Kubelet's graceful node shutdown (`hosts/components/k3s-server`) stops every pod before the
 node powers off and marks each one `Failed` with reason `Terminated` ("Pod was terminated in
-response to imminent node shutdown"). After the boot the ReplicaSet creates a replacement, and
-the old pod stays beside it. The weekly reboot leaves one per running ReplicaSet pod in every
-namespace.
+response to imminent node shutdown"). A pod the kubelet admits while the node is shutting down
+ends `Failed` with reason `NodeShutdown` ("Pod was rejected as the node is shutting down").
+After the boot the ReplicaSet creates a replacement, and the old pod stays beside it. The
+weekly reboot leaves one per running ReplicaSet pod in every namespace.
 
 After a node reboot the kubelet re-admits the pods already bound to it, and it can do that
 before dri-device-plugin has re-registered `devic.es/dri`. A GPU pod admitted in that window
@@ -22,7 +23,8 @@ The `failed-pod-reaper` CronJob runs this in the workload namespace, and the
 tombstone, and is deleted in every namespace this reaps, only when all three hold:
 
 - its phase is `Failed`;
-- its reason is `Terminated`, so the node shutdown stopped it and its logs are in Loki, or
+- its reason is `Terminated` or `NodeShutdown`, so the node shutdown stopped or refused it and
+  any logs it wrote are in Loki, or
   `UnexpectedAdmissionError` or a reason starting with `OutOf`, so the kubelet refused it
   before any container started and it has no logs to lose;
 - a `ReplicaSet` owns it, so its controller has already replaced it. A DaemonSet or a
@@ -79,7 +81,7 @@ TOKEN_FILE = "/var/run/secrets/kubernetes.io/serviceaccount/token"
 CALL_TIMEOUT = 10
 ADMISSION_REASON = "UnexpectedAdmissionError"
 OUT_OF_PREFIX = "OutOf"
-SHUTDOWN_REASON = "Terminated"
+SHUTDOWN_REASONS = ("Terminated", "NodeShutdown")
 
 
 def is_failed_job_pod(pod: Mapping) -> bool:
@@ -108,7 +110,7 @@ def is_tombstone(pod: Mapping) -> bool:
     return (
         status.get("phase") == "Failed"
         and (
-            reason in (SHUTDOWN_REASON, ADMISSION_REASON)
+            reason in (*SHUTDOWN_REASONS, ADMISSION_REASON)
             or reason.startswith(OUT_OF_PREFIX)
         )
         and any(owner.get("kind") == "ReplicaSet" for owner in owners)
