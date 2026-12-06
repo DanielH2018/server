@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/secrets.py
-generated_at: 2026-12-06 06:17 UTC
-generated_sha: e3028305a
+generated_at: 2026-12-06 18:17 UTC
+generated_sha: 6afa05a41
 ---
 
 !!! warning "Generated file — do not edit"
@@ -12,7 +12,7 @@ generated_sha: e3028305a
 
 # Secrets
 
-127 secret(s) in the rotation registry (`secrets/secret_rotation.yml`).
+129 secret(s) in the rotation registry (`secrets/secret_rotation.yml`).
 
 !!! note "Names and dates only"
     This page is generated from the plaintext rotation registry. No secret VALUE is read here, and the generator never opens the encrypted store or invokes the decryption tool — a test enforces that.
@@ -113,6 +113,8 @@ needs a human to mint the new value in the app, then `sops set` it.
 | `prowlarr_api_key` | 2026-10-30 | 2027-10-10 | 308 |
 | `qbittorrent_api_key` | 2026-09-26 | 2027-09-09 | 277 |
 | `qbittorrent_password` | 2025-09-20 | 2026-08-28 | -100 |
+| `qui_oidc_client_secret` | 2026-06-19 | 2027-05-31 | 176 |
+| `qui_oidc_client_secret_hash` | 2026-10-08 | 2027-10-07 | 305 |
 | `r2_access_key_id` | 2026-04-28 | 2027-04-18 | 133 |
 | `r2_secret_access_key` | 2026-04-11 | 2027-04-10 | 125 |
 | `radarr_api_key` | 2026-11-13 | 2027-10-20 | 318 |
