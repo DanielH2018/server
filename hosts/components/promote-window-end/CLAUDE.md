@@ -27,6 +27,6 @@
   scheduled run promotes later that day.
 
 ENFORCED: hosts/lib/tests/components/test_promote_window_end_component.py, which renders the
-package and holds the timer to the window's end, the unit, its enable link and this contract,
-and hosts/tests/repo_crons/test_promote_window_end_dispatch.py, which runs the rendered script
+package and holds the timer to the window's end, and
+hosts/tests/repo_crons/test_promote_window_end_dispatch.py, which runs the rendered script
 against a stubbed gh.

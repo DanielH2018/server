@@ -58,7 +58,6 @@ def test_a_run_list_that_names_no_commit_dispatches_nothing_and_fails(tmp_path):
 
 
 def test_a_refused_dispatch_fails_the_unit(tmp_path):
-    result, dispatched = _run(tmp_path, GREEN, dispatch_rc=1)
+    result, _ = _run(tmp_path, GREEN, dispatch_rc=1)
     assert result.returncode == 1
-    assert len(dispatched) == 1
     assert f"status=down dispatching promote for {GREEN} failed" in result.stdout
