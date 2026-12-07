@@ -5,8 +5,11 @@ is hidden when any segment starts with `.`, or when it lies under a configured e
 `Vault.notes` never yields a hidden note, and `Vault.resolve` refuses a hidden path with the
 same error as a missing one, so no tool, search result or backlink can name a hidden note.
 
-The two writes only add text. `Vault.create_note` makes a note that did not exist, and
-`Vault.append_to_note` adds to the end of one that does. Neither overwrites, moves or deletes.
+Two writes only add text: `Vault.create_note` makes a note that did not exist, and
+`Vault.append_to_note` adds to the end of one that does. Two change existing text:
+`Vault.replace_section` rewrites the text under one heading, and `Vault.move_note` moves a note
+and rewrites the links the move breaks. No write deletes a note, and every write edits the file
+in place, never through a temporary file under the vault, which livesync-cli would sync.
 
 Stdlib and PyYAML only; vault_server.py is the MCP wiring.
 """
@@ -15,7 +18,6 @@ from __future__ import annotations
 
 import logging
 import os
-import posixpath
 import re
 import unicodedata
 from collections.abc import Iterable, Iterator, Mapping
@@ -27,17 +29,23 @@ from urllib.parse import unquote
 import yaml
 from yaml.composer import ComposerError
 
-NOTE_SUFFIX = ".md"
+from obsidian_links import (
+    FENCE,
+    FRONTMATTER,
+    MDLINK,
+    NOTE_SUFFIX,
+    WIKILINK,
+    LinkIndex,
+    NoteMove,
+    body_start,
+)
+
 MAX_RESULTS = 100
 SNIPPET_CHARS = 160
 
 _log = logging.getLogger(__name__)
 
-_WIKILINK = re.compile(r"!?\[\[([^\]|#^]*)(?:[#^][^\]|]*)?(?:\|[^\]]*)?\]\]")
-_MDLINK = re.compile(r"!?\[[^\]]*\]\(<?([^)<>\s]+)>?(?:\s+\"[^\"]*\")?\)")
 _INLINE_TAG = re.compile(r"(?<![\w/#&])#([\w/-]*[^\W\d][\w/-]*)")
-_FENCE = re.compile(r"^(```|~~~).*?^\1", re.MULTILINE | re.DOTALL)
-_FRONTMATTER = re.compile(r"\A---[ \t]*\n(.*?\n)?---[ \t]*(?:\n|\Z)", re.DOTALL)
 
 
 class _NoAliasLoader(yaml.BaseLoader):
@@ -131,7 +139,7 @@ def parse_note(path: str, text: str, modified: float = 0.0) -> Note:
     text = text.removeprefix("﻿")
     frontmatter: dict = {}
     body = text
-    match = _FRONTMATTER.match(text)
+    match = FRONTMATTER.match(text)
     if match:
         try:
             loaded = yaml.load(match.group(1) or "", Loader=_NoAliasLoader)
@@ -139,10 +147,10 @@ def parse_note(path: str, text: str, modified: float = 0.0) -> Note:
             loaded = None
         frontmatter = loaded if isinstance(loaded, dict) else {}
         body = text[match.end() :]
-    targets = [m.group(1).strip() for m in _WIKILINK.finditer(body)]
+    targets = [m.group(1).strip() for m in WIKILINK.finditer(body)]
     targets += [
         unquote(m.group(1).split("#", 1)[0])
-        for m in _MDLINK.finditer(body)
+        for m in MDLINK.finditer(body)
         if ":" not in m.group(1)
     ]
     return Note(
@@ -162,7 +170,7 @@ def _frontmatter_tags(frontmatter: dict) -> set[str]:
 
 
 def _inline_tags(body: str) -> set[str]:
-    return {m.group(1).casefold() for m in _INLINE_TAG.finditer(_FENCE.sub("", body))}
+    return {m.group(1).casefold() for m in _INLINE_TAG.finditer(FENCE.sub("", body))}
 
 
 def _has_tag(note: Note, tag: str) -> bool:
@@ -296,6 +304,22 @@ class Vault:
         Unicode form, which a case-insensitive device would merge with it.
         """
         path = _note_path(path)
+        full = self._new_note(path)
+        try:
+            with full.open("x", encoding="utf-8") as f:
+                f.write(_with_newline(text) if text else "")
+        except FileExistsError:
+            raise WriteRefused(
+                f"a note already exists at {path!r}; append_to_note adds to it"
+            ) from None
+        return {"path": full.relative_to(self.root).as_posix()}
+
+    def _new_note(self, path: str) -> Path:
+        """The absolute path a new note at `path` may take, with its folders made.
+
+        Raises NoteNotFound for a hidden or escaping path, and WriteRefused for a path through
+        a symlink, a name Obsidian refuses, a case-only clash, or an existing note.
+        """
         parts = self._visible_parts(path)
         here = self.root
         for segment in parts:
@@ -320,14 +344,9 @@ class Vault:
             raise WriteRefused(
                 f"a file in {path!r} stands where a folder must"
             ) from None
-        try:
-            with full.open("x", encoding="utf-8") as f:
-                f.write(_with_newline(text) if text else "")
-        except FileExistsError:
-            raise WriteRefused(
-                f"a note already exists at {path!r}; append_to_note adds to it"
-            ) from None
-        return {"path": PurePosixPath(*parts).as_posix()}
+        if full.exists():
+            raise WriteRefused(f"a note already exists at {path!r}")
+        return full
 
     def append_to_note(self, path: str, text: str) -> dict:
         """Add `text` to the end of the existing note at `path`, on a new line.
@@ -349,6 +368,89 @@ class Vault:
                 lead = b"" if f.read(1) == b"\n" else b"\n"
             f.write(lead + _with_newline(text).encode())
         return {"path": rel}
+
+    def replace_section(self, path: str, heading: str, text: str) -> dict:
+        """Replace the text under one heading of the note at `path` with `text`.
+
+        The section runs from the line after the heading to the next heading of the same or a
+        higher level, or the end of the note. The heading line and the blank lines that end
+        the section are kept. `heading` is its title, optionally with its `#` marks to pin
+        the level. A heading inside frontmatter or a code fence does not count.
+
+        Returns:
+            The note's path, the heading line, and `previous`: the text that was replaced.
+
+        Raises:
+            NoteNotFound: the note is missing, hidden or outside the vault.
+            WriteRefused: no heading matches, or more than one does, or the note is not UTF-8.
+        """
+        path = _note_path(path)
+        full, rel = self.resolve(path)
+        if not full.is_file():
+            raise NoteNotFound(path)
+        original = _read_utf8(full, path)
+        start, stop = _section(original, heading, path)
+        if not original[:start].endswith("\n"):
+            original += "\r\n" if "\r\n" in original else "\n"
+            start = stop = len(original)
+        newline = "\r\n" if "\r\n" in original else "\n"
+        previous = original[start:stop]
+        lines = previous.splitlines()
+        blank = len(lines) - len(_without_trailing_blanks(lines))
+        body = text.replace("\r\n", "\n").strip("\n")
+        replacement = (body.replace("\n", newline) + newline if body else "") + (
+            newline * blank
+        )
+        _overwrite(full, original[:start] + replacement + original[stop:])
+        return {
+            "path": rel,
+            "heading": original[:start].splitlines()[-1],
+            "previous": previous,
+        }
+
+    def move_note(self, path: str, new_path: str) -> dict:
+        """Move or rename the note at `path` to `new_path`, and fix the links that break.
+
+        Every visible note's body link that resolved to a note before the move and resolves
+        elsewhere after it is rewritten to resolve to the same note again, keeping its
+        heading or block anchor, its alias and its `.md` suffix. That covers links to the
+        moved note and the moved note's own relative links. Links in frontmatter, in code
+        fences and in hidden notes are left as written.
+
+        Returns:
+            The new path, the previous path, and `relinked`: each note whose links changed.
+
+        Raises:
+            NoteNotFound: `path` names no visible note, or `new_path` is hidden or escapes.
+            WriteRefused: `new_path` is taken or refused as `create_note` refuses it, or
+                `path` passes through a symlink.
+        """
+        path = _note_path(path)
+        source = self.note(path)
+        if source.path != PurePosixPath(*_parts(path)).as_posix():
+            raise WriteRefused(f"{path!r} passes through a symlink")
+        notes = list(self.notes())
+        dest = self._new_note(_note_path(new_path))
+        moved_to = dest.relative_to(self.root).as_posix()
+        move = NoteMove(
+            {n.path: moved_to if n.path == source.path else n.path for n in notes}
+        )
+        rewrites = {}
+        for note in notes:
+            if not any(move.broken(t, note.path) for t in note.targets):
+                continue
+            text = _read_utf8(self.root / note.path, note.path)
+            relinked = move.relink(text, note.path)
+            if relinked != text:
+                rewrites[move.after[note.path]] = relinked
+        os.rename(self.root / source.path, dest)
+        for rel, text in rewrites.items():
+            _overwrite(self.root / rel, text)
+        return {
+            "path": moved_to,
+            "previous_path": source.path,
+            "relinked": sorted(rewrites),
+        }
 
     def search(
         self, query: str = "", tag: str = "", path: str = "", limit: int = 20
@@ -379,7 +481,7 @@ class Vault:
         A link to a hidden or missing note keeps its target text and resolves to no path.
         """
         note = self.note(path)
-        index = _LinkIndex(self.notes())
+        index = LinkIndex(n.path for n in self.notes())
         return {
             "path": note.path,
             "frontmatter": note.frontmatter,
@@ -430,7 +532,7 @@ class Vault:
         """The visible notes with a link that resolves to the note `path` names."""
         target = self.note(path).path
         notes = list(self.notes())
-        index = _LinkIndex(notes)
+        index = LinkIndex(n.path for n in notes)
         return [
             {"path": n.path, "title": n.title}
             for n in notes
@@ -439,47 +541,69 @@ class Vault:
         ]
 
 
-class _LinkIndex:
-    """Resolves a link target the way Obsidian does, over the visible notes only.
+_HEADING = re.compile(r"^(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$")
+_FENCE_LINE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 
-    A target opening with `/` is vault-absolute, and one opening with `./` or `../` is relative
-    to the linking note's folder. Any other target with a folder is vault-absolute first, else
-    the note with the shortest path ending in it. A bare name resolves to the note of that name in the linking note's folder, else the one
-    with the shortest path. Matching ignores case and the `.md` suffix.
+
+def _read_utf8(full: Path, path: str) -> str:
+    """A note's exact text, line ends included; WriteRefused if it is not UTF-8."""
+    try:
+        return full.read_bytes().decode("utf-8")
+    except UnicodeDecodeError:
+        raise WriteRefused(f"{path!r} is not UTF-8, so it cannot be edited") from None
+
+
+def _overwrite(full: Path, text: str) -> None:
+    """Rewrite a file in place: never a temporary file under the vault, which would sync."""
+    with full.open("r+b") as f:
+        f.write(text.encode())
+        f.truncate()
+
+
+def _without_trailing_blanks(lines: list[str]) -> list[str]:
+    end = len(lines)
+    while end and not lines[end - 1].strip():
+        end -= 1
+    return lines[:end]
+
+
+def _section(text: str, heading: str, path: str) -> tuple[int, int]:
+    """The offsets of the text under the one heading `heading` names, after its own line.
+
+    Raises WriteRefused when no heading or more than one matches.
     """
-
-    def __init__(self, notes: Iterable[Note]) -> None:
-        self._by_path: dict[str, str] = {}
-        self._by_stem: dict[str, list[str]] = {}
-        for n in notes:
-            self._by_path[n.path[: -len(NOTE_SUFFIX)].casefold()] = n.path
-            self._by_stem.setdefault(n.title.casefold(), []).append(n.path)
-
-    def resolve(self, target: str, source: str) -> str | None:
-        stem = (
-            target[: -len(NOTE_SUFFIX)]
-            if target.casefold().endswith(NOTE_SUFFIX)
-            else target
+    wanted = _HEADING.match(heading.strip())
+    level = len(wanted.group(1)) if wanted else None
+    title = (wanted.group(2) if wanted else heading).strip()
+    if not title:
+        raise WriteRefused("replace_section needs a heading")
+    headings = []  # (line start, line end, level, title)
+    fence = ""
+    pos = body_start(text)
+    for line in text[pos:].splitlines(keepends=True):
+        bare = line.rstrip("\r\n")
+        marker = _FENCE_LINE.match(bare)
+        if fence:
+            if marker and marker.group(1).startswith(fence) and not bare.strip(" `~"):
+                fence = ""
+        elif marker:
+            fence = marker.group(1)
+        elif match := _HEADING.match(bare):
+            headings.append((pos, pos + len(line), len(match.group(1)), match.group(2)))
+        pos += len(line)
+    hits = [
+        i
+        for i, (_, _, lvl, name) in enumerate(headings)
+        if name.strip() == title and level in (None, lvl)
+    ]
+    if not hits:
+        raise WriteRefused(f"{path!r} has no heading {heading!r}")
+    if len(hits) > 1:
+        raise WriteRefused(
+            f"{path!r} has {len(hits)} headings {heading!r}; "
+            "give its # marks if their levels differ"
         )
-        folder = PurePosixPath(source).parent
-        if stem.startswith("/"):
-            key = posixpath.normpath(stem.lstrip("/")).casefold()
-            return self._by_path.get(key)
-        if stem.startswith(("./", "../")):
-            joined = posixpath.normpath((folder / stem).as_posix())
-            return self._by_path.get(joined.casefold())
-        if "/" in stem:
-            key = posixpath.normpath(stem).casefold()
-            if key in self._by_path:
-                return self._by_path[key]
-            suffixed = [p for k, p in self._by_path.items() if k.endswith("/" + key)]
-            return min(suffixed, key=_shortest_first, default=None)
-        candidates = self._by_stem.get(stem.casefold(), [])
-        same_folder = [c for c in candidates if PurePosixPath(c).parent == folder]
-        if same_folder:
-            return same_folder[0]
-        return min(candidates, key=_shortest_first, default=None)
-
-
-def _shortest_first(path: str) -> tuple[int, str]:
-    return path.count("/"), path
+    (i,) = hits
+    _, start, lvl, _ = headings[i]
+    stop = next((h[0] for h in headings[i + 1 :] if h[2] <= lvl), len(text))
+    return start, stop

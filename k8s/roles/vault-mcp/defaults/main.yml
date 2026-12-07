@@ -42,6 +42,7 @@ image_builder_builds:
     image_builder_context_files:
       "{{ role_file('files/vault_server.py') }}": app.py
       "{{ role_file('files/vault_notes.py') }}": vault_notes.py
+      "{{ role_file('files/obsidian_links.py') }}": obsidian_links.py
       "{{ role_file('files/oauth_resource.py') }}": oauth_resource.py
       # The transport allowlist; an edit there rebuilds this image too.
       "{{ role_file('files/safe_reads.py', role='homelab-mcp') }}": safe_reads.py

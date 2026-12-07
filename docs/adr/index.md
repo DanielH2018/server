@@ -91,8 +91,9 @@ wrong is worth more than the record of one that did not.
 | [0044](0044-docs-pages-live-in-directories-that-mirror-the-nav.md) | Docs pages live in directories that mirror the site navigation | Accepted | 2026-12-02 |
 | [0045](0045-a-routed-service-is-gated-unless-it-records-why-not.md) | A routed service sits behind Authelia unless its entry records why it does not | Accepted | 2026-12-02 |
 | [0046](0046-python-builders-render-the-cluster-manifests.md) | Python builders render the cluster manifests, and Jinja keeps the text payloads and host packages | Accepted | 2026-12-03 |
-| [0047](0047-the-vault-connector-may-add-notes-but-not-change-them.md) | The vault connector may add notes and append to them, but not change or delete them | Accepted | 2026-12-04 |
+| [0047](0047-the-vault-connector-may-add-notes-but-not-change-them.md) | The vault connector may add notes and append to them, but not change or delete them | Accepted, superseded in part by ADR-0049 | 2026-12-04 |
 | [0048](0048-zot-replaces-the-registry-3-mirrors-and-registry-gc.md) | zot replaces the three registry:3 processes and registry-gc, and a tagger holds the keep set | Accepted | 2026-12-04 |
+| [0049](0049-the-vault-connector-may-replace-a-section-and-move-a-note.md) | The vault connector may replace a section and move a note, but not delete or overwrite a whole note | Accepted | 2026-12-07 |
 
 ## The long-form behind a record
 

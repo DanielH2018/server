@@ -152,9 +152,10 @@ def test_only_the_write_tools_are_marked_as_changing_the_vault(app):
     server = sys.modules["vault_server"]
     tools = asyncio.run(server.mcp.list_tools())
     writes = {t.name for t in tools if not t.annotations.read_only_hint}
-    assert writes == {"create_note", "append_to_note"}
-    assert len(tools) == 7
-    assert not any(t.annotations.destructive_hint for t in tools if t.name in writes)
+    assert writes == {"create_note", "append_to_note", "replace_section", "move_note"}
+    assert len(tools) == 9
+    destructive = {t.name for t in tools if t.annotations.destructive_hint}
+    assert destructive == {"replace_section", "move_note"}
 
 
 @pytest.fixture

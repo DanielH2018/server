@@ -308,6 +308,140 @@ def test_append_to_note_refuses_empty_text(vault):
         vault.append_to_note("Projects/Beta.md", "")
 
 
+SECTIONED = (
+    "---\n# Plan\nstatus: draft\n---\n"
+    "# Plan\nIntro.\n\n"
+    "## Tasks\n- old task\n\n### Sub\nnested\n\n"
+    "## Notes\n```\n## Tasks\n```\nkept\n"
+)
+
+
+def test_replace_section_rewrites_one_section_and_keeps_the_rest(tmp_path):
+    vault = _vault_of(tmp_path, {"Plan.md": SECTIONED})
+    result = vault.replace_section("Plan", "Tasks", "- new task")
+    assert result["heading"] == "## Tasks"
+    assert result["previous"] == "- old task\n\n### Sub\nnested\n\n"
+    assert (tmp_path / "Plan.md").read_text() == SECTIONED.replace(
+        "- old task\n\n### Sub\nnested\n\n", "- new task\n\n"
+    )
+
+
+def test_replace_section_takes_the_heading_with_its_level_marks(tmp_path):
+    vault = _vault_of(tmp_path, {"Plan.md": "﻿" + SECTIONED})
+    vault.replace_section("Plan.md", "# Plan", "New intro.")
+    assert (
+        (tmp_path / "Plan.md")
+        .read_text()
+        .startswith("﻿---\n# Plan\nstatus: draft\n---\n# Plan\nNew intro.\n")
+    )
+    with pytest.raises(WriteRefused, match="no heading"):
+        vault.replace_section("Plan.md", "### Tasks", "x")
+
+
+def test_replace_section_writes_under_a_heading_on_the_last_line(tmp_path):
+    vault = _vault_of(tmp_path, {"Log.md": "Intro\n## Today"})
+    assert vault.replace_section("Log", "Today", "done")["previous"] == ""
+    assert (tmp_path / "Log.md").read_text() == "Intro\n## Today\ndone\n"
+
+
+@pytest.mark.parametrize(
+    "text, error",
+    [
+        ("## A\nx\n## A\ny\n", "2 headings"),
+        (b"# A\n\xff\n", "not UTF-8"),
+    ],
+)
+def test_replace_section_refuses_an_ambiguous_heading_or_a_note_it_cannot_decode(
+    tmp_path, text, error
+):
+    note = tmp_path / "N.md"
+    note.write_bytes(text if isinstance(text, bytes) else text.encode())
+    before = note.read_bytes()
+    with pytest.raises(WriteRefused, match=error):
+        Vault(tmp_path).replace_section("N.md", "A", "new")
+    assert note.read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    "path", ["94 Docs/superpowers/Secret.md", "Projects/Missing.md", "../outside.md"]
+)
+def test_replace_section_refuses_a_missing_hidden_or_escaping_note(vault, path):
+    (vault.root.parent / "outside.md").write_text("# A\nx\n")
+    with pytest.raises(NoteNotFound):
+        vault.replace_section(path, "A", "new")
+    assert (vault.root.parent / "outside.md").read_text() == "# A\nx\n"
+
+
+def test_move_note_relinks_every_note_that_linked_to_it(vault):
+    (vault.root / "Reference/Gamma.md").write_text(
+        "See [part](../Projects/Alpha.md#Tea) and [[Alpha#Tea|tea]].\n"
+    )
+    result = vault.move_note("Projects/Alpha", "Archive/2026/Alpha Old")
+    assert result == {
+        "path": "Archive/2026/Alpha Old.md",
+        "previous_path": "Projects/Alpha.md",
+        "relinked": [
+            "94 Docs/Visible.md",
+            "94 Docs/superpowers-x/Kept.md",
+            "Archive/2026/Alpha Old.md",
+            "Projects/Beta.md",
+            "Reference/Gamma.md",
+        ],
+    }
+    assert not (vault.root / "Projects/Alpha.md").exists()
+    assert (
+        "[[Alpha Old|the alpha note]]" in (vault.root / "Projects/Beta.md").read_text()
+    )
+    assert (vault.root / "Reference/Gamma.md").read_text() == (
+        "See [part](../Archive/2026/Alpha%20Old.md#Tea) and [[Alpha Old#Tea|tea]].\n"
+    )
+    moved = (vault.root / "Archive/2026/Alpha Old.md").read_text()
+    assert "[Gamma](../../Reference/Gamma.md)" in moved
+    assert "[[Beta]]" in moved
+    for rel, text in HIDDEN.items():
+        assert (vault.root / rel).read_text() == text
+
+
+def test_move_note_relinks_a_link_the_new_name_would_capture(tmp_path):
+    vault = _vault_of(
+        tmp_path,
+        {
+            "A/Note.md": '---\nup: "[[Other]]"\n---\n[[Target]]\n```\n[[Other]]\n```\n',
+            "B/Target.md": "target\n",
+            "C/Other.md": "other\n",
+        },
+    )
+    assert vault.move_note("C/Other.md", "A/Target.md")["relinked"] == ["A/Note.md"]
+    assert (tmp_path / "A/Note.md").read_text() == (
+        '---\nup: "[[Other]]"\n---\n[[B/Target]]\n```\n[[Other]]\n```\n'
+    )
+
+
+def test_move_note_refuses_to_overwrite_a_note(vault):
+    before = (vault.root / "Projects/Alpha.md").read_text()
+    with pytest.raises(WriteRefused, match="already exists"):
+        vault.move_note("Projects/Alpha.md", "Projects/Beta.md")
+    assert (vault.root / "Projects/Alpha.md").read_text() == before
+    assert "[[Alpha|" in (vault.root / "Projects/Beta.md").read_text()
+
+
+def test_move_note_refuses_a_source_through_a_symlinked_folder(tmp_path):
+    vault = _vault_of(tmp_path, {"Real/N.md": "n\n"})
+    (tmp_path / "Link").symlink_to(tmp_path / "Real")
+    with pytest.raises(WriteRefused, match="symlink"):
+        vault.move_note("Link/N.md", "Moved.md")
+    assert (tmp_path / "Real/N.md").exists()
+
+
+@pytest.mark.parametrize(
+    "path", ["94 Docs/superpowers/Secret.md", "Projects/Missing.md"]
+)
+def test_move_note_refuses_a_missing_or_hidden_note(vault, path):
+    with pytest.raises(NoteNotFound):
+        vault.move_note(path, "Inbox/Moved.md")
+    assert not (vault.root / "Inbox").exists()
+
+
 def _vault_of(root, notes):
     for rel, text in notes.items():
         path = root / rel

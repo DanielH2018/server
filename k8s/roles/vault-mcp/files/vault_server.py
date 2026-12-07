@@ -1,8 +1,9 @@
 """vault-mcp: MCP server over the Obsidian vault livesync-cli mirrors into /vault.
 
-Streamable-HTTP MCP server. Five tools read. Two write, and both only add text:
-`create_note` makes a new note and `append_to_note` adds to the end of one. No tool
-overwrites, moves or deletes a note. livesync-cli pushes a write to every Obsidian device,
+Streamable-HTTP MCP server. Five tools read. Two write by adding text: `create_note` makes a
+new note and `append_to_note` adds to the end of one. Two change existing text:
+`replace_section` rewrites one heading's section and `move_note` moves a note and fixes the
+links to it. No tool deletes a note. livesync-cli pushes a write to every Obsidian device,
 and LiveSync's revision history undoes a bad one. Every request except a GET of `/health`, `/health/jwks` or
 the protected-resource metadata needs an Authelia access token, which oauth_resource.py checks;
 one without gets 401 and the challenge claude.ai's connector follows to sign in.
@@ -93,6 +94,9 @@ _READS = ToolAnnotations(read_only_hint=True)
 _ADDS = ToolAnnotations(
     read_only_hint=False, destructive_hint=False, idempotent_hint=False
 )
+_CHANGES = ToolAnnotations(
+    read_only_hint=False, destructive_hint=True, idempotent_hint=False
+)
 
 
 @mcp.tool(annotations=_READS)
@@ -131,8 +135,8 @@ def backlinks(path: str) -> list[dict]:
     return VAULT.backlinks(path)
 
 
-# DECIDED: the write tools only add text; no tool deletes, overwrites or moves a note.
-# (ADR-0047)
+# DECIDED: a write may add text, replace one section or move a note; no tool deletes a note
+# or overwrites a whole one. (ADR-0049)
 @mcp.tool(annotations=_ADDS)
 def create_note(path: str, text: str) -> dict:
     """Creates a new Obsidian note at `path` holding `text`; never overwrites a note.
@@ -150,6 +154,29 @@ def append_to_note(path: str, text: str) -> dict:
     Changes none of the note's existing text. The edit syncs to every Obsidian device.
     """
     return VAULT.append_to_note(path, text)
+
+
+@mcp.tool(annotations=_CHANGES)
+def replace_section(path: str, heading: str, text: str) -> dict:
+    """Overwrites the text under one heading of an existing Obsidian note with `text`.
+
+    `heading` is the heading's title, or its full line with `#` marks to pick the level. The
+    section ends at the next heading of the same or a higher level. Keeps the heading line
+    and the other sections. Refuses when no heading or several match. Returns the replaced
+    text as `previous`. The edit syncs to every Obsidian device.
+    """
+    return VAULT.replace_section(path, heading, text)
+
+
+@mcp.tool(annotations=_CHANGES)
+def move_note(path: str, new_path: str) -> dict:
+    """Moves or renames an existing Obsidian note, and rewrites the links the move breaks.
+
+    Edits every note whose body links to the moved note, and the moved note's own relative
+    links, so each link resolves to the same note as before. Refuses when `new_path` is
+    taken. Returns the notes it relinked. Every edit syncs to every Obsidian device.
+    """
+    return VAULT.move_note(path, new_path)
 
 
 _OPEN_PATHS = frozenset({"/health", "/health/jwks", *OAUTH.metadata_paths()})
