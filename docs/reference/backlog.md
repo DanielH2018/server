@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/backlog.py
-generated_at: 2026-12-07 06:17 UTC
-generated_sha: 787356359
+generated_at: 2026-12-07 18:17 UTC
+generated_sha: 92c70c1e2
 ---
 
 !!! warning "Generated file — do not edit"
@@ -69,7 +69,6 @@ Findings Claude confirmed and did not fix in the session that found them, filed 
 | [#11187](https://github.com/DanielH2018/server/issues/11187) | low | improvement | cicd | Retire the Jinja manifest path once every role renders through a builder | 2026-12-03 | 0 | - | ✓ |
 | [#11188](https://github.com/DanielH2018/server/issues/11188) | low | improvement | cicd | Move secrets out of payload templates so rule 5 can be deleted | 2026-12-03 | 0 | - | ✓ |
 | [#11267](https://github.com/DanielH2018/server/issues/11267) | low | gap | backup-observability | daniel-box breaches the 8 GiB MemAvailable floor on most days of a week | 2026-12-04 | 0 | - | ✓ |
-| [#11358](https://github.com/DanielH2018/server/issues/11358) | low | feature | - | Let Claude replace sections and move vault notes through the connector (vault connector slice 4, step 2) | 2026-12-04 | 0 | - | - |
 | [#11398](https://github.com/DanielH2018/server/issues/11398) | low | gap | backup-observability | GhcrMirrorPullFailed probes only a tag GET, so a mirror that 404s digest pulls goes unreported | 2026-12-04 | 0 | - | ✓ |
 | [#11426](https://github.com/DanielH2018/server/issues/11426) | low | gap | cicd | No pre-merge check type-checks an admission policy's object expressions against the API schema | 2026-12-04 | 0 | - | ✓ |
 | [#11454](https://github.com/DanielH2018/server/issues/11454) | low | gap | cicd | Run the one-time checks cut from claude-code and renovate-agent instruction files | 2026-12-04 | 0 | - | - |
