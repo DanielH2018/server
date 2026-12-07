@@ -3,8 +3,7 @@ id: "0047"
 title: The vault connector may add notes and append to them, but not change or delete them
 status: Accepted
 date: 2026-12-04
-governs:
-  - "k8s/roles/vault-mcp/files/vault_server.py#DECIDED: the write tools only add text"
+governs: []
 ---
 
 # ADR-0047: The vault connector may add notes and append to them, but not change or delete them
@@ -15,7 +14,10 @@ Accepted on 2026-12-04. The operator ruled that day to give Claude write access 
 ([#10535](https://github.com/DanielH2018/server/issues/10535)). This record is step 1. It
 supersedes in part [ADR-0043](0043-the-vault-is-exposed-through-an-oauth-remote-mcp-server.md),
 whose *Decision* made the server read-only. Step 2, replacing a section and moving a note, is
-[#11358](https://github.com/DanielH2018/server/issues/11358), held for the operator.
+[#11358](https://github.com/DanielH2018/server/issues/11358). The operator ruled for it on
+2026-12-07, and
+[ADR-0049](0049-the-vault-connector-may-replace-a-section-and-move-a-note.md) supersedes the
+add-only rule below.
 
 ## Context
 

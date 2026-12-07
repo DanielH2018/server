@@ -36,8 +36,9 @@ See repo-root `CLAUDE.md` for shared conventions.
   pod label means moving that entry in the same change.
 - **The `vault-mcp` container serves the vault over MCP on port 8000.** It mounts the vault
   claim read-write, beside the daemon. Its read tools are `search`, `read_note`,
-  `list_folder`, `recent_notes` and `backlinks`, and its write tools are `create_note` and
-  `append_to_note` (`k8s/roles/vault-mcp/files/vault_server.py`). Each tool is a plain `def`, and
+  `list_folder`, `recent_notes` and `backlinks`, and its write tools are `create_note`,
+  `append_to_note`, `replace_section` and `move_note`
+  (`k8s/roles/vault-mcp/files/vault_server.py`). Each tool is a plain `def`, and
   the MCP SDK runs each sync tool in a worker thread. An `async` tool runs on the event loop,
   where a full-vault walk would stall `/health` past its readiness probe's 1s timeout. The
   image builds from
@@ -49,16 +50,23 @@ See repo-root `CLAUDE.md` for shared conventions.
   segment raises ValueError when `Vault` is built. A hidden path raises the same
   `NoteNotFound` as a missing one, and no walk follows a symlink. Every tool reads through
   `Vault`, so a tool that read `/vault` directly would skip the rule.
-- **The two writes only add text, and the daemon pushes each to every device.**
+- **Two writes add text, two change it, and the daemon pushes each to every device.**
   `k8s/roles/vault-mcp/files/vault_notes.py:Vault.create_note` refuses an existing note, a hidden or excluded path, a path through a
   symlink, a character Obsidian refuses in a name, and a segment that differs from an existing
   entry only by case, which a case-insensitive phone would merge.
   `k8s/roles/vault-mcp/files/vault_notes.py:Vault.append_to_note`
-  appends in place to an existing visible note. Neither stages a temporary file under
-  `/vault`, because the daemon would push it as a note. No tool overwrites, moves or deletes,
-  by ADR-0047; LiveSync's revision history undoes a bad write. The tools' MCP annotations mark
-  the reads read-only and the writes non-destructive, so a client's approval prompt can tell
-  them apart.
+  appends in place to an existing visible note.
+  `k8s/roles/vault-mcp/files/vault_notes.py:Vault.replace_section` replaces the text under one
+  heading and returns what it replaced. It refuses a heading that matches no section or
+  several, and it ignores headings in frontmatter and code fences.
+  `k8s/roles/vault-mcp/files/vault_notes.py:Vault.move_note` checks the destination as
+  `create_note` does, renames the file, then rewrites each visible body link the move broke.
+  It leaves links in frontmatter, code fences and hidden notes as written. No write stages a
+  temporary file under `/vault`, because the daemon would push it as a note. No tool deletes a
+  note or overwrites a whole one, by ADR-0049; LiveSync's revision history undoes a bad
+  write. The tools' MCP annotations mark the reads read-only, the two adding writes
+  non-destructive, and `replace_section` and `move_note` destructive, so a client's approval
+  prompt can tell them apart.
 - **The server refuses to start without `VAULT_MCP_EXCLUDE_PATHS`.** An unset variable
   would show the excluded folders, so
   `k8s/roles/vault-mcp/files/vault_notes.py:exclude_paths_from_env` exits. An empty value
@@ -124,11 +132,10 @@ See repo-root `CLAUDE.md` for shared conventions.
   unauthenticated call. Its `http_2xx` target calls `/health/jwks`, which answers 503 once
   the last successful JWKS fetch is 15 minutes old, so a broken fetch fires `ExtraProbeFailed`.
 - **The decisions are in
-  `docs/adr/0043-the-vault-is-exposed-through-an-oauth-remote-mcp-server.md` and
-  `docs/adr/0047-the-vault-connector-may-add-notes-but-not-change-them.md`.** The server
-  only adds text, by the operator's ruling. Replacing a section and moving a
-  note are held for the operator in
-  [#11358](https://github.com/DanielH2018/server/issues/11358).
+  `docs/adr/0043-the-vault-is-exposed-through-an-oauth-remote-mcp-server.md`,
+  `docs/adr/0047-the-vault-connector-may-add-notes-but-not-change-them.md` and
+  `docs/adr/0049-the-vault-connector-may-replace-a-section-and-move-a-note.md`.** A delete
+  tool, or one that overwrites a whole note, needs a new ruling from the operator.
 - **No CrowdSec allowlist covers claude.ai.** Anthropic's range `160.79.104.0/21` is shared by
   every user's connectors, and the trusted-remote whitelist keeps to `/32` exits. A connector
   sends one unauthenticated request per sign-in, then a few metadata reads, so the first live
