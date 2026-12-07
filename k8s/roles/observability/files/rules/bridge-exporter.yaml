@@ -155,8 +155,10 @@ groups:
       # No `requires` label: the gauge keeps its last value through an RDAP failure, so a WAN outage
       # does not move it.
       # A lapsed domain stops ACME renewal, every public route and the WireGuard endpoint name.
+      # DECIDED: the warning fires only once auto-renew is overdue. Cloudflare Registrar first
+      # tries to renew about 30 days before expiry, so a renewed domain never reaches 25 days.
       - alert: DomainRegistrationExpiringSoon
-        expr: homelab_domain_registration_expiry_days{job="monitor-bridge"} <= 45
+        expr: homelab_domain_registration_expiry_days{job="monitor-bridge"} <= 25
         labels:
           severity: warning
           service: domain
@@ -164,7 +166,9 @@ groups:
           summary: 'domain: the registration expires in {{ $value | printf "%.0f" }} days.'
           description: >-
             The registry's RDAP record dates the domain's expiry {{ $value | printf "%.0f" }}
-            days out. Renew it at the registrar, and turn on auto-renew if it is off.
+            days out, so Cloudflare's auto-renew, which first runs about 30 days out, has not
+            renewed it. Check the payment method and the auto-renew toggle in the Cloudflare
+            Registrar dashboard.
       - alert: DomainRegistrationExpiring
         expr: homelab_domain_registration_expiry_days{job="monitor-bridge"} <= 14
         labels:

@@ -294,7 +294,7 @@ checks each gate suppresses.
   record with no expiration is DOWN and re-read every cycle, and the cached date survives it.
   The row does not judge the date. The exporter serves the days left as
   `homelab_domain_registration_expiry_days`, recomputed every cycle, and observability's
-  `DomainRegistrationExpiringSoon` warns at 45 days and `DomainRegistrationExpiring` pages at
+  `DomainRegistrationExpiringSoon` warns at 25 days, once Cloudflare's auto-renew at about 30 days is overdue, and `DomainRegistrationExpiring` pages at
   14. Gate: `wan_reachable`. An empty URL disables it, and it stays up.)
 - **`scrutiny`** (Scrutiny's web API `/api/summary` over `monitoring`: every
   non-archived device must have a `collector_date` within 26 h **AND a passing `device_status`**
