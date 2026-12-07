@@ -345,6 +345,25 @@ ones whose `action` is `hide`; a plain `b2_list_file_names` reports the hidden n
 the reclaimed bytes as already saved, which is wrong in both directions. This is the same trap as
 the drain's `b2_list_file_versions` above, one level up.
 
+**The operator can take the saving early, at the cost of the recovery week.** The operator
+ruled on 2026-12-07 that a hidden version may be deleted before the lifecycle rule removes it.
+`scripts/backup/purge_hidden_versions.py` deletes every version of each Longhorn name whose current
+version is a hide marker. A hidden block is still under its ADR-0041 governance retention for
+up to 7 days, so the delete bypasses it, and only the operator's master key holds
+`bypassGovernance`. A purged prune cannot be undone. The dry run splits the billed total
+into current, hidden, superseded and outside-the-prefix bytes, so it shows whether a purge
+brings the bucket under the 80% line before anything is deleted.
+
+To run it, read the master key without echoing it, then run the dry run from the primary
+checkout:
+
+```bash
+read -r B2_KEY_ID && read -rs B2_APP_KEY && export B2_KEY_ID B2_APP_KEY
+uv run python scripts/backup/purge_hidden_versions.py
+```
+
+If the hidden bytes explain the excess, run it again with `--apply`.
+
 ## Bucket immutability (ADR-0041)
 
 [ADR-0041](../0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md) locks the B2 weekly bucket

@@ -212,9 +212,18 @@ class B2Session:
             "partial view of the prefix"
         )
 
-    def delete(self, file_name: str, file_id: str) -> None:
-        """Remove one file version. Class A, which B2 does not meter."""
-        self._call("b2_delete_file_version", {"fileName": file_name, "fileId": file_id})
+    def delete(
+        self, file_name: str, file_id: str, *, bypass_governance: bool = False
+    ) -> None:
+        """Remove one file version. Class A, which B2 does not meter.
+
+        `bypass_governance` removes a version under a governance retention, which B2 allows
+        only for a key holding `bypassGovernance`.
+        """
+        payload: dict[str, str | bool] = {"fileName": file_name, "fileId": file_id}
+        if bypass_governance:
+            payload["bypassGovernance"] = True
+        self._call("b2_delete_file_version", payload)
 
     def bucket_lock(self) -> BucketLock:
         """The session bucket's Object Lock setting. Class C."""
