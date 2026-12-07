@@ -16,7 +16,7 @@ from lib.proc_testing import run
 OBSERVABILITY = K8S_ROLES / "observability"
 MONITOR_BRIDGE = K8S_ROLES / "monitor-bridge"
 SUBJECT = re.compile(r"domain|registration|rdap|whois", re.IGNORECASE)
-WARN_DAYS = 45
+WARN_DAYS = 25
 PAGE_DAYS = 14
 DAY_S = 86400
 
@@ -68,7 +68,7 @@ def _metrics(expr: str) -> set[str]:
     return set(re.findall(r"\b([a-z][a-z0-9]*_[a-z0-9_]+)\b(?!\s*\()", expr))
 
 
-def test_a_rule_warns_45_days_before_the_registration_expires():
+def test_a_rule_warns_25_days_before_the_registration_expires():
     _, rule = _rule_at(WARN_DAYS)
     assert rule.get("labels", {}).get("severity") == "warning"
 
