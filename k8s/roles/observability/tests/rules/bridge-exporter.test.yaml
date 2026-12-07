@@ -183,7 +183,7 @@ tests:
   - interval: 1m
     input_series:
       - series: homelab_domain_registration_expiry_days{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181"}
-        values: "60 30 10"
+        values: "30 20 10"
     alert_rule_test:
       - eval_time: 0m
         alertname: DomainRegistrationExpiringSoon
@@ -200,10 +200,12 @@ tests:
               severity: warning
               service: domain
             exp_annotations:
-              summary: 'domain: the registration expires in 30 days.'
+              summary: 'domain: the registration expires in 20 days.'
               description: >-
-                The registry's RDAP record dates the domain's expiry 30 days out. Renew it at
-                the registrar, and turn on auto-renew if it is off.
+                The registry's RDAP record dates the domain's expiry 20 days out, so
+                Cloudflare's auto-renew, which first runs about 30 days out, has not renewed
+                it. Check the payment method and the auto-renew toggle in the Cloudflare
+                Registrar dashboard.
       - eval_time: 1m
         alertname: DomainRegistrationExpiring
         exp_alerts: []

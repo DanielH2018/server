@@ -36,10 +36,11 @@
 #   writes that kind of file (a kernel package for the initrd, a GRUB or kernel package for
 #   grub.cfg, the package that owns the source for a .pyc). The top-level usr-merge links
 #   (/bin and the rest) are judged on their target alone. A package-owned symlink must still
-#   resolve to a package file, with two exceptions: a `homelab-*` package's link (outside
+#   resolve to a package file, with three exceptions: a `homelab-*` package's link (outside
 #   PERSIST) at a tmpfs output its secrets manifest declares, pointing at that output in
-#   /run/homelab-secrets/, and a link into a system tree whose target is missing, such as the
-#   kernel headers' rust link to a package that is not installed, in a window its owner ran.
+#   /run/homelab-secrets/, a link into a system tree whose target is missing, such as the
+#   kernel headers' rust link to a package that is not installed, in a window its owner ran,
+#   and a link GENERATED_LINKS pairs with the file a maintainer script writes at its target.
 # - /etc: a package-owned path whose content differs from the package's copy, or that is gone.
 #   Ansible writes unpackaged /etc files on every merge, so those are logged, not paged. A
 #   conffile the host package's lines arm adds a block to is the package's copy while removing
@@ -69,7 +70,7 @@
 #   those upgrade several times a day. Its content is then judged as for any other change.
 # A symlink is explained when it resolves to a package-owned path (alternatives, systemd enable
 # links, /boot/vmlinuz), to a unit in ROLE_WRITTEN, or to /dev/null (a mask), or is one of the
-# two exceptions above. The rest of /usr/local is logged and never pages. AIDE_CONF scans no
+# three exceptions above. The rest of /usr/local is logged and never pages. AIDE_CONF scans no
 # other tree: homes, /var, /opt and /srv only for the PERSIST files they hold.
 set -uo pipefail
 
@@ -165,6 +166,9 @@ LOCAL_BIN='^/usr/local/bin/'
 # dpkg.log entries for the packages named beside it, not by dpkg having run at all.
 # The top-level usr-merge links are maintainer-script output; only their target is judged.
 USRMERGE='^/(bin|sbin|lib|lib32|lib64|libx32)$'
+# Package links, as " path>target " pairs, whose target a maintainer script writes, so no
+# package lists it. openssl's cert.pem points at the bundle update-ca-certificates writes.
+GENERATED_LINKS=' /usr/lib/ssl/cert.pem>/etc/ssl/certs/ca-certificates.crt '
 # The initrd, the kernel links and the module index: kernel, initramfs-tools or kmod runs.
 BOOT_LINKS='^/boot/(initrd\.img|vmlinuz)(\.old)?$'
 BOOT_LINK_TARGET='^/boot/(initrd\.img|vmlinuz)-[^/]+$'
@@ -528,7 +532,8 @@ unexplained_entries() {
     DERIVED_GRUB="$DERIVED_GRUB" DERIVED_EFI="$DERIVED_EFI" DERIVED_FIRMWARE="$DERIVED_FIRMWARE" \
     DERIVED_PYCACHE="$DERIVED_PYCACHE" PKGS_KERNEL="$PKGS_KERNEL" PKGS_GRUB="$PKGS_GRUB" \
     PKGS_EFI="$PKGS_EFI" PKGS_FIRMWARE="$PKGS_FIRMWARE" PKGS_PYTHON="$PKGS_PYTHON" \
-    SECRET_LINKS=" $(secret_links) " SYSTEM="$SYSTEM" ACCOUNT_FILES="$ACCOUNT_FILES" awk -F '\t' '
+    SECRET_LINKS=" $(secret_links) " GENERATED_LINKS="$GENERATED_LINKS" SYSTEM="$SYSTEM" \
+    ACCOUNT_FILES="$ACCOUNT_FILES" awk -F '\t' '
     # dpkg records merged-/usr paths under either name, so compare both without the /usr.
     function norm(p) { return p ~ /^\/usr\/(bin|sbin|lib|lib32|lib64|libx32)\// ? substr(p, 5) : p }
     function touched_any(re,    k) { for (k in touched) if (k ~ re) return 1; return 0 }
@@ -595,6 +600,7 @@ unexplained_entries() {
       # The host package links each output its secrets manifest declares into the tmpfs its
       # secrets unit fills, at the destination named in the row for that output.
       if (scope != "persist" && index(ENVIRON["SECRET_LINKS"], " " path ">" $7 " ") && owner_matches(p, "^homelab-")) link_ok = 1
+      if (index(ENVIRON["GENERATED_LINKS"], " " path ">" $7 " ")) link_ok = 1
       # A distro link into a package that is not installed. Only a system-tree target, because a
       # file created there later pages on its own as unowned.
       if ($8 == "dangling" && $7 ~ ENVIRON["SYSTEM"] && $7 !~ /^\/usr\/local(\/|$)/ && owner_ran(p, touched)) link_ok = 1

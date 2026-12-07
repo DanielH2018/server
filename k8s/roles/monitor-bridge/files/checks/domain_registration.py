@@ -7,7 +7,7 @@ certificates Traefik serves, not the registration behind them.
 The check reads the registry's RDAP record, which needs no credential, and takes the date of
 its `expiration` event. A success is cached for DOMAIN_REGISTRATION_PROBE_INTERVAL_S (a day),
 and a failure is never cached, the `checks/cloudflare_ips.py` idiom. The row is down only when
-the record cannot be read or carries no expiration. The 45- and 14-day thresholds are not here:
+the record cannot be read or carries no expiration. The 25- and 14-day thresholds are not here:
 `verdict_export.CheckExposition` serves the days left as a gauge, and two rules in
 observability's `bridge-exporter.yaml` compare it. `days_remaining` recomputes the days from
 the cached date at every call, so the gauge never lags the clock by the cache's day.

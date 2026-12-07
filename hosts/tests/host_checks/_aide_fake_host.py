@@ -17,10 +17,11 @@ PACKAGE = {
     "/usr/lib/python3/dist-packages/toolpkg/mod.py": ("x = 1\n", "md5sums"),
 }
 # The headers link points into a package that is not installed, as the kernel headers' rust link
-# does.
+# does. The cert.pem link points at a bundle a maintainer script writes, as openssl's does.
 PACKAGE_LINKS = {
     "/usr/bin/tool-link": "tool",
     "/usr/src/tool-headers/rust": "../tool-lib-rust/rust",
+    "/usr/lib/ssl/cert.pem": "/etc/ssl/certs/ca-certificates.crt",
 }
 SECRET_LINK = "/etc/svc/config.env"
 SECRET_TARGET = "/run/homelab-secrets/etc/svc/config.env"
