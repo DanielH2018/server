@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/backlog.py
-generated_at: 2026-12-06 18:17 UTC
-generated_sha: 6afa05a41
+generated_at: 2026-12-07 06:17 UTC
+generated_sha: 787356359
 ---
 
 !!! warning "Generated file — do not edit"
@@ -16,6 +16,8 @@ Findings Claude confirmed and did not fix in the session that found them, filed 
 
 | # | Severity | Kind | Domain | Finding | First seen | Re-observed | Claim | Verify-by |
 |---|---|---|---|---|---|---|---|---|
+| [#11534](https://github.com/DanielH2018/server/issues/11534) | high | gap | cicd | A reboot can corrupt source-controller's TUF cache and block every promotion | 2026-12-06 | 0 | - | ✓ |
+| [#11536](https://github.com/DanielH2018/server/issues/11536) | high | gap | container | After a reboot, daniel-box's kubelet counts ~9 phantom CPU cores and refuses every new pod | 2026-12-06 | 0 | - | ✓ |
 | [#9667](https://github.com/DanielH2018/server/issues/9667) | medium | improvement | cicd | The landing turn takes 80% of a landing's time from arm to merge under load | 2026-11-20 | 1 | - | ✓ |
 | [#10119](https://github.com/DanielH2018/server/issues/10119) | medium | gap | - | k3s on daniel-box exited three times under session load on 2026-11-25, after #9060's fix — *no vetted remediation* | 2026-11-25 | 1 | - | ✓ |
 | [#10140](https://github.com/DanielH2018/server/issues/10140) | medium | gap | container | daniel-pi's pacct no longer rotates since Ubuntu 26.04, and /var/log is 82% full — *no vetted remediation* | 2026-11-25 | 0 | - | ✓ |
@@ -34,6 +36,7 @@ Findings Claude confirmed and did not fix in the session that found them, filed 
 | [#11432](https://github.com/DanielH2018/server/issues/11432) | medium | gap | - | Verify-by is unmet for the canonical case: a wrong-typed comparison on an `object` field still passes | 2026-12-04 | 0 | - | - |
 | [#11461](https://github.com/DanielH2018/server/issues/11461) | medium | gap | security | Token-code census checks only TOKEN_JOBS: promote write jobs act on unlisted code's output | 2026-12-04 | 0 | - | ✓ |
 | [#11462](https://github.com/DanielH2018/server/issues/11462) | medium | gap | security | Token-code census ignores if: reads that decide a constant-payload tested-tree post | 2026-12-04 | 0 | - | ✓ |
+| [#11533](https://github.com/DanielH2018/server/issues/11533) | medium | gap | container | Lidarr's Spotify import list syncs time out | 2026-12-06 | 0 | - | - |
 | [#7220](https://github.com/DanielH2018/server/issues/7220) | low | improvement | docs | Delete the lock-retired lint rule once no branch predates the G2 flip | 2026-11-05 | 0 | - | ✓ |
 | [#8901](https://github.com/DanielH2018/server/issues/8901) | low | improvement | cicd | Read the pytest-leg setup median and the per-worker rewrite count on master after the apt-tools cache lands | 2026-11-15 | 0 | - | ✓ |
 | [#8924](https://github.com/DanielH2018/server/issues/8924) | low | gap | docs | Grade the root CLAUDE.md pilot's notice rows from the 30 days after #8707 against G9's baseline | 2026-11-15 | 0 | - | ✓ |
@@ -78,6 +81,9 @@ Findings Claude confirmed and did not fix in the session that found them, filed 
 | [#11496](https://github.com/DanielH2018/server/issues/11496) | low | improvement | backup-observability | zot's tagger pages ZotTaggerFailed when a boot-time run starts before zot is Ready | 2026-12-05 | 0 | - | ✓ |
 | [#11508](https://github.com/DanielH2018/server/issues/11508) | low | gap | container | Prove a new zot pin survives until the tagger's next run tags it | 2026-12-05 | 0 | - | ✓ |
 | [#11514](https://github.com/DanielH2018/server/issues/11514) | low | gap | container | Tokyo Toshokan answers Lidarr's searches with 429 a few times a day | 2026-12-05 | 0 | - | ✓ |
+| [#11530](https://github.com/DanielH2018/server/issues/11530) | low | improvement | backup-observability | Scrape qui's Prometheus metrics, the cluster's only source of qBittorrent metrics | 2026-12-06 | 0 | - | ✓ |
+| [#11532](https://github.com/DanielH2018/server/issues/11532) | low | gap | container | Lidarr re-grabs a blocklisted torrent because 3.1.6 compares info hashes case-sensitively | 2026-12-06 | 0 | - | - |
+| [#11535](https://github.com/DanielH2018/server/issues/11535) | low | gap | - | homelab-renovate-agent-setup fails at boot before DNS resolves and never retries | 2026-12-06 | 0 | - | ✓ |
 
 ## Deferred, by date
 
