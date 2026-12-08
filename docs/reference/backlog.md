@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/backlog.py
-generated_at: 2026-12-07 18:17 UTC
-generated_sha: 92c70c1e2
+generated_at: 2026-12-08 06:17 UTC
+generated_sha: db23b0857
 ---
 
 !!! warning "Generated file — do not edit"
@@ -25,6 +25,7 @@ Findings Claude confirmed and did not fix in the session that found them, filed 
 | [#10157](https://github.com/DanielH2018/server/issues/10157) | medium | improvement | security | AIDE and rkhunter took 13 repairs in a month and still alert on benign changes — *no vetted remediation* | 2026-11-25 | 1 | - | ✓ |
 | [#10338](https://github.com/DanielH2018/server/issues/10338) | medium | gap | - | daniel-pi still resets near 06:00 after the watchdog load limits rose to 24 | 2026-11-26 | 0 | - | ✓ |
 | [#10844](https://github.com/DanielH2018/server/issues/10844) | medium | gap | cicd | Slice 7 still leaves a stacked run on a red batch, and the replay overstates pipelining's gain | 2026-12-02 | 0 | - | ✓ |
+| [#10924](https://github.com/DanielH2018/server/issues/10924) | medium | gap | cicd | landing-deploy-failed (land.sh) ends landings across PRs past its weekly budget | 2026-12-03 | 1 | - | ✓ |
 | [#10926](https://github.com/DanielH2018/server/issues/10926) | medium | gap | cicd | scripts/renderer/tests/_render_audit.py (pytest-sweep) fails the nightly sweep past its weekly budget | 2026-12-03 | 0 | - | ✓ |
 | [#11179](https://github.com/DanielH2018/server/issues/11179) | medium | improvement | cicd | Render karma through a Python builder, and add the builder path to render_tag | 2026-12-03 | 0 | - | ✓ |
 | [#11180](https://github.com/DanielH2018/server/issues/11180) | medium | improvement | cicd | Render sonarr and its verify Jobs through a Python builder | 2026-12-03 | 0 | - | ✓ |
@@ -37,6 +38,7 @@ Findings Claude confirmed and did not fix in the session that found them, filed 
 | [#11461](https://github.com/DanielH2018/server/issues/11461) | medium | gap | security | Token-code census checks only TOKEN_JOBS: promote write jobs act on unlisted code's output | 2026-12-04 | 0 | - | ✓ |
 | [#11462](https://github.com/DanielH2018/server/issues/11462) | medium | gap | security | Token-code census ignores if: reads that decide a constant-payload tested-tree post | 2026-12-04 | 0 | - | ✓ |
 | [#11533](https://github.com/DanielH2018/server/issues/11533) | medium | gap | container | Lidarr's Spotify import list syncs time out | 2026-12-06 | 0 | - | - |
+| [#11545](https://github.com/DanielH2018/server/issues/11545) | medium | gap | backup-observability | PVCFull (longhorn) fires and clears past its weekly episode budget | 2026-12-07 | 0 | - | ✓ |
 | [#7220](https://github.com/DanielH2018/server/issues/7220) | low | improvement | docs | Delete the lock-retired lint rule once no branch predates the G2 flip | 2026-11-05 | 0 | - | ✓ |
 | [#8901](https://github.com/DanielH2018/server/issues/8901) | low | improvement | cicd | Read the pytest-leg setup median and the per-worker rewrite count on master after the apt-tools cache lands | 2026-11-15 | 0 | - | ✓ |
 | [#8924](https://github.com/DanielH2018/server/issues/8924) | low | gap | docs | Grade the root CLAUDE.md pilot's notice rows from the 30 days after #8707 against G9's baseline | 2026-11-15 | 0 | - | ✓ |
@@ -83,6 +85,10 @@ Findings Claude confirmed and did not fix in the session that found them, filed 
 | [#11530](https://github.com/DanielH2018/server/issues/11530) | low | improvement | backup-observability | Scrape qui's Prometheus metrics, the cluster's only source of qBittorrent metrics | 2026-12-06 | 0 | - | ✓ |
 | [#11532](https://github.com/DanielH2018/server/issues/11532) | low | gap | container | Lidarr re-grabs a blocklisted torrent because 3.1.6 compares info hashes case-sensitively | 2026-12-06 | 0 | - | - |
 | [#11535](https://github.com/DanielH2018/server/issues/11535) | low | gap | - | homelab-renovate-agent-setup fails at boot before DNS resolves and never retries | 2026-12-06 | 0 | - | ✓ |
+| [#11546](https://github.com/DanielH2018/server/issues/11546) | low | gap | cicd | k8s/roles/vault-mcp/tests/test_vault_notes.py (pytest-sweep) fails the nightly sweep past its weekly budget | 2026-12-07 | 0 | - | ✓ |
+| [#11547](https://github.com/DanielH2018/server/issues/11547) | low | gap | cicd | scripts/deploy_tools/tests/land/test_land_outcome_properties.py (pytest-sweep) fails the nightly sweep past its weekly budget | 2026-12-07 | 0 | - | ✓ |
+| [#11548](https://github.com/DanielH2018/server/issues/11548) | low | gap | cicd | tests/k8s/flux/test_failed_pods_outside_homelab_have_a_cleanup.py (pytest-sweep) fails the nightly sweep past its weekly budget | 2026-12-07 | 0 | - | ✓ |
+| [#11549](https://github.com/DanielH2018/server/issues/11549) | low | gap | backup-observability | SystemdUnitsFailed (daniel-box) keeps falling with no triage route | 2026-12-07 | 0 | - | ✓ |
 
 ## Deferred, by date
 
