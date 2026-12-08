@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/freshness.py
-generated_at: 2026-12-07 18:17 UTC
-generated_sha: 92c70c1e2
+generated_at: 2026-12-08 06:17 UTC
+generated_sha: db23b0857
 ---
 
 !!! warning "Generated file — do not edit"
@@ -26,7 +26,7 @@ generated_sha: 92c70c1e2
 | [services/renovate/renovate-agent-bounds-and-digest.md](../services/renovate/renovate-agent-bounds-and-digest.md) | 2026-12-02 | 37 | 17 | `hosts/tests/repo_crons/test_renovate_agent_modules_are_shipped.py` (2026-12-05) |
 | [target-architecture/docs-guard/g3-freshness-reviewer.md](../target-architecture/docs-guard/g3-freshness-reviewer.md) | 2026-12-02 | 24 | 16 | `scripts/dev/fanout_lib/brief.py` (2026-12-05) |
 | [hosts/host-baseline-record.md](../hosts/host-baseline-record.md) | 2026-12-03 | 32 | 16 | `scripts/dev/affected_tests.json` (2026-12-07) |
-| [target-architecture/docs-guard/g1-diff-notice.md](../target-architecture/docs-guard/g1-diff-notice.md) | 2026-12-02 | 27 | 15 | `scripts/lib/yaml_fast.py` (2026-12-05) |
+| [target-architecture/docs-guard/g1-diff-notice.md](../target-architecture/docs-guard/g1-diff-notice.md) | 2026-12-02 | 27 | 15 | `docs/reference/scripts.md` (2026-12-07) |
 | [adr/0030-the-ansible-tree-is-renamed-for-what-it-holds.md](../adr/0030-the-ansible-tree-is-renamed-for-what-it-holds.md) | 2026-11-26 | 20 | 14 | `secrets/secret_rotation.yml` (2026-12-06) |
 | [hosts/k3s-node-plane-crons-and-incidents.md](../hosts/k3s-node-plane-crons-and-incidents.md) | 2026-12-02 | 20 | 14 | `secrets/secrets.yml` (2026-12-06) |
 | [deploy/host-packages.md](../deploy/host-packages.md) | 2026-12-03 | 63 | 14 | `scripts/renderer/tests/host/test_renderer_host_update_limits.py` (2026-12-05) |
@@ -96,6 +96,7 @@ generated_sha: 92c70c1e2
 | [claude/review/failure-classes.md](../claude/review/failure-classes.md) | 2026-12-04 | 26 | 3 | `docs/reference/backlog.md` (2026-12-07) |
 | [services/media/jellyfin-plugins.md](../services/media/jellyfin-plugins.md) | 2026-12-04 | 8 | 3 | `k8s/roles/jellyfin/CLAUDE.md` (2026-12-05) |
 | [services/media/prowlarr-deploy-and-sizing.md](../services/media/prowlarr-deploy-and-sizing.md) | 2026-12-04 | 12 | 3 | `k8s/services.yml` (2026-12-06) |
+| [claude/sessions/issue-claiming-and-fanout.md](../claude/sessions/issue-claiming-and-fanout.md) | 2026-12-05 | 46 | 3 | `docs/reference/scripts.md` (2026-12-07) |
 | [adr/0015-d2-for-hand-authored-diagrams.md](../adr/0015-d2-for-hand-authored-diagrams.md) | 2026-09-01 | 2 | 2 | `scripts/docs/build_docs.py` (2026-12-05) |
 | [adr/0019-fact-support-stops-at-the-repo-store.md](../adr/0019-fact-support-stops-at-the-repo-store.md) | 2026-11-13 | 2 | 2 | `CLAUDE.md` (2026-12-04) |
 | [adr/0035-skeptic-and-implementer-carry-no-maxturns.md](../adr/0035-skeptic-and-implementer-carry-no-maxturns.md) | 2026-11-14 | 2 | 2 | `.claude/skills/homelab-review/SKILL.md` (2026-12-04) |
@@ -116,7 +117,6 @@ generated_sha: 92c70c1e2
 | [services/airflow-warehouse.md](../services/airflow-warehouse.md) | 2026-12-04 | 7 | 2 | `k8s/services.yml` (2026-12-06) |
 | [services/karakeep-image-and-prepull-record.md](../services/karakeep-image-and-prepull-record.md) | 2026-12-04 | 11 | 2 | `tests/k8s/rendered_properties/_image_property_rows.py` (2026-12-05) |
 | [claude/claude-tooling.md](../claude/claude-tooling.md) | 2026-12-05 | 91 | 2 | `docs/deploy/flux-deploy-plane.md` (2026-12-06) |
-| [claude/sessions/issue-claiming-and-fanout.md](../claude/sessions/issue-claiming-and-fanout.md) | 2026-12-05 | 46 | 2 | `secrets/secrets.yml` (2026-12-06) |
 | [adr/0002-k3s-over-docker-compose-for-the-cluster-nodes.md](../adr/0002-k3s-over-docker-compose-for-the-cluster-nodes.md) | 2026-11-13 | 1 | 1 | `scripts/diagnostics/probe.py` (2026-12-04) |
 | [adr/0005-traefik-is-the-edge-with-ingressroute-crds.md](../adr/0005-traefik-is-the-edge-with-ingressroute-crds.md) | 2026-11-13 | 1 | 1 | `k8s/templates/ingressroute.yml.j2` (2026-12-04) |
 | [adr/0006-longhorn-for-cluster-storage.md](../adr/0006-longhorn-for-cluster-storage.md) | 2026-11-13 | 1 | 1 | `tests/longhorn/test_pvc_sizes_match_block_size.py` (2026-12-05) |
