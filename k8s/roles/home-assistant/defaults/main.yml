@@ -1,5 +1,5 @@
 ---
-home_assistant_k8s_image: lscr.io/linuxserver/homeassistant:2026.12.0-ls270@sha256:5df7583f10ff4ca2949a5dc8f8fd24c0b9c10337e5c753fcd352e6fe2fc7fc0d
+home_assistant_k8s_image: lscr.io/linuxserver/homeassistant:2026.12.1-ls271@sha256:f73c7e816729754de7af3c3305f1222c6529499c424737e3d4c9c5e309f8ad6c
 
 # The budget of the home-assistant-prepull Kustomization, whose Job pulls this role's images onto
 # its node before the home-assistant Kustomization applies
