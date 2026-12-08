@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/freshness.py
-generated_at: 2026-12-08 06:17 UTC
-generated_sha: db23b0857
+generated_at: 2026-12-08 18:17 UTC
+generated_sha: 4079ac534
 ---
 
 !!! warning "Generated file — do not edit"
@@ -18,14 +18,14 @@ generated_sha: db23b0857
 |---|---|---|---|---|
 | [target-architecture/docs-guard/g5-shrink-root-claude-md.md](../target-architecture/docs-guard/g5-shrink-root-claude-md.md) | 2026-12-02 | 53 | 40 | `docs/adr/index.md` (2026-12-07) |
 | [deploy/ci/python-code-organization.md](../deploy/ci/python-code-organization.md) | 2026-12-02 | 45 | 29 | `pyproject.toml` (2026-12-05) |
-| [target-architecture/docs-guard/g2-retire-lock.md](../target-architecture/docs-guard/g2-retire-lock.md) | 2026-12-02 | 38 | 24 | `mkdocs.yml` (2026-12-07) |
-| [adr/background/variable-layout-migration.md](../adr/background/variable-layout-migration.md) | 2026-12-02 | 35 | 22 | `scripts/dev/affected_tests.json` (2026-12-07) |
-| [target-architecture/docs-guard/g4-drop-size-test.md](../target-architecture/docs-guard/g4-drop-size-test.md) | 2026-12-02 | 29 | 18 | `docs/reference/backlog.md` (2026-12-07) |
+| [target-architecture/docs-guard/g2-retire-lock.md](../target-architecture/docs-guard/g2-retire-lock.md) | 2026-12-02 | 38 | 24 | `scripts/dev/pytest_shard_runner_weights.json` (2026-12-08) |
+| [adr/background/variable-layout-migration.md](../adr/background/variable-layout-migration.md) | 2026-12-02 | 35 | 22 | `scripts/dev/affected_tests.json` (2026-12-08) |
+| [target-architecture/docs-guard/g4-drop-size-test.md](../target-architecture/docs-guard/g4-drop-size-test.md) | 2026-12-02 | 29 | 18 | `docs/reference/backlog.md` (2026-12-08) |
 | [deploy/secret-rotation.md](../deploy/secret-rotation.md) | 2026-12-03 | 36 | 18 | `secrets/secrets.yml` (2026-12-06) |
 | [deploy/homelab-render.md](../deploy/homelab-render.md) | 2026-12-04 | 67 | 18 | `k8s/services.yml` (2026-12-06) |
 | [services/renovate/renovate-agent-bounds-and-digest.md](../services/renovate/renovate-agent-bounds-and-digest.md) | 2026-12-02 | 37 | 17 | `hosts/tests/repo_crons/test_renovate_agent_modules_are_shipped.py` (2026-12-05) |
 | [target-architecture/docs-guard/g3-freshness-reviewer.md](../target-architecture/docs-guard/g3-freshness-reviewer.md) | 2026-12-02 | 24 | 16 | `scripts/dev/fanout_lib/brief.py` (2026-12-05) |
-| [hosts/host-baseline-record.md](../hosts/host-baseline-record.md) | 2026-12-03 | 32 | 16 | `scripts/dev/affected_tests.json` (2026-12-07) |
+| [hosts/host-baseline-record.md](../hosts/host-baseline-record.md) | 2026-12-03 | 32 | 16 | `scripts/dev/affected_tests.json` (2026-12-08) |
 | [target-architecture/docs-guard/g1-diff-notice.md](../target-architecture/docs-guard/g1-diff-notice.md) | 2026-12-02 | 27 | 15 | `docs/reference/scripts.md` (2026-12-07) |
 | [adr/0030-the-ansible-tree-is-renamed-for-what-it-holds.md](../adr/0030-the-ansible-tree-is-renamed-for-what-it-holds.md) | 2026-11-26 | 20 | 14 | `secrets/secret_rotation.yml` (2026-12-06) |
 | [hosts/k3s-node-plane-crons-and-incidents.md](../hosts/k3s-node-plane-crons-and-incidents.md) | 2026-12-02 | 20 | 14 | `secrets/secrets.yml` (2026-12-06) |
@@ -36,18 +36,18 @@ generated_sha: db23b0857
 | [target-architecture/docs-guard/handoff.md](../target-architecture/docs-guard/handoff.md) | 2026-11-25 | 14 | 12 | `k8s/services.yml` (2026-12-06) |
 | [claude/review/github-label-audit.md](../claude/review/github-label-audit.md) | 2026-12-03 | 23 | 12 | `renovate.json` (2026-12-05) |
 | [adr/0020-flux-applies-the-cluster-from-a-promoted-artifact.md](../adr/0020-flux-applies-the-cluster-from-a-promoted-artifact.md) | 2026-12-02 | 13 | 11 | `k8s/services.yml` (2026-12-06) |
-| [recovery/longhorn-disaster-recovery.md](../recovery/longhorn-disaster-recovery.md) | 2026-12-02 | 21 | 11 | `docs/adr/background/longhorn-backup-tiering.md` (2026-12-07) |
+| [recovery/longhorn-disaster-recovery.md](../recovery/longhorn-disaster-recovery.md) | 2026-12-02 | 21 | 11 | `docs/reference/state.md` (2026-12-08) |
 | [recovery/upgrades/k3s-upgrade.md](../recovery/upgrades/k3s-upgrade.md) | 2026-12-02 | 22 | 11 | `renovate.json` (2026-12-05) |
-| [deploy/ci/ci-throughput.md](../deploy/ci/ci-throughput.md) | 2026-12-04 | 39 | 11 | `scripts/dev/affected_tests.json` (2026-12-07) |
+| [deploy/ci/ci-throughput.md](../deploy/ci/ci-throughput.md) | 2026-12-04 | 39 | 11 | `scripts/dev/affected_tests.json` (2026-12-08) |
 | [recovery/drills/longhorn-restore-drill-record.md](../recovery/drills/longhorn-restore-drill-record.md) | 2026-12-04 | 23 | 11 | `k8s/services.yml` (2026-12-06) |
 | [target-architecture/docs-guard/g11-binding-sweep.md](../target-architecture/docs-guard/g11-binding-sweep.md) | 2026-11-26 | 12 | 9 | `.claude/rules/facts.md` (2026-12-05) |
 | [deploy/ci/github-quota.md](../deploy/ci/github-quota.md) | 2026-12-03 | 25 | 9 | `hosts/daniel-box/package.yml` (2026-12-06) |
 | [deploy/landing/landing-architecture.md](../deploy/landing/landing-architecture.md) | 2026-12-04 | 36 | 9 | `k8s/services.yml` (2026-12-06) |
 | [adr/0029-each-host-is-configured-by-its-own-package-not-ansible.md](../adr/0029-each-host-is-configured-by-its-own-package-not-ansible.md) | 2026-12-02 | 16 | 8 | `secrets/secret_rotation.yml` (2026-12-06) |
 | [monitoring/observability/monitor-bridge-internals.md](../monitoring/observability/monitor-bridge-internals.md) | 2026-12-04 | 48 | 8 | `docs/monitoring/observability/monitor-bridge-checks.md` (2026-12-07) |
-| [recovery/break-glass.md](../recovery/break-glass.md) | 2026-12-04 | 54 | 8 | `docs/reference/secrets.md` (2026-12-07) |
+| [recovery/break-glass.md](../recovery/break-glass.md) | 2026-12-04 | 54 | 8 | `docs/reference/secrets.md` (2026-12-08) |
 | [adr/0016-code-scanning-stays-on-default-setup.md](../adr/0016-code-scanning-stays-on-default-setup.md) | 2026-11-26 | 8 | 7 | `tests/k8s/rbac/test_k8s_manifests_rbac.py` (2026-12-05) |
-| [adr/0036-a-selected-run-proves-its-tree-and-a-nightly-sweep-is-the-net.md](../adr/0036-a-selected-run-proves-its-tree-and-a-nightly-sweep-is-the-net.md) | 2026-12-02 | 8 | 7 | `scripts/dev/affected_tests.json` (2026-12-07) |
+| [adr/0036-a-selected-run-proves-its-tree-and-a-nightly-sweep-is-the-net.md](../adr/0036-a-selected-run-proves-its-tree-and-a-nightly-sweep-is-the-net.md) | 2026-12-02 | 8 | 7 | `scripts/dev/affected_tests.json` (2026-12-08) |
 | [recovery/upgrades/longhorn-upgrade.md](../recovery/upgrades/longhorn-upgrade.md) | 2026-12-02 | 18 | 7 | `tests/longhorn/test_longhorn_storageclass.py` (2026-12-05) |
 | [services/renovate/renovate-notify-internals.md](../services/renovate/renovate-notify-internals.md) | 2026-12-02 | 11 | 7 | `renovate.json` (2026-12-05) |
 | [target-architecture/docs-guard/g9-blocking-gate.md](../target-architecture/docs-guard/g9-blocking-gate.md) | 2026-11-19 | 8 | 6 | `CLAUDE.md` (2026-12-04) |
@@ -93,7 +93,7 @@ generated_sha: db23b0857
 | [adr/background/networkpolicy-default-deny.md](../adr/background/networkpolicy-default-deny.md) | 2026-12-03 | 9 | 3 | `k8s/roles/netpol-baseline/defaults/main.yml` (2026-12-05) |
 | [edge/wireguard-private-homelab-access.md](../edge/wireguard-private-homelab-access.md) | 2026-12-03 | 9 | 3 | `k8s/services.yml` (2026-12-06) |
 | [adr/0043-the-vault-is-exposed-through-an-oauth-remote-mcp-server.md](../adr/0043-the-vault-is-exposed-through-an-oauth-remote-mcp-server.md) | 2026-12-04 | 3 | 3 | `k8s/roles/vault-mcp/CLAUDE.md` (2026-12-07) |
-| [claude/review/failure-classes.md](../claude/review/failure-classes.md) | 2026-12-04 | 26 | 3 | `docs/reference/backlog.md` (2026-12-07) |
+| [claude/review/failure-classes.md](../claude/review/failure-classes.md) | 2026-12-04 | 26 | 3 | `docs/reference/backlog.md` (2026-12-08) |
 | [services/media/jellyfin-plugins.md](../services/media/jellyfin-plugins.md) | 2026-12-04 | 8 | 3 | `k8s/roles/jellyfin/CLAUDE.md` (2026-12-05) |
 | [services/media/prowlarr-deploy-and-sizing.md](../services/media/prowlarr-deploy-and-sizing.md) | 2026-12-04 | 12 | 3 | `k8s/services.yml` (2026-12-06) |
 | [claude/sessions/issue-claiming-and-fanout.md](../claude/sessions/issue-claiming-and-fanout.md) | 2026-12-05 | 46 | 3 | `docs/reference/scripts.md` (2026-12-07) |
