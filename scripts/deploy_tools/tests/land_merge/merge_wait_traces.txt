@@ -897,7 +897,7 @@ logger "event=land_transition pr=999 from=queued to=holding at=1764000091.000 ve
 line "leave" "999"
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
 gh:state,mergeable,headRefOid
-logger "event=land_transition pr=999 from=holding to=testing at=1764000091.000 verdict="
+logger "event=land_transition pr=999 from=holding to=testing at=1764000091.000 verdict= tip=false"
 sleep 10
 gh:state,mergeable,headRefOid
 sleep 10
@@ -1430,7 +1430,7 @@ line "leave" "999"
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
 gh:behind "api" "repos/{owner}/{repo}/compare/master...aaaaaaaaaa" "--jq" ".behind_by"
 gh:state,mergeable,headRefOid
-logger "event=land_transition pr=999 from=holding to=testing at=1764000001.000 verdict="
+logger "event=land_transition pr=999 from=holding to=testing at=1764000001.000 verdict= tip=false"
 say "  aaaaaaaa: pending: every CI run on it finished with no verdict, and none is running; waiting up to 180s for a run to start before re-running its cancelled one"
 sleep 10
 gh:state,mergeable,headRefOid
@@ -1495,7 +1495,7 @@ gh:behind "api" "repos/{owner}/{repo}/compare/master...0000000000000000000000000
 gh_write "pr" "ready" "999"
 say "  PR #999 was a draft; marked it ready"
 gh_json "api" "repos/{owner}/{repo}/pulls/999" "--jq" "{state: (if .merged then \"MERGED\" elif .state == \"closed\" then \"CLOSED\" else \"OPEN\" end), mergeable: (if .mergeable == null then \"UNKNOWN\" elif .mergeable then \"MERGEABLE\" else \"CONFLICTING\" end), headRefOid: (.head.sha)}"
-logger "event=land_transition pr=999 from=holding to=testing at=1764000003.000 verdict="
+logger "event=land_transition pr=999 from=holding to=testing at=1764000003.000 verdict= tip=false"
 sleep 10
 gh_json "api" "repos/{owner}/{repo}/pulls/999" "--jq" "{state: (if .merged then \"MERGED\" elif .state == \"closed\" then \"CLOSED\" else \"OPEN\" end), mergeable: (if .mergeable == null then \"UNKNOWN\" elif .mergeable then \"MERGEABLE\" else \"CONFLICTING\" end), headRefOid: (.head.sha)}"
 logger "event=land_transition pr=999 from=testing to=merging at=1764000013.000 verdict="
@@ -5018,7 +5018,7 @@ gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.fi
 gh "api" "-X" "PUT" "repos/{owner}/{repo}/pulls/999/merge" "-f" "merge_method=squash" "-f" "sha=aaaaaaaaaa" "-f" "commit_title=Land it"
 say "  merged directly at the checked head: Land it"
 gh:state,mergeable,headRefOid
-logger "event=land_transition pr=999 from=merging to=testing at=1764000001.000 verdict="
+logger "event=land_transition pr=999 from=merging to=testing at=1764000001.000 verdict= tip=false"
 sleep 10
 gh:state,mergeable,headRefOid
 sleep 10
@@ -5238,7 +5238,7 @@ gh:behind "api" "repos/{owner}/{repo}/compare/master...bbbbbbbbbb" "--jq" ".behi
 gh "pr" "ready" "999"
 say "  PR #999 was a draft; marked it ready"
 gh:state,mergeable,headRefOid
-logger "event=land_transition pr=999 from=holding to=testing at=1764000001.000 verdict="
+logger "event=land_transition pr=999 from=holding to=testing at=1764000001.000 verdict= tip=false"
 sleep 10
 gh:state,mergeable,headRefOid
 sleep 10
@@ -5395,7 +5395,7 @@ gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.fi
 gh "api" "-X" "PUT" "repos/{owner}/{repo}/pulls/999/merge" "-f" "merge_method=squash" "-f" "sha=aaaaaaaaaa" "-f" "commit_title=Land it"
 sleep 10
 gh:state,mergeable,headRefOid
-logger "event=land_transition pr=999 from=merging to=testing at=1764000021.000 verdict="
+logger "event=land_transition pr=999 from=merging to=testing at=1764000021.000 verdict= tip=false"
 sleep 10
 gh:state,mergeable,headRefOid
 sleep 10
@@ -6516,7 +6516,7 @@ gh_json "api" "-X" "POST" "repos/{owner}/{repo}/merges" "-f" "base=queue/999" "-
 gh_json "api" "-X" "POST" "repos/{owner}/{repo}/merges" "-f" "base=queue/999" "-f" "head=00000000000000000000000000000000000003ea" "-f" "commit_message=PR 1002" "--jq" "{sha}"
 gh_json "api" "-X" "POST" "repos/{owner}/{repo}/pulls" "-f" "title=Landing batch: #999 #1002" "-f" "head=queue/999" "-f" "base=master" "-f" "body=The landing of #999 tests these pull requests in one CI run, stacked in this order. Each one is then squash-merged by itself, once that landing holds the landing turn, and this pull request is closed unmerged.\n\nMembers: #999 #1002\n" "--jq" "{number}"
 say "  2025-11-24T16:00:02Z testing #999 #1002 in one run, stacked on 00000000 as queue/999"
-logger "event=land_transition pr=999 from=holding to=testing at=1764000002.000 verdict="
+logger "event=land_transition pr=999 from=holding to=testing at=1764000002.000 verdict= tip=true"
 say "  2025-11-24T16:00:02Z the batch is not green: its run is red (CI RED); PR #999's own run says whether the red PR is its own or one of the others"
 logger "event=land_transition pr=999 from=testing to=split at=1764000002.000 verdict="
 gh_json "api" "-X" "DELETE" "repos/{owner}/{repo}/git/refs/heads/queue/999"
@@ -6527,7 +6527,7 @@ gh:behind "api" "repos/{owner}/{repo}/compare/master...0000000000000000000000000
 gh_write "pr" "ready" "999"
 say "  PR #999 was a draft; marked it ready"
 gh_json "api" "repos/{owner}/{repo}/pulls/999" "--jq" "{state: (if .merged then \"MERGED\" elif .state == \"closed\" then \"CLOSED\" else \"OPEN\" end), mergeable: (if .mergeable == null then \"UNKNOWN\" elif .mergeable then \"MERGEABLE\" else \"CONFLICTING\" end), headRefOid: (.head.sha)}"
-logger "event=land_transition pr=999 from=split to=testing at=1764000002.000 verdict="
+logger "event=land_transition pr=999 from=split to=testing at=1764000002.000 verdict= tip=false"
 sleep 10
 gh_json "api" "repos/{owner}/{repo}/pulls/999" "--jq" "{state: (if .merged then \"MERGED\" elif .state == \"closed\" then \"CLOSED\" else \"OPEN\" end), mergeable: (if .mergeable == null then \"UNKNOWN\" elif .mergeable then \"MERGEABLE\" else \"CONFLICTING\" end), headRefOid: (.head.sha)}"
 sleep 10
@@ -6941,7 +6941,7 @@ gh_json "api" "-X" "POST" "repos/{owner}/{repo}/merges" "-f" "base=queue/999" "-
 gh_json "api" "-X" "POST" "repos/{owner}/{repo}/merges" "-f" "base=queue/999" "-f" "head=00000000000000000000000000000000000003eb" "-f" "commit_message=PR 1003" "--jq" "{sha}"
 gh_json "api" "-X" "POST" "repos/{owner}/{repo}/pulls" "-f" "title=Landing batch: #999 #1003" "-f" "head=queue/999" "-f" "base=master" "-f" "body=The landing of #999 tests these pull requests in one CI run, stacked in this order. Each one is then squash-merged by itself, once that landing holds the landing turn, and this pull request is closed unmerged.\n\nMembers: #999 #1003\n" "--jq" "{number}"
 say "  2025-11-24T16:00:02Z testing #999 #1003 in one run, stacked on 00000000 as queue/999"
-logger "event=land_transition pr=999 from=holding to=testing at=1764000002.000 verdict="
+logger "event=land_transition pr=999 from=holding to=testing at=1764000002.000 verdict= tip=true"
 gh_json "api" "-X" "POST" "repos/{owner}/{repo}/issues/999/labels" "-f" "labels[]=landing-batch"
 say "  2025-11-24T16:00:02Z the batch is green after 0s; merging #999 #1003 in that order"
 gh_json "api" "-X" "DELETE" "repos/{owner}/{repo}/git/refs/heads/queue/999"
@@ -7052,7 +7052,7 @@ line "leave" "999"
 gh:compare "api" "repos/{owner}/{repo}/compare/aaaaaaaaaa...master" "--jq" "[.files[]? | .filename, (.previous_filename // empty)]"
 gh:behind "api" "repos/{owner}/{repo}/compare/master...aaaaaaaaaa" "--jq" ".behind_by"
 gh:state,mergeable,headRefOid
-logger "event=land_transition pr=999 from=holding to=testing at=1764000001.000 verdict="
+logger "event=land_transition pr=999 from=holding to=testing at=1764000001.000 verdict= tip=false"
 sleep 10
 gh:state,mergeable,headRefOid
 sleep 10
@@ -7335,7 +7335,7 @@ gh:behind "api" "repos/{owner}/{repo}/compare/master...0000000000000000000000000
 gh_write "pr" "ready" "999"
 say "  PR #999 was a draft; marked it ready"
 gh_json "api" "repos/{owner}/{repo}/pulls/999" "--jq" "{state: (if .merged then \"MERGED\" elif .state == \"closed\" then \"CLOSED\" else \"OPEN\" end), mergeable: (if .mergeable == null then \"UNKNOWN\" elif .mergeable then \"MERGEABLE\" else \"CONFLICTING\" end), headRefOid: (.head.sha)}"
-logger "event=land_transition pr=999 from=holding to=testing at=1764000003.000 verdict="
+logger "event=land_transition pr=999 from=holding to=testing at=1764000003.000 verdict= tip=false"
 sleep 10
 gh_json "api" "repos/{owner}/{repo}/pulls/999" "--jq" "{state: (if .merged then \"MERGED\" elif .state == \"closed\" then \"CLOSED\" else \"OPEN\" end), mergeable: (if .mergeable == null then \"UNKNOWN\" elif .mergeable then \"MERGEABLE\" else \"CONFLICTING\" end), headRefOid: (.head.sha)}"
 sleep 10
@@ -7504,7 +7504,7 @@ gh_json "api" "-X" "POST" "repos/{owner}/{repo}/merges" "-f" "base=queue/999" "-
 gh_json "api" "-X" "POST" "repos/{owner}/{repo}/merges" "-f" "base=queue/999" "-f" "head=00000000000000000000000000000000000003ea" "-f" "commit_message=PR 1002" "--jq" "{sha}"
 gh_json "api" "-X" "POST" "repos/{owner}/{repo}/pulls" "-f" "title=Landing batch: #999 #1002" "-f" "head=queue/999" "-f" "base=master" "-f" "body=The landing of #999 tests these pull requests in one CI run, stacked in this order. Each one is then squash-merged by itself, once that landing holds the landing turn, and this pull request is closed unmerged.\n\nMembers: #999 #1002\n" "--jq" "{number}"
 say "  2025-11-24T16:00:02Z testing #999 #1002 in one run, stacked on 00000000 as queue/999"
-logger "event=land_transition pr=999 from=holding to=testing at=1764000002.000 verdict="
+logger "event=land_transition pr=999 from=holding to=testing at=1764000002.000 verdict= tip=true"
 gh_json "api" "-X" "POST" "repos/{owner}/{repo}/issues/999/labels" "-f" "labels[]=landing-batch"
 say "  2025-11-24T16:00:02Z the batch is green after 0s; merging #999 #1002 in that order"
 gh_json "api" "-X" "DELETE" "repos/{owner}/{repo}/git/refs/heads/queue/999"
@@ -8669,7 +8669,7 @@ gh:headRefOid,headRefName,baseRefName,isCrossRepository
 gh:headRefOid
 say "  landing policy passed at bbbbbbbb"
 gh:state,mergeable,headRefOid
-logger "event=land_transition pr=999 from=holding to=testing at=1764000034.000 verdict="
+logger "event=land_transition pr=999 from=holding to=testing at=1764000034.000 verdict= tip=false"
 say "  bbbbbbbb: pending: every CI run on it skipped the gate because the PR was a draft, or was cancelled; waiting up to 180s for a ready run"
 sleep 10
 gh:state,mergeable,headRefOid
@@ -9504,7 +9504,7 @@ gh:behind "api" "repos/{owner}/{repo}/compare/master...0000000000000000000000000
 gh_write "pr" "ready" "999"
 say "  PR #999 was a draft; marked it ready"
 gh_json "api" "repos/{owner}/{repo}/pulls/999" "--jq" "{state: (if .merged then \"MERGED\" elif .state == \"closed\" then \"CLOSED\" else \"OPEN\" end), mergeable: (if .mergeable == null then \"UNKNOWN\" elif .mergeable then \"MERGEABLE\" else \"CONFLICTING\" end), headRefOid: (.head.sha)}"
-logger "event=land_transition pr=999 from=holding to=testing at=1764000003.000 verdict="
+logger "event=land_transition pr=999 from=holding to=testing at=1764000003.000 verdict= tip=false"
 sleep 10
 gh_json "api" "repos/{owner}/{repo}/pulls/999" "--jq" "{state: (if .merged then \"MERGED\" elif .state == \"closed\" then \"CLOSED\" else \"OPEN\" end), mergeable: (if .mergeable == null then \"UNKNOWN\" elif .mergeable then \"MERGEABLE\" else \"CONFLICTING\" end), headRefOid: (.head.sha)}"
 logger "event=land_transition pr=999 from=testing to=merging at=1764000013.000 verdict="
@@ -9951,7 +9951,7 @@ gh_json "api" "-X" "POST" "repos/{owner}/{repo}/merges" "-f" "base=queue/999" "-
 gh_json "api" "-X" "POST" "repos/{owner}/{repo}/merges" "-f" "base=queue/999" "-f" "head=00000000000000000000000000000000000003eb" "-f" "commit_message=PR 1003" "--jq" "{sha}"
 gh_json "api" "-X" "POST" "repos/{owner}/{repo}/pulls" "-f" "title=Landing batch: #999 #1002 #1003" "-f" "head=queue/999" "-f" "base=master" "-f" "body=The landing of #999 tests these pull requests in one CI run, stacked in this order. Each one is then squash-merged by itself, once that landing holds the landing turn, and this pull request is closed unmerged.\n\nMembers: #999 #1002 #1003\n" "--jq" "{number}"
 say "  2025-11-24T16:00:03Z testing #999 #1002 #1003 in one run, stacked on 00000000 as queue/999"
-logger "event=land_transition pr=999 from=holding to=testing at=1764000003.000 verdict="
+logger "event=land_transition pr=999 from=holding to=testing at=1764000003.000 verdict= tip=true"
 gh_json "api" "-X" "POST" "repos/{owner}/{repo}/issues/999/labels" "-f" "labels[]=landing-batch"
 say "  2025-11-24T16:00:03Z the batch is green after 0s; merging #999 #1002 #1003 in that order"
 gh_json "api" "-X" "DELETE" "repos/{owner}/{repo}/git/refs/heads/queue/999"
