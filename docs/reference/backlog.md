@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/backlog.py
-generated_at: 2026-12-08 06:17 UTC
-generated_sha: db23b0857
+generated_at: 2026-12-09 06:17 UTC
+generated_sha: 10928be16
 ---
 
 !!! warning "Generated file — do not edit"
@@ -103,7 +103,7 @@ Open findings carrying a Not Before date, soonest first. `findings.py next` with
 | 2026-12-05 | date passed | [#10927](https://github.com/DanielH2018/server/issues/10927) | tests/repo/suite/test_leakguard.py (pytest-sweep) fails the nightly sweep past its weekly budget |
 | 2026-12-05 | date passed | [#11052](https://github.com/DanielH2018/server/issues/11052) | Record the duplicated-block baseline from the first nightly sweep |
 | 2026-12-05 | date passed | [#11148](https://github.com/DanielH2018/server/issues/11148) | The deploy page's daemon still indexes DEPLOY_UI_LOGS, a log directory nothing writes to |
-| 2026-12-09 | withheld | [#10801](https://github.com/DanielH2018/server/issues/10801) | One host_packages leg's test-image build took 46 s against 14-23 s, leaving a run at 336 s with no queueing |
+| 2026-12-09 | date passed | [#10801](https://github.com/DanielH2018/server/issues/10801) | One host_packages leg's test-image build took 46 s against 14-23 s, leaving a run at 336 s with no queueing |
 | 2026-12-10 | withheld | [#8901](https://github.com/DanielH2018/server/issues/8901) | Read the pytest-leg setup median and the per-worker rewrite count on master after the apt-tools cache lands |
 | 2026-12-10 | withheld | [#10140](https://github.com/DanielH2018/server/issues/10140) | daniel-pi's pacct no longer rotates since Ubuntu 26.04, and /var/log is 82% full |
 | 2026-12-10 | withheld | [#10928](https://github.com/DanielH2018/server/issues/10928) | Episode has a TBA title and recently aired (autofix-bridge) drives autofix-bridge blocklisting past its weekly budget |
