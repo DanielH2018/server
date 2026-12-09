@@ -151,4 +151,5 @@ the caps or the schedule cannot quietly widen it.
   digests for what the sessions actually resolved and what they timed out on. The session's
   own 2700-second wall clock in `templates/renovate-agent-pins.j2` is an estimate from runs
   that landed in-session, and `duration_ms` in `last_session.json` holds each session's
-  measured time.
+  measured time. The 14 daily sessions from 2026-11-25 to 2026-12-09 ran 45 to 157 seconds,
+  but none of them merged a PR, so they do not measure the case the wall clock bounds.
