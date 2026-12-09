@@ -47,6 +47,13 @@ airflow_k8s_task_mem_request: 192Mi
 # A 30-day backfill queues 30 runs; this caps how many task pods run on the node together.
 airflow_k8s_parallelism: 4
 
+# `airflow-db-clean` deletes metadata rows (runs, task instances, XComs, logs) older than this
+# many days. A run older than this can no longer be cleared and rerun from the UI.
+airflow_k8s_db_clean_keep_days: 90
+# UTC. Monthly at 04:00, before the Sunday 07:30 weekly reboot; AirflowDbCleanFailed's 1h hold
+# assumes a run fits its 1800s activeDeadlineSeconds.
+airflow_k8s_db_clean_schedule: "0 4 1 * *"
+
 # Holds both databases: `airflow` (metadata, rebuildable) and `warehouse` (the rollups, the
 # only copy of history the sources have dropped).
 airflow_k8s_postgres_claim: airflow-postgres-data

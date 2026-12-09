@@ -80,6 +80,7 @@ MUST_DROP = [
     ("kube-state-metrics", "kube_service_deletion_timestamp"),
     ("kube-state-metrics", "kube_job_info"),
     ("kube-state-metrics", "kube_job_status_ready"),
+    ("kube-state-metrics", "kube_cronjob_status_active"),
     ("flux", "gotk_reconcile_duration_seconds_bucket"),
     ("flux", "workqueue_queue_duration_seconds_bucket"),
     ("kubernetes-apiserver", "apiserver_watch_events_dispatch_duration_seconds_bucket"),
@@ -153,6 +154,12 @@ MUST_KEEP = [
         "kube_job_failed",
         "K3sUpgradeJobFailed in observability's files/rules/k3s-upgrade.yaml reads the "
         "Failed condition (H6.1b); until then the family was dropped and the rule was inert",
+    ),
+    (
+        "kube-state-metrics",
+        "kube_cronjob_status_last_schedule_time",
+        "AirflowDbCleanFailed in observability's files/rules/pod-producers.yaml compares it "
+        "with kube_cronjob_status_last_successful_time",
     ),
     (
         "kube-state-metrics",

@@ -3,6 +3,7 @@
 Run: uv run pytest scripts/deploy_tools/tests/land/test_land_pipeline.py
 """
 
+import contextlib
 import subprocess
 
 import pytest
@@ -379,6 +380,17 @@ def test_prepare_stdio_line_buffers_a_real_file_stream(tmp_path, monkeypatch):
         monkeypatch.setattr(land.sys, "stdout", fh)
         land._prepare_stdio()
         assert fh.line_buffering is True
+
+
+def test_prepare_stdio_prints_a_lone_surrogate_as_its_escape(tmp_path):
+    """A detail holding `\\ud800` would otherwise raise from `emit` before the verdict file is written."""
+    from deploy_tools import land
+
+    log = tmp_path / "land.log"
+    with log.open("w", encoding="utf-8") as fh, contextlib.redirect_stdout(fh):
+        land._prepare_stdio()
+        print("VERDICT: refused (\ud800)")
+    assert log.read_text(encoding="utf-8") == "VERDICT: refused (\\ud800)\n"
 
 
 def test_prepare_stdio_tolerates_a_stdout_that_cannot_reconfigure(monkeypatch):

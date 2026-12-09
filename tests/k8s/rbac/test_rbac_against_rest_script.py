@@ -420,7 +420,7 @@ def _zot_tagger_calls(monkeypatch) -> list[tuple[str, str]]:
         def __init__(self):
             super().__init__("https://api", {}, 1)
 
-        def call(self, method, path, body=None, headers=None):
+        def call(self, method, path, body=None, headers=None, timeout=None):
             calls.append((method, path))
             return 200, {}, b'{"items": []}'
 

@@ -731,6 +731,7 @@ The code is root-owned under `/opt/claude-triage`, like the runner's.
   | `K8sDeploymentZeroAvailable` | `triage` | A Deployment with no available replica |
   | `K8sContainerCrashLooping` | `triage` | A crash-looping container |
   | `ScrapeTargetDown` | `triage` | A scrape target |
+  | `SystemdUnitsFailed` | `none` | A host unit. A failed triage unit raises it, and `homelab-alert@` already pages the unit |
 
   The table replaced a `critical` severity floor (#8242). Every down-class alert is a
   `warning`, so from 2026-10-31 to 2026-11-12 the floor logged 168 skipped falls and opened

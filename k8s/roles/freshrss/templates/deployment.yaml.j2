@@ -26,6 +26,26 @@ spec:
       # No fsGroup: this LSIO image chowns /config to PUID/PGID itself on startup.
 {{ pod_shell('homelab-standard') }}
 {{ node_affinity_preference('daniel-server') }}
+      # Log-only: compares the settings on the volume with freshrss_k8s_app_config and always
+      # exits 0. Read it with `kubectl logs deploy/freshrss -c config-check`.
+      initContainers:
+        - name: config-check
+          image: {{ freshrss_k8s_config_check_image }}
+          imagePullPolicy: IfNotPresent
+          command: ["python3", "/snapshot/config_check.py"]
+          env:
+            - name: PYTHONDONTWRITEBYTECODE
+              value: "1"
+          # The LSIO init chowns the config files to PUID/PGID.
+{{ hardened_security_context(non_root=true, run_as_user=puid, run_as_group=pgid) }}
+          volumeMounts:
+            - name: freshrss-config
+              mountPath: /config
+              readOnly: true
+            - name: freshrss-config-check
+              mountPath: /snapshot
+              readOnly: true
+{{ container_resources(cpu_limit='200m', mem_limit='64Mi', cpu_request='10m', mem_request='16Mi') }}
       containers:
         - name: freshrss
           image: {{ freshrss_k8s_image }}
@@ -61,3 +81,6 @@ spec:
             claimName: {{ freshrss_k8s_claim }}
         - name: freshrss-app-cache
           emptyDir: {}
+        - name: freshrss-config-check
+          configMap:
+            name: freshrss-config-check

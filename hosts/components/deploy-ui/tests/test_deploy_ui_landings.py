@@ -60,7 +60,7 @@ def app(tmp_path):
     (tmp_path / "cli" / CLI_NAME).write_text(LOG_7827)
     cfg = deploy_ui.Config(
         repo=tmp_path,
-        log_dir=tmp_path / "logs",
+        state_dir=tmp_path / "logs",
         bind="127.0.0.1",
         port=0,
         tree_lock=tmp_path / "locks" / "tree.lock",
@@ -200,7 +200,7 @@ def test_inflight_landing_writing_to_a_pipe_is_not_indexed_is_flagged(app):
 
 def test_landings_lists_the_window_newest_first_is_clean(app, tmp_path):
     cli = tmp_path / "cli" / CLI_NAME
-    newer = tmp_path / "logs" / "land-20261109T180000Z-zz.log"
+    newer = tmp_path / "cli" / "land-20261109T180000Z-zz.log"
     _dated(newer, "== arm  arming PR #9's merge\n", cli.stat().st_mtime + 60)
     rows = body(app.get("/api/landings"))["landings"]
     assert [(r["name"], r["pr"]) for r in rows] == [
