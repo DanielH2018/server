@@ -425,15 +425,16 @@ image-leg and one `promote` run held the rest.
 **Without the queueing, three of the four runs make 330 s.** Taking the critical-path wait
 out leaves 272, 307, 336 and 324 s. On run 46556565495 the slowest leg ran 235 s against 189
 to 197 s on push, because `Build the test image for this release` took 46 s against 14 to
-23 s. On run 46556586645 `Restore the hand-off from the build job` took 18 s against 5 to
-8 s. Both ran inside the same burst.
+23 s, a slow pull from GHCR (*The test-image step, measured*). On run 46556586645
+`Restore the hand-off from the build job` took 18 s against 5 to 8 s. Both ran inside the
+same burst.
 
 **A pull-request run that never queues is a push run without `prove`.** The pull-request run adds
 `renovate config validator`, which no other job waits on, and skips `prove`, which every push
 job waits on for about 10 s. A batch's pull-request run with a host change outside a burst
 should therefore last about as long as the push runs, 280 to 318 s. That figure is a
 projection, because no batch pull-request run in the window had a host change. The 336 s
-left on run 46556565495 shows that a slow test-image build alone can still miss the target
+left on run 46556565495 shows that a slow test-image pull alone can still miss the target
 ([#10801](https://github.com/DanielH2018/server/issues/10801)). Three changes would shorten
 the burst's runs, and each weakens something.
 
@@ -455,6 +456,34 @@ before it merges, so a day's delay in opening its pull request changes little.
 CVE bumps do not queue behind the limit. Renovate 45.12.1 skips `prHourlyLimit` for a
 vulnerability alert (`lib/workers/global/limits.ts`), and `vulnerabilityAlerts` in
 `renovate.json` sets their schedule to `at any time`.
+
+### The test-image step, measured
+
+The `Build the test image for this release` step builds nothing on a pull request. It pulls
+the published image from GHCR, and one 565 MB layer of it, the `RUN` that installs and
+pre-downloads the packages, takes nearly all of the step. On run 46556565495 the 46 s leg
+downloaded that layer in 33.5 s, and a sibling leg of the same run downloaded it in 11.5 s.
+No build, no cache restore and no other layer differed.
+
+The 62 `ci.yml` runs from 2026-12-03 to 2026-12-09 that pulled the image hold 248 legs of
+the step ([#10801](https://github.com/DanielH2018/server/issues/10801)). The step's median is
+19 s, and nine legs in ten took 26 s or less. Five runs had a leg over 30 s. Four of the
+five started more than 5 minutes from any Renovate `ci.yml` run, the test this sample used
+for a burst. Only two of the 62 were push runs, because a push whose tree a pull-request run
+already proved skips the `host_packages` jobs. The slow legs had two causes:
+
+- **GHCR delivered the layer slowly to every leg of one run.** On run 47239012750 all four
+  legs took 37 to 43 s, a single stream at about 18 MB/s. The same legs downloaded their
+  162 MB hand-off artifact in 4 to 11 s, at normal speed.
+- **One runner was slow on every download.** On run 47430652092 one leg took 100 s for the
+  layer. The same leg's `actions/cache/restore` of the tools cache sat at 84% for 340 s, so
+  the runner, not GHCR, was slow.
+
+Splitting the layer would not obviously help. From daniel-box, one stream of that blob ran
+at 60 to 90 MB/s, and three parallel streams were no faster. A change to the image also costs
+a cold build of up to 40 minutes on the first pull request, and new digests in `image.pins`
+after it publishes. [#11643](https://github.com/DanielH2018/server/issues/11643) holds this option
+and the other one, starting the pull in the background beside the hand-off restore.
 
 ## The plan
 
