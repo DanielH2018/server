@@ -144,6 +144,9 @@ spec:
               value: "true"
             - name: EXECUTIONS_DATA_MAX_AGE
               value: "72"
+            # Failed executions keep full data, so a failure loop is bounded by count before age.
+            - name: EXECUTIONS_DATA_PRUNE_MAX_COUNT
+              value: "5000"
             - name: DB_SQLITE_VACUUM_ON_STARTUP
               value: "true"
             # Renames /home/node/.n8n/binaryData to /home/node/.n8n/storage at boot, the move
