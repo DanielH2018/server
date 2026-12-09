@@ -79,10 +79,12 @@ syncs it first. The migration runs as four slices, one landing each:
   tagger reaches a new pin within one schedule period plus the Job's deadline, which is under
   an hour. A pin deferred by `zot_k8s_tagger_new_per_run` waits one run per three new digests
   of its upstream, so 24h covers a burst of about 430 new digests in one upstream.
-  `k8s/roles/zot/tests/test_zot_config.py::test_a_new_pin_outlives_the_wait_for_its_keep_tag_whatever_the_untagged_count`
-  holds the delay above the hour plus the deadline. The bound was read from zot's source,
-  not measured live: a GC pass cannot remove a manifest younger than the delay, so a burst
-  inside one tagger interval does not exercise the count.
+  `k8s/roles/zot/tests/test_zot_config.py::test_a_new_pin_outlives_its_wait_for_a_keep_tag_when_every_image_changes_at_once`
+  holds the delay above the wait of the last pin in a burst in which every rendered image
+  changes at once. The bound was read from zot's source, not measured live: a GC pass cannot
+  remove a manifest younger than the delay, so a burst inside one tagger interval does not
+  exercise the count. [#11611](https://github.com/DanielH2018/server/issues/11611) tracks
+  the live measurement.
 - **A rollback to a long-untagged digest is exposed until the next tagger run.** A digest
   the repository stored more than `retention.delay` ago and that no `keep-` tag holds any
   more is removable as soon as it falls outside the newest `zot_k8s_keep_untagged`. When a

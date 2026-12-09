@@ -4,8 +4,10 @@ Run: uv run pytest k8s/roles/zot/tests/test_zot_config.py
 """
 
 import json
+from collections import Counter
 
-from _k8s_render import render_role_template
+import zot_tagger
+from _k8s_render import render_role_template, rendered_docs
 from lib import prom_duration, yaml_fast
 from lib.json_types import as_object
 
@@ -61,23 +63,37 @@ def test_anyone_may_read_and_only_the_writer_may_write():
     assert http["auth"]["htpasswd"]["path"].startswith("/etc/zot-auth/")
 
 
-def _tagger_cronjob() -> dict:
-    docs = [
-        as_object(d, "tagger.yaml.j2")
-        for d in yaml_fast.safe_load_all(render_role_template("zot", "tagger.yaml.j2"))
-        if d
+def _tagger_env(cronjob: dict) -> dict[str, str]:
+    (container,) = cronjob["spec"]["jobTemplate"]["spec"]["template"]["spec"][
+        "containers"
     ]
-    (cronjob,) = [d for d in docs if d["kind"] == "CronJob"]
-    return cronjob
+    return {e["name"]: e["value"] for e in container["env"] if "value" in e}
 
 
-def test_a_new_pin_outlives_the_wait_for_its_keep_tag_whatever_the_untagged_count():
+def test_a_new_pin_outlives_its_wait_for_a_keep_tag_when_every_image_changes_at_once():
     # fact: docs/adr/0048-zot-replaces-the-registry-3-mirrors-and-registry-gc.md#Consequences
-    cronjob = _tagger_cronjob()
-    # Every field past the minute is `*`, so the tagger fires at least once an hour.
-    assert cronjob["spec"]["schedule"].split()[1:] == ["*"] * 4
+    docs = [doc for _, _, doc in rendered_docs()]
+    (cronjob,) = [
+        d
+        for d in docs
+        if d["kind"] == "CronJob" and d["metadata"]["name"] == "zot-tagger"
+    ]
+    minute, *rest = cronjob["spec"]["schedule"].split()
+    assert minute.startswith("*/") and rest == ["*"] * 4
+    period = int(minute.removeprefix("*/")) * 60
     deadline = cronjob["spec"]["jobTemplate"]["spec"]["activeDeadlineSeconds"]
-    retention = _config()["storage"]["retention"]
-    delay = prom_duration.seconds(retention["delay"])
+    env = _tagger_env(cronjob)
+    upstreams = json.loads(env["ZOT_UPSTREAMS"])
+    new_per_run = int(env["ZOT_NEW_PER_RUN"])
+    refs = {
+        ref
+        for image in zot_tagger.images(docs)
+        if (ref := zot_tagger.parse_ref(image, upstreams))
+    }
+    per_upstream = Counter(ref.repo.partition("/")[0] for ref in refs)
+    assert set(per_upstream) == set(upstreams.values())
+    delay = prom_duration.seconds(_config()["storage"]["retention"]["delay"])
     assert delay is not None
-    assert delay > 3600 + deadline
+    # The last ref of a burst is tagged in its upstream's ceil(n / new_per_run)-th run.
+    runs = max(-(-n // new_per_run) for n in per_upstream.values())
+    assert delay > runs * period + deadline
