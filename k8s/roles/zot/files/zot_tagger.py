@@ -6,7 +6,10 @@ removes any other untagged manifest once it is past `retention.delay` and outsid
 `keepUntagged`. A digest-pinned image is cached untagged, so without a `keep-` tag zot deletes it
 while a pod still runs it. A node cold-starting during a WAN outage could then not pull it.
 
-Each run does three things:
+Each run first waits for zot to answer `GET /v2/`, for up to `ZOT_WAIT_SECONDS`. A run the
+CronJob catches up at boot can start before zot is Ready, and one refused GET would fail it. A
+zot that never answers still fails the run before it reads the cluster. Then it does three
+things:
 
 1. Reads every `image` and `imageID` in pods, Deployments, StatefulSets, DaemonSets, CronJobs
    and Jobs across all namespaces. It keeps each ref on an upstream that `ZOT_UPSTREAMS` names,
@@ -21,7 +24,8 @@ Each run does three things:
    rest wait for a later run. Docker Hub allows 100 anonymous manifest GETs an hour, and a
    sync spends two, from the quota the nodes' own pulls share.
 3. Deletes each `keep-` tag whose digest is not in step 2's set for its repository. zot keeps
-   the manifest, now untagged, for at least `retention.delay`. The sweep touches only
+   the manifest while it is among the newest `keepUntagged` untagged ones, or younger than
+   `retention.delay` counted from when the repository first stored it. The sweep touches only
    repositories under an upstream's prefix, so a local repository such as break-glass's is
    never read. It skips a repository in which any ref failed or waited, so a digest such a
    ref still protects is never untagged. It skips the whole sweep when step 1 found no ref.
@@ -48,6 +52,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.parse
 from collections.abc import Callable, Iterable, Iterator, Mapping
@@ -63,6 +68,11 @@ API_TIMEOUT = 30
 # The seconds a zot call may take: a GET of a manifest zot lacks returns once the whole image has
 # synced, which `syncTimeout` in templates/deployment.yaml.j2 bounds at the same figure.
 ZOT_TIMEOUT = 1800
+# How long a run waits for zot's `GET /v2/` to answer, and each try's timeout and the pause
+# after it. Far inside the Job's deadline, which a slow sync needs ZOT_TIMEOUT of.
+ZOT_WAIT_SECONDS = 150
+PROBE_TIMEOUT = 10
+PROBE_PAUSE = 5
 KEEP = "keep-"
 KEEP_TAG = re.compile(r"keep-([0-9a-f]{64})")
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
@@ -194,8 +204,12 @@ class Http:
         path: str,
         body: bytes | None = None,
         headers: Mapping[str, str] | None = None,
+        timeout: int | None = None,
     ) -> tuple[int, Mapping[str, str], bytes]:
-        """`method` on `path`; the status, the reply's headers and its body."""
+        """`method` on `path`; the status, the reply's headers and its body.
+
+        `timeout` replaces `self.timeout` for this call.
+        """
         request = Request(
             self.base + path,
             data=body,
@@ -203,7 +217,7 @@ class Http:
             method=method,
         )
         try:
-            with self.opener(request, timeout=self.timeout) as response:
+            with self.opener(request, timeout=timeout or self.timeout) as response:
                 return response.status, dict(response.headers), response.read()
         except urllib.error.HTTPError as err:
             with err:
@@ -242,10 +256,42 @@ class Manifest:
 
 
 class Zot:
-    """zot's distribution API, as the five calls the tagger makes."""
+    """zot's distribution API, as the six calls the tagger makes.
 
-    def __init__(self, http: Http) -> None:
+    Attributes:
+        http: zot's server.
+        sleep: Waits between two tries of `wait`; a test passes its own.
+        clock: A monotonic clock for `wait`; a test passes its own.
+    """
+
+    def __init__(
+        self,
+        http: Http,
+        sleep: Callable[[float], None] = time.sleep,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
         self.http = http
+        self.sleep = sleep
+        self.clock = clock
+
+    def wait(self) -> None:
+        """Return once `GET /v2/` answers 200, trying for up to ZOT_WAIT_SECONDS.
+
+        Raises:
+            Failed: zot had not answered 200 by then; the message carries the last try's error.
+        """
+        deadline = self.clock() + ZOT_WAIT_SECONDS
+        while True:
+            try:
+                status, _, _ = self.http.call("GET", "/v2/", timeout=PROBE_TIMEOUT)
+                if status == 200:
+                    return
+                error = f"GET /v2/ answered HTTP {status}"
+            except Failed as err:
+                error = str(err)
+            if self.clock() >= deadline:
+                raise Failed(f"zot did not answer within {ZOT_WAIT_SECONDS}s: {error}")
+            self.sleep(PROBE_PAUSE)
 
     def manifest(self, repo: str, reference: str) -> Manifest:
         """`repo`'s manifest for a tag or digest; zot syncs it first if it lacks it."""
@@ -431,6 +477,7 @@ def main(
     if zot is None:
         zot = Zot(Http(env["ZOT_URL"], basic_auth(env), ZOT_TIMEOUT))
     try:
+        zot.wait()
         run = tag_cluster(
             kube,
             zot,

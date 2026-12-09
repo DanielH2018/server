@@ -6,7 +6,7 @@ Run: uv run pytest k8s/roles/zot/tests/test_zot_config.py
 import json
 
 from _k8s_render import render_role_template
-from lib import yaml_fast
+from lib import prom_duration, yaml_fast
 from lib.json_types import as_object
 
 
@@ -59,3 +59,25 @@ def test_anyone_may_read_and_only_the_writer_may_write():
     (writer,) = rule["policies"]
     assert {"create", "update", "delete"} <= set(writer["actions"])
     assert http["auth"]["htpasswd"]["path"].startswith("/etc/zot-auth/")
+
+
+def _tagger_cronjob() -> dict:
+    docs = [
+        as_object(d, "tagger.yaml.j2")
+        for d in yaml_fast.safe_load_all(render_role_template("zot", "tagger.yaml.j2"))
+        if d
+    ]
+    (cronjob,) = [d for d in docs if d["kind"] == "CronJob"]
+    return cronjob
+
+
+def test_a_new_pin_outlives_the_wait_for_its_keep_tag_whatever_the_untagged_count():
+    # fact: docs/adr/0048-zot-replaces-the-registry-3-mirrors-and-registry-gc.md#Consequences
+    cronjob = _tagger_cronjob()
+    # Every field past the minute is `*`, so the tagger fires at least once an hour.
+    assert cronjob["spec"]["schedule"].split()[1:] == ["*"] * 4
+    deadline = cronjob["spec"]["jobTemplate"]["spec"]["activeDeadlineSeconds"]
+    retention = _config()["storage"]["retention"]
+    delay = prom_duration.seconds(retention["delay"])
+    assert delay is not None
+    assert delay > 3600 + deadline
