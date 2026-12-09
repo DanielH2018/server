@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/decisions.py
-generated_at: 2026-12-07 18:17 UTC
-generated_sha: 92c70c1e2
+generated_at: 2026-12-09 22:55 UTC
+generated_sha: c49eb9343
 ---
 
 !!! warning "Generated file — do not edit"
@@ -12,7 +12,7 @@ generated_sha: 92c70c1e2
 
 # Decisions
 
-686 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
+693 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
 
 !!! warning "Possible duplicates"
     Two markers below have a near-identical first sentence once case and whitespace are normalised — usually the same trade-off decided twice, or a marker copied and never specialised. Worth a look, not a verdict.
@@ -114,6 +114,7 @@ generated_sha: 92c70c1e2
 | Marker | File | Decided |
 |---|---|---|
 | the loader reads raw workflow runs, not `ci_verdict.WorkflowRun`. ships only this role's dags/, and a warehouse row keeps GitHub's fields as GitHub sends them. | `k8s/roles/airflow/files/dags/homelab_warehouse/github_history.py` | 2026-11-22 |
+| every caller is an admin. | `k8s/roles/airflow/templates/airflow-env.yaml.j2` | 2026-12-09 |
 | airflow-postgres-callers stays bespoke, because Grafana reads the warehouse from | `k8s/roles/airflow/templates/networkpolicy-postgres.yaml.j2` | 2026-11-19 |
 | health-only, matching what both apps already carried as UI state. for grab + import + application-update as well. That is a behaviour change, not a declaration: every episode and every movie import would post to the channel. Adopting the live set first makes the adopting PR a no-op on behaviour, and widening it later is an edit to this one list. The asymmetry is the argument — a too-narrow default costs a var edit, a too-wide one spams the channel until someone notices. | `k8s/roles/arr-notification/defaults/main.yml` | 2026-09-06 |
 | separate from traefik_k8s_manage_crowdsec rather than one shared variable. surfaces are asymmetric: this pod carries only an agent and PRODUCES signals, where Traefik carries a bouncer plugin and enforces bans. | `k8s/roles/authelia/defaults/main.yml` | 2026-11-14 |
@@ -135,6 +136,8 @@ generated_sha: 92c70c1e2
 | no PodDisruptionBudgets; every Deployment is single-replica, so a PDB blocks node drains permanently. | `k8s/roles/cluster-base/templates/priorityclass.yaml.j2` | 2026-09-30 |
 | build-time apt resolution stays, on those grounds. | `k8s/roles/code-server/templates/Dockerfile.j2` | 2026-11-19 |
 | standalone tarball over a pinned rustup-init, because it leaves no runtime-writable toolchain state and pins exactly like Node. | `k8s/roles/code-server/templates/Dockerfile.j2` | 2026-10-12 |
+| no recycle bin; upgrades and Maintainerr deletes are permanent (operator, 2026-12-09). | `k8s/roles/configarr/templates/config/config.yml.j2` | 2026-12-09 |
+| no recycle bin, as for sonarr above. | `k8s/roles/configarr/templates/config/config.yml.j2` | 2026-12-09 |
 | never pruned. the RBAC would make Flux delete it, and cluster DNS stops until something replaces it. Flux's own controllers resolve GHCR through this DNS, so Flux could not fetch the bundle that restores it. With prune: false a render that drops an object leaves it serving. The cost is that an object removed here stays live until the operator deletes it (**operator-only**). Full analysis: the H1 plan's *Plumbing tags are never pruned*. | `k8s/roles/coredns/defaults/main.yml` | 2026-10-22 |
 | forward-only. would re-fetch an older bundle through the DNS that just failed. Full analysis: the H1 plan's *Forward-only tags and the promote rule*. | `k8s/roles/coredns/defaults/main.yml` | 2026-10-22 |
 | `system-cluster-critical`, a system class, not a homelab tier. and every tier and Flux's own controllers resolve names through this pod, so it outranks every homelab class. The entry is untiered on purpose, because `tier: platform` would derive `homelab-critical` and lower it. tests/k8s/workloads/test_pod_template_hygiene.py lists it in `_SYSTEM_TIER` with this reason. | `k8s/roles/coredns/templates/deployment.yaml.j2` | 2026-10-22 |
@@ -341,6 +344,7 @@ generated_sha: 92c70c1e2
 | the keys come from the four `<app>-exportarr` Secrets, which each app's own render | `k8s/roles/prowlarr/templates/app-keys-cronjob.yaml.j2` | 2026-11-22 |
 | the jobTemplate embeds the `cluster-vars.source` digest of the three app keys. | `k8s/roles/prowlarr/templates/app-keys-cronjob.yaml.j2` | 2026-11-22 |
 | the spec embeds a digest of flaresolverr's rendered NetworkPolicy and Deployment, | `k8s/roles/prowlarr/templates/verify/job.yaml.j2` | 2026-10-18 |
+| no seeding; every indexer is public, so a torrent stops at ratio 0 (operator, 2026-12-09). | `k8s/roles/qbittorrent/files/apply_prefs.py` | 2026-12-09 |
 | the pod carries `app: qbittorrent-reach-probe`, the label of the `kubectl run` pod | `k8s/roles/qbittorrent/templates/verify/job.yaml.j2` | 2026-10-18 |
 | the spec embeds a digest of the inputs that roll the pod, the ones `checksum/restart` | `k8s/roles/qbittorrent/templates/verify/prefs.yaml.j2` | 2026-10-18 |
 | the pod carries `app: qbittorrent-prefs-check`, the drift check's label, which | `k8s/roles/qbittorrent/templates/verify/prefs.yaml.j2` | 2026-10-18 |
@@ -714,6 +718,7 @@ generated_sha: 92c70c1e2
 
 | Marker | File | Decided |
 |---|---|---|
+| no maxTurns here, and no cap on how many skeptics one review dispatches. Revisit if one review dispatches more than 20 skeptics or skeptic p90 passes 50 tool uses. docs/adr/0035-skeptic-and-implementer-carry-no-maxturns.md holds the measurement. | `.claude/agents/skeptic.md` | 2026-12-09 |
 | no fallback to a stale local copy when the deploy is missing. machine mid-deploy can have the new hook code before the dotfiles package, and a fallback copy would silently serve decisions pinned at whatever it last held. `_hook_common.py` reports the segmenter as missing, and each guard applies its own unreadable-command posture. | `.claude/hooks/_claude_guard.py` | 2026-11-18 |
 | a payload with no absolute `cwd` runs in the process cwd, not `""` or `.`. Every hook joins it as a path prefix, and the shim's `cd` makes the process cwd the primary checkout, so a deny that depends on the repo root reads the same root in every hook. | `.claude/hooks/_hook_common.py` | 2026-11-19 |
 | every arm runs under its own `try/except`, and an arm that raises loses its verdict | `.claude/hooks/bash-pretool.py` | 2026-09-24 |
@@ -726,8 +731,7 @@ generated_sha: 92c70c1e2
 | return [] on any error, so a broken health read never blocks a session start; SESSION_HEALTH_VERBOSE=1 forces output. | `.claude/hooks/session-health.py` | 2026-09-30 |
 | the gen-hooks block above carries no `matcher`, so the hook also fires on `compact`, where `main` rows `MEMORY.md`: Claude Code reloads it with no InstructionsLoaded event. A separate `compact`-only entry saves nothing, since the interpreter start is the whole cost. | `.claude/hooks/session-health.py` | 2026-11-18 |
 | `ha-review` stays its own skill, not a `/homelab-review` domain (#2428, | `.claude/skills/ha-review/SKILL.md` | 2026-09-24 |
-| no skeptic cap and no `maxTurns` on `skeptic` (#4615). | `.claude/skills/homelab-review/SKILL.md` | 2026-11-14 |
-| no `maxTurns` on `implementer` (#4652, #4663). | `.claude/skills/homelab-review/SKILL.md` | 2026-11-14 |
+| no `maxTurns` on `implementer`. | `.claude/skills/homelab-review/SKILL.md` | 2026-12-09 |
 | the step below names actions/cache by version tag with `zizmor: ignore[unpinned-uses]`, for the reason .github/actions/setup/action.yml gives. | `.github/actions/gitleaks/action.yml` | 2026-11-28 |
 | the steps below name actions by version tag with `zizmor: ignore[unpinned-uses]`, for the reason .github/actions/setup/action.yml gives. | `.github/actions/host-packages-handoff/action.yml` | 2026-11-20 |
 | no download-artifact step in ci.yml, promote.yml or an action they call retries, unlike their curl and gh calls. Over 2026-10-13..11-12, `scripts/dev/ci_failures.py` found no download failure that a rerun cleared; every red one followed a build that never uploaded. | `.github/actions/host-packages-handoff/action.yml` | 2026-11-20 |
@@ -769,6 +773,8 @@ generated_sha: 92c70c1e2
 | the arm64 package ships only the tools daniel-pi's packages name (#8883). the one arm64 host, and it takes no work the other two hosts could do: the full set is a 119 MB download and a 349 MB unpack onto its SD card at every publish. Every tool still pins arm64 below, because hosts/bootstrap-host.sh embeds the nfpm and uv blocks. scripts/renderer/tests/host/test_renderer_host_tools.py holds this list equal to the tools the Pi's packages name. | `hosts/packages/homelab-tools/package.yml` | 2026-11-15 |
 | relative_to(_REPO), not a suffix match -- the container contexts this skips are named by their in-repo path. | `hosts/tests/host_config/test_host_python_invocations.py` | 2026-08-23 |
 | match the word, not a command position. an env assignment, `sudo`, `env`, a cron user field and Ansible's `shell:`/`cmd:`, and a list of shell grammar stays one shape short. A path (`/usr/bin/python3`) and a package or flag name (`python3-venv`, `--python 3.14.6`) do not match. | `hosts/tests/host_config/test_host_python_invocations.py` | 2026-10-12 |
+| the census covers these jobs only, not every write-scoped job (operator, 2026-12-05). Widening it puts the promote pipeline and the renderer on the approval list: those paths took 217 of about 2,230 commits from 2026-11-05 to 2026-12-05, so about one PR in ten would wait for the operator. A wrong promote decision is caught after merge by the verify Jobs, the soak and the revert path. | `hosts/tests/repo_crons/test_ci_token_code_needs_approval.py` | 2026-12-09 |
+| a token step's `if:` reads, and the implicit `success()` an earlier step adds, do not count as posting, though they decide a constant-payload post such as prek's `ci/tested-tree` records (operator, 2026-12-05). Listing the files behind `needs.pytest.outputs.scope` would cost about 50 approvals a month. Their failure is a selection that runs no tests, which the nightly pytest-sweep.yml catches within a day. | `hosts/tests/repo_crons/test_ci_token_code_needs_approval.py` | 2026-12-09 |
 | LAN-only by operator ruling 2026-11-15 (#8514); WireGuard covers remote use. | `k8s/services.yml` | 2026-11-15 |
 | LAN-only by operator ruling 2026-11-15 (#8514); WireGuard covers remote use. | `k8s/services.yml` | 2026-11-15 |
 | LAN-only by operator ruling 2026-11-15 (#8514); WireGuard covers remote use. | `k8s/services.yml` | 2026-11-15 |
@@ -813,6 +819,7 @@ generated_sha: 92c70c1e2
 | the wrapper shims a hand-built PATH per binary, never by prepending the whole stub directory. That would put every shim in FRONT of the test's own stub directory, so a test's stub `curl` would lose to the shim, and a test that pins `/usr/bin:/bin` to hide a binary would find a shim instead. `shim_hand_built_path` shims only a name whose first match on the child's PATH is already the real binary, so neither case changes. It runs only while a non-exempt test owns the process, as the PATH prefix in `pytest_runtest_setup` does. `shim_absolute_program` follows the same rule for a child started by absolute path: only a program in a real PATH directory is swapped. | `tests/leakguard.py` | 2026-10-29 |
 | both renders leave `--durations`, on purpose. | `tests/render_share.py` | 2026-11-12 |
 | the pod-image `k8s/roles/*/files/*.py` are EXEMPT, and the exemption is not cosmetic. They run under whatever python their pod image ships, which can be older than 3.14. Below 3.14 there is no PEP 649, so annotations evaluate EAGERLY at def/class time and the import is load-bearing insurance against a forward reference — `def merge(self, other: Foo) -> Foo:` inside `class Foo` raises NameError without it. The repo suite cannot observe that: it runs on 3.14, where every such annotation is lazy either way. Host code is not exempt: every host runs Ubuntu 26.04, whose `/usr/bin/python3` is 3.14 (measured on daniel-server and daniel-pi on 2026-11-22), and each host package depends on `python3 (>= 3.14)`. | `tests/repo/_future_annotations_row.py` | 2026-11-22 |
+| the slug names a file in the operator's auto-memory store, outside the repo. The standing list holds rulings with no code site, so no repo doc carries it. | `tests/repo/census_rows/test_census_rows_text.py` | 2026-12-09 |
 | `git ls-files`, not an `rglob` plus a skip list. to be on disk, and this repo grows untracked trees during ordinary work: `.venv`, `__pycache__`, and `styles/`, which `vale sync` creates and which carries `.txt` and `.json` files the repo itself does not have. That last one moves `_REPO_EXTENSIONS` below, so the same citation would be checked on a synced checkout and skipped on a fresh one. A guard whose verdict depends on whether someone has run `vale sync` has the defect this module rejected `.claude/worktrees/` for. | `tests/repo/docs/test_documented_paths_exist.py` | 2026-10-03 |
 | minus `go` -- the only Go here is the traefik role's local plugin (files/cloudflare-realip/), while the docs cite UPSTREAM Go by basename (`docs/adr/background/longhorn-backup-tiering.md`: Longhorn's `deltablock.go:117`, `s3.go:88`), which counting the plugin would turn into missing-file failures. | `tests/repo/docs/test_documented_paths_exist.py` | 2026-09-24 |
 | a suffix, never a bare basename. | `tests/repo/docs/test_documented_paths_exist.py` | 2026-08-27 |
