@@ -51,7 +51,9 @@ These are **not** captured by `deploy.yml` — they're device/app/UI state:
    (a full HA restart loads them; the deploy does that). `configuration.yaml` declares the
    `adaptive_lighting:` block.
 2. **Zigbee** — pair the bulbs, Tap Dial, and FP300 in the Z2M UI; name them (Lamp / Left Light /
-   Right Light / Tap Dial / Aqara FP300). Z2M `availability:` is enabled in the role.
+   Right Light / Tap Dial / Aqara FP300 / Aqara T1). Z2M `availability:` is enabled in the role.
+   Then re-apply the device settings in the *Zigbee device settings* table of
+   [`docs/lighting-and-presence.md`](docs/lighting-and-presence.md).
 3. **Light group** — create the **Bedroom Lights** group (HA Settings → Helpers / group) over the 3
    bulb entities → `light.bedroom_lights`.
 4. **Companion apps** (Manage sensors → enable, grant the prompted permission): the phone needs
@@ -158,7 +160,7 @@ All set per-category in `bedroom_threshold_alert`'s `cfg` map or per-call to `be
 | Bedtime fade length (30 min) | `transition:` on the `scene.turn_on` in `bedroom_bedtime` (`scripts/wake-and-sleep.yaml`) |
 | Away timings (10 / 30 min) | `bedroom_away` trigger `for:` |
 | Bedtime prompt time (wind-down: alarm − 9h / 20:00 fallback) | `sensor.bedroom_winddown_start` (`templates.yaml`), consumed by `bedroom_bedtime_prompt` |
-| FP300 presence drop-out (desk-sitting) | Z2M **device settings** (not git): `motion_sensitivity`, `absence_delay_timer`, `presence_detection_options` — set via `mosquitto_pub -t 'zigbee2mqtt/Aqara FP300/set'` (current: mmwave / high / 60 s) |
+| FP300 presence drop-out (desk-sitting), or any FP300 / T1 / Tap Dial device setting | Z2M **device settings** (not git): the *Zigbee device settings* table in [`docs/lighting-and-presence.md`](docs/lighting-and-presence.md) lists every value; set one with the `z2m-device-setting` skill (FP300 presence: mmwave / high / 60 s) |
 | Which alerts are critical / watch | `cfg` map in `bedroom_threshold_alert`; flags on `bedroom_notify` calls |
 
 After any edit, redeploy (§ top). Device-level settings (Z2M names, FP300 tuning) live in Z2M's
