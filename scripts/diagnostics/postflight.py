@@ -102,8 +102,8 @@ def get_via_service(
     unreachable from here. Raises Skip when there is no Service at all, which means the
     workload is not deployed on this cluster.
     """
-    ip = service_ip(service)
-    status, body = core.get_status(f"http://{ip}:{port}{path}", header)
+    host, pin = health_docker.service_name_pin(service, port, service_ip(service))
+    status, body = core.get_status(f"http://{host}:{port}{path}", header, resolve=pin)
     if status:
         return status, body
     base, pin = core.k8s_endpoint(route_host(service))

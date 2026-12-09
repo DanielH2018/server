@@ -1,5 +1,6 @@
 {% from 'arr-deployment.yml.j2' import arr_deployment with context %}
-{# additional_metrics: only sonarr's episode collector has series to publish. #}
+{# additional_metrics: only sonarr's episode collector has series to publish.
+   allowed_hosts_extra: fake-remux on daniel-box calls the pinned ClusterIP as Host. #}
 {{ arr_deployment('sonarr',
                   image=sonarr_k8s_image,
                   port=container_item.port,
@@ -15,4 +16,5 @@
                   cpu_request=sonarr_k8s_cpu_request,
                   mem_request=sonarr_k8s_mem_request,
                   root_folder='/data/media/tv',
-                  additional_metrics=true) }}
+                  additional_metrics=true,
+                  allowed_hosts_extra=[sonarr_k8s_cluster_ip]) }}
