@@ -81,6 +81,7 @@ regex	k8s/roles/authelia/defaults/main.yml	authelia/authelia	docker	digest	-
 regex	k8s/roles/authelia/defaults/main.yml	redis	docker	digest	-
 regex	k8s/roles/autofix-bridge/defaults/main.yml	python	docker	digest	-
 regex	k8s/roles/bazarr/defaults/main.yml	lscr.io/linuxserver/bazarr	docker	digest	-
+regex	k8s/roles/bazarr/defaults/main.yml	python	docker	digest	-
 regex	k8s/roles/bento-pdf/defaults/main.yml	ghcr.io/alam00000/bentopdf	docker	digest	-
 regex	k8s/roles/blackbox-exporter/defaults/main.yml	prom/blackbox-exporter	docker	digest	-
 regex	k8s/roles/cloudflare-ddns/defaults/main.yml	favonia/cloudflare-ddns	docker	digest	-

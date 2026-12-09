@@ -44,8 +44,13 @@ What the replay takes from the record (`sim/records.py`) and what it decides:
   such span lasts (`Clears.VERDICTS`), so a serial holder waits in the turn until the last
   of them ends, and merges then. As `slots._wait_out` does, it waits `queue_machine.DRAIN_S`
   at most: past that the landing is refused, gives the turn back with its PR unmerged, and
-  asks no more. Its recorded hold counts the drain it waited live, so the replay takes that
-  drain (`records.Ask.drain_wait`) out of the hold before it adds the drain it replays.
+  asks no more. Each recorded hold counts the drain it waited live, so the replay takes that
+  ask's own drain (`records.Ask.drain_wait`) out of the hold before it adds the drain it
+  replays. Any other hold replays with its recorded drain in it.
+- A holder publishes the tip its run tests, which the `next` grant stacks on, once the run
+  has started. A holder that stacks no draft publishes none when its record shows it
+  published none (`records.Ask.tip`), such as when its branch update failed. A holder that
+  stacks drafts always publishes, as `batch_stack._test` does.
 - A landing that started before the window (`records.Landing.context`) takes part in the
   replay, so its turn, its serial lock and its span past its merge bar the window's
   landings. Its takes, waits and merges count in none of the `Day`'s figures.
@@ -285,7 +290,8 @@ class _Batch:
 
     Attributes:
         tip_at: When the holder publishes the tip its run tests: once the run has started
-            and the holder holds the turn. Never, for a holder that starts no run.
+            and the holder holds the turn. Never, for a holder that starts no run, or that
+            stacks no draft and whose record shows it published no tip (`records.Ask.tip`).
         refused: Whether the holder's landing ended at `released` with its PR unmerged,
             because its wait in the turn for the verdicts passed `queue_machine.DRAIN_S`.
     """
@@ -494,11 +500,12 @@ class _Replay:
         self._leave(left, waiter)
         self.holders.append(waiter)
         ask = waiter.ask
+        drains = waiter.landing.kind is Kind.SERIAL and ask.merged
         hold, lead, testing = ask.held, ask.lead, ask.testing
         if hold is None:
             hold = self.hold_for_stacked if ask.merged else 0.0
             lead, testing = 0.0, hold
-        else:
+        elif drains:
             hold -= ask.drain_wait
         members = self._stack(waiter) if waiter.draft else []
         if testing:
@@ -510,14 +517,14 @@ class _Replay:
         if batch.green:
             hold += self.member_merge_s * len(members)
         batch.released = now + hold
-        if testing:
+        if testing and (members or ask.tip):
             batch.tip_at = max(now + lead, ahead.released if ahead else now)
         if ahead and ahead.green:
             batch.released = max(batch.released, ahead.released + hold - lead - testing)
         elif ahead:
             self._start_run(waiter, ahead.released + lead, testing)
             batch.released = ahead.released + hold
-        if waiter.landing.kind is Kind.SERIAL and ask.merged:
+        if drains:
             drained = self._drained(batch.released, waiter)
             batch.refused = drained is None
             batch.green = batch.green and not batch.refused

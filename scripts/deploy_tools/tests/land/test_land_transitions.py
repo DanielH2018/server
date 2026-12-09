@@ -12,6 +12,7 @@ import pytest
 from _land_fakes import EPOCH, PRIMARY, Fakes, build_classifier, build_tools
 from _land_turn_fakes import HEAD, MERGED, OPEN, START_VIEW
 from deploy_tools import land
+from deploy_tools.land_lib import next_grant
 from deploy_tools.land_lib.options import Options
 from deploy_tools.land_lib.core.landing_state import State
 from deploy_tools.land_lib.transitions import EVENT
@@ -196,6 +197,49 @@ def test_the_line_into_queued_says_whether_the_landing_stands_with_a_draft(
     drafts = {m["to"]: m.get("draft") for m in _moves(calls)}
     assert drafts.pop("queued") == str(is_draft).lower()
     assert set(drafts.values()) == {None}
+
+
+def test_a_line_out_of_the_turn_names_the_drain_since_the_landing_took_it(landing):
+    ln, calls = landing()
+    ln.ledger.drain_wait = 30
+    for state in (State.QUEUED, State.HOLDING):
+        ln.transitions.enter(state)
+    ln.ledger.drain_wait = 90
+    for state in (State.YIELDED, State.QUEUED, State.HOLDING, State.MERGED):
+        ln.transitions.enter(state)
+    ln.ledger.drain_wait = 130
+    ln.transitions.enter(State.RESOLVING)
+    drains = [(m["to"], m["drain"]) for m in _moves(calls) if "drain" in m]
+    assert drains == [("yielded", "60"), ("resolving", "40")]
+
+
+def test_the_line_into_testing_says_whether_the_holder_published_a_tip_since_its_take(
+    landing,
+):
+    ln, calls = landing()
+    for state in (State.QUEUED, State.HOLDING):
+        ln.transitions.enter(state)
+    next_grant.publish(ln, lambda *_: "", next_grant.Tip(HEAD, ("999",)))
+    for state in (State.TESTING, State.YIELDED, State.QUEUED, State.HOLDING):
+        ln.transitions.enter(state)
+    ln.transitions.enter(State.TESTING)
+    moves = _moves(calls)
+    assert [m["tip"] for m in moves if m["to"] == "testing"] == ["true", "false"]
+    assert [m.get("tip") for m in moves if m["to"] != "testing"] == [None] * 5
+
+
+def test_a_landing_that_adopts_a_handed_over_turn_names_its_tip_and_drain(landing):
+    # It enters no Holding: it holds the turn from Armed, with 20 s of drain inherited.
+    ln, calls = landing()
+    ln.ledger.drain_wait = 20
+    ln.transitions.enter(State.ARMED)
+    next_grant.publish(ln, lambda *_: "", next_grant.Tip(HEAD, ("999",)))
+    for state in (State.TESTING, State.MERGING, State.MERGED):
+        ln.transitions.enter(state)
+    ln.ledger.drain_wait = 50
+    ln.transitions.enter(State.RESOLVING)
+    lines = {m["to"]: m for m in _moves(calls)}
+    assert (lines["testing"]["tip"], lines["resolving"]["drain"]) == ("true", "30")
 
 
 def test_a_landing_that_times_out_in_the_turn_ends_on_merge_timeout(land_run):

@@ -98,14 +98,18 @@ serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_sub
 - **Lidarr has no Opus quality, and the lossy profile allows no Vorbis tier in its place.** The
   operator ruled to drop the "Opus 192 and above" tier, and `AAC-VBR` stands for
   the AAC tier above `AAC-256`. A Lidarr that adds Opus is an edit to `lidarr_quality_profiles`.
-  The same ruling sets `upgradeAllowed` true on `Standard` and false on `Lossless`.
+  `Lossless` sets `upgradeAllowed` false.
 - **`Standard` takes 16-bit FLAC as a fallback, ranked below every lossy quality.** A
   profile's `fallback` list in `lidarr_quality_profiles` is allowed but moved below its lowest
   allowed quality (`k8s/roles/lidarr/files/seed_lidarr_quality_profiles.py:declared_body`),
   because Lidarr ranks qualities by the profile's item order and ships FLAC above MP3-320.
-  Lidarr grabs FLAC only when no lossy release qualifies, and the MP3-320 cutoff makes it
-  upgrade a FLAC album to MP3 once one appears
+  Lidarr grabs FLAC only when no lossy release qualifies
   (`k8s/roles/lidarr/tests/test_seed_lidarr_quality_profiles.py::test_a_fallback_quality_ranks_below_every_allowed_quality`).
+- **`Standard`'s cutoff is FLAC, the lowest rank, and it upgrades nothing.** Every file meets
+  the cutoff, so `wanted/cutoff` lists only albums that also lack tracks. An MP3-320 cutoff put
+  every complete FLAC album on that list, and Soularr, which searches it (`search_source =
+  all`), re-fetched each one as FLAC in a loop. To upgrade a lossy album, run Lidarr's
+  interactive search on it.
 
 ## No import list takes All Artist Albums; a library list takes Specific Album
 

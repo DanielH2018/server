@@ -1,0 +1,66 @@
+{% from 'container-resources.yml.j2' import job_container_resources with context %}
+{% from 'security-context.yml.j2' import job_hardened_security_context with context %}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: bazarr-providers-check
+  namespace: {{ k8s_namespace }}
+spec:
+  schedule: "{{ bazarr_k8s_providers_check_schedule }}"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  # A missed day is not made up: the next run reports the same drift.
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    metadata:
+      labels:
+        app: bazarr-providers-check
+    spec:
+      activeDeadlineSeconds: {{ bazarr_k8s_providers_check_deadline_seconds }}
+      ttlSecondsAfterFinished: {{ bazarr_k8s_providers_check_job_ttl_seconds }}
+      backoffLimit: 0
+      template:
+        metadata:
+          labels:
+            app: bazarr-providers-check
+            netpol-baseline: enforced
+        spec:
+          restartPolicy: Never
+          enableServiceLinks: false
+          automountServiceAccountToken: false
+          securityContext:
+            runAsUser: {{ puid }}
+            runAsGroup: {{ pgid }}
+            runAsNonRoot: true
+          priorityClassName: homelab-best-effort
+          containers:
+            - name: bazarr-providers-check
+              image: {{ bazarr_k8s_providers_check_image }}
+              imagePullPolicy: IfNotPresent
+              command: ["python3", "/config/providers_check.py"]
+              env:
+                - name: BAZARR_URL
+                  value: "http://bazarr.{{ k8s_namespace }}.svc.cluster.local:6767"
+                - name: BAZARR_EXPECTED_PROVIDERS
+                  value: "{{ bazarr_k8s_subtitle_providers | join(',') }}"
+                # The ConfigMap mount is read-only, so Python cannot write __pycache__ there.
+                - name: PYTHONDONTWRITEBYTECODE
+                  value: "1"
+                - name: BAZARR_API_KEY_HEADER
+                  valueFrom:
+                    secretKeyRef:
+                      name: bazarr-providers-check
+                      key: api_key_header
+{{ job_hardened_security_context() }}
+              volumeMounts:
+                - name: bazarr-providers-check-code
+                  mountPath: /config
+                  readOnly: true
+{{ job_container_resources(cpu_limit=bazarr_k8s_providers_check_cpu_limit, mem_limit=bazarr_k8s_providers_check_mem_limit, cpu_request=bazarr_k8s_providers_check_cpu_request, mem_request=bazarr_k8s_providers_check_mem_request) }}
+          volumes:
+            - name: bazarr-providers-check-code
+              configMap:
+                name: bazarr-providers-check

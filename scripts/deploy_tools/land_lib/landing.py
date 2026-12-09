@@ -72,7 +72,7 @@ class Landing:
         self.tools = tools
         self.classifier = classifier or Classifier()
         self.ledger = Ledger(pr=opts.pr, t_start=tools.clock())
-        self.transitions = Transitions(opts.pr, tools)
+        self.transitions = Transitions(opts.pr, tools, lambda: self.ledger.drain_wait)
         self.merge_sha = ""
         self.resolved_tags = [t for t in opts.tags.split(",") if t]
         self.classification = Classification()

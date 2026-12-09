@@ -27,14 +27,20 @@ starts within `HANDOFF_S` of the hand-off: from Armed, holding the turn it was h
 (`fresh.GradeFresh`). `landings` reads the processes of one chain of hand-offs as one landing:
 the continuation's first state stands for the state its parent handed off from.
 
+Each ask carries the `drain` its line out of the turn names: the part of its hold the landing
+waited live for the verdicts of the landings past their merge, so the replay can serve that
+wait itself. A line with no `drain` reads as 0. Each ask that ran CI in the turn carries
+whether its line into Testing says the holder published the commit that run tests (`tip`),
+which the `next` grant stacks on. A line written before the lines named it reads as
+published.
+
 Each landing also carries the `turn_wait` its Landings ledger line (`ledger.py`) recorded,
-which a replay is held to. The ask that merged the PR carries the line's `drain_wait`, the
-part of its hold the landing waited live for the verdicts of the landings past their merge, so
-the replay can serve that wait itself. A line with no `drain_wait` reads as 0. Only the last
-process of a chain of hand-offs writes that line, and it counts the waits of every process
-before it. The ledger line names no state, so it is
+which a replay is held to. Only the last process of a chain of hand-offs writes that line, and
+it counts the waits of every process before it. The ledger line names no state, so it is
 matched to the landing of its host and PR whose Verdict transition it follows within
-`LEDGER_S`.
+`LEDGER_S`. For a landing whose transition lines were written before they named a drain, the
+ask that merged the PR carries the ledger line's `drain_wait` instead, which sums the drain of
+every ask.
 
 A landing's `Kind` is the one its last line into Queued names. A line written before the
 lines named one reads as `Kind.OTHER`, which every rule of the queue lets stack and merge.
@@ -53,7 +59,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 
 from deploy_tools.land_lib import ledger
-from deploy_tools.land_lib.core.landing_state import State
+from deploy_tools.land_lib.core.landing_state import IN_TURN, State
 from deploy_tools.land_lib.core.queue_state import Kind
 from deploy_tools.land_lib.transitions import EVENT
 
@@ -69,17 +75,6 @@ _LINE = re.compile(
 LEDGER_S = 5.0
 # How long after a HandedOff transition its continuation may start; the record shows 1-3 s.
 HANDOFF_S = 60.0
-# The states in which a landing holds the turn.
-_IN_TURN = frozenset(
-    {
-        State.HOLDING,
-        State.TESTING,
-        State.SPLIT,
-        State.PROVING,
-        State.MERGING,
-        State.MERGED,
-    }
-)
 # The states of one wait for the turn: Ahead is that wait under the `next` grant.
 _WAITING = frozenset({State.QUEUED, State.AHEAD})
 
@@ -95,6 +90,8 @@ class Transition:
     at: float
     kind: Kind | None = None
     draft: bool | None = None
+    drain: int = 0
+    tip: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -116,8 +113,9 @@ class Ask:
         merging_members: The seconds it kept the turn in Merged after its own merge, while
             it merged the members of its batch.
         drain_wait: The seconds of `held` it waited for the verdicts of the landings past
-            their merge before its own merge, as its ledger line recorded them, at most
-            `held`; 0 for an ask that did not merge the PR itself.
+            their merge, as its line out of the turn names them, at most `held`.
+        tip: Whether the holder published the commit its first CI run in the turn tested,
+            for the `next` grant to stack on; True for an ask that ran none.
     """
 
     asked: float
@@ -131,6 +129,7 @@ class Ask:
     yielded: bool = False
     merging_members: float = 0.0
     drain_wait: float = 0.0
+    tip: bool = True
 
 
 @dataclass(frozen=True)
@@ -196,7 +195,7 @@ def _epoch(stamp: str) -> float | None:
         return None
 
 
-def _draft(value: str) -> bool | None:
+def _flag(value: str) -> bool | None:
     return {"true": True, "false": False}.get(value)
 
 
@@ -227,7 +226,9 @@ def read(lines: list[str]) -> tuple[list[Transition], list[Ledgered]]:
                     fields.get("to", ""),
                     at,
                     _kind(fields.get("kind", "")),
-                    _draft(fields.get("draft", "")),
+                    _flag(fields.get("draft", "")),
+                    _seconds(fields, "drain") or 0,
+                    _flag(fields.get("tip", "")),
                 )
             )
         elif event == ledger.EVENT and (logged := _epoch(m["ts"])) is not None:
@@ -263,8 +264,9 @@ def _ledger_line(steps: list[Transition], ledgered: list[Ledgered]) -> Ledgered 
 def _with_drain_wait(asks: tuple[Ask, ...], drain_wait: int) -> tuple[Ask, ...]:
     """`asks` with `drain_wait` on the last ask that held the turn and merged the PR.
 
-    The ledger sums the drain over every ask, and counts it in whole polls, so it can exceed
-    that ask's hold. The ask takes at most its own hold of it.
+    For a landing whose transition lines name no drain. The ledger sums the drain over every
+    ask, and counts it in whole polls, so it can exceed that ask's hold. The ask takes at most
+    its own hold of it.
     """
     for at in reversed(range(len(asks))):
         held = asks[at].held
@@ -278,8 +280,8 @@ def _with_drain_wait(asks: tuple[Ask, ...], drain_wait: int) -> tuple[Ask, ...]:
 class _Open:
     """The ask a landing is in, while its transitions are read.
 
-    `draft` is None while a line from before the lines named it leaves it unknown, and `ran`
-    is whether the ask has started a CI run, ahead of the turn or in it.
+    `draft` and `tip` are None while a line from before the lines named them leaves them
+    unknown, and `ran` is whether the ask has started a CI run, ahead of the turn or in it.
     """
 
     asked: float
@@ -292,9 +294,15 @@ class _Open:
     tested_from: float = 0.0
     testing: float = 0.0
     merged_at: float = 0.0
+    tip: bool | None = None
 
-    def close(self, at: float | None, merged: bool, yielded: bool = False) -> Ask:
-        """The finished ask, whose turn ended at `at`, or None when it never took the turn."""
+    def close(
+        self, at: float | None, merged: bool, yielded: bool = False, drain: int = 0
+    ) -> Ask:
+        """The finished ask, whose turn ended at `at` with `drain` seconds of it drained.
+
+        `at` is None when the ask never took the turn.
+        """
         held = None if at is None else (self.merged_at or at) - self.taken
         return Ask(
             asked=self.asked,
@@ -309,6 +317,8 @@ class _Open:
             merging_members=at - self.merged_at
             if at is not None and self.merged_at
             else 0.0,
+            drain_wait=0.0 if held is None else min(float(drain), held),
+            tip=self.tip is not False,
         )
 
 
@@ -342,18 +352,21 @@ def _asks(steps: list[Transition]) -> tuple[Ask, ...]:
                     ask.ran, ask.lead = True, step.at - ask.taken
                 if ask.draft is None:
                     ask.draft = True
+                if ask.tip is None:
+                    ask.tip = step.tip
                 ask.tested_from = step.at
             if step.before == State.TESTING:
                 ask.testing += step.at - ask.tested_from
             if step.after == State.MERGED:
                 ask.merged_at = step.at
-            if step.after in _IN_TURN or step.before not in _IN_TURN:
+            if step.after in IN_TURN or step.before not in IN_TURN:
                 continue
             asks.append(
                 ask.close(
                     step.at,
                     step.before == State.MERGED,
                     step.after == State.YIELDED,
+                    step.drain,
                 )
             )
         ended, ask = step.at, None
@@ -427,7 +440,11 @@ def landings(lines: list[str], since: float, until: float) -> list[Landing]:
         asks = _asks(steps)
         if asks or own:
             line = _ledger_line(steps, ledgered)
-            if line is not None and line.drain_wait:
+            if (
+                line is not None
+                and line.drain_wait
+                and not any(step.drain for step in steps)
+            ):
                 asks = _with_drain_wait(asks, line.drain_wait)
             kinds = [step.kind for step in steps if step.kind]
             kind = kinds[-1] if kinds else Kind.OTHER

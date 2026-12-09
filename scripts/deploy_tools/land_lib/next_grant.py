@@ -62,7 +62,8 @@ def publish(ln: Landing, the_line: line.Line, tip: Tip | None) -> None:
     """Write `tip` as the commit `ln`'s landing tests while it holds the turn; None for none.
 
     A line that cannot be written is said and changes nothing else: no landing stacks on a
-    record it cannot read.
+    record it cannot read. A written commit is what the landing's next line into Testing
+    names as published (`Transitions.published`).
     """
     if tip is None:
         words = (line.NO_HEAD,)
@@ -74,6 +75,8 @@ def publish(ln: Landing, the_line: line.Line, tip: Tip | None) -> None:
         the_line("publish", ln.opts.pr, *words)
     except (OSError, ValueError) as exc:
         say(f"could not write the landing turn's tip beside the line ({exc})")
+        return
+    ln.transitions.published = tip is not None and not tip.red
 
 
 def read(the_line: line.Line) -> Tip | None:

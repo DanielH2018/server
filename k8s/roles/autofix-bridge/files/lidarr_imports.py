@@ -371,7 +371,7 @@ def carry_out(request: Request, lidarr: tuple[str, str], decision: Plan) -> None
     if decision.fit is not None and decision.artist_id is not None:
         _import(request, lidarr, decision.item, decision.fit, decision.artist_id)
     elif decision.action == DISMISS:
-        _dismiss(request, lidarr, decision.item.queue_id)
+        lidarr_stalls.remove(request, lidarr, decision.item.queue_id, dismiss=True)
     else:
         lidarr_stalls.remove(request, lidarr, decision.item.queue_id)
 
@@ -409,18 +409,4 @@ def _import(
             "importMode": "auto",
             "replaceExistingFiles": False,
         },
-    )
-
-
-def _dismiss(request: Request, lidarr: tuple[str, str], queue_id: int) -> None:
-    """Drops a queue record and leaves its download in the client, with no blocklist or search."""
-    url, key = lidarr
-    query = urllib.parse.urlencode(
-        {"removeFromClient": "false", "blocklist": "false", "skipRedownload": "true"}
-    )
-    request(
-        "%s/api/v1/queue/bulk?%s" % (url, query),
-        method="DELETE",
-        headers={"X-Api-Key": key},
-        data={"ids": [queue_id]},
     )

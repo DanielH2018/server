@@ -2,6 +2,9 @@
 name: skeptic
 description: Adversarially verifies a single review finding in this k3s homelab — tries to refute it against the role's code, docs, crons, git history, open PRs and live state, and returns CONFIRMED / REFUTED / UNCERTAIN with the evidence. Use one per High/Medium finding from /homelab-review or /ha-review. Report-only by instruction — investigates and rules, changes nothing.
 effort: medium
+# DECIDED: no maxTurns here, and no cap on how many skeptics one review dispatches.
+# Revisit if one review dispatches more than 20 skeptics or skeptic p90 passes 50 tool uses.
+# docs/adr/0035-skeptic-and-implementer-carry-no-maxturns.md holds the measurement.
 tools: Read, Grep, Glob, Bash
 read_only: true
 ---
@@ -42,7 +45,8 @@ Work down this list until you can rule. Cite what you find.
 - The role's `CLAUDE.md` — accepted trade-offs live there.
 - The role's `templates/`, plus the shared macros in `k8s/templates/`.
 - monitor-bridge's `check.py` and the role's crons — most "nothing is watching this" claims die here.
-- The don't-re-flag memories, above all `review-standing-decisions`.
+- The don't-re-flag memories in the operator's auto-memory store, above all
+  `review-standing-decisions`.
 - **Git history.** `git log` / `git blame` the cited lines. A finding already fixed in a later
   commit, or intentionally reverted with a rationale, is not live.
 - **Open branches.** Several sessions work this repo at once, so a fix can be real and not yet on

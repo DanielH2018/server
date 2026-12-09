@@ -24,14 +24,15 @@ RACE = next(p for p in simulator.POLICIES if not p.tickets)
 
 def _landing(
     pr: str,
-    *steps: tuple[str, float],
+    *steps: tuple[str, float] | tuple[str, float, dict],
     host: str = "daniel-box",
     kind: Kind | None = None,
     draft: bool | None = None,
 ) -> list[str]:
     """The journal lines of one landing that moves through `steps`, each a state and its time.
 
-    `kind` and `draft` go on each line into Queued, as a landing names them.
+    `kind` and `draft` go on each line into Queued, as a landing names them. A step's third
+    item holds the `drain` or `tip` its line names.
     """
     moves = pairwise([("", steps[0][1]), *steps])
     return [
@@ -43,8 +44,9 @@ def _landing(
             at,
             "",
             *((kind, draft) if after == "queued" else (None, None)),
+            **(named[0] if named else {}),
         )
-        for (before, _), (after, at) in moves
+        for (before, *_), (after, at, *named) in moves
     ]
 
 
@@ -73,18 +75,20 @@ def _draft(
     released: float,
     kind: Kind | None = None,
     draft: bool = True,
+    tip: bool | None = None,
 ) -> list[str]:
     """A landing that runs its head's CI in the turn, then merges.
 
     `draft` is whether it stood in the line with a draft's head; a ready PR whose head has
-    no CI run stands with none.
+    no CI run stands with none. `tip` is whether its line into Testing says it published
+    the tip that run tests; None names nothing.
     """
     return _landing(
         pr,
         ("armed", asked - 1),
         ("queued", asked),
         ("holding", taken),
-        ("testing", taken + 5),
+        ("testing", taken + 5, {"tip": tip}),
         ("merging", released - 10),
         ("merged", released),
         ("resolving", released),
@@ -405,6 +409,21 @@ def test_a_ready_pr_that_runs_its_ci_in_the_turn_is_not_stacked():
         ("10011", 100, ("10013",)),
         ("10012", 410, ()),
     ]
+
+
+def test_no_landing_takes_the_next_grant_on_a_lone_holder_that_published_no_tip():
+    unpublished = [*_draft("10001", 0, 0, 300, tip=False), *TWO_DRAFTS[8:]]
+    assert _held_from(unpublished, PIPELINED)[1] == ("10002", 320, 620)
+
+
+def test_a_holder_that_stacks_a_draft_publishes_its_batchs_tip_whatever_its_record_says():
+    pairs = replace(PIPELINED, max_stacked=2)
+    unpublished = [
+        *DRAFTS[:-24],
+        *_draft("10011", 10, 100, 400, tip=False),
+        *DRAFTS[-16:],
+    ]
+    assert _held_from(unpublished, pairs) == _held_from(DRAFTS, pairs)
 
 
 def test_a_queued_line_from_before_the_draft_field_reads_a_run_in_the_turn_as_a_draft():
