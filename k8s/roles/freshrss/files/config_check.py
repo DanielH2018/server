@@ -13,6 +13,7 @@ snapshot names are printed, and a snapshot naming a credential is refused before
 read.
 """
 
+import argparse
 import json
 import re
 import sys
@@ -232,4 +233,7 @@ def main(snapshot_path: Path = SNAPSHOT, data_dir: Path = DATA_DIR) -> int:
 
 
 if __name__ == "__main__":
+    argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    ).parse_args()
     sys.exit(main())
