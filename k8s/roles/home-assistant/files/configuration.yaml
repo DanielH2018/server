@@ -11,6 +11,10 @@ homeassistant:
   # inlined here (the HA-config validator rejects Jinja markers in configuration.yaml).
   external_url: !secret external_url
   internal_url: !secret internal_url
+  time_zone: America/Chicago
+  unit_system: us_customary
+  country: US
+  currency: USD
 
 # Frontend theme — a compact dark theme for the Bedroom dashboard. It is defined but NOT pinned
 # to the view: the pin makes the cast receiver throw on every connect-back cycle.
@@ -59,6 +63,17 @@ input_datetime: !include input_datetime.yaml
 
 # Timers: the Tap Dial light-dial window.
 timer: !include timer.yaml
+
+# The three Hue bulbs as one light. Adaptive lighting, Google Assistant and the scripts target
+# light.bedroom_lights, which a UI group helper would shadow as light.bedroom_lights_2.
+light:
+  - platform: group
+    name: Bedroom Lights
+    unique_id: bedroom_lights
+    entities:
+      - light.0x001788010ff4ac53
+      - light.0x001788010ff46108
+      - light.0x001788010ff47ed0
 
 # A full HA restart loads the integration; scripts target the exact entity_id
 # switch.bedroom_adaptive_lighting_bedroom.

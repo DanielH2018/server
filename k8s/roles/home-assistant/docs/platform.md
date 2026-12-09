@@ -338,6 +338,8 @@ nothing uses. Deleting them is an operator action in the UI.
 - **All persistent state is the `home-assistant-config` Longhorn PVC → `/config`** (`longhorn`
   class → daily R2 backup, ADR 0007; Kopia stopped covering this at the cutover): the SQLite
   recorder DB, `.storage/`, secrets, automations, and the templated `configuration.yaml`.
+  That Longhorn backup is the only one: HA's own automatic backup stays off, by the
+  operator's ruling of 2026-12-09.
   **The "could not validate that the sqlite3 database was shutdown cleanly" warning on every boot is
   benign and not worth chasing with a longer shutdown grace** — a timed `docker stop` hit the full
   grace and exited 137 (SIGKILL) at both 30s and 90s, so HA under the LSIO/s6 image is effectively
