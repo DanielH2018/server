@@ -99,6 +99,8 @@ UNSORTED_ITEMS = re.compile(r"\.items\(\)(?![^\n]*\bsort\b)")
 
 # A `logger` call outside a comment line: the word, then a flag or a here-string.
 
+# DECIDED: the slug names a file in the operator's auto-memory store, outside the repo. The
+# standing list holds rulings with no code site, so no repo doc carries it.
 STANDING_SLUG = "review-standing-decisions"
 # The surfaces a review primes from; each must name the slug the memory store holds.
 PRIMED_SURFACES = frozenset(
@@ -305,8 +307,8 @@ ROWS = (
     Census(
         name="review-surfaces-name-the-standing-slug",
         reason=(
-            "The positive half of the retired-slug row: each surface a review primes from must "
-            f"name `{STANDING_SLUG}`, the slug the memory store holds."
+            "Each surface a review primes from must name "
+            f"`{STANDING_SLUG}`, the slug the operator's auto-memory store holds."
         ),
         files=lambda: sorted(PRIMED_SURFACES),
         offence=lambda s: (
