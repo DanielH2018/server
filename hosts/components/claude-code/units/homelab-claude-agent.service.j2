@@ -9,11 +9,19 @@ After=network-online.target
 # homelab-secrets renders the agent's gh login under /run, which a boot empties.
 Wants=homelab-secrets.service
 After=homelab-secrets.service
+# network-online.target is reached before names resolve when Pi-hole is still starting in the
+# cluster, so a failed run retries, and gives up after 10 starts in 15 minutes.
+StartLimitIntervalSec=15min
+StartLimitBurst=10
 
 [Service]
 Type=oneshot
 # Active after a clean run, so reconcile's try-restart reruns it when its inputs change.
 RemainAfterExit=yes
+# RestartMode=direct skips the failed state between tries, so OnFailure= pages only on the last.
+Restart=on-failure
+RestartMode=direct
+RestartSec=1min
 SyslogLevel=notice
 ExecStart=/usr/lib/homelab/claude-agent-setup
 
