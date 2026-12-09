@@ -39,6 +39,10 @@ bazarr_k8s_subtitle_providers:
   - opensubtitlescom
   - supersubtitles
 
+flux_cronjob_gates:
+  bazarr-providers-check:
+    kind: verify
+
 bazarr_k8s_providers_check_schedule: "47 6 * * *"
 bazarr_k8s_providers_check_image: python:3.15-alpine@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
 # Above the check's worst case: one 15 s request and a cold image pull.

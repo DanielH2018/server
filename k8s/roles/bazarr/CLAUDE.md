@@ -58,8 +58,9 @@ on the `bazarr-config` PVC, so a grep of the tree proves nothing about the live 
 compares it with `bazarr_k8s_subtitle_providers` in `defaults/main.yml`, and logs one
 `bazarr-providers-check: <verdict>` line. Read it with
 `uv run python scripts/diagnostics/probe.py loki-query '{container="bazarr-providers-check"}' --since 48h`.
-Drift exits 0 and pages nobody; an unreachable API or a rejected key leaves the Job Failed. The
-check never writes to Bazarr. After a deliberate change in the UI, edit the list in the defaults.
+Drift exits 0 and pages nobody; an unreachable API or a rejected key leaves the Job Failed.
+`flux_cronjob_gates` names the CronJob, so Flux runs a copy as a verify gate once bazarr is Ready,
+and a failed copy holds the revision. The check never writes to Bazarr. After a deliberate change in the UI, edit the list in the defaults.
 The API key reaches the pod as a whole `X-API-KEY: <key>` header
 (`templates/providers-check-secret.yaml.j2` says why it is not the bare key). The check covers
 providers only, not the language profile or `minimum_score`.
