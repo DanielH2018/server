@@ -5,6 +5,7 @@
 | `authelia-config` | Daily | R2 | every day |
 | `zigbee2mqtt-data` | Daily | R2 | every day |
 | `home-assistant-config` | Daily | R2 | every day |
+| `n8n-export` | Daily | R2 | every day |
 | `vaultwarden-data` | Daily | R2 | every day |
 | `airflow-postgres-data` | Daily | R2 | every day |
 | `code-server-workspace` | Weekly | B2 | Sunday |

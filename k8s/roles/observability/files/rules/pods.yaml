@@ -1,7 +1,8 @@
-# The B7 pod producers: autofix-bridge, the two cloudflare-ddns Deployments and the pi-peer-backup
-# CronJob. Plain YAML, never Jinja: prometheus-rules.yaml.j2 carries this file verbatim. The
-# design is docs/archive/monitoring/m6-retire-kuma.md, batch B7. A pod exports its
-# verdict through a metrics endpoint rather than a textfile or a Pushgateway.
+# The B7 pod producers: autofix-bridge, the two cloudflare-ddns Deployments, the pi-peer-backup
+# CronJob, and the n8n-export CronJob's freshness. Plain YAML, never Jinja:
+# prometheus-rules.yaml.j2 carries this file verbatim. The design is
+# docs/archive/monitoring/m6-retire-kuma.md, batch B7. A pod exports its verdict through a
+# metrics endpoint rather than a textfile or a Pushgateway.
 # pod-producers.yaml holds B6b's, which this file's CronJob half copies.
 #
 # THREE SOURCES.
@@ -152,3 +153,23 @@ groups:
             WireGuard peer keys have not been copied off daniel-pi for three nights. Read
             `kubectl -n homelab get jobs` for its newest Job and that Job's logs. A failed
             export of the verdict ends the run with exit 1.
+      # The same shape for n8n's nightly workflow export: 259200s is three periods of
+      # n8n_k8s_export_schedule. A stale export lets the daily R2 backup keep a green, old copy.
+      - alert: N8nExportNotReporting
+        expr: |
+          (
+              time() - kube_cronjob_status_last_successful_time{namespace="homelab", cronjob="n8n-export"} > 259200
+            or
+              absent_over_time(kube_cronjob_status_last_successful_time{namespace="homelab", cronjob="n8n-export"}[72h])
+          )
+          unless on () (up{job="kube-state-metrics"} == 0)
+        for: 5m
+        labels:
+          severity: warning
+          service: n8n
+        annotations:
+          summary: 'n8n: the workflow export has not succeeded in three nights.'
+          description: >-
+            The n8n-export CronJob has not succeeded in 72 hours, so the daily backup holds an
+            old copy of the workflows. Read the newest n8n-export Job's logs. The Job cannot
+            schedule while the n8n pod is down.
