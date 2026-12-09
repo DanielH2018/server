@@ -110,7 +110,14 @@ controllers apply every service, and an exemption would be a lasting hole for th
   so Flux reconciles as many tags at once as the deploy play rolls workloads, and the
   soak holds the extra worker from the start of a rollout.
   `scripts/deploy_tools/chained_timeout.py:CONCURRENT` sizes `verify`'s queueing term from
-  the width alone.
+  the width alone;
+- mounts a memory-backed emptyDir at a controller's `TUF_ROOT`, which upstream sets to
+  `/tmp/.sigstore` on source-controller. Sigstore's TUF cache lives there. On the disk-backed
+  `tmp` emptyDir, a file truncated by an unclean reboot survived the container's restart, and
+  every OCIRepository failed verification until the operator deleted the pod. A tmpfs is
+  empty after any reboot
+  (`tests/k8s/workloads/test_flux_role.py::test_source_controllers_tuf_cache_is_memory_backed`).
+  The weekly reboot never hit this, because kubelet's graceful shutdown replaces the pod.
 
 **This role reads `containers_list`.** The `tier_priority_class` call above makes it one, so
 an added, removed or reordered entry reaches `flux` through the GitOps broad plane, whatever

@@ -14,7 +14,9 @@ filter. Each property here is one the fleet guards cannot see:
   `restart_on: []` and no controller pod reads the notification Secrets;
 - kustomize-controller's `--concurrent` equals `k8s_rollout_batch_width` plus the soak's one
   worker, and the width alone is the figure `chained_timeout.py` derives `verify`'s queueing
-  term from.
+  term from;
+- source-controller's `TUF_ROOT` sits on a memory-backed volume, so an unclean reboot cannot
+  leave a truncated Sigstore cache that fails every signature check.
 
 The sync objects' properties are in test_flux_sync.py.
 
@@ -332,6 +334,62 @@ def test_resources_for_a_deployment_the_install_lacks_are_refused():
             {},
             {"kustomize-controller": {"requests": {"memory": "192Mi"}}},
         )
+
+
+# --- source-controller's TUF cache does not survive a reboot ------------------------------
+
+
+def volume_backing(pod: dict, path: str) -> dict:
+    """The volume of the first container's mount whose `mountPath` is the longest prefix of `path`."""
+    container = pod["containers"][0]
+    mounts = [
+        m
+        for m in container.get("volumeMounts", [])
+        if path == m["mountPath"] or path.startswith(m["mountPath"].rstrip("/") + "/")
+    ]
+    mount = max(mounts, key=lambda m: len(m["mountPath"]))
+    return next(v for v in pod["volumes"] if v["name"] == mount["name"])
+
+
+def _pod(docs: list[dict], deployment: str) -> dict:
+    return next(
+        d
+        for d in docs
+        if d["kind"] == "Deployment" and d["metadata"]["name"] == deployment
+    )["spec"]["template"]["spec"]
+
+
+def test_source_controllers_tuf_cache_is_memory_backed():
+    # fact: k8s/roles/flux/CLAUDE.md#How the render meets the fleet guards
+    pod = _pod(_flux_docs(), "source-controller")
+    env = {e["name"]: e.get("value") for e in pod["containers"][0]["env"]}
+    volume = volume_backing(pod, env["TUF_ROOT"])
+    assert volume["emptyDir"]["medium"] == "Memory", volume
+
+
+def test_a_container_without_tuf_root_gets_no_memory_volume():
+    out = repo_filters()["flux_components"](_DEPLOYMENT, {}, "c", {"cache": "cache"})
+    docs: list[dict] = as_object_list(
+        list(yaml_fast.safe_load_all(out)), "flux install"
+    )
+    pod = _pod(docs, "source-controller")
+    assert [v["name"] for v in pod["volumes"]] == ["source-controller-cache"]
+
+
+def test_a_tuf_root_under_a_disk_volume_is_mounted_from_memory():
+    install = _DEPLOYMENT.replace(
+        "image: x", "image: x\n        env: [{name: TUF_ROOT, value: /cache/.sigstore}]"
+    )
+    out = repo_filters()["flux_components"](install, {}, "c", {"cache": "cache"})
+    docs: list[dict] = as_object_list(
+        list(yaml_fast.safe_load_all(out)), "flux install"
+    )
+    pod = _pod(docs, "source-controller")
+    assert volume_backing(pod, "/cache/.sigstore") == {
+        "name": "source-controller-tuf",
+        "emptyDir": {"medium": "Memory", "sizeLimit": "16Mi"},
+    }
+    assert volume_backing(pod, "/cache/other")["name"] == "source-controller-cache"
 
 
 # --- This PR's Secrets roll no controller -------------------------------------------------

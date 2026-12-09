@@ -17,10 +17,14 @@ closes each one at render time, and sets the controller flags the role names:
   value upstream passes for the same flag. kustomize-controller's `--concurrent` is the one
   the role sets (D5.1c);
 - each Deployment's entry in `controller_resources` is merged into its first container's
-  `resources`, so one controller's request moves without a hand edit to the vendored file.
+  `resources`, so one controller's request moves without a hand edit to the vendored file;
+- a first container whose env sets `TUF_ROOT` gets a memory-backed emptyDir mounted at that
+  path. source-controller keeps Sigstore's TUF cache there. On the disk-backed `tmp` emptyDir,
+  a file truncated by an unclean node shutdown survives the container's restart, and every
+  signature check fails until the pod is deleted. A tmpfs is empty after any reboot.
 
-A merge patch can neither replace nor rename one item of a list, so the flags and the
-rename are code rather than patch data. Each renamed item is written with `name` as its first
+A merge patch can neither replace nor rename one item of a list, so the flags, the rename and
+the TUF mount are code rather than patch data. Each renamed item is written with `name` as its first
 key. `_IndentedDumper` indents every block sequence two columns under its key, the style the
 hand-written templates use. That is a style choice only: the volume-name guard (`volume_blocks`
 in `tests/k8s/workloads/test_volume_names_descriptive.py`) reads PyYAML's default form too, so dropping
@@ -33,6 +37,9 @@ from typing import override
 import yaml
 
 from renderer.template_filters.role_label import _Dumper, _Loader
+
+# Sigstore's TUF metadata and trusted root total tens of KiB; the limit only bounds a runaway.
+_TUF_CACHE = {"medium": "Memory", "sizeLimit": "16Mi"}
 
 
 class _IndentedDumper(_Dumper):
@@ -55,6 +62,20 @@ def _merge(base: dict, patch: dict) -> None:
 def _named_first(item: dict, name: str) -> dict:
     """`item` with its `name` replaced by `name`, written as the first key."""
     return {"name": name, **{k: v for k, v in item.items() if k != "name"}}
+
+
+def _mount_tuf_root_in_memory(deployment: str, pod: dict) -> None:
+    """Mount a memory-backed emptyDir at the first container's `TUF_ROOT`, if it sets one."""
+    container = pod["containers"][0]
+    root = next(
+        (e.get("value") for e in container.get("env", []) if e["name"] == "TUF_ROOT"),
+        None,
+    )
+    if root is None:
+        return
+    volume = f"{deployment}-tuf"
+    pod.setdefault("volumes", []).append({"name": volume, "emptyDir": dict(_TUF_CACHE)})
+    container.setdefault("volumeMounts", []).append({"name": volume, "mountPath": root})
 
 
 def _set_args(container: dict, flags: list[str]) -> None:
@@ -146,6 +167,7 @@ def flux_components(
                     _named_first(m, renames[m["name"]])
                     for m in container["volumeMounts"]
                 ]
+        _mount_tuf_root_in_memory(name, pod)
     return yaml.dump_all(
         docs,
         Dumper=_IndentedDumper,
