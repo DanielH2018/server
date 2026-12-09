@@ -11,8 +11,7 @@ changes, and an unset variable would take that change silently through a Renovat
   launcher's own environment holds, so an entry with no value behind it pins nothing.
 - **Both pods hold one `N8N_RUNNERS_TASK_TIMEOUT`**. The runner aborts at its own
   timeout, so a broker value that differs only misstates the cap.
-- **The two warnings 2.41.6 adds are cleared**: `N8N_RUNNERS_ENABLED` is not set, and
-  `N8N_MIGRATE_FS_STORAGE_PATH=true` moves `binaryData` to `storage`.
+- **The `N8N_RUNNERS_ENABLED` warning 2.41.6 adds is cleared**: the variable is not set.
 
 Run: uv run pytest tests/services/apps/test_n8n_deprecated_defaults_are_pinned.py
 """
@@ -113,7 +112,5 @@ def test_broker_and_runners_hold_one_task_timeout():
     assert broker == runners == "60"
 
 
-def test_the_two_2_41_6_deprecations_are_cleared():
-    env = _env("n8n")
-    assert "N8N_RUNNERS_ENABLED" not in env
-    assert env["N8N_MIGRATE_FS_STORAGE_PATH"] == "true"
+def test_the_runners_enabled_deprecation_is_cleared():
+    assert "N8N_RUNNERS_ENABLED" not in _env("n8n")

@@ -40,7 +40,9 @@ automations do.
   **A Marketplace integration or card lands in** `/config/custom_components/` or `/config/www/`,
   which are PVC state — the repo has no init pattern that declares one, so every such package is
   a one-time dashboard action and survives only because the Longhorn PVC does. Record any such
-  install in this file.
+  install in this file. Two are installed: **Adaptive Lighting** (`adaptive_lighting`), whose
+  settings `configuration.yaml` declares, and **DREO** (`dreo`), a UI config entry listed under
+  *Integrations that exist only as UI config entries* below.
 - **Two files reach `/config` from Secrets, not from git.** The `config-install` init container
   installs `secrets.yaml` from the `home-assistant-secrets` Secret, which
   `templates/config/secrets.yaml.j2` renders, and `google_service_account.json` from the
@@ -305,6 +307,32 @@ interactive. Rejected, and the reasons are worth keeping because the proposal re
     re-mints the IEEE ids** → re-apply (the one-off WS loop reuses `probe.py`'s token/IP/WS helpers).
     `switch.desk_surge_protector_strip` already had a clean id. `automation.bedroom_air_purifier_presence`
     references the renamed `switch.air_purifier`.
+
+## Integrations that exist only as UI config entries
+
+These integrations accept no YAML setup, so HA keeps them as config entries in
+`/config/.storage/core.config_entries` on the PVC. A rebuild without the PVC re-adds each one
+in Settings → Devices & services → Add integration, with the settings below. Each was read
+from `GET /api/config/config_entries/entry` on 2026-12-09. No credential is recorded here.
+
+- **MQTT** (`mqtt`): broker `mosquitto`, port 1883, the in-namespace Service of the
+  `mosquitto` role. It authenticates as the broker's single user, the SOPS keys
+  `mqtt_username` and `mqtt_password`. Every Zigbee2MQTT entity arrives through it by MQTT
+  discovery.
+- **Network UPS Tools** (`nut`): host `nut.homelab.svc.cluster.local`, port 3493, the
+  Service of the `nut` role.
+- **Google Cast** (`cast`): known host `10.0.0.137`, the Nest Hub Max's reserved lease.
+  `SETUP.md` §10d has the steps and why discovery cannot find it.
+- **DREO** (`dreo`, Marketplace): the operator's Dreo cloud account login. It provides
+  `fan.tower_fan`.
+- **AirGradient** (`airgradient`): the local AirGradient ONE, device name `I-9PSL`. The
+  repo does not hold its LAN address; read it from the entry's device page before a rebuild.
+  Pod networking has no mDNS, so the entry takes an address, not a discovered name.
+- **Met.no** (`met`): the entry `Home`, created at onboarding, which follows the home zone's
+  location and takes no other setting.
+
+Onboarding also created `shopping_list`, `radio_browser` and `google_translate` entries, which
+nothing uses. Deleting them is an operator action in the UI.
 
 ## Storage and networking
 - **All persistent state is the `home-assistant-config` Longhorn PVC → `/config`** (`longhorn`

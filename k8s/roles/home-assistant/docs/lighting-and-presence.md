@@ -377,3 +377,70 @@ and the bedtime/wake routines that drive them.
   softening and the "you slept N h" note were removed: their only source, `sensor.pixel_9_pro_sleep_duration`, no
   longer exists on either device. The `wake_brightness` comment in `custom_templates/lighting.jinja`
   says what rebuilding it would take.
+
+## Zigbee device settings
+
+Zigbee2MQTT keeps each device's settings on the device and in its own data volume, not in
+git, so a re-pair resets them. This table is the intended setting set for the bedroom's
+battery devices. To restore it after a re-pair, apply each row marked *re-apply* with
+`scripts/z2m/set_device_option.sh '<device>' <key> <value>`, top to bottom, as the
+`z2m-device-setting` skill describes. A row marked *skip* is not re-applied.
+
+The values were read from the live HA entities on 2026-12-09. The *Value* column holds what
+Z2M accepts on `zigbee2mqtt/<device>/set`, which is not always what HA displays: HA shows the
+two AI switches as `on`/`off`, and Z2M takes `"ON"`/`"OFF"`.
+
+Status means:
+
+- **deliberate**: chosen for a recorded reason, given in the *Why* column.
+- **untuned**: nobody chose it; it is the value as read on 2026-12-09.
+- **intended**: the value the device should carry, not yet applied.
+
+### Aqara FP300
+
+The two sampling presets come first. Each `*_sampling` preset other than `custom` sets its own
+period, interval and threshold, and Z2M documents those values as taking effect in `custom`
+mode only. So while a preset is `low` or `high`, its dependent rows are *skip*: writing one
+could switch the preset to `custom` or be ignored. Change a preset to `custom` only on
+purpose, then set its dependent rows after it.
+
+| Key | Value | Status | Action | Why |
+|---|---|---|---|---|
+| `presence_detection_options` | `mmwave` | deliberate | re-apply | Radar only, so a stationary person holds presence; PIR sees only motion. See *Presence, adaptive lighting and the mediator* above. |
+| `motion_sensitivity` | `high` | deliberate | re-apply | The desk-sitting false-absence fix. A change causes a ~26 s false `presence: false` blip. |
+| `absence_delay_timer` | `60` | deliberate | re-apply | Seconds before the device reports absence; the hold-versus-prompt trade-off. Range 1-300. |
+| `ai_interference_source_selfidentification` | `"ON"` | deliberate | re-apply | Tried against the fan false-hold. It had no effect and was left on. |
+| `ai_sensitivity_adaptive` | `"OFF"` | untuned | re-apply | |
+| `pir_detection_interval` | `30` | untuned | re-apply | Seconds; inert while `presence_detection_options` is `mmwave`. |
+| `detection_range` | `16777215` | untuned | re-apply | A 24-bit mask of 0.25 m zones; all bits set is the full 0-6 m range. The converter also reports this value when the device answers with an empty buffer, so the reading alone does not prove all zones are set. |
+| `led_disabled_night` | `false` | untuned | re-apply | |
+| `temp_and_humidity_sampling` | `low` | untuned | re-apply | Preset. |
+| `temp_and_humidity_sampling_period` | `600` | untuned | skip | Seconds; follows the `low` preset. |
+| `temp_reporting_mode` | `threshold and interval` | untuned | skip | Follows the preset. |
+| `temp_reporting_interval` | `3600` | untuned | skip | Seconds; follows the preset. |
+| `temp_reporting_threshold` | `1` | untuned | skip | °C; follows the preset. |
+| `humidity_report_mode` | `threshold and interval` | untuned | skip | Follows the preset. |
+| `humidity_reporting_interval` | `3600` | untuned | skip | Seconds; follows the preset. |
+| `humidity_reporting_threshold` | `15` | untuned | skip | %; follows the preset. |
+| `light_sampling` | `high` | untuned | re-apply | Preset. The lux gate reads the T1, not the FP300, so this rate drives only the FP300's own consumers. |
+| `light_sampling_period` | `10` | untuned | skip | Seconds; follows the `high` preset. |
+| `light_report_mode` | `threshold and interval` | untuned | skip | Follows the preset. |
+| `light_reporting_interval` | `3600` | untuned | skip | Seconds; follows the preset. |
+| `light_reporting_threshold` | `15` | untuned | skip | %; follows the preset. |
+
+### Aqara T1
+
+| Key | Value | Status | Action | Why |
+|---|---|---|---|---|
+| `detection_period` | `5` | deliberate | re-apply | Seconds. The factory default, kept on purpose: it is the fast end, and reports land 2-9 s after a light switch. Range 1-59. See *Z2M runtime state on the T1* above. |
+
+### Tap Dial
+
+The Tap Dial's one setting is a Z2M device option, not a device setting, so it goes to
+`zigbee2mqtt/bridge/request/device/options` rather than `zigbee2mqtt/Tap Dial/set`. Z2M keeps
+it in `devices.yaml`, so a re-pair drops it too. Apply it with
+`scripts/z2m/set_device_option.sh --options 'Tap Dial' availability '{"timeout":150}'`.
+
+| Key | Value | Status | Action | Why |
+|---|---|---|---|---|
+| `availability` | `{"timeout": 150}` | intended | apply with `--options` | Minutes. The dial checks in about every 124 minutes, so the global 60-minute `availability.passive.timeout` reads it offline for about an hour of each cycle. 150 clears one check-in with margin. The global value stays at 60, because `bedroom_sensor_offline_alert` relies on it to catch an FP300 dropout. |
