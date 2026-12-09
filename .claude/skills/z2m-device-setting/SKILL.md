@@ -20,8 +20,10 @@ reproducible. (Contrast: automations/scenes/scripts ARE git-managed — use `ha-
 The judgement is here: which device (its Z2M friendly name — exact, spaces and all, e.g.
 `Aqara FP300`, `Tap Dial`), which option, and which value. The option names are the ones Z2M
 exposes for the device (HA shows them as `number`/`select` entities; the Z2M UI lists them
-under the device's *Exposes* tab). Every FP300 value applied so far and why is in
-`k8s/roles/home-assistant/docs/lighting-and-presence.md`.
+under the device's *Exposes* tab). The intended setting set for every bedroom device, each
+marked deliberate or untuned, is the table in the *Zigbee device settings* section of
+`k8s/roles/home-assistant/docs/lighting-and-presence.md`. After a re-pair, re-apply its rows in
+order.
 
 ## 2. Apply and confirm
 
@@ -31,6 +33,15 @@ republishes against what was asked:
 
 ```bash
 scripts/z2m/set_device_option.sh 'Aqara FP300' motion_sensitivity high
+```
+
+A Z2M per-device option, such as the Tap Dial's `availability` timeout, is not a device
+setting: Z2M keeps it in `devices.yaml`. Pass `--options` first, and the script publishes to
+`zigbee2mqtt/bridge/request/device/options` and confirms from the bridge's reply
+(`scripts/z2m/tests/test_set_device_option.py::test_options_mode_sets_a_device_option_through_the_bridge`):
+
+```bash
+scripts/z2m/set_device_option.sh --options 'Tap Dial' availability '{"timeout":150}'
 ```
 
 A value that parses as JSON is sent as JSON (`60`, `true`), a bare word as a string; to force
@@ -56,9 +67,10 @@ If the setting changes what HA sees (e.g. presence hold behaviour), verify downs
 
 ## 3. Record it (the part people forget)
 
-Document the applied setting + value + rationale in
-`k8s/roles/home-assistant/docs/lighting-and-presence.md` (the FP300 tuning is already noted there),
-so it survives a re-pair and the next person knows it's intentional runtime state, not drift.
+Update the setting's row in the *Zigbee device settings* table of
+`k8s/roles/home-assistant/docs/lighting-and-presence.md`: the value, status `deliberate`, and the
+reason. The row is what survives a re-pair, and it tells the next person the value is intended
+runtime state, not drift.
 
 ## Related
 - **Rename a device:** different topic — `zigbee2mqtt/bridge/request/device/rename` with
