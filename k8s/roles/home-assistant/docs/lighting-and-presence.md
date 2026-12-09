@@ -437,9 +437,10 @@ purpose, then set its dependent rows after it.
 ### Tap Dial
 
 The Tap Dial's one setting is a Z2M device option, not a device setting, so it goes to
-`zigbee2mqtt/bridge/request/device/options` rather than `zigbee2mqtt/Tap Dial/set`, and
-`set_device_option.sh` cannot write it yet.
+`zigbee2mqtt/bridge/request/device/options` rather than `zigbee2mqtt/Tap Dial/set`. Z2M keeps
+it in `devices.yaml`, so a re-pair drops it too. Apply it with
+`scripts/z2m/set_device_option.sh --options 'Tap Dial' availability '{"timeout":150}'`.
 
 | Key | Value | Status | Action | Why |
 |---|---|---|---|---|
-| `availability` | `{"timeout": 150}` | intended | apply once a write path exists | Minutes. The dial checks in about every 124 minutes, so the global 60-minute `availability.passive.timeout` reads it offline for about an hour of each cycle. 150 clears one check-in with margin. The global value stays at 60, because `bedroom_sensor_offline_alert` relies on it to catch an FP300 dropout. |
+| `availability` | `{"timeout": 150}` | intended | apply with `--options` | Minutes. The dial checks in about every 124 minutes, so the global 60-minute `availability.passive.timeout` reads it offline for about an hour of each cycle. 150 clears one check-in with margin. The global value stays at 60, because `bedroom_sensor_offline_alert` relies on it to catch an FP300 dropout. |

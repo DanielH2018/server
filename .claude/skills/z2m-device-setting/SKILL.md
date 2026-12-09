@@ -35,6 +35,15 @@ republishes against what was asked:
 scripts/z2m/set_device_option.sh 'Aqara FP300' motion_sensitivity high
 ```
 
+A Z2M per-device option, such as the Tap Dial's `availability` timeout, is not a device
+setting: Z2M keeps it in `devices.yaml`. Pass `--options` first, and the script publishes to
+`zigbee2mqtt/bridge/request/device/options` and confirms from the bridge's reply
+(`scripts/z2m/tests/test_set_device_option.py::test_options_mode_sets_a_device_option_through_the_bridge`):
+
+```bash
+scripts/z2m/set_device_option.sh --options 'Tap Dial' availability '{"timeout":150}'
+```
+
 A value that parses as JSON is sent as JSON (`60`, `true`), a bare word as a string; to force
 a string that looks like a number, quote it yourself (`'"60"'`)
 (`scripts/z2m/tests/test_set_device_option.py::test_a_bare_word_is_sent_as_a_json_string`).
