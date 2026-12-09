@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/secrets.py
-generated_at: 2026-12-09 06:17 UTC
-generated_sha: 10928be16
+generated_at: 2026-12-09 18:17 UTC
+generated_sha: a03a4ab4e
 ---
 
 !!! warning "Generated file — do not edit"
@@ -149,7 +149,7 @@ lives in a third-party system; rotate there first.
 | `monitor_bridge_deploy_pipeline_github_token` | 2026-10-11 | 2027-09-22 | 287 |
 | `monitor_discord_webhook_url` | 2026-09-19 | 2027-08-27 | 261 |
 | `mullvad_account` | 2025-11-16 | 2026-10-18 | -52 |
-| `riot_api_key` | 2026-11-27 | 2027-11-10 | 336 |
+| `riot_api_key` | 2026-12-09 | 2027-11-22 | 348 |
 | `vaultwarden_push_installation_id` | 2026-12-03 | 2027-11-16 | 342 |
 | `vaultwarden_push_installation_key` | 2026-12-03 | 2027-11-27 | 353 |
 | `weather_api_key` | 2026-08-30 | 2027-08-04 | 238 |

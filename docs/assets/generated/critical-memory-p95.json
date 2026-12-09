@@ -15,7 +15,7 @@
     "homelab/crowdsec/lapi-register": 16,
     "homelab/dockerhub-mirror/dockerhub-mirror": 64,
     "homelab/ghcr-mirror/ghcr-mirror": 32,
-    "homelab/ghcr-mirror/ghcr-resume": 80,
+    "homelab/ghcr-mirror/ghcr-resume": 48,
     "homelab/home-assistant/home-assistant": 1232,
     "homelab/monitor-bridge/monitor-bridge": 32,
     "homelab/mosquitto/mosquitto": 16,
