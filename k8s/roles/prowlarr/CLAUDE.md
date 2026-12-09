@@ -33,6 +33,10 @@ challenges for the indexers by rendering attacker-supplied pages in a headless b
   (`k8s/roles/prowlarr/tests/test_seed_prowlarr_app_keys.py::test_a_second_run_writes_nothing`).
 - **When `ProwlarrAppSyncFailing` pages, read the last `prowlarr-app-keys` run's log.** A
   failure other than the key needs a hand fix in Settings → Apps.
+- **Prowlarr answers 400 to a Host header outside its Allowed Hosts list.**
+  `k8s/templates/arr-allowed-hosts.yml.j2` derives the list from the Service names and the
+  `.local.` route. A caller that uses an IP or another name fails quietly, because Prowlarr
+  logs the rejection only at debug level.
 - **A `prowlarr-config` revert desyncs indexer IDs.** The other *arr apps store the IDs
   Prowlarr assigned, so a rollback needs a manual re-sync. The next hourly run repairs any
   stale key the snapshot restored.

@@ -2,7 +2,8 @@
 
 Lidarr listens on 8686 and speaks /api/v1; its key is SOPS `lidarr_api_key`. The run_arr
 tests put fake `kubectl`, `sops` and `curl` executables first on PATH and patch no module.
-The fake curl answers like Lidarr only at Lidarr's URL with Lidarr's key, so what reaches
+The fake curl answers like Lidarr only at Lidarr's Service name pinned to its ClusterIP, with
+Lidarr's key, so what reaches
 stdout depends on the probe routing the request correctly. It also refuses to connect unless it
 runs on the node holding Lidarr's pod, as the NetworkPolicy refuses a host process on the other
 node. The fake ssh runs its command as if on the named host.
@@ -96,7 +97,11 @@ url, config = sys.argv[-1], sys.stdin.read()
 max_time = int(sys.argv[sys.argv.index("--max-time") + 1])
 if os.environ.get("FAKE_RUNS_ON", HERE) != os.environ["LIDARR_NODE"]:
     sys.exit("curl: (7) Failed to connect")
-prefix = f"http://{LIDARR_IP}:8686/api/v1/"
+service = "lidarr.homelab.svc.cluster.local"
+pin = sys.argv[sys.argv.index("--resolve") + 1] if "--resolve" in sys.argv else None
+if pin != f"{service}:8686:{LIDARR_IP}":
+    sys.exit(f"curl: (6) Could not resolve host: {service}")
+prefix = f"http://{service}:8686/api/v1/"
 if url == prefix + SLOW_ROUTE and max_time < 120:
     sys.exit(f"curl: (28) Operation timed out after {max_time}001 milliseconds")
 if not url.startswith(prefix) or LIDARR_KEY not in config:

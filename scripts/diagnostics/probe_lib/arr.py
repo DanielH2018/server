@@ -13,7 +13,7 @@ import socket
 # never reaches.
 from diagnostics.probe_lib import core
 from diagnostics.probe_lib.core import config_get, ha_curl_argv
-from diagnostics.probe_lib.health_docker import resolve_service_ip
+from diagnostics.probe_lib.health_docker import resolve_service_ip, service_name_pin
 from diagnostics.probe_lib.vip_placement import ready_endpoint_nodes
 
 from lib.cli_help import ArgumentParser
@@ -197,10 +197,14 @@ def run_arr(ns: argparse.Namespace) -> int:
         )
         return 0
     cluster = getattr(ns, "cluster", DEFAULT_CLUSTER)
-    url = arr_url(resolve_arr_ip(ns.app, cluster), ns.app, ns.path)
+    service, pin = service_name_pin(
+        ns.app, ARR_PORTS[ns.app], resolve_arr_ip(ns.app, cluster)
+    )
+    url = arr_url(service, ns.app, ns.path)
     body = config_get(
         url,
         arr_curl_config(core.sops_extract(f"{ns.app}_api_key")),
+        resolve=pin,
         host=curl_host(ns.app, cluster),
         timeout=timeout,
     )

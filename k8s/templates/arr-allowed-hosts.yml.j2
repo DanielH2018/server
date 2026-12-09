@@ -1,0 +1,30 @@
+{#
+  Servarr's Allowed Hosts list, and the probe Host header it forces.
+
+  With `<APP>__SERVER__ALLOWEDHOSTS` set, the app answers 400 to any Host header not in the list,
+  except `localhost`, `127.0.0.1`, `[::1]` and the pod's own hostname, which it always admits.
+  Left empty, an app whose auth is `disabledForLocalAddresses` raises the "Allowed Hosts is not
+  configured" health warning (sonarr and prowlarr; radarr and lidarr require auth everywhere,
+  which silences it).
+
+  `arr_allowed_hosts_env` lists every name the app is reached by: the four DNS forms of its
+  Service, the `.local.` route, the public route when the entry has one, then `extra`. A caller
+  that uses a name or address outside the list fails with a 400 the app logs only at debug
+  level, so a new caller by IP needs that IP in `extra`. The port is not part of a match.
+
+  Indentation is fixed: the env entry sits at 12 spaces after `env:`, and the probe header at 14
+  inside an `httpGet:` block.
+#}
+{% macro arr_allowed_hosts_env(app, extra=[]) %}
+{%- set host = container_item.hostname | default(app) -%}
+{%- set service = [app, app ~ '.' ~ k8s_namespace, app ~ '.' ~ k8s_namespace ~ '.svc', app ~ '.' ~ k8s_namespace ~ '.svc.cluster.local'] -%}
+{%- set routes = [host ~ '.local.' ~ domain] + ([host ~ '.' ~ domain] if k8s_public_route and container_item.public_route | default(true) else []) %}
+            - name: {{ app | upper }}__SERVER__ALLOWEDHOSTS
+              value: "{{ (service + routes + extra) | join(',') }}"
+{%- endmacro %}
+{% macro probe_host_header() %}
+              # The kubelet sends the pod IP as Host, which Allowed Hosts rejects.
+              httpHeaders:
+                - name: Host
+                  value: localhost
+{%- endmacro %}
