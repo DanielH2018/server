@@ -6,7 +6,8 @@ shared conventions.
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=bazarr` gates the rollout
-- **Image:** `lscr.io/linuxserver/bazarr` (`bazarr_k8s_image`)
+- **Images:** `lscr.io/linuxserver/bazarr` (`bazarr_k8s_image`), `python`
+  (`bazarr_k8s_providers_check_image`)
 - **Route:** `bazarr.local.<domain>` (LAN only), Authelia one_factor
 - **Claims:** `bazarr-config` (weekly -> B2 (default target)), `media-data` (not Longhorn
   (media-local))
@@ -48,12 +49,22 @@ shared conventions.
   `netpol_from` on bazarr's `containers_list` entry, rendered through the shared
   `networkpolicy` macro (`scripts/renderer/template_filters/homepage_tiles.py:netpol_callers`).
 
-## Subtitle providers — PVC state, recorded here because the repo cannot hold it
+## Subtitle providers — PVC state, checked daily against a list in the defaults
 
 **Nothing in this role configures providers.** Bazarr keeps the selection in its own database
-on the `bazarr-config` PVC, so a grep of the tree proves nothing either way — the one place the
-"the repo describes the deployment" property does not hold here. This section is the record
-instead. It is a reading, not a declaration: change a provider in the UI and this goes stale.
+on the `bazarr-config` PVC, so a grep of the tree proves nothing about the live set. The
+`bazarr-providers-check` CronJob (`templates/providers-check-cronjob.yaml.j2`, 06:47 UTC) runs
+`files/providers_check.py`. It reads `general.enabled_providers` from `GET /api/system/settings`,
+compares it with `bazarr_k8s_subtitle_providers` in `defaults/main.yml`, and logs one
+`bazarr-providers-check: <verdict>` line. Read it with
+`uv run python scripts/diagnostics/probe.py loki-query '{container="bazarr-providers-check"}' --since 48h`.
+Drift exits 0 and pages nobody; an unreachable API or a rejected key leaves the Job Failed. The
+check never writes to Bazarr. After a deliberate change in the UI, edit the list in the defaults.
+The API key reaches the pod as a whole `X-API-KEY: <key>` header
+(`templates/providers-check-secret.yaml.j2` says why it is not the bare key). The check covers
+providers only, not the language profile or `minimum_score`.
+
+The table below is the reading from the day the check was added.
 
 Read from the live API on **2026-09-10** (`GET /api/system/settings` -> `general.enabled_providers`,
 cross-checked against `GET /api/providers`, authed with the SOPS `bazarr_api_key`):

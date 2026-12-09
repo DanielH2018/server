@@ -32,6 +32,24 @@ bazarr_k8s_mem_limit: 1024Mi
 bazarr_k8s_cpu_request: "100m"
 bazarr_k8s_mem_request: 128Mi
 
+# The providers Bazarr should have enabled. Its database holds the live set, and
+# bazarr-providers-check logs a DRIFT line when the two differ.
+bazarr_k8s_subtitle_providers:
+  - gestdown
+  - opensubtitlescom
+  - supersubtitles
+
+bazarr_k8s_providers_check_schedule: "47 6 * * *"
+bazarr_k8s_providers_check_image: python:3.15-alpine@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
+# Above the check's worst case: one 15 s request and a cold image pull.
+bazarr_k8s_providers_check_deadline_seconds: 300
+# Two schedule periods, so the newest Job outlives one period.
+bazarr_k8s_providers_check_job_ttl_seconds: 172800
+bazarr_k8s_providers_check_cpu_limit: "200m"
+bazarr_k8s_providers_check_mem_limit: 128Mi
+bazarr_k8s_providers_check_cpu_request: "10m"
+bazarr_k8s_providers_check_mem_request: 32Mi
+
 k8s_claims:
   - name: "{{ bazarr_k8s_claim }}"
     storage_class: "{{ bazarr_k8s_storage_class }}"
