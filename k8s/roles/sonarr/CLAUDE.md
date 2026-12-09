@@ -81,6 +81,13 @@ conventions.
   fixture API. `notification.yaml.j2` beside it is arr-notification's seed Job, which shares
   the directory, the ServiceAccount and the pod label; `k8s/roles/arr-notification/CLAUDE.md`
   has its design.
+- **Sonarr answers 400 to a Host header outside its Allowed Hosts list.**
+  `k8s/templates/arr-allowed-hosts.yml.j2` derives the list from the Service and the routes,
+  plus `sonarr_k8s_cluster_ip`, which fake-remux calls as Host. A new caller by IP adds its
+  address to `allowed_hosts_extra` in `templates/deployment.yaml.j2`. The probes send
+  `Host: localhost`, which Sonarr always admits. `probe.py arr` and postflight reach the
+  ClusterIP under the Service's cluster name through a `--resolve` pin
+  (`scripts/diagnostics/probe_lib/health_docker.py:service_name_pin`).
 - **The air-date Release Profile rejects fakes that race the real release.**
   `templates/verify/release-profile.yaml.j2` is a seed Job in `sonarr-verify` that declares a
   Sonarr Release Profile with the air-date restriction on. Sonarr then rejects a release whose

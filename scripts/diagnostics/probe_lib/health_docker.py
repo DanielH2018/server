@@ -141,6 +141,20 @@ def resolve_service_ip(name: str, cluster: str = DEFAULT_CLUSTER) -> str:
     return ip
 
 
+def service_name_pin(name: str, port: int, ip: str) -> tuple[str, str]:
+    """A Service's cluster DNS name, and a curl `--resolve` pin that sends it to `ip`.
+
+    A request to the bare ClusterIP carries the IP as its Host header, which an app with a
+    host allowlist (Sonarr and Prowlarr's Allowed Hosts) answers with a 400. The pin keeps the
+    direct ClusterIP hop while the Host names the Service, as an in-cluster caller's does.
+
+    Returns:
+        (host, pin): the name to put in the URL, and the `host:port:ip` pin for curl.
+    """
+    host = f"{name}.{core.k8s_namespace()}.svc.cluster.local"
+    return host, f"{host}:{port}:{ip}"
+
+
 def declared_on_pi(container: str, host_vars: Path | None = None) -> bool:
     """Does daniel-pi's inventory declare a Docker service by this name?
 

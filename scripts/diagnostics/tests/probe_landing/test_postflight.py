@@ -130,17 +130,27 @@ def test_the_arr_key_check_asks_for_the_path_its_route_admits_is_clean(monkeypat
     seen = []
 
     def record(url, header=None, timeout=None, resolve=None):
-        seen.append(url)
+        seen.append((url, resolve))
         return 200, "{}"
 
     respond(monkeypatch, record)
     for app in ("sonarr", "radarr", "prowlarr"):
         assert postflight.check_arr_key(app)[0] == postflight.OK
     # An exact list, not a subset check: a dropped app would leave a subset assertion passing.
+    # The Service name, not the bare ClusterIP: Allowed Hosts answers 400 to an IP as Host.
     assert seen == [
-        "http://10.0.0.1:8989/api/v3/queue",
-        "http://10.0.0.1:7878/api/v3/queue",
-        "http://10.0.0.1:9696/api/v1/indexer",
+        (
+            "http://sonarr.homelab.svc.cluster.local:8989/api/v3/queue",
+            "sonarr.homelab.svc.cluster.local:8989:10.0.0.1",
+        ),
+        (
+            "http://radarr.homelab.svc.cluster.local:7878/api/v3/queue",
+            "radarr.homelab.svc.cluster.local:7878:10.0.0.1",
+        ),
+        (
+            "http://prowlarr.homelab.svc.cluster.local:9696/api/v1/indexer",
+            "prowlarr.homelab.svc.cluster.local:9696:10.0.0.1",
+        ),
     ]
 
 
@@ -337,7 +347,7 @@ def test_an_unanswered_clusterip_falls_back_to_the_traefik_route(monkeypatch):
 
     def answer(url, header=None, timeout=postflight.core.DEFAULT_TIMEOUT, resolve=None):
         seen.append((url, resolve))
-        if url.startswith("http://10."):  # the ClusterIP attempt
+        if resolve and resolve.endswith(":10.0.0.1"):  # the ClusterIP attempt
             return 0, "curl: (7) Failed to connect"
         return 200, json.dumps({"status": "OK"})
 
