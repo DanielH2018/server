@@ -74,7 +74,7 @@ spec:
                   value: "false"
                 - name: N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS
                   value: "true"
-{{ job_hardened_security_context(writable_root="not tried read-only", non_root=true, run_as_user=1000) }}
+{{ job_hardened_security_context(non_root=true, run_as_user=1000) }}
               volumeMounts:
                 - name: n8n-data
                   mountPath: /home/node/.n8n
@@ -82,12 +82,16 @@ spec:
                   mountPath: /home/node/.n8n/.cache
                 - name: n8n-export
                   mountPath: /export
+                - name: n8n-export-tmp
+                  mountPath: /tmp
 {{ job_container_resources(cpu_limit='1', mem_limit='1024Mi', cpu_request='50m', mem_request='256Mi') }}
           volumes:
             - name: n8n-data
               persistentVolumeClaim:
                 claimName: {{ n8n_k8s_claim }}
             - name: n8n-cache
+              emptyDir: {}
+            - name: n8n-export-tmp
               emptyDir: {}
             - name: n8n-export
               persistentVolumeClaim:

@@ -170,7 +170,6 @@ groups:
         annotations:
           summary: 'n8n: the workflow export has not succeeded in three nights.'
           description: >-
-            The n8n-export CronJob has no successful run newer than 72 hours, so the n8n-export
-            claim's daily backup holds an old copy of the workflows. Read `kubectl -n homelab get
-            jobs` for the newest n8n-export Job and that Job's logs. The Job cannot schedule while
-            the n8n pod is down, because it must share n8n's node.
+            The n8n-export CronJob has not succeeded in 72 hours, so the daily backup holds an
+            old copy of the workflows. Read the newest n8n-export Job's logs. The Job cannot
+            schedule while the n8n pod is down.
