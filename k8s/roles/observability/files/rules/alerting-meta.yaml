@@ -63,15 +63,15 @@ groups:
             the last 30 minutes, for a reason other than a rate limit. Read
             alertmanager_notifications_failed_total by reason, and the alertmanager pod's log.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#alertmanagernotificationsfailing
-      # The 7m window always holds one failed flush per 5m group_interval; one or two stay under the
-      # 15m `for:` so a rollout's burst passes, three page.
+      # The 4m window always holds one failed flush per 2m group_interval; a burst of up to six
+      # failed flushes stays under the 15m `for:`, so a rollout's burst passes.
       # 15m matches the fleet's longest critical `for:`.
       # soak: "false" keeps the page but leaves the rule out of the deploy soak, so its 15m does
       # not hold every observability revision's soak window at 1020 s.
       - alert: AlertmanagerNotificationsRateLimited
         expr: >-
           sum by (integration)
-          (increase(alertmanager_notifications_failed_total{job="alertmanager", reason="rateLimited"}[7m])) > 0
+          (increase(alertmanager_notifications_failed_total{job="alertmanager", reason="rateLimited"}[4m])) > 0
         for: 15m
         labels:
           severity: critical
@@ -83,7 +83,7 @@ groups:
             15 minutes.
           description: >-
             The {{ $labels.integration }} integration refused Alertmanager's sends as rate
-            limited in every 7-minute window for 15 minutes, so its resends are not getting
+            limited in every 4-minute window for 15 minutes, so its resends are not getting
             through. Read the alertmanager pod's log, and look for an alert group that floods
             the receiver.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#alertmanagernotificationsratelimited

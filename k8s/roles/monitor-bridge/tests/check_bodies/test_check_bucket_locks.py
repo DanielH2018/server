@@ -137,6 +137,24 @@ def test_a_b2_refusal_is_cached_because_b2_billed_it(b2_cfg):
     assert later.calls == []
 
 
+def test_a_down_b2_lock_verdict_reprobes_after_the_retry_and_clears(b2_cfg):
+    src = FakeSources(
+        get_json=lambda url, headers: AUTH,
+        post_json=lambda url, payload, headers: {"buckets": [{}]},
+    )
+    assert not checks.b2.check_b2_object_lock(b2_cfg, src, now=1000.0)[0]
+    fixed = FakeSources(
+        state=src.state,
+        get_json=lambda url, headers: AUTH,
+        post_json=lambda url, payload, headers: {"buckets": [FILE_LOCKED]},
+    )
+    held = 1000.0 + b2_cfg.LOCK_DOWN_RETRY_S - 1
+    assert not checks.b2.check_b2_object_lock(b2_cfg, fixed, now=held)[0]
+    assert fixed.calls == []
+    ok, _ = checks.b2.check_b2_object_lock(b2_cfg, fixed, now=held + 1)
+    assert ok
+
+
 TODAY = date(2026, 11, 23)
 NOON = calendar.timegm((2026, 11, 23, 12, 0, 0))
 
@@ -248,6 +266,31 @@ def test_a_second_run_the_same_day_neither_uploads_nor_reads_r2(r2_cfg):
     assert ok and "checked" in msg
     assert later.calls == []
     assert len(bucket.puts) == 1
+
+
+def test_a_down_r2_lock_verdict_reprobes_after_the_retry_and_clears(r2_cfg):
+    bucket = FakeR2([_canary(TODAY - timedelta(days=1))], locked=set())
+    (ok, _), src = _run(r2_cfg, bucket)
+    assert not ok
+    bucket.locked = {_canary(TODAY)}
+    held = NOON + r2_cfg.LOCK_DOWN_RETRY_S - 1
+    (ok, _), later = _run(r2_cfg, bucket, now=held, state=src.state)
+    assert not ok
+    assert later.calls == []
+    (ok, msg), _ = _run(r2_cfg, bucket, now=held + 1, state=src.state)
+    assert ok, msg
+    assert len(bucket.puts) == 1
+
+
+def test_a_missing_lock_uploads_at_most_one_canary_an_hour(r2_cfg):
+    # fact: k8s/roles/monitor-bridge/CLAUDE.md#Autonomous-role contract (the one row that writes)
+    bucket = FakeR2([], locked=set())
+    state = None
+    for cycle in range(36):
+        (ok, _), src = _run(r2_cfg, bucket, now=NOON + cycle * 300, state=state)
+        assert not ok
+        state = src.state
+    assert len(bucket.puts) == 3
 
 
 def test_a_restarted_bridge_does_not_upload_a_canary_r2_already_holds(r2_cfg):
