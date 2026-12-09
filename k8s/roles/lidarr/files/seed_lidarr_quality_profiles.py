@@ -101,7 +101,8 @@ def declared_body(
         existing: The live profile, or the app's schema for a new one.
         name: The profile's name.
         allowed: The qualities it allows, kept in the app's ranking.
-        cutoff: The allowed quality an upgrade stops at.
+        cutoff: The allowed or fallback quality an upgrade stops at. A fallback cutoff is the
+            lowest rank, so every allowed quality meets it.
         upgrade_allowed: Whether Lidarr upgrades a file below the cutoff.
         fallback: Qualities it also allows, ranked below every quality in `allowed`, so
             Lidarr grabs one only when no allowed release qualifies and upgrades away from it.
@@ -115,15 +116,15 @@ def declared_body(
             f"{name!r}: quality name(s) {unknown} are not ones the app carries — "
             f"known: {sorted(by_name)}"
         )
-    if cutoff not in allowed:
-        raise SeedError(
-            f"{name!r}: the cutoff {cutoff!r} is not among its allowed qualities"
-        )
-
     if set(allowed) & set(fallback):
         raise SeedError(
             f"{name!r}: {sorted(set(allowed) & set(fallback))} cannot be both allowed "
             f"and a fallback"
+        )
+
+    if cutoff not in allowed + fallback:
+        raise SeedError(
+            f"{name!r}: the cutoff {cutoff!r} is not among its allowed or fallback qualities"
         )
 
     for item in items:

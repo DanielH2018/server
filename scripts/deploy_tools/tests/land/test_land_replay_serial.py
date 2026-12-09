@@ -162,6 +162,49 @@ def test_a_serial_pr_barred_past_drain_s_gives_the_turn_back_unmerged():
     assert next(t for t in day.takes if t.pr == "10046").taken >= serial.released
 
 
+def test_a_serial_pr_that_drained_in_two_asks_replays_each_hold_less_its_own_drain():
+    # The k8s 10047 merges at 100 and reaches its verdict at 160. The serial 10048 held the
+    # turn from 110 to 200 and drained 60 s of it, then from 230 to its merge at 330 and
+    # drained 40 s of that.
+    lines = [
+        *_held("10047", 0, 0, 100, Kind.K8S),
+        *_landing(
+            "10048",
+            ("armed", 109),
+            ("queued", 110),
+            ("holding", 110),
+            ("yielded", 200, {"drain": 60}),
+            ("queued", 230),
+            ("holding", 230),
+            ("merging", 320),
+            ("merged", 330),
+            ("resolving", 330, {"drain": 40}),
+            ("verdict", 390),
+            kind=Kind.SERIAL,
+        ),
+        _ledger("10048", 330, 0, drain_wait=100),
+    ]
+    landings = records.landings(lines, -10, 10_000)
+    assert [(a.held, a.drain_wait) for a in landings[1].asks] == [(90, 60), (100, 40)]
+    day = simulator.replay(landings, TICKETS)
+    serial = next(t for t in day.takes if t.pr == "10048")
+    assert (serial.taken, serial.released) == (110, 110 + 100 - 40)
+
+
+def test_a_serial_hold_the_replay_serves_no_drain_for_keeps_its_recorded_drain():
+    # The serial 10049 waited 150 s of its hold for verdicts and was refused unmerged.
+    lines = _landing(
+        "10049",
+        ("armed", 9),
+        ("queued", 10),
+        ("holding", 10),
+        ("verdict", 200, {"drain": 150}),
+        kind=Kind.SERIAL,
+    )
+    (take,) = simulator.replay(records.landings(lines, -10, 10_000), TICKETS).takes
+    assert (take.taken, take.released) == (10, 200)
+
+
 def test_a_serial_landing_from_before_the_window_bars_its_first_landing():
     # 10031 started before the window opens at 10; 10032 started inside it.
     lines = [*_behind_a_serial_landing(Kind.K8S), _ledger("10032", 180, 90)]
