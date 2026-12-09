@@ -35,6 +35,13 @@ weekly B2 shard to the daily R2 tier. A week of edits to stored credentials is t
 lose. The R2 tier carries no object lock (ADR 0041), so the operator keeps an offline encrypted
 export of the vault as the copy that survives a deletion of the bucket.
 
+Amended on 2026-12-09. The operator ruled that n8n's workflow export goes to a new claim,
+`n8n-export`, on the daily R2 tier
+([#11563](https://github.com/DanielH2018/server/issues/11563)). The `n8n-export` CronJob
+writes one JSON file per workflow there each night, credentials excluded, so a workflow
+restores without the `n8n-data` claim. The repo is public and an export carries webhook paths
+that bypass Authelia, so the export goes to no git repository.
+
 ## Context
 
 Backblaze B2 charges per API transaction, and the account has caps. The homelab hit them

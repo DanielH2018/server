@@ -117,6 +117,7 @@ SLICE_45A_WORKLOADS = {
     ("cloudflare-ddns", "cloudflare-ddns-direct"),
     ("cloudflare-ddns", "cloudflare-ddns-proxied"),
     ("node-exporter", "node-exporter"),
+    ("n8n", "n8n-export"),
     ("n8n", "n8n-runners"),
 }
 
