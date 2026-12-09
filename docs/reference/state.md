@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/state.py
-generated_at: 2026-12-09 06:17 UTC
-generated_sha: 10928be16
+generated_at: 2026-12-09 18:17 UTC
+generated_sha: a03a4ab4e
 ---
 
 !!! warning "Generated file — do not edit"
@@ -19,8 +19,8 @@ generated_sha: 10928be16
 
 | Loop | Last run | Age | Cadence | Status | Last outcome |
 |---|---|---|---|---|---|
-| renovate-agent | 2026-12-08T12:06:24+0000 | 18h11m | 1d | ok | session completed |
-| renovate-notify | 2026-12-08T13:02:39+0000 | 17h14m | 1d | ok | notified |
-| docs-refresh | 2026-12-08T18:18:00+0000 | 11h59m | 12h | ok | generators: ok |
-| longhorn-restore-drill | 2026-12-09T04:10:50+0000 | 2h6m | 1d | ok | PVC restore proven |
-| etcd-restore-drill | 2026-12-07T10:20:06+0000 | 1d19h | 7d | ok | list-only restore proven (snapshot offbox-daniel-box-1796601602.zip) |
+| renovate-agent | 2026-12-09T12:02:20+0000 | 6h15m | 1d | ok | session completed |
+| renovate-notify | 2026-12-09T13:01:22+0000 | 5h16m | 1d | ok | notified |
+| docs-refresh | 2026-12-09T06:18:00+0000 | 11h59m | 12h | ok | generators: ok |
+| longhorn-restore-drill | 2026-12-09T04:10:50+0000 | 14h6m | 1d | ok | PVC restore proven |
+| etcd-restore-drill | 2026-12-07T10:20:06+0000 | 2d7h | 7d | ok | list-only restore proven (snapshot offbox-daniel-box-1796601602.zip) |
