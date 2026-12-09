@@ -37,3 +37,28 @@ k8s_claims:
 # cache config would apply, report changed, and never take effect.
 manifests_extra_rollouts:
   - name: freshrss-feed-cache
+
+# The FreshRSS settings git records, as dotted paths into data/config.php (`system`) and each
+# data/users/<user>/config.php (`user`). The config-check init container prints a key pinned to
+# a value as `drift` when the live value differs, and a key pinned to null with its live value
+# under `unpinned`. Pin a null key from that log line. No path may pass through a credential:
+# files/config_check.py:SECRET_SEGMENTS refuses one. The internal host allowlist is recorded
+# here and still set in the UI, never through the INTERNAL_HOST_ALLOWLIST env var.
+freshrss_k8s_app_config:
+  system:
+    base_url: "https://freshrss.{{ domain }}"
+    internal_host_allowlist: ["feed-cache.{{ k8s_namespace }}.svc.cluster.local:80"]
+    auth_type: null
+    api_enabled: null
+    default_user: null
+    extensions_enabled: null
+  user:
+    ttl_default: null
+    archiving.keep_period: null
+    archiving.keep_max: null
+    archiving.keep_min: null
+    archiving.keep_favourites: null
+    archiving.keep_labels: null
+    archiving.keep_unreads: null
+    extensions_enabled: null
+freshrss_k8s_config_check_image: python:3.15-alpine@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
