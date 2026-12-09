@@ -6,9 +6,10 @@ them. The evaluator is cel-rust (`common-expression-language`), not the API serv
 a policy keeps to the subset both evaluate alike: `has`, `all`, `in`, `startsWith`, `==`, list
 `+` and the ternary operator.
 
-cel-rust reads plain dicts and type-checks nothing against the OpenAPI schema. A policy that the
-API server refuses at create time for a type error can still pass here; only the live server's
-admission of the policy object catches that.
+cel-rust reads plain dicts and type-checks nothing against the OpenAPI schema, so a wrong-typed
+comparison can still pass here. `scripts/validate/validate_lib/policy_cel_types.py` catches one
+on an `object` field, and `scripts/validate/cluster_dry_run.py`'s server dry run catches one on a
+`request` field.
 """
 
 import contextlib
