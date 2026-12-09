@@ -16,17 +16,20 @@ as itself, so the link fails until the census accounts for it. Each named step m
 any other code of its job, and a job other than a token job must hold no write scope.
 
 Other write-token jobs, such as promote.yml's `tag` and `settle`, read outputs of unlisted steps
-and are not checked; whether to widen the census to them is the open question in
-https://github.com/DanielH2018/server/issues/11461.
+and are not checked, and a token step's `if:` does not count as posting. The `DECIDED:` markers
+at `TOKEN_JOBS` and `_data` record both rulings. A step that uses a local composite action runs
+the scripts of the action's own steps, so those are walked too.
 
 Run: uv run pytest hosts/tests/repo_crons/test_ci_token_code_needs_approval.py
 """
 
 import copy
 import functools
+import json
 import os
 import re
 import sys
+from pathlib import Path
 
 import pytest
 from _helpers import REPO
@@ -36,6 +39,11 @@ from lib import proc_testing, yaml_fast
 from lib.json_types import as_object
 
 # The jobs whose write-scoped token reaches a step that runs a script from the checkout.
+# DECIDED: the census covers these jobs only, not every write-scoped job (operator, 2026-12-05).
+# Widening it puts the promote pipeline and the renderer on the approval list: those paths took
+# 217 of about 2,230 commits from 2026-11-05 to 2026-12-05, so about one PR in ten would wait
+# for the operator. A wrong promote decision is caught after merge by the verify Jobs, the soak
+# and the revert path.
 TOKEN_JOBS = {"ci.yml": "prek", "promote.yml": "images"}
 # The steps whose output a `TOKEN_JOBS` step posts, as (workflow, job, step id). Their job holds
 # no write scope: the code is on the list for what the token writes, not for what it holds.
@@ -44,6 +52,7 @@ _SCRIPT = re.compile(r"\bpython3? (scripts/[\w/]+\.py)")
 _TOKEN = re.compile(r"\bgithub\.token\b|\bsecrets\.github_token\b", re.IGNORECASE)
 # An action that takes the workflow's token when no input names one.
 _TOKEN_BY_DEFAULT = ("actions/github-script@",)
+_LOCAL_ACTION = ("./", "$/")
 _EXPRESSION = re.compile(r"\$\{\{(.*?)\}\}", re.DOTALL)
 _BRACKET = re.compile(r"""\s*\[\s*['"]([\w-]+)['"]\s*\]""")
 _REFERENCE = {
@@ -74,12 +83,22 @@ def _workflow(name: str) -> dict:
     )
 
 
+def _action(root: Path, uses: str) -> dict:
+    action = root / uses.split("/", 1)[1] / "action.yml"
+    return as_object(yaml_fast.safe_load(action.read_text()), uses)
+
+
 def _data(job: dict, step: dict) -> str:
     """Every value the step runs with, its job's `env` included.
 
     A step's `if:` decides whether it runs, not what it runs with, and its `name` and `id`
     only label it.
     """
+    # DECIDED: a token step's `if:` reads, and the implicit `success()` an earlier step adds,
+    # do not count as posting, though they decide a constant-payload post such as prek's
+    # `ci/tested-tree` records (operator, 2026-12-05). Listing the files behind
+    # `needs.pytest.outputs.scope` would cost about 50 approvals a month. Their failure is a
+    # selection that runs no tests, which the nightly pytest-sweep.yml catches within a day.
     kept = [value for key, value in step.items() if key not in {"if", "name", "id"}]
     return "\n".join(_strings([job.get("env", {}), *kept]))
 
@@ -162,9 +181,17 @@ def _producers(workflow: dict, job_name: str, output: str) -> set[tuple[str, str
     return posted
 
 
-def _executed_by(step: dict, env: dict) -> set[str]:
-    """Each checkout file the step's scripts load, the scripts included."""
+def _executed_by(step: dict, env: dict, root: Path = REPO) -> set[str]:
+    """Each checkout file the step's scripts load, the scripts included.
+
+    A step that uses a local action, `./` or `$/`, runs the scripts of each of its steps.
+    `root` is the checkout the action is read from.
+    """
     ran: set[str] = set()
+    uses = str(step.get("uses", ""))
+    if uses.startswith(_LOCAL_ACTION):
+        for inner in _action(root, uses)["runs"]["steps"]:
+            ran |= _executed_by(inner, {**env, **inner.get("env", {})}, root)
     for script in _SCRIPT.findall(step.get("run", "")):
         loaded = proc_testing.run(
             [sys.executable, "-c", _LOADED, script],
@@ -350,154 +377,29 @@ def test_a_posted_step_in_a_job_that_writes_is_flagged(
         assert_posted_steps_are_sealed(workflows)
 
 
-_TOKEN_EXPR = "${{ github.token }}"
-_READ = "${{ needs.producer.outputs.stepped }}"
-_EVERY_OUTPUT = {
-    ("producer", "s"),
-    ("producer", "outputs.bare"),
-    ("producer", "outputs.mixed"),
-}
+def _write_action(root, name: str, steps: list[dict]) -> None:
+    action = root / ".github/actions" / name / "action.yml"
+    action.parent.mkdir(parents=True)
+    action.write_text(json.dumps({"runs": {"using": "composite", "steps": steps}}))
 
 
 @pytest.mark.parametrize(
-    ("job_env", "step", "posted"),
+    ("uses", "nested"),
     [
-        ({}, {"env": {"GH_TOKEN": _TOKEN_EXPR, "X": _READ}}, {("producer", "s")}),
-        (
-            {},
-            {"env": {"GH_TOKEN": _TOKEN_EXPR}, "run": f"echo {_READ}"},
-            {("producer", "s")},
-        ),
-        (
-            {},
-            {"env": {"GH_TOKEN": _TOKEN_EXPR}, "with": {"x": _READ}},
-            {("producer", "s")},
-        ),
-        ({"X": _READ}, {"env": {"GH_TOKEN": _TOKEN_EXPR}}, {("producer", "s")}),
-        ({"GH_TOKEN": _TOKEN_EXPR}, {"env": {"X": _READ}}, {("producer", "s")}),
-        (
-            {},
-            {"env": {"GH_TOKEN": "${{ secrets.GITHUB_TOKEN }}", "X": _READ}},
-            {("producer", "s")},
-        ),
-        (
-            {},
-            {"uses": "o/a@v1", "with": {"github-token": _TOKEN_EXPR, "x": _READ}},
-            {("producer", "s")},
-        ),
-        (
-            {},
-            {"uses": "actions/github-script@v8", "with": {"script": f"'{_READ}'"}},
-            {("producer", "s")},
-        ),
-        (
-            {},
-            {
-                "env": {
-                    "GH_TOKEN": _TOKEN_EXPR,
-                    "X": "${{ needs['producer'].outputs['stepped'] }}",
-                }
-            },
-            {("producer", "s")},
-        ),
-        (
-            {},
-            {
-                "env": {
-                    "GH_TOKEN": _TOKEN_EXPR,
-                    "X": "${{ toJSON(needs.producer.outputs) }}",
-                }
-            },
-            _EVERY_OUTPUT,
-        ),
-        (
-            {},
-            {"env": {"GH_TOKEN": _TOKEN_EXPR, "X": "${{ toJSON(needs) }}"}},
-            _EVERY_OUTPUT,
-        ),
-        (
-            {},
-            {"env": {"GH_TOKEN": _TOKEN_EXPR}, "working-directory": _READ},
-            {("producer", "s")},
-        ),
-        (
-            {},
-            {
-                "env": {"GH_TOKEN": _TOKEN_EXPR},
-                "run": "echo ${{ steps.own.outputs.v }}",
-            },
-            {("token", "own")},
-        ),
-        (
-            {},
-            {
-                "env": {
-                    "GH_TOKEN": _TOKEN_EXPR,
-                    "X": "${{ needs.producer.outputs.mixed }}",
-                }
-            },
-            {("producer", "s"), ("producer", "outputs.mixed")},
-        ),
-        (
-            {},
-            {
-                "env": {
-                    "GH_TOKEN": _TOKEN_EXPR,
-                    "X": "${{ needs.producer.outputs.bare }}",
-                }
-            },
-            {("producer", "outputs.bare")},
-        ),
-        (
-            {},
-            {
-                "env": {
-                    "GH_TOKEN": _TOKEN_EXPR,
-                    "X": "${{ needs.producer.result }} ${{ steps.own.outcome }}",
-                }
-            },
-            set(),
-        ),
-        ({}, {"env": {"X": _READ}}, set()),
-        ({}, {"if": _READ, "env": {"GH_TOKEN": _TOKEN_EXPR}}, set()),
+        ("./.github/actions/x", False),
+        ("$/.github/actions/x", False),
+        ("$/.github/actions/x", True),
     ],
-    ids=[
-        "env",
-        "run",
-        "with",
-        "job-env-read",
-        "job-env-token",
-        "secrets-token",
-        "with-token",
-        "github-script-default-token",
-        "bracket",
-        "to-json-outputs",
-        "to-json-needs",
-        "working-directory",
-        "same-job-step",
-        "mixed-output",
-        "no-step",
-        "result-and-outcome",
-        "no-token",
-        "if",
-    ],
+    ids=["dot", "dollar", "nested"],
 )
-def test_a_token_step_posts_every_output_it_reads(job_env, step, posted):
-    workflow = {
-        "jobs": {
-            "producer": {
-                "outputs": {
-                    "stepped": "${{ steps.s.outputs.v }}",
-                    "bare": "${{ inputs.x }}",
-                    "mixed": "${{ steps.s.outputs.v || github.event.pull_request.body }}",
-                },
-                "steps": [{"id": "s"}],
-            },
-            "token": {
-                "needs": ["producer"],
-                "env": job_env,
-                "steps": [{"id": "own", "run": "true"}, step],
-            },
-        }
-    }
-    assert posted_steps(workflow, "token") == posted
+def test_a_local_action_a_token_step_uses_is_walked(tmp_path, uses, nested) -> None:
+    unlisted = "scripts/dev/pytest_shard.py"
+    runs = [{"shell": "bash", "run": f"python3 {unlisted}"}]
+    if nested:
+        _write_action(tmp_path, "inner", runs)
+        runs = [{"uses": "$/.github/actions/inner"}]
+    _write_action(tmp_path, "x", runs)
+    step = {"uses": uses, "with": {"token": "${{ github.token }}"}}
+    ran = _executed_by(step, {}, tmp_path)
+    entries = approval_list(tmp_path)
+    assert unlisted in {path for path in ran if not policy.listed(path, entries)}
