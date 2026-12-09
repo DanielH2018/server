@@ -184,6 +184,9 @@ from deploy_tools.land_lib.core.landing_state import State
 def _prepare_stdio() -> None:
     """Clear O_NONBLOCK on 0/1/2, and line-buffer stdout so a redirected log fills as we go.
 
+    stdout also writes a character its encoding cannot hold, such as a lone surrogate in a
+    detail, as its backslash escape, so the `VERDICT:` line prints instead of raising.
+
     Two separate hazards on the same fds. A backgrounded Bash call hands us non-blocking
     pipes, where a write that finds the pipe full raises `BlockingIOError`, in this process
     and in every Python child that inherits the fds. And a landing is always run with stdout
@@ -200,7 +203,7 @@ def _prepare_stdio() -> None:
             os.set_blocking(fd, True)
     if isinstance(sys.stdout, io.TextIOWrapper):
         with contextlib.suppress(OSError, ValueError):
-            sys.stdout.reconfigure(line_buffering=True)
+            sys.stdout.reconfigure(line_buffering=True, errors="backslashreplace")
 
 
 def help_text(doc: str) -> str:
@@ -259,6 +262,7 @@ def _refuse_second(opts: Options, tools: Tools, holder: pr_lock.Holder) -> int:
     `--verdict-file`. It writes no annotation and no verdict record: the PR's landing is the
     live one, which writes both.
     """
+    _prepare_stdio()
     ledger = Ledger(pr=opts.pr, t_start=tools.clock())
     ledger.cause = Cause.LANDING_LIVE
     outcome = Outcome(
