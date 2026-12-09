@@ -35,6 +35,7 @@ import os
 import re
 import sys
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -87,8 +88,13 @@ def log(*parts: object) -> None:
 
 
 def normalise(text: str) -> str:
-    """`text` folded to lowercase letters and digits."""
-    return "".join(c for c in (text or "").casefold() if c.isalnum())
+    """`text` folded to lowercase letters and digits, Latin accents dropped.
+
+    "Café" folds to "cafe". Kana voicing marks are not Latin accents, so "バ" stays apart
+    from "ハ".
+    """
+    s = re.sub("[\u0300-\u036f]", "", unicodedata.normalize("NFD", text or ""))
+    return "".join(c for c in unicodedata.normalize("NFC", s).casefold() if c.isalnum())
 
 
 BRACKETED = re.compile(r"[(\[（【][^)\]）】]*[)\]）】]")

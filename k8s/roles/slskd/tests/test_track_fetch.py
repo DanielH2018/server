@@ -305,6 +305,21 @@ def test_a_file_whose_tags_name_another_version_is_deleted_not_imported(env, tmp
     assert apps.writes == []
 
 
+def test_a_file_whose_tags_differ_only_by_an_accent_is_imported(env, tmp_path):
+    arrived = tmp_path / "Les Mis" / "11 ABC Cafe _ Red And Black.flac"
+    arrived.parent.mkdir()
+    arrived.write_bytes(b"x" * 9000)
+    wanted = _track(title="ABC Cafe / Red and Black")
+    state = tf.State(pending=[tf.Pending(wanted, str(arrived), 9000, NOW)])
+    apps = _Apps(
+        albums=[],
+        tags={str(arrived): [{"id": 99, "title": "ABC Café / Red and Black"}]},
+    )
+    tf.cycle(env(apps, dry_run=False), state, NOW + 600, first_run=False)
+    ((path, command),) = apps.writes
+    assert path == "api/v1/command" and command["files"][0]["trackIds"] == [1]
+
+
 def test_a_file_whose_tags_match_no_track_is_imported(env, tmp_path):
     # fact: k8s/roles/slskd/CLAUDE.md#Autonomous-role contract for track-fetch
     arrived = tmp_path / "FUNTIME" / "05 Secret Lovers.mp3"
