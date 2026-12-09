@@ -228,6 +228,20 @@ def test_the_line_into_testing_says_whether_the_holder_published_a_tip_since_its
     assert [m.get("tip") for m in moves if m["to"] != "testing"] == [None] * 5
 
 
+def test_a_landing_that_adopts_a_handed_over_turn_names_its_tip_and_drain(landing):
+    # It enters no Holding: it holds the turn from Armed, with 20 s of drain inherited.
+    ln, calls = landing()
+    ln.ledger.drain_wait = 20
+    ln.transitions.enter(State.ARMED)
+    next_grant.publish(ln, lambda *_: "", next_grant.Tip(HEAD, ("999",)))
+    for state in (State.TESTING, State.MERGING, State.MERGED):
+        ln.transitions.enter(state)
+    ln.ledger.drain_wait = 50
+    ln.transitions.enter(State.RESOLVING)
+    lines = {m["to"]: m for m in _moves(calls)}
+    assert (lines["testing"]["tip"], lines["resolving"]["drain"]) == ("true", "30")
+
+
 def test_a_landing_that_times_out_in_the_turn_ends_on_merge_timeout(land_run):
     fakes = _fakes([OPEN], await_ci=[(75, "pending")], checks=(1, 3))
     rc, out, _, calls, _ = land_run(LAND, fakes)

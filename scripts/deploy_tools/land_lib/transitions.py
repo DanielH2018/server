@@ -32,7 +32,10 @@ Each state change writes two records:
   their merge: the seconds of the ledger's `drain_wait` it counted since it took the turn.
   A line into `testing` ends with `tip=true` when the landing has published a commit for the
   `next` grant to stack on (`next_grant.publish`) since it took the turn, and `tip=false`
-  when it has published none. The replay simulator reads both.
+  when it has published none. The replay simulator reads both. A landing takes the turn as
+  it enters `holding`. A landing that adopts a turn handed over to it (`turn._adopt`) enters
+  no `holding`: it holds the turn from its first state, so its first line out of the turn
+  counts from there, past the drain its ledger inherited (`fresh.inherit_ledger`).
   The event is not named `landing...`, because the Landings board selects its lines with
   `|= "event=landing"`, which would count each transition as a landing.
 
@@ -205,7 +208,7 @@ class Transitions:
         self._ending = ending
         queued = state is State.QUEUED
         drain = 0
-        if before not in IN_TURN and state in IN_TURN:
+        if before is None or state is State.HOLDING:
             self.published, self._drained_at_take = False, self._drained()
         elif before in IN_TURN and state not in IN_TURN:
             drain = self._drained() - self._drained_at_take
