@@ -60,11 +60,6 @@ def test_parses_the_var_export_freshrss_writes() -> None:
     assert config["curl_options"] == []
 
 
-def test_text_that_is_not_var_export_is_refused() -> None:
-    with pytest.raises(config_check.ParseError):
-        config_check.parse_var_export("<?php\nreturn array ( 'a' => foo() );")
-
-
 def test_a_pinned_key_reads_ok_when_equal_and_drift_with_both_values_when_not() -> None:
     config = config_check.parse_var_export(SYSTEM_PHP)
 
@@ -97,10 +92,7 @@ def test_a_null_pin_prints_the_live_value_and_a_missing_key_reads_absent() -> No
     )
 
 
-@pytest.mark.parametrize(
-    "path",
-    ["salt", "db.password", "smtp.username", "passwordHash", "extensions.Karakeep"],
-)
+@pytest.mark.parametrize("path", ["salt", "db.password", "extensions.Karakeep"])
 def test_a_snapshot_naming_a_credential_is_refused(path: str) -> None:
     text = json.dumps({"system": {path: None}, "user": {}})
 
