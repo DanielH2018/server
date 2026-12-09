@@ -255,7 +255,8 @@ checks each gate suppresses.
   bytes: k3s lists every non-empty object under the prefix as a ready snapshot, which would
   hide a stale one from backup health's check 12. A verdict or a 4xx refusal is cached: an `up` one for
   `R2_LOCK_PROBE_INTERVAL_S` (a day), a `down` one for `LOCK_DOWN_RETRY_S` (an hour). A missing
-  lock therefore touches a canary at most hourly, and a fixed one clears within the hour.
+  lock deletes each canary the probe uploads, so it uploads and deletes at most one canary an
+  hour, and a fixed lock clears within the hour.
   A transport failure, a 5xx or a 429 raises, and the next cycle probes again. It does not see a rule widened
   over `longhorn/`. Behind `wan_reachable`. Runbook: `longhorn-backup-tiering`, *The R2 lock
   canary*.)

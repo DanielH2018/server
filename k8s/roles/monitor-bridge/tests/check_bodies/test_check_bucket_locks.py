@@ -282,6 +282,17 @@ def test_a_down_r2_lock_verdict_reprobes_after_the_retry_and_clears(r2_cfg):
     assert len(bucket.puts) == 1
 
 
+def test_a_missing_lock_uploads_at_most_one_canary_an_hour(r2_cfg):
+    # fact: k8s/roles/monitor-bridge/CLAUDE.md#Autonomous-role contract (the one row that writes)
+    bucket = FakeR2([], locked=set())
+    state = None
+    for cycle in range(36):
+        (ok, _), src = _run(r2_cfg, bucket, now=NOON + cycle * 300, state=state)
+        assert not ok
+        state = src.state
+    assert len(bucket.puts) == 3
+
+
 def test_a_restarted_bridge_does_not_upload_a_canary_r2_already_holds(r2_cfg):
     (ok, msg), _ = _run(r2_cfg, FakeR2([_canary(TODAY)], locked={_canary(TODAY)}))
     assert ok, msg

@@ -64,7 +64,7 @@ groups:
             alertmanager_notifications_failed_total by reason, and the alertmanager pod's log.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#alertmanagernotificationsfailing
       # The 4m window always holds one failed flush per 2m group_interval; a burst of up to six
-      # failed flushes stays under the 15m `for:` so a rollout's burst passes, seven page.
+      # failed flushes stays under the 15m `for:`, so a rollout's burst passes.
       # 15m matches the fleet's longest critical `for:`.
       # soak: "false" keeps the page but leaves the rule out of the deploy soak, so its 15m does
       # not hold every observability revision's soak window at 1020 s.
