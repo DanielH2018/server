@@ -77,8 +77,8 @@ from `k8s/roles/n8n/templates/Dockerfile.j2`, `k8s/roles/n8n/templates/Dockerfil
   `/opt/runners/task-runner-javascript` prunes everything its `package.json` does not declare,
   `@n8n/di` included, so `Dockerfile-runners.j2` adds fuzzball in `/opt/runners/extra-js` and
   links it into the runner's `node_modules`. The Dockerfile's comment has the measurements.
-- **DR / encryption key:** the credential-encryption key lives in `/home/node/.n8n/config` and
-  the encrypted credentials in `/home/node/.n8n/database.sqlite` — both on the `n8n-data` PVC
+- **DR / encryption key:** the credential-encryption key lives in n8n's `config` file and
+  the encrypted credentials in `database.sqlite`, both under `/home/node/.n8n` on the `n8n-data` PVC
   (`n8n_k8s_claim`), which the Deployment mounts at `/home/node/.n8n`, so Longhorn backs them
   up together. Deliberately **NOT** also pinned in SOPS: losing the claim loses both, so a
   SOPS copy of the key would have nothing to decrypt, and setting `N8N_ENCRYPTION_KEY` to
