@@ -86,8 +86,10 @@ syncs it first. The migration runs as four slices, one landing each:
 - **A rollback to a long-untagged digest is exposed until the next tagger run.** A digest
   the repository stored more than `retention.delay` ago and that no `keep-` tag holds any
   more is removable as soon as it falls outside the newest `zot_k8s_keep_untagged`. When a
-  workload pins it again, an hourly GC pass can remove it in the at most 10 minutes before
-  the tagger tags it. The tagger's GET then syncs it back, so only a node that cold-starts
+  workload pins it again, an hourly GC pass can remove it before the tagger tags it. That
+  window lasts until the next run that tags it: up to one schedule period plus that run,
+  longer when `zot_k8s_tagger_new_per_run` defers it, because the tagger budgets a digest with
+  no `keep-` tag like a new one. The tagger's GET then syncs it back, so only a node that cold-starts
   during a WAN outage inside that window loses the pull. The same holds for a `keep-` tag the
   sweep deletes: its manifest is not held for `retention.delay` after the delete.
 - **An index whose children are all missing goes after `gcDelay`, tagged or not.** zot prunes

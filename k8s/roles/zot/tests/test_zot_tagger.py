@@ -305,7 +305,7 @@ def test_a_zot_whose_v2_never_answers_fails_the_run_before_the_cluster_is_read(c
     assert run(kube, zot) == 1
     assert kube.calls == []
     assert set(zot.calls) == {("GET", "/v2/")}
-    assert "failed: zot did not answer within 150s" in capsys.readouterr().out
+    assert "failed: zot did not answer GET /v2/" in capsys.readouterr().out
 
 
 def test_the_tagger_sends_the_writers_credential_as_basic_auth():

@@ -68,9 +68,10 @@ API_TIMEOUT = 30
 # The seconds a zot call may take: a GET of a manifest zot lacks returns once the whole image has
 # synced, which `syncTimeout` in templates/deployment.yaml.j2 bounds at the same figure.
 ZOT_TIMEOUT = 1800
-# How long a run waits for zot's `GET /v2/` to answer, and each try's timeout and the pause
-# after it. Far inside the Job's deadline, which a slow sync needs ZOT_TIMEOUT of.
-ZOT_WAIT_SECONDS = 150
+# How long a run keeps starting tries of zot's `GET /v2/`, each try's socket timeout, and the
+# pause after a failed try. One try is one `open_url` call, which retries a refused connect for
+# its own 60s, so a run waits at most about 150s: inside the Job's deadline less ZOT_TIMEOUT.
+ZOT_WAIT_SECONDS = 80
 PROBE_TIMEOUT = 10
 PROBE_PAUSE = 5
 KEEP = "keep-"
@@ -290,7 +291,7 @@ class Zot:
             except Failed as err:
                 error = str(err)
             if self.clock() >= deadline:
-                raise Failed(f"zot did not answer within {ZOT_WAIT_SECONDS}s: {error}")
+                raise Failed(f"zot did not answer GET /v2/: {error}")
             self.sleep(PROBE_PAUSE)
 
     def manifest(self, repo: str, reference: str) -> Manifest:
