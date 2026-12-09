@@ -471,10 +471,13 @@ pod rolls, and the old credential still works. The registry marks them `source: 
 - `authelia_password` — the role renders the digest `authelia_password_argon2`, never this
   plaintext, so a changed `authelia_password` is inert on its own. A rotation mints the new
   digest and stores both, as *Authelia user passwords* above describes.
-- `bazarr_api_key` — the only reference in the tree is a reader,
-  `k8s/roles/monitor-bridge/defaults/main.yml:render_secrets`. Regenerate it in Bazarr's
-  Settings → General, `sops set` the new value, then redeploy monitor-bridge; setting SOPS
-  alone breaks the checker with an HTTP 401 that reads as a monitoring fault.
+- `bazarr_api_key` — the tree holds two readers and no writer:
+  `k8s/roles/monitor-bridge/defaults/main.yml:render_secrets` and the
+  `bazarr-providers-check` Secret (`k8s/roles/bazarr/templates/providers-check-secret.yaml.j2`).
+  Regenerate it in Bazarr's Settings → General, `sops set` the new value, then redeploy
+  monitor-bridge and bazarr. Setting SOPS alone breaks the monitor-bridge checker with an
+  HTTP 401 that reads as a monitoring fault, and leaves the daily providers check Failed on
+  the same 401.
 - `promote_token` — the GitHub `PROMOTE_TOKEN` repository secret holds the credential: a
   fine-grained token on DanielH2018/server and DanielH2018/dotfiles with Variables read and write, minted on the
   operator's account with a 90-day expiry. Nothing in the tree reads the SOPS copy; it exists

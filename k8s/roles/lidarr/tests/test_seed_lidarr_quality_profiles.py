@@ -131,8 +131,8 @@ def test_the_lossy_profile_allows_exactly_the_decided_qualities() -> None:
     assert "AAC-256" in allowed_names(body)
     assert "MP3-256" not in allowed_names(body)
     assert not {n for n in allowed_names(body) if "Vorbis" in n}
-    assert body["cutoff"] == 4
-    assert body["upgradeAllowed"] is True
+    assert body["cutoff"] == 6
+    assert body["upgradeAllowed"] is False
 
 
 def test_the_lossless_profile_allows_16_bit_flac_and_nothing_else() -> None:
@@ -202,7 +202,7 @@ def _item(body: dict, name: str) -> dict:
     "mutate",
     [
         pytest.param(
-            lambda b: b.update(upgradeAllowed=False), id="upgrades switched off"
+            lambda b: b.update(upgradeAllowed=True), id="upgrades switched on"
         ),
         pytest.param(lambda b: b.update(cutoff=2), id="a moved cutoff"),
         pytest.param(

@@ -242,12 +242,12 @@ reviewer (security, backup/observability, CI/CD) gets `model: opus`; everything 
 `model: sonnet`. A weaker refuter plus an explicit refute-bias is a path for real findings to die in
 the appendix, and the appendix is never re-read.
 
-- **DECIDED: no skeptic cap and no `maxTurns` on `skeptic`** (#4615). Revisit if one review
-  dispatches more than 20 skeptics or skeptic p90 passes 50 tool uses.
-  [ADR-0035](../../../docs/adr/0035-skeptic-and-implementer-carry-no-maxturns.md) holds the
-  measurement.
-- **DECIDED: no `maxTurns` on `implementer`** (#4652, #4663). Revisit if the top quartile's red
-  rate reaches twice the other three's.
+- **Dispatch skeptics uncapped.** The ruling against a skeptic cap and a `maxTurns` sits in
+  `.claude/agents/skeptic.md`'s frontmatter
+  (`.claude/agents/skeptic.md:DECIDED: no maxTurns here`).
+- **DECIDED: no `maxTurns` on `implementer`.** Revisit if the top quartile's red rate reaches
+  twice the other three's. The marker stays here because the agent file belongs to the
+  dotfiles repo, not this one.
   [ADR-0035](../../../docs/adr/0035-skeptic-and-implementer-carry-no-maxturns.md) holds the
   join, the method and the measurement.
 - **Workflow subagents and every other agent type are undecided, not uncapped by decision.**
