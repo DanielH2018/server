@@ -118,6 +118,10 @@ controllers apply every service, and an exemption would be a lasting hole for th
   empty after any reboot
   (`tests/k8s/workloads/test_flux_role.py::test_source_controllers_tuf_cache_is_memory_backed`).
   The weekly reboot never hit this, because kubelet's graceful shutdown replaces the pod.
+  The tmpfs belongs to the pod, so a container restart with the node up, such as an OOM kill,
+  keeps it. A write cut short that way would still need a pod delete. An init container would
+  not help, because kubelet does not re-run one on a container restart. That case is
+  [#11653](https://github.com/DanielH2018/server/issues/11653).
 
 **This role reads `containers_list`.** The `tier_priority_class` call above makes it one, so
 an added, removed or reordered entry reaches `flux` through the GitOps broad plane, whatever

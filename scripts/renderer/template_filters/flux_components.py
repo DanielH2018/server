@@ -21,7 +21,8 @@ closes each one at render time, and sets the controller flags the role names:
 - a first container whose env sets `TUF_ROOT` gets a memory-backed emptyDir mounted at that
   path. source-controller keeps Sigstore's TUF cache there. On the disk-backed `tmp` emptyDir,
   a file truncated by an unclean node shutdown survives the container's restart, and every
-  signature check fails until the pod is deleted. A tmpfs is empty after any reboot.
+  signature check fails until the pod is deleted. A tmpfs is empty after any reboot, but it
+  belongs to the pod, so a container restart with the node up keeps it.
 
 A merge patch can neither replace nor rename one item of a list, so the flags, the rename and
 the TUF mount are code rather than patch data. Each renamed item is written with `name` as its first
