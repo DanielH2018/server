@@ -4,7 +4,8 @@ A landing that hands off goes on in a fresh checkout's land.sh process, which st
 Armed or from the state its parent handed off from. Wherever the hand-offs fall, the records
 read the landing as they read the same landing run in one process. Wherever its runs fall, an
 ask that held the turn without a run ahead of it is a draft exactly when its line into Queued
-says so.
+says so. Whatever the ledger line sums, each ask that held the turn drains what its own line
+out of the turn names, at most its hold.
 The property tests run under the profile `tests/hypothesis_profiles.py` loads.
 
 Run: uv run pytest scripts/deploy_tools/tests/land/test_land_records_properties.py
@@ -15,6 +16,7 @@ from dataclasses import replace
 from hypothesis import given
 from hypothesis import strategies as st
 
+from deploy_tools.land_lib.core.landing_state import IN_TURN
 from deploy_tools.land_lib.core.queue_state import Kind
 from deploy_tools.land_lib.ledger import Ledger, annotation_line
 from deploy_tools.land_lib.sim import records
@@ -33,7 +35,9 @@ PATHS = (
 PR = "10005"
 
 
-def _line(before: str, after: str, at: float, draft: bool | None = None) -> str:
+def _line(
+    before: str, after: str, at: float, draft: bool | None = None, drain: int = 0
+) -> str:
     queued = after == "queued"
     move = transition_line(
         PR,
@@ -43,12 +47,14 @@ def _line(before: str, after: str, at: float, draft: bool | None = None) -> str:
         "",
         Kind.K8S if queued else None,
         draft if queued else None,
+        drain,
     )
     return f"{at:.6f} daniel-box landing-annotation[1]: {move}"
 
 
-def _ledger(verdict_at: float) -> str:
-    line = annotation_line(Ledger(pr=PR, t_start=0.0, turn_wait=120), 0, 100.0)
+def _ledger(verdict_at: float, drain_wait: int = 0) -> str:
+    ledger = Ledger(pr=PR, t_start=0.0, turn_wait=120, drain_wait=drain_wait)
+    line = annotation_line(ledger, 0, 100.0)
     return f"{verdict_at + 1:.6f} daniel-box landing-annotation[2]: {line}"
 
 
@@ -100,3 +106,29 @@ def test_an_ask_in_the_turn_is_a_draft_exactly_when_its_queued_line_says_so(
         replace(a, draft=b.draft)
         for a, b in zip(unflagged.asks, flagged.asks, strict=True)
     )
+
+
+@given(
+    st.sampled_from(PATHS[:3]),
+    st.lists(st.integers(4, 600), min_size=14),
+    st.lists(st.integers(1, 900), min_size=14),
+)
+def test_each_ask_drains_what_its_own_line_out_of_the_turn_names_up_to_its_hold(
+    path, gaps, drains
+):
+    times = [sum(gaps[: index + 1]) for index in range(len(path))]
+    steps = list(zip(("", *path), path, times, strict=False))
+    named = [
+        drain if before in IN_TURN and after not in IN_TURN else 0
+        for (before, after, _), drain in zip(steps, drains, strict=False)
+    ]
+    lines = [
+        _line(*step, drain=drain) for step, drain in zip(steps, named, strict=False)
+    ]
+    ledger = _ledger(times[-1], sum(named))
+    (landing,) = records.landings([*lines, ledger], -10, 10**6)
+    own = [drain for drain in named if drain]
+    holds = [a.held for a in landing.asks if a.held is not None]
+    assert [a.drain_wait for a in landing.asks] == [
+        min(drain, held) for held, drain in zip(holds, own, strict=True)
+    ]

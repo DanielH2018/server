@@ -1013,9 +1013,13 @@ exercise. Order is middle-out: the contract and the model first, then the code b
       turn wait falls to 12000 s and the peak rises to 41 jobs. The median rises to 569 s,
       because a batch that starts early stacks fewer drafts. The median moves by one landing's place among 33 merges, so the
       mean is the steadier figure.
-    - The replay lets every holder with a run publish a tip. The code publishes none for a
-      holder whose branch update failed or did not show in time, or whose head is behind
-      master with no path moved, so the real gain is at most the replay's.
+    - The replay of that day lets every holder with a run publish a tip. The code publishes
+      none for a holder whose branch update failed or did not show in time, or whose head
+      is behind master with no path moved, so the real gain is at most the replay's. Since
+      [#10839](https://github.com/DanielH2018/server/issues/10839) the line into `testing`
+      says whether the holder published a tip (`tip=true|false`). A replay of a window
+      written since then publishes none where the record shows none, and the count of
+      `tip=false` lines gives the share of holders that published none.
 1. **Post-merge phases as states**
    ([#10572](https://github.com/DanielH2018/server/issues/10572)), built. Resolving, master
    CI, promotion, hosts and health are states of the machine. Slice 1 wrote their transition

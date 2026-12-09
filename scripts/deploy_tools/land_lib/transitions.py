@@ -27,6 +27,12 @@ Each state change writes two records:
   landing asks with a draft's head, which a holder may stack (`turn._wait`), and
   `draft=false` when it asks with none. A head an `alone` answer drops later in the same
   wait writes no new line. The replay simulator reads both.
+  A line out of the turn, from a state of `landing_state.IN_TURN` to one outside it, ends with
+  `drain=<seconds>` when the landing waited in that turn for the verdicts of the landings past
+  their merge: the seconds of the ledger's `drain_wait` it counted since it took the turn.
+  A line into `testing` ends with `tip=true` when the landing has published a commit for the
+  `next` grant to stack on (`next_grant.publish`) since it took the turn, and `tip=false`
+  when it has published none. The replay simulator reads both.
   The event is not named `landing...`, because the Landings board selects its lines with
   `|= "event=landing"`, which would count each transition as a landing.
 
@@ -45,7 +51,7 @@ from dataclasses import asdict, dataclass
 from typing import Protocol
 
 from deploy_tools.land_lib import line
-from deploy_tools.land_lib.core.landing_state import State
+from deploy_tools.land_lib.core.landing_state import IN_TURN, State
 from deploy_tools.land_lib.core.queue_state import Kind
 from deploy_tools.land_lib.outcome import Ending, say
 
@@ -68,10 +74,13 @@ def transition_line(
     verdict: str,
     kind: Kind | None = None,
     draft: bool | None = None,
+    drain: int = 0,
+    tip: bool | None = None,
 ) -> str:
     """The logfmt line for a move from `before` ("" for none) to `after` at `at` epoch seconds.
 
-    `kind` and `draft`, when given, end the line as `kind=<value>` and `draft=true|false`.
+    `kind` and `draft`, when given, end the line as `kind=<value>` and `draft=true|false`,
+    a `drain` above 0 as `drain=<seconds>`, and a `tip` given as `tip=true|false`.
     """
     fields = {
         "event": EVENT,
@@ -85,6 +94,10 @@ def transition_line(
         fields["kind"] = kind.value
     if draft is not None:
         fields["draft"] = "true" if draft else "false"
+    if drain:
+        fields["drain"] = str(drain)
+    if tip is not None:
+        fields["tip"] = "true" if tip else "false"
     return logfmt(fields)
 
 
@@ -112,14 +125,20 @@ class Transitions:
     Attributes:
         kind: What the PR changes at the head that asks for the turn next, which the line
             into `queued` names; None until the merge wait reads it.
+        published: Whether the landing has published a commit for the `next` grant to stack
+            on since it took the turn, which the line into `testing` names.
 
     Args:
         pr: The PR the landing lands.
         tools: The landing's `Tools`. None writes nothing, for a batch member, whose own
             landing writes its PR's records.
+        drained: The seconds of the ledger's `drain_wait` so far. A line out of the turn
+            names those counted since the landing took the turn.
     """
 
-    def __init__(self, pr: str, tools: Boundaries | None) -> None:
+    def __init__(
+        self, pr: str, tools: Boundaries | None, drained: Callable[[], int] = lambda: 0
+    ) -> None:
         self._pr = pr
         self._tools = tools
         self._host = tools.hostname() if tools else ""
@@ -135,6 +154,9 @@ class Transitions:
         self._ending = NO_ENDING
         self.kind: Kind | None = None
         self._draft = False
+        self.published = False
+        self._drained = drained
+        self._drained_at_take = 0
 
     def enter(self, state: State, reason: str = "", draft: bool | None = None) -> None:
         """Move into `state`, unless the landing has its verdict.
@@ -182,6 +204,11 @@ class Transitions:
         self._progress, self._verdict, self._reason = None, verdict, reason
         self._ending = ending
         queued = state is State.QUEUED
+        drain = 0
+        if before not in IN_TURN and state in IN_TURN:
+            self.published, self._drained_at_take = False, self._drained()
+        elif before in IN_TURN and state not in IN_TURN:
+            drain = self._drained() - self._drained_at_take
         text = transition_line(
             self._pr,
             before or "",
@@ -190,6 +217,8 @@ class Transitions:
             verdict,
             self.kind if queued else None,
             self._draft if queued else None,
+            drain,
+            self.published if state is State.TESTING else None,
         )
         with contextlib.suppress(Exception):
             tools.logger(text)
