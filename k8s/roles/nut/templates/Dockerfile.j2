@@ -14,8 +14,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     util-linux \
     && rm -rf /var/lib/apt/lists/*
 
-# /etc/nut is NOT baked in: the in-cluster registry is unauthenticated and upsd.users carries
-# passwords.
+# /etc/nut is NOT baked in: the image is public on GHCR and upsd.users carries passwords.
 # COPY . not per-file: the context is a ConfigMap mount of symlinks, and buildkit drops all but the
 # first.
 COPY . /build-context/
