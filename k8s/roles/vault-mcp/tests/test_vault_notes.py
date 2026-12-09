@@ -30,12 +30,13 @@ EXCLUDE = ["94 Docs/superpowers/"]
 
 @pytest.fixture
 def vault(tmp_path):
+    root = tmp_path / "vault"
     for i, (rel, text) in enumerate({**NOTES, **HIDDEN}.items()):
-        path = tmp_path / rel
+        path = root / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
         os.utime(path, (1_700_000_000 + i, 1_700_000_000 + i))
-    return Vault(tmp_path, EXCLUDE)
+    return Vault(root, EXCLUDE)
 
 
 def test_search_finds_notes_holding_every_term_best_match_first(vault):
