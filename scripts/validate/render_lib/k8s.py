@@ -14,6 +14,11 @@ instead: no cluster, and on a PR. A CRD is checked against the schema vendored f
 CustomResourceDefinition, made strict the same way, and one with neither is reported as skipped
 rather than passed.
 
+Each ValidatingAdmissionPolicy's CEL is type-checked against the same core schemas
+(``validate_lib/policy_cel_types.py``). A ``--dry-run=server`` create types ``object`` as
+``dyn``, so it passes a comparison such as ``object.spec.replicas == "3"`` that the API server's
+type-checking controller later flags and admission then refuses.
+
 Also cross-checks every ``persistentVolumeClaim.claimName`` against the PVC names actually
 rendered across the whole tree (a Deployment mounting a PVC nothing declares passes admission —
 PVC binding is a scheduling concern, not a validating webhook — so this is otherwise only caught
@@ -60,6 +65,7 @@ from validate.validate_lib.k8s_net_rules import (
     workload_container_ports,
 )
 from validate.validate_lib.k8s_schema import K8S_SCHEMA_VERSION, NO_SCHEMA, schema_error
+from validate.validate_lib.policy_cel_types import policy_type_errors
 
 if TYPE_CHECKING:
     from renderer.renderer_lib.cluster import RenderedTag
@@ -271,6 +277,18 @@ def run(ok: Callable[[str], None], render: Callable | None = None) -> tuple[int,
                     file=sys.stderr,
                 )
     failures += schema_failures
+
+    for rel, docs in parsed_templates:
+        for doc in docs:
+            if not isinstance(doc, dict):
+                continue
+            for problem in policy_type_errors(doc):
+                failures += 1
+                print(
+                    f"  [FAIL] {rel}: ValidatingAdmissionPolicy "
+                    f"{doc.get('metadata', {}).get('name')} {problem}",
+                    file=sys.stderr,
+                )
 
     # Printed rather than silent: an unschema'd kind is unvalidated. This should read 0; a CRD kind
     # here means no vendored schema matched it, which tests/k8s/rendered_properties/test_rendered_properties.py fails

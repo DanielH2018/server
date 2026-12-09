@@ -209,6 +209,31 @@ def test_invalid_yaml_in_any_rendered_directory_is_flagged(kind):
     assert "[FAIL] traefik/bad.yaml" in err
 
 
+def test_a_policy_comparing_an_int_field_with_a_string_is_flagged():
+    policy = """\
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata: {name: replicas}
+spec:
+  matchConstraints:
+    resourceRules:
+      - {apiGroups: [apps], apiVersions: [v1], resources: [deployments], operations: [CREATE]}
+  validations:
+    - {expression: 'object.spec.replicas == "3"', message: three}
+"""
+
+    def render(tag, stubs):
+        return cluster.RenderedTag(tag, {"policy.yaml": policy})
+
+    failures, err = _run_with_render(render)
+    assert failures
+    assert (
+        "[FAIL] traefik/policy.yaml: ValidatingAdmissionPolicy replicas validations[0]"
+        in err
+    )
+    assert "compares int with string" in err
+
+
 def test_a_directory_s_kustomization_is_not_validated_as_a_manifest_is_clean():
     def render(tag, stubs):
         return cluster.RenderedTag(tag, {KUSTOMIZATION: "kind: [\n"})
