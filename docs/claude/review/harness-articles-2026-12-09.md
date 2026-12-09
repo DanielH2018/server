@@ -1,0 +1,86 @@
+# What two Claude Code harness articles mean for this repo (2026-12-09)
+
+Sources:
+
+- [How Claude Code works in large codebases](https://claude.com/resources/articles/how-claude-code-works-in-large-codebases-best-practices-and-where-to-start), 2026-05-14. Called "the codebase article" below.
+- [Anthropic's article on removing harness scaffolding](https://claude.dev/blog/unhobbling-agent-harnesses/), 2026-12-08. Called "the harness article" below.
+
+Both articles were read in full. The operator's memory notes `operator-pillars-and-tooling-preference` and `prior-rulings-inform-not-decide` shaped the sorting. Prior rulings were weighed as inputs: where an article contradicts one, the item is in *Operator re-decides* rather than dropped.
+
+## Summary
+
+The repo already does most of what the articles recommend. Four items are worth applying. Three items contradict an earlier operator ruling and need a fresh decision. Eight recommendations do not fit a single-operator homelab.
+
+The largest gain is item **A1**: `/doctor prompt-audit`, which ships in Claude Code 2.1.332, audits CLAUDE.md, rules, skills and agents against the harness article's guidance. Folding it into `scaffolding-delete-pass` turns that skill's manual checklist into a tool run.
+
+**Privilege-sensitive** marks an item that changes settings, a plugin, a hook, a guard, a permission or an autonomous-role contract.
+
+## Worth applying
+
+| # | Change | Files | Gain | Net complexity | Privilege |
+|---|---|---|---|---|---|
+| A1 | Run `/doctor prompt-audit` in this repo. Make it step 1 of `scaffolding-delete-pass` and delete the checklist steps it covers. Apply its proposals as one PR per repo (this repo and chezmoi), each finding accepted or declined in the PR body. The audit's main target is the four long procedural skills: `issue-fanout` (721 lines), `homelab-review` (434), `renovate-prs` (371) and `coordinate` (351). Sort each skill's steps into two kinds. A step whose order or completeness matters moves into a tool (`fanout.py`, `land.sh`). A judgment step shrinks to its goal and completion criteria. | `~/.claude/skills/scaffolding-delete-pass/SKILL.md` (chezmoi), then whatever the audit names | The harness article measured stale prompt patterns at about 23% of cost per task. The four skills load in full whenever they fire. | Negative. A1 removes prose and adds no tool. | Per proposal. Any proposal that touches a hook or a guard is flagged when it is presented. |
+| A2 | Replace the tool-call budget in subagent briefs (`<5 / 5 / ~10 / up to 15, hard stop ~20`) with the time budget the skill already describes. | `~/.claude/skills/orchestrating-subagents/SKILL.md:36` (chezmoi) | The harness article showed that a small budget shown as a countdown cut the resolved rate from 100% to 41%, with nothing enforcing the limit. The time budget at lines 68-80 already carries pacing. | About -1 line. | No |
+| A3 | Give unattended runs a place to report harness problems: a missing file, a credential that fails, a tool that fails silently. Triage gets an optional `harness_problems` array in its result schema. A Renovate summary marks each problem with a `HARNESS-PROBLEM:` line, which the run record keeps. `claude_weekly_summary.py` lists both. A fan-out batch files such a problem with `findings.py open`. | `hosts/components/claude-code/files/claude_triage_session.py`, `hosts/components/renovate-agent/files/agent_logic.py`, `scripts/dev/fanout_lib/brief.py`, `hosts/components/claude-code/files/claude_weekly_summary.py`, the two prompts, their tests | The harness article recommends this for every unattended harness. No such field existed: the triage schema covers the diagnosis only, and the Renovate `result` field records the outcome. A batch that works around a broken tool leaves no trace. | About +2 fields and +1 summary section. It removes nothing. | Yes: it changes the `claude-triage@` and `renovate-agent` autonomous-role contracts (prompt and schema only, no new rights). |
+| A4 | Enable the `pyright-lsp` plugin and install `pyright-langserver` (`uv tool install pyright==<the version pyproject pins>`) on daniel-box, daniel-server and the PC. Try it on one host before rolling it out. | `home/.chezmoitemplates/settings.base.json` (chezmoi), `hosts/components/claude-code/` package | The codebase article calls LSP "one of the highest-value investments." It returns references to a symbol, not every string match, across 1,732 Python files. The gain is unmeasured here, because the dead-name guards in `repo_guards.py` already catch most missed renames. | +1 settings line and +1 installed binary per host. It removes nothing. | Yes: it enables a plugin and adds a binary that every session runs. |
+
+LSP is not automatic. The plugin runs `pyright-langserver --stdio` from `PATH`, and no host has that binary. The type checker exists only as `python -m pyright` inside `uv run`.
+
+## Operator re-decides
+
+Each of these contradicts an earlier ruling. The ruling and its evidence sit beside the article's evidence.
+
+| # | Earlier ruling | Article's evidence | Proposal |
+|---|---|---|---|
+| R1 | User `CLAUDE.md` and `~/.claude/rules/comments.md`: "The default is no implementation comment." The neighbour check in that file covers only per-language doc-comment mandates. | The harness article uses this exact rule as its example of a fixed rule. Claude Code replaced "avoid comments by default" with "match the surrounding code's comment density, naming, and idiom." | Either keep the rule as a deliberate house style, or extend the neighbour clause to implementation comments. The rule already states when a comment is warranted, which is the context the harness article asks for. Recommendation: keep it. This repo's own style is sparse comments, so matching the neighbours gives the same result here. |
+| R2 | User `CLAUDE.md:140` and `orchestrating-subagents:11-17`: delegate any search that takes 3+ exploratory calls. The evidence is a countable trigger chosen because the judgment version did not fire: 710 inline calls to 19 delegations across five sessions. | The harness article measured mandatory delegation at +55% cost per task with no accuracy gain, and reports that Opus 5 delegates unprompted. | The two measurements differ. The repo's evidence measures main-context hygiene, and the article's measures per-task cost on short lookups. Recommendation: re-measure the inline-to-delegation ratio on Opus 5.5 sessions from OTEL before changing anything. If judgment fires now, drop the countable trigger and keep the reason. |
+| R3 | `homelab-review` dispatches a fixed reviewer per domain (`.claude/agents/homelab-*-reviewer.md`) and one `skeptic` per High/Medium finding. Each reviewer is primed with its domain's settled decisions to stop re-flagging. | The harness article: avoid fixed sub-agent roles; one agent using skills often beat a team of specialists. An intermediate reviewer raised cost by 89% with no accuracy gain. | Measure, do not delete. Run `evals/ablate.py` against one general agent with the same priming files, and compare confirmed findings and cost. The skeptic step verifies other agents' findings, not the agent's own work, so it is closer to the article's final check than to its intermediate reviewer. File the measurement as a finding. |
+
+## Already done
+
+| Recommendation | Where |
+|---|---|
+| Lean root CLAUDE.md, local conventions in nested files | Root `CLAUDE.md` is 190 lines of pointers and traps. There are 112 nested `CLAUDE.md` files. `.claude/hooks/inject-nested-docs.py` delivers them to Bash calls too, which Claude Code itself does not do. |
+| Codebase map | The `CLAUDE.md` table *Where to Look* and the generated `docs/reference/`. |
+| Scope tests to the change | `scripts/dev/affected_lib/table.py:select`, `.claude/hooks/block-batch-full-suite.py`, and fan-out batches that run named test paths. |
+| Hooks for deterministic rules, not prompts | prek, `block-protected-*`, `block-footguns`, `~/.claude/hooks/stop-checks.py` (regex-checkable CLAUDE.md rules). |
+| Start hook loads context | `.claude/hooks/session-health.py`, `~/.claude/hooks/session-context.sh`. |
+| Expertise in skills and path-scoped rules, not CLAUDE.md | 15 repo skills. Every file in `.claude/rules/` carries `paths:`. |
+| Split exploration from editing | `orchestrating-subagents`, the Explore agent. |
+| MCP for internal tools | `homelab-ui`, `gitguardian`. |
+| Agentic search, no RAG index | No index exists. |
+| Config review every 3-6 months and after a model change | `scaffolding-delete-pass`. Its last pass was `c2f88621e` on 2026-09-26, which cut the CLAUDE.md prose and HA skills that Opus 5.5 no longer needs. That is within the cadence. Also `changelog-watch` and `homelab-docs-freshness-reviewer`. |
+| No verification rituals | No double-check instruction exists. User `CLAUDE.md:88` forbids a self-review subagent. |
+| Final check, not an intermediate reviewer | The fan-out review phase runs once per finished batch. |
+| No scripted reasoning or think tools | No match. |
+| No emphasis boosters | 0 phrase boosters such as `be careful`, `make sure` or `it is critical`. Capitalised MUST/NEVER appear at most 3 times per file. Bold spans in `CLAUDE.md` label each section's lead claim for skimming; they are not effort signals. |
+| Control effort with the effort parameter | `effortLevel: medium` in user settings. Fan-out sizing passes `--effort` (`scripts/dev/fanout_lib/launch.py:42`). |
+| Show real time limits | `orchestrating-subagents:68-80` (time budget in briefs), `cc-wait --budget`. |
+| Hard limits only as backstops | `--max-budget-usd` is documented as "a runaway bound, not a forecast" (`scripts/dev/fanout_lib/sizing.py:29`). |
+| Keep rules with their context | Rules carry **Why** lines, `file:line` citations and `# DECIDED:` markers. |
+| Test whether a component still helps | `evals/ablate.py` (`59327d0de`, which measures whether each eval case needs its skill). |
+| Plugins so setups are not tribal | chezmoi distributes the user config to every host. The `daniel-tools` marketplace holds the custom plugins. |
+| Ownership and governance (the codebase article's items 30-35) | One operator owns everything. Protected paths and `claude-guardrail-audit` cover the governance concern. |
+
+## Not worth it here
+
+| Recommendation | Why not |
+|---|---|
+| Start Claude in a subdirectory | Each session works in a full worktree. Nested `CLAUDE.md` files and the inject hook already scope the context. |
+| `permissions.deny` on generated files | Sessions look up what runs where in the generated pages under `docs/reference/`, so hiding them removes the answer. `.gitignore` already keeps build output out of `rg`. |
+| Path-scoped skills | The skills here trigger on a task, not a path. `ha-edit-automation` must fire on a request made before any file is touched, and path scoping would stop that. The skill listing costs about 15 lines. Whether 2.1.332 honours `paths:` on a skill was not verified. |
+| A Stop hook that proposes CLAUDE.md updates | It adds a model call at every stop, multiplied by the session count. `memory-upkeep`, `fact_status.py` and the docs-freshness reviewer already route stale instructions to a fix. |
+| Replace fan-out and findings with general tools (git plus a shared database) | The harness article keeps narrow tools that enforce a boundary. `fanout.py` and `findings.py` enforce claims, one worktree per batch and serial landing, which are boundaries. |
+| Split long builds into sprints | Not used here. |
+| `/claude-api harness-audit` | The installed Claude Code does not include it, so it could not be read or run. Revisit when it ships. Item A3 covers its one stated recommendation. |
+| Rollout governance for many engineers | Single operator. |
+
+## What the operator decided (2026-12-09)
+
+- **A1** approved: run the prompt audit, add it to `scaffolding-delete-pass`, and apply its proposals.
+- **A2** approved: [DanielH2018/dotfiles#1507](https://github.com/DanielH2018/dotfiles/pull/1507).
+- **A3** approved: the `harness_problems` field for triage and Renovate, and the fan-out brief's line, in the PR that lands this page.
+- **A4** declined.
+- **R1** kept as house style.
+- **R2** filed as [DanielH2018/dotfiles#1506](https://github.com/DanielH2018/dotfiles/issues/1506): measure before changing.
+- **R3** filed as [DanielH2018/server#11651](https://github.com/DanielH2018/server/issues/11651): ablate before changing.

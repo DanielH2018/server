@@ -320,6 +320,13 @@ def _restart_section(restart: Restart | None) -> str:
     )
 
 
+def _harness_section(problems: object) -> str:
+    if not isinstance(problems, list) or not problems:
+        return ""
+    items = "".join(f"<li>{_e(p)}</li>" for p in problems)
+    return f"<h2>Harness problems</h2><ul>{items}</ul>"
+
+
 def render_report(record: dict, updated: str) -> str:
     """The report page. Every value is escaped: the session's output can echo episode text."""
     found = record.get("diagnosis") or {}
@@ -361,6 +368,7 @@ table{{border-collapse:collapse;width:100%}} th,td{{border:1px solid var(--s1);p
 <h2>Evidence</h2><table><tr><th>Source</th><th>Finding</th></tr>{rows}</table>
 <h2>Proposed fix</h2><p>{_e(found.get("proposed_fix", ""))}</p>
 <h2>Follow-up</h2><p>{_e(found.get("follow_up", ""))}</p>
+{_harness_section(found.get("harness_problems"))}
 {_restart_section(Restart(**record["restart"]) if record.get("restart") else None)}
 <h2>The episode (untrusted input)</h2><pre>{_e(json.dumps(episode, indent=2, sort_keys=True))}</pre>
 <p class="muted">Episode {_e(record["episode_id"])} · session {_e(record.get("session_id") or "none")} ·

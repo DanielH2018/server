@@ -45,4 +45,7 @@ Return:
 - `proposed_fix`: the change you would make, with the files it touches, or "none" for a fault
   that cleared itself.
 - `follow_up`: anything the operator must decide or check by hand.
+- `harness_problems`: optional. One entry for each problem with this session's own setup, not
+  with the fault: a file or command the prompt names that is missing, a credential that fails,
+  a tool that returned nothing where it should have answered. The weekly summary lists each one.
 - `restart`: optional. One name from the restart allowlist above, exactly as written there.
