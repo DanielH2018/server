@@ -9,12 +9,34 @@ groups:
     rules:
       # Reads the Job's `Failed` condition, not the failed-pod count: SUC sets BackoffLimit, so a
       # pod can fail inside a Job that succeeds.
-      # `keep_firing_for` outlasts the 900s TTL after which SUC deletes a failed Job plus the next
-      # Job's deadline, so the alert does not resolve and re-fire.
+      # The [2h] window outlasts the 900s TTL after which SUC deletes a failed Job plus the next
+      # Job's deadline, so the alert does not resolve and re-fire. The `unless` clears it once an
+      # apply Job for the same plan and node (the name before `-with-`) completes after the
+      # failure was last seen. The outer label_replace drops the join label.
       - alert: K3sUpgradeJobFailed
-        expr: kube_job_failed{namespace="system-upgrade", condition="true"} == 1
+        expr: >-
+          label_replace(
+            label_replace(
+              max_over_time(kube_job_failed{namespace="system-upgrade", condition="true"}[2h]) == 1,
+              "target", "$1", "job_name", "(apply-.+)-with-.+"
+            )
+            unless on (target)
+            (
+              label_replace(
+                max_over_time(timestamp(kube_job_failed{namespace="system-upgrade", condition="true"} == 1)[2h:1m]),
+                "target", "$1", "job_name", "(apply-.+)-with-.+"
+              )
+              < on (target) group_left
+              max by (target) (
+                label_replace(
+                  max_over_time(kube_job_status_completion_time{namespace="system-upgrade", job_name=~"apply-.+-with-.+"}[2h]),
+                  "target", "$1", "job_name", "(apply-.+)-with-.+"
+                )
+              )
+            ),
+            "target", "", "", ""
+          )
         for: 0m
-        keep_firing_for: 2h
         labels:
           severity: critical
           service: system-upgrade

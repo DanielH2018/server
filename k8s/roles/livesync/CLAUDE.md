@@ -62,9 +62,12 @@ Self-hosted LiveSync plugin. See repo-root `CLAUDE.md`.
 
 ## Notable
 
-- `templates/config/local.ini.j2` sets `require_valid_user` and smoosh auto-compaction ratios
-  (curbing `.couch` bloat from Obsidian LiveSync's MVCC revisions). Admin creds come from
-  `secrets/secrets.yml`.
+- `templates/config/local.ini.j2` sets `require_valid_user`, LiveSync's recommended request
+  and document size limits, and smoosh auto-compaction ratios (curbing `.couch` bloat from
+  Obsidian LiveSync's MVCC revisions). Admin creds come from `secrets/secrets.yml`.
+- **A setting written through Fauxton or the LiveSync setup wizard is lost on the next start.**
+  The init container rebuilds `local.d/` from `local.ini` alone, so a CouchDB setting the
+  clients need belongs in the template.
 - **Smoosh and `_compact` reclaim only MVCC revision bloat, not live chunk growth.** Compare
   `sizes.file` with `sizes.active` in the database info document (`GET /<db>`): compaction helps
   only when `sizes.file` is well above `sizes.active`. When the two are close, the growth is

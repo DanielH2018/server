@@ -409,3 +409,62 @@ tests:
       - eval_time: 50m
         alertname: ConfigarrSyncStale
         exp_alerts: []
+  # airflow-db-clean: the newest scheduled run has no success after it, so the rule fires once the
+  # hold passes.
+  - interval: 1m
+    input_series:
+      - series: kube_cronjob_status_last_schedule_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",cronjob="airflow-db-clean"}
+        values: 5000x90
+      - series: kube_cronjob_status_last_successful_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",cronjob="airflow-db-clean"}
+        values: 1000x90
+    alert_rule_test:
+      - eval_time: 59m
+        alertname: AirflowDbCleanFailed
+        exp_alerts: []
+      - eval_time: 61m
+        alertname: AirflowDbCleanFailed
+        exp_alerts:
+          - exp_labels:
+              job: kube-state-metrics
+              instance: kube-state-metrics:8080
+              namespace: homelab
+              cronjob: airflow-db-clean
+              severity: warning
+              service: airflow
+            exp_annotations:
+              summary: 'airflow: the newest metadata DB clean did not succeed.'
+              description: The newest scheduled airflow-db-clean run has not succeeded, so the
+                metadata database keeps rows past the retention. Read `kubectl -n homelab get jobs`
+                for the newest airflow-db-clean Job, then its pod's log in loki-homelab.
+  # A CronJob that has run once and never succeeded fires too.
+  - interval: 1m
+    input_series:
+      - series: kube_cronjob_status_last_schedule_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",cronjob="airflow-db-clean"}
+        values: 5000x90
+    alert_rule_test:
+      - eval_time: 61m
+        alertname: AirflowDbCleanFailed
+        exp_alerts:
+          - exp_labels:
+              job: kube-state-metrics
+              instance: kube-state-metrics:8080
+              namespace: homelab
+              cronjob: airflow-db-clean
+              severity: warning
+              service: airflow
+            exp_annotations:
+              summary: 'airflow: the newest metadata DB clean did not succeed.'
+              description: The newest scheduled airflow-db-clean run has not succeeded, so the
+                metadata database keeps rows past the retention. Read `kubectl -n homelab get jobs`
+                for the newest airflow-db-clean Job, then its pod's log in loki-homelab.
+  # The newest run succeeded, and a CronJob that has never been scheduled exports neither time.
+  - interval: 1m
+    input_series:
+      - series: kube_cronjob_status_last_schedule_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",cronjob="airflow-db-clean"}
+        values: 5000x90
+      - series: kube_cronjob_status_last_successful_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",cronjob="airflow-db-clean"}
+        values: 5100x90
+    alert_rule_test:
+      - eval_time: 61m
+        alertname: AirflowDbCleanFailed
+        exp_alerts: []

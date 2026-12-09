@@ -47,6 +47,7 @@ class IoConfig:
     R2_S3_KEY_ID: str = field(repr=False)
     R2_S3_SECRET_KEY: str = field(repr=False)
     R2_LOCK_PROBE_INTERVAL_S: float
+    LOCK_DOWN_RETRY_S: float
     R2_ETCD_LOCK_DAYS: int
     CLOUDFLARE_IPS_EXPECTED: frozenset[str]
     CLOUDFLARE_IPS_PROBE_INTERVAL_S: float
@@ -193,6 +194,8 @@ def io_config(
         R2_S3_SECRET_KEY=_env_file("R2_S3_SECRET_KEY"),
         # How long check_r2_etcd_lock holds a verdict, either outcome: one canary a day.
         R2_LOCK_PROBE_INTERVAL_S=_num("R2_LOCK_PROBE_INTERVAL_S"),
+        # How long either lock row holds a DOWN verdict before it probes again.
+        LOCK_DOWN_RETRY_S=_num("LOCK_DOWN_RETRY_S"),
         # The Age of ADR-0041's R2 lock rule over etcd-snapshots/, in days.
         R2_ETCD_LOCK_DAYS=_int("R2_ETCD_LOCK_DAYS"),
         # Empty disables the drift check; the interval caches SUCCESSES only, so a red verdict

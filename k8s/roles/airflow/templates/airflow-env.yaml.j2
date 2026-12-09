@@ -19,7 +19,8 @@
 {# Unset, Airflow derives it from the public base URL behind Authelia, which no task pod can pass. #}
             - name: AIRFLOW__CORE__EXECUTION_API_SERVER_URL
               value: "http://airflow.{{ k8s_namespace }}.svc.cluster.local:{{ container_item.port }}/execution/"
-{# Authelia two_factor is the login; the simple auth manager makes every user an admin. #}
+{# DECIDED: every caller is an admin. Authelia two_factor is the login, and the simple auth
+   manager also admits task pods and the callers the NetworkPolicy lets in (operator, 2026-12-09). #}
             - name: AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS
               value: "True"
             - name: AIRFLOW__API__EXPOSE_CONFIG

@@ -116,6 +116,20 @@ def literal_problems(rules: dict[str, dict]) -> list[str]:
             f"[{limit // 3600}h]",
         ],
     )
+
+    # n8n-export: the CronJob and its age limit.
+    [export] = [
+        d for d in rendered("n8n", "cronjob-export.yaml.j2") if d["kind"] == "CronJob"
+    ]
+    limit = PERIODS * daily_period_seconds(export["spec"]["schedule"])
+    need(
+        "N8nExportNotReporting",
+        [
+            f'cronjob="{export["metadata"]["name"]}"',
+            f"> {limit}",
+            f"[{limit // 3600}h]",
+        ],
+    )
     return problems
 
 
@@ -180,6 +194,7 @@ def test_the_rules_find_every_named_alert():
         "AutofixBridgeDown",
         "AutofixBridgeStale",
         "CloudflareDdnsUnavailable",
+        "N8nExportNotReporting",
         "PiPeerBackupFailed",
         "PiPeerBackupNotReporting",
     }
@@ -196,6 +211,8 @@ def test_the_rules_find_every_named_alert():
         ),
         ("> 259200", "> 172800", "PiPeerBackupNotReporting"),
         ("[72h]", "[48h]", "PiPeerBackupNotReporting"),
+        ('cronjob="n8n-export"', 'cronjob="n8n-exports"', "N8nExportNotReporting"),
+        ("> 259200", "> 172800", "N8nExportNotReporting"),
         (
             'deployment="cloudflare-ddns-proxied"',
             'deployment="cloudflare-ddns-proxy"',

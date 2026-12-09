@@ -389,12 +389,18 @@ class VerdictFile:
         return cls(text.strip())
 
     def write(self, path: str) -> None:
-        """Replace `path` with this, whole: a reader sees the old file or the new one, never half."""
+        """Replace `path` with this, whole: a reader sees the old file or the new one, never half.
+
+        The file is UTF-8. A character UTF-8 cannot hold, such as a lone surrogate from a
+        `surrogateescape`-decoded argument, is written as its `\\uXXXX` escape rather than raised.
+        """
         target = Path(path)
         tmp = target.with_name(target.name + ".tmp")
         # A one-line PENDING keeps a reader that predates the cause line on its no-verdict path.
         cause = "" if self.line == PENDING else f"{_CAUSE_PREFIX}{self.cause}\n"
-        tmp.write_text(f"{self.line}\n{cause}")
+        tmp.write_text(
+            f"{self.line}\n{cause}", encoding="utf-8", errors="backslashreplace"
+        )
         tmp.replace(target)
 
 

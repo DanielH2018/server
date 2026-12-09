@@ -99,7 +99,7 @@ def app(tmp_path, lock_dir, clock):
     (tmp_path / "proc_locks").write_text("")
     cfg = deploy_ui.Config(
         repo=tmp_path,
-        log_dir=tmp_path / "logs",
+        state_dir=tmp_path / "logs",
         bind="127.0.0.1",
         port=0,
         tree_lock=tmp_path / "tree.lock",

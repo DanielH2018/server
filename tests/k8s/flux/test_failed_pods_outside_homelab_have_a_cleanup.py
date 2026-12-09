@@ -23,6 +23,8 @@ a ReplicaSet needs a reaper CronJob that names it in `REAPER_NAMESPACES` or
 Run: uv run pytest tests/k8s/flux/test_failed_pods_outside_homelab_have_a_cleanup.py
 """
 
+import copy
+
 import pytest
 from _k8s_render import rendered_docs
 
@@ -141,7 +143,7 @@ def test_every_namespace_that_runs_a_replicaset_has_a_tombstone_reaper() -> None
 
 
 def test_a_namespace_missing_from_the_reaper_lists_is_flagged() -> None:
-    docs = [doc for _, _, doc in rendered_docs()]
+    docs = copy.deepcopy([doc for _, _, doc in rendered_docs()])
     for doc in docs:
         if doc.get("kind") == "CronJob":
             pod = doc["spec"]["jobTemplate"]["spec"]["template"]["spec"]

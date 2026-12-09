@@ -19,7 +19,7 @@ spec:
             matchExpressions:
               - key: app
                 operator: In
-                values: [airflow, airflow-scheduler, airflow-dag-processor, airflow-task]
+                values: [airflow, airflow-scheduler, airflow-dag-processor, airflow-task, airflow-db-clean]
 {# One list item, so the two selectors AND: grafana, and only inside observability. #}
         - namespaceSelector:
             matchLabels:

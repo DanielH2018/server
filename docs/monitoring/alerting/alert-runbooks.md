@@ -29,9 +29,9 @@ Alertmanager failed at least one send through one integration (Discord or email)
 
 ### `AlertmanagerNotificationsRateLimited`
 
-An integration answered Alertmanager's sends as rate limited in every 7-minute window for 15
+An integration answered Alertmanager's sends as rate limited in every 4-minute window for 15
 minutes. Alertmanager sends a group again at its next flush after a failed one, so a burst
-during a large rollout that fails one group for up to two flushes delivers late and never
+during a large rollout that fails one group for up to six flushes delivers late and never
 fires this alert. One that persists means
 the resends are failing too.
 

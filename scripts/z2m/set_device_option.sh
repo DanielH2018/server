@@ -7,6 +7,7 @@
 #     scripts/z2m/set_device_option.sh <device> <key> <value>
 #     scripts/z2m/set_device_option.sh 'Aqara FP300' motion_sensitivity high
 #     scripts/z2m/set_device_option.sh 'Aqara FP300' absence_delay_timer 60
+#     scripts/z2m/set_device_option.sh --options 'Tap Dial' availability '{"timeout":150}'
 #
 # The four steps of a device setting, in one place: read
 # the broker credentials out of SOPS, subscribe to the device's state topic, publish
@@ -18,12 +19,19 @@
 # so a number is not sent quoted. To force a string that looks like a number, quote it
 # yourself: '"60"'.
 #
+# --options sets a Z2M per-device option (devices.yaml, such as `availability`) instead of a
+# device setting: it publishes `{"id": <device>, "options": {<key>: <value>}}` to
+# zigbee2mqtt/bridge/request/device/options and reads <key> from `.data.to` in the bridge's
+# reply on zigbee2mqtt/bridge/response/device/options. Z2M answers that itself, so a sleeping
+# device does not delay it.
+#
 # Exit codes:
 #   0   the republished state carries <key> = <value>
 #   1   the republished state carries a DIFFERENT <key> — Z2M rejected or coerced the value;
 #       `kubectl -n homelab logs deploy/zigbee2mqtt --tail=40` names why
 #   2   no state message within Z2M_READBACK_TIMEOUT seconds (default 20) — a battery device
-#       applies on its next check-in, so this is "unconfirmed", not "rejected"
+#       applies on its next check-in, so this is "unconfirmed", not "rejected"; with --options,
+#       no bridge reply, so Z2M or the broker is not answering
 #   64  usage
 #
 # Environment (each has a default; the tests override them):
@@ -38,13 +46,19 @@
 set -euo pipefail
 
 usage() {
-  echo "usage: $0 <device> <key> <value>" >&2
+  echo "usage: $0 [--options] <device> <key> <value>" >&2
   exit 64
 }
 
 if [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ]; then
   awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"
   exit 0
+fi
+
+mode="set"
+if [[ "${1:-}" == "--options" ]]; then
+  mode=options
+  shift
 fi
 
 [[ $# -eq 3 ]] || usage
@@ -70,7 +84,21 @@ done
 if value=$(jq -ce . <<<"$raw_value" 2>/dev/null); then :; else
   value=$(jq -cn --arg v "$raw_value" '$v')
 fi
-payload=$(jq -cn --arg k "$key" --argjson v "$value" '{($k): $v}')
+if [[ "$mode" == options ]]; then
+  request_topic=zigbee2mqtt/bridge/request/device/options
+  reply_topic=zigbee2mqtt/bridge/response/device/options
+  payload=$(jq -cn --arg d "$device" --arg k "$key" --argjson v "$value" '{id: $d, options: {($k): $v}}')
+  # shellcheck disable=SC2016 # $k is a jq variable
+  readback='if .status == "error" then .error else .data.to[$k] end'
+  silent_hint="Z2M or the broker did not answer"
+else
+  request_topic="zigbee2mqtt/$device/set"
+  reply_topic="zigbee2mqtt/$device"
+  payload=$(jq -cn --arg k "$key" --argjson v "$value" '{($k): $v}')
+  # shellcheck disable=SC2016 # $k is a jq variable
+  readback='.[$k]'
+  silent_hint="a battery device applies on its next check-in"
+fi
 
 u=$(sops -d --extract '["mqtt_username"]' "$secrets_file")
 p=$(sops -d --extract '["mqtt_password"]' "$secrets_file")
@@ -81,25 +109,25 @@ trap 'rm -f "$state_file"' EXIT
 # Subscribe first, then publish: Z2M republishes the state right after a /set, and a later
 # subscriber can miss it. -W bounds the wait so a silent device cannot hang.
 mosquitto_sub -h "$Z2M_MQTT_HOST" -u "$u" -P "$p" \
-  -t "zigbee2mqtt/$device" -C 1 -W "$timeout_s" >"$state_file" 2>/dev/null &
+  -t "$reply_topic" -C 1 -W "$timeout_s" >"$state_file" 2>/dev/null &
 sub_pid=$!
 sleep 0.5
 
 mosquitto_pub -h "$Z2M_MQTT_HOST" -u "$u" -P "$p" \
-  -t "zigbee2mqtt/$device/set" -m "$payload"
+  -t "$request_topic" -m "$payload"
 
 wait "$sub_pid" || true
 
 if [[ ! -s "$state_file" ]]; then
-  echo "set_device_option: published $payload to zigbee2mqtt/$device/set but no state came back within ${timeout_s}s — unconfirmed (a battery device applies on its next check-in)" >&2
+  echo "set_device_option: published $payload to $request_topic but nothing came back on $reply_topic within ${timeout_s}s — unconfirmed ($silent_hint)" >&2
   exit 2
 fi
 
-if jq -e --arg k "$key" --argjson v "$value" '.[$k] == $v' "$state_file" >/dev/null; then
+if jq -e --arg k "$key" --argjson v "$value" "($readback) == \$v" "$state_file" >/dev/null; then
   echo "set_device_option: zigbee2mqtt/$device $key = $value (confirmed)"
   exit 0
 fi
 
-got=$(jq -c --arg k "$key" '.[$k]' "$state_file" 2>/dev/null || cat "$state_file")
+got=$(jq -c --arg k "$key" "$readback" "$state_file" 2>/dev/null || cat "$state_file")
 echo "set_device_option: asked $key = $value, Z2M republished $key = $got — rejected or coerced; kubectl -n homelab logs deploy/zigbee2mqtt --tail=40 names why" >&2
 exit 1

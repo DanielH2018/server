@@ -37,6 +37,7 @@ printf '%s\\n' "$@" >"$Z2M_STUB_PUB_ARGS"
 # Answers the canned state after a short delay (the republish arriving after the publish); an empty
 # Z2M_STUB_STATE is a device that never answers.
 _MOSQUITTO_SUB = """#!/bin/bash
+printf '%s\\n' "$@" >"$Z2M_STUB_SUB_ARGS"
 sleep 1
 [[ -n "$Z2M_STUB_STATE" ]] && printf '%s\\n' "$Z2M_STUB_STATE"
 exit 0
@@ -53,6 +54,7 @@ def _run(
         mosquitto_sub=_MOSQUITTO_SUB,
     )
     pub_args = tmp_path / "pub-args"
+    sub_args = tmp_path / "sub-args"
     env = dict(
         os.environ,
         PATH=path_with(bin_dir),
@@ -61,6 +63,7 @@ def _run(
         Z2M_READBACK_TIMEOUT="3",
         Z2M_STUB_STATE=state,
         Z2M_STUB_PUB_ARGS=str(pub_args),
+        Z2M_STUB_SUB_ARGS=str(sub_args),
     )
     result = subprocess.run(
         [str(_SCRIPT), *args],
@@ -71,11 +74,24 @@ def _run(
         check=False,
     )
     recorded = pub_args.read_text().splitlines() if pub_args.exists() else []
+    subscribed = sub_args.read_text().splitlines() if sub_args.exists() else []
+    if subscribed:
+        recorded += ["--subscribed", *subscribed]
     return result, recorded
 
 
 def _payload(recorded: list[str]) -> dict:
     return json.loads(recorded[recorded.index("-m") + 1])
+
+
+def _topics(recorded: list[str]) -> tuple[str, str]:
+    """The published topic and the subscribed topic."""
+    split = recorded.index("--subscribed")
+    published, subscribed = recorded[:split], recorded[split + 1 :]
+    return (
+        published[published.index("-t") + 1],
+        subscribed[subscribed.index("-t") + 1],
+    )
 
 
 def test_a_matching_readback_is_confirmed_and_a_number_is_sent_unquoted(tmp_path):
@@ -128,3 +144,41 @@ def test_fewer_than_three_arguments_is_a_usage_error(tmp_path, args):
     result, recorded = _run(tmp_path, args, state="")
     assert result.returncode == 64
     assert recorded == []
+
+
+def test_options_mode_sets_a_device_option_through_the_bridge(tmp_path):
+    # fact: .claude/skills/z2m-device-setting/SKILL.md#2. Apply and confirm
+    reply = {
+        "data": {
+            "id": "Tap Dial",
+            "from": {},
+            "to": {"availability": {"timeout": 150}},
+        },
+        "status": "ok",
+    }
+    result, recorded = _run(
+        tmp_path,
+        ["--options", "Tap Dial", "availability", '{"timeout":150}'],
+        state=json.dumps(reply),
+    )
+    assert result.returncode == 0, result.stderr
+    assert _topics(recorded) == (
+        "zigbee2mqtt/bridge/request/device/options",
+        "zigbee2mqtt/bridge/response/device/options",
+    )
+    assert _payload(recorded) == {
+        "id": "Tap Dial",
+        "options": {"availability": {"timeout": 150}},
+    }
+
+
+def test_options_mode_reports_the_bridge_error(tmp_path):
+    # fact: .claude/skills/z2m-device-setting/SKILL.md#2. Apply and confirm
+    reply = {"data": {}, "status": "error", "error": "Device 'Tap Dail' does not exist"}
+    result, _recorded = _run(
+        tmp_path,
+        ["--options", "Tap Dail", "availability", '{"timeout":150}'],
+        state=json.dumps(reply),
+    )
+    assert result.returncode == 1, result.stderr
+    assert "does not exist" in result.stderr
