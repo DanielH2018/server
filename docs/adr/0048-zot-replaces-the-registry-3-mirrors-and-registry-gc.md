@@ -68,10 +68,36 @@ syncs it first. The migration runs as four slices, one landing each:
 
 ## Consequences
 
-- **A newly pinned digest is safe before the tagger reaches it.** zot removes an untagged
-  manifest only once it is older than `retention.delay`
-  (`removeManifestIfOlderThan(..., ImageRetention.Delay)`, `pkg/storage/gc/gc.go` in v2.1.23).
-  `zot_k8s_retention_delay` is set far above the tagger's interval.
+- **A newly pinned digest is safe before the tagger reaches it, however many untagged
+  revisions land first.** A new digest has no `keep-` tag until the tagger's next run. A
+  burst of pulls in one repository, such as two multi-arch rollouts between two runs, can
+  push it outside the newest `zot_k8s_keep_untagged`. zot still removes an untagged manifest
+  outside that count only once it is older than `retention.delay`
+  (`removeUntaggedManifests` calls `removeManifestIfOlderThan(..., ImageRetention.Delay)`,
+  `pkg/storage/gc/gc.go` in v2.1.23). The age is the repository's own blob entry, so it
+  counts from when that repository stored the manifest. `zot_k8s_retention_delay` is 24h. The
+  tagger reaches a new pin within one schedule period plus the Job's deadline, which is under
+  an hour. A pin deferred by `zot_k8s_tagger_new_per_run` waits one run per three new digests
+  of its upstream, so 24h covers a burst of about 430 new digests in one upstream.
+  `k8s/roles/zot/tests/test_zot_config.py::test_a_new_pin_outlives_its_wait_for_a_keep_tag_when_every_image_changes_at_once`
+  holds the delay above the wait of the last pin in a burst in which every rendered image
+  changes at once. The bound was read from zot's source, not measured live: a GC pass cannot
+  remove a manifest younger than the delay, so a burst inside one tagger interval does not
+  exercise the count. [#11611](https://github.com/DanielH2018/server/issues/11611) tracks
+  the live measurement.
+- **A rollback to a long-untagged digest is exposed until the next tagger run.** A digest
+  the repository stored more than `retention.delay` ago and that no `keep-` tag holds any
+  more is removable as soon as it falls outside the newest `zot_k8s_keep_untagged`. When a
+  workload pins it again, an hourly GC pass can remove it before the tagger tags it. That
+  window lasts until the next run that tags it: up to one schedule period plus that run,
+  longer when `zot_k8s_tagger_new_per_run` defers it, because the tagger budgets a digest with
+  no `keep-` tag like a new one. The tagger's GET then syncs it back, so only a node that cold-starts
+  during a WAN outage inside that window loses the pull. The same holds for a `keep-` tag the
+  sweep deletes: its manifest is not held for `retention.delay` after the delete.
+- **An index whose children are all missing goes after `gcDelay`, tagged or not.** zot prunes
+  a sparse index none of whose children it stores once the index is older than `gcDelay`,
+  1h (`imageIndexHasStaleNestedManifests`). The tagger GETs the node-platform child in the
+  same run in which it tags the index, so a pinned index always holds that child.
 - **A tag name outside the count still goes.** Count-based tag removal ignores the delay
   (`removeTagsPerRetentionPolicy`, same file). The manifest survives under its `keep-` tag, but
   a pull of the removed name fails during a WAN outage. Only the flux-owned built images run by

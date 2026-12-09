@@ -1,5 +1,10 @@
 [chttpd]
 require_valid_user = true
+# Bytes. LiveSync's recommended limits; CouchDB's 8 MB document default rejects a large note or attachment.
+max_http_request_size = 4294967296
+
+[couchdb]
+max_document_size = 50000000
 
 # Smoosh ratio 2.0 (default 5.0): CouchDB is append-only, so compaction must run earlier to bound
 # .couch bloat.

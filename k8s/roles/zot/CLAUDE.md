@@ -78,7 +78,9 @@ later edit from widening it.
   (`k8s/roles/zot/templates/tagger-rbac.yaml.j2`).
   `tests/k8s/rbac/test_rbac_against_rest_script.py::test_the_zot_tagger_role_grants_every_call_its_script_makes`
   holds the grant to the calls the script makes.
-- **Abort valves:** an unreadable workload list fails the run before any tag changes. A run
+- **Abort valves:** a zot that has not answered `GET /v2/` once
+  `k8s/roles/zot/files/zot_tagger.py:ZOT_WAIT_SECONDS` has passed fails the run before it reads
+  the cluster. An unreadable workload list fails the run before any tag changes. A run
   that finds no upstream ref deletes nothing. A repository in which any ref failed or waited
   for budget is not swept.
 - **Rate:** each upstream syncs at most `zot_k8s_tagger_new_per_run` digests zot lacks per
@@ -87,8 +89,10 @@ later edit from widening it.
   run. A run with any failure exits 1. Observability's `ZotTaggerFailed` pages on the newest
   finished run failing, and `ZotTaggerStale` on no success in an hour, both in
   `k8s/roles/observability/files/rules/registry.yaml`.
-- **Reverse:** a deleted `keep-` tag leaves its manifest untagged for at least
-  `zot_k8s_retention_delay`. The next run re-tags anything a workload names again.
+- **Reverse:** a deleted `keep-` tag leaves its manifest untagged. zot removes it once it is
+  outside the newest `zot_k8s_keep_untagged` and the repository stored it more than
+  `zot_k8s_retention_delay` ago, which for a long-held digest is at once. The next run
+  re-tags anything a workload names again, and its GET syncs back a removed manifest.
 
 ## Editing
 

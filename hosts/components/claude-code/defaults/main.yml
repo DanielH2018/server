@@ -308,6 +308,7 @@ claude_code_triage_poll_routes:
   K8sDeploymentZeroAvailable: triage
   K8sContainerCrashLooping: triage
   ScrapeTargetDown: triage
+  SystemdUnitsFailed: none
 claude_code_triage_poll_interval: 2min
 # Loopback first, as Prometheus publishes loopback only on its node; the ClusterIP matches the k8s
 # key.

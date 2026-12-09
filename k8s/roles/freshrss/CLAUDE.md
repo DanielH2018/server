@@ -7,7 +7,7 @@ FreshRSS with a small nginx feed-cache Deployment beside it
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=freshrss` gates the rollout
 - **Images:** `lscr.io/linuxserver/freshrss` (`freshrss_k8s_image`), `nginx`
-  (`freshrss_k8s_cache_image`)
+  (`freshrss_k8s_cache_image`), `python` (`freshrss_k8s_config_check_image`)
 - **Route:** `freshrss.<domain>` · `freshrss.local.<domain>`, Authelia one_factor
 - **Claim:** `freshrss-config` (weekly -> B2 (default target))
 <!-- /generated_from -->
@@ -60,7 +60,31 @@ FreshRSS with a small nginx feed-cache Deployment beside it
     a manual refresh. A non-empty env var also overrides the UI field.
 - A site with no feed is subscribed through FreshRSS's own XPath scraping, not a new service.
   The `web-to-rss` skill finds the source, writes the rules and checks them with
-  `scripts/freshrss/scrape_feed.py`. The rules live only in FreshRSS's config volume.
+  `scripts/freshrss/scrape_feed.py`. The rules live only in FreshRSS's config volume, and no
+  check reads them.
+
+## The settings snapshot and its log-only check
+
+FreshRSS writes its settings to `data/config.php` (system) and `data/users/<user>/config.php`
+on `freshrss-config`. The role passes none of them, so a UI change is live state that a
+volume restore silently reverts.
+
+- **`k8s/roles/freshrss/defaults/main.yml:freshrss_k8s_app_config` records the settings
+  that matter.** It lists `base_url`, the auth type, the internal host allowlist, the archiving limits and the refresh
+  interval (`ttl_default`) as dotted paths. A path pinned to a value is the value git expects.
+  A path pinned to null is recorded but its value is not yet known.
+- **The `config-check` init container compares them on every pod start.** It runs
+  `k8s/roles/freshrss/files/config_check.py` against the volume, read-only, and prints one
+  `freshrss-config-check:` line per file. A pinned key that differs reads `drift` with the
+  live and git values. A null key prints its live value under `unpinned`; copy that value
+  into the snapshot to pin it. Read it with `kubectl logs deploy/freshrss -c config-check`.
+- **It never writes, pages nobody and always exits 0**, so a parse failure cannot hold the pod
+  down. It does not apply a value: change a setting in the UI, then update the snapshot.
+- **It prints only the keys the snapshot names.**
+  `k8s/roles/freshrss/files/config_check.py:SECRET_SEGMENTS` refuses a snapshot path through the salt, the DB or SMTP settings, an extension's settings,
+  a password hash or a token. A parse error names a string by its kind, never its text.
+- The internal host allowlist is pinned here and still set in the UI, never through the
+  env var, for the `clear_env` reason above.
 
 ## Editing
 

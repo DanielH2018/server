@@ -4,16 +4,21 @@
 `group_by` and `repeat_interval` each of those routes inherits down the rendered tree. A
 host-plane alert groups by `alertname` alone, so one fault on every host is one message. A
 warning that holds by design, labelled `escalate: "false"`, repeats daily instead of every 6h.
+The rate-limit alert's window derives from the root route's `group_interval`.
 
 Run: uv run pytest tests/services/alertmanager/test_alertmanager_grouping.py
 """
 
+import re
+
 import pytest
 from lib.inventory_lists import host_names
+from lib.prom_duration import seconds
 from test_alertmanager_routing import (
     DEPLOY_HOLD,
     PAGING,
     rule_sets,
+    rules_of,
     inherited,
     route_tree,
 )
@@ -95,3 +100,31 @@ def host_plane_matcher(tree: dict) -> str:
 
 def test_the_host_plane_route_names_every_inventory_host():
     assert host_plane_matcher(route_tree()) == (f'service=~"{"|".join(host_names())}"')
+
+
+RATE_LIMIT_WINDOW = re.compile(r'reason="rateLimited"\}\[(\w+)\]')
+# Covers Alertmanager's scrape and the rule's evaluation, so the window always holds a flush.
+FLUSH_SLACK_S = 120
+
+
+def rate_limit_window_problem(tree: dict) -> str | None:
+    [rule] = [
+        r
+        for r in rules_of("alerting-meta.yaml")
+        if r.get("alert") == "AlertmanagerNotificationsRateLimited"
+    ]
+    [window] = RATE_LIMIT_WINDOW.findall(rule["expr"])
+    interval = seconds(tree["group_interval"])
+    if interval is None or seconds(window) != interval + FLUSH_SLACK_S:
+        return f"window {window} is not group_interval {tree['group_interval']} plus 2m"
+    return None
+
+
+def test_the_rate_limit_window_follows_group_interval_is_clean():
+    assert rate_limit_window_problem(route_tree()) is None
+
+
+def test_the_rate_limit_window_follows_group_interval_is_flagged():
+    tree = route_tree()
+    tree["group_interval"] = "5m"
+    assert rate_limit_window_problem(tree) is not None

@@ -23,8 +23,10 @@ Zigbee device event crosses on its way to Home Assistant. No web UI, no route â€
 - **Must deploy before `zigbee2mqtt`** â€” z2m resolves the broker by bare Service name. The edge is
   `depends_on: [mosquitto]` on zigbee2mqtt's `containers_list` entry, pinned by
   `tests/deploy/test_k8s_toposort.py::test_documented_pairwise_ordering_survives_an_adversarial_list`.
-- **LAN address:** a MetalLB LoadBalancer Service pinned to `mqtt_k8s_vip` (`group_vars`, so
-  daniel-server's Docker-side clients can render the same value). observability's
+- **LAN address:** a MetalLB LoadBalancer Service pinned to `mqtt_k8s_vip`. Its client is
+  `scripts/z2m/set_device_option.sh`, the `z2m-device-setting` skill's publisher, which reads
+  the address from `k8s/vars.yml` and runs on daniel-box or daniel-server; the NetworkPolicy
+  admits it through the cni0 gateways. observability's
   `MosquittoLanAddressNotPinned` rule watches the address from kube-state-metrics, at
   `warning` with `verify="true"`, so the soak checks it on every revision. MetalLB ignores an
   annotation key it does not recognise, so a wrong prefix leaves the Service on an
