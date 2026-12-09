@@ -233,7 +233,10 @@ MAX_FEED_BYTES = 10 * 1024 * 1024  # 10 MB
 
 
 def refresh_feed(
-    key: str, url: str, processor: Callable[[str], str] | None = None
+    key: str,
+    url: str,
+    processor: Callable[[str], str] | None = None,
+    get: Callable[..., requests.Response] = requests.get,
 ) -> None:
     """Fetches one ICS feed, processes it, and stores the result in cached_ics[key].
 
@@ -246,14 +249,13 @@ def refresh_feed(
         url: The upstream ICS feed URL to fetch.
         processor: Callable applied to the raw ICS text before caching; defaults to
             process_ics.
+        get: The HTTP GET to fetch with; a test passes a fake.
     """
     if processor is None:
         processor = process_ics
     try:
         # stream=True + a byte ceiling so we never read an unbounded body into memory.
-        with requests.get(
-            url, timeout=(10, 30), stream=True
-        ) as r:  # 10s connect, 30s read
+        with get(url, timeout=(10, 30), stream=True) as r:  # 10s connect, 30s read
             if r.status_code == 200:
                 chunks, total = [], 0
                 for chunk in r.iter_content(chunk_size=65536):
@@ -271,8 +273,13 @@ def refresh_feed(
                     f"Calendar {key}: failed to fetch, HTTP {r.status_code}",
                     file=sys.stderr,
                 )
+    except requests.RequestException as e:
+        # The message of a requests exception quotes the feed URL, whose path is the secret.
+        print(f"Calendar {key}: error fetching — {type(e).__name__}", file=sys.stderr)
     except Exception as e:
-        print(f"Calendar {key}: error fetching — {e}", file=sys.stderr)
+        print(
+            f"Calendar {key}: error fetching — {type(e).__name__}: {e}", file=sys.stderr
+        )
 
 
 def refresh_loop() -> None:

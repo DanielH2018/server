@@ -64,6 +64,9 @@ DESIRED: dict[str, bool | int | str] = {
     "preallocate_all": True,
     "enable_piece_extent_affinity": True,
     "dont_count_slow_torrents": True,
+    "slow_torrent_dl_rate_threshold": 2,
+    "slow_torrent_ul_rate_threshold": 2,
+    "slow_torrent_inactive_timer": 60,
     "max_active_downloads": 10,
     "max_active_torrents": 50,
     "excluded_file_names_enabled": True,
@@ -88,6 +91,12 @@ DESIRED: dict[str, bool | int | str] = {
             "*.r[0-9][0-9]",
         )
     ),
+    "max_ratio_enabled": True,
+    "max_ratio": 0,
+    "max_ratio_act": 0,
+    "max_active_uploads": 0,
+    "max_seeding_time_enabled": False,
+    "lsd": False,
 }
 
 # The socket timeout of each WebUI or egress request, in seconds, as `apply_prefs.py` uses.

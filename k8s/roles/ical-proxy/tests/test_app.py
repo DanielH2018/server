@@ -264,3 +264,15 @@ def test_series_with_different_rules_are_not_capped():
         ),
     )
     assert all("UNTIL" not in _rrule(e) for e in _events(app.process_ics(feed)))
+
+
+def test_a_fetch_error_logs_the_feed_key_and_never_its_url(capsys):
+    url = "https://calendar.example/private-abc123/basic.ics"
+
+    def fail(*_args, **_kwargs):
+        raise app.requests.ConnectionError(f"Max retries exceeded with url: {url}")
+
+    app.refresh_feed("1", url, get=fail)
+    err = capsys.readouterr().err
+    assert "Calendar 1: error fetching — ConnectionError" in err
+    assert "private-abc123" not in err

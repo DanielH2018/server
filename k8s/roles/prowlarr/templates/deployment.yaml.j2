@@ -46,6 +46,9 @@ spec:
               value: "{{ prowlarr_k8s_log_level }}"
             - name: PROWLARR__LOG__ROTATE
               value: "{{ prowlarr_k8s_log_rotate }}"
+            # Usage analytics to servarr.com; on by default.
+            - name: PROWLARR__LOG__ANALYTICSENABLED
+              value: "false"
 {{ arr_allowed_hosts_env('prowlarr') }}
           volumeMounts:
             - name: prowlarr-config
