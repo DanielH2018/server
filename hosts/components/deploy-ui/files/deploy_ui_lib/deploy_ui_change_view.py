@@ -89,7 +89,7 @@ class ChangeView:
         self._branch_prs: dict[str, str] = {}
         self._board_lock = threading.Lock()
         self._board_cache: tuple[float, Board] | None = None
-        self.dismissals = Dismissals(config.log_dir / FILE_NAME)
+        self.dismissals = Dismissals(config.state_dir / FILE_NAME)
         # Each `dismiss` key the last `changes()` rows carried, to its row's PR.
         self._dismissable: dict[str, str] = {}
 
