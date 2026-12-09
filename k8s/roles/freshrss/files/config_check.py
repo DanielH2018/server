@@ -32,6 +32,7 @@ SECRET_SEGMENTS = frozenset(
         "db",
         "smtp",
         "curl_options",
+        "extensions",
         "token",
         "passwordHash",
         "apiPasswordHash",
@@ -81,6 +82,12 @@ def _tokens(text: str) -> list[tuple[str, str]]:
     return out
 
 
+def _described(token: tuple[str, str]) -> str:
+    """A token as an error names it: a string or number by its kind, since it may be a secret."""
+    kind, text = token
+    return f"a {kind}" if kind in ("string", "number") else repr(text)
+
+
 class _Parser:
     def __init__(self, tokens: list[tuple[str, str]]) -> None:
         self.tokens = tokens
@@ -94,7 +101,7 @@ class _Parser:
     def take(self, value: str | None = None) -> tuple[str, str]:
         token = self.peek()
         if value is not None and token[1].lower() != value:
-            raise ParseError(f"expected {value!r}, found {token[1]!r}")
+            raise ParseError(f"expected {value!r}, found {_described(token)}")
         self.pos += 1
         return token
 
@@ -117,7 +124,7 @@ class _Parser:
                 return word == "true"
             if word == "null":
                 return None
-        raise ParseError(f"unexpected {text!r}")
+        raise ParseError(f"unexpected {_described((kind, text))}")
 
     def array(self) -> object:
         self.take("(")
@@ -125,7 +132,7 @@ class _Parser:
         while self.peek()[1] != ")":
             key = self.value()
             if not isinstance(key, (str, int)) or isinstance(key, bool):
-                raise ParseError(f"array key {key!r} is not a string or an integer")
+                raise ParseError(f"an array key is a {type(key).__name__}")
             self.take("=>")
             items[key] = self.value()
             if self.peek()[1] == ",":
@@ -133,7 +140,7 @@ class _Parser:
         self.take(")")
         if list(items) == list(range(len(items))):
             return list(items.values())
-        return items
+        return {str(key): value for key, value in items.items()}
 
 
 def parse_var_export(text: str) -> object:
@@ -227,7 +234,11 @@ def main(snapshot_path: Path = SNAPSHOT, data_dir: Path = DATA_DIR) -> int:
     except (OSError, ValueError, KeyError, TypeError) as exc:
         print(f"{PREFIX} error: snapshot: {exc}")
         return 0
-    for line in report(snapshot, data_dir):
+    try:
+        lines = report(snapshot, data_dir)
+    except Exception as exc:  # a non-zero exit would hold FreshRSS down
+        lines = [f"{PREFIX} error: {type(exc).__name__}"]
+    for line in lines:
         print(line)
     return 0
 

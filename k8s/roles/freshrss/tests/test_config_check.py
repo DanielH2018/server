@@ -98,7 +98,8 @@ def test_a_null_pin_prints_the_live_value_and_a_missing_key_reads_absent() -> No
 
 
 @pytest.mark.parametrize(
-    "path", ["salt", "db.password", "smtp.username", "passwordHash"]
+    "path",
+    ["salt", "db.password", "smtp.username", "passwordHash", "extensions.Karakeep"],
 )
 def test_a_snapshot_naming_a_credential_is_refused(path: str) -> None:
     text = json.dumps({"system": {path: None}, "user": {}})
@@ -163,3 +164,27 @@ def test_main_exits_zero_when_nothing_can_be_read(tmp_path, capsys) -> None:
         "freshrss-config-check: system unreadable: unexpected 'garbage'",
         "freshrss-config-check: user missing (no users/*/config.php)",
     ]
+
+
+def test_a_mixed_key_array_compares_by_its_json_form(tmp_path, capsys) -> None:
+    data = tmp_path / "data"
+    _write(
+        data / "config.php",
+        "<?php\nreturn array ( 'm' => array ( 0 => 'a', 'b' => 1 ) );",
+    )
+    snapshot = _write(
+        tmp_path / "s.json",
+        json.dumps({"system": {"m": {"0": "a", "b": 1}}, "user": {}}),
+    )
+
+    status = config_check.main(snapshot, data)
+
+    assert status == 0
+    assert capsys.readouterr().out.splitlines()[0] == "freshrss-config-check: system ok"
+
+
+def test_a_parse_error_never_quotes_a_string_from_the_file() -> None:
+    with pytest.raises(config_check.ParseError) as raised:
+        config_check.parse_var_export("<?php\nreturn array ( 'salt' 's3cr3t-salt' );")
+
+    assert "s3cr3t" not in str(raised.value)
