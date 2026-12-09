@@ -6,5 +6,18 @@ metadata:
   namespace: {{ k8s_namespace }}
 data:
   slskd.yml: |
+    global:
+      upload:
+        slots: {{ slskd_k8s_upload_slots }}
+        speed_limit: {{ slskd_k8s_upload_speed_limit_kib }}
     retention:
       search: {{ slskd_k8s_search_retention_minutes }}
+      transfers:
+        upload:
+          succeeded: {{ slskd_k8s_transfer_retention_minutes }}
+          errored: {{ slskd_k8s_transfer_retention_minutes }}
+          cancelled: {{ slskd_k8s_transfer_retention_minutes }}
+        download:
+          succeeded: {{ slskd_k8s_transfer_retention_minutes }}
+          errored: {{ slskd_k8s_transfer_retention_minutes }}
+          cancelled: {{ slskd_k8s_transfer_retention_minutes }}

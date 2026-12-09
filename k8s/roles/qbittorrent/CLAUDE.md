@@ -132,8 +132,13 @@ torrent below the `slow_torrent_*` rates for the inactive timer stops counting a
 sits well above `max_active_downloads`, and a queued torrent can start beside the dead ones
 (`k8s/roles/qbittorrent/tests/test_apply_prefs.py::test_a_dead_swarm_does_not_hold_a_download_slot`).
 With both caps equal, music torrents with no peers hold every slot while the rest wait behind them.
-The slow-rate thresholds and the timer stay live state on the PVC. A dead torrent still never
+`DESIRED` pins the slow-rate thresholds and the timer too. A dead torrent still never
 completes: removing it with blocklist in Lidarr is what gets a different release searched.
+
+**`DESIRED` pins the no-seeding policy.** Every indexer is public, so a finished torrent stops at
+ratio 0 with no upload slots
+(`k8s/roles/qbittorrent/files/apply_prefs.py:DECIDED: no seeding`). Seeding to a ratio
+would also make qui's cross-seed useful; change both keys and this paragraph together.
 
 **Flux applies `DESIRED` on every revision that rolls the pod.** The `prefs.yaml.j2` Job in
 `qbittorrent-verify` (below) runs the apply once the `qbittorrent` Kustomization reads Ready, so a

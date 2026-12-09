@@ -92,6 +92,8 @@ spec:
             claimName: {{ navidrome_k8s_media_claim }}
             readOnly: true
         - name: navidrome-tmp
-          emptyDir: {}
+          emptyDir:
+            sizeLimit: 2Gi
         - name: navidrome-cache
-          emptyDir: {}
+          emptyDir:
+            sizeLimit: 4Gi

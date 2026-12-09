@@ -93,6 +93,10 @@ DESIRED: dict[str, bool | int | str] = {
     "enable_piece_extent_affinity": True,
     # A torrent under the slow_torrent_* rates frees its max_active_downloads slot; a dead swarm held one.
     "dont_count_slow_torrents": True,
+    # KiB/s and seconds: below both rates for the timer, a torrent counts as slow.
+    "slow_torrent_dl_rate_threshold": 2,
+    "slow_torrent_ul_rate_threshold": 2,
+    "slow_torrent_inactive_timer": 60,
     "max_active_downloads": 10,
     # libtorrent's active_limit counts slow torrents too, so it must sit well above max_active_downloads.
     "max_active_torrents": 50,
@@ -100,6 +104,14 @@ DESIRED: dict[str, bool | int | str] = {
     "excluded_file_names_enabled": True,
     # The WebUI API joins and splits this list on "\n" (appcontroller.cpp).
     "excluded_file_names": "\n".join(EXCLUDED_FILE_NAMES),
+    # DECIDED: no seeding; every indexer is public, so a torrent stops at ratio 0 (operator, 2026-12-09).
+    "max_ratio_enabled": True,
+    "max_ratio": 0,
+    "max_ratio_act": 0,
+    "max_active_uploads": 0,
+    "max_seeding_time_enabled": False,
+    # Local peer discovery is LAN multicast, which never crosses the wg0 tunnel all traffic is bound to.
+    "lsd": False,
 }
 
 

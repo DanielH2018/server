@@ -29,6 +29,14 @@ slskd_k8s_size: 2Gi
 # Minutes slskd keeps a finished search; each one stores every file every peer returned, so an
 # unbounded history fills the claim at Soularr's and track-fetch's ~1,500 searches a day.
 slskd_k8s_search_retention_minutes: 1440
+# Minutes slskd keeps a finished transfer record; track-fetch reads a download's state within
+# hours of queueing it, so a week is headroom.
+slskd_k8s_transfer_retention_minutes: 10080
+
+# Uploads share the one Mullvad tunnel with Soularr's downloads. Slots are concurrent uploads;
+# the speed limit is KiB/s across all of them.
+slskd_k8s_upload_slots: 4
+slskd_k8s_upload_speed_limit_kib: 1024
 
 slskd_k8s_media_claim: media-data
 # Downloads land in torrents/slskd, which Lidarr reads at the same /data/torrents/slskd path.

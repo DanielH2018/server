@@ -119,6 +119,9 @@ spec:
               value: "{{ log_level }}"
             - name: {{ app | upper }}__LOG__ROTATE
               value: "{{ log_rotate }}"
+            # Usage analytics to servarr.com; on by default.
+            - name: {{ app | upper }}__LOG__ANALYTICSENABLED
+              value: "false"
             - name: DOCKER_MODS
               value: "{{ docker_mods }}"
 {% if api_key_secret %}
