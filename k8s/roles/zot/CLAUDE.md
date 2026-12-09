@@ -15,9 +15,9 @@ repo-root `CLAUDE.md` for shared conventions.
 
 ## Notable
 
-- **No node pulls through it yet.** No `registries.yaml` names it until slice 3,
-  [#11378](https://github.com/DanielH2018/server/issues/11378), cuts both nodes over. Until
-  then a fault here reaches no workload.
+- **Both nodes pull ghcr.io, lscr.io and docker.io through it**
+  (`hosts/components/k3s-server/templates/registries.yaml.j2`). containerd keeps each
+  upstream as a fallback endpoint, so a down zot slows a pull but does not block it.
 - **Every upstream is served under a prefix**: `ghcr/`, `lscr/` and `dockerhub/`, from
   `k8s/vars.yml:k8s_zot_upstreams`. zot ignores containerd's `ns=`
   parameter, so one zot cannot tell `linuxserver/x` on lscr.io from `linuxserver/x` on
