@@ -14,8 +14,9 @@ object, `request`, and every kind with no vendored core schema, such as a CRD. O
 matches several kinds whose fields differ, and the API server's undefined-field warnings would
 make such a policy fail here for fields its own guards keep apart.
 
-The parser covers CEL's expression grammar except message construction (`Type{field: v}`). An
-expression it cannot parse is reported as an error, so a policy is never passed unchecked.
+The parser covers CEL's expression grammar and its optional syntax (`.?f`, `[?i]`, `{?k: v}`,
+whose results are `dyn`), except message construction (`Type{field: v}`). An expression it
+cannot parse is reported as an error, so a policy is never passed unchecked.
 """
 
 import functools
@@ -259,22 +260,33 @@ class _Checker:
         value = self.primary()
         while self.peek() in (".", "["):
             if self.take()[1] == "[":
+                optional = self.optional()
                 self.expr()
                 self.take("]")
                 value = (
-                    value.elem
+                    DYN
+                    if optional
+                    else value.elem
                     if isinstance(value, ListOf)
                     else value.value
                     if isinstance(value, MapOf)
                     else DYN
                 )
                 continue
+            optional = self.optional()
             name = self.take()[1]
             if self.peek() == "(":
                 value = self.method(value, name)
             else:
-                value = self.select(value, name)
+                value = DYN if optional else self.select(value, name)
         return value
+
+    def optional(self) -> bool:
+        """Consume the `?` of an optional select, index or literal entry; True when one was there."""
+        if self.peek() != "?":
+            return False
+        self.take("?")
+        return True
 
     def select(self, value: object, name: str) -> object:
         if isinstance(value, Obj):
@@ -337,7 +349,7 @@ class _Checker:
         if text == "[":
             elems: list[object] = []
             while self.peek() != "]":
-                elems.append(self.expr())
+                elems.append(DYN if self.optional() else self.expr())
                 if self.peek() == ",":
                     self.take(",")
             self.take("]")
@@ -346,6 +358,7 @@ class _Checker:
             )
         if text == "{":
             while self.peek() != "}":
+                self.optional()
                 self.expr()
                 self.take(":")
                 self.expr()

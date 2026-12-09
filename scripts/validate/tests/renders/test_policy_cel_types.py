@@ -88,6 +88,19 @@ def test_a_field_no_concrete_type_describes_is_clean() -> None:
     )
 
 
+def test_optional_selects_and_literal_entries_are_clean() -> None:
+    assert (
+        policy_type_errors(
+            _deployment_policy(
+                "object.?spec.?replicas.orValue(1) == 3",
+                "[?object.?spec.?paused].size() < 2 && {?'k': object.?metadata.?name}.size() < 2",
+                "object.spec.template.spec.containers[?0].hasValue()",
+            )
+        )
+        == []
+    )
+
+
 def test_an_expression_that_does_not_parse_is_flagged() -> None:
     (error,) = policy_type_errors(_deployment_policy("object.spec.replicas == "))
     assert "cannot parse" in error
