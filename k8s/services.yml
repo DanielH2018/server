@@ -194,6 +194,7 @@ containers_list:
     netpol_from:
       - traefik
       - monitor-bridge  # the Bazarr Health check dials bazarr:6767
+      - bazarr-providers-check
 
   - name: jellyfin
     no_backup_claims:
@@ -322,6 +323,8 @@ containers_list:
         role_owned: true
   - name: n8n
     weekly_backup_claims: {n8n-data: 0, n8n-files: 5}  # Sun, Fri
+    # The nightly workflow export, so a workflow restores without n8n-data (ADR 0007).
+    r2_backup_claims: [n8n-export]
     hostname: "n8n"
     port: 5678
     auth_tier: two_factor  # arbitrary workflow execution

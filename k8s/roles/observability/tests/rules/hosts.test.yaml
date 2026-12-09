@@ -125,14 +125,14 @@ tests:
               summary: 'daniel-box: 6GiB of memory is available.'
               description: "daniel-box has had under 8 GiB of memory available for 10 minutes. The fleet's anon memory is past what MemoryLow can protect against. Read `free -h` and the top memory cgroups on the host."
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#hostmemoryavailablelow
-  # HostMemoryAvailableLow. box recovers to 10 GiB at 15m after firing, holds for 30m, then resolves.
+  # HostMemoryAvailableLow. box recovers to 10 GiB at 15m after firing, holds for 180m, then resolves.
   - interval: 1m
     input_series:
       - series: 'node_memory_MemAvailable_bytes{instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '6442450944x15 10737418240x45'
+        values: '6442450944x15 10737418240x195'
     alert_rule_test:
       - alertname: HostMemoryAvailableLow
-        eval_time: 40m
+        eval_time: 190m
         exp_alerts:
           - exp_labels:
               instance: daniel-box
@@ -145,7 +145,7 @@ tests:
               description: "daniel-box has had under 8 GiB of memory available for 10 minutes. The fleet's anon memory is past what MemoryLow can protect against. Read `free -h` and the top memory cgroups on the host."
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#hostmemoryavailablelow
       - alertname: HostMemoryAvailableLow
-        eval_time: 50m
+        eval_time: 200m
         exp_alerts: []
   # HostMetricsMissing. box is scraped and publishes / and memory but not /boot, /boot/efi, the
   # Processor cooling devices or the timex series, so those four arms fire after 15m. server's exporter is
