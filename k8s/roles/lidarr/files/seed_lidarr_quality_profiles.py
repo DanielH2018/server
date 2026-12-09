@@ -228,6 +228,34 @@ def request(
     return json.loads(raw) if raw.strip() else None
 
 
+def put_declared(
+    base_url: str,
+    api_key: str,
+    resource: str,
+    label: str,
+    existing: dict | None,
+    desired: dict,
+) -> None:
+    """Creates `desired` at `resource`, or updates `existing` to it when they differ.
+
+    Prints one line naming `label` and what happened.
+    """
+    if existing is None:
+        request(base_url, api_key, resource, method="POST", body=desired)
+        print(f"lidarr: {label} created")
+    elif needs_update(existing, desired):
+        request(
+            base_url,
+            api_key,
+            f"{resource}/{existing['id']}",
+            method="PUT",
+            body=desired,
+        )
+        print(f"lidarr: {label} updated")
+    else:
+        print(f"lidarr: {label} already declares this spec — no change")
+
+
 def env_or_fail(key: str) -> str:
     """A required environment value, absent or empty both failing the run."""
     if key not in os.environ:
@@ -264,42 +292,23 @@ def main(argv: list[str] | None = None) -> int:
             upgrade_allowed=spec["upgrade_allowed"],
             fallback=spec.get("fallback"),
         )
-        if existing is None:
-            request(base_url, api_key, "qualityprofile", method="POST", body=desired)
-            print(f"lidarr: quality profile {spec['name']!r} created")
-        elif needs_update(existing, desired):
-            request(
-                base_url,
-                api_key,
-                f"qualityprofile/{existing['id']}",
-                method="PUT",
-                body=desired,
-            )
-            print(f"lidarr: quality profile {spec['name']!r} updated")
-        else:
-            print(
-                f"lidarr: quality profile {spec['name']!r} already declares this spec — no change"
-            )
+        put_declared(
+            base_url,
+            api_key,
+            "qualityprofile",
+            f"quality profile {spec['name']!r}",
+            existing,
+            desired,
+        )
 
     live_release = request(base_url, api_key, "releaseprofile")
     if not isinstance(live_release, list):
         raise SeedError("GET releaseprofile answered no list")
     existing = find_release_profile(live_release)
     desired = declared_release_profile(existing, ignored_terms)
-    if existing is None:
-        request(base_url, api_key, "releaseprofile", method="POST", body=desired)
-        print("lidarr: release profile created")
-    elif needs_update(existing, desired):
-        request(
-            base_url,
-            api_key,
-            f"releaseprofile/{existing['id']}",
-            method="PUT",
-            body=desired,
-        )
-        print("lidarr: release profile updated")
-    else:
-        print("lidarr: release profile already declares this spec — no change")
+    put_declared(
+        base_url, api_key, "releaseprofile", "release profile", existing, desired
+    )
 
     for spec in album_releases:
         found = request(base_url, api_key, f"album?foreignAlbumId={spec['album']}")
