@@ -40,9 +40,10 @@ automations do.
   **A Marketplace integration or card lands in** `/config/custom_components/` or `/config/www/`,
   which are PVC state — the repo has no init pattern that declares one, so every such package is
   a one-time dashboard action and survives only because the Longhorn PVC does. Record any such
-  install in this file. Two are installed: **Adaptive Lighting** (`adaptive_lighting`), whose
-  settings `configuration.yaml` declares, and **DREO** (`dreo`), a UI config entry listed under
-  *Integrations that exist only as UI config entries* below.
+  install in this file. Two are installed: **Adaptive Lighting** (`adaptive_lighting`, 1.34.1),
+  whose settings `configuration.yaml` declares, and **DREO** (`dreo`, 1.12.0), a UI config
+  entry listed under *Integrations that exist only as UI config entries* below. The versions
+  are what HA's `manifest/get` WebSocket command reported on 2026-12-09.
 - **Two files reach `/config` from Secrets, not from git.** The `config-install` init container
   installs `secrets.yaml` from the `home-assistant-secrets` Secret, which
   `templates/config/secrets.yaml.j2` renders, and `google_service_account.json` from the
@@ -330,9 +331,6 @@ from `GET /api/config/config_entries/entry` on 2026-12-09. No credential is reco
   Pod networking has no mDNS, so the entry takes an address, not a discovered name.
 - **Met.no** (`met`): the entry `Home`, created at onboarding, which follows the home zone's
   location and takes no other setting.
-
-Onboarding also created `shopping_list`, `radio_browser` and `google_translate` entries, which
-nothing uses. Deleting them is an operator action in the UI.
 
 ## Storage and networking
 - **All persistent state is the `home-assistant-config` Longhorn PVC → `/config`** (`longhorn`
