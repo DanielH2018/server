@@ -124,8 +124,9 @@ The `r2_etcd_lock` row is the bridge's only write. Every other row reads.
   (`k8s/roles/monitor-bridge/files/checks/r2.py:check_r2_etcd_lock`). A non-empty canary would
   read to k3s as a ready snapshot
   (`k8s/roles/monitor-bridge/tests/check_bodies/test_check_bucket_locks.py::test_a_refused_delete_of_yesterdays_canary_is_clean`).
-- **Abort valve.** Empty `R2_S3_KEY_ID` or `R2_S3_SECRET_KEY` disables the row. Each verdict
-  holds for `R2_LOCK_PROBE_INTERVAL_S`, so a missing lock never churns canaries per cycle.
+- **Abort valve.** Empty `R2_S3_KEY_ID` or `R2_S3_SECRET_KEY` disables the row. An `up`
+  verdict holds for `R2_LOCK_PROBE_INTERVAL_S` and a `down` one for `LOCK_DOWN_RETRY_S`, so a
+  missing lock touches canaries at most hourly, never per cycle.
 - **Required evidence.** The row's verdict, and `R2EtcdLockNotHolding` while it is down.
 - **Next-run review.** `probe.py monitors --checks r2_etcd_lock` prints the last run's note.
 

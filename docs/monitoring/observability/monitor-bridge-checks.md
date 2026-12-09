@@ -206,8 +206,9 @@ checks each gate suppresses.
   compliance: B2 then demands a Content-MD5 header on every upload, and Longhorn's S3 client
   sends none, so every weekly backup fails. `down` when the key, the one Longhorn writes with,
   holds `bypassGovernance`. `up` means the bucket is set up for the daily sweep, not that any
-  object is locked: longhorn-backup-health's checks 9 and 10 report whether the sweep ran. Any answer from B2 is cached for `B2_LOCK_PROBE_INTERVAL_S` (a day), a
-  refusal included, because B2 billed it. A transport failure raises and the next cycle
+  object is locked: longhorn-backup-health's checks 9 and 10 report whether the sweep ran. Any answer from B2 is cached, a
+  refusal included, because B2 billed it: an `up` verdict for `B2_LOCK_PROBE_INTERVAL_S` (a
+  day), a `down` one for `LOCK_DOWN_RETRY_S` (an hour), so a fixed lock clears within the hour. A transport failure raises and the next cycle
   probes again. Behind `b2_reachable`, and its rule shares the gate's `for: 10m`, because the
   row reads 0 whenever the gate does. The record is ADR-0041.)
 - **`r2_usage`** (Cloudflare's GraphQL Analytics API, `r2StorageAdaptiveGroups` +
@@ -252,8 +253,9 @@ checks each gate suppresses.
   other answer. Each request is SigV4-signed by `files/bridge/sigv4.py` with the R2 S3 key
   Longhorn and k3s write with (`R2_S3_KEY_ID`, `R2_S3_SECRET_KEY`). A canary must be zero
   bytes: k3s lists every non-empty object under the prefix as a ready snapshot, which would
-  hide a stale one from backup health's check 12. A verdict or a 4xx refusal is cached for
-  `R2_LOCK_PROBE_INTERVAL_S` (a day), so a missing lock does not churn a canary every cycle.
+  hide a stale one from backup health's check 12. A verdict or a 4xx refusal is cached: an `up` one for
+  `R2_LOCK_PROBE_INTERVAL_S` (a day), a `down` one for `LOCK_DOWN_RETRY_S` (an hour). A missing
+  lock therefore touches a canary at most hourly, and a fixed one clears within the hour.
   A transport failure, a 5xx or a 429 raises, and the next cycle probes again. It does not see a rule widened
   over `longhorn/`. Behind `wan_reachable`. Runbook: `longhorn-backup-tiering`, *The R2 lock
   canary*.)

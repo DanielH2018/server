@@ -137,6 +137,24 @@ def test_a_b2_refusal_is_cached_because_b2_billed_it(b2_cfg):
     assert later.calls == []
 
 
+def test_a_down_b2_lock_verdict_reprobes_after_the_retry_and_clears(b2_cfg):
+    src = FakeSources(
+        get_json=lambda url, headers: AUTH,
+        post_json=lambda url, payload, headers: {"buckets": [{}]},
+    )
+    assert not checks.b2.check_b2_object_lock(b2_cfg, src, now=1000.0)[0]
+    fixed = FakeSources(
+        state=src.state,
+        get_json=lambda url, headers: AUTH,
+        post_json=lambda url, payload, headers: {"buckets": [FILE_LOCKED]},
+    )
+    held = 1000.0 + b2_cfg.LOCK_DOWN_RETRY_S - 1
+    assert not checks.b2.check_b2_object_lock(b2_cfg, fixed, now=held)[0]
+    assert fixed.calls == []
+    ok, _ = checks.b2.check_b2_object_lock(b2_cfg, fixed, now=held + 1)
+    assert ok
+
+
 TODAY = date(2026, 11, 23)
 NOON = calendar.timegm((2026, 11, 23, 12, 0, 0))
 
@@ -247,6 +265,20 @@ def test_a_second_run_the_same_day_neither_uploads_nor_reads_r2(r2_cfg):
     (ok, msg), later = _run(r2_cfg, bucket, now=NOON + 3600, state=src.state)
     assert ok and "checked" in msg
     assert later.calls == []
+    assert len(bucket.puts) == 1
+
+
+def test_a_down_r2_lock_verdict_reprobes_after_the_retry_and_clears(r2_cfg):
+    bucket = FakeR2([_canary(TODAY - timedelta(days=1))], locked=set())
+    (ok, _), src = _run(r2_cfg, bucket)
+    assert not ok
+    bucket.locked = {_canary(TODAY)}
+    held = NOON + r2_cfg.LOCK_DOWN_RETRY_S - 1
+    (ok, _), later = _run(r2_cfg, bucket, now=held, state=src.state)
+    assert not ok
+    assert later.calls == []
+    (ok, msg), _ = _run(r2_cfg, bucket, now=held + 1, state=src.state)
+    assert ok, msg
     assert len(bucket.puts) == 1
 
 
