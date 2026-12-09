@@ -1,16 +1,17 @@
-# The check producers that run in pods: the crowdsec-jobs sidecar's three jobs, and configarr's
-# sync Jobs. Plain YAML, never Jinja: prometheus-rules.yaml.j2 carries this file verbatim. The
+# The check producers that run in pods: the crowdsec-jobs sidecar's three jobs, configarr's sync
+# Jobs and airflow's metadata DB clean. Plain YAML, never Jinja: prometheus-rules.yaml.j2 carries this file verbatim. The
 # design is docs/archive/monitoring/m6-retire-kuma.md, batch B6b.
 #
-# TWO SOURCES.
+# THREE SOURCES.
 # - The sidecar serves `homelab_check_*` on the `crowdsec-jobs` scrape job, the series shape of
 #   monitor-bridge's check exporter (bridge-exporter.yaml). The job's tag is the `check` label.
 # - configarr's Jobs are judged from kube-state-metrics' `kube_job_status_*` series.
+# - airflow-db-clean is judged from its CronJob's `kube_cronjob_status_*` series.
 #
 # THE LITERALS. tests/services/alert_rules/test_pod_producer_rule_literals.py pins configarr's
 # age limit and Job-name pattern to the role (M1 convention 1).
 #
-# NO `for:` ON A FAILED RULE. A run that fails is a verdict, not a sample. The stale and absent rules hold 5m or 10m, because a
+# NO `for:` ON A FAILED RULE, except AirflowDbCleanFailed, whose hold waits out a run in progress. A run that fails is a verdict, not a sample. The stale and absent rules hold 5m or 10m, because a
 # restart or a rolled kube-state-metrics leaves a gap that is not a fault.
 groups:
   - name: pod-producers
@@ -143,3 +144,25 @@ groups:
             No configarr Job has succeeded in 26 hours, so the CronJob is suspended, not
             scheduling, or every recent run failed. Read `kubectl -n homelab get cronjob
             configarr` and `kubectl -n homelab get jobs`.
+      # airflow-db-clean runs monthly, so a failure is the last-schedule time passing the
+      # last-success time; the `or` arm stands in for a CronJob that has never succeeded. The 1h
+      # hold outlasts the Job's 1800s activeDeadlineSeconds, so a run in progress stays quiet.
+      - alert: AirflowDbCleanFailed
+        expr: |
+          kube_cronjob_status_last_schedule_time{namespace="homelab", cronjob="airflow-db-clean"}
+            >
+          (
+              kube_cronjob_status_last_successful_time{namespace="homelab", cronjob="airflow-db-clean"}
+            or
+              kube_cronjob_status_last_schedule_time{namespace="homelab", cronjob="airflow-db-clean"} * 0
+          )
+        for: 1h
+        labels:
+          severity: warning
+          service: airflow
+        annotations:
+          summary: 'airflow: the newest metadata DB clean did not succeed.'
+          description: >-
+            The newest scheduled airflow-db-clean run has not succeeded, so the metadata
+            database keeps rows past the retention. Read `kubectl -n homelab get jobs` for the
+            newest airflow-db-clean Job, then its pod's log in loki-homelab.

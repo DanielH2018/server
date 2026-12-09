@@ -1,0 +1,58 @@
+{% from 'container-resources.yml.j2' import job_container_resources with context %}
+{% from 'security-context.yml.j2' import job_hardened_security_context with context %}
+{% from 'airflow-env.yaml.j2' import airflow_env, airflow_mounts, airflow_volumes with context %}
+{# The env, mount and volume macros emit at Deployment depth; a CronJob's pod sits four deeper. #}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: airflow-db-clean
+  namespace: {{ k8s_namespace }}
+spec:
+  schedule: "{{ airflow_k8s_db_clean_schedule }}"
+  timeZone: UTC
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      activeDeadlineSeconds: 1800
+      ttlSecondsAfterFinished: 86400
+      backoffLimit: 0
+      template:
+        metadata:
+          labels:
+            app: airflow-db-clean
+            netpol-baseline: enforced
+        spec:
+          restartPolicy: Never
+          enableServiceLinks: false
+          automountServiceAccountToken: false
+          priorityClassName: homelab-best-effort
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: {{ airflow_k8s_uid }}
+            runAsGroup: {{ airflow_k8s_uid }}
+            fsGroup: {{ airflow_k8s_uid }}
+            fsGroupChangePolicy: OnRootMismatch
+          containers:
+            - name: airflow-db-clean
+              image: {{ airflow_k8s_image }}
+              imagePullPolicy: IfNotPresent
+{# --skip-archive: without it the deleted rows move to `_airflow_deleted__*` tables in the same database. #}
+              args:
+                - bash
+                - -c
+                - >-
+                  exec airflow db clean
+                  --clean-before-timestamp "$(date -u -d '{{ airflow_k8s_db_clean_keep_days }} days ago' +%Y-%m-%dT%H:%M:%S+00:00)"
+                  --skip-archive --yes
+{{ job_hardened_security_context(non_root=true) }}
+              env:
+{{ airflow_env(true) | indent(4, first=true) }}
+              volumeMounts:
+{{ airflow_mounts() | indent(4, first=true) }}
+{{ job_container_resources(cpu_limit='1', mem_limit='768Mi', cpu_request='50m', mem_request='256Mi') }}
+          volumes:
+{{ airflow_volumes() | indent(4, first=true) }}
