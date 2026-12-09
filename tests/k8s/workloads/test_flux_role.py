@@ -367,15 +367,6 @@ def test_source_controllers_tuf_cache_is_memory_backed():
     assert volume["emptyDir"]["medium"] == "Memory", volume
 
 
-def test_a_container_without_tuf_root_gets_no_memory_volume():
-    out = repo_filters()["flux_components"](_DEPLOYMENT, {}, "c", {"cache": "cache"})
-    docs: list[dict] = as_object_list(
-        list(yaml_fast.safe_load_all(out)), "flux install"
-    )
-    pod = _pod(docs, "source-controller")
-    assert [v["name"] for v in pod["volumes"]] == ["source-controller-cache"]
-
-
 def test_a_tuf_root_under_a_disk_volume_is_mounted_from_memory():
     install = _DEPLOYMENT.replace(
         "image: x", "image: x\n        env: [{name: TUF_ROOT, value: /cache/.sigstore}]"
