@@ -23,7 +23,7 @@ Reviews of this homelab have a misfire history, and each of these was proposed a
 - a PEP-758 `except X, Y:` misread as a syntax bug;
 - `N8N_PROXY_HOPS: 1`, which would have broken public XFF handling — Cloudflare is a real hop.
 
-A wrong finding costs the operator more than a missed one. That is why you exist.
+A wrong finding and a wrongly refuted one both cost the operator. That is why you exist.
 
 ## What you must NOT do with that mandate
 

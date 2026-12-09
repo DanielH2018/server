@@ -154,8 +154,8 @@ a deploy trigger, a volume delete) and say why in the comment above the entry.
 
 ## 3. Secrets
 
-Add to `secrets/secrets.yml` (`sops secrets/secrets.yml`) and reference as
-`{{ variable_name }}` in a `secret.yaml.j2`. The `add-secret` skill covers the rotation
+Add it with the `add-secret` skill, never by opening `secrets/secrets.yml` with `sops`, and
+reference it as `{{ variable_name }}` in a `secret.yaml.j2`. The `add-secret` skill covers the rotation
 registry that has to be updated alongside.
 
 To avoid **stale Secret keys**, read `.claude/rules/k8s-templates.md`, *Removing a key from a

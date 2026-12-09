@@ -20,7 +20,7 @@ flagging** (silence ≠ unhandled — most "gaps" already have a guard).
   (`scripts/dev/affected_lib/table.py:select`), and `.github/workflows/pytest-sweep.yml` runs
   every module nightly. uv must be on PATH. The test set is `pyproject.toml`
   `[tool.pytest.ini_options].testpaths` (single source).
-- **GitOps:** the GitOps deployer is gone (H7.53). Each host's package applies its host plane,
+- **GitOps:** Each host's package applies its host plane,
   and `homelab-checkout-sync` fast-forwards the primary checkout on daniel-box to the newest
   green-CI ancestor of origin/master.
   **`promote` and Flux apply every k8s change**, an image-pin bump and a deploy-plane path (shared
@@ -31,8 +31,8 @@ flagging** (silence ≠ unhandled — most "gaps" already have a guard).
   (compose tags, prek.toml, the CI prek pin, and the k8s-defaults manager for
   every `*_image:` var in `k8s/roles/*/defaults/main.yml`). **Watchtower is retired** —
   image updates are Renovate-PR-driven only, and the residual `watchtower.enable=false` labels are
-  dead metadata. A compose CI guard (`scripts/validate/render_lib/compose.py`) enforces cap_drop +
-  watchtower update-policy on services.
+  dead metadata. A compose CI guard (`scripts/validate/render_lib/compose.py`) enforces cap_drop
+  on services.
 - **Image pins:** `repo:<tag>@sha256:<digest>` is the pin form on the k8s plane. The digest is
   what runs, so the pin is immutable whatever the tag says. That holds for a channel tag such as
   `:latest@sha256:` too. The tag stays only so Renovate can look the image up. The k8s-defaults
@@ -64,7 +64,7 @@ flagging** (silence ≠ unhandled — most "gaps" already have a guard).
 1. VERIFY against the live config before flagging — read the actual workflow/renovate/registry and
    run the audit before claiming a gap. Many apparent gaps are already handled.
 2. Localize: CI coverage (untested critical logic, a missing hook), Renovate manager coverage (an
-   updatable image/pin not tracked → ages silently), watchtower update-policy correctness, promotion
+   updatable image/pin not tracked → ages silently), promotion
    robustness + failure handling (`DEPLOY_HOLD`
    (`scripts/diagnostics/probe_lib/landing_blockers.py:run_landing`), a suspended Flux tag, a
    checkout-sync `dirty` park
@@ -78,7 +78,8 @@ flagging** (silence ≠ unhandled — most "gaps" already have a guard).
 ## Output format
 Findings grouped **High / Medium / Low**. Each: 1-line title, `file:line`, the problem, a concrete
 fix, tagged **[GAP] / [IMPROVEMENT] / [FEATURE]**. Note verified-clean areas briefly. End with a
-**3-bullet top-priorities** summary. Few real findings beat many speculative.
+**3-bullet top-priorities** summary. Report every finding you can tie to a `file:line`; the
+skeptic pass filters them.
 
 ## Rules
 - Make **no** changes — read-only investigation only. Recommend; don't edit, deploy, push, or rotate.

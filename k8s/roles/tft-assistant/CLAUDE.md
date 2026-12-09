@@ -116,10 +116,12 @@ store. A change to the analysis still needs `tft build`. The app's README, *Work
 has the rest.
 
 To run a second dev page from another checkout, such as a session's worktree, run `tft dev`
-there by hand. It listens on 127.0.0.1:8766 unless `--host` and `--port` say otherwise:
+there by hand. It listens on 127.0.0.1:8766 unless `--host` and `--port` say otherwise. Read
+the ClusterIP first with `kubectl -n homelab get svc tft-assistant -o jsonpath='{.spec.clusterIP}'`
+and pass it literally:
 
 ```sh
-uv run tft dev --port 8767 --source http://$(kubectl -n homelab get svc tft-assistant -o jsonpath='{.spec.clusterIP}'):8080
+uv run tft dev --port 8767 --source http://<clusterIP>:8080
 ```
 
 ## Editing
