@@ -183,9 +183,9 @@ tests:
   - interval: 1m
     input_series:
       - series: 'alertmanager_notifications_failed_total{job="alertmanager", instance="alertmanager:9093", integration="discord", reason="rateLimited"}'
-        values: '0x5 1x4 2x40'
+        values: '0x5 1x1 2x1 3x1 4x1 5x1 6x40'
     alert_rule_test:
-      - eval_time: 16m
+      - eval_time: 21m
         alertname: AlertmanagerNotificationsRateLimited
         exp_alerts: []
       - eval_time: 25m
@@ -195,7 +195,7 @@ tests:
   - interval: 1m
     input_series:
       - series: 'alertmanager_notifications_failed_total{job="alertmanager", instance="alertmanager:9093", integration="discord", reason="rateLimited"}'
-        values: '0x4 1x4 2x4 3x4 4x4 5x4 6x4 7x4'
+        values: '0x4 1x1 2x1 3x1 4x1 5x1 6x1 7x1 8x1 9x1 10x1 11x1 12x1 13x1 14x1 15x1 16x1'
     alert_rule_test:
       - eval_time: 18m
         alertname: AlertmanagerNotificationsRateLimited
@@ -209,7 +209,7 @@ tests:
                 observability: Alertmanager's discord sends have been rate limited for 15 minutes.
               description: >-
                 The discord integration refused Alertmanager's sends as rate limited in every
-                7-minute window for 15 minutes, so its resends are not getting through. Read
+                4-minute window for 15 minutes, so its resends are not getting through. Read
                 the alertmanager pod's log, and look for an alert group that floods the
                 receiver.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#alertmanagernotificationsratelimited
@@ -222,7 +222,7 @@ tests:
                 observability: Alertmanager's discord sends have been rate limited for 15 minutes.
               description: >-
                 The discord integration refused Alertmanager's sends as rate limited in every
-                7-minute window for 15 minutes, so its resends are not getting through. Read
+                4-minute window for 15 minutes, so its resends are not getting through. Read
                 the alertmanager pod's log, and look for an alert group that floods the
                 receiver.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#alertmanagernotificationsratelimited
