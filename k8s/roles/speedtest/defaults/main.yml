@@ -39,3 +39,6 @@ render_secrets:
     string_data:
       # APP_KEY decrypts values in database.sqlite; a new key leaves the seeded database unreadable.
       APP_KEY: speedtest_app_key
+      # Read only when the app creates its first admin, so they seed a fresh database and leave a live one alone.
+      ADMIN_EMAIL: speedtest_admin_email
+      ADMIN_PASSWORD: speedtest_admin_password
