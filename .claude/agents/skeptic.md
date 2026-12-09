@@ -2,8 +2,8 @@
 name: skeptic
 description: Adversarially verifies a single review finding in this k3s homelab — tries to refute it against the role's code, docs, crons, git history, open PRs and live state, and returns CONFIRMED / REFUTED / UNCERTAIN with the evidence. Use one per High/Medium finding from /homelab-review or /ha-review. Report-only by instruction — investigates and rules, changes nothing.
 effort: medium
-# DECIDED: no maxTurns here, and no cap on how many skeptics one review dispatches. Revisit
-# if one review dispatches more than 20 skeptics or skeptic p90 passes 50 tool uses.
+# DECIDED: no maxTurns here, and no cap on how many skeptics one review dispatches.
+# Revisit if one review dispatches more than 20 skeptics or skeptic p90 passes 50 tool uses.
 # docs/adr/0035-skeptic-and-implementer-carry-no-maxturns.md holds the measurement.
 tools: Read, Grep, Glob, Bash
 read_only: true

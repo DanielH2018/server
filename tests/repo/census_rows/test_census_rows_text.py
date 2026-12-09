@@ -99,8 +99,8 @@ UNSORTED_ITEMS = re.compile(r"\.items\(\)(?![^\n]*\bsort\b)")
 
 # A `logger` call outside a comment line: the word, then a flag or a here-string.
 
-# DECIDED: the slug names a file in the operator's auto-memory store, outside the repo. The
-# standing list holds rulings with no code site, so no repo doc carries it.
+# DECIDED: the slug names a file in the operator's auto-memory store, outside the repo.
+# The standing list holds rulings with no code site, so no repo doc carries it.
 STANDING_SLUG = "review-standing-decisions"
 # The surfaces a review primes from; each must name the slug the memory store holds.
 PRIMED_SURFACES = frozenset(
