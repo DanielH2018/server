@@ -32,6 +32,9 @@ follows. This page holds why the warehouse exists, the decisions behind it, and 
   admin.** The fences admit only the pods that call each port.
 - **One Postgres, two databases**, `airflow` and `warehouse`. Grafana reads the warehouse as a
   SELECT-only role.
+- **The metadata database keeps 90 days.** The monthly `airflow-db-clean` CronJob runs
+  `airflow db clean --skip-archive` on the `airflow` database, so its run, task-instance,
+  `xcom` and `log` tables stop growing. The `warehouse` database is never pruned.
 - **The claim is backed up daily to R2.** Airflow is not home-critical, so its entry
   declares the claim in `r2_backup_claims`. Scrutiny and Home Assistant discard daily data
   within a week, so a week-old restore would lose days nothing re-derives.
