@@ -69,7 +69,9 @@ overlay's own: Claude Code telemetry to `127.0.0.1:4317` with no prompt or tool 
 dotfiles change reaches the session at the next tag the operator signs, never from `main`. The
 claude-code component's `CLAUDE.md` has the render's contract.
 `homelab-renovate-agent-setup.service` runs the setup at
-boot and when the script changes, so the toolchain exists while the agent is disarmed. The setup
+boot and when the script changes, so the toolchain exists while the agent is disarmed. At boot,
+names may not resolve until Pi-hole starts in the cluster, so a failed run retries every minute
+and gives up after 10 starts in 15 minutes, paging once. The setup
 removes any settings or hooks copy left in the session's home, where Claude Code would still load
 it; `claude-guardrail-audit` watches both paths, and `claude-guardrail-ack` posts a copy that comes
 back. The overlay, the render, the setup script and its
@@ -149,4 +151,5 @@ the caps or the schedule cannot quietly widen it.
   digests for what the sessions actually resolved and what they timed out on. The session's
   own 2700-second wall clock in `templates/renovate-agent-pins.j2` is an estimate from runs
   that landed in-session, and `duration_ms` in `last_session.json` holds each session's
-  measured time.
+  measured time. The 14 daily sessions from 2026-11-25 to 2026-12-09 ran 45 to 157 seconds,
+  but none of them merged a PR, so they do not measure the case the wall clock bounds.

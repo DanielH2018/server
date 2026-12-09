@@ -54,7 +54,8 @@ The operator's own Claude Code install is the dotfiles repo's.
   both hosts. The uid sits in the homelab band 900-949, below the uids Ubuntu hands out from
   999 down. The agent's `user-<uid>.slice.d` cap sits there too, because its path carries the uid.
   `homelab-claude-agent.service` runs `claude-agent-setup` at boot and on each change to its
-  inputs. It sets the agent's groups, home directories, profile, git identity and signing key,
+  inputs. A failed run retries every minute, because names may not resolve at boot until
+  Pi-hole starts, and gives up after 10 starts in 15 minutes. It sets the agent's groups, home directories, profile, git identity and signing key,
   and it clones the dotfiles and the repo when they are missing. The agent's gh token is a
   declared output of the host's SOPS file.
 - **A toggle decides each subject a host can switch off.** That subject's files, outputs and
