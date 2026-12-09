@@ -17,6 +17,9 @@ frontend:
   port: 8080
 advanced:
   log_level: info
+  # Console only: Loki keeps the log, and Z2M's default file output churns the R2-backed claim.
+  log_output:
+    - console
   # Pinned identity: a templated redeploy must not regenerate it and un-pair every device.
   network_key: {{ zigbee_network_key }}
   pan_id: {{ zigbee_pan_id }}
@@ -26,8 +29,8 @@ advanced:
 # so a dropped device's HA entities go `unavailable` (the bedroom_sensor_offline_alert automation
 # reads that). `active` = mains/routed devices (the Hue bulbs), polled every `timeout` min.
 # `passive` = battery end-devices (FP300, Tap Dial) that cannot be pinged without draining them,
-# so they are judged on last-seen alone. 60 min is a starting point: the Tap Dial self-reports
-# every ~7-18 min and the FP300 is very chatty. Z2M's default is 1500 min.
+# so they are judged on last-seen alone. 60 min suits the chatty FP300, but the Tap Dial checks in
+# only about every 124 min, so it reads unavailable for an hour of each cycle. Z2M's default is 1500 min.
 availability:
   enabled: true
   active:

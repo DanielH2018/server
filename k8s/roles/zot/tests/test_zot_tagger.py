@@ -28,8 +28,10 @@ class FakeKube(zot_tagger.Http):
         super().__init__("https://api", {}, 1)
         self.lists = {"pods": list(pods), "others": list(others)}
         self.status = status
+        self.calls = []
 
-    def call(self, method, path, body=None, headers=None):
+    def call(self, method, path, body=None, headers=None, timeout=None):
+        self.calls.append(path)
         items = self.lists["pods" if path == "/api/v1/pods" else "others"]
         return self.status, {}, json.dumps({"items": items}).encode()
 
@@ -38,15 +40,17 @@ class FakeZot(zot_tagger.Http):
     """zot as manifests by digest, tags per repository, and a record of every call.
 
     `upstream` holds what a GET of a missing digest or a tag syncs in; `broken` names the
-    repositories whose every manifest GET answers 503.
+    repositories whose every manifest GET answers 503. Every call times out until `down`
+    calls have, as at boot before zot is Ready; None keeps it down for good.
     """
 
-    def __init__(self, upstream=None, broken=()):
+    def __init__(self, upstream=None, broken=(), down: int | None = 0):
         super().__init__("http://zot", {}, 1)
         self.manifests = {}
         self.tag_map = {}
         self.upstream = upstream or {}
         self.broken = set(broken)
+        self.down = down
         self.calls = []
 
     def hold(self, repo, dig, media_type=MANIFEST, body=None, tags=()):
@@ -55,8 +59,12 @@ class FakeZot(zot_tagger.Http):
         for tag in tags:
             self.tag_map.setdefault(repo, {})[tag] = dig
 
-    def call(self, method, path, body=None, headers=None):
+    def call(self, method, path, body=None, headers=None, timeout=None):
         self.calls.append((method, path))
+        if self.down is None or len(self.calls) <= self.down:
+            raise zot_tagger.Failed(f"{method} {path} failed: timed out")
+        if path == "/v2/":
+            return 200, {}, b"{}"
         if path == "/v2/_catalog":
             repos = sorted({repo for repo, _ in self.manifests})
             return 200, {}, json.dumps({"repositories": repos}).encode()
@@ -129,13 +137,29 @@ def pod(image, image_id):
     }
 
 
+class FakeClock:
+    """A monotonic clock that only `sleep` moves."""
+
+    def __init__(self):
+        self.now = 0.0
+
+    def __call__(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.now += seconds
+
+
 def run(kube, zot, new_per_run=10):
     env = {
         "ZOT_UPSTREAMS": json.dumps(UPSTREAMS),
         "ZOT_PLATFORM": "linux/amd64",
         "ZOT_NEW_PER_RUN": str(new_per_run),
     }
-    return zot_tagger.main([], env, kube, zot_tagger.Zot(zot))
+    clock = FakeClock()
+    return zot_tagger.main(
+        [], env, kube, zot_tagger.Zot(zot, sleep=clock.sleep, clock=clock)
+    )
 
 
 @pytest.mark.parametrize(
@@ -240,7 +264,7 @@ def test_unreadable_workloads_fail_the_run_and_untag_nothing():
     zot = FakeZot()
     zot.hold("ghcr/a/b", digest(70), tags=[keep(70)])
     assert run(FakeKube(status=403), zot) == 1
-    assert zot.calls == []
+    assert zot.calls == [("GET", "/v2/")]
 
 
 def test_no_upstream_ref_skips_the_sweep_and_fails_the_run():
@@ -263,6 +287,25 @@ def test_refs_past_an_upstreams_cap_wait_and_their_repository_is_not_swept(capsy
     assert zot.tags("dockerhub/library/x") == sorted([keep(90), keep(93)])
     assert zot.tags("ghcr/a/b") == [keep(94)]
     assert "2 deferred to a later run" in capsys.readouterr().out
+
+
+def test_a_run_waits_for_zots_v2_to_answer_before_it_tags():
+    repo = "lscr/linuxserver/bazarr"
+    zot = FakeZot(down=3)
+    zot.hold(repo, digest(100))
+    kube = FakeKube(others=[deployment(f"lscr.io/linuxserver/bazarr@{digest(100)}")])
+    assert run(kube, zot) == 0
+    assert zot.calls[:4] == [("GET", "/v2/")] * 4
+    assert zot.tags(repo) == [keep(100)]
+
+
+def test_a_zot_whose_v2_never_answers_fails_the_run_before_the_cluster_is_read(capsys):
+    zot = FakeZot(down=None)
+    kube = FakeKube(others=[deployment(f"lscr.io/linuxserver/bazarr@{digest(101)}")])
+    assert run(kube, zot) == 1
+    assert kube.calls == []
+    assert set(zot.calls) == {("GET", "/v2/")}
+    assert "failed: zot did not answer GET /v2/" in capsys.readouterr().out
 
 
 def test_the_tagger_sends_the_writers_credential_as_basic_auth():

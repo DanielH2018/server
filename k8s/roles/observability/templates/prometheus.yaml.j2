@@ -103,12 +103,13 @@ data:
           - source_labels: [__name__]
             action: drop
             regex: kube_job_(annotations|complete|created|info|labels|owner|spec_active_deadline_seconds|spec_completions|spec_parallelism|status_ready|status_suspended)
-          # CronJobs are collected for kube_cronjob_status_last_successful_time alone, the run
-          # clock files/rules/pods.yaml reads for pi-peer-backup. The other twelve families
-          # have no reader.
+          # CronJobs are collected for two run clocks: kube_cronjob_status_last_successful_time,
+          # which files/rules/pods.yaml reads for pi-peer-backup, and
+          # kube_cronjob_status_last_schedule_time, which AirflowDbCleanFailed in
+          # files/rules/pod-producers.yaml compares with it. The other eleven families have no reader.
           - source_labels: [__name__]
             action: drop
-            regex: kube_cronjob_(annotations|created|info|labels|metadata_resource_version|next_schedule_time|spec_failed_job_history_limit|spec_starting_deadline_seconds|spec_successful_job_history_limit|spec_suspend|status_active|status_last_schedule_time)
+            regex: kube_cronjob_(annotations|created|info|labels|metadata_resource_version|next_schedule_time|spec_failed_job_history_limit|spec_starting_deadline_seconds|spec_successful_job_history_limit|spec_suspend|status_active)
           # Keep only series with the check-verdict annotation; else one empty series per ConfigMap.
           - source_labels: [__name__]
             action: drop

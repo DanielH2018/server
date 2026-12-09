@@ -22,7 +22,7 @@ n8n_k8s_runners_image: "{{ k8s_ghcr_pull_host }}/n8n-runners:{{ k8s_built_image_
 # CLAUDE.md) — a bad image swap can migrate it before the gate observes a fault. n8n-files
 # (n8n_k8s_files_claim) is a SEPARATE, unseeded claim for the /files mount.
 k8s_autodeploy: false
-k8s_autodeploy_reason: "two reasons: (1) probe-less n8n-runners sub-deployment; (2) migrating state — Recreate + RWO PVC (n8n-data) holding the encryption key + credentials DB. COUPLING NOTE for a future promotion: n8n declares TWO claims, n8n-data and n8n-files — a revert of one without the other desyncs which workflow-referenced /files paths actually exist against the credentials/workflow state in n8n-data"
+k8s_autodeploy_reason: "two reasons: (1) probe-less n8n-runners sub-deployment; (2) migrating state — Recreate + RWO PVC (n8n-data) holding the encryption key + credentials DB. COUPLING NOTE for a future promotion: n8n declares two stateful claims, n8n-data and n8n-files (n8n-export is a nightly copy re-derived from n8n-data) — a revert of one without the other desyncs which workflow-referenced /files paths actually exist against the credentials/workflow state in n8n-data"
 
 n8n_k8s_cpu_limit: "2"
 n8n_k8s_mem_limit: 2048Mi
@@ -49,6 +49,19 @@ n8n_k8s_files_claim: n8n-files
 n8n_k8s_files_storage_class: longhorn
 n8n_k8s_files_size: 1Gi
 
+# The `n8n-export` CronJob's output: one pretty JSON file per workflow under /export/workflows,
+# credentials excluded. The services entry's `r2_backup_claims` puts it on the daily R2 tier, so a
+# workflow restores without the n8n-data claim.
+n8n_k8s_export_claim: n8n-export
+n8n_k8s_export_size: 256Mi
+# UTC, ahead of the 03:30 UTC daily backup (k3s_longhorn_backup_cron), so each backup holds that
+# night's export.
+n8n_k8s_export_schedule: "0 2 * * *"
+# Bounds a pod held Pending by its podAffinity while n8n is down or mid-Recreate.
+n8n_k8s_export_deadline_seconds: 900
+# Two schedule periods, so the newest finished Job stays readable.
+n8n_k8s_export_job_ttl_seconds: 172800
+
 # The claims the renderer emits for this role, which the n8n Kustomization applies.
 k8s_claims:
   - name: "{{ n8n_k8s_claim }}"
@@ -57,6 +70,13 @@ k8s_claims:
   - name: "{{ n8n_k8s_files_claim }}"
     storage_class: "{{ n8n_k8s_files_storage_class }}"
     size: "{{ n8n_k8s_files_size }}"
+  - name: "{{ n8n_k8s_export_claim }}"
+    storage_class: longhorn
+    size: "{{ n8n_k8s_export_size }}"
+
+# One run of the export per role revision proves the new image's CLI still exports.
+flux_cronjob_gates:
+  n8n-export: {kind: verify}
 
 # Not the UI port: a second port on the same Service keeps N8N_RUNNERS_TASK_BROKER_URI at
 # http://n8n:5679.

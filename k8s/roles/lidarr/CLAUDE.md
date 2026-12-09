@@ -48,6 +48,14 @@ serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_sub
   To restore, start Lidarr on an empty `lidarr-config` and use System, Backup, Restore with a
   zip from a restored `lidarr-backups`. The pre-apply snapshot above still covers a bad
   deploy.
+- **The newest `lidarr.db` in B2 can be nine days old.** The Saturday backup takes Thursday's
+  zip, and the next Saturday backup comes seven days later. A shorter `backupInterval` cuts
+  the bound only to about eight days, because the weekly backup sets the rest. At one day,
+  the 28-day retention also keeps about 28 zips of 45 MB, which overflows the 1 GiB claim
+  (`k8s/roles/lidarr/defaults/main.yml:lidarr_k8s_backups_size`). Moving the claim's shard
+  in `k8s/services.yml` to Friday also gains one day. Only a daily backup of the claim,
+  with a daily zip and a shorter retention, brings the bound under a week. That is the
+  operator's decision under the ruling above.
 
 ## Edit the manifest through the shared arr macro and the pins in `defaults/main.yml`
 
@@ -128,9 +136,18 @@ serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_sub
 
 - **The Spotify lists sign in through Lidarr's own proxy, `spotify.lidarr.audio`.** Lidarr
   has no field for a Spotify client ID of its own, so no Spotify developer app or SOPS secret
-  is involved. The refresh token sits in each list's settings in `lidarr.db`, and it renews
-  only while that proxy answers. When it stops, every sync fails until the proxy returns and
-  someone re-authenticates in the list's settings.
+  is involved. The refresh token sits in each list's settings in `lidarr.db`, and Lidarr
+  renews the hour-long access token through the proxy's `/renew` endpoint at every sync. A
+  sync whose renewal gets no answer fails with `Http request timed out` from `RefreshToken()`.
+  Lidarr retries the renewal at the next sync, so the lists recover by themselves once the
+  proxy answers. Re-authentication in a list's settings is needed only when the proxy rejects
+  the refresh token.
+- **A timeout in `RefreshToken()` is the proxy, not an egress policy.** To tell them apart,
+  run `curl -m 30 'https://spotify.lidarr.audio/renew?refresh_token=x'` on daniel-box, outside
+  every NetworkPolicy. An answer, even an error status, clears the proxy. A hang that outlasts
+  the timeout is the proxy. The proxy's `/renew` hung from daniel-box on 2026-12-09 while its
+  `/` answered in under a second, as in
+  [Lidarr#6195](https://github.com/Lidarr/Lidarr/issues/6195).
 - **A failing list reaches Discord only when every list fails.** Lidarr's import-list health
   check is an Error when all enabled lists fail and a Warning when some do, and
   `k8s/roles/arr-notification/defaults/main.yml:arr_notification_include_health_warnings`

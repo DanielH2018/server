@@ -592,7 +592,7 @@ merging
 `hosts/components/deploy-ui/tests/test_deploy_ui_dismissals.py::test_a_dismiss_for_a_row_that_carries_none_is_refused_is_flagged`).
 
 - **The daemon keeps each dismissal, not the browser,** so every viewer sees it. It lives
-  in `dismissed.json` under `DEPLOY_UI_LOGS`, which a restart keeps
+  in `dismissed.json` in the daemon's state dir (`~/.local/state/deploy-ui`), which a restart keeps
   (`hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_dismissals.py:Dismissals`,
   `hosts/components/deploy-ui/tests/test_deploy_ui_dismissals.py::test_a_dismissal_survives_a_daemon_restart_is_clean`).
   A dismissal it cannot store, or cannot check because the status read failed, answers 503
@@ -684,7 +684,7 @@ index, which `_landing_index` in `hosts/components/deploy-ui/files/deploy_ui.py`
 The index holds two kinds of file, written in the last 24 hours,
 named like a landing log, and regular files rather than symlinks:
 
-- every log in the daemon's own log dir and in `/tmp/homelab-landings-<user>`, where
+- every log in `/tmp/homelab-landings-<user>`, where
   `land.sh --detach` writes when no session dir is set (`land_lib/detach.py`);
 - the stdout of each `land` row the in-flight panel listed. A session's landing logs under its
   own `$CLAUDE_JOB_DIR/tmp` or `--log-dir`, which no fixed list of directories covers. A

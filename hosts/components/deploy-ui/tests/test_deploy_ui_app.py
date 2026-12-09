@@ -82,7 +82,7 @@ def _bare_config(tmp_path):
     """A Config with no lock files and the default /proc/locks."""
     return deploy_ui.Config(
         repo=tmp_path,
-        log_dir=tmp_path,
+        state_dir=tmp_path,
         bind="",
         port=0,
         tree_lock=tmp_path / TREE_LOCK_NAME,
@@ -93,7 +93,7 @@ def _bare_config(tmp_path):
 def app(tmp_path, lock_dir):
     cfg = deploy_ui.Config(
         repo=tmp_path,
-        log_dir=tmp_path / "logs",
+        state_dir=tmp_path / "logs",
         bind="127.0.0.1",
         port=0,
         tree_lock=lock_dir / TREE_LOCK_NAME,
@@ -197,7 +197,7 @@ def test_inflight_with_no_lock_files_says_so_is_flagged(tmp_path):
     (tmp_path / "proc_locks").write_text("")
     cfg = deploy_ui.Config(
         repo=tmp_path,
-        log_dir=tmp_path,
+        state_dir=tmp_path,
         bind="",
         port=0,
         tree_lock=empty / TREE_LOCK_NAME,
@@ -213,7 +213,7 @@ def test_inflight_unreadable_proc_locks_is_unavailable_is_flagged(tmp_path, lock
     """A lock read that errors must never render `free`."""
     cfg = deploy_ui.Config(
         repo=tmp_path,
-        log_dir=tmp_path,
+        state_dir=tmp_path,
         bind="",
         port=0,
         tree_lock=lock_dir / TREE_LOCK_NAME,
