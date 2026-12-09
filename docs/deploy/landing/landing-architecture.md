@@ -1017,9 +1017,10 @@ exercise. Order is middle-out: the contract and the model first, then the code b
       none for a holder whose branch update failed or did not show in time, or whose head
       is behind master with no path moved, so the real gain is at most the replay's. Since
       [#10839](https://github.com/DanielH2018/server/issues/10839) the line into `testing`
-      says whether the holder published a tip (`tip=true|false`). A replay of a window
-      written since then publishes none where the record shows none, and the count of
-      `tip=false` lines gives the share of holders that published none.
+      says whether the holder published a tip (`tip=true|false`). In a replay of a window
+      written since then, a holder that stacks no draft publishes none where the record
+      shows none. The count of `tip=false` lines gives the share of holders that published
+      none.
 1. **Post-merge phases as states**
    ([#10572](https://github.com/DanielH2018/server/issues/10572)), built. Resolving, master
    CI, promotion, hosts and health are states of the machine. Slice 1 wrote their transition
