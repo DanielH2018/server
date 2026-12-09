@@ -689,5 +689,8 @@ spec:
         - name: media
           persistentVolumeClaim:
             claimName: {{ jellyfin_k8s_media_claim }}
+        # Image cache plus every live transcode; past the limit the kubelet evicts this pod
+        # rather than fill the node's root filesystem.
         - name: jellyfin-cache
-          emptyDir: {}
+          emptyDir:
+            sizeLimit: 50Gi

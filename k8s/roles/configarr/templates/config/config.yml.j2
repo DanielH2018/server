@@ -89,6 +89,15 @@ sonarr:
 
     # Syncs onto the existing profile by name; delete_unmanaged_custom_formats stays OFF so the 52
     # bespoke "Anime Profile N_N_N" CFs are never touched.
+    media_management:
+      # TRaSH: with synced Repack/Proper CFs, "do not prefer" lets the CF scores decide.
+      downloadPropersAndRepacks: doNotPrefer
+      copyUsingHardlinks: true
+      deleteEmptyFolders: true
+      autoUnmonitorPreviouslyDownloadedEpisodes: true
+      # DECIDED: no recycle bin; upgrades and Maintainerr deletes are permanent (operator, 2026-12-09).
+      recycleBin: ""
+
     quality_definition:
       type: series
     include:
@@ -123,6 +132,14 @@ radarr:
   movies:
     base_url: http://radarr:7878
     api_key: {{ radarr_api_key }}
+
+    media_management:
+      downloadPropersAndRepacks: doNotPrefer
+      copyUsingHardlinks: true
+      deleteEmptyFolders: true
+      autoUnmonitorPreviouslyDownloadedMovies: false
+      # DECIDED: no recycle bin, as for sonarr above.
+      recycleBin: ""
 
     quality_definition:
       type: movie
