@@ -3,8 +3,14 @@
 {# The pod label is `n8n-export`, never `n8n`: the Service, the n8n-broker policy and this pod's own
    podAffinity all select `app: n8n`. The podAffinity exists because n8n-data is ReadWriteOnce, so
    the export runs on the node that has it attached.
-   fsGroup makes the fresh n8n-export claim writable by uid 1000. On n8n-data it only adds group
-   bits, and n8n resets `config` to 0600 at start (N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS).
+   The CLI never opens the live database: a second n8n process on it could take its locks or run
+   migrations against it. n8n-data mounts read-only, and the script copies database.sqlite and its
+   -wal twice, uses the copy only once both passes match byte for byte, and points the CLI at it
+   through N8N_USER_FOLDER. The -shm index is left behind; SQLite rebuilds it from the -wal. The
+   `config` file, which holds the encryption key, is not copied: exporting workflows decrypts
+   nothing.
+   fsGroup makes the fresh n8n-export claim writable by uid 1000; kubelet skips it on the
+   read-only n8n-data volume.
    The command runs `export:workflow` and never `export:credentials`. It exports to a fresh
    directory and replaces the last export only on success, so a deleted workflow's file does not
    linger and a failed run keeps the previous export. The CLI's stdout carries workflow names and
@@ -57,8 +63,18 @@ spec:
                 - /bin/sh
                 - -euc
                 - |
-                  rm -rf /export/workflows.next
-                  mkdir -p /export/workflows.next
+                  rm -rf /tmp/n8n-home /tmp/n8n-check /export/workflows.next
+                  mkdir -p /tmp/n8n-home/.n8n /tmp/n8n-check /export/workflows.next
+                  for attempt in 1 2 3 4 5 6; do
+                    rm -f /tmp/n8n-home/.n8n/database.sqlite* /tmp/n8n-check/database.sqlite*
+                    cp /n8n-data/database.sqlite* /tmp/n8n-home/.n8n/
+                    cp /n8n-data/database.sqlite* /tmp/n8n-check/
+                    rm -f /tmp/n8n-home/.n8n/database.sqlite-shm /tmp/n8n-check/database.sqlite-shm
+                    diff -r /tmp/n8n-home/.n8n /tmp/n8n-check >/dev/null && break
+                    sleep 10
+                  done
+                  diff -r /tmp/n8n-home/.n8n /tmp/n8n-check >/dev/null
+                  rm -rf /tmp/n8n-check
                   n8n export:workflow --all --pretty --separate --output=/export/workflows.next/ >/dev/null
                   rm -rf /export/workflows
                   mv /export/workflows.next /export/workflows
@@ -75,12 +91,13 @@ spec:
                   value: "false"
                 - name: N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS
                   value: "true"
+                - name: N8N_USER_FOLDER
+                  value: /tmp/n8n-home
 {{ job_hardened_security_context(non_root=true, run_as_user=1000) }}
               volumeMounts:
                 - name: n8n-data
-                  mountPath: /home/node/.n8n
-                - name: n8n-cache
-                  mountPath: /home/node/.n8n/.cache
+                  mountPath: /n8n-data
+                  readOnly: true
                 - name: n8n-export
                   mountPath: /export
                 - name: n8n-export-tmp
@@ -90,8 +107,7 @@ spec:
             - name: n8n-data
               persistentVolumeClaim:
                 claimName: {{ n8n_k8s_claim }}
-            - name: n8n-cache
-              emptyDir: {}
+                readOnly: true
             - name: n8n-export-tmp
               emptyDir: {}
             - name: n8n-export

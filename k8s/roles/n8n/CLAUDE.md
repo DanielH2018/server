@@ -118,14 +118,22 @@ git repository.
   (`k8s/roles/n8n/tests/test_n8n_export.py::test_a_failed_export_keeps_the_previous_one`,
   `k8s/roles/n8n/tests/test_n8n_export.py::test_a_deleted_workflow_leaves_the_next_export`,
   `k8s/roles/n8n/tests/test_n8n_export.py::test_the_export_takes_every_workflow_and_no_credentials`).
-- **It reads `n8n-data` through the CLI while n8n runs.** `n8n-data` is ReadWriteOnce, so a
-  required podAffinity to `app: n8n` puts the pod on n8n's node, and the pod's own label is
-  `app: n8n-export`
+- **The CLI never opens the live database.** The Deployment's `Recreate` comment holds
+  that two n8n processes on one SQLite file corrupt it, and a CLI can take the file's locks
+  or run migrations. So the pod mounts `n8n-data` read-only at `/n8n-data`, copies
+  `database.sqlite` and its `-wal` twice, and uses the copy only once both passes match.
+  `N8N_USER_FOLDER` points the CLI at the copy. Six passes that never match fail the run.
+  The `config` file that holds the encryption key is not copied
+  (`k8s/roles/n8n/tests/test_n8n_export.py::test_the_cli_writes_a_copy_and_never_the_live_database`,
+  `k8s/roles/n8n/tests/test_n8n_export.py::test_a_database_that_never_holds_still_fails_the_run`,
+  `k8s/roles/n8n/tests/test_n8n_export.py::test_the_export_reads_n8n_data_read_only_and_writes_the_export_claim`).
+- **It runs on n8n's node.** `n8n-data` is ReadWriteOnce, so a required podAffinity to
+  `app: n8n` puts the pod there, and the pod's own label is `app: n8n-export`
   (`k8s/roles/n8n/tests/test_n8n_export.py::test_the_export_runs_beside_n8n_and_is_not_selected_as_n8n`).
   While n8n is down the pod stays Pending until its
   `n8n_k8s_export_deadline_seconds` deadline fails it.
-- **Its pod sets `fsGroup: 1000`.** The fresh claim needs it to be writable. On `n8n-data` it
-  adds group bits once, and n8n resets `config` to 0600 at start.
+- **Its pod sets `fsGroup: 1000`.** The fresh `n8n-export` claim needs it to be writable.
+  The kubelet applies no fsGroup to the read-only `n8n-data` volume.
 - **It logs only a file count.** The CLI's own output names workflows and webhook paths.
 - **`N8nExportNotReporting` reports a stale export.** The rule in the observability role's
   `files/rules/pods.yaml` fires when the CronJob has not succeeded in 72 hours.
