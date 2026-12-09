@@ -72,9 +72,12 @@ See repo-root `CLAUDE.md` for shared conventions.
   `unavailable` — consumed by HA's `bedroom_sensor_offline_alert`. `active.timeout` (10 min) =
   mains/routed devices (the Hue bulbs), actively pinged; `passive.timeout` (60 min) = battery
   end-devices (FP300, Tap Dial), judged on last-seen only since pinging a sleeping radio drains it.
-  60 min is a STARTING POINT (Z2M default is 1500 min/25h): the Tap Dial self-reports every
-  ~7-18 min and the FP300 is very chatty, so 60 min catches a real dropout within the hour without
-  false offline alerts. Tune per observed cadence. Verify after deploy (from daniel-box):
+  60 min is a STARTING POINT (Z2M default is 1500 min/25h): the FP300 is very chatty, so 60 min
+  catches its dropout within the hour. The Tap Dial checks in only about every 124 min, so under
+  60 min it reads offline for about an hour of each cycle. It is not in
+  `bedroom_sensor_offline_alert`, so no alert fires. Its fix is a per-device `availability`
+  timeout, recorded in the *Zigbee device settings* table of
+  `k8s/roles/home-assistant/docs/lighting-and-presence.md`, not a higher global value. Verify after deploy (from daniel-box):
   `kubectl -n homelab logs deploy/zigbee2mqtt | grep "/availability'"` should show `online` publishes.
 - **The coordinator is monitored at the infra level.** A blackbox_exporter
   `tcp_connect` probe of `{{ slzb_ip }}:6638`, the `zigbee2mqtt` target of the `blackbox-extra`
