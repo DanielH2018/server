@@ -1754,8 +1754,8 @@ never from the render, so a renderer bug cannot widen it. Each per-tag kind has 
 - `-verify` when the role ships `templates/verify/*.yaml.j2` (`verifying_tags`, which reads the
   same `verify_files` the renderer reads), or opts a CronJob into a gate Job with
   `flux_cronjob_gates` (`RoleDefaults.cronjob_gates`). sonarr, radarr, n8n, prowlarr and media-volume do
-  the first; karakeep and pi-peer-backup do the second (#5652). configarr does the second
-  too.
+  the first; karakeep and pi-peer-backup do the second (#5652). configarr and n8n do the
+  second too.
 
 It fails when:
 

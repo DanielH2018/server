@@ -13,8 +13,8 @@ from `k8s/roles/n8n/templates/Dockerfile.j2`, `k8s/roles/n8n/templates/Dockerfil
 - **Images:** `ghcr.io/danielh2018/n8n` (`n8n_k8s_image`), `ghcr.io/danielh2018/n8n-runners`
   (`n8n_k8s_runners_image`), `alpine` (`n8n_k8s_wait_image`)
 - **Route:** `n8n.<domain>` · `n8n.local.<domain>`, Authelia two_factor
-- **Claims:** `n8n-data` (weekly -> B2 (default target)), `n8n-files` (weekly -> B2 (default
-  target))
+- **Claims:** `n8n-data` (weekly -> B2 (default target)), `n8n-export` (daily -> R2),
+  `n8n-files` (weekly -> B2 (default target))
 <!-- /generated_from -->
 
 - **Flux applies it.** Its `containers_list` entry is
@@ -97,6 +97,38 @@ them break at run time — the same class of state as the encryption key above.
 Listing them is an operator's job, in **Settings → Community nodes**; a session cannot, because
 `kubectl exec` is refused to the read-only ServiceAccount and n8n's owner login sits on top of
 Authelia. `docs/services/n8n-community-packages.md` has the whole account.
+
+The `n8n-export` CronJob below does not cover this. It exports workflow definitions only, so a
+restored workflow that uses a community node still needs the package reinstalled.
+
+## The nightly workflow export (the autonomous-role contract)
+
+The `n8n-export` CronJob (`templates/cronjob-export.yaml.j2`) runs
+`n8n export:workflow --all --pretty --separate` at 02:00 UTC each night, and once per role
+revision as a gate Job in `n8n-verify`. It writes one JSON file per workflow to the
+`n8n-export` claim, which the daily R2 backup at 03:30 UTC picks up (ADR 0007). A workflow
+can then be read, diffed or imported with `n8n import:workflow` without the `n8n-data`
+claim. The repo is public and an export carries `/webhook/` paths, so the export goes to no
+git repository.
+
+- **It writes only `/export/workflows` on the `n8n-export` claim.** It exports to
+  `/export/workflows.next` and replaces `/export/workflows` only when the CLI exits 0. A
+  failed run keeps the last good export, and a deleted workflow's file goes at the next run.
+  It never runs `export:credentials`, and the credentials stay encrypted in `n8n-data`
+  (`k8s/roles/n8n/tests/test_n8n_export.py::test_a_failed_export_keeps_the_previous_one`,
+  `k8s/roles/n8n/tests/test_n8n_export.py::test_a_deleted_workflow_leaves_the_next_export`,
+  `k8s/roles/n8n/tests/test_n8n_export.py::test_the_export_takes_every_workflow_and_no_credentials`).
+- **It reads `n8n-data` through the CLI while n8n runs.** `n8n-data` is ReadWriteOnce, so a
+  required podAffinity to `app: n8n` puts the pod on n8n's node, and the pod's own label is
+  `app: n8n-export`
+  (`k8s/roles/n8n/tests/test_n8n_export.py::test_the_export_runs_beside_n8n_and_is_not_selected_as_n8n`).
+  While n8n is down the pod stays Pending until its
+  `n8n_k8s_export_deadline_seconds` deadline fails it.
+- **Its pod sets `fsGroup: 1000`.** The fresh claim needs it to be writable. On `n8n-data` it
+  adds group bits once, and n8n resets `config` to 0600 at start.
+- **It logs only a file count.** The CLI's own output names workflows and webhook paths.
+- **`N8nExportNotReporting` reports a stale export.** The rule in the observability role's
+  `files/rules/pods.yaml` fires when the CronJob has not succeeded in 72 hours.
 
 ## Every digest bump appends a row to `base-pin-history.tsv`
 

@@ -430,3 +430,57 @@ tests:
       - eval_time: 50m
         alertname: PiPeerBackupNotReporting
         exp_alerts: []
+  # N8nExportNotReporting: never succeeded fires after its 5m hold, a three-night gap fires, a
+  # nightly success stays silent.
+  - interval: 1m
+    input_series: []
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: N8nExportNotReporting
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: N8nExportNotReporting
+        exp_alerts:
+          - exp_labels:
+              namespace: homelab
+              cronjob: n8n-export
+              severity: warning
+              service: n8n
+            exp_annotations:
+              summary: 'n8n: the workflow export has not succeeded in three nights.'
+              description: The n8n-export CronJob has no successful run newer than 72 hours, so the
+                n8n-export claim's daily backup holds an old copy of the workflows. Read `kubectl -n
+                homelab get jobs` for the newest n8n-export Job and that Job's logs. The Job cannot
+                schedule while the n8n pod is down, because it must share n8n's node.
+  - interval: 1m
+    input_series:
+      - series: kube_cronjob_status_last_successful_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",cronjob="n8n-export"}
+        values: '0x4400'
+    alert_rule_test:
+      - eval_time: 4324m
+        alertname: N8nExportNotReporting
+        exp_alerts: []
+      - eval_time: 4330m
+        alertname: N8nExportNotReporting
+        exp_alerts:
+          - exp_labels:
+              job: kube-state-metrics
+              instance: kube-state-metrics:8080
+              namespace: homelab
+              cronjob: n8n-export
+              severity: warning
+              service: n8n
+            exp_annotations:
+              summary: 'n8n: the workflow export has not succeeded in three nights.'
+              description: The n8n-export CronJob has no successful run newer than 72 hours, so the
+                n8n-export claim's daily backup holds an old copy of the workflows. Read `kubectl -n
+                homelab get jobs` for the newest n8n-export Job and that Job's logs. The Job cannot
+                schedule while the n8n pod is down, because it must share n8n's node.
+  - interval: 1m
+    input_series:
+      - series: kube_cronjob_status_last_successful_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",cronjob="n8n-export"}
+        values: 0+60x4400
+    alert_rule_test:
+      - eval_time: 4330m
+        alertname: N8nExportNotReporting
+        exp_alerts: []
