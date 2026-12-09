@@ -49,3 +49,13 @@ def test_slskd_reads_the_search_retention_from_the_mounted_options_file():
     [volume] = [v for v in pod["volumes"] if v["name"] == "slskd-options"]
     assert config_path == f"{mount['mountPath']}/slskd.yml"
     assert volume["configMap"]["name"] == configmap["metadata"]["name"]
+
+
+def test_upload_limits_sit_under_transfers_where_slskd_026_reads_them():
+    configmap = _render("configmap-options.yaml.j2")
+    options: dict = as_object(
+        yaml_fast.safe_load(configmap["data"]["slskd.yml"]), "slskd.yml"
+    )
+    # slskd 0.26 exits "Invalid configuration" on a top-level `global` or `groups` key.
+    assert not {"global", "groups"} & options.keys()
+    assert options["transfers"]["upload"]["slots"] >= 1

@@ -6,7 +6,7 @@ metadata:
   namespace: {{ k8s_namespace }}
 data:
   slskd.yml: |
-    global:
+    transfers:
       upload:
         slots: {{ slskd_k8s_upload_slots }}
         speed_limit: {{ slskd_k8s_upload_speed_limit_kib }}
