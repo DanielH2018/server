@@ -37,6 +37,7 @@ from _manifest_yaml_row import RENDERER_LIB_WRITES_YAML_THROUGH_MANIFEST_YAML
 from _ansible_mention_row import LIVE_DOCS_NAME_NO_ANSIBLE
 from _host_vars_path_row import INSTRUCTIONS_NAME_NO_HOST_VARS_PATH
 from _docs_mentions_row import DOCS_MENTIONS_RESOLVE
+from _boot_network_oneshot_row import BOOT_NETWORK_ONESHOTS_RETRY
 from _helpers import REPO, discover_docs
 from deploy_tools.land_lib import policy
 from lib.facts.citations import macro_citations
@@ -370,6 +371,7 @@ ROWS += (
     LIVE_DOCS_NAME_NO_ANSIBLE,
     INSTRUCTIONS_NAME_NO_HOST_VARS_PATH,
     DOCS_MENTIONS_RESOLVE,
+    BOOT_NETWORK_ONESHOTS_RETRY,
 )
 
 _IDS = [row.name for row in ROWS]

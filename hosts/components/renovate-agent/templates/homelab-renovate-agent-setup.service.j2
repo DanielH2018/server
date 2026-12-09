@@ -9,11 +9,19 @@ OnFailure=homelab-alert@%n.service
 # The first run installs Claude Code and clones the repo over HTTPS.
 Wants=network-online.target
 After=network-online.target
+# network-online.target is reached before names resolve when Pi-hole is still starting in the
+# cluster, so a failed run retries, and gives up after 10 starts in 15 minutes.
+StartLimitIntervalSec=15min
+StartLimitBurst=10
 
 [Service]
 Type=oneshot
 # Active after a clean run, so reconcile's try-restart reruns it when its inputs change.
 RemainAfterExit=yes
+# RestartMode=direct skips the failed state between tries, so OnFailure= pages only on the last.
+Restart=on-failure
+RestartMode=direct
+RestartSec=1min
 SyslogLevel=notice
 ExecStart=/usr/bin/env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin /usr/lib/homelab/renovate-agent-setup
 
