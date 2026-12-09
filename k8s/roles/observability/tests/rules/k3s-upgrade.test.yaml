@@ -4,7 +4,8 @@
 #
 # K3sUpgradeJobFailed has a case that fires it, a case that keeps it firing after the series
 # disappears, and three that keep it silent: a failed-pod count alone, a Job whose Failed
-# condition is false, and a failed Job in another namespace. K3sNodeVersionSkew has the family's
+# condition is false, and a failed Job in another namespace. A later success for the same plan
+# and node clears it; an earlier success, or one on another node, does not. K3sNodeVersionSkew has the family's
 # zero-series case, which fires it after its 2h hold, a skew case that fires it, and one with a
 # single version that keeps it silent. Promtool uses synthetic series, so it cannot prove
 # kube-state-metrics emits them; the landing queries kube_job_failed for namespace
@@ -115,12 +116,55 @@ tests:
       - eval_time: 2h
         alertname: K3sUpgradeJobFailed
         exp_alerts: *failed
-      # The red case past the hold: the last sample is at 5m and counts for the 5m lookback, so
-      # the last true evaluation is at 9m and the alert resolves after 9m plus 2h. A shortened
-      # `keep_firing_for` fails the 2h case above, and a lengthened one fails this.
+      # The red case past the hold: the last true sample is at 5m, so the [2h] window empties
+      # after 2h5m. A shortened window fails the 2h case above, and a lengthened one fails this.
       - eval_time: 2h15m
         alertname: K3sUpgradeJobFailed
         exp_alerts: []
+
+  # A retry under the same name completes at 20m, after SUC deleted the failed Job, so the alert
+  # clears then instead of holding 2 hours.
+  - interval: 1m
+    input_series:
+      - series: 'kube_job_failed{namespace="system-upgrade", job_name="apply-k3s-server-on-daniel-box-with-abc", condition="true"}'
+        values: '1x5'
+      - series: 'kube_job_status_completion_time{namespace="system-upgrade", job_name="apply-k3s-server-on-daniel-box-with-abc"}'
+        values: '_x20 1200x30'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: K3sUpgradeJobFailed
+        exp_alerts: *failed
+      - eval_time: 21m
+        alertname: K3sUpgradeJobFailed
+        exp_alerts: []
+      # The completion series is gone by 60m, and the window still holds it.
+      - eval_time: 90m
+        alertname: K3sUpgradeJobFailed
+        exp_alerts: []
+
+  # A success that completed before the failure clears nothing.
+  - interval: 1m
+    input_series:
+      - series: 'kube_job_status_completion_time{namespace="system-upgrade", job_name="apply-k3s-server-on-daniel-box-with-old"}'
+        values: '60x10'
+      - series: 'kube_job_failed{namespace="system-upgrade", job_name="apply-k3s-server-on-daniel-box-with-abc", condition="true"}'
+        values: '_x10 1x10'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: K3sUpgradeJobFailed
+        exp_alerts: *failed
+
+  # A success on another node clears nothing.
+  - interval: 1m
+    input_series:
+      - series: 'kube_job_failed{namespace="system-upgrade", job_name="apply-k3s-server-on-daniel-box-with-abc", condition="true"}'
+        values: '1x5'
+      - series: 'kube_job_status_completion_time{namespace="system-upgrade", job_name="apply-k3s-agent-on-daniel-server-with-abc"}'
+        values: '_x10 600x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: K3sUpgradeJobFailed
+        exp_alerts: *failed
 
   # The pod count alone does not fire it: a pod can fail inside a Job that then succeeds.
   - interval: 1m
