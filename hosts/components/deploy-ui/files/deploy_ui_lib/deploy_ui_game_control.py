@@ -135,7 +135,7 @@ class GameControl:
                 ).strip()
                 if not server or not ca:
                     raise Unavailable("the read-only kubeconfig names no API server")
-                ca_file = self.cfg.log_dir / "apiserver-ca.crt"
+                ca_file = self.cfg.state_dir / "apiserver-ca.crt"
                 ca_file.parent.mkdir(parents=True, exist_ok=True)
                 ca_file.write_bytes(base64.b64decode(ca))
                 self._api = (server, ca_file)

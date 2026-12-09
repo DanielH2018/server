@@ -18,7 +18,6 @@ Usage: deploy_ui.py   (takes no arguments; -h/--help prints this text)
 Configuration comes from the environment, which deploy-ui.service sets:
   DEPLOY_UI_TREE_LOCK  path of the git-tree lock file (required, no default)
   DEPLOY_UI_REPO       primary checkout (default /home/ubuntu/server)
-  DEPLOY_UI_LOGS       log dir (default ~/.local/state/deploy-ui)
   DEPLOY_UI_CLI_LOGS   where `land.sh --detach` logs (default /tmp/homelab-landings-<user>)
   DEPLOY_UI_BIND       listen address (default 127.0.0.1)
   DEPLOY_UI_PORT       listen port (default 8790)
@@ -68,7 +67,7 @@ PAGE = Path(__file__).with_name("deploy_ui.html")
 @dataclass(frozen=True)
 class Config:
     repo: Path
-    log_dir: Path
+    state_dir: Path
     bind: str
     port: int
     tree_lock: Path
@@ -100,9 +99,7 @@ class Config:
             # Default is the operator's checkout: this file ships to the host and has no repo to
             # derive one from.
             repo=Path(e("DEPLOY_UI_REPO", "/home/ubuntu/server")),
-            log_dir=Path(
-                e("DEPLOY_UI_LOGS", str(Path.home() / ".local/state/deploy-ui"))
-            ),
+            state_dir=Path.home() / ".local/state/deploy-ui",
             bind=e("DEPLOY_UI_BIND", "127.0.0.1"),
             port=int(e("DEPLOY_UI_PORT", "8790")),
             # No default: a guessed path would leave the panel reading `free` over a file nobody
@@ -308,14 +305,14 @@ class App:
                 self._seen[log.name] = log
 
     def _landing_index(self) -> dict[str, Path]:
-        """The landing logs the viewer may read: the two log dirs, plus every log seen.
+        """The landing logs the viewer may read: the CLI log dir, plus every log seen.
 
         The page names a log by file name, never by path, so it reads only a file this index
         listed. A remembered log drops out once it leaves the window.
         """
         with self._seen_lock:
             index = reads.landing_index(
-                [self.cfg.log_dir, self.cfg.cli_log_dir],
+                [self.cfg.cli_log_dir],
                 list(self._seen.values()),
                 self.cfg.landing_window_s,
                 time.time(),
