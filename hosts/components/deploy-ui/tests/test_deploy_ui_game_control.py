@@ -57,7 +57,7 @@ def _control(
         (creds / game_control.GAMES_TOKEN).write_text(TOKEN + "\n")
     config = deploy_ui.Config(
         repo=tmp_path,
-        log_dir=tmp_path / "logs",
+        state_dir=tmp_path / "logs",
         bind="",
         port=0,
         tree_lock=tmp_path / "lock",
