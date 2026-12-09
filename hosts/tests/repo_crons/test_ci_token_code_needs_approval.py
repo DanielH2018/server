@@ -112,10 +112,16 @@ def _strings(value: object) -> list[str]:
     return [str(value)]
 
 
-def _holds_a_token(job: dict, step: dict) -> bool:
+def _holds_a_token(job: dict, step: dict, root: Path = REPO) -> bool:
+    """Whether the step, or a step of the local action it uses, runs with the token."""
     uses = str(step.get("uses", ""))
     expressions = " ".join(_expressions(_data(job, step)))
-    return uses.startswith(_TOKEN_BY_DEFAULT) or bool(_TOKEN.search(expressions))
+    if uses.startswith(_TOKEN_BY_DEFAULT) or _TOKEN.search(expressions):
+        return True
+    return uses.startswith(_LOCAL_ACTION) and any(
+        _holds_a_token(job, inner, root)
+        for inner in _action(root, uses)["runs"]["steps"]
+    )
 
 
 def _expressions(text: str) -> list[str]:
@@ -384,22 +390,31 @@ def _write_action(root, name: str, steps: list[dict]) -> None:
 
 
 @pytest.mark.parametrize(
-    ("uses", "nested"),
+    ("uses", "nested", "token_inside"),
     [
-        ("./.github/actions/x", False),
-        ("$/.github/actions/x", False),
-        ("$/.github/actions/x", True),
+        ("./.github/actions/x", False, False),
+        ("$/.github/actions/x", False, False),
+        ("$/.github/actions/x", True, False),
+        ("$/.github/actions/x", True, True),
     ],
-    ids=["dot", "dollar", "nested"],
+    ids=["dot", "dollar", "nested", "token-inside-the-action"],
 )
-def test_a_local_action_a_token_step_uses_is_walked(tmp_path, uses, nested) -> None:
+def test_a_local_action_a_token_step_uses_is_walked(
+    tmp_path, uses, nested, token_inside
+) -> None:
     unlisted = "scripts/dev/pytest_shard.py"
-    runs = [{"shell": "bash", "run": f"python3 {unlisted}"}]
+    run: dict = {"shell": "bash", "run": f"python3 {unlisted}"}
+    if token_inside:
+        run["env"] = {"GH_TOKEN": "${{ github.token }}"}
+    runs = [run]
     if nested:
         _write_action(tmp_path, "inner", runs)
         runs = [{"uses": "$/.github/actions/inner"}]
     _write_action(tmp_path, "x", runs)
-    step = {"uses": uses, "with": {"token": "${{ github.token }}"}}
+    step = {"uses": uses}
+    if not token_inside:
+        step["with"] = {"token": "${{ github.token }}"}
+    assert _holds_a_token({}, step, tmp_path)
     ran = _executed_by(step, {}, tmp_path)
     entries = approval_list(tmp_path)
     assert unlisted in {path for path in ran if not policy.listed(path, entries)}
