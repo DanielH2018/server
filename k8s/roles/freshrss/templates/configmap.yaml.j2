@@ -7,3 +7,14 @@ metadata:
 data:
   default.conf: |
 {{ lookup('file', role_file('files/nginx-feed-cache.conf')) | indent(4, true) }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: freshrss-config-check
+  namespace: {{ k8s_namespace }}
+data:
+  config_check.py: |
+{{ lookup('file', role_file('files/config_check.py')) | indent(4, true) }}
+  app-config.json: |
+    {{ freshrss_k8s_app_config | to_json(sort_keys=True) }}
