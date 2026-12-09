@@ -1,0 +1,13 @@
+{#
+  The bazarr-providers-check CronJob's code: files/providers_check.py. No secret goes in here;
+  the API key reaches the pod from the bazarr-providers-check Secret through `secretKeyRef`.
+#}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: bazarr-providers-check
+  namespace: {{ k8s_namespace }}
+data:
+  providers_check.py: |
+{{ lookup('file', role_file('files/providers_check.py')) | indent(4, true) }}
