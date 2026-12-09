@@ -1,6 +1,6 @@
 # DIGEST-PINNED — see k8s/roles/ical-proxy/templates/Dockerfile.j2 for why a version tag alone is
 # not a pin. Same base, same digest: Renovate groups the two into one PR, so they stay in step.
-FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
+FROM python:3.15-slim@sha256:41ffdbb4535cfbbf0217721cee1e491b961b3e72f2bd53b5504317a11f3ad381
 WORKDIR /app
 # All three packages are pinned exact, because a range re-resolves to the newest release on
 # every rebuild. Renovate tracks each on PyPI (regex manager in renovate.json). mcp 2.x depends
