@@ -22,7 +22,7 @@ n8n_k8s_runners_image: "{{ k8s_ghcr_pull_host }}/n8n-runners:{{ k8s_built_image_
 # CLAUDE.md) — a bad image swap can migrate it before the gate observes a fault. n8n-files
 # (n8n_k8s_files_claim) is a SEPARATE, unseeded claim for the /files mount.
 k8s_autodeploy: false
-k8s_autodeploy_reason: "two reasons: (1) probe-less n8n-runners sub-deployment; (2) migrating state — Recreate + RWO PVC (n8n-data) holding the encryption key + credentials DB. COUPLING NOTE for a future promotion: n8n declares TWO claims, n8n-data and n8n-files — a revert of one without the other desyncs which workflow-referenced /files paths actually exist against the credentials/workflow state in n8n-data"
+k8s_autodeploy_reason: "two reasons: (1) probe-less n8n-runners sub-deployment; (2) migrating state — Recreate + RWO PVC (n8n-data) holding the encryption key + credentials DB. COUPLING NOTE for a future promotion: n8n declares two stateful claims, n8n-data and n8n-files (n8n-export is a nightly copy re-derived from n8n-data) — a revert of one without the other desyncs which workflow-referenced /files paths actually exist against the credentials/workflow state in n8n-data"
 
 n8n_k8s_cpu_limit: "2"
 n8n_k8s_mem_limit: 2048Mi
