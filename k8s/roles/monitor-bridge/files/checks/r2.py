@@ -244,8 +244,9 @@ def check_r2_etcd_lock(
     means the rule holds, and a delete that succeeds means it does not. Canaries past the
     lock's age are deleted, and a refusal there means a lock outlasts the rule's age.
 
-    A verdict, or a 4xx refusal, is cached for R2_LOCK_PROBE_INTERVAL_S, so a missing lock does
-    not upload and delete a canary every cycle. A transport failure, a 5xx or a 429 raises,
+    A verdict, or a 4xx refusal, is cached: an up one for R2_LOCK_PROBE_INTERVAL_S, a down one
+    for LOCK_DOWN_RETRY_S, so a missing lock does not touch a canary every cycle and a fixed
+    one clears within the hour. A transport failure, a 5xx or a 429 raises,
     which exports a down row, and the next cycle probes again. Empty credentials disable the
     check.
     """
@@ -260,7 +261,8 @@ def check_r2_etcd_lock(
         )
     now = now if now is not None else time.time()
     cache = src.state.r2_lock_probe
-    if cache["ts"] is not None and now - cache["ts"] < cfg.R2_LOCK_PROBE_INTERVAL_S:
+    hold = cfg.R2_LOCK_PROBE_INTERVAL_S if cache["ok"] else cfg.LOCK_DOWN_RETRY_S
+    if cache["ts"] is not None and now - cache["ts"] < hold:
         return CheckResult(
             cache["ok"],
             "%s (checked %.0fh ago)" % (cache["msg"], (now - cache["ts"]) / 3600),
