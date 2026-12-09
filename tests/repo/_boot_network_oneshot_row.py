@@ -84,20 +84,27 @@ _AGENT_SETUP = "hosts/components/claude-code/units/homelab-claude-agent.service.
 _BG_RESUME = "hosts/components/claude-code/templates/claude-bg-resume.service.j2"
 
 
-def _without(rel: str, *keys: str) -> Subject:
-    """The unit at `rel` with every line assigning one of `keys` removed."""
-    original = Subject(rel).text
-    text = original
-    for key in keys:
-        text = re.sub(rf"^{key}=.*\n", "", text, flags=re.M)
-    assert text != original, f"{rel} assigns none of {keys}"
-    return Subject(rel, text)
+# A unit with the whole bounded retry, which each red subject breaks one way.
+_RETRYING = """[Unit]
+After=network-online.target
+StartLimitIntervalSec=15min
+StartLimitBurst=10
+
+[Service]
+Type=oneshot
+Restart=on-failure
+RestartMode=direct
+RestartSec=1min
+
+[Install]
+WantedBy=multi-user.target
+"""
 
 
-def _with(rel: str, old: str, new: str) -> Subject:
-    text = Subject(rel).text
-    assert old in text, f"{rel} has no {old!r}"
-    return Subject(rel, text.replace(old, new))
+def _unit(old: str = "", new: str = "") -> Subject:
+    """`_RETRYING` with `old` replaced by `new`, at a member's path."""
+    assert old in _RETRYING
+    return Subject(_RENOVATE_SETUP, _RETRYING.replace(old, new))
 
 
 BOOT_NETWORK_ONESHOTS_RETRY = Census(
@@ -113,14 +120,15 @@ BOOT_NETWORK_ONESHOTS_RETRY = Census(
     files=_units,
     offence=no_bounded_retry,
     red=(
-        _without(_RENOVATE_SETUP, "Restart", "RestartMode", "RestartSec"),
-        _without(_AGENT_SETUP, "RestartMode"),
-        _without(_AGENT_SETUP, "StartLimitBurst"),
-        _with(_RENOVATE_SETUP, "RestartSec=1min", "RestartSec=2min"),
+        _unit("Restart=on-failure\n"),
+        _unit("RestartMode=direct\n"),
+        _unit("StartLimitBurst=10\n"),
+        _unit("RestartSec=1min", "RestartSec=2min"),
     ),
     green=(
-        Subject(_RENOVATE_SETUP),
-        Subject(_AGENT_SETUP),
+        _unit(),
+        # A oneshot that is not enabled at boot is not a member.
+        _unit("WantedBy=multi-user.target\n"),
         # A boot oneshot that never orders on the network is not a member.
         Subject(
             "hosts/components/loki-route-witness/units/homelab-loki-route-witness-boot.service"
