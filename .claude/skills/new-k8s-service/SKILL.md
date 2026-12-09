@@ -36,6 +36,30 @@ regenerates the table from the report. To check before pushing, run
 stale. Read the generated files before you extend them; the TODOs in the CLAUDE.md are the
 parts only you can write.
 
+**The scaffolder writes a template role, and a role can render through a builder instead.**
+`docs/adr/0046-python-builders-render-the-cluster-manifests.md` rules that Python builders
+replace the manifest templates, one role at a time. A builder role has a `builder.py` beside
+`defaults/` and no top-level manifest template. Its `manifests(ctx)` returns each manifest
+file's documents as dicts, and `k8s/roles/karma/builder.py` is the worked example. To write a
+role as a builder:
+
+- Take each shared shape from `scripts/renderer/builders/`: `workload.py` for the pod-spec
+  shell, the container security context and resources, and `edge.py` for the Service and
+  IngressRoutes of the entry. The library holds the shapes a moved role uses. A shape it
+  lacks is added there, beside the `k8s/templates/` macro it mirrors, with a case in
+  `scripts/renderer/tests/builder/test_builder_shapes_match_templates.py`.
+- Return `service.yaml` and `ingressroute.yaml` from `manifests` when the entry carries a
+  `port` or a `hostname`. The render refuses a builder that leaves one out.
+- Keep a config file or a script as a template under `templates/config/`, and embed it with
+  `scripts/renderer/builders/payload.py:payload`.
+- Read a secret from `ctx` and interpolate it in an f-string. It arrives as a
+  `scripts/renderer/builders/secret.py:SecretRef`, and any other operation fails the render.
+- In a test, pass `tests/_k8s_render.py:render_role_template` the file's name, such as
+  `deployment.yaml`, where a template role passes the template's.
+
+`docs/deploy/homelab-render.md`, *A role's builder*, has the contract. The paragraphs below
+describe a template role.
+
 **No `service.yaml.j2` is written, and none is needed.** The renderer renders
 `k8s/templates/service-default.yaml.j2` for a role that ships none, reading the
 name and port off the `containers_list` entry. A Service needing a named port or a sidecar's

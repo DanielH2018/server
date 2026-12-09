@@ -57,7 +57,7 @@ from lib.k8s_yaml import (
     yaml_error,
 )
 from lib.render_guard import dump_numbered, render_or_error
-from lib.repo_paths import K8S_ROLES, K8S_SERVICES
+from lib.repo_paths import K8S_ROLES, K8S_SERVICES, has_builder
 from validate.validate_lib.k8s_net_rules import (
     https_route_without_tls,
     netpol_port_mismatches,
@@ -149,12 +149,15 @@ def run(ok: Callable[[str], None], render: Callable | None = None) -> tuple[int,
             for p in (K8S_ROLES / role / "templates").glob("*.j2")
             if is_manifest_template(p)
         )
-        if not templates:
+        if not templates and not has_builder(K8S_ROLES / role):
             # A role that only delegates to image-builder owns no manifests; it still needs an
             # inventory entry, so the check below is not skipped.
             if role in entries:
                 continue
-            print(f"  [FAIL] {role}: no manifest templates found", file=sys.stderr)
+            print(
+                f"  [FAIL] {role}: no manifest template or builder found",
+                file=sys.stderr,
+            )
             failures += 1
             continue
         # A k8s role with no inventory entry would render every port and hostname as STUB and

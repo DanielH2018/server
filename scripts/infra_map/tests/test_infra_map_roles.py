@@ -28,6 +28,8 @@ def test_load_roles_derives_ownership_from_the_role_trees():
     # And a DaemonSet-only role is a real workload the collector must find.
     assert "node-exporter" not in roles.batch_roles
     assert "dri-device-plugin" not in roles.batch_roles
+    # karma's Deployment comes from its builder, which holds no template text to scan.
+    assert "karma" not in roles.batch_roles and "karma" not in roles.manifest_namespaces
     assert roles.manifest_namespaces["dri-device-plugin"] == {"kube-system"}
     # A role whose namespace is the resolved variable records nothing here.
     assert "freshrss" not in roles.manifest_namespaces

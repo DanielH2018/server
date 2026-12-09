@@ -14,7 +14,7 @@ from hypothesis import strategies as st
 
 from lib import yaml_fast
 from lib.json_types import as_object_list
-from renderer.renderer_lib.manifest_yaml import dump, dump_all
+from renderer.renderer_lib.manifest_yaml import dump, dump_all, dump_manifests
 
 _CORE_SCHEMA_NON_STRING = [
     re.compile(r"null|Null|NULL|~|"),
@@ -71,6 +71,24 @@ def test_every_document_of_a_stream_keeps_its_strings(values):
     docs: list[dict] = as_object_list(list(yaml_fast.safe_load_all(text)), "stream")
     assert [d["value"] for d in docs] == values
     assert _plain_scalars_that_are_not_strings(text) == []
+
+
+_payloads = st.lists(st.text(max_size=12), min_size=2, max_size=5).map("\n".join)
+
+
+@given(st.one_of(_strings, _payloads))
+def test_a_builder_document_keeps_its_strings_and_its_payloads(value):
+    text = dump_manifests([{"value": value}])
+
+    assert list(yaml_fast.safe_load_all(text)) == [{"value": value}]
+    assert _plain_scalars_that_are_not_strings(text) == []
+
+
+def test_a_payload_is_written_as_a_block_and_a_long_value_on_one_line():
+    payload, rule = "# kept\nkey: value\n", " && ".join(["Host(`a.example.com`)"] * 8)
+    text = dump_manifests([{"data": {"app.conf": payload}, "match": rule}])
+
+    assert text == f"data:\n  app.conf: |\n    # kept\n    key: value\nmatch: {rule}\n"
 
 
 def test_the_oracle_flags_what_safe_dump_writes_for_the_digest_that_failed():
