@@ -252,8 +252,7 @@ def ingressroutes(
             endpoint. Traefik picks the pod itself by default and skips one that is not
             serving, whatever the Service's `publishNotReadyAddresses` says.
         public_middlewares: Middleware names applied after `extra_middlewares` on the
-            public route only, such as an ipAllowList keyed on the client Cloudflare
-            reports, which the `.local.` route's callers would not pass.
+            public route only, such as an ipAllowList the `.local.` callers would fail.
     """
     domain = ctx["domain"]
     service = {"name": name, "port": port, **({"nativeLB": True} if native_lb else {})}
@@ -271,6 +270,7 @@ def ingressroutes(
         *([] if "auth_exempt" in ctx["container_item"] else [{"name": "authelia"}]),
         *({"name": middleware} for middleware in extra_middlewares),
     ]
+    host_only = {"": [], "-public": [{"name": m} for m in public_middlewares]}
     return [
         {
             "apiVersion": "traefik.io/v1alpha1",
@@ -285,10 +285,7 @@ def ingressroutes(
                         "middlewares": [
                             {"name": limiter},
                             *middlewares,
-                            *(
-                                {"name": middleware}
-                                for middleware in (public_middlewares if suffix else ())
-                            ),
+                            *host_only[suffix],
                         ],
                         "services": [service],
                     }
