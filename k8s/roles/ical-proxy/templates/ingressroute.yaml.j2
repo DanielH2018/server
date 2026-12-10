@@ -23,8 +23,8 @@
    sent it. The route guard IS the control here.
 
    Narrowing the path was the other obvious fix and buys nothing: this app serves only
-   /calendar{1,2,4}.ics, so every path it has is the sensitive content. There is no health
-   endpoint to expose instead.
+   /calendar{1,2,4}.ics, so every path the route matches is the sensitive content. Its /health
+   route needs no edge exposure, because only blackbox-exporter reads it, in-cluster.
 
    So the pod callers use ClusterIP, where the pod-level NetworkPolicy can actually distinguish
    them:
