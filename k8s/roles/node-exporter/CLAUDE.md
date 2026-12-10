@@ -1,7 +1,7 @@
 # node-exporter — Prometheus host metrics, both nodes
 
 Prometheus `node_exporter` as a DaemonSet
-(`k8s/roles/node-exporter/templates/daemonset.yaml.j2`).
+(`k8s/roles/node-exporter/builder.py:daemonset`).
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
@@ -31,7 +31,7 @@ Prometheus `node_exporter` as a DaemonSet
 ## Notable
 
 - **CPU limit is 1 core, not the usual 200m**
-  (`k8s/roles/node-exporter/templates/daemonset.yaml.j2`). node-exporter renders ~320 metric families per
+  (`k8s/roles/node-exporter/builder.py:exporter`). node-exporter renders ~320 metric families per
   request, and under a tighter limit it was throttled on 42% of CFS periods.
 - **The liveness probe execs busybox `wget` on `/metrics` every 60s, never an `httpGet`.**
   kubelet's HTTP prober reads a bounded prefix of the body and closes, and node_exporter then
@@ -67,7 +67,7 @@ mounted at `/textfile` and read by `--collector.textfile.directory`. A host prod
   `tests/services/alert_rules/test_claude_cgroup_consumers_agree_with_the_writer.py` holds the
   rules' selectors to the series the writer emits.
 - **The sidecar producer: `iscsi-sessions.prom`.** The `iscsi-sessions` container
-  runs `k8s/roles/node-exporter/files/iscsi-sessions.sh`, which the template inlines
+  runs `k8s/roles/node-exporter/files/iscsi-sessions.sh`, which the builder inlines
   so that a script change rolls the DaemonSet. Every 60 s it reads
   `/sys/class/iscsi_session/*` and writes one `homelab_iscsi_session_info` series per
   session into the `node-exporter-iscsi-textfile` emptyDir. The exporter reads that
@@ -119,5 +119,5 @@ mounted at `/textfile` and read by `--collector.textfile.directory`. A host prod
 
 ## Editing
 
-`k8s/roles/node-exporter/templates/daemonset.yaml.j2` (all the tuning history lives in its
-comments).
+`k8s/roles/node-exporter/builder.py` (`docs/deploy/homelab-render.md`, *A role's builder*).
+The reason for each setting is a comment beside its field.

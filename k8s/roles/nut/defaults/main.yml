@@ -6,10 +6,10 @@ nut_k8s_image: "{{ k8s_ghcr_pull_host }}/nut:{{ k8s_built_image_tags.get('nut', 
 nut_k8s_cluster_ip: 10.43.171.124
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# NOT probe-less — verified against templates/deployment.yaml.j2, this Deployment DOES render
+# NOT probe-less — verified against builder.py, this Deployment DOES render
 # a readinessProbe (and a livenessProbe). The denylist comment block groups this role under
 # "probe-less Deployments," which is stale for nut specifically; the real reason is the
-# deployment.yaml.j2 comment right above `strategy: type: Recreate` — the USB device and the
+# builder.py comment beside the `Recreate` strategy — the USB device and the
 # loopback hostPort are both node-exclusive, so a rolling update would fight the old pod for
 # both. That, plus this being the pod half of the UPS/nut_host emergency-shutdown chain
 # (privileged: true, direct /dev/bus/usb access) makes it worth a human watching every deploy,
@@ -33,7 +33,7 @@ nut_k8s_mem_request: 16Mi
 # arming it.
 #
 # WHY 300 AND NOT THE WHOLE BATTERY. This timer is the ride-out knob, not the safety net.
-# `AT LOWBATT * EXECUTE lowbatt` in templates/config-secret.yaml.j2 raises FSD as soon as the UPS
+# `AT LOWBATT * EXECUTE lowbatt` in templates/config/upssched.conf.j2 raises FSD as soon as the UPS
 # asserts LB, which this unit does at battery.charge.low 10 or battery.runtime.low 120, so the
 # end of the battery is already covered by a different trigger. 300 rides out the blips that
 # dominate residential outages while leaving ~11 minutes of measured runtime for two poweroffs,

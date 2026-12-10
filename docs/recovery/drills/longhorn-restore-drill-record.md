@@ -30,7 +30,7 @@ section's full text: the mechanism, the reasons and the tests that enforce it.
 
 ## What the drill is and what it writes (the autonomous-role contract)
 
-The CronJob `longhorn-restore-drill` (`templates/cronjob.yaml.j2`) runs
+The CronJob `longhorn-restore-drill` (`k8s/roles/longhorn-restore-drill/builder.py:cronjob`) runs
 `templates/longhorn-restore-drill.sh.j2` from the script ConfigMap at 04:10 UTC. It restores the
 newest backup of ONE volume into a NEW volume, mounts it in a throwaway pod, checks the data is
 real, and tears everything down.
@@ -39,12 +39,12 @@ real, and tears everything down.
   `restore-drill-<pvc>`, and patches the stamp ConfigMap. It never touches the live volume. It
   also deletes those objects for any `restore-drill-` Volume older than the Job's deadline plus
   its grace period, whichever PVC that Volume restored.
-  `templates/rbac.yaml.j2` grants exactly the calls the script makes.
+  `k8s/roles/longhorn-restore-drill/builder.py:rbac` grants exactly the calls the script makes.
   `tests/k8s/rbac/test_rbac_against_script_drill.py::test_the_drill_role_grants_every_call_its_script_makes`
   holds that, and
   `tests/k8s/rbac/test_rbac_against_script_drill.py::test_a_drill_role_without_the_volume_delete_wait_is_flagged`
   is its red half.
-- **Mode.** `suspend` in `templates/cronjob.yaml.j2` is the lever, and it is `false`. Both runners
+- **Mode.** `suspend` in `k8s/roles/longhorn-restore-drill/builder.py:cronjob` is the lever, and it is `false`. Both runners
   name their restore `restore-drill-${PVC}` and `cleanup()` deletes that name on every exit, so a
   scheduled run beside a host-cron run could tear down the other's restore. The host cron file is
   gone, so the CronJob is the only runner. Setting `suspend: true` again is the first step of any
@@ -66,7 +66,7 @@ real, and tears everything down.
   prefix, so the ClusterRole grants create, patch and delete on every PersistentVolume, the Roles
   grant create, patch and delete on every Longhorn Volume and every claim in `homelab`, and create
   and delete on every pod there. The ValidatingAdmissionPolicy in
-  `templates/admission-policy.yaml.j2` refuses, in `Deny` mode, any such write by the drill's
+  `k8s/roles/longhorn-restore-drill/builder.py:admission_policy` refuses, in `Deny` mode, any such write by the drill's
   ServiceAccount that is not the shape the script creates. Each PV must be named
   `restore-drill-*`, use the `driver.longhorn.io` CSI driver, and carry its own name as its
   `volumeHandle`, so it cannot point at a live Longhorn volume. Each Volume and claim must be

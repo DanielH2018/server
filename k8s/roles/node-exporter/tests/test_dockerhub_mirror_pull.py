@@ -128,9 +128,9 @@ def test_both_not_reporting_rules_carry_the_scripts_deadline(tmp_path, mirror):
 
 def test_the_sidecar_gets_the_exporters_own_digest_through_zot_on_both_nodes():
     docs: list[dict] = [
-        as_object(d, "daemonset.yaml.j2")
+        as_object(d, "daemonset.yaml")
         for d in yaml_fast.safe_load_all(
-            rendered_k8s_text("node-exporter", "daemonset.yaml.j2")
+            rendered_k8s_text("node-exporter", "daemonset.yaml")
         )
         if d
     ]

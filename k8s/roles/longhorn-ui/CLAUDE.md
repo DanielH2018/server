@@ -16,7 +16,7 @@ else (`k8s/roles/longhorn-ui/defaults/main.yml:manifests_exclude_files`).
   is in `k8s/services.yml`, so nothing applies it by hand, and a
   merged change reaches the cluster when `promote` publishes and verifies the next bundle.
 - **Its render.** Three settings shape it:
-  - Every object carries `namespace: longhorn-system` in its template, and
+  - The builder writes every object into `k8s_longhorn_namespace`, and
     kustomize-controller applies them there. Its `cluster-reconciler-flux-system` binding
     grants `cluster-admin` (`k8s/roles/flux/files/gotk-components.yaml`). Flux's prune
     follows its own inventory, not a namespace.
@@ -32,5 +32,5 @@ else (`k8s/roles/longhorn-ui/defaults/main.yml:manifests_exclude_files`).
 
 ## Editing
 
-- Route/middlewares: `k8s/roles/longhorn-ui/templates/ingressroute.yaml.j2`,
-  `k8s/roles/longhorn-ui/templates/middlewares.yaml.j2`.
+- Route and middlewares: `k8s/roles/longhorn-ui/builder.py` (`docs/deploy/homelab-render.md`,
+  *A role's builder*).

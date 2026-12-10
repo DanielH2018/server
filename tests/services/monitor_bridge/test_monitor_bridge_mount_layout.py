@@ -72,7 +72,7 @@ def _monitor_bridge_modules() -> list[tuple[Path, str]]:
 
 
 def _monitor_bridge_sources() -> dict[str, Path]:
-    """Key -> source file, derived the way script-configmap.yaml.j2 derives it."""
+    """Key -> source file, derived the way the role's builder derives it."""
     return {m.replace("/", "_"): root / m for root, m in _monitor_bridge_modules()}
 
 

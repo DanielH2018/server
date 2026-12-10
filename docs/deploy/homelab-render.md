@@ -287,7 +287,10 @@ rules, the bundle and the round trip.
   takes a `door` suffix.
   `scripts/renderer/builders/edge.py:default_ingressroutes` takes a role's own Middlewares,
   and adds a public route with no forward-auth for each of the entry's
-  `bridge_bypass_prefixes`. Each shape also lives under
+  `bridge_bypass_prefixes`. `scripts/renderer/builders/edge.py:ingressroutes` writes the
+  host routes to a Service the entry does not name, in a namespace the caller gives, as the
+  `longhorn-ui` builder does for the upstream `longhorn-frontend` Service. Each shape also
+  lives under
   `k8s/templates/` until its last template reader moves.
   `scripts/renderer/tests/builder/test_builder_shapes_match_templates.py` holds the two
   equal, key order included. The library holds the shapes a moved role uses, so a role's
@@ -341,7 +344,13 @@ rules, the bundle and the round trip.
 A role moves only when its render matches its template render after YAML normalisation, in
 stub and placeholder mode. The renders of karma, bento-pdf, artifacts, autofix-bridge,
 cluster-base, code-server, deploy-ui, gpu-exporter, `loki-homelab`, longhorn,
-longhorn-backup and longhorn-reconcile matched byte for byte.
+longhorn-backup, longhorn-reconcile, `longhorn-restore-drill`, `longhorn-ui`, monitor-bridge
+and node-exporter matched byte for byte.
+
+nut is the exception, because it sets `manifests_prune: false`. An unlabelled template
+render kept the template's own text, `#` comments included, and a builder writes none. Its
+four files matched as parsed documents, key order included, and its content digest moved
+once.
 
 ### Where render metadata lives
 

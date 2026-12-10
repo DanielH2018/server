@@ -38,7 +38,9 @@ from _k8s_render import host_context, render_role_template
 from _role_census import role_dirs
 
 
-# Members, not just a count, so a fallback that stopped resolving fails by name.
+# Members, not just a count, so a fallback that stopped resolving fails by name. A role with
+# a builder ships no Service template, so it is here whatever its builder writes:
+# monitor-bridge's writes a Service with two named ports.
 ROLES_WITH_A_DEFAULT_SERVICE = frozenset(
     {
         "airflow",
@@ -64,6 +66,7 @@ ROLES_WITH_A_DEFAULT_SERVICE = frozenset(
         "livesync",
         "loki-homelab",
         "maintainerr",
+        "monitor-bridge",
         "navidrome",
         "peanut",
         "prowlarr",
@@ -82,7 +85,7 @@ ROLES_WITH_A_DEFAULT_SERVICE = frozenset(
 
 # Every one is routed (its entry carries a `hostname`). A role with a builder ships no route
 # template, so it is here whatever its builder writes: loki-homelab's writes two confined
-# doors, not the default route.
+# doors, and longhorn-ui's a route to the upstream Service in Longhorn's namespace.
 ROLES_WITH_A_DEFAULT_INGRESSROUTE = frozenset(
     {
         "airflow",
@@ -104,6 +107,7 @@ ROLES_WITH_A_DEFAULT_INGRESSROUTE = frozenset(
         "lidarr",
         "littlelink",
         "loki-homelab",
+        "longhorn-ui",
         "maintainerr",
         "pihole",
         "prowlarr",

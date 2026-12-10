@@ -230,9 +230,9 @@ def test_both_not_reporting_rules_carry_the_scripts_deadline(dirs, mirror):
 
 def test_the_daemonset_reads_the_tag_nut_renders_and_the_exporter_reads_its_file():
     daemonsets: list[dict] = [
-        as_object(d, "daemonset.yaml.j2")
+        as_object(d, "daemonset.yaml")
         for d in yaml_fast.safe_load_all(
-            rendered_k8s_text("node-exporter", "daemonset.yaml.j2")
+            rendered_k8s_text("node-exporter", "daemonset.yaml")
         )
         if d
     ]
@@ -253,16 +253,16 @@ def test_the_daemonset_reads_the_tag_nut_renders_and_the_exporter_reads_its_file
     assert probe["optional"] is True
 
     config_maps: list[dict] = [
-        as_object(d, "ghcr-mirror-probe-configmap.yaml.j2")
+        as_object(d, "ghcr-mirror-probe-configmap.yaml")
         for d in yaml_fast.safe_load_all(
-            rendered_k8s_text("nut", "ghcr-mirror-probe-configmap.yaml.j2")
+            rendered_k8s_text("nut", "ghcr-mirror-probe-configmap.yaml")
         )
         if d
     ]
     [config_map] = config_maps
     deployments: list[dict] = [
-        as_object(d, "deployment.yaml.j2")
-        for d in yaml_fast.safe_load_all(rendered_k8s_text("nut", "deployment.yaml.j2"))
+        as_object(d, "deployment.yaml")
+        for d in yaml_fast.safe_load_all(rendered_k8s_text("nut", "deployment.yaml"))
         if d
     ]
     [nut] = deployments

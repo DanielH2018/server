@@ -27,8 +27,7 @@ monitor_bridge_builder_max_fetch_age_s: 1800
 # `.py` dropped and `/` and `_` replaced by `-`. Its key is the path with `/` replaced by `_`
 # (a key cannot contain a slash), and the Deployment's `items:` mounts that key back at the
 # path, so `checks/b2.py` ships in `monitor-bridge-script-checks-b2` as key `checks_b2.py`
-# and lands at /app/checks/b2.py. Both derivations sit in templates/script-configmap.yaml.j2
-# and templates/deployment.yaml.j2.
+# and lands at /app/checks/b2.py. Both derivations sit in builder.py.
 monitor_bridge_modules:
   - cli.py
   - check.py

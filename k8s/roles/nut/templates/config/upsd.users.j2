@@ -1,0 +1,7 @@
+[upsmon]
+  password = {{ nut_monitor_password }}
+  upsmon primary
+
+# Read-only login: no upsmon role and no instcmds, so it cannot raise FSD or run commands.
+[homeassistant]
+  password = {{ nut_ha_password }}

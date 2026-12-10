@@ -1,7 +1,7 @@
 # longhorn-restore-drill — the restore drill's own Flux tag and its stamp ConfigMap
 
 The tag that holds the nightly restore drill's cluster objects: the empty ConfigMap
-`longhorn-restore-drill-stamps` (`k8s/roles/longhorn-restore-drill/templates/stamps-configmap.yaml.j2`),
+`longhorn-restore-drill-stamps` (`k8s/roles/longhorn-restore-drill/builder.py:stamps_configmap`),
 the script ConfigMap, the CronJob, the ServiceAccount, the RBAC and the admission policy that
 narrows it. The CronJob's `suspend` is
 `false`
@@ -31,15 +31,15 @@ and the *Mode* bullet below says why.
 
 ## What the drill is and what it writes (the autonomous-role contract)
 
-The CronJob `longhorn-restore-drill` (`templates/cronjob.yaml.j2`) runs
+The CronJob `longhorn-restore-drill` (`k8s/roles/longhorn-restore-drill/builder.py:cronjob`) runs
 `templates/longhorn-restore-drill.sh.j2` at 04:10 UTC. It restores the newest backup of ONE
 volume into a NEW volume, checks the data in a throwaway pod, and tears everything down.
 
 - **Scope.** It creates and deletes only objects named `restore-drill-<pvc>`, sweeps older
   leftovers, and patches the stamp ConfigMap. It never touches the live volume.
-  `templates/rbac.yaml.j2` grants exactly the calls the script makes
+  `k8s/roles/longhorn-restore-drill/builder.py:rbac` grants exactly the calls the script makes
   (`tests/k8s/rbac/test_rbac_against_script_drill.py::test_the_drill_role_grants_every_call_its_script_makes`).
-- **Mode.** `suspend` in `templates/cronjob.yaml.j2` is the lever, and it is `false`
+- **Mode.** `suspend` in `k8s/roles/longhorn-restore-drill/builder.py:cronjob` is the lever, and it is `false`
   (`tests/longhorn/test_longhorn_restore_drill_deadline.py::test_the_cronjob_is_unsuspended_and_never_overlaps`).
   Setting it `true` is the first step of any revert that restores the host cron.
 - **Abort valves.** `activeDeadlineSeconds` is the restore timeout plus the probe's 300-second
@@ -50,7 +50,8 @@ volume into a NEW volume, checks the data in a throwaway pod, and tears everythi
 
 ## An admission policy narrows the drill's writes; a test evaluates its CEL
 
-- **A new write in the script needs a matching clause in `templates/admission-policy.yaml.j2`**
+- **A new write in the script needs a matching clause in
+  `k8s/roles/longhorn-restore-drill/builder.py:admission_policy`**
   (`tests/longhorn/test_longhorn_restore_drill_admission.py::test_every_write_the_drill_makes_is_admitted`).
 - **Keep the CEL to `has`, `all`, `in`, `startsWith`, `==`, list `+` and the ternary**, which
   cel-rust and cel-go evaluate alike. `scripts/validate/validate_lib/policy_cel_types.py`

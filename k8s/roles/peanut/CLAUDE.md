@@ -3,7 +3,7 @@
 Web UI for the NUT UPS daemon. Reads `upsd` over the in-cluster `nut` Service
 (`k8s/roles/peanut/templates/secret.yaml.j2`) — it owns no
 UPS state of its own; the physical UPS is USB-attached to daniel-server via the `nut` role
-(`k8s/roles/nut/templates/deployment.yaml.j2`).
+(`k8s/roles/nut/builder.py:deployment`).
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->

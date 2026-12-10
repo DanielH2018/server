@@ -26,7 +26,7 @@ DAY_SECONDS = 86400
 
 
 def _cronjob() -> dict:
-    (doc,) = yaml_fast.safe_load_all(render_role_template(TAG, "cronjob.yaml.j2"))
+    (doc,) = yaml_fast.safe_load_all(render_role_template(TAG, "cronjob.yaml"))
     return as_object(doc, "cronjob.yaml")
 
 
@@ -83,9 +83,7 @@ def test_the_cronjob_is_unsuspended_and_never_overlaps() -> None:
 
 def test_the_script_reaches_the_pod_with_its_expansions_intact() -> None:
     """Flux substitutes `${VAR}` only where the tag's Kustomization carries a `postBuild`."""
-    (raw,) = yaml_fast.safe_load_all(
-        render_role_template(TAG, "script-configmap.yaml.j2")
-    )
+    (raw,) = yaml_fast.safe_load_all(render_role_template(TAG, "script-configmap.yaml"))
     doc: dict = as_object(raw, "script-configmap.yaml")
     script = doc["data"]["longhorn-restore-drill.sh"]
     assert 'DRILL="restore-drill-${PVC}"' in script

@@ -41,7 +41,7 @@ def service_address(service: dict) -> str:
 
 def bridge_service() -> dict:
     return as_object(
-        yaml_fast.safe_load(render_role_template("monitor-bridge", "service.yaml.j2")),
+        yaml_fast.safe_load(render_role_template("monitor-bridge", "service.yaml")),
         "monitor-bridge service.yaml",
     )
 
