@@ -905,8 +905,14 @@ GETs nut's manifest through zot, under its `ghcr/` prefix, every 600 seconds. co
 back to GHCR past a broken zot, so nothing breaks until a WAN outage, when nut cannot
 cold-start.
 
-- The GET failed in one of three ways: the endpoint refused it, it timed out, or it answered an
-  error. The check also fails when the `nut-ghcr-mirror-probe` ConfigMap names no tag.
+- The check makes two GETs. The first fetches nut's manifest by tag and reads its digest from
+  `Docker-Content-Digest`. The second fetches it by that digest, with one `Accept` line per
+  manifest type and the served type last, as containerd's pulls do.
+- Either GET failed in one of three ways: the endpoint refused it, it timed out, or it answered
+  an error. The check also fails when the tag answer names no digest, and when the
+  `nut-ghcr-mirror-probe` ConfigMap names no tag.
+- A tag GET that passes beside a digest GET that answers 404 means the mirror honours only the
+  first `Accept` line. containerd's digest pulls then skip the LAN cache.
 - Read the `ghcr-mirror-pull` container log of the node-exporter pod on the alert's `origin`
   node.
 - Then read zot's pod and log, its NetworkPolicy and the node's `registries.yaml`.
@@ -918,8 +924,8 @@ node-exporter's own manifest, by digest, through zot under its `dockerhub/` pref
 falls back to Docker Hub past a broken zot, so nothing breaks until a WAN outage, when a pod
 whose image is not on its node cannot start.
 
-- The GET failed in one of three ways: the endpoint refused it, it timed out, or it answered an
-  error.
+- The check makes the same two GETs as `GhcrMirrorPullFailed`'s, both by digest. Either one
+  failed in one of three ways: the endpoint refused it, it timed out, or it answered an error.
 - Read the `dockerhub-mirror-pull` container log of the node-exporter pod on the alert's
   `origin` node.
 - Then read zot's pod and log, its NetworkPolicy and the node's `registries.yaml`.

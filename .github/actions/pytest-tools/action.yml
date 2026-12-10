@@ -1,6 +1,6 @@
 name: Install the tools the test suite runs
 description: >-
-  sops, age, apt-utils, dyff and the dotfiles packages, which the suite's tests run and import. The
+  sops, age, apt-utils, busybox, dyff and the dotfiles packages, which the suite's tests run and import. The
   one place those installs live, so ci.yml's pytest legs and the nightly sweep in
   pytest-sweep.yml cannot drift apart.
 
@@ -19,8 +19,10 @@ runs:
     # the version and the digest together there. age comes from apt, as the hosts install it.
     # apt-utils is for the repository signer's tests, which drive apt-ftparchive as the
     # signer does on daniel-box (hosts/lib/tests/package_builder/test_repo_signer.py).
+    # busybox-static is for the node-exporter mirror-pull tests, which run busybox's wget as
+    # the sidecar's image does: GNU wget sends only the last of several Accept headers.
     #
-    # Nothing here needs root. pinned-tool puts sops in $RUNNER_TEMP/bin. The two packages'
+    # Nothing here needs root. pinned-tool puts sops in $RUNNER_TEMP/bin. The packages'
     # /usr/bin binaries go to ~/.local/bin, which the runner image has on PATH and the step
     # checks, and `apt-get download` with `dpkg-deb -x` unpacks the packages. Stale package
     # lists are refreshed into a directory under $RUNNER_TEMP, which apt then reads in place of
@@ -29,8 +31,8 @@ runs:
     # The download runs once per runner image version: an apt-get install took a median 4.1s
     # of a leg's 28s outside `Run the test suite`. The unpacked binaries are cached
     # under a key that carries the image version, because they link against the image's own
-    # libraries. A copy that does not run falls back to the download, as does a runner that
-    # sets no `ImageVersion`.
+    # libraries, and the package list, because a cache hit is never saved again. A copy that
+    # does not run falls back to the download, as does a runner that sets no `ImageVersion`.
     - name: Read the runner image version
       id: image
       shell: bash
@@ -40,7 +42,7 @@ runs:
       uses: actions/cache@v6.1.0 # zizmor: ignore[unpinned-uses]
       with:
         path: ${{ runner.temp }}/pinned/apt-tools
-        key: apt-tools-unpacked-${{ runner.os }}-${{ steps.image.outputs.version }}
+        key: apt-tools-unpacked-age-apt-utils-busybox-${{ runner.os }}-${{ steps.image.outputs.version }}
     - name: Read the sops pin
       id: sops
       shell: bash
@@ -85,17 +87,18 @@ runs:
         mkdir -p "$bin"
         apt_tools="$RUNNER_TEMP/pinned/apt-tools"
         cached_apt_tools_run() {
-          [[ -x "$apt_tools/age-keygen" && -x "$apt_tools/apt-ftparchive" ]] \
+          [[ -x "$apt_tools/age-keygen" && -x "$apt_tools/apt-ftparchive" && -x "$apt_tools/busybox" ]] \
             && "$apt_tools/age-keygen" --version > /dev/null \
-            && "$apt_tools/apt-ftparchive" --version > /dev/null
+            && "$apt_tools/apt-ftparchive" --version > /dev/null \
+            && "$apt_tools/busybox" true
         }
         if cached_apt_tools_run; then
-          echo "age and apt-utils: cached"
+          echo "age, apt-utils and busybox: cached"
         else
           debs=$(mktemp -d)
           lists="$RUNNER_TEMP/apt-lists"
           private=(-o "Dir::State::Lists=$lists/lists" -o "Dir::Cache=$lists/cache" -o Debug::NoLocking=1)
-          download() { (cd "$debs" && apt-get "$@" download age apt-utils); }
+          download() { (cd "$debs" && apt-get "$@" download age apt-utils busybox-static); }
           download || {
             mkdir -p "$lists/lists/partial" "$lists/cache/archives/partial"
             apt-get -q "${private[@]}" update && download "${private[@]}"
@@ -108,6 +111,7 @@ runs:
         [ "$(command -v age-keygen)" = "$bin/age-keygen" ]
         age-keygen --version
         command -v apt-ftparchive
+        command -v busybox
     # The Bash hooks split commands with the dotfiles repo's `claude_guard` package, and
     # `lib.worktrees` binds this repo onto its `claude_worktree` library, which also holds the
     # worktree pruner. A host gets both from `chezmoi apply`;
