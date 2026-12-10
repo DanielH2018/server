@@ -15,7 +15,7 @@ from _dialect_tree import write_tree
 from lib import yaml_fast
 from lib.estate import Inventory
 from lib.json_types import as_object
-from lib.tag_kinds import VERIFY
+from lib.tag_kinds import DEFERRED, VERIFY
 from renderer.builders.payload import payload, repo_file, role_file_base64
 from renderer.builders.secret import wrap
 from renderer.renderer_lib.cluster import (
@@ -178,3 +178,39 @@ def test_a_verify_template_reads_the_builders_documents_without_the_role_label(
     ]
     (labelled,) = _docs(rendered.files["configmap.yaml"])
     assert labelled["metadata"]["labels"] == {ROLE_LABEL: "widget"}
+
+
+TWO_FILES = """\
+def manifests(ctx):
+    return {
+        "configmap.yaml": [{"kind": "ConfigMap", "metadata": {"name": "w"}}],
+        "later.yaml": [{"kind": "Role", "metadata": {"name": "w", "namespace": "other"}}],
+    }
+"""
+DEFERS = "manifests_prune: true\nmanifests_deferred_files: [later.yaml]\n"
+
+
+def test_a_deferred_file_a_builder_writes_renders_unlabelled_in_the_deferred_kind(
+    tmp_path,
+):
+    roles, inventory = _widget(tmp_path, TWO_FILES, defaults=DEFERS)
+    rendered = render_tag("widget", {}, roles=roles, inventory=inventory)
+
+    assert sorted(rendered.files) == ["configmap.yaml", KUSTOMIZATION]
+    assert sorted(rendered.kinds[DEFERRED]) == [KUSTOMIZATION, "later.yaml"]
+    (doc,) = _docs(rendered.kinds[DEFERRED]["later.yaml"])
+    assert doc["metadata"] == {"name": "w", "namespace": "other"}
+    assert rendered.sources["later.yaml"] == "later.yaml"
+
+
+def test_a_deferred_file_the_builder_does_not_write_is_flagged(tmp_path):
+    roles, inventory = _widget(tmp_path, PLAIN, defaults=DEFERS)
+    with pytest.raises(RenderError, match=r"lists \['later.yaml'\]"):
+        render_tag("widget", {}, roles=roles, inventory=inventory)
+
+
+def test_a_builder_beside_a_deferred_template_is_flagged(tmp_path):
+    roles, inventory = _widget(tmp_path, TWO_FILES, defaults=DEFERS)
+    (roles / "widget" / "templates" / "later.yaml.j2").write_text("kind: X\n")
+    with pytest.raises(RenderError, match=r"manifest templates \['later.yaml.j2'\]"):
+        render_tag("widget", {}, roles=roles, inventory=inventory)

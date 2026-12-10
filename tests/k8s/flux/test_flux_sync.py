@@ -1,4 +1,4 @@
-"""The flux role's sync objects (`templates/sync.yaml.j2`): no suspend, the drill, the signer.
+"""The flux role's sync objects (the builder's `sync.yaml`): no suspend, the drill, the signer.
 
 - the sync render carries no `suspend` key, and the renderer refuses `flux_sync_suspend: true`
   (D5 step 29), because Flux applies these objects itself from then on;
@@ -37,7 +37,7 @@ _SUSPENDABLE = {
 
 
 def _sync_docs(**overrides) -> list[dict]:
-    text = render_role_template("flux", "sync.yaml.j2", overrides)
+    text = render_role_template("flux", "sync.yaml", overrides)
     return [d for d in yaml_fast.safe_load_all(text) if isinstance(d, dict)]
 
 
@@ -243,7 +243,7 @@ def test_the_break_glass_lever_leaves_last_good_on_ghcr():
 
 
 def _break_glass_secret(**overrides) -> dict:
-    text = render_role_template("flux", "secret.yaml.j2", overrides)
+    text = render_role_template("flux", "secret.yaml", overrides)
     docs: list[dict] = [
         as_object(d, "secret.yaml") for d in yaml_fast.safe_load_all(text) if d
     ]
@@ -289,7 +289,7 @@ def test_the_github_status_provider_authenticates_as_a_github_app():
     pem = "-----BEGIN RSA PRIVATE KEY-----\nAAAA\nBBBB\n-----END RSA PRIVATE KEY-----\n"
     text = render_role_template(
         "flux",
-        "github-status-secret.yaml.j2",
+        "github-status-secret.yaml",
         {
             "flux_github_app_id": 123456,
             "flux_github_app_installation_id": 7890123,
