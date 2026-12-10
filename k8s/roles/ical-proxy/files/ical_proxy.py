@@ -72,6 +72,8 @@ TOD_TAG_RE = re.compile(r"\s*#tod/\S+")
 
 RAW_TODO_TEXT_RE = re.compile(r"(SUMMARY|DESCRIPTION)(?:;[^:]*)?:(.*)")
 
+VAULT_PARAM_RE = re.compile(r"vault=[^&\s]*&?")
+
 
 def wire_value(component: icalendar.Component, name: str) -> str:
     """Returns a property's re-serialised value, without parameters, stripped; "" if absent."""
@@ -193,7 +195,7 @@ def raw_todo_text(raw_ics: str) -> Iterator[dict[str, str]]:
 
 
 def stable_uid(raw_text: dict[str, str]) -> str:
-    """Deterministic UID for a VTODO, derived from its note link + summary.
+    """Deterministic UID for a VTODO, derived from its note path + summary.
 
     The obsidian-to-ical-plugin (v2.0.1, what this feed uses) emits a fresh random
     UID every time it regenerates. Homepage's calendar keys each event by (UID, date)
@@ -203,10 +205,13 @@ def stable_uid(raw_text: dict[str, str]) -> str:
     show up between refreshes). Rewriting the UID to a hash of the note + summary
     (what newer plugin versions do) keeps the key stable so refetches overwrite.
 
-    Takes one raw_todo_text entry, and hashes the summary with its time-block tags removed.
+    Takes one raw_todo_text entry, and hashes the summary with its time-block tags removed
+    and the note link with its vault= parameter removed. More than one Obsidian install
+    pushes the same gist, each under its own vault name, so a hash over the vault gives
+    one task a UID per install, and Homepage shows it once per install on the same day.
     """
     summary = TOD_TAG_RE.sub("", raw_text.get("SUMMARY", "")).strip()
-    description = raw_text.get("DESCRIPTION", "")
+    description = VAULT_PARAM_RE.sub("", raw_text.get("DESCRIPTION", ""))
     return hashlib.sha1(f"{description}::{summary}".encode()).hexdigest()
 
 
