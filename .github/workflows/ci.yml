@@ -1391,6 +1391,28 @@ jobs:
         with:
           persist-credentials: false  # nothing here pushes or fetches
 
+      # The GHCR pull runs beside setup and the hand-off restore. The image step below waits for
+      # it and replays its log, so the script's annotations and exit code surface there.
+      - name: Start the test image for this release
+        env:
+          RELEASE: ${{ matrix.release }}
+          UPGRADE: ${{ needs.host_packages_build.outputs.upgrade }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ "$UPGRADE" != true ]; then
+            exit 0
+          fi
+          image="$RUNNER_TEMP/test-image"
+          # The redirect keeps the step's stdout closed, or the runner waits on the pull.
+          (
+            set +e
+            hosts/lib/tests/container/build-image.sh "$RELEASE" >"$image.log" 2>&1
+            echo $? >"$image.rc.tmp" && mv "$image.rc.tmp" "$image.rc"
+          ) >/dev/null 2>&1 &
+          echo "$!" >"$image.pid"
+
       - uses: $/.github/actions/setup
 
       - name: Restore the hand-off from the build job
@@ -1405,15 +1427,25 @@ jobs:
         env:
           RELEASE: ${{ matrix.release }}
           UPGRADE: ${{ needs.host_packages_build.outputs.upgrade }}
-          GHCR_USER: ${{ github.actor }}
-          GHCR_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           if [ "$UPGRADE" != true ]; then
             echo "::notice::The merge base is HEAD, so no case can upgrade; no image is built."
             exit 0
           fi
-          hosts/lib/tests/container/build-image.sh "$RELEASE"
+          image="$RUNNER_TEMP/test-image"
+          until [ -f "$image.rc" ]; do
+            if ! kill -0 "$(cat "$image.pid")" 2>/dev/null && [ ! -f "$image.rc" ]; then
+              echo "::error::The test image pull stopped without writing its exit code."
+              echo 1 >"$image.rc"
+            fi
+            sleep 1
+          done
+          cat "$image.log"
+          exit_code=$(cat "$image.rc")
+          if [ "$exit_code" != 0 ]; then
+            exit "$exit_code"
+          fi
           {
             echo "### Test image, ubuntu:$RELEASE"
             echo '```'
@@ -1468,6 +1500,26 @@ jobs:
         with:
           persist-credentials: false  # nothing here pushes or fetches
 
+      - name: Start the test image for this release
+        env:
+          RELEASE: ${{ matrix.release }}
+          UPGRADE: ${{ needs.host_packages_build.outputs.upgrade }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ "$UPGRADE" != true ]; then
+            exit 0
+          fi
+          image="$RUNNER_TEMP/test-image"
+          # The redirect keeps the step's stdout closed, or the runner waits on the pull.
+          (
+            set +e
+            hosts/lib/tests/container/build-image.sh "$RELEASE" >"$image.log" 2>&1
+            echo $? >"$image.rc.tmp" && mv "$image.rc.tmp" "$image.rc"
+          ) >/dev/null 2>&1 &
+          echo "$!" >"$image.pid"
+
       - uses: $/.github/actions/setup
 
       - name: Restore the hand-off from the build job
@@ -1478,17 +1530,26 @@ jobs:
 
       - name: Build the test image for this release
         env:
-          RELEASE: ${{ matrix.release }}
           UPGRADE: ${{ needs.host_packages_build.outputs.upgrade }}
-          GHCR_USER: ${{ github.actor }}
-          GHCR_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           if [ "$UPGRADE" != true ]; then
             echo "::notice::The merge base is HEAD, so no case can upgrade; no image is built."
             exit 0
           fi
-          hosts/lib/tests/container/build-image.sh "$RELEASE"
+          image="$RUNNER_TEMP/test-image"
+          until [ -f "$image.rc" ]; do
+            if ! kill -0 "$(cat "$image.pid")" 2>/dev/null && [ ! -f "$image.rc" ]; then
+              echo "::error::The test image pull stopped without writing its exit code."
+              echo 1 >"$image.rc"
+            fi
+            sleep 1
+          done
+          cat "$image.log"
+          exit_code=$(cat "$image.rc")
+          if [ "$exit_code" != 0 ]; then
+            exit "$exit_code"
+          fi
 
       - name: Run the bootstrap cases in systemd containers
         env:
