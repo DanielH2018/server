@@ -107,7 +107,7 @@ authority is written here to keep a later edit from widening it.
   Remove the volume from the no-backup class by hand first. One that also carries `default` or
   a shard ends in its shard alone, because keeping `no-backup` would stop its backups.
 
-## How the tag is built: its own Flux tag, three templates, and the tier lists in tiers.json
+## How the tag is built: its own Flux tag, one builder, and the tier lists in tiers.json
 
 - **Flux applies it.** Its `containers_list` entry is in `k8s/services.yml` and
   `depends_on: [longhorn]`, because its objects live in the `longhorn-system` namespace that
@@ -116,9 +116,10 @@ authority is written here to keep a later edit from widening it.
   forward-only tag. This tag is not forward-only and prunes by default.
 - **`NEVER_SHED` omits the tag and it has no `tier:`.** It renders a CronJob and nothing to
   scale, so `probe.py shed-set` names it on its "nothing to scale" line.
-- **Three templates.** `templates/cronjob.yaml.j2` is the job, `templates/configmap.yaml.j2`
-  carries the script, `flux_job_connect.py` and `tiers.json`, and `templates/rbac.yaml.j2` is
-  the ServiceAccount and its grants.
+- **One builder, three files.** `k8s/roles/longhorn-reconcile/builder.py` renders them
+  (`docs/deploy/homelab-render.md`, *A role's builder*). `cronjob.yaml` is the job,
+  `configmap.yaml` carries the script, `flux_job_connect.py` and `tiers.json`, and
+  `rbac.yaml` is the ServiceAccount and its grants.
 - **`tiers.json` is the role's three tier lists.** `k8s/roles/longhorn-reconcile/defaults/main.yml`
   derives `k3s_longhorn_r2_volumes`, `k3s_longhorn_weekly_volumes` and
   `k3s_longhorn_nobackup_volumes` from `containers_list` with `longhorn_r2_claims`,

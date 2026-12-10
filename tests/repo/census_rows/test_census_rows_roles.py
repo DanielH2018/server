@@ -11,6 +11,8 @@ Run: uv run pytest tests/repo/census_rows/test_census_rows_roles.py
 import re
 
 import pytest
+
+from lib.repo_paths import BUILDER_FILE
 from _config_file_rows import CONFIG_FILE_ROWS
 from _defaults_and_inventory_rows import DEFAULTS_AND_INVENTORY_ROWS
 from _extra_rollouts_row import EXTRA_ROLLOUTS_RESTART_AS_DECLARED
@@ -25,11 +27,15 @@ from _template_macro_rows import TEMPLATE_MACRO_ROWS
 
 
 def _role_files(*directories: str) -> list[str]:
-    """Every tracked file under `k8s/roles/<role>/<directory>/`, at any depth."""
+    """Every tracked file under `k8s/roles/<role>/<directory>/`, and each role's builder.
+
+    A builder names the files it embeds as a template does, so it is read with them.
+    """
     return [
         rel
         for rel in tracked("k8s/roles/*")
-        if len(parts := rel.split("/")) > 4 and parts[3] in directories
+        if (len(parts := rel.split("/")) > 4 and parts[3] in directories)
+        or parts[3:] == [BUILDER_FILE]
     ]
 
 
@@ -44,7 +50,9 @@ def _code(subject: Subject) -> list[tuple[int, str]]:
 # ── No role ships a pytest file or a markdown file ──────────────────────────────────────
 
 # Jinja `{# #}` comments name test files freely, so a `.py` on any other line is not a ship.
-_PY_SHIP_LINE = re.compile(r"""\b(?:src|dest|loop)\s*:|lookup\(\s*['"]file['"]""")
+_PY_SHIP_LINE = re.compile(
+    r"""\b(?:src|dest|loop)\s*:|lookup\(\s*['"]file['"]|\brole_file\("""
+)
 _PY_BASENAME = re.compile(r"(?<![\w.-])([\w-][\w.-]*\.py)\b")
 
 
@@ -64,7 +72,7 @@ def _shipped_py(subject: Subject) -> list[tuple[int, str]]:
 SHIPPED_MD = re.compile(
     r"""(?:src|dest)\s*:\s*['"]?\S*?(?P<a>[\w.-]+\.md)"""
     r"""|lookup\(\s*['"]file['"]\s*,\s*['"]?\S*?(?P<b>[\w.-]+\.md)"""
-    r"""|role_file\(\s*['"][^'"]*?(?P<d>[\w.-]+\.md)"""
+    r"""|role_file\(\s*(?:ctx\s*,\s*)?['"][^'"]*?(?P<d>[\w.-]+\.md)"""
     r"""|^\s*-\s+['"]?(?P<c>[\w.-]+\.md)['"]?\s*$"""
 )
 
@@ -125,6 +133,7 @@ ROWS = (
                 "data: {{ lookup('file', role_file('files/conftest.py')) }}\n",
             ),
             Subject("c.yml", "  loop: [host_lib.py, test_host_lib.py]\n"),
+            Subject("builder.py", 'x = role_file(ctx, "files/test_app.py")\n'),
         ),
         green=(
             Subject("a.yml", "- ansible.builtin.copy:\n    src: deploy_logic.py\n"),
@@ -135,7 +144,7 @@ ROWS = (
         # Two ConfigMap-inlined scripts.
         must_find=frozenset(
             {
-                "k8s/roles/longhorn-reconcile/templates/configmap.yaml.j2",
+                "k8s/roles/longhorn-reconcile/builder.py",
                 "k8s/roles/failed-pod-reaper/templates/cronjob.yaml.j2",
             }
         ),
@@ -167,6 +176,7 @@ ROWS = (
                 "example_modules:\n  - name: README.md\n"
                 "    src: \"{{ role_file('files/README.md', role='other') }}\"\n",
             ),
+            Subject("builder.py", 'x = role_file(ctx, "files/RUNBOOK.md")\n'),
         ),
         green=(
             Subject("a.yml", "# src: COMMENTED.md is not a ship\n"),
@@ -177,7 +187,7 @@ ROWS = (
             ),
             Subject("b.yml", "example_config_files:\n  - settings.yaml\n"),
         ),
-        min_matches=410,
+        min_matches=406,
         # The `*_files` lists the bare-entry alternative exists for.
         must_find=frozenset({"k8s/roles/home-assistant/defaults/main.yml"}),
     ),

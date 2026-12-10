@@ -209,7 +209,7 @@ VALUES = rows(
             (_LOKI, r"`longhorn-nobackup`, (\w+)\)", key("loki_homelab_size")),
             (_LOKI, r"logs, `(\w+)` retention", key("loki_homelab_retention")),
         ],
-        _role("loki-homelab", "templates/configmap.yaml.j2"): [
+        _role("loki-homelab", "templates/config/loki.yaml.j2"): [
             (
                 _LOKI,
                 r"on its Service at port (\d+)",

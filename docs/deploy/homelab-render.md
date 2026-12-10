@@ -283,7 +283,8 @@ rules, the bundle and the round trip.
   required node pin and the linuxserver.io env.
   `scripts/renderer/builders/edge.py` holds a Service, the default Service and IngressRoutes
   of an entry, the Service and EndpointSlice of a `host_backed` entry, the monitoring route
-  and the caller fence. Each shape also lives under
+  and the caller fence. A role's second monitoring route, with its own path and sources,
+  takes a `door` suffix. Each shape also lives under
   `k8s/templates/` until its last template reader moves.
   `scripts/renderer/tests/builder/test_builder_shapes_match_templates.py` holds the two
   equal, key order included. The library holds the shapes a moved role uses, so a role's
@@ -295,7 +296,9 @@ rules, the bundle and the round trip.
 - **Payloads.** A config file or a script stays a Jinja template under the role's
   `templates/config/`, because its comments and layout are part of the value.
   `scripts/renderer/builders/payload.py:payload` renders one with the role's context. Rule 5
-  still reads every payload template. A file under the role's `files/` that must not be
+  still reads every payload template. A config file that a manifest template held inline
+  moves to `templates/config/` with its comments, as the `loki-homelab` role's `loki.yaml`
+  did. A file under the role's `files/` that must not be
   rendered, such as a script whose braces Jinja would eat, is read with
   `scripts/renderer/builders/payload.py:role_file`. A document that is itself a manifest,
   such as airflow's task pod template, is built as an object and written with
@@ -313,10 +316,16 @@ rules, the bundle and the round trip.
   `scripts/diagnostics/probe_lib/health_render.py` and `scripts/infra_map/inventory.py` find
   a builder role by `has_builder`, and the last two read its objects through
   `scripts/renderer/renderer_lib/cluster.py:RenderedTag.manifest_texts`.
+  `scripts/docs/catalog_lib/route_facts.py` reads a builder role's rendered IngressRoutes
+  for the same reason: a builder that writes only confined doors, as the `loki-homelab` one
+  does, would otherwise read as the entry's default route. `scripts/validate/alert_rules.py`
+  reads the two `loki-homelab` ConfigMaps from the render, and the ship censuses of
+  `tests/repo/census_rows/test_census_rows_roles.py` read each builder for the files it
+  embeds.
   A reader that scans template text does not read a builder:
   `scripts/renderer/template_filters/toposort.py:_role_renders_traefik_crd`,
-  `scripts/lib/k8s_lookups.py:k8s_lookup_map` and the docs catalogs under
-  `scripts/docs/catalog_lib/`. Check each when a role moves: a builder role must embed no
+  `scripts/lib/k8s_lookups.py:k8s_lookup_map` and the claim and LoadBalancer scans under
+  `scripts/docs/`. Check each when a role moves: a builder role must embed no
   other role's file, a routed one needs a `hostname` on its entry, and
   `scripts/docs/gen_role_glance.py` must write the same block after the move.
   autofix-bridge names monitor-bridge's module in its `defaults/main.yml`, which
@@ -324,7 +333,7 @@ rules, the bundle and the round trip.
 
 A role moves only when its render matches its template render after YAML normalisation, in
 stub and placeholder mode. The renders of karma, bento-pdf, artifacts, autofix-bridge,
-cluster-base, code-server and deploy-ui matched byte for byte.
+cluster-base, code-server, deploy-ui and longhorn-backup matched byte for byte.
 
 ### Where render metadata lives
 

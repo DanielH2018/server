@@ -1,19 +1,19 @@
-"""The group-label filters and the BackupTarget templates render the live names (#3946).
+"""The group-label filters and the rendered BackupTargets carry the live names (#3946).
 
 The label TASKS that took their labels from the `longhorn_groups` filters moved to the
 `longhorn-reconcile` role's `files/longhorn_reconcile.py` at H1.6, and the two R2 routing tasks
 followed at H1.7a. Their typed-out cases moved with them
 (`k8s/roles/longhorn-reconcile/tests/`). What stays here is the filters the reconcile
-ConfigMap and the RecurringJob template still call, and the templates that write the
-BackupTarget names (the `longhorn-backup` role's, since H1.7b). The expectations are typed out,
+ConfigMap and the `longhorn-backup` builder still call, and the BackupTarget names that
+builder writes. The expectations are typed out,
 not built from the module's constants: an expectation derived from the same constant as the
 render would follow a rename and pass.
 """
 
 import pytest
 
+from _k8s_render import render_role_template
 from lib import yaml_fast
-from lib.guard_jinja_env import make_env, register_ansible_filters
 from lib.json_types import as_object
 from renderer.template_filters.longhorn_groups import (
     backup_group_label,
@@ -23,9 +23,6 @@ from renderer.template_filters.longhorn_groups import (
     weekly_backup_group,
     weekly_backup_shard,
 )
-from lib.repo_paths import K8S_ROLES
-
-BACKUP_TEMPLATES = K8S_ROLES / "longhorn-backup" / "templates"
 
 
 def test_a_weekly_volume_shards_on_the_shard_its_entry_declares():
@@ -101,26 +98,18 @@ def test_the_bare_names_are_the_live_ones():
         longhorn_backup_name("no-backup")
 
 
-def test_the_backup_target_templates_name_the_live_targets():
-    """The `longhorn-backup` role's two target templates render the names the cluster holds."""
-    env = register_ansible_filters(make_env([BACKUP_TEMPLATES]))
-    context = {
-        "k3s_longhorn_backup_armed": False,
-        "k3s_longhorn_r2_armed": False,
-        "k3s_longhorn_backupstore_poll_interval": 0,
-        "k3s_longhorn_r2_poll_interval": 0,
-    }
+def test_the_rendered_backup_targets_carry_the_live_names():
+    """The `longhorn-backup` role's two targets render under the names the cluster holds."""
     names = {}
-    for template in (
-        "longhorn-backuptarget-default.yaml.j2",
-        "longhorn-backuptarget-r2.yaml.j2",
+    for file in (
+        "longhorn-backuptarget-default.yaml",
+        "longhorn-backuptarget-r2.yaml",
     ):
         rendered: dict = as_object(
-            yaml_fast.safe_load(env.get_template(template).render(**context)),
-            template,
+            yaml_fast.safe_load(render_role_template("longhorn-backup", file)), file
         )
-        names[template] = rendered["metadata"]["name"]
+        names[file] = rendered["metadata"]["name"]
     assert names == {
-        "longhorn-backuptarget-default.yaml.j2": "default",
-        "longhorn-backuptarget-r2.yaml.j2": "r2",
+        "longhorn-backuptarget-default.yaml": "default",
+        "longhorn-backuptarget-r2.yaml": "r2",
     }

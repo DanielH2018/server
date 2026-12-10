@@ -66,7 +66,7 @@ aggregation whose firing case lists `service`, and promtool fails it because the
 carries none.
 
 THE LOKI RULER. loki-homelab's ruler evaluates LogQL rules from that role's `files/rules/`,
-which `templates/rules-configmap.yaml.j2` carries into the `loki-homelab-rules` ConfigMap one
+which the role's builder carries into the `loki-homelab-rules` ConfigMap one
 key per group in `loki_homelab_rule_groups`. Two checks cover them:
 
 - `lokitool rules lint --dry-run` parses each file's LogQL. Without `--dry-run` lint rewrites
@@ -196,14 +196,12 @@ RULES_TEMPLATE = "prometheus-rules.yaml.j2"
 LOKI_ROLE = "loki-homelab"
 LOKI_ROLE_DIR = K8S_ROLES / LOKI_ROLE
 LOKI_RULES_DIR = LOKI_ROLE_DIR / "files" / "rules"
-LOKI_RULES_TEMPLATE = "rules-configmap.yaml.j2"
 LOKI_RULES_CONFIGMAP = "loki-homelab-rules"
 LOKI_RULE_GROUPS = "loki_homelab_rule_groups"
 LOKI_GROUP_FLOOR = frozenset({"homelab-logs"})
 # lokitool's arguments before the rule file. `--dry-run` keeps lint from rewriting the file.
 LOKITOOL_ARGS = ("rules", "lint", "--dry-run")
 
-ALLOY_CONFIG_TEMPLATE = "configmap.yaml.j2"
 ALLOY_CONFIGMAP = "loki-homelab-config"
 ALLOY_CONFIG_KEY = "config.alloy"
 # A config Alloy rejects ends the process in under a second, so the window only bounds the passing
@@ -468,56 +466,58 @@ def go_template_problems(source: str, rendered: str, templates: str) -> list[str
     ]
 
 
-def _rendered_group_keys(
-    role: str, template: str, configmap: str, list_name: str
-) -> tuple[list[str], set[str]]:
-    """A role's rule-group list and the data keys of the rules ConfigMap it renders.
-
-    Args:
-        role: The k8s role.
-        template: The template under the role's `templates/` that renders the ConfigMap.
-        configmap: The ConfigMap's name.
-        list_name: The role default that lists the groups.
-
-    Raises:
-        RuntimeError: the template failed to render.
-    """
-    role_dir = K8S_ROLES / role
-    entries = k8s_entries()
-    ctx = render_context(
-        role_dir, overrides={"container_item": entries[role]}, strict=True
-    )
-    err, docs = check_template(role, role_dir / "templates" / template, ctx)
-    if err:
-        raise RuntimeError(f"{role}/{template} failed to render: {err}")
-    keys = set()
-    for doc in docs:
-        if not isinstance(doc, dict) or doc.get("kind") != "ConfigMap":
-            continue
-        if doc.get("metadata", {}).get("name") == configmap:
-            keys |= set(doc.get("data") or {})
-    return list(ctx.get(list_name) or []), keys
-
-
 def rendered_rule_keys() -> tuple[list[str], set[str]]:
     """`observability_rule_groups` and the rendered `prometheus-rules` ConfigMap's data keys.
 
     Raises:
         RuntimeError: the rules template failed to render.
     """
-    return _rendered_group_keys(
-        ROLE, RULES_TEMPLATE, RULES_CONFIGMAP, "observability_rule_groups"
+    role_dir = K8S_ROLES / ROLE
+    ctx = render_context(
+        role_dir, overrides={"container_item": k8s_entries()[ROLE]}, strict=True
     )
+    err, docs = check_template(ROLE, role_dir / "templates" / RULES_TEMPLATE, ctx)
+    if err:
+        raise RuntimeError(f"{ROLE}/{RULES_TEMPLATE} failed to render: {err}")
+    keys = set()
+    for doc in docs:
+        if not isinstance(doc, dict) or doc.get("kind") != "ConfigMap":
+            continue
+        if doc.get("metadata", {}).get("name") == RULES_CONFIGMAP:
+            keys |= set(doc.get("data") or {})
+    return list(ctx.get("observability_rule_groups") or []), keys
+
+
+def _loki_configmap(name: str) -> dict[str, str]:
+    """The `data` of loki-homelab's ConfigMap `name`, from the role's stub-mode render.
+
+    The role renders through a builder, so the renderer's own output is read.
+
+    Raises:
+        RuntimeError: the role failed to render.
+    """
+    from renderer.renderer_lib.cluster import RenderError, render_tag
+    from renderer.renderer_lib.documents import parse_documents
+    from renderer.shadow_diff import stub_vars
+
+    try:
+        rendered = render_tag(LOKI_ROLE, stub_vars())
+    except RenderError as exc:
+        raise RuntimeError(f"{LOKI_ROLE} failed to render: {exc}") from exc
+    docs = parse_documents(rendered.manifest_texts())
+    found = [doc for obj, doc in docs if (obj.kind, obj.name) == ("ConfigMap", name)]
+    return found[0].get("data") or {} if found else {}
 
 
 def rendered_loki_rule_keys() -> tuple[list[str], set[str]]:
     """`loki_homelab_rule_groups` and the rendered `loki-homelab-rules` ConfigMap's data keys.
 
     Raises:
-        RuntimeError: the rules template failed to render.
+        RuntimeError: the role failed to render.
     """
-    return _rendered_group_keys(
-        LOKI_ROLE, LOKI_RULES_TEMPLATE, LOKI_RULES_CONFIGMAP, LOKI_RULE_GROUPS
+    ctx = render_context(LOKI_ROLE_DIR, strict=True)
+    return list(ctx.get(LOKI_RULE_GROUPS) or []), set(
+        _loki_configmap(LOKI_RULES_CONFIGMAP)
     )
 
 
@@ -525,17 +525,14 @@ def rendered_alloy_config() -> str:
     """The `config.alloy` key of loki-homelab's rendered `loki-homelab-config` ConfigMap.
 
     Raises:
-        RuntimeError: the template failed to render or the ConfigMap carries no such key.
+        RuntimeError: the role failed to render or the ConfigMap carries no such key.
     """
-    text = rendered_files(
-        LOKI_ROLE,
-        {ALLOY_CONFIG_KEY: (ALLOY_CONFIG_TEMPLATE, "ConfigMap", ALLOY_CONFIGMAP)},
-    ).get(ALLOY_CONFIG_KEY)
+    text = _loki_configmap(ALLOY_CONFIGMAP).get(ALLOY_CONFIG_KEY)
     if text:
         return text
     raise RuntimeError(
-        f"{LOKI_ROLE}/{ALLOY_CONFIG_TEMPLATE} renders no {ALLOY_CONFIGMAP} ConfigMap with a "
-        f"{ALLOY_CONFIG_KEY} key, so nothing checked the Alloy config"
+        f"{LOKI_ROLE} renders no {ALLOY_CONFIGMAP} ConfigMap with a {ALLOY_CONFIG_KEY} key, "
+        "so nothing checked the Alloy config"
     )
 
 

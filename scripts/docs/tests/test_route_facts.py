@@ -3,8 +3,12 @@
 Run: uv run pytest scripts/docs/tests/test_route_facts.py
 """
 
+import shutil
+
 from docs.catalog_lib import route_facts as rf
 from lib.estate import Inventory
+from lib.k8s_roles import k8s_entries
+from lib.repo_paths import K8S_ROLES
 
 
 def _role(tmp_path, name, body=None):
@@ -44,7 +48,7 @@ def test_a_role_with_no_ingressroute_template_declares_no_route(tmp_path):
 
 
 def test_every_ingressroute_template_is_read_not_just_the_default_name(tmp_path):
-    """loki-homelab carries a second route in ingressroute-push.yaml.j2."""
+    """A role can carry a second route in a template of another name."""
     role = _role(tmp_path, "loki", "{{ ingressroute(a) }}\n")
     (role / "templates" / "ingressroute-push.yaml.j2").write_text("x\n")
     assert len(rf.ingressroute_templates(role)) == 2
@@ -180,3 +184,29 @@ def test_an_opt_out_explained_in_the_comment_above_it_still_counts(tmp_path):
     )
     gv = _group_vars(tmp_path, "k8s_public_route: true\n")
     assert rf.reachability(role, gv) == rf.LAN
+
+
+_DOORS_ONLY = """\
+from renderer.builders import edge
+
+
+def manifests(ctx):
+    return {
+        "ingressroute.yaml": [edge.monitoring_route(ctx, "/api/")],
+        "service.yaml": [edge.default_service(ctx)],
+    }
+"""
+
+
+def test_a_builder_roles_route_is_read_from_what_its_builder_writes(tmp_path):
+    """The entry earns the shared route either way, so only the render tells the two apart."""
+    entry = k8s_entries()["karma"]
+    live = K8S_ROLES / "karma"
+    assert rf.has_page(live, entry)
+    expected = rf.PUBLIC if rf.public_route_enabled() else rf.LAN
+    assert rf.reachability(live, entry=entry) == expected
+
+    doors = shutil.copytree(live, tmp_path / "karma")
+    (doors / "builder.py").write_text(_DOORS_ONLY)
+    assert not rf.has_page(doors, entry)
+    assert rf.reachability(doors, entry=entry) == rf.LAN

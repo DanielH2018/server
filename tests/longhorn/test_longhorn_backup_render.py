@@ -1,8 +1,8 @@
 """The `longhorn-backup` render: the arm flags, the Secrets and the Kustomization (H1.7b).
 
-The plan's *Verification* section asks for these as permanent tests. Each case renders the
-role's templates with `_k8s_render.render_role_template`, which lays `overrides` over the role's
-defaults, so a flag flips while the template stays fixed.
+The plan's *Verification* section asks for these as permanent tests. Each case renders one
+file of the role's builder with `_k8s_render.render_role_template`, which lays `overrides` over
+the role's defaults, so a flag flips while the builder stays fixed.
 
 - Each arm flag blanks its own target's `backupTargetURL` and no other's, and an armed render
   carries a URL on each. The incident lever (ADR-0007) rests on this: blanking B2 must not blank
@@ -27,10 +27,10 @@ from lib.json_types import as_object
 from renderer import homelab_render
 
 ROLE = "longhorn-backup"
-DEFAULT_TARGET = "longhorn-backuptarget-default.yaml.j2"
-R2_TARGET = "longhorn-backuptarget-r2.yaml.j2"
-B2_SECRET = "longhorn-b2-secret.yaml.j2"
-R2_SECRET = "longhorn-r2-secret.yaml.j2"
+DEFAULT_TARGET = "longhorn-backuptarget-default.yaml"
+R2_TARGET = "longhorn-backuptarget-r2.yaml"
+B2_SECRET = "longhorn-b2-secret.yaml"
+R2_SECRET = "longhorn-r2-secret.yaml"
 
 
 def _url(template: str, **overrides) -> str:
@@ -108,7 +108,7 @@ def test_the_kustomization_flux_applies_carries_no_suspend(tmp_path):
     assert "suspend" not in kustomization["spec"]
 
 
-ETCD_SECRET = "k3s-etcd-snapshot-s3-secret.yaml.j2"
+ETCD_SECRET = "k3s-etcd-snapshot-s3-secret.yaml"
 
 
 def test_the_etcd_s3_secret_region_follows_the_r2_targets_region():

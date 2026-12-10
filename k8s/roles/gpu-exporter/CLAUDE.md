@@ -90,12 +90,13 @@ sysfs" — a flat zero looks identical to a broken read path otherwise
 - **The script rides in a ConfigMap the manifests carry**, so an edit to it rolls the
   DaemonSet without a hand-written annotation. The renderer stamps a restart checksum, a hash of
   that ConfigMap, on the pod template (`docs/deploy/flux-deploy-plane.md`, *Restart triggers*).
-  That is why `templates/` carries no checksum annotation of its own.
+  That is why the builder writes no checksum annotation of its own.
 
 ## Editing
 
 - Exporter: `files/gpu_exporter.py`. Tests: `tests/` (registered in `pyproject.toml`
   `testpaths`). `uv run python files/gpu_exporter.py --once --sysfs-root /sys` prints one
   exposition against the local node without serving.
-- Manifests: `templates/{configmap,daemonset}.yaml.j2`. Scrape job: `job_name: gpu` in
+- Manifests: `k8s/roles/gpu-exporter/builder.py`, which renders `configmap.yaml` and
+  `daemonset.yaml` (`docs/deploy/homelab-render.md`, *A role's builder*). Scrape job: `job_name: gpu` in
   `k8s/roles/observability/templates/prometheus.yaml.j2`.

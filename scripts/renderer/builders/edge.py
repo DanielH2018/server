@@ -186,7 +186,10 @@ def default_ingressroutes(ctx: Context) -> list[Manifest]:
 
 
 def monitoring_route(
-    ctx: Context, path_prefix: str, extra_client_cidrs: Sequence[str] = ()
+    ctx: Context,
+    path_prefix: str,
+    extra_client_cidrs: Sequence[str] = (),
+    door: str = "",
 ) -> Manifest:
     """The `.local.` route that lets monitor-bridge reach `path_prefix` past Authelia.
 
@@ -198,6 +201,8 @@ def monitoring_route(
         ctx: The role's render context.
         path_prefix: The path the caller reads, such as `/api/`.
         extra_client_cidrs: The CIDRs admitted beside monitor-bridge's address.
+        door: A suffix that names a second route of the same entry, such as `-push`, which
+            has its own path and callers.
     """
     entry = ctx["container_item"]
     name = entry["name"]
@@ -209,7 +214,10 @@ def monitoring_route(
     return {
         "apiVersion": "traefik.io/v1alpha1",
         "kind": "IngressRoute",
-        "metadata": {"name": f"{name}-monitoring", "namespace": ctx["k8s_namespace"]},
+        "metadata": {
+            "name": f"{name}{door}-monitoring",
+            "namespace": ctx["k8s_namespace"],
+        },
         "spec": {
             "entryPoints": ["https"],
             "routes": [

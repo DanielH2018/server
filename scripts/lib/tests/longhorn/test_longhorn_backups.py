@@ -2,7 +2,6 @@
 
 from lib.longhorn_lib import longhorn_backups as backups
 from _shell_render import rendered_shell_text
-from lib.repo_paths import K8S_ROLES
 
 
 def _item(**status):
@@ -73,11 +72,3 @@ def test_the_restore_drill_selects_on_the_group_names():
     )
     assert f'select(startswith("{backups.GROUP_LABEL_PREFIX}"))' in drill
     assert f'select(. != "{backups.NO_BACKUP_GROUP}")' in drill
-
-
-def test_the_nobackup_storageclass_names_the_no_backup_group():
-    """The static StorageClass cannot call a filter, so it alone still spells the group out."""
-    nobackup_class = (
-        K8S_ROLES / "longhorn" / "templates" / "storageclass-nobackup.yaml.j2"
-    ).read_text()
-    assert f'"name":"{backups.NO_BACKUP_GROUP}","isGroup":true' in nobackup_class

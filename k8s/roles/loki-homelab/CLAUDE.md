@@ -1,10 +1,12 @@
 # loki-homelab — the cluster log store (separate from observability's Loki)
 
 Grafana Loki plus a Grafana Alloy DaemonSet
-(`k8s/roles/loki-homelab/templates/alloy-daemonset.yaml.j2`) that ships every pod's logs to it.
+(`k8s/roles/loki-homelab/builder.py:alloy`) that ships every pod's logs to it.
 Deliberately separate from the `observability` Loki: merging would give the
 verbatim-prompts store this role's LAN route
-(`k8s/roles/loki-homelab/templates/ingressroute.yaml.j2`), which it must not have.
+(`k8s/roles/loki-homelab/builder.py:read_route`), which it must not have. The role's manifests
+render through that builder (`docs/deploy/homelab-render.md`, *A role's builder*), and
+`loki.yaml` and `config.alloy` stay text templates under `templates/config/`.
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
@@ -19,16 +21,16 @@ verbatim-prompts store this role's LAN route
 
 Loki's ruler evaluates the LogQL rules in `k8s/roles/loki-homelab/files/rules/` and sends each
 firing alert to Alertmanager in the observability namespace, on its Service at port 9093
-(`k8s/roles/loki-homelab/templates/configmap.yaml.j2`).
+(`k8s/roles/loki-homelab/templates/config/loki.yaml.j2`).
 
-- **A new rule file joins the list in the same commit.** The template names each file rather
+- **A new rule file joins the list in the same commit.** The builder names each file rather
   than globbing, so a file the list omits never reaches the ruler. The `validate-alert-rules`
   hook fails when the files, the list and the rendered keys disagree
   (`scripts/validate/tests/alerts/test_validate_alert_rules.py::test_a_loki_rule_file_the_list_does_not_name_is_flagged`),
   and it parses every expression with `lokitool`
   (`scripts/validate/tests/alerts/test_validate_alert_rules.py::test_a_lokitool_rejection_of_a_loki_rule_file_is_flagged`).
 - **Every rules edit restarts Loki.** The Loki Deployment mounts the rules ConfigMap
-  (`k8s/roles/loki-homelab/templates/deployment.yaml.j2`), so the
+  (`k8s/roles/loki-homelab/builder.py:deployment`), so the
   renderer's restart checksum moves and the `Recreate` pod rolls, which restarts the ruler.
   Alloy does not mount it and does not roll. When a config edit rolls Alloy, it resumes from
   its positions file, so a restart costs an ingestion pause, not lost lines.
@@ -40,7 +42,7 @@ firing alert to Alertmanager in the observability namespace, on its Service at p
   (`k8s/roles/loki-homelab/files/rules/homelab-logs.yaml`), the
   monitor-bridge `INTERVAL`, rather than Loki's 1m default. Each evaluation is a range query
   on this Loki.
-- **The tenant directory is a ConfigMap mount.** `templates/rules-configmap.yaml.j2` renders
+- **The tenant directory is a ConfigMap mount.** `k8s/roles/loki-homelab/builder.py:rules_configmap` writes
   the `loki-homelab-rules` ConfigMap, one key per group in `loki_homelab_rule_groups`
   (`k8s/roles/loki-homelab/defaults/main.yml:loki_homelab_rule_groups`). The
   Deployment mounts it at `/etc/loki-rules/fake`, because `fake` is the tenant Loki uses when
@@ -93,7 +95,7 @@ rolls Loki alone.
 ## What the role persists, who reads it, and how Flux rolls it
 
 - **A separate `ingressroute-push` router**
-  (`k8s/roles/loki-homelab/templates/ingressroute-push.yaml.j2`) is daniel-pi's push-only door.
+  (`k8s/roles/loki-homelab/builder.py:push_route`) is daniel-pi's push-only door.
 - **Persists:** `loki-homelab-data` (`longhorn-nobackup`, 5Gi) — logs, `744h` retention (`168h` for `{job="k8s-audit"}`); treated
   as bulky and reconstructible in spirit, so the retention window is the real bound, not backup
   (`k8s/roles/loki-homelab/defaults/main.yml:loki_homelab_storage_class`,
@@ -108,9 +110,9 @@ rolls Loki alone.
   applies it by hand, and a merged change reaches the cluster when `promote`
   publishes and verifies the next bundle. Its image-bump PRs therefore draw no `land-wait` and no
   `probe.py health` run. traefik is flux-owned too, so the Kustomization lists it in `dependsOn`
-  (`scripts/renderer/template_filters/toposort.py:_role_renders_traefik_crd`),
+  (`scripts/renderer/template_filters/toposort.py:_entry_is_routed`),
   and Flux applies this tag only after its Kustomization is Ready. The Loki Deployment is
-  `Recreate` (`k8s/roles/loki-homelab/templates/deployment.yaml.j2`), so a change that rolls
+  `Recreate` (`k8s/roles/loki-homelab/builder.py:deployment`), so a change that rolls
   it takes log queries, pushes and the ruler down briefly.
 - **Its rollout.** Its default `manifests_rollout: loki-homelab` and the `alloy` entry in
   `manifests_extra_rollouts` name the two workloads the renderer stamps with the restart
@@ -121,7 +123,7 @@ rolls Loki alone.
   apply: Flux applies every merged change. It still stops Renovate automerging the image bump.
 - **Flux prunes the cluster-scoped RBAC.** Flux prunes by its own inventory, which holds the Alloy ClusterRole and
   ClusterRoleBinding, so dropping one
-  from `k8s/roles/loki-homelab/templates/alloy-daemonset.yaml.j2` deletes it live at the next
+  from `k8s/roles/loki-homelab/builder.py:alloy` deletes it live at the next
   promotion. Deleting the Kustomization deletes them too, because the tag takes the default
   deletion policy (`scripts/renderer/renderer_lib/bundle.py:flux_files`).
 
