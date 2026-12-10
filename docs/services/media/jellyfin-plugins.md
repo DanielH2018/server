@@ -168,11 +168,11 @@ overshoots what the filesystem holds.
 
 ## Transcoding and Media Cleaner settings
 
-The transcoding settings in `/config/encoding.xml` and Media Cleaner's
+The transcoding settings in /config/encoding.xml and Media Cleaner's
 deletion rules are dashboard state on `jellyfin-config`, which has no B2
 backup. A lost volume loses them. This section is the written copy.
 
-Jellyfin rewrites `encoding.xml` on every admin save, so the repo does not
+Jellyfin rewrites encoding.xml on every admin save, so the repo does not
 template it: a template would revert every dashboard change.
 
 Transcoding, as Jellyfin's own `ffmpeg` command lines in the homelab Loki store
@@ -193,7 +193,7 @@ To read these again, query
 `{namespace="homelab",container="jellyfin"} |~ "TranscodeManager: /usr"`.
 
 Three transcoding values never reach a command line, and no session can read
-`encoding.xml` itself: transcode throttling, segment deletion, and the
+encoding.xml itself: transcode throttling, segment deletion, and the
 hardware-decode codec list. The operator holds them under Dashboard >
 Playback > Transcoding.
 
