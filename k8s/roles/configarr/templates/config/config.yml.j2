@@ -6,7 +6,7 @@
 # that scheme here — a read-only snapshot lives in files/baseline/ for reference, and the
 # live definitions stay in Sonarr's DB (on the backed-up volume). Because `delete_unmanaged_custom_formats`
 # is left OFF (the default), Configarr only ADDS/updates the CFs defined below and never
-# touches the bespoke scheme or its scores.
+# touches the bespoke CFs or their scores. On Sonarr v5 it does set the Anime profile's sizes.
 #
 # Why this exists: NTRX advertised "BD Remux 1080p AVC" but shipped a long-GOP HEVC 10-bit
 # re-encode -> Jellyfin buffering + slow seeks. Sonarr trusts
@@ -100,9 +100,8 @@ sonarr:
       # DECIDED: no recycle bin; upgrades and Maintainerr deletes are permanent (operator, 2026-12-09).
       recycleBin: ""
 
-    # Inert on Sonarr v5: its migration 207 moved size limits into each quality profile's
-    # items, /api/v3/qualitydefinition carries no size fields, and the sync logs
-    # "QualityDefinitions do not need update!". Kept for when configarr writes v5's sizes.
+{# On Sonarr v5 these TRaSH sizes go onto EVERY quality profile's items, Anime included;
+   the global definitions carry no sizes. #}
     quality_definition:
       type: series
     include:

@@ -25,11 +25,7 @@
 containers_list:
   - name: crowdsec
     no_backup_claims: {crowdsec-db: decisions re-derive from logs}
-    hostname: "crowdsec-lapi"
-    probe: false  # `ScrapeTargetDown` and the homelab_check_* gauges cover it
     port: 8080
-    auth_exempt: agents and bouncers authenticate with machine keys
-    api_only: the LAPI answers agents and bouncers, and `/` is a 404
     tier: home-edge
     metrics:
       - job: crowdsec
@@ -373,10 +369,7 @@ containers_list:
     port: 9101
 
   - name: ical-proxy
-    hostname: "ical-proxy"
-    probe: false  # blackbox-extra's /health target covers it
     port: 5000
-    auth_exempt: its only route is a ClientIP-confined read door for homepage's calendar feeds
     # The feeds are private and unauthenticated, so in-cluster callers stay enumerated here.
     netpol_from:
       - blackbox-exporter  # the /health probe

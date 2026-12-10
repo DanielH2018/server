@@ -286,3 +286,62 @@ def test_a_real_xdist_run_computes_once_and_leaves_no_directory(tmp_path):
     assert done.returncode == 0, done.stdout + done.stderr
     assert _computed(tmp_path / "counter") == 1
     assert list(scratch.glob("homelab-pytest-share-*")) == []
+
+
+# A one-doc render in place of the tree's, so the child session reads the real accessors fast.
+_FAKE_RENDER = """
+import _k8s_render
+
+_k8s_render.render = lambda: (((
+    "widget", "configmap.yaml.j2", {"kind": "ConfigMap", "data": {"key": "rendered"}}
+),), (), {})
+"""
+
+_READS = """
+from _k8s_render import rendered_docs
+
+def test_reads():
+    assert next(rendered_docs())[2]["data"]["key"] == "rendered"
+"""
+
+_EDITS = """
+from _k8s_render import rendered_docs
+
+def test_edits_in_place():
+    next(rendered_docs())[2]["data"]["key"] = "edited"
+
+def test_reads_after_the_edit():
+    pass
+"""
+
+
+def test_a_module_that_edits_the_k8s_render_in_place_is_named_and_later_modules_read_it_unchanged(
+    tmp_path,
+):
+    (tmp_path / "conftest.py").write_text(_FAKE_RENDER)
+    (tmp_path / "test_a_reads.py").write_text(_READS)
+    (tmp_path / "test_b_edits.py").write_text(_EDITS)
+    (tmp_path / "test_c_reads.py").write_text(_READS)
+    (tmp_path / "pytest.ini").write_text("[pytest]\n")
+    env = {k: v for k, v in os.environ.items() if not k.startswith("PYTEST_")}
+    env["PYTHONPATH"] = str(TESTS)
+    done = subprocess.run(
+        [sys.executable, "-m", "pytest", "-p", "render_share", "-p", "no:randomly"]
+        + ["-p", "no:cacheprovider", "-q", "-rE"],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    errors = [
+        line.split(" - ")[0]
+        for line in done.stdout.splitlines()
+        if line.startswith("ERROR ")
+    ]
+    assert errors == ["ERROR test_b_edits.py::test_reads_after_the_edit"], done.stdout
+    assert (
+        "SHARED RENDER: a test in test_b_edits.py changed a doc or a tag that "
+        "`_k8s_render.rendered_docs()` or `rendered_tags()` returned, in place."
+    ) in done.stdout
+    assert "4 passed, 1 error" in done.stdout, done.stdout

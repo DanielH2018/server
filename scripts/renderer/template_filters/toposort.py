@@ -59,23 +59,11 @@ def toposort_containers[E: Mapping[str, Any]](
 
 
 # A role writes `apiVersion: traefik.io/...` directly or via the shared `ingressroute.yml.j2`
-# macro. This scan alone is not enough: routes rendered from `k8s/templates/` leave no string in the
-# role, so the entry's `hostname` is the first test.
-_TRAEFIK_CRD_MARKERS = ("traefik.io", "ingressroute.yml.j2")
-
-# Roles exempted from the derived "renders a Traefik CRD -> depends on traefik" edge.
-# A written reason, not a bare set, for the same cause the position-based test it replaces
-# gave for CRD_ORDER_EXEMPT: the whole failure mode here is an ordering decision that has to
-# survive as more than a comment someone can outrun.
-K8S_CRD_EDGE_EXEMPT = {
-    "crowdsec": (
-        "crowdsec must precede traefik for the LAPI machine credential (declared as "
-        "traefik's depends_on in host_vars) -- a traefik-before-crowdsec edge here would "
-        "cycle against that one. The accepted cost: crowdsec's own IngressRoute (the LAPI's "
-        "LAN face) applies before traefik installs the Traefik CRDs it needs, which is "
-        "harmless on a running cluster and a documented first-run-only failure on a rebuild."
-    ),
-}
+# macro. The slash keeps out an RBAC rule's bare `traefik.io` API group, which needs no CRD
+# to apply: crowdsec's jobs Role names it, and crowdsec must precede traefik. This scan alone
+# is not enough: routes rendered from `k8s/templates/` leave no string in the role, so the
+# entry's `hostname` is the first test.
+_TRAEFIK_CRD_MARKERS = ("traefik.io/", "ingressroute.yml.j2")
 
 
 # An edge onto every other entry, not list position; a role depending on one of these makes a cycle
@@ -134,8 +122,8 @@ def build_k8s_dep_map(
     There is no hand-authored per-role dependency file, and no constraint rests on list
     position. Three rules are derived, which is what lets a new role's edges arrive for free:
 
-      * every routed role depends on traefik, except K8S_CRD_EDGE_EXEMPT -- routed meaning the
-        entry declares a `hostname`, or the role's own templates render a Traefik CRD
+      * every routed role depends on traefik -- routed meaning the entry declares a
+        `hostname`, or the role's own templates render a Traefik CRD
       * every gated entry (`lib.container_entry.gated`) depends on authelia
       * each K8S_APPLIES_LAST role (netpol-baseline) depends on every other entry outside
         that set, so it applies last wherever the list puts it
@@ -165,7 +153,7 @@ def build_k8s_dep_map(
             deps.update(n for n in names if n not in applies_last)
         if gated(c) and name != "authelia":
             deps.add("authelia")
-        if name != "traefik" and name not in K8S_CRD_EDGE_EXEMPT:
+        if name != "traefik":
             role_templates = os.path.join(k8s_roles, name, "templates")
             if _entry_is_routed(c) or _role_renders_traefik_crd(role_templates):
                 deps.add("traefik")
