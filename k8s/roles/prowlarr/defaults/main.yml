@@ -73,9 +73,9 @@ flux_cronjob_gates:
 # and B3 proved egress policies here do nothing — so this is a control that actually holds, and
 # the prowlarr-verify Job (templates/verify/) says so rather than assuming.
 #
-# Tag KEPT alongside the digest (repo:latest@sha256) so Renovate's k8s-defaults manager still
-# tracks it for digest-bump PRs — a bare repo@sha256 would freeze it with zero update signal.
-prowlarr_k8s_flaresolverr_image: ghcr.io/flaresolverr/flaresolverr:latest@sha256:c80ae007ce2ccdcd217a12426e4f039ef763ff90738c808d38810c3e59323767
+# A version tag plus its digest: the digest pins, and the tag puts the version in a Renovate PR's
+# title. A `:latest@sha256:` pin turns a major release into a bare digest bump.
+prowlarr_k8s_flaresolverr_image: ghcr.io/flaresolverr/flaresolverr:v3.5.2@sha256:c80ae007ce2ccdcd217a12426e4f039ef763ff90738c808d38810c3e59323767
 prowlarr_k8s_flaresolverr_port: 8191
 
 # Blast-radius caps for prowlarr itself; flaresolverr's own pair is below.

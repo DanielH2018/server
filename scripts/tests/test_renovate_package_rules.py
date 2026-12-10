@@ -60,12 +60,13 @@ PI_RULES = (
 # The nginx alpine digests soak 1 day; the rest of the k8s plane's digests soak 3.
 NGINX = k8s_image("nginx", "freshrss", tag="alpine")
 NGINX_UNPRIVILEGED = k8s_image("nginxinc/nginx-unprivileged", "docs", tag="alpine")
-FLARESOLVERR = k8s_image("ghcr.io/flaresolverr/flaresolverr", "prowlarr")
+FLARESOLVERR = k8s_image("ghcr.io/flaresolverr/flaresolverr", "prowlarr", tag="v3.")
 DIGEST_RULE = "Digest bumps on the k8s plane"
 
 # A k8s image update with no release timestamp raises instead of pending forever.
+QBITTORRENT = k8s_image("lscr.io/linuxserver/qbittorrent", "qbittorrent", tag="_v2.")
 NO_TIMESTAMP_DIGESTS = [
-    k8s_image("lscr.io/linuxserver/qbittorrent", "qbittorrent"),
+    QBITTORRENT,
     k8s_image("favonia/cloudflare-ddns", "cloudflare-ddns"),
 ]
 SONARR = k8s_image("lscr.io/linuxserver/sonarr", "sonarr", tag="develop-5.")
@@ -77,6 +78,15 @@ NO_TIMESTAMP_VERSIONS = [
     k8s_image("ghcr.io/raydak-labs/configarr", "configarr"),
     k8s_image("gcr.io/go-containerregistry/crane", "flux"),
 ]
+# LinuxServer tag shapes the shared LinuxServer rule rejects, each with its own versioning rule.
+WIREGUARD = "lscr.io/linuxserver/wireguard"
+WIREGUARD_PINS = [
+    k8s_image(WIREGUARD, role, tag="-r") for role in ("qbittorrent", "slskd")
+]
+SPLIT_LSIO_RULES = {
+    QBITTORRENT: "LinuxServer tags qBittorrent",
+    WIREGUARD_PINS[0]: "LinuxServer tags WireGuard",
+}
 OPTIONAL = "timestamp-optional"
 INFLUXDB = k8s_image("influxdb", "scrutiny")
 
@@ -262,6 +272,17 @@ IMAGE_ROWS = [
         Has("[a-z]+"),
         rules=moved(SONARR_RULE, before="LinuxServer.io images tag"),
     ),
+    *(
+        Row(
+            f"{d.name}-rule-hoisted-above-the-linuxserver-rule-loses-its-tag-shape",
+            d,
+            "patch",
+            "versioning",
+            Has("[a-z]+"),
+            rules=moved(rule, before="LinuxServer.io images tag"),
+        )
+        for d, rule in SPLIT_LSIO_RULES.items()
+    ),
     Row("influxdb-major-enabled", INFLUXDB, "major", "enabled", False),
     Row("influxdb-minor-enabled", INFLUXDB, "minor", "enabled", None),
     Row(
@@ -350,6 +371,61 @@ def test_each_image_pin_still_sits_where_the_rule_looks(dep: Dep) -> None:
     )
 
 
+def versioning_pattern(dep: Dep) -> re.Pattern[str]:
+    versioning = resolve(
+        Row(f"{dep.name}-versioning", dep, "patch", "versioning", None)
+    )
+    assert isinstance(versioning, str)
+    return re.compile(versioning.removeprefix("regex:").replace("(?<", "(?P<"))
+
+
+@pytest.mark.parametrize(
+    "dep", [QBITTORRENT, *WIREGUARD_PINS], ids=lambda d: f"{d.name}@{d.file}"
+)
+def test_each_linuxserver_pin_parses_under_its_versioning(dep: Dep) -> None:
+    """A tag the versioning rejects leaves Renovate with no current version to bump from."""
+    pin = next(
+        line
+        for line in (_REPO / dep.file).read_text().splitlines()
+        if f"_image: {dep.name}:" in line
+    )
+    tag = pin.split(f"_image: {dep.name}:", 1)[1].split("@")[0]
+    assert versioning_pattern(dep).match(tag), f"{dep.file} pins {dep.name}:{tag}"
+
+
+@pytest.mark.parametrize(
+    ("dep", "tag", "offered"),
+    [
+        (QBITTORRENT, "5.3.1_v2.1.3-ls492", True),
+        (QBITTORRENT, "6.0.0_v2.2.0-ls1", True),
+        (QBITTORRENT, "5.3.1_v1.2.20-ls492", True),
+        (QBITTORRENT, "5.3.1-libtorrentv1", False),
+        (QBITTORRENT, "5.3.1", False),
+        (QBITTORRENT, "latest", False),
+        (QBITTORRENT, "14.3.5.99202106151345-7374-667d4e421ubuntu20.04.1-ls137", False),
+        (WIREGUARD_PINS[0], "1.0.20260223-r0-ls132", True),
+        (WIREGUARD_PINS[0], "1.0.20260301-r1-ls1", True),
+        (WIREGUARD_PINS[0], "1.0.20260223-r0", False),
+        (WIREGUARD_PINS[0], "latest", False),
+    ],
+)
+def test_split_linuxserver_versioning_reads_only_release_tags(
+    dep: Dep, tag: str, offered: bool
+) -> None:
+    assert bool(versioning_pattern(dep).match(tag)) is offered
+
+
+def test_qbittorrent_versioning_holds_the_libtorrent_major_as_compatibility() -> None:
+    """Renovate offers only a tag whose compatibility equals the pinned one's."""
+    pattern = versioning_pattern(QBITTORRENT)
+    pinned = pattern.match("5.3.1_v2.1.3-ls491")
+    assert pinned is not None
+    assert pinned["compatibility"] == "v2"
+    v1 = pattern.match("5.3.1_v1.2.20-ls491")
+    assert v1 is not None
+    assert v1["compatibility"] != pinned["compatibility"]
+
+
 @pytest.mark.parametrize(
     ("tag", "offered"),
     [
@@ -365,7 +441,4 @@ def test_each_image_pin_still_sits_where_the_rule_looks(dep: Dep) -> None:
 def test_sonarr_versioning_accepts_only_the_v5_develop_channel(
     tag: str, offered: bool
 ) -> None:
-    versioning = resolve(Row("sonarr-versioning", SONARR, "patch", "versioning", None))
-    assert isinstance(versioning, str)
-    pattern = versioning.removeprefix("regex:").replace("(?<", "(?P<")
-    assert bool(re.match(pattern, tag)) is offered
+    assert bool(versioning_pattern(SONARR).match(tag)) is offered
