@@ -1,5 +1,5 @@
 # The Traefik edge, read from the `traefik-k8s` scrape job: the certificates it serves and the
-# request counters. Plain YAML, never Jinja: prometheus-rules.yaml.j2 carries this file
+# request counters. Plain YAML, never Jinja: builder.py:prometheus_rules carries this file
 # verbatim. The design is docs/archive/monitoring/m6-retire-kuma.md, batch A4.
 #
 # The scrape job sets no `service`, and Traefik's own `service` label names a backend, so every

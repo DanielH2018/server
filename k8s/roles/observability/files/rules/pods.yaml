@@ -1,6 +1,6 @@
 # The B7 pod producers: autofix-bridge, the two cloudflare-ddns Deployments, the pi-peer-backup
 # CronJob, and the n8n-export CronJob's freshness. Plain YAML, never Jinja:
-# prometheus-rules.yaml.j2 carries this file verbatim. The design is
+# builder.py:prometheus_rules carries this file verbatim. The design is
 # docs/archive/monitoring/m6-retire-kuma.md, batch B7. A pod exports its verdict through a
 # metrics endpoint rather than a textfile or a Pushgateway.
 # pod-producers.yaml holds B6b's, which this file's CronJob half copies.
@@ -46,7 +46,7 @@ groups:
             namespace.
       # A restart reads up 0 for a scrape or two and the pod has no readinessProbe, so the 10m hold
       # rides it out.
-      # alertmanager-secret.yaml.j2 inhibits ScrapeTargetDown{job="autofix-bridge"} while this
+      # templates/config/alertmanager.yml.j2 inhibits ScrapeTargetDown{job="autofix-bridge"} while this
       # fires.
       - alert: AutofixBridgeDown
         expr: up{job="autofix-bridge"} == 0 or absent(up{job="autofix-bridge"})

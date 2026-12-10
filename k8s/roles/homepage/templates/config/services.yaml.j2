@@ -31,8 +31,8 @@
             # The widget reads PROMETHEUS, NOT HEADLAMP, and that is the whole design decision.
             # Headlamp has no service API of its own — its backend only proxies the Kubernetes
             # API — so the only "Headlamp widget" would be homepage dialling headlamp's
-            # ClusterIP. That is exactly the exposure k8s/roles/headlamp/templates/networkpolicy.yaml.j2
-            # closes: the pod runs `-unsafe-use-service-account-token`, so anything that reaches
+            # ClusterIP. That is exactly the exposure headlamp's NetworkPolicy
+            # (k8s/roles/headlamp/builder.py) closes: the pod runs `-unsafe-use-service-account-token`, so anything that reaches
             # it acts as a cluster-wide reader with no auth, and netpol-probe-job.yaml.j2
             # re-asserts on every deploy that no non-traefik pod can. Admitting homepage there
             # would widen that fence and invalidate the probe. Prometheus gives the same numbers
@@ -286,7 +286,7 @@
             href: https://github.com/
             description: github.com
         - AniList:
-            # /icons/ is the homepage-icons ConfigMap; templates/icons-configmap.yaml.j2 must carry
+            # /icons/ is the homepage-icons ConfigMap; builder.py:ICONS must list
             # any file named this way. Not the CDN: dashboard-icons has no entry for it.
             icon: /icons/anilist.png
             href: https://anilist.co/

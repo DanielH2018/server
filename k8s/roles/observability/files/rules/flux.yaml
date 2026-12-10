@@ -1,5 +1,5 @@
 # The Flux controllers and the objects they reconcile. Plain YAML, never Jinja:
-# prometheus-rules.yaml.j2 carries this file verbatim. The design is
+# builder.py:prometheus_rules carries this file verbatim. The design is
 # docs/archive/deploy/d1-flux-installed.md, "Flux pages through the alert plane".
 # The controllers' series come from the `flux` scrape job; gotk_resource_info comes from
 # kube-state-metrics' custom-resource-state config (observability_ksm_flux_resource_state).

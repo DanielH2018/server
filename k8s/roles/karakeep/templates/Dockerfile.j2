@@ -1,7 +1,7 @@
 # A one-layer image whose only job is to make the time-tagger runnable as a non-root uid.
 #
 # The tagger installs its five pinned runtime deps on every container start
-# (`uv pip install ... --system`, in deployment-time-tagger.yaml.j2's command) and caches the
+# (`uv pip install ... --system`, in builder.py:time_tagger_deployment's command) and caches the
 # wheels. Both of those writes land on paths that root owns in the stock uv image, so the stock
 # image can only run as root — no securityContext fixes it from the manifest side. Two paths,
 # for two different reasons:

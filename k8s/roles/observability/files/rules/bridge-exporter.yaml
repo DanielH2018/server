@@ -1,4 +1,4 @@
-# The monitor-bridge check exporter's own rules. Plain YAML, never Jinja: prometheus-rules.yaml.j2
+# The monitor-bridge check exporter's own rules. Plain YAML, never Jinja: builder.py:prometheus_rules
 # carries this file verbatim. The design is docs/archive/monitoring/m6-retire-kuma.md,
 # "The bridge as an exporter". The series come from the `monitor-bridge` scrape job, port 9181,
 # which monitor-bridge's files/verdict_export.py serves.
@@ -22,7 +22,7 @@ groups:
       # the gate, so source and targets reach Alertmanager in one batch. No rule has a `for:`:
       # monitor-bridge's WAN body already needs both providers to fail, and no dependent is a
       # `startup_grace` row. `requires: wan` marks a dependent for the inhibit rule in
-      # alertmanager-secret.yaml.j2, whose source is WANUnreachable. A row with no series stays
+      # templates/config/alertmanager.yml.j2, whose source is WANUnreachable. A row with no series stays
       # quiet here: BridgeCheckStale owns a missing row.
       - alert: WANUnreachable
         expr: homelab_check_success{job="monitor-bridge", check="wan_reachable"} == 0

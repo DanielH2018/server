@@ -155,9 +155,9 @@ session:
   #
   # If redis is unreachable at boot, Authelia retries the backend 19 times at 500ms and
   # then EXITS (internal/session/provider.go, StartupCheck) — about 9.5s of tolerance.
-  # The `wait-for-redis` init container in deployment.yaml.j2 covers that; read its
-  # comment for the mechanism. The failure is dropped packets (`i/o timeout`, not
-  # `connection refused`): kube-router's source-pod lookup lags pod creation, and it
+  # The `wait-for-redis` init container (k8s/roles/authelia/builder.py:wait_for_redis)
+  # covers that; read its docstring for the mechanism. The failure is dropped packets
+  # (`i/o timeout`, not `connection refused`): kube-router's source-pod lookup lags pod creation, and it
   # recurs on any recreation of the redis pod (an eviction, a node reboot, a Renovate
   # image bump). Under Recreate each occurrence takes SSO down for the fleet.
   redis:

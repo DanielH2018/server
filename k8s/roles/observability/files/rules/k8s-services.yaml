@@ -1,6 +1,6 @@
 # The cluster's Services, from kube-state-metrics' services collector, which the Prometheus job
 # trims to kube_service_status_load_balancer_ingress. Plain YAML, never Jinja:
-# prometheus-rules.yaml.j2 carries this file verbatim.
+# builder.py:prometheus_rules carries this file verbatim.
 #
 # MosquittoLanAddressNotPinned, JellyfinLanAddressNotPinned and PiholeLanAddressNotPinned verify
 # each role's pinned LAN address on a metric (docs/archive/deploy/d5-bulk-move.md).

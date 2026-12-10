@@ -1,5 +1,5 @@
 # The image-pull plane's alerts: the node-exporter sidecars that pull through zot, and zot's
-# keep-set tagger. Plain YAML, never Jinja: prometheus-rules.yaml.j2 carries this file verbatim.
+# keep-set tagger. Plain YAML, never Jinja: builder.py:prometheus_rules carries this file verbatim.
 groups:
   - name: registry
     rules:
