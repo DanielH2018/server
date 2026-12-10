@@ -175,6 +175,17 @@
                 url: https://speedtest.local.{{ domain }}
                 # Dropped: upload.
                 fields: [download, ping]
+        - qBittorrent:
+            icon: qbittorrent.png
+            href: {{ services | homepage_href('qui', domain, '/dashboard') }}
+            description: Download
+            widget:
+                type: qbittorrent
+                url: {{ services | homepage_widget_url('qbittorrent', k8s_namespace) }}
+                username: {{ qbittorrent_username }}
+                password: {{ qbittorrent_password }}
+                # Dropped: seed, upload.
+                fields: [leech, download]
         # ClusterIP addressed directly, on purpose (do not normalise): the *arr monitoring routes
         # expose only /api/v3/queue.
         - Lidarr:
@@ -209,17 +220,6 @@
                 key: {{ sonarr_api_key }}
                 # Dropped: series.
                 fields: [wanted, queued]
-        - qBittorrent:
-            icon: qbittorrent.png
-            href: {{ services | homepage_href('qui', domain, '/dashboard') }}
-            description: Download
-            widget:
-                type: qbittorrent
-                url: {{ services | homepage_widget_url('qbittorrent', k8s_namespace) }}
-                username: {{ qbittorrent_username }}
-                password: {{ qbittorrent_password }}
-                # Dropped: seed, upload.
-                fields: [leech, download]
     - Calendar:
         - Calendar:
             id: my-calendar
