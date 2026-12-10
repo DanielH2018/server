@@ -11,7 +11,8 @@ import ast
 
 import pytest
 
-from lib.repo_paths import BUILDER_FILE, K8S_ROLES, REPO
+from lib.repo_paths import BUILDER_FILE, K8S_ROLES, REPO, builder_defines
+from lib.tag_kinds import TAG_KINDS
 from renderer.builders.role import ENTRY
 from renderer.builders.secret_uses import refused_uses
 from renderer.renderer_lib.context import secret_keys
@@ -216,19 +217,70 @@ def test_a_parameter_no_call_binds_is_a_secret_in_the_library_alone():
     assert refused_uses(module, KEYS, ENTRY) == []
 
 
+def _entries(role_dir):
+    """Each function of the builder at `role_dir` that `build` runs: `manifests` and each Job kind's."""
+    return [ENTRY] + [
+        kind.template_dir
+        for kind in TAG_KINDS
+        if kind.template_dir and builder_defines(role_dir, kind.template_dir)
+    ]
+
+
 def test_the_tree_is_clean():
-    # A role's builder is entered at `manifests`, and a library module at any function.
-    modules = {
-        **dict.fromkeys(K8S_ROLES.glob(f"*/{BUILDER_FILE}"), ENTRY),
-        **dict.fromkeys(LIBRARY.glob("*.py")),
-    }
+    # A role's builder is checked at each entry `build` runs, and a library module at any function.
+    modules = [
+        (path, entry)
+        for path in K8S_ROLES.glob(f"*/{BUILDER_FILE}")
+        for entry in _entries(path.parent)
+    ] + [(path, None) for path in LIBRARY.glob("*.py")]
     named = {K8S_ROLES / "authelia" / BUILDER_FILE, LIBRARY / "crowdsec.py"}
-    assert not named - set(modules)
+    assert not named - {path for path, _ in modules}
+    assert (K8S_ROLES / "sonarr" / BUILDER_FILE, "verify") in modules
     keys = secret_keys()
     problems = {
-        str(path.relative_to(REPO)): refused_uses(
+        f"{path.relative_to(REPO)}:{entry}": refused_uses(
             ast.parse(path.read_text()), keys, entry
         )
-        for path, entry in modules.items()
+        for path, entry in modules
     }
     assert {path: found for path, found in problems.items() if found} == {}
+
+
+SONARR = K8S_ROLES / "sonarr" / BUILDER_FILE
+SECRET_ENV = 'workload.secret_env("SONARR_API_KEY", "sonarr-exportarr", "api_key"),\n'
+SCRIPT = 'role_file(ctx, f"files/{script}", rstrip=False),\n        # No retry'
+SECRET_IN_A_JOB = {
+    "the env of the Jobs": (
+        SECRET_ENV,
+        SECRET_ENV
+        + '        {"name": "X", "value": f"Bearer {ctx[\'sonarr_api_key\']}"},\n',
+        1,
+    ),
+    "the script of a Job": (
+        SCRIPT,
+        "f\"x={ctx['sonarr_api_key']}\",\n        # No retry",
+        2,
+    ),
+}
+
+
+@pytest.mark.parametrize("entry", [ENTRY, "verify"])
+@pytest.mark.parametrize(
+    ("anchor", "injection", "refusals"),
+    SECRET_IN_A_JOB.values(),
+    ids=SECRET_IN_A_JOB.keys(),
+)
+def test_a_secret_in_a_digest_job_is_refused_at_the_hash(
+    entry, anchor, injection, refusals
+):
+    """The role hashes with `renderer_lib.digest8`, which is no library shape, so the hash is gated."""
+    text = SONARR.read_text()
+    assert refused_uses(ast.parse(text), secret_keys(), entry) == []
+    edited = text.replace(anchor, injection, 1)
+    assert edited != text
+    found = refused_uses(ast.parse(edited), secret_keys(), entry)
+    assert len(found) == refusals
+    lines = edited.splitlines()
+    for refusal in found:
+        number = int(refusal.split(":")[0].removeprefix("line "))
+        assert "_digest8(" in lines[number - 1], refusal

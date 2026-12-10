@@ -16,11 +16,12 @@ import pytest
 
 from lib import yaml_fast
 from lib.k8s_roles import CLAIM_TEMPLATE, SECRET_TEMPLATE
-from lib.repo_paths import K8S_ROLES
+from lib.repo_paths import BUILDER_FILE, K8S_ROLES
 from lib.tag_kinds import VERIFY
 from renderer.builders import edge, job, servarr
 from renderer.builders import role as builder_role
 from renderer.builders.payload import role_file
+from renderer.builders.secret import SecretRef
 from renderer.renderer_lib.cluster import (
     FLUX_JOB_CONNECT,
     flux_job_image,
@@ -140,27 +141,12 @@ activeDeadlineSeconds: 300
 """
 
 
-def _digest_job(ctx, name, script, script_text, head, env, **kwargs):
-    """The digest Job a role writes: the library's pieces, named by their digests."""
-    data = job.script_data(ctx, script, script_text, kwargs.get("verify_legs", False))
-    configmap = f"{name}-{job.data_digest8(data)}"
-    spec = job.pod_spec(
-        ctx,
-        script,
-        configmap,
-        head,
-        env,
-        sa=kwargs.get("sa") or name,
-        container=kwargs.get("container", "verify"),
-    )
-    return job.documents(
-        ctx,
-        configmap,
-        data,
-        f"{name}-{job.spec_digest8(spec)}",
-        spec,
-        kwargs.get("annotations", job.VERIFY_KIND),
-    )
+def _digest_job(*args, **kwargs):
+    """sonarr's own `digest_job`, loaded as `role.build` loads the builder."""
+    path = K8S_ROLES / "sonarr" / BUILDER_FILE
+    module: dict[str, Any] = {"__name__": "k8s_role_builder.sonarr"}
+    exec(compile(path.read_text(), str(path), "exec"), module)
+    return module["digest_job"](*args, **kwargs)
 
 
 def test_the_digest_job_matches_its_macro(tmp_path):
@@ -209,7 +195,7 @@ def test_the_notification_seed_matches_its_template():
         role_file(ctx, "files/seed_arr_notification.py", role="arr-notification"),
         digest,
     )
-    built = [servarr.notification_secret(ctx), *_digest_job(ctx, **seed)]
+    built = [servarr.notification_secret(ctx), *_digest_job(ctx, **seed._asdict())]
     assert _same(built, rendered)
 
 
@@ -254,3 +240,31 @@ def test_the_default_file_roles_hold_their_named_members():
     """Non-vacuity: a role list that came back empty would compare nothing and pass."""
     assert KNOWN_CLAIM_ROLES <= set(_declaring("k8s_claims"))
     assert KNOWN_SECRET_ROLES <= set(_declaring("render_secrets"))
+
+
+def test_a_secret_has_no_digest():
+    """`digest8` hashes what it is given as it is, so a `SecretRef` raises and never hashes."""
+    with pytest.raises(TypeError):
+        job.digest8([{"value": SecretRef("hunter2")}])
+
+
+@pytest.mark.parametrize(
+    ("extra", "tail"),
+    [
+        (None, ""),
+        ("", ""),
+        ("10.43.0.9", ",10.43.0.9"),
+        ("10.43.0.9,10.43.0.10", ",10.43.0.9,10.43.0.10"),
+    ],
+)
+def test_the_allowed_hosts_end_with_the_extra_text_and_no_empty_entry(extra, tail):
+    ctx = {
+        "container_item": {"name": "sonarr"},
+        "k8s_namespace": "homelab",
+        "domain": "example.com",
+        "k8s_public_route": False,
+    }
+    assert servarr.allowed_hosts(ctx, "sonarr", extra) == (
+        "sonarr,sonarr.homelab,sonarr.homelab.svc,sonarr.homelab.svc.cluster.local,"
+        "sonarr.local.example.com" + tail
+    )

@@ -9,8 +9,9 @@ to its template.
 
 import hashlib
 import json
+from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any
+from typing import NamedTuple
 
 from lib import yaml_fast
 from lib.json_types import as_object
@@ -182,7 +183,7 @@ def allowed_hosts(ctx: Context, app: str, extra: str | None) -> str:
     host = entry.get("hostname", app)
     public = ctx["k8s_public_route"] and entry.get("public_route", True)
     routed = f",{host}.{domain}" if public else ""
-    added = f",{extra}" if extra is not None else ""
+    added = f",{extra}" if extra else ""
     return (
         f"{app},{app}.{namespace},{app}.{namespace}.svc,"
         f"{app}.{namespace}.svc.cluster.local,{host}.local.{domain}{routed}{added}"
@@ -240,6 +241,19 @@ def exportarr(
     }
 
 
+class SeedJob(NamedTuple):
+    """The arguments of a role's `digest_job` for arr-notification's seed Job."""
+
+    name: str
+    script: str
+    script_text: str
+    head: Mapping[str, int]
+    env: Sequence[Manifest]
+    sa: str
+    container: str
+    annotations: Mapping[str, str]
+
+
 def notification_secret(ctx: Context) -> Manifest:
     """The Secret `<app>-notification`, which carries the webhook URL the seed Job reads."""
     app = ctx["container_item"]["name"]
@@ -257,7 +271,7 @@ def notification_secret(ctx: Context) -> Manifest:
 
 def notification_seed(
     ctx: Context, defaults_text: str, script_text: str, deployment_digest8: str
-) -> dict[str, Any]:
+) -> SeedJob:
     """The arguments of arr-notification's seed Job for the entry's app.
 
     The role passes them to its own digest Job helper, which names the ConfigMap and the Job.
@@ -277,10 +291,6 @@ def notification_seed(
             callers read it. The ConfigMap's name hashes the text.
         deployment_digest8: `job.digest8` of the app's Deployment, which renames the Job
             whenever the Deployment changes.
-
-    Returns:
-        The `name`, `script`, `script_text`, `head`, `env`, `sa`, `container` and
-        `annotations` of the Job.
 
     Raises:
         ValueError: `cluster-vars.source` holds no line for the webhook key.
@@ -325,20 +335,20 @@ def notification_seed(
             "value": hashlib.sha256(webhook.encode()).hexdigest()[:8],
         },
     ]
-    return {
-        "name": f"{app}-notification-seed",
-        "script": "seed_arr_notification.py",
-        "script_text": script_text,
+    return SeedJob(
+        name=f"{app}-notification-seed",
+        script="seed_arr_notification.py",
+        script_text=script_text,
         # One retry: the seed adopts and never deletes, so a second run writes only
         # what is still missing. The deadline stays under the 600s every
         # `<tag>-verify` Kustomization waits.
-        "head": {"backoffLimit": 1, "activeDeadlineSeconds": 300},
-        "env": env,
-        "sa": f"{app}-verify",
-        "container": "seed",
-        "annotations": {
+        head={"backoffLimit": 1, "activeDeadlineSeconds": 300},
+        env=env,
+        sa=f"{app}-verify",
+        container="seed",
+        annotations={
             "homelab/job-kind": "mutation",
             "homelab/rerun-safe": "k8s/roles/arr-notification/tests/test_seed_job.py"
             "::test_a_second_run_changes_nothing",
         },
-    }
+    )

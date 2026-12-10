@@ -2,9 +2,10 @@
 
 A role's `verify(ctx)` writes its verify and post-apply mutation Jobs from `script_data`,
 `pod_spec` and `documents`, and the token-less ServiceAccount they run as with `verify_sa`.
-The role names the ConfigMap and the Job itself, from `data_digest8` and `spec_digest8`,
-because the secret-use check refuses a library function that hashes text a parameter was
-written into, and a role's own helper hashes only what its call sites hand it.
+The role names the ConfigMap and the Job itself, with `renderer_lib.digest8`, because the
+secret-use check refuses a library function that hashes text a parameter was written into.
+A call to `renderer_lib.digest8` is no library shape, so the check refuses a secret in what
+the role hashes. A role's own helper hashes only what its call sites hand it.
 `k8s/templates/digest-job.yml.j2` holds the same shapes for the roles that still render
 templates.
 `scripts/renderer/tests/builder/test_builder_job_shapes_match_templates.py` holds each function
@@ -19,8 +20,6 @@ import json
 from collections.abc import Mapping, Sequence
 
 from renderer.builders.role import Context, Manifest
-from renderer.builders.secret import plain
-from renderer.renderer_lib.digest8 import configmap_digest8, job_spec_digest8
 
 VERIFY_KIND = {"homelab/job-kind": "verify"}
 
@@ -32,7 +31,7 @@ def digest8(value: object) -> str:
     documents in its spec. The digest reads the objects, so the layout of the text they are
     written as renames no Job.
     """
-    text = json.dumps(plain(value), sort_keys=True, separators=(",", ":"))
+    text = json.dumps(value, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(text.encode()).hexdigest()[:8]
 
 
@@ -52,20 +51,6 @@ def script_data(
     if verify_legs:
         data["flux_job_verify.py"] = ctx["flux_job_verify"]
     return dict(sorted(data.items()))
-
-
-def data_digest8(data: Mapping[str, str]) -> str:
-    """The digest a Job's script ConfigMap ends its name in, from `script_data`."""
-    return configmap_digest8({"data": data})
-
-
-def spec_digest8(spec: Mapping[str, object]) -> str:
-    """The digest a Job ends its name in, from `pod_spec`.
-
-    A Job's pod template is immutable, so a change to the script or the spec makes a Job
-    with another name, and Flux runs it.
-    """
-    return job_spec_digest8({"spec": spec})
 
 
 def pod_spec(

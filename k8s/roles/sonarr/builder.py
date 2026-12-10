@@ -6,6 +6,7 @@ from collections.abc import Mapping, Sequence
 from renderer.builders import edge, job, servarr, workload
 from renderer.builders.payload import role_file
 from renderer.builders.role import Context, Manifest
+from renderer.renderer_lib.digest8 import configmap_digest8, job_spec_digest8
 from renderer.template_filters.homepage_tiles import netpol_callers
 
 VERIFY_SA = "sonarr-verify"
@@ -42,20 +43,26 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
     sonarr renames the Job and Flux runs it again.
     """
     digest = job.digest8([deployment(ctx)])
+    seed = servarr.notification_seed(
+        ctx,
+        role_file(ctx, "defaults/main.yml", role="arr-notification"),
+        role_file(ctx, "files/seed_arr_notification.py", role="arr-notification"),
+        digest,
+    )
     return {
         "job.yaml": verify_job(ctx, digest),
         "notification.yaml": [
             servarr.notification_secret(ctx),
             *digest_job(
                 ctx,
-                **servarr.notification_seed(
-                    ctx,
-                    role_file(ctx, "defaults/main.yml", role="arr-notification"),
-                    role_file(
-                        ctx, "files/seed_arr_notification.py", role="arr-notification"
-                    ),
-                    digest,
-                ),
+                seed.name,
+                seed.script,
+                seed.script_text,
+                seed.head,
+                seed.env,
+                sa=seed.sa,
+                container=seed.container,
+                annotations=seed.annotations,
             ),
         ],
         # No Role: the Jobs read sonarr's API over the pod network and exec into no pod.
@@ -149,12 +156,17 @@ def digest_job(
     may carry text a parameter was written into.
     """
     data = job.script_data(ctx, script, script_text, verify_legs)
-    configmap = f"{name}-{job.data_digest8(data)}"
+    configmap = f"{name}-{configmap_digest8({'data': data})}"
     spec = job.pod_spec(
         ctx, script, configmap, head, env, sa=sa or name, container=container
     )
     return job.documents(
-        ctx, configmap, data, f"{name}-{job.spec_digest8(spec)}", spec, annotations
+        ctx,
+        configmap,
+        data,
+        f"{name}-{job_spec_digest8({'spec': spec})}",
+        spec,
+        annotations,
     )
 
 

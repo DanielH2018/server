@@ -320,9 +320,11 @@ rules, the bundle and the round trip.
   namespace with a public route needs. `scripts/renderer/builders/edge.py:service` takes a
   `namespace` for a Service outside `k8s_namespace`.
   `scripts/renderer/builders/crowdsec.py` holds the CrowdSec agent's init containers,
-  sidecar and volumes. `scripts/renderer/builders/job.py` holds the digest-named Job and
-  its ServiceAccount. `scripts/renderer/builders/servarr.py` holds the \*arr Deployment,
-  its exportarr sidecar and arr-notification's seed Job. Each shape also lives under
+  sidecar and volumes. `scripts/renderer/builders/job.py` holds the pieces of a Job that
+  runs a script from a ConfigMap and its ServiceAccount, and names neither the ConfigMap
+  nor the Job: the role does, with `renderer_lib.digest8`, where the secret-use check reads
+  the hash. `scripts/renderer/builders/servarr.py` holds the \*arr Deployment, its
+  exportarr sidecar and the arguments of arr-notification's seed Job. Each shape also lives under
   `k8s/templates/` until its last template reader moves. The `host_backed` Service and
   those two route arguments have no template, because every role that takes one renders
   through a builder.
@@ -342,14 +344,15 @@ rules, the bundle and the round trip.
   raise, in the builder and in any function the secret is passed to, so the render fails.
   The text an f-string writes is a plain string, which the type no longer holds.
   `scripts/renderer/builders/secret_uses.py:refused_uses` reads the builder's syntax tree
-  for that half, before the builder runs. It is an allow-list: a secret, or text or a
+  for that half, before the builder runs, at the entry `build` executes. It is an allow-list: a secret, or text or a
   container that holds one, may be a dict value, an element, an f-string field, a
   `return` or an argument to a library shape or to a function of the same module. Any
   other position is refused, and so is a `format()` or `.format()` call that takes a
   secret, a holder or a parameter. The check
   follows a secret through names, containers and the module's own functions. In a role's
-  builder only `manifests` is called from outside, so a helper's parameter carries what
-  its call sites hand it: a helper that is handed no secret may transform its text. In a
+  builder only the entry `build` executes is called from outside (`manifests`, or a Job
+  kind's `verify` or `precheck`), so a helper's parameter carries what its call sites hand
+  it: a helper that is handed no secret may transform its text. In a
   library module every parameter may be a secret. The check does not
   follow text into a library function, where the secret is a parameter: the check's
   docstring states that bound. The text `payload` returns is a secret, whatever its
@@ -357,8 +360,8 @@ rules, the bundle and the round trip.
   `scripts/renderer/builders/payload.py:public_payload`, which fails on a template that
   names a secret key, as the monitor-bridge builder does for its env file and the
   observability builder for each config it checksums.
-  `scripts/renderer/tests/builder/test_builder_secret_uses.py` runs it over every builder
-  and the library, and `test_builder_secret_uses_properties.py` generates the routes a
+  `scripts/renderer/tests/builder/test_builder_secret_uses.py` runs it over every entry
+  of every builder, and over the library, and `test_builder_secret_uses_properties.py` generates the routes a
   secret takes. The type and the check together do for a builder what rule 5 does for a
   template.
 - **Payloads.** A config file or a script stays a Jinja template under the role's
