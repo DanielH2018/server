@@ -399,14 +399,12 @@ def test_each_linuxserver_pin_parses_under_its_versioning(dep: Dep) -> None:
         (QBITTORRENT, "5.3.1_v2.1.3-ls492", True),
         (QBITTORRENT, "6.0.0_v2.2.0-ls1", True),
         (QBITTORRENT, "5.3.1_v1.2.20-ls492", True),
-        (QBITTORRENT, "5.3.1-libtorrentv1", False),
-        (QBITTORRENT, "5.3.1", False),
-        (QBITTORRENT, "latest", False),
-        (QBITTORRENT, "14.3.5.99202106151345-7374-667d4e421ubuntu20.04.1-ls137", False),
+        (QBITTORRENT, "5.3.1-ls10", False),
+        (QBITTORRENT, "5.3.1.2-ls10", False),
         (WIREGUARD_PINS[0], "1.0.20260223-r0-ls132", True),
         (WIREGUARD_PINS[0], "1.0.20260301-r1-ls1", True),
-        (WIREGUARD_PINS[0], "1.0.20260223-r0", False),
-        (WIREGUARD_PINS[0], "latest", False),
+        (WIREGUARD_PINS[0], "1.0.20260223-ls10", False),
+        (WIREGUARD_PINS[0], "1.0.20260223.1-ls10", False),
     ],
 )
 def test_split_linuxserver_versioning_reads_only_release_tags(
