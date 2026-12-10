@@ -8,20 +8,19 @@ digest resolving to an OLDER release is indistinguishable from one resolving to 
 n8n's group is `automerge: false` and a human reads the PR. On `k8s/roles/*/defaults/main.yml`
 the same shape is automerged (renovate.json's digest rule) AND auto-deployable, so there is no
 human in it at all. The fence has a second arm: a denied role's bump does not
-automerge either (test_renovate_automerge_follows_the_autodeploy_denylist.py), so for the
-expensive three a human reads the PR as well as deploying it.
+automerge either (test_renovate_automerge_follows_the_autodeploy_denylist.py), so for an
+expensive role a human reads the PR as well as deploying it.
 
 # DECIDED: the class is accepted for the services whose regression is cheap, and fenced by the
-# auto-deploy denylist for the ones whose regression is not. Censused 2026-09-10: of the 13 k8s
-# roles carrying this pin shape, the three expensive ones — qbittorrent, tdarr,
-# healthchecks — were ALREADY denied auto-deploy, as were cloudflare-ddns and dri-device-plugin.
-# The eight that remain eligible are stateless front-ends and probes on `:latest`, where a
-# backwards step costs a redeploy and no data. Option 3 in the issue (a CI job resolving each
-# digest to a version) buys a version comparison for those eight at the price of a network
-# transport nothing else in CI needs; option 1's ledger costs a manual append per bump on
-# sixteen automerged pins. Neither is worth it at that exposure. What this file makes
-# executable is the FENCE rather than the acceptance: the expensive three may not quietly
-# become auto-deployable while still carrying an unreadable pin.
+# auto-deploy denylist for the ones whose regression is not. Censused 2026-12-10: 9 k8s roles
+# carry this pin shape and no expensive role is among them; qbittorrent and tdarr pin a
+# version tag. cloudflare-ddns and dri-device-plugin are denied auto-deploy. The seven that
+# remain eligible are front-ends and probes on `:latest`, where a backwards step costs a
+# redeploy. Option 3 in the issue (a CI job resolving each digest to a version) buys a version
+# comparison for those seven at the price of a network transport nothing else in CI needs;
+# option 1's ledger costs a manual append per bump on each automerged pin. Neither is worth it
+# at that exposure. What this file makes executable is the FENCE rather than the acceptance:
+# an expensive role may not carry an unreadable pin while it is auto-deployable.
 
 Run: uv run pytest tests/deploy/test_channel_tag_digest_pins_stay_off_autodeploy.py
 """
@@ -42,7 +41,7 @@ _PIN = re.compile(
 # is a judgement no file states.
 _EXPENSIVE = frozenset({"qbittorrent"})
 
-_CENSUS_FLOOR = 10
+_CENSUS_FLOOR = 7
 
 
 def _pinned_roles() -> set[str]:
@@ -56,10 +55,17 @@ def _pinned_roles() -> set[str]:
 
 
 def test_the_census_still_finds_the_pins_it_is_about():
-    """Non-vacuity, both ways: the shape is still present, and still on the named roles."""
+    """Non-vacuity: the shape is still present in the roles' defaults."""
     pinned = _pinned_roles()
     assert len(pinned) >= _CENSUS_FLOOR, sorted(pinned)
-    assert _EXPENSIVE <= pinned, sorted(_EXPENSIVE - pinned)
+
+
+def test_a_channel_pin_is_read_as_one():
+    """The must-fire half, on the qbittorrent pin shape the fence exists for."""
+    assert _PIN.search(
+        "qbittorrent_k8s_image: lscr.io/linuxserver/qbittorrent:latest@sha256:"
+        + "b" * 64
+    )
 
 
 def test_a_version_pin_is_not_read_as_a_channel_pin():
@@ -72,16 +78,14 @@ def test_a_version_pin_is_not_read_as_a_channel_pin():
 
 @pytest.mark.parametrize("role", sorted(_EXPENSIVE))
 def test_an_expensive_channel_pin_is_denied_auto_deploy(role):
-    """The RED half: promote one of these while its pin stays unreadable and this fails.
+    """Promote one of these while its pin is unreadable and this fails.
 
     A digest bump on an auto-deployable role merges and deploys itself, so for these the
     first sign of a downgrade would be the service behaving like an older release. Either keep
-    the role denylisted, or move its pin to a version tag a diff can be read against — the
-    guard accepts the second remedy because the pin then leaves the census.
+    the role denylisted, or pin a version tag a diff can be read against, which takes the
+    role out of the census.
     """
-    if role not in _pinned_roles():
-        pytest.skip(f"{role} no longer carries a channel-tag-plus-digest pin")
-    assert role in _denylist(), (
+    assert role not in _pinned_roles() or role in _denylist(), (
         f"{role} carries a `:<channel>@sha256:` pin, whose bumps automerge with no version in "
         "the diff, and is no longer denied auto-deploy — see the DECIDED marker in this file"
     )

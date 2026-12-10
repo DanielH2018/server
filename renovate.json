@@ -835,6 +835,26 @@
       "automerge": false
     },
     {
+      "description": "LinuxServer tags qBittorrent `<qbittorrent>_v<libtorrent>-lsNN` (e.g. 5.3.1_v2.1.3-ls491), which the LinuxServer rule rejects. The libtorrent major is the compatibility, so a libtorrent v1 build is never offered and a libtorrent major needs a hand edit. The `-libtorrentv1` and bare-version tags carry no `-ls` and are not offered. It must follow the LinuxServer rule.",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "lscr.io/linuxserver/qbittorrent"
+      ],
+      "versioning": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)_(?<compatibility>v\\d+)\\.\\d+\\.\\d+-ls(?<revision>\\d+)$"
+    },
+    {
+      "description": "LinuxServer tags WireGuard `1.0.<wireguard-tools date>-rN-lsNN` (e.g. 1.0.20260223-r0-ls131), which the LinuxServer rule rejects. The date is the patch and the Alpine package release `rN` the build. It must follow the LinuxServer rule.",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "lscr.io/linuxserver/wireguard"
+      ],
+      "versioning": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)-r(?<build>\\d+)-ls(?<revision>\\d+)$"
+    },
+    {
       "description": "Keep prek.toml hook bumps in their own group, apart from the container-image group. The non-major automerge and 7-day soak already apply; this rule only overrides the group name.",
       "matchFileNames": [
         "prek.toml"
