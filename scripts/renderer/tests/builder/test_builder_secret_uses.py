@@ -175,6 +175,16 @@ REFUSED = {
         'value = __builtins__["format"](ctx[ctx["key"]])',
         "__builtins__ reads a variable by its name",
     ),
+    "a payload reached from the library's parent package": (
+        "from renderer import builders\n"
+        '    value = builders.payload.payload(ctx, "app.conf.j2").upper()',
+        "a secret's .upper is read",
+    ),
+    "a payload reached from the top package": (
+        "import renderer.renderer_lib\n"
+        '    value = renderer.builders.payload.payload(ctx, "app.conf.j2").upper()',
+        "a secret's .upper is read",
+    ),
     "a module whose name only starts as the library's": (
         "from renderer.builders_extra import url\n    value = url(password)",
         "passed to a call",

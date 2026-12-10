@@ -45,12 +45,13 @@ passed or bound as a value. `secret_unreadable` refuses each formatter handed an
 literals, each read of a variable by its name and each read of an attribute by a computed
 name, and this module refuses `%` on text whose operand a parameter built.
 
-A library shape is a name imported from `renderer.builders` or a module under it, under
-whatever name it is imported as. The check does not follow text into one: a library module is
-checked on its own, where the secret is a parameter. Nor does it follow `ctx`, a copy of it or
-a library parameter into a callee that is neither a function of the module nor a library
-shape. `SecretRef` covers each of these: it raises on every use but a format with no spec. So
-the check has four bounds, and a test pins each:
+A library shape is a function of `renderer.builders` or a module under it, through whatever
+import reaches it: `from renderer import builders` and `import renderer` reach one too. The
+check does not follow text into one: a library module is checked on its own, where the secret
+is a parameter. Nor does it follow `ctx`, a copy of it or a library parameter into a callee
+that is neither a function of the module nor a library shape. `SecretRef` covers each of
+these: it raises on every use but a format with no spec. So the check has four bounds, and a
+test pins each:
 
 - a library function that transforms a string it was handed with a secret already written
   into it, without an f-string of its own;
@@ -142,7 +143,7 @@ class _Module:
         self.declared_outer: dict[ast.AST, set[str]] = {}
         self.functions: dict[str, list[ast.FunctionDef | ast.AsyncFunctionDef]] = {}
         self.returns: dict[str, Kind | None] = {}
-        self.shapes = dict(_library_names(tree))
+        self.imports = dict(_imports(tree))
         self._index(tree, tree)
         # A name can be bound from one bound later in the text, and a parameter from a call
         # below its function, so bind until nothing rises.
@@ -434,12 +435,11 @@ class _Module:
         return isinstance(function, ast.Name) and function.id in self.functions
 
     def _shape(self, function: ast.expr) -> str | None:
-        """The library name a call of `function` calls, under whatever name it was imported."""
-        owner, _, name = (_dotted(function) or "").rpartition(".")
-        if not owner:
-            return self.shapes.get(name)
-        held = any(f"{owner}.".startswith(f"{k}.") for k in self.shapes)
-        return name if held else None
+        """The library name a call of `function` calls, through whatever import reached it."""
+        root, _, rest = (_dotted(function) or "").partition(".")
+        path = ".".join(filter(None, [self.imports.get(root), rest]))
+        owner, _, name = path.rpartition(".")
+        return name if root in self.imports and _in_library(owner) else None
 
     def _is_modelled(self, call: ast.Call) -> bool:
         """Whether the check knows what `call` returns, and so reads it where it stands."""
@@ -608,16 +608,20 @@ class _Module:
         return kind is Kind.WRITTEN and in_an_error
 
 
-def _library_names(tree: ast.Module) -> Iterator[tuple[str, str]]:
-    """Each name `tree` binds by importing from the builder library, and the name imported."""
+def _imports(tree: ast.Module) -> Iterator[tuple[str, str]]:
+    """Each name `tree` binds by an import, and the dotted path of what it names.
+
+    `import a.b` binds `a` to the package `a`, and `import a.b as c` binds `c` to `a.b`.
+    """
     for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and _in_library(node.module or ""):
-            yield from ((a.asname or a.name, a.name) for a in node.names)
-        elif isinstance(node, ast.Import):
-            # `import renderer.builders.x` reaches every library module by its dotted path.
+        if isinstance(node, ast.ImportFrom):
             yield from (
-                (a.asname or LIBRARY, a.name) for a in node.names if _in_library(a.name)
+                (a.asname or a.name, f"{node.module}.{a.name}") for a in node.names
             )
+        elif isinstance(node, ast.Import):
+            for a in node.names:
+                root = a.name.partition(".")[0]
+                yield (a.asname, a.name) if a.asname else (root, root)
 
 
 def _in_library(module: str) -> bool:
