@@ -13,7 +13,7 @@ from enum import IntEnum
 class Kind(IntEnum):
     """What a value carries, from the least restricted to the most."""
 
-    # A literal key that names no secret reads nothing from it, as `ctx["port"]` does.
+    # A literal string key that names no secret reads nothing from it, as `ctx["port"]` does.
     PARAMETER = 1
     # Built from a parameter, as `dict(ctx)` is: any key may read a secret from it.
     DERIVED = 2

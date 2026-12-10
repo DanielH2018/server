@@ -96,9 +96,9 @@ ROUTES = {
         'value = getattr("{0[redis_password]}", "format")(dict(ctx))',
         "a formatter is passed or bound",
     ),
-    "a formatter read by a string key": (
-        'value = str.__dict__["format_map"]("{redis_password}", dict(ctx))',
-        "a formatter is passed or bound",
+    "a formatter read from a type's __dict__": (
+        'value = str.__dict__["for" + "mat_map"]("{redis_password}", dict(ctx))',
+        "__dict__ reads a variable by its name",
     ),
     "format passed as a value": (
         "value = list(map(format, ctx.values()))",

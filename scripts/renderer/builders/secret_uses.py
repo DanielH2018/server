@@ -10,17 +10,22 @@ The check is an allow-list. It tracks:
 - a secret: a subscript or `.get()` whose key is a literal secret key, an f-string that
   interpolates one, the text `payload` renders, and what a library shape returns when it
   was handed one;
-- a holder: a dict, list, tuple or set display, or a comprehension, that holds a secret;
+- a holder: a dict, list, tuple or set display, or a comprehension, that holds a secret,
+  and what `plain` or `unwrap` returns when handed one or, in a role's builder, `ctx` or a
+  copy of it;
 - a parameter, which may be handed a secret, and the text an f-string writes one into.
-  A literal key that names no secret reads nothing from a parameter, as `ctx["port"]` does;
+  A literal string key that names no secret reads nothing from a parameter, as
+  `ctx["port"]` does. A number or a key that is no literal reads what the parameter
+  carries, as `parts[0]` does;
 - in a role's builder, a value built from a parameter, as `dict(ctx)`, `{**ctx}` and the
   loop variable of `ctx.values()` are. Any key may read a secret from it, so it carries
   what a parameter does. A library module is checked with every parameter standing for a
   secret, so the check follows no copy there.
-  In a role's builder only `manifests` is called from outside, so a parameter of any other
-  plain function that is only ever called by name carries what its call sites hand it and
-  its defaults give it, and nothing more. Its `*args` and `**kwargs` hold what a call hands
-  them. A library function, a method, a lambda, a decorated function and a function named
+  In a role's builder only its entry is called from outside: `manifests`, or the `verify`
+  or `precheck` of a Job kind, whichever `renderer.builders.role.build` runs. So a
+  parameter of any other plain function that is only ever called by name carries what its
+  call sites hand it and its defaults give it, and nothing more. Its `*args` and
+  `**kwargs` hold what a call hands them. A library function, a method, a lambda, a decorated function and a function named
   as a value keep the rule: the check cannot read every call.
 
 It follows each through the names it is bound to, a starred name and a `match` capture
@@ -36,17 +41,29 @@ into may not. Every other position is refused: an operand, a slice, a method, a
 comparison, a test, a `match` pattern that compares, an error's message, and an argument to
 anything else. So is each way out of a function that the check cannot follow to its
 reader: a `yield`, a method's `return`, an attribute, a class body's name, and a function
-passed or bound as a value. `secret_unreadable` refuses each formatter and each read of a
-variable by its name, whatever it is handed, and this module refuses `%` on text whose
-operand a parameter built.
+passed or bound as a value. `secret_unreadable` refuses each formatter handed anything but
+literals, each read of a variable by its name and each read of an attribute by a computed
+name, and this module refuses `%` on text whose operand a parameter built.
 
-A library shape is a name imported from `renderer.builders`. The check does not follow text
-into one: a library module is checked on its own, where the secret is a parameter. So the
-bound of the check is a library function that transforms a string it was handed with a
-secret already written into it, without an f-string of its own. `SecretRef` covers the
-function handed the secret itself, and a key that is no literal.
+A library shape is a function of `renderer.builders` or a module under it, through whatever
+import reaches it: `from renderer import builders` and `import renderer` reach one too. The
+check does not follow text into one: a library module is checked on its own, where the secret
+is a parameter. Nor does it follow `ctx`, a copy of it or a library parameter into a callee
+that is neither a function of the module nor a library shape. `SecretRef` covers each of
+these: it raises on every use but a format with no spec. So the check has four bounds, and a
+test pins each:
 
-`renderer.builders.role.render` runs the check on a role's builder before the builder runs.
+- a library function that transforms a string it was handed with a secret already written
+  into it, without an f-string of its own;
+- a library function that reads a secret by a literal key that names no secret, from a dict
+  a role built, as `data["password"]` reads one. A library reads the role's `ctx` by its
+  keys, as `ctx["domain"]` does, so the check cannot tell the two apart;
+- a callee outside the module and the library that formats the value itself, as
+  `jinja2.Template('{{ "{}".format(redis_password) }}').render(ctx)` does;
+- a library function that hands a parameter to `plain` or `unwrap` and transforms what
+  comes back, as `digest.digest8` hashes it. `SecretRef` no longer covers that value.
+
+`renderer.builders.role.build` runs the check on a role's builder before the builder runs.
 """
 
 import ast
@@ -67,6 +84,8 @@ from renderer.builders.secret_unreadable import FORMATTERS, callee, unreadable
 LIBRARY = "renderer.builders"
 # Its text holds each secret its template names.
 PAYLOAD = "payload"
+# Each turns every `SecretRef` it is handed back into plain text.
+UNWRAPPERS = {"plain", "unwrap"}
 _FILLERS = {"append", "extend", "insert", "add", "update", "setdefault"}
 _HOLDER_METHODS = _FILLERS | {"items", "values", "keys", "get", "pop", "copy"}
 _SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
@@ -124,7 +143,7 @@ class _Module:
         self.declared_outer: dict[ast.AST, set[str]] = {}
         self.functions: dict[str, list[ast.FunctionDef | ast.AsyncFunctionDef]] = {}
         self.returns: dict[str, Kind | None] = {}
-        self.shapes = set(_library_names(tree))
+        self.imports = dict(_imports(tree))
         self._index(tree, tree)
         # A name can be bound from one bound later in the text, and a parameter from a call
         # below its function, so bind until nothing rises.
@@ -363,8 +382,10 @@ class _Module:
             return self._read(self.kind(node.value), node.slice)
         if isinstance(node, ast.Call) and self._is_modelled(node):
             return self._call_kind(node)
-        if isinstance(node, ast.Call) and self._reads_a_plain_key(node):
-            return self._derived(self.kind(a) for a in _arguments(node)[1:])
+        if isinstance(node, ast.Call) and self._gets_from_a_parameter(node):
+            read = self._read(Kind.PARAMETER, node.args[0])
+            default = self._derived(self.kind(a) for a in _arguments(node)[1:])
+            return max((k for k in (read, default) if k), default=None)
         # Any other expression built on a secret is one, so a name bound to it stays tracked,
         # and one built on a parameter may hold a secret, as `dict(ctx)` does.
         children = (
@@ -379,7 +400,8 @@ class _Module:
         if base is Kind.HOLDER or self._names_a_key(key):
             return Kind.SECRET
         if base is Kind.PARAMETER:
-            return None if isinstance(key, ast.Constant) else Kind.PARAMETER
+            plain = isinstance(key, ast.Constant) and isinstance(key.value, str)
+            return None if plain else Kind.PARAMETER
         return self._derived([base, self.kind(key)])
 
     def _names_a_key(self, node: ast.expr) -> bool:
@@ -402,30 +424,27 @@ class _Module:
         built = text_kind(carried, Kind.HOLDER)
         return built or (Kind.DERIVED if carried and self.follows_copies else None)
 
-    def _reads_a_plain_key(self, call: ast.Call) -> bool:
-        """Whether `call` is `.get()` of a parameter with a literal key that names no secret."""
+    def _gets_from_a_parameter(self, call: ast.Call) -> bool:
+        """Whether `call` is `.get()` of a parameter, which reads what a subscript does."""
         function = call.func
-        return (
-            isinstance(function, ast.Attribute)
-            and function.attr == "get"
-            and self.kind(function.value) is Kind.PARAMETER
-            and bool(call.args)
-            and isinstance(call.args[0], ast.Constant)
-        )
+        if not isinstance(function, ast.Attribute) or function.attr != "get":
+            return False
+        return bool(call.args) and self.kind(function.value) is Kind.PARAMETER
 
     def _is_local(self, function: ast.expr) -> bool:
         return isinstance(function, ast.Name) and function.id in self.functions
 
-    def _is_shape(self, function: ast.expr) -> bool:
-        root = function
-        while isinstance(root, ast.Attribute):
-            root = root.value
-        return isinstance(root, ast.Name) and root.id in self.shapes
+    def _shape(self, function: ast.expr) -> str | None:
+        """The library name a call of `function` calls, through whatever import reached it."""
+        root, _, rest = (_dotted(function) or "").partition(".")
+        path = ".".join(filter(None, [self.imports.get(root), rest]))
+        owner, _, name = path.rpartition(".")
+        return name if root in self.imports and _in_library(owner) else None
 
     def _is_modelled(self, call: ast.Call) -> bool:
         """Whether the check knows what `call` returns, and so reads it where it stands."""
         function = call.func
-        if self._is_local(function) or self._is_shape(function):
+        if self._is_local(function) or self._shape(function):
             return True
         if not isinstance(function, ast.Attribute):
             return False
@@ -439,9 +458,13 @@ class _Module:
         function = call.func
         if isinstance(function, ast.Name) and function.id in self.functions:
             return self.returns.get(function.id)
-        if self._is_shape(function) and callee(function) != PAYLOAD:
+        shape = self._shape(function)
+        kinds = [self.kind(a) for a in _arguments(call)]
+        if shape in UNWRAPPERS:
+            return Kind.HOLDER if self._holder(kinds) else None
+        if shape is not None and shape != PAYLOAD:
             # A shape can return text, so what it returns is no holder to index.
-            return text_kind((self.kind(a) for a in _arguments(call)), Kind.HOLDER)
+            return text_kind(kinds, Kind.HOLDER)
         return Kind.SECRET
 
     def refusals(self) -> Iterator[str]:
@@ -571,7 +594,7 @@ class _Module:
         if not isinstance(call, ast.Call):
             return False
         function = call.func
-        if self._is_local(function) or self._is_shape(function):
+        if self._is_local(function) or self._shape(function):
             return True
         if isinstance(function, ast.Attribute) and function.attr in _FILLERS:
             return True
@@ -585,17 +608,32 @@ class _Module:
         return kind is Kind.WRITTEN and in_an_error
 
 
-def _library_names(tree: ast.Module) -> Iterator[str]:
-    """Each name `tree` binds by importing from the builder library."""
+def _imports(tree: ast.Module) -> Iterator[tuple[str, str]]:
+    """Each name `tree` binds by an import, and the dotted path of what it names.
+
+    `import a.b` binds `a` to the package `a`, and `import a.b as c` binds `c` to `a.b`.
+    """
     for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and (node.module or "").startswith(LIBRARY):
-            yield from (alias.asname or alias.name for alias in node.names)
-        elif isinstance(node, ast.Import):
+        if isinstance(node, ast.ImportFrom):
             yield from (
-                alias.asname
-                for alias in node.names
-                if alias.asname and alias.name.startswith(LIBRARY)
+                (a.asname or a.name, f"{node.module}.{a.name}") for a in node.names
             )
+        elif isinstance(node, ast.Import):
+            for a in node.names:
+                root = a.name.partition(".")[0]
+                yield (a.asname, a.name) if a.asname else (root, root)
+
+
+def _in_library(module: str) -> bool:
+    return module == LIBRARY or module.startswith(f"{LIBRARY}.")
+
+
+def _dotted(node: ast.expr) -> str | None:
+    """`a.b.c` for a chain of attributes read from a name, and None for anything else."""
+    if isinstance(node, ast.Attribute):
+        owner = _dotted(node.value)
+        return owner and f"{owner}.{node.attr}"
+    return node.id if isinstance(node, ast.Name) else None
 
 
 def _defaults(arguments: ast.arguments) -> list[ast.expr]:

@@ -4,7 +4,9 @@ Each example carries a secret from its `ctx` read through a generated chain of t
 the check tracks: a name, a starred name, an f-string, a holder and back out, a function of
 the module and its `*args` and `**kwargs`, a comprehension, a conditional, a `match` capture. The oracle is the construction: the chain ends either in a
 position that ships the value unchanged, which must be clean, or in one that could change it,
-which must be refused on that line. The property tests run under the profile
+which must be refused on that line. A library function's examples start instead from text
+an f-string wrote a read of a parameter into, since a library module is checked with every
+parameter standing for a secret. The property tests run under the profile
 `tests/hypothesis_profiles.py` loads.
 
 Run: uv run pytest scripts/renderer/tests/builder/test_builder_secret_uses_properties.py
@@ -144,5 +146,46 @@ def test_a_secret_that_lands_where_it_ships_unchanged_is_clean(routes, ending):
 def test_a_secret_that_lands_where_it_could_change_is_flagged(routes, ending):
     tree, line = _builder(routes, ending)
     assert [found.partition(":")[0] for found in refused_uses(tree, KEYS, ENTRY)] == [
+        f"line {line}"
+    ]
+
+
+# Each reads from a library function's parameter a value the role may have made a secret.
+library_reads = st.one_of(
+    st.integers(-3, 3).map(lambda index: f"parts[{index}]"),
+    st.sampled_from(["data", "data[key]", "data.get(key)", "data[0]", "data[key][1]"]),
+)
+
+
+def _library(read: str, routes: list[str], ending: str) -> tuple[ast.Module, int]:
+    """A library function that writes `read` into text, then as `_builder` does."""
+    lines = [f'v0 = f"<{{{read}}}>"']
+    for i, route in enumerate(routes):
+        lines += route.format(old=f"v{i}", new=f"v{i + 1}", i=i).splitlines()
+    lines.append(ending.format(name=f"v{len(routes)}"))
+    body = "".join(f"    {line}\n" for line in lines)
+    source = (
+        "from renderer.builders import shapes\n"
+        "def opaque(data, key, *parts):\n"
+        f"{body}"
+        "    return value\n"
+    )
+    return ast.parse(source), 2 + len(lines)
+
+
+@given(library_reads, routes, st.sampled_from(SHIPS_UNCHANGED))
+def test_a_library_secret_that_lands_where_it_ships_unchanged_is_clean(
+    read, routes, ending
+):
+    tree, _line = _library(read, routes, ending)
+    assert refused_uses(tree, KEYS) == []
+
+
+@given(library_reads, routes, st.sampled_from(COULD_CHANGE))
+def test_a_library_secret_that_lands_where_it_could_change_is_flagged(
+    read, routes, ending
+):
+    tree, line = _library(read, routes, ending)
+    assert [found.partition(":")[0] for found in refused_uses(tree, KEYS)] == [
         f"line {line}"
     ]
