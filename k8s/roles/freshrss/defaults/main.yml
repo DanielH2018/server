@@ -43,7 +43,10 @@ manifests_extra_rollouts:
 # a value as `drift` when the live value differs, and a key pinned to null with its live value
 # under `unpinned`. Pin a null key from that log line. No path may pass through a credential:
 # files/config_check.py:SECRET_SEGMENTS refuses one. The internal host allowlist is recorded
-# here and still set in the UI, never through the INTERNAL_HOST_ALLOWLIST env var.
+# here and set in the UI, not through the INTERNAL_HOST_ALLOWLIST env var: see the role's
+# CLAUDE.md. `xpath` maps a scraped feed's name to its rules, the `xpath` object of the feed's
+# attributes in data/users/<user>/db.sqlite; the check prints a feed it does not name under
+# `unpinned`, rules and all, ready to copy here.
 freshrss_k8s_app_config:
   system:
     base_url: "https://freshrss.{{ domain }}"
@@ -61,4 +64,5 @@ freshrss_k8s_app_config:
     archiving.keep_labels: null
     archiving.keep_unreads: null
     extensions_enabled: null
+  xpath: {}
 freshrss_k8s_config_check_image: python:3.15-alpine@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
