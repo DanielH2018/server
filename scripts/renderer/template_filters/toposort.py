@@ -1,7 +1,7 @@
 """Orders the k8s services.
 
 `toposort_containers` orders the renderer's entries by the map `build_k8s_dep_map` derives from
-each role's templates and entry. Every entry is a k8s service; the Pi's services deploy from
+each role's templates or builder, and its entry. Every entry is a k8s service; the Pi's services deploy from
 `compose_services` in its package.
 """
 
@@ -9,9 +9,12 @@ import heapq
 import os
 from collections.abc import Collection, Mapping, Sequence
 from graphlib import CycleError, TopologicalSorter
+from pathlib import Path
 from typing import Any
 
 from lib.container_entry import gated
+from lib.repo_paths import BUILDER_FILE
+from renderer.builders.traefik_writers import builder_writes_traefik_crd
 
 
 class DependencyCycle(ValueError):
@@ -93,23 +96,14 @@ def _entry_is_routed(container: Mapping[str, Any]) -> bool:
     return bool(container.get("hostname"))
 
 
-def _role_renders_traefik_crd(role_templates_dir: str | os.PathLike[str]) -> bool:
-    """Whether a k8s role's templates render a traefik.io object (see _TRAEFIK_CRD_MARKERS)."""
-    try:
-        names = os.listdir(role_templates_dir)
-    except OSError:
-        return False
-    for name in names:
-        if not name.endswith(".j2"):
-            continue
-        try:
-            with open(os.path.join(role_templates_dir, name), encoding="utf-8") as fh:
-                text = fh.read()
-        except OSError:
-            continue
-        if any(marker in text for marker in _TRAEFIK_CRD_MARKERS):
-            return True
-    return False
+def _role_renders_traefik_crd(role_dir: Path) -> bool:
+    """Whether a k8s role's builder, or else its templates, render a traefik.io object."""
+    if (builder := role_dir / BUILDER_FILE).is_file():
+        return builder_writes_traefik_crd(builder)
+    return any(
+        any(marker in tpl.read_text() for marker in _TRAEFIK_CRD_MARKERS)
+        for tpl in (role_dir / "templates").glob("*.j2")
+    )
 
 
 def build_k8s_dep_map(
@@ -123,7 +117,7 @@ def build_k8s_dep_map(
     position. Three rules are derived, which is what lets a new role's edges arrive for free:
 
       * every routed role depends on traefik -- routed meaning the entry declares a
-        `hostname`, or the role's own templates render a Traefik CRD
+        `hostname`, or the role's own templates or builder render a Traefik CRD
       * every gated entry (`lib.container_entry.gated`) depends on authelia
       * each K8S_APPLIES_LAST role (netpol-baseline) depends on every other entry outside
         that set, so it applies last wherever the list puts it
@@ -154,8 +148,7 @@ def build_k8s_dep_map(
         if gated(c) and name != "authelia":
             deps.add("authelia")
         if name != "traefik":
-            role_templates = os.path.join(k8s_roles, name, "templates")
-            if _entry_is_routed(c) or _role_renders_traefik_crd(role_templates):
+            if _entry_is_routed(c) or _role_renders_traefik_crd(Path(k8s_roles, name)):
                 deps.add("traefik")
         dep_map[name] = sorted(deps)
     return dep_map

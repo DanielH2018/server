@@ -5,6 +5,7 @@ overrides, to assert on its output. `_k8s_render.rendered_docs` renders every te
 deploy's own context and does not serve that shape.
 """
 
+import functools
 from pathlib import Path
 
 from lib.estate import host_vars, shared_vars
@@ -19,7 +20,8 @@ from lib.k8s_roles import manifest_template
 
 from lib.k8s_yaml import install_lookup
 from _helpers import K8S_ROLES
-from lib.repo_paths import K3S_DEFAULTS
+from _k8s_render import render_texts
+from lib.repo_paths import K3S_DEFAULTS, has_builder
 
 
 K8S = K8S_ROLES
@@ -70,6 +72,46 @@ def _route_templates(role: str) -> list[Path]:
     if shared is not None and shared not in own:
         own.append(shared)
     return own
+
+
+def _ingressroutes(text: str) -> list[dict]:
+    return [
+        doc
+        for doc in yaml_fast.safe_load_all(text)
+        if isinstance(doc, dict) and doc.get("kind") == "IngressRoute"
+    ]
+
+
+@functools.cache
+def _built_routes(
+    role: str, overrides: tuple[tuple[str, object], ...]
+) -> dict[str, list[dict]]:
+    return {
+        name: docs
+        for _role, name, text in render_texts(dict(overrides), only=frozenset({role}))
+        if (docs := _ingressroutes(text))
+    }
+
+
+def _route_files(entry: ContainerEntry, **overrides) -> dict[str, list[dict]]:
+    """Each manifest file of `entry`'s role that holds an IngressRoute, mapped to those routes.
+
+    The main route is under `ingressroute.yaml`. A template role's come from every template
+    `_route_templates` names, whatever its file lists say. A builder role's come from what its
+    builder writes: its role holds no route template, and the shared default is not its route.
+    `overrides` go on the role's context. The documents are shared; copy one to change it.
+    """
+    role = entry["name"]
+    if has_builder(K8S / role):
+        return _built_routes(role, tuple(sorted(overrides.items())))
+    files = {}
+    for tpl in _route_templates(role):
+        rendered = _render(
+            tpl, **_role_context(role, container_item=entry, **overrides)
+        )
+        if docs := _ingressroutes(rendered):
+            files[tpl.name.removesuffix(".j2").replace("-default", "")] = docs
+    return files
 
 
 def _role_context(role: str, **overrides) -> dict:

@@ -545,6 +545,13 @@ containers_list:
     hostname: "qui"
     port: 7476
     auth_tier: one_factor
+    service_extra_ports:
+      - name: metrics
+        port: 9074
+    # qui's listener follows the item: the Deployment passes the port as QUI__METRICS_PORT.
+    metrics:
+      - job: qui
+        port: 9074
   - name: maintainerr
     weekly_backup_claims: {maintainerr-data: 1}  # Mon
     # Orders the first apply only; Maintainerr reads all three from its database, not at boot.

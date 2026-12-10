@@ -24,6 +24,7 @@ from _secrets_config_rows import SECRETS_CONFIG_ROWS
 from _services_comments_row import NO_DESCRIBED_SERVICES
 from _verify_scripts_row import VERIFY_SCRIPTS_USE_FLUX_JOB_VERIFY
 from _template_macro_rows import TEMPLATE_MACRO_ROWS
+from _builder_shape_rows import BUILDER_SHAPE_ROWS
 
 
 def _role_files(*directories: str) -> list[str]:
@@ -432,6 +433,7 @@ ROWS = (
     *SECRETS_CONFIG_ROWS,
     *DEFAULTS_AND_INVENTORY_ROWS,
     *TEMPLATE_MACRO_ROWS,
+    *BUILDER_SHAPE_ROWS,
     NO_DESCRIBED_SERVICES,
     VERIFY_SCRIPTS_USE_FLUX_JOB_VERIFY,
 )

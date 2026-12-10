@@ -22,7 +22,7 @@ BUILDER_CEILINGS = {
     "digest.py": 25,
     "edge.py": 373,
     "image_context.py": 46,
-    "job.py": 138,
+    "job.py": 135,
     "payload.py": 111,
     "role.py": 284,
     "route_copies.py": 140,
@@ -32,6 +32,7 @@ BUILDER_CEILINGS = {
     "secret_unreadable.py": 143,
     "secret_uses.py": 644,
     "servarr.py": 342,
+    "traefik_writers.py": 73,
     "workload.py": 194,
 }
 BUILDERS_PREFIX = "scripts/renderer/builders/"

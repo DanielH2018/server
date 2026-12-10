@@ -16,9 +16,6 @@ from lib.json_types import as_object
 from _k8s_render import render_role_template
 from _manifest_guards import (
     ALL_VARS_VALUES,
-    _render,
-    _role_context,
-    _route_template,
 )
 
 
@@ -90,13 +87,13 @@ def test_karma_names_authelia_on_both_its_lan_and_public_routes():
 
 
 def test_deploy_ui_names_authelia_on_both_its_lan_and_public_routes():
-    entry = {"name": "deploy-ui", "hostname": "deploy", "port": 8790}
-    template = _route_template("deploy-ui")
-    assert template is not None, "deploy-ui renders no IngressRoute"
-    ctx = _role_context(
-        "deploy-ui", domain="example.com", k8s_public_route=True, container_item=entry
+    matches = _routes_by_name(
+        render_role_template(
+            "deploy-ui",
+            "ingressroute.yaml",
+            {"domain": "example.com", "k8s_public_route": True},
+        )
     )
-    matches = _routes_by_name(_render(template, **ctx))
     assert set(matches) == {"deploy-ui", "deploy-ui-public"}, matches
     assert matches["deploy-ui-public"]["match"] == "Host(`deploy.example.com`)"
     for name, route in matches.items():

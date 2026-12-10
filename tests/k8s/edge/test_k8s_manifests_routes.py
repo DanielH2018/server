@@ -22,9 +22,7 @@ from _manifest_guards import (
     K8S,
     _k8s_entries,
     _render,
-    _role_context,
-    _route_template,
-    _route_templates,
+    _route_files,
 )
 
 
@@ -82,28 +80,17 @@ def test_every_https_route_carries_tls():
 
     The route still applies cleanly, `kubectl get` still shows it, and Traefik logs nothing.
     Requests just fall through to whatever other router matches the host. Reads every route
-    template so a route in a second template is covered too — the monitoring routes live in
+    file so a route in a second file is covered too — the monitoring routes live in
     their own file, and a role's main route can be the shared default under
-    `k8s/templates/`.
+    `k8s/templates/` or what its builder writes.
     """
     for entry in _k8s_entries():
-        for route_tpl in _route_templates(entry["name"]):
-            rendered = _render(
-                route_tpl,
-                **_role_context(
-                    entry["name"], container_item=entry, domain="example.com"
-                ),
-            )
-            docs: list[dict] = [
-                as_object(d, route_tpl.name)
-                for d in yaml_fast.safe_load_all(rendered)
-                if d
-            ]
+        for docs in _route_files(entry, domain="example.com").values():
             for doc in docs:
                 if "https" not in doc["spec"].get("entryPoints", []):
                     continue
                 assert doc["spec"].get("tls"), (
-                    f"{doc['metadata']['name']} ({route_tpl.parent.parent.name}) serves the "
+                    f"{doc['metadata']['name']} ({entry['name']}) serves the "
                     "https entrypoint without a tls block — it will never match a request"
                 )
 
@@ -114,16 +101,8 @@ def test_a_route_ruled_lan_only_renders_no_public_host_with_public_routes_on(nam
     domain = "example.com"
     entry = next(c for c in _k8s_entries() if c["name"] == name)
     hosts = []
-    for route_tpl in _route_templates(name):
-        rendered = _render(
-            route_tpl,
-            **_role_context(
-                name, container_item=entry, domain=domain, k8s_public_route=True
-            ),
-        )
-        docs: list[dict] = [
-            as_object(d, route_tpl.name) for d in yaml_fast.safe_load_all(rendered) if d
-        ]
+    files = _route_files(entry, domain=domain, k8s_public_route=True)
+    for docs in files.values():
         for doc in docs:
             for route in doc["spec"]["routes"]:
                 hosts += re.findall(r"Host\(`([^`]+)`\)", route["match"])
@@ -143,17 +122,8 @@ def test_every_public_host_rule_is_reachable_only_from_the_docker_edge():
     """
     domain = "example.com"
     for entry in _k8s_entries():
-        route_tpl = _route_template(entry["name"])
-        if route_tpl is None:
-            continue
-        rendered = _render(
-            route_tpl,
-            **_role_context(entry["name"], container_item=entry, domain=domain),
-        )
-        docs: list[dict] = [
-            as_object(d, route_tpl.name) for d in yaml_fast.safe_load_all(rendered) if d
-        ]
-        for doc in docs:
+        main = _route_files(entry, domain=domain).get("ingressroute.yaml", [])
+        for doc in main:
             for route in doc["spec"]["routes"]:
                 match = route["match"]
                 hosts = re.findall(r"Host\(`([^`]+)`\)", match)
@@ -202,15 +172,8 @@ def test_routes_reference_a_tlsoption_that_exists_and_is_not_named_default():
         "referenced by name from an IngressRoute"
     )
     for entry in _k8s_entries():
-        tpl = _route_template(entry["name"])
-        if tpl is None:
-            continue
-        rendered = _render(tpl, **_role_context(entry["name"], container_item=entry))
         # Every document: a role may ship more than one IngressRoute.
-        docs: list[dict] = [
-            as_object(d, tpl.name) for d in yaml_fast.safe_load_all(rendered) if d
-        ]
-        for doc in docs:
+        for doc in _route_files(entry).get("ingressroute.yaml", []):
             named = doc["spec"]["tls"]["options"]["name"]
             assert named in defined, (
                 f"{doc['metadata']['name']} references TLS options '{named}', which the "
@@ -238,18 +201,7 @@ def test_no_monitoring_route_serves_a_bare_path_prefix():
     """
     offenders = []
     for entry in _k8s_entries():
-        for route_tpl in _route_templates(entry["name"]):
-            rendered = _render(
-                route_tpl,
-                **_role_context(
-                    entry["name"], container_item=entry, domain="example.com"
-                ),
-            )
-            docs: list[dict] = [
-                as_object(d, route_tpl.name)
-                for d in yaml_fast.safe_load_all(rendered)
-                if d
-            ]
+        for docs in _route_files(entry, domain="example.com").values():
             for doc in docs:
                 name = doc["metadata"]["name"]
                 if not name.endswith("-monitoring"):

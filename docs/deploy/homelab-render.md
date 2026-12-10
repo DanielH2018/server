@@ -329,6 +329,11 @@ rules, the bundle and the round trip.
   `scripts/renderer/tests/builder/test_builder_shapes_match_templates.py` holds the two
   equal, key order included. The library holds the shapes a moved role uses, and only the
   arguments a moved role passes, so a role's move adds what it needs.
+  `tests/repo/_builder_shape_rows.py` holds four census rows that read each builder's
+  syntax tree, the builder halves of the template rows. A container `securityContext`,
+  container `resources` or LSIO `PUID`/`PGID` entry written as a literal dict fails its
+  row, as does a Deployment or DaemonSet that writes a field `spec_shell` or `pod_shell`
+  owns. A root container's `securityContext` stays literal.
 - **A verify Job reads the builder's documents.** `render_tag` passes every template under
   the role's `templates/verify/` and `templates/precheck/` the variable
   `manifests_documents`: each manifest file's documents as the builder wrote them, without
@@ -411,9 +416,15 @@ rules, the bundle and the round trip.
   `tests/repo/census_rows/test_census_rows_roles.py` read each builder for the files it
   embeds.
   `scripts/docs/catalog_lib/catalog_backup.py` reads the claims a builder role's pods
-  mount from its stub-mode manifests.
-  A reader that scans template text does not read a builder:
-  `scripts/renderer/template_filters/toposort.py:_role_renders_traefik_crd`.
+  mount, and the PVCs it writes, from its stub-mode manifests.
+  `scripts/renderer/template_filters/toposort.py:_role_renders_traefik_crd` reads a
+  builder's syntax tree, because the renderer derives the order before it renders a tag. A
+  builder writes a Traefik object when it spells a `traefik.io/` `apiVersion` or calls a
+  library function that returns one
+  (`scripts/renderer/builders/traefik_writers.py:traefik_writers`).
+  `tests/deploy/test_k8s_toposort.py::test_the_derived_traefik_edge_agrees_with_the_render`
+  holds that reading to the render. The route guards of `tests/k8s/edge/` read a builder
+  role's IngressRoutes from its render through `tests/k8s/_manifest_guards.py:_route_files`.
   `scripts/docs/fragments_lib/fragments_hosts.py:read_loadbalancers` reads a builder role's
   LoadBalancer Services from its render. Check each when a role moves: a routed one needs a
   `hostname` on its entry, and `scripts/docs/gen_role_glance.py` must write the same block
