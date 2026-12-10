@@ -12,7 +12,7 @@ import re
 from collections.abc import Iterator
 from pathlib import Path
 
-from lib.repo_paths import BUILDER_FILE
+from lib.repo_paths import builder_files
 
 # A path built from a variable is not matched.
 _CROSS_ROLE_FILE = re.compile(
@@ -23,9 +23,7 @@ _CROSS_ROLE_FILE = re.compile(
 def embedding_sources(role_dir: Path) -> Iterator[Path]:
     """Each file of the role at `role_dir` that can embed a file: its templates and its builder."""
     yield from role_dir.glob("templates/**/*.j2")
-    builder = role_dir / BUILDER_FILE
-    if builder.is_file():
-        yield builder
+    yield from builder_files(role_dir)
 
 
 def cross_role_files(text: str) -> list[str]:

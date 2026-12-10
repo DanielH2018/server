@@ -16,7 +16,7 @@ import re
 from pathlib import Path
 
 from lib.k8s_roles import role_callers
-from lib.repo_paths import BUILDER_FILE
+from lib.repo_paths import BUILDER_FILE, builder_files
 
 from _helpers import REPO
 
@@ -39,9 +39,8 @@ def _manifest_names(role: Path) -> list[str]:
     """The names of the role's manifest templates, and the file names its builder writes."""
     templates = role / "templates"
     names = [p.name.lower() for p in templates.iterdir()] if templates.is_dir() else []
-    builder = role / BUILDER_FILE
-    if builder.is_file():
-        names += re.findall(r'"([\w-]+\.yaml)"', builder.read_text())
+    for path in builder_files(role):
+        names += re.findall(r'"([\w-]+\.yaml)"', path.read_text())
     return names
 
 

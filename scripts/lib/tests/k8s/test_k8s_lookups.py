@@ -60,3 +60,13 @@ def test_a_builder_that_reads_another_roles_file_is_a_reader(tmp_path):
         "k8s/roles/owner/files/a.txt": {"reader"},
         "k8s/roles/owner/files/b.txt": {"reader"},
     }
+
+
+def test_a_builder_part_that_reads_another_roles_file_is_a_reader(tmp_path):
+    reader = tmp_path / "k8s" / "roles" / "reader"
+    (reader / "builder_lib").mkdir(parents=True)
+    (reader / "builder.py").write_text("def manifests(ctx):\n    return {}\n")
+    (reader / "builder_lib" / "part.py").write_text(
+        'def part(ctx):\n    return role_file(ctx, "files/a.txt", role="owner")\n'
+    )
+    assert k8s_lookup_map(tmp_path) == {"k8s/roles/owner/files/a.txt": {"reader"}}

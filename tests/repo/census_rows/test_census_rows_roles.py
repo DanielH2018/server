@@ -12,7 +12,7 @@ import re
 
 import pytest
 
-from lib.repo_paths import BUILDER_FILE
+from lib.repo_paths import BUILDER_FILE, BUILDER_LIB
 from _config_file_rows import CONFIG_FILE_ROWS
 from _defaults_and_inventory_rows import DEFAULTS_AND_INVENTORY_ROWS
 from _extra_rollouts_row import EXTRA_ROLLOUTS_RESTART_AS_DECLARED
@@ -37,6 +37,7 @@ def _role_files(*directories: str) -> list[str]:
         for rel in tracked("k8s/roles/*")
         if (len(parts := rel.split("/")) > 4 and parts[3] in directories)
         or parts[3:] == [BUILDER_FILE]
+        or (len(parts) == 5 and parts[3] == BUILDER_LIB)
     ]
 
 

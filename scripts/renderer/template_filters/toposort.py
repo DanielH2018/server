@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from lib.container_entry import gated
-from lib.repo_paths import BUILDER_FILE
+from lib.repo_paths import builder_files
 from renderer.builders.traefik_writers import builder_writes_traefik_crd
 
 
@@ -98,8 +98,8 @@ def _entry_is_routed(container: Mapping[str, Any]) -> bool:
 
 def _role_renders_traefik_crd(role_dir: Path) -> bool:
     """Whether a k8s role's builder, or else its templates, render a traefik.io object."""
-    if (builder := role_dir / BUILDER_FILE).is_file():
-        return builder_writes_traefik_crd(builder)
+    if builders := builder_files(role_dir):
+        return builder_writes_traefik_crd(builders)
     return any(
         any(marker in tpl.read_text() for marker in _TRAEFIK_CRD_MARKERS)
         for tpl in (role_dir / "templates").glob("*.j2")

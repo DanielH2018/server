@@ -1,0 +1,154 @@
+"""A role builder's source files: parsed, checked for secret uses as one module, and loaded.
+
+A builder is `builder.py`, plus any parts under `builder_lib/` that it and each other import
+relatively (`from .builder_lib.grafana import grafana`). `refusals` reads every file as one
+module, so a secret handed to a part's function is followed as one handed to the builder's
+own. `loaded` compiles each file from its parsed tree, so a render reads and writes no
+bytecode cache in the role.
+"""
+
+import ast
+import copy
+import importlib.abc
+import re
+import sys
+from collections.abc import Collection, Generator, Mapping, Sequence
+from contextlib import contextmanager
+from importlib.machinery import ModuleSpec
+from pathlib import Path
+from types import ModuleType
+from typing import Any, override
+
+from lib.repo_paths import BUILDER_FILE, BUILDER_LIB, builder_files
+from renderer.builders.secret_uses import refused_uses
+
+# The package each role's builder runs in, as `<PACKAGE>.<role>.builder`.
+PACKAGE = "k8s_role_builder"
+_LINE = re.compile(r"^line (\d+): ")
+
+type Sources = Mapping[str, ast.Module]
+
+
+def parse(role_dir: Path) -> dict[str, ast.Module]:
+    """Each source file of the builder in `role_dir`, keyed by its path under the role.
+
+    Raises:
+        SyntaxError: A file does not parse.
+    """
+    return {
+        path.relative_to(role_dir).as_posix(): ast.parse(path.read_text(), str(path))
+        for path in builder_files(role_dir)
+    }
+
+
+def refusals(sources: Sources, keys: Collection[str], entry: str) -> list[str]:
+    """`refused_uses` over every file of a builder read as one module, `entry` its way in.
+
+    Each part's lines are shifted past the files before it and mapped back, so a refusal in a
+    part names the part. The relative imports between the files are left out: the names they
+    bind are functions the joined module defines.
+
+    Raises:
+        ValueError: Two files define one top-level name.
+    """
+    body: list[ast.stmt] = []
+    starts: list[tuple[int, str]] = []
+    defined: dict[str, str] = {}
+    offset = 0
+    for rel, tree in sources.items():
+        for name in _top_level_names(tree):
+            if name in defined:
+                raise ValueError(f"{rel} and {defined[name]} both define `{name}`")
+            defined[name] = rel
+        shifted = ast.increment_lineno(copy.deepcopy(tree), offset)
+        body += [
+            node
+            for node in shifted.body
+            if not (isinstance(node, ast.ImportFrom) and node.level)
+        ]
+        starts.append((offset, rel))
+        offset += max((node.end_lineno or 0 for node in tree.body), default=0)
+    found = []
+    for refusal in refused_uses(ast.Module(body=body, type_ignores=[]), keys, entry):
+        match = _LINE.match(refusal)
+        if match is None or len(sources) == 1:
+            found.append(refusal)
+            continue
+        line = int(match[1])
+        start, rel = max(s for s in starts if s[0] < line)
+        found.append(f"{rel} line {line - start}: {refusal[match.end() :]}")
+    return found
+
+
+def _top_level_names(tree: ast.Module) -> list[str]:
+    """Each name a module defines at its top level, by `def`, `class` or assignment."""
+    names = []
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+            names.append(node.name)
+        elif isinstance(node, ast.Assign | ast.AnnAssign):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            names += [t.id for t in targets if isinstance(t, ast.Name)]
+    return names
+
+
+@contextmanager
+def loaded(role_dir: Path, sources: Sources) -> Generator[dict[str, Any]]:
+    """The namespace of `builder.py` once it has run, with its parts importable.
+
+    The parts stay importable until the block exits, so a builder function may import one
+    when called. Each module the block loaded is then dropped from `sys.modules`.
+
+    Raises:
+        Exception: Whatever `builder.py` raises at its top level.
+    """
+    package = f"{PACKAGE}.{role_dir.name}"
+    parts = _Parts(package, role_dir, sources)
+    module: dict[str, Any] = {"__name__": f"{package}.builder", "__package__": package}
+    sys.meta_path.insert(0, parts)
+    try:
+        builder = compile(sources[BUILDER_FILE], str(role_dir / BUILDER_FILE), "exec")
+        exec(builder, module)
+        yield module
+    finally:
+        sys.meta_path.remove(parts)
+        for name in [
+            n
+            for n in sys.modules
+            if n in (PACKAGE, package) or n.startswith(f"{package}.")
+        ]:
+            del sys.modules[name]
+
+
+class _Parts(importlib.abc.MetaPathFinder, importlib.abc.Loader):
+    """Imports a builder's `builder_lib/` parts from their parsed trees.
+
+    It answers only for the names under the role's package.
+    """
+
+    def __init__(self, package: str, role_dir: Path, sources: Sources) -> None:
+        self.packages = {PACKAGE, package, f"{package}.{BUILDER_LIB}"}
+        self.parts = {
+            f"{package}.{BUILDER_LIB}.{Path(rel).stem}": (role_dir / rel, tree)
+            for rel, tree in sources.items()
+            if rel.startswith(f"{BUILDER_LIB}/")
+        }
+
+    @override
+    def find_spec(
+        self,
+        fullname: str,
+        path: Sequence[str] | None = None,
+        target: ModuleType | None = None,
+    ) -> ModuleSpec | None:
+        if fullname in self.packages:
+            return ModuleSpec(fullname, self, is_package=True)
+        if fullname in self.parts:
+            return ModuleSpec(fullname, self, origin=str(self.parts[fullname][0]))
+        return None
+
+    @override
+    def exec_module(self, module: ModuleType) -> None:
+        if module.__name__ in self.parts:
+            path, tree = self.parts[module.__name__]
+            exec(compile(tree, str(path), "exec"), module.__dict__)

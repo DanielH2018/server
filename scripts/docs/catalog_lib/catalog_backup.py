@@ -20,7 +20,7 @@ from lib.k8s_yaml import find_claim_name_refs
 from lib.k8s_roles import role_dirs
 from lib.estate import Estate, inventory_layers, role_defaults
 from lib.render_guard import load_yaml as _load_yaml
-from lib.repo_paths import BUILDER_FILE, SHARED_TPL, has_builder
+from lib.repo_paths import SHARED_TPL, builder_files, has_builder
 from lib.service_tiers import resolved_tier_lists
 
 __all__ = [
@@ -157,8 +157,9 @@ def _built_declarations(role_dir: Path) -> list[ClaimDecl]:
     Only a builder whose source spells `PersistentVolumeClaim` is rendered, as
     `read_loadbalancers` does, so `claim_index` does not render every builder role.
     """
-    builder = role_dir / BUILDER_FILE
-    if not builder.is_file() or "PersistentVolumeClaim" not in builder.read_text():
+    if not any(
+        "PersistentVolumeClaim" in p.read_text() for p in builder_files(role_dir)
+    ):
         return []
     claims = [
         claim

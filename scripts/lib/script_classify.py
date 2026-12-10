@@ -26,7 +26,7 @@ from lib.invocation_sites import (
     claude_hook_files as _claude_hook_files,
     workflow_files as _workflow_files,
 )
-from lib.repo_paths import BUILDER_FILE, K8S_ROLES, REPO, SCRIPTS
+from lib.repo_paths import BUILDER_FILE, K8S_ROLES, REPO, SCRIPTS, builder_files
 from lib.script_imports import (
     import_graph as _import_graph,
     is_test_file as _is_test_file,
@@ -386,7 +386,8 @@ def classify(repo: Path = REPO, scripts: Path = SCRIPTS) -> dict[str, tuple[str,
     stems = {path.stem for path in catalogue}
     roles = repo / K8S_ROLES.relative_to(REPO)
     for builder in sorted(roles.glob(f"*/{BUILDER_FILE}")):
-        for stem in sorted(_imported_names(file_text(builder)) & stems):
+        text = "\n".join(map(file_text, builder_files(builder.parent)))
+        for stem in sorted(_imported_names(text) & stems):
             record(
                 f"{stem}.py", "library", f"imported by {builder.parent.name}'s builder"
             )

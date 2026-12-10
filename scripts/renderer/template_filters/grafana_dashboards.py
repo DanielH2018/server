@@ -1,6 +1,6 @@
 """The filter adding the deploy-annotation queries to a provisioned Grafana dashboard.
 
-observability's `builder.py:dashboards` passes every board under
+observability's `builder_lib/grafana.py:dashboards` passes every board under
 `files/dashboards/` through `grafana_deploy_annotated` as it renders the board's ConfigMap, so
 the ConfigMap is a render and no task stages the boards on the node (D5's imperative-ConfigMap
 row). There are two queries. `expr` reads the syslog lines a host-side deploy writes;

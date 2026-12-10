@@ -19,7 +19,11 @@ def _builders() -> list[str]:
     """Each role's builder and each library module except `workload.py`, which owns the shapes."""
     return [
         rel
-        for rel in tracked("k8s/roles/*/builder.py", "scripts/renderer/builders/*.py")
+        for rel in tracked(
+            "k8s/roles/*/builder.py",
+            "k8s/roles/*/builder_lib/*.py",
+            "scripts/renderer/builders/*.py",
+        )
         if rel != _WORKLOAD
     ]
 

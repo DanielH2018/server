@@ -448,3 +448,10 @@ def test_an_emptied_applies_last_lets_netpol_baseline_listed_first_stay_first():
     entries = _k8s_entries(path)
     dep_map = build_k8s_dep_map(entries, str(K8S_ROLES), applies_last={})
     assert _applies_last_ahead_of(entries, dep_map, name) == ["netpol-baseline"]
+
+
+def test_a_builder_role_whose_part_writes_a_traefik_object_gets_the_edge(tmp_path):
+    (tmp_path / "widget" / "builder_lib").mkdir(parents=True)
+    (tmp_path / "widget" / "builder.py").write_text(_NON_TRAEFIK_BUILDER)
+    (tmp_path / "widget" / "builder_lib" / "routes.py").write_text(_ROUTE_BUILDER)
+    assert "traefik" in build_k8s_dep_map([{"name": "widget"}], str(tmp_path))["widget"]

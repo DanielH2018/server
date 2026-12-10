@@ -37,7 +37,7 @@ A task a skill covers routes through the skill listing; this table holds the res
 | Choosing where a new Python module or test goes | `.claude/rules/python-layout.md` |
 | Chasing a reliability / monitoring "gap" | The role's `CLAUDE.md` and `k8s/roles/monitor-bridge/files/registry.py` **first** — most gaps are handled. |
 | Checking that a UI renders, not just that its pod is Ready | The `homelab-ui` MCP server. Grafana is the exception: `uv run pytest -m ui -k grafana`. |
-| A config edit won't restart the pod | `scripts/renderer/renderer_lib/restart.py` stamps the restart annotation; content that reaches the cluster another way needs a `checksum/<thing>` annotation on the pod template, as `k8s/roles/observability/builder.py:_checksum` writes. |
+| A config edit won't restart the pod | `scripts/renderer/renderer_lib/restart.py` stamps the restart annotation; content that reaches the cluster another way needs a `checksum/<thing>` annotation on the pod template, as `k8s/roles/observability/builder_lib/common.py:_checksum` writes. |
 | Adding / changing a cron that changes state | That role's `CLAUDE.md` *Autonomous-role contract*; a host component's timer owes one too. |
 | Starting Claude Code sessions from a phone | `hosts/components/claude-code/CLAUDE.md` |
 | GitHub refuses a call for its rate, or asking which session spends the quota | `gh-quota status` prints each session's calls beside GitHub's own count, which `hosts/components/gh-quota/files/gh_quota.py:record` keeps, and each identity's writes in the last minute and hour against the secondary limits. `docs/deploy/ci/github-quota.md` has the design. |

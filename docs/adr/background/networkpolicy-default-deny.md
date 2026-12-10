@@ -312,7 +312,7 @@ it first means debugging slices 2–4 with the monitoring possibly impaired.
   template happens to use.
 - **Neither web route is unauthenticated, so the probe has no HTTP liveness leg.** `grafana` is
   gated. The `prometheus` route is **ClientIP LAN-gated plus rate-limit, not
-  Authelia** (`observability/builder.py:prometheus_route`) — worth stating precisely
+  Authelia** (`observability/builder_lib/metrics.py:prometheus_route`) — worth stating precisely
   because an earlier draft of this section called it Authelia-gated, and the two middlewares fail
   identically to an unauthenticated-route probe (a 401 or a 302, see "The liveness target must be
   an unauthenticated route" above) for different reasons. With no unauthenticated target available,

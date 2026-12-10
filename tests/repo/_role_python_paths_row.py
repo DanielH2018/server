@@ -29,7 +29,11 @@ def _unresolved(subject: Subject) -> list[str]:
 
 def _role_files() -> list[str]:
     return tracked(
-        "k8s/roles/*.j2", "k8s/roles/*.yml", "k8s/roles/*.md", "k8s/roles/*/builder.py"
+        "k8s/roles/*.j2",
+        "k8s/roles/*.yml",
+        "k8s/roles/*.md",
+        "k8s/roles/*/builder.py",
+        "k8s/roles/*/builder_lib/*.py",
     )
 
 

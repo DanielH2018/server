@@ -1,6 +1,6 @@
 """observability's dashboard ConfigMaps are a render of the boards the role lists, ready for Flux.
 
-The role's builder (`builder.py:dashboards`) writes one ConfigMap per `observability_dashboard_folders`
+The role's builder (`builder_lib/grafana.py:dashboards`) writes one ConfigMap per `observability_dashboard_folders`
 entry, holding the boards that entry lists, each passed through `grafana_deploy_annotated`. The
 ConfigMaps become a render (ADR-0020), so observability's flip can hand them to Flux.
 

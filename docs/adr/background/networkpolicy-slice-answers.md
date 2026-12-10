@@ -146,7 +146,7 @@ verified:** `observability` appears in `containers_list` only in `k8s/services.y
 `delegate_to`. The cron installs and fires from daniel-box alone.
 
 That does not remove the cross-node exposure, it relocates it. `prometheus` has **no node pin** —
-`k8s/roles/observability/builder.py:prometheus` sets no `nodeSelector`, `nodeAffinity` or
+`k8s/roles/observability/builder_lib/metrics.py:prometheus` sets no `nodeSelector`, `nodeAffinity` or
 `nodeName` — so the moment `prometheus` lands on daniel-server, the daniel-box cron's call becomes
 cross-node, silently and without a deploy to blame it on. By slice 2's own evidence ("Answers from
 slice 2" above, the `registry`/`flannel.1` finding), a cross-node host→pod packet arrives as the

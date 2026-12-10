@@ -132,7 +132,7 @@ def _flipped_copy(roles: Path, stubs, edit_collector=False) -> cluster.RenderedT
     shutil.copytree(K8S_ROLES / TAG, roles / TAG)
     (roles / "traefik").symlink_to(K8S_ROLES / "traefik")
     if edit_collector:
-        builder = roles / TAG / "builder.py"
+        builder = roles / TAG / "builder_lib" / "telemetry.py"
         probe = '_probe("/", "health", 15, 30)'
         assert probe in builder.read_text()
         builder.write_text(

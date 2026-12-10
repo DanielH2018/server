@@ -17,7 +17,7 @@ from pathlib import Path as _Path
 from lib import yaml_fast
 from lib.estate import Estate
 from lib.json_types import as_object, as_object_list
-from lib.repo_paths import BUILDER_FILE, K8S_ROLES, REPO
+from lib.repo_paths import BUILDER_FILE, BUILDER_LIB, K8S_ROLES, REPO, builder_files
 
 PI_TUNING = REPO / "hosts" / "components" / "pi-tuning"
 VALHEIM_ROLE = K8S_ROLES / "valheim"
@@ -133,7 +133,7 @@ def read_loadbalancers(roles_dir: _Path = K8S_ROLES) -> list[dict[str, str]]:
     for tpl in sorted(roles_dir.glob("*/templates/*.j2")):
         found += parse_loadbalancers(tpl.read_text(), tpl.parent.parent.name)
     for builder in sorted(roles_dir.glob(f"*/{BUILDER_FILE}")):
-        if "LoadBalancer" in builder.read_text():
+        if any("LoadBalancer" in p.read_text() for p in builder_files(builder.parent)):
             found += built_loadbalancers(builder.parent)
     return sorted(found, key=lambda s: (s["role"], s["service"]))
 
@@ -152,6 +152,7 @@ def _loadbalancers() -> tuple[str, list[str]]:
     return render_loadbalancers(read_loadbalancers()), [
         "k8s/roles/*/templates/*.j2",
         f"k8s/roles/*/{BUILDER_FILE}",
+        f"k8s/roles/*/{BUILDER_LIB}/*.py",
     ]
 
 

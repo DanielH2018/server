@@ -275,6 +275,14 @@ rules, the bundle and the round trip.
   (*The render context*). A name that no layer supplies is a `KeyError`, which fails the
   render as a strict undefined does. `scripts/renderer/builders/role.py` loads the file and
   writes each file's text.
+- **The parts.** A builder too long for one module splits into parts under
+  `k8s/roles/<role>/builder_lib/`, which `builder.py` and each other import relatively, as
+  `k8s/roles/observability/builder.py` does. `manifests`, `verify` and `precheck` stay in
+  `builder.py`, and a top-level name is defined in one file only.
+  `scripts/renderer/renderer_lib/builder_source.py:refusals` checks the secret uses of every
+  file as one module, and `scripts/renderer/renderer_lib/builder_source.py:loaded` imports the
+  parts with no bytecode cache. A tool that reads a builder's source reads every file
+  `scripts/lib/repo_paths.py:builder_files` names.
 - **The Jobs.** A builder that defines `verify(ctx)` writes the role's `<tag>-verify` files
   with it, in the shape `manifests` returns, and `precheck(ctx)` writes `<tag>-precheck`.
   The files are unlabelled, as a verify template's are. `ctx` also carries
