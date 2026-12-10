@@ -5,6 +5,10 @@ redis incident, the notifier's history and the OIDC derivations are in
 `docs/edge/authelia-sessions-and-crowdsec-init.md`; the CrowdSec seeding containers are in
 `docs/edge/crowdsec-waf-record.md`.
 
+`builder.py` renders the role's manifests (`docs/deploy/homelab-render.md`, *A role's builder*).
+`configuration.yml` and `users_database.yml` stay Jinja templates under `templates/config/`, which
+the builder embeds in the `authelia-config` Secret.
+
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=authelia` gates the rollout
@@ -22,8 +26,8 @@ redis incident, the notifier's history and the OIDC derivations are in
   `tests/services/alertmanager/test_smtp_wiring.py`.
 - **With OIDC on, the config file is a Go template, so it may hold one `{{` only.** A secret value
   holding `{{` would stop Authelia starting. `cluster_vars.py write` refuses a `{{` in any
-  value, naming the key and never the value. `oidc-jwk-secret.yaml` must stay in the `manifests_files` expression,
-  because a passed list wins whole. Log level `trace` writes each filtered config, the key
+  value, naming the key and never the value. `builder.py` writes `oidc-jwk-secret.yaml` only while
+  `authelia_k8s_manage_oidc` is on. Log level `trace` writes each filtered config, the key
   included, to the log as base64. ENFORCED:
   `tests/services/authelia/test_authelia_oidc_jwk_secret.py`.
 - **The `local.` cookie must stay first in `session.cookies`.** Authelia takes the first cookie
@@ -49,7 +53,7 @@ redis incident, the notifier's history and the OIDC derivations are in
   no such key and that absence is not an untracked credential.
 - **A 431 with Traefik's `OriginStatus: 0` behind SSO is Authelia's read buffer**, not the
   backend. forwardAuth sends Authelia the full URI and cookies, and fasthttp rejects a request
-  larger than `server.buffers.read` (16384 in `templates/config-secret.yaml.j2`). The Pi-hole
+  larger than `server.buffers.read` (16384 in `templates/config/configuration.yml.j2`). The Pi-hole
   query log's long URLs hit it. Raise the buffer rather than chase the backend.
 
 ## The portal is `auth_exempt`, routes name the `authelia` chain, and the claim is on the daily R2 tier
@@ -66,7 +70,7 @@ redis incident, the notifier's history and the OIDC derivations are in
 ## A service's tier is `auth_tier` on its `containers_list` entry, and an entry without one fails the render
 
 A service's policy is the `auth_tier: one_factor | two_factor` on its gated entry in
-`k8s/services.yml`, not a rule in this role. `templates/config-secret.yaml.j2` renders
+`k8s/services.yml`, not a rule in this role. `templates/config/configuration.yml.j2` renders
 one rule per tier from those entries through `template_filters/authelia_access.py`, plus one scoped
 bypass, Karma's pair and two wildcards. A generated rule names only the LAN name, so
 the public name keeps the `*.<domain>` wildcard's `two_factor` whatever the entry declares.
@@ -86,7 +90,7 @@ the wildcard by omission. ENFORCED:
 
 ## OIDC clients: Grafana stays `one_factor`, and `vault-mcp` is a public client
 
-The relying parties are in `templates/config-secret.yaml.j2` behind `authelia_k8s_manage_oidc`:
+The relying parties are in `templates/config/configuration.yml.j2` behind `authelia_k8s_manage_oidc`:
 `jellyfin`, `grafana`, `headlamp`, `qui` and `vault-mcp`. The `qui` client's policy admits the
 operator alone (`k8s/roles/qui/CLAUDE.md`). **Grafana must stay `one_factor`** — `two_factor` stalls the
 headless `-m ui` browser on a TOTP prompt no test can answer. **Headlamp's relying party is the KUBERNETES API SERVER**, not the app, so its
@@ -148,15 +152,15 @@ connector suddenly needing a fresh sign-in, not as silent access for the whole l
 Either way, an access token already issued stays valid for up to its 1h lifespan, because the
 vault-mcp server checks the RS256 token offline and does not introspect.
 
-The signing key has a Secret of its own, `authelia-oidc-jwk` from
-`templates/oidc-jwk-secret.yaml.j2`, because Flux strips the newlines from a placeholder's value. The role lists that file in `render_sops_manifests`, so a placeholder
-render leaves it out. The Deployment mounts it at `/oidc-jwk`, and `jwks[].key` reads it with a
+The signing key has a Secret of its own, `authelia-oidc-jwk`, which `builder.py` writes as
+`oidc-jwk-secret.yaml`, because Flux strips the newlines from a placeholder's value. The role
+lists that file in `render_sops_manifests`, so a placeholder render leaves it out. The Deployment mounts it at `/oidc-jwk`, and `jwks[].key` reads it with a
 `secret` expression under Authelia's `template` config filter, which `X_AUTHELIA_CONFIG_FILTERS`
 turns on. All three sit behind the lever.
 
 ## Sessions live in redis; verify by surviving a restart, not by a health gate
 
-`session.redis` in `templates/config-secret.yaml.j2` points at the `authelia-redis` Deployment this
+`session.redis` in `templates/config/configuration.yml.j2` points at the `authelia-redis` Deployment this
 role also deploys. Without it the provider is in-memory and every roll of the portal destroys every
 session, remember-me included.
 
@@ -185,7 +189,7 @@ headless UI tier logs in as to reach the `two_factor` services without a code of
 lives in Authelia's SQLite database rather than the rendered `users_database.yml`. The
 `seed-claude-totp` init container re-seeds it from the fixed `authelia_claude_totp_secret` on every
 pod start, and fails open so a seed failure never takes SSO down; the `DECIDED:` marker sits at
-the container in `templates/deployment.yaml.j2`. ENFORCED:
+the container in `builder.py`. ENFORCED:
 `tests/services/authelia/test_authelia_claude_ui_user.py`.
 
 - **Rotating a password means minting its digest too.** The template reads each user's digest
@@ -208,5 +212,5 @@ the container in `templates/deployment.yaml.j2`. ENFORCED:
   multiplied `memory` by 1024 and passed validation silently. ENFORCED:
   `tests/services/authelia/test_authelia_config_schema.py`.
 - **Revoking Claude's two_factor reach** is deleting the `claude-ui` block from
-  `templates/config-secret.yaml.j2` and redeploying. The rules are domain-scoped except
+  `templates/config/users_database.yml.j2` and redeploying. The rules are domain-scoped except
   Alertmanager's, which `claude-ui` passes through its `admins` group by the operator's ruling.

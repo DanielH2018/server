@@ -1,18 +1,18 @@
 """A text payload a builder embeds: a config file or a script the role keeps as text.
 
 A payload stays a Jinja template because its comments and layout are part of the value. A
-builder renders one with `payload` and puts the text in a ConfigMap or Secret field. A file
-that must not be templated, such as a script whose braces Jinja would eat, is read with
-`role_file`, a binary one with `role_file_base64`, and a file another tree owns with
-`repo_file`.
+builder renders one with `payload` and puts the text in a ConfigMap field, or in a field of
+the Secret `opaque_secret` writes. A file that must not be templated, such as a script
+whose braces Jinja would eat, is read with `role_file`, a binary one with
+`role_file_base64`, and a file another tree owns with `repo_file`.
 """
 
 import base64
 from pathlib import Path
 
 from lib.role_files import repo_file_path, role_file_path
-from renderer.builders.role import Context
-from renderer.builders.secret import unwrap
+from renderer.builders.role import Context, Manifest
+from renderer.builders.secret import SecretRef, unwrap
 from renderer.renderer_lib.environment import render_file, renderer_env
 
 
@@ -27,21 +27,47 @@ def payload(ctx: Context, template: str) -> str:
         template: The template's path under the role's `templates/`, such as
             `config/karma.yaml.j2`.
     """
-    variables = unwrap(ctx)
-    env = renderer_env(Path(ctx["role_path"]) / "templates", variables)
-    return render_file(env, template, variables)
+    return _render(unwrap(ctx), template)
 
 
-def role_file(ctx: Context, path: str) -> str:
-    """The text of the role's own file `path`, with its trailing whitespace stripped.
+def public_payload(ctx: Context, template: str) -> str:
+    """The role's own template `templates/<template>`, rendered with no secret in reach.
 
-    The text is read as it is and never rendered.
+    Its text holds no secret, so a builder may parse it, as monitor-bridge does to turn a
+    commented YAML file into its env list. `secret_uses.refused_uses` refuses that of what
+    `payload` returns.
+
+    Args:
+        ctx: The role's render context.
+        template: The template's path under the role's `templates/`.
+
+    Raises:
+        jinja2.UndefinedError: The template names a secret key.
+    """
+    public = {k: v for k, v in ctx.items() if not isinstance(v, SecretRef)}
+    return _render(public, template)
+
+
+def _render(variables: Context, template: str) -> str:
+    values = dict(variables)
+    env = renderer_env(Path(values["role_path"]) / "templates", values)
+    return render_file(env, template, values)
+
+
+def role_file(ctx: Context, path: str, *, role: str | None = None) -> str:
+    """The text of a role's file `path`, with its trailing whitespace stripped.
+
+    The text is read as it is and never rendered. `scripts/lib/k8s_lookups.py` reads a
+    builder's source for a call that names another role, so a change to the file reaches
+    the role that embeds it. It finds a call whose `path` and `role` are both literals.
 
     Args:
         ctx: The role's render context.
         path: The path from the role directory, such as `files/app.py`.
+        role: The role holding the file, a sibling of the one rendering. None reads the
+            rendering role's own file.
     """
-    return role_file_path(Path(ctx["role_path"]), path).read_text().rstrip()
+    return role_file_path(Path(ctx["role_path"]), path, role).read_text().rstrip()
 
 
 def role_file_base64(ctx: Context, path: str) -> str:
@@ -66,3 +92,14 @@ def repo_file(ctx: Context, path: str) -> str:
         path: The path from the repository root.
     """
     return repo_file_path(Path(ctx["role_path"]), path).read_text().rstrip()
+
+
+def opaque_secret(ctx: Context, name: str, string_data: Manifest) -> Manifest:
+    """The Opaque Secret `name` in the role's namespace, holding `string_data`."""
+    return {
+        "apiVersion": "v1",
+        "kind": "Secret",
+        "metadata": {"name": name, "namespace": ctx["k8s_namespace"]},
+        "type": "Opaque",
+        "stringData": string_data,
+    }

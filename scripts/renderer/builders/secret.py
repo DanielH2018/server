@@ -4,7 +4,8 @@ A builder reads every key of `secrets/secrets.yml` as a `SecretRef`. Placeholder
 sentinel in each one, and Flux substitutes the real value for it after the render, so any
 transform of the sentinel ships a value the secret never had. A template is held to
 interpolation by rule 5 of `secret_checks.py`, which reads its syntax tree. A builder is
-held to it by this type.
+held to it by this type, wherever the value travels, and by `secret_uses.refused_uses`,
+which reads the builder's syntax tree for what the text does after the interpolation.
 
 Typical usage example:
 
@@ -20,10 +21,14 @@ from typing import Any, final
 class SecretRef:
     """One secret's render value: the mode's stub or its sentinel.
 
-    `str(ref)` and a bare f-string field give the value. The type is no `str` and defines no
-    other operation, so Python raises `TypeError` on a string method, `+`, an ordering, a
-    format spec, a slice, iteration, `len()` and hashing. A truth test and `==` would
-    succeed on any object, so each raises here.
+    A bare f-string field gives the value, and nothing else does. The type is no `str` and
+    defines no other operation, so Python raises `TypeError` on a string method, `+`, an
+    ordering, a slice, iteration, `len()` and hashing. `str()`, a format spec, a truth test
+    and `==` would succeed on any object, so each raises here. `str()` raising also closes
+    `"%s" % ref` and `map(str, refs)`, in a builder and in any function one is passed to.
+
+    `format(ref)` and `"{}".format(ref)` reach the value the way an f-string does, and no
+    method here can tell them apart. `secret_uses.refused_uses` refuses both in the source.
     """
 
     __slots__ = ("_value",)
@@ -32,6 +37,13 @@ class SecretRef:
         self._value = value
 
     def __str__(self) -> str:
+        raise TypeError(
+            "a secret is interpolated in an f-string, never passed to str()"
+        )
+
+    def __format__(self, spec: str) -> str:
+        if spec:
+            raise TypeError("a secret is interpolated with no format spec")
         return self._value
 
     def __bool__(self) -> bool:
@@ -52,7 +64,7 @@ def wrap(ctx: Mapping[str, Any], keys: Collection[str]) -> dict[str, Any]:
 def unwrap(ctx: Mapping[str, Any]) -> dict[str, Any]:
     """`ctx` with each `SecretRef` that `wrap` made as its string, for a template to read."""
     return {
-        name: str(value) if isinstance(value, SecretRef) else value
+        name: f"{value}" if isinstance(value, SecretRef) else value
         for name, value in ctx.items()
     }
 
@@ -60,7 +72,7 @@ def unwrap(ctx: Mapping[str, Any]) -> dict[str, Any]:
 def plain(value: object) -> object:
     """`value` with every `SecretRef` in it as its string, for a writer of the final text."""
     if isinstance(value, SecretRef):
-        return str(value)
+        return f"{value}"
     if isinstance(value, Mapping):
         return {key: plain(item) for key, item in value.items()}
     if isinstance(value, list | tuple):

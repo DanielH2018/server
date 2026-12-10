@@ -20,7 +20,7 @@ def _config(**overrides) -> dict:
         yaml_fast.safe_load(
             render_role_template(
                 "authelia",
-                "config-secret.yaml.j2",
+                "config-secret.yaml",
                 {"authelia_user": OPERATOR, **overrides},
             )
         ),

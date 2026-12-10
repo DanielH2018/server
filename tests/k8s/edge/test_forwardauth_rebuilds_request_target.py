@@ -5,7 +5,7 @@ X-Forwarded-Uri and X-Forwarded-Method onto the auth request and fills them from
 only when they are absent. Authelia authorizes the object those three headers name. So the
 three must be rebuilt from the request itself, and the headers Middleware that deletes them
 has to run before forwardAuth on every route. Each namespace with protected routes therefore
-carries a unit of three Middlewares (k8s/roles/authelia/templates/forwardauth-middleware.yaml.j2
+carries a unit of three Middlewares (`forwardauth_middlewares` in k8s/roles/authelia/builder.py
 has the reasoning):
 
 - `authelia-strip-forwarded-target`, whose customRequestHeaders clears exactly those three.

@@ -18,9 +18,13 @@ CONFIG = "headlamp-config"
 TMP = "headlamp-tmp"
 PLUGINS = "headlamp-plugins"
 
+
 # `set -eu` and `sha256sum -c` make a bad download a failed pod start, never a dashboard
 # that runs without the plugin.
-FETCH_PLUGIN = """\
+def fetch_plugin(plugin: Manifest) -> str:
+    name, version, sha256 = plugin["name"], plugin["version"], plugin["sha256"]
+    asset_prefix = plugin.get("asset_prefix", "")
+    return f"""\
 wget -q -O {name}.tgz "https://github.com/headlamp-k8s/plugins/releases/download/{name}-{version}/{asset_prefix}{name}-{version}.tar.gz"
 echo "{sha256}  {name}.tgz" | sha256sum -c -
 tar xzf {name}.tgz -C /headlamp/plugins
@@ -190,11 +194,7 @@ def deployment(ctx: Context) -> Manifest:
         "command": [
             "sh",
             "-c",
-            "set -eu\ncd /tmp\n"
-            + "".join(
-                FETCH_PLUGIN.format(**{"asset_prefix": "", **plugin})
-                for plugin in plugins
-            ),
+            "set -eu\ncd /tmp\n" + "".join(fetch_plugin(plugin) for plugin in plugins),
         ],
         "securityContext": workload.hardened_security_context(),
         "volumeMounts": [

@@ -1,0 +1,69 @@
+"""What a value in a builder carries, for `secret_uses.refused_uses`, and where it is refused.
+
+`Kind` orders what a value may carry from the least restricted to the most, so a name that
+two values reach is bound to the greater. `position` words a refusal from the node that
+holds the refused value.
+"""
+
+import ast
+from collections.abc import Iterable
+from enum import IntEnum
+
+
+class Kind(IntEnum):
+    """What a value carries, from the least restricted to the most."""
+
+    # A literal key that names no secret reads nothing from it, as `ctx["port"]` does.
+    PARAMETER = 1
+    # Built from a parameter, as `dict(ctx)` is: any key may read a secret from it.
+    DERIVED = 2
+    HOLDER = 3
+    # Text an f-string wrote a parameter into: a secret, except that an error may name it.
+    WRITTEN = 4
+    SECRET = 5
+
+
+def raise_kind(names: dict[str, Kind | None], name: str, kind: Kind | None) -> bool:
+    """Bind `name` to `kind` when that is more than it carries, and say whether it rose."""
+    if kind is None or (names.get(name) or 0) >= kind:
+        return False
+    names[name] = kind
+    return True
+
+
+def tracked(kind: Kind | None) -> bool:
+    """Whether `kind` is a secret, text or a holder, and no parameter or copy of one."""
+    return kind is not None and kind >= Kind.HOLDER
+
+
+def text_kind(kinds: Iterable[Kind | None], least: Kind) -> Kind | None:
+    """What text built from values of `kinds` carries, counting those of `least` and above."""
+    built = [k for k in kinds if k is not None and k >= least]
+    if any(k in (Kind.HOLDER, Kind.SECRET) for k in built):
+        return Kind.SECRET
+    return Kind.WRITTEN if built else None
+
+
+def position(parent: ast.AST) -> str:
+    """Where a refused secret sits, from the node that holds it, for the message."""
+    if isinstance(parent, ast.keyword | ast.Call):
+        return "a secret is passed to a call that is no library shape"
+    if isinstance(parent, ast.Attribute):
+        return f"a secret's .{parent.attr} is read"
+    if isinstance(parent, ast.Subscript):
+        return "a secret is indexed or sliced"
+    if isinstance(parent, ast.BinOp | ast.AugAssign):
+        return f"a secret is an operand of {type(parent.op).__name__}"
+    if isinstance(parent, ast.FormattedValue):
+        return "a secret is interpolated with a conversion or a format spec"
+    if isinstance(parent, ast.For | ast.AsyncFor | ast.comprehension):
+        return "a secret is iterated"
+    if isinstance(parent, ast.Dict):
+        return "a secret is a dict key"
+    if isinstance(parent, ast.Return | ast.Yield | ast.YieldFrom):
+        return (
+            "a secret leaves a method or a generator, where the check cannot follow it"
+        )
+    if isinstance(parent, ast.Assign | ast.AnnAssign):
+        return "a secret is stored on an attribute or in a class body"
+    return f"a secret sits in a {type(parent).__name__}"

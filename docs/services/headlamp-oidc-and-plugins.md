@@ -13,7 +13,7 @@ every touch of the role (#2985).
   cut of this role installed a second copy.
 - **Extra plugins are one entry each in `headlamp_k8s_plugins`** (name, version, sha256, and
   `asset_prefix` where the release needs one). The `fetch-plugins` init container in
-  `templates/deployment.yaml.j2` renders only when the list is non-empty; it downloads each
+  `builder.py` renders only when the list is non-empty; it downloads each
   `headlamp-k8s/plugins` release tarball at pod start, verifies the digest, and unpacks into
   the `/headlamp/plugins` emptyDir. A bad digest or an unreachable GitHub fails the pod rather
   than starting a plugin-less dashboard. The `headlamp plugins` regex manager in
@@ -97,7 +97,7 @@ Headlamp forwards the browser's `id_token` to the API server on every call. It r
 `offline_access` scope, so Authelia issues it no refresh token, and the login ends when the
 `id_token` expires. Authelia's global `id_token` lifespan is 1h, which signed the dashboard out
 every hour. The `headlamp` client therefore names the custom lifespan `headlamp` in
-`k8s/roles/authelia/templates/config-secret.yaml.j2`, which sets the `id_token` and
+`k8s/roles/authelia/templates/config/configuration.yml.j2`, which sets the `id_token` and
 access token to 18h. Headlamp's own `-session-ttl` (`headlamp_k8s_session_ttl`, 24h) is longer,
 so it does not cut the login short. The token grants only the read-only `view` binding, which
 bounds what a leaked one is worth.

@@ -125,7 +125,7 @@ def test_this_repo_at_head_agrees_with_its_own_working_tree():
         ["secrets/secrets.yml"],
         [
             "secrets/secrets.yml",
-            "k8s/roles/authelia/templates/config-secret.yaml.j2",
+            "k8s/roles/authelia/templates/config/configuration.yml.j2",
         ],
         ["secrets/secrets.yml", "hosts/components/checkout-sync/component.yml"],
     ],
