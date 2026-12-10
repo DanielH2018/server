@@ -24,7 +24,7 @@ challenges for the indexers by rendering attacker-supplied pages in a headless b
   whatever `k8s_public_route` says. The operator ruled it: WireGuard
   covers remote use.
 
-## Traps: stale API-key copies, a revert's indexer IDs, flaresolverr's fence and its burst-sized memory
+## Traps: stale API-key copies, a revert's indexer IDs, Prowlarr's own 429s, flaresolverr's fence and its burst-sized memory
 
 - **Prowlarr keeps its own copy of each app's API key.** A stale copy fails every indexer
   push with a 401 while RSS through Prowlarr keeps working. The `prowlarr-app-keys` CronJob
@@ -43,6 +43,10 @@ challenges for the indexers by rendering attacker-supplied pages in a headless b
 - **flaresolverr admits ingress from prowlarr alone**
   (`templates/networkpolicy-flaresolverr.yaml.j2`). A pod that must reach prowlarr but not
   flaresolverr, such as `prowlarr-verify`, never joins the fence's allow list.
+- **A 429 from `prowlarr:9696/<id>/api` is Prowlarr's own failure backoff, not the site's.**
+  Read Prowlarr's log for the failure that started it, such as a `Cloudflare protection
+  detected` line. Tokyo Toshokan's search page needs the FlareSolverr proxy's tag on the
+  indexer, which is UI state (#11514). A Query Limit adds 429s rather than removing them.
 - **Move each Deployment's `progressDeadlineSeconds` with the wait.** Both read
   `k8s/roles/prowlarr/defaults/main.yml:manifests_rollout_timeout`, 780s for a cold pull.
 - **Size flaresolverr's memory from a burst, not from steady state.** A full deploy hands a
