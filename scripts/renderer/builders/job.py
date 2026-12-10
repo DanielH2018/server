@@ -3,7 +3,7 @@
 A role's `verify(ctx)` writes its verify and post-apply mutation Jobs with `digest_job`, and
 the token-less ServiceAccount they run as with `verify_sa`. `k8s/templates/digest-job.yml.j2`
 holds the same shapes for the roles that still render templates.
-`scripts/renderer/tests/builder/test_builder_shapes_match_templates.py` holds each function
+`scripts/renderer/tests/builder/test_builder_job_shapes_match_templates.py` holds each function
 to its template.
 
 The render context of `verify(ctx)` carries `flux_job_image`, the image every such Job runs,

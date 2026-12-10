@@ -100,7 +100,7 @@ def test_the_apps_call_the_one_shared_seed_job():
     """One tracked seed Job body, so a fix to one app's seed Job cannot miss another's.
 
     An app on a builder calls `servarr.notification_seed`, which
-    `test_builder_shapes_match_templates.py` holds to the macro.
+    `test_builder_job_shapes_match_templates.py` holds to the macro.
     """
     # fact: k8s/roles/arr-notification/CLAUDE.md#The Job form
     built = {app for app in APPS if has_builder(K8S_ROLES / app)}

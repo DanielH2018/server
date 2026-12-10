@@ -14,8 +14,8 @@ loop to auto-tag bookmarks
   `ghcr.io/karakeep-app/karakeep-chrome` (`karakeep_k8s_chrome_image`), `getmeili/meilisearch`
   (`karakeep_k8s_meili_image`), `ghcr.io/danielh2018/karakeep` (`karakeep_k8s_tagger_image`)
 - **Route:** `karakeep.<domain>` · `karakeep.local.<domain>`, Authelia one_factor
-- **Claims:** `karakeep-data` (weekly -> B2 (default target)), `karakeep-meili` (no backup
-  (StorageClass longhorn-nobackup))
+- **Claims:** `karakeep-meili` (no backup (StorageClass longhorn-nobackup)), `karakeep-data`
+  (weekly -> B2 (default target))
 <!-- /generated_from -->
 
 - **Flux applies it.** Its `containers_list` entry is

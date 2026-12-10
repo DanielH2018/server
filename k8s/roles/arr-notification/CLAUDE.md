@@ -53,7 +53,7 @@ radarr's, lidarr's and prowlarr's `templates/verify/notification.yaml.j2` call i
 (`k8s/roles/arr-notification/tests/test_seed_job.py::test_the_apps_call_the_one_shared_seed_job`).
 sonarr renders through a builder, which calls
 `scripts/renderer/builders/servarr.py:notification_seed`, the same body in Python
-(`scripts/renderer/tests/builder/test_builder_shapes_match_templates.py::test_the_notification_seed_matches_its_template`).
+(`scripts/renderer/tests/builder/test_builder_job_shapes_match_templates.py::test_the_notification_seed_matches_its_template`).
 A fix to the Job's body changes both until the last app moves to a builder.
 The caller passes in every file the body needs. The two reads of this role must stay
 in the caller, because `scripts/lib/k8s_role_callers.py:role_callers` reads only a role's own

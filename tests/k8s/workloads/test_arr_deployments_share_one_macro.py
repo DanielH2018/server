@@ -15,7 +15,7 @@ its own call:
     caller means part of the body came back as a copy.
 
 sonarr renders through a builder, which calls `servarr.deployment`, the same body in Python.
-`scripts/renderer/tests/builder/test_builder_shapes_match_templates.py` holds that function
+`scripts/renderer/tests/builder/test_builder_job_shapes_match_templates.py` holds that function
 to the macro, so the textual guard here reads only the callers that are still templates.
 
 prowlarr is deliberately NOT a caller and is not checked here: no media mount, no DOCKER_MODS,
