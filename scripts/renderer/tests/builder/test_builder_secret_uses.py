@@ -141,6 +141,19 @@ REFUSED = {
         "    fill()\n    value = held[0].upper()",
         "a secret's .upper is read",
     ),
+    "a match pattern that compares": (
+        'match ctx:\n        case {"redis_password": "x"}:\n            pass\n'
+        "    value = None",
+        "line 6: a match pattern tests a secret",
+    ),
+    "a frame's locals": (
+        "value = f\"{sys._getframe().f_locals['password']}\".upper()",
+        "f_locals reads a variable by its name",
+    ),
+    "locals": (
+        "value = f\"{locals()['password']}\".upper()",
+        "locals reads a variable by its name",
+    ),
 }
 
 ACCEPTED = {
@@ -182,6 +195,34 @@ ACCEPTED = {
         'def limit(component):\n        return ctx[f"app_{component}_limit"]\n'
         '    value = limit("web")'
     ),
+    "a holder a match takes apart": (
+        "match [password]:\n        case [captured]:\n            value = captured"
+    ),
+}
+
+# Each binds a name to the secret, and `bound` reads the secret back through it.
+BINDINGS = {
+    "a starred name": ("first, *rest = [1, password]", "rest[0]"),
+    "a name paired against a starred value": (
+        "first, second = *[1, password], *[]",
+        "second",
+    ),
+    "a helper's *args": (
+        "def text(*parts):\n        return parts[0]",
+        "text(password)",
+    ),
+    "a helper's **kwargs": (
+        'def text(**named):\n        return named["k"]',
+        "text(k=password)",
+    ),
+    "a value after a spread": (
+        "def text(first, second):\n        return second",
+        "text(*[1], password)",
+    ),
+    "a match capture": (
+        'match ctx:\n        case {"redis_password": captured}:\n            pass',
+        "captured",
+    ),
 }
 
 
@@ -194,6 +235,16 @@ def _builder(body: str) -> ast.Module:
         f"    {body}\n"
         '    return {"secret.yaml": [value]}\n'
     )
+
+
+@pytest.mark.parametrize("binding, bound", BINDINGS.values(), ids=BINDINGS.keys())
+def test_a_bound_secret_ships_in_a_field_and_is_refused_a_transform(binding, bound):
+    # Both halves, because an untracked name is clean anywhere.
+    shipped = _builder(f'{binding}\n    value = f"<{{{bound}}}>"')
+    changed = _builder(f'{binding}\n    value = f"<{{{bound}}}>".upper()')
+    assert refused_uses(shipped, KEYS, ENTRY) == []
+    (found,) = refused_uses(changed, KEYS, ENTRY)
+    assert "a secret's .upper is read" in found
 
 
 @pytest.mark.parametrize("body, problem", REFUSED.values(), ids=REFUSED.keys())

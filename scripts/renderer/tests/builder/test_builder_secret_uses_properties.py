@@ -1,8 +1,8 @@
 """However a secret travels through a builder, `refused_uses` follows it to where it lands.
 
 Each example carries a secret from its `ctx` read through a generated chain of the routes
-the check tracks: a name, an f-string, a holder and back out, a function of the module, a
-comprehension, a conditional. The oracle is the construction: the chain ends either in a
+the check tracks: a name, a starred name, an f-string, a holder and back out, a function of
+the module and its `*args` and `**kwargs`, a comprehension, a conditional, a `match` capture. The oracle is the construction: the chain ends either in a
 position that ships the value unchanged, which must be clean, or in one that could change it,
 which must be refused on that line. The property tests run under the profile
 `tests/hypothesis_profiles.py` loads.
@@ -39,6 +39,14 @@ ROUTES = [
     "def through{i}(given):\n    return given\n{new} = through{i}({old})",
     "def spread{i}(given):\n    return given\n{new} = spread{i}(*[{old}])",
     'def wrap{i}(given):\n    return {{"k": given}}\n{new} = wrap{i}({old})["k"]',
+    "spare{i}, *rest{i} = [1, {old}]\n{new} = rest{i}[0]",
+    "spare{i}, {new} = *[1, {old}], *[]",
+    "def gather{i}(first, *given):\n    return given[0]\n{new} = gather{i}(1, {old})",
+    'def named{i}(**given):\n    return given["k"]\n{new} = named{i}(k={old})',
+    "def after{i}(first, second):\n    return second\n{new} = after{i}(*[1], {old})",
+    'match {{"k": {old}}}:\n    case {{"k": {new}}}:\n        pass',
+    "match [1, {old}]:\n    case [_, *rest{i}]:\n        {new} = rest{i}[0]",
+    "match [{old}]:\n    case [{new}] | [{new}, _]:\n        pass",
 ]
 
 SHIPS_UNCHANGED = [
