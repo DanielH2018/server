@@ -65,7 +65,7 @@ symptom shows up in this cluster, not in that repo:
 
 ## Editing
 
-- Manifests: `k8s/roles/texbrain/templates/` · Image pin and resources:
+- Manifests: `k8s/roles/texbrain/builder.py` · Image pin and resources:
   `k8s/roles/texbrain/defaults/main.yml`
 - Verify: `uv run python scripts/diagnostics/probe.py health texbrain`, then open the page and
   compile a document — a 1/1 pod says nothing about whether the WebAssembly engine ran.

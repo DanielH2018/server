@@ -66,7 +66,9 @@ def test_the_default_service_matches_its_template(role):
 @pytest.mark.parametrize("role", sorted(HOST_BACKED))
 def test_a_host_backed_entry_takes_the_host_service_and_not_the_default(role):
     ctx = _context(role)
-    assert _same(edge.host_service(ctx), _template(ctx, SERVICE))
+    service, endpoints = edge.host_service(ctx)
+    assert "selector" not in service["spec"]
+    assert endpoints["endpoints"][0]["addresses"] == [ctx["k8s_node_client_ip"]]
     with pytest.raises(ValueError, match="host_backed"):
         edge.default_service(ctx)
 
@@ -124,6 +126,21 @@ def test_the_routes_of_an_entry_with_bypass_prefixes_match_the_macro(
     assert _same(built, rendered)
     names = [route["metadata"]["name"] for route in built]
     assert ("karakeep-public-api-v1" in names) == ctx["k8s_public_route"]
+
+
+def test_a_route_takes_its_own_rate_limit_and_the_cluster_ip():
+    ctx = _context("tft-assistant")
+
+    built = edge.default_ingressroutes(ctx, rate_limit="burst", native_lb=True)
+
+    rules = [route["spec"]["routes"][0] for route in built]
+    assert [rule["middlewares"] for rule in rules] == [
+        [{"name": "burst"}, {"name": "authelia"}],
+        [{"name": "burst-proxied"}, {"name": "authelia"}],
+    ]
+    assert [rule["services"] for rule in rules] == [
+        [{"name": "tft-assistant", "port": 8080, "nativeLB": True}]
+    ] * 2
 
 
 def test_the_roles_compared_hold_their_named_members():

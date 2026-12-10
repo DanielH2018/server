@@ -36,7 +36,7 @@ Zigbee device event crosses on its way to Home Assistant. No web UI, no route â€
   transaction.
 - **Secrets:** `mqtt_username`/`mqtt_password_hash` (SOPS keys), rendered into a password file
   alongside the broker config in one Secret. **The stored hash carries no `user:` prefix.** The
-  template renders `mqtt_username:mqtt_password_hash` with no transform on the hash, so a stored
+  builder writes `mqtt_username:mqtt_password_hash` with no transform on the hash, so a stored
   `mosquitto_passwd` line would render `user:user:$7$...` and fail every client's auth.
   `scripts/secrets_mgmt/cluster_vars.py:successor_refusals` refuses a hash that holds any colon, so `write` stops before the
   value reaches the cluster file, and names the key without the value.
@@ -45,4 +45,4 @@ Zigbee device event crosses on its way to Home Assistant. No web UI, no route â€
 
 ## Editing
 
-- Broker/password config: `k8s/roles/mosquitto/templates/config-secret.yaml.j2`.
+- Broker/password config: `k8s/roles/mosquitto/builder.py:config_secret`.

@@ -17,7 +17,7 @@ from pathlib import Path as _Path
 from lib import yaml_fast
 from lib.estate import Estate
 from lib.json_types import as_object, as_object_list
-from lib.repo_paths import K8S_ROLES, REPO
+from lib.repo_paths import BUILDER_FILE, K8S_ROLES, REPO
 
 PI_TUNING = REPO / "hosts" / "components" / "pi-tuning"
 VALHEIM_ROLE = K8S_ROLES / "valheim"
@@ -98,11 +98,43 @@ def parse_loadbalancers(text: str, role: str) -> list[dict[str, str]]:
     return found
 
 
+def built_loadbalancers(role_dir: _Path) -> list[dict[str, str]]:
+    """Every `type: LoadBalancer` Service a builder role's stub-mode render writes.
+
+    Args:
+        role_dir: the directory of a k8s role that renders through a builder.
+
+    Returns:
+        One `{role, service, etp}` per Service, as `parse_loadbalancers` returns them.
+    """
+    from renderer.renderer_lib.cluster import render_tag
+    from renderer.renderer_lib.documents import parse_documents
+    from renderer.shadow_diff import stub_vars
+
+    rendered = render_tag(role_dir.name, stub_vars(), roles=role_dir.parent)
+    return [
+        {
+            "role": role_dir.name,
+            "service": obj.name,
+            "etp": doc["spec"].get("externalTrafficPolicy", "Cluster"),
+        }
+        for obj, doc in parse_documents(rendered.manifest_texts())
+        if obj.kind == "Service" and doc["spec"].get("type") == "LoadBalancer"
+    ]
+
+
 def read_loadbalancers(roles_dir: _Path = K8S_ROLES) -> list[dict[str, str]]:
-    """Every LoadBalancer Service under `roles_dir/*/templates/`, sorted by role then name."""
+    """Every LoadBalancer Service of the roles under `roles_dir`, sorted by role then name.
+
+    A template role's come from its templates' text. A builder role's come from its render,
+    and only a builder whose source spells `LoadBalancer` is rendered.
+    """
     found = []
     for tpl in sorted(roles_dir.glob("*/templates/*.j2")):
         found += parse_loadbalancers(tpl.read_text(), tpl.parent.parent.name)
+    for builder in sorted(roles_dir.glob(f"*/{BUILDER_FILE}")):
+        if "LoadBalancer" in builder.read_text():
+            found += built_loadbalancers(builder.parent)
     return sorted(found, key=lambda s: (s["role"], s["service"]))
 
 
@@ -117,7 +149,10 @@ def render_loadbalancers(services: list[dict[str, str]]) -> str:
 
 
 def _loadbalancers() -> tuple[str, list[str]]:
-    return render_loadbalancers(read_loadbalancers()), ["k8s/roles/*/templates/*.j2"]
+    return render_loadbalancers(read_loadbalancers()), [
+        "k8s/roles/*/templates/*.j2",
+        f"k8s/roles/*/{BUILDER_FILE}",
+    ]
 
 
 # --- auditd-watches ------------------------------------------------------------------------

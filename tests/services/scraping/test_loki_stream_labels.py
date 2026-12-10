@@ -378,7 +378,7 @@ _RULE_CONTAINERS = {
     "home-assistant": ("home-assistant", "deployment.yaml"),
     "soularr": ("slskd", "deployment.yaml.j2"),
     "configarr": ("configarr", "cronjob.yaml.j2"),
-    "tft-assistant-crawler": ("tft-assistant", "deployment.yaml.j2"),
+    "tft-assistant-crawler": ("tft-assistant", "deployment.yaml"),
 }
 
 

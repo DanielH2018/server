@@ -287,11 +287,15 @@ rules, the bundle and the round trip.
   takes a `door` suffix.
   `scripts/renderer/builders/edge.py:default_ingressroutes` takes a role's own Middlewares,
   and adds a public route with no forward-auth for each of the entry's
-  `bridge_bypass_prefixes`. `scripts/renderer/builders/edge.py:ingressroutes` writes the
+  `bridge_bypass_prefixes`. Its `rate_limit` names a route's own rate-limit profile, and
+  its `native_lb` sends a route to the Service's cluster IP.
+  `scripts/renderer/builders/edge.py:ingressroutes` writes the
   host routes to a Service the entry does not name, in a namespace the caller gives, as the
   `longhorn-ui` builder does for the upstream `longhorn-frontend` Service. Each shape also
   lives under
-  `k8s/templates/` until its last template reader moves.
+  `k8s/templates/` until its last template reader moves. The `host_backed` Service and
+  those two route arguments have no template, because every role that takes one renders
+  through a builder.
   `scripts/renderer/tests/builder/test_builder_shapes_match_templates.py` holds the two
   equal, key order included. The library holds the shapes a moved role uses, so a role's
   move adds the ones it needs.
@@ -334,8 +338,9 @@ rules, the bundle and the round trip.
   embeds.
   A reader that scans template text does not read a builder:
   `scripts/renderer/template_filters/toposort.py:_role_renders_traefik_crd`,
-  `scripts/lib/k8s_lookups.py:k8s_lookup_map` and the claim and LoadBalancer scans under
-  `scripts/docs/`. Check each when a role moves: a builder role must embed no
+  `scripts/lib/k8s_lookups.py:k8s_lookup_map` and the claim scan under `scripts/docs/`.
+  `scripts/docs/fragments_lib/fragments_hosts.py:read_loadbalancers` reads a builder role's
+  LoadBalancer Services from its render. Check each when a role moves: a builder role must embed no
   other role's file, a routed one needs a `hostname` on its entry, and
   `scripts/docs/gen_role_glance.py` must write the same block after the move.
   autofix-bridge names monitor-bridge's module in its `defaults/main.yml`, which
@@ -344,8 +349,8 @@ rules, the bundle and the round trip.
 A role moves only when its render matches its template render after YAML normalisation, in
 stub and placeholder mode. The renders of karma, bento-pdf, artifacts, autofix-bridge,
 cluster-base, code-server, deploy-ui, gpu-exporter, `loki-homelab`, longhorn,
-longhorn-backup, longhorn-reconcile, `longhorn-restore-drill`, `longhorn-ui`, monitor-bridge
-and node-exporter matched byte for byte.
+longhorn-backup, longhorn-reconcile, `longhorn-restore-drill`, `longhorn-ui`, monitor-bridge,
+node-exporter, mosquitto, texbrain, tft-assistant and tft-dev matched byte for byte.
 
 nut is the exception, because it sets `manifests_prune: false`. An unlabelled template
 render kept the template's own text, `#` comments included, and a builder writes none. Its

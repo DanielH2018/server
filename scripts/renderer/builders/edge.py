@@ -1,8 +1,9 @@
 """The Services, IngressRoutes and caller fences of a role.
 
 `k8s/templates/service-default.yaml.j2`, `ingressroute-default.yaml.j2`, `service.yml.j2`,
-`host-service.yml.j2`, `ingressroute.yml.j2` and `networkpolicy.yml.j2` hold the same shapes
-for the roles that still render templates.
+`ingressroute.yml.j2` and `networkpolicy.yml.j2` hold the same shapes for the roles that
+still render templates. `host_service` and a route's `rate_limit` and `native_lb` have no
+template: every role that takes one renders through a builder.
 `scripts/renderer/tests/builder/test_builder_shapes_match_templates.py` holds each function
 to its template, and each default for every role that takes it.
 """
@@ -141,7 +142,10 @@ def networkpolicy(
 
 
 def default_ingressroutes(
-    ctx: Context, extra_middlewares: Sequence[str] = ()
+    ctx: Context,
+    extra_middlewares: Sequence[str] = (),
+    rate_limit: str = "rate-limit",
+    native_lb: bool = False,
 ) -> list[Manifest]:
     """The IngressRoutes of the role's entry: the `.local.` route, then the public ones.
 
@@ -157,14 +161,27 @@ def default_ingressroutes(
         ctx: The role's render context.
         extra_middlewares: The role's own Middleware names, applied to each host route
             after the rate limit and Authelia.
+        rate_limit: The host routes' rate-limit profile, as `ingressroutes` takes it. Each
+            bypass route names its `-proxied` twin.
+        native_lb: Send each host route to the Service's cluster IP, as `ingressroutes`
+            does.
     """
     entry = ctx["container_item"]
     name, domain, namespace = entry["name"], ctx["domain"], ctx["k8s_namespace"]
     hostname = entry.get("hostname", name)
     public = ctx["k8s_public_route"] and entry.get("public_route", True)
     services = [{"name": name, "port": entry["port"]}]
+    proxied = f"{rate_limit}-proxied"
     host_routes = ingressroutes(
-        ctx, name, hostname, entry["port"], namespace, public, extra_middlewares
+        ctx,
+        name,
+        hostname,
+        entry["port"],
+        namespace,
+        public,
+        extra_middlewares,
+        rate_limit,
+        native_lb,
     )
     bypass_routes = [
         {
@@ -181,7 +198,7 @@ def default_ingressroutes(
                         "kind": "Rule",
                         "match": f"Host(`{hostname}.{domain}`) && PathPrefix(`{prefix}`)",
                         "priority": 100,
-                        "middlewares": [{"name": "rate-limit-proxied"}],
+                        "middlewares": [{"name": proxied}],
                         "services": services,
                     }
                 ],
@@ -203,6 +220,8 @@ def ingressroutes(
     namespace: str,
     public: bool,
     extra_middlewares: Sequence[str] = (),
+    rate_limit: str = "rate-limit",
+    native_lb: bool = False,
 ) -> list[Manifest]:
     """The host routes to the Service `name`: the `.local.` route, then the public one.
 
@@ -220,14 +239,20 @@ def ingressroutes(
         public: Whether to write the public route.
         extra_middlewares: The role's own Middleware names, applied to each route after
             the rate limit and Authelia.
+        rate_limit: A rate-limit profile of the traefik role's `dynamic.yaml.j2`. The
+            `.local.` route names it as given, and the public route its `-proxied` twin.
+        native_lb: Send each route to the Service's cluster IP, so kube-proxy picks the
+            endpoint. Traefik picks the pod itself by default and skips one that is not
+            serving, whatever the Service's `publishNotReadyAddresses` says.
     """
     domain = ctx["domain"]
-    routes = [(f"{hostname}.local.{domain}", "rate-limit", "", "modern")]
+    service = {"name": name, "port": port, **({"nativeLB": True} if native_lb else {})}
+    routes = [(f"{hostname}.local.{domain}", rate_limit, "", "modern")]
     if public:
         routes.append(
             (
                 f"{hostname}.{domain}",
-                "rate-limit-proxied",
+                f"{rate_limit}-proxied",
                 "-public",
                 "cloudflare-origin-pull",
             )
@@ -248,7 +273,7 @@ def ingressroutes(
                         "kind": "Rule",
                         "match": f"Host(`{host}`)",
                         "middlewares": [{"name": limiter}, *middlewares],
-                        "services": [{"name": name, "port": port}],
+                        "services": [service],
                     }
                 ],
                 "tls": _tls(ctx, tls_option),

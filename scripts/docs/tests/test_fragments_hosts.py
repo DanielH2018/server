@@ -7,6 +7,7 @@ tree, where it must name a member it is known to find.
 
 from docs.fragments_lib import fragments_hosts as h
 from lib.estate import Estate
+from lib.repo_paths import K8S_ROLES
 
 # --- renderers, against literals -------------------------------------------------------------
 
@@ -161,6 +162,12 @@ def test_the_tree_scan_finds_every_known_loadbalancer():
         ("wg-easy", "Local"),
         ("valheim", "Local"),
     } <= found
+
+
+def test_a_builder_roles_loadbalancer_is_read_from_its_render():
+    assert h.built_loadbalancers(K8S_ROLES / "mosquitto") == [
+        {"role": "mosquitto", "service": "mosquitto-lan", "etp": "Local"}
+    ]
 
 
 def test_the_audit_rules_still_carry_the_identity_watches():

@@ -411,7 +411,7 @@ EDGE_PROPERTIES = (
     Property(
         name="host-route-endpoint-is-daniel-box",
         reason=(
-            "A host-backed route's EndpointSlice (k8s/templates/host-service.yml.j2) names the "
+            "A host-backed route's EndpointSlice (scripts/renderer/builders/edge.py:host_service) names the "
             "host running its daemon through k8s_node_client_ip, which derives from "
             "daniel-box's server_ip through hostvars (#4063). A lost hostvars entry renders the "
             "address `None`, and the slice still parses. The row compares against daniel-box's "
