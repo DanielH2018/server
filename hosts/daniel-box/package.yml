@@ -112,6 +112,8 @@ components:
   # This package's own units name /usr/bin/uv.
   - uv
   - vale
+  # `/usr/bin/flux` for the round trip a fan-out batch runs before its PR has CI.
+  - flux
   - worktree-holders
   # The GitHub spend ledger that scripts/lib/gh.py and ghread record into (docs/deploy/ci/github-quota.md).
   - gh-quota
