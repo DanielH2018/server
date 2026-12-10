@@ -161,7 +161,9 @@ def _flip(roles, stubs, edit_policy=False) -> cluster.RenderedTag:
     templates = roles / TAG / "templates"
     if edit_policy:
         policy = templates / "networkpolicy.yaml.j2"
-        policy.write_text(policy.read_text() + "# a policy-only edit\n")
+        policy.write_text(
+            policy.read_text().replace("app: n8n-runners", "app: n8n-runners-2")
+        )
     return cluster.render_tag(TAG, stubs, roles=roles)
 
 

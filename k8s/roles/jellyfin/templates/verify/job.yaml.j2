@@ -25,7 +25,7 @@
   'flux_job_verify.py': flux_job_verify,
 } %}
 {% set configmap_name = 'jellyfin-verify-' + ({'data': data, 'binaryData': {}} | to_json(sort_keys=True, separators=(',', ':')) | hash('sha256'))[:8] %}
-{% set deployment_digest8 = (lookup('template', 'deployment.yaml.j2') | hash('sha256'))[:8] %}
+{% set deployment_digest8 = (lookup('template', 'deployment.yaml.j2') | from_yaml_all | to_json(sort_keys=True, separators=(',', ':')) | hash('sha256'))[:8] %}
 {% set spec_text %}
 # A flaky check fails rather than passing on a retry.
 backoffLimit: 0

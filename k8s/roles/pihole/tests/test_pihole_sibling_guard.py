@@ -319,12 +319,13 @@ def test_the_guard_renames_exactly_when_instance_1_rolls(
     # fact: k8s/roles/pihole/CLAUDE.md#The sibling guard and its break-glass
     edit, renames = EDITS[case]
     after = _render_copy(tmp_path, stubs, edit)
-    # The edit reached the render: the gravity Job reads every roll input of both instances.
-    if case != "yaml-comment":
-        assert (
-            _jobs(after.kinds[VERIFY])["pihole-gravity"]
-            != _jobs(guard_tag.kinds[VERIFY])["pihole-gravity"]
-        )
+    # The gravity Job reads every roll input of both instances, so it shows the edit reached
+    # the render; a comment changes no object, so it renames neither Job.
+    gravity_renamed = (
+        _jobs(after.kinds[VERIFY])["pihole-gravity"]
+        != _jobs(guard_tag.kinds[VERIFY])["pihole-gravity"]
+    )
+    assert gravity_renamed is (case != "yaml-comment")
     renamed = (
         _jobs(after.kinds[PRECHECK])["pihole-sibling-guard"]["metadata"]["name"]
         != _jobs(guard_tag.kinds[PRECHECK])["pihole-sibling-guard"]["metadata"]["name"]

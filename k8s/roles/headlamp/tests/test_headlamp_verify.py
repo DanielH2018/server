@@ -140,7 +140,11 @@ def _flipped_copy(roles: Path, stubs, edit_policy=False) -> cluster.RenderedTag:
     templates = roles / TAG / "templates"
     if edit_policy:
         policy = templates / "networkpolicy.yaml.j2"
-        policy.write_text(policy.read_text() + "# a policy-only edit\n")
+        policy.write_text(
+            policy.read_text().replace(
+                "container_item.port,", "container_item.port + 1,"
+            )
+        )
     return cluster.render_tag(TAG, stubs, roles=roles)
 
 

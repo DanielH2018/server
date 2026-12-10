@@ -31,6 +31,10 @@ OWN_WALKS = {
         "reads every bundle file, image contexts included, and `K8sObject.from_item` "
         "raises on a mapping whose `metadata` or `status` is a scalar"
     ),
+    ("scripts/renderer/renderer_lib/jinja_filters.py", "from_yaml_all"): (
+        "a template filter that returns every document as plain data for a digest, "
+        "reading no field of any object"
+    ),
     ("scripts/renderer/renderer_lib/placeholders.py", "standalone_keys"): (
         "walks every node of every document for a placeholder, not an object's fields"
     ),

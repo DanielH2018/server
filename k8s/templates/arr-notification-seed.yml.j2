@@ -49,7 +49,7 @@
   'flux_job_connect.py': flux_job_connect,
 } %}
 {% set configmap_name = app + '-notification-seed-' + ({'data': data, 'binaryData': {}} | to_json(sort_keys=True, separators=(',', ':')) | hash('sha256'))[:8] %}
-{% set deployment_digest8 = (deployment | hash('sha256'))[:8] %}
+{% set deployment_digest8 = (deployment | from_yaml_all | to_json(sort_keys=True, separators=(',', ':')) | hash('sha256'))[:8] %}
 {% set webhook = namespace(source=[]) %}
 {% for line in lookup('file', cluster_vars_source()).splitlines() if line.split()[:1] == ['arr_discord_webhook_url'] %}
 {% set webhook.source = webhook.source + [line] %}
