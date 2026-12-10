@@ -16,7 +16,7 @@ See repo-root `CLAUDE.md` for shared conventions.
   extension call the API directly and cannot follow Authelia's 302, so the route carries no
   Authelia. `public_route: false` keeps the name off public DNS, but a hostname is not access
   control, and with no Authelia nothing else stands in front of the login API.
-  The `vaultwarden-lan-only` ipAllowList (`templates/middleware.yaml.j2`) admits
+  The `vaultwarden-lan-only` ipAllowList (`k8s/roles/vaultwarden/builder.py:allowlist`) admits
   `k8s/roles/vaultwarden/defaults/main.yml:vaultwarden_k8s_allowed_sources`, matched on the
   remote address. ENFORCED:
   `tests/services/apps/test_vaultwarden_gate.py::test_every_vault_router_but_the_probes_carries_the_allowlist`.
@@ -32,7 +32,7 @@ See repo-root `CLAUDE.md` for shared conventions.
   `tests/services/apps/test_vaultwarden_gate.py::test_the_rendered_allowlist_admits_only_the_primary_nodes_pods_is_clean`.
 - **The ingress probe has its own route.** The blackbox prober is a pod, outside the
   allowlist, and it probes the bare host. The `vaultwarden-probe` router admits the pod CIDR to
-  exactly `Path(/)`, the static web-vault page. `monitoring_route()` cannot do this, because it
+  exactly `Path(/)`, the static web-vault page. `edge.monitoring_route` cannot do this, because it
   matches a `PathPrefix`, and `/` as a prefix is the whole API.
 - **Vaultwarden trusts `X-Real-IP` only from Traefik's node.**
   `k8s/roles/vaultwarden/defaults/main.yml:vaultwarden_k8s_trusted_proxies` is daniel-box's
@@ -92,7 +92,8 @@ See repo-root `CLAUDE.md` for shared conventions.
 
 ## Editing
 
-- Manifests: `templates/`. The Service renders from `k8s/templates/service-default.yaml.j2`
-  off the containers_list entry. The role owns its IngressRoute and its allowlist Middleware.
+- Manifests: `k8s/roles/vaultwarden/builder.py`. The Service and the host route come from
+  `scripts/renderer/builders/edge.py`, off the `containers_list` entry. The builder writes
+  the probe route and the allowlist Middleware itself.
 - Image pin, Renovate stance, resources, uid, allowlist and trusted proxy:
   `defaults/main.yml`.

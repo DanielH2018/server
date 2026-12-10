@@ -291,7 +291,9 @@ rules, the bundle and the round trip.
   its `native_lb` sends a route to the Service's cluster IP.
   `scripts/renderer/builders/edge.py:ingressroutes` writes the
   host routes to a Service the entry does not name, in a namespace the caller gives, as the
-  `longhorn-ui` builder does for the upstream `longhorn-frontend` Service. Each shape also
+  `longhorn-ui` builder does for the upstream `longhorn-frontend` Service.
+  `scripts/renderer/builders/edge.py:route_tls` writes the `tls` block of a route that a
+  builder writes whole, as the `vaultwarden` builder does for its probe route. Each shape also
   lives under
   `k8s/templates/` until its last template reader moves. The `host_backed` Service and
   those two route arguments have no template, because every role that takes one renders

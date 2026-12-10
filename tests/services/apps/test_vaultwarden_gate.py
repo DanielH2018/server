@@ -137,7 +137,7 @@ def test_every_vault_router_but_the_probes_carries_the_allowlist():
 def _signups(value) -> str:
     text = render_role_template(
         "vaultwarden",
-        "deployment.yaml.j2",
+        "deployment.yaml",
         {"vaultwarden_k8s_signups_allowed": value},
     )
     docs: list[dict] = [

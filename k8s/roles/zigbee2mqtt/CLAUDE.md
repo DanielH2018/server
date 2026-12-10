@@ -92,7 +92,7 @@ See repo-root `CLAUDE.md` for shared conventions.
 - **Why the container restarts: three exit classes, read from Loki 2026-10-15 to 2026-11-14.** Loki lines carry pod-local time from the `TZ` env; alerts are UTC.
   - *Coordinator socket reset.* The SLZB drops the link with `Port Error: read ECONNRESET`, Z2M
     logs `Adapter disconnected` and exits code 2, and the next start connects within 2 s. The
-    device stays up. 8 events. `Z2M_WATCHDOG` in `templates/deployment.yaml.j2` restarts the
+    device stays up. 8 events. `Z2M_WATCHDOG` in `k8s/roles/zigbee2mqtt/builder.py` restarts the
     stack in-process for these, so they do not count as container restarts.
   - *Coordinator off the network.* `read ETIMEDOUT`, then `connect EHOSTUNREACH` for 11 to 42
     minutes, and a crash loop behind it (2026-10-18, 2026-10-27 twice, 2026-11-11). The SLZB's
@@ -230,4 +230,6 @@ here, together with how many devices needed attention.
 
 ## Editing
 
-- Z2M cfg: `templates/config/configuration.yaml.j2` (rendered into the k8s Secret by `k8s/roles/zigbee2mqtt/`)
+- Z2M cfg: `templates/config/configuration.yaml.j2`, which `k8s/roles/zigbee2mqtt/builder.py:config_secret` renders into the Secret
+- Manifests: `k8s/roles/zigbee2mqtt/builder.py`. The Service and the IngressRoutes come from
+  `scripts/renderer/builders/edge.py`, off the `containers_list` entry.

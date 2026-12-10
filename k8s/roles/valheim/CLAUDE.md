@@ -75,7 +75,7 @@
   `k8s/roles/valheim/defaults/main.yml:manifests_rollout_timeout` is the budget that
   Flux's `timeout` and `progressDeadlineSeconds` both read. It is a literal role
   default because the renderer reads no include var: as an include var, it would leave Flux
-  at the 600s default. `valheim_k8s_rollout_timeout` names it for the template.
+  at the 600s default. `valheim_k8s_rollout_timeout` names it for the builder.
   `/opt/valheim` is a PVC so that download happens once.
 - **The hourly world zips go to the NOBACKUP claim** (`BACKUPS_DIRECTORY`). At the image's
   default they would sit on the backed-up claim, and every weekly Longhorn backup would
@@ -117,5 +117,5 @@ deployment sets no `PRE_BEPINEX_CONFIG_HOOK`, and the three log lines that look 
 
 ## Editing
 
-- Manifests: `templates/*.yaml.j2` (`k8s/roles/valheim/templates/`) · Defaults: `k8s/roles/valheim/defaults/main.yml`
+- Manifests: `k8s/roles/valheim/builder.py` · Defaults: `k8s/roles/valheim/defaults/main.yml`
 - Deploy: merge, and `promote` applies it. Nothing applies it by hand.
