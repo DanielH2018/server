@@ -459,9 +459,10 @@ vulnerability alert (`lib/workers/global/limits.ts`), and `vulnerabilityAlerts` 
 
 ### The test-image step, measured
 
-The `Build the test image for this release` step builds nothing on a pull request. It pulls
-the published image from GHCR, and one 565 MB layer of it, the `RUN` that installs and
-pre-downloads the packages, takes nearly all of the step. On run 46556565495 the 46 s leg
+The figures below measure the `Build the test image for this release` step while it ran the
+GHCR pull itself. That step builds nothing on a pull request. The pull fetches the published
+image, and one 565 MB layer of it, the `RUN` that installs and pre-downloads the packages,
+takes nearly all of the time. On run 46556565495 the 46 s leg
 downloaded that layer in 33.5 s, and a sibling leg of the same run downloaded it in 11.5 s.
 No build, no cache restore and no other layer differed.
 
@@ -482,8 +483,17 @@ already proved skips the `host_packages` jobs. The slow legs had two causes:
 Splitting the layer would not obviously help. From daniel-box, one stream of that blob ran
 at 60 to 90 MB/s, and three parallel streams were no faster. A change to the image also costs
 a cold build of up to 40 minutes on the first pull request, and new digests in `image.pins`
-after it publishes. [#11643](https://github.com/DanielH2018/server/issues/11643) holds this option
-and the other one, starting the pull in the background beside the hand-off restore.
+after it publishes, so the layer stays whole.
+
+The pull starts in the background instead
+([#11643](https://github.com/DanielH2018/server/issues/11643)). In each `host_packages` and
+`host_packages_bootstrap` leg, the `Start the test image for this release` step runs
+`build-image.sh` right after checkout, so setup and the hand-off restore, about 10 to 15 s,
+overlap the pull. The `Build the test image for this release` step then waits for the pull,
+replays the script's log and exits with its code. That step's duration is therefore the
+part of the pull still left when the hand-off is restored, not the whole pull. Nobody has
+measured how much the pull slows the hand-off download and the tools-cache restore that run
+beside it.
 
 ## The plan
 

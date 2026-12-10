@@ -5,10 +5,12 @@ file under the test-module length cap; the rules for what makes a row are in its
 """
 
 from collections.abc import Callable, Iterator
+from functools import cache
 
 from _k8s_render import pod_spec
 from _property_table import Property
 from _workload_property_rows import POD_KINDS
+from lib.estate import shared_vars
 from renderer.renderer_lib.images import GHCR_REF
 
 _DIGEST = "@sha256:"
@@ -111,6 +113,21 @@ def _screenshot_offence(role: str, doc: dict) -> str | None:
     )
 
 
+@cache
+def _cloudflare_ips() -> list[str]:
+    return shared_vars()["cloudflare_ips"]
+
+
+def _trusted_proxies_offence(role: str, doc: dict) -> str | None:
+    value = _karakeep_env(doc).get("TRUSTED_PROXIES", "")
+    if value.split(",") == _cloudflare_ips():
+        return None
+    return (
+        f"TRUSTED_PROXIES is {value!r}, not the cloudflare_ips list, so apiKeys.exchange's "
+        "limit keys on a Cloudflare edge address rather than the client"
+    )
+
+
 def _karakeep_with_env(env: dict[str, str]) -> dict:
     container = {
         "name": "karakeep",
@@ -180,6 +197,25 @@ IMAGE_PROPERTIES = (
         green=(
             "karakeep",
             _karakeep_with_env({"CRAWLER_STORE_SCREENSHOT": "false"}),
+        ),
+        must_find=frozenset({"karakeep"}),
+    ),
+    Property(
+        name="karakeep-trusts-only-cloudflare-as-a-proxy",
+        reason=(
+            "The public /api/trpc/ bypass reaches apiKeys.exchange, which trades a password for "
+            "an API key. A public request arrives with X-Forwarded-For `client, edge`, and the "
+            "app keys its limit on the right-most address outside TRUSTED_PROXIES "
+            "(apps/web/server/clientIp.ts). Unset, every client behind one Cloudflare edge "
+            "shares one bucket."
+        ),
+        select=_karakeep_app,
+        offence=_trusted_proxies_offence,
+        red=("karakeep", _karakeep_with_env({})),
+        more_red=(("karakeep", _karakeep_with_env({"TRUSTED_PROXIES": "private"})),),
+        green=(
+            "karakeep",
+            _karakeep_with_env({"TRUSTED_PROXIES": ",".join(_cloudflare_ips())}),
         ),
         must_find=frozenset({"karakeep"}),
     ),

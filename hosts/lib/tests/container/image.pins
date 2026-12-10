@@ -5,6 +5,6 @@
 # is published. To move the pins after a Dockerfile change merges, copy the lines the
 # host-test-image workflow's run summary prints, inputs line included. A site added to the matrix
 # is pinned `-` until the publisher has run for it.
-inputs b107233883f740ff085939f87c9d4838089720b9e81fb0e26b5a3ad18a6029cd
-26.04-amd64 sha256:fb2d94685a88e79097ffd1efff42ccb886e637399c9f333c7bb2bfbc4cd1ba5e
-26.04-arm64 sha256:b19a3b9867118bd1c228f0a52795e17e58a0e35eb04f8591b60e729fd367fcbb
+inputs 671426475661d79062944b3ed05ea7c1b0585c168363bc00563fa7ed16ca1b60
+26.04-amd64 sha256:4ef0193e99c64914d31e321050f8a5fb22a9a59ac85236ce87ac037b9f89be61
+26.04-arm64 sha256:59295c2a0295b327f321ceba232b62727387cb70c9e6ae8f247f777bbf071ca8
