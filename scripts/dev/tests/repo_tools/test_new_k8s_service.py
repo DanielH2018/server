@@ -5,8 +5,8 @@ is the starting point every new service inherits. A generated Deployment that fa
 render, or an entry appended where `containers_list` no longer parses, is a failure the
 author meets only after they have already written the rest of the service.
 
-The rendering half goes through `validate.render_lib.k8s`'s own machinery rather than a second
-Jinja environment, so what these tests accept cannot drift from what the repo's validator
+The rendering half runs the generated `builder.py` through `renderer.builders.role.build`, the
+renderer's own builder path, so what these tests accept cannot drift from what a render
 accepts.
 
 Run: uv run pytest scripts/dev/tests/repo_tools/test_new_k8s_service.py
@@ -17,19 +17,15 @@ import pytest
 from docs import gen_role_glance
 from lib import yaml_fast
 from lib.estate import host_vars, shared_vars
-from lib.guard_jinja_env import template_env
 from lib.k8s_roles import (
     SHARED_MANIFEST_DEFAULTS,
     resolved_manifest_files,
 )
 from lib.inventory_lists import K8S_HOST
 from lib.json_types import as_object, as_object_list
-from lib.render_guard import StubUndefined
-from lib.guard_jinja_env import register_ansible_filters
 from lib.k8s_context import resolve_vars
-from lib.k8s_yaml import install_lookup
-from lib.render_guard import BASE_CONTEXT, render_or_error
-from lib.repo_paths import K8S_ROLES
+from lib.render_guard import BASE_CONTEXT
+from renderer.builders import role
 
 from dev import new_k8s_service as scaffold
 
@@ -51,32 +47,25 @@ def args():
     )
 
 
-def _render(tmp_path, text: str, name: str, port: int, defaults=None) -> list[dict]:
-    """Render a generated manifest the way `validate/render_lib/k8s.py` renders a real one.
-
-    Written to a temporary templates directory first, because the validator's environment
-    loads a role's own directory alongside the shared macros — rendering the string on its
-    own would not prove the `{% from %}` lines resolve the way a deploy resolves them.
-
-    Returns every parsed document: the ingressroute macro emits an IngressRoute and the
-    Middlewares beside it, so a caller selecting on `kind` reads the one it means.
-    """
+def _built(args, tmp_path) -> dict[str, list[dict]]:
+    """Scaffold the role into `tmp_path` and run its builder on the context a render gives it."""
+    scaffold.write_role(args, tmp_path)
     base = {
         **BASE_CONTEXT,
         **shared_vars(),
         **host_vars(K8S_HOST),
-        "role_path": str(K8S_ROLES / name),
+        "role_path": str(tmp_path / args.name),
     }
     ctx = resolve_vars(base, base)
-    ctx["container_item"] = {"name": name, "hostname": name, "port": port}
-    ctx.update(defaults or {})
-    (tmp_path / "generated.yaml.j2").write_text(text)
-    env = template_env(tmp_path, undefined_cls=StubUndefined)
-    install_lookup(env, ctx)
-    register_ansible_filters(env)
-    rendered, err = render_or_error(env, "generated.yaml.j2", ctx)
-    assert rendered is not None, f"generated template failed to render: {err}"
-    return [d for d in yaml_fast.safe_load_all(rendered) if isinstance(d, dict)]
+    ctx.update(_defaults(args))
+    ctx["container_item"] = _entry(args)
+    return role.build(tmp_path / args.name, ctx)
+
+
+def _deployment(args, tmp_path) -> dict:
+    (doc,) = _built(args, tmp_path)["deployment.yaml"]
+    assert doc["kind"] == "Deployment"
+    return doc
 
 
 def test_the_variable_prefix_follows_ansible_lints_rule():
@@ -106,14 +95,7 @@ def test_the_generated_deployment_renders_and_pins_a_uid(args, tmp_path):
     assert "Renovate stance" in text and "gitops_deploy" not in text
     assert "noqa" not in text, "no linter reads a noqa comment in role defaults"
 
-    text = scaffold.deployment_template(args.name, args.strategy, args.priority_class)
-    doc = next(
-        d
-        for d in _render(tmp_path, text, args.name, args.port, defaults)
-        if d["kind"] == "Deployment"
-    )
-    assert doc["kind"] == "Deployment"
-    pod = doc["spec"]["template"]["spec"]
+    pod = _deployment(args, tmp_path)["spec"]["template"]["spec"]
     assert pod["securityContext"]["runAsUser"] == 101, (
         "the pod pins no runAsUser, so the generated role fails "
         "test_every_asserting_container_pins_a_uid out of the box"
@@ -125,13 +107,7 @@ def test_the_generated_deployment_renders_and_pins_a_uid(args, tmp_path):
 
 def test_the_generated_container_pulls_if_not_present(args, tmp_path):
     """A digest-pinned image must not re-pull on restart: the image row refuses it (#6136)."""
-    text = scaffold.deployment_template(args.name, args.strategy, args.priority_class)
-    doc = next(
-        d
-        for d in _render(tmp_path, text, args.name, args.port, _defaults(args))
-        if d["kind"] == "Deployment"
-    )
-    container = doc["spec"]["template"]["spec"]["containers"][0]
+    container = _deployment(args, tmp_path)["spec"]["template"]["spec"]["containers"][0]
     assert container.get("imagePullPolicy") == "IfNotPresent"
 
 
@@ -157,9 +133,9 @@ def test_the_doc_leaves_the_glance_facts_to_the_generator(args):
     prose = doc.split("<!-- /generated_from -->")[1]
     for restated in ("--tags", "Port:", str(args.port), "Route:", "Image:", "ghcr.io"):
         assert restated not in prose, f"the prose restates the block's {restated!r}"
-    assert "ingressroute-default.yaml.j2" in prose
+    assert "default_ingressroutes" in prose
     unrouted = scaffold.role_doc(args.name, route=False)
-    assert "ingressroute-default.yaml.j2" not in unrouted
+    assert "default_ingressroutes" not in unrouted
 
 
 def test_the_doc_opens_its_block_with_the_generators_banner(args):
@@ -168,12 +144,18 @@ def test_the_doc_opens_its_block_with_the_generators_banner(args):
     assert gen_role_glance.BEGIN in doc.splitlines()
 
 
-def test_the_entry_earns_the_shared_defaults_without_a_template(args, tmp_path):
-    """The derivation adds a shared default for the entry's `port` and `hostname`."""
-    scaffold.write_role(args, tmp_path)
-    files = resolved_manifest_files("widget", tmp_path, _entry(args))
-    assert files == {"deployment.yaml", "service.yaml", "ingressroute.yaml"}
+def test_the_builder_writes_each_shared_default_the_entry_earns(args, tmp_path):
+    """The render refuses a builder that leaves out a file the entry's `port` or `hostname` earns."""
+    # fact: .claude/skills/new-k8s-service/SKILL.md#1. The role — scaffold it, do not copy a sibling
+    built = _built(args, tmp_path)
+    earned = resolved_manifest_files("widget", tmp_path, _entry(args))
     assert {"service.yaml", "ingressroute.yaml"} <= SHARED_MANIFEST_DEFAULTS.keys()
+    assert earned == {"service.yaml", "ingressroute.yaml"}
+    assert built.keys() == {"deployment.yaml", *earned}
+    routes = [
+        doc for doc in built["ingressroute.yaml"] if doc["kind"] == "IngressRoute"
+    ]
+    assert routes, "the routed entry wrote no IngressRoute"
 
 
 def test_an_unrouted_service_gets_no_ingressroute_and_no_hostname(tmp_path):
@@ -181,9 +163,9 @@ def test_an_unrouted_service_gets_no_ingressroute_and_no_hostname(tmp_path):
         ["widget", "--image", "img:1", "--port", "9000", "--no-route"]
     )
     entry = _entry(args)
-    scaffold.write_role(args, tmp_path)
-    files = resolved_manifest_files("widget", tmp_path, entry)
-    assert files == {"deployment.yaml", "service.yaml"}
+    built = _built(args, tmp_path)
+    assert resolved_manifest_files("widget", tmp_path, entry) == {"service.yaml"}
+    assert built.keys() == {"deployment.yaml", "service.yaml"}
     assert "hostname" not in entry
     assert "auth_tier" not in entry
 
@@ -271,25 +253,13 @@ def test_authelia_without_a_route_is_refused(capsys):
     assert "--no-route writes" in capsys.readouterr().err
 
 
-def test_the_generated_role_ships_no_service_or_route_template(args, tmp_path):
-    """Three files: no `tasks/`, and neither a Service nor an IngressRoute."""
+def test_the_generated_role_is_a_builder_role_with_no_template(args, tmp_path):
+    """Three files: a builder, and no `tasks/` and no `templates/`."""
     written = {
         p.relative_to(tmp_path / "widget").as_posix()
         for p in scaffold.write_role(args, tmp_path)
     }
-    assert written == {
-        "defaults/main.yml",
-        "templates/deployment.yaml.j2",
-        "CLAUDE.md",
-    }
-
-
-def test_the_real_tree_agrees_that_a_scaffolded_role_takes_the_default(args, tmp_path):
-    """Non-vacuity: the fallback resolver, run over the generated role, finds the Service."""
-    scaffold.write_role(args, tmp_path)
-    declared = resolved_manifest_files("widget", tmp_path, _entry(args))
-    assert "service.yaml" in declared
-    assert "ingressroute.yaml" in declared
+    assert written == {"defaults/main.yml", "builder.py", "CLAUDE.md"}
 
 
 @pytest.mark.parametrize("route, printed", [([], True), (["--no-route"], False)])

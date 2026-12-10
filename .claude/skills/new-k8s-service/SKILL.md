@@ -20,10 +20,13 @@ uv run python scripts/dev/new_k8s_service.py <name> \
     [--authelia one_factor|two_factor | --auth-exempt REASON] [--no-route] [--strategy Recreate]
 ```
 
-That appends the `containers_list` entry and writes `templates/deployment.yaml.j2`, the one
-manifest the role ships. The role has no `tasks/`. Beside the template go a
-`defaults/main.yml` holding the image pin, Renovate stance, resources and uid, and a
-`CLAUDE.md`. It then runs the role-glance generator over the new doc. Its output renders clean through `prek run --all-files` with no hand edits.
+That appends the `containers_list` entry and writes `builder.py`, whose `manifests(ctx)`
+returns the role's Deployment and the Service and routes of its entry
+(`docs/adr/0046-python-builders-render-the-cluster-manifests.md`). The role has no `tasks/`
+and no manifest template. Beside the builder go a `defaults/main.yml` holding the image pin,
+Renovate stance, resources and uid, and a `CLAUDE.md`. It then runs the role-glance generator
+over the new doc. Its output renders clean through `prek run --all-files` with no hand edits
+(`scripts/dev/tests/repo_tools/test_new_k8s_service.py::test_the_builder_writes_each_shared_default_the_entry_earns`).
 
 **Each image pin is a row in Renovate's expected-dependency table.** The PR's
 `renovate config validator` job runs Renovate's own extract and fails until
@@ -34,20 +37,17 @@ regenerates the table from the report. To check before pushing, run
 
 **Do not copy a sibling.** A sibling's files carry its narration, and that narration goes
 stale. Read the generated files before you extend them; the TODOs in the CLAUDE.md are the
-parts only you can write.
+parts only you can write. `k8s/roles/karma/builder.py` is a worked example of a builder that
+grew past the scaffold.
 
-**The scaffolder writes a template role, and a role can render through a builder instead.**
-`docs/adr/0046-python-builders-render-the-cluster-manifests.md` rules that Python builders
-replace the manifest templates, one role at a time. A builder role has a `builder.py` beside
-`defaults/` and no top-level manifest template. Its `manifests(ctx)` returns each manifest
-file's documents as dicts, and `k8s/roles/karma/builder.py` is the worked example. To write a
-role as a builder:
+**Extend the builder from the shared shapes.** `docs/deploy/homelab-render.md`, *A role's
+builder*, has the contract.
 
 - Take each shared shape from `scripts/renderer/builders/`: `workload.py` for the pod-spec
   shell, the container security context and resources, `edge.py` for the Service,
   IngressRoutes, monitoring route and caller fence of the entry, and `job.py` for a verify
-  Job, which the builder's `verify(ctx)` returns (`k8s/roles/sonarr/builder.py`). The library holds the shapes a moved role uses. A shape it
-  lacks is added there, beside the `k8s/templates/` macro it mirrors, with a case in
+  Job, which the builder's `verify(ctx)` returns (`k8s/roles/sonarr/builder.py`). A shape the
+  library lacks is added there, beside the `k8s/templates/` macro it mirrors, with a case in
   `scripts/renderer/tests/builder/test_builder_shapes_match_templates.py`.
 - Return `service.yaml` and `ingressroute.yaml` from `manifests` when the entry carries a
   `port` or a `hostname`. The render refuses a builder that leaves one out.
@@ -57,33 +57,23 @@ role as a builder:
   `scripts/renderer/builders/secret.py:SecretRef`, and any other operation fails the render.
   `scripts/renderer/builders/secret_uses.py:refused_uses` also fails it when the text holding
   the secret is transformed, or passed to anything but a library shape.
+- A builder past the module cap splits into parts under `builder_lib/`, as
+  `k8s/roles/observability/builder.py` does.
 - In a test, pass `tests/_k8s_render.py:render_role_template` the file's name, such as
-  `deployment.yaml`, where a template role passes the template's.
+  `deployment.yaml`.
 
-`docs/deploy/homelab-render.md`, *A role's builder*, has the contract. The paragraphs below
-describe a template role.
-
-**No `service.yaml.j2` is written, and none is needed.** The renderer renders
-`k8s/templates/service-default.yaml.j2` for a role that ships none, reading the
-name and port off the `containers_list` entry. A Service needing a named port or a sidecar's
-port says so on the entry, with `service_port_name` or `service_extra_ports`. Anything beyond
-that — a selector that differs from the name, a LoadBalancer, a pinned clusterIP — means
-writing the role its own `templates/service.yaml.j2`, which always wins over the default.
-`k8s/templates/service.yml.j2`'s header lists every disqualifier and the role behind it.
-
-**No `ingressroute.yaml.j2` is written either.** The renderer renders
-`k8s/templates/ingressroute-default.yaml.j2` the same way, reading the name, `hostname`,
-`port` and `auth_exempt` off the entry. A route needing anything the entry does not carry —
-an extra middleware, a second hostname, `public=false`, a bypass prefix, a render condition —
-means writing the role its own `templates/ingressroute.yaml.j2`; the macro header in
-`k8s/templates/ingressroute.yml.j2` lists every parameter.
+**The Service and the route are the shared shapes.** `edge.default_service` reads the name and
+port off the `containers_list` entry. A Service needing a named port or a sidecar's port says
+so on the entry, with `service_port_name` or `service_extra_ports`. `edge.default_ingressroutes`
+reads the name, `hostname`, `port`, `auth_tier` and `auth_exempt` off the entry, and its
+keyword arguments add a middleware or a rate limit. Anything beyond that, such as a selector
+that differs from the name or a LoadBalancer, is a Service the builder writes itself with
+`edge.service`.
 
 **The scaffolder writes no PVC, Secret or NetworkPolicy.** Each is a decision about the
-service, so add the template by hand. The role passes no file list: the renderer renders
-every top-level `templates/*.yaml.j2` it finds, so a new template ships by existing. Name a
-Secret's template with `secret` in its basename (`secret.yaml.j2`), which
-`tests/k8s/flux/test_derived_manifest_files.py` requires. A one-off Job's template ends
-`-job.yaml.j2` and stays out of the render's file list.
+service. A PVC is a `k8s_claims` entry and a Secret a `render_secrets` entry in
+`defaults/main.yml`, and the renderer writes each file. A NetworkPolicy is another file that
+`manifests` returns, from `edge.networkpolicy`.
 
 **Two censuses a new role always joins**, which `prek` does not run and CI does — the
 scaffolder names both when it finishes:
@@ -97,30 +87,26 @@ scaffolder names both when it finishes:
 The new role moves the Renovate stance docs fragment. The `regen-doc-fragments` prek hook
 rewrites it on your commit and fails once, so stage what it wrote and commit again.
 
-**The pod-spec shell comes from two shared macros, which the scaffolder already calls.** A
-Deployment template calls `spec_shell(strategy)` under `spec:` and `pod_shell(priority_class,
-…)` under `spec.template.spec:`, both from `k8s/templates/workload-shell.yml.j2`; a
-DaemonSet calls `pod_shell` only. Both required arguments are decisions, and the file's
-docstring says what each one costs: `strategy` is `Recreate` (a downtime gap every deploy,
-allowlisted with its reason in `tests/k8s/workloads/test_deploy_strategy.py`) or
-`RollingUpdate`; `priority_class` is one of the tiers in
-`k8s/roles/cluster-base/builder.py:priority_classes`. The pod-level `securityContext` goes
-through the macro's `run_as_user`/`fs_group`/`non_root` arguments — a pod that needs sysctls
-or supplementalGroups writes the whole block itself and passes none of them. ENFORCED by
-the `workload-shell-comes-from-the-macros` row of `tests/repo/census_rows/test_census_rows_roles.py`, which refuses an owned field
-written out by hand. The container-level `securityContext` is `hardened_security_context`
-from `security-context.yml.j2`. A CronJob's containers sit one level deeper, under
-`jobTemplate`, and take the 14-space twins `job_hardened_security_context` and
-`job_container_resources` instead.
+**The pod-spec shell comes from two shared shapes, which the scaffolder already calls.** A
+Deployment spreads `workload.spec_shell(strategy)` into `spec` and
+`workload.pod_shell(priority_class, …)` into `spec.template.spec`; a DaemonSet calls
+`pod_shell` only. Both required arguments are decisions, and their docstrings in
+`scripts/renderer/builders/workload.py` say what each one costs: `strategy` is `Recreate` (a
+downtime gap every deploy, allowlisted with its reason in
+`tests/k8s/workloads/test_deploy_strategy.py`) or `RollingUpdate`; `priority_class` is one of
+the tiers in `k8s/roles/cluster-base/builder.py:priority_classes`. The pod-level
+`securityContext` goes through `pod_shell`'s `run_as_user`/`fs_group`/`non_root` arguments.
+The container-level `securityContext` is `workload.hardened_security_context`, and the
+container's resources are `workload.container_resources`. The rows of
+`tests/repo/_builder_shape_rows.py` refuse a field these shapes own written out by hand.
 
 **Name every `volumes[].name` for the workload or component that owns it** — `sonarr-config`,
 never `config` — so a mount reads unambiguously in a diff or a `kubectl describe`. ENFORCED by
 `tests/k8s/workloads/test_volume_names_descriptive.py`, which also catches the half-finished rename
 (a `volumeMounts` entry with no matching volume) that no schema check can see.
 
-`templates/` is for **manifests only**: `validate/render_lib/k8s.py` renders every `*.j2` there
-and parses it as YAML. App config a manifest embeds via `lookup()` goes in `templates/config/`,
-static assets in `files/`. `Dockerfile*` is exempt and may sit in `templates/` directly.
+App config a builder embeds with `payload` goes in `templates/config/`, and static assets
+in `files/`. `Dockerfile*` may sit in `templates/` directly.
 
 **Every role under `k8s/roles/` declares `k8s_autodeploy` and `k8s_autodeploy_reason` in
 `defaults/main.yml`.** `lib.k8s_roles.k8s_autodeploy_denylist` derives the Renovate denylist
@@ -181,9 +167,10 @@ a deploy trigger, a volume delete) and say why in the comment above the entry.
 
 ## 3. Secrets
 
-Add it with the `add-secret` skill, never by opening `secrets/secrets.yml` with `sops`, and
-reference it as `{{ variable_name }}` in a `secret.yaml.j2`. The `add-secret` skill covers the rotation
-registry that has to be updated alongside.
+Add it with the `add-secret` skill, never by opening `secrets/secrets.yml` with `sops`. Ship
+it in a `render_secrets` entry in the role's `defaults/main.yml`, whose `string_data` maps each
+Secret field to its SOPS key (`scripts/renderer/builders/role.py:declared_secret`). The
+`add-secret` skill covers the rotation registry that has to be updated alongside.
 
 To avoid **stale Secret keys**, read `.claude/rules/k8s-templates.md`, *Removing a key from a
 Secret template*, before you remove a key from a `secret.yaml.j2`.
