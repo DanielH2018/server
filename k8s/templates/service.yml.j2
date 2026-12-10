@@ -9,8 +9,8 @@
   To change what a plain role's Service looks like, change that file, not a role.
 
   The macro's other callers are the roles whose Service needs something the entry cannot say:
-  authelia (redis), freshrss, game-stats, karakeep, n8n, nut, nut-exporter, pihole-exporter,
-  prowlarr (flaresolverr) and tdarr each write a Service template around it. Most of them render
+  authelia (redis), freshrss, game-stats, karakeep, n8n, nut, nut-exporter, pihole-exporter
+  and prowlarr (flaresolverr) each write a Service template around it. Most of them render
   a second Service, a fixed port, or a comment the entry has nowhere to carry. observability
   calls it from three of its workload files (grafana, kube-state-metrics, otel-collector) with
   `namespace=`.
@@ -62,12 +62,6 @@
     namespace  Namespace the Service lands in. Omit for `k8s_namespace`, which every caller
                but observability wants; observability passes `k8s_observability_namespace`,
                the same way its `k8s_claims` entries do.
-
-  Call with a body to insert a comment block between `ports:` and the first `- port:` entry;
-  call plain (no `{% call %}`) when there's nothing to say there. tdarr is the one caller: its
-  list carries "The web UI only. tdarr_k8s_server_port is deliberately absent" on the line the
-  fact governs. A claim has no such slot, so pi-peer-backup and valheim keep that reasoning
-  beside their `*_storage_class` defaults instead; this slot does reach tdarr's line.
 #}
 {% macro service(name, port, port_name=none, extra_ports=[], namespace=none) -%}
 apiVersion: v1
@@ -79,7 +73,6 @@ spec:
   selector:
     app: {{ name }}
   ports:
-{% if caller is defined %}{{ caller() }}{% endif %}
 {% if port_name or extra_ports %}
     - name: {{ port_name | default('http', true) }}
       port: {{ port }}

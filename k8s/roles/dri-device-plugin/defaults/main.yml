@@ -17,10 +17,10 @@ dri_device_plugin_k8s_image: ghcr.io/squat/generic-device-plugin:latest@sha256:6
 # unregistered plugin. This workload advertises the /dev/dri render node as a schedulable
 # resource, which jellyfin's GPU transcoding depends on.
 k8s_autodeploy: false
-k8s_autodeploy_reason: "no rollout gate proves the plugin works — the soak reads the K8sExtendedResourceMissing alert instead; even a /health readinessProbe would only prove the HTTP listener, not that the plugin registered its gRPC socket with the kubelet, and an unregistered plugin makes jellyfin and tdarr unschedulable"
+k8s_autodeploy_reason: "no rollout gate proves the plugin works — the soak reads the K8sExtendedResourceMissing alert instead; even a /health readinessProbe would only prove the HTTP listener, not that the plugin registered its gRPC socket with the kubelet, and an unregistered plugin makes jellyfin unschedulable"
 
-# A scheduling allowance, not a hardware fact: jellyfin and tdarr both want the render node and the
-# GPU multiplexes fine.
+# A scheduling allowance, not a hardware fact: one render node, multiplexed across the pods that
+# request it.
 dri_device_plugin_count: 4
 
 manifests_rollout: ''

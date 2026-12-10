@@ -77,7 +77,7 @@ touching SOPS:
      node drops the key, because the k3s services live in `k8s/services.yml` (see the
      repo-root `CLAUDE.md` → "Project Overview").
    - Any hardware capability flags a role you plan to deploy expects — for example `has_igpu: true`
-     only if the host has an Intel iGPU (gates `/dev/dri` passthrough for jellyfin/tdarr;
+     only if the host has an Intel iGPU (gates `/dev/dri` passthrough for jellyfin;
      defaults to `false` in `hosts/vars.yml`).
 
 ## 5. Onboard the host to SOPS
@@ -110,11 +110,11 @@ exit
 sudo resize2fs /dev/ubuntu-vg/ubuntu-lv
 ```
 
-## 7. Intel iGPU / QuickSync (Jellyfin / Tdarr hardware encoding)
+## 7. Intel iGPU / QuickSync (Jellyfin hardware encoding)
 
-Only needed if this host runs Jellyfin or Tdarr with hardware video encoding. Set
+Only needed if this host runs Jellyfin with hardware video encoding. Set
 `has_igpu: true` in its `host_vars` (§4) — that flag passes `/dev/dri` through in the
-jellyfin/tdarr compose templates, and on an **Intel** GPU the host package also writes
+jellyfin compose template, and on an **Intel** GPU the host package also writes
 `/etc/modprobe.d/i915.conf` (`hosts/components/host-hardening/templates/i915.conf`).
 
 The package deliberately does **not** reboot for you — this is the machine running the whole homelab.

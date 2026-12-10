@@ -18,7 +18,6 @@ SERVICE_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "bazarr",
             "prowlarr",
             "qbittorrent",
-            "tdarr",
             "configarr",
             "maintainerr",
             "media-volume",

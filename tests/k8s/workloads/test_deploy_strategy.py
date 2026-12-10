@@ -107,7 +107,6 @@ _RECREATE = {
     ): "livesync-cli allows one process per database directory",
     ("mosquitto", "mosquitto"): "single-writer persistence DB",
     ("valheim", "valheim"): "two servers writing one world save is worse than the gap",
-    ("tdarr", "tdarr"): "single-writer server DB",
     # ── node-exclusive hardware or network namespace ──
     ("nut", "nut"): "raw USB device plus a loopback hostPort, both node-exclusive",
     ("zigbee2mqtt", "zigbee2mqtt"): "the SLZB coordinator accepts exactly one client",

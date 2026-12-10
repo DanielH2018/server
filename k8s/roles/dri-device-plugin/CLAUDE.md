@@ -1,8 +1,8 @@
 # dri-device-plugin — advertises the AMD render node as a schedulable resource
 
 A `generic-device-plugin` DaemonSet that advertises `/dev/dri/renderD128` to the kubelet as
-the extended resource `devic.es/dri`, so jellyfin and tdarr can request GPU transcoding
-without either pod running privileged
+the extended resource `devic.es/dri`, so jellyfin can request GPU transcoding
+without running privileged
 (`tests/services/media/test_dri_resource_name_agrees.py::test_the_plugin_advertises_the_name_the_consumers_request`). See repo-root `CLAUDE.md` for shared conventions.
 
 ## At a glance
@@ -24,18 +24,18 @@ without either pod running privileged
   (`verify="true"` in `k8s/roles/observability/files/rules/k8s-workloads.yaml`), which
   fires when no node reports allocatable `devic.es/dri` above 0. It replaces the rollout wait and
   the `devic.es/dri` readback. A running DaemonSet is not the property that
-  matters: the plugin can be healthy while jellyfin and tdarr sit Pending for a resource nothing
+  matters: the plugin can be healthy while jellyfin sits Pending for a resource nothing
   offers, and the alert reads that resource.
 
 ## Notable
 
 - **The one privileged workload in the media stack**, on purpose: it needs privilege to
-  register the gRPC socket and hand out device file descriptors, so none of the nine media
-  workloads that consume `devic.es/dri` has to be.
+  register the gRPC socket and hand out device file descriptors, so jellyfin, which
+  consumes `devic.es/dri`, does not have to be.
 - `dri_device_plugin_count: 4` is a scheduling allowance, not a hardware fact — it's one
   physical render node, multiplexed across however many pods request it concurrently.
 - `priorityClassName: system-node-critical` — this must not be the pod evicted to make room
-  for jellyfin or tdarr, which is exactly backwards from what losing it does to them.
+  for jellyfin, which is exactly backwards from what losing it does to them.
 - **A k3s restart without a reboot leaves the same gap as a reboot.** The kubelet runs
   inside the k3s process, and every kubelet start empties `/var/lib/kubelet/device-plugins`,
   which deletes this plugin's socket. The plugin logs `failed to stat plugin socket ... no such
@@ -43,8 +43,8 @@ without either pod running privileged
   no healthy `devic.es/dri` device and rejects a GPU pod with `UnexpectedAdmissionError`. The
   plugin pod does not restart, so its age and restart count hide the gap; its log shows it. On
   2026-11-18 k3s on daniel-box exited three times between 21:20 and 21:26 UTC, each after
-  kube-controller-manager logged `leaderelection lost`, and the tdarr ReplicaSet
-  created three pods before one ran.
+  kube-controller-manager logged `leaderelection lost`, and the tdarr ReplicaSet (since
+  retired) created three pods before one ran.
 - **A GPU pod the kubelet rejects in that gap stays `Failed` until the `failed-pod-reaper`
   role deletes it.** `k8s/roles/failed-pod-reaper/CLAUDE.md` has the rule, and the tombstones
   the weekly reboot leaves in every namespace.

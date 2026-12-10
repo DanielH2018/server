@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """The GPU extended-resource name is written out in three places that must agree.
 
-`devic.es/dri` is what the dri-device-plugin DaemonSet advertises and what jellyfin and tdarr
-request in their pod specs. observability's `K8sExtendedResourceMissing` rule watches it too, in
+`devic.es/dri` is what the dri-device-plugin DaemonSet advertises and what jellyfin
+requests in its pod spec. observability's `K8sExtendedResourceMissing` rule watches it too, in
 the sanitised form kube-state-metrics gives the `resource` label, `devic_es_dri`. Those are
 independent string literals in three roles that happen to match, so the coupling gets a test
 instead of a variable.
@@ -28,7 +28,7 @@ from lib import yaml_fast
 from lib.json_types import as_object
 
 # Restated so a consumer that stops requesting the render node fails loudly.
-_CONSUMERS = ("jellyfin", "tdarr")
+_CONSUMERS = ("jellyfin",)
 
 _PLUGIN_ROLE = "dri-device-plugin"
 # The DaemonSet passes no `--domain`, so this is generic-device-plugin's default.

@@ -64,7 +64,6 @@ def priority_classes() -> list[Manifest]:
             10000,
             "Tier 3 — game servers, media stack, feeds and bookmarks.",
         ),
-        # tdarr belongs here by design: a killed transcode reruns.
         (
             "homelab-best-effort",
             1000,
