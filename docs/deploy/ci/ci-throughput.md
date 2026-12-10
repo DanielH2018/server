@@ -478,7 +478,10 @@ already proved skips the `host_packages` jobs. The slow legs had two causes:
   162 MB hand-off artifact in 4 to 11 s, at normal speed.
 - **One runner was slow on every download.** On run 47430652092 one leg took 100 s for the
   layer. The same leg's `actions/cache/restore` of the tools cache sat at 84% for 340 s, so
-  the runner, not GHCR, was slow.
+  the runner, not GHCR, was slow. The hand-off action's restore now sets
+  `SEGMENT_DOWNLOAD_TIMEOUT_MINS` to 1, so a segment stalled for a minute ends as a cache
+  miss and the cases download each pin instead
+  ([#11646](https://github.com/DanielH2018/server/issues/11646)).
 
 Splitting the layer would not obviously help. From daniel-box, one stream of that blob ran
 at 60 to 90 MB/s, and three parallel streams were no faster. A change to the image also costs
