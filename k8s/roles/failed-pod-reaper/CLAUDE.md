@@ -82,5 +82,5 @@ authority is written here to keep a later edit from widening it.
 
 ## Editing
 
-- Manifests: `k8s/roles/failed-pod-reaper/templates/cronjob.yaml.j2` (both CronJobs and their
-  ConfigMaps) and `k8s/roles/failed-pod-reaper/templates/rbac.yaml.j2`.
+- Manifests: `k8s/roles/failed-pod-reaper/builder.py`. `reaper` writes both CronJobs and their
+  ConfigMaps into `cronjob.yaml`, and `_grant` writes each Role and RoleBinding of `rbac.yaml`.

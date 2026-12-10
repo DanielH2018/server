@@ -239,7 +239,7 @@ ROWS = (
         min_matches=392,
         must_find=frozenset(
             {
-                "k8s/roles/image-builder/templates/context-configmap.yaml.j2",
+                "k8s/roles/system-upgrade/templates/verify/job.yaml.j2",
             }
         ),
     ),
@@ -334,12 +334,11 @@ ROWS = (
         offence=lines_matching(re.compile(r"\bdependsOn\s*:")),
         red=(Subject("t.yaml.j2", "spec:\n  dependsOn:\n    - name: traefik\n"),),
         green=(Subject("t.yaml.j2", "spec:\n  path: ./cluster/x\n"),),
-        min_matches=267,
+        min_matches=244,
         must_find=frozenset(
             {
                 "k8s/templates/networkpolicy.yml.j2",
                 "k8s/roles/netpol-baseline/templates/networkpolicy.yaml.j2",
-                "k8s/roles/flux/templates/sync.yaml.j2",
             }
         ),
     ),

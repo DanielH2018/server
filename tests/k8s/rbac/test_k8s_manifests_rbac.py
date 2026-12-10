@@ -12,8 +12,6 @@ from lib import yaml_fast
 from lib.json_types import as_object
 from _k8s_render import render_role_template, rendered_docs
 from _manifest_guards import (
-    K8S,
-    _render,
     _role_context,
 )
 from lib.repo_paths import K8S_ROLES
@@ -149,10 +147,8 @@ def test_the_clusterrole_reads_the_upgrade_plans():
 def _headlamp_rbac_docs() -> list[dict]:
     """Both of headlamp's RBAC files: the cluster identity and the observability proxy grant."""
     docs = []
-    for name in ("rbac.yaml.j2", "rbac-observability.yaml.j2"):
-        rendered = _render(
-            K8S / "headlamp" / "templates" / name, **_role_context("headlamp")
-        )
+    for name in ("rbac.yaml", "rbac-observability.yaml"):
+        rendered = render_role_template("headlamp", name)
         docs += [d for d in yaml_fast.safe_load_all(rendered) if d]
     return docs
 

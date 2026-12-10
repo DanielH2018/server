@@ -32,7 +32,7 @@ every touch of the role (#2985).
   through git.
 - **Prometheus charts.** The plugin finds Prometheus by the `headlamp-prometheus: "true"`
   label on the Service in `k8s/roles/observability/`, and queries it through the API server's
-  service proxy, so `templates/rbac-observability.yaml.j2` carries a Role in `observability` granting `get`
+  service proxy, so `k8s/roles/headlamp/builder.py:prometheus_proxy_rbac` writes a Role in `observability` granting `get`
   on `services/proxy` pinned to `prometheus:9090`. The network hop is the API server's,
   admitted by `netpol_baseline_obs_node_cidrs`, not by anything on the headlamp pod. Label,
   Service name/port and the Role's `resourceNames` must agree;
@@ -108,7 +108,7 @@ lifespans. `test_headlamp_login_lasts_eighteen_hours` in
 
 ## The negative self-test and the deferred observability RBAC
 
-The `headlamp-verify` Job in `k8s/roles/headlamp/templates/verify/` must FAIL to reach headlamp from a non-traefik pod, which proves `networkpolicy.yaml.j2` fences it.
+The `headlamp-verify` Job in `k8s/roles/headlamp/templates/verify/` must FAIL to reach headlamp from a non-traefik pod, which proves the role's `networkpolicy.yaml` fences it.
 
 The Job runs `files/headlamp_verify.py`. Traefik's port must answer, as the control, so a failure is attributable to the policy rather than to DNS or a dead pod. Headlamp's port must refuse. The pod carries `app: headlamp-verify`, which headlamp's fence must never admit.
 

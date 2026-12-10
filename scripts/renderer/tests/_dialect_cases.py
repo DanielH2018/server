@@ -99,15 +99,6 @@ CASES = (
         "8080",
     ),
     Case("filter", "first", "{{ [3, 4] | first }}", {}, "3"),
-    Case(
-        "filter",
-        "flux_components",
-        "{{ install | flux_components({'spec': {'template': {'spec': {'nodeSelector': {'a': 'b'}}}}}, 'high', {}) }}",
-        {
-            "install": "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: ctl\nspec:\n  template:\n    spec:\n      containers:\n        - name: ctl\n          image: x\n---\napiVersion: v1\nkind: Namespace\nmetadata:\n  name: flux\n"
-        },
-        "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: ctl\nspec:\n  template:\n    spec:\n      containers:\n        - name: ctl\n          image: x\n      nodeSelector:\n        a: b\n      priorityClassName: high\n  strategy:\n    type: RollingUpdate\n---\napiVersion: v1\nkind: Namespace\nmetadata:\n  name: flux\n",
-    ),
     Case("filter", "format", "{{ '%s-%d' | format('a', 1) }}", {}, "a-1"),
     Case(
         "filter",

@@ -127,7 +127,6 @@ def repo_filters() -> dict[str, FunctionType]:
     from renderer.template_filters import (
         authelia_access,
         entry_fields,
-        flux_components,
         grafana_dashboards,
         homepage_tiles,
         ingress_probes,
@@ -142,7 +141,6 @@ def repo_filters() -> dict[str, FunctionType]:
         entry_fields.entry_names,
         entry_fields.lan_hostnames,
         entry_fields.published_ports,
-        flux_components.flux_components,
         grafana_dashboards.grafana_deploy_annotated,
         homepage_tiles.homepage_href,
         homepage_tiles.homepage_widget_url,
@@ -199,8 +197,7 @@ def register_ansible_filters(env: Environment) -> Environment:
     longhorn-reconcile's ConfigMap computes the three tier lists with ``longhorn_r2_claims``,
     ``longhorn_weekly_claims`` and ``longhorn_nobackup_claims``, which raise on a shard outside
     0-6 or a claim declared twice.
-    The flux role fits its vendored install to the workload guards through ``flux_components``,
-    which raises on a Deployment volume it has no rename for. observability's dashboard
+    observability's dashboard
     ConfigMaps inject the deploy-annotation queries into each board through
     ``grafana_deploy_annotated``, which raises on a board that is not a JSON object.
     Registering the real ones makes

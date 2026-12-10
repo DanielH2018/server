@@ -51,4 +51,4 @@ without either pod running privileged
 
 ## Editing
 
-- Manifest: `k8s/roles/dri-device-plugin/templates/daemonset.yaml.j2`.
+- Manifest: `k8s/roles/dri-device-plugin/builder.py`.

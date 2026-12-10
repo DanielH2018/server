@@ -150,8 +150,8 @@ about 11% full I/O pressure while idle. Each unattended upgrade drove load past 
 tried, while `dpkg` was still writing files. On 2026-12-03 `apt-daily-upgrade` started at 05:27,
 `dpkg` last wrote a package list at 05:51, and `node_load1` read 24.06 at 06:05 and 26.1 at 06:07.
 The Pi booted at 06:08. On 2026-11-26 and 11-27 load passed 20, then the Pi answered no scrape
-for 12 to 14 minutes and reset. Mornings without a reset peaked at 18.7 or below. A memory
-spiral is earlyoom's to end, below.
+for 12 to 14 minutes and reset. Mornings without a reset peaked at 18.7 or below. earlyoom ends
+a memory spiral, and the upgrade's memory ceiling bounds a slow swap thrash, both below.
 
 All three limits are declared at 0, because the daemon derives an unset one from `max-load-1`,
 and the line arm never removes a line it wrote. The history of the load test follows.
@@ -394,6 +394,25 @@ the 2026-08-29 autoheal create-failure hit a box with no escape hatch at all.
 `dbus-daemon` is in `--avoid` because Docker's cgroup driver is `systemd`: runc asks systemd
 over dbus for a scope on every container start, so killing it leaves nothing able to start a
 container.
+
+**A slow swap thrash trips neither earlyoom nor the watchdog, so the unattended upgrade carries
+a memory ceiling.** On 2026-12-10 the 05:28 UTC run was still going at 13:39, and the operator
+rebooted the Pi. It had been swapping in about 550 pages a second, and full memory pressure
+read 55%. Available memory stayed near 33%, far above earlyoom's 10%, and the load test has
+been off since #10338. The runs before it lasted 52 minutes on 2026-12-08 and 3.5 hours on
+2026-12-09.
+
+The cause is the board's baseline. zram is 100% of RAM, and it held 376 MB 25 minutes after
+boot, so an upgrade's extra memory spills to the swapfile on the card. Then sshd, alloy and
+dockerd page from the card too, and the Pi's scrapes, logs and ssh fail together. The
+`apt-daily-upgrade.service` drop-in sets `MemoryHigh=160M`
+(`hosts/components/pi-tuning/units/apt-daily-upgrade-dropin.conf`). The kernel then reclaims
+the run's own heap and the page cache `dpkg` fills before other services' pages, and a heavy run gets
+slower instead of stalling the host. The upgrade's Python process held about 100 MB on
+2026-12-10, so 160M leaves it room. To remove the ceiling, set `MemoryHigh=infinity` in that
+drop-in. #11731 records the options the operator declined: a `RuntimeMaxSec`, which would
+leave `dpkg` half-configured each day, and a kill on memory pressure, which would pick alloy or
+the upgrade itself.
 
 ## apt timers pinned to the quiet hour
 

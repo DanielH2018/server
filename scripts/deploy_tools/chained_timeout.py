@@ -16,7 +16,7 @@ from deploy_tools.changed_set import ROOT, SOAK
 from deploy_tools.kustomizations import kustomization_graph
 from deploy_tools.promotion_window import VERIFY_CAP_S
 
-# Values of the objects the bundle does not carry, from k8s/roles/flux/templates/sync.yaml.j2;
+# Values of the objects the bundle does not carry, from the `sync.yaml` k8s/roles/flux/builder.py writes;
 # test_chained_timeout.py fails a drift.
 OCI_INTERVAL_S = 60
 ROOT_TIMEOUT_S = 5 * 60

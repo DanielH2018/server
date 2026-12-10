@@ -16,8 +16,8 @@ k8s_autodeploy_reason: "CronJobs gated on every revision by gate Jobs, which pro
 # Jobs this repo does not render: k3s's helm-install Jobs and Longhorn's backup Jobs, which no
 # `ttlSecondsAfterFinished` reaches. system-upgrade is not listed: the SUC controller's
 # SYSTEM_UPGRADE_JOB_TTL_SECONDS_AFTER_FINISH (900) ages its Plan Jobs out on their own.
-# Each namespace gets a Role in templates/rbac.yaml.j2. The add-on sweep runs as its own
-# CronJob and ServiceAccount in kube-system; the cronjob template's DECIDED note says why.
+# Each namespace gets a Role in the builder's rbac.yaml. The add-on sweep runs as its own
+# CronJob and ServiceAccount in kube-system; the builder's DECIDED note says why.
 # DECIDED: both reapers live in this one role, apart from dri-device-plugin. Together they reap
 # every namespace that runs a ReplicaSet, which is not a device-plugin concern, and moving the
 # script, both CronJobs and the python pin together adds no second image pin. Rationale in

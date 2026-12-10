@@ -18,7 +18,17 @@ from validate import render_diff_gates as gate
 ROLES = ("headlamp",)
 ROLE = "k8s/roles/headlamp"
 DEFERRED = "headlamp-deferred"
-TEMPLATE = "rbac-observability.yaml.j2"
+FILE = "rbac-observability.yaml"
+
+
+def _rewrite_deferred_file(tree: Path, statement: str) -> None:
+    """Make the builder in `tree` run `statement` on `files`, the files it returns."""
+    builder = tree / ROLE / "builder.py"
+    builder.write_text(
+        builder.read_text()
+        + "\n_built = manifests\n\n\ndef manifests(ctx):\n"
+        + f"    files = _built(ctx)\n    {statement}\n    return files\n"
+    )
 
 
 @pytest.fixture(scope="module")
@@ -28,25 +38,24 @@ def head_snapshot(tmp_path_factory) -> gate.Snapshot:
     return gate.snapshot(tree, ROLES)
 
 
-def test_an_emptied_deferred_template_keeps_the_kustomization(tmp_path, head_snapshot):
+def test_a_shortened_deferred_file_keeps_the_kustomization(tmp_path, head_snapshot):
     extract("HEAD", tmp_path, gate.RENDER_TREES, repo=REPO)
-    (tmp_path / ROLE / "templates" / TEMPLATE).write_text("")
+    _rewrite_deferred_file(tmp_path, f"files[{FILE!r}] = files[{FILE!r}][:1]")
     head = gate.snapshot(tmp_path, ROLES)
     assert DEFERRED in head.deferred
     lost = set(head_snapshot.objects["headlamp"]) - set(head.objects["headlamp"])
     assert {(i.split("/")[0], i.split("/")[-1]) for i in lost} == {
-        ("Role", "headlamp-prometheus-proxy"),
         ("RoleBinding", "headlamp-prometheus-proxy"),
     }
     problems = gate.removal_problems(head_snapshot, head, set())
     assert len(problems) == len(lost) and all(p.startswith("arm 3:") for p in problems)
 
 
-def test_a_dropped_deferred_template_removes_the_kustomization(
+def test_a_dropped_deferred_file_removes_the_kustomization(
     tmp_path: Path, head_snapshot
 ):
     extract("HEAD", tmp_path, gate.RENDER_TREES, repo=REPO)
-    (tmp_path / ROLE / "templates" / TEMPLATE).unlink()
+    _rewrite_deferred_file(tmp_path, f"del files[{FILE!r}]")
     defaults = tmp_path / ROLE / "defaults/main.yml"
     defaults.write_text(defaults.read_text() + "manifests_deferred_files: []\n")
     assert DEFERRED in head_snapshot.deferred

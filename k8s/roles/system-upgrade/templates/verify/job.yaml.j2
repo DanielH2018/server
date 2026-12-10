@@ -19,7 +19,7 @@
   The caller census (D5, *A fence admits every Job that dials through it*). The pod is
   `app: system-upgrade-verify` in `system-upgrade`. It dials the API server only, which no
   NetworkPolicy fences, and it dials no pod and execs into nothing. It reads its Node as
-  `k3s-plan` (`rbac.yaml.j2`), whose ClusterRole grants `get` on nodes.
+  `k3s-plan` (`builder.py`), whose ClusterRole grants `get` on nodes.
 #}
 {% set script_name = 'system_upgrade_verify.py' %}
 {% set script_dir = '/verify' %}

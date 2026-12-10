@@ -62,12 +62,13 @@ nothing else upgrades k3s. The decision is
   change keeps the version and the hash, so its evidence is each node's
   `plan.upgrade.cattle.io/<plan>` label against the Plan's `status.latestHash`, never the
   Kustomization.
-- **The gates' identity is `k3s-plan`** (`templates/rbac.yaml.j2`): a ClusterRole that reads
+- **The gates' identity is `k3s-plan`** (`k8s/roles/system-upgrade/builder.py:rbac`): a ClusterRole that reads
   nodes, Longhorn volumes and backups and Plans, and a Role in `kube-system` that reads the
   `coredns` Deployment and the `kube-controller-manager` Lease by `resourceNames`. SUC hashes
   `serviceAccountName` into a Plan's `latestHash`, so the account landed while no node is
   selected.
-- **The namespace denies all ingress** (`templates/networkpolicy.yaml.j2`). The controller
+- **The namespace denies all ingress**
+  (`k8s/roles/system-upgrade/builder.py:default_deny_ingress`). The controller
   declares no container port, so no netpol-baseline probe row can prove the policy live, and
   the render test is the whole proof.
 - **`prepare` runs a script the host package ships.** `/host/usr/lib/homelab/k3s_gates.py`
