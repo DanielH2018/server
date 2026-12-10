@@ -48,7 +48,7 @@ outlive H7.
 | `flux_components` | `scripts/renderer/template_filters/` | See the spec case. |
 | `format` | Jinja | See the spec case. |
 | `from_yaml` | `jinja_filters.py` | See the spec case. |
-| `from_yaml_all` | `jinja_filters.py` | Returns a list, where Ansible's returns a generator. |
+| `from_yaml_all` | `jinja_filters.py` | Every document as a list; an empty document reads as `null`. |
 | `grafana_deploy_annotated` | `scripts/renderer/template_filters/` | See the spec case. |
 | `hash` | `jinja_filters.py` | Takes the algorithm's name, such as `sha256`. |
 | `homelab_role_label` | `scripts/renderer/template_filters/` | Re-serialises the text with `homelab/role` on every document. |
