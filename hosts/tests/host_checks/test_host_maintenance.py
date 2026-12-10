@@ -248,7 +248,9 @@ def test_the_reboot_fires_at_the_slot_the_mute_derives_from(host):
 @pytest.mark.parametrize(
     ("prune_rc", "suffix", "exit_code"), [(0, "", 0), (1, "/fail", 1)]
 )
-def test_the_prune_pings_fail_when_it_fails(tmp_path, prune_rc, suffix, exit_code):
+def test_the_prune_pings_the_check_for_its_outcome(
+    tmp_path, prune_rc, suffix, exit_code
+):
     script = write_exec(
         tmp_path / "docker-prune",
         shipped_text("daniel-pi", "/usr/lib/homelab/docker-prune"),
