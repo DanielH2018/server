@@ -9,7 +9,8 @@ Six containers in four templates combine `runAsUser: 0` with `drop: [ALL]`. Ever
 the lesson in a comment beside the fix, which is why this guard has real accept cases rather
 than synthetic ones:
 
-  * `loki-homelab/templates/alloy-daemonset.yaml.j2`, container `alloy`, adds DAC_READ_SEARCH —
+  * loki-homelab's `alloy-daemonset.yaml`, which its builder writes, container `alloy`, adds
+    DAC_READ_SEARCH —
     syslog/auth.log are owned by the `syslog` user at 640, so root without it cannot read them.
   * code-server's `deployment.yaml`, which its builder writes, init container `seed-workspace-claim`, adds
     CHOWN + DAC_OVERRIDE + FOWNER — a fresh claim's root is root:root while the files being
@@ -225,7 +226,7 @@ def test_every_documented_root_site_still_renders_a_clean_root_block() -> None:
     rather than as a guard quietly covering nothing.
     """
     expected = {
-        "k8s/roles/loki-homelab/templates/alloy-daemonset.yaml.j2": 1,
+        "k8s/roles/loki-homelab/alloy-daemonset.yaml": 1,
         "k8s/roles/code-server/deployment.yaml": 1,
         "k8s/roles/authelia/templates/deployment.yaml.j2": 2,
         "k8s/roles/traefik/templates/deployment.yaml.j2": 2,

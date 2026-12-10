@@ -212,6 +212,8 @@ _EDGES = """\
 {{ monitoring_route(container_item.name, container_item.hostname, container_item.port, '/api/', extra_client_cidrs=['10.42.0.0/16']) }}
 ---
 {{ monitoring_route(container_item.name, container_item.hostname, container_item.port, '/health') }}
+---
+{{ monitoring_route(container_item.name ~ '-push', container_item.hostname, container_item.port, '/push', extra_client_cidrs=['10.0.0.9/32'], service_name=container_item.name) }}
 """
 
 
@@ -236,6 +238,7 @@ def test_the_edge_shapes_match_their_macros(tmp_path, overrides):
             edge.networkpolicy(ctx, "exporter", 9100, ["prometheus", "homepage"]),
             edge.monitoring_route(ctx, "/api/", extra_client_cidrs=["10.42.0.0/16"]),
             edge.monitoring_route(ctx, "/health"),
+            edge.monitoring_route(ctx, "/push", ["10.0.0.9/32"], door="-push"),
         ],
         rendered,
     )

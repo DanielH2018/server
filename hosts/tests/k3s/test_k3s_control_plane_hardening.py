@@ -320,7 +320,7 @@ def test_alloy_tails_the_audit_log():
         "Otherwise the audit log is readable only as root on daniel-box, which means in "
         "practice nobody reads it."
     )
-    daemonset = rendered_k8s_text("loki-homelab", "alloy-daemonset.yaml.j2")
+    daemonset = rendered_k8s_text("loki-homelab", "alloy-daemonset.yaml")
     assert directory in daemonset, (
         f"the Alloy DaemonSet must hostPath-mount {directory} (k3s_audit_log_dir). A file "
         "source whose path is not mounted into the container tails nothing and reports no "

@@ -78,7 +78,7 @@ class LonghornTiers:
 
     A volume in none of them and on a backup-asking StorageClass falls into the `default`
     RecurringJob group (daily, to B2) — see
-    k8s/roles/longhorn-backup/templates/longhorn-recurringjob.yaml.j2.
+    `recurring_jobs` in k8s/roles/longhorn-backup/builder.py.
     """
 
     r2: frozenset[str] = field(default_factory=frozenset)

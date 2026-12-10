@@ -254,7 +254,7 @@ def _reconcile_rbac() -> list[dict]:
     return as_object_list(
         list(
             yaml_fast.safe_load_all(
-                render_role_template("longhorn-reconcile", "rbac.yaml.j2")
+                render_role_template("longhorn-reconcile", "rbac.yaml")
             )
         ),
         "longhorn-reconcile rbac.yaml",

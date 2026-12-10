@@ -239,9 +239,9 @@ def test_report_only_names_the_trim_change_and_writes_nothing(tmp_path, capsys):
 
 def _granted() -> set[tuple[str, str]]:
     docs: list[dict] = [
-        as_object(doc, "rbac.yaml.j2")
+        as_object(doc, "rbac.yaml")
         for doc in yaml_fast.safe_load_all(
-            render_role_template("longhorn-reconcile", "rbac.yaml.j2")
+            render_role_template("longhorn-reconcile", "rbac.yaml")
         )
     ]
     return {
@@ -298,9 +298,9 @@ def test_the_configmap_carries_the_three_tier_lists_and_no_trim_bound():
         K8S_ROLES / "longhorn-reconcile"
     )
     docs: list[dict] = [
-        as_object(d, "configmap.yaml.j2")
+        as_object(d, "configmap.yaml")
         for d in yaml_fast.safe_load_all(
-            render_role_template("longhorn-reconcile", "configmap.yaml.j2")
+            render_role_template("longhorn-reconcile", "configmap.yaml")
         )
     ]
     (doc,) = docs

@@ -170,7 +170,7 @@ def test_the_gpu_jobs_pod_filter_and_the_exporters_listener_read_one_port():
     ]
     assert port_filter["regex"] == "9999"
     assert "9101" not in prometheus
-    daemonset = render_role_template("gpu-exporter", "daemonset.yaml.j2", overrides)
+    daemonset = render_role_template("gpu-exporter", "daemonset.yaml", overrides)
     daemonsets: list[dict] = [
         as_object(doc, "daemonset.yaml")
         for doc in yaml_fast.safe_load_all(daemonset)

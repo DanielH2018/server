@@ -79,7 +79,9 @@ ROLES_WITH_A_DEFAULT_SERVICE = frozenset(
 )
 
 
-# Every one is routed (its entry carries a `hostname`).
+# Every one is routed (its entry carries a `hostname`). A role with a builder ships no route
+# template, so it is here whatever its builder writes: loki-homelab's writes two confined
+# doors, not the default route.
 ROLES_WITH_A_DEFAULT_INGRESSROUTE = frozenset(
     {
         "airflow",
@@ -98,6 +100,7 @@ ROLES_WITH_A_DEFAULT_INGRESSROUTE = frozenset(
         "karma",
         "lidarr",
         "littlelink",
+        "loki-homelab",
         "maintainerr",
         "pihole",
         "prowlarr",

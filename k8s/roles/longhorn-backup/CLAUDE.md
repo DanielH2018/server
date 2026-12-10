@@ -5,11 +5,11 @@ BackupTargets `default` (B2) and `r2` (`scripts/lib/longhorn_lib/longhorn_backup
 `scripts/lib/longhorn_lib/longhorn_backups.py:R2_TARGET`), and the RecurringJobs `daily-backup`
 and `weekly-backup-d0` to `weekly-backup-d6`
 (`scripts/lib/longhorn_lib/longhorn_backups.py:weekly_shard_group`), and the `trim`
-RecurringJob (`k8s/roles/longhorn-backup/templates/longhorn-recurringjob.yaml.j2`). Which target
+RecurringJob (`k8s/roles/longhorn-backup/builder.py:recurring_jobs`). Which target
 a volume uses is `longhorn-reconcile`'s decision
 (`k8s/roles/longhorn-reconcile/files/longhorn_reconcile.py:desired_target`), and this role only
 declares the targets. It also renders `k3s-etcd-snapshot-s3-config` in `kube-system`
-(`k8s/roles/longhorn-backup/templates/k3s-etcd-snapshot-s3-secret.yaml.j2`), the Secret k3s
+(`k8s/roles/longhorn-backup/builder.py:etcd_snapshot_secret`), the Secret k3s
 reads for its native etcd snapshot uploads to R2.
 
 ## At a glance
@@ -47,14 +47,14 @@ in the loop, and the contract is written here so a later edit cannot quietly wid
 
 - **Scope.** `daily-backup` (group `default`) backs up every volume that has no job of its own,
   so opting OUT is the explicit act: the `no-backup` group, assigned by the `longhorn` role's
-  `templates/storageclass-nobackup.yaml.j2`. Each `weekly-backup-d<N>` job backs up the volumes
+  builder (`k8s/roles/longhorn/builder.py:nobackup_class`). Each `weekly-backup-d<N>` job backs up the volumes
   `longhorn-reconcile` labels with its shard. The jobs delete old backups through their `retain`
   counts, and only the backups of that job.
 - **The `trim` job is no backup tier.** It runs `filesystem-trim` at `k3s_longhorn_trim_cron` (06:10
   UTC) with `groups: []`, and a volume joins it through the per-job label
   `recurring-job.longhorn.io/trim` that `longhorn-reconcile` sets. A `trim` group would read as a
   backup tier to the restore drill and the reapers, and the `DECIDED:` marker in
-  `templates/longhorn-recurringjob.yaml.j2` says why. It deletes no backup. Its abort valve is
+  `k8s/roles/longhorn-backup/builder.py:recurring_jobs` says why. It deletes no backup. Its abort valve is
   longhorn-manager itself: the job runs inside the manager, so a manager that is not ready runs no
   trim. Checks 9 and 10 of the `k3s-host-checks` backup health read its pod log and its CronJob.
 - **Arming.** `k3s_longhorn_backup_armed` and `k3s_longhorn_r2_armed` blank one target each.
@@ -95,8 +95,8 @@ in the loop, and the contract is written here so a later edit cannot quietly wid
   revision hold and leave `prod`, because a reset to a revision before a disarm would re-arm B2.
   `flux_prune: false` keeps a render that drops a target or a job from deleting it. Each has a
   `DECIDED:` marker in `defaults/main.yml`. `NEVER_SHED` names the tag, which is untiered.
-- **The credentials substitute from `homelab-cluster-vars`.** The three Secret templates are
-  `stringData:` with bare `{{ key }}` placeholders, and the `r2` BackupTarget URL holds one
+- **The credentials substitute from `homelab-cluster-vars`.** The three Secrets are
+  `stringData:` whose values are the secret keys alone, and the `r2` BackupTarget URL holds one
   (`${r2_bucket}`). A rotation reaches the cluster only through `cluster_vars.py write`
   (operator-only). The regions are plain variables, so no filter runs over a secret.
   `scripts/renderer/renderer_lib/secret_checks.py:PLACEHOLDER_KIND_EXEMPT` admits the bucket
@@ -117,9 +117,8 @@ in the loop, and the contract is written here so a later edit cannot quietly wid
   costs an upload and never a control-plane boot. Its `etcd-s3-region` reads
   `k3s_longhorn_r2_region`. ENFORCED:
   `tests/longhorn/test_longhorn_backup_render.py::test_the_etcd_s3_secret_lands_in_kube_system_with_flux_substitution_only_there`.
-- Manifests: `k8s/roles/longhorn-backup/templates/longhorn-b2-secret.yaml.j2`,
-  `k8s/roles/longhorn-backup/templates/longhorn-r2-secret.yaml.j2`,
-  `k8s/roles/longhorn-backup/templates/k3s-etcd-snapshot-s3-secret.yaml.j2`,
-  `k8s/roles/longhorn-backup/templates/longhorn-backuptarget-default.yaml.j2`,
-  `k8s/roles/longhorn-backup/templates/longhorn-backuptarget-r2.yaml.j2`
-  and `k8s/roles/longhorn-backup/templates/longhorn-recurringjob.yaml.j2`.
+- Manifests: `k8s/roles/longhorn-backup/builder.py` renders all six files
+  (`docs/deploy/homelab-render.md`, *A role's builder*): `longhorn-b2-secret.yaml`,
+  `longhorn-r2-secret.yaml`, `k3s-etcd-snapshot-s3-secret.yaml`,
+  `longhorn-backuptarget-default.yaml`, `longhorn-backuptarget-r2.yaml` and
+  `longhorn-recurringjob.yaml`.

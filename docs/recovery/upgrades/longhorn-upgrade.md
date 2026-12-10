@@ -82,7 +82,7 @@ merges it outside `land.sh`, runs `land.sh --regate <pr>` for it, then clears th
    `default-replica-count` is the single source of truth.
    `tests/longhorn/test_longhorn_storageclass.py` fails if the parameter reappears, and
    fails if the patched class differs from upstream's in anything but that parameter. Apply the same
-   diff to `k8s/roles/longhorn/templates/storageclass-nobackup.yaml.j2`.
+   diff to `nobackup_class` in `k8s/roles/longhorn/builder.py`.
 3. **Merge through `land.sh`.** The merge is the apply.
    On daniel-box, run the command the `land-after-merge` skill gives for this PR. `land.sh` runs
    the gates above, posts `homelab/upgrade-gates`, merges, and follows the merge until `promote`
@@ -143,7 +143,7 @@ through Flux (H1.8b). `k3s_longhorn_version` records where it stands. Four lesso
 - **The manager manifest and the Settings apply in the same revision.** A removed or renamed
   setting fails to apply after the new version is live (v1.8 moved backup-target configuration
   from settings to `backuptargets.longhorn.io`). Remove or rename the Setting in the `longhorn`
-  role's `templates/settings.yaml.j2` and land that, because Flux owns the object and reverts a
+  role's `builder.py` (`settings`) and land that, because Flux owns the object and reverts a
   hand edit.
 - **Check the backup targets after a hop, not only the manager.** The `longhorn-backup`
   Kustomization owns the targets and the RecurringJobs. `probe.py health longhorn-backup` reads

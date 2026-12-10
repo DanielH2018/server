@@ -24,9 +24,7 @@ from backup.longhorn_reap_lib import logic
 
 EXPECTED_STORAGECLASSES = frozenset({"longhorn-nobackup"})
 
-RECURRING_JOB_TEMPLATE = (
-    "longhorn-recurringjob.yaml.j2"  # the longhorn-backup role's (H1.7b)
-)
+RECURRING_JOBS = "longhorn-recurringjob.yaml"  # the longhorn-backup role's
 
 
 def _selected_groups() -> dict[str, set[str]]:
@@ -58,9 +56,9 @@ def _groups_with_a_recurringjob() -> set[str]:
     groups they claim only exist after the `{% for %}` runs.
     """
     docs: list[dict] = [
-        as_object(doc, RECURRING_JOB_TEMPLATE)
+        as_object(doc, RECURRING_JOBS)
         for doc in yaml_fast.safe_load_all(
-            render_role_template("longhorn-backup", RECURRING_JOB_TEMPLATE)
+            render_role_template("longhorn-backup", RECURRING_JOBS)
         )
         if doc
     ]

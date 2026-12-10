@@ -212,7 +212,6 @@ CONVERTED_FILES = frozenset(
         "k8s/roles/netpol-baseline/defaults/main.yml",
         "k8s/roles/netpol-baseline/templates/networkpolicy-mosquitto.yaml.j2",
         "k8s/roles/netpol-baseline/templates/networkpolicy-nut.yaml.j2",
-        "k8s/roles/loki-homelab/templates/ingressroute.yaml.j2",
         "k8s/roles/traefik/templates/static-config.yaml.j2",
         "k8s/roles/authelia/templates/config-secret.yaml.j2",
         "hosts/components/pi-docker/templates/daemon.json.j2",

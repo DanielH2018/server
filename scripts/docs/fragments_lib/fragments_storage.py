@@ -24,7 +24,7 @@ from lib.service_tiers import resolved_tier_lists
 SNAPSHOT_KEY = "k8s_autodeploy_snapshot_pvcs"
 BRIDGE_ROLE = K8S_ROLES / "monitor-bridge"
 
-# Weekly shard N runs on cron weekday N (`longhorn-recurringjob.yaml.j2`), so 0 is Sunday.
+# Weekly shard N runs on cron weekday N (the `longhorn-backup` builder), so 0 is Sunday.
 WEEKDAYS = (
     "Sunday",
     "Monday",

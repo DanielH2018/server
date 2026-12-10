@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The snapshot reaper against a recurring-job group that has no RecurringJob by design.
 
-The `no-backup` group is an opt-out: `k8s/roles/longhorn/templates/storageclass-nobackup.yaml.j2`
+The `no-backup` group is an opt-out: the `longhorn` builder's `nobackup_class`
 selects it so Longhorn's default-group job stops claiming the volume, and no RecurringJob ever
 claims it. `snapshot_owner_map` must not resolve it to `""` — the same value a renamed
 RecurringJob leaves — or the unresolved-owner ABORT refuses every run on a cluster where
