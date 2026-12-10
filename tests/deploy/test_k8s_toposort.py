@@ -210,9 +210,30 @@ def manifests(ctx):
     return {"ingressroute.yaml": edge.default_ingressroutes(ctx)}
 """
 
-_CONFIGMAP_BUILDER = """\
+# edge.service shares a module with the route writers, and an RBAC rule's bare `traefik.io`
+# API group needs no CRD; neither is a Traefik object.
+_NON_TRAEFIK_BUILDER = """\
+from renderer.builders import edge, workload
+
+
 def manifests(ctx):
-    return {"configmap.yaml": [{"apiVersion": "v1", "kind": "ConfigMap"}]}
+    return {
+        "service.yaml": [edge.service(ctx)],
+        "deployment.yaml": [
+            {
+                "apiVersion": "apps/v1",
+                "kind": "Deployment",
+                "spec": {"template": {"spec": {**workload.pod_shell("x")}}},
+            }
+        ],
+        "rbac.yaml": [
+            {
+                "apiVersion": "rbac.authorization.k8s.io/v1",
+                "kind": "Role",
+                "rules": [{"apiGroups": ["traefik.io"], "resources": ["*"]}],
+            }
+        ],
+    }
 """
 
 
@@ -231,7 +252,7 @@ def test_a_builder_role_with_no_hostname_that_writes_a_traefik_object_gets_the_e
 
 def test_a_builder_role_that_writes_no_traefik_object_gets_no_edge(tmp_path):
     (tmp_path / "widget").mkdir()
-    (tmp_path / "widget" / "builder.py").write_text(_CONFIGMAP_BUILDER)
+    (tmp_path / "widget" / "builder.py").write_text(_NON_TRAEFIK_BUILDER)
     assert build_k8s_dep_map([{"name": "widget"}], str(tmp_path))["widget"] == []
 
 
