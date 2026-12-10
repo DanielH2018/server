@@ -12,11 +12,11 @@ Serves the 20 `@mcp.tool()` functions in `files/app.py`, all read-only.
 - **Claims:** none (no PVC)
 <!-- /generated_from -->
 
-## Edit the app in `files/`, the image in `Dockerfile.j2` and the RBAC in `rbac.yaml.j2`
+## Edit the app in `files/`, the image in `Dockerfile.j2` and the manifests in `builder.py`
 
 - App: `files/app.py`, `files/safe_reads.py` (tests in `tests/`), the shared
   `scripts/diagnostics/probe_lib/obs_api.py` · Image:
-  `templates/Dockerfile.j2` · RBAC: `templates/rbac.yaml.j2`.
+  `templates/Dockerfile.j2` · Manifests: `builder.py`, whose `rbac` holds the RBAC.
 
 ## A tool is a plain `def`, because an `async def` tool runs on the event loop and must not block
 
@@ -43,7 +43,7 @@ Serves the 20 `@mcp.tool()` functions in `files/app.py`, all read-only.
   and the next promotion builds the image and rolls the pod.
 - The build paths in `defaults/main.yml` come from `role_file()`. The render context resolves
   them against this role before image-builder reads them, so they name this role's files even
-  though the build renders inside `k8s/image-builder`.
+  though image-builder's defaults sit under the build.
 
 ## Keep the `homelab-mcp-probe` router an exact Path on /health; the bearer token stays in the gate Secret
 
@@ -83,14 +83,14 @@ Serves the 20 `@mcp.tool()` functions in `files/app.py`, all read-only.
   have applied.
 - **Secrets** (SOPS keys, not values): `homelab_mcp_token`, `claude_ha_token`.
 
-## The RBAC is narrower than the shell's, and Flux prunes it when `rbac.yaml.j2` drops a rule
+## The RBAC is narrower than the shell's, and Flux prunes it when the builder drops a rule
 
-- **RBAC:** `templates/rbac.yaml.j2` grants a dedicated `homelab-mcp` ServiceAccount
+- **RBAC:** `k8s/roles/homelab-mcp/builder.py:rbac` grants a dedicated `homelab-mcp` ServiceAccount
   `get`/`list` on pods, `pods/log`, nodes, deployments and daemonsets — no `watch`, no
   secrets, no exec. Deliberately narrower than the shell's own read-only ServiceAccount.
 - **Flux prunes the cluster-scoped RBAC.** Flux prunes by its own inventory, which holds the `homelab-mcp-read`
   ClusterRole and ClusterRoleBinding,
-  so dropping one from `rbac.yaml.j2` deletes it live at the next promotion.
+  so dropping one from the builder's `rbac.yaml` deletes it live at the next promotion.
   Deleting the Kustomization deletes them too, because the tag takes the default deletion policy.
 - Flux renders the pull of `ghcr.io/danielh2018/homelab-mcp:<content tag>`.
   `docs/services/homelab-mcp-deploy-path.md` has the image build, the rollout and the

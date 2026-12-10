@@ -1,20 +1,11 @@
 #!/usr/bin/env python3
-"""The two exemption classes in scripts/lib/k8s_roles.py must keep meaning what they say.
+"""Every role in `scripts/lib/k8s_roles.py:SKIP_ROLES` must still have no manifest template.
 
-A role in SKIP_ROLES is never rendered and never parsed as YAML by the manifest validator, so an
-entry whose stated reason has stopped being true is an unvalidated role that reads as a
-deliberate decision. One of its seven entries — image-builder — carries manifest templates
-while sitting beside six that carry none, so a single literal list could not
-distinguish the two cases mechanically.
+A role in SKIP_ROLES is never rendered and never parsed as YAML by the manifest validator. A
+skipped role that grows its first manifest template would be an unvalidated role that reads as
+a deliberate decision.
 
-The classes rot in OPPOSITE directions, which is why each gets its own assertion:
-
-  - NO_MANIFEST_ROLES claims a role has no manifest template. It rots when a role grows its
-    first one and is silently skipped.
-  - CALLER_RENDERED_ROLES claims a role has templates that only render with caller-supplied
-    vars. It rots when a role loses its templates and the exemption outlives its reason.
-
-Run: uv run pytest scripts/validate/tests/renders/test_skip_roles_classes_hold.py
+Run: uv run pytest scripts/validate/tests/renders/test_skip_roles_hold.py
 """
 
 from pathlib import Path
@@ -24,11 +15,9 @@ import pytest
 # Imported from where they are DEFINED, not the re-export: a guard reading a re-export passes when
 # the definition moved.
 from lib.k8s_roles import (
-    CALLER_RENDERED_ROLES,
     K8S_ROLES,
     misplaced_template_lookups,
     non_manifest_documents,
-    NO_MANIFEST_ROLES,
     SKIP_ROLES,
     is_manifest_template,
 )
@@ -46,34 +35,14 @@ def manifest_templates(role: str) -> list[Path]:
     return sorted(p for p in templates.glob("*.j2") if is_manifest_template(p))
 
 
-@pytest.mark.parametrize("role", sorted(NO_MANIFEST_ROLES))
-def test_a_no_manifest_role_really_has_none(role: str):
+@pytest.mark.parametrize("role", sorted(SKIP_ROLES))
+def test_a_skipped_role_has_no_manifest_template(role: str):
     found = manifest_templates(role)
     assert not found, (
-        f"{role} is in NO_MANIFEST_ROLES but ships {[p.name for p in found]}. Those templates "
-        f"are rendered and parsed by nothing. Either move the role to CALLER_RENDERED_ROLES "
-        f"with the reason its templates cannot render standalone, or drop it from both sets so "
-        f"the validator covers it."
+        f"{role} is in SKIP_ROLES but ships {[p.name for p in found]}. Those templates are "
+        f"rendered and parsed by nothing. Drop the role from the set so the validator "
+        f"covers it."
     )
-
-
-@pytest.mark.parametrize("role", sorted(CALLER_RENDERED_ROLES))
-def test_a_caller_rendered_role_really_has_templates(role: str):
-    assert manifest_templates(role), (
-        f"{role} is in CALLER_RENDERED_ROLES, which exempts it because its templates render "
-        f"only with caller-supplied vars — but it has no manifest templates at all. The "
-        f"exemption has outlived its reason: move it to NO_MANIFEST_ROLES or drop it."
-    )
-
-
-def test_the_two_classes_are_disjoint_and_cover_skip_roles():
-    """The rejecting half of the split itself.
-
-    A name in both sets would satisfy both tests above while meaning nothing, and a name in neither
-    would silently stop being skipped.
-    """
-    assert not (NO_MANIFEST_ROLES & CALLER_RENDERED_ROLES)
-    assert SKIP_ROLES == NO_MANIFEST_ROLES | CALLER_RENDERED_ROLES
 
 
 def test_every_skipped_role_exists():
@@ -83,7 +52,7 @@ def test_every_skipped_role_exists():
 
 
 def test_the_predicate_can_tell_a_manifest_from_a_helper(tmp_path: Path):
-    """Without this, both parametrized tests above pass for a predicate that matches nothing."""
+    """Without this, the parametrized test above passes for a predicate that matches nothing."""
     assert is_manifest_template(tmp_path / "deployment.yaml.j2")
     assert not is_manifest_template(tmp_path / "Dockerfile.j2")
 
@@ -114,7 +83,7 @@ def test_a_shell_script_lookup_at_top_level_is_clean():
 
 
 def test_a_lookup_with_a_variable_target_is_not_judged():
-    # image-builder passes the Dockerfile path as a var; nothing literal to place.
+    # A variable names no literal path to place.
     assert misplaced_template_lookups("{{ lookup('template', src) | indent(4) }}") == []
 
 

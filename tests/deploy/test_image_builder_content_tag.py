@@ -10,29 +10,17 @@ still while the image changes. That ships a stale image behind a fresh-looking n
 strictly worse than the mutable tag, and it reads green throughout. So every
 test below is a pair: one input that must move the tag, and the identical input that must not.
 
-`derived.content_tag` is the rule under test. Each tag is checked against the role's expression,
-evaluated through the renderer's environment against real files on disk, because a stubbed
-`lookup` would not prove the real lookups resolve at all.
+`derived.content_tag` over `image_context.context_data` is the rule under test, computed from
+real files on disk.
 
 Run: uv run pytest tests/deploy/test_image_builder_content_tag.py
 """
 
 import re
-import shutil
-from typing import cast
 
 import pytest
-from _helpers import K8S_ROLES
-from _image_builder_tag import (
-    CONTEXT_DATA_EXPRESSION,
-    expression_content_tag,
-    expression_value,
-)
 from renderer.renderer_lib.derived import content_tag
-
-
-ROLE = K8S_ROLES / "image-builder"
-CONTEXT_TPL = ROLE / "templates" / "context-configmap.yaml.j2"
+from renderer.builders.image_context import context_data
 
 
 # The `sha-` prefix tells a content tag from `latest` and `buildcache`; the 12-hex length keeps
@@ -40,24 +28,17 @@ CONTEXT_TPL = ROLE / "templates" / "context-configmap.yaml.j2"
 TAG_RE = re.compile(r"^sha-[0-9a-f]{12}$")
 
 
-def _tag(dockerfile, context=None, context_files=None, role=ROLE, name="demo") -> str:
-    """`derived.content_tag` over the real context, checked against the role's expression.
-
-    Point `role` at a copy of the role to vary the templates themselves.
-    """
+def _tag(dockerfile, context=None, context_files=None) -> str:
+    """The content tag of a build with this Dockerfile and these context sources."""
     variables = {
-        "image_builder_name": name,
-        "k8s_namespace": "homelab",
+        "role_path": str(dockerfile.parent),
         "image_builder_dockerfile": str(dockerfile),
         "image_builder_context": {str(k): v for k, v in (context or {}).items()},
         "image_builder_context_files": {
             str(k): v for k, v in (context_files or {}).items()
         },
     }
-    data = cast(dict, expression_value(CONTEXT_DATA_EXPRESSION, variables, role))
-    tag = content_tag(data)
-    assert tag == expression_content_tag(variables, role)
-    return tag
+    return content_tag(context_data(variables))
 
 
 def _write(tmp_path, name: str, body: str):
@@ -112,7 +93,7 @@ def test_a_changed_context_template_changes_the_tag(dockerfile, tmp_path):
 def test_a_changed_context_file_changes_the_tag(dockerfile, tmp_path):
     """The `image_builder_context_files` arm, and the one most likely to be left out.
 
-    homelab-mcp's app.py arrives this way — embedded with `lookup('file')` because Jinja must
+    homelab-mcp's app.py arrives this way — read as it is, because Jinja must
     not touch the PromQL braces inside it. A hash over the Dockerfile alone holds the tag still
     across an app.py rewrite, which is the stale-image-behind-a-fresh-name failure.
     """
@@ -133,30 +114,3 @@ def test_a_renamed_context_destination_changes_the_tag(dockerfile, tmp_path):
 def test_a_caller_with_no_context_at_all_still_gets_a_tag(dockerfile):
     """n8n and nut pass a Dockerfile and nothing else — the empty-lookup path."""
     assert TAG_RE.match(_tag(dockerfile, {}, {}))
-
-
-def test_rewording_a_comment_in_that_template_does_not_move_the_tag(
-    dockerfile, tmp_path
-):
-    """Why the hash takes `['data']` and not the whole render.
-
-    That template is two-thirds prose. Hashing it whole would rebuild and re-roll every built
-    image on a comment edit, which is most of the ~106s the build gate exists to save.
-    """
-    copy = tmp_path / "role"
-    shutil.copytree(ROLE, copy)
-    before = _tag(dockerfile, role=copy)
-    tpl = tmp_path / "role" / "templates" / CONTEXT_TPL.name
-    tpl.write_text(
-        "# an added comment, changing nothing the build reads\n" + tpl.read_text()
-    )
-    assert _tag(dockerfile, role=copy) == before
-
-
-def test_the_image_name_does_not_move_the_tag(dockerfile):
-    """The tag addresses CONTENT; the repository name carries which image it is.
-
-    Two callers building byte-identical contexts share a content tag, in different repositories.
-    Folding the name in would look tidier and would mean a rename rebuilds an unchanged image.
-    """
-    assert _tag(dockerfile, name="demo") == _tag(dockerfile, name="other")
