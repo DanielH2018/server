@@ -222,7 +222,11 @@ def render_role_template(
         else _template_context(role, overrides)
     )
     if not template.endswith(".j2"):
-        files = builder.texts(builder.build(K8S_ROLES / role, ctx), None)
+        files = (
+            _built_files(role)
+            if not overrides
+            else builder.texts(builder.build(K8S_ROLES / role, ctx), None)
+        )
         assert template in files, (
             f"{role}'s builder writes {sorted(files)}, and no {template}"
         )
@@ -235,6 +239,14 @@ def render_role_template(
             f"{role}/{template} failed to render with {overrides}: "
             f"{type(exc).__name__}: {exc}"
         ) from exc
+
+
+@functools.cache
+def _built_files(role: str) -> dict[str, str]:
+    """Every file `role`'s builder writes at inventory values, built once per process."""
+    return builder.texts(
+        builder.build(K8S_ROLES / role, _inventory_context(role)), None
+    )
 
 
 @functools.cache
