@@ -32,8 +32,9 @@
             # Headlamp has no service API of its own — its backend only proxies the Kubernetes
             # API — so the only "Headlamp widget" would be homepage dialling headlamp's
             # ClusterIP. That is exactly the exposure headlamp's NetworkPolicy
-            # (k8s/roles/headlamp/builder.py) closes: the pod runs `-unsafe-use-service-account-token`, so anything that reaches
-            # it acts as a cluster-wide reader with no auth, and netpol-probe-job.yaml.j2
+            # (k8s/roles/headlamp/builder.py) closes: the pod runs
+            # `-unsafe-use-service-account-token`, so anything that reaches it acts as a
+            # cluster-wide reader with no auth, and headlamp's templates/verify/job.yaml.j2
             # re-asserts on every deploy that no non-traefik pod can. Admitting homepage there
             # would widen that fence and invalidate the probe. Prometheus gives the same numbers
             # with none of that, so the tile shows CLUSTER STATE and links to Headlamp to act on

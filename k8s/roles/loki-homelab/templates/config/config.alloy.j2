@@ -1,5 +1,5 @@
-// Grafana Alloy config for the cluster log shipper (KL3). Rendered by Ansible into the
-// loki-homelab ConfigMap as `config.alloy` and read by alloy-daemonset.yaml.j2 on both nodes.
+// Grafana Alloy config for the cluster log shipper (KL3). builder.py renders it into the
+// loki-homelab ConfigMap as `config.alloy`, which builder.py:alloy's DaemonSet reads on both nodes.
 //
 // The labels this file emits are a contract: monitor-bridge's LogQL selectors, terraria-stats'
 // and valheim-stats' `{container="…"}` queries and the `{job="syslog"}` deploy annotation on

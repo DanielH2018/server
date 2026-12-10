@@ -205,7 +205,7 @@ def _deployment(ctx: Context, name: str, pod: Manifest) -> Manifest:
                 "metadata": {"labels": {"app": name, "netpol-baseline": "enforced"}},
                 "spec": {
                     # Pinned to the node announcing the VIPs; the DECIDED marker in
-                    # home-assistant's deployment.yaml.j2 has why.
+                    # home-assistant's builder.py has why.
                     "nodeSelector": {"kubernetes.io/hostname": ctx["k8s_primary_node"]},
                     **pod,
                 },
