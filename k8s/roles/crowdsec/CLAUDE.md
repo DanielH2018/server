@@ -12,7 +12,7 @@ dashboard and the dashboard findings.
 - **Applied by:** Flux, through `promote`; `land.sh --tags=crowdsec` gates the rollout
 - **Images:** `python` (`crowdsec_k8s_jobs_image`), `alpine/k8s`
   (`crowdsec_k8s_jobs_kubectl_image`), `crowdsecurity/crowdsec` (`crowdsec_k8s_image`)
-- **Route:** `crowdsec-lapi.local.<domain>` (no browser page, LAN only), no Authelia
+- **Route:** none (no `templates/ingressroute.yaml.j2`)
 - **Claim:** `crowdsec-db` (no backup (listed in k3s_longhorn_nobackup_volumes))
 <!-- /generated_from -->
 
@@ -116,8 +116,12 @@ renamed route fails there rather than exempting nothing.
   change reaches the cluster when `promote` publishes and verifies the next bundle.
 - **Traefik's entry declares `depends_on: [crowdsec]`**, so the LAPI is up before the bouncer
   that needs its credential.
-- **`auth_exempt`** — bouncers authenticate with their own API keys, and `crowdsec-db`
-  is on the no-backup tier because decisions expire and re-derive from logs.
+- **The LAPI has no Traefik route.** Every agent and bouncer dials the `crowdsec` Service
+  in-cluster. `disable_remote_lapi_registration` is set in `config.yaml.local`
+  (`k8s/roles/crowdsec/templates/config-secret.yaml.j2`), so `POST /v1/watchers` answers only
+  callers inside the pod. Every machine is added there, by `lapi-register` or the
+  entrypoint's `cscli machines add`. `crowdsec-db` is on the no-backup tier because decisions
+  expire and re-derive from logs.
 - **The `crowdsec-prepull` Kustomization pulls the engine pod's three images before the
   `Recreate`**, so the LAPI serves through a 510 MB Docker Hub pull (`flux_prepull_timeout` in
   `defaults/main.yml`). The pod's `nodeSelector` pins it to `k8s_primary_node`, and the
