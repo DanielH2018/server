@@ -1,4 +1,0 @@
-{% from 'service.yml.j2' import service with context %}
----
-# Scrape targets only: `metrics` is the deploy-pipeline exporter, `checks` the check exporter.
-{{ service('monitor-bridge', monitor_bridge_deploy_pipeline_port, port_name='metrics', extra_ports=[{'name': 'checks', 'port': services | metrics_port('monitor-bridge')}]) -}}

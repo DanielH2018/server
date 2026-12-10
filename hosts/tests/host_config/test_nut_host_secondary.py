@@ -21,6 +21,7 @@ Run: uv run pytest hosts/tests/host_config/test_nut_host_secondary.py
 
 from lib import yaml_fast
 from _helpers import K8S_ROLES
+from _k8s_render import render_role_template
 
 from _shell_render import rendered_shell_text
 from lib.estate import shared_vars
@@ -30,7 +31,6 @@ from lib.repo_paths import REPO
 
 
 NUT_DEFAULTS = K8S_ROLES / "nut" / "defaults" / "main.yml"
-NUT_SERVICE = K8S_ROLES / "nut" / "templates" / "service.yaml.j2"
 NUT_COMPONENT = REPO / "hosts" / "components" / "nut-secondary" / "component.yml"
 NUT_TIMER = NUT_COMPONENT.parent / "units" / "homelab-ups-watchdog.timer.j2"
 NUT_WATCHDOG_UNIT = NUT_COMPONENT.parent / "units" / "homelab-ups-watchdog.service.j2"
@@ -72,7 +72,15 @@ def test_daniel_boxs_package_names_the_pinned_clusterip(tmp_path):
         yaml_fast.safe_load(NUT_COMPONENT.read_text()), "nut-secondary component.yml"
     )
     assert component["defaults"]["nut_host_upsd_clusterip"] == pin
-    assert "clusterIP: {{ nut_k8s_cluster_ip }}" in NUT_SERVICE.read_text()
+    service: dict = as_object(
+        yaml_fast.safe_load(
+            render_role_template(
+                "nut", "service.yaml", {"nut_k8s_cluster_ip": "10.43.0.9"}
+            )
+        ),
+        "nut service.yaml",
+    )
+    assert service["spec"]["clusterIP"] == "10.43.0.9"
     package = daniel_box_package(tmp_path)
     template = "/usr/lib/homelab/secret-templates/etc/nut/upsmon.conf"
     monitor = [

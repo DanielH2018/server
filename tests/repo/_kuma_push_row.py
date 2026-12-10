@@ -46,7 +46,7 @@ NOTHING_SHIPPED_PUSHES_TO_UPTIME_KUMA = Census(
     must_find=frozenset(
         {
             "hosts/components/pi-heartbeats/component.yml",
-            "k8s/roles/monitor-bridge/templates/deployment.yaml.j2",
+            "k8s/roles/monitor-bridge/builder.py",
             "scripts/validate/vale.sh",
         }
     ),

@@ -256,21 +256,21 @@ VALUES = rows(
                 key("crowdsec_k8s_home_ips_period_minutes"),
             ),
         ],
-        _role("node-exporter", "templates/daemonset.yaml.j2"): [
+        _role("node-exporter", "builder.py"): [
             (
                 _NODE_EXPORTER,
                 r"CPU limit is (\d+) core",
-                match(r"container_resources\(cpu_limit='(\d+)'"),
+                match(r'container_resources\(\n +cpu_limit="(\d+)"'),
             ),
             (
                 _NODE_EXPORTER,
                 r"wget` on `/metrics` every (\d+)s",
-                match(r"livenessProbe:\n(?:.*\n)*? +periodSeconds: (\d+)"),
+                match(r'"livenessProbe": \{\n(?:.*\n)*? +"periodSeconds": (\d+)'),
             ),
             (
                 _NODE_EXPORTER,
                 r"at the usual (\d+)s",
-                match(r"readinessProbe:\n(?:.*\n)*? +periodSeconds: (\d+)"),
+                match(r'"readinessProbe": \{\n(?:.*\n)*? +"periodSeconds": (\d+)'),
             ),
         ],
         _role("peanut", "templates/deployment.yaml.j2"): [

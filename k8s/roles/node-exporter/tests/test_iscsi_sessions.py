@@ -117,9 +117,9 @@ def test_both_not_reporting_rules_carry_the_scripts_deadline(dirs):
 
 def test_the_daemonset_runs_the_script_and_the_exporter_reads_its_directory():
     docs: list[dict] = [
-        as_object(d, "daemonset.yaml.j2")
+        as_object(d, "daemonset.yaml")
         for d in yaml_fast.safe_load_all(
-            rendered_k8s_text("node-exporter", "daemonset.yaml.j2")
+            rendered_k8s_text("node-exporter", "daemonset.yaml")
         )
         if d
     ]

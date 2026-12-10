@@ -25,9 +25,7 @@ TAG = "longhorn-restore-drill"
 
 
 def _stamps() -> dict:
-    (doc,) = yaml_fast.safe_load_all(
-        render_role_template(TAG, "stamps-configmap.yaml.j2")
-    )
+    (doc,) = yaml_fast.safe_load_all(render_role_template(TAG, "stamps-configmap.yaml"))
     return as_object(doc, "stamps-configmap.yaml")
 
 

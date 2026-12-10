@@ -291,14 +291,13 @@ _WORKLOAD_SHELL_USES_THE_MACROS = Census(
         Subject("a.yaml.j2", _JOB),
     ),
     count=lambda s: len(_workload_documents(s.text)),
-    min_matches=53,
+    min_matches=50,
     must_find=frozenset(
         {
             "k8s/roles/authelia/templates/deployment.yaml.j2",
             "k8s/roles/traefik/templates/deployment.yaml.j2",
             "k8s/roles/pihole/templates/pihole-deployment.yaml.j2",
             "k8s/roles/observability/templates/prometheus.yaml.j2",
-            "k8s/roles/node-exporter/templates/daemonset.yaml.j2",
             "k8s/roles/dri-device-plugin/templates/daemonset.yaml.j2",
             "k8s/templates/arr-deployment.yml.j2",
         }

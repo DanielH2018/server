@@ -2,7 +2,7 @@
 
 `test_rbac_against_script.py` holds the derivation's own cases and the drill as its named member.
 This file holds the case for the real role: the Roles and the ClusterRole that
-`k8s/roles/longhorn-restore-drill/templates/rbac.yaml.j2` renders against the set the
+`k8s/roles/longhorn-restore-drill/builder.py:rbac` writes against the set the
 real script derives, and the red half that drops `watch` on volumes. The admission policy
 that narrows the PV, Volume, PVC and pod grants past what RBAC can is held to the same derived
 set.
@@ -41,7 +41,7 @@ def test_the_drill_role_grants_every_call_its_script_makes() -> None:
     docs: list[dict] = [
         as_object(doc, "rbac.yaml")
         for doc in yaml_fast.safe_load_all(
-            render_role_template("longhorn-restore-drill", "rbac.yaml.j2")
+            render_role_template("longhorn-restore-drill", "rbac.yaml")
         )
         if doc
     ]
@@ -58,7 +58,7 @@ def test_a_drill_role_without_the_volume_delete_wait_is_flagged() -> None:
     docs: list[dict] = [
         as_object(doc, "rbac.yaml")
         for doc in yaml_fast.safe_load_all(
-            render_role_template("longhorn-restore-drill", "rbac.yaml.j2")
+            render_role_template("longhorn-restore-drill", "rbac.yaml")
         )
         if doc
     ]
@@ -86,7 +86,7 @@ def _admission_policy() -> tuple[dict, dict]:
     docs: list[dict] = [
         as_object(doc, "admission-policy.yaml")
         for doc in yaml_fast.safe_load_all(
-            render_role_template("longhorn-restore-drill", "admission-policy.yaml.j2")
+            render_role_template("longhorn-restore-drill", "admission-policy.yaml")
         )
         if doc
     ]
@@ -130,13 +130,13 @@ def test_the_admission_policy_matches_every_pv_and_pod_write_the_script_makes() 
 
 
 def test_the_admission_policy_denies_for_the_drill_service_account_alone() -> None:
-    """The policy refuses, never only audits, and only the identity rbac.yaml.j2 binds meets it."""
+    """The policy refuses, never only audits, and only the identity rbac.yaml binds meets it."""
     # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#An admission policy narrows the drill's writes; a test evaluates its CEL
     policy, binding = _admission_policy()
     rbac: list[dict] = [
         as_object(doc, "rbac.yaml")
         for doc in yaml_fast.safe_load_all(
-            render_role_template("longhorn-restore-drill", "rbac.yaml.j2")
+            render_role_template("longhorn-restore-drill", "rbac.yaml")
         )
         if doc
     ]

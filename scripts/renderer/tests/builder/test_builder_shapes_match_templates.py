@@ -241,7 +241,7 @@ def test_a_writable_root_needs_a_reason_as_its_macro_does():
 _EDGES = """\
 {% from 'service.yml.j2' import service with context %}
 {% from 'networkpolicy.yml.j2' import networkpolicy with context %}
-{% from 'ingressroute.yml.j2' import monitoring_route with context %}
+{% from 'ingressroute.yml.j2' import ingressroute, monitoring_route with context %}
 ---
 {{ service('exporter', 9100, port_name='metrics') }}
 ---
@@ -254,6 +254,10 @@ _EDGES = """\
 {{ monitoring_route(container_item.name, container_item.hostname, container_item.port, '/health') }}
 ---
 {{ monitoring_route(container_item.name ~ '-push', container_item.hostname, container_item.port, '/push', extra_client_cidrs=['10.0.0.9/32'], service_name=container_item.name) }}
+---
+{{ ingressroute('upstream', 'door', 80, namespace='elsewhere', public=false) }}
+---
+{{ ingressroute('upstream', 'door', 80, namespace='elsewhere') }}
 """
 
 
@@ -279,6 +283,10 @@ def test_the_edge_shapes_match_their_macros(tmp_path, overrides):
             edge.monitoring_route(ctx, "/api/", extra_client_cidrs=["10.42.0.0/16"]),
             edge.monitoring_route(ctx, "/health"),
             edge.monitoring_route(ctx, "/push", ["10.0.0.9/32"], door="-push"),
+            *edge.ingressroutes(ctx, "upstream", "door", 80, "elsewhere", public=False),
+            *edge.ingressroutes(
+                ctx, "upstream", "door", 80, "elsewhere", public=ctx["k8s_public_route"]
+            ),
         ],
         rendered,
     )

@@ -78,7 +78,7 @@ The rules below shaped those memberships.
   role. A6-9 retired the 20
   `monitor_bridge_*_push_token` keys and deleted the pending-retirement allowance.
 - **Liveness probe:** `cli.py` touches `/tmp/heartbeat` after every cycle and the probe in
-  `templates/deployment.yaml.j2` fails past ~3×INTERVAL, so the kubelet restarts a hung loop.
+  `k8s/roles/monitor-bridge/builder.py:deployment` fails past ~3×INTERVAL, so the kubelet restarts a hung loop.
 - **The table:** `files/check_table.py` holds one `PushCheck` row per check and gate (#3659,
   #3788). `registry.build_checks` reads it in Python. `scripts/renderer/template_filters/py_table.py`
   parses it without importing it for the docs fragments. `tests/check_bodies/test_check_table.py` pins the
@@ -119,7 +119,7 @@ The role `CLAUDE.md` keeps the rules; this is the wiring.
   read succeeds.
 - **The deploy-pipeline family.** `files/deploy_pipeline.py` reads `promote`'s state after
   every check has run and serves its gauges on `monitor_bridge_deploy_pipeline_port` through
-  `templates/service.yaml.j2`. observability's `deploy-pipeline` scrape job collects them and
+  the Service that `k8s/roles/monitor-bridge/builder.py:manifests` writes. observability's `deploy-pipeline` scrape job collects them and
   its `deploy-pipeline` rule group pages on them; `docs/deploy/flux-deploy-plane.md` says what each
   alert means. The token comes from the SOPS key `monitor_bridge_deploy_pipeline_github_token`.
   An empty token serves no series, which `DeployPipelineExporterAbsent` pages. Each cycle logs
@@ -136,7 +136,7 @@ The role `CLAUDE.md` keeps the rules; this is the wiring.
 
 ## Module mounting
 
-- **One ConfigMap per module.** `templates/script-configmap.yaml.j2` renders each
+- **One ConfigMap per module.** `k8s/roles/monitor-bridge/builder.py:script_configmaps` renders each
   `monitor_bridge_modules` entry as its own ConfigMap, and the Deployment's projected volume
   mounts every one back at its path under `/app`. The shared role's client-side apply caps each
   object near 256 KiB, and the modules total about 700 KB.

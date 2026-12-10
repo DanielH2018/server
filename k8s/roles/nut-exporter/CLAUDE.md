@@ -30,7 +30,7 @@ UPS itself protects. These series do not.
 
 It is **not** a sidecar in the nut pod, deliberately. That pod is `privileged`, holds the UPS's
 USB device, is pinned to daniel-server for that reason, uses `Recreate`, and is the pod half of
-the emergency-shutdown chain (`k8s/roles/nut/templates/deployment.yaml.j2`). A sidecar would inherit all of it and would restart the shutdown
+the emergency-shutdown chain (`k8s/roles/nut/builder.py:deployment`). A sidecar would inherit all of it and would restart the shutdown
 chain on every exporter image bump. This pod holds no device, so it can schedule on either node
 and its `k8s_autodeploy` stance is `true` where `nut`'s is `false`
 (`k8s/roles/nut-exporter/defaults/main.yml:k8s_autodeploy`,
@@ -41,8 +41,8 @@ and its `k8s_autodeploy` stance is `true` where `nut`'s is `false`
 upsd permits reading variables anonymously; authentication gates the upsmon roles and instant
 commands, not `LIST VAR`. Confirmed on daniel-server — `upsc apc-ups@127.0.0.1`
 returns every variable with no credentials — and the nut pod's own livenessProbe already relies
-on it (`k8s/roles/nut/templates/deployment.yaml.j2`). So there is no `upsd.users` entry for this
-workload (`k8s/roles/nut/templates/config-secret.yaml.j2`) and nothing to rotate. Do not add one
+on it (`k8s/roles/nut/builder.py:deployment`). So there is no `upsd.users` entry for this
+workload (`k8s/roles/nut/templates/config/upsd.users.j2`) and nothing to rotate. Do not add one
 on the assumption that a scrape must authenticate.
 
 ## Two things that bite

@@ -163,40 +163,9 @@ def default_ingressroutes(
     hostname = entry.get("hostname", name)
     public = ctx["k8s_public_route"] and entry.get("public_route", True)
     services = [{"name": name, "port": entry["port"]}]
-    routes = [(f"{hostname}.local.{domain}", "rate-limit", "", "modern")]
-    if public:
-        routes.append(
-            (
-                f"{hostname}.{domain}",
-                "rate-limit-proxied",
-                "-public",
-                "cloudflare-origin-pull",
-            )
-        )
-    middlewares = [
-        *([] if "auth_exempt" in entry else [{"name": "authelia"}]),
-        *({"name": middleware} for middleware in extra_middlewares),
-    ]
-    host_routes = [
-        {
-            "apiVersion": "traefik.io/v1alpha1",
-            "kind": "IngressRoute",
-            "metadata": {"name": name + suffix, "namespace": namespace},
-            "spec": {
-                "entryPoints": ["https"],
-                "routes": [
-                    {
-                        "kind": "Rule",
-                        "match": f"Host(`{host}`)",
-                        "middlewares": [{"name": limiter}, *middlewares],
-                        "services": services,
-                    }
-                ],
-                "tls": _tls(ctx, tls_option),
-            },
-        }
-        for host, limiter, suffix, tls_option in routes
-    ]
+    host_routes = ingressroutes(
+        ctx, name, hostname, entry["port"], namespace, public, extra_middlewares
+    )
     bypass_routes = [
         {
             "apiVersion": "traefik.io/v1alpha1",
@@ -224,6 +193,69 @@ def default_ingressroutes(
         for prefix in (entry.get("bridge_bypass_prefixes") or () if public else ())
     ]
     return [*host_routes, *bypass_routes]
+
+
+def ingressroutes(
+    ctx: Context,
+    name: str,
+    hostname: str,
+    port: int,
+    namespace: str,
+    public: bool,
+    extra_middlewares: Sequence[str] = (),
+) -> list[Manifest]:
+    """The host routes to the Service `name`: the `.local.` route, then the public one.
+
+    Each route carries its rate limit and the Authelia forward-auth middleware, unless the
+    role's entry carries `auth_exempt`. The public route is a second object because its
+    rate-limit keying and its TLS options differ, and each is per object.
+
+    Args:
+        ctx: The role's render context.
+        name: The Service's name, which also names the routes.
+        hostname: The host label, without the domain.
+        port: The Service port.
+        namespace: The namespace of the Service and the routes. A route outside
+            `k8s_namespace` needs its own copy of each Middleware and TLSOption it names.
+        public: Whether to write the public route.
+        extra_middlewares: The role's own Middleware names, applied to each route after
+            the rate limit and Authelia.
+    """
+    domain = ctx["domain"]
+    routes = [(f"{hostname}.local.{domain}", "rate-limit", "", "modern")]
+    if public:
+        routes.append(
+            (
+                f"{hostname}.{domain}",
+                "rate-limit-proxied",
+                "-public",
+                "cloudflare-origin-pull",
+            )
+        )
+    middlewares = [
+        *([] if "auth_exempt" in ctx["container_item"] else [{"name": "authelia"}]),
+        *({"name": middleware} for middleware in extra_middlewares),
+    ]
+    return [
+        {
+            "apiVersion": "traefik.io/v1alpha1",
+            "kind": "IngressRoute",
+            "metadata": {"name": name + suffix, "namespace": namespace},
+            "spec": {
+                "entryPoints": ["https"],
+                "routes": [
+                    {
+                        "kind": "Rule",
+                        "match": f"Host(`{host}`)",
+                        "middlewares": [{"name": limiter}, *middlewares],
+                        "services": [{"name": name, "port": port}],
+                    }
+                ],
+                "tls": _tls(ctx, tls_option),
+            },
+        }
+        for host, limiter, suffix, tls_option in routes
+    ]
 
 
 def monitoring_route(

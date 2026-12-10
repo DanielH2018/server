@@ -46,8 +46,8 @@ DRILL = DRILL_TEMPLATE
 
 
 NOW = 1_800_000_000.0  # 2027-01-15T08:00:00Z
-CRONJOB = ("longhorn-restore-drill", "cronjob.yaml.j2")
-RBAC = ("longhorn-restore-drill", "rbac.yaml.j2")
+CRONJOB = ("longhorn-restore-drill", "cronjob.yaml")
+RBAC = ("longhorn-restore-drill", "rbac.yaml")
 
 
 # Rendered rather than read: a jq filter or path built from a role default reads as `{{ ... }}` in

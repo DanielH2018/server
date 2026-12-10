@@ -109,7 +109,7 @@ def test_the_check_exporter_listener_service_and_scrape_job_read_one_port():
     targets = _scrape_targets(
         render_role_template("observability", "prometheus.yaml.j2", overrides)
     )
-    service = render_role_template("monitor-bridge", "service.yaml.j2", overrides)
+    service = render_role_template("monitor-bridge", "service.yaml", overrides)
     assert targets["monitor-bridge"] == ["monitor-bridge.homelab.svc:9999"]
     assert 9999 in _service_ports(service)
     assert render_pod_env("monitor-bridge", overrides)["CHECK_EXPORTER_PORT"] == "9999"

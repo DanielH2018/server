@@ -35,7 +35,7 @@ def _policy() -> dict:
     docs: list[dict] = [
         as_object(d, "admission-policy.yaml")
         for d in yaml_fast.safe_load_all(
-            render_role_template("longhorn-restore-drill", "admission-policy.yaml.j2")
+            render_role_template("longhorn-restore-drill", "admission-policy.yaml")
         )
         if d
     ]

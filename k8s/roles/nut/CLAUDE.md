@@ -1,7 +1,7 @@
 # nut — NUT primary (upsd + driver + upsmon), in-cluster
 
 Pinned to daniel-server — the APC UPS is USB-attached there;
-the pin is physical and never unwinds (`k8s/roles/nut/templates/deployment.yaml.j2`).
+the pin is physical and never unwinds (`k8s/roles/nut/builder.py:deployment`).
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
@@ -49,7 +49,7 @@ the pin is physical and never unwinds (`k8s/roles/nut/templates/deployment.yaml.
 - **Exposure:** hostPort `127.0.0.1:3493` (host secondary upsmon) + ClusterIP Service
   `nut:3493` (peanut web UI, Home Assistant's NUT integration).
 - **privileged: true** — k8s has no compose `devices:` equivalent; a hostPath'd
-  `/dev/bus/usb` is refused by a non-privileged device cgroup. See deployment.yaml.j2
+  `/dev/bus/usb` is refused by a non-privileged device cgroup. See `k8s/roles/nut/builder.py:deployment`
   for the containment reasoning; a USB device plugin is the noted unprivileged follow-up.
 
 ## Two-tier shutdown
@@ -111,7 +111,9 @@ first.
 
 ## Editing
 
-- Manifests/config: `templates/*.j2` (config-secret.yaml.j2 holds all six NUT files)
+- Manifests: `k8s/roles/nut/builder.py` (`docs/deploy/homelab-render.md`, *A role's builder*).
+- Config: `templates/config/*.j2`, one payload template per file of `/etc/nut`. The builder
+  puts all six in the `nut-config` Secret.
 - Host half, one owner: the `nut-secondary` component (`hosts/components/nut-secondary/`) in
   `homelab-daniel-server` and `homelab-daniel-box`. It ships the APC udev rule (also on daniel-box,
   where no UPS matches it), the `nut-monitor` drop-in that points

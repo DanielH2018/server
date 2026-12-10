@@ -21,7 +21,7 @@ from _helpers import REPO as _REPO
 from lib import role_installs
 from lib.k8s_roles import is_manifest_template
 from lib.estate import shared_vars
-from lib.repo_paths import K8S_ROLES
+from lib.repo_paths import BUILDER_FILE, K8S_ROLES
 
 
 _SEARCH_ROOTS = [
@@ -309,10 +309,13 @@ _K8S = K8S_ROLES
 
 
 def _embedded_in_a_manifest(path) -> bool:
-    """Whether a manifest in `path`'s own templates directory embeds it with `lookup`.
+    """Whether the role's builder, or a manifest template beside `path`, embeds it.
 
     Such a script ships in a ConfigMap and runs in a pod, as the restore drill's does.
     """
+    builder = path.parent.parent / BUILDER_FILE
+    if builder.is_file() and f'payload(ctx, "{path.name}")' in builder.read_text():
+        return True
     needle = f"lookup('template', role_file('templates/{path.name}'))"
     return any(
         needle in other.read_text()
