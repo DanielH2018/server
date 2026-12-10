@@ -48,10 +48,18 @@ not create.
 - **Both guide profiles also score `Fake/Mislabeled Remux Groups` at -10000.** Neither allows
   a Remux quality, so the CF rejects NTRX's other releases there. Their `minFormatScore` is 0.
 
-- **Sonarr's `quality_definition` is inert on Sonarr v5.** v5 keeps size limits in each
-  quality profile's items, and its quality definitions carry no size fields, so the sync logs
-  `QualityDefinitions do not need update!` and writes nothing. Nothing reconciles Sonarr's
-  sizes. Radarr's quality definitions still carry sizes, so its block applies.
+- **Sonarr's `quality_definition: type: series` sets the sizes of every Sonarr profile.**
+  Sonarr v5 keeps size limits in each quality profile's items, not in its quality
+  definitions. Configarr resolves the TRaSH `series` sizes and writes them onto each profile
+  on the server, `Anime` and the profiles it otherwise leaves alone included. It writes after
+  the profile sync, so a profile update that dropped the sizes is repaired in the same run.
+  A size edited in the UI therefore reverts on the next sync. The log line
+  `QualityDefinitions do not need update!` covers only the size-less global definitions. A
+  size change appears in the Diff Report as `quality_sizes.<quality>.<field>`, and an
+  unchanged run prints nothing about sizes. Radarr's quality definitions still carry sizes,
+  so its block writes those.
+  `k8s/roles/configarr/tests/test_configarr_gate.py::test_sonarr_profile_sizes_follow_the_trash_series_preset`
+  pins the block.
 
 - **Sonarr `Anime` profile** — the operator's own scheme: **52 scored bespoke
   `Anime Profile N_N_N` custom formats**, plus TRaSH-style CFs (WEB tiers, streaming tags,

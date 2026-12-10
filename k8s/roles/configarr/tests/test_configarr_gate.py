@@ -215,6 +215,16 @@ def test_every_synced_profile_rejects_the_fake_remux_groups(rendered):
     }
 
 
+def test_sonarr_profile_sizes_follow_the_trash_series_preset(rendered):
+    # fact: k8s/roles/configarr/CLAUDE.md#Scope: `delete_unmanaged_custom_formats` stays OFF, and Configarr manages only four local CFs
+    series = _config(rendered)["sonarr"]["series"]
+    assert series["quality_definition"] == {"type": "series"}
+    assert not any(
+        "quality_definition" in profile or "quality_sizes" in profile
+        for profile in series.get("quality_profiles") or []
+    )
+
+
 def test_a_custom_format_defined_twice_is_flagged(rendered):
     config = _config(rendered)
     config["customFormatDefinitions"].append(dict(config["customFormatDefinitions"][0]))

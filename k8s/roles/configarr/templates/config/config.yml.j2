@@ -100,9 +100,8 @@ sonarr:
       # DECIDED: no recycle bin; upgrades and Maintainerr deletes are permanent (operator, 2026-12-09).
       recycleBin: ""
 
-    # Inert on Sonarr v5: its migration 207 moved size limits into each quality profile's
-    # items, /api/v3/qualitydefinition carries no size fields, and the sync logs
-    # "QualityDefinitions do not need update!". Kept for when configarr writes v5's sizes.
+{# On Sonarr v5 these TRaSH sizes go onto EVERY quality profile's items, Anime included;
+   the global definitions carry no sizes. #}
     quality_definition:
       type: series
     include:
