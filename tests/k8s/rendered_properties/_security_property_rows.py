@@ -66,6 +66,45 @@ def _unrendered_policy_offence(role: str, binding: dict) -> str | None:
     )
 
 
+_LONGHORN_MANAGER_PORT = 9500
+
+
+def _longhorn_manager_policies(role: str, tpl: str, doc: dict):
+    if role == "longhorn" and doc["kind"] == "NetworkPolicy":
+        selector = doc["spec"]["podSelector"].get("matchLabels") or {}
+        if selector.get("app") == "longhorn-manager":
+            yield doc["metadata"]["name"], doc
+
+
+def _manager_api_peer_offence(role: str, policy: dict) -> str | None:
+    for rule in policy["spec"].get("ingress") or []:
+        ports = {p.get("port") for p in rule.get("ports") or []}
+        if _LONGHORN_MANAGER_PORT not in ports:
+            continue
+        for peer in rule.get("from") or []:
+            if not (peer.get("podSelector") or {}).get("matchLabels"):
+                return (
+                    f"admits {peer} to {_LONGHORN_MANAGER_PORT}, the manager's "
+                    "unauthenticated API, with no pod label; name the scraping pod"
+                )
+    return None
+
+
+def _manager_policy(peer: dict) -> dict:
+    return {
+        "spec": {
+            "ingress": [{"from": [peer], "ports": [{"port": _LONGHORN_MANAGER_PORT}]}]
+        }
+    }
+
+
+_OBSERVABILITY = {
+    "namespaceSelector": {
+        "matchLabels": {"kubernetes.io/metadata.name": "observability"}
+    }
+}
+
+
 def _binding(policy: str) -> dict:
     return {
         "kind": "ValidatingAdmissionPolicyBinding",
@@ -140,5 +179,28 @@ SECURITY_PROPERTIES = (
         green=("cluster-base", _binding("homelab-dryrun")),
         min_matches=2,
         must_find=frozenset({"homelab-dryrun", "longhorn-restore-drill"}),
+    ),
+    Property(
+        name="longhorn-manager-api-admits-named-pods-only",
+        reason=(
+            "longhorn-manager serves /metrics and its REST API on the same port, and the API "
+            "has no login: a caller can delete every volume and every backup. A policy that "
+            "admits that port must name the caller's pod, not a whole namespace, or every pod "
+            "in it holds the API."
+        ),
+        select=_longhorn_manager_policies,
+        offence=_manager_api_peer_offence,
+        red=("longhorn", _manager_policy(_OBSERVABILITY)),
+        more_red=(("longhorn", _manager_policy({"podSelector": {}})),),
+        green=(
+            "longhorn",
+            _manager_policy(
+                {
+                    **_OBSERVABILITY,
+                    "podSelector": {"matchLabels": {"app": "prometheus"}},
+                }
+            ),
+        ),
+        must_find=frozenset({"longhorn-manager-allow-metrics-scrape"}),
     ),
 )
