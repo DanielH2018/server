@@ -229,7 +229,7 @@ data:
             labels: {service: wg-easy, module: http_2xx, page_tier: warning, __scrape_timeout__: 30s}
           - targets: ['https://email-rss.{{ domain }}/admin/login']
             labels: {service: email-to-rss, module: http_2xx, page_tier: warning}
-          - targets: ['http://ical-proxy.{{ k8s_namespace }}.svc.cluster.local:5000/calendar1.ics']
+          - targets: ['http://ical-proxy.{{ k8s_namespace }}.svc.cluster.local:5000/health']
             labels: {service: ical-proxy, module: http_2xx, page_tier: warning}
           - targets: ['https://livesync.local.{{ domain }}/']
             labels: {service: livesync, module: http_401, page_tier: warning}

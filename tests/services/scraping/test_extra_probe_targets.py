@@ -8,6 +8,8 @@ real inventory and hold each to the thing it replaces
 the tiles, so the target addresses, modules and tiers are literals here, copied from the deleted
 tiles' declarations (`git show 50f2b2c410:k8s/roles/uptime-kuma/templates/static-monitors.yaml.j2`).
 A target added after the cutover, such as `vault-mcp`'s, has no tile and is listed beside them.
+The ical-proxy target moved off its tile's `/calendar1.ics` to `/health`, which also fails on a
+stale feed.
 
 The rejecting halves are `test_a_published_port_the_job_lacks_is_flagged`,
 `test_an_all_clear_pointed_at_an_app_route_is_flagged` and
@@ -35,7 +37,7 @@ EXTRA_JOB = "blackbox-extra"
 PROBES = {
     ("wg-easy", "http_2xx"): ":51821",
     ("email-to-rss", "http_2xx"): "/admin/login",
-    ("ical-proxy", "http_2xx"): ":5000/calendar1.ics",
+    ("ical-proxy", "http_2xx"): ":5000/health",
     ("livesync", "http_401"): "livesync.local.",
     ("scrutiny", "http_2xx"): "/api/health",
     ("homelab-mcp", "http_body_ok"): "mcp.local.",

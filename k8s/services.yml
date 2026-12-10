@@ -381,12 +381,12 @@ containers_list:
 
   - name: ical-proxy
     hostname: "ical-proxy"
-    probe: false  # blackbox-extra's /calendar1.ics target covers it
+    probe: false  # blackbox-extra's /health target covers it
     port: 5000
     auth_exempt: its only route is a ClientIP-confined read door for homepage's calendar feeds
     # The feeds are private and unauthenticated, so in-cluster callers stay enumerated here.
     netpol_from:
-      - blackbox-exporter  # the /calendar1.ics probe
+      - blackbox-exporter  # the /health probe
     homepage_widget: true
 
   - name: wg-easy

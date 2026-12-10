@@ -4,6 +4,10 @@ Fetches two Google Calendar ICS feeds and one Obsidian Tasks gist feed on a back
 refresh loop, processes each (caps overlapping recurring series, and — for the Obsidian feed —
 hoists a clickable link, a stable UID and drops LOCATION per VTODO), and serves the cached, processed result at /calendar{1,2,4}.ics.
 
+A failed refresh keeps serving the last good copy, so /calendar<n>.ics answers 200 however
+stale it is. /health answers 503, naming each stale feed, once a configured feed has gone
+STALE_AFTER_INTERVALS refresh intervals without a successful refresh. blackbox-exporter probes it.
+
 Usage:
 
     python app.py
@@ -47,9 +51,17 @@ GOOGLE_ICS_URL_2 = os.environ.get("GOOGLE_ICS_URL_2", "")
 OBSIDIAN_GIST_URL = os.environ.get("OBSIDIAN_GIST_URL", "")
 REFRESH_INTERVAL = int(os.environ.get("REFRESH_INTERVAL", "900"))
 
+# Three intervals, so one pass slowed by its fetch timeouts never reads as stale.
+STALE_AFTER_INTERVALS = 3
+
 initial_fetch_done = threading.Event()
 
 cached_ics = {"1": "", "2": "", "4": ""}
+
+# time.monotonic() of each feed's last successful refresh. STARTED stands in for a feed that has
+# never refreshed.
+STARTED = time.monotonic()
+last_refreshed: dict[str, float] = {}
 
 # Stop at whitespace or the closing quote of the malformed ALTREP obsidian-ical-plugin puts in
 # LOCATION.
@@ -237,12 +249,14 @@ def refresh_feed(
     url: str,
     processor: Callable[[str], str] | None = None,
     get: Callable[..., requests.Response] = requests.get,
+    refreshed: dict[str, float] = last_refreshed,
 ) -> None:
     """Fetches one ICS feed, processes it, and stores the result in cached_ics[key].
 
     Streams the response under a byte ceiling (MAX_FEED_BYTES) rather than reading an
     unbounded body into memory. Any fetch or parse error is caught and logged; on failure
-    cached_ics[key] is left holding its previous value rather than cleared.
+    cached_ics[key] is left holding its previous value rather than cleared. Only a 200 that
+    the processor accepts stamps refreshed[key].
 
     Args:
         key: The cached_ics dict key this feed's processed output is stored under.
@@ -250,6 +264,7 @@ def refresh_feed(
         processor: Callable applied to the raw ICS text before caching; defaults to
             process_ics.
         get: The HTTP GET to fetch with; a test passes a fake.
+        refreshed: Each feed's time.monotonic() of its last success; a test passes its own.
     """
     if processor is None:
         processor = process_ics
@@ -267,6 +282,7 @@ def refresh_feed(
                     chunks.append(chunk)
                 text = b"".join(chunks).decode(r.encoding or "utf-8", "replace")
                 cached_ics[key] = processor(text)
+                refreshed[key] = time.monotonic()
                 print(f"Calendar {key} refreshed successfully")
             else:
                 print(
@@ -282,6 +298,34 @@ def refresh_feed(
         )
 
 
+# Each configured feed's key, URL and processor. A feed whose URL is unset is left out.
+FEEDS = [
+    (k, u, p)
+    for k, u, p in [
+        ("1", GOOGLE_ICS_URL, process_ics),
+        ("2", GOOGLE_ICS_URL_2, process_ics),
+        ("4", OBSIDIAN_GIST_URL, process_obsidian_ics),
+    ]
+    if u
+]
+
+
+def stale_feeds(
+    keys: list[str],
+    last_refreshed: dict[str, float],
+    started: float,
+    now: float,
+    interval: int,
+) -> list[str]:
+    """Returns the keys, in order, whose last success is over STALE_AFTER_INTERVALS ago.
+
+    The limit is STALE_AFTER_INTERVALS times interval, in now's units. A key with no successful refresh counts from started, so a pod whose feed is broken from
+    its first fetch reads as stale once it has run that long.
+    """
+    limit = STALE_AFTER_INTERVALS * interval
+    return [key for key in keys if now - last_refreshed.get(key, started) > limit]
+
+
 def refresh_loop() -> None:
     """Refreshes every configured feed in a loop, sleeping REFRESH_INTERVAL between passes.
 
@@ -289,21 +333,12 @@ def refresh_loop() -> None:
     ICS URLs are configured), so callers can wait for it before serving a first request. A
     single feed's error is caught and logged; it never stops the loop or the other feeds.
     """
-    feeds = [
-        (k, u, p)
-        for k, u, p in [
-            ("1", GOOGLE_ICS_URL, process_ics),
-            ("2", GOOGLE_ICS_URL_2, process_ics),
-            ("4", OBSIDIAN_GIST_URL, process_obsidian_ics),
-        ]
-        if u
-    ]
-    if not feeds:
+    if not FEEDS:
         print("No ICS URLs configured.")
         initial_fetch_done.set()
         return
     while True:
-        for key, url, processor in feeds:
+        for key, url, processor in FEEDS:
             try:
                 refresh_feed(key, url, processor)
             except Exception as e:
@@ -313,6 +348,23 @@ def refresh_loop() -> None:
             initial_fetch_done.set()
         print("All feeds done, sleeping until next refresh...")
         time.sleep(REFRESH_INTERVAL)
+
+
+def health_response(
+    keys: list[str], refreshed: dict[str, float], started: float, now: float
+) -> Response:
+    """Returns 200, or 503 naming each stale feed by its route and never by its URL."""
+    stale = stale_feeds(keys, refreshed, started, now, REFRESH_INTERVAL)
+    if stale:
+        names = ", ".join(f"calendar{key}.ics" for key in stale)
+        return Response(f"stale: {names}\n", status=503, mimetype="text/plain")
+    return Response("ok\n", mimetype="text/plain")
+
+
+@app.route("/health")
+def serve_health() -> Response:
+    keys = [key for key, _, _ in FEEDS]
+    return health_response(keys, last_refreshed, STARTED, time.monotonic())
 
 
 @app.route("/calendar1.ics")
