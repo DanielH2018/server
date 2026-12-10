@@ -91,7 +91,7 @@ _FORBIDDEN = (
 )
 
 
-# Held equal to the hashing block in authelia's config-secret.yaml.j2 by
+# Held equal to the hashing block in authelia's configuration.yml.j2 by
 # test_authelia_argon2_parameters_agree.py.
 ARGON2_PARAMETERS = {"memory": 65536, "iterations": 3, "parallelism": 4}
 

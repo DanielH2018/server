@@ -67,8 +67,8 @@ def test_a_tag_the_pr_adds_with_its_edges_is_clean():
     assert gate.problems(base, head) == []
 
 
-# The real-render pairs. One HEAD copy per test, rendered for the two roles the edits reach.
-ROLES = ("bento-pdf", "authelia", "texbrain")
+# The real-render pairs. One HEAD copy per test, rendered for the roles the edits reach.
+ROLES = ("bento-pdf", "authelia", "texbrain", "navidrome")
 SERVICES = "k8s/services.yml"
 SHELL = "k8s/templates/workload-shell.yml.j2"
 # The macro body's line, not the header comment's mention of the same field.
@@ -130,8 +130,8 @@ def test_a_shared_template_change_counts_every_importer(
     tmp_path, head_tree, head_snapshot
 ):
     head = edited(tmp_path, head_tree, {SHELL: SHELL_EDIT})
-    # bento-pdf and texbrain render through their builders, which import no template.
-    assert gate.counted(head_snapshot, head) == {"authelia"}
+    # The other three render through their builders, which import no template.
+    assert gate.counted(head_snapshot, head) == {"navidrome"}
 
 
 NETPOL = "NetworkPolicy/homelab/bento-pdf"
@@ -313,7 +313,7 @@ def test_the_gates_own_snapshot_reads_digests_json(head_tree):
     """With no roles, as `render_side` calls it, `snapshot` still passes every render target
     with `--role`, so the bundle's `digests.json` is there to read. A render without `--role`
     writes no bundle, and arm 5 would read no tag as suspended. The real target list is
-    narrowed to two of its tags: the `--role` contract holds per tag, and every tag cost 13s."""
+    narrowed to `ROLES`: the `--role` contract holds per tag, and every tag cost 13s."""
 
     def two_targets(*args) -> list[str]:
         found = render_targets(*args)

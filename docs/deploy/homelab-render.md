@@ -279,7 +279,8 @@ rules, the bundle and the round trip.
   and sets no `manifests_files`, and `render_tag` refuses either. It also refuses a builder
   that leaves out a `service.yaml` or `ingressroute.yaml` its entry earns, because
   `scripts/lib/k8s_roles.py:manifest_template`, the docs generators and the traefik edge all
-  read the entry. `manifests_exclude_files` still drops one.
+  read the entry. `manifests_exclude_files` still drops one. A lever that adds or drops a
+  file is a branch in `manifests`, as authelia's three are.
 - **The deferred files.** A builder writes each file its role's `manifests_deferred_files`
   lists, under the listed name. `render_tag` moves those files to `DIR/cluster/<tag>-deferred/`
   unlabelled, and refuses a builder that leaves one out. flux and headlamp each defer one.
@@ -305,7 +306,9 @@ rules, the bundle and the round trip.
   Traefik resolves each in the route's own namespace, and
   `scripts/renderer/builders/route_copies.py:origin_pull_ca_secret` writes the CA a
   namespace with a public route needs. `scripts/renderer/builders/edge.py:service` takes a
-  `namespace` for a Service outside `k8s_namespace`. Each shape also
+  `namespace` for a Service outside `k8s_namespace`.
+  `scripts/renderer/builders/crowdsec.py` holds the CrowdSec agent's init containers,
+  sidecar and volumes. Each shape also
   lives under
   `k8s/templates/` until its last template reader moves. The `host_backed` Service and
   those two route arguments have no template, because every role that takes one renders
@@ -321,13 +324,35 @@ rules, the bundle and the round trip.
   `lookup('template', '<file>.j2') | from_yaml_all`. observability's verify Job digests
   `collector.yaml` that way, and headlamp's digests its fence and its Deployment.
 - **Secrets.** `scripts/renderer/builders/secret.py:SecretRef` carries each secret key's value
-  into a builder. A builder interpolates one in an f-string. A string method, `+`, a
-  comparison, a truth test, a format spec and a slice each raise, so the render fails.
-  `SecretRef` does for a builder what rule 5 does for a template.
+  into a builder. A bare f-string field is the only thing that gives its value. `str()`,
+  `%`, a string method, `+`, a comparison, a truth test, a format spec and a slice each
+  raise, in the builder and in any function the secret is passed to, so the render fails.
+  The text an f-string writes is a plain string, which the type no longer holds.
+  `scripts/renderer/builders/secret_uses.py:refused_uses` reads the builder's syntax tree
+  for that half, before the builder runs. It is an allow-list: a secret, or text or a
+  container that holds one, may be a dict value, an element, an f-string field, a
+  `return` or an argument to a library shape or to a function of the same module. Any
+  other position is refused, and so is a `format()` or `.format()` call that takes a
+  secret, a holder or a parameter. The check
+  follows a secret through names, containers and the module's own functions. In a role's
+  builder only `manifests` is called from outside, so a helper's parameter carries what
+  its call sites hand it: a helper that is handed no secret may transform its text. In a
+  library module every parameter may be a secret. The check does not
+  follow text into a library function, where the secret is a parameter: the check's
+  docstring states that bound. The text `payload` returns is a secret, whatever its
+  template names. A builder that parses or hashes a rendered file renders it with
+  `scripts/renderer/builders/payload.py:public_payload`, which fails on a template that
+  names a secret key, as the monitor-bridge builder does for its env file and the
+  observability builder for each config it checksums.
+  `scripts/renderer/tests/builder/test_builder_secret_uses.py` runs it over every builder
+  and the library, and `test_builder_secret_uses_properties.py` generates the routes a
+  secret takes. The type and the check together do for a builder what rule 5 does for a
+  template.
 - **Payloads.** A config file or a script stays a Jinja template under the role's
   `templates/config/`, because its comments and layout are part of the value.
   `scripts/renderer/builders/payload.py:payload` renders one with the role's context. Rule 5
-  still reads every payload template. A config file that a manifest template held inline
+  still reads every payload template. authelia's `configuration.yml` and
+  `users_database.yml` are payloads, and they name secrets. A config file that a manifest template held inline
   moves to `templates/config/` with its comments, as the `loki-homelab` role's `loki.yaml`
   did. A file under the role's `files/` that must not be
   rendered, such as a script whose braces Jinja would eat, is read with
@@ -338,6 +363,17 @@ rules, the bundle and the round trip.
   `scripts/renderer/builders/payload.py:repo_file`. A document that is itself a manifest,
   such as airflow's task pod template, is built as an object and written with
   `dump_manifests`.
+- **Another role's file.** `role_file` takes `role=` to read a file in a sibling role's
+  directory, as `lookup('file', role_file(...))` does in a template.
+  `scripts/lib/k8s_lookups.py:embedding_sources` lists a role's builder beside its
+  templates, so `k8s_lookup_map` and `scripts/lib/k8s_role_callers.py:role_callers` find a
+  builder's call when its path and role are literals. authelia reads the three CrowdSec
+  whitelists this way.
+- **A SOPS manifest.** A `render_sops_manifests` entry of a builder role names a file the
+  builder writes. The first two clauses of `sops-manifest-entries` and rule 4 read the
+  sentinel render, so they hold the entry. The third clause compares template sources, and
+  `scripts/renderer/renderer_lib/secret_checks.py:sops_entry_templates` leaves a builder
+  role out of it.
 - **The label and the text.** A role that arms `manifests_prune` gets `homelab/role` on each
   document from `scripts/renderer/template_filters/role_label.py:label_documents`, the
   function the labelling wrapper's filter calls.
@@ -358,12 +394,12 @@ rules, the bundle and the round trip.
   `tests/repo/census_rows/test_census_rows_roles.py` read each builder for the files it
   embeds.
   A reader that scans template text does not read a builder:
-  `scripts/renderer/template_filters/toposort.py:_role_renders_traefik_crd`,
-  `scripts/lib/k8s_lookups.py:k8s_lookup_map` and the claim scan under `scripts/docs/`.
+  `scripts/renderer/template_filters/toposort.py:_role_renders_traefik_crd` and the claim
+  scan under `scripts/docs/`.
   `scripts/docs/fragments_lib/fragments_hosts.py:read_loadbalancers` reads a builder role's
-  LoadBalancer Services from its render. Check each when a role moves: a builder role must embed no
-  other role's file, a routed one needs a `hostname` on its entry, and
-  `scripts/docs/gen_role_glance.py` must write the same block after the move.
+  LoadBalancer Services from its render. Check each when a role moves: a routed one needs a
+  `hostname` on its entry, and `scripts/docs/gen_role_glance.py` must write the same block
+  after the move.
   autofix-bridge names monitor-bridge's module in its `defaults/main.yml`, which
   `k8s_lookup_map` never read, so its move took nothing from that map.
 
@@ -378,7 +414,8 @@ file of each, which was unlabelled template text and matched after normalisation
 nut is the exception, because it sets `manifests_prune: false`. An unlabelled template
 render kept the template's own text, `#` comments included, and a builder writes none. Its
 four files matched as parsed documents, key order included, and its content digest moved
-once.
+once. authelia sets `manifests_prune: false` too. Its files matched as parsed documents, so
+its content digest moved once and its restart stamps did not.
 
 ### Where render metadata lives
 

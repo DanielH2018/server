@@ -13,7 +13,7 @@ from _helpers import K8S_ROLES
 
 
 # The deploy evaluates the Jinja list; the offline copy over-includes by design.
-JINJA_LIST_ROLES = frozenset({"authelia", "navidrome", "traefik"})
+JINJA_LIST_ROLES = frozenset({"navidrome", "traefik"})
 
 
 def unlisted_templates(role: str, k8s_roles: Path | None = None) -> set[str]:
@@ -37,7 +37,6 @@ def test_every_template_of_a_jinja_list_role_is_listed_is_clean():
     assert {name: unlisted_templates(name) for name in JINJA_LIST_ROLES} == {
         name: set() for name in JINJA_LIST_ROLES
     }
-    assert "oidc-jwk-secret.yaml" in resolved_manifest_files("authelia")
     assert "rbac.yaml" in resolved_manifest_files("traefik")
 
 

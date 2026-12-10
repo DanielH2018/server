@@ -5,7 +5,7 @@ A browser driven on this host cannot reach the homelab UIs the way a laptop does
 for two reasons this script exists to solve:
 
   1. Every `*.local.<domain>` route sits behind Authelia's `one_factor` policy
-     (`k8s/roles/authelia/templates/config-secret.yaml.j2:100`), so an unauthenticated
+     (`k8s/roles/authelia/templates/config/configuration.yml.j2`), so an unauthenticated
      browser sees the login portal instead of the app.
   2. This host's resolver bypasses the LAN DNS, so `.local.<domain>` does not resolve
      to the cluster edge from a shell here. Same trap `core.k8s_endpoint` documents;
@@ -35,7 +35,7 @@ only for this script — its password and its TOTP shared secret are both SOPS v
 the code is derived here rather than typed.
 
 That split is what makes the two_factor tier unattended. code-server, n8n and longhorn are
-`two_factor` (`k8s/roles/authelia/templates/config-secret.yaml.j2`), so a one_factor cookie
+`two_factor` (`k8s/roles/authelia/templates/config/configuration.yml.j2`), so a one_factor cookie
 bounces off them, and a code read off the operator's phone would make
 `test_two_factor_service_serves_its_own_ui` skip rather than run.
 

@@ -19,6 +19,7 @@ Run: uv run pytest tests/k8s/workloads/test_crowdsec_agent_sidecar_shares_one_ma
 import re
 
 from _helpers import K8S_ROLES
+from lib.repo_paths import BUILDER_FILE
 from _k8s_render import host_context, rendered_docs
 from lib import yaml_fast
 from lib.json_types import as_object
@@ -36,6 +37,14 @@ _COPIED = re.compile(
     r"^\s*- name: (crowdsec-(?:agent|hub-install|config-install|data-install|etc|data|"
     r"agent-tmp|secret))\s*$",
     re.MULTILINE,
+)
+
+
+# The same three in `scripts/renderer/builders/crowdsec.py`, for a caller with a builder.
+_SHAPES = ("init_containers", "sidecar", "volumes")
+_COPIED_IN_BUILDER = re.compile(
+    r'"name": "(crowdsec-(?:agent|hub-install|config-install|data-install|etc|data|'
+    r'agent-tmp|secret))"'
 )
 
 
@@ -87,10 +96,45 @@ def test_a_bare_call_is_clean():
     assert call_offences(text) == []
 
 
+def builder_offences(text: str) -> list[str]:
+    """One line per way this builder is not just calling the library's three shapes."""
+    offences = [
+        f"no crowdsec.{name}() call"
+        for name in _SHAPES
+        if f"crowdsec.{name}(" not in text
+    ]
+    offences += [
+        f"`{name}` written out instead of the shape"
+        for name in _COPIED_IN_BUILDER.findall(text)
+    ]
+    return offences
+
+
+def test_a_builder_that_writes_a_copy_is_flagged():
+    copy = 'sidecar = {"name": "crowdsec-agent", "image": ctx["crowdsec_k8s_image"]}\n'
+    offences = builder_offences(copy)
+    assert "no crowdsec.sidecar() call" in offences
+    assert "`crowdsec-agent` written out instead of the shape" in offences
+
+
+def test_a_builder_that_calls_the_shapes_is_clean():
+    text = (
+        "init = crowdsec.init_containers(ctx, LOG, uid, gid)\n"
+        'containers.append(crowdsec.sidecar(ctx, "x", LOG, collections, resources))\n'
+        'volumes = [{"name": "crowdsec-key"}, *crowdsec.volumes("x")]\n'
+    )
+    assert builder_offences(text) == []
+
+
 def test_each_caller_calls_the_macros_and_copies_nothing():
     for role in CALLERS:
-        text = (K8S_ROLES / role / "templates" / "deployment.yaml.j2").read_text()
-        assert call_offences(text) == [], f"{role}: {call_offences(text)}"
+        builder = K8S_ROLES / role / BUILDER_FILE
+        if builder.is_file():
+            offences = builder_offences(builder.read_text())
+        else:
+            template = K8S_ROLES / role / "templates" / "deployment.yaml.j2"
+            offences = call_offences(template.read_text())
+        assert offences == [], f"{role}: {offences}"
 
 
 def test_the_agent_map_names_exactly_the_callers():

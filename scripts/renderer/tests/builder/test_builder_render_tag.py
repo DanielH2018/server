@@ -9,6 +9,7 @@ Run: uv run pytest scripts/renderer/tests/builder/test_builder_render_tag.py
 import json
 from pathlib import Path
 
+import jinja2
 import pytest
 from _dialect_tree import write_tree
 
@@ -16,7 +17,12 @@ from lib import yaml_fast
 from lib.estate import Inventory
 from lib.json_types import as_object
 from lib.tag_kinds import DEFERRED, VERIFY
-from renderer.builders.payload import payload, repo_file, role_file_base64
+from renderer.builders.payload import (
+    payload,
+    public_payload,
+    repo_file,
+    role_file_base64,
+)
 from renderer.builders.secret import wrap
 from renderer.renderer_lib.cluster import (
     KUSTOMIZATION,
@@ -85,6 +91,28 @@ def test_a_payload_renders_the_roles_own_template_with_a_secret_as_text(tmp_path
     assert text == "# kept\ngroup=from-group\nkey=stub-value\n"
 
 
+def _public_payload(tmp_path: Path, template_text: str) -> str:
+    roles, inventory = _widget(tmp_path, PLAIN)
+    template = roles / "widget" / "templates" / "config" / "env.yaml.j2"
+    template.parent.mkdir()
+    template.write_text(template_text)
+    ctx, _ = role_context(
+        "widget", {SECRET: "stub-value"}, roles=roles, inventory=inventory
+    )
+    return public_payload(wrap(ctx, {SECRET}), "config/env.yaml.j2")
+
+
+def test_a_public_payload_that_names_no_secret_is_clean(tmp_path):
+    assert _public_payload(tmp_path, "GROUP: {{ group_only }}\n") == (
+        "GROUP: from-group\n"
+    )
+
+
+def test_a_public_payload_that_names_a_secret_is_flagged(tmp_path):
+    with pytest.raises(jinja2.UndefinedError, match=SECRET):
+        _public_payload(tmp_path, "KEY: {{ %s }}\n" % SECRET)
+
+
 def test_a_binary_role_file_reads_as_the_base64_of_its_bytes(tmp_path):
     roles, inventory = _widget(tmp_path, PLAIN)
     icon = roles / "widget" / "files" / "icon.png"
@@ -122,8 +150,20 @@ def test_a_builder_that_interpolates_a_secret_is_clean(tmp_path):
 
 
 def test_a_builder_that_transforms_a_secret_is_flagged(tmp_path):
-    roles, inventory = _widget(tmp_path, _secret("secret.upper()"))
-    with pytest.raises(RenderError, match=r"widget/builder\.py: AttributeError"):
+    roles, inventory = _widget(tmp_path, _secret("str(secret).upper()"))
+    with pytest.raises(RenderError, match=r"line 5: a secret is passed to a call"):
+        render_tag("widget", {SECRET: "stub-value"}, roles=roles, inventory=inventory)
+
+
+def test_a_secret_the_source_check_cannot_follow_is_flagged_when_it_is_converted(
+    tmp_path,
+):
+    """The key is no literal, so only the type stands between the secret and `str()`."""
+    source = _secret("str(ctx[KEY]).upper()").replace(
+        "def manifests", f'KEY = "{SECRET}"\ndef manifests'
+    )
+    roles, inventory = _widget(tmp_path, source)
+    with pytest.raises(RenderError, match=r"widget/builder\.py: TypeError"):
         render_tag("widget", {SECRET: "stub-value"}, roles=roles, inventory=inventory)
 
 

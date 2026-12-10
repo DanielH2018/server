@@ -1,6 +1,8 @@
 {#
   The CrowdSec log-parsing agent that rides inside an application pod — traefik's (the edge
-  access log) and authelia's (the portal's auth log) — as three macros over one shape.
+  access log) and authelia's (the portal's auth log) — as three macros over one shape. A role
+  with a builder takes the same three shapes from `scripts/renderer/builders/crowdsec.py`, and
+  `scripts/renderer/tests/builder/test_builder_shapes_match_templates.py` holds the two equal.
 
   Three macros rather than one, because the agent touches three separate lists of the pod spec:
   the three seeding init containers, the sidecar itself, and the volumes those four share. A
