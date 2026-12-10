@@ -197,6 +197,23 @@ class FolderFile:
 
 
 @dataclass(frozen=True)
+class TrackedAlbum:
+    """A listed album in the library, as the import of its unmapped files reads it.
+
+    Attributes:
+        title: The album's title in `lidarr_album_releases`, for the log.
+        id: Lidarr's id for the album.
+        artist_id: Lidarr's id for its artist.
+        release_id: Lidarr's id for its monitored release.
+    """
+
+    title: str
+    id: int
+    artist_id: int
+    release_id: int
+
+
+@dataclass(frozen=True)
 class ReleaseTrack:
     """One track of an album release, from Lidarr's `track?albumReleaseId=`."""
 
@@ -387,16 +404,16 @@ def put_declared(
 
 
 def import_unmapped(
-    base_url: str, api_key: str, title: str, album: dict, unmapped: set[str]
+    base_url: str, api_key: str, album: TrackedAlbum, unmapped: set[str]
 ) -> None:
     """Imports the unmapped files Lidarr matched to `album` onto its monitored release.
 
     The import is pinned to that release, so Lidarr cannot switch the album to the release a
-    file's tags match. Prints one line, naming `title`, when it queues an import.
+    file's tags match. Prints one line when it queues an import.
     """
-    artist = request(base_url, api_key, f"artist/{album['artistId']}")
+    artist = request(base_url, api_key, f"artist/{album.artist_id}")
     if not isinstance(artist, dict):
-        raise SeedError(f"GET artist for {title!r} answered no object")
+        raise SeedError(f"GET artist for {album.title!r} answered no object")
     folder = artist["path"].rstrip("/")
     if not any(p.startswith(folder + "/") for p in unmapped):
         return
@@ -410,11 +427,10 @@ def import_unmapped(
         ),
         unmapped,
     )
-    release_id = next(r["id"] for r in album["releases"] if r["monitored"])
     tracks = parse_release_tracks(
-        request(base_url, api_key, f"track?albumReleaseId={release_id}")
+        request(base_url, api_key, f"track?albumReleaseId={album.release_id}")
     )
-    pairs = release_imports(album["id"], files, tracks)
+    pairs = release_imports(album.id, files, tracks)
     if not pairs:
         return
     request(
@@ -429,9 +445,9 @@ def import_unmapped(
             "files": [
                 {
                     "path": f.path,
-                    "artistId": album["artistId"],
-                    "albumId": album["id"],
-                    "albumReleaseId": release_id,
+                    "artistId": album.artist_id,
+                    "albumId": album.id,
+                    "albumReleaseId": album.release_id,
                     "trackIds": [track_id],
                     "quality": f.quality,
                     "indexerFlags": f.indexer_flags,
@@ -442,7 +458,7 @@ def import_unmapped(
         },
     )
     print(
-        f"lidarr: album {title!r} queued an import of {len(pairs)} unmapped file(s) "
+        f"lidarr: album {album.title!r} queued an import of {len(pairs)} unmapped file(s) "
         "onto its declared release"
     )
 
@@ -524,7 +540,13 @@ def main(argv: list[str] | None = None) -> int:
                 f"lidarr: album {spec['title']!r} already tracks its declared release"
             )
         if unmapped:
-            import_unmapped(base_url, api_key, spec["title"], desired, unmapped)
+            tracked = TrackedAlbum(
+                title=spec["title"],
+                id=desired["id"],
+                artist_id=desired["artistId"],
+                release_id=next(r["id"] for r in desired["releases"] if r["monitored"]),
+            )
+            import_unmapped(base_url, api_key, tracked, unmapped)
     return 0
 
 
