@@ -146,7 +146,9 @@ def metrics_policy() -> Manifest:
     Upstream's `longhorn-manager` policy admits Longhorn's own components only, so without
     this one the `longhorn` scrape target is down and volume robustness goes unwatched. It
     is a separate object because NetworkPolicies add up, and an edit to the upstream one
-    would be undone by the next refresh of `files/upstream/longhorn.yaml`.
+    would be undone by the next refresh of `files/upstream/longhorn.yaml`. Port 9500 also
+    serves the unauthenticated manager API, so the peer names the Prometheus pod, not the
+    whole observability namespace.
     """
     return {
         "apiVersion": "networking.k8s.io/v1",
@@ -160,8 +162,12 @@ def metrics_policy() -> Manifest:
             "policyTypes": ["Ingress"],
             "ingress": [
                 {
-                    # The apiserver sets this label on every namespace.
-                    "from": [_namespace_peer("observability")],
+                    "from": [
+                        {
+                            **_namespace_peer("observability"),
+                            "podSelector": {"matchLabels": {"app": "prometheus"}},
+                        }
+                    ],
                     "ports": [{"protocol": "TCP", "port": 9500}],
                 }
             ],
