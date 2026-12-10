@@ -479,9 +479,13 @@ already proved skips the `host_packages` jobs. The slow legs had two causes:
 - **One runner was slow on every download.** On run 47430652092 one leg took 100 s for the
   layer. The same leg's `actions/cache/restore` of the tools cache sat at 84% for 340 s, so
   the runner, not GHCR, was slow. The hand-off action's restore now sets
-  `SEGMENT_DOWNLOAD_TIMEOUT_MINS` to 1, so a segment stalled for a minute ends as a cache
-  miss and the cases download each pin instead
-  ([#11646](https://github.com/DanielH2018/server/issues/11646)).
+  `SEGMENT_DOWNLOAD_TIMEOUT_MINS` to 2, so a segment stalled for 2 minutes ends as a cache
+  miss and the bootstrap cases download each pin instead
+  ([#11646](https://github.com/DanielH2018/server/issues/11646)). A miss costs little. Over
+  the `ci.yml` runs of 2026-12-04 to 12-10, the build job's tools cache missed 7 times; its
+  fetch of every pin then took 9 s six times and 100 s once, against 5 to 7 s when the cache
+  restored. A restore aborts only when its first segment moves below about 1.1 MB/s, and at
+  that speed the 154 MB of pins would download no faster from their release hosts.
 
 Splitting the layer would not obviously help. From daniel-box, one stream of that blob ran
 at 60 to 90 MB/s, and three parallel streams were no faster. A change to the image also costs

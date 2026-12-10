@@ -82,8 +82,8 @@ def _handoff_restore_problems(action: Workflow) -> list[str]:
         found.append(
             "the restore reads a path or key other than the caller's tools-key"
         )
-    if (restores[0].get("env") or {}).get("SEGMENT_DOWNLOAD_TIMEOUT_MINS") != "1":
-        found.append("a stalled restore segment waits longer than a minute")
+    if (restores[0].get("env") or {}).get("SEGMENT_DOWNLOAD_TIMEOUT_MINS") != "2":
+        found.append("a stalled restore segment does not end after 2 minutes")
     hit = ((action.get("outputs") or {}).get("cache-hit") or {}).get("value")
     if hit != f"${{{{ steps.{restores[0].get('id')}.outputs.cache-hit }}}}":
         found.append("the `cache-hit` output does not read the restore step")
@@ -139,7 +139,7 @@ HANDOFF_ROWS = (
         reason=(
             "The hand-off action restores the build's homelab-tools cache under the "
             "`tools-key` its caller passes, which is the key the build saved under, and its "
-            "`cache-hit` output reports that restore. A segment stalled for a minute ends "
+            "`cache-hit` output reports that restore. A segment stalled for 2 minutes ends "
             "the restore as a miss rather than holding the leg for the 10-minute default."
         ),
         files=lambda: tracked(HANDOFF),
