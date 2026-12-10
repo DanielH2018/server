@@ -536,6 +536,8 @@ scrape_configs:
   # /metrics/resource onto `nodes/metrics` exactly as it maps /metrics/cadvisor, so this
   # needs no new grant. insecure_skip_verify is on for the reason stated above.
   # 1m, not the 15s global — see the interval note at the kube-state-metrics job.
+{# On daniel-box this job also carries kube-scheduler's `scheduler_*` families, cache size
+   included, so a separate scrape of the scheduler's :10259 would be a second copy. #}
   - job_name: kubernetes-kubelet
     scrape_interval: 1m
     scheme: https
