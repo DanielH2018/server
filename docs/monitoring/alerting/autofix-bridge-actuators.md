@@ -59,6 +59,16 @@ blocklists the release and searches again.
   `GRACE_CYCLES`. Past `MAX_ACTIONS_PER_CYCLE` grace-met torrents, the cycle removes the
   longest idle and leaves the rest to the next cycle. A dead torrent never clears itself, so a
   hold would never release.
+- **A dead release can come back.** Lidarr 3.1.6 grabs a release again after this actuator
+  adds it to the blocklist, because it compares info hashes case-sensitively
+  ([Lidarr/Lidarr#6187](https://github.com/Lidarr/Lidarr/issues/6187)). The blocklist entry
+  holds qbittorrent's uppercase hash, and the indexer reports it in lowercase. A dead torrent can
+  therefore loop every two to three hours: grab, removal, re-search, and the same grab again.
+  The operator ruled on 2026-12-06 to wait for the upstream fix,
+  [Lidarr/Lidarr#6190](https://github.com/Lidarr/Lidarr/pull/6190), rather than skip the
+  re-search here. A skip saves one search per loop and frees no album, because Lidarr
+  still ranks the same release first.
+  [#11532](https://github.com/DanielH2018/server/issues/11532) tracks the Lidarr pin bump.
 - **Its own failure.** An unreachable Lidarr or qbittorrent fails the cycle's verdict, and
   the message still carries the Sonarr and Radarr verdict beside the error. An unreachable
   Sonarr or Radarr does not stop the Lidarr actuator.
