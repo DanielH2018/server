@@ -7,9 +7,9 @@
 k8s_autodeploy: true
 k8s_autodeploy_reason: "CronJobs gated on every revision by gate Jobs, which prove the new image RUNS the reaper and fail the revision on a list or a delete that errors; a gate Job overlapping a scheduled run is harmless, because each delete carries a uid precondition and a 404 or 409 counts as already gone"
 
-# After a reboot a ReplicaSet's pod stays Failed beside its replacement: kubelet's graceful
-# node shutdown stopped it, or the kubelet re-admitted a GPU pod before dri-device-plugin
-# re-registered. The CronJobs delete those pods; files/failed_pod_reaper.py has the rule.
+# After a reboot a ReplicaSet's pod stays Failed or Succeeded beside its replacement: kubelet's
+# graceful node shutdown stopped it, or the kubelet re-admitted a GPU pod before
+# dri-device-plugin re-registered. The CronJobs delete those pods; files/failed_pod_reaper.py has the rule.
 # Every 15 minutes, so a tombstone from the weekly reboot is gone well inside the hour after
 # boot, which is the hold K8sFailedPodNotReaped gives them.
 # The add-on namespaces where the job also deletes every Failed pod a Job owns. They run
