@@ -302,7 +302,7 @@
       "customType": "regex",
       "description": "karakeep-time-tagger runtime pip deps pinned inside its container command (`uv pip install <pkg>==<ver>`), which would otherwise re-resolve to the newest PyPI release on every start (review M3). The packageRule below keeps bumps manual.",
       "managerFilePatterns": [
-        "/(^|/)k8s/roles/karakeep/templates/deployment-time-tagger\\.yaml\\.j2$/"
+        "/(^|/)k8s/roles/karakeep/builder\\.py$/"
       ],
       "matchStrings": [
         "(?<depName>[A-Za-z0-9._-]+)==(?<currentValue>[0-9][^\\s\"']*)"

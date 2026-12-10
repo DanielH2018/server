@@ -210,3 +210,13 @@ def test_a_builder_roles_route_is_read_from_what_its_builder_writes(tmp_path):
     (doors / "builder.py").write_text(_DOORS_ONLY)
     assert not rf.has_page(doors, entry)
     assert rf.reachability(doors, entry=entry) == rf.LAN
+
+
+def test_a_builder_roles_own_middlewares_are_read_from_its_render():
+    """karakeep's builder passes `csp-karakeep` to the default routes, and karma's nothing.
+
+    Both resolve the shared default template, which passes no Middleware, so read as text
+    karakeep would list none.
+    """
+    assert rf.extra_middlewares(K8S_ROLES / "karakeep") == ("csp-karakeep",)
+    assert rf.extra_middlewares(K8S_ROLES / "karma") == ()

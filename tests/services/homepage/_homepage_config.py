@@ -1,7 +1,7 @@
 """homepage's app config as the POD receives it, shared by the guards over it.
 
 Every homepage config file — `services.yaml`, `settings.yaml`, `widgets.yaml`, `custom.css` —
-reaches the pod as one key of the `homepage-config` Secret that `config-secret.yaml.j2` renders.
+reaches the pod as one key of the `homepage-config` Secret, which the role's builder writes.
 A guard that read `templates/config/*.j2` as text would pay a price: a Jinja template is not
 loadable YAML, so it would hand-roll a line scanner and pin source literals (`{{ domain }}`,
 `{{ k8s_namespace }}`) that say nothing about what the pod ends up with. Rendered, the same files
@@ -22,7 +22,7 @@ from lib import yaml_fast
 from lib.json_types import as_list, as_object
 from _k8s_render import host_context, rendered_texts
 
-CONFIG_SECRET = "config-secret.yaml.j2"
+CONFIG_SECRET = "config-secret.yaml"
 
 
 @lru_cache(maxsize=1)
@@ -30,7 +30,7 @@ def config_files() -> dict[str, str]:
     """Secret key -> file body, for every config file homepage mounts.
 
     Raises:
-        AssertionError: the role no longer renders exactly one `config-secret.yaml.j2`. The
+        AssertionError: the role no longer renders exactly one `config-secret.yaml`. The
             guards built on this all assert over the files it yields, so an empty mapping
             would pass every one of them while checking nothing.
     """

@@ -1,9 +1,8 @@
 # homepage — Application dashboard
 
 The landing dashboard (gethomepage) with service tiles, widgets and bookmarks. Its Deployment
-prefers daniel-server (`node_affinity_preference` in
-`k8s/roles/homepage/templates/deployment.yaml.j2`). See repo-root `CLAUDE.md` for shared
-conventions.
+prefers daniel-server (`k8s/roles/homepage/builder.py:deployment`). See repo-root `CLAUDE.md`
+for shared conventions.
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
@@ -18,18 +17,16 @@ conventions.
 
 ## Edit the .j2 files, never the live config: the emptyDir is reseeded from the Secret at every pod start
 
-All of it renders into one Secret (`k8s/roles/homepage/templates/config-secret.yaml.j2`). The
+All of it renders into one Secret (`k8s/roles/homepage/builder.py:config_secret`). The
 `seed-config` initContainer mounts it read-only and copies it into the writable emptyDir the app
-reads as `/app/config` (`k8s/roles/homepage/templates/deployment.yaml.j2`):
+reads as `/app/config` (`k8s/roles/homepage/builder.py:deployment`):
 
 - `templates/config/{settings,bookmarks,widgets,services,docker,kubernetes}.yaml.j2` +
-  `custom.css.j2` — every app config file, one level down because
-  `scripts/validate/render_lib/k8s.py` parses every `templates/*.j2` as a manifest and fails a
-  `lookup('template')` that names one outside `config/`
-  (`scripts/validate/tests/renders/test_skip_roles_classes_hold.py::test_a_lookup_into_templates_top_level_is_flagged`).
+  `custom.css.j2` — every app config file. Each stays a Jinja template, and the builder
+  renders the ones `k8s/roles/homepage/builder.py:CONFIG_FILES` lists.
   `services.yaml` is the tile list; edit it here and nowhere else.
-- `k8s/roles/homepage/templates/icons-configmap.yaml.j2` — base64s the icons it lists from `files/` into a
-  ConfigMap.
+- `k8s/roles/homepage/builder.py:icons_configmap` — base64s the icons
+  `k8s/roles/homepage/builder.py:ICONS` lists from `files/` into a ConfigMap.
 
 Edit the `.j2` files, never the live config: the emptyDir is reseeded from the Secret on every
 pod start, so a live edit is lost at the next restart.
@@ -44,7 +41,7 @@ change a `columns:` count, a tile's stats or anything in `custom.css.j2`.
   URL on any non-2xx. ENFORCED by
   `tests/services/homepage/test_homepage_widget_urls_carry_no_credentials.py`.
 - **Keep `ingress: false` in `kubernetes.yaml.j2`.** An omitted key lists every Ingress in
-  the cluster on each page load, and `rbac.yaml.j2` grants no such read. ENFORCED with the
+  the cluster on each page load, and `k8s/roles/homepage/builder.py:rbac` grants no such read. ENFORCED with the
   grant by `tests/k8s/rbac/test_k8s_manifests_rbac.py`.
 - **A widget dialling a ClusterIP needs `homepage_widget: true` on the target's entry**, which
   adds homepage to the target's fence and builds the URL
@@ -75,7 +72,7 @@ change a `columns:` count, a tile's stats or anything in `custom.css.j2`.
   deliberately absent, because the operator does not want them on the dashboard. Do not
   "restore" them by comparing `services.yaml.j2` against `containers_list`. `livesync` has no
   IngressRoute at all.
-- **Keep the `lifecycle.postStart` hook in `templates/deployment.yaml.j2`.** It calls
+- **Keep the `lifecycle.postStart` hook in `k8s/roles/homepage/builder.py:deployment`.** It calls
   `/api/revalidate` once at startup, which replaces the image's settings-less render of `/`.
   ENFORCED by the `homepage-revalidates-on-start` row of
   `tests/k8s/rendered_properties/_workload_property_rows.py`.
@@ -84,7 +81,8 @@ change a `columns:` count, a tile's stats or anything in `custom.css.j2`.
 
 - **Flux applies it**, through `promote`. Nothing applies it by hand, and `k8s_autodeploy`
   decides only whether Renovate automerges the image bump.
-- **Dropping the ClusterRole or ClusterRoleBinding from `rbac.yaml.j2` deletes it live** at
+- **Dropping the ClusterRole or ClusterRoleBinding from `k8s/roles/homepage/builder.py:rbac`
+  deletes it live** at
   the next promotion.
 - **A rotated widget credential reaches homepage only through `cluster_vars.py write`.** The
   config Secret holds `${<key>}` placeholders that Flux substitutes from

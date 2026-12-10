@@ -123,7 +123,7 @@ def _without_role_label(doc: dict) -> dict:
 def test_every_armed_render_carries_the_label() -> None:
     """The selector filters the apply, so an unlabelled document would stop being applied.
 
-    bazarr's claim and littlelink's shared Service are the named members.
+    bazarr's claim and peanut's shared Service are the named members.
     """
     armed = _armed_roles()
     seen = set()
@@ -139,7 +139,7 @@ def test_every_armed_render_carries_the_label() -> None:
             assert doc["metadata"]["labels"][ROLE_LABEL] == role, f"{role}/{name}"
     assert {
         ("bazarr", "claim-default.yaml.j2"),
-        ("littlelink", "service-default.yaml.j2"),
+        ("peanut", "service-default.yaml.j2"),
     } <= seen
 
 
@@ -175,4 +175,4 @@ def test_the_filter_adds_the_label_and_nothing_else() -> None:
             assert _without_role_label(new) == old, (
                 f"{role}/{name} changed beyond the label"
             )
-    assert ("littlelink", "service-default.yaml.j2") in seen
+    assert ("peanut", "service-default.yaml.j2") in seen

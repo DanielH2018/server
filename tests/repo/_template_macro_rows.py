@@ -291,7 +291,7 @@ _WORKLOAD_SHELL_USES_THE_MACROS = Census(
         Subject("a.yaml.j2", _JOB),
     ),
     count=lambda s: len(_workload_documents(s.text)),
-    min_matches=60,
+    min_matches=53,
     must_find=frozenset(
         {
             "k8s/roles/authelia/templates/deployment.yaml.j2",

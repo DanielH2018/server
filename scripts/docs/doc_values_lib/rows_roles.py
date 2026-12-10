@@ -294,11 +294,11 @@ VALUES = rows(
                 constant("WEEKLY_SHARDS", lambda n: str(int(n) - 1)),
             ),
         ],
-        _role("ical-proxy", "templates/deployment.yaml.j2"): [
+        _role("ical-proxy", "builder.py"): [
             (
                 _role("ical-proxy", "CLAUDE.md"),
                 r"refreshing every (\d+) min",
-                match(r'REFRESH_INTERVAL\n +value: "(\d+)"', per(60)),
+                match(r'"REFRESH_INTERVAL", "value": "(\d+)"', per(60)),
             ),
         ],
         _role("autofix-bridge", "builder.py"): [

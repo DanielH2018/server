@@ -19,13 +19,14 @@ STATIC PARSING ONLY: yaml.safe_load over the inventory, plain regex over templat
 its Jinja comments blanked first (`lib.jinja_comments`) -- a comment quoting `public=false`
 is prose about the route, not an argument to it. A role with a builder holds no route
 template to scan, so its facts come from the IngressRoutes its stub-mode render writes
-(`_built_page_hosts`).
+(`_built_pages`).
 """
 
 import functools
 import html
 import re
 from pathlib import Path
+from typing import NamedTuple
 
 import yaml
 
@@ -40,6 +41,8 @@ _PUBLIC_FALSE_RE = re.compile(r"public\s*=\s*false")
 _INGRESSROUTE_CALL_RE = re.compile(r"\{\{-?\s*ingressroute\(")
 # A rendered rule that is a Host and nothing else, which is what serves a page at `/`.
 _BARE_HOST_RE = re.compile(r"Host\(`([^`]+)`\)")
+_EXTRA_MW_RE = re.compile(r"extra_middlewares\s*=\s*\[([^\]]*)\]")
+_QUOTED_RE = re.compile(r"['\"]([^'\"]+)['\"]")
 
 LAN = "lan"
 PUBLIC = "public"
@@ -119,12 +122,41 @@ def has_page(role_dir: Path, entry: dict | None = None) -> bool:
     return bool(_INGRESSROUTE_CALL_RE.search(_route_text(role_dir, entry)))
 
 
-@functools.cache
-def _built_page_hosts(role_dir: Path) -> tuple[str, ...]:
-    """Each hostname a builder role serves a page on, from its stub-mode render.
+def extra_middlewares(role_dir: Path, entry: dict | None = None) -> tuple[str, ...]:
+    """The role's own Middlewares on the route that serves its page.
 
-    A page is a route whose rule is a bare Host. A door confined by path and source, as
-    `monitoring_route` writes, serves nothing at `/` and is left out.
+    The rate limit and Authelia are on every such route and are left out. A template role
+    names its own in the `extra_middlewares=` it passes to `ingressroute()`.
+    """
+    if has_builder(role_dir):
+        return tuple(
+            name
+            for page in _built_pages(role_dir)[:1]
+            for name in page.middlewares
+            if name != "authelia" and not name.startswith("rate-limit")
+        )
+    listed = _EXTRA_MW_RE.search(_route_text(role_dir, entry))
+    return tuple(_QUOTED_RE.findall(listed.group(1))) if listed else ()
+
+
+class _Page(NamedTuple):
+    """One route of a builder role whose rule is a bare Host, which serves a page at `/`."""
+
+    host: str
+    middlewares: tuple[str, ...]
+
+
+def _built_page_hosts(role_dir: Path) -> tuple[str, ...]:
+    """Each hostname a builder role serves a page on."""
+    return tuple(page.host for page in _built_pages(role_dir))
+
+
+@functools.cache
+def _built_pages(role_dir: Path) -> tuple[_Page, ...]:
+    """Each page a builder role serves, from its stub-mode render.
+
+    A door confined by path and source, as `monitoring_route` writes, serves nothing at `/`
+    and is left out.
     """
     from renderer.renderer_lib.cluster import render_tag
     from renderer.renderer_lib.documents import parse_documents
@@ -132,7 +164,7 @@ def _built_page_hosts(role_dir: Path) -> tuple[str, ...]:
 
     rendered = render_tag(role_dir.name, stub_vars(), roles=role_dir.parent)
     return tuple(
-        host.group(1)
+        _Page(host.group(1), tuple(m["name"] for m in route.get("middlewares", [])))
         for obj, doc in parse_documents(rendered.manifest_texts())
         if obj.kind == "IngressRoute"
         for route in doc["spec"]["routes"]

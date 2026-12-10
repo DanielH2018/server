@@ -16,8 +16,7 @@ result while leaving the source line untouched, so it fails this and nothing els
 rendered keys are fine.
 
 A key written by a `{% for %}` loop carries no literal name in the source, so this scan cannot
-see it. `homepage/icons-configmap.yaml.j2` builds all six of its keys in a loop, so it is not
-covered at all.
+see it.
 
 Two narrowings, both because the source is a template and not YAML:
 
@@ -141,7 +140,7 @@ def test_the_scan_finds_keys_across_most_configmaps() -> None:
     assert templates >= 50, (
         f"only {templates} templates carry scanned keys — the source scan broke"
     )
-    assert keys >= 120, f"only {keys} keys are being checked — the source scan broke"
+    assert keys >= 109, f"only {keys} keys are being checked — the source scan broke"
 
 
 def absorbed_keys(source_keys: list[str], rendered: set[str]) -> list[str]:
