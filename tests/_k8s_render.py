@@ -199,10 +199,6 @@ def render_role_template(
     on what changes. `rendered_docs()` is the whole tree at inventory values; this is one
     template at values the inventory does not hold, so it is not cached and each call renders.
 
-    `role` need not be a service entry: an included helper role such as
-    `k8s/image-builder` renders here too, with the variables its caller hands over passed as
-    `overrides`.
-
     The context is `role_context`'s, the one `render_tag` renders with. Role defaults go under
     the inventory, which is Ansible's own precedence. `overrides` go in before anything
     resolves, so a default derived from an overridden flag (traefik's `k8s_claims` from
