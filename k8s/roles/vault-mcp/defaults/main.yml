@@ -29,6 +29,13 @@ vault_mcp_k8s_uid: 1000
 vault_mcp_exclude_paths:
   - "94 Docs/superpowers/"
 
+# The only sources the public route admits: Anthropic's outbound ranges for MCP calls, from
+# https://platform.claude.com/docs/en/api/ip-addresses. Anthropic lists no outbound IPv6.
+# Every user's claude.ai connector shares them, so the OAuth `sub` pin still decides who gets in.
+vault_mcp_connector_sources:
+  - 160.79.104.0/21
+  - 153.61.208.0/20
+
 # The operator's Authelia `sub`, the only user whose token the server accepts. It is Authelia's
 # opaque per-user ID (`user_opaque_identifier`), not the username, and not a secret. A wrong
 # value answers every request with 401.

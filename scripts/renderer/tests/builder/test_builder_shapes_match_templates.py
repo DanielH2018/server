@@ -99,7 +99,7 @@ def test_the_default_routes_match_their_template_at_each_cluster_setting(overrid
 _BYPASS_ROUTES = """\
 {% from 'ingressroute.yml.j2' import ingressroute with context %}
 ---
-{{ ingressroute(container_item.name, container_item.hostname, container_item.port, extra_middlewares=['csp-karakeep'], bypass_prefixes=container_item.bridge_bypass_prefixes) }}
+{{ ingressroute(container_item.name, container_item.hostname, container_item.port, extra_middlewares=['csp-karakeep'], bypass_prefixes=container_item.bridge_bypass_prefixes, public_middlewares=['edge-only']) }}
 """
 
 
@@ -121,11 +121,20 @@ def test_the_routes_of_an_entry_with_bypass_prefixes_match_the_macro(
         if d
     ]
 
-    built = edge.default_ingressroutes(ctx, extra_middlewares=["csp-karakeep"])
+    built = edge.default_ingressroutes(
+        ctx, extra_middlewares=["csp-karakeep"], public_middlewares=["edge-only"]
+    )
 
     assert _same(built, rendered)
     names = [route["metadata"]["name"] for route in built]
     assert ("karakeep-public-api-v1" in names) == ctx["k8s_public_route"]
+    edge_only = {
+        route["metadata"]["name"]
+        for route in built
+        for rule in route["spec"]["routes"]
+        if {"name": "edge-only"} in rule["middlewares"]
+    }
+    assert edge_only == ({"karakeep-public"} if ctx["k8s_public_route"] else set())
 
 
 def test_a_route_takes_its_own_rate_limit_and_the_cluster_ip():

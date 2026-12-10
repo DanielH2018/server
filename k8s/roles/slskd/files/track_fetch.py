@@ -35,13 +35,19 @@ import os
 import re
 import sys
 import time
-import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+
+from track_titles import (
+    filename_titles,
+    is_other_recording_folder,
+    normalise,
+    title_key,
+)
 
 
 def _env(name: str, default: str) -> str:
@@ -85,81 +91,6 @@ class Disconnected(Exception):
 
 def log(*parts: object) -> None:
     print(time.strftime("%Y-%m-%dT%H:%M:%S"), *parts, flush=True)
-
-
-def normalise(text: str) -> str:
-    """`text` folded to lowercase letters and digits, Latin accents dropped.
-
-    "Café" folds to "cafe". Kana voicing marks are not Latin accents, so "バ" stays apart
-    from "ハ".
-    """
-    s = re.sub("[\u0300-\u036f]", "", unicodedata.normalize("NFD", text or ""))
-    return "".join(c for c in unicodedata.normalize("NFC", s).casefold() if c.isalnum())
-
-
-BRACKETED = re.compile(r"[(\[（【][^)\]）】]*[)\]）】]")
-# Words that make a bracketed note name another recording of the song.
-VERSION_WORDS = re.compile(
-    r"mix|version|\bver\b|\blive\b|acoustic|instrumental|\binst\b|karaoke|cappella"
-    r"|\bedit\b|extended|\bdemo\b|re[-‐]?record|\bcover\b|off vocal|orchestra|english"
-    r"|ヴァージョン|バージョン|ライブ|ライヴ|カラオケ|ミックス|インスト",
-    re.IGNORECASE,
-)
-# Notes that keep VERSION_WORDS yet name the recording the album itself carries.
-SAME_RECORDING = re.compile(
-    r"album version|original version|remaster(ed)? version", re.IGNORECASE
-)
-OTHER_RECORDING_FOLDER = re.compile(
-    r"\blive\b|concert|\bcovers?\b|ライブ|ライヴ|コンサート|カバー", re.IGNORECASE
-)
-FILENAME_SEPARATOR = re.compile(r"\s+[-–—]\s+|_")
-BARE_FILENAME_SEPARATOR = re.compile(r"_-_|-|_")
-TRACK_NUMBER = re.compile(r"^[\s.]*\d{1,3}(?:[-.]\d{1,3})?(?:\s*[.):]\s*|\s+|$)")
-
-
-def title_key(text: str) -> str:
-    """`text` as `normalise` folds it, keeping only the bracketed notes that name a version.
-
-    "Gas Gas Gas (a cappella)" and "Gas Gas Gas" stay apart; "Gorgeous [feat. Kid Cudi]" and
-    "Gorgeous" do not.
-    """
-
-    def keep(note: re.Match[str]) -> str:
-        words = SAME_RECORDING.sub("", note.group(0))
-        return note.group(0) if VERSION_WORDS.search(words) else ""
-
-    return normalise(BRACKETED.sub(keep, text or ""))
-
-
-def filename_titles(filename: str) -> set[str]:
-    """The `title_key` of every title a file's name could carry.
-
-    The name splits at its separators (" - ", "_", or "-" in a name with no spaces), and every
-    run of neighbouring pieces is a candidate, with and without a leading track number. A title
-    must equal a whole run, so "Honey" is not a title of "02 - Milk n' Honey.mp3".
-    """
-    stem = filename.replace("\\", "/").rsplit("/", 1)[-1].rsplit(".", 1)[0]
-    separator = FILENAME_SEPARATOR if " " in stem else BARE_FILENAME_SEPARATOR
-    cuts = [m.span() for m in separator.finditer(stem)]
-    starts = [0] + [end for _, end in cuts]
-    ends = [start for start, _ in cuts] + [len(stem)]
-    titles = set()
-    for i, start in enumerate(starts):
-        for end in ends[i:]:
-            run = stem[start:end]
-            titles.add(title_key(run))
-            titles.add(title_key(TRACK_NUMBER.sub("", run, count=1)))
-    titles.discard("")
-    return titles
-
-
-def is_other_recording_folder(filename: str, title: str) -> bool:
-    """Whether the file sits in a live or covers album's folder and the track is not live or a cover."""
-    parts = filename.replace("\\", "/").rsplit("/", 2)
-    folder = parts[-2] if len(parts) > 1 else ""
-    return bool(
-        OTHER_RECORDING_FOLDER.search(folder)
-    ) and not OTHER_RECORDING_FOLDER.search(title)
 
 
 def request(
@@ -215,6 +146,8 @@ class Track:
         release_id: The album's monitored release, which `id` belongs to.
         artist_id: The album's artist.
         artist: The album artist's name, which a compilation's search leaves out.
+        recording_id: Its MusicBrainz recording id, or "" when Lidarr has none. A pending
+            record saved before track-fetch read the id loads with "".
     """
 
     id: int
@@ -224,6 +157,7 @@ class Track:
     release_id: int
     artist_id: int
     artist: str
+    recording_id: str = ""
 
     def query(self) -> str:
         """The slskd search text: the title, with the artist unless it is a compilation."""
@@ -248,6 +182,21 @@ class Candidate:
     username: str
     filename: str
     size: int
+
+
+@dataclass(frozen=True)
+class TagMatch:
+    """A track Lidarr's manual-import view matches a downloaded file's tags to.
+
+    Attributes:
+        id: Lidarr's track id, of any album.
+        title: Its title.
+        recording_id: Its MusicBrainz recording id, or "" when Lidarr has none.
+    """
+
+    id: int
+    title: str
+    recording_id: str
 
 
 @dataclass(frozen=True)
@@ -308,6 +257,20 @@ def save_state(path: Path, state: State) -> None:
     tmp.replace(path)
 
 
+def monitored_release(album: object) -> int | None:
+    """The monitored release of one Lidarr album resource, or None when it has none.
+
+    Raises:
+        ValueError: The answer is not an album.
+    """
+    if not isinstance(album, dict):
+        raise ValueError("Lidarr's album answered no object")
+    return next(
+        (rel["id"] for rel in album.get("releases") or [] if rel.get("monitored")),
+        None,
+    )
+
+
 def parse_albums(page: object) -> list[Album]:
     """Albums from one full page of Lidarr's `wanted/missing`.
 
@@ -321,10 +284,7 @@ def parse_albums(page: object) -> list[Album]:
             id=r["id"],
             artist_id=r["artistId"],
             artist=r["artist"]["artistName"],
-            release_id=next(
-                (rel["id"] for rel in r.get("releases") or [] if rel.get("monitored")),
-                None,
-            ),
+            release_id=monitored_release(r),
         )
         for r in page["records"]
     ]
@@ -441,10 +401,51 @@ def missing_tracks(request_: Request, album: Album) -> list[Track]:
             release_id=album.release_id,
             artist_id=album.artist_id,
             artist=album.artist,
+            recording_id=t.get("foreignRecordingId") or "",
         )
         for t in rows
         if not t.get("hasFile")
     ]
+
+
+def current_track(track: Track, file_less: list[Track]) -> Track | None:
+    """The track a download for `track` belongs on now, among `file_less`, or None.
+
+    `file_less` holds the file-less tracks of the album's monitored release as it stands at
+    import. While that release is still `track`'s, the answer is `track` itself if it is
+    still without a file. Once the album has moved to another release, the answer is that
+    release's file-less track of the same title.
+    """
+    key = title_key(track.title)
+    return next(
+        (
+            t
+            for t in file_less
+            if (
+                t.id == track.id
+                if t.release_id == track.release_id
+                else title_key(t.title) == key
+            )
+        ),
+        None,
+    )
+
+
+def tags_agree(matched: list[TagMatch], track: Track) -> bool:
+    """Whether Lidarr's tag match for a file allows importing it onto `track`.
+
+    It does when the tags match no track at all, or when one matched track is `track`, has
+    its title, or is the same MusicBrainz recording. A single's tags often name its original
+    album, so a same-titled track of another album is Lidarr agreeing on the song. The
+    recording id covers a title Lidarr spells in another script or romanization.
+    """
+    key = title_key(track.title)
+    return not matched or any(
+        t.id == track.id
+        or title_key(t.title) == key
+        or (track.recording_id != "" and t.recording_id == track.recording_id)
+        for t in matched
+    )
 
 
 def search(env: Env, track: Track) -> object:
@@ -485,17 +486,33 @@ def enqueue(env: Env, track: Track, found: Candidate, now: float) -> Pending:
     )
 
 
-def import_track(request_: Request, pending: Pending) -> str:
-    """Imports one arrived file onto its track; returns what happened, for the log.
+def import_track(request_: Request, pending: Pending) -> tuple[str, int]:
+    """Imports one arrived file onto its track.
 
-    The file is deleted and nothing is imported when Lidarr's manual-import view of its folder
-    lists no row for it, or matches it to tracks none of which is this track or shares its
-    title. A row that matches no track at all is imported: Lidarr shown one file of a release
-    often cannot settle on the release, and the file's name and length already matched.
+    The album's monitored release is read again first, because Lidarr may have moved the album
+    to another release since the download started, and the file goes onto `current_track`.
+    The file is deleted and nothing is imported when there is no such track, as when the track
+    has a file by now. It is also deleted when Lidarr's manual-import view of its folder lists
+    no row for it, or when `tags_agree` refuses the row's tag match.
+
+    Returns:
+        What happened, for the log, and the id of the track the file was for.
     """
-    track = pending.track
-    path = Path(pending.path)
     headers = {"X-Api-Key": LIDARR_API_KEY}
+    path = Path(pending.path)
+    old = pending.track
+    release_id = monitored_release(
+        request_("%s/api/v1/album/%d" % (LIDARR_URL, old.album_id), headers=headers)
+    )
+    album = Album(old.album_id, old.artist_id, old.artist, release_id)
+    track = current_track(old, missing_tracks(request_, album))
+    if track is None:
+        path.unlink(missing_ok=True)
+        return (
+            "deleted %s: album %d's monitored release has no file-less track %s"
+            % (path.name, old.album_id, old.title),
+            old.id,
+        )
     rows = request_(
         "%s/api/v1/manualimport?folder=%s&filterExistingFiles=true&replaceExistingFiles=false"
         % (LIDARR_URL, urllib.parse.quote(str(path.parent))),
@@ -505,23 +522,16 @@ def import_track(request_: Request, pending: Pending) -> str:
     if not isinstance(rows, list):
         raise ValueError("Lidarr's manualimport answered no list")
     row = next((r for r in rows if r.get("path") == str(path)), None)
-    matched = (row or {}).get("tracks") or []
-    # A single's tags often name its original album, so a same-titled track of another album
-    # is Lidarr agreeing on the song.
-    if (
-        row is None
-        or matched
-        and not any(
-            t.get("id") == track.id
-            or title_key(t.get("title") or "") == title_key(track.title)
-            for t in matched
-        )
-    ):
+    matched = [
+        TagMatch(t["id"], t.get("title") or "", t.get("foreignRecordingId") or "")
+        for t in (row or {}).get("tracks") or []
+    ]
+    if row is None or not tags_agree(matched, track):
         path.unlink(missing_ok=True)
-        return "deleted %s: Lidarr's tags match %s, not %s" % (
-            path.name,
-            [t.get("title") for t in matched] or "no track",
-            track.title,
+        return (
+            "deleted %s: Lidarr's tags match %s, not %s"
+            % (path.name, [t.title for t in matched] or "no track", track.title),
+            track.id,
         )
     request_(
         LIDARR_URL + "/api/v1/command",
@@ -545,10 +555,9 @@ def import_track(request_: Request, pending: Pending) -> str:
             ],
         },
     )
-    return "imported %s onto track %d of album %d" % (
-        path.name,
+    return (
+        "imported %s onto track %d of album %d" % (path.name, track.id, track.album_id),
         track.id,
-        track.album_id,
     )
 
 
@@ -558,8 +567,9 @@ def settle_pending(request_: Request, state: State, now: float) -> list[str]:
     for p in state.pending:
         path = Path(p.path)
         if path.is_file() and path.stat().st_size == p.size:
-            notes.append(import_track(request_, p))
-            back_off(p.track.id, state, now)
+            note, track_id = import_track(request_, p)
+            notes.append(note)
+            back_off(track_id, state, now)
         elif now - p.enqueued > PENDING_TIMEOUT:
             notes.append("gave up waiting for %s" % path.name)
             back_off(p.track.id, state, now)

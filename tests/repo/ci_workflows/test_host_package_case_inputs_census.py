@@ -21,11 +21,11 @@ from lib.git_testing import git_out
 from lib.json_types import as_object
 
 CI_WORKFLOW = REPO / ".github" / "workflows" / "ci.yml"
-# The render step sits in the build job and the image step in the cases legs.
+# The render step sits in the build job and the image pull's start step in the cases legs.
 JOBS = ("host_packages_build", "host_packages")
 CASES_SCRIPT = "scripts/validate/host_package_cases.py"
 DOCKERFILE = "hosts/lib/tests/container/Dockerfile"
-IMAGE_STEP = "Build the test image for this release"
+START_STEP = "Start the test image for this release"
 # No package renders it, so a PR that changes only the script changes no render.
 BOOTSTRAP_SCRIPT = "hosts/bootstrap-host.sh"
 # No real render reads the walkthrough or the example.
@@ -86,9 +86,9 @@ def _uncovered(files: set[str], pathspecs: list[str]) -> list[str]:
 
 def _case_input_members() -> set[str]:
     """What CASE_INPUTS must cover: the cases, their imports, the image and the bootstrap."""
-    (image,) = [step for step in _job_steps() if step.get("name") == IMAGE_STEP]
+    (image,) = [step for step in _job_steps() if step.get("name") == START_STEP]
     match = re.search(r"(\S+)/build-image\.sh\b", image["run"])
-    assert match, f"no `<context>/build-image.sh` in {IMAGE_STEP!r}"
+    assert match, f"no `<context>/build-image.sh` in {START_STEP!r}"
     context = match.group(1)
     return {
         CASES_SCRIPT,

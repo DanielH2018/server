@@ -59,7 +59,7 @@ def test_every_filter_and_test_in_the_corpus_resolves():
 def test_the_census_reads_the_labelling_wrapper():
     """Non-vacuity: the one template that needs `homelab_role_label` is in the corpus."""
     corpus = _corpus()
-    assert len(corpus) >= 247
+    assert len(corpus) >= 237
     assert LABEL_WRAPPER in _users(corpus, "homelab_role_label")
 
 

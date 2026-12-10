@@ -9,7 +9,7 @@ the same path, so a setting goes there and a Secret keeps only credentials.
 The census reads the placeholder render of every render target, the render the flip publishes.
 In each directory that substitutes, every value under a Secret's `stringData` or `data` and a
 ConfigMap's `data` must resolve as a YAML string when written as a plain scalar. The empty
-string is admitted: homepage's flux-owned `config-secret.yaml` carries `custom.js: ""`.
+string is admitted, because an empty config file is a valid value.
 
 Run: uv run pytest scripts/renderer/tests/bundle/test_renderer_string_values_census.py
 """

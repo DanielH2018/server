@@ -314,7 +314,7 @@ def test_the_server_fetches_authelias_keys_from_the_jwks_url_within_five_seconds
 
 def _rendered_server_and_authelia(overrides=None):
     pod = yaml.safe_load(
-        render_role_template("vault-mcp", "deployment.yaml.j2", overrides)
+        render_role_template("vault-mcp", "deployment.yaml", overrides)
     )["spec"]["template"]
     (server,) = [c for c in pod["spec"]["containers"] if c["name"] == "vault-mcp"]
     oauth = ResourceServer.from_env({e["name"]: e.get("value") for e in server["env"]})

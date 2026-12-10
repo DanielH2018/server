@@ -211,6 +211,9 @@ def scan(
     return judge(torrents, queue_ids(page), now)
 
 
+# DECIDED: a removal re-searches even when the same release died before. Lidarr 3.1.6 stores the
+# blocklist hash uppercase and compares it case-sensitively (Lidarr/Lidarr#6187), so it re-grabs
+# that release; the cure is a Lidarr pin past #6190, not a skip here (#11532).
 def remove(
     request: Request, lidarr: tuple[str, str], queue_id: int, *, dismiss: bool = False
 ) -> None:

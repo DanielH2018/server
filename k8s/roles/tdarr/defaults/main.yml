@@ -24,24 +24,10 @@ tdarr_k8s_rollout_timeout: "{{ manifests_rollout_timeout }}"
 flux_prepull_timeout: 3000s
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# Flux's tdarr-snapshot Job snapshots both config claims below before each revision applies,
-# and the operator can revert them after a failed one; that machinery works here. Auto-deploy
-# stays off for two compounding reasons:
-#   1. tdarr also mounts `media-data` (tdarr_k8s_media_claim below) — a shared RWX volume that
-#      is NOT in k8s_autodeploy_snapshot_pvcs and is never reverted — and rewrites library files
-#      on it IN PLACE, replacing the original with the transcode. Reverting the job/library DB
-#      to before a completed transcode cannot undo that rewrite: the DB then points at an
-#      untranscoded original that no longer exists on media-data, or re-transcodes a file it
-#      already finished. Destructive and irreversible, unlike the recoverable bookkeeping desync
-#      its siblings (zigbee2mqtt, livesync, qbittorrent) have for the same "state coupled
-#      outside the volume" reason.
-#   2. It declares two claims (tdarr-configs, tdarr-server) and volume-revert reverts per claim,
-#      so a revert can leave the pair at different points in time.
-# k8s_autodeploy_snapshot_pvcs stays declared below: the snapshot Job still runs on every
-# revision.
+# No pre-deploy snapshot: the Deployment renders at zero replicas while tdarr retires, and a role
+# that snapshots must render a pod for the apply after a revert to bring back.
 k8s_autodeploy: false
-k8s_autodeploy_reason: "state coupled outside the volume — rewrites media-data (shared RWX, not reverted) in place, an irreversible transcode the snapshot/revert can't undo; ALSO non-atomic two-claim revert (tdarr-configs, tdarr-server)"
-k8s_autodeploy_snapshot_pvcs: [tdarr-configs, tdarr-server]
+k8s_autodeploy_reason: "retiring — the Deployment renders at zero replicas until the role is removed"
 
 # ── two config claims, not one ──────────────────────────────────────────────────────────────
 # /app/server is the 204 M database (library state, transcode history, node registrations) and

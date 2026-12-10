@@ -1,7 +1,6 @@
-"""`task_inputs` reads a role's defaults, and each content tag equals image-builder's expression.
+"""`task_inputs` reads a role's defaults and writes each build's context.
 
-Each content tag is held equal to image-builder's expression evaluated with the same variables, through the helper `tests/deploy/test_image_builder_content_tag.py`
-uses. A check on the real tree renders it with a fresh stub file.
+A check on the real tree renders it with a fresh stub file.
 
 Run: uv run pytest scripts/renderer/tests/manifests/test_renderer_task_inputs.py
 """
@@ -11,21 +10,14 @@ from pathlib import Path
 
 import pytest
 
-from _image_builder_tag import expression_content_tag
-from lib.k8s_roles import role_dirs
 from lib.repo_paths import K8S_ROLES
 from renderer import shadow_diff
+from renderer.builders import image_context
 from renderer.renderer_lib import cluster, derived, task_inputs
 from renderer.renderer_lib.context import load_stubs
 
 # `sha-` and 12 hex digits, the shape every built image's tag takes.
 TAG_RE = re.compile(r"^sha-[0-9a-f]{12}$")
-
-SITES = [
-    (role.name, index)
-    for role in role_dirs()
-    for index, _ in enumerate(task_inputs.image_builder_sites(role))
-]
 
 
 @pytest.fixture(scope="module")
@@ -39,21 +31,6 @@ def _ctx(role: str, stubs: dict) -> dict:
     return cluster.tag_context(K8S_ROLES / role, role, stubs)
 
 
-def test_the_site_census_finds_every_build():
-    """Non-vacuity for the parametrisation below; n8n builds two images."""
-    assert len(SITES) == 11
-    assert {("homelab-mcp", 0), ("n8n", 0), ("n8n", 1)} <= set(SITES)
-
-
-@pytest.mark.parametrize(("role", "index"), SITES)
-def test_the_content_tag_equals_the_one_templar_computes(role, index, stubs):
-    site = task_inputs.image_builder_sites(K8S_ROLES / role)[index]
-    variables = task_inputs.site_variables(site, _ctx(role, stubs))
-    tag = derived.content_tag(task_inputs.context_data(variables))
-    assert TAG_RE.match(tag), tag
-    assert tag == expression_content_tag(variables)
-
-
 def test_dropping_a_context_file_changes_the_tag(stubs):
     """The red half: a build input the renderer leaves out must move the tag."""
     (site,) = task_inputs.image_builder_sites(K8S_ROLES / "homelab-mcp")
@@ -65,10 +42,10 @@ def test_dropping_a_context_file_changes_the_tag(stubs):
     )
     ctx = _ctx("homelab-mcp", stubs)
     before = derived.content_tag(
-        task_inputs.context_data(task_inputs.site_variables(site, ctx))
+        image_context.context_data(task_inputs.site_variables(site, ctx))
     )
     after = derived.content_tag(
-        task_inputs.context_data(task_inputs.site_variables(dropped, ctx))
+        image_context.context_data(task_inputs.site_variables(dropped, ctx))
     )
     assert TAG_RE.match(before) and TAG_RE.match(after)
     assert before != after
@@ -79,6 +56,24 @@ def test_a_consumer_names_its_derived_tag(stubs):
     tags = task_inputs.built_image_tags(K8S_ROLES / "nut", _ctx("nut", stubs))
     rendered = cluster.render_tag("nut", stubs)
     assert f"/nut:{tags['nut']}" in rendered.files["deployment.yaml"]
+
+
+def test_two_sources_that_write_one_context_file_are_refused(tmp_path):
+    dockerfile = tmp_path / "Dockerfile.j2"
+    dockerfile.write_text("FROM alpine:3.24\n")
+    (tmp_path / "a.py").write_text("a\n")
+    (tmp_path / "b.py").write_text("b\n")
+    variables = {
+        "role_path": str(tmp_path),
+        "image_builder_dockerfile": str(dockerfile),
+        "image_builder_context": {},
+        "image_builder_context_files": {
+            str(tmp_path / "a.py"): "app.py",
+            str(tmp_path / "b.py"): "app.py",
+        },
+    }
+    with pytest.raises(ValueError, match=r"two sources write app\.py"):
+        image_context.context_data(variables)
 
 
 def _role(tmp_path, defaults: str | None = "---\n", tasks: str | None = None) -> Path:
