@@ -6,7 +6,7 @@
 # that scheme here — a read-only snapshot lives in files/baseline/ for reference, and the
 # live definitions stay in Sonarr's DB (on the backed-up volume). Because `delete_unmanaged_custom_formats`
 # is left OFF (the default), Configarr only ADDS/updates the CFs defined below and never
-# touches the bespoke scheme or its scores.
+# touches the bespoke CFs or their scores. On Sonarr v5 it does set the Anime profile's sizes.
 #
 # Why this exists: NTRX advertised "BD Remux 1080p AVC" but shipped a long-GOP HEVC 10-bit
 # re-encode -> Jellyfin buffering + slow seeks. Sonarr trusts

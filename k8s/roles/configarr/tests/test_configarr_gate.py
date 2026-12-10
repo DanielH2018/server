@@ -199,7 +199,7 @@ def test_a_second_sync_reports_no_change(rendered):
 
 
 def test_every_synced_profile_rejects_the_fake_remux_groups(rendered):
-    # fact: k8s/roles/configarr/CLAUDE.md#Scope: `delete_unmanaged_custom_formats` stays OFF, and Configarr manages only four local CFs
+    # fact: k8s/roles/configarr/CLAUDE.md#Scope: `delete_unmanaged_custom_formats` stays OFF, and Configarr manages four local CFs plus every Sonarr profile's sizes
     config = _config(rendered)
     scored = {
         (arr, target["name"], target["score"])
@@ -215,8 +215,8 @@ def test_every_synced_profile_rejects_the_fake_remux_groups(rendered):
     }
 
 
-def test_sonarr_profile_sizes_follow_the_trash_series_preset(rendered):
-    # fact: k8s/roles/configarr/CLAUDE.md#Scope: `delete_unmanaged_custom_formats` stays OFF, and Configarr manages only four local CFs
+def test_sonarr_sets_sizes_only_through_the_series_preset(rendered):
+    # fact: k8s/roles/configarr/CLAUDE.md#Scope: `delete_unmanaged_custom_formats` stays OFF, and Configarr manages four local CFs plus every Sonarr profile's sizes
     series = _config(rendered)["sonarr"]["series"]
     assert series["quality_definition"] == {"type": "series"}
     assert not any(
