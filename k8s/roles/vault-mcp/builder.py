@@ -6,6 +6,7 @@ from renderer.builders import edge, workload
 from renderer.builders.role import Context, Manifest
 
 NAME = "vault-mcp"
+ALLOWLIST = "vault-mcp-anthropic-only"
 PASSPHRASE = "vault-mcp-passphrase"
 # JSON.stringify escapes the two secrets. Substituting them into the ConfigMap's JSON would
 # not: Flux pastes a value's raw text, so a `"` in the passphrase breaks the file.
@@ -22,11 +23,36 @@ WRITE_SETTINGS = " ".join(
 
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {
+        "anthropic-allowlist.yaml": [anthropic_allowlist(ctx)],
         "configmap.yaml": [configmap(ctx)],
         "deployment.yaml": [deployment(ctx)],
-        "ingressroute.yaml": edge.default_ingressroutes(ctx),
+        "ingressroute.yaml": edge.default_ingressroutes(
+            ctx, public_middlewares=[ALLOWLIST]
+        ),
         "passphrase-secret.yaml": [passphrase_secret(ctx)],
         "service.yaml": [edge.default_service(ctx)],
+    }
+
+
+def anthropic_allowlist(ctx: Context) -> Manifest:
+    """The Middleware that admits only Anthropic's egress to the public route.
+
+    `depth: 1` reads the client `cloudflare-realip` wrote into X-Forwarded-For. Without it
+    Traefik matches the TCP peer, a Cloudflare edge, and refuses every call. Only Cloudflare
+    connects to a public host (origin-pull mTLS), so a client cannot choose that entry. The
+    `.local.` route carries no list: blackbox-extra calls it from the pod CIDR.
+    """
+    # DECIDED: the public route admits only Anthropic's egress (ADR-0050).
+    return {
+        "apiVersion": "traefik.io/v1alpha1",
+        "kind": "Middleware",
+        "metadata": {"name": ALLOWLIST, "namespace": ctx["k8s_namespace"]},
+        "spec": {
+            "ipAllowList": {
+                "sourceRange": list(ctx["vault_mcp_connector_sources"]),
+                "ipStrategy": {"depth": 1},
+            }
+        },
     }
 
 

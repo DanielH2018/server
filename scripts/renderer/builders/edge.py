@@ -148,6 +148,7 @@ def default_ingressroutes(
     extra_middlewares: Sequence[str] = (),
     rate_limit: str = "rate-limit",
     native_lb: bool = False,
+    public_middlewares: Sequence[str] = (),
 ) -> list[Manifest]:
     """The IngressRoutes of the role's entry: the `.local.` route, then the public ones.
 
@@ -167,6 +168,8 @@ def default_ingressroutes(
             bypass route names its `-proxied` twin.
         native_lb: Send each host route to the Service's cluster IP, as `ingressroutes`
             does.
+        public_middlewares: Middleware names applied after those on the public host route
+            only, as `ingressroutes` takes them.
     """
     entry = ctx["container_item"]
     name, domain, namespace = entry["name"], ctx["domain"], ctx["k8s_namespace"]
@@ -184,6 +187,7 @@ def default_ingressroutes(
         extra_middlewares,
         rate_limit,
         native_lb,
+        public_middlewares,
     )
     bypass_routes = [
         {
@@ -224,6 +228,7 @@ def ingressroutes(
     extra_middlewares: Sequence[str] = (),
     rate_limit: str = "rate-limit",
     native_lb: bool = False,
+    public_middlewares: Sequence[str] = (),
 ) -> list[Manifest]:
     """The host routes to the Service `name`: the `.local.` route, then the public one.
 
@@ -246,6 +251,8 @@ def ingressroutes(
         native_lb: Send each route to the Service's cluster IP, so kube-proxy picks the
             endpoint. Traefik picks the pod itself by default and skips one that is not
             serving, whatever the Service's `publishNotReadyAddresses` says.
+        public_middlewares: Middleware names applied after `extra_middlewares` on the
+            public route only, such as an ipAllowList the `.local.` callers would fail.
     """
     domain = ctx["domain"]
     service = {"name": name, "port": port, **({"nativeLB": True} if native_lb else {})}
@@ -263,6 +270,7 @@ def ingressroutes(
         *([] if "auth_exempt" in ctx["container_item"] else [{"name": "authelia"}]),
         *({"name": middleware} for middleware in extra_middlewares),
     ]
+    host_only = {"": [], "-public": [{"name": m} for m in public_middlewares]}
     return [
         {
             "apiVersion": "traefik.io/v1alpha1",
@@ -274,7 +282,11 @@ def ingressroutes(
                     {
                         "kind": "Rule",
                         "match": f"Host(`{host}`)",
-                        "middlewares": [{"name": limiter}, *middlewares],
+                        "middlewares": [
+                            {"name": limiter},
+                            *middlewares,
+                            *host_only[suffix],
+                        ],
                         "services": [service],
                     }
                 ],

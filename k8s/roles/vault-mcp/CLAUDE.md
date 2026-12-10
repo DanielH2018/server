@@ -87,6 +87,16 @@ See repo-root `CLAUDE.md` for shared conventions.
   that names the protected-resource metadata, which the app serves at
   `/.well-known/oauth-protected-resource/mcp` and `/.well-known/oauth-protected-resource`.
   The challenge carries `error="invalid_token"` only when the request sent a bearer token.
+- **The public route admits only Anthropic's egress, by ADR-0050.** The
+  `vault-mcp-anthropic-only` ipAllowList (`k8s/roles/vault-mcp/builder.py:anthropic_allowlist`) admits
+  `k8s/roles/vault-mcp/defaults/main.yml:vault_mcp_connector_sources`, Anthropic's published
+  outbound ranges, and Traefik answers 403 to any other source. It reads the client
+  `cloudflare-realip` wrote (`ipStrategy.depth: 1`); without that it would match the
+  Cloudflare edge and refuse every call. Every user's connector shares those ranges, so the
+  `sub` pin still decides who gets in. The `.local.` route carries no list, because blackbox
+  probes it from the pod CIDR, so test the app there: a `curl` to the public name from home
+  gets 403. `tests/services/apps/test_vault_mcp_route_allowlist.py` holds the must-admit and
+  must-refuse table.
 - **Only a GET of `/health`, `/health/jwks` or either metadata path passes without a token.**
   The match is exact, so `/health/`, `/HEALTH` and `/health/../mcp` get the 401 too.
   `k8s/roles/vault-mcp/tests/test_vault_server.py` drives the real ASGI app over these paths.
@@ -133,11 +143,12 @@ See repo-root `CLAUDE.md` for shared conventions.
   the last successful JWKS fetch is 15 minutes old, so a broken fetch fires `ExtraProbeFailed`.
 - **The decisions are in
   `docs/adr/0043-the-vault-is-exposed-through-an-oauth-remote-mcp-server.md`,
-  `docs/adr/0047-the-vault-connector-may-add-notes-but-not-change-them.md` and
-  `docs/adr/0049-the-vault-connector-may-replace-a-section-and-move-a-note.md`.** A delete
+  `docs/adr/0047-the-vault-connector-may-add-notes-but-not-change-them.md`,
+  `docs/adr/0049-the-vault-connector-may-replace-a-section-and-move-a-note.md` and
+  `docs/adr/0050-the-vault-connector-route-admits-only-anthropics-egress.md`.** A delete
   tool, or one that overwrites a whole note, needs a new ruling from the operator.
-- **No CrowdSec allowlist covers claude.ai.** Anthropic's range `160.79.104.0/21` is shared by
-  every user's connectors, and the trusted-remote whitelist keeps to `/32` exits. A connector
+- **No CrowdSec allowlist covers claude.ai.** Anthropic's ranges are shared by every user's
+  connectors, and the trusted-remote whitelist keeps to `/32` exits. A connector
   sends one unauthenticated request per sign-in, then a few metadata reads, so the first live
   sign-in is the check that CrowdSec and Cloudflare let it through.
 - **The connector signs in as a public client, with no secret.** As a confidential client,
@@ -169,7 +180,8 @@ See repo-root `CLAUDE.md` for shared conventions.
 ## Editing
 
 - Manifests: `builder.py`. The Service and the IngressRoutes are the shared shapes of
-  `scripts/renderer/builders/edge.py`, off the containers_list entry.
+  `scripts/renderer/builders/edge.py`, off the containers_list entry. The allowlist reaches
+  the public IngressRoute only, through `public_middlewares`.
 - Image pins, Renovate stance, resources, uid, the exclude list and the livesync-cli settings:
   `defaults/main.yml`.
 - App: `files/vault_notes.py` and `files/oauth_resource.py` (tests in `tests/`), and the MCP
