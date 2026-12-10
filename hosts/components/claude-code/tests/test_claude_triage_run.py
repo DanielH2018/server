@@ -67,6 +67,7 @@ def test_session_output_is_escaped_in_the_report() -> None:
             "confidence": "high",
             "evidence": [{"source": HOSTILE, "finding": HOSTILE}],
             "proposed_fix": HOSTILE,
+            "harness_problems": [HOSTILE],
         },
         "session_id": HOSTILE,
     }

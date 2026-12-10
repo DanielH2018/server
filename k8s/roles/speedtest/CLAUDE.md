@@ -38,6 +38,10 @@ repo-root `CLAUDE.md` for shared conventions.
   operator runs after a hand rotation and the rotation cron runs after it rotates an
   `auto`-tier key. The renderer stamps a restart checksum on the Deployment, so a changed
   value rolls the pod.
+- **`ADMIN_EMAIL` and `ADMIN_PASSWORD` seed the first admin only.** They come from the SOPS keys
+  `speedtest_admin_email` and `speedtest_admin_password`, and the app reads them when it
+  creates the admin in an empty database. A rebuilt instance therefore comes back with the same
+  login, and a live database ignores a changed value. Changing the live password is a UI action.
 - **Its snapshot and rollout.** The `speedtest-snapshot` Job takes the pre-apply snapshot,
   and the Kustomization's `wait` holds the rollout.
 - **REQUIRED one-time post-deploy step:** log in at `speedtest.local.<domain>`, open

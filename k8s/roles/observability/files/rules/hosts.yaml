@@ -85,7 +85,7 @@ groups:
     expr: |
       node_memory_MemAvailable_bytes{origin="daniel-box"} < 8 * 1024 * 1024 * 1024
     for: 10m
-    keep_firing_for: 30m
+    keep_firing_for: 180m
     labels:
       severity: warning
       service: daniel-box
@@ -101,7 +101,7 @@ groups:
     expr: |
       node_memory_MemAvailable_bytes{origin="daniel-server"} < 8 * 1024 * 1024 * 1024
     for: 10m
-    keep_firing_for: 30m
+    keep_firing_for: 180m
     labels:
       severity: warning
       service: daniel-server

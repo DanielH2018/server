@@ -97,11 +97,12 @@ gets the health gate on every tag the promotion applied
 cannot see whether the site rendered: the Authelia middleware answers with a 302 before Traefik
 reaches nginx, so a green probe plus a working redirect proves nothing about content.
 
-To check content, dial the Service directly and bypass the middleware:
+To check content, dial the Service directly and bypass the middleware. Read its ClusterIP with
+`kubectl get svc docs -n homelab -o jsonpath='{.spec.clusterIP}'`, then pass the address
+literally:
 
 ```bash
-IP=$(kubectl get svc docs -n homelab -o jsonpath='{.spec.clusterIP}')
-curl -s "http://$IP:8080/" | grep -o "<title>[^<]*</title>"
+curl -s http://<clusterIP>:8080/ | grep -o "<title>[^<]*</title>"
 ```
 
 ## Born fenced

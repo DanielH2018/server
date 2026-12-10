@@ -110,8 +110,9 @@ groups:
         expr: |
           node_memory_MemAvailable_bytes{origin="${host}"} < 8 * 1024 * 1024 * 1024
         for: 10m
-        # One pressure incident dips above and below the floor many times.
-        keep_firing_for: 30m
+        # Longer than the gaps between dips inside one pressure incident, shorter than the gap
+        # between incidents, so each incident is one episode.
+        keep_firing_for: 180m
         labels:
           severity: warning
           service: ${host}

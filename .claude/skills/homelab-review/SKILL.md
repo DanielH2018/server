@@ -237,8 +237,8 @@ the rule that a comment or a reassuring name is not evidence, and the three verd
 it in the brief; give the skeptic the finding, its `file:line`, and which reviewer raised it.
 
 **Size the skeptic to the finder.** `skeptic` deliberately pins no `model`
-(`.claude/agents/skeptic.md`), so you set it per dispatch. It must be at least the tier of the agent that raised the finding: a High from an opus
-reviewer (security, backup/observability, CI/CD) gets `model: opus`; everything else runs
+(`.claude/agents/skeptic.md`), so you set it per dispatch. It must be at least the tier of the agent that raised the finding: a finding from an opus
+reviewer (security, backup/observability, CI/CD) gets `model: opus`; a sonnet reviewer's gets
 `model: sonnet`. A weaker refuter plus an explicit refute-bias is a path for real findings to die in
 the appendix, and the appendix is never re-read.
 
@@ -430,5 +430,5 @@ control is the "fires on nothing" case the repo warns about, and it reads exactl
   live/history evidence only through the step-6 skeptic pass, which is where that verification belongs.
 - Home Assistant review is handled by the separate `/ha-review` skill
   (`.claude/skills/ha-review/SKILL.md`).
-- This skill is the **review** half of the flow only. Implementation (implement → deploy via `/deploy`
-  → commit) stays an explicit, operator-gated sequence — keep it out of this skill.
+- This skill is the **review** half of the flow only. Implementation (implement → PR → `land.sh`)
+  starts when the operator picks findings to fix — keep it out of this skill.

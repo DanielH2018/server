@@ -66,7 +66,7 @@ from `k8s/roles/n8n/templates/Dockerfile.j2`, `k8s/roles/n8n/templates/Dockerfil
   `n8n_runner_auth_token` behind the `n8n-broker` NetworkPolicy.
 - **`/webhook/` bypasses Authelia** (public webhooks) via a dedicated higher-priority Traefik
   router. `/webhook-test/` is intentionally NOT exposed (dev-only).
-- Update both images by merging a change to their build inputs, not through Watchtower. The
+- Update both images by merging a change to their build inputs. The
   runners image `COPY`s exactly one file, `n8n-task-runners.json.j2`, staged via
   the `image_builder_context` of its `image_builder_builds` entry; the context key must match the `COPY` path exactly.
 - **The one npm package both images add, `fuzzball`, is pinned by exact version**. One renovate.json regex manager reads both pins over the npm datasource and opens a

@@ -220,7 +220,22 @@ def run_record(
         }
         if outcome.session_id:
             rec["session_id"] = outcome.session_id
+        if problems := harness_problems(outcome.summary):
+            rec["harness_problems"] = problems
     return json.dumps(rec, sort_keys=True)
+
+
+HARNESS_PROBLEM = "HARNESS-PROBLEM:"
+
+
+def harness_problems(summary: str) -> list[str]:
+    """Each summary line that starts with `HARNESS-PROBLEM:`, without the prefix; blank ones dropped."""
+    return [
+        text
+        for line in summary.splitlines()
+        if line.strip().startswith(HARNESS_PROBLEM)
+        and (text := line.strip()[len(HARNESS_PROBLEM) :].strip())
+    ]
 
 
 def _nums(numbers: tuple[int, ...]) -> str:

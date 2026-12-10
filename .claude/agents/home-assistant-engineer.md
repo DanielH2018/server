@@ -148,14 +148,14 @@ move detail into topic files. Don't duplicate the role `CLAUDE.md` — record on
 - A new/renamed entity (and any Zigbee/Z2M entity) sits `unknown`/`unavailable` until its first
   report — don't read that as broken right after a deploy.
 - **Don't re-flag intentional designs:** Authelia-off on HA (companion app/webhooks need it),
-  `ip_ban`+TOTP as the compensating control, Adaptive Lighting self-on at startup (FIXED —
-  `automation.bedroom_al_startup_suppress`), the lux gate's feedback-loop caveat, the FP300
-  fan-interference tuning, pod (not host) networking — the k8s successor to the old bridge-vs-host
-  item, same consequence: Cloud/mDNS discovery doesn't work, and the Zigbee coordinator is
+  `ip_ban`+TOTP as the compensating control, Adaptive Lighting's startup suppression
+  (`automation.bedroom_al_startup_suppress`), the lux gate's feedback-loop caveat, the FP300
+  fan-interference tuning, pod (not host) networking, so Cloud/mDNS discovery doesn't work and the Zigbee coordinator is
   network-attached (SLZB-06M over TCP) precisely so no dongle passthrough is needed. Plus any
   "don't re-flag" items provided in your dispatch context.
 - Z2M **device** settings (FP300/Hue tuning) are NOT templated — they're set by `scripts/z2m/set_device_option.sh`
-  and must be re-applied after a re-pair. Use `z2m-device-setting`; note them in the role `CLAUDE.md`.
+  and must be re-applied after a re-pair. Use `z2m-device-setting`; record them in the Zigbee device
+  settings table of `k8s/roles/home-assistant/docs/lighting-and-presence.md`.
 - Make changes only in `k8s/roles/home-assistant/` (and `scripts/`/`.claude/` for
   tooling). Never hand-edit the generated `state/` files (`derived_state.yml`, `STATE.md`,
   `external_entities.yml`) — regenerate them. Never switch HA to host networking as a casual fix.

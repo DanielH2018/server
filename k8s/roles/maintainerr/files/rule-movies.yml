@@ -1,0 +1,20 @@
+mediaType: MOVIES
+rules:
+  - "0":
+      - firstValue: Radarr.addDate
+        action: AFTER
+        customValue:
+          type: custom_days
+          value: "180"
+      - operator: AND
+        firstValue: Radarr.tags
+        action: NOT_CONTAINS
+        customValue:
+          type: text
+          value: janitorr-keep
+      - operator: AND
+        firstValue: Radarr.diskspace_remaining_gb
+        action: SMALLER
+        customValue:
+          type: number
+          value: 220

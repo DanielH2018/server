@@ -159,7 +159,7 @@ VALUES = rows(
             ),
             (
                 _role("docs", "CLAUDE.md"),
-                r'curl -s "http://\$IP:(\d+)/"',
+                r"curl -s http://<clusterIP>:(\d+)/",
                 service_port("docs"),
             ),
             (

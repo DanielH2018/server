@@ -52,6 +52,7 @@ SCHEMA = {
         },
         "proposed_fix": {"type": "string"},
         "follow_up": {"type": "string"},
+        "harness_problems": {"type": "array", "items": {"type": "string"}},
         # The runner checks it and starts the broker; the session has no start right of its own.
         "restart": {"type": "string"},
     },

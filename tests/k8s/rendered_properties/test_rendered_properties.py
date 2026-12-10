@@ -26,6 +26,7 @@ from dataclasses import replace
 
 import pytest
 
+from _arr_auth_property_rows import ARR_AUTH_PROPERTIES
 from _config_property_rows import CONFIG_PROPERTIES
 from _edge_property_rows import EDGE_PROPERTIES
 from _helpers import REPO, manifests_rollout_timeout_s
@@ -365,6 +366,7 @@ PROPERTIES = (
         ),
     )
     + CONFIG_PROPERTIES
+    + ARR_AUTH_PROPERTIES
     + WORKLOAD_PROPERTIES
     + IMAGE_PROPERTIES
     + SCRAPE_PROPERTIES

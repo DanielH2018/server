@@ -148,3 +148,10 @@ def test_the_result_may_name_one_restart_and_need_not():
     schema = json.loads(argv[argv.index("--json-schema") + 1])
     assert schema["properties"]["restart"] == {"type": "string"}
     assert "restart" not in schema["required"]
+
+
+def test_the_result_may_list_harness_problems_and_need_not():
+    argv = session.build_argv({}, "/s.json")
+    schema = json.loads(argv[argv.index("--json-schema") + 1])
+    assert schema["properties"]["harness_problems"]["items"] == {"type": "string"}
+    assert "harness_problems" not in schema["required"]
