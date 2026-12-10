@@ -49,6 +49,12 @@ spec:
             # Usage analytics to servarr.com; on by default.
             - name: PROWLARR__LOG__ANALYTICSENABLED
               value: "false"
+            # Login method and when it applies, pinned to the values the UI holds so a reset config.xml
+            # cannot open the app. Local addresses skip the login by the operator's choice.
+            - name: PROWLARR__AUTH__METHOD
+              value: "Forms"
+            - name: PROWLARR__AUTH__REQUIRED
+              value: "DisabledForLocalAddresses"
 {{ arr_allowed_hosts_env('prowlarr') }}
           volumeMounts:
             - name: prowlarr-config
