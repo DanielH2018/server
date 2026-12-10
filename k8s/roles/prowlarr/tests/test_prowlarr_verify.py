@@ -155,7 +155,9 @@ def _render_copy(tree, stubs, edit_policy=False) -> cluster.RenderedTag:
     )
     if edit_policy:
         policy = roles / TAG / "templates" / "networkpolicy-flaresolverr.yaml.j2"
-        policy.write_text(policy.read_text() + "# a policy-only edit\n")
+        policy.write_text(
+            policy.read_text().replace("['prowlarr']", "['prowlarr', 'sonarr']")
+        )
     return cluster.render_tag(TAG, stubs, roles=roles)
 
 

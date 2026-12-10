@@ -85,6 +85,10 @@ TEMPLATE_SOURCE_READERS = {
         "the tmpfiles `d` line's owner and mode are the subject, and the file is a one-line "
         "package path, not a shell script with a render to run"
     ),
+    "k8s/flux/test_job_names_ignore_template_comments.py": (
+        "the `lookup('template', ...)` calls in `verify/` and `precheck/` name what a Job "
+        "digests, and a comment written into a copy's source is the edit under test"
+    ),
     "k8s/workloads/test_priority_class_is_derived_from_tier.py": (
         "whether a tiered role's `pod_shell(...)` call passes a literal class or the derived "
         "one — both render the same `priorityClassName`, so only the source tells them apart"

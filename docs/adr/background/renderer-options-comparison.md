@@ -77,7 +77,7 @@ not 49%.
 |---|---|---|
 | `checksum/restart` (`restart.py:restart_values`) | canonical JSON of the parsed objects | none: a matching port restarts no pod |
 | `snapshot.role_digest8`, `digests.json` | raw bytes of each file | moves once per role at cutover, so Flux runs its snapshot and soak |
-| verify and seed Job names | raw text of the rendered Deployment | renames the Jobs; also happens on a comment-only edit today (#11174) |
+| verify and seed Job names | canonical JSON of the parsed objects, since #11174 | none: a matching port renames no Job |
 | render-diff gates | the rendered tree | independent of the engine; arm 5 refuses the cutover of a suspended role |
 | secret rules 1 to 4 | rendered output | independent of the engine |
 | rule 5 | the Jinja syntax tree | builders: a `SecretRef` type covers manifests, and payload templates keep rule 5; Helm: needs a Go `text/template/parse` walker |

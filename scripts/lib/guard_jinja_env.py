@@ -213,6 +213,8 @@ def register_ansible_filters(env: Environment) -> Environment:
     census holds every filter and test name the k8s templates use to this set.
     ``from_yaml`` and ``regex_replace`` serve the role task expressions ``homelab-render``
     evaluates: image-builder's content tag parses its context render with the first.
+    ``from_yaml_all`` parses a rendered manifest a verify Job's name digests, so the name moves
+    with the objects and not with the template's comments.
     ``combine``: observability's ``manifests_self_rollouts`` adds each workload's namespace
     with it, and ``homelab-render`` evaluates that list to stamp ``checksum/restart`` on those
     workloads. ``basename`` and ``dirname`` serve the setup-role task expressions
@@ -235,6 +237,7 @@ def register_ansible_filters(env: Environment) -> Environment:
     env.filters["dirname"] = filters.dirname
     env.filters["from_json"] = filters.from_json
     env.filters["from_yaml"] = filters.from_yaml
+    env.filters["from_yaml_all"] = filters.from_yaml_all
     env.filters["regex_replace"] = filters.regex_replace
     # Ansible's `zip` filter is the builtin.
     env.filters["zip"] = zip

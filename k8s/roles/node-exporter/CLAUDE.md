@@ -81,7 +81,12 @@ mounted at `/textfile` and read by `--collector.textfile.directory`. A host prod
   container runs `k8s/roles/node-exporter/files/ghcr-mirror-pull.sh`, inlined the same
   way. Every 600 s it GETs nut's manifest through the node's ghcr.io mirror endpoint with
   busybox's wget, and writes the verdict into the `node-exporter-ghcr-mirror-textfile`
-  emptyDir. It lives here because this pod is hostNetwork, so the GET reaches zot's
+  emptyDir. A second GET fetches the manifest by the digest the first returned, with one
+  `Accept` line per type and the served type last, so a mirror that honours only the first
+  line turns the check red. GNU wget sends only the last of several `Accept` headers, so the
+  role's tests run busybox's wget, and CI's pytest-tools action installs it
+  (`k8s/roles/node-exporter/tests/test_ghcr_mirror_pull.py::test_a_mirror_that_honours_only_the_first_accept_line_turns_the_check_red`).
+  It lives here because this pod is hostNetwork, so the GET reaches zot's
   fence from the node grant containerd's pulls use, where a pod-network check is refused.
   `NODE_NAME`, from the downward API, picks the endpoint: zot's loopback hostPort on
   `k8s_zot_node`, and zot's pinned ClusterIP elsewhere. zot serves each upstream under a

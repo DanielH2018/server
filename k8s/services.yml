@@ -482,6 +482,7 @@ containers_list:
     homepage_widget: true
   - name: lidarr
     platform: k8s
+    # DECIDED: the weekly tier stays; the operator accepted a ~9-day recovery point for lidarr.db on 2026-12-10.
     weekly_backup_claims: {lidarr-backups: 6}  # Sat, after Lidarr's Thursday zip
     no_backup_claims:
       lidarr-config: Housekeeping's daily VACUUM rewrites lidarr.db; lidarr-backups holds its weekly zip

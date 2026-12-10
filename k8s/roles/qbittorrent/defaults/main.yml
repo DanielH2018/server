@@ -1,8 +1,9 @@
 ---
-# Tag KEPT alongside the digest (repo:latest@sha256) so Renovate's k8s-defaults manager still
-# tracks it for digest-bump PRs — a bare repo@sha256 would freeze it with zero update signal.
-qbittorrent_k8s_image: lscr.io/linuxserver/qbittorrent:latest@sha256:bed7ec2b4268d7a904c864440a78c18ecc53e6b7e054413e9d1c99afb8c7f163
-qbittorrent_k8s_wireguard_image: lscr.io/linuxserver/wireguard:latest@sha256:30fcd4e2d5793935e3e3d913e3e874ecee27bc2bf01b2cb824a5cb01e02a1043
+# A version tag plus its digest: the digest pins, and the tag puts the version in a Renovate PR's
+# title. A `:latest@sha256:` pin turns a major release into a bare digest bump. renovate.json
+# carries a versioning rule for each of these two tag shapes.
+qbittorrent_k8s_image: lscr.io/linuxserver/qbittorrent:5.3.1_v2.1.3-ls491@sha256:bed7ec2b4268d7a904c864440a78c18ecc53e6b7e054413e9d1c99afb8c7f163
+qbittorrent_k8s_wireguard_image: lscr.io/linuxserver/wireguard:1.0.20260223-r0-ls131@sha256:30fcd4e2d5793935e3e3d913e3e874ecee27bc2bf01b2cb824a5cb01e02a1043
 
 qbittorrent_k8s_verify_egress_url: https://api.ipify.org
 

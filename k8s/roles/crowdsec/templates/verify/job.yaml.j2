@@ -53,7 +53,9 @@
     holds a digest of each key's ciphertext, so no value enters the hash. The ConfigMap holds no
     secret (`tests/k8s/flux/test_no_secret_in_a_moved_jobs_configmap.py`), so it renders. -#}
 {% set roll = namespace(
-  text=lookup('template', 'deployment.yaml.j2') + lookup('template', 'jobs-configmap.yaml.j2'),
+  text=((lookup('template', 'deployment.yaml.j2') | from_yaml_all)
+    + (lookup('template', 'jobs-configmap.yaml.j2') | from_yaml_all))
+    | to_json(sort_keys=True, separators=(',', ':')),
   secrets=lookup('file', role_file('templates/config-secret.yaml.j2'))
     + lookup('file', role_file('templates/config/crowdsec-discord.yaml.j2'))
     + lookup('file', role_file('files/crowdsec-profiles.yaml'))

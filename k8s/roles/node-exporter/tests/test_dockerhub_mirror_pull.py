@@ -2,8 +2,8 @@
 
 It runs ghcr-mirror-pull.sh with CHECK, REPOSITORY and REFERENCE set, so it GETs the exporter's
 own image by digest through the node's docker.io mirror endpoint. These tests run the script
-once under `sh` against a local HTTP server standing in for the mirror, with the host's wget,
-and read the rendered DaemonSet for the wiring.
+once under `sh` against a local HTTP server standing in for the mirror, with busybox's wget,
+the one the sidecar's image runs, and read the rendered DaemonSet for the wiring.
 
 Run: uv run pytest k8s/roles/node-exporter/tests/test_dockerhub_mirror_pull.py
 """
@@ -27,18 +27,22 @@ SCRIPT = ROLE / "files" / "ghcr-mirror-pull.sh"
 RULES = K8S_ROLES / "observability" / "files" / "rules" / "registry.yaml"
 DIGEST = "sha256:" + "1" * 64
 SERVED = f"/v2/prom/node-exporter/manifests/{DIGEST}"
+INDEX = "application/vnd.oci.image.index.v1+json"
 DEAD = "http://127.0.0.1:9"
 CHECK = "dockerhub-mirror-pull"
 SUCCESS = f'homelab_check_success{{check="{CHECK}"}}'
 
 
 class _Mirror(BaseHTTPRequestHandler):
-    """Answers 200 for `SERVED` when the request accepts an OCI index, 404 otherwise."""
+    """Serves `SERVED`, an OCI index, to a request whose Accept lines admit it."""
 
     def do_GET(self) -> None:
-        accept = self.headers.get("Accept", "")
-        ok = self.path == SERVED and "application/vnd.oci.image.index.v1+json" in accept
+        accept = ",".join(self.headers.get_all("Accept") or [])
+        ok = self.path == SERVED and INDEX in accept
         self.send_response(200 if ok else 404)
+        if ok:
+            self.send_header("Content-Type", INDEX)
+            self.send_header("Docker-Content-Digest", DIGEST)
         self.send_header("Content-Length", "0")
         self.end_headers()
 
@@ -64,9 +68,9 @@ def _write_once(
     bin_dir.mkdir(exist_ok=True)
     out.mkdir(exist_ok=True)
     if not (bin_dir / "wget").exists():
-        real_wget = shutil.which("wget", path="/usr/bin:/bin")
-        assert real_wget is not None, "these tests need the host's wget"
-        (bin_dir / "wget").symlink_to(real_wget)
+        busybox = shutil.which("busybox")
+        assert busybox is not None, "these tests need busybox, for its wget"
+        (bin_dir / "wget").symlink_to(busybox)
     env = {
         "CHECK": CHECK,
         "REPOSITORY": "prom/node-exporter",

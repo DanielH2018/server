@@ -2,8 +2,9 @@
 
 Working-out moved off `k8s/roles/jellyfin/CLAUDE.md` (#2991), which a session reads on every
 touch of the media server. The role doc keeps the rules; this page keeps what each installed plugin
-is, what a move to the next Jellyfin line needs, the live census of what the pod loads, and
-the two plugin decisions that outlived their issues.
+is, what a move to the next Jellyfin line needs, the live census of what the pod loads,
+the two plugin decisions that outlived their issues, and the transcoding and Media Cleaner
+settings that live only on the config volume.
 
 ## Moving to a new Jellyfin line
 
@@ -164,6 +165,44 @@ page keeps the headroom measurement. About 1.9 GiB of live snapshots on 2026-09-
 the 16 GiB cap, so the latch in #1560 is unreachable at that headroom. `actualSize` was not used
 to size the cap, because it counts allocated blocks including the snapshot chain, so it
 overshoots what the filesystem holds.
+
+## Transcoding and Media Cleaner settings
+
+The transcoding settings in /config/encoding.xml and Media Cleaner's
+deletion rules are dashboard state on `jellyfin-config`, which has no B2
+backup. A lost volume loses them. This section is the written copy.
+
+Jellyfin rewrites encoding.xml on every admin save, so the repo does not
+template it: a template would revert every dashboard change.
+
+Transcoding, as Jellyfin's own `ffmpeg` command lines in the homelab Loki store
+showed on 2026-12-10, over 324 transcodes in 30 days:
+
+- **Hardware acceleration: VAAPI** on `/dev/dri/renderD128`, the AMD GPU.
+  Every video transcode encodes with `h264_vaapi` at `-rc_mode VBR`. Most also
+  decode in hardware (`-hwaccel vaapi`); the rest decode in software.
+- **Filter device: Vulkan.** Subtitle burn-in and tone mapping run through
+  `libplacebo` on Vulkan, then map back to VAAPI for the encode.
+- **Tone mapping: on**, through `libplacebo` with `tonemapping=bt.2390` and
+  `peak_detect=0`. An HDR10 source (`bt2020`, `smpte2084`) is mapped to
+  BT.709.
+- **VPP tone mapping: off.** It is Intel's QSV filter, and Mesa's `radeonsi`
+  driver has no HDR processing for `tonemap_vaapi`.
+
+To read these again, query
+`{namespace="homelab",container="jellyfin"} |~ "TranscodeManager: /usr"`.
+
+Three transcoding values never reach a command line, and no session can read
+encoding.xml itself: transcode throttling, segment deletion, and the
+hardware-decode codec list. The operator holds them under Dashboard >
+Playback > Transcoding.
+
+Media Cleaner's rules also stay with the operator. Since at least 2026-11-19
+the plugin has paused every cleanup: it migrated its legacy settings to rules
+and deletes nothing until someone reviews and saves them. [#11689] tracks
+that review and the record of the rules and the three values above.
+
+[#11689]: https://github.com/DanielH2018/server/issues/11689
 
 ## What the verify Jobs check
 

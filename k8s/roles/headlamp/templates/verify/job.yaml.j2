@@ -26,7 +26,7 @@
 #}
 {% from 'digest-job.yml.j2' import digest_job with context %}
 {% set script = 'headlamp_verify.py' %}
-{% set render_digest8 = ((lookup('template', 'networkpolicy.yaml.j2') + lookup('template', 'deployment.yaml.j2')) | hash('sha256'))[:8] %}
+{% set render_digest8 = (((lookup('template', 'networkpolicy.yaml.j2') | from_yaml_all) + (lookup('template', 'deployment.yaml.j2') | from_yaml_all)) | to_json(sort_keys=True, separators=(',', ':')) | hash('sha256'))[:8] %}
 {% set head %}
 # A flaky check fails rather than passing on a retry.
 backoffLimit: 0

@@ -134,7 +134,9 @@ def _flipped_copy(roles: Path, stubs, edit_collector=False) -> cluster.RenderedT
     templates = roles / TAG / "templates"
     if edit_collector:
         collector = templates / "collector.yaml.j2"
-        collector.write_text(collector.read_text() + "# a collector-only edit\n")
+        collector.write_text(
+            collector.read_text().replace("periodSeconds: 30", "periodSeconds: 31")
+        )
     return cluster.render_tag(TAG, stubs, roles=roles)
 
 
