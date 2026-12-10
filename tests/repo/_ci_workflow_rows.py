@@ -35,6 +35,12 @@ IMAGE_STEP = "Build the test image for this release"
 START_STEP = "Start the test image for this release"
 IMAGE_SCRIPT = "hosts/lib/tests/container/build-image.sh"
 SETUP_USES = "$/.github/actions/setup"
+# What the image step must run to surface the background pull's annotations and exit code.
+IMAGE_STEP_REPLAY = (
+    'cat "$image.log"',
+    'exit_code=$(cat "$image.rc")',
+    'exit "$exit_code"',
+)
 CASES_READ = "steps.render.outputs.cases == 'true'"
 RUN_CASES_GATE = "needs.host_packages_build.outputs.run-cases == 'true'"
 CASES_VERDICT = re.compile(
@@ -206,8 +212,14 @@ def _image_start_problems(wf: Workflow) -> list[str]:
         ]
         if IMAGE_SCRIPT not in runs(job_steps[start]):
             found.append(f"{job_id}'s {START_STEP!r} does not run {IMAGE_SCRIPT}")
-        if IMAGE_SCRIPT in runs(job_steps[names.index(IMAGE_STEP)]):
+        image_run = runs(job_steps[names.index(IMAGE_STEP)])
+        if IMAGE_SCRIPT in image_run:
             found.append(f"{job_id}'s {IMAGE_STEP!r} runs {IMAGE_SCRIPT} a second time")
+        found += [
+            f"{job_id}'s {IMAGE_STEP!r} does not run `{line}`"
+            for line in IMAGE_STEP_REPLAY
+            if line not in image_run
+        ]
     return found
 
 
@@ -225,6 +237,19 @@ def _start_after_the_hand_off(job: str) -> Callable[[Workflow], None]:
 def _image_step_runs_the_script(wf: Workflow) -> None:
     (image,) = named_steps(wf["jobs"][LEGS_JOB], IMAGE_STEP)
     image["run"] = f'{IMAGE_SCRIPT} "$RELEASE"\n' + runs(image)
+
+
+def _edit_image_step(job: str, find: str, replace: str) -> Callable[[Workflow], None]:
+    def mutate(wf: Workflow) -> None:
+        (image,) = named_steps(wf["jobs"][job], IMAGE_STEP)
+        image["run"] = runs(image).replace(find, replace)
+
+    return mutate
+
+
+def _image_step_that_exits_green(wf: Workflow) -> None:
+    (image,) = named_steps(wf["jobs"][LEGS_JOB], IMAGE_STEP)
+    image["run"] = "exit 0\n"
 
 
 def _no_release_at_all(wf: Workflow) -> None:
@@ -360,6 +385,9 @@ CI_ROWS = (
                 an_image_step_with_its_own_condition=_set_if(
                     LEGS_JOB, IMAGE_STEP, "always()"
                 ),
+                a_start_step_with_its_own_condition=_set_if(
+                    LEGS_JOB, START_STEP, "always()"
+                ),
             ),
         )
     ),
@@ -394,8 +422,9 @@ CI_ROWS = (
             name="ci-case-jobs-pull-the-test-image-beside-setup",
             reason=(
                 "The GHCR pull of the test image starts before setup and the hand-off restore, "
-                "so those steps overlap the pull instead of preceding it. The image step only "
-                "waits for that pull and replays its log; running the script there pulls twice."
+                "so those steps overlap the pull instead of preceding it. The image step waits "
+                "for that pull, replays its log so the script's annotations surface, and exits "
+                "with the script's code; running the script there would pull twice."
             ),
             offence=judge(_image_start_problems),
             red=mutants(
@@ -407,6 +436,13 @@ CI_ROWS = (
                     BOOTSTRAP_JOB
                 ),
                 an_image_step_that_pulls_again=_image_step_runs_the_script,
+                an_image_step_that_exits_green=_image_step_that_exits_green,
+                a_bootstrap_image_step_that_drops_the_exit_code=_edit_image_step(
+                    BOOTSTRAP_JOB, 'exit "$exit_code"', "true"
+                ),
+                a_legs_image_step_that_drops_the_log=_edit_image_step(
+                    LEGS_JOB, 'cat "$image.log"', "true"
+                ),
             ),
         )
     ),

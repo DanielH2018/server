@@ -1411,6 +1411,7 @@ jobs:
             hosts/lib/tests/container/build-image.sh "$RELEASE" >"$image.log" 2>&1
             echo $? >"$image.rc.tmp" && mv "$image.rc.tmp" "$image.rc"
           ) >/dev/null 2>&1 &
+          echo "$!" >"$image.pid"
 
       - uses: $/.github/actions/setup
 
@@ -1433,7 +1434,13 @@ jobs:
             exit 0
           fi
           image="$RUNNER_TEMP/test-image"
-          until [ -f "$image.rc" ]; do sleep 1; done
+          until [ -f "$image.rc" ]; do
+            if ! kill -0 "$(cat "$image.pid")" 2>/dev/null && [ ! -f "$image.rc" ]; then
+              echo "::error::The test image pull stopped without writing its exit code."
+              echo 1 >"$image.rc"
+            fi
+            sleep 1
+          done
           cat "$image.log"
           exit_code=$(cat "$image.rc")
           if [ "$exit_code" != 0 ]; then
@@ -1511,6 +1518,7 @@ jobs:
             hosts/lib/tests/container/build-image.sh "$RELEASE" >"$image.log" 2>&1
             echo $? >"$image.rc.tmp" && mv "$image.rc.tmp" "$image.rc"
           ) >/dev/null 2>&1 &
+          echo "$!" >"$image.pid"
 
       - uses: $/.github/actions/setup
 
@@ -1530,9 +1538,18 @@ jobs:
             exit 0
           fi
           image="$RUNNER_TEMP/test-image"
-          until [ -f "$image.rc" ]; do sleep 1; done
+          until [ -f "$image.rc" ]; do
+            if ! kill -0 "$(cat "$image.pid")" 2>/dev/null && [ ! -f "$image.rc" ]; then
+              echo "::error::The test image pull stopped without writing its exit code."
+              echo 1 >"$image.rc"
+            fi
+            sleep 1
+          done
           cat "$image.log"
-          exit "$(cat "$image.rc")"
+          exit_code=$(cat "$image.rc")
+          if [ "$exit_code" != 0 ]; then
+            exit "$exit_code"
+          fi
 
       - name: Run the bootstrap cases in systemd containers
         env:
