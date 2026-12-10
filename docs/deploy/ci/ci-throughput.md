@@ -483,7 +483,7 @@ already proved skips the `host_packages` jobs. The slow legs had two causes:
   miss and the bootstrap cases download each pin instead
   ([#11646](https://github.com/DanielH2018/server/issues/11646)). A miss costs little. Over
   the `ci.yml` runs of 2026-12-04 to 12-10, the build job's tools cache missed 7 times; its
-  fetch of every pin then took 9 s six times and 100 s once, against 5 to 7 s when the cache
+  fetch of every pin then took 9 s six times and 100 s once, against 5 to 9 s when the cache
   restored. A restore aborts only when its first segment moves below about 1.1 MB/s, and at
   that speed the 154 MB of pins would download no faster from their release hosts.
 
