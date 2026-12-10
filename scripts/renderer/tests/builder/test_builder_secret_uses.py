@@ -11,7 +11,8 @@ import ast
 
 import pytest
 
-from lib.repo_paths import BUILDER_FILE, K8S_ROLES, REPO
+from lib.repo_paths import BUILDER_FILE, K8S_ROLES, REPO, builder_defines
+from lib.tag_kinds import TAG_KINDS
 from renderer.builders.role import ENTRY
 from renderer.builders.secret_uses import refused_uses
 from renderer.renderer_lib.context import secret_keys
@@ -150,6 +151,46 @@ REFUSED = {
         "value = f\"{sys._getframe().f_locals['password']}\".upper()",
         "f_locals reads a variable by its name",
     ),
+    "what plain returns of a copy of ctx": (
+        "from renderer.builders.secret import plain\n"
+        "    value = plain(dict(ctx))[ctx['key']].upper()",
+        "a secret's .upper is read",
+    ),
+    "what unwrap returns of ctx": (
+        "from renderer.builders.secret import unwrap as text\n"
+        "    value = text(ctx)[ctx['key']].upper()",
+        "a secret's .upper is read",
+    ),
+    "a payload imported under another name": (
+        "from renderer.builders.payload import payload as text\n"
+        '    value = text(ctx, "config/app.conf.j2").upper()',
+        "a secret's .upper is read",
+    ),
+    "a module whose name only starts as the library's": (
+        "from renderer.builders_extra import url\n    value = url(password)",
+        "passed to a call",
+    ),
+    "a formatter imported under another name": (
+        "from builtins import format as fmt\n    value = fmt(ctx[ctx['key']])",
+        "format is imported as fmt",
+    ),
+    "logging's formatMessage": (
+        'value = logging.Formatter("{redis_password}", style="{")'
+        ".formatMessage(logging.makeLogRecord(dict(ctx)))",
+        "formatMessage() interpolates",
+    ),
+    "a formatter's _vformat": (
+        'value = string.Formatter()._vformat("{redis_password}", (), dict(ctx), set(), 2)',
+        "_vformat() interpolates",
+    ),
+    "getattr by a computed name": (
+        'value = getattr("{redis_password}", "_".join(["format", "map"]))(dict(ctx))',
+        "getattr reads an attribute by a name the check cannot read",
+    ),
+    "__getattribute__ by a computed name": (
+        'value = "{redis_password}".__getattribute__("for" + "mat_map")(dict(ctx))',
+        "__getattribute__ reads an attribute by a name the check cannot read",
+    ),
     "locals": (
         "value = f\"{locals()['password']}\".upper()",
         "locals reads a variable by its name",
@@ -197,6 +238,33 @@ ACCEPTED = {
     ),
     "a holder a match takes apart": (
         "match [password]:\n        case [captured]:\n            value = captured"
+    ),
+    "a format of literals alone": 'value = ["{}-{}".format("a", "b"), password]',
+    "a context key named format": 'value = [ctx["loki_config"]["format"], password]',
+}
+
+# Each passes the check, and the module docstring of `secret_uses` names it as a bound.
+# Each is a library module but the last, which is a role's builder.
+BOUNDS = {
+    "text a library function is handed with a secret written into it": (
+        None,
+        "def shout(text):\n    return text.upper()\n",
+    ),
+    "a literal key a library reads from a dict a role built": (
+        None,
+        'def opaque(data):\n    return {"password": f"{data[\'password\']}".upper()}\n',
+    ),
+    "a library parameter handed to plain": (
+        None,
+        "from renderer.builders.secret import plain\n"
+        "def digest(value):\n    return json.dumps(plain(value)).upper()\n",
+    ),
+    "a callee outside the module and the library that formats": (
+        ENTRY,
+        "def manifests(ctx):\n"
+        "    value = jinja2.Template('{{ \"{}\".format(redis_password) | upper }}')"
+        ".render(ctx)\n"
+        '    return {"secret.yaml": [value]}\n',
     ),
 }
 
@@ -267,19 +335,35 @@ def test_a_parameter_no_call_binds_is_a_secret_in_the_library_alone():
     assert refused_uses(module, KEYS, ENTRY) == []
 
 
+@pytest.mark.parametrize("entry, source", BOUNDS.values(), ids=BOUNDS.keys())
+def test_a_route_past_a_documented_bound_is_clean(entry, source):
+    assert refused_uses(ast.parse(source), KEYS, entry) == []
+
+
 def test_the_tree_is_clean():
-    # A role's builder is entered at `manifests`, and a library module at any function.
-    modules = {
-        **dict.fromkeys(K8S_ROLES.glob(f"*/{BUILDER_FILE}"), ENTRY),
-        **dict.fromkeys(LIBRARY.glob("*.py")),
+    # A role's builder is entered at `manifests` and at each Job kind's function it defines,
+    # and a library module at any function.
+    entries = [ENTRY, *(kind.template_dir for kind in TAG_KINDS if kind.template_dir)]
+    modules = [
+        *(
+            (path, entry)
+            for path in K8S_ROLES.glob(f"*/{BUILDER_FILE}")
+            for entry in entries
+            if builder_defines(path.parent, entry)
+        ),
+        *((path, None) for path in LIBRARY.glob("*.py")),
+    ]
+    named = {
+        (K8S_ROLES / "authelia" / BUILDER_FILE, ENTRY),
+        (K8S_ROLES / "sonarr" / BUILDER_FILE, "verify"),
+        (LIBRARY / "crowdsec.py", None),
     }
-    named = {K8S_ROLES / "authelia" / BUILDER_FILE, LIBRARY / "crowdsec.py"}
     assert not named - set(modules)
     keys = secret_keys()
     problems = {
-        str(path.relative_to(REPO)): refused_uses(
+        f"{path.relative_to(REPO)} {entry}": refused_uses(
             ast.parse(path.read_text()), keys, entry
         )
-        for path, entry in modules.items()
+        for path, entry in modules
     }
-    assert {path: found for path, found in problems.items() if found} == {}
+    assert {where: found for where, found in problems.items() if found} == {}
