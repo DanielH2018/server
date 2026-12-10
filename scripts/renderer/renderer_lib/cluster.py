@@ -437,9 +437,7 @@ def render_tag(
         }
     kinds = {DEFERRED: later} if later else {}
     for kind in (VERIFY, PRECHECK):
-        jobs = {}
-        if from_builder:
-            jobs = builder.job_files(tag, role_dir, {**ctx, **job_vars}, kind)
+        jobs = builder.job_files(tag, role_dir, {**ctx, **job_vars}, kind)
         if not jobs:
             names = set(verify_files([tag], roles, kind)[tag])
             jobs = {

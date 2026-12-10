@@ -203,7 +203,8 @@ def job_files(tag: str, role_dir: Path, ctx: Context, kind: TagKind) -> dict[str
         kind: `VERIFY` or `PRECHECK`. The builder function of that name writes its files.
 
     Returns:
-        Each file as its text. Empty for a builder that defines no such function.
+        Each file as its text. Empty for a role with no builder, or one that defines no
+        such function.
 
     Raises:
         RenderError: The builder fails, or the builder writes `kind` and the role also
