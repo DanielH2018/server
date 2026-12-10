@@ -141,34 +141,6 @@ REFUSED = {
         "    fill()\n    value = held[0].upper()",
         "a secret's .upper is read",
     ),
-    "a starred name": (
-        'first, *rest = [1, password]\n    value = f"{rest[0]}".upper()',
-        "a secret's .upper is read",
-    ),
-    "a name paired against a starred value": (
-        'first, second = *[1, password], *[]\n    value = f"{second}".upper()',
-        "a secret's .upper is read",
-    ),
-    "a helper's *args": (
-        'def text(*parts):\n        return f"{parts[0]}".upper()\n'
-        "    value = text(password)",
-        "a secret's .upper is read",
-    ),
-    "a helper's **kwargs": (
-        "def text(**named):\n        return f\"{named['k']}\".upper()\n"
-        "    value = text(k=password)",
-        "a secret's .upper is read",
-    ),
-    "a value after a spread": (
-        'def text(first, second):\n        return f"{second}".upper()\n'
-        "    value = text(*[1], password)",
-        "a secret's .upper is read",
-    ),
-    "a match capture": (
-        'match ctx:\n        case {"redis_password": captured}:\n'
-        '            value = f"{captured}".upper()',
-        "a secret's .upper is read",
-    ),
     "a match pattern that compares": (
         'match ctx:\n        case {"redis_password": "x"}:\n            pass\n'
         "    value = None",
@@ -223,16 +195,33 @@ ACCEPTED = {
         'def limit(component):\n        return ctx[f"app_{component}_limit"]\n'
         '    value = limit("web")'
     ),
-    "a starred name": 'first, *rest = [1, password]\n    value = f"{rest[0]}"',
-    "a helper's *args": (
-        'def text(*parts):\n        return f"<{parts[0]}>"\n    value = text(password)'
-    ),
-    "a match capture": (
-        'match ctx:\n        case {"redis_password": captured}:\n'
-        "            value = captured"
-    ),
     "a holder a match takes apart": (
         "match [password]:\n        case [captured]:\n            value = captured"
+    ),
+}
+
+# Each binds a name to the secret, and `bound` reads the secret back through it.
+BINDINGS = {
+    "a starred name": ("first, *rest = [1, password]", "rest[0]"),
+    "a name paired against a starred value": (
+        "first, second = *[1, password], *[]",
+        "second",
+    ),
+    "a helper's *args": (
+        "def text(*parts):\n        return parts[0]",
+        "text(password)",
+    ),
+    "a helper's **kwargs": (
+        'def text(**named):\n        return named["k"]',
+        "text(k=password)",
+    ),
+    "a value after a spread": (
+        "def text(first, second):\n        return second",
+        "text(*[1], password)",
+    ),
+    "a match capture": (
+        'match ctx:\n        case {"redis_password": captured}:\n            pass',
+        "captured",
     ),
 }
 
@@ -246,6 +235,16 @@ def _builder(body: str) -> ast.Module:
         f"    {body}\n"
         '    return {"secret.yaml": [value]}\n'
     )
+
+
+@pytest.mark.parametrize("binding, bound", BINDINGS.values(), ids=BINDINGS.keys())
+def test_a_bound_secret_ships_in_a_field_and_is_refused_a_transform(binding, bound):
+    # Both halves, because an untracked name is clean anywhere.
+    shipped = _builder(f'{binding}\n    value = f"<{{{bound}}}>"')
+    changed = _builder(f'{binding}\n    value = f"<{{{bound}}}>".upper()')
+    assert refused_uses(shipped, KEYS, ENTRY) == []
+    (found,) = refused_uses(changed, KEYS, ENTRY)
+    assert "a secret's .upper is read" in found
 
 
 @pytest.mark.parametrize("body, problem", REFUSED.values(), ids=REFUSED.keys())
