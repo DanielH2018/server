@@ -220,6 +220,43 @@ def test_a_run_that_asked_for_a_restart_shows_the_brokers_verdict(tmp_path):
     assert "<@" not in post
 
 
+def test_harness_problems_from_both_sources_get_their_own_section(tmp_path):
+    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-weekly-summary`, one post a week about the unattended runs)
+    world = World(tmp_path)
+    world.triage(
+        triage_record(
+            "e-1",
+            {"monitor": "IngressProbeFailed", "service": "sonarr"},
+            "diagnosed",
+            "2026-11-10 10:00 UTC",
+            {"summary": "s", "harness_problems": ["kubectl logs returned nothing"]},
+        )
+    )
+    world.tick(
+        run_record(
+            _epoch("2026-11-11T06:00"),
+            "ran",
+            moved=Delta(resolved=(), remaining=(), opened=()),
+            outcome=Outcome(
+                ok=True,
+                summary="nothing to land\nHARNESS-PROBLEM: gh token got a 401",
+                cost_usd=0.5,
+                turns=3,
+                denials=(),
+            ),
+        )
+    )
+
+    world.run()
+
+    [post] = world.posts
+    assert post.endswith(
+        "harness problems:\n"
+        "- triage IngressProbeFailed:sonarr: kubectl logs returned nothing\n"
+        "- renovate-agent Wed 11-11: gh token got a 401"
+    )
+
+
 def test_an_unparseable_record_is_counted_and_the_run_stays_up(tmp_path):
     # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-weekly-summary`, one post a week about the unattended runs)
     world = World(tmp_path)

@@ -19,8 +19,8 @@ shared conventions.
   themselves.
 - **Flux applies it.** Its `containers_list` entry is
   in `k8s/services.yml`, so nothing applies it by hand, and a merged change reaches the cluster when
-  `promote` publishes and verifies the next bundle. Its image-bump PRs therefore draw no
-  `land-wait` and no `probe.py health` run. authelia, media-volume and traefik are flux-owned too,
+  `promote` publishes and verifies the next bundle. A Renovate automerge of its image bump runs no
+  `land.sh`, so `promote`'s verify is its only gate. authelia, media-volume and traefik are flux-owned too,
   so the Kustomization lists them in `dependsOn`, and Flux applies this tag only after their
   Kustomizations are Ready. The Deployment is `Recreate`, so a change that rolls it takes the
   service down briefly.

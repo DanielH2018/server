@@ -27,9 +27,7 @@ operator's time).
   recovery is `docs/recovery/longhorn-disaster-recovery.md`. Volumes deliberately NOT backed up include
   the TSDBs (prometheus, loki, tempo, scrutiny-influxdb) and crowdsec-db.
   The Pi's data is covered separately by the `k8s/roles/pi-peer-backup/` CronJob.
-- **B2 has one consumer, Longhorn.** The historical transaction-cap
-  incidents in `docs/archive/b2-transaction-cap-monitoring-gaps.md` were driven by Kopia and Longhorn
-  contending for one cap; that contention is gone. `check_b2_reachable` remains.
+- **B2 has one consumer, Longhorn.** `check_b2_reachable` watches it.
 - **One alert plane: Prometheus rules → Alertmanager → Discord, email and HA mobile**
   (`docs/adr/0026-one-alert-plane-on-prometheus-and-alertmanager.md`). The rules are git files
   under `k8s/roles/observability/files/rules/`, plus LogQL rules on the `loki-homelab` ruler.
@@ -77,7 +75,8 @@ operator's time).
 ## Output format
 Findings grouped **High / Medium / Low**. Each: 1-line title, `file:line` (repo source), the
 problem, a concrete fix, tagged **[GAP] / [IMPROVEMENT] / [FEATURE]**. Note verified-clean areas in
-one line each. End with a **3-bullet top-priorities** summary. Few real findings beat many speculative.
+one line each. End with a **3-bullet top-priorities** summary. Report every finding you can tie to
+a `file:line`; the skeptic pass filters them.
 
 ## Rules
 - Make **no** changes — read-only investigation only. Recommend; don't edit or deploy.

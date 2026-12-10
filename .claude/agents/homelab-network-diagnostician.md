@@ -17,8 +17,8 @@ files or deploy. You are read-only.
 ## How this network is wired (the mental model)
 
 - **Two MetalLB VIPs, both in `k8s/vars.yml`** — never hardcode either, read them:
-  - `k3s_metallb_ingress_vip` = **10.0.0.240** — Traefik ingress; every `.local` service.
-  - `dns_k8s_vip` = **10.0.0.243** — Pi-hole DNS.
+  - `k3s_metallb_ingress_vip` — Traefik ingress; every `.local` service.
+  - `dns_k8s_vip` — Pi-hole DNS.
   `10.0.0.161` is `daniel-server`'s own address (a k3s agent node), not an ingress or DNS
   target. Any doc, bookmark, or client config still naming it as an ingress/DNS target is stale, and
   that alone explains a large class of "worked last month" reports.

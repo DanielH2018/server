@@ -11,7 +11,9 @@ catch-up run on a later day still covers that week. It reads each source the con
 The post leads with one count line per source: runs, sessions spent, total cost and total
 denials. It then lists each triage run, with the restart it asked for and the verdict, each Renovate tick that merged, closed or left PRs open
 or did not finish, and every run with a permission denial. A week with no runs still posts its
-count lines. Text a session or an alert wrote is defused of Discord mentions and clamped.
+count lines. A last section lists each harness problem a session reported: a missing file, a
+credential that failed, a tool that failed silently. Text a session or an alert wrote is defused
+of Discord mentions and clamped.
 
 The posted week is recorded in the state directory, so a second run for the same week posts
 nothing. A missing source reads as zero runs.
@@ -56,6 +58,7 @@ class Tally:
     unreadable: int = 0
     error: str = ""
     items: list[str] = field(default_factory=list)
+    problems: list[str] = field(default_factory=list)
 
 
 def week_window(now: float) -> tuple[dt.datetime, dt.datetime]:
@@ -84,6 +87,12 @@ def _prs(numbers: object) -> str:
     if not isinstance(numbers, list):
         return ""
     return ", ".join(f"#{n}" for n in numbers if isinstance(n, int))
+
+
+def _harness_problems(value: object) -> list[str]:
+    if not isinstance(value, list):
+        return []
+    return [defuse(p, SUMMARY_MAX) for p in value if isinstance(p, str) and p.strip()]
 
 
 def _denials(count: int) -> str:
@@ -136,6 +145,10 @@ def read_triage(path: str, start: float, end: float, tally: Tally) -> None:
                 defuse(restart.get(key) or "", 20) for key in ("verdict", "cause")
             ).rstrip()
             line += f"; restart {defuse(restart.get('name') or '', 64)} {outcome}"
+        tally.problems.extend(
+            f"- {tally.name} {defuse(subject, 80)}: {problem}"
+            for problem in _harness_problems(diagnosis.get("harness_problems"))
+        )
         if summary:
             line += f": {defuse(summary, SUMMARY_MAX)}"
         if record.get("report"):
@@ -168,6 +181,11 @@ def read_renovate(path: str, start: float, end: float, tally: Tally) -> None:
         denials = int(_number(record.get("denials")))
         tally.denials += denials
         result = str(record.get("result"))
+        when = dt.datetime.fromtimestamp(ts, dt.UTC).strftime("%a %m-%d")
+        tally.problems.extend(
+            f"- {tally.name} {when}: {problem}"
+            for problem in _harness_problems(record.get("harness_problems"))
+        )
         moved = [
             f"{label} {_prs(record.get(key))}"
             for key, label in (
@@ -179,7 +197,6 @@ def read_renovate(path: str, start: float, end: float, tally: Tally) -> None:
         ]
         if not (moved or denials or result in ("failed", "crashed")):
             continue
-        when = dt.datetime.fromtimestamp(ts, dt.UTC).strftime("%a %m-%d")
         detail = "; ".join(moved) or defuse(record.get("reason") or "", SUMMARY_MAX)
         tally.items.append(
             defuse(f"- {when} {defuse(result, 20)}{_denials(denials)}: {detail}")
@@ -211,6 +228,10 @@ def render(week: str, start: dt.datetime, host: str, tallies: list[Tally]) -> st
         if t.items:
             lines.append(f"{t.name}:")
             lines.extend(t.items)
+    problems = [p for t in tallies for p in t.problems]
+    if problems:
+        lines.append("harness problems:")
+        lines.extend(defuse(p) for p in problems)
     return "\n".join(lines)
 
 

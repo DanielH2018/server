@@ -8,7 +8,7 @@
   moves, and refuses a commit without green CI.
 - **Mode (explicit and reversible):** the timer's enable link in daniel-box's package arms it.
   Reverting this component stops it on the install that drops it, and
-  `sudo systemctl stop homelab-promote-window-end.timer` stops it until the next install.
+  `sudo systemctl stop homelab-promote-window-end.timer` (**operator-only**) stops it until the next install.
   promote.yml's own `schedule:` cron stays, so stopping the timer only brings back the late
   Sunday promotion.
 - **Authoritative sources:** CI's newest successful push run on master, as
