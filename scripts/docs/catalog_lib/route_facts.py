@@ -157,13 +157,15 @@ def built_manifest_texts(role_dir: Path) -> tuple[str, ...]:
 
     A builder holds no template text to scan, so a catalog reads the objects it writes. The
     role's Jobs are left out: they hold no route and no claim, and a `verify(ctx)` can read
-    another role's files, which a tree holding this role alone lacks.
+    another role's files, which a tree holding this role alone lacks. Built images take no
+    content tag, because a build context can name a file outside such a tree, and no route
+    or claim reads a tag.
     """
     from renderer.builders import role as builder
     from renderer.renderer_lib.cluster import role_context
     from renderer.shadow_diff import stub_vars
 
-    ctx, _ = role_context(role_dir.name, stub_vars(), roles=role_dir.parent)
+    ctx, _ = role_context(role_dir.name, stub_vars(), built={}, roles=role_dir.parent)
     return tuple(builder.texts(builder.build(role_dir, ctx), None).values())
 
 
