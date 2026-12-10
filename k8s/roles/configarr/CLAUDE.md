@@ -33,7 +33,7 @@ profiles the retired `recyclarr` role synced, plus Sonarr's "Anime" profile
 
 - Unit tests: `uv run pytest k8s/roles/configarr/tests`.
 
-## Scope: `delete_unmanaged_custom_formats` stays OFF, and Configarr manages only four local Anime CFs
+## Scope: `delete_unmanaged_custom_formats` stays OFF, and Configarr manages only four local CFs
 
 `delete_unmanaged_custom_formats` is **OFF** everywhere
 (`k8s/roles/configarr/templates/config/config.yml.j2`): Configarr never deletes a CF it did
@@ -44,6 +44,14 @@ not create.
 
 - **Radarr `HD Bluray + WEB` profile** — guide-backed, via recyclarr `include:` templates
   (`radarr-quality-profile-hd-bluray-web` / `radarr-custom-formats-hd-bluray-web`).
+
+- **Both guide profiles also score `Fake/Mislabeled Remux Groups` at -10000.** Neither allows
+  a Remux quality, so the CF rejects NTRX's other releases there. Their `minFormatScore` is 0.
+
+- **Sonarr's `quality_definition` is inert on Sonarr v5.** v5 keeps size limits in each
+  quality profile's items, and its quality definitions carry no size fields, so the sync logs
+  `QualityDefinitions do not need update!` and writes nothing. Nothing reconciles Sonarr's
+  sizes. Radarr's quality definitions still carry sizes, so its block applies.
 
 - **Sonarr `Anime` profile** — the operator's own scheme: **52 scored bespoke
   `Anime Profile N_N_N` custom formats**, plus TRaSH-style CFs (WEB tiers, streaming tags,
@@ -63,8 +71,9 @@ not create.
   same page has why, and the accepted cost of the hard delete on each upgrade.
 
 **Accepted trade-off:** `include:`'s `reset_unmatched_scores` makes
-Configarr authoritative for scores *inside the guide profiles it syncs*, so a stray `-10000`
-there resets to `0`. The guide profiles are the source of
+Configarr authoritative for scores *inside the guide profiles it syncs*, so a score set in the
+UI for a CF the config does not score there resets to `0`. A score the config sets, such as
+the fake-remux `-10000`, persists. The guide profiles are the source of
 truth, and this reaches only `WEB-1080p` and `HD Bluray + WEB` — never the bespoke Anime
 scheme.
 
