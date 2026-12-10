@@ -81,7 +81,7 @@ repo-root `CLAUDE.md` for shared conventions.
   Prometheus-related. This role has no precedent for seeding an app's DB-backed setting
   either, unlike
   `SPEEDTEST_SCHEDULE` and the other `SPEEDTEST_*` env vars in
-  `k8s/roles/speedtest/templates/deployment.yaml.j2`, which the app *does* read directly.
+  `k8s/roles/speedtest/builder.py:deployment`, which the app *does* read directly.
 
   Until the toggle is flipped, the scrape target 404s and reads `up == 0` — loud, not a
   silently-missing series. `prometheus_allowed_ips` can stay empty: blank means "allow
