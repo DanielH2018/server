@@ -1,5 +1,6 @@
 {#
-  arr-notification's seed as a post-apply mutation Job, for sonarr, radarr, lidarr and prowlarr.
+  arr-notification's seed as a post-apply mutation Job, for radarr, lidarr and prowlarr.
+  sonarr renders the same Job from `scripts/renderer/builders/servarr.py:notification_seed`.
 
   Each app's `templates/verify/notification.yaml.j2` calls `arr_notification_seed`, so the app
   is `container_item.name` and never a literal. The renderer emits the Job into `<app>-verify`
@@ -25,7 +26,7 @@
   would be a special case for three readers.
 
   DECIDED: the API key comes from `<app>-exportarr`, which `<app>`'s own render applies, as
-  sonarr's verify Job does (its `job.yaml.j2` says why). The webhook has no such Secret, so
+  sonarr's verify Job does (its `builder.py` says why). The webhook has no such Secret, so
   `<app>-notification` below carries it by substitution. That placeholder makes `<app>-verify`
   substitute, which gives it `substituteFrom` and the `cluster-vars` edge; the key is already
   in the cluster file because autofix-bridge reads it.

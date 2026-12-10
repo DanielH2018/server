@@ -42,9 +42,9 @@ _DEFAULTS_KEY_ROLES = {
 def _looked_up(role_dir: Path) -> set[str]:
     """Every k8s role whose file a template or the builder of `role_dir` embeds by path.
 
-    The first edge: the owner's bytes render into the reader's manifests. sonarr's and radarr's
-    `templates/verify/notification.yaml.j2` read arr-notification's script and defaults this
-    way, and that lookup is the only edge arr-notification has.
+    The first edge: the owner's bytes render into the reader's manifests. sonarr's builder
+    and radarr's `templates/verify/notification.yaml.j2` read arr-notification's script and
+    defaults this way, and that read is the only edge arr-notification has.
     """
     found: set[str] = set()
     for src in embedding_sources(role_dir):

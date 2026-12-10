@@ -9,7 +9,7 @@ The file rules:
 - The file list comes from `resolved_manifest_files`, or from the role's own
   `manifests_files` where it sets one.
 - A role with a `builder.py` takes those files from its builder instead
-  (`renderer.builders.role`). The rules below this one apply to it unchanged.
+  (`renderer.builders.role`), which also writes its claims, declared Secrets and Jobs.
 - A basename the role ships no template for renders from the shared default in
   `k8s/templates/`, `service.yaml` and `ingressroute.yaml`.
 - Each `k8s_claims` entry renders `claim-default.yaml.j2` to `claim-<name>.yaml`.
@@ -21,7 +21,7 @@ The file rules:
 
 One rule is the renderer's alone: a role's `templates/verify/*.yaml.j2` (`verify_files`) render
 unlabelled into `DIR/cluster/<tag>-verify/`, the verify and post-apply mutation Jobs Flux runs
-once the tag is applied (D5.1a1). Its `templates/precheck/*.yaml.j2` (`precheck_files`) render
+once the tag is applied (D5.1a1). Its `templates/precheck/*.yaml.j2` render
 the same way into `DIR/cluster/<tag>-precheck/`, the check Jobs the tag waits on.
 Ansible never reads either directory. Those templates also see `flux_job_image`, the image
 every such Job runs, `flux_job_connect`, the text of the helper a Job script that dials a
@@ -77,7 +77,7 @@ from renderer.renderer_lib.environment import (
     renderer_env,
 )
 from renderer.renderer_lib.key_models import key_errors, keys_model
-from renderer.renderer_lib.ordering import Ordering, precheck_files, verify_files
+from renderer.renderer_lib.ordering import Ordering, ships_jobs, verify_files
 from renderer.renderer_lib.suspension import SYNC_SUSPEND_KEY, sync_suspend_refusal
 from renderer.renderer_lib.task_inputs import derived_facts, render_defaults
 
@@ -123,7 +123,8 @@ class RenderedTag:
             published tag whose role sets `flux_prepull_timeout`.
         sources: Each rendered file of `files` and `-deferred` mapped to the basename of the
             template it renders from, such as `service-default.yaml.j2` for `service.yaml`.
-            A file a builder writes maps to its own name.
+            A file a builder writes maps to its own name, and a claim or a declared
+            Secret to its default template on either path.
     """
 
     tag: str
@@ -378,15 +379,16 @@ def render_tag(
     rendered = {}
     sources = {}
     templates = role_dir / "templates"
-    job_vars = {}
-    if has_builder(role_dir):
+    from_builder = has_builder(role_dir)
+    secrets = secret_entries(tag, ctx.get("render_secrets"), stubs)
+    documents = {}
+    if from_builder:
         listed = "manifests_files" in include
         rendered, documents = builder.tag_files(
-            tag, role_dir, ctx, files, deferred, listed, prune
+            tag, role_dir, ctx, files, deferred, listed, prune, secrets
         )
         sources = {name: name for name in rendered}
         later = {name: rendered.pop(name) for name in sorted(deferred)}
-        job_vars["manifests_documents"] = documents
     else:
         for name, src in _sources(tag, files, False, templates).items():
             rendered[name] = render(src, name, prune, item=name)
@@ -395,19 +397,23 @@ def render_tag(
         for name, src in _sources(tag, deferred, True, templates).items():
             later[name] = render(src, name, False, item=name)
             sources[name] = src.name
-    for claim in ctx.get("k8s_claims") or []:
-        name = f"claim-{claim['name']}.yaml"
-        rendered[name] = render(CLAIM_TEMPLATE, name, prune, manifests_claim=claim)
-        sources[name] = CLAIM_TEMPLATE.name
-    for entry in secret_entries(tag, ctx.get("render_secrets"), stubs):
-        name = declared_secret_file(entry["name"])
-        if name in rendered:
-            raise RenderError(
-                f"{tag}: render_secrets entry `{entry['name']}` writes {name}, "
-                "which the role's templates already render"
+        for claim in ctx.get("k8s_claims") or []:
+            name = f"claim-{claim['name']}.yaml"
+            rendered[name] = render(CLAIM_TEMPLATE, name, prune, manifests_claim=claim)
+        for entry in secrets:
+            name = declared_secret_file(entry["name"])
+            if name in rendered:
+                raise RenderError(
+                    f"{tag}: render_secrets entry `{entry['name']}` writes {name}, "
+                    "which the role's templates already render"
+                )
+            rendered[name] = render(
+                SECRET_TEMPLATE, name, prune, manifests_secret=entry
             )
-        rendered[name] = render(SECRET_TEMPLATE, name, prune, manifests_secret=entry)
-        sources[name] = SECRET_TEMPLATE.name
+    for claim in ctx.get("k8s_claims") or []:
+        sources[f"claim-{claim['name']}.yaml"] = CLAIM_TEMPLATE.name
+    for entry in secrets:
+        sources[declared_secret_file(entry["name"])] = SECRET_TEMPLATE.name
     rendered[KUSTOMIZATION] = kustomization_text(list(rendered))
 
     if later:
@@ -416,35 +422,38 @@ def render_tag(
     # DECIDED: `-verify` renders for every tag, as `-deferred` does, and only a published
     # tag gets the Kustomization that applies it (D5's *How a role declares a verify Job*).
     # `-precheck` follows the same rule.
-    verifying = set(verify_files([tag], roles)[tag])
-    checking = set(precheck_files([tag], roles)[tag])
     # Every Job Flux applies runs `flux_job_image`, a flux role default no other role's
     # context holds. Passing it here keeps a verify template from `lookup()`ing the flux
     # defaults, which `land.sh`'s cross-role scan would read as the role depending on them.
     # The helper's, the parser's and the verify legs' text come the same way, so a fix to
     # any of them does not redeploy every verifying role.
-    image = flux_job_image() if verifying or checking else None
-    helper = FLUX_JOB_CONNECT.read_text() if verifying or checking else None
-    parser = FLUX_JOB_PARSE.read_text() if verifying or checking else None
-    legs = FLUX_JOB_VERIFY.read_text() if verifying or checking else None
-    kinds = {DEFERRED: later} if later else {}
-    for kind, names in ((VERIFY, verifying), (PRECHECK, checking)):
-        jobs = {
-            name: render(
-                src,
-                name,
-                False,
-                item=name,
-                flux_job_image=image,
-                flux_job_connect=helper,
-                flux_job_parse=parser,
-                flux_job_verify=legs,
-                **job_vars,
-            )
-            for name, src in _sources(
-                tag, names, True, kind.templates(templates)
-            ).items()
+    job_vars = {}
+    if any(ships_jobs(tag, kind, roles) for kind in (VERIFY, PRECHECK)):
+        job_vars = {
+            "flux_job_image": flux_job_image(),
+            "flux_job_connect": FLUX_JOB_CONNECT.read_text(),
+            "flux_job_parse": FLUX_JOB_PARSE.read_text(),
+            "flux_job_verify": FLUX_JOB_VERIFY.read_text(),
         }
+    kinds = {DEFERRED: later} if later else {}
+    for kind in (VERIFY, PRECHECK):
+        if from_builder:
+            jobs = builder.job_files(tag, role_dir, {**ctx, **job_vars}, kind)
+        else:
+            names = set(verify_files([tag], roles, kind)[tag])
+            jobs = {
+                name: render(
+                    src,
+                    name,
+                    False,
+                    item=name,
+                    manifests_documents=documents,
+                    **job_vars,
+                )
+                for name, src in _sources(
+                    tag, names, True, kind.templates(templates)
+                ).items()
+            }
         if jobs:
             jobs[KUSTOMIZATION] = kustomization_text(list(jobs))
             kinds[kind] = jobs

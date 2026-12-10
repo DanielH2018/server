@@ -27,6 +27,8 @@ from lib import yaml_fast
 from lib.json_types import as_object
 
 ARRS = ("sonarr", "radarr", "prowlarr", "lidarr")
+# A role's Deployment template, or the file its builder writes.
+DEPLOYMENT_SOURCES = ("deployment.yaml.j2", "deployment.yaml")
 METRICS_PORT = 9707
 
 
@@ -46,7 +48,7 @@ def _sidecars() -> dict[str, dict]:
     for role, name, doc in _docs():
         if doc.get("kind") != "Deployment" or role not in ARRS:
             continue
-        if name != "deployment.yaml.j2":
+        if name not in DEPLOYMENT_SOURCES:
             continue
         for container in doc["spec"]["template"]["spec"]["containers"]:
             if container.get("name") == "exportarr":
@@ -353,7 +355,7 @@ def test_the_rendered_sidecar_is_a_sibling_container_not_a_nested_key():
     for role, name, doc in _docs():
         if doc.get("kind") != "Deployment" or role not in ARRS:
             continue
-        if name != "deployment.yaml.j2":
+        if name not in DEPLOYMENT_SOURCES:
             continue
         containers = doc["spec"]["template"]["spec"]["containers"]
         assert len(containers) == 2, (

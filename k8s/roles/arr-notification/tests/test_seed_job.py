@@ -24,7 +24,7 @@ from lib import yaml_fast
 from lib.k8s_lookups import cross_role_files
 from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
-from lib.repo_paths import SCRIPTS, SECRETS
+from lib.repo_paths import BUILDER_FILE, SCRIPTS, SECRETS, has_builder
 from lib.tag_kinds import VERIFY
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
@@ -90,10 +90,22 @@ def _container(docs: list[dict]) -> dict:
     return container
 
 
+def _caller(app: str) -> str:
+    """The text of the file through which `app` calls the shared seed Job."""
+    role = K8S_ROLES / app
+    return (role / (BUILDER_FILE if has_builder(role) else TEMPLATE)).read_text()
+
+
 def test_the_apps_call_the_one_shared_seed_job():
-    """One tracked seed Job body, so a fix to one app's seed Job cannot miss another's."""
+    """One tracked seed Job body, so a fix to one app's seed Job cannot miss another's.
+
+    An app on a builder calls `servarr.notification_seed`, which
+    `test_builder_shapes_match_templates.py` holds to the macro.
+    """
     # fact: k8s/roles/arr-notification/CLAUDE.md#The Job form
-    callers = {(K8S_ROLES / app / TEMPLATE).read_text() for app in APPS}
+    built = {app for app in APPS if has_builder(K8S_ROLES / app)}
+    assert all("servarr.notification_seed(" in _caller(app) for app in built)
+    callers = {_caller(app) for app in APPS if app not in built}
     assert len(callers) == 1
     (caller,) = callers
     assert (
@@ -163,8 +175,7 @@ def test_every_secret_the_job_reads_is_rendered_before_it_runs(flipped, stubs, a
 def test_the_seed_job_reads_no_role_but_its_app_and_arr_notification(app):
     """`land.sh`'s cross-role scan routes an arr-notification change to both apps through it."""
     # fact: k8s/roles/arr-notification/CLAUDE.md#k8s/arr-notification — the shared *arr Discord Connect declaration
-    text = (K8S_ROLES / app / TEMPLATE).read_text()
-    assert {path.split("/")[2] for path in cross_role_files(text)} == {
+    assert {path.split("/")[2] for path in cross_role_files(_caller(app))} == {
         "arr-notification"
     }
 

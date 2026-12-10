@@ -54,20 +54,26 @@ def _render(variables: Context, template: str) -> str:
     return render_file(env, template, values)
 
 
-def role_file(ctx: Context, path: str, *, role: str | None = None) -> str:
-    """The text of a role's file `path`, with its trailing whitespace stripped.
+def role_file(
+    ctx: Context, path: str, *, role: str | None = None, rstrip: bool = True
+) -> str:
+    """The text of a role's file `path`, read as it is and never rendered.
 
-    The text is read as it is and never rendered. `scripts/lib/k8s_lookups.py` reads a
-    builder's source for a call that names another role, so a change to the file reaches
-    the role that embeds it. It finds a call whose `path` and `role` are both literals.
+    A read of another role's file puts that file in this role's render, so a change to it
+    deploys this role. `scripts/lib/k8s_lookups.py` reads a builder's source for a call that
+    names another role, so a change to the file reaches the role that embeds it. It finds a
+    call whose `path` and `role` are both literals.
 
     Args:
         ctx: The role's render context.
         path: The path from the role directory, such as `files/app.py`.
         role: The role holding the file, a sibling of the one rendering. None reads the
             rendering role's own file.
+        rstrip: Strip the trailing whitespace. False gives the file's exact bytes, for a
+            script whose ConfigMap must hold them.
     """
-    return role_file_path(Path(ctx["role_path"]), path, role).read_text().rstrip()
+    text = role_file_path(Path(ctx["role_path"]), path, role).read_text()
+    return text.rstrip() if rstrip else text
 
 
 def role_file_base64(ctx: Context, path: str) -> str:

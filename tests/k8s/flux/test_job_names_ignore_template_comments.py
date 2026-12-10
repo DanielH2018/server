@@ -28,7 +28,6 @@ COMMENT = "# a comment that changes no object\n\n"
 
 # Named so a change to the lookup form cannot empty the census unnoticed.
 KNOWN = {
-    "sonarr": "deployment.yaml.j2",
     "netpol-baseline": "networkpolicy-callers.yaml.j2",
     "pihole": "configmap.yaml.j2",
 }
