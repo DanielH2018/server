@@ -19,27 +19,26 @@ The check is an allow-list. It tracks:
   secret, so the check follows no copy there.
   In a role's builder only `manifests` is called from outside, so a parameter of any other
   plain function that is only ever called by name carries what its call sites hand it and
-  its defaults give it, and nothing more. A library function, a method, a lambda, a
-  decorated function and a function named as a value keep the rule: the check cannot read
-  every call.
+  its defaults give it, and nothing more. Its `*args` and `**kwargs` hold what a call hands
+  them. A library function, a method, a lambda, a decorated function and a function named
+  as a value keep the rule: the check cannot read every call.
 
-It follows each through the names it is bound to, through the items and the iteration of a
-holder, and into the parameters and out of the returns of the module's own functions. A
+It follows each through the names it is bound to, a starred name and a `match` capture
+among them, through the items and the iteration of a holder, and into the parameters and
+out of the returns of the module's own functions. A
 secret may then sit in a bare f-string field, as a dict value, as an element, on the right
 of an assignment to a name or an item, in the `return` of a function that is called by
 name, and as an argument to a library shape, to a function of the module or to a call that
-fills a holder. A holder may also be indexed, iterated and
-asked for its items. Text a parameter was written into may be the key a subscript reads,
-as in `ctx[f"app_{component}_limit"]`, and text a known secret was written into may not.
-Every other position is refused: an operand, a slice, a method, a
-comparison, a test, an error's message, and an argument to anything else. So is each way
-out of a function that the check cannot follow to its reader: a `yield`, a method's
-`return`, an attribute, a class body's name, and a function passed or bound as a value. Every call of
-`format()`, `.format()`, `.format_map()`, `.vformat()` and `.format_field()` is refused,
-whatever it takes, because it interpolates where the check cannot read: a value the check
-does not track may still hold a secret, as `locals()` does. So is a formatter bound or
-passed as a value, or named by a string as `getattr(s, "format")` names one, and `%` on text
-whose operand a parameter built.
+fills a holder. A holder may also be indexed, iterated, matched by a pattern that takes it
+apart, and asked for its items. Text a parameter was written into may be the key a
+subscript reads, as in `ctx[f"app_{component}_limit"]`, and text a known secret was written
+into may not. Every other position is refused: an operand, a slice, a method, a
+comparison, a test, a `match` pattern that compares, an error's message, and an argument to
+anything else. So is each way out of a function that the check cannot follow to its
+reader: a `yield`, a method's `return`, an attribute, a class body's name, and a function
+passed or bound as a value. `secret_unreadable` refuses each formatter and each read of a
+variable by its name, whatever it is handed, and this module refuses `%` on text whose
+operand a parameter built.
 
 A library shape is a name imported from `renderer.builders`. The check does not follow text
 into one: a library module is checked on its own, where the secret is a parameter. So the
@@ -52,19 +51,22 @@ function handed the secret itself, and a key that is no literal.
 
 import ast
 from collections.abc import Collection, Iterable, Iterator
+from itertools import takewhile
 
 from renderer.builders.secret_kinds import (
     Kind,
+    item_kind,
     position,
     raise_kind,
     text_kind,
     tracked,
 )
+from renderer.builders.secret_patterns import captures, tests
+from renderer.builders.secret_unreadable import FORMATTERS, callee, unreadable
 
 LIBRARY = "renderer.builders"
 # Its text holds each secret its template names.
 PAYLOAD = "payload"
-_FORMATTERS = {"format", "format_map", "vformat", "format_field", "__format__"}
 _FILLERS = {"append", "extend", "insert", "add", "update", "setdefault"}
 _HOLDER_METHODS = _FILLERS | {"items", "values", "keys", "get", "pop", "copy"}
 _SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
@@ -184,22 +186,21 @@ class _Module:
         return None
 
     def _raise_name(
-        self, name: ast.Name, kind: Kind | None, outward: bool = False
+        self, node: ast.AST, name: str, kind: Kind | None, outward: bool = False
     ) -> bool:
-        """Bind `name` in its scope, and in each scope around it for a name it shares.
+        """Bind `name` in the scope of `node`, and in each scope around it for a name it shares.
 
         Args:
+            node: What binds the name: a name, or a capture in a match pattern.
             name: The name bound.
             kind: What it carries.
             outward: The bind fills what the name already holds, so the name may be an
                 enclosing function's.
         """
-        scope = self.scope[name]
-        if not outward and name.id not in self.declared_outer.get(scope, ()):
-            return raise_kind(self.names[scope], name.id, kind)
-        outer = [
-            raise_kind(self.names[s], name.id, kind) for s in self._enclosing(scope)
-        ]
+        scope = self.scope[node]
+        if not outward and name not in self.declared_outer.get(scope, ()):
+            return raise_kind(self.names[scope], name, kind)
+        outer = [raise_kind(self.names[s], name, kind) for s in self._enclosing(scope)]
         return any(outer)
 
     def _bind(self, node: ast.AST) -> bool:
@@ -213,6 +214,14 @@ class _Module:
             return self._bind_items(node.target, self.kind(node.iter))
         if isinstance(node, ast.Call):
             return self._bind_call(node)
+        if isinstance(node, ast.Match):
+            subject = self.kind(node.subject)
+            bound = [
+                capture
+                for case in node.cases
+                for capture in captures(case.pattern, subject, self._holder, self._read)
+            ]
+            return any([self._raise_name(*capture) for capture in bound])
         if isinstance(node, _SCOPES):
             return self._bind_defaults(node)
         function = self.scope.get(node)
@@ -228,24 +237,30 @@ class _Module:
 
     def _bind_target(self, target: ast.expr, value: ast.expr) -> bool:
         if isinstance(target, ast.Name):
-            return self._raise_name(target, self.kind(value))
+            return self._raise_name(target, target.id, self.kind(value))
         if not isinstance(target, ast.Tuple | ast.List):
             return self._bind_root(target, self.kind(value))
-        if isinstance(value, ast.Tuple | ast.List) and len(value.elts) == len(
-            target.elts
-        ):
-            pairs = zip(target.elts, value.elts, strict=True)
-            return any([self._bind_target(t, v) for t, v in pairs])
+        if isinstance(value, ast.Tuple | ast.List):
+            elements = [*target.elts, *value.elts]
+            starred = any(isinstance(e, ast.Starred) for e in elements)
+            if not starred and len(value.elts) == len(target.elts):
+                pairs = zip(target.elts, value.elts, strict=True)
+                return any([self._bind_target(t, v) for t, v in pairs])
         return self._bind_items(target, self.kind(value))
 
     def _bind_items(self, target: ast.expr, kind: Kind | None) -> bool:
-        """Bind each name in `target` to what an item of a value of `kind` carries."""
+        """Bind each name in `target` to what an item of a value of `kind` carries.
+
+        A starred name holds a list of the items.
+        """
         held = self._holder([kind])
         if held is None:
             return False
-        item = Kind.SECRET if tracked(held) else Kind.DERIVED
+        starred = [s for s in ast.walk(target) if isinstance(s, ast.Starred)]
+        rest = {id(n) for s in starred for n in ast.walk(s)}
         names = [n for n in ast.walk(target) if isinstance(n, ast.Name)]
-        return any([self._raise_name(n, item) for n in names])
+        bound = [(n, held if id(n) in rest else item_kind(held)) for n in names]
+        return any([self._raise_name(n, n.id, k) for n, k in bound])
 
     def _bind_root(self, target: ast.expr, kind: Kind | None) -> bool:
         """Bind the name `target` is stored into or under: `d` for `d[k] = v` and `d |= v`."""
@@ -258,7 +273,7 @@ class _Module:
             stored = Kind.DERIVED
         else:
             stored = kind if root is target else Kind.HOLDER
-        return self._raise_name(root, stored, outward=True)
+        return self._raise_name(root, root.id, stored, outward=True)
 
     def _bind_defaults(
         self, function: ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda
@@ -285,26 +300,44 @@ class _Module:
             return self._bind_root(function.value, filled)
         if not isinstance(function, ast.Name):
             return False
-        risen = False
-        for definition in self.functions.get(function.id, []):
-            names = self.names[definition]
-            spread = [k.value for k in call.keywords if k.arg is None]
-            spread += [a for a in call.args if isinstance(a, ast.Starred)]
-            # No telling which parameter takes it.
-            spread_kind = self._holder(self.kind(a) for a in spread)
-            if spread_kind is not None:
-                handed = Kind.SECRET if tracked(spread_kind) else Kind.DERIVED
-                risen |= any([raise_kind(names, name, handed) for name in names])
-            arguments = definition.args
-            positional = [*arguments.posonlyargs, *arguments.args]
-            for parameter, value in zip(positional, call.args, strict=False):
-                if isinstance(value, ast.Starred):
-                    break
-                risen |= raise_kind(names, parameter.arg, self.kind(value))
-            for keyword in call.keywords:
-                if keyword.arg in names:
-                    risen |= raise_kind(names, keyword.arg, self.kind(keyword.value))
-        return risen
+        bound = [
+            handed
+            for definition in self.functions.get(function.id, [])
+            for handed in self._handed(definition, call)
+        ]
+        return any([raise_kind(names, name, kind) for names, name, kind in bound])
+
+    def _handed(
+        self, definition: ast.FunctionDef | ast.AsyncFunctionDef, call: ast.Call
+    ) -> Iterator[tuple[dict[str, Kind | None], str, Kind | None]]:
+        """What `call` hands each parameter of `definition`, as (its names, name, kind).
+
+        `*args` holds each positional value past the named parameters, and `**kwargs` each
+        keyword that names none of them.
+        """
+        names = self.names[definition]
+        arguments = definition.args
+        positional = [*arguments.posonlyargs, *arguments.args]
+        plain = list(takewhile(lambda a: not isinstance(a, ast.Starred), call.args))
+        for parameter, value in zip(positional, plain, strict=False):
+            yield names, parameter.arg, self.kind(value)
+        by_name = {a.arg for a in [*arguments.args, *arguments.kwonlyargs]}
+        named = [k for k in call.keywords if k.arg is not None]
+        for keyword in named:
+            if keyword.arg in by_name:
+                yield names, keyword.arg, self.kind(keyword.value)
+        loose = [k.value for k in named if k.arg not in by_name]
+        extra = [(arguments.vararg, plain[len(positional) :]), (arguments.kwarg, loose)]
+        for variadic, values in extra:
+            if variadic:
+                yield names, variadic.arg, self._holder(map(self.kind, values))
+        # From the first star on, no telling which parameter takes a value.
+        spread = [*call.args[len(plain) :]]
+        spread += [k.value for k in call.keywords if k.arg is None]
+        spread_kind = self._holder(map(self.kind, spread))
+        held = {a.arg for a, _values in extra if a}
+        for name in names:
+            yield names, name, spread_kind if name in held else item_kind(spread_kind)
 
     def kind(self, node: ast.expr) -> Kind | None:
         """What `node` carries, or None for a value the check does not track."""
@@ -327,12 +360,7 @@ class _Module:
         if isinstance(node, ast.DictComp) and node.value is not None:
             return self._holder([self.kind(node.value)])
         if isinstance(node, ast.Subscript):
-            base = self.kind(node.value)
-            if base is Kind.HOLDER or self._names_a_key(node.slice):
-                return Kind.SECRET
-            if base is Kind.PARAMETER:
-                literal = isinstance(node.slice, ast.Constant)
-                return None if literal else Kind.PARAMETER
+            return self._read(self.kind(node.value), node.slice)
         if isinstance(node, ast.Call) and self._is_modelled(node):
             return self._call_kind(node)
         if isinstance(node, ast.Call) and self._reads_a_plain_key(node):
@@ -345,6 +373,14 @@ class _Module:
             else [c for c in ast.iter_child_nodes(node) if isinstance(c, ast.expr)]
         )
         return self._derived(self.kind(c) for c in children)
+
+    def _read(self, base: Kind | None, key: ast.expr) -> Kind | None:
+        """What `key` reads from a value of `base`."""
+        if base is Kind.HOLDER or self._names_a_key(key):
+            return Kind.SECRET
+        if base is Kind.PARAMETER:
+            return None if isinstance(key, ast.Constant) else Kind.PARAMETER
+        return self._derived([base, self.kind(key)])
 
     def _names_a_key(self, node: ast.expr) -> bool:
         return (
@@ -403,28 +439,24 @@ class _Module:
         function = call.func
         if isinstance(function, ast.Name) and function.id in self.functions:
             return self.returns.get(function.id)
-        if self._is_shape(function) and _callee(function) != PAYLOAD:
+        if self._is_shape(function) and callee(function) != PAYLOAD:
             # A shape can return text, so what it returns is no holder to index.
             return text_kind((self.kind(a) for a in _arguments(call)), Kind.HOLDER)
         return Kind.SECRET
 
     def refusals(self) -> Iterator[str]:
+        yield from unreadable(self.tree, self.parent)
         for node in ast.walk(self.tree):
-            if isinstance(node, ast.Call) and _callee(node.func) in _FORMATTERS:
-                yield (
-                    f"line {node.lineno}: {ast.unparse(node.func)}() interpolates "
-                    "where the check cannot read; write an f-string"
-                )
-            if isinstance(node, ast.expr) and self._names_a_formatter(node):
-                yield (
-                    f"line {node.lineno}: a formatter is passed or bound as a value, "
-                    "where the check cannot read what it is called with"
-                )
             if isinstance(node, ast.expr) and self._formats_with_percent(node):
                 yield (
                     f"line {node.lineno}: % interpolates a parameter's value where "
                     "the check cannot read; write an f-string"
                 )
+            if isinstance(node, ast.Match):
+                subject = self.kind(node.subject)
+                for case in node.cases:
+                    for part in tests(case.pattern, subject, self._holder, self._read):
+                        yield f"line {part.lineno}: a match pattern tests a secret"
             if isinstance(node, ast.Name) and self._escapes(node):
                 yield (
                     f"line {node.lineno}: a function that returns a secret is passed or "
@@ -441,25 +473,6 @@ class _Module:
             kind = self.kind(node)
             if kind is not None and tracked(kind) and not self._allowed(node, kind):
                 yield f"line {node.lineno}: {position(self.parent[node])}"
-
-    def _names_a_formatter(self, node: ast.AST) -> bool:
-        """Whether `node` reaches a formatter other than by calling it where it is named.
-
-        That covers `s.format` and `format` bound or passed as a value, and a formatter named
-        by a string, as `getattr(s, "format")` and `str.__dict__["format"]` name one.
-        """
-        parent = self.parent.get(node)
-        called = isinstance(parent, ast.Call) and parent.func is node
-        if isinstance(node, ast.Attribute):
-            return node.attr in _FORMATTERS and not called
-        if isinstance(node, ast.Name):
-            loaded = isinstance(node.ctx, ast.Load)
-            return node.id in _FORMATTERS and loaded and not called
-        if isinstance(node, ast.Constant):
-            key = isinstance(parent, ast.Subscript) and parent.slice is node
-            passed = isinstance(parent, ast.Call | ast.keyword) or key
-            return node.value in _FORMATTERS and passed
-        return False
 
     def _formats_with_percent(self, node: ast.AST) -> bool:
         """Whether `node` is `"text" % values` whose values a parameter built.
@@ -506,6 +519,9 @@ class _Module:
             return holder and node is parent.value
         if isinstance(parent, ast.For | ast.AsyncFor | ast.comprehension):
             return holder and node is parent.iter
+        if isinstance(parent, ast.Match):
+            # Its patterns take the holder apart, and `tests` refuses each that compares.
+            return holder
         if isinstance(parent, ast.Attribute):
             if isinstance(parent.ctx, ast.Store):
                 # The assignment that stores on it is the one refused.
@@ -560,7 +576,7 @@ class _Module:
         if isinstance(function, ast.Attribute) and function.attr in _FILLERS:
             return True
         # `refusals` reports a formatter once, for the call itself.
-        if _callee(function) in _FORMATTERS:
+        if callee(function) in FORMATTERS:
             return True
         # An error may name a parameter. It may not name what the module knows is a secret,
         # because a failed render prints the error.
@@ -588,9 +604,3 @@ def _defaults(arguments: ast.arguments) -> list[ast.expr]:
 
 def _arguments(call: ast.Call) -> list[ast.expr]:
     return [*call.args, *(keyword.value for keyword in call.keywords)]
-
-
-def _callee(function: ast.expr) -> str | None:
-    if isinstance(function, ast.Name):
-        return function.id
-    return function.attr if isinstance(function, ast.Attribute) else None
