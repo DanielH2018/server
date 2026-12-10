@@ -34,13 +34,12 @@ as in `ctx[f"app_{component}_limit"]`, and text a known secret was written into 
 Every other position is refused: an operand, a slice, a method, a
 comparison, a test, an error's message, and an argument to anything else. So is each way
 out of a function that the check cannot follow to its reader: a `yield`, a method's
-`return`, an attribute, a class body's name, and a function passed or bound as a value. `format()`,
-`.format()`, `.format_map()` and `.vformat()` are refused when the text or a value they take
-carries anything the check tracks, because they interpolate where the check cannot read. So
-is `%` on text. A call whose text and values carry nothing, as in
-`SCRIPT.format(uid=ctx["puid"])`, is allowed in a role's builder, and every formatter call is
-refused in a library module. A formatter bound or passed as a value, or named by a string as
-`getattr(s, "format")` names one, is refused everywhere.
+`return`, an attribute, a class body's name, and a function passed or bound as a value. Every call of
+`format()`, `.format()`, `.format_map()`, `.vformat()` and `.format_field()` is refused,
+whatever it takes, because it interpolates where the check cannot read: a value the check
+does not track may still hold a secret, as `locals()` does. So is a formatter bound or
+passed as a value, or named by a string as `getattr(s, "format")` names one, and `%` on text
+whose operand a parameter built.
 
 A library shape is a name imported from `renderer.builders`. The check does not follow text
 into one: a library module is checked on its own, where the secret is a parameter. So the
@@ -65,7 +64,7 @@ from renderer.builders.secret_kinds import (
 LIBRARY = "renderer.builders"
 # Its text holds each secret its template names.
 PAYLOAD = "payload"
-_FORMATTERS = {"format", "format_map", "vformat", "__format__"}
+_FORMATTERS = {"format", "format_map", "vformat", "format_field", "__format__"}
 _FILLERS = {"append", "extend", "insert", "add", "update", "setdefault"}
 _HOLDER_METHODS = _FILLERS | {"items", "values", "keys", "get", "pop", "copy"}
 _SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
@@ -411,7 +410,7 @@ class _Module:
 
     def refusals(self) -> Iterator[str]:
         for node in ast.walk(self.tree):
-            if isinstance(node, ast.Call) and self._formats_a_carrier(node):
+            if isinstance(node, ast.Call) and _callee(node.func) in _FORMATTERS:
                 yield (
                     f"line {node.lineno}: {ast.unparse(node.func)}() interpolates "
                     "where the check cannot read; write an f-string"
@@ -443,24 +442,11 @@ class _Module:
             if kind is not None and tracked(kind) and not self._allowed(node, kind):
                 yield f"line {node.lineno}: {position(self.parent[node])}"
 
-    def _formats_a_carrier(self, call: ast.Call) -> bool:
-        """Whether `call` is a formatter that a secret, a holder or a parameter could reach.
-
-        In a library module, where the check does not follow copies, that is every one.
-        """
-        function = call.func
-        if _callee(function) not in _FORMATTERS:
-            return False
-        if not self.follows_copies:
-            return True
-        text = [function.value] if isinstance(function, ast.Attribute) else []
-        return any(self.kind(v) is not None for v in [*text, *_arguments(call)])
-
     def _names_a_formatter(self, node: ast.AST) -> bool:
         """Whether `node` reaches a formatter other than by calling it where it is named.
 
         That covers `s.format` and `format` bound or passed as a value, and a formatter named
-        by a string, as `getattr(s, "format")` names one.
+        by a string, as `getattr(s, "format")` and `str.__dict__["format"]` name one.
         """
         parent = self.parent.get(node)
         called = isinstance(parent, ast.Call) and parent.func is node
@@ -470,7 +456,8 @@ class _Module:
             loaded = isinstance(node.ctx, ast.Load)
             return node.id in _FORMATTERS and loaded and not called
         if isinstance(node, ast.Constant):
-            passed = isinstance(parent, ast.Call | ast.keyword)
+            key = isinstance(parent, ast.Subscript) and parent.slice is node
+            passed = isinstance(parent, ast.Call | ast.keyword) or key
             return node.value in _FORMATTERS and passed
         return False
 

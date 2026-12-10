@@ -174,9 +174,6 @@ ACCEPTED = {
         "def quantity(password):\n        return str(password)\n"
         '    value = quantity("64Mi")'
     ),
-    "a format of values that carry nothing": (
-        'value = "count: {count}".format(count=ctx["port"])'
-    ),
     "a helper handed no secret": (
         'def text(name):\n        return f"config/{name}".upper()\n'
         '    value = text("app")'

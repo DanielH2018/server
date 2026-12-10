@@ -1,8 +1,10 @@
-"""The case table for a copy of `ctx`: what `refused_uses` must refuse and what it must pass.
+"""The case table for formatters and copies of `ctx`: what `refused_uses` refuses and passes.
 
 `SecretRef.__format__("")` gives the value, because an f-string field needs it, so any
-formatter that reaches a `SecretRef` inside a copy of `ctx` hands the plaintext on:
-`"{0[redis_password]}".format(dict(ctx)).upper()` returns it uppercased. The table is the
+formatter that reaches a `SecretRef` hands the plaintext on:
+`"{0[redis_password]}".format(dict(ctx)).upper()` returns it uppercased. A formatter is
+refused whatever it takes, because a value the check does not track, such as `locals()`,
+can still hold one. A copy of `ctx` is followed into an f-string. The table is the
 specification of the rule; a change to the check keeps every row green.
 
 Run: uv run pytest scripts/renderer/tests/builder/test_builder_secret_uses_ctx_copies.py
@@ -94,6 +96,10 @@ ROUTES = {
         'value = getattr("{0[redis_password]}", "format")(dict(ctx))',
         "a formatter is passed or bound",
     ),
+    "a formatter read by a string key": (
+        'value = str.__dict__["format_map"]("{redis_password}", dict(ctx))',
+        "a formatter is passed or bound",
+    ),
     "format passed as a value": (
         "value = list(map(format, ctx.values()))",
         "a formatter is passed or bound",
@@ -102,31 +108,74 @@ ROUTES = {
         'value = string.Formatter().vformat("{redis_password}", (), dict(ctx))',
         ".vformat() interpolates",
     ),
+    "string.Formatter().format_field": (
+        'value = string.Formatter().format_field(ctx[key], "").upper()',
+        ".format_field() interpolates",
+    ),
 }
 
-REFUSED = {
-    **{
-        f"{use} of {copy}": (body.format(copy=text), problem)
-        for copy, text in COPIES.items()
-        for use, (body, problem) in USES.items()
-    },
-    **ROUTES,
+# A value the check does not track, each fed to a formatter: the formatter is refused alone.
+UNTRACKED = {
+    "locals()": (
+        'pw = ctx["redis_password"]\n    value = "{pw}".format_map(locals()).upper()',
+        ".format_map() interpolates",
+    ),
+    "locals() into a script, encoded": (
+        'pw = ctx["redis_password"]\n'
+        '    value = base64.b64encode("pass {pw}".format(**locals()).encode()).decode()',
+        ".format() interpolates",
+    ),
+    "a with target": (
+        "with contextlib.nullcontext(ctx) as c:\n"
+        '        value = "{0[redis_password]}".format(c).upper()',
+        ".format() interpolates",
+    ),
+    "an except target": (
+        "try:\n        raise LookupError(ctx)\n    except LookupError as e:\n"
+        '        value = "{0[redis_password]}".format(e.args[0]).upper()',
+        ".format() interpolates",
+    ),
+    "a generator's yield": (
+        "def gen():\n        yield ctx\n"
+        '    value = "{redis_password}".format_map(next(gen())).upper()',
+        ".format_map() interpolates",
+    ),
+    "a frame's locals": (
+        'pw = ctx["redis_password"]\n'
+        '    value = "{0}".format(sys._getframe().f_locals["pw"]).upper()',
+        ".format() interpolates",
+    ),
+    "unwrap()": (
+        "from renderer.builders.secret import unwrap\n"
+        '    value = "{redis_password}".format_map(unwrap(ctx)).upper()',
+        ".format_map() interpolates",
+    ),
+    "a key that names no secret": (
+        'value = SCRIPT.format(puid=ctx["puid"], pgid=ctx["pgid"])',
+        ".format() interpolates",
+    ),
 }
 
-# The formatter calls of the roles on master, which read only keys that name no secret.
+ENTRY_ARGS = (
+    "def manifests(*args):\n"
+    "    ctx = args[0]\n"
+    '    value = "{0[redis_password]}".format(ctx).upper()\n'
+    '    return {"secret.yaml": [value]}\n'
+)
+
+# The f-strings that the formatter calls of code-server, dri-device-plugin and headlamp became.
 PASSED = {
-    "code-server's seed script": (
-        'value = SEED_SCRIPT.format(puid=ctx["puid"], pgid=ctx["pgid"])'
+    "a helper's f-string of keys that name no secret": (
+        "def seed(puid, pgid):\n"
+        '        return f"chown {puid}:{pgid} /keep\\n"\n'
+        '    value = seed(ctx["puid"], ctx["pgid"])'
     ),
-    "dri-device-plugin's device": (
-        'value = DEVICE.format(count=ctx["dri_device_plugin_count"])'
-    ),
-    "headlamp's plugin fetch": (
-        'plugins = ctx["headlamp_k8s_plugins"]\n'
-        '    value = "".join(\n'
-        '        FETCH_PLUGIN.format(**{"asset_prefix": "", **plugin})\n'
-        "        for plugin in plugins\n"
-        "    )"
+    "an f-string of each item of a list a literal key reads": (
+        "def fetch(plugin):\n"
+        '        name, version = plugin["name"], plugin["version"]\n'
+        '        prefix = plugin.get("asset_prefix", "")\n'
+        '        return f"wget {prefix}{name}-{version}.tgz\\n"\n'
+        '    value = "".join(fetch(p) for p in ctx["headlamp_k8s_plugins"])'
     ),
     "% of a key that names no secret": 'value = "%d" % ctx["port"]',
     "a method on a key that names no secret": "value = f\"{ctx['domain']}\".upper()",
@@ -139,9 +188,9 @@ PASSED = {
 }
 
 
-def _builder(body: str) -> ast.Module:
-    return ast.parse(
-        "import collections, copy, string, types\n"
+def _builder(body: str) -> str:
+    return (
+        "import base64, collections, contextlib, copy, string, sys, types\n"
         "def manifests(ctx):\n"
         '    key = "redis_" + ctx["suffix"]\n'
         f"    {body}\n"
@@ -149,12 +198,29 @@ def _builder(body: str) -> ast.Module:
     )
 
 
-@pytest.mark.parametrize("body, problem", REFUSED.values(), ids=REFUSED.keys())
-def test_a_copy_of_ctx_that_reaches_a_formatter_is_flagged(body, problem):
-    found = refused_uses(_builder(body), KEYS, ENTRY)
+REFUSED = {
+    **{
+        f"{use} of {copy}": (_builder(body.format(copy=text)), problem)
+        for copy, text in COPIES.items()
+        for use, (body, problem) in USES.items()
+    },
+    **{name: (_builder(body), problem) for name, (body, problem) in ROUTES.items()},
+    **{
+        f"a formatter of {name}": (_builder(body), problem)
+        for name, (body, problem) in UNTRACKED.items()
+    },
+    "a formatter of the entry's *args": (ENTRY_ARGS, ".format() interpolates"),
+}
+
+
+@pytest.mark.parametrize("source, problem", REFUSED.values(), ids=REFUSED.keys())
+def test_a_formatter_or_a_copy_of_ctx_that_could_ship_a_secret_is_flagged(
+    source, problem
+):
+    found = refused_uses(ast.parse(source), KEYS, ENTRY)
     assert any(problem in line for line in found), found
 
 
 @pytest.mark.parametrize("body", PASSED.values(), ids=PASSED.keys())
-def test_a_formatter_of_keys_that_name_no_secret_is_clean(body):
-    assert refused_uses(_builder(body), KEYS, ENTRY) == []
+def test_an_f_string_of_keys_that_name_no_secret_is_clean(body):
+    assert refused_uses(ast.parse(_builder(body)), KEYS, ENTRY) == []

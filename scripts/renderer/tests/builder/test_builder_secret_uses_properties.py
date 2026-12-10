@@ -102,6 +102,8 @@ COPY_ENDINGS = [
     'value = "{{redis_password}}".format_map({name})',
     'value = f"{{{name}[key]}}".upper()',
     "value = format({name}[key])",
+    'value = "%(redis_password)s" % {name}',
+    'value = string.Formatter().format_field({name}[key], "").upper()',
 ]
 
 routes = st.lists(st.sampled_from(ROUTES), max_size=6)
@@ -115,7 +117,7 @@ def test_a_copy_of_ctx_that_reaches_a_formatter_is_flagged(copies):
     body = "".join(f"    {line}\n" for line in lines)
     for ending in COPY_ENDINGS:
         source = (
-            "import copy\n"
+            "import copy, string\n"
             "def manifests(ctx):\n"
             f"{body}"
             f"    {ending.format(name=f'v{len(copies)}')}\n"
