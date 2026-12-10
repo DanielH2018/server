@@ -8,6 +8,8 @@ from functools import cache
 
 from _k8s_render import rendered_docs
 from _property_table import Property
+from lib import yaml_fast
+from lib.json_types import as_object
 from _workload_property_rows import (
     MIN_POD_TEMPLATES,
     POD_TEMPLATES_MUST_FIND,
@@ -103,6 +105,31 @@ _OBSERVABILITY = {
         "matchLabels": {"kubernetes.io/metadata.name": "observability"}
     }
 }
+
+
+def _lapi_config(role: str, tpl: str, doc: dict):
+    if role == "crowdsec" and doc["kind"] == "Secret":
+        if doc["metadata"]["name"] == "crowdsec-config":
+            yield "crowdsec-config", doc
+
+
+def _remote_registration_offence(role: str, secret: dict) -> str | None:
+    text = (secret.get("stringData") or {}).get("config.yaml.local")
+    if text is not None:
+        local = as_object(yaml_fast.safe_load(text), "config.yaml.local")
+        api = as_object(local.get("api", {}), "config.yaml.local api")
+        server = as_object(api.get("server", {}), "config.yaml.local api.server")
+        if server.get("disable_remote_lapi_registration") is True:
+            return None
+    return (
+        "config.yaml.local does not set api.server.disable_remote_lapi_registration: true, so "
+        "any caller that reaches the LAPI can POST /v1/watchers and create a pending machine"
+    )
+
+
+def _lapi_secret(local: str | None) -> dict:
+    data = {} if local is None else {"config.yaml.local": local}
+    return {"stringData": data}
 
 
 def _binding(policy: str) -> dict:
@@ -202,5 +229,32 @@ SECURITY_PROPERTIES = (
             ),
         ),
         must_find=frozenset({"longhorn-manager-allow-metrics-scrape"}),
+    ),
+    Property(
+        name="crowdsec-lapi-refuses-remote-registration",
+        reason=(
+            "Every CrowdSec machine is added inside the LAPI pod, by lapi-register or the "
+            "entrypoint's `cscli machines add`, and agents only log in. With remote "
+            "registration on, any pod or LAN client that reaches the LAPI can create pending "
+            "machines through POST /v1/watchers."
+        ),
+        select=_lapi_config,
+        offence=_remote_registration_offence,
+        red=("crowdsec", _lapi_secret(None)),
+        more_red=(
+            (
+                "crowdsec",
+                _lapi_secret(
+                    "api:\n  server:\n    disable_remote_lapi_registration: false\n"
+                ),
+            ),
+        ),
+        green=(
+            "crowdsec",
+            _lapi_secret(
+                "api:\n  server:\n    disable_remote_lapi_registration: true\n"
+            ),
+        ),
+        must_find=frozenset({"crowdsec-config"}),
     ),
 )

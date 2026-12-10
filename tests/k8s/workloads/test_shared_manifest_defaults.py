@@ -103,7 +103,6 @@ ROLES_WITH_A_DEFAULT_INGRESSROUTE = frozenset(
         "headlamp",
         "home-assistant",
         "homepage",
-        "ical-proxy",
         "jellyfin",
         "karakeep",
         "karma",
@@ -237,7 +236,7 @@ def test_no_two_roles_ship_a_byte_identical_template(basename):
 # Roles whose own template the render comparison must reach, so an empty candidate set fails.
 MUST_COMPARE = {
     "service.yaml": frozenset({"tdarr", "pihole"}),
-    "ingressroute.yaml": frozenset({"n8n", "crowdsec"}),
+    "ingressroute.yaml": frozenset({"n8n", "navidrome"}),
 }
 
 

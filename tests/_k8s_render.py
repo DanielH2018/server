@@ -89,6 +89,8 @@ _CACHE: tuple | None = None
 _TEXTS: list[tuple[str, str, str]] = []
 # Filled with _CACHE, from the same shared render. Only reachable through rendered_tags().
 _TAGS: dict[str, RenderedTag] = {}
+# A second copy of (_CACHE, _TAGS) that no reader is handed, for `mutated()` to compare with.
+_PRISTINE: tuple | None = None
 # The `render_share` key of the whole render. The tree is its only input.
 SHARE_KEY = ["k8s_rendered_docs"]
 
@@ -117,16 +119,31 @@ def rendered_docs():
     # DECIDED: shared docs, not deep copies. Every call site iterates and asserts; none mutates
     # a doc, and copying 323 dicts per call would spend a slice of what the cache saves. A test
     # that needs to mutate one must copy it itself — mutating in place corrupts every later
-    # test in the same worker.
+    # test in the same worker. `render_share` enforces the rule through `mutated()`.
     """
-    global _CACHE
+    global _CACHE, _PRISTINE
     if _CACHE is None:
         docs, texts, tags = shared_value(SHARE_KEY, render)
         _TEXTS[:] = texts
         _TAGS.clear()
         _TAGS.update(tags)
         _CACHE = docs
+        pristine_docs, _texts, pristine_tags = shared_value(SHARE_KEY, render)
+        _PRISTINE = (pristine_docs, pristine_tags)
     return iter(_CACHE)
+
+
+def mutated() -> bool:
+    """Whether a reader changed a doc or a tag of the shared render in place since it loaded.
+
+    A changed render is dropped, so the next reader loads an unchanged copy. The texts are
+    strings, which no reader can change.
+    """
+    global _CACHE
+    if _CACHE is None or (_CACHE, _TAGS) == _PRISTINE:
+        return False
+    _CACHE = None
+    return True
 
 
 def rendered_texts():
