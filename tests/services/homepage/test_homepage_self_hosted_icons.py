@@ -31,7 +31,7 @@ def _shipped_icons() -> set[str]:
     [text] = [
         text
         for role, template, text in rendered_texts()
-        if role == "homepage" and template == "icons-configmap.yaml.j2"
+        if role == "homepage" and template == "icons-configmap.yaml"
     ]
     configmap: dict = as_object(yaml_fast.safe_load(text), "icons-configmap.yaml")
     return set(configmap["binaryData"])

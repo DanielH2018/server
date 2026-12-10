@@ -360,7 +360,7 @@ def _verifying_role(tmp_path, tag):
     roles = tmp_path / "roles"
     shutil.copytree(K8S_ROLES / tag, roles / tag)
     verify = roles / tag / "templates" / "verify"
-    verify.mkdir()
+    verify.mkdir(parents=True)
     (verify / "verify-check.yaml.j2").write_text(VERIFY_TEMPLATE)
     return roles
 

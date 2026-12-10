@@ -1,11 +1,11 @@
 # karakeep — bookmark archiving, with a search index and an AI tagger
 
 Karakeep (the app), a `karakeep-chrome` headless-shell Deployment for page snapshots
-(`k8s/roles/karakeep/templates/deployment-chrome.yaml.j2`), a
-Meilisearch Deployment for search (`k8s/roles/karakeep/templates/deployment-meilisearch.yaml.j2`),
+(`k8s/roles/karakeep/builder.py:chrome_deployment`), a
+Meilisearch Deployment for search (`k8s/roles/karakeep/builder.py:meilisearch_deployment`),
 and a `time-tagger` Deployment that calls the app's API on a
 loop to auto-tag bookmarks
-(`k8s/roles/karakeep/templates/deployment-time-tagger.yaml.j2:DECIDED: a plain (non-subPath) ConfigMap mount under a re-exec loop`).
+(`k8s/roles/karakeep/builder.py:DECIDED: a plain (non-subPath) ConfigMap mount under a re-exec loop`).
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
@@ -14,8 +14,8 @@ loop to auto-tag bookmarks
   `ghcr.io/karakeep-app/karakeep-chrome` (`karakeep_k8s_chrome_image`), `getmeili/meilisearch`
   (`karakeep_k8s_meili_image`), `ghcr.io/danielh2018/karakeep` (`karakeep_k8s_tagger_image`)
 - **Route:** `karakeep.<domain>` · `karakeep.local.<domain>`, Authelia one_factor
-- **Claims:** `karakeep-meili` (no backup (StorageClass longhorn-nobackup)), `karakeep-data`
-  (weekly -> B2 (default target))
+- **Claims:** `karakeep-data` (weekly -> B2 (default target)), `karakeep-meili` (no backup
+  (StorageClass longhorn-nobackup))
 <!-- /generated_from -->
 
 - **Flux applies it.** Its `containers_list` entry is
@@ -38,7 +38,7 @@ loop to auto-tag bookmarks
 ## No screenshots; the pruner only logs until `karakeep_k8s_pruner_apply` is true
 
 - **Karakeep takes no screenshots** (`CRAWLER_STORE_SCREENSHOT=false` in
-  `templates/deployment.yaml.j2`). The operator ruled that screenshots cost more backup storage than they are worth. No mount could keep
+  `k8s/roles/karakeep/builder.py:deployment`). The operator ruled that screenshots cost more backup storage than they are worth. No mount could keep
   them alone out of the weekly backup. The `karakeep-stores-no-screenshots` row of
   `tests/k8s/rendered_properties/_image_property_rows.py` is the guard. The archive pruner
   detaches the screenshots stored earlier, 30 days after each bookmark is archived.
@@ -69,7 +69,7 @@ loop to auto-tag bookmarks
   `tests/repo/_config_rows.py` together. `defaults/main.yml` names the upstream commit.
 - **`AUTH_TRUSTED_ORIGINS` lists the two names the role routes, never upstream's `*`**.
   A browser that reaches the app by any other name is refused, so add that origin
-  to the list in `deployment.yaml.j2` if one is ever needed. The
+  to the list in `k8s/roles/karakeep/builder.py:deployment` if one is ever needed. The
   `karakeep-auth-trusted-origins-are-its-own-names` row in
   `tests/k8s/rendered_properties/_image_property_rows.py` is the guard.
 

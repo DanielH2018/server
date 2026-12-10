@@ -11,18 +11,19 @@ THE DOMAIN SUFFIX IS NOT BAKED IN. `ingressroute.yml.j2` builds the hostname as
 public one too. A baked FQDN would pick one tier for every reader, so this prints the hostname
 LABEL and says so — the same choice scripts/docs/service_catalog.py records in its FIELD NOTES.
 
-STATIC PARSING ONLY: yaml.safe_load over the inventory, plain regex over template text.
+`docs.catalog_lib.route_facts` reads each route: template text for a role that renders
+templates, and the render for a role with a builder.
 
 Usage::
 
     uv run python scripts/docs/reference/networking.py --out docs/reference/networking.md
 """
 
-import re
 from pathlib import Path
 
 from docs.catalog_lib.route_facts import (
     LAN,
+    extra_middlewares,
     has_page,
     ingressroute_templates,
     linkify_fqdns,
@@ -37,9 +38,6 @@ from lib.repo_paths import K8S_ROLES, K8S_SERVICES
 
 _ALWAYS = "rate-limit"
 
-_EXTRA_MW_RE = re.compile(r"extra_middlewares\s*=\s*\[([^\]]*)\]")
-_QUOTED_RE = re.compile(r"['\"]([^'\"]+)['\"]")
-
 
 def build_rows(
     inventory: Inventory = REPO_INVENTORY, k8s_roles: Path = K8S_ROLES
@@ -50,17 +48,13 @@ def build_rows(
     rows = []
     for entry in estate.services:
         name = entry["name"]
-        templates = ingressroute_templates(k8s_roles / str(name), entry)
-        if not templates:
+        if not ingressroute_templates(k8s_roles / str(name), entry):
             continue
-        text = "\n".join(p.read_text() for p in templates)
 
         middlewares = [_ALWAYS]
         if gated(entry):
             middlewares.append("authelia")
-        match = _EXTRA_MW_RE.search(text)
-        if match:
-            middlewares.extend(_QUOTED_RE.findall(match.group(1)))
+        middlewares.extend(extra_middlewares(k8s_roles / str(name), entry))
 
         label = str(entry.get("hostname", name))
         reach = reachability(k8s_roles / str(name), inventory, entry)

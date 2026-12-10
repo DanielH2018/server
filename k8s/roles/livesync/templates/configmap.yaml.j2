@@ -1,9 +1,0 @@
----
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: livesync-config
-  namespace: {{ k8s_namespace }}
-data:
-  local.ini: |
-{{ lookup('template', role_file('templates/config/local.ini.j2')) | indent(4, true) }}

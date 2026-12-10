@@ -16,7 +16,7 @@ calendars, one feed each, for the Homepage calendar widget. See repo-root `CLAUD
   The role's defaults name it through `k8s_ghcr_pull_host`. The image is built
   from `templates/Dockerfile.j2`, with the Flask app in `files/ical_proxy.py`, shipped into the
   image as `app.py`.
-- **Host:** daniel-server, by the preferred node affinity in `k8s/roles/ical-proxy/templates/deployment.yaml.j2`
+- **Host:** daniel-server, by the preferred node affinity in `k8s/roles/ical-proxy/builder.py:deployment`
 - **The route guards by ClientIP** so only Homepage reads the unauthenticated private feeds
 - **Flux applies it.** Its `containers_list` entry is
   in `k8s/services.yml`, so nothing applies it by hand, and a merged change reaches the cluster when
@@ -49,9 +49,9 @@ calendars, one feed each, for the Homepage calendar widget. See repo-root `CLAUD
 
 - Aggregates Google + Obsidian ICS URLs (`calendar_1/2/4` from secrets, rendered by
   `k8s/roles/ical-proxy/defaults/main.yml:render_secrets`), refreshing every 15 min
-  (`REFRESH_INTERVAL` in `k8s/roles/ical-proxy/templates/deployment.yaml.j2`, read by
+  (`REFRESH_INTERVAL` in `k8s/roles/ical-proxy/builder.py:deployment`, read by
   `k8s/roles/ical-proxy/files/ical_proxy.py:refresh_loop`). Not exposed publicly — Homepage
-  consumes it over the private network (`k8s/roles/ical-proxy/templates/ingressroute.yaml.j2`).
+  consumes it over the private network (`k8s/roles/ical-proxy/builder.py:manifests`).
 - **A failed refresh keeps the last good copy, so `/calendar<n>.ics` answers 200 however
   stale it is.** `/health` answers 503, naming each stale feed, once a configured feed has gone
   `STALE_AFTER_INTERVALS` times `REFRESH_INTERVAL` without a successful refresh

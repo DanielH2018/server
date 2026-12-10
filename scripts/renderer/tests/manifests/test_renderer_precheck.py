@@ -113,7 +113,7 @@ def test_a_rendered_precheck_directory_applies_before_its_tag_and_passes_check_b
     roles = tmp_path / "roles"
     shutil.copytree(K8S_ROLES / TAG, roles / TAG)
     precheck = roles / TAG / "templates" / "precheck"
-    precheck.mkdir()
+    precheck.mkdir(parents=True)
     (precheck / "precheck-check.yaml.j2").write_text(CHECK_TEMPLATE)
     cluster_file = tmp_path / CLUSTER_VARS_FILE
     cluster_file.write_text(DOTENV)

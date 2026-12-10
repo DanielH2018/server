@@ -140,7 +140,7 @@ ROWS = (
             Subject("b.yml", "# src: test_commented.py is not a ship\n"),
             Subject("c.yml", "{# test_render.py pins this block #}\n"),
         ),
-        min_matches=26,
+        min_matches=24,
         # Two ConfigMap-inlined scripts.
         must_find=frozenset(
             {
@@ -187,7 +187,7 @@ ROWS = (
             ),
             Subject("b.yml", "example_config_files:\n  - settings.yaml\n"),
         ),
-        min_matches=406,
+        min_matches=391,
         # The `*_files` lists the bare-entry alternative exists for.
         must_find=frozenset({"k8s/roles/home-assistant/defaults/main.yml"}),
     ),
@@ -257,7 +257,7 @@ ROWS = (
                 '          env:\n            - name: TZ\n              value: "{{ tz }}"\n',
             ),
         ),
-        min_matches=9,
+        min_matches=8,
         must_find=frozenset(
             {
                 "k8s/roles/qbittorrent/templates/deployment.yaml.j2",
@@ -352,7 +352,7 @@ ROWS = (
                 "cronjob.yaml.j2", "              resources:\n                limits:\n"
             ),
         ),
-        min_matches=100,
+        min_matches=92,
         must_find=frozenset(
             {
                 "k8s/roles/docs/templates/deployment.yaml.j2",

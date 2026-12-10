@@ -1,9 +1,0 @@
-{% from 'service.yml.j2' import service with context %}
----
-{{ service('karakeep', container_item.port) -}}
----
-# Names are load-bearing: karakeep dials them by name, and a mismatch fails only at first search or
-# snapshot.
-{{ service('karakeep-chrome', 9222) -}}
----
-{{ service('karakeep-meilisearch', 7700) -}}

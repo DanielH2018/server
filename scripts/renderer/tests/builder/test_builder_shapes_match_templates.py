@@ -71,7 +71,14 @@ def test_a_host_backed_entry_takes_the_host_service_and_not_the_default(role):
         edge.default_service(ctx)
 
 
-@pytest.mark.parametrize("role", _takers(ROUTE))
+def _bypasses(role: str) -> bool:
+    """Whether the role's entry adds public bypass routes, which the default template never writes."""
+    return "bridge_bypass_prefixes" in k8s_entries()[role]
+
+
+@pytest.mark.parametrize(
+    "role", [role for role in _takers(ROUTE) if not _bypasses(role)]
+)
 def test_the_default_routes_match_their_template(role):
     ctx = _context(role)
     assert _same(edge.default_ingressroutes(ctx), _template(ctx, ROUTE))
@@ -87,11 +94,44 @@ def test_the_default_routes_match_their_template_at_each_cluster_setting(overrid
     assert _same(edge.default_ingressroutes(ctx), _template(ctx, ROUTE))
 
 
+_BYPASS_ROUTES = """\
+{% from 'ingressroute.yml.j2' import ingressroute with context %}
+---
+{{ ingressroute(container_item.name, container_item.hostname, container_item.port, extra_middlewares=['csp-karakeep'], bypass_prefixes=container_item.bridge_bypass_prefixes) }}
+"""
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [{}, {"k8s_public_route": False}, {"k8s_tls_cert_resolver": ""}],
+    ids=["public", "no-public-route", "no-cert-resolver"],
+)
+def test_the_routes_of_an_entry_with_bypass_prefixes_match_the_macro(
+    tmp_path, overrides
+):
+    ctx = _context("karakeep", **overrides)
+    (tmp_path / "routes.yaml.j2").write_text(_BYPASS_ROUTES)
+    rendered = [
+        d
+        for d in yaml_fast.safe_load_all(
+            render_file(renderer_env(tmp_path, ctx), "routes.yaml.j2", ctx)
+        )
+        if d
+    ]
+
+    built = edge.default_ingressroutes(ctx, extra_middlewares=["csp-karakeep"])
+
+    assert _same(built, rendered)
+    names = [route["metadata"]["name"] for route in built]
+    assert ("karakeep-public-api-v1" in names) == ctx["k8s_public_route"]
+
+
 def test_the_roles_compared_hold_their_named_members():
     """Non-vacuity: a derived list that came back empty would compare nothing and pass."""
     services, routes = _takers(SERVICE), _takers(ROUTE)
     assert HOST_BACKED | {"karma", "home-assistant"} <= set(services)
     assert {"karma", "jellyfin"} <= set(routes)
+    assert _bypasses("karakeep") and not _bypasses("karma")
 
 
 _SHELLS = """\

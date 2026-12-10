@@ -233,7 +233,7 @@ browser's stored `/api/hash` value MISMATCHES the pod's (`src/pages/index.jsx`),
 with no stored value stores it and triggers nothing. A fresh pod visited only by fresh browsers
 therefore served the page without settings for the container's whole life, at 1/1 and with
 `probe.py health homepage` exiting 0. The `lifecycle.postStart` hook in
-`templates/deployment.yaml.j2` calls `/api/revalidate` once at startup, which regenerates `/`
+`k8s/roles/homepage/builder.py` calls `/api/revalidate` once at startup, which regenerates `/`
 from the config the pod can read. The catch branch of `getStaticProps` is a DIFFERENT failure
 and logs `<index>`; the baked page came from the success path and logs nothing, so a pod-log gate
 cannot see this one.
@@ -258,7 +258,7 @@ This section and the three after it hold the full reasons behind the role doc's 
 - **`mode: cluster` switches Ingress discovery ON unless `kubernetes.yaml.j2` says otherwise.**
   Upstream reads `traefik` and `gateway` as absent-is-off, but `ingress-list.js` destructures
   `const { ingress = true }`, so an omitted key is a cluster-wide `ingresses.networking.k8s.io`
-  list on every page load. `rbac.yaml.j2` grants no such read, so each page load logs an RBAC
+  list on every page load. The role's ClusterRole grants no such read, so each page load logs an RBAC
   denial that buries the widget errors that matter.
   `ingress: false` removes the call rather than permitting it; this cluster routes with
   `IngressRoute` CRDs and owns no `Ingress` object, so the grant would list an empty set
@@ -317,7 +317,7 @@ This section and the three after it hold the full reasons behind the role doc's 
 - **The image ships a render of `/` made with no settings, and only a startup hook replaces
   it.** `next build` bakes the page, nothing expires it, and the pod serves it at 1/1 with
   `probe.py health homepage` exiting 0. The `lifecycle.postStart` hook in
-  `templates/deployment.yaml.j2` calls `/api/revalidate` once at startup, which regenerates `/`
+  `k8s/roles/homepage/builder.py` calls `/api/revalidate` once at startup, which regenerates `/`
   from the config the pod can read. ENFORCED by the `homepage-revalidates-on-start` row of
   `tests/k8s/rendered_properties/_workload_property_rows.py`; a browser tab reading
   `Homepage` is the symptom, and the measurements are on the docs page.
@@ -335,7 +335,7 @@ This section and the three after it hold the full reasons behind the role doc's 
   Renovate automerges the image bump.
 - **Flux prunes the cluster-scoped RBAC.** Flux prunes by its own inventory, which holds the ClusterRole and
   ClusterRoleBinding, so dropping one from
-  `rbac.yaml.j2` deletes it live at the next promotion. Deleting the Kustomization deletes them
+  `k8s/roles/homepage/builder.py` deletes it live at the next promotion. Deleting the Kustomization deletes them
   too, because the tag takes the default deletion policy.
 - **The config Secret substitutes from `homelab-cluster-vars`.** Every credential the widgets
   use is a `${<key>}` placeholder in the published render. Flux substitutes the values from

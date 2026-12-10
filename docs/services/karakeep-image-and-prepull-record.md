@@ -36,7 +36,7 @@ The in-cluster time-tagger image is 91.3 MB in six layers. On 2026-10-18 its lar
 - **`AUTH_TRUSTED_ORIGINS` lists the two names the role routes, not upstream's `*`** (#5781).
   Since 0.34 the app signs in through better-auth, which accepts a sign-in only from
   `NEXTAUTH_URL` and the origins in this variable. Upstream defaults it to `*`, meaning
-  whatever address the request arrived on. `deployment.yaml.j2` sets it to
+  whatever address the request arrived on. `k8s/roles/karakeep/builder.py` sets it to
   `https://<hostname>.<domain>,https://<hostname>.local.<domain>`, built from the same
   variables as `NEXTAUTH_URL`. A browser that reaches the app by a LAN IP or any other name
   is refused, so add that origin to the list if one is ever needed. The row
@@ -88,7 +88,7 @@ The in-cluster time-tagger image is 91.3 MB in six layers. On 2026-10-18 its lar
   incident, and `defaults/main.yml` has the measurements.
   The `prepull-*` rows of `tests/k8s/rendered_properties/test_rendered_properties.py` hold the render.
 - **The two backend NetworkPolicies ship in THIS role, not in netpol-baseline** (#1620).
-  `deployment.yaml.j2`'s `wait-for-deps` initContainer retries `karakeep-chrome:9222` and
+  The app Deployment's `wait-for-deps` initContainer retries `karakeep-chrome:9222` and
   `karakeep-meilisearch:7700` in an unbounded loop, and the baseline admits neither path, so a
   policy one role away meant `--tags karakeep` could stage a pod that sat in Init forever with
   no restart count to read. karakeep itself only DEGRADES without meilisearch — it logs search
@@ -96,8 +96,8 @@ The in-cluster time-tagger image is 91.3 MB in six layers. On 2026-10-18 its lar
   difference from authelia's session store (#1609, where the app exits).
   `tests/services/apps/test_karakeep_backend_policies.py` pins the co-location, the ports and
   the two files' place in the role's resolved `manifests_files`. Each port and caller list is a `netpol_fences` item with
-  `role_owned: true` on this role's `containers_list` entry, and each template renders its item
-  through the `networkpolicy` macro. The policies carry no `netpol_baseline_enforced` branch: that
+  `role_owned: true` on this role's `containers_list` entry, and `k8s/roles/karakeep/builder.py` renders each item
+  through `scripts/renderer/builders/edge.py`'s `networkpolicy`. The policies carry no `netpol_baseline_enforced` branch: that
   lever is a netpol-baseline role default and role defaults are role-scoped, so it does not
   resolve here.
 - **The time-tagger's image is built in-cluster**, from `templates/Dockerfile.j2`, since #2672

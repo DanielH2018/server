@@ -284,7 +284,10 @@ rules, the bundle and the round trip.
   `scripts/renderer/builders/edge.py` holds a Service, the default Service and IngressRoutes
   of an entry, the Service and EndpointSlice of a `host_backed` entry, the monitoring route
   and the caller fence. A role's second monitoring route, with its own path and sources,
-  takes a `door` suffix. Each shape also lives under
+  takes a `door` suffix.
+  `scripts/renderer/builders/edge.py:default_ingressroutes` takes a role's own Middlewares,
+  and adds a public route with no forward-auth for each of the entry's
+  `bridge_bypass_prefixes`. Each shape also lives under
   `k8s/templates/` until its last template reader moves.
   `scripts/renderer/tests/builder/test_builder_shapes_match_templates.py` holds the two
   equal, key order included. The library holds the shapes a moved role uses, so a role's
@@ -300,7 +303,11 @@ rules, the bundle and the round trip.
   moves to `templates/config/` with its comments, as the `loki-homelab` role's `loki.yaml`
   did. A file under the role's `files/` that must not be
   rendered, such as a script whose braces Jinja would eat, is read with
-  `scripts/renderer/builders/payload.py:role_file`. A document that is itself a manifest,
+  `scripts/renderer/builders/payload.py:role_file`. A binary file, such as an icon for a
+  ConfigMap's `binaryData`, is read with
+  `scripts/renderer/builders/payload.py:role_file_base64`. A file the role ships and another
+  tree owns, such as a script under `scripts/renderer/job_files/`, is read with
+  `scripts/renderer/builders/payload.py:repo_file`. A document that is itself a manifest,
   such as airflow's task pod template, is built as an object and written with
   `dump_manifests`.
 - **The label and the text.** A role that arms `manifests_prune` gets `homelab/role` on each

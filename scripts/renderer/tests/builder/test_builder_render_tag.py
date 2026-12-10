@@ -14,7 +14,7 @@ from _dialect_tree import write_tree
 from lib import yaml_fast
 from lib.estate import Inventory
 from lib.json_types import as_object
-from renderer.builders.payload import payload
+from renderer.builders.payload import payload, repo_file, role_file_base64
 from renderer.builders.secret import wrap
 from renderer.renderer_lib.cluster import (
     KUSTOMIZATION,
@@ -81,6 +81,26 @@ def test_a_payload_renders_the_roles_own_template_with_a_secret_as_text(tmp_path
     text = payload(wrap(ctx, {SECRET}), "config/app.conf.j2")
 
     assert text == "# kept\ngroup=from-group\nkey=stub-value\n"
+
+
+def test_a_binary_role_file_reads_as_the_base64_of_its_bytes(tmp_path):
+    roles, inventory = _widget(tmp_path, PLAIN)
+    icon = roles / "widget" / "files" / "icon.png"
+    icon.parent.mkdir()
+    icon.write_bytes(b"\x89PNG\r\n\xff\x00 \n")
+    ctx, _ = role_context("widget", {}, roles=roles, inventory=inventory)
+
+    assert role_file_base64(ctx, "files/icon.png") == "iVBORw0K/wAgCg=="
+
+
+def test_a_repo_file_reads_from_the_repository_root_and_is_not_rendered(tmp_path):
+    roles, inventory = _widget(tmp_path, PLAIN)
+    script = tmp_path / "scripts" / "job.py"
+    script.parent.mkdir()
+    script.write_text('print("{{ kept }}")\n\n')
+    ctx, _ = role_context("widget", {}, roles=roles, inventory=inventory)
+
+    assert repo_file(ctx, "scripts/job.py") == 'print("{{ kept }}")'
 
 
 def test_a_role_that_does_not_arm_the_prune_renders_unlabelled(tmp_path):

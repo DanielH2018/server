@@ -36,7 +36,7 @@ karakeep_k8s_tagger_image: "{{ k8s_ghcr_pull_host }}/karakeep:{{ k8s_built_image
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 # Three independent reasons, not one: (1) stateful — a meilisearch bump migrates the index in
-# place (MEILI_UPGRADE_DB in deployment-meilisearch.yaml.j2), and upstream says that migration
+# place (MEILI_UPGRADE_DB in builder.py's meilisearch_deployment), and upstream says that migration
 # is not atomic, so a failure mid-flight needs a human to reindex rather than a retry; (2)
 # probe-less — the time-tagger sub-deployment renders no readinessProbe, so `rollout status`
 # would return on Running and prove nothing for it even if the primary Deployment were fine;
@@ -137,7 +137,7 @@ image_builder_builds:
 # backend end up on different keys and the deploy reports green.
 #
 # time-tagger also reads a Secret value through env: KARAKEEP_PYTHON_API_KEY, via
-# `secretKeyRef` in deployment-time-tagger.yaml.j2. Its script IS a plain (non-subPath)
+# `secretKeyRef` in builder.py's time_tagger_deployment. Its script IS a plain (non-subPath)
 # ConfigMap mount, so kubelet syncs a changed script and the `while true; sleep 900` loop
 # re-execs it without a restart — but that mechanism only covers the script file, not the
 # env var, which resolves once at pod start same as crowdsec's node agents. Without
@@ -156,7 +156,7 @@ image_builder_builds:
 # any karakeep manifest edit also rolls time-tagger, and this extra rollout is queued for
 # the batch drain like any other, so the deploy waits on it. Unlike crowdsec's node agents,
 # that wait should be cheap: time-tagger has no readinessProbe
-# (deployment-time-tagger.yaml.j2, and karakeep_autodeploy_reason cites this as
+# (builder.py's time_tagger_deployment, and karakeep_autodeploy_reason cites this as
 # "probe-less"), so a pod counts Ready as soon as its main container starts, which needs only
 # the wait-for-karakeep initContainer's TCP probe of the karakeep Service to succeed — and
 # the batch already waits on karakeep's own primary rollout in parallel, so that Service is

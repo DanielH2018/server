@@ -140,20 +140,31 @@ def networkpolicy(
     }
 
 
-def default_ingressroutes(ctx: Context) -> list[Manifest]:
-    """The IngressRoutes of the role's entry: the `.local.` route, then the public one.
+def default_ingressroutes(
+    ctx: Context, extra_middlewares: Sequence[str] = ()
+) -> list[Manifest]:
+    """The IngressRoutes of the role's entry: the `.local.` route, then the public ones.
 
-    The entry's `hostname` is the host label, and its `name` when it has none. Each route
-    carries its rate limit and the Authelia forward-auth middleware, unless the entry carries
-    `auth_exempt`. The public route renders while `k8s_public_route` is on and the entry does
-    not set `public_route: false`. It is a second object because its rate-limit keying and
-    its TLS options differ, and each is per object.
+    The entry's `hostname` is the host label, and its `name` when it has none. Each host
+    route carries its rate limit and the Authelia forward-auth middleware, unless the entry
+    carries `auth_exempt`. The public routes render while `k8s_public_route` is on and the
+    entry does not set `public_route: false`. The public host route is a second object
+    because its rate-limit keying and its TLS options differ, and each is per object. Each
+    of the entry's `bridge_bypass_prefixes` then adds a public route for that path with no
+    forward-auth, for callers that hold no session.
+
+    Args:
+        ctx: The role's render context.
+        extra_middlewares: The role's own Middleware names, applied to each host route
+            after the rate limit and Authelia.
     """
     entry = ctx["container_item"]
-    name, domain = entry["name"], ctx["domain"]
+    name, domain, namespace = entry["name"], ctx["domain"], ctx["k8s_namespace"]
     hostname = entry.get("hostname", name)
+    public = ctx["k8s_public_route"] and entry.get("public_route", True)
+    services = [{"name": name, "port": entry["port"]}]
     routes = [(f"{hostname}.local.{domain}", "rate-limit", "", "modern")]
-    if ctx["k8s_public_route"] and entry.get("public_route", True):
+    if public:
         routes.append(
             (
                 f"{hostname}.{domain}",
@@ -162,12 +173,15 @@ def default_ingressroutes(ctx: Context) -> list[Manifest]:
                 "cloudflare-origin-pull",
             )
         )
-    middlewares = [] if "auth_exempt" in entry else [{"name": "authelia"}]
-    return [
+    middlewares = [
+        *([] if "auth_exempt" in entry else [{"name": "authelia"}]),
+        *({"name": middleware} for middleware in extra_middlewares),
+    ]
+    host_routes = [
         {
             "apiVersion": "traefik.io/v1alpha1",
             "kind": "IngressRoute",
-            "metadata": {"name": name + suffix, "namespace": ctx["k8s_namespace"]},
+            "metadata": {"name": name + suffix, "namespace": namespace},
             "spec": {
                 "entryPoints": ["https"],
                 "routes": [
@@ -175,7 +189,7 @@ def default_ingressroutes(ctx: Context) -> list[Manifest]:
                         "kind": "Rule",
                         "match": f"Host(`{host}`)",
                         "middlewares": [{"name": limiter}, *middlewares],
-                        "services": [{"name": name, "port": entry["port"]}],
+                        "services": services,
                     }
                 ],
                 "tls": _tls(ctx, tls_option),
@@ -183,6 +197,33 @@ def default_ingressroutes(ctx: Context) -> list[Manifest]:
         }
         for host, limiter, suffix, tls_option in routes
     ]
+    bypass_routes = [
+        {
+            "apiVersion": "traefik.io/v1alpha1",
+            "kind": "IngressRoute",
+            "metadata": {
+                "name": f"{name}-public-{prefix.strip('/').replace('/', '-')}",
+                "namespace": namespace,
+            },
+            "spec": {
+                "entryPoints": ["https"],
+                "routes": [
+                    {
+                        "kind": "Rule",
+                        "match": f"Host(`{hostname}.{domain}`) && PathPrefix(`{prefix}`)",
+                        "priority": 100,
+                        "middlewares": [{"name": "rate-limit-proxied"}],
+                        "services": services,
+                    }
+                ],
+                # The public host route's option: routers on one host that name different
+                # options fall back to the default, which requires no client certificate.
+                "tls": _tls(ctx, "cloudflare-origin-pull"),
+            },
+        }
+        for prefix in (entry.get("bridge_bypass_prefixes") or () if public else ())
+    ]
+    return [*host_routes, *bypass_routes]
 
 
 def monitoring_route(

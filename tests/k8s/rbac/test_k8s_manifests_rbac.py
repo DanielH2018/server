@@ -13,7 +13,6 @@ from lib.json_types import as_object
 from _k8s_render import render_role_template, rendered_docs
 from _manifest_guards import (
     K8S,
-    _k8s_entries,
     _render,
     _role_context,
 )
@@ -329,15 +328,13 @@ def test_homepage_kubernetes_widget_wiring_holds_together():
     Drop the key and the pod logs an RBAC denial per page load; grant the read instead and
     a read-only identity lists an empty set forever.
     """
-    role = K8S / "homepage"
-    # `config-secret.yaml.j2` embeds `config/kubernetes.yaml.j2` through lookup('template').
-    config_secret = next(
-        doc
+    docs = {
+        (doc["kind"], doc["metadata"]["name"]): doc
         for r, _tpl, doc in rendered_docs()
         if r == "homepage"
-        and doc["kind"] == "Secret"
-        and doc["metadata"]["name"] == "homepage-config"
-    )
+    }
+    # The Secret embeds the rendered `config/kubernetes.yaml.j2`.
+    config_secret = docs["Secret", "homepage-config"]
     kubernetes_config: dict = as_object(
         yaml_fast.safe_load(config_secret["stringData"]["kubernetes.yaml"]),
         "kubernetes.yaml",
@@ -345,30 +342,10 @@ def test_homepage_kubernetes_widget_wiring_holds_together():
     assert kubernetes_config["mode"] == "cluster"
     assert kubernetes_config["ingress"] is False
 
-    deployment: dict = as_object(
-        yaml_fast.safe_load(
-            _render(
-                role / "templates" / "deployment.yaml.j2",
-                **_role_context(
-                    "homepage",
-                    container_item=next(
-                        c for c in _k8s_entries() if c["name"] == "homepage"
-                    ),
-                ),
-            )
-        ),
-        "homepage deployment.yaml",
-    )
+    deployment = docs["Deployment", "homepage"]
     assert deployment["spec"]["template"]["spec"]["serviceAccountName"] == "homepage"
 
-    rbac: list[dict] = [
-        as_object(d, "homepage rbac.yaml")
-        for d in yaml_fast.safe_load_all(
-            _render(role / "templates" / "rbac.yaml.j2", **_role_context("homepage"))
-        )
-        if d
-    ]
-    rules = [rule for d in rbac if d["kind"] == "ClusterRole" for rule in d["rules"]]
+    rules = docs["ClusterRole", "homepage-read"]["rules"]
     assert _grant_violations(rules) == []
     # Exact match, not `in`: see tests/repo/census_rows/test_census_rows_python.py (row `no-host-shaped-membership-literal`)
     assert any(

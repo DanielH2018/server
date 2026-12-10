@@ -18,15 +18,15 @@ Run: uv run pytest k8s/roles/karakeep/tests/test_time_tagger_logging.py
 
 import ast
 import os
-import re
 import subprocess
 import sys
 from typing import TypeGuard
 from pathlib import Path
 
+from _tagger_render import tagger_container
+
 ROLE = Path(__file__).resolve().parents[1]
 SCRIPT = ROLE / "files" / "karakeep-time-tagger.py"
-DEPLOYMENT = ROLE / "templates" / "deployment-time-tagger.yaml.j2"
 
 # Loaded as `tagger`, so its records are the script's, never the library's.
 _DRIVER = """
@@ -219,10 +219,11 @@ def test_the_default_debug_handler_is_removed_so_debug_lines_do_not_ship():
 
 
 def _deployment_env() -> dict[str, str]:
-    pairs = re.findall(
-        r"- name: (\w+)\n\s+value: \"?([^\"\n{]*)\"?\n", DEPLOYMENT.read_text()
-    )
-    return {name: value for name, value in pairs if name.startswith("LOGURU_")}
+    return {
+        var["name"]: var["value"]
+        for var in tagger_container()["env"]
+        if var["name"].startswith("LOGURU_")
+    }
 
 
 def test_under_the_deployed_env_no_script_debug_line_survives_the_library_setup():

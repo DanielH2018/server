@@ -139,11 +139,11 @@ regex	k8s/roles/jellyfin/defaults/main.yml	vosmiic/jellyfin-ani-sync	github-rele
 regex	k8s/roles/karakeep/defaults/main.yml	getmeili/meilisearch	docker	digest	-
 regex	k8s/roles/karakeep/defaults/main.yml	ghcr.io/karakeep-app/karakeep	docker	digest	-
 regex	k8s/roles/karakeep/defaults/main.yml	ghcr.io/karakeep-app/karakeep-chrome	docker	digest	-
-regex	k8s/roles/karakeep/templates/deployment-time-tagger.yaml.j2	beautifulsoup4	pypi	-	-
-regex	k8s/roles/karakeep/templates/deployment-time-tagger.yaml.j2	fire	pypi	-	-
-regex	k8s/roles/karakeep/templates/deployment-time-tagger.yaml.j2	karakeep-python-api	pypi	-	-
-regex	k8s/roles/karakeep/templates/deployment-time-tagger.yaml.j2	loguru	pypi	-	-
-regex	k8s/roles/karakeep/templates/deployment-time-tagger.yaml.j2	tqdm	pypi	-	-
+regex	k8s/roles/karakeep/builder.py	beautifulsoup4	pypi	-	-
+regex	k8s/roles/karakeep/builder.py	fire	pypi	-	-
+regex	k8s/roles/karakeep/builder.py	karakeep-python-api	pypi	-	-
+regex	k8s/roles/karakeep/builder.py	loguru	pypi	-	-
+regex	k8s/roles/karakeep/builder.py	tqdm	pypi	-	-
 regex	k8s/roles/karma/defaults/main.yml	ghcr.io/prymitive/karma	docker	digest	-
 regex	k8s/roles/lidarr/defaults/main.yml	ghcr.io/onedr0p/exportarr	docker	digest	-
 regex	k8s/roles/lidarr/defaults/main.yml	lscr.io/linuxserver/lidarr	docker	digest	-
