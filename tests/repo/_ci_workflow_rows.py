@@ -32,6 +32,9 @@ HANDOFF_USES = "$/.github/actions/host-packages-handoff"
 CASES_STEP = "Run the updater cases in systemd containers"
 BUILD_STEP = "Build both renders with the pinned nfpm"
 IMAGE_STEP = "Build the test image for this release"
+START_STEP = "Start the test image for this release"
+IMAGE_SCRIPT = "hosts/lib/tests/container/build-image.sh"
+SETUP_USES = "$/.github/actions/setup"
 CASES_READ = "steps.render.outputs.cases == 'true'"
 RUN_CASES_GATE = "needs.host_packages_build.outputs.run-cases == 'true'"
 CASES_VERDICT = re.compile(
@@ -144,7 +147,7 @@ def _cases_gate_problems(wf: Workflow) -> list[str]:
             found.append(f"{BUILD_STEP!r} does not read `cases`")
     if RUN_CASES_GATE not in str(legs.get("if")):
         found.append(f"the {LEGS_JOB} job `if` does not read `run-cases`")
-    for name in (IMAGE_STEP, CASES_STEP):
+    for name in (START_STEP, IMAGE_STEP, CASES_STEP):
         found += [
             f"{name!r} has its own `if:`, so the job's `run-cases` gate no longer decides it"
             for step in named_steps(legs, name)
@@ -185,6 +188,43 @@ def _build_consumer_problems(wf: Workflow) -> list[str]:
         elif not downloads <= built:
             found.append(f"{consumer} downloads {downloads - built}, never uploaded")
     return found
+
+
+def _image_start_problems(wf: Workflow) -> list[str]:
+    found = []
+    for job_id in (LEGS_JOB, BOOTSTRAP_JOB):
+        job_steps = steps(ci_job(wf, job_id))
+        names = [s.get("name") for s in job_steps]
+        if names.count(START_STEP) != 1 or names.count(IMAGE_STEP) != 1:
+            found.append(f"{job_id} lacks one {START_STEP!r} and one {IMAGE_STEP!r}")
+            continue
+        start = names.index(START_STEP)
+        found += [
+            f"{job_id} starts the image pull after {step.get('uses')}"
+            for step in job_steps[:start]
+            if uses(step, SETUP_USES) or uses(step, HANDOFF_USES)
+        ]
+        if IMAGE_SCRIPT not in runs(job_steps[start]):
+            found.append(f"{job_id}'s {START_STEP!r} does not run {IMAGE_SCRIPT}")
+        if IMAGE_SCRIPT in runs(job_steps[names.index(IMAGE_STEP)]):
+            found.append(f"{job_id}'s {IMAGE_STEP!r} runs {IMAGE_SCRIPT} a second time")
+    return found
+
+
+def _start_after_the_hand_off(job: str) -> Callable[[Workflow], None]:
+    def mutate(wf: Workflow) -> None:
+        job_steps = wf["jobs"][job]["steps"]
+        (start,) = named_steps(wf["jobs"][job], START_STEP)
+        (image,) = named_steps(wf["jobs"][job], IMAGE_STEP)
+        job_steps.remove(start)
+        job_steps.insert(job_steps.index(image), start)
+
+    return mutate
+
+
+def _image_step_runs_the_script(wf: Workflow) -> None:
+    (image,) = named_steps(wf["jobs"][LEGS_JOB], IMAGE_STEP)
+    image["run"] = f'{IMAGE_SCRIPT} "$RELEASE"\n' + runs(image)
 
 
 def _no_release_at_all(wf: Workflow) -> None:
@@ -346,6 +386,27 @@ CI_ROWS = (
                 ],
                 an_upload_renamed_under_its_consumers=_rename_an_upload,
                 a_legs_job_that_downloads_nothing=drop_the_hand_off(LEGS_JOB),
+            ),
+        )
+    ),
+    Census(
+        **ci_row(
+            name="ci-case-jobs-pull-the-test-image-beside-setup",
+            reason=(
+                "The GHCR pull of the test image starts before setup and the hand-off restore, "
+                "so those steps overlap the pull instead of preceding it. The image step only "
+                "waits for that pull and replays its log; running the script there pulls twice."
+            ),
+            offence=judge(_image_start_problems),
+            red=mutants(
+                CI,
+                a_legs_pull_started_after_the_hand_off=_start_after_the_hand_off(
+                    LEGS_JOB
+                ),
+                a_bootstrap_pull_started_after_the_hand_off=_start_after_the_hand_off(
+                    BOOTSTRAP_JOB
+                ),
+                an_image_step_that_pulls_again=_image_step_runs_the_script,
             ),
         )
     ),
