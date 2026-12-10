@@ -14,7 +14,7 @@ expensive role a human reads the PR as well as deploying it.
 # DECIDED: the class is accepted for the services whose regression is cheap, and fenced by the
 # auto-deploy denylist for the ones whose regression is not. Censused 2026-12-10: 3 k8s roles
 # carry this pin shape, littlelink, dri-device-plugin and texbrain, because their images publish
-# no version tag; every other role pins one. dri-device-plugin is denied auto-deploy. The two
+# no version tag; no other role pins `:latest`. dri-device-plugin is denied auto-deploy. The two
 # that remain eligible are front-ends on `:latest`, where a backwards step costs a
 # redeploy. Option 3 in the issue (a CI job resolving each digest to a version) buys a version
 # comparison for those two at the price of a network transport nothing else in CI needs;
