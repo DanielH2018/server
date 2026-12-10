@@ -32,6 +32,8 @@ spec:
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: {{ container_item.port }}
+            - name: metrics
+              containerPort: {{ services | metrics_port('qui') }}
           env:
             - name: TZ
               value: "{{ tz }}"
@@ -53,6 +55,16 @@ spec:
             # address that qBittorrent's tunnel hides.
             - name: QUI__TRACKER_ICONS_FETCH_ENABLED
               value: "false"
+            # DECIDED: no basic auth on the metrics port. qui takes only plaintext user:password
+            # pairs; the homelab baseline NetworkPolicy admits Prometheus, Traefik and the nodes,
+            # and no IngressRoute routes to this port.
+            - name: QUI__METRICS_ENABLED
+              value: "true"
+            # The default 127.0.0.1 is unreachable from Prometheus.
+            - name: QUI__METRICS_HOST
+              value: "0.0.0.0"
+            - name: QUI__METRICS_PORT
+              value: "{{ services | metrics_port('qui') }}"
             # DECIDED: qui keeps its own login behind Authelia. Auth-disabled mode would admit any
             # address in QUI__AUTH_DISABLED_ALLOWED_CIDRS, and Traefik's changing pod address
             # means the whole pod CIDR. Disabling it is the operator's call (CLAUDE.md).

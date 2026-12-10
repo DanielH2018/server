@@ -31,6 +31,7 @@ _DERIVED = {
     "nut",
     "monitor-bridge",
     "navidrome",
+    "qui",
 }
 
 
