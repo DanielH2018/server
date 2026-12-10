@@ -24,7 +24,8 @@ BUILDER_CEILINGS = {
     "role.py": 165,
     "route_copies.py": 140,
     "secret.py": 80,
-    "secret_uses.py": 569,
+    "secret_kinds.py": 69,
+    "secret_uses.py": 609,
     "workload.py": 186,
 }
 BUILDERS_PREFIX = "scripts/renderer/builders/"

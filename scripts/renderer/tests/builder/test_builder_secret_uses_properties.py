@@ -84,7 +84,44 @@ def _builder(routes: list[str], ending: str) -> tuple[ast.Module, int]:
     return ast.parse(source), 2 + len(lines)
 
 
+# Each binds `{new}` to a copy of the mapping `{old}`, whose keys may name a secret.
+COPY_ROUTES = [
+    "{new} = dict({old})",
+    "{new} = {old}.copy()",
+    "{new} = {{**{old}}}",
+    "{new} = {{k: v for k, v in {old}.items()}}",
+    "{new} = copy.copy({old})",
+    "held{i} = {{}}\nheld{i}.update({old})\n{new} = held{i}",
+    'held{i} = {{"all": {old}}}\n{new} = held{i}["all"]',
+    "def through{i}(given):\n    return dict(given)\n{new} = through{i}({old})",
+]
+
+# `key` is a key the check cannot read.
+COPY_ENDINGS = [
+    'value = "{{0[redis_password]}}".format({name})',
+    'value = "{{redis_password}}".format_map({name})',
+    'value = f"{{{name}[key]}}".upper()',
+    "value = format({name}[key])",
+]
+
 routes = st.lists(st.sampled_from(ROUTES), max_size=6)
+
+
+@given(st.lists(st.sampled_from(COPY_ROUTES), min_size=1, max_size=5))
+def test_a_copy_of_ctx_that_reaches_a_formatter_is_flagged(copies):
+    lines = ['key = "redis_" + ctx["suffix"]', "v0 = ctx"]
+    for i, route in enumerate(copies):
+        lines += route.format(old=f"v{i}", new=f"v{i + 1}", i=i).splitlines()
+    body = "".join(f"    {line}\n" for line in lines)
+    for ending in COPY_ENDINGS:
+        source = (
+            "import copy\n"
+            "def manifests(ctx):\n"
+            f"{body}"
+            f"    {ending.format(name=f'v{len(copies)}')}\n"
+            '    return {"secret.yaml": [value]}\n'
+        )
+        assert refused_uses(ast.parse(source), KEYS, ENTRY), source
 
 
 @given(routes, st.sampled_from(SHIPS_UNCHANGED))
