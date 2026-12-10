@@ -39,6 +39,15 @@ id, the script monitors the listed release and unmonitors the album's others. An
 library no longer holds is skipped, because which albums are wanted is the operator's choice
 in the UI. A listed release the album does not carry fails the run.
 
+THE UNMAPPED FILES. A release switch leaves the files of the old release unmapped, and Lidarr
+sets the album's `anyReleaseOk` false, so a rescan never maps a file whose tags name a sibling
+edition. On every run the script reads Lidarr's unmapped files, scans each listed album's
+artist folder that holds one, and pairs each file Lidarr matched to the album with a track of
+the declared release that has no file, by recording and then by title. It imports the pairs
+with Lidarr's `ManualImport` command, pinned to the declared release with
+`disableReleaseSwitching`, because an unpinned import switches the album to the release the
+tags match. A file that pairs with no empty track stays unmapped.
+
 WHERE THE SECRET COMES FROM. `LIDARR_API_KEY` in the process environment, set by the seed Job
 from the `lidarr-exportarr` Secret. Nothing here prints a field value: the output is one line
 per profile naming the decision.
@@ -53,11 +62,15 @@ import json
 import os
 import sys
 import urllib.error
+import urllib.parse
+from dataclasses import dataclass
 
 from flux_job_connect import Request, open_url
 
 API_PATH = "/api/v1"
 HTTP_TIMEOUT = 30
+# Lidarr reads every unmapped file's tags to build the manual-import view of a folder.
+MANUAL_IMPORT_TIMEOUT = 60
 # `(?!)` never matches, so this term rejects no release.
 OWNER_TERM = "/(?!)homelab-seed/"
 
@@ -162,6 +175,121 @@ def declared_album(existing: dict, release: str) -> dict:
     return body
 
 
+@dataclass(frozen=True)
+class FolderFile:
+    """One unmapped file in Lidarr's manual-import view of a folder, as its tags matched.
+
+    Attributes:
+        path: The file's path in Lidarr's pod.
+        album_id: The album Lidarr matched it to, or None.
+        recording: The MusicBrainz recording of the track it matched, or None.
+        title: That track's title, folded by `title_key`.
+        quality: Lidarr's quality object for the file, handed back to the import unread.
+        indexer_flags: Lidarr's indexer flags for the file.
+    """
+
+    path: str
+    album_id: int | None
+    recording: str | None
+    title: str
+    quality: dict
+    indexer_flags: int
+
+
+@dataclass(frozen=True)
+class ReleaseTrack:
+    """One track of an album release, from Lidarr's `track?albumReleaseId=`."""
+
+    id: int
+    recording: str
+    title: str
+    has_file: bool
+
+
+def title_key(title: str) -> str:
+    """`title` folded to lowercase letters and digits, so punctuation and spacing never differ."""
+    return "".join(c for c in title.casefold() if c.isalnum())
+
+
+def parse_folder_files(rows: object, unmapped: set[str]) -> list[FolderFile]:
+    """The rows of a manual-import view whose path Lidarr lists in `unmapped`, one per path.
+
+    A path listed in rows naming different albums is dropped, because which album it
+    belongs to would be a guess.
+
+    Raises:
+        SeedError: The answer is not a list.
+    """
+    if not isinstance(rows, list):
+        raise SeedError("GET manualimport answered no list")
+    by_path: dict[str, list[FolderFile]] = {}
+    for row in rows:
+        if row["path"] not in unmapped:
+            continue
+        track = next(iter(row.get("tracks") or []), {})
+        by_path.setdefault(row["path"], []).append(
+            FolderFile(
+                path=row["path"],
+                album_id=(row.get("album") or {}).get("id"),
+                recording=track.get("foreignRecordingId"),
+                title=title_key(track.get("title") or ""),
+                quality=row["quality"],
+                indexer_flags=row.get("indexerFlags", 0),
+            )
+        )
+    return [
+        found[0] for found in by_path.values() if len({f.album_id for f in found}) == 1
+    ]
+
+
+def parse_release_tracks(rows: object) -> list[ReleaseTrack]:
+    """A release's tracks from Lidarr's `track?albumReleaseId=`.
+
+    Raises:
+        SeedError: The answer is not a list.
+    """
+    if not isinstance(rows, list):
+        raise SeedError("GET track answered no list")
+    return [
+        ReleaseTrack(
+            t["id"], t["foreignRecordingId"], title_key(t["title"]), bool(t["hasFile"])
+        )
+        for t in rows
+    ]
+
+
+def release_imports(
+    album_id: int, files: list[FolderFile], tracks: list[ReleaseTrack]
+) -> list[tuple[FolderFile, int]]:
+    """Pairs each file Lidarr matched to `album_id` with a track of `tracks` that has no file.
+
+    A file pairs with the empty track of its recording, failing that of its title, because
+    MusicBrainz can give one song a different recording on each edition. A file whose recording
+    is on the release never pairs by title, so a song the library already holds stays
+    unmapped. Each track takes one file.
+
+    Returns:
+        (file, track id) pairs, for files the caller imports onto the release of `tracks`.
+    """
+    recordings = {t.recording for t in tracks}
+    unused = [f for f in files if f.album_id == album_id]
+    empty = [t for t in tracks if not t.has_file]
+    pairs = []
+    for track in list(empty):
+        match = next((f for f in unused if f.recording == track.recording), None)
+        if match is not None:
+            unused.remove(match)
+            empty.remove(track)
+            pairs.append((match, track.id))
+    unused = [f for f in unused if f.recording not in recordings]
+    for track in empty:
+        match = next((f for f in unused if f.title and f.title == track.title), None)
+        if match is not None:
+            unused.remove(match)
+            pairs.append((match, track.id))
+    return pairs
+
+
 def find_profile(profiles: list[dict], name: str) -> dict | None:
     """The live profile carrying `name`, or None."""
     for entry in profiles:
@@ -208,6 +336,7 @@ def request(
     path: str,
     method: str = "GET",
     body: dict | None = None,
+    timeout: int = HTTP_TIMEOUT,
 ) -> object:
     """One Lidarr API call. The key travels as a header, never in the URL."""
     url = f"{base_url}{API_PATH}/{path.lstrip('/')}"
@@ -217,7 +346,7 @@ def request(
     if data is not None:
         req.add_header("Content-Type", "application/json")
     try:
-        with open_url(req, timeout=HTTP_TIMEOUT) as resp:
+        with open_url(req, timeout=timeout) as resp:
             raw = resp.read().decode()
     except urllib.error.HTTPError as exc:
         # The app answers a rejected profile with a JSON body naming the field.
@@ -255,6 +384,67 @@ def put_declared(
         print(f"lidarr: {label} updated")
     else:
         print(f"lidarr: {label} already declares this spec — no change")
+
+
+def import_unmapped(
+    base_url: str, api_key: str, title: str, album: dict, unmapped: set[str]
+) -> None:
+    """Imports the unmapped files Lidarr matched to `album` onto its monitored release.
+
+    The import is pinned to that release, so Lidarr cannot switch the album to the release a
+    file's tags match. Prints one line, naming `title`, when it queues an import.
+    """
+    artist = request(base_url, api_key, f"artist/{album['artistId']}")
+    if not isinstance(artist, dict):
+        raise SeedError(f"GET artist for {title!r} answered no object")
+    folder = artist["path"].rstrip("/")
+    if not any(p.startswith(folder + "/") for p in unmapped):
+        return
+    files = parse_folder_files(
+        request(
+            base_url,
+            api_key,
+            f"manualimport?folder={urllib.parse.quote(folder)}"
+            "&filterExistingFiles=true&replaceExistingFiles=false",
+            timeout=MANUAL_IMPORT_TIMEOUT,
+        ),
+        unmapped,
+    )
+    release_id = next(r["id"] for r in album["releases"] if r["monitored"])
+    tracks = parse_release_tracks(
+        request(base_url, api_key, f"track?albumReleaseId={release_id}")
+    )
+    pairs = release_imports(album["id"], files, tracks)
+    if not pairs:
+        return
+    request(
+        base_url,
+        api_key,
+        "command",
+        method="POST",
+        body={
+            "name": "ManualImport",
+            "importMode": "auto",
+            "replaceExistingFiles": False,
+            "files": [
+                {
+                    "path": f.path,
+                    "artistId": album["artistId"],
+                    "albumId": album["id"],
+                    "albumReleaseId": release_id,
+                    "trackIds": [track_id],
+                    "quality": f.quality,
+                    "indexerFlags": f.indexer_flags,
+                    "disableReleaseSwitching": True,
+                }
+                for f, track_id in pairs
+            ],
+        },
+    )
+    print(
+        f"lidarr: album {title!r} queued an import of {len(pairs)} unmapped file(s) "
+        "onto its declared release"
+    )
 
 
 def env_or_fail(key: str) -> str:
@@ -311,6 +501,10 @@ def main(argv: list[str] | None = None) -> int:
         base_url, api_key, "releaseprofile", "release profile", existing, desired
     )
 
+    found_unmapped = request(base_url, api_key, "trackfile?unmapped=true")
+    if not isinstance(found_unmapped, list):
+        raise SeedError("GET trackfile answered no list")
+    unmapped = {f["path"] for f in found_unmapped}
     for spec in album_releases:
         found = request(base_url, api_key, f"album?foreignAlbumId={spec['album']}")
         if not isinstance(found, list):
@@ -329,6 +523,8 @@ def main(argv: list[str] | None = None) -> int:
             print(
                 f"lidarr: album {spec['title']!r} already tracks its declared release"
             )
+        if unmapped:
+            import_unmapped(base_url, api_key, spec["title"], desired, unmapped)
     return 0
 
 

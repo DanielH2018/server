@@ -95,6 +95,17 @@ serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_sub
   (`k8s/roles/lidarr/tests/test_seed_lidarr_album_releases.py::test_an_album_comes_to_track_only_its_declared_release`).
   An album no longer in the library is skipped. To switch another album, add its entry; a
   release switched in the UI for a listed album is switched back on the next seed run.
+- **The same Job imports the unmapped files of each listed album onto its declared release.**
+  A switch leaves the old release's files unmapped, and Lidarr sets the album's
+  `anyReleaseOk` false, so a rescan never maps a file tagged as a sibling edition. Each run
+  reads `trackfile?unmapped=true` and scans the artist folders holding one of those files. It
+  imports a file Lidarr matched to the album only onto a track of the declared release that
+  has no file, by recording and then by title
+  (`k8s/roles/lidarr/files/seed_lidarr_quality_profiles.py:release_imports`). The import pins
+  the release with `disableReleaseSwitching`, because an unpinned import switches the album to
+  the release the file's tags match and drops the records of its other files. A file that
+  pairs with no empty track stays unmapped. To import one by hand, pin "Select Album Release"
+  in Manual Import to the monitored release.
 - **Lidarr has no Opus quality, and the lossy profile allows no Vorbis tier in its place.** The
   operator ruled to drop the "Opus 192 and above" tier, and `AAC-VBR` stands for
   the AAC tier above `AAC-256`. A Lidarr that adds Opus is an edit to `lidarr_quality_profiles`.
